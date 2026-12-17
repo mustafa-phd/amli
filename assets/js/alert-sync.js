@@ -74,16 +74,68 @@ const MAJOR_HIJRI_OCCASION_MAP = new Map([
 const getHijriOffset = () => (Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0);
 const isExcusedPause = () => Boolean(state.excusedPauseActive || readExcusedPauseActive());
 
+function isWorshipDayKeyExcused(dayKey) {
+  if (!dayKey) return false;
+  if (typeof coreHooks.isWorshipDayExcused === "function") {
+    return Boolean(coreHooks.isWorshipDayExcused(state.worshipHistory, dayKey));
+  }
+  return state.worshipHistory?.[dayKey]?.excused === true;
+}
+
 function isExcusedModeActiveForToday(now) {
   if (isExcusedPause()) return true;
   const todayKey = typeof coreHooks.getIslamicDayKey === "function"
     ? coreHooks.getIslamicDayKey(now)
     : (state.hijri && coreHooks.getHijriDateKey?.(state.hijri)) || "";
-  if (!todayKey) return false;
-  if (typeof coreHooks.isWorshipDayExcused === "function") {
-    return Boolean(coreHooks.isWorshipDayExcused(state.worshipHistory, todayKey));
+  return isWorshipDayKeyExcused(todayKey);
+}
+
+function resolveAlertStationIslamicDayKey(st, fallbackNow = null) {
+  if (!st || typeof st !== "object") return "";
+  let refTime = (st.isPreAlert && TzDate.isValidDateObj(st.targetTime)) ? st.targetTime : st.time;
+  if (!TzDate.isValidDateObj(refTime)) refTime = fallbackNow;
+  if (!TzDate.isValidDateObj(refTime)) {
+    return (state.hijri && coreHooks.getHijriDateKey?.(state.hijri)) || "";
   }
-  return state.worshipHistory?.[todayKey]?.excused === true;
+  if (isNocturnalAlertStation(st) && TzDate.isValidDateObj(st.nightStart) && refTime < st.nightStart) {
+    refTime = st.nightStart;
+  }
+  if (typeof coreHooks.getIslamicDayKey === "function") {
+    return coreHooks.getIslamicDayKey(refTime) || "";
+  }
+  return (state.hijri && coreHooks.getHijriDateKey?.(state.hijri)) || "";
+}
+
+function isAlertStationExcusedMuted(st, fallbackNow = null) {
+  const baseId = getBaseAlertStationId(st);
+  if (!baseId || !OBLIGATORY_EXCUSED_MUTE_IDS.has(baseId)) return false;
+  if (isExcusedPause()) return true;
+  return isWorshipDayKeyExcused(resolveAlertStationIslamicDayKey(st, fallbackNow));
+}
+
+function buildExcusedStateSignature(now) {
+  const pause = isExcusedPause() ? 1 : 0;
+  const baseKey = typeof coreHooks.getIslamicDayKey === "function"
+    ? (coreHooks.getIslamicDayKey(now) || "")
+    : ((state.hijri && coreHooks.getHijriDateKey?.(state.hijri)) || "");
+  if (!baseKey) return `${pause}|`;
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(baseKey);
+  if (!m) return `${pause}|${isWorshipDayKeyExcused(baseKey) ? 1 : 0}`;
+  const baseH = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
+  const flags = [-1, 0, 1, 2].map(d => {
+    const h = d === 0 ? baseH : addHijriDays(baseH, d);
+    const k = TzDate.formatCivilDateKey(h.year, h.month, h.day);
+    return isWorshipDayKeyExcused(k) ? "1" : "0";
+  }).join("");
+  return `${pause}|${baseKey}:${flags}`;
+}
+
+function shouldIncludeUpcomingAlerts(prefs, alertStations, excusedMuted) {
+  return Boolean(
+    prefs &&
+    prefs.enabled !== false &&
+    ((Array.isArray(alertStations) && alertStations.length > 0) || excusedMuted || prefs.hijriOccasions === true)
+  );
 }
 
 function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = null) {
@@ -180,20 +232,28 @@ function formatPreAlertBody(st, targetFmt) {
   return `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`;
 }
 
-function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted = false } = {}) {
+function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted = false, isStationExcused = null } = {}) {
+  const checkExcused = st => {
+    const baseId = getBaseAlertStationId(st);
+    if (!baseId || !OBLIGATORY_EXCUSED_MUTE_IDS.has(baseId)) return false;
+    if (typeof isStationExcused === "function") return Boolean(isStationExcused(st));
+    return Boolean(excusedMuted);
+  };
   const byId = new Map();
   for (const st of stations || []) {
     if (!st || !st.id || !TzDate.isValidDateObj(st.time)) continue;
-    if (excusedMuted && OBLIGATORY_EXCUSED_MUTE_IDS.has(st.id)) continue;
+    if (checkExcused(st)) continue;
     const prefKey = getStationAlertPrefKey(st.id);
     if (!prefKey || !prefs[prefKey]) continue;
     if (!byId.has(st.id)) byId.set(st.id, st);
   }
 
   for (const key of ["shuruq", "imsak", "midnight"]) {
-    if (excusedMuted && OBLIGATORY_EXCUSED_MUTE_IDS.has(key)) continue;
-    if (prefs[key] && !byId.has(key) && specials[key]?.time) {
-      byId.set(key, specials[key]);
+    const specialSt = specials?.[key];
+    if (!specialSt?.time) continue;
+    if (checkExcused(specialSt)) continue;
+    if (prefs[key] && !byId.has(key)) {
+      byId.set(key, specialSt);
     }
   }
 
@@ -275,9 +335,9 @@ function getAlertSpecialStations(now) {
 function buildAlertStations(now, stations, alertPrefsOverride) {
   const prefs = getEffectiveAlertPrefs(alertPrefsOverride);
   if (prefs.enabled === false) return [];
-  const excusedMuted = isExcusedModeActiveForToday(now);
+  const excusedSig = buildExcusedStateSignature(now);
   const specials = getAlertSpecialStations(now);
-  const cacheKey = `${worshipCache.key || ""}|${worshipCache.revision || 0}|${getHijriOffset()}|${excusedMuted ? 1 : 0}|${serializeAlertPrefsForCache(prefs)}`;
+  const cacheKey = `${worshipCache.key || ""}|${worshipCache.revision || 0}|${getHijriOffset()}|${excusedSig}|${serializeAlertPrefsForCache(prefs)}`;
   if (
     alertStationsCache.key === cacheKey &&
     alertStationsCache.stationsRef === stations &&
@@ -286,7 +346,9 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     return alertStationsCache.result;
   }
 
-  const result = collectAlertStationsFromList(stations, specials, prefs, { excusedMuted });
+  const result = collectAlertStationsFromList(stations, specials, prefs, {
+    isStationExcused: st => isAlertStationExcusedMuted(st, now)
+  });
   if (prefs.hijriOccasions === true) {
     const occAlerts = buildHijriOccasionAlertsForDate(now, prefs, getActiveTimeZone());
     if (occAlerts.length) result.push(...occAlerts);
@@ -299,7 +361,7 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   return result;
 }
 
-function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = false } = {}) {
+function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = false, isStationExcused = null } = {}) {
   if (!prefs || prefs.enabled === false) return [];
   const dayBase = getBaseTimes(targetDate, undefined, tz);
   if (!dayBase?.pt || !dayBase.sunnah) return [];
@@ -322,7 +384,12 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
     isRamadan: Boolean(targetNightHijri && targetNightHijri.month === 9)
   });
   const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
-  const collected = collectAlertStationsFromList(dayCore, daySpecials, prefs, { excusedMuted });
+  const collected = collectAlertStationsFromList(dayCore, daySpecials, prefs, {
+    excusedMuted,
+    isStationExcused: typeof isStationExcused === "function"
+      ? isStationExcused
+      : (st => isAlertStationExcusedMuted(st, targetDate))
+  });
   if (prefs.hijriOccasions === true) {
     const occAlerts = buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayBase.pt);
     if (occAlerts.length) collected.push(...occAlerts);
@@ -333,8 +400,9 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
 function buildNextDayAlertStations(now, prefs) {
   if (!prefs || prefs.enabled === false) return [];
   const tz = getActiveTimeZone();
-  return buildCivilDayAlertStations(TzDate.shiftCalendarDate(now, 1, tz), prefs, tz, {
-    excusedMuted: isExcusedPause()
+  const nextDate = TzDate.shiftCalendarDate(now, 1, tz);
+  return buildCivilDayAlertStations(nextDate, prefs, tz, {
+    isStationExcused: st => isAlertStationExcusedMuted(st, nextDate)
   });
 }
 
@@ -344,7 +412,9 @@ function buildPreFajrSameDayAlertStations(now, prefs, tz) {
   if (!todayBase?.pt || !TzDate.isValidDateObj(todayBase.pt.fajr)) return [];
   const isBeforePrevSunset = TzDate.isValidDateObj(todayBase.prevSunset) && now < todayBase.prevSunset;
   if (isBeforePrevSunset || now >= todayBase.pt.fajr) return [];
-  return buildCivilDayAlertStations(now, prefs, tz, { excusedMuted: isExcusedModeActiveForToday(now) });
+  return buildCivilDayAlertStations(now, prefs, tz, {
+    isStationExcused: st => isAlertStationExcusedMuted(st, now)
+  });
 }
 
 function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
@@ -352,9 +422,10 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const dayKey = TzDate.getCivilDateKey(now, timezone);
   const validDayKeySet = new Set(getValidFiredAlertDayKeys(dayKey));
   const prefs = getEffectiveAlertPrefs();
+  const excusedPauseActive = isExcusedPause();
   const excusedMuted = isExcusedModeActiveForToday(now);
   const currentAlerts = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
-  const shouldIncludeUpcoming = prefs.enabled !== false && (currentAlerts.length > 0 || excusedMuted || prefs.hijriOccasions === true);
+  const shouldIncludeUpcoming = shouldIncludeUpcomingAlerts(prefs, currentAlerts, excusedMuted);
   const sameDayAlerts = shouldIncludeUpcoming ? buildPreFajrSameDayAlertStations(now, prefs, timezone) : [];
   const nextDayAlerts = shouldIncludeUpcoming ? buildNextDayAlertStations(now, prefs) : [];
   const combinedAlerts = (sameDayAlerts.length || nextDayAlerts.length)
@@ -369,7 +440,14 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
     if (seenTags.has(tag)) continue;
     seenTags.add(tag);
     validDayKeySet.add(stationDayKey);
-    const baseItem = { id: st.id, name: st.name, timeMs: st.time.getTime(), tag };
+    const stationExcusedMuted = Boolean(st.excusedMuted || isAlertStationExcusedMuted(st, now));
+    const baseItem = {
+      id: st.id,
+      name: st.name,
+      timeMs: st.time.getTime(),
+      tag,
+      ...(stationExcusedMuted ? { excusedMuted: true } : {})
+    };
     if (st.isPreAlert) {
       const targetFmt = fmtTime(st.targetTime || st.time);
       items.push({
@@ -400,7 +478,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
     validDayKeys: Array.from(validDayKeySet),
     timezone,
     preAlertMinutes: prefs.preAlertMinutes,
-    excusedMuted,
+    excusedPauseActive,
     catchupMs: ALERT_CATCHUP_MS,
     updatedAt: now.getTime(),
     stations: items
@@ -441,9 +519,9 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
   const prefs = getEffectiveAlertPrefs();
-  const excusedMuted = isExcusedModeActiveForToday(now);
+  const excusedSig = buildExcusedStateSignature(now);
   const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
-  const preSig = `${dayKey}|${timezone}|${getHijriOffset()}|${excusedMuted ? 1 : 0}|${prefs.hijriOccasions ? 1 : 0}|${prefs.preAlertMinutes || 0}|${alertStations.map(st => {
+  const preSig = `${dayKey}|${timezone}|${getHijriOffset()}|${excusedSig}|${prefs.hijriOccasions ? 1 : 0}|${prefs.preAlertMinutes || 0}|${alertStations.map(st => {
     const t = typeof st?.time?.getTime === "function" ? st.time.getTime() : NaN;
     return `${st.id}:${t}:${st.name}:${st.isPreAlert ? 1 : 0}`;
   }).join(",")}`;
@@ -597,9 +675,10 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   };
   considerList(alertStations);
 
-  if (!nextStation && alertStations.length > 0 && (!Array.isArray(stations) || stations.length > 0)) {
+  if (!nextStation && (!Array.isArray(stations) || stations.length > 0)) {
     const prefs = getEffectiveAlertPrefs();
-    if (prefs.enabled !== false) {
+    const excusedMuted = isExcusedModeActiveForToday(now);
+    if (shouldIncludeUpcomingAlerts(prefs, alertStations, excusedMuted)) {
       considerList(buildPreFajrSameDayAlertStations(now, prefs, getActiveTimeZone()));
       considerList(buildNextDayAlertStations(now, prefs));
     }

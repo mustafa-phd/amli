@@ -417,7 +417,8 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   const finalFajrMs = Math.min(fajrMs + shift("fajr"), finalSunriseMs);
   const finalDhuhrMs = Math.min(Math.max(dhuhrMs + shift("dhuhr"), finalSunriseMs), sunsetMs);
   const finalAsrMs = Math.min(Math.max(asrMs + shift("asr"), finalDhuhrMs), sunsetMs);
-  const finalMaghribMs = Math.max(maghribMs + shift("maghrib"), sunsetMs);
+  const maghribFloorMs = (ua.maghrib || 0) < 0 ? finalAsrMs : sunsetMs;
+  const finalMaghribMs = Math.max(maghribMs + shift("maghrib"), maghribFloorMs);
   const rawFinalIshaMs = params.ishaInterval > 0
     ? finalMaghribMs + params.ishaInterval * MS_MIN + (ua.isha || 0) * MS_MIN
     : ishaMs + shift("isha");
@@ -520,20 +521,29 @@ function finalizeDayScheduleFromTriplet(pt, nextPt, prevPt, params) {
 
   const sunnah = computeNightBoundaries(pt.sunset, nextPt.fajr);
   const sunsetMs = pt.sunset.getTime();
+  const hasNegMaghribOffset = Boolean(params.adjustments && Number.isFinite(params.adjustments.maghrib) && params.adjustments.maghrib < 0);
+  const maghribFloorMs = hasNegMaghribOffset ? pt.asr.getTime() : sunsetMs;
+  if (pt.maghrib.getTime() < maghribFloorMs) {
+    pt.maghrib = new Date(maghribFloorMs);
+  }
+  if (pt.isha.getTime() < pt.maghrib.getTime()) {
+    pt.isha = new Date(pt.maghrib.getTime());
+  }
   sunnah.nightPrayer = clampNightPrayer(sunsetMs, nextPt.fajr.getTime(), sunnah.middleOfTheNight);
   pt.nightPrayer = sunnah.nightPrayer;
   const midMs = sunnah.middleOfTheNight.getTime();
   if (midMs > sunsetMs) {
     if (pt.isha.getTime() >= midMs) {
-      pt.isha = new Date(clampBeforeCeiling(sunsetMs, midMs));
+      pt.isha = new Date(clampBeforeCeiling(maghribFloorMs, midMs));
     }
     const ishaMs = pt.isha.getTime();
     if (pt.maghrib.getTime() > ishaMs) {
-      pt.maghrib = new Date(ishaMs > sunsetMs ? clampBeforeCeiling(sunsetMs, ishaMs) : ishaMs);
+      pt.maghrib = new Date(ishaMs > maghribFloorMs ? clampBeforeCeiling(maghribFloorMs, ishaMs) : ishaMs);
     }
   } else {
-    pt.maghrib = new Date(sunsetMs);
-    pt.isha = new Date(sunsetMs);
+    const clampedMaghribMs = Math.min(sunsetMs, Math.max(maghribFloorMs, pt.maghrib.getTime()));
+    pt.maghrib = new Date(clampedMaghribMs);
+    pt.isha = new Date(Math.min(sunsetMs, Math.max(clampedMaghribMs, pt.isha.getTime())));
   }
 
   const ongoingNight = computeNightBoundaries(prevPt.sunset, pt.fajr);

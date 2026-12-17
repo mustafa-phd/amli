@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v285';
+const CACHE_NAME = 'mafatih-m3-v286';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -31,10 +31,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=285',
-  './assets/css/base.css?v=285',
-  './assets/css/times.css?v=285',
-  './assets/js/pages/times.js?v=285',
+  './assets/js/theme-boot.js?v=286',
+  './assets/css/base.css?v=286',
+  './assets/css/times.css?v=286',
+  './assets/js/pages/times.js?v=286',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -57,8 +57,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=285',
-  './assets/css/base.css?v=285',
+  './assets/js/theme-boot.js?v=286',
+  './assets/css/base.css?v=286',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -494,10 +494,11 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
     const fired = pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
     let firedCount = 0;
 
-    const excusedMuted = schedule.excusedMuted === true;
+    const hasPauseFlag = typeof schedule.excusedPauseActive === 'boolean';
+    const pauseMuted = hasPauseFlag ? schedule.excusedPauseActive : (schedule.excusedMuted === true);
     for (const st of schedule.stations) {
       if (!st || typeof st.timeMs !== 'number' || Number.isNaN(st.timeMs) || !st.tag) continue;
-      if (excusedMuted) {
+      if (pauseMuted || st.excusedMuted === true) {
         const baseId = (st.isPreAlert && st.baseStationId) ? st.baseStationId : st.id;
         if (EXCUSED_MUTE_STATION_IDS.has(baseId)) continue;
       }

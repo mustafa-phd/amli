@@ -25,6 +25,7 @@ import {
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { isWorshipCacheValid, worshipCache } from "../../assets/js/worship-engine.js";
 import {
+  isTrackerPrayerTimesFresh,
   loadQadaLedger,
   renderTrackerChecklist,
   renderTrackerHistory,
@@ -418,6 +419,74 @@ export async function validateTrackerPastDay() {
       selectTrackerDate(londonYesterdayKey, { announce: false, now: postFajrNow });
       assert(state.trackerSelectedDateKey === londonYesterdayKey, "Past-day selection must remain active after Fajr boundary check");
       assert(byId.get("trackerObligatoryGrid").children.every(b => !b.innerHTML.includes("tracker-prayer-time")), "Past-day view must continue hiding live clock times");
+
+      // 9. Standalone tracker.html fallback (without worship-engine.js hooks): DST spring-forward pre-Fajr, ordinary pre-Fajr, post-Fajr freshness invalidation, and isBeforePrevSunset
+      const savedBuildWorshipStations = coreHooks.buildWorshipStations;
+      const savedIsWorshipCacheValid = coreHooks.isWorshipCacheValid;
+      const savedCityTz = state.cityTimeZone;
+      try {
+        coreHooks.buildWorshipStations = undefined;
+        coreHooks.isWorshipCacheValid = undefined;
+        state.trackerSelectedDateKey = null;
+        state.stations = [];
+
+        // 9a. Los Angeles DST spring-forward pre-Fajr (2026-03-08 03:30 PDT = 10:30Z -> post-Fajr 14:30Z)
+        state.coords = { lat: 34.0522, lng: -118.2437 };
+        state.location = { lat: 34.0522, lng: -118.2437, cityAr: "لوس أنجلوس", countryAr: "الولايات المتحدة", tz: "America/Los_Angeles", source: "manual" };
+        state.cityTimeZone = "America/Los_Angeles";
+        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+        state.showIshaOpt = true;
+
+        const laPreFajr = new Date("2026-03-08T10:30:00Z");
+        const laPostFajr = new Date("2026-03-08T14:30:00Z");
+        const laPrev = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-03-07T20:00:00Z"), state.calcSettings, { timeZone: "America/Los_Angeles" });
+        const laCurr = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-03-08T20:00:00Z"), state.calcSettings, { timeZone: "America/Los_Angeles" });
+        const laPrevMag = fmtTime(laPrev.pt.maghrib);
+        const laCurrMag = fmtTime(laCurr.pt.maghrib);
+        const laPrevIsha = fmtTime(laPrev.pt.isha);
+        const laCurrIsha = fmtTime(laCurr.pt.isha);
+        assert(laPrevMag !== laCurrMag, `LA DST spring-forward requires prev (${laPrevMag}) and curr (${laCurrMag}) Maghrib to differ`);
+
+        renderTrackerChecklist(laPreFajr);
+        assert(getPrayerBtnHtml("maghrib").includes(laPrevMag), `Standalone LA DST pre-Fajr must show previous PST Maghrib (${laPrevMag})`);
+        assert(getPrayerBtnHtml("isha").includes(laPrevIsha), `Standalone LA DST pre-Fajr must show previous PST Isha (${laPrevIsha})`);
+        assert(isTrackerPrayerTimesFresh(laPreFajr) === true, "Standalone isTrackerPrayerTimesFresh must return true before Fajr");
+        assert(isTrackerPrayerTimesFresh(laPostFajr) === false, "Standalone isTrackerPrayerTimesFresh must return false after crossing Fajr on DST morning");
+
+        renderTrackerChecklist(laPostFajr);
+        assert(getPrayerBtnHtml("maghrib").includes(laCurrMag), `Standalone LA DST post-Fajr must update Maghrib to PDT (${laCurrMag})`);
+        assert(getPrayerBtnHtml("isha").includes(laCurrIsha), `Standalone LA DST post-Fajr must update Isha to PDT (${laCurrIsha})`);
+
+        // 9b. London ordinary pre-Fajr -> post-Fajr standalone invalidation
+        state.coords = { lat: 51.5074, lng: -0.1278 };
+        state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
+        state.cityTimeZone = "Europe/London";
+
+        renderTrackerChecklist(preFajrNow);
+        assert(getPrayerBtnHtml("maghrib").includes(prevMaghribFmt), `Standalone London pre-Fajr must show previous evening Maghrib (${prevMaghribFmt})`);
+        assert(getPrayerBtnHtml("isha").includes(prevIshaFmt), `Standalone London pre-Fajr must show previous evening Isha (${prevIshaFmt})`);
+        assert(isTrackerPrayerTimesFresh(postFajrNow) === false, "Standalone London isTrackerPrayerTimesFresh must return false after crossing Fajr");
+
+        renderTrackerChecklist(postFajrNow);
+        assert(getPrayerBtnHtml("maghrib").includes(currMaghribFmt), `Standalone London post-Fajr must update Maghrib to ${currMaghribFmt}`);
+        assert(getPrayerBtnHtml("isha").includes(currIshaFmt), `Standalone London post-Fajr must update Isha to ${currIshaFmt}`);
+
+        // 9c. Reykjavik June solstice isBeforePrevSunset fallback (both eveningPt and dayPt from previous day)
+        state.coords = { lat: 64.1466, lng: -21.9426 };
+        state.location = { lat: 64.1466, lng: -21.9426, cityAr: "ريكيافيك", countryAr: "آيسلندا", tz: "Atlantic/Reykjavik", source: "manual" };
+        state.cityTimeZone = "Atlantic/Reykjavik";
+        const reykPrev = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-06-21T12:00:00Z"), state.calcSettings, { timeZone: "Atlantic/Reykjavik" });
+        const reykBeforePrevSunset = new Date(reykPrev.pt.sunset.getTime() - 60000);
+        const reykAfterPrevSunset = new Date(reykPrev.pt.sunset.getTime() + 60000);
+        renderTrackerChecklist(reykBeforePrevSunset);
+        assert(getPrayerBtnHtml("subh").includes(fmtTime(reykPrev.pt.fajr)), "Standalone isBeforePrevSunset must resolve Subh from previous day schedule");
+        assert(getPrayerBtnHtml("maghrib").includes(fmtTime(reykPrev.pt.maghrib)), "Standalone isBeforePrevSunset must resolve Maghrib from previous day schedule");
+        assert(isTrackerPrayerTimesFresh(reykAfterPrevSunset) === false, "Standalone isTrackerPrayerTimesFresh must invalidate after crossing prevSunset");
+      } finally {
+        coreHooks.buildWorshipStations = savedBuildWorshipStations;
+        coreHooks.isWorshipCacheValid = savedIsWorshipCacheValid;
+        state.cityTimeZone = savedCityTz;
+      }
     } finally {
       state.showIshaOpt = savedShowIshaOpt;
     }
