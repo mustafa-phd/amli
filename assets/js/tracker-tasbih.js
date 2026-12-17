@@ -712,8 +712,10 @@ function syncTrackerHistorySelectionInPlace(dateCtx) {
 function syncTrackerStreakStatsUI(stats, { includeDhikr = true } = {}) {
   const curVal = $("#trackerCurrentStreakVal");
   const longVal = $("#trackerLongestStreakVal");
+  const fastVal = $("#trackerFastingCountVal");
   if (curVal) curVal.textContent = String(stats.commitmentDays);
   if (longVal) longVal.textContent = String(stats.longestStreak);
+  if (fastVal) fastVal.textContent = String(Number(stats.fastedDays) || 0);
   if (includeDhikr) {
     const dhikrVal = $("#trackerTodayDhikrVal");
     if (dhikrVal) dhikrVal.textContent = String(stats.todayDhikrTotal);
@@ -838,7 +840,9 @@ function bindTrackerDateNavHandlers() {
 
 function renderTrackerFastingBox(dateCtx, now) {
   const box = $("#trackerFastingBox");
-  if (!box) return;
+  const row = $("#trackerFastingRow");
+  if (!box && !row) return;
+  const countValEl = $("#trackerFastingCountVal");
   const titleEl = $("#trackerFastingTitle");
   const subEl = $("#trackerFastingSub");
   const actionsEl = $("#trackerFastingActions");
@@ -850,23 +854,13 @@ function renderTrackerFastingBox(dateCtx, now) {
   const isPastDay = dateCtx.isPastDay;
   const isObligatory = isObligatoryFastingDayKey(hijriKey);
   const dayExcused = isWorshipDayExcused(state.worshipHistory, hijriKey);
-  const status = isObligatory ? getWorshipDayFastingStatus(state.worshipHistory, hijriKey) : "";
+  const status = getWorshipDayFastingStatus(state.worshipHistory, hijriKey);
   const isFasted = status === "fasted";
-  const isMissed = status === "missed";
+  const isMissed = isObligatory && status === "missed";
+  const stats = computeWorshipStreaks(state.worshipHistory, now);
+  const fastedCount = Number(stats.fastedDays) || 0;
 
-  box.classList.toggle("is-obligatory", isObligatory);
-  box.classList.toggle("is-fasted", isObligatory && !dayExcused && isFasted);
-  box.classList.toggle("is-excused", isObligatory && dayExcused);
-
-  if (!isObligatory) {
-    if (titleEl) titleEl.textContent = "صيام الفريضة";
-    if (subEl) subEl.textContent = isPastDay ? "لا يوجد صيام واجب في هذا اليوم" : "لا يوجد صيام واجب اليوم";
-    if (actionsEl) actionsEl.hidden = true;
-    return;
-  }
-
-  if (titleEl) titleEl.textContent = isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)";
-  if (actionsEl) actionsEl.hidden = false;
+  if (countValEl) countValEl.textContent = String(fastedCount);
 
   const handleAddFastingQada = () => {
     if (adjustQadaCategory("fasting", 1, now)) {
@@ -885,34 +879,86 @@ function renderTrackerFastingBox(dateCtx, now) {
     toastAndAnnounce(nextStatus === targetStatus ? enabledMsg : clearedMsg);
   };
 
+  if (box) {
+    box.classList.toggle("is-obligatory", isObligatory);
+    box.classList.toggle("is-fasted", !dayExcused && isFasted);
+    box.classList.toggle("is-excused", dayExcused);
+    box.setAttribute("aria-pressed", String(!dayExcused && isFasted));
+    box.setAttribute(
+      "aria-label",
+      dayExcused
+        ? `صيام: ${fastedCount} — يوم عذر شرعي`
+        : (isFasted
+          ? `صيام: ${fastedCount} — تم تسجيل صيام هذا اليوم، اضغط للإلغاء`
+          : `صيام: ${fastedCount} — اضغط لتسجيل صيام هذا اليوم`)
+    );
+    box.onclick = () => {
+      if (dayExcused) {
+        toastAndAnnounce("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر");
+        return;
+      }
+      handleToggleFastingStatus(
+        "fasted",
+        isObligatory ? "تم تسجيل صيام اليوم" : "تم تسجيل صيام يوم مستحب",
+        "تم إلغاء تسجيل الصيام"
+      );
+    };
+  }
+
+  if (row) {
+    row.classList.toggle("is-obligatory", isObligatory);
+    row.classList.toggle("is-fasted", !dayExcused && isFasted);
+    row.classList.toggle("is-excused", dayExcused);
+  }
+
+  if (titleEl) {
+    if (isObligatory) {
+      titleEl.textContent = isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)";
+    } else {
+      titleEl.textContent = isPastDay ? "صيام يوم سابق" : "صيام اليوم";
+    }
+  }
+
   if (dayExcused) {
-    if (subEl) subEl.textContent = "يوم عذر شرعي — يُقضى صيامه لاحقاً";
+    if (subEl) {
+      subEl.textContent = isObligatory
+        ? "يوم عذر شرعي — يُقضى صيامه لاحقاً"
+        : "يوم عذر شرعي";
+    }
+    if (actionsEl) actionsEl.hidden = !isObligatory;
     if (toggleBtn) toggleBtn.hidden = true;
     if (missedBtn) missedBtn.hidden = true;
     if (qadaBtn) {
-      qadaBtn.hidden = false;
+      qadaBtn.hidden = !isObligatory;
       qadaBtn.onclick = handleAddFastingQada;
     }
     return;
   }
 
+  if (actionsEl) actionsEl.hidden = false;
   if (subEl) {
-    subEl.textContent = isFasted
-      ? "تم تسجيل صيام هذا اليوم"
-      : (isMissed ? "مسجّل كفائت — يمكنك إضافته لسجل القضاء" : "صيام واجب — اضغط لتسجيل إتمامه");
+    if (isFasted) {
+      subEl.textContent = isObligatory ? "تم تسجيل صيام هذا اليوم" : "تم تسجيل صيام مستحب لهذا اليوم";
+    } else if (isMissed) {
+      subEl.textContent = "مسجّل كفائت — يمكنك إضافته لسجل القضاء";
+    } else {
+      subEl.textContent = isObligatory
+        ? "صيام واجب — اضغط لتسجيل إتمامه"
+        : "صيام مستحب — اضغط لتسجيل صيامك";
+    }
   }
   if (toggleBtn) {
     toggleBtn.hidden = false;
-    toggleBtn.textContent = isFasted ? "تم الصيام" : "صمت اليوم";
+    toggleBtn.textContent = isFasted ? "تم الصيام" : (isPastDay ? "صمت هذا اليوم" : "صمت اليوم");
     toggleBtn.setAttribute("aria-pressed", String(isFasted));
     toggleBtn.onclick = () => handleToggleFastingStatus(
       "fasted",
-      "تم تسجيل صيام اليوم",
+      isObligatory ? "تم تسجيل صيام اليوم" : "تم تسجيل صيام يوم مستحب",
       "تم إلغاء تسجيل الصيام"
     );
   }
   if (missedBtn) {
-    missedBtn.hidden = false;
+    missedBtn.hidden = !isObligatory;
     missedBtn.setAttribute("aria-pressed", String(isMissed));
     missedBtn.onclick = () => handleToggleFastingStatus(
       "missed",

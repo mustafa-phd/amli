@@ -1654,5 +1654,10 @@ bootPage({
   },
   onCatalogHydrated(items) {
     scheduleIdleSearchPrecomputation(items);
+  },
+  onVisible({ persisted } = {}) {
+    if (persisted && $("#globalSearchGrid")) {
+      renderGlobalSearchResults({ announce: false });
+    }
   }
 });

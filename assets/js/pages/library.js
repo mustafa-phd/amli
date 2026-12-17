@@ -1191,6 +1191,11 @@ if (typeof document !== "undefined") {
       renderLibraryTab();
       state.renderedTabs.library = true;
       state.dirtyTabs.library = false;
+    },
+    onVisible({ persisted } = {}) {
+      if (persisted) {
+        renderLibraryTab();
+      }
     }
   });
 }

@@ -592,6 +592,17 @@ function getWorshipDayFastingStatus(history, dateKey) {
   return day ? normalizeFastingStatus(day.fasting) : "";
 }
 
+function countFastedDays(history = state.worshipHistory) {
+  const safeHist = history && typeof history === "object" ? history : {};
+  let total = 0;
+  for (const key of Object.keys(safeHist)) {
+    if (isValidHijriDateKey(key) && getWorshipDayFastingStatus(safeHist, key) === "fasted") {
+      total++;
+    }
+  }
+  return total;
+}
+
 function getWorshipDayObligatoryTarget(dateKey) {
   return OBLIGATORY_PRAYER_IDS.length + (isObligatoryFastingDayKey(dateKey) ? 1 : 0);
 }
@@ -687,6 +698,7 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
     currentStreak,
     commitmentDays,
     longestStreak,
+    fastedDays: countFastedDays(safeHist),
     todayCompletedPrayers,
     todayAllObligatory,
     todayExcused,
@@ -745,6 +757,7 @@ Object.assign(coreHooks, {
   getWorshipDayObligatoryCount,
   isObligatoryFastingDayKey,
   getWorshipDayFastingStatus,
+  countFastedDays,
   getWorshipDayObligatoryTarget,
   getWorshipDayObligatoryTotalDone,
   setWorshipDayFastingStatus,
@@ -773,6 +786,7 @@ export {
   getWorshipDayObligatoryCount,
   isObligatoryFastingDayKey,
   getWorshipDayFastingStatus,
+  countFastedDays,
   getWorshipDayObligatoryTarget,
   getWorshipDayObligatoryTotalDone,
   setWorshipDayFastingStatus,

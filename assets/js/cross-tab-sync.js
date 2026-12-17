@@ -236,8 +236,12 @@ function applyCrossTabUiRefresh(flags) {
   }
   if (flags.needWorshipTimes) {
     runSafe(renderWorshipTimes);
-  } else if (flags.needWorshipProgress) {
+  }
+  if (flags.needWorshipProgress) {
     runSafe(refreshWorshipProgressUI);
+    if (state.activeReader?.item) {
+      runSafe(() => lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri }));
+    }
   }
   if (flags.needTrackerTab) {
     runSafe(renderTrackerTab);
@@ -361,7 +365,7 @@ function handleCrossTabStorageEvent(event) {
   return true;
 }
 
-function reconcileStorageChangesOnVisible() {
+function reconcileStorageChangesOnVisible(opts = null) {
   const changedDomains = new Set();
   for (const key of SYNCED_STORAGE_KEYS) {
     const prevRaw = observedStorageRaw.get(key) ?? null;
@@ -376,7 +380,11 @@ function reconcileStorageChangesOnVisible() {
     }
   }
   if (pendingSyncDomains.size > 0) {
-    scheduleCrossTabSyncFlush();
+    if (opts && opts.immediate) {
+      flushCrossTabSyncDomains();
+    } else {
+      scheduleCrossTabSyncFlush();
+    }
   }
   return Array.from(changedDomains);
 }

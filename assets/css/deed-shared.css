@@ -5,7 +5,6 @@
 .timing-box{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--reader-subtle-bg,var(--c-sc-low));border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--reader-border,var(--c-outline-variant)));text-align:start}
 .timing-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .timing-title,.after-ziyarah-title,.prov-title{display:inline-flex;align-items:center;gap:5px;font:700 0.75rem/1.5 var(--f);color:var(--c-primary)}
-.timing-pill{display:inline-flex;align-items:center;min-height:20px;padding:1px 8px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.625rem/1.4 var(--f);white-space:nowrap}
 .timing-label{font:600 0.75rem/1.583 var(--f);color:var(--reader-text,var(--c-on-surface))}
 .timing-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font:400 0.6875rem/1.545 var(--f);color:var(--reader-muted,var(--c-on-surface-variant))}
 .timing-when{display:inline-flex;align-items:center;gap:4px;font:500 0.6875rem/1.545 var(--f);color:var(--c-primary)}
