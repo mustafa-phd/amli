@@ -1,6 +1,7 @@
-const CACHE_NAME = 'mafatih-m3-v277';
+const CACHE_NAME = 'mafatih-m3-v278';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
+let upgradeConfirmed = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v24';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -30,10 +31,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=277',
-  './assets/css/base.css?v=277',
-  './assets/css/times.css?v=277',
-  './assets/js/pages/times.js?v=277',
+  './assets/js/theme-boot.js?v=278',
+  './assets/css/base.css?v=278',
+  './assets/css/times.css?v=278',
+  './assets/js/pages/times.js?v=278',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -56,8 +57,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=277',
-  './assets/css/base.css?v=277',
+  './assets/js/theme-boot.js?v=278',
+  './assets/css/base.css?v=278',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -310,6 +311,13 @@ self.addEventListener('fetch', e => {
     const isUnversionedJs = url.pathname.includes('/assets/js/') && !url.searchParams.has('v');
     const fetchStaticAsset = () => (isUnversionedJs ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request));
 
+    if (isNewerVersionedAsset && !pendingUpgradeDetected) {
+      pendingUpgradeDetected = true;
+      if (typeof self.registration?.update === 'function') {
+        try { Promise.resolve(self.registration.update()).catch(() => {}); } catch {}
+      }
+    }
+
     if (isUnversionedJs && pendingUpgradeDetected) {
       e.respondWith(
         fetch(e.request, { cache: 'no-cache' })
@@ -330,6 +338,7 @@ self.addEventListener('fetch', e => {
           return fetchStaticAsset()
             .then(res => {
               if (isNewerVersionedAsset && res && res.ok && res.status === 200) {
+                upgradeConfirmed = true;
                 pendingUpgradeDetected = true;
                 if (typeof self.registration?.update === 'function') {
                   try { Promise.resolve(self.registration.update()).catch(() => {}); } catch {}
@@ -337,10 +346,11 @@ self.addEventListener('fetch', e => {
               }
               return cacheResponseIfOk(res, cache, cacheKey);
             })
-            .catch(() =>
-              (isStaticAsset ? cache.match(cacheKey, { ignoreSearch: true }) : Promise.resolve(null))
-                .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()))
-            );
+            .catch(() => {
+              if (isNewerVersionedAsset && !upgradeConfirmed) pendingUpgradeDetected = false;
+              return (isStaticAsset ? cache.match(cacheKey, { ignoreSearch: true }) : Promise.resolve(null))
+                .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()));
+            });
         })
       )
     );

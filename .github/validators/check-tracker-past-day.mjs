@@ -83,7 +83,7 @@ export async function validateTrackerPastDay() {
         worshipCache.key = "";
         try { dismissToast(); } catch {}
         if (typeof coreHooks.scheduleNextStationAlert === "function") {
-          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+          try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
         }
       }
     },

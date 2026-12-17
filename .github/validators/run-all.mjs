@@ -165,3 +165,4 @@ if (failed > 0) {
   process.exit(1);
 }
 console.log(`\nDevotional validation PASSED: ${selected.length}/${selected.length} validators passed (${totalMs}ms)`);
+process.exit(0);

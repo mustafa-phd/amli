@@ -7,11 +7,10 @@
 .tracker-card-head,.qada-row-top,.tracker-excused-guidance-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 .tracker-card-title{display:inline-flex;align-items:center;gap:6px;min-width:0;flex:1 1 auto;font:700 0.8125rem/1.538 var(--f);color:var(--c-on-surface)}
 .tracker-card-title .ms{color:var(--c-primary)}
-.tracker-summary-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border-radius:14px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
+.tracker-summary-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;border-radius:14px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
 .tracker-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 8px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:center;min-width:0}
-.tracker-summary-grid .tracker-summary-cell{padding:10px 8px;border:0;border-radius:0;background:transparent;gap:3px;min-width:0}
-.tracker-summary-grid .tracker-summary-cell:nth-child(2n){border-inline-start:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
-.tracker-summary-grid .tracker-summary-cell:nth-child(n+3){border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
+.tracker-summary-grid .tracker-summary-cell{padding:10px 6px;border:0;border-radius:0;background:transparent;gap:3px;min-width:0}
+.tracker-summary-grid .tracker-summary-cell + .tracker-summary-cell{border-inline-start:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
 .tracker-outlined-title{font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .tracker-outlined-sub{font:500 0.6563rem/1.45 var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere}
 .tracker-summary-grid .tracker-fasting-box.is-fasted{background:color-mix(in srgb,var(--c-primary-container) 34%,var(--c-sc-lowest))}
@@ -20,11 +19,6 @@
 .tracker-fasting-btn,.tracker-fasting-missed-btn,.tracker-fasting-qada-btn{padding:0 10px;font-size:0.6875rem}
 .tracker-fasting-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary)}
 .tracker-fasting-missed-btn[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
-@media (min-width:640px){
-  .tracker-summary-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .tracker-summary-grid .tracker-summary-cell:nth-child(n+3){border-top:0}
-  .tracker-summary-grid .tracker-summary-cell + .tracker-summary-cell{border-inline-start:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
-}
 .tracker-stat-val{font:700 1.125rem/1.333 var(--f);color:var(--c-primary);direction:ltr}
 .tracker-stat-lbl,.qada-row-meta{font:500 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant)}
 .tracker-card.is-past-day{border-color:var(--c-primary);background:color-mix(in srgb,var(--c-secondary-container) 26%,var(--c-sc-low))}
@@ -138,7 +132,18 @@
 .tracker-excused-links{display:flex;flex-wrap:wrap;gap:6px}
 .tracker-excused-link{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 12px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));font:600 0.6875rem/1.4 var(--f);text-decoration:none;--sl:var(--c-primary);transition:background .15s,border-color .15s}
 
+@media (max-width:480px){
+  .tracker-summary-grid .tracker-summary-cell{padding:8px 3px;gap:2px}
+  .tracker-summary-grid .tracker-stat-val{font-size:0.9375rem;line-height:1.25}
+  .tracker-summary-grid .tracker-stat-lbl,.tracker-summary-grid .tracker-outlined-sub{font-size:0.5625rem;line-height:1.35}
+  .tracker-summary-grid .tracker-outlined-title{font-size:0.625rem;line-height:1.35}
+  .tracker-summary-grid .tracker-fasting-btn,.tracker-summary-grid .tracker-fasting-missed-btn,.tracker-summary-grid .tracker-fasting-qada-btn{padding:0 6px;font-size:0.5938rem}
+}
 @media (max-width:400px){
+  .tracker-summary-grid .tracker-summary-cell{padding:7px 2px}
+  .tracker-summary-grid .tracker-stat-val{font-size:0.875rem}
+  .tracker-summary-grid .tracker-stat-lbl,.tracker-summary-grid .tracker-outlined-sub{font-size:0.5313rem}
+  .tracker-summary-grid .tracker-outlined-title{font-size:0.5938rem}
   .tracker-prayer-grid{gap:4px;min-height:72px}
   .tracker-prayer-btn{padding:6px 2px;min-height:60px}
   .tracker-prayer-name{font-size:0.625rem;white-space:normal;overflow-wrap:anywhere}

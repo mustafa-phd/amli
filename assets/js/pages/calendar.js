@@ -1056,8 +1056,6 @@ function createGlobalSearchCard(it, snippetHtml = "") {
   btn.dataset.itemId = String(it.id);
   btn.dataset.deedId = String(it.id);
 
-  const cat = getItemTemporalCategory(it);
-  const temporalLabel = getItemTemporalLabel(it);
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
   const isRedundantType = Boolean(itemType && shelf && itemType.replace(/^ال/, "") === shelf.replace(/^ال/, ""));
@@ -1068,7 +1066,6 @@ function createGlobalSearchCard(it, snippetHtml = "") {
   btn.innerHTML = `
     <div class="gs-card-head">
       <div class="lib-title">${escapeHtml(normalizeUiDigits(it.title || ""))}</div>
-      <span class="gs-temporal-badge is-${cat}">${escapeHtml(normalizeUiDigits(temporalLabel))}</span>
     </div>
     ${snippetHtml ? `<p class="gs-snippet">${snippetHtml}</p>` : ""}
     <div class="lib-card-foot">

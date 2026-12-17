@@ -1,4 +1,5 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
+import * as StateMod from "./state.js";
 import {
   coreHooks,
   state,
@@ -9,7 +10,6 @@ import {
   WORSHIP_HISTORY_MAX_DAYS,
   EXCUSED_PAUSE_ACTIVE_KEY,
   OBLIGATORY_PRAYER_IDS,
-  isObligatoryFastingHijriDate,
   normalizeQadaLedger,
   notifyBackupDataChanged,
   readExcusedPauseActive,
@@ -17,10 +17,30 @@ import {
   readLocalStorageJson,
   flushTasbihStateSave,
   isSafeObjectKey,
-  toPlainObject,
-  isPlainRecord,
-  safeGetStorageItem
+  toPlainObject
 } from "./state.js";
+
+const isPlainRecord = val => (
+  typeof StateMod.isPlainRecord === "function"
+    ? StateMod.isPlainRecord(val)
+    : Boolean(val && typeof val === "object" && !Array.isArray(val))
+);
+const safeGetStorageItem = key => (
+  typeof StateMod.safeGetStorageItem === "function"
+    ? StateMod.safeGetStorageItem(key)
+    : (() => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(key); } catch { return null; } })()
+);
+const isObligatoryFastingHijriDate = dateKeyOrObj => {
+  if (typeof StateMod.isObligatoryFastingHijriDate === "function") {
+    return StateMod.isObligatoryFastingHijriDate(dateKeyOrObj);
+  }
+  if (!dateKeyOrObj) return false;
+  if (typeof dateKeyOrObj === "string") {
+    const m = /^\d{4}-(\d{2})-\d{2}$/.exec(dateKeyOrObj.trim());
+    return Boolean(m && Number(m[1]) === 9);
+  }
+  return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
+};
 
 const addHijriDays = (...args) => coreHooks.addHijriDays(...args);
 const addHijriDateKeyDays = (...args) => coreHooks.addHijriDateKeyDays(...args);

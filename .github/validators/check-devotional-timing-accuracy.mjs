@@ -17,6 +17,7 @@ import {
   syncHijriRollover,
   setHijriOffset,
   triggerBackgroundAlertSync,
+  dismissToast,
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
 import {
@@ -563,7 +564,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           lazyHooks.checkStationNotifications = savedCheck;
           lazyHooks.scheduleNextStationAlert = savedSched;
           lazyHooks.syncScheduleToServiceWorker = savedSync;
-          coreHooks.scheduleNextStationAlert?.(new Date(), []);
+          coreHooks.scheduleNextStationAlert?.(new Date(), [], []);
         }
       }
     );
@@ -596,6 +597,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         },
         cleanup() {
           invalidateWorshipCache();
+          try { dismissToast(); } catch {}
         }
       },
       async () => {

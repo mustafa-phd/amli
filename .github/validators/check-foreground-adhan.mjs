@@ -51,7 +51,7 @@ export async function validateForegroundAdhan() {
       state: ["alertPrefs", "firedToday", "location"],
       cleanup() {
         if (typeof coreHooks.scheduleNextStationAlert === "function") {
-          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+          try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
         }
         stopAdhanPlayback();
       }

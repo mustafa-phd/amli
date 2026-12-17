@@ -1158,7 +1158,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const guideBtn = $("#readerGuideBtn");
   const guideTitle = $("#readerGuideTitle");
   const guideBody = $("#readerGuideBody");
-  const guideIcon = "water_drop";
+  const guideIcon = "menu_book";
   const guideLabel = "إرشادات التحضير والأداء";
   if (guideBtn) {
     guideBtn.hidden = nonActionable;

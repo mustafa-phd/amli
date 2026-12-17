@@ -217,7 +217,7 @@ export async function validateSettingsAlertsCalc() {
       state: ["calcSettings", "alertPrefs", "location"],
       cleanup() {
         if (typeof coreHooks.scheduleNextStationAlert === "function") {
-          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+          try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
         }
       }
     },
