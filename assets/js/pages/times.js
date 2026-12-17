@@ -1095,7 +1095,6 @@ function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih) {
   return result;
 }
 
-const TWO_COL_LAYOUT_MQ = "(min-width: 1024px)";
 let anytimeShelfLayoutSyncBound = false;
 let pendingFocusDailyDeeds = false;
 let dailyDeedsFocusBound = false;
@@ -1155,9 +1154,12 @@ function consumeDailyDeedsFocusTriggers() {
 }
 
 function isTwoColumnLayout() {
+  if (typeof SharedShell?.isDesktopViewport === "function") {
+    return SharedShell.isDesktopViewport();
+  }
   if (typeof window === "undefined") return false;
   if (typeof window.matchMedia === "function") {
-    return window.matchMedia(TWO_COL_LAYOUT_MQ).matches;
+    return window.matchMedia("(min-width: 1024px)").matches;
   }
   return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
 }
@@ -1177,17 +1179,24 @@ function applyAnytimeShelfOpenState(shelf, isOpen) {
 
 function bindAnytimeShelfLayoutSync() {
   if (anytimeShelfLayoutSyncBound) return;
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-  const mq = window.matchMedia(TWO_COL_LAYOUT_MQ);
-  if (!mq || typeof mq.addEventListener !== "function") return;
-  anytimeShelfLayoutSyncBound = true;
-  mq.addEventListener("change", e => {
+  const onChange = matches => {
     if (worshipRenderState.anytimeShelfOpen !== null) return;
     const wrap = $("#dailyUntimedWrap");
     const shelf = wrap && wrap.querySelector(".anytime-shelf");
     if (!shelf || !shelf._refs || shelf._refs.toggleBtn.disabled) return;
-    applyAnytimeShelfOpenState(shelf, e.matches);
-  });
+    applyAnytimeShelfOpenState(shelf, matches);
+  };
+  if (typeof SharedShell?.subscribeDesktopViewport === "function") {
+    if (SharedShell.subscribeDesktopViewport(onChange)) {
+      anytimeShelfLayoutSyncBound = true;
+    }
+    return;
+  }
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  const mq = window.matchMedia("(min-width: 1024px)");
+  if (!mq || typeof mq.addEventListener !== "function") return;
+  anytimeShelfLayoutSyncBound = true;
+  mq.addEventListener("change", e => onChange(Boolean(e.matches)));
 }
 
 function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false } = {}) {

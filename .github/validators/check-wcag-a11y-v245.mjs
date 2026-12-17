@@ -6,16 +6,7 @@
  *  4. Accessible loading status, completion announcement, and error retry on deferred sources accordion (SC 4.1.3).
  *  5. Static and dynamic Label-in-Name parity across interactive controls on all 6 pages (SC 2.5.3 / F96).
  */
-import { runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
-
-const HTML_PAGES = [
-  "index.html",
-  "calendar.html",
-  "library.html",
-  "tracker.html",
-  "settings.html",
-  "aml.html"
-];
+import { HTML_PAGES, runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
 
 // Eager shell overlay IDs injected by ensureSharedShell() in assets/js/shared-shell.js
 const EAGER_SHELL_IDS = new Set(["notifPopover", "modalRoot"]);

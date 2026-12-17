@@ -62,29 +62,23 @@ function parseMinimalChildren(html) {
 }
 
 function buildMockDom() {
-  const elements = [];
-  for (const prefix of ["tasbih"]) {
-    elements.push(
-      [`${prefix}PresetSelect`, "button"],
-      [`${prefix}PresetLabel`, "span"],
-      [`${prefix}PresetMenu`, "div", { hidden: true }],
-      [`${prefix}AddCustomBtn`, "button"],
-      `${prefix}Stages`,
-      `${prefix}CompleteBanner`,
-      [`${prefix}CompleteMsg`, "span"],
-      `${prefix}DhikrLabel`,
-      [`${prefix}TapBtn`, "button"],
-      [`${prefix}CountMain`, "span"],
-      [`${prefix}CountSub`, "span"],
-      `${prefix}TotalLine`,
-      [`${prefix}RingFill`, "circle"],
-      [`${prefix}UndoBtn`, "button"],
-      [`${prefix}ResetBtn`, "button"],
-      [`${prefix}DailyTotal`, "span"]
-    );
-  }
-
-  elements.push(
+  const elements = [
+    ["tasbihPresetSelect", "button"],
+    ["tasbihPresetLabel", "span"],
+    ["tasbihPresetMenu", "div", { hidden: true }],
+    ["tasbihAddCustomBtn", "button"],
+    "tasbihStages",
+    "tasbihCompleteBanner",
+    ["tasbihCompleteMsg", "span"],
+    "tasbihDhikrLabel",
+    ["tasbihTapBtn", "button"],
+    ["tasbihCountMain", "span"],
+    ["tasbihCountSub", "span"],
+    "tasbihTotalLine",
+    ["tasbihRingFill", "circle"],
+    ["tasbihUndoBtn", "button"],
+    ["tasbihResetBtn", "button"],
+    ["tasbihDailyTotal", "span"],
     ["tasbihFab", "button"],
     ["tasbihModalRoot", "div", { hidden: true }],
     "trackerHistoryGrid",
@@ -93,7 +87,7 @@ function buildMockDom() {
     ["trackerTodayDhikrVal", "span"],
     ["trackerHistoryRangeBtn", "button"],
     "a11yStatus"
-  );
+  ];
 
   return createMockDocument({
     page: "tracker",

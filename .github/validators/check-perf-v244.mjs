@@ -1,5 +1,5 @@
-import vm from "node:vm";
 import { readText, runCli, createAssert } from "./lib/load-data.mjs";
+import { runThemeBootSandbox } from "./lib/mock-vm.mjs";
 
 export async function validatePerfV244() {
   const { errors, assert } = createAssert();
@@ -69,28 +69,15 @@ export async function validatePerfV244() {
 
   // 2. /library conditional catalog preload & boot (verify all 3 states in VM)
   const runThemeBootLibrary = ({ warm, saved }) => {
-    const appended = [];
-    const storage = new Map();
-    if (warm) storage.set("mafatih_catalog_idb_warm_v1", "1");
-    if (saved) storage.set("mafatih_bookmarks", JSON.stringify([58]));
-    const sandbox = {
-      location: { pathname: "/library", search: "" },
-      localStorage: { getItem: k => (storage.has(k) ? storage.get(k) : null) },
-      document: {
-        documentElement: {
-          setAttribute() {},
-          removeAttribute() {},
-          style: { setProperty() {} }
-        },
-        head: { appendChild(el) { appended.push(el); } },
-        getElementById() { return null; },
-        createElement(tag) { return { tagName: tag.toUpperCase() }; }
-      },
-      setTimeout() {}
-    };
-    sandbox.window = sandbox;
-    vm.runInNewContext(themeBootJs, sandbox, { filename: "assets/js/theme-boot.js" });
-    return appended;
+    const storageEntries = new Map();
+    if (warm) storageEntries.set("mafatih_catalog_idb_warm_v1", "1");
+    if (saved) storageEntries.set("mafatih_bookmarks", JSON.stringify([58]));
+    return runThemeBootSandbox({
+      pathname: "/library",
+      storageEntries,
+      captureHeadAppends: true,
+      bootSrc: themeBootJs
+    }).appended;
   };
   const coldSavedLinks = runThemeBootLibrary({ warm: false, saved: true });
   const warmSavedLinks = runThemeBootLibrary({ warm: true, saved: true });

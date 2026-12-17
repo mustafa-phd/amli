@@ -56,7 +56,6 @@ function createMockDom() {
       "settingsThemeToggle",
       "settingsContrastToggle",
       "tasbihFab",
-      "trackerTabBadge",
       ["tasbihModalRoot", "div", { hidden: true }],
       "toggleShuruq",
       "hijriDateLabel",

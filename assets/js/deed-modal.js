@@ -11,7 +11,7 @@ import {
   announceStatus,
   normalizeUiDigits
 } from "./state.js";
-import { renderDataPending } from "./shared-shell.js";
+import { renderDataPending, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./shared-shell.js";
 import {
   toast,
   escapeHtml,
@@ -172,30 +172,14 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
     syncCompleteButton(readerCompleteBtn, $(".reader-complete-label", readerCompleteBtn), true, "اكتمل");
   }
 
-  $$(".acc-item[data-step-index]", container).forEach(item => {
-    const idx = parseInt(item.dataset.stepIndex, 10);
-    const checked = done || doneSet.has(idx);
-    item.classList.toggle("step-done", checked);
-    const chk = $(".acc-check", item);
-    if (chk) {
-      chk.setAttribute("aria-checked", String(checked));
-      const box = $(".step-box", chk);
-      if (box) box.innerHTML = checked ? ic("check", "s16") : "";
-    }
-  });
+  syncChecklistAccordionSteps(container, idx => done || doneSet.has(idx));
 }
 
 function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activeModal) {
   if (!ctx || !container) return;
   const isPreview = Boolean(ctx.previewMode);
 
-  $$(".acc-toggle", container).forEach(btn => {
-    btn.onclick = () => {
-      const item = btn.closest(".acc-item");
-      const isOpen = item.classList.toggle("open");
-      btn.setAttribute("aria-expanded", String(isOpen));
-    };
-  });
+  bindChecklistAccordionToggles(container);
 
   $$(".acc-check", container).forEach(btn => {
     if (isPreview) {

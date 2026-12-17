@@ -1,4 +1,4 @@
-export function createMockNotification({
+function createMockNotification({
   permission = "granted",
   onConstruct = null,
   requestPermission = null

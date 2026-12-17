@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -60,6 +61,35 @@ export const INDEX_OMITTED_FIELDS = Object.freeze([
   "verification_tier",
   "execution_window"
 ]);
+
+export const ASSET_SIZE_BUDGETS = Object.freeze({
+  coreAppBytes: 115000,
+  baseCssBytes: 45000,
+  baseCssGzBytes: 8500
+});
+
+export function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = null } = {}) {
+  const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
+  const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
+  assert(
+    coreAppBytes < ASSET_SIZE_BUDGETS.coreAppBytes,
+    `assets/js/core-app.js exceeds 115,000 B budget: ${coreAppBytes}`
+  );
+  assert(
+    baseCssBytes < ASSET_SIZE_BUDGETS.baseCssBytes,
+    `assets/css/base.css exceeds 45,000 B raw budget: ${baseCssBytes}`
+  );
+  let baseCssGzBytes = null;
+  if (checkGzip) {
+    const cssText = typeof baseCss === "string" ? baseCss : readText("assets/css/base.css");
+    baseCssGzBytes = gzipSync(Buffer.from(cssText, "utf8"), { level: 9 }).length;
+    assert(
+      baseCssGzBytes < ASSET_SIZE_BUDGETS.baseCssGzBytes,
+      `assets/css/base.css exceeds 8,500 B gz9 budget: ${baseCssGzBytes}`
+    );
+  }
+  return { coreAppBytes, baseCssBytes, baseCssGzBytes };
+}
 
 export function createAssert() {
   const errors = [];

@@ -3,8 +3,8 @@
  * Batch 9 Deliverable 6 Validator: Excused-day worship pause, streak bridging,
  * Qada auto-accrual skipping, and v1 backup compatibility.
  */
-import vm from "node:vm";
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { loadSwSandbox } from "./lib/mock-vm.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -302,40 +302,17 @@ export async function validateExcusedWorshipDays() {
     );
 
     // Simulate sw.js notificationclick across cold launch, warm navigation from /settings, and warm tap preferring / over /tracker
-    const vm = await import("node:vm");
     const runSwClickScenario = async (mockClients, notifData) => {
       const openedUrls = [];
-      let clickHandler = null;
-      const sandbox = {
-        URL,
-        Promise,
-        Set,
-        Map,
-        Date,
-        Math,
-        Number,
-        String,
-        Boolean,
-        Array,
-        Object,
-        JSON,
-        console,
-        setTimeout,
-        clearTimeout,
-        self: {
-          location: { href: "https://amli.example/sw.js", origin: "https://amli.example" },
-          addEventListener(type, fn) { if (type === "notificationclick") clickHandler = fn; },
-          clients: {
-            matchAll: async () => mockClients,
-            openWindow: async url => { openedUrls.push(url); return { url }; }
-          },
-          caches: { open: async () => ({ match: async () => null, put: async () => {} }), keys: async () => [], delete: async () => true },
-          registration: { showNotification: async () => {} },
-          skipWaiting: () => {}
+      const { listeners } = loadSwSandbox(swSrc, {
+        origin: "https://amli.example",
+        clients: mockClients,
+        onOpenWindow: async url => {
+          openedUrls.push(url);
+          return { url };
         }
-      };
-      sandbox.globalThis = sandbox;
-      vm.runInNewContext(swSrc, sandbox);
+      });
+      const clickHandler = (listeners.get("notificationclick") || [])[0];
       assert(typeof clickHandler === "function", "sw.js must register a notificationclick listener");
       let waitPromise = null;
       clickHandler({
@@ -421,40 +398,19 @@ export async function validateExcusedWorshipDays() {
 
       // Helper to run sw.js checkScheduledAlertsInSw in an isolated VM
       const runSwCheck = async (schedule, nowMs) => {
-        const cacheStore = new Map();
         const shown = [];
-        const swSandbox = {
-          self: {
-            location: { href: "https://amli.app/sw.js", origin: "https://amli.app" },
-            addEventListener() {},
-            registration: {
-              async showNotification(title, opts) {
-                shown.push({ title, ...opts });
-              }
-            }
+        const { store, result: fn } = loadSwSandbox(swSrc, {
+          origin: "https://amli.app",
+          onShowNotification(title, opts) {
+            shown.push({ title, ...opts });
           },
-          caches: {
-            async open() {
-              return {
-                async match(k) {
-                  if (!cacheStore.has(k)) return undefined;
-                  const payload = cacheStore.get(k);
-                  return { async json() { return JSON.parse(payload); } };
-                },
-                async put(k, resp) {
-                  cacheStore.set(k, await resp.text());
-                }
-              };
-            }
-          },
-          Response: class {
-            constructor(body) { this._body = String(body); }
-            async text() { return this._body; }
-          },
-          URL, Set, Map, Date, Math, Number, String, Array, Object, Boolean, JSON, Promise, RegExp, encodeURIComponent, console
-        };
-        cacheStore.set("https://amli.app/__prayer_schedule__.json", JSON.stringify(schedule));
-        const fn = vm.runInNewContext(`${swSrc}\n;checkScheduledAlertsInSw;`, swSandbox);
+          evalSuffix: ";checkScheduledAlertsInSw;"
+        });
+        const schedCache = await store.caches.open("mafatih-alert-schedule-v1");
+        await schedCache.put(
+          "https://amli.app/__prayer_schedule__.json",
+          new Response(JSON.stringify(schedule), { headers: { "Content-Type": "application/json" } })
+        );
         const firedCount = await fn(nowMs);
         return { firedCount, shown };
       };

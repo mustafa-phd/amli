@@ -192,11 +192,10 @@ export async function validateSettingsAlertsCalc() {
     );
   }
   assert(
-    locationHubJs.includes('const LOC_MANUAL_DESKTOP_MQ = "(min-width: 1024px)"') &&
-    locationHubJs.includes("window.matchMedia(LOC_MANUAL_DESKTOP_MQ)") &&
-    locationHubJs.includes('mq.addEventListener("change"') &&
+    locationHubJs.includes("coreHooks.isDesktopViewport") &&
+    locationHubJs.includes("coreHooks.subscribeDesktopViewport") &&
     locationHubJs.includes("locManualUserToggled"),
-    "location-hub.js must sync #locManualDetails open state via matchMedia('(min-width: 1024px)') on open and change events while respecting user toggles"
+    "location-hub.js must sync #locManualDetails open state via shared desktop viewport helpers on open and change events while respecting user toggles"
   );
 
   // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
