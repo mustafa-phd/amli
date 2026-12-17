@@ -60,10 +60,15 @@ function loadWorshipScheduleInVm() {
 export function validateHydrationPerf(datasets) {
   const errors = [];
   const index = datasets?.index ?? readJson("data/mafatih_index.json");
+  const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
   if (!Array.isArray(index) || index.length === 0) {
     errors.push("data/mafatih_index.json must be a non-empty array");
     return { name: "hydration-perf", ok: false, errors, summary: "empty catalog" };
+  }
+  if (!Array.isArray(homeIndex) || homeIndex.length === 0) {
+    errors.push("data/mafatih_home_index.json must be a non-empty array");
+    return { name: "hydration-perf", ok: false, errors, summary: "empty home catalog" };
   }
 
   // 1. Verify single-pass precomputeSearchFields byte-for-byte parity across all items
@@ -94,8 +99,14 @@ export function validateHydrationPerf(datasets) {
         errors.push(`item ${raw.id}: derived search fields must stay in WeakMap instead of mutating raw item`);
       }
     }
+  }
 
-    // 2. Verify worship classifier parity between hydrated items and plain unhydrated objects
+  // 2. Verify worship classifier parity between hydrated items and plain unhydrated objects (on mafatih_home_index.json)
+  const hydratedHome = homeIndex.map(it => ({ ...it }));
+  precomputeSearchFields(hydratedHome);
+  for (let i = 0; i < homeIndex.length; i++) {
+    const raw = homeIndex[i];
+    const h = hydratedHome[i];
     const plain = { ...raw };
     const clsHydrated = classifyWorshipItem(h);
     const clsPlain = classifyWorshipItem(plain);

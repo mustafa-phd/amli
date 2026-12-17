@@ -120,6 +120,9 @@ function handleSettingsAlertsHash() {
     focusSettingsAlertsCard();
   } else if (hash === "#offlineLibraryCard") {
     focusOfflineLibraryCard();
+    if (!state.offlinePack.downloading && !state.offlinePack.probed) {
+      refreshOfflinePackStatus();
+    }
   }
 }
 
@@ -350,17 +353,75 @@ function renderOfflineLibraryCard() {
   }
 }
 
-async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
-  if (fetchManifest && !state.dataLoaded && !state.catalogManifest) {
-    const manifest = await loadCatalogManifest().catch(() => null);
-    if (manifest) state.catalogManifest = manifest;
+let offlinePackProbePromise = null;
+let cleanupDeferredOfflineProbe = null;
+
+function teardownDeferredOfflineProbe() {
+  if (typeof cleanupDeferredOfflineProbe === "function") {
+    const fn = cleanupDeferredOfflineProbe;
+    cleanupDeferredOfflineProbe = null;
+    fn();
   }
-  const buckets = getKnownDetailBuckets();
-  const cachedSet = await getCachedDetailBuckets(buckets);
-  state.offlinePack.totalBuckets = buckets.length;
-  state.offlinePack.cachedBuckets = new Set(cachedSet);
-  state.offlinePack.probed = true;
-  renderOfflineLibraryCard();
+}
+
+async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
+  teardownDeferredOfflineProbe();
+  if (offlinePackProbePromise && !fetchManifest) {
+    return offlinePackProbePromise;
+  }
+  const run = (async () => {
+    if (fetchManifest && !state.dataLoaded && !state.catalogManifest) {
+      const manifest = await loadCatalogManifest().catch(() => null);
+      if (manifest) state.catalogManifest = manifest;
+    }
+    const buckets = getKnownDetailBuckets();
+    const cachedSet = await getCachedDetailBuckets(buckets);
+    state.offlinePack.totalBuckets = buckets.length;
+    state.offlinePack.cachedBuckets = new Set(cachedSet);
+    state.offlinePack.probed = true;
+    renderOfflineLibraryCard();
+  })();
+  offlinePackProbePromise = run;
+  try {
+    return await run;
+  } finally {
+    if (offlinePackProbePromise === run) {
+      offlinePackProbePromise = null;
+    }
+  }
+}
+
+function scheduleOfflinePackProbe() {
+  if (state.offlinePack.downloading || state.offlinePack.probed || offlinePackProbePromise) return;
+  const card = $("#offlineLibraryCard");
+  const isHashTarget = typeof window !== "undefined" && window.location?.hash === "#offlineLibraryCard";
+  if (isHashTarget || !card || typeof IntersectionObserver !== "function") {
+    refreshOfflinePackStatus();
+    return;
+  }
+  if (typeof cleanupDeferredOfflineProbe === "function") return;
+  const trigger = () => {
+    teardownDeferredOfflineProbe();
+    if (!state.offlinePack.downloading && !state.offlinePack.probed) {
+      refreshOfflinePackStatus();
+    }
+  };
+  const observer = new IntersectionObserver(
+    entries => {
+      if (entries && entries.some(entry => entry && entry.isIntersecting)) {
+        trigger();
+      }
+    },
+    { rootMargin: "200px" }
+  );
+  observer.observe(card);
+  card.addEventListener("pointerdown", trigger, { passive: true, once: true });
+  card.addEventListener("focusin", trigger, { passive: true, once: true });
+  cleanupDeferredOfflineProbe = () => {
+    observer.disconnect();
+    card.removeEventListener("pointerdown", trigger);
+    card.removeEventListener("focusin", trigger);
+  };
 }
 
 bindEl("#offlinePackDownloadBtn", "onclick", async () => {
@@ -501,7 +562,7 @@ bootPage({
     syncNotifBtn();
     renderOfflineLibraryCard();
     if (!state.offlinePack.downloading) {
-      refreshOfflinePackStatus();
+      scheduleOfflinePackProbe();
     }
   },
   onAfterBoot() {

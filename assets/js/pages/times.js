@@ -373,6 +373,13 @@ function initStickyClockObserver() {
       syncStickyClockVisibility();
     };
     window.addEventListener("resize", onResize, { passive: true });
+    if (typeof SharedShell.onChromeHeightChange === "function") {
+      SharedShell.onChromeHeightChange(({ appBarH: nextAppBarH } = {}) => {
+        if (nextAppBarH && nextAppBarH !== stickyClockState.appBarH) {
+          initStickyClockObserver();
+        }
+      });
+    }
   }
 
   if (typeof IntersectionObserver === "function") {

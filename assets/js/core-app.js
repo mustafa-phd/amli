@@ -139,12 +139,12 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=287";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=287";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=287";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=287";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=287";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=287";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=288";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=288";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=288";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=288";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=288";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=288";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -197,6 +197,10 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
 
 const HEADER_POPOVERS = [{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }];
 const getNotifPermission = () => (typeof window !== "undefined" && ("Notification" in window) ? Notification.permission : "");
+const canExpandNotifPopover = () => {
+  const perm = getNotifPermission();
+  return perm === "denied" || (normalizeAlertPrefs(state.alertPrefs).enabled !== false && perm === "granted");
+};
 const canExpandPopover = id => id !== "notifPopover" || (normalizeAlertPrefs(state.alertPrefs).enabled !== false && getNotifPermission() === "granted");
 const syncPopBtn = (t, targetId, expanded, canExpand = canExpandPopover(targetId)) => syncDisclosureTrigger(t, { targetId, expanded, canExpand });
 function closeHeaderPopovers(exceptPanelId = null) {
@@ -284,6 +288,7 @@ if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListe
   } catch {}
 })();
 if ($("#notifBtn")) $("#notifBtn").onclick = handleNotifBtnClick;
+bindModalWarmup($("#notifBtn"), "notif");
 const notifCloseBtnEl = $("#notifCloseBtn");
 if (notifCloseBtnEl) notifCloseBtnEl.onclick = e => {
   e.stopPropagation();
@@ -2044,7 +2049,11 @@ function loadProvenancePopoverModule() { return _loadLazyModule("provenance-popo
 function loadImsakiyahModule() { return _loadLazyOverlayModule("imsakiyah-modal", () => import("./imsakiyah-modal.js")); }
 function loadAlertSyncModule() { return _loadLazyModule("alert-sync", () => import("./alert-sync.js")); }
 function loadCrossTabSyncModule() { return _loadLazyModule("cross-tab-sync", () => Promise.all([import("./cross-tab-sync.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)); }
-function loadNotifUiModule() { return _loadLazyModule("notif-ui", () => import("./notif-ui.js")); }
+function loadNotifUiModule() {
+  const modPromise = _loadLazyModule("notif-ui", () => import("./notif-ui.js"));
+  if (!canExpandNotifPopover()) return modPromise;
+  return Promise.all([modPromise, ensureOverlaysCss(), ensureAlertCardCss()]).then(([mod]) => mod);
+}
 function loadDeedModalModule() { return _loadLazyModule("deed-modal", () => import("./deed-modal.js")); }
 function loadCollectionsPrefsModule() { return _loadLazyModule("collections-prefs", () => import("./collections-prefs.js")); }
 function loadCatalogStoreModule() { return _loadLazyModule("catalog-store", () => import("./catalog-store.js")); }
@@ -2116,6 +2125,7 @@ function bindModalWarmup(el, kind) {
     else if (kind === "timetable") loadImsakiyahModule().catch(() => {});
     else if (kind === "qibla") loadQiblaModule().catch(() => {});
     else if (kind === "hijri") loadHijriModalModule().catch(() => {});
+    else if (kind === "notif") loadNotifUiModule().catch(() => {});
   };
   el.addEventListener("pointerdown", run, { passive: true, once: true });
   el.addEventListener("focusin", run, { passive: true, once: true });

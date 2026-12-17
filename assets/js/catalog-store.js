@@ -458,16 +458,33 @@ async function deleteDetailKeysFromIdb(itemIds) {
   const keys = Array.from(itemIds, id => String(id)).filter(Boolean);
   if (!keys.length) return true;
   invalidateDetailCaches(keys);
-  return runDetailsReadWriteTx(store => {
+  let remainingCount = null;
+  const deleted = await runDetailsReadWriteTx(store => {
     for (const key of keys) {
       store.delete(key);
     }
+    if (typeof store.count === "function") {
+      const req = store.count();
+      req.onsuccess = () => { remainingCount = Number(req.result); };
+    } else if (typeof store.getAllKeys === "function") {
+      const req = store.getAllKeys();
+      req.onsuccess = () => { remainingCount = Array.isArray(req.result) ? req.result.length : null; };
+    }
   });
+  if (deleted && remainingCount === 0) {
+    cachedIdbDetailKeys = [];
+    try { if (typeof localStorage !== "undefined") localStorage.removeItem(MAFATIH_DETAIL_IDB_WARM_KEY); } catch {}
+  }
+  return deleted;
 }
 
 async function readCachedDetailKeysFromIdb() {
   if (Array.isArray(cachedIdbDetailKeys)) {
     return cachedIdbDetailKeys.slice();
+  }
+  if (!libraryDbPromise && typeof localStorage !== "undefined" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
+    cachedIdbDetailKeys = [];
+    return [];
   }
   const db = await openLibraryDb();
   if (!db) return [];
@@ -500,8 +517,8 @@ function hydrateCatalogState(bundle) {
   coreHooks.precomputeNormFields?.(state.data);
   state.dataById = new Map(state.data.map(it => [it.id, it]));
   state.dailyItems = state.data.filter(it => {
-    const ew = it && it.execution_window;
-    return ew ? ew.recurrence === "daily" : (it && it.temporal === "يومي / أوقات اليوم");
+    const rec = it && (it.recurrence || (it.execution_window && it.execution_window.recurrence));
+    return rec ? rec === "daily" : (it && it.temporal === "يومي / أوقات اليوم");
   });
   if (isPlainRecord(bundle.calendarSchedule)) {
     state.calendarSchedule = bundle.calendarSchedule;

@@ -65,8 +65,7 @@
     } else if (
       (pathname.endsWith("/library") || pathname.endsWith("/library.html") || pathname.endsWith("/library/")) &&
       ls &&
-      document.head &&
-      ls.getItem("mafatih_catalog_idb_warm_v1") !== "1"
+      document.head
     ) {
       const hasPosInt = arr => Array.isArray(arr) && arr.some(v => { const n = Number(v); return Number.isInteger(n) && n > 0; });
       let hasSaved = false;
@@ -92,12 +91,19 @@
         } catch {}
       }
       if (hasSaved) {
-        const lk = document.createElement("link");
-        lk.rel = "preload";
-        lk.as = "fetch";
-        lk.crossOrigin = "anonymous";
-        lk.href = "./data/mafatih_index.json";
-        document.head.appendChild(lk);
+        const modLk = document.createElement("link");
+        modLk.rel = "modulepreload";
+        modLk.href = "./assets/js/catalog-store.js";
+        document.head.appendChild(modLk);
+        const isWarm = ls.getItem("mafatih_catalog_idb_warm_v1") === "1";
+        if (!isWarm) {
+          const lk = document.createElement("link");
+          lk.rel = "preload";
+          lk.as = "fetch";
+          lk.crossOrigin = "anonymous";
+          lk.href = "./data/mafatih_index.json";
+          document.head.appendChild(lk);
+        }
       }
     }
   } catch {}

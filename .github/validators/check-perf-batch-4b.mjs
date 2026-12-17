@@ -149,7 +149,7 @@ export async function validatePerfBatch4b() {
     { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 10 },
     { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 9 },
     { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 9 },
-    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 11, allowReaderModules: true }
+    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 10, allowReaderModules: true }
   ];
 
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
@@ -189,6 +189,9 @@ export async function validatePerfBatch4b() {
     }
     if (html === "calendar.html" || html === "library.html" || html === "settings.html" || html === "tracker.html") {
       assert(!actualSet.has("./assets/js/worship-schedule.js"), `${html} must never preload worship-schedule.js`);
+    }
+    if (html === "aml.html") {
+      assert(!actualSet.has("./assets/js/catalog-store.js"), "aml.html must not modulepreload catalog-store.js");
     }
     if (html === "tracker.html") {
       for (const forbidden of [

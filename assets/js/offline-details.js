@@ -110,23 +110,48 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
     } catch {}
   }
 
-  const hasCachesApi = typeof caches !== "undefined" && caches && typeof caches.match === "function";
-  const isUrlInCacheStorage = async rel => {
-    if (!hasCachesApi) return false;
+  const hasCachesApi = typeof caches !== "undefined" && caches && typeof caches.open === "function";
+  let cachedPathnames = null;
+  if (hasCachesApi) {
     try {
-      const match = await caches.match(rel);
-      return Boolean(match && match.ok);
-    } catch {
-      return false;
+      const hasDetailCache = typeof caches.has === "function"
+        ? await caches.has(DETAIL_CACHE_NAME)
+        : true;
+      if (hasDetailCache) {
+        const cache = await caches.open(DETAIL_CACHE_NAME);
+        const reqs = cache && typeof cache.keys === "function" ? await cache.keys() : [];
+        cachedPathnames = new Set();
+        const baseHref = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
+        for (let i = 0; i < reqs.length; i++) {
+          const rawUrl = reqs[i]?.url;
+          if (typeof rawUrl !== "string" || !rawUrl) continue;
+          try {
+            const pathname = new URL(rawUrl, baseHref).pathname;
+            if (pathname) cachedPathnames.add(pathname);
+          } catch {
+            cachedPathnames.add(rawUrl.split("?")[0]);
+          }
+        }
+      }
+    } catch {}
+  }
+
+  const isPathInDetailCache = suffix => {
+    if (!cachedPathnames || cachedPathnames.size === 0) return false;
+    if (cachedPathnames.has(suffix)) return true;
+    for (const p of cachedPathnames) {
+      if (p.endsWith(suffix)) return true;
     }
+    return false;
   };
 
-  await Promise.all(buckets.map(async bucket => {
+  for (let i = 0; i < buckets.length; i++) {
+    const bucket = buckets[i];
     if (typeof coreHooks.isManifestFileStale === "function" && (
       coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket)) ||
       coreHooks.isManifestFileStale(getCitationChunkManifestKey(bucket))
     )) {
-      return;
+      continue;
     }
     let detailCached = detailChunkCache.has(bucket);
     if (!detailCached && idbKeySet) {
@@ -137,16 +162,16 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
       }
     }
     if (!detailCached) {
-      detailCached = await isUrlInCacheStorage(`./data/details/chunk_${bucket}.json`);
+      detailCached = isPathInDetailCache(`/data/details/chunk_${bucket}.json`);
     }
-    if (!detailCached) return;
+    if (!detailCached) continue;
 
     const citationCached = Boolean(lazyHooks.isCitationBucketCached?.(bucket)) ||
-      await isUrlInCacheStorage(`./data/citations/chunk_${bucket}.json`);
+      isPathInDetailCache(`/data/citations/chunk_${bucket}.json`);
     if (citationCached) {
       cached.add(bucket);
     }
-  }));
+  }
 
   return cached;
 }

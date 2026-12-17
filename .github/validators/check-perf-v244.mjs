@@ -1,3 +1,4 @@
+import vm from "node:vm";
 import { readText, runCli, createAssert } from "./lib/load-data.mjs";
 
 export async function validatePerfV244() {
@@ -53,23 +54,62 @@ export async function validatePerfV244() {
     "openLocationModal must prefetch ./data/cities.json in parallel with loadLocationHubModule() and reuse it in location-hub.js"
   );
   assert(
-    /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin/.test(coreJs) &&
+    /function loadNotifUiModule\(\)[\s\S]*?canExpandNotifPopover\(\)[\s\S]*?Promise\.all\(\[modPromise,\s*ensureOverlaysCss\(\),\s*ensureAlertCardCss\(\)\]\)/.test(coreJs),
+    "loadNotifUiModule must load ensureOverlaysCss() and ensureAlertCardCss() in parallel with notif-ui.js when popover can expand"
+  );
+  assert(
+    /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?kind === "notif"[\s\S]*?loadNotifUiModule\(\)\.catch/.test(coreJs) &&
     /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/.test(coreJs) &&
+    /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/.test(coreJs) &&
     /bindModalWarmup\(locPill,\s*"location"\)/.test(timesJs) &&
     /bindModalWarmup\(timetableBtn,\s*"timetable"\)/.test(timesJs) &&
     /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/.test(timesJs),
-    "Primary modal triggers (#locationPillBtn, #monthlyTimetableBtn, #qiblaBtn, #hijriOffsetBtn) must bind passive pointerdown/focusin warmup with saveData guard"
+    "Primary modal triggers (#locationPillBtn, #monthlyTimetableBtn, #qiblaBtn, #hijriOffsetBtn, #notifBtn) must bind passive pointerdown/focusin warmup with saveData guard"
   );
 
-  // 2. /library conditional catalog preload & boot
+  // 2. /library conditional catalog preload & boot (verify all 3 states in VM)
+  const runThemeBootLibrary = ({ warm, saved }) => {
+    const appended = [];
+    const storage = new Map();
+    if (warm) storage.set("mafatih_catalog_idb_warm_v1", "1");
+    if (saved) storage.set("mafatih_bookmarks", JSON.stringify([58]));
+    const sandbox = {
+      location: { pathname: "/library", search: "" },
+      localStorage: { getItem: k => (storage.has(k) ? storage.get(k) : null) },
+      document: {
+        documentElement: {
+          setAttribute() {},
+          removeAttribute() {},
+          style: { setProperty() {} }
+        },
+        head: { appendChild(el) { appended.push(el); } },
+        getElementById() { return null; },
+        createElement(tag) { return { tagName: tag.toUpperCase() }; }
+      },
+      setTimeout() {}
+    };
+    sandbox.window = sandbox;
+    vm.runInNewContext(themeBootJs, sandbox, { filename: "assets/js/theme-boot.js" });
+    return appended;
+  };
+  const coldSavedLinks = runThemeBootLibrary({ warm: false, saved: true });
+  const warmSavedLinks = runThemeBootLibrary({ warm: true, saved: true });
+  const emptyLinks = runThemeBootLibrary({ warm: false, saved: false });
   assert(
-    themeBootJs.includes('"/library"') &&
-    themeBootJs.includes('"/library.html"') &&
-    themeBootJs.includes("mafatih_catalog_idb_warm_v1") &&
-    themeBootJs.includes("mafatih_collections") &&
-    themeBootJs.includes("mafatih_bookmarks") &&
-    themeBootJs.includes("./data/mafatih_index.json"),
-    "theme-boot.js must conditionally inject ./data/mafatih_index.json fetch preload on /library when saved items exist and IDB is not warm"
+    coldSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.js") &&
+    coldSavedLinks.some(l => l.rel === "preload" && l.as === "fetch" && l.href === "./data/mafatih_index.json") &&
+    coldSavedLinks.length === 2,
+    `theme-boot.js on /library (cold IDB + saved items) must inject catalog-store.js modulepreload and mafatih_index.json fetch preload (got ${JSON.stringify(coldSavedLinks)})`
+  );
+  assert(
+    warmSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.js") &&
+    !warmSavedLinks.some(l => l.href === "./data/mafatih_index.json") &&
+    warmSavedLinks.length === 1,
+    `theme-boot.js on /library (warm IDB + saved items) must inject only catalog-store.js modulepreload (got ${JSON.stringify(warmSavedLinks)})`
+  );
+  assert(
+    emptyLinks.length === 0,
+    `theme-boot.js on /library (empty library) must inject zero preload links (got ${JSON.stringify(emptyLinks)})`
   );
   assert(
     /function hasSavedLibraryItems\(\)[\s\S]*?mafatih_collections[\s\S]*?mafatih_bookmarks/.test(libraryJs) &&
