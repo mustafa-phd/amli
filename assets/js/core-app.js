@@ -136,12 +136,12 @@ if (typeof document !== "undefined" && typeof localStorage !== "undefined") {
 }
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=268";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=268";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=268";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=268";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=268";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=268";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=269";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=269";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=269";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=269";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=269";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=269";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {

@@ -36,6 +36,12 @@ import {
 } from "./core-app.js";
 
 
+function announceCompletionToggle(title, done) {
+  const msg = done ? `تم إتمام «${title}»` : `تم إلغاء إتمام «${title}»`;
+  toast(msg);
+  announceStatus(msg);
+}
+
 function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null, showTemporalBadge = false, options = null) {
   const itemId = "m-" + it.id;
   const resolveDateObj = () => dateObj || state.hijri;
@@ -46,20 +52,17 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const showVerifyBadge = !options || options.showVerifyBadge !== false;
   const totalSteps = nonActionable ? 0 : getItemAccordionCount(it);
   const prog = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
+  const cardMods = (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
 
   const wrap = document.createElement("div");
-  wrap.className = "lib-card-wrap" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
+  wrap.className = "lib-card-wrap" + cardMods;
 
   const el = document.createElement("button");
   el.type = "button";
-  el.className = "lib-card sl" + (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
+  el.className = "lib-card sl" + cardMods;
   const statusPill = halfFocus ? '<span class="state-pill">غير اليوم</span>' : "";
-  const temporalLabel = showTemporalBadge
-    ? getTemporalBadgeLabel(it)
-    : "";
-  const temporalPill = temporalLabel
-    ? `<span class="state-pill temporal-pill">${temporalLabel}</span>`
-    : "";
+  const temporalLabel = showTemporalBadge ? getTemporalBadgeLabel(it) : "";
+  const temporalPill = temporalLabel ? `<span class="state-pill temporal-pill">${temporalLabel}</span>` : "";
   const pendingPill = showVerifyBadge && isPendingTextPractice(it)
     ? '<span class="verify-badge is-pending pending-text-badge" title="النص العربي الكامل لهذا العمل قيد التحقيق والإضافة">النص قيد التحقيق</span>'
     : "";
@@ -69,7 +72,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
       ? lazyHooks.resolveItemCitations(it)
       : {
         verification_status: it.verification_status,
-        verification_tier: (typeof it.verification_tier === "string" && it.verification_tier) || getVerificationTier(it.verification_status, it.citations, it && it.entry_kind === "structural_note"),
+        verification_tier: (typeof it.verification_tier === "string" && it.verification_tier) || getVerificationTier(it.verification_status, it.citations, it.entry_kind === "structural_note"),
         citations: Array.isArray(it.citations) ? it.citations : []
       };
     verifyPill = renderVerificationBadgeHtml(resolvedCitations, { variant: "compact", itemId: it.id });
@@ -112,9 +115,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
       const activeDateKey = getHijriDateKey(resolveDateObj());
       const res = toggleItemCompleteAll(activeDateKey, itemId, totalSteps);
       syncProgressViews(activeDateKey);
-      const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
-      toast(msg);
-      announceStatus(msg);
+      announceCompletionToggle(it.title, res.done);
     };
   }
 
@@ -139,9 +140,9 @@ function createCardRemoveButton(it, options) {
     : `إزالة «${it.title}» من المحفوظات`;
   removeBtn.setAttribute("aria-label", removeLabel);
   removeBtn.title = removeLabel;
-  removeBtn.innerHTML = ic("close", options && options.compactRemove ? "s16" : "s18");
+  removeBtn.innerHTML = ic("close", options.compactRemove ? "s16" : "s18");
   removeBtn.onclick = e => {
-    if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+    e?.stopPropagation?.();
     options.onRemove(it, removeBtn);
   };
   return removeBtn;
@@ -194,12 +195,13 @@ function buildModalProgressBarHtml(progress, totalSteps) {
 
 function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
   if (!container) return;
-  const checkedCount = progress.done ? totalSteps : progress.steps.length;
+  const done = Boolean(progress.done);
+  const checkedCount = done ? totalSteps : progress.steps.length;
   const doneSet = new Set(progress.steps || []);
   const progText = $(".dlg-prog-text", container) || $("#dlgProgText");
   if (progText) progText.textContent = `${checkedCount}/${totalSteps}`;
 
-  const syncCompleteButton = (btn, labelEl, done, toggleDoneClass = false, doneText = "تم الإكمال") => {
+  const syncCompleteButton = (btn, labelEl, toggleDoneClass = false, doneText = "تم الإكمال") => {
     if (!btn) return;
     btn.setAttribute("aria-pressed", String(done));
     if (toggleDoneClass) btn.classList.toggle("is-done", done);
@@ -208,16 +210,16 @@ function syncModalProgressUI(progress, totalSteps, container = $("#dlgBody")) {
   };
 
   const completeBtn = $(".dlg-complete-btn", container) || $("#dlgCompleteAllBtn");
-  syncCompleteButton(completeBtn, completeBtn && ($(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel")), Boolean(progress.done));
+  syncCompleteButton(completeBtn, completeBtn && ($(".dlg-complete-label", completeBtn) || $("#dlgCompleteAllLabel")));
 
   const readerCompleteBtn = $("#readerCompleteBtn");
   if (readerCompleteBtn && container.id === "readerGuideBody") {
-    syncCompleteButton(readerCompleteBtn, $(".reader-complete-label", readerCompleteBtn), Boolean(progress && progress.done), true, "اكتمل");
+    syncCompleteButton(readerCompleteBtn, $(".reader-complete-label", readerCompleteBtn), true, "اكتمل");
   }
 
   $$(".acc-item[data-step-index]", container).forEach(item => {
     const idx = parseInt(item.dataset.stepIndex, 10);
-    const checked = progress.done || doneSet.has(idx);
+    const checked = done || doneSet.has(idx);
     item.classList.toggle("step-done", checked);
     const chk = $(".acc-check", item);
     if (chk) {
@@ -266,9 +268,7 @@ function bindModalChecklistHandlers(container = $("#dlgBody"), ctx = state.activ
         const res = toggleItemCompleteAll(ctx.dateKey, ctx.itemId, ctx.totalSteps);
         syncModalProgressUI(res, ctx.totalSteps, container);
         syncProgressViews(ctx.dateKey);
-        const msg = res.done ? `تم إتمام «${ctx.title}»` : `تم إلغاء إتمام «${ctx.title}»`;
-        toast(msg);
-        announceStatus(msg);
+        announceCompletionToggle(ctx.title, res.done);
       };
     }
   }
@@ -296,7 +296,7 @@ function getCitationSourceTier(citation, sourcesById = null) {
   if (!citation || typeof citation !== "object") return "primary";
   if (VALID_SOURCE_TIERS.has(citation.source_tier)) return citation.source_tier;
   const sid = typeof citation.source_id === "string" ? citation.source_id.trim() : "";
-  const map = sourcesById || (state && state.sourcesById) || null;
+  const map = sourcesById || state.sourcesById || null;
   if (sid && map && typeof map.get === "function") {
     const src = map.get(sid);
     if (src && VALID_SOURCE_TIERS.has(src.source_tier)) return src.source_tier;
@@ -314,23 +314,22 @@ function getVerificationTier(status, citations, isStructuralIntro = false, sourc
   if (isStructuralIntro) return "structural_note";
   if (status === "mafatih_only") return "mafatih_only";
   if (status !== "verified") return "pending_review";
-  const list = Array.isArray(citations) ? citations.filter(c => c && typeof c === "object") : [];
-  if (list.length === 0) return "source_linked";
-  const primary = [];
-  const secondary = [];
-  for (let i = 0; i < list.length; i++) {
-    const t = getCitationSourceTier(list[i], sourcesById);
-    if (t === "primary") primary.push(list[i]);
-    else if (t === "secondary") secondary.push(list[i]);
+  if (!Array.isArray(citations)) return "source_linked";
+  let flags = 0; // 1:valid 2:pri 4:priPage 8:priNonUmb 16:sec 32:secPage
+  for (let i = 0; i < citations.length; i++) {
+    const c = citations[i];
+    if (!c || typeof c !== "object") continue;
+    flags |= 1;
+    const t = getCitationSourceTier(c, sourcesById);
+    if (t === "primary") {
+      flags |= 2 | (isSpecificPaginatedCitation(c) ? 4 : 0) | (c.narrator_specificity !== "generic_umbrella" ? 8 : 0);
+    } else if (t === "secondary") {
+      flags |= 16 | (isSpecificPaginatedCitation(c) ? 32 : 0);
+    }
   }
-  if (primary.length > 0) {
-    if (primary.some(isSpecificPaginatedCitation)) return "page_verified";
-    if (primary.some(c => c.narrator_specificity !== "generic_umbrella")) return "source_linked";
-    return "umbrella_linked";
-  }
-  if (secondary.length > 0) {
-    return secondary.some(isSpecificPaginatedCitation) ? "secondary_verified" : "secondary_linked";
-  }
+  if (!(flags & 1)) return "source_linked";
+  if (flags & 2) return (flags & 4) ? "page_verified" : ((flags & 8) ? "source_linked" : "umbrella_linked");
+  if (flags & 16) return (flags & 32) ? "secondary_verified" : "secondary_linked";
   return "mafatih_only";
 }
 
@@ -343,40 +342,23 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
   const opts = options && typeof options === "object" ? options : {};
   const full = opts.variant === "full";
   const showPending = Boolean(opts.showPending);
-  const itemIdAttr = opts.itemId !== undefined && opts.itemId !== null
-    ? ` data-verify-item-id="${escapeHtml(String(opts.itemId))}"`
-    : "";
+  const itemIdAttr = opts.itemId != null ? ` data-verify-item-id="${escapeHtml(String(opts.itemId))}"` : "";
 
   let tier = "pending_review";
-  if (statusOrResolved && typeof statusOrResolved === "object") {
-    if (typeof statusOrResolved.verification_tier === "string" && VALID_VERIFY_TIERS.has(statusOrResolved.verification_tier)) {
-      tier = statusOrResolved.verification_tier;
-    } else {
-      tier = getVerificationTier(
-        statusOrResolved.verification_status,
-        statusOrResolved.citations,
-        Boolean(statusOrResolved.is_structural_note)
-      );
-    }
+  const isObj = Boolean(statusOrResolved && typeof statusOrResolved === "object");
+  if (isObj) {
+    tier = VALID_VERIFY_TIERS.has(statusOrResolved.verification_tier)
+      ? statusOrResolved.verification_tier
+      : getVerificationTier(statusOrResolved.verification_status, statusOrResolved.citations, Boolean(statusOrResolved.is_structural_note));
   } else if (typeof statusOrResolved === "string") {
     if (VALID_VERIFY_TIERS.has(statusOrResolved)) tier = statusOrResolved;
     else if (statusOrResolved === "verified") tier = "source_linked";
   }
 
-  const citations = statusOrResolved && typeof statusOrResolved === "object" && Array.isArray(statusOrResolved.citations)
-    ? statusOrResolved.citations.filter(c => c && typeof c === "object")
-    : [];
-  const hasNamedPrimaryNarrator = citations.some(c => (
-    getCitationSourceTier(c) === "primary"
-    && c.narrator_specificity === "specific"
-    && typeof c.narrator === "string"
-    && c.narrator.trim().length > 0
-  ));
-  const secondaryCitations = citations.filter(c => getCitationSourceTier(c) === "secondary");
-  const isGenericSecondaryOnly = Boolean(
-    tier === "secondary_linked"
-    && secondaryCitations.length > 0
-    && secondaryCitations.every(c => c.narrator_specificity === "generic_umbrella")
+  const getValidCitations = () => (
+    isObj && Array.isArray(statusOrResolved.citations)
+      ? statusOrResolved.citations.filter(c => c && typeof c === "object")
+      : []
   );
 
   const badge = (cls, t, title, icon, label) =>
@@ -384,6 +366,12 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
 
   if (tier === "page_verified") return badge("is-verified", tier, "موثّق من المصادر الأولية برقم الصفحة والراوي المحدّد", "task_alt", "موثّق بالصفحة");
   if (tier === "source_linked") {
+    const hasNamedPrimaryNarrator = getValidCitations().some(c =>
+      getCitationSourceTier(c) === "primary"
+      && c.narrator_specificity === "specific"
+      && typeof c.narrator === "string"
+      && c.narrator.trim().length > 0
+    );
     const srcTitle = hasNamedPrimaryNarrator
       ? "مرتبط بمصدر أولي براوٍ محدّد — توثيق رقم الصفحة قيد الاستكمال"
       : "مرتبط بمصدر أولي — توثيق رقم الصفحة قيد الاستكمال";
@@ -391,6 +379,8 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
   }
   if (tier === "secondary_verified") return badge("is-secondary-verified", tier, "موثّق برقم الصفحة من موسوعة أو مصدر ثانوي متأخر", "task_alt", full ? "موثّق من مصدر ثانوي" : "مصدر ثانوي موثّق");
   if (tier === "secondary_linked") {
+    const secondaryCitations = getValidCitations().filter(c => getCitationSourceTier(c) === "secondary");
+    const isGenericSecondaryOnly = secondaryCitations.length > 0 && secondaryCitations.every(c => c.narrator_specificity === "generic_umbrella");
     const secondaryTitle = isGenericSecondaryOnly
       ? "إحالة عامة إلى مصدر ثانوي متأخر — توثيق الراوي المحدّد ورقم الصفحة أو المصدر الأولي قيد الاستكمال"
       : "مرتبط بمصدر ثانوي متأخر — توثيق رقم الصفحة أو المصدر الأولي قيد الاستكمال";
@@ -404,15 +394,14 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
 }
 
 function hasActSourceMetadataLight(entry) {
-  const item = entry && typeof entry === "object" ? entry : null;
-  if (!item) return false;
-  if (typeof lazyHooks.hasActSourceMetadata === "function") return lazyHooks.hasActSourceMetadata(item);
-  if (Array.isArray(item.citations) && item.citations.length > 0) return true;
-  if (state.citationsById && item.id != null) {
-    const rec = state.citationsById[String(item.id)];
+  if (!entry || typeof entry !== "object") return false;
+  if (typeof lazyHooks.hasActSourceMetadata === "function") return lazyHooks.hasActSourceMetadata(entry);
+  if (Array.isArray(entry.citations) && entry.citations.length > 0) return true;
+  if (state.citationsById && entry.id != null) {
+    const rec = state.citationsById[String(entry.id)];
     if (rec && Array.isArray(rec.citations) && rec.citations.length > 0) return true;
   }
-  for (const seg of [item.source, item.reference, item.primary_source_note, item.book, item.part, item.main]) {
+  for (const seg of [entry.source, entry.reference, entry.primary_source_note, entry.book, entry.part, entry.main]) {
     if (typeof seg === "string" && seg.trim()) return true;
   }
   return false;
