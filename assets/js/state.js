@@ -6,7 +6,6 @@ export const sharedRefs = {
   modalRequestToken: 0,
   modalAbortController: null,
 };
-const renderTasbihUI = (...args) => lazyHooks.renderTasbihUI?.(...args);
 
 const HIJRI_CONFIG = {
   calendarEngine: "tabular",
@@ -86,7 +85,7 @@ function formatGregorianDateAr(dateOrCivil, opts = {}) {
   const parts = resolveGregorianWithMonth(dateOrCivil, opts);
   if (!parts) return "";
   const base = `${parts.day} ${parts.monthName} ${parts.year}`;
-  if (opts && opts.weekday && Number.isInteger(parts.dow) && DOW_NAMES[parts.dow]) {
+  if (opts?.weekday && Number.isInteger(parts.dow) && DOW_NAMES[parts.dow]) {
     return `${DOW_NAMES[parts.dow]}، ${base}`;
   }
   return base;
@@ -137,16 +136,32 @@ const CANONICAL_SHELF_ORDER = [
 ];
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 
+function isPlainRecord(val) {
+  return Boolean(val && typeof val === "object" && !Array.isArray(val));
+}
+const isPlainQadaObject = isPlainRecord;
+
+function safeGetStorageItem(key) {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function safeSetStorageItem(key, value) {
+  try {
+    if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
+  } catch {}
+}
+
 function isObligatoryFastingHijriDate(dateKeyOrObj) {
   if (!dateKeyOrObj) return false;
   if (typeof dateKeyOrObj === "string") {
     const m = /^\d{4}-(\d{2})-\d{2}$/.exec(dateKeyOrObj.trim());
     return Boolean(m && Number(m[1]) === 9);
   }
-  if (typeof dateKeyOrObj === "object") {
-    return Number(dateKeyOrObj.month) === 9;
-  }
-  return false;
+  return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
 }
 
 function notifyBackupDataChanged() {
@@ -156,32 +171,25 @@ function notifyBackupDataChanged() {
       return;
     }
     const hasActiveFlag = state.linkedBackupHandle
-      || (typeof localStorage !== "undefined" && localStorage.getItem(LINKED_BACKUP_ACTIVE_KEY) === "1");
-    if (!hasActiveFlag) return;
-    if (typeof coreHooks.scheduleLinkedBackupAutoSync === "function") {
-      coreHooks.scheduleLinkedBackupAutoSync();
-    }
+      || safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1";
+    if (hasActiveFlag) coreHooks.scheduleLinkedBackupAutoSync?.();
   } catch {}
 }
 
 function readExcusedPauseActive() {
-  try {
-    if (typeof localStorage === "undefined") return false;
-    const raw = localStorage.getItem(EXCUSED_PAUSE_ACTIVE_KEY);
-    return raw === "1" || raw === "true";
-  } catch {
-    return false;
-  }
+  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
+  return raw === "1" || raw === "true";
 }
 
 function saveExcusedPauseActive(active) {
   const on = Boolean(active);
-  try {
-    if (typeof localStorage !== "undefined") {
-      if (on) localStorage.setItem(EXCUSED_PAUSE_ACTIVE_KEY, "1");
-      else localStorage.removeItem(EXCUSED_PAUSE_ACTIVE_KEY);
-    }
-  } catch {}
+  if (on) {
+    safeSetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+  } else {
+    try {
+      if (typeof localStorage !== "undefined") localStorage.removeItem(EXCUSED_PAUSE_ACTIVE_KEY);
+    } catch {}
+  }
   notifyBackupDataChanged();
   return on;
 }
@@ -225,12 +233,12 @@ function normalizeRecentSearchesList(rawArr, normFn = null) {
   return out;
 }
 
-function isPlainQadaObject(val) {
-  return Boolean(val && typeof val === "object" && !Array.isArray(val));
+function isSafeQadaInt(val) {
+  return Number.isInteger(val) && val >= 0 && val <= QADA_MAX_COUNT;
 }
 
-function isSafeQadaInt(val) {
-  return typeof val === "number" && Number.isInteger(val) && val >= 0 && val <= QADA_MAX_COUNT;
+function isValidQadaPace(val) {
+  return Number.isInteger(val) && val >= QADA_DAILY_PACE_MIN && val <= QADA_DAILY_PACE_MAX;
 }
 
 function clampQadaInt(val, max = QADA_MAX_COUNT) {
@@ -243,8 +251,8 @@ function clampQadaInt(val, max = QADA_MAX_COUNT) {
 function cloneQadaMap(src) {
   const out = {};
   for (const cat of QADA_CATEGORY_IDS) {
-    const n = src && typeof src[cat] === "number" && Number.isInteger(src[cat]) && src[cat] >= 0 ? src[cat] : 0;
-    out[cat] = Math.min(QADA_MAX_COUNT, n);
+    const v = src?.[cat];
+    out[cat] = Number.isInteger(v) && v >= 0 ? Math.min(QADA_MAX_COUNT, v) : 0;
   }
   return out;
 }
@@ -269,31 +277,29 @@ function createDefaultQadaLedger() {
 
 function isQadaValidHijriKey(key) {
   if (typeof coreHooks.isValidHijriDateKey === "function") return coreHooks.isValidHijriDateKey(key);
-  return /^\d{4}-\d{2}-\d{2}$/.test(String(key || "")) && Number(String(key).slice(0, 4)) < 1900;
+  const str = String(key || "");
+  return /^\d{4}-\d{2}-\d{2}$/.test(str) && Number(str.slice(0, 4)) < 1900;
 }
 
 function sanitizeQadaLogEntry(entry) {
-  if (!isPlainQadaObject(entry)) return null;
-  const type = typeof entry.type === "string" ? entry.type : "step";
+  if (!isPlainRecord(entry)) return null;
   const out = {
-    type,
+    type: typeof entry.type === "string" ? entry.type : "step",
     at: typeof entry.at === "string" ? entry.at : new Date().toISOString(),
     prevCounts: cloneQadaMap(entry.prevCounts),
     prevBaselines: cloneQadaMap(entry.prevBaselines),
-    prevDailyPace: (typeof entry.prevDailyPace === "number" && Number.isInteger(entry.prevDailyPace) && entry.prevDailyPace >= QADA_DAILY_PACE_MIN && entry.prevDailyPace <= QADA_DAILY_PACE_MAX)
-      ? entry.prevDailyPace
-      : 1
+    prevDailyPace: isValidQadaPace(entry.prevDailyPace) ? entry.prevDailyPace : 1
   };
   if (typeof entry.category === "string" && QADA_CATEGORY_SET.has(entry.category)) {
     out.category = entry.category;
   }
-  if (typeof entry.delta === "number" && Number.isInteger(entry.delta)) {
+  if (Number.isInteger(entry.delta)) {
     out.delta = entry.delta;
   }
-  if (typeof entry.prayerDays === "number" && Number.isInteger(entry.prayerDays) && entry.prayerDays >= 0) {
+  if (Number.isInteger(entry.prayerDays) && entry.prayerDays >= 0) {
     out.prayerDays = entry.prayerDays;
   }
-  if (typeof entry.fastingDays === "number" && Number.isInteger(entry.fastingDays) && entry.fastingDays >= 0) {
+  if (Number.isInteger(entry.fastingDays) && entry.fastingDays >= 0) {
     out.fastingDays = entry.fastingDays;
   }
   return out;
@@ -301,14 +307,14 @@ function sanitizeQadaLogEntry(entry) {
 
 function normalizeQadaLedger(raw) {
   const base = createDefaultQadaLedger();
-  if (!isPlainQadaObject(raw)) return base;
-  const srcCounts = isPlainQadaObject(raw.counts) ? raw.counts : raw;
-  const srcBaselines = isPlainQadaObject(raw.baselines) ? raw.baselines : null;
+  if (!isPlainRecord(raw)) return base;
+  const srcCounts = isPlainRecord(raw.counts) ? raw.counts : raw;
+  const srcBaselines = isPlainRecord(raw.baselines) ? raw.baselines : null;
   for (const id of QADA_CATEGORY_IDS) {
     base.counts[id] = clampQadaInt(srcCounts[id]);
     base.baselines[id] = srcBaselines ? clampQadaInt(srcBaselines[id]) : 0;
   }
-  if (typeof raw.dailyPace === "number" && Number.isInteger(raw.dailyPace) && raw.dailyPace >= QADA_DAILY_PACE_MIN && raw.dailyPace <= QADA_DAILY_PACE_MAX) {
+  if (isValidQadaPace(raw.dailyPace)) {
     base.dailyPace = raw.dailyPace;
   }
   if (Array.isArray(raw.recentLog)) {
@@ -318,14 +324,17 @@ function normalizeQadaLedger(raw) {
   base.lastReconciledDate = isQadaValidHijriKey(raw.lastReconciledDate) ? String(raw.lastReconciledDate) : "";
   const recSet = new Set();
   if (Array.isArray(raw.reconciledDates)) {
-    raw.reconciledDates.forEach(k => {
+    for (const k of raw.reconciledDates) {
       if (isQadaValidHijriKey(k)) recSet.add(String(k));
-    });
+    }
   }
   if (base.lastReconciledDate) recSet.add(base.lastReconciledDate);
   base.reconciledDates = Array.from(recSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
-  if (base.reconciledDates.length && (!base.lastReconciledDate || base.reconciledDates[base.reconciledDates.length - 1] > base.lastReconciledDate)) {
-    base.lastReconciledDate = base.reconciledDates[base.reconciledDates.length - 1];
+  if (base.reconciledDates.length) {
+    const latestRec = base.reconciledDates[base.reconciledDates.length - 1];
+    if (!base.lastReconciledDate || latestRec > base.lastReconciledDate) {
+      base.lastReconciledDate = latestRec;
+    }
   }
   return base;
 }
@@ -401,7 +410,7 @@ function isAdhanClipMode(mode) {
 
 function normalizeStationSoundModes(raw) {
   const out = {};
-  if (!isPlainQadaObject(raw)) return out;
+  if (!isPlainRecord(raw)) return out;
   for (const key of OBLIGATORY_ALERT_SOUND_KEYS) {
     const val = raw[key];
     if (typeof val === "string" && VALID_ALERT_SOUND_MODES.has(val)) {
@@ -417,8 +426,7 @@ function resolveStationSoundMode(stationId, prefs, { isPreAlert = false } = {}) 
     const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
     const canonicalId = rawId === "subh" ? "fajr" : rawId;
     if (OBLIGATORY_ALERT_SOUND_SET.has(canonicalId)) {
-      const override = effective.stationSoundModes && effective.stationSoundModes[canonicalId];
-      return override && VALID_ALERT_SOUND_MODES.has(override) ? override : effective.soundMode;
+      return effective.stationSoundModes[canonicalId] || effective.soundMode;
     }
   }
   // Pre-alerts and non-prayer stations (shuruq, imsak, midnight, extra stations): clamp Adhan clips to soft chime
@@ -430,11 +438,8 @@ function getReferencedAdhanClipIds(prefs) {
   const effective = normalizeAlertPrefs(prefs);
   const ids = new Set();
   if (isAdhanClipMode(effective.soundMode)) ids.add(effective.soundMode);
-  if (effective.stationSoundModes) {
-    for (const key of OBLIGATORY_ALERT_SOUND_KEYS) {
-      const mode = effective.stationSoundModes[key];
-      if (isAdhanClipMode(mode)) ids.add(mode);
-    }
+  for (const mode of Object.values(effective.stationSoundModes)) {
+    if (isAdhanClipMode(mode)) ids.add(mode);
   }
   return ids;
 }
@@ -445,7 +450,7 @@ const AUTO_SYNC_ALERT_SET = new Set(AUTO_SYNC_ALERT_KEYS);
 
 function normalizeUserMutedAlerts(raw) {
   const out = {};
-  if (!isPlainQadaObject(raw)) return out;
+  if (!isPlainRecord(raw)) return out;
   for (const key of AUTO_SYNC_ALERT_KEYS) {
     if (raw[key] === true) out[key] = true;
   }
@@ -453,7 +458,7 @@ function normalizeUserMutedAlerts(raw) {
 }
 
 function normalizeAlertPrefs(raw) {
-  const src = isPlainQadaObject(raw) ? raw : {};
+  const src = isPlainRecord(raw) ? raw : {};
   const rawVer = Number(src.defaultsVersion);
   const rawPreMins = Number(src.preAlertMinutes);
   const out = {
@@ -472,29 +477,18 @@ function normalizeAlertPrefs(raw) {
 }
 
 function readPersistedWorshipToggle(storageKey) {
-  try {
-    return typeof localStorage !== "undefined" && localStorage.getItem(storageKey) === "1";
-  } catch {
-    return false;
-  }
+  return safeGetStorageItem(storageKey) === "1";
 }
 
 function migrateLegacyAlertPrefs(raw) {
-  const src = isPlainQadaObject(raw) ? raw : {};
+  const src = isPlainRecord(raw) ? raw : {};
   const rawVer = Number(src.defaultsVersion);
   const base = normalizeAlertPrefs(src);
-  if (Number.isInteger(rawVer) && rawVer === 2) {
-    return normalizeAlertPrefs({
-      ...base,
-      defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
-      fajr: true,
-      dhuhr: true,
-      maghrib: true,
-      imsak: true
-    });
+  if (rawVer === 2) {
+    return { ...base, defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION, imsak: true };
   }
   const canAutoEnable = base.enabled !== false;
-  const muted = base.userMutedAlerts || {};
+  const muted = base.userMutedAlerts;
   const homeShuruq = readPersistedWorshipToggle(SHURUQ_TOGGLE_KEY);
   const homeAsr = readPersistedWorshipToggle(ASR_FADILA_TOGGLE_KEY);
   const homeIsha = readPersistedWorshipToggle(ISHA_OPT_TOGGLE_KEY);
@@ -502,9 +496,6 @@ function migrateLegacyAlertPrefs(raw) {
   return normalizeAlertPrefs({
     ...base,
     defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
-    fajr: true,
-    dhuhr: true,
-    maghrib: true,
     imsak: true,
     midnight: false,
     shuruq: Boolean(canAutoEnable && homeShuruq && !muted.shuruq),
@@ -521,11 +512,7 @@ function loadAlertPrefs({ persistMigration = true } = {}) {
   const rawVer = Number(raw.defaultsVersion);
   if (!Number.isInteger(rawVer) || rawVer < ALERT_PREFS_DEFAULTS_VERSION) {
     const migrated = migrateLegacyAlertPrefs(raw);
-    if (persistMigration && typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(migrated));
-      } catch {}
-    }
+    if (persistMigration) safeSetStorageItem(ALERT_PREFS_KEY, JSON.stringify(migrated));
     return migrated;
   }
   return normalizeAlertPrefs(raw);
@@ -533,55 +520,40 @@ function loadAlertPrefs({ persistMigration = true } = {}) {
 
 function saveAlertPrefs(prefs) {
   const normalized = normalizeAlertPrefs({
-    ...(isPlainQadaObject(prefs) ? prefs : {}),
-    fajr: true,
-    dhuhr: true,
-    maghrib: true,
+    ...(isPlainRecord(prefs) ? prefs : {}),
     defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION
   });
-  try {
-    localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(normalized));
-  } catch {}
+  safeSetStorageItem(ALERT_PREFS_KEY, JSON.stringify(normalized));
   notifyBackupDataChanged();
   return normalized;
 }
 
-function autoEnableAlertsForOptionalOptions(alertKeys) {
+function setAutoSyncedOptionalAlerts(alertKeys, enable) {
   const keys = Array.isArray(alertKeys) ? alertKeys : [alertKeys];
   const curAlerts = normalizeAlertPrefs(state.alertPrefs);
-  if (curAlerts.enabled !== true) return false;
+  if (enable && curAlerts.enabled !== true) return false;
   let changed = false;
   const next = { ...curAlerts };
   for (const key of keys) {
     if (!key || !AUTO_SYNC_ALERT_SET.has(key)) continue;
-    if (curAlerts.userMutedAlerts && curAlerts.userMutedAlerts[key] === true) continue;
-    if (!next[key]) {
-      next[key] = true;
+    if (enable && curAlerts.userMutedAlerts[key] === true) continue;
+    if (Boolean(next[key]) !== enable) {
+      next[key] = enable;
       changed = true;
     }
   }
   if (!changed) return false;
   state.alertPrefs = saveAlertPrefs(next);
-  if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
+  lazyHooks.syncAlertPrefsUI?.();
   return true;
 }
 
+function autoEnableAlertsForOptionalOptions(alertKeys) {
+  return setAutoSyncedOptionalAlerts(alertKeys, true);
+}
+
 function autoDisableAlertsForOptionalOptions(alertKeys) {
-  const keys = Array.isArray(alertKeys) ? alertKeys : [alertKeys];
-  const curAlerts = normalizeAlertPrefs(state.alertPrefs);
-  let changed = false;
-  const next = { ...curAlerts };
-  for (const key of keys) {
-    if (!key || !AUTO_SYNC_ALERT_SET.has(key)) continue;
-    if (next[key]) {
-      next[key] = false;
-      changed = true;
-    }
-  }
-  if (!changed) return false;
-  state.alertPrefs = saveAlertPrefs(next);
-  if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
-  return true;
+  return setAutoSyncedOptionalAlerts(alertKeys, false);
 }
 const DEFAULT_COLLECTION_ID = "favorites";
 const READER_FONT_MIN = 14;
@@ -615,15 +587,11 @@ const IP_GEOLOCATION_TIMEOUT_MS = 4000;
 const IP_GEOLOCATION_NEAREST_KM = 120;
 
 function readLocalStorageJson(key, fallback = null, { plainObject = false } = {}) {
-  if (typeof localStorage === "undefined" || !localStorage) return fallback;
+  const raw = safeGetStorageItem(key);
+  if (!raw) return fallback;
   try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
     const parsed = JSON.parse(raw);
-    if (plainObject && !isPlainQadaObject(parsed)) {
-      return fallback;
-    }
-    return parsed;
+    return plainObject && !isPlainRecord(parsed) ? fallback : parsed;
   } catch {
     return fallback;
   }
@@ -635,10 +603,7 @@ function readUnifiedLocationSettingsRaw() {
 
 function readOnlineGeocodingEnabled() {
   const unified = readUnifiedLocationSettingsRaw();
-  if (unified && typeof unified.onlineGeocodingEnabled === "boolean") {
-    return unified.onlineGeocodingEnabled;
-  }
-  return true;
+  return typeof unified?.onlineGeocodingEnabled === "boolean" ? unified.onlineGeocodingEnabled : true;
 }
 
 function isValidCoords(lat, lng) {
@@ -675,39 +640,19 @@ function parseSavedLocationRecord(parsed, fallbackSource) {
 }
 
 function readSavedLocationRecord({ migrateLegacy = false } = {}) {
-  try {
-    const unified = readUnifiedLocationSettingsRaw();
-    if (unified) {
-      const recUnified = parseSavedLocationRecord(unified, "gps");
-      if (recUnified) return recUnified;
-    }
-    const parsedNew = readLocalStorageJson(LOCATION_STORAGE_KEY, null);
-    if (parsedNew) {
-      const recNew = parseSavedLocationRecord(parsedNew, "gps");
-      if (recNew) return recNew;
-    }
-    const parsedLegacy = readLocalStorageJson(LEGACY_COORDS_KEY, null);
-    if (parsedLegacy) {
-      const legacySource = (typeof localStorage !== "undefined" ? localStorage.getItem(LEGACY_COORDS_SOURCE_KEY) : null) || "gps";
-      const recLegacy = parseSavedLocationRecord(parsedLegacy, legacySource);
-      if (recLegacy) {
-        if (migrateLegacy) {
-          try {
-            localStorage.setItem(LOCATION_STORAGE_KEY, JSON.stringify({
-              lat: recLegacy.lat,
-              lng: recLegacy.lng,
-              cityAr: recLegacy.cityAr,
-              countryAr: recLegacy.countryAr,
-              tz: recLegacy.tz,
-              source: recLegacy.source
-            }));
-          } catch {}
-        }
-        return recLegacy;
-      }
-    }
-  } catch {}
-  return null;
+  const recUnified = parseSavedLocationRecord(readUnifiedLocationSettingsRaw(), "gps");
+  if (recUnified) return recUnified;
+  const recNew = parseSavedLocationRecord(readLocalStorageJson(LOCATION_STORAGE_KEY, null), "gps");
+  if (recNew) return recNew;
+  const parsedLegacy = readLocalStorageJson(LEGACY_COORDS_KEY, null);
+  if (!parsedLegacy) return null;
+  const legacySource = safeGetStorageItem(LEGACY_COORDS_SOURCE_KEY) || "gps";
+  const recLegacy = parseSavedLocationRecord(parsedLegacy, legacySource);
+  if (recLegacy && migrateLegacy) {
+    const { needsMigration: _, ...clean } = recLegacy;
+    safeSetStorageItem(LOCATION_STORAGE_KEY, JSON.stringify(clean));
+  }
+  return recLegacy;
 }
 
 function readSavedLocation() {
@@ -740,7 +685,7 @@ const TIMER_FILTER_DEFS = [
 ];
 
 function normalizeTimerFilters(raw) {
-  const src = isPlainQadaObject(raw) ? raw : {};
+  const src = isPlainRecord(raw) ? raw : {};
   const nawafil = typeof src.nawafil === "boolean" ? src.nawafil : false;
   const nightPrayerRaw = typeof src.nightPrayer === "boolean" ? src.nightPrayer : false;
   return {
@@ -758,15 +703,13 @@ function loadTimerFilters() {
 }
 
 function saveTimerFilters(filters) {
-  try {
-    localStorage.setItem(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({
-      nightPrayer: Boolean(filters.nightPrayer),
-      nawafil: Boolean(filters.nawafil),
-      taqibat: Boolean(filters.taqibat),
-      adhkar: Boolean(filters.adhkar),
-      nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
-    }));
-  } catch {}
+  safeSetStorageItem(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({
+    nightPrayer: Boolean(filters.nightPrayer),
+    nawafil: Boolean(filters.nawafil),
+    taqibat: Boolean(filters.taqibat),
+    adhkar: Boolean(filters.adhkar),
+    nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
+  }));
   notifyBackupDataChanged();
 }
 
@@ -832,7 +775,7 @@ const state = {
   selectedDay: null,
   ...Object.fromEntries(WORSHIP_TOGGLES.map(({ stateKey, storageKey }) => [
     stateKey,
-    (typeof localStorage !== "undefined" ? localStorage.getItem(storageKey) : null) === "1"
+    safeGetStorageItem(storageKey) === "1"
   ])),
   timerFilters: loadTimerFilters(),
   firedToday: {},
@@ -905,9 +848,17 @@ function resolveRelocationFocusTarget(target) {
   return isElementFocusableForRelocation(raw) ? raw : null;
 }
 
+function focusWithPreventScroll(el, preventScroll = true) {
+  try {
+    el.focus({ preventScroll });
+  } catch {
+    el.focus();
+  }
+}
+
 function relocateFocusBeforeStateChange(control, target, options = {}) {
   if (!control) return false;
-  const force = typeof options === "boolean" ? options : Boolean(options && options.force);
+  const force = typeof options === "boolean" ? options : Boolean(options?.force);
   const preventScroll = typeof options === "object" && options !== null && "preventScroll" in options
     ? Boolean(options.preventScroll)
     : true;
@@ -916,11 +867,7 @@ function relocateFocusBeforeStateChange(control, target, options = {}) {
   if (!hasFocus && !force) return false;
   const next = resolveRelocationFocusTarget(target);
   if (!next) return false;
-  try {
-    next.focus({ preventScroll });
-  } catch {
-    next.focus();
-  }
+  focusWithPreventScroll(next, preventScroll);
   return true;
 }
 
@@ -929,24 +876,14 @@ function normalizeFieldInputs(inputs) {
   return (Array.isArray(inputs) ? inputs : [inputs]).filter(Boolean);
 }
 
-function addDescribedByToken(el, token) {
-  if (!el || !token || typeof el.getAttribute !== "function" || typeof el.setAttribute !== "function") return;
-  const existing = String(el.getAttribute("aria-describedby") || "")
-    .split(/\s+/)
-    .filter(Boolean);
-  if (!existing.includes(token)) existing.push(token);
-  el.setAttribute("aria-describedby", existing.join(" "));
-}
-
-function removeDescribedByToken(el, token) {
+function updateDescribedByToken(el, token, add) {
   if (!el || !token || typeof el.getAttribute !== "function" || typeof el.setAttribute !== "function") return;
   const raw = el.getAttribute("aria-describedby");
-  if (!raw) return;
-  const next = String(raw)
-    .split(/\s+/)
-    .filter(t => t && t !== token);
-  if (next.length) {
-    el.setAttribute("aria-describedby", next.join(" "));
+  if (!add && !raw) return;
+  const tokens = String(raw || "").split(/\s+/).filter(t => t && (add || t !== token));
+  if (add && !tokens.includes(token)) tokens.push(token);
+  if (tokens.length) {
+    el.setAttribute("aria-describedby", tokens.join(" "));
   } else if (typeof el.removeAttribute === "function") {
     el.removeAttribute("aria-describedby");
   }
@@ -959,7 +896,7 @@ function setFieldError(inputs, errorEl, message, options = {}) {
     return;
   }
   const list = normalizeFieldInputs(inputs);
-  const errorId = errorEl && errorEl.id ? String(errorEl.id) : "";
+  const errorId = errorEl?.id ? String(errorEl.id) : "";
   if (errorEl) {
     errorEl.textContent = msg;
     errorEl.hidden = false;
@@ -969,26 +906,22 @@ function setFieldError(inputs, errorEl, message, options = {}) {
     if (typeof input.setAttribute === "function") {
       input.setAttribute("aria-invalid", "true");
     }
-    if (errorId) addDescribedByToken(input, errorId);
+    if (errorId) updateDescribedByToken(input, errorId, true);
     if (!firstFocusable && isElementFocusableForRelocation(input)) {
       firstFocusable = input;
     }
   }
-  if (options && options.focus && firstFocusable) {
-    try {
-      firstFocusable.focus({ preventScroll: Boolean(options.preventScroll) });
-    } catch {
-      firstFocusable.focus();
-    }
+  if (options?.focus && firstFocusable) {
+    focusWithPreventScroll(firstFocusable, Boolean(options.preventScroll));
   }
-  if (options && options.announce) {
+  if (options?.announce) {
     announceStatus(msg);
   }
 }
 
 function clearFieldError(inputs, errorEl) {
   const list = normalizeFieldInputs(inputs);
-  const errorId = errorEl && errorEl.id ? String(errorEl.id) : "";
+  const errorId = errorEl?.id ? String(errorEl.id) : "";
   if (errorEl) {
     errorEl.textContent = "";
     errorEl.hidden = true;
@@ -997,7 +930,7 @@ function clearFieldError(inputs, errorEl) {
     if (typeof input.removeAttribute === "function") {
       input.removeAttribute("aria-invalid");
     }
-    if (errorId) removeDescribedByToken(input, errorId);
+    if (errorId) updateDescribedByToken(input, errorId, false);
   }
 }
 
@@ -1013,7 +946,7 @@ function hideAndMoveFocus(control, target, forceOrOptions = false) {
 function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
   if (!tablistEl || typeof onActivate !== "function") return;
   const handler = e => {
-    const key = e && e.key;
+    const key = e?.key;
     if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
     const rawTabs = typeof tabsOrGetter === "function" ? tabsOrGetter() : tabsOrGetter;
     const tabs = Array.isArray(rawTabs) ? rawTabs.filter(Boolean) : [];
@@ -1025,19 +958,14 @@ function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
     const isRtl =
       (typeof document !== "undefined" && document.documentElement?.dir === "rtl") ||
       tablistEl.dir === "rtl";
-    let nextIdx = currentIdx;
+    let nextIdx;
     if (key === "Home") {
       nextIdx = 0;
     } else if (key === "End") {
       nextIdx = tabs.length - 1;
-    } else if (key === "ArrowLeft") {
-      nextIdx = isRtl
-        ? (currentIdx + 1) % tabs.length
-        : (currentIdx - 1 + tabs.length) % tabs.length;
-    } else if (key === "ArrowRight") {
-      nextIdx = isRtl
-        ? (currentIdx - 1 + tabs.length) % tabs.length
-        : (currentIdx + 1) % tabs.length;
+    } else {
+      const step = key === "ArrowLeft" ? (isRtl ? 1 : -1) : (isRtl ? -1 : 1);
+      nextIdx = (currentIdx + step + tabs.length) % tabs.length;
     }
     if (typeof e.preventDefault === "function") e.preventDefault();
     const nextTab = tabs[nextIdx];
@@ -1078,7 +1006,7 @@ if (typeof addEventListener === "function") addEventListener("pointerdown", e =>
   addEventListener("pointercancel", end);
 }, { passive: true });
 
-if (typeof addEventListener === "function") addEventListener("scroll", () => { const bar = $("#appBar"); if (bar) bar.classList.toggle("scrolled", scrollY > 4); }, { passive: true });
+if (typeof addEventListener === "function") addEventListener("scroll", () => $("#appBar")?.classList.toggle("scrolled", scrollY > 4), { passive: true });
 
 
 const TASBIH_PRESETS = {
@@ -1166,7 +1094,7 @@ function normalizeTasbihCustomPresets(rawList) {
   const seenIds = new Set();
   for (let i = 0; i < rawList.length && out.length < TASBIH_CUSTOM_PRESETS_MAX; i++) {
     const entry = rawList[i];
-    if (!isPlainQadaObject(entry)) continue;
+    if (!isPlainRecord(entry)) continue;
     const label = sanitizeTasbihCustomLabel(entry.label);
     if (!label) continue;
     const target = Number.isInteger(entry.target) && entry.target >= 1 && entry.target <= 10000
@@ -1225,7 +1153,7 @@ function getTasbihStageInfo(tasbih = state.tasbih) {
 
 function normalizeTasbihPresetEntry(rawEntry, presetId, customTarget, customPresets) {
   const preset = getTasbihPreset(presetId, { customPresets });
-  const src = isPlainQadaObject(rawEntry) ? rawEntry : {};
+  const src = isPlainRecord(rawEntry) ? rawEntry : {};
   const stage = Number.isInteger(src.stage) && src.stage >= 0 && src.stage < preset.stages.length ? src.stage : 0;
   const maxStageTarget = presetId === "custom" ? customTarget : preset.stages[stage].target;
   let count = Number.isInteger(src.count) && src.count >= 0 ? src.count : 0;
@@ -1236,8 +1164,8 @@ function normalizeTasbihPresetEntry(rawEntry, presetId, customTarget, customPres
 
 function normalizeTasbihPresetProgress(rawMap, customTarget, customPresets) {
   const out = {};
-  if (!isPlainQadaObject(rawMap)) return out;
-  const validCustomIds = new Set(Array.isArray(customPresets) ? customPresets.map(p => p && p.id).filter(Boolean) : []);
+  if (!isPlainRecord(rawMap)) return out;
+  const validCustomIds = new Set(Array.isArray(customPresets) ? customPresets.map(p => p?.id).filter(Boolean) : []);
   for (const key of Object.keys(rawMap)) {
     if (!isSafeObjectKey(key)) continue;
     if (!Object.hasOwn(TASBIH_PRESETS, key) && !validCustomIds.has(key)) continue;
@@ -1300,7 +1228,7 @@ function markTasbihDirtyFields(...fields) {
 }
 
 function writeTasbihStateNow() {
-  if (!isPlainQadaObject(state.tasbih.presetProgress)) {
+  if (!isPlainRecord(state.tasbih.presetProgress)) {
     state.tasbih.presetProgress = {};
   }
   if (tasbihLocalDirtyFields.size > 0) {
@@ -1311,13 +1239,8 @@ function writeTasbihStateNow() {
           state.tasbih[field] = latest[field];
         }
       }
-      if (latest.presetProgress && typeof latest.presetProgress === "object") {
-        const mergedProgress = { ...latest.presetProgress, ...state.tasbih.presetProgress };
-        state.tasbih.presetProgress = normalizeTasbihPresetProgress(
-          mergedProgress,
-          state.tasbih.customTarget,
-          state.tasbih.customPresets
-        );
+      if (isPlainRecord(latest.presetProgress)) {
+        state.tasbih.presetProgress = { ...latest.presetProgress, ...state.tasbih.presetProgress };
       }
     }
     tasbihLocalDirtyFields.clear();
@@ -1334,9 +1257,7 @@ function writeTasbihStateNow() {
     state.tasbih.customTarget,
     state.tasbih.customPresets
   );
-  try {
-    localStorage.setItem(TASBIH_STATE_KEY, JSON.stringify(state.tasbih));
-  } catch {}
+  safeSetStorageItem(TASBIH_STATE_KEY, JSON.stringify(state.tasbih));
   notifyBackupDataChanged();
 }
 
@@ -1450,7 +1371,7 @@ function updateTasbihPref(field, enabled, afterUpdate = null) {
   markTasbihDirtyFields(field);
   saveTasbihState();
   coreHooks.syncSettingsTasbihControls?.();
-  renderTasbihUI();
+  lazyHooks.renderTasbihUI?.();
   return nextVal;
 }
 
@@ -1472,15 +1393,11 @@ function setTasbihFullAreaTap(enabled) {
 
 function syncTasbihFabBadge() {
   const { totalCount } = getTasbihStageInfo(state.tasbih);
+  const count = Math.max(0, totalCount);
   const fabBadge = $("#tasbihFabBadge");
   if (fabBadge) {
-    if (totalCount > 0) {
-      fabBadge.textContent = String(totalCount);
-      fabBadge.hidden = false;
-    } else {
-      fabBadge.textContent = "0";
-      fabBadge.hidden = true;
-    }
+    fabBadge.textContent = String(count);
+    fabBadge.hidden = count === 0;
   }
   const trackerBadge = $("#trackerTabBadge");
   if (trackerBadge) {
@@ -1495,10 +1412,7 @@ function syncTasbihFabBadge() {
     const baseLabel = isTrackerPage
       ? "الانتقال إلى مسبحة الذكر والتسبيح"
       : "فتح مسبحة الذكر والتسبيح";
-    fab.setAttribute(
-      "aria-label",
-      totalCount > 0 ? `${baseLabel} (${totalCount})` : baseLabel
-    );
+    fab.setAttribute("aria-label", count > 0 ? `${baseLabel} (${count})` : baseLabel);
   }
 }
 
@@ -1681,29 +1595,15 @@ function indexSourcesCatalog(catalog) {
 }
 
 function getFreshCoreStations(now = new Date()) {
-  const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function"
-    ? coreHooks.isWorshipCacheValid(now)
-    : false;
-  let stations = cacheFresh ? (state.stations || []) : [];
+  const hasValidator = typeof coreHooks.isWorshipCacheValid === "function";
+  let stations = hasValidator && coreHooks.isWorshipCacheValid(now) ? (state.stations || []) : [];
   if (!stations.length && typeof coreHooks.buildWorshipStations === "function") {
     stations = coreHooks.buildWorshipStations(now) || [];
   }
-  if (!stations.length && typeof coreHooks.isWorshipCacheValid !== "function") {
+  if (!stations.length && !hasValidator) {
     stations = state.stations || [];
   }
   return stations.filter(s => s && s.isCore);
-}
-
-function isPlainRecord(val) {
-  return Boolean(val && typeof val === "object" && !Array.isArray(val));
-}
-
-function safeGetStorageItem(key) {
-  try {
-    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
-  } catch {
-    return null;
-  }
 }
 
 function isAbortErr(err, signal) {
