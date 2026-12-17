@@ -735,5 +735,6 @@ export {
   buildHijriOccasionAlertsForDate,
   buildSwSchedulePayload,
   syncScheduleToServiceWorker,
-  syncAlertScheduleFromState
+  syncAlertScheduleFromState,
+  runForegroundAlertCycle
 };

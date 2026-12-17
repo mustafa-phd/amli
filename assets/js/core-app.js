@@ -1,7 +1,7 @@
 // Core shared ES module: Shell, Prefs, Hijri, Progress, Catalog & Lazy Loaders.
 import TzDate, { isValidDateObj } from "./tz-date.js";
 import {
-  CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
+  CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings,
   serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, getSunsetBoundaries,
   getNextSunsetBoundary, invalidateSunsetBoundaryCache
@@ -139,12 +139,12 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=284";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=284";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=284";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=284";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=284";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=284";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=285";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=285";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=285";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=285";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=285";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=285";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -2214,7 +2214,8 @@ Object.assign(coreHooks, {
   syncProgressViews, applyTheme, applyContrast, syncAlertPrefsUI, readCalcSettings, clampReaderFontSize,
   normalizeReaderLineHeight, loadReaderPrefs, dayMatchCache, itemDetailCache, renderTasbihUI, renderTrackerTab,
   normalizeReaderAutoScrollSpeed, isWakeLockSupported, getIslamicDayContext, computeAutoHijriDate, setHijriOffset,
-  getEffectiveAlertPrefs, bodySearchIndexCache, loadReaderModule, loadProvenancePopoverModule, syncDisclosureTrigger
+  getEffectiveAlertPrefs, bodySearchIndexCache, loadReaderModule, loadProvenancePopoverModule, syncDisclosureTrigger,
+  CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS
 });
 
 // Safe default fallbacks for extracted route-scoped hooks (overridden when route modules load)

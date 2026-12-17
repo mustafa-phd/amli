@@ -1573,6 +1573,7 @@ Object.assign(lazyHooks, {
 
 export {
   buildDeedUrl,
+  renderReaderItemContent,
   openItemReader,
   refreshActiveReaderOnVisible,
   resetTransientReaderUiOnLeave

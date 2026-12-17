@@ -593,6 +593,450 @@ function isInRanges(idx, ranges) {
   return false;
 }
 
+function findMatchingDelim(tokens, openIdx, openVal, closeVal) {
+  let depth = 0;
+  for (let i = openIdx; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "punct") {
+      if (t.value === openVal) depth++;
+      else if (t.value === closeVal) {
+        depth--;
+        if (depth === 0) return i;
+      }
+    }
+  }
+  return -1;
+}
+
+function extractTopLevelObjectKeys(tokens, openBraceIdx) {
+  const keys = [];
+  const closeIdx = findMatchingDelim(tokens, openBraceIdx, "{", "}");
+  if (closeIdx === -1) return { keys, closeIdx: openBraceIdx };
+  let depth = 0;
+  let expectingKey = true;
+  for (let i = openBraceIdx + 1; i < closeIdx; i++) {
+    const t = tokens[i];
+    if (t.type === "punct") {
+      if (t.value === "{" || t.value === "[" || t.value === "(") {
+        depth++;
+        expectingKey = false;
+        continue;
+      }
+      if (t.value === "}" || t.value === "]" || t.value === ")") {
+        depth--;
+        continue;
+      }
+      if (depth === 0 && t.value === ",") {
+        expectingKey = true;
+        continue;
+      }
+      if (depth === 0 && t.value === ":") {
+        expectingKey = false;
+        continue;
+      }
+    }
+    if (depth === 0 && expectingKey) {
+      if (t.type === "ident" || t.type === "string") {
+        const next = tokens[i + 1];
+        if (
+          next?.type === "punct" &&
+          (next.value === ":" || next.value === "," || next.value === "}" || next.value === "(")
+        ) {
+          keys.push({ name: t.value, line: t.line });
+          expectingKey = false;
+        }
+      }
+    }
+  }
+  return { keys, closeIdx };
+}
+
+function parseObjectDestructureKeys(tokens, openBraceIdx) {
+  const keys = [];
+  const closeIdx = findMatchingDelim(tokens, openBraceIdx, "{", "}");
+  if (closeIdx === -1) return { keys, closeIdx: openBraceIdx };
+  let i = openBraceIdx + 1;
+  while (i < closeIdx) {
+    if (tokens[i].type === "punct" && tokens[i].value === "...") {
+      i += 2;
+      continue;
+    }
+    if (tokens[i].type === "ident") {
+      keys.push({ name: tokens[i].value, line: tokens[i].line });
+      i++;
+      if (tokens[i]?.type === "punct" && tokens[i].value === ":") {
+        i++;
+        // Skip alias or nested pattern
+        if (tokens[i]?.type === "punct" && (tokens[i].value === "{" || tokens[i].value === "[")) {
+          const end = findMatchingDelim(tokens, i, tokens[i].value, tokens[i].value === "{" ? "}" : "]");
+          i = end !== -1 ? end + 1 : i + 1;
+        } else {
+          i++;
+        }
+      }
+      // Skip default initializer `= expr` until `,` at depth 0
+      if (tokens[i]?.type === "punct" && tokens[i].value === "=") {
+        i++;
+        let depth = 0;
+        while (i < closeIdx) {
+          const v = tokens[i].value;
+          if (tokens[i].type === "punct") {
+            if (v === "(" || v === "[" || v === "{") depth++;
+            else if (v === ")" || v === "]" || v === "}") depth--;
+            else if (v === "," && depth === 0) break;
+          }
+          i++;
+        }
+      }
+      continue;
+    }
+    i++;
+  }
+  return { keys, closeIdx };
+}
+
+function parseArrayDestructureBindings(tokens, openBracketIdx) {
+  const bindings = new Map();
+  const closeIdx = findMatchingDelim(tokens, openBracketIdx, "[", "]");
+  if (closeIdx === -1) return { bindings, closeIdx: openBracketIdx };
+  let elemIdx = 0;
+  let i = openBracketIdx + 1;
+  while (i < closeIdx) {
+    const t = tokens[i];
+    if (t.type === "punct" && t.value === ",") {
+      elemIdx++;
+      i++;
+      continue;
+    }
+    if (t.type === "punct" && t.value === "...") {
+      i += 2;
+      continue;
+    }
+    if (t.type === "ident") {
+      bindings.set(elemIdx, { kind: "ident", name: t.value, line: t.line });
+      i++;
+    } else if (t.type === "punct" && t.value === "{") {
+      const { keys, closeIdx: objClose } = parseObjectDestructureKeys(tokens, i);
+      bindings.set(elemIdx, { kind: "object", keys, line: t.line });
+      i = objClose + 1;
+    } else if (t.type === "punct" && t.value === "[") {
+      const end = findMatchingDelim(tokens, i, "[", "]");
+      i = end !== -1 ? end + 1 : i + 1;
+    } else {
+      i++;
+      continue;
+    }
+    // Skip default initializer until `,` at depth 0
+    if (tokens[i]?.type === "punct" && tokens[i].value === "=") {
+      i++;
+      let depth = 0;
+      while (i < closeIdx) {
+        const v = tokens[i].value;
+        if (tokens[i].type === "punct") {
+          if (v === "(" || v === "[" || v === "{") depth++;
+          else if (v === ")" || v === "]" || v === "}") depth--;
+          else if (v === "," && depth === 0) break;
+        }
+        i++;
+      }
+    }
+  }
+  return { bindings, closeIdx };
+}
+
+function extractDynamicLoaders(tokens, resolveRelativeTarget) {
+  const loaders = new Map();
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "ident" || tokens[i].value !== "function") continue;
+    const nameTok = tokens[i + 1];
+    if (!nameTok || nameTok.type !== "ident") continue;
+    const parenIdx = i + 2;
+    if (tokens[parenIdx]?.type !== "punct" || tokens[parenIdx].value !== "(") continue;
+    const parenClose = findMatchingDelim(tokens, parenIdx, "(", ")");
+    if (parenClose === -1) continue;
+    const braceOpen = parenClose + 1;
+    if (tokens[braceOpen]?.type !== "punct" || tokens[braceOpen].value !== "{") continue;
+    const braceClose = findMatchingDelim(tokens, braceOpen, "{", "}");
+    if (braceClose === -1) continue;
+
+    for (let j = braceOpen + 1; j < braceClose; j++) {
+      if (
+        tokens[j].type === "ident" &&
+        tokens[j].value === "import" &&
+        tokens[j + 1]?.type === "punct" &&
+        tokens[j + 1].value === "(" &&
+        tokens[j + 2]?.type === "string"
+      ) {
+        const target = resolveRelativeTarget(tokens[j + 2].value);
+        if (target) {
+          loaders.set(nameTok.value, target);
+          break;
+        }
+      }
+    }
+  }
+  return loaders;
+}
+
+function extractAssignedCoreHookKeys(tokens) {
+  const assigned = new Set();
+
+  // Map top-level const object literals for Object.entries(obj) loop detection
+  const objectLiteralKeys = new Map();
+  for (let i = 0; i < tokens.length; i++) {
+    if (
+      tokens[i].type === "ident" &&
+      (tokens[i].value === "const" || tokens[i].value === "let" || tokens[i].value === "var") &&
+      tokens[i + 1]?.type === "ident" &&
+      tokens[i + 2]?.type === "punct" &&
+      tokens[i + 2].value === "=" &&
+      tokens[i + 3]?.type === "punct" &&
+      tokens[i + 3].value === "{"
+    ) {
+      const { keys } = extractTopLevelObjectKeys(tokens, i + 3);
+      objectLiteralKeys.set(tokens[i + 1].value, keys.map(k => k.name));
+    }
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    // 1. Object.assign(coreHooks, { ... })
+    if (
+      tokens[i].type === "ident" &&
+      tokens[i].value === "Object" &&
+      tokens[i + 1]?.type === "punct" &&
+      tokens[i + 1].value === "." &&
+      tokens[i + 2]?.type === "ident" &&
+      tokens[i + 2].value === "assign" &&
+      tokens[i + 3]?.type === "punct" &&
+      tokens[i + 3].value === "(" &&
+      tokens[i + 4]?.type === "ident" &&
+      tokens[i + 4].value === "coreHooks" &&
+      tokens[i + 5]?.type === "punct" &&
+      tokens[i + 5].value === "," &&
+      tokens[i + 6]?.type === "punct" &&
+      tokens[i + 6].value === "{"
+    ) {
+      const { keys } = extractTopLevelObjectKeys(tokens, i + 6);
+      for (const k of keys) assigned.add(k.name);
+      continue;
+    }
+
+    // 2. Direct assignment: coreHooks.foo = ...
+    if (
+      tokens[i].type === "ident" &&
+      tokens[i].value === "coreHooks" &&
+      !(tokens[i - 1]?.type === "punct" && (tokens[i - 1].value === "." || tokens[i - 1].value === "?.")) &&
+      tokens[i + 1]?.type === "punct" &&
+      tokens[i + 1].value === "." &&
+      tokens[i + 2]?.type === "ident" &&
+      tokens[i + 3]?.type === "punct" &&
+      tokens[i + 3].value === "="
+    ) {
+      assigned.add(tokens[i + 2].value);
+      continue;
+    }
+
+    // 3. Loop assignment: for (const [k, ...] of Object.entries(obj)) { ... coreHooks[k] = ... }
+    //    or for (const k of ["a", "b"]) { ... coreHooks[k] = ... }
+    if (
+      tokens[i].type === "ident" &&
+      tokens[i].value === "for" &&
+      tokens[i + 1]?.type === "punct" &&
+      tokens[i + 1].value === "("
+    ) {
+      const parenClose = findMatchingDelim(tokens, i + 1, "(", ")");
+      if (parenClose === -1) continue;
+      const bodyOpen = parenClose + 1;
+      if (tokens[bodyOpen]?.type !== "punct" || tokens[bodyOpen].value !== "{") continue;
+      const bodyClose = findMatchingDelim(tokens, bodyOpen, "{", "}");
+      if (bodyClose === -1) continue;
+
+      // Verify body assigns coreHooks[...] = ...
+      let assignsCoreHooks = false;
+      for (let b = bodyOpen + 1; b < bodyClose; b++) {
+        if (
+          tokens[b].type === "ident" &&
+          tokens[b].value === "coreHooks" &&
+          tokens[b + 1]?.type === "punct" &&
+          tokens[b + 1].value === "["
+        ) {
+          const brClose = findMatchingDelim(tokens, b + 1, "[", "]");
+          if (brClose !== -1 && tokens[brClose + 1]?.type === "punct" && tokens[brClose + 1].value === "=") {
+            assignsCoreHooks = true;
+            break;
+          }
+        }
+      }
+      if (!assignsCoreHooks) continue;
+
+      // Find `of` inside for(...)
+      for (let h = i + 2; h < parenClose; h++) {
+        if (tokens[h].type === "ident" && tokens[h].value === "of") {
+          // Case 3a: of ["a", "b", ...]
+          if (tokens[h + 1]?.type === "punct" && tokens[h + 1].value === "[") {
+            const arrClose = findMatchingDelim(tokens, h + 1, "[", "]");
+            for (let a = h + 2; a < arrClose; a++) {
+              if (tokens[a].type === "string") assigned.add(tokens[a].value);
+            }
+          }
+          // Case 3b: of Object.entries(objName)
+          if (
+            tokens[h + 1]?.type === "ident" &&
+            tokens[h + 1].value === "Object" &&
+            tokens[h + 2]?.value === "." &&
+            tokens[h + 3]?.value === "entries" &&
+            tokens[h + 4]?.value === "(" &&
+            tokens[h + 5]?.type === "ident"
+          ) {
+            const objKeys = objectLiteralKeys.get(tokens[h + 5].value);
+            if (objKeys) {
+              for (const k of objKeys) assigned.add(k);
+            }
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  return assigned;
+}
+
+function findEnclosingBlockEnd(tokens, startIdx) {
+  let depth = 0;
+  for (let i = startIdx; i < tokens.length; i++) {
+    if (tokens[i].type === "punct") {
+      if (tokens[i].value === "{") depth++;
+      else if (tokens[i].value === "}") {
+        if (depth === 0) return i;
+        depth--;
+      }
+    }
+  }
+  return tokens.length - 1;
+}
+
+function findCallbackBodyRange(tokens, arrowIdx) {
+  const next = tokens[arrowIdx + 1];
+  if (!next) return null;
+  if (next.type === "punct" && next.value === "{") {
+    const closeIdx = findMatchingDelim(tokens, arrowIdx + 1, "{", "}");
+    return closeIdx !== -1 ? [arrowIdx + 2, closeIdx - 1] : null;
+  }
+  let depth = 0;
+  for (let i = arrowIdx + 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "punct") {
+      if (t.value === "(" || t.value === "[" || t.value === "{") depth++;
+      else if (t.value === ")" || t.value === "]" || t.value === "}") {
+        if (depth === 0) return [arrowIdx + 1, i - 1];
+        depth--;
+      } else if ((t.value === "," || t.value === ";") && depth === 0) {
+        return [arrowIdx + 1, i - 1];
+      }
+    }
+  }
+  return [arrowIdx + 1, tokens.length - 1];
+}
+
+function resolveDynamicLoaderCall(tokens, idx, resolveRelativeTarget, dynamicLoaders) {
+  // import("./spec.js")
+  if (
+    tokens[idx]?.type === "ident" &&
+    tokens[idx].value === "import" &&
+    tokens[idx + 1]?.type === "punct" &&
+    tokens[idx + 1].value === "(" &&
+    tokens[idx + 2]?.type === "string"
+  ) {
+    const closeParen = findMatchingDelim(tokens, idx + 1, "(", ")");
+    const target = resolveRelativeTarget(tokens[idx + 2].value);
+    if (target && closeParen !== -1) {
+      return { target, endIdx: closeParen };
+    }
+  }
+
+  // loaderName(...)
+  if (
+    tokens[idx]?.type === "ident" &&
+    !(tokens[idx - 1]?.type === "punct" && (tokens[idx - 1].value === "." || tokens[idx - 1].value === "?.")) &&
+    dynamicLoaders.has(tokens[idx].value) &&
+    tokens[idx + 1]?.type === "punct" &&
+    tokens[idx + 1].value === "("
+  ) {
+    const closeParen = findMatchingDelim(tokens, idx + 1, "(", ")");
+    if (closeParen !== -1) {
+      return { target: dynamicLoaders.get(tokens[idx].value), endIdx: closeParen };
+    }
+  }
+
+  // coreHooks.loaderName(...)
+  if (
+    tokens[idx]?.type === "ident" &&
+    tokens[idx].value === "coreHooks" &&
+    tokens[idx + 1]?.type === "punct" &&
+    tokens[idx + 1].value === "." &&
+    tokens[idx + 2]?.type === "ident" &&
+    dynamicLoaders.has(tokens[idx + 2].value) &&
+    tokens[idx + 3]?.type === "punct" &&
+    tokens[idx + 3].value === "("
+  ) {
+    const closeParen = findMatchingDelim(tokens, idx + 3, "(", ")");
+    if (closeParen !== -1) {
+      return { target: dynamicLoaders.get(tokens[idx + 2].value), endIdx: closeParen };
+    }
+  }
+
+  return null;
+}
+
+function parsePromiseAllLoaderTargets(tokens, idx, resolveRelativeTarget, dynamicLoaders) {
+  // Promise.all([ ... ])
+  if (
+    tokens[idx]?.type === "ident" &&
+    tokens[idx].value === "Promise" &&
+    tokens[idx + 1]?.type === "punct" &&
+    tokens[idx + 1].value === "." &&
+    tokens[idx + 2]?.type === "ident" &&
+    tokens[idx + 2].value === "all" &&
+    tokens[idx + 3]?.type === "punct" &&
+    tokens[idx + 3].value === "(" &&
+    tokens[idx + 4]?.type === "punct" &&
+    tokens[idx + 4].value === "["
+  ) {
+    const arrClose = findMatchingDelim(tokens, idx + 4, "[", "]");
+    const callClose = findMatchingDelim(tokens, idx + 3, "(", ")");
+    if (arrClose === -1 || callClose === -1) return null;
+
+    const targetsByIndex = new Map();
+    let elemIdx = 0;
+    let depth = 0;
+    let atElemStart = true;
+    for (let i = idx + 5; i < arrClose; i++) {
+      const t = tokens[i];
+      if (atElemStart && depth === 0) {
+        const resolved = resolveDynamicLoaderCall(tokens, i, resolveRelativeTarget, dynamicLoaders);
+        if (resolved) {
+          targetsByIndex.set(elemIdx, resolved.target);
+          i = resolved.endIdx;
+          atElemStart = false;
+          continue;
+        }
+        atElemStart = false;
+      }
+      if (t.type === "punct") {
+        if (t.value === "(" || t.value === "[" || t.value === "{") depth++;
+        else if (t.value === ")" || t.value === "]" || t.value === "}") depth--;
+        else if (t.value === "," && depth === 0) {
+          elemIdx++;
+          atElemStart = true;
+        }
+      }
+    }
+    return { targetsByIndex, endIdx: callClose };
+  }
+  return null;
+}
+
 export function validateEsmImports() {
   const errors = [];
 
@@ -600,6 +1044,8 @@ export function validateEsmImports() {
   const tokensByFile = new Map();
   const exportsByFile = new Map();
   const allExportedSymbols = new Map(); // symbol -> Set<relPath>
+  const dynamicLoaders = new Map(); // loaderFnName -> targetRelPath
+  const assignedCoreHooks = new Set();
 
   for (const relPath of jsFiles) {
     const tokens = tokenizeJs(readText(relPath));
@@ -610,6 +1056,18 @@ export function validateEsmImports() {
       if (!allExportedSymbols.has(name)) allExportedSymbols.set(name, new Set());
       allExportedSymbols.get(name).add(relPath);
     }
+
+    const resolveRelativeTarget = (spec) => {
+      const clean = spec.split(/[?#]/)[0];
+      if (!clean.startsWith(".")) return null;
+      return posix.normalize(posix.join(posix.dirname(relPath), clean));
+    };
+    for (const [loaderName, target] of extractDynamicLoaders(tokens, resolveRelativeTarget).entries()) {
+      dynamicLoaders.set(loaderName, target);
+    }
+    for (const key of extractAssignedCoreHookKeys(tokens)) {
+      assignedCoreHooks.add(key);
+    }
   }
 
   const coreExports = exportsByFile.get("assets/js/core-app.js");
@@ -618,6 +1076,8 @@ export function validateEsmImports() {
   }
 
   let totalCheckedImports = 0;
+  let totalCheckedDynamicAccesses = 0;
+  let totalCheckedCoreHookReads = 0;
 
   for (const relPath of jsFiles) {
     const tokens = tokensByFile.get(relPath);
@@ -740,13 +1200,285 @@ export function validateEsmImports() {
         }
       }
     }
+
+    // 6. Verify dynamic module namespace property accesses against target module exports
+    const verifyDynamicProp = (target, propName, line, contextDesc) => {
+      const targetExports = exportsByFile.get(target);
+      if (!targetExports) return;
+      if (propName === "then" || propName === "catch" || propName === "finally" || propName === "__esModule") return;
+      totalCheckedDynamicAccesses++;
+      const ok = propName === "default" ? targetExports.hasDefault : targetExports.named.has(propName);
+      if (!ok) {
+        errors.push(
+          `${relPath}:${line} accesses "${propName}" on dynamic module ${target} (${contextDesc}), which is not exported`
+        );
+      }
+    };
+
+    const checkNamespaceVarInRange = (varName, target, startIdx, endIdx, contextDesc) => {
+      for (let k = startIdx; k <= endIdx && k < tokens.length; k++) {
+        const tk = tokens[k];
+        if (tk.type !== "ident" || tk.value !== varName) continue;
+        const prev = tokens[k - 1];
+        if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
+        if (
+          tokens[k + 1]?.type === "punct" &&
+          tokens[k + 1].value === ":" &&
+          prev?.type === "punct" &&
+          (prev.value === "{" || prev.value === ",")
+        ) {
+          continue;
+        }
+        if (
+          tokens[k + 1]?.type === "punct" &&
+          (tokens[k + 1].value === "." || tokens[k + 1].value === "?.") &&
+          tokens[k + 2]?.type === "ident"
+        ) {
+          verifyDynamicProp(target, tokens[k + 2].value, tokens[k + 2].line, contextDesc);
+        }
+      }
+    };
+
+    const checkThenCallback = (thenCallOpenIdx, targetOrIndexMap, contextDesc) => {
+      const thenClose = findMatchingDelim(tokens, thenCallOpenIdx, "(", ")");
+      if (thenClose === -1) return;
+      const firstArgIdx = thenCallOpenIdx + 1;
+      const firstArg = tokens[firstArgIdx];
+      if (!firstArg) return;
+
+      // Single identifier arrow: .then(m => ...)
+      if (
+        firstArg.type === "ident" &&
+        tokens[firstArgIdx + 1]?.type === "punct" &&
+        tokens[firstArgIdx + 1].value === "=>"
+      ) {
+        const range = findCallbackBodyRange(tokens, firstArgIdx + 1);
+        if (range && typeof targetOrIndexMap === "string") {
+          checkNamespaceVarInRange(firstArg.value, targetOrIndexMap, range[0], range[1], contextDesc);
+        }
+        return;
+      }
+
+      // Parenthesized arrow: .then((m) => ...) or .then(([m, ...]) => ...) or .then(({ a, b }) => ...)
+      if (firstArg.type === "punct" && firstArg.value === "(") {
+        const paramClose = findMatchingDelim(tokens, firstArgIdx, "(", ")");
+        if (paramClose === -1 || tokens[paramClose + 1]?.value !== "=>") return;
+        const range = findCallbackBodyRange(tokens, paramClose + 1);
+        if (!range) return;
+        const inner = tokens[firstArgIdx + 1];
+        if (!inner) return;
+        if (inner.type === "ident" && typeof targetOrIndexMap === "string") {
+          checkNamespaceVarInRange(inner.value, targetOrIndexMap, range[0], range[1], contextDesc);
+        } else if (inner.type === "punct" && inner.value === "{" && typeof targetOrIndexMap === "string") {
+          const { keys } = parseObjectDestructureKeys(tokens, firstArgIdx + 1);
+          for (const k of keys) verifyDynamicProp(targetOrIndexMap, k.name, k.line, contextDesc);
+        } else if (inner.type === "punct" && inner.value === "[" && targetOrIndexMap instanceof Map) {
+          const { bindings } = parseArrayDestructureBindings(tokens, firstArgIdx + 1);
+          for (const [elemIdx, target] of targetOrIndexMap.entries()) {
+            const b = bindings.get(elemIdx);
+            if (!b) continue;
+            if (b.kind === "ident") {
+              checkNamespaceVarInRange(b.name, target, range[0], range[1], contextDesc);
+            } else if (b.kind === "object") {
+              for (const k of b.keys) verifyDynamicProp(target, k.name, k.line, contextDesc);
+            }
+          }
+        }
+      }
+    };
+
+    for (let i = 0; i < tokens.length; i++) {
+      if (isInRanges(i, importTokenRanges)) continue;
+
+      // 6a. _lazyCall(loaderName, "exportName")
+      if (
+        tokens[i].type === "ident" &&
+        tokens[i].value === "_lazyCall" &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "(" &&
+        tokens[i + 2]?.type === "ident" &&
+        dynamicLoaders.has(tokens[i + 2].value) &&
+        tokens[i + 3]?.type === "punct" &&
+        tokens[i + 3].value === "," &&
+        tokens[i + 4]?.type === "string"
+      ) {
+        verifyDynamicProp(
+          dynamicLoaders.get(tokens[i + 2].value),
+          tokens[i + 4].value,
+          tokens[i + 4].line,
+          `_lazyCall(${tokens[i + 2].value})`
+        );
+        continue;
+      }
+
+      // 6b. (await loaderCall()).prop
+      if (
+        tokens[i].type === "punct" &&
+        tokens[i].value === "(" &&
+        tokens[i + 1]?.type === "ident" &&
+        tokens[i + 1].value === "await"
+      ) {
+        const resolved = resolveDynamicLoaderCall(tokens, i + 2, resolveRelativeTarget, dynamicLoaders);
+        if (resolved && tokens[resolved.endIdx + 1]?.type === "punct" && tokens[resolved.endIdx + 1].value === ")") {
+          const dotIdx = resolved.endIdx + 2;
+          if (
+            tokens[dotIdx]?.type === "punct" &&
+            (tokens[dotIdx].value === "." || tokens[dotIdx].value === "?.") &&
+            tokens[dotIdx + 1]?.type === "ident"
+          ) {
+            verifyDynamicProp(resolved.target, tokens[dotIdx + 1].value, tokens[dotIdx + 1].line, "await dynamic import");
+          }
+        }
+      }
+
+      // 6c. const/let/var binding = await loaderCall() | await Promise.all([...])
+      if (
+        tokens[i].type === "ident" &&
+        (tokens[i].value === "const" || tokens[i].value === "let" || tokens[i].value === "var")
+      ) {
+        const patStart = i + 1;
+        let eqIdx = -1;
+        let patKind = null;
+        let patName = null;
+        let patObjKeys = null;
+        let patArrBindings = null;
+
+        if (tokens[patStart]?.type === "ident") {
+          patKind = "ident";
+          patName = tokens[patStart].value;
+          eqIdx = patStart + 1;
+        } else if (tokens[patStart]?.type === "punct" && tokens[patStart].value === "{") {
+          const { keys, closeIdx } = parseObjectDestructureKeys(tokens, patStart);
+          patKind = "object";
+          patObjKeys = keys;
+          eqIdx = closeIdx + 1;
+        } else if (tokens[patStart]?.type === "punct" && tokens[patStart].value === "[") {
+          const { bindings, closeIdx } = parseArrayDestructureBindings(tokens, patStart);
+          patKind = "array";
+          patArrBindings = bindings;
+          eqIdx = closeIdx + 1;
+        }
+
+        if (
+          eqIdx !== -1 &&
+          tokens[eqIdx]?.type === "punct" &&
+          tokens[eqIdx].value === "=" &&
+          tokens[eqIdx + 1]?.type === "ident" &&
+          tokens[eqIdx + 1].value === "await"
+        ) {
+          const rhsIdx = eqIdx + 2;
+          const singleResolved = resolveDynamicLoaderCall(tokens, rhsIdx, resolveRelativeTarget, dynamicLoaders);
+          if (singleResolved) {
+            const blockEnd = findEnclosingBlockEnd(tokens, singleResolved.endIdx + 1);
+            if (patKind === "ident") {
+              checkNamespaceVarInRange(patName, singleResolved.target, singleResolved.endIdx + 1, blockEnd, "await dynamic import");
+            } else if (patKind === "object") {
+              for (const k of patObjKeys) verifyDynamicProp(singleResolved.target, k.name, k.line, "await dynamic import");
+            }
+          } else if (patKind === "array") {
+            const allResolved = parsePromiseAllLoaderTargets(tokens, rhsIdx, resolveRelativeTarget, dynamicLoaders);
+            if (allResolved) {
+              const blockEnd = findEnclosingBlockEnd(tokens, allResolved.endIdx + 1);
+              for (const [elemIdx, target] of allResolved.targetsByIndex.entries()) {
+                const b = patArrBindings.get(elemIdx);
+                if (!b) continue;
+                if (b.kind === "ident") {
+                  checkNamespaceVarInRange(b.name, target, allResolved.endIdx + 1, blockEnd, "await Promise.all");
+                } else if (b.kind === "object") {
+                  for (const k of b.keys) verifyDynamicProp(target, k.name, k.line, "await Promise.all");
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // 6d. loaderCall().then(...)
+      const singleCall = resolveDynamicLoaderCall(tokens, i, resolveRelativeTarget, dynamicLoaders);
+      if (
+        singleCall &&
+        tokens[singleCall.endIdx + 1]?.type === "punct" &&
+        tokens[singleCall.endIdx + 1].value === "." &&
+        tokens[singleCall.endIdx + 2]?.type === "ident" &&
+        tokens[singleCall.endIdx + 2].value === "then" &&
+        tokens[singleCall.endIdx + 3]?.type === "punct" &&
+        tokens[singleCall.endIdx + 3].value === "("
+      ) {
+        checkThenCallback(singleCall.endIdx + 3, singleCall.target, ".then dynamic import");
+      }
+
+      // 6e. Promise.all([loaderCall(), ...]).then(([m, ...]) => ...)
+      const promiseAll = parsePromiseAllLoaderTargets(tokens, i, resolveRelativeTarget, dynamicLoaders);
+      if (
+        promiseAll &&
+        tokens[promiseAll.endIdx + 1]?.type === "punct" &&
+        tokens[promiseAll.endIdx + 1].value === "." &&
+        tokens[promiseAll.endIdx + 2]?.type === "ident" &&
+        tokens[promiseAll.endIdx + 2].value === "then" &&
+        tokens[promiseAll.endIdx + 3]?.type === "punct" &&
+        tokens[promiseAll.endIdx + 3].value === "("
+      ) {
+        checkThenCallback(promiseAll.endIdx + 3, promiseAll.targetsByIndex, "Promise.all().then");
+      }
+    }
+
+    // 7. Verify coreHooks destructuring and unguarded property reads against assigned coreHooks keys
+    for (let i = 0; i < tokens.length; i++) {
+      if (isInRanges(i, importTokenRanges)) continue;
+
+      // 7a. Destructuring: const/let/var { a, b } = coreHooks
+      if (
+        tokens[i].type === "ident" &&
+        (tokens[i].value === "const" || tokens[i].value === "let" || tokens[i].value === "var") &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "{"
+      ) {
+        const { keys, closeIdx } = parseObjectDestructureKeys(tokens, i + 1);
+        if (
+          tokens[closeIdx + 1]?.type === "punct" &&
+          tokens[closeIdx + 1].value === "=" &&
+          tokens[closeIdx + 2]?.type === "ident" &&
+          tokens[closeIdx + 2].value === "coreHooks" &&
+          !(tokens[closeIdx + 3]?.type === "punct" && (tokens[closeIdx + 3].value === "." || tokens[closeIdx + 3].value === "?."))
+        ) {
+          for (const k of keys) {
+            totalCheckedCoreHookReads++;
+            if (!assignedCoreHooks.has(k.name)) {
+              errors.push(`${relPath}:${k.line} destructures unassigned key "${k.name}" from coreHooks`);
+            }
+          }
+        }
+        continue;
+      }
+
+      // 7b. Property reads: coreHooks.prop (skipping assignments and optional-chaining fallbacks)
+      if (
+        tokens[i].type === "ident" &&
+        tokens[i].value === "coreHooks" &&
+        !(tokens[i - 1]?.type === "punct" && (tokens[i - 1].value === "." || tokens[i - 1].value === "?.")) &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "." &&
+        tokens[i + 2]?.type === "ident"
+      ) {
+        const propTok = tokens[i + 2];
+        const afterProp = tokens[i + 3];
+        // Ignore assignment targets: coreHooks.prop = ...
+        if (afterProp?.type === "punct" && afterProp.value === "=") continue;
+        // Allow guarded optional-chaining fallbacks: coreHooks.prop?.(...)
+        if (afterProp?.type === "punct" && afterProp.value === "?.") continue;
+        totalCheckedCoreHookReads++;
+        if (!assignedCoreHooks.has(propTok.value)) {
+          errors.push(`${relPath}:${propTok.line} reads unassigned key "${propTok.value}" on coreHooks`);
+        }
+      }
+    }
   }
 
   return {
     name: "esm-imports",
     ok: errors.length === 0,
     errors,
-    summary: `${jsFiles.length} JS modules verified against ${allExportedSymbols.size} exported symbols (${totalCheckedImports} static imports checked)`
+    summary: `${jsFiles.length} JS modules verified against ${allExportedSymbols.size} exported symbols (${totalCheckedImports} static imports, ${totalCheckedDynamicAccesses} dynamic namespace accesses, ${totalCheckedCoreHookReads} coreHooks reads checked)`
   };
 }
 
