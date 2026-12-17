@@ -232,33 +232,44 @@ function computeMonthlyTimetable({
   return result;
 }
 
-function formatTzNamePart(cache, tz, timeZoneName) {
+function formatTzNamePart(cache, tz, timeZoneName, date = new Date()) {
   try {
     let fmt = cache.get(tz);
     if (!fmt) {
       fmt = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName, numberingSystem: "latn" });
       cache.set(tz, fmt);
     }
-    const parts = fmt.formatToParts(new Date());
+    const safeDate = TzDate.isValidDateObj(date) ? date : new Date();
+    const parts = fmt.formatToParts(safeDate);
     return normalizeUiDigits(parts.find(p => p.type === "timeZoneName")?.value?.trim() || "");
   } catch {
     return "";
   }
 }
 
-function formatImsakiyahTimezoneAr(tz) {
+function formatImsakiyahTimezoneAr(tz, dateOrDates = null) {
   if (!tz) return "التوقيت المحلي";
-  if (tzLabelCache.has(tz)) return tzLabelCache.get(tz);
-  const longPart = formatTzNamePart(tzFmtLongCache, tz, "long");
-  let label = "التوقيت المحلي";
-  if (longPart && /[\u0600-\u06FF]/.test(longPart) && !/[A-Za-z]+\/[A-Za-z_]+/.test(longPart)) {
-    label = longPart;
-  } else {
-    const offPart = formatTzNamePart(tzFmtOffsetCache, tz, "shortOffset");
-    if (offPart) label = offPart;
+  const rawDates = Array.isArray(dateOrDates) ? dateOrDates : [dateOrDates];
+  const dates = rawDates.map(d => (TzDate.isValidDateObj(d) ? d : new Date()));
+  if (!dates.length) dates.push(new Date());
+  const labels = [];
+  for (const dt of dates) {
+    const offPart = formatTzNamePart(tzFmtOffsetCache, tz, "shortOffset", dt);
+    const cacheKey = `${tz}|${offPart || dt.toISOString().slice(0, 10)}`;
+    let label = tzLabelCache.get(cacheKey);
+    if (!label) {
+      const longPart = formatTzNamePart(tzFmtLongCache, tz, "long", dt);
+      label = "التوقيت المحلي";
+      if (longPart && /[\u0600-\u06FF]/.test(longPart) && !/[A-Za-z]+\/[A-Za-z_]+/.test(longPart)) {
+        label = longPart;
+      } else if (offPart) {
+        label = offPart;
+      }
+      tzLabelCache.set(cacheKey, label);
+    }
+    if (label && !labels.includes(label)) labels.push(label);
   }
-  tzLabelCache.set(tz, label);
-  return label;
+  return labels.length ? labels.join(" / ") : "التوقيت المحلي";
 }
 
 function buildMonthlyTimetableRowHtml(row) {
@@ -405,7 +416,6 @@ function renderMonthlyTimetableBody() {
   const { year, month } = state.activeModal;
   const tz = getActiveTimeZone();
   const displayTz = tz || (typeof Intl !== "undefined" ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "") : "");
-  const displayTzLabel = formatImsakiyahTimezoneAr(displayTz);
   const cityBase = (state.location && (state.location.cityAr || state.location.label || state.location.name)) || "العمارة";
   const cityName = (state.location && state.location.cityAr && state.location.countryAr)
     ? `${state.location.cityAr}، ${state.location.countryAr}`
@@ -423,6 +433,10 @@ function renderMonthlyTimetableBody() {
     todayHijri,
     now
   });
+  const displayTzDates = tableData.rows.length
+    ? [tableData.rows[0].gregDate, tableData.rows[tableData.rows.length - 1].gregDate]
+    : now;
+  const displayTzLabel = formatImsakiyahTimezoneAr(displayTz, displayTzDates);
 
   let obligatoryCount = 0;
   let recommendedCount = 0;

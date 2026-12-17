@@ -448,6 +448,42 @@ export async function validateDayStepperImsakiyah() {
           imsakiyahJs.includes("getRamadanTargetYear(getTodayHijriForDisplay(new Date()))"),
           "ramadanBtn.onclick must dynamically recompute getRamadanTargetYear(getTodayHijriForDisplay(new Date()))"
         );
+
+        // 10d. Imsakiyah DST timezone header label reflects viewed month dates (winter, summer, DST-transition)
+        const { formatImsakiyahTimezoneAr } = imsakiyahMod;
+        assert(
+          typeof formatImsakiyahTimezoneAr("Europe/London") === "string" && formatImsakiyahTimezoneAr("Europe/London").length > 0,
+          "Single-argument formatImsakiyahTimezoneAr(tz) must remain backward-compatible"
+        );
+        for (const tzCase of [
+          { tz: "Europe/London", winter: [new Date("2026-01-05T12:00:00Z"), new Date("2026-01-25T12:00:00Z")], summer: [new Date("2026-07-05T12:00:00Z"), new Date("2026-07-25T12:00:00Z")], transition: [new Date("2026-03-15T12:00:00Z"), new Date("2026-04-10T12:00:00Z")] },
+          { tz: "America/New_York", winter: [new Date("2026-01-05T12:00:00Z"), new Date("2026-01-25T12:00:00Z")], summer: [new Date("2026-07-05T12:00:00Z"), new Date("2026-07-25T12:00:00Z")], transition: [new Date("2026-03-01T12:00:00Z"), new Date("2026-03-25T12:00:00Z")] }
+        ]) {
+          const wLabel = formatImsakiyahTimezoneAr(tzCase.tz, tzCase.winter);
+          const sLabel = formatImsakiyahTimezoneAr(tzCase.tz, tzCase.summer);
+          const tLabel = formatImsakiyahTimezoneAr(tzCase.tz, tzCase.transition);
+          assert(wLabel !== sLabel, `${tzCase.tz} winter (${wLabel}) and summer (${sLabel}) timezone labels must differ`);
+          assert(!wLabel.includes(" / ") && !sLabel.includes(" / "), `${tzCase.tz} single-season month must not join two labels`);
+          assert(tLabel === `${wLabel} / ${sLabel}`, `${tzCase.tz} DST transition month must join both labels with ' / ' (got '${tLabel}')`);
+        }
+
+        // Verify #imsakiyahMeta updates timezone label when switching between winter and summer Hijri months in London
+        state.coords = { lat: 51.5074, lng: -0.1278 };
+        state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
+        state.cityTimeZone = "Europe/London";
+        state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Jafari" };
+        state.activeModal = { isMonthlyTimetable: true, year: 1447, month: 7 }; // Rajab 1447 (Dec 2025 / Jan 2026 — GMT)
+        lazyHooks.renderMonthlyTimetableBody();
+        const winterMetaHtml = metaEl.innerHTML;
+        const londonWinterLabel = formatImsakiyahTimezoneAr("Europe/London", new Date("2026-01-10T12:00:00Z"));
+        assert(winterMetaHtml.includes(londonWinterLabel), `London winter #imsakiyahMeta must show ${londonWinterLabel}`);
+
+        state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 1 }; // Muharram 1448 (Jun/Jul 2026 — BST)
+        lazyHooks.renderMonthlyTimetableBody();
+        const summerMetaHtml = metaEl.innerHTML;
+        const londonSummerLabel = formatImsakiyahTimezoneAr("Europe/London", new Date("2026-07-01T12:00:00Z"));
+        assert(summerMetaHtml.includes(londonSummerLabel) && summerMetaHtml !== winterMetaHtml,
+          `London summer #imsakiyahMeta must update to ${londonSummerLabel}`);
       } finally {
         dlgBody.querySelector = origDlgQs;
         state.activeModal = savedActiveModal;

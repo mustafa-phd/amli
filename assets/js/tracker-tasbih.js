@@ -982,16 +982,26 @@ function buildTrackerPrayerCacheKey(refNow) {
   const calcSettings = normalizeCalcSettings(state.calcSettings || DEFAULT_CALC_SETTINGS);
   const boundaries = getSunsetBoundaries(refNow, state.coords, calcSettings, tz);
   const sunset = boundaries && boundaries.sunset;
-  const isAfterSunset = Boolean(sunset && !Number.isNaN(sunset.getTime()) && refNow >= sunset);
+  const prevSunset = boundaries && boundaries.prevSunset;
+  const fajr = boundaries && boundaries.fajr;
+  const isAfterSunset = Boolean(TzDate.isValidDateObj(sunset) && refNow >= sunset);
+  const isBeforePrevSunset = !isAfterSunset && Boolean(TzDate.isValidDateObj(prevSunset) && refNow < prevSunset);
+  const isPreFajr = !isAfterSunset && !isBeforePrevSunset && Boolean(TzDate.isValidDateObj(fajr) && refNow < fajr);
+  const phaseTag = isAfterSunset
+    ? "after_sunset"
+    : (isBeforePrevSunset ? "before_prev_sunset" : (isPreFajr ? "pre_fajr" : "day"));
   const civilKey = TzDate.getCivilDateKey(refNow, tz);
   const lat = Number(state.coords?.lat ?? 0).toFixed(4);
   const lng = Number(state.coords?.lng ?? 0).toFixed(4);
   const calcKey = serializeCalcSettingsKey(calcSettings);
   return {
-    key: `${civilKey}|${isAfterSunset ? "1" : "0"}|${lat}|${lng}|${tz}|${calcKey}|${state.showAsrFadila ? "1" : "0"}|${state.showIshaOpt ? "1" : "0"}`,
+    key: `${civilKey}|${phaseTag}|${lat}|${lng}|${tz}|${calcKey}|${state.showAsrFadila ? "1" : "0"}|${state.showIshaOpt ? "1" : "0"}`,
     tz,
     calcSettings,
-    isAfterSunset
+    isAfterSunset,
+    isBeforePrevSunset,
+    isPreFajr,
+    boundaries
   };
 }
 
@@ -1012,10 +1022,19 @@ function computeTrackerObligatoryTimes(now = new Date()) {
   }
   const params = AstroEngine.buildParameters(state.coords, meta.calcSettings);
   const tzOpt = meta.tz ? { timeZone: meta.tz } : undefined;
-  const todaySched = AstroEngine.computeDaySchedule(state.coords, refNow, params, tzOpt);
-  const eveningPt = todaySched && todaySched.pt ? todaySched.pt : {};
-  let dayPt = eveningPt;
-  if (meta.isAfterSunset) {
+  const todayPt = (meta.boundaries && meta.boundaries.pt)
+    ? meta.boundaries.pt
+    : (AstroEngine.computeDaySchedule(state.coords, refNow, params, tzOpt)?.pt || {});
+  let eveningPt = todayPt;
+  let dayPt = todayPt;
+  if (meta.isPreFajr || meta.isBeforePrevSunset) {
+    const prevRef = TzDate.shiftCalendarDate(refNow, -1, meta.tz);
+    const prevSched = AstroEngine.computeDaySchedule(state.coords, prevRef, params, tzOpt);
+    if (prevSched && prevSched.pt) {
+      eveningPt = prevSched.pt;
+      if (meta.isBeforePrevSunset) dayPt = prevSched.pt;
+    }
+  } else if (meta.isAfterSunset) {
     const tomorrowRef = TzDate.shiftCalendarDate(refNow, 1, meta.tz);
     const tomorrowSched = AstroEngine.computeDaySchedule(state.coords, tomorrowRef, params, tzOpt);
     if (tomorrowSched && tomorrowSched.pt) dayPt = tomorrowSched.pt;

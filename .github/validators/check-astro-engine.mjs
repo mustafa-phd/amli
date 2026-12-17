@@ -796,6 +796,62 @@ export function validateAstroEngine() {
     }
   }
 
+  // 18. Negative manual Maghrib offsets honored with Asr floor while preserving sea-level sunset & interval Isha shifts
+  {
+    const testDate = { year: 2026, month: 3, day: 15 };
+    const baghdad = { lat: 33.3152, lng: 44.3661 };
+    const tzOpt = { timeZone: "Asia/Baghdad" };
+    const zeroAnglePresets = ["MuslimWorldLeague", "Egyptian", "Karachi", "UmmAlQura", "Qatar", "Singapore", "NorthAmerica", "Kuwait"];
+    const posOffsetPresets = ["Dubai", "MoonsightingCommittee", "Turkey"];
+
+    for (const method of [...zeroAnglePresets, ...posOffsetPresets]) {
+      checks++;
+      const base = AstroEngine.computeDaySchedule(baghdad, testDate, { method }, tzOpt);
+      const neg10 = AstroEngine.computeDaySchedule(baghdad, testDate, { method, adjustments: { maghrib: -10 } }, tzOpt);
+      const magDeltaMin = Math.round((neg10.pt.maghrib.getTime() - base.pt.maghrib.getTime()) / MS_MIN);
+      if (magDeltaMin !== -10) {
+        errors.push(`Preset ${method} maghrib=-10m expected -10m shift, got ${magDeltaMin}m`);
+      }
+      if (neg10.pt.sunset.getTime() !== base.pt.sunset.getTime()) {
+        errors.push(`Preset ${method} maghrib=-10m must keep sea-level pt.sunset unchanged`);
+      }
+      if (neg10.sunnah.middleOfTheNight.getTime() !== base.sunnah.middleOfTheNight.getTime()) {
+        errors.push(`Preset ${method} maghrib=-10m must keep sunnah.middleOfTheNight unchanged`);
+      }
+      if (!(neg10.pt.asr <= neg10.pt.maghrib && neg10.pt.maghrib <= neg10.pt.isha && neg10.pt.isha < neg10.sunnah.middleOfTheNight)) {
+        errors.push(`Preset ${method} maghrib=-10m violated asr<=maghrib<=isha<middleOfTheNight`);
+      }
+      if (method === "UmmAlQura" || method === "Qatar") {
+        const ishaDeltaMin = Math.round((neg10.pt.isha.getTime() - base.pt.isha.getTime()) / MS_MIN);
+        const intervalMin = Math.round((neg10.pt.isha.getTime() - neg10.pt.maghrib.getTime()) / MS_MIN);
+        if (ishaDeltaMin !== -10 || intervalMin !== 90) {
+          errors.push(`Interval preset ${method} maghrib=-10m expected isha shift -10m & 90m interval, got shift=${ishaDeltaMin}m interval=${intervalMin}m`);
+        }
+      }
+    }
+
+    // Other preset at 0-degree maghribAngle
+    checks++;
+    const otherBase = AstroEngine.computeDaySchedule(baghdad, testDate, { method: "Other", customAngles: { fajr: 18, maghrib: 0, isha: 17 } }, tzOpt);
+    const otherNeg10 = AstroEngine.computeDaySchedule(baghdad, testDate, { method: "Other", customAngles: { fajr: 18, maghrib: 0, isha: 17 }, adjustments: { maghrib: -10 } }, tzOpt);
+    if (Math.round((otherNeg10.pt.maghrib.getTime() - otherBase.pt.maghrib.getTime()) / MS_MIN) !== -10) {
+      errors.push("Other (maghribAngle=0) maghrib=-10m must shift Maghrib earlier by 10 minutes");
+    }
+    if (otherNeg10.pt.sunset.getTime() !== otherBase.pt.sunset.getTime()) {
+      errors.push("Other (maghribAngle=0) maghrib=-10m must preserve sea-level sunset");
+    }
+
+    // Extreme -600m offset clamps safely to Asr without inverting chronological order
+    checks++;
+    const extremeNeg = AstroEngine.computeDaySchedule(baghdad, testDate, { method: "UmmAlQura", adjustments: { maghrib: -600 } }, tzOpt);
+    if (extremeNeg.pt.maghrib.getTime() !== extremeNeg.pt.asr.getTime()) {
+      errors.push(`Extreme maghrib=-600m must clamp to Asr (${extremeNeg.pt.asr.toISOString()}), got ${extremeNeg.pt.maghrib.toISOString()}`);
+    }
+    if (!(extremeNeg.pt.asr <= extremeNeg.pt.maghrib && extremeNeg.pt.maghrib <= extremeNeg.pt.isha && extremeNeg.pt.isha < extremeNeg.sunnah.middleOfTheNight)) {
+      errors.push("Extreme maghrib=-600m violated asr<=maghrib<=isha<middleOfTheNight");
+    }
+  }
+
   return {
     name: "astro-engine",
     ok: errors.length === 0,
