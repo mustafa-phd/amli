@@ -24,7 +24,6 @@ import {
   vibrateTasbih,
   playTasbihSound,
   setTasbihFullAreaTap,
-  syncTasbihFabBadge,
   isSafeObjectKey,
   formatArCount
 } from "./state.js";
@@ -217,7 +216,6 @@ function restorePreviousTasbihPreset(targetPresetId) {
   });
   markTasbihDirtyFields("counter");
   saveTasbihState();
-  syncTasbihFabBadge();
 }
 
 function hasActiveTasbihProgress(tasbih = state.tasbih) {
@@ -639,7 +637,6 @@ function restoreTasbihSnapshot(snapshot) {
   });
   markTasbihDirtyFields("counter");
   saveTasbihState();
-  syncTasbihFabBadge();
   renderTasbihUI({ forceRebuild: true });
   announceStatus("تمت استعادة عداد التسبيح");
 }
@@ -671,7 +668,6 @@ function selectTasbihPreset(presetId, { forceReset = false, preserveAutoClose = 
     flushTasbihStateSave();
   }
   flushWorshipHistorySave();
-  syncTasbihFabBadge();
   renderTasbihUI({ forceRebuild: !samePreset });
 }
 
@@ -683,7 +679,6 @@ function resetTasbihCounterAndPersist({ forceRebuild = false } = {}) {
   markTasbihDirtyFields("counter");
   saveTasbihState();
   flushWorshipHistorySave();
-  syncTasbihFabBadge();
   renderTasbihUI({ forceRebuild });
 }
 
@@ -696,7 +691,6 @@ function startNewTasbihRound() {
 
 function commitCustomPresetChange(toastMsg, announceMsg = toastMsg) {
   saveTasbihState();
-  syncTasbihFabBadge();
   renderTasbihUI({ forceRebuild: true });
   toast(toastMsg);
   announceStatus(announceMsg);
@@ -870,7 +864,6 @@ function tapTasbih() {
     markTasbihDirtyFields("counter");
     saveTasbihState();
     restorePreviousTasbihPreset(restorePresetId);
-    syncTasbihFabBadge();
     closeTasbihModal();
     if (typeof onCompleteCb === "function") {
       try {
@@ -892,12 +885,6 @@ function commitTasbihCounterChange(shouldFlush) {
     saveTasbihState();
   } else {
     scheduleTasbihStateSave();
-  }
-  const modalRoot = $("#tasbihModalRoot");
-  if (modalRoot && !modalRoot.hidden) {
-    tasbihFabBadgeDirty = true;
-  } else {
-    syncTasbihFabBadge();
   }
   renderTasbihUI();
 }
@@ -1221,9 +1208,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
 
   if (dailyTotalPill) {
     const stats = getTodayWorshipDhikrStats(state.worshipHistory);
-    dailyTotalPill.textContent = stats.todayTasbihSessions > 0
-      ? `تسبيح اليوم: ${stats.todayDhikrTotal} (${formatArCount(stats.todayTasbihSessions, { one: "جلسة مكتملة واحدة", two: "جلستان مكتملتان", few: "جلسات مكتملة", many: "جلسة مكتملة", other: "جلسة مكتملة" })})`
-      : `تسبيح اليوم: ${stats.todayDhikrTotal}`;
+    dailyTotalPill.textContent = `تسبيح اليوم: ${stats.todayDhikrTotal}`;
   }
 }
 
@@ -1233,7 +1218,6 @@ function renderTasbihUI(options = {}) {
 
 let tasbihTriggerEl = null;
 let cancelTasbihModalFocus = null;
-let tasbihFabBadgeDirty = false;
 
 function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplete = false, forceReset = false, onComplete = null } = {}) {
   closeHeaderPopovers();
@@ -1291,10 +1275,6 @@ function closeTasbihModal() {
     restorePreviousTasbihPreset(restorePresetId);
   }
   flushPendingTasbihPersistence();
-  if (tasbihFabBadgeDirty) {
-    tasbihFabBadgeDirty = false;
-    syncTasbihFabBadge();
-  }
   closeTasbihDropdown();
   closeTasbihCustomModal({ restoreFocus: false });
   hideTasbihDeleteConfirm({ restoreFocus: false });
