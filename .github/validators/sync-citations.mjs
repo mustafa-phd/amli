@@ -175,8 +175,8 @@ function syncCitations() {
       throw new Error(`ID ${idStr}: missing from data/details/chunk_${chunkNum}.json`);
     }
     const detail = chunkEntry.data[idStr];
-    if (JSON.stringify(detail.citations ?? []) !== nextCitationsJson) {
-      detail.citations = expandedCitations;
+    if ("citations" in detail) {
+      delete detail.citations;
       dirtyChunks.add(chunkNum);
       updatedChunkRecords++;
     }

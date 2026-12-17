@@ -132,8 +132,8 @@ export function validateParity(datasets) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
         }
       }
-      if (!stableEq(detail.citations ?? [], item.citations ?? [])) {
-        errors.push(`ID ${id}: 'citations' diverges between data/mafatih_full.json and ${chunkRel}`);
+      if ("citations" in detail) {
+        errors.push(`ID ${id}: duplicated 'citations' must be omitted from ${chunkRel} (stored in data/citations/chunk_${chunkNum}.json)`);
       }
       for (const field of CHUNK_OPTIONAL_FIELDS) {
         if (!stableEq(detail[field], item[field])) {

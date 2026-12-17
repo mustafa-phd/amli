@@ -3,9 +3,37 @@
 
 import { $, state, coreHooks, lazyHooks, MAFATIH_DETAIL_IDB_WARM_KEY, safeGetStorageItem, isAbortErr, runAbortablePool, getCitationChunkManifestKey, getRequiredDetailBuckets } from "./state.js";
 
-const DETAIL_CACHE_NAME = "mafatih-details-v26";
+const DETAIL_CACHE_NAME = "mafatih-details-v27";
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
+
+function hasDetailCachesApi() {
+  return typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
+}
+
+async function matchInDetailCache(relUrl) {
+  if (!hasDetailCachesApi()) return null;
+  try {
+    const hasCache = typeof caches.has === "function" ? await caches.has(DETAIL_CACHE_NAME) : true;
+    if (!hasCache) return null;
+    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const res = await cache.match(relUrl);
+    return res && res.ok ? res : null;
+  } catch {
+    return null;
+  }
+}
+
+async function putInDetailCache(relUrl, res) {
+  if (!res || !res.ok || !hasDetailCachesApi()) return false;
+  try {
+    const cache = await caches.open(DETAIL_CACHE_NAME);
+    await cache.put(relUrl, res.clone());
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 function invalidateDetailChunk(bucket) {
   detailChunkCache.delete(bucket);
@@ -27,29 +55,59 @@ function loadDetailChunk(bucket, options = {}) {
   const chunkFile = getDetailChunkManifestKey(bucket);
   const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkFile);
   const forceRefresh = Boolean((options && options.forceRefresh) || stale);
-  if (!forceRefresh && detailChunkCache.has(bucket)) {
+  const cacheOnly = Boolean(options && options.cacheOnly);
+  if (!forceRefresh && !cacheOnly && detailChunkCache.has(bucket)) {
     return Promise.resolve(detailChunkCache.get(bucket));
   }
-  const existing = detailChunkInflight.get(bucket);
+  const existing = !cacheOnly ? detailChunkInflight.get(bucket) : null;
   if (existing && (!forceRefresh || existing.forceRefresh)) {
     return existing.promise;
   }
+  const relUrl = `./data/details/chunk_${bucket}.json`;
   const fetchOpts = {};
   if (forceRefresh) fetchOpts.cache = "reload";
   if (options && options.signal) fetchOpts.signal = options.signal;
-  const req = (Object.keys(fetchOpts).length > 0
-    ? fetch(`./data/details/chunk_${bucket}.json`, fetchOpts)
-    : fetch(`./data/details/chunk_${bucket}.json`))
-    .then(res => {
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    })
-    .then(chunk => {
-      detailChunkCache.set(bucket, chunk);
-      if (detailChunkInflight.get(bucket)?.promise === req) {
-        detailChunkInflight.delete(bucket);
+  const req = (async () => {
+    if (!forceRefresh) {
+      const cachedRes = await matchInDetailCache(relUrl);
+      if (cachedRes) {
+        if (cacheOnly) {
+          coreHooks.recordManifestFileHash?.(chunkFile);
+          return true;
+        }
+        try {
+          const cachedChunk = await cachedRes.json();
+          detailChunkCache.set(bucket, cachedChunk);
+          coreHooks.recordManifestFileHash?.(chunkFile);
+          return cachedChunk;
+        } catch {}
       }
-      if (typeof coreHooks.writeChunkToIdb === "function") {
+    }
+    try {
+      const res = Object.keys(fetchOpts).length > 0
+        ? await fetch(relUrl, fetchOpts)
+        : await fetch(relUrl);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const cachePutPromise = putInDetailCache(relUrl, res);
+      if (cacheOnly) {
+        const storedInCache = await cachePutPromise;
+        if (storedInCache) {
+          coreHooks.recordManifestFileHash?.(chunkFile);
+          return true;
+        }
+        const chunk = await res.json();
+        if (typeof coreHooks.writeChunkToIdb === "function") {
+          const written = await coreHooks.writeChunkToIdb(chunk).catch(() => false);
+          if (written) coreHooks.recordManifestFileHash?.(chunkFile);
+        }
+        return true;
+      }
+      const chunk = await res.json();
+      detailChunkCache.set(bucket, chunk);
+      const storedInCache = await cachePutPromise;
+      if (storedInCache) {
+        coreHooks.recordManifestFileHash?.(chunkFile);
+      } else if (typeof coreHooks.writeChunkToIdb === "function") {
         const persistPromise = coreHooks.writeChunkToIdb(chunk)
           .then(written => {
             if (written && typeof coreHooks.recordManifestFileHash === "function") {
@@ -59,24 +117,66 @@ function loadDetailChunk(bucket, options = {}) {
           })
           .catch(() => false);
         if (options && options.awaitPersistence) {
-          return persistPromise.then(() => chunk);
+          await persistPromise;
         }
       }
       return chunk;
-    })
-    .catch(err => {
-      if (detailChunkInflight.get(bucket)?.promise === req) {
-        detailChunkInflight.delete(bucket);
+    } catch (err) {
+      if (forceRefresh && !cacheOnly && !isAbortErr(err, options?.signal)) {
+        const fallbackRes = await matchInDetailCache(relUrl);
+        if (fallbackRes) {
+          try {
+            const fallbackChunk = await fallbackRes.json();
+            detailChunkCache.set(bucket, fallbackChunk);
+            return fallbackChunk;
+          } catch {}
+        }
       }
       throw err;
-    });
-  detailChunkInflight.set(bucket, { promise: req, forceRefresh });
+    }
+  })().finally(() => {
+    if (!cacheOnly && detailChunkInflight.get(bucket)?.promise === req) {
+      detailChunkInflight.delete(bucket);
+    }
+  });
+  if (!cacheOnly) detailChunkInflight.set(bucket, { promise: req, forceRefresh });
   return req;
 }
 
-async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
-  const cached = new Set();
-  if (!Array.isArray(buckets) || !buckets.length) return cached;
+async function probeDetailCachePathnames() {
+  if (!hasDetailCachesApi()) return null;
+  try {
+    const hasDetailCache = typeof caches.has === "function"
+      ? await caches.has(DETAIL_CACHE_NAME)
+      : true;
+    if (!hasDetailCache) return null;
+    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const reqs = cache && typeof cache.keys === "function" ? await cache.keys() : [];
+    const cachedPathnames = new Set();
+    const baseHref = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
+    for (let i = 0; i < reqs.length; i++) {
+      const rawUrl = reqs[i]?.url;
+      if (typeof rawUrl !== "string" || !rawUrl) continue;
+      try {
+        const pathname = new URL(rawUrl, baseHref).pathname;
+        if (pathname) cachedPathnames.add(pathname);
+      } catch {
+        cachedPathnames.add(rawUrl.split("?")[0]);
+      }
+    }
+    return cachedPathnames;
+  } catch {
+    return null;
+  }
+}
+
+async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
+  const cachedBuckets = new Set();
+  const missingDetailBuckets = [];
+  const missingCitationBuckets = [];
+  if (!Array.isArray(buckets) || !buckets.length) {
+    return { cachedBuckets, missingDetailBuckets, missingCitationBuckets };
+  }
 
   const bucketItems = new Map();
   if (Array.isArray(state.data)) {
@@ -90,50 +190,34 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
     }
   }
 
-  let idbKeySet = null;
-  let idbBucketCounts = null;
-  if (typeof coreHooks.readCachedDetailKeysFromIdb === "function") {
+  const probeIdbKeys = async () => {
+    if (typeof coreHooks.readCachedDetailKeysFromIdb !== "function") return null;
     try {
       const keys = await coreHooks.readCachedDetailKeysFromIdb();
-      if (Array.isArray(keys) && keys.length) {
-        idbKeySet = new Set(keys.map(String));
-        if (bucketItems.size === 0) {
-          idbBucketCounts = new Map();
-          for (const k of idbKeySet) {
-            const num = Number(k);
-            if (!Number.isFinite(num) || num < 0) continue;
-            const b = Math.floor(num / 50);
-            idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1);
-          }
-        }
-      }
-    } catch {}
-  }
+      return Array.isArray(keys) && keys.length ? keys : null;
+    } catch {
+      return null;
+    }
+  };
 
-  const hasCachesApi = typeof caches !== "undefined" && caches && typeof caches.open === "function";
-  let cachedPathnames = null;
-  if (hasCachesApi) {
-    try {
-      const hasDetailCache = typeof caches.has === "function"
-        ? await caches.has(DETAIL_CACHE_NAME)
-        : true;
-      if (hasDetailCache) {
-        const cache = await caches.open(DETAIL_CACHE_NAME);
-        const reqs = cache && typeof cache.keys === "function" ? await cache.keys() : [];
-        cachedPathnames = new Set();
-        const baseHref = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
-        for (let i = 0; i < reqs.length; i++) {
-          const rawUrl = reqs[i]?.url;
-          if (typeof rawUrl !== "string" || !rawUrl) continue;
-          try {
-            const pathname = new URL(rawUrl, baseHref).pathname;
-            if (pathname) cachedPathnames.add(pathname);
-          } catch {
-            cachedPathnames.add(rawUrl.split("?")[0]);
-          }
-        }
+  const [rawIdbKeys, cachedPathnames] = await Promise.all([
+    probeIdbKeys(),
+    probeDetailCachePathnames()
+  ]);
+
+  let idbKeySet = null;
+  let idbBucketCounts = null;
+  if (rawIdbKeys) {
+    idbKeySet = new Set(rawIdbKeys.map(String));
+    if (bucketItems.size === 0) {
+      idbBucketCounts = new Map();
+      for (const k of idbKeySet) {
+        const num = Number(k);
+        if (!Number.isFinite(num) || num < 0) continue;
+        const b = Math.floor(num / 50);
+        idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1);
       }
-    } catch {}
+    }
   }
 
   const isPathInDetailCache = suffix => {
@@ -147,39 +231,47 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
 
   for (let i = 0; i < buckets.length; i++) {
     const bucket = buckets[i];
-    if (typeof coreHooks.isManifestFileStale === "function" && (
-      coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket)) ||
-      coreHooks.isManifestFileStale(getCitationChunkManifestKey(bucket))
-    )) {
-      continue;
-    }
-    let detailCached = detailChunkCache.has(bucket);
-    if (!detailCached && idbKeySet) {
+    const detailStale = typeof coreHooks.isManifestFileStale === "function" &&
+      coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket));
+    const citationStale = typeof coreHooks.isManifestFileStale === "function" &&
+      coreHooks.isManifestFileStale(getCitationChunkManifestKey(bucket));
+
+    let detailCached = !detailStale && detailChunkCache.has(bucket);
+    if (!detailStale && !detailCached && idbKeySet) {
       const expectedIds = bucketItems.get(bucket);
       if ((expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) ||
           (idbBucketCounts && (idbBucketCounts.get(bucket) || 0) > 0)) {
         detailCached = true;
       }
     }
-    if (!detailCached) {
+    if (!detailStale && !detailCached) {
       detailCached = isPathInDetailCache(`/data/details/chunk_${bucket}.json`);
     }
-    if (!detailCached) continue;
 
-    const citationCached = Boolean(lazyHooks.isCitationBucketCached?.(bucket)) ||
-      isPathInDetailCache(`/data/citations/chunk_${bucket}.json`);
-    if (citationCached) {
-      cached.add(bucket);
+    const citationCached = !citationStale && (
+      Boolean(lazyHooks.isCitationBucketCached?.(bucket)) ||
+      isPathInDetailCache(`/data/citations/chunk_${bucket}.json`)
+    );
+
+    if (!detailCached) missingDetailBuckets.push(bucket);
+    if (!citationCached) missingCitationBuckets.push(bucket);
+    if (detailCached && citationCached) {
+      cachedBuckets.add(bucket);
     }
   }
 
-  return cached;
+  return { cachedBuckets, missingDetailBuckets, missingCitationBuckets };
+}
+
+async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
+  const { cachedBuckets } = await inspectCachedBuckets(buckets);
+  return cachedBuckets;
 }
 
 async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
   const buckets = getRequiredDetailBuckets();
   const total = buckets.length;
-  const cachedSet = await getCachedDetailBuckets(buckets);
+  const { cachedBuckets: cachedSet, missingDetailBuckets, missingCitationBuckets } = await inspectCachedBuckets(buckets);
 
   if (state.offlinePack) {
     state.offlinePack.totalBuckets = total;
@@ -194,9 +286,9 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
     return { total: 0, completed: 0, downloaded: 0, failed: [], aborted: false, complete: true };
   }
 
-  const missing = buckets.filter(b => !cachedSet.has(b));
   let downloaded = 0;
   const failed = [];
+  const failedCitBucketSet = new Set();
   let aborted = false;
 
   if (typeof onProgress === "function") {
@@ -206,14 +298,22 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
   const runCitationsLoad = async () => {
     if (typeof coreHooks.ensureCitationsLoaded !== "function") return true;
     try {
-      const citRes = await coreHooks.ensureCitationsLoaded({ all: true, buckets, signal });
+      const citRes = await coreHooks.ensureCitationsLoaded({
+        all: true,
+        buckets: missingCitationBuckets,
+        cacheOnly: true,
+        signal
+      });
       if (!citRes || typeof citRes !== "object") return true;
       if (citRes.aborted) {
         aborted = true;
         return false;
       }
       const failedCitBuckets = Array.isArray(citRes.failedBuckets) ? citRes.failedBuckets : [];
-      for (const b of failedCitBuckets) failed.push(`citations:${b}`);
+      for (const b of failedCitBuckets) {
+        failedCitBucketSet.add(b);
+        failed.push(`citations:${b}`);
+      }
       if (citRes.sourcesLoaded === false) failed.push("sources_catalog");
       return citRes.complete !== false && failedCitBuckets.length === 0 && citRes.sourcesLoaded !== false;
     } catch (err) {
@@ -224,12 +324,12 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
   };
 
   let citComplete;
-  if (missing.length) {
+  if (missingDetailBuckets.length) {
     let poolRes;
     [poolRes, citComplete] = await Promise.all([
-      runAbortablePool(missing, async bucket => {
+      runAbortablePool(missingDetailBuckets, async bucket => {
         try {
-          await loadDetailChunk(bucket, { signal, awaitPersistence: true });
+          await loadDetailChunk(bucket, { signal, cacheOnly: true });
           cachedSet.add(bucket);
           downloaded++;
           state.offlinePack?.cachedBuckets.add(bucket);
@@ -246,6 +346,25 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
     if (poolRes.aborted) aborted = true;
   } else {
     citComplete = await runCitationsLoad();
+  }
+
+  let cachedChanged = false;
+  for (const b of failedCitBucketSet) {
+    if (cachedSet.delete(b)) cachedChanged = true;
+    state.offlinePack?.cachedBuckets.delete(b);
+  }
+  if (!aborted) {
+    const missingDetailSet = new Set(missingDetailBuckets);
+    for (const b of missingCitationBuckets) {
+      if (!missingDetailSet.has(b) && !failedCitBucketSet.has(b) && !cachedSet.has(b)) {
+        cachedSet.add(b);
+        state.offlinePack?.cachedBuckets.add(b);
+        cachedChanged = true;
+      }
+    }
+  }
+  if (cachedChanged && typeof onProgress === "function") {
+    onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket: null });
   }
 
   coreHooks.flushManifestHashes?.();

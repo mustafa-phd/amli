@@ -1092,7 +1092,15 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
       const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
-      const needsDeferredSources = () => typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function";
+      const itemBucket = Math.floor(Number(it.id) / 50);
+      const hasLoadedCatalogCitations = () => Boolean(
+        state.sourcesById && state.sourcesById.size > 0 &&
+        lazyHooks.isCitationBucketCached?.(itemBucket)
+      );
+      const needsDeferredSources = () => (
+        (typeof lazyHooks.renderProvenanceHtml !== "function" || !hasLoadedCatalogCitations()) &&
+        typeof coreHooks.loadProvenancePopoverModule === "function"
+      );
       const loadDeferredSources = ({ fromRetry = false } = {}) => {
         if (isStale()) return;
         const provBox = sourcesAcc.querySelector(".prov-box");
@@ -1103,8 +1111,16 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
         provBox.innerHTML = renderSourcesLoadingHtml();
         refreshReaderScrollMetrics();
         coreHooks.loadProvenancePopoverModule()
-          .then(mod => {
+          .then(async mod => {
             if (isStale()) return;
+            if (!hasLoadedCatalogCitations() && typeof mod?.ensureCitationsLoaded === "function") {
+              const citRes = await mod.ensureCitationsLoaded({ itemId: it.id });
+              if (isStale()) return;
+              const hasFallbackCits = Array.isArray(merged.citations) && merged.citations.length > 0;
+              if (citRes && !citRes.complete && !hasFallbackCits) {
+                throw new Error("Citations load failed");
+              }
+            }
             const activeEl = typeof document !== "undefined" ? document.activeElement : null;
             const currentProv = sourcesAcc.querySelector(".prov-box");
             const activeInProv = Boolean(activeEl && currentProv?.contains?.(activeEl));
