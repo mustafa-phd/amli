@@ -133,6 +133,7 @@ function applyNotifStatusToTarget(target, info) {
     target.enableBtn.setAttribute("aria-pressed", String(Boolean(info.isEnabledActive)));
   }
   if (target.disableBtn) {
+    if ("hideDisableBtn" in info) target.disableBtn.hidden = Boolean(info.hideDisableBtn);
     target.disableBtn.setAttribute("aria-pressed", String(Boolean(info.isDisabled)));
     target.disableBtn.title = info.isDisabled ? "الإشعارات معطّلة" : "تعطيل الإشعارات";
     target.disableBtn.removeAttribute("aria-label");
@@ -237,7 +238,7 @@ function syncNotifBtn() {
     btn.setAttribute("aria-label", btnAriaLabel);
     btn.title = btnTitle;
     if (btn.classList) btn.classList.toggle("is-active", isEnabledActive);
-    const canExpand = isNotificationsEnabledForPopover();
+    const canExpand = isNotificationsEnabledForPopover() || isPermissionDenied;
     const popover = $("#notifPopover");
     coreHooks.syncDisclosureTrigger?.(btn, {
       targetId: "notifPopover",
@@ -251,15 +252,14 @@ function syncNotifBtn() {
     statusText,
     isEnabledActive,
     isDisabled: !alertsEnabled,
-    stepsHtml,
-    stepsVisible
-  };
-  applyNotifStatusToTarget(popoverTarget, baseInfo);
-  applyNotifStatusToTarget(settingsTarget, {
-    ...baseInfo,
     stepsHtml: isPermissionDenied ? deniedStepsHtml : stepsHtml,
     stepsVisible: isPermissionDenied ? true : stepsVisible
+  };
+  applyNotifStatusToTarget(popoverTarget, {
+    ...baseInfo,
+    hideDisableBtn: isPermissionDenied
   });
+  applyNotifStatusToTarget(settingsTarget, baseInfo);
 }
 if (typeof document !== "undefined") syncNotifBtn();
 const notifManageSettingsLinkEl = $("#notifManageSettingsLink");
@@ -526,19 +526,26 @@ async function handleNotifBtnClick(e) {
   if (e && typeof e.stopPropagation === "function") e.stopPropagation();
   const isDenied = typeof window !== "undefined" && ("Notification" in window) && Notification.permission === "denied";
   if (isDenied) {
-    closeHeaderPopovers();
     syncNotifBtn();
     const curPage = (typeof document !== "undefined" && document.body?.dataset?.page) || "times";
     if (curPage === "settings" && $("#settingsAlertsCard")) {
+      closeHeaderPopovers();
       if (typeof coreHooks.focusSettingsAlertsCard === "function") {
         coreHooks.focusSettingsAlertsCard({ updateHash: true });
       }
       await handleNotifEnableClick(e);
       return;
     }
-    const targetUrl = `settings.html?from=${encodeURIComponent(curPage)}#settingsAlertsCard`;
-    if (typeof window !== "undefined" && window.location) {
-      window.location.href = targetUrl;
+    const manageLink = $("#notifManageSettingsLink");
+    if (manageLink && typeof manageLink.setAttribute === "function") {
+      manageLink.setAttribute("href", `settings.html?from=${encodeURIComponent(curPage)}#settingsAlertsCard`);
+    }
+    const wasOpen = Boolean($("#notifPopover") && !$("#notifPopover").hidden);
+    toggleHeaderPopover("notifPopover", "notifBtn");
+    if (!wasOpen) {
+      const blockedMsg = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
+      toast(blockedMsg, "warn");
+      announceStatus(blockedMsg);
     }
     return;
   }

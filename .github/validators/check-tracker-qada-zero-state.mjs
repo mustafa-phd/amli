@@ -292,10 +292,16 @@ export async function validateTrackerQadaZeroState() {
   assert(trackerHtml.includes(">ايام التزام<"), "tracker.html must label commitment days as 'ايام التزام'");
   assert(trackerHtml.includes(">أطول ايام التزام<"), "tracker.html must label longest commitment run as 'أطول ايام التزام'");
   assert(!trackerHtml.includes("السلسلة الحالية") && !trackerHtml.includes("أطول سلسلة"), "tracker.html must remove legacy 'السلسلة الحالية' and 'أطول سلسلة' labels");
-  const qadaResetBoxStart = trackerHtml.indexOf('id="trackerQadaResetConfirmBox"');
-  const qadaResetBoxEnd = trackerHtml.indexOf("</div>\n          <div class=\"history-reset-confirm qada-overwrite-confirm\"", qadaResetBoxStart);
-  const qadaResetBoxHtml = qadaResetBoxStart >= 0 && qadaResetBoxEnd > qadaResetBoxStart ? trackerHtml.slice(qadaResetBoxStart, qadaResetBoxEnd) : "";
-  assert(qadaResetBoxHtml.includes("تأكد من نسخ اعمالك احتياطيا"), "#trackerQadaResetConfirmBox must show reminder 'تأكد من نسخ اعمالك احتياطيا'");
+  const trackerTasbihJsSrc = readText("assets/js/tracker-tasbih.js");
+  assert(
+    !trackerHtml.includes('id="trackerQadaResetConfirmBox"') && !trackerHtml.includes('id="qadaImportConfirmBox"'),
+    "tracker.html must remove inline #trackerQadaResetConfirmBox and #qadaImportConfirmBox (harmonized into stacked modals)"
+  );
+  assert(
+    trackerTasbihJsSrc.includes("openQadaResetConfirmModal") &&
+    trackerTasbihJsSrc.includes("تأكد من نسخ اعمالك احتياطيا"),
+    "tracker-tasbih.js Qada reset modal must show reminder 'تأكد من نسخ اعمالك احتياطيا'"
+  );
 
   const idxObligatoryGrid = trackerHtml.indexOf('id="trackerObligatoryGrid"');
   const idxExcusedRow = trackerHtml.indexOf('id="trackerExcusedPauseRow"');

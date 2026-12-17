@@ -153,8 +153,8 @@ export async function validateBatch3Ux(datasets) {
   );
   for (const id of ["trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"]) {
     assert(
-      new RegExp(`class="[^"]*\\bbtn-danger\\b[^"]*"[^>]*id="${id}"`).test(trackerHtml),
-      `tracker.html #${id} must carry btn-danger class`
+      new RegExp(`class="[^"]*\\bbtn-danger\\b[^"]*"[^>]*id="${id}"`).test(trackerTasbihJs),
+      `tracker-tasbih.js #${id} must carry btn-danger class`
     );
   }
 

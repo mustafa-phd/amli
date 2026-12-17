@@ -117,6 +117,9 @@ const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args
 const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
+const showModal = (...args) => coreHooks.showModal?.(...args);
+const closeModal = (...args) => coreHooks.closeModal?.(...args);
+const resetSharedModalState = (...args) => coreHooks.resetSharedModalState?.(...args);
 
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#trackerQadaCard) */
 const QADA_CATEGORIES = Object.freeze([
@@ -268,7 +271,17 @@ function setQadaCategoryCount(category, targetVal, now = new Date()) {
     nextVal
   }, now);
 
-  setQadaCountAndRaiseBaseline(ledger, category, nextVal);
+  const prevBase = ledger.baselines[category] || 0;
+  if (nextVal < prevVal) {
+    ledger.counts[category] = nextVal;
+    if (prevBase > 0) {
+      ledger.baselines[category] = nextVal === 0
+        ? 0
+        : Math.max(nextVal, Math.round(prevBase * (nextVal / prevVal)));
+    }
+  } else {
+    setQadaCountAndRaiseBaseline(ledger, category, nextVal);
+  }
   saveQadaLedger();
   return true;
 }
@@ -1296,8 +1309,22 @@ function computeQadaProjection(ledgerInput, now = new Date()) {
   const overallPercent = totalBaseline > 0
     ? Math.max(0, Math.min(100, Math.round((totalCleared / totalBaseline) * 100)))
     : 0;
+  const fastingRemaining = ledger.counts.fasting || 0;
+  const ayatRemaining = ledger.counts.ayat || 0;
   const pace = Math.max(QADA_DAILY_PACE_MIN, Math.min(QADA_DAILY_PACE_MAX, ledger.dailyPace || 1));
-  const daysNeeded = maxObligatoryRemaining > 0 ? Math.ceil(maxObligatoryRemaining / pace) : 0;
+  let projectionMode = "empty";
+  let daysNeeded = 0;
+  if (maxObligatoryRemaining > 0) {
+    projectionMode = "prayer";
+    daysNeeded = Math.ceil(maxObligatoryRemaining / pace);
+  } else if (fastingRemaining > 0) {
+    projectionMode = "fasting";
+    daysNeeded = fastingRemaining;
+  } else if (ayatRemaining > 0) {
+    projectionMode = "ayat";
+  } else if (totalBaseline > 0 && totalRemaining === 0) {
+    projectionMode = "complete";
+  }
   const projectedCivil = daysNeeded > 0
     ? TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, tz), daysNeeded)
     : null;
@@ -1307,17 +1334,28 @@ function computeQadaProjection(ledgerInput, now = new Date()) {
   let projectedDateLabel = "—";
   if (projectedCivil) {
     projectedDateLabel = formatArabicGregorianDate(projectedCivil);
-  } else if (totalBaseline > 0 && totalRemaining === 0) {
+  } else if (projectionMode === "ayat") {
+    projectedDateLabel = formatArCount(ayatRemaining, {
+      one: "صلاة آيات واحدة متبقية",
+      two: "صلاتا آيات متبقيتان",
+      few: "صلوات آيات متبقية",
+      many: "صلاة آيات متبقية",
+      other: "صلاة آيات متبقية"
+    });
+  } else if (projectionMode === "complete") {
     projectedDateLabel = "مكتمل";
   }
   return {
     maxObligatoryRemaining,
+    fastingRemaining,
+    ayatRemaining,
     totalRemaining,
     totalBaseline,
     totalCleared,
     overallPercent,
     dailyPace: pace,
     daysNeeded,
+    projectionMode,
     projectedDate,
     projectedDateLabel
   };
@@ -1662,22 +1700,16 @@ function renderQadaProjectionBox(now = new Date()) {
   }
 
   if (projDateEl) {
-    if (proj.daysNeeded > 0) {
-      projDateEl.textContent = proj.projectedDateLabel;
-    } else if ((ledger.counts.fasting || 0) > 0) {
-      const fastDaysNeeded = Math.ceil((ledger.counts.fasting || 0) / pace);
-      projDateEl.textContent = formatShiftedFinishDate(fastDaysNeeded);
-    } else {
-      projDateEl.textContent = proj.projectedDateLabel;
-    }
+    projDateEl.textContent = proj.projectedDateLabel;
   }
   if (projSubEl) {
-    if (proj.daysNeeded > 0) {
+    if (proj.projectionMode === "prayer") {
       projSubEl.textContent = `بعد ${formatArCount(proj.daysNeeded, QADA_DAY_FORMS)} (وتيرة ${proj.dailyPace}/يوم)`;
-    } else if ((ledger.counts.fasting || 0) > 0) {
-      const fastDaysNeeded = Math.ceil((ledger.counts.fasting || 0) / pace);
-      projSubEl.textContent = `قضاء الصيام بعد ${formatArCount(fastDaysNeeded, QADA_DAY_FORMS)} (وتيرة ${proj.dailyPace}/يوم)`;
-    } else if (proj.totalBaseline > 0 && proj.totalRemaining === 0) {
+    } else if (proj.projectionMode === "fasting") {
+      projSubEl.textContent = `قضاء الصيام بعد ${formatArCount(proj.daysNeeded, QADA_DAY_FORMS)} (يوم صيام/يوم)`;
+    } else if (proj.projectionMode === "ayat") {
+      projSubEl.textContent = "تُقضى صلاة الآيات حسب استطاعتك دون حد يومي";
+    } else if (proj.projectionMode === "complete") {
       projSubEl.textContent = "أتممت جميع الفوائت المسجلة";
     } else {
       projSubEl.textContent = `وتيرة ${formatArCount(proj.dailyPace, QADA_PACE_DAY_FORMS)}/يوم`;
@@ -1891,8 +1923,6 @@ function triggerQadaImportPicker() {
   const errBox = $("#qadaImportError");
   if (errBox) errBox.hidden = true;
   pendingQadaImportPayload = null;
-  const confirmBox = $("#qadaImportConfirmBox");
-  if (confirmBox) confirmBox.hidden = true;
   const input = $("#qadaImportInput");
   if (input) {
     input.value = "";
@@ -2121,11 +2151,89 @@ function commitQadaImportPayload(rawOrLedger) {
   }
   if (errBox) errBox.hidden = true;
   pendingQadaImportPayload = null;
-  hideAndMoveFocus($("#qadaImportConfirmBox"), $("#qadaImportBtn"));
+  closeModal({ fallbackFocusTarget: () => $("#qadaImportBtn") });
   renderTrackerQada();
   toast("تم استيراد سجل القضاء بنجاح");
   announceStatus("تم استعادة سجل القضاء من النسخة الاحتياطية بنجاح");
   return true;
+}
+
+function openQadaImportConfirmModal(incomingLedger, currentTotal, triggerEl = null) {
+  resetSharedModalState();
+  const dlgTitle = $("#dlgTitle");
+  const dlgBody = $("#dlgBody");
+  if (!dlgTitle || !dlgBody) {
+    commitQadaImportPayload(incomingLedger);
+    return;
+  }
+  pendingQadaImportPayload = incomingLedger;
+  const incomingTotal = getQadaTotalCount(incomingLedger);
+  const confirmMsg = `تحذير: سيؤدي الاستيراد إلى استبدال السجل الحالي (${formatArCount(currentTotal, QADA_REMAINING_FORMS)}) بالسجل الوارد (${formatArCount(incomingTotal, QADA_REMAINING_FORMS)}). يمكنك التراجع لاحقاً من زر التراجع. هل تريد المتابعة؟`;
+  dlgTitle.textContent = "تأكيد استيراد سجل القضاء";
+  dlgBody.innerHTML = `
+    <div class="tasbih-submodal-body">
+      <p class="tasbih-reset-confirm-text" id="qadaImportConfirmText"></p>
+      <div class="tasbih-submodal-actions">
+        <button type="button" class="btn outlined sl" id="qadaImportCancelBtn">إلغاء</button>
+        <button type="button" class="btn btn-danger sl" id="qadaImportConfirmBtn">تأكيد الاستيراد</button>
+      </div>
+    </div>
+  `;
+  const txtEl = $("#qadaImportConfirmText");
+  if (txtEl) txtEl.textContent = confirmMsg;
+  const cancelBtn = $("#qadaImportCancelBtn");
+  const confirmBtn = $("#qadaImportConfirmBtn");
+  if (cancelBtn) cancelBtn.onclick = () => closeModal();
+  if (confirmBtn) {
+    confirmBtn.onclick = () => {
+      if (!pendingQadaImportPayload) return;
+      commitQadaImportPayload(pendingQadaImportPayload);
+    };
+  }
+  showModal(triggerEl || $("#qadaImportBtn"), {
+    onClose: () => {
+      pendingQadaImportPayload = null;
+    }
+  });
+  if (cancelBtn && typeof cancelBtn.focus === "function") cancelBtn.focus();
+  announceStatus("يرجى تأكيد استيراد سجل القضاء قبل استبدال السجل الحالي");
+}
+
+function openQadaResetConfirmModal(triggerEl = null) {
+  resetSharedModalState();
+  const dlgTitle = $("#dlgTitle");
+  const dlgBody = $("#dlgBody");
+  if (!dlgTitle || !dlgBody) return;
+  dlgTitle.textContent = "تأكيد تصفير سجل القضاء";
+  dlgBody.innerHTML = `
+    <div class="tasbih-submodal-body">
+      <p class="tasbih-reset-confirm-text">هل تريد تصفير جميع عدادات قضاء الصلوات والصيام؟</p>
+      <p class="history-reset-reminder">تأكد من نسخ اعمالك احتياطيا</p>
+      <div class="tasbih-submodal-actions">
+        <button type="button" class="btn outlined sl" id="trackerQadaResetCancelBtn">إلغاء</button>
+        <button type="button" class="btn btn-danger sl" id="trackerQadaResetConfirmBtn">تأكيد التصفير</button>
+      </div>
+    </div>
+  `;
+  const cancelBtn = $("#trackerQadaResetCancelBtn");
+  const confirmBtn = $("#trackerQadaResetConfirmBtn");
+  if (cancelBtn) cancelBtn.onclick = () => closeModal();
+  if (confirmBtn) {
+    confirmBtn.onclick = () => {
+      resetQadaLedger();
+      renderTrackerQada();
+      closeModal({
+        fallbackFocusTarget: () => {
+          const undoBtn = $("#qadaUndoBtn");
+          return (undoBtn && !undoBtn.disabled ? undoBtn : null) || $("#qadaTabManual") || $("#trackerQadaResetAskBtn");
+        }
+      });
+      toast("تم تصفير سجل القضاء");
+      announceStatus("تم تصفير سجل قضاء الصلوات والصيام");
+    };
+  }
+  showModal(triggerEl || $("#trackerQadaResetAskBtn"));
+  if (cancelBtn && typeof cancelBtn.focus === "function") cancelBtn.focus();
 }
 
 if ($("#qadaImportBtn") && $("#qadaImportInput")) {
@@ -2136,10 +2244,8 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     const errBox = $("#qadaImportError");
-    const confirmBox = $("#qadaImportConfirmBox");
     const failImport = msg => {
       pendingQadaImportPayload = null;
-      if (confirmBox) confirmBox.hidden = true;
       showQadaBoxError("#qadaImportError", msg);
     };
     if (typeof file.size === "number" && file.size > QADA_IMPORT_MAX_BYTES) {
@@ -2155,17 +2261,8 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
       }
       if (errBox) errBox.hidden = true;
       const currentTotal = getQadaTotalCount(ensureQadaLedger());
-      if (currentTotal > 0 && confirmBox) {
-        pendingQadaImportPayload = validation.ledger;
-        const incomingTotal = getQadaTotalCount(validation.ledger);
-        const confirmText = $("#qadaImportConfirmText");
-        if (confirmText) {
-          confirmText.textContent = `تحذير: سيؤدي الاستيراد إلى استبدال السجل الحالي (${formatArCount(currentTotal, QADA_REMAINING_FORMS)}) بالسجل الوارد (${formatArCount(incomingTotal, QADA_REMAINING_FORMS)}). يمكنك التراجع لاحقاً من زر التراجع. هل تريد المتابعة؟`;
-        }
-        confirmBox.hidden = false;
-        const cancelBtn = $("#qadaImportCancelBtn");
-        if (cancelBtn) cancelBtn.focus();
-        announceStatus("يرجى تأكيد استيراد سجل القضاء قبل استبدال السجل الحالي");
+      if (currentTotal > 0) {
+        openQadaImportConfirmModal(validation.ledger, currentTotal, $("#qadaImportBtn"));
         return;
       }
       commitQadaImportPayload(validation.ledger);
@@ -2175,49 +2272,9 @@ if ($("#qadaImportBtn") && $("#qadaImportInput")) {
   });
 }
 
-if ($("#qadaImportCancelBtn")) {
-  $("#qadaImportCancelBtn").onclick = () => {
-    pendingQadaImportPayload = null;
-    hideAndMoveFocus($("#qadaImportConfirmBox"), $("#qadaImportBtn"));
-  };
-}
-
-if ($("#qadaImportConfirmBtn")) {
-  $("#qadaImportConfirmBtn").onclick = () => {
-    if (!pendingQadaImportPayload) return;
-    commitQadaImportPayload(pendingQadaImportPayload);
-  };
-}
-
 if ($("#trackerQadaResetAskBtn")) {
   $("#trackerQadaResetAskBtn").onclick = () => {
-    const box = $("#trackerQadaResetConfirmBox");
-    if (box) {
-      box.hidden = false;
-      const cancelBtn = $("#trackerQadaResetCancelBtn");
-      if (cancelBtn) cancelBtn.focus();
-    }
-  };
-}
-
-if ($("#trackerQadaResetCancelBtn")) {
-  $("#trackerQadaResetCancelBtn").onclick = () => {
-    hideAndMoveFocus($("#trackerQadaResetConfirmBox"), $("#trackerQadaResetAskBtn"));
-  };
-}
-
-if ($("#trackerQadaResetConfirmBtn")) {
-  $("#trackerQadaResetConfirmBtn").onclick = () => {
-    resetQadaLedger();
-    renderTrackerQada();
-    const undoBtn = $("#qadaUndoBtn");
-    const focusAfterReset =
-      (undoBtn && !undoBtn.disabled ? undoBtn : null) ||
-      $("#qadaTabManual") ||
-      $("#trackerQadaResetAskBtn");
-    hideAndMoveFocus($("#trackerQadaResetConfirmBox"), focusAfterReset);
-    toast("تم تصفير سجل القضاء");
-    announceStatus("تم تصفير سجل قضاء الصلوات والصيام");
+    openQadaResetConfirmModal($("#trackerQadaResetAskBtn"));
   };
 }
 

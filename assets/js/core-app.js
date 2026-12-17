@@ -133,12 +133,12 @@ function applyContrast(mode, persist = true) {
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem(CONTRAST_KEY), false);
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=253";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=253";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=253";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=253";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=253";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=253";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=254";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=254";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=254";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=254";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=254";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=254";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -239,16 +239,18 @@ function syncNotifBtn() {
   if (!btn) return;
   btn.hidden = false;
   const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
-  const perm = (typeof window !== "undefined" && ("Notification" in window)) ? Notification.permission : "";
-  let iconName = "notifications", label = "تفعيل الإشعارات";
-  if (perm === "denied") { iconName = "notifications_off"; label = "الإشعارات محظورة — افتح إعدادات الإشعارات"; }
-  else if (!alertsEnabled) { iconName = "notifications_off"; label = "الإشعارات معطّلة — اضغط للتفعيل"; }
-  else if (perm === "granted") { iconName = "notifications_active"; label = "إدارة الإشعارات"; }
-  if (icon) setSvgIcon(icon, iconName);
-  const canExpand = alertsEnabled && perm === "granted", panel = $("#notifPopover");
-  btn.classList.toggle("active", canExpand);
+  const hasApi = typeof window !== "undefined" && ("Notification" in window);
+  const perm = hasApi ? Notification.permission : "";
+  const active = alertsEnabled && perm === "granted";
+  let label = "تفعيل الإشعارات", title = label;
+  if (perm === "denied") { label = "الإشعارات محظورة — عرض خطوات التفعيل"; title = "الإشعارات محظورة"; }
+  else if (active) { label = title = "الإشعارات مفعّلة"; }
+  else if (alertsEnabled && !hasApi) { label = title = "إشعارات النظام غير مدعومة"; }
+  if (icon) setSvgIcon(icon, active ? "notifications_active" : "notifications");
+  const canExpand = active || perm === "denied", panel = $("#notifPopover");
+  btn.classList.toggle("is-active", active);
   btn.setAttribute("aria-label", label);
-  btn.title = label;
+  btn.title = title;
   syncPopBtn(btn, "notifPopover", Boolean(canExpand && panel && !panel.hidden), canExpand);
 }
 async function handleNotifBtnClick(e) { return (await loadNotifUiModule()).handleNotifBtnClick(e); }

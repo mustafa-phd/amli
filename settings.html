@@ -9,12 +9,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=253"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=253">
-<link rel="stylesheet" href="./assets/css/typography-controls.css?v=253">
-<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=253">
-<link rel="stylesheet" href="./assets/css/settings.css?v=253">
-<link rel="modulepreload" href="./assets/js/pages/settings.js?v=253">
+<script src="./assets/js/theme-boot.js?v=254"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=254">
+<link rel="stylesheet" href="./assets/css/typography-controls.css?v=254">
+<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=254">
+<link rel="stylesheet" href="./assets/css/settings.css?v=254">
+<link rel="modulepreload" href="./assets/js/pages/settings.js?v=254">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -182,19 +182,12 @@
             </button>
             <button type="button" class="btn outlined sl lib-btn-sm" id="offlinePackCancelBtn" hidden>إلغاء</button>
             <button type="button" class="btn outlined sl lib-btn-sm" id="offlinePackReverifyBtn" hidden>إعادة التحقق</button>
-            <button type="button" class="btn outlined sl lib-btn-sm" id="offlinePackClearBtn" hidden>مسح الذاكرة المؤقتة</button>
+            <button type="button" class="btn outlined sl lib-btn-sm" id="offlinePackClearBtn" aria-haspopup="dialog" aria-controls="modalRoot" hidden>مسح الذاكرة المؤقتة</button>
           </div>
         </div>
         <p class="offline-pack-meta" id="offlinePackStatusText" role="status" aria-live="polite">جارٍ التحقق من الحزم المحفوظة...</p>
         <div class="offline-pack-progress" id="offlinePackProgressWrap" role="progressbar" aria-label="تقدم تحميل المكتبة دون إنترنت" aria-valuemin="0" aria-valuemax="15" aria-valuenow="0">
           <div class="offline-pack-bar" id="offlinePackProgressBar"></div>
-        </div>
-        <div class="offline-pack-confirm" id="offlinePackClearConfirmBox" role="region" aria-label="تأكيد مسح المكتبة المحفوظة" hidden>
-          <p class="offline-pack-confirm-text" id="offlinePackClearConfirmText"></p>
-          <div class="offline-pack-confirm-actions">
-            <button type="button" class="btn btn-danger btn-sm sl" id="offlinePackClearConfirmBtn">تأكيد المسح</button>
-            <button type="button" class="btn outlined btn-sm sl" id="offlinePackClearCancelBtn">إلغاء</button>
-          </div>
         </div>
       </section>
 
@@ -346,6 +339,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=253"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=254"></script>
 </body>
 </html>

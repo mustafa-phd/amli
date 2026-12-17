@@ -90,6 +90,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
     }
     case "tasbih": {
       loadTasbihState();
+      flags.needSettingsTasbih = true;
       const modalRoot = $("#tasbihModalRoot");
       if (isTrackerPage || (modalRoot && !modalRoot.hidden)) {
         flags.needTasbihUI = true;
@@ -264,8 +265,11 @@ function applyCrossTabUiRefresh(flags, domains) {
       runSafe(() => (typeof lazyHooks.renderTrackerQada === "function" ? lazyHooks.renderTrackerQada() : renderTrackerTab()));
     }
     if (flags.needTasbihUI) {
-      runSafe(() => { renderTasbihUI(); coreHooks.syncSettingsTasbihControls?.(); });
+      runSafe(renderTasbihUI);
     }
+  }
+  if (flags.needSettingsTasbih) {
+    runSafe(() => coreHooks.syncSettingsTasbihControls?.());
   }
   if (flags.needLibraryTab) runSafe(() => coreHooks.renderLibraryTab?.());
   if (flags.needCalendar) runSafe(() => coreHooks.renderCalendar?.());
@@ -311,6 +315,7 @@ function flushCrossTabSyncDomains() {
     needTrackerTab: false,
     needTrackerQada: false,
     needTasbihUI: false,
+    needSettingsTasbih: false,
     needLibraryTab: false,
     needCalendar: false,
     needDayOccasions: false,

@@ -782,12 +782,8 @@ function renderLibraryTab(options = {}) {
   }
   const selectedCol = activeId === "all" ? null : cols.find(c => c.id === activeId) || null;
   const pickerTargetCol = resolvePickerTargetCollection(selectedCol);
+  const isCustomSelected = Boolean(selectedCol && !selectedCol.isDefault && selectedCol.id !== DEFAULT_COLLECTION_ID);
 
-  if (quickAddBtn) {
-    const targetName = pickerTargetCol ? pickerTargetCol.name : "المفضلة";
-    quickAddBtn.setAttribute("aria-label", `إضافة أعمال إلى ${targetName}`);
-    quickAddBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, quickAddBtn);
-  }
   if (newColBtn) {
     newColBtn.onclick = () => openCreateCollectionModal(newColBtn);
   }
@@ -819,6 +815,15 @@ function renderLibraryTab(options = {}) {
     }
   }
   const allValidIds = countIdsForDisplay(allUniqueIds);
+  const activeIds = selectedCol ? (Array.isArray(selectedCol.items) ? selectedCol.items : []) : allUniqueIds;
+  const hasVisibleItems = countIdsForDisplay(activeIds).length > 0;
+
+  if (quickAddBtn) {
+    const targetName = pickerTargetCol ? pickerTargetCol.name : "المفضلة";
+    quickAddBtn.setAttribute("aria-label", `إضافة أعمال إلى ${targetName}`);
+    quickAddBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, quickAddBtn);
+    quickAddBtn.hidden = isCustomSelected || !hasVisibleItems;
+  }
 
   if (!gridOnly && colBar) {
     let activeChip = null;
@@ -876,13 +881,12 @@ function renderLibraryTab(options = {}) {
   }
 
   if (!gridOnly && colManage) {
-    const isCustomSelected = Boolean(selectedCol && !selectedCol.isDefault && selectedCol.id !== DEFAULT_COLLECTION_ID);
     if (isCustomSelected) {
       colManage.hidden = false;
       colManage.innerHTML = `
         <span class="lib-col-manage-name">${escapeHtml(selectedCol.name)}</span>
         <div class="lib-col-manage-actions">
-          <button type="button" class="btn lib-btn-sm sl" id="libraryAddDeedsBtn" aria-label="إضافة أعمال إلى مجموعة ${escapeHtml(selectedCol.name)}">${ic("add", "s16")}<span>إضافة أعمال</span></button>
+          <button type="button" class="btn lib-btn-sm sl" id="libraryAddDeedsBtn" aria-label="إضافة أعمال إلى مجموعة ${escapeHtml(selectedCol.name)}"${hasVisibleItems ? "" : " hidden"}>${ic("add", "s16")}<span>إضافة أعمال</span></button>
           <button type="button" class="btn tonal lib-btn-sm sl" id="libraryRenameColBtn" aria-label="إعادة تسمية مجموعة ${escapeHtml(selectedCol.name)}">${ic("edit", "s16")}<span>إعادة تسمية</span></button>
           <button type="button" class="btn lib-btn-sm btn-danger sl" id="libraryDeleteColBtn" aria-label="حذف مجموعة ${escapeHtml(selectedCol.name)}">${ic("delete", "s16")}<span>حذف</span></button>
         </div>
@@ -898,8 +902,6 @@ function renderLibraryTab(options = {}) {
       colManage.innerHTML = "";
     }
   }
-
-  const activeIds = selectedCol ? (Array.isArray(selectedCol.items) ? selectedCol.items : []) : allUniqueIds;
 
   if (activeIds.length > 0 && !state.dataLoaded) {
     lastLibraryGridSliceSig = "";
@@ -928,6 +930,32 @@ function renderLibraryTab(options = {}) {
   }
   const trimmedQuery = librarySearchQuery.trim();
   const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
+
+  if (trimmedQuery && !filteredItems.length) {
+    if (!items.length) invalidateLibraryCardCache();
+    lastLibraryGridSliceSig = "";
+    const scopeLabel = selectedCol ? `مجموعة «${escapeHtml(selectedCol.name)}»` : "المحفوظات";
+    grid.innerHTML = `
+      <div class="fav-empty" id="librarySearchNoMatches" role="status">
+        ${ic("search", "s20")}
+        <p>لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedQuery)}» في ${scopeLabel}.</p>
+        <div class="fav-empty-actions">
+          <button type="button" class="btn outlined sl" id="librarySearchResetBtn">${ic("close", "s16")}<span>مسح البحث</span></button>
+          <button type="button" class="btn sl" id="librarySearchPickerBtn">${ic("add", "s16")}<span>إضافة أعمال من الدليل</span></button>
+        </div>
+      </div>
+    `;
+    const resetBtn = $("#librarySearchResetBtn");
+    if (resetBtn) {
+      resetBtn.onclick = () => clearLibrarySearch();
+    }
+    const pickerBtn = $("#librarySearchPickerBtn");
+    if (pickerBtn) {
+      pickerBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, pickerBtn, trimmedQuery);
+    }
+    refreshOpenDeedPicker();
+    return;
+  }
 
   if (!items.length) {
     invalidateLibraryCardCache();
@@ -985,30 +1013,6 @@ function renderLibraryTab(options = {}) {
       if (emptyNewBtn) {
         emptyNewBtn.onclick = () => openCreateCollectionModal(emptyNewBtn);
       }
-    }
-    refreshOpenDeedPicker();
-    return;
-  }
-  if (trimmedQuery && !filteredItems.length) {
-    lastLibraryGridSliceSig = "";
-    const scopeLabel = selectedCol ? `مجموعة «${escapeHtml(selectedCol.name)}»` : "المحفوظات";
-    grid.innerHTML = `
-      <div class="fav-empty" id="librarySearchNoMatches" role="status">
-        ${ic("search", "s20")}
-        <p>لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedQuery)}» في ${scopeLabel}.</p>
-        <div class="fav-empty-actions">
-          <button type="button" class="btn outlined sl" id="librarySearchResetBtn">${ic("close", "s16")}<span>مسح البحث</span></button>
-          <button type="button" class="btn sl" id="librarySearchPickerBtn">${ic("add", "s16")}<span>إضافة أعمال من الدليل</span></button>
-        </div>
-      </div>
-    `;
-    const resetBtn = $("#librarySearchResetBtn");
-    if (resetBtn) {
-      resetBtn.onclick = () => clearLibrarySearch();
-    }
-    const pickerBtn = $("#librarySearchPickerBtn");
-    if (pickerBtn) {
-      pickerBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, pickerBtn, trimmedQuery);
     }
     refreshOpenDeedPicker();
     return;
