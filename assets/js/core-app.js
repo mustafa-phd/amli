@@ -139,12 +139,12 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=276";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=276";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=276";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=276";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=276";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=276";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=277";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=277";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=277";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=277";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=277";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=277";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1414,6 +1414,10 @@ function getAccordionItems(steps, opts = {}) {
     icon: "water_drop",
     body: `<ol>${WUDU_STEPS.map(s => `<li>${s}</li>`).join("")}</ol>`
   };
+  if (opts.wuduFirst) {
+    mapped.unshift(wuduItem);
+    return mapped;
+  }
   const wakingIdx = steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النهوض والاستعداد"));
   let insertIdx;
   if (wakingIdx !== -1) {
@@ -2149,7 +2153,11 @@ async function openItemReader(it, opts = {}) {
   if (getCurrentPageId() !== "aml") {
     if (deedId != null && typeof window !== "undefined" && window.location) {
       try { if (typeof sessionStorage !== "undefined") sessionStorage.setItem("mafatih_aml_from_app", "1"); } catch {}
-      const url = `/aml?id=${encodeURIComponent(String(deedId))}`;
+      const fromSource = typeof opts?.from === "string" && opts.from.trim()
+        ? opts.from.trim()
+        : (getCurrentPageId() === "times" ? "times" : "");
+      const fromParam = fromSource ? `&from=${encodeURIComponent(fromSource)}` : "";
+      const url = `/aml?id=${encodeURIComponent(String(deedId))}${fromParam}`;
       typeof window.location.assign === "function" ? window.location.assign(url) : (window.location.href = url);
     }
     return;

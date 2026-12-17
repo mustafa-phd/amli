@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=276"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=276">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=276">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=276">
+<script src="./assets/js/theme-boot.js?v=277"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=277">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=277">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=277">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -56,34 +56,27 @@
             <h2 class="tracker-card-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-history"/></svg>السلسلة وسجل العمل</h2>
             <button type="button" class="btn tonal btn-sm sl" id="trackerHistoryRangeBtn" aria-expanded="false">عرض 30 يوماً</button>
           </div>
-          <div class="tracker-stats-row">
-            <div class="tracker-stat">
+          <div class="tracker-summary-grid" id="trackerSummaryGrid" role="group" aria-label="ملخص الالتزام والذكر والصيام">
+            <div class="tracker-summary-cell tracker-stat">
               <span class="tracker-stat-val" id="trackerCurrentStreakVal">0</span>
               <span class="tracker-stat-lbl">ايام التزام</span>
             </div>
-            <div class="tracker-stat">
+            <div class="tracker-summary-cell tracker-stat">
               <span class="tracker-stat-val" id="trackerLongestStreakVal">0</span>
               <span class="tracker-stat-lbl">أطول ايام التزام</span>
             </div>
-          </div>
-          <div class="tracker-daily-boxes">
-            <div class="tracker-outlined-box tracker-fasting-box" id="trackerFastingBox" role="region" aria-label="صيام الفريضة">
-              <div class="tracker-outlined-copy">
-                <span class="tracker-outlined-title" id="trackerFastingTitle">صيام الفريضة</span>
-                <span class="tracker-outlined-sub" id="trackerFastingSub">لا يوجد صيام واجب اليوم</span>
-              </div>
+            <div class="tracker-summary-cell tracker-stat tracker-fasting-box" id="trackerFastingBox" role="region" aria-label="صيام الفريضة">
+              <span class="tracker-outlined-title" id="trackerFastingTitle">صيام الفريضة</span>
+              <span class="tracker-outlined-sub" id="trackerFastingSub">لا يوجد صيام واجب اليوم</span>
               <div class="tracker-fasting-actions" id="trackerFastingActions" hidden>
                 <button type="button" class="btn tonal btn-sm sl tracker-fasting-btn" id="trackerFastingToggleBtn" aria-pressed="false">صمت اليوم</button>
                 <button type="button" class="btn outlined btn-sm sl tracker-fasting-missed-btn" id="trackerFastingMissedBtn" aria-pressed="false">لم أصم</button>
                 <button type="button" class="btn outlined btn-sm sl tracker-fasting-qada-btn" id="trackerFastingQadaBtn" hidden>إضافة للقضاء</button>
               </div>
             </div>
-            <div class="tracker-outlined-box">
-              <div class="tracker-outlined-copy">
-                <span class="tracker-outlined-title">أذكار اليوم</span>
-                <span class="tracker-outlined-sub">إجمالي التسبيح والذكر المسجّل</span>
-              </div>
+            <div class="tracker-summary-cell tracker-stat">
               <span class="tracker-stat-val" id="trackerTodayDhikrVal">0</span>
+              <span class="tracker-stat-lbl">أذكار اليوم</span>
             </div>
           </div>
           <div class="history-grid" id="trackerHistoryGrid" role="group" aria-label="سجل إتمام الفرائض"></div>
@@ -305,6 +298,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=276"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=277"></script>
 </body>
 </html>

@@ -216,7 +216,7 @@ function mountHeroClock(heroWrap) {
   const openHeroEntry = (entry, triggerEl) => {
     if (!entry || !entry.item) return;
     if (entry.item.rawItem) {
-      openItemModal(entry.item.rawItem, { dateObj: state.hijri, triggerEl });
+      openItemModal(entry.item.rawItem, { dateObj: state.hijri, triggerEl, from: "times" });
     } else {
       openStationModal(entry.item, { dateObj: state.hijri, triggerEl, previewMode: false });
     }
@@ -656,7 +656,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     card.onclick = () => {
       const meta = wrap._meta;
       if (!meta || !meta.st) return;
-      if (meta.st.rawItem) openItemModal(meta.st.rawItem, { dateObj: state.hijri, triggerEl: card });
+      if (meta.st.rawItem) openItemModal(meta.st.rawItem, { dateObj: state.hijri, triggerEl: card, from: "times" });
       else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
     };
 
@@ -991,7 +991,7 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
     btn.onclick = e => {
       if (e) e.stopPropagation();
       if (deed.rawItem) {
-        openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: triggerBtn || btn });
+        openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: triggerBtn || btn, from: "times" });
       }
     };
     row.appendChild(btn);
@@ -1180,7 +1180,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         btn.appendChild(titleEl);
         btn.appendChild(metaEl);
         btn.onclick = () => {
-          if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn });
+          if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn, from: "times" });
         };
         frag.appendChild(btn);
       });

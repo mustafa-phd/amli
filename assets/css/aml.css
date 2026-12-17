@@ -33,11 +33,6 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 .reader-complete-btn:active{transform:scale(.96)}
 .reader-complete-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary);--sl:var(--c-on-primary)}
 
-/* Arabic Text & Copy Action */
-.reader-arabic-wrap{display:flex;flex-direction:column;gap:8px}
-.reader-arabic-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
-.reader-copy-btn{padding:0 14px}
-
 /* Bottom Sources Accordion & Provenance */
 .reader-sources-accordion{border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
 .reader-sources-summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 14px;cursor:pointer;font:700 0.8125rem/1.5 var(--f);color:var(--c-on-surface);user-select:none}
