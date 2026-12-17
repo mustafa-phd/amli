@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import { INDEX_FIELDS, runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
-import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex } from "./build-timing-catalog.mjs";
+import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, buildDeedBundles } from "./build-timing-catalog.mjs";
 
 const INDEX_PARITY_FIELDS = INDEX_FIELDS.filter(field => field !== "id");
 
@@ -226,11 +226,47 @@ export function validateParity(datasets) {
     }
   }
 
+  // 6. data/deeds/*.json per-deed static bundle parity (all records)
+  const expectedDetailChunks = buildDetailChunks(full);
+  const expectedDeedBundles = buildDeedBundles(index, expectedDetailChunks);
+  const discoveredDeedFiles = walkFiles("data/deeds").filter(f => f.endsWith(".json"));
+  const expectedDeedFileSet = new Set();
+
+  for (const [id, expectedBundle] of expectedDeedBundles.entries()) {
+    const rel = `data/deeds/${id}.json`;
+    expectedDeedFileSet.add(rel);
+    if (!existsSync(repoPath(rel))) {
+      errors.push(`ID ${id}: missing per-deed bundle ${rel}`);
+      continue;
+    }
+    const actualBundle = readJson(rel);
+    if (!actualBundle || typeof actualBundle !== "object" || Array.isArray(actualBundle)) {
+      errors.push(`ID ${id}: ${rel} must be a JSON object`);
+      continue;
+    }
+    const allKeys = new Set([...Object.keys(expectedBundle), ...Object.keys(actualBundle)]);
+    for (const key of allKeys) {
+      if (!(key in actualBundle)) {
+        errors.push(`ID ${id}: missing field '${key}' in ${rel}`);
+      } else if (!(key in expectedBundle)) {
+        errors.push(`ID ${id}: unexpected extra field '${key}' in ${rel}`);
+      } else if (!stableEq(actualBundle[key], expectedBundle[key])) {
+        errors.push(`ID ${id}: '${key}' diverges between buildDeedBundles and ${rel}`);
+      }
+    }
+  }
+
+  for (const rel of discoveredDeedFiles) {
+    if (!expectedDeedFileSet.has(rel)) {
+      errors.push(`Unexpected extra deed bundle file: ${rel}`);
+    }
+  }
+
   return {
     name: "parity",
     ok: errors.length === 0,
     errors,
-    summary: `${full.length} records verified across index, home_index (${Array.isArray(homeIndex) ? homeIndex.length : 0} rows), ${chunkMap.size} chunks, ${scheduledCount} scheduled rules, and timing_windows`
+    summary: `${full.length} records verified across index, home_index (${Array.isArray(homeIndex) ? homeIndex.length : 0} rows), ${chunkMap.size} chunks, ${expectedDeedBundles.size} deed bundles, ${scheduledCount} scheduled rules, and timing_windows`
   };
 }
 
