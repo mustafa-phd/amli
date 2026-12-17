@@ -1012,17 +1012,50 @@ if (typeof addEventListener === "function") addEventListener("pointerdown", e =>
 if (typeof addEventListener === "function") addEventListener("scroll", () => $("#appBar")?.classList.toggle("scrolled", scrollY > 4), { passive: true });
 
 const TASBIH_PRESETS = {
+  custom: {
+    id: "custom",
+    name: "الذكر الحر",
+    shortTag: "حر",
+    launchLabel: "فتح الذكر الحر",
+    stages: [
+      { label: "الذكر الحر", target: null }
+    ],
+    completeMsg: "تقبل الله! بلغت الهدف المحدد للذكر"
+  },
   zahra: {
     id: "zahra",
     name: "تسبيح الزهراء",
     shortTag: "100",
-    launchLabel: "بدء تسبيح الزهراء (34/33/33)",
+    launchLabel: "بدء تسبيح الزهراء",
     stages: [
       { label: "الله أكبر", target: 34 },
       { label: "الحمد لله", target: 33 },
       { label: "سبحان الله", target: 33 }
     ],
-    completeMsg: "تقبل الله! أتممت تسبيح السيدة الزهراء عليها السلام (100/100)"
+    completeMsg: "تقبل الله! أتممت تسبيح السيدة الزهراء عليها السلام"
+  },
+  tasbihat4: {
+    id: "tasbihat4",
+    name: "التسبيحات الأربع",
+    shortTag: "100",
+    launchLabel: "بدء التسبيحات الأربع",
+    stages: [
+      { label: "سبحان الله والحمد لله ولا إله إلا الله والله أكبر", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت التسبيحات الأربع"
+  },
+  jafar_tasbihat: {
+    id: "jafar_tasbihat",
+    name: "تسبيحات صلاة جعفر الطيار",
+    shortTag: "300",
+    launchLabel: "بدء تسبيحات صلاة جعفر الطيار",
+    stages: [
+      { label: "الركعة الأولى — التسبيحات الأربع", target: 75 },
+      { label: "الركعة الثانية — التسبيحات الأربع", target: 75 },
+      { label: "الركعة الثالثة — التسبيحات الأربع", target: 75 },
+      { label: "الركعة الرابعة — التسبيحات الأربع", target: 75 }
+    ],
+    completeMsg: "تقبل الله! أتممت تسبيحات صلاة جعفر الطيار عليه السلام"
   },
   istighfar70: {
     id: "istighfar70",
@@ -1034,6 +1067,26 @@ const TASBIH_PRESETS = {
     ],
     completeMsg: "تقبل الله! أتممت الاستغفار 70 مرة"
   },
+  istighfar100: {
+    id: "istighfar100",
+    name: "الاستغفار 100",
+    shortTag: "100",
+    launchLabel: "بدء الاستغفار 100 مرة",
+    stages: [
+      { label: "أستغفر الله ربي وأتوب إليه", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت الاستغفار 100 مرة"
+  },
+  istighfar400: {
+    id: "istighfar400",
+    name: "استغفار زيادة العلم والمال",
+    shortTag: "400",
+    launchLabel: "بدء الاستغفار 400 مرة",
+    stages: [
+      { label: "أستغفر الله الذي لا إله إلا هو الحي القيوم الرحمن الرحيم بديع السماوات والأرض", target: 400 }
+    ],
+    completeMsg: "تقبل الله! أتممت استغفار زيادة العلم والمال"
+  },
   afw300: {
     id: "afw300",
     name: "العفو 300",
@@ -1044,21 +1097,302 @@ const TASBIH_PRESETS = {
     ],
     completeMsg: "تقبل الله! أتممت قول «العفو» 300 مرة"
   },
-  custom: {
-    id: "custom",
-    name: "الذكر الحر",
-    shortTag: "حر",
-    launchLabel: "فتح الذكر الحر",
+  salawat100: {
+    id: "salawat100",
+    name: "الصلاة على محمد وآل محمد",
+    shortTag: "100",
+    launchLabel: "بدء الصلاة على محمد وآل محمد",
     stages: [
-      { label: "الذكر الحر", target: null }
+      { label: "اللهم صل على محمد وآل محمد", target: 100 }
     ],
-    completeMsg: "تقبل الله! بلغت الهدف المحدد للذكر"
+    completeMsg: "تقبل الله! أتممت الصلاة على محمد وآل محمد"
+  },
+  salawat70: {
+    id: "salawat70",
+    name: "صلوات ليلة الرغائب",
+    shortTag: "70",
+    launchLabel: "بدء صلوات ليلة الرغائب",
+    stages: [
+      { label: "اللهم صل على محمد النبي الأمي وعلى آله", target: 70 }
+    ],
+    completeMsg: "تقبل الله! أتممت صلوات ليلة الرغائب"
+  },
+  istighatha_zahra: {
+    id: "istighatha_zahra",
+    name: "استغاثة السيدة الزهراء",
+    shortTag: "100",
+    launchLabel: "بدء استغاثة السيدة الزهراء",
+    stages: [
+      { label: "يا مولاتي يا فاطمة أغيثيني", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت استغاثة السيدة فاطمة الزهراء عليها السلام"
+  },
+  iyyaka_nabudu: {
+    id: "iyyaka_nabudu",
+    name: "إياك نعبد وإياك نستعين",
+    shortTag: "100",
+    launchLabel: "بدء «إياك نعبد وإياك نستعين»",
+    stages: [
+      { label: "إياك نعبد وإياك نستعين", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت تكرار «إياك نعبد وإياك نستعين»"
+  },
+  rabb_ighfir: {
+    id: "rabb_ighfir",
+    name: "تسبيح صلاة العفو والاستغفار",
+    shortTag: "150",
+    launchLabel: "بدء تسبيح صلاة العفو والاستغفار",
+    stages: [
+      { label: "الركعة الأولى — رب اغفر لي", target: 75 },
+      { label: "الركعة الثانية — رب اغفر لي", target: 75 }
+    ],
+    completeMsg: "تقبل الله! أتممت تسبيح صلاة العفو والاستغفار"
+  },
+  arafah_tasbihat: {
+    id: "arafah_tasbihat",
+    name: "تسبيحات يوم عرفة",
+    shortTag: "100",
+    launchLabel: "بدء تسبيحات يوم عرفة",
+    stages: [
+      { label: "سبحان الذي في السماء عرشه", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت تسبيحات يوم عرفة"
+  },
+  ramadan_tasbihat10: {
+    id: "ramadan_tasbihat10",
+    name: "تسبيحات أيام شهر رمضان",
+    shortTag: "10",
+    launchLabel: "بدء تسبيحات أيام شهر رمضان",
+    stages: [
+      { label: "التسبيحات العشر في شهر رمضان", target: 10 }
+    ],
+    completeMsg: "تقبل الله! أتممت تسبيحات أيام شهر رمضان"
+  },
+  ramadan_sahar: {
+    id: "ramadan_sahar",
+    name: "تسبيحات السحر في رمضان",
+    shortTag: "10",
+    launchLabel: "بدء تسبيحات السحر في رمضان",
+    stages: [
+      { label: "سبحان من يعلم جوارح القلوب", target: 10 }
+    ],
+    completeMsg: "تقبل الله! أتممت تسبيحات السحر في رمضان"
+  },
+  dhulhijjah_tahlil10: {
+    id: "dhulhijjah_tahlil10",
+    name: "تهليلات عشر ذي الحجة",
+    shortTag: "10",
+    launchLabel: "بدء تهليلات عشر ذي الحجة",
+    stages: [
+      { label: "لا إله إلا الله عدد الليالي والدهور", target: 10 }
+    ],
+    completeMsg: "تقبل الله! أتممت تهليلات العشر الأوائل من ذي الحجة"
+  },
+  laan100: {
+    id: "laan100",
+    name: "لعن قتلة أمير المؤمنين",
+    shortTag: "100",
+    launchLabel: "بدء لعن قتلة أمير المؤمنين",
+    stages: [
+      { label: "اللهم العن قتلة أمير المؤمنين", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت الذكر المأثور"
+  },
+  qadr76: {
+    id: "qadr76",
+    name: "سورة القدر 76",
+    shortTag: "76",
+    launchLabel: "بدء عداد سورة القدر",
+    stages: [
+      { label: "سورة القدر", target: 76 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة سورة القدر 76 مرة"
+  },
+  qadr1000: {
+    id: "qadr1000",
+    name: "سورة القدر 1000",
+    shortTag: "1000",
+    launchLabel: "بدء عداد سورة القدر 1000 مرة",
+    stages: [
+      { label: "سورة القدر", target: 1000 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة سورة القدر 1000 مرة"
+  },
+  qadr10: {
+    id: "qadr10",
+    name: "سورة القدر 10",
+    shortTag: "10",
+    launchLabel: "بدء عداد سورة القدر 10 مرات",
+    stages: [
+      { label: "سورة القدر", target: 10 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة سورة القدر 10 مرات"
+  },
+  tawhid100: {
+    id: "tawhid100",
+    name: "سورة التوحيد 100",
+    shortTag: "100",
+    launchLabel: "بدء عداد سورة التوحيد 100 مرة",
+    stages: [
+      { label: "سورة التوحيد", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة سورة التوحيد 100 مرة"
+  },
+  tawhid70: {
+    id: "tawhid70",
+    name: "سورة التوحيد 70",
+    shortTag: "70",
+    launchLabel: "بدء عداد سورة التوحيد 70 مرة",
+    stages: [
+      { label: "سورة التوحيد", target: 70 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة سورة التوحيد 70 مرة"
+  },
+  tawhid12: {
+    id: "tawhid12",
+    name: "سورة التوحيد 12",
+    shortTag: "12",
+    launchLabel: "بدء عداد سورة التوحيد 12 مرة",
+    stages: [
+      { label: "سورة التوحيد", target: 12 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة سورة التوحيد 12 مرة"
+  },
+  first_month_prayer: {
+    id: "first_month_prayer",
+    name: "صلاة أول الشهر",
+    shortTag: "60",
+    launchLabel: "بدء عداد صلاة أول الشهر",
+    stages: [
+      { label: "الركعة الأولى — سورة التوحيد", target: 30 },
+      { label: "الركعة الثانية — سورة القدر", target: 30 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة صلاة أول الشهر"
+  },
+  shahada100: {
+    id: "shahada100",
+    name: "آية الشهادة 100",
+    shortTag: "100",
+    launchLabel: "بدء عداد آية الشهادة",
+    stages: [
+      { label: "شهد الله أنه لا إله إلا هو والملائكة وأولو العلم قائماً بالقسط", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة آية الشهادة 100 مرة"
+  },
+  insan10: {
+    id: "insan10",
+    name: "سورة الإنسان 10",
+    shortTag: "10",
+    launchLabel: "بدء عداد سورة الإنسان",
+    stages: [
+      { label: "سورة الإنسان", target: 10 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة سورة الإنسان 10 مرات"
+  },
+  safar_dua10: {
+    id: "safar_dua10",
+    name: "دعاء شهر صفر 10",
+    shortTag: "10",
+    launchLabel: "بدء عداد دعاء شهر صفر",
+    stages: [
+      { label: "دعاء شهر صفر لدفع البلاء", target: 10 }
+    ],
+    completeMsg: "تقبل الله! أتممت قراءة دعاء شهر صفر 10 مرات"
+  },
+  nisan70: {
+    id: "nisan70",
+    name: "أذكار ماء نيسان 70",
+    shortTag: "70",
+    launchLabel: "بدء عداد أذكار ماء نيسان",
+    stages: [
+      { label: "أذكار ماء نيسان", target: 70 }
+    ],
+    completeMsg: "تقبل الله! أتممت أذكار ماء نيسان 70 مرة"
   }
 };
 
-const TASBIH_PRESET_ORDER = ["zahra", "istighfar70", "afw300", "custom"];
+const TASBIH_PRESET_ORDER = [
+  "custom",
+  "zahra",
+  "tasbihat4",
+  "jafar_tasbihat",
+  "istighfar70",
+  "istighfar100",
+  "istighfar400",
+  "afw300",
+  "salawat100",
+  "salawat70",
+  "istighatha_zahra",
+  "iyyaka_nabudu",
+  "rabb_ighfir",
+  "arafah_tasbihat",
+  "ramadan_tasbihat10",
+  "ramadan_sahar",
+  "dhulhijjah_tahlil10",
+  "laan100",
+  "qadr76",
+  "qadr1000",
+  "qadr10",
+  "tawhid100",
+  "tawhid70",
+  "tawhid12",
+  "first_month_prayer",
+  "shahada100",
+  "insan10",
+  "safar_dua10",
+  "nisan70"
+];
 const TASBIH_CUSTOM_PRESETS_MAX = 20;
 const TASBIH_CUSTOM_LABEL_MAX = 60;
+const TASBIH_CUSTOM_STAGES_MAX = 10;
+const DEED_TASBIH_PRESETS = Object.freeze({
+  3: ["zahra"],
+  4: ["zahra"],
+  5: ["zahra", "istighfar70"],
+  6: ["zahra"],
+  7: ["zahra"],
+  8: ["zahra"],
+  20: ["jafar_tasbihat"],
+  23: ["zahra", "tawhid100"],
+  26: ["tawhid100"],
+  27: ["tasbihat4"],
+  28: ["shahada100"],
+  30: ["insan10"],
+  31: ["tawhid70"],
+  34: ["iyyaka_nabudu"],
+  35: ["jafar_tasbihat"],
+  96: ["istighfar70", "tawhid100"],
+  106: ["salawat70"],
+  119: ["salawat100", "tawhid100"],
+  145: ["ramadan_sahar"],
+  147: ["ramadan_tasbihat10"],
+  159: ["istighfar70"],
+  160: ["istighfar100", "laan100"],
+  173: ["qadr1000"],
+  179: ["istighfar70"],
+  184: ["dhulhijjah_tahlil10"],
+  185: ["zahra"],
+  186: ["arafah_tasbihat"],
+  188: ["arafah_tasbihat"],
+  197: ["safar_dua10"],
+  209: ["first_month_prayer"],
+  211: ["nisan70"],
+  413: ["zahra"],
+  419: ["tasbihat4"],
+  422: ["tawhid12"],
+  426: ["zahra"],
+  427: ["qadr76"],
+  439: ["zahra"],
+  467: ["istighfar400"],
+  471: ["qadr10"],
+  482: ["salawat100"],
+  484: ["istighfar70"],
+  496: ["istighatha_zahra"],
+  498: ["iyyaka_nabudu", "zahra", "salawat100"],
+  499: ["iyyaka_nabudu"],
+  502: ["istighfar70"],
+  504: ["rabb_ighfir"]
+});
 const STATION_TASBIH_PRESETS = {
   subh: ["zahra"],
   dhuhr: ["zahra"],
@@ -1071,7 +1405,7 @@ const STATION_TASBIH_PRESETS = {
 
 function createDefaultTasbihState() {
   return {
-    presetId: "zahra",
+    presetId: "custom",
     stage: 0,
     count: 0,
     completed: false,
@@ -1090,6 +1424,22 @@ function sanitizeTasbihCustomLabel(raw) {
   return raw.replace(/\s+/g, " ").trim().slice(0, TASBIH_CUSTOM_LABEL_MAX);
 }
 
+function normalizeTasbihCustomStages(rawStages) {
+  if (!Array.isArray(rawStages) || !rawStages.length) return null;
+  const out = [];
+  for (let i = 0; i < rawStages.length && out.length < TASBIH_CUSTOM_STAGES_MAX; i++) {
+    const st = rawStages[i];
+    if (!isPlainRecord(st)) continue;
+    const label = sanitizeTasbihCustomLabel(st.label);
+    if (!label) continue;
+    const target = Number.isInteger(st.target) && st.target >= 1 && st.target <= 10000
+      ? st.target
+      : null;
+    out.push({ label, target });
+  }
+  return out.length > 1 ? out : null;
+}
+
 function normalizeTasbihCustomPresets(rawList) {
   if (!Array.isArray(rawList)) return [];
   const out = [];
@@ -1099,16 +1449,21 @@ function normalizeTasbihCustomPresets(rawList) {
     if (!isPlainRecord(entry)) continue;
     const label = sanitizeTasbihCustomLabel(entry.label);
     if (!label) continue;
-    const target = Number.isInteger(entry.target) && entry.target >= 1 && entry.target <= 10000
-      ? entry.target
-      : null;
+    const stages = normalizeTasbihCustomStages(entry.stages);
+    const target = stages
+      ? stages.reduce((sum, s) => sum + (s.target || 0), 0) || null
+      : (Number.isInteger(entry.target) && entry.target >= 1 && entry.target <= 10000
+        ? entry.target
+        : null);
     const rawId = typeof entry.id === "string" ? entry.id.trim() : "";
     const id = /^custom:[a-z0-9_-]{1,40}$/i.test(rawId)
       ? rawId
       : `custom:dhikr_${out.length + 1}`;
     if (seenIds.has(id)) continue;
     seenIds.add(id);
-    out.push({ id, label, target });
+    const normalizedEntry = { id, label, target };
+    if (stages) normalizedEntry.stages = stages;
+    out.push(normalizedEntry);
   }
   return out;
 }
@@ -1120,17 +1475,21 @@ function getTasbihPreset(presetId = state.tasbih.presetId, tasbih = state.tasbih
   const saved = tasbih && Array.isArray(tasbih.customPresets) ? tasbih.customPresets : [];
   const match = typeof presetId === "string" ? saved.find(p => p && p.id === presetId) : null;
   if (match) {
+    const customStages = Array.isArray(match.stages) && match.stages.length > 1
+      ? match.stages
+      : [{ label: match.label, target: match.target }];
+    const totalT = customStages.reduce((sum, s) => sum + (s.target || 0), 0);
     return {
       id: match.id,
       name: match.label,
-      shortTag: match.target ? String(match.target) : "حر",
+      shortTag: totalT > 0 ? String(totalT) : "حر",
       launchLabel: `بدء ${match.label}`,
-      stages: [{ label: match.label, target: match.target }],
+      stages: customStages,
       completeMsg: `تقبل الله! أتممت ${match.label}`,
       isCustomSaved: true
     };
   }
-  return TASBIH_PRESETS.zahra;
+  return TASBIH_PRESETS.custom;
 }
 
 function getTasbihStageInfo(tasbih = state.tasbih) {
@@ -1183,7 +1542,7 @@ function normalizeTasbihState(raw) {
   const isSavedCustom = typeof raw.presetId === "string" && customPresets.some(p => p.id === raw.presetId);
   const presetId = typeof raw.presetId === "string" && (Object.hasOwn(TASBIH_PRESETS, raw.presetId) || isSavedCustom)
     ? raw.presetId
-    : "zahra";
+    : "custom";
   const customTarget = Number.isInteger(raw.customTarget) && raw.customTarget > 0 && raw.customTarget <= 10000
     ? raw.customTarget
     : null;
@@ -1745,6 +2104,8 @@ export {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   TASBIH_CUSTOM_PRESETS_MAX,
+  TASBIH_CUSTOM_STAGES_MAX,
+  DEED_TASBIH_PRESETS,
   sanitizeTasbihCustomLabel,
   normalizeTasbihPresetEntry,
   normalizeTasbihPresetProgress,

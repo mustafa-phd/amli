@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=279"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=279">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=279">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=279">
+<script src="./assets/js/theme-boot.js?v=280"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=280">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=280">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=280">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -25,7 +25,7 @@
 <body data-page="tracker">
 
 <header class="app-bar" id="appBar">
-  <h1 class="sr-only">مفاتيح الجنان</h1>
+  <h1 class="sr-only">عملي — مفاتيح الجنان</h1>
   <div class="bar-start">
     <div class="hijri-bar" title="التاريخ الهجري">
       <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot">
@@ -38,18 +38,15 @@
 
   <div class="bar-actions">
     <div class="menu-wrap" id="notifMenuWrap">
-      <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
+      <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg><span class="icon-btn-label">الإشعارات</span></button>
     </div>
-    <a class="icon-btn sl" id="settingsBtn" href="/settings?from=tracker" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
+    <a class="icon-btn sl" id="settingsBtn" href="/settings?from=tracker" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>
   </div>
 </header>
 
 <main class="wrap wrap-single">
   <div class="shell-main" id="shellMain">
     <section id="tab-tracker" aria-label="عملي">
-      <div class="tracker-page-head">
-        <h2 class="tracker-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-task_alt"/></svg>عملي</h2>
-      </div>
       <div class="tracker-stack">
         <section class="card tracker-card" id="trackerHistoryCard" aria-label="السلسلة وسجل العمل">
           <div class="tracker-card-head">
@@ -304,6 +301,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=279"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=280"></script>
 </body>
 </html>

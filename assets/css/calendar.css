@@ -3,11 +3,23 @@ body[data-page="calendar"] .wrap{display:flex;flex-direction:column;gap:16px}
 body[data-page="calendar"] .shell-sidebar{order:0;display:flex;flex-direction:column;gap:12px}
 body[data-page="calendar"] .shell-main{order:0}
 
-/* Search Input Card (with nested الأعمال & تصنيفات facets) */
+/* Search Input Card (with Categories dropdown & nested الأعمال facet) */
 .search-controls-card{display:flex;flex-direction:column;gap:12px}
 .gs-controls{display:flex;flex-direction:column;gap:10px;flex:none}
-.gs-sbar{margin:0}
+.gs-search-row{display:flex;align-items:stretch;gap:8px;position:relative;min-width:0}
+.gs-sbar{margin:0;flex:1 1 0;min-width:0}
 .gs-sbar input::-webkit-search-cancel-button{display:none}
+.search-cats-dropdown{position:relative;flex:none;display:flex}
+.search-cats-trigger{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;max-width:152px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));font:600 0.75rem/1.4 var(--f);white-space:nowrap;--sl:var(--c-primary);transition:background .18s var(--m-emph),border-color .18s,color .18s}
+.search-cats-trigger .search-cats-ic{color:var(--c-primary);flex:none}
+.search-cats-trigger-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.search-cats-trigger[aria-expanded="true"]{border-color:var(--c-primary);background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
+.search-cats-trigger[aria-expanded="true"] .search-accordion-chev{transform:rotate(180deg)}
+.search-cats-trigger.is-filtered{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
+.search-cats-trigger.is-filtered .search-cats-ic,.search-cats-trigger.is-filtered .search-accordion-chev{color:var(--c-on-primary-container)}
+.search-cats-menu{position:absolute;top:calc(100% + 6px);inset-inline-end:0;width:min(320px,calc(100vw - 32px));max-height:min(380px,55dvh);overflow-y:auto;overscroll-behavior:contain;z-index:35;padding:8px;border-radius:16px;background:var(--c-sc);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));box-shadow:var(--e3)}
+.search-cats-menu .cat-list{display:flex;flex-direction:column;gap:6px}
+.search-cats-menu .cat-item{min-height:46px;padding:8px 10px}
 .search-facets-stack{display:flex;flex-direction:column;gap:10px;padding-top:2px}
 
 /* Recent Queries Tray */
@@ -75,6 +87,11 @@ body[data-page="calendar"] .shell-main{order:0}
 @media (max-width:520px){
   .gs-grid{grid-template-columns:1fr}
 }
+@media (max-width:380px){
+  .gs-search-row{gap:6px}
+  .search-cats-trigger{padding:0 9px;gap:4px;max-width:106px;font-size:0.6875rem}
+  .search-cats-trigger .search-accordion-chev{display:none}
+}
 
 @media (min-width:640px){
   .search-facet-panel .cat-list{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:420px}
@@ -92,9 +109,11 @@ body[data-page="calendar"] .shell-main{order:0}
   body[data-page="calendar"] .gs-card{padding:14px 16px;min-height:98px;gap:8px}
   body[data-page="calendar"] .gs-card .lib-title{font-size:0.875rem;line-height:1.55}
 }
-html[data-contrast="high"] :where(.recent-queries-tray,.recent-query-item,.search-facet-panel,.cat-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.recent-queries-tray,.recent-query-item,.search-facet-panel,.cat-item,.search-cats-trigger):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] .search-cats-menu{box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] .gs-empty-wrap{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 @media (prefers-contrast:more){
-  html:not([data-contrast="normal"]) :where(.recent-queries-tray,.recent-query-item,.search-facet-panel,.cat-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+  html:not([data-contrast="normal"]) :where(.recent-queries-tray,.recent-query-item,.search-facet-panel,.cat-item,.search-cats-trigger):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+  html:not([data-contrast="normal"]) .search-cats-menu{box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
   html:not([data-contrast="normal"]) .gs-empty-wrap{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 }

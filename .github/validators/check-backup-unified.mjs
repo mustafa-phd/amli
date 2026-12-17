@@ -334,16 +334,16 @@ export async function validateBackupUnified() {
       };
       const validatedProto = validateAndNormalizeBackupEnvelope(protoEnv);
       assert(
-        validatedProto.data.mafatih_tasbih_state.presetId === "zahra",
-        `Backup normalization must map prototype presetId "${protoKey}" to "zahra", got "${validatedProto.data.mafatih_tasbih_state.presetId}"`
+        validatedProto.data.mafatih_tasbih_state.presetId === "custom",
+        `Backup normalization must map prototype presetId "${protoKey}" to "custom", got "${validatedProto.data.mafatih_tasbih_state.presetId}"`
       );
       applyBackupRestore(validatedProto, "replace");
       const readBack = readTasbihStateFromStorage();
-      assert(readBack !== null && readBack.presetId === "zahra" && readBack.count === 7, `readTasbihStateFromStorage must preserve sanitized state for "${protoKey}"`);
+      assert(readBack !== null && readBack.presetId === "custom" && readBack.count === 7, `readTasbihStateFromStorage must preserve sanitized state for "${protoKey}"`);
       loadTasbihState();
-      assert(state.tasbih.presetId === "zahra" && state.tasbih.count === 7, `loadTasbihState must rehydrate sanitized state for "${protoKey}"`);
+      assert(state.tasbih.presetId === "custom" && state.tasbih.count === 7, `loadTasbihState must rehydrate sanitized state for "${protoKey}"`);
       const stageInfo = getTasbihStageInfo({ presetId: protoKey, stage: 0, count: 0 });
-      assert(stageInfo && stageInfo.preset && stageInfo.preset.id === "zahra", `getTasbihStageInfo must fall back to "zahra" for "${protoKey}"`);
+      assert(stageInfo && stageInfo.preset && stageInfo.preset.id === "custom", `getTasbihStageInfo must fall back to "custom" for "${protoKey}"`);
       assert(buildTasbihLaunchButtonsHtml(protoKey) === "", `buildTasbihLaunchButtonsHtml must return "" for prototype stationId "${protoKey}"`);
     }
     const adhanAudioSrc = readText("assets/js/adhan-audio.js");

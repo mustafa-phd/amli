@@ -10,10 +10,10 @@
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">
-<script src="./assets/js/theme-boot.js?v=279"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=279">
-<link rel="stylesheet" href="./assets/css/calendar.css?v=279">
-<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=279">
+<script src="./assets/js/theme-boot.js?v=280"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=280">
+<link rel="stylesheet" href="./assets/css/calendar.css?v=280">
+<link rel="modulepreload" href="./assets/js/pages/calendar.js?v=280">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -40,9 +40,9 @@
 
   <div class="bar-actions">
     <div class="menu-wrap" id="notifMenuWrap">
-      <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
+      <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg><span class="icon-btn-label">الإشعارات</span></button>
     </div>
-    <a class="icon-btn sl" id="settingsBtn" href="/settings?from=calendar" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
+    <a class="icon-btn sl" id="settingsBtn" href="/settings?from=calendar" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>
   </div>
 </header>
 
@@ -50,10 +50,22 @@
   <aside class="shell-sidebar" id="shellSidebar" aria-label="البحث والتصفية">
     <section class="card search-controls-card" id="searchInputSection" role="search" aria-label="البحث في الأعمال">
       <div class="gs-controls">
-        <div class="sbar gs-sbar">
-          <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
-          <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
-          <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
+        <div class="gs-search-row">
+          <div class="sbar gs-sbar">
+            <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+            <input type="search" id="globalSearchInput" placeholder="ابحث في جميع الأدعية والزيارات والأعمال..." aria-label="البحث في جميع أعمال مفاتيح الجنان" autocomplete="off">
+            <button type="button" class="icon-btn sl" id="clearGlobalSearch" hidden aria-label="مسح البحث"><svg class="ms s18" aria-hidden="true"><use href="#ic-close"/></svg></button>
+          </div>
+          <div class="search-cats-dropdown" id="searchCatsSection">
+            <button type="button" class="search-cats-trigger sl" id="searchCatsToggle" aria-expanded="false" aria-controls="searchCatsPanel" aria-haspopup="true" aria-label="تصفية حسب التصنيفات" title="التصنيفات">
+              <svg class="ms s18 search-cats-ic" aria-hidden="true"><use href="#ic-tune"/></svg>
+              <span class="search-cats-trigger-label" id="desktopCatsTotal">تصنيفات</span>
+              <svg class="ms s18 search-accordion-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+            </button>
+            <div class="search-cats-menu" id="searchCatsPanel" role="region" aria-label="تصفية حسب التصنيف" hidden>
+              <div class="cat-list" id="desktopCatList" role="group" aria-label="تصفية حسب التصنيف"></div>
+            </div>
+          </div>
         </div>
         <div class="recent-queries-tray" id="recentQueriesTray" role="region" aria-label="عمليات البحث الأخيرة" hidden>
           <div class="recent-queries-head">
@@ -83,27 +95,6 @@
           </h2>
           <div class="search-accordion-panel" id="searchActsPanel" hidden>
             <div class="cat-list" id="searchActsList" role="group" aria-label="تصفية حسب نوع العمل"></div>
-          </div>
-        </section>
-
-        <section class="search-facet-panel" id="searchCatsSection" aria-labelledby="searchCatsHeading">
-          <h2 class="search-accordion-heading" id="searchCatsHeading">
-            <button type="button" class="search-accordion-toggle sl" id="searchCatsToggle" aria-expanded="false" aria-controls="searchCatsPanel">
-              <span class="search-accordion-head-main">
-                <svg class="ms s20 search-accordion-ic" aria-hidden="true"><use href="#ic-collections_bookmark"/></svg>
-                <span class="search-accordion-text">
-                  <span class="sidebar-cats-title">تصنيفات</span>
-                  <span class="search-accordion-sub">تصفية النتائج حسب الباب والمحفوظات</span>
-                </span>
-              </span>
-              <span class="search-accordion-right">
-                <span class="sidebar-cats-count" id="desktopCatsTotal"></span>
-                <svg class="ms s20 search-accordion-chev" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
-              </span>
-            </button>
-          </h2>
-          <div class="search-accordion-panel" id="searchCatsPanel" hidden>
-            <div class="cat-list" id="desktopCatList" role="group" aria-label="تصفية حسب التصنيف"></div>
           </div>
         </section>
       </div>
@@ -163,6 +154,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/calendar.js?v=279"></script>
+<script type="module" src="./assets/js/pages/calendar.js?v=280"></script>
 </body>
 </html>

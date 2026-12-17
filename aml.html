@@ -9,12 +9,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=279"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=279">
-<link rel="stylesheet" href="./assets/css/verify-badge.css?v=279">
-<link rel="stylesheet" href="./assets/css/deed-shared.css?v=279">
-<link rel="stylesheet" href="./assets/css/aml.css?v=279">
-<link rel="modulepreload" href="./assets/js/pages/aml.js?v=279">
+<script src="./assets/js/theme-boot.js?v=280"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=280">
+<link rel="stylesheet" href="./assets/css/verify-badge.css?v=280">
+<link rel="stylesheet" href="./assets/css/deed-shared.css?v=280">
+<link rel="stylesheet" href="./assets/css/aml.css?v=280">
+<link rel="modulepreload" href="./assets/js/pages/aml.js?v=280">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -33,6 +33,7 @@
     <div class="reader-head-main">
       <button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg>
+        <span class="icon-btn-label">رجوع</span>
       </button>
       <h1 class="reader-title" id="readerTitle">جارٍ تحميل العمل...</h1>
       <span class="reader-progress-pct" id="readerProgressPct" aria-live="off" hidden>0%</span>
@@ -40,15 +41,19 @@
     <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
       <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
+        <span class="icon-btn-label" id="readerSaveLabel">حفظ</span>
       </button>
       <button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة رابط العمل" title="مشاركة الرابط">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg>
+        <span class="icon-btn-label">مشاركة</span>
       </button>
       <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="إرشادات التحضير والأداء" title="إرشادات التحضير والأداء">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-menu_book"/></svg>
+        <span class="icon-btn-label">الإرشادات</span>
       </button>
       <button type="button" class="icon-btn sl" id="readerAutoScrollBtn" aria-pressed="false" aria-label="تمرير، تشغيل التمرير التلقائي" title="التمرير التلقائي">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-play_arrow"/></svg>
+        <span class="icon-btn-label" id="readerAutoScrollLabel">تمرير</span>
       </button>
     </div>
     <div class="reader-progress-track" id="readerProgressBar" role="progressbar" aria-label="تقدم القراءة" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" hidden>
@@ -127,6 +132,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/aml.js?v=279"></script>
+<script type="module" src="./assets/js/pages/aml.js?v=280"></script>
 </body>
 </html>

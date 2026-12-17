@@ -37,6 +37,7 @@ function syncDisclosureTrigger(el, options = {}) {
   }
   return active;
 }
+import * as StateMod from "./state.js";
 import {
   $,
   $$,
@@ -58,6 +59,9 @@ import {
   copyTextFallback,
   prefersReducedMotion
 } from "./state.js";
+
+const DEED_TASBIH_PRESETS = StateMod.DEED_TASBIH_PRESETS || {};
+const TASBIH_PRESETS = StateMod.TASBIH_PRESETS || {};
 
 const { itemDetailCache } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
@@ -600,6 +604,8 @@ function syncReaderSaveButton(item) {
     haspopup: hasCustom ? "dialog" : false
   });
   setSvgIcon($(".ms", saveBtn), saved ? "bookmark-fill" : "bookmark");
+  const saveLabelEl = $("#readerSaveLabel", saveBtn) || $(".icon-btn-label", saveBtn);
+  if (saveLabelEl) saveLabelEl.textContent = saved ? "محفوظ" : "حفظ";
 }
 
 function handleReaderSaveClick() {
@@ -727,6 +733,8 @@ function syncReaderAutoScrollUI() {
     btn.setAttribute("title", title);
     setSvgIcon($(".ms", btn), readerAutoScrollRunning ? "pause" : "play_arrow");
   }
+  const labelEl = $("#readerAutoScrollLabel", btn) || $(".icon-btn-label", btn);
+  if (labelEl) labelEl.textContent = (!reducedMotion && readerAutoScrollRunning) ? "إيقاف" : "تمرير";
 }
 
 function stopReaderAutoScroll({ silent = false, reachedEnd = false, reason = "" } = {}) {
@@ -1018,6 +1026,23 @@ function renderSourcesErrorHtml() {
   `;
 }
 
+function renderDeedTasbihLaunchHtml(item) {
+  if (!item || item.id == null) return "";
+  const presetIds = DEED_TASBIH_PRESETS[Number(item.id)];
+  if (!Array.isArray(presetIds) || !presetIds.length) return "";
+  const valid = presetIds
+    .filter(pid => typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid))
+    .map(pid => TASBIH_PRESETS[pid]);
+  if (!valid.length) return "";
+  const btnsHtml = valid.map(preset => `
+    <button type="button" class="btn tonal sl reader-tasbih-launch-btn" data-reader-tasbih-preset="${escapeHtml(preset.id)}">
+      ${ic("tasbih", "s18")}
+      <span>فتح في السبحة: ${escapeHtml(preset.name)}</span>
+    </button>
+  `).join("");
+  return `<div class="reader-tasbih-launch-bar" id="readerTasbihLaunchBar" role="region" aria-label="تسبيح العمل">${btnsHtml}</div>`;
+}
+
 function renderSourcesAccordionHtml(merged) {
   const provenanceHtml = renderProvenanceHtml(merged);
   const bodyHtml = provenanceHtml || `<div class="prov-box"></div>`;
@@ -1070,14 +1095,22 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const bodyEl = $("#readerBody");
   if (bodyEl) {
     const descHtml = desc ? `<p class="dlg-desc">${desc}</p>` : "";
+    const deedTasbihHtml = nonActionable ? "" : renderDeedTasbihLaunchHtml(merged);
     const sourcesAccordionHtml = renderSourcesAccordionHtml(merged);
     bodyEl.innerHTML = `
       ${descHtml}
       ${timingHtml}
+      ${deedTasbihHtml}
       ${textBlock}
       ${afterZiyarahHtml}
       ${sourcesAccordionHtml}
     `;
+    $$("[data-reader-tasbih-preset]", bodyEl).forEach(btn => {
+      btn.onclick = () => {
+        const pid = btn.dataset.readerTasbihPreset;
+        if (pid) openTasbihModal({ presetId: pid, triggerEl: btn, autoCloseOnComplete: true });
+      };
+    });
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
       const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
