@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { INDEX_FIELDS, runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { INDEX_FIELDS, INDEX_OMITTED_FIELDS, runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, buildDeedBundles } from "./build-timing-catalog.mjs";
 
 const INDEX_PARITY_FIELDS = INDEX_FIELDS.filter(field => field !== "id");
@@ -98,6 +98,17 @@ export function validateParity(datasets) {
       for (const field of INDEX_PARITY_FIELDS) {
         if (!stableEq(item[field], idxItem[field])) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_index.json`);
+        }
+      }
+      const expectedRecurrence = typeof item.execution_window?.recurrence === "string" && item.execution_window.recurrence
+        ? item.execution_window.recurrence
+        : undefined;
+      if (idxItem.recurrence !== expectedRecurrence) {
+        errors.push(`ID ${id}: hoisted 'recurrence' diverges between data/mafatih_full.json (${JSON.stringify(expectedRecurrence)}) and data/mafatih_index.json (${JSON.stringify(idxItem.recurrence)})`);
+      }
+      for (const omittedField of INDEX_OMITTED_FIELDS) {
+        if (omittedField in idxItem) {
+          errors.push(`ID ${id}: omitted field '${omittedField}' must not appear in slim data/mafatih_index.json`);
         }
       }
     }
@@ -228,7 +239,7 @@ export function validateParity(datasets) {
 
   // 6. data/deeds/*.json per-deed static bundle parity (all records)
   const expectedDetailChunks = buildDetailChunks(full);
-  const expectedDeedBundles = buildDeedBundles(index, expectedDetailChunks);
+  const expectedDeedBundles = buildDeedBundles(full, expectedDetailChunks);
   const discoveredDeedFiles = walkFiles("data/deeds").filter(f => f.endsWith(".json"));
   const expectedDeedFileSet = new Set();
 

@@ -24,7 +24,8 @@ import {
   debounce,
   loadCatalogInBackground,
   resolveCanonicalItem,
-  ensureDeedSharedCss
+  ensureDeedSharedCss,
+  scheduleIdleWork
 } from "../core-app.js";
 import {
   normArSearch,
@@ -135,8 +136,45 @@ function filterLibraryItems(items, rawQuery) {
   return items.filter(it => matchesAllTokens(getItemSearchHaystack(it), tokens));
 }
 
+let pickerCatalogCacheSource = null;
+let pickerCatalogCacheItems = [];
+let cancelIdleLibrarySearchIndex = null;
+let lastIdleLibrarySearchData = null;
+
+function scheduleIdleLibrarySearchPrecomputation(items = state.data) {
+  if (!Array.isArray(items) || !items.length) return;
+  if (items === lastIdleLibrarySearchData) return;
+  if (typeof cancelIdleLibrarySearchIndex === "function") {
+    cancelIdleLibrarySearchIndex();
+    cancelIdleLibrarySearchIndex = null;
+  }
+  lastIdleLibrarySearchData = items;
+  const CHUNK_SIZE = 100;
+  let offset = 0;
+  const step = () => {
+    cancelIdleLibrarySearchIndex = null;
+    if (items !== lastIdleLibrarySearchData || offset >= items.length) return;
+    const nextEnd = Math.min(items.length, offset + CHUNK_SIZE);
+    for (let i = offset; i < nextEnd; i++) {
+      getLibrarySearchFields(items[i]);
+    }
+    offset = nextEnd;
+    if (offset < items.length) {
+      cancelIdleLibrarySearchIndex = scheduleIdleWork(step, 1500);
+    }
+  };
+  cancelIdleLibrarySearchIndex = scheduleIdleWork(step, 1500);
+}
+
 function getPickerCatalogItems() {
-  if (!Array.isArray(state.data) || !state.data.length) return [];
+  if (!Array.isArray(state.data) || !state.data.length) {
+    pickerCatalogCacheSource = null;
+    pickerCatalogCacheItems = [];
+    return [];
+  }
+  if (pickerCatalogCacheSource === state.data) {
+    return pickerCatalogCacheItems;
+  }
   const seen = new Set();
   const out = [];
   for (let i = 0; i < state.data.length; i++) {
@@ -148,6 +186,8 @@ function getPickerCatalogItems() {
     seen.add(canon.id);
     out.push(canon);
   }
+  pickerCatalogCacheSource = state.data;
+  pickerCatalogCacheItems = out;
   return out;
 }
 
@@ -355,16 +395,23 @@ function renderCollectionDeedPickerList() {
 
   const catalog = getPickerCatalogItems();
   const tokens = getSearchTokens(activePickerState.query);
-  let filtered = tokens.length
-    ? catalog.filter(it => matchesAllTokens(getItemSearchHaystack(it), tokens))
-    : catalog.slice();
-
+  let filtered;
   if (tokens.length) {
-    filtered.sort((a, b) => {
-      const aTitle = getLibrarySearchFields(a).titleNorm;
-      const bTitle = getLibrarySearchFields(b).titleNorm;
-      return titleMatchRank(bTitle, tokens) - titleMatchRank(aTitle, tokens);
-    });
+    const rank2 = [];
+    const rank1 = [];
+    const rank0 = [];
+    for (let i = 0; i < catalog.length; i++) {
+      const it = catalog[i];
+      const sf = getLibrarySearchFields(it);
+      if (!matchesAllTokens(sf.hay, tokens)) continue;
+      const rank = titleMatchRank(sf.titleNorm, tokens);
+      if (rank === 2) rank2.push(it);
+      else if (rank === 1) rank1.push(it);
+      else rank0.push(it);
+    }
+    filtered = rank2.concat(rank1, rank0);
+  } else {
+    filtered = catalog;
   }
 
   listEl.innerHTML = "";
@@ -511,9 +558,12 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   if (!state.dataLoaded) {
     loadCatalogInBackground({ index: true, schedule: false, buckets: false })
       .then(() => {
+        scheduleIdleLibrarySearchPrecomputation(state.data);
         if (activePickerState) renderCollectionDeedPickerList();
       })
       .catch(() => {});
+  } else {
+    scheduleIdleLibrarySearchPrecomputation(state.data);
   }
 
   renderCollectionDeedPickerList();
@@ -1189,6 +1239,9 @@ if (typeof document !== "undefined") {
       renderLibraryTab();
       state.renderedTabs.library = true;
       state.dirtyTabs.library = false;
+    },
+    onCatalogHydrated(items) {
+      scheduleIdleLibrarySearchPrecomputation(items);
     },
     onVisible({ persisted } = {}) {
       if (persisted) {

@@ -14,7 +14,7 @@ export const HTML_PAGES = Object.freeze([
   "aml.html"
 ]);
 
-export const INDEX_FIELDS = Object.freeze([
+export const FULL_INDEX_FIELDS = Object.freeze([
   "id",
   "title",
   "type",
@@ -34,6 +34,31 @@ export const INDEX_FIELDS = Object.freeze([
   "content_status",
   "requires_wudu",
   "canonical_id"
+]);
+
+export const INDEX_FIELDS = Object.freeze([
+  "id",
+  "title",
+  "type",
+  "temporal",
+  "book",
+  "main",
+  "about",
+  "schedule_mode",
+  "entry_kind",
+  "content_status",
+  "requires_wudu",
+  "canonical_id"
+]);
+
+export const INDEX_OMITTED_FIELDS = Object.freeze([
+  "subtemporal",
+  "calendar_rules",
+  "schedule_anchor",
+  "hero_eligible",
+  "verification_status",
+  "verification_tier",
+  "execution_window"
 ]);
 
 export function createAssert() {

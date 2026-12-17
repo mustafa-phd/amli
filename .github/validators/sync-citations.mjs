@@ -173,13 +173,6 @@ export function syncCitations() {
       updatedFullCount++;
     }
 
-    const idxItem = indexById.get(id);
-    if (idxItem && (idxItem.verification_status !== item.verification_status || idxItem.verification_tier !== computedTier)) {
-      idxItem.verification_status = item.verification_status;
-      idxItem.verification_tier = computedTier;
-      updatedIndexCount++;
-    }
-
     const chunkEntry = chunkDataByNum.get(chunkNum);
     if (!chunkEntry || !chunkEntry.data[idStr]) {
       throw new Error(`ID ${idStr}: missing from data/details/chunk_${chunkNum}.json`);
@@ -194,10 +187,6 @@ export function syncCitations() {
 
   if (updatedFullCount > 0) {
     writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(full, null, 2) + "\n", "utf8");
-  }
-
-  if (updatedIndexCount > 0) {
-    writeFileSync(repoPath("data/mafatih_index.json"), JSON.stringify(index), "utf8");
   }
 
   for (const chunkNum of dirtyChunks) {

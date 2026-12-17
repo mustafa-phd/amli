@@ -1,5 +1,5 @@
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { INDEX_FIELDS, isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { FULL_INDEX_FIELDS, INDEX_FIELDS, isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
@@ -512,6 +512,9 @@ export function buildDerivedArtifacts(fullItems) {
         idxRecord[field] = item[field];
       }
     }
+    if (typeof item.execution_window?.recurrence === "string" && item.execution_window.recurrence) {
+      idxRecord.recurrence = item.execution_window.recurrence;
+    }
     mafatihIndex.push(idxRecord);
 
     // Explicit exclusion: structural_note and reference_note entries are excluded from hijri_day_buckets.json
@@ -585,17 +588,23 @@ export function buildDetailChunks(fullItems) {
   return chunkMap;
 }
 
-export function buildDeedBundles(mafatihIndex, detailChunks) {
+export function buildDeedBundles(fullItems, detailChunks) {
   const bundles = new Map();
-  const sortedIndex = [...mafatihIndex].sort((a, b) => a.id - b.id);
-  for (const idxRecord of sortedIndex) {
-    const id = idxRecord.id;
+  const sortedItems = [...fullItems].sort((a, b) => a.id - b.id);
+  for (const fullItem of sortedItems) {
+    const id = fullItem.id;
     const chunkNum = Math.floor(id / CHUNK_SIZE);
     const chunk = detailChunks.get(chunkNum);
     const detail = (chunk && chunk[String(id)]) || {};
-    const merged = { ...idxRecord, ...detail };
-    if (idxRecord.execution_window !== undefined) {
-      merged.execution_window = idxRecord.execution_window;
+    const metaRecord = {};
+    for (const field of FULL_INDEX_FIELDS) {
+      if (fullItem[field] !== undefined) {
+        metaRecord[field] = fullItem[field];
+      }
+    }
+    const merged = { ...metaRecord, ...detail };
+    if (metaRecord.execution_window !== undefined) {
+      merged.execution_window = metaRecord.execution_window;
     }
     bundles.set(id, merged);
   }
@@ -618,7 +627,7 @@ export function runBuild() {
   } = buildDerivedArtifacts(full);
 
   const detailChunks = buildDetailChunks(fullItems);
-  const deedBundles = buildDeedBundles(mafatihIndex, detailChunks);
+  const deedBundles = buildDeedBundles(fullItems, detailChunks);
 
   writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/timing_windows.json"), JSON.stringify(timingWindows, null, 2) + "\n", "utf8");

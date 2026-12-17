@@ -209,7 +209,36 @@ function measureRenderedHeight(el, fallback) {
   return isElementRendered(el) ? fallback : 0;
 }
 
+const chromeHeightSubscribers = new Set();
+
+export function onChromeHeightChange(cb) {
+  if (typeof cb !== "function") return () => {};
+  chromeHeightSubscribers.add(cb);
+  return () => chromeHeightSubscribers.delete(cb);
+}
+
+function notifyChromeHeightSubscribers() {
+  if (!chromeHeightSubscribers.size) return;
+  const payload = {
+    appBarH: chromeSyncState.lastAppBarH ?? getCssDefaultChromeHeights().appBarH,
+    stickyClockH: chromeSyncState.lastStickyClockH || 0,
+    bottomNavH: chromeSyncState.lastBottomNavH || 0
+  };
+  for (const cb of chromeHeightSubscribers) {
+    try { cb(payload); } catch {}
+  }
+}
+
 function getCssDefaultChromeHeights() {
+  if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+    const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
+    const isTiny = !isDesktop && window.matchMedia("(max-width: 400px)").matches;
+    const isCompact = !isDesktop && !isTiny && window.matchMedia("(max-width: 639px)").matches;
+    const appBarH = isDesktop ? 67 : (isTiny ? 59 : (isCompact ? 58 : 60));
+    const hasBottomNav = window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches;
+    const bottomNavH = hasBottomNav ? (isTiny ? 57 : 64) : 0;
+    return { appBarH, stickyClockH: 0, bottomNavH };
+  }
   const w = typeof window !== "undefined" ? (window.innerWidth || 0) : 0;
   let appBarH = 60;
   if (w >= 1024) {
@@ -224,10 +253,11 @@ function getCssDefaultChromeHeights() {
 }
 
 function applyChromeHeightVar(root, varName, stateKey, value, defaultValue) {
-  if (chromeSyncState[stateKey] === value) return;
+  if (chromeSyncState[stateKey] === value) return false;
   chromeSyncState[stateKey] = value;
-  if (value === defaultValue && !root.style.getPropertyValue(varName)) return;
+  if (value === defaultValue && !root.style.getPropertyValue(varName)) return true;
   root.style.setProperty(varName, `${value}px`);
+  return true;
 }
 
 function readEntryBorderBoxHeight(entry) {
@@ -252,7 +282,7 @@ export function getCachedChromeHeights() {
       bottomNavH: chromeSyncState.lastBottomNavH || 0
     };
   }
-  return syncChromeHeights();
+  return getCssDefaultChromeHeights();
 }
 
 export function syncChromeHeights() {
@@ -282,9 +312,10 @@ export function syncChromeHeights() {
     bottomNavH = Math.max(0, measureRenderedHeight(bottomNav, defaults.bottomNavH));
   }
 
-  applyChromeHeightVar(root, "--app-bar-h", "lastAppBarH", appBarH, defaults.appBarH);
+  const appBarChanged = applyChromeHeightVar(root, "--app-bar-h", "lastAppBarH", appBarH, defaults.appBarH);
   applyChromeHeightVar(root, "--sticky-clock-h", "lastStickyClockH", stickyClockH, defaults.stickyClockH);
   applyChromeHeightVar(root, "--bottom-nav-h", "lastBottomNavH", bottomNavH, defaults.bottomNavH);
+  if (appBarChanged) notifyChromeHeightSubscribers();
 
   return { appBarH, stickyClockH, bottomNavH };
 }
@@ -317,7 +348,10 @@ function initChromeHeightSync() {
     chromeSyncState.resizeObserver = new ResizeObserver(entries => {
       if (!root) return;
       const defaults = getCssDefaultChromeHeights();
-      const isNarrow = window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
+      const isNarrow = typeof window.matchMedia === "function"
+        ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
+        : window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
+      let appBarChanged = false;
       for (let i = 0; i < entries.length; i++) {
         const entry = entries[i];
         const target = entry && entry.target;
@@ -325,7 +359,9 @@ function initChromeHeightSync() {
         const h = readEntryBorderBoxHeight(entry);
         if (target === appBar) {
           const nextAppBarH = h > 0 ? Math.max(48, h) : defaults.appBarH;
-          applyChromeHeightVar(root, "--app-bar-h", "lastAppBarH", nextAppBarH, defaults.appBarH);
+          if (applyChromeHeightVar(root, "--app-bar-h", "lastAppBarH", nextAppBarH, defaults.appBarH)) {
+            appBarChanged = true;
+          }
         } else if (target === stickyClockBar) {
           const nextStickyH = stickyClockBar.classList.contains("is-visible") ? Math.max(0, h) : 0;
           applyChromeHeightVar(root, "--sticky-clock-h", "lastStickyClockH", nextStickyH, defaults.stickyClockH);
@@ -337,6 +373,7 @@ function initChromeHeightSync() {
       if (!appBar) chromeSyncState.lastAppBarH ??= defaults.appBarH;
       if (!stickyClockBar) chromeSyncState.lastStickyClockH ??= 0;
       if (!bottomNav) chromeSyncState.lastBottomNavH ??= 0;
+      if (appBarChanged) notifyChromeHeightSubscribers();
     });
     const observeTarget = el => {
       if (!el) return;
@@ -363,7 +400,14 @@ function initChromeHeightSync() {
     });
   }
 
-  document.fonts?.ready?.then?.(() => scheduleChromeHeightSync()).catch(() => {});
+  const bindFontsReady = () => {
+    document.fonts?.ready?.then?.(() => scheduleChromeHeightSync()).catch(() => {});
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(bindFontsReady);
+  } else {
+    bindFontsReady();
+  }
 }
 
 function matchesFocusVisible(el) {

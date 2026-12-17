@@ -59,9 +59,15 @@ function isDiscoverableEntry(it) {
   );
 }
 
+function getItemRecurrence(it) {
+  const rec = it && (it.recurrence || (it.execution_window && it.execution_window.recurrence));
+  return typeof rec === "string" ? rec.trim().toLowerCase() : "";
+}
+
 function isOtherDeedsItem(it) {
   if (!isPublishablePractice(it)) return false;
-  if (it.execution_window?.recurrence && it.execution_window.recurrence !== "anytime") return false;
+  const rec = getItemRecurrence(it);
+  if (rec && rec !== "anytime") return false;
   return it.temporal === "بدون تاريخ أو وقت محدد";
 }
 
@@ -87,9 +93,7 @@ function getNormalizedShelf(shelf) {
 }
 
 function getItemTemporalCategory(it) {
-  const rec = it && it.execution_window && typeof it.execution_window.recurrence === "string"
-    ? it.execution_window.recurrence.trim().toLowerCase()
-    : "";
+  const rec = getItemRecurrence(it);
   if (rec === "daily") return "daily";
   if (rec === "weekly") return "weekly";
   if (rec === "annual" || rec === "monthly") return "annual";
@@ -102,9 +106,7 @@ function getItemTemporalCategory(it) {
 }
 
 function getItemTemporalLabel(it) {
-  const rec = typeof it?.execution_window?.recurrence === "string"
-    ? it.execution_window.recurrence.trim().toLowerCase()
-    : "";
+  const rec = getItemRecurrence(it);
   const t = typeof it?.temporal === "string" ? it.temporal : "";
   if (rec === "monthly" || t.includes("شهري")) return "شهري";
   return RECURRENCE_AR[getItemTemporalCategory(it)] || "مطلق";
