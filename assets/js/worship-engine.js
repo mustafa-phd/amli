@@ -233,21 +233,22 @@ function isWorshipCacheValid(now = new Date()) {
   return worshipCache.key === getWorshipCacheKey(now);
 }
 
+function resolveOngoingSunnahForCtx(ctx) {
+  if (ctx.ongoingSunnah) return ctx.ongoingSunnah;
+  if (ctx.ongoingNight) return ctx.ongoingNight;
+  if (ctx.prevSunnah) return ctx.prevSunnah;
+  if (ctx.prevSunset) return computeAstronomicalNight(ctx.prevSunset, ctx.pt.fajr);
+  const todayBase = getBaseTimes(ctx.now);
+  if (todayBase && (todayBase.ongoingNight || todayBase.prevSunnah)) {
+    return todayBase.ongoingNight || todayBase.prevSunnah;
+  }
+  const prevPt = getBaseTimes(shiftCalendarDateLocal(ctx.now, -1)).pt;
+  return computeAstronomicalNight(prevPt.sunset, ctx.pt.fajr);
+}
+
 function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
-  const { pt, sunnah, prevSunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
+  const { pt, sunnah, asrStart, ishaStart, endOfNight, nextFajr, now, isAfterSunset } = ctx;
   const isPreFajr = typeof ctx.isPreFajr === "boolean" ? ctx.isPreFajr : (!isAfterSunset && now < pt.fajr);
-  const resolveOngoingSunnah = () => {
-    if (ctx.ongoingSunnah) return ctx.ongoingSunnah;
-    if (ctx.ongoingNight) return ctx.ongoingNight;
-    if (prevSunnah) return prevSunnah;
-    if (ctx.prevSunset) return computeAstronomicalNight(ctx.prevSunset, pt.fajr);
-    const todayBase = getBaseTimes(now);
-    if (todayBase && (todayBase.ongoingNight || todayBase.prevSunnah)) {
-      return todayBase.ongoingNight || todayBase.prevSunnah;
-    }
-    const prevPt = getBaseTimes(shiftCalendarDateLocal(now, -1)).pt;
-    return computeAstronomicalNight(prevPt.sunset, pt.fajr);
-  };
   switch (anchor) {
     case "fajr": return pt.fajr;
     case "sunrise": return pt.sunrise;
@@ -263,10 +264,9 @@ function resolveAnchorTime(anchor, ctx, isEnd = false, isEve = false) {
       return (astroIsha && !Number.isNaN(astroIsha.getTime())) ? astroIsha : ishaStart;
     }
     case "midnight":
-      return endOfNight || (isPreFajr ? resolveOngoingSunnah().middleOfTheNight : (sunnah && sunnah.middleOfTheNight));
+      return endOfNight || (isPreFajr ? resolveOngoingSunnahForCtx(ctx).middleOfTheNight : (sunnah && sunnah.middleOfTheNight));
     case "last_third":
-      if (isPreFajr) return resolveOngoingSunnah().lastThirdOfTheNight;
-      return sunnah.lastThirdOfTheNight;
+      return isPreFajr ? resolveOngoingSunnahForCtx(ctx).lastThirdOfTheNight : sunnah.lastThirdOfTheNight;
     case "next_fajr":
       return (isPreFajr && isEnd) ? pt.fajr : nextFajr;
     default:
@@ -381,58 +381,57 @@ function selectBestCandidateWindow(candidates, now, ctx) {
   return candidates[candidates.length - 1];
 }
 
+function resolveNightBoundsForCtx(ctx, eveStart, isPreFajr) {
+  if (ctx.nightStart && ctx.nightEnd) return { start: ctx.nightStart, end: ctx.nightEnd };
+  if (isPreFajr) {
+    const prevSunset = ctx.prevSunset || eveStart || getBaseTimes(shiftCalendarDateLocal(ctx.now, -1)).pt.sunset;
+    return { start: prevSunset, end: ctx.pt.fajr };
+  }
+  return { start: eveStart, end: ctx.nextFajr };
+}
+
+function resolveSunsetToMaghribSpec(ctx, sOff, eOff) {
+  const { pt, now } = ctx;
+  const eveSunsetSrc = ctx.eveSunset || ctx.eveningSunset || (ctx.eveningPt && ctx.eveningPt.sunset) || pt.sunset;
+  const eveMaghribSrc = (ctx.eveningPt && ctx.eveningPt.maghrib) || pt.maghrib;
+  const eveningStart = addMins(eveSunsetSrc, sOff);
+  const eveningEnd = addMins(eveMaghribSrc, eOff);
+  if (TzDate.isValidDateObj(eveningStart) && TzDate.isValidDateObj(eveningEnd)) {
+    if (typeof ctx.collectBoundary === "function") {
+      ctx.collectBoundary(eveningStart, 0);
+      ctx.collectBoundary(eveningEnd, 1);
+    }
+    if (eveningEnd >= eveningStart && now <= eveningEnd) {
+      return { start: eveningStart, end: eveningEnd };
+    }
+  }
+  if (ctx.dayPt && TzDate.isValidDateObj(ctx.dayPt.sunset) && TzDate.isValidDateObj(ctx.dayPt.maghrib)) {
+    const dayStart = addMins(ctx.dayPt.sunset, sOff);
+    const dayEnd = addMins(ctx.dayPt.maghrib, eOff);
+    const resolvedDayEnd = dayEnd >= dayStart ? dayEnd : addMins(dayStart, 30);
+    if (typeof ctx.collectBoundary === "function") {
+      ctx.collectBoundary(dayStart, 0);
+      ctx.collectBoundary(resolvedDayEnd, 1);
+    }
+    return { start: dayStart, end: resolvedDayEnd };
+  }
+  return { start: eveningStart, end: eveningEnd >= eveningStart ? eveningEnd : addMins(eveningStart, 30) };
+}
+
 function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
-  const { pt, nextFajr, hourStepMs, now } = ctx;
+  const { pt, hourStepMs, now } = ctx;
   const eveStart = ctx.eveSunset || ctx.eveningSunset || pt.sunset;
   const isPreFajr = typeof ctx.isPreFajr === "boolean" ? ctx.isPreFajr : (!ctx.isAfterSunset && now < pt.fajr);
   const solarPhase = ctx.solarPhase || ((ctx.isAfterSunset || isPreFajr) ? "night" : "day");
-  const resolveNightBounds = () => {
-    if (ctx.nightStart && ctx.nightEnd) {
-      return { start: ctx.nightStart, end: ctx.nightEnd };
-    }
-    if (isPreFajr) {
-      const prevSunset = ctx.prevSunset || eveStart || (
-        getBaseTimes(shiftCalendarDateLocal(now, -1)).pt.sunset
-      );
-      return { start: prevSunset, end: pt.fajr };
-    }
-    return { start: eveStart, end: nextFajr };
-  };
-  const resolveSunsetToMaghribSpec = (sOff, eOff) => {
-    const eveSunsetSrc = ctx.eveSunset || ctx.eveningSunset || (ctx.eveningPt && ctx.eveningPt.sunset) || pt.sunset;
-    const eveMaghribSrc = (ctx.eveningPt && ctx.eveningPt.maghrib) || pt.maghrib;
-    const eveningStart = addMins(eveSunsetSrc, sOff);
-    const eveningEnd = addMins(eveMaghribSrc, eOff);
-    if (TzDate.isValidDateObj(eveningStart) && TzDate.isValidDateObj(eveningEnd)) {
-      if (typeof ctx.collectBoundary === "function") {
-        ctx.collectBoundary(eveningStart, 0);
-        ctx.collectBoundary(eveningEnd, 1);
-      }
-      if (eveningEnd >= eveningStart && now <= eveningEnd) {
-        return { start: eveningStart, end: eveningEnd };
-      }
-    }
-    if (ctx.dayPt && TzDate.isValidDateObj(ctx.dayPt.sunset) && TzDate.isValidDateObj(ctx.dayPt.maghrib)) {
-      const dayStart = addMins(ctx.dayPt.sunset, sOff);
-      const dayEnd = addMins(ctx.dayPt.maghrib, eOff);
-      const resolvedDayEnd = dayEnd >= dayStart ? dayEnd : addMins(dayStart, 30);
-      if (typeof ctx.collectBoundary === "function") {
-        ctx.collectBoundary(dayStart, 0);
-        ctx.collectBoundary(resolvedDayEnd, 1);
-      }
-      return { start: dayStart, end: resolvedDayEnd };
-    }
-    return { start: eveningStart, end: eveningEnd >= eveningStart ? eveningEnd : addMins(eveningStart, 30) };
-  };
   const resolveWindowSpec = (spec) => {
     const sOff = intOrZero(spec.start_offset_mins);
     const eOff = intOrZero(spec.end_offset_mins);
     if (spec.start_anchor === "sunset" && spec.end_anchor === "next_fajr") {
-      const nb = resolveNightBounds();
+      const nb = resolveNightBoundsForCtx(ctx, eveStart, isPreFajr);
       return { start: addMins(nb.start, sOff), end: addMins(nb.end, eOff) };
     }
     if (spec.start_anchor === "sunset" && spec.end_anchor === "maghrib") {
-      return resolveSunsetToMaghribSpec(sOff, eOff);
+      return resolveSunsetToMaghribSpec(ctx, sOff, eOff);
     }
     let s = addMins(resolveAnchorTime(spec.start_anchor, ctx, false), sOff);
     let e = addMins(resolveAnchorTime(spec.end_anchor, ctx, true), eOff);
@@ -488,7 +487,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     const applyOffsets = Boolean(ew.is_eve || ew.phase === "night" || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr"));
     const startOff = applyOffsets && Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
     const endOff = applyOffsets && Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
-    const nb = resolveNightBounds();
+    const nb = resolveNightBoundsForCtx(ctx, eveStart, isPreFajr);
     return { start: addMins(nb.start, startOff), end: addMins(nb.end, endOff) };
   }
   const startOff = intOrZero(ew.start_offset_mins);
@@ -504,7 +503,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     return { start: prevStart, end: preFajrEnd >= prevStart ? preFajrEnd : addMins(prevStart, 30) };
   }
   if (ew.start_anchor === "sunset" && ew.end_anchor === "maghrib") {
-    return resolveSunsetToMaghribSpec(startOff, endOff);
+    return resolveSunsetToMaghribSpec(ctx, startOff, endOff);
   }
   const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, isEveWindow), startOff);
   const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, isEveWindow), endOff);

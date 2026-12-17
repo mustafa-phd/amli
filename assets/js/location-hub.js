@@ -1308,11 +1308,13 @@ function openCalcSettingsModal(triggerEl) {
   let pendingNavTarget = null;
   let dirtyReturnFocusEl = null;
 
-  const getOffsetInputs = () => PRAYER_ADJUSTMENT_FIELDS.map(f => ({
+  const offsetInputs = PRAYER_ADJUSTMENT_FIELDS.map(f => ({
     key: f.key,
     labelAr: f.labelAr,
     el: $(`#calcOffset_${f.key}`)
   }));
+  const offsetInputByKey = new Map(offsetInputs.map(item => [item.key, item.el]));
+  const allValidatedInputs = [fajrAngleEl, maghribAngleEl, ishaAngleEl, ...offsetInputs.map(({ el }) => el)];
 
   function readDraftFromForm(strict = false) {
     const method = methodEl ? methodEl.value : DEFAULT_CALC_SETTINGS.method;
@@ -1344,7 +1346,7 @@ function openCalcSettingsModal(triggerEl) {
     };
 
     const adjustments = {};
-    for (const item of getOffsetInputs()) {
+    for (const item of offsetInputs) {
       const rawVal = item.el ? item.el.value : "0";
       if (strict && rawVal.trim() !== "") {
         const parsed = parseCalcNumber(rawVal);
@@ -1373,16 +1375,12 @@ function openCalcSettingsModal(triggerEl) {
   }
 
   function isCalcFormDirty() {
-    const draft = readDraftFromForm(false).settings;
-    if (isCalcDraftDirty(draft, state.calcSettings)) return true;
-    return !readDraftFromForm(true).ok;
+    const strictCheck = readDraftFromForm(true);
+    return !strictCheck.ok || isCalcDraftDirty(strictCheck.settings, state.calcSettings);
   }
 
   function clearValidationUI() {
-    clearFieldError(
-      [fajrAngleEl, maghribAngleEl, ishaAngleEl, ...getOffsetInputs().map(({ el }) => el)],
-      errEl
-    );
+    clearFieldError(allValidatedInputs, errEl);
   }
 
   function dismissDirtyBanner(restoreFocus = false) {
@@ -1470,7 +1468,7 @@ function openCalcSettingsModal(triggerEl) {
     if (ishaAngleEl) ishaAngleEl.value = String(s.customAngles.isha);
     if (highLatEl) highLatEl.value = s.highLatitudeRule;
     if (madhabEl) madhabEl.value = s.madhab;
-    getOffsetInputs().forEach(({ key, el }) => {
+    offsetInputs.forEach(({ key, el }) => {
       if (el) el.value = String(s.adjustments[key] || 0);
     });
     clearValidationUI();
@@ -1520,7 +1518,7 @@ function openCalcSettingsModal(triggerEl) {
       btn.onclick = () => {
         const key = btn.dataset.stepKey;
         const delta = Number(btn.dataset.stepDelta) || 0;
-        const input = $(`#calcOffset_${key}`);
+        const input = offsetInputByKey.get(key);
         if (!input) return;
         const nextVal = clampOffset(clampOffset(input.value) + delta);
         input.value = String(nextVal);

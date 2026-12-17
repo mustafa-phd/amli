@@ -129,11 +129,14 @@ export function normalizeCalcSettings(raw) {
   };
 }
 
-export function serializeCalcSettingsKey(settings) {
-  const s = normalizeCalcSettings(settings);
+function serializeNormalizedCalcSettingsKey(s) {
   const a = s.adjustments;
   const ang = s.customAngles;
   return `${s.method}|${ang.fajr},${ang.maghrib},${ang.isha}|${s.highLatitudeRule}|${s.madhab}|${a.fajr},${a.sunrise},${a.dhuhr},${a.asr},${a.maghrib},${a.isha},${a.nightPrayer}`;
+}
+
+export function serializeCalcSettingsKey(settings) {
+  return serializeNormalizedCalcSettingsKey(normalizeCalcSettings(settings));
 }
 
 export function pickValidSunset(baseOrPt) {
@@ -196,21 +199,13 @@ export function getSunsetBoundaries(now = new Date(), coords = null, calcSetting
   const tz = TzDate.normalizeTimeZone(timeZone);
   const normalizedSettings = normalizeCalcSettings(calcSettings);
   const dateKey = TzDate.getCivilDateKey(ref, tz);
-  const calcKey = serializeCalcSettingsKey(normalizedSettings);
-  const key = `${dateKey}|${tz}|${resolved.lat},${resolved.lng}|${calcKey}`;
+  const key = `${dateKey}|${tz}|${resolved.lat},${resolved.lng}|${serializeNormalizedCalcSettingsKey(normalizedSettings)}`;
 
-  if (boundaryCache.has(key)) {
-    return boundaryCache.get(key);
-  }
+  if (boundaryCache.has(key)) return boundaryCache.get(key);
 
   const params = AstroEngine.buildParameters(resolved, normalizedSettings);
-  const schedule = AstroEngine.computeDaySchedule(
-    resolved,
-    ref,
-    params,
-    tz ? { timeZone: tz } : undefined
-  );
-  const pt = schedule && schedule.pt ? schedule.pt : null;
+  const schedule = AstroEngine.computeDaySchedule(resolved, ref, params, tz ? { timeZone: tz } : undefined);
+  const { pt = null, sunnah = null, ongoingNight = null } = schedule || {};
   const entry = {
     key,
     dateKey,
@@ -221,9 +216,9 @@ export function getSunsetBoundaries(now = new Date(), coords = null, calcSetting
     prevSunset: schedule && TzDate.isValidDateObj(schedule.prevSunset) ? schedule.prevSunset : null,
     nextFajr: schedule && TzDate.isValidDateObj(schedule.nextFajr) ? schedule.nextFajr : null,
     pt,
-    sunnah: schedule ? schedule.sunnah : null,
-    ongoingNight: schedule ? schedule.ongoingNight : null,
-    prevSunnah: schedule ? schedule.ongoingNight : null
+    sunnah,
+    ongoingNight,
+    prevSunnah: ongoingNight
   };
 
   if (boundaryCache.size >= MAX_CACHE_ENTRIES) {
@@ -238,18 +233,12 @@ export function getNextSunsetBoundary(now = new Date(), coords = null, calcSetti
   const ref = TzDate.toSafeDate(now);
   const today = getSunsetBoundaries(ref, coords, calcSettings, timeZone);
   if (!today) return null;
-  if (TzDate.isValidDateObj(today.prevSunset) && today.prevSunset.getTime() > ref.getTime()) {
-    return today.prevSunset;
-  }
-  if (TzDate.isValidDateObj(today.sunset) && today.sunset.getTime() > ref.getTime()) {
-    return today.sunset;
-  }
+  const refMs = ref.getTime();
+  if (TzDate.isValidDateObj(today.prevSunset) && today.prevSunset.getTime() > refMs) return today.prevSunset;
+  if (TzDate.isValidDateObj(today.sunset) && today.sunset.getTime() > refMs) return today.sunset;
   const tz = TzDate.normalizeTimeZone(timeZone);
-  const nextDate = TzDate.shiftCalendarDate(ref, 1, tz);
-  const tomorrow = getSunsetBoundaries(nextDate, coords, calcSettings, tz);
-  if (tomorrow && TzDate.isValidDateObj(tomorrow.sunset) && tomorrow.sunset.getTime() > ref.getTime()) {
-    return tomorrow.sunset;
-  }
+  const tomorrow = getSunsetBoundaries(TzDate.shiftCalendarDate(ref, 1, tz), coords, calcSettings, tz);
+  if (tomorrow && TzDate.isValidDateObj(tomorrow.sunset) && tomorrow.sunset.getTime() > refMs) return tomorrow.sunset;
   return null;
 }
 

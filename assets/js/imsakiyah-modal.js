@@ -293,14 +293,14 @@ function buildMonthlyTimetableRowHtml(row) {
 }
 
 function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount) {
-  return [
-    obligatoryCount > 0
-      ? `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-obligatory" aria-hidden="true"></span><span>أيام رمضان</span></span>`
-      : "",
-    recommendedCount > 0
-      ? `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-recommended" aria-hidden="true"></span><span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span>أيام الصيام</span></span>`
-      : ""
-  ].filter(Boolean).join("");
+  let html = "";
+  if (obligatoryCount > 0) {
+    html += `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-obligatory" aria-hidden="true"></span><span>أيام رمضان</span></span>`;
+  }
+  if (recommendedCount > 0) {
+    html += `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-recommended" aria-hidden="true"></span><span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span>أيام الصيام</span></span>`;
+  }
+  return html;
 }
 
 function bindMonthlyTimetableHandlers(dlgBody) {
@@ -452,41 +452,25 @@ function renderMonthlyTimetableBody() {
   const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
   if (existingSheet && existingTbody) {
     const metaEl = $("#imsakiyahMeta", existingSheet);
-    if (metaEl && metaEl.innerHTML !== metaHtml) {
-      metaEl.innerHTML = metaHtml;
-    }
+    if (metaEl && metaEl.innerHTML !== metaHtml) metaEl.innerHTML = metaHtml;
     const monthLabelEl = $("#imsakiyahMonthLabel", existingSheet);
-    if (monthLabelEl && monthLabelEl.textContent !== monthTitleText) {
-      monthLabelEl.textContent = monthTitleText;
-    }
+    if (monthLabelEl && monthLabelEl.textContent !== monthTitleText) monthLabelEl.textContent = monthTitleText;
     const ramadanBtnEl = $("#imsakiyahRamadanBtn", existingSheet);
     if (ramadanBtnEl) {
       ramadanBtnEl.setAttribute("aria-pressed", String(isRamadanView));
       const ramadanLabelEl = $("span", ramadanBtnEl);
-      if (ramadanLabelEl && ramadanLabelEl.textContent !== ramadanBtnText) {
-        ramadanLabelEl.textContent = ramadanBtnText;
-      }
+      if (ramadanLabelEl && ramadanLabelEl.textContent !== ramadanBtnText) ramadanLabelEl.textContent = ramadanBtnText;
     }
     const legendEl = $("#imsakiyahFastLegend", existingSheet);
     if (legendEl) {
       legendEl.innerHTML = `${legendItemsHtml}<span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>`;
     }
     const minaNoteEl = $("#imsakiyahMinaNote", existingSheet);
-    if (minaNoteEl) {
-      minaNoteEl.hidden = month !== 12;
-    }
-    const tableWrapEl = $("#imsakiyahTableWrap", existingSheet);
-    if (tableWrapEl) {
-      tableWrapEl.setAttribute("aria-label", wrapAriaLabel);
-    }
-    const tableEl = $("#imsakiyahTable", existingSheet);
-    if (tableEl) {
-      tableEl.setAttribute("aria-label", tableAriaLabel);
-    }
+    if (minaNoteEl) minaNoteEl.hidden = month !== 12;
+    $("#imsakiyahTableWrap", existingSheet)?.setAttribute("aria-label", wrapAriaLabel);
+    $("#imsakiyahTable", existingSheet)?.setAttribute("aria-label", tableAriaLabel);
     existingTbody.innerHTML = rowsHtml;
-    if (typeof state.activeModal._scheduleImsakiyahScrollCue === "function") {
-      state.activeModal._scheduleImsakiyahScrollCue();
-    }
+    state.activeModal._scheduleImsakiyahScrollCue?.();
     return;
   }
 

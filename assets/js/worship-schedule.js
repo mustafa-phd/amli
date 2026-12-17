@@ -142,28 +142,33 @@ function resolveIslamicDayContext(options = {}) {
 }
 
 function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true, seated = false) {
-  if (seated) {
-    return [
-      {
-        title: "الركعة الأولى",
-        text: `الجلوس متجهاً للقبلة، تكبيرة الإحرام «الله أكبر»، ثم قراءة سورة الفاتحة، ثم ${qiraah1}، ثم الانحناء للركوع جالساً (سبحان ربي العظيم وبحمده)، ثم الاعتدال جالساً، ثم السجدة الأولى (سبحان ربي الأعلى وبحمده)، ثم الجلوس بين السجدتين، ثم السجدة الثانية، ثم الجلوس للركعة الثانية.`
-      },
-      {
-        title: "الركعة الثانية والتشهد والتسليم",
-        text: `قراءة سورة الفاتحة، ثم ${qiraah2}، ${hasQunut ? "ثم رفع اليدين للقنوت والدعاء قبل الركوع، " : ""}ثم الانحناء للركوع جالساً والاعتدال، ثم السجدة الأولى فالجلوس فالسجدة الثانية، ثم الجلوس لقراءة التشهد («أشهد أن لا إله إلا الله...») ثم التسليم («السلام عليك أيها النبي... السلام علينا... السلام عليكم ورحمة الله وبركاته»).`
-      }
-    ];
-  }
+  const startPosture = seated ? "الجلوس متجهاً للقبلة" : "الوقوف تجاه القبلة";
+  const ruku1 = seated ? "الانحناء للركوع جالساً" : "الركوع";
+  const rise1 = seated ? "الاعتدال جالساً" : "الاعتدال واقفاً";
+  const nextRak = seated ? "الجلوس للركعة الثانية" : "القيام للركعة الثانية";
+  const ruku2 = seated ? "الانحناء للركوع جالساً والاعتدال" : "الركوع والاعتدال";
   return [
     {
       title: "الركعة الأولى",
-      text: `الوقوف تجاه القبلة، تكبيرة الإحرام «الله أكبر»، ثم قراءة سورة الفاتحة، ثم ${qiraah1}، ثم الركوع (سبحان ربي العظيم وبحمده)، ثم الاعتدال واقفاً، ثم السجدة الأولى (سبحان ربي الأعلى وبحمده)، ثم الجلوس بين السجدتين، ثم السجدة الثانية، ثم القيام للركعة الثانية.`
+      text: `${startPosture}، تكبيرة الإحرام «الله أكبر»، ثم قراءة سورة الفاتحة، ثم ${qiraah1}، ثم ${ruku1} (سبحان ربي العظيم وبحمده)، ثم ${rise1}، ثم السجدة الأولى (سبحان ربي الأعلى وبحمده)، ثم الجلوس بين السجدتين، ثم السجدة الثانية، ثم ${nextRak}.`
     },
     {
       title: "الركعة الثانية والتشهد والتسليم",
-      text: `قراءة سورة الفاتحة، ثم ${qiraah2}، ${hasQunut ? "ثم رفع اليدين للقنوت والدعاء قبل الركوع، " : ""}ثم الركوع والاعتدال، ثم السجدة الأولى فالجلوس فالسجدة الثانية، ثم الجلوس لقراءة التشهد («أشهد أن لا إله إلا الله...») ثم التسليم («السلام عليك أيها النبي... السلام علينا... السلام عليكم ورحمة الله وبركاته»).`
+      text: `قراءة سورة الفاتحة، ثم ${qiraah2}، ${hasQunut ? "ثم رفع اليدين للقنوت والدعاء قبل الركوع، " : ""}ثم ${ruku2}، ثم السجدة الأولى فالجلوس فالسجدة الثانية، ثم الجلوس لقراءة التشهد («أشهد أن لا إله إلا الله...») ثم التسليم («السلام عليك أيها النبي... السلام علينا... السلام عليكم ورحمة الله وبركاته»).`
     }
   ];
+}
+
+function spanOffset(startDate, startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) {
+  return spanMs > minSpanMins * 60000
+    ? addMins(startDate, offsetMins)
+    : new Date(Math.min(endMs, startMs + Math.floor(spanMs * ratio)));
+}
+
+function clampWindow(start, end) {
+  return isValidDate(start) && isValidDate(end) && start.getTime() > end.getTime()
+    ? { start: end, end }
+    : { start, end };
 }
 
 function buildPrayerSteps4Rak(loudFirstTwo) {
@@ -303,10 +308,6 @@ function buildCoreWorshipStations({
   const nafilaAsrStart = showAsrFadila
     ? new Date(Math.max(effectiveDayPt.dhuhr.getTime(), addMins(effectiveDayPt.asr, -20).getTime()))
     : new Date(Math.min(addMins(effectiveDayPt.dhuhr, 15).getTime(), effectiveDayPt.sunset.getTime()));
-  const spanOffset = (startDate, startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) =>
-    spanMs > minSpanMins * 60000
-      ? addMins(startDate, offsetMins)
-      : new Date(Math.min(endMs, startMs + Math.floor(spanMs * ratio)));
   const fajrMs = effectiveDayPt.fajr.getTime();
   const sunriseMs = effectiveDayPt.sunrise.getTime();
   const fajrToSunriseMs = Math.max(0, sunriseMs - fajrMs);
@@ -710,12 +711,6 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   if (isMatchedAsEve) {
     return resolveNightSpan();
   }
-  const clampWindow = (start, end) => {
-    if (isValidDate(start) && isValidDate(end) && start.getTime() > end.getTime()) {
-      return { start: end, end };
-    }
-    return { start, end };
-  };
   switch (anchor) {
     case "fajr":
       return clampWindow(addMins(pt.fajr, 14), pt.sunrise);
@@ -1157,42 +1152,19 @@ const DEFAULT_TIMER_FILTERS = Object.freeze({
 });
 
 function isTimerFilterLocked(filters, key) {
-  const f = normalizeTimerFilters(filters);
-  if (key === "obligatory") return true;
-  if (key === "nightPrayer" && f.nawafil) return true;
-  return false;
+  return key === "obligatory" || (key === "nightPrayer" && normalizeTimerFilters(filters).nawafil);
 }
 
 function toggleTimerFilterState(current, key) {
   const f = normalizeTimerFilters(current);
-  if (key === "obligatory") {
-    return f;
-  }
-  if (key === "nightPrayer") {
-    if (f.nawafil) return f;
-    return { ...f, nightPrayer: !f.nightPrayer };
-  }
+  if (key === "obligatory") return f;
+  if (key === "nightPrayer") return f.nawafil ? f : { ...f, nightPrayer: !f.nightPrayer };
   if (key === "nawafil") {
-    if (!f.nawafil) {
-      return {
-        ...f,
-        nightPrayerBeforeNawafil: Boolean(f.nightPrayer),
-        nawafil: true,
-        nightPrayer: true
-      };
-    }
-    return {
-      ...f,
-      nawafil: false,
-      nightPrayer: Boolean(f.nightPrayerBeforeNawafil)
-    };
+    return f.nawafil
+      ? { ...f, nawafil: false, nightPrayer: Boolean(f.nightPrayerBeforeNawafil) }
+      : { ...f, nightPrayerBeforeNawafil: Boolean(f.nightPrayer), nawafil: true, nightPrayer: true };
   }
-  if (key === "taqibat") {
-    return { ...f, taqibat: !f.taqibat };
-  }
-  if (key === "adhkar") {
-    return { ...f, adhkar: !f.adhkar };
-  }
+  if (key === "taqibat" || key === "adhkar") return { ...f, [key]: !f[key] };
   return f;
 }
 
@@ -1212,24 +1184,10 @@ function isTaqibatDeed(deed) {
   if (!deed || typeof deed !== "object") return false;
   const raw = deed.rawItem || deed;
   const cacheKey = raw && typeof raw === "object" ? raw : deed;
-  if (taqibatDeedCache.has(cacheKey)) {
-    return taqibatDeedCache.get(cacheKey);
-  }
-  let result = false;
-  const typeNorm = normArSafe(raw.type || deed.kind || "");
-  if (typeNorm.includes("تعقيب")) {
-    result = true;
-  } else {
-    const titleNorm = raw.title
-      ? getItemNormField(raw, "_normTitle", "title")
-      : normArSafe(deed.name || "");
-    if (titleNorm.includes("تعقيب")) {
-      result = true;
-    } else {
-      const mainNorm = getItemNormField(raw, "_normMain", "main");
-      if (mainNorm.includes("تعقيب")) result = true;
-    }
-  }
+  if (taqibatDeedCache.has(cacheKey)) return taqibatDeedCache.get(cacheKey);
+  const result = normArSafe(raw.type || deed.kind || "").includes("تعقيب")
+    || (raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "")).includes("تعقيب")
+    || getItemNormField(raw, "_normMain", "main").includes("تعقيب");
   taqibatDeedCache.set(cacheKey, result);
   return result;
 }

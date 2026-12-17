@@ -109,10 +109,11 @@ function syncTypographyControlsUI() {
 function applyReaderFontSize(size, persist = false) {
   const clamped = clampReaderFontSize(size);
   state.readerFontSize = clamped;
-  if (typeof document !== "undefined" && document.documentElement) {
-    document.documentElement.style.setProperty("--reader-font-size", `${clamped}px`);
-    document.documentElement.style.setProperty("--app-font-size", `${computeAppFontSizePx(clamped)}px`);
-    document.documentElement.style.setProperty("--ui-font-scale", String(computeUiFontScale(clamped)));
+  const docStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
+  if (docStyle) {
+    docStyle.setProperty("--reader-font-size", `${clamped}px`);
+    docStyle.setProperty("--app-font-size", `${computeAppFontSizePx(clamped)}px`);
+    docStyle.setProperty("--ui-font-scale", String(computeUiFontScale(clamped)));
   }
   if (persist) saveReaderPrefsToStorage();
   syncTypographyControlsUI();
@@ -248,29 +249,25 @@ function readCollectionsFromStorage() {
   let hasStored = false;
   let rawBm;
   let rawCols;
-  try {
-    if (typeof localStorage !== "undefined") {
+  if (typeof localStorage !== "undefined") {
+    try {
       rawBm = localStorage.getItem(BOOKMARKS_KEY);
       if (rawBm !== null) {
         hasStored = true;
         if (rawBm) legacyBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
       }
+    } catch {
+      legacyBookmarks = [];
     }
-  } catch {
-    legacyBookmarks = [];
-  }
-  try {
-    if (typeof localStorage !== "undefined") {
+    try {
       rawCols = localStorage.getItem(COLLECTIONS_KEY);
       if (rawCols !== null) {
         hasStored = true;
         if (rawCols) savedCollections = JSON.parse(rawCols);
       }
+    } catch {
+      savedCollections = null;
     }
-  } catch {
-    savedCollections = null;
-  }
-  if (typeof localStorage !== "undefined") {
     cachedBookmarksRaw = rawBm;
     cachedCollectionsRaw = rawCols;
   }
@@ -441,6 +438,10 @@ function syncActiveReaderSaveIfMatching(canonNum) {
   }
 }
 
+function removeSortedIndices(arr, indices) {
+  for (let i = indices.length - 1; i >= 0; i--) arr.splice(indices[i], 1);
+}
+
 function toggleItemInCollection(colId, itemId, options = {}) {
   reloadCollectionsFromStorage();
   const col = state.collections.find(c => c.id === colId);
@@ -452,9 +453,7 @@ function toggleItemInCollection(colId, itemId, options = {}) {
     col.items.push(num);
     saved = true;
   } else {
-    for (let i = matchingIndices.length - 1; i >= 0; i--) {
-      col.items.splice(matchingIndices[i], 1);
-    }
+    removeSortedIndices(col.items, matchingIndices);
     saved = false;
   }
   saveCollectionsStore();
@@ -482,9 +481,7 @@ function setItemMembershipInCollections(colIds, itemId, present, options = {}) {
         updatedCount++;
       }
     } else if (matchingIndices.length > 0) {
-      for (let i = matchingIndices.length - 1; i >= 0; i--) {
-        col.items.splice(matchingIndices[i], 1);
-      }
+      removeSortedIndices(col.items, matchingIndices);
       updatedCount++;
     }
   }
@@ -580,14 +577,15 @@ function recordReadingProgress(itemId, ratio, textLength, nowMs = Date.now()) {
   const clamped = Math.max(0, Math.min(1, Number(ratio)));
   if (!Number.isFinite(clamped)) return false;
   state.readingProgress = readReadingProgressFromStorage();
+  const key = String(num);
   if (clamped < 0.02) {
-    if (state.readingProgress[String(num)]) {
-      delete state.readingProgress[String(num)];
+    if (state.readingProgress[key]) {
+      delete state.readingProgress[key];
       saveReadingProgressStore();
     }
     return false;
   }
-  state.readingProgress[String(num)] = {
+  state.readingProgress[key] = {
     ratio: Math.round(clamped * 1000) / 1000,
     updatedAt: nowMs
   };

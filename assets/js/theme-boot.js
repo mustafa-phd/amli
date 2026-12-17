@@ -27,7 +27,7 @@
       }
     } else if (ls) {
       const lf = ls.getItem("mafatih_reader_font_size");
-      if (lf !== null && lf !== "") fs = clamp(Number(lf));
+      if (lf !== null && lf !== "") fs = clamp(lf);
     }
   } catch {}
   const useSepiaSurface = isAmlRoute && sepia;
@@ -47,9 +47,8 @@
     setTimeout(() => { r.removeAttribute("data-booting"); }, 400);
   }
   try {
-    const p = typeof location !== "undefined" && location.pathname ? location.pathname : "";
     if (
-      (p.endsWith("/aml") || p.endsWith("/aml.html") || p.endsWith("/aml/")) &&
+      isAmlRoute &&
       typeof fetch === "function" &&
       typeof URLSearchParams === "function"
     ) {
@@ -64,7 +63,7 @@
         window.__amlDeedPrefetch = { id, promise, controller: ctrl };
       }
     } else if (
-      (p.endsWith("/library") || p.endsWith("/library.html") || p.endsWith("/library/")) &&
+      (pathname.endsWith("/library") || pathname.endsWith("/library.html") || pathname.endsWith("/library/")) &&
       ls &&
       document.head &&
       ls.getItem("mafatih_catalog_idb_warm_v1") !== "1"
