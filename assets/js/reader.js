@@ -37,7 +37,7 @@ function syncDisclosureTrigger(el, options = {}) {
   }
   return active;
 }
-import * as StateMod from "./state.js";
+import * as TasbihStateMod from "./tasbih-state.js";
 import {
   $,
   $$,
@@ -60,8 +60,8 @@ import {
   prefersReducedMotion
 } from "./state.js";
 
-const DEED_TASBIH_PRESETS = StateMod.DEED_TASBIH_PRESETS || {};
-const TASBIH_PRESETS = StateMod.TASBIH_PRESETS || {};
+const DEED_TASBIH_PRESETS = TasbihStateMod.DEED_TASBIH_PRESETS || {};
+const TASBIH_PRESETS = TasbihStateMod.TASBIH_PRESETS || {};
 
 const { itemDetailCache } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);

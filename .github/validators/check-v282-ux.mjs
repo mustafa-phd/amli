@@ -2,15 +2,15 @@ import { assertCoreAssetBudgets, runCli, readText, createAssert } from "./lib/lo
 import { createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
+import { state } from "../../assets/js/state.js";
 import {
-  state,
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,
   normalizeTasbihState,
   readTasbihStateFromStorage
-} from "../../assets/js/state.js";
+} from "../../assets/js/tasbih-state.js";
 import {
   openTasbihModal,
   closeTasbihModal,

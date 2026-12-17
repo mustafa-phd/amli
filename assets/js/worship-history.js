@@ -9,7 +9,6 @@ import {
   WORSHIP_HISTORY_MAX_DAYS,
   EXCUSED_PAUSE_ACTIVE_KEY,
   OBLIGATORY_PRAYER_IDS,
-  normalizeQadaLedger,
   notifyBackupDataChanged,
   readExcusedPauseActive,
   saveExcusedPauseActive,
@@ -18,10 +17,10 @@ import {
   safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,
-  flushTasbihStateSave,
   isSafeObjectKey,
   toPlainObject
 } from "./state.js";
+import { normalizeQadaLedger } from "./qada-state.js";
 
 const isObligatoryFastingHijriDate = dateKeyOrObj => {
   if (typeof StateMod.isObligatoryFastingHijriDate === "function") {
@@ -422,7 +421,7 @@ function flushWorshipHistorySave(now) {
 }
 
 function flushPendingTasbihPersistence(now) {
-  const flushedTasbih = flushTasbihStateSave();
+  const flushedTasbih = Boolean(coreHooks.flushTasbihStateSave?.());
   const flushedHistory = flushWorshipHistorySave(now);
   return flushedTasbih || flushedHistory;
 }

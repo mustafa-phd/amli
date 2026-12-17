@@ -47,12 +47,12 @@ import {
   openMonthlyTimetableModal,
   loadAlertSyncModule,
   syncLocationUI,
-  renderTrackerChecklist
+  renderTrackerChecklist,
+  getItemProgress,
+  normArSearch
 } from "../core-app.js";
 
 import "../catalog-store.js";
-import { getItemProgress } from "../worship-history.js";
-import { normArSearch } from "../search-helpers.js";
 import {
   worshipCache,
   isWorshipCacheValid,
@@ -61,21 +61,28 @@ import {
 } from "../worship-engine.js";
 
 const FALLBACK_AUTO_SYNC_ALERT_SET = new Set(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
-const FALLBACK_DEDICATED_TASBIH_IDS = new Set([145, 147, 184, 188, 197, 413, 415, 419, 422, 427, 429, 434, 436, 467]);
+const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
+  145: "ramadan_sahar",
+  147: "ramadan_tasbihat10",
+  184: "dhulhijjah_tahlil10",
+  188: "arafah_tasbihat",
+  197: "safar_dua10",
+  413: "zahra",
+  415: "takbirat3",
+  419: "tasbihat4",
+  422: "tawhid12",
+  427: "qadr76",
+  429: "basmala_hawqala7",
+  434: "salawat_subh100",
+  436: "shukr100",
+  467: "istighfar400"
+});
 function getDedicatedTasbihPresetId(item) {
-  if (typeof StateMod.getDedicatedTasbihPresetId === "function") {
-    return StateMod.getDedicatedTasbihPresetId(item);
-  }
   if (!item || item.id == null) return null;
   const numId = Number(item.id);
-  const dedicatedIds = StateMod.DEDICATED_TASBIH_DEED_IDS || FALLBACK_DEDICATED_TASBIH_IDS;
-  if (!dedicatedIds.has(numId) && String(item.type || "").trim() !== "تسبيحات وتهليلات واستغفار") return null;
-  const map = StateMod.DEED_TASBIH_PRESETS || {};
-  const presets = StateMod.TASBIH_PRESETS || {};
-  const list = map[numId];
-  if (!Array.isArray(list) || list.length !== 1) return null;
-  const pid = list[0];
-  return typeof pid === "string" && Object.hasOwn(presets, pid) ? pid : null;
+  return Object.hasOwn(DEDICATED_TASBIH_DEED_PRESET_MAP, numId)
+    ? DEDICATED_TASBIH_DEED_PRESET_MAP[numId]
+    : null;
 }
 
 function openTimesDeed(rawItem, { triggerEl = null } = {}) {

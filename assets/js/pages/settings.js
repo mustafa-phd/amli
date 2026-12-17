@@ -7,7 +7,6 @@ import {
   READER_FONT_STEP,
   READER_LINE_HEIGHT_DEFAULT,
   QADA_LEDGER_KEY,
-  normalizeQadaLedger,
   readLocalStorageJson,
   writeLocalStorageJson,
   isOfflineNow,
@@ -15,17 +14,22 @@ import {
   state,
   announceStatus,
   formatArCount,
-  setTasbihHaptic,
-  setTasbihSound,
-  setTasbihFullAreaTap,
   prefersReducedMotion
 } from "../state.js";
+import { normalizeQadaLedger } from "../qada-state.js";
+import {
+  loadTasbihState,
+  setTasbihHaptic,
+  setTasbihSound,
+  setTasbihFullAreaTap
+} from "../tasbih-state.js";
 import {
   bootPage,
   toast,
   applyTheme,
   applyContrast,
   applyReaderPrefs,
+  bindModalWarmup,
   openBackupModal,
   openLocationModal,
   openCalcSettingsModal,
@@ -79,6 +83,9 @@ const settingsCalcMethodRowEl = bindEl("#settingsCalcMethodRow", "onclick", e =>
   if (e.target?.closest?.("#settingsOpenCalcBtn")) return;
   openCalcSettingsModal(settingsOpenCalcBtnEl || settingsCalcMethodRowEl);
 });
+bindModalWarmup(settingsOpenLocationBtnEl, "location");
+bindModalWarmup(settingsOpenCalcBtnEl, "calc");
+bindModalWarmup(settingsCalcMethodRowEl, "calc");
 
 const cardHighlightTimers = new Map();
 function focusSettingsCard(selector, hash, statusMessage, { updateHash = false } = {}) {
@@ -148,6 +155,7 @@ bindEl("#settingsTashkeelToggle", "onchange", e => {
   announceStatus(on ? "تم تفعيل عرض التشكيل والحركات" : "تم إخفاء التشكيل والحركات");
 });
 function syncSettingsTasbihControls() {
+  loadTasbihState();
   const hapticEl = $("#settingsTasbihHapticToggle");
   const soundEl = $("#settingsTasbihSoundToggle");
   const fullTapEl = $("#settingsTasbihFullTapToggle");

@@ -163,21 +163,25 @@ export async function validatePerfBatch4a() {
     "core-app.js cross-tab storage sync must refresh state.manifestHashes on mafatih_manifest_hashes_v1 updates"
   );
 
-  // 5. Route-specific data JSON preloads, clean cold bundle fetch, & pass-1 layout shells (0881f6d6 / dadeacef)
+  // 5. Route-specific data JSON preloads (cold-only via theme-boot.js), clean cold bundle fetch, & pass-1 layout shells
   const amlHtml = readText("aml.html");
-  assert(
-    indexHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_home_index.json">') &&
-    indexHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/calendar_schedule.json">') &&
-    indexHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/hijri_day_buckets.json">'),
-    "index.html must preload mafatih_home_index.json, calendar_schedule.json, and hijri_day_buckets.json with as='fetch' crossorigin='anonymous'"
-  );
-  assert(
-    calendarHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">') &&
-    !calendarHtml.includes("calendar_schedule.json") &&
-    !calendarHtml.includes("hijri_day_buckets.json"),
-    "calendar.html must preload only mafatih_index.json (not calendar_schedule.json or hijri_day_buckets.json)"
-  );
   const themeBootJs = readText("assets/js/theme-boot.js");
+  assert(
+    !indexHtml.includes('rel="preload" as="fetch"') &&
+    themeBootJs.includes("mafatih_catalog_idb_warm_home_v1") &&
+    themeBootJs.includes("./data/mafatih_home_index.json") &&
+    themeBootJs.includes("./data/calendar_schedule.json") &&
+    themeBootJs.includes("./data/hijri_day_buckets.json"),
+    "index.html must delegate home JSON preloads to theme-boot.js gated on mafatih_catalog_idb_warm_home_v1"
+  );
+  assert(
+    !calendarHtml.includes('rel="preload" as="fetch"') &&
+    !calendarHtml.includes("calendar_schedule.json") &&
+    !calendarHtml.includes("hijri_day_buckets.json") &&
+    themeBootJs.includes("mafatih_catalog_idb_warm_full_v1") &&
+    themeBootJs.includes("./data/mafatih_index.json"),
+    "calendar.html must delegate mafatih_index.json preload to theme-boot.js gated on mafatih_catalog_idb_warm_full_v1"
+  );
   const amlJs = readText("assets/js/pages/aml.js");
   assert(
     !amlHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">') &&

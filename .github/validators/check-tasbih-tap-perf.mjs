@@ -6,9 +6,9 @@ import {
   state,
   coreHooks,
   WORSHIP_HISTORY_KEY,
-  TASBIH_STATE_KEY,
-  TASBIH_PRESET_ORDER
+  TASBIH_STATE_KEY
 } from "../../assets/js/state.js";
+import { TASBIH_PRESET_ORDER } from "../../assets/js/tasbih-state.js";
 import {
   addHijriDays,
   getHijriDateKey,

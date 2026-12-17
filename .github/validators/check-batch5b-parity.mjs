@@ -57,9 +57,10 @@ export async function validateBatch5bParity() {
   );
 
   // 2. Custom adhkar library & Web Audio tasbih ticks
+  const tasbihStateJs = readText("assets/js/tasbih-state.js");
   assert(
-    stateJs.includes("customPresets") && stateJs.includes("customLabel") && stateJs.includes("playTasbihSound"),
-    "state.js must support customPresets, customLabel, and Web Audio playTasbihSound"
+    tasbihStateJs.includes("customPresets") && tasbihStateJs.includes("customLabel") && tasbihStateJs.includes("playTasbihSound"),
+    "tasbih-state.js must support customPresets, customLabel, and Web Audio playTasbihSound"
   );
   assert(
     settingsHtml.includes('id="settingsTasbihSoundToggle"') &&

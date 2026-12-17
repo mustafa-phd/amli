@@ -25,12 +25,39 @@ import {
   isReferenceNote,
   getAccordionItems,
   getItemAccordionCount,
-  buildTasbihLaunchButtonsHtml,
   syncProgressViews,
   openTasbihInTracker,
   openItemReader,
   closeDlgSourcePopover
 } from "./core-app.js";
+
+const STATION_TASBIH_LAUNCH_PRESETS = Object.freeze({
+  subh: ["zahra"],
+  dhuhr: ["zahra"],
+  asr: ["zahra"],
+  maghrib: ["zahra"],
+  isha: ["zahra"],
+  nafila_asr: ["istighfar70"],
+  layl: ["istighfar70", "afw300", "zahra"]
+});
+
+const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
+  zahra: "بدء تسبيح الزهراء",
+  istighfar70: "بدء الاستغفار 70 مرة",
+  afw300: "بدء «العفو» 300 مرة"
+});
+
+function buildTasbihLaunchButtonsHtml(stationId) {
+  const presetIds = typeof stationId === "string" && Object.hasOwn(STATION_TASBIH_LAUNCH_PRESETS, stationId)
+    ? STATION_TASBIH_LAUNCH_PRESETS[stationId]
+    : null;
+  if (!presetIds || !presetIds.length) return "";
+  return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
+    const label = STATION_TASBIH_LAUNCH_LABELS[pid];
+    if (!label) return "";
+    return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${pid}" aria-label="${label}">${ic("tasbih", "s16")}<span>${label}</span></button>`;
+  }).join("") + `</div>`;
+}
 
 function announceCompletionToggle(title, done) {
   const msg = done ? `تم إتمام «${title}»` : `تم إلغاء إتمام «${title}»`;
