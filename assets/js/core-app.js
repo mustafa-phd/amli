@@ -139,12 +139,12 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=282";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=282";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=282";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=282";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=282";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=282";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=283";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=283";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=283";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=283";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=283";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=283";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -702,11 +702,6 @@ function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = nul
     return `<span class="prog-badge partial">${prog.steps.length}/${totalSteps}</span>`;
   }
   return "";
-}
-
-function getCompletionAriaLabel(name, done, visibleLabel = "") {
-  const action = done ? `إلغاء إكمال «${name}»` : `تحديد «${name}» كمكتمل`;
-  return buildAccessibleButtonLabel(visibleLabel, action);
 }
 
 function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
@@ -1281,7 +1276,6 @@ const hasValidArabicString = text => typeof text === "string" && ARABIC_LETTER_R
 const hasArabicText = it => Boolean(it && hasValidArabicString(it.arabic_text));
 const getCanonicalShelf = _chf("getCanonicalShelf", _fbCanonicalShelf);
 const isOtherDeedsItem = _chf("isOtherDeedsItem", () => false);
-const getTemporalBadgeLabel = _chf("getTemporalBadgeLabel", () => "");
 
 /* Calc Settings */
 function resetCalcHubGuard() {
@@ -2212,7 +2206,7 @@ Object.assign(coreHooks, {
   applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, closeHeaderPopovers,
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
   getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, fetchItemDetailFromNetwork,
-  isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText, shouldIncludeWuduForItem,
+  isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,
   getAccordionItems, setBackgroundInert, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
   ensureTasbihCss, openTasbihModal, ensureCitationsLoaded, dismissToast, addHijriDays,
   addHijriDateKeyDays, parseHijriDateKey, formatHijriDateAr, hijriToGregorian, isLegacyGregorianDateKey,
@@ -2251,11 +2245,11 @@ export {
   addHijriDays, addHijriDateKeyDays, formatHijriDateAr, hijriToGregorian, getHijriDateKey, normalizeHijriOffset,
   openHijriAdjustModal, setHijriOffset, computeAutoHijriDate, getIslamicDayContext, getIslamicDayKey,
   getActiveTimeZone, syncHijriRollover, getItemProgress, toggleItemCompleteAll, renderProgressBadgeHtml,
-  getCompletionAriaLabel, buildAccessibleButtonLabel, fmtTime, fmtCountdown, normAr, normArSearch,
+  buildAccessibleButtonLabel, fmtTime, fmtCountdown, normAr, normArSearch,
   getItemTemporalCategory, getItemTemporalLabel, getItemSearchFields, computeItemSearchFields, scheduleIdleWork,
   precomputeNormFields, precomputeSearchFields, matchesAllTokens, titleMatchRank, debounce, escapeHtml,
   isPublishablePractice, isReferenceNote, isPendingTextPractice, isDiscoverableEntry, resolveCanonicalItem,
-  setStepChecked, getTemporalBadgeLabel, comparePendingOrder, hasValidArabicString, hasArabicText,
+  setStepChecked, comparePendingOrder, hasValidArabicString, hasArabicText,
   CANONICAL_SHELF_ORDER, getCanonicalShelf, isOtherDeedsItem, shouldIncludeWuduForStation, getAccordionItems,
   getItemAccordionCount, syncProgressViews, fmtTimeWithSeconds, isAnyOverlayOpen, showModal,
   closeModal, resetSharedModalState, openItemModal, openItemReader, getRequestedDeedIdFromUrl,

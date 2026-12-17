@@ -51,8 +51,6 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 .reader-tasbih-fab-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
 /* Deed-required Tasbih Launcher Bar */
 .reader-tasbih-launch-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,var(--c-outline-variant)))}
-.reader-tasbih-launch-head{display:inline-flex;align-items:center;gap:6px;font:700 0.7813rem/1.45 var(--f);color:var(--c-primary)}
-.reader-tasbih-launch-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .reader-tasbih-launch-btn{min-height:44px;padding:0 14px;font:600 0.75rem/1.4 var(--f);white-space:nowrap}
 
 @media (min-width:840px){

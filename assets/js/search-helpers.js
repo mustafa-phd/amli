@@ -66,15 +66,6 @@ function isOtherDeedsItem(it) {
 }
 
 const RECURRENCE_AR = { daily: "يومي", weekly: "أسبوعي", monthly: "شهري", annual: "سنوي" };
-const TEMPORAL_PREFIXES = ["يومي", "أسبوعي", "شهري", "سنوي"];
-
-function getTemporalBadgeLabel(it) {
-  if (!it || isOtherDeedsItem(it)) return "";
-  const rec = it.execution_window?.recurrence;
-  if (RECURRENCE_AR[rec]) return RECURRENCE_AR[rec];
-  const t = typeof it.temporal === "string" ? it.temporal.trim() : "";
-  return TEMPORAL_PREFIXES.find(p => t.startsWith(p)) || "";
-}
 
 function normArSearch(s) {
   return finalizeArSearch(normAr(s));
@@ -213,7 +204,6 @@ Object.assign(coreHooks, {
   isPendingTextPractice,
   isDiscoverableEntry,
   isOtherDeedsItem,
-  getTemporalBadgeLabel,
   normArSearch,
   getItemTemporalCategory,
   getItemTemporalLabel,

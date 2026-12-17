@@ -59,6 +59,7 @@ import { validateV277Ux } from "./check-v277-ux.mjs";
 import { validateV280Ux } from "./check-v280-ux.mjs";
 import { validateV281Ux } from "./check-v281-ux.mjs";
 import { validateV282Ux } from "./check-v282-ux.mjs";
+import { validateV283Ux } from "./check-v283-ux.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -119,7 +120,8 @@ const VALIDATORS = [
   { id: "v277-ux", fn: validateV277Ux },
   { id: "v280-ux", fn: validateV280Ux },
   { id: "v281-ux", fn: validateV281Ux },
-  { id: "v282-ux", fn: validateV282Ux }
+  { id: "v282-ux", fn: validateV282Ux },
+  { id: "v283-ux", fn: validateV283Ux }
 ];
 
 function parseOnlyArg(argv) {
