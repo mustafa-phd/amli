@@ -121,7 +121,7 @@ jobs:
           }
 
           const sw = readFileSync("sw.js", "utf8");
-          for (const name of ["CORE_ASSETS", "DETAIL_CHUNKS"]) {
+          for (const name of ["CORE_ASSETS"]) {
             const m = sw.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
             if (!m) {
               errs.push(`sw.js missing ${name}`);

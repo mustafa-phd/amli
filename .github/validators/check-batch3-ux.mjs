@@ -33,6 +33,7 @@ export async function validateBatch3Ux(datasets) {
   const backupJs = readText("assets/js/backup.js");
   const baseCss = readText("assets/css/base.css");
   const overlaysCss = readText("assets/css/overlays.css");
+  const deedSharedCss = readText("assets/css/deed-shared.css");
   const timesCss = readText("assets/css/times.css");
   const trackerCss = readText("assets/css/tracker.css");
   const calendarCss = readText("assets/css/calendar.css");
@@ -51,8 +52,8 @@ export async function validateBatch3Ux(datasets) {
     "times.js openHeroEntry must open station modal with { previewMode: false }"
   );
   assert(
-    /\.acc-check:disabled,\s*\.acc-check\[aria-disabled="true"\]\{/.test(overlaysCss),
-    "overlays.css must style disabled .acc-check controls"
+    /\.acc-check:disabled,\s*\.acc-check\[aria-disabled="true"\]\{/.test(deedSharedCss),
+    "deed-shared.css must style disabled .acc-check controls"
   );
 
   // 2. Tasbih reset undo, active preset guard, modal controls, toast null-guard, and Reader lifecycle

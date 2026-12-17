@@ -89,6 +89,7 @@ export async function validatePerfBatch4b() {
   const coreJs = readCached("assets/js/core-app.js");
   const baseCss = readCached("assets/css/base.css");
   const overlaysCss = readCached("assets/css/overlays.css");
+  const deedSharedCss = readCached("assets/css/deed-shared.css");
 
   const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const expectedQuery = cacheMatch ? `?v=${cacheMatch[1]}` : "";
@@ -127,9 +128,13 @@ export async function validatePerfBatch4b() {
   const baseCssBytes = Buffer.byteLength(baseCss, "utf8");
   const baseCssGzip = gzipSync(Buffer.from(baseCss, "utf8"), { level: 9 }).length;
   const overlaysCssBytes = Buffer.byteLength(overlaysCss, "utf8");
+  const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
   assert(baseCssBytes < 45000, `assets/css/base.css raw size (${baseCssBytes} B) must stay below 45,000 B`);
   assert(baseCssGzip < 8500, `assets/css/base.css gzip-9 size (${baseCssGzip} B) must stay below 8,500 B`);
-  assert(overlaysCssBytes > 40000, `assets/css/overlays.css (${overlaysCssBytes} B) must contain extracted modal/overlay rules`);
+  assert(
+    overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000,
+    `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`
+  );
   assert(baseCss.includes(".tasbih-fab{") && baseCss.includes(".tasbih-tap-btn{"), "base.css must retain .tasbih-* rules for inline tracker workspace and FAB");
   assert(!baseCss.includes(".modal-root{") && overlaysCss.includes(".modal-root{"), "modal-root rules must live in overlays.css, not base.css");
   assert(
@@ -150,6 +155,9 @@ export async function validatePerfBatch4b() {
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readCached(html);
     assert(!htmlSrc.includes("overlays.css"), `${html} must not include render-blocking overlays.css link`);
+    if (html !== "aml.html") {
+      assert(!htmlSrc.includes("deed-shared.css"), `${html} must not include render-blocking deed-shared.css link`);
+    }
     const graph = computeTransitiveStaticGraph(entry, readCached);
     const expectedHrefs = new Set(
       Array.from(graph, rel => (rel === entry ? `./${rel}${expectedQuery}` : `./${rel}`))

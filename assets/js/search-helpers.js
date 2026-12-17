@@ -243,8 +243,6 @@ export {
   isOtherDeedsItem,
   getTemporalBadgeLabel,
   normArSearch,
-  finalizeArSearch,
-  getNormalizedShelf,
   getItemTemporalCategory,
   getItemTemporalLabel,
   getItemSearchFields,

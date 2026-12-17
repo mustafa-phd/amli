@@ -12,6 +12,7 @@
  *     and use global focus-ring tokens on :focus-visible.
  */
 import { runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
+import { extractCssRules } from "./lib/css-rules.mjs";
 
 function parseHexColor(hex) {
   const clean = hex.trim().replace(/^#/, "");
@@ -51,51 +52,6 @@ function extractVar(block, varName) {
   const re = new RegExp(`${varName}\\s*:\\s*(#[0-9a-fA-F]{6})\\b`);
   const m = block.match(re);
   return m ? m[1] : null;
-}
-
-function stripCssComments(css) {
-  return css.replace(/\/\*[\s\S]*?\*\//g, "");
-}
-
-function extractCssRules(css) {
-  const clean = stripCssComments(css);
-  const rules = [];
-  let i = 0;
-  const len = clean.length;
-
-  function scanBlock(endIdx) {
-    while (i < endIdx) {
-      while (i < endIdx && /\s/.test(clean[i])) i++;
-      if (i >= endIdx) break;
-      const start = i;
-      while (i < endIdx && clean[i] !== "{" && clean[i] !== "}") i++;
-      if (i >= endIdx || clean[i] === "}") {
-        i++;
-        continue;
-      }
-      const selector = clean.slice(start, i).trim();
-      i++; // skip '{'
-      let depth = 1;
-      const bodyStart = i;
-      while (i < endIdx && depth > 0) {
-        if (clean[i] === "{") depth++;
-        else if (clean[i] === "}") depth--;
-        i++;
-      }
-      const bodyEnd = i - 1;
-      if (selector.startsWith("@media") || selector.startsWith("@supports")) {
-        const saved = i;
-        i = bodyStart;
-        scanBlock(bodyEnd);
-        i = saved;
-      } else if (!selector.startsWith("@")) {
-        rules.push({ selector, body: clean.slice(bodyStart, bodyEnd) });
-      }
-    }
-  }
-
-  scanBlock(len);
-  return rules;
 }
 
 function isFormControlSelector(selector) {

@@ -15,6 +15,7 @@
  *     single-column with `.w-card-top { flex-wrap: nowrap }`.
  */
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { extractCssRules } from "./lib/css-rules.mjs";
 
 const SCANNED_CSS_FILES = [
   "assets/css/base.css",
@@ -26,62 +27,11 @@ const SCANNED_CSS_FILES = [
   "assets/css/library.css",
   "assets/css/verify-badge.css",
   "assets/css/tasbih-shared.css",
-  "assets/css/alert-card-shared.css"
+  "assets/css/alert-card-shared.css",
+  "assets/css/deed-shared.css"
 ];
 
-function stripComments(css) {
-  return css.replace(/\/\*[\s\S]*?\*\//g, "");
-}
-
-function extractNonPrintRules(css) {
-  const clean = stripComments(css);
-  const rules = [];
-  let i = 0;
-  const len = clean.length;
-
-  function scanBlock(endIdx) {
-    while (i < endIdx) {
-      while (i < endIdx && /\s/.test(clean[i])) i++;
-      if (i >= endIdx) break;
-      const start = i;
-      while (i < endIdx && clean[i] !== "{" && clean[i] !== "}") i++;
-      if (i >= endIdx || clean[i] === "}") {
-        i++;
-        continue;
-      }
-      const selector = clean.slice(start, i).trim();
-      i++;
-      let depth = 1;
-      const bodyStart = i;
-      while (i < endIdx && depth > 0) {
-        if (clean[i] === "{") depth++;
-        else if (clean[i] === "}") depth--;
-        i++;
-      }
-      const bodyEnd = i - 1;
-      if (/^@media\b/i.test(selector)) {
-        // Exclude @media print and @media (forced-colors:active)
-        if (/\bprint\b/i.test(selector) || /forced-colors\s*:\s*active/i.test(selector)) {
-          continue;
-        }
-        const saved = i;
-        i = bodyStart;
-        scanBlock(bodyEnd);
-        i = saved;
-      } else if (/^@supports\b/i.test(selector)) {
-        const saved = i;
-        i = bodyStart;
-        scanBlock(bodyEnd);
-        i = saved;
-      } else if (!selector.startsWith("@")) {
-        rules.push({ selector, body: clean.slice(bodyStart, bodyEnd) });
-      }
-    }
-  }
-
-  scanBlock(len);
-  return rules;
-}
+const SKIP_NON_SCREEN_MEDIA = selector => /\bprint\b/i.test(selector) || /forced-colors\s*:\s*active/i.test(selector);
 
 const BORDER_PROPS = new Set([
   "border",
@@ -122,7 +72,7 @@ export function validateHighContrastBorders() {
   let checkedDecls = 0;
   for (const rel of SCANNED_CSS_FILES) {
     const css = rel === "assets/css/base.css" ? baseCss : rel === "assets/css/times.css" ? timesCss : readText(rel);
-    const rules = extractNonPrintRules(css);
+    const rules = extractCssRules(css, { skipMedia: SKIP_NON_SCREEN_MEDIA });
 
     assert(
       css.includes('html[data-contrast="high"]') && css.includes("inset 0 0 0"),

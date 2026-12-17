@@ -133,11 +133,12 @@ function applyContrast(mode, persist = true) {
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem(CONTRAST_KEY), false);
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=250";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=250";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=250";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=250";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=250";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=251";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=251";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=251";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=251";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=251";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=251";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -153,7 +154,7 @@ function loadStylesheetOnce(href, sel, key) {
     if (!ex) document.head.appendChild(lk);
   });
 }
-function _mkCss(href, sel, key = "") {
+function _mkCss(href, sel = `link[href^="${href.split("?")[0]}"]`, key = "") {
   let p = null;
   const fn = () => {
     if (fn._ok) return Promise.resolve(true);
@@ -164,10 +165,11 @@ function _mkCss(href, sel, key = "") {
   return fn;
 }
 const _overlaysCss = _mkCss(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss");
-const ensureTasbihCss = _mkCss(TASBIH_SHARED_CSS_HREF, 'link[href^="./assets/css/tasbih-shared.css"]');
-const ensureVerifyBadgeCss = _mkCss(VERIFY_BADGE_CSS_HREF, 'link[href^="./assets/css/verify-badge.css"]');
-const ensureAlertCardCss = _mkCss(ALERT_CARD_SHARED_CSS_HREF, 'link[href^="./assets/css/alert-card-shared.css"]');
-const ensureTypographyControlsCss = _mkCss(TYPOGRAPHY_CONTROLS_CSS_HREF, 'link[href^="./assets/css/typography-controls.css"]');
+const ensureTasbihCss = _mkCss(TASBIH_SHARED_CSS_HREF);
+const ensureVerifyBadgeCss = _mkCss(VERIFY_BADGE_CSS_HREF);
+const ensureAlertCardCss = _mkCss(ALERT_CARD_SHARED_CSS_HREF);
+const ensureTypographyControlsCss = _mkCss(TYPOGRAPHY_CONTROLS_CSS_HREF);
+const ensureDeedSharedCss = _mkCss(DEED_SHARED_CSS_HREF);
 function ensureOverlaysCss() { return _overlaysCss(); }
 function runWithOverlaysCss(fn, extra) {
   if ((_overlaysCss._ok && (!extra || extra._ok)) || !canLoadStylesheets()) fn();
@@ -1625,7 +1627,7 @@ function showModal(triggerEl, options = {}) {
     if (root) root.hidden = false;
     const focusTarget = $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog");
     if (focusTarget) focusTarget.focus();
-  });
+  }, options.extraCss);
 }
 
 function cancelModalRequest() {
@@ -2220,7 +2222,7 @@ const fetchItemDetail = _lazyCall(loadOfflineDetailsModule, "fetchItemDetail");
 const renderProvenanceHtml = (it, opts = {}) => lazyHooks.renderProvenanceHtml ? lazyHooks.renderProvenanceHtml(it, opts) : "";
 const renderActSourcePopoverHtml = (e, opts = {}) => lazyHooks.renderActSourcePopoverHtml ? lazyHooks.renderActSourcePopoverHtml(e, opts) : "";
 const closeDlgSourcePopover = (r = false) => lazyHooks.closeDlgSourcePopover?.(r);
-const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), loadDeedModalModule(), ensureOverlaysCss(), ensureVerifyBadgeCss()]).then(([m]) => m.toggleDlgSourcePopover());
+const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), loadDeedModalModule(), ensureOverlaysCss(), ensureVerifyBadgeCss(), ensureDeedSharedCss()]).then(([m]) => m.toggleDlgSourcePopover());
 const ensureCitationsLoaded = (opts = {}) => Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]).then(([m]) => m.ensureCitationsLoaded(opts));
 let _citiesPrefetch = null;
 function prefetchCitiesJson() {
@@ -2302,7 +2304,6 @@ async function openItemReader(it, opts = {}) {
 const syncReaderSaveButton = _lh("syncReaderSaveButton");
 const closeReaderGuideSheet = (r = true) => lazyHooks.closeReaderGuideSheet?.(r);
 const closeReaderCollectionSheet = (r = true) => lazyHooks.closeReaderCollectionSheet?.(r);
-const closeReader = (o = {}) => lazyHooks.closeReader?.(o);
 const syncReciteDockUI = _lh("syncReciteDockUI");
 const acquireReaderWakeLock = _lh("acquireReaderWakeLock");
 const releaseReaderWakeLock = _lh("releaseReaderWakeLock");
@@ -2332,7 +2333,7 @@ Object.assign(coreHooks, {
   getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, fetchItemDetailFromNetwork,
   isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText, shouldIncludeWuduForItem,
   getAccordionItems, setBackgroundInert, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
-  ensureTasbihCss, openTasbihModal, loadTasbihModalModule, ensureCitationsLoaded, dismissToast, addHijriDays,
+  ensureTasbihCss, openTasbihModal, ensureCitationsLoaded, dismissToast, addHijriDays,
   addHijriDateKeyDays, parseHijriDateKey, formatHijriDateAr, hijriToGregorian, isLegacyGregorianDateKey,
   isValidHijriDateKey, isValidDateObj, resolveHijriDate, buildAccessibleButtonLabel, getIslamicDayKey,
   syncProgressViews, applyTheme, applyContrast, syncAlertPrefsUI, readCalcSettings, clampReaderFontSize,
@@ -2398,6 +2399,6 @@ export {
   flushPendingTasbihPersistence, pruneWorshipHistory, saveWorshipHistory, loadWorshipHistory, computeWorshipStreaks,
   resetWorshipHistory, syncStationToWorshipHistory, captureObservedStorageSnapshot, handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible, ensureOverlaysCss, ensureVerifyBadgeCss, ensureAlertCardCss,
-  ensureTypographyControlsCss, bindModalWarmup
+  ensureTypographyControlsCss, ensureDeedSharedCss, bindModalWarmup
 };
 

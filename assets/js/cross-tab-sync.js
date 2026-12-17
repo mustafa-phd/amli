@@ -13,7 +13,8 @@ import {
   loadAlertPrefs,
   normalizeAlertPrefs,
   loadTasbihState,
-  loadTimerFilters
+  loadTimerFilters,
+  getFreshCoreStations
 } from "./state.js";
 import {
   SYNCED_STORAGE_KEY_DOMAINS,
@@ -241,17 +242,7 @@ function applyCrossTabUiRefresh(flags, domains) {
       if (scheduleAlert) {
         let coreStations = [];
         if (prefs.enabled !== false) {
-          const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function"
-            ? coreHooks.isWorshipCacheValid(now)
-            : false;
-          let stations = cacheFresh ? (state.stations || []) : [];
-          if (!stations.length && typeof coreHooks.buildWorshipStations === "function") {
-            stations = coreHooks.buildWorshipStations(now) || [];
-          }
-          if (!stations.length && typeof coreHooks.isWorshipCacheValid !== "function") {
-            stations = state.stations || [];
-          }
-          coreStations = stations.filter(s => s && s.isCore);
+          coreStations = getFreshCoreStations(now);
         }
         scheduleAlert(now, coreStations);
       }

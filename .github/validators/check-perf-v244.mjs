@@ -17,15 +17,17 @@ export async function validatePerfV244() {
     coreJs.includes("const ensureAlertCardCss =") &&
     coreJs.includes("const ensureTypographyControlsCss =") &&
     coreJs.includes("const ensureVerifyBadgeCss =") &&
-    coreJs.includes("const ensureTasbihCss ="),
-    "core-app.js must define memoized ensureOverlaysCss, ensureAlertCardCss, ensureTypographyControlsCss, ensureVerifyBadgeCss, and ensureTasbihCss"
+    coreJs.includes("const ensureTasbihCss =") &&
+    coreJs.includes("const ensureDeedSharedCss ="),
+    "core-app.js must define memoized ensureOverlaysCss, ensureAlertCardCss, ensureTypographyControlsCss, ensureVerifyBadgeCss, ensureTasbihCss, and ensureDeedSharedCss"
   );
   const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
   assert(
     Boolean(ensureOverlaysMatch) &&
     !ensureOverlaysMatch[0].includes("TYPOGRAPHY_CONTROLS_CSS_HREF") &&
     !ensureOverlaysMatch[0].includes("VERIFY_BADGE_CSS_HREF") &&
-    !ensureOverlaysMatch[0].includes("ALERT_CARD_SHARED_CSS_HREF"),
+    !ensureOverlaysMatch[0].includes("ALERT_CARD_SHARED_CSS_HREF") &&
+    !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"),
     "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets"
   );
   assert(
@@ -34,13 +36,14 @@ export async function validatePerfV244() {
     /function loadBackupModule\(\)\s*\{\s*return _loadLazyOverlayModule\("backup",\s*\(\)\s*=>\s*import\("\.\/backup\.js"\),\s*\[ensureAlertCardCss\]\);/.test(coreJs) &&
     /function loadImsakiyahModule\(\)\s*\{\s*return _loadLazyOverlayModule\("imsakiyah-modal",\s*\(\)\s*=>\s*import\("\.\/imsakiyah-modal\.js"\)\);/.test(coreJs) &&
     /function loadQiblaModule\(\)\s*\{\s*return _loadLazyOverlayModule\("qibla",\s*\(\)\s*=>\s*import\("\.\/qibla\.js"\)\);/.test(coreJs) &&
-    /toggleDlgSourcePopover[\s\S]*?ensureVerifyBadgeCss\(\)/.test(coreJs),
+    /toggleDlgSourcePopover[\s\S]*?ensureVerifyBadgeCss\(\)[\s\S]*?ensureDeedSharedCss\(\)/.test(coreJs),
     "core-app.js _loadLazyOverlayModule must map each lazy modal to its exact stylesheet dependencies"
   );
   assert(
     /function toggleHeaderPopover[\s\S]*?ensureAlertCardCss/.test(coreJs) &&
-    /async function openStationModal[\s\S]*?ensureVerifyBadgeCss\(\)/.test(timesJs),
-    "toggleHeaderPopover must load alert-card-shared.css and openStationModal must load verify-badge.css"
+    /async function openStationModal[\s\S]*?ensureVerifyBadgeCss\(\)[\s\S]*?ensureDeedSharedCss\(\)/.test(timesJs) &&
+    /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/.test(libraryJs),
+    "toggleHeaderPopover must load alert-card-shared.css, openStationModal must load verify-badge.css + deed-shared.css, and openCollectionNameModal must load deed-shared.css"
   );
   assert(
     /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/.test(coreJs) &&

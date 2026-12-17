@@ -303,7 +303,7 @@ function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount) {
   ].filter(Boolean).join("");
 }
 
-function bindMonthlyTimetableHandlers(dlgBody, { ramadanYear }) {
+function bindMonthlyTimetableHandlers(dlgBody) {
   const prevBtn = $("#imsakiyahPrevMonthBtn", dlgBody);
   const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
   const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
@@ -552,7 +552,7 @@ function renderMonthlyTimetableBody() {
     </div>
   `;
 
-      bindMonthlyTimetableHandlers(dlgBody, { ramadanYear });
+      bindMonthlyTimetableHandlers(dlgBody);
     },
     { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
   );
