@@ -5,7 +5,13 @@ import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   coreHooks,
+  ALERT_PREFS_KEY,
+  SHURUQ_TOGGLE_KEY,
+  ASR_FADILA_TOGGLE_KEY,
+  ISHA_OPT_TOGGLE_KEY,
+  TIMER_FILTERS_STORAGE_KEY,
   normalizeAlertPrefs,
+  loadAlertPrefs,
   saveAlertPrefs
 } from "../../assets/js/state.js";
 import {
@@ -237,10 +243,117 @@ export async function validateSettingsAlertsCalc() {
     // 3b. syncAlertPrefsUI updates toggles, pre-alert offset, and Adhan clip optgroup inside #settingsAlertsCard
     const defaultAlerts = normalizeAlertPrefs({});
     assert(
+      defaultAlerts.defaultsVersion === 2 &&
       defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true &&
-      defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false,
-      "Default alert prefs must have fajr/dhuhr/maghrib ON and shuruq/asr/isha OFF"
+      defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false &&
+      defaultAlerts.imsak === false && defaultAlerts.midnight === false &&
+      defaultAlerts.nightPrayer === false && defaultAlerts.extraStations === false,
+      "Default alert prefs must have defaultsVersion=2, fajr/dhuhr/maghrib ON, and all 7 optional alerts OFF"
     );
+
+    // 3b-migration. One-time defaultsVersion: 2 legacy alert prefs migration
+    ls.clear();
+    ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
+      enabled: true,
+      fajr: true,
+      shuruq: true,
+      dhuhr: true,
+      asr: true,
+      maghrib: true,
+      isha: true,
+      imsak: true,
+      midnight: true,
+      nightPrayer: true,
+      extraStations: true,
+      preAlertMinutes: 10,
+      soundMode: "adhan_najaf",
+      stationSoundModes: { fajr: "adhan_hijaz" }
+    }));
+    const migratedDefaultHome = loadAlertPrefs();
+    assert(
+      migratedDefaultHome.defaultsVersion === 2 &&
+      migratedDefaultHome.enabled === true &&
+      migratedDefaultHome.fajr === true && migratedDefaultHome.dhuhr === true && migratedDefaultHome.maghrib === true &&
+      migratedDefaultHome.shuruq === false && migratedDefaultHome.asr === false && migratedDefaultHome.isha === false &&
+      migratedDefaultHome.imsak === false && migratedDefaultHome.midnight === false &&
+      migratedDefaultHome.nightPrayer === false && migratedDefaultHome.extraStations === false &&
+      migratedDefaultHome.preAlertMinutes === 10 && migratedDefaultHome.soundMode === "adhan_najaf" &&
+      migratedDefaultHome.stationSoundModes.fajr === "adhan_hijaz",
+      "Legacy all-true alert prefs with default Home toggles must migrate to only fajr/dhuhr/maghrib ON and preserve sound/offset settings"
+    );
+    const persistedMigrated = JSON.parse(ls.getItem(ALERT_PREFS_KEY) || "{}");
+    assert(
+      persistedMigrated.defaultsVersion === 2 && persistedMigrated.asr === false && persistedMigrated.imsak === false,
+      "loadAlertPrefs() must persist defaultsVersion=2 after migrating legacy payload"
+    );
+
+    // Once defaultsVersion: 2 is persisted, manual Settings toggles must NOT be overwritten on later loads
+    saveAlertPrefs({ ...migratedDefaultHome, imsak: true, asr: true });
+    const reloadedV2 = loadAlertPrefs();
+    assert(
+      reloadedV2.defaultsVersion === 2 && reloadedV2.imsak === true && reloadedV2.asr === true,
+      "Migration must NOT re-run once defaultsVersion=2 is stored"
+    );
+
+    // Legacy migration respects active Home toggles and userMutedAlerts
+    ls.clear();
+    ls.setItem(SHURUQ_TOGGLE_KEY, "1");
+    ls.setItem(ASR_FADILA_TOGGLE_KEY, "1");
+    ls.setItem(ISHA_OPT_TOGGLE_KEY, "0");
+    ls.setItem(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({ nawafil: true, nightPrayer: false }));
+    ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
+      enabled: true,
+      fajr: false,
+      shuruq: false,
+      dhuhr: true,
+      asr: true,
+      maghrib: true,
+      isha: true,
+      imsak: true,
+      midnight: true,
+      extraStations: false,
+      nightPrayer: false,
+      userMutedAlerts: { asr: true }
+    }));
+    const migratedWithHome = loadAlertPrefs();
+    assert(
+      migratedWithHome.defaultsVersion === 2 &&
+      migratedWithHome.fajr === false && migratedWithHome.dhuhr === true && migratedWithHome.maghrib === true &&
+      migratedWithHome.shuruq === true &&
+      migratedWithHome.asr === false &&
+      migratedWithHome.isha === false &&
+      migratedWithHome.extraStations === true &&
+      migratedWithHome.nightPrayer === true &&
+      migratedWithHome.imsak === false && migratedWithHome.midnight === false &&
+      migratedWithHome.userMutedAlerts.asr === true,
+      "Legacy migration must sync active Home toggles (incl. nawafil locking nightPrayer), respect userMutedAlerts, and preserve saved obligatory flags"
+    );
+
+    // Legacy migration with global enabled: false keeps all 5 paired alerts OFF even when Home toggles are ON
+    ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
+      defaultsVersion: 1,
+      enabled: false,
+      fajr: true,
+      dhuhr: true,
+      maghrib: true,
+      shuruq: true,
+      asr: true,
+      isha: true,
+      extraStations: true,
+      nightPrayer: true
+    }));
+    const migratedDisabledGlobal = loadAlertPrefs();
+    assert(
+      migratedDisabledGlobal.defaultsVersion === 2 &&
+      migratedDisabledGlobal.enabled === false &&
+      migratedDisabledGlobal.shuruq === false &&
+      migratedDisabledGlobal.asr === false &&
+      migratedDisabledGlobal.isha === false &&
+      migratedDisabledGlobal.extraStations === false &&
+      migratedDisabledGlobal.nightPrayer === false,
+      "Legacy migration with enabled=false must keep all 5 Home-paired alerts OFF"
+    );
+    ls.clear();
     state.alertPrefs = saveAlertPrefs({
       ...defaultAlerts,
       fajr: true,
