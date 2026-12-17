@@ -23,7 +23,7 @@ import {
   announceStatus,
   notifyBackupDataChanged
 } from "./state.js";
-import { syncBoundStepperFocus } from "./shared-shell.js";
+import * as SharedShell from "./shared-shell.js";
 import {
   clampReaderFontSize,
   computeAppFontSizePx,
@@ -45,13 +45,18 @@ function syncTypographyControlsUI() {
   const range = $("#settingsFontRange");
   const val = $("#settingsFontSizeVal");
   const controlsWrap = dec?.closest?.(".typo-size-controls") || inc?.closest?.(".typo-size-controls") || range?.closest?.(".typo-size-controls") || null;
-  syncBoundStepperFocus(controlsWrap, {
-    decBtn: dec,
-    incBtn: inc,
-    decDisabled: size <= READER_FONT_MIN,
-    incDisabled: size >= READER_FONT_MAX,
-    fallbackEl: range
-  });
+  if (typeof SharedShell.syncBoundStepperFocus === "function") {
+    SharedShell.syncBoundStepperFocus(controlsWrap, {
+      decBtn: dec,
+      incBtn: inc,
+      decDisabled: size <= READER_FONT_MIN,
+      incDisabled: size >= READER_FONT_MAX,
+      fallbackEl: range
+    });
+  } else {
+    if (dec) dec.disabled = size <= READER_FONT_MIN;
+    if (inc) inc.disabled = size >= READER_FONT_MAX;
+  }
   if (range) range.value = String(size);
   if (val) val.textContent = `${size}px`;
 
@@ -121,7 +126,9 @@ function applyReaderTashkeel(enabled, persist = false) {
 }
 
 function stepReaderFontSize(delta) {
-  const next = applyReaderFontSize((state.readerFontSize || READER_FONT_DEFAULT) + delta, true);
+  const current = Number(state.readerFontSize);
+  const base = Number.isFinite(current) ? current : READER_FONT_DEFAULT;
+  const next = applyReaderFontSize(base + Number(delta), true);
   announceStatus(`حجم الخط ${next}`);
   return next;
 }

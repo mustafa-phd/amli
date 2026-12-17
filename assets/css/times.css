@@ -39,7 +39,6 @@
 .wo-toggle-badge{display:inline-flex;align-items:center;justify-content:center;min-height:24px;padding:0 9px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.6875rem/1.455 var(--f);white-space:nowrap}
 .worship-options-panel{display:flex;flex-direction:column;gap:8px;min-width:0;max-width:100%;padding:10px 12px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 65%,transparent));background:var(--c-sc-lowest)}
 .worship-options-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0;max-width:100%}
-.timer-filter-hint{margin:0;padding:4px 8px;border-radius:8px;background:var(--c-sc-low);color:var(--c-on-surface-variant);font:500 0.6875rem/1.5 var(--f)}
 .worship-timings-row{padding-top:8px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 45%,transparent))}
 
 /* Filter Icon Button (opposite side of Active Now header in RTL, all devices) */

@@ -37,6 +37,7 @@ import {
 } from "../core-app.js";
 import { syncNotifBtn } from "../notif-ui.js";
 import {
+  syncTypographyControlsUI,
   applyReaderFontSize,
   applyReaderLineHeight,
   applyReaderSepia,
@@ -502,6 +503,7 @@ bootPage({
   catalogNeeds: { index: false, schedule: false, buckets: false },
   onRender() {
     syncSettingsReturnLinks();
+    syncTypographyControlsUI();
     syncSettingsCalcSummary();
     syncSettingsTasbihControls();
     syncSettingsQadaControls();

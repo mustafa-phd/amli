@@ -145,15 +145,15 @@ export async function validateBatch5aUx() {
     "base.css and overlays.css must apply --fab-clearance bottom offsets for .wrap, .snack, and .adhan-banner"
   );
 
-  // 10. Accessible locked worship filter feedback
-  assert(indexHtml.includes('id="timerFilterHint"'), "index.html must include #timerFilterHint");
+  // 10. Accessible locked worship filter feedback (helper text #timerFilterHint intentionally removed in v246)
+  assert(!indexHtml.includes('id="timerFilterHint"'), "index.html must not include removed #timerFilterHint");
   assert(
     timesJs.includes("aria-disabled") &&
     timesJs.includes("obligatory") &&
-    timesJs.includes("timerFilterHint") &&
+    !timesJs.includes("timerFilterHint") &&
     !timesJs.includes("input.disabled = isLocked") &&
     !timesJs.includes('ic("lock"'),
-    "times.js must use aria-disabled='true' with toast/announce feedback on locked filters, conditional #timerFilterHint, and no lock icons"
+    "times.js must use aria-disabled='true' with toast/announce feedback on locked filters, no #timerFilterHint, and no lock icons"
   );
 
   // 11. Runtime verification for Deliverable 8 (blocked-permission recovery when enabled=false + denied)

@@ -469,6 +469,25 @@ function autoEnableAlertsForOptionalOptions(alertKeys) {
   else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
   return true;
 }
+
+function autoDisableAlertsForOptionalOptions(alertKeys) {
+  const keys = Array.isArray(alertKeys) ? alertKeys : [alertKeys];
+  const curAlerts = normalizeAlertPrefs(state.alertPrefs);
+  let changed = false;
+  const next = { ...curAlerts };
+  for (const key of keys) {
+    if (!key || !AUTO_SYNC_ALERT_SET.has(key)) continue;
+    if (next[key]) {
+      next[key] = false;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  state.alertPrefs = saveAlertPrefs(next);
+  if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
+  else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
+  return true;
+}
 const DEFAULT_COLLECTION_ID = "favorites";
 const READER_FONT_MIN = 14;
 const READER_FONT_MAX = 30;
@@ -1636,6 +1655,7 @@ export {
   loadAlertPrefs,
   saveAlertPrefs,
   autoEnableAlertsForOptionalOptions,
+  autoDisableAlertsForOptionalOptions,
   EXCUSED_PAUSE_ACTIVE_KEY,
   LINKED_BACKUP_ACTIVE_KEY,
   notifyBackupDataChanged,
