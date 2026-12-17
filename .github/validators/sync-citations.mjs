@@ -25,7 +25,7 @@ function getCitationSourceTier(citation, sourceById = null) {
     }
   }
   if (SECONDARY_SOURCE_IDS.has(sid)) return "secondary";
-  if (COMPILER_SOURCE_IDS.has(sid) || citation.narrator_specificity === "compiler") return "compiler";
+  if (COMPILER_SOURCE_IDS.has(sid) || (!sid && citation.narrator_specificity === "compiler")) return "compiler";
   return "primary";
 }
 

@@ -61,7 +61,7 @@ import {
 } from "../worship-engine.js";
 
 const FALLBACK_AUTO_SYNC_ALERT_SET = new Set(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
-const FALLBACK_DEDICATED_TASBIH_IDS = new Set([145, 147, 184, 188, 197, 413, 415, 419, 422, 427, 429, 434, 436, 467]);
+const FALLBACK_DEDICATED_TASBIH_IDS = new Set([145, 147, 184, 188, 197, 413, 415, 422, 427, 429, 436, 467]);
 function getDedicatedTasbihPresetId(item) {
   if (typeof StateMod.getDedicatedTasbihPresetId === "function") {
     return StateMod.getDedicatedTasbihPresetId(item);
@@ -1096,32 +1096,167 @@ function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih) {
 }
 
 let anytimeShelfLayoutSyncBound = false;
-let pendingFocusDailyDeeds = false;
+let pendingOccasionFocus = null;
 let dailyDeedsFocusBound = false;
 
-function focusDailyDeedsShelfIfReady() {
-  if (!pendingFocusDailyDeeds) return false;
+function scrollElementIntoViewSafe(el) {
+  if (!el || typeof el.scrollIntoView !== "function") return;
+  try {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch {
+    try { el.scrollIntoView(); } catch {}
+  }
+}
+
+function getUntimedShelfState() {
   const wrap = $("#dailyUntimedWrap");
   const shelf = wrap && wrap.querySelector(".anytime-shelf");
-  if (!wrap || wrap.hidden || !shelf || !shelf._refs || shelf._refs.toggleBtn.disabled) {
-    return false;
-  }
-  pendingFocusDailyDeeds = false;
+  const ready = Boolean(wrap && !wrap.hidden && shelf && shelf._refs && !shelf._refs.toggleBtn.disabled);
+  const hasOccasionDeeds = Boolean(
+    ready && Array.isArray(worshipRenderState.lastAnytimeDeeds) &&
+    worshipRenderState.lastAnytimeDeeds.some(d => d && d.isOccasion === true)
+  );
+  return { wrap, shelf, ready, hasOccasionDeeds };
+}
+
+function expandUntimedShelf({ scroll = false } = {}) {
+  const { wrap, shelf, ready } = getUntimedShelfState();
+  if (!ready) return false;
   worshipRenderState.anytimeShelfOpen = true;
   applyAnytimeShelfOpenState(shelf, true);
-  if (typeof wrap.scrollIntoView === "function") {
-    try {
-      wrap.scrollIntoView({ behavior: "smooth", block: "start" });
-    } catch {
-      try { wrap.scrollIntoView(); } catch {}
-    }
-  }
+  if (scroll) scrollElementIntoViewSafe(wrap);
   return true;
+}
+
+function findOccasionTimedStationWrap(phase) {
+  const container = $("#worshipSections");
+  if (!container) return null;
+  const wraps = Array.from(container.querySelectorAll(".w-card-wrap[data-station-id]"));
+  const candidates = [];
+  for (let i = 0; i < wraps.length; i++) {
+    const wrap = wraps[i];
+    const sid = wrap.dataset.stationId || "";
+    const deeds = wrap._meta && Array.isArray(wrap._meta.attachedDeeds) ? wrap._meta.attachedDeeds : [];
+    if (!deeds.some(d => d && d.isOccasion === true)) continue;
+    if (!wrap._refs || !wrap._refs.drawerToggleBtn || wrap._refs.drawerToggleBtn.disabled) continue;
+    const grid = wrap.closest ? wrap.closest(".two-col-grid[data-section-mode]") : null;
+    const sectionMode = grid?.dataset?.sectionMode || "";
+    candidates.push({ wrap, sid, sectionMode });
+  }
+  if (!candidates.length) return null;
+
+  const scoreCandidate = c => {
+    if (phase === "eve") {
+      if (c.sid === "eve_deeds") return c.sectionMode === "active" ? 0 : 1;
+      if (c.sid === "sahar") return c.sectionMode === "active" ? 2 : 3;
+      if (c.sectionMode === "active") return 4;
+      if (c.sectionMode === "upcoming") return 5;
+      return 6;
+    }
+    // phase === "day" or unspecified
+    const isEveOnly = c.sid === "eve_deeds" || c.sid === "sahar";
+    if (!isEveOnly && c.sectionMode === "active") return 0;
+    if (!isEveOnly && c.sectionMode === "upcoming") return 1;
+    if (!isEveOnly) return 2;
+    if (c.sectionMode === "active") return 3;
+    return 4;
+  };
+
+  candidates.sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
+  return candidates[0];
+}
+
+function openAndScrollStationDrawer(candidate) {
+  if (!candidate || !candidate.wrap) return false;
+  const { wrap, sid } = candidate;
+  const refs = wrap._refs;
+  if (!refs || !refs.drawerToggleBtn || refs.drawerToggleBtn.disabled) return false;
+  worshipRenderState.openDrawers.add(sid);
+  wrap.classList.add("drawer-open");
+  refs.drawerToggleBtn.setAttribute("aria-expanded", "true");
+  if (refs.drawerPanel) refs.drawerPanel.hidden = false;
+  if (wrap._meta && refs.drawerPanel && refs.drawerList) {
+    populateDrawerList(refs.drawerPanel, refs.drawerList, wrap._meta.attachedDeeds, refs.drawerToggleBtn, {
+      dateKey: wrap._meta.dateKey,
+      stationId: sid
+    });
+  }
+  scrollElementIntoViewSafe(wrap);
+  return true;
+}
+
+function focusDailyDeedsShelfIfReady() {
+  if (!pendingOccasionFocus) return false;
+  if (worshipBootState.barrierActive) return false;
+
+  const { mode, occasionPhase } = pendingOccasionFocus;
+  const phase = occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : "";
+  const untimed = getUntimedShelfState();
+  const timedCandidate = findOccasionTimedStationWrap(phase);
+
+  if (mode === "occasion") {
+    if (phase === "eve") {
+      if (timedCandidate && openAndScrollStationDrawer(timedCandidate)) {
+        pendingOccasionFocus = null;
+        return true;
+      }
+      if (state.dataLoaded) {
+        if (untimed.hasOccasionDeeds && expandUntimedShelf({ scroll: true })) {
+          pendingOccasionFocus = null;
+          return true;
+        }
+        pendingOccasionFocus = null;
+      }
+      return false;
+    }
+
+    // phase === "day" (or occasion without explicit phase)
+    if (timedCandidate && openAndScrollStationDrawer(timedCandidate)) {
+      if (untimed.hasOccasionDeeds) {
+        expandUntimedShelf({ scroll: false });
+      }
+      pendingOccasionFocus = null;
+      return true;
+    }
+    if (untimed.ready && (untimed.hasOccasionDeeds || state.dataLoaded)) {
+      expandUntimedShelf({ scroll: true });
+      pendingOccasionFocus = null;
+      return true;
+    }
+    if (state.dataLoaded) {
+      pendingOccasionFocus = null;
+    }
+    return false;
+  }
+
+  // Legacy mode === "daily-deeds"
+  if (untimed.ready) {
+    expandUntimedShelf({ scroll: true });
+    pendingOccasionFocus = null;
+    return true;
+  }
+  if (state.dataLoaded && timedCandidate && openAndScrollStationDrawer(timedCandidate)) {
+    pendingOccasionFocus = null;
+    return true;
+  }
+  if (state.dataLoaded) {
+    pendingOccasionFocus = null;
+  }
+  return false;
+}
+
+function requestFocusOccasion({ occasionKey = "", occasionPhase = "" } = {}) {
+  pendingOccasionFocus = {
+    mode: "occasion",
+    occasionKey: String(occasionKey || "").trim(),
+    occasionPhase: occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : ""
+  };
+  focusDailyDeedsShelfIfReady();
 }
 
 function requestFocusDailyDeeds() {
   worshipRenderState.anytimeShelfOpen = true;
-  pendingFocusDailyDeeds = true;
+  pendingOccasionFocus = { mode: "daily-deeds", occasionKey: "", occasionPhase: "" };
   focusDailyDeedsShelfIfReady();
 }
 
@@ -1129,12 +1264,21 @@ function consumeDailyDeedsFocusTriggers() {
   if (typeof window !== "undefined" && window.location) {
     try {
       const params = new URLSearchParams(window.location.search || "");
-      if (params.get("focus") === "daily-deeds") {
+      const focusVal = params.get("focus");
+      if (focusVal === "occasion" || focusVal === "daily-deeds") {
+        const occ = params.get("occ") || "";
+        const phase = params.get("phase") || "";
         params.delete("focus");
+        params.delete("occ");
+        params.delete("phase");
         const nextSearch = params.toString();
         const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash || ""}`;
         window.history?.replaceState?.(null, "", cleanUrl);
-        requestFocusDailyDeeds();
+        if (focusVal === "occasion" && (occ || phase)) {
+          requestFocusOccasion({ occasionKey: occ, occasionPhase: phase });
+        } else {
+          requestFocusDailyDeeds();
+        }
       }
     } catch {}
   }
@@ -1146,7 +1290,12 @@ function consumeDailyDeedsFocusTriggers() {
   ) {
     dailyDeedsFocusBound = true;
     navigator.serviceWorker.addEventListener("message", e => {
-      if (e?.data?.type === "FOCUS_DAILY_DEEDS") {
+      if (e?.data?.type === "FOCUS_OCCASION") {
+        requestFocusOccasion({
+          occasionKey: e.data.occasionKey || "",
+          occasionPhase: e.data.occasionPhase || ""
+        });
+      } else if (e?.data?.type === "FOCUS_DAILY_DEEDS") {
         requestFocusDailyDeeds();
       }
     });
@@ -1332,6 +1481,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
 }
 
 function renderDailyUntimedSidebar(anytimeDeeds) {
+  worshipRenderState.lastAnytimeDeeds = Array.isArray(anytimeDeeds) ? anytimeDeeds : [];
   const wrap = $("#dailyUntimedWrap");
   if (!wrap) return;
   const hasDeeds = Array.isArray(anytimeDeeds) && anytimeDeeds.length > 0;
@@ -1348,9 +1498,6 @@ function renderDailyUntimedSidebar(anytimeDeeds) {
     wrap.appendChild(shelf);
   }
   wrap.hidden = false;
-  if (!isLoadingShell && pendingFocusDailyDeeds) {
-    focusDailyDeedsShelfIfReady();
-  }
 }
 
 function computeNextSectionBoundaryMs(nowMs, coreStations, groupedMafatih) {
@@ -1414,6 +1561,7 @@ function renderWorshipSections(now, stations) {
     nowMs < fastGuard.nextBoundaryMs
   ) {
     fastGuard.lastNowMs = nowMs;
+    if (pendingOccasionFocus) focusDailyDeedsShelfIfReady();
     return;
   }
 
@@ -1460,6 +1608,7 @@ function renderWorshipSections(now, stations) {
     nextBoundaryMs: computeNextSectionBoundaryMs(nowMs, coreStations, groupedMafatih)
   };
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0 && !untimedNeedsSync) {
+    if (pendingOccasionFocus) focusDailyDeedsShelfIfReady();
     return;
   }
 
@@ -1674,6 +1823,10 @@ function renderWorshipSections(now, stations) {
 
   worshipBootState.firstCardPaintDone = true;
   worshipRenderState.sectionsSignature = nextSignature;
+
+  if (pendingOccasionFocus) {
+    focusDailyDeedsShelfIfReady();
+  }
 
   if (focusInsideSections) {
     if (activeEl && container.contains(activeEl)) {

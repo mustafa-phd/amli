@@ -271,13 +271,16 @@ export async function validateExcusedWorshipDays() {
       }
     }
     state.hijriOffset = prevHijriOffset;
-    for (const qId of ["hijri_occ_9_19", "hijri_occ_9_23"]) {
+    for (const [qId, expectedUrl] of [
+      ["hijri_occ_9_19", "/?focus=occasion&occ=9-19&phase=eve"],
+      ["hijri_occ_9_23", "/?focus=occasion&occ=9-23&phase=eve"]
+    ]) {
       const occ = foundQadr.get(qId);
       assert(Boolean(occ), `Expected Laylat al-Qadr occasion alert ${qId} to be generated`);
       if (occ) {
         const parenCount = (occ.body.match(/\([^)]*\)/g) || []).length;
         assert(parenCount === 1, `${qId} body must contain exactly 1 parenthetical Hijri date (got ${parenCount}: ${occ.body})`);
-        assert(occ.url === "/?focus=daily-deeds", `${qId} must route to '/?focus=daily-deeds' (got ${JSON.stringify(occ.url)})`);
+        assert(occ.url === expectedUrl, `${qId} must route to '${expectedUrl}' (got ${JSON.stringify(occ.url)})`);
       }
     }
 
@@ -294,7 +297,7 @@ export async function validateExcusedWorshipDays() {
 
     const timesSrc = readText("assets/js/pages/times.js");
     assert(
-      timesSrc.includes('params.get("focus") === "daily-deeds"') &&
+      (timesSrc.includes('params.get("focus") === "daily-deeds"') || timesSrc.includes('focusVal === "daily-deeds"')) &&
       timesSrc.includes('params.delete("focus")') &&
       timesSrc.includes("replaceState") &&
       timesSrc.includes('FOCUS_DAILY_DEEDS'),
