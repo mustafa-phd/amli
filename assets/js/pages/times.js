@@ -50,6 +50,16 @@ import {
   renderTrackerChecklist
 } from "../core-app.js";
 
+import "../catalog-store.js";
+import { getItemProgress } from "../worship-history.js";
+import { normArSearch } from "../search-helpers.js";
+import {
+  worshipCache,
+  isWorshipCacheValid,
+  buildWorshipStations,
+  getStationTotalSteps
+} from "../worship-engine.js";
+
 const FALLBACK_AUTO_SYNC_ALERT_SET = new Set(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
 function autoDisableAlertsForOptionalOptions(alertKeys) {
   if (typeof StateMod.autoDisableAlertsForOptionalOptions === "function") {
@@ -78,15 +88,6 @@ function autoDisableAlertsForOptionalOptions(alertKeys) {
 const bindModalWarmup = (...args) => (
   typeof CoreAppMod.bindModalWarmup === "function" ? CoreAppMod.bindModalWarmup(...args) : undefined
 );
-import "../catalog-store.js";
-import { getItemProgress } from "../worship-history.js";
-import { normArSearch } from "../search-helpers.js";
-import {
-  worshipCache,
-  isWorshipCacheValid,
-  buildWorshipStations,
-  getStationTotalSteps
-} from "../worship-engine.js";
 
 /* Persistent Hero Clock & In-Place Worship Rendering */
 const worshipRenderState = {
@@ -113,9 +114,25 @@ const worshipBootState = {
   deferredListenersBound: false
 };
 
+const DEFERRED_INTERACT_EVENTS = ["pointerdown", "keydown", "click"];
+
+function replaceChildrenCompat(parent, node) {
+  if (typeof parent.replaceChildren === "function") {
+    parent.replaceChildren(node);
+  } else {
+    parent.innerHTML = "";
+    parent.appendChild(node);
+  }
+}
+
+function invalidateWorshipSections() {
+  worshipRenderState.sectionsSignature = null;
+  worshipRenderState.sectionsFastGuard = null;
+}
+
 function renderWorshipBootSkeleton(container) {
   if (!container) return;
-  if (container.dataset && container.dataset.bootSkeleton === "1" && container.childElementCount > 0) return;
+  if (container.dataset?.bootSkeleton === "1" && container.childElementCount > 0) return;
   const skel = document.createElement("div");
   skel.className = "worship-boot-skeleton";
   skel.setAttribute("aria-busy", "true");
@@ -127,12 +144,7 @@ function renderWorshipBootSkeleton(container) {
     '<div class="worship-boot-skel-card" aria-hidden="true"></div>' +
     '<div class="worship-boot-skel-card" aria-hidden="true"></div>' +
     '<div class="worship-boot-skel-card" aria-hidden="true"></div>';
-  if (typeof container.replaceChildren === "function") {
-    container.replaceChildren(skel);
-  } else {
-    container.innerHTML = "";
-    container.appendChild(skel);
-  }
+  replaceChildrenCompat(container, skel);
   if (container.dataset) container.dataset.bootSkeleton = "1";
 }
 
@@ -140,8 +152,7 @@ function flushDeferredLocationReflow() {
   if (!worshipBootState.pendingDeferredLocationReflow) return;
   worshipBootState.pendingDeferredLocationReflow = false;
   worshipBootState.deferredListenersBound = false;
-  worshipRenderState.sectionsSignature = null;
-  worshipRenderState.sectionsFastGuard = null;
+  invalidateWorshipSections();
   renderWorshipTimes();
 }
 
@@ -150,14 +161,14 @@ function scheduleDeferredLocationReflow() {
   if (worshipBootState.deferredListenersBound || typeof document === "undefined") return;
   worshipBootState.deferredListenersBound = true;
   const onInteract = () => {
-    ["pointerdown", "keydown", "click"].forEach(ev => {
+    for (const ev of DEFERRED_INTERACT_EVENTS) {
       try { document.removeEventListener(ev, onInteract, true); } catch {}
-    });
+    }
     flushDeferredLocationReflow();
   };
-  ["pointerdown", "keydown", "click"].forEach(ev => {
+  for (const ev of DEFERRED_INTERACT_EVENTS) {
     try { document.addEventListener(ev, onInteract, { capture: true, passive: true, once: true }); } catch {}
-  });
+  }
 }
 
 function mountHeroClock(heroWrap) {
@@ -299,10 +310,7 @@ function initStickyClockObserver() {
 
   if (typeof window !== "undefined" && typeof window.matchMedia === "function" && !stickyClockState.mq) {
     stickyClockState.mq = window.matchMedia("(max-width: 1023px)");
-    const onMqChange = () => syncStickyClockVisibility();
-    if (typeof stickyClockState.mq.addEventListener === "function") {
-      stickyClockState.mq.addEventListener("change", onMqChange);
-    }
+    stickyClockState.mq.addEventListener?.("change", syncStickyClockVisibility);
   }
 
   if (!stickyClockState.initialized && typeof window !== "undefined") {
@@ -434,7 +442,7 @@ function renderTimerFilterBar() {
 function rescheduleAlertsIfChanged(changedAlert) {
   if (!changedAlert) return;
   const now = new Date();
-  const coreStations = (state.stations || []).filter(s => s && s.isCore);
+  const coreStations = getCoreStations();
   if (coreStations.length && typeof coreHooks.scheduleNextStationAlert === "function") {
     coreHooks.scheduleNextStationAlert(now, coreStations);
   }
@@ -457,14 +465,14 @@ function handleTimerFilterToggle(key) {
   const next = WorshipSchedule.toggleTimerFilterState(prev, key);
   state.timerFilters = next;
   saveTimerFilters(next);
-  const newlyEnabledAlertKeys = [];
-  const newlyDisabledAlertKeys = [];
-  if (!prev.nawafil && next.nawafil) newlyEnabledAlertKeys.push("extraStations");
-  if (prev.nawafil && !next.nawafil) newlyDisabledAlertKeys.push("extraStations");
-  if (!prev.nightPrayer && next.nightPrayer) newlyEnabledAlertKeys.push("nightPrayer");
-  if (prev.nightPrayer && !next.nightPrayer) newlyDisabledAlertKeys.push("nightPrayer");
-  const enabledAlert = newlyEnabledAlertKeys.length > 0 && autoEnableAlertsForOptionalOptions(newlyEnabledAlertKeys);
-  const disabledAlert = newlyDisabledAlertKeys.length > 0 && autoDisableAlertsForOptionalOptions(newlyDisabledAlertKeys);
+  const enabledKeys = [];
+  const disabledKeys = [];
+  for (const [filterKey, alertKey] of [["nawafil", "extraStations"], ["nightPrayer", "nightPrayer"]]) {
+    if (!prev[filterKey] && next[filterKey]) enabledKeys.push(alertKey);
+    else if (prev[filterKey] && !next[filterKey]) disabledKeys.push(alertKey);
+  }
+  const enabledAlert = enabledKeys.length > 0 && autoEnableAlertsForOptionalOptions(enabledKeys);
+  const disabledAlert = disabledKeys.length > 0 && autoDisableAlertsForOptionalOptions(disabledKeys);
   renderTimerFilterBar();
   const now = new Date();
   updateHeroClock(now, getCoreStations());
@@ -508,12 +516,10 @@ function updateHeroClock(now, stations) {
   nextPrayer = nextPrayer || firstPrayer;
   if (!nextDeed || !nextPrayer) return;
 
-  const deedDiff = nextDeed.time > now ? (nextDeed.time - now) : (nextDeed.time - now + 86400000);
-  const prayerDiff = nextPrayer.time > now ? (nextPrayer.time - now) : (nextPrayer.time - now + 86400000);
-
+  const diffFromNow = time => (time > now ? time - now : time - now + 86400000);
   const pair = [
-    { label: "العمل القادم", item: nextDeed, diff: deedDiff, icon: "auto_awesome" },
-    { label: "الصلاة القادمة", item: nextPrayer, diff: prayerDiff, icon: "mosque" }
+    { label: "العمل القادم", item: nextDeed, diff: diffFromNow(nextDeed.time), icon: "auto_awesome" },
+    { label: "الصلاة القادمة", item: nextPrayer, diff: diffFromNow(nextPrayer.time), icon: "mosque" }
   ].sort((a, b) => a.diff - b.diff);
 
   const big = pair[0];
@@ -546,10 +552,14 @@ function updateHeroClock(now, stations) {
   setTextFast(refs.smallCd, fmtCountdown(small.diff));
 }
 
+function getRawAnytimeDeeds(stations = state.stations) {
+  return worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
+}
+
 function getActiveFilteredCoreStations() {
   const rawCoreStations = getCoreStations();
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
-  const rawAnytimeDeeds = worshipCache.anytimeDeeds || state.stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
+  const rawAnytimeDeeds = getRawAnytimeDeeds();
   const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
   const filtered = WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters);
   return filtered.coreStations || rawCoreStations;
@@ -599,6 +609,10 @@ function formatDeedDrawerMeta(deed) {
   return parts.join(" • ");
 }
 
+function buildCardFootHtml(isEnded, dateKey, itemId, totalSteps, prog) {
+  return `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
+}
+
 function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []) {
   const totalSteps = getStationTotalSteps(st);
   const prog = getItemProgress(dateKey, st.id);
@@ -606,7 +620,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   const isEnded = mode === "ended";
   const showTime = mode !== "anytime" && Boolean(st.time);
   const timeStr = showTime ? fmtTimeWithSeconds(st.time) : "";
-  const footHtml = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, st.id, totalSteps, prog)}`;
+  const footHtml = buildCardFootHtml(isEnded, dateKey, st.id, totalSteps, prog);
 
   let wrap = existingWrap;
   if (!wrap || !wrap._refs) {
@@ -948,6 +962,7 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
     return;
   }
 
+  const frag = document.createDocumentFragment();
   visibleDeeds.forEach(deed => {
     const deedId = getDrawerDeedId(deed);
     const done = deedId ? getItemProgress(dateKey, deedId).done : false;
@@ -983,8 +998,9 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
       }
     };
     row.appendChild(btn);
-    listEl.appendChild(row);
+    frag.appendChild(row);
   });
+  listEl.appendChild(frag);
 }
 
 function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih) {
@@ -1145,6 +1161,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
   if (refs.deedSig !== deedSig) {
     refs.grid.innerHTML = "";
     if (!isLoadingShell) {
+      const frag = document.createDocumentFragment();
       anytimeDeeds.forEach(deed => {
         const btn = document.createElement("button");
         btn.type = "button";
@@ -1169,8 +1186,9 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         btn.onclick = () => {
           if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn });
         };
-        refs.grid.appendChild(btn);
+        frag.appendChild(btn);
       });
+      refs.grid.appendChild(frag);
     }
     refs.deedSig = deedSig;
   }
@@ -1234,7 +1252,7 @@ function renderWorshipSections(now, stations) {
 
   const rawCoreStations = getCoreStations(stations);
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
-  const rawAnytimeDeeds = worshipCache.anytimeDeeds || stations.filter(s => !s.isCore && (s.untimed || s.parentStationId === "anytime_daily"));
+  const rawAnytimeDeeds = getRawAnytimeDeeds(stations);
 
   const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
   const filterSig = getTimerFilterSig(filters);
@@ -1435,6 +1453,13 @@ function renderWorshipSections(now, stations) {
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
     const blocks = WorshipSchedule.groupSectionStations(g.items, { mode: g.mode });
+    const takeAndSyncCard = (st, isObligatory) => {
+      const existing = existingWraps.get(st.id) || null;
+      if (existing) existingWraps.delete(st.id);
+      const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, sortedGroupedMafatih.get(st.id) || []);
+      wrap.classList.toggle("is-obligatory-prayer", isObligatory);
+      return wrap;
+    };
 
     const desiredGridChildren = [];
     for (let b = 0; b < blocks.length; b++) {
@@ -1454,12 +1479,7 @@ function renderWorshipSections(now, stations) {
         }
         groupEl.dataset.sectionMode = g.mode;
 
-        const existingPrayerWrap = existingWraps.get(prayerSt.id) || null;
-        if (existingPrayerWrap) existingWraps.delete(prayerSt.id);
-        const prayerAttached = sortedGroupedMafatih.get(prayerSt.id) || [];
-        const prayerWrap = syncWorshipCardWrap(existingPrayerWrap, prayerSt, g.mode, dateKey, prayerAttached);
-        prayerWrap.classList.add("is-obligatory-prayer");
-
+        const prayerWrap = takeAndSyncCard(prayerSt, true);
         const preList = Array.isArray(block.preAssociated) ? block.preAssociated : [];
         const postList = Array.isArray(block.postAssociated)
           ? block.postAssociated
@@ -1473,15 +1493,7 @@ function renderWorshipSections(now, stations) {
             actsGrid.className = `prayer-group-acts prayer-group-${slotName}`;
             actsGrid.dataset.slot = slotName;
           }
-          const assocWraps = list.map(assocSt => {
-            const existingAssoc = existingWraps.get(assocSt.id) || null;
-            if (existingAssoc) existingWraps.delete(assocSt.id);
-            const assocAttached = sortedGroupedMafatih.get(assocSt.id) || [];
-            const assocWrap = syncWorshipCardWrap(existingAssoc, assocSt, g.mode, dateKey, assocAttached);
-            assocWrap.classList.remove("is-obligatory-prayer");
-            return assocWrap;
-          });
-          reconcileChildOrder(actsGrid, assocWraps);
+          reconcileChildOrder(actsGrid, list.map(assocSt => takeAndSyncCard(assocSt, false)));
           return actsGrid;
         };
 
@@ -1500,13 +1512,8 @@ function renderWorshipSections(now, stations) {
       } else {
         for (let k = 0; k < block.items.length; k++) {
           const st = block.items[k];
-          const existing = existingWraps.get(st.id) || null;
-          if (existing) existingWraps.delete(st.id);
-          const attachedDeeds = sortedGroupedMafatih.get(st.id) || [];
-          const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, attachedDeeds);
           const isObligatory = Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)));
-          wrap.classList.toggle("is-obligatory-prayer", isObligatory);
-          desiredGridChildren.push(wrap);
+          desiredGridChildren.push(takeAndSyncCard(st, isObligatory));
         }
       }
     }
@@ -1518,12 +1525,7 @@ function renderWorshipSections(now, stations) {
     for (let i = 0; i < desiredTopLevel.length; i++) {
       frag.appendChild(desiredTopLevel[i]);
     }
-    if (typeof container.replaceChildren === "function") {
-      container.replaceChildren(frag);
-    } else {
-      container.innerHTML = "";
-      container.appendChild(frag);
-    }
+    replaceChildrenCompat(container, frag);
     if (container.dataset) delete container.dataset.bootSkeleton;
     syncWorshipOptionsState();
   }
@@ -1566,8 +1568,7 @@ function refreshWorshipProgressUI() {
       card.classList.toggle("is-done", prog.done);
       const foot = $(".card-prog-foot", card);
       if (foot) {
-        const isEnded = wrap.classList.contains("ended-fixed");
-        foot.innerHTML = `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
+        foot.innerHTML = buildCardFootHtml(wrap.classList.contains("ended-fixed"), dateKey, itemId, totalSteps, prog);
       }
     }
     const meta = wrap._meta;
@@ -1679,9 +1680,7 @@ function tickWorshipClock() {
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
 const worshipOptionsPanelEl = $("#worshipOptionsPanel");
 let worshipOptionsToggleEl = $("#worshipOptionsToggle");
-let worshipFilterBtnBadgeEl = (worshipOptionsToggleEl && typeof worshipOptionsToggleEl.querySelector === "function"
-  ? worshipOptionsToggleEl.querySelector("#worshipFilterBtnBadge")
-  : null) || $("#worshipFilterBtnBadge");
+let worshipFilterBtnBadgeEl = worshipOptionsToggleEl?.querySelector?.("#worshipFilterBtnBadge") || $("#worshipFilterBtnBadge");
 let worshipOptionsOpen = false;
 
 function getFilterAnchorHead(container) {
@@ -1745,16 +1744,11 @@ function syncWorshipOptionsState() {
 
 function syncWorshipToggleSummary() {
   const f = state.timerFilters || {};
-  const filterCount = ["obligatory", "nightPrayer", "nawafil", "taqibat", "adhkar"].reduce(
-    (acc, k) => acc + ((k === "obligatory" || f[k]) ? 1 : 0),
-    0
-  );
+  const filterCount = 1 + (f.nightPrayer ? 1 : 0) + (f.nawafil ? 1 : 0) + (f.taqibat ? 1 : 0) + (f.adhkar ? 1 : 0);
   const toggleCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
   const activeCount = filterCount + toggleCount;
   const btnBadge = worshipFilterBtnBadgeEl
-    || (worshipOptionsToggleEl && typeof worshipOptionsToggleEl.querySelector === "function"
-      ? worshipOptionsToggleEl.querySelector("#worshipFilterBtnBadge")
-      : null)
+    || worshipOptionsToggleEl?.querySelector?.("#worshipFilterBtnBadge")
     || $("#worshipFilterBtnBadge");
   const summarySig = `${activeCount}|${Boolean(worshipOptionsToggleEl)}|${Boolean(btnBadge)}`;
   if (worshipRenderState.toggleSummarySignature === summarySig) {
@@ -1864,6 +1858,16 @@ function startWorshipClockInterval() {
   return worshipClockIntervalId;
 }
 
+function makeLazyAlertHook(name, fallbackValue, skipEmptyStations = false) {
+  return (...args) => {
+    if (typeof lazyHooks[name] === "function") return lazyHooks[name](...args);
+    if (skipEmptyStations && Array.isArray(args[1]) && args[1].length === 0) return fallbackValue;
+    return loadAlertSyncModule()
+      .then(m => (typeof m[name] === "function" ? m[name](...args) : fallbackValue))
+      .catch(() => fallbackValue);
+  };
+}
+
 Object.assign(coreHooks, {
   getHeroRefs: () => worshipRenderState.heroRefs,
   isWorshipFirstPaintDone: () => worshipBootState.firstCardPaintDone,
@@ -1871,32 +1875,9 @@ Object.assign(coreHooks, {
   renderWorshipTimes,
   tickWorshipClock,
   refreshWorshipProgressUI,
-  checkStationNotifications: (...args) => {
-    if (typeof lazyHooks.checkStationNotifications === "function") {
-      return lazyHooks.checkStationNotifications(...args);
-    }
-    if (Array.isArray(args[1]) && args[1].length === 0) return undefined;
-    return loadAlertSyncModule()
-      .then(m => (typeof m.checkStationNotifications === "function" ? m.checkStationNotifications(...args) : undefined))
-      .catch(() => undefined);
-  },
-  scheduleNextStationAlert: (...args) => {
-    if (typeof lazyHooks.scheduleNextStationAlert === "function") {
-      return lazyHooks.scheduleNextStationAlert(...args);
-    }
-    if (Array.isArray(args[1]) && args[1].length === 0) return null;
-    return loadAlertSyncModule()
-      .then(m => (typeof m.scheduleNextStationAlert === "function" ? m.scheduleNextStationAlert(...args) : null))
-      .catch(() => null);
-  },
-  syncScheduleToServiceWorker: (...args) => {
-    if (typeof lazyHooks.syncScheduleToServiceWorker === "function") {
-      return lazyHooks.syncScheduleToServiceWorker(...args);
-    }
-    return loadAlertSyncModule()
-      .then(m => (typeof m.syncScheduleToServiceWorker === "function" ? m.syncScheduleToServiceWorker(...args) : null))
-      .catch(() => null);
-  },
+  checkStationNotifications: makeLazyAlertHook("checkStationNotifications", undefined, true),
+  scheduleNextStationAlert: makeLazyAlertHook("scheduleNextStationAlert", null, true),
+  syncScheduleToServiceWorker: makeLazyAlertHook("syncScheduleToServiceWorker", null),
   getFastingDayInfo: (...args) => lazyHooks.getFastingDayInfo?.(...args),
   computeMonthlyTimetable: (...args) => lazyHooks.computeMonthlyTimetable?.(...args),
   getRamadanTargetYear: (...args) => lazyHooks.getRamadanTargetYear?.(...args),
@@ -1938,8 +1919,7 @@ function armWorshipBootBarrier(bootCtx) {
   Promise.all([catalogWait, ipWait]).then(() => {
     if (!worshipBootState.barrierActive) return;
     worshipBootState.barrierActive = false;
-    worshipRenderState.sectionsSignature = null;
-    worshipRenderState.sectionsFastGuard = null;
+    invalidateWorshipSections();
     renderWorshipTimes();
   });
 }
@@ -1956,8 +1936,7 @@ bootPage({
     state.renderedTabs.times = true;
   },
   onCatalogHydrated() {
-    worshipRenderState.sectionsSignature = null;
-    worshipRenderState.sectionsFastGuard = null;
+    invalidateWorshipSections();
     renderWorshipTimes();
   },
   onAfterBoot() {

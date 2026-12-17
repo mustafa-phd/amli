@@ -3,8 +3,8 @@ import { state } from "../state.js";
 import { bootPage, getActiveTimeZone, DEFAULT_CALC_SETTINGS, MAX_TIMEOUT_MS } from "../core-app.js";
 import { getSunsetBoundaries } from "../sunset-boundary.js";
 import * as TrackerTasbihMod from "../tracker-tasbih.js";
-import { loadQadaLedger, openQadaModal, renderTrackerChecklist, renderTrackerTab } from "../tracker-tasbih.js";
 
+const { loadQadaLedger, openQadaModal, renderTrackerChecklist, renderTrackerTab } = TrackerTasbihMod;
 const isTrackerPrayerTimesFresh = (...args) => (
   typeof TrackerTasbihMod.isTrackerPrayerTimesFresh === "function"
     ? TrackerTasbihMod.isTrackerPrayerTimesFresh(...args)
@@ -69,8 +69,7 @@ function scheduleNextFajrRefresh(now = new Date()) {
 }
 
 function handleTrackerHash() {
-  if (typeof window === "undefined" || !window.location) return;
-  if (window.location.hash === "#trackerQadaCard") {
+  if (typeof window !== "undefined" && window.location?.hash === "#trackerQadaCard") {
     openQadaModal();
   }
 }
@@ -93,7 +92,7 @@ bootPage({
   },
   onAfterBoot() {
     if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => handleTrackerHash());
+      requestAnimationFrame(handleTrackerHash);
     } else {
       handleTrackerHash();
     }

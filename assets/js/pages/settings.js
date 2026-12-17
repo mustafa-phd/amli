@@ -80,7 +80,7 @@ const settingsOpenCalcBtnEl = bindEl("#settingsOpenCalcBtn", "onclick", e => {
   openCalcSettingsModal(settingsOpenCalcBtnEl);
 });
 const settingsCalcMethodRowEl = bindEl("#settingsCalcMethodRow", "onclick", e => {
-  if (e.target && e.target.closest && e.target.closest("#settingsOpenCalcBtn")) return;
+  if (e.target?.closest?.("#settingsOpenCalcBtn")) return;
   openCalcSettingsModal(settingsOpenCalcBtnEl || settingsCalcMethodRowEl);
 });
 
@@ -88,22 +88,16 @@ const cardHighlightTimers = new Map();
 function focusSettingsCard(selector, hash, statusMessage, { updateHash = false } = {}) {
   const card = $(selector);
   if (!card) return;
-  if (updateHash && typeof window !== "undefined" && window.location && window.location.hash !== hash) {
-    try {
-      window.history.replaceState(null, "", hash);
-    } catch {}
+  if (updateHash && typeof window !== "undefined" && window.location?.hash !== hash) {
+    try { window.history.replaceState(null, "", hash); } catch {}
   }
-  if (typeof card.scrollIntoView === "function") {
-    card.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
-  }
+  card.scrollIntoView?.({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   card.classList.remove("is-highlighted");
   const prevTimer = cardHighlightTimers.get(selector);
   if (prevTimer) clearTimeout(prevTimer);
   void card.offsetWidth;
   card.classList.add("is-highlighted");
-  if (typeof card.focus === "function") {
-    try { card.focus({ preventScroll: true }); } catch {}
-  }
+  try { card.focus?.({ preventScroll: true }); } catch {}
   announceStatus(statusMessage);
   cardHighlightTimers.set(selector, setTimeout(() => {
     card.classList.remove("is-highlighted");
@@ -209,7 +203,7 @@ const settingsOpenBackupBtnEl = bindEl("#settingsOpenBackupBtn", "onclick", () =
 const DEFAULT_DETAIL_BUCKET_COUNT = 15;
 
 function getManifestDetailBuckets(manifest = state.catalogManifest) {
-  if (!manifest || !manifest.files || typeof manifest.files !== "object") return [];
+  if (!manifest?.files || typeof manifest.files !== "object") return [];
   const buckets = [];
   const re = /^details\/chunk_(\d+)\.json$/;
   for (const key of Object.keys(manifest.files)) {
@@ -224,9 +218,7 @@ function getKnownDetailBuckets() {
   if (fromCatalog.length > 0) return fromCatalog;
   const fromManifest = getManifestDetailBuckets();
   if (fromManifest.length > 0) return fromManifest;
-  const count = state.offlinePack && state.offlinePack.totalBuckets > 0
-    ? state.offlinePack.totalBuckets
-    : DEFAULT_DETAIL_BUCKET_COUNT;
+  const count = state.offlinePack?.totalBuckets > 0 ? state.offlinePack.totalBuckets : DEFAULT_DETAIL_BUCKET_COUNT;
   return Array.from({ length: count }, (_, i) => i);
 }
 
@@ -246,10 +238,8 @@ function normalizeSettingsReturnKey(raw) {
 function resolveSectionKeyFromPathname(pathname) {
   if (typeof pathname !== "string") return null;
   const trimmed = pathname.replace(/\/+$/, "");
-  if (trimmed === "" || trimmed === "/index" || trimmed === "/index.html") return "times";
   const lastSegment = trimmed.slice(trimmed.lastIndexOf("/") + 1).replace(/\.html$/i, "").toLowerCase();
-  if (lastSegment === "index") return "times";
-  return normalizeSettingsReturnKey(lastSegment);
+  return (!lastSegment || lastSegment === "index") ? "times" : normalizeSettingsReturnKey(lastSegment);
 }
 
 function resolveSettingsReturnTarget() {
@@ -282,25 +272,20 @@ function syncSettingsReturnLinks() {
   if (typeof document === "undefined") return null;
   const target = resolveSettingsReturnTarget();
   const returnLabel = `العودة إلى ${target.label}`;
-  const headerBtn = $("#settingsBtn");
-  if (headerBtn) {
-    headerBtn.setAttribute("href", target.href);
-    headerBtn.setAttribute("title", returnLabel);
-    headerBtn.setAttribute("aria-label", returnLabel);
-  }
-  const pageReturnBtn = $("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]");
-  if (pageReturnBtn) {
-    pageReturnBtn.setAttribute("href", target.href);
-    pageReturnBtn.textContent = returnLabel;
-    pageReturnBtn.setAttribute("title", returnLabel);
-    pageReturnBtn.setAttribute("aria-label", returnLabel);
-  }
+  const applyLink = (el, withText) => {
+    if (!el) return;
+    el.setAttribute("href", target.href);
+    el.setAttribute("title", returnLabel);
+    el.setAttribute("aria-label", returnLabel);
+    if (withText) el.textContent = returnLabel;
+  };
+  applyLink($("#settingsBtn"), false);
+  applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true);
   return target;
 }
 
 function renderOfflineLibraryCard() {
-  const card = $("#offlineLibraryCard");
-  if (!card) return;
+  if (!$("#offlineLibraryCard")) return;
   const btn = $("#offlinePackDownloadBtn");
   const btnLabel = $("#offlinePackBtnLabel");
   const badge = $("#offlinePackReadyBadge");
@@ -312,6 +297,7 @@ function renderOfflineLibraryCard() {
   const progBar = $("#offlinePackProgressBar");
 
   const pack = state.offlinePack;
+  const isDownloading = Boolean(pack.downloading);
   const buckets = getKnownDetailBuckets();
   const total = buckets.length || pack.totalBuckets || DEFAULT_DETAIL_BUCKET_COUNT;
   const cachedCount = Math.min(total, pack.cachedBuckets ? pack.cachedBuckets.size : 0);
@@ -325,24 +311,16 @@ function renderOfflineLibraryCard() {
   if (progBar) {
     progBar.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
   }
-  if (badge) {
-    badge.hidden = !isReady;
-  }
+  if (badge) badge.hidden = !isReady;
   if (btn) {
     btn.hidden = isReady;
-    btn.disabled = Boolean(pack.downloading);
+    btn.disabled = isDownloading;
   }
-  if (cancelBtn) {
-    cancelBtn.hidden = !pack.downloading;
-  }
-  if (reverifyBtn) {
-    reverifyBtn.hidden = Boolean(pack.downloading) || !pack.probed || cachedCount === 0;
-  }
-  if (clearBtn) {
-    clearBtn.hidden = Boolean(pack.downloading) || cachedCount === 0;
-  }
+  if (cancelBtn) cancelBtn.hidden = !isDownloading;
+  if (reverifyBtn) reverifyBtn.hidden = isDownloading || !pack.probed || cachedCount === 0;
+  if (clearBtn) clearBtn.hidden = isDownloading || cachedCount === 0;
   if (btnLabel) {
-    if (pack.downloading) {
+    if (isDownloading) {
       btnLabel.textContent = `جارٍ التحميل (${cachedCount}/${total})...`;
     } else if ((pack.error || pack.cancelled || cachedCount < total) && cachedCount > 0) {
       btnLabel.textContent = `استئناف التحميل (${cachedCount}/${total})`;
@@ -359,7 +337,7 @@ function renderOfflineLibraryCard() {
       statusEl.textContent = `تم حفظ جميع الحزم (${cachedCount} من ${total} • ${itemsText}) للقراءة دون إنترنت.`;
     } else {
       const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
-      if (pack.downloading) {
+      if (isDownloading) {
         statusEl.textContent = `جارٍ تنزيل حزم القراءة دون إنترنت: ${cachedCount} من ${totalText} (~1.3 م.ب)...`;
       } else if (pack.cancelled) {
         statusEl.textContent = `تم إيقاف التحميل مؤقتاً عند ${cachedCount} من ${totalText}. يمكنك الاستئناف في أي وقت.`;
@@ -386,18 +364,19 @@ async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
 }
 
 bindEl("#offlinePackDownloadBtn", "onclick", async () => {
-  if (state.offlinePack.downloading) return;
+  const pack = state.offlinePack;
+  if (pack.downloading) return;
   if (isOfflineNow()) {
-    state.offlinePack.error = true;
+    pack.error = true;
     renderOfflineLibraryCard();
     toast("تعذر التحميل: لا يوجد اتصال بالإنترنت");
     return;
   }
-  state.offlinePack.downloading = true;
-  state.offlinePack.error = false;
-  state.offlinePack.cancelled = false;
+  pack.downloading = true;
+  pack.error = false;
+  pack.cancelled = false;
   const controller = new AbortController();
-  state.offlinePack.abortController = controller;
+  pack.abortController = controller;
   renderOfflineLibraryCard();
   try {
     if (!state.dataLoaded) {
@@ -405,49 +384,49 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
     }
     const res = await downloadOfflineLibraryPack({
       signal: controller.signal,
-      onProgress: () => renderOfflineLibraryCard()
+      onProgress: renderOfflineLibraryCard
     });
-    state.offlinePack.downloading = false;
-    state.offlinePack.abortController = null;
+    pack.downloading = false;
+    pack.abortController = null;
     if (res.complete) {
-      state.offlinePack.error = false;
-      state.offlinePack.cancelled = false;
+      pack.error = false;
+      pack.cancelled = false;
       renderOfflineLibraryCard();
       toast("أصبحت المكتبة كاملة جاهزة للقراءة دون إنترنت");
       announceStatus("تم تحميل جميع حزم المكتبة للقراءة دون إنترنت");
     } else if (res.aborted) {
-      state.offlinePack.error = false;
-      state.offlinePack.cancelled = true;
+      pack.error = false;
+      pack.cancelled = true;
       renderOfflineLibraryCard();
     } else {
-      state.offlinePack.error = res.failed.length > 0;
-      state.offlinePack.cancelled = false;
+      pack.error = res.failed.length > 0;
+      pack.cancelled = false;
       renderOfflineLibraryCard();
       if (res.failed.length > 0) {
         toast("تعذر إكمال بعض الحزم. يمكنك الاستئناف لاحقاً");
       }
     }
   } catch {
-    state.offlinePack.downloading = false;
-    state.offlinePack.abortController = null;
-    state.offlinePack.error = true;
+    pack.downloading = false;
+    pack.abortController = null;
+    pack.error = true;
     renderOfflineLibraryCard();
     toast("تعذر إكمال تحميل المكتبة دون إنترنت");
   }
 });
 bindEl("#offlinePackCancelBtn", "onclick", () => {
-  if (!state.offlinePack.downloading) return;
-  state.offlinePack.cancelled = true;
-  state.offlinePack.error = false;
-  if (state.offlinePack.abortController) {
-    try { state.offlinePack.abortController.abort(); } catch {}
-  }
+  const pack = state.offlinePack;
+  if (!pack.downloading) return;
+  pack.cancelled = true;
+  pack.error = false;
+  try { pack.abortController?.abort?.(); } catch {}
   notifySettingsStatus("تم إيقاف تحميل المكتبة مؤقتاً");
 });
 bindEl("#offlinePackReverifyBtn", "onclick", async () => {
-  if (state.offlinePack.downloading) return;
-  state.offlinePack.cancelled = false;
-  state.offlinePack.error = false;
+  const pack = state.offlinePack;
+  if (pack.downloading) return;
+  pack.cancelled = false;
+  pack.error = false;
   await refreshOfflinePackStatus({ fetchManifest: true });
   toast("تم التحقق من حزم القراءة دون إنترنت");
   announceStatus("تم التحقق من حالة حزم القراءة دون إنترنت");
@@ -489,7 +468,7 @@ function openOfflinePackClearModal(triggerEl = null) {
     };
   }
   showModal(triggerEl);
-  if (cancelBtn && typeof cancelBtn.focus === "function") cancelBtn.focus();
+  cancelBtn?.focus?.();
 }
 const offlinePackClearBtnEl = bindEl("#offlinePackClearBtn", "onclick", () => openOfflinePackClearModal(offlinePackClearBtnEl));
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
