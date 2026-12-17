@@ -92,14 +92,6 @@ const normalizeReaderAutoScrollSpeed = (...args) => coreHooks.normalizeReaderAut
 const isWakeLockSupported = (...args) => coreHooks.isWakeLockSupported(...args);
 const openTasbihModal = (...args) => coreHooks.openTasbihModal?.(...args);
 
-const RECURRENCE_LABELS_AR = {
-  daily: "يومي",
-  weekly: "أسبوعي",
-  monthly: "شهري",
-  annual: "سنوي",
-  anytime: "في كل وقت"
-};
-
 function getNonGenericMain(it) {
   const main = typeof it?.main === "string" ? it.main.trim() : "";
   return main && main !== "عام" ? main : "";
@@ -288,35 +280,30 @@ function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done
     ? state.timingWindows[String(item.id)]
     : null;
   const ew = (item && item.execution_window) || sidecarEw || null;
-  const recLabel = (ew && RECURRENCE_LABELS_AR[ew.recurrence]) || (item.temporal || "توقيت العمل");
   const mainLabel = normalizeUiDigits(
     (ew && ew.label_ar && ew.label_ar.trim())
       || [item.temporal, item.subtemporal].filter(Boolean).join(" • ")
       || "في أي وقت"
   );
   const scopeParts = [];
-  if (item.temporal && item.temporal.trim()) scopeParts.push(item.temporal.trim());
-  if (item.subtemporal && item.subtemporal.trim() && item.subtemporal.trim() !== item.temporal) {
+  if (item.subtemporal && item.subtemporal.trim() && item.subtemporal.trim() !== mainLabel) {
     scopeParts.push(item.subtemporal.trim());
-  }
-  if (!nonActionable && recLabel && !scopeParts.includes(recLabel)) {
-    scopeParts.unshift(recLabel);
   }
   const shelfLabel = getCanonicalShelf(item);
   const mainText = getNonGenericMain(item);
   const facetLabel = mainText && mainText !== shelfLabel ? `${shelfLabel} — ${mainText}` : shelfLabel;
   const done = Boolean(progress && progress.done);
   const headEndHtml = (nonActionable || !allowComplete)
-    ? `<span class="timing-pill">${escapeHtml(recLabel)}</span>`
+    ? ""
     : `<button type="button" class="reader-complete-btn sl${done ? " is-done" : ""}" id="readerCompleteBtn" aria-pressed="${String(done)}">
         ${ic(done ? "check_circle-fill" : "check_circle", "s18")}
         <span class="reader-complete-label">${done ? "اكتمل" : "إكمال العمل"}</span>
       </button>`;
 
   return `
-    <section class="timing-box" aria-label="وقت العمل وتكراره">
+    <section class="timing-box" aria-label="وقت العمل">
       <div class="timing-head">
-        <h2 class="timing-title">${ic("schedule", "s16")}وقت العمل وتكراره</h2>
+        <h2 class="timing-title">${ic("schedule", "s16")}وقت العمل</h2>
         ${headEndHtml}
       </div>
       <p class="timing-label">${escapeHtml(mainLabel)}</p>
@@ -1176,7 +1163,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       const guideProgress = { done: false, steps: Array.from(readerPrepCheckedSteps).sort((a, b) => a - b) };
       guideBody.innerHTML = `
         ${buildModalProgressBarHtml(guideProgress, totalSteps, { showCompleteBtn: false })}
-        ${buildAccordionHtml(steps, guideProgress, { includeWudu: true, wuduFirst: true, defaultOpenFirst: true })}
+        ${buildAccordionHtml(steps, guideProgress, { includeWudu: true, wuduFirst: true, defaultOpenFirst: false })}
       `;
       bindReaderGuideChecklistHandlers(guideBody, totalSteps);
     }
@@ -1365,6 +1352,23 @@ function closeAllReaderPanels() {
   closeReaderCollectionSheet(false);
 }
 
+function resetTransientReaderUiOnLeave() {
+  closeAllReaderPanels();
+  readerPrepCheckedSteps.clear();
+  const guideBody = $("#readerGuideBody");
+  if (guideBody) {
+    $$(".acc-item.open", guideBody).forEach(item => {
+      item.classList.remove("open");
+      const toggle = $(".acc-toggle", item);
+      if (toggle) toggle.setAttribute("aria-expanded", "false");
+    });
+    const totalSteps = state.activeReader?.totalSteps || $$(".acc-item[data-step-index]", guideBody).length;
+    if (totalSteps > 0) {
+      syncReaderGuideChecklistUI(guideBody, totalSteps);
+    }
+  }
+}
+
 function navigateBackFromStandaloneReader() {
   if (typeof window === "undefined") return;
   let fromInApp = false;
@@ -1529,11 +1533,14 @@ Object.assign(lazyHooks, {
   acquireReaderWakeLock,
   releaseReaderWakeLock,
   pauseReaderAutoScroll,
-  refreshReaderTextDisplay
+  refreshReaderTextDisplay,
+  refreshActiveReaderOnVisible,
+  resetTransientReaderUiOnLeave
 });
 
 export {
   buildDeedUrl,
   openItemReader,
-  refreshActiveReaderOnVisible
+  refreshActiveReaderOnVisible,
+  resetTransientReaderUiOnLeave
 };

@@ -1155,6 +1155,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
   }
 
   const deedSig = isLoadingShell ? "__loading__" : anytimeDeeds.map(d => d.id).join(",");
+  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
   if (refs.deedSig !== deedSig) {
     refs.grid.innerHTML = "";
     if (!isLoadingShell) {
@@ -1162,7 +1163,11 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       anytimeDeeds.forEach(deed => {
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = "shelf-deed-btn sl";
+        const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
+        const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
+        btn.className = "shelf-deed-btn sl" + (dDone ? " is-done" : "");
+        if (dId) btn.dataset.itemId = dId;
+        if (dDone) btn.setAttribute("aria-label", `${deed.name || ""} — مكتمل`);
         const titleEl = document.createElement("span");
         titleEl.className = "shelf-deed-title";
         titleEl.textContent = deed.name || "";
@@ -1187,6 +1192,15 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       refs.grid.appendChild(frag);
     }
     refs.deedSig = deedSig;
+  } else if (!isLoadingShell && refs.grid) {
+    refs.grid.querySelectorAll(".shelf-deed-btn[data-item-id]").forEach(btn => {
+      const dId = btn.dataset.itemId;
+      const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
+      btn.classList.toggle("is-done", dDone);
+      const titleText = btn.querySelector(".shelf-deed-title")?.textContent || "";
+      if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
+      else btn.removeAttribute("aria-label");
+    });
   }
 
   return shelf;
@@ -1599,6 +1613,14 @@ function refreshWorshipProgressUI() {
       refs.drawerSig = buildDrawerSig(dateKey, completedDrawerCount, meta.attachedDeeds);
     }
   });
+  $$("#dailyUntimedWrap .shelf-deed-btn[data-item-id]").forEach(btn => {
+    const dId = btn.dataset.itemId;
+    const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
+    btn.classList.toggle("is-done", dDone);
+    const titleText = btn.querySelector(".shelf-deed-title")?.textContent || "";
+    if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
+    else btn.removeAttribute("aria-label");
+  });
 }
 
 let deferredAlertSyncScheduled = false;
@@ -1939,11 +1961,14 @@ bootPage({
     startWorshipClockInterval();
     scheduleDeferredAlertSync();
   },
-  onVisible() {
+  onVisible({ persisted } = {}) {
     if (worshipBootState.pendingDeferredLocationReflow) {
       flushDeferredLocationReflow();
     } else {
       tickWorshipClock();
+    }
+    if (persisted) {
+      refreshWorshipProgressUI();
     }
     startWorshipClockInterval();
   },

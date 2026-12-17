@@ -41,10 +41,31 @@ export async function validateV277Ux() {
       summaryCells.length === 4,
       `tracker.html #trackerHistoryCard must contain exactly 4 .tracker-summary-cell items inside .tracker-summary-grid (got ${summaryCells.length})`
     );
-    for (const id of ["trackerCurrentStreakVal", "trackerLongestStreakVal", "trackerFastingBox", "trackerTodayDhikrVal"]) {
+    for (const id of ["trackerCurrentStreakVal", "trackerLongestStreakVal", "trackerFastingBox", "trackerFastingCountVal", "trackerTodayDhikrVal"]) {
       assert(historyHtml.includes(`id="${id}"`), `tracker.html #trackerSummaryGrid must preserve #${id}`);
     }
+    const fastingCellMatch = historyHtml.match(/<button[^>]*id="trackerFastingBox"[\s\S]*?<\/button>/);
+    assert(
+      Boolean(fastingCellMatch) &&
+      fastingCellMatch[0].includes('id="trackerFastingCountVal"') &&
+      fastingCellMatch[0].includes('<span class="tracker-stat-lbl">صيام</span>') &&
+      !fastingCellMatch[0].includes("tracker-outlined-title") &&
+      !fastingCellMatch[0].includes("tracker-outlined-sub") &&
+      !fastingCellMatch[0].includes("trackerFastingActions"),
+      "tracker.html #trackerFastingBox must use uniform single-number + صيام label layout matching the other 3 cells"
+    );
   }
+  assert(
+    trackerHtml.includes('id="trackerFastingRow"') &&
+    trackerHtml.includes('id="trackerFastingToggleBtn"'),
+    "tracker.html must include #trackerFastingRow inside #trackerChecklistCard for toggling fasting on any day"
+  );
+  const worshipHistoryJs = readText("assets/js/worship-history.js");
+  assert(
+    worshipHistoryJs.includes("function countFastedDays(") &&
+    worshipHistoryJs.includes("fastedDays: countFastedDays("),
+    "worship-history.js must count all fasted days (obligatory + mustahabb) in computeWorshipStreaks"
+  );
   assert(
     /\.tracker-summary-grid\{[^}]*display:grid[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)[^}]*gap:0[^}]*border-radius:14px[^}]*overflow:hidden/.test(trackerCss) &&
     /\.tracker-summary-grid\s+\.tracker-summary-cell\s*\+\s*\.tracker-summary-cell\{[^}]*border-inline-start:/.test(trackerCss) &&
@@ -83,14 +104,32 @@ export async function validateV277Ux() {
     "aml.html, reader.js, and aml.css must completely remove #readerCopyBtn and dead copy-text code"
   );
 
-  // 3. aml.html #readerGuideSheet: no Complete button, Wudu first & non-optional, decoupled & non-persisted
+  // 3. aml.html #readerGuideSheet: no Complete button, Wudu first & non-optional & collapsed by default, decoupled & non-persisted
   assert(
     readerJs.includes("{ showCompleteBtn: false }") &&
-    readerJs.includes("{ includeWudu: true, wuduFirst: true, defaultOpenFirst: true }") &&
+    readerJs.includes("{ includeWudu: true, wuduFirst: true, defaultOpenFirst: false }") &&
     !readerJs.includes("renderOptionalWuduHtml") &&
     !readerJs.includes("bindOptionalWuduHandlers") &&
     !readerJs.includes("اختياري"),
-    "reader.js must omit Complete button and optional Wudu box in #readerGuideBody and render Wudu first"
+    "reader.js must omit Complete button and optional Wudu box in #readerGuideBody and render Wudu first & collapsed by default"
+  );
+  const deedSharedCss = readText("assets/css/deed-shared.css");
+  assert(
+    !readerJs.includes("RECURRENCE_LABELS_AR") &&
+    !readerJs.includes("timing-pill") &&
+    !deedSharedCss.includes(".timing-pill"),
+    "reader.js and deed-shared.css must remove all frequency/recurrence badges (.timing-pill / RECURRENCE_LABELS_AR) from aml.html"
+  );
+  const crossTabJs = readText("assets/js/cross-tab-sync.js");
+  const amlPageJs = readText("assets/js/pages/aml.js");
+  assert(
+    !crossTabJs.includes("} else if (flags.needWorshipProgress)") &&
+    crossTabJs.includes("if (flags.needWorshipProgress)") &&
+    coreJs.includes("captureObservedStorageSnapshot()") &&
+    coreJs.includes("onPageHide?.()") &&
+    readerJs.includes("function resetTransientReaderUiOnLeave()") &&
+    amlPageJs.includes("resetTransientReaderUiOnLeave()"),
+    "bfcache/pageshow sync must always refresh worship progress UI and reset transient reader UI on leave/return"
   );
   assert(
     readerJs.includes("const readerPrepCheckedSteps = new Set()") &&

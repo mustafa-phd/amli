@@ -12,6 +12,11 @@ const refreshActiveReaderOnVisible = (...args) => (
     ? ReaderMod.refreshActiveReaderOnVisible(...args)
     : undefined
 );
+const resetTransientReaderUiOnLeave = (...args) => (
+  typeof ReaderMod.resetTransientReaderUiOnLeave === "function"
+    ? ReaderMod.resetTransientReaderUiOnLeave(...args)
+    : undefined
+);
 
 function setPageTitle(title) {
   if (typeof document !== "undefined") document.title = title;
@@ -127,7 +132,13 @@ bootPage({
       renderMissingDeedState(true);
     });
   },
-  onVisible() {
+  onPageHide() {
+    resetTransientReaderUiOnLeave();
+  },
+  onVisible({ persisted } = {}) {
+    if (persisted) {
+      resetTransientReaderUiOnLeave();
+    }
     refreshActiveReaderOnVisible({ dateObj: state.hijri });
   }
 });

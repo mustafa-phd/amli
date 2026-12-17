@@ -506,5 +506,15 @@ bootPage({
   },
   onAfterBoot() {
     handleSettingsAlertsHash();
+  },
+  onVisible({ persisted } = {}) {
+    if (persisted) {
+      syncSettingsReturnLinks();
+      syncTypographyControlsUI();
+      syncSettingsCalcSummary();
+      syncSettingsTasbihControls();
+      syncSettingsQadaControls();
+      syncNotifBtn();
+    }
   }
 });

@@ -96,8 +96,14 @@ bootPage({
     scheduleNextFajrRefresh();
   },
   onVisible() {
+    const persisted = Boolean(arguments[0]?.persisted);
     const now = new Date();
-    refreshTrackerPrayerTimesIfStale(now);
+    if (persisted) {
+      loadQadaLedger();
+      renderTrackerTab();
+    } else {
+      refreshTrackerPrayerTimesIfStale(now);
+    }
     scheduleNextFajrRefresh(now);
   },
   onHidden() {

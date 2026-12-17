@@ -139,12 +139,12 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=278";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=278";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=278";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=278";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=278";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=278";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=279";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=279";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=279";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=279";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=279";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=279";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -739,7 +739,7 @@ const loadWorshipHistory = _chf("loadWorshipHistory", _readWorshipHistoryFallbac
 const saveWorshipHistory = _ch("saveWorshipHistory");
 const flushWorshipHistorySave = _chf("flushWorshipHistorySave", _false);
 const flushPendingTasbihPersistence = _chf("flushPendingTasbihPersistence", _false);
-const computeWorshipStreaks = _chf("computeWorshipStreaks", () => ({ currentStreak: 0, commitmentDays: 0, longestStreak: 0, todayCompletedPrayers: 0, todayAllObligatory: false, todayExcused: false, todayDhikrTotal: 0, todayTasbihSessions: 0 }));
+const computeWorshipStreaks = _chf("computeWorshipStreaks", () => ({ currentStreak: 0, commitmentDays: 0, longestStreak: 0, fastedDays: 0, todayCompletedPrayers: 0, todayAllObligatory: false, todayExcused: false, todayDhikrTotal: 0, todayTasbihSessions: 0 }));
 const resetWorshipHistory = _ch("resetWorshipHistory");
 const syncStationToWorshipHistory = _ch("syncStationToWorshipHistory");
 const recordWorshipDhikr = _ch("recordWorshipDhikr");
@@ -1905,8 +1905,8 @@ function handleCrossTabStorageEvent(event) {
   loadCrossTabSyncModule().then(m => m.handleCrossTabStorageEvent(event)).catch(() => {});
   return true;
 }
-function reconcileStorageChangesOnVisible() {
-  if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") return lazyHooks.reconcileStorageChangesOnVisible();
+function reconcileStorageChangesOnVisible(opts = null) {
+  if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") return lazyHooks.reconcileStorageChangesOnVisible(opts);
   const changed = [];
   for (const k of SYNCED_STORAGE_KEYS) {
     const prev = observedStorageRaw.has(k) ? observedStorageRaw.get(k) : null;
@@ -1915,7 +1915,8 @@ function reconcileStorageChangesOnVisible() {
       if (d && !changed.includes(d)) changed.push(d);
     }
   }
-  if (changed.length > 0) loadCrossTabSyncModule().then(m => m.reconcileStorageChangesOnVisible()).catch(() => {});
+  if (changed.includes("worshipHistory")) rehydrateWorshipHistoryInPlace();
+  if (changed.length > 0) loadCrossTabSyncModule().then(m => m.reconcileStorageChangesOnVisible(opts)).catch(() => {});
   return changed;
 }
 
@@ -1975,27 +1976,32 @@ function bootPage(pageConfig = {}) {
     scheduleNextSunsetRollover();
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
-        reconcileStorageChangesOnVisible();
+        reconcileStorageChangesOnVisible({ immediate: true });
         syncHijriRollover();
         scheduleNextSunsetRollover();
-        pageConfig.onVisible?.();
+        pageConfig?.onVisible?.({ persisted: false });
         const rv = $("#readerView");
         if (rv && !rv.hidden && state.readerKeepAwake) acquireReaderWakeLock();
       } else {
         flushPendingTasbihPersistence();
         captureObservedStorageSnapshot();
-        pageConfig.onHidden?.();
+        pageConfig?.onHidden?.();
         pauseReaderAutoScroll("hidden");
         releaseReaderWakeLock();
       }
     });
     if (hasWinEvents) {
-      window.addEventListener("pagehide", () => flushPendingTasbihPersistence());
+      window.addEventListener("pagehide", () => {
+        flushPendingTasbihPersistence();
+        captureObservedStorageSnapshot();
+        pageConfig?.onPageHide?.();
+      });
       window.addEventListener("pageshow", event => {
-        if (event?.persisted) reconcileStorageChangesOnVisible();
+        const persisted = Boolean(event?.persisted);
+        reconcileStorageChangesOnVisible(persisted ? { immediate: true } : undefined);
         syncHijriRollover();
-        if (event?.persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover();
-        if (event?.persisted) pageConfig.onVisible?.();
+        if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover();
+        if (persisted) pageConfig?.onVisible?.({ persisted: true });
       });
     }
   };
