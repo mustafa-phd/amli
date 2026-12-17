@@ -1,8 +1,6 @@
 // Page entry module: Standalone Deed Reader (aml.html).
 import { $, state, coreHooks, ic, normalizeUiDigits } from "../state.js";
 import { bootPage, getRequestedDeedIdFromUrl, resolveDeedByIdForUrl } from "../core-app.js";
-import "../deed-modal.js";
-import "../collections-prefs.js";
 import * as ReaderMod from "../reader.js";
 
 const { openItemReader } = ReaderMod;

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v300';
+const CACHE_NAME = 'mafatih-m3-v301';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -31,14 +31,15 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=300',
-  './assets/css/base.css?v=300',
-  './assets/css/times.css?v=300',
-  './assets/js/pages/times.js?v=300',
+  './assets/js/theme-boot.js?v=301',
+  './assets/css/base.css?v=301',
+  './assets/css/times.css?v=301',
+  './assets/js/pages/times.js?v=301',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
   './assets/js/tz-date.js',
+  './assets/js/calc-config.js',
   './assets/js/sunset-boundary.js',
   './assets/js/astro-engine.js',
   './assets/js/day-buckets.js',
@@ -55,14 +56,13 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=300',
-  './assets/css/base.css?v=300',
+  './assets/js/theme-boot.js?v=301',
+  './assets/css/base.css?v=301',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
   './assets/js/tz-date.js',
-  './assets/js/sunset-boundary.js',
-  './assets/js/astro-engine.js'
+  './assets/js/calc-config.js'
 ]);
 const AML_ONLY_ASSETS = new Set(['./aml.html']);
 const HTML_CLEAN_ROUTES = {

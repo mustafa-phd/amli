@@ -14,7 +14,8 @@ import {
   safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,
-  indexSourcesCatalog
+  indexSourcesCatalog,
+  syncSavedDeedMetaCache
 } from "./state.js";
 
 const MAFATIH_IDB_NAME = "mafatih_library_db";
@@ -518,6 +519,7 @@ function hydrateCatalogState(bundle) {
   state.catalogScope = bundle.catalogScope || (state.data.length >= 600 ? "full" : "home");
   state.dataLoaded = true;
   state.dataError = null;
+  syncSavedDeedMetaCache();
   coreHooks.dayMatchCache?.clear();
   coreHooks.invalidateWorshipCache?.();
   const activePageConfig = typeof coreHooks.getActivePageConfig === "function" ? coreHooks.getActivePageConfig() : null;

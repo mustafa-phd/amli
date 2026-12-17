@@ -44,6 +44,9 @@ import {
   coreHooks,
   lazyHooks,
   sharedRefs,
+  BOOKMARKS_KEY,
+  COLLECTIONS_KEY,
+  READING_PROGRESS_KEY,
   DEFAULT_COLLECTION_ID,
   FAVORITES_TAG,
   READING_PROGRESS_MIN_CHARS,
@@ -57,7 +60,11 @@ import {
   stripArabicTashkeel,
   normalizeUiDigits,
   copyTextFallback,
-  prefersReducedMotion
+  prefersReducedMotion,
+  readLocalStorageJson,
+  writeLocalStorageJson,
+  notifyBackupDataChanged,
+  syncSavedDeedMetaCache
 } from "./state.js";
 
 const DEED_TASBIH_PRESETS = TasbihStateMod.DEED_TASBIH_PRESETS || {};
@@ -82,15 +89,100 @@ const buildModalProgressBarHtml = (...args) => coreHooks.buildModalProgressBarHt
 const cancelModalRequest = (...args) => coreHooks.cancelModalRequest(...args);
 const fetchItemDetail = (...args) => coreHooks.fetchItemDetail(...args);
 const renderProvenanceHtml = (...args) => coreHooks.renderProvenanceHtml(...args);
-const isItemInAnyCollection = (...args) => coreHooks.isItemInAnyCollection(...args);
+const isItemInAnyCollection = itemId => {
+  if (typeof coreHooks.isItemInAnyCollection === "function") return coreHooks.isItemInAnyCollection(itemId);
+  const num = Number(itemId);
+  if (!Number.isInteger(num) || num <= 0) return false;
+  return ensureLightCollectionsLoaded().some(c => Array.isArray(c.items) && c.items.includes(num));
+};
 const hasCustomCollections = () => (typeof coreHooks.hasCustomCollections === "function"
   ? coreHooks.hasCustomCollections()
-  : (state.collections || []).some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID));
+  : ensureLightCollectionsLoaded().some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID));
 const createCollection = (...args) => coreHooks.createCollection(...args);
 const toggleItemInCollection = (...args) => coreHooks.toggleItemInCollection(...args);
-const getItemReadingTextLength = (...args) => coreHooks.getItemReadingTextLength(...args);
-const recordReadingProgress = (...args) => coreHooks.recordReadingProgress(...args);
-const getSavedReadingProgress = (...args) => coreHooks.getSavedReadingProgress(...args);
+const getItemReadingTextLength = it => {
+  if (typeof coreHooks.getItemReadingTextLength === "function") return coreHooks.getItemReadingTextLength(it);
+  if (!it) return 0;
+  const arabicLen = hasArabicText(it) ? it.arabic_text.trim().length : 0;
+  const afterLen = typeof it.after_ziyarah === "string" ? it.after_ziyarah.trim().length : 0;
+  return arabicLen + afterLen;
+};
+const recordReadingProgress = (itemId, ratio, textLength, now) => {
+  if (typeof coreHooks.recordReadingProgress === "function") {
+    return coreHooks.recordReadingProgress(itemId, ratio, textLength, now);
+  }
+  return coreHooks.loadCollectionsPrefsModule?.()
+    .then(m => m?.recordReadingProgress?.(itemId, ratio, textLength, now))
+    .catch(() => {});
+};
+const getSavedReadingProgress = itemId => {
+  if (typeof coreHooks.getSavedReadingProgress === "function") return coreHooks.getSavedReadingProgress(itemId);
+  const idStr = String(Number(itemId));
+  if (!idStr || idStr === "NaN") return null;
+  const raw = readLocalStorageJson(READING_PROGRESS_KEY, null, { plainObject: true });
+  const entry = raw && raw[idStr];
+  if (!entry || typeof entry !== "object") return null;
+  const ratio = Number(entry.ratio);
+  if (!Number.isFinite(ratio) || ratio < 0.03 || ratio > 0.97) return null;
+  return { ratio, updatedAt: Number(entry.updatedAt) || 0 };
+};
+
+function ensureLightCollectionsLoaded() {
+  if (Array.isArray(state.collections) && state.collections.length > 0) return state.collections;
+  const rawCols = readLocalStorageJson(COLLECTIONS_KEY, null);
+  const rawBm = readLocalStorageJson(BOOKMARKS_KEY, []);
+  const normList = arr => {
+    if (!Array.isArray(arr)) return [];
+    const seen = new Set();
+    const out = [];
+    for (const v of arr) {
+      const n = Number(v);
+      if (Number.isInteger(n) && n > 0 && !seen.has(n)) { seen.add(n); out.push(n); }
+    }
+    return out;
+  };
+  const bm = normList(rawBm);
+  let fav = { id: DEFAULT_COLLECTION_ID, name: FAVORITES_TAG, isDefault: true, items: bm };
+  const extras = [];
+  if (Array.isArray(rawCols) && rawCols.length) {
+    let foundFav = false;
+    for (const entry of rawCols) {
+      if (!entry || typeof entry !== "object") continue;
+      const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
+      if (isDef && !foundFav) {
+        foundFav = true;
+        fav = { id: DEFAULT_COLLECTION_ID, name: FAVORITES_TAG, isDefault: true, items: normList([...(entry.items || []), ...bm]) };
+      } else if (!isDef && typeof entry.name === "string" && entry.name.trim()) {
+        extras.push({ id: String(entry.id || `col-${extras.length + 1}`), name: entry.name.trim().slice(0, 40), isDefault: false, items: normList(entry.items) });
+      }
+    }
+  }
+  state.collections = [fav, ...extras];
+  state.bookmarks = [...fav.items];
+  return state.collections;
+}
+
+function toggleFavoriteDirectly(item) {
+  const cols = ensureLightCollectionsLoaded();
+  const fav = cols.find(c => c.id === DEFAULT_COLLECTION_ID) || cols[0];
+  const num = Number(item.id);
+  if (!fav || !Number.isInteger(num) || num <= 0) return { ok: false, saved: false };
+  const idx = fav.items.indexOf(num);
+  let saved = false;
+  if (idx >= 0) {
+    fav.items.splice(idx, 1);
+  } else {
+    fav.items.push(num);
+    saved = true;
+  }
+  state.bookmarks = [...fav.items];
+  writeLocalStorageJson(COLLECTIONS_KEY, cols);
+  writeLocalStorageJson(BOOKMARKS_KEY, state.bookmarks);
+  syncSavedDeedMetaCache({ items: [item] });
+  notifyBackupDataChanged();
+  syncReaderSaveButton(item);
+  return { ok: true, saved, collection: fav };
+}
 const normalizeReaderAutoScrollSpeed = (...args) => coreHooks.normalizeReaderAutoScrollSpeed(...args);
 const isWakeLockSupported = (...args) => coreHooks.isWakeLockSupported(...args);
 const openTasbihModal = (...args) => coreHooks.openTasbihModal?.(...args);
@@ -595,7 +687,9 @@ function handleReaderSaveClick() {
   const item = state.activeReader && state.activeReader.item;
   if (!item) return;
   if (!hasCustomCollections()) {
-    const res = toggleItemInCollection(DEFAULT_COLLECTION_ID, Number(item.id));
+    const res = typeof coreHooks.toggleItemInCollection === "function"
+      ? toggleItemInCollection(DEFAULT_COLLECTION_ID, Number(item.id))
+      : toggleFavoriteDirectly(item);
     if (res && res.ok) {
       const colName = (res.collection && res.collection.name) || FAVORITES_TAG;
       const msg = res.saved
@@ -819,12 +913,36 @@ function isAnyReaderSheetOpen() {
   return Boolean((guide && !guide.hidden) || (col && !col.hidden));
 }
 
-function openReaderGuideSheet() {
+async function ensureReaderGuideBodyRendered() {
+  const ctx = state.activeReader;
+  const guideBody = $("#readerGuideBody");
+  if (!ctx || !guideBody || ctx.guideRendered) return;
+  if (ctx.guideNonActionable) {
+    guideBody.innerHTML = "";
+    ctx.guideRendered = true;
+    return;
+  }
+  if (typeof coreHooks.buildAccordionHtml !== "function" || typeof coreHooks.buildModalProgressBarHtml !== "function") {
+    await coreHooks.loadDeedModalModule?.();
+  }
+  if (state.activeReader !== ctx) return;
+  const guideProgress = { done: false, steps: Array.from(readerPrepCheckedSteps).sort((a, b) => a - b) };
+  guideBody.innerHTML = `
+    ${buildModalProgressBarHtml(guideProgress, ctx.totalSteps, { showCompleteBtn: false })}
+    ${buildAccordionHtml(ctx.guideSteps || [], guideProgress, { includeWudu: true, wuduFirst: true, defaultOpenFirst: false })}
+  `;
+  bindReaderGuideChecklistHandlers(guideBody, ctx.totalSteps);
+  ctx.guideRendered = true;
+}
+
+async function openReaderGuideSheet() {
   const sheet = $("#readerGuideSheet");
   if (!sheet) return;
+  SharedShellMod.ensureFullSvgSprite?.();
   closeReaderCollectionSheet(false);
   pauseReaderAutoScroll();
   readerSheetTriggerEl = $("#readerGuideBtn");
+  await ensureReaderGuideBodyRendered();
   setReaderSiblingsInert(true);
   sheet.hidden = false;
   const closeBtn = $("#readerGuideCloseBtn") || $("#readerGuideDialog");
@@ -914,13 +1032,18 @@ function setReaderNewColError(msg = "") {
   }
 }
 
-function openReaderCollectionSheet() {
+async function openReaderCollectionSheet() {
   const sheet = $("#readerCollectionSheet");
   if (!sheet || !state.activeReader || !state.activeReader.item) return;
+  SharedShellMod.ensureFullSvgSprite?.();
   closeReaderGuideSheet(false);
   pauseReaderAutoScroll();
   setReaderNewColError("");
   readerSheetTriggerEl = $("#readerSaveBtn");
+  if (typeof coreHooks.toggleItemInCollection !== "function") {
+    await coreHooks.loadCollectionsPrefsModule?.();
+  }
+  if (!state.activeReader || !state.activeReader.item) return;
   renderReaderCollectionSheetList();
   setReaderSiblingsInert(true);
   sheet.hidden = false;
@@ -1067,7 +1190,17 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
 
   const textLength = getItemReadingTextLength(merged);
 
-  const readerCtx = { dateKey, itemId, title: it.title, item: merged, totalSteps, textLength };
+  const readerCtx = {
+    dateKey,
+    itemId,
+    title: it.title,
+    item: merged,
+    totalSteps,
+    textLength,
+    guideSteps: steps,
+    guideNonActionable: nonActionable,
+    guideRendered: false
+  };
   state.activeReader = readerCtx;
 
   const bodyEl = $("#readerBody");
@@ -1103,6 +1236,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       );
       const loadDeferredSources = ({ fromRetry = false } = {}) => {
         if (isStale()) return;
+        SharedShellMod.ensureFullSvgSprite?.();
         const provBox = sourcesAcc.querySelector(".prov-box");
         if (!provBox || typeof coreHooks.loadProvenancePopoverModule !== "function") return;
         const startActive = typeof document !== "undefined" ? document.activeElement : null;
@@ -1159,7 +1293,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
     if (completeBtn) {
       completeBtn.onclick = () => {
-        const liveDateKey = (state.hijri ? getHijriDateKey(state.hijri) : "") || state.activeReader?.dateKey || dateKey;
+        const liveDateKey = (state.hijri ? getHijriDateKey(state.hijri) : "") || state.activeReader?.dateKey || dateKey || coreHooks.getIslamicDayKey?.() || "";
         if (state.activeReader && state.activeReader.dateKey !== liveDateKey) {
           state.activeReader.dateKey = liveDateKey;
         }
@@ -1188,15 +1322,10 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     guideTitle.innerHTML = `${ic(guideIcon, "s18")}${guideLabel}`;
   }
   if (guideBody) {
-    if (nonActionable) {
-      guideBody.innerHTML = "";
-    } else {
-      const guideProgress = { done: false, steps: Array.from(readerPrepCheckedSteps).sort((a, b) => a - b) };
-      guideBody.innerHTML = `
-        ${buildModalProgressBarHtml(guideProgress, totalSteps, { showCompleteBtn: false })}
-        ${buildAccordionHtml(steps, guideProgress, { includeWudu: true, wuduFirst: true, defaultOpenFirst: false })}
-      `;
-      bindReaderGuideChecklistHandlers(guideBody, totalSteps);
+    guideBody.innerHTML = "";
+    const guideSheet = $("#readerGuideSheet");
+    if (!nonActionable && guideSheet && !guideSheet.hidden) {
+      ensureReaderGuideBodyRendered().catch(() => {});
     }
   }
 
@@ -1306,7 +1435,9 @@ async function openItemReader(
     return;
   }
 
-  const dateKey = getHijriDateKey(dateObj || state.hijri);
+  const dateKey = getHijriDateKey(dateObj || state.hijri) || (isOpenedFromTimesPage() ? coreHooks.getIslamicDayKey?.() || "" : "");
+  if (state.readerSepia) rv.setAttribute("data-reader-surface", "sepia");
+  else rv.removeAttribute("data-reader-surface");
   const titleEl = $("#readerTitle");
   if (titleEl) titleEl.textContent = normalizeUiDigits(it.title);
   if (typeof document !== "undefined" && it.title) {
@@ -1537,8 +1668,11 @@ const newColInput = $("#readerNewColInput");
 if (newColInput) newColInput.oninput = () => setReaderNewColError("");
 const newColForm = $("#readerNewColForm");
 if (newColForm) {
-  newColForm.onsubmit = e => {
+  newColForm.onsubmit = async e => {
     e.preventDefault();
+    if (typeof coreHooks.createCollection !== "function") {
+      await coreHooks.loadCollectionsPrefsModule?.();
+    }
     const input = $("#readerNewColInput");
     const res = createCollection(input ? input.value : "");
     if (!res.ok) {

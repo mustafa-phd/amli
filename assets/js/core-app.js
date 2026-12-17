@@ -3,9 +3,8 @@ import TzDate, { isValidDateObj } from "./tz-date.js";
 import {
   CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings,
-  serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, getSunsetBoundaries,
-  getNextSunsetBoundary, invalidateSunsetBoundaryCache
-} from "./sunset-boundary.js";
+  serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext
+} from "./calc-config.js";
 import * as SS from "./shared-shell.js";
 const { ensureSharedShell } = SS;
 const focusElementSafely = e => (SS.focusElementSafely ? SS.focusElementSafely(e) : Boolean(e?.focus && !e.hidden && !e.disabled && (e.focus(), 1)));
@@ -35,7 +34,7 @@ const dayMatchCache = new Map();
 const _ch = k => (...a) => coreHooks[k]?.(...a);
 const _chf = (k, fb) => (...a) => typeof coreHooks[k] === "function" ? coreHooks[k](...a) : fb(...a);
 const _lh = k => (...a) => lazyHooks[k]?.(...a);
-const invalidateWorshipCache = (...a) => { invalidateSunsetBoundaryCache(); state.stations = []; state.stationsDayKey = null; return coreHooks.invalidateWorshipCache?.(...a); };
+const invalidateWorshipCache = (...a) => { coreHooks.invalidateSunsetBoundaryCache?.(); state.stations = []; state.stationsDayKey = null; return coreHooks.invalidateWorshipCache?.(...a); };
 const renderWorshipTimes = _ch("renderWorshipTimes");
 const refreshWorshipProgressUI = _ch("refreshWorshipProgressUI");
 const renderLibraryTab = _ch("renderLibraryTab");
@@ -147,11 +146,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=300";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=300";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=300";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=300";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=300";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=301";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=301";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=301";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=301";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=301";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -524,7 +523,9 @@ function getActiveTimeZone() {
 }
 
 function getSharedSunsetBoundaries(now = new Date()) {
-  return getSunsetBoundaries(now, state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, getActiveTimeZone());
+  return typeof coreHooks.getSunsetBoundaries === "function"
+    ? coreHooks.getSunsetBoundaries(now, state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, getActiveTimeZone())
+    : null;
 }
 
 function getHijriOffset() {
@@ -1507,11 +1508,29 @@ let modalOnClose = null;
 let cancelModalFocus = null;
 let pendingReaderPrefetchController = null;
 
+let _modalEventsBound = false;
+function ensureModalDomReady() {
+  SS.ensureFullSvgSprite?.();
+  const root = SS.ensureModalRoot?.() || $("#modalRoot");
+  if (root && !_modalEventsBound) {
+    _modalEventsBound = true;
+    const c = $("#dlgCloseBtn"); if (c) c.onclick = () => closeModal({ triggerEl: c });
+    const s = $("#dlgSourceBtn"); if (s) s.onclick = () => toggleDlgSourcePopover();
+    const sc = $("#modalScrim"); if (sc) sc.onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
+    const dlg = $("#modalDialog");
+    if (dlg) dlg.addEventListener("click", e => {
+      const sp = $("#dlgSourcePopover"), sb = $("#dlgSourceBtn");
+      if (sp && !sp.hidden && !sp.contains(e.target) && (!sb || !sb.contains(e.target))) closeDlgSourcePopover(false);
+    });
+  }
+  return root;
+}
+
 function showModal(triggerEl, options = {}) {
   closeHeaderPopovers();
   if (!options.preserveToast) dismissToast();
   modalOnClose = typeof options.onClose === "function" ? options.onClose : null;
-  const root = $("#modalRoot");
+  const root = ensureModalDomReady();
   if (root) {
     root.classList.toggle("modal-root--sheet", Boolean(options.sheet));
   }
@@ -1562,9 +1581,9 @@ function resetSharedModalState(flag = null) {
   if (flag !== "locationDialogOpen" && flag !== "calcDialogOpen") clearCalcSettingsDraft();
   for (const k of ["locationDialogOpen", "calcDialogOpen", "qiblaDialogOpen", "backupDialogOpen"]) state[k] = flag === k;
   closeDlgSourcePopover(false);
+  const root = flag === "__close__" ? $("#modalRoot") : ensureModalDomReady();
   const srcBtn = $("#dlgSourceBtn");
   if (srcBtn) srcBtn.hidden = true;
-  const root = $("#modalRoot");
   if (root) root.classList.remove("modal-root--sheet", "modal-root--timetable");
   if (typeof prevOnClose === "function") { try { prevOnClose(); } catch {} }
 }
@@ -1582,9 +1601,9 @@ function closeModal(o) {
   if (!(o && o.force === true) && state.calcDialogOpen && lazyHooks.handleCalcDirtyCloseAttempt?.(o)) return;
   cancelModalFocus?.();
   cancelModalFocus = null;
-  resetSharedModalState();
+  resetSharedModalState("__close__");
   const root = $("#modalRoot");
-  if (root.hidden) return;
+  if (!root || root.hidden) return;
   root.hidden = true;
   const rv = $("#readerView");
   if (rv) rv.inert = false;
@@ -1631,12 +1650,7 @@ function openConfirmModal(options = {}) {
   if (options.announceText) announceStatus(options.announceText);
   return true;
 }
-const dlgCloseBtnEl = $("#dlgCloseBtn");
-if (dlgCloseBtnEl) dlgCloseBtnEl.onclick = () => closeModal({ triggerEl: dlgCloseBtnEl });
-const dlgSourceBtnEl = $("#dlgSourceBtn");
-if (dlgSourceBtnEl) dlgSourceBtnEl.onclick = () => toggleDlgSourcePopover();
-const modalScrimEl = $("#modalScrim");
-if (modalScrimEl) modalScrimEl.onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
+if ($("#modalRoot")) ensureModalDomReady();
 
 function clampReaderFontSize(val) {
   const num = Number(val);
@@ -1744,17 +1758,6 @@ function loadReaderPrefs() {
   if (typeof lazyHooks.reloadCollectionsFromStorage === "function") {
     lazyHooks.reloadCollectionsFromStorage({ force: true });
   }
-}
-
-const modalDialogEl = $("#modalDialog");
-if (modalDialogEl) {
-  modalDialogEl.addEventListener("click", e => {
-    const srcPop = $("#dlgSourcePopover");
-    const srcBtn = $("#dlgSourceBtn");
-    if (srcPop && !srcPop.hidden && !srcPop.contains(e.target) && (!srcBtn || !srcBtn.contains(e.target))) {
-      closeDlgSourcePopover(false);
-    }
-  });
 }
 
 /* Keyboard Focus Trap */
@@ -1931,8 +1934,10 @@ function clearSunsetRolloverTimer() { if (sunsetRolloverTimerId !== null) { clea
 function scheduleNextSunsetRollover(now = new Date()) {
   clearSunsetRolloverTimer();
   if (typeof setTimeout !== "function") return null;
+  if ((activePageConfig?.pageId || getCurrentPageId()) === "aml") return null;
+  if (typeof coreHooks.getNextSunsetBoundary !== "function") return null;
   const ref = isValidDateObj(now) ? now : new Date();
-  const nextSunset = getNextSunsetBoundary(ref, state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, getActiveTimeZone());
+  const nextSunset = coreHooks.getNextSunsetBoundary(ref, state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, getActiveTimeZone());
   if (!isValidDateObj(nextSunset)) return null;
   const delayMs = Math.max(1000, Math.min(nextSunset.getTime() - ref.getTime() + 1000, MAX_TIMEOUT_MS));
   sunsetRolloverTimerId = setTimeout(() => {
@@ -2008,7 +2013,7 @@ function bootPage(pageConfig = {}) {
     else if (page !== "aml") recordSettingsReturnOrigin(page);
     state.calcSettings = readCalcSettings();
     loadReaderPrefs();
-    loadHijriDate();
+    if (page !== "aml") loadHijriDate();
     const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
     const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
     const bootCtx = { catalogTask, ipGeoTask };
@@ -2035,12 +2040,14 @@ function bootPage(pageConfig = {}) {
       crossTabStorageListenerBound = true;
       window.addEventListener("storage", handleCrossTabStorageEvent);
     }
-    scheduleNextSunsetRollover();
+    if (page !== "aml") scheduleNextSunsetRollover();
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         reconcileStorageChangesOnVisible({ immediate: true });
-        syncHijriRollover();
-        scheduleNextSunsetRollover();
+        if (page !== "aml") {
+          syncHijriRollover();
+          scheduleNextSunsetRollover();
+        }
         pageConfig?.onVisible?.({ persisted: false });
         const rv = $("#readerView");
         if (rv && !rv.hidden && state.readerKeepAwake) acquireReaderWakeLock();
@@ -2061,8 +2068,10 @@ function bootPage(pageConfig = {}) {
       window.addEventListener("pageshow", event => {
         const persisted = Boolean(event?.persisted);
         reconcileStorageChangesOnVisible(persisted ? { immediate: true } : undefined);
-        syncHijriRollover();
-        if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover();
+        if (page !== "aml") {
+          syncHijriRollover();
+          if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover();
+        }
         if (persisted) pageConfig?.onVisible?.({ persisted: true });
       });
     }
@@ -2107,6 +2116,7 @@ function loadReaderModule() {
   return _loadLazyOverlayModule("reader", () => Promise.all([import("./reader.js"), import("./tasbih-state.js")]).then(([mod]) => mod));
 }
 function loadTasbihModalModule() {
+  SS.ensureFullSvgSprite?.();
   return _loadLazyOverlayModule(
     "tasbih-modal",
     () => Promise.all([import("./tasbih-modal.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod),
@@ -2130,7 +2140,7 @@ function loadBackupModule() {
 function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", () => Promise.all([import("./hijri-modal.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)); }
 function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => Promise.all([import("./offline-details.js"), loadCatalogStoreModule()]).then(([mod]) => mod)); }
-function loadProvenancePopoverModule() { return _loadLazyModule("provenance-popover", () => import("./provenance-popover.js")); }
+function loadProvenancePopoverModule() { SS.ensureFullSvgSprite?.(); return _loadLazyModule("provenance-popover", () => import("./provenance-popover.js")); }
 function loadImsakiyahModule() {
   return _loadLazyOverlayModule("imsakiyah-modal", () => Promise.all([import("./imsakiyah-modal.js"), import("./prayer-timing.js")]).then(([mod]) => mod));
 }
@@ -2159,6 +2169,7 @@ function loadNotifUiModule() {
 }
 function loadDeedModalModule() { return _loadLazyModule("deed-modal", () => import("./deed-modal.js")); }
 function loadCollectionsPrefsModule() { return _loadLazyModule("collections-prefs", () => import("./collections-prefs.js")); }
+function loadSunsetBoundaryModule() { return _loadLazyModule("sunset-boundary", () => import("./sunset-boundary.js")); }
 function loadCatalogStoreModule() { return _loadLazyModule("catalog-store", () => import("./catalog-store.js")); }
 function loadWorshipHistoryModule() {
   return _loadLazyModule("worship-history", () => Promise.all([import("./worship-history.js"), import("./qada-state.js")]).then(([mod]) => mod));
@@ -2287,7 +2298,7 @@ async function openItemReader(it, opts = {}) {
     prefetchedDetailPromise = fetchItemDetail(resolved.id, prefetchedDetailController.signal);
     prefetchedDetailPromise.catch(() => {});
   }
-  const [mod] = await Promise.all([loadReaderModule(), loadDeedModalModule(), loadCollectionsPrefsModule()]);
+  const mod = await loadReaderModule();
   if (prefetchedDetailController) {
     if (pendingReaderPrefetchController === prefetchedDetailController) pendingReaderPrefetchController = null;
     if (prefetchedDetailController.signal.aborted) return;
@@ -2332,7 +2343,7 @@ Object.assign(coreHooks, {
   normalizeReaderLineHeight, loadReaderPrefs, dayMatchCache, itemDetailCache, renderTasbihUI, renderTrackerTab,
   normalizeReaderAutoScrollSpeed, isWakeLockSupported, getIslamicDayContext, computeAutoHijriDate, setHijriOffset,
   getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, syncDisclosureTrigger,
-  scheduleNextSunsetRollover,
+  scheduleNextSunsetRollover, loadDeedModalModule, loadCollectionsPrefsModule, loadSunsetBoundaryModule,
   CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS
 });
 
@@ -2351,7 +2362,7 @@ for (const [k, fn] of Object.entries(_extractedCoreDefaults)) {
 }
 
 const _noop = () => {};
-if (typeof coreHooks.invalidateWorshipCache !== "function") coreHooks.invalidateWorshipCache = () => { invalidateSunsetBoundaryCache(); state.stations = []; state.stationsDayKey = null; };
+if (typeof coreHooks.invalidateWorshipCache !== "function") coreHooks.invalidateWorshipCache = () => { coreHooks.invalidateSunsetBoundaryCache?.(); state.stations = []; state.stationsDayKey = null; };
 for (const k of ["renderWorshipTimes", "renderLibraryTab", "renderOfflineLibraryCard", "refreshOfflinePackStatus"]) {
   if (typeof coreHooks[k] !== "function") coreHooks[k] = _noop;
 }

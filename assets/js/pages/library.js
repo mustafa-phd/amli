@@ -1,4 +1,5 @@
 // Page entry module: My Library & Custom Collections (library.html).
+import * as StateMod from "../state.js";
 import {
   $,
   $$,
@@ -12,6 +13,7 @@ import {
   formatArCount,
   normalizeUiDigits
 } from "../state.js";
+import "../sunset-boundary.js";
 import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal } from "../shared-shell.js";
 import {
   bootPage,
@@ -564,11 +566,18 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
 
 function getCatalogItemById(id) {
   const num = Number(id);
-  if (!Number.isInteger(num) || !Array.isArray(state.data)) return null;
+  if (!Number.isInteger(num) || num <= 0) return null;
   const raw = (state.dataById instanceof Map && state.dataById.get(num))
-    || state.data.find(it => it && Number(it.id) === num)
+    || (Array.isArray(state.data) && state.data.find(it => it && Number(it.id) === num))
     || null;
-  return raw ? resolveCanonicalItem(raw) : null;
+  if (raw) return resolveCanonicalItem(raw);
+  const metaCache = typeof StateMod.readSavedDeedMetaCache === "function" ? StateMod.readSavedDeedMetaCache() : null;
+  const cached = (metaCache && metaCache[String(num)]) || null;
+  if (!cached) return null;
+  if (Number.isInteger(cached.canonical_id) && cached.canonical_id > 0 && cached.canonical_id !== num) {
+    return metaCache[String(cached.canonical_id)] || cached;
+  }
+  return cached;
 }
 
 function openCollectionNameModal({ mode = "create", col = null, triggerEl = null } = {}) {
@@ -926,7 +935,8 @@ function renderLibraryTab(options = {}) {
     }
   }
 
-  if (activeIds.length > 0 && !state.dataLoaded) {
+  const hasMissingActiveMeta = !state.dataLoaded && activeIds.some(id => !getCatalogItemById(id));
+  if (hasMissingActiveMeta) {
     lastLibraryGridSliceSig = "";
     loadCatalogInBackground({ index: true, schedule: false, buckets: false });
     renderDataPending(grid);
@@ -1188,12 +1198,16 @@ Object.assign(coreHooks, {
   renderLibraryTab
 });
 
-function hasSavedLibraryItems() {
-  if (typeof localStorage === "undefined") return false;
-  const hasPosInt = arr => Array.isArray(arr) && arr.some(v => {
-    const n = Number(v);
-    return Number.isInteger(n) && n > 0;
-  });
+function getSavedLibraryItemIds() {
+  if (typeof localStorage === "undefined") return [];
+  const seen = new Set();
+  const collect = arr => {
+    if (!Array.isArray(arr)) return;
+    for (let i = 0; i < arr.length; i++) {
+      const n = Number(arr[i]);
+      if (Number.isInteger(n) && n > 0) seen.add(n);
+    }
+  };
   try {
     const rawCols = localStorage.getItem("mafatih_collections");
     if (rawCols) {
@@ -1204,23 +1218,31 @@ function hasSavedLibraryItems() {
           if (!entry || typeof entry !== "object") continue;
           const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
           if (!isDef && !(typeof entry.name === "string" && entry.name.trim())) continue;
-          if (hasPosInt(entry.items)) return true;
+          collect(entry.items);
         }
       }
     }
   } catch {}
   try {
     const rawBm = localStorage.getItem("mafatih_bookmarks");
-    if (rawBm && hasPosInt(JSON.parse(rawBm))) return true;
+    if (rawBm) collect(JSON.parse(rawBm));
   } catch {}
-  return false;
+  return Array.from(seen);
+}
+
+function hasUncachedSavedLibraryItems() {
+  const ids = getSavedLibraryItemIds();
+  if (!ids.length) return false;
+  const metaCache = typeof StateMod.readSavedDeedMetaCache === "function" ? StateMod.readSavedDeedMetaCache() : null;
+  if (!metaCache) return true;
+  return ids.some(id => !metaCache[String(id)]);
 }
 
 if (typeof document !== "undefined") {
-  const hasSavedItems = hasSavedLibraryItems();
+  const needsCatalogIndex = hasUncachedSavedLibraryItems();
   bootPage({
     pageId: "library",
-    catalogNeeds: { index: hasSavedItems, schedule: false, buckets: false },
+    catalogNeeds: { index: needsCatalogIndex, schedule: false, buckets: false },
     onRender() {
       renderLibraryTab();
       state.renderedTabs.library = true;

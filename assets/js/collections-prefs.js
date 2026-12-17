@@ -24,6 +24,7 @@ import {
   state,
   announceStatus,
   notifyBackupDataChanged,
+  syncSavedDeedMetaCache,
   stripArabicTashkeel
 } from "./state.js";
 import * as SharedShell from "./shared-shell.js";
@@ -370,6 +371,7 @@ function saveCollectionsStore() {
       cachedCollectionsRaw = serialized;
     }
   } catch {}
+  syncSavedDeedMetaCache();
   notifyBackupDataChanged();
 }
 
