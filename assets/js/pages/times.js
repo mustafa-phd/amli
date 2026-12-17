@@ -22,14 +22,12 @@ import {
 import {
   bootPage,
   toast,
-  normArSearch,
   fmtTimeWithSeconds,
   fmtCountdown,
   escapeHtml,
   getHijriDateKey,
   getIslamicDayKey,
   syncHijriRollover,
-  getItemProgress,
   renderProgressBadgeHtml,
   buildAccessibleButtonLabel,
   showModal,
@@ -47,6 +45,9 @@ import {
   syncLocationUI,
   renderTrackerChecklist
 } from "../core-app.js";
+import "../catalog-store.js";
+import { getItemProgress } from "../worship-history.js";
+import { normArSearch } from "../search-helpers.js";
 import {
   worshipCache,
   isWorshipCacheValid,

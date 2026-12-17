@@ -1,6 +1,14 @@
 // Lazy ES module: tracker-tasbih
 
 import TzDate from "./tz-date.js";
+import AstroEngine from "./astro-engine.js";
+import {
+  DEFAULT_CALC_SETTINGS,
+  normalizeCalcSettings,
+  serializeCalcSettingsKey,
+  getSunsetBoundaries
+} from "./sunset-boundary.js";
+import "./worship-history.js";
 import { preserveFocusAcrossRender } from "./shared-shell.js";
 import {
   $,
@@ -38,25 +46,6 @@ import {
   formatArCount,
   formatGregorianDateAr
 } from "./state.js";
-
-import {
-  openTasbihModal,
-  closeTasbihModal,
-  openTasbihResetConfirm,
-  hideTasbihResetConfirm,
-  openTasbihCustomModal,
-  closeTasbihCustomModal,
-  openTasbihInTracker,
-  renderTasbihUI,
-  tapTasbih,
-  undoTasbih,
-  resetTasbih,
-  startNewTasbihRound,
-  selectTasbihPreset,
-  saveTasbihCustomPreset,
-  updateTasbihCustomPreset,
-  deleteTasbihCustomPreset
-} from "./tasbih-modal.js";
 
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
@@ -801,6 +790,66 @@ function bindTrackerDateNavHandlers() {
   bindClickOnce("#trackerReturnTodayBtn", () => selectTrackerDate(null, { scrollToChecklist: false, announce: true }));
 }
 
+const trackerPrayerTimesCache = {
+  key: "",
+  times: null
+};
+
+function buildTrackerPrayerCacheKey(refNow) {
+  const tz = getActiveTimeZone();
+  const calcSettings = normalizeCalcSettings(state.calcSettings || DEFAULT_CALC_SETTINGS);
+  const boundaries = getSunsetBoundaries(refNow, state.coords, calcSettings, tz);
+  const sunset = boundaries && boundaries.sunset;
+  const isAfterSunset = Boolean(sunset && !Number.isNaN(sunset.getTime()) && refNow >= sunset);
+  const civilKey = TzDate.getCivilDateKey(refNow, tz);
+  const lat = Number(state.coords?.lat ?? 0).toFixed(4);
+  const lng = Number(state.coords?.lng ?? 0).toFixed(4);
+  const calcKey = serializeCalcSettingsKey(calcSettings);
+  return {
+    key: `${civilKey}|${isAfterSunset ? "1" : "0"}|${lat}|${lng}|${tz}|${calcKey}|${state.showAsrFadila ? "1" : "0"}|${state.showIshaOpt ? "1" : "0"}`,
+    tz,
+    calcSettings,
+    isAfterSunset
+  };
+}
+
+function isTrackerPrayerTimesFresh(now = new Date()) {
+  const refNow = isValidDateObj(now) ? now : new Date();
+  if (typeof coreHooks.isWorshipCacheValid === "function" && state.stations.length) {
+    return coreHooks.isWorshipCacheValid(refNow);
+  }
+  if (!trackerPrayerTimesCache.times) return false;
+  return buildTrackerPrayerCacheKey(refNow).key === trackerPrayerTimesCache.key;
+}
+
+function computeTrackerObligatoryTimes(now = new Date()) {
+  const refNow = isValidDateObj(now) ? now : new Date();
+  const meta = buildTrackerPrayerCacheKey(refNow);
+  if (trackerPrayerTimesCache.key === meta.key && trackerPrayerTimesCache.times) {
+    return trackerPrayerTimesCache.times;
+  }
+  const params = AstroEngine.buildParameters(state.coords, meta.calcSettings);
+  const tzOpt = meta.tz ? { timeZone: meta.tz } : undefined;
+  const todaySched = AstroEngine.computeDaySchedule(state.coords, refNow, params, tzOpt);
+  const eveningPt = todaySched && todaySched.pt ? todaySched.pt : {};
+  let dayPt = eveningPt;
+  if (meta.isAfterSunset) {
+    const tomorrowRef = TzDate.shiftCalendarDate(refNow, 1, meta.tz);
+    const tomorrowSched = AstroEngine.computeDaySchedule(state.coords, tomorrowRef, params, tzOpt);
+    if (tomorrowSched && tomorrowSched.pt) dayPt = tomorrowSched.pt;
+  }
+  const times = {
+    subh: dayPt.fajr || null,
+    dhuhr: dayPt.dhuhr || null,
+    asr: (state.showAsrFadila ? dayPt.asr : dayPt.dhuhr) || null,
+    maghrib: eveningPt.maghrib || null,
+    isha: (state.showIshaOpt ? eveningPt.isha : eveningPt.maghrib) || null
+  };
+  trackerPrayerTimesCache.key = meta.key;
+  trackerPrayerTimesCache.times = times;
+  return times;
+}
+
 function renderTrackerChecklist(now) {
   const obGrid = $("#trackerObligatoryGrid");
   const obBadge = $("#trackerTodayObligatoryBadge");
@@ -810,6 +859,7 @@ function renderTrackerChecklist(now) {
   const dateCtx = resolveTrackerDateContext(now);
   const hijriKey = dateCtx.activeDateKey;
   const isPastDay = dateCtx.isPastDay;
+  const hasWorshipEngine = typeof coreHooks.buildWorshipStations === "function";
   const stationsFresh = Boolean(
     state.stations.length &&
     typeof coreHooks.isWorshipCacheValid === "function" &&
@@ -817,12 +867,13 @@ function renderTrackerChecklist(now) {
   );
   const builtStations = stationsFresh
     ? state.stations
-    : (typeof coreHooks.buildWorshipStations === "function" ? buildWorshipStations(refNow) : state.stations);
+    : (hasWorshipEngine ? buildWorshipStations(refNow) : state.stations);
   const stations = Array.isArray(builtStations) ? builtStations : [];
   if (!stationsFresh && stations.length) {
     state.stations = stations;
   }
   const stationMap = new Map(stations.map(s => [s.id, s]));
+  const directTimes = (!isPastDay && stationMap.size === 0) ? computeTrackerObligatoryTimes(refNow) : null;
 
   const card = $("#trackerChecklistCard");
   if (card) card.classList.toggle("is-past-day", isPastDay);
@@ -867,11 +918,12 @@ function renderTrackerChecklist(now) {
   obGrid.innerHTML = "";
   OBLIGATORY_PRAYER_IDS.forEach(pid => {
     const st = stationMap.get(pid);
-    const totalSteps = st ? getStationTotalSteps(st) : 0;
+    const totalSteps = st && typeof coreHooks.getStationTotalSteps === "function" ? getStationTotalSteps(st) : 0;
     const prog = getItemProgress(hijriKey, pid);
     if (prog.done) obDone++;
     const shortLabel = OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid);
-    const timeStr = !isPastDay && st ? fmtTime(st.time) : "";
+    const prayerTime = st ? st.time : (directTimes ? directTimes[pid] : null);
+    const timeStr = !isPastDay && prayerTime ? fmtTime(prayerTime) : "";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tracker-prayer-btn sl";
@@ -1135,7 +1187,9 @@ function renderTrackerTab() {
   renderTrackerChecklist(now);
   renderTrackerHistory(now);
   renderTrackerQada(now);
-  renderTasbihUI();
+  if (typeof lazyHooks.renderTasbihUI === "function") {
+    lazyHooks.renderTasbihUI();
+  }
 }
 
 bindTrackerDateNavHandlers();
@@ -2143,13 +2197,7 @@ export {
   QADA_HIJRI_YEAR_DAYS,
   QADA_RAMADAN_DAYS,
   computeQadaCustomAddInput,
-  openTasbihModal,
-  closeTasbihModal,
-  openTasbihResetConfirm,
-  hideTasbihResetConfirm,
-  openTasbihCustomModal,
-  closeTasbihCustomModal,
-  openTasbihInTracker,
+  isTrackerPrayerTimesFresh,
   loadQadaLedger,
   validateQadaCategoryMapStrict,
   validateQadaLedgerImport,
@@ -2173,14 +2221,5 @@ export {
   selectTrackerDate,
   stepTrackerDate,
   bindTrackerDateNavHandlers,
-  renderTasbihUI,
-  tapTasbih,
-  undoTasbih,
-  resetTasbih,
-  startNewTasbihRound,
-  selectTasbihPreset,
-  setTasbihFullAreaTap,
-  saveTasbihCustomPreset,
-  updateTasbihCustomPreset,
-  deleteTasbihCustomPreset
+  setTasbihFullAreaTap
 };

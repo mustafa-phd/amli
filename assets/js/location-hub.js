@@ -2,7 +2,7 @@
 
 import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
-import { serializeCalcSettingsKey } from "./sunset-boundary.js";
+import { serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./sunset-boundary.js";
 import {
   OFFLINE_FALLBACK_CITIES,
   findNearestCity,
@@ -28,7 +28,47 @@ import {
   clearFieldError,
   hideAndMoveFocus
 } from "./state.js";
-const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, HIGH_LATITUDE_RULES, ASR_MADHABS, PRAYER_ADJUSTMENT_FIELDS, DEFAULT_CALC_SETTINGS } = coreHooks;
+const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS } = coreHooks;
+const CALC_METHOD_ANGLES_HINT = Object.freeze({
+  Jafari: "الفجر 16° · المغرب 4.5° · العشاء 14°",
+  Tehran: "الفجر 17.7° · المغرب 4.5° · العشاء 14°",
+  MuslimWorldLeague: "الفجر 18° · العشاء 17°",
+  Egyptian: "الفجر 19.5° · العشاء 17.5°",
+  Karachi: "الفجر 18° · العشاء 18°",
+  UmmAlQura: "الفجر 18.5° · العشاء 90 د",
+  Dubai: "الفجر 18.2° · العشاء 18.2°",
+  MoonsightingCommittee: "الفجر 18° · العشاء 18°",
+  NorthAmerica: "الفجر 15° · العشاء 15°",
+  Kuwait: "الفجر 18° · العشاء 17.5°",
+  Qatar: "الفجر 18° · العشاء 90 د",
+  Singapore: "الفجر 20° · العشاء 18°",
+  Turkey: "الفجر 18° · العشاء 17°",
+  Other: "تحديد زوايا الفجر والمغرب والعشاء يدوياً"
+});
+const HIGH_LATITUDE_RULE_LABELS = Object.freeze({
+  recommended: "تلقائي حسب خط العرض (موصى به)",
+  MiddleOfTheNight: "منتصف الليل",
+  SeventhOfTheNight: "سُبع الليل",
+  TwilightAngle: "زاوية الشفق"
+});
+const ASR_MADHAB_LABELS = Object.freeze({
+  Shafi: "الجمهور / الشافعي (ظل المثل)",
+  Hanafi: "الحنفي (ظل المثلين)"
+});
+const HIGH_LATITUDE_RULES = HIGH_LATITUDE_RULE_IDS.map(id => ({ id, labelAr: HIGH_LATITUDE_RULE_LABELS[id] }));
+const ASR_MADHABS = ASR_MADHAB_IDS.map(id => ({ id, labelAr: ASR_MADHAB_LABELS[id] }));
+const PRAYER_ADJUSTMENT_FIELDS = [
+  { key: "fajr", labelAr: "الفجر" },
+  { key: "sunrise", labelAr: "الشروق" },
+  { key: "dhuhr", labelAr: "الظهر" },
+  { key: "asr", labelAr: "العصر" },
+  { key: "maghrib", labelAr: "المغرب" },
+  { key: "isha", labelAr: "العشاء" },
+  { key: "nightPrayer", labelAr: "صلاة الليل" }
+];
+function getCalcMethodAnglesHint(methodId) {
+  return CALC_METHOD_ANGLES_HINT[methodId] || CALC_METHOD_ANGLES_HINT.Jafari;
+}
 const toast = (...args) => coreHooks.toast(...args);
 const matchesAllTokens = (...args) => coreHooks.matchesAllTokens(...args);
 const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
@@ -1184,7 +1224,7 @@ function openCalcSettingsModal(triggerEl) {
         <div class="calc-field">
           <label for="calcMethodSelect">الهيئة أو المذهب الحسابي</label>
           <select class="calc-select" id="calcMethodSelect" aria-describedby="calcMethodAnglesHint">${methodOptionsHtml}</select>
-          <span class="calc-sec-sub" id="calcMethodAnglesHint" aria-live="polite">${escapeHtml(getCalcMethodMeta(current.method).anglesHint)}</span>
+          <span class="calc-sec-sub" id="calcMethodAnglesHint" aria-live="polite">${escapeHtml(getCalcMethodAnglesHint(current.method))}</span>
         </div>
 
         <div id="calcCustomAnglesSection"${current.method === "Other" ? "" : " hidden"}>
@@ -1398,7 +1438,7 @@ function openCalcSettingsModal(triggerEl) {
       customSection.hidden = methodEl.value !== "Other";
     }
     if (methodHintEl && methodEl) {
-      methodHintEl.textContent = getCalcMethodMeta(methodEl.value).anglesHint;
+      methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
     }
     const draft = readDraftFromForm(false).settings;
     const { pt } = getBaseTimes(new Date(), draft);
@@ -1513,10 +1553,35 @@ function openCalcSettingsModal(triggerEl) {
   showModal(triggerEl);
 }
 
+function syncLocationDialogUI(loc, pillText) {
+  const dlgGpsBtn = $("#locGpsBtn");
+  const dlgGpsLabel = $("#locGpsLabel");
+  if (dlgGpsBtn) {
+    dlgGpsBtn.disabled = state.gpsLoading;
+    dlgGpsBtn.classList.toggle("loading", state.gpsLoading);
+    dlgGpsBtn.setAttribute("aria-busy", String(state.gpsLoading));
+  }
+  if (dlgGpsLabel) {
+    dlgGpsLabel.textContent = state.gpsLoading ? "جارٍ تحديد الموقع..." : "تحديد موقعي عبر GPS";
+  }
+  const curCity = $("#locCurrentCity");
+  const curBadge = $("#locCurrentBadge");
+  const curCoords = $("#locCurrentCoords");
+  if (curCity) curCity.textContent = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
+  if (curBadge) {
+    curBadge.textContent = getLocationSourceLabel(loc.source);
+    curBadge.className = "pop-badge" + (loc.source === "default" ? "" : " ok");
+  }
+  if (curCoords) {
+    curCoords.textContent = formatApproxCoords(loc.lat, loc.lng);
+  }
+}
+
 Object.assign(lazyHooks, {
   cancelPendingNominatimSearch,
   clearCalcSettingsDraft,
-  handleCalcDirtyCloseAttempt
+  handleCalcDirtyCloseAttempt,
+  syncLocationDialogUI
 });
 
 export {

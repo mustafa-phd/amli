@@ -10,6 +10,7 @@ export async function validatePerfBatch4a() {
   const timesJs = readText("assets/js/pages/times.js");
   const alertSyncJs = readText("assets/js/alert-sync.js");
   const coreJs = readText("assets/js/core-app.js");
+  const catalogStoreJs = readText("assets/js/catalog-store.js");
   const provenanceJs = readText("assets/js/provenance-popover.js");
   const offlineDetailsJs = readText("assets/js/offline-details.js");
   const calendarJs = readText("assets/js/pages/calendar.js");
@@ -70,10 +71,10 @@ export async function validatePerfBatch4a() {
   );
 
   // 2. Route-scoped catalog loading & on-demand citations (2bdc83fe)
-  const hydrateFnMatch = coreJs.match(/function hydrateCatalogState\(bundle\) \{[\s\S]*?\n\}/);
+  const hydrateFnMatch = catalogStoreJs.match(/function hydrateCatalogState\(bundle\) \{[\s\S]*?\n\}/);
   assert(
     hydrateFnMatch && !hydrateFnMatch[0].includes("ensureCitationsLoaded"),
-    "core-app.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()"
+    "catalog-store.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()"
   );
   assert(
     /function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/.test(provenanceJs),
@@ -89,8 +90,8 @@ export async function validatePerfBatch4a() {
     "core-app.js bootPage and loadCatalogInBackground must support route-scoped catalogNeeds"
   );
   assert(
-    /async function writeCatalogToIdb\(bundle\)[\s\S]*?calendarSchedule: bundle\.calendarSchedule \|\| \(prev && prev\.calendarSchedule\)[\s\S]*?hijriDayBuckets: bundle\.hijriDayBuckets \|\| \(prev && prev\.hijriDayBuckets\)/.test(coreJs),
-    "core-app.js writeCatalogToIdb must merge partial catalog updates to preserve cached calendarSchedule and hijriDayBuckets"
+    /async function writeCatalogToIdb\(bundle\)[\s\S]*?calendarSchedule: bundle\.calendarSchedule \|\| \(prev && prev\.calendarSchedule\)[\s\S]*?hijriDayBuckets: bundle\.hijriDayBuckets \|\| \(prev && prev\.hijriDayBuckets\)/.test(catalogStoreJs),
+    "catalog-store.js writeCatalogToIdb must merge partial catalog updates to preserve cached calendarSchedule and hijriDayBuckets"
   );
   assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/.test(timesJs), "times.js must request index+schedule+buckets");
   assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(calendarJs), "calendar.js must request only index (skipping unused schedule+buckets)");
@@ -142,10 +143,10 @@ export async function validatePerfBatch4a() {
     "offline-details.js fetchItemDetail must return cached immediately without network fetch when chunkStale is false"
   );
   assert(
-    /function isManifestFileStale[\s\S]*?state\.manifestHashes/.test(coreJs) &&
-    coreJs.includes("manifestHashesHydratedFromStorage") &&
-    /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/.test(coreJs),
-    "core-app.js must resolve isManifestFileStale from memory first and skip unchanged localStorage writes in recordManifestFileHash"
+    /function isManifestFileStale[\s\S]*?state\.manifestHashes/.test(catalogStoreJs) &&
+    catalogStoreJs.includes("manifestHashesHydratedFromStorage") &&
+    /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/.test(catalogStoreJs),
+    "catalog-store.js must resolve isManifestFileStale from memory first and skip unchanged localStorage writes in recordManifestFileHash"
   );
   assert(
     /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/.test(coreJs) &&
@@ -175,10 +176,10 @@ export async function validatePerfBatch4a() {
     amlJs.includes("data/deeds/"),
     "aml.html must not preload mafatih_index.json and must prefetch per-deed ./data/deeds/<id>.json bundles"
   );
-  const fetchColdMatch = coreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
+  const fetchColdMatch = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
   assert(
     Boolean(fetchColdMatch) && !fetchColdMatch[0].includes("forceRefresh: true"),
-    "core-app.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage"
+    "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage"
   );
   assert(
     indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap"></div>'),

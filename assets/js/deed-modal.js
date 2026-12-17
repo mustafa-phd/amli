@@ -84,7 +84,9 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const bmIconHtml = bookmarked
     ? `<span class="card-bm-icon" aria-label="محفوظ في محفوظاتي" title="محفوظ في محفوظاتي">${ic("bookmark-fill", "s14")}</span>`
     : "";
-  const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps);
+  const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
+  const progFootContent = `${pendingPill}${verifyPill}${temporalPill}${statusPill}${progBadgeHtml}`;
+  const progFootHtml = progFootContent ? `<div class="card-prog-foot">${progFootContent}</div>` : "";
   el.innerHTML = `
     <div class="lib-card-body">
       <div class="lib-title">${normalizeUiDigits(it.title)}</div>
@@ -93,7 +95,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
         ${bmIconHtml}
       </div>
     </div>
-    <div class="card-prog-foot">${pendingPill}${verifyPill}${temporalPill}${statusPill}${progBadgeHtml}</div>
+    ${progFootHtml}
   `;
   el.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: el });
 

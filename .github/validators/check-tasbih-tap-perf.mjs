@@ -15,15 +15,15 @@ import {
   flushPendingTasbihPersistence,
   resetWorshipHistory
 } from "../../assets/js/core-app.js";
+import { renderTrackerHistory } from "../../assets/js/tracker-tasbih.js";
 import {
   renderTasbihUI,
-  renderTrackerHistory,
   tapTasbih,
   undoTasbih,
   resetTasbih,
   selectTasbihPreset,
   closeTasbihModal
-} from "../../assets/js/tracker-tasbih.js";
+} from "../../assets/js/tasbih-modal.js";
 
 function parseMinimalChildren(html) {
   const children = [];

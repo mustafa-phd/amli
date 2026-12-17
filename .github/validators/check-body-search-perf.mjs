@@ -149,7 +149,10 @@ function loadCoreIdbHarness(mockIdb, coreSrc) {
   };
   const ctx = vm.createContext(sandbox);
   return vm.runInContext(
-    `const bodySearchIndexCache = new Map();\n${idbSlice}\n;({
+    `const bodySearchIndexCache = new Map();
+    const coreHooks = { bodySearchIndexCache };
+    const getBodySearchIndexCache = () => bodySearchIndexCache;
+${idbSlice}\n;({
       bodySearchIndexCache,
       readDetailFromIdb,
       readDetailsBatchFromIdb,
@@ -158,7 +161,7 @@ function loadCoreIdbHarness(mockIdb, coreSrc) {
       readCachedDetailKeysFromIdb
     });`,
     ctx,
-    { filename: "assets/js/core-app.js#idb" }
+    { filename: "assets/js/catalog-store.js#idb" }
   );
 }
 
@@ -359,8 +362,8 @@ export async function validateBodySearchPerf(datasets) {
     "2": { detail: { arabic_text: "نص اثنان" }, updatedAt: 1 },
     "3": { detail: { arabic_text: "نص ثلاثة" }, updatedAt: 1 }
   });
-  const coreSrc = readText("assets/js/core-app.js");
-  const idbApi = loadCoreIdbHarness(mockIdb, coreSrc);
+  const catalogStoreSrc = readText("assets/js/catalog-store.js");
+  const idbApi = loadCoreIdbHarness(mockIdb, catalogStoreSrc);
 
   const batchMap = await idbApi.readDetailsBatchFromIdb(["1", "2", "3", "2", "999"]);
   if (mockIdb.stats.readonlyTx !== 1) {
@@ -397,11 +400,11 @@ export async function validateBodySearchPerf(datasets) {
     errors.push("deleteDetailKeysFromIdb failed to invalidate key '4' in bodySearchIndexCache");
   }
 
-  if (!/itemDetailCache\.delete\(idStr\);\s*bodySearchIndexCache\.delete\(String\(idStr\)\);/.test(coreSrc)) {
-    errors.push("core-app.js stale-bucket pruning must invalidate bodySearchIndexCache alongside itemDetailCache");
+  if (!/detailCache\?\.delete\(idStr\);\s*bodyCache\?\.delete\(String\(idStr\)\);/.test(catalogStoreSrc)) {
+    errors.push("catalog-store.js stale-bucket pruning must invalidate bodySearchIndexCache alongside itemDetailCache");
   }
-  if (!/async function readDetailFromIdb\(itemId\)/.test(coreSrc)) {
-    errors.push("core-app.js must preserve readDetailFromIdb for single-item readers");
+  if (!/async function readDetailFromIdb\(itemId\)/.test(catalogStoreSrc)) {
+    errors.push("catalog-store.js must preserve readDetailFromIdb for single-item readers");
   }
 
   // 2. Load full 696-item catalog and all 15 detail chunks for end-to-end parity & perf checks

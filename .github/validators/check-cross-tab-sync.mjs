@@ -42,9 +42,9 @@ import {
   adjustQadaCategory,
   logQadaDay,
   resetQadaLedger,
-  getPendingQadaAccrual,
-  tapTasbih
+  getPendingQadaAccrual
 } from "../../assets/js/tracker-tasbih.js";
+import { tapTasbih } from "../../assets/js/tasbih-modal.js";
 
 function createMockDom() {
   return createMockDocument({
