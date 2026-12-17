@@ -1,9 +1,9 @@
-const CACHE_NAME = 'mafatih-m3-v288';
+const CACHE_NAME = 'mafatih-m3-v289';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v24';
+const DETAIL_CACHE_NAME = 'mafatih-details-v25';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const openCachePromises = new Map();
@@ -31,10 +31,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=288',
-  './assets/css/base.css?v=288',
-  './assets/css/times.css?v=288',
-  './assets/js/pages/times.js?v=288',
+  './assets/js/theme-boot.js?v=289',
+  './assets/css/base.css?v=289',
+  './assets/css/times.css?v=289',
+  './assets/js/pages/times.js?v=289',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -57,8 +57,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=288',
-  './assets/css/base.css?v=288',
+  './assets/js/theme-boot.js?v=289',
+  './assets/css/base.css?v=289',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -571,26 +571,69 @@ self.addEventListener('notificationclick', e => {
   const data = e.notification?.data || {};
   const stationId = data.stationId || '';
   const stationName = data.stationName || '';
+  const isHijriOccasion = Boolean(data.isHijriOccasion);
   const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert));
   const resolvedUrl = new URL(data.url || defaultUrl, self.location.href).href;
+  const targetPathname = new URL(resolvedUrl).pathname;
 
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+      const sameOriginClients = [];
       for (const client of clientList) {
         try {
           if (new URL(client.url).origin === SELF_ORIGIN && typeof client.focus === 'function') {
-            return Promise.resolve(client.focus()).then(focusedClient => {
-              const targetClient = focusedClient || client;
-              if (isAdhanStation && typeof targetClient?.postMessage === 'function') {
-                try {
-                  targetClient.postMessage({ type: 'PLAY_ADHAN', prayerId: stationId, stationName });
-                } catch {}
-              }
-              return targetClient;
-            });
+            sameOriginClients.push(client);
           }
         } catch {}
       }
+
+      const matchingPathClient = sameOriginClients.find(c => {
+        try {
+          return new URL(c.url).pathname === targetPathname;
+        } catch {
+          return false;
+        }
+      });
+      const chosenClient = matchingPathClient || sameOriginClients[0] || null;
+
+      if (chosenClient) {
+        const chosenPathname = (() => {
+          try { return new URL(chosenClient.url).pathname; } catch { return ''; }
+        })();
+        const needsNavigation = chosenPathname !== targetPathname;
+
+        const notifyClient = targetClient => {
+          if (isAdhanStation && typeof targetClient?.postMessage === 'function') {
+            try {
+              targetClient.postMessage({ type: 'PLAY_ADHAN', prayerId: stationId, stationName });
+            } catch {}
+          }
+          if (isHijriOccasion && !needsNavigation && targetPathname === '/' && typeof targetClient?.postMessage === 'function') {
+            try {
+              targetClient.postMessage({ type: 'FOCUS_DAILY_DEEDS' });
+            } catch {}
+          }
+          return targetClient;
+        };
+
+        if (needsNavigation) {
+          if (typeof chosenClient.navigate === 'function') {
+            return Promise.resolve(chosenClient.navigate(resolvedUrl))
+              .then(navClient => {
+                const target = navClient || chosenClient;
+                return typeof target?.focus === 'function' ? Promise.resolve(target.focus()).then(() => target) : target;
+              })
+              .then(notifyClient)
+              .catch(() => (typeof self.clients?.openWindow === 'function' ? self.clients.openWindow(resolvedUrl) : undefined));
+          }
+          if (typeof self.clients?.openWindow === 'function') {
+            return self.clients.openWindow(resolvedUrl);
+          }
+        }
+
+        return Promise.resolve(chosenClient.focus()).then(focusedClient => notifyClient(focusedClient || chosenClient));
+      }
+
       if (typeof self.clients?.openWindow === 'function') {
         return self.clients.openWindow(resolvedUrl);
       }

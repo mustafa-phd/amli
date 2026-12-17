@@ -97,7 +97,7 @@ const SEPARATED_CONJUNCTION_RE = /(?:^|[\s«(،؛:.])[وف][\u064B-\u065F]?\s+[\
 const DEFINITE_ARTICLE_FATHA_RE = /^ا\u064Eل(?:\u0652|\u0651|[\u062A\u062B\u062F\u0630\u0631\u0632\u0633\u0634\u0635\u0636\u0637\u0638\u0644\u0646][\u064B-\u0650]?\u0651)/;
 // Wave 13: Non-definite-article words (root ألف / ألقى) that must not bypass the voweled bare-Alif check via DEFINITE_ARTICLE_FATHA_RE
 const DEFINITE_ARTICLE_FATHA_BYPASS_DENYLIST = new Set(["القاك", "الف"]);
-const IMPERATIVE_IRHAM_RE = /^(?:[وف][\u064B-\u065F]*)?ا\u0650?ر\u0652ح\u064Eم\u0652$/;
+const IMPERATIVE_IRHAM_RE = /^(?:[وف][\u064B-\u065F]*)?ا\u0650?ر\u0652?ح\u064E?م[\u0652\u0650]?$/;
 const ALLOWED_WASL_DAMMA_STEMS = new Set([
   "انصراني", "ادعوني", "ادعوا", "احكم", "اذكر", "ارزقني", "اسكن",
   "اخرجي", "اخرجوا", "اخرج", "احرسني", "الطف"
@@ -128,10 +128,8 @@ const ALLOWED_LAM_SHADDA_ALIF_HAMZA = new Set([
   "اللائذين", "اللائح", "أخلاء", "وأخلائه", "وأخلاءه", "الأخلاء", "الأدلاء", "والأدلاء", "وأدلاء"
 ]);
 const SPURIOUS_WAW_YA_SHADDA_HAMZA_RE = /[وي][\u064B-\u0650]?\u0651[\u064B-\u0650]?ء/;
-const ALLOWED_WAW_YA_SHADDA_HAMZA = new Set([
-  "مبوء" // مُبَوَّءَ (ID 304)
-]);
-const IMPERATIVE_HAMZA_IRHAM_TYPO_RE = /^(?:[وف][\u064B-\u065F]*)?أ[\u064B-\u065F]*ر\u0652ح[\u064B-\u065F]*م\u0652$/;
+const ALLOWED_WAW_YA_SHADDA_HAMZA = new Set([]);
+const IMPERATIVE_HAMZA_IRHAM_TYPO_RE = /^(?:[وف][\u064B-\u065F]*)?أ[\u064B-\u065F]*ر\u0652?ح[\u064B-\u065F]*م[\u0652\u0650]?$/;
 const MISSING_ALIF_MADDA_TOKEN_RE = /^(?:[وفبكل][\u064B-\u065F]*)?ا(?:م[\u064B-\u065F]*ن[\u064B-\u065F]*(?:وا|ت\u064Eهُ|ت\u064F|[\u064E]?هُم\u0652)|ن\u0650س\u0652|ت\u0650(?:نا|ني)|م[\u064B-\u065F]*ي[\u064B-\u065F]*ن\u064E|د\u064Eم\u064E|ماقي|خ\u0650ر\u064F|ثار[\u0650](?:ه\u0650)?|ي\u064Eة\u064B|ثام\u0650ه\u0650|م\u0650ن\u0651ي|ج\u064Fر\u0652ني|ن\u064Eس\u0650|م\u064Eن\u064F|فات\u0650)$/;
 const MISSING_ALIF_MADDA_PHRASE_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])اخ[\u064B-\u065F]*ر[\u064B-\u065F]*\s+الْعَهْد/;
 // Wave 13: Allowlist-backed spurious hamzat al-wasl guards (non-Surah)
@@ -192,7 +190,18 @@ const ACTIVE_SAALA_MEDIAL_YA_HAMZA_RE = /^(?:[وفبكل][\u064B-\u065F]*)?(?:س
 const FINAL_BURAAU_TYPO_RE = /^(?:[وفبكل])?برءاؤ$/;
 const MID_WORD_SUKUN_BEFORE_ALIF_RE = /\u0652ا[\u0621-\u064A]/;
 const IMPOSSIBLE_KASRA_BEFORE_ALIF_RE = /[^\u0628\u0644\u0645]\u0650ا/;
-const NON_SURAH_MUQATTAAT_SHADDA_RE = /^(?:و)?(?:بال\u0651\u064E?م\u0651|بِ?كهي\u0651[\u0621-\u065F]*|بِ?طس\u0651[\u0621-\u065F]*|بِ?حم\u0651|بِ?حم\u0651عس\u0651ق\u0651|نو\u064F?ن\u0651|بِق\u0651)[\u064B-\u0650]?$/;
+const NON_SURAH_MUQATTAAT_SHADDA_RE = /^(?:[وفبكل][\u064B-\u065F]*)?(?:ال\u0651\u064E?م\u0651|ك[\u064B-\u065F]*ه[\u064B-\u065F]*ي[\u064B-\u065F]*ع[\u064B-\u065F]*ص[\u064B-\u065F]*|ط[\u064B-\u065F]*س[\u064B-\u065F]*م?[\u064B-\u065F]*|ح[\u064B-\u065F]*م[\u064B-\u065F]*|ع[\u064B-\u065F]*س[\u064B-\u065F]*ق[\u064B-\u065F]*|ح[\u064B-\u065F]*م[\u064B-\u065F]*ع[\u064B-\u065F]*س[\u064B-\u065F]*ق[\u064B-\u065F]*|ي[\u064B-\u065F]*س[\u064B-\u065F]*|نو\u064F?ن\u0651|ق\u0651)[\u064B-\u0650]?$/;
+
+// Wave 18: Generalized non-Surah orthography guards (all 9 defect classes)
+const FINAL_STANDALONE_HAMZA_AFTER_SHORT_VOWEL_RE = /(?:[\u064E\u0650]\u0651?|\u0651[\u064E\u0650])ء[\u064B-\u0652]*$/;
+const MEDIAL_HAMZA_AFTER_KASRA_RE = /(?:^|[\u0621-\u064A])(?![بل]\u0650[أؤ])[\u0621-\u064A]\u0650[أؤ](?:[\u064B-\u065F]*[\u0621-\u064A]|\u064B)/;
+const ARCHAIC_WAW_ALIF_SPELLING_RE = /(?:ص[\u064B-\u065F]*ل|ز[\u064B-\u065F]*ك|ح[\u064B-\u065F]*ي)[\u064B-\u065F]*و[ةت]/;
+const WAVE18_TYPO_TOKEN_RE = /(?:أَدْعُومَعَكَ|الرّحِمينَ|وَيْعقُوبَ|وَانِفرادي)/;
+const QURANIC_DIACRITIC_DEFECT_RE = /(?:فَانَقَلَبُوا|وَيُحْيِي\s+الأرْضِ|وَنْعِمَ\s+الْوَكيلُ|لا\s+إِلهِ\s+إِلّا\s+أَنْتَ|وَالقُرْآنَ\s+الحَكِيم|وَنِعمَ\s+الوَكِيلِ|وَهَوَ\s+رَبُّ\s+الْعَرْشِ)/;
+const EMBEDDED_QURAN_60_4_OMISSION_RE = /بُرَآءُ\s+مِنْكُمْ\s+وَمِمّا\s+تَعْبُدُونَ\s+مِنْ\s+دُونِ\s+اللَّهِ\s+وَبَدا/;
+const EMBEDDED_QURAN_3_18_OMISSION_RE = /شَهِدَ\s+اللَّهُ\s+أَنَّهُ\s+لا\s+إِلهَ\s+إِلّا\s+هُوَ\s+الْمَلائِكَةُ/;
+const EMBEDDED_QURAN_59_21_TO_23_RE = /لَوْ\s+أَنْزَلْنا[\s\S]{0,450}سُبْحانَ\s+اللّهِ\s+عَمّا\s+يُشْرِكُونَ|لَوْ\s+أَنْزَلْنَا[\s\S]{0,450}سُبْحَانَ\s+اللَّهِ\s+عَمَّا\s+يُشْرِكُونَ/;
+const EMBEDDED_QURAN_59_24_MARKER_RE = /الخالِقُ|الْخَالِقُ|الْخالِقُ/;
 const ALLOWED_SHIFTED_WAW_DAMMA_CLEAN = new Set([
   "داود", "لداود", "طاوس",
   "التجاوز", "والتجاوز", "تجاوزك", "وتجاوزك", "وتجاوز",
@@ -571,7 +580,7 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
         : clean;
       if (
         FORBIDDEN_OMITTED_HAMZAT_AL_QAT.has(restClean) &&
-        !(restClean === "ارحم" && IMPERATIVE_IRHAM_RE.test(tok)) &&
+        !(restClean === "ارحم" && IMPERATIVE_IRHAM_RE.test(tok) && !/(?:^|\s)ارحم\s+الراحمين/.test(stripArabicDiacritics(text))) &&
         !(restClean === "استغفر" && (/^(?:[وف][\u064B-\u065F]*)?اس\u0652ت\u064Eغ\u0652ف\u064Eر\u064E$/.test(tok) || /فإذا\s+فرغ\s+استغفر\s+الله/.test(stripArabicDiacritics(text))))
       ) {
         errors.push(`${location}: contains unallowlisted omitted hamzat al-qat' token '${tok}'`);
@@ -618,8 +627,12 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       if (SPURIOUS_WAW_YA_SHADDA_HAMZA_RE.test(tok) && !ALLOWED_WAW_YA_SHADDA_HAMZA.has(clean)) {
         errors.push(`${location}: contains spurious waw/ya shadda before hamza '${tok}'`);
       }
-      if (IMPERATIVE_HAMZA_IRHAM_TYPO_RE.test(tok)) {
-        errors.push(`${location}: contains imperative hamza typo '${tok}' (expected ارْحَمْ / وَارْحَمْ)`);
+      if (IMPERATIVE_HAMZA_IRHAM_TYPO_RE.test(tok) && !/أ[\u064B-\u065F]*ر\u0652?ح[\u064B-\u065F]*م\u064E/.test(tok)) {
+        const idxTok = text.indexOf(tok);
+        const afterTok = idxTok >= 0 ? stripArabicDiacritics(text.slice(idxTok + tok.length, idxTok + tok.length + 20)).trim() : "";
+        if (!afterTok.startsWith("الراحمين")) {
+          errors.push(`${location}: contains imperative hamza typo '${tok}' (expected ارْحَمْ / وَارْحَمْ)`);
+        }
       }
       if (MISSING_ALIF_MADDA_TOKEN_RE.test(tok)) {
         errors.push(`${location}: contains missing Alif Madda '${tok}'`);
@@ -681,8 +694,21 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       if (MID_WORD_SUKUN_BEFORE_ALIF_RE.test(tok) || IMPOSSIBLE_KASRA_BEFORE_ALIF_RE.test(tok)) {
         errors.push(`${location}: contains impossible kasra/sukun before alif '${tok}'`);
       }
-      if (NON_SURAH_MUQATTAAT_SHADDA_RE.test(tok)) {
+      if (NON_SURAH_MUQATTAAT_SHADDA_RE.test(tok) && tok.includes("\u0651") && tok !== "حُمَّ") {
         errors.push(`${location}: contains spurious shadda on Muqatta'at '${tok}'`);
+      }
+      // Wave 18: Final standalone hamza after short fatha/kasra, medial hamza after kasra, archaic صلوة/زكوة/حيوة, and typos
+      if (FINAL_STANDALONE_HAMZA_AFTER_SHORT_VOWEL_RE.test(tok)) {
+        errors.push(`${location}: contains final standalone hamza after short vowel '${tok}'`);
+      }
+      if (MEDIAL_HAMZA_AFTER_KASRA_RE.test(tok) && !/^(?:[وف])?[بل]\u0650[أؤ]/.test(tok)) {
+        errors.push(`${location}: contains wrong medial hamza seat after kasra '${tok}'`);
+      }
+      if (ARCHAIC_WAW_ALIF_SPELLING_RE.test(tok)) {
+        errors.push(`${location}: contains archaic صلوة/زكوة/حيوة spelling '${tok}' (use صلاة/زكاة/حياة)`);
+      }
+      if (WAVE18_TYPO_TOKEN_RE.test(tok)) {
+        errors.push(`${location}: contains Arabic spelling/diacritic typo '${tok}'`);
       }
       if (/[\u0621-\u064A]\u0651?و\u064F/.test(tok) && !ALLOWED_SHIFTED_WAW_DAMMA_CLEAN.has(clean)) {
         errors.push(`${location}: contains shifted long-vowel damma on وُ '${tok}'`);
@@ -881,6 +907,24 @@ export function validateOrthography(datasets) {
     const isSurah = QURANIC_SURAH_IDS.has(id);
     if (isSurah) {
       checkQuranicSurahIntegrity(id, text, errors);
+    } else {
+      // Wave 18: Global U+06DD rejection & embedded Quranic integrity/diacritic guards on non-Surah entries
+      if (text.includes("\u06DD")) {
+        errors.push(`data/mafatih_full.json ID ${id}.arabic_text: contains legacy unnumbered verse marker '۝' (U+06DD)`);
+      }
+      if (EMBEDDED_QURAN_60_4_OMISSION_RE.test(text)) {
+        errors.push(`data/mafatih_full.json ID ${id}.arabic_text: embedded Quran 60:4 omits 'كَفَرْنا بِكُمْ'`);
+      }
+      if (EMBEDDED_QURAN_3_18_OMISSION_RE.test(text)) {
+        errors.push(`data/mafatih_full.json ID ${id}.arabic_text: embedded Quran 3:18 omits 'وَ' before 'الْمَلائِكَةُ'`);
+      }
+      if (EMBEDDED_QURAN_59_21_TO_23_RE.test(text) && !EMBEDDED_QURAN_59_24_MARKER_RE.test(text)) {
+        errors.push(`data/mafatih_full.json ID ${id}.arabic_text: embedded Surah al-Hashr 59:21-23 truncates before verse 59:24`);
+      }
+      const qDiacMatch = text.match(QURANIC_DIACRITIC_DEFECT_RE);
+      if (qDiacMatch) {
+        errors.push(`data/mafatih_full.json ID ${id}.arabic_text: contains Quranic diacritic/case-ending error '${qDiacMatch[0]}'`);
+      }
     }
     for (const field of FULL_TEXT_FIELDS) {
       const loc = `data/mafatih_full.json ID ${id}.${field}`;
