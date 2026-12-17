@@ -233,11 +233,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=241";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=241";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=241";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=241";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=241";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=242";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=242";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=242";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=242";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=242";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -4303,8 +4303,16 @@ function bootPage(pageConfig = {}) {
         maybeOpenDeedFromUrl({ fromPopstate: true });
       });
     }
-    if (getRequestedDeedIdFromUrl() !== null && (!pageConfig.catalogNeeds || !pageConfig.catalogNeeds.index)) {
+    if (page !== "aml" && getRequestedDeedIdFromUrl() !== null && (!pageConfig.catalogNeeds || !pageConfig.catalogNeeds.index)) {
       maybeOpenDeedFromUrl();
+    }
+    if (typeof document !== "undefined" && document.documentElement && document.documentElement.hasAttribute("data-booting")) {
+      const clearBooting = () => document.documentElement.removeAttribute("data-booting");
+      if (typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => requestAnimationFrame(clearBooting));
+      } else {
+        clearBooting();
+      }
     }
     if (typeof window !== "undefined" && typeof window.addEventListener === "function" && !crossTabStorageListenerBound) {
       crossTabStorageListenerBound = true;
@@ -4396,7 +4404,7 @@ function loadBackupModule() { return _loadLazyOverlayModule("backup", () => impo
 function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", () => import("./hijri-modal.js")); }
 function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => import("./offline-details.js")); }
-function loadProvenancePopoverModule() { return _loadLazyOverlayModule("provenance-popover", () => import("./provenance-popover.js")); }
+function loadProvenancePopoverModule() { return _loadLazyModule("provenance-popover", () => import("./provenance-popover.js")); }
 function loadImsakiyahModule() { return _loadLazyOverlayModule("imsakiyah-modal", () => import("./imsakiyah-modal.js")); }
 function loadAlertSyncModule() { return _loadLazyModule("alert-sync", () => import("./alert-sync.js")); }
 function loadCrossTabSyncModule() { return _loadLazyModule("cross-tab-sync", () => import("./cross-tab-sync.js")); }
@@ -4501,7 +4509,7 @@ function renderActSourcePopoverHtml(entry, options = {}) {
 }
 function closeDlgSourcePopover(restoreFocus = false) { return lazyHooks.closeDlgSourcePopover?.(restoreFocus); }
 async function toggleDlgSourcePopover() {
-  const [mod] = await Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]);
+  const [mod] = await Promise.all([loadProvenancePopoverModule(), loadDeedModalModule(), ensureOverlaysCss()]);
   return mod.toggleDlgSourcePopover();
 }
 async function ensureCitationsLoaded(options = {}) {
@@ -4597,9 +4605,6 @@ async function openItemReader(it, opts = {}) {
     loadDeedModalModule(),
     loadCollectionsPrefsModule()
   ]);
-  loadProvenancePopoverModule()
-    .then(pMod => pMod && typeof pMod.refreshActiveProvenanceSection === "function" && pMod.refreshActiveProvenanceSection())
-    .catch(() => {});
   if (prefetchedDetailController) {
     if (pendingReaderPrefetchController === prefetchedDetailController) {
       pendingReaderPrefetchController = null;

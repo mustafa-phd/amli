@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v241';
+const CACHE_NAME = 'mafatih-m3-v242';
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v20';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
@@ -15,10 +15,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=241',
-  './assets/css/base.css?v=241',
-  './assets/css/times.css?v=241',
-  './assets/js/pages/times.js?v=241',
+  './assets/js/theme-boot.js?v=242',
+  './assets/css/base.css?v=242',
+  './assets/css/times.css?v=242',
+  './assets/js/pages/times.js?v=242',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -34,6 +34,20 @@ const CORE_ASSETS = [
   './data/hijri_day_buckets.json',
   './data/sources_catalog.json'
 ];
+const SHARED_SHELL_ASSETS = new Set([
+  './manifest.json',
+  './assets/icons/icon-192.png',
+  './assets/fonts/noto-kufi-arabic-core.woff2',
+  './assets/js/theme-boot.js?v=242',
+  './assets/css/base.css?v=242',
+  './assets/js/state.js',
+  './assets/js/core-app.js',
+  './assets/js/shared-shell.js',
+  './assets/js/tz-date.js',
+  './assets/js/sunset-boundary.js',
+  './assets/js/astro-engine.js'
+]);
+const AML_ONLY_ASSETS = new Set(['./aml.html']);
 const HTML_CLEAN_ROUTES = {
   './index.html': './',
   './calendar.html': './calendar',
@@ -88,7 +102,36 @@ function isImmutableStaticAsset(urlOrPath) {
   );
 }
 
-async function precacheAssets(cache, urls) {
+function selectFreshInstallAssets(clientsList) {
+  const list = Array.isArray(clientsList) ? clientsList : [];
+  if (list.length === 0) {
+    return CORE_ASSETS.filter(url => !AML_ONLY_ASSETS.has(url));
+  }
+  const rootPath = new URL('./', self.location.href).pathname;
+  const indexPath = new URL('./index.html', self.location.href).pathname;
+  const amlPath = new URL('./aml.html', self.location.href).pathname;
+  const amlCleanPath = amlPath.replace(/\.html$/, '');
+  let needsHome = false;
+  let needsAml = false;
+  for (const client of list) {
+    if (!client || !client.url) continue;
+    try {
+      const p = new URL(client.url).pathname;
+      if (p === rootPath || p === indexPath || p === `${rootPath}index`) {
+        needsHome = true;
+      } else if (p === amlPath || p === amlCleanPath || p === `${amlCleanPath}/`) {
+        needsAml = true;
+      }
+    } catch {}
+  }
+  return CORE_ASSETS.filter(url => {
+    if (SHARED_SHELL_ASSETS.has(url)) return true;
+    if (AML_ONLY_ASSETS.has(url)) return needsAml;
+    return needsHome;
+  });
+}
+
+async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
   const immutableCache = await caches.open(STATIC_IMMUTABLE_CACHE);
   let nextIdx = 0;
 
@@ -111,9 +154,10 @@ async function precacheAssets(cache, urls) {
     }
 
     if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
-      let res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'no-cache' });
+      const htmlFetchOpts = isUpgrade ? { cache: 'no-cache' } : { cache: 'force-cache' };
+      let res = await fetch(HTML_CLEAN_ROUTES[url], htmlFetchOpts);
       if (!res || res.status === 404) {
-        res = await fetch(url, { cache: 'no-cache' });
+        res = await fetch(url, htmlFetchOpts);
       }
       await putPrecachedResponse(cache, url, res);
       return;
@@ -121,7 +165,7 @@ async function precacheAssets(cache, urls) {
 
     const existing = await cache.match(url);
     if (existing && existing.ok) return;
-    const cacheMode = url.includes('?v=') ? 'default' : 'no-cache';
+    const cacheMode = url.includes('?v=') ? 'default' : (isUpgrade ? 'no-cache' : 'force-cache');
     await putPrecachedResponse(cache, url, await fetch(url, { cache: cacheMode }));
   }
 
@@ -137,7 +181,22 @@ async function precacheAssets(cache, urls) {
 }
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE_NAME).then(c => precacheAssets(c, CORE_ASSETS)));
+  e.waitUntil((async () => {
+    const existingKeys = await caches.keys();
+    const isUpgrade = existingKeys.some(k => k.startsWith('mafatih-m3-v') && k !== CACHE_NAME);
+    let urlsToPrecache = CORE_ASSETS;
+    if (!isUpgrade) {
+      let clientsList = [];
+      try {
+        if (self.clients && typeof self.clients.matchAll === 'function') {
+          clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        }
+      } catch {}
+      urlsToPrecache = selectFreshInstallAssets(clientsList);
+    }
+    const c = await caches.open(CACHE_NAME);
+    await precacheAssets(c, urlsToPrecache, { isUpgrade });
+  })());
   self.skipWaiting();
 });
 

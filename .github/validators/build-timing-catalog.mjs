@@ -1,4 +1,4 @@
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { INDEX_FIELDS, isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
@@ -585,6 +585,23 @@ export function buildDetailChunks(fullItems) {
   return chunkMap;
 }
 
+export function buildDeedBundles(mafatihIndex, detailChunks) {
+  const bundles = new Map();
+  const sortedIndex = [...mafatihIndex].sort((a, b) => a.id - b.id);
+  for (const idxRecord of sortedIndex) {
+    const id = idxRecord.id;
+    const chunkNum = Math.floor(id / CHUNK_SIZE);
+    const chunk = detailChunks.get(chunkNum);
+    const detail = (chunk && chunk[String(id)]) || {};
+    const merged = { ...idxRecord, ...detail };
+    if (idxRecord.execution_window !== undefined) {
+      merged.execution_window = idxRecord.execution_window;
+    }
+    bundles.set(id, merged);
+  }
+  return bundles;
+}
+
 export function runBuild() {
   const full = readJson("data/mafatih_full.json");
   const manifest = readJson("data/catalog_manifest.json");
@@ -601,6 +618,7 @@ export function runBuild() {
   } = buildDerivedArtifacts(full);
 
   const detailChunks = buildDetailChunks(fullItems);
+  const deedBundles = buildDeedBundles(mafatihIndex, detailChunks);
 
   writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems, null, 2) + "\n", "utf8");
   writeFileSync(repoPath("data/timing_windows.json"), JSON.stringify(timingWindows, null, 2) + "\n", "utf8");
@@ -617,6 +635,19 @@ export function runBuild() {
       JSON.stringify(detailChunks.get(chunkNum)),
       "utf8"
     );
+  }
+
+  mkdirSync(repoPath("data/deeds"), { recursive: true });
+  const expectedDeedFiles = new Set();
+  for (const [id, merged] of deedBundles.entries()) {
+    const rel = `data/deeds/${id}.json`;
+    expectedDeedFiles.add(rel);
+    writeFileSync(repoPath(rel), JSON.stringify(merged), "utf8");
+  }
+  for (const existing of walkFiles("data/deeds")) {
+    if (existing.endsWith(".json") && !expectedDeedFiles.has(existing)) {
+      unlinkSync(repoPath(existing));
+    }
   }
 
   const discoveredDetailChunks = walkFiles("data/details")
@@ -638,6 +669,7 @@ export function runBuild() {
     recordCount: fullItems.length,
     homeRecordCount: mafatihHomeIndex.length,
     chunkCount: chunkNums.length,
+    deedBundleCount: deedBundles.size,
     scheduledCount: Object.keys(calendarSchedule).length,
     derivedAnnualLabels,
     syncedGuideTimingLabels,
@@ -650,7 +682,8 @@ if (isDirectExecution(import.meta.url)) {
   console.log(
     `[BUILD OK] ${summary.recordCount} records -> timing_windows.json, mafatih_index.json, ` +
     `mafatih_home_index.json (${summary.homeRecordCount} rows), ` +
-    `${summary.chunkCount} detail chunks, calendar_schedule.json (${summary.scheduledCount} rules), ` +
+    `${summary.chunkCount} detail chunks, ${summary.deedBundleCount} deed bundles, ` +
+    `calendar_schedule.json (${summary.scheduledCount} rules), ` +
     `hijri_day_buckets.json, catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
     `${summary.derivedAnnualLabels} annual label_ar updated, ` +
     `${summary.syncedGuideTimingLabels} guide.performance labels synced`

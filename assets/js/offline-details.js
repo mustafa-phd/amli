@@ -350,7 +350,14 @@ async function fetchItemDetail(itemId, signal) {
   const bucket = Math.floor(itemId / 50);
   const chunkStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket));
   const netOpts = chunkStale ? { forceRefresh: true } : undefined;
-  const cached = await coreHooks.readDetailFromIdb(itemId);
+  let skipColdIdbRead = false;
+  try {
+    skipColdIdbRead = Boolean(
+      typeof localStorage !== "undefined" &&
+      localStorage.getItem("mafatih_detail_idb_warm_v1") !== "1"
+    );
+  } catch {}
+  const cached = skipColdIdbRead ? null : await coreHooks.readDetailFromIdb(itemId);
   if (cached) {
     if (chunkStale) {
       fetchItemDetailFromNetwork(itemId, undefined, { forceRefresh: true })

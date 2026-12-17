@@ -137,8 +137,8 @@ input::placeholder,textarea::placeholder{color:var(--c-placeholder);opacity:1}
 .bottom-nav{position:fixed;bottom:0;inset-inline:0;z-index:45;background:var(--c-sc);border-top:1px solid var(--c-outline-variant);padding:4px 6px calc(4px + env(safe-area-inset-bottom, 0px));box-shadow:0 -1px 6px rgb(0 0 0/.08)}
 .bottom-nav-inner{max-width:min(100%,760px);margin:0 auto;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;align-items:stretch}
 .bottom-nav-link{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:44px;min-height:54px;padding:4px 2px;border-radius:14px;color:var(--c-on-surface-variant);text-decoration:none;font:600 0.6563rem/1.333 var(--f);text-align:center;--sl:var(--c-on-surface);transition:background .15s var(--m-emph),color .15s var(--m-emph)}
-.bottom-nav-link .nav-indicator{display:grid;place-items:center;width:56px;height:28px;border-radius:var(--md-sys-shape-corner-full);color:inherit;transition:background .22s var(--m-emph),color .22s var(--m-emph),width .24s var(--m-spring)}
-.bottom-nav-link:active .nav-indicator{width:48px}
+.bottom-nav-link .nav-indicator{display:grid;place-items:center;width:56px;height:28px;border-radius:var(--md-sys-shape-corner-full);color:inherit;transition:background .22s var(--m-emph),color .22s var(--m-emph),transform .24s var(--m-spring)}
+.bottom-nav-link:active .nav-indicator{transform:scaleX(.857)}
 .bottom-nav-link.active,.bottom-nav-link[aria-current="page"]{color:var(--c-on-surface);--sl:var(--c-on-primary-container)}
 .bottom-nav-link.active .nav-indicator,.bottom-nav-link[aria-current="page"] .nav-indicator{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .bottom-nav-link.active .bottom-nav-label,.bottom-nav-link[aria-current="page"] .bottom-nav-label{font-weight:700;color:var(--c-on-surface)}
@@ -178,15 +178,16 @@ input::placeholder,textarea::placeholder{color:var(--c-placeholder);opacity:1}
 .sw-label .ms{color:var(--c-primary);flex:none}
 .sw{position:relative;width:34px;height:24px;min-width:var(--target-min-size);min-height:var(--target-min-size);flex:none;border-radius:12px;background:var(--c-switch-track);border:1.5px solid var(--hc-border-c,var(--c-control-border));cursor:pointer;transition:background .2s,border-color .2s}
 .sw input{position:absolute;opacity:0;top:50%;left:50%;transform:translate(-50%,-50%);cursor:pointer;margin:0;width:44px;height:44px}
-.sw .thumb{position:absolute;top:50%;right:3px;width:12px;height:12px;border-radius:50%;background:var(--hc-thumb,var(--c-switch-thumb));transform:translateY(-50%);transition:all .26s var(--m-spring)}
+.sw .thumb{position:absolute;top:50%;right:2px;width:14px;height:14px;border-radius:50%;background:var(--hc-thumb,var(--c-switch-thumb));transform:translate3d(0,-50%,0) scale(.857);transition:transform .26s var(--m-spring),background-color .2s}
 .sw:has(input:checked){background:var(--c-primary);border-color:var(--c-primary)}
-.sw:has(input:checked) .thumb{right:15px;width:14px;height:14px;background:var(--c-on-primary)}
+.sw:has(input:checked) .thumb{transform:translate3d(-13px,-50%,0) scale(1);background:var(--c-on-primary)}
+html[data-booting] .sw,html[data-booting] .sw .thumb,html[data-booting] .sw-row{transition:none!important}
 @media (max-width:480px){
   .sw-row{padding:5px 9px;gap:6px}
   .sw-label{font:600 0.7188rem/1.391 var(--f)}
   .sw{width:30px;height:20px;min-width:30px;min-height:20px}
-  .sw .thumb{right:2px;width:11px;height:11px}
-  .sw:has(input:checked) .thumb{right:13px;width:12px;height:12px}
+  .sw .thumb{right:2px;width:12px;height:12px;transform:translate3d(0,-50%,0) scale(.917)}
+  .sw:has(input:checked) .thumb{transform:translate3d(-11px,-50%,0) scale(1)}
 }
 
 /* Grid */
@@ -380,6 +381,6 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}
-  .sw-row,.w-card-wrap,.lib-card-wrap,.card,.btn,.icon-btn,.chip,.dialog,.source-info-btn,.source-popover,.sticky-clock-bar,.tasbih-fab{animation:none!important;transition:none!important}
+  .sw,.sw .thumb,.nav-indicator,.sw-row,.w-card-wrap,.lib-card-wrap,.card,.btn,.icon-btn,.chip,.dialog,.source-info-btn,.source-popover,.sticky-clock-bar,.tasbih-fab{animation:none!important;transition:none!important}
   .sticky-clock-bar{transform:none!important}
 }

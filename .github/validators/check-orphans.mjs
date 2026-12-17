@@ -15,7 +15,7 @@ export function validateOrphans() {
   const scanFiles = [
     ...HTML_PAGES,
     "sw.js",
-    ...walkFiles("assets/js").filter(rel => /^assets\/js\/[^/]+\.js$/.test(rel))
+    ...walkFiles("assets/js").filter(rel => /^assets\/js\/(?:[^/]+|pages\/[^/]+)\.js$/.test(rel))
   ];
 
   const dataRefRe = /["'`](?:\.?\/)?(data\/[A-Za-z0-9_./-]+\.json)["'`]/g;
@@ -41,6 +41,9 @@ export function validateOrphans() {
 
   const provenanceText = fileTexts.get("assets/js/provenance-popover.js");
   const runtimeLoadsShardedCitations = /data\/citations\/chunk_\$\{/.test(provenanceText);
+  const amlPageText = fileTexts.get("assets/js/pages/aml.js") || "";
+  const themeBootText = fileTexts.get("assets/js/theme-boot.js") || "";
+  const runtimeLoadsPerDeedBundles = /data\/deeds\/\$\{/.test(amlPageText) || /data\/deeds\/\$\{/.test(themeBootText);
 
   // Read .assetsignore to ensure allowlisted non-runtime source files are excluded from edge deployment
   const ignoreSet = new Set(
@@ -59,6 +62,7 @@ export function validateOrphans() {
   const allDataFiles = walkFiles("data");
   let chunkCount = 0;
   let citationChunkCount = 0;
+  let deedBundleCount = 0;
   for (const rel of allDataFiles) {
     if (/^data\/details\/chunk_\d+\.json$/.test(rel)) {
       chunkCount++;
@@ -74,6 +78,13 @@ export function validateOrphans() {
       }
       continue;
     }
+    if (/^data\/deeds\/\d+\.json$/.test(rel)) {
+      deedBundleCount++;
+      if (!runtimeLoadsPerDeedBundles) {
+        errors.push(`Orphaned per-deed bundle not loaded by standalone reader: ${rel}`);
+      }
+      continue;
+    }
     if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel)) {
       continue;
     }
@@ -86,7 +97,7 @@ export function validateOrphans() {
     name: "orphans",
     ok: errors.length === 0,
     errors,
-    summary: `${allDataFiles.length} data/ files checked (${chunkCount} detail chunks, ${citationChunkCount} citation chunks, ${ALLOWLISTED_SOURCE_DATA_FILES.size} allowlisted source files, 0 orphans)`
+    summary: `${allDataFiles.length} data/ files checked (${chunkCount} detail chunks, ${citationChunkCount} citation chunks, ${deedBundleCount} deed bundles, ${ALLOWLISTED_SOURCE_DATA_FILES.size} allowlisted source files, 0 orphans)`
   };
 }
 

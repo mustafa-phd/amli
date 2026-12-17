@@ -167,9 +167,13 @@ export async function validatePerfBatch4a() {
     !calendarHtml.includes("hijri_day_buckets.json"),
     "calendar.html must preload only mafatih_index.json (not calendar_schedule.json or hijri_day_buckets.json)"
   );
+  const themeBootJs = readText("assets/js/theme-boot.js");
+  const amlJs = readText("assets/js/pages/aml.js");
   assert(
-    amlHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'),
-    "aml.html must preload mafatih_index.json with as='fetch' crossorigin='anonymous'"
+    !amlHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">') &&
+    (themeBootJs.includes("data/deeds/") || amlHtml.includes("data/deeds/")) &&
+    amlJs.includes("data/deeds/"),
+    "aml.html must not preload mafatih_index.json and must prefetch per-deed ./data/deeds/<id>.json bundles"
   );
   const fetchColdMatch = coreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
   assert(
