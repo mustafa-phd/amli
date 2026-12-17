@@ -128,14 +128,11 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
     )) {
       return;
     }
-    let detailCached = false;
-    if (detailChunkCache.has(bucket)) {
-      detailCached = true;
-    } else if (idbKeySet) {
+    let detailCached = detailChunkCache.has(bucket);
+    if (!detailCached && idbKeySet) {
       const expectedIds = bucketItems.get(bucket);
-      if (expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) {
-        detailCached = true;
-      } else if (idbBucketCounts && (idbBucketCounts.get(bucket) || 0) > 0) {
+      if ((expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) ||
+          (idbBucketCounts && (idbBucketCounts.get(bucket) || 0) > 0)) {
         detailCached = true;
       }
     }
@@ -181,89 +178,66 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
     onProgress({ completed: cachedSet.size, total, downloaded, failed: 0, bucket: null });
   }
 
-  const collectCitationFailures = citRes => {
-    if (!citRes || typeof citRes !== "object") {
-      return { citComplete: true, citAborted: false };
-    }
-    if (citRes.aborted) {
-      return { citComplete: false, citAborted: true };
-    }
-    const failedCitBuckets = Array.isArray(citRes.failedBuckets) ? citRes.failedBuckets : [];
-    for (const b of failedCitBuckets) {
-      failed.push(`citations:${b}`);
-    }
-    if (citRes.sourcesLoaded === false) {
-      failed.push("sources_catalog");
-    }
-    const citComplete = citRes.complete !== false && failedCitBuckets.length === 0 && citRes.sourcesLoaded !== false;
-    return { citComplete, citAborted: false };
-  };
-
   const runCitationsLoad = async () => {
     if (typeof coreHooks.ensureCitationsLoaded !== "function") return true;
     try {
       const citRes = await coreHooks.ensureCitationsLoaded({ all: true, buckets, signal });
-      const check = collectCitationFailures(citRes);
-      if (check.citAborted) aborted = true;
-      return check.citComplete;
-    } catch (err) {
-      if (isAbortErr(err, signal)) {
+      if (!citRes || typeof citRes !== "object") return true;
+      if (citRes.aborted) {
         aborted = true;
-      } else {
-        failed.push("citations");
+        return false;
       }
+      const failedCitBuckets = Array.isArray(citRes.failedBuckets) ? citRes.failedBuckets : [];
+      for (const b of failedCitBuckets) failed.push(`citations:${b}`);
+      if (citRes.sourcesLoaded === false) failed.push("sources_catalog");
+      return citRes.complete !== false && failedCitBuckets.length === 0 && citRes.sourcesLoaded !== false;
+    } catch (err) {
+      if (isAbortErr(err, signal)) aborted = true;
+      else failed.push("citations");
       return false;
     }
   };
 
-  if (!missing.length) {
-    const citComplete = await runCitationsLoad();
-    if (typeof coreHooks.flushManifestHashes === "function") {
-      coreHooks.flushManifestHashes();
-    }
-    const complete = !aborted && failed.length === 0 && citComplete;
-    return { total, completed: cachedSet.size, downloaded: 0, failed, aborted, complete };
-  }
+  let citComplete;
+  if (missing.length) {
+    const CONCURRENCY = 3;
+    let nextIdx = 0;
 
-  const CONCURRENCY = 3;
-  let nextIdx = 0;
-
-  async function worker() {
-    while (nextIdx < missing.length) {
-      if (signal && signal.aborted) {
-        aborted = true;
-        return;
-      }
-      const bucket = missing[nextIdx++];
-      try {
-        await loadDetailChunk(bucket, { signal, awaitPersistence: true });
-        cachedSet.add(bucket);
-        downloaded++;
-        if (state.offlinePack) {
-          state.offlinePack.cachedBuckets.add(bucket);
-        }
-      } catch (err) {
-        if (isAbortErr(err, signal)) {
+    async function worker() {
+      while (nextIdx < missing.length) {
+        if (signal?.aborted) {
           aborted = true;
           return;
         }
-        failed.push(bucket);
-      }
-      if (typeof onProgress === "function") {
-        onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
+        const bucket = missing[nextIdx++];
+        try {
+          await loadDetailChunk(bucket, { signal, awaitPersistence: true });
+          cachedSet.add(bucket);
+          downloaded++;
+          state.offlinePack?.cachedBuckets.add(bucket);
+        } catch (err) {
+          if (isAbortErr(err, signal)) {
+            aborted = true;
+            return;
+          }
+          failed.push(bucket);
+        }
+        if (typeof onProgress === "function") {
+          onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
+        }
       }
     }
+
+    const workerCount = Math.min(CONCURRENCY, missing.length);
+    [, citComplete] = await Promise.all([
+      Promise.all(Array.from({ length: workerCount }, () => worker())),
+      runCitationsLoad()
+    ]);
+  } else {
+    citComplete = await runCitationsLoad();
   }
 
-  const workerCount = Math.min(CONCURRENCY, missing.length);
-  const [, citComplete] = await Promise.all([
-    Promise.all(Array.from({ length: workerCount }, () => worker())),
-    runCitationsLoad()
-  ]);
-  if (typeof coreHooks.flushManifestHashes === "function") {
-    coreHooks.flushManifestHashes();
-  }
-
+  coreHooks.flushManifestHashes?.();
   const complete = !aborted && failed.length === 0 && cachedSet.size === total && citComplete;
   return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
 }

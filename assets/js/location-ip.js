@@ -13,15 +13,8 @@ import {
   announceStatus
 } from "./state.js";
 
-const toast = (...args) => coreHooks.toast(...args);
-const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
-const loadHijriDate = (...args) => coreHooks.loadHijriDate(...args);
-const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
-const persistLocation = (...args) => coreHooks.persistLocation(...args);
-const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
-const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache(...args);
-const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
-const normArSearch = (...args) => coreHooks.normArSearch(...args);
+const DEG2RAD = Math.PI / 180;
+const validTzCache = new Map();
 
 const OFFLINE_FALLBACK_CITIES = [
   { id: "amarah", cityAr: "العمارة", countryAr: "العراق", aliases: ["Amarah", "Al Amarah", "ميسان", "Maysan"], lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad" },
@@ -77,12 +70,11 @@ const OFFLINE_FALLBACK_CITIES = [
 ];
 
 function haversineKm(lat1, lng1, lat2, lng2) {
-  const toRad = d => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLng = toRad(lng2 - lng1);
+  const dLat = (lat2 - lat1) * DEG2RAD;
+  const dLng = (lng2 - lng1) * DEG2RAD;
   const a =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+    Math.cos(lat1 * DEG2RAD) * Math.cos(lat2 * DEG2RAD) * Math.sin(dLng / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
@@ -110,13 +102,17 @@ function formatCoordFallbackLabel(lat, lng) {
 }
 
 function isValidIanaTimeZone(tz) {
-  if (typeof tz !== "string" || !tz.trim()) return false;
+  if (typeof tz !== "string") return false;
+  const trimmed = tz.trim();
+  if (!trimmed) return false;
+  if (validTzCache.has(trimmed)) return validTzCache.get(trimmed);
+  let valid = false;
   try {
-    new Intl.DateTimeFormat("en-US", { timeZone: tz.trim() }).format(new Date(0));
-    return true;
-  } catch {
-    return false;
-  }
+    new Intl.DateTimeFormat("en-US", { timeZone: trimmed }).format(new Date(0));
+    valid = true;
+  } catch {}
+  validTzCache.set(trimmed, valid);
+  return valid;
 }
 
 function getCitiesCatalog(catalog = null) {
@@ -128,8 +124,8 @@ function resolveTimezoneForCoords(lat, lng, countryAr = "", citiesList = null) {
   if (!isValidCoords(lat, lng)) return DEFAULT_LOCATION.tz;
   const nearest = findNearestCity(lat, lng, getCitiesCatalog(citiesList));
   if (nearest && nearest.city && isValidIanaTimeZone(nearest.city.tz)) {
-    const normCountry = countryAr ? normArSearch(countryAr) : "";
-    const cityCountry = nearest.city.countryAr ? normArSearch(nearest.city.countryAr) : "";
+    const normCountry = countryAr ? coreHooks.normArSearch(countryAr) : "";
+    const cityCountry = nearest.city.countryAr ? coreHooks.normArSearch(nearest.city.countryAr) : "";
     if (nearest.distanceKm <= 600 || (normCountry && cityCountry === normCountry && nearest.distanceKm <= 1500)) {
       return nearest.city.tz;
     }
@@ -152,20 +148,18 @@ function applyLocationUpdate(nextLoc, options = {}) {
   };
   state.locationNeedsMigration = Boolean(options.needsMigration);
   state.coords = { lat: state.location.lat, lng: state.location.lng };
-  persistLocation(state.location);
+  coreHooks.persistLocation(state.location);
 
-  invalidateWorshipCache();
-  loadHijriDate();
-  if (coreHooks.dayMatchCache && typeof coreHooks.dayMatchCache.clear === "function") {
-    coreHooks.dayMatchCache.clear();
-  }
+  coreHooks.invalidateWorshipCache();
+  coreHooks.loadHijriDate();
+  coreHooks.dayMatchCache?.clear?.();
   const isQuietPostPaint = source === "ip" && !options.announce && Boolean(options.deferWorshipReflow) && state.activeTab === "times";
-  loadProgressStore();
-  syncLocationUI();
+  coreHooks.loadProgressStore();
+  coreHooks.syncLocationUI();
   if (isQuietPostPaint && typeof coreHooks.scheduleDeferredLocationReflow === "function") {
     coreHooks.scheduleDeferredLocationReflow();
   } else {
-    renderWorshipTimes();
+    coreHooks.renderWorshipTimes();
   }
   if (state.renderedTabs.tracker) {
     coreHooks.renderTrackerTab?.();
@@ -177,8 +171,8 @@ function applyLocationUpdate(nextLoc, options = {}) {
   state.dirtyTabs.calendar = !state.dataLoaded;
 
   if (options.announce) {
-    const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
-    toast(msg);
+    const msg = `تم تحديث الموقع إلى ${coreHooks.getLocationPillText(state.location)}`;
+    coreHooks.toast(msg);
     announceStatus(msg);
   }
   return true;

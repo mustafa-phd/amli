@@ -239,6 +239,11 @@ function highLatPortion(rule, angle) {
   return 0.5;
 }
 
+function twilightBlendWeight(effLat, midDec, angle) {
+  const marginDeg = (90 - Math.abs(effLat + midDec)) - angle;
+  return marginDeg >= 2.5 ? 1 : (marginDeg <= 0 ? 0 : marginDeg / 2.5);
+}
+
 function solveHorizonPair(year, month, day, lat, lng, transitH) {
   const solvePair = targetLat => [
     solveAltitudeUtcHours(year, month, day, targetLat, lng, HORIZON_ALT, true, transitH),
@@ -332,9 +337,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
       if (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && params.fajrAngle > 0) {
         const clampedFajrMs = Math.min(sunriseMs, Math.max(astroFajrMs, safeFajrMs));
         const midPrevDec = solarCoordinates(julianDay(year, month, day, transitH - 12)).declination;
-        const marginDeg = (90 - Math.abs(effLat + midPrevDec)) - params.fajrAngle;
-        const blendBand = 2.5;
-        const weight = marginDeg >= blendBand ? 1 : (marginDeg <= 0 ? 0 : marginDeg / blendBand);
+        const weight = twilightBlendWeight(effLat, midPrevDec, params.fajrAngle);
         fajrMs = Math.min(sunriseMs, clampedFajrMs + (astroFajrMs - clampedFajrMs) * weight);
       } else {
         fajrMs = shouldClampSeventh
@@ -368,9 +371,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
       if (params.highLatitudeRule === HighLatitudeRule.TwilightAngle && params.ishaAngle > 0) {
         const clampedIshaMs = Math.max(sunsetMs, Math.min(astroIshaMs, safeIshaMs));
         const midNextDec = solarCoordinates(julianDay(year, month, day, transitH + 12)).declination;
-        const marginDeg = (90 - Math.abs(effLat + midNextDec)) - params.ishaAngle;
-        const blendBand = 2.5;
-        const weight = marginDeg >= blendBand ? 1 : (marginDeg <= 0 ? 0 : marginDeg / blendBand);
+        const weight = twilightBlendWeight(effLat, midNextDec, params.ishaAngle);
         ishaMs = Math.max(sunsetMs, clampedIshaMs + (astroIshaMs - clampedIshaMs) * weight);
       } else {
         ishaMs = shouldClampSeventh
@@ -499,13 +500,11 @@ function resolveDateTripletParts(date, lng, timeZone) {
     dayOffset = Math.round((tzOffsetHours - lng / 15) / 24);
   }
 
-  const baseCal = new Date(Date.UTC(Y, M - 1, D - dayOffset));
-  const nextCal = new Date(Date.UTC(Y, M - 1, D - dayOffset + 1));
-  const prevCal = new Date(Date.UTC(Y, M - 1, D - dayOffset - 1));
+  const utcTuple = dt => [dt.getUTCFullYear(), dt.getUTCMonth() + 1, dt.getUTCDate()];
   return {
-    base: [baseCal.getUTCFullYear(), baseCal.getUTCMonth() + 1, baseCal.getUTCDate()],
-    next: [nextCal.getUTCFullYear(), nextCal.getUTCMonth() + 1, nextCal.getUTCDate()],
-    prev: [prevCal.getUTCFullYear(), prevCal.getUTCMonth() + 1, prevCal.getUTCDate()]
+    base: utcTuple(new Date(Date.UTC(Y, M - 1, D - dayOffset))),
+    next: utcTuple(new Date(Date.UTC(Y, M - 1, D - dayOffset + 1))),
+    prev: utcTuple(new Date(Date.UTC(Y, M - 1, D - dayOffset - 1)))
   };
 }
 
@@ -598,7 +597,6 @@ function computeBearing(lat1, lng1, lat2, lng2) {
 function computeQibla(lat, lng) {
   const latNum = typeof lat === "object" && lat !== null ? Number(lat.latitude ?? lat.lat) : Number(lat);
   const lngNum = typeof lat === "object" && lat !== null ? Number(lat.longitude ?? lat.lng) : Number(lng);
-  if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) return 0;
   return computeBearing(latNum, lngNum, KAABA_LAT, KAABA_LNG);
 }
 

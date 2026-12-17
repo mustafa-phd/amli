@@ -54,6 +54,7 @@ function openHijriAdjustModal(triggerEl = null) {
     </div>
   `;
 
+  const dlgEl = $("#hijriAdjustDialog");
   const prevDateEl = $("#hijriDlgPreviewDate");
   const prevGregEl = $("#hijriDlgPreviewGreg");
   const prevBadgeEl = $("#hijriDlgPreviewBadge");
@@ -62,6 +63,7 @@ function openHijriAdjustModal(triggerEl = null) {
   const inputEl = $("#hijriCustomOffsetInput");
   const resetBtn = $("#hijriDlgResetBtn");
   const applyBtn = $("#hijriDlgApplyBtn");
+  const stepperWrap = decBtn?.parentElement || incBtn?.parentElement || dlgEl;
 
   const renderPreview = () => {
     const now = new Date();
@@ -93,7 +95,6 @@ function openHijriAdjustModal(triggerEl = null) {
     if (inputEl && document.activeElement !== inputEl) {
       inputEl.value = String(draftOffset);
     }
-    const stepperWrap = decBtn?.closest?.(".hijri-custom-stepper") || decBtn?.parentElement || incBtn?.parentElement || $("#hijriAdjustDialog");
     syncBoundStepperFocus(stepperWrap, {
       decBtn,
       incBtn,
@@ -129,8 +130,7 @@ function openHijriAdjustModal(triggerEl = null) {
   if (resetBtn) {
     resetBtn.onclick = () => {
       draftOffset = 0;
-      const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-      const dlgEl = $("#hijriAdjustDialog");
+      const activeEl = document.activeElement;
       if (activeEl && typeof activeEl.blur === "function" && (
         activeEl === inputEl ||
         (dlgEl?.contains?.(activeEl) && /^(INPUT|TEXTAREA|SELECT)$/i.test(activeEl.tagName || ""))

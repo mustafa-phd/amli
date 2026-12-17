@@ -11,9 +11,6 @@ import {
   isIosSafariBrowser
 } from "./state.js";
 
-const showModal = (...args) => coreHooks.showModal(...args);
-const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
-
 const QIBLA_ALIGNMENT_THRESHOLD_DEG = 5;
 const QIBLA_SENSOR_TIMEOUT_MS = 1500;
 const QIBLA_HAPTIC_COOLDOWN_MS = 2500;
@@ -257,7 +254,9 @@ function stopQiblaCompass() {
   qiblaRuntime.lastHapticAt = 0;
 }
 
+let cachedDialTicksSvg = "";
 function buildQiblaDialTicksSvg() {
+  if (cachedDialTicksSvg) return cachedDialTicksSvg;
   const ticks = [];
   for (let deg = 0; deg < 360; deg += 5) {
     const isMajor = deg % 90 === 0;
@@ -269,7 +268,8 @@ function buildQiblaDialTicksSvg() {
       `<line class="${cls}" x1="150" y1="${150 - rOuter}" x2="150" y2="${150 - rInner}" transform="rotate(${deg} 150 150)"/>`
     );
   }
-  return ticks.join("");
+  cachedDialTicksSvg = ticks.join("");
+  return cachedDialTicksSvg;
 }
 
 function updateQiblaCompassVisuals() {
@@ -501,15 +501,12 @@ function resolveIosPermissionOutcome(outcome, { fromPromptButton = false } = {})
   const deniedRecoveryMsg = isIosSafariBrowser()
     ? QIBLA_IOS_DENIED_RECOVERY_MSG
     : QIBLA_IOS_BROWSER_DENIED_MSG;
-  if (outcome && outcome.ok && outcome.result === "denied") {
+  const isDenied = Boolean(outcome && outcome.ok && outcome.result === "denied");
+  if (isDenied || fromPromptButton) {
     setQiblaSensorMode("ios-denied", deniedRecoveryMsg, { warning: true });
-    if (fromPromptButton) {
+    if (isDenied && fromPromptButton) {
       announceStatus("تم رفض إذن مستشعر الاتجاه. راجع خطوات إعادة التفعيل أو استخدم الاتجاه الثابت");
     }
-    return;
-  }
-  if (fromPromptButton) {
-    setQiblaSensorMode("ios-denied", deniedRecoveryMsg, { warning: true });
     return;
   }
   setQiblaSensorMode(
@@ -586,7 +583,7 @@ function refreshQiblaLocationUI() {
 }
 
 function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
-  resetSharedModalState("qiblaDialogOpen");
+  coreHooks.resetSharedModalState("qiblaDialogOpen");
 
   const bearing = computeQiblaBearing(state.coords?.lat, state.coords?.lng);
   const cardinal = getArabicCardinalDirection(bearing);
@@ -651,12 +648,13 @@ ${buildQiblaDialTicksSvg()}
 
   refreshQiblaLocationUI();
 
-  showModal(triggerEl);
+  coreHooks.showModal(triggerEl);
   startQiblaSensor(permissionPromise);
 }
 
-if ($("#qiblaBtn")) {
-  $("#qiblaBtn").onclick = () => openQiblaDialog({ triggerEl: $("#qiblaBtn") });
+const qiblaBtn = $("#qiblaBtn");
+if (qiblaBtn) {
+  qiblaBtn.onclick = () => openQiblaDialog({ triggerEl: qiblaBtn });
 }
 
 Object.assign(lazyHooks, {

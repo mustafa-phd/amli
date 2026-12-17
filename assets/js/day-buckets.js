@@ -1,4 +1,5 @@
 const SOLAR_RANGE_KEY_RE = /^(\d{1,2})-(\d{1,2})(?:\.\.|_|to)(\d{1,2})-(\d{1,2})$/;
+const solarRangeCache = new WeakMap();
 
 function hasSolarRangeBounds(obj) {
   return Boolean(
@@ -11,8 +12,10 @@ function hasSolarRangeBounds(obj) {
 }
 
 function getSolarRangeEntries(solarRange) {
+  if (!solarRange || typeof solarRange !== "object") return [];
+  const cached = solarRangeCache.get(solarRange);
+  if (cached) return cached;
   const out = [];
-  if (!solarRange || typeof solarRange !== "object") return out;
   if (Array.isArray(solarRange)) {
     for (let i = 0; i < solarRange.length; i++) {
       const r = solarRange[i];
@@ -20,25 +23,26 @@ function getSolarRangeEntries(solarRange) {
         out.push({ startMonth: r.start_month, startDay: r.start_day, endMonth: r.end_month, endDay: r.end_day, bucket: r });
       }
     }
-    return out;
-  }
-  for (const [key, val] of Object.entries(solarRange)) {
-    if (!val || typeof val !== "object") continue;
-    if (hasSolarRangeBounds(val)) {
-      out.push({ startMonth: val.start_month, startDay: val.start_day, endMonth: val.end_month, endDay: val.end_day, bucket: val });
-    } else {
-      const mRange = SOLAR_RANGE_KEY_RE.exec(key);
-      if (mRange) {
-        out.push({
-          startMonth: Number(mRange[1]),
-          startDay: Number(mRange[2]),
-          endMonth: Number(mRange[3]),
-          endDay: Number(mRange[4]),
-          bucket: val
-        });
+  } else {
+    for (const [key, val] of Object.entries(solarRange)) {
+      if (!val || typeof val !== "object") continue;
+      if (hasSolarRangeBounds(val)) {
+        out.push({ startMonth: val.start_month, startDay: val.start_day, endMonth: val.end_month, endDay: val.end_day, bucket: val });
+      } else {
+        const mRange = SOLAR_RANGE_KEY_RE.exec(key);
+        if (mRange) {
+          out.push({
+            startMonth: Number(mRange[1]),
+            startDay: Number(mRange[2]),
+            endMonth: Number(mRange[3]),
+            endDay: Number(mRange[4]),
+            bucket: val
+          });
+        }
       }
     }
   }
+  solarRangeCache.set(solarRange, out);
   return out;
 }
 
@@ -329,21 +333,25 @@ function getExecutionWindowPhaseFlags(ew) {
   return { isEve: false, includeEve: false };
 }
 
+const matchRuleCtx = (rule, c) => matchesCalendarRuleOnDate(rule, c.month, c.day, c.mLen, c.dow, c.gMonth, c.gDay);
+const matchEwCtx = (ew, c) => matchesExecutionWindowOnDate(ew, c.month, c.day, c.mLen, c.dow, c.gMonth, c.gDay);
+const matchEwOccCtx = (ew, c) => matchesExecutionWindowOccasionOnDate(ew, c.month, c.day, c.mLen, c.dow, c.gMonth, c.gDay);
+
 function resolveCalendarRuleBuckets(rule, ew, m, d, mLen, dow, gMonth, gDay, options = {}) {
   if (!rule || typeof rule !== "object") return { matched: false, night: false, day: false };
   const { dayCtx, eveCtx } = resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options);
   const { isEve, includeEve } = getCalendarRulePhaseFlags(rule, ew);
 
   if (isEve) {
-    const mEve = matchesCalendarRuleOnDate(rule, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    const mEve = matchRuleCtx(rule, eveCtx);
     return { matched: mEve, night: mEve, day: false };
   }
   if (includeEve) {
-    const mDay = matchesCalendarRuleOnDate(rule, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
-    const mEve = matchesCalendarRuleOnDate(rule, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
+    const mDay = matchRuleCtx(rule, dayCtx);
+    const mEve = matchRuleCtx(rule, eveCtx);
     return { matched: mDay || mEve, night: mEve, day: mDay };
   }
-  const mDay = matchesCalendarRuleOnDate(rule, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
+  const mDay = matchRuleCtx(rule, dayCtx);
   return { matched: mDay, night: false, day: mDay };
 }
 
@@ -354,19 +362,19 @@ function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, option
   const mEveDates = matchesExecutionDateList(ew.eve_dates, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay);
 
   if (isEve) {
-    const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay) || mEveDates;
-    const oEve = mEveDates || (mEve && matchesExecutionWindowOccasionOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay));
+    const mEve = matchEwCtx(ew, eveCtx) || mEveDates;
+    const oEve = mEveDates || (mEve && matchEwOccCtx(ew, eveCtx));
     return { matched: mEve, night: mEve, day: false, occNight: oEve, occDay: false };
   }
   if (includeEve) {
-    const mDay = matchesExecutionWindowOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
-    const mEve = matchesExecutionWindowOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay) || mEveDates;
-    const oDay = mDay && matchesExecutionWindowOccasionOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
-    const oEve = mEveDates || (mEve && matchesExecutionWindowOccasionOnDate(ew, eveCtx.month, eveCtx.day, eveCtx.mLen, eveCtx.dow, eveCtx.gMonth, eveCtx.gDay));
+    const mDay = matchEwCtx(ew, dayCtx);
+    const mEve = matchEwCtx(ew, eveCtx) || mEveDates;
+    const oDay = mDay && matchEwOccCtx(ew, dayCtx);
+    const oEve = mEveDates || (mEve && matchEwOccCtx(ew, eveCtx));
     return { matched: mDay || mEve, night: mEve, day: mDay, occNight: oEve, occDay: oDay };
   }
-  const mDay = matchesExecutionWindowOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
-  const oDay = mDay && matchesExecutionWindowOccasionOnDate(ew, dayCtx.month, dayCtx.day, dayCtx.mLen, dayCtx.dow, dayCtx.gMonth, dayCtx.gDay);
+  const mDay = matchEwCtx(ew, dayCtx);
+  const oDay = mDay && matchEwOccCtx(ew, dayCtx);
   return { matched: mDay || mEveDates, night: mEveDates, day: mDay, occNight: mEveDates, occDay: oDay };
 }
 
@@ -383,17 +391,21 @@ export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, s
 
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
-    const schedRules = schedule && Object.hasOwn(schedule, String(it.id))
-      ? schedule[String(it.id)]
-      : null;
+    const idKey = String(it.id);
+    const schedRules = schedule && Object.hasOwn(schedule, idKey) ? schedule[idKey] : null;
 
     let isNight = false;
     let isDay = false;
     let isOccNight = false;
     let isOccDay = false;
-    const applyRules = (rules, execWin) => {
-      for (let j = 0; j < rules.length; j++) {
-        const rule = rules[j];
+    const rulesToApply = Array.isArray(schedRules) && schedRules.length > 0
+      ? schedRules
+      : (!it.execution_window && Array.isArray(it.calendar_rules) && it.calendar_rules.length > 0 ? it.calendar_rules : null);
+
+    if (rulesToApply) {
+      const execWin = rulesToApply === schedRules ? it.execution_window : null;
+      for (let j = 0; j < rulesToApply.length; j++) {
+        const rule = rulesToApply[j];
         const res = resolveCalendarRuleBuckets(rule, execWin, m, d, mLen, dow, gMonth, gDay, matchOpts);
         if (res.matched) {
           const isNonWeekdayRule = Boolean(rule && rule.type !== "weekday");
@@ -407,9 +419,6 @@ export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, s
           }
         }
       }
-    };
-    if (Array.isArray(schedRules) && schedRules.length > 0) {
-      applyRules(schedRules, it.execution_window);
     } else if (it.execution_window) {
       const res = resolveExecutionWindowBuckets(it.execution_window, m, d, mLen, dow, gMonth, gDay, matchOpts);
       if (res.matched) {
@@ -418,8 +427,6 @@ export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, s
         if (res.occNight) isOccNight = true;
         if (res.occDay) isOccDay = true;
       }
-    } else if (Array.isArray(it.calendar_rules) && it.calendar_rules.length > 0) {
-      applyRules(it.calendar_rules, null);
     }
 
     if (isNight && !nightSeen.has(it.id)) {
@@ -457,10 +464,10 @@ function matchesDateSpecificCalendarRule(rule, ew, dayCtx, eveCtx) {
       isDateSpecific = rule.occurrence != null;
       break;
     case "solar_date":
-      isDateSpecific = rule.day != null || (rule.start_month != null && rule.start_day != null && rule.end_month != null && rule.end_day != null);
+      isDateSpecific = rule.day != null || hasSolarRangeBounds(rule);
       break;
     case "solar_range":
-      isDateSpecific = rule.start_month != null && rule.start_day != null && rule.end_month != null && rule.end_day != null;
+      isDateSpecific = hasSolarRangeBounds(rule);
       break;
     case "hijri_monthly":
       isDateSpecific = Array.isArray(rule.days) && rule.days.includes(1);
@@ -470,10 +477,9 @@ function matchesDateSpecificCalendarRule(rule, ew, dayCtx, eveCtx) {
   }
   if (!isDateSpecific) return false;
   const { isEve, includeEve } = getCalendarRulePhaseFlags(rule, ew);
-  const checkCtx = (ctx) => {
-    if (rule.type === "hijri_monthly") return ctx.day === 1 && Array.isArray(rule.days) && rule.days.includes(1);
-    return matchesCalendarRuleOnDate(rule, ctx.month, ctx.day, ctx.mLen, ctx.dow, ctx.gMonth, ctx.gDay);
-  };
+  const checkCtx = ctx => rule.type === "hijri_monthly"
+    ? (ctx.day === 1 && Array.isArray(rule.days) && rule.days.includes(1))
+    : matchRuleCtx(rule, ctx);
   if (isEve) return checkCtx(eveCtx);
   if (includeEve) return checkCtx(dayCtx) || checkCtx(eveCtx);
   return checkCtx(dayCtx);

@@ -1,19 +1,40 @@
 // Route-scoped ES module: Arabic search normalization, item classification, field indexing & token matching.
 import { coreHooks, CANONICAL_SHELF_ORDER, normAr, normalizeUiDigits } from "./state.js";
 
+const AHRAZ_MAINS = new Set([
+  "بعض الأحراز والأدعية الموجزة",
+  "الفصل التاسع: في بعض الأحراز والعوذات",
+  "بعض الأدعية الموجزة والعوذات المختصرة"
+]);
+const SURAH_MAINS = new Set([
+  "ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات",
+  "فضائل بعض السور",
+  "سور العنكبوت والروم والدخان وحديث الكساء",
+  "آيات الاسم الأعظم"
+]);
+const HAWAIJ_MAINS = new Set([
+  "الفصل العاشر: أدعية لحوائج الدنيا والآخرة",
+  "الفصل السابع: أدعية للهم والغم والخوف وغيرها",
+  "الفصل الثالث: أدعية عند الخروج من المنزل",
+  "الفصل الخامس: أدعية للرزق",
+  "الفصل الثامن: أدعية للعلل والأمراض",
+  "الفصل السادس: الدعاء لقضاء الدين",
+  "أدعية الوسائل إلى المسائل"
+]);
+
 function getCanonicalShelf(it) {
-  const book = it && typeof it.book === "string" ? it.book.trim() : "";
-  const main = it && typeof it.main === "string" ? it.main.trim() : "";
-  const type = it && typeof it.type === "string" ? it.type.trim() : "";
+  const book = typeof it?.book === "string" ? it.book.trim() : "";
+  const main = typeof it?.main === "string" ? it.main.trim() : "";
+  const type = typeof it?.type === "string" ? it.type.trim() : "";
   if (main === "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها") return "أدعية الآلام والأسقام";
   if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
   if (type === "مناجاة" || main.includes("المناجاة") || main.includes("مناجاة")) return "المناجاة";
   if (type === "صلوات على المعصومين" || main === "المقام الثالث: الصلوات على الحجج الطاهرة عليهم السلام") return "الصلوات على المعصومين";
   if (book === "الباب الثالث: الزيارات" || normalizeUiDigits(book) === "الخاتمة 1: زيارة الأنبياء والمؤمنين" || type === "زيارات وإذن دخول ووداع") return "الزيارات";
   if (main === "الصلوات المستحبة التي لم تُذكر في مفاتيح الجنان" || type === "صلوات ركعتية") return "الصلوات المستحبة";
-  if (type === "أحراز وعوذات" || main === "بعض الأحراز والأدعية الموجزة" || main === "الفصل التاسع: في بعض الأحراز والعوذات" || main === "بعض الأدعية الموجزة والعوذات المختصرة") return "الأحراز والعوذات";
-  if (main === "ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات" || main === "فضائل بعض السور" || main === "سور العنكبوت والروم والدخان وحديث الكساء" || main === "آيات الاسم الأعظم" || type === "سور وآيات ومرويات ومقدمات" || type === "فضائل وثواب وخواص") return "خواص السور والآيات";
-  if (main === "الفصل العاشر: أدعية لحوائج الدنيا والآخرة" || main === "الفصل السابع: أدعية للهم والغم والخوف وغيرها" || main === "الفصل الثالث: أدعية عند الخروج من المنزل" || main === "الفصل الخامس: أدعية للرزق" || main === "الفصل الثامن: أدعية للعلل والأمراض" || main === "الفصل السادس: الدعاء لقضاء الدين" || main === "أدعية الوسائل إلى المسائل") return "أدعية الحوائج والفرج";
+  if (type === "أحراز وعوذات" || AHRAZ_MAINS.has(main)) return "الأحراز والعوذات";
+  if (SURAH_MAINS.has(main) || type === "سور وآيات ومرويات ومقدمات" || type === "فضائل وثواب وخواص") return "خواص السور والآيات";
+  if (HAWAIJ_MAINS.has(main)) return "أدعية الحوائج والفرج";
   return "الأدعية المأثورة";
 }
 
@@ -31,10 +52,6 @@ function isPendingTextPractice(it) {
   return Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text");
 }
 
-function comparePendingOrder(a, b) {
-  return (isPendingTextPractice(a) ? 1 : 0) - (isPendingTextPractice(b) ? 1 : 0);
-}
-
 function isDiscoverableEntry(it) {
   return Boolean(
     isPublishablePractice(it) ||
@@ -44,25 +61,19 @@ function isDiscoverableEntry(it) {
 
 function isOtherDeedsItem(it) {
   if (!isPublishablePractice(it)) return false;
-  if (it.execution_window && it.execution_window.recurrence && it.execution_window.recurrence !== "anytime") {
-    return false;
-  }
+  if (it.execution_window?.recurrence && it.execution_window.recurrence !== "anytime") return false;
   return it.temporal === "بدون تاريخ أو وقت محدد";
 }
 
+const RECURRENCE_AR = { daily: "يومي", weekly: "أسبوعي", monthly: "شهري", annual: "سنوي" };
+const TEMPORAL_PREFIXES = ["يومي", "أسبوعي", "شهري", "سنوي"];
+
 function getTemporalBadgeLabel(it) {
   if (!it || isOtherDeedsItem(it)) return "";
-  const rec = it.execution_window && it.execution_window.recurrence;
-  if (rec === "daily") return "يومي";
-  if (rec === "weekly") return "أسبوعي";
-  if (rec === "monthly") return "شهري";
-  if (rec === "annual") return "سنوي";
+  const rec = it.execution_window?.recurrence;
+  if (RECURRENCE_AR[rec]) return RECURRENCE_AR[rec];
   const t = typeof it.temporal === "string" ? it.temporal.trim() : "";
-  if (t.startsWith("يومي")) return "يومي";
-  if (t.startsWith("أسبوعي")) return "أسبوعي";
-  if (t.startsWith("شهري")) return "شهري";
-  if (t.startsWith("سنوي")) return "سنوي";
-  return "";
+  return TEMPORAL_PREFIXES.find(p => t.startsWith(p)) || "";
 }
 
 function normArSearch(s) {
@@ -100,16 +111,12 @@ function getItemTemporalCategory(it) {
 }
 
 function getItemTemporalLabel(it) {
-  const rec = it && it.execution_window && typeof it.execution_window.recurrence === "string"
+  const rec = typeof it?.execution_window?.recurrence === "string"
     ? it.execution_window.recurrence.trim().toLowerCase()
     : "";
-  const t = it && typeof it.temporal === "string" ? it.temporal : "";
+  const t = typeof it?.temporal === "string" ? it.temporal : "";
   if (rec === "monthly" || t.includes("شهري")) return "شهري";
-  const cat = getItemTemporalCategory(it);
-  if (cat === "daily") return "يومي";
-  if (cat === "weekly") return "أسبوعي";
-  if (cat === "annual") return "سنوي";
-  return "مطلق";
+  return RECURRENCE_AR[getItemTemporalCategory(it)] || "مطلق";
 }
 
 function joinNonEmptySearchParts(a, b, c) {

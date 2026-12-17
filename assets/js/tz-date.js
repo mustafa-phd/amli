@@ -32,27 +32,26 @@ function normalizeTimeZone(timeZone) {
 const DATE_FMT_OPTS = { year: "numeric", month: "2-digit", day: "2-digit" };
 const DATETIME_FMT_OPTS = { ...DATE_FMT_OPTS, hour: "2-digit", minute: "2-digit", hourCycle: "h23" };
 
+function getLocalPartsFormatter(withTime) {
+  if (withTime) {
+    return (localDateTimePartsFmt ||= new Intl.DateTimeFormat("en-US", DATETIME_FMT_OPTS));
+  }
+  return (localDatePartsFmt ||= new Intl.DateTimeFormat("en-US", DATE_FMT_OPTS));
+}
+
 function getPartsFormatter(timeZone, withTime = false) {
-  const cache = withTime ? DATETIME_PARTS_CACHE : DATE_PARTS_CACHE;
-  const baseOpts = withTime ? DATETIME_FMT_OPTS : DATE_FMT_OPTS;
-  const getLocal = () => {
-    if (withTime) {
-      if (!localDateTimePartsFmt) localDateTimePartsFmt = new Intl.DateTimeFormat("en-US", baseOpts);
-      return localDateTimePartsFmt;
-    }
-    if (!localDatePartsFmt) localDatePartsFmt = new Intl.DateTimeFormat("en-US", baseOpts);
-    return localDatePartsFmt;
-  };
   const tz = normalizeTimeZone(timeZone);
-  if (!tz) return getLocal();
+  if (!tz) return getLocalPartsFormatter(withTime);
+  const cache = withTime ? DATETIME_PARTS_CACHE : DATE_PARTS_CACHE;
   if (cache.has(tz)) return cache.get(tz);
+  const baseOpts = withTime ? DATETIME_FMT_OPTS : DATE_FMT_OPTS;
   try {
     const fmt = new Intl.DateTimeFormat("en-US", { ...baseOpts, timeZone: tz });
     cache.set(tz, fmt);
     VALID_TZ_CACHE.set(tz, true);
     return fmt;
   } catch {
-    const fallback = getLocal();
+    const fallback = getLocalPartsFormatter(withTime);
     cache.set(tz, fallback);
     VALID_TZ_CACHE.set(tz, false);
     return fallback;
@@ -158,17 +157,12 @@ function civilDateToUtcNoon(civilOrYear, month, day) {
 
 function civilDateToZonedNoon(civilOrDate, timeZone = "") {
   const civil = isCivilDateTuple(civilOrDate)
-    ? buildCivilDate(civilOrDate.year, civilOrDate.month, civilOrDate.day)
+    ? civilOrDate
     : getCivilDate(civilOrDate, timeZone);
   const guessMs = Date.UTC(civil.year, civil.month - 1, civil.day, 12, 0, 0);
   try {
-    const fmt = getPartsFormatter(timeZone, true);
-    const parts = fmt.formatToParts(new Date(guessMs));
-    let y = NaN;
-    let m = NaN;
-    let d = NaN;
-    let h = NaN;
-    let min = NaN;
+    const parts = getPartsFormatter(timeZone, true).formatToParts(new Date(guessMs));
+    let y = NaN, m = NaN, d = NaN, h = NaN, min = NaN;
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
       if (p.type === "year") y = Number(p.value);
@@ -177,21 +171,11 @@ function civilDateToZonedNoon(civilOrDate, timeZone = "") {
       else if (p.type === "hour") h = Number(p.value);
       else if (p.type === "minute") min = Number(p.value);
     }
-    if (
-      Number.isInteger(y) &&
-      Number.isInteger(m) &&
-      Number.isInteger(d) &&
-      Number.isInteger(h) &&
-      Number.isInteger(min)
-    ) {
-      const hour24 = h === 24 ? 0 : h;
-      const zonedAsUtcMs = Date.UTC(y, m - 1, d, hour24, min, 0);
-      const offsetMs = zonedAsUtcMs - guessMs;
-      return new Date(guessMs - offsetMs);
+    if (Number.isInteger(y) && Number.isInteger(m) && Number.isInteger(d) && Number.isInteger(h) && Number.isInteger(min)) {
+      const zonedAsUtcMs = Date.UTC(y, m - 1, d, h === 24 ? 0 : h, min, 0);
+      return new Date(2 * guessMs - zonedAsUtcMs);
     }
-  } catch {
-    // Fall through to UTC noon.
-  }
+  } catch {}
   return new Date(guessMs);
 }
 

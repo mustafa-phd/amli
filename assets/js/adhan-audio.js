@@ -12,6 +12,25 @@ import {
   getReferencedAdhanClipIds
 } from "./state.js";
 
+const TONAL_NOTES = [
+  { freq: 587.33, start: 0.0, dur: 0.34, gain: 0.14, type: "triangle" },
+  { freq: 622.25, start: 0.28, dur: 0.34, gain: 0.13, type: "sine" },
+  { freq: 739.99, start: 0.58, dur: 0.44, gain: 0.14, type: "triangle" },
+  { freq: 783.99, start: 0.96, dur: 0.42, gain: 0.13, type: "sine" },
+  { freq: 587.33, start: 1.32, dur: 0.55, gain: 0.12, type: "sine" }
+];
+const CHIME_NOTES = [
+  { freq: 523.25, start: 0.0, dur: 0.42, gain: 0.12, type: "sine" },
+  { freq: 659.25, start: 0.22, dur: 0.46, gain: 0.11, type: "sine" },
+  { freq: 783.99, start: 0.46, dur: 0.62, gain: 0.10, type: "triangle" }
+];
+
+function revokeBlobUrl(url) {
+  if (url && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
+    URL.revokeObjectURL(url);
+  }
+}
+
 let alertAudioCtx = null;
 let activeAdhanAudio = null;
 let activeAdhanBlobUrl = null;
@@ -64,19 +83,7 @@ function playAlertChime(modeOverride, opts = {}) {
       }
     }
     const baseTime = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
-    const notes = mode === "tonal"
-      ? [
-          { freq: 587.33, start: 0.0, dur: 0.34, gain: 0.14, type: "triangle" },
-          { freq: 622.25, start: 0.28, dur: 0.34, gain: 0.13, type: "sine" },
-          { freq: 739.99, start: 0.58, dur: 0.44, gain: 0.14, type: "triangle" },
-          { freq: 783.99, start: 0.96, dur: 0.42, gain: 0.13, type: "sine" },
-          { freq: 587.33, start: 1.32, dur: 0.55, gain: 0.12, type: "sine" }
-        ]
-      : [
-          { freq: 523.25, start: 0.0, dur: 0.42, gain: 0.12, type: "sine" },
-          { freq: 659.25, start: 0.22, dur: 0.46, gain: 0.11, type: "sine" },
-          { freq: 783.99, start: 0.46, dur: 0.62, gain: 0.10, type: "triangle" }
-        ];
+    const notes = mode === "tonal" ? TONAL_NOTES : CHIME_NOTES;
     notes.forEach(n => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -267,13 +274,12 @@ function showAdhanBanner(text, opts = {}) {
   }
   if (stopBtn) stopBtn.hidden = Boolean(opts.needsGesture);
   banner.hidden = false;
-  if (typeof document !== "undefined" && document.documentElement) {
-    document.documentElement.dataset.adhanBanner = "open";
+  const docEl = typeof document !== "undefined" ? document.documentElement : null;
+  if (docEl) {
+    docEl.dataset.adhanBanner = "open";
     if (typeof banner.getBoundingClientRect === "function") {
       const h = Math.ceil(banner.getBoundingClientRect().height || 0);
-      if (h > 0 && document.documentElement.style && typeof document.documentElement.style.setProperty === "function") {
-        document.documentElement.style.setProperty("--adhan-banner-h", `${h + 12}px`);
-      }
+      if (h > 0) docEl.style?.setProperty?.("--adhan-banner-h", `${h + 12}px`);
     }
   }
 }
@@ -281,26 +287,23 @@ function showAdhanBanner(text, opts = {}) {
 function hideAdhanBanner() {
   const banner = $("#adhanBanner");
   if (banner) banner.hidden = true;
-  if (typeof document !== "undefined" && document.documentElement) {
-    delete document.documentElement.dataset.adhanBanner;
-    if (document.documentElement.style && typeof document.documentElement.style.removeProperty === "function") {
-      document.documentElement.style.removeProperty("--adhan-banner-h");
-    }
+  const docEl = typeof document !== "undefined" ? document.documentElement : null;
+  if (docEl) {
+    delete docEl.dataset.adhanBanner;
+    docEl.style?.removeProperty?.("--adhan-banner-h");
   }
 }
 
 function stopAdhanPlayback() {
   try {
     if (activeAdhanAudio) {
-      if (typeof activeAdhanAudio.pause === "function") activeAdhanAudio.pause();
+      activeAdhanAudio.pause?.();
       try { activeAdhanAudio.currentTime = 0; } catch {}
       activeAdhanAudio.onended = null;
       activeAdhanAudio.onerror = null;
       activeAdhanAudio = null;
     }
-    if (activeAdhanBlobUrl && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-      URL.revokeObjectURL(activeAdhanBlobUrl);
-    }
+    revokeBlobUrl(activeAdhanBlobUrl);
   } catch {}
   activeAdhanBlobUrl = null;
   hideAdhanBanner();
@@ -324,9 +327,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
 
   const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
   if (typeof AudioCtor !== "function") {
-    if (isBlob && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
-      URL.revokeObjectURL(url);
-    }
+    if (isBlob) revokeBlobUrl(url);
     return { played: false, cached, reason: "no-audio-api" };
   }
 
