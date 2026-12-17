@@ -97,6 +97,14 @@ function toast(msg, variantOrOptions = "success") {
   snack.hidden = false;
   clearTimeout(toast._t);
   toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600));
+  if (opts.announce !== false) {
+    const announceMsg = typeof opts.announceText === "string" ? opts.announceText : msg;
+    if (announceMsg) {
+      announceStatus(announceMsg, {
+        politeness: (variant === "error" || variant === "warn") ? "assertive" : "polite"
+      });
+    }
+  }
 }
 
 /* Theme & High-Contrast Mode */
@@ -139,12 +147,12 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=296";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=296";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=296";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=296";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=296";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=296";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=297";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=297";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=297";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=297";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=297";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=297";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -953,7 +961,6 @@ function setHijriOffset(offset) {
     ? "تمت إعادة التاريخ الهجري إلى الوضع الافتراضي"
     : `تم تعديل التاريخ الهجري (${isolateLtr(formatHijriOffsetTag(nextOffset))})`;
   toast(msg);
-  announceStatus(msg);
 }
 
 function syncTabsAfterHijriChange({ includeTimes = false, allowUndefinedCalendar = false } = {}) {
@@ -1341,7 +1348,6 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
     } else {
       toast(options.message);
     }
-    announceStatus(options.message);
   }
   return normalized;
 }
@@ -1526,7 +1532,23 @@ function showModal(triggerEl, options = {}) {
     if (root) root.hidden = false;
     cancelModalFocus?.();
     cancelModalFocus = scheduleElementFocus(
-      () => $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog"),
+      () => {
+        const initial = typeof options.initialFocusEl === "function"
+          ? options.initialFocusEl()
+          : options.initialFocusEl;
+        if (
+          initial &&
+          typeof initial.focus === "function" &&
+          !(typeof Node !== "undefined" && initial instanceof Node && !initial.isConnected) &&
+          !initial.hidden &&
+          !initial.disabled &&
+          !initial.inert &&
+          !initial.closest?.("[hidden], [inert]")
+        ) {
+          return initial;
+        }
+        return $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog");
+      },
       () => Boolean(root && !root.hidden)
     );
   }, options.extraCss);

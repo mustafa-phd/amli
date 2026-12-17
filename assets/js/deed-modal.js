@@ -8,7 +8,6 @@ import {
   state,
   ic,
   setSvgIcon,
-  announceStatus,
   normalizeUiDigits,
   isolateLtr
 } from "./state.js";
@@ -63,7 +62,6 @@ function buildTasbihLaunchButtonsHtml(stationId) {
 function announceCompletionToggle(title, done) {
   const msg = done ? `تم إتمام «${title}»` : `تم إلغاء إتمام «${title}»`;
   toast(msg);
-  announceStatus(msg);
 }
 
 function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null, _showTemporalBadge = false, options = null) {

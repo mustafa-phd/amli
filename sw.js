@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v296';
+const CACHE_NAME = 'mafatih-m3-v297';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -31,10 +31,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=296',
-  './assets/css/base.css?v=296',
-  './assets/css/times.css?v=296',
-  './assets/js/pages/times.js?v=296',
+  './assets/js/theme-boot.js?v=297',
+  './assets/css/base.css?v=297',
+  './assets/css/times.css?v=297',
+  './assets/js/pages/times.js?v=297',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -55,8 +55,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=296',
-  './assets/css/base.css?v=296',
+  './assets/js/theme-boot.js?v=297',
+  './assets/css/base.css?v=297',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',

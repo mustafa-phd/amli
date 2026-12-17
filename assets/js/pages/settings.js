@@ -61,7 +61,6 @@ function bindEl(selector, prop, handler) {
 
 function notifySettingsStatus(msg) {
   toast(msg);
-  announceStatus(msg);
 }
 
 bindEl("#settingsThemeToggle", "onchange", e => {
@@ -433,7 +432,7 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
   if (isOfflineNow()) {
     pack.error = true;
     renderOfflineLibraryCard();
-    toast("تعذر التحميل: لا يوجد اتصال بالإنترنت");
+    toast("تعذر التحميل: لا يوجد اتصال بالإنترنت", "error");
     return;
   }
   pack.downloading = true;

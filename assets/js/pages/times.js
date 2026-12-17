@@ -15,7 +15,6 @@ import {
   state,
   ic,
   setSvgIcon,
-  announceStatus,
   formatArCount,
   normalizeUiDigits,
   notifyBackupDataChanged
@@ -522,7 +521,6 @@ function handleTimerFilterToggle(key) {
       ? "الأعمال الفريضة مفعّلة دائماً ولا يمكن تعطيلها"
       : "صلاة الليل مقفلة بالتفعيل أثناء تفعيل النوافل";
     toast(msg, "info");
-    announceStatus(msg);
     return;
   }
   const next = WorshipSchedule.toggleTimerFilterState(prev, key);

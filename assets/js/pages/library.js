@@ -220,7 +220,6 @@ function invalidateLibraryCardCache() {
 
 function notifyLibraryStatus(msg) {
   toast(msg);
-  announceStatus(msg);
 }
 
 function clearLibrarySearch({ gridOnly = false } = {}) {
@@ -567,8 +566,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   }
 
   renderCollectionDeedPickerList();
-  showModal(triggerEl, { sheet: true, onClose: flushPickerOnClose });
-  if (searchInput) searchInput.focus();
+  showModal(triggerEl, { sheet: true, onClose: flushPickerOnClose, initialFocusEl: searchInput });
 }
 
 function getCatalogItemById(id) {
@@ -636,8 +634,10 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
         state.activeLibraryCollectionId = res.collection.id;
         setLibrarySearchQuery("");
       }
-      closeModal();
       renderLibraryTab();
+      closeModal({
+        fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryAddDeedsBtn")
+      });
       notifyLibraryStatus(
         isRename
           ? `تمت إعادة تسمية المجموعة إلى «${res.collection.name}»`
@@ -646,11 +646,12 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
     };
   }
   ensureDeedSharedCss();
-  showModal(triggerEl, { extraCss: ensureDeedSharedCss });
-  if (input) {
-    input.focus();
-    if (isRename) input.select();
+  if (input && isRename && typeof input.addEventListener === "function") {
+    input.addEventListener("focus", () => {
+      if (typeof input.select === "function") input.select();
+    }, { once: true });
   }
+  showModal(triggerEl, { extraCss: ensureDeedSharedCss, initialFocusEl: input });
 }
 
 function openCreateCollectionModal(triggerEl = null) {
@@ -727,7 +728,6 @@ function removeLibraryItemWithUndo(it, selectedCol, triggerBtn = null) {
 
   const finishRemoval = (msg, onAction) => {
     if (shouldRestoreFocus) restoreLibraryFocusAfterRemoval(grid, removedIdx);
-    announceStatus(msg);
     toast(msg, { variant: "info", actionLabel: "تراجع", onAction });
   };
 
