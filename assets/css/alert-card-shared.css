@@ -6,4 +6,8 @@
 .pop-action{width:100%;min-height:44px;font-size:0.6875rem}
 .notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}
 .notif-actions-row .pop-action{flex:1 1 0;min-width:0;width:auto;padding-inline:8px;white-space:nowrap}
-.notif-actions-row .pop-action.outlined[aria-pressed="true"]{background:var(--c-error-container);color:var(--c-on-error-container);border-color:color-mix(in srgb,var(--c-error) 45%,transparent)}
+.notif-actions-row .pop-action.outlined[aria-pressed="true"]{background:var(--c-error-container);color:var(--c-on-error-container);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-error) 45%,transparent))}
+html[data-contrast="high"] .pop-steps{box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+@media (prefers-contrast:more){
+  html:not([data-contrast="normal"]) .pop-steps{box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+}

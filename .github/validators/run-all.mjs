@@ -51,6 +51,7 @@ import { validateQiblaTargets } from "./check-qibla-targets.mjs";
 import { validateExcusedWorshipDays } from "./check-excused-worship-days.mjs";
 import { validateSwCacheSafety } from "./check-sw-cache-safety.mjs";
 import { validateDevotionalTimingAccuracy } from "./check-devotional-timing-accuracy.mjs";
+import { validateHighContrastBorders } from "./check-high-contrast-borders.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -103,7 +104,8 @@ const VALIDATORS = [
   { id: "qibla-targets", fn: validateQiblaTargets },
   { id: "excused-worship-days", fn: validateExcusedWorshipDays },
   { id: "sw-cache-safety", fn: validateSwCacheSafety },
-  { id: "devotional-timing-accuracy", fn: validateDevotionalTimingAccuracy }
+  { id: "devotional-timing-accuracy", fn: validateDevotionalTimingAccuracy },
+  { id: "high-contrast-borders", fn: validateHighContrastBorders }
 ];
 
 function parseOnlyArg(argv) {
