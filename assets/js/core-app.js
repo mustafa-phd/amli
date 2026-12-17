@@ -33,6 +33,7 @@ function isPlainRecord(val) {
 }
 
 const _ch = k => (...a) => coreHooks[k]?.(...a);
+const _chf = (k, fb) => (...a) => typeof coreHooks[k] === "function" ? coreHooks[k](...a) : fb(...a);
 const _lh = k => (...a) => lazyHooks[k]?.(...a);
 const invalidateWorshipCache = (...a) => { invalidateSunsetBoundaryCache(); state.stations = []; state.stationsDayKey = null; return coreHooks.invalidateWorshipCache?.(...a); };
 const renderWorshipTimes = _ch("renderWorshipTimes");
@@ -133,12 +134,12 @@ function applyContrast(mode, persist = true) {
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem(CONTRAST_KEY), false);
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=255";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=255";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=255";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=255";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=255";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=255";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=256";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=256";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=256";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=256";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=256";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=256";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -747,10 +748,10 @@ function _fallbackToggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
   _fallbackWriteStation(key, canonId, { done: true, steps }, now);
   return { done: true, steps };
 }
-const loadProgressStore = now => typeof coreHooks.loadProgressStore === "function" ? coreHooks.loadProgressStore(now) : _fallbackReadWorshipHistory();
-const getItemProgress = (d, id) => typeof coreHooks.getItemProgress === "function" ? coreHooks.getItemProgress(d, id) : _fallbackGetItemProgress(d, id);
-const setStepChecked = (...a) => typeof coreHooks.setStepChecked === "function" ? coreHooks.setStepChecked(...a) : _fallbackSetStepChecked(...a);
-const toggleItemCompleteAll = (...a) => typeof coreHooks.toggleItemCompleteAll === "function" ? coreHooks.toggleItemCompleteAll(...a) : _fallbackToggleItemCompleteAll(...a);
+const loadProgressStore = _chf("loadProgressStore", _fallbackReadWorshipHistory);
+const getItemProgress = _chf("getItemProgress", _fallbackGetItemProgress);
+const setStepChecked = _chf("setStepChecked", _fallbackSetStepChecked);
+const toggleItemCompleteAll = _chf("toggleItemCompleteAll", _fallbackToggleItemCompleteAll);
 
 function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = null) {
   const prog = progOverride || getItemProgress(dateKey, itemId);
@@ -1342,7 +1343,9 @@ function getCalcMethodMeta(methodId) {
 
 const getCalcSettingsKey = serializeCalcSettingsKey;
 
-const isPublishablePractice = it => typeof coreHooks.isPublishablePractice === "function" ? coreHooks.isPublishablePractice(it) : Boolean(it && it.entry_kind === "practice" && it.content_status === "complete" && it.schedule_mode !== "excluded" && it.canonical_id == null);
+const _fbPendingPractice = it => Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text");
+const _fbCanonicalShelf = it => it?.main?.trim() || it?.type?.trim() || "الأدعية المأثورة";
+const isPublishablePractice = _chf("isPublishablePractice", it => Boolean(it && it.entry_kind === "practice" && it.content_status === "complete" && it.schedule_mode !== "excluded" && it.canonical_id == null));
 function resolveCanonicalItem(itemOrId) {
   if (itemOrId == null) return null;
   let current = typeof itemOrId === "object" ? itemOrId : (state.dataById instanceof Map ? state.dataById.get(Number(itemOrId)) : null);
@@ -1374,18 +1377,18 @@ function resolveCanonicalItemId(itemId) {
   }
   return itemId;
 }
-const isPendingTextPractice = it => typeof coreHooks.isPendingTextPractice === "function" ? coreHooks.isPendingTextPractice(it) : Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text");
+const isPendingTextPractice = _chf("isPendingTextPractice", _fbPendingPractice);
 const comparePendingOrder = (a, b) => (isPendingTextPractice(a) ? 1 : 0) - (isPendingTextPractice(b) ? 1 : 0);
 const isStructuralNote = it => Boolean(it && it.entry_kind === "structural_note");
 const isReferenceNote = it => Boolean(it && it.entry_kind === "reference_note");
-const isDiscoverableEntry = it => typeof coreHooks.isDiscoverableEntry === "function" ? coreHooks.isDiscoverableEntry(it) : Boolean(isPublishablePractice(it) || (isReferenceNote(it) && it.content_status === "complete" && it.canonical_id == null));
+const isDiscoverableEntry = _chf("isDiscoverableEntry", it => Boolean(isPublishablePractice(it) || (isReferenceNote(it) && it.content_status === "complete" && it.canonical_id == null)));
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 const hasValidArabicString = text => typeof text === "string" && ARABIC_LETTER_RE.test(text.trim());
 const hasArabicText = it => Boolean(it && hasValidArabicString(it.arabic_text));
 const CANONICAL_SHELF_ORDER = ["الزيارات", "أدعية الآلام والأسقام", "الأحراز والعوذات", "أدعية الحوائج والفرج", "الصلوات المستحبة", "المناجاة", "خواص السور والآيات", "الصلوات على المعصومين", "آداب وأدعية الموت", "الأدعية المأثورة"];
-const getCanonicalShelf = it => typeof coreHooks.getCanonicalShelf === "function" ? coreHooks.getCanonicalShelf(it) : (it?.main?.trim() || it?.type?.trim() || "الأدعية المأثورة");
-const isOtherDeedsItem = it => typeof coreHooks.isOtherDeedsItem === "function" ? coreHooks.isOtherDeedsItem(it) : false;
-const getTemporalBadgeLabel = it => typeof coreHooks.getTemporalBadgeLabel === "function" ? coreHooks.getTemporalBadgeLabel(it) : "";
+const getCanonicalShelf = _chf("getCanonicalShelf", _fbCanonicalShelf);
+const isOtherDeedsItem = _chf("isOtherDeedsItem", () => false);
+const getTemporalBadgeLabel = _chf("getTemporalBadgeLabel", () => "");
 
 /* Calc Settings */
 function resetCalcHubGuard() {
@@ -1454,15 +1457,17 @@ function scheduleIdleWork(fn, timeoutMs = 1500) {
   return () => clearTimeout(timerId);
 }
 
-const normArSearch = s => typeof coreHooks.normArSearch === "function" ? coreHooks.normArSearch(s) : (normAr(s) ? normAr(s).toLowerCase().replace(/\s+/g, " ").trim() : "");
-const getItemTemporalCategory = (...a) => coreHooks.getItemTemporalCategory ? coreHooks.getItemTemporalCategory(...a) : "anytime";
-const getItemTemporalLabel = (...a) => coreHooks.getItemTemporalLabel ? coreHooks.getItemTemporalLabel(...a) : "مطلق";
-const getItemSearchFields = (...a) => coreHooks.getItemSearchFields ? coreHooks.getItemSearchFields(...a) : null;
-const computeItemSearchFields = (...a) => coreHooks.computeItemSearchFields ? coreHooks.computeItemSearchFields(...a) : null;
-const precomputeNormFields = (...a) => coreHooks.precomputeNormFields?.(...a);
-const precomputeSearchFields = (...a) => coreHooks.precomputeSearchFields?.(...a);
-const matchesAllTokens = (t, toks) => typeof coreHooks.matchesAllTokens === "function" ? coreHooks.matchesAllTokens(t, toks) : toks.every(x => t.includes(x));
-const titleMatchRank = (...a) => coreHooks.titleMatchRank ? coreHooks.titleMatchRank(...a) : 0;
+const _fbNormArSearch = s => { const t = normAr(s); return t ? t.toLowerCase().replace(/\s+/g, " ").trim() : ""; };
+const _fbMatchesAllTokens = (t, toks) => toks.every(x => t.includes(x));
+const normArSearch = _chf("normArSearch", _fbNormArSearch);
+const getItemTemporalCategory = _chf("getItemTemporalCategory", () => "anytime");
+const getItemTemporalLabel = _chf("getItemTemporalLabel", () => "مطلق");
+const getItemSearchFields = _chf("getItemSearchFields", () => null);
+const computeItemSearchFields = _chf("computeItemSearchFields", () => null);
+const precomputeNormFields = _ch("precomputeNormFields");
+const precomputeSearchFields = _ch("precomputeSearchFields");
+const matchesAllTokens = _chf("matchesAllTokens", _fbMatchesAllTokens);
+const titleMatchRank = _chf("titleMatchRank", () => 0);
 
 function debounce(fn, ms) {
   let timer = null;
@@ -2214,7 +2219,7 @@ const isAdhanClipCached = _lazyCall(loadAdhanAudioModule, "isAdhanClipCached");
 const cacheAdhanClip = _lazyCall(loadAdhanAudioModule, "cacheAdhanClip");
 const pruneUnusedAdhanCache = _lazyCall(loadAdhanAudioModule, "pruneUnusedAdhanCache");
 const handlePlayAdhanTrigger = _lazyCall(loadAdhanAudioModule, "handlePlayAdhanTrigger");
-const stopAdhanPlayback = () => lazyHooks.stopAdhanPlayback?.();
+const stopAdhanPlayback = _lh("stopAdhanPlayback");
 const handleAdhanBannerPlayClick = btn => typeof lazyHooks.handleAdhanBannerPlayClick === "function" ? lazyHooks.handleAdhanBannerPlayClick(btn) : void loadAdhanAudioModule().then(m => m.handleAdhanBannerPlayClick(btn)).catch(() => {});
 const getCachedDetailBuckets = (buckets = getRequiredDetailBuckets()) => loadOfflineDetailsModule().then(m => m.getCachedDetailBuckets(buckets));
 const downloadOfflineLibraryPack = _lazyCall(loadOfflineDetailsModule, "downloadOfflineLibraryPack");
@@ -2349,10 +2354,10 @@ const _extractedCoreDefaults = {
   getItemProgress: _fallbackGetItemProgress,
   setStepChecked: _fallbackSetStepChecked,
   toggleItemCompleteAll: _fallbackToggleItemCompleteAll,
-  getCanonicalShelf: it => it?.main?.trim() || it?.type?.trim() || "الأدعية المأثورة",
-  isPendingTextPractice: it => Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text"),
-  normArSearch: s => { const t = normAr(s); return t ? t.toLowerCase().replace(/\s+/g, " ").trim() : ""; },
-  matchesAllTokens: (text, tokens) => { for (let i = 0; i < tokens.length; i++) { if (!text.includes(tokens[i])) return false; } return true; }
+  getCanonicalShelf: _fbCanonicalShelf,
+  isPendingTextPractice: _fbPendingPractice,
+  normArSearch: _fbNormArSearch,
+  matchesAllTokens: _fbMatchesAllTokens
 };
 for (const [k, fn] of Object.entries(_extractedCoreDefaults)) {
   if (typeof coreHooks[k] !== "function") coreHooks[k] = fn;

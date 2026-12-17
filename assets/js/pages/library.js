@@ -2,6 +2,7 @@
 import * as StateMod from "../state.js";
 import {
   $,
+  $$,
   coreHooks,
   DEFAULT_COLLECTION_ID,
   state,
@@ -684,14 +685,55 @@ function openDeleteCollectionModal(col, triggerEl = null) {
   showModal(triggerEl);
 }
 
-function removeLibraryItemWithUndo(it, selectedCol) {
+function restoreLibraryFocusAfterRemoval(grid, removedIdx) {
+  const focusEl = el => {
+    if (!el || el.hidden || el.disabled || typeof el.focus !== "function") return false;
+    try { el.focus({ preventScroll: true }); } catch { el.focus(); }
+    return true;
+  };
+  const wrapsAfter = grid ? $$(".lib-card-wrap", grid) : [];
+  if (wrapsAfter.length > 0) {
+    const idx = removedIdx >= 0 ? Math.min(removedIdx, wrapsAfter.length - 1) : 0;
+    const targetWrap = wrapsAfter[idx];
+    const target = targetWrap && typeof targetWrap.querySelector === "function"
+      ? (targetWrap.querySelector(".card-remove-btn") || targetWrap.querySelector("button.lib-card"))
+      : null;
+    if (focusEl(target)) return;
+  }
+  const colBar = $("#libraryCollectionBar");
+  const activeTab = colBar && typeof colBar.querySelector === "function"
+    ? (colBar.querySelector('.chip[aria-selected="true"]') || colBar.querySelector(".chip.active") || colBar.querySelector(".chip"))
+    : null;
+  for (const candidate of [
+    $("#librarySearchResetBtn"),
+    $("#libraryEmptyAddDeedsBtn"),
+    $("#libraryQuickAddBtn"),
+    activeTab,
+    $("#librarySearchInput")
+  ]) {
+    if (focusEl(candidate)) return;
+  }
+}
+
+function removeLibraryItemWithUndo(it, selectedCol, triggerBtn = null) {
   if (!it) return;
   const itemId = Number(it.id);
+  const grid = $("#libraryCollectionGrid");
+  const prevActive = typeof document !== "undefined" ? document.activeElement : null;
+  const removedWrap = (triggerBtn && typeof triggerBtn.closest === "function" ? triggerBtn.closest(".lib-card-wrap") : null)
+    || (prevActive && typeof prevActive.closest === "function" ? prevActive.closest(".lib-card-wrap") : null);
+  const shouldRestoreFocus = Boolean(
+    removedWrap && (prevActive === triggerBtn || (prevActive && typeof removedWrap.contains === "function" && removedWrap.contains(prevActive)))
+  );
+  const wrapsBefore = shouldRestoreFocus && grid ? $$(".lib-card-wrap", grid) : [];
+  const removedIdx = removedWrap ? wrapsBefore.indexOf(removedWrap) : -1;
+
   if (selectedCol) {
     const colId = selectedCol.id;
     const colName = selectedCol.name;
     const res = toggleItemInCollection(colId, itemId);
     if (!res.ok) return;
+    if (shouldRestoreFocus) restoreLibraryFocusAfterRemoval(grid, removedIdx);
     const msg = `تمت إزالة «${it.title}» من «${colName}»`;
     announceStatus(msg);
     toast(msg, {
@@ -712,6 +754,7 @@ function removeLibraryItemWithUndo(it, selectedCol) {
   if (!prevColIds.length) return;
   const remRes = setItemMembershipInCollections(prevColIds, itemId, false);
   if (!remRes.changed) return;
+  if (shouldRestoreFocus) restoreLibraryFocusAfterRemoval(grid, removedIdx);
   const msg = `تمت إزالة «${it.title}» من المحفوظات`;
   announceStatus(msg);
   toast(msg, {
@@ -1064,7 +1107,7 @@ function renderLibraryTab(options = {}) {
       : `إزالة «${it.title}» من المحفوظات`;
     const card = createLibCard(it, false, true, null, false, {
       removeLabel,
-      onRemove: () => removeLibraryItemWithUndo(it, selectedCol),
+      onRemove: (_item, removeBtn) => removeLibraryItemWithUndo(it, selectedCol, removeBtn),
       showCompleteBtn: false,
       showBookmarkIcon: false,
       showVerifyBadge: false,
@@ -1151,8 +1194,11 @@ function renderLibraryTab(options = {}) {
       } else if (moreWrap.parentNode) {
         moreWrap.parentNode.removeChild(moreWrap);
       }
-      if (firstNewCard && typeof firstNewCard.focus === "function") {
-        try { firstNewCard.focus({ preventScroll: true }); } catch { firstNewCard.focus(); }
+      const focusTarget = firstNewCard
+        ? (typeof firstNewCard.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard
+        : null;
+      if (focusTarget && typeof focusTarget.focus === "function") {
+        try { focusTarget.focus({ preventScroll: true }); } catch { focusTarget.focus(); }
       }
     };
     moreWrap.appendChild(moreBtn);

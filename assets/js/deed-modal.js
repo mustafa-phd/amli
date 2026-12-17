@@ -82,7 +82,7 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
     : (itemType || shelf || "");
   const bookmarked = showBookmarkIcon && Boolean(lazyHooks.isItemInAnyCollection?.(it.id));
   const bmIconHtml = bookmarked
-    ? `<span class="card-bm-icon" aria-label="محفوظ في محفوظاتي" title="محفوظ في محفوظاتي">${ic("bookmark-fill", "s14")}</span>`
+    ? `<span class="card-bm-icon" role="img" aria-label="محفوظ في محفوظاتي" title="محفوظ في محفوظاتي">${ic("bookmark-fill", "s14")}</span>`
     : "";
   const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
   const progFootContent = `${pendingPill}${verifyPill}${temporalPill}${statusPill}${progBadgeHtml}`;

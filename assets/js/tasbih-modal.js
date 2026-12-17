@@ -47,7 +47,7 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           </button>
           <div class="tasbih-dropdown-menu" id="tasbihPresetMenu" role="listbox" aria-label="صيغ التسبيح" hidden></div>
         </div>
-        <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot">
+        <button type="button" class="btn tonal sl tasbih-add-custom-btn" id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-expanded="false">
           <svg class="ms s16" aria-hidden="true"><use href="#ic-add"/></svg>
           <span>إضافة ذكر</span>
         </button>
@@ -81,7 +81,7 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           <svg class="ms s18" aria-hidden="true"><use href="#ic-undo"/></svg>
           <span>تراجع</span>
         </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot">
+        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-expanded="false">
           <svg class="ms s18" aria-hidden="true"><use href="#ic-refresh"/></svg>
           <span>تصفير</span>
         </button>
@@ -163,6 +163,21 @@ function ensureTasbihSubModals() {
   bindTasbihSubModalControls();
 }
 
+function syncTasbihSubModalTrigger(btn, targetId, expanded) {
+  if (!btn) return;
+  const sync = coreHooks.syncDisclosureTrigger;
+  const open = Boolean(expanded);
+  if (typeof sync === "function") {
+    sync(btn, { targetId, canExpand: open, expanded: open });
+  } else if (open && typeof document !== "undefined" && typeof document.getElementById === "function" && document.getElementById(targetId)) {
+    btn.setAttribute("aria-controls", targetId);
+    btn.setAttribute("aria-expanded", "true");
+  } else {
+    btn.removeAttribute("aria-controls");
+  }
+  if (!open) btn.setAttribute("aria-expanded", "false");
+}
+
 function syncTasbihTriggers(expanded) {
   const sync = coreHooks.syncDisclosureTrigger;
   if (typeof sync !== "function") return;
@@ -180,6 +195,10 @@ function ensureTasbihOverlay() {
   }
   const root = document.getElementById("tasbihModalRoot");
   syncTasbihTriggers(Boolean(root && !root.hidden));
+  const customRoot = document.getElementById("tasbihCustomModalRoot");
+  syncTasbihSubModalTrigger($("#tasbihAddCustomBtn"), "tasbihCustomModalRoot", Boolean(customRoot && !customRoot.hidden && !editingCustomPresetId));
+  const resetRoot = document.getElementById("tasbihResetModalRoot");
+  syncTasbihSubModalTrigger($("#tasbihResetBtn"), "tasbihResetModalRoot", Boolean(resetRoot && !resetRoot.hidden));
 }
 
 ensureTasbihOverlay();
@@ -297,6 +316,10 @@ function hideTasbihResetConfirm({ restoreFocus = false } = {}) {
   const target = tasbihResetTriggerEl;
   tasbihResetTriggerEl = null;
   closeTasbihSubModal("#tasbihResetModalRoot", target, restoreFocus);
+  syncTasbihSubModalTrigger($("#tasbihResetBtn"), "tasbihResetModalRoot", false);
+  if (target && target !== $("#tasbihResetBtn")) {
+    syncTasbihSubModalTrigger(target, "tasbihResetModalRoot", false);
+  }
 }
 
 function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
@@ -315,6 +338,7 @@ function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
     msgEl.textContent = `هل تريد تصفير عداد «${info.preset.name}»؟`;
   }
   showTasbihSubModal(root);
+  syncTasbihSubModalTrigger(tasbihResetTriggerEl || $("#tasbihResetBtn"), "tasbihResetModalRoot", true);
   const focusEl = $("#tasbihResetCancelBtn") || $("#tasbihResetConfirmBtn") || $("#tasbihResetModalDialog");
   if (focusEl && typeof focusEl.focus === "function") focusEl.focus();
   return true;
@@ -383,6 +407,10 @@ function closeTasbihCustomModal({ restoreFocus = true } = {}) {
   const target = tasbihCustomTriggerEl;
   tasbihCustomTriggerEl = null;
   closeTasbihSubModal("#tasbihCustomModalRoot", target, restoreFocus);
+  syncTasbihSubModalTrigger($("#tasbihAddCustomBtn"), "tasbihCustomModalRoot", false);
+  if (target && target !== $("#tasbihAddCustomBtn")) {
+    syncTasbihSubModalTrigger(target, "tasbihCustomModalRoot", false);
+  }
 }
 
 function openTasbihCustomModal({ editPresetId = null, triggerEl = null } = {}) {
@@ -409,6 +437,13 @@ function openTasbihCustomModal({ editPresetId = null, triggerEl = null } = {}) {
 
   tasbihCustomTriggerEl = triggerEl || (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   showTasbihSubModal(root);
+  const addCustomBtn = $("#tasbihAddCustomBtn");
+  if (found && tasbihCustomTriggerEl && tasbihCustomTriggerEl !== addCustomBtn) {
+    syncTasbihSubModalTrigger(addCustomBtn, "tasbihCustomModalRoot", false);
+    syncTasbihSubModalTrigger(tasbihCustomTriggerEl, "tasbihCustomModalRoot", true);
+  } else {
+    syncTasbihSubModalTrigger(addCustomBtn, "tasbihCustomModalRoot", true);
+  }
   if (labelInput && typeof labelInput.focus === "function") {
     labelInput.focus();
   } else {

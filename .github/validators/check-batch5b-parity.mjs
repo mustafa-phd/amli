@@ -75,7 +75,7 @@ export async function validateBatch5bParity() {
     tasbihModalJs.includes('id="tasbihPresetSelect"') &&
     tasbihModalJs.includes('id="tasbihPresetMenu"') &&
     tasbihModalJs.includes('id="tasbihAddCustomBtn"') &&
-    tasbihModalJs.includes('aria-controls="tasbihCustomModalRoot"'),
+    tasbihModalJs.includes('id="tasbihCustomModalRoot"'),
     "tracker.html must use floating #tasbihFab while tasbih-modal.js provides M3 Tasbih dropdown and custom adhkar popup parity"
   );
   assert(

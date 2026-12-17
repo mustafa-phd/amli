@@ -21,14 +21,15 @@ const EAGER_SHELL_IDS = new Set(["notifPopover", "modalRoot"]);
 
 function findGenericDivAriaLabels(src, label) {
   const violations = [];
-  const divRe = /<div\b([^>]*?)>/gi;
+  const genericRe = /<(div|span)\b([^>]*?)>/gi;
   let m;
-  while ((m = divRe.exec(src)) !== null) {
-    const attrs = m[1];
+  while ((m = genericRe.exec(src)) !== null) {
+    const tag = m[1].toLowerCase();
+    const attrs = m[2];
     if (!/\baria-label\s*=/i.test(attrs)) continue;
     if (/\brole\s*=/i.test(attrs)) continue;
     const snippet = m[0].replace(/\s+/g, " ").slice(0, 120);
-    violations.push(`${label}: generic <div> has aria-label without explicit role: ${snippet}`);
+    violations.push(`${label}: generic <${tag}> has aria-label without explicit role: ${snippet}`);
   }
   return violations;
 }
@@ -77,6 +78,7 @@ export function validateWcagA11yV245() {
     "--fc-active-fg:HighlightText",
     "--fc-active-border:ButtonText",
     "--fc-track-border:CanvasText",
+    ".btn,.btn.tonal{border:1px solid ButtonBorder}",
     '[role="progressbar"]',
     "forced-color-adjust:none",
     '[role="tab"][aria-selected="true"]',
@@ -119,6 +121,18 @@ export function validateWcagA11yV245() {
   assert(
     tasbihJs.includes('"#tasbihFab", "#readerTasbihFab"'),
     "tasbih-modal.js must sync both #tasbihFab and #readerTasbihFab via syncDisclosureTrigger"
+  );
+  assert(
+    !tasbihJs.includes('id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot"') &&
+    !tasbihJs.includes('id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot"') &&
+    tasbihJs.includes("function syncTasbihSubModalTrigger("),
+    "tasbih-modal.js must not hardcode dangling aria-controls on #tasbihAddCustomBtn/#tasbihResetBtn and must sync them dynamically"
+  );
+  const libraryJs = readText("assets/js/pages/library.js");
+  assert(
+    libraryJs.includes("function restoreLibraryFocusAfterRemoval(") &&
+    libraryJs.includes('firstNewCard.querySelector("button.lib-card")'),
+    "library.js must restore focus after item removal and focus button.lib-card on Load More"
   );
 
   // Scan all 6 HTML pages for generic <div> aria-label, dangling static aria-controls, and removed hardcoded trigger attrs
