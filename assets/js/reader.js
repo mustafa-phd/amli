@@ -1,7 +1,7 @@
 // Standalone Deed Reader module (aml.html)
 
 import * as SharedShellMod from "./shared-shell.js";
-import { preserveFocusAcrossRender } from "./shared-shell.js";
+import { preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector } from "./shared-shell.js";
 
 function focusElementSafely(el) {
   if (typeof SharedShellMod.focusElementSafely === "function") {
@@ -76,8 +76,6 @@ const getAccordionItems = (...args) => coreHooks.getAccordionItems(...args);
 const buildAccordionHtml = (...args) => coreHooks.buildAccordionHtml(...args);
 const buildModalProgressBarHtml = (...args) => coreHooks.buildModalProgressBarHtml(...args);
 const bindModalChecklistHandlers = (...args) => coreHooks.bindModalChecklistHandlers(...args);
-const setBackgroundInert = (...args) => coreHooks.setBackgroundInert(...args);
-const isAnyOverlayOpen = (...args) => coreHooks.isAnyOverlayOpen(...args);
 const cancelModalRequest = (...args) => coreHooks.cancelModalRequest(...args);
 const fetchItemDetail = (...args) => coreHooks.fetchItemDetail(...args);
 const renderProvenanceHtml = (...args) => coreHooks.renderProvenanceHtml(...args);
@@ -859,9 +857,6 @@ function renderReaderCollectionSheetList() {
   const item = state.activeReader && state.activeReader.item;
   if (!list || !item) return;
   const itemId = Number(item.id);
-  const escapeAttrVal = val => (typeof CSS !== "undefined" && typeof CSS.escape === "function"
-    ? CSS.escape(String(val))
-    : String(val).replace(/["\\]/g, "\\$&"));
   preserveFocusAcrossRender(
     list,
     () => {
@@ -1249,11 +1244,7 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
     if (!key || !container || typeof container.querySelector !== "function") return null;
     if (key === "sources-summary") return container.querySelector("#readerSourcesAccordion > summary");
     if (key.startsWith("id:")) {
-      const rawId = key.slice(3);
-      const esc = typeof CSS !== "undefined" && typeof CSS.escape === "function"
-        ? CSS.escape(rawId)
-        : rawId.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
-      return container.querySelector(`#${esc}`);
+      return container.querySelector(`#${escapeIdSelector(key.slice(3))}`);
     }
     return null;
   };

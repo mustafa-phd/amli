@@ -11,6 +11,7 @@ import {
   normalizeAlertPrefs,
   saveAlertPrefs,
   state,
+  getFreshCoreStations,
   setSvgIcon,
   announceStatus
 } from "./state.js";
@@ -33,20 +34,6 @@ import {
 const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
 const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
 const LOCKED_OBLIGATORY_ALERT_KEYS = new Set(["fajr", "dhuhr", "maghrib"]);
-
-function getFreshCoreStations(now = new Date()) {
-  const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function"
-    ? coreHooks.isWorshipCacheValid(now)
-    : false;
-  let stations = cacheFresh ? (state.stations || []) : [];
-  if (!stations.length && typeof coreHooks.buildWorshipStations === "function") {
-    stations = coreHooks.buildWorshipStations(now) || [];
-  }
-  if (!stations.length && typeof coreHooks.isWorshipCacheValid !== "function") {
-    stations = state.stations || [];
-  }
-  return stations.filter(s => s && s.isCore);
-}
 
 function updateAlertCacheStatusUI(text, visible = true) {
   const el = $("#alertCacheStatus");

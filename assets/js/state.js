@@ -537,7 +537,6 @@ function autoEnableAlertsForOptionalOptions(alertKeys) {
   if (!changed) return false;
   state.alertPrefs = saveAlertPrefs(next);
   if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
-  else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
   return true;
 }
 
@@ -556,7 +555,6 @@ function autoDisableAlertsForOptionalOptions(alertKeys) {
   if (!changed) return false;
   state.alertPrefs = saveAlertPrefs(next);
   if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
-  else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
   return true;
 }
 const DEFAULT_COLLECTION_ID = "favorites";
@@ -832,7 +830,6 @@ const state = {
   readingProgress: {},
   recentReads: [],
   activeReader: null,
-  readerHistoryPushed: false,
   activeTab: "times",
   dailyLog: {},
   worshipHistory: {},
@@ -1653,7 +1650,22 @@ function indexSourcesCatalog(catalog) {
   return map;
 }
 
+function getFreshCoreStations(now = new Date()) {
+  const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function"
+    ? coreHooks.isWorshipCacheValid(now)
+    : false;
+  let stations = cacheFresh ? (state.stations || []) : [];
+  if (!stations.length && typeof coreHooks.buildWorshipStations === "function") {
+    stations = coreHooks.buildWorshipStations(now) || [];
+  }
+  if (!stations.length && typeof coreHooks.isWorshipCacheValid !== "function") {
+    stations = state.stations || [];
+  }
+  return stations.filter(s => s && s.isCore);
+}
+
 export {
+  getFreshCoreStations,
   HIJRI_CONFIG,
   HIJRI_MONTHS,
   DOW_NAMES,

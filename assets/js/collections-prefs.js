@@ -614,12 +614,6 @@ Object.assign(lazyHooks, {
 });
 
 Object.assign(coreHooks, {
-  syncTypographyControlsUI,
-  applyReaderFontSize,
-  applyReaderLineHeight,
-  applyReaderSepia,
-  applyReaderTashkeel,
-  stepReaderFontSize,
   normalizeBookmarksList,
   normalizeCollectionsStore,
   pruneReadingProgressMap,

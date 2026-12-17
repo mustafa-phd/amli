@@ -1,5 +1,5 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody, preserveFocusAcrossRender } from "./shared-shell.js";
+import { insertBeforeAnchorOrBody, preserveFocusAcrossRender, escapeAttrVal } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -783,9 +783,6 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     const needsClear = !customPresets.length && Boolean(savedList.dataset?.savedSig || !savedList.hidden);
     const needsRebuild = customPresets.length > 0 && (forceRebuild || savedList.dataset?.savedSig !== savedSig);
     if (needsClear || needsRebuild) {
-      const escapeAttrVal = val => (typeof CSS !== "undefined" && typeof CSS.escape === "function"
-        ? CSS.escape(String(val))
-        : String(val).replace(/["\\]/g, "\\$&"));
       preserveFocusAcrossRender(
         savedList,
         () => {

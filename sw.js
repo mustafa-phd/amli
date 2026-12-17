@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v250';
+const CACHE_NAME = 'mafatih-m3-v251';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
@@ -17,10 +17,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=250',
-  './assets/css/base.css?v=250',
-  './assets/css/times.css?v=250',
-  './assets/js/pages/times.js?v=250',
+  './assets/js/theme-boot.js?v=251',
+  './assets/css/base.css?v=251',
+  './assets/css/times.css?v=251',
+  './assets/js/pages/times.js?v=251',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -43,8 +43,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=250',
-  './assets/css/base.css?v=250',
+  './assets/js/theme-boot.js?v=251',
+  './assets/css/base.css?v=251',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -68,23 +68,6 @@ const HTML_PAGES = [
   './tracker.html',
   './settings.html',
   './aml.html'
-];
-const DETAIL_CHUNKS = [
-  './data/details/chunk_0.json',
-  './data/details/chunk_1.json',
-  './data/details/chunk_2.json',
-  './data/details/chunk_3.json',
-  './data/details/chunk_4.json',
-  './data/details/chunk_5.json',
-  './data/details/chunk_6.json',
-  './data/details/chunk_7.json',
-  './data/details/chunk_8.json',
-  './data/details/chunk_9.json',
-  './data/details/chunk_10.json',
-  './data/details/chunk_11.json',
-  './data/details/chunk_12.json',
-  './data/details/chunk_13.json',
-  './data/details/chunk_14.json'
 ];
 
 async function sanitizeResponse(res) {

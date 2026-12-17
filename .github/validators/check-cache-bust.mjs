@@ -24,7 +24,7 @@ const HTML_PAGES = [
   { file: "library.html", pageCss: "./assets/css/library.css", pageJs: "./assets/js/pages/library.js", extraCss: [] },
   { file: "tracker.html", pageCss: "./assets/css/tracker.css", pageJs: "./assets/js/pages/tracker.js", extraCss: [] },
   { file: "settings.html", pageCss: "./assets/css/settings.css", pageJs: "./assets/js/pages/settings.js", extraCss: ["./assets/css/typography-controls.css", "./assets/css/alert-card-shared.css"] },
-  { file: "aml.html", pageCss: "./assets/css/aml.css", pageJs: "./assets/js/pages/aml.js", extraCss: ["./assets/css/verify-badge.css"] }
+  { file: "aml.html", pageCss: "./assets/css/aml.css", pageJs: "./assets/js/pages/aml.js", extraCss: ["./assets/css/verify-badge.css", "./assets/css/deed-shared.css"] }
 ];
 
 export function validateCacheBust() {
@@ -116,7 +116,8 @@ export function validateCacheBust() {
     ["TASBIH_SHARED_CSS_HREF", `./assets/css/tasbih-shared.css${expectedQuery}`],
     ["TYPOGRAPHY_CONTROLS_CSS_HREF", `./assets/css/typography-controls.css${expectedQuery}`],
     ["VERIFY_BADGE_CSS_HREF", `./assets/css/verify-badge.css${expectedQuery}`],
-    ["ALERT_CARD_SHARED_CSS_HREF", `./assets/css/alert-card-shared.css${expectedQuery}`]
+    ["ALERT_CARD_SHARED_CSS_HREF", `./assets/css/alert-card-shared.css${expectedQuery}`],
+    ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.css${expectedQuery}`]
   ];
   for (const [constName, expectedHref] of expectedCoreCssConstants) {
     assert(

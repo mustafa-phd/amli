@@ -43,7 +43,7 @@ function setFieldError(inputs, errorEl, message, options = {}) {
   }
   if (options && options.announce) announceStatus(msg);
 }
-import { preserveFocusAcrossRender } from "../shared-shell.js";
+import { preserveFocusAcrossRender, escapeAttrVal } from "../shared-shell.js";
 import {
   bootPage,
   toast,
@@ -54,7 +54,8 @@ import {
   resetSharedModalState,
   debounce,
   loadCatalogInBackground,
-  resolveCanonicalItem
+  resolveCanonicalItem,
+  ensureDeedSharedCss
 } from "../core-app.js";
 import {
   normArSearch,
@@ -628,7 +629,8 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
       );
     };
   }
-  showModal(triggerEl);
+  ensureDeedSharedCss();
+  showModal(triggerEl, { extraCss: ensureDeedSharedCss });
   if (input) {
     input.focus();
     if (isRename) input.select();
@@ -819,9 +821,6 @@ function renderLibraryTab(options = {}) {
   const allValidIds = countIdsForDisplay(allUniqueIds);
 
   if (!gridOnly && colBar) {
-    const escapeAttrVal = val => (typeof CSS !== "undefined" && typeof CSS.escape === "function"
-      ? CSS.escape(String(val))
-      : String(val).replace(/["\\]/g, "\\$&"));
     let activeChip = null;
     preserveFocusAcrossRender(
       colBar,

@@ -275,7 +275,7 @@ function computeSingleDay(lat, lng, year, month, day, params) {
   const pM = prevCal.getUTCMonth() + 1;
   const pD = prevCal.getUTCDate();
   const prevTransitH = solveSolarTransitUtcHours(pY, pM, pD, lng);
-  const { effLat: prevEffLat, sunsetH: prevSunsetH } = solveHorizonPair(pY, pM, pD, lat, lng, prevTransitH);
+  const { sunsetH: prevSunsetH } = solveHorizonPair(pY, pM, pD, lat, lng, prevTransitH);
 
   const nextCal = new Date(Date.UTC(year, month - 1, day + 1));
   const nY = nextCal.getUTCFullYear();

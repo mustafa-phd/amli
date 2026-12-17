@@ -634,10 +634,7 @@ export function preserveFocusAcrossRender(container, renderFn, options = {}) {
     }
     if (!nextTarget && typeof container.querySelector === "function") {
       try {
-        const escaped = typeof CSS !== "undefined" && typeof CSS.escape === "function"
-          ? CSS.escape(String(focusKey))
-          : String(focusKey).replace(/[^a-zA-Z0-9_-]/g, "\\$&");
-        nextTarget = container.querySelector(`#${escaped}`);
+        nextTarget = container.querySelector(`#${escapeIdSelector(focusKey)}`);
       } catch {}
     }
   }
@@ -654,6 +651,20 @@ export function preserveFocusAcrossRender(container, renderFn, options = {}) {
   }
 
   focusElementSafely(nextTarget);
+}
+
+export function escapeAttrVal(val) {
+  const s = String(val);
+  return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(s)
+    : s.replace(/["\\]/g, "\\$&");
+}
+
+export function escapeIdSelector(val) {
+  const s = String(val);
+  return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(s)
+    : s.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
 }
 
 export function syncBoundStepperFocus(container, options = {}) {

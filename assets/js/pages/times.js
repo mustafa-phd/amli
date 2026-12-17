@@ -41,6 +41,7 @@ import {
   loadDeedModalModule,
   ensureOverlaysCss,
   ensureVerifyBadgeCss,
+  ensureDeedSharedCss,
   openLocationModal,
   openQiblaDialog,
   openMonthlyTimetableModal,
@@ -71,7 +72,6 @@ function autoDisableAlertsForOptionalOptions(alertKeys) {
   if (!changed) return false;
   state.alertPrefs = save(next);
   if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
-  else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
   return true;
 }
 
@@ -1829,7 +1829,7 @@ if (worshipOptionsDisclosureEl) {
 }
 
 async function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
-  const [dm] = await Promise.all([loadDeedModalModule(), ensureOverlaysCss(), ensureVerifyBadgeCss()]);
+  const [dm] = await Promise.all([loadDeedModalModule(), ensureOverlaysCss(), ensureVerifyBadgeCss(), ensureDeedSharedCss()]);
   resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);

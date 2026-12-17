@@ -28,18 +28,10 @@ export function validateOrphans() {
     }
   }
 
-  // Extract sw.js DETAIL_CHUNKS explicitly
-  const swText = fileTexts.get("sw.js");
-  const detailChunksMatch = swText.match(/const DETAIL_CHUNKS = \[([\s\S]*?)\];/);
-  const swDetailChunks = new Set();
-  if (detailChunksMatch) {
-    for (const m of detailChunksMatch[1].matchAll(/'(?:\.?\/)?(data\/details\/chunk_\d+\.json)'/g)) {
-      swDetailChunks.add(m[1]);
-      referenced.add(m[1]);
-    }
-  }
+  const offlineDetailsText = fileTexts.get("assets/js/offline-details.js") || "";
+  const runtimeLoadsDetailChunks = /data\/details\/chunk_\$\{/.test(offlineDetailsText);
 
-  const provenanceText = fileTexts.get("assets/js/provenance-popover.js");
+  const provenanceText = fileTexts.get("assets/js/provenance-popover.js") || "";
   const runtimeLoadsShardedCitations = /data\/citations\/chunk_\$\{/.test(provenanceText);
   const amlPageText = fileTexts.get("assets/js/pages/aml.js") || "";
   const themeBootText = fileTexts.get("assets/js/theme-boot.js") || "";
@@ -66,8 +58,8 @@ export function validateOrphans() {
   for (const rel of allDataFiles) {
     if (/^data\/details\/chunk_\d+\.json$/.test(rel)) {
       chunkCount++;
-      if (!swDetailChunks.has(rel)) {
-        errors.push(`Orphaned detail chunk not listed in sw.js DETAIL_CHUNKS: ${rel}`);
+      if (!runtimeLoadsDetailChunks) {
+        errors.push(`Orphaned detail chunk not loaded by assets/js/offline-details.js: ${rel}`);
       }
       continue;
     }

@@ -961,12 +961,9 @@ Object.assign(coreHooks, {
 
 export {
   MAFATIH_MANIFEST_HASHES_KEY,
-  openLibraryDb,
-  readCatalogFromIdb,
   writeCatalogToIdb,
   readDetailFromIdb,
   readDetailsBatchFromIdb,
-  runDetailsReadWriteTx,
   writeChunkToIdb,
   deleteDetailKeysFromIdb,
   readCachedDetailKeysFromIdb,
@@ -977,11 +974,6 @@ export {
   recordManifestFileHash,
   rehydrateManifestHashesFromStorage,
   loadCatalogManifest,
-  loadCatalogIndex,
-  loadCalendarSchedule,
-  loadHijriDayBuckets,
-  mergeTimingWindows,
-  normalizeCatalogNeeds,
   loadCatalogInBackground,
   retryLoadCatalog
 };
