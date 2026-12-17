@@ -1,5 +1,5 @@
 // Page entry module: Global Search (calendar.html).
-import { preserveFocusAcrossRender } from "../shared-shell.js";
+import { preserveFocusAcrossRender, renderDataPending } from "../shared-shell.js";
 import {
   $,
   coreHooks,
@@ -46,7 +46,6 @@ import {
   readCachedDetailKeysFromIdb,
   readDetailsBatchFromIdb
 } from "../catalog-store.js";
-import { renderDataPending } from "../shared-shell.js";
 import { isItemInAnyCollection } from "../collections-prefs.js";
 
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
@@ -234,6 +233,12 @@ function initSearchAccordions() {
 let actTypesCache = { dataRef: null, dataLen: -1, list: null };
 let renderedActTypesRef = null;
 
+const CAT_LIST_FOCUS_OPTS = {
+  getFocusKey: el => el?.dataset?.value || null,
+  resolveTarget: (val, c) => Array.from(c.querySelectorAll(".cat-item")).find(b => b.dataset.value === val) || null,
+  getFallbackTarget: c => c.querySelector(".cat-item") || null
+};
+
 function getSearchActTypes() {
   const items = Array.isArray(state.data) ? state.data : [];
   if (actTypesCache.dataRef === items && actTypesCache.dataLen === items.length && actTypesCache.list) {
@@ -279,16 +284,12 @@ function syncSearchActTypesSelection(typesOverride = null) {
     }
   }
   if (actsTotal) {
-    if (activeType !== "all") {
-      if (actsTotal.textContent !== activeType) actsTotal.textContent = activeType;
-      actsTotal.classList?.add("is-filtered");
-    } else {
-      const types = typesOverride || actTypesCache.list || getSearchActTypes();
-      const typeCount = Math.max(0, types.length - 1);
-      const summary = formatArCount(typeCount, { one: "نوع واحد", two: "نوعان", few: "أنواع", many: "نوعاً", other: "نوع" });
-      if (actsTotal.textContent !== summary) actsTotal.textContent = summary;
-      actsTotal.classList?.remove("is-filtered");
-    }
+    const isFiltered = activeType !== "all";
+    const summary = isFiltered
+      ? activeType
+      : formatArCount(Math.max(0, (typesOverride || actTypesCache.list || getSearchActTypes()).length - 1), { one: "نوع واحد", two: "نوعان", few: "أنواع", many: "نوعاً", other: "نوع" });
+    if (actsTotal.textContent !== summary) actsTotal.textContent = summary;
+    actsTotal.classList?.toggle("is-filtered", isFiltered);
   }
 }
 
@@ -343,11 +344,7 @@ function renderSearchActTypes() {
         types.forEach(entry => frag.appendChild(buildActTypeButton(entry)));
         actsList.appendChild(frag);
       },
-      {
-        getFocusKey: el => (el && el.dataset && el.dataset.value) ? el.dataset.value : null,
-        resolveTarget: (val, c) => Array.from(c.querySelectorAll(".cat-item")).find(b => b.dataset.value === val) || null,
-        getFallbackTarget: c => c.querySelector(".cat-item") || null
-      }
+      CAT_LIST_FOCUS_OPTS
     );
     renderedActTypesRef = types;
   }
@@ -451,20 +448,21 @@ function syncSearchCategoriesSelection(catsOverride = null) {
     }
   }
   if (desktopTotal) {
+    const isCatFiltered = !isSavedActive && activeCat !== "all" && activeCat !== "الكل";
+    const isFiltered = isSavedActive || isCatFiltered;
+    let summary;
     if (isSavedActive) {
-      if (desktopTotal.textContent !== "محفوظاتي") desktopTotal.textContent = "محفوظاتي";
-      desktopTotal.classList?.add("is-filtered");
-    } else if (activeCat !== "all" && activeCat !== "الكل") {
-      if (desktopTotal.textContent !== activeCat) desktopTotal.textContent = activeCat;
-      desktopTotal.classList?.add("is-filtered");
+      summary = "محفوظاتي";
+    } else if (isCatFiltered) {
+      summary = activeCat;
     } else {
       const shelfCount = Array.isArray(catsOverride)
         ? Math.max(0, catsOverride.length - 2)
         : (categoriesCache.sorted ? categoriesCache.sorted.length : Math.max(0, getSearchCategories().length - 2));
-      const summary = formatArCount(shelfCount, { one: "تصنيف واحد", two: "تصنيفان", few: "تصنيفات", many: "تصنيفاً", other: "تصنيف" });
-      if (desktopTotal.textContent !== summary) desktopTotal.textContent = summary;
-      desktopTotal.classList?.remove("is-filtered");
+      summary = formatArCount(shelfCount, { one: "تصنيف واحد", two: "تصنيفان", few: "تصنيفات", many: "تصنيفاً", other: "تصنيف" });
     }
+    if (desktopTotal.textContent !== summary) desktopTotal.textContent = summary;
+    desktopTotal.classList?.toggle("is-filtered", isFiltered);
   }
 }
 
@@ -524,11 +522,7 @@ function renderSearchCategories() {
         cats.forEach(entry => frag.appendChild(buildCategoryButton(entry)));
         desktopList.appendChild(frag);
       },
-      {
-        getFocusKey: el => (el && el.dataset && el.dataset.value) ? el.dataset.value : null,
-        resolveTarget: (val, c) => Array.from(c.querySelectorAll(".cat-item")).find(b => b.dataset.value === val) || null,
-        getFallbackTarget: c => c.querySelector(".cat-item") || null
-      }
+      CAT_LIST_FOCUS_OPTS
     );
     renderedCategoriesSortedRef = categoriesCache.sorted;
   }
@@ -705,14 +699,9 @@ function renderRecentQueriesTray() {
 function showRecentQueriesTray() {
   const tray = $("#recentQueriesTray");
   if (!tray) return;
-  const hasRecents = Array.isArray(state.recentSearches) && state.recentSearches.length > 0;
-  const hasQuery = Boolean(normArSearch(state.globalSearch));
-  if (hasRecents && !hasQuery) {
-    renderRecentQueriesTray();
-    tray.hidden = false;
-  } else {
-    tray.hidden = true;
-  }
+  const shouldShow = Array.isArray(state.recentSearches) && state.recentSearches.length > 0 && !normArSearch(state.globalSearch);
+  if (shouldShow) renderRecentQueriesTray();
+  tray.hidden = !shouldShow;
 }
 
 function hideRecentQueriesTray() {
@@ -723,6 +712,9 @@ function hideRecentQueriesTray() {
 function extractDetailBodyText(detail) {
   if (!detail || typeof detail !== "object") return "";
   const parts = [];
+  const pushTrimmed = val => {
+    if (typeof val === "string" && val.trim()) parts.push(val.trim());
+  };
   if (hasArabicText(detail)) {
     parts.push(detail.arabic_text.trim());
   } else if (Array.isArray(detail.arabic_text)) {
@@ -730,30 +722,27 @@ function extractDetailBodyText(detail) {
       if (hasValidArabicString(seg)) parts.push(seg.trim());
     });
   }
-  if (typeof detail.guide === "string" && detail.guide.trim()) {
-    parts.push(detail.guide.trim());
+  if (typeof detail.guide === "string") {
+    pushTrimmed(detail.guide);
   } else if (detail.guide && typeof detail.guide === "object") {
     const pushGuideVal = val => {
-      if (typeof val === "string" && val.trim()) {
-        parts.push(val.trim());
+      if (typeof val === "string") {
+        pushTrimmed(val);
       } else if (Array.isArray(val)) {
         for (let i = 0; i < val.length; i++) pushGuideVal(val[i]);
       } else if (val && typeof val === "object") {
-        const keys = Object.keys(val);
-        for (let i = 0; i < keys.length; i++) pushGuideVal(val[keys[i]]);
+        for (const key of Object.keys(val)) pushGuideVal(val[key]);
       }
     };
     pushGuideVal(detail.guide);
   }
-  if (typeof detail.after_ziyarah === "string" && detail.after_ziyarah.trim()) {
-    parts.push(detail.after_ziyarah.trim());
-  }
+  pushTrimmed(detail.after_ziyarah);
   if (Array.isArray(detail.steps)) {
     detail.steps.forEach(st => {
-      if (typeof st === "string" && st.trim()) parts.push(st.trim());
+      if (typeof st === "string") pushTrimmed(st);
       else if (st && typeof st === "object") {
-        if (typeof st.title === "string" && st.title.trim()) parts.push(st.title.trim());
-        if (typeof st.text === "string" && st.text.trim()) parts.push(st.text.trim());
+        pushTrimmed(st.title);
+        pushTrimmed(st.text);
         if (hasValidArabicString(st.arabic_text)) parts.push(st.arabic_text.trim());
       }
     });
@@ -817,16 +806,14 @@ function mapNormRangeToRawEarlyExit(src, matchIdx, lastNormIdx) {
 function extractHighlightedSnippet(rawText, tokens, maxLen = 140, normText = "") {
   const src = String(rawText || "").replace(/\s+/g, " ").trim();
   if (!src) return "";
+  const fallbackSnippet = () => escapeHtml(src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src);
 
   let rawMatchStart = -1;
   let rawMatchEnd = -1;
 
   if (typeof normText === "string" && normText.length > 0) {
     const { matchIdx, matchLen } = findSnippetMatchInNorm(normText, tokens);
-    if (matchIdx === -1) {
-      const fallback = src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src;
-      return escapeHtml(fallback);
-    }
+    if (matchIdx === -1) return fallbackSnippet();
     const lastNormIdx = Math.min(normText.length - 1, matchIdx + Math.max(1, matchLen) - 1);
     const mapped = mapNormRangeToRawEarlyExit(src, matchIdx, lastNormIdx);
     if (mapped.rawMatchStart !== -1 && mapped.rawMatchEnd !== -1) {
@@ -855,10 +842,7 @@ function extractHighlightedSnippet(rawText, tokens, maxLen = 140, normText = "")
     }
     const normStr = normChars.join("");
     const { matchIdx, matchLen } = findSnippetMatchInNorm(normStr, tokens);
-    if (matchIdx === -1) {
-      const fallback = src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src;
-      return escapeHtml(fallback);
-    }
+    if (matchIdx === -1) return fallbackSnippet();
     rawMatchStart = normToRaw[matchIdx];
     const lastNormIdx = Math.min(normToRaw.length - 1, matchIdx + Math.max(1, matchLen) - 1);
     rawMatchEnd = normToRaw[lastNormIdx] + 1;
@@ -906,11 +890,14 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
   const hasBodyIndexCache = typeof bodySearchIndexCache !== "undefined" && bodySearchIndexCache && typeof bodySearchIndexCache.get === "function";
   const hasItemDetailCache = typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function";
   const candidateKeySet = new Set();
-  if (hasItemDetailCache && typeof itemDetailCache.keys === "function") {
-    for (const k of itemDetailCache.keys()) {
+  const addDiscoverableKeys = keys => {
+    for (const k of keys) {
       const sk = String(k);
       if (byId.has(sk)) candidateKeySet.add(sk);
     }
+  };
+  if (hasItemDetailCache && typeof itemDetailCache.keys === "function") {
+    addDiscoverableKeys(itemDetailCache.keys());
   }
   const warmIndexReady = Boolean(
     hasBodyIndexCache &&
@@ -936,15 +923,9 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
     cachedBodySearchIdbKeys = discoverableKeys;
     idbKeys = discoverableKeys;
   }
-  for (let i = 0; i < idbKeys.length; i++) {
-    const sk = String(idbKeys[i]);
-    if (byId.has(sk)) candidateKeySet.add(sk);
-  }
+  addDiscoverableKeys(idbKeys);
   if (hasBodyIndexCache && typeof bodySearchIndexCache.keys === "function") {
-    for (const k of bodySearchIndexCache.keys()) {
-      const sk = String(k);
-      if (byId.has(sk)) candidateKeySet.add(sk);
-    }
+    addDiscoverableKeys(bodySearchIndexCache.keys());
   }
   const candidateKeys = Array.from(candidateKeySet);
   const totalCached = candidateKeys.length;
@@ -1016,14 +997,12 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
         const key = batch[batchIdx++];
         processedInSlice++;
         const it = byId.get(key);
-        if (!it) {
-          prefetchedDetails.delete(key);
-          continue;
-        }
+        const prefetched = prefetchedDetails.get(key);
+        prefetchedDetails.delete(key);
+        if (!it) continue;
         let indexed = hasBodyIndexCache ? bodySearchIndexCache.get(key) : null;
         if (!indexed) {
-          const detail = memDetails.get(key) || prefetchedDetails.get(key) || null;
-          prefetchedDetails.delete(key);
+          const detail = memDetails.get(key) || prefetched || null;
           if (!detail) continue;
           const rawBody = extractDetailBodyText(detail);
           const normBody = rawBody ? normArSearch(rawBody) : "";
@@ -1031,11 +1010,8 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
           if (hasBodyIndexCache) {
             bodySearchIndexCache.set(key, indexed);
           }
-        } else {
-          prefetchedDetails.delete(key);
         }
-        if (!indexed.rawBody) continue;
-        if (!matchesAllTokens(indexed.normBody, tokens)) continue;
+        if (!indexed.rawBody || !matchesAllTokens(indexed.normBody, tokens)) continue;
         matches.set(it.id, {
           item: it,
           rawBody: indexed.rawBody,
@@ -1056,10 +1032,11 @@ async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken
       }
     }
     const isDone = cursor >= totalCached;
-    if (typeof onProgress === "function" && (isDone || (foundNew && (didIdbBatchRead || (sliceStartMs > 0 && (getNowMs() - sliceStartMs) >= BODY_SEARCH_SLICE_BUDGET_MS))))) {
+    const shouldYield = didIdbBatchRead || (sliceStartMs > 0 && (getNowMs() - sliceStartMs) >= BODY_SEARCH_SLICE_BUDGET_MS);
+    if (typeof onProgress === "function" && (isDone || (foundNew && shouldYield))) {
       onProgress({ done: isDone, scanned: cursor, total: totalCached, matches });
     }
-    if (!isDone && (didIdbBatchRead || (sliceStartMs > 0 && (getNowMs() - sliceStartMs) >= BODY_SEARCH_SLICE_BUDGET_MS))) {
+    if (!isDone && shouldYield) {
       sliceDeadline = await new Promise(resolve => scheduleIdleSlice(resolve));
       if (scanToken !== bodySearchScanToken) {
         return { cancelled: true, totalScanned: cursor, matches };
@@ -1228,12 +1205,7 @@ function resetAllGlobalSearchFilters() {
     renderSearchCategories();
   }
   renderGlobalSearchResults({ announce: true });
-  const resultsHeading = $("#searchResultsHeading");
-  if (resultsHeading) {
-    focusPreventScroll(resultsHeading);
-  } else {
-    focusPreventScroll(input);
-  }
+  focusPreventScroll($("#searchResultsHeading") || input);
 }
 
 let gsCachedCombined = null;
@@ -1244,7 +1216,7 @@ function createGlobalSearchCardFromEntry(entry, qNorm, tokens) {
   const hit = entry.bodyHit;
   let snippetHtml = "";
   if (hit) {
-    if (hit.snippetHtml === null || hit.snippetHtml === undefined || hit.snippetQueryNorm !== qNorm) {
+    if (hit.snippetHtml == null || hit.snippetQueryNorm !== qNorm) {
       hit.snippetHtml = hit.rawBody ? extractHighlightedSnippet(hit.rawBody, tokens, 140, hit.normBody) : "";
       hit.snippetQueryNorm = qNorm;
     }
@@ -1315,20 +1287,20 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
   const tf = state.globalSearchTemporal || "all";
   const typeF = state.globalSearchType || "all";
   const catF = state.globalSearchCategory || "all";
-  const hasAnyFilter = Boolean(qNorm || tf !== "all" || typeF !== "all" || (catF !== "all" && catF !== "الكل"));
+  const hasType = typeF !== "all";
+  const hasCat = catF !== "all" && catF !== "الكل";
+  const hasAnyFilter = Boolean(qNorm || tf !== "all" || hasType || hasCat);
   const allActsLabel = $("#searchAllActsLabel");
   if (allActsLabel) {
     if (qNorm) {
       allActsLabel.textContent = "نتائج البحث";
-    } else if (tf === "saved" && typeF !== "all") {
-      allActsLabel.textContent = `${typeF} • محفوظاتي`;
     } else if (tf === "saved") {
-      allActsLabel.textContent = "محفوظاتي";
-    } else if (typeF !== "all" && catF !== "all" && catF !== "الكل") {
+      allActsLabel.textContent = hasType ? `${typeF} • محفوظاتي` : "محفوظاتي";
+    } else if (hasType && hasCat) {
       allActsLabel.textContent = `${typeF} • ${catF}`;
-    } else if (catF !== "all" && catF !== "الكل") {
+    } else if (hasCat) {
       allActsLabel.textContent = catF;
-    } else if (typeF !== "all") {
+    } else if (hasType) {
       allActsLabel.textContent = typeF;
     } else {
       allActsLabel.textContent = "جميع الأعمال";

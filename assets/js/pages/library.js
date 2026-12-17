@@ -89,24 +89,34 @@ function getSearchTokens(rawQuery) {
   return norm ? norm.split(" ").filter(Boolean) : [];
 }
 
+function focusPreventScroll(el) {
+  if (!el || typeof el.focus !== "function") return false;
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    el.focus();
+  }
+  return true;
+}
+
+function getCollectionItemIdSet(col) {
+  return new Set((Array.isArray(col?.items) ? col.items : []).map(Number));
+}
+
 function getLibrarySearchFields(it) {
   if (!it || typeof it !== "object") return { hay: "", titleNorm: "" };
   const cached = librarySearchFieldCache.get(it);
   if (cached) return cached;
   const sf = getItemSearchFields(it);
-  const precomputed = sf && typeof sf._sGlobal === "string"
+  const precomputed = typeof sf?._sGlobal === "string"
     ? sf._sGlobal
-    : (sf && typeof sf._sOther === "string" ? sf._sOther : "");
-  const extraParts = [];
-  if (typeof it.type === "string" && it.type.trim()) extraParts.push(it.type);
-  if (typeof it.subtitle === "string" && it.subtitle.trim()) extraParts.push(it.subtitle);
-  if (typeof it.category === "string" && it.category.trim()) extraParts.push(it.category);
+    : (typeof sf?._sOther === "string" ? sf._sOther : "");
+  const extraParts = [it.type, it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
   let hay;
   if (precomputed) {
     const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
     hay = extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
   } else {
-    const shelf = getCanonicalShelf(it);
     hay = normArSearch([
       it.title || "",
       it.about || "",
@@ -114,11 +124,11 @@ function getLibrarySearchFields(it) {
       it.type || "",
       it.subtitle || "",
       it.category || "",
-      shelf || "",
+      getCanonicalShelf(it) || "",
       it.temporal || ""
     ].join(" "));
   }
-  const titleNorm = sf && typeof sf._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "");
+  const titleNorm = typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "");
   const entry = { hay, titleNorm };
   librarySearchFieldCache.set(it, entry);
   return entry;
@@ -141,7 +151,8 @@ function getPickerCatalogItems() {
   const out = [];
   for (let i = 0; i < state.data.length; i++) {
     const it = state.data[i];
-    if (!it || !Number.isInteger(Number(it.id)) || Number(it.id) <= 0 || !isDiscoverableEntry(it)) continue;
+    const numId = Number(it?.id);
+    if (!Number.isInteger(numId) || numId <= 0 || !isDiscoverableEntry(it)) continue;
     const canon = resolveCanonicalItem(it) || it;
     if (!canon || seen.has(canon.id)) continue;
     seen.add(canon.id);
@@ -248,7 +259,7 @@ function renderCollectionDeedPickerList() {
   const targetCol = resolvePickerTargetCollection({ id: activePickerState.colId });
   if (!targetCol) return;
 
-  const savedSet = new Set((Array.isArray(targetCol.items) ? targetCol.items : []).map(id => Number(id)));
+  const savedSet = getCollectionItemIdSet(targetCol);
   if (selectedPill) {
     selectedPill.textContent = `في المجموعة: ${savedSet.size}`;
   }
@@ -315,8 +326,8 @@ function renderCollectionDeedPickerList() {
       moreBtn.hidden = remaining <= 0;
       if (remaining > 0) {
         moreBtn.textContent = `عرض المزيد (${formatArCount(remaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })})`;
-      } else if (focusTargetOnHide && typeof focusTargetOnHide.focus === "function") {
-        try { focusTargetOnHide.focus({ preventScroll: true }); } catch { focusTargetOnHide.focus(); }
+      } else {
+        focusPreventScroll(focusTargetOnHide);
       }
     }
   };
@@ -347,9 +358,7 @@ function renderCollectionDeedPickerList() {
       listEl.appendChild(frag);
       activePickerState.renderedCount = prevCount + nextSlice.length;
       syncPickerFooter(activePickerState.renderedCount, filtered.length, firstNewRow);
-      if (firstNewRow && typeof firstNewRow.focus === "function") {
-        try { firstNewRow.focus({ preventScroll: true }); } catch { firstNewRow.focus(); }
-      }
+      focusPreventScroll(firstNewRow);
       return;
     }
   }
@@ -398,14 +407,12 @@ function refreshOpenDeedPicker() {
   }
   const targetCol = resolvePickerTargetCollection({ id: activePickerState.colId });
   if (!targetCol) return;
-  const savedSet = new Set((Array.isArray(targetCol.items) ? targetCol.items : []).map(id => Number(id)));
+  const savedSet = getCollectionItemIdSet(targetCol);
   const selectedPill = $("#libPickerSelectedCount");
   if (selectedPill) {
     selectedPill.textContent = `في المجموعة: ${savedSet.size}`;
   }
-  const rows = typeof listEl.querySelectorAll === "function"
-    ? listEl.querySelectorAll(".lib-picker-item")
-    : [];
+  const rows = listEl.querySelectorAll?.(".lib-picker-item") || [];
   if (!rows.length && state.dataLoaded) {
     renderCollectionDeedPickerList();
     return;
@@ -637,12 +644,7 @@ function openDeleteCollectionModal(col, triggerEl = null) {
       if (res.ok) {
         renderLibraryTab();
         closeModal({
-          fallbackFocusTarget: () => {
-            const bar = $("#libraryCollectionBar");
-            return bar && typeof bar.querySelector === "function"
-              ? bar.querySelector('.chip[data-col-id="all"]')
-              : null;
-          }
+          fallbackFocusTarget: () => $("#libraryCollectionBar")?.querySelector?.('.chip[data-col-id="all"]') || null
         });
         notifyLibraryStatus(`تم حذف مجموعة «${colName}»`);
       } else {
@@ -654,24 +656,19 @@ function openDeleteCollectionModal(col, triggerEl = null) {
 }
 
 function restoreLibraryFocusAfterRemoval(grid, removedIdx) {
-  const focusEl = el => {
-    if (!el || el.hidden || el.disabled || typeof el.focus !== "function") return false;
-    try { el.focus({ preventScroll: true }); } catch { el.focus(); }
-    return true;
-  };
+  const focusIfVisible = el => (!el || el.hidden || el.disabled ? false : focusPreventScroll(el));
   const wrapsAfter = grid ? $$(".lib-card-wrap", grid) : [];
   if (wrapsAfter.length > 0) {
     const idx = removedIdx >= 0 ? Math.min(removedIdx, wrapsAfter.length - 1) : 0;
     const targetWrap = wrapsAfter[idx];
-    const target = targetWrap && typeof targetWrap.querySelector === "function"
-      ? (targetWrap.querySelector(".card-remove-btn") || targetWrap.querySelector("button.lib-card"))
-      : null;
-    if (focusEl(target)) return;
+    const target = targetWrap?.querySelector?.(".card-remove-btn") || targetWrap?.querySelector?.("button.lib-card") || null;
+    if (focusIfVisible(target)) return;
   }
   const colBar = $("#libraryCollectionBar");
-  const activeTab = colBar && typeof colBar.querySelector === "function"
-    ? (colBar.querySelector('.chip[aria-selected="true"]') || colBar.querySelector(".chip.active") || colBar.querySelector(".chip"))
-    : null;
+  const activeTab = colBar?.querySelector?.('.chip[aria-selected="true"]')
+    || colBar?.querySelector?.(".chip.active")
+    || colBar?.querySelector?.(".chip")
+    || null;
   for (const candidate of [
     $("#librarySearchResetBtn"),
     $("#libraryEmptyAddDeedsBtn"),
@@ -679,7 +676,7 @@ function restoreLibraryFocusAfterRemoval(grid, removedIdx) {
     activeTab,
     $("#librarySearchInput")
   ]) {
-    if (focusEl(candidate)) return;
+    if (focusIfVisible(candidate)) return;
   }
 }
 
@@ -688,31 +685,28 @@ function removeLibraryItemWithUndo(it, selectedCol, triggerBtn = null) {
   const itemId = Number(it.id);
   const grid = $("#libraryCollectionGrid");
   const prevActive = typeof document !== "undefined" ? document.activeElement : null;
-  const removedWrap = (triggerBtn && typeof triggerBtn.closest === "function" ? triggerBtn.closest(".lib-card-wrap") : null)
-    || (prevActive && typeof prevActive.closest === "function" ? prevActive.closest(".lib-card-wrap") : null);
+  const removedWrap = triggerBtn?.closest?.(".lib-card-wrap") || prevActive?.closest?.(".lib-card-wrap") || null;
   const shouldRestoreFocus = Boolean(
-    removedWrap && (prevActive === triggerBtn || (prevActive && typeof removedWrap.contains === "function" && removedWrap.contains(prevActive)))
+    removedWrap && (prevActive === triggerBtn || (prevActive && removedWrap.contains?.(prevActive)))
   );
   const wrapsBefore = shouldRestoreFocus && grid ? $$(".lib-card-wrap", grid) : [];
   const removedIdx = removedWrap ? wrapsBefore.indexOf(removedWrap) : -1;
 
+  const finishRemoval = (msg, onAction) => {
+    if (shouldRestoreFocus) restoreLibraryFocusAfterRemoval(grid, removedIdx);
+    announceStatus(msg);
+    toast(msg, { variant: "info", actionLabel: "تراجع", onAction });
+  };
+
   if (selectedCol) {
-    const colId = selectedCol.id;
-    const colName = selectedCol.name;
+    const { id: colId, name: colName } = selectedCol;
     const res = toggleItemInCollection(colId, itemId);
     if (!res.ok) return;
-    if (shouldRestoreFocus) restoreLibraryFocusAfterRemoval(grid, removedIdx);
-    const msg = `تمت إزالة «${it.title}» من «${colName}»`;
-    announceStatus(msg);
-    toast(msg, {
-      variant: "info",
-      actionLabel: "تراجع",
-      onAction: () => {
-        const targetCol = (state.collections || []).find(c => c.id === colId);
-        if (targetCol && !targetCol.items.includes(itemId)) {
-          toggleItemInCollection(colId, itemId);
-          notifyLibraryStatus(`تمت استعادة «${it.title}» إلى «${targetCol.name}»`);
-        }
+    finishRemoval(`تمت إزالة «${it.title}» من «${colName}»`, () => {
+      const targetCol = (state.collections || []).find(c => c.id === colId);
+      if (targetCol && !targetCol.items.includes(itemId)) {
+        toggleItemInCollection(colId, itemId);
+        notifyLibraryStatus(`تمت استعادة «${it.title}» إلى «${targetCol.name}»`);
       }
     });
     return;
@@ -722,17 +716,9 @@ function removeLibraryItemWithUndo(it, selectedCol, triggerBtn = null) {
   if (!prevColIds.length) return;
   const remRes = setItemMembershipInCollections(prevColIds, itemId, false);
   if (!remRes.changed) return;
-  if (shouldRestoreFocus) restoreLibraryFocusAfterRemoval(grid, removedIdx);
-  const msg = `تمت إزالة «${it.title}» من المحفوظات`;
-  announceStatus(msg);
-  toast(msg, {
-    variant: "info",
-    actionLabel: "تراجع",
-    onAction: () => {
-      const undoRes = setItemMembershipInCollections(prevColIds, itemId, true);
-      if (undoRes.changed) {
-        notifyLibraryStatus(`تمت استعادة «${it.title}»`);
-      }
+  finishRemoval(`تمت إزالة «${it.title}» من المحفوظات`, () => {
+    if (setItemMembershipInCollections(prevColIds, itemId, true).changed) {
+      notifyLibraryStatus(`تمت استعادة «${it.title}»`);
     }
   });
 }
@@ -922,8 +908,7 @@ function renderLibraryTab(options = {}) {
   }
 
   const colScopeKey = selectedCol ? `${selectedCol.id}:${selectedCol.name || ""}` : "all";
-  const dateScopeKey = typeof getHijriDateKey === "function" ? (getHijriDateKey(state.hijri) || "") : "";
-  const cacheScopeKey = `${colScopeKey}|${dateScopeKey}`;
+  const cacheScopeKey = `${colScopeKey}|${getHijriDateKey(state.hijri) || ""}`;
   if (!gridOnly || libraryCardCacheScope !== cacheScopeKey) {
     invalidateLibraryCardCache();
     libraryCardCacheScope = cacheScopeKey;
@@ -1111,26 +1096,20 @@ function renderLibraryTab(options = {}) {
         groupEl.appendChild(headEl);
         const groupGrid = document.createElement("div");
         groupGrid.className = "two-col-grid";
-        slice.forEach(it => {
-          const card = buildCardForItem(it);
-          if (!firstNewCard) firstNewCard = card;
-          groupGrid.appendChild(card);
-        });
         groupEl.appendChild(groupGrid);
         newGroupsFrag.appendChild(groupEl);
         addedNewGroup = true;
-        entry = { groupEl, groupGrid, rendered: slice.length };
+        entry = { groupEl, groupGrid, rendered: 0 };
         groupState.set(typeName, entry);
-      } else {
-        const cardsFrag = document.createDocumentFragment();
-        slice.forEach(it => {
-          const card = buildCardForItem(it);
-          if (!firstNewCard) firstNewCard = card;
-          cardsFrag.appendChild(card);
-        });
-        entry.groupGrid.appendChild(cardsFrag);
-        entry.rendered += slice.length;
       }
+      const cardsFrag = document.createDocumentFragment();
+      slice.forEach(it => {
+        const card = buildCardForItem(it);
+        if (!firstNewCard) firstNewCard = card;
+        cardsFrag.appendChild(card);
+      });
+      entry.groupGrid.appendChild(cardsFrag);
+      entry.rendered += slice.length;
     }
     if (addedNewGroup) {
       if (insertBeforeEl && insertBeforeEl.parentNode === grid && typeof grid.insertBefore === "function") {
@@ -1162,12 +1141,8 @@ function renderLibraryTab(options = {}) {
       } else if (moreWrap.parentNode) {
         moreWrap.parentNode.removeChild(moreWrap);
       }
-      const focusTarget = firstNewCard
-        ? (typeof firstNewCard.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard
-        : null;
-      if (focusTarget && typeof focusTarget.focus === "function") {
-        try { focusTarget.focus({ preventScroll: true }); } catch { focusTarget.focus(); }
-      }
+      const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
+      focusPreventScroll(focusTarget);
     };
     moreWrap.appendChild(moreBtn);
     grid.appendChild(moreWrap);

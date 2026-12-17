@@ -5,13 +5,21 @@ import { resolveDeedByIdForUrl } from "../catalog-store.js";
 import "../deed-modal.js";
 import "../collections-prefs.js";
 import * as ReaderMod from "../reader.js";
-import { openItemReader } from "../reader.js";
 
+const { openItemReader } = ReaderMod;
 const refreshActiveReaderOnVisible = (...args) => (
   typeof ReaderMod.refreshActiveReaderOnVisible === "function"
     ? ReaderMod.refreshActiveReaderOnVisible(...args)
     : undefined
 );
+
+function setPageTitle(title) {
+  if (typeof document !== "undefined") document.title = title;
+}
+
+function setDeedDocumentTitle(item) {
+  if (item?.title) setPageTitle(`${normalizeUiDigits(item.title)} — مفاتيح الجنان`);
+}
 
 function renderMissingDeedState(notFound = false) {
   const titleEl = $("#readerTitle");
@@ -19,9 +27,7 @@ function renderMissingDeedState(notFound = false) {
   if (titleEl) {
     titleEl.textContent = notFound ? "العمل غير موجود" : "اختر عملاً للقراءة";
   }
-  if (typeof document !== "undefined") {
-    document.title = notFound ? "مفاتيح الجنان — العمل غير موجود" : "مفاتيح الجنان — قراءة العمل";
-  }
+  setPageTitle(notFound ? "مفاتيح الجنان — العمل غير موجود" : "مفاتيح الجنان — قراءة العمل");
   for (const id of ["#readerSaveBtn", "#readerShareBtn", "#readerGuideBtn", "#readerAutoScrollBtn"]) {
     const btn = $(id);
     if (btn) btn.hidden = true;
@@ -45,17 +51,17 @@ async function fetchPerDeedBundle(deedId) {
   if (typeof window !== "undefined" && window.__amlDeedPrefetch) {
     const slot = window.__amlDeedPrefetch;
     window.__amlDeedPrefetch = null;
-    if (slot && Number(slot.id) === deedId && slot.promise) {
+    if (Number(slot.id) === deedId && slot.promise) {
       prefetched = slot.promise;
-    } else if (slot && slot.controller && typeof slot.controller.abort === "function") {
-      try { slot.controller.abort(); } catch {}
+    } else {
+      try { slot.controller?.abort?.(); } catch {}
     }
   }
   try {
     const bundle = prefetched
       ? await prefetched
       : (typeof fetch === "function"
-        ? await fetch(`./data/deeds/${deedId}.json`).then(r => (r && r.ok ? r.json() : null))
+        ? await fetch(`./data/deeds/${deedId}.json`).then(r => (r?.ok ? r.json() : null))
         : null);
     if (bundle && typeof bundle === "object" && Number(bundle.id) === deedId) {
       return bundle;
@@ -70,7 +76,7 @@ async function loadRequestedDeed() {
     renderMissingDeedState(false);
     return;
   }
-  if (typeof window !== "undefined" && window.location && typeof URL === "function" && typeof history !== "undefined" && typeof history.replaceState === "function") {
+  if (typeof window !== "undefined" && window.location && typeof URL === "function" && typeof history?.replaceState === "function") {
     try {
       const url = new URL(window.location.href);
       if (url.searchParams.has("deed") && !url.searchParams.has("id")) {
@@ -86,13 +92,8 @@ async function loadRequestedDeed() {
       state.dataById.set(deedId, bundle);
     }
     coreHooks.itemDetailCache?.set(deedId, bundle);
-    if (typeof document !== "undefined" && bundle.title) {
-      document.title = `${normalizeUiDigits(bundle.title)} — مفاتيح الجنان`;
-    }
-    await openItemReader(bundle, {
-      dateObj: state.hijri,
-      fromUrl: true
-    });
+    setDeedDocumentTitle(bundle);
+    await openItemReader(bundle, { dateObj: state.hijri, fromUrl: true });
     return;
   }
   let prefetchedDetailController = null;
@@ -104,13 +105,11 @@ async function loadRequestedDeed() {
   }
   const item = await resolveDeedByIdForUrl(deedId);
   if (!item) {
-    if (prefetchedDetailController) prefetchedDetailController.abort();
+    prefetchedDetailController?.abort();
     renderMissingDeedState(true);
     return;
   }
-  if (typeof document !== "undefined" && item.title) {
-    document.title = `${normalizeUiDigits(item.title)} — مفاتيح الجنان`;
-  }
+  setDeedDocumentTitle(item);
   await openItemReader(item, {
     dateObj: state.hijri,
     fromUrl: true,
