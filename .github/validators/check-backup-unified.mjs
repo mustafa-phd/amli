@@ -3,16 +3,22 @@ import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
+  coreHooks,
+  lazyHooks,
   QADA_LEDGER_KEY,
   TIMER_FILTERS_STORAGE_KEY,
   RECENT_SEARCHES_KEY,
+  LOCATION_STORAGE_KEY,
+  LOCATION_SETTINGS_KEY,
+  CALC_SETTINGS_KEY,
+  hydrateSavedLocationState,
   getQadaTotalCount,
   readTasbihStateFromStorage,
   loadTasbihState,
   getTasbihStageInfo,
   buildTasbihLaunchButtonsHtml
 } from "../../assets/js/state.js";
-import "../../assets/js/core-app.js";
+import { readCalcSettings } from "../../assets/js/core-app.js";
 import {
   BACKUP_ALLOWED_KEYS,
   BACKUP_FILE_MIME,
@@ -221,6 +227,195 @@ export async function validateBackupUnified() {
     assert(state.qadaLedger.counts.subh === 5, `Merge must not double-count Qada (expected subh=5, got ${state.qadaLedger.counts.subh})`);
     assert(state.qadaLedger.recentLog.length >= 1 && state.qadaLedger.recentLog[state.qadaLedger.recentLog.length - 1].type === "backup_merge", "Merge must record pre-merge snapshot in recentLog");
     assert(state.recentSearches.length === 8, `Merged recent searches should deduplicate and cap at 8, got ${state.recentSearches.length}`);
+
+    // 4b. Location & calculation settings merge reconciliation, rollback, and post-import invalidations
+    const existingUnifiedLocCalc = {
+      version: 1,
+      lat: 33.3152,
+      lng: 44.3661,
+      cityAr: "بغداد",
+      countryAr: "العراق",
+      tz: "Asia/Baghdad",
+      source: "catalog",
+      onlineGeocodingEnabled: false,
+      method: "Tehran",
+      customAngles: { fajr: 17.7, maghrib: 4.5, isha: 14 },
+      highLatitudeRule: "recommended",
+      madhab: "Shafi",
+      adjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 }
+    };
+    ls.setItem(LOCATION_SETTINGS_KEY, JSON.stringify(existingUnifiedLocCalc));
+    ls.setItem(LOCATION_STORAGE_KEY, JSON.stringify({
+      lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog"
+    }));
+    ls.setItem(CALC_SETTINGS_KEY, JSON.stringify({
+      version: 1,
+      method: "Tehran",
+      customAngles: { fajr: 17.7, maghrib: 4.5, isha: 14 },
+      highLatitudeRule: "recommended",
+      madhab: "Shafi",
+      adjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 }
+    }));
+
+    // 4b-i. Legacy location + calc merge over existing unified record (including unbounded adjustments)
+    const legacyLocCalcBackup = validateAndNormalizeBackupEnvelope({
+      app: "amli",
+      schemaVersion: 1,
+      data: {
+        [LOCATION_STORAGE_KEY]: {
+          lat: 51.5074,
+          lng: -0.1278,
+          cityAr: "لندن",
+          countryAr: "المملكة المتحدة",
+          tz: "Europe/London",
+          source: "catalog"
+        },
+        [CALC_SETTINGS_KEY]: {
+          method: "Jafari",
+          highLatitudeRule: "TwilightAngle",
+          madhab: "Shafi",
+          adjustments: { fajr: 45, maghrib: -120 }
+        }
+      }
+    });
+    applyBackupRestore(legacyLocCalcBackup, "merge");
+    rehydrateAppStateAfterImport();
+    assert(state.location.cityAr === "لندن" && state.location.tz === "Europe/London",
+      `Legacy-over-unified merge must update active location to London/Europe/London, got ${state.location.cityAr}/${state.location.tz}`);
+    assert(state.calcSettings.method === "Jafari" && state.calcSettings.highLatitudeRule === "TwilightAngle",
+      `Legacy-over-unified merge must update calcSettings to Jafari/TwilightAngle, got ${state.calcSettings.method}/${state.calcSettings.highLatitudeRule}`);
+    assert(state.calcSettings.adjustments.fajr === 45 && state.calcSettings.adjustments.maghrib === -120,
+      `Legacy-over-unified merge must preserve unbounded minute adjustments (got fajr=${state.calcSettings.adjustments.fajr}, maghrib=${state.calcSettings.adjustments.maghrib})`);
+    assert(state.onlineGeocodingEnabled === false,
+      "Legacy-over-unified merge must preserve existing onlineGeocodingEnabled=false");
+    const syncedUnifiedAfterLegacy = JSON.parse(ls.getItem(LOCATION_SETTINGS_KEY) || "null");
+    const syncedLegacyLocAfterLegacy = JSON.parse(ls.getItem(LOCATION_STORAGE_KEY) || "null");
+    const syncedLegacyCalcAfterLegacy = JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "null");
+    assert(syncedUnifiedAfterLegacy?.cityAr === "لندن" && syncedUnifiedAfterLegacy?.tz === "Europe/London" && syncedUnifiedAfterLegacy?.method === "Jafari" && syncedUnifiedAfterLegacy?.onlineGeocodingEnabled === false,
+      "Legacy-over-unified merge must reconcile and write mafatih_location_settings");
+    assert(syncedLegacyLocAfterLegacy?.cityAr === "لندن" && syncedLegacyLocAfterLegacy?.tz === "Europe/London",
+      "Legacy-over-unified merge must keep mafatih_location synchronized");
+    assert(syncedLegacyCalcAfterLegacy?.method === "Jafari" && syncedLegacyCalcAfterLegacy?.adjustments?.fajr === 45,
+      "Legacy-over-unified merge must keep mafatih_calc_settings synchronized");
+    // Simulated reload
+    hydrateSavedLocationState();
+    const reloadedCalc = readCalcSettings();
+    assert(state.location.cityAr === "لندن" && state.location.tz === "Europe/London" && reloadedCalc.method === "Jafari" && reloadedCalc.adjustments.maghrib === -120,
+      "Reconciled location and calc settings must persist after simulated reload");
+
+    // 4b-ii. Rollback restores exact pre-restore unified and legacy keys
+    const locRollbackOk = restorePreRestoreSnapshot();
+    assert(locRollbackOk === true, "restorePreRestoreSnapshot after location/calc merge should return true");
+    assert(state.location.cityAr === "بغداد" && state.location.tz === "Asia/Baghdad",
+      `Rollback must restore Baghdad/Asia/Baghdad, got ${state.location.cityAr}/${state.location.tz}`);
+    assert(state.calcSettings.method === "Tehran",
+      `Rollback must restore calc method Tehran, got ${state.calcSettings.method}`);
+    assert(JSON.parse(ls.getItem(LOCATION_SETTINGS_KEY) || "{}").cityAr === "بغداد" &&
+      JSON.parse(ls.getItem(LOCATION_STORAGE_KEY) || "{}").cityAr === "بغداد" &&
+      JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "{}").method === "Tehran",
+      "Rollback must restore mafatih_location_settings, mafatih_location, and mafatih_calc_settings");
+
+    // 4b-iii. Partial unified merge preserves untouched sibling location and calc fields
+    const partialUnifiedBackup = validateAndNormalizeBackupEnvelope({
+      app: "amli",
+      schemaVersion: 1,
+      data: {
+        [LOCATION_SETTINGS_KEY]: {
+          version: 1,
+          onlineGeocodingEnabled: true
+        }
+      }
+    });
+    applyBackupRestore(partialUnifiedBackup, "merge");
+    rehydrateAppStateAfterImport();
+    assert(state.onlineGeocodingEnabled === true,
+      "Partial unified merge must update onlineGeocodingEnabled=true");
+    assert(state.location.cityAr === "بغداد" && state.location.tz === "Asia/Baghdad",
+      `Partial unified merge must preserve existing location Baghdad, got ${state.location.cityAr}/${state.location.tz}`);
+    assert(state.calcSettings.method === "Tehran",
+      `Partial unified merge must preserve existing calc method Tehran, got ${state.calcSettings.method}`);
+    const unifiedAfterPartial = JSON.parse(ls.getItem(LOCATION_SETTINGS_KEY) || "{}");
+    assert(unifiedAfterPartial.cityAr === "بغداد" && unifiedAfterPartial.method === "Tehran" && unifiedAfterPartial.onlineGeocodingEnabled === true,
+      "Partial unified merge must keep sibling location and calc fields in mafatih_location_settings");
+
+    // 4b-iv. Incoming unified fields take precedence over incoming legacy keys for same field group while omitted group falls back to incoming legacy
+    const mixedUnifiedLegacyBackup = validateAndNormalizeBackupEnvelope({
+      app: "amli",
+      schemaVersion: 1,
+      data: {
+        [LOCATION_SETTINGS_KEY]: {
+          version: 1,
+          method: "Karachi"
+        },
+        [LOCATION_STORAGE_KEY]: {
+          lat: 51.5074,
+          lng: -0.1278,
+          cityAr: "لندن",
+          countryAr: "المملكة المتحدة",
+          tz: "Europe/London",
+          source: "catalog"
+        },
+        [CALC_SETTINGS_KEY]: {
+          method: "Jafari"
+        }
+      }
+    });
+    applyBackupRestore(mixedUnifiedLegacyBackup, "merge");
+    rehydrateAppStateAfterImport();
+    assert(state.location.cityAr === "لندن" && state.location.tz === "Europe/London",
+      "Omitted location in incoming unified record must fall back to incoming legacy mafatih_location");
+    assert(state.calcSettings.method === "Karachi",
+      `Incoming unified method must take precedence over incoming legacy mafatih_calc_settings (got ${state.calcSettings.method})`);
+
+    // 4b-v. Post-import rehydration invalidations: caches, sunset rollover, tracker date, dirty tabs, open monthly timetable modal
+    let invalidateWorshipCalls = 0;
+    let dayMatchClearCalls = 0;
+    let clearMonthlyCacheCalls = 0;
+    let sunsetRolloverCalls = 0;
+    let monthlyRenderCalls = 0;
+    const origDayMatchClear = coreHooks.dayMatchCache.clear.bind(coreHooks.dayMatchCache);
+    withMockEnv(
+      {
+        coreHooks: {
+          invalidateWorshipCache: () => { invalidateWorshipCalls += 1; },
+          dayMatchCache: {
+            clear: () => {
+              dayMatchClearCalls += 1;
+              origDayMatchClear();
+            }
+          },
+          scheduleNextSunsetRollover: () => { sunsetRolloverCalls += 1; }
+        },
+        lazyHooks: {
+          clearMonthlyTimetableCache: () => { clearMonthlyCacheCalls += 1; },
+          renderMonthlyTimetableBody: () => { monthlyRenderCalls += 1; }
+        }
+      },
+      () => {
+        const prevActiveTab = state.activeTab;
+        const prevModal = state.activeModal;
+        state.activeTab = "settings";
+        state.trackerSelectedDateKey = "1448-07-01";
+        state.dirtyTabs.tracker = false;
+        state.dirtyTabs.library = false;
+        state.dirtyTabs.calendar = false;
+        state.activeModal = { isMonthlyTimetable: true };
+
+        rehydrateAppStateAfterImport();
+
+        assert(invalidateWorshipCalls >= 1, `rehydrateAppStateAfterImport must invoke coreHooks.invalidateWorshipCache (got ${invalidateWorshipCalls})`);
+        assert(dayMatchClearCalls >= 1, `rehydrateAppStateAfterImport must invoke coreHooks.dayMatchCache.clear (got ${dayMatchClearCalls})`);
+        assert(clearMonthlyCacheCalls >= 1, `rehydrateAppStateAfterImport must invoke lazyHooks.clearMonthlyTimetableCache (got ${clearMonthlyCacheCalls})`);
+        assert(sunsetRolloverCalls >= 1, `rehydrateAppStateAfterImport must invoke coreHooks.scheduleNextSunsetRollover (got ${sunsetRolloverCalls})`);
+        assert(monthlyRenderCalls >= 1, `rehydrateAppStateAfterImport must refresh open monthly timetable modal (got ${monthlyRenderCalls})`);
+        assert(state.trackerSelectedDateKey === null, `rehydrateAppStateAfterImport must reset state.trackerSelectedDateKey to null (got ${state.trackerSelectedDateKey})`);
+        assert(state.dirtyTabs.tracker === true && state.dirtyTabs.library === true && state.dirtyTabs.calendar === true,
+          `rehydrateAppStateAfterImport must mark inactive dirtyTabs (got ${JSON.stringify(state.dirtyTabs)})`);
+
+        state.activeTab = prevActiveTab;
+        state.activeModal = prevModal;
+      }
+    );
 
     // 5. Standalone Qada JSON adaptation in Settings
     const standaloneJson = JSON.stringify({

@@ -54,6 +54,7 @@ const pendingSyncDomains = new Set();
 let crossTabSyncRafId = null;
 let crossTabSyncTimerId = null;
 let lastSyncedExcusedSig = null;
+let lastSyncedExcusedPauseActive = null;
 
 function getCrossTabExcusedSignature() {
   const pause = state.excusedPauseActive ? "1" : "0";
@@ -84,9 +85,10 @@ function rehydrateCrossTabDomain(domain, ctx) {
       rehydrateWorshipHistoryInPlace();
       const nextExcused = Boolean(state.excusedPauseActive);
       const nextExcusedSig = getCrossTabExcusedSignature();
-      if (nextExcused !== prevExcused) {
+      if (nextExcused !== prevExcused || lastSyncedExcusedPauseActive === null || nextExcused !== lastSyncedExcusedPauseActive) {
         flags.needAlertPrefsUI = true;
       }
+      lastSyncedExcusedPauseActive = nextExcused;
       if (nextExcusedSig !== prevExcusedSig || lastSyncedExcusedSig === null || nextExcusedSig !== lastSyncedExcusedSig) {
         flags.needAlertResync = true;
       }

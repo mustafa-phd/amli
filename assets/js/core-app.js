@@ -139,12 +139,12 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=291";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=291";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=291";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=291";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=291";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=291";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=292";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=292";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=292";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=292";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=292";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=292";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1099,6 +1099,30 @@ function syncLocationUI() {
   }
 }
 
+function syncLocationTimezoneEffects(options = {}) {
+  const { syncUI = false, deferWorshipReflow = false } = options || {};
+  coreHooks.invalidateWorshipCache();
+  coreHooks.loadHijriDate();
+  coreHooks.dayMatchCache?.clear?.();
+  loadProgressStore();
+  if (syncUI) {
+    coreHooks.syncLocationUI();
+  }
+  if (deferWorshipReflow && typeof coreHooks.scheduleDeferredLocationReflow === "function") {
+    coreHooks.scheduleDeferredLocationReflow();
+  } else {
+    coreHooks.renderWorshipTimes();
+  }
+  if (state.renderedTabs.tracker) {
+    coreHooks.renderTrackerTab?.();
+  } else {
+    state.dirtyTabs.tracker = true;
+  }
+  coreHooks.triggerBackgroundAlertSync?.({ force: true });
+  state.renderedTabs.calendar = true;
+  state.dirtyTabs.calendar = !state.dataLoaded;
+}
+
 function migrateLegacyLocationIfNeeded() {
   if (!state.locationNeedsMigration || !state.cities.length) return false;
   const prevTz = state.location.tz || "";
@@ -1119,8 +1143,7 @@ function migrateLegacyLocationIfNeeded() {
   persistLocation(state.location);
   syncLocationUI();
   if (state.location.tz && state.location.tz !== prevTz) {
-    invalidateWorshipCache();
-    renderWorshipTimes();
+    coreHooks.syncLocationTimezoneEffects();
   }
   return true;
 }
@@ -2231,7 +2254,7 @@ const decodeBackupCodeBridge = _lazyCall(loadBackupModule, "decodePortableBackup
 Object.assign(coreHooks, {
   scheduleLinkedBackupAutoSync: scheduleLinkedBackupAutoSyncBridge, decodeBackupCode: decodeBackupCodeBridge,
   toast, ensureOverlaysCss, loadHijriDate, getLocationPillText, getLocationSourceLabel, getActiveTimeZone,
-  formatApproxCoords, persistLocation, syncLocationUI, migrateLegacyLocationIfNeeded, fmtTime,
+  formatApproxCoords, persistLocation, syncLocationUI, syncLocationTimezoneEffects, migrateLegacyLocationIfNeeded, fmtTime,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
   applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, openConfirmModal, closeHeaderPopovers,
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
@@ -2245,6 +2268,7 @@ Object.assign(coreHooks, {
   normalizeReaderLineHeight, loadReaderPrefs, dayMatchCache, itemDetailCache, renderTasbihUI, renderTrackerTab,
   normalizeReaderAutoScrollSpeed, isWakeLockSupported, getIslamicDayContext, computeAutoHijriDate, setHijriOffset,
   getEffectiveAlertPrefs, bodySearchIndexCache, loadReaderModule, loadProvenancePopoverModule, syncDisclosureTrigger,
+  scheduleNextSunsetRollover,
   CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS
 });
 

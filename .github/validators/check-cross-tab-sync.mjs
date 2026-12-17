@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { runCli, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
@@ -613,6 +614,126 @@ export async function validateCrossTabSync() {
     }
     }
   );
+
+  // 10. Isolated cold lazy-load regression: first foreground visibility sync when cross-tab-sync.js is not yet loaded
+  {
+    const coldScript = `
+      import { createMockDocument } from "./.github/validators/lib/mock-dom.mjs";
+      import { createMockStorage } from "./.github/validators/lib/mock-storage.mjs";
+      import {
+        state,
+        coreHooks,
+        lazyHooks,
+        EXCUSED_PAUSE_ACTIVE_KEY,
+        WORSHIP_HISTORY_KEY
+      } from "./assets/js/state.js";
+      import {
+        captureObservedStorageSnapshot,
+        reconcileStorageChangesOnVisible
+      } from "./assets/js/core-app.js";
+
+      if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") {
+        throw new Error("Expected cross-tab-sync.js NOT to be loaded yet");
+      }
+
+      const ls = createMockStorage();
+      const { doc, byId } = createMockDocument({
+        page: "settings",
+        elements: [
+          ["notifBtn", "button"],
+          ["notifBtnLabel", "span"],
+          ["notifBtnDot", "span"]
+        ]
+      });
+      globalThis.localStorage = ls;
+      globalThis.document = doc;
+      globalThis.requestAnimationFrame = cb => { cb(); return 1; };
+      globalThis.Notification = { permission: "granted" };
+      Object.defineProperty(globalThis, "navigator", {
+        value: {
+          serviceWorker: {
+            controller: { postMessage() {} },
+            ready: Promise.resolve({ active: { postMessage() {} } })
+          }
+        },
+        configurable: true
+      });
+
+      let alertPrefsUiCalls = 0;
+      let scheduleCalls = 0;
+      let swSyncCalls = 0;
+      let lastSwOpts = null;
+      const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
+
+      coreHooks.syncAlertPrefsUI = () => { alertPrefsUiCalls += 1; };
+      coreHooks.scheduleNextStationAlert = () => { scheduleCalls += 1; };
+      coreHooks.isWorshipCacheValid = () => false;
+      coreHooks.buildWorshipStations = () => [fakeStation];
+      coreHooks.syncScheduleToServiceWorker = (_ref, _core, force) => {
+        swSyncCalls += 1;
+        lastSwOpts = { force: Boolean(force) };
+      };
+      coreHooks.renderWorshipTimes = () => {};
+      coreHooks.renderLibraryTab = () => {};
+      coreHooks.renderTrackerTab = () => {};
+
+      state.activeTab = "settings";
+      state.hijri = { year: 1448, month: 7, day: 1 };
+      state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true };
+      state.excusedPauseActive = false;
+      state.worshipHistory = {};
+
+      ls.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "0");
+      ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({}));
+      captureObservedStorageSnapshot();
+      ls.resetCounters();
+
+      // Another tab enables excused pause while this tab is hidden (cross-tab-sync.js still cold)
+      ls.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+      const changed = reconcileStorageChangesOnVisible({ immediate: true });
+      if (!changed.includes("worshipHistory")) {
+        throw new Error("Expected cold reconcileStorageChangesOnVisible to detect worshipHistory change");
+      }
+
+      // Wait for dynamic import of cross-tab-sync.js to settle
+      for (let i = 0; i < 15; i++) {
+        await new Promise(r => setTimeout(r, 10));
+        if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function" && alertPrefsUiCalls > 0) break;
+      }
+
+      if (alertPrefsUiCalls !== 1) throw new Error("Expected syncAlertPrefsUI called once on cold visibility sync, got " + alertPrefsUiCalls);
+      const notifBtn = byId.get("notifBtn");
+      if (!notifBtn.getAttribute("aria-label")) throw new Error("Expected syncNotifBtn to update #notifBtn on cold visibility sync");
+      if (scheduleCalls !== 1) throw new Error("Expected scheduleNextStationAlert called once, got " + scheduleCalls);
+      if (swSyncCalls !== 1 || lastSwOpts?.force !== true) throw new Error("Expected triggerBackgroundAlertSync({ force: true }) once, got " + swSyncCalls);
+      if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) throw new Error("Expected 0 storage writes/removes, got writes=" + ls.getWriteCount() + " removes=" + ls.getRemoveCount());
+
+      // Subsequent non-excused worshipHistory edit must NOT trigger redundant syncAlertPrefsUI or alert resync
+      const prevUi = alertPrefsUiCalls;
+      const prevSched = scheduleCalls;
+      const prevSw = swSyncCalls;
+      ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
+        "1448-07-01": { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 3, tasbihSessions: 0 }
+      }));
+      reconcileStorageChangesOnVisible({ immediate: true });
+      await new Promise(r => setTimeout(r, 20));
+
+      if (alertPrefsUiCalls !== prevUi) throw new Error("Non-excused worshipHistory update must not re-trigger syncAlertPrefsUI (got +" + (alertPrefsUiCalls - prevUi) + ")");
+      if (scheduleCalls !== prevSched || swSyncCalls !== prevSw) throw new Error("Non-excused worshipHistory update must not re-trigger alert/SW resync");
+      if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) throw new Error("Subsequent sync must perform 0 storage writes");
+      process.exit(0);
+    `;
+    try {
+      execFileSync(process.execPath, ["--input-type=module", "-e", coldScript], {
+        cwd: process.cwd(),
+        stdio: "pipe",
+        timeout: 15000
+      });
+    } catch (err) {
+      const detail = (err.stderr && err.stderr.toString()) || err.message;
+      errors.push(`Cold lazy-load excused pause visibility sync failed: ${detail.trim()}`);
+    }
+  }
 
   return {
     name: "cross-tab-sync",
