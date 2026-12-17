@@ -1,4 +1,4 @@
-// Shared shell ES module: canonical 64-symbol SVG sprite and overlay injector.
+// Shared shell ES module: canonical 61-symbol SVG sprite and overlay injector.
 // Single source of truth for #notifPopover and #modalRoot (reader & tasbih overlays are lazy-injected).
 import { state, ic, coreHooks, prefersReducedMotion } from "./state.js";
 
@@ -19,7 +19,6 @@ const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" class="svg-sprite-hidden" ari
 <symbol id="ic-history" viewBox="0 -960 960 960"><path d="M480-120q-138 0-240.5-91.5T122-440h82q14 104 92.5 172T480-200q117 0 198.5-81.5T760-480q0-117-81.5-198.5T480-760q-69 0-129 32t-101 88h110v80H120v-240h80v94q51-64 124.5-99T480-840q75 0 140.5 28.5t114 77q48.5 48.5 77 114T840-480q0 75-28.5 140.5t-77 114q-48.5 48.5-114 77T480-120Zm112-192L440-464v-216h80v184l128 128-56 56Z"/></symbol>
 <symbol id="ic-hourglass_top" viewBox="0 -960 960 960"><path d="M320-160h320v-120q0-66-47-113t-113-47q-66 0-113 47t-47 113v120ZM160-80v-80h80v-120q0-61 28.5-114.5T348-480q-51-32-79.5-85.5T240-680v-120h-80v-80h640v80h-80v120q0 61-28.5 114.5T612-480q51 32 79.5 85.5T720-280v120h80v80H160Z"/></symbol>
 <symbol id="ic-keyboard_arrow_down" viewBox="0 -960 960 960"><path d="M480-344 240-584l56-56 184 184 184-184 56 56-240 240Z"/></symbol>
-<symbol id="ic-keyboard_arrow_up" viewBox="0 -960 960 960"><path d="M480-528 296-344l-56-56 240-240 240 240-56 56-184-184Z"/></symbol>
 <symbol id="ic-content_copy" viewBox="0 -960 960 960"><path d="M360-240q-33 0-56.5-23.5T280-320v-480q0-33 23.5-56.5T360-880h360q33 0 56.5 23.5T800-800v480q0 33-23.5 56.5T720-240H360Zm0-80h360v-480H360v480ZM200-80q-33 0-56.5-23.5T120-160v-560h80v560h440v80H200Zm160-240v-480 480Z"/></symbol>
 <symbol id="ic-location_on" viewBox="0 -960 960 960"><path d="M480-480q33 0 56.5-23.5T560-560q0-33-23.5-56.5T480-640q-33 0-56.5 23.5T400-560q0 33 23.5 56.5T480-480Zm0 294q122-112 181-203.5T720-552q0-109-69.5-178.5T480-800q-101 0-170.5 69.5T240-552q0 71 59 162.5T480-186Zm0 106Q319-217 239.5-334.5T160-552q0-150 96.5-239T480-880q127 0 223.5 89T800-552q0 100-79.5 217.5T480-80Zm0-480Z"/></symbol>
 <symbol id="ic-menu_book" viewBox="0 -960 960 960"><path d="M560-564v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-600q-38 0-73 9.5T560-564Zm0 220v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-380q-38 0-73 9t-67 27Zm0-110v-68q33-14 67.5-21t72.5-7q26 0 51 4t49 10v64q-24-9-48.5-13.5T700-490q-38 0-73 9.5T560-454ZM260-320q47 0 91.5 10.5T440-278v-394q-41-24-87-36t-93-12q-36 0-71.5 7T120-692v396q35-12 69.5-18t70.5-6Zm260 42q44-21 88.5-31.5T700-320q36 0 70.5 6t69.5 18v-396q-33-14-68.5-21t-71.5-7q-47 0-93 12t-87 36v394Zm-40 118q-48-38-104-59t-116-21q-42 0-82.5 11T100-198q-21 11-40.5-1T40-234v-482q0-11 5.5-21T62-752q46-24 96-36t102-12q58 0 113.5 15T480-740q51-30 106.5-45T700-800q52 0 102 12t96 36q11 5 16.5 15t5.5 21v482q0 23-19.5 35t-40.5 1q-37-20-77.5-31T700-240q-60 0-116 21t-104 59ZM280-494Z"/></symbol>
@@ -31,7 +30,6 @@ const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" class="svg-sprite-hidden" ari
 <symbol id="ic-notifications_active" viewBox="0 -960 960 960"><path d="M160-200v-80h80v-280q0-83 50-147.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v280h80v80H160Zm320 120q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80ZM320-280h320v-280q0-66-47-113t-113-47q-66 0-113 47t-47 113v280ZM160-560H80q0-91 36.5-171T218-870l56 58q-54 47-84 113.5T160-560Zm640 0q0-72-30-138.5T686-812l56-58q65 59 101.5 139T880-560h-80Z"/></symbol>
 <symbol id="ic-notifications_off" viewBox="0 -960 960 960"><path d="M791-55 646-200H160v-80h80v-280q0-29 6.5-56t18.5-52L55-878l57-57 736 736-57 57ZM320-280h246L320-526v246Zm400-72-80-80v-128q0-66-47-113t-113-47q-22 0-42.5 5.5T399-699l-59-59q20-13 42.5-22.5T420-792v-28q0-25 17.5-42.5T480-880q25 0 42.5 17.5T540-820v28q80 20 130 84.5T720-560v208ZM480-80q-33 0-56.5-23.5T400-160h160q0 33-23.5 56.5T480-80Z"/></symbol>
 <symbol id="ic-play_circle" viewBox="0 -960 960 960"><path d="m380-300 280-180-280-180v360ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Zm0-320Z"/></symbol>
-<symbol id="ic-pause_circle" viewBox="0 0 24 24"><path d="M9 8h2v8H9zm4 0h2v8h-2zm-1-6a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></symbol>
 <symbol id="ic-radio_button_unchecked" viewBox="0 -960 960 960"><path d="M480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-80q134 0 227-93t93-227q0-134-93-227t-227-93q-134 0-227 93t-93 227q0 134 93 227t227 93Z"/></symbol>
 <symbol id="ic-refresh" viewBox="0 -960 960 960"><path d="M480-160q-134 0-227-93t-93-227q0-134 93-227t227-93q69 0 132 28.5T720-690v-110h80v280H520v-80h168q-32-56-87.5-88T480-720q-100 0-170 70t-70 170q0 100 70 170t170 70q77 0 139-44t87-116h84q-28 106-114 173t-196 67Z"/></symbol>
 <symbol id="ic-schedule" viewBox="0 -960 960 960"><path d="m612-292 56-56-148-148v-184h-80v216l172 172ZM480-80q-83 0-156-31.5T197-197q-54-54-85.5-127T80-480q0-83 31.5-156T197-763q54-54 127-85.5T480-880q83 0 156 31.5T763-763q54 54 85.5 127T880-480q0 83-31.5 156T763-197q-54 54-127 85.5T480-80Zm0-400Zm0 320q133 0 226.5-93.5T800-480q0-133-93.5-226.5T480-800q-133 0-226.5 93.5T160-480q0 133 93.5 226.5T480-160Z"/></symbol>
@@ -66,7 +64,6 @@ const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" class="svg-sprite-hidden" ari
 <symbol id="ic-play_arrow" viewBox="0 -960 960 960"><path d="M320-200v-560l440 280-440 280Z"/></symbol>
 <symbol id="ic-pause" viewBox="0 -960 960 960"><path d="M520-200v-560h240v560H520Zm-320 0v-560h240v560H200Zm400-80h80v-400h-80v400Zm-320 0h80v-400h-80v400Zm0-400v400-400Zm320 0v400-400Z"/></symbol>
 <symbol id="ic-print" viewBox="0 -960 960 960"><path d="M640-640v-120H320v120h-80v-200h480v200h-80Zm-480 80h640-640Zm560 100q17 0 28.5-11.5T760-500q0-17-11.5-28.5T720-540q-17 0-28.5 11.5T680-500q0 17 11.5 28.5T720-460Zm-80 260v-160H320v160h320Zm80 80H240v-160H80v-240q0-51 35-85.5t85-34.5h560q51 0 85.5 34.5T880-520v240H720v160Zm80-240v-160q0-17-11.5-28.5T760-560H200q-17 0-28.5 11.5T160-520v160h80v-80h480v80h80Z"/></symbol>
-<symbol id="ic-remove" viewBox="0 -960 960 960"><path d="M200-440v-80h560v80H200Z"/></symbol>
 </svg>`;
 
 const NOTIF_POPOVER_HTML = `<div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><div class="pop-head-main"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><button type="button" class="icon-btn sl pop-close-btn" id="notifCloseBtn" aria-label="إغلاق نافذة الإشعارات" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div><p class="pop-note" id="notifStatusText" hidden></p><div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard"><svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg><span>إدارة الإشعارات</span></a><button type="button" class="btn outlined sl pop-action" id="notifDisableBtn" aria-pressed="false"><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_off"/></svg><span>تعطيل الإشعار</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol></div>`;
@@ -126,10 +123,18 @@ function ensureSvgSprite() {
   if (typeof document === "undefined" || !document.body) return null;
   const existing = document.getElementById("sharedSvgSprite");
   if (existing) return existing;
-  const pauseSymbol = document.getElementById("ic-pause_circle");
-  if (pauseSymbol) return pauseSymbol.closest("svg");
   document.body.insertAdjacentHTML("afterbegin", SVG_SPRITE_HTML);
   return document.getElementById("sharedSvgSprite");
+}
+
+function ensureNotifPopover() {
+  if (typeof document === "undefined") return null;
+  const existing = document.getElementById("notifPopover");
+  if (existing) return existing;
+  const wrap = document.getElementById("notifMenuWrap");
+  if (!wrap) return null;
+  wrap.insertAdjacentHTML("beforeend", NOTIF_POPOVER_HTML);
+  return document.getElementById("notifPopover");
 }
 
 function ensureModalRoot() {
@@ -143,6 +148,7 @@ function ensureModalRoot() {
 const BOTTOM_NAV_DOCK_MAX_WIDTH = 839;
 const RAPID_KEYBOARD_NAV_MS = 250;
 const POINTER_SUPPRESS_MS = 500;
+const FLOATING_OBSTACLE_IDS = ["tasbihFab", "readerTasbihFab", "readerScrollTopBtn"];
 const FOCUS_NAV_KEYS = new Set([
   "Tab",
   "ArrowUp",
@@ -180,10 +186,15 @@ function getNowMs() {
     : Date.now();
 }
 
+function getComputedStyleSafe(el) {
+  return el && typeof window !== "undefined" && typeof window.getComputedStyle === "function"
+    ? window.getComputedStyle(el)
+    : null;
+}
+
 function isElementRendered(el) {
-  if (!el || typeof window === "undefined" || typeof window.getComputedStyle !== "function") return false;
-  const style = window.getComputedStyle(el);
-  return style.display !== "none" && style.visibility !== "hidden";
+  const style = getComputedStyleSafe(el);
+  return Boolean(style && style.display !== "none" && style.visibility !== "hidden");
 }
 
 function isBottomNavDocked(bottomNav) {
@@ -325,15 +336,9 @@ function initChromeHeightSync() {
           applyChromeHeightVar(root, "--bottom-nav-h", "lastBottomNavH", nextBottomH, defaults.bottomNavH);
         }
       }
-      if (!appBar && chromeSyncState.lastAppBarH === null) {
-        chromeSyncState.lastAppBarH = defaults.appBarH;
-      }
-      if (!stickyClockBar && chromeSyncState.lastStickyClockH === null) {
-        chromeSyncState.lastStickyClockH = 0;
-      }
-      if (!bottomNav && chromeSyncState.lastBottomNavH === null) {
-        chromeSyncState.lastBottomNavH = 0;
-      }
+      if (!appBar) chromeSyncState.lastAppBarH ??= defaults.appBarH;
+      if (!stickyClockBar) chromeSyncState.lastStickyClockH ??= 0;
+      if (!bottomNav) chromeSyncState.lastBottomNavH ??= 0;
     });
     const observeTarget = el => {
       if (!el) return;
@@ -360,9 +365,7 @@ function initChromeHeightSync() {
     });
   }
 
-  if (document.fonts && document.fonts.ready && typeof document.fonts.ready.then === "function") {
-    document.fonts.ready.then(() => scheduleChromeHeightSync()).catch(() => {});
-  }
+  document.fonts?.ready?.then?.(() => scheduleChromeHeightSync()).catch(() => {});
 }
 
 function matchesFocusVisible(el) {
@@ -375,11 +378,9 @@ function matchesFocusVisible(el) {
 }
 
 function readFocusSafeGap() {
-  if (typeof document === "undefined" || typeof window === "undefined" || typeof window.getComputedStyle !== "function") {
-    return 16;
-  }
-  const raw = window.getComputedStyle(document.documentElement).getPropertyValue("--focus-safe-gap");
-  const parsed = Number.parseFloat(raw);
+  const style = typeof document !== "undefined" ? getComputedStyleSafe(document.documentElement) : null;
+  if (!style) return 16;
+  const parsed = Number.parseFloat(style.getPropertyValue("--focus-safe-gap"));
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : 16;
 }
 
@@ -404,12 +405,11 @@ function getFocusedTargetBounds(target) {
 }
 
 function isFloatingObstacleVisible(el) {
-  if (!el || el.hidden || typeof window === "undefined" || typeof window.getComputedStyle !== "function") return false;
-  const style = window.getComputedStyle(el);
-  if (style.display === "none" || style.visibility === "hidden" || style.pointerEvents === "none") return false;
+  if (!el || el.hidden) return false;
+  const style = getComputedStyleSafe(el);
+  if (!style || style.display === "none" || style.visibility === "hidden" || style.pointerEvents === "none") return false;
   const opacity = Number.parseFloat(style.opacity);
-  if (Number.isFinite(opacity) && opacity <= 0.01) return false;
-  return true;
+  return !(Number.isFinite(opacity) && opacity <= 0.01);
 }
 
 function getObstacleBounds(targetBounds = null, targetEl = null) {
@@ -445,9 +445,8 @@ function getObstacleBounds(targetBounds = null, targetEl = null) {
   }
 
   const isNarrowViewport = typeof window !== "undefined" && window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
-  const floatingObstacleIds = ["tasbihFab", "readerTasbihFab", "readerScrollTopBtn"];
-  for (let i = 0; i < floatingObstacleIds.length; i++) {
-    const fab = document.getElementById(floatingObstacleIds[i]);
+  for (const id of FLOATING_OBSTACLE_IDS) {
+    const fab = document.getElementById(id);
     if (!fab || fab === targetEl || (targetEl && isNodeInsideContainer(fab, targetEl))) continue;
     if (!isFloatingObstacleVisible(fab)) continue;
     const r = fab.getBoundingClientRect();
@@ -515,9 +514,9 @@ function initFocusScrollGuard() {
     focusGuardState.lastPointerEventAt = getNowMs();
   };
 
-  document.addEventListener("pointerdown", markPointerInput, { capture: true, passive: true });
-  document.addEventListener("mousedown", markPointerInput, { capture: true, passive: true });
-  document.addEventListener("touchstart", markPointerInput, { capture: true, passive: true });
+  for (const evt of ["pointerdown", "mousedown", "touchstart"]) {
+    document.addEventListener(evt, markPointerInput, { capture: true, passive: true });
+  }
 
   document.addEventListener("keydown", e => {
     if (!e || !FOCUS_NAV_KEYS.has(e.key)) return;
@@ -729,16 +728,6 @@ export function syncDisclosureTrigger(el, options = {}) {
     else el.removeAttribute("aria-haspopup");
   }
   return active;
-}
-
-function ensureNotifPopover() {
-  if (typeof document === "undefined") return null;
-  const existing = document.getElementById("notifPopover");
-  if (existing) return existing;
-  const wrap = document.getElementById("notifMenuWrap");
-  if (!wrap) return null;
-  wrap.insertAdjacentHTML("beforeend", NOTIF_POPOVER_HTML);
-  return document.getElementById("notifPopover");
 }
 
 export function ensureSharedShell() {
