@@ -35,7 +35,6 @@ import {
   closeDlgSourcePopover
 } from "./core-app.js";
 
-
 function announceCompletionToggle(title, done) {
   const msg = done ? `تم إتمام «${title}»` : `تم إلغاء إتمام «${title}»`;
   toast(msg);
@@ -442,7 +441,6 @@ function bindOptionalWuduHandlers(container = $("#dlgBody")) {
     };
   });
 }
-
 
 async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {}) {
   return openItemReader(it, { dateObj, triggerEl });

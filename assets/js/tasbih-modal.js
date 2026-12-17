@@ -1083,7 +1083,6 @@ function renderTasbihUI(options = {}) {
   renderTasbihSurface("tasbih", options);
 }
 
-
 let tasbihTriggerEl = null;
 let cancelTasbihModalFocus = null;
 let tasbihFabBadgeDirty = false;
@@ -1329,7 +1328,6 @@ function handleTasbihSubOverlayKeydown(e, handleDialogKeydown) {
   }
   return false;
 }
-
 
 Object.assign(lazyHooks, {
   renderTasbihUI,

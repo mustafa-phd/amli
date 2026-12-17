@@ -435,7 +435,6 @@ function cancelPendingNominatimSearch() {
   }
 }
 
-
 async function loadCitiesCatalog(options = {}) {
   try {
     if (options && options.prefetchedCitiesPromise && typeof options.prefetchedCitiesPromise.then === "function") {

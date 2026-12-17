@@ -616,7 +616,6 @@ function recordRecentRead(itemId, nowMs = Date.now()) {
   state.dirtyTabs.library = true;
 }
 
-
 function hydrateCollectionsAndReadingState() {
   state.collections = readCollectionsFromStorage().collections;
   syncBookmarksFromCollections(false);
