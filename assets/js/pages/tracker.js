@@ -1,4 +1,5 @@
 // Page entry module: Worship Tracker & Qada Ledger (tracker.html).
+import { isValidDateObj } from "../tz-date.js";
 import { state } from "../state.js";
 import { bootPage, getActiveTimeZone, DEFAULT_CALC_SETTINGS, MAX_TIMEOUT_MS } from "../core-app.js";
 import { getSunsetBoundaries } from "../sunset-boundary.js";
@@ -20,12 +21,8 @@ function clearFajrRefreshTimer() {
   }
 }
 
-function isValidDate(d) {
-  return d instanceof Date && !Number.isNaN(d.getTime());
-}
-
 function toValidDate(now) {
-  return isValidDate(now) ? now : new Date();
+  return isValidDateObj(now) ? now : new Date();
 }
 
 function getNextFajrBoundary(now = new Date()) {
@@ -39,7 +36,7 @@ function getNextFajrBoundary(now = new Date()) {
   if (!today) return null;
   const refMs = ref.getTime();
   for (const candidate of [today.fajr, today.nextFajr]) {
-    if (isValidDate(candidate) && candidate.getTime() > refMs) return candidate;
+    if (isValidDateObj(candidate) && candidate.getTime() > refMs) return candidate;
   }
   return null;
 }

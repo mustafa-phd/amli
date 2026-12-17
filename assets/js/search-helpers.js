@@ -145,7 +145,7 @@ function computeItemSearchFields(it) {
   const sTitle = finalizeArSearch(normTitle);
   const sAbout = it.about ? normArSearch(it.about) : "";
   const sMain = finalizeArSearch(normMain);
-  const shelf = typeof coreHooks.getCanonicalShelf === "function" ? coreHooks.getCanonicalShelf(it) : "";
+  const shelf = getCanonicalShelf(it);
   const sShelf = getNormalizedShelf(shelf);
   const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${it.temporal || ""}`);
 
