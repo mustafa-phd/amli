@@ -710,12 +710,50 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       if (WAVE18_TYPO_TOKEN_RE.test(tok)) {
         errors.push(`${location}: contains Arabic spelling/diacritic typo '${tok}'`);
       }
-      if (/[\u0621-\u064A]\u0651?و\u064F/.test(tok) && !ALLOWED_SHIFTED_WAW_DAMMA_CLEAN.has(clean)) {
+      if (/[\u0621-\u064A](?:\u0651|\u064F\u0651?|\u0651\u064F)?و\u064F(?!\u0651)/.test(tok) && !ALLOWED_SHIFTED_WAW_DAMMA_CLEAN.has(clean)) {
         errors.push(`${location}: contains shifted long-vowel damma on وُ '${tok}'`);
       }
-      if (/[\u0621-\u064A]\u0651?ي\u0650/.test(tok) && !/[اآ]ي\u0650/.test(tok) && !ALLOWED_SHIFTED_YA_KASRA_CLEAN.has(clean)) {
+      if (/[\u0621-\u064A](?:\u0651|\u0650\u0651?|\u0651\u0650)?ي\u0650(?!\u0651)/.test(tok) && !/[اآ]ي\u0650/.test(tok) && !ALLOWED_SHIFTED_YA_KASRA_CLEAN.has(clean)) {
         errors.push(`${location}: contains shifted long-vowel kasra on يِ '${tok}'`);
       }
+      // Wave 19: Generalized non-Surah Arabic & embedded Quranic orthography guards
+      if (/^[\u0621-\u064A](?:\u0651|[\u064B-\u0650]\u0651)/.test(tok)) {
+        errors.push(`${location}: contains impossible word-initial shadda '${tok}'`);
+      }
+      if (/^(?:[وفبكل][\u064B-\u0652]?)?ال[\u064B-\u0652]?[أإآءابجحخعغفقكمهوي](?:\u0651|[\u064B-\u0650]\u0651)/.test(tok)) {
+        errors.push(`${location}: contains erroneous shadda on moon letter after ال '${tok}'`);
+      }
+      if (/(?:^|[وفبكل][\u064B-\u0652]?)ال\u0652[تثدذرزسشصضطظلن](?:\u0651|[\u064B-\u0650]\u0651)/.test(tok)) {
+        errors.push(`${location}: contains erroneous sukun on ال before sun letter '${tok}'`);
+      }
+      if (/[\u0621-\u064A]\u0652[\u0621-\u064A](?:\u0651|[\u064B-\u0650]\u0651)/.test(tok)) {
+        errors.push(`${location}: contains sukun immediately before shadda '${tok}'`);
+      }
+      if (/[يتنأ]\u064F?ص\u064E?ل\u0650?ي(?:\u0651|[\u064B-\u0650]\u0651)/.test(tok)) {
+        errors.push(`${location}: contains shifted shadda on يُصَلِيَّ/تُصَلِيَّ '${tok}' (expected يُصَلِّيَ/تُصَلِّيَ)`);
+      }
+      if (/^(?:[وفبكل][\u064B-\u0652]?)?ش\u064E?ي[\u064B-\u0652]?$/.test(tok) || clean === "شي") {
+        errors.push(`${location}: contains missing final hamza on شي '${tok}' (expected شَيْء)`);
+      }
+      if (/\u064Eا\u064B|\u064E\u064Bا/.test(tok)) {
+        errors.push(`${location}: contains redundant fatha before tanwin-alif '${tok}'`);
+      }
+      if (/م\u064E?ل\u064E?اء/.test(tok)) {
+        errors.push(`${location}: contains archaic مَلاء spelling '${tok}' (expected مَلَأ)`);
+      }
+      if (/ق\u0650ي\u064E?م\u064E?ة/.test(tok)) {
+        errors.push(`${location}: contains archaic الْقِيمَةِ spelling '${tok}' (expected الْقِيامَةِ)`);
+      }
+      if (/^(?:[وفبكل])?(?:إبرهيم|ابرهيم|هرون|إسمعيل|اسمعيل|إسحق|اسحق)/.test(clean)) {
+        errors.push(`${location}: contains missing-alif archaic prophet spelling '${tok}'`);
+      }
+      if (/^(?:يَؤُدُهُ|أَخْزَيْتهَ|أمرِكِ|أَعْتَمَدْتُ|وَلْولا|حْرِزُ|دَعَوَتَهُما|بْنِعَلِي|خَيْرَما|سَبَاً|وَلِنَبِّيِكَ)$/.test(tok)) {
+        errors.push(`${location}: contains Wave 19 verified Arabic/Quranic defect '${tok}'`);
+      }
+    }
+    // Wave 19 phrase-level guards (embedded Quranic quotation & split/case defects)
+    if (/يُوحى\s+إِلَيَّ\s+إِنَّما\s+إِلهُكُمْ|شَرٍّ\s+كُلِّ\s+دابَّةٍ|وَأَ\s+لْحَقَكَ|وَأَ\s+لْحِقْهُ|وَأَوْ\s+سَعَها/.test(text)) {
+      errors.push(`${location}: contains Wave 19 verified phrase-level Quranic/boundary/case defect`);
     }
   }
 }

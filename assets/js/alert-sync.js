@@ -141,6 +141,17 @@ function shouldIncludeUpcomingAlerts(prefs, alertStations, excusedMuted) {
   );
 }
 
+function buildHijriOccasionFocusUrl(occasionKey, occasionPhase) {
+  const key = typeof occasionKey === "string" ? occasionKey.trim() : "";
+  const phase = occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : "";
+  if (!key && !phase) return "/?focus=daily-deeds";
+  const params = new URLSearchParams();
+  params.set("focus", "occasion");
+  if (key) params.set("occ", key);
+  if (phase) params.set("phase", phase);
+  return `/?${params.toString()}`;
+}
+
 function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = null) {
   if (!prefs || prefs.enabled === false || prefs.hijriOccasions !== true) return [];
   if (!TzDate.isValidDateObj(targetDate)) return [];
@@ -157,13 +168,17 @@ function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = 
     if (!TzDate.isValidDateObj(fireTime)) return;
     const monthName = HIJRI_MONTHS[(hDate.month || 1) - 1] || "";
     const dateLabel = `${hDate.day} ${monthName}`.trim();
+    const occasionKey = `${occ.month}-${occ.day}`;
+    const occasionPhase = occ.phase || (isEve ? "eve" : "day");
     out.push({
       id: `hijri_occ_${occ.month}_${occ.day}`,
       isHijriOccasion: true,
+      occasionKey,
+      occasionPhase,
       name: occ.name,
       title: HIJRI_OCCASION_TITLE,
       body: `${occ.name} (${dateLabel}) — اضغط لاستعراض الأعمال المستحبة`,
-      url: "/?focus=daily-deeds",
+      url: buildHijriOccasionFocusUrl(occasionKey, occasionPhase),
       time: fireTime,
       dayAnchor: targetDate,
       ...(isEve && TzDate.isValidDateObj(pt.maghrib) ? { nightStart: pt.maghrib } : {})
@@ -463,12 +478,16 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         formattedTime: targetFmt
       });
     } else if (st.isHijriOccasion) {
+      const occasionKey = st.occasionKey || "";
+      const occasionPhase = st.occasionPhase || "";
       items.push({
         ...baseItem,
         isHijriOccasion: true,
+        occasionKey,
+        occasionPhase,
         title: st.title || HIJRI_OCCASION_TITLE,
         body: st.body || st.name,
-        url: st.url || "/?focus=daily-deeds",
+        url: st.url || buildHijriOccasionFocusUrl(occasionKey, occasionPhase),
         formattedTime: fmtTime(st.time)
       });
     } else {
@@ -745,10 +764,20 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       });
     } else if (st.isHijriOccasion) {
       firedMainStations.push(st);
+      const occasionKey = st.occasionKey || "";
+      const occasionPhase = st.occasionPhase || "";
       showPrayerNotification(st.title || HIJRI_OCCASION_TITLE, {
         ...baseNotifOpts,
         body: st.body || st.name,
-        data: { url: st.url || "/?focus=daily-deeds", stationId: st.id, stationName: st.name, isPreAlert: false, isHijriOccasion: true }
+        data: {
+          url: st.url || buildHijriOccasionFocusUrl(occasionKey, occasionPhase),
+          stationId: st.id,
+          stationName: st.name,
+          isPreAlert: false,
+          isHijriOccasion: true,
+          occasionKey,
+          occasionPhase
+        }
       });
     } else {
       firedMainStations.push(st);
@@ -806,6 +835,8 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  MAJOR_HIJRI_OCCASION_MAP,
+  buildHijriOccasionFocusUrl,
   scheduleNextStationAlert,
   checkStationNotifications,
   getAlertSpecialStations,

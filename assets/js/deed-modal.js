@@ -241,7 +241,7 @@ function getCitationSourceTier(citation, sourcesById = null) {
     if (src && VALID_SOURCE_TIERS.has(src.source_tier)) return src.source_tier;
   }
   if (SECONDARY_SOURCE_IDS.has(sid)) return "secondary";
-  if (COMPILER_SOURCE_IDS.has(sid) || citation.narrator_specificity === "compiler") return "compiler";
+  if (COMPILER_SOURCE_IDS.has(sid) || (!sid && citation.narrator_specificity === "compiler")) return "compiler";
   return "primary";
 }
 

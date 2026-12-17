@@ -1,9 +1,9 @@
-const CACHE_NAME = 'mafatih-m3-v294';
+const CACHE_NAME = 'mafatih-m3-v295';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v25';
+const DETAIL_CACHE_NAME = 'mafatih-details-v26';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const openCachePromises = new Map();
@@ -31,10 +31,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=294',
-  './assets/css/base.css?v=294',
-  './assets/css/times.css?v=294',
-  './assets/js/pages/times.js?v=294',
+  './assets/js/theme-boot.js?v=295',
+  './assets/css/base.css?v=295',
+  './assets/css/times.css?v=295',
+  './assets/js/pages/times.js?v=295',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -57,8 +57,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=294',
-  './assets/css/base.css?v=294',
+  './assets/js/theme-boot.js?v=295',
+  './assets/css/base.css?v=295',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -517,13 +517,24 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
           : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
         const { url: defaultClickUrl } = resolveAlertClickUrl(st.id, isPreAlert || isHijriOccasion);
         const clickUrl = (isHijriOccasion && st.url) ? st.url : defaultClickUrl;
+        const notifData = {
+          url: clickUrl,
+          stationId: st.id,
+          stationName: st.name,
+          isPreAlert,
+          isHijriOccasion
+        };
+        if (isHijriOccasion) {
+          if (st.occasionKey) notifData.occasionKey = st.occasionKey;
+          if (st.occasionPhase) notifData.occasionPhase = st.occasionPhase;
+        }
         await self.registration.showNotification(title, {
           body,
           icon: './assets/icons/icon-192.png',
           tag: st.tag,
           dir: 'rtl',
           lang: 'ar',
-          data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert, isHijriOccasion }
+          data: notifData
         });
       }
     }
@@ -610,7 +621,14 @@ self.addEventListener('notificationclick', e => {
           }
           if (isHijriOccasion && !needsNavigation && targetPathname === '/' && typeof targetClient?.postMessage === 'function') {
             try {
-              targetClient.postMessage({ type: 'FOCUS_DAILY_DEEDS' });
+              const parsedUrl = new URL(resolvedUrl);
+              const occasionKey = data.occasionKey || parsedUrl.searchParams.get('occ') || '';
+              const occasionPhase = data.occasionPhase || parsedUrl.searchParams.get('phase') || '';
+              if (occasionKey || occasionPhase) {
+                targetClient.postMessage({ type: 'FOCUS_OCCASION', occasionKey, occasionPhase });
+              } else {
+                targetClient.postMessage({ type: 'FOCUS_DAILY_DEEDS' });
+              }
             } catch {}
           }
           return targetClient;
