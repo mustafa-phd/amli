@@ -13,10 +13,9 @@ import {
   COLLECTIONS_KEY,
   READER_PREFS_KEY,
   TIMER_FILTERS_STORAGE_KEY,
-  DEFAULT_COLLECTION_ID,
-  setTasbihHaptic,
-  loadTasbihState
+  DEFAULT_COLLECTION_ID
 } from "../../assets/js/state.js";
+import { setTasbihHaptic, loadTasbihState } from "../../assets/js/tasbih-state.js";
 import {
   bootPage,
   hasActivePageConfig,

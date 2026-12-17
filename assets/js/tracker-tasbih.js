@@ -10,7 +10,7 @@ import {
 } from "./sunset-boundary.js";
 import "./worship-history.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus } from "./shared-shell.js";
-import * as StateMod from "./state.js";
+import * as QadaStateMod from "./qada-state.js";
 import {
   $,
   coreHooks,
@@ -19,20 +19,7 @@ import {
   OBLIGATORY_PRAYER_IDS,
   QADA_LEDGER_KEY,
   notifyBackupDataChanged,
-  QADA_CATEGORY_IDS,
-  QADA_CATEGORY_SET,
-  QADA_RECENT_LOG_MAX,
-  QADA_MAX_RECONCILED_DATES,
-  QADA_MAX_COUNT,
-  QADA_AUTO_ACCRUAL_MAX_DAYS,
   isPlainRecord,
-  isSafeQadaInt,
-  clampQadaInt,
-  cloneQadaMap,
-  isQadaValidHijriKey,
-  sanitizeQadaLogEntry,
-  normalizeQadaLedger,
-  getQadaTotalCount,
   readLocalStorageJson,
   writeLocalStorageJson,
   state,
@@ -42,10 +29,24 @@ import {
   setFieldError,
   clearFieldError,
   hideAndMoveFocus,
-  setTasbihFullAreaTap,
   formatArCount,
   formatGregorianDateAr
 } from "./state.js";
+import {
+  QADA_CATEGORY_IDS,
+  QADA_CATEGORY_SET,
+  QADA_RECENT_LOG_MAX,
+  QADA_MAX_RECONCILED_DATES,
+  QADA_MAX_COUNT,
+  QADA_AUTO_ACCRUAL_MAX_DAYS,
+  isSafeQadaInt,
+  clampQadaInt,
+  cloneQadaMap,
+  isQadaValidHijriKey,
+  sanitizeQadaLogEntry,
+  normalizeQadaLedger,
+  getQadaTotalCount
+} from "./qada-state.js";
 
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
@@ -132,7 +133,6 @@ const QADA_CALC_DURATION_SELS = Object.freeze([
 
 function toastAndAnnounce(msg) {
   toast(msg);
-  announceStatus(msg);
 }
 
 function resolveDate(now) {
@@ -140,8 +140,8 @@ function resolveDate(now) {
 }
 
 const isValidQadaPace = val => (
-  typeof StateMod.isValidQadaPace === "function"
-    ? StateMod.isValidQadaPace(val)
+  typeof QadaStateMod.isValidQadaPace === "function"
+    ? QadaStateMod.isValidQadaPace(val)
     : Number.isInteger(val) && val >= 1 && val <= 5
 );
 
@@ -2420,6 +2420,5 @@ export {
   renderTrackerQada,
   selectTrackerDate,
   stepTrackerDate,
-  bindTrackerDateNavHandlers,
-  setTasbihFullAreaTap
+  bindTrackerDateNavHandlers
 };

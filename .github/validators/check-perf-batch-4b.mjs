@@ -144,12 +144,12 @@ export async function validatePerfBatch4b() {
 
   // 3. Complete per-page HTML modulepreload 1-to-1 transitive graph parity (3fa005eb)
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 14 },
+    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 12 },
     { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 10 },
     { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 10 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 9 },
-    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 9 },
-    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 10, allowReaderModules: true }
+    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 10 },
+    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 11 },
+    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 11, allowReaderModules: true }
   ];
 
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
@@ -164,7 +164,7 @@ export async function validatePerfBatch4b() {
     );
 
     const actualHrefs = [];
-    const re = /<link\s+rel="modulepreload"\s+href="([^"]+)"\s*>/g;
+    const re = /<link\s+rel="modulepreload"\s+href="([^"]+)"(?:\s+fetchpriority="low")?\s*>/g;
     let m;
     while ((m = re.exec(htmlSrc)) !== null) {
       actualHrefs.push(m[1]);

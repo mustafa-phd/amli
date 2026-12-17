@@ -5,31 +5,26 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>مفاتيح الجنان — أوقات</title>
 <meta name="theme-color" content="#F5FBF8" id="themeMeta">
+<link rel="stylesheet" href="./assets/css/base.css?v=298">
+<link rel="stylesheet" href="./assets/css/times.css?v=298">
+<script src="./assets/js/theme-boot.js?v=298"></script>
+<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="./assets/js/pages/times.js?v=298" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/state.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/core-app.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/shared-shell.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/tz-date.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/sunset-boundary.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/astro-engine.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/day-buckets.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/prayer-timing.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/worship-schedule.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/worship-engine.js" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/catalog-store.js" fetchpriority="low">
+<link rel="preconnect" href="https://get.geojs.io" crossorigin>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
-<link rel="preconnect" href="https://get.geojs.io" crossorigin>
-<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_home_index.json">
-<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/calendar_schedule.json">
-<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/hijri_day_buckets.json">
-<script src="./assets/js/theme-boot.js?v=296"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=296">
-<link rel="stylesheet" href="./assets/css/times.css?v=296">
-<link rel="modulepreload" href="./assets/js/pages/times.js?v=296">
-<link rel="modulepreload" href="./assets/js/state.js">
-<link rel="modulepreload" href="./assets/js/core-app.js">
-<link rel="modulepreload" href="./assets/js/shared-shell.js">
-<link rel="modulepreload" href="./assets/js/tz-date.js">
-<link rel="modulepreload" href="./assets/js/sunset-boundary.js">
-<link rel="modulepreload" href="./assets/js/astro-engine.js">
-<link rel="modulepreload" href="./assets/js/day-buckets.js">
-<link rel="modulepreload" href="./assets/js/prayer-timing.js">
-<link rel="modulepreload" href="./assets/js/worship-schedule.js">
-<link rel="modulepreload" href="./assets/js/worship-engine.js">
-<link rel="modulepreload" href="./assets/js/catalog-store.js">
-<link rel="modulepreload" href="./assets/js/worship-history.js">
-<link rel="modulepreload" href="./assets/js/search-helpers.js">
 </head>
 <body data-page="times">
 
@@ -160,13 +155,14 @@
   </div>
 </nav>
 
-<div class="snack" id="snack" role="status" aria-live="polite" hidden>
+<div class="snack" id="snack" hidden>
   <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
   <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/times.js?v=296"></script>
+<script type="module" src="./assets/js/pages/times.js?v=298"></script>
 </body>
 </html>

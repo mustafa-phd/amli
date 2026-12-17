@@ -15,9 +15,9 @@ import {
   coreHooks,
   OBLIGATORY_PRAYER_IDS,
   EXCUSED_PAUSE_ACTIVE_KEY,
-  WORSHIP_HISTORY_KEY,
-  normalizeQadaLedger
+  WORSHIP_HISTORY_KEY
 } from "../../assets/js/state.js";
+import { normalizeQadaLedger } from "../../assets/js/qada-state.js";
 import {
   addHijriDays,
   getHijriDateKey,

@@ -239,6 +239,12 @@ function initSearchAccordions() {
       if (section && e?.target && typeof section.contains === "function" && section.contains(e.target)) return;
       setSearchCatsDropdownOpen(false);
     });
+    document.addEventListener("focusin", e => {
+      const { section, panel } = getSearchAccordionElements("cats");
+      if (!panel || panel.hidden) return;
+      if (section && e?.target && typeof section.contains === "function" && section.contains(e.target)) return;
+      setSearchCatsDropdownOpen(false);
+    });
     document.addEventListener("keydown", e => {
       if (e.key !== "Escape") return;
       const { panel } = getSearchAccordionElements("cats");

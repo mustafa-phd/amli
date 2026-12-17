@@ -37,7 +37,7 @@ function syncDisclosureTrigger(el, options = {}) {
   }
   return active;
 }
-import * as StateMod from "./state.js";
+import * as TasbihStateMod from "./tasbih-state.js";
 import {
   $,
   $$,
@@ -60,8 +60,8 @@ import {
   prefersReducedMotion
 } from "./state.js";
 
-const DEED_TASBIH_PRESETS = StateMod.DEED_TASBIH_PRESETS || {};
-const TASBIH_PRESETS = StateMod.TASBIH_PRESETS || {};
+const DEED_TASBIH_PRESETS = TasbihStateMod.DEED_TASBIH_PRESETS || {};
+const TASBIH_PRESETS = TasbihStateMod.TASBIH_PRESETS || {};
 
 const { itemDetailCache } = coreHooks;
 const toast = (...args) => coreHooks.toast(...args);
@@ -602,7 +602,6 @@ function handleReaderSaveClick() {
         ? `تم الحفظ في «${colName}»`
         : `تمت الإزالة من «${colName}»`;
       toast(msg);
-      announceStatus(msg);
     }
     return;
   }
@@ -624,7 +623,6 @@ async function shareActiveItem() {
     try {
       await navigator.share({ title, url });
       toast("تمت مشاركة رابط العمل بنجاح");
-      announceStatus("تمت مشاركة رابط العمل بنجاح");
       return;
     } catch (err) {
       if (err && err.name === "AbortError") return;
@@ -638,7 +636,6 @@ async function copyWithFeedback(value, okMsg, failMsg) {
     const copied = await copyTextFallback(value);
     if (copied) {
       toast(okMsg);
-      announceStatus(okMsg);
     } else {
       toast(failMsg);
     }
@@ -780,7 +777,6 @@ function startReaderAutoScroll() {
   if (prefersReducedMotion()) {
     stopReaderAutoScroll({ silent: true });
     toast("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
-    announceStatus("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
     return false;
   }
   const rv = $("#readerView");
@@ -883,7 +879,6 @@ function renderReaderCollectionSheetList() {
               ? `تم الحفظ في «${col.name}»`
               : `تمت الإزالة من «${col.name}»`;
             toast(msg);
-            announceStatus(msg);
           }
         };
         list.appendChild(btn);
@@ -1153,7 +1148,6 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
         syncProgressViews(dateKey);
         const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
         toast(msg);
-        announceStatus(msg);
       };
     }
   }

@@ -11,7 +11,6 @@ import {
   isValidCoords,
   readSavedLocationRecord,
   state,
-  announceStatus,
   isolateLtr
 } from "./state.js";
 
@@ -147,7 +146,6 @@ function applyLocationUpdate(nextLoc, options = {}) {
   if (options.announce) {
     const msg = `تم تحديث الموقع إلى ${coreHooks.getLocationPillText(state.location)}`;
     coreHooks.toast(msg);
-    announceStatus(msg);
   }
   return true;
 }

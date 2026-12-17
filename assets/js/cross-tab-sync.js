@@ -8,14 +8,14 @@ import {
   THEME_KEY,
   CONTRAST_KEY,
   WORSHIP_TOGGLES,
-  normalizeQadaLedger,
   hydrateSavedLocationState,
   loadAlertPrefs,
   normalizeAlertPrefs,
-  loadTasbihState,
   loadTimerFilters,
   getFreshCoreStations
 } from "./state.js";
+import { normalizeQadaLedger } from "./qada-state.js";
+import { loadTasbihState } from "./tasbih-state.js";
 import {
   SYNCED_STORAGE_KEY_DOMAINS,
   SYNCED_STORAGE_KEYS,

@@ -14,9 +14,6 @@ import {
   HIJRI_OFFSET_MAX,
   PROGRESS_MAX_DAYS,
   QADA_LEDGER_KEY,
-  QADA_CATEGORY_IDS,
-  QADA_RECENT_LOG_MAX,
-  QADA_MAX_RECONCILED_DATES,
   TASBIH_STATE_KEY,
   RECENT_SEARCHES_KEY,
   normalizeRecentSearchesList,
@@ -35,9 +32,6 @@ import {
   ASR_FADILA_TOGGLE_KEY,
   ISHA_OPT_TOGGLE_KEY,
   isPlainRecord,
-  cloneQadaMap,
-  normalizeQadaLedger,
-  getQadaTotals,
   TIMER_FILTERS_STORAGE_KEY,
   normalizeTimerFilters,
   loadTimerFilters,
@@ -57,8 +51,6 @@ import {
   setFieldError,
   clearFieldError,
   bindTablistKeyboard,
-  normalizeTasbihState,
-  loadTasbihState,
   isSafeObjectKey,
   toPlainObject,
   formatArCount,
@@ -66,6 +58,18 @@ import {
   copyTextFallback,
   hideAndMoveFocus
 } from "./state.js";
+import {
+  QADA_CATEGORY_IDS,
+  QADA_RECENT_LOG_MAX,
+  QADA_MAX_RECONCILED_DATES,
+  cloneQadaMap,
+  normalizeQadaLedger,
+  getQadaTotals
+} from "./qada-state.js";
+import {
+  normalizeTasbihState,
+  loadTasbihState
+} from "./tasbih-state.js";
 
 const toast = (...args) => coreHooks.toast(...args);
 const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey?.(...args);
@@ -1724,7 +1728,6 @@ function openBackupModal(triggerEl = null, options = {}) {
 
   const notifyAction = msg => {
     toast(msg);
-    announceStatus(msg);
   };
 
   const bindExportAction = (sel, actionFn, fallbackErr) => {
