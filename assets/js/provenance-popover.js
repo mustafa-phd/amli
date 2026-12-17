@@ -709,7 +709,6 @@ async function ensureCitationsLoaded(options = {}) {
 Object.assign(lazyHooks, {
   resolveItemCitations,
   renderProvenanceHtml,
-  renderActSourcePopoverHtml,
   hasActSourceMetadata,
   closeDlgSourcePopover,
   invalidateCitationChunks,
@@ -718,9 +717,7 @@ Object.assign(lazyHooks, {
 
 export {
   getCitationPendingNoticeText,
-  resolveItemCitations,
   renderProvenanceHtml,
-  hasActSourceMetadata,
   renderActSourcePopoverHtml,
   closeDlgSourcePopover,
   toggleDlgSourcePopover,

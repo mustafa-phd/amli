@@ -729,7 +729,6 @@ Object.assign(lazyHooks, {
 export {
   scheduleNextStationAlert,
   checkStationNotifications,
-  runForegroundAlertCycle,
   getAlertSpecialStations,
   buildAlertStations,
   collectAlertStationsFromList,

@@ -1,7 +1,7 @@
 // Core shared ES module: Shell, Prefs, Hijri, Progress, Catalog & Lazy Loaders.
 import TzDate, { isValidDateObj } from "./tz-date.js";
 import {
-  CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
+  CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings,
   serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, getSunsetBoundaries,
   getNextSunsetBoundary, invalidateSunsetBoundaryCache
@@ -136,12 +136,12 @@ if (typeof document !== "undefined" && typeof localStorage !== "undefined") {
 }
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=273";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=273";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=273";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=273";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=273";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=273";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=274";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=274";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=274";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=274";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=274";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=274";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -2193,7 +2193,6 @@ Object.assign(coreHooks, {
   scheduleLinkedBackupAutoSync: scheduleLinkedBackupAutoSyncBridge, decodeBackupCode: decodeBackupCodeBridge,
   toast, ensureOverlaysCss, loadHijriDate, getLocationPillText, getLocationSourceLabel, getActiveTimeZone,
   formatApproxCoords, persistLocation, syncLocationUI, migrateLegacyLocationIfNeeded, fmtTime,
-  CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
   applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, closeHeaderPopovers,
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
@@ -2243,7 +2242,7 @@ export {
   isPublishablePractice, isReferenceNote, isPendingTextPractice, isDiscoverableEntry, resolveCanonicalItem,
   setStepChecked, getTemporalBadgeLabel, comparePendingOrder, hasValidArabicString, hasArabicText,
   CANONICAL_SHELF_ORDER, getCanonicalShelf, isOtherDeedsItem, shouldIncludeWuduForStation, getAccordionItems,
-  getItemAccordionCount, syncProgressViews, fmtTimeWithSeconds, setBackgroundInert, isAnyOverlayOpen, showModal,
+  getItemAccordionCount, syncProgressViews, fmtTimeWithSeconds, isAnyOverlayOpen, showModal,
   closeModal, resetSharedModalState, openItemModal, openItemReader, getRequestedDeedIdFromUrl,
   resolveDeedByIdForUrl, openLocationModal, openCalcSettingsModal, openQiblaDialog, openBackupModal,
   showPrayerNotification, isWorshipDayExcused, setWorshipDayExcused, setExcusedPauseActive,
@@ -2251,7 +2250,7 @@ export {
   getEffectiveAlertPrefs, triggerBackgroundAlertSync, openMonthlyTimetableModal, loadAlertSyncModule,
   loadDeedModalModule, toggleHeaderPopover, unlockAlertAudio, isAdhanClipCached, cacheAdhanClip,
   pruneUnusedAdhanCache, clampReaderFontSize, computeAppFontSizePx, computeUiFontScale, normalizeReaderLineHeight,
-  normalizeReaderAutoScrollSpeed, isWakeLockSupported, saveReaderPrefsToStorage, isStructuralNote,
+  saveReaderPrefsToStorage, isStructuralNote,
   buildTasbihLaunchButtonsHtml, openTasbihInTracker, ensureCitationsLoaded, SYNCED_STORAGE_KEY_DOMAINS,
   SYNCED_STORAGE_KEYS, ALL_SYNC_DOMAINS, observedStorageRaw, safeGetStorageItem, rehydrateReaderPrefsFromStorage,
   hasActivePageConfig, rehydrateWorshipHistoryInPlace, rehydrateManifestHashesFromStorage, invalidateWorshipCache,

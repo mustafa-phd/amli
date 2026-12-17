@@ -384,7 +384,6 @@ function renderTimerFilterBar() {
     TIMER_FILTER_DEFS.forEach(def => {
       const row = document.createElement("label");
       row.className = "sw-row";
-      row.dataset.filterKey = def.key;
 
       const labelSpan = document.createElement("span");
       labelSpan.className = "sw-label";
@@ -396,7 +395,6 @@ function renderTimerFilterBar() {
       const input = document.createElement("input");
       input.type = "checkbox";
       input.id = `timerFilter_${def.key}`;
-      input.dataset.filterKey = def.key;
       input.setAttribute("aria-label", def.label);
 
       const thumb = document.createElement("span");
@@ -972,7 +970,6 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
     btn.type = "button";
     btn.className = done ? "w-drawer-item sl is-done" : "w-drawer-item sl";
     btn.dataset.itemId = deedId;
-    btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
     if (done) {
       btn.setAttribute("aria-label", `${deed.name || ""} — مكتمل`);
     }
@@ -1166,7 +1163,6 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         const btn = document.createElement("button");
         btn.type = "button";
         btn.className = "shelf-deed-btn sl";
-        btn.dataset.mafatihId = String(deed.rawItem ? deed.rawItem.id : deed.id);
         const titleEl = document.createElement("span");
         titleEl.className = "shelf-deed-title";
         titleEl.textContent = deed.name || "";
@@ -1759,7 +1755,6 @@ function syncWorshipToggleSummary() {
   const badge = $("#worshipToggleCountBadge");
   if (badge) {
     badge.textContent = `مفعّل (${activeCount})`;
-    badge.dataset.activeCount = String(activeCount);
   }
 
   if (btnBadge) {

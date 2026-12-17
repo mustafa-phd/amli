@@ -676,7 +676,6 @@ function renderRecentQueriesTray() {
     const chipBtn = document.createElement("button");
     chipBtn.type = "button";
     chipBtn.className = "recent-query-chip sl";
-    chipBtn.dataset.query = q;
     chipBtn.innerHTML = `${ic("history", "s14")}<span class="recent-query-text">${escapeHtml(q)}</span>`;
     chipBtn.onclick = () => runRecentGlobalSearch(q);
 
@@ -1613,7 +1612,9 @@ function renderCalendarPage() {
 
 Object.assign(coreHooks, {
   renderCalendarPage,
-  openGlobalSearchModal
+  openGlobalSearchModal,
+  renderSearchCategories,
+  renderGlobalSearchResults
 });
 
 let cancelIdleSearchIndex = null;

@@ -1093,7 +1093,6 @@ Object.assign(coreHooks, {
   writeChunkToIdb,
   readCachedDetailKeysFromIdb,
   readDetailFromIdb,
-  readDetailsBatchFromIdb,
   deleteDetailKeysFromIdb,
   loadCatalogInBackground,
   loadCatalogManifest,
@@ -1112,10 +1111,8 @@ export {
   hydrateCatalogState,
   resolveDeedByIdForUrl,
   isManifestFileStale,
-  flushManifestHashes,
   recordManifestFileHash,
   rehydrateManifestHashesFromStorage,
   loadCatalogManifest,
-  loadCatalogInBackground,
-  retryLoadCatalog
+  loadCatalogInBackground
 };
