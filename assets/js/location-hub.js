@@ -438,6 +438,10 @@ function cancelPendingNominatimSearch() {
 
 async function loadCitiesCatalog(options = {}) {
   try {
+    if (options && options.prefetchedCitiesPromise && typeof options.prefetchedCitiesPromise.then === "function") {
+      const prefetched = await options.prefetchedCitiesPromise;
+      if (Array.isArray(prefetched)) return indexCitiesCatalog(prefetched);
+    }
     const forceRefresh = Boolean(options && options.forceRefresh);
     const res = forceRefresh
       ? await fetch("./data/cities.json", { cache: "reload" })
@@ -454,11 +458,15 @@ function isLocationDialogOpen() {
   return Boolean(state.locationDialogOpen && !$("#modalRoot")?.hidden);
 }
 
-function ensureCitiesLoaded() {
+function ensureCitiesLoaded(options = {}) {
   const citiesStale = isManifestFileStale("cities.json");
   if (state.citiesLoaded && !citiesStale) return Promise.resolve(state.cities);
   if (state.citiesPromise) return state.citiesPromise;
-  state.citiesPromise = (citiesStale ? loadCitiesCatalog({ forceRefresh: true }) : loadCitiesCatalog()).then(cities => {
+  const loadOpts = {
+    forceRefresh: citiesStale,
+    prefetchedCitiesPromise: options && options.prefetchedCitiesPromise ? options.prefetchedCitiesPromise : null
+  };
+  state.citiesPromise = loadCitiesCatalog(loadOpts).then(cities => {
     state.cities = cities;
     state.citiesLoaded = true;
     recordManifestFileHash("cities.json");
@@ -1152,7 +1160,7 @@ function openLocationModal(triggerEl, options = {}) {
   renderLocationDialogLists();
   syncLocationUI();
   showModal(triggerEl, { preserveToast: Boolean(options.preserveToast) });
-  ensureCitiesLoaded();
+  ensureCitiesLoaded(options && options.prefetchedCitiesPromise ? { prefetchedCitiesPromise: options.prefetchedCitiesPromise } : undefined);
 }
 
 function buildSelectOptionsHtml(list, selectedId) {
