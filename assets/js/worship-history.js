@@ -41,9 +41,9 @@ function loadProgressStore(now) {
 function getItemProgress(dateKey, itemId) {
   const canonId = resolveCanonicalItemId(itemId);
   const rec = getProgressRecord(dateKey, canonId);
-  if (canonId !== itemId && !rec.done && (!Array.isArray(rec.steps) || rec.steps.length === 0)) {
+  if (canonId !== itemId && !rec.done && rec.steps.length === 0) {
     const legacyRec = getProgressRecord(dateKey, itemId);
-    if (legacyRec.done || (Array.isArray(legacyRec.steps) && legacyRec.steps.length > 0)) {
+    if (legacyRec.done || legacyRec.steps.length > 0) {
       return legacyRec;
     }
   }
@@ -51,41 +51,64 @@ function getItemProgress(dateKey, itemId) {
 }
 
 function setStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
+  const key = resolveCanonicalProgressDateKey(dateKey, now);
   const canonId = resolveCanonicalItemId(itemId);
-  return setProgressStepChecked(dateKey, canonId, stepIndex, checked, totalSteps, now);
+  if (!key || !canonId) return { done: false, steps: [], justCompleted: false };
+  const prev = getProgressRecord(key, canonId);
+  const initialSteps = prev.done && prev.steps.length === 0
+    ? Array.from({ length: totalSteps }, (_, i) => i)
+    : prev.steps;
+  const stepSet = new Set(initialSteps);
+  if (checked) stepSet.add(stepIndex);
+  else stepSet.delete(stepIndex);
+  const steps = Array.from(stepSet).filter(n => n >= 0 && n < totalSteps).sort((a, b) => a - b);
+  const done = totalSteps > 0 && steps.length >= totalSteps;
+  const justCompleted = !prev.done && done;
+
+  syncStationToWorshipHistory(key, canonId, (!done && steps.length === 0) ? null : { done, steps }, now);
+  return { done, steps, justCompleted };
 }
 
 function toggleItemCompleteAll(dateKey, itemId, totalSteps, now) {
+  const key = resolveCanonicalProgressDateKey(dateKey, now);
   const canonId = resolveCanonicalItemId(itemId);
-  return toggleProgressCompleteAll(dateKey, canonId, totalSteps, now);
+  if (!key || !canonId) return { done: false, steps: [] };
+  const prev = getProgressRecord(key, canonId);
+  if (prev.done) {
+    syncStationToWorshipHistory(key, canonId, null, now);
+    return { done: false, steps: [] };
+  }
+  const steps = Array.from({ length: totalSteps }, (_, i) => i);
+  syncStationToWorshipHistory(key, canonId, { done: true, steps }, now);
+  return { done: true, steps };
+}
+
+function normalizeStationRecord(rec) {
+  if (rec === true) return { done: true, steps: [] };
+  if (!rec || typeof rec !== "object") return null;
+  const steps = Array.isArray(rec.steps)
+    ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
+    : [];
+  const done = Boolean(rec.done);
+  return (done || steps.length > 0) ? { done, steps } : null;
 }
 
 function mergeStationRecord(existing, incoming) {
-  const normOne = rec => {
-    if (rec === true) return { done: true, steps: [] };
-    if (!rec || typeof rec !== "object") return null;
-    const steps = Array.isArray(rec.steps)
-      ? Array.from(new Set(rec.steps.filter(n => Number.isInteger(n) && n >= 0))).sort((a, b) => a - b)
-      : [];
-    const done = Boolean(rec.done);
-    return (done || steps.length > 0) ? { done, steps } : null;
-  };
-  const a = normOne(existing);
-  const b = normOne(incoming);
+  const a = normalizeStationRecord(existing);
+  const b = normalizeStationRecord(incoming);
   if (!a) return b;
   if (!b) return a;
   const steps = Array.from(new Set([...a.steps, ...b.steps])).sort((x, y) => x - y);
-  return { done: Boolean(a.done || b.done), steps };
+  return { done: a.done || b.done, steps };
 }
 
 const RESERVED_WORSHIP_DAY_KEYS = new Set(["stations", "dhikrTotal", "tasbihSessions", "prayers", "excused", "fasting"]);
-const VALID_FASTING_STATUSES = new Set(["fasted", "missed"]);
 
 function normalizeFastingStatus(raw) {
   if (raw === true) return "fasted";
   if (typeof raw === "string") {
     const clean = raw.trim().toLowerCase();
-    if (VALID_FASTING_STATUSES.has(clean)) return clean;
+    if (clean === "fasted" || clean === "missed") return clean;
   }
   return "";
 }
@@ -136,72 +159,53 @@ function resolveCanonicalProgressDateKey(dateKeyOrObj, now) {
 function getProgressRecord(dateKey, itemId) {
   const key = resolveCanonicalProgressDateKey(dateKey);
   if (!key || !itemId) return { done: false, steps: [] };
-  const rec = state.worshipHistory && state.worshipHistory[key]?.stations?.[itemId];
+  const rec = state.worshipHistory?.[key]?.stations?.[itemId];
   if (!rec) return { done: false, steps: [] };
   if (rec === true) return { done: true, steps: [] };
   return { done: Boolean(rec.done), steps: Array.isArray(rec.steps) ? rec.steps.slice() : [] };
-}
-
-function setProgressStepChecked(dateKey, itemId, stepIndex, checked, totalSteps, now) {
-  const key = resolveCanonicalProgressDateKey(dateKey, now);
-  if (!key || !itemId) return { done: false, steps: [], justCompleted: false };
-  const prev = getProgressRecord(key, itemId);
-  const initialSteps = prev.done && prev.steps.length === 0
-    ? Array.from({ length: totalSteps }, (_, i) => i)
-    : prev.steps;
-  const stepSet = new Set(initialSteps);
-  if (checked) stepSet.add(stepIndex);
-  else stepSet.delete(stepIndex);
-  const steps = Array.from(stepSet).filter(n => n >= 0 && n < totalSteps).sort((a, b) => a - b);
-  const done = totalSteps > 0 && steps.length >= totalSteps;
-  const justCompleted = !prev.done && done;
-
-  if (!done && steps.length === 0) {
-    syncStationToWorshipHistory(key, itemId, null, now);
-  } else {
-    syncStationToWorshipHistory(key, itemId, { done, steps }, now);
-  }
-  return { done, steps, justCompleted };
-}
-
-function toggleProgressCompleteAll(dateKey, itemId, totalSteps, now) {
-  const key = resolveCanonicalProgressDateKey(dateKey, now);
-  if (!key || !itemId) return { done: false, steps: [] };
-  const prev = getProgressRecord(key, itemId);
-  if (prev.done) {
-    syncStationToWorshipHistory(key, itemId, null, now);
-    return { done: false, steps: [] };
-  }
-  const steps = Array.from({ length: totalSteps }, (_, i) => i);
-  syncStationToWorshipHistory(key, itemId, { done: true, steps }, now);
-  return { done: true, steps };
 }
 
 function normalizeWorshipDayEntry(rawDay) {
   if (!isPlainRecord(rawDay)) return null;
   const stations = Object.create(null);
   const srcStations = isPlainRecord(rawDay.stations) ? rawDay.stations : rawDay;
-  Object.keys(srcStations).forEach(stId => {
-    if (!isSafeObjectKey(stId) || RESERVED_WORSHIP_DAY_KEYS.has(stId)) return;
-    const norm = mergeStationRecord(null, srcStations[stId]);
+  for (const stId of Object.keys(srcStations)) {
+    if (!isSafeObjectKey(stId) || RESERVED_WORSHIP_DAY_KEYS.has(stId)) continue;
+    const norm = normalizeStationRecord(srcStations[stId]);
     if (norm) stations[stId] = norm;
-  });
+  }
   if (isPlainRecord(rawDay.prayers)) {
-    Object.keys(rawDay.prayers).forEach(pid => {
-      if (!isSafeObjectKey(pid)) return;
+    for (const pid of Object.keys(rawDay.prayers)) {
+      if (!isSafeObjectKey(pid)) continue;
       if (rawDay.prayers[pid] && !stations[pid]) {
         stations[pid] = { done: true, steps: [] };
       }
-    });
+    }
   }
   const dhikrTotal = Number.isInteger(rawDay.dhikrTotal) && rawDay.dhikrTotal > 0 ? rawDay.dhikrTotal : 0;
   const tasbihSessions = Number.isInteger(rawDay.tasbihSessions) && rawDay.tasbihSessions > 0 ? rawDay.tasbihSessions : 0;
-  const excused = rawDay.excused === true;
-  const fasting = normalizeFastingStatus(rawDay.fasting);
   const out = { stations: toPlainObject(stations), dhikrTotal, tasbihSessions };
-  if (excused) out.excused = true;
+  if (rawDay.excused === true) out.excused = true;
+  const fasting = normalizeFastingStatus(rawDay.fasting);
   if (fasting) out.fasting = fasting;
   return isEmptyWorshipDay(out) ? null : out;
+}
+
+function updateWorshipDayEntry(map, dateKey, patch) {
+  const existing = map[dateKey] || createEmptyWorshipDay();
+  const next = {
+    stations: existing.stations ? { ...existing.stations } : {},
+    dhikrTotal: Number(existing.dhikrTotal) || 0,
+    tasbihSessions: Number(existing.tasbihSessions) || 0
+  };
+  const excused = patch.excused !== undefined ? Boolean(patch.excused) : existing.excused === true;
+  const fasting = patch.fasting !== undefined ? patch.fasting : existing.fasting;
+  if (excused) next.excused = true;
+  if (fasting) next.fasting = fasting;
+  const normalized = normalizeWorshipDayEntry(next);
+  if (normalized) map[dateKey] = normalized;
+  else delete map[dateKey];
+  return normalized;
 }
 
 function mergeWorshipDayEntries(existing, incoming) {
@@ -211,19 +215,19 @@ function mergeWorshipDayEntries(existing, incoming) {
   if (!b) return a;
   const stations = Object.create(null);
   const allIds = new Set([...Object.keys(a.stations), ...Object.keys(b.stations)]);
-  allIds.forEach(stId => {
-    if (!isSafeObjectKey(stId)) return;
+  for (const stId of allIds) {
+    if (!isSafeObjectKey(stId)) continue;
     const prevRec = Object.hasOwn(a.stations, stId) ? a.stations[stId] : undefined;
     const nextRec = Object.hasOwn(b.stations, stId) ? b.stations[stId] : undefined;
     const merged = mergeStationRecord(prevRec, nextRec);
     if (merged) stations[stId] = merged;
-  });
+  }
   const out = {
     stations: toPlainObject(stations),
     dhikrTotal: Math.max(a.dhikrTotal, b.dhikrTotal),
     tasbihSessions: Math.max(a.tasbihSessions, b.tasbihSessions)
   };
-  if (a.excused === true || b.excused === true) out.excused = true;
+  if (a.excused || b.excused) out.excused = true;
   const mergedFasting = a.fasting === "fasted" || b.fasting === "fasted"
     ? "fasted"
     : (b.fasting || a.fasting || "");
@@ -265,14 +269,10 @@ function shiftQadaLedgerDates(ledger, delta) {
   const norm = normalizeQadaLedger(ledger);
   if (!delta) return norm;
   const shiftKey = key => (key && isValidHijriDateKey(key)) ? (addHijriDateKeyDays(key, delta) || "") : "";
-  const shiftedLast = shiftKey(norm.lastReconciledDate);
-  const shiftedDates = (Array.isArray(norm.reconciledDates) ? norm.reconciledDates : [])
-    .map(shiftKey)
-    .filter(Boolean);
   return normalizeQadaLedger({
     ...norm,
-    lastReconciledDate: shiftedLast,
-    reconciledDates: shiftedDates
+    lastReconciledDate: shiftKey(norm.lastReconciledDate),
+    reconciledDates: norm.reconciledDates.map(shiftKey).filter(Boolean)
   });
 }
 
@@ -415,24 +415,22 @@ function flushPendingTasbihPersistence(now) {
 
 function importLegacyCompletionMapIntoHistory(targetHistory, rawStore) {
   if (!isPlainRecord(rawStore)) return;
-  Object.keys(rawStore).forEach(rawKey => {
+  for (const rawKey of Object.keys(rawStore)) {
     const dayObj = rawStore[rawKey];
-    if (!isPlainRecord(dayObj)) return;
+    if (!isPlainRecord(dayObj)) continue;
     const targetKey = resolveLegacyDateKey(rawKey);
-    if (!targetKey) return;
+    if (!targetKey) continue;
     const srcStations = isPlainRecord(dayObj.stations) ? dayObj.stations : dayObj;
-    Object.keys(srcStations).forEach(stId => {
-      if (!isSafeObjectKey(stId) || RESERVED_WORSHIP_DAY_KEYS.has(stId)) return;
-      const norm = mergeStationRecord(null, srcStations[stId]);
-      if (!norm) return;
-      if (!targetHistory[targetKey]) {
-        targetHistory[targetKey] = createEmptyWorshipDay();
+    for (const stId of Object.keys(srcStations)) {
+      if (!isSafeObjectKey(stId) || RESERVED_WORSHIP_DAY_KEYS.has(stId)) continue;
+      const norm = normalizeStationRecord(srcStations[stId]);
+      if (!norm) continue;
+      const day = targetHistory[targetKey] || (targetHistory[targetKey] = createEmptyWorshipDay());
+      if (!Object.hasOwn(day.stations, stId)) {
+        day.stations[stId] = norm;
       }
-      if (!Object.hasOwn(targetHistory[targetKey].stations, stId)) {
-        targetHistory[targetKey].stations[stId] = norm;
-      }
-    });
-  });
+    }
+  }
 }
 
 function loadWorshipHistory(now) {
@@ -445,23 +443,21 @@ function loadWorshipHistory(now) {
   } catch {
     parsed = {};
   }
-  const migrated = migrateLegacyWorshipHistoryKeys(parsed);
-  const merged = pruneWorshipHistory(migrated, now);
+  const merged = pruneWorshipHistory(migrateLegacyWorshipHistoryKeys(parsed), now);
 
   const keysToRemove = [];
-  LEGACY_PROGRESS_STORAGE_KEYS.forEach(storageKey => {
+  for (const storageKey of LEGACY_PROGRESS_STORAGE_KEYS) {
     try {
       const raw = localStorage.getItem(storageKey);
-      if (raw == null) return;
+      if (raw == null) continue;
       keysToRemove.push(storageKey);
-      const legacyParsed = JSON.parse(raw);
-      importLegacyCompletionMapIntoHistory(merged, legacyParsed);
+      importLegacyCompletionMapIntoHistory(merged, JSON.parse(raw));
     } catch {
       // Corrupted or partial legacy payload: skip safely without throwing
     }
-  });
+  }
 
-  state.worshipHistory = pruneWorshipHistory(merged, now);
+  state.worshipHistory = keysToRemove.length ? pruneWorshipHistory(merged, now) : merged;
   state.excusedPauseActive = readExcusedPauseActive();
   const loadedDayKey = getIslamicDayKey(now);
   if (state.excusedPauseActive && loadedDayKey && !isWorshipDayExcused(state.worshipHistory, loadedDayKey)) {
@@ -474,16 +470,7 @@ function loadWorshipHistory(now) {
         let curKey = addHijriDateKeyDays(lastExcusedKey, 1);
         for (let step = 0; curKey && curKey < loadedDayKey && step < WORSHIP_HISTORY_MAX_DAYS; step++) {
           if (!isWorshipDayExcused(state.worshipHistory, curKey)) {
-            const existing = state.worshipHistory[curKey] || createEmptyWorshipDay();
-            const nextEntry = {
-              stations: existing.stations ? { ...existing.stations } : {},
-              dhikrTotal: Number(existing.dhikrTotal) || 0,
-              tasbihSessions: Number(existing.tasbihSessions) || 0,
-              excused: true
-            };
-            if (existing.fasting) nextEntry.fasting = existing.fasting;
-            const normalized = normalizeWorshipDayEntry(nextEntry);
-            if (normalized) state.worshipHistory[curKey] = normalized;
+            updateWorshipDayEntry(state.worshipHistory, curKey, { excused: true });
           }
           curKey = addHijriDateKeyDays(curKey, 1);
         }
@@ -499,11 +486,11 @@ function loadWorshipHistory(now) {
     saveWorshipHistory(now);
   }
 
-  keysToRemove.forEach(storageKey => {
+  for (const storageKey of keysToRemove) {
     try {
       localStorage.removeItem(storageKey);
     } catch {}
-  });
+  }
 }
 
 function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
@@ -571,9 +558,9 @@ function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = 
 }
 
 function getWorshipDayObligatoryCount(history, dateKey) {
-  const day = history && history[dateKey];
-  if (!day || !day.stations) return 0;
-  return OBLIGATORY_PRAYER_IDS.reduce((acc, pid) => acc + (day.stations[pid]?.done ? 1 : 0), 0);
+  const stations = history?.[dateKey]?.stations;
+  if (!stations) return 0;
+  return OBLIGATORY_PRAYER_IDS.reduce((acc, pid) => acc + (stations[pid]?.done ? 1 : 0), 0);
 }
 
 function isObligatoryFastingDayKey(dateKey) {
@@ -581,7 +568,7 @@ function isObligatoryFastingDayKey(dateKey) {
 }
 
 function getWorshipDayFastingStatus(history, dateKey) {
-  const day = history && history[dateKey];
+  const day = history?.[dateKey];
   return day ? normalizeFastingStatus(day.fasting) : "";
 }
 
@@ -600,41 +587,20 @@ function setWorshipDayFastingStatus(dateKey, status, now) {
   const normStatus = normalizeFastingStatus(status);
   const latest = readWorshipHistoryFromStorage();
   applyPendingWorshipDhikrDeltas(latest, { consume: true });
-  const existing = latest[dateKey] || createEmptyWorshipDay();
-  const next = {
-    stations: existing.stations ? { ...existing.stations } : {},
-    dhikrTotal: Number(existing.dhikrTotal) || 0,
-    tasbihSessions: Number(existing.tasbihSessions) || 0
-  };
-  if (existing.excused === true) next.excused = true;
-  if (normStatus) next.fasting = normStatus;
-  const normalized = normalizeWorshipDayEntry(next);
-  if (normalized) latest[dateKey] = normalized;
-  else delete latest[dateKey];
+  updateWorshipDayEntry(latest, dateKey, { fasting: normStatus });
   syncObjectInPlace(ensureWorshipHistoryObject(), latest);
   saveWorshipHistory(now);
   return normStatus;
 }
 
 function isWorshipDayExcused(history, dateKey) {
-  const day = history && history[dateKey];
-  return Boolean(day && day.excused === true);
+  return history?.[dateKey]?.excused === true;
 }
 
 function setWorshipDayExcused(dateKey, excused, now) {
   if (!dateKey || !isSafeObjectKey(dateKey)) return null;
   const hist = ensureWorshipHistoryObject();
-  const existing = hist[dateKey] || createEmptyWorshipDay();
-  const next = {
-    stations: existing.stations ? { ...existing.stations } : {},
-    dhikrTotal: Number(existing.dhikrTotal) || 0,
-    tasbihSessions: Number(existing.tasbihSessions) || 0
-  };
-  if (existing.fasting) next.fasting = existing.fasting;
-  if (excused) next.excused = true;
-  const normalized = normalizeWorshipDayEntry(next);
-  if (normalized) hist[dateKey] = normalized;
-  else delete hist[dateKey];
+  const normalized = updateWorshipDayEntry(hist, dateKey, { excused });
   saveWorshipHistory(now);
   return normalized;
 }
