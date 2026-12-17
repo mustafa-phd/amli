@@ -1503,7 +1503,7 @@ function openGlobalSearchModal() {
     return;
   }
   if (typeof window !== "undefined" && window.location) {
-    window.location.href = "calendar.html";
+    window.location.href = "/calendar";
   }
 }
 

@@ -32,8 +32,8 @@ function renderMissingDeedState(notFound = false) {
         ${ic("menu_book", "s20")}
         <p class="dlg-state-text">${notFound ? "تعذر العثور على هذا العمل في فهرس مفاتيح الجنان." : "لم يُحدَّد رقم عمل لعرضه في هذه الصفحة."}</p>
         <div class="aml-empty-actions">
-          <a class="btn tonal sl" href="calendar.html">تصفح جميع الأعمال</a>
-          <a class="btn outlined sl" href="index.html">العودة إلى أوقات</a>
+          <a class="btn tonal sl" href="/calendar">تصفح جميع الأعمال</a>
+          <a class="btn outlined sl" href="/">العودة إلى أوقات</a>
         </div>
       </div>
     `;

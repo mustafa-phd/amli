@@ -1608,17 +1608,8 @@ let deferredAlertSyncScheduled = false;
 
 function shouldEagerLoadAlertSync() {
   const prefs = state.alertPrefs || {};
-  const hasGlobalSound = Boolean(prefs.soundMode && prefs.soundMode !== "off");
-  const stationModes = prefs.stationSoundModes && typeof prefs.stationSoundModes === "object"
-    ? prefs.stationSoundModes
-    : null;
-  const hasStationOverrideSound = Boolean(
-    stationModes &&
-    Object.values(stationModes).some(mode => typeof mode === "string" && mode && mode !== "off")
-  );
-  const hasSound = prefs.enabled !== false && (hasGlobalSound || hasStationOverrideSound);
-  const hasNotifGrant = typeof Notification !== "undefined" && Notification.permission === "granted";
-  return hasNotifGrant || hasSound;
+  if (prefs.enabled === false) return false;
+  return typeof Notification !== "undefined" && Notification.permission === "granted";
 }
 
 function scheduleDeferredAlertSync() {

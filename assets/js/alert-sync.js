@@ -106,7 +106,7 @@ function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = 
       name: occ.name,
       title: "مفاتيح الجنان — تذكير بمناسبة هجرية",
       body: `${occ.name} (${dateLabel}) — اضغط لاستعراض الأعمال المستحبة`,
-      url: "./calendar.html",
+      url: "/calendar",
       time: fireTime,
       dayAnchor: targetDate,
       ...(isEve && TzDate.isValidDateObj(pt.maghrib) ? { nightStart: pt.maghrib } : {})
@@ -401,7 +401,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         name: st.name,
         title: st.title || "مفاتيح الجنان — تذكير بمناسبة هجرية",
         body: st.body || st.name,
-        url: st.url || "./calendar.html",
+        url: st.url || "/calendar",
         timeMs: st.time.getTime(),
         formattedTime: fmtTime(st.time),
         tag
@@ -696,20 +696,20 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
         showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
           ...baseNotifOpts,
           body: formatPreAlertBody(st, targetFmt),
-          data: { url: "./index.html", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
+          data: { url: "/", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
         });
       } else if (st.isHijriOccasion) {
         firedMainStations.push(st);
         showPrayerNotification(st.title || "مفاتيح الجنان — تذكير بمناسبة هجرية", {
           ...baseNotifOpts,
           body: st.body || st.name,
-          data: { url: st.url || "./calendar.html", stationId: st.id, stationName: st.name, isPreAlert: false, isHijriOccasion: true }
+          data: { url: st.url || "/calendar", stationId: st.id, stationName: st.name, isPreAlert: false, isHijriOccasion: true }
         });
       } else {
         firedMainStations.push(st);
         const clickUrl = OBLIGATORY_CLICK_ADHAN_SET.has(st.id)
-          ? `./index.html?playAdhan=${encodeURIComponent(st.id)}`
-          : "./index.html";
+          ? `/?playAdhan=${encodeURIComponent(st.id)}`
+          : "/";
         showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
           ...baseNotifOpts,
           body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,

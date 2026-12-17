@@ -61,8 +61,8 @@ export async function validateMobileCalendarJump() {
     "calendar.html must keep title 'مفاتيح الجنان — بحث'"
   );
   assert(
-    /id="nav-calendar"[^>]*href="calendar\.html"[\s\S]*?<span class="bottom-nav-label">بحث<\/span>/.test(calendarHtml),
-    "#nav-calendar must keep href='calendar.html' and label 'بحث'"
+    /id="nav-calendar"[^>]*href="\/calendar"[\s\S]*?<span class="bottom-nav-label">بحث<\/span>/.test(calendarHtml),
+    "#nav-calendar must keep href='/calendar' and label 'بحث'"
   );
 
   const headerMatch = calendarHtml.match(/<header[^>]*id="appBar"[\s\S]*?<\/header>/);

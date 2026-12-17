@@ -131,10 +131,10 @@ export async function validateBatch5aUx() {
   // 8. Notification blocked-permission recovery polish (preference-adapted)
   assert(sharedShellJs.includes('id="notifPopover"'), "shared-shell.js must keep #notifPopover intact");
   assert(
-    notifUiJs.includes("settings.html?from=") &&
+    notifUiJs.includes("/settings?from=") &&
     notifUiJs.includes("#settingsAlertsCard") &&
     notifUiJs.includes("الإشعارات محظورة"),
-    "notif-ui.js must route blocked #notifBtn clicks to settings.html?from=<page>#settingsAlertsCard and emit blocked toast"
+    "notif-ui.js must route blocked #notifBtn clicks to /settings?from=<page>#settingsAlertsCard and emit blocked toast"
   );
 
   // 9. Floating #tasbihFab bottom clearance

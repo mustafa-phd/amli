@@ -9,6 +9,7 @@ import {
 import * as SS from "./shared-shell.js";
 const { ensureSharedShell } = SS;
 const focusElementSafely = e => (SS.focusElementSafely ? SS.focusElementSafely(e) : Boolean(e?.focus && !e.hidden && !e.disabled && (e.focus(), 1)));
+const scheduleElementFocus = (g, c) => (SS.scheduleElementFocus ? SS.scheduleElementFocus(g, c) : (focusElementSafely(typeof g === "function" ? g() : g), () => {}));
 const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
@@ -51,7 +52,7 @@ function openGlobalSearchModal(triggerEl = null) {
   closeHeaderPopovers();
   dismissToast();
   if (typeof window !== "undefined" && window.location) {
-    window.location.href = "calendar.html";
+    window.location.href = "/calendar";
   }
 }
 
@@ -134,12 +135,12 @@ function applyContrast(mode, persist = true) {
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem(CONTRAST_KEY), false);
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=256";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=256";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=256";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=256";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=256";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=256";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=257";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=257";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=257";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=257";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=257";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=257";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1614,6 +1615,7 @@ function isAnyOverlayOpen() {
 }
 
 let modalOnClose = null;
+let cancelModalFocus = null;
 let pendingReaderPrefetchController = null;
 
 function showModal(triggerEl, options = {}) {
@@ -1632,8 +1634,11 @@ function showModal(triggerEl, options = {}) {
     if (rv && !rv.hidden) rv.inert = true;
     setBackgroundInert(true);
     if (root) root.hidden = false;
-    const focusTarget = $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog");
-    if (focusTarget) focusTarget.focus();
+    cancelModalFocus?.();
+    cancelModalFocus = scheduleElementFocus(
+      () => $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog"),
+      () => Boolean(root && !root.hidden)
+    );
   }, options.extraCss);
 }
 
@@ -1673,6 +1678,8 @@ function openItemModal(it, opts = {}) { return openItemReader(it, opts); }
 const syncDlgSourceButton = _ch("syncDlgSourceButton");
 function closeModal(o) {
   if (!(o && o.force === true) && state.calcDialogOpen && lazyHooks.handleCalcDirtyCloseAttempt?.(o)) return;
+  cancelModalFocus?.();
+  cancelModalFocus = null;
   resetSharedModalState();
   const root = $("#modalRoot");
   if (root.hidden) return;
@@ -1971,7 +1978,7 @@ const readCachedDetailKeysFromIdb = _catCall("readCachedDetailKeysFromIdb");
 function redirectLegacyDeedUrlIfNeeded(deedId = getRequestedDeedIdFromUrl()) {
   if (deedId === null || getCurrentPageId() === "aml") return false;
   if (typeof window !== "undefined" && window.location && typeof window.location.replace === "function") {
-    window.location.replace(`aml.html?id=${encodeURIComponent(String(deedId))}`);
+    window.location.replace(`/aml?id=${encodeURIComponent(String(deedId))}`);
     return true;
   }
   return false;
@@ -2288,7 +2295,7 @@ async function openItemReader(it, opts = {}) {
   if (getCurrentPageId() !== "aml") {
     if (deedId != null && typeof window !== "undefined" && window.location) {
       try { if (typeof sessionStorage !== "undefined") sessionStorage.setItem("mafatih_aml_from_app", "1"); } catch {}
-      const url = `aml.html?id=${encodeURIComponent(String(deedId))}`;
+      const url = `/aml?id=${encodeURIComponent(String(deedId))}`;
       typeof window.location.assign === "function" ? window.location.assign(url) : (window.location.href = url);
     }
     return;

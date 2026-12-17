@@ -9,12 +9,12 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=256"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=256">
-<link rel="stylesheet" href="./assets/css/typography-controls.css?v=256">
-<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=256">
-<link rel="stylesheet" href="./assets/css/settings.css?v=256">
-<link rel="modulepreload" href="./assets/js/pages/settings.js?v=256">
+<script src="./assets/js/theme-boot.js?v=257"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=257">
+<link rel="stylesheet" href="./assets/css/typography-controls.css?v=257">
+<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=257">
+<link rel="stylesheet" href="./assets/css/settings.css?v=257">
+<link rel="modulepreload" href="./assets/js/pages/settings.js?v=257">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -42,7 +42,7 @@
     <div class="menu-wrap" id="notifMenuWrap">
       <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg></button>
     </div>
-    <a class="icon-btn sl active" id="settingsBtn" href="index.html" aria-label="العودة من الإعدادات" title="العودة إلى أوقات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
+    <a class="icon-btn sl active" id="settingsBtn" href="/" aria-label="العودة من الإعدادات" title="العودة إلى أوقات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg></a>
   </div>
 </header>
 
@@ -51,7 +51,7 @@
     <section class="settings-stack" aria-label="إعدادات التطبيق">
       <div class="settings-page-head">
         <h2 class="settings-page-title"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg>الإعدادات</h2>
-        <a class="btn tonal sl lib-btn-sm" id="settingsReturnBtn" href="index.html" title="العودة إلى أوقات" aria-label="العودة إلى أوقات">العودة إلى أوقات</a>
+        <a class="btn tonal sl lib-btn-sm" id="settingsReturnBtn" href="/" title="العودة إلى أوقات" aria-label="العودة إلى أوقات">العودة إلى أوقات</a>
       </div>
 
       <section class="card settings-card" aria-labelledby="settingsAppearanceTitle">
@@ -315,19 +315,19 @@
 <!-- BOTTOM NAVIGATION BAR -->
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
   <div class="bottom-nav-inner">
-    <a class="bottom-nav-link sl" id="nav-times" href="index.html">
+    <a class="bottom-nav-link sl" id="nav-times" href="/">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg></span>
       <span class="bottom-nav-label">أوقات</span>
     </a>
-    <a class="bottom-nav-link sl" id="nav-calendar" href="calendar.html">
+    <a class="bottom-nav-link sl" id="nav-calendar" href="/calendar">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-search"/><use class="ic-fill" href="#ic-search"/></svg></span>
       <span class="bottom-nav-label">بحث</span>
     </a>
-    <a class="bottom-nav-link sl" id="nav-library" href="library.html">
+    <a class="bottom-nav-link sl" id="nav-library" href="/library">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-collections_bookmark"/><use class="ic-fill" href="#ic-collections_bookmark-fill"/></svg></span>
       <span class="bottom-nav-label">محفوظاتي</span>
     </a>
-    <a class="bottom-nav-link sl" id="nav-tracker" href="tracker.html">
+    <a class="bottom-nav-link sl" id="nav-tracker" href="/tracker">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-task_alt"/><use class="ic-fill" href="#ic-task_alt"/></svg></span>
       <span class="bottom-nav-label">عملي</span>
       <span class="tab-badge" id="trackerTabBadge" hidden>0</span>
@@ -342,6 +342,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=256"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=257"></script>
 </body>
 </html>

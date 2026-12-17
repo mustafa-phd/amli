@@ -597,7 +597,7 @@ function openQadaModal() {
   const card = $("#trackerQadaCard");
   if (!card) {
     if (typeof window !== "undefined") {
-      window.location.href = "tracker.html#trackerQadaCard";
+      window.location.href = "/tracker#trackerQadaCard";
     }
     return;
   }

@@ -38,12 +38,12 @@ export async function validateReaderCounter() {
   assert(
     coreJs.includes("getRequestedDeedIdFromUrl") &&
     coreJs.includes("redirectLegacyDeedUrlIfNeeded") &&
-    coreJs.includes("window.location.replace(`aml.html?id=") &&
+    coreJs.includes("window.location.replace(`/aml?id=") &&
     amlJs.includes("openItemReader("),
-    "core-app.js must redirect legacy ?deed=<id> links to aml.html?id=<id> and pages/aml.js must load the deed"
+    "core-app.js must redirect legacy ?deed=<id> links to /aml?id=<id> and pages/aml.js must load the deed"
   );
   const sampleUrl = buildDeedUrl(42);
-  assert(sampleUrl.includes("aml.html?id=42"), `buildDeedUrl(42) must include aml.html?id=42, got ${sampleUrl}`);
+  assert(sampleUrl.includes("/aml?id=42"), `buildDeedUrl(42) must include /aml?id=42, got ${sampleUrl}`);
 
   // 2. Single-row header & remaining toolbar buttons on aml.html
   for (const id of ["readerBackBtn", "readerTitle", "readerSaveBtn", "readerShareBtn", "readerGuideBtn", "readerAutoScrollBtn", "readerTasbihFab", "readerScrollTopBtn"]) {
