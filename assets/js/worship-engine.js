@@ -29,19 +29,12 @@ const {
   getItemNormField,
   hasArWord,
   resolveClassifiedWindow,
-  resolveParentStationId
+  resolveParentStationId,
+  DYNAMIC_RESOLVED_ANCHOR_MAP
 } = WorshipSchedule;
 
 const EW_ANCHOR_TO_STATION_ANCHOR = Object.freeze({
-  fajr: "fajr",
-  sunrise: "sunrise",
-  dhuhr: "dhuhr",
-  asr: "asr",
-  sunset: "sunset",
-  maghrib: "maghrib",
-  isha: "isha",
-  midnight: "layl",
-  last_third: "sahar",
+  ...DYNAMIC_RESOLVED_ANCHOR_MAP,
   day_hour: "day_hour"
 });
 

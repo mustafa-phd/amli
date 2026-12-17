@@ -1,17 +1,7 @@
 // Lazy ES module: hijri-modal
 // On-demand Hijri Date Adjustment Modal (extracted from core-app.js)
 
-import * as SharedShellMod from "./shared-shell.js";
-
-function syncBoundStepperFocus(container, options = {}) {
-  if (typeof SharedShellMod.syncBoundStepperFocus === "function") {
-    return SharedShellMod.syncBoundStepperFocus(container, options);
-  }
-  const { decBtn = null, incBtn = null, decDisabled = false, incDisabled = false, onUpdate = null } = options || {};
-  if (decBtn) decBtn.disabled = Boolean(decDisabled);
-  if (incBtn) incBtn.disabled = Boolean(incDisabled);
-  if (typeof onUpdate === "function") onUpdate();
-}
+import { syncBoundStepperFocus } from "./shared-shell.js";
 import {
   $,
   state,

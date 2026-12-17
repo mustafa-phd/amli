@@ -1,4 +1,5 @@
 import { runCli, loadCoreDatasets, readJson } from "./lib/load-data.mjs";
+import { normalizeArabicCore, stripArabicDiacritics } from "./lib/arabic-text.mjs";
 import { computeVerificationTier, projectCompactCitation } from "./sync-citations.mjs";
 import { getVerificationTier } from "../../assets/js/deed-modal.js";
 
@@ -132,26 +133,16 @@ const EXPLICIT_SINGLE_NARRATOR_PROBES = [
   { key: "rida", re: /(?:الماثوره|روي|ورد)\s+عن\s+(?:الامام\s+)?(?:علي\s+)?الرضا/, expectRe: /(?:الرضا|علي\s+بن\s+موسي)/, label: "Imam al-Rida (AS)" }
 ];
 
-function normalizeArabicForSourceScan(text) {
-  if (typeof text !== "string" || !text) return "";
-  return text
-    .replace(ARABIC_DIACRITICS_RE, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه");
-}
-
 // Unnamed manuscript / vague book / compiler-only attributions that must not be tagged narrator_specificity: "specific"
 const UNNAMED_MANUSCRIPT_NARRATOR_RE = /(?:بعض\s+(?:النسخ|كتب|المؤلفات|المخطوطات|الأصحاب)|نسخة\s+قديمة|نسخة\s+المنهج|مخطوط(?:ة|ات)?\s+(?:غير|قديمة|مجهول)|مروي\s+في\s+.*نسخة|منقول\s+عن\s+(?:السيد|الشيخ|العلامة)[^،.]+في\s+|مروي\s+في\s+مواعظ|(?:عن\s+)?كتب\s+(?:المزار|الأدعية|الزيارات|الحديث)\s+المعتبرة)/;
 
-const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 const DIRECT_ATTRIBUTION_TITLE_PREFIX_RE = /^(?:دعاء|صلاة|حرز|حجاب|تعويذ|مناجاة|عوذة|تسبيح|توسل|استغاثة|قنوت|استخارة|خطبة|وصية)\s+/;
 const PROPHET_OR_IMAM_ATTRIBUTION_RE = /(?:رسول الله|النبي\s+(?:الأكرم|محمد|صلى)|أمير المؤمنين|فاطمة|الزهراء|الإمام|مولانا القائم|صاحب الزمان|الحجة|المهدي)/;
 const FADILA_DIRECT_NARRATION_RE = /(?:روي|روى|رواه|ورد|نقل|مروي)\s+(?:عن\s+)?(?:رسول الله|النبي\s+(?:الأكرم|محمد|صلى)|أمير المؤمنين|فاطمة|الزهراء|الإمام|مولانا القائم|صاحب الزمان|الحجة|المهدي)/;
 
 function hasDirectProphetOrImamTitleAttribution(title) {
   if (typeof title !== "string" || !title.trim()) return false;
-  const cleanTitle = title.replace(ARABIC_DIACRITICS_RE, "").trim();
+  const cleanTitle = stripArabicDiacritics(title, { stripTatweel: true }).trim();
   return (
     DIRECT_ATTRIBUTION_TITLE_PREFIX_RE.test(cleanTitle) &&
     PROPHET_OR_IMAM_ATTRIBUTION_RE.test(cleanTitle)
@@ -160,7 +151,7 @@ function hasDirectProphetOrImamTitleAttribution(title) {
 
 function hasDirectProphetOrImamFadilaAttribution(fadila) {
   if (typeof fadila !== "string" || !fadila.trim()) return false;
-  const cleanFadila = fadila.replace(ARABIC_DIACRITICS_RE, "").trim();
+  const cleanFadila = stripArabicDiacritics(fadila, { stripTatweel: true }).trim();
   return FADILA_DIRECT_NARRATION_RE.test(cleanFadila);
 }
 
@@ -268,7 +259,7 @@ export function validateCitations(datasets) {
     const isDaily = item.temporal === DAILY_TEMPORAL;
     const hasTitleAttribution = hasDirectProphetOrImamTitleAttribution(item.title);
     const hasFadilaAttribution = hasDirectProphetOrImamFadilaAttribution(item.fadila);
-    const openingNorm = normalizeArabicForSourceScan((item.arabic_text || "").trim().slice(0, 220));
+    const openingNorm = normalizeArabicCore((item.arabic_text || "").trim().slice(0, 220));
     const hasOpeningArabicAttribution = item.entry_kind === "practice" && OPENING_ARABIC_EXPLICIT_NARRATOR_RE.test(openingNorm);
     if (item.entry_kind === "practice") {
       if (item.verification_tier === "umbrella_linked") umbrellaLinkedPracticeCount++;
@@ -303,13 +294,13 @@ export function validateCitations(datasets) {
     if (item.entry_kind === "practice" && hasPrimarySource) {
       primarySourcePracticeCount++;
     }
-    const fadilaNorm = normalizeArabicForSourceScan(item.fadila || "");
-    const bodyNorm = item.entry_kind === "practice" ? normalizeArabicForSourceScan(item.arabic_text || "") : "";
-    const aboutNorm = normalizeArabicForSourceScan(item.about || "");
-    const afterZiyarahNorm = normalizeArabicForSourceScan(item.after_ziyarah || "");
-    const primaryNoteNorm = normalizeArabicForSourceScan(item.primary_source_note || "");
+    const fadilaNorm = normalizeArabicCore(item.fadila || "");
+    const bodyNorm = item.entry_kind === "practice" ? normalizeArabicCore(item.arabic_text || "") : "";
+    const aboutNorm = normalizeArabicCore(item.about || "");
+    const afterZiyarahNorm = normalizeArabicCore(item.after_ziyarah || "");
+    const primaryNoteNorm = normalizeArabicCore(item.primary_source_note || "");
     const proseCorpus = [fadilaNorm, bodyNorm, aboutNorm, afterZiyarahNorm, primaryNoteNorm].filter(Boolean).join(" ");
-    const noteNorm = normalizeArabicForSourceScan(byIdCits.map(c => c?.note || "").join(" "));
+    const noteNorm = normalizeArabicCore(byIdCits.map(c => c?.note || "").join(" "));
     let hasProseOmittedBook = false;
     for (const pat of PROSE_BOOK_PATTERNS) {
       if (existingSourceIds.has(pat.id)) continue;
@@ -435,7 +426,7 @@ export function validateCitations(datasets) {
       // Cross-check opening arabic_text Imam Musa al-Kadhim attribution against citation narrator
       if (
         typeof item.arabic_text === "string" &&
-        OPENING_MUSA_AL_KADHIM_RE.test(normalizeArabicForSourceScan(item.arabic_text.trim().slice(0, 120))) &&
+        OPENING_MUSA_AL_KADHIM_RE.test(normalizeArabicCore(item.arabic_text.trim().slice(0, 120))) &&
         typeof cc.narrator === "string" &&
         cc.narrator.includes("جعفر الصادق") &&
         !cc.narrator.includes("موسى") &&
@@ -448,8 +439,8 @@ export function validateCitations(datasets) {
 
       // Generalized single-narrator cross-check between fadila / opening arabic_text and citations[].narrator
       if (cc.narrator_specificity === "specific" && typeof cc.narrator === "string") {
-        const narrNorm = normalizeArabicForSourceScan(cc.narrator);
-        const titleNorm = normalizeArabicForSourceScan(item.title || "");
+        const narrNorm = normalizeArabicCore(cc.narrator);
+        const titleNorm = normalizeArabicCore(item.title || "");
         const titleMatchesNarrator =
           (titleNorm.includes("امير المؤمنين") && narrNorm.includes("امير المؤمنين")) ||
           (titleNorm.includes("فاطمه") && narrNorm.includes("فاطمه")) ||

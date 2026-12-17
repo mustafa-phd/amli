@@ -1,6 +1,6 @@
 import { createAssert, loadCoreDatasets, runCli } from "./lib/load-data.mjs";
+import { normalizeArabicCore } from "./lib/arabic-text.mjs";
 
-const ARABIC_DIACRITICS_AND_TATWEEL_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
 const MIN_OVERLAP_TOKENS = 15;
 const TOKEN_CONTAINMENT_THRESHOLD = 0.95;
 const TRIGRAM_CONTAINMENT_THRESHOLD = 0.85;
@@ -46,11 +46,7 @@ const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
 
 function normalizeArabicText(text) {
   if (typeof text !== "string" || !text) return "";
-  return text
-    .replace(ARABIC_DIACRITICS_AND_TATWEEL_RE, "")
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/ة/g, "ه")
+  return normalizeArabicCore(text)
     .replace(/[^\u0621-\u064A0-9\s]/g, " ")
     .replace(/\s+/g, " ")
     .trim();

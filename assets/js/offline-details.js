@@ -1,7 +1,7 @@
 // Lazy ES module: offline-details
 // On-demand detail chunk loading and offline library pack downloader (extracted from core-app.js)
 
-import { $, state, coreHooks, lazyHooks, getRequiredDetailBuckets } from "./state.js";
+import { $, state, coreHooks, lazyHooks, isAbortErr, getCitationChunkManifestKey, getRequiredDetailBuckets } from "./state.js";
 
 const DETAIL_CACHE_NAME = "mafatih-details-v22";
 const detailChunkCache = new Map();
@@ -10,10 +10,6 @@ const detailChunkInflight = new Map();
 function invalidateDetailChunk(bucket) {
   detailChunkCache.delete(bucket);
   detailChunkInflight.delete(bucket);
-}
-
-function isAbortErr(err, signal) {
-  return Boolean(signal?.aborted || err?.name === "AbortError");
 }
 
 function throwIfAborted(signal) {
@@ -25,10 +21,6 @@ function throwIfAborted(signal) {
 
 function getDetailChunkManifestKey(bucket) {
   return `details/chunk_${bucket}.json`;
-}
-
-function getCitationChunkManifestKey(bucket) {
-  return `citations/chunk_${bucket}.json`;
 }
 
 function loadDetailChunk(bucket, options = {}) {

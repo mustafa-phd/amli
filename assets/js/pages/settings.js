@@ -36,7 +36,8 @@ import {
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,
   loadCatalogInBackground,
-  loadCatalogManifest
+  loadCatalogManifest,
+  SETTINGS_RETURN_STORAGE_KEY
 } from "../core-app.js";
 import { syncNotifBtn } from "../notif-ui.js";
 import {
@@ -235,7 +236,6 @@ const SETTINGS_RETURN_SECTIONS = Object.freeze({
   library: Object.freeze({ key: "library", href: "/library", label: "محفوظاتي" }),
   tracker: Object.freeze({ key: "tracker", href: "/tracker", label: "عملي" })
 });
-const SETTINGS_RETURN_STORAGE_KEY = "mafatih_settings_return_from";
 
 function normalizeSettingsReturnKey(raw) {
   if (typeof raw !== "string") return null;

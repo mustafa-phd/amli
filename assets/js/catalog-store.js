@@ -3,28 +3,18 @@ import {
   coreHooks,
   lazyHooks,
   state,
+  MAFATIH_MANIFEST_HASHES_KEY,
   readLocalStorageJson,
+  isPlainRecord,
+  safeGetStorageItem,
   indexSourcesCatalog
 } from "./state.js";
 
-function isPlainRecord(val) {
-  return Boolean(val && typeof val === "object" && !Array.isArray(val));
-}
-
 const getCurrentPageId = () => (typeof coreHooks.getCurrentPageId === "function" ? coreHooks.getCurrentPageId() : "times");
 const getActivePageConfig = () => (typeof coreHooks.getActivePageConfig === "function" ? coreHooks.getActivePageConfig() : null);
-const safeGetStorageItem = key => {
-  if (typeof coreHooks.safeGetStorageItem === "function") return coreHooks.safeGetStorageItem(key);
-  try {
-    return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
-  } catch {
-    return null;
-  }
-};
 const toast = (...args) => coreHooks.toast?.(...args);
 const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache?.(...args);
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes?.(...args);
-const renderDayOccasions = (...args) => coreHooks.renderDayOccasions?.(...args);
 const renderOfflineLibraryCard = (...args) => coreHooks.renderOfflineLibraryCard?.(...args);
 const ensureTabRendered = (...args) => coreHooks.ensureTabRendered?.(...args);
 const maybeOpenDeedFromUrl = (...args) => coreHooks.maybeOpenDeedFromUrl?.(...args);
@@ -622,7 +612,6 @@ async function resolveDeedByIdForUrl(deedId) {
 }
 
 const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
-const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
 
 function getManifestFileHash(manifest, filename) {
   if (!manifest || typeof manifest !== "object" || !manifest.files || typeof manifest.files !== "object") {
@@ -1124,7 +1113,6 @@ function loadCatalogInBackground(catalogNeeds) {
       state.dataLoaded = false;
       state.dataPromise = null;
       toast("تعذر تحميل قائمة الأعمال");
-      renderDayOccasions();
       return [];
     });
   return state.dataPromise;
@@ -1132,7 +1120,6 @@ function loadCatalogInBackground(catalogNeeds) {
 
 function retryLoadCatalog() {
   state.dataError = null;
-  renderDayOccasions();
   return loadCatalogInBackground();
 }
 

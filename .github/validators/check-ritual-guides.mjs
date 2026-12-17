@@ -1,4 +1,5 @@
 import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
+import { stripArabicDiacritics } from "./lib/arabic-text.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 // Audited prayer/wudu-prescribing practices that must require wudu
@@ -26,8 +27,6 @@ const CONTRADICTORY_ANYTIME_CLAUSE = "في أي وقت دون تقيد بزما�
 const DIRECT_SUPPLICATION_OPENING_RE = /^(?:اللهم|الهي|إلهي|يا\s+[\u0621-\u064A]|سبحان\s+[\u0621-\u064A]|اشهد\s+ان|أشهد\s+أن|ربنا|رب\s+[\u0621-\u064A]|اعوذ\s+بالله|أعوذ\s+بالله)/;
 const WEEKLY_AFTER_ZIYARAH_IDS = [40, 41, 42, 44, 45, 46, 48, 49];
 const RAW_WEEKDAY_SPLICE_RE = /في\s+ختام\s+يوم\s+(?:السبت|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة)/;
-
-const ARABIC_DIACRITICS_RE = /[\u064B-\u065F\u0670\u0640]/g;
 
 const RAKAH_PRESCRIPTION_RE = /(?:صلاة\s+(?:ركعتين|ركعتي|أربع|ست|عشر|اثنتي|مئة|الألف|الليلة|الليالي|أول\s+الشهر|سلمان)|تُ?ؤدّ?ي\s+صلاة[^.\n]{0,40}ركعتين|يُ?صلّ?ي\s+(?:فيه\s+|في\s+أسحار[^.\n]*?)?(?:ركعتين|ركعات|إحدى\s+عشرة\s+ركعة|اثنتي\s+عشرة\s+ركعة|الظهر\s+والعصر)|ركعتان\s+يقرأ|قنوت\s+صلاة\s+الوتر|بأن\s+يتوضأ\s+ويستقبل\s+القبلة)/;
 
@@ -326,7 +325,7 @@ export function validateRitualGuides(datasets) {
     }
 
     // 3b3. Reject after_ziyarah on farewell (وداع) or narrative arrival (قدوم) titles
-    const itemCleanTitle = (item.title || "").replace(ARABIC_DIACRITICS_RE, "");
+    const itemCleanTitle = stripArabicDiacritics(item.title || "", { stripTatweel: true });
     if (item.after_ziyarah !== undefined && /(?:وداع|قدوم)/.test(itemCleanTitle)) {
       errors.push(`ID ${id} (${item.title}): farewell/narrative arrival entry must not have after_ziyarah`);
     }
@@ -337,8 +336,8 @@ export function validateRitualGuides(datasets) {
     }
 
     // 3b5. Reject duplicate al-Fatiha instruction in arabic_text or guide.performance
-    const cleanTextForFatiha = text.replace(ARABIC_DIACRITICS_RE, "");
-    if (DUPLICATE_FATIHA_RE.test(cleanTextForFatiha) || DUPLICATE_FATIHA_RE.test(perf.replace(ARABIC_DIACRITICS_RE, ""))) {
+    const cleanTextForFatiha = stripArabicDiacritics(text, { stripTatweel: true });
+    if (DUPLICATE_FATIHA_RE.test(cleanTextForFatiha) || DUPLICATE_FATIHA_RE.test(stripArabicDiacritics(perf, { stripTatweel: true }))) {
       errors.push(`ID ${id} (${item.title}): contains duplicate al-Fatiha instruction ('بعد الفاتحة سورة الفاتحة')`);
     }
 
@@ -349,7 +348,7 @@ export function validateRitualGuides(datasets) {
 
     // 3c. Flag reference_note entries whose arabic_text opens with direct supplication invocations
     if (item.entry_kind === "reference_note" && !AUDITED_REFERENCE_NOTE_SET.has(id)) {
-      const cleanOpening = text.replace(ARABIC_DIACRITICS_RE, "").trim();
+      const cleanOpening = stripArabicDiacritics(text, { stripTatweel: true }).trim();
       if (DIRECT_SUPPLICATION_OPENING_RE.test(cleanOpening)) {
         errors.push(`ID ${id} (${item.title}): reference_note opens with direct supplication invocation ('${cleanOpening.slice(0, 32)}') — should likely be entry_kind='practice'`);
       }
@@ -369,7 +368,7 @@ export function validateRitualGuides(datasets) {
       }
 
       // 5. Catch any unflagged prayer/wudu-prescribing practice in arabic_text
-      const cleanText = text.replace(ARABIC_DIACRITICS_RE, "");
+      const cleanText = stripArabicDiacritics(text, { stripTatweel: true });
       if (
         item.requires_wudu !== true &&
         !RAKAH_MENTION_ONLY_IDS.has(id) &&
@@ -408,7 +407,7 @@ export function validateRitualGuides(datasets) {
       }
 
       // 5c. Reject ركعتي الزيارة on farewell (وداع) or narrative arrival (قدوم) titles
-      const cleanTitle = (item.title || "").replace(ARABIC_DIACRITICS_RE, "");
+      const cleanTitle = stripArabicDiacritics(item.title || "", { stripTatweel: true });
       if (/(?:وداع|قدوم)/.test(cleanTitle) && perf.includes("ركعتي الزيارة")) {
         errors.push(`ID ${id} (${item.title}): farewell/arrival entry must not prescribe 'ركعتي الزيارة' in guide.performance`);
       }
@@ -640,7 +639,7 @@ export function validateRitualGuides(datasets) {
   // 6d. Wave 10 PR A1 flagship structural completeness guards & editorial-fingerprint monotonic ratchet
   const item63 = fullById.get(63);
   if (item63) {
-    const clean63 = (item63.arabic_text || "").replace(ARABIC_DIACRITICS_RE, "");
+    const clean63 = stripArabicDiacritics(item63.arabic_text || "", { stripTatweel: true });
     const refrainMatches = clean63.match(/يا وجيه(?:ا|ة) عند الله اشفع(?:ي)? لنا عند الله/g) || [];
     if (refrainMatches.length < 14) {
       errors.push(`ID 63 (دعاء التوسل): must include all 14 Masumeen intercession refrains (found ${refrainMatches.length})`);
@@ -648,7 +647,7 @@ export function validateRitualGuides(datasets) {
   }
   const item235 = fullById.get(235);
   if (item235) {
-    const clean235 = (item235.arabic_text || "").replace(ARABIC_DIACRITICS_RE, "");
+    const clean235 = stripArabicDiacritics(item235.arabic_text || "", { stripTatweel: true });
     if (!clean235.includes("السلام على محمد رسول الله خاتم النبيين") || !/الغدير|غدير/.test(clean235)) {
       errors.push("ID 235 (زيارة الغدير): must contain the authentic Ghadir Ziyarah opening and Ghadir testimony");
     }
@@ -659,14 +658,14 @@ export function validateRitualGuides(datasets) {
   const item264 = fullById.get(264);
   if (item264) {
     const raw264 = (item264.arabic_text || "").trim();
-    const clean264 = raw264.replace(ARABIC_DIACRITICS_RE, "");
+    const clean264 = stripArabicDiacritics(raw264, { stripTatweel: true });
     if (!clean264.includes("يا الله يا الله يا الله") || !clean264.includes("يا مجيب دعوة المضطرين") || raw264.length < 5500) {
       errors.push(`ID 264 (دعاء علقمة): must have canonical opening and full length >= 5500 chars (got ${raw264.length})`);
     }
   }
   const item422 = fullById.get(422);
   if (item422) {
-    const clean422 = (item422.arabic_text || "").replace(ARABIC_DIACRITICS_RE, "");
+    const clean422 = stripArabicDiacritics(item422.arabic_text || "", { stripTatweel: true });
     if (!clean422.includes("قل هو الله أحد") || !clean422.includes("ولم يكن له كفوا أحد")) {
       errors.push("ID 422 (فضيلة سورة التوحيد): must contain the complete text of Surah al-Tawhid");
     }
@@ -677,7 +676,7 @@ export function validateRitualGuides(datasets) {
   if (!item417) {
     errors.push("ID 417: missing from data/mafatih_full.json");
   } else {
-    const clean417 = (item417.arabic_text || "").replace(ARABIC_DIACRITICS_RE, "");
+    const clean417 = stripArabicDiacritics(item417.arabic_text || "", { stripTatweel: true });
     const requiredPassages = [
       { label: "Surah al-Fatiha", phrases: ["الحمد لله رب العالمين", "إياك نعبد وإياك نستعين"] },
       { label: "Ayat al-Kursi (2:255-257)", phrases: ["الله لا إله إلا هو الحي القيوم", "لا إكراه في الدين", "الله ولي الذين آمنوا"] },
@@ -700,7 +699,7 @@ export function validateRitualGuides(datasets) {
       continue;
     }
     const rawText = (item.arabic_text || "").trim();
-    const cleanText = rawText.replace(ARABIC_DIACRITICS_RE, "");
+    const cleanText = stripArabicDiacritics(rawText, { stripTatweel: true });
     if (rawText.length < check.minLen) {
       errors.push(`ID ${check.id} (${item.title}): restored flagship text too short (${rawText.length} < ${check.minLen} chars)`);
     }
@@ -731,7 +730,7 @@ export function validateRitualGuides(datasets) {
       continue;
     }
     const rawText = (item.arabic_text || "").trim();
-    const cleanText = rawText.replace(ARABIC_DIACRITICS_RE, "");
+    const cleanText = stripArabicDiacritics(rawText, { stripTatweel: true });
     if (rawText.length < check.minLen) {
       errors.push(`ID ${check.id} (${item.title}): restored text too short (${rawText.length} < ${check.minLen} chars)`);
     }
@@ -807,7 +806,7 @@ export function validateRitualGuides(datasets) {
   for (const item of full) {
     if (item.entry_kind !== "practice") continue;
     const t = typeof item.arabic_text === "string" ? item.arabic_text : "";
-    const cleanT = t.trim().replace(ARABIC_DIACRITICS_RE, "");
+    const cleanT = stripArabicDiacritics(t.trim(), { stripTatweel: true });
     if (
       item.canonical_id === undefined &&
       !VERIFIED_CANONICAL_FINGERPRINT_EXEMPT_IDS.has(item.id) &&

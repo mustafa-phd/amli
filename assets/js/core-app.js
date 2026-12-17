@@ -13,7 +13,8 @@ const scheduleElementFocus = (g, c) => (SS.scheduleElementFocus ? SS.scheduleEle
 const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
-  EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, readLocalStorageJson,
+  EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, MAFATIH_MANIFEST_HASHES_KEY, CANONICAL_SHELF_ORDER,
+  notifyBackupDataChanged, readLocalStorageJson,
   QADA_LEDGER_KEY, normalizeQadaLedger, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY,
   READING_PROGRESS_KEY, RECENT_READS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY,
@@ -23,15 +24,11 @@ import {
   READER_AUTO_SCROLL_SPEED_DEFAULT, DEFAULT_LOCATION, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY,
   IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS,
   TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, loadTasbihState,
-  buildTasbihLaunchButtonsHtml, formatArCount, normAr, normalizeUiDigits, isIosDevice, isIosSafariBrowser,
-  getRequiredDetailBuckets
+  buildTasbihLaunchButtonsHtml, isPlainRecord, safeGetStorageItem, formatArCount, normAr, normalizeUiDigits,
+  isIosDevice, isIosSafariBrowser, getRequiredDetailBuckets
 } from "./state.js";
 
 const dayMatchCache = new Map();
-
-function isPlainRecord(val) {
-  return Boolean(val && typeof val === "object" && !Array.isArray(val));
-}
 
 const _ch = k => (...a) => coreHooks[k]?.(...a);
 const _chf = (k, fb) => (...a) => typeof coreHooks[k] === "function" ? coreHooks[k](...a) : fb(...a);
@@ -39,9 +36,6 @@ const _lh = k => (...a) => lazyHooks[k]?.(...a);
 const invalidateWorshipCache = (...a) => { invalidateSunsetBoundaryCache(); state.stations = []; state.stationsDayKey = null; return coreHooks.invalidateWorshipCache?.(...a); };
 const renderWorshipTimes = _ch("renderWorshipTimes");
 const refreshWorshipProgressUI = _ch("refreshWorshipProgressUI");
-const renderCalendar = _ch("renderCalendar");
-const renderDayOccasions = _ch("renderDayOccasions");
-const refreshCalendarTools = _ch("refreshCalendarTools");
 const renderLibraryTab = _ch("renderLibraryTab");
 const renderOfflineLibraryCard = _ch("renderOfflineLibraryCard");
 const refreshOfflinePackStatus = _ch("refreshOfflinePackStatus");
@@ -138,12 +132,12 @@ function applyContrast(mode, persist = true) {
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem(CONTRAST_KEY), false);
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=258";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=258";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=258";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=258";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=258";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=258";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=259";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=259";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=259";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=259";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=259";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=259";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -976,9 +970,6 @@ async function loadHijriMonthsTable() {
       applyHijriDateUpdatePreservingSelection(nextHijri);
       dayMatchCache.clear();
       syncHijriDisplay();
-      renderCalendar();
-      renderDayOccasions();
-      refreshCalendarTools();
     }
     return result.applied;
   } catch {
@@ -1052,9 +1043,6 @@ function syncTabsAfterHijriChange({ includeTimes = false, allowUndefinedCalendar
   if (!state.renderedTabs || typeof state.renderedTabs !== "object") state.renderedTabs = {};
   const activeTab = state.activeTab;
   if (activeTab === "calendar" || (allowUndefinedCalendar && activeTab === undefined)) {
-    renderCalendar();
-    renderDayOccasions();
-    refreshCalendarTools();
     state.renderedTabs.calendar = true;
     state.dirtyTabs.calendar = false;
   } else {
@@ -1389,7 +1377,6 @@ const isDiscoverableEntry = _chf("isDiscoverableEntry", it => Boolean(isPublisha
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 const hasValidArabicString = text => typeof text === "string" && ARABIC_LETTER_RE.test(text.trim());
 const hasArabicText = it => Boolean(it && hasValidArabicString(it.arabic_text));
-const CANONICAL_SHELF_ORDER = ["الزيارات", "أدعية الآلام والأسقام", "الأحراز والعوذات", "أدعية الحوائج والفرج", "الصلوات المستحبة", "المناجاة", "خواص السور والآيات", "الصلوات على المعصومين", "آداب وأدعية الموت", "الأدعية المأثورة"];
 const getCanonicalShelf = _chf("getCanonicalShelf", _fbCanonicalShelf);
 const isOtherDeedsItem = _chf("isOtherDeedsItem", () => false);
 const getTemporalBadgeLabel = _chf("getTemporalBadgeLabel", () => "");
@@ -1419,9 +1406,6 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
     state.dirtyTabs.tracker = true;
   }
   triggerBackgroundAlertSync({ force: true });
-  renderCalendar();
-  renderDayOccasions();
-  refreshCalendarTools();
   state.renderedTabs.calendar = true;
   state.dirtyTabs.calendar = !state.dataLoaded;
 
@@ -1672,10 +1656,7 @@ function syncProgressViews(dateKey) {
     state.renderedTabs.library ? renderLibraryTab() : (state.dirtyTabs.library = true);
   }
   state.renderedTabs.tracker ? renderTrackerTab() : (state.dirtyTabs.tracker = true);
-  if (state.renderedTabs.calendar) {
-    renderCalendar();
-    if (state.selectedDay && dateKey === getHijriDateKey(state.selectedDay)) renderDayOccasions();
-  } else state.dirtyTabs.calendar = true;
+  if (!state.renderedTabs.calendar) state.dirtyTabs.calendar = true;
 }
 function openItemModal(it, opts = {}) { return openItemReader(it, opts); }
 const syncDlgSourceButton = _ch("syncDlgSourceButton");
@@ -1953,7 +1934,6 @@ function ensureTabRendered(name) {
 }
 
 /* Catalog Bridges */
-const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
 let initialDeedUrlHandled = false;
 let deedPopstateListenerBound = false;
 
@@ -2037,7 +2017,6 @@ const SYNCED_STORAGE_KEYS = Object.freeze(Object.keys(SYNCED_STORAGE_KEY_DOMAINS
 const ALL_SYNC_DOMAINS = Object.freeze(Array.from(new Set(Object.values(SYNCED_STORAGE_KEY_DOMAINS))));
 const observedStorageRaw = new Map();
 let crossTabStorageListenerBound = false;
-function safeGetStorageItem(k) { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(k); } catch { return null; } }
 function captureObservedStorageSnapshot(keys = SYNCED_STORAGE_KEYS) { for (const k of keys) observedStorageRaw.set(k, safeGetStorageItem(k)); }
 function hasActivePageConfig() { return Boolean(activePageConfig); }
 function getActivePageConfig() { return activePageConfig; }
@@ -2375,7 +2354,7 @@ for (const [k, fn] of Object.entries(_extractedCoreDefaults)) {
 
 const _noop = () => {};
 if (typeof coreHooks.invalidateWorshipCache !== "function") coreHooks.invalidateWorshipCache = () => { invalidateSunsetBoundaryCache(); state.stations = []; state.stationsDayKey = null; };
-for (const k of ["renderWorshipTimes", "renderCalendar", "renderDayOccasions", "refreshCalendarTools", "renderLibraryTab", "renderOfflineLibraryCard", "refreshOfflinePackStatus"]) {
+for (const k of ["renderWorshipTimes", "renderLibraryTab", "renderOfflineLibraryCard", "refreshOfflinePackStatus"]) {
   if (typeof coreHooks[k] !== "function") coreHooks[k] = _noop;
 }
 coreHooks.triggerBackgroundAlertSync = triggerBackgroundAlertSync;
@@ -2406,7 +2385,7 @@ export {
   SYNCED_STORAGE_KEYS, ALL_SYNC_DOMAINS, observedStorageRaw, safeGetStorageItem, rehydrateReaderPrefsFromStorage,
   hasActivePageConfig, rehydrateWorshipHistoryInPlace, rehydrateManifestHashesFromStorage, invalidateWorshipCache,
   readCalcSettings, readHijriOffset, renderWorshipTimes, refreshWorshipProgressUI, syncHijriDisplay,
-  syncReaderSaveButton, refreshQiblaLocationUI, refreshCalendarTools, renderTrackerTab, renderTasbihUI,
+  syncReaderSaveButton, refreshQiblaLocationUI, SETTINGS_RETURN_STORAGE_KEY, MAX_TIMEOUT_MS, renderTrackerTab, renderTasbihUI,
   loadQadaLedger, scheduleNextSunsetRollover, isIosSafariBrowser, playAlertChime, playAdhanClip, stopAdhanPlayback,
   handleAdhanBannerPlayClick, getRequiredDetailBuckets, getCachedDetailBuckets, downloadOfflineLibraryPack,
   clearOfflineLibraryPack, loadCatalogInBackground, loadCatalogManifest, readCachedDetailKeysFromIdb,

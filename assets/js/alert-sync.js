@@ -768,9 +768,6 @@ Object.assign(lazyHooks, {
 });
 
 export {
-  MAJOR_HIJRI_OCCASIONS,
-  isExcusedModeActiveForToday,
-  buildHijriOccasionAlertsForDate,
   scheduleNextStationAlert,
   checkStationNotifications,
   runForegroundAlertCycle,

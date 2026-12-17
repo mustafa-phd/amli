@@ -22,9 +22,6 @@ const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
 const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache(...args);
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
 const normArSearch = (...args) => coreHooks.normArSearch(...args);
-const renderCalendar = (...args) => coreHooks.renderCalendar(...args);
-const renderDayOccasions = (...args) => coreHooks.renderDayOccasions(...args);
-const refreshCalendarTools = (...args) => coreHooks.refreshCalendarTools?.(...args);
 
 const OFFLINE_FALLBACK_CITIES = [
   { id: "amarah", cityAr: "العمارة", countryAr: "العراق", aliases: ["Amarah", "Al Amarah", "ميسان", "Maysan"], lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad" },
@@ -176,9 +173,6 @@ function applyLocationUpdate(nextLoc, options = {}) {
     state.dirtyTabs.tracker = true;
   }
   coreHooks.triggerBackgroundAlertSync?.({ force: true });
-  renderCalendar();
-  renderDayOccasions();
-  refreshCalendarTools();
   state.renderedTabs.calendar = true;
   state.dirtyTabs.calendar = !state.dataLoaded;
 

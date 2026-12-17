@@ -1556,8 +1556,7 @@ Object.assign(lazyHooks, {
   acquireReaderWakeLock,
   releaseReaderWakeLock,
   pauseReaderAutoScroll,
-  refreshReaderTextDisplay,
-  refreshActiveReaderOnVisible
+  refreshReaderTextDisplay
 });
 
 export {

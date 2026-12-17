@@ -1377,6 +1377,7 @@ const WorshipSchedule = {
   partitionStations,
   sortDrawerDeeds,
   CORE_STATION_ORDER,
+  DYNAMIC_RESOLVED_ANCHOR_MAP,
   getDeedSpecificityTier,
   compareDeedsBySpecificity,
   OBLIGATORY_PRAYER_IDS,

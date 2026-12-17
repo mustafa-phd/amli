@@ -122,6 +122,19 @@ const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
 const WORSHIP_HISTORY_MAX_DAYS = 90;
 const EXCUSED_PAUSE_ACTIVE_KEY = "mafatih_excused_pause_active";
 const LINKED_BACKUP_ACTIVE_KEY = "mafatih_linked_backup_active";
+const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
+const CANONICAL_SHELF_ORDER = [
+  "الزيارات",
+  "أدعية الآلام والأسقام",
+  "الأحراز والعوذات",
+  "أدعية الحوائج والفرج",
+  "الصلوات المستحبة",
+  "المناجاة",
+  "خواص السور والآيات",
+  "الصلوات على المعصومين",
+  "آداب وأدعية الموت",
+  "الأدعية المأثورة"
+];
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 
 function isObligatoryFastingHijriDate(dateKeyOrObj) {
@@ -1681,6 +1694,26 @@ function getFreshCoreStations(now = new Date()) {
   return stations.filter(s => s && s.isCore);
 }
 
+function isPlainRecord(val) {
+  return Boolean(val && typeof val === "object" && !Array.isArray(val));
+}
+
+function safeGetStorageItem(key) {
+  try {
+    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function isAbortErr(err, signal) {
+  return Boolean(signal?.aborted || err?.name === "AbortError");
+}
+
+function getCitationChunkManifestKey(bucket) {
+  return `citations/chunk_${bucket}.json`;
+}
+
 export {
   getFreshCoreStations,
   HIJRI_CONFIG,
@@ -1747,6 +1780,7 @@ export {
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
   OBLIGATORY_ALERT_SOUND_KEYS,
+  LOCKED_OBLIGATORY_ALERT_SET,
   AUTO_SYNC_ALERT_SET,
   isAdhanClipMode,
   resolveStationSoundMode,
@@ -1758,6 +1792,8 @@ export {
   autoDisableAlertsForOptionalOptions,
   EXCUSED_PAUSE_ACTIVE_KEY,
   LINKED_BACKUP_ACTIVE_KEY,
+  MAFATIH_MANIFEST_HASHES_KEY,
+  CANONICAL_SHELF_ORDER,
   isObligatoryFastingHijriDate,
   notifyBackupDataChanged,
   readExcusedPauseActive,
@@ -1829,6 +1865,10 @@ export {
   buildTasbihLaunchButtonsHtml,
   isSafeObjectKey,
   toPlainObject,
+  isPlainRecord,
+  safeGetStorageItem,
+  isAbortErr,
+  getCitationChunkManifestKey,
   formatArCount,
   isArabicDiacriticCode,
   stripArabicTashkeel,

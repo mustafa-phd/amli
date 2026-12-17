@@ -129,15 +129,15 @@ export async function validateBatch5bParity() {
     "sw.js CORE_ASSETS must NOT precache deleted ./assets/js/hijri-tools.js"
   );
 
-  // 4e. Shared refreshCalendarTools hook wiring across live refresh paths
+  // 4e. Legacy no-op refreshCalendarTools / needCalendarTools removed across live refresh paths
   const locationIpJs = readText("assets/js/location-ip.js");
   assert(
-    coreJs.includes("const refreshCalendarTools =") &&
-    coreJs.includes('"refreshCalendarTools"') &&
-    crossTabJs.includes("needCalendarTools") &&
-    locationIpJs.includes("refreshCalendarTools()") &&
-    backupJs.includes("refreshCalendarTools()"),
-    "core-app.js, location-ip.js, and backup.js must wire refreshCalendarTools across all live refresh paths"
+    !coreJs.includes("refreshCalendarTools") &&
+    !crossTabJs.includes("refreshCalendarTools") &&
+    !crossTabJs.includes("needCalendarTools") &&
+    !locationIpJs.includes("refreshCalendarTools") &&
+    !backupJs.includes("refreshCalendarTools"),
+    "core-app.js, cross-tab-sync.js, location-ip.js, and backup.js must not retain removed refreshCalendarTools or needCalendarTools hooks"
   );
 
   // 5. Qada direct numeric inputs & 7-category ledger support (Tab 2 redesigned in v202)

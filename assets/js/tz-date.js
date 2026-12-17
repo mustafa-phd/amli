@@ -16,7 +16,7 @@ export function isValidDateObj(d) {
   return Boolean(d && typeof d.getTime === "function" && !Number.isNaN(d.getTime()));
 }
 
-export function toSafeDate(date) {
+function toSafeDate(date) {
   if (isValidDateObj(date)) return date;
   if (date !== undefined && date !== null) {
     const parsed = new Date(date);
