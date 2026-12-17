@@ -4,7 +4,7 @@ import { bootPage, getRequestedDeedIdFromUrl } from "../core-app.js";
 import { resolveDeedByIdForUrl } from "../catalog-store.js";
 import "../deed-modal.js";
 import "../collections-prefs.js";
-import { openItemReader } from "../reader.js";
+import { openItemReader, refreshActiveReaderOnVisible } from "../reader.js";
 
 function renderMissingDeedState(notFound = false) {
   const titleEl = $("#readerTitle");
@@ -122,9 +122,6 @@ bootPage({
     });
   },
   onVisible() {
-    const active = state.activeReader;
-    if (active && active.item) {
-      openItemReader(active.item, { dateObj: state.hijri, fromUrl: true }).catch(() => {});
-    }
+    refreshActiveReaderOnVisible({ dateObj: state.hijri });
   }
 });

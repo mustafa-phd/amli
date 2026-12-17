@@ -33,7 +33,6 @@ export async function validateV149Fixes() {
     assert(
       html.includes('id="notifMenuWrap"') &&
       html.includes('id="notifBtn"') &&
-      html.includes('aria-controls="notifPopover"') &&
       !html.includes('id="notifDisableBtn"'),
       `${rel} must have single #notifBtn inside #notifMenuWrap and NO #notifDisableBtn in header`
     );
@@ -174,7 +173,7 @@ export async function validateV149Fixes() {
     handleNotifDisableClick({ stopPropagation() {} });
     assert(state.alertPrefs.enabled === false, "handleNotifDisableClick must set alertPrefs.enabled=false");
     assert(notifPopover.hidden === true, "Disabling notifications from #notifPopover must immediately close #notifPopover");
-    assert(notifBtn.getAttribute("aria-expanded") === "false", "Closing #notifPopover on disable must set #notifBtn aria-expanded='false'");
+    assert(notifBtn.getAttribute("aria-expanded") === null && notifBtn.getAttribute("aria-controls") === null, "Closing #notifPopover on disable must remove #notifBtn aria-expanded and aria-controls");
     assert(notifBtn.getAttribute("aria-label") === "تفعيل الإشعارات", "Disabled #notifBtn aria-label must revert to 'تفعيل الإشعارات'");
     assert(!notifBtn.classList.contains("is-active"), "Disabled #notifBtn must remove .is-active");
     assert(notifDisableBtn.getAttribute("aria-pressed") === "true", "Disabled state must mark #notifDisableBtn aria-pressed='true'");

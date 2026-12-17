@@ -1,6 +1,6 @@
 // Standalone Deed Reader module (aml.html)
 
-import { preserveFocusAcrossRender } from "./shared-shell.js";
+import { preserveFocusAcrossRender, focusElementSafely, syncDisclosureTrigger } from "./shared-shell.js";
 import {
   $,
   coreHooks,
@@ -510,13 +510,13 @@ function syncReaderSaveButton(item) {
     : (saved ? "محفوظ في المفضلة — إزالة" : "حفظ في المفضلة");
   saveBtn.setAttribute("aria-label", label);
   saveBtn.setAttribute("title", label);
-  if (hasCustom) {
-    saveBtn.setAttribute("aria-haspopup", "dialog");
-    saveBtn.setAttribute("aria-controls", "readerCollectionSheet");
-  } else {
-    saveBtn.removeAttribute("aria-haspopup");
-    saveBtn.removeAttribute("aria-controls");
-  }
+  const sheet = $("#readerCollectionSheet");
+  syncDisclosureTrigger(saveBtn, {
+    targetId: "readerCollectionSheet",
+    canExpand: hasCustom,
+    expanded: Boolean(hasCustom && sheet && !sheet.hidden),
+    haspopup: hasCustom ? "dialog" : false
+  });
   setSvgIcon($(".ms", saveBtn), saved ? "bookmark-fill" : "bookmark");
 }
 
@@ -898,12 +898,16 @@ function openReaderCollectionSheet() {
   renderReaderCollectionSheetList();
   setReaderSiblingsInert(true);
   sheet.hidden = false;
+  syncReaderSaveButton(state.activeReader.item);
   const closeBtn = $("#readerCollectionCloseBtn") || $("#readerCollectionDialog");
   if (closeBtn) closeBtn.focus();
 }
 
 function closeReaderCollectionSheet(restoreFocus = true) {
   closeReaderSheet("#readerCollectionSheet", "#readerSaveBtn", restoreFocus, () => setReaderNewColError(""));
+  if (state.activeReader && state.activeReader.item) {
+    syncReaderSaveButton(state.activeReader.item);
+  }
 }
 
 function flushPendingReadingProgress() {
@@ -955,6 +959,25 @@ function showResumeChipIfEligible(merged) {
   chip.hidden = false;
 }
 
+function renderSourcesLoadingHtml() {
+  return `
+    <div class="dlg-state" role="status" aria-live="polite">
+      ${ic("hourglass_top", "s20")}
+      <p class="dlg-state-text">جارٍ تحميل المصادر والتخريج...</p>
+    </div>
+  `;
+}
+
+function renderSourcesErrorHtml() {
+  return `
+    <div class="dlg-state" role="alert">
+      ${ic("cloud_off", "s20")}
+      <p class="dlg-state-text">تعذر تحميل المصادر والتخريج. تحقق من الاتصال ثم أعد المحاولة.</p>
+      <button type="button" class="btn tonal sl" id="readerSourcesRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
+    </div>
+  `;
+}
+
 function renderSourcesAccordionHtml(merged) {
   const provenanceHtml = renderProvenanceHtml(merged);
   const bodyHtml = provenanceHtml || `<div class="prov-box"></div>`;
@@ -971,7 +994,7 @@ function renderSourcesAccordionHtml(merged) {
   `;
 }
 
-function renderReaderItemContent(it, detail, dateKey) {
+function renderReaderItemContent(it, detail, dateKey, { preservePosition = false, preserveSourcesOpen = false } = {}) {
   const merged = detail
     ? { ...it, ...detail, execution_window: it.execution_window || detail.execution_window }
     : it;
@@ -1031,22 +1054,62 @@ function renderReaderItemContent(it, detail, dateKey) {
     }
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
+      const loadDeferredSources = ({ fromRetry = false } = {}) => {
+        if (!sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId) return;
+        const provBox = sourcesAcc.querySelector(".prov-box");
+        if (!provBox || typeof coreHooks.loadProvenancePopoverModule !== "function") return;
+        const startActive = typeof document !== "undefined" ? document.activeElement : null;
+        const startedInProv = fromRetry || Boolean(startActive && typeof provBox.contains === "function" && provBox.contains(startActive));
+        provBox.setAttribute("aria-busy", "true");
+        provBox.innerHTML = renderSourcesLoadingHtml();
+        invalidateReaderScrollMetrics();
+        scheduleReaderProgressUI();
+        coreHooks.loadProvenancePopoverModule()
+          .then(mod => {
+            if (!sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId) return;
+            const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+            const currentProv = sourcesAcc.querySelector(".prov-box");
+            const activeInProv = Boolean(activeEl && currentProv && typeof currentProv.contains === "function" && currentProv.contains(activeEl));
+            const focusDropped = !activeEl || activeEl === document.body || activeEl === document.documentElement;
+            if (mod && typeof mod.refreshActiveProvenanceSection === "function") {
+              mod.refreshActiveProvenanceSection();
+            }
+            announceStatus("تم تحميل المصادر والتخريج");
+            invalidateReaderScrollMetrics();
+            scheduleReaderProgressUI();
+            if (activeInProv || (startedInProv && focusDropped)) {
+              focusElementSafely(sourcesAcc.querySelector("summary"));
+            }
+          })
+          .catch(() => {
+            if (!sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId) return;
+            const currentProv = sourcesAcc.querySelector(".prov-box");
+            if (!currentProv) return;
+            currentProv.removeAttribute("aria-busy");
+            currentProv.innerHTML = renderSourcesErrorHtml();
+            announceStatus("تعذر تحميل المصادر والتخريج");
+            const retryBtn = currentProv.querySelector("#readerSourcesRetryBtn");
+            if (retryBtn) {
+              retryBtn.onclick = () => loadDeferredSources({ fromRetry: true });
+            }
+            invalidateReaderScrollMetrics();
+            scheduleReaderProgressUI();
+          });
+      };
       sourcesAcc.addEventListener("toggle", () => {
         if (sourcesAcc.open && typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function") {
-          coreHooks.loadProvenancePopoverModule()
-            .then(mod => {
-              if (mod && typeof mod.refreshActiveProvenanceSection === "function") {
-                mod.refreshActiveProvenanceSection();
-              }
-              invalidateReaderScrollMetrics();
-              scheduleReaderProgressUI();
-            })
-            .catch(() => {});
+          loadDeferredSources();
           return;
         }
         invalidateReaderScrollMetrics();
         scheduleReaderProgressUI();
       });
+      if (preserveSourcesOpen) {
+        sourcesAcc.open = true;
+        if (typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function") {
+          loadDeferredSources();
+        }
+      }
     }
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
     if (completeBtn) {
@@ -1094,12 +1157,104 @@ function renderReaderItemContent(it, detail, dateKey) {
   syncReaderSaveButton(merged);
   syncReaderAutoScrollUI();
 
+  if (preservePosition) {
+    invalidateReaderScrollMetrics();
+    scheduleReaderProgressUI();
+    return;
+  }
+
   scrollReaderTo(0, "auto");
   const scrollTopBtn = getReaderUiEls().scrollTopBtn;
   if (scrollTopBtn) scrollTopBtn.hidden = true;
   resetReaderProgressUI();
   scheduleReaderProgressUI();
   showResumeChipIfEligible(merged);
+}
+
+function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
+  const active = state.activeReader;
+  const rv = $("#readerView");
+  if (!active || !active.item || !rv || rv.hidden) return false;
+  const nextDateKey = getHijriDateKey(dateObj || state.hijri);
+  const item = active.item;
+  const nonActionable = isStructuralNote(item) || isReferenceNote(item);
+
+  if (nextDateKey === active.dateKey) {
+    const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(active.dateKey, active.itemId);
+    syncReaderCompleteButton(progress);
+    syncReaderSaveButton(item);
+    if (!nonActionable) {
+      const guideBody = $("#readerGuideBody");
+      if (guideBody) syncModalProgressUI(progress, active.totalSteps, guideBody);
+    }
+    const colSheet = $("#readerCollectionSheet");
+    if (colSheet && !colSheet.hidden) renderReaderCollectionSheetList();
+    return true;
+  }
+
+  let savedRatio = 0;
+  const currentTop = getReaderScrollTop();
+  if (currentTop > 0) {
+    const maxBefore = getReaderMaxScroll();
+    if (maxBefore > 0) savedRatio = currentTop / maxBefore;
+  }
+  const sourcesAcc = $("#readerSourcesAccordion");
+  const sourcesWasOpen = Boolean(sourcesAcc && sourcesAcc.open);
+  const bodyEl = $("#readerBody");
+
+  const getFocusKey = el => {
+    if (!el) return null;
+    if (el.id) return `id:${el.id}`;
+    if (typeof el.matches === "function" && el.matches(".reader-sources-summary")) return "sources-summary";
+    if (typeof el.closest === "function" && el.closest("#readerSourcesAccordion")) return "sources-summary";
+    return null;
+  };
+  const resolveTarget = (key, container) => {
+    if (!key || !container || typeof container.querySelector !== "function") return null;
+    if (key === "sources-summary") return container.querySelector("#readerSourcesAccordion > summary");
+    if (key.startsWith("id:")) {
+      const rawId = key.slice(3);
+      const esc = typeof CSS !== "undefined" && typeof CSS.escape === "function"
+        ? CSS.escape(rawId)
+        : rawId.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
+      return container.querySelector(`#${esc}`);
+    }
+    return null;
+  };
+
+  preserveFocusAcrossRender(
+    bodyEl,
+    () => {
+      renderReaderItemContent(item, null, nextDateKey, {
+        preservePosition: true,
+        preserveSourcesOpen: sourcesWasOpen
+      });
+    },
+    {
+      getFocusKey,
+      resolveTarget,
+      getFallbackTarget: container => (
+        container?.querySelector?.("#readerCopyBtn") ||
+        container?.querySelector?.("#readerCompleteBtn") ||
+        container?.querySelector?.("#readerSourcesAccordion > summary") ||
+        null
+      )
+    }
+  );
+
+  if (savedRatio > 0) {
+    const restoreScroll = () => {
+      const maxAfter = getReaderMaxScroll({ forceRefresh: true });
+      scrollReaderTo(savedRatio * maxAfter, "auto");
+      scheduleReaderProgressUI();
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(restoreScroll);
+    } else {
+      restoreScroll();
+    }
+  }
+  return true;
 }
 
 async function openItemReader(
@@ -1386,11 +1541,13 @@ Object.assign(lazyHooks, {
   acquireReaderWakeLock,
   releaseReaderWakeLock,
   pauseReaderAutoScroll,
-  refreshReaderTextDisplay
+  refreshReaderTextDisplay,
+  refreshActiveReaderOnVisible
 });
 
 export {
   buildDeedUrl,
   renderReaderItemContent,
-  openItemReader
+  openItemReader,
+  refreshActiveReaderOnVisible
 };

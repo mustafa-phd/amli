@@ -43,9 +43,8 @@ export async function validateV148Fixes() {
     assert(
       html.includes('id="notifMenuWrap"') &&
       html.includes('id="notifBtn"') &&
-      html.includes('aria-controls="notifPopover"') &&
       !html.includes('id="notifDisableBtn"'),
-      `${rel} must have single #notifBtn inside #notifMenuWrap (aria-controls="notifPopover") and NO #notifDisableBtn in .app-bar`
+      `${rel} must have single #notifBtn inside #notifMenuWrap and NO #notifDisableBtn in .app-bar`
     );
   }
   assert(

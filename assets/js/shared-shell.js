@@ -656,6 +656,50 @@ export function preserveFocusAcrossRender(container, renderFn, options = {}) {
   focusElementSafely(nextTarget);
 }
 
+export function syncBoundStepperFocus(container, options = {}) {
+  const { decBtn = null, incBtn = null, decDisabled = false, incDisabled = false, fallbackEl = null, onUpdate = null } = options || {};
+  const apply = () => {
+    if (decBtn) decBtn.disabled = Boolean(decDisabled);
+    if (incBtn) incBtn.disabled = Boolean(incDisabled);
+    if (typeof onUpdate === "function") onUpdate();
+  };
+  const pickFallback = () => {
+    if (decBtn && !isElementHiddenOrDisabled(decBtn)) return decBtn;
+    if (incBtn && !isElementHiddenOrDisabled(incBtn)) return incBtn;
+    if (fallbackEl && !isElementHiddenOrDisabled(fallbackEl)) return fallbackEl;
+    return null;
+  };
+  if (container && typeof document !== "undefined") {
+    preserveFocusAcrossRender(container, apply, { getFallbackTarget: pickFallback });
+    return;
+  }
+  const prevActive = typeof document !== "undefined" ? document.activeElement : null;
+  const wasOnStepper = Boolean(prevActive && (prevActive === decBtn || prevActive === incBtn));
+  apply();
+  if (wasOnStepper && isElementHiddenOrDisabled(prevActive)) {
+    focusElementSafely(pickFallback());
+  }
+}
+
+export function syncDisclosureTrigger(el, options = {}) {
+  if (!el) return false;
+  const { targetId = "", expanded = false, canExpand = true, haspopup } = options || {};
+  const targetExists = Boolean(targetId && typeof document !== "undefined" && typeof document.getElementById === "function" && document.getElementById(targetId));
+  const active = Boolean(canExpand && targetExists);
+  if (active) {
+    el.setAttribute("aria-controls", targetId);
+    el.setAttribute("aria-expanded", String(Boolean(expanded)));
+  } else {
+    el.removeAttribute("aria-controls");
+    el.removeAttribute("aria-expanded");
+  }
+  if (haspopup !== undefined) {
+    if (haspopup) el.setAttribute("aria-haspopup", String(haspopup));
+    else el.removeAttribute("aria-haspopup");
+  }
+  return active;
+}
+
 function ensureNotifPopover() {
   if (typeof document === "undefined") return null;
   const existing = document.getElementById("notifPopover");

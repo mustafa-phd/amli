@@ -370,14 +370,19 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
 .lib-card-body{min-width:0;width:100%}
 .hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
 @media (forced-colors:active){
-  :root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText}
+  :root,html[data-theme="dark"]{--c-control-border:ButtonBorder;--c-control-focus:Highlight;--c-switch-thumb:CanvasText;--fc-active-bg:Highlight;--fc-active-fg:HighlightText;--fc-active-border:ButtonText;--fc-track-border:CanvasText}
   :focus-visible,.hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline-color:Highlight;box-shadow:none}
   .sbar input:focus-visible{outline:none;box-shadow:none}
   .sw .thumb{background:CanvasText;border:2px solid CanvasText}
   .sw:has(input:checked){background:Highlight;border-color:Highlight}
   .sw input:checked+.thumb{background:HighlightText;border:2px solid CanvasText}
-  .bottom-nav-link.active .nav-indicator,.bottom-nav-link[aria-current="page"] .nav-indicator{background:Highlight;color:HighlightText;border:2px solid ButtonText}
-  .imsakiyah-today-badge,.imsakiyah-fast-badge{border:1px solid CanvasText}
+  .bottom-nav-link.active .nav-indicator,.bottom-nav-link[aria-current="page"] .nav-indicator{background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}
+  .imsakiyah-today-badge,.imsakiyah-fast-badge{border:1px solid var(--fc-track-border)}
+  [role="progressbar"]{border:1px solid var(--fc-track-border)!important;background:Canvas!important}
+  .reader-progress-track{height:6px!important}
+  .reader-progress-fill,.qada-progress-fill,.offline-pack-bar,[role="progressbar"]>*{forced-color-adjust:none;background:var(--fc-active-bg)!important}
+  :is([role="tab"][aria-selected="true"],[aria-pressed="true"],[aria-checked="true"]:not(.acc-check),.acc-check[aria-checked="true"] .step-box,.lib-picker-item[aria-checked="true"]):not(:disabled):not([aria-disabled="true"]){forced-color-adjust:none;background:var(--fc-active-bg)!important;color:var(--fc-active-fg)!important;border:2px solid var(--fc-active-border)!important}
+  :is([role="tab"][aria-selected="true"],[aria-pressed="true"],[aria-checked="true"]:not(.acc-check),.acc-check[aria-checked="true"] .step-box,.lib-picker-item[aria-checked="true"]):not(:disabled):not([aria-disabled="true"]) *{color:var(--fc-active-fg)!important}
 }
 @media (prefers-reduced-motion:reduce){
   html{scroll-behavior:auto}

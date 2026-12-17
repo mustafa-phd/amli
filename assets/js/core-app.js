@@ -1,4 +1,4 @@
-// Core shared ES module: Shell, Theme/Font Prefs, Hijri Header, Progress/History, IDB Catalog Store & Lazy Overlay Loaders.
+// Core shared ES module: Shell, Prefs, Hijri, Progress, Catalog & Lazy Loaders.
 import TzDate, { isValidDateObj } from "./tz-date.js";
 import {
   CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
@@ -6,7 +6,7 @@ import {
   serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, getSunsetBoundaries,
   getNextSunsetBoundary, invalidateSunsetBoundaryCache
 } from "./sunset-boundary.js";
-import { ensureSharedShell, focusElementSafely } from "./shared-shell.js";
+import { ensureSharedShell, focusElementSafely, syncDisclosureTrigger } from "./shared-shell.js";
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, readLocalStorageJson,
@@ -130,11 +130,11 @@ function applyContrast(mode, persist = true) {
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem(CONTRAST_KEY), false);
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=244";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=244";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=244";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=244";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=244";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=245";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=245";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=245";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=245";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=245";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -184,52 +184,40 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
   });
 }
 
-/* Header Popovers */
-const HEADER_POPOVERS = [
-  { wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }
-];
-
+const HEADER_POPOVERS = [{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }];
+const canExpandPopover = id => id !== "notifPopover" || (normalizeAlertPrefs(state.alertPrefs).enabled !== false && typeof window !== "undefined" && ("Notification" in window) && Notification.permission === "granted");
+const syncPopBtn = (t, targetId, expanded, canExpand = canExpandPopover(targetId)) => syncDisclosureTrigger(t, { targetId, expanded, canExpand });
 function closeHeaderPopovers(exceptPanelId = null) {
   let closedTrigger = null;
   HEADER_POPOVERS.forEach(p => {
-    const panel = $(p.panel);
-    const trigger = $(p.trigger);
-    if (!panel || !trigger) return;
-    if (exceptPanelId && panel.id === exceptPanelId) return;
-    if (!panel.hidden) {
-      panel.hidden = true;
-      trigger.setAttribute("aria-expanded", "false");
-      closedTrigger = trigger;
-    }
+    const panel = $(p.panel), trigger = $(p.trigger);
+    if (!panel || !trigger || (exceptPanelId && panel.id === exceptPanelId) || panel.hidden) return;
+    panel.hidden = true;
+    syncPopBtn(trigger, panel.id, false);
+    closedTrigger = trigger;
   });
   return closedTrigger;
 }
-
 function toggleHeaderPopover(panelId, triggerId, onOpen) {
-  const panel = $(`#${panelId}`);
-  const trigger = $(`#${triggerId}`);
+  const panel = $(`#${panelId}`), trigger = $(`#${triggerId}`);
   if (!panel || !trigger) return false;
   const willOpen = panel.hidden;
   closeHeaderPopovers(willOpen ? panelId : null);
   if (!willOpen) {
     panel.hidden = true;
-    trigger.setAttribute("aria-expanded", "false");
+    syncPopBtn(trigger, panelId, false);
     return false;
   }
   runWithOverlaysCss(() => {
     if (onOpen) onOpen();
     panel.hidden = false;
-    trigger.setAttribute("aria-expanded", "true");
+    syncPopBtn(trigger, panelId, true, true);
   }, ensureAlertCardCss);
   return true;
 }
-
 if (typeof document !== "undefined") document.addEventListener("click", e => {
-  const insideAny = HEADER_POPOVERS.some(p => e.target.closest(p.wrap));
-  if (!insideAny) closeHeaderPopovers();
+  if (!HEADER_POPOVERS.some(p => e.target.closest(p.wrap))) closeHeaderPopovers();
 });
-
-/* Notifications Popover */
 function showPrayerNotification(title, options) {
   if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return false;
   if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
@@ -246,16 +234,17 @@ function syncNotifBtn() {
   if (!btn) return;
   btn.hidden = false;
   const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
-  const hasApi = typeof window !== "undefined" && ("Notification" in window);
-  const perm = hasApi ? Notification.permission : "";
+  const perm = (typeof window !== "undefined" && ("Notification" in window)) ? Notification.permission : "";
   let iconName = "notifications", label = "تفعيل الإشعارات";
   if (perm === "denied") { iconName = "notifications_off"; label = "الإشعارات محظورة — افتح إعدادات الإشعارات"; }
   else if (!alertsEnabled) { iconName = "notifications_off"; label = "الإشعارات معطّلة — اضغط للتفعيل"; }
   else if (perm === "granted") { iconName = "notifications_active"; label = "إدارة الإشعارات"; }
   if (icon) setSvgIcon(icon, iconName);
-  btn.classList.toggle("active", alertsEnabled && perm === "granted");
+  const canExpand = alertsEnabled && perm === "granted", panel = $("#notifPopover");
+  btn.classList.toggle("active", canExpand);
   btn.setAttribute("aria-label", label);
   btn.title = label;
+  syncPopBtn(btn, "notifPopover", Boolean(canExpand && panel && !panel.hidden), canExpand);
 }
 async function handleNotifBtnClick(e) { return (await loadNotifUiModule()).handleNotifBtnClick(e); }
 
@@ -711,7 +700,7 @@ function resolveHijriDate(now) {
   return addHijriDays(computeAutoHijriDate(new Date()), offset);
 }
 
-/* Unified Progress & Completion Store (full subsystem in assets/js/worship-history.js) */
+/* Progress Store */
 function _fallbackReadWorshipHistory() {
   if (!state.worshipHistory || typeof state.worshipHistory !== "object") {
     state.worshipHistory = readLocalStorageJson(WORSHIP_HISTORY_KEY, {}, { plainObject: true });
@@ -788,7 +777,7 @@ function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
   return visible || suffix;
 }
 
-/* Daily Worship Completion Log (sunset-anchored Hijri YYYY-MM-DD, 7-day pruning) */
+/* Worship Log */
 function getIslamicDayKey(now) {
   const h = resolveHijriDate(now);
   const hk = h ? getHijriDateKey(h) : "";
@@ -813,7 +802,7 @@ const shiftHijriWorshipHistoryKeys = (h, d) => coreHooks.shiftHijriWorshipHistor
 const shiftQadaLedgerDates = (l, d) => coreHooks.shiftQadaLedgerDates ? coreHooks.shiftQadaLedgerDates(l, d) : l;
 const rehydrateWorshipHistoryInPlace = () => typeof coreHooks.rehydrateWorshipHistoryInPlace === "function" ? coreHooks.rehydrateWorshipHistoryInPlace() : (state.worshipHistory = readLocalStorageJson(WORSHIP_HISTORY_KEY, {}, { plainObject: true }));
 
-/* Hijri Offset Control & Relative Date Calculation */
+/* Hijri Offset */
 function formatHijriOffsetTag(offset) {
   return offset > 0 ? `+${offset}` : String(offset);
 }
@@ -1391,7 +1380,7 @@ const getCanonicalShelf = it => typeof coreHooks.getCanonicalShelf === "function
 const isOtherDeedsItem = it => typeof coreHooks.isOtherDeedsItem === "function" ? coreHooks.isOtherDeedsItem(it) : false;
 const getTemporalBadgeLabel = it => typeof coreHooks.getTemporalBadgeLabel === "function" ? coreHooks.getTemporalBadgeLabel(it) : "";
 
-/* Prayer Calculation Settings Summary & Material 3 Dialog */
+/* Calc Settings */
 function resetCalcHubGuard() {
   sharedRefs.activeCalcHubGuard = null;
 }
@@ -1445,7 +1434,7 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
   return normalized;
 }
 
-/* Search Normalization & Field Indexing Bridges (full subsystem in assets/js/search-helpers.js) */
+/* Search Bridges */
 function scheduleIdleWork(fn, timeoutMs = 1500) {
   if (typeof fn !== "function") return null;
   if (typeof requestIdleCallback === "function") {
@@ -1809,7 +1798,7 @@ if ($("#modalDialog")) {
   });
 }
 
-/* Global Keyboard Handler for Dialog Focus Traps & Popover Escape */
+/* Keyboard Focus Trap */
 function handleDialogKeydown(e, dlg, onClose) {
   if (e.key === "Escape") {
     e.preventDefault();
@@ -1941,8 +1930,7 @@ function ensureTabRendered(name) {
   }
 }
 
-/* Versioned IndexedDB Store (Stale-While-Revalidate with Clean Degradation) */
-/* IndexedDB & Catalog Loader Bridges (full subsystem in assets/js/catalog-store.js) */
+/* Catalog Bridges */
 const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
 let initialDeedUrlHandled = false;
 let deedPopstateListenerBound = false;
@@ -2347,7 +2335,7 @@ Object.assign(coreHooks, {
   syncProgressViews, applyTheme, applyContrast, syncAlertPrefsUI, readCalcSettings, clampReaderFontSize,
   normalizeReaderLineHeight, loadReaderPrefs, dayMatchCache, itemDetailCache, renderTasbihUI, renderTrackerTab,
   normalizeReaderAutoScrollSpeed, isWakeLockSupported, getIslamicDayContext, computeAutoHijriDate, setHijriOffset,
-  getEffectiveAlertPrefs, bodySearchIndexCache, loadReaderModule, loadProvenancePopoverModule
+  getEffectiveAlertPrefs, bodySearchIndexCache, loadReaderModule, loadProvenancePopoverModule, syncDisclosureTrigger
 });
 
 // Safe default fallbacks for extracted route-scoped hooks (overridden when route modules load)

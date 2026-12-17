@@ -9,7 +9,7 @@ import {
   getSunsetBoundaries
 } from "./sunset-boundary.js";
 import "./worship-history.js";
-import { preserveFocusAcrossRender } from "./shared-shell.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus } from "./shared-shell.js";
 import {
   $,
   coreHooks,
@@ -893,22 +893,16 @@ function renderTrackerChecklist(now) {
   const nextBtn = $("#trackerNextDayBtn");
   const returnTodayBtn = $("#trackerReturnTodayBtn");
   const dateNav = $("#trackerDateNav");
-  const updateDateNavBtns = () => {
-    if (prevBtn) prevBtn.disabled = dateCtx.isAtMin;
-    if (nextBtn) nextBtn.disabled = dateCtx.isAtToday;
-    if (returnTodayBtn) returnTodayBtn.hidden = !isPastDay;
-  };
-  if (dateNav) {
-    preserveFocusAcrossRender(dateNav, updateDateNavBtns, {
-      getFallbackTarget: () => {
-        if (prevBtn && !prevBtn.disabled) return prevBtn;
-        if (nextBtn && !nextBtn.disabled) return nextBtn;
-        return null;
-      }
-    });
-  } else {
-    updateDateNavBtns();
-  }
+  syncBoundStepperFocus(dateNav, {
+    decBtn: prevBtn,
+    incBtn: nextBtn,
+    decDisabled: dateCtx.isAtMin,
+    incDisabled: dateCtx.isAtToday,
+    fallbackEl: returnTodayBtn,
+    onUpdate: () => {
+      if (returnTodayBtn) returnTodayBtn.hidden = !isPastDay;
+    }
+  });
   const dayExcused = isWorshipDayExcused(state.worshipHistory, hijriKey);
   if (card) card.classList.toggle("is-excused-day", dayExcused);
   const excusedBanner = $("#trackerExcusedBanner");
@@ -1789,10 +1783,11 @@ function renderTrackerQada(now = new Date()) {
           if (decBtn) decBtn.disabled = rem <= 0;
           const inp = row.querySelector(".qada-count-input");
           if (inp && inp !== activeEl) inp.value = String(rem);
-          const wrap = row.querySelector(".qada-progress-wrap");
-          if (wrap) wrap.setAttribute("aria-label", `نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%`);
           const track = row.querySelector(".qada-progress-track");
-          if (track) track.setAttribute("aria-valuenow", String(prog.percent));
+          if (track) {
+            track.setAttribute("aria-valuenow", String(prog.percent));
+            track.setAttribute("aria-valuetext", `${prog.percent}%`);
+          }
           const fill = row.querySelector(".qada-progress-fill");
           if (fill) {
             fill.setAttribute("data-qada-pct", String(prog.percent));
@@ -1822,8 +1817,8 @@ function renderTrackerQada(now = new Date()) {
                   <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${incAria}">+1</button>
                 </div>
               </div>
-              <div class="qada-progress-wrap" aria-label="نسبة إنجاز ${cat.plannerLabel}: ${prog.percent}%">
-                <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-label="تقدم ${cat.plannerLabel}">
+              <div class="qada-progress-wrap">
+                <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${prog.percent}%" aria-label="تقدم ${cat.plannerLabel}">
                   <div class="qada-progress-fill" data-qada-pct="${prog.percent}"></div>
                 </div>
                 <span class="qada-progress-pct">${prog.percent}%</span>

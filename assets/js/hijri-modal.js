@@ -1,6 +1,7 @@
 // Lazy ES module: hijri-modal
 // On-demand Hijri Date Adjustment Modal (extracted from core-app.js)
 
+import { syncBoundStepperFocus } from "./shared-shell.js";
 import {
   $,
   state,
@@ -92,8 +93,14 @@ function openHijriAdjustModal(triggerEl = null) {
     if (inputEl && document.activeElement !== inputEl) {
       inputEl.value = String(draftOffset);
     }
-    if (decBtn) decBtn.disabled = draftOffset <= HIJRI_OFFSET_MIN;
-    if (incBtn) incBtn.disabled = draftOffset >= HIJRI_OFFSET_MAX;
+    const stepperWrap = decBtn?.closest?.(".hijri-custom-stepper") || decBtn?.parentElement || incBtn?.parentElement || $("#hijriAdjustDialog");
+    syncBoundStepperFocus(stepperWrap, {
+      decBtn,
+      incBtn,
+      decDisabled: draftOffset <= HIJRI_OFFSET_MIN,
+      incDisabled: draftOffset >= HIJRI_OFFSET_MAX,
+      fallbackEl: inputEl
+    });
     if (resetBtn) resetBtn.disabled = state.hijriOffset === 0 && draftOffset === 0;
   };
 
