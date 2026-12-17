@@ -1930,6 +1930,14 @@ function normalizeUiDigits(text) {
   });
 }
 
+function isolateLtr(text) {
+  if (text == null) return "";
+  const str = String(text);
+  if (!str) return "";
+  if (str.startsWith("\u2066") && str.endsWith("\u2069")) return str;
+  return `\u2066${str}\u2069`;
+}
+
 async function copyTextFallback(text) {
   if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
     await navigator.clipboard.writeText(text);
@@ -2186,6 +2194,7 @@ export {
   foldArabicCharCode,
   normAr,
   normalizeUiDigits,
+  isolateLtr,
   copyTextFallback,
   isIosDevice,
   isIosSafariBrowser,

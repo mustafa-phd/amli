@@ -279,15 +279,18 @@ function buildMonthlyTimetableRowHtml(row) {
   const classAttr = rowClasses.length ? ` class="${rowClasses.join(" ")}"` : "";
   const currentAttr = row.isToday ? ' aria-current="date"' : "";
   const fastingAttr = row.fasting ? ` data-fasting="${row.fasting.type}"` : "";
+  const hasOccasionBadge = Boolean(row.fasting && row.fasting.type === "recommended" && row.fasting.occasion);
   const dowShort = DOW_NAMES[row.civil.dow] || "";
-  const dayLabel = `${row.hijriDay} ${dowShort}`;
+  const dayLabel = hasOccasionBadge
+    ? String(row.hijriDay)
+    : (dowShort ? `${row.hijriDay} ${dowShort}` : String(row.hijriDay));
   const isWeeklyOnlyFast = Boolean(row.fasting && row.fasting.type === "recommended" && !row.fasting.occasion);
   const weeklyCueHtml = isWeeklyOnlyFast
     ? `<span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span class="sr-only">يوم صيام</span>`
     : "";
   const todayPillHtml = row.isToday ? '<span class="imsakiyah-today-badge">اليوم</span>' : "";
   let fastingHtml = "";
-  if (row.fasting && row.fasting.type === "recommended" && row.fasting.occasion) {
+  if (hasOccasionBadge) {
     const occasionText = row.fasting.occasion;
     fastingHtml = `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(occasionText)}">${escapeHtml(occasionText)}</span></div>`;
   }

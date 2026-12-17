@@ -26,7 +26,8 @@ import {
   announceStatus,
   setFieldError,
   clearFieldError,
-  hideAndMoveFocus
+  hideAndMoveFocus,
+  isolateLtr
 } from "./state.js";
 const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS } = coreHooks;
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
@@ -141,16 +142,16 @@ function validateManualCoords(latRaw, lngRaw) {
   const lat = parseCalcNumber(latRaw);
   const lng = parseCalcNumber(lngRaw);
   if (!Number.isFinite(lat)) {
-    return { ok: false, field: "lat", error: "يرجى إدخال قيمة رقمية صحيحة لخط العرض (بين -90 و 90)." };
+    return { ok: false, field: "lat", error: `يرجى إدخال قيمة رقمية صحيحة لخط العرض (بين ${isolateLtr("-90")} و 90).` };
   }
   if (lat < -90 || lat > 90) {
-    return { ok: false, field: "lat", error: "خط العرض خارج النطاق المسموح به (يجب أن يكون بين -90 و 90)." };
+    return { ok: false, field: "lat", error: `خط العرض خارج النطاق المسموح به (يجب أن يكون بين ${isolateLtr("-90")} و 90).` };
   }
   if (!Number.isFinite(lng)) {
-    return { ok: false, field: "lng", error: "يرجى إدخال قيمة رقمية صحيحة لخط الطول (بين -180 و 180)." };
+    return { ok: false, field: "lng", error: `يرجى إدخال قيمة رقمية صحيحة لخط الطول (بين ${isolateLtr("-180")} و 180).` };
   }
   if (lng < -180 || lng > 180) {
-    return { ok: false, field: "lng", error: "خط الطول خارج النطاق المسموح به (يجب أن يكون بين -180 و 180)." };
+    return { ok: false, field: "lng", error: `خط الطول خارج النطاق المسموح به (يجب أن يكون بين ${isolateLtr("-180")} و 180).` };
   }
   return { ok: true, lat, lng, field: null, error: "" };
 }

@@ -39,7 +39,7 @@
 .tracker-prayer-icon{color:var(--c-on-surface-variant)}
 .tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-icon{color:var(--c-primary)}
 .tracker-prayer-name{font:700 0.6875rem/1.364 var(--f);white-space:nowrap}
-.tracker-prayer-time{font:500 0.5938rem/1.368 var(--f);color:var(--c-on-surface-subtle);direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.tracker-prayer-time{font:500 0.5938rem/1.368 var(--f);color:var(--c-on-surface-subtle);direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-time{color:var(--c-on-primary-container);opacity:.85}
 .history-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;min-height:74px}
 .history-grid.is-30{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -156,6 +156,9 @@
 }
 @media (max-width:380px){
   .history-grid:not(.is-30){grid-template-columns:repeat(4,minmax(0,1fr));overflow-x:visible;min-height:140px}
+}
+@media (max-width:360px){
+  .tracker-prayer-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,76px),1fr))}
 }
 
 @media (prefers-reduced-motion:reduce){

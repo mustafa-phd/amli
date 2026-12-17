@@ -11,7 +11,8 @@ import {
   isValidCoords,
   readSavedLocationRecord,
   state,
-  announceStatus
+  announceStatus,
+  isolateLtr
 } from "./state.js";
 
 const DEG2RAD = Math.PI / 180;
@@ -98,7 +99,7 @@ lazyHooks.findNearestCity = findNearestCity;
 
 function formatCoordFallbackLabel(lat, lng) {
   if (!isValidCoords(lat, lng)) return "موقعك الحالي";
-  return `إحداثيات (${Number(lat).toFixed(2)}، ${Number(lng).toFixed(2)})`;
+  return `إحداثيات (${isolateLtr(`${Number(lat).toFixed(2)}، ${Number(lng).toFixed(2)}`)})`;
 }
 
 function isValidIanaTimeZone(tz) {

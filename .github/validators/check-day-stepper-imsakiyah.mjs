@@ -365,7 +365,7 @@ export async function validateDayStepperImsakiyah() {
 
     // 10c. Incremental Imsakiyah modal refresh updates #imsakiyahMeta, rows, #imsakiyahRamadanBtn label, and click target
     {
-      const { lazyHooks } = await import("../../assets/js/state.js");
+      const { lazyHooks, DOW_NAMES } = await import("../../assets/js/state.js");
       const imsakiyahMod = await import("../../assets/js/imsakiyah-modal.js");
       const dlgBody = byId.get("dlgBody");
       const makeSheetEl = (id, tag = "div") => {
@@ -484,6 +484,69 @@ export async function validateDayStepperImsakiyah() {
         const londonSummerLabel = formatImsakiyahTimezoneAr("Europe/London", new Date("2026-07-01T12:00:00Z"));
         assert(summerMetaHtml.includes(londonSummerLabel) && summerMetaHtml !== winterMetaHtml,
           `London summer #imsakiyahMeta must update to ${londonSummerLabel}`);
+
+        // 10e. Occasion rows omit weekday name while regular, Ramadan obligatory, and weekly-only rows preserve dowShort
+        const parseRowDayLabels = html => {
+          const rows = [];
+          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-day-cell"><div class="imsakiyah-day-main"><span>([^<]+)<\/span>([\s\S]*?)<\/div>([\s\S]*?)<\/td>/g;
+          let m;
+          while ((m = trRe.exec(html)) !== null) {
+            rows.push({
+              trAttrs: m[1],
+              dayLabel: m[2].trim(),
+              dayMainRest: m[3],
+              fastingHtml: m[4]
+            });
+          }
+          return rows;
+        };
+        const hasDowName = label => DOW_NAMES.some(d => d && label.includes(d));
+
+        // Rajab 1448 AH: has distinctive recommended fasting occasions, weekly-only fasts, and regular days
+        state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 };
+        lazyHooks.renderMonthlyTimetableBody();
+        const rajabRows = parseRowDayLabels(tbodyEl.innerHTML);
+        assert(rajabRows.length >= 29, `Rajab 1448 AH must render >=29 rows (got ${rajabRows.length})`);
+        const occasionRows = rajabRows.filter(r => r.fastingHtml.includes("imsakiyah-fast-badge"));
+        const weeklyOnlyRows = rajabRows.filter(r => r.dayMainRest.includes("imsakiyah-fast-cue"));
+        const regularRows = rajabRows.filter(r => !r.trAttrs.includes("is-fasting-"));
+        assert(occasionRows.length >= 5, `Rajab 1448 AH must include >=5 fasting occasion rows (got ${occasionRows.length})`);
+        assert(weeklyOnlyRows.length >= 1, `Rajab 1448 AH must include weekly-only fasting rows (got ${weeklyOnlyRows.length})`);
+        assert(regularRows.length >= 10, `Rajab 1448 AH must include regular rows (got ${regularRows.length})`);
+        for (const r of occasionRows) {
+          assert(
+            /^\d+$/.test(r.dayLabel) && !hasDowName(r.dayLabel),
+            `Rajab occasion row must omit weekday name and show only Hijri day number (got "${r.dayLabel}")`
+          );
+          assert(
+            !r.dayMainRest.includes("imsakiyah-fast-cue"),
+            `Rajab occasion row must not render weekly-only crescent cue alongside occasion badge (day ${r.dayLabel})`
+          );
+        }
+        for (const r of weeklyOnlyRows) {
+          assert(
+            /^\d+\s+\S+/.test(r.dayLabel) && hasDowName(r.dayLabel),
+            `Weekly-only fasting row must preserve weekday name (got "${r.dayLabel}")`
+          );
+        }
+        for (const r of regularRows) {
+          assert(
+            /^\d+\s+\S+/.test(r.dayLabel) && hasDowName(r.dayLabel),
+            `Regular Imsakiyah row must preserve weekday name (got "${r.dayLabel}")`
+          );
+        }
+
+        // Ramadan 1448 AH: all rows are obligatory fasting and must keep weekday names
+        state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
+        lazyHooks.renderMonthlyTimetableBody();
+        const ramadanRows = parseRowDayLabels(tbodyEl.innerHTML);
+        assert(ramadanRows.length >= 29, `Ramadan 1448 AH must render >=29 rows (got ${ramadanRows.length})`);
+        for (const r of ramadanRows) {
+          assert(
+            r.trAttrs.includes("is-fasting-obligatory") && /^\d+\s+\S+/.test(r.dayLabel) && hasDowName(r.dayLabel),
+            `Ramadan obligatory row must preserve weekday name (got "${r.dayLabel}")`
+          );
+        }
       } finally {
         dlgBody.querySelector = origDlgQs;
         state.activeModal = savedActiveModal;
