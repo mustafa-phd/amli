@@ -160,7 +160,7 @@ function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = 
       name: occ.name,
       title: HIJRI_OCCASION_TITLE,
       body: `${occ.name} (${dateLabel}) — اضغط لاستعراض الأعمال المستحبة`,
-      url: "/calendar",
+      url: "/?focus=daily-deeds",
       time: fireTime,
       dayAnchor: targetDate,
       ...(isEve && TzDate.isValidDateObj(pt.maghrib) ? { nightStart: pt.maghrib } : {})
@@ -465,7 +465,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         isHijriOccasion: true,
         title: st.title || HIJRI_OCCASION_TITLE,
         body: st.body || st.name,
-        url: st.url || "/calendar",
+        url: st.url || "/?focus=daily-deeds",
         formattedTime: fmtTime(st.time)
       });
     } else {
@@ -748,7 +748,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       showPrayerNotification(st.title || HIJRI_OCCASION_TITLE, {
         ...baseNotifOpts,
         body: st.body || st.name,
-        data: { url: st.url || "/calendar", stationId: st.id, stationName: st.name, isPreAlert: false, isHijriOccasion: true }
+        data: { url: st.url || "/?focus=daily-deeds", stationId: st.id, stationName: st.name, isPreAlert: false, isHijriOccasion: true }
       });
     } else {
       firedMainStations.push(st);

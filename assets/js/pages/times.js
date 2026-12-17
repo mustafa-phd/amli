@@ -1097,6 +1097,62 @@ function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih) {
 
 const TWO_COL_LAYOUT_MQ = "(min-width: 1024px)";
 let anytimeShelfLayoutSyncBound = false;
+let pendingFocusDailyDeeds = false;
+let dailyDeedsFocusBound = false;
+
+function focusDailyDeedsShelfIfReady() {
+  if (!pendingFocusDailyDeeds) return false;
+  const wrap = $("#dailyUntimedWrap");
+  const shelf = wrap && wrap.querySelector(".anytime-shelf");
+  if (!wrap || wrap.hidden || !shelf || !shelf._refs || shelf._refs.toggleBtn.disabled) {
+    return false;
+  }
+  pendingFocusDailyDeeds = false;
+  worshipRenderState.anytimeShelfOpen = true;
+  applyAnytimeShelfOpenState(shelf, true);
+  if (typeof wrap.scrollIntoView === "function") {
+    try {
+      wrap.scrollIntoView({ behavior: "smooth", block: "start" });
+    } catch {
+      try { wrap.scrollIntoView(); } catch {}
+    }
+  }
+  return true;
+}
+
+function requestFocusDailyDeeds() {
+  worshipRenderState.anytimeShelfOpen = true;
+  pendingFocusDailyDeeds = true;
+  focusDailyDeedsShelfIfReady();
+}
+
+function consumeDailyDeedsFocusTriggers() {
+  if (typeof window !== "undefined" && window.location) {
+    try {
+      const params = new URLSearchParams(window.location.search || "");
+      if (params.get("focus") === "daily-deeds") {
+        params.delete("focus");
+        const nextSearch = params.toString();
+        const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash || ""}`;
+        window.history?.replaceState?.(null, "", cleanUrl);
+        requestFocusDailyDeeds();
+      }
+    } catch {}
+  }
+  if (
+    !dailyDeedsFocusBound &&
+    typeof navigator !== "undefined" &&
+    "serviceWorker" in navigator &&
+    typeof navigator.serviceWorker?.addEventListener === "function"
+  ) {
+    dailyDeedsFocusBound = true;
+    navigator.serviceWorker.addEventListener("message", e => {
+      if (e?.data?.type === "FOCUS_DAILY_DEEDS") {
+        requestFocusDailyDeeds();
+      }
+    });
+  }
+}
 
 function isTwoColumnLayout() {
   if (typeof window === "undefined") return false;
@@ -1283,6 +1339,9 @@ function renderDailyUntimedSidebar(anytimeDeeds) {
     wrap.appendChild(shelf);
   }
   wrap.hidden = false;
+  if (!isLoadingShell && pendingFocusDailyDeeds) {
+    focusDailyDeedsShelfIfReady();
+  }
 }
 
 function computeNextSectionBoundaryMs(nowMs, coreStations, groupedMafatih) {
@@ -2006,6 +2065,7 @@ bootPage({
   parallelIpGeo: true,
   catalogNeeds: { index: true, schedule: true, buckets: true },
   onBeforeRender(bootCtx) {
+    consumeDailyDeedsFocusTriggers();
     armWorshipBootBarrier(bootCtx);
   },
   onRender() {

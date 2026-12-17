@@ -13,10 +13,10 @@ const REQUIRED_WUDU_PRACTICE_IDS = [
 // Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, or overview of Istikharah types)
 const RAKAH_MENTION_ONLY_IDS = new Set([239, 266, 348, 379, 665]);
 
-// Wave 8, Wave 10 & Wave 14 audited classification regression locks
-const AUDITED_PRACTICE_IDS = [211, 226, 248, 269, 419, 420, 427, 429, 445, 466, 468, 671, 683, 702];
+// Wave 8, Wave 10, Wave 14 & Wave 18 audited classification regression locks
+const AUDITED_PRACTICE_IDS = [95, 211, 226, 248, 269, 282, 419, 420, 427, 429, 445, 466, 468, 671, 683, 702];
 const AUDITED_REFERENCE_NOTE_IDS = [
-  95, 221, 233, 282, 290, 310, 327, 332, 333, 334, 337, 340,
+  221, 233, 290, 310, 327, 332, 333, 334, 337, 340,
   341, 346, 348, 379, 409, 411, 494, 679, 690
 ];
 const AUDITED_REFERENCE_NOTE_SET = new Set(AUDITED_REFERENCE_NOTE_IDS);
@@ -43,7 +43,20 @@ const TITLE_TOPIC_GUARDS = [
   { titleRe: /^صلاة\s+/, bodyRe: /(?:صلاة|ركع|الفاتحة|التشهد|التسليم|القنوت|السجود|الركوع|التكبير)/, label: "صلاة" },
   { titleRe: /العقيقة|عقيقة/, bodyRe: /(?:العقيقة|عقيقة|المولود|الذبح|الشاة)/, label: "عقيقة" },
   { titleRe: /الجنازة|جنازة/, bodyRe: /(?:الجنازة|جنازة|الميت|القبر|السرير|تشييع|الموت|القبور)/, label: "جنازة" },
-  { titleRe: /اللحية|لحية/, bodyRe: /(?:اللحية|لحية|الشارب|حلق)/, label: "لحية" }
+  { titleRe: /اللحية|لحية/, bodyRe: /(?:اللحية|لحية|الشارب|حلق)/, label: "لحية" },
+  { titleRe: /المساجد|مساجد/, bodyRe: /(?:مسجد|المساجد|المسجد)/, label: "مساجد" },
+  { titleRe: /سورة\s+/, bodyRe: /(?:سورة|القرآن|تلاوة|الآيات|تبارك|القدر|التوحيد|الفاتحة)/, label: "سورة" },
+  { titleRe: /^خبر\s+/, bodyRe: /(?:خبر|روي|نزل|جبرئيل|النبي|رسول\s+الله|الإمام)/, label: "خبر" }
+];
+
+// Procedural ritual markers required for active أعمال ومناسك practice entries
+const SEASONAL_AMAL_PROCEDURAL_RE = /(?:غسل|يغتسل|وضوء|يتوضأ|صلاة|يصلي|ركع|زيارة|يزور|سورة|صيام|يصوم|يستحب|يقرأ|يكبر|سجدة|تسبيح|تصدق|صدقة|اعتكاف)/;
+
+// Explicit multi-rak'ah post-ziyarah prescriptions (>2 rak'ahs) that must not be contradicted by ركعتي الزيارة
+const ZIYARAH_EXPLICIT_MULTI_RAKAH_SPECS = [
+  { label: "ست ركعات", textRe: /(?:فتصلي|فيصلي|يصلي|صلاة)\s+ست\s+ركعات/, guideRe: /ست\s+ركعات/ },
+  { label: "أربع ركعات", textRe: /(?:فتصلي|فيصلي|يصلي|صلاة)\s+أربع\s+ركعات/, guideRe: /أربع\s+ركعات/ },
+  { label: "ثماني ركعات", textRe: /(?:فتصلي|فيصلي|يصلي|صلاة)\s+ثماني\s+ركعات/, guideRe: /ثماني\s+ركعات/ }
 ];
 
 // Explicit rak'ah structure keyword required in arabic_text for all صلوات ركعتية entries
@@ -286,6 +299,25 @@ const WAVE17_RESTORED_CHECKS = [
   { id: 693, minLen: 360, opening: "يستحب للمؤمن أن يكتب «بسم الله الرحمن", closing: "فيه البركة ويدفع الله عنه السوء والآفات" }
 ];
 
+// Wave 18: Canonical opening, closing, and minimum-length locks for 12 restored seasonal A'mal entries + IDs 70, 226, 671
+const WAVE18_RESTORED_CHECKS = [
+  { id: 18, minLen: 5600, opening: "ليلة الجمعة ليلة شريفة عظيمة الفضل", closing: "وطاعته كمحمد صلى الله عليه وآله" },
+  { id: 37, minLen: 1550, opening: "وقت عصر يوم الجمعة من أشرف", closing: "ظهورك والفرج فيه للمؤمنين على يدك" },
+  { id: 70, minLen: 700, opening: "روي في خبر جبرئيل عليه السلام", closing: "أعوذ بك أن أذل أو أخزى" },
+  { id: 108, minLen: 1150, opening: "اليوم الأول من شهر رجب يوم", closing: "ولا قوة إلا بالله العلي العظيم" },
+  { id: 112, minLen: 1350, opening: "يوم النصف من شهر رجب يوم", closing: "أن تصلي على محمد وأهل بيته" },
+  { id: 115, minLen: 1100, opening: "ليلة السابع والعشرين من شهر رجب", closing: "ثم اقرأ ما شئت من الدعاء." },
+  { id: 161, minLen: 1100, opening: "ليلة الحادي والعشرين من شهر رمضان", closing: "ولا تفعل بي ما أنا أهله" },
+  { id: 172, minLen: 1350, opening: "من بقية أعمال ليلة الحادي والعشرين", closing: "من شعر وشمر الميزر وطوى فراشه" },
+  { id: 174, minLen: 1400, opening: "آخر ليلة من شهر رمضان ليلة", closing: "ذنوبنا وتقبل منا صلواتنا وصيامنا وقيامنا" },
+  { id: 175, minLen: 900, opening: "اليوم الثلاثون من شهر رمضان هو", closing: "مغفرتك والفوز بالجنة والنجاة من النار" },
+  { id: 178, minLen: 1600, opening: "ليلة عيد الفطر ليلة شريفة لا", closing: "خفت الرد فكن أسير الحزن الطويل" },
+  { id: 204, minLen: 700, opening: "يوم الثالث من جمادى الثانية هو", closing: "المكرمين من أهل السموات وأهل الأرضين" },
+  { id: 210, minLen: 1350, opening: "يوم النيروز يوم مبارك روى فيه", closing: "أحتاج إليه يا ذا الجلال والإكرام" },
+  { id: 226, minLen: 950, opening: "يستحب لزائر المدينة المنورة أن يزور", closing: "أمر الدنيا والآخرة يا أرحم الراحمين" },
+  { id: 671, minLen: 900, opening: "سورة الملك — وهي سورة «تبارك", closing: "في قبري، برحمتك يا أرحم الراحمين»." }
+];
+
 // 38 verified complete canonical texts (including ID 44, Dua Kumayl ID 51, Dua al-Jawshan al-Kabir ID 58,
 // Dua Arafah ID 190, and Ziyarat Ashura ID 263) that carry modern punctuation/diacritic ordering
 // and must be excluded from the editorial-summary fingerprint ratchet.
@@ -483,6 +515,27 @@ export function validateRitualGuides(datasets) {
       // 5f. Wave 11 PR A1: Every صلوات ركعتية entry must include explicit rak'ah structure keywords in arabic_text
       if (item.type === "صلوات ركعتية" && !RAKAH_STRUCTURE_KEYWORD_RE.test(cleanText)) {
         errors.push(`ID ${id} (${item.title}): صلوات ركعتية entry must include explicit rak'ah structure keywords in arabic_text`);
+      }
+
+      // 5g. Wave 18: Every active أعمال ومناسك practice entry must contain procedural ritual markers
+      if (item.type === "أعمال ومناسك" && item.canonical_id === undefined && !SEASONAL_AMAL_PROCEDURAL_RE.test(cleanText)) {
+        errors.push(`ID ${id} (${item.title}): active أعمال ومناسك entry lacks procedural ritual markers in arabic_text`);
+      }
+
+      // 5h. Wave 18: Generalized ziyarah rak'ah parity check against explicit multi-rak'ah counts in arabic_text
+      if (item.type === "زيارات وإذن دخول ووداع") {
+        const cleanPerf = stripArabicDiacritics(perf, { stripTatweel: true });
+        const cleanAfter = stripArabicDiacritics(afterZiyarah, { stripTatweel: true });
+        for (const spec of ZIYARAH_EXPLICIT_MULTI_RAKAH_SPECS) {
+          if (spec.textRe.test(cleanText)) {
+            if (ZIYARAH_RAKAH_PHRASE_RE.test(cleanPerf) || !spec.guideRe.test(cleanPerf)) {
+              errors.push(`ID ${id} (${item.title}): arabic_text prescribes '${spec.label}' but guide.performance does not match (${JSON.stringify(perf)})`);
+            }
+            if (cleanAfter && (ZIYARAH_RAKAH_PHRASE_RE.test(cleanAfter) || !spec.guideRe.test(cleanAfter))) {
+              errors.push(`ID ${id} (${item.title}): arabic_text prescribes '${spec.label}' but after_ziyarah does not match (${JSON.stringify(afterZiyarah)})`);
+            }
+          }
+        }
       }
     }
   }
@@ -778,7 +831,8 @@ export function validateRitualGuides(datasets) {
     ...WAVE14B_RESTORED_CHECKS,
     ...WAVE15_RESTORED_CHECKS,
     ...WAVE16_RESTORED_CHECKS,
-    ...WAVE17_RESTORED_CHECKS
+    ...WAVE17_RESTORED_CHECKS,
+    ...WAVE18_RESTORED_CHECKS
   ]) {
     const item = fullById.get(check.id);
     if (!item) {

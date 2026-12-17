@@ -847,18 +847,18 @@ export function validateTimingWindows(datasets) {
     );
   }
 
-  // Wave 10/14 regression guards: ID 95 reclassified to reference_note (anytime), IDs 419 & 420 post-prayer, ID 577 in-prayer ('during')
+  // Wave 10/14/18 regression guards: ID 95 (Rajab tasbih practice, anytime), IDs 419 & 420 post-prayer, ID 577 in-prayer ('during')
   const item95 = fullById.get("95");
   const ew95 = timing["95"];
   if (
     !item95 ||
-    item95.entry_kind !== "reference_note" ||
+    item95.entry_kind !== "practice" ||
     item95.temporal !== "بدون تاريخ أو وقت محدد" ||
     item95.calendar_rules !== undefined ||
     !ew95 ||
     ew95.recurrence !== "anytime"
   ) {
-    errors.push(`ID 95 (Rajab virtue reference_note): expected reference_note with recurrence='anytime' and no calendar_rules (got kind=${JSON.stringify(item95?.entry_kind)}, ew=${JSON.stringify(ew95)})`);
+    errors.push(`ID 95 (Rajab tasbih practice): expected practice with recurrence='anytime' and no calendar_rules (got kind=${JSON.stringify(item95?.entry_kind)}, ew=${JSON.stringify(ew95)})`);
   }
   for (const postId of ["419", "420"]) {
     const it = fullById.get(postId);

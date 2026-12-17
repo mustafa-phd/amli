@@ -277,8 +277,121 @@ export async function validateExcusedWorshipDays() {
       if (occ) {
         const parenCount = (occ.body.match(/\([^)]*\)/g) || []).length;
         assert(parenCount === 1, `${qId} body must contain exactly 1 parenthetical Hijri date (got ${parenCount}: ${occ.body})`);
+        assert(occ.url === "/?focus=daily-deeds", `${qId} must route to '/?focus=daily-deeds' (got ${JSON.stringify(occ.url)})`);
       }
     }
+
+    // Scenario I2 (v289): Occasion notification routing to /?focus=daily-deeds, SW notificationclick navigation/tab-preference, and times.js expansion
+    const alertSyncSrc = readText("assets/js/alert-sync.js");
+    assert(
+      !alertSyncSrc.includes('"/calendar"') && !alertSyncSrc.includes("'/calendar'"),
+      "assets/js/alert-sync.js must not route Hijri occasion alerts to /calendar"
+    );
+    assert(
+      alertSyncSrc.includes('"/?focus=daily-deeds"'),
+      "assets/js/alert-sync.js must route Hijri occasion alerts to '/?focus=daily-deeds'"
+    );
+
+    const timesSrc = readText("assets/js/pages/times.js");
+    assert(
+      timesSrc.includes('params.get("focus") === "daily-deeds"') &&
+      timesSrc.includes('params.delete("focus")') &&
+      timesSrc.includes("replaceState") &&
+      timesSrc.includes('FOCUS_DAILY_DEEDS'),
+      "assets/js/pages/times.js must handle ?focus=daily-deeds (with replaceState cleanup) and FOCUS_DAILY_DEEDS SW messages"
+    );
+
+    // Simulate sw.js notificationclick across cold launch, warm navigation from /settings, and warm tap preferring / over /tracker
+    const vm = await import("node:vm");
+    const runSwClickScenario = async (mockClients, notifData) => {
+      const openedUrls = [];
+      let clickHandler = null;
+      const sandbox = {
+        URL,
+        Promise,
+        Set,
+        Map,
+        Date,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Array,
+        Object,
+        JSON,
+        console,
+        setTimeout,
+        clearTimeout,
+        self: {
+          location: { href: "https://amli.example/sw.js", origin: "https://amli.example" },
+          addEventListener(type, fn) { if (type === "notificationclick") clickHandler = fn; },
+          clients: {
+            matchAll: async () => mockClients,
+            openWindow: async url => { openedUrls.push(url); return { url }; }
+          },
+          caches: { open: async () => ({ match: async () => null, put: async () => {} }), keys: async () => [], delete: async () => true },
+          registration: { showNotification: async () => {} },
+          skipWaiting: () => {}
+        }
+      };
+      sandbox.globalThis = sandbox;
+      vm.runInNewContext(swSrc, sandbox);
+      assert(typeof clickHandler === "function", "sw.js must register a notificationclick listener");
+      let waitPromise = null;
+      clickHandler({
+        notification: { close() {}, data: notifData },
+        waitUntil(p) { waitPromise = p; }
+      });
+      await waitPromise;
+      return { openedUrls };
+    };
+
+    const occNotifData = { url: "/?focus=daily-deeds", stationId: "hijri_occ_9_19", stationName: "ليلة القدر الأولى", isPreAlert: false, isHijriOccasion: true };
+    // 1. Cold launch: opens /?focus=daily-deeds
+    const coldRes = await runSwClickScenario([], occNotifData);
+    assert(
+      coldRes.openedUrls.length === 1 && coldRes.openedUrls[0] === "https://amli.example/?focus=daily-deeds",
+      `Cold launch occasion tap must open https://amli.example/?focus=daily-deeds (got ${JSON.stringify(coldRes.openedUrls)})`
+    );
+
+    // 2. Warm tap from /settings: navigates existing client to /?focus=daily-deeds and focuses it
+    const settingsActions = [];
+    const settingsClient = {
+      url: "https://amli.example/settings",
+      async navigate(u) { settingsActions.push(`navigate:${u}`); return this; },
+      async focus() { settingsActions.push("focus"); return this; },
+      postMessage(m) { settingsActions.push(`msg:${m?.type}`); }
+    };
+    const warmSettingsRes = await runSwClickScenario([settingsClient], occNotifData);
+    assert(
+      warmSettingsRes.openedUrls.length === 0 &&
+      settingsActions.includes("navigate:https://amli.example/?focus=daily-deeds") &&
+      settingsActions.includes("focus"),
+      `Warm tap from /settings must navigate and focus client (got actions=${JSON.stringify(settingsActions)}, opened=${JSON.stringify(warmSettingsRes.openedUrls)})`
+    );
+
+    // 3. Warm tap with /tracker and / open: prefers / tab and posts FOCUS_DAILY_DEEDS
+    const trackerActions = [];
+    const homeActions = [];
+    const trackerClient = {
+      url: "https://amli.example/tracker",
+      async navigate(u) { trackerActions.push(`navigate:${u}`); return this; },
+      async focus() { trackerActions.push("focus"); return this; },
+      postMessage(m) { trackerActions.push(`msg:${m?.type}`); }
+    };
+    const homeClient = {
+      url: "https://amli.example/",
+      async navigate(u) { homeActions.push(`navigate:${u}`); return this; },
+      async focus() { homeActions.push("focus"); return this; },
+      postMessage(m) { homeActions.push(`msg:${m?.type}`); }
+    };
+    await runSwClickScenario([trackerClient, homeClient], occNotifData);
+    assert(
+      trackerActions.length === 0 &&
+      homeActions.includes("focus") &&
+      homeActions.includes("msg:FOCUS_DAILY_DEEDS"),
+      `Warm tap with /tracker and / open must prefer / and post FOCUS_DAILY_DEEDS (tracker=${JSON.stringify(trackerActions)}, home=${JSON.stringify(homeActions)})`
+    );
 
     // Scenario J (v286): Per-station sunset-anchored excused filtering, in-page next-day fallback parity, SW delivery, and preSig invalidation
     {

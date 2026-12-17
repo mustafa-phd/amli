@@ -50,11 +50,11 @@ const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 // Wave 10 PR A2: +2 generic_umbrella from reclassifying misclassified compiler/book narrators on IDs 179 & 333
 // Wave 11 PR A2: +2 generic_umbrella on ID 328 (unnamed books) and -1 on ID 179 (Prophet attribution) => 480;
 // -8 primary-source practice count from reclassifying 9 descriptive fiqh notes to reference_note => 567
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 467;
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 465;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
 export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
 export const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
-export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 567;
+export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 568;
 
 // Book-context patterns for all 24 non-compiler classical sources in data/sources_catalog.json
 // plus unambiguous author-level attribution patterns used by the prose-to-citation gap validator
@@ -126,7 +126,6 @@ const NOTE_AUTHOR_PATTERNS = [
     label: "الصدوق",
     re: /(?:الشيخ\s+)?الصدوق/,
     uncatalogedBookRe: /(?:الشيخ\s+)?الصدوق\s+في\s+(?:الامالي|كمال\s+الدين|الخصال|التوحيد|معاني\s+الاخبار|علل\s+الشرائع|المقنع|الهدايه)/,
-    practiceOnly: true,
     acceptedIds: ["man_la_yahduruhu_al_faqih", "uyun_akhbar_al_rida", "thawab_al_amal"]
   },
   { label: "ابن قولويه", re: /ابن\s+قولويه/, acceptedIds: ["kamil_al_ziyarat"] },
@@ -141,14 +140,57 @@ const POST_CLASSICAL_REFERENCE_MARKER_RE = /(?:(?:10|11|12|13)\d{2}|الشاه\s
 const SECONDARY_PRIMARY_CLAIM_RE = /(?:المصادر\s+الحديثيه\s+الاوليه|مصادر\s+حديثيه\s+اوليه|المصدر\s+الحديثي\s+الاولي)/;
 const BAQIYAT_BOILERPLATE_MAFATIH_NOTE_RE = /كما\s+أشار\s+إليه\s+التوثيق\s+المرجعي\s+في\s+مفاتيح\s+الجنان/;
 const OPENING_MUSA_AL_KADHIM_RE = /^روي\s+عن\s+(?:ابي\s+الحسن\s+)?(?:الامام\s+)?موسي\s+بن\s+جعفر/;
-const OPENING_ARABIC_EXPLICIT_NARRATOR_RE = /(?:^|[\n،.:])\s*(?:و)?(?:روي|روي\s+بسند\s+معتبر|الماثوره|المنقوله)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي)|امير\s+المومنين|الامام\s+(?:علي\s+بن\s+ابي\s+طالب|الحسن\s+المجتبي|الحسين(?:\s+بن\s+علي)?|الصادق|جعفر(?:\s+بن\s+محمد)?\s+الصادق|الباقر|محمد(?:\s+بن\s+علي)?\s+الباقر|السجاد|علي\s+بن\s+الحسين|زين\s+العابدين|الرضا|علي(?:\s+بن\s+موسي)?\s+الرضا|موسي\s+بن\s+جعفر|الكاظم|موسي\s+الكاظم|(?:محمد\s+)?الجواد|(?:علي\s+)?الهادي|(?:الحسن\s+)?العسكري|(?:محمد\s+)?المهدي))/;
+const OPENING_ARABIC_EXPLICIT_NARRATOR_RE = /(?:^|[\n،.:])\s*(?:و)?(?:روي|روي\s+بسند\s+معتبر|الماثوره|المنقوله|الماثور)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي)|امير\s+المومنين|الامام\s+(?:علي\s+بن\s+ابي\s+طالب|الحسن\s+المجتبي|الحسين(?:\s+بن\s+علي)?|الصادق|جعفر(?:\s+بن\s+محمد)?\s+الصادق|الباقر|محمد(?:\s+بن\s+علي)?\s+الباقر|السجاد|علي\s+بن\s+الحسين|زين\s+العابدين|الرضا|علي(?:\s+بن\s+موسي)?\s+الرضا|موسي\s+بن\s+جعفر|الكاظم|موسي\s+الكاظم|(?:محمد\s+)?الجواد|(?:علي\s+)?الهادي|(?:الحسن\s+)?العسكري|(?:محمد\s+)?المهدي))|دعاء\s+[\u0621-\u064A\s]{0,30}الماثور\s+عن\s+(?:النبي|رسول\s+الله)/;
 const EXPLICIT_SINGLE_NARRATOR_PROBES = [
-  { key: "prophet", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي))/, expectRe: /(?:النبي|رسول\s+الله)/, label: "Prophet (PBUH)" },
+  { key: "prophet", re: /(?:(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)|دعاء\s+[\u0621-\u064A\s]{0,30}الماثور|^دعاء)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي))/, expectRe: /(?:النبي|رسول\s+الله)/, label: "Prophet (PBUH)" },
+  { key: "ali", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:امير\s+المومنين|الامام\s+علي\s+بن\s+ابي\s+طالب)/, expectRe: /(?:امير\s+المومنين|علي\s+بن\s+ابي\s+طالب)/, label: "Imam Ali (AS)" },
+  { key: "fatimah", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:السيده\s+)?(?:فاطمه\s+الزهراء|الزهراء)/, expectRe: /(?:فاطمه|الزهراء)/, label: "Lady Fatimah (AS)" },
+  { key: "hasan", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+الامام\s+الحسن\s+(?:المجتبي|بن\s+علي)/, expectRe: /(?:الحسن\s+المجتبي|الحسن\s+بن\s+علي)/, label: "Imam al-Hasan (AS)" },
+  { key: "husayn", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+الامام\s+الحسين(?:\s+بن\s+علي)?/, expectRe: /(?:الحسين|ابي\s+عبد\s+الله\s+الحسين)/, label: "Imam al-Husayn (AS)" },
+  { key: "sajjad", re: /(?:روي\s+عبد\s+الله\s+بن\s+عطاء\s+انه\s+خرج\s+مع\s+الامام\s+علي\s+بن\s+الحسين|(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+الامام\s+(?:السجاد|زين\s+العابدين|علي\s+بن\s+الحسين))/, expectRe: /(?:السجاد|زين\s+العابدين|علي\s+بن\s+الحسين)/, label: "Imam al-Sajjad (AS)" },
   { key: "baqir", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:الامام\s+)?(?:محمد\s+)?الباقر/, expectRe: /(?:الباقر|محمد\s+بن\s+علي)/, label: "Imam al-Baqir (AS)" },
   { key: "sadiq", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد|بسند\s+معتبر)\s+عن\s+(?:الامام\s+)?(?:جعفر\s+)?الصادق/, expectRe: /(?:الصادق|جعفر)/, label: "Imam al-Sadiq (AS)" },
-  { key: "sajjad", re: /روي\s+عبد\s+الله\s+بن\s+عطاء\s+انه\s+خرج\s+مع\s+الامام\s+علي\s+بن\s+الحسين/, expectRe: /(?:السجاد|زين\s+العابدين|علي\s+بن\s+الحسين)/, label: "Imam al-Sajjad (AS)" },
-  { key: "rida", re: /(?:الماثوره|روي|ورد)\s+عن\s+(?:الامام\s+)?(?:علي\s+)?الرضا/, expectRe: /(?:الرضا|علي\s+بن\s+موسي)/, label: "Imam al-Rida (AS)" }
+  { key: "kadhim", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:الامام\s+)?(?:موسي\s+بن\s+جعفر|موسي\s+الكاظم|الكاظم)/, expectRe: /(?:الكاظم|موسي\s+بن\s+جعفر)/, label: "Imam al-Kadhim (AS)" },
+  { key: "rida", re: /(?:الماثوره|روي|ورد)\s+عن\s+(?:الامام\s+)?(?:علي\s+)?الرضا/, expectRe: /(?:الرضا|علي\s+بن\s+موسي)/, label: "Imam al-Rida (AS)" },
+  { key: "jawad", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+الامام\s+(?:محمد\s+)?الجواد/, expectRe: /(?:الجواد|محمد\s+بن\s+علي\s+الجواد)/, label: "Imam al-Jawad (AS)" },
+  { key: "hadi", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+الامام\s+(?:علي\s+)?الهادي/, expectRe: /(?:الهادي|علي\s+بن\s+محمد\s+الهادي)/, label: "Imam al-Hadi (AS)" },
+  { key: "askari", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+الامام\s+(?:الحسن\s+)?العسكري/, expectRe: /(?:العسكري|الحسن\s+بن\s+علي\s+العسكري)/, label: "Imam al-Askari (AS)" },
+  { key: "mahdi", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:الامام\s+المهدي|صاحب\s+الزمان|مولانا\s+القائم)/, expectRe: /(?:المهدي|صاحب\s+الزمان|الحجه|القائم)/, label: "Imam al-Mahdi (AJ)" }
 ];
+
+// Classical transmitter death years (AH) vs narrated Infallible death years (AH) for chronological بإسناده checks
+const CLASSICAL_TRANSMITTER_DEATH_YEARS = [
+  { label: "محمد بن عثمان العمري", re: /محمد\s+بن\s+عثمان\s+العمري/, deathYear: 305 },
+  { label: "ابن خالويه", re: /ابن\s+خالويه/, deathYear: 370 },
+  { label: "محمد بن علي بن أبي قرة", re: /ابن\s+ابي\s+قره/, deathYear: 380 },
+  { label: "الشيخ الصدوق", re: /(?:الشيخ\s+)?الصدوق/, deathYear: 381 },
+  { label: "الشيخ المفيد", re: /(?:الشيخ\s+)?المفيد/, deathYear: 413 },
+  { label: "الشيخ الطوسي", re: /(?:الشيخ\s+)?الطوسي/, deathYear: 460 },
+  { label: "السيد ابن طاووس", re: /ابن\s+طاووس/, deathYear: 664 }
+];
+const INFALLIBLE_DEATH_YEARS = [
+  { label: "النبي صلى الله عليه وآله", re: /(?:رسول\s+الله|النبي)/, deathYear: 11 },
+  { label: "أمير المؤمنين عليه السلام", re: /(?:امير\s+المومنين|علي\s+بن\s+ابي\s+طالب)/, deathYear: 40 },
+  { label: "الإمام الحسن عليه السلام", re: /الحسن\s+(?:المجتبي|بن\s+علي(?!\s+العسكري))/, deathYear: 50 },
+  { label: "الإمام الحسين عليه السلام", re: /الحسين\s+بن\s+علي|الامام\s+الحسين/, deathYear: 61 },
+  { label: "الإمام السجاد عليه السلام", re: /(?:السجاد|زين\s+العابدين|علي\s+بن\s+الحسين)/, deathYear: 95 },
+  { label: "الإمام الباقر عليه السلام", re: /(?:الباقر|محمد\s+بن\s+علي\s+الباقر)/, deathYear: 114 },
+  { label: "الإمام الصادق عليه السلام", re: /(?:الصادق|جعفر\s+بن\s+محمد)/, deathYear: 148 },
+  { label: "الإمام الكاظم عليه السلام", re: /(?:الكاظم|موسي\s+بن\s+جعفر)/, deathYear: 183 },
+  { label: "الإمام الرضا عليه السلام", re: /(?:الرضا|علي\s+بن\s+موسي)/, deathYear: 203 },
+  { label: "الإمام الجواد عليه السلام", re: /الجواد/, deathYear: 220 },
+  { label: "الإمام الهادي عليه السلام", re: /الهادي/, deathYear: 254 }
+];
+const CHRONOLOGICAL_ISNAD_GAP_YEARS = 50;
+
+// Book-division rules blocking non-existent divisions on specific primary sources
+const SOURCE_FORBIDDEN_DIVISION_RULES = new Map([
+  ["man_la_yahduruhu_al_faqih", [{ re: /كتاب\s+المزار/, expected: "كتاب الحج" }]]
+]);
+
+// Verbatim devotional opening guard for reference_note and biographical/geographical mafatih_only notes
+const DEVOTIONAL_OPENING_FORMULA_RE = /^(?:بسم\s+الله\s+الرحمن\s+الرحيم\s+)?(?:اللهم|الهي|يا\s+[\u0621-\u064A]|سبحان\s+[\u0621-\u064A]|اشهد\s+انك|السلام\s+عليك|السلام\s+على)/;
+const BIOGRAPHICAL_OR_GEO_NOTE_RE = /(?:عرض\s+تاريخي\s+وجغرافي|ترجمه\s+موجزه\s+من\s+تحرير)/;
 
 // Unnamed manuscript / vague book / compiler-only attributions that must not be tagged narrator_specificity: "specific"
 const UNNAMED_MANUSCRIPT_NARRATOR_RE = /(?:بعض\s+(?:النسخ|كتب|المؤلفات|المخطوطات|الأصحاب)|نسخة\s+قديمة|نسخة\s+المنهج|مخطوط(?:ة|ات)?\s+(?:غير|قديمة|مجهول)|مروي\s+في\s+.*نسخة|منقول\s+عن\s+(?:السيد|الشيخ|العلامة)[^،.]+في\s+|مروي\s+في\s+مواعظ|(?:عن\s+)?كتب\s+(?:المزار|الأدعية|الزيارات|الحديث)\s+المعتبرة)/;
@@ -276,8 +318,21 @@ export function validateCitations(datasets) {
     const isDaily = item.temporal === DAILY_TEMPORAL;
     const hasTitleAttribution = hasDirectProphetOrImamTitleAttribution(item.title);
     const hasFadilaAttribution = hasDirectProphetOrImamFadilaAttribution(item.fadila);
-    const openingNorm = normalizeArabicCore((item.arabic_text || "").trim().slice(0, 220));
-    const hasOpeningArabicAttribution = item.entry_kind === "practice" && OPENING_ARABIC_EXPLICIT_NARRATOR_RE.test(openingNorm);
+    const fullArabicNorm = normalizeArabicCore((item.arabic_text || "").trim());
+    const hasOpeningArabicAttribution = item.entry_kind === "practice" && OPENING_ARABIC_EXPLICIT_NARRATOR_RE.test(fullArabicNorm);
+
+    // Devotional-opening guard: verbatim prayer/tasbih/ziyarah openings cannot be reference_note or biographical/geographical mafatih_only notes
+    if (DEVOTIONAL_OPENING_FORMULA_RE.test(fullArabicNorm)) {
+      if (item.entry_kind === "reference_note" && !/وقد\s+وردت\s+الروايات/.test(fullArabicNorm)) {
+        errors.push(`ID ${idStr}: verbatim devotional opening must not be classified as entry_kind='reference_note'`);
+      }
+      for (let ci = 0; ci < byIdCits.length; ci++) {
+        const cNoteNorm = normalizeArabicCore(byIdCits[ci]?.note || "");
+        if (byIdCits[ci]?.source_id === "mafatih_al_jinan" && BIOGRAPHICAL_OR_GEO_NOTE_RE.test(cNoteNorm)) {
+          errors.push(`ID ${idStr} citation[${ci}]: verbatim devotional opening contradicts biographical/geographical mafatih_only note`);
+        }
+      }
+    }
     if (item.entry_kind === "practice") {
       if (item.verification_tier === "umbrella_linked") umbrellaLinkedPracticeCount++;
       if (item.verification_tier === "secondary_linked") secondaryLinkedPracticeCount++;
@@ -474,7 +529,31 @@ export function validateCitations(datasets) {
         );
       }
 
-      // Generalized single-narrator cross-check between fadila / opening arabic_text and citations[].narrator
+      // Generalized book-division check (e.g., block non-existent كتاب المزار on man_la_yahduruhu_al_faqih)
+      const forbiddenDivs = SOURCE_FORBIDDEN_DIVISION_RULES.get(cc.source_id);
+      if (forbiddenDivs) {
+        for (const divRule of forbiddenDivs) {
+          if (divRule.re.test(cc.section || "") || divRule.re.test(cc.volume_page || "")) {
+            errors.push(`ID ${idStr} citation[${i}]: ${cc.source_id} uses non-existent division matching ${divRule.re} (expected ${divRule.expected})`);
+          }
+        }
+      }
+
+      // Generalized chronological isnad check: late classical transmitter directly narrating ('عن') from early Infallible without 'بإسناده'
+      if (typeof cc.narrator === "string" && cc.narrator.includes(" عن ") && !cc.narrator.includes("بإسناده")) {
+        const [lhsRaw, rhsRaw] = cc.narrator.split(/\s+عن\s+/, 2);
+        const lhsNorm = normalizeArabicCore(lhsRaw || "");
+        const rhsNorm = normalizeArabicCore(rhsRaw || "");
+        const tx = CLASSICAL_TRANSMITTER_DEATH_YEARS.find(t => t.re.test(lhsNorm));
+        const im = INFALLIBLE_DEATH_YEARS.find(m => m.re.test(rhsNorm));
+        if (tx && im && tx.deathYear - im.deathYear > CHRONOLOGICAL_ISNAD_GAP_YEARS) {
+          errors.push(
+            `ID ${idStr} citation[${i}]: chronological anachronism — ${tx.label} (d. ${tx.deathYear} AH) directly narrating from ${im.label} (d. ${im.deathYear} AH) requires 'بإسناده'`
+          );
+        }
+      }
+
+      // Generalized single-narrator cross-check across title, fadila, and full arabic_text against citations[].narrator
       if (cc.narrator_specificity === "specific" && typeof cc.narrator === "string") {
         const narrNorm = normalizeArabicCore(cc.narrator);
         const titleNorm = normalizeArabicCore(item.title || "");
@@ -485,7 +564,7 @@ export function validateCitations(datasets) {
           (titleNorm.includes("الحسين") && narrNorm.includes("الحسين"));
         const fadilaMatchedProbes = EXPLICIT_SINGLE_NARRATOR_PROBES.filter(p => p.re.test(fadilaNorm));
         const shouldCheckFadila = !titleMatchesNarrator || fadilaMatchedProbes.length === 1;
-        const probeTexts = [shouldCheckFadila ? fadilaNorm : "", openingNorm].filter(Boolean);
+        const probeTexts = [titleNorm, shouldCheckFadila ? fadilaNorm : "", fullArabicNorm].filter(Boolean);
         for (const pText of probeTexts) {
           const matchedProbes = EXPLICIT_SINGLE_NARRATOR_PROBES.filter(p => p.re.test(pText));
           if (matchedProbes.length === 1 && !matchedProbes[0].expectRe.test(narrNorm)) {
@@ -549,19 +628,12 @@ export function validateCitations(datasets) {
     }
   }
 
-  // Targeted regression locks for ID 427 (Imam Musa al-Kadhim AS), ID 304 (بإسناده for Ibn Abi Qurra),
+  // Targeted regression locks for ID 427 (Imam Musa al-Kadhim AS)
   // and Ziyarat Amin Allah (IDs 232 & 312: Jabir ibn Yazid al-Ju'fi, not Jabir al-Ansari)
+  // (Chronological بإسناده checks for IDs 53, 121, 304 are now enforced generally via CLASSICAL_TRANSMITTER_DEATH_YEARS above)
   const item427 = fullById.get("427");
   if (!item427 || !item427.citations?.[0]?.narrator?.includes("موسى الكاظم")) {
     errors.push(`ID 427: citations[0].narrator must attribute narration to Imam Musa al-Kadhim (AS)`);
-  }
-  const item304 = fullById.get("304");
-  if (
-    !item304 ||
-    !item304.citations?.[0]?.narrator?.includes("بإسناده") ||
-    !item304.citations?.[2]?.narrator?.includes("بإسناده")
-  ) {
-    errors.push(`ID 304 (Dua al-Nudbah): citations[0] and citations[2] must include 'بإسناده' for Muhammad ibn Ali ibn Abi Qurra`);
   }
   for (const aminId of ["232", "312"]) {
     const aminItem = fullById.get(aminId);
