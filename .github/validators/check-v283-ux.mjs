@@ -15,7 +15,17 @@ export function validateV283Ux() {
   const coreAppJs = readText("assets/js/core-app.js");
   const deedModalJs = readText("assets/js/deed-modal.js");
   const searchHelpersJs = readText("assets/js/search-helpers.js");
+  const tasbihModalJs = readText("assets/js/tasbih-modal.js");
+  const stateJs = readText("assets/js/state.js");
   const swJs = readText("sw.js");
+  const htmlPages = [
+    ["index.html", indexHtml],
+    ["calendar.html", readText("calendar.html")],
+    ["library.html", readText("library.html")],
+    ["tracker.html", readText("tracker.html")],
+    ["settings.html", readText("settings.html")],
+    ["aml.html", readText("aml.html")]
+  ];
 
   // 1. Imsakiyah button (#monthlyTimetableBtn): visible 'إمساكية' label on >= 840px, icon-only on < 840px
   const timetableBtnMatch = indexHtml.match(/<button\b[^>]*id="monthlyTimetableBtn"[^>]*>[\s\S]*?<\/button>/);
@@ -67,8 +77,42 @@ export function validateV283Ux() {
   );
   assert(!coreAppJs.includes("getCompletionAriaLabel"), "Dead getCompletionAriaLabel helper must stay removed from core-app.js");
 
-  // 3. Cache bust & size budgets
-  assert(swJs.includes("const CACHE_NAME = 'mafatih-m3-v283';"), "sw.js CACHE_NAME must be 'mafatih-m3-v283'");
+  // 3. Tasbih modal completed-sessions removal & Tasbih FAB count badge removal
+  assert(
+    !tasbihModalJs.includes("جلسات مكتملة") &&
+    !tasbihModalJs.includes("جلسة مكتملة") &&
+    !tasbihModalJs.includes("جلستان مكتملتان"),
+    "assets/js/tasbih-modal.js must not display completed sessions ('جلسات مكتملة') in the Tasbih modal"
+  );
+  assert(
+    tasbihModalJs.includes("dailyTotalPill.textContent = `تسبيح اليوم: ${stats.todayDhikrTotal}`;"),
+    "assets/js/tasbih-modal.js #tasbihDailyTotal must display only 'تسبيح اليوم: <count>' without completed sessions"
+  );
+  assert(
+    !tasbihModalJs.includes("syncTasbihFabBadge") && !tasbihModalJs.includes("tasbihFabBadgeDirty"),
+    "assets/js/tasbih-modal.js must not reference removed syncTasbihFabBadge or tasbihFabBadgeDirty"
+  );
+  assert(
+    !stateJs.includes("syncTasbihFabBadge") && !stateJs.includes("tasbihFabBadge"),
+    "assets/js/state.js must not retain dead syncTasbihFabBadge or #tasbihFabBadge updater"
+  );
+  assert(
+    !baseCss.includes(".tasbih-fab-badge"),
+    "assets/css/base.css must not retain dead .tasbih-fab-badge rules"
+  );
+  for (const [pageName, htmlSrc] of htmlPages) {
+    assert(
+      !htmlSrc.includes("tasbihFabBadge") &&
+      !htmlSrc.includes("tasbihFabCount") &&
+      !htmlSrc.includes("readerTasbihFabCount") &&
+      !htmlSrc.includes("tasbih-fab-badge"),
+      `${pageName} must not render a count badge inside the floating Tasbih button`
+    );
+  }
+
+  // 4. Cache bust & size budgets
+  const swVerMatch = swJs.match(/const CACHE_NAME = 'mafatih-m3-v(\d+)';/);
+  assert(Boolean(swVerMatch) && Number(swVerMatch[1]) >= 283, "sw.js CACHE_NAME must be 'mafatih-m3-v283' or newer");
   const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
   const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
   const baseCssGzBytes = gzipSync(Buffer.from(baseCss, "utf8"), { level: 9 }).length;
@@ -79,7 +123,7 @@ export function validateV283Ux() {
   return {
     name: "v283-ux",
     ok: errors.length === 0,
-    summary: `v283 responsive Imsakiyah button (>=840px label / <840px icon-only) and deep cleanup verified (core-app ${(coreAppBytes / 1024).toFixed(1)}KB, base.css ${(baseCssBytes / 1024).toFixed(1)}KB/${(baseCssGzBytes / 1024).toFixed(1)}KB gz)`,
+    summary: `v283/v284 responsive Imsakiyah button, Tasbih clean FAB & no completed-sessions label, and deep cleanup verified (core-app ${(coreAppBytes / 1024).toFixed(1)}KB, base.css ${(baseCssBytes / 1024).toFixed(1)}KB/${(baseCssGzBytes / 1024).toFixed(1)}KB gz)`,
     errors
   };
 }

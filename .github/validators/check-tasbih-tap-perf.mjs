@@ -86,7 +86,6 @@ function buildMockDom() {
 
   elements.push(
     ["tasbihFab", "button"],
-    ["tasbihFabBadge", "span"],
     ["tasbihModalRoot", "div", { hidden: true }],
     "trackerHistoryGrid",
     ["trackerCurrentStreakVal", "span"],
@@ -208,9 +207,6 @@ export function validateTasbihTapPerf() {
     }
     if (byId.get("tasbihDailyTotal").textContent !== "تسبيح اليوم: 25") {
       errors.push(`Expected daily pill 'تسبيح اليوم: 25', got '${byId.get("tasbihDailyTotal").textContent}'`);
-    }
-    if (byId.get("tasbihFabBadge").textContent !== "25") {
-      errors.push(`Expected FAB badge 25, got ${byId.get("tasbihFabBadge").textContent}`);
     }
     const stage0Num = stagesEl.children[0]?.querySelector(".tasbih-stage-num")?.textContent;
     if (stage0Num !== "25/34") {

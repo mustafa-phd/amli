@@ -1725,7 +1725,6 @@ function flushTasbihStateSave() {
 function loadTasbihState() {
   state.tasbih = normalizeTasbihState(readLocalStorageJson(TASBIH_STATE_KEY, null));
   if (!tasbihStateDirty) tasbihLocalDirtyFields.clear();
-  syncTasbihFabBadge();
 }
 
 function vibrateTasbih(kind) {
@@ -1827,31 +1826,6 @@ function setTasbihFullAreaTap(enabled) {
   return updateTasbihPref("fullAreaTap", enabled, on => {
     announceStatus(on ? "تم تفعيل التسبيح بلمس كامل النافذة" : "تم إيقاف التسبيح بلمس كامل النافذة");
   });
-}
-
-function syncTasbihFabBadge() {
-  const { totalCount } = getTasbihStageInfo(state.tasbih);
-  const count = Math.max(0, totalCount);
-  const fabBadge = $("#tasbihFabBadge");
-  if (fabBadge) {
-    fabBadge.textContent = String(count);
-    fabBadge.hidden = count === 0;
-  }
-  const trackerBadge = $("#trackerTabBadge");
-  if (trackerBadge) {
-    trackerBadge.textContent = "0";
-    trackerBadge.hidden = true;
-  }
-  const fab = $("#tasbihFab");
-  if (fab) {
-    const isTrackerPage =
-      (typeof document !== "undefined" && document.body?.dataset?.page === "tracker") ||
-      state.activeTab === "tracker";
-    const baseLabel = isTrackerPage
-      ? "الانتقال إلى مسبحة الذكر والتسبيح"
-      : "فتح مسبحة الذكر والتسبيح";
-    fab.setAttribute("aria-label", count > 0 ? `${baseLabel} (${count})` : baseLabel);
-  }
 }
 
 function buildTasbihLaunchButtonsHtml(stationId) {
@@ -2199,7 +2173,6 @@ export {
   setTasbihSound,
   setTasbihHaptic,
   setTasbihFullAreaTap,
-  syncTasbihFabBadge,
   buildTasbihLaunchButtonsHtml,
   isSafeObjectKey,
   toPlainObject,

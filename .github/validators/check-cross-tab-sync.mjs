@@ -53,7 +53,6 @@ function createMockDom() {
       "themeMeta",
       "settingsThemeToggle",
       "settingsContrastToggle",
-      "tasbihFabBadge",
       "tasbihFab",
       "trackerTabBadge",
       ["tasbihModalRoot", "div", { hidden: true }],
@@ -175,7 +174,6 @@ export async function validateCrossTabSync() {
     assert(state.worshipHistory[todayKey]?.stations?.subh?.done === true, "Expected worshipHistory.subh to rehydrate");
     assert(state.qadaLedger.counts.subh === 7 && state.qadaLedger.counts.dhuhr === 2, "Expected qadaLedger to rehydrate");
     assert(state.tasbih.count === 15 && state.tasbih.haptic === false, "Expected tasbih state to rehydrate");
-    assert(byId.get("tasbihFabBadge").textContent === "15", `Expected #tasbihFabBadge=15, got ${byId.get("tasbihFabBadge").textContent}`);
     assert(state.readerFontSize === 24 && state.readerSepia === true, "Expected reader prefs to rehydrate");
     assert(state.collections.length === 2 && state.bookmarks.includes(20), "Expected collections & bookmarks to rehydrate");
     assert(state.showShuruq === true && byId.get("toggleShuruq").checked === true, "Expected worship toggle to rehydrate");
