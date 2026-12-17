@@ -9,10 +9,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="./assets/icons/icon-192.png">
 <link rel="apple-touch-icon" href="./assets/icons/icon-192.png">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<script src="./assets/js/theme-boot.js?v=254"></script>
-<link rel="stylesheet" href="./assets/css/base.css?v=254">
-<link rel="stylesheet" href="./assets/css/tracker.css?v=254">
-<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=254">
+<script src="./assets/js/theme-boot.js?v=255"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=255">
+<link rel="stylesheet" href="./assets/css/tracker.css?v=255">
+<link rel="modulepreload" href="./assets/js/pages/tracker.js?v=255">
 <link rel="modulepreload" href="./assets/js/state.js">
 <link rel="modulepreload" href="./assets/js/core-app.js">
 <link rel="modulepreload" href="./assets/js/shared-shell.js">
@@ -65,9 +65,25 @@
               <span class="tracker-stat-val" id="trackerLongestStreakVal">0</span>
               <span class="tracker-stat-lbl">أطول ايام التزام</span>
             </div>
-            <div class="tracker-stat">
+          </div>
+          <div class="tracker-daily-boxes">
+            <div class="tracker-outlined-box tracker-fasting-box" id="trackerFastingBox" role="region" aria-label="صيام الفريضة">
+              <div class="tracker-outlined-copy">
+                <span class="tracker-outlined-title" id="trackerFastingTitle">صيام الفريضة</span>
+                <span class="tracker-outlined-sub" id="trackerFastingSub">لا يوجد صيام واجب اليوم</span>
+              </div>
+              <div class="tracker-fasting-actions" id="trackerFastingActions" hidden>
+                <button type="button" class="btn tonal btn-sm sl tracker-fasting-btn" id="trackerFastingToggleBtn" aria-pressed="false">صمت اليوم</button>
+                <button type="button" class="btn outlined btn-sm sl tracker-fasting-missed-btn" id="trackerFastingMissedBtn" aria-pressed="false">لم أصم</button>
+                <button type="button" class="btn outlined btn-sm sl tracker-fasting-qada-btn" id="trackerFastingQadaBtn" hidden>إضافة للقضاء</button>
+              </div>
+            </div>
+            <div class="tracker-outlined-box tracker-dhikr-box" id="trackerDhikrBox">
+              <div class="tracker-outlined-copy">
+                <span class="tracker-outlined-title">أذكار اليوم</span>
+                <span class="tracker-outlined-sub">إجمالي التسبيح والذكر المسجّل</span>
+              </div>
               <span class="tracker-stat-val" id="trackerTodayDhikrVal">0</span>
-              <span class="tracker-stat-lbl">أذكار اليوم</span>
             </div>
           </div>
           <div class="history-grid" id="trackerHistoryGrid" role="group" aria-label="سجل إتمام الفرائض"></div>
@@ -94,6 +110,23 @@
           <div class="tracker-excused-banner" id="trackerExcusedBanner" role="status" hidden>
             <svg class="ms s18" aria-hidden="true"><use href="#ic-info"/></svg>
             <p class="tracker-excused-banner-text">هذا اليوم مُسجَّل كيوم عذر شرعي؛ السلسلة محفوظة ولا تُضاف فوائت صلاة تلقائياً. تنبيه فقهي: يسقط قضاء الصلوات اليومية في أيام العذر، أما أيام صيام شهر رمضان فتُقضى ويمكنك تسجيلها يدوياً في سجل القضاء أدناه.</p>
+          </div>
+          <div class="tracker-excused-guidance" id="trackerExcusedGuidance" role="region" aria-label="أذكار وأدعية أيام العذر" hidden>
+            <div class="tracker-excused-guidance-head">
+              <h3 class="tracker-excused-guidance-title"><svg class="ms s18" aria-hidden="true"><use href="#ic-menu_book"/></svg>أذكار وأدعية أيام العذر</h3>
+              <button type="button" class="btn tonal btn-sm sl" id="trackerExcusedTasbihBtn">
+                <svg class="ms s16" aria-hidden="true"><use href="#ic-tasbih"/></svg>
+                <span>فتح المسبحة</span>
+              </button>
+            </div>
+            <p class="tracker-excused-guidance-note">يُستحب في أيام العذر الشرعي الوضوء والجلوس في المصلّى عند دخول وقت كل صلاة للاشتغال بالذكر والتسبيح والدعاء بقدر وقت الصلاة.</p>
+            <div class="tracker-excused-links">
+              <a class="tracker-excused-link sl" href="aml.html?id=413">تسبيح الزهراء (ع)</a>
+              <a class="tracker-excused-link sl" href="aml.html?id=419">التسبيحات الأربع</a>
+              <a class="tracker-excused-link sl" href="aml.html?id=50">دعاء الصباح</a>
+              <a class="tracker-excused-link sl" href="aml.html?id=65">دعاء الفرج</a>
+              <a class="tracker-excused-link sl" href="aml.html?id=90">مناجاة الذاكرين</a>
+            </div>
           </div>
           <div class="tracker-prayer-grid" id="trackerObligatoryGrid" role="group" aria-label="الصلوات الخمس الواجبة"></div>
           <div class="tracker-excused-row" id="trackerExcusedPauseRow">
@@ -272,6 +305,6 @@
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/tracker.js?v=254"></script>
+<script type="module" src="./assets/js/pages/tracker.js?v=255"></script>
 </body>
 </html>

@@ -5,11 +5,13 @@ import {
   state,
   coreHooks,
   lazyHooks,
+  HIJRI_MONTHS,
   FIRED_ALERTS_KEY,
   ALERT_CATCHUP_MS,
   formatArCount,
   isAdhanClipMode,
   resolveStationSoundMode,
+  readExcusedPauseActive,
   OBLIGATORY_ALERT_SOUND_KEYS
 } from "./state.js";
 import {
@@ -40,6 +42,93 @@ const NOCTURNAL_ALERT_STATION_IDS = new Set([
 const MORNING_ALERT_STATION_IDS = new Set([
   "fajr", "subh", "imsak", "nafila_fajr", "bayn"
 ]);
+
+const OBLIGATORY_EXCUSED_MUTE_IDS = new Set([
+  "subh", "fajr", "dhuhr", "asr", "maghrib", "isha"
+]);
+
+const MAJOR_HIJRI_OCCASIONS = Object.freeze([
+  Object.freeze({ month: 1, day: 1, phase: "day", name: "رأس السنة الهجرية" }),
+  Object.freeze({ month: 1, day: 10, phase: "day", name: "يوم عاشوراء — شهادة الإمام الحسين عليه السلام" }),
+  Object.freeze({ month: 2, day: 20, phase: "day", name: "أربعينية الإمام الحسين عليه السلام" }),
+  Object.freeze({ month: 3, day: 17, phase: "day", name: "المولد النبوي الشريف ومولد الإمام الصادق عليه السلام" }),
+  Object.freeze({ month: 6, day: 20, phase: "day", name: "ولادة السيدة فاطمة الزهراء عليها السلام" }),
+  Object.freeze({ month: 7, day: 13, phase: "day", name: "ولادة الإمام علي بن أبي طالب عليه السلام" }),
+  Object.freeze({ month: 7, day: 27, phase: "day", name: "يوم المبعث النبوي الشريف" }),
+  Object.freeze({ month: 8, day: 15, phase: "eve", name: "ليلة النصف من شعبان — ولادة الإمام المهدي عجل الله فرجه" }),
+  Object.freeze({ month: 9, day: 1, phase: "eve", name: "حلول شهر رمضان المبارك" }),
+  Object.freeze({ month: 9, day: 19, phase: "eve", name: "ليلة القدر الأولى (ليلة 19 رمضان)" }),
+  Object.freeze({ month: 9, day: 21, phase: "eve", name: "ليلة القدر الثانية وشهادة الإمام علي عليه السلام" }),
+  Object.freeze({ month: 9, day: 23, phase: "eve", name: "ليلة القدر الثالثة (ليلة 23 رمضان)" }),
+  Object.freeze({ month: 10, day: 1, phase: "day", name: "عيد الفطر المبارك" }),
+  Object.freeze({ month: 11, day: 25, phase: "day", name: "يوم دحو الأرض" }),
+  Object.freeze({ month: 12, day: 9, phase: "day", name: "يوم عرفة" }),
+  Object.freeze({ month: 12, day: 10, phase: "day", name: "عيد الأضحى المبارك" }),
+  Object.freeze({ month: 12, day: 18, phase: "day", name: "عيد الغدير الأغر" }),
+  Object.freeze({ month: 12, day: 24, phase: "day", name: "يوم المباهلة" })
+]);
+
+const MAJOR_HIJRI_OCCASION_MAP = new Map(
+  MAJOR_HIJRI_OCCASIONS.map(occ => [`${occ.month}-${occ.day}`, occ])
+);
+
+function isExcusedModeActiveForToday(now) {
+  if (state.excusedPauseActive || readExcusedPauseActive()) return true;
+  const todayKey = typeof coreHooks.getIslamicDayKey === "function"
+    ? coreHooks.getIslamicDayKey(now)
+    : (state.hijri && typeof coreHooks.getHijriDateKey === "function" ? coreHooks.getHijriDateKey(state.hijri) : "");
+  if (!todayKey) return false;
+  if (typeof coreHooks.isWorshipDayExcused === "function") {
+    return Boolean(coreHooks.isWorshipDayExcused(state.worshipHistory, todayKey));
+  }
+  return Boolean(state.worshipHistory && state.worshipHistory[todayKey]?.excused === true);
+}
+
+function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = null) {
+  if (!prefs || prefs.enabled === false || prefs.hijriOccasions !== true) return [];
+  if (!TzDate.isValidDateObj(targetDate)) return [];
+  const pt = dayPtOverride || getBaseTimes(targetDate, undefined, tz)?.pt;
+  if (!pt) return [];
+  const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  const baseDayHijri = computeAutoHijriDate(targetDate, 0, tz);
+  if (!baseDayHijri) return [];
+  const dayHijri = hijriOffset ? addHijriDays(baseDayHijri, hijriOffset) : baseDayHijri;
+  const nextNightHijri = addHijriDays(dayHijri, 1);
+  const out = [];
+
+  const pushOccasion = (occ, hDate, fireTime, isEve) => {
+    if (!occ || !TzDate.isValidDateObj(fireTime)) return;
+    const monthName = HIJRI_MONTHS[(hDate.month || 1) - 1] || "";
+    const dateLabel = `${hDate.day} ${monthName}`.trim();
+    out.push({
+      id: `hijri_occ_${occ.month}_${occ.day}`,
+      isHijriOccasion: true,
+      name: occ.name,
+      title: "مفاتيح الجنان — تذكير بمناسبة هجرية",
+      body: `${occ.name} (${dateLabel}) — اضغط لاستعراض الأعمال المستحبة`,
+      url: "./calendar.html",
+      time: fireTime,
+      dayAnchor: targetDate,
+      ...(isEve && TzDate.isValidDateObj(pt.maghrib) ? { nightStart: pt.maghrib } : {})
+    });
+  };
+
+  const dayOcc = MAJOR_HIJRI_OCCASION_MAP.get(`${dayHijri.month}-${dayHijri.day}`);
+  if (dayOcc && dayOcc.phase === "day") {
+    const anchor = TzDate.isValidDateObj(pt.sunrise)
+      ? new Date(pt.sunrise.getTime() + 30 * 60 * 1000)
+      : (TzDate.isValidDateObj(pt.fajr) ? new Date(pt.fajr.getTime() + 60 * 60 * 1000) : null);
+    pushOccasion(dayOcc, dayHijri, anchor, false);
+  }
+
+  const eveOcc = MAJOR_HIJRI_OCCASION_MAP.get(`${nextNightHijri.month}-${nextNightHijri.day}`);
+  if (eveOcc && eveOcc.phase === "eve" && TzDate.isValidDateObj(pt.maghrib)) {
+    const eveTime = new Date(pt.maghrib.getTime() + 15 * 60 * 1000);
+    pushOccasion(eveOcc, nextNightHijri, eveTime, true);
+  }
+
+  return out;
+}
 
 function getBaseAlertStationId(st) {
   if (!st || typeof st !== "object") return "";
@@ -87,17 +176,18 @@ const alertStationsCache = {
 
 function serializeAlertPrefsForCache(prefs) {
   if (!prefs || typeof prefs !== "object") return "none";
-  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.extraStations ? 1 : 0}`;
+  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.extraStations ? 1 : 0}${prefs.hijriOccasions ? 1 : 0}`;
 }
 
 function formatPreAlertBody(st, targetFmt) {
   return `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`;
 }
 
-function collectAlertStationsFromList(stations, specials, prefs) {
+function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted = false } = {}) {
   const byId = new Map();
   (stations || []).forEach(st => {
     if (!st || !st.id || !TzDate.isValidDateObj(st.time)) return;
+    if (excusedMuted && OBLIGATORY_EXCUSED_MUTE_IDS.has(st.id)) return;
     const prefKey = getStationAlertPrefKey(st.id);
     if (!prefKey || !prefs[prefKey]) return;
     if (!byId.has(st.id)) byId.set(st.id, st);
@@ -114,7 +204,7 @@ function collectAlertStationsFromList(stations, specials, prefs) {
   const preMins = Number(prefs.preAlertMinutes) || 0;
   if (preMins > 0) {
     baseStations.forEach(st => {
-      if (!st || !st.id || EXTRA_ALERT_STATION_IDS.has(st.id)) return;
+      if (!st || !st.id || EXTRA_ALERT_STATION_IDS.has(st.id) || st.isHijriOccasion) return;
       if (!TzDate.isValidDateObj(st.time)) return;
       result.push({
         id: `${st.id}-pre-${preMins}`,
@@ -192,8 +282,10 @@ function getAlertSpecialStations(now) {
 function buildAlertStations(now, stations, alertPrefsOverride) {
   const prefs = getEffectiveAlertPrefs(alertPrefsOverride);
   if (prefs.enabled === false) return [];
+  const excusedMuted = isExcusedModeActiveForToday(now);
   const specials = getAlertSpecialStations(now);
-  const cacheKey = `${worshipCache.key || ""}|${worshipCache.revision || 0}|${serializeAlertPrefsForCache(prefs)}`;
+  const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  const cacheKey = `${worshipCache.key || ""}|${worshipCache.revision || 0}|${hijriOffset}|${excusedMuted ? 1 : 0}|${serializeAlertPrefsForCache(prefs)}`;
   if (
     alertStationsCache.key === cacheKey &&
     alertStationsCache.stationsRef === stations &&
@@ -202,7 +294,12 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     return alertStationsCache.result;
   }
 
-  const result = collectAlertStationsFromList(stations, specials, prefs);
+  const result = collectAlertStationsFromList(stations, specials, prefs, { excusedMuted });
+  if (prefs.hijriOccasions === true) {
+    const tz = getActiveTimeZone();
+    const occAlerts = buildHijriOccasionAlertsForDate(now, prefs, tz);
+    if (occAlerts.length) result.push(...occAlerts);
+  }
   result.sort((a, b) => a.time.getTime() - b.time.getTime());
   alertStationsCache.key = cacheKey;
   alertStationsCache.stationsRef = stations;
@@ -211,7 +308,7 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   return result;
 }
 
-function buildCivilDayAlertStations(targetDate, prefs, tz) {
+function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = false } = {}) {
   if (!prefs || prefs.enabled === false) return [];
   const dayBase = getBaseTimes(targetDate, undefined, tz);
   if (!dayBase || !dayBase.pt || !dayBase.sunnah) return [];
@@ -234,14 +331,20 @@ function buildCivilDayAlertStations(targetDate, prefs, tz) {
     isRamadan: Boolean(targetNightHijri && targetNightHijri.month === 9)
   });
   const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
-  return collectAlertStationsFromList(dayCore, daySpecials, prefs);
+  const collected = collectAlertStationsFromList(dayCore, daySpecials, prefs, { excusedMuted });
+  if (prefs.hijriOccasions === true) {
+    const occAlerts = buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayBase.pt);
+    if (occAlerts.length) collected.push(...occAlerts);
+  }
+  return collected;
 }
 
 function buildNextDayAlertStations(now, prefs) {
   if (!prefs || prefs.enabled === false) return [];
   const tz = getActiveTimeZone();
   const nextDay = TzDate.shiftCalendarDate(now, 1, tz);
-  return buildCivilDayAlertStations(nextDay, prefs, tz);
+  const excusedPause = Boolean(state.excusedPauseActive || readExcusedPauseActive());
+  return buildCivilDayAlertStations(nextDay, prefs, tz, { excusedMuted: excusedPause });
 }
 
 function buildPreFajrSameDayAlertStations(now, prefs, tz) {
@@ -250,7 +353,7 @@ function buildPreFajrSameDayAlertStations(now, prefs, tz) {
   if (!todayBase || !todayBase.pt || !TzDate.isValidDateObj(todayBase.pt.fajr)) return [];
   const isBeforePrevSunset = TzDate.isValidDateObj(todayBase.prevSunset) && now < todayBase.prevSunset;
   if (isBeforePrevSunset || now >= todayBase.pt.fajr) return [];
-  return buildCivilDayAlertStations(now, prefs, tz);
+  return buildCivilDayAlertStations(now, prefs, tz, { excusedMuted: isExcusedModeActiveForToday(now) });
 }
 
 function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
@@ -258,11 +361,13 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const dayKey = TzDate.getCivilDateKey(now, timezone);
   const validDayKeySet = new Set(getValidFiredAlertDayKeys(dayKey));
   const prefs = getEffectiveAlertPrefs();
+  const excusedMuted = isExcusedModeActiveForToday(now);
   const currentAlerts = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
-  const sameDayAlerts = (prefs.enabled !== false && currentAlerts.length > 0)
+  const shouldIncludeUpcoming = prefs.enabled !== false && (currentAlerts.length > 0 || excusedMuted || prefs.hijriOccasions === true);
+  const sameDayAlerts = shouldIncludeUpcoming
     ? buildPreFajrSameDayAlertStations(now, prefs, timezone)
     : [];
-  const nextDayAlerts = (prefs.enabled !== false && currentAlerts.length > 0) ? buildNextDayAlertStations(now, prefs) : [];
+  const nextDayAlerts = shouldIncludeUpcoming ? buildNextDayAlertStations(now, prefs) : [];
   const combinedAlerts = (sameDayAlerts.length || nextDayAlerts.length)
     ? [...currentAlerts, ...sameDayAlerts, ...nextDayAlerts]
     : currentAlerts;
@@ -289,6 +394,18 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         formattedTime: targetFmt,
         tag
       });
+    } else if (st.isHijriOccasion) {
+      items.push({
+        id: st.id,
+        isHijriOccasion: true,
+        name: st.name,
+        title: st.title || "مفاتيح الجنان — تذكير بمناسبة هجرية",
+        body: st.body || st.name,
+        url: st.url || "./calendar.html",
+        timeMs: st.time.getTime(),
+        formattedTime: fmtTime(st.time),
+        tag
+      });
     } else {
       items.push({
         id: st.id,
@@ -305,6 +422,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
     validDayKeys: Array.from(validDayKeySet),
     timezone,
     preAlertMinutes: prefs.preAlertMinutes,
+    excusedMuted,
     catchupMs: ALERT_CATCHUP_MS,
     updatedAt: now.getTime(),
     stations: items
@@ -349,8 +467,9 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
   const dayKey = TzDate.getCivilDateKey(now, timezone);
   const prefs = getEffectiveAlertPrefs();
   const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  const excusedMuted = isExcusedModeActiveForToday(now);
   const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
-  const preSig = `${dayKey}|${timezone}|${hijriOffset}|${prefs.preAlertMinutes || 0}|${alertStations.map(st => {
+  const preSig = `${dayKey}|${timezone}|${hijriOffset}|${excusedMuted ? 1 : 0}|${prefs.hijriOccasions ? 1 : 0}|${prefs.preAlertMinutes || 0}|${alertStations.map(st => {
     const t = st && st.time && typeof st.time.getTime === "function" ? st.time.getTime() : NaN;
     return `${st.id}:${t}:${st.name}:${st.isPreAlert ? 1 : 0}`;
   }).join(",")}`;
@@ -579,6 +698,13 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
           body: formatPreAlertBody(st, targetFmt),
           data: { url: "./index.html", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
         });
+      } else if (st.isHijriOccasion) {
+        firedMainStations.push(st);
+        showPrayerNotification(st.title || "مفاتيح الجنان — تذكير بمناسبة هجرية", {
+          ...baseNotifOpts,
+          body: st.body || st.name,
+          data: { url: st.url || "./calendar.html", stationId: st.id, stationName: st.name, isPreAlert: false, isHijriOccasion: true }
+        });
       } else {
         firedMainStations.push(st);
         const clickUrl = OBLIGATORY_CLICK_ADHAN_SET.has(st.id)
@@ -642,6 +768,9 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  MAJOR_HIJRI_OCCASIONS,
+  isExcusedModeActiveForToday,
+  buildHijriOccasionAlertsForDate,
   scheduleNextStationAlert,
   checkStationNotifications,
   runForegroundAlertCycle,
