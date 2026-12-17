@@ -52,6 +52,12 @@ export function validateCacheBust() {
     Boolean(offlineDetailMatch) && Number(offlineDetailMatch[1]) === detailCacheVer,
     `assets/js/offline-details.js DETAIL_CACHE_NAME (mafatih-details-v${offlineDetailMatch ? offlineDetailMatch[1] : "none"}) must match sw.js (mafatih-details-v${detailCacheVer})`
   );
+  const stateJs = readText("assets/js/state.js");
+  const stateDetailMatch = stateJs.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]mafatih-details-v(\d+)['"]/);
+  assert(
+    Boolean(stateDetailMatch) && Number(stateDetailMatch[1]) === detailCacheVer,
+    `assets/js/state.js DETAIL_CACHE_NAME (mafatih-details-v${stateDetailMatch ? stateDetailMatch[1] : "none"}) must match sw.js (mafatih-details-v${detailCacheVer})`
+  );
   assert(
     swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"),
     "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"

@@ -558,7 +558,6 @@ export function buildDetailChunks(fullItems) {
     if (item.after_ziyarah !== undefined) detail.after_ziyarah = item.after_ziyarah;
     detail.book = item.book ?? "";
     detail.part = item.part ?? "";
-    detail.citations = item.citations ?? [];
     if (item.primary_source_note !== undefined) {
       detail.primary_source_note = item.primary_source_note;
     }
@@ -581,7 +580,7 @@ export function buildDeedBundles(fullItems, detailChunks) {
         metaRecord[field] = fullItem[field];
       }
     }
-    const merged = { ...metaRecord, ...detail };
+    const merged = { ...metaRecord, ...detail, citations: fullItem.citations ?? [] };
     if (metaRecord.execution_window !== undefined) {
       merged.execution_window = metaRecord.execution_window;
     }

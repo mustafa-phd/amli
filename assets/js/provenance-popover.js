@@ -1,7 +1,7 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, and source popover builders (extracted from core-app.js)
 
-import { $, state, ic, coreHooks, lazyHooks, isAbortErr, runAbortablePool, getCitationChunkManifestKey, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
+import { $, state, ic, coreHooks, lazyHooks, DETAIL_CACHE_NAME, isAbortErr, runAbortablePool, getCitationChunkManifestKey, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
 
 function formatCitationVolumePage(citation) {
   if (!citation || typeof citation !== "object") return "";
@@ -549,47 +549,128 @@ async function ensureSourcesCatalogLoaded(options = {}) {
   return req;
 }
 
+function hasDetailCachesApi() {
+  return typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
+}
+
+async function matchCitationInDetailCache(relUrl) {
+  if (!hasDetailCachesApi()) return null;
+  try {
+    const hasCache = typeof caches.has === "function" ? await caches.has(DETAIL_CACHE_NAME) : true;
+    if (!hasCache) return null;
+    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const res = await cache.match(relUrl);
+    return res && res.ok ? res : null;
+  } catch {
+    return null;
+  }
+}
+
+async function putCitationInDetailCache(relUrl, res) {
+  if (!res || !res.ok || !hasDetailCachesApi()) return false;
+  try {
+    const cache = await caches.open(DETAIL_CACHE_NAME);
+    await cache.put(relUrl, res.clone());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function storeParsedCitationChunk(bucket, chunkKey, parsed) {
+  if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  citationChunkCache.set(bucket, parsed);
+  if (!state.citationsById || typeof state.citationsById !== "object") {
+    state.citationsById = {};
+  }
+  Object.assign(state.citationsById, parsed);
+  if (typeof coreHooks.recordManifestFileHash === "function") {
+    coreHooks.recordManifestFileHash(chunkKey);
+  }
+  return parsed;
+}
+
 async function loadCitationChunk(bucket, options = {}) {
   if (!Number.isInteger(bucket) || bucket < 0) return null;
   const chunkKey = getCitationChunkManifestKey(bucket);
   const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkKey);
   const forceRefresh = Boolean((options && options.forceRefresh) || stale);
-  if (!forceRefresh && citationChunkCache.has(bucket)) {
+  const cacheOnly = Boolean(options && options.cacheOnly);
+  if (!forceRefresh && !cacheOnly && citationChunkCache.has(bucket)) {
     return citationChunkCache.get(bucket);
   }
   const signal = options && options.signal;
-  const existing = citationChunkInflight.get(bucket);
+  const existing = !cacheOnly ? citationChunkInflight.get(bucket) : null;
   if (existing && !signal && (!forceRefresh || existing.forceRefresh)) {
     return existing.promise;
   }
-  const promise = fetchProvJson(`./data/citations/chunk_${bucket}.json`, { forceRefresh, signal })
-    .then(res => (res && res.ok ? res.json() : null))
-    .then(parsed => {
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        citationChunkCache.set(bucket, parsed);
-        if (!state.citationsById || typeof state.citationsById !== "object") {
-          state.citationsById = {};
+  const relUrl = `./data/citations/chunk_${bucket}.json`;
+  const promise = (async () => {
+    if (!forceRefresh) {
+      const cachedRes = await matchCitationInDetailCache(relUrl);
+      if (cachedRes) {
+        if (cacheOnly) {
+          if (typeof coreHooks.recordManifestFileHash === "function") {
+            coreHooks.recordManifestFileHash(chunkKey);
+          }
+          return true;
         }
-        Object.assign(state.citationsById, parsed);
-        if (typeof coreHooks.recordManifestFileHash === "function") {
-          coreHooks.recordManifestFileHash(chunkKey);
-        }
-        return parsed;
+        try {
+          const parsedCached = await cachedRes.json();
+          const stored = storeParsedCitationChunk(bucket, chunkKey, parsedCached);
+          if (stored) return stored;
+        } catch {}
       }
-      return null;
-    })
-    .catch(err => {
+    }
+    try {
+      const res = await fetchProvJson(relUrl, { forceRefresh, signal });
+      if (!res || !res.ok) {
+        if (forceRefresh && !cacheOnly) {
+          const fallbackRes = await matchCitationInDetailCache(relUrl);
+          if (fallbackRes) {
+            try {
+              const parsedFallback = await fallbackRes.json();
+              const stored = storeParsedCitationChunk(bucket, chunkKey, parsedFallback);
+              if (stored) return stored;
+            } catch {}
+          }
+        }
+        return null;
+      }
+      const cachePutPromise = putCitationInDetailCache(relUrl, res);
+      if (cacheOnly) {
+        const storedInCache = await cachePutPromise;
+        if (storedInCache) {
+          if (typeof coreHooks.recordManifestFileHash === "function") {
+            coreHooks.recordManifestFileHash(chunkKey);
+          }
+          return true;
+        }
+      }
+      const parsed = await res.json();
+      return storeParsedCitationChunk(bucket, chunkKey, parsed);
+    } catch (err) {
       if (isAbortErr(err, signal)) {
         throw err;
       }
-      return null;
-    })
-    .finally(() => {
-      if (citationChunkInflight.get(bucket)?.promise === promise) {
-        citationChunkInflight.delete(bucket);
+      if (forceRefresh && !cacheOnly) {
+        const fallbackRes = await matchCitationInDetailCache(relUrl);
+        if (fallbackRes) {
+          try {
+            const parsedFallback = await fallbackRes.json();
+            const stored = storeParsedCitationChunk(bucket, chunkKey, parsedFallback);
+            if (stored) return stored;
+          } catch {}
+        }
       }
-    });
-  if (!signal) citationChunkInflight.set(bucket, { promise, forceRefresh });
+      return null;
+    }
+  })().finally(() => {
+    if (!cacheOnly && citationChunkInflight.get(bucket)?.promise === promise) {
+      citationChunkInflight.delete(bucket);
+    }
+  });
+  if (!signal && !cacheOnly) citationChunkInflight.set(bucket, { promise, forceRefresh });
   return promise;
 }
 
@@ -635,9 +716,10 @@ function refreshActiveProvenanceSection() {
 
 async function ensureCitationsLoaded(options = {}) {
   const loadAll = Boolean(options && typeof options === "object" && options.all === true);
+  const cacheOnly = Boolean(options && typeof options === "object" && options.cacheOnly === true);
   const signal = options && typeof options === "object" ? options.signal : undefined;
   if (loadAll) {
-    const rawBuckets = options && Array.isArray(options.buckets) && options.buckets.length > 0
+    const rawBuckets = options && Array.isArray(options.buckets)
       ? options.buckets
       : Array.from({ length: 15 }, (_, i) => i);
     const buckets = Array.from(new Set(rawBuckets.filter(b => Number.isInteger(b) && b >= 0)));
@@ -653,7 +735,7 @@ async function ensureCitationsLoaded(options = {}) {
       sourcesPromise,
       runAbortablePool(buckets, async b => {
         try {
-          const parsed = await loadCitationChunk(b, { signal });
+          const parsed = await loadCitationChunk(b, { signal, cacheOnly });
           if (!parsed) failedBuckets.push(b);
         } catch (err) {
           if (isAbortErr(err, signal)) throw err;
@@ -664,9 +746,11 @@ async function ensureCitationsLoaded(options = {}) {
     if (poolRes.aborted) aborted = true;
     const sourcesLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0);
     const complete = !aborted && sourcesLoaded && failedBuckets.length === 0;
-    state.citationsLoaded = complete;
-    if (sourcesLoaded && (state.citationsById || complete)) {
-      refreshActiveProvenanceSection();
+    if (!cacheOnly) {
+      state.citationsLoaded = complete;
+      if (sourcesLoaded && (state.citationsById || complete)) {
+        refreshActiveProvenanceSection();
+      }
     }
     return buildCitationsLoadResult({ complete, sourcesLoaded, failedBuckets, aborted });
   }
