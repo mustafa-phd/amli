@@ -4,6 +4,7 @@
  *  2. Shared bound stepper focus handoff (syncBoundStepperFocus) and stateful reader visibility refresh (refreshActiveReaderOnVisible) (SC 2.4.3).
  *  3. Centralized disclosure ARIA sync (syncDisclosureTrigger), static generic-div aria-label check, and dangling static aria-controls check (SC 4.1.2).
  *  4. Accessible loading status, completion announcement, and error retry on deferred sources accordion (SC 4.1.3).
+ *  5. Static and dynamic Label-in-Name parity across interactive controls on all 6 pages (SC 2.5.3 / F96).
  */
 import { runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
 
@@ -54,6 +55,41 @@ function findDanglingStaticAriaControls(html, file) {
   return violations;
 }
 
+function normalizeLabelText(text) {
+  return String(text || "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function findStaticLabelInNameViolations(html, file) {
+  const violations = [];
+  const controlRe = /<(button|a)\b([^>]*)>([\s\S]*?)<\/\1>/gi;
+  let m;
+  while ((m = controlRe.exec(html)) !== null) {
+    const tag = m[1].toLowerCase();
+    const attrs = m[2];
+    const ariaMatch = attrs.match(/\baria-label\s*=\s*["']([^"']+)["']/i);
+    if (!ariaMatch) continue;
+    const ariaLabel = normalizeLabelText(ariaMatch[1]);
+    const visibleText = normalizeLabelText(
+      m[3]
+        .replace(/<svg\b[\s\S]*?<\/svg>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+    );
+    // Skip icon-only or pure-symbol controls (e.g. +, −) per WCAG 2.2 SC 2.5.3 Note 1
+    if (!visibleText || !/[\p{L}\p{N}]/u.test(visibleText)) continue;
+    if (!ariaLabel.includes(visibleText)) {
+      const idMatch = attrs.match(/\bid\s*=\s*["']([^"']+)["']/i);
+      const target = idMatch ? `#${idMatch[1]}` : `<${tag}>`;
+      violations.push(
+        `${file}: ${target} aria-label ("${ariaLabel}") omits visible label ("${visibleText}") [WCAG 2.2 SC 2.5.3]`
+      );
+    }
+  }
+  return violations;
+}
+
 export function validateWcagA11yV245() {
   const { errors, assert } = createAssert();
 
@@ -68,6 +104,7 @@ export function validateWcagA11yV245() {
   const trackerJs = readText("assets/js/tracker-tasbih.js");
   const readerJs = readText("assets/js/reader.js");
   const amlJs = readText("assets/js/pages/aml.js");
+  const settingsJs = readText("assets/js/pages/settings.js");
 
   // 1. Forced-colors state tokens and rules in base.css (SC 1.4.11)
   const fcMatch = baseCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/);
@@ -142,6 +179,7 @@ export function validateWcagA11yV245() {
     const html = readText(page);
     for (const v of findGenericDivAriaLabels(html, page)) errors.push(v);
     for (const v of findDanglingStaticAriaControls(html, page)) errors.push(v);
+    for (const v of findStaticLabelInNameViolations(html, page)) errors.push(v);
     assert(
       !html.includes('id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-expanded="false"'),
       `${page} must not hardcode aria-expanded/aria-controls on #notifBtn`
@@ -195,11 +233,43 @@ export function validateWcagA11yV245() {
     "assets/css/aml.css must style .reader-sources-body .prov-box .dlg-state"
   );
 
+  // 5. Label-in-Name static & dynamic parity (SC 2.5.3 / F96)
+  const amlHtml = readText("aml.html");
+  assert(
+    /id="settingsBtn"[^>]*aria-label="الإعدادات،\s*العودة إلى أوقات"/.test(settingsHtml),
+    "settings.html #settingsBtn static aria-label must start with visible label 'الإعدادات'"
+  );
+  assert(
+    settingsJs.includes("const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;") &&
+    settingsJs.includes('applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);') &&
+    settingsJs.includes('applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);'),
+    "assets/js/pages/settings.js syncSettingsReturnLinks must keep 'الإعدادات، العودة إلى ...' on #settingsBtn and returnLabel on #settingsReturnBtn"
+  );
+  assert(
+    /id="readerGuideBtn"[^>]*aria-label="الإرشادات،\s*التحضير والأداء"/.test(amlHtml),
+    "aml.html #readerGuideBtn static aria-label must start with visible label 'الإرشادات'"
+  );
+  assert(
+    readerJs.includes('const guideBtnAriaLabel = "الإرشادات، التحضير والأداء";') &&
+    readerJs.includes('guideBtn.setAttribute("aria-label", guideBtnAriaLabel);'),
+    "assets/js/reader.js must set #readerGuideBtn aria-label starting with 'الإرشادات'"
+  );
+  assert(
+    /id="trackerFastingBox"[^>]*aria-label="0 صيام،\s*اضغط لتسجيل صيام هذا اليوم"/.test(trackerHtml),
+    "tracker.html #trackerFastingBox static aria-label must start with '0 صيام'"
+  );
+  assert(
+    trackerJs.includes("`${fastedCount} صيام، يوم عذر شرعي`") &&
+    trackerJs.includes("`${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`") &&
+    trackerJs.includes("`${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`"),
+    "assets/js/tracker-tasbih.js renderTrackerFastingBox must start aria-label with `${fastedCount} صيام` across all three states"
+  );
+
   return {
     name: "wcag-a11y-v245",
     ok: errors.length === 0,
     errors,
-    summary: `WCAG 2.2 v245 verified across ${scannedHtml} HTML pages & ${jsFiles.length} JS modules (forced-colors SC 1.4.11, stepper/reader focus SC 2.4.3, disclosure ARIA & 0 generic-div/dangling-controls SC 4.1.2, sources loading/retry SC 4.1.3)`
+    summary: `WCAG 2.2 v245 verified across ${scannedHtml} HTML pages & ${jsFiles.length} JS modules (forced-colors SC 1.4.11, stepper/reader focus SC 2.4.3, Label-in-Name SC 2.5.3, disclosure ARIA & 0 generic-div/dangling-controls SC 4.1.2, sources loading/retry SC 4.1.3)`
   };
 }
 

@@ -897,10 +897,10 @@ function renderTrackerFastingBox(dateCtx, now) {
     box.setAttribute(
       "aria-label",
       dayExcused
-        ? `صيام: ${fastedCount} — يوم عذر شرعي`
+        ? `${fastedCount} صيام، يوم عذر شرعي`
         : (isFasted
-          ? `صيام: ${fastedCount} — تم تسجيل صيام هذا اليوم، اضغط للإلغاء`
-          : `صيام: ${fastedCount} — اضغط لتسجيل صيام هذا اليوم`)
+          ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`
+          : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`)
     );
     box.onclick = () => {
       if (dayExcused) {

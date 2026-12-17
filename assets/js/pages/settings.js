@@ -269,15 +269,16 @@ function syncSettingsReturnLinks() {
   if (typeof document === "undefined") return null;
   const target = resolveSettingsReturnTarget();
   const returnLabel = `العودة إلى ${target.label}`;
-  const applyLink = (el, withText) => {
+  const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;
+  const applyLink = (el, withText, ariaLabel = returnLabel) => {
     if (!el) return;
     el.setAttribute("href", target.href);
     el.setAttribute("title", returnLabel);
-    el.setAttribute("aria-label", returnLabel);
+    el.setAttribute("aria-label", ariaLabel);
     if (withText) el.textContent = returnLabel;
   };
-  applyLink($("#settingsBtn"), false);
-  applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true);
+  applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);
+  applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);
   return target;
 }
 
