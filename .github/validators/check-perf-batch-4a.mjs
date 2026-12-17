@@ -57,6 +57,11 @@ export async function validatePerfBatch4a() {
   assert(timesJs.includes("sectionsFastGuard") && timesJs.includes("computeNextSectionBoundaryMs"), "times.js must guard renderWorshipSections with boundary timestamps");
   assert(timesJs.includes("filterBarSignature") && timesJs.includes("toggleSummarySignature"), "times.js must guard renderTimerFilterBar and syncWorshipToggleSummary with signatures");
   assert(
+    timesJs.includes("worshipFilterBtnBadgeEl") &&
+    /summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/.test(timesJs),
+    "times.js syncWorshipToggleSummary must resolve #worshipFilterBtnBadge before DOM attachment and include Boolean(btnBadge) in summarySig"
+  );
+  assert(
     /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/.test(timesJs),
     "times.js groupSig must use st.time.getTime() instead of fmtTime formatting"
   );
