@@ -1179,9 +1179,10 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const guideBody = $("#readerGuideBody");
   const guideIcon = "menu_book";
   const guideLabel = "إرشادات التحضير والأداء";
+  const guideBtnAriaLabel = "الإرشادات، التحضير والأداء";
   if (guideBtn) {
     guideBtn.hidden = nonActionable;
-    guideBtn.setAttribute("aria-label", guideLabel);
+    guideBtn.setAttribute("aria-label", guideBtnAriaLabel);
     guideBtn.setAttribute("title", guideLabel);
     setSvgIcon($(".ms", guideBtn), guideIcon);
   }
