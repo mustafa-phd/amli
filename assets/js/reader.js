@@ -52,6 +52,7 @@ import {
   announceStatus,
   hideAndMoveFocus,
   formatArCount,
+  stripArabicTashkeel,
   normalizeUiDigits,
   copyTextFallback,
   prefersReducedMotion
@@ -350,14 +351,16 @@ function getReaderUiEls(refresh = false) {
   return readerUiEls;
 }
 
-function stripArabicTashkeel(text) {
-  return String(text || "").replace(/[\u064B-\u065F\u0670]/g, "");
-}
-
 let cachedStrippedRaw = "";
 let cachedStrippedText = "";
 let cachedSegmentsSource = "";
 let cachedSegmentsList = [];
+
+function getDisplayedAfterZiyarah(item) {
+  const raw = item && typeof item.after_ziyarah === "string" ? normalizeUiDigits(item.after_ziyarah.trim()) : "";
+  if (!raw) return "";
+  return state.readerShowTashkeel === false ? stripArabicTashkeel(raw) : raw;
+}
 
 function getDisplayedReaderArabic(item) {
   const raw = item && hasArabicText(item) ? item.arabic_text.trim() : "";
@@ -495,16 +498,23 @@ function scheduleReaderProgressUI() {
 
 function refreshReaderTextDisplay() {
   const item = state.activeReader && state.activeReader.item;
+  if (!item) return;
   const box = $("#readerArabicBox");
-  if (!item || !box) return;
+  const afterBox = $(".after-ziyarah-text");
+  if (!box && !afterBox) return;
   let savedRatio = 0;
   const currentTop = getReaderScrollTop();
   if (currentTop > 0) {
     const maxBefore = getReaderMaxScroll();
     if (maxBefore > 0) savedRatio = currentTop / maxBefore;
   }
-  const displayed = getDisplayedReaderArabic(item);
-  box.innerHTML = renderReaderArabicSegmentsHtml(displayed);
+  if (box) {
+    const displayed = getDisplayedReaderArabic(item);
+    box.innerHTML = renderReaderArabicSegmentsHtml(displayed);
+  }
+  if (afterBox) {
+    afterBox.textContent = getDisplayedAfterZiyarah(item);
+  }
   invalidateReaderScrollMetrics();
   if (savedRatio > 0) {
     const restoreScroll = () => {
@@ -1022,7 +1032,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const timingHtml = renderTimingSummaryHtml(merged, { nonActionable, progress });
   const arabicText = hasArabicText(merged) ? merged.arabic_text.trim() : "";
   const displayedArabic = getDisplayedReaderArabic(merged);
-  const afterZiyarahText = typeof merged.after_ziyarah === "string" ? normalizeUiDigits(merged.after_ziyarah.trim()) : "";
+  const afterZiyarahText = getDisplayedAfterZiyarah(merged);
   const afterZiyarahHtml = afterZiyarahText
     ? `<section class="after-ziyarah-box" aria-label="دعاء ما بعد الزيارة والوداع"><h3 class="after-ziyarah-title">${ic("menu_book", "s16")}دعاء ما بعد الزيارة والوداع</h3><div class="after-ziyarah-text">${escapeHtml(afterZiyarahText)}</div></section>`
     : "";

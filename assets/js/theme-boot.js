@@ -1,7 +1,11 @@
 (() => {
   const r = typeof document !== "undefined" && document.documentElement;
   if (!r) return;
-  let ls = null, mode = "light", fs = 17, lh = 2.15;
+  let ls = null, mode = "light", fs = 17, lh = 2.15, sepia = false, pathname = "";
+  try {
+    pathname = typeof location !== "undefined" && location.pathname ? location.pathname : "";
+  } catch {}
+  const isAmlRoute = pathname.endsWith("/aml") || pathname.endsWith("/aml.html") || pathname.endsWith("/aml/");
   try {
     ls = localStorage;
     if (ls.getItem("mafatih_theme") === "dark") mode = "dark";
@@ -10,8 +14,6 @@
     else r.removeAttribute("data-contrast");
   } catch {}
   r.setAttribute("data-theme", mode);
-  const m = document.getElementById("themeMeta");
-  if (m) m.content = mode === "dark" ? "#0F1512" : "#F5FBF8";
   const clamp = v => { const n = Number(v); return Number.isFinite(n) ? Math.max(14, Math.min(30, Math.round(n))) : 17; };
   try {
     const raw = ls && ls.getItem("mafatih_reader_prefs");
@@ -21,12 +23,18 @@
         if (p.fontSize != null) fs = clamp(p.fontSize);
         const n = Number(p.lineHeight);
         if (p.lineHeight != null && Number.isFinite(n)) lh = [1.8, 2.15, 2.5].reduce((a, b) => Math.abs(b - n) < Math.abs(a - n) ? b : a);
+        if (p.sepia === true) sepia = true;
       }
     } else if (ls) {
       const lf = ls.getItem("mafatih_reader_font_size");
       if (lf !== null && lf !== "") fs = clamp(Number(lf));
     }
   } catch {}
+  const useSepiaSurface = isAmlRoute && sepia;
+  if (useSepiaSurface) r.setAttribute("data-reader-surface", "sepia");
+  else r.removeAttribute("data-reader-surface");
+  const m = document.getElementById("themeMeta");
+  if (m) m.content = mode === "dark" ? (useSepiaSurface ? "#211B14" : "#0F1512") : (useSepiaSurface ? "#F6EFE0" : "#F5FBF8");
   const s = r.style;
   const appPx = Math.max(12, Math.min(16, Math.round((13 + (fs - 17) * 0.25) * 10) / 10));
   const uiScale = Math.round((appPx / 13) * 10000) / 10000;

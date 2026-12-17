@@ -1540,6 +1540,10 @@ function isArabicDiacriticCode(code) {
   return (code >= 0x064B && code <= 0x065F) || code === 0x0670 || code === 0x0640;
 }
 
+function stripArabicTashkeel(text) {
+  return String(text || "").replace(/[\u064B-\u065F\u0670]/g, "");
+}
+
 function foldArabicCharCode(code, ch) {
   if (code === 0x0623 || code === 0x0625 || code === 0x0622 || code === 0x0671) return "ا";
   if (code === 0x0649 || code === 0x0626 || code === 0x06CC) return "ي";
@@ -1827,6 +1831,7 @@ export {
   toPlainObject,
   formatArCount,
   isArabicDiacriticCode,
+  stripArabicTashkeel,
   foldArabicCharCode,
   normAr,
   normalizeUiDigits,

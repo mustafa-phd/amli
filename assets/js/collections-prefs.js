@@ -21,7 +21,8 @@ import {
   toPlainObject,
   state,
   announceStatus,
-  notifyBackupDataChanged
+  notifyBackupDataChanged,
+  stripArabicTashkeel
 } from "./state.js";
 import * as SharedShell from "./shared-shell.js";
 import {
@@ -72,9 +73,32 @@ function syncTypographyControlsUI() {
   if (tashkeelToggle) tashkeelToggle.checked = showTashkeel;
 
   const rv = $("#readerView");
+  const isAmlPage = Boolean(rv || (typeof document !== "undefined" && document.body?.dataset?.page === "aml"));
+  if (typeof document !== "undefined" && document.documentElement) {
+    if (isAmlPage && sepia) document.documentElement.setAttribute("data-reader-surface", "sepia");
+    else document.documentElement.removeAttribute("data-reader-surface");
+    if (isAmlPage) {
+      const themeMeta = $("#themeMeta");
+      if (themeMeta) {
+        const dark = document.documentElement.getAttribute("data-theme") === "dark";
+        themeMeta.content = dark ? (sepia ? "#211B14" : "#0F1512") : (sepia ? "#F6EFE0" : "#F5FBF8");
+      }
+    }
+  }
   if (rv) {
     if (sepia) rv.setAttribute("data-reader-surface", "sepia");
     else rv.removeAttribute("data-reader-surface");
+  }
+
+  const preview = $(".settings-font-preview");
+  if (preview) {
+    if (sepia) preview.setAttribute("data-reader-surface", "sepia");
+    else preview.removeAttribute("data-reader-surface");
+    if (preview.dataset && preview.dataset.rawText == null) {
+      preview.dataset.rawText = preview.textContent || "";
+    }
+    const rawPreview = preview.dataset?.rawText ?? (preview.textContent || "");
+    preview.textContent = showTashkeel ? rawPreview : stripArabicTashkeel(rawPreview);
   }
 
   $$("#settingsFontPresets .typo-seg-btn").forEach(btn => {
