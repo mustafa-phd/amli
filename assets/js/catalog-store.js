@@ -374,48 +374,6 @@ async function readDetailFromIdb(itemId) {
   });
 }
 
-async function readDetailsBatchFromIdb(itemIds) {
-  const results = new Map();
-  if (!itemIds) return results;
-  const keys = [];
-  const seen = new Set();
-  for (const id of itemIds) {
-    const key = String(id);
-    if (!key || seen.has(key)) continue;
-    seen.add(key);
-    keys.push(key);
-  }
-  if (!keys.length) return results;
-  const db = await openLibraryDb();
-  if (!db) return results;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readonly");
-      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        resolve(results);
-      };
-      for (let i = 0; i < keys.length; i++) {
-        const key = keys[i];
-        const req = store.get(key);
-        req.onsuccess = () => {
-          const rec = req.result;
-          if (rec && rec.detail) results.set(key, rec.detail);
-        };
-        req.onerror = () => {};
-      }
-      tx.oncomplete = finish;
-      tx.onerror = finish;
-      tx.onabort = finish;
-    } catch {
-      resolve(results);
-    }
-  });
-}
-
 let cachedIdbDetailKeys = null;
 
 async function runDetailsReadWriteTx(onStore) {
@@ -435,19 +393,15 @@ async function runDetailsReadWriteTx(onStore) {
   });
 }
 
-function invalidateDetailCaches(keys) {
+function invalidateDetailCaches() {
   cachedIdbDetailKeys = null;
-  const bodyCache = coreHooks.bodySearchIndexCache;
-  if (bodyCache) {
-    for (let i = 0; i < keys.length; i++) bodyCache.delete(keys[i]);
-  }
 }
 
 async function writeChunkToIdb(chunkObj) {
   if (!chunkObj || typeof chunkObj !== "object" || Array.isArray(chunkObj)) return false;
   const entries = Object.entries(chunkObj).filter(([, detail]) => Boolean(detail));
   if (!entries.length) return false;
-  invalidateDetailCaches(entries.map(([id]) => String(id)));
+  invalidateDetailCaches();
   const written = await runDetailsReadWriteTx(store => {
     const updatedAt = Date.now();
     for (const [itemId, detail] of entries) {
@@ -462,7 +416,7 @@ async function deleteDetailKeysFromIdb(itemIds) {
   if (!itemIds) return false;
   const keys = Array.from(itemIds, id => String(id)).filter(Boolean);
   if (!keys.length) return true;
-  invalidateDetailCaches(keys);
+  invalidateDetailCaches();
   let remainingCount = null;
   const deleted = await runDetailsReadWriteTx(store => {
     for (const key of keys) {
@@ -960,11 +914,9 @@ function loadCatalogInBackground(catalogNeeds) {
         state.offlinePack?.cachedBuckets?.delete(bucket);
       }
       const detailCache = coreHooks.itemDetailCache;
-      const bodyCache = coreHooks.bodySearchIndexCache;
       for (const idStr of idsToDelete) {
         detailCache?.delete(Number(idStr));
         detailCache?.delete(idStr);
-        bodyCache?.delete(String(idStr));
       }
       if (idsToDelete.size > 0) {
         await deleteDetailKeysFromIdb(idsToDelete);
@@ -1123,7 +1075,6 @@ export {
   MAFATIH_MANIFEST_HASHES_KEY,
   writeCatalogToIdb,
   readDetailFromIdb,
-  readDetailsBatchFromIdb,
   writeChunkToIdb,
   deleteDetailKeysFromIdb,
   readCachedDetailKeysFromIdb,

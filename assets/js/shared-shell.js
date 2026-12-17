@@ -1,6 +1,6 @@
 // Shared shell ES module: canonical 61-symbol SVG sprite and overlay injector.
 // Single source of truth for #notifPopover and #modalRoot (reader & tasbih overlays are lazy-injected).
-import { state, ic, coreHooks, prefersReducedMotion } from "./state.js";
+import { $, $$, state, ic, coreHooks, prefersReducedMotion } from "./state.js";
 
 const SVG_SPRITE_HTML = `<svg id="sharedSvgSprite" class="svg-sprite-hidden" aria-hidden="true">
 <symbol id="ic-accessibility_new" viewBox="0 -960 960 960"><path d="M423.5-743.5Q400-767 400-800t23.5-56.5Q447-880 480-880t56.5 23.5Q560-833 560-800t-23.5 56.5Q513-720 480-720t-56.5-23.5ZM360-80v-520q-60-5-122-15t-118-25l20-80q78 21 166 30.5t174 9.5q86 0 174-9.5T820-720l20 80q-56 15-118 25t-122 15v520h-80v-240h-80v240h-80Z"/></symbol>
@@ -229,9 +229,30 @@ function notifyChromeHeightSubscribers() {
   }
 }
 
+export const DESKTOP_LAYOUT_MQ = "(min-width: 1024px)";
+
+export function isDesktopViewport() {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia(DESKTOP_LAYOUT_MQ).matches;
+  }
+  return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+}
+
+export function subscribeDesktopViewport(onChange) {
+  if (typeof onChange !== "function" || typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return null;
+  }
+  const mq = window.matchMedia(DESKTOP_LAYOUT_MQ);
+  if (!mq || typeof mq.addEventListener !== "function") return null;
+  const handler = e => onChange(Boolean(e.matches));
+  mq.addEventListener("change", handler);
+  return () => mq.removeEventListener?.("change", handler);
+}
+
 function getCssDefaultChromeHeights() {
+  const isDesktop = isDesktopViewport();
   if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    const isDesktop = window.matchMedia("(min-width: 1024px)").matches;
     const isTiny = !isDesktop && window.matchMedia("(max-width: 400px)").matches;
     const isCompact = !isDesktop && !isTiny && window.matchMedia("(max-width: 639px)").matches;
     const appBarH = isDesktop ? 67 : (isTiny ? 59 : (isCompact ? 58 : 60));
@@ -241,7 +262,7 @@ function getCssDefaultChromeHeights() {
   }
   const w = typeof window !== "undefined" ? (window.innerWidth || 0) : 0;
   let appBarH = 60;
-  if (w >= 1024) {
+  if (isDesktop) {
     appBarH = 67;
   } else if (w > 0 && w <= 400) {
     appBarH = 59;
@@ -772,6 +793,33 @@ export function syncDisclosureTrigger(el, options = {}) {
   return active;
 }
 
+export function syncChecklistAccordionSteps(container, isStepChecked) {
+  if (!container || typeof isStepChecked !== "function") return;
+  $$(".acc-item[data-step-index]", container).forEach(item => {
+    const idx = parseInt(item.dataset.stepIndex, 10);
+    const checked = Boolean(isStepChecked(idx));
+    item.classList.toggle("step-done", checked);
+    const chk = $(".acc-check", item);
+    if (chk) {
+      chk.setAttribute("aria-checked", String(checked));
+      const box = $(".step-box", chk);
+      if (box) box.innerHTML = checked ? ic("check", "s16") : "";
+    }
+  });
+}
+
+export function bindChecklistAccordionToggles(container) {
+  if (!container) return;
+  $$(".acc-toggle", container).forEach(btn => {
+    btn.onclick = () => {
+      const item = btn.closest(".acc-item");
+      if (!item) return;
+      const isOpen = item.classList.toggle("open");
+      btn.setAttribute("aria-expanded", String(isOpen));
+    };
+  });
+}
+
 export function ensureSharedShell() {
   ensureSvgSprite();
   ensureNotifPopover();
@@ -779,3 +827,9 @@ export function ensureSharedShell() {
   initChromeHeightSync();
   initFocusScrollGuard();
 }
+
+Object.assign(coreHooks, {
+  DESKTOP_LAYOUT_MQ,
+  isDesktopViewport,
+  subscribeDesktopViewport
+});

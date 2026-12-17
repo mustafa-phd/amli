@@ -5,17 +5,10 @@
  *  3. Centralized disclosure ARIA sync (syncDisclosureTrigger), static generic-div aria-label check, and dangling static aria-controls check (SC 4.1.2).
  *  4. Accessible loading status, completion announcement, and error retry on deferred sources accordion (SC 4.1.3).
  *  5. Static and dynamic Label-in-Name parity across interactive controls on all 6 pages (SC 2.5.3 / F96).
+ *  6. Mobile .status-popover full-width inset (SC 2.5.8) and HEADER_POPOVERS outside focusin dismissal (SC 2.4.11).
  */
-import { runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
-
-const HTML_PAGES = [
-  "index.html",
-  "calendar.html",
-  "library.html",
-  "tracker.html",
-  "settings.html",
-  "aml.html"
-];
+import vm from "node:vm";
+import { HTML_PAGES, runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
 
 // Eager shell overlay IDs injected by ensureSharedShell() in assets/js/shared-shell.js
 const EAGER_SHELL_IDS = new Set(["notifPopover", "modalRoot"]);
@@ -94,6 +87,7 @@ export function validateWcagA11yV245() {
   const { errors, assert } = createAssert();
 
   const baseCss = readText("assets/css/base.css");
+  const overlaysCss = readText("assets/css/overlays.css");
   const amlCss = readText("assets/css/aml.css");
   const sharedShellJs = readText("assets/js/shared-shell.js");
   const coreJs = readText("assets/js/core-app.js");
@@ -265,11 +259,110 @@ export function validateWcagA11yV245() {
     "assets/js/tracker-tasbih.js renderTrackerFastingBox must start aria-label with `${fastedCount} صيام` across all three states"
   );
 
+  // 6. Mobile .status-popover width (SC 2.5.8) and HEADER_POPOVERS outside focusin dismissal (SC 2.4.11)
+  const mobilePopoverMqMatch = overlaysCss.match(/@media\s*\(max-width\s*:\s*639px\)\s*\{([\s\S]*?)\n\}/);
+  assert(Boolean(mobilePopoverMqMatch), "assets/css/overlays.css must define @media (max-width:639px) block");
+  const mobilePopoverBlock = mobilePopoverMqMatch ? mobilePopoverMqMatch[1] : "";
+  const mobileStatusPopoverMatch = mobilePopoverBlock.match(/\.status-popover\s*\{([^}]*)\}/);
+  assert(Boolean(mobileStatusPopoverMatch), "assets/css/overlays.css @media (max-width:639px) must define .status-popover rule");
+  const mobileStatusPopoverRule = mobileStatusPopoverMatch ? mobileStatusPopoverMatch[1] : "";
+  for (const decl of ["inset-inline:12px", "width:auto", "max-width:none", "transform-origin:top center"]) {
+    assert(
+      mobileStatusPopoverRule.includes(decl),
+      `assets/css/overlays.css @media (max-width:639px) .status-popover missing required declaration: ${decl}`
+    );
+  }
+  assert(
+    !mobileStatusPopoverRule.includes("max-width:320px") && !mobileStatusPopoverRule.includes("margin-inline:auto"),
+    "assets/css/overlays.css @media (max-width:639px) .status-popover must not cap width at 320px or center with margin-inline:auto"
+  );
+  assert(
+    overlaysCss.includes(".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))") &&
+    overlaysCss.includes(".notif-popover{width:min(312px,calc(100vw - 24px))"),
+    "assets/css/overlays.css must keep desktop .status-popover and .notif-popover width rules intact"
+  );
+
+  const focusinListenerMatch = coreJs.match(/document\.addEventListener\("focusin",\s*e\s*=>\s*\{([\s\S]*?)\}\);/);
+  assert(Boolean(focusinListenerMatch), 'assets/js/core-app.js must register document.addEventListener("focusin", ...) for HEADER_POPOVERS');
+  const focusinBody = focusinListenerMatch ? focusinListenerMatch[1] : "";
+  assert(
+    focusinBody.includes("!HEADER_POPOVERS.some(p => e.target?.closest?.(p.wrap))") &&
+    focusinBody.includes("closeHeaderPopovers()") &&
+    !focusinBody.includes(".focus("),
+    "assets/js/core-app.js focusin listener must call closeHeaderPopovers() when focus leaves HEADER_POPOVERS without moving focus back to #notifBtn"
+  );
+
+  // Runtime check: execute extracted HEADER_POPOVERS + closeHeaderPopovers + click/focusin listeners from core-app.js
+  const headerPopoversStart = coreJs.indexOf("const HEADER_POPOVERS =");
+  const headerPopoversEnd = coreJs.indexOf("function showPrayerNotification(", headerPopoversStart);
+  assert(
+    headerPopoversStart >= 0 && headerPopoversEnd > headerPopoversStart,
+    "assets/js/core-app.js must contain HEADER_POPOVERS block before showPrayerNotification"
+  );
+  if (headerPopoversStart >= 0 && headerPopoversEnd > headerPopoversStart) {
+    const snippet = coreJs.slice(headerPopoversStart, headerPopoversEnd);
+    const listeners = new Map();
+    let notifBtnFocusCount = 0;
+    let lastSync = null;
+    const notifPanel = { id: "notifPopover", hidden: false };
+    const notifBtn = { id: "notifBtn", focus() { notifBtnFocusCount++; } };
+    const sandbox = {
+      document: {
+        addEventListener(type, fn) {
+          if (!listeners.has(type)) listeners.set(type, []);
+          listeners.get(type).push(fn);
+        }
+      },
+      window: { Notification: { permission: "granted" } },
+      Notification: { permission: "granted" },
+      state: { alertPrefs: { enabled: true } },
+      normalizeAlertPrefs: p => p || { enabled: true },
+      syncDisclosureTrigger: (el, opts) => { lastSync = { el, opts }; },
+      runWithOverlaysCss: fn => fn(),
+      ensureAlertCardCss: () => Promise.resolve(true),
+      $: sel => (sel === "#notifPopover" ? notifPanel : sel === "#notifBtn" ? notifBtn : null)
+    };
+    vm.runInNewContext(snippet, sandbox, { filename: "assets/js/core-app.js#header-popovers" });
+    const focusinFns = listeners.get("focusin") || [];
+    const clickFns = listeners.get("click") || [];
+    assert(focusinFns.length === 1 && clickFns.length === 1, "HEADER_POPOVERS block must register one click and one focusin listener");
+    const dispatch = (type, target) => {
+      for (const fn of listeners.get(type) || []) fn({ target });
+    };
+
+    // Focus inside #notifMenuWrap (e.g. #notifManageSettingsLink or #notifRecoverySteps) keeps popover open
+    dispatch("focusin", { closest: sel => (sel === "#notifMenuWrap" ? {} : null) });
+    assert(notifPanel.hidden === false, "focusin inside #notifMenuWrap must keep #notifPopover open");
+
+    // Click on non-focusable text inside #notifPopover keeps popover open
+    dispatch("click", { closest: sel => (sel === "#notifMenuWrap" ? {} : null) });
+    assert(notifPanel.hidden === false, "click inside #notifMenuWrap must keep #notifPopover open");
+
+    // Non-Element target lacking .closest() (e.g. mock DOM node or window) must not throw and closes popover safely
+    let threwOnMockTarget = false;
+    try {
+      dispatch("focusin", {});
+    } catch {
+      threwOnMockTarget = true;
+    }
+    assert(!threwOnMockTarget, "focusin handler must guard e.target?.closest?.(p.wrap) for non-Element targets");
+    assert(notifPanel.hidden === true, "focusin with target outside #notifMenuWrap must close #notifPopover");
+    assert(notifBtnFocusCount === 0, "focusin dismissal must NOT move focus back to #notifBtn");
+    assert(lastSync?.el === notifBtn && lastSync?.opts?.expanded === false, "focusin dismissal must sync #notifBtn disclosure state to collapsed");
+
+    // Re-open and test explicit outside element focus (e.g. #qiblaBtn)
+    notifPanel.hidden = false;
+    lastSync = null;
+    dispatch("focusin", { closest: () => null });
+    assert(notifPanel.hidden === true, "focusin on outside control must close #notifPopover immediately");
+    assert(notifBtnFocusCount === 0, "focusin on outside control must preserve natural focus without refocusing #notifBtn");
+  }
+
   return {
     name: "wcag-a11y-v245",
     ok: errors.length === 0,
     errors,
-    summary: `WCAG 2.2 v245 verified across ${scannedHtml} HTML pages & ${jsFiles.length} JS modules (forced-colors SC 1.4.11, stepper/reader focus SC 2.4.3, Label-in-Name SC 2.5.3, disclosure ARIA & 0 generic-div/dangling-controls SC 4.1.2, sources loading/retry SC 4.1.3)`
+    summary: `WCAG 2.2 v245 verified across ${scannedHtml} HTML pages & ${jsFiles.length} JS modules (forced-colors SC 1.4.11, stepper/reader focus SC 2.4.3, Label-in-Name SC 2.5.3, mobile popover SC 2.5.8, focusin dismissal SC 2.4.11, disclosure ARIA & 0 generic-div/dangling-controls SC 4.1.2, sources loading/retry SC 4.1.3)`
   };
 }
 

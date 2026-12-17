@@ -112,14 +112,12 @@ export function validateStaticAssets() {
   }
 
   const sw = readText("sw.js");
-  for (const name of ["CORE_ASSETS"]) {
-    const m = sw.match(new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`));
-    if (!m) {
-      errors.push(`sw.js missing ${name}`);
-      continue;
-    }
-    for (const s of m[1].matchAll(/'([^']+)'/g)) {
-      checkPath(`sw.js:${name}`, s[1]);
+  const coreAssetsMatch = sw.match(/const CORE_ASSETS = \[([\s\S]*?)\];/);
+  if (!coreAssetsMatch) {
+    errors.push("sw.js missing CORE_ASSETS");
+  } else {
+    for (const s of coreAssetsMatch[1].matchAll(/'([^']+)'/g)) {
+      checkPath("sw.js:CORE_ASSETS", s[1]);
     }
   }
 

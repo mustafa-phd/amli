@@ -278,7 +278,6 @@ async function clearOfflineLibraryPack() {
   state.citationsLoaded = false;
   state.citationsById = null;
   coreHooks.itemDetailCache?.clear?.();
-  coreHooks.bodySearchIndexCache?.clear?.();
   let idbDeleted = 0;
   if (
     typeof coreHooks.readCachedDetailKeysFromIdb === "function" &&

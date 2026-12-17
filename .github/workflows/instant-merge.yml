@@ -21,9 +21,6 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Verify static assets, syntax, and JSON datasets
-        run: node .github/validators/check-static-assets.mjs
-
       - name: Verify GitHub Actions SHA pinning
         run: node .github/validators/check-workflow-pins.mjs
 

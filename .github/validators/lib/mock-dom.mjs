@@ -541,3 +541,55 @@ export function createNotificationMockDocument(options = {}) {
 
   return dom;
 }
+
+export function createTasbihMockDocument(options = {}) {
+  const {
+    page = "times",
+    modalHidden = true,
+    extraElements = [],
+    ...rest
+  } = options;
+
+  const baseElements = [
+    ["tasbihModalRoot", "div", { hidden: modalHidden }],
+    ["tasbihModalDialog", "div"],
+    ["tasbihResetModalRoot", "div", { hidden: true }],
+    ["tasbihResetModalDialog", "div"],
+    ["tasbihResetConfirmText", "p"],
+    ["tasbihResetCancelBtn", "button"],
+    ["tasbihResetConfirmBtn", "button"],
+    ["tasbihCustomModalRoot", "div", { hidden: true }],
+    ["tasbihCustomModalDialog", "div"],
+    ["tasbihCustomDlgTitle", "h3"],
+    ["tasbihCustomSaveLabel", "span"],
+    ["tasbihCustomLabelInput", "input"],
+    ["tasbihCustomTargetInput", "input"],
+    ["tasbihCustomTargetGroup", "div"],
+    ["tasbihCustomStagesList", "div", { hidden: true }],
+    ["tasbihCustomAddStageBtn", "button"],
+    ["tasbihPresetSelect", "button"],
+    ["tasbihPresetLabel", "span"],
+    ["tasbihPresetMenu", "div", { hidden: true }],
+    ["tasbihSavedList", "div", { hidden: true }],
+    ["tasbihStages", "div", { hidden: true }],
+    ["tasbihCompleteBanner", "div", { hidden: true }],
+    ["tasbihCompleteMsg", "span"],
+    ["tasbihDhikrLabel", "div"],
+    ["tasbihTapBtn", "button"],
+    ["tasbihCountMain", "span"],
+    ["tasbihCountSub", "span"],
+    ["tasbihTotalLine", "div", { hidden: true }],
+    ["tasbihRingFill", "circle"],
+    ["tasbihUndoBtn", "button"],
+    ["tasbihResetBtn", "button"],
+    ["tasbihAddCustomBtn", "button"],
+    ["tasbihDailyTotal", "span"],
+    ["a11yStatus", "div"]
+  ];
+
+  return createMockDocument({
+    ...rest,
+    page,
+    elements: [...baseElements, ...extraElements]
+  });
+}

@@ -942,34 +942,43 @@ function triggerRemoteLocationSearch(rawQuery) {
   }, NOMINATIM_DEBOUNCE_MS);
 }
 
-const LOC_MANUAL_DESKTOP_MQ = "(min-width: 1024px)";
 let locManualLayoutSyncBound = false;
 let locManualUserToggled = false;
 let locManualExpectedOpen = false;
 
 function isLocManualDefaultOpen() {
+  if (typeof coreHooks.isDesktopViewport === "function") {
+    return coreHooks.isDesktopViewport();
+  }
   if (typeof window === "undefined") return false;
   if (typeof window.matchMedia === "function") {
-    return window.matchMedia(LOC_MANUAL_DESKTOP_MQ).matches;
+    return window.matchMedia("(min-width: 1024px)").matches;
   }
   return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
 }
 
 function bindLocManualLayoutSync() {
   if (locManualLayoutSyncBound) return;
-  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
-  const mq = window.matchMedia(LOC_MANUAL_DESKTOP_MQ);
-  if (!mq || typeof mq.addEventListener !== "function") return;
-  locManualLayoutSyncBound = true;
-  mq.addEventListener("change", e => {
+  const onChange = matches => {
     if (!isLocationDialogOpen()) return;
     if (locManualUserToggled) return;
     const manualDetails = $("#locManualDetails");
     if (!manualDetails) return;
-    const nextOpen = Boolean(e.matches);
+    const nextOpen = Boolean(matches);
     locManualExpectedOpen = nextOpen;
     manualDetails.open = nextOpen;
-  });
+  };
+  if (typeof coreHooks.subscribeDesktopViewport === "function") {
+    if (coreHooks.subscribeDesktopViewport(onChange)) {
+      locManualLayoutSyncBound = true;
+    }
+    return;
+  }
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return;
+  const mq = window.matchMedia("(min-width: 1024px)");
+  if (!mq || typeof mq.addEventListener !== "function") return;
+  locManualLayoutSyncBound = true;
+  mq.addEventListener("change", e => onChange(Boolean(e.matches)));
 }
 
 function clearCalcSettingsDraft() {

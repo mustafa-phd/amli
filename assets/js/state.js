@@ -809,7 +809,6 @@ const state = {
   globalSearchType: "all",
   globalSearchCategory: "all",
   globalSearchLimit: 25,
-  bodyTextSearchEnabled: false,
   recentSearches: [],
   readerFontSize: READER_FONT_DEFAULT,
   readerLineHeight: READER_LINE_HEIGHT_DEFAULT,

@@ -90,6 +90,7 @@ export async function validatePerfBatch4b() {
   const baseCss = readCached("assets/css/base.css");
   const overlaysCss = readCached("assets/css/overlays.css");
   const deedSharedCss = readCached("assets/css/deed-shared.css");
+  const tasbihSharedCss = readCached("assets/css/tasbih-shared.css");
 
   const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
   const expectedQuery = cacheMatch ? `?v=${cacheMatch[1]}` : "";
@@ -135,7 +136,10 @@ export async function validatePerfBatch4b() {
     overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000,
     `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`
   );
-  assert(baseCss.includes(".tasbih-fab{") && baseCss.includes(".tasbih-tap-btn{"), "base.css must retain .tasbih-* rules for inline tracker workspace and FAB");
+  assert(
+    baseCss.includes(".tasbih-fab{") && !baseCss.includes(".tasbih-tap-btn{") && tasbihSharedCss.includes(".tasbih-tap-btn{"),
+    "base.css must retain .tasbih-fab{ while modal-only .tasbih-tap-btn{ rules live in assets/css/tasbih-shared.css"
+  );
   assert(!baseCss.includes(".modal-root{") && overlaysCss.includes(".modal-root{"), "modal-root rules must live in overlays.css, not base.css");
   assert(
     coreJs.includes("function ensureOverlaysCss()"),

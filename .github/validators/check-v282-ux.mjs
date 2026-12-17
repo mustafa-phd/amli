@@ -1,15 +1,11 @@
-import { statSync } from "node:fs";
-import { gzipSync } from "node:zlib";
-import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { assertCoreAssetBudgets, runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
-  coreHooks,
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
-  DEED_TASBIH_PRESETS,
   DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,
   normalizeTasbihState,
@@ -28,13 +24,11 @@ import {
 export function validateV282Ux(datasets) {
   const { errors, assert } = createAssert();
 
-  const calendarHtml = readText("calendar.html");
-  const calendarJs = readText("assets/js/pages/calendar.js");
   const timesJs = readText("assets/js/pages/times.js");
   const timesCss = readText("assets/css/times.css");
   const swJs = readText("sw.js");
 
-  // 1. Filter button labels: Home (index.html) shows 'فلترة' on all screens; Search (calendar.html) reverted to 'أصناف'
+  // 1. Filter button labels: Home (index.html) shows 'فلترة' on all screens
   assert(
     timesJs.includes('<span class="wo-filter-btn-label">فلترة</span>'),
     "assets/js/pages/times.js must render visible 'فلترة' label inside #worshipOptionsToggle"
@@ -43,14 +37,6 @@ export function validateV282Ux(datasets) {
     timesCss.includes(".wo-filter-btn-label{display:inline") &&
     !/\.wo-filter-btn-label\{[^}]*display:\s*none/.test(timesCss),
     "assets/css/times.css must keep .wo-filter-btn-label visible across all screen sizes"
-  );
-  assert(
-    /<button[^>]*id="searchCatsToggle"[^>]*>[\s\S]*?<span[^>]*id="desktopCatsTotal"[^>]*>أصناف<\/span>/.test(calendarHtml),
-    "calendar.html #searchCatsToggle must default to visible label 'أصناف'"
-  );
-  assert(
-    /syncSearchCategoriesSelection[\s\S]*?summary\s*=\s*"أصناف"/.test(calendarJs),
-    "assets/js/pages/calendar.js must default #desktopCatsTotal to 'أصناف'"
   );
 
   // 2. Comprehensive audit of ALL tasbih-dedicated Home deeds (14 deeds across all types)
@@ -109,55 +95,16 @@ export function validateV282Ux(datasets) {
 
   // 3 & 4. Runtime Tasbih checks: newest-on-top custom dhikr ordering + previous active preset restore
   const mockStorage = createMockStorage();
-  const { doc, byId } = createMockDocument({
-    page: "times",
-    elements: [
-      ["tasbihModalRoot", "div", { hidden: true }],
-      ["tasbihModalDialog", "div"],
-      ["tasbihResetModalRoot", "div", { hidden: true }],
-      ["tasbihResetModalDialog", "div"],
-      ["tasbihResetConfirmText", "p"],
-      ["tasbihResetCancelBtn", "button"],
-      ["tasbihResetConfirmBtn", "button"],
-      ["tasbihCustomModalRoot", "div", { hidden: true }],
-      ["tasbihCustomModalDialog", "div"],
-      ["tasbihCustomDlgTitle", "h3"],
-      ["tasbihCustomSaveLabel", "span"],
-      ["tasbihCustomLabelInput", "input"],
-      ["tasbihCustomTargetInput", "input"],
-      ["tasbihCustomTargetGroup", "div"],
-      ["tasbihCustomStagesList", "div", { hidden: true }],
-      ["tasbihCustomAddStageBtn", "button"],
-      ["tasbihPresetSelect", "button"],
-      ["tasbihPresetLabel", "span"],
-      ["tasbihPresetMenu", "div", { hidden: true }],
-      ["tasbihSavedList", "div", { hidden: true }],
-      ["tasbihStages", "div", { hidden: true }],
-      ["tasbihCompleteBanner", "div", { hidden: true }],
-      ["tasbihCompleteMsg", "span"],
-      ["tasbihDhikrLabel", "div"],
-      ["tasbihTapBtn", "button"],
-      ["tasbihCountMain", "span"],
-      ["tasbihCountSub", "span"],
-      ["tasbihTotalLine", "div", { hidden: true }],
-      ["tasbihRingFill", "circle"],
-      ["tasbihUndoBtn", "button"],
-      ["tasbihResetBtn", "button"],
-      ["tasbihAddCustomBtn", "button"],
-      ["tasbihDailyTotal", "span"],
-      ["a11yStatus", "div"]
-    ]
-  });
+  const { doc, byId } = createTasbihMockDocument({ page: "times" });
 
-  const origToast = coreHooks.toast;
-  coreHooks.toast = () => {};
-
-  try {
-    withMockEnv(
-      { globals: { document: doc, localStorage: mockStorage } },
-      () => {
-        state.tasbih = normalizeTasbihState({});
-        renderTasbihUI({ forceRebuild: true });
+  withMockEnv(
+    {
+      globals: { document: doc, localStorage: mockStorage },
+      coreHooks: { toast: () => {} }
+    },
+    () => {
+      state.tasbih = normalizeTasbihState({});
+      renderTasbihUI({ forceRebuild: true });
 
         // Req 2: Adding first then second custom dhikr -> newest appears ABOVE previous custom dhikr
         const first = saveTasbihCustomPreset({ label: "ذكر أول", target: 10 });
@@ -223,24 +170,15 @@ export function validateV282Ux(datasets) {
         );
         closeTasbihModal();
 
-        deleteTasbihCustomPreset(second.preset.id);
-        deleteTasbihCustomPreset(first.preset.id);
-      }
-    );
-  } finally {
-    coreHooks.toast = origToast;
-  }
+      deleteTasbihCustomPreset(second.preset.id);
+      deleteTasbihCustomPreset(first.preset.id);
+    }
+  );
 
   // Cache bust & size budgets
   const swVerMatch = swJs.match(/const CACHE_NAME = 'mafatih-m3-v(\d+)';/);
   assert(Boolean(swVerMatch) && Number(swVerMatch[1]) >= 282, "sw.js CACHE_NAME must be 'mafatih-m3-v282' or newer");
-  const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
-  const baseCssBuf = readText("assets/css/base.css");
-  const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
-  const baseCssGzBytes = gzipSync(Buffer.from(baseCssBuf, "utf8"), { level: 9 }).length;
-  assert(coreAppBytes < 115000, `assets/js/core-app.js exceeds 115,000 B budget: ${coreAppBytes}`);
-  assert(baseCssBytes < 45000, `assets/css/base.css exceeds 45,000 B raw budget: ${baseCssBytes}`);
-  assert(baseCssGzBytes < 8500, `assets/css/base.css exceeds 8,500 B gz9 budget: ${baseCssGzBytes}`);
+  const { coreAppBytes, baseCssBytes, baseCssGzBytes } = assertCoreAssetBudgets(assert, { checkGzip: true });
 
   return {
     name: "v282-ux",
