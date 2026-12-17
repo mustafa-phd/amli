@@ -14,6 +14,7 @@ import {
   state,
   announceStatus,
   formatArCount,
+  isolateLtr,
   prefersReducedMotion
 } from "../state.js";
 import { normalizeQadaLedger } from "../qada-state.js";
@@ -330,7 +331,7 @@ function renderOfflineLibraryCard() {
     } else if ((pack.error || pack.cancelled || cachedCount < total) && cachedCount > 0) {
       btnLabel.textContent = `استئناف التحميل (${cachedCount}/${total})`;
     } else {
-      btnLabel.textContent = "تحميل المكتبة (~1.3 م.ب)";
+      btnLabel.textContent = `تحميل المكتبة (${isolateLtr("~1.3")} م.ب)`;
     }
   }
   if (statusEl) {
@@ -343,13 +344,13 @@ function renderOfflineLibraryCard() {
     } else {
       const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });
       if (isDownloading) {
-        statusEl.textContent = `جارٍ تنزيل حزم القراءة دون إنترنت: ${cachedCount} من ${totalText} (~1.3 م.ب)...`;
+        statusEl.textContent = `جارٍ تنزيل حزم القراءة دون إنترنت: ${cachedCount} من ${totalText} (${isolateLtr("~1.3")} م.ب)...`;
       } else if (pack.cancelled) {
         statusEl.textContent = `تم إيقاف التحميل مؤقتاً عند ${cachedCount} من ${totalText}. يمكنك الاستئناف في أي وقت.`;
       } else if (pack.error) {
         statusEl.textContent = `توقف التحميل عند ${cachedCount} من ${totalText}. أعد المحاولة للاستئناف عند توفر الاتصال.`;
       } else {
-        statusEl.textContent = `تم حفظ ${cachedCount} من ${totalText} (~1.3 م.ب) لقراءة جميع الأعمال دون إنترنت.`;
+        statusEl.textContent = `تم حفظ ${cachedCount} من ${totalText} (${isolateLtr("~1.3")} م.ب) لقراءة جميع الأعمال دون إنترنت.`;
       }
     }
   }
