@@ -77,7 +77,7 @@ export async function validateExcusedWorshipDays() {
   await withMockEnv(
     {
       globalKeys: ["localStorage", "window", "Notification", "navigator", "setTimeout", "clearTimeout"],
-      state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs", "hijriOffset", "excusedPauseActive", "worshipHistory", "stations", "showAsrFadila", "showIshaOpt"],
+      state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs", "hijriOffset", "excusedPauseActive", "worshipHistory", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
       cleanup() {
         worshipCache.key = "";
       }
@@ -525,6 +525,127 @@ export async function validateExcusedWorshipDays() {
         `Non-forced sync after toggling excusedPauseActive must invalidate preSig and omit all obligatory stations (got ${obligAfterPause.map(s => s.id)})`);
       assert(postedMsgs.length >= 2 && postedMsgs[postedMsgs.length - 1].schedule.excusedPauseActive === true,
         "Non-forced sync after toggling excusedPauseActive must post updated SYNC_PRAYER_SCHEDULE to SW");
+
+      // J3b: Non-forced sync invalidation on excused days across alertPrefs.enabled, alertPrefs.imsak,
+      // calcSettings.adjustments.fajr, same-timezone coordinate changes, and showAsrFadila toggles
+      // in both daytime and pre-Fajr windows.
+      const preFajrNow = new Date("2026-12-17T01:00:00Z"); // 04:00 Asia/Baghdad (before Fajr)
+      const excusedWindows = [
+        { label: "daytime", refNow: daytimeNow },
+        { label: "pre-Fajr", refNow: preFajrNow }
+      ];
+      for (const { label, refNow } of excusedWindows) {
+        const winKey = coreHooks.getIslamicDayKey(refNow);
+        state.coords = { lat: 33.3152, lng: 44.3661 };
+        state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+        state.cityTimeZone = "Asia/Baghdad";
+        state.calcSettings = {
+          ...PrayerTiming.DEFAULT_TIMING_SETTINGS,
+          adjustments: { ...(PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments || {}) }
+        };
+        state.hijriOffset = 0;
+        state.showShuruq = false;
+        state.showAsrFadila = true;
+        state.showIshaOpt = true;
+        state.alertPrefs = {
+          enabled: true,
+          preAlertMinutes: 10,
+          fajr: true,
+          shuruq: false,
+          dhuhr: true,
+          asr: true,
+          maghrib: true,
+          isha: true,
+          imsak: true,
+          midnight: false,
+          nightPrayer: false,
+          extraStations: false,
+          hijriOccasions: false
+        };
+        state.worshipHistory = { [winKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        setExcusedPauseActive(false, { now: refNow });
+        worshipCache.key = "";
+        const winCore = buildWorshipStations(refNow).filter(s => s?.isCore);
+
+        const basePayload = syncScheduleToServiceWorker(refNow, winCore, true);
+        await Promise.resolve();
+        assert(basePayload && basePayload.stations.length > 0, `J3b (${label}): baseline forced sync must produce upcoming stations`);
+
+        // 1. alertPrefs.enabled: true -> false -> true
+        let postsBefore = postedMsgs.length;
+        state.alertPrefs = { ...state.alertPrefs, enabled: false };
+        const disabledPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        await Promise.resolve();
+        assert(postedMsgs.length === postsBefore + 1 && disabledPayload.stations.length === 0,
+          `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.enabled becomes false`);
+
+        postsBefore = postedMsgs.length;
+        state.alertPrefs = { ...state.alertPrefs, enabled: true };
+        const reenabledPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        await Promise.resolve();
+        assert(postedMsgs.length === postsBefore + 1 && reenabledPayload.stations.length > 0,
+          `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.enabled becomes true`);
+
+        // 2. alertPrefs.imsak: true -> false -> true
+        postsBefore = postedMsgs.length;
+        state.alertPrefs = { ...state.alertPrefs, imsak: false };
+        const noImsakPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        await Promise.resolve();
+        assert(postedMsgs.length === postsBefore + 1 && !noImsakPayload.stations.some(s => s.id === "imsak"),
+          `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.imsak becomes false`);
+
+        postsBefore = postedMsgs.length;
+        state.alertPrefs = { ...state.alertPrefs, imsak: true };
+        const withImsakPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        await Promise.resolve();
+        assert(postedMsgs.length === postsBefore + 1 && withImsakPayload.stations.some(s => s.id === "imsak"),
+          `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.imsak becomes true`);
+
+        // 3. calcSettings.adjustments.fajr: 0 -> +7 min (with worshipCache cold)
+        const prevSubh = withImsakPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
+        postsBefore = postedMsgs.length;
+        worshipCache.key = "";
+        state.calcSettings = {
+          ...state.calcSettings,
+          adjustments: { ...(state.calcSettings.adjustments || {}), fajr: 7 }
+        };
+        const adjFajrPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        await Promise.resolve();
+        const nextSubh = adjFajrPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
+        assert(postedMsgs.length === postsBefore + 1 && prevSubh && nextSubh && nextSubh.timeMs === prevSubh.timeMs + 7 * 60 * 1000,
+          `J3b (${label}): non-forced sync must invalidate preSig on calcSettings.adjustments.fajr change`);
+
+        // 4. Same-timezone coordinate change (Baghdad -> Najaf, both Asia/Baghdad)
+        postsBefore = postedMsgs.length;
+        worshipCache.key = "";
+        state.coords = { lat: 31.9996, lng: 44.3148 };
+        state.location = { lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+        const najafPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        await Promise.resolve();
+        const najafSubh = najafPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
+        assert(postedMsgs.length === postsBefore + 1 && najafSubh && najafSubh.timeMs !== nextSubh.timeMs,
+          `J3b (${label}): non-forced sync must invalidate preSig on same-timezone coordinate change`);
+
+        // 5. showAsrFadila toggle: true -> false
+        const prevAsr = najafPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "asr");
+        postsBefore = postedMsgs.length;
+        worshipCache.key = "";
+        state.showAsrFadila = false;
+        const asrTogglePayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        await Promise.resolve();
+        const nextAsr = asrTogglePayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "asr");
+        assert(postedMsgs.length === postsBefore + 1 && prevAsr && nextAsr && nextAsr.timeMs !== prevAsr.timeMs,
+          `J3b (${label}): non-forced sync must invalidate preSig on showAsrFadila toggle`);
+      }
+
+      // Restore Baghdad baseline before J4
+      state.coords = baghdadCoords;
+      state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+      state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+      state.showAsrFadila = true;
+      state.showIshaOpt = true;
+      state.showShuruq = false;
+      worshipCache.key = "";
 
       // J4: In-page scheduleNextStationAlert next-day fallback parity (Ashura under excused pause + post-excuse prayers + disabled/empty guard)
       state.alertPrefs = {

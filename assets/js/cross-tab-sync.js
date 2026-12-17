@@ -53,6 +53,19 @@ import {
 const pendingSyncDomains = new Set();
 let crossTabSyncRafId = null;
 let crossTabSyncTimerId = null;
+let lastSyncedExcusedSig = null;
+
+function getCrossTabExcusedSignature() {
+  const pause = state.excusedPauseActive ? "1" : "0";
+  const excusedKeys = [];
+  if (state.worshipHistory && typeof state.worshipHistory === "object") {
+    for (const [k, v] of Object.entries(state.worshipHistory)) {
+      if (v && v.excused === true) excusedKeys.push(k);
+    }
+    excusedKeys.sort();
+  }
+  return `${pause}|${excusedKeys.join(",")}`;
+}
 
 function rehydrateCrossTabDomain(domain, ctx) {
   const { isTimesPage, isTrackerPage, isLibraryPage, isCalendarPage, flags, syncCrossTabRollover } = ctx;
@@ -67,10 +80,17 @@ function rehydrateCrossTabDomain(domain, ctx) {
     }
     case "worshipHistory": {
       const prevExcused = Boolean(state.excusedPauseActive);
+      const prevExcusedSig = getCrossTabExcusedSignature();
       rehydrateWorshipHistoryInPlace();
-      if (Boolean(state.excusedPauseActive) !== prevExcused) {
+      const nextExcused = Boolean(state.excusedPauseActive);
+      const nextExcusedSig = getCrossTabExcusedSignature();
+      if (nextExcused !== prevExcused) {
         flags.needAlertPrefsUI = true;
       }
+      if (nextExcusedSig !== prevExcusedSig || lastSyncedExcusedSig === null || nextExcusedSig !== lastSyncedExcusedSig) {
+        flags.needAlertResync = true;
+      }
+      lastSyncedExcusedSig = nextExcusedSig;
       flags.needWorshipProgress = true;
       markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true });
       break;
@@ -125,6 +145,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       flags.needLocationUI = true;
       flags.needQiblaUI = true;
       flags.needMonthlyTimetable = true;
+      flags.needAlertResync = true;
       if (isTimesPage) flags.needWorshipTimes = true;
       if (isTrackerPage) flags.needTrackerTab = true;
       syncCrossTabRollover();
@@ -136,6 +157,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       lazyHooks.clearMonthlyTimetableCache?.();
       flags.needLocationUI = true;
       flags.needMonthlyTimetable = true;
+      flags.needAlertResync = true;
       if (isTimesPage) flags.needWorshipTimes = true;
       if (isTrackerPage) flags.needTrackerTab = true;
       syncCrossTabRollover();
@@ -152,6 +174,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       dayMatchCache.clear();
       lazyHooks.clearMonthlyTimetableCache?.();
       flags.needMonthlyTimetable = true;
+      flags.needAlertResync = true;
       syncHijriDisplay();
       if (hasActivePageConfig()) scheduleNextSunsetRollover(now);
       if (isTimesPage) flags.needWorshipTimes = true;
@@ -162,6 +185,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
     case "alertPrefs": {
       state.alertPrefs = loadAlertPrefs({ persistMigration: false });
       flags.needAlertPrefsUI = true;
+      flags.needAlertResync = true;
       break;
     }
     case "timerFilters": {
@@ -176,7 +200,9 @@ function rehydrateCrossTabDomain(domain, ctx) {
         const el = $(selector);
         if (el) el.checked = val;
       });
-      if (isTimesPage) flags.needWorshipTimes = true;
+      invalidateWorshipCache();
+      markCrossTabViews(ctx, { times: true, tracker: true });
+      flags.needAlertResync = true;
       break;
     }
     case "manifestHashes": {
@@ -212,6 +238,8 @@ function applyCrossTabUiRefresh(flags) {
   if (flags.needAlertPrefsUI) {
     runSafe(() => coreHooks.syncAlertPrefsUI?.());
     runSafe(syncNotifBtn);
+  }
+  if (flags.needAlertResync || flags.needAlertPrefsUI) {
     runSafe(() => {
       const now = new Date();
       const prefs = normalizeAlertPrefs(state.alertPrefs);
