@@ -92,7 +92,7 @@
 .acc-panel ol{margin:4px 0 0;padding-right:18px;list-style:decimal;display:flex;flex-direction:column;gap:5px}
 
 .arabic-box{border-radius:14px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--c-outline-variant);padding:16px;font:500 var(--reader-font-size,17px)/var(--reader-line-height,2.15) var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
-.arabic-seg{margin:0 0 .55em;content-visibility:auto;contain-intrinsic-size:auto 120px}
+.arabic-seg{margin:0 0 .55em;content-visibility:auto;contain-intrinsic-size:auto 24em}
 .arabic-seg:last-child{margin-bottom:0}
 .after-ziyarah-box{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--c-outline-variant);text-align:right}
 .after-ziyarah-title{display:inline-flex;align-items:center;gap:5px;font:700 0.75rem/1.5 var(--f);color:var(--c-primary)}

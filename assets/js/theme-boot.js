@@ -34,4 +34,27 @@
   s.setProperty("--app-font-size", `${appPx}px`);
   s.setProperty("--ui-font-scale", String(uiScale));
   s.setProperty("--reader-line-height", String(lh));
+  r.setAttribute("data-booting", "");
+  if (typeof setTimeout === "function") {
+    setTimeout(() => { r.removeAttribute("data-booting"); }, 400);
+  }
+  try {
+    const p = typeof location !== "undefined" && location.pathname ? location.pathname : "";
+    if (
+      (p.endsWith("/aml") || p.endsWith("/aml.html") || p.endsWith("/aml/")) &&
+      typeof fetch === "function" &&
+      typeof URLSearchParams === "function"
+    ) {
+      const sp = new URLSearchParams(location.search);
+      const raw = sp.get("id") || sp.get("deed");
+      const id = raw && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : null;
+      if (id && id > 0) {
+        const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        const promise = fetch(`./data/deeds/${id}.json`, ctrl ? { signal: ctrl.signal } : undefined)
+          .then(res => (res && res.ok ? res.json() : null))
+          .catch(() => null);
+        window.__amlDeedPrefetch = { id, promise, controller: ctrl };
+      }
+    }
+  } catch {}
 })();

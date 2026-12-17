@@ -289,14 +289,33 @@ function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done
 
 let readerSheetTriggerEl = null;
 let readerScrollSaveTimer = null;
+let lastManualScrollTs = 0;
 let pendingReaderScrollState = null;
 let readerProgressRafId = null;
 let readerScrollRafId = null;
 let readerHeaderHeightRafId = null;
 let lastReaderProgressHidden = null;
 let lastReaderProgressPct = -1;
+let lastReaderProgressTextTs = 0;
 let lastReaderProgressTransform = "";
 let lastReaderScrollTopBtnHidden = null;
+const readerUiEls = {
+  bar: null,
+  fill: null,
+  pctEl: null,
+  scrollTopBtn: null,
+  resumeChip: null
+};
+const READER_AUTOSCROLL_TEXT_THROTTLE_MS = 250;
+
+function getReaderUiEls(refresh = false) {
+  if (refresh || !readerUiEls.bar) readerUiEls.bar = $("#readerProgressBar");
+  if (refresh || !readerUiEls.fill) readerUiEls.fill = $("#readerProgressFill");
+  if (refresh || !readerUiEls.pctEl) readerUiEls.pctEl = $("#readerProgressPct");
+  if (refresh || !readerUiEls.scrollTopBtn) readerUiEls.scrollTopBtn = $("#readerScrollTopBtn");
+  if (refresh || !readerUiEls.resumeChip) readerUiEls.resumeChip = $("#readerResumeChip");
+  return readerUiEls;
+}
 
 function stripArabicTashkeel(text) {
   return String(text || "").replace(/[\u064B-\u065F\u0670]/g, "");
@@ -377,11 +396,10 @@ function resetReaderProgressUI() {
   invalidateReaderScrollMetrics();
   lastReaderProgressHidden = true;
   lastReaderProgressPct = 0;
+  lastReaderProgressTextTs = 0;
   lastReaderProgressTransform = "scaleX(0)";
   lastReaderScrollTopBtnHidden = true;
-  const bar = $("#readerProgressBar");
-  const fill = $("#readerProgressFill");
-  const pctEl = $("#readerProgressPct");
+  const { bar, fill, pctEl } = getReaderUiEls(true);
   if (bar) {
     bar.hidden = true;
     bar.setAttribute("aria-valuenow", "0");
@@ -393,12 +411,10 @@ function resetReaderProgressUI() {
   }
 }
 
-function updateReaderProgressUI(knownScrollTop = null, knownMaxScroll = null) {
+function updateReaderProgressUI(knownScrollTop = null, knownMaxScroll = null, { forceSync = false } = {}) {
   readerProgressRafId = null;
   const ctx = state.activeReader;
-  const bar = $("#readerProgressBar");
-  const fill = $("#readerProgressFill");
-  const pctEl = $("#readerProgressPct");
+  const { bar, fill, pctEl } = getReaderUiEls();
   const maxScroll = knownMaxScroll !== null ? knownMaxScroll : getReaderMaxScroll();
   const shouldHide = !ctx || !ctx.item || ctx.textLength <= READING_PROGRESS_MIN_CHARS || maxScroll <= 20;
   if (shouldHide) {
@@ -412,16 +428,22 @@ function updateReaderProgressUI(knownScrollTop = null, knownMaxScroll = null) {
   const scrollTop = knownScrollTop !== null ? knownScrollTop : getReaderScrollTop();
   const ratio = Math.max(0, Math.min(1, scrollTop / maxScroll));
   const pct = Math.round(ratio * 100);
-  const transformVal = `scaleX(${ratio.toFixed(4)})`;
+  const quantized = Math.round(ratio * 200) / 200;
+  const transformVal = `scaleX(${quantized})`;
   if (lastReaderProgressHidden !== false) {
     lastReaderProgressHidden = false;
     if (bar) bar.hidden = false;
     if (pctEl) pctEl.hidden = false;
   }
   if (lastReaderProgressPct !== pct) {
-    lastReaderProgressPct = pct;
-    if (bar) bar.setAttribute("aria-valuenow", String(pct));
-    if (pctEl) pctEl.textContent = `${pct}%`;
+    const nowTs = Date.now();
+    const canSyncText = !readerAutoScrollRunning || forceSync || (nowTs - lastReaderProgressTextTs >= READER_AUTOSCROLL_TEXT_THROTTLE_MS);
+    if (canSyncText) {
+      lastReaderProgressPct = pct;
+      lastReaderProgressTextTs = nowTs;
+      if (bar) bar.setAttribute("aria-valuenow", String(pct));
+      if (pctEl) pctEl.textContent = `${pct}%`;
+    }
   }
   if (lastReaderProgressTransform !== transformVal) {
     lastReaderProgressTransform = transformVal;
@@ -651,6 +673,10 @@ function stopReaderAutoScroll({ silent = false, reachedEnd = false, reason = "" 
   readerAutoScrollLastTs = 0;
   readerAutoScrollCarry = 0;
   syncReaderAutoScrollUI();
+  if (wasRunning) {
+    updateReaderProgressUI(null, null, { forceSync: true });
+    flushPendingReadingProgress();
+  }
   if (wasRunning && !silent) {
     if (reachedEnd || reason === "bottom") {
       announceStatus("وصل التمرير التلقائي إلى نهاية النص");
@@ -893,14 +919,14 @@ function flushPendingReadingProgress() {
 }
 
 function hideResumeChip(fallbackTargets = null) {
-  const chip = $("#readerResumeChip");
+  const chip = getReaderUiEls().resumeChip;
   if (!chip || chip.hidden) return;
   const targets = fallbackTargets || [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")];
   hideAndMoveFocus(chip, targets, { preventScroll: true });
 }
 
 function showResumeChipIfEligible(merged) {
-  const chip = $("#readerResumeChip");
+  const chip = getReaderUiEls().resumeChip;
   const label = $("#readerResumeLabel");
   const btn = $("#readerResumeBtn");
   if (!chip || !label || !btn) return;
@@ -1006,6 +1032,18 @@ function renderReaderItemContent(it, detail, dateKey) {
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
       sourcesAcc.addEventListener("toggle", () => {
+        if (sourcesAcc.open && typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function") {
+          coreHooks.loadProvenancePopoverModule()
+            .then(mod => {
+              if (mod && typeof mod.refreshActiveProvenanceSection === "function") {
+                mod.refreshActiveProvenanceSection();
+              }
+              invalidateReaderScrollMetrics();
+              scheduleReaderProgressUI();
+            })
+            .catch(() => {});
+          return;
+        }
         invalidateReaderScrollMetrics();
         scheduleReaderProgressUI();
       });
@@ -1057,16 +1095,11 @@ function renderReaderItemContent(it, detail, dateKey) {
   syncReaderAutoScrollUI();
 
   scrollReaderTo(0, "auto");
-  const scrollTopBtn = $("#readerScrollTopBtn");
+  const scrollTopBtn = getReaderUiEls().scrollTopBtn;
   if (scrollTopBtn) scrollTopBtn.hidden = true;
   resetReaderProgressUI();
   scheduleReaderProgressUI();
   showResumeChipIfEligible(merged);
-  if (typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function") {
-    coreHooks.loadProvenancePopoverModule()
-      .then(mod => mod && typeof mod.refreshActiveProvenanceSection === "function" && mod.refreshActiveProvenanceSection())
-      .catch(() => {});
-  }
 }
 
 async function openItemReader(
@@ -1216,6 +1249,21 @@ function closeReader() {
   navigateBackFromStandaloneReader();
 }
 
+function scheduleTrailingReadingProgressSave() {
+  lastManualScrollTs = Date.now();
+  if (readerScrollSaveTimer) return;
+  const onTick = () => {
+    const elapsed = Date.now() - lastManualScrollTs;
+    if (elapsed >= READING_PROGRESS_DEBOUNCE_MS) {
+      readerScrollSaveTimer = null;
+      flushPendingReadingProgress();
+    } else {
+      readerScrollSaveTimer = setTimeout(onTick, READING_PROGRESS_DEBOUNCE_MS - elapsed);
+    }
+  };
+  readerScrollSaveTimer = setTimeout(onTick, READING_PROGRESS_DEBOUNCE_MS);
+}
+
 function flushReaderScrollFrame() {
   readerScrollRafId = null;
   const scrollTop = getReaderScrollTop();
@@ -1227,7 +1275,7 @@ function flushReaderScrollFrame() {
   const shouldHideTopBtn = scrollTop <= 300;
   if (lastReaderScrollTopBtnHidden !== shouldHideTopBtn) {
     lastReaderScrollTopBtnHidden = shouldHideTopBtn;
-    const scrollTopBtn = $("#readerScrollTopBtn");
+    const scrollTopBtn = getReaderUiEls().scrollTopBtn;
     if (scrollTopBtn && scrollTopBtn.hidden !== shouldHideTopBtn) {
       if (shouldHideTopBtn) {
         hideAndMoveFocus(scrollTopBtn, [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")], { preventScroll: true });
@@ -1244,10 +1292,8 @@ function flushReaderScrollFrame() {
     ratio,
     textLength: ctx.textLength
   };
-  if (readerScrollSaveTimer) clearTimeout(readerScrollSaveTimer);
-  readerScrollSaveTimer = setTimeout(() => {
-    flushPendingReadingProgress();
-  }, READING_PROGRESS_DEBOUNCE_MS);
+  if (readerAutoScrollRunning) return;
+  scheduleTrailingReadingProgressSave();
 }
 
 function handleReaderScroll() {

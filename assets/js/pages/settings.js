@@ -319,7 +319,7 @@ function renderOfflineLibraryCard() {
     progWrap.setAttribute("aria-valuenow", String(cachedCount));
   }
   if (progBar) {
-    progBar.style.width = `${pct}%`;
+    progBar.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
   }
   if (badge) {
     badge.hidden = !isReady;

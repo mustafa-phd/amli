@@ -32,6 +32,30 @@ function renderMissingDeedState(notFound = false) {
   }
 }
 
+async function fetchPerDeedBundle(deedId) {
+  let prefetched = null;
+  if (typeof window !== "undefined" && window.__amlDeedPrefetch) {
+    const slot = window.__amlDeedPrefetch;
+    window.__amlDeedPrefetch = null;
+    if (slot && Number(slot.id) === deedId && slot.promise) {
+      prefetched = slot.promise;
+    } else if (slot && slot.controller && typeof slot.controller.abort === "function") {
+      try { slot.controller.abort(); } catch {}
+    }
+  }
+  try {
+    const bundle = prefetched
+      ? await prefetched
+      : (typeof fetch === "function"
+        ? await fetch(`./data/deeds/${deedId}.json`).then(r => (r && r.ok ? r.json() : null))
+        : null);
+    if (bundle && typeof bundle === "object" && Number(bundle.id) === deedId) {
+      return bundle;
+    }
+  } catch {}
+  return null;
+}
+
 async function loadRequestedDeed() {
   const deedId = getRequestedDeedIdFromUrl();
   if (deedId === null) {
@@ -47,6 +71,21 @@ async function loadRequestedDeed() {
         history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
       }
     } catch {}
+  }
+  const bundle = await fetchPerDeedBundle(deedId);
+  if (bundle) {
+    if (state.dataById instanceof Map) {
+      state.dataById.set(deedId, bundle);
+    }
+    coreHooks.itemDetailCache?.set(deedId, bundle);
+    if (typeof document !== "undefined" && bundle.title) {
+      document.title = `${normalizeUiDigits(bundle.title)} — مفاتيح الجنان`;
+    }
+    await openItemReader(bundle, {
+      dateObj: state.hijri,
+      fromUrl: true
+    });
+    return;
   }
   let prefetchedDetailController = null;
   let prefetchedDetailPromise = null;

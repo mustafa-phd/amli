@@ -68,7 +68,7 @@ function createMockCacheStore() {
   };
 }
 
-function loadSwSandbox(swSrc, fetchImpl) {
+function loadSwSandbox(swSrc, fetchImpl, { clients = [] } = {}) {
   const listeners = new Map();
   const store = createMockCacheStore();
   const selfObj = {
@@ -85,7 +85,7 @@ function loadSwSandbox(swSrc, fetchImpl) {
         return Promise.resolve();
       },
       matchAll() {
-        return Promise.resolve([]);
+        return Promise.resolve(clients);
       }
     },
     registration: {
@@ -131,19 +131,21 @@ export async function validateSwCacheSafety() {
   assert(Boolean(cacheMatch), "sw.js must declare CACHE_NAME = 'mafatih-m3-v<N>'");
   const cacheName = cacheMatch ? cacheMatch[1] : "";
   const cacheVer = cacheMatch ? Number(cacheMatch[2]) : 0;
+  const prevVer = Math.max(1, cacheVer - 1);
 
-  // 1. Behavioral test: install -> precacheAssets() fetch cache modes
-  const fetchCalls = [];
-  const { listeners, store } = loadSwSandbox(swSrc, async (input, init = {}) => {
+  // 1a. Behavioral test: UPGRADE install (prior mafatih-m3-v<N-1> cache present) -> precaches all CORE_ASSETS with no-cache for unversioned entries
+  const upgradeFetchCalls = [];
+  const upgradeSandbox = loadSwSandbox(swSrc, async (input, init = {}) => {
     const urlStr = typeof input === "string" ? input : input.url;
-    fetchCalls.push({ url: urlStr, cache: init.cache || "default" });
+    upgradeFetchCalls.push({ url: urlStr, cache: init.cache || "default" });
     return new Response(`body:${urlStr}`, {
       status: 200,
       headers: { "content-type": "text/javascript; charset=utf-8" }
     });
   });
+  await upgradeSandbox.store.caches.open(`mafatih-m3-v${prevVer}`);
 
-  const installHandlers = listeners.get("install") || [];
+  const installHandlers = upgradeSandbox.listeners.get("install") || [];
   assert(installHandlers.length === 1, "sw.js must register an install listener");
   if (installHandlers.length > 0) {
     let installPromise = Promise.resolve();
@@ -155,7 +157,7 @@ export async function validateSwCacheSafety() {
     await installPromise;
   }
 
-  const byUrl = new Map(fetchCalls.map(c => [c.url, c.cache]));
+  const upgradeByUrl = new Map(upgradeFetchCalls.map(c => [c.url, c.cache]));
   const unversionedJsSamples = [
     "./assets/js/shared-shell.js",
     "./assets/js/core-app.js",
@@ -165,10 +167,14 @@ export async function validateSwCacheSafety() {
   ];
   for (const asset of unversionedJsSamples) {
     assert(
-      byUrl.get(asset) === "no-cache",
-      `sw.js precacheAssets must fetch unversioned ${asset} with { cache: 'no-cache' } to bypass 24h HTTP cache (got ${byUrl.get(asset)})`
+      upgradeByUrl.get(asset) === "no-cache",
+      `sw.js upgrade precacheAssets must fetch unversioned ${asset} with { cache: 'no-cache' } to bypass 24h HTTP cache (got ${upgradeByUrl.get(asset)})`
     );
   }
+  assert(
+    upgradeByUrl.get("./") === "no-cache" && upgradeByUrl.get("./aml") === "no-cache",
+    `sw.js upgrade precacheAssets must fetch clean HTML routes with { cache: 'no-cache' } (got /=${upgradeByUrl.get("./")}, /aml=${upgradeByUrl.get("./aml")})`
+  );
 
   const versionedAndImmutableSamples = [
     `./assets/js/pages/times.js?v=${cacheVer}`,
@@ -178,13 +184,80 @@ export async function validateSwCacheSafety() {
   ];
   for (const asset of versionedAndImmutableSamples) {
     assert(
-      byUrl.get(asset) === "default",
-      `sw.js precacheAssets must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${byUrl.get(asset)})`
+      upgradeByUrl.get(asset) === "default",
+      `sw.js precacheAssets must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${upgradeByUrl.get(asset)})`
     );
   }
 
+  // 1b. Behavioral test: FRESH install on /settings (no prior mafatih-m3-v* cache) -> uses force-cache and skips unrelated home/aml assets
+  const freshSettingsCalls = [];
+  const freshSettingsSandbox = loadSwSandbox(
+    swSrc,
+    async (input, init = {}) => {
+      const urlStr = typeof input === "string" ? input : input.url;
+      freshSettingsCalls.push({ url: urlStr, cache: init.cache || "default" });
+      return new Response(`body:${urlStr}`, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      });
+    },
+    { clients: [{ url: `${ORIGIN}/settings` }] }
+  );
+  const freshInstallHandlers = freshSettingsSandbox.listeners.get("install") || [];
+  if (freshInstallHandlers.length > 0) {
+    let p = Promise.resolve();
+    freshInstallHandlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
+    await p;
+  }
+  const freshSettingsByUrl = new Map(freshSettingsCalls.map(c => [c.url, c.cache]));
+  for (const asset of ["./assets/js/shared-shell.js", "./assets/js/core-app.js", "./assets/js/state.js"]) {
+    assert(
+      freshSettingsByUrl.get(asset) === "force-cache",
+      `sw.js fresh install on /settings must fetch unversioned shared ${asset} with { cache: 'force-cache' } (got ${freshSettingsByUrl.get(asset)})`
+    );
+  }
+  for (const asset of [`./assets/css/base.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png"]) {
+    assert(
+      freshSettingsByUrl.get(asset) === "default",
+      `sw.js fresh install on /settings must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${freshSettingsByUrl.get(asset)})`
+    );
+  }
+  for (const excluded of ["./", "./aml", `./assets/js/pages/times.js?v=${cacheVer}`, "./assets/js/worship-engine.js", "./data/mafatih_home_index.json"]) {
+    assert(
+      !freshSettingsByUrl.has(excluded),
+      `sw.js fresh install on /settings must not precache unrelated home/aml asset ${excluded}`
+    );
+  }
+
+  // 1c. Behavioral test: FRESH install with no window clients -> falls back to home shell with force-cache
+  const freshFallbackCalls = [];
+  const freshFallbackSandbox = loadSwSandbox(
+    swSrc,
+    async (input, init = {}) => {
+      const urlStr = typeof input === "string" ? input : input.url;
+      freshFallbackCalls.push({ url: urlStr, cache: init.cache || "default" });
+      return new Response(`body:${urlStr}`, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      });
+    },
+    { clients: [] }
+  );
+  const fallbackInstallHandlers = freshFallbackSandbox.listeners.get("install") || [];
+  if (fallbackInstallHandlers.length > 0) {
+    let p = Promise.resolve();
+    fallbackInstallHandlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
+    await p;
+  }
+  const freshFallbackByUrl = new Map(freshFallbackCalls.map(c => [c.url, c.cache]));
+  assert(
+    freshFallbackByUrl.get("./") === "force-cache" &&
+    freshFallbackByUrl.get("./data/mafatih_home_index.json") === "force-cache" &&
+    !freshFallbackByUrl.has("./aml"),
+    "sw.js fresh install with no window clients must fall back to home shell with force-cache and exclude ./aml"
+  );
+
   // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online
-  const prevVer = Math.max(1, cacheVer - 1);
   const oldAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${prevVer}`;
   const newAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer}`;
 

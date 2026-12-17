@@ -49,7 +49,7 @@ html[data-theme="dark"][data-contrast="high"] .reader-view[data-reader-surface="
 .reader-arabic-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px}
 .reader-copy-btn{min-height:44px;padding:0 14px;gap:6px}
 .arabic-box{border-radius:14px;background:var(--reader-card-bg);border:var(--hc-border-w,1px) solid var(--reader-border);padding:18px 16px;font:500 var(--reader-font-size,17px)/var(--reader-line-height,2.15) var(--f);color:var(--reader-text);white-space:pre-line;word-break:normal;overflow-wrap:break-word;text-align:right}
-.arabic-seg{margin:0 0 .55em;content-visibility:auto;contain-intrinsic-size:auto 120px}
+.arabic-seg{margin:0 0 .55em;content-visibility:auto;contain-intrinsic-size:auto 24em}
 .arabic-seg:last-child{margin-bottom:0}
 .after-ziyarah-box{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--reader-subtle-bg);border:var(--hc-border-w,1px) solid var(--reader-border);text-align:right}
 .after-ziyarah-title{display:inline-flex;align-items:center;gap:5px;margin:0;font:700 0.75rem/1.5 var(--f);color:var(--c-primary)}

@@ -1742,7 +1742,7 @@ function renderTrackerQada(now = new Date()) {
           const fill = row.querySelector(".qada-progress-fill");
           if (fill) {
             fill.setAttribute("data-qada-pct", String(prog.percent));
-            if (fill.style) fill.style.width = `${Math.max(0, Math.min(100, prog.percent))}%`;
+            if (fill.style) fill.style.transform = `scaleX(${Math.max(0, Math.min(1, prog.percent / 100))})`;
           }
           const pctSpan = row.querySelector(".qada-progress-pct");
           if (pctSpan) pctSpan.textContent = `${prog.percent}%`;
@@ -1781,7 +1781,7 @@ function renderTrackerQada(now = new Date()) {
           list.querySelectorAll(".qada-progress-fill[data-qada-pct]").forEach(fill => {
             const pct = Number(fill.getAttribute("data-qada-pct"));
             if (Number.isFinite(pct) && fill.style) {
-              fill.style.width = `${Math.max(0, Math.min(100, pct))}%`;
+              fill.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
             }
           });
         }
