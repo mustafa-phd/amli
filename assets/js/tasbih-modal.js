@@ -193,10 +193,31 @@ let tasbihDeleteTriggerEl = null;
 let openTasbihDropdownPrefix = null;
 let tasbihAutoCloseOnComplete = false;
 let tasbihOnCompleteCallback = null;
+let tasbihRestorePresetId = null;
 
 function clearTasbihAutoClose() {
   tasbihAutoCloseOnComplete = false;
   tasbihOnCompleteCallback = null;
+  tasbihRestorePresetId = null;
+}
+
+function restorePreviousTasbihPreset(targetPresetId) {
+  if (!targetPresetId) return;
+  const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase({ includeActiveProgress: true });
+  const nextId = isValidActiveTasbihPresetId(targetPresetId, { customPresets }) ? targetPresetId : "custom";
+  if (state.tasbih.presetId === nextId) return;
+  const nextEntry = normalizeTasbihPresetEntry(presetProgress[nextId], nextId, customTarget, customPresets);
+  applyTasbihStateWithEntry({
+    latest,
+    presetId: nextId,
+    entry: nextEntry,
+    customTarget,
+    customPresets,
+    presetProgress
+  });
+  markTasbihDirtyFields("counter");
+  saveTasbihState();
+  syncTasbihFabBadge();
 }
 
 function hasActiveTasbihProgress(tasbih = state.tasbih) {
@@ -759,7 +780,7 @@ function saveTasbihCustomPreset({ label, target, stages } = {}) {
   const entry = cleanStages
     ? { id, label: cleanLabel, target: null, stages: cleanStages }
     : { id, label: cleanLabel, target: parsedTarget };
-  list.push(entry);
+  list.unshift(entry);
   baseProgress[id] = { stage: 0, count: 0, completed: false };
   state.tasbih.customPresets = list;
   state.tasbih.presetId = id;
@@ -844,9 +865,11 @@ function tapTasbih() {
   });
   if (event === "complete" && tasbihAutoCloseOnComplete) {
     const onCompleteCb = tasbihOnCompleteCallback;
+    const restorePresetId = tasbihRestorePresetId;
     clearTasbihAutoClose();
     markTasbihDirtyFields("counter");
     saveTasbihState();
+    restorePreviousTasbihPreset(restorePresetId);
     syncTasbihFabBadge();
     closeTasbihModal();
     if (typeof onCompleteCb === "function") {
@@ -1222,6 +1245,12 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
   coreHooks.ensureOverlaysCss?.();
   coreHooks.ensureTasbihCss?.();
   if (typeof presetId === "string" && isValidActiveTasbihPresetId(presetId)) {
+    if (autoCloseOnComplete) {
+      const prevPresetId = typeof state.tasbih.presetId === "string" && isValidActiveTasbihPresetId(state.tasbih.presetId)
+        ? state.tasbih.presetId
+        : "custom";
+      tasbihRestorePresetId = prevPresetId;
+    }
     const existingProgress = state.tasbih.presetProgress?.[presetId];
     const shouldResetCompleted = Boolean(autoCloseOnComplete && (
       (state.tasbih.presetId === presetId && state.tasbih.completed) ||
@@ -1254,9 +1283,13 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
 }
 
 function closeTasbihModal() {
+  const restorePresetId = tasbihRestorePresetId;
   clearTasbihAutoClose();
   cancelTasbihModalFocus?.();
   cancelTasbihModalFocus = null;
+  if (restorePresetId) {
+    restorePreviousTasbihPreset(restorePresetId);
+  }
   flushPendingTasbihPersistence();
   if (tasbihFabBadgeDirty) {
     tasbihFabBadgeDirty = false;

@@ -1308,6 +1308,46 @@ const TASBIH_PRESETS = {
       { label: "أذكار ماء نيسان", target: 70 }
     ],
     completeMsg: "تقبل الله! أتممت أذكار ماء نيسان 70 مرة"
+  },
+  takbirat3: {
+    id: "takbirat3",
+    name: "التكبيرات الثلاث بعد الصلاة",
+    shortTag: "3",
+    launchLabel: "بدء التكبيرات الثلاث بعد الصلاة",
+    stages: [
+      { label: "الله أكبر", target: 3 }
+    ],
+    completeMsg: "تقبل الله! أتممت التكبيرات الثلاث بعد الصلاة"
+  },
+  basmala_hawqala7: {
+    id: "basmala_hawqala7",
+    name: "البسملة والحوقلة 7",
+    shortTag: "7",
+    launchLabel: "بدء البسملة والحوقلة 7 مرات",
+    stages: [
+      { label: "بسم الله الرحمن الرحيم لا حول ولا قوة إلا بالله العلي العظيم", target: 7 }
+    ],
+    completeMsg: "تقبل الله! أتممت البسملة والحوقلة 7 مرات"
+  },
+  salawat_subh100: {
+    id: "salawat_subh100",
+    name: "صلوات بعد صلاة الصبح",
+    shortTag: "100",
+    launchLabel: "بدء صلوات بعد صلاة الصبح",
+    stages: [
+      { label: "يا رب صل على محمد وآل محمد وأعتق رقبتي من النار", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت صلوات بعد صلاة الصبح"
+  },
+  shukr100: {
+    id: "shukr100",
+    name: "سجدة الشكر 100",
+    shortTag: "100",
+    launchLabel: "بدء ذكر سجدة الشكر 100 مرة",
+    stages: [
+      { label: "شكراً لله", target: 100 }
+    ],
+    completeMsg: "تقبل الله! أتممت ذكر سجدة الشكر 100 مرة"
   }
 };
 
@@ -1322,6 +1362,10 @@ const TASBIH_PRESET_ORDER = [
   "afw300",
   "salawat100",
   "salawat70",
+  "salawat_subh100",
+  "shukr100",
+  "basmala_hawqala7",
+  "takbirat3",
   "istighatha_zahra",
   "iyyaka_nabudu",
   "rabb_ighfir",
@@ -1378,10 +1422,14 @@ const DEED_TASBIH_PRESETS = Object.freeze({
   209: ["first_month_prayer"],
   211: ["nisan70"],
   413: ["zahra"],
+  415: ["takbirat3"],
   419: ["tasbihat4"],
   422: ["tawhid12"],
   426: ["zahra"],
   427: ["qadr76"],
+  429: ["basmala_hawqala7"],
+  434: ["salawat_subh100"],
+  436: ["shukr100"],
   439: ["zahra"],
   467: ["istighfar400"],
   471: ["qadr10"],
@@ -1403,10 +1451,30 @@ const STATION_TASBIH_PRESETS = {
   layl: ["istighfar70", "afw300", "zahra"]
 };
 
+const DEDICATED_TASBIH_DEED_IDS = Object.freeze(new Set([
+  145, // تسبيحات السحر في شهر رمضان
+  147, // تسبيحات كل يوم من شهر رمضان
+  184, // تهليلات أمير المؤمنين في العشر الأوائل من ذي الحجة
+  188, // تسبيحات رسول الله في يوم عرفة
+  197, // دعاء شهر صفر لدفع البلاء (10 مرات)
+  413, // تسبيح السيدة الزهراء عليها السلام
+  415, // استحباب التكبيرات الثلاث بعد الفراغ من الصلاة
+  419, // فضيلة التسبيحات الأربع
+  422, // فضيلة سورة التوحيد بعد كل صلاة
+  427, // فضيلة سورة القدر وكيفية توزيعها 76 مرة
+  429, // فضيلة البسملة والحوقلة (7 مرات)
+  434, // فضيلة صلوات بعد صلاة الصبح
+  436, // كيفية سجدة الشكر (100 مرة)
+  467  // الاستغفار لزيادة العلم والمال (400 مرة)
+]));
+
 function getDedicatedTasbihPresetId(item) {
   if (!item || item.id == null) return null;
-  if (String(item.type || "").trim() !== "تسبيحات وتهليلات واستغفار") return null;
-  const presetIds = DEED_TASBIH_PRESETS[Number(item.id)];
+  const numId = Number(item.id);
+  const isDedicated = DEDICATED_TASBIH_DEED_IDS.has(numId)
+    || String(item.type || "").trim() === "تسبيحات وتهليلات واستغفار";
+  if (!isDedicated) return null;
+  const presetIds = DEED_TASBIH_PRESETS[numId];
   if (!Array.isArray(presetIds) || presetIds.length !== 1) return null;
   const pid = presetIds[0];
   return typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid) ? pid : null;
@@ -2115,6 +2183,7 @@ export {
   TASBIH_CUSTOM_PRESETS_MAX,
   TASBIH_CUSTOM_STAGES_MAX,
   DEED_TASBIH_PRESETS,
+  DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,
   sanitizeTasbihCustomLabel,
   normalizeTasbihPresetEntry,
