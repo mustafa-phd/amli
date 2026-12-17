@@ -1,6 +1,7 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
 import WorshipSchedule from "../worship-schedule.js";
 import * as SharedShell from "../shared-shell.js";
+import * as StateMod from "../state.js";
 import {
   $,
   $$,
@@ -10,7 +11,6 @@ import {
   WORSHIP_TOGGLES,
   TIMER_FILTER_DEFS,
   autoEnableAlertsForOptionalOptions,
-  autoDisableAlertsForOptionalOptions,
   saveTimerFilters,
   state,
   ic,
@@ -20,6 +20,7 @@ import {
   normalizeUiDigits,
   notifyBackupDataChanged
 } from "../state.js";
+import * as CoreAppMod from "../core-app.js";
 import {
   bootPage,
   toast,
@@ -40,7 +41,6 @@ import {
   loadDeedModalModule,
   ensureOverlaysCss,
   ensureVerifyBadgeCss,
-  bindModalWarmup,
   openLocationModal,
   openQiblaDialog,
   openMonthlyTimetableModal,
@@ -48,6 +48,36 @@ import {
   syncLocationUI,
   renderTrackerChecklist
 } from "../core-app.js";
+
+const FALLBACK_AUTO_SYNC_ALERT_SET = new Set(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
+function autoDisableAlertsForOptionalOptions(alertKeys) {
+  if (typeof StateMod.autoDisableAlertsForOptionalOptions === "function") {
+    return StateMod.autoDisableAlertsForOptionalOptions(alertKeys);
+  }
+  const keys = Array.isArray(alertKeys) ? alertKeys : [alertKeys];
+  const normalize = typeof StateMod.normalizeAlertPrefs === "function" ? StateMod.normalizeAlertPrefs : (v => ({ ...(v || {}) }));
+  const save = typeof StateMod.saveAlertPrefs === "function" ? StateMod.saveAlertPrefs : (v => v);
+  const autoSet = StateMod.AUTO_SYNC_ALERT_SET || FALLBACK_AUTO_SYNC_ALERT_SET;
+  const curAlerts = normalize(state.alertPrefs);
+  let changed = false;
+  const next = { ...curAlerts };
+  for (const key of keys) {
+    if (!key || !autoSet.has(key)) continue;
+    if (next[key]) {
+      next[key] = false;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  state.alertPrefs = save(next);
+  if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
+  else if (typeof lazyHooks.syncNotifBtn === "function") lazyHooks.syncNotifBtn();
+  return true;
+}
+
+const bindModalWarmup = (...args) => (
+  typeof CoreAppMod.bindModalWarmup === "function" ? CoreAppMod.bindModalWarmup(...args) : undefined
+);
 import "../catalog-store.js";
 import { getItemProgress } from "../worship-history.js";
 import { normArSearch } from "../search-helpers.js";

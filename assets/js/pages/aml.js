@@ -4,7 +4,14 @@ import { bootPage, getRequestedDeedIdFromUrl } from "../core-app.js";
 import { resolveDeedByIdForUrl } from "../catalog-store.js";
 import "../deed-modal.js";
 import "../collections-prefs.js";
-import { openItemReader, refreshActiveReaderOnVisible } from "../reader.js";
+import * as ReaderMod from "../reader.js";
+import { openItemReader } from "../reader.js";
+
+const refreshActiveReaderOnVisible = (...args) => (
+  typeof ReaderMod.refreshActiveReaderOnVisible === "function"
+    ? ReaderMod.refreshActiveReaderOnVisible(...args)
+    : undefined
+);
 
 function renderMissingDeedState(notFound = false) {
   const titleEl = $("#readerTitle");
