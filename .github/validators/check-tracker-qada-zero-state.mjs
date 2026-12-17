@@ -243,7 +243,7 @@ export async function validateTrackerQadaZeroState() {
     idxHeaderTimetable >= 0 &&
     idxHeaderNotifWrap > idxHeaderTimetable &&
     idxHeaderNotifBtn > idxHeaderNotifWrap &&
-    appBarHtml.includes("<span>إمساكية</span>"),
+    /<span[^>]*>إمساكية<\/span>/.test(appBarHtml),
     "index.html must place #monthlyTimetableBtn ('إمساكية') in #appBar directly next to #notifMenuWrap / #notifBtn"
   );
   const idxHeroWrap = indexHtml.indexOf('id="heroClockWrap"');

@@ -20,12 +20,9 @@ import {
   setStepChecked,
   toggleItemCompleteAll,
   renderProgressBadgeHtml,
-  getCompletionAriaLabel,
-  getTemporalBadgeLabel,
   getCanonicalShelf,
   isStructuralNote,
   isReferenceNote,
-  isPendingTextPractice,
   getAccordionItems,
   getItemAccordionCount,
   buildTasbihLaunchButtonsHtml,
@@ -41,17 +38,14 @@ function announceCompletionToggle(title, done) {
   announceStatus(msg);
 }
 
-function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null, showTemporalBadge = false, options = null) {
+function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null, _showTemporalBadge = false, options = null) {
   const itemId = "m-" + it.id;
   const resolveDateObj = () => dateObj || state.hijri;
   const dateKey = getHijriDateKey(resolveDateObj());
   const nonActionable = isStructuralNote(it) || isReferenceNote(it);
-  const showCompleteBtn = !options || options.showCompleteBtn !== false;
-  const showBookmarkIcon = !options || options.showBookmarkIcon !== false;
-  const showVerifyBadge = !options || options.showVerifyBadge !== false;
   const totalSteps = nonActionable ? 0 : getItemAccordionCount(it);
   const prog = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
-  const cardMods = (halfFocus ? " half-focus" : "") + (prog.done ? " is-done" : "");
+  const cardMods = prog.done ? " is-done" : "";
 
   const wrap = document.createElement("div");
   wrap.className = "lib-card-wrap" + cardMods;
@@ -59,42 +53,19 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   const el = document.createElement("button");
   el.type = "button";
   el.className = "lib-card sl" + cardMods;
-  const statusPill = halfFocus ? '<span class="state-pill">غير اليوم</span>' : "";
-  const temporalLabel = showTemporalBadge ? getTemporalBadgeLabel(it) : "";
-  const temporalPill = temporalLabel ? `<span class="state-pill temporal-pill">${temporalLabel}</span>` : "";
-  const pendingPill = showVerifyBadge && isPendingTextPractice(it)
-    ? '<span class="verify-badge is-pending pending-text-badge" title="النص العربي الكامل لهذا العمل قيد التحقيق والإضافة">النص قيد التحقيق</span>'
-    : "";
-  let verifyPill = "";
-  if (showVerifyBadge) {
-    const resolvedCitations = (state.citationsLoaded && typeof lazyHooks.resolveItemCitations === "function")
-      ? lazyHooks.resolveItemCitations(it)
-      : {
-        verification_status: it.verification_status,
-        verification_tier: (typeof it.verification_tier === "string" && it.verification_tier) || getVerificationTier(it.verification_status, it.citations, it.entry_kind === "structural_note"),
-        citations: Array.isArray(it.citations) ? it.citations : []
-      };
-    verifyPill = renderVerificationBadgeHtml(resolvedCitations, { variant: "compact", itemId: it.id });
-  }
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
   const isRedundantType = Boolean(itemType && shelf && itemType.replace(/^ال/, "") === shelf.replace(/^ال/, ""));
   const metaText = showShelf && shelf
     ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
     : (itemType || shelf || "");
-  const bookmarked = showBookmarkIcon && Boolean(lazyHooks.isItemInAnyCollection?.(it.id));
-  const bmIconHtml = bookmarked
-    ? `<span class="card-bm-icon" role="img" aria-label="محفوظ في محفوظاتي" title="محفوظ في محفوظاتي">${ic("bookmark-fill", "s14")}</span>`
-    : "";
   const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
-  const progFootContent = `${pendingPill}${verifyPill}${temporalPill}${statusPill}${progBadgeHtml}`;
-  const progFootHtml = progFootContent ? `<div class="card-prog-foot">${progFootContent}</div>` : "";
+  const progFootHtml = progBadgeHtml ? `<div class="card-prog-foot">${progBadgeHtml}</div>` : "";
   el.innerHTML = `
     <div class="lib-card-body">
       <div class="lib-title">${normalizeUiDigits(it.title)}</div>
       <div class="lib-card-foot">
         <div class="lib-meta">${normalizeUiDigits(metaText)}</div>
-        ${bmIconHtml}
       </div>
     </div>
     ${progFootHtml}
@@ -102,30 +73,11 @@ function createLibCard(it, halfFocus = false, showShelf = false, dateObj = null,
   el.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: el });
 
   wrap.appendChild(el);
-  let chkBtn = null;
-  if (!nonActionable && showCompleteBtn) {
-    chkBtn = document.createElement("button");
-    chkBtn.type = "button";
-    chkBtn.className = "card-check-btn sl";
-    chkBtn.setAttribute("aria-pressed", String(prog.done));
-    chkBtn.setAttribute("aria-label", getCompletionAriaLabel(it.title, prog.done, "اكتمل"));
-    chkBtn.innerHTML = `${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s18")}<span class="card-check-label">اكتمل</span>`;
-    chkBtn.onclick = () => {
-      const activeDateKey = getHijriDateKey(resolveDateObj());
-      const res = toggleItemCompleteAll(activeDateKey, itemId, totalSteps);
-      syncProgressViews(activeDateKey);
-      announceCompletionToggle(it.title, res.done);
-    };
-  }
-
   if (options && typeof options.onRemove === "function") {
     const actionsWrap = document.createElement("div");
     actionsWrap.className = "lib-card-actions";
-    if (chkBtn) actionsWrap.appendChild(chkBtn);
     actionsWrap.appendChild(createCardRemoveButton(it, options));
     wrap.appendChild(actionsWrap);
-  } else if (chkBtn) {
-    wrap.appendChild(chkBtn);
   }
   return wrap;
 }
@@ -453,7 +405,6 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 Object.assign(coreHooks, {
   buildAccordionHtml,
   buildModalProgressBarHtml,
-  syncModalProgressUI,
   bindModalChecklistHandlers,
   renderOptionalWuduHtml,
   bindOptionalWuduHandlers,

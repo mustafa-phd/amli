@@ -232,7 +232,8 @@ export function validateV282Ux(datasets) {
   }
 
   // Cache bust & size budgets
-  assert(swJs.includes("const CACHE_NAME = 'mafatih-m3-v282';"), "sw.js CACHE_NAME must be 'mafatih-m3-v282'");
+  const swVerMatch = swJs.match(/const CACHE_NAME = 'mafatih-m3-v(\d+)';/);
+  assert(Boolean(swVerMatch) && Number(swVerMatch[1]) >= 282, "sw.js CACHE_NAME must be 'mafatih-m3-v282' or newer");
   const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
   const baseCssBuf = readText("assets/css/base.css");
   const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
