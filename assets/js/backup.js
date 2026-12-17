@@ -68,17 +68,17 @@ import {
 } from "./state.js";
 
 const toast = (...args) => coreHooks.toast(...args);
-const applyTheme = (...args) => coreHooks.applyTheme(...args);
-const applyContrast = (...args) => coreHooks.applyContrast(...args);
-const syncAlertPrefsUI = (...args) => coreHooks.syncAlertPrefsUI(...args);
-const loadProgressStore = (...args) => coreHooks.loadProgressStore(...args);
 const mergeStationRecord = (...args) => coreHooks.mergeStationRecord(...args);
 const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey?.(...args);
-const isLegacyGregorianDateKey = (...args) => coreHooks.isLegacyGregorianDateKey?.(...args);
-const resolveLegacyDateKey = (...args) => coreHooks.resolveLegacyDateKey?.(...args);
-const resolveHijriDate = (...args) => coreHooks.resolveHijriDate?.(...args);
-const addHijriDays = (...args) => coreHooks.addHijriDays?.(...args);
-const getHijriDateKey = (...args) => coreHooks.getHijriDateKey?.(...args);
+const pruneWorshipHistory = (...args) => coreHooks.pruneWorshipHistory(...args);
+const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
+const clampReaderFontSize = (...args) => coreHooks.clampReaderFontSize(...args);
+const normalizeCollectionsStore = (...args) => coreHooks.normalizeCollectionsStore(...args);
+const pruneReadingProgressMap = (...args) => coreHooks.pruneReadingProgressMap(...args);
+
+function runSafe(fn) {
+  try { fn(); } catch {}
+}
 
 function migrateLegacyDailyLogKeys(rawLog) {
   if (!isPlainQadaObject(rawLog)) return {};
@@ -86,7 +86,7 @@ function migrateLegacyDailyLogKeys(rawLog) {
   Object.keys(rawLog).forEach(rawKey => {
     const dayObj = rawLog[rawKey];
     if (!isPlainQadaObject(dayObj)) return;
-    const targetKey = resolveLegacyDateKey(rawKey);
+    const targetKey = coreHooks.resolveLegacyDateKey?.(rawKey);
     if (!targetKey) return;
     Object.keys(dayObj).forEach(stId => {
       if (!isSafeObjectKey(stId)) return;
@@ -107,9 +107,9 @@ function migrateLegacyDailyLogKeys(rawLog) {
 
 function pruneDailyLog(log, now) {
   if (!isPlainQadaObject(log)) return {};
-  const todayHijri = resolveHijriDate(now);
+  const todayHijri = coreHooks.resolveHijriDate?.(now);
   const cutoffKey = todayHijri
-    ? getHijriDateKey(addHijriDays(todayHijri, -DAILY_LOG_MAX_DAYS))
+    ? coreHooks.getHijriDateKey?.(coreHooks.addHijriDays?.(todayHijri, -DAILY_LOG_MAX_DAYS))
     : "";
   const cleaned = Object.create(null);
   Object.keys(log)
@@ -150,27 +150,6 @@ function loadDailyLog(now) {
     state.dailyLog = {};
   }
 }
-const mergeWorshipDayEntries = (...args) => coreHooks.mergeWorshipDayEntries(...args);
-const migrateLegacyWorshipHistoryKeys = (...args) => coreHooks.migrateLegacyWorshipHistoryKeys(...args);
-const pruneWorshipHistory = (...args) => coreHooks.pruneWorshipHistory(...args);
-const loadWorshipHistory = (...args) => coreHooks.loadWorshipHistory(...args);
-const loadHijriDate = (...args) => coreHooks.loadHijriDate(...args);
-const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
-const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
-const readCalcSettings = (...args) => coreHooks.readCalcSettings(...args);
-const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
-const showModal = (...args) => coreHooks.showModal(...args);
-const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
-const closeModal = (...args) => coreHooks.closeModal(...args);
-const clampReaderFontSize = (...args) => coreHooks.clampReaderFontSize(...args);
-const normalizeReaderLineHeight = (...args) => coreHooks.normalizeReaderLineHeight(...args);
-const normalizeBookmarksList = (...args) => coreHooks.normalizeBookmarksList(...args);
-const normalizeCollectionsStore = (...args) => coreHooks.normalizeCollectionsStore(...args);
-const pruneReadingProgressMap = (...args) => coreHooks.pruneReadingProgressMap(...args);
-const loadReaderPrefs = (...args) => coreHooks.loadReaderPrefs(...args);
-const renderTasbihUI = (...args) => coreHooks.renderTasbihUI(...args);
-const renderTrackerTab = (...args) => coreHooks.renderTrackerTab(...args);
-const renderLibraryTab = (...args) => coreHooks.renderLibraryTab(...args);
 
 /* Portable Backup & Restore Engine */
 const BACKUP_SCHEMA_VERSION = 1;
@@ -348,15 +327,16 @@ function bytesToBase64Url(bytes) {
 }
 
 function base64UrlToBytes(str) {
+  const invalidErr = "رمز النسخة الاحتياطية غير صالح أو تالف. لم يتم تعديل بياناتك.";
   if (typeof str !== "string" || !str.length || !/^[A-Za-z0-9\-_]+$/.test(str)) {
-    throw new Error("رمز النسخة الاحتياطية غير صالح أو تالف. لم يتم تعديل بياناتك.");
+    throw new Error(invalidErr);
   }
   const padded = str.replace(/-/g, "+").replace(/_/g, "/") + "=".repeat((4 - (str.length % 4)) % 4);
   let binary;
   try {
     binary = atob(padded);
   } catch {
-    throw new Error("رمز النسخة الاحتياطية غير صالح أو تالف. لم يتم تعديل بياناتك.");
+    throw new Error(invalidErr);
   }
   const out = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
@@ -492,14 +472,11 @@ async function decryptBackupBytes(packedBytes, passphrase) {
   if (!cryptoApi) {
     throw new Error("فك التشفير بكلمة مرور يتطلب اتصالاً آمناً (HTTPS).");
   }
-  if (!(packedBytes instanceof Uint8Array) || packedBytes.length < 46) {
-    throw new Error("رمز النسخة الاحتياطية المشفر غير صالح أو تالف. لم يتم تعديل بياناتك.");
-  }
-  const version = packedBytes[0];
-  if (version !== BACKUP_ENC_VERSION_V1 && version !== BACKUP_ENC_VERSION_V2) {
-    throw new Error("رمز النسخة الاحتياطية المشفر غير صالح أو تالف. لم يتم تعديل بياناتك.");
-  }
-  if (version === BACKUP_ENC_VERSION_V2 && (packedBytes[1] & ~1) !== 0) {
+  const version = packedBytes instanceof Uint8Array && packedBytes.length >= 46 ? packedBytes[0] : 0;
+  if (
+    (version !== BACKUP_ENC_VERSION_V1 && version !== BACKUP_ENC_VERSION_V2) ||
+    (version === BACKUP_ENC_VERSION_V2 && (packedBytes[1] & ~1) !== 0)
+  ) {
     throw new Error("رمز النسخة الاحتياطية المشفر غير صالح أو تالف. لم يتم تعديل بياناتك.");
   }
   const isCompressed = (packedBytes[1] & 1) === 1;
@@ -696,7 +673,7 @@ function isValidBackupDateKey(dateKey) {
   if (typeof coreHooks.isValidHijriDateKey === "function" && isValidHijriDateKey(dateKey)) {
     return true;
   }
-  if (typeof coreHooks.isLegacyGregorianDateKey === "function" && isLegacyGregorianDateKey(dateKey)) {
+  if (typeof coreHooks.isLegacyGregorianDateKey === "function" && coreHooks.isLegacyGregorianDateKey(dateKey)) {
     return true;
   }
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateKey);
@@ -761,127 +738,136 @@ function isStandaloneQadaPayload(obj) {
   return isPlainQadaObject(obj.counts) && isPlainQadaObject(obj.baselines);
 }
 
+function toPositiveIntIds(arr) {
+  return Array.isArray(arr) ? arr.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
+}
+
+function parseRecentReadTs(rec, fallback, requirePositive = false) {
+  const rawTs = rec.updatedAt !== undefined ? rec.updatedAt : rec.ts;
+  const parsedTs = rawTs !== null && rawTs !== "" ? Number(rawTs) : NaN;
+  return Number.isFinite(parsedTs) && (!requirePositive || parsedTs > 0) ? parsedTs : fallback;
+}
+
 function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (!BACKUP_ALLOWED_KEY_SET.has(key) || rawVal === null || rawVal === undefined) return undefined;
 
-  if (key === PROGRESS_KEY) {
-    const obj = parsePlainObject(rawVal);
-    return obj ? pruneProgressStore(obj) : undefined;
-  }
-  if (key === DAILY_LOG_KEY) {
-    const obj = parsePlainObject(rawVal);
-    return obj ? pruneDailyLog(migrateLegacyDailyLogKeys(obj), now) : undefined;
-  }
-  if (key === WORSHIP_HISTORY_KEY) {
-    const obj = parsePlainObject(rawVal);
-    return obj ? pruneWorshipHistory(migrateLegacyWorshipHistoryKeys(obj), now) : undefined;
-  }
-  if (key === QADA_LEDGER_KEY) {
-    const obj = parsePlainObject(rawVal);
-    return obj ? normalizeQadaLedger(obj) : undefined;
-  }
-  if (key === TASBIH_STATE_KEY) {
-    return normalizeTasbihBackupValue(rawVal) || undefined;
-  }
-  if (key === TIMER_FILTERS_STORAGE_KEY) {
-    return normalizeTimerFiltersBackupValue(rawVal);
-  }
-  if (key === RECENT_SEARCHES_KEY) {
-    const arr = parseJsonValueIfString(rawVal);
-    return Array.isArray(arr) ? normalizeRecentSearchesList(arr) : undefined;
-  }
-  if (key === HIJRI_OFFSET_KEY) {
-    const num = Number(rawVal);
-    if (!Number.isFinite(num)) return undefined;
-    return String(Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(num))));
-  }
-  if (key === READER_FONT_SIZE_KEY) {
-    const num = Number(rawVal);
-    return Number.isFinite(num) ? String(clampReaderFontSize(num)) : undefined;
-  }
-  if (key === READER_PREFS_KEY) {
-    const obj = parsePlainObject(rawVal);
-    if (!obj) return undefined;
-    const out = {
-      fontSize: clampReaderFontSize(obj.fontSize ?? 17),
-      lineHeight: normalizeReaderLineHeight(obj.lineHeight ?? 2.15),
-      sepia: Boolean(obj.sepia)
-    };
-    if (typeof obj.showTashkeel === "boolean") out.showTashkeel = obj.showTashkeel;
-    return out;
-  }
-  if (key === BOOKMARKS_KEY) {
-    const arr = parseJsonValueIfString(rawVal);
-    return Array.isArray(arr) ? normalizeBookmarksList(arr) : undefined;
-  }
-  if (key === COLLECTIONS_KEY) {
-    const arr = parseJsonValueIfString(rawVal);
-    return Array.isArray(arr) ? normalizeCollectionsStore(arr, []) : undefined;
-  }
-  if (key === READING_PROGRESS_KEY) {
-    const obj = parsePlainObject(rawVal);
-    return obj ? pruneReadingProgressMap(obj) : undefined;
-  }
-  if (key === RECENT_READS_KEY) {
-    const arr = parseJsonValueIfString(rawVal);
-    if (!Array.isArray(arr)) return undefined;
-    const maxItems = RECENT_READS_MAX_ITEMS;
-    const seen = new Set();
-    const cleaned = [];
-    for (const r of arr) {
-      if (!r || typeof r !== "object") continue;
-      const id = Number(r.id);
-      if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue;
-      seen.add(id);
-      const rawTs = r.updatedAt !== undefined ? r.updatedAt : r.ts;
-      const parsedTs = rawTs !== null && rawTs !== "" ? Number(rawTs) : NaN;
-      const updatedAt = Number.isFinite(parsedTs) && parsedTs > 0 ? parsedTs : Date.now();
-      cleaned.push({ id, updatedAt });
-      if (cleaned.length >= maxItems) break;
+  switch (key) {
+    case PROGRESS_KEY: {
+      const obj = parsePlainObject(rawVal);
+      return obj ? pruneProgressStore(obj) : undefined;
     }
-    return cleaned;
+    case DAILY_LOG_KEY: {
+      const obj = parsePlainObject(rawVal);
+      return obj ? pruneDailyLog(migrateLegacyDailyLogKeys(obj), now) : undefined;
+    }
+    case WORSHIP_HISTORY_KEY: {
+      const obj = parsePlainObject(rawVal);
+      return obj ? pruneWorshipHistory(coreHooks.migrateLegacyWorshipHistoryKeys(obj), now) : undefined;
+    }
+    case QADA_LEDGER_KEY: {
+      const obj = parsePlainObject(rawVal);
+      return obj ? normalizeQadaLedger(obj) : undefined;
+    }
+    case TASBIH_STATE_KEY:
+      return normalizeTasbihBackupValue(rawVal) || undefined;
+    case TIMER_FILTERS_STORAGE_KEY:
+      return normalizeTimerFiltersBackupValue(rawVal);
+    case RECENT_SEARCHES_KEY: {
+      const arr = parseJsonValueIfString(rawVal);
+      return Array.isArray(arr) ? normalizeRecentSearchesList(arr) : undefined;
+    }
+    case HIJRI_OFFSET_KEY: {
+      const num = Number(rawVal);
+      if (!Number.isFinite(num)) return undefined;
+      return String(Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(num))));
+    }
+    case READER_FONT_SIZE_KEY: {
+      const num = Number(rawVal);
+      return Number.isFinite(num) ? String(clampReaderFontSize(num)) : undefined;
+    }
+    case READER_PREFS_KEY: {
+      const obj = parsePlainObject(rawVal);
+      if (!obj) return undefined;
+      const out = {
+        fontSize: clampReaderFontSize(obj.fontSize ?? 17),
+        lineHeight: coreHooks.normalizeReaderLineHeight(obj.lineHeight ?? 2.15),
+        sepia: Boolean(obj.sepia)
+      };
+      if (typeof obj.showTashkeel === "boolean") out.showTashkeel = obj.showTashkeel;
+      return out;
+    }
+    case BOOKMARKS_KEY: {
+      const arr = parseJsonValueIfString(rawVal);
+      return Array.isArray(arr) ? coreHooks.normalizeBookmarksList(arr) : undefined;
+    }
+    case COLLECTIONS_KEY: {
+      const arr = parseJsonValueIfString(rawVal);
+      return Array.isArray(arr) ? normalizeCollectionsStore(arr, []) : undefined;
+    }
+    case READING_PROGRESS_KEY: {
+      const obj = parsePlainObject(rawVal);
+      return obj ? pruneReadingProgressMap(obj) : undefined;
+    }
+    case RECENT_READS_KEY: {
+      const arr = parseJsonValueIfString(rawVal);
+      if (!Array.isArray(arr)) return undefined;
+      const seen = new Set();
+      const cleaned = [];
+      for (const r of arr) {
+        if (!r || typeof r !== "object") continue;
+        const id = Number(r.id);
+        if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue;
+        seen.add(id);
+        cleaned.push({ id, updatedAt: parseRecentReadTs(r, Date.now(), true) });
+        if (cleaned.length >= RECENT_READS_MAX_ITEMS) break;
+      }
+      return cleaned;
+    }
+    case ALERT_PREFS_KEY: {
+      const obj = parsePlainObject(rawVal);
+      return obj ? normalizeAlertPrefs(obj) : undefined;
+    }
+    case LOCATION_STORAGE_KEY: {
+      const obj = parsePlainObject(rawVal);
+      const rec = obj ? parseSavedLocationRecord(obj, obj.source) : null;
+      if (!rec) return undefined;
+      return {
+        lat: rec.lat,
+        lng: rec.lng,
+        cityAr: rec.cityAr,
+        countryAr: rec.countryAr,
+        tz: rec.tz,
+        source: rec.source
+      };
+    }
+    case LOCATION_SETTINGS_KEY:
+      return normalizeLocationSettingsBackupValue(rawVal) || undefined;
+    case CALC_SETTINGS_KEY: {
+      const obj = parsePlainObject(rawVal);
+      return obj ? normalizeCalcSettings(obj) : undefined;
+    }
+    case THEME_KEY: {
+      const v = String(rawVal).trim();
+      return v === "dark" || v === "light" ? v : undefined;
+    }
+    case CONTRAST_KEY: {
+      const v = String(rawVal).trim();
+      return v === "high" || v === "normal" ? v : undefined;
+    }
+    case SHURUQ_TOGGLE_KEY:
+    case ASR_FADILA_TOGGLE_KEY:
+    case ISHA_OPT_TOGGLE_KEY:
+    case EXCUSED_PAUSE_ACTIVE_KEY: {
+      const v = String(rawVal).trim();
+      return v === "1" || v === "0" || v === "true" || v === "false" ? (v === "1" || v === "true" ? "1" : "0") : undefined;
+    }
+    default:
+      return undefined;
   }
-  if (key === ALERT_PREFS_KEY) {
-    const obj = parsePlainObject(rawVal);
-    return obj ? normalizeAlertPrefs(obj) : undefined;
-  }
-  if (key === LOCATION_STORAGE_KEY) {
-    const obj = parsePlainObject(rawVal);
-    const rec = obj ? parseSavedLocationRecord(obj, obj.source) : null;
-    if (!rec) return undefined;
-    return {
-      lat: rec.lat,
-      lng: rec.lng,
-      cityAr: rec.cityAr,
-      countryAr: rec.countryAr,
-      tz: rec.tz,
-      source: rec.source
-    };
-  }
-  if (key === LOCATION_SETTINGS_KEY) {
-    return normalizeLocationSettingsBackupValue(rawVal) || undefined;
-  }
-  if (key === CALC_SETTINGS_KEY) {
-    const obj = parsePlainObject(rawVal);
-    return obj ? normalizeCalcSettings(obj) : undefined;
-  }
-  if (key === THEME_KEY) {
-    const v = String(rawVal).trim();
-    return v === "dark" || v === "light" ? v : undefined;
-  }
-  if (key === CONTRAST_KEY) {
-    const v = String(rawVal).trim();
-    return v === "high" || v === "normal" ? v : undefined;
-  }
-  if (key === SHURUQ_TOGGLE_KEY || key === ASR_FADILA_TOGGLE_KEY || key === ISHA_OPT_TOGGLE_KEY || key === EXCUSED_PAUSE_ACTIVE_KEY) {
-    const v = String(rawVal).trim();
-    return v === "1" || v === "0" || v === "true" || v === "false" ? (v === "1" || v === "true" ? "1" : "0") : undefined;
-  }
-  return undefined;
 }
 
 function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
-  if (!envelope || typeof envelope !== "object" || Array.isArray(envelope)) {
+  if (!isPlainQadaObject(envelope)) {
     throw new Error("بنية النسخة الاحتياطية غير صالحة. لم يتم تعديل بياناتك.");
   }
   let sourceEnvelope = envelope;
@@ -902,8 +888,8 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   }
   const hasData = sourceEnvelope.data !== undefined && sourceEnvelope.data !== null;
   const rawPayload = hasData
-    ? (typeof sourceEnvelope.data === "object" && !Array.isArray(sourceEnvelope.data) ? sourceEnvelope.data : null)
-    : (sourceEnvelope.keys && typeof sourceEnvelope.keys === "object" && !Array.isArray(sourceEnvelope.keys) ? sourceEnvelope.keys : null);
+    ? (isPlainQadaObject(sourceEnvelope.data) ? sourceEnvelope.data : null)
+    : (isPlainQadaObject(sourceEnvelope.keys) ? sourceEnvelope.keys : null);
   if (!rawPayload) {
     throw new Error("النسخة الاحتياطية لا تحتوي على قسم البيانات المطلوب. لم يتم تعديل بياناتك.");
   }
@@ -926,15 +912,10 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
     throw new Error("النسخة الاحتياطية لا تحتوي على بيانات صالحة للاستعادة. لم يتم تعديل بياناتك.");
   }
 
-  const worshipDays = normalizedData.mafatih_worship_history
-    ? Object.keys(normalizedData.mafatih_worship_history).length
-    : 0;
-  const dailyLogDays = normalizedData.mafatih_daily_log
-    ? Object.keys(normalizedData.mafatih_daily_log).length
-    : 0;
-  const progressDays = normalizedData.mafatih_progress_v1
-    ? Object.keys(normalizedData.mafatih_progress_v1).length
-    : 0;
+  const keyCount = obj => (obj ? Object.keys(obj).length : 0);
+  const worshipDays = keyCount(normalizedData.mafatih_worship_history);
+  const dailyLogDays = keyCount(normalizedData.mafatih_daily_log);
+  const progressDays = keyCount(normalizedData.mafatih_progress_v1);
   const qadaTotals = normalizedData[QADA_LEDGER_KEY]
     ? getQadaTotals(normalizedData[QADA_LEDGER_KEY])
     : null;
@@ -951,9 +932,7 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   const collectionsCount = Array.isArray(normalizedData.mafatih_collections)
     ? normalizedData.mafatih_collections.length
     : 0;
-  const readingProgressCount = normalizedData.mafatih_reading_progress
-    ? Object.keys(normalizedData.mafatih_reading_progress).length
-    : 0;
+  const readingProgressCount = keyCount(normalizedData.mafatih_reading_progress);
   let settingsCount = 0;
   for (const k of Object.keys(normalizedData)) {
     if (BACKUP_SETTINGS_KEY_SET.has(k)) settingsCount += 1;
@@ -1013,11 +992,11 @@ function mergeProgressStores(existing, incoming) {
 function mergeDailyLogs(existing, incoming, now = new Date()) {
   const out = Object.create(null);
   const addLog = src => {
-    if (!src || typeof src !== "object" || Array.isArray(src)) return;
+    if (!isPlainQadaObject(src)) return;
     for (const dateKey of Object.keys(src)) {
       if (!isValidBackupDateKey(dateKey)) continue;
       const dayMap = src[dateKey];
-      if (!dayMap || typeof dayMap !== "object" || Array.isArray(dayMap)) continue;
+      if (!isPlainQadaObject(dayMap)) continue;
       for (const stId of Object.keys(dayMap)) {
         if (!isSafeObjectKey(stId)) continue;
         const existingDay = out[dateKey];
@@ -1042,18 +1021,17 @@ function mergeDailyLogs(existing, incoming, now = new Date()) {
 function mergeWorshipHistories(existing, incoming, now = new Date()) {
   const out = Object.create(null);
   const allKeys = new Set([
-    ...(existing && typeof existing === "object" && !Array.isArray(existing) ? Object.keys(existing) : []),
-    ...(incoming && typeof incoming === "object" && !Array.isArray(incoming) ? Object.keys(incoming) : [])
+    ...(isPlainQadaObject(existing) ? Object.keys(existing) : []),
+    ...(isPlainQadaObject(incoming) ? Object.keys(incoming) : [])
   ]);
   for (const dateKey of allKeys) {
     if (!isValidBackupDateKey(dateKey)) continue;
     const prevVal = existing && typeof existing === "object" && Object.hasOwn(existing, dateKey) ? existing[dateKey] : undefined;
     const nextVal = incoming && typeof incoming === "object" && Object.hasOwn(incoming, dateKey) ? incoming[dateKey] : undefined;
-    const merged = mergeWorshipDayEntries(prevVal, nextVal);
+    const merged = coreHooks.mergeWorshipDayEntries(prevVal, nextVal);
     if (merged) out[dateKey] = merged;
   }
-  const plain = toPlainObject(out);
-  return pruneWorshipHistory(plain, now);
+  return pruneWorshipHistory(toPlainObject(out), now);
 }
 
 function mergeCollectionsLists(existing, incoming) {
@@ -1064,15 +1042,14 @@ function mergeCollectionsLists(existing, incoming) {
     for (const col of list) {
       if (!col || typeof col !== "object" || !col.id) continue;
       const id = String(col.id);
-      const items = Array.isArray(col.items) ? col.items.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
+      const items = toPositiveIntIds(col.items);
       if (!byId.has(id)) {
-        const entry = {
+        byId.set(id, {
           id,
           name: typeof col.name === "string" && col.name.trim() ? col.name.trim() : id,
           items: Array.from(new Set(items)),
           createdAt: Number(col.createdAt) || Date.now()
-        };
-        byId.set(id, entry);
+        });
         order.push(id);
       } else {
         const prev = byId.get(id);
@@ -1082,18 +1059,17 @@ function mergeCollectionsLists(existing, incoming) {
   };
   addList(existing);
   addList(incoming);
-  const combined = order.map(id => byId.get(id));
-  return normalizeCollectionsStore(combined, []);
+  return normalizeCollectionsStore(order.map(id => byId.get(id)), []);
 }
 
 function mergeReadingProgressMaps(existing, incoming) {
   const out = Object.create(null);
   const addMap = src => {
-    if (!src || typeof src !== "object" || Array.isArray(src)) return;
+    if (!isPlainQadaObject(src)) return;
     for (const key of Object.keys(src)) {
       if (!isSafeObjectKey(key)) continue;
       const rec = src[key];
-      if (!rec || typeof rec !== "object" || Array.isArray(rec)) continue;
+      if (!isPlainQadaObject(rec)) continue;
       const prev = out[key];
       const recTs = Number(rec.updatedAt) || 0;
       const prevTs = prev ? (Number(prev.updatedAt) || 0) : -1;
@@ -1104,12 +1080,10 @@ function mergeReadingProgressMaps(existing, incoming) {
   };
   addMap(existing);
   addMap(incoming);
-  const plain = toPlainObject(out);
-  return pruneReadingProgressMap(plain);
+  return pruneReadingProgressMap(toPlainObject(out));
 }
 
 function mergeRecentReadsLists(existing, incoming) {
-  const maxItems = RECENT_READS_MAX_ITEMS;
   const byId = new Map();
   const addList = list => {
     if (!Array.isArray(list)) return;
@@ -1117,9 +1091,7 @@ function mergeRecentReadsLists(existing, incoming) {
       if (!r || typeof r !== "object") continue;
       const id = Number(r.id);
       if (!Number.isInteger(id) || id <= 0) continue;
-      const rawTs = r.updatedAt !== undefined ? r.updatedAt : r.ts;
-      const parsedTs = rawTs !== null && rawTs !== "" ? Number(rawTs) : NaN;
-      const updatedAt = Number.isFinite(parsedTs) ? parsedTs : 0;
+      const updatedAt = parseRecentReadTs(r, 0);
       const prev = byId.get(id);
       if (!prev || updatedAt >= prev.updatedAt) {
         byId.set(id, { id, updatedAt });
@@ -1130,7 +1102,7 @@ function mergeRecentReadsLists(existing, incoming) {
   addList(incoming);
   return Array.from(byId.values())
     .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, maxItems);
+    .slice(0, RECENT_READS_MAX_ITEMS);
 }
 
 function mergeQadaLedgers(existingRaw, incomingRaw, now = new Date()) {
@@ -1267,20 +1239,19 @@ function writeBackupEntry(key, val) {
 }
 
 function mergeBookmarksLists(existing, incoming) {
-  const toPositiveIds = arr => (Array.isArray(arr) ? arr.map(Number).filter(n => Number.isInteger(n) && n > 0) : []);
-  return Array.from(new Set([...toPositiveIds(existing), ...toPositiveIds(incoming)]));
+  return Array.from(new Set([...toPositiveIntIds(existing), ...toPositiveIntIds(incoming)]));
 }
 
 const BACKUP_MERGE_HANDLERS = {
-  [PROGRESS_KEY]: { fallback: {}, merge: (existing, val) => mergeProgressStores(existing, val) },
-  [DAILY_LOG_KEY]: { fallback: {}, merge: (existing, val, now) => mergeDailyLogs(existing, val, now) },
-  [WORSHIP_HISTORY_KEY]: { fallback: {}, merge: (existing, val, now) => mergeWorshipHistories(existing, val, now) },
-  [QADA_LEDGER_KEY]: { fallback: null, merge: (existing, val, now) => mergeQadaLedgers(existing, val, now) },
-  [RECENT_SEARCHES_KEY]: { fallback: [], merge: (existing, val) => mergeRecentSearchesLists(existing, val) },
-  [BOOKMARKS_KEY]: { fallback: [], merge: (existing, val) => mergeBookmarksLists(existing, val) },
-  [COLLECTIONS_KEY]: { fallback: [], merge: (existing, val) => mergeCollectionsLists(existing, val) },
-  [READING_PROGRESS_KEY]: { fallback: {}, merge: (existing, val) => mergeReadingProgressMaps(existing, val) },
-  [RECENT_READS_KEY]: { fallback: [], merge: (existing, val) => mergeRecentReadsLists(existing, val) }
+  [PROGRESS_KEY]: { fallback: {}, merge: mergeProgressStores },
+  [DAILY_LOG_KEY]: { fallback: {}, merge: mergeDailyLogs },
+  [WORSHIP_HISTORY_KEY]: { fallback: {}, merge: mergeWorshipHistories },
+  [QADA_LEDGER_KEY]: { fallback: null, merge: mergeQadaLedgers },
+  [RECENT_SEARCHES_KEY]: { fallback: [], merge: mergeRecentSearchesLists },
+  [BOOKMARKS_KEY]: { fallback: [], merge: mergeBookmarksLists },
+  [COLLECTIONS_KEY]: { fallback: [], merge: mergeCollectionsLists },
+  [READING_PROGRESS_KEY]: { fallback: {}, merge: mergeReadingProgressMaps },
+  [RECENT_READS_KEY]: { fallback: [], merge: mergeRecentReadsLists }
 };
 
 function applyBackupRestore(validated, mode = "merge", now = new Date()) {
@@ -1330,24 +1301,18 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
 }
 
 function rehydrateAppStateAfterImport() {
-  try {
-    applyTheme(localStorage.getItem(THEME_KEY) || "light", false);
-  } catch {}
-  try {
-    applyContrast(localStorage.getItem(CONTRAST_KEY), false);
-  } catch {}
-  try {
+  runSafe(() => coreHooks.applyTheme(localStorage.getItem(THEME_KEY) || "light", false));
+  runSafe(() => coreHooks.applyContrast(localStorage.getItem(CONTRAST_KEY), false));
+  runSafe(() => {
     WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
       const val = localStorage.getItem(storageKey) === "1";
       state[stateKey] = val;
       const el = $(selector);
       if (el) el.checked = val;
     });
-  } catch {}
-  try {
-    hydrateSavedLocationState();
-  } catch {}
-  state.calcSettings = readCalcSettings();
+  });
+  runSafe(hydrateSavedLocationState);
+  state.calcSettings = coreHooks.readCalcSettings();
   state.alertPrefs = loadAlertPrefs();
   state.timerFilters = loadTimerFilters();
   state.recentSearches = normalizeRecentSearchesList(readLocalStorageJson(RECENT_SEARCHES_KEY, []));
@@ -1356,23 +1321,23 @@ function rehydrateAppStateAfterImport() {
   } else {
     state.qadaLedger = normalizeQadaLedger(readLocalStorageJson(QADA_LEDGER_KEY, null));
   }
-  loadReaderPrefs();
-  loadHijriDate();
-  loadProgressStore();
+  coreHooks.loadReaderPrefs();
+  coreHooks.loadHijriDate();
+  coreHooks.loadProgressStore();
   loadDailyLog();
-  loadWorshipHistory();
+  coreHooks.loadWorshipHistory();
   loadTasbihState();
 
-  try { renderWorshipTimes(); } catch {}
-  try { coreHooks.triggerBackgroundAlertSync?.({ force: true }); } catch {}
-  try { syncLocationUI(); } catch {}
-  try { syncAlertPrefsUI(); } catch {}
-  try { coreHooks.syncSettingsQadaControls?.(); } catch {}
-  try { coreHooks.syncSettingsTasbihControls?.(); } catch {}
-  try { renderTasbihUI(); } catch {}
+  runSafe(() => coreHooks.renderWorshipTimes());
+  runSafe(() => coreHooks.triggerBackgroundAlertSync?.({ force: true }));
+  runSafe(() => coreHooks.syncLocationUI());
+  runSafe(() => coreHooks.syncAlertPrefsUI());
+  runSafe(() => coreHooks.syncSettingsQadaControls?.());
+  runSafe(() => coreHooks.syncSettingsTasbihControls?.());
+  runSafe(() => coreHooks.renderTasbihUI());
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
-  try { if (state.activeTab === "tracker" || activePage === "tracker") renderTrackerTab(); } catch {}
-  try { if (state.activeTab === "library" || activePage === "library") renderLibraryTab(); } catch {}
+  runSafe(() => { if (state.activeTab === "tracker" || activePage === "tracker") coreHooks.renderTrackerTab(); });
+  runSafe(() => { if (state.activeTab === "library" || activePage === "library") coreHooks.renderLibraryTab(); });
 }
 
 function canShareBackupText() {
@@ -1649,7 +1614,7 @@ function scheduleLinkedBackupAutoSync(delayMs = LINKED_BACKUP_AUTO_SYNC_DEBOUNCE
 lazyHooks.scheduleLinkedBackupAutoSync = scheduleLinkedBackupAutoSync;
 
 function openBackupModal(triggerEl = null, options = {}) {
-  resetSharedModalState("backupDialogOpen");
+  coreHooks.resetSharedModalState("backupDialogOpen");
   const initialTab = options.initialTab === "import" ? "import" : "export";
   const hasFileHandleSync = supportsFileHandleSync();
 
@@ -1765,17 +1730,22 @@ function openBackupModal(triggerEl = null, options = {}) {
     </div>
   `;
 
-  let activeTab = initialTab;
   let pendingValidated = null;
 
   const tabExport = $("#backupTabExport");
   const tabImport = $("#backupTabImport");
   const panelExport = $("#backupPanelExport");
   const panelImport = $("#backupPanelImport");
+  const exportErrEl = $("#backupExportError");
+  const importErrEl = $("#backupImportError");
+  const codeInput = $("#backupImportCodeInput");
+  const pwdInputImport = $("#backupImportPassphrase");
+  const pwdWrapImport = $("#backupImportPassphraseWrap");
+  const fileInput = $("#backupImportFileInput");
+  const previewBox = $("#backupImportPreview");
 
   function switchBackupTab(nextTab, { focusTab = false } = {}) {
-    activeTab = nextTab === "import" ? "import" : "export";
-    const isExport = activeTab === "export";
+    const isExport = nextTab !== "import";
     if (tabExport) {
       tabExport.setAttribute("aria-selected", String(isExport));
       tabExport.tabIndex = isExport ? 0 : -1;
@@ -1802,20 +1772,16 @@ function openBackupModal(triggerEl = null, options = {}) {
   }
 
   const showExportErr = msg => {
-    const el = $("#backupExportError");
-    if (!el) return;
-    el.textContent = msg || "";
-    el.hidden = !msg;
+    if (!exportErrEl) return;
+    exportErrEl.textContent = msg || "";
+    exportErrEl.hidden = !msg;
   };
 
   const showImportErr = (msg, targetInput = null) => {
-    const el = $("#backupImportError");
-    const codeEl = $("#backupImportCodeInput");
-    const pwdEl = $("#backupImportPassphrase");
-    clearFieldError([codeEl, pwdEl], el);
+    clearFieldError([codeInput, pwdInputImport], importErrEl);
     if (!msg) return;
-    const field = targetInput || (pwdEl && !pwdEl.hidden ? pwdEl : codeEl);
-    setFieldError(field, el, msg, { focus: Boolean(targetInput) });
+    const field = targetInput || (pwdInputImport && !pwdInputImport.hidden ? pwdInputImport : codeInput);
+    setFieldError(field, importErrEl, msg, { focus: Boolean(targetInput) });
   };
 
   const notifyAction = msg => {
@@ -1858,13 +1824,14 @@ function openBackupModal(triggerEl = null, options = {}) {
     else if (res.method === "copy") notifyAction("تم نسخ نص سجل القضاء وخطة السداد إلى الحافظة");
   }, "تعذرت مشاركة سجل القضاء وخطة السداد.");
 
+  const linkedStatusWrap = $("#backupLinkedFileStatus");
+  const linkBtn = $("#backupLinkFileBtn");
+  const unlinkBtn = $("#backupUnlinkFileBtn");
+
   function syncLinkedFileUI(handle) {
     if (!hasFileHandleSync) return;
-    const statusWrap = $("#backupLinkedFileStatus");
-    const linkBtn = $("#backupLinkFileBtn");
-    const unlinkBtn = $("#backupUnlinkFileBtn");
     const hasHandle = Boolean(handle);
-    if (statusWrap) statusWrap.hidden = !hasHandle;
+    if (linkedStatusWrap) linkedStatusWrap.hidden = !hasHandle;
     if (unlinkBtn) {
       if (hasHandle) {
         unlinkBtn.hidden = false;
@@ -1880,8 +1847,8 @@ function openBackupModal(triggerEl = null, options = {}) {
     readStoredBackupHandle().then(h => {
       if (state.backupDialogOpen) syncLinkedFileUI(h);
     });
-    if ($("#backupLinkFileBtn")) {
-      $("#backupLinkFileBtn").onclick = async () => {
+    if (linkBtn) {
+      linkBtn.onclick = async () => {
         showExportErr("");
         try {
           const info = await linkBackupFile(new Date());
@@ -1894,8 +1861,8 @@ function openBackupModal(triggerEl = null, options = {}) {
         }
       };
     }
-    if ($("#backupUnlinkFileBtn")) {
-      $("#backupUnlinkFileBtn").onclick = async () => {
+    if (unlinkBtn) {
+      unlinkBtn.onclick = async () => {
         await clearStoredBackupHandle();
         syncLinkedFileUI(null);
         toast("تم إلغاء ربط الملف");
@@ -1903,12 +1870,6 @@ function openBackupModal(triggerEl = null, options = {}) {
       };
     }
   }
-
-  const codeInput = $("#backupImportCodeInput");
-  const pwdInputImport = $("#backupImportPassphrase");
-  const pwdWrapImport = $("#backupImportPassphraseWrap");
-  const fileInput = $("#backupImportFileInput");
-  const previewBox = $("#backupImportPreview");
 
   function syncImportPassphraseVisibility() {
     if (!codeInput || !pwdInputImport) return;
@@ -1995,12 +1956,12 @@ function openBackupModal(triggerEl = null, options = {}) {
     }
   }
 
-  if ($("#backupPreviewImportBtn")) {
-    $("#backupPreviewImportBtn").onclick = () => runImportPreview();
-  }
+  const previewImportBtn = $("#backupPreviewImportBtn");
+  if (previewImportBtn) previewImportBtn.onclick = () => runImportPreview();
 
-  if ($("#backupConfirmRestoreBtn")) {
-    $("#backupConfirmRestoreBtn").onclick = () => {
+  const confirmRestoreBtn = $("#backupConfirmRestoreBtn");
+  if (confirmRestoreBtn) {
+    confirmRestoreBtn.onclick = () => {
       if (!pendingValidated) return;
       showImportErr("");
       const modeInput = document.querySelector('input[name="backupRestoreMode"]:checked');
@@ -2008,7 +1969,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       try {
         applyBackupRestore(pendingValidated, mode);
         rehydrateAppStateAfterImport();
-        closeModal();
+        coreHooks.closeModal();
         toast(
           mode === "replace" ? "تمت استعادة النسخة الاحتياطية (استبدال كامل)" : "تم دمج النسخة الاحتياطية بنجاح",
           {
@@ -2030,7 +1991,7 @@ function openBackupModal(triggerEl = null, options = {}) {
     };
   }
 
-  showModal(triggerEl);
+  coreHooks.showModal(triggerEl);
 }
 /* End Portable Backup & Restore Engine */
 

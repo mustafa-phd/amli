@@ -10,17 +10,6 @@ import {
   indexSourcesCatalog
 } from "./state.js";
 
-const getCurrentPageId = () => (typeof coreHooks.getCurrentPageId === "function" ? coreHooks.getCurrentPageId() : "times");
-const getActivePageConfig = () => (typeof coreHooks.getActivePageConfig === "function" ? coreHooks.getActivePageConfig() : null);
-const toast = (...args) => coreHooks.toast?.(...args);
-const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache?.(...args);
-const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes?.(...args);
-const renderOfflineLibraryCard = (...args) => coreHooks.renderOfflineLibraryCard?.(...args);
-const ensureTabRendered = (...args) => coreHooks.ensureTabRendered?.(...args);
-const maybeOpenDeedFromUrl = (...args) => coreHooks.maybeOpenDeedFromUrl?.(...args);
-const scheduleIdleWork = (...args) => coreHooks.scheduleIdleWork?.(...args);
-const fetchItemDetailFromNetwork = (...args) => coreHooks.fetchItemDetailFromNetwork?.(...args);
-
 const MAFATIH_IDB_NAME = "mafatih_library_db";
 const MAFATIH_IDB_VERSION = 1;
 const MAFATIH_IDB_CATALOG_STORE = "catalog";
@@ -54,23 +43,19 @@ function scheduleIdlePersist(fn, timeoutMs = 2000) {
   if (typeof fn !== "function") return;
   if (typeof coreHooks.scheduleIdleWork === "function") {
     coreHooks.scheduleIdleWork(fn, timeoutMs);
-    return;
+  } else if (typeof requestIdleCallback === "function") {
+    requestIdleCallback(fn, { timeout: timeoutMs });
+  } else if (typeof setTimeout === "function") {
+    setTimeout(fn, 32);
+  } else {
+    fn();
   }
-  if (typeof requestIdleCallback === "function") {
-    requestIdleCallback(() => fn(), { timeout: timeoutMs });
-    return;
-  }
-  if (typeof setTimeout === "function") {
-    setTimeout(() => fn(), 32);
-    return;
-  }
-  fn();
 }
 
 function yieldToIdleSlice() {
   return new Promise(resolve => {
     if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(() => resolve(), { timeout: 120 });
+      requestIdleCallback(resolve, { timeout: 120 });
     } else if (typeof setTimeout === "function") {
       setTimeout(resolve, 0);
     } else {
@@ -79,12 +64,20 @@ function yieldToIdleSlice() {
   });
 }
 
+function markIdbWarm(key) {
+  try { if (typeof localStorage !== "undefined") localStorage.setItem(key, "1"); } catch {}
+}
+
 function openLibraryDb() {
   if (libraryDbPromise) return libraryDbPromise;
   if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") {
     return Promise.resolve(null);
   }
   libraryDbPromise = new Promise(resolve => {
+    const fail = () => {
+      libraryDbPromise = null;
+      resolve(null);
+    };
     try {
       const req = indexedDB.open(MAFATIH_IDB_NAME, MAFATIH_IDB_VERSION);
       req.onupgradeneeded = () => {
@@ -105,17 +98,9 @@ function openLibraryDb() {
         db.onclose = () => { libraryDbPromise = null; };
         resolve(db);
       };
-      req.onerror = () => {
-        libraryDbPromise = null;
-        resolve(null);
-      };
-      req.onblocked = () => {
-        libraryDbPromise = null;
-        resolve(null);
-      };
+      req.onerror = req.onblocked = fail;
     } catch {
-      libraryDbPromise = null;
-      resolve(null);
+      fail();
     }
   });
   return libraryDbPromise;
@@ -176,31 +161,17 @@ function readChunkedCatalogFromStore(db, scope) {
           };
           req.onerror = () => { failed = true; };
         }
-        if (m.hasSchedule) {
-          const r = store.get(keys.schedule);
-          r.onsuccess = () => { calendarSchedule = isPlainRecord(r.result) ? r.result : null; };
+        const readOpt = (flag, key, onVal) => {
+          if (!flag) return;
+          const r = store.get(key);
+          r.onsuccess = () => onVal(r.result);
           r.onerror = () => {};
-        }
-        if (m.hasBuckets) {
-          const r = store.get(keys.buckets);
-          r.onsuccess = () => { hijriDayBuckets = isPlainRecord(r.result) ? r.result : null; };
-          r.onerror = () => {};
-        }
-        if (m.hasTimingWindows) {
-          const r = store.get(keys.timing);
-          r.onsuccess = () => { timingWindows = isPlainRecord(r.result) ? r.result : null; };
-          r.onerror = () => {};
-        }
-        if (m.hasSourcesCatalog) {
-          const r = store.get(keys.sources);
-          r.onsuccess = () => { sourcesCatalog = Array.isArray(r.result) ? r.result : []; };
-          r.onerror = () => {};
-        }
-        if (m.hasCitationsById) {
-          const r = store.get(keys.citations);
-          r.onsuccess = () => { citationsById = isPlainRecord(r.result) ? r.result : null; };
-          r.onerror = () => {};
-        }
+        };
+        readOpt(m.hasSchedule, keys.schedule, v => { calendarSchedule = isPlainRecord(v) ? v : null; });
+        readOpt(m.hasBuckets, keys.buckets, v => { hijriDayBuckets = isPlainRecord(v) ? v : null; });
+        readOpt(m.hasTimingWindows, keys.timing, v => { timingWindows = isPlainRecord(v) ? v : null; });
+        readOpt(m.hasSourcesCatalog, keys.sources, v => { sourcesCatalog = Array.isArray(v) ? v : []; });
+        readOpt(m.hasCitationsById, keys.citations, v => { citationsById = isPlainRecord(v) ? v : null; });
       };
       metaReq.onerror = () => { failed = true; };
       tx.oncomplete = () => {
@@ -241,8 +212,7 @@ function readChunkedCatalogFromStore(db, scope) {
           manifestHashes: isPlainRecord(meta.manifestHashes) ? meta.manifestHashes : null
         });
       };
-      tx.onerror = () => resolve(null);
-      tx.onabort = () => resolve(null);
+      tx.onerror = tx.onabort = () => resolve(null);
     } catch {
       resolve(null);
     }
@@ -350,6 +320,7 @@ async function writeCatalogToIdb(bundle) {
     staleKeys.push(`${keys.itemsPrefix}${i}`);
   }
 
+  const pickStr = k => (typeof bundle[k] === "string" && bundle[k]) || (prev && prev[k]) || null;
   const metaPayload = {
     schemaVersion: MAFATIH_IDB_CHUNKED_SCHEMA_VERSION,
     updatedAt: Date.now(),
@@ -361,20 +332,18 @@ async function writeCatalogToIdb(bundle) {
     hasSourcesCatalog: Boolean((Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length) || (prev && prev.hasSourcesCatalog)),
     hasCitationsById: Boolean(isPlainRecord(bundle.citationsById) || (prev && prev.hasCitationsById)),
     dataMode: bundle.dataMode || (prev && prev.dataMode) || "static",
-    etag: (typeof bundle.etag === "string" && bundle.etag) || (prev && prev.etag) || null,
-    lastModified: (typeof bundle.lastModified === "string" && bundle.lastModified) || (prev && prev.lastModified) || null,
-    scheduleEtag: (typeof bundle.scheduleEtag === "string" && bundle.scheduleEtag) || (prev && prev.scheduleEtag) || null,
-    scheduleLastModified: (typeof bundle.scheduleLastModified === "string" && bundle.scheduleLastModified) || (prev && prev.scheduleLastModified) || null,
-    bucketsEtag: (typeof bundle.bucketsEtag === "string" && bundle.bucketsEtag) || (prev && prev.bucketsEtag) || null,
-    bucketsLastModified: (typeof bundle.bucketsLastModified === "string" && bundle.bucketsLastModified) || (prev && prev.bucketsLastModified) || null,
+    etag: pickStr("etag"),
+    lastModified: pickStr("lastModified"),
+    scheduleEtag: pickStr("scheduleEtag"),
+    scheduleLastModified: pickStr("scheduleLastModified"),
+    bucketsEtag: pickStr("bucketsEtag"),
+    bucketsLastModified: pickStr("bucketsLastModified"),
     manifestHashes: Object.keys(nextManifestHashes).length ? nextManifestHashes : null
   };
 
   await yieldToIdleSlice();
   const committed = await putCatalogEntryTx(db, [[keys.meta, metaPayload]], staleKeys);
-  if (committed) {
-    try { if (typeof localStorage !== "undefined") localStorage.setItem(MAFATIH_CATALOG_IDB_WARM_KEY, "1"); } catch {}
-  }
+  if (committed) markIdbWarm(MAFATIH_CATALOG_IDB_WARM_KEY);
   return committed;
 }
 
@@ -461,41 +430,34 @@ async function runDetailsReadWriteTx(onStore) {
   });
 }
 
+function invalidateDetailCaches(keys) {
+  cachedIdbDetailKeys = null;
+  const bodyCache = coreHooks.bodySearchIndexCache;
+  if (bodyCache) {
+    for (let i = 0; i < keys.length; i++) bodyCache.delete(keys[i]);
+  }
+}
+
 async function writeChunkToIdb(chunkObj) {
   if (!chunkObj || typeof chunkObj !== "object" || Array.isArray(chunkObj)) return false;
   const entries = Object.entries(chunkObj).filter(([, detail]) => Boolean(detail));
   if (!entries.length) return false;
-  cachedIdbDetailKeys = null;
-  const bodyCache = coreHooks.bodySearchIndexCache;
-  if (bodyCache) {
-    for (let i = 0; i < entries.length; i++) {
-      bodyCache.delete(String(entries[i][0]));
-    }
-  }
-  return runDetailsReadWriteTx(store => {
+  invalidateDetailCaches(entries.map(([id]) => String(id)));
+  const written = await runDetailsReadWriteTx(store => {
     const updatedAt = Date.now();
     for (const [itemId, detail] of entries) {
       store.put({ detail, updatedAt }, String(itemId));
     }
-  }).then(written => {
-    if (written) {
-      try { if (typeof localStorage !== "undefined") localStorage.setItem(MAFATIH_DETAIL_IDB_WARM_KEY, "1"); } catch {}
-    }
-    return written;
   });
+  if (written) markIdbWarm(MAFATIH_DETAIL_IDB_WARM_KEY);
+  return written;
 }
 
 async function deleteDetailKeysFromIdb(itemIds) {
   if (!itemIds) return false;
   const keys = Array.from(itemIds, id => String(id)).filter(Boolean);
   if (!keys.length) return true;
-  cachedIdbDetailKeys = null;
-  const bodyCache = coreHooks.bodySearchIndexCache;
-  if (bodyCache) {
-    for (let i = 0; i < keys.length; i++) {
-      bodyCache.delete(keys[i]);
-    }
-  }
+  invalidateDetailCaches(keys);
   return runDetailsReadWriteTx(store => {
     for (const key of keys) {
       store.delete(key);
@@ -569,20 +531,20 @@ function hydrateCatalogState(bundle) {
   state.dataLoaded = true;
   state.dataError = null;
   coreHooks.dayMatchCache?.clear();
-  invalidateWorshipCache();
-  const activePageConfig = getActivePageConfig();
+  coreHooks.invalidateWorshipCache?.();
+  const activePageConfig = typeof coreHooks.getActivePageConfig === "function" ? coreHooks.getActivePageConfig() : null;
   if (activePageConfig && typeof activePageConfig.onCatalogHydrated === "function") {
     activePageConfig.onCatalogHydrated(state.data);
   } else if (state.activeTab === "times") {
-    renderWorshipTimes();
+    coreHooks.renderWorshipTimes?.();
   }
   state.dirtyTabs.calendar = true;
   state.dirtyTabs.library = true;
   state.dirtyTabs.tracker = true;
   if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker" || state.activeTab === "settings") {
-    ensureTabRendered(state.activeTab);
+    coreHooks.ensureTabRendered?.(state.activeTab);
   }
-  maybeOpenDeedFromUrl();
+  coreHooks.maybeOpenDeedFromUrl?.();
   return state.data;
 }
 
@@ -740,6 +702,10 @@ function buildConditionalFetchOpts(options) {
   return Object.keys(fetchOpts).length ? fetchOpts : undefined;
 }
 
+function getHeader(res, name, fallback = null) {
+  return res.headers?.get(name) || fallback || null;
+}
+
 async function loadCatalogIndex(options = {}) {
   const withMeta = Boolean(options && options.withMeta);
   const homeIndex = Boolean(options && options.homeIndex);
@@ -751,8 +717,8 @@ async function loadCatalogIndex(options = {}) {
       ? {
         notModified: true,
         data: null,
-        etag: (staticRes.headers && staticRes.headers.get("etag")) || options.etag || null,
-        lastModified: (staticRes.headers && staticRes.headers.get("last-modified")) || options.lastModified || null,
+        etag: getHeader(staticRes, "etag", options.etag),
+        lastModified: getHeader(staticRes, "last-modified", options.lastModified),
         dataMode: "static"
       }
       : null;
@@ -764,8 +730,8 @@ async function loadCatalogIndex(options = {}) {
     ? {
       notModified: false,
       data,
-      etag: (staticRes.headers && staticRes.headers.get("etag")) || null,
-      lastModified: (staticRes.headers && staticRes.headers.get("last-modified")) || null,
+      etag: getHeader(staticRes, "etag"),
+      lastModified: getHeader(staticRes, "last-modified"),
       dataMode: "static"
     }
     : data;
@@ -781,8 +747,8 @@ async function fetchConditionalJson(url, options = {}, isValid = null) {
         ? {
           notModified: true,
           data: null,
-          etag: (res.headers && res.headers.get("etag")) || options.etag || null,
-          lastModified: (res.headers && res.headers.get("last-modified")) || options.lastModified || null
+          etag: getHeader(res, "etag", options.etag),
+          lastModified: getHeader(res, "last-modified", options.lastModified)
         }
         : null;
     }
@@ -793,8 +759,8 @@ async function fetchConditionalJson(url, options = {}, isValid = null) {
           ? {
             notModified: false,
             data: parsed,
-            etag: (res.headers && res.headers.get("etag")) || null,
-            lastModified: (res.headers && res.headers.get("last-modified")) || null
+            etag: getHeader(res, "etag"),
+            lastModified: getHeader(res, "last-modified")
           }
           : parsed;
       }
@@ -826,7 +792,8 @@ function mergeTimingWindows(items, timingMap) {
 }
 
 function normalizeCatalogNeeds(catalogNeeds) {
-  const defaultHomeIndex = getCurrentPageId() === "times";
+  const pageId = typeof coreHooks.getCurrentPageId === "function" ? coreHooks.getCurrentPageId() : "times";
+  const defaultHomeIndex = pageId === "times";
   if (catalogNeeds === false) {
     return { index: false, schedule: false, buckets: false, homeIndex: defaultHomeIndex };
   }
@@ -952,31 +919,26 @@ function loadCatalogInBackground(catalogNeeds) {
     if (staleBuckets.length > 0) {
       const staleBucketSet = new Set(staleBuckets);
       const idsToDelete = new Set();
+      const addIfStale = rawId => {
+        const id = Number(rawId);
+        if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 50))) {
+          idsToDelete.add(String(rawId));
+        }
+      };
       const catalogItems = Array.isArray(state.data) && state.data.length
         ? state.data
         : (Array.isArray(cached.data) ? cached.data : []);
       for (const it of catalogItems) {
-        if (!it || typeof it !== "object") continue;
-        const id = Number(it.id);
-        if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 50))) {
-          idsToDelete.add(String(id));
-        }
+        if (it && typeof it === "object") addIfStale(it.id);
       }
       try {
         const existingKeys = await readCachedDetailKeysFromIdb();
-        for (const k of existingKeys) {
-          const id = Number(k);
-          if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 50))) {
-            idsToDelete.add(String(k));
-          }
-        }
+        for (const k of existingKeys) addIfStale(k);
       } catch {}
 
       for (const bucket of staleBuckets) {
         lazyHooks.invalidateDetailChunk?.(bucket);
-        if (state.offlinePack && state.offlinePack.cachedBuckets) {
-          state.offlinePack.cachedBuckets.delete(bucket);
-        }
+        state.offlinePack?.cachedBuckets?.delete(bucket);
       }
       const detailCache = coreHooks.itemDetailCache;
       const bodyCache = coreHooks.bodySearchIndexCache;
@@ -988,12 +950,12 @@ function loadCatalogInBackground(catalogNeeds) {
       if (idsToDelete.size > 0) {
         await deleteDetailKeysFromIdb(idsToDelete);
       }
-      renderOfflineLibraryCard();
-      if (state.activeReader && state.activeReader.item) {
+      coreHooks.renderOfflineLibraryCard?.();
+      if (state.activeReader?.item) {
         const activeId = Number(state.activeReader.item.id);
         if (Number.isFinite(activeId) && staleBucketSet.has(Math.floor(activeId / 50))) {
-          fetchItemDetailFromNetwork(activeId, undefined, { forceRefresh: true })
-            .then(fresh => {
+          coreHooks.fetchItemDetailFromNetwork?.(activeId, undefined, { forceRefresh: true })
+            ?.then(fresh => {
               if (!fresh) return;
               detailCache?.set(activeId, fresh);
               lazyHooks.refreshActiveReaderWithDetail?.(activeId, fresh);
@@ -1112,7 +1074,7 @@ function loadCatalogInBackground(catalogNeeds) {
       state.dataError = err || new Error("Failed to load catalog");
       state.dataLoaded = false;
       state.dataPromise = null;
-      toast("تعذر تحميل قائمة الأعمال");
+      coreHooks.toast?.("تعذر تحميل قائمة الأعمال");
       return [];
     });
   return state.dataPromise;
