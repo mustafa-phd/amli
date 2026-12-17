@@ -297,8 +297,7 @@ html[data-contrast="high"] .imsakiyah-table thead th{box-shadow:inset 0 -1px 0 v
 /* Print Layout for Monthly Imsakiyah Sheet */
 @media print{
   @page{size:A4 portrait;margin:10mm}
-  body{background:#fff!important;color:#000!important;padding:0!important;margin:0!important}
-  #appBar,#stickyClockBar,#bottomNav,#tasbihFab,.snack,.adhan-banner,#tasbihModalRoot,.m-scrim,.dlg-actions,.imsakiyah-nav .times-date-step-btn,.imsakiyah-actions,.imsakiyah-scroll-hint{display:none!important}
+  #stickyClockBar,.imsakiyah-nav .times-date-step-btn,.imsakiyah-actions,.imsakiyah-scroll-hint{display:none!important}
   body:has(#modalRoot.modal-root--timetable:not([hidden])) main.wrap{display:none!important}
   .imsakiyah-scroll-shell::after{display:none!important}
   #modalRoot.modal-root--timetable:not([hidden]){position:static!important;inset:auto!important;display:block!important;padding:0!important;background:none!important}

@@ -1,7 +1,7 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, and source popover builders (extracted from core-app.js)
 
-import { $, state, ic, coreHooks, lazyHooks, isAbortErr, getCitationChunkManifestKey, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
+import { $, state, ic, coreHooks, lazyHooks, isAbortErr, runAbortablePool, getCitationChunkManifestKey, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
 
 function formatCitationVolumePage(citation) {
   if (!citation || typeof citation !== "object") return "";
@@ -649,31 +649,19 @@ async function ensureCitationsLoaded(options = {}) {
         if (isAbortErr(err, signal)) aborted = true;
         return null;
       });
-    const CONCURRENCY = 3;
-    let nextIdx = 0;
-    const worker = async () => {
-      while (nextIdx < buckets.length) {
-        if (aborted || signal?.aborted) {
-          aborted = true;
-          return;
-        }
-        const b = buckets[nextIdx++];
+    const [, poolRes] = await Promise.all([
+      sourcesPromise,
+      runAbortablePool(buckets, async b => {
         try {
           const parsed = await loadCitationChunk(b, { signal });
           if (!parsed) failedBuckets.push(b);
         } catch (err) {
-          if (isAbortErr(err, signal)) {
-            aborted = true;
-            return;
-          }
+          if (isAbortErr(err, signal)) throw err;
           failedBuckets.push(b);
         }
-      }
-    };
-    await Promise.all([
-      sourcesPromise,
-      ...Array.from({ length: Math.min(CONCURRENCY, buckets.length) }, () => worker())
+      }, { concurrency: 3, signal, isAborted: () => aborted })
     ]);
+    if (poolRes.aborted) aborted = true;
     const sourcesLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0);
     const complete = !aborted && sourcesLoaded && failedBuckets.length === 0;
     state.citationsLoaded = complete;
@@ -707,7 +695,6 @@ async function ensureCitationsLoaded(options = {}) {
 }
 
 Object.assign(lazyHooks, {
-  resolveItemCitations,
   renderProvenanceHtml,
   hasActSourceMetadata,
   closeDlgSourcePopover,

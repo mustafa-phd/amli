@@ -27,6 +27,7 @@ import {
   ensureDeedSharedCss,
   scheduleIdleWork
 } from "../core-app.js";
+import * as SearchHelpers from "../search-helpers.js";
 import {
   normArSearch,
   getItemSearchFields,
@@ -138,32 +139,24 @@ function filterLibraryItems(items, rawQuery) {
 
 let pickerCatalogCacheSource = null;
 let pickerCatalogCacheItems = [];
-let cancelIdleLibrarySearchIndex = null;
 let lastIdleLibrarySearchData = null;
+
+const runIdleLibrarySearchPrecomputation = typeof SearchHelpers.createChunkedIdlePrecomputer === "function"
+  ? SearchHelpers.createChunkedIdlePrecomputer(
+      (items, start, end) => {
+        for (let i = start; i < end; i++) getLibrarySearchFields(items[i]);
+      },
+      { scheduleFn: scheduleIdleWork }
+    )
+  : items => {
+      for (let i = 0; i < items.length; i++) getLibrarySearchFields(items[i]);
+    };
 
 function scheduleIdleLibrarySearchPrecomputation(items = state.data) {
   if (!Array.isArray(items) || !items.length) return;
   if (items === lastIdleLibrarySearchData) return;
-  if (typeof cancelIdleLibrarySearchIndex === "function") {
-    cancelIdleLibrarySearchIndex();
-    cancelIdleLibrarySearchIndex = null;
-  }
   lastIdleLibrarySearchData = items;
-  const CHUNK_SIZE = 100;
-  let offset = 0;
-  const step = () => {
-    cancelIdleLibrarySearchIndex = null;
-    if (items !== lastIdleLibrarySearchData || offset >= items.length) return;
-    const nextEnd = Math.min(items.length, offset + CHUNK_SIZE);
-    for (let i = offset; i < nextEnd; i++) {
-      getLibrarySearchFields(items[i]);
-    }
-    offset = nextEnd;
-    if (offset < items.length) {
-      cancelIdleLibrarySearchIndex = scheduleIdleWork(step, 1500);
-    }
-  };
-  cancelIdleLibrarySearchIndex = scheduleIdleWork(step, 1500);
+  runIdleLibrarySearchPrecomputation(items);
 }
 
 function getPickerCatalogItems() {

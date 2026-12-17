@@ -259,9 +259,10 @@ export async function validateDayStepperImsakiyah() {
       /<div\s+class="imsakiyah-table-wrap"\s+tabindex="0"\s+role="region"\s+aria-label="/.test(imsakiyahJs),
       "assets/js/imsakiyah-modal.js .imsakiyah-table-wrap must have tabindex=\"0\", role=\"region\", and localized aria-label"
     );
+    const baseCss = readText("assets/css/base.css");
     const timesCss = readText("assets/css/times.css");
     assert(timesCss.includes("@media print"), "assets/css/times.css missing @media print rules");
-    assert(timesCss.includes("#appBar") && timesCss.includes("#bottomNav"), "assets/css/times.css print rules must hide #appBar and #bottomNav");
+    assert(baseCss.includes("#appBar") && baseCss.includes("#bottomNav") && timesCss.includes("#stickyClockBar"), "base.css/times.css print rules must hide #appBar, #bottomNav, and #stickyClockBar");
     assert(
       /\.imsakiyah-table-wrap:focus-visible\{[^}]*--focus-ring-width[^}]*--focus-ring-color[^}]*--focus-ring-offset[^}]*--focus-ring-inner/.test(timesCss),
       "assets/css/times.css must define .imsakiyah-table-wrap:focus-visible using shared --focus-ring-* tokens"
@@ -269,98 +270,100 @@ export async function validateDayStepperImsakiyah() {
 
     // 10b. Runtime focus-preservation check for preserveFocusAcrossRender (same-id retention, fallback, and no focus stealing)
     {
-      const savedDoc = globalThis.document;
-      try {
-        let activeEl = null;
-        const bodyEl = { tagName: "BODY", id: "" };
-        const makeBtn = id => {
-          const b = {
-            id,
-            isConnected: true,
-            parentNode: null,
-            focusCalls: [],
-            focus(opts) {
-              b.focusCalls.push(opts || null);
-              activeEl = b;
+      let activeEl = null;
+      const bodyEl = { tagName: "BODY", id: "" };
+      const makeBtn = id => {
+        const b = {
+          id,
+          isConnected: true,
+          parentNode: null,
+          focusCalls: [],
+          focus(opts) {
+            b.focusCalls.push(opts || null);
+            activeEl = b;
+          }
+        };
+        return b;
+      };
+      let currentBtn = makeBtn("imsakiyahNextMonthBtn");
+      const fallbackBtn = makeBtn("dlgCloseBtn");
+      const outsideBtn = makeBtn("outsideControl");
+      const container = {
+        contains(node) {
+          return node === container || node === currentBtn;
+        },
+        querySelector(sel) {
+          if (currentBtn && sel === `#${currentBtn.id}`) return currentBtn;
+          return null;
+        }
+      };
+      withMockEnv(
+        {
+          globals: {
+            document: {
+              body: bodyEl,
+              documentElement: { tagName: "HTML" },
+              get activeElement() { return activeEl; },
+              getElementById(id) {
+                if (currentBtn && currentBtn.id === id) return currentBtn;
+                if (id === "dlgCloseBtn") return fallbackBtn;
+                return null;
+              }
             }
-          };
-          return b;
-        };
-        let currentBtn = makeBtn("imsakiyahNextMonthBtn");
-        const fallbackBtn = makeBtn("dlgCloseBtn");
-        const outsideBtn = makeBtn("outsideControl");
-        const container = {
-          contains(node) {
-            return node === container || node === currentBtn;
-          },
-          querySelector(sel) {
-            if (currentBtn && sel === `#${currentBtn.id}`) return currentBtn;
-            return null;
           }
-        };
-        globalThis.document = {
-          body: bodyEl,
-          documentElement: { tagName: "HTML" },
-          get activeElement() { return activeEl; },
-          getElementById(id) {
-            if (currentBtn && currentBtn.id === id) return currentBtn;
-            if (id === "dlgCloseBtn") return fallbackBtn;
-            return null;
-          }
-        };
+        },
+        () => {
+          // Case A: focused inside container -> replacement with same ID gets focus({ preventScroll: true })
+          activeEl = currentBtn;
+          preserveFocusAcrossRender(
+            container,
+            () => {
+              currentBtn.isConnected = false;
+              activeEl = bodyEl;
+              currentBtn = makeBtn("imsakiyahNextMonthBtn");
+            },
+            { getFallbackTarget: () => fallbackBtn }
+          );
+          assert(
+            activeEl === currentBtn && activeEl.id === "imsakiyahNextMonthBtn",
+            "preserveFocusAcrossRender must restore focus to replacement #imsakiyahNextMonthBtn after innerHTML rebuild"
+          );
+          assert(
+            currentBtn.focusCalls.length === 1 && currentBtn.focusCalls[0]?.preventScroll === true,
+            "preserveFocusAcrossRender must call focus({ preventScroll: true })"
+          );
 
-        // Case A: focused inside container -> replacement with same ID gets focus({ preventScroll: true })
-        activeEl = currentBtn;
-        preserveFocusAcrossRender(
-          container,
-          () => {
-            currentBtn.isConnected = false;
-            activeEl = bodyEl;
-            currentBtn = makeBtn("imsakiyahNextMonthBtn");
-          },
-          { getFallbackTarget: () => fallbackBtn }
-        );
-        assert(
-          activeEl === currentBtn && activeEl.id === "imsakiyahNextMonthBtn",
-          "preserveFocusAcrossRender must restore focus to replacement #imsakiyahNextMonthBtn after innerHTML rebuild"
-        );
-        assert(
-          currentBtn.focusCalls.length === 1 && currentBtn.focusCalls[0]?.preventScroll === true,
-          "preserveFocusAcrossRender must call focus({ preventScroll: true })"
-        );
+          // Case B: focused key removed -> fallback target receives focus
+          activeEl = currentBtn;
+          preserveFocusAcrossRender(
+            container,
+            () => {
+              currentBtn.isConnected = false;
+              activeEl = bodyEl;
+              currentBtn = makeBtn("otherBtn");
+            },
+            { getFallbackTarget: () => fallbackBtn }
+          );
+          assert(
+            activeEl === fallbackBtn,
+            "preserveFocusAcrossRender must fall back to #dlgCloseBtn when focused key disappears"
+          );
 
-        // Case B: focused key removed -> fallback target receives focus
-        activeEl = currentBtn;
-        preserveFocusAcrossRender(
-          container,
-          () => {
-            currentBtn.isConnected = false;
-            activeEl = bodyEl;
-            currentBtn = makeBtn("otherBtn");
-          },
-          { getFallbackTarget: () => fallbackBtn }
-        );
-        assert(
-          activeEl === fallbackBtn,
-          "preserveFocusAcrossRender must fall back to #dlgCloseBtn when focused key disappears"
-        );
-
-        // Case C: focus outside container -> must NOT steal focus
-        activeEl = outsideBtn;
-        preserveFocusAcrossRender(
-          container,
-          () => {
-            currentBtn = makeBtn("imsakiyahNextMonthBtn");
-          },
-          { getFallbackTarget: () => fallbackBtn }
-        );
-        assert(
-          activeEl === outsideBtn,
-          "preserveFocusAcrossRender must never steal focus when activeElement is outside container"
-        );
-      } finally {
-        globalThis.document = savedDoc;
-      }
+          // Case C: focus outside container -> must NOT steal focus
+          activeEl = outsideBtn;
+          preserveFocusAcrossRender(
+            container,
+            () => {
+              currentBtn = makeBtn("imsakiyahNextMonthBtn");
+            },
+            { getFallbackTarget: () => fallbackBtn }
+          );
+          assert(
+            activeEl === outsideBtn,
+            "preserveFocusAcrossRender must never steal focus when activeElement is outside container"
+          );
+        }
+      );
     }
 
     // 10c. Incremental Imsakiyah modal refresh updates #imsakiyahMeta, rows, #imsakiyahRamadanBtn label, and click target
@@ -406,13 +409,14 @@ export async function validateDayStepperImsakiyah() {
       ]);
       sheetEl.querySelector = sel => sheetMap.get(sel) || null;
       const origDlgQs = dlgBody.querySelector.bind(dlgBody);
-      const savedActiveModal = state.activeModal;
-      const savedHijriOffset = state.hijriOffset;
-      const savedCoords = state.coords;
-      const savedLocation = state.location;
-      const savedCalc = state.calcSettings;
-      const savedCityTz = state.cityTimeZone;
-      try {
+      withMockEnv(
+        {
+          stateKeys: ["activeModal", "hijriOffset", "coords", "location", "calcSettings", "cityTimeZone"],
+          cleanup() {
+            dlgBody.querySelector = origDlgQs;
+          }
+        },
+        () => {
         dlgBody.querySelector = sel => (sel === "#imsakiyahSheet" ? sheetEl : origDlgQs(sel));
         state.coords = { lat: 31.8358, lng: 47.1448 };
         state.location = { lat: 31.8358, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
@@ -547,15 +551,8 @@ export async function validateDayStepperImsakiyah() {
             `Ramadan obligatory row must preserve weekday name (got "${r.dayLabel}")`
           );
         }
-      } finally {
-        dlgBody.querySelector = origDlgQs;
-        state.activeModal = savedActiveModal;
-        state.hijriOffset = savedHijriOffset;
-        state.coords = savedCoords;
-        state.location = savedLocation;
-        state.calcSettings = savedCalc;
-        state.cityTimeZone = savedCityTz;
-      }
+        }
+      );
     }
 
     return {

@@ -125,13 +125,10 @@ export async function validateV149Fixes() {
       ]
     });
     const notifBtn = byId.get("notifBtn");
-    const notifIcon = byId.get("notifIcon");
     const notifPopover = byId.get("notifPopover");
     const notifStateBadge = byId.get("notifStateBadge");
     const notifStatusText = byId.get("notifStatusText");
     const notifDisableBtn = byId.get("notifDisableBtn");
-    const notifDefaultLocWarn = byId.get("notifDefaultLocWarn");
-    const notifRecoverySteps = byId.get("notifRecoverySteps");
     const locCurrentCity = byId.get("locCurrentCity");
     const locCurrentBadge = byId.get("locCurrentBadge");
     const locCurrentCoords = byId.get("locCurrentCoords");
@@ -203,9 +200,6 @@ export async function validateV149Fixes() {
     assert(locCurrentBadge.textContent === "GPS", `syncLocationUI must display fetch method badge 'GPS' (got '${locCurrentBadge.textContent}')`);
     assert(locCurrentCoords.textContent === "24.71°, 46.68°", `syncLocationUI must display approx 2-decimal coords '24.71°, 46.68°' (got '${locCurrentCoords.textContent}')`);
     assert(state.location.lat === 24.713649 && state.location.lng === 46.675296, "Full-precision GPS coordinates must remain untouched in state.location");
-
-    // Keep unused references clean
-    assert(notifIcon !== null && notifDefaultLocWarn !== null && notifRecoverySteps !== null, "Mock notification elements initialized");
     }
   );
 

@@ -27,8 +27,7 @@ import {
   scheduleTasbihStateSave,
   flushTasbihStateSave,
   vibrateTasbih,
-  playTasbihSound,
-  setTasbihFullAreaTap
+  playTasbihSound
 } from "./tasbih-state.js";
 
 const TASBIH_CUSTOM_STAGES_MAX = typeof TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX === "number"
@@ -1551,7 +1550,6 @@ export {
   resetTasbih,
   startNewTasbihRound,
   selectTasbihPreset,
-  setTasbihFullAreaTap,
   saveTasbihCustomPreset,
   updateTasbihCustomPreset,
   deleteTasbihCustomPreset,

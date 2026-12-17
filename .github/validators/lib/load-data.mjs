@@ -62,7 +62,7 @@ export const INDEX_OMITTED_FIELDS = Object.freeze([
   "execution_window"
 ]);
 
-export const ASSET_SIZE_BUDGETS = Object.freeze({
+const ASSET_SIZE_BUDGETS = Object.freeze({
   coreAppBytes: 115000,
   baseCssBytes: 45000,
   baseCssGzBytes: 8500

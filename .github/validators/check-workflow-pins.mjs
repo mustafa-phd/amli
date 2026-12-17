@@ -17,7 +17,7 @@ function extractUsesValue(raw) {
   return trimmed.replace(/\s+#.*$/, "").trim();
 }
 
-export function validateWorkflowPins(workflowsDir = ".github/workflows") {
+function validateWorkflowPins(workflowsDir = ".github/workflows") {
   const absDir = resolve(workflowsDir);
   const files = readdirSync(absDir)
     .filter(f => f.endsWith(".yml") || f.endsWith(".yaml"))

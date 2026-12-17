@@ -542,14 +542,18 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           configurable: true,
           value: { serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) } }
         });
-        const savedCheck = lazyHooks.checkStationNotifications;
-        const savedSched = lazyHooks.scheduleNextStationAlert;
-        const savedSync = lazyHooks.syncScheduleToServiceWorker;
-        try {
-          lazyHooks.checkStationNotifications = undefined;
-          lazyHooks.scheduleNextStationAlert = undefined;
-          lazyHooks.syncScheduleToServiceWorker = undefined;
-
+        await withMockEnv(
+          {
+            lazyHooks: {
+              checkStationNotifications: undefined,
+              scheduleNextStationAlert: undefined,
+              syncScheduleToServiceWorker: undefined
+            },
+            cleanup() {
+              coreHooks.scheduleNextStationAlert?.(new Date(), [], []);
+            }
+          },
+          async () => {
           const emptyRes = coreHooks.scheduleNextStationAlert(new Date(), []);
           assert(emptyRes === null, `Fix 9: empty-station scheduleNextStationAlert must return null synchronously without loading (got ${typeof emptyRes})`);
           assert(lazyHooks.scheduleNextStationAlert === undefined, "Fix 9: empty-station call must not load alert-sync.js");
@@ -560,12 +564,8 @@ export async function validateDevotionalTimingAccuracy(datasets) {
             payload && Array.isArray(payload.stations) && payload.stations.length > 0 && swMessages.some(m => m && m.type === "SYNC_PRAYER_SCHEDULE"),
             "Fix 9: triggerBackgroundAlertSync must lazy-load alert-sync.js through times.js coreHooks wrapper and post SYNC_PRAYER_SCHEDULE"
           );
-        } finally {
-          lazyHooks.checkStationNotifications = savedCheck;
-          lazyHooks.scheduleNextStationAlert = savedSched;
-          lazyHooks.syncScheduleToServiceWorker = savedSync;
-          coreHooks.scheduleNextStationAlert?.(new Date(), [], []);
-        }
+          }
+        );
       }
     );
   }
@@ -609,9 +609,11 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           configurable: true,
           value: { serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) } }
         });
-        const savedRenderTimes = coreHooks.renderWorshipTimes;
-        try {
-          coreHooks.renderWorshipTimes = undefined;
+        await withMockEnv(
+          {
+            coreHooks: { renderWorshipTimes: undefined }
+          },
+          async () => {
           setHijriOffset(0);
           await new Promise(r => setTimeout(r, 15));
           assert(
@@ -639,9 +641,8 @@ export async function validateDevotionalTimingAccuracy(datasets) {
             Math.abs(saharAfter.timeMs - baseFeb17.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
             `Fix 10: unforced syncScheduleToServiceWorker must invalidate preSig on hijriOffset change and rebuild 2026-02-17-sahar (before=${saharBefore?.timeMs}, after=${saharAfter?.timeMs})`
           );
-        } finally {
-          coreHooks.renderWorshipTimes = savedRenderTimes;
-        }
+          }
+        );
       }
     );
   }

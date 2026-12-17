@@ -11,21 +11,25 @@ export async function validatePerfV244() {
   const libraryJs = readText("assets/js/pages/library.js");
   const timesJs = readText("assets/js/pages/times.js");
   const indexHtml = readText("index.html");
+  const settingsHtml = readText("settings.html");
 
   // 1. Scoped per-modal CSS loaders, parallel cities.json prefetch, and pointer-intent warmup
   assert(
     coreJs.includes("function ensureOverlaysCss()") &&
     coreJs.includes("const ensureAlertCardCss =") &&
-    coreJs.includes("const ensureTypographyControlsCss =") &&
     coreJs.includes("const ensureVerifyBadgeCss =") &&
     coreJs.includes("const ensureTasbihCss =") &&
     coreJs.includes("const ensureDeedSharedCss ="),
-    "core-app.js must define memoized ensureOverlaysCss, ensureAlertCardCss, ensureTypographyControlsCss, ensureVerifyBadgeCss, ensureTasbihCss, and ensureDeedSharedCss"
+    "core-app.js must define memoized ensureOverlaysCss, ensureAlertCardCss, ensureVerifyBadgeCss, ensureTasbihCss, and ensureDeedSharedCss"
+  );
+  assert(
+    settingsHtml.includes("assets/css/typography-controls.css"),
+    "settings.html must load assets/css/typography-controls.css statically"
   );
   const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
   assert(
     Boolean(ensureOverlaysMatch) &&
-    !ensureOverlaysMatch[0].includes("TYPOGRAPHY_CONTROLS_CSS_HREF") &&
+    !ensureOverlaysMatch[0].includes("typography-controls.css") &&
     !ensureOverlaysMatch[0].includes("VERIFY_BADGE_CSS_HREF") &&
     !ensureOverlaysMatch[0].includes("ALERT_CARD_SHARED_CSS_HREF") &&
     !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"),

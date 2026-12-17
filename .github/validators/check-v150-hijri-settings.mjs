@@ -201,7 +201,7 @@ export async function validateV150HijriSettings() {
   await withMockEnv(
     {
       globalKeys: ["document", "localStorage"],
-      state: ["hijriOffset", "hijri", "viewHijri", "selectedDay", "hijriDialogOpen"],
+      state: ["hijriOffset", "hijri", "viewHijri", "selectedDay"],
       coreHooks: {
         renderWorshipTimes: undefined,
         renderTrackerTab: undefined,
@@ -311,7 +311,7 @@ export async function validateV150HijriSettings() {
     };
 
     await openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
-    assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Re-opened Hijri modal must be open");
+    assert(modalRoot.hidden === false && dlgBody.innerHTML.includes('id="hijriAdjustDialog"'), "Re-opened Hijri modal must be open");
     assert(inputEl.value === "14" && previewBadgeEl.textContent === "+14 يوماً", "Re-opened modal must reflect persisted +14 offset");
     globalThis.document.activeElement = resetBtn;
     resetBtn.onclick();
@@ -319,7 +319,7 @@ export async function validateV150HijriSettings() {
     assert(inputEl.value === "0", `Clicking #hijriDlgResetBtn must update #hijriCustomOffsetInput to '0' in place (got '${inputEl.value}')`);
     assert(previewBadgeEl.textContent === "افتراضي", `Clicking #hijriDlgResetBtn must update preview badge to 'افتراضي' in place (got '${previewBadgeEl.textContent}')`);
     assert(resetBtn.disabled === true, "#hijriDlgResetBtn must become disabled once offset and draft are both 0");
-    assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Clicking #hijriDlgResetBtn must NOT close the Hijri modal");
+    assert(modalRoot.hidden === false && dlgBody.innerHTML.includes('id="hijriAdjustDialog"'), "Clicking #hijriDlgResetBtn must NOT close the Hijri modal");
     assert(inputFocusCalls === 0 && inputSelectCalls === 0, "Clicking #hijriDlgResetBtn must NOT call focus() or select() on #hijriCustomOffsetInput");
 
     // Step draft to -3 without applying, focus inputEl (simulating open mobile keyboard), then click 'إعادة ضبط': must blur inputEl and keep modal open
@@ -331,7 +331,7 @@ export async function validateV150HijriSettings() {
     assert(inputFocusCalls === 0 && inputSelectCalls === 0, "Resetting while input is focused must NOT re-focus or select #hijriCustomOffsetInput");
     assert(globalThis.document.activeElement !== inputEl, "#hijriCustomOffsetInput must not remain focused after clicking #hijriDlgResetBtn");
     assert(inputEl.value === "0" && previewBadgeEl.textContent === "افتراضي", "Resetting uncommitted draft via #hijriDlgResetBtn must restore 0 and 'افتراضي' in place");
-    assert(state.hijriDialogOpen === true && modalRoot.hidden === false, "Resetting uncommitted draft must keep the Hijri modal open");
+    assert(modalRoot.hidden === false && dlgBody.innerHTML.includes('id="hijriAdjustDialog"'), "Resetting uncommitted draft must keep the Hijri modal open");
     }
   );
 

@@ -1,5 +1,5 @@
 import { runCli, readText } from "./lib/load-data.mjs";
-import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
+import { createMockElement, createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
@@ -62,36 +62,16 @@ function parseMinimalChildren(html) {
 }
 
 function buildMockDom() {
-  const elements = [
-    ["tasbihPresetSelect", "button"],
-    ["tasbihPresetLabel", "span"],
-    ["tasbihPresetMenu", "div", { hidden: true }],
-    ["tasbihAddCustomBtn", "button"],
-    "tasbihStages",
-    "tasbihCompleteBanner",
-    ["tasbihCompleteMsg", "span"],
-    "tasbihDhikrLabel",
-    ["tasbihTapBtn", "button"],
-    ["tasbihCountMain", "span"],
-    ["tasbihCountSub", "span"],
-    "tasbihTotalLine",
-    ["tasbihRingFill", "circle"],
-    ["tasbihUndoBtn", "button"],
-    ["tasbihResetBtn", "button"],
-    ["tasbihDailyTotal", "span"],
-    ["tasbihFab", "button"],
-    ["tasbihModalRoot", "div", { hidden: true }],
-    "trackerHistoryGrid",
-    ["trackerCurrentStreakVal", "span"],
-    ["trackerLongestStreakVal", "span"],
-    ["trackerTodayDhikrVal", "span"],
-    ["trackerHistoryRangeBtn", "button"],
-    "a11yStatus"
-  ];
-
-  return createMockDocument({
+  return createTasbihMockDocument({
     page: "tracker",
-    elements,
+    extraElements: [
+      ["tasbihFab", "button"],
+      "trackerHistoryGrid",
+      ["trackerCurrentStreakVal", "span"],
+      ["trackerLongestStreakVal", "span"],
+      ["trackerTodayDhikrVal", "span"],
+      ["trackerHistoryRangeBtn", "button"]
+    ],
     elementOptions: {
       onInnerHTML(el, html) {
         const parsed = parseMinimalChildren(html);

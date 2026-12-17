@@ -2,8 +2,6 @@ import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import {
   GREGORIAN_MONTHS_AR,
-  formatGregorianMonthAr,
-  formatGregorianMonthYearAr,
   formatGregorianShortAr,
   formatGregorianDateAr,
   formatGregorianTimestampAr,
@@ -107,8 +105,6 @@ export async function validateBatch3Ux(datasets) {
     GREGORIAN_MONTHS_AR[0] === "كانون الثاني" && GREGORIAN_MONTHS_AR[11] === "كانون الأول",
     "GREGORIAN_MONTHS_AR must export 12 Iraqi/Levantine Arabic month names"
   );
-  assert(formatGregorianMonthAr({ year: 2026, month: 1, day: 1 }) === "كانون الثاني", "formatGregorianMonthAr mismatch");
-  assert(formatGregorianMonthYearAr({ year: 2026, month: 4, day: 1 }) === "نيسان 2026", "formatGregorianMonthYearAr mismatch");
   assert(formatGregorianShortAr({ year: 2026, month: 3, day: 5 }) === "5 آذار", "formatGregorianShortAr mismatch");
   assert(formatGregorianDateAr(new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), { timeZone: "UTC" }) === "15 آذار 2026", "formatGregorianDateAr mismatch");
   assert(formatGregorianTimestampAr("2026-03-15T12:30:00Z").includes("آذار 2026"), "formatGregorianTimestampAr mismatch");
