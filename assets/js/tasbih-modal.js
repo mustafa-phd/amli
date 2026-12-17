@@ -145,10 +145,23 @@ function ensureTasbihSubModals() {
   bindTasbihSubModalControls();
 }
 
+function syncTasbihTriggers(expanded) {
+  const sync = coreHooks.syncDisclosureTrigger;
+  if (typeof sync !== "function") return;
+  for (const sel of ["#tasbihFab", "#readerTasbihFab"]) {
+    const el = $(sel);
+    if (el) sync(el, { targetId: "tasbihModalRoot", canExpand: true, expanded });
+  }
+}
+
 function ensureTasbihOverlay() {
-  if (typeof document === "undefined" || document.getElementById("tasbihModalRoot")) return;
-  insertBeforeAnchorOrBody(TASBIH_MODAL_HTML);
-  bindTasbihModalControls();
+  if (typeof document === "undefined") return;
+  if (!document.getElementById("tasbihModalRoot")) {
+    insertBeforeAnchorOrBody(TASBIH_MODAL_HTML);
+    bindTasbihModalControls();
+  }
+  const root = document.getElementById("tasbihModalRoot");
+  syncTasbihTriggers(Boolean(root && !root.hidden));
 }
 
 ensureTasbihOverlay();
@@ -979,8 +992,7 @@ function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
     readerView.inert = true;
   }
   root.hidden = false;
-  const fab = $("#tasbihFab");
-  if (fab) fab.setAttribute("aria-expanded", "true");
+  syncTasbihTriggers(true);
   const focusTarget = $("#tasbihTapBtn") || $("#tasbihDlgCloseBtn") || $("#tasbihModalDialog");
   if (focusTarget) focusTarget.focus();
 }
@@ -993,8 +1005,7 @@ function closeTasbihModal() {
   const root = $("#tasbihModalRoot");
   if (!root || root.hidden) return;
   root.hidden = true;
-  const fab = $("#tasbihFab");
-  if (fab) fab.setAttribute("aria-expanded", "false");
+  syncTasbihTriggers(false);
   const detailRoot = $("#modalRoot");
   if (detailRoot) detailRoot.inert = false;
   const readerView = $("#readerView");

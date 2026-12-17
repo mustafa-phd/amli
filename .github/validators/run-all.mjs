@@ -53,6 +53,7 @@ import { validateSwCacheSafety } from "./check-sw-cache-safety.mjs";
 import { validateDevotionalTimingAccuracy } from "./check-devotional-timing-accuracy.mjs";
 import { validateHighContrastBorders } from "./check-high-contrast-borders.mjs";
 import { validatePerfV244 } from "./check-perf-v244.mjs";
+import { validateWcagA11yV245 } from "./check-wcag-a11y-v245.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -107,7 +108,8 @@ const VALIDATORS = [
   { id: "sw-cache-safety", fn: validateSwCacheSafety },
   { id: "devotional-timing-accuracy", fn: validateDevotionalTimingAccuracy },
   { id: "high-contrast-borders", fn: validateHighContrastBorders },
-  { id: "perf-v244", fn: validatePerfV244 }
+  { id: "perf-v244", fn: validatePerfV244 },
+  { id: "wcag-a11y-v245", fn: validateWcagA11yV245 }
 ];
 
 function parseOnlyArg(argv) {

@@ -23,6 +23,7 @@ import {
   announceStatus,
   notifyBackupDataChanged
 } from "./state.js";
+import { syncBoundStepperFocus } from "./shared-shell.js";
 import {
   clampReaderFontSize,
   computeAppFontSizePx,
@@ -43,8 +44,14 @@ function syncTypographyControlsUI() {
   const inc = $("#settingsFontIncBtn");
   const range = $("#settingsFontRange");
   const val = $("#settingsFontSizeVal");
-  if (dec) dec.disabled = size <= READER_FONT_MIN;
-  if (inc) inc.disabled = size >= READER_FONT_MAX;
+  const controlsWrap = dec?.closest?.(".typo-size-controls") || inc?.closest?.(".typo-size-controls") || range?.closest?.(".typo-size-controls") || null;
+  syncBoundStepperFocus(controlsWrap, {
+    decBtn: dec,
+    incBtn: inc,
+    decDisabled: size <= READER_FONT_MIN,
+    incDisabled: size >= READER_FONT_MAX,
+    fallbackEl: range
+  });
   if (range) range.value = String(size);
   if (val) val.textContent = `${size}px`;
 

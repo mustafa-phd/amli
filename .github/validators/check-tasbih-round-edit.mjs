@@ -84,7 +84,7 @@ export async function validateTasbihRoundEdit() {
     !trackerHtml.includes("tracker-tasbih-workspace") &&
     !trackerHtml.includes("tasbih-shared.css") &&
     trackerHtml.includes('id="tasbihFab"') &&
-    trackerHtml.includes('aria-controls="tasbihModalRoot"'),
+    trackerHtml.includes('aria-haspopup="dialog"'),
     "tracker.html must omit inline #trackerTasbihCard/tasbih-shared.css and render floating #tasbihFab for #tasbihModalRoot"
   );
   assert(

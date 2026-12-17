@@ -1,0 +1,192 @@
+/**
+ * Zero-dependency static validator for WCAG 2.2 accessibility fixes (v245):
+ *  1. Forced-colors progress bars, active tabs, pressed toggles, and checked controls in assets/css/base.css (SC 1.4.11).
+ *  2. Shared bound stepper focus handoff (syncBoundStepperFocus) and stateful reader visibility refresh (refreshActiveReaderOnVisible) (SC 2.4.3).
+ *  3. Centralized disclosure ARIA sync (syncDisclosureTrigger), static generic-div aria-label check, and dangling static aria-controls check (SC 4.1.2).
+ *  4. Accessible loading status, completion announcement, and error retry on deferred sources accordion (SC 4.1.3).
+ */
+import { runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
+
+const HTML_PAGES = [
+  "index.html",
+  "calendar.html",
+  "library.html",
+  "tracker.html",
+  "settings.html",
+  "aml.html"
+];
+
+// Eager shell overlay IDs injected by ensureSharedShell() in assets/js/shared-shell.js
+const EAGER_SHELL_IDS = new Set(["notifPopover", "modalRoot"]);
+
+function findGenericDivAriaLabels(src, label) {
+  const violations = [];
+  const divRe = /<div\b([^>]*?)>/gi;
+  let m;
+  while ((m = divRe.exec(src)) !== null) {
+    const attrs = m[1];
+    if (!/\baria-label\s*=/i.test(attrs)) continue;
+    if (/\brole\s*=/i.test(attrs)) continue;
+    const snippet = m[0].replace(/\s+/g, " ").slice(0, 120);
+    violations.push(`${label}: generic <div> has aria-label without explicit role: ${snippet}`);
+  }
+  return violations;
+}
+
+function findDanglingStaticAriaControls(html, file) {
+  const violations = [];
+  const declaredIds = new Set();
+  const idRe = /\bid\s*=\s*["']([^"']+)["']/gi;
+  let m;
+  while ((m = idRe.exec(html)) !== null) {
+    declaredIds.add(m[1]);
+  }
+  const controlsRe = /\baria-controls\s*=\s*["']([^"']+)["']/gi;
+  while ((m = controlsRe.exec(html)) !== null) {
+    const ids = m[1].trim().split(/\s+/).filter(Boolean);
+    for (const targetId of ids) {
+      if (!declaredIds.has(targetId) && !EAGER_SHELL_IDS.has(targetId)) {
+        violations.push(`${file}: static aria-controls="${targetId}" references missing ID (not in page or eager shell allowlist)`);
+      }
+    }
+  }
+  return violations;
+}
+
+export function validateWcagA11yV245() {
+  const { errors, assert } = createAssert();
+
+  const baseCss = readText("assets/css/base.css");
+  const amlCss = readText("assets/css/aml.css");
+  const sharedShellJs = readText("assets/js/shared-shell.js");
+  const coreJs = readText("assets/js/core-app.js");
+  const notifUiJs = readText("assets/js/notif-ui.js");
+  const tasbihJs = readText("assets/js/tasbih-modal.js");
+  const collectionsJs = readText("assets/js/collections-prefs.js");
+  const hijriJs = readText("assets/js/hijri-modal.js");
+  const trackerJs = readText("assets/js/tracker-tasbih.js");
+  const readerJs = readText("assets/js/reader.js");
+  const amlJs = readText("assets/js/pages/aml.js");
+
+  // 1. Forced-colors state tokens and rules in base.css (SC 1.4.11)
+  const fcMatch = baseCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/);
+  assert(Boolean(fcMatch), "assets/css/base.css must define @media (forced-colors:active) block");
+  const fcBlock = fcMatch ? fcMatch[1] : "";
+  for (const token of [
+    "--fc-active-bg:Highlight",
+    "--fc-active-fg:HighlightText",
+    "--fc-active-border:ButtonText",
+    "--fc-track-border:CanvasText",
+    '[role="progressbar"]',
+    "forced-color-adjust:none",
+    '[role="tab"][aria-selected="true"]',
+    '[aria-pressed="true"]',
+    '.acc-check[aria-checked="true"] .step-box',
+    '.lib-picker-item[aria-checked="true"]'
+  ]) {
+    assert(fcBlock.includes(token), `assets/css/base.css @media (forced-colors:active) missing required rule/token: ${token}`);
+  }
+
+  // 2. Bound stepper focus handoff & stateful reader visibility refresh (SC 2.4.3)
+  assert(sharedShellJs.includes("export function syncBoundStepperFocus("), "shared-shell.js must export syncBoundStepperFocus");
+  assert(
+    collectionsJs.includes("syncBoundStepperFocus(") && collectionsJs.includes("fallbackEl: range"),
+    "collections-prefs.js must adopt syncBoundStepperFocus with #settingsFontRange fallback"
+  );
+  assert(hijriJs.includes("syncBoundStepperFocus("), "hijri-modal.js must adopt syncBoundStepperFocus");
+  assert(trackerJs.includes("syncBoundStepperFocus("), "tracker-tasbih.js must adopt syncBoundStepperFocus");
+  assert(
+    readerJs.includes("function refreshActiveReaderOnVisible(") &&
+    readerJs.includes("refreshActiveReaderOnVisible") &&
+    amlJs.includes("refreshActiveReaderOnVisible("),
+    "reader.js must export refreshActiveReaderOnVisible and pages/aml.js must call it in onVisible()"
+  );
+
+  // 3. Centralized disclosure ARIA sync & static HTML/JS ARIA lint (SC 4.1.2)
+  assert(sharedShellJs.includes("export function syncDisclosureTrigger("), "shared-shell.js must export syncDisclosureTrigger");
+  assert(
+    coreJs.includes("syncDisclosureTrigger") &&
+    notifUiJs.includes("syncDisclosureTrigger") &&
+    tasbihJs.includes("syncDisclosureTrigger") &&
+    readerJs.includes("syncDisclosureTrigger"),
+    "core-app.js, notif-ui.js, tasbih-modal.js, and reader.js must adopt syncDisclosureTrigger"
+  );
+  assert(
+    notifUiJs.includes('Notification.permission === "granted"') &&
+    !notifUiJs.includes('if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'),
+    "notif-ui.js isNotificationsEnabledForPopover() must require Notification.permission === 'granted'"
+  );
+  assert(
+    tasbihJs.includes('"#tasbihFab", "#readerTasbihFab"'),
+    "tasbih-modal.js must sync both #tasbihFab and #readerTasbihFab via syncDisclosureTrigger"
+  );
+
+  // Scan all 6 HTML pages for generic <div> aria-label, dangling static aria-controls, and removed hardcoded trigger attrs
+  let scannedHtml = 0;
+  for (const page of HTML_PAGES) {
+    scannedHtml++;
+    const html = readText(page);
+    for (const v of findGenericDivAriaLabels(html, page)) errors.push(v);
+    for (const v of findDanglingStaticAriaControls(html, page)) errors.push(v);
+    assert(
+      !html.includes('id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-expanded="false"'),
+      `${page} must not hardcode aria-expanded/aria-controls on #notifBtn`
+    );
+    assert(
+      !html.includes('aria-controls="tasbihModalRoot"'),
+      `${page} must not hardcode dangling aria-controls="tasbihModalRoot"`
+    );
+  }
+
+  // Scan all JS files for generic <div> template strings with aria-label lacking role
+  const jsFiles = walkFiles("assets/js", ".js");
+  for (const rel of jsFiles) {
+    const src = readText(rel);
+    for (const v of findGenericDivAriaLabels(src, rel)) errors.push(v);
+  }
+
+  // Verify specific roles and Qada progressbar valuetext
+  const settingsHtml = readText("settings.html");
+  const trackerHtml = readText("tracker.html");
+  assert(
+    settingsHtml.includes('class="settings-font-preview arabic-box" role="region"') &&
+    settingsHtml.includes('class="settings-ui-preview" role="region"'),
+    "settings.html must give role=\"region\" to .settings-font-preview and .settings-ui-preview"
+  );
+  assert(
+    trackerHtml.includes('id="trackerHistoryGrid" role="group"'),
+    "tracker.html must give role=\"group\" to #trackerHistoryGrid"
+  );
+  assert(
+    trackerJs.includes('aria-valuetext="${prog.percent}%"') &&
+    trackerJs.includes('track.setAttribute("aria-valuetext", `${prog.percent}%`)'),
+    "tracker-tasbih.js must set and update aria-valuetext percentage on .qada-progress-track"
+  );
+
+  // 4. Deferred sources accordion loading status & error retry (SC 4.1.3)
+  assert(
+    readerJs.includes('provBox.setAttribute("aria-busy", "true")') &&
+    readerJs.includes('role="status" aria-live="polite"') &&
+    readerJs.includes("جارٍ تحميل المصادر والتخريج...") &&
+    readerJs.includes('announceStatus("تم تحميل المصادر والتخريج")') &&
+    readerJs.includes('role="alert"') &&
+    readerJs.includes('id="readerSourcesRetryBtn"') &&
+    readerJs.includes("إعادة المحاولة") &&
+    !readerJs.includes("loadProvenancePopoverModule()\n            .then(") &&
+    !/loadProvenancePopoverModule\(\)[\s\S]{0,400}\.catch\(\(\)\s*=>\s*\{\}\)/.test(readerJs),
+    "reader.js must render aria-busy loading status, completion announcement, and role=\"alert\" retry button without swallowing errors"
+  );
+  assert(
+    amlCss.includes(".reader-sources-body .prov-box .dlg-state"),
+    "assets/css/aml.css must style .reader-sources-body .prov-box .dlg-state"
+  );
+
+  return {
+    name: "wcag-a11y-v245",
+    ok: errors.length === 0,
+    errors,
+    summary: `WCAG 2.2 v245 verified across ${scannedHtml} HTML pages & ${jsFiles.length} JS modules (forced-colors SC 1.4.11, stepper/reader focus SC 2.4.3, disclosure ARIA & 0 generic-div/dangling-controls SC 4.1.2, sources loading/retry SC 4.1.3)`
+  };
+}
+
+await runCli(import.meta.url, validateWcagA11yV245);

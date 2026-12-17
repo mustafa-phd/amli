@@ -152,8 +152,7 @@ function isNotificationsEnabledForPopover() {
   const alertPrefs = normalizeAlertPrefs(state.alertPrefs);
   if (alertPrefs.enabled === false) return false;
   const hasNotificationApi = typeof window !== "undefined" && ("Notification" in window);
-  if (hasNotificationApi && Notification.permission === "default") return false;
-  return true;
+  return hasNotificationApi && Notification.permission === "granted";
 }
 
 function syncNotifBtn() {
@@ -243,9 +242,13 @@ function syncNotifBtn() {
     btn.setAttribute("aria-label", btnAriaLabel);
     btn.title = btnTitle;
     if (btn.classList) btn.classList.toggle("is-active", isEnabledActive);
-    if (!isNotificationsEnabledForPopover()) {
-      btn.setAttribute("aria-expanded", "false");
-    }
+    const canExpand = isNotificationsEnabledForPopover();
+    const popover = $("#notifPopover");
+    coreHooks.syncDisclosureTrigger?.(btn, {
+      targetId: "notifPopover",
+      canExpand,
+      expanded: Boolean(canExpand && popover && !popover.hidden)
+    });
   }
   const baseInfo = {
     badgeText,
