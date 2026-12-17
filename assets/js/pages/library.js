@@ -6,9 +6,12 @@ import {
   state,
   ic,
   announceStatus,
+  setFieldError,
+  clearFieldError,
   formatArCount,
   normalizeUiDigits
 } from "../state.js";
+import { preserveFocusAcrossRender } from "../shared-shell.js";
 import {
   bootPage,
   toast,
@@ -551,8 +554,7 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
   if (input) {
     input.oninput = () => {
       if (errBox && !errBox.hidden) {
-        errBox.hidden = true;
-        errBox.textContent = "";
+        clearFieldError(input, errBox);
       }
     };
   }
@@ -565,14 +567,10 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
         const errMsg = res.reason === "duplicate"
           ? "يوجد مجموعة بهذا الاسم بالفعل"
           : "أدخل اسماً للمجموعة";
-        if (errBox) {
-          errBox.textContent = errMsg;
-          errBox.hidden = false;
-        }
-        announceStatus(errMsg);
-        if (input) input.focus();
+        setFieldError(input, errBox, errMsg, { focus: true, announce: true });
         return;
       }
+      clearFieldError(input, errBox);
       if (!isRename) {
         state.activeLibraryCollectionId = res.collection.id;
         setLibrarySearchQuery("");
@@ -621,10 +619,19 @@ function openDeleteCollectionModal(col, triggerEl = null) {
     confirmBtn.onclick = () => {
       const colName = col.name;
       const res = deleteCollection(col.id);
-      closeModal();
       if (res.ok) {
         renderLibraryTab();
+        closeModal({
+          fallbackFocusTarget: () => {
+            const bar = $("#libraryCollectionBar");
+            return bar && typeof bar.querySelector === "function"
+              ? bar.querySelector('.chip[data-col-id="all"]')
+              : null;
+          }
+        });
         notifyLibraryStatus(`تم حذف مجموعة «${colName}»`);
+      } else {
+        closeModal();
       }
     };
   }
@@ -768,35 +775,56 @@ function renderLibraryTab(options = {}) {
   const allValidIds = countIdsForDisplay(allUniqueIds);
 
   if (!gridOnly && colBar) {
-    colBar.innerHTML = "";
-    const barFrag = document.createDocumentFragment();
+    const escapeAttrVal = val => (typeof CSS !== "undefined" && typeof CSS.escape === "function"
+      ? CSS.escape(String(val))
+      : String(val).replace(/["\\]/g, "\\$&"));
     let activeChip = null;
+    preserveFocusAcrossRender(
+      colBar,
+      () => {
+        colBar.innerHTML = "";
+        const barFrag = document.createDocumentFragment();
 
-    const createCollectionChip = (colId, label, count, statusText) => {
-      const isSelected = activeId === colId;
-      const chip = document.createElement("button");
-      chip.type = "button";
-      chip.className = "chip sl" + (isSelected ? " active" : "");
-      chip.dataset.colId = colId;
-      chip.setAttribute("aria-pressed", String(isSelected));
-      chip.innerHTML = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;
-      chip.onclick = () => {
-        if (state.activeLibraryCollectionId === colId) return;
-        state.activeLibraryCollectionId = colId;
-        renderLibraryTab();
-        announceStatus(statusText);
-      };
-      if (isSelected) activeChip = chip;
-      return chip;
-    };
+        const createCollectionChip = (colId, label, count, statusText) => {
+          const isSelected = activeId === colId;
+          const chip = document.createElement("button");
+          chip.type = "button";
+          chip.className = "chip sl" + (isSelected ? " active" : "");
+          chip.dataset.colId = colId;
+          chip.setAttribute("aria-pressed", String(isSelected));
+          chip.innerHTML = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;
+          chip.onclick = () => {
+            if (state.activeLibraryCollectionId === colId) return;
+            state.activeLibraryCollectionId = colId;
+            renderLibraryTab();
+            announceStatus(statusText);
+          };
+          if (isSelected) activeChip = chip;
+          return chip;
+        };
 
-    barFrag.appendChild(createCollectionChip("all", "الكل", allValidIds.length, `عرض كل المحفوظات (${allValidIds.length})`));
-    cols.forEach(col => {
-      const colCount = countIdsForDisplay(col.items).length;
-      barFrag.appendChild(createCollectionChip(col.id, col.name, colCount, `عرض مجموعة ${col.name} (${colCount})`));
-    });
+        barFrag.appendChild(createCollectionChip("all", "الكل", allValidIds.length, `عرض كل المحفوظات (${allValidIds.length})`));
+        cols.forEach(col => {
+          const colCount = countIdsForDisplay(col.items).length;
+          barFrag.appendChild(createCollectionChip(col.id, col.name, colCount, `عرض مجموعة ${col.name} (${colCount})`));
+        });
 
-    colBar.appendChild(barFrag);
+        colBar.appendChild(barFrag);
+      },
+      {
+        getFocusKey: el => (el && el.dataset && el.dataset.colId ? el.dataset.colId : null),
+        resolveTarget: (colId, container) => (
+          typeof container.querySelector === "function"
+            ? container.querySelector(`.chip[data-col-id="${escapeAttrVal(colId)}"]`)
+            : null
+        ),
+        getFallbackTarget: container => (
+          typeof container.querySelector === "function"
+            ? (container.querySelector('.chip[data-col-id="all"]') || container.querySelector(".chip"))
+            : null
+        )
+      }
+    );
     bindCollectionBarOverflow(colBar);
     if (activeChip && typeof activeChip.scrollIntoView === "function") {
       activeChip.scrollIntoView({ block: "nearest", inline: "nearest" });

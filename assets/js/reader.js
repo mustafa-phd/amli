@@ -1,5 +1,6 @@
 // Standalone Deed Reader module (aml.html)
 
+import { preserveFocusAcrossRender } from "./shared-shell.js";
 import {
   $,
   coreHooks,
@@ -480,7 +481,8 @@ function syncReaderSaveButton(item) {
   if (!saveBtn || !item) return;
   const saved = isItemInAnyCollection(item.id);
   const hasCustom = hasCustomCollections();
-  saveBtn.setAttribute("aria-pressed", String(saved));
+  saveBtn.removeAttribute("aria-pressed");
+  saveBtn.classList.toggle("is-saved", saved);
   const label = hasCustom
     ? (saved ? "محفوظ في المجموعات — تعديل" : "حفظ في المجموعات")
     : (saved ? "محفوظ في المفضلة — إزالة" : "حفظ في المفضلة");
@@ -748,12 +750,26 @@ function scheduleReaderHeaderHeightSync() {
   readerHeaderHeightRafId = requestAnimationFrame(syncReaderHeaderHeight);
 }
 
+function setReaderSiblingsInert(isInert) {
+  ["#readerHeader", "#readerScroll", "#readerTasbihFab", "#readerScrollTopBtn"].forEach(sel => {
+    const el = $(sel);
+    if (el) el.inert = Boolean(isInert);
+  });
+}
+
+function isAnyReaderSheetOpen() {
+  const guide = $("#readerGuideSheet");
+  const col = $("#readerCollectionSheet");
+  return Boolean((guide && !guide.hidden) || (col && !col.hidden));
+}
+
 function openReaderGuideSheet() {
   const sheet = $("#readerGuideSheet");
   if (!sheet) return;
   closeReaderCollectionSheet(false);
   pauseReaderAutoScroll();
   readerSheetTriggerEl = $("#readerGuideBtn");
+  setReaderSiblingsInert(true);
   sheet.hidden = false;
   const closeBtn = $("#readerGuideCloseBtn") || $("#readerGuideDialog");
   if (closeBtn) closeBtn.focus();
@@ -764,6 +780,9 @@ function closeReaderSheet(sheetSel, fallbackBtnSel, restoreFocus = true, beforeH
   if (!sheet || sheet.hidden) return;
   if (beforeHide) beforeHide();
   sheet.hidden = true;
+  if (!isAnyReaderSheetOpen()) {
+    setReaderSiblingsInert(false);
+  }
   const target = readerSheetTriggerEl || $(fallbackBtnSel);
   readerSheetTriggerEl = null;
   if (restoreFocus && target && target.isConnected) target.focus();
@@ -778,34 +797,51 @@ function renderReaderCollectionSheetList() {
   const item = state.activeReader && state.activeReader.item;
   if (!list || !item) return;
   const itemId = Number(item.id);
-  list.innerHTML = "";
-  state.collections.forEach(col => {
-    const inCol = col.items.includes(itemId);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "col-pick-row sl";
-    btn.dataset.colId = col.id;
-    btn.setAttribute("aria-pressed", String(inCol));
-    btn.innerHTML = `
+  const escapeAttrVal = val => (typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(String(val))
+    : String(val).replace(/["\\]/g, "\\$&"));
+  preserveFocusAcrossRender(
+    list,
+    () => {
+      list.innerHTML = "";
+      state.collections.forEach(col => {
+        const inCol = col.items.includes(itemId);
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "col-pick-row sl";
+        btn.dataset.colId = col.id;
+        btn.setAttribute("aria-pressed", String(inCol));
+        btn.innerHTML = `
       <span class="col-pick-main">
         ${ic(inCol ? "check_circle-fill" : "radio_button_unchecked", "s18")}
         <span>${escapeHtml(col.name)}</span>
       </span>
       <span class="col-pick-count">${formatArCount(col.items.length, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" })}</span>
     `;
-    btn.onclick = () => {
-      const res = toggleItemInCollection(col.id, itemId);
-      if (res.ok) {
-        renderReaderCollectionSheetList();
-        const msg = res.saved
-          ? `تم الحفظ في «${col.name}»`
-          : `تمت الإزالة من «${col.name}»`;
-        toast(msg);
-        announceStatus(msg);
-      }
-    };
-    list.appendChild(btn);
-  });
+        btn.onclick = () => {
+          const res = toggleItemInCollection(col.id, itemId);
+          if (res.ok) {
+            renderReaderCollectionSheetList();
+            const msg = res.saved
+              ? `تم الحفظ في «${col.name}»`
+              : `تمت الإزالة من «${col.name}»`;
+            toast(msg);
+            announceStatus(msg);
+          }
+        };
+        list.appendChild(btn);
+      });
+    },
+    {
+      getFocusKey: el => (el && el.dataset && el.dataset.colId ? el.dataset.colId : null),
+      resolveTarget: (colId, container) => (
+        typeof container.querySelector === "function"
+          ? container.querySelector(`.col-pick-row[data-col-id="${escapeAttrVal(colId)}"]`)
+          : null
+      ),
+      getFallbackTarget: () => $("#readerCollectionCloseBtn")
+    }
+  );
 }
 
 function setReaderNewColError(msg = "") {
@@ -834,6 +870,7 @@ function openReaderCollectionSheet() {
   setReaderNewColError("");
   readerSheetTriggerEl = $("#readerSaveBtn");
   renderReaderCollectionSheetList();
+  setReaderSiblingsInert(true);
   sheet.hidden = false;
   const closeBtn = $("#readerCollectionCloseBtn") || $("#readerCollectionDialog");
   if (closeBtn) closeBtn.focus();

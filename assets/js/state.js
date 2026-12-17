@@ -811,6 +811,83 @@ function relocateFocusBeforeStateChange(control, target, options = {}) {
   return true;
 }
 
+function normalizeFieldInputs(inputs) {
+  if (!inputs) return [];
+  return (Array.isArray(inputs) ? inputs : [inputs]).filter(Boolean);
+}
+
+function addDescribedByToken(el, token) {
+  if (!el || !token || typeof el.getAttribute !== "function" || typeof el.setAttribute !== "function") return;
+  const existing = String(el.getAttribute("aria-describedby") || "")
+    .split(/\s+/)
+    .filter(Boolean);
+  if (!existing.includes(token)) existing.push(token);
+  el.setAttribute("aria-describedby", existing.join(" "));
+}
+
+function removeDescribedByToken(el, token) {
+  if (!el || !token || typeof el.getAttribute !== "function" || typeof el.setAttribute !== "function") return;
+  const raw = el.getAttribute("aria-describedby");
+  if (!raw) return;
+  const next = String(raw)
+    .split(/\s+/)
+    .filter(t => t && t !== token);
+  if (next.length) {
+    el.setAttribute("aria-describedby", next.join(" "));
+  } else if (typeof el.removeAttribute === "function") {
+    el.removeAttribute("aria-describedby");
+  }
+}
+
+function setFieldError(inputs, errorEl, message, options = {}) {
+  const msg = message == null ? "" : String(message);
+  if (!msg) {
+    clearFieldError(inputs, errorEl);
+    return;
+  }
+  const list = normalizeFieldInputs(inputs);
+  const errorId = errorEl && errorEl.id ? String(errorEl.id) : "";
+  if (errorEl) {
+    errorEl.textContent = msg;
+    errorEl.hidden = false;
+  }
+  let firstFocusable = null;
+  for (const input of list) {
+    if (typeof input.setAttribute === "function") {
+      input.setAttribute("aria-invalid", "true");
+    }
+    if (errorId) addDescribedByToken(input, errorId);
+    if (!firstFocusable && isElementFocusableForRelocation(input)) {
+      firstFocusable = input;
+    }
+  }
+  if (options && options.focus && firstFocusable) {
+    try {
+      firstFocusable.focus({ preventScroll: Boolean(options.preventScroll) });
+    } catch {
+      firstFocusable.focus();
+    }
+  }
+  if (options && options.announce) {
+    announceStatus(msg);
+  }
+}
+
+function clearFieldError(inputs, errorEl) {
+  const list = normalizeFieldInputs(inputs);
+  const errorId = errorEl && errorEl.id ? String(errorEl.id) : "";
+  if (errorEl) {
+    errorEl.textContent = "";
+    errorEl.hidden = true;
+  }
+  for (const input of list) {
+    if (typeof input.removeAttribute === "function") {
+      input.removeAttribute("aria-invalid");
+    }
+    if (errorId) removeDescribedByToken(input, errorId);
+  }
+}
+
 function hideAndMoveFocus(control, target, forceOrOptions = false) {
   if (!control) return;
   const opts = typeof forceOrOptions === "boolean"
@@ -1604,6 +1681,8 @@ export {
   ic,
   setSvgIcon,
   announceStatus,
+  setFieldError,
+  clearFieldError,
   hideAndMoveFocus,
   bindTablistKeyboard,
   TASBIH_PRESETS,

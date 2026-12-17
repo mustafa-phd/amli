@@ -536,8 +536,14 @@ function runRecentGlobalSearch(query) {
   if (inp) inp.value = value;
   const clearBtn = $("#clearGlobalSearch");
   if (clearBtn) clearBtn.hidden = false;
-  addRecentSearch(value);
-  hideRecentQueriesTray();
+  preserveFocusAcrossRender(
+    $("#recentQueriesTray"),
+    () => {
+      addRecentSearch(value);
+      hideRecentQueriesTray();
+    },
+    { getFallbackTarget: () => $("#globalSearchInput") }
+  );
   renderGlobalSearchResults({ announce: true });
 }
 

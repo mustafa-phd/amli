@@ -130,7 +130,9 @@
 .shelf-deed-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font:400 0.625rem/1.4 var(--f);color:var(--c-on-surface-variant)}
 .shelf-deed-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.5938rem/1.368 var(--f)}
 
-.w-card:focus-visible,.w-drawer-toggle:focus-visible,.anytime-shelf-toggle:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
+.sec-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:26px 0 14px}
+.sec-title-row>.sec-title{margin:0}
+.w-card:focus-visible,.w-drawer-toggle:focus-visible,.anytime-shelf-toggle:focus-visible{--_focus-offset:var(--focus-ring-inset-offset);box-shadow:inset 0 0 0 2px var(--focus-ring-inner)}
 .w-card{flex:1;min-width:0;width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:14px;border-radius:0;text-align:right;color:inherit;--sl:var(--c-on-surface)}
 .w-card.active-now{--sl:var(--c-on-primary-container)}
 .w-card-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:6px 10px}
@@ -181,7 +183,8 @@
   .header-timetable-btn{padding:0 9px;gap:4px;font-size:0.6875rem}
   .hero-clock{border-radius:18px;margin-bottom:16px}
   .worship-options-disclosure{margin-bottom:14px}
-  .sec-title{margin:20px 0 12px}
+  .sec-title,.sec-title-row{margin:20px 0 12px}
+  .sec-title-row>.sec-title{margin:0}
   .w-card-main .w-card{padding:12px}
   .w-card-top{gap:6px 8px}
 }
@@ -207,7 +210,7 @@
   .worship-options-disclosure{margin:0 0 20px}
   .worship-options-panel{padding:12px 14px;gap:10px}
   .worship-timings-row{padding-top:10px}
-  #worshipSections > .sec-title:first-child{margin-top:4px}
+  #worshipSections > .sec-title-row:first-child,#worshipSections > .sec-title:first-child{margin-top:4px}
   .sticky-clock-bar{inset-inline-start:var(--nav-rail-w);inset-inline-end:0}
 }
 @media (min-width:1024px){

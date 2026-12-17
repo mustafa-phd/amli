@@ -20,7 +20,7 @@ import {
   getNextSunsetBoundary,
   invalidateSunsetBoundaryCache
 } from "./sunset-boundary.js";
-import { ensureSharedShell } from "./shared-shell.js";
+import { ensureSharedShell, focusElementSafely } from "./shared-shell.js";
 import {
   $,
   $$,
@@ -233,11 +233,11 @@ if (contrastMQ && contrastMQ.addEventListener) {
   });
 }
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=240";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=240";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=240";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=240";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=240";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=241";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=241";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=241";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=241";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=241";
 let _overlaysCssLoaded = false;
 let _overlaysCssPromise = null;
 let _tasbihCssLoaded = false;
@@ -2727,10 +2727,18 @@ function setBackgroundInert(isInert) {
   const main = $("main");
   const bottomNav = $("#bottomNav");
   const fab = $("#tasbihFab");
+  const stickyBar = $("#stickyClockBar");
+  const readerFab = $("#readerTasbihFab");
+  const readerTopBtn = $("#readerScrollTopBtn");
   if (header) header.inert = isInert;
   if (main) main.inert = isInert;
   if (bottomNav) bottomNav.inert = isInert;
   if (fab && (!bottomNav || !bottomNav.contains(fab))) fab.inert = isInert;
+  if (stickyBar) {
+    stickyBar.inert = isInert ? true : !stickyBar.classList.contains("is-visible");
+  }
+  if (readerFab) readerFab.inert = isInert;
+  if (readerTopBtn) readerTopBtn.inert = isInert;
   if (typeof document !== "undefined" && document.body) {
     document.body.style.overflow = isInert ? "hidden" : "";
   }
@@ -2864,7 +2872,15 @@ function closeModal(o) {
   if (!isAnyOverlayOpen()) setBackgroundInert(false);
   const target = modalTriggerEl;
   modalTriggerEl = null;
-  if (!(o && o.restoreFocus === false) && target && target.isConnected) target.focus();
+  if (!(o && o.restoreFocus === false)) {
+    const restored = focusElementSafely(target);
+    if (!restored && o && o.fallbackFocusTarget) {
+      const fb = typeof o.fallbackFocusTarget === "function"
+        ? o.fallbackFocusTarget()
+        : o.fallbackFocusTarget;
+      focusElementSafely(fb);
+    }
+  }
 }
 if ($("#dlgCloseBtn")) $("#dlgCloseBtn").onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
 if ($("#dlgSourceBtn")) $("#dlgSourceBtn").onclick = () => toggleDlgSourcePopover();

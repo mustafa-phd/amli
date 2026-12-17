@@ -51,7 +51,7 @@
 .dlg-body{padding:8px 12px 12px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
 .dlg-body>*{flex-shrink:0}
 .wudu-opt-box{border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
-.wudu-opt-btn:focus-visible,.loc-manual summary:focus-visible{outline-offset:calc(var(--focus-ring-offset) * -1);box-shadow:none}
+.wudu-opt-btn:focus-visible,.loc-manual summary:focus-visible,.acc-check:focus-visible{--_focus-offset:var(--focus-ring-inset-offset);box-shadow:inset 0 0 0 2px var(--focus-ring-inner)}
 .wudu-opt-btn{width:100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;font:600 0.7188rem/1.478 var(--f);color:var(--c-primary);text-align:right;--sl:var(--c-primary)}
 .wudu-opt-btn-main{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .wudu-opt-chev{flex:none;transition:transform .2s var(--m-emph)}
