@@ -1,0 +1,6 @@
+/* m3-expressive.css: motion tokens and ink ripple taken from the m3 reference */
+:root{--m3-spring:cubic-bezier(.22,1.22,.38,1);--m3-emph:cubic-bezier(.2,0,0,1);--m3-decel:cubic-bezier(.05,.7,.1,1)}
+.md-ink{position:absolute;z-index:-1;pointer-events:none;border-radius:50%;width:var(--d);height:var(--d);left:calc(var(--x) - var(--d) / 2);top:calc(var(--y) - var(--d) / 2);background:var(--sl,currentColor);opacity:.16;transform:scale(0);animation:md-ink .55s var(--m3-emph) forwards}
+@keyframes md-ink{to{transform:scale(1);opacity:0}}
+.sw .thumb,.tasbih-fab,.nav-indicator{transition-timing-function:var(--m3-spring)}
+@media (prefers-reduced-motion:reduce){.md-ink{display:none}.sw .thumb,.tasbih-fab,.nav-indicator{transition-timing-function:linear}}
