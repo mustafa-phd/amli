@@ -136,8 +136,8 @@ export async function validateMobileCalendarJump() {
     calendarHtml.includes('id="searchCatsToggle"') &&
     calendarHtml.includes('aria-controls="searchCatsPanel"') &&
     calendarHtml.includes('class="search-cats-dropdown"') &&
-    calendarHtml.includes('فلترة'),
-    "calendar.html must render accessible 'فلترة' dropdown trigger and panel beside #globalSearchInput"
+    calendarHtml.includes('أصناف'),
+    "calendar.html must render accessible 'أصناف' dropdown trigger and panel beside #globalSearchInput"
   );
 
   // 4. CSS checks: mobile controls stack at top, 44px+ touch targets, desktop 2-column grid

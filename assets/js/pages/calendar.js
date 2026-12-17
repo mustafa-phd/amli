@@ -522,7 +522,7 @@ function syncSearchCategoriesSelection(catsOverride = null) {
     } else if (isCatFiltered) {
       summary = activeCat;
     } else {
-      summary = "فلترة";
+      summary = "أصناف";
     }
     if (desktopTotal) {
       if (desktopTotal.textContent !== summary) desktopTotal.textContent = summary;
@@ -530,7 +530,7 @@ function syncSearchCategoriesSelection(catsOverride = null) {
     }
     if (catsToggle) {
       catsToggle.classList?.toggle("is-filtered", isFiltered);
-      catsToggle.setAttribute("aria-label", isFiltered ? `فلترة حسب التصنيف: ${summary}` : "فلترة حسب التصنيفات");
+      catsToggle.setAttribute("aria-label", isFiltered ? `أصناف: ${summary}` : "أصناف الأعمال");
     }
   }
 }

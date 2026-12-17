@@ -61,15 +61,18 @@ import {
 } from "../worship-engine.js";
 
 const FALLBACK_AUTO_SYNC_ALERT_SET = new Set(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
+const FALLBACK_DEDICATED_TASBIH_IDS = new Set([145, 147, 184, 188, 197, 413, 415, 419, 422, 427, 429, 434, 436, 467]);
 function getDedicatedTasbihPresetId(item) {
   if (typeof StateMod.getDedicatedTasbihPresetId === "function") {
     return StateMod.getDedicatedTasbihPresetId(item);
   }
   if (!item || item.id == null) return null;
-  if (String(item.type || "").trim() !== "تسبيحات وتهليلات واستغفار") return null;
+  const numId = Number(item.id);
+  const dedicatedIds = StateMod.DEDICATED_TASBIH_DEED_IDS || FALLBACK_DEDICATED_TASBIH_IDS;
+  if (!dedicatedIds.has(numId) && String(item.type || "").trim() !== "تسبيحات وتهليلات واستغفار") return null;
   const map = StateMod.DEED_TASBIH_PRESETS || {};
   const presets = StateMod.TASBIH_PRESETS || {};
-  const list = map[Number(item.id)];
+  const list = map[numId];
   if (!Array.isArray(list) || list.length !== 1) return null;
   const pid = list[0];
   return typeof pid === "string" && Object.hasOwn(presets, pid) ? pid : null;
@@ -1763,11 +1766,11 @@ function ensureWorshipOptionsToggleBtn() {
   btn.type = "button";
   btn.className = "worship-filter-icon-btn sl";
   btn.id = "worshipOptionsToggle";
-  btn.setAttribute("aria-label", "تصفية الأعمال الاختيارية والفضيلة");
-  btn.title = "أعمال اختيارية وفضيلة";
+  btn.setAttribute("aria-label", "فلترة الأعمال الاختيارية والفضيلة");
+  btn.title = "فلترة الأعمال الاختيارية والفضيلة";
   btn.setAttribute("aria-expanded", "false");
   btn.setAttribute("aria-controls", "worshipOptionsDisclosure");
-  btn.innerHTML = ic("tune", "s20");
+  btn.innerHTML = `${ic("tune", "s18")}<span class="wo-filter-btn-label">فلترة</span>`;
   const badgeEl = document.createElement("span");
   badgeEl.className = "wo-filter-btn-badge";
   badgeEl.id = "worshipFilterBtnBadge";
@@ -1837,8 +1840,8 @@ function syncWorshipToggleSummary() {
   if (worshipOptionsToggleEl) {
     worshipOptionsToggleEl.classList.toggle("has-active-filters", activeCount > 0);
     const label = activeCount > 0
-      ? buildAccessibleButtonLabel([String(activeCount)], `تصفية الأعمال الاختيارية والفضيلة (${formatArCount(activeCount, { one: "خيار واحد مفعّل", two: "خياران مفعّلان", few: "خيارات مفعّلة", many: "خياراً مفعّلاً", other: "خيار مفعّل" })})`)
-      : buildAccessibleButtonLabel([], "تصفية الأعمال الاختيارية والفضيلة");
+      ? buildAccessibleButtonLabel(["فلترة", String(activeCount)], `فلترة الأعمال الاختيارية والفضيلة (${formatArCount(activeCount, { one: "خيار واحد مفعّل", two: "خياران مفعّلان", few: "خيارات مفعّلة", many: "خياراً مفعّلاً", other: "خيار مفعّل" })})`)
+      : buildAccessibleButtonLabel(["فلترة"], "فلترة الأعمال الاختيارية والفضيلة");
     worshipOptionsToggleEl.setAttribute("aria-label", label);
     worshipOptionsToggleEl.title = label;
   }

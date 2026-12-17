@@ -42,14 +42,14 @@ export function validateV281Ux(datasets) {
     "assets/js/pages/calendar.js syncSearchActTypesSelection must format #searchActsTotal using total deed count ('عمل')"
   );
 
-  // 2. Search (calendar.html) — Filter button label 'فلترة' visible on all screen sizes
+  // 2. Search (calendar.html) — Categories dropdown label 'أصناف' visible on all screen sizes (v282)
   assert(
-    /<button[^>]*id="searchCatsToggle"[^>]*>[\s\S]*?<span[^>]*id="desktopCatsTotal"[^>]*>فلترة<\/span>/.test(calendarHtml),
-    "calendar.html #searchCatsToggle must display visible label 'فلترة' inside #desktopCatsTotal"
+    /<button[^>]*id="searchCatsToggle"[^>]*>[\s\S]*?<span[^>]*id="desktopCatsTotal"[^>]*>أصناف<\/span>/.test(calendarHtml),
+    "calendar.html #searchCatsToggle must display visible label 'أصناف' inside #desktopCatsTotal"
   );
   assert(
-    /syncSearchCategoriesSelection[\s\S]*?summary\s*=\s*"فلترة"/.test(calendarJs),
-    "assets/js/pages/calendar.js must default #desktopCatsTotal label to 'فلترة'"
+    /syncSearchCategoriesSelection[\s\S]*?summary\s*=\s*"أصناف"/.test(calendarJs),
+    "assets/js/pages/calendar.js must default #desktopCatsTotal label to 'أصناف'"
   );
   assert(
     !/\.search-cats-trigger-label\{[^}]*display:\s*none/.test(calendarCss),
