@@ -149,6 +149,28 @@ export async function validateArabicUiFormatting() {
     coreAppJs.includes("isolateLtr(formatHijriOffsetTag(nextOffset))"),
     "assets/js/core-app.js must isolate formatHijriOffsetTag(nextOffset) with isolateLtr in setHijriOffset toast"
   );
+  const deedModalJs = readCached("assets/js/deed-modal.js");
+  assert(
+    deedModalJs.includes("isolateLtr") &&
+    deedModalJs.includes('isolateLtr(`${i + 1}.`)'),
+    "assets/js/deed-modal.js must import isolateLtr and wrap step prefixes (`${i + 1}.`) in buildAccordionHtml"
+  );
+  const anglesHintMatch = locationHubJs.match(/const\s+CALC_METHOD_ANGLES_HINT\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\);/);
+  assert(Boolean(anglesHintMatch), "assets/js/location-hub.js must define CALC_METHOD_ANGLES_HINT");
+  if (anglesHintMatch) {
+    const anglesHintBody = anglesHintMatch[1];
+    const isolatedDegrees = anglesHintBody.match(/isolateLtr\(["']\d+(?:\.\d+)?°["']\)/g) || [];
+    const allDegrees = anglesHintBody.match(/\d+(?:\.\d+)?°/g) || [];
+    assert(
+      allDegrees.length === 26 && isolatedDegrees.length === allDegrees.length,
+      `CALC_METHOD_ANGLES_HINT must wrap all 26 degree tokens with isolateLtr (found ${isolatedDegrees.length}/${allDegrees.length})`
+    );
+    const otherLineMatch = anglesHintBody.match(/Other:\s*([^\n,]+)/);
+    assert(
+      Boolean(otherLineMatch) && !otherLineMatch[1].includes("isolateLtr") && !otherLineMatch[1].includes("\u2066"),
+      "CALC_METHOD_ANGLES_HINT.Other must remain plain Arabic text without isolateLtr"
+    );
+  }
 
   return {
     name: "arabic-ui-formatting",

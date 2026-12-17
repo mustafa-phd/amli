@@ -33,19 +33,19 @@ import {
 } from "./state.js";
 const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS } = coreHooks;
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
-  Jafari: "الفجر 16° · المغرب 4.5° · العشاء 14°",
-  Tehran: "الفجر 17.7° · المغرب 4.5° · العشاء 14°",
-  MuslimWorldLeague: "الفجر 18° · العشاء 17°",
-  Egyptian: "الفجر 19.5° · العشاء 17.5°",
-  Karachi: "الفجر 18° · العشاء 18°",
-  UmmAlQura: "الفجر 18.5° · العشاء 90 د",
-  Dubai: "الفجر 18.2° · العشاء 18.2°",
-  MoonsightingCommittee: "الفجر 18° · العشاء 18°",
-  NorthAmerica: "الفجر 15° · العشاء 15°",
-  Kuwait: "الفجر 18° · العشاء 17.5°",
-  Qatar: "الفجر 18° · العشاء 90 د",
-  Singapore: "الفجر 20° · العشاء 18°",
-  Turkey: "الفجر 18° · العشاء 17°",
+  Jafari: `الفجر ${isolateLtr("16°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
+  Tehran: `الفجر ${isolateLtr("17.7°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
+  MuslimWorldLeague: `الفجر ${isolateLtr("18°")} · العشاء ${isolateLtr("17°")}`,
+  Egyptian: `الفجر ${isolateLtr("19.5°")} · العشاء ${isolateLtr("17.5°")}`,
+  Karachi: `الفجر ${isolateLtr("18°")} · العشاء ${isolateLtr("18°")}`,
+  UmmAlQura: `الفجر ${isolateLtr("18.5°")} · العشاء 90 د`,
+  Dubai: `الفجر ${isolateLtr("18.2°")} · العشاء ${isolateLtr("18.2°")}`,
+  MoonsightingCommittee: `الفجر ${isolateLtr("18°")} · العشاء ${isolateLtr("18°")}`,
+  NorthAmerica: `الفجر ${isolateLtr("15°")} · العشاء ${isolateLtr("15°")}`,
+  Kuwait: `الفجر ${isolateLtr("18°")} · العشاء ${isolateLtr("17.5°")}`,
+  Qatar: `الفجر ${isolateLtr("18°")} · العشاء 90 د`,
+  Singapore: `الفجر ${isolateLtr("20°")} · العشاء ${isolateLtr("18°")}`,
+  Turkey: `الفجر ${isolateLtr("18°")} · العشاء ${isolateLtr("17°")}`,
   Other: "تحديد زوايا الفجر والمغرب والعشاء يدوياً"
 });
 const HIGH_LATITUDE_RULE_LABELS = Object.freeze({

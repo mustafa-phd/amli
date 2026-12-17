@@ -55,6 +55,8 @@ export function validateV280Ux() {
   // 3. Search Categories Dropdown (calendar.html & calendar.css)
   const calendarHtml = readText("calendar.html");
   const calendarCss = readText("assets/css/calendar.css");
+  const baseCss = readText("assets/css/base.css");
+  const overlaysCss = readText("assets/css/overlays.css");
   assert(
     calendarHtml.includes('class="gs-search-row"') &&
     calendarHtml.includes('class="search-cats-dropdown"') &&
@@ -66,6 +68,28 @@ export function validateV280Ux() {
     calendarCss.includes(".gs-search-row") && calendarCss.includes(".search-cats-menu"),
     "assets/css/calendar.css must style .gs-search-row and .search-cats-menu"
   );
+  const parseZIndex = (css, selector) => {
+    const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const m = css.match(new RegExp(`${escaped}\\{[^}]*z-index:\\s*(-?\\d+)`));
+    return m ? Number(m[1]) : Number.NaN;
+  };
+  const searchCatsZ = parseZIndex(calendarCss, ".search-cats-menu");
+  const appBarZ = parseZIndex(baseCss, ".app-bar");
+  const bottomNavZ = parseZIndex(baseCss, ".bottom-nav");
+  const tasbihFabZ = parseZIndex(baseCss, ".tasbih-fab");
+  const modalRootZ = parseZIndex(overlaysCss, ".modal-root");
+  assert(
+    Number.isFinite(searchCatsZ) &&
+    Number.isFinite(appBarZ) &&
+    Number.isFinite(bottomNavZ) &&
+    Number.isFinite(tasbihFabZ) &&
+    Number.isFinite(modalRootZ),
+    `Expected numeric z-index for .search-cats-menu (${searchCatsZ}), .app-bar (${appBarZ}), .bottom-nav (${bottomNavZ}), .tasbih-fab (${tasbihFabZ}), and .modal-root (${modalRootZ})`
+  );
+  assert(
+    searchCatsZ > appBarZ && searchCatsZ > bottomNavZ && searchCatsZ > tasbihFabZ && searchCatsZ < modalRootZ,
+    `.search-cats-menu z-index (${searchCatsZ}) must layer above .app-bar (${appBarZ}), .bottom-nav (${bottomNavZ}), and .tasbih-fab (${tasbihFabZ}) while staying below .modal-root (${modalRootZ})`
+  );
 
   // 4. Desktop top-bar labels & full-width header across all 6 pages
   for (const page of HTML_PAGES) {
@@ -75,7 +99,6 @@ export function validateV280Ux() {
       `${page} must include .icon-btn-label text labels on top-bar icon buttons for desktop screens`
     );
   }
-  const baseCss = readText("assets/css/base.css");
   const amlCss = readText("assets/css/aml.css");
   assert(
     /\.app-bar\{[^}]*max-width:none/.test(baseCss),

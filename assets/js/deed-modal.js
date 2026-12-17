@@ -9,7 +9,8 @@ import {
   ic,
   setSvgIcon,
   announceStatus,
-  normalizeUiDigits
+  normalizeUiDigits,
+  isolateLtr
 } from "./state.js";
 import { renderDataPending, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./shared-shell.js";
 import {
@@ -118,7 +119,7 @@ function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts =
           <span class="step-box">${checked ? ic("check", "s16") : ""}</span>
         </button>
         <button type="button" class="acc-toggle sl" id="accToggle-${i}" aria-expanded="${expanded}" aria-controls="accPanel-${i}">
-          <span class="acc-head-l">${ic(a.icon, "s18")}<span class="acc-step-title">${i + 1}. ${a.title}</span></span>
+          <span class="acc-head-l">${ic(a.icon, "s18")}<span class="acc-step-title">${isolateLtr(`${i + 1}.`)} ${a.title}</span></span>
           ${ic("expand_more", "s18 acc-chevron")}
         </button>
       </div>
