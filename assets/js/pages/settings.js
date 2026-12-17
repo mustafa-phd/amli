@@ -9,6 +9,8 @@ import {
   QADA_LEDGER_KEY,
   normalizeQadaLedger,
   readLocalStorageJson,
+  writeLocalStorageJson,
+  isOfflineNow,
   notifyBackupDataChanged,
   state,
   announceStatus,
@@ -28,9 +30,7 @@ import {
   openLocationModal,
   openCalcSettingsModal,
   syncSettingsCalcSummary,
-  showModal,
   closeModal,
-  resetSharedModalState,
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
@@ -58,10 +58,6 @@ function bindEl(selector, prop, handler) {
 function notifySettingsStatus(msg) {
   toast(msg);
   announceStatus(msg);
-}
-
-function isOfflineNow() {
-  return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
 bindEl("#settingsThemeToggle", "onchange", e => {
@@ -185,9 +181,7 @@ bindEl("#qadaAutoAccrualToggle", "onchange", e => {
   const ledger = readNormalizedQadaLedger();
   ledger.autoAccrualEnabled = Boolean(e.target.checked);
   state.qadaLedger = ledger;
-  try {
-    localStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(ledger));
-  } catch {}
+  writeLocalStorageJson(QADA_LEDGER_KEY, ledger);
   notifyBackupDataChanged();
   notifySettingsStatus(
     ledger.autoAccrualEnabled
@@ -493,30 +487,20 @@ bindEl("#offlinePackReverifyBtn", "onclick", async () => {
   announceStatus("تم التحقق من حالة حزم القراءة دون إنترنت");
 });
 function openOfflinePackClearModal(triggerEl = null) {
-  resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) return;
   const msg = isOfflineNow()
     ? "تنبيه: أنت غير متصل بالإنترنت حالياً! سيؤدي مسح الذاكرة المؤقتة إلى تعذر قراءة النصوص حتى عودة الاتصال. هل تريد المتابعة؟"
     : "سيؤدي هذا إلى مسح حزم النصوص المحفوظة للقراءة دون إنترنت من جهازك، ويمكنك إعادة تحميلها لاحقاً. هل تريد المتابعة؟";
-  dlgTitle.textContent = "تأكيد مسح المكتبة المحفوظة";
-  dlgBody.innerHTML = `
-    <div class="tasbih-submodal-body">
-      <p class="tasbih-reset-confirm-text" id="offlinePackClearConfirmText"></p>
-      <div class="tasbih-submodal-actions">
-        <button type="button" class="btn outlined sl" id="offlinePackClearCancelBtn">إلغاء</button>
-        <button type="button" class="btn btn-danger sl" id="offlinePackClearConfirmBtn">تأكيد المسح</button>
-      </div>
-    </div>
-  `;
-  const txtEl = $("#offlinePackClearConfirmText");
-  if (txtEl) txtEl.textContent = msg;
-  const cancelBtn = $("#offlinePackClearCancelBtn");
-  const confirmBtn = $("#offlinePackClearConfirmBtn");
-  if (cancelBtn) cancelBtn.onclick = () => closeModal();
-  if (confirmBtn) {
-    confirmBtn.onclick = async () => {
+  coreHooks.openConfirmModal({
+    title: "تأكيد مسح المكتبة المحفوظة",
+    messageText: msg,
+    messageId: "offlinePackClearConfirmText",
+    cancelId: "offlinePackClearCancelBtn",
+    cancelLabel: "إلغاء",
+    confirmId: "offlinePackClearConfirmBtn",
+    confirmLabel: "تأكيد المسح",
+    triggerEl,
+    focusCancel: true,
+    onConfirm: async () => {
       state.offlinePack.cancelled = false;
       state.offlinePack.error = false;
       await clearOfflineLibraryPack();
@@ -526,10 +510,8 @@ function openOfflinePackClearModal(triggerEl = null) {
       });
       toast("تم مسح الذاكرة المؤقتة للمكتبة");
       announceStatus("تم مسح الذاكرة المؤقتة لحزم القراءة دون إنترنت");
-    };
-  }
-  showModal(triggerEl);
-  cancelBtn?.focus?.();
+    }
+  });
 }
 const offlinePackClearBtnEl = bindEl("#offlinePackClearBtn", "onclick", () => openOfflinePackClearModal(offlinePackClearBtnEl));
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {

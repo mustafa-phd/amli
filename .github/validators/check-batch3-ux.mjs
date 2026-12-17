@@ -150,10 +150,14 @@ export async function validateBatch3Ux(datasets) {
     /\.calc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/.test(overlaysCss),
     "base.css and overlays.css must use semantic --c-error / --c-error-container tokens for danger & invalid states"
   );
+  assert(
+    /function openConfirmModal\([\s\S]*?class="btn btn-danger sl"/.test(coreJs),
+    "core-app.js openConfirmModal must render confirm button with btn-danger class"
+  );
   for (const id of ["trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"]) {
     assert(
-      new RegExp(`class="[^"]*\\bbtn-danger\\b[^"]*"[^>]*id="${id}"`).test(trackerTasbihJs),
-      `tracker-tasbih.js #${id} must carry btn-danger class`
+      new RegExp(`openConfirmModal\\(\\{[\\s\\S]*?confirmId:\\s*["']${id}["']`).test(trackerTasbihJs),
+      `tracker-tasbih.js #${id} must wire through openConfirmModal (btn-danger)`
     );
   }
 

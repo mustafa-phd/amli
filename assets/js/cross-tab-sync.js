@@ -114,13 +114,6 @@ function rehydrateCrossTabDomain(domain, ctx) {
       markCrossTabViews(ctx, { library: true });
       break;
     }
-    case "recentReads": {
-      if (typeof lazyHooks.readRecentReadsFromStorage === "function") {
-        state.recentReads = lazyHooks.readRecentReadsFromStorage();
-      }
-      markCrossTabViews(ctx, { library: true });
-      break;
-    }
     case "readerPrefs": {
       rehydrateReaderPrefsFromStorage();
       break;

@@ -5,7 +5,6 @@ import {
   state,
   PROGRESS_KEY,
   LEGACY_COMPLETIONS_KEY,
-  DAILY_LOG_KEY,
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   EXCUSED_PAUSE_ACTIVE_KEY,
@@ -15,21 +14,15 @@ import {
   readExcusedPauseActive,
   saveExcusedPauseActive,
   readLocalStorageJson,
+  isPlainRecord,
+  safeGetStorageItem,
+  safeSetStorageItem,
+  safeRemoveStorageItem,
   flushTasbihStateSave,
   isSafeObjectKey,
   toPlainObject
 } from "./state.js";
 
-const isPlainRecord = val => (
-  typeof StateMod.isPlainRecord === "function"
-    ? StateMod.isPlainRecord(val)
-    : Boolean(val && typeof val === "object" && !Array.isArray(val))
-);
-const safeGetStorageItem = key => (
-  typeof StateMod.safeGetStorageItem === "function"
-    ? StateMod.safeGetStorageItem(key)
-    : (() => { try { return typeof localStorage === "undefined" ? null : localStorage.getItem(key); } catch { return null; } })()
-);
 const isObligatoryFastingHijriDate = dateKeyOrObj => {
   if (typeof StateMod.isObligatoryFastingHijriDate === "function") {
     return StateMod.isObligatoryFastingHijriDate(dateKeyOrObj);
@@ -133,7 +126,7 @@ function normalizeFastingStatus(raw) {
   return "";
 }
 const LEGACY_PROGRESS_STORAGE_KEYS = [
-  DAILY_LOG_KEY,
+  "mafatih_daily_log",
   PROGRESS_KEY,
   "mafatih_progress",
   LEGACY_COMPLETIONS_KEY
@@ -374,13 +367,14 @@ function writeWorshipHistoryNow() {
   try {
     const serialized = JSON.stringify(state.worshipHistory);
     if (serialized === lastWrittenWorshipHistoryRaw) return;
-    if (localStorage.getItem(WORSHIP_HISTORY_KEY) === serialized) {
+    if (safeGetStorageItem(WORSHIP_HISTORY_KEY) === serialized) {
       lastWrittenWorshipHistoryRaw = serialized;
       return;
     }
-    localStorage.setItem(WORSHIP_HISTORY_KEY, serialized);
-    lastWrittenWorshipHistoryRaw = serialized;
-    notifyBackupDataChanged();
+    if (safeSetStorageItem(WORSHIP_HISTORY_KEY, serialized)) {
+      lastWrittenWorshipHistoryRaw = serialized;
+      notifyBackupDataChanged();
+    }
   } catch {}
 }
 
@@ -455,9 +449,8 @@ function importLegacyCompletionMapIntoHistory(targetHistory, rawStore) {
 
 function loadWorshipHistory(now) {
   let parsed = {};
-  let initialRaw = null;
+  const initialRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
   try {
-    initialRaw = localStorage.getItem(WORSHIP_HISTORY_KEY);
     parsed = initialRaw ? JSON.parse(initialRaw) : {};
     if (!isPlainRecord(parsed)) parsed = {};
   } catch {
@@ -468,7 +461,7 @@ function loadWorshipHistory(now) {
   const keysToRemove = [];
   for (const storageKey of LEGACY_PROGRESS_STORAGE_KEYS) {
     try {
-      const raw = localStorage.getItem(storageKey);
+      const raw = safeGetStorageItem(storageKey);
       if (raw == null) continue;
       keysToRemove.push(storageKey);
       importLegacyCompletionMapIntoHistory(merged, JSON.parse(raw));
@@ -507,9 +500,7 @@ function loadWorshipHistory(now) {
   }
 
   for (const storageKey of keysToRemove) {
-    try {
-      localStorage.removeItem(storageKey);
-    } catch {}
+    safeRemoveStorageItem(storageKey);
   }
 }
 
@@ -715,16 +706,13 @@ function resetWorshipHistory() {
   lastWrittenWorshipHistoryRaw = null;
   pendingWorshipDhikrDeltas.clear();
   state.worshipHistory = {};
-  state.dailyLog = {};
   state.trackerSelectedDateKey = null;
   state.excusedPauseActive = false;
-  try {
-    localStorage.removeItem(WORSHIP_HISTORY_KEY);
-    localStorage.removeItem(EXCUSED_PAUSE_ACTIVE_KEY);
-    for (const key of LEGACY_PROGRESS_STORAGE_KEYS) {
-      localStorage.removeItem(key);
-    }
-  } catch {}
+  safeRemoveStorageItem(WORSHIP_HISTORY_KEY);
+  safeRemoveStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
+  for (const key of LEGACY_PROGRESS_STORAGE_KEYS) {
+    safeRemoveStorageItem(key);
+  }
 }
 
 function rehydrateWorshipHistoryInPlace() {
@@ -740,8 +728,6 @@ Object.assign(coreHooks, {
   getItemProgress,
   setStepChecked,
   toggleItemCompleteAll,
-  mergeStationRecord,
-  resolveLegacyDateKey,
   mergeWorshipDayEntries,
   migrateLegacyWorshipHistoryKeys,
   shiftHijriWorshipHistoryKeys,

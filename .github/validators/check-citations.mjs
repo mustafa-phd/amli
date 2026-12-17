@@ -50,11 +50,11 @@ const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 // Wave 10 PR A2: +2 generic_umbrella from reclassifying misclassified compiler/book narrators on IDs 179 & 333
 // Wave 11 PR A2: +2 generic_umbrella on ID 328 (unnamed books) and -1 on ID 179 (Prophet attribution) => 480;
 // -8 primary-source practice count from reclassifying 9 descriptive fiqh notes to reference_note => 567
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 465;
-export const MIN_NUMERIC_PAGE_CITATIONS = 26;
-export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
-export const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
-export const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 568;
+const MAX_GENERIC_UMBRELLA_CITATIONS = 465;
+const MIN_NUMERIC_PAGE_CITATIONS = 26;
+const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
+const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
+const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 568;
 
 // Book-context patterns for all 24 non-compiler classical sources in data/sources_catalog.json
 // plus unambiguous author-level attribution patterns used by the prose-to-citation gap validator

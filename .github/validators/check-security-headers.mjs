@@ -113,7 +113,7 @@ function parseCspDirectives(cspValue) {
   return directives;
 }
 
-export function validateSecurityHeadersContent(raw) {
+function validateSecurityHeadersContent(raw) {
   const { routes, parseErrors } = parseHeadersFile(raw);
   const errors = [...parseErrors];
 

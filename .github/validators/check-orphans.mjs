@@ -2,7 +2,7 @@ import { HTML_PAGES, runCli, readText, walkFiles } from "./lib/load-data.mjs";
 
 // Canonical non-runtime source/schema files intentionally kept under data/
 // and excluded from Cloudflare Static Assets deployment via .assetsignore.
-export const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
+const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
   "data/mafatih_full.json",
   "data/timing_windows.json"
 ]);

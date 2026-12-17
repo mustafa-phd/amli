@@ -8,6 +8,8 @@ import {
   HIJRI_MONTHS,
   FIRED_ALERTS_KEY,
   ALERT_CATCHUP_MS,
+  readLocalStorageJson,
+  writeLocalStorageJson,
   formatArCount,
   isAdhanClipMode,
   resolveStationSoundMode,
@@ -595,12 +597,8 @@ function pruneFiredAlertsMap(rawMap, validDayKeys) {
 }
 
 function loadFiredAlerts(todayKey) {
-  try {
-    const raw = JSON.parse(localStorage.getItem(FIRED_ALERTS_KEY) || "null");
-    return pruneFiredAlertsMap(raw, getValidFiredAlertDayKeys(todayKey));
-  } catch {
-    return {};
-  }
+  const raw = readLocalStorageJson(FIRED_ALERTS_KEY, null);
+  return pruneFiredAlertsMap(raw, getValidFiredAlertDayKeys(todayKey));
 }
 
 function saveFiredAlerts(firedMap, todayKey, extraValidDayKeys = null) {
@@ -610,9 +608,7 @@ function saveFiredAlerts(firedMap, todayKey, extraValidDayKeys = null) {
       if (typeof k === "string" && k) validSet.add(k);
     }
   }
-  try {
-    localStorage.setItem(FIRED_ALERTS_KEY, JSON.stringify(pruneFiredAlertsMap(firedMap, validSet)));
-  } catch {}
+  writeLocalStorageJson(FIRED_ALERTS_KEY, pruneFiredAlertsMap(firedMap, validSet));
 }
 
 function ensureFiredAlertsLoaded(now = new Date()) {

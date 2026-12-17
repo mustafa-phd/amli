@@ -10,6 +10,7 @@ import { validateRitualGuides } from "./check-ritual-guides.mjs";
 import { validateDuplicates } from "./check-duplicates.mjs";
 import { validateOrphans } from "./check-orphans.mjs";
 import { validateEsmImports } from "./check-esm-imports.mjs";
+import { validateStaticAssets } from "./check-static-assets.mjs";
 import { validateCacheBust } from "./check-cache-bust.mjs";
 import { validateSecurityHeaders } from "./check-security-headers.mjs";
 import { validateAstroEngine } from "./check-astro-engine.mjs";
@@ -73,6 +74,7 @@ const VALIDATORS = [
   { id: "duplicates", fn: validateDuplicates },
   { id: "orphans", fn: validateOrphans },
   { id: "esm-imports", fn: validateEsmImports },
+  { id: "static-assets", fn: validateStaticAssets },
   { id: "cache-bust", fn: validateCacheBust },
   { id: "security-headers", fn: validateSecurityHeaders },
   { id: "astro-engine", fn: validateAstroEngine },

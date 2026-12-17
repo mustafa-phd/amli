@@ -20,6 +20,8 @@ import {
   lazyHooks,
   sharedRefs,
   readLocalStorageJson,
+  writeLocalStorageJson,
+  isOfflineNow,
   isValidCoords,
   state,
   ic,
@@ -225,9 +227,7 @@ function readGeocodeCache() {
 }
 
 function writeGeocodeCache(cacheObj) {
-  try {
-    localStorage.setItem(GEOCODE_CACHE_KEY, JSON.stringify(cacheObj));
-  } catch {}
+  writeLocalStorageJson(GEOCODE_CACHE_KEY, cacheObj);
 }
 
 function getCachedGeocode(key, now = Date.now()) {
@@ -694,22 +694,23 @@ function isCitySelected(city) {
   );
 }
 
-function selectCatalogCity(city) {
-  if (!city) return;
-  applyLocationUpdate(
-    {
-      lat: city.lat,
-      lng: city.lng,
-      cityAr: city.cityAr,
-      countryAr: city.countryAr || "",
-      tz: city.tz || "",
-      source: "catalog"
-    },
-    { announce: true }
-  );
+function commitSelectedLocation(payload) {
+  applyLocationUpdate(payload, { announce: true });
   if (isLocationDialogOpen()) {
     closeModal();
   }
+}
+
+function selectCatalogCity(city) {
+  if (!city) return;
+  commitSelectedLocation({
+    lat: city.lat,
+    lng: city.lng,
+    cityAr: city.cityAr,
+    countryAr: city.countryAr || "",
+    tz: city.tz || "",
+    source: "catalog"
+  });
 }
 
 function createLocationListItem({ active, dataset, innerHTML, onClick }) {
@@ -735,10 +736,6 @@ function getOfflineCitiesCatalog() {
   return Array.isArray(state.cities) && state.cities.length
     ? state.cities
     : OFFLINE_FALLBACK_CITIES;
-}
-
-function isOfflineLocationMode() {
-  return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
 function renderLocationDialogLists() {
@@ -767,7 +764,7 @@ function renderLocationDialogLists() {
 
   if (resultsSection) resultsSection.hidden = false;
 
-  const offline = isOfflineLocationMode();
+  const offline = isOfflineNow();
   const onlineDisabled = state.onlineGeocodingEnabled === false;
   if (resultsLabel) {
     resultsLabel.textContent = offline
@@ -812,20 +809,14 @@ function resolvePlaceTimeZone(place) {
 
 function selectNominatimPlace(place) {
   if (!place || !isValidCoords(place.lat, place.lng)) return;
-  applyLocationUpdate(
-    {
-      lat: place.lat,
-      lng: place.lng,
-      cityAr: place.cityAr,
-      countryAr: place.countryAr || "",
-      tz: resolvePlaceTimeZone(place),
-      source: "nominatim"
-    },
-    { announce: true }
-  );
-  if (isLocationDialogOpen()) {
-    closeModal();
-  }
+  commitSelectedLocation({
+    lat: place.lat,
+    lng: place.lng,
+    cityAr: place.cityAr,
+    countryAr: place.countryAr || "",
+    tz: resolvePlaceTimeZone(place),
+    source: "nominatim"
+  });
 }
 
 function renderRemoteSearchResults(results) {
@@ -915,7 +906,7 @@ function triggerRemoteLocationSearch(rawQuery) {
     return;
   }
 
-  if (isOfflineLocationMode()) {
+  if (isOfflineNow()) {
     clearRemoteList();
     if (offlineNotice) offlineNotice.hidden = true;
     return;

@@ -1,7 +1,7 @@
 // Lazy ES module: offline-details
 // On-demand detail chunk loading and offline library pack downloader (extracted from core-app.js)
 
-import { $, state, coreHooks, lazyHooks, isAbortErr, getCitationChunkManifestKey, getRequiredDetailBuckets } from "./state.js";
+import { $, state, coreHooks, lazyHooks, MAFATIH_DETAIL_IDB_WARM_KEY, safeGetStorageItem, isAbortErr, getCitationChunkManifestKey, getRequiredDetailBuckets } from "./state.js";
 
 const DETAIL_CACHE_NAME = "mafatih-details-v25";
 const detailChunkCache = new Map();
@@ -343,10 +343,9 @@ async function fetchItemDetail(itemId, signal) {
   const netOpts = chunkStale ? { forceRefresh: true } : undefined;
   let skipColdIdbRead = false;
   try {
-    skipColdIdbRead = Boolean(
-      typeof localStorage !== "undefined" &&
-      localStorage.getItem("mafatih_detail_idb_warm_v1") !== "1"
-    );
+    if (typeof localStorage !== "undefined") {
+      skipColdIdbRead = safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1";
+    }
   } catch {}
   const cached = skipColdIdbRead ? null : await coreHooks.readDetailFromIdb(itemId);
   if (cached) {

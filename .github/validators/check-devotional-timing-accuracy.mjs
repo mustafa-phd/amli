@@ -1,6 +1,7 @@
 import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
+import { installMockNotification } from "./lib/mock-notifications.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
@@ -531,13 +532,10 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       },
       async () => {
         await import("../../assets/js/pages/times.js");
-        const MockNotification = function () {};
-        MockNotification.permission = "granted";
         const swReg = { active: { postMessage(msg) { swMessages.push(msg); } } };
         globalThis.document = doc;
         globalThis.localStorage = ls;
-        globalThis.Notification = MockNotification;
-        globalThis.window = { Notification: MockNotification, location: { href: "https://amli.local/" } };
+        installMockNotification({ permission: "granted", href: "https://amli.local/" });
         Object.defineProperty(globalThis, "navigator", {
           configurable: true,
           value: { serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) } }
@@ -601,13 +599,10 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         }
       },
       async () => {
-        const MockNotification = function () {};
-        MockNotification.permission = "granted";
         const swReg = { active: { postMessage(msg) { swMessages.push(msg); } } };
         globalThis.document = doc;
         globalThis.localStorage = ls;
-        globalThis.Notification = MockNotification;
-        globalThis.window = { Notification: MockNotification, location: { href: "https://amli.local/settings.html" } };
+        installMockNotification({ permission: "granted", href: "https://amli.local/settings.html" });
         Object.defineProperty(globalThis, "navigator", {
           configurable: true,
           value: { serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) } }

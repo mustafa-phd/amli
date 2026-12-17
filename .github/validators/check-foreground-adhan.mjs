@@ -2,6 +2,7 @@ import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockAudioClass, createMockAudioContextClass } from "./lib/mock-audio.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
+import { createMockCaches, installMockNotification } from "./lib/mock-notifications.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -21,21 +22,6 @@ import { syncNotifBtn } from "../../assets/js/notif-ui.js";
 
 function createMockDom() {
   return createNotificationMockDocument({ page: "times" });
-}
-
-function createMockCaches(hitUrl = true) {
-  const fakeCache = {
-    async match() {
-      if (!hitUrl) return undefined;
-      return { ok: true, status: 200 };
-    },
-    async put() {},
-    async keys() { return []; },
-    async delete() { return true; }
-  };
-  return {
-    async open() { return fakeCache; }
-  };
 }
 
 export async function validateForegroundAdhan() {
@@ -120,13 +106,14 @@ export async function validateForegroundAdhan() {
 
       if (permState === "unsupported") {
         delete globalThis.Notification;
+        globalThis.window = mockWindow;
       } else {
-        const MockNotification = function MockNotification() { osNotifCalls++; };
-        MockNotification.permission = permState;
-        globalThis.Notification = MockNotification;
-        mockWindow.Notification = MockNotification;
+        installMockNotification({
+          permission: permState,
+          onConstruct: () => { osNotifCalls++; },
+          windowObj: mockWindow
+        });
       }
-      globalThis.window = mockWindow;
 
       const swReg = {
         active: { postMessage(msg) { if (msg && msg.type === "SYNC_PRAYER_SCHEDULE") swPostCalls++; } },
@@ -262,10 +249,7 @@ export async function validateForegroundAdhan() {
 
     // Default & denied status copy
     for (const p of ["default", "denied"]) {
-      const MockNotif = function () {};
-      MockNotif.permission = p;
-      globalThis.Notification = MockNotif;
-      globalThis.window = { location: { href: "https://amli.local/index.html" }, Notification: MockNotif };
+      installMockNotification({ permission: p, href: "https://amli.local/index.html" });
       syncNotifBtn();
       assert(dom.byId.get("notifStatusText").textContent === "", `[${p}] verbose status text must remain empty`);
     }

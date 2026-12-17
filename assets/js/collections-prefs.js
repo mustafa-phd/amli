@@ -8,10 +8,8 @@ import {
   COLLECTIONS_KEY,
   FAVORITES_TAG,
   READING_PROGRESS_KEY,
-  RECENT_READS_KEY,
   READING_PROGRESS_MIN_CHARS,
   READING_PROGRESS_MAX_ITEMS,
-  RECENT_READS_MAX_ITEMS,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
   READER_FONT_MAX,
@@ -19,6 +17,10 @@ import {
   READER_LINE_HEIGHT_DEFAULT,
   isSafeObjectKey,
   toPlainObject,
+  safeGetStorageItem,
+  safeSetStorageItem,
+  readLocalStorageJson,
+  writeLocalStorageJson,
   state,
   announceStatus,
   notifyBackupDataChanged,
@@ -235,8 +237,8 @@ function syncBookmarksFromCollections(persist = true) {
   if (persist) {
     try {
       const serialized = JSON.stringify(state.bookmarks);
-      if (localStorage.getItem(BOOKMARKS_KEY) !== serialized) {
-        localStorage.setItem(BOOKMARKS_KEY, serialized);
+      if (safeGetStorageItem(BOOKMARKS_KEY) !== serialized) {
+        if (!safeSetStorageItem(BOOKMARKS_KEY, serialized)) return;
       }
       cachedBookmarksRaw = serialized;
     } catch {}
@@ -250,23 +252,23 @@ function readCollectionsFromStorage() {
   let rawBm;
   let rawCols;
   if (typeof localStorage !== "undefined") {
-    try {
-      rawBm = localStorage.getItem(BOOKMARKS_KEY);
-      if (rawBm !== null) {
-        hasStored = true;
+    rawBm = safeGetStorageItem(BOOKMARKS_KEY);
+    if (rawBm !== null) {
+      hasStored = true;
+      try {
         if (rawBm) legacyBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
+      } catch {
+        legacyBookmarks = [];
       }
-    } catch {
-      legacyBookmarks = [];
     }
-    try {
-      rawCols = localStorage.getItem(COLLECTIONS_KEY);
-      if (rawCols !== null) {
-        hasStored = true;
+    rawCols = safeGetStorageItem(COLLECTIONS_KEY);
+    if (rawCols !== null) {
+      hasStored = true;
+      try {
         if (rawCols) savedCollections = JSON.parse(rawCols);
+      } catch {
+        savedCollections = null;
       }
-    } catch {
-      savedCollections = null;
     }
     cachedBookmarksRaw = rawBm;
     cachedCollectionsRaw = rawCols;
@@ -324,13 +326,11 @@ function reloadCollectionsFromStorage({ force = false } = {}) {
     cachedBookmarksRaw !== undefined &&
     typeof localStorage !== "undefined"
   ) {
-    try {
-      const rawCols = localStorage.getItem(COLLECTIONS_KEY);
-      const rawBm = localStorage.getItem(BOOKMARKS_KEY);
-      if (rawCols === cachedCollectionsRaw && rawBm === cachedBookmarksRaw) {
-        return state.collections;
-      }
-    } catch {}
+    const rawCols = safeGetStorageItem(COLLECTIONS_KEY);
+    const rawBm = safeGetStorageItem(BOOKMARKS_KEY);
+    if (rawCols === cachedCollectionsRaw && rawBm === cachedBookmarksRaw) {
+      return state.collections;
+    }
   }
   const { hasStored, collections } = readCollectionsFromStorage();
   if (hasStored || force || !Array.isArray(state.collections) || !state.collections.length) {
@@ -346,8 +346,9 @@ function saveCollectionsStore() {
   syncBookmarksFromCollections(true);
   try {
     const serialized = JSON.stringify(state.collections);
-    localStorage.setItem(COLLECTIONS_KEY, serialized);
-    cachedCollectionsRaw = serialized;
+    if (safeSetStorageItem(COLLECTIONS_KEY, serialized)) {
+      cachedCollectionsRaw = serialized;
+    }
   } catch {}
   notifyBackupDataChanged();
 }
@@ -540,33 +541,13 @@ function pruneReadingProgressMap(map, maxItems = READING_PROGRESS_MAX_ITEMS) {
 }
 
 function readReadingProgressFromStorage() {
-  try {
-    if (typeof localStorage === "undefined") return {};
-    const rawProg = localStorage.getItem(READING_PROGRESS_KEY);
-    return rawProg ? pruneReadingProgressMap(JSON.parse(rawProg)) : {};
-  } catch {
-    return {};
-  }
-}
-
-function readRecentReadsFromStorage() {
-  try {
-    if (typeof localStorage === "undefined") return [];
-    const rawRec = localStorage.getItem(RECENT_READS_KEY);
-    const parsedRec = rawRec ? JSON.parse(rawRec) : [];
-    return Array.isArray(parsedRec)
-      ? parsedRec.filter(r => r && Number.isInteger(Number(r.id)) && Number(r.id) > 0).slice(0, RECENT_READS_MAX_ITEMS)
-      : [];
-  } catch {
-    return [];
-  }
+  const parsed = readLocalStorageJson(READING_PROGRESS_KEY, null);
+  return parsed ? pruneReadingProgressMap(parsed) : {};
 }
 
 function saveReadingProgressStore() {
   state.readingProgress = pruneReadingProgressMap(state.readingProgress, READING_PROGRESS_MAX_ITEMS);
-  try {
-    localStorage.setItem(READING_PROGRESS_KEY, JSON.stringify(state.readingProgress));
-  } catch {}
+  writeLocalStorageJson(READING_PROGRESS_KEY, state.readingProgress);
   notifyBackupDataChanged();
 }
 
@@ -602,25 +583,10 @@ function getSavedReadingProgress(itemId) {
   return rec;
 }
 
-function recordRecentRead(itemId, nowMs = Date.now()) {
-  const num = Number(itemId);
-  if (!Number.isInteger(num) || num <= 0) return;
-  const latest = readRecentReadsFromStorage();
-  const filtered = latest.filter(r => r && Number(r.id) !== num);
-  filtered.unshift({ id: num, updatedAt: nowMs });
-  state.recentReads = filtered.slice(0, RECENT_READS_MAX_ITEMS);
-  try {
-    localStorage.setItem(RECENT_READS_KEY, JSON.stringify(state.recentReads));
-  } catch {}
-  notifyBackupDataChanged();
-  state.dirtyTabs.library = true;
-}
-
 function hydrateCollectionsAndReadingState() {
   state.collections = readCollectionsFromStorage().collections;
   syncBookmarksFromCollections(false);
   state.readingProgress = readReadingProgressFromStorage();
-  state.recentReads = readRecentReadsFromStorage();
 }
 
 hydrateCollectionsAndReadingState();
@@ -629,7 +595,6 @@ Object.assign(lazyHooks, {
   syncTypographyControlsUI,
   reloadCollectionsFromStorage,
   readReadingProgressFromStorage,
-  readRecentReadsFromStorage,
   isItemInAnyCollection
 });
 
@@ -643,8 +608,7 @@ Object.assign(coreHooks, {
   createCollection,
   toggleItemInCollection,
   recordReadingProgress,
-  getSavedReadingProgress,
-  recordRecentRead
+  getSavedReadingProgress
 });
 
 export {

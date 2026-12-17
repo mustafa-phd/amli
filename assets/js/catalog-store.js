@@ -4,9 +4,14 @@ import {
   lazyHooks,
   state,
   MAFATIH_MANIFEST_HASHES_KEY,
+  MAFATIH_CATALOG_IDB_WARM_KEY as STATE_CATALOG_IDB_WARM_KEY,
+  MAFATIH_DETAIL_IDB_WARM_KEY as STATE_DETAIL_IDB_WARM_KEY,
   readLocalStorageJson,
+  writeLocalStorageJson,
   isPlainRecord,
   safeGetStorageItem,
+  safeSetStorageItem,
+  safeRemoveStorageItem,
   indexSourcesCatalog
 } from "./state.js";
 
@@ -19,8 +24,8 @@ const MAFATIH_IDB_HOME_CATALOG_KEY = "bundle_home_v1";
 const MAFATIH_IDB_SCHEMA_VERSION = 1;
 const MAFATIH_IDB_CHUNKED_SCHEMA_VERSION = 2;
 const MAFATIH_IDB_ITEMS_CHUNK_SIZE = 100;
-const MAFATIH_CATALOG_IDB_WARM_KEY = "mafatih_catalog_idb_warm_v1";
-const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
+const MAFATIH_CATALOG_IDB_WARM_KEY = typeof STATE_CATALOG_IDB_WARM_KEY !== "undefined" ? STATE_CATALOG_IDB_WARM_KEY : "mafatih_catalog_idb_warm_v1";
+const MAFATIH_DETAIL_IDB_WARM_KEY = typeof STATE_DETAIL_IDB_WARM_KEY !== "undefined" ? STATE_DETAIL_IDB_WARM_KEY : "mafatih_detail_idb_warm_v1";
 let libraryDbPromise = null;
 
 function getCatalogScopeFromKey(key) {
@@ -65,7 +70,7 @@ function yieldToIdleSlice() {
 }
 
 function markIdbWarm(key) {
-  try { if (typeof localStorage !== "undefined") localStorage.setItem(key, "1"); } catch {}
+  if (typeof safeSetStorageItem === "function") safeSetStorageItem(key, "1");
 }
 
 function openLibraryDb() {
@@ -473,7 +478,7 @@ async function deleteDetailKeysFromIdb(itemIds) {
   });
   if (deleted && remainingCount === 0) {
     cachedIdbDetailKeys = [];
-    try { if (typeof localStorage !== "undefined") localStorage.removeItem(MAFATIH_DETAIL_IDB_WARM_KEY); } catch {}
+    if (typeof safeRemoveStorageItem === "function") safeRemoveStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY);
   }
   return deleted;
 }
@@ -482,7 +487,7 @@ async function readCachedDetailKeysFromIdb() {
   if (Array.isArray(cachedIdbDetailKeys)) {
     return cachedIdbDetailKeys.slice();
   }
-  if (!libraryDbPromise && typeof localStorage !== "undefined" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
+  if (!libraryDbPromise && typeof localStorage !== "undefined" && typeof safeGetStorageItem === "function" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
     cachedIdbDetailKeys = [];
     return [];
   }
@@ -605,10 +610,7 @@ function readStoredManifestHashes() {
 }
 
 function saveStoredManifestHashes(hashes) {
-  try {
-    if (typeof localStorage === "undefined" || !localStorage) return;
-    localStorage.setItem(MAFATIH_MANIFEST_HASHES_KEY, JSON.stringify(hashes));
-  } catch {}
+  writeLocalStorageJson(MAFATIH_MANIFEST_HASHES_KEY, hashes);
 }
 
 let manifestHashesHydratedFromStorage = false;
