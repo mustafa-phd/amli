@@ -1728,7 +1728,6 @@ function openBackupModal(triggerEl = null, options = {}) {
 
   const notifyAction = msg => {
     toast(msg);
-    announceStatus(msg);
   };
 
   const bindExportAction = (sel, actionFn, fallbackErr) => {

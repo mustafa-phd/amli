@@ -731,12 +731,15 @@ function setSvgIcon(svgEl, name) {
   if (useEl) useEl.setAttribute("href", `#ic-${name}`);
 }
 
-function announceStatus(text) {
-  const el = $("#a11yStatus");
-  if (!el || !text) return;
+function announceStatus(text, options = {}) {
+  const msg = typeof text === "string" ? text.trim() : "";
+  if (!msg) return;
+  const assertive = Boolean(options && options.politeness === "assertive");
+  const el = assertive ? ($("#a11yAlert") || $("#a11yStatus")) : $("#a11yStatus");
+  if (!el) return;
   clearTimeout(announceStatus._t);
   el.textContent = "";
-  announceStatus._t = setTimeout(() => { el.textContent = text; }, 20);
+  announceStatus._t = setTimeout(() => { el.textContent = msg; }, 20);
 }
 
 function isElementFocusableForRelocation(el) {

@@ -358,6 +358,57 @@ export function validateWcagA11yV245() {
     assert(notifBtnFocusCount === 0, "focusin on outside control must preserve natural focus without refocusing #notifBtn");
   }
 
+  // 7. Round-3 WCAG 2.2 checks: Tasbih disclosure panel, toast live-region routing, and search categories focusin dismissal
+  const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
+  const stateJs = readText("assets/js/state.js");
+  const calendarJs = readText("assets/js/pages/calendar.js");
+
+  assert(
+    tasbihJs.includes('id="tasbihPresetMenu" role="region" aria-label="صيغ التسبيح"') &&
+    !tasbihJs.includes('role="listbox"') &&
+    !tasbihJs.includes('aria-haspopup="listbox"') &&
+    !tasbihJs.includes('role="option"') &&
+    tasbihJs.includes('aria-current="true"'),
+    "assets/js/tasbih-modal.js must use role='region' disclosure panel and aria-current='true' instead of listbox/option/aria-selected"
+  );
+  assert(
+    !/else if\s*\(e\.key\s*===\s*["']Tab["']\)/.test(tasbihJs) &&
+    tasbihJs.includes('e.key === "ArrowLeft" || e.key === "ArrowRight"') &&
+    tasbihJs.includes('document.addEventListener("focusin",'),
+    "assets/js/tasbih-modal.js must allow Tab traversal, support ArrowLeft/ArrowRight in custom rows, and dismiss on outside focusin"
+  );
+  assert(
+    tasbihSharedCss.includes('.tasbih-dropdown-item[aria-current="true"]') &&
+    !tasbihSharedCss.includes('aria-selected') &&
+    tasbihSharedCss.includes('@media (forced-colors:active)'),
+    "assets/css/tasbih-shared.css must style .tasbih-dropdown-item[aria-current='true'] including @media (forced-colors:active)"
+  );
+
+  for (const file of HTML_PAGES) {
+    const html = readText(file);
+    assert(
+      /<div class="snack" id="snack" hidden>/.test(html) &&
+      !/<div[^>]*id="snack"[^>]*(?:role="status"|aria-live=)/.test(html),
+      `${file}: #snack must omit role="status" and aria-live while remaining hidden by default`
+    );
+    assert(
+      html.includes('id="a11yStatus"') &&
+      html.includes('id="a11yAlert"') &&
+      /<div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"><\/div>/.test(html),
+      `${file}: must include always-mounted #a11yStatus and #a11yAlert live regions`
+    );
+  }
+  assert(
+    coreJs.includes('opts.announce !== false') &&
+    coreJs.includes('announceStatus(announceMsg,') &&
+    stateJs.includes('$("#a11yAlert") || $("#a11yStatus")'),
+    "toast() in core-app.js must route through announceStatus() in state.js with #a11yAlert assertive support"
+  );
+  assert(
+    /document\.addEventListener\("focusin",\s*e\s*=>\s*\{[\s\S]*?getSearchAccordionElements\("cats"\)[\s\S]*?setSearchCatsDropdownOpen\(false\)/.test(calendarJs),
+    "assets/js/pages/calendar.js must dismiss #searchCatsPanel on outside focusin without restoring focus"
+  );
+
   return {
     name: "wcag-a11y-v245",
     ok: errors.length === 0,

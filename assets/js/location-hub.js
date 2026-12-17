@@ -614,7 +614,6 @@ function presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, t
 function announceCurrentLocationUpdated() {
   const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
   toast(msg);
-  announceStatus(msg);
 }
 
 function requestGPS(manual = false, options = {}) {

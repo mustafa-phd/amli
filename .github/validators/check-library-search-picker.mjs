@@ -129,6 +129,19 @@ export async function validateLibrarySearchPicker() {
   for (const sym of ["normArSearch", "matchesAllTokens", "showModal", "resetSharedModalState", "toggleItemInCollection"]) {
     assert(libraryJs.includes(sym), `assets/js/pages/library.js must wire ${sym}`);
   }
+  const coreAppJs = readText("assets/js/core-app.js");
+  assert(
+    coreAppJs.includes("options.initialFocusEl"),
+    "assets/js/core-app.js showModal() must support options.initialFocusEl"
+  );
+  assert(
+    /renderLibraryTab\(\);\s*closeModal\(\{\s*fallbackFocusTarget:\s*\(\)\s*=>\s*\$\("#libraryRenameColBtn"\)\s*\|\|\s*\$\("#libraryAddDeedsBtn"\)\s*\}\);/.test(libraryJs),
+    "assets/js/pages/library.js openCollectionNameModal must call renderLibraryTab() before closeModal({ fallbackFocusTarget })"
+  );
+  assert(
+    libraryJs.includes("initialFocusEl: input") && libraryJs.includes("initialFocusEl: searchInput"),
+    "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionNameModal and openCollectionDeedPickerModal"
+  );
 
   // 44px touch targets & overflow guard in library.css
   assert(/\.lib-search-input\{[^}]*min-height:44px/.test(libraryCss), ".lib-search-input must enforce 44px minimum touch target");
@@ -304,8 +317,15 @@ export async function validateLibrarySearchPicker() {
     assert(byId.get("libraryCollectionManage").innerHTML.includes('id="libraryAddDeedsBtn"'), "Custom collection manage bar must include #libraryAddDeedsBtn");
 
     // 2f. Inline Collection Deed Picker modal: pagination (15/page + عرض المزيد), search, and toggleItemInCollection
+    const dlgCloseFocusBefore = byId.get("dlgCloseBtn").focusCalls;
     openCollectionDeedPickerModal(state.collections[1], byId.get("libraryQuickAddBtn"));
     assert(byId.get("modalRoot").hidden === false, "openCollectionDeedPickerModal must open shared modal via showModal");
+    while (rafQueue.length) rafQueue.shift()();
+    const pickerSearchInitial = dynamicEls.get("libPickerSearchInput");
+    assert(
+      pickerSearchInitial.focusCalls > 0 && byId.get("dlgCloseBtn").focusCalls === dlgCloseFocusBefore,
+      "showModal with initialFocusEl must focus #libPickerSearchInput instead of #dlgCloseBtn"
+    );
     const pickerList = dynamicEls.get("libPickerList");
     const pickerMoreBtn = dynamicEls.get("libPickerMoreBtn");
     assert(pickerList.children.length === DEED_PICKER_PAGE_SIZE, `Expected first page to show ${DEED_PICKER_PAGE_SIZE} items, got ${pickerList.children.length}`);

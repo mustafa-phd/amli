@@ -135,7 +135,6 @@ const QADA_CALC_DURATION_SELS = Object.freeze([
 
 function toastAndAnnounce(msg) {
   toast(msg);
-  announceStatus(msg);
 }
 
 function resolveDate(now) {

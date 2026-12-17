@@ -316,7 +316,6 @@ async function handleNotifEnableClick(e) {
   if (Notification.permission === "denied") {
     syncNotifBtn();
     toast(BLOCKED_NOTIF_MSG, "warn");
-    announceStatus(BLOCKED_NOTIF_MSG);
     const stepsEl = $("#settingsNotifRecoverySteps") || $("#notifRecoverySteps");
     if (stepsEl && !stepsEl.hidden) {
       if (typeof stepsEl.setAttribute === "function" && !stepsEl.hasAttribute?.("tabindex")) {
@@ -452,7 +451,6 @@ bindClick("#alertTestNotifBtn", async e => {
     }
   }
   toast("تم إرسال إشعار تجريبي بنجاح", "check_circle");
-  announceStatus("تم إرسال إشعار تجريبي بنجاح");
 });
 
 bindClick("#alertSoundPreviewBtn", async e => {
@@ -496,7 +494,6 @@ async function handleNotifBtnClick(e) {
     toggleHeaderPopover("notifPopover", "notifBtn");
     if (!wasOpen) {
       toast(BLOCKED_NOTIF_MSG, "warn");
-      announceStatus(BLOCKED_NOTIF_MSG);
     }
     return;
   }
