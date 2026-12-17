@@ -1148,9 +1148,13 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
     if (completeBtn) {
       completeBtn.onclick = () => {
-        const res = toggleItemCompleteAll(dateKey, itemId, totalSteps);
+        const liveDateKey = (state.hijri ? getHijriDateKey(state.hijri) : "") || state.activeReader?.dateKey || dateKey;
+        if (state.activeReader && state.activeReader.dateKey !== liveDateKey) {
+          state.activeReader.dateKey = liveDateKey;
+        }
+        const res = toggleItemCompleteAll(liveDateKey, itemId, totalSteps);
         syncReaderCompleteButton(res);
-        syncProgressViews(dateKey);
+        syncProgressViews(liveDateKey);
         const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
         toast(msg);
         announceStatus(msg);
@@ -1337,12 +1341,15 @@ async function openItemReader(
 
   const controller = canAdoptPrefetch ? prefetchedDetailController : new AbortController();
   sharedRefs.modalAbortController = controller;
+  const initialHijriKey = state.hijri ? getHijriDateKey(state.hijri) : "";
 
   try {
     const detail = await (canAdoptPrefetch ? prefetchedDetailPromise : fetchItemDetail(it.id, controller.signal));
     itemDetailCache.set(it.id, detail);
     if (token !== sharedRefs.modalRequestToken || rv.hidden) return;
-    renderReaderItemContent(it, detail, dateKey);
+    const currentHijriKey = state.hijri ? getHijriDateKey(state.hijri) : "";
+    const renderDateKey = (currentHijriKey && currentHijriKey !== initialHijriKey) ? currentHijriKey : dateKey;
+    renderReaderItemContent(it, detail, renderDateKey);
   } catch (err) {
     if (err && err.name === "AbortError") return;
     if (token !== sharedRefs.modalRequestToken || rv.hidden) return;

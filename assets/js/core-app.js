@@ -889,6 +889,7 @@ async function loadHijriMonthsTable() {
       applyHijriDateUpdatePreservingSelection(nextHijri);
       dayMatchCache.clear();
       syncHijriDisplay();
+      lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
     }
     return result.applied;
   } catch {
@@ -946,6 +947,7 @@ function setHijriOffset(offset) {
   renderWorshipTimes();
   triggerBackgroundAlertSync({ force: true });
   syncTabsAfterHijriChange({ includeTimes: false, allowUndefinedCalendar: false });
+  lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
   if (state.activeModal?.isMonthlyTimetable) {
     lazyHooks.renderMonthlyTimetableBody?.();
   }
@@ -984,6 +986,7 @@ function syncHijriRollover(now = new Date()) {
   loadProgressStore();
 
   syncTabsAfterHijriChange({ includeTimes: true, allowUndefinedCalendar: true });
+  lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
   if (state.activeModal?.isMonthlyTimetable) {
     lazyHooks.renderMonthlyTimetableBody?.();
   }

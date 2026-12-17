@@ -1192,8 +1192,18 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
       if (qadaExcluded && key === QADA_LEDGER_KEY) continue;
       safeRemoveStorageItem(key);
     }
+    let hasLocationOrCalcGroup = false;
     for (const key of Object.keys(incoming)) {
+      if (LOCATION_CALC_GROUP_KEYS.has(key)) {
+        hasLocationOrCalcGroup = true;
+        continue;
+      }
       writeBackupEntry(key, incoming[key]);
+    }
+    if (hasLocationOrCalcGroup) {
+      try {
+        mergeLocationAndCalcSettingsGroup(incoming);
+      } catch {}
     }
   } else {
     let hasLocationOrCalcGroup = false;
