@@ -32,6 +32,10 @@ import {
   stopAdhanPlayback
 } from "./core-app.js";
 
+const BLOCKED_NOTIF_MSG = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
+const hasNotificationApi = () => typeof window !== "undefined" && ("Notification" in window);
+const buildStepListHtml = items => items.map(s => `<li>${s}</li>`).join("");
+const bindClick = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
 const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
 const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
 
@@ -44,10 +48,10 @@ function updateAlertCacheStatusUI(text, visible = true) {
 
 function ensureNotifOffsetSection() {
   if (typeof document === "undefined") return null;
-  let el = $("#alertPreOffsetSelect");
-  if (el) return el;
+  const existing = $("#alertPreOffsetSelect");
+  if (existing) return existing;
   const soundSec = $("#notifSoundSection");
-  if (!soundSec || !soundSec.parentNode) return null;
+  if (!soundSec?.parentNode) return null;
   const sec = document.createElement("div");
   sec.className = "notif-section";
   sec.id = "notifOffsetSection";
@@ -68,16 +72,16 @@ function ensureNotifOffsetSection() {
 
 function ensureAdhanOptgroup(selectEl) {
   if (!selectEl || typeof document === "undefined") return;
-  if (selectEl.querySelector && selectEl.querySelector('optgroup[data-adhan-group="1"]')) return;
+  if (selectEl.querySelector?.('optgroup[data-adhan-group="1"]')) return;
   const grp = document.createElement("optgroup");
   grp.label = "مقاطع الأذان (محفوظة دون إنترنت)";
   grp.setAttribute("data-adhan-group", "1");
-  Object.values(ADHAN_CLIPS).forEach(clip => {
+  for (const clip of Object.values(ADHAN_CLIPS)) {
     const opt = document.createElement("option");
     opt.value = clip.id;
     opt.textContent = clip.label;
     grp.appendChild(opt);
-  });
+  }
   selectEl.appendChild(grp);
 }
 
@@ -106,10 +110,11 @@ function syncAlertPrefsUI() {
   }
   const activeClips = Array.from(getReferencedAdhanClipIds(prefs));
   if (activeClips.length) {
-    Promise.all(activeClips.map(id => isAdhanClipCached(id))).then(results => {
-      const allCached = results.every(Boolean);
+    Promise.all(activeClips.map(isAdhanClipCached)).then(results => {
       updateAlertCacheStatusUI(
-        allCached ? "مقاطع الأذان المختارة محفوظة للتشغيل دون إنترنت." : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.",
+        results.every(Boolean)
+          ? "مقاطع الأذان المختارة محفوظة للتشغيل دون إنترنت."
+          : "سيُحفظ مقطع الأذان عند المعاينة أو الاختيار.",
         true
       );
     }).catch(() => {});
@@ -119,14 +124,13 @@ function syncAlertPrefsUI() {
 }
 
 function applyNotifStatusToTarget(target, info) {
-  if (!target) return;
   if (target.badge) {
     target.badge.textContent = info.badgeText;
     target.badge.className = info.badgeClass;
   }
   if (target.status) {
-    target.status.textContent = info.statusText;
-    target.status.hidden = !info.statusText;
+    target.status.textContent = "";
+    target.status.hidden = true;
   }
   if (target.enableBtn) {
     target.enableBtn.hidden = false;
@@ -145,10 +149,8 @@ function applyNotifStatusToTarget(target, info) {
 }
 
 function isNotificationsEnabledForPopover() {
-  const alertPrefs = normalizeAlertPrefs(state.alertPrefs);
-  if (alertPrefs.enabled === false) return false;
-  const hasNotificationApi = typeof window !== "undefined" && ("Notification" in window);
-  return hasNotificationApi && Notification.permission === "granted";
+  if (normalizeAlertPrefs(state.alertPrefs).enabled === false) return false;
+  return hasNotificationApi() && Notification.permission === "granted";
 }
 
 function syncNotifBtn() {
@@ -172,73 +174,60 @@ function syncNotifBtn() {
   if (btn) btn.hidden = false;
   syncAlertPrefsUI();
 
-  const alertPrefs = normalizeAlertPrefs(state.alertPrefs);
-  const alertsEnabled = alertPrefs.enabled !== false;
-  const hasNotificationApi = typeof window !== "undefined" && ("Notification" in window);
+  const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
+  const notifApiAvailable = hasNotificationApi();
+  const isPermissionDenied = notifApiAvailable && Notification.permission === "denied";
   let iconName = "notifications";
   let btnAriaLabel = "تفعيل الإشعارات";
   let btnTitle = "تفعيل الإشعارات";
   let badgeText = "غير مفعّلة";
   let badgeClass = "pop-badge";
-  const statusText = "";
   let stepsHtml = "";
   let stepsVisible = false;
 
-  const isPermissionDenied = hasNotificationApi && Notification.permission === "denied";
-  const deniedStepsHtml = isPermissionDenied
-    ? [
-        "اضغط على أيقونة القفل أو إعدادات الموقع بجانب عنوان الصفحة في شريط المتصفح.",
-        "افتح قسم «الأذونات» أو «إعدادات الموقع» ثم غيّر خيار «الإشعارات» إلى «سماح».",
-        "أعد تحميل الصفحة لتبدأ إشعارات النظام بالعمل تلقائياً."
-      ].map(s => `<li>${s}</li>`).join("")
-    : "";
-
-  if (!alertsEnabled) {
-    btnAriaLabel = isPermissionDenied ? "الإشعارات محظورة — عرض خطوات التفعيل" : "تفعيل الإشعارات";
-    btnTitle = isPermissionDenied ? "الإشعارات محظورة" : "تفعيل الإشعارات";
-    badgeText = isPermissionDenied ? "محظورة" : "معطّلة";
+  if (isPermissionDenied) {
+    btnAriaLabel = "الإشعارات محظورة — عرض خطوات التفعيل";
+    btnTitle = "الإشعارات محظورة";
+    badgeText = "محظورة";
     badgeClass = "pop-badge warn";
-  } else if (!hasNotificationApi) {
+    stepsHtml = buildStepListHtml([
+      "اضغط على أيقونة القفل أو إعدادات الموقع بجانب عنوان الصفحة في شريط المتصفح.",
+      "افتح قسم «الأذونات» أو «إعدادات الموقع» ثم غيّر خيار «الإشعارات» إلى «سماح».",
+      "أعد تحميل الصفحة لتبدأ إشعارات النظام بالعمل تلقائياً."
+    ]);
+    stepsVisible = true;
+  } else if (!alertsEnabled) {
+    badgeText = "معطّلة";
+    badgeClass = "pop-badge warn";
+  } else if (!notifApiAvailable) {
     const iosSafari = isIosSafariBrowser();
-    btnAriaLabel = iosSafari
-      ? "أضف التطبيق للشاشة الرئيسية لإشعارات iOS"
-      : "إشعارات النظام غير مدعومة";
+    btnAriaLabel = iosSafari ? "أضف التطبيق للشاشة الرئيسية لإشعارات iOS" : "إشعارات النظام غير مدعومة";
     btnTitle = iosSafari ? "أضف للشاشة الرئيسية لإشعارات iOS" : "إشعارات النظام غير مدعومة";
     badgeText = iosSafari ? "أضف للشاشة" : "غير مدعومة";
     badgeClass = "pop-badge warn";
     if (iosSafari) {
-      stepsHtml = [
+      stepsHtml = buildStepListHtml([
         "اضغط على زر «مشاركة» (Share) في شريط متصفح سفاري.",
         "اختر «إضافة إلى الشاشة الرئيسية» (Add to Home Screen) ثم اضغط «إضافة».",
         "افتح التطبيق من أيقونته على الشاشة الرئيسية لتفعيل إشعارات الويب."
-      ].map(s => `<li>${s}</li>`).join("");
+      ]);
       stepsVisible = true;
     }
-  } else {
-    const perm = Notification.permission;
-    if (perm === "granted") {
-      iconName = "notifications_active";
-      btnAriaLabel = "الإشعارات مفعّلة";
-      btnTitle = "الإشعارات مفعّلة";
-      badgeText = "مفعّلة";
-      badgeClass = "pop-badge ok";
-    } else if (perm === "denied") {
-      btnAriaLabel = "الإشعارات محظورة — عرض خطوات التفعيل";
-      btnTitle = "الإشعارات محظورة";
-      badgeText = "محظورة";
-      badgeClass = "pop-badge warn";
-      stepsHtml = deniedStepsHtml;
-      stepsVisible = true;
-    }
+  } else if (Notification.permission === "granted") {
+    iconName = "notifications_active";
+    btnAriaLabel = "الإشعارات مفعّلة";
+    btnTitle = "الإشعارات مفعّلة";
+    badgeText = "مفعّلة";
+    badgeClass = "pop-badge ok";
   }
 
-  const isEnabledActive = alertsEnabled && hasNotificationApi && Notification.permission === "granted";
+  const isEnabledActive = alertsEnabled && notifApiAvailable && Notification.permission === "granted";
   if (btn) {
     setSvgIcon(icon, iconName);
     btn.setAttribute("aria-label", btnAriaLabel);
     btn.title = btnTitle;
-    if (btn.classList) btn.classList.toggle("is-active", isEnabledActive);
-    const canExpand = isNotificationsEnabledForPopover() || isPermissionDenied;
+    btn.classList?.toggle("is-active", isEnabledActive);
+    const canExpand = isEnabledActive || isPermissionDenied;
     const popover = $("#notifPopover");
     coreHooks.syncDisclosureTrigger?.(btn, {
       targetId: "notifPopover",
@@ -249,33 +238,36 @@ function syncNotifBtn() {
   const baseInfo = {
     badgeText,
     badgeClass,
-    statusText,
     isEnabledActive,
     isDisabled: !alertsEnabled,
-    stepsHtml: isPermissionDenied ? deniedStepsHtml : stepsHtml,
-    stepsVisible: isPermissionDenied ? true : stepsVisible
+    stepsHtml,
+    stepsVisible
   };
-  applyNotifStatusToTarget(popoverTarget, {
-    ...baseInfo,
-    hideDisableBtn: isPermissionDenied
-  });
+  applyNotifStatusToTarget(popoverTarget, { ...baseInfo, hideDisableBtn: isPermissionDenied });
   applyNotifStatusToTarget(settingsTarget, baseInfo);
 }
 if (typeof document !== "undefined") syncNotifBtn();
-const notifManageSettingsLinkEl = $("#notifManageSettingsLink");
-if (notifManageSettingsLinkEl) {
-  notifManageSettingsLinkEl.onclick = e => {
-    closeHeaderPopovers();
-    if (typeof document !== "undefined" && document.body?.dataset?.page === "settings" && $("#settingsAlertsCard")) {
-      e.preventDefault();
-      if (typeof coreHooks.focusSettingsAlertsCard === "function") {
-        coreHooks.focusSettingsAlertsCard({ updateHash: true });
-      }
-    }
-  };
+
+bindClick("#notifManageSettingsLink", e => {
+  closeHeaderPopovers();
+  if (typeof document !== "undefined" && document.body?.dataset?.page === "settings" && $("#settingsAlertsCard")) {
+    e.preventDefault();
+    coreHooks.focusSettingsAlertsCard?.({ updateHash: true });
+  }
+});
+
+function syncStationAlertsNow({ checkNow = false } = {}) {
+  const now = new Date();
+  const coreStations = getFreshCoreStations(now);
+  if (coreStations.length) {
+    if (checkNow) checkStationNotifications(now, coreStations);
+    scheduleNextStationAlert(now, coreStations);
+  }
+  triggerBackgroundAlertSync({ now, force: true });
 }
+
 function handleNotifDisableClick(e) {
-  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  e?.stopPropagation?.();
   const prev = normalizeAlertPrefs(state.alertPrefs);
   if (prev.enabled === false) {
     closeHeaderPopovers();
@@ -293,21 +285,20 @@ function handleNotifDisableClick(e) {
   toast("تم تعطيل الإشعارات.", "info");
   announceStatus("تم تعطيل الإشعارات");
 }
+
 async function handleNotifEnableClick(e) {
-  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+  e?.stopPropagation?.();
   unlockAlertAudio();
   const prevPrefs = normalizeAlertPrefs(state.alertPrefs);
   const wasDisabled = prevPrefs.enabled === false;
   if (wasDisabled) {
     state.alertPrefs = saveAlertPrefs({ ...prevPrefs, enabled: true });
   }
-  if (!("Notification" in window)) {
+  if (!hasNotificationApi()) {
     if (wasDisabled) {
       const now = new Date();
       const coreStations = getFreshCoreStations(now);
-      if (coreStations.length) {
-        scheduleNextStationAlert(now, coreStations);
-      }
+      if (coreStations.length) scheduleNextStationAlert(now, coreStations);
       toast("تم تفعيل الإشعارات.", "success");
     } else {
       toast("هذا المتصفح لا يدعم إشعارات الويب.", "error");
@@ -317,27 +308,22 @@ async function handleNotifEnableClick(e) {
   }
   if (Notification.permission === "granted") {
     syncNotifBtn();
-    scheduleCoreStationAlertsNow();
+    syncStationAlertsNow({ checkNow: true });
     toast("تم تفعيل الإشعارات.", "success");
     announceStatus("تم تفعيل الإشعارات");
     return;
   }
   if (Notification.permission === "denied") {
     syncNotifBtn();
-    const blockedMsg = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
-    toast(blockedMsg, "warn");
-    announceStatus(blockedMsg);
+    toast(BLOCKED_NOTIF_MSG, "warn");
+    announceStatus(BLOCKED_NOTIF_MSG);
     const stepsEl = $("#settingsNotifRecoverySteps") || $("#notifRecoverySteps");
     if (stepsEl && !stepsEl.hidden) {
-      if (typeof stepsEl.setAttribute === "function" && !(typeof stepsEl.hasAttribute === "function" && stepsEl.hasAttribute("tabindex"))) {
+      if (typeof stepsEl.setAttribute === "function" && !stepsEl.hasAttribute?.("tabindex")) {
         stepsEl.setAttribute("tabindex", "-1");
       }
-      if (typeof stepsEl.scrollIntoView === "function") {
-        try { stepsEl.scrollIntoView({ behavior: "smooth", block: "nearest" }); } catch {}
-      }
-      if (typeof stepsEl.focus === "function") {
-        try { stepsEl.focus({ preventScroll: true }); } catch {}
-      }
+      try { stepsEl.scrollIntoView?.({ behavior: "smooth", block: "nearest" }); } catch {}
+      try { stepsEl.focus?.({ preventScroll: true }); } catch {}
     }
     return;
   }
@@ -345,7 +331,7 @@ async function handleNotifEnableClick(e) {
   syncNotifBtn();
   if (p === "granted") {
     toast("تم تفعيل الإشعارات.", "success");
-    scheduleCoreStationAlertsNow();
+    syncStationAlertsNow({ checkNow: true });
   } else if (p === "denied") {
     toast("تم حظر الإشعارات. يمكنك إعادة تفعيلها من إعدادات الموقع في المتصفح.", "error");
   } else {
@@ -353,48 +339,24 @@ async function handleNotifEnableClick(e) {
   }
 }
 
-function scheduleCoreStationAlertsNow() {
-  const now = new Date();
-  const coreStations = getFreshCoreStations(now);
-  if (coreStations.length) {
-    checkStationNotifications(now, coreStations);
-    scheduleNextStationAlert(now, coreStations);
-  }
-  triggerBackgroundAlertSync({ now, force: true });
-}
-const settingsNotifEnableBtnEl = $("#settingsNotifEnableBtn");
-if (settingsNotifEnableBtnEl) {
-  settingsNotifEnableBtnEl.onclick = handleNotifEnableClick;
-}
-const notifDisableBtnEl = $("#notifDisableBtn");
-if (notifDisableBtnEl) {
-  notifDisableBtnEl.onclick = handleNotifDisableClick;
-}
-const settingsNotifDisableBtnEl = $("#settingsNotifDisableBtn");
-if (settingsNotifDisableBtnEl) {
-  settingsNotifDisableBtnEl.onclick = handleNotifDisableClick;
-}
-function rescheduleAlertsAfterPrefChange() {
-  const now = new Date();
-  const coreStations = getFreshCoreStations(now);
-  if (coreStations.length) scheduleNextStationAlert(now, coreStations);
-  triggerBackgroundAlertSync({ now, force: true });
-}
+bindClick("#settingsNotifEnableBtn", handleNotifEnableClick);
+bindClick("#notifDisableBtn", handleNotifDisableClick);
+bindClick("#settingsNotifDisableBtn", handleNotifDisableClick);
 
-function syncAdhanCacheForSelectedMode(mode, { verifyCurrentMode = false, clearWhenNonAdhan = false } = {}) {
+function syncAdhanCacheForSelectedMode(mode) {
   if (isAdhanClipMode(mode)) {
     updateAlertCacheStatusUI("جارٍ حفظ مقطع الأذان للتشغيل دون إنترنت...", true);
     cacheAdhanClip(mode).then(ok => {
-      if (verifyCurrentMode && normalizeAlertPrefs(state.alertPrefs).soundMode !== mode) return;
+      if (normalizeAlertPrefs(state.alertPrefs).soundMode !== mode) return;
       updateAlertCacheStatusUI(
         ok ? "تم حفظ مقطع الأذان للتشغيل دون إنترنت." : "تعذر حفظ المقطع حالياً (تحقق من الاتصال).",
         true
       );
     }).catch(() => {
-      if (verifyCurrentMode) updateAlertCacheStatusUI("تعذر حفظ المقطع حالياً.", true);
+      updateAlertCacheStatusUI("تعذر حفظ المقطع حالياً.", true);
     });
   } else {
-    if (clearWhenNonAdhan) updateAlertCacheStatusUI("", false);
+    updateAlertCacheStatusUI("", false);
     pruneUnusedAdhanCache(getReferencedAdhanClipIds(state.alertPrefs)).catch(() => {});
   }
 }
@@ -421,11 +383,12 @@ function bindAlertToggleContainer(container) {
       if (labelText) {
         announceStatus(input.checked ? `تم تفعيل تنبيه ${labelText}` : `تم إيقاف تنبيه ${labelText}`);
       }
-      rescheduleAlertsAfterPrefChange();
+      syncStationAlertsNow();
     };
   });
 }
 bindAlertToggleContainer($("#settingsAlertsCard"));
+
 const alertPreOffsetSelectEl = $("#alertPreOffsetSelect");
 if (alertPreOffsetSelectEl) {
   alertPreOffsetSelectEl.onchange = () => {
@@ -433,9 +396,10 @@ if (alertPreOffsetSelectEl) {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), preAlertMinutes: mins });
     const optLabel = alertPreOffsetSelectEl.selectedOptions?.[0]?.textContent?.trim() || "";
     if (optLabel) announceStatus(`تم ضبط التذكير المسبق: ${optLabel}`);
-    rescheduleAlertsAfterPrefChange();
+    syncStationAlertsNow();
   };
 }
+
 const alertSoundSelectEl = $("#alertSoundSelect");
 if (alertSoundSelectEl) {
   alertSoundSelectEl.onchange = () => {
@@ -443,109 +407,96 @@ if (alertSoundSelectEl) {
     stopAdhanPlayback();
     const nextMode = alertSoundSelectEl.value;
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), soundMode: nextMode });
-    syncAdhanCacheForSelectedMode(nextMode, { verifyCurrentMode: true, clearWhenNonAdhan: true });
-  };
-}
-const alertTestNotifBtnEl = $("#alertTestNotifBtn");
-if (alertTestNotifBtnEl) {
-  alertTestNotifBtnEl.onclick = async e => {
-    if (e && typeof e.stopPropagation === "function") e.stopPropagation();
-    if (typeof window === "undefined" || !("Notification" in window)) {
-      toast("هذا المتصفح لا يدعم إشعارات النظام.", "info");
-      announceStatus("هذا المتصفح لا يدعم إشعارات النظام");
-      return;
-    }
-    let perm = Notification.permission;
-    if (perm === "default" && typeof Notification.requestPermission === "function") {
-      try { perm = await Notification.requestPermission(); } catch { perm = Notification.permission; }
-      syncNotifBtn();
-    }
-    if (perm === "denied") {
-      toast("الإشعارات محظورة في المتصفح. راجع خطوات التفعيل أدناه.", "error");
-      announceStatus("الإشعارات محظورة في المتصفح");
-      const steps = $("#settingsNotifRecoverySteps");
-      if (steps && !steps.hidden && typeof steps.focus === "function") steps.focus();
-      return;
-    }
-    if (perm !== "granted") {
-      toast("يرجى السماح بالإشعارات لتجربة إشعار النظام.", "info");
-      return;
-    }
-    const prefs = normalizeAlertPrefs(state.alertPrefs);
-    const mode = resolveStationSoundMode("fajr", prefs);
-    showPrayerNotification("مفاتيح الجنان — إشعار تجريبي", {
-      body: "تعمل تنبيهات أوقات الصلاة بنجاح على هذا الجهاز.",
-      icon: "./assets/icons/icon-192.png",
-      tag: "amli-test-notif",
-      dir: "rtl",
-      lang: "ar",
-      data: { url: "/settings#settingsAlertsCard", isPreAlert: true }
-    });
-    if (mode !== "off") {
-      if (isAdhanClipMode(mode)) {
-        playAdhanClip(mode, { fromUserGesture: true, stationName: "إشعار تجريبي" }).catch(() => {});
-      } else {
-        unlockAlertAudio();
-        playAlertChime(mode, { fromUserGesture: true });
-      }
-    }
-    toast("تم إرسال إشعار تجريبي بنجاح", "check_circle");
-    announceStatus("تم إرسال إشعار تجريبي بنجاح");
-  };
-}
-const alertSoundPreviewBtnEl = $("#alertSoundPreviewBtn");
-if (alertSoundPreviewBtnEl) {
-  alertSoundPreviewBtnEl.onclick = async e => {
-    e.stopPropagation();
-    const prefs = normalizeAlertPrefs(state.alertPrefs);
-    if (prefs.soundMode === "off") {
-      toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
-      return;
-    }
-    if (isAdhanClipMode(prefs.soundMode)) {
-      const clip = ADHAN_CLIPS[prefs.soundMode];
-      updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
-      const res = await playAdhanClip(prefs.soundMode, { fromUserGesture: true, stationName: clip.label });
-      if (res && res.cached) {
-        updateAlertCacheStatusUI("تم حفظ مقطع الأذان للتشغيل دون إنترنت.", true);
-      } else if (res && res.reason === "unavailable") {
-        updateAlertCacheStatusUI("المقطع غير محفوظ حالياً دون إنترنت.", true);
-        toast("تعذر تحميل مقطع الأذان. تأكد من الاتصال لحفظه أولاً.", "error");
-      }
-      return;
-    }
-    unlockAlertAudio();
-    const played = playAlertChime(prefs.soundMode, { fromUserGesture: true });
-    if (!played) {
-      toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
-    }
+    syncAdhanCacheForSelectedMode(nextMode);
   };
 }
 
+bindClick("#alertTestNotifBtn", async e => {
+  e?.stopPropagation?.();
+  if (!hasNotificationApi()) {
+    toast("هذا المتصفح لا يدعم إشعارات النظام.", "info");
+    announceStatus("هذا المتصفح لا يدعم إشعارات النظام");
+    return;
+  }
+  let perm = Notification.permission;
+  if (perm === "default" && typeof Notification.requestPermission === "function") {
+    try { perm = await Notification.requestPermission(); } catch { perm = Notification.permission; }
+    syncNotifBtn();
+  }
+  if (perm === "denied") {
+    toast("الإشعارات محظورة في المتصفح. راجع خطوات التفعيل أدناه.", "error");
+    announceStatus("الإشعارات محظورة في المتصفح");
+    const steps = $("#settingsNotifRecoverySteps");
+    if (steps && !steps.hidden) steps.focus?.();
+    return;
+  }
+  if (perm !== "granted") {
+    toast("يرجى السماح بالإشعارات لتجربة إشعار النظام.", "info");
+    return;
+  }
+  const mode = resolveStationSoundMode("fajr", normalizeAlertPrefs(state.alertPrefs));
+  showPrayerNotification("مفاتيح الجنان — إشعار تجريبي", {
+    body: "تعمل تنبيهات أوقات الصلاة بنجاح على هذا الجهاز.",
+    icon: "./assets/icons/icon-192.png",
+    tag: "amli-test-notif",
+    dir: "rtl",
+    lang: "ar",
+    data: { url: "/settings#settingsAlertsCard", isPreAlert: true }
+  });
+  if (mode !== "off") {
+    if (isAdhanClipMode(mode)) {
+      playAdhanClip(mode, { fromUserGesture: true, stationName: "إشعار تجريبي" }).catch(() => {});
+    } else {
+      unlockAlertAudio();
+      playAlertChime(mode, { fromUserGesture: true });
+    }
+  }
+  toast("تم إرسال إشعار تجريبي بنجاح", "check_circle");
+  announceStatus("تم إرسال إشعار تجريبي بنجاح");
+});
+
+bindClick("#alertSoundPreviewBtn", async e => {
+  e.stopPropagation();
+  const { soundMode } = normalizeAlertPrefs(state.alertPrefs);
+  if (soundMode === "off") {
+    toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
+    return;
+  }
+  if (isAdhanClipMode(soundMode)) {
+    updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
+    const res = await playAdhanClip(soundMode, { fromUserGesture: true, stationName: ADHAN_CLIPS[soundMode].label });
+    if (res?.cached) {
+      updateAlertCacheStatusUI("تم حفظ مقطع الأذان للتشغيل دون إنترنت.", true);
+    } else if (res?.reason === "unavailable") {
+      updateAlertCacheStatusUI("المقطع غير محفوظ حالياً دون إنترنت.", true);
+      toast("تعذر تحميل مقطع الأذان. تأكد من الاتصال لحفظه أولاً.", "error");
+    }
+    return;
+  }
+  unlockAlertAudio();
+  if (!playAlertChime(soundMode, { fromUserGesture: true })) {
+    toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
+  }
+});
+
 async function handleNotifBtnClick(e) {
-  if (e && typeof e.stopPropagation === "function") e.stopPropagation();
-  const isDenied = typeof window !== "undefined" && ("Notification" in window) && Notification.permission === "denied";
-  if (isDenied) {
+  e?.stopPropagation?.();
+  if (hasNotificationApi() && Notification.permission === "denied") {
     syncNotifBtn();
     const curPage = (typeof document !== "undefined" && document.body?.dataset?.page) || "times";
     if (curPage === "settings" && $("#settingsAlertsCard")) {
       closeHeaderPopovers();
-      if (typeof coreHooks.focusSettingsAlertsCard === "function") {
-        coreHooks.focusSettingsAlertsCard({ updateHash: true });
-      }
+      coreHooks.focusSettingsAlertsCard?.({ updateHash: true });
       await handleNotifEnableClick(e);
       return;
     }
-    const manageLink = $("#notifManageSettingsLink");
-    if (manageLink && typeof manageLink.setAttribute === "function") {
-      manageLink.setAttribute("href", `/settings?from=${encodeURIComponent(curPage)}#settingsAlertsCard`);
-    }
-    const wasOpen = Boolean($("#notifPopover") && !$("#notifPopover").hidden);
+    $("#notifManageSettingsLink")?.setAttribute?.("href", `/settings?from=${encodeURIComponent(curPage)}#settingsAlertsCard`);
+    const popover = $("#notifPopover");
+    const wasOpen = Boolean(popover && !popover.hidden);
     toggleHeaderPopover("notifPopover", "notifBtn");
     if (!wasOpen) {
-      const blockedMsg = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
-      toast(blockedMsg, "warn");
-      announceStatus(blockedMsg);
+      toast(BLOCKED_NOTIF_MSG, "warn");
+      announceStatus(BLOCKED_NOTIF_MSG);
     }
     return;
   }
