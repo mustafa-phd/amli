@@ -174,7 +174,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       break;
     }
     case "alertPrefs": {
-      state.alertPrefs = loadAlertPrefs();
+      state.alertPrefs = loadAlertPrefs({ persistMigration: false });
       flags.needAlertPrefsUI = true;
       break;
     }

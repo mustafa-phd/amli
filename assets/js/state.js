@@ -345,7 +345,9 @@ const ADHAN_CLIPS = Object.freeze({
 });
 const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
+const ALERT_PREFS_DEFAULTS_VERSION = 2;
 const DEFAULT_ALERT_PREFS = Object.freeze({
+  defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
   enabled: true,
   fajr: true,
   shuruq: false,
@@ -424,8 +426,11 @@ function normalizeUserMutedAlerts(raw) {
 
 function normalizeAlertPrefs(raw) {
   const src = isPlainQadaObject(raw) ? raw : {};
+  const rawVer = Number(src.defaultsVersion);
   const rawPreMins = Number(src.preAlertMinutes);
-  const out = {};
+  const out = {
+    defaultsVersion: (Number.isInteger(rawVer) && rawVer > 0) ? rawVer : ALERT_PREFS_DEFAULTS_VERSION
+  };
   for (const key of ALERT_BOOL_KEYS) {
     out[key] = typeof src[key] === "boolean" ? src[key] : DEFAULT_ALERT_PREFS[key];
   }
@@ -436,12 +441,56 @@ function normalizeAlertPrefs(raw) {
   return out;
 }
 
-function loadAlertPrefs() {
-  return normalizeAlertPrefs(readLocalStorageJson(ALERT_PREFS_KEY, null));
+function readPersistedWorshipToggle(storageKey) {
+  try {
+    return typeof localStorage !== "undefined" && localStorage.getItem(storageKey) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function migrateLegacyAlertPrefs(raw) {
+  const base = normalizeAlertPrefs(raw);
+  const canAutoEnable = base.enabled !== false;
+  const muted = base.userMutedAlerts || {};
+  const homeShuruq = readPersistedWorshipToggle(SHURUQ_TOGGLE_KEY);
+  const homeAsr = readPersistedWorshipToggle(ASR_FADILA_TOGGLE_KEY);
+  const homeIsha = readPersistedWorshipToggle(ISHA_OPT_TOGGLE_KEY);
+  const homeTimers = loadTimerFilters();
+  return normalizeAlertPrefs({
+    ...base,
+    defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
+    imsak: false,
+    midnight: false,
+    shuruq: Boolean(canAutoEnable && homeShuruq && !muted.shuruq),
+    asr: Boolean(canAutoEnable && homeAsr && !muted.asr),
+    isha: Boolean(canAutoEnable && homeIsha && !muted.isha),
+    extraStations: Boolean(canAutoEnable && homeTimers.nawafil && !muted.extraStations),
+    nightPrayer: Boolean(canAutoEnable && (homeTimers.nightPrayer || homeTimers.nawafil) && !muted.nightPrayer)
+  });
+}
+
+function loadAlertPrefs({ persistMigration = true } = {}) {
+  const raw = readLocalStorageJson(ALERT_PREFS_KEY, null, { plainObject: true });
+  if (!raw) return normalizeAlertPrefs(null);
+  const rawVer = Number(raw.defaultsVersion);
+  if (!Number.isInteger(rawVer) || rawVer < ALERT_PREFS_DEFAULTS_VERSION) {
+    const migrated = migrateLegacyAlertPrefs(raw);
+    if (persistMigration && typeof localStorage !== "undefined") {
+      try {
+        localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(migrated));
+      } catch {}
+    }
+    return migrated;
+  }
+  return normalizeAlertPrefs(raw);
 }
 
 function saveAlertPrefs(prefs) {
-  const normalized = normalizeAlertPrefs(prefs);
+  const normalized = normalizeAlertPrefs({
+    ...(isPlainQadaObject(prefs) ? prefs : {}),
+    defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION
+  });
   try {
     localStorage.setItem(ALERT_PREFS_KEY, JSON.stringify(normalized));
   } catch {}
