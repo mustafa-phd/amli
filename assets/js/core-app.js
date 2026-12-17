@@ -231,9 +231,14 @@ function toggleHeaderPopover(panelId, triggerId, onOpen) {
   }, ensureAlertCardCss);
   return true;
 }
-if (typeof document !== "undefined") document.addEventListener("click", e => {
-  if (!HEADER_POPOVERS.some(p => e.target.closest(p.wrap))) closeHeaderPopovers();
-});
+if (typeof document !== "undefined") {
+  document.addEventListener("click", e => {
+    if (!HEADER_POPOVERS.some(p => e.target?.closest?.(p.wrap))) closeHeaderPopovers();
+  });
+  document.addEventListener("focusin", e => {
+    if (!HEADER_POPOVERS.some(p => e.target?.closest?.(p.wrap))) closeHeaderPopovers();
+  });
+}
 function showPrayerNotification(title, options) {
   if (getNotifPermission() !== "granted") return false;
   if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
