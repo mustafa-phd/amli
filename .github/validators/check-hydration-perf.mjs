@@ -70,9 +70,6 @@ export function validateHydrationPerf(datasets) {
   const hydrated = index.map(it => ({ ...it }));
   precomputeSearchFields(hydrated);
 
-  let fieldMismatches = 0;
-  let classifierMismatches = 0;
-
   for (let i = 0; i < index.length; i++) {
     const raw = index[i];
     const h = hydrated[i];
@@ -85,17 +82,14 @@ export function validateHydrationPerf(datasets) {
 
     const sf = getItemSearchFields(h);
     if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {
-      fieldMismatches++;
       if (errors.length < 25) errors.push(`item ${raw.id}: _normTitle/_normMain mismatch`);
     }
     if (!sf || sf._sTitle !== expTitle || sf._sCal !== expCal || sf._sOther !== expOther || sf._sGlobal !== expGlobal) {
-      fieldMismatches++;
       if (errors.length < 25) {
         errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sCal/_sOther/_sGlobal)`);
       }
     }
     if ("_sTitle" in h || "_sCal" in h || "_sOther" in h || "_sGlobal" in h || "_normTitle" in h || "_normMain" in h) {
-      fieldMismatches++;
       if (errors.length < 25) {
         errors.push(`item ${raw.id}: derived search fields must stay in WeakMap instead of mutating raw item`);
       }
@@ -106,21 +100,18 @@ export function validateHydrationPerf(datasets) {
     const clsHydrated = classifyWorshipItem(h);
     const clsPlain = classifyWorshipItem(plain);
     if (JSON.stringify(clsHydrated) !== JSON.stringify(clsPlain)) {
-      classifierMismatches++;
       if (errors.length < 25) errors.push(`item ${raw.id}: classifyWorshipItem parity mismatch`);
     }
 
     const nocHydrated = WorshipSchedule.classifyNocturnalPractice(h);
     const nocPlain = WorshipSchedule.classifyNocturnalPractice(plain);
     if (JSON.stringify(nocHydrated) !== JSON.stringify(nocPlain)) {
-      classifierMismatches++;
       if (errors.length < 25) errors.push(`item ${raw.id}: classifyNocturnalPractice parity mismatch`);
     }
 
     const parentHydrated = WorshipSchedule.resolveParentStationId(h, clsHydrated.mode, clsHydrated.anchor, clsHydrated, true, false);
     const parentPlain = WorshipSchedule.resolveParentStationId(plain, clsPlain.mode, clsPlain.anchor, clsPlain, true, false);
     if (parentHydrated !== parentPlain) {
-      classifierMismatches++;
       if (errors.length < 25) errors.push(`item ${raw.id}: resolveParentStationId parity mismatch`);
     }
   }

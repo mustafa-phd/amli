@@ -499,7 +499,6 @@ function setItemMembershipInCollections(colIds, itemId, present, options = {}) {
 function markCollectionsViewsDirty(options = {}) {
   const deferLibraryRender = Boolean(options && options.deferLibraryRender);
   if (state.renderedTabs.calendar) {
-    coreHooks.renderDayOccasions?.();
     if (typeof coreHooks.renderSearchCategories === "function") coreHooks.renderSearchCategories();
     if ($("#globalSearchGrid") && typeof coreHooks.renderGlobalSearchResults === "function") {
       coreHooks.renderGlobalSearchResults({ announce: false });

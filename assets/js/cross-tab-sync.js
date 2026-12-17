@@ -32,7 +32,6 @@ import {
   syncNotifBtn,
   syncReaderSaveButton,
   refreshQiblaLocationUI,
-  refreshCalendarTools,
   renderTrackerTab,
   renderTasbihUI,
   getHijriDateKey,
@@ -138,9 +137,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       if (isTimesPage) flags.needWorshipTimes = true;
       if (isTrackerPage) flags.needTrackerTab = true;
       if (isCalendarPage) {
-        flags.needCalendar = true;
         flags.needDayOccasions = true;
-        flags.needCalendarTools = true;
       }
       syncCrossTabRollover();
       break;
@@ -173,9 +170,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       if (isTrackerPage) flags.needTrackerTab = true;
       if (isLibraryPage) flags.needLibraryTab = true;
       if (isCalendarPage) {
-        flags.needCalendar = true;
         flags.needDayOccasions = true;
-        flags.needCalendarTools = true;
       }
       break;
     }
@@ -206,7 +201,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
   }
 }
 
-function markCrossTabViews(ctx, { times = false, tracker = false, library = false, calendar = false, calendarTools = false } = {}) {
+function markCrossTabViews(ctx, { times = false, tracker = false, library = false, calendar = false } = {}) {
   const { isTimesPage, isTrackerPage, isLibraryPage, isCalendarPage, flags } = ctx;
   if (times && isTimesPage) flags.needWorshipTimes = true;
   if (tracker) {
@@ -219,9 +214,7 @@ function markCrossTabViews(ctx, { times = false, tracker = false, library = fals
   }
   if (calendar) {
     if (isCalendarPage) {
-      flags.needCalendar = true;
       flags.needDayOccasions = true;
-      if (calendarTools) flags.needCalendarTools = true;
     } else {
       state.dirtyTabs.calendar = true;
     }
@@ -276,9 +269,7 @@ function applyCrossTabUiRefresh(flags, domains) {
     runSafe(() => coreHooks.syncSettingsTasbihControls?.());
   }
   if (flags.needLibraryTab) runSafe(() => coreHooks.renderLibraryTab?.());
-  if (flags.needCalendar) runSafe(() => coreHooks.renderCalendar?.());
   if (flags.needDayOccasions) {
-    runSafe(() => coreHooks.renderDayOccasions?.());
     if (domains.includes("collections")) {
       runSafe(() => {
         coreHooks.renderSearchCategories?.();
@@ -286,7 +277,6 @@ function applyCrossTabUiRefresh(flags, domains) {
       });
     }
   }
-  if (flags.needCalendarTools) runSafe(refreshCalendarTools);
   if (flags.needReaderSaveBtn && state.activeReader?.item) {
     runSafe(() => syncReaderSaveButton(state.activeReader.item));
   }
@@ -321,9 +311,7 @@ function flushCrossTabSyncDomains() {
     needTasbihUI: false,
     needSettingsTasbih: false,
     needLibraryTab: false,
-    needCalendar: false,
     needDayOccasions: false,
-    needCalendarTools: false,
     needLocationUI: false,
     needQiblaUI: false,
     needAlertPrefsUI: false,
@@ -356,7 +344,7 @@ function flushCrossTabSyncDomains() {
       lazyHooks.clearMonthlyTimetableCache?.();
       flags.needMonthlyTimetable = true;
       syncHijriDisplay();
-      markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true, calendarTools: true });
+      markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true });
     }
     if (hasActivePageConfig()) scheduleNextSunsetRollover(now);
   };

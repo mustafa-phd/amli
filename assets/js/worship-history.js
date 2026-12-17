@@ -17,12 +17,10 @@ import {
   readLocalStorageJson,
   flushTasbihStateSave,
   isSafeObjectKey,
-  toPlainObject
+  toPlainObject,
+  isPlainRecord,
+  safeGetStorageItem
 } from "./state.js";
-
-function isPlainRecord(val) {
-  return Boolean(val && typeof val === "object" && !Array.isArray(val));
-}
 
 const addHijriDays = (...args) => coreHooks.addHijriDays(...args);
 const addHijriDateKeyDays = (...args) => coreHooks.addHijriDateKeyDays(...args);
@@ -35,14 +33,6 @@ const getIslamicDayKey = (...args) => coreHooks.getIslamicDayKey(...args);
 const resolveCanonicalItemId = (...args) => (
   typeof coreHooks.resolveCanonicalItemId === "function" ? coreHooks.resolveCanonicalItemId(...args) : args[0]
 );
-const safeGetStorageItem = key => {
-  if (typeof coreHooks.safeGetStorageItem === "function") return coreHooks.safeGetStorageItem(key);
-  try {
-    return typeof localStorage !== "undefined" ? localStorage.getItem(key) : null;
-  } catch {
-    return null;
-  }
-};
 
 function loadProgressStore(now) {
   loadWorshipHistory(now);

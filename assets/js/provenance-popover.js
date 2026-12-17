@@ -1,7 +1,7 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, and source popover builders (extracted from core-app.js)
 
-import { $, state, ic, coreHooks, lazyHooks, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
+import { $, state, ic, coreHooks, lazyHooks, isAbortErr, getCitationChunkManifestKey, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
 
 function formatCitationVolumePage(citation) {
   if (!citation || typeof citation !== "object") return "";
@@ -482,10 +482,6 @@ function getCitationChunkBucket(itemId) {
   return Math.floor(num / 50);
 }
 
-function getCitationChunkManifestKey(bucket) {
-  return `citations/chunk_${bucket}.json`;
-}
-
 function resolveActiveProvenanceItemId(options = null) {
   if (options && typeof options === "object" && options.itemId !== undefined && options.itemId !== null) {
     return options.itemId;
@@ -511,10 +507,6 @@ function invalidateCitationChunks() {
   citationChunkInflight.clear();
   state.citationsLoaded = false;
   state.citationsById = null;
-}
-
-function isAbortErr(err, signal) {
-  return Boolean(signal?.aborted || err?.name === "AbortError");
 }
 
 function buildCitationsLoadResult({ complete, sourcesLoaded, failedBuckets, aborted }) {

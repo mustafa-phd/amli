@@ -13,7 +13,6 @@ import {
   detectLocationByIp,
   autoDetectLocationByIpIfUnset
 } from "./location-ip.js";
-import * as StateMod from "./state.js";
 import {
   $,
   $$,
@@ -25,41 +24,10 @@ import {
   state,
   ic,
   announceStatus,
+  setFieldError,
+  clearFieldError,
   hideAndMoveFocus
 } from "./state.js";
-
-function clearFieldError(inputs, errorEl) {
-  if (typeof StateMod.clearFieldError === "function") return StateMod.clearFieldError(inputs, errorEl);
-  if (errorEl) {
-    errorEl.textContent = "";
-    errorEl.hidden = true;
-  }
-  const list = Array.isArray(inputs) ? inputs : (inputs ? [inputs] : []);
-  for (const input of list) {
-    if (input && typeof input.removeAttribute === "function") input.removeAttribute("aria-invalid");
-  }
-}
-
-function setFieldError(inputs, errorEl, message, options = {}) {
-  if (typeof StateMod.setFieldError === "function") return StateMod.setFieldError(inputs, errorEl, message, options);
-  const msg = message == null ? "" : String(message);
-  if (!msg) {
-    clearFieldError(inputs, errorEl);
-    return;
-  }
-  if (errorEl) {
-    errorEl.textContent = msg;
-    errorEl.hidden = false;
-  }
-  const list = Array.isArray(inputs) ? inputs : (inputs ? [inputs] : []);
-  for (const input of list) {
-    if (input && typeof input.setAttribute === "function") input.setAttribute("aria-invalid", "true");
-  }
-  if (options && options.focus && list[0] && typeof list[0].focus === "function") {
-    try { list[0].focus(); } catch {}
-  }
-  if (options && options.announce) announceStatus(msg);
-}
 const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS } = coreHooks;
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
   Jafari: "الفجر 16° · المغرب 4.5° · العشاء 14°",

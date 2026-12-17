@@ -1,12 +1,12 @@
 // Lazy ES module: backup
 
-import * as StateMod from "./state.js";
 import {
   $,
   coreHooks,
   lazyHooks,
   PROGRESS_KEY,
   DAILY_LOG_KEY,
+  DAILY_LOG_MAX_DAYS,
   WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY,
   LINKED_BACKUP_ACTIVE_KEY,
@@ -54,6 +54,8 @@ import {
   state,
   ic,
   announceStatus,
+  setFieldError,
+  clearFieldError,
   bindTablistKeyboard,
   normalizeTasbihState,
   loadTasbihState,
@@ -64,39 +66,6 @@ import {
   copyTextFallback,
   hideAndMoveFocus
 } from "./state.js";
-
-function clearFieldError(inputs, errorEl) {
-  if (typeof StateMod.clearFieldError === "function") return StateMod.clearFieldError(inputs, errorEl);
-  if (errorEl) {
-    errorEl.textContent = "";
-    errorEl.hidden = true;
-  }
-  const list = Array.isArray(inputs) ? inputs : (inputs ? [inputs] : []);
-  for (const input of list) {
-    if (input && typeof input.removeAttribute === "function") input.removeAttribute("aria-invalid");
-  }
-}
-
-function setFieldError(inputs, errorEl, message, options = {}) {
-  if (typeof StateMod.setFieldError === "function") return StateMod.setFieldError(inputs, errorEl, message, options);
-  const msg = message == null ? "" : String(message);
-  if (!msg) {
-    clearFieldError(inputs, errorEl);
-    return;
-  }
-  if (errorEl) {
-    errorEl.textContent = msg;
-    errorEl.hidden = false;
-  }
-  const list = Array.isArray(inputs) ? inputs : (inputs ? [inputs] : []);
-  for (const input of list) {
-    if (input && typeof input.setAttribute === "function") input.setAttribute("aria-invalid", "true");
-  }
-  if (options && options.focus && list[0] && typeof list[0].focus === "function") {
-    try { list[0].focus(); } catch {}
-  }
-  if (options && options.announce) announceStatus(msg);
-}
 
 const toast = (...args) => coreHooks.toast(...args);
 const applyTheme = (...args) => coreHooks.applyTheme(...args);
@@ -110,8 +79,6 @@ const resolveLegacyDateKey = (...args) => coreHooks.resolveLegacyDateKey?.(...ar
 const resolveHijriDate = (...args) => coreHooks.resolveHijriDate?.(...args);
 const addHijriDays = (...args) => coreHooks.addHijriDays?.(...args);
 const getHijriDateKey = (...args) => coreHooks.getHijriDateKey?.(...args);
-
-const DAILY_LOG_MAX_DAYS = 7;
 
 function migrateLegacyDailyLogKeys(rawLog) {
   if (!isPlainQadaObject(rawLog)) return {};
@@ -192,9 +159,6 @@ const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
 const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
 const readCalcSettings = (...args) => coreHooks.readCalcSettings(...args);
 const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
-const renderCalendar = (...args) => coreHooks.renderCalendar(...args);
-const renderDayOccasions = (...args) => coreHooks.renderDayOccasions(...args);
-const refreshCalendarTools = (...args) => coreHooks.refreshCalendarTools?.(...args);
 const showModal = (...args) => coreHooks.showModal(...args);
 const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
 const closeModal = (...args) => coreHooks.closeModal(...args);
@@ -1409,11 +1373,6 @@ function rehydrateAppStateAfterImport() {
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
   try { if (state.activeTab === "tracker" || activePage === "tracker") renderTrackerTab(); } catch {}
   try { if (state.activeTab === "library" || activePage === "library") renderLibraryTab(); } catch {}
-  if (state.activeTab === "calendar" || activePage === "calendar") {
-    try { renderCalendar(); } catch {}
-    try { renderDayOccasions(); } catch {}
-    try { refreshCalendarTools(); } catch {}
-  }
 }
 
 function canShareBackupText() {

@@ -74,9 +74,6 @@ export async function validateCrossTabSync() {
   const ls = createMockStorage();
   const rafQueue = [];
   let rafScheduledCount = 0;
-  let qadaRenderCount = 0;
-  let tasbihRenderCount = 0;
-  let timesRenderCount = 0;
 
   withMockEnv(
     {
@@ -90,13 +87,13 @@ export async function validateCrossTabSync() {
         }
       },
       coreHooks: {
-        renderWorshipTimes: () => { timesRenderCount += 1; },
+        renderWorshipTimes: () => {},
         renderLibraryTab: () => {}
       },
       lazyHooks: {
         loadQadaLedger,
-        renderTrackerQada: () => { qadaRenderCount += 1; },
-        renderTasbihUI: () => { tasbihRenderCount += 1; }
+        renderTrackerQada: () => {},
+        renderTasbihUI: () => {}
       }
     },
     () => {
@@ -165,8 +162,6 @@ export async function validateCrossTabSync() {
     ls.map.set("mafatih_shuruq", "1");
 
     rafScheduledCount = 0;
-    qadaRenderCount = 0;
-    tasbihRenderCount = 0;
     handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
     handleCrossTabStorageEvent({ key: QADA_LEDGER_KEY, storageArea: ls });
     handleCrossTabStorageEvent({ key: TASBIH_STATE_KEY, storageArea: ls });

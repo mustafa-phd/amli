@@ -2,7 +2,7 @@
  * Shared zero-dependency CSS comment stripper and rule extractor for static validators.
  */
 
-export function stripCssComments(css) {
+function stripCssComments(css) {
   return css.replace(/\/\*[\s\S]*?\*\//g, "");
 }
 

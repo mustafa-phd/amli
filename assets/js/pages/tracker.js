@@ -1,6 +1,6 @@
 // Page entry module: Worship Tracker & Qada Ledger (tracker.html).
 import { state } from "../state.js";
-import { bootPage, getActiveTimeZone, DEFAULT_CALC_SETTINGS } from "../core-app.js";
+import { bootPage, getActiveTimeZone, DEFAULT_CALC_SETTINGS, MAX_TIMEOUT_MS } from "../core-app.js";
 import { getSunsetBoundaries } from "../sunset-boundary.js";
 import * as TrackerTasbihMod from "../tracker-tasbih.js";
 import { loadQadaLedger, openQadaModal, renderTrackerChecklist, renderTrackerTab } from "../tracker-tasbih.js";
@@ -11,7 +11,6 @@ const isTrackerPrayerTimesFresh = (...args) => (
     : false
 );
 
-const MAX_TIMEOUT_MS = 2147483647;
 let fajrRefreshTimerId = null;
 
 function clearFajrRefreshTimer() {

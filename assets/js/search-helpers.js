@@ -1,18 +1,5 @@
 // Route-scoped ES module: Arabic search normalization, item classification, field indexing & token matching.
-import { coreHooks, normAr, normalizeUiDigits } from "./state.js";
-
-const CANONICAL_SHELF_ORDER = [
-  "الزيارات",
-  "أدعية الآلام والأسقام",
-  "الأحراز والعوذات",
-  "أدعية الحوائج والفرج",
-  "الصلوات المستحبة",
-  "المناجاة",
-  "خواص السور والآيات",
-  "الصلوات على المعصومين",
-  "آداب وأدعية الموت",
-  "الأدعية المأثورة"
-];
+import { coreHooks, CANONICAL_SHELF_ORDER, normAr, normalizeUiDigits } from "./state.js";
 
 function getCanonicalShelf(it) {
   const book = it && typeof it.book === "string" ? it.book.trim() : "";
@@ -214,11 +201,9 @@ function titleMatchRank(titleNorm, tokens) {
 }
 
 Object.assign(coreHooks, {
-  CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
   isPublishablePractice,
   isPendingTextPractice,
-  comparePendingOrder,
   isDiscoverableEntry,
   isOtherDeedsItem,
   getTemporalBadgeLabel,
@@ -236,18 +221,12 @@ Object.assign(coreHooks, {
 export {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
-  isPublishablePractice,
-  isPendingTextPractice,
-  comparePendingOrder,
   isDiscoverableEntry,
-  isOtherDeedsItem,
-  getTemporalBadgeLabel,
   normArSearch,
   getItemTemporalCategory,
   getItemTemporalLabel,
   getItemSearchFields,
   computeItemSearchFields,
-  precomputeNormFields,
   precomputeSearchFields,
   matchesAllTokens,
   titleMatchRank

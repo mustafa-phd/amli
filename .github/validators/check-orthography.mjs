@@ -1,4 +1,5 @@
 import { HTML_PAGES, runCli, loadCoreDatasets, loadShardedCitations, readJson, readText, walkFiles } from "./lib/load-data.mjs";
+import { stripArabicDiacritics } from "./lib/arabic-text.mjs";
 
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
@@ -29,8 +30,6 @@ const EASTERN_ARABIC_DIGIT_RE = /[\u0660-\u0669\u06F0-\u06F9]/;
 // Raw editorial markup tokens banned in PR #198
 const EDITORIAL_TOKENS = ["++[", "((منه ))]"];
 
-// Arabic diacritics/tatweel stripped when inspecting token boundaries
-const ARABIC_DIACRITICS_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g;
 const EDGE_PUNCT_RE = /^[«»"'()\[\]{}،.؛:؟!*\-–—]+|[«»"'()\[\]{}،.؛:؟!*\-–—]+$/g;
 
 // Explicit allowlist of valid classical Arabic words starting with لا/ولا (stripped of diacritics)
@@ -368,10 +367,6 @@ const CANONICAL_MIN_TEXT_LENGTH = new Map([
   [683, 500],   // في بيان أحكام العقيقة
   [691, 400]    // في ذم حلق اللحية
 ]);
-
-function stripArabicDiacritics(str) {
-  return str.replace(ARABIC_DIACRITICS_RE, "");
-}
 
 function hasUnbalancedParentheses(str) {
   let depth = 0;

@@ -204,8 +204,6 @@ export async function validateV150HijriSettings() {
       state: ["hijriOffset", "hijri", "viewHijri", "selectedDay", "hijriDialogOpen"],
       coreHooks: {
         renderWorshipTimes: undefined,
-        renderCalendar: undefined,
-        renderDayOccasions: undefined,
         renderTrackerTab: undefined,
         renderLibraryTab: undefined
       },

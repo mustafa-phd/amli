@@ -9,9 +9,7 @@ import {
   getSunsetBoundaries
 } from "./sunset-boundary.js";
 import "./worship-history.js";
-import * as SharedShellMod from "./shared-shell.js";
-import { preserveFocusAcrossRender } from "./shared-shell.js";
-import * as StateMod from "./state.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus } from "./shared-shell.js";
 import {
   $,
   coreHooks,
@@ -41,54 +39,13 @@ import {
   ic,
   bindTablistKeyboard,
   announceStatus,
+  setFieldError,
+  clearFieldError,
   hideAndMoveFocus,
   setTasbihFullAreaTap,
   formatArCount,
   formatGregorianDateAr
 } from "./state.js";
-
-function syncBoundStepperFocus(container, options = {}) {
-  if (typeof SharedShellMod.syncBoundStepperFocus === "function") {
-    return SharedShellMod.syncBoundStepperFocus(container, options);
-  }
-  const { decBtn = null, incBtn = null, decDisabled = false, incDisabled = false, onUpdate = null } = options || {};
-  if (decBtn) decBtn.disabled = Boolean(decDisabled);
-  if (incBtn) incBtn.disabled = Boolean(incDisabled);
-  if (typeof onUpdate === "function") onUpdate();
-}
-
-function clearFieldError(inputs, errorEl) {
-  if (typeof StateMod.clearFieldError === "function") return StateMod.clearFieldError(inputs, errorEl);
-  if (errorEl) {
-    errorEl.textContent = "";
-    errorEl.hidden = true;
-  }
-  const list = Array.isArray(inputs) ? inputs : (inputs ? [inputs] : []);
-  for (const input of list) {
-    if (input && typeof input.removeAttribute === "function") input.removeAttribute("aria-invalid");
-  }
-}
-
-function setFieldError(inputs, errorEl, message, options = {}) {
-  if (typeof StateMod.setFieldError === "function") return StateMod.setFieldError(inputs, errorEl, message, options);
-  const msg = message == null ? "" : String(message);
-  if (!msg) {
-    clearFieldError(inputs, errorEl);
-    return;
-  }
-  if (errorEl) {
-    errorEl.textContent = msg;
-    errorEl.hidden = false;
-  }
-  const list = Array.isArray(inputs) ? inputs : (inputs ? [inputs] : []);
-  for (const input of list) {
-    if (input && typeof input.setAttribute === "function") input.setAttribute("aria-invalid", "true");
-  }
-  if (options && options.focus && list[0] && typeof list[0].focus === "function") {
-    try { list[0].focus(); } catch {}
-  }
-  if (options && options.announce) announceStatus(msg);
-}
 
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
@@ -901,20 +858,34 @@ function renderTrackerFastingBox(dateCtx, now) {
   if (titleEl) titleEl.textContent = isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)";
   if (actionsEl) actionsEl.hidden = false;
 
+  const handleAddFastingQada = () => {
+    if (adjustQadaCategory("fasting", 1, now)) {
+      renderTrackerQada(now);
+      const msg = "تمت إضافة يوم صيام واحد إلى سجل القضاء";
+      toast(msg);
+      announceStatus(msg);
+    }
+  };
+
+  const handleToggleFastingStatus = (targetStatus, enabledMsg, clearedMsg) => {
+    const nextStatus = getWorshipDayFastingStatus(state.worshipHistory, hijriKey) === targetStatus ? "" : targetStatus;
+    setWorshipDayFastingStatus(hijriKey, nextStatus, now);
+    renderTrackerFastingBox(dateCtx, now);
+    if (!patchTrackerHistoryCellInPlace(hijriKey, now)) {
+      renderTrackerHistory(now);
+    }
+    const msg = nextStatus === targetStatus ? enabledMsg : clearedMsg;
+    toast(msg);
+    announceStatus(msg);
+  };
+
   if (dayExcused) {
     if (subEl) subEl.textContent = "يوم عذر شرعي — يُقضى صيامه لاحقاً";
     if (toggleBtn) toggleBtn.hidden = true;
     if (missedBtn) missedBtn.hidden = true;
     if (qadaBtn) {
       qadaBtn.hidden = false;
-      qadaBtn.onclick = () => {
-        if (adjustQadaCategory("fasting", 1, now)) {
-          renderTrackerQada(now);
-          const msg = "تمت إضافة يوم صيام واحد إلى سجل القضاء";
-          toast(msg);
-          announceStatus(msg);
-        }
-      };
+      qadaBtn.onclick = handleAddFastingQada;
     }
     return;
   }
@@ -928,45 +899,24 @@ function renderTrackerFastingBox(dateCtx, now) {
     toggleBtn.hidden = false;
     toggleBtn.textContent = isFasted ? "تم الصيام" : "صمت اليوم";
     toggleBtn.setAttribute("aria-pressed", String(isFasted));
-    toggleBtn.onclick = () => {
-      const nextStatus = getWorshipDayFastingStatus(state.worshipHistory, hijriKey) === "fasted" ? "" : "fasted";
-      setWorshipDayFastingStatus(hijriKey, nextStatus, now);
-      renderTrackerFastingBox(dateCtx, now);
-      if (!patchTrackerHistoryCellInPlace(hijriKey, now)) {
-        renderTrackerHistory(now);
-      }
-      const msg = nextStatus === "fasted" ? "تم تسجيل صيام اليوم" : "تم إلغاء تسجيل الصيام";
-      toast(msg);
-      announceStatus(msg);
-    };
+    toggleBtn.onclick = () => handleToggleFastingStatus(
+      "fasted",
+      "تم تسجيل صيام اليوم",
+      "تم إلغاء تسجيل الصيام"
+    );
   }
   if (missedBtn) {
     missedBtn.hidden = false;
     missedBtn.setAttribute("aria-pressed", String(isMissed));
-    missedBtn.onclick = () => {
-      const nextStatus = getWorshipDayFastingStatus(state.worshipHistory, hijriKey) === "missed" ? "" : "missed";
-      setWorshipDayFastingStatus(hijriKey, nextStatus, now);
-      renderTrackerFastingBox(dateCtx, now);
-      if (!patchTrackerHistoryCellInPlace(hijriKey, now)) {
-        renderTrackerHistory(now);
-      }
-      const msg = nextStatus === "missed"
-        ? "تم تسجيل عدم الصيام — يمكنك إضافته لسجل القضاء"
-        : "تم إلغاء تسجيل عدم الصيام";
-      toast(msg);
-      announceStatus(msg);
-    };
+    missedBtn.onclick = () => handleToggleFastingStatus(
+      "missed",
+      "تم تسجيل عدم الصيام — يمكنك إضافته لسجل القضاء",
+      "تم إلغاء تسجيل عدم الصيام"
+    );
   }
   if (qadaBtn) {
     qadaBtn.hidden = !isMissed;
-    qadaBtn.onclick = () => {
-      if (adjustQadaCategory("fasting", 1, now)) {
-        renderTrackerQada(now);
-        const msg = "تمت إضافة يوم صيام واحد إلى سجل القضاء";
-        toast(msg);
-        announceStatus(msg);
-      }
-    };
+    qadaBtn.onclick = handleAddFastingQada;
   }
 }
 

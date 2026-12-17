@@ -4,6 +4,7 @@ import {
   coreHooks,
   lazyHooks,
   ADHAN_CLIPS,
+  LOCKED_OBLIGATORY_ALERT_SET,
   AUTO_SYNC_ALERT_SET,
   isAdhanClipMode,
   resolveStationSoundMode,
@@ -33,7 +34,6 @@ import {
 
 const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
 const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
-const LOCKED_OBLIGATORY_ALERT_KEYS = new Set(["fajr", "dhuhr", "maghrib"]);
 
 function updateAlertCacheStatusUI(text, visible = true) {
   const el = $("#alertCacheStatus");
@@ -88,7 +88,7 @@ function syncAlertPrefsUI() {
     container.querySelectorAll("input[data-alert-key]").forEach(input => {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
-      if (LOCKED_OBLIGATORY_ALERT_KEYS.has(key)) {
+      if (LOCKED_OBLIGATORY_ALERT_SET.has(key)) {
         input.checked = true;
         input.disabled = true;
       } else if (key in prefs) {
@@ -405,7 +405,7 @@ function bindAlertToggleContainer(container) {
     input.onchange = () => {
       const key = input.getAttribute("data-alert-key");
       if (!key) return;
-      if (LOCKED_OBLIGATORY_ALERT_KEYS.has(key)) {
+      if (LOCKED_OBLIGATORY_ALERT_SET.has(key)) {
         input.checked = true;
         input.disabled = true;
         return;

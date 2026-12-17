@@ -37,7 +37,6 @@ export async function validateBatch3Ux(datasets) {
   const timesCss = readText("assets/css/times.css");
   const trackerCss = readText("assets/css/tracker.css");
   const calendarCss = readText("assets/css/calendar.css");
-  const trackerHtml = readText("tracker.html");
   const settingsHtml = readText("settings.html");
   const settingsJs = readText("assets/js/pages/settings.js");
 
