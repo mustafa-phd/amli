@@ -457,7 +457,9 @@
       "type": "hijri_date",
       "month": 7,
       "days": [
-        13
+        13,
+        14,
+        15
       ]
     }
   ],
@@ -584,7 +586,9 @@
       "type": "hijri_date",
       "month": 8,
       "days": [
-        13
+        13,
+        14,
+        15
       ],
       "is_eve": true
     }
@@ -1009,11 +1013,8 @@
   ],
   "175": [
     {
-      "type": "hijri_date",
-      "month": 9,
-      "days": [
-        30
-      ]
+      "type": "hijri_last_day",
+      "month": 9
     }
   ],
   "176": [
@@ -1406,7 +1407,9 @@
       "month": 12,
       "days": [
         9
-      ]
+      ],
+      "is_eve": false,
+      "include_eve": true
     }
   ],
   "263": [

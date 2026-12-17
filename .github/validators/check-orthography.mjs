@@ -21,7 +21,7 @@ const BROKEN_PHRASING_TOKENS = [
 // and masculine verb يُؤدّى before feminine ليلة or broken-plural أعمال titles
 const DOUBLE_PREPOSITION_GUILLEMET_RE = /(?:على|في|بـ|عن|من|إلى|لـ)\s+«\s*(?:في|على|عن|إلى)\s/;
 const MASC_VERB_FEMININE_TITLE_RE = /يُ?ؤدّ?ى\s+«(?:ليلة|(?:ال)?أعمال)/;
-const SPLICED_NIYYAH_GUILLEMET_RE = /(?:بنية\s+الإتيان\s+بـ\s*«(?:يوم\s+|قدوم\s+|ذكر\s+وداع|خبر\s+|المطلب\s+)|قراءة\s+«أعمال\s+الساعة)/;
+const SPLICED_NIYYAH_GUILLEMET_RE = /(?:بنية\s+(?:الذكر\s+والتسبيح|الإتيان)\s+بـ\s*«(?:يوم\s+|قدوم\s+|ذكر\s+|خبر\s+|المطلب\s+|كيفية\s+|آداب\s+)|(?:أداء|قراءة)\s+«(?:فضيلة\s+|أعمال\s+الساعة)|تلاوة\s+ومطالعة\s+«في\s+)/;
 
 // Eastern Arabic (٠-٩) and Persian (۰-۹) digits forbidden in JSON datasets and HTML UI
 const EASTERN_ARABIC_DIGIT_RE = /[\u0660-\u0669\u06F0-\u06F9]/;
@@ -180,7 +180,27 @@ const FORBIDDEN_OMITTED_HAMZAT_AL_QAT = new Set([
 const SPLIT_DEVOTIONAL_WORD_RE = /(?:^|[\s«»"'()\[\]{}،.؛:؟!])(?:[إاأ][\u064B-\u065F]*\s+لا[\u064B-\u065F\u0651]*|ذ[\u064B-\u065F]*\s+نوب[ي\u064B-\u065F]|ا?لل[\u064B-\u065F\u0651]*-?\s+هم[\u064B-\u065F\u0651]*|و?الا[\u064B-\u065F]*\s+(?:يمان|خر[ةهي]|ثام|فات|ختر|صوات|خلاص|سلام)|[إا]نْ?شاء[\u064B-\u065F]*\s+الل[\u064B-\u065F\u0651]*ه[\u064B-\u065F]*|مَذْؤ\s+ماً|فَياسَوْ\s+اَتاهُ|ق[\u064B-\u065F]*\s+آئِ?ما[\u064B-\u065F]*|لا[\u064B-\u065F]*\s+يا\s+تٍ|لا[\u064B-\u065F]*\s+وُ?لي[\u064B-\u065F]*|و?دانيا[\u064B-\u065F]*\s+ل[\u064B-\u065F]*|دُ?نيا[\u064B-\u065F]*\s+ي[\u064B-\u065F]*|مَ?ري[\u064B-\u065F]*\s+ئاً?|الإِ?\s+له[\u064B-\u065F]*|شي\s+عَتِهِمْ|فَادّارَ\s+اْتُمْ|النَّعْم\s+آءِ|(?:و[\u064B-\u065F]*)?ال[\u064B-\u065F]*م[\u064B-\u065F]*ؤ[\u064B-\u065F]*\s+م[\u064B-\u065F]*ن(?:ات|ين)[\u064B-\u065F]*|وَلَقَدْنا\s+دانا|اي\s+اتِكَ|الْح\s+آفّينَ|يُؤ\s+اخِذ[\u064B-\u065F]*|يُجْاوِزُ\s+هُنَّ|(?:و[\u064B-\u065F]*)?م[\u064B-\u065F]*ع[\u064B-\u065F]*\s+ا[\u064B-\u065F]*ك[\u064B-\u065F]*ف[\u064B-\u065F]*|ج[\u064B-\u065F]*ب[\u064B-\u065F]*\s+ا[\u064B-\u065F]*ب[\u064B-\u065F]*ر[\u064B-\u065F]*ة[\u064B-\u065F]*)(?=$|[\s«»"'()\[\]{}،.؛:؟!])/;
 
 // Common fused devotional tokens (checked against diacritic-stripped tokens)
-const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم|ماهو|بمافي|حمدلي|الإصرو|^(?:و)?مالا$|ماامتن|اذاامتاز|ومااشتمل|مااستطعت|ماابقيتني|واناالبخيل|مااتى|آءعدل|وبالاسحارهم|علافقهر|ماذرء|بالائك|^(?:[وف])?(?:اغفرلي|تغفرلي|خرلي|اخترلي|امددلي)$|^أنالا$|^تباشربه$|^أعوذبك$|^(?:[وف])?تردبها$|^تقربه$|^(?:[وف])?قوبها$)/;
+const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسلام|آلمحمد|ياارحم|ارحمالراحمين|اميرالمؤمنين|الرحمنالرحيم|ذ[او]الجلال|ذ[او]الجود|ذ[او]المن|ذ[او]الطول|ذ[او]العز|ذ[او]الفضل|منالغافلين|يومالدين|سبحانالقائم|سبحانالواحد|فشكرهموشكرهالمؤمنون|الصالحينباذنك|عظمتالمصيبة|انابةالمخبتين|نساءالعالمين|ابيطالب|أبيطالب|كلشي|مالم|ماناب|تاءخيرما|يشاءلم|ماهو|بمافي|حمدلي|الإصرو|^(?:و)?مالا$|ماامتن|اذاامتاز|ومااشتمل|مااستطعت|ماابقيتني|واناالبخيل|مااتى|آءعدل|وبالاسحارهم|علافقهر|ماذرء|بالائك|^(?:[وف])?(?:اغفرلي|تغفرلي|خرلي|اخترلي|امددلي)$|^أنالا$|^تباشربه$|^أعوذبك$|^(?:[وف])?تردبها$|^تقربه$|^(?:[وف])?قوبها$|^(?:و)?(?:عزوجل|مابه|أوادعوا|اوادعوا|فماله)$)/;
+
+// Devotional Accuracy Wave: missing Alif Madda on القرآن, wrong hamza seat جائ*, impossible vowel before alif,
+// non-Surah Muqatta'at shaddas, and allowlist-backed shifted long-vowel وُ / يِ guards
+const MISSING_QURAN_MADDA_RE = /^(?:[وفبكل])?(?:ال)?قران$/;
+const WRONG_JAA_HAMZA_RE = /^(?:[وفل])?جائ(?:كم|ك|ت|تم|ه|هم|ها|نا|وا)$/;
+const MID_WORD_SUKUN_BEFORE_ALIF_RE = /\u0652ا[\u0621-\u064A]/;
+const IMPOSSIBLE_KASRA_BEFORE_ALIF_RE = /[^\u0628\u0644\u0645]\u0650ا/;
+const NON_SURAH_MUQATTAAT_SHADDA_RE = /^(?:و)?(?:بال\u0651\u064E?م\u0651|بِ?كهي\u0651[\u0621-\u065F]*|بِ?طس\u0651[\u0621-\u065F]*|بِ?حم\u0651|بِ?حم\u0651عس\u0651ق\u0651|نو\u064F?ن\u0651|بِق\u0651)[\u064B-\u0650]?$/;
+const ALLOWED_SHIFTED_WAW_DAMMA_CLEAN = new Set([
+  "داود", "لداود", "طاوس",
+  "التجاوز", "والتجاوز", "تجاوزك", "وتجاوزك", "وتجاوز",
+  "تناول", "رداوك",
+  "الوجوه", "الوصول", "الوثقى", "الورود", "الولاة",
+  "ووسع", "عفوك"
+]);
+const ALLOWED_SHIFTED_YA_KASRA_CLEAN = new Set([
+  "وحيك", "بوحيك", "لوحيه", "وحي",
+  "ونهيك", "ونهيه",
+  "أستحيك", "محيي", "ركعتي", "الآي"
+]);
 
 // Wave 14: Generalized non-Surah morphological guards
 const FUSED_MA_VERB_OR_ADVERB_RE = /^(?:[وف])?ما(?:لدي[هك]|بطن|حوته|يعمل|تعمل|قدرت|بدلت|بقيت|سألت(?:كم|ك|هم)?|يفعل|تصنع|يصنع|كسبت|عملت|أصاب|أنزل|خلق|رزق)/;
@@ -208,7 +228,7 @@ const VALID_WA_FA_ALIF_WORDS = new Set(["واحد", "واحدا", "فاخر", "�
 const ALLOWED_DEFINITE_WASL_NOUNS = new Set([
   "اسم", "اثنين", "اثني", "اثنتي", "اثنتين", "ابن", "ابنة", "ابنين", "ابنتين",
   "امرؤ", "امرئ", "امرأة", "امرى", "اضطراب", "اطلاع", "اتصال", "اتباع",
-  "اتحاد", "اتقاء", "اتكال", "اتصاف", "اتفاق", "اتمام", "اطمئنان", "ازدحام", "ازدياد", "ازدهار"
+  "اتحاد", "اتقاء", "اتكال", "اتصاف", "اتفاق", "اتمام", "اتعاظ", "اطمئنان", "ازدحام", "ازدياد", "ازدهار"
 ]);
 const HAMZAT_QAT_WASL_LOOKALIKES = new Set([
   "انصاري", "انعام", "اقتار", "انبياء", "انسان", "انصار", "انفس", "انوار",
@@ -228,8 +248,8 @@ const TA_MARBUTA_AS_HA_TYPO_RE = /^(?:الشهاده|والكعبه|الكعبه
 const ALLOWED_MID_WORD_ALIF_HAMZA = new Set([
   "قراءة", "وقراءة", "القراءة", "بالقراءة", "بقراءة", "قراءته", "قراءتها", "قراءتهما", "وقراءتها",
   "براءة", "البراءة", "بالبراءة", "والبراءة", "وبالبراءة",
-  "دعاءه", "ودعاءه", "ودعاءنا", "ضياءه", "وإساءتي", "قضاءه", "أوداءه", "وأحباءه", "وأخلاءه",
-  "العشاءين", "دماءهم", "رجاءك", "رجاءاه", "لقاءك", "جاءت", "جاءك", "جاءه", "جاءوك", "لجاءهم",
+  "دعاءه", "ودعاءه", "ودعاءنا", "ضياءه", "وإساءتي", "قضاءه", "أوداءه", "أحباءه", "وأحباءه", "وأخلاءه",
+  "العشاءين", "دماءهم", "رجاءك", "رجاءاه", "لقاءك", "جاءت", "جاءك", "جاءكم", "جاءه", "جاءوك", "لجاءهم",
   "وجاءتهم", "فجاءوهم", "جاءهم", "وجاءهم", "شاءه", "أساءوا", "أهواءهم",
   "وانبياءه", "وأنبياءه", "وخلفاءك", "وأولياءك", "أولياءك", "وأولياءه", "أعداءك", "وأعداءك", "أعداءنا", "وأعداءه",
   "ثناءكم", "أسماءكم", "يتساءلون", "تفاءلت", "غطاءك", "بكلاءتك", "تكاءدني",
@@ -252,7 +272,7 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "الآخرة", "والآخرة", "بالآخرة", "وآخرة", "وآخرتي", "وآخر", "وآخره", "وآخرها", "وآخرهم", "وآخركم", "الآخرين", "والآخرين", "والآخرون", "الآخر", "والآخر",
   // Prefix + آلام / آداب / آلاء / آفات
   "الآلام", "والآلام", "للآلام",
-  "بالآداب", "والآداب", "وآداب", "وآدابه", "وآدابها", "وآدابهما", "لآداب", "الآداب",
+  "بالآداب", "والآداب", "وآداب", "بآدابه", "وآدابه", "وآدابها", "وآدابهما", "لآداب", "الآداب",
   "الآلاء", "والآلاء", "وآلاء", "بآلائك", "ولآلائك", "وآلائك", "فآلاؤك",
   "الآفات", "والآفات", "وآفات", "وآفة", "بآفات", "بالآفات",
   // Prefix + true initial-madda stems
@@ -293,7 +313,7 @@ const ALLOWED_MID_WORD_MADDA = new Set([
 ]);
 
 // Explicit truncation / omission markers and unresolved cross-references forbidden in complete practices
-const TRUNCATION_MARKER_RE = /\.\.\.|…|(?:إلى|الى)\s*(?:آخره|اخره|آخر\s+(?:الدعاء|الزيارة|السورة|الحديث|الخبر))|وقد\s+تقدّم\s+(?:وصفها|ذكرها|ذكره|بيانه|بيانها)|(?:^|[\s،.(«])(?:إلخ|الخ)(?=$|[\s،.)»])/;
+const TRUNCATION_MARKER_RE = /\.\.\.|…|(?:إلى|الى|إِلى)\s*(?:آخره|اخره|قوله|آخر\s+(?:الدعاء|الزيارة|السورة|الحديث|الخبر))|وقد\s+تقدّم\s+(?:وصفها|ذكرها|ذكره|بيانه|بيانها)|(?:^|[\s،.(«])(?:إلخ|الخ)(?=$|[\s،.)»])/;
 
 // Dangling recitation prompt endings, mid-vocative cutoffs, and trailing poem/quote introductions
 const DANGLING_PROMPT_ENDING_RE = /(?:(?:ثم\s+تقول|ثم\s+قل|وتقول|تقول)\s*:|(?:^|\s)يا|(?:بقُولِهِ|بقوله)(?:\s+مُ?شيراً?\s+(?:إلى|الى)[^:\n«»]*)?)\s*$/;
@@ -637,6 +657,25 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       if (SPURIOUS_ITHN_WASL_RE.test(clean)) {
         errors.push(`${location}: contains spurious hamzat al-wasl on الإثن* '${tok}'`);
       }
+      // Devotional Accuracy Wave guards
+      if (MISSING_QURAN_MADDA_RE.test(clean)) {
+        errors.push(`${location}: contains missing Alif Madda on القرآن '${tok}'`);
+      }
+      if (WRONG_JAA_HAMZA_RE.test(clean)) {
+        errors.push(`${location}: contains wrong hamza seat on جاء* '${tok}'`);
+      }
+      if (MID_WORD_SUKUN_BEFORE_ALIF_RE.test(tok) || IMPOSSIBLE_KASRA_BEFORE_ALIF_RE.test(tok)) {
+        errors.push(`${location}: contains impossible kasra/sukun before alif '${tok}'`);
+      }
+      if (NON_SURAH_MUQATTAAT_SHADDA_RE.test(tok)) {
+        errors.push(`${location}: contains spurious shadda on Muqatta'at '${tok}'`);
+      }
+      if (/[\u0621-\u064A]\u0651?و\u064F/.test(tok) && !ALLOWED_SHIFTED_WAW_DAMMA_CLEAN.has(clean)) {
+        errors.push(`${location}: contains shifted long-vowel damma on وُ '${tok}'`);
+      }
+      if (/[\u0621-\u064A]\u0651?ي\u0650/.test(tok) && !/[اآ]ي\u0650/.test(tok) && !ALLOWED_SHIFTED_YA_KASRA_CLEAN.has(clean)) {
+        errors.push(`${location}: contains shifted long-vowel kasra on يِ '${tok}'`);
+      }
     }
   }
 }
@@ -914,6 +953,9 @@ export function validateOrthography(datasets) {
       // Also catch Eastern Arabic digits in UI JS copy (excluding normalizeUiDigits regex itself)
       if (EASTERN_ARABIC_DIGIT_RE.test(line) && !/\\u0660|\\u06F0|\[٠-٩\]|٠-٩|۰-۹/.test(line)) {
         errors.push(`${jsRelPath}:${idx + 1}: contains Eastern Arabic/Persian digit in JS UI copy`);
+      }
+      if (/["']إثنين["']/.test(line)) {
+        errors.push(`${jsRelPath}:${idx + 1}: contains spurious hamza 'إثنين' in JS UI copy (use 'اثنين')`);
       }
     }
   }

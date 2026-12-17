@@ -628,7 +628,7 @@ const OBLIGATORY_SHORT_LABELS = {
   maghrib: "المغرب",
   isha: "العشاء"
 };
-const ARABIC_SHORT_DOW = ["أحد", "إثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
+const ARABIC_SHORT_DOW = ["أحد", "اثنين", "ثلاثاء", "أربعاء", "خميس", "جمعة", "سبت"];
 
 function applyQadaAccrualBanner(pending) {
   const banner = $("#qadaAccrualBanner");

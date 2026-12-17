@@ -488,12 +488,21 @@ export function validateDynamicStationAttachment(datasets) {
         errors.push(`Prayer trigger end_anchor='isha' ID ${id}: expected end at astronomical Isha, got ${resolvedWindow?.end?.toISOString()}`);
       }
     }
-    for (const id of [4, 439, 573]) {
+    for (const id of [4, 439]) {
       const item = byId.get(id);
       if (!item) continue;
       const { resolvedWindow } = resolveDeedStationDirect(item, ctxDhuhr5, false);
       if (!resolvedWindow || resolvedWindow.end.getTime() !== ctxDhuhr5.scheduleCtx.dayPt.asr.getTime()) {
         errors.push(`Prayer trigger end_anchor='asr' ID ${id}: expected end at astronomical Asr, got ${resolvedWindow?.end?.toISOString()}`);
+      }
+    }
+    const item573 = byId.get(573);
+    if (item573) {
+      const { resolvedWindow } = resolveDeedStationDirect(item573, ctxDhuhr5, false);
+      const expectedStart = ctxDhuhr5.scheduleCtx.pt.dhuhr.getTime() - 5 * 60000;
+      const expectedEnd = ctxDhuhr5.scheduleCtx.pt.dhuhr.getTime() + 20 * 60000;
+      if (!resolvedWindow || resolvedWindow.start.getTime() !== expectedStart || resolvedWindow.end.getTime() !== expectedEnd) {
+        errors.push(`Zawal trigger_position='before' ID 573: expected dhuhr-5m..dhuhr+20m, got ${resolvedWindow?.start?.toISOString()}..${resolvedWindow?.end?.toISOString()}`);
       }
     }
     for (const id of [3, 104]) {

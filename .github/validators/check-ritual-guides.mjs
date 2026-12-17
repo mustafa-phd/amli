@@ -4,13 +4,13 @@ import WorshipSchedule from "../../assets/js/worship-schedule.js";
 // Audited prayer/wudu-prescribing practices that must require wudu
 const REQUIRED_WUDU_PRACTICE_IDS = [
   19, 76, 106, 109, 111, 113, 116, 117, 119, 122, 123, 125,
-  126, 130, 137, 156, 157, 158, 159, 180, 187, 191,
-  192, 195, 198, 201, 207, 219, 240, 246, 248, 304,
-  364, 478, 480, 577, 578, 638, 674, 685, 686, 687, 688
+  126, 130, 137, 140, 156, 157, 158, 159, 180, 187, 191,
+  192, 195, 198, 201, 207, 212, 213, 219, 240, 246, 248, 304,
+  364, 478, 480, 577, 578, 638, 674, 685, 686, 688
 ];
 
-// Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, travel/ziyarah etiquette, or overview of Istikharah types)
-const RAKAH_MENTION_ONLY_IDS = new Set([212, 213, 239, 266, 348, 379, 665]);
+// Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, or overview of Istikharah types)
+const RAKAH_MENTION_ONLY_IDS = new Set([239, 266, 348, 379, 665]);
 
 // Wave 8, Wave 10 & Wave 14 audited classification regression locks
 const AUDITED_PRACTICE_IDS = [211, 226, 248, 269, 419, 420, 427, 429, 445, 466, 468, 671, 683, 702];
@@ -552,12 +552,33 @@ export function validateRitualGuides(datasets) {
   }
   const WAVE13_EXPECTED_TYPES = [
     [19, "أعمال ومناسك"],
+    [247, "صلوات ركعتية"],
     [248, "أعمال ومناسك"],
     [300, "زيارات وإذن دخول ووداع"],
     [305, "زيارات وإذن دخول ووداع"],
+    [313, "أدعية"],
+    [372, "أدعية"],
     [463, "أدعية"],
     [479, "استخارة وتفاؤل"]
   ];
+  // Devotional Accuracy Wave: ID 372, ID 313, ID 25, and ID 687 ritual metadata locks
+  const item372 = fullById.get(372);
+  if (!item372 || (item372.guide?.niyyah || "").includes("المشهد الشريف")) {
+    errors.push(`ID 372: guide.niyyah must use Qiblah-facing dua phrasing without 'المشهد الشريف'`);
+  }
+  const item313 = fullById.get(313);
+  if (!item313 || (item313.guide?.niyyah || "").includes("المشهد الشريف")) {
+    errors.push(`ID 313: guide.niyyah must use dua phrasing without 'المشهد الشريف'`);
+  }
+  const item25 = fullById.get(25);
+  const perf25 = item25?.guide?.performance || "";
+  if (!perf25.includes("الفاتحة خمسين مرة") || !perf25.includes("التوحيد خمسين مرة")) {
+    errors.push(`ID 25: guide.performance must specify 50x Surah al-Fatihah and 50x Surah al-Tawhid per rak'ah (got ${JSON.stringify(perf25)})`);
+  }
+  const item687 = fullById.get(687);
+  if (!item687 || item687.requires_wudu !== false || !(item687.guide?.performance || "").includes("يُستحب الوضوء")) {
+    errors.push(`ID 687: must have requires_wudu=false and optional wudu phrasing in guide.performance`);
+  }
   // Wave 14: Eid al-Fitr daytime practices (ID 702) lock
   const item702 = fullById.get(702);
   if (
