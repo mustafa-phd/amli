@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v269';
+const CACHE_NAME = 'mafatih-m3-v270';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
@@ -30,10 +30,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=269',
-  './assets/css/base.css?v=269',
-  './assets/css/times.css?v=269',
-  './assets/js/pages/times.js?v=269',
+  './assets/js/theme-boot.js?v=270',
+  './assets/css/base.css?v=270',
+  './assets/css/times.css?v=270',
+  './assets/js/pages/times.js?v=270',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -56,8 +56,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=269',
-  './assets/css/base.css?v=269',
+  './assets/js/theme-boot.js?v=270',
+  './assets/css/base.css?v=270',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -74,14 +74,7 @@ const HTML_CLEAN_ROUTES = {
   './settings.html': './settings',
   './aml.html': './aml'
 };
-const HTML_PAGES = [
-  './index.html',
-  './calendar.html',
-  './library.html',
-  './tracker.html',
-  './settings.html',
-  './aml.html'
-];
+const HTML_PAGES = Object.keys(HTML_CLEAN_ROUTES);
 const SELF_ORIGIN = self.location.origin;
 const ROOT_PATH = new URL('./', self.location.href).pathname;
 const MANIFEST_PATH = new URL('./manifest.json', self.location.href).pathname;
@@ -103,11 +96,7 @@ async function sanitizeResponse(res) {
   const headers = new Headers(res.headers);
   headers.delete('content-encoding');
   headers.delete('content-length');
-  return new Response(body, {
-    status: res.status,
-    statusText: res.statusText,
-    headers
-  });
+  return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
 function isImmutableStaticAsset(urlOrPath) {
@@ -119,24 +108,15 @@ function isImmutableStaticAsset(urlOrPath) {
 
 function selectFreshInstallAssets(clientsList) {
   const list = Array.isArray(clientsList) ? clientsList : [];
-  if (list.length === 0) {
-    return CORE_ASSETS.filter(url => !AML_ONLY_ASSETS.has(url));
-  }
-  const rootPath = new URL('./', self.location.href).pathname;
-  const indexPath = new URL('./index.html', self.location.href).pathname;
-  const amlPath = new URL('./aml.html', self.location.href).pathname;
-  const amlCleanPath = amlPath.replace(/\.html$/, '');
+  if (list.length === 0) return CORE_ASSETS.filter(url => !AML_ONLY_ASSETS.has(url));
   let needsHome = false;
   let needsAml = false;
   for (const client of list) {
-    if (!client || !client.url) continue;
+    if (!client?.url) continue;
     try {
-      const p = new URL(client.url).pathname;
-      if (p === rootPath || p === indexPath || p === `${rootPath}index`) {
-        needsHome = true;
-      } else if (p === amlPath || p === amlCleanPath || p === `${amlCleanPath}/`) {
-        needsAml = true;
-      }
+      const key = HTML_PATH_TO_KEY.get(new URL(client.url).pathname);
+      if (key === './index.html') needsHome = true;
+      else if (key === './aml.html') needsAml = true;
     } catch {}
   }
   return CORE_ASSETS.filter(url => {
@@ -155,15 +135,13 @@ async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
       throw new Error(`Failed to precache ${url}: ${res ? res.status : 'no response'}`);
     }
     const clean = await sanitizeResponse(res);
-    if (!clean.redirected) {
-      await targetCache.put(url, clean);
-    }
+    if (!clean.redirected) await targetCache.put(url, clean);
   }
 
   async function precacheOne(url) {
     if (isImmutableStaticAsset(url)) {
       const existing = await immutableCache.match(url);
-      if (existing && existing.ok) return;
+      if (existing?.ok) return;
       await putPrecachedResponse(immutableCache, url, await fetch(url, { cache: 'default' }));
       return;
     }
@@ -171,28 +149,23 @@ async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
     if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
       const htmlFetchOpts = isUpgrade ? { cache: 'no-cache' } : { cache: 'force-cache' };
       let res = await fetch(HTML_CLEAN_ROUTES[url], htmlFetchOpts);
-      if (!res || res.status === 404) {
-        res = await fetch(url, htmlFetchOpts);
-      }
+      if (!res || res.status === 404) res = await fetch(url, htmlFetchOpts);
       await putPrecachedResponse(cache, url, res);
       return;
     }
 
     const existing = await cache.match(url);
-    if (existing && existing.ok) return;
+    if (existing?.ok) return;
     const cacheMode = url.includes('?v=') ? 'default' : (isUpgrade ? 'no-cache' : 'force-cache');
     await putPrecachedResponse(cache, url, await fetch(url, { cache: cacheMode }));
   }
 
   async function worker() {
-    while (nextIdx < urls.length) {
-      const url = urls[nextIdx++];
-      await precacheOne(url);
-    }
+    while (nextIdx < urls.length) await precacheOne(urls[nextIdx++]);
   }
 
   const workerCount = Math.min(PRECACHE_CONCURRENCY, urls.length);
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  await Promise.all(Array.from({ length: workerCount }, worker));
 }
 
 self.addEventListener('install', e => {
@@ -203,7 +176,7 @@ self.addEventListener('install', e => {
     if (!isUpgrade) {
       let clientsList = [];
       try {
-        if (self.clients && typeof self.clients.matchAll === 'function') {
+        if (typeof self.clients?.matchAll === 'function') {
           clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
         }
       } catch {}
@@ -232,14 +205,8 @@ self.addEventListener('activate', e => {
           return caches.delete(k);
         })
     );
-    if (
-      self.registration &&
-      self.registration.navigationPreload &&
-      typeof self.registration.navigationPreload.enable === 'function'
-    ) {
-      try {
-        await self.registration.navigationPreload.enable();
-      } catch {}
+    if (typeof self.registration?.navigationPreload?.enable === 'function') {
+      try { await self.registration.navigationPreload.enable(); } catch {}
     }
     await self.clients.claim();
   })());
@@ -250,22 +217,14 @@ self.addEventListener('fetch', e => {
   const reqUrl = e.request.url;
   if (!reqUrl.startsWith(SELF_ORIGIN)) return;
 
-  const isAudioPath = reqUrl.includes('/assets/audio/');
-  const isStaticPath =
-    !isAudioPath && (
-      reqUrl.includes('/assets/css/') ||
-      reqUrl.includes('/assets/js/') ||
-      reqUrl.includes('/assets/fonts/') ||
-      reqUrl.includes('/assets/icons/')
-    );
-
   const url = new URL(reqUrl);
   if (url.origin !== SELF_ORIGIN) return;
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
 
   const offlineResponse = () => new Response('', { status: 503, statusText: 'Offline' });
+  const isAudioPath = url.pathname.includes('/assets/audio/');
 
-  if (isAudioPath && url.pathname.includes('/assets/audio/')) {
+  if (isAudioPath) {
     e.respondWith(
       getCache(AUDIO_CACHE_NAME).then(cache =>
         cache.match(reqUrl).then(cached => cached || fetch(e.request).catch(offlineResponse))
@@ -274,10 +233,16 @@ self.addEventListener('fetch', e => {
     return;
   }
 
+  const isStaticAsset =
+    url.pathname.includes('/assets/css/') ||
+    url.pathname.includes('/assets/js/') ||
+    url.pathname.includes('/assets/fonts/') ||
+    url.pathname.includes('/assets/icons/');
   const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
-  const isDataRequest = !isStaticPath && url.pathname.includes('/data/');
+  const isDataRequest = !isStaticAsset && url.pathname.includes('/data/');
   const isDetailRequest = isDataRequest && (url.pathname.includes('/data/details/') || url.pathname.includes('/data/citations/'));
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
+  const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
 
   const scheduleCachePut = (cacheOrPromise, key, response) => {
     const copy = response.clone();
@@ -300,9 +265,9 @@ self.addEventListener('fetch', e => {
     fetch(e.request)
       .then(res => cacheResponseIfOk(res, getCache(cacheName), reqUrl))
       .catch(() =>
-        getCache(cacheName).then(c =>
-          c.match(reqUrl).then(hit => hit || c.match(reqUrl, { ignoreSearch: true }))
-        ).then(cached => (cached ? sanitizeResponse(cached) : offlineResponse()))
+        getCache(cacheName)
+          .then(c => c.match(reqUrl).then(hit => hit || c.match(reqUrl, { ignoreSearch: true })))
+          .then(cached => (cached ? sanitizeResponse(cached) : offlineResponse()))
       );
 
   if (isConditional) {
@@ -311,15 +276,13 @@ self.addEventListener('fetch', e => {
   }
 
   if (isDataRequest) {
-    const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
     if (forceRefresh) {
       e.respondWith(networkFirstWithCache(targetCacheName));
       return;
     }
-
     e.respondWith(
       getCache(targetCacheName).then(cache =>
-        cache.match(e.request).then(async cached => {
+        cache.match(e.request).then(cached => {
           if (cached) return sanitizeResponse(cached);
           return fetch(e.request)
             .then(res => cacheResponseIfOk(res, cache, e.request))
@@ -330,21 +293,13 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  const isStaticAsset = isStaticPath && (
-    url.pathname.includes('/assets/css/') ||
-    url.pathname.includes('/assets/js/') ||
-    url.pathname.includes('/assets/fonts/') ||
-    url.pathname.includes('/assets/icons/')
-  );
   const matchedHtmlKey = isStaticAsset ? null : (HTML_PATH_TO_KEY.get(url.pathname) || null);
   const isNavDoc = !isStaticAsset && (e.request.mode === 'navigate' || Boolean(matchedHtmlKey));
   const isManifest = !isStaticAsset && !isNavDoc && url.pathname === MANIFEST_PATH;
-  const isImmutableAsset = isStaticAsset && isImmutableStaticAsset(url.pathname);
-  const staticCacheName = isImmutableAsset ? STATIC_IMMUTABLE_CACHE : CACHE_NAME;
+  const staticCacheName = isStaticAsset && isImmutableStaticAsset(url.pathname) ? STATIC_IMMUTABLE_CACHE : CACHE_NAME;
   const cacheKey = matchedHtmlKey || (e.request.mode === 'navigate' ? './index.html' : e.request);
 
   if (isStaticAsset || (!isNavDoc && !isManifest)) {
-    const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
     if (forceRefresh) {
       e.respondWith(networkFirstWithCache(staticCacheName));
       return;
@@ -358,7 +313,7 @@ self.addEventListener('fetch', e => {
     if (isUnversionedJs && pendingUpgradeDetected) {
       e.respondWith(
         fetch(e.request, { cache: 'no-cache' })
-          .then(res => (res && res.ok ? sanitizeResponse(res) : res))
+          .then(res => (res?.ok ? sanitizeResponse(res) : res))
           .catch(() =>
             getCache(staticCacheName)
               .then(cache => cache.match(cacheKey))
@@ -370,15 +325,13 @@ self.addEventListener('fetch', e => {
 
     e.respondWith(
       getCache(staticCacheName).then(cache =>
-        cache.match(cacheKey).then(async cached => {
-          if (cached) {
-            return cached.redirected ? sanitizeResponse(cached) : cached;
-          }
+        cache.match(cacheKey).then(cached => {
+          if (cached) return cached.redirected ? sanitizeResponse(cached) : cached;
           return fetchStaticAsset()
             .then(res => {
               if (isNewerVersionedAsset && res && res.ok && res.status === 200) {
                 pendingUpgradeDetected = true;
-                if (self.registration && typeof self.registration.update === 'function') {
+                if (typeof self.registration?.update === 'function') {
                   try { Promise.resolve(self.registration.update()).catch(() => {}); } catch {}
                 }
               }
@@ -405,8 +358,7 @@ self.addEventListener('fetch', e => {
       navNetworkPromise.catch(() =>
         navCachePromise.then(cache =>
           cache.match(cacheKey)
-            .then(fallback => fallback || cache.match(matchedHtmlKey || './index.html'))
-            .then(fallback => fallback || cache.match('./index.html'))
+            .then(fallback => fallback || (cacheKey !== './index.html' ? cache.match('./index.html') : null))
             .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()))
         )
       )
@@ -414,15 +366,12 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  const networkPromise = fetch(e.request)
-    .then(res => cacheResponseIfOk(res, navCachePromise, cacheKey));
+  const networkPromise = fetch(e.request).then(res => cacheResponseIfOk(res, navCachePromise, cacheKey));
 
   e.respondWith(
     navCachePromise.then(cache =>
-      cache.match(cacheKey).then(async cached => {
-        if (cached) {
-          return cached.redirected ? sanitizeResponse(cached) : cached;
-        }
+      cache.match(cacheKey).then(cached => {
+        if (cached) return cached.redirected ? sanitizeResponse(cached) : cached;
         return networkPromise.catch(offlineResponse);
       })
     )
@@ -434,10 +383,8 @@ self.addEventListener('fetch', e => {
 async function readAlertCacheJson(relKey) {
   try {
     const cache = await getCache(ALERT_SCHEDULE_CACHE);
-    const url = new URL(relKey, self.location.href).href;
-    const res = await cache.match(url);
-    if (!res) return null;
-    return await res.json();
+    const res = await cache.match(new URL(relKey, self.location.href).href);
+    return res ? await res.json() : null;
   } catch {
     return null;
   }
@@ -446,9 +393,8 @@ async function readAlertCacheJson(relKey) {
 async function writeAlertCacheJson(relKey, value) {
   try {
     const cache = await getCache(ALERT_SCHEDULE_CACHE);
-    const url = new URL(relKey, self.location.href).href;
     await cache.put(
-      url,
+      new URL(relKey, self.location.href).href,
       new Response(JSON.stringify(value), { headers: { 'content-type': 'application/json' } })
     );
     return true;
@@ -466,25 +412,24 @@ function formatUtcDateKey(date) {
 
 function expandValidDayKeys(dayKeyOrKeys) {
   const out = new Set();
-  const addWithWindow = raw => {
-    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(raw || '').trim());
-    if (!m) {
-      if (typeof raw === 'string' && raw.trim()) out.add(raw.trim());
-      return;
-    }
-    const y = Number(m[1]);
-    const mo = Number(m[2]) - 1;
-    const d = Number(m[3]);
-    out.add(formatUtcDateKey(new Date(Date.UTC(y, mo, d - 1))));
-    out.add(formatUtcDateKey(new Date(Date.UTC(y, mo, d))));
-    out.add(formatUtcDateKey(new Date(Date.UTC(y, mo, d + 1))));
-  };
   if (Array.isArray(dayKeyOrKeys) || dayKeyOrKeys instanceof Set) {
     for (const item of dayKeyOrKeys) {
-      if (typeof item === 'string' && item.trim()) out.add(item.trim());
+      const trimmed = typeof item === 'string' ? item.trim() : '';
+      if (trimmed) out.add(trimmed);
     }
-  } else if (typeof dayKeyOrKeys === 'string' && dayKeyOrKeys.trim()) {
-    addWithWindow(dayKeyOrKeys);
+  } else if (typeof dayKeyOrKeys === 'string') {
+    const trimmed = dayKeyOrKeys.trim();
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+    if (m) {
+      const y = Number(m[1]);
+      const mo = Number(m[2]) - 1;
+      const d = Number(m[3]);
+      for (const delta of [-1, 0, 1]) {
+        out.add(formatUtcDateKey(new Date(Date.UTC(y, mo, d + delta))));
+      }
+    } else if (trimmed) {
+      out.add(trimmed);
+    }
   }
   return Array.from(out);
 }
@@ -492,8 +437,7 @@ function expandValidDayKeys(dayKeyOrKeys) {
 function pruneFiredMap(fired, dayKeyOrKeys) {
   const out = {};
   if (!fired || typeof fired !== 'object') return out;
-  const validKeys = expandValidDayKeys(dayKeyOrKeys);
-  const prefixes = validKeys.map(k => `${k}-`);
+  const prefixes = expandValidDayKeys(dayKeyOrKeys).map(k => `${k}-`);
   for (const [k, v] of Object.entries(fired)) {
     if (v && (!prefixes.length || prefixes.some(p => k.startsWith(p)))) out[k] = true;
   }
@@ -548,41 +492,38 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
         if (EXCUSED_MUTE_STATION_IDS.has(baseId)) continue;
       }
       const elapsed = nowMs - st.timeMs;
-      if (elapsed >= 0 && elapsed <= catchupMs && !fired[st.tag]) {
-        fired[st.tag] = true;
-        firedCount++;
-        if (self.registration && typeof self.registration.showNotification === 'function') {
-          const isPreAlert = Boolean(st.isPreAlert);
-          const isHijriOccasion = Boolean(st.isHijriOccasion);
-          const title = isPreAlert
-            ? (st.title || `مفاتيح الجنان — تذكير قبل ${st.name}`)
-            : (isHijriOccasion ? (st.title || 'مفاتيح الجنان — تذكير بمناسبة هجرية') : `مفاتيح الجنان — ${st.name}`);
-          const body = isPreAlert
-            ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
-            : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
-          const { url: defaultClickUrl } = resolveAlertClickUrl(st.id, isPreAlert || isHijriOccasion);
-          const clickUrl = (isHijriOccasion && st.url) ? st.url : defaultClickUrl;
-          await self.registration.showNotification(title, {
-            body,
-            icon: './assets/icons/icon-192.png',
-            tag: st.tag,
-            dir: 'rtl',
-            lang: 'ar',
-            data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert, isHijriOccasion }
-          });
-        }
+      if (elapsed < 0 || elapsed > catchupMs || fired[st.tag]) continue;
+      fired[st.tag] = true;
+      firedCount++;
+      if (typeof self.registration?.showNotification === 'function') {
+        const isPreAlert = Boolean(st.isPreAlert);
+        const isHijriOccasion = Boolean(st.isHijriOccasion);
+        const title = isPreAlert
+          ? (st.title || `مفاتيح الجنان — تذكير قبل ${st.name}`)
+          : (isHijriOccasion ? (st.title || 'مفاتيح الجنان — تذكير بمناسبة هجرية') : `مفاتيح الجنان — ${st.name}`);
+        const body = isPreAlert
+          ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
+          : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
+        const { url: defaultClickUrl } = resolveAlertClickUrl(st.id, isPreAlert || isHijriOccasion);
+        const clickUrl = (isHijriOccasion && st.url) ? st.url : defaultClickUrl;
+        await self.registration.showNotification(title, {
+          body,
+          icon: './assets/icons/icon-192.png',
+          tag: st.tag,
+          dir: 'rtl',
+          lang: 'ar',
+          data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert, isHijriOccasion }
+        });
       }
     }
 
-    if (firedCount > 0) {
-      await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-    }
+    if (firedCount > 0) await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
     return firedCount;
   });
 }
 
 self.addEventListener('message', e => {
-  const data = e && e.data;
+  const data = e?.data;
   if (!data || typeof data !== 'object') return;
   if (data.type === 'SYNC_PRAYER_SCHEDULE' && data.schedule && Array.isArray(data.schedule.stations)) {
     const work = writeAlertCacheJson(ALERT_SCHEDULE_KEY, data.schedule);
@@ -611,35 +552,27 @@ self.addEventListener('message', e => {
 });
 
 self.addEventListener('periodicsync', e => {
-  if (e && e.tag === PERIODIC_SYNC_TAG) {
-    e.waitUntil(checkScheduledAlertsInSw());
-  }
+  if (e?.tag === PERIODIC_SYNC_TAG) e.waitUntil(checkScheduledAlertsInSw());
 });
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const data = (e.notification && e.notification.data) || {};
+  const data = e.notification?.data || {};
   const stationId = data.stationId || '';
   const stationName = data.stationName || '';
   const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert));
-  const targetUrl = data.url || defaultUrl;
-  const resolvedUrl = new URL(targetUrl, self.location.href).href;
+  const resolvedUrl = new URL(data.url || defaultUrl, self.location.href).href;
 
   e.waitUntil(
     self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
       for (const client of clientList) {
         try {
-          const clientUrl = new URL(client.url);
-          if (clientUrl.origin === self.location.origin && typeof client.focus === 'function') {
+          if (new URL(client.url).origin === SELF_ORIGIN && typeof client.focus === 'function') {
             return Promise.resolve(client.focus()).then(focusedClient => {
               const targetClient = focusedClient || client;
-              if (isAdhanStation && targetClient && typeof targetClient.postMessage === 'function') {
+              if (isAdhanStation && typeof targetClient?.postMessage === 'function') {
                 try {
-                  targetClient.postMessage({
-                    type: 'PLAY_ADHAN',
-                    prayerId: stationId,
-                    stationName
-                  });
+                  targetClient.postMessage({ type: 'PLAY_ADHAN', prayerId: stationId, stationName });
                 } catch {}
               }
               return targetClient;
@@ -647,7 +580,7 @@ self.addEventListener('notificationclick', e => {
           }
         } catch {}
       }
-      if (self.clients && typeof self.clients.openWindow === 'function') {
+      if (typeof self.clients?.openWindow === 'function') {
         return self.clients.openWindow(resolvedUrl);
       }
       return undefined;
