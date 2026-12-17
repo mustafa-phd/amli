@@ -1563,7 +1563,6 @@ Object.assign(lazyHooks, {
   syncReaderSaveButton,
   closeReaderGuideSheet,
   closeReaderCollectionSheet,
-  closeReader,
   syncReciteDockUI: syncReaderAutoScrollUI,
   acquireReaderWakeLock,
   releaseReaderWakeLock,

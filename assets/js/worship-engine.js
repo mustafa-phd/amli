@@ -1105,8 +1105,7 @@ Object.assign(coreHooks, {
   invalidateWorshipCache,
   isWorshipCacheValid,
   buildWorshipStations,
-  getStationTotalSteps,
-  resolveIslamicDayContext: WorshipSchedule.resolveIslamicDayContext
+  getStationTotalSteps
 });
 
 export {
