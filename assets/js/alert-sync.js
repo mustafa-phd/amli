@@ -19,6 +19,7 @@ import {
 import {
   getActiveTimeZone,
   getEffectiveAlertPrefs,
+  getCalcSettingsKey,
   fmtTime,
   showPrayerNotification,
   playAlertChime,
@@ -523,7 +524,10 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
   const prefs = getEffectiveAlertPrefs();
   const excusedSig = buildExcusedStateSignature(now);
   const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
-  const preSig = `${dayKey}|${timezone}|${getHijriOffset()}|${excusedSig}|${prefs.hijriOccasions ? 1 : 0}|${prefs.preAlertMinutes || 0}|${alertStations.map(st => {
+  const coordsSig = `${state.coords?.lat ?? ""},${state.coords?.lng ?? ""}`;
+  const calcSig = getCalcSettingsKey(state.calcSettings);
+  const displaySig = `${state.showShuruq ? 1 : 0}${state.showAsrFadila ? 1 : 0}${state.showIshaOpt ? 1 : 0}`;
+  const preSig = `${dayKey}|${timezone}|${coordsSig}|${calcSig}|${displaySig}|${getHijriOffset()}|${excusedSig}|${serializeAlertPrefsForCache(prefs)}|${alertStations.map(st => {
     const t = typeof st?.time?.getTime === "function" ? st.time.getTime() : NaN;
     return `${st.id}:${t}:${st.name}:${st.isPreAlert ? 1 : 0}`;
   }).join(",")}`;

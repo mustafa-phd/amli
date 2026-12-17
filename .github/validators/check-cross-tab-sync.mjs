@@ -4,6 +4,8 @@ import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
+  coreHooks,
+  lazyHooks,
   WORSHIP_HISTORY_KEY,
   QADA_LEDGER_KEY,
   TASBIH_STATE_KEY,
@@ -87,12 +89,14 @@ export async function validateCrossTabSync() {
       },
       coreHooks: {
         renderWorshipTimes: () => {},
-        renderLibraryTab: () => {}
+        renderLibraryTab: () => {},
+        scheduleNextStationAlert: undefined
       },
       lazyHooks: {
         loadQadaLedger,
         renderTrackerQada: () => {},
-        renderTasbihUI: () => {}
+        renderTasbihUI: () => {},
+        scheduleNextStationAlert: undefined
       }
     },
     () => {
@@ -448,6 +452,164 @@ export async function validateCrossTabSync() {
       setActivePageConfigForTest(null);
       globalThis.setTimeout = origSetTimeout;
       globalThis.clearTimeout = origClearTimeout;
+    }
+
+    // 13. Cross-tab worshipToggles refreshes active tracker, marks inactive tracker dirty, invalidates worship cache, and performs 0 write-backs
+    {
+      let trackerRenderCalls = 0;
+      withMockEnv(
+        {
+          state: ["activeTab", "renderedTabs", "dirtyTabs", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
+          lazyHooks: {
+            renderTrackerTab: () => { trackerRenderCalls += 1; }
+          }
+        },
+        () => {
+          // Active tracker tab
+          doc.body.dataset.page = "tracker";
+          state.activeTab = "tracker";
+          state.renderedTabs.tracker = true;
+          state.renderedTabs.times = false;
+          state.dirtyTabs.tracker = false;
+          state.stations = [{ id: "subh", isCore: true }];
+          state.showAsrFadila = false;
+          state.showIshaOpt = false;
+          const writesBeforeActive = ls.getWriteCount();
+
+          ls.map.set("mafatih_asr_fadila", "1");
+          handleCrossTabStorageEvent({ key: "mafatih_asr_fadila", storageArea: ls });
+          flushRaf();
+
+          assert(state.showAsrFadila === true, "Cross-tab worshipToggles must update state.showAsrFadila");
+          assert(state.stations.length === 0, "Cross-tab worshipToggles must invalidate worship cache (state.stations cleared)");
+          assert(trackerRenderCalls === 1, `Cross-tab worshipToggles on active tracker must render tracker once (got ${trackerRenderCalls})`);
+          assert(ls.getWriteCount() === writesBeforeActive, `Cross-tab worshipToggles on active tracker must perform 0 write-backs (got ${ls.getWriteCount() - writesBeforeActive})`);
+
+          // Inactive tracker tab (e.g. settings page)
+          trackerRenderCalls = 0;
+          doc.body.dataset.page = "settings";
+          state.activeTab = "settings";
+          state.renderedTabs.tracker = false;
+          state.renderedTabs.times = false;
+          state.dirtyTabs.tracker = false;
+          state.stations = [{ id: "subh", isCore: true }];
+          const writesBeforeInactive = ls.getWriteCount();
+
+          ls.map.set("mafatih_isha_opt", "1");
+          handleCrossTabStorageEvent({ key: "mafatih_isha_opt", storageArea: ls });
+          flushRaf();
+
+          assert(state.showIshaOpt === true, "Cross-tab worshipToggles must update state.showIshaOpt");
+          assert(state.stations.length === 0, "Cross-tab worshipToggles on inactive tracker must still invalidate worship cache");
+          assert(trackerRenderCalls === 0, `Cross-tab worshipToggles on inactive tracker must not render tracker immediately (got ${trackerRenderCalls})`);
+          assert(state.dirtyTabs.tracker === true, "Cross-tab worshipToggles on inactive tracker must mark state.dirtyTabs.tracker = true");
+          assert(ls.getWriteCount() === writesBeforeInactive, `Cross-tab worshipToggles on inactive tracker must perform 0 write-backs (got ${ls.getWriteCount() - writesBeforeInactive})`);
+        }
+      );
+      doc.body.dataset.page = "tracker";
+    }
+
+    // 14. Cross-tab alert rescheduling & SW sync on non-times pages across location, calcSettings, hijriOffset, worshipToggles, and per-day excused changes
+    {
+      const alertScheduleCalls = [];
+      const swSyncCalls = [];
+      const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
+      withMockEnv(
+        {
+          globals: {
+            Notification: { permission: "granted" },
+            navigator: {
+              serviceWorker: {
+                controller: { postMessage() {} },
+                ready: Promise.resolve({ active: { postMessage() {} } })
+              }
+            }
+          },
+          state: ["activeTab", "renderedTabs", "dirtyTabs", "alertPrefs", "excusedPauseActive", "worshipHistory", "hijriOffset", "hijri", "viewHijri", "selectedDay", "coords", "location", "cityTimeZone", "calcSettings", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
+          coreHooks: {
+            isWorshipCacheValid: () => false,
+            buildWorshipStations: () => [fakeStation],
+            syncScheduleToServiceWorker: (_ref, core, force) => {
+              swSyncCalls.push({ force: Boolean(force), coreCount: core.length });
+              return { stations: core };
+            }
+          },
+          lazyHooks: {
+            scheduleNextStationAlert: (_now, stations) => {
+              alertScheduleCalls.push({ count: Array.isArray(stations) ? stations.length : -1 });
+            }
+          }
+        },
+        () => {
+          doc.body.dataset.page = "settings";
+          state.activeTab = "settings";
+          state.renderedTabs.times = false;
+          state.renderedTabs.tracker = false;
+          state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true };
+          state.excusedPauseActive = false;
+          state.worshipHistory = {};
+          ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({}));
+          // Establish baseline excused signature in cross-tab-sync
+          handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
+          flushRaf();
+          alertScheduleCalls.length = 0;
+          swSyncCalls.length = 0;
+
+          const checkDomainResync = (label, key, value) => {
+            const prevSched = alertScheduleCalls.length;
+            const prevSw = swSyncCalls.length;
+            const prevWrites = ls.getWriteCount();
+            ls.map.set(key, value);
+            handleCrossTabStorageEvent({ key, storageArea: ls });
+            flushRaf();
+            assert(alertScheduleCalls.length === prevSched + 1, `Cross-tab ${label} on non-times page must reschedule in-page alert (got +${alertScheduleCalls.length - prevSched})`);
+            assert(swSyncCalls.length === prevSw + 1 && swSyncCalls[swSyncCalls.length - 1].force === true, `Cross-tab ${label} on non-times page must force-sync SW schedule (got +${swSyncCalls.length - prevSw})`);
+            assert(ls.getWriteCount() === prevWrites, `Cross-tab ${label} resync must perform 0 storage write-backs`);
+          };
+
+          checkDomainResync("location", "mafatih_location", JSON.stringify({ lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
+          checkDomainResync("calcSettings", "mafatih_calc_settings", JSON.stringify({ method: "Jafari", highLatitudeRule: "recommended", madhab: "Shafi", adjustments: { fajr: 3 } }));
+          checkDomainResync("hijriOffset", "mafatih_hijri_offset", "1");
+          checkDomainResync("worshipToggles", "mafatih_asr_fadila", "0");
+
+          // Per-day excused flag added while excusedPauseActive stays false
+          checkDomainResync(
+            "worshipHistory per-day excused=true",
+            WORSHIP_HISTORY_KEY,
+            JSON.stringify({ [todayKey]: { stations: {}, dhikrTotal: 0, tasbihSessions: 0, excused: true } })
+          );
+
+          // Non-excused worshipHistory edit must NOT trigger redundant alert resync
+          const schedBeforeNonExcused = alertScheduleCalls.length;
+          const swBeforeNonExcused = swSyncCalls.length;
+          ls.map.set(
+            WORSHIP_HISTORY_KEY,
+            JSON.stringify({ [todayKey]: { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 5, tasbihSessions: 0, excused: true } })
+          );
+          handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
+          flushRaf();
+          assert(alertScheduleCalls.length === schedBeforeNonExcused && swSyncCalls.length === swBeforeNonExcused,
+            "Cross-tab non-excused worshipHistory update must not trigger redundant alert/SW resync");
+
+          // Per-day excused flag removed while excusedPauseActive stays false
+          checkDomainResync(
+            "worshipHistory per-day excused removed",
+            WORSHIP_HISTORY_KEY,
+            JSON.stringify({ [todayKey]: { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 5, tasbihSessions: 0 } })
+          );
+
+          // Graceful fallback when scheduleNextStationAlert is absent on non-times page
+          lazyHooks.scheduleNextStationAlert = undefined;
+          coreHooks.scheduleNextStationAlert = undefined;
+          const swBeforeFallback = swSyncCalls.length;
+          ls.map.set("mafatih_shuruq", "0");
+          handleCrossTabStorageEvent({ key: "mafatih_shuruq", storageArea: ls });
+          flushRaf();
+          assert(swSyncCalls.length === swBeforeFallback + 1 && swSyncCalls[swSyncCalls.length - 1].force === true,
+            "Cross-tab resync without scheduleNextStationAlert must not throw and must still trigger SW sync");
+        }
+      );
+      doc.body.dataset.page = "tracker";
     }
     }
   );
