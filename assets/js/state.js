@@ -1011,7 +1011,6 @@ if (typeof addEventListener === "function") addEventListener("pointerdown", e =>
 
 if (typeof addEventListener === "function") addEventListener("scroll", () => $("#appBar")?.classList.toggle("scrolled", scrollY > 4), { passive: true });
 
-
 const TASBIH_PRESETS = {
   zahra: {
     id: "zahra",
@@ -1419,7 +1418,6 @@ function syncTasbihFabBadge() {
   }
 }
 
-
 function buildTasbihLaunchButtonsHtml(stationId) {
   const presetIds = typeof stationId === "string" && Object.hasOwn(STATION_TASBIH_PRESETS, stationId)
     ? STATION_TASBIH_PRESETS[stationId]
@@ -1431,7 +1429,6 @@ function buildTasbihLaunchButtonsHtml(stationId) {
     return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${p.id}" aria-label="${p.launchLabel}">${ic("tasbih", "s16")}<span>${p.launchLabel}</span></button>`;
   }).join("") + `</div>`;
 }
-
 
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -1530,7 +1527,6 @@ async function copyTextFallback(text) {
   }
   return false;
 }
-
 
 function resolveUserAgent(uaOverride) {
   const nav = typeof navigator !== "undefined" ? navigator : null;
