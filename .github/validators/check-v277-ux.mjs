@@ -21,6 +21,9 @@ export async function validateV277Ux() {
   const readerJs = readText("assets/js/reader.js");
   const amlHtml = readText("aml.html");
   const amlCss = readText("assets/css/aml.css");
+  const trackerTasbihJs = readText("assets/js/tracker-tasbih.js");
+  const calendarJs = readText("assets/js/pages/calendar.js");
+  const calendarCss = readText("assets/css/calendar.css");
 
   // 1. tracker.html (#trackerHistoryCard) 4-cell unified divided rectangle
   const historyMatch = trackerHtml.match(/<section[^>]*id="trackerHistoryCard"[\s\S]*?<\/section>/);
@@ -43,11 +46,14 @@ export async function validateV277Ux() {
     }
   }
   assert(
-    /\.tracker-summary-grid\{[^}]*display:grid[^}]*gap:0[^}]*border-radius:14px[^}]*overflow:hidden/.test(trackerCss) &&
-    /\.tracker-summary-grid\s+\.tracker-summary-cell:nth-child\(2n\)\{[^}]*border-inline-start:/.test(trackerCss) &&
-    /\.tracker-summary-grid\s+\.tracker-summary-cell:nth-child\(n\+3\)\{[^}]*border-top:/.test(trackerCss) &&
-    /@media \(min-width:640px\)\{[\s\S]*?\.tracker-summary-grid\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)\}/.test(trackerCss),
-    "tracker.css must style .tracker-summary-grid as a single unified 4-cell divided rectangle (2x2 mobile, 4-col desktop)"
+    /\.tracker-summary-grid\{[^}]*display:grid[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)[^}]*gap:0[^}]*border-radius:14px[^}]*overflow:hidden/.test(trackerCss) &&
+    /\.tracker-summary-grid\s+\.tracker-summary-cell\s*\+\s*\.tracker-summary-cell\{[^}]*border-inline-start:/.test(trackerCss) &&
+    !/\.tracker-summary-grid\s+\.tracker-summary-cell:nth-child\(n\+3\)/.test(trackerCss),
+    "tracker.css must style .tracker-summary-grid as a single-row 4-column unified divided rectangle on both mobile and desktop"
+  );
+  assert(
+    !/import\s*\{[^}]*\bisValidQadaPace\b[^}]*\}\s*from\s*["']\.\/state\.js["']/.test(trackerTasbihJs),
+    "tracker-tasbih.js must not statically named-import newly-exported isValidQadaPace from ./state.js (SW upgrade safety)"
   );
 
   // 2. aml.html conditional #readerCompleteBtn (from=times only) & #readerCopyBtn removal
@@ -115,10 +121,25 @@ export async function validateV277Ux() {
     "buildModalProgressBarHtml(..., { showCompleteBtn: false }) must omit Complete Deed button"
   );
 
+  assert(
+    amlHtml.includes('id="readerGuideBtn"') &&
+    !amlHtml.includes('#ic-water_drop') &&
+    amlHtml.includes('#ic-menu_book') &&
+    readerJs.includes('const guideIcon = "menu_book"'),
+    "aml.html and reader.js must render the guidance icon (menu_book) instead of water_drop on #readerGuideBtn and #readerGuideTitle"
+  );
+
+  // 4. calendar.html (Search) deed cards must not render frequency/recurrence badges
+  assert(
+    !calendarJs.includes("gs-temporal-badge") &&
+    !calendarCss.includes(".gs-temporal-badge"),
+    "calendar.js and calendar.css must omit frequency/recurrence badges (.gs-temporal-badge) from Search deed cards"
+  );
+
   return {
     name: "v277-ux",
     ok: errors.length === 0,
-    summary: "Tracker 4-cell unified divided rectangle, conditional aml.html #readerCompleteBtn (from=times), #readerCopyBtn removal, and Wudu-first decoupled non-persisted #readerGuideSheet verified",
+    summary: "Tracker single-row 4-cell rectangle & SW upgrade safety, conditional aml.html #readerCompleteBtn (from=times), menu_book guidance icon, and calendar.html badge removal verified",
     errors
   };
 }

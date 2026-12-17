@@ -26,7 +26,6 @@ import {
   QADA_AUTO_ACCRUAL_MAX_DAYS,
   isPlainQadaObject,
   isSafeQadaInt,
-  isValidQadaPace,
   clampQadaInt,
   cloneQadaMap,
   isQadaValidHijriKey,
@@ -138,6 +137,10 @@ function toastAndAnnounce(msg) {
 
 function resolveDate(now) {
   return isValidDateObj(now) ? now : new Date();
+}
+
+function isValidQadaPace(val) {
+  return typeof val === "number" && Number.isInteger(val) && val >= 1 && val <= 5;
 }
 
 function setQadaCountAndRaiseBaseline(ledger, id, nextVal) {
