@@ -1688,6 +1688,9 @@ function tickWorshipClock() {
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
 const worshipOptionsPanelEl = $("#worshipOptionsPanel");
 let worshipOptionsToggleEl = $("#worshipOptionsToggle");
+let worshipFilterBtnBadgeEl = (worshipOptionsToggleEl && typeof worshipOptionsToggleEl.querySelector === "function"
+  ? worshipOptionsToggleEl.querySelector("#worshipFilterBtnBadge")
+  : null) || $("#worshipFilterBtnBadge");
 let worshipOptionsOpen = false;
 
 function getFilterAnchorHead(container) {
@@ -1706,12 +1709,20 @@ function ensureWorshipOptionsToggleBtn() {
   btn.title = "أعمال اختيارية وفضيلة";
   btn.setAttribute("aria-expanded", "false");
   btn.setAttribute("aria-controls", "worshipOptionsDisclosure");
-  btn.innerHTML = `${ic("tune", "s20")}<span class="wo-filter-btn-badge" id="worshipFilterBtnBadge" aria-hidden="true" hidden>0</span>`;
+  btn.innerHTML = ic("tune", "s20");
+  const badgeEl = document.createElement("span");
+  badgeEl.className = "wo-filter-btn-badge";
+  badgeEl.id = "worshipFilterBtnBadge";
+  badgeEl.setAttribute("aria-hidden", "true");
+  badgeEl.hidden = true;
+  badgeEl.textContent = "0";
+  btn.appendChild(badgeEl);
   btn.onclick = () => {
     worshipOptionsOpen = !worshipOptionsOpen;
     syncWorshipOptionsState();
   };
   worshipOptionsToggleEl = btn;
+  worshipFilterBtnBadgeEl = badgeEl;
   syncWorshipToggleSummary();
   return btn;
 }
@@ -1749,7 +1760,12 @@ function syncWorshipToggleSummary() {
   );
   const toggleCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
   const activeCount = filterCount + toggleCount;
-  const summarySig = `${activeCount}|${Boolean(worshipOptionsToggleEl)}`;
+  const btnBadge = worshipFilterBtnBadgeEl
+    || (worshipOptionsToggleEl && typeof worshipOptionsToggleEl.querySelector === "function"
+      ? worshipOptionsToggleEl.querySelector("#worshipFilterBtnBadge")
+      : null)
+    || $("#worshipFilterBtnBadge");
+  const summarySig = `${activeCount}|${Boolean(worshipOptionsToggleEl)}|${Boolean(btnBadge)}`;
   if (worshipRenderState.toggleSummarySignature === summarySig) {
     return;
   }
@@ -1761,7 +1777,6 @@ function syncWorshipToggleSummary() {
     badge.dataset.activeCount = String(activeCount);
   }
 
-  const btnBadge = $("#worshipFilterBtnBadge");
   if (btnBadge) {
     btnBadge.textContent = String(activeCount);
     btnBadge.hidden = activeCount === 0;
