@@ -98,7 +98,7 @@ export async function validateV149Fixes() {
       cleanup() {
         try { dismissToast(); } catch {}
         if (typeof coreHooks.scheduleNextStationAlert === "function") {
-          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+          try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
         }
       }
     },

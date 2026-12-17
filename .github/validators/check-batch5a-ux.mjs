@@ -166,7 +166,7 @@ export async function validateBatch5aUx() {
       state: ["alertPrefs"],
       cleanup() {
         if (typeof coreHooks.scheduleNextStationAlert === "function") {
-          try { coreHooks.scheduleNextStationAlert(new Date(), []); } catch {}
+          try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
         }
       }
     },
