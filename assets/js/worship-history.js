@@ -743,7 +743,6 @@ Object.assign(coreHooks, {
   getWorshipDayObligatoryCount,
   isObligatoryFastingDayKey,
   getWorshipDayFastingStatus,
-  countFastedDays,
   getWorshipDayObligatoryTarget,
   getWorshipDayObligatoryTotalDone,
   setWorshipDayFastingStatus,

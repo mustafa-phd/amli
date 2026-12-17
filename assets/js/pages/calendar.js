@@ -27,6 +27,7 @@ import {
   escapeHtml,
   openItemReader
 } from "../core-app.js";
+import * as SearchHelpers from "../search-helpers.js";
 import {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
@@ -143,8 +144,8 @@ function getSearchAccordionElements(key) {
   };
 }
 
-function setSearchCatsDropdownOpen(isOpen, { restoreFocus = false } = {}) {
-  const { section, toggleBtn, panel } = getSearchAccordionElements("cats");
+function setSearchDisclosureOpen(key, isOpen, { restoreFocus = false, syncState = false, useSafeFocus = false } = {}) {
+  const { section, toggleBtn, panel } = getSearchAccordionElements(key);
   const nextOpen = Boolean(isOpen);
   const focusInsideClosingPanel = Boolean(
     !nextOpen &&
@@ -154,6 +155,7 @@ function setSearchCatsDropdownOpen(isOpen, { restoreFocus = false } = {}) {
     typeof panel.contains === "function" &&
     panel.contains(document.activeElement)
   );
+  if (syncState && searchAccordionState[key]) searchAccordionState[key].open = nextOpen;
   if (toggleBtn && toggleBtn.getAttribute("aria-expanded") !== String(nextOpen)) {
     toggleBtn.setAttribute("aria-expanded", String(nextOpen));
   }
@@ -164,7 +166,7 @@ function setSearchCatsDropdownOpen(isOpen, { restoreFocus = false } = {}) {
     section.classList.toggle("is-open", nextOpen);
   }
   if ((restoreFocus || focusInsideClosingPanel) && !nextOpen && toggleBtn) {
-    if (typeof focusElementSafely === "function") {
+    if (useSafeFocus && typeof focusElementSafely === "function") {
       focusElementSafely(toggleBtn);
     } else if (typeof toggleBtn.focus === "function") {
       try {
@@ -176,34 +178,12 @@ function setSearchCatsDropdownOpen(isOpen, { restoreFocus = false } = {}) {
   }
 }
 
+function setSearchCatsDropdownOpen(isOpen, { restoreFocus = false } = {}) {
+  setSearchDisclosureOpen("cats", isOpen, { restoreFocus, useSafeFocus: true });
+}
+
 function applySearchAccordionState(key, isOpen) {
-  const { section, toggleBtn, panel } = getSearchAccordionElements(key);
-  const nextOpen = Boolean(isOpen);
-  const focusInsideClosingPanel = Boolean(
-    !nextOpen &&
-    panel &&
-    typeof document !== "undefined" &&
-    document.activeElement &&
-    typeof panel.contains === "function" &&
-    panel.contains(document.activeElement)
-  );
-  if (searchAccordionState[key]) searchAccordionState[key].open = nextOpen;
-  if (toggleBtn && toggleBtn.getAttribute("aria-expanded") !== String(nextOpen)) {
-    toggleBtn.setAttribute("aria-expanded", String(nextOpen));
-  }
-  if (panel && panel.hidden !== !nextOpen) {
-    panel.hidden = !nextOpen;
-  }
-  if (section && section.classList) {
-    section.classList.toggle("is-open", nextOpen);
-  }
-  if (focusInsideClosingPanel && toggleBtn && typeof toggleBtn.focus === "function") {
-    try {
-      toggleBtn.focus({ preventScroll: true });
-    } catch {
-      toggleBtn.focus();
-    }
-  }
+  setSearchDisclosureOpen(key, isOpen, { syncState: true });
 }
 
 function syncSearchAccordionsToViewport(matchesDesktop = isSearchDesktopViewport()) {
@@ -1188,28 +1168,14 @@ Object.assign(coreHooks, {
   renderGlobalSearchResults
 });
 
-let cancelIdleSearchIndex = null;
-
-function scheduleIdleSearchPrecomputation(items) {
-  if (typeof cancelIdleSearchIndex === "function") {
-    cancelIdleSearchIndex();
-    cancelIdleSearchIndex = null;
-  }
-  if (!Array.isArray(items) || !items.length) return;
-  const CHUNK_SIZE = 100;
-  let offset = 0;
-  const step = () => {
-    cancelIdleSearchIndex = null;
-    if (offset >= items.length) return;
-    const nextEnd = Math.min(items.length, offset + CHUNK_SIZE);
-    precomputeSearchFields(items, offset, nextEnd);
-    offset = nextEnd;
-    if (offset < items.length) {
-      cancelIdleSearchIndex = scheduleIdleWork(step, 1500);
-    }
-  };
-  cancelIdleSearchIndex = scheduleIdleWork(step, 1500);
-}
+const scheduleIdleSearchPrecomputation = typeof SearchHelpers.createChunkedIdlePrecomputer === "function"
+  ? SearchHelpers.createChunkedIdlePrecomputer(
+      (items, start, end) => precomputeSearchFields(items, start, end),
+      { scheduleFn: scheduleIdleWork }
+    )
+  : items => {
+      if (Array.isArray(items) && items.length) precomputeSearchFields(items, 0, items.length);
+    };
 
 bootPage({
   pageId: "calendar",

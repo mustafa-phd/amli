@@ -4,7 +4,6 @@ import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   coreHooks,
-  lazyHooks,
   QADA_LEDGER_KEY,
   TIMER_FILTERS_STORAGE_KEY,
   RECENT_SEARCHES_KEY,
@@ -376,6 +375,7 @@ export async function validateBackupUnified() {
     const origDayMatchClear = coreHooks.dayMatchCache.clear.bind(coreHooks.dayMatchCache);
     withMockEnv(
       {
+        stateKeys: ["activeTab", "activeModal", "trackerSelectedDateKey", "dirtyTabs"],
         coreHooks: {
           invalidateWorshipCache: () => { invalidateWorshipCalls += 1; },
           dayMatchCache: {
@@ -392,8 +392,6 @@ export async function validateBackupUnified() {
         }
       },
       () => {
-        const prevActiveTab = state.activeTab;
-        const prevModal = state.activeModal;
         state.activeTab = "settings";
         state.trackerSelectedDateKey = "1448-07-01";
         state.dirtyTabs.tracker = false;
@@ -411,9 +409,6 @@ export async function validateBackupUnified() {
         assert(state.trackerSelectedDateKey === null, `rehydrateAppStateAfterImport must reset state.trackerSelectedDateKey to null (got ${state.trackerSelectedDateKey})`);
         assert(state.dirtyTabs.tracker === true && state.dirtyTabs.library === true && state.dirtyTabs.calendar === true,
           `rehydrateAppStateAfterImport must mark inactive dirtyTabs (got ${JSON.stringify(state.dirtyTabs)})`);
-
-        state.activeTab = prevActiveTab;
-        state.activeModal = prevModal;
       }
     );
 

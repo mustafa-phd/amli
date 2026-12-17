@@ -1,7 +1,7 @@
 // Lazy ES module: offline-details
 // On-demand detail chunk loading and offline library pack downloader (extracted from core-app.js)
 
-import { $, state, coreHooks, lazyHooks, MAFATIH_DETAIL_IDB_WARM_KEY, safeGetStorageItem, isAbortErr, getCitationChunkManifestKey, getRequiredDetailBuckets } from "./state.js";
+import { $, state, coreHooks, lazyHooks, MAFATIH_DETAIL_IDB_WARM_KEY, safeGetStorageItem, isAbortErr, runAbortablePool, getCitationChunkManifestKey, getRequiredDetailBuckets } from "./state.js";
 
 const DETAIL_CACHE_NAME = "mafatih-details-v26";
 const detailChunkCache = new Map();
@@ -225,39 +225,25 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
 
   let citComplete;
   if (missing.length) {
-    const CONCURRENCY = 3;
-    let nextIdx = 0;
-
-    async function worker() {
-      while (nextIdx < missing.length) {
-        if (signal?.aborted) {
-          aborted = true;
-          return;
-        }
-        const bucket = missing[nextIdx++];
+    let poolRes;
+    [poolRes, citComplete] = await Promise.all([
+      runAbortablePool(missing, async bucket => {
         try {
           await loadDetailChunk(bucket, { signal, awaitPersistence: true });
           cachedSet.add(bucket);
           downloaded++;
           state.offlinePack?.cachedBuckets.add(bucket);
         } catch (err) {
-          if (isAbortErr(err, signal)) {
-            aborted = true;
-            return;
-          }
+          if (isAbortErr(err, signal)) throw err;
           failed.push(bucket);
         }
         if (typeof onProgress === "function") {
           onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
         }
-      }
-    }
-
-    const workerCount = Math.min(CONCURRENCY, missing.length);
-    [, citComplete] = await Promise.all([
-      Promise.all(Array.from({ length: workerCount }, () => worker())),
+      }, { concurrency: 3, signal }),
       runCitationsLoad()
     ]);
+    if (poolRes.aborted) aborted = true;
   } else {
     citComplete = await runCitationsLoad();
   }

@@ -4,8 +4,8 @@ import {
   lazyHooks,
   state,
   MAFATIH_MANIFEST_HASHES_KEY,
-  MAFATIH_CATALOG_IDB_WARM_KEY as STATE_CATALOG_IDB_WARM_KEY,
-  MAFATIH_DETAIL_IDB_WARM_KEY as STATE_DETAIL_IDB_WARM_KEY,
+  MAFATIH_CATALOG_IDB_WARM_KEY,
+  MAFATIH_DETAIL_IDB_WARM_KEY,
   readLocalStorageJson,
   writeLocalStorageJson,
   isPlainRecord,
@@ -24,8 +24,6 @@ const MAFATIH_IDB_HOME_CATALOG_KEY = "bundle_home_v1";
 const MAFATIH_IDB_SCHEMA_VERSION = 1;
 const MAFATIH_IDB_CHUNKED_SCHEMA_VERSION = 2;
 const MAFATIH_IDB_ITEMS_CHUNK_SIZE = 100;
-const MAFATIH_CATALOG_IDB_WARM_KEY = typeof STATE_CATALOG_IDB_WARM_KEY !== "undefined" ? STATE_CATALOG_IDB_WARM_KEY : "mafatih_catalog_idb_warm_v1";
-const MAFATIH_DETAIL_IDB_WARM_KEY = typeof STATE_DETAIL_IDB_WARM_KEY !== "undefined" ? STATE_DETAIL_IDB_WARM_KEY : "mafatih_detail_idb_warm_v1";
 let libraryDbPromise = null;
 
 function getCatalogScopeFromKey(key) {
@@ -1065,9 +1063,6 @@ Object.assign(coreHooks, {
   readCachedDetailKeysFromIdb,
   readDetailFromIdb,
   deleteDetailKeysFromIdb,
-  loadCatalogInBackground,
-  loadCatalogManifest,
-  resolveDeedByIdForUrl,
   retryLoadCatalog
 });
 

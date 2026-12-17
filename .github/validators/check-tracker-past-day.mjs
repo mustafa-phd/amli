@@ -381,8 +381,7 @@ export async function validateTrackerPastDay() {
     );
 
     // Runtime check: London 2026-03-21 pre-Fajr -> post-Fajr shifts Maghrib & Isha in #trackerObligatoryGrid
-    const savedShowIshaOpt = state.showIshaOpt;
-    try {
+    withMockEnv({ stateKeys: ["showIshaOpt"] }, () => {
       state.coords = { lat: 51.5074, lng: -0.1278 };
       state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
       state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
@@ -421,12 +420,15 @@ export async function validateTrackerPastDay() {
       assert(byId.get("trackerObligatoryGrid").children.every(b => !b.innerHTML.includes("tracker-prayer-time")), "Past-day view must continue hiding live clock times");
 
       // 9. Standalone tracker.html fallback (without worship-engine.js hooks): DST spring-forward pre-Fajr, ordinary pre-Fajr, post-Fajr freshness invalidation, and isBeforePrevSunset
-      const savedBuildWorshipStations = coreHooks.buildWorshipStations;
-      const savedIsWorshipCacheValid = coreHooks.isWorshipCacheValid;
-      const savedCityTz = state.cityTimeZone;
-      try {
-        coreHooks.buildWorshipStations = undefined;
-        coreHooks.isWorshipCacheValid = undefined;
+      withMockEnv(
+        {
+          stateKeys: ["cityTimeZone"],
+          coreHooks: {
+            buildWorshipStations: undefined,
+            isWorshipCacheValid: undefined
+          }
+        },
+        () => {
         state.trackerSelectedDateKey = null;
         state.stations = [];
 
@@ -482,14 +484,9 @@ export async function validateTrackerPastDay() {
         assert(getPrayerBtnHtml("subh").includes(fmtTime(reykPrev.pt.fajr)), "Standalone isBeforePrevSunset must resolve Subh from previous day schedule");
         assert(getPrayerBtnHtml("maghrib").includes(fmtTime(reykPrev.pt.maghrib)), "Standalone isBeforePrevSunset must resolve Maghrib from previous day schedule");
         assert(isTrackerPrayerTimesFresh(reykAfterPrevSunset) === false, "Standalone isTrackerPrayerTimesFresh must invalidate after crossing prevSunset");
-      } finally {
-        coreHooks.buildWorshipStations = savedBuildWorshipStations;
-        coreHooks.isWorshipCacheValid = savedIsWorshipCacheValid;
-        state.cityTimeZone = savedCityTz;
-      }
-    } finally {
-      state.showIshaOpt = savedShowIshaOpt;
-    }
+        }
+      );
+    });
     }
   );
 

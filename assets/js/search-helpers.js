@@ -64,13 +64,6 @@ function getItemRecurrence(it) {
   return typeof rec === "string" ? rec.trim().toLowerCase() : "";
 }
 
-function isOtherDeedsItem(it) {
-  if (!isPublishablePractice(it)) return false;
-  const rec = getItemRecurrence(it);
-  if (rec && rec !== "anytime") return false;
-  return it.temporal === "بدون تاريخ أو وقت محدد";
-}
-
 const RECURRENCE_AR = { daily: "يومي", weekly: "أسبوعي", monthly: "شهري", annual: "سنوي" };
 
 function normArSearch(s) {
@@ -200,21 +193,45 @@ function titleMatchRank(titleNorm, tokens) {
   return 0;
 }
 
+function createChunkedIdlePrecomputer(onChunk, { chunkSize = 100, timeoutMs = 1500, scheduleFn = null } = {}) {
+  let cancelActive = null;
+  let activeItems = null;
+  const schedule = (fn, ms) => {
+    const scheduler = typeof scheduleFn === "function" ? scheduleFn : coreHooks.scheduleIdleWork;
+    return typeof scheduler === "function" ? scheduler(fn, ms) : null;
+  };
+  return function schedulePrecomputation(items) {
+    if (typeof cancelActive === "function") {
+      cancelActive();
+      cancelActive = null;
+    }
+    activeItems = items;
+    if (!Array.isArray(items) || !items.length || typeof onChunk !== "function") return;
+    let offset = 0;
+    const step = () => {
+      cancelActive = null;
+      if (items !== activeItems || offset >= items.length) return;
+      const nextEnd = Math.min(items.length, offset + chunkSize);
+      onChunk(items, offset, nextEnd);
+      offset = nextEnd;
+      if (offset < items.length) {
+        cancelActive = schedule(step, timeoutMs);
+      }
+    };
+    cancelActive = schedule(step, timeoutMs);
+  };
+}
+
 Object.assign(coreHooks, {
   getCanonicalShelf,
   isPublishablePractice,
   isPendingTextPractice,
-  isDiscoverableEntry,
-  isOtherDeedsItem,
   normArSearch,
-  getItemTemporalCategory,
   getItemTemporalLabel,
   getItemSearchFields,
-  computeItemSearchFields,
   precomputeNormFields,
   precomputeSearchFields,
-  matchesAllTokens,
-  titleMatchRank
+  matchesAllTokens
 });
 
 export {
@@ -227,6 +244,7 @@ export {
   getItemSearchFields,
   computeItemSearchFields,
   precomputeSearchFields,
+  createChunkedIdlePrecomputer,
   matchesAllTokens,
   titleMatchRank
 };

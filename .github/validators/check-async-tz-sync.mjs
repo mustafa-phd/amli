@@ -10,7 +10,7 @@ import { runCli, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
-import { state, coreHooks, lazyHooks } from "../../assets/js/state.js";
+import { state, coreHooks } from "../../assets/js/state.js";
 import { bootPage, scheduleNextSunsetRollover } from "../../assets/js/core-app.js";
 import { requestGPS } from "../../assets/js/location-hub.js";
 import { findNearestCity } from "../../assets/js/location-ip.js";
@@ -34,18 +34,24 @@ export async function validateAsyncTzSync() {
     { name: "Laayoune", lat: 27.1536, lng: -13.2033, cityAr: "العيون", countryAr: "المغرب", expectedTz: "Africa/Casablanca" }
   ];
 
-  const prevLocation = { ...state.location };
-  const prevCoords = { ...state.coords };
-  const prevCities = state.cities;
-  const prevNeedsMigration = state.locationNeedsMigration;
-  const prevOnlineGeo = state.onlineGeocodingEnabled;
-  const prevActiveTab = state.activeTab;
-  const prevDataLoaded = state.dataLoaded;
-  const prevRenderedTracker = state.renderedTabs.tracker;
-  const prevDirtyTracker = state.dirtyTabs.tracker;
-  const prevDirtyCalendar = state.dirtyTabs.calendar;
-
-  try {
+  await withMockEnv(
+    {
+      stateKeys: [
+        "location",
+        "coords",
+        "cities",
+        "locationNeedsMigration",
+        "onlineGeocodingEnabled",
+        "activeTab",
+        "dataLoaded",
+        "renderedTabs",
+        "dirtyTabs"
+      ],
+      cleanup() {
+        bootPage(null);
+      }
+    },
+    async () => {
     // 1. GPS Nominatim timezone refinement cases
     for (const c of gpsCases) {
       let invalidateCalls = 0;
@@ -343,19 +349,8 @@ export async function validateAsyncTzSync() {
 
     assert(typeof coreHooks.syncLocationTimezoneEffects === "function", "coreHooks.syncLocationTimezoneEffects must be registered");
     assert(coreHooks.scheduleNextSunsetRollover === scheduleNextSunsetRollover, "coreHooks.scheduleNextSunsetRollover must be registered");
-  } finally {
-    bootPage(null);
-    state.location = prevLocation;
-    state.coords = prevCoords;
-    state.cities = prevCities;
-    state.locationNeedsMigration = prevNeedsMigration;
-    state.onlineGeocodingEnabled = prevOnlineGeo;
-    state.activeTab = prevActiveTab;
-    state.dataLoaded = prevDataLoaded;
-    state.renderedTabs.tracker = prevRenderedTracker;
-    state.dirtyTabs.tracker = prevDirtyTracker;
-    state.dirtyTabs.calendar = prevDirtyCalendar;
-  }
+    }
+  );
 
   return {
     name: "async-tz-sync",

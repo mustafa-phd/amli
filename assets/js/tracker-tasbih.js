@@ -89,9 +89,7 @@ const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args
 const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
-const showModal = (...args) => coreHooks.showModal?.(...args);
 const closeModal = (...args) => coreHooks.closeModal?.(...args);
-const resetSharedModalState = (...args) => coreHooks.resetSharedModalState?.(...args);
 
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#trackerQadaCard) */
 const QADA_CATEGORIES = Object.freeze([

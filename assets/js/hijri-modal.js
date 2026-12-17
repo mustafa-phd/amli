@@ -14,7 +14,7 @@ import {
 } from "./state.js";
 
 function openHijriAdjustModal(triggerEl = null) {
-  coreHooks.resetSharedModalState("hijriDialogOpen");
+  coreHooks.resetSharedModalState();
 
   let draftOffset = state.hijriOffset;
 

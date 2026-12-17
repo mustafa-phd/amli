@@ -390,9 +390,6 @@ async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {
 Object.assign(coreHooks, {
   buildAccordionHtml,
   buildModalProgressBarHtml,
-  bindModalChecklistHandlers,
-  renderOptionalWuduHtml,
-  bindOptionalWuduHandlers,
   getCitationSourceTier,
   getVerificationTier,
   renderVerificationBadgeHtml,

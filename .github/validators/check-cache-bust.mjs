@@ -114,7 +114,6 @@ export function validateCacheBust() {
   const expectedCoreCssConstants = [
     ["OVERLAYS_CSS_HREF", `./assets/css/overlays.css${expectedQuery}`],
     ["TASBIH_SHARED_CSS_HREF", `./assets/css/tasbih-shared.css${expectedQuery}`],
-    ["TYPOGRAPHY_CONTROLS_CSS_HREF", `./assets/css/typography-controls.css${expectedQuery}`],
     ["VERIFY_BADGE_CSS_HREF", `./assets/css/verify-badge.css${expectedQuery}`],
     ["ALERT_CARD_SHARED_CSS_HREF", `./assets/css/alert-card-shared.css${expectedQuery}`],
     ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.css${expectedQuery}`]

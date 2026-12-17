@@ -1,7 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { posix, resolve } from "node:path";
-import { gzipSync } from "node:zlib";
-import { REPO_ROOT, readText, walkFiles, runCli, createAssert } from "./lib/load-data.mjs";
+import { REPO_ROOT, readText, walkFiles, runCli, createAssert, assertCoreAssetBudgets } from "./lib/load-data.mjs";
 
 const LAZY_ONLY_MODULES = new Set([
   "./assets/js/location-hub.js",
@@ -122,16 +121,13 @@ export async function validatePerfBatch4b() {
     coreJs.includes('import("./worship-history.js")'),
     "core-app.js must dynamically import extracted lazy/route modules via _loadLazyModule"
   );
-  const coreBytes = Buffer.byteLength(coreJs, "utf8");
-  assert(coreBytes < 115000, `assets/js/core-app.js raw size (${coreBytes} B) must stay below 115,000 B after route-capability split`);
-
-  // 2. Deferred overlays CSS split (cccb1797)
-  const baseCssBytes = Buffer.byteLength(baseCss, "utf8");
-  const baseCssGzip = gzipSync(Buffer.from(baseCss, "utf8"), { level: 9 }).length;
+  // 2. Core asset budgets & deferred overlays CSS split (cccb1797)
+  const { coreAppBytes: coreBytes, baseCssBytes, baseCssGzBytes: baseCssGzip } = assertCoreAssetBudgets(assert, {
+    checkGzip: true,
+    baseCss
+  });
   const overlaysCssBytes = Buffer.byteLength(overlaysCss, "utf8");
   const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
-  assert(baseCssBytes < 45000, `assets/css/base.css raw size (${baseCssBytes} B) must stay below 45,000 B`);
-  assert(baseCssGzip < 8500, `assets/css/base.css gzip-9 size (${baseCssGzip} B) must stay below 8,500 B`);
   assert(
     overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000,
     `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`

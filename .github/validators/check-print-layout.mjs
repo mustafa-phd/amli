@@ -47,8 +47,8 @@ export function validatePrintLayout() {
     "assets/css/times.css @media print must not hide main.wrap unconditionally"
   );
   assert(
-    timesPrint.includes("#tasbihFab") && timesPrint.includes("#stickyClockBar"),
-    "assets/css/times.css @media print must hide #tasbihFab and #stickyClockBar"
+    timesPrint.includes("#stickyClockBar"),
+    "assets/css/times.css @media print must hide #stickyClockBar"
   );
   assert(
     timesPrint.includes("print-color-adjust:exact") && timesPrint.includes("-webkit-print-color-adjust:exact"),

@@ -78,8 +78,6 @@ body[data-page="calendar"] .shell-main{order:0}
 .gs-card-wrap{display:flex}
 .gs-card{padding:10px 12px}
 .gs-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%}
-.gs-snippet{margin:4px 0 0;padding:5px 8px;border-radius:10px;background:var(--c-sc);border-inline-start:2px solid var(--c-primary);font:400 0.6875rem/1.636 var(--f);color:var(--c-on-surface-variant);overflow-wrap:anywhere;width:100%;text-align:start}
-.search-hl{background:color-mix(in srgb,var(--c-primary-container) 85%,transparent);color:var(--c-on-primary-container);border-radius:4px;padding:0 2px;font-weight:700}
 .gs-empty-wrap{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 12px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--c-outline-variant));text-align:center}
 .gs-more-wrap{text-align:center;margin-top:4px}
 .gs-empty{font:400 0.75rem/1.5 var(--f);color:var(--c-on-surface-variant);grid-column:1/-1;margin:8px 0;text-align:center}

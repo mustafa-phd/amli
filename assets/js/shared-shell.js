@@ -829,7 +829,6 @@ export function ensureSharedShell() {
 }
 
 Object.assign(coreHooks, {
-  DESKTOP_LAYOUT_MQ,
   isDesktopViewport,
   subscribeDesktopViewport
 });

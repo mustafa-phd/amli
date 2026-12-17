@@ -66,16 +66,6 @@ function resolveGregorianWithMonth(dateOrCivil, opts = {}) {
   return { ...parts, monthName: GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month) };
 }
 
-function formatGregorianMonthAr(dateOrCivil, opts = {}) {
-  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
-  return parts ? parts.monthName : "";
-}
-
-function formatGregorianMonthYearAr(dateOrCivil, opts = {}) {
-  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
-  return parts ? `${parts.monthName} ${parts.year}` : "";
-}
-
 function formatGregorianShortAr(dateOrCivil, opts = {}) {
   const parts = resolveGregorianWithMonth(dateOrCivil, opts);
   return parts ? `${parts.day} ${parts.monthName}` : "";
@@ -785,7 +775,6 @@ const state = {
   locationDialogOpen: false,
   calcDialogOpen: false,
   qiblaDialogOpen: false,
-  hijriDialogOpen: false,
   backupDialogOpen: false,
   linkedBackupHandle: null,
   linkedBackupUpdatedAt: null,
@@ -2051,6 +2040,35 @@ function isAbortErr(err, signal) {
   return Boolean(signal?.aborted || err?.name === "AbortError");
 }
 
+async function runAbortablePool(items, workerFn, { concurrency = 3, signal, isAborted } = {}) {
+  let aborted = Boolean(signal?.aborted || isAborted?.());
+  if (!Array.isArray(items) || !items.length || aborted) {
+    return { aborted };
+  }
+  let nextIdx = 0;
+  const worker = async () => {
+    while (nextIdx < items.length) {
+      if (aborted || signal?.aborted || isAborted?.()) {
+        aborted = true;
+        return;
+      }
+      const item = items[nextIdx++];
+      try {
+        await workerFn(item);
+      } catch (err) {
+        if (isAbortErr(err, signal)) {
+          aborted = true;
+          return;
+        }
+        throw err;
+      }
+    }
+  };
+  const workerCount = Math.min(concurrency, items.length);
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return { aborted };
+}
+
 function getCitationChunkManifestKey(bucket) {
   return `citations/chunk_${bucket}.json`;
 }
@@ -2061,8 +2079,6 @@ export {
   HIJRI_MONTHS,
   DOW_NAMES,
   GREGORIAN_MONTHS_AR,
-  formatGregorianMonthAr,
-  formatGregorianMonthYearAr,
   formatGregorianShortAr,
   formatGregorianDateAr,
   formatGregorianTimestampAr,
@@ -2212,6 +2228,7 @@ export {
   writeLocalStorageJson,
   isOfflineNow,
   isAbortErr,
+  runAbortablePool,
   getCitationChunkManifestKey,
   formatArCount,
   isArabicDiacriticCode,

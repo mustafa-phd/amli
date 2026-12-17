@@ -594,8 +594,7 @@ hydrateCollectionsAndReadingState();
 Object.assign(lazyHooks, {
   syncTypographyControlsUI,
   reloadCollectionsFromStorage,
-  readReadingProgressFromStorage,
-  isItemInAnyCollection
+  readReadingProgressFromStorage
 });
 
 Object.assign(coreHooks, {

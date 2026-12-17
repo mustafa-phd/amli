@@ -13,7 +13,7 @@ const scheduleElementFocus = (g, c) => (SS.scheduleElementFocus ? SS.scheduleEle
 const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
-  EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, MAFATIH_MANIFEST_HASHES_KEY, CANONICAL_SHELF_ORDER,
+  EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, MAFATIH_MANIFEST_HASHES_KEY,
   notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson,
   QADA_LEDGER_KEY, normalizeQadaLedger, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY,
@@ -139,12 +139,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=295";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=295";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=295";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=295";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=295";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=295";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=296";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=296";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=296";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=296";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=296";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -174,7 +173,6 @@ const _overlaysCss = _mkCss(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "o
 const ensureTasbihCss = _mkCss(TASBIH_SHARED_CSS_HREF);
 const ensureVerifyBadgeCss = _mkCss(VERIFY_BADGE_CSS_HREF);
 const ensureAlertCardCss = _mkCss(ALERT_CARD_SHARED_CSS_HREF);
-const ensureTypographyControlsCss = _mkCss(TYPOGRAPHY_CONTROLS_CSS_HREF);
 const ensureDeedSharedCss = _mkCss(DEED_SHARED_CSS_HREF);
 function ensureOverlaysCss() { return _overlaysCss(); }
 function runWithOverlaysCss(fn, extra) {
@@ -1286,15 +1284,12 @@ function resolveCanonicalItemId(itemId) {
   return itemId;
 }
 const isPendingTextPractice = _chf("isPendingTextPractice", _fbPendingPractice);
-const comparePendingOrder = (a, b) => (isPendingTextPractice(a) ? 1 : 0) - (isPendingTextPractice(b) ? 1 : 0);
 const isStructuralNote = it => Boolean(it && it.entry_kind === "structural_note");
 const isReferenceNote = it => Boolean(it && it.entry_kind === "reference_note");
-const isDiscoverableEntry = _chf("isDiscoverableEntry", it => Boolean(isPublishablePractice(it) || (isReferenceNote(it) && it.content_status === "complete" && it.canonical_id == null)));
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 const hasValidArabicString = text => typeof text === "string" && ARABIC_LETTER_RE.test(text.trim());
 const hasArabicText = it => Boolean(it && hasValidArabicString(it.arabic_text));
 const getCanonicalShelf = _chf("getCanonicalShelf", _fbCanonicalShelf);
-const isOtherDeedsItem = _chf("isOtherDeedsItem", () => false);
 
 /* Calc Settings */
 function resetCalcHubGuard() {
@@ -1361,14 +1356,9 @@ function scheduleIdleWork(fn, timeoutMs = 1500) {
 const _fbNormArSearch = s => { const t = normAr(s); return t ? t.toLowerCase().replace(/\s+/g, " ").trim() : ""; };
 const _fbMatchesAllTokens = (t, toks) => toks.every(x => t.includes(x));
 const normArSearch = _chf("normArSearch", _fbNormArSearch);
-const getItemTemporalCategory = _chf("getItemTemporalCategory", () => "anytime");
 const getItemTemporalLabel = _chf("getItemTemporalLabel", () => "مطلق");
 const getItemSearchFields = _chf("getItemSearchFields", () => null);
-const computeItemSearchFields = _chf("computeItemSearchFields", () => null);
-const precomputeNormFields = _ch("precomputeNormFields");
 const precomputeSearchFields = _ch("precomputeSearchFields");
-const matchesAllTokens = _chf("matchesAllTokens", _fbMatchesAllTokens);
-const titleMatchRank = _chf("titleMatchRank", () => 0);
 
 function debounce(fn, ms) {
   let timer = null;
@@ -1544,7 +1534,7 @@ function resetSharedModalState(flag = null) {
   cancelModalRequest(); cancelPendingNominatimSearch(); resetCalcHubGuard();
   state.activeModal = null;
   if (flag !== "locationDialogOpen" && flag !== "calcDialogOpen") clearCalcSettingsDraft();
-  for (const k of ["locationDialogOpen", "calcDialogOpen", "qiblaDialogOpen", "hijriDialogOpen", "backupDialogOpen"]) state[k] = flag === k;
+  for (const k of ["locationDialogOpen", "calcDialogOpen", "qiblaDialogOpen", "backupDialogOpen"]) state[k] = flag === k;
   closeDlgSourcePopover(false);
   const srcBtn = $("#dlgSourceBtn");
   if (srcBtn) srcBtn.hidden = true;
@@ -2267,7 +2257,7 @@ Object.assign(coreHooks, {
   getAccordionItems, setBackgroundInert, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
   ensureTasbihCss, openTasbihModal, ensureCitationsLoaded, dismissToast, addHijriDays,
   addHijriDateKeyDays, parseHijriDateKey, formatHijriDateAr, hijriToGregorian, isLegacyGregorianDateKey,
-  isValidHijriDateKey, isValidDateObj, resolveHijriDate, buildAccessibleButtonLabel, getIslamicDayKey,
+  isValidHijriDateKey, resolveHijriDate, buildAccessibleButtonLabel, getIslamicDayKey,
   syncProgressViews, applyTheme, applyContrast, syncAlertPrefsUI, readCalcSettings, clampReaderFontSize,
   normalizeReaderLineHeight, loadReaderPrefs, dayMatchCache, itemDetailCache, renderTasbihUI, renderTrackerTab,
   normalizeReaderAutoScrollSpeed, isWakeLockSupported, getIslamicDayContext, computeAutoHijriDate, setHijriOffset,
@@ -2305,11 +2295,11 @@ export {
   openHijriAdjustModal, setHijriOffset, computeAutoHijriDate, getIslamicDayContext, getIslamicDayKey,
   getActiveTimeZone, syncHijriRollover, getItemProgress, toggleItemCompleteAll, renderProgressBadgeHtml,
   buildAccessibleButtonLabel, fmtTime, fmtCountdown, normAr, normArSearch,
-  getItemTemporalCategory, getItemTemporalLabel, getItemSearchFields, computeItemSearchFields, scheduleIdleWork,
-  precomputeNormFields, precomputeSearchFields, matchesAllTokens, titleMatchRank, debounce, escapeHtml,
-  isPublishablePractice, isReferenceNote, isPendingTextPractice, isDiscoverableEntry, resolveCanonicalItem,
-  setStepChecked, comparePendingOrder, hasValidArabicString, hasArabicText,
-  CANONICAL_SHELF_ORDER, getCanonicalShelf, isOtherDeedsItem, shouldIncludeWuduForStation, getAccordionItems,
+  getItemTemporalLabel, getItemSearchFields, scheduleIdleWork,
+  precomputeSearchFields, debounce, escapeHtml,
+  isPublishablePractice, isReferenceNote, isPendingTextPractice, resolveCanonicalItem,
+  setStepChecked, hasValidArabicString, hasArabicText,
+  getCanonicalShelf, shouldIncludeWuduForStation, getAccordionItems,
   getItemAccordionCount, syncProgressViews, fmtTimeWithSeconds, isAnyOverlayOpen, showModal,
   closeModal, resetSharedModalState, openItemModal, openItemReader, getRequestedDeedIdFromUrl,
   resolveDeedByIdForUrl, openLocationModal, openCalcSettingsModal, openQiblaDialog, openBackupModal,
@@ -2332,5 +2322,5 @@ export {
   flushPendingTasbihPersistence, saveWorshipHistory, loadWorshipHistory, computeWorshipStreaks,
   resetWorshipHistory, syncStationToWorshipHistory, captureObservedStorageSnapshot, handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible, ensureOverlaysCss, ensureVerifyBadgeCss, ensureAlertCardCss,
-  ensureTypographyControlsCss, ensureDeedSharedCss, bindModalWarmup
+  ensureDeedSharedCss, bindModalWarmup
 };

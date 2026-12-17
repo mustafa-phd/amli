@@ -23,7 +23,6 @@ import {
   flushTasbihStateSave,
   vibrateTasbih,
   playTasbihSound,
-  setTasbihFullAreaTap,
   isSafeObjectKey,
   formatArCount
 } from "./state.js";
@@ -1522,7 +1521,6 @@ export {
   resetTasbih,
   startNewTasbihRound,
   selectTasbihPreset,
-  setTasbihFullAreaTap,
   saveTasbihCustomPreset,
   updateTasbihCustomPreset,
   deleteTasbihCustomPreset,

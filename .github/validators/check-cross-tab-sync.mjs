@@ -389,27 +389,27 @@ export async function validateCrossTabSync() {
     const origClearTimeout = globalThis.clearTimeout;
     const rolloverScheduledDelays = [];
     let mockTimerSeq = 1000;
-    const setActivePageConfigForTest = cfg => {
-      const savedDoc = globalThis.document;
-      globalThis.document = undefined;
-      try {
-        bootPage(cfg);
-      } finally {
-        globalThis.document = savedDoc;
-      }
-    };
-    globalThis.setTimeout = (fn, delay) => {
-      if (typeof delay === "number" && delay >= 1000) {
-        rolloverScheduledDelays.push(delay);
-        return ++mockTimerSeq;
-      }
-      return origSetTimeout(fn, delay);
-    };
-    globalThis.clearTimeout = id => {
-      if (typeof id === "number" && id > 1000) return;
-      return origClearTimeout(id);
-    };
-    try {
+    const setActivePageConfigForTest = cfg => withMockEnv({ globals: { document: undefined } }, () => bootPage(cfg));
+    withMockEnv(
+      {
+        globals: {
+          setTimeout: (fn, delay) => {
+            if (typeof delay === "number" && delay >= 1000) {
+              rolloverScheduledDelays.push(delay);
+              return ++mockTimerSeq;
+            }
+            return origSetTimeout(fn, delay);
+          },
+          clearTimeout: id => {
+            if (typeof id === "number" && id > 1000) return;
+            return origClearTimeout(id);
+          }
+        },
+        cleanup() {
+          setActivePageConfigForTest(null);
+        }
+      },
+      () => {
       setActivePageConfigForTest({ pageId: "tracker" });
       assert(hasActivePageConfig() === true, "Test setup must activate page config before rollover test");
 
@@ -448,11 +448,8 @@ export async function validateCrossTabSync() {
       flushRaf();
       assert(ls.getWriteCount() === writesNoConfig, "Cross-tab location sync with no active page config must perform 0 write-backs");
       assert(rolloverScheduledDelays.length === 0, `Cross-tab location sync must skip sunset rollover timer when no page config is active (got ${rolloverScheduledDelays.length})`);
-    } finally {
-      setActivePageConfigForTest(null);
-      globalThis.setTimeout = origSetTimeout;
-      globalThis.clearTimeout = origClearTimeout;
-    }
+      }
+    );
 
     // 13. Cross-tab worshipToggles refreshes active tracker, marks inactive tracker dirty, invalidates worship cache, and performs 0 write-backs
     {
@@ -738,7 +735,7 @@ export async function validateCrossTabSync() {
     name: "cross-tab-sync",
     ok: errors.length === 0,
     errors,
-    summary: "Cross-tab storage rehydration (0 write-backs), rAF coalescing, key===null clear, visibilitychange catch-up, RMW concurrent worship/Qada/Tasbih/collection edits, and v129 cache bust verified"
+    summary: "Cross-tab storage rehydration (0 write-backs), rAF coalescing, key===null clear, visibilitychange catch-up, RMW concurrent worship/Qada/Tasbih/collection edits, and cache-bust lockstep verified"
   };
 }
 

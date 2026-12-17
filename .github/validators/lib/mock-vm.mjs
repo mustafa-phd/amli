@@ -25,7 +25,7 @@ const STANDARD_VM_GLOBALS = {
   clearTimeout
 };
 
-export function createMockCacheStore({ origin = "https://amli.mustafa-phd.workers.dev" } = {}) {
+function createMockCacheStore({ origin = "https://amli.mustafa-phd.workers.dev" } = {}) {
   const buckets = new Map();
 
   function getBucket(name) {
