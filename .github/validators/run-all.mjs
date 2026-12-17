@@ -62,6 +62,7 @@ import { validateV282Ux } from "./check-v282-ux.mjs";
 import { validateV283Ux } from "./check-v283-ux.mjs";
 import { validatePrintLayout } from "./check-print-layout.mjs";
 import { validateAsyncTzSync } from "./check-async-tz-sync.mjs";
+import { validateOccasionNotificationRouting } from "./check-occasion-notification-routing.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -125,7 +126,8 @@ const VALIDATORS = [
   { id: "v282-ux", fn: validateV282Ux },
   { id: "v283-ux", fn: validateV283Ux },
   { id: "print-layout", fn: validatePrintLayout },
-  { id: "async-tz-sync", fn: validateAsyncTzSync }
+  { id: "async-tz-sync", fn: validateAsyncTzSync },
+  { id: "occasion-notification-routing", fn: validateOccasionNotificationRouting }
 ];
 
 function parseOnlyArg(argv) {

@@ -6,6 +6,7 @@ import { state } from "../../assets/js/state.js";
 import {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
+  DEED_TASBIH_PRESETS,
   DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,
   normalizeTasbihState,
@@ -39,7 +40,7 @@ export function validateV282Ux(datasets) {
     "assets/css/times.css must keep .wo-filter-btn-label visible across all screen sizes"
   );
 
-  // 2. Comprehensive audit of ALL tasbih-dedicated Home deeds (14 deeds across all types)
+  // 2. Comprehensive audit of ALL tasbih-dedicated Home deeds (12 deeds across all types)
   const fullData = Array.isArray(datasets?.full) ? datasets.full : [];
   const expectedDedicated = [
     [145, "ramadan_sahar"],
@@ -49,11 +50,9 @@ export function validateV282Ux(datasets) {
     [197, "safar_dua10"],
     [413, "zahra"],
     [415, "takbirat3"],
-    [419, "tasbihat4"],
     [422, "tawhid12"],
     [427, "qadr76"],
     [429, "basmala_hawqala7"],
-    [434, "salawat_subh100"],
     [436, "shukr100"],
     [467, "istighfar400"]
   ];
@@ -80,13 +79,84 @@ export function validateV282Ux(datasets) {
     `DEDICATED_TASBIH_DEED_IDS must include all ${expectedDedicated.length} dedicated deeds`
   );
 
-  // Non-tasbih multi-part deeds must still return null (open aml.html)
-  for (const nonDedicatedId of [3, 4, 5, 35, 96, 211, 420, 426]) {
+  // Non-tasbih multi-part deeds and uncounted virtue entries (419, 434) must return null (open aml.html)
+  for (const nonDedicatedId of [3, 4, 5, 35, 96, 211, 419, 420, 426, 434]) {
     const item = fullData.find(it => Number(it.id) === nonDedicatedId);
     assert(
       Boolean(item) && getDedicatedTasbihPresetId(item) === null,
       `Multi-part/non-tasbih deed #${nonDedicatedId} must open aml.html (getDedicatedTasbihPresetId === null)`
     );
+  }
+  assert(
+    !Object.hasOwn(DEED_TASBIH_PRESETS, 419) && !Object.hasOwn(DEED_TASBIH_PRESETS, 434),
+    "DEED_TASBIH_PRESETS must not link uncounted virtue deeds #419 or #434"
+  );
+  assert(
+    !Object.hasOwn(TASBIH_PRESETS, "salawat_subh100") && !TASBIH_PRESET_ORDER.includes("salawat_subh100"),
+    "Unused salawat_subh100 preset must be removed from TASBIH_PRESETS and TASBIH_PRESET_ORDER"
+  );
+
+  // 2b. Verify Arafah preset split & DEED_TASBIH_PRESETS stage-target alignment with devotional texts
+  const arafahEvePreset = TASBIH_PRESETS.arafah_eve_tasbihat1000;
+  assert(
+    JSON.stringify(DEED_TASBIH_PRESETS[186]) === JSON.stringify(["arafah_eve_tasbihat1000"]) &&
+    Boolean(arafahEvePreset) &&
+    arafahEvePreset.shortTag === "1000" &&
+    !arafahEvePreset.name.includes("(") && !arafahEvePreset.name.includes(")") &&
+    arafahEvePreset.stages.length === 1 &&
+    arafahEvePreset.stages[0].target === 1000,
+    "Deed #186 (Arafah Eve) must map to arafah_eve_tasbihat1000 with single 1,000-count stage"
+  );
+  const arafahDayPreset = TASBIH_PRESETS.arafah_tasbihat;
+  assert(
+    JSON.stringify(DEED_TASBIH_PRESETS[188]) === JSON.stringify(["arafah_tasbihat"]) &&
+    Boolean(arafahDayPreset) &&
+    arafahDayPreset.shortTag === "200" &&
+    arafahDayPreset.stages.length === 11 &&
+    arafahDayPreset.stages[0].target === 100 &&
+    arafahDayPreset.stages.slice(1).every(st => st.target === 10),
+    "Deed #188 (Day of Arafah) must map to arafah_tasbihat with 11 stages (100 + ten 10-count stages)"
+  );
+
+  // Generalized check over all DEED_TASBIH_PRESETS: each preset's fixed targets must be supported by the deed's text/guide (excluding canonical named tasbihs zahra/jafar_tasbihat)
+  const COUNT_PATTERNS = new Map([
+    [3, /(?:ثلاث|3|٣)/],
+    [7, /(?:سبع|7|٧)/],
+    [10, /(?:عشر|10|١٠)/],
+    [12, /(?:اثنتي\s+عشرة|اثنا\s+عشر|12|١٢)/],
+    [30, /(?:ثلاثين|30|٣٠)/],
+    [70, /(?:سبعين|70|٧٠)/],
+    [75, /(?:خمساً?\s+وسبعين|خمس\s+وسبعين|75|٧٥|ثلاثمئة|ثلاثمائة|300)/],
+    [76, /(?:ستاً?\s+وسبعين|ست\s+وسبعين|76|٧٦)/],
+    [100, /(?:مائة|مئة|مأة|100|١٠٠)/],
+    [300, /(?:ثلاثمئة|ثلاثمائة|300|٣٠٠)/],
+    [400, /(?:أربعمئة|أربعمائة|400|٤٠٠)/],
+    [1000, /(?:ألف|1000|١٠٠٠)/]
+  ]);
+  const fullById = new Map(fullData.map(it => [Number(it.id), it]));
+  for (const [deedIdStr, presetIds] of Object.entries(DEED_TASBIH_PRESETS)) {
+    const deedId = Number(deedIdStr);
+    const item = fullById.get(deedId);
+    assert(Boolean(item), `DEED_TASBIH_PRESETS[${deedId}] references missing deed`);
+    if (!item) continue;
+    const rawCorpus = `${item.title || ""} ${item.arabic_text || ""} ${item.guide?.performance || ""} ${item.about || ""} ${item.fadila || ""}`
+      .replace(/[\u064B-\u065F\u0670\u0640]/g, "");
+    for (const pid of presetIds) {
+      const preset = TASBIH_PRESETS[pid];
+      assert(Boolean(preset), `DEED_TASBIH_PRESETS[${deedId}] references unknown preset '${pid}'`);
+      if (!preset || pid === "zahra" || pid === "jafar_tasbihat") continue;
+      for (const st of preset.stages) {
+        const re = COUNT_PATTERNS.get(st.target);
+        if (re) {
+          const isTenSubhanClauses = st.target === 10 && (rawCorpus.match(/سبحان/g) || []).length >= 10;
+          const isSeventyFivePostureBreakdown = st.target === 75 && /خمس\s+عشرة/.test(rawCorpus) && (rawCorpus.match(/عشرا/g) || []).length >= 6;
+          assert(
+            re.test(rawCorpus) || isTenSubhanClauses || isSeventyFivePostureBreakdown,
+            `DEED_TASBIH_PRESETS[${deedId}] preset '${pid}' stage target ${st.target} is not supported by deed text or guide.performance`
+          );
+        }
+      }
+    }
   }
   assert(
     !/import\s*\{[^}]*\b(getDedicatedTasbihPresetId|DEDICATED_TASBIH_DEED_IDS)\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/.test(timesJs),

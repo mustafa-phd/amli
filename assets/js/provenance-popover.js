@@ -74,7 +74,7 @@ function getCitationPendingNoticeText(citations, tierOrOptions = null) {
     }
     if (!hasPage || !formatCitationVolumePage(c)) hasMissingVolumePage = true;
   }
-  if (allCompilerOnly) return "";
+  if (allCompilerOnly && !hasPaginatedSecondary && !hasUnpaginatedPrimary) return "";
   if (hasPaginatedCitation && hasMissingVolumePage) {
     if (hasGenericNarrator) {
       return "تم توثيق المرجع الأساسي برقم الصفحة، ويجري استكمال أرقام الصفحات والرواة لبعض المصادر الإضافية.";

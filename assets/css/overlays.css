@@ -220,10 +220,10 @@
 .tasbih-custom-stages-wrap{display:flex;flex-direction:column;gap:8px}
 .tasbih-custom-stages-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .tasbih-custom-stages-title{font:600 0.75rem/1.45 var(--f);color:var(--c-on-surface-variant)}
-.tasbih-custom-stages-list{display:flex;flex-direction:column;gap:8px;max-height:220px;overflow-y:auto;overscroll-behavior:contain}
-.tasbih-stage-row{display:flex;align-items:center;gap:6px;padding:6px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
-.tasbih-stage-label-input{flex:1 1 auto;min-width:0;min-height:44px;padding:6px 10px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--c-control-border);font:600 0.7813rem/1.4 var(--f);direction:rtl;text-align:start}
-.tasbih-stage-target-input{width:76px;flex:none;min-height:44px;padding:6px 8px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--c-control-border);font:600 0.8125rem/1.4 var(--f);direction:ltr;text-align:center}
+.tasbih-custom-stages-list{display:flex;flex-direction:column;gap:8px;max-height:min(240px,36dvh);overflow-y:auto;overscroll-behavior:contain}
+.tasbih-stage-row{display:grid;grid-template-columns:minmax(0,1fr) 44px;align-items:center;gap:6px;padding:6px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
+.tasbih-stage-label-input{grid-column:1 / -1;width:100%;min-width:0;min-height:44px;padding:6px 10px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--c-control-border);font:600 0.7813rem/1.4 var(--f);direction:rtl;text-align:start}
+.tasbih-stage-target-input{width:100%;min-width:0;min-height:44px;padding:6px 8px;border-radius:10px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--c-control-border);font:600 0.8125rem/1.4 var(--f);direction:ltr;text-align:center}
 .tasbih-stage-label-input[aria-invalid="true"],.tasbih-stage-target-input[aria-invalid="true"]{border-width:2px;border-color:var(--c-error)}
 .tasbih-stage-remove-btn{width:44px;height:44px;flex:none;border-radius:10px;color:var(--c-on-surface-variant)}
 .tasbih-add-stage-btn{min-height:44px;padding:0 12px;font-size:0.75rem;align-self:flex-start}

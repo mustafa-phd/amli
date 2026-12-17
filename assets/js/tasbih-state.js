@@ -150,13 +150,33 @@ const TASBIH_PRESETS = {
     ],
     completeMsg: "تقبل الله! أتممت تسبيح صلاة العفو والاستغفار"
   },
+  arafah_eve_tasbihat1000: {
+    id: "arafah_eve_tasbihat1000",
+    name: "تسبيحات ليلة عرفة",
+    shortTag: "1000",
+    launchLabel: "بدء تسبيحات ليلة عرفة",
+    stages: [
+      { label: "التسبيحات العشر في ليلة عرفة", target: 1000 }
+    ],
+    completeMsg: "تقبل الله! أتممت تسبيحات ليلة عرفة"
+  },
   arafah_tasbihat: {
     id: "arafah_tasbihat",
     name: "تسبيحات يوم عرفة",
-    shortTag: "100",
+    shortTag: "200",
     launchLabel: "بدء تسبيحات يوم عرفة",
     stages: [
-      { label: "سبحان الذي في السماء عرشه", target: 100 }
+      { label: "سبحان الله والحمد لله ولا إله إلا الله والله أكبر", target: 100 },
+      { label: "لا إله إلا الله وحده لا شريك له له الملك وله الحمد يحيي ويميت ويميت ويحيي وهو حي لا يموت بيده الخير وهو على كل شيء قدير", target: 10 },
+      { label: "أستغفر الله الذي لا إله إلا هو الحي القيوم وأتوب إليه", target: 10 },
+      { label: "يا الله", target: 10 },
+      { label: "يا رحمن", target: 10 },
+      { label: "يا رحيم", target: 10 },
+      { label: "يا بديع السماوات والأرض يا ذا الجلال والإكرام", target: 10 },
+      { label: "يا حي يا قيوم", target: 10 },
+      { label: "يا حنان يا منان", target: 10 },
+      { label: "يا لا إله إلا أنت", target: 10 },
+      { label: "آمين", target: 10 }
     ],
     completeMsg: "تقبل الله! أتممت تسبيحات يوم عرفة"
   },
@@ -331,16 +351,6 @@ const TASBIH_PRESETS = {
     ],
     completeMsg: "تقبل الله! أتممت البسملة والحوقلة 7 مرات"
   },
-  salawat_subh100: {
-    id: "salawat_subh100",
-    name: "صلوات بعد صلاة الصبح",
-    shortTag: "100",
-    launchLabel: "بدء صلوات بعد صلاة الصبح",
-    stages: [
-      { label: "يا رب صل على محمد وآل محمد وأعتق رقبتي من النار", target: 100 }
-    ],
-    completeMsg: "تقبل الله! أتممت صلوات بعد صلاة الصبح"
-  },
   shukr100: {
     id: "shukr100",
     name: "سجدة الشكر 100",
@@ -364,13 +374,13 @@ const TASBIH_PRESET_ORDER = [
   "afw300",
   "salawat100",
   "salawat70",
-  "salawat_subh100",
   "shukr100",
   "basmala_hawqala7",
   "takbirat3",
   "istighatha_zahra",
   "iyyaka_nabudu",
   "rabb_ighfir",
+  "arafah_eve_tasbihat1000",
   "arafah_tasbihat",
   "ramadan_tasbihat10",
   "ramadan_sahar",
@@ -418,19 +428,17 @@ const DEED_TASBIH_PRESETS = Object.freeze({
   179: ["istighfar70"],
   184: ["dhulhijjah_tahlil10"],
   185: ["zahra"],
-  186: ["arafah_tasbihat"],
+  186: ["arafah_eve_tasbihat1000"],
   188: ["arafah_tasbihat"],
   197: ["safar_dua10"],
   209: ["first_month_prayer"],
   211: ["nisan70"],
   413: ["zahra"],
   415: ["takbirat3"],
-  419: ["tasbihat4"],
   422: ["tawhid12"],
   426: ["zahra"],
   427: ["qadr76"],
   429: ["basmala_hawqala7"],
-  434: ["salawat_subh100"],
   436: ["shukr100"],
   439: ["zahra"],
   467: ["istighfar400"],
@@ -461,11 +469,9 @@ const DEDICATED_TASBIH_DEED_IDS = Object.freeze(new Set([
   197, // دعاء شهر صفر لدفع البلاء (10 مرات)
   413, // تسبيح السيدة الزهراء عليها السلام
   415, // استحباب التكبيرات الثلاث بعد الفراغ من الصلاة
-  419, // فضيلة التسبيحات الأربع
   422, // فضيلة سورة التوحيد بعد كل صلاة
   427, // فضيلة سورة القدر وكيفية توزيعها 76 مرة
   429, // فضيلة البسملة والحوقلة (7 مرات)
-  434, // فضيلة صلوات بعد صلاة الصبح
   436, // كيفية سجدة الشكر (100 مرة)
   467  // الاستغفار لزيادة العلم والمال (400 مرة)
 ]));
