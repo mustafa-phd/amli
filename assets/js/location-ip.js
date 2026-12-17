@@ -141,25 +141,8 @@ function applyLocationUpdate(nextLoc, options = {}) {
   state.coords = { lat: state.location.lat, lng: state.location.lng };
   coreHooks.persistLocation(state.location);
 
-  coreHooks.invalidateWorshipCache();
-  coreHooks.loadHijriDate();
-  coreHooks.dayMatchCache?.clear?.();
   const isQuietPostPaint = source === "ip" && !options.announce && Boolean(options.deferWorshipReflow) && state.activeTab === "times";
-  coreHooks.loadProgressStore();
-  coreHooks.syncLocationUI();
-  if (isQuietPostPaint && typeof coreHooks.scheduleDeferredLocationReflow === "function") {
-    coreHooks.scheduleDeferredLocationReflow();
-  } else {
-    coreHooks.renderWorshipTimes();
-  }
-  if (state.renderedTabs.tracker) {
-    coreHooks.renderTrackerTab?.();
-  } else {
-    state.dirtyTabs.tracker = true;
-  }
-  coreHooks.triggerBackgroundAlertSync?.({ force: true });
-  state.renderedTabs.calendar = true;
-  state.dirtyTabs.calendar = !state.dataLoaded;
+  coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferWorshipReflow: isQuietPostPaint });
 
   if (options.announce) {
     const msg = `تم تحديث الموقع إلى ${coreHooks.getLocationPillText(state.location)}`;

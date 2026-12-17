@@ -129,8 +129,6 @@ const getBaseTimes = (now, settingsOverride, tzOverride) => {
     timeZone
   });
 };
-const invalidateWorshipCache = (...args) => coreHooks.invalidateWorshipCache(...args);
-const renderWorshipTimes = (...args) => coreHooks.renderWorshipTimes(...args);
 const applyCalcSettingsUpdate = (...args) => coreHooks.applyCalcSettingsUpdate(...args);
 const normArSearch = (...args) => coreHooks.normArSearch(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
@@ -671,8 +669,7 @@ function requestGPS(manual = false, options = {}) {
         persistLocation(state.location);
         syncLocationUI();
         if (state.location.tz !== prevTz) {
-          invalidateWorshipCache();
-          renderWorshipTimes();
+          coreHooks.syncLocationTimezoneEffects();
         }
       }
       if (manual || fromDialog) announceCurrentLocationUpdated();

@@ -1083,6 +1083,94 @@ const BACKUP_MERGE_HANDLERS = {
   [READING_PROGRESS_KEY]: { fallback: {}, merge: mergeReadingProgressMaps }
 };
 
+const LOCATION_CALC_GROUP_KEYS = new Set([
+  LOCATION_SETTINGS_KEY,
+  LOCATION_STORAGE_KEY,
+  CALC_SETTINGS_KEY
+]);
+
+function toCleanLocationObject(rec) {
+  if (!rec) return null;
+  return {
+    lat: rec.lat,
+    lng: rec.lng,
+    cityAr: rec.cityAr,
+    countryAr: rec.countryAr,
+    tz: rec.tz,
+    source: rec.source
+  };
+}
+
+function mergeLocationAndCalcSettingsGroup(incoming) {
+  const incomingUnified = Object.hasOwn(incoming, LOCATION_SETTINGS_KEY) && isPlainRecord(incoming[LOCATION_SETTINGS_KEY])
+    ? incoming[LOCATION_SETTINGS_KEY]
+    : null;
+  const incomingLegacyLoc = Object.hasOwn(incoming, LOCATION_STORAGE_KEY) && isPlainRecord(incoming[LOCATION_STORAGE_KEY])
+    ? incoming[LOCATION_STORAGE_KEY]
+    : null;
+  const incomingLegacyCalc = Object.hasOwn(incoming, CALC_SETTINGS_KEY) && isPlainRecord(incoming[CALC_SETTINGS_KEY])
+    ? incoming[CALC_SETTINGS_KEY]
+    : null;
+
+  const existingUnified = readLocalStorageJson(LOCATION_SETTINGS_KEY, null, { plainObject: true });
+  const existingLegacyLoc = readLocalStorageJson(LOCATION_STORAGE_KEY, null, { plainObject: true });
+  const existingLegacyCalc = readLocalStorageJson(CALC_SETTINGS_KEY, null, { plainObject: true });
+
+  const resolvedLoc =
+    toCleanLocationObject(incomingUnified ? parseSavedLocationRecord(incomingUnified, incomingUnified.source) : null) ||
+    toCleanLocationObject(incomingLegacyLoc ? parseSavedLocationRecord(incomingLegacyLoc, incomingLegacyLoc.source) : null) ||
+    toCleanLocationObject(existingUnified ? parseSavedLocationRecord(existingUnified, existingUnified.source) : null) ||
+    toCleanLocationObject(existingLegacyLoc ? parseSavedLocationRecord(existingLegacyLoc, existingLegacyLoc.source) : null);
+
+  let resolvedOnlineGeo;
+  if (typeof incomingUnified?.onlineGeocodingEnabled === "boolean") {
+    resolvedOnlineGeo = incomingUnified.onlineGeocodingEnabled;
+  } else if (typeof existingUnified?.onlineGeocodingEnabled === "boolean") {
+    resolvedOnlineGeo = existingUnified.onlineGeocodingEnabled;
+  }
+
+  let resolvedCalc = null;
+  if (incomingUnified && typeof incomingUnified.method === "string") {
+    resolvedCalc = normalizeCalcSettings(incomingUnified);
+  } else if (incomingLegacyCalc) {
+    resolvedCalc = normalizeCalcSettings(incomingLegacyCalc);
+  } else if (existingUnified && typeof existingUnified.method === "string") {
+    resolvedCalc = normalizeCalcSettings(existingUnified);
+  } else if (existingLegacyCalc) {
+    resolvedCalc = normalizeCalcSettings(existingLegacyCalc);
+  }
+
+  const nextUnified = { version: 1 };
+  if (resolvedLoc) {
+    nextUnified.lat = resolvedLoc.lat;
+    nextUnified.lng = resolvedLoc.lng;
+    nextUnified.cityAr = resolvedLoc.cityAr;
+    nextUnified.countryAr = resolvedLoc.countryAr;
+    nextUnified.tz = resolvedLoc.tz;
+    nextUnified.source = resolvedLoc.source;
+  }
+  if (typeof resolvedOnlineGeo === "boolean") {
+    nextUnified.onlineGeocodingEnabled = resolvedOnlineGeo;
+  }
+  if (resolvedCalc) {
+    nextUnified.method = resolvedCalc.method;
+    nextUnified.customAngles = resolvedCalc.customAngles;
+    nextUnified.highLatitudeRule = resolvedCalc.highLatitudeRule;
+    nextUnified.madhab = resolvedCalc.madhab;
+    nextUnified.adjustments = resolvedCalc.adjustments;
+  }
+
+  if (Object.keys(nextUnified).length > 1) {
+    writeLocalStorageJson(LOCATION_SETTINGS_KEY, nextUnified);
+  }
+  if (resolvedLoc) {
+    writeLocalStorageJson(LOCATION_STORAGE_KEY, resolvedLoc);
+  }
+  if (resolvedCalc) {
+    writeLocalStorageJson(CALC_SETTINGS_KEY, resolvedCalc);
+  }
+}
+
 function applyBackupRestore(validated, mode = "merge", now = new Date()) {
   if (!validated || !validated.data || typeof validated.data !== "object") {
     throw new Error("لا توجد بيانات صالحة للاستعادة.");
@@ -1104,7 +1192,12 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
       writeBackupEntry(key, incoming[key]);
     }
   } else {
+    let hasLocationOrCalcGroup = false;
     for (const key of Object.keys(incoming)) {
+      if (LOCATION_CALC_GROUP_KEYS.has(key)) {
+        hasLocationOrCalcGroup = true;
+        continue;
+      }
       const val = incoming[key];
       try {
         const handler = Object.hasOwn(BACKUP_MERGE_HANDLERS, key) ? BACKUP_MERGE_HANDLERS[key] : null;
@@ -1114,6 +1207,11 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
         } else {
           writeBackupEntry(key, val);
         }
+      } catch {}
+    }
+    if (hasLocationOrCalcGroup) {
+      try {
+        mergeLocationAndCalcSettingsGroup(incoming);
       } catch {}
     }
   }
@@ -1147,10 +1245,15 @@ function rehydrateAppStateAfterImport() {
     state.qadaLedger = normalizeQadaLedger(readLocalStorageJson(QADA_LEDGER_KEY, null));
   }
   coreHooks.loadReaderPrefs();
+  runSafe(() => coreHooks.invalidateWorshipCache?.());
+  runSafe(() => coreHooks.dayMatchCache?.clear?.());
+  runSafe(() => lazyHooks.clearMonthlyTimetableCache?.());
+  state.trackerSelectedDateKey = null;
   coreHooks.loadHijriDate();
   coreHooks.loadProgressStore();
   coreHooks.loadWorshipHistory();
   loadTasbihState();
+  runSafe(() => coreHooks.scheduleNextSunsetRollover?.());
 
   runSafe(() => coreHooks.renderWorshipTimes());
   runSafe(() => coreHooks.triggerBackgroundAlertSync?.({ force: true }));
@@ -1159,9 +1262,26 @@ function rehydrateAppStateAfterImport() {
   runSafe(() => coreHooks.syncSettingsQadaControls?.());
   runSafe(() => coreHooks.syncSettingsTasbihControls?.());
   runSafe(() => coreHooks.renderTasbihUI());
+  if (state.activeModal?.isMonthlyTimetable) {
+    runSafe(() => lazyHooks.renderMonthlyTimetableBody?.());
+  }
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
-  runSafe(() => { if (state.activeTab === "tracker" || activePage === "tracker") coreHooks.renderTrackerTab(); });
-  runSafe(() => { if (state.activeTab === "library" || activePage === "library") coreHooks.renderLibraryTab(); });
+  const isTrackerActive = state.activeTab === "tracker" || activePage === "tracker";
+  const isLibraryActive = state.activeTab === "library" || activePage === "library";
+  const isCalendarActive = state.activeTab === "calendar" || activePage === "calendar";
+  if (isTrackerActive) {
+    runSafe(() => coreHooks.renderTrackerTab());
+  } else {
+    state.dirtyTabs.tracker = true;
+  }
+  if (isLibraryActive) {
+    runSafe(() => coreHooks.renderLibraryTab());
+  } else {
+    state.dirtyTabs.library = true;
+  }
+  if (!isCalendarActive) {
+    state.dirtyTabs.calendar = true;
+  }
 }
 
 function canShareBackupText() {
