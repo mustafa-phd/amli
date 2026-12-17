@@ -1403,6 +1403,15 @@ const STATION_TASBIH_PRESETS = {
   layl: ["istighfar70", "afw300", "zahra"]
 };
 
+function getDedicatedTasbihPresetId(item) {
+  if (!item || item.id == null) return null;
+  if (String(item.type || "").trim() !== "تسبيحات وتهليلات واستغفار") return null;
+  const presetIds = DEED_TASBIH_PRESETS[Number(item.id)];
+  if (!Array.isArray(presetIds) || presetIds.length !== 1) return null;
+  const pid = presetIds[0];
+  return typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid) ? pid : null;
+}
+
 function createDefaultTasbihState() {
   return {
     presetId: "custom",
@@ -2106,6 +2115,7 @@ export {
   TASBIH_CUSTOM_PRESETS_MAX,
   TASBIH_CUSTOM_STAGES_MAX,
   DEED_TASBIH_PRESETS,
+  getDedicatedTasbihPresetId,
   sanitizeTasbihCustomLabel,
   normalizeTasbihPresetEntry,
   normalizeTasbihPresetProgress,

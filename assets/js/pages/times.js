@@ -61,6 +61,56 @@ import {
 } from "../worship-engine.js";
 
 const FALLBACK_AUTO_SYNC_ALERT_SET = new Set(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
+function getDedicatedTasbihPresetId(item) {
+  if (typeof StateMod.getDedicatedTasbihPresetId === "function") {
+    return StateMod.getDedicatedTasbihPresetId(item);
+  }
+  if (!item || item.id == null) return null;
+  if (String(item.type || "").trim() !== "تسبيحات وتهليلات واستغفار") return null;
+  const map = StateMod.DEED_TASBIH_PRESETS || {};
+  const presets = StateMod.TASBIH_PRESETS || {};
+  const list = map[Number(item.id)];
+  if (!Array.isArray(list) || list.length !== 1) return null;
+  const pid = list[0];
+  return typeof pid === "string" && Object.hasOwn(presets, pid) ? pid : null;
+}
+
+function openTimesDeed(rawItem, { triggerEl = null } = {}) {
+  if (!rawItem) return;
+  const tasbihPresetId = getDedicatedTasbihPresetId(rawItem);
+  const openTasbih = typeof CoreAppMod.openTasbihModal === "function"
+    ? CoreAppMod.openTasbihModal
+    : coreHooks.openTasbihModal;
+  if (tasbihPresetId && typeof openTasbih === "function") {
+    const dateKey = getHijriDateKey(state.hijri);
+    const itemId = "m-" + rawItem.id;
+    const rawSteps = Array.isArray(rawItem.steps) ? rawItem.steps : [];
+    const totalSteps = getAccordionItems(rawSteps, { includeWudu: true, wuduFirst: true }).length;
+    openTasbih({
+      presetId: tasbihPresetId,
+      triggerEl,
+      autoCloseOnComplete: true,
+      onComplete: () => {
+        if (!getItemProgress(dateKey, itemId).done) {
+          const toggleComplete = typeof CoreAppMod.toggleItemCompleteAll === "function"
+            ? CoreAppMod.toggleItemCompleteAll
+            : coreHooks.toggleItemCompleteAll;
+          if (typeof toggleComplete === "function") {
+            toggleComplete(dateKey, itemId, totalSteps);
+          }
+        }
+        const syncViews = typeof CoreAppMod.syncProgressViews === "function"
+          ? CoreAppMod.syncProgressViews
+          : coreHooks.syncProgressViews;
+        if (typeof syncViews === "function") {
+          syncViews(dateKey);
+        }
+      }
+    });
+    return;
+  }
+  openItemModal(rawItem, { dateObj: state.hijri, triggerEl, from: "times" });
+}
 function autoDisableAlertsForOptionalOptions(alertKeys) {
   if (typeof StateMod.autoDisableAlertsForOptionalOptions === "function") {
     return StateMod.autoDisableAlertsForOptionalOptions(alertKeys);
@@ -216,7 +266,7 @@ function mountHeroClock(heroWrap) {
   const openHeroEntry = (entry, triggerEl) => {
     if (!entry || !entry.item) return;
     if (entry.item.rawItem) {
-      openItemModal(entry.item.rawItem, { dateObj: state.hijri, triggerEl, from: "times" });
+      openTimesDeed(entry.item.rawItem, { triggerEl });
     } else {
       openStationModal(entry.item, { dateObj: state.hijri, triggerEl, previewMode: false });
     }
@@ -656,7 +706,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     card.onclick = () => {
       const meta = wrap._meta;
       if (!meta || !meta.st) return;
-      if (meta.st.rawItem) openItemModal(meta.st.rawItem, { dateObj: state.hijri, triggerEl: card, from: "times" });
+      if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card });
       else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
     };
 
@@ -991,7 +1041,7 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
     btn.onclick = e => {
       if (e) e.stopPropagation();
       if (deed.rawItem) {
-        openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: triggerBtn || btn, from: "times" });
+        openTimesDeed(deed.rawItem, { triggerEl: triggerBtn || btn });
       }
     };
     row.appendChild(btn);
@@ -1185,7 +1235,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         btn.appendChild(titleEl);
         btn.appendChild(metaEl);
         btn.onclick = () => {
-          if (deed.rawItem) openItemModal(deed.rawItem, { dateObj: state.hijri, triggerEl: btn, from: "times" });
+          if (deed.rawItem) openTimesDeed(deed.rawItem, { triggerEl: btn });
         };
         frag.appendChild(btn);
       });

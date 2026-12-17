@@ -348,9 +348,11 @@ function syncSearchActTypesSelection(typesOverride = null) {
   }
   if (actsTotal) {
     const isFiltered = activeType !== "all";
+    const typesList = typesOverride || actTypesCache.list || getSearchActTypes();
+    const totalDeeds = typesList[0] && typeof typesList[0].count === "number" ? typesList[0].count : 0;
     const summary = isFiltered
       ? activeType
-      : formatArCount(Math.max(0, (typesOverride || actTypesCache.list || getSearchActTypes()).length - 1), { one: "نوع واحد", two: "نوعان", few: "أنواع", many: "نوعاً", other: "نوع" });
+      : formatArCount(totalDeeds, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
     if (actsTotal.textContent !== summary) actsTotal.textContent = summary;
     actsTotal.classList?.toggle("is-filtered", isFiltered);
   }
@@ -520,7 +522,7 @@ function syncSearchCategoriesSelection(catsOverride = null) {
     } else if (isCatFiltered) {
       summary = activeCat;
     } else {
-      summary = "تصنيفات";
+      summary = "فلترة";
     }
     if (desktopTotal) {
       if (desktopTotal.textContent !== summary) desktopTotal.textContent = summary;
@@ -528,7 +530,7 @@ function syncSearchCategoriesSelection(catsOverride = null) {
     }
     if (catsToggle) {
       catsToggle.classList?.toggle("is-filtered", isFiltered);
-      catsToggle.setAttribute("aria-label", isFiltered ? `تصفية حسب التصنيف: ${summary}` : "تصفية حسب التصنيفات");
+      catsToggle.setAttribute("aria-label", isFiltered ? `فلترة حسب التصنيف: ${summary}` : "فلترة حسب التصنيفات");
     }
   }
 }
