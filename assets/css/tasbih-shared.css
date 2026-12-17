@@ -39,6 +39,9 @@
 .tasbih-stage-pill.done{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
 .tasbih-stage-num{font:700 0.625rem/1.4 var(--f);direction:ltr;unicode-bidi:isolate}
 .tasbih-tap-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 0}
+.tasbih-tap-btn:active{transform:scale(.96);background:color-mix(in srgb,var(--c-primary) 12%,var(--c-sc-low))}
+.tasbih-tap-btn.is-complete:active{background:color-mix(in srgb,var(--c-primary) 18%,var(--c-primary-container))}
+@media (prefers-reduced-motion:reduce){.tasbih-tap-btn,.tasbih-tap-btn:active{transition:none;transform:none}}
 .tasbih-dhikr-label{font:700 1.0625rem/1.529 var(--f);color:var(--c-on-surface);text-align:center;padding:0 4px}
 .tasbih-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none}
 .tasbih-ring-track{fill:none;stroke:var(--c-surface-variant);stroke-width:6}

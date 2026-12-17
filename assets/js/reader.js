@@ -215,7 +215,7 @@ function getItemSteps(it) {
 
 function buildDeedUrl(itemId) {
   const idStr = String(itemId ?? "").trim();
-  const rel = idStr ? `aml.html?id=${encodeURIComponent(idStr)}` : "aml.html";
+  const rel = idStr ? `/aml?id=${encodeURIComponent(idStr)}` : "/aml";
   if (typeof window !== "undefined" && window.location && typeof URL === "function") {
     try {
       return new URL(rel, window.location.href).toString();
@@ -327,7 +327,6 @@ let lastManualScrollTs = 0;
 let pendingReaderScrollState = null;
 let readerProgressRafId = null;
 let readerScrollRafId = null;
-let readerHeaderHeightRafId = null;
 let lastReaderProgressHidden = null;
 let lastReaderProgressPct = -1;
 let lastReaderProgressTextTs = 0;
@@ -792,24 +791,6 @@ function toggleReaderAutoScroll() {
   return startReaderAutoScroll();
 }
 
-function syncReaderHeaderHeight() {
-  readerHeaderHeightRafId = null;
-  const rv = $("#readerView");
-  const hdr = $("#readerHeader");
-  if (!rv || !hdr || rv.hidden) return;
-  const h = Math.ceil(hdr.getBoundingClientRect().height);
-  if (h > 0) rv.style.setProperty("--reader-header-h", `${h}px`);
-}
-
-function scheduleReaderHeaderHeightSync() {
-  if (typeof requestAnimationFrame !== "function") {
-    syncReaderHeaderHeight();
-    return;
-  }
-  if (readerHeaderHeightRafId !== null) return;
-  readerHeaderHeightRafId = requestAnimationFrame(syncReaderHeaderHeight);
-}
-
 function setReaderSiblingsInert(isInert) {
   ["#readerHeader", "#readerScroll", "#readerTasbihFab", "#readerScrollTopBtn"].forEach(sel => {
     const el = $(sel);
@@ -1026,6 +1007,7 @@ function renderSourcesAccordionHtml(merged) {
 }
 
 function renderReaderItemContent(it, detail, dateKey, { preservePosition = false, preserveSourcesOpen = false } = {}) {
+  const hadScrollOffset = !preservePosition && getReaderScrollTop() > 0;
   const merged = detail
     ? { ...it, ...detail, execution_window: it.execution_window || detail.execution_window }
     : it;
@@ -1194,7 +1176,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     return;
   }
 
-  scrollReaderTo(0, "auto");
+  if (hadScrollOffset) scrollReaderTo(0, "auto");
   const scrollTopBtn = getReaderUiEls().scrollTopBtn;
   if (scrollTopBtn) scrollTopBtn.hidden = true;
   resetReaderProgressUI();
@@ -1330,7 +1312,6 @@ async function openItemReader(
 
   rv.inert = false;
   rv.hidden = false;
-  scheduleReaderHeaderHeightSync();
   syncReaderAutoScrollUI();
   if (state.readerKeepAwake) {
     acquireReaderWakeLock();
@@ -1379,7 +1360,7 @@ async function openItemReader(
       <div class="dlg-state" role="alert">
         ${ic("cloud_off", "s20")}
         <p class="dlg-state-text">تعذر تحميل تفاصيل هذا العمل. تحقق من الاتصال بالإنترنت ثم أعد المحاولة.</p>
-        <p class="dlg-state-hint">تلميح: عند عودة الاتصال، يمكنك تحميل حزمة القراءة دون إنترنت من صفحة <a href="settings.html#offlineLibraryCard">«الإعدادات»</a> لقراءة جميع الأعمال في أي وقت.</p>
+        <p class="dlg-state-hint">تلميح: عند عودة الاتصال، يمكنك تحميل حزمة القراءة دون إنترنت من صفحة <a href="/settings#offlineLibraryCard">«الإعدادات»</a> لقراءة جميع الأعمال في أي وقت.</p>
         <button type="button" class="btn tonal sl" id="readerRetryBtn">${ic("refresh", "s18")}إعادة المحاولة</button>
       </div>
     `;
@@ -1417,7 +1398,7 @@ function navigateBackFromStandaloneReader() {
     return;
   }
   if (window.location) {
-    window.location.href = "index.html";
+    window.location.href = "/";
   }
 }
 
@@ -1427,7 +1408,6 @@ function closeReader() {
   stopReaderAutoScroll({ silent: true, reachedEnd: false });
   releaseReaderWakeLock();
   closeAllReaderPanels();
-  readerHeaderHeightRafId = cancelRaf(readerHeaderHeightRafId);
   navigateBackFromStandaloneReader();
 }
 
@@ -1554,7 +1534,6 @@ if ($("#readerNewColForm")) {
 if ($("#readerView") && typeof window !== "undefined") {
   window.addEventListener("resize", () => {
     invalidateReaderScrollMetrics();
-    scheduleReaderHeaderHeightSync();
     scheduleReaderProgressUI();
   }, { passive: true });
 }

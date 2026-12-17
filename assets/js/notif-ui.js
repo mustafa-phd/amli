@@ -479,7 +479,7 @@ if (alertTestNotifBtnEl) {
       tag: "amli-test-notif",
       dir: "rtl",
       lang: "ar",
-      data: { url: "./settings.html#settingsAlertsCard", isPreAlert: true }
+      data: { url: "/settings#settingsAlertsCard", isPreAlert: true }
     });
     if (mode !== "off") {
       if (isAdhanClipMode(mode)) {
@@ -538,7 +538,7 @@ async function handleNotifBtnClick(e) {
     }
     const manageLink = $("#notifManageSettingsLink");
     if (manageLink && typeof manageLink.setAttribute === "function") {
-      manageLink.setAttribute("href", `settings.html?from=${encodeURIComponent(curPage)}#settingsAlertsCard`);
+      manageLink.setAttribute("href", `/settings?from=${encodeURIComponent(curPage)}#settingsAlertsCard`);
     }
     const wasOpen = Boolean($("#notifPopover") && !$("#notifPopover").hidden);
     toggleHeaderPopover("notifPopover", "notifBtn");

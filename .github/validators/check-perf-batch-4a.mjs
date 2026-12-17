@@ -95,7 +95,7 @@ export async function validatePerfBatch4a() {
     "core-app.js bootPage and loadCatalogInBackground must support route-scoped catalogNeeds"
   );
   assert(
-    /async function writeCatalogToIdb\(bundle\)[\s\S]*?calendarSchedule: bundle\.calendarSchedule \|\| \(prev && prev\.calendarSchedule\)[\s\S]*?hijriDayBuckets: bundle\.hijriDayBuckets \|\| \(prev && prev\.hijriDayBuckets\)/.test(catalogStoreJs),
+    /async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/.test(catalogStoreJs),
     "catalog-store.js writeCatalogToIdb must merge partial catalog updates to preserve cached calendarSchedule and hijriDayBuckets"
   );
   assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/.test(timesJs), "times.js must request index+schedule+buckets");

@@ -1012,7 +1012,7 @@ function renderLibraryTab(options = {}) {
           <p>لا توجد أعمال محفوظة في مجموعة «${escapeHtml(selectedCol.name)}» بعد. أضف أعمالاً مباشرةً من القائمة أو تصفح دليل الأعمال.</p>
           <div class="fav-empty-actions">
             <button type="button" class="btn sl" id="libraryEmptyAddDeedsBtn">${ic("add", "s16")}<span>إضافة أعمال</span></button>
-            <a class="btn outlined sl" href="calendar.html">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
+            <a class="btn outlined sl" href="/calendar">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
             ${showAllBtnHtml}
           </div>
         </div>
@@ -1041,7 +1041,7 @@ function renderLibraryTab(options = {}) {
             <div class="fav-empty-actions">
               <button type="button" class="btn sl" id="libraryEmptyAddDeedsBtn">${ic("add", "s16")}<span>إضافة أعمال</span></button>
               <button type="button" class="btn outlined sl" id="libraryEmptyNewColBtn">${ic("add", "s16")}<span>إنشاء مجموعة</span></button>
-              <a class="btn outlined sl" href="calendar.html">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
+              <a class="btn outlined sl" href="/calendar">${ic("search", "s16")}<span>تصفح الأعمال</span></a>
             </div>
           </div>
         `;

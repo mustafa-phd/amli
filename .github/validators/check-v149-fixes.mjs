@@ -42,7 +42,7 @@ export async function validateV149Fixes() {
     popoverLine.includes('id="notifPopover"') &&
     !popoverLine.includes('id="notifEnableBtn"') &&
     !popoverLine.includes("تفعيل الإشعار") &&
-    popoverLine.includes('<div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="settings.html#settingsAlertsCard">') &&
+    popoverLine.includes('<div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">') &&
     popoverLine.includes("<span>إدارة الإشعارات</span>") &&
     popoverLine.includes('id="notifDisableBtn"') &&
     popoverLine.includes("<span>تعطيل الإشعار</span>"),

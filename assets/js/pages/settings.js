@@ -230,10 +230,10 @@ function getKnownDetailBuckets() {
 }
 
 const SETTINGS_RETURN_SECTIONS = Object.freeze({
-  times: Object.freeze({ key: "times", href: "index.html", label: "أوقات" }),
-  calendar: Object.freeze({ key: "calendar", href: "calendar.html", label: "بحث" }),
-  library: Object.freeze({ key: "library", href: "library.html", label: "محفوظاتي" }),
-  tracker: Object.freeze({ key: "tracker", href: "tracker.html", label: "عملي" })
+  times: Object.freeze({ key: "times", href: "/", label: "أوقات" }),
+  calendar: Object.freeze({ key: "calendar", href: "/calendar", label: "بحث" }),
+  library: Object.freeze({ key: "library", href: "/library", label: "محفوظاتي" }),
+  tracker: Object.freeze({ key: "tracker", href: "/tracker", label: "عملي" })
 });
 const SETTINGS_RETURN_STORAGE_KEY = "mafatih_settings_return_from";
 

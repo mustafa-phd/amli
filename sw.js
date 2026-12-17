@@ -1,10 +1,22 @@
-const CACHE_NAME = 'mafatih-m3-v256';
+const CACHE_NAME = 'mafatih-m3-v257';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
 const DETAIL_CACHE_NAME = 'mafatih-details-v22';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
+const openCachePromises = new Map();
+function getCache(name) {
+  let p = openCachePromises.get(name);
+  if (!p) {
+    p = caches.open(name).catch(err => {
+      openCachePromises.delete(name);
+      throw err;
+    });
+    openCachePromises.set(name, p);
+  }
+  return p;
+}
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
@@ -17,10 +29,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=256',
-  './assets/css/base.css?v=256',
-  './assets/css/times.css?v=256',
-  './assets/js/pages/times.js?v=256',
+  './assets/js/theme-boot.js?v=257',
+  './assets/css/base.css?v=257',
+  './assets/css/times.css?v=257',
+  './assets/js/pages/times.js?v=257',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -43,8 +55,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=256',
-  './assets/css/base.css?v=256',
+  './assets/js/theme-boot.js?v=257',
+  './assets/css/base.css?v=257',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -69,6 +81,20 @@ const HTML_PAGES = [
   './settings.html',
   './aml.html'
 ];
+const SELF_ORIGIN = self.location.origin;
+const ROOT_PATH = new URL('./', self.location.href).pathname;
+const MANIFEST_PATH = new URL('./manifest.json', self.location.href).pathname;
+const HTML_PATH_TO_KEY = (() => {
+  const map = new Map([[ROOT_PATH, './index.html']]);
+  for (const rel of HTML_PAGES) {
+    const pagePath = new URL(rel, self.location.href).pathname;
+    const cleanPath = pagePath.replace(/\.html$/, '');
+    map.set(pagePath, rel);
+    map.set(cleanPath, rel);
+    map.set(`${cleanPath}/`, rel);
+  }
+  return map;
+})();
 
 async function sanitizeResponse(res) {
   if (!res || !res.redirected) return res;
@@ -120,7 +146,7 @@ function selectFreshInstallAssets(clientsList) {
 }
 
 async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
-  const immutableCache = await caches.open(STATIC_IMMUTABLE_CACHE);
+  const immutableCache = await getCache(STATIC_IMMUTABLE_CACHE);
   let nextIdx = 0;
 
   async function putPrecachedResponse(targetCache, url, res) {
@@ -182,7 +208,7 @@ self.addEventListener('install', e => {
       } catch {}
       urlsToPrecache = selectFreshInstallAssets(clientsList);
     }
-    const c = await caches.open(CACHE_NAME);
+    const c = await getCache(CACHE_NAME);
     await precacheAssets(c, urlsToPrecache, { isUpgrade });
   })());
   self.skipWaiting();
@@ -200,33 +226,56 @@ self.addEventListener('activate', e => {
           k !== ALERT_SCHEDULE_CACHE &&
           k !== AUDIO_CACHE_NAME
         )
-        .map(k => caches.delete(k))
+        .map(k => {
+          openCachePromises.delete(k);
+          return caches.delete(k);
+        })
     );
+    if (
+      self.registration &&
+      self.registration.navigationPreload &&
+      typeof self.registration.navigationPreload.enable === 'function'
+    ) {
+      try {
+        await self.registration.navigationPreload.enable();
+      } catch {}
+    }
     await self.clients.claim();
   })());
 });
 
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
-  const url = new URL(e.request.url);
+  const reqUrl = e.request.url;
+  if (!reqUrl.startsWith(SELF_ORIGIN)) return;
 
-  if (url.origin !== self.location.origin) return;
+  const isAudioPath = reqUrl.includes('/assets/audio/');
+  const isStaticPath =
+    !isAudioPath && (
+      reqUrl.includes('/assets/css/') ||
+      reqUrl.includes('/assets/js/') ||
+      reqUrl.includes('/assets/fonts/') ||
+      reqUrl.includes('/assets/icons/')
+    );
+
+  const url = new URL(reqUrl);
+  if (url.origin !== SELF_ORIGIN) return;
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
 
   const offlineResponse = () => new Response('', { status: 503, statusText: 'Offline' });
 
-  if (url.pathname.includes('/assets/audio/')) {
+  if (isAudioPath && url.pathname.includes('/assets/audio/')) {
     e.respondWith(
-      caches.open(AUDIO_CACHE_NAME).then(cache =>
-        cache.match(e.request.url).then(cached => cached || fetch(e.request).catch(offlineResponse))
+      getCache(AUDIO_CACHE_NAME).then(cache =>
+        cache.match(reqUrl).then(cached => cached || fetch(e.request).catch(offlineResponse))
       )
     );
     return;
   }
 
   const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
-  const isDataRequest = url.pathname.includes('/data/');
-  const isDetailRequest = url.pathname.includes('/data/details/') || url.pathname.includes('/data/citations/');
+  const isDataRequest = !isStaticPath && url.pathname.includes('/data/');
+  const isDetailRequest = isDataRequest && (url.pathname.includes('/data/details/') || url.pathname.includes('/data/citations/'));
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
 
   const scheduleCachePut = (cacheOrPromise, key, response) => {
@@ -248,10 +297,10 @@ self.addEventListener('fetch', e => {
 
   const networkFirstWithCache = (cacheName = targetCacheName) =>
     fetch(e.request)
-      .then(res => cacheResponseIfOk(res, caches.open(cacheName), e.request.url))
+      .then(res => cacheResponseIfOk(res, getCache(cacheName), reqUrl))
       .catch(() =>
-        caches.open(cacheName).then(c =>
-          c.match(e.request.url).then(hit => hit || c.match(e.request.url, { ignoreSearch: true }))
+        getCache(cacheName).then(c =>
+          c.match(reqUrl).then(hit => hit || c.match(reqUrl, { ignoreSearch: true }))
         ).then(cached => (cached ? sanitizeResponse(cached) : offlineResponse()))
       );
 
@@ -268,7 +317,7 @@ self.addEventListener('fetch', e => {
     }
 
     e.respondWith(
-      caches.open(targetCacheName).then(cache =>
+      getCache(targetCacheName).then(cache =>
         cache.match(e.request).then(async cached => {
           if (cached) return sanitizeResponse(cached);
           return fetch(e.request)
@@ -280,27 +329,16 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  const rootPath = new URL('./', self.location.href).pathname;
-  const resolveHtmlCacheKey = pathname => {
-    if (pathname === rootPath) return './index.html';
-    for (const rel of HTML_PAGES) {
-      const pagePath = new URL(rel, self.location.href).pathname;
-      const cleanPath = pagePath.replace(/\.html$/, '');
-      if (pathname === pagePath || pathname === cleanPath || pathname === `${cleanPath}/`) {
-        return rel;
-      }
-    }
-    return null;
-  };
-  const matchedHtmlKey = resolveHtmlCacheKey(url.pathname);
-  const isNavDoc = e.request.mode === 'navigate' || Boolean(matchedHtmlKey);
-  const isManifest = url.pathname === new URL('./manifest.json', self.location.href).pathname;
-  const isStaticAsset =
+  const isStaticAsset = isStaticPath && (
     url.pathname.includes('/assets/css/') ||
     url.pathname.includes('/assets/js/') ||
     url.pathname.includes('/assets/fonts/') ||
-    url.pathname.includes('/assets/icons/');
-  const isImmutableAsset = isImmutableStaticAsset(url.pathname);
+    url.pathname.includes('/assets/icons/')
+  );
+  const matchedHtmlKey = isStaticAsset ? null : (HTML_PATH_TO_KEY.get(url.pathname) || null);
+  const isNavDoc = !isStaticAsset && (e.request.mode === 'navigate' || Boolean(matchedHtmlKey));
+  const isManifest = !isStaticAsset && !isNavDoc && url.pathname === MANIFEST_PATH;
+  const isImmutableAsset = isStaticAsset && isImmutableStaticAsset(url.pathname);
   const staticCacheName = isImmutableAsset ? STATIC_IMMUTABLE_CACHE : CACHE_NAME;
   const cacheKey = matchedHtmlKey || (e.request.mode === 'navigate' ? './index.html' : e.request);
 
@@ -321,7 +359,7 @@ self.addEventListener('fetch', e => {
         fetch(e.request, { cache: 'no-cache' })
           .then(res => (res && res.ok ? sanitizeResponse(res) : res))
           .catch(() =>
-            caches.open(staticCacheName)
+            getCache(staticCacheName)
               .then(cache => cache.match(cacheKey))
               .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()))
           )
@@ -330,7 +368,7 @@ self.addEventListener('fetch', e => {
     }
 
     e.respondWith(
-      caches.open(staticCacheName).then(cache =>
+      getCache(staticCacheName).then(cache =>
         cache.match(cacheKey).then(async cached => {
           if (cached) {
             return cached.redirected ? sanitizeResponse(cached) : cached;
@@ -355,13 +393,15 @@ self.addEventListener('fetch', e => {
     return;
   }
 
-  const navCachePromise = caches.open(CACHE_NAME);
-  const networkPromise = fetch(e.request, isNavDoc ? { cache: 'no-cache' } : undefined)
-    .then(res => cacheResponseIfOk(res, navCachePromise, cacheKey));
+  const navCachePromise = getCache(CACHE_NAME);
 
   if (isNavDoc) {
+    const navNetworkPromise = Promise.resolve(e.preloadResponse)
+      .then(preloaded => preloaded || fetch(e.request, { cache: 'no-cache' }))
+      .catch(() => fetch(e.request, { cache: 'no-cache' }))
+      .then(res => cacheResponseIfOk(res, navCachePromise, cacheKey));
     e.respondWith(
-      networkPromise.catch(() =>
+      navNetworkPromise.catch(() =>
         navCachePromise.then(cache =>
           cache.match(cacheKey)
             .then(fallback => fallback || cache.match(matchedHtmlKey || './index.html'))
@@ -372,6 +412,9 @@ self.addEventListener('fetch', e => {
     );
     return;
   }
+
+  const networkPromise = fetch(e.request)
+    .then(res => cacheResponseIfOk(res, navCachePromise, cacheKey));
 
   e.respondWith(
     navCachePromise.then(cache =>
@@ -389,7 +432,7 @@ self.addEventListener('fetch', e => {
 
 async function readAlertCacheJson(relKey) {
   try {
-    const cache = await caches.open(ALERT_SCHEDULE_CACHE);
+    const cache = await getCache(ALERT_SCHEDULE_CACHE);
     const url = new URL(relKey, self.location.href).href;
     const res = await cache.match(url);
     if (!res) return null;
@@ -401,7 +444,7 @@ async function readAlertCacheJson(relKey) {
 
 async function writeAlertCacheJson(relKey, value) {
   try {
-    const cache = await caches.open(ALERT_SCHEDULE_CACHE);
+    const cache = await getCache(ALERT_SCHEDULE_CACHE);
     const url = new URL(relKey, self.location.href).href;
     await cache.put(
       url,
@@ -468,7 +511,7 @@ function resolveAlertClickUrl(stationId, isPreAlert) {
   const isAdhanStation = Boolean(stationId && !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(stationId));
   return {
     isAdhanStation,
-    url: isAdhanStation ? `./index.html?playAdhan=${encodeURIComponent(stationId)}` : './index.html'
+    url: isAdhanStation ? `/?playAdhan=${encodeURIComponent(stationId)}` : '/'
   };
 }
 
