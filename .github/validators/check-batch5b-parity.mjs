@@ -105,10 +105,10 @@ export async function validateBatch5bParity() {
   );
   assert(
     readerJs.includes("stripArabicTashkeel") &&
-    readerJs.includes("readerCopyBtn") &&
+    !readerJs.includes("readerCopyBtn") &&
     readerJs.includes("updateReaderProgressUI") &&
     readerJs.includes("scaleX("),
-    "reader.js must implement tashkeel stripping, copy button, and scaleX progress bar"
+    "reader.js must implement tashkeel stripping and scaleX progress bar while removing #readerCopyBtn"
   );
   assert(
     amlCss.includes(".reader-progress-fill") &&

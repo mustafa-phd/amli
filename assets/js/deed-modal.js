@@ -176,18 +176,22 @@ function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts =
   }).join("") + `</div>`;
 }
 
-function buildModalProgressBarHtml(progress, totalSteps) {
+function buildModalProgressBarHtml(progress, totalSteps, opts = {}) {
+  const showCompleteBtn = opts.showCompleteBtn !== false;
   const checkedCount = progress.done ? totalSteps : progress.steps.length;
+  const completeBtnHtml = showCompleteBtn
+    ? `<button type="button" class="btn dlg-complete-btn sl" id="dlgCompleteAllBtn" aria-pressed="${progress.done}">
+        ${ic(progress.done ? "check_circle-fill" : "check_circle", "s16")}
+        <span id="dlgCompleteAllLabel" class="dlg-complete-label">${progress.done ? "تم الإكمال" : "إكمال العمل"}</span>
+      </button>`
+    : "";
   return `
     <div class="dlg-prog-bar">
       <div class="dlg-prog-meta">
         <span>تقدم الخطوات:</span>
         <strong id="dlgProgText" class="dlg-prog-text">${checkedCount}/${totalSteps}</strong>
       </div>
-      <button type="button" class="btn dlg-complete-btn sl" id="dlgCompleteAllBtn" aria-pressed="${progress.done}">
-        ${ic(progress.done ? "check_circle-fill" : "check_circle", "s16")}
-        <span id="dlgCompleteAllLabel" class="dlg-complete-label">${progress.done ? "تم الإكمال" : "إكمال العمل"}</span>
-      </button>
+      ${completeBtnHtml}
     </div>
   `;
 }

@@ -55,6 +55,7 @@ import { validateHighContrastBorders } from "./check-high-contrast-borders.mjs";
 import { validatePerfV244 } from "./check-perf-v244.mjs";
 import { validateWcagA11yV245 } from "./check-wcag-a11y-v245.mjs";
 import { validateAmlLayoutSepia } from "./check-aml-layout-sepia.mjs";
+import { validateV277Ux } from "./check-v277-ux.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -111,7 +112,8 @@ const VALIDATORS = [
   { id: "high-contrast-borders", fn: validateHighContrastBorders },
   { id: "perf-v244", fn: validatePerfV244 },
   { id: "wcag-a11y-v245", fn: validateWcagA11yV245 },
-  { id: "aml-layout-sepia", fn: validateAmlLayoutSepia }
+  { id: "aml-layout-sepia", fn: validateAmlLayoutSepia },
+  { id: "v277-ux", fn: validateV277Ux }
 ];
 
 function parseOnlyArg(argv) {

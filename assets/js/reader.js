@@ -39,6 +39,7 @@ function syncDisclosureTrigger(el, options = {}) {
 }
 import {
   $,
+  $$,
   coreHooks,
   lazyHooks,
   sharedRefs,
@@ -65,23 +66,18 @@ const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
 const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
 const toggleItemCompleteAll = (...args) => coreHooks.toggleItemCompleteAll(...args);
 const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
-const syncModalProgressUI = (...args) => coreHooks.syncModalProgressUI(...args);
 const isStructuralNote = (...args) => coreHooks.isStructuralNote(...args);
 const isReferenceNote = (...args) => coreHooks.isReferenceNote(...args);
 const isPendingTextPractice = (...args) => coreHooks.isPendingTextPractice(...args);
 const getCanonicalShelf = (...args) => coreHooks.getCanonicalShelf(...args);
 const hasArabicText = (...args) => coreHooks.hasArabicText(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const shouldIncludeWuduForItem = (...args) => coreHooks.shouldIncludeWuduForItem(...args);
 const getAccordionItems = (...args) => coreHooks.getAccordionItems(...args);
 const buildAccordionHtml = (...args) => coreHooks.buildAccordionHtml(...args);
 const buildModalProgressBarHtml = (...args) => coreHooks.buildModalProgressBarHtml(...args);
-const bindModalChecklistHandlers = (...args) => coreHooks.bindModalChecklistHandlers(...args);
 const cancelModalRequest = (...args) => coreHooks.cancelModalRequest(...args);
 const fetchItemDetail = (...args) => coreHooks.fetchItemDetail(...args);
 const renderProvenanceHtml = (...args) => coreHooks.renderProvenanceHtml(...args);
-const renderOptionalWuduHtml = (...args) => coreHooks.renderOptionalWuduHtml(...args);
-const bindOptionalWuduHandlers = (...args) => coreHooks.bindOptionalWuduHandlers(...args);
 const isItemInAnyCollection = (...args) => coreHooks.isItemInAnyCollection(...args);
 const hasCustomCollections = () => (typeof coreHooks.hasCustomCollections === "function"
   ? coreHooks.hasCustomCollections()
@@ -231,6 +227,16 @@ function buildDeedUrl(itemId) {
   return rel;
 }
 
+function isOpenedFromTimesPage() {
+  if (typeof window === "undefined" || !window.location) return false;
+  try {
+    const params = new URLSearchParams(window.location.search || "");
+    return params.get("from") === "times";
+  } catch {
+    return false;
+  }
+}
+
 function getReaderScrollTop() {
   if (typeof window !== "undefined") {
     if (typeof window.scrollY === "number") return window.scrollY;
@@ -277,7 +283,7 @@ function scrollReaderTo(top, behavior = "auto") {
   }
 }
 
-function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done: false, steps: [] } } = {}) {
+function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done: false, steps: [] }, allowComplete = false } = {}) {
   const sidecarEw = (state.timingWindows && item && item.id != null)
     ? state.timingWindows[String(item.id)]
     : null;
@@ -300,7 +306,7 @@ function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done
   const mainText = getNonGenericMain(item);
   const facetLabel = mainText && mainText !== shelfLabel ? `${shelfLabel} — ${mainText}` : shelfLabel;
   const done = Boolean(progress && progress.done);
-  const headEndHtml = nonActionable
+  const headEndHtml = (nonActionable || !allowComplete)
     ? `<span class="timing-pill">${escapeHtml(recLabel)}</span>`
     : `<button type="button" class="reader-complete-btn sl${done ? " is-done" : ""}" id="readerCompleteBtn" aria-pressed="${String(done)}">
         ${ic(done ? "check_circle-fill" : "check_circle", "s18")}
@@ -322,6 +328,47 @@ function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done
       ` : ""}
     </section>
   `;
+}
+
+const readerPrepCheckedSteps = new Set();
+
+function syncReaderGuideChecklistUI(container, totalSteps) {
+  if (!container) return;
+  const progText = $(".dlg-prog-text", container);
+  if (progText) progText.textContent = `${readerPrepCheckedSteps.size}/${totalSteps}`;
+  $$(".acc-item[data-step-index]", container).forEach(item => {
+    const idx = parseInt(item.dataset.stepIndex, 10);
+    const checked = readerPrepCheckedSteps.has(idx);
+    item.classList.toggle("step-done", checked);
+    const chk = $(".acc-check", item);
+    if (chk) {
+      chk.setAttribute("aria-checked", String(checked));
+      const box = $(".step-box", chk);
+      if (box) box.innerHTML = checked ? ic("check", "s16") : "";
+    }
+  });
+}
+
+function bindReaderGuideChecklistHandlers(container, totalSteps) {
+  if (!container) return;
+  $$(".acc-toggle", container).forEach(btn => {
+    btn.onclick = () => {
+      const item = btn.closest(".acc-item");
+      const isOpen = item.classList.toggle("open");
+      btn.setAttribute("aria-expanded", String(isOpen));
+    };
+  });
+  $$(".acc-check", container).forEach(btn => {
+    btn.disabled = false;
+    btn.removeAttribute("aria-disabled");
+    btn.onclick = () => {
+      const stepIndex = parseInt(btn.dataset.stepIndex, 10);
+      if (Number.isNaN(stepIndex)) return;
+      if (readerPrepCheckedSteps.has(stepIndex)) readerPrepCheckedSteps.delete(stepIndex);
+      else readerPrepCheckedSteps.add(stepIndex);
+      syncReaderGuideChecklistUI(container, totalSteps);
+    };
+  });
 }
 
 let readerSheetTriggerEl = null;
@@ -628,10 +675,6 @@ function copyUrlWithFeedback(url) {
   return copyWithFeedback(url, "تم نسخ رابط العمل إلى الحافظة", "تعذر نسخ رابط العمل");
 }
 
-function copyTextWithFeedback(text) {
-  return copyWithFeedback(text, "تم نسخ النص إلى الحافظة", "تعذر نسخ النص");
-}
-
 let readerWakeLockSentinel = null;
 let readerWakeLockRequestId = 0;
 let readerAutoScrollRunning = false;
@@ -935,7 +978,7 @@ function flushPendingReadingProgress() {
 function hideResumeChip(fallbackTargets = null) {
   const chip = getReaderUiEls().resumeChip;
   if (!chip || chip.hidden) return;
-  const targets = fallbackTargets || [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")];
+  const targets = fallbackTargets || [$("#readerCompleteBtn"), $("#readerBackBtn"), $("#readerView")];
   hideAndMoveFocus(chip, targets, { preventScroll: true });
 }
 
@@ -1006,6 +1049,7 @@ function renderSourcesAccordionHtml(merged) {
 
 function renderReaderItemContent(it, detail, dateKey, { preservePosition = false, preserveSourcesOpen = false } = {}) {
   const hadScrollOffset = !preservePosition && getReaderScrollTop() > 0;
+  if (!preservePosition) readerPrepCheckedSteps.clear();
   const merged = detail
     ? { ...it, ...detail, execution_window: it.execution_window || detail.execution_window }
     : it;
@@ -1013,11 +1057,11 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const desc = normalizeUiDigits(getItemDesc(merged));
   const nonActionable = isNonActionable(merged);
   const steps = nonActionable ? [] : getItemSteps(merged);
-  const includeWudu = !nonActionable && shouldIncludeWuduForItem(merged);
-  const rawPrepItems = nonActionable ? [] : getAccordionItems(steps, { includeWudu });
+  const rawPrepItems = nonActionable ? [] : getAccordionItems(steps, { includeWudu: true, wuduFirst: true });
   const totalSteps = rawPrepItems.length;
+  const allowComplete = isOpenedFromTimesPage();
   const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
-  const timingHtml = renderTimingSummaryHtml(merged, { nonActionable, progress });
+  const timingHtml = renderTimingSummaryHtml(merged, { nonActionable, progress, allowComplete });
   const arabicText = hasArabicText(merged) ? merged.arabic_text.trim() : "";
   const displayedArabic = getDisplayedReaderArabic(merged);
   const afterZiyarahText = getDisplayedAfterZiyarah(merged);
@@ -1026,14 +1070,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     : "";
 
   const textBlock = arabicText
-    ? `<div class="reader-arabic-wrap">
-        <div class="reader-arabic-actions">
-          <button type="button" class="btn tonal sl reader-copy-btn" id="readerCopyBtn" aria-label="نسخ النص العربي">
-            ${ic("content_copy", "s18")}<span>نسخ النص</span>
-          </button>
-        </div>
-        <div class="arabic-box" id="readerArabicBox">${renderReaderArabicSegmentsHtml(displayedArabic)}</div>
-      </div>`
+    ? `<div class="arabic-box" id="readerArabicBox">${renderReaderArabicSegmentsHtml(displayedArabic)}</div>`
     : (nonActionable
       ? ""
       : `<div class="pending-text-notice" role="status">${ic("menu_book", "s18")}<span>النص العربي الكامل لهذا العمل قيد التحقيق والإضافة من المصادر المعتمدة، ولم يُدرج بعد.</span></div>`);
@@ -1054,15 +1091,6 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       ${afterZiyarahHtml}
       ${sourcesAccordionHtml}
     `;
-    const copyBtn = bodyEl.querySelector("#readerCopyBtn");
-    if (copyBtn) {
-      copyBtn.onclick = async () => {
-        const activeItem = state.activeReader && state.activeReader.item;
-        const textToCopy = getDisplayedReaderArabic(activeItem || merged);
-        if (!textToCopy) return;
-        await copyTextWithFeedback(textToCopy);
-      };
-    }
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
       const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
@@ -1119,7 +1147,6 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       completeBtn.onclick = () => {
         const res = toggleItemCompleteAll(dateKey, itemId, totalSteps);
         syncReaderCompleteButton(res);
-        syncModalProgressUI(res, totalSteps, $("#readerGuideBody"));
         syncProgressViews(dateKey);
         const msg = res.done ? `تم إتمام «${it.title}»` : `تم إلغاء إتمام «${it.title}»`;
         toast(msg);
@@ -1131,7 +1158,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const guideBtn = $("#readerGuideBtn");
   const guideTitle = $("#readerGuideTitle");
   const guideBody = $("#readerGuideBody");
-  const guideIcon = includeWudu ? "water_drop" : "menu_book";
+  const guideIcon = "water_drop";
   const guideLabel = "إرشادات التحضير والأداء";
   if (guideBtn) {
     guideBtn.hidden = nonActionable;
@@ -1146,14 +1173,12 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     if (nonActionable) {
       guideBody.innerHTML = "";
     } else {
-      const optionalWuduHtml = includeWudu ? "" : renderOptionalWuduHtml("readerOptWuduPanel");
+      const guideProgress = { done: false, steps: Array.from(readerPrepCheckedSteps).sort((a, b) => a - b) };
       guideBody.innerHTML = `
-        ${buildModalProgressBarHtml(progress, totalSteps)}
-        ${buildAccordionHtml(steps, progress, { includeWudu, defaultOpenFirst: true })}
-        ${optionalWuduHtml}
+        ${buildModalProgressBarHtml(guideProgress, totalSteps, { showCompleteBtn: false })}
+        ${buildAccordionHtml(steps, guideProgress, { includeWudu: true, wuduFirst: true, defaultOpenFirst: true })}
       `;
-      bindModalChecklistHandlers(guideBody, readerCtx);
-      bindOptionalWuduHandlers(guideBody);
+      bindReaderGuideChecklistHandlers(guideBody, totalSteps);
     }
   }
 
@@ -1185,10 +1210,6 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
     const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(active.dateKey, active.itemId);
     syncReaderCompleteButton(progress);
     syncReaderSaveButton(item);
-    if (!nonActionable) {
-      const guideBody = $("#readerGuideBody");
-      if (guideBody) syncModalProgressUI(progress, active.totalSteps, guideBody);
-    }
     const colSheet = $("#readerCollectionSheet");
     if (colSheet && !colSheet.hidden) renderReaderCollectionSheetList();
     return true;
@@ -1223,7 +1244,6 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
       getFocusKey,
       resolveTarget,
       getFallbackTarget: container => (
-        container?.querySelector?.("#readerCopyBtn") ||
         container?.querySelector?.("#readerCompleteBtn") ||
         container?.querySelector?.("#readerSourcesAccordion > summary") ||
         null
@@ -1302,7 +1322,7 @@ async function openItemReader(
   const desc = normalizeUiDigits(getItemDesc(it));
   const nonActionable = isNonActionable(it);
   const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, "m-" + it.id);
-  const timingHtml = renderTimingSummaryHtml(it, { nonActionable, progress });
+  const timingHtml = renderTimingSummaryHtml(it, { nonActionable, progress, allowComplete: isOpenedFromTimesPage() });
   $("#readerBody").innerHTML = `
     ${desc ? `<p class="dlg-desc">${desc}</p>` : ""}
     ${timingHtml}
@@ -1409,7 +1429,7 @@ function flushReaderScrollFrame() {
     const scrollTopBtn = getReaderUiEls().scrollTopBtn;
     if (scrollTopBtn && scrollTopBtn.hidden !== shouldHideTopBtn) {
       if (shouldHideTopBtn) {
-        hideAndMoveFocus(scrollTopBtn, [$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")], { preventScroll: true });
+        hideAndMoveFocus(scrollTopBtn, [$("#readerCompleteBtn"), $("#readerBackBtn"), $("#readerView")], { preventScroll: true });
       } else {
         scrollTopBtn.hidden = false;
       }
@@ -1470,7 +1490,7 @@ bindClick("#readerSaveBtn", () => handleReaderSaveClick());
 bindClick("#readerShareBtn", () => shareActiveItem());
 bindClick("#readerGuideBtn", () => openReaderGuideSheet());
 bindClick("#readerAutoScrollBtn", () => toggleReaderAutoScroll());
-bindClick("#readerResumeDismissBtn", () => hideResumeChip([$("#readerCopyBtn"), $("#readerBackBtn"), $("#readerView")]));
+bindClick("#readerResumeDismissBtn", () => hideResumeChip([$("#readerCompleteBtn"), $("#readerBackBtn"), $("#readerView")]));
 bindClick("#readerGuideCloseBtn", () => closeReaderGuideSheet(true));
 bindClick("#readerGuideScrim", () => closeReaderGuideSheet(true));
 bindClick("#readerCollectionCloseBtn", () => closeReaderCollectionSheet(true));
