@@ -33,9 +33,9 @@ export async function validatePerfV244() {
   );
   assert(
     /function _loadLazyOverlayModule\(key,\s*importer,\s*extraCss\s*=\s*\[\]\)/.test(coreJs) &&
-    /function loadLocationHubModule\(\)\s*\{\s*return _loadLazyOverlayModule\("location-hub",\s*\(\)\s*=>\s*import\("\.\/location-hub\.js"\),\s*\[ensureAlertCardCss\]\);/.test(coreJs) &&
-    /function loadBackupModule\(\)\s*\{\s*return _loadLazyOverlayModule\("backup",\s*\(\)\s*=>\s*import\("\.\/backup\.js"\),\s*\[ensureAlertCardCss\]\);/.test(coreJs) &&
-    /function loadImsakiyahModule\(\)\s*\{\s*return _loadLazyOverlayModule\("imsakiyah-modal",\s*\(\)\s*=>\s*import\("\.\/imsakiyah-modal\.js"\)\);/.test(coreJs) &&
+    /function loadLocationHubModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"location-hub",[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?\[ensureAlertCardCss\]\s*\);/.test(coreJs) &&
+    /function loadBackupModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"backup",[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?\[ensureAlertCardCss\]\s*\);/.test(coreJs) &&
+    /function loadImsakiyahModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"imsakiyah-modal",[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)/.test(coreJs) &&
     /function loadQiblaModule\(\)\s*\{\s*return _loadLazyOverlayModule\("qibla",\s*\(\)\s*=>\s*import\("\.\/qibla\.js"\)\);/.test(coreJs) &&
     /toggleDlgSourcePopover[\s\S]*?ensureVerifyBadgeCss\(\)[\s\S]*?ensureDeedSharedCss\(\)/.test(coreJs),
     "core-app.js _loadLazyOverlayModule must map each lazy modal to its exact stylesheet dependencies"

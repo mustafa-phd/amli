@@ -1,6 +1,6 @@
 // Lazy ES module: tasbih-modal
 import { insertBeforeAnchorOrBody, scheduleElementFocus } from "./shared-shell.js";
-import * as StateMod from "./state.js";
+import * as TasbihStateMod from "./tasbih-state.js";
 import {
   $,
   $$,
@@ -9,6 +9,10 @@ import {
   state,
   ic,
   announceStatus,
+  isSafeObjectKey,
+  formatArCount
+} from "./state.js";
+import {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   TASBIH_CUSTOM_PRESETS_MAX,
@@ -17,19 +21,18 @@ import {
   normalizeTasbihPresetProgress,
   getTasbihStageInfo,
   readTasbihStateFromStorage,
+  ensureTasbihStateLoaded,
   markTasbihDirtyFields,
   saveTasbihState,
   scheduleTasbihStateSave,
   flushTasbihStateSave,
   vibrateTasbih,
   playTasbihSound,
-  setTasbihFullAreaTap,
-  isSafeObjectKey,
-  formatArCount
-} from "./state.js";
+  setTasbihFullAreaTap
+} from "./tasbih-state.js";
 
-const TASBIH_CUSTOM_STAGES_MAX = typeof StateMod.TASBIH_CUSTOM_STAGES_MAX === "number"
-  ? StateMod.TASBIH_CUSTOM_STAGES_MAX
+const TASBIH_CUSTOM_STAGES_MAX = typeof TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX === "number"
+  ? TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX
   : 10;
 
 const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
@@ -1220,6 +1223,7 @@ let tasbihTriggerEl = null;
 let cancelTasbihModalFocus = null;
 
 function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplete = false, forceReset = false, onComplete = null } = {}) {
+  ensureTasbihStateLoaded();
   closeHeaderPopovers();
   dismissToast();
   clearTasbihAutoClose();

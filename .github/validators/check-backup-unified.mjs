@@ -11,13 +11,15 @@ import {
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
   CALC_SETTINGS_KEY,
-  hydrateSavedLocationState,
-  getQadaTotalCount,
+  hydrateSavedLocationState
+} from "../../assets/js/state.js";
+import { getQadaTotalCount } from "../../assets/js/qada-state.js";
+import {
   readTasbihStateFromStorage,
   loadTasbihState,
   getTasbihStageInfo,
   buildTasbihLaunchButtonsHtml
-} from "../../assets/js/state.js";
+} from "../../assets/js/tasbih-state.js";
 import { readCalcSettings } from "../../assets/js/core-app.js";
 import {
   BACKUP_ALLOWED_KEYS,

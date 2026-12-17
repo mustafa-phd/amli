@@ -7,11 +7,11 @@ import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
-import { state, TASBIH_STATE_KEY, TASBIH_PRESETS, normalizeTasbihState, getTasbihStageInfo } from "../../assets/js/state.js";
+import { state, TASBIH_STATE_KEY } from "../../assets/js/state.js";
+import { TASBIH_PRESETS, normalizeTasbihState, getTasbihStageInfo, setTasbihFullAreaTap } from "../../assets/js/tasbih-state.js";
 import { normalizeCalcSettings } from "../../assets/js/sunset-boundary.js";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import "../../assets/js/core-app.js";
-import { setTasbihFullAreaTap } from "../../assets/js/tracker-tasbih.js";
 import {
   saveTasbihCustomPreset,
   updateTasbihCustomPreset,

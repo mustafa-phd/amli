@@ -5,6 +5,8 @@ import {
   state,
   MAFATIH_MANIFEST_HASHES_KEY,
   MAFATIH_CATALOG_IDB_WARM_KEY as STATE_CATALOG_IDB_WARM_KEY,
+  MAFATIH_CATALOG_IDB_WARM_HOME_KEY as STATE_CATALOG_IDB_WARM_HOME_KEY,
+  MAFATIH_CATALOG_IDB_WARM_FULL_KEY as STATE_CATALOG_IDB_WARM_FULL_KEY,
   MAFATIH_DETAIL_IDB_WARM_KEY as STATE_DETAIL_IDB_WARM_KEY,
   readLocalStorageJson,
   writeLocalStorageJson,
@@ -25,6 +27,8 @@ const MAFATIH_IDB_SCHEMA_VERSION = 1;
 const MAFATIH_IDB_CHUNKED_SCHEMA_VERSION = 2;
 const MAFATIH_IDB_ITEMS_CHUNK_SIZE = 100;
 const MAFATIH_CATALOG_IDB_WARM_KEY = typeof STATE_CATALOG_IDB_WARM_KEY !== "undefined" ? STATE_CATALOG_IDB_WARM_KEY : "mafatih_catalog_idb_warm_v1";
+const MAFATIH_CATALOG_IDB_WARM_HOME_KEY = typeof STATE_CATALOG_IDB_WARM_HOME_KEY !== "undefined" ? STATE_CATALOG_IDB_WARM_HOME_KEY : "mafatih_catalog_idb_warm_home_v1";
+const MAFATIH_CATALOG_IDB_WARM_FULL_KEY = typeof STATE_CATALOG_IDB_WARM_FULL_KEY !== "undefined" ? STATE_CATALOG_IDB_WARM_FULL_KEY : "mafatih_catalog_idb_warm_full_v1";
 const MAFATIH_DETAIL_IDB_WARM_KEY = typeof STATE_DETAIL_IDB_WARM_KEY !== "undefined" ? STATE_DETAIL_IDB_WARM_KEY : "mafatih_detail_idb_warm_v1";
 let libraryDbPromise = null;
 
@@ -348,7 +352,14 @@ async function writeCatalogToIdb(bundle) {
 
   await yieldToIdleSlice();
   const committed = await putCatalogEntryTx(db, [[keys.meta, metaPayload]], staleKeys);
-  if (committed) markIdbWarm(MAFATIH_CATALOG_IDB_WARM_KEY);
+  if (committed) {
+    markIdbWarm(MAFATIH_CATALOG_IDB_WARM_KEY);
+    if (scope === "home" && metaPayload.hasSchedule && metaPayload.hasBuckets) {
+      markIdbWarm(MAFATIH_CATALOG_IDB_WARM_HOME_KEY);
+    } else if (scope === "full") {
+      markIdbWarm(MAFATIH_CATALOG_IDB_WARM_FULL_KEY);
+    }
+  }
   return committed;
 }
 
@@ -473,7 +484,12 @@ function hydrateCatalogState(bundle) {
   const validTiming = isPlainRecord(bundle.timingWindows) ? bundle.timingWindows : null;
   state.timingWindows = validTiming;
   state.data = mergeTimingWindows(Array.isArray(bundle.data) ? bundle.data : [], validTiming);
-  coreHooks.precomputeNormFields?.(state.data);
+  const isTimesPage = typeof coreHooks.getCurrentPageId === "function"
+    ? coreHooks.getCurrentPageId() === "times"
+    : bundle.catalogScope === "home";
+  if (!isTimesPage) {
+    coreHooks.precomputeNormFields?.(state.data);
+  }
   state.dataById = new Map(state.data.map(it => [it.id, it]));
   state.dailyItems = state.data.filter(it => {
     const rec = it && (it.recurrence || (it.execution_window && it.execution_window.recurrence));
@@ -822,14 +838,28 @@ function loadCatalogInBackground(catalogNeeds) {
         : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null }),
       needs.buckets
         ? loadHijriDayBuckets({ withMeta: true })
-        : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null })
-    ]).then(([indexRes, scheduleRes, bucketsRes]) => {
+        : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null }),
+      loadCatalogManifest().catch(() => null)
+    ]).then(([indexRes, scheduleRes, bucketsRes, manifest]) => {
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
       const scheduleMeta = normalizeScheduleMeta(scheduleRes);
       const bucketsMeta = normalizeScheduleMeta(bucketsRes);
       const data = Array.isArray(indexMeta.data) ? indexMeta.data : [];
       const calendarSchedule = isPlainRecord(scheduleMeta.data) ? scheduleMeta.data : null;
       const hijriDayBuckets = isPlainRecord(bucketsMeta.data) ? bucketsMeta.data : null;
+      const manifestHashes = {};
+      if (manifest) {
+        state.catalogManifest = manifest;
+        const hIndex = needs.index && data.length > 0 ? getManifestFileHash(manifest, indexFilename) : null;
+        const hSchedule = needs.schedule && calendarSchedule ? getManifestFileHash(manifest, "calendar_schedule.json") : null;
+        const hBuckets = needs.buckets && hijriDayBuckets ? getManifestFileHash(manifest, "hijri_day_buckets.json") : null;
+        if (hIndex) manifestHashes[indexFilename] = hIndex;
+        if (hSchedule) manifestHashes["calendar_schedule.json"] = hSchedule;
+        if (hBuckets) manifestHashes["hijri_day_buckets.json"] = hBuckets;
+        if (Object.keys(manifestHashes).length > 0) {
+          state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
+        }
+      }
       const bundle = {
         notModified: false,
         catalogScope,
@@ -846,7 +876,7 @@ function loadCatalogInBackground(catalogNeeds) {
         scheduleLastModified: scheduleMeta.lastModified || null,
         bucketsEtag: bucketsMeta.etag || null,
         bucketsLastModified: bucketsMeta.lastModified || null,
-        manifestHashes: null
+        manifestHashes: Object.keys(manifestHashes).length ? manifestHashes : null
       };
       scheduleIdlePersist(() => { writeCatalogToIdb(bundle); }, 2000);
       return bundle;
@@ -1010,10 +1040,12 @@ function loadCatalogInBackground(catalogNeeds) {
     };
   };
 
+  const scopeWarmKey = useHomeIndex ? MAFATIH_CATALOG_IDB_WARM_HOME_KEY : MAFATIH_CATALOG_IDB_WARM_FULL_KEY;
   const skipColdIdbRead = Boolean(
     !libraryDbPromise &&
     typeof localStorage !== "undefined" &&
-    safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) !== "1"
+    safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) !== "1" &&
+    safeGetStorageItem(scopeWarmKey) !== "1"
   );
   state.dataPromise = (skipColdIdbRead ? Promise.resolve(null) : readCatalogFromIdb(idbKey))
     .then(cached => {
@@ -1034,6 +1066,9 @@ function loadCatalogInBackground(catalogNeeds) {
           .catch(() => {});
         state.dataPromise = null;
         return state.data;
+      }
+      if (typeof safeRemoveStorageItem === "function" && safeGetStorageItem(scopeWarmKey) === "1") {
+        safeRemoveStorageItem(scopeWarmKey);
       }
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
