@@ -50,7 +50,7 @@ const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 // Wave 10 PR A2: +2 generic_umbrella from reclassifying misclassified compiler/book narrators on IDs 179 & 333
 // Wave 11 PR A2: +2 generic_umbrella on ID 328 (unnamed books) and -1 on ID 179 (Prophet attribution) => 480;
 // -8 primary-source practice count from reclassifying 9 descriptive fiqh notes to reference_note => 567
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 474;
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 467;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
 export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
 export const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
@@ -101,7 +101,7 @@ const NOTE_BOOK_PATTERNS = [
   { id: "al_balad_al_amin", re: /البلد\s+الامين/ },
   { id: "kamil_al_ziyarat", re: /كامل\s+الزيارات/ },
   { id: "tahdhib_al_ahkam", re: /تهذيب\s+الاحكام|التهذيب/ },
-  { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي\s+في\s+المصباح|البلد\s+الامين\s+والمصباح|في\s+المصباح(?=$|[\s«»"()،.:؛])/ },
+  { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي[\s\S]{0,40}المصباح|البلد\s+الامين\s+والمصباح|في\s+المصباح(?=$|[\s«»"()،.:؛])/ },
   { id: "al_sahifa_al_sajjadiyya", re: /الصحيفه\s+السجاديه/ },
   { id: "jamal_al_usbu", re: /جمال\s+الاسبوع/ },
   { id: "muhaj_al_daawat", re: /مهج\s+الدعوات/ },
@@ -120,11 +120,28 @@ const NOTE_BOOK_PATTERNS = [
   { id: "awalim_al_ulum", re: /عوالم\s+العلوم/ }
 ];
 
+// Author-level cross-checks for cataloged classical scholars mentioned in citations[].note
+const NOTE_AUTHOR_PATTERNS = [
+  {
+    label: "الصدوق",
+    re: /(?:الشيخ\s+)?الصدوق/,
+    uncatalogedBookRe: /(?:الشيخ\s+)?الصدوق\s+في\s+(?:الامالي|كمال\s+الدين|الخصال|التوحيد|معاني\s+الاخبار|علل\s+الشرائع|المقنع|الهدايه)/,
+    practiceOnly: true,
+    acceptedIds: ["man_la_yahduruhu_al_faqih", "uyun_akhbar_al_rida", "thawab_al_amal"]
+  },
+  { label: "ابن قولويه", re: /ابن\s+قولويه/, acceptedIds: ["kamil_al_ziyarat"] },
+  { label: "الطوسي", re: /(?:الشيخ\s+)?الطوسي/, acceptedIds: ["misbah_al_mutahajjid", "tahdhib_al_ahkam"] },
+  { label: "الكفعمي", re: /(?:الشيخ\s+)?الكفعمي/, acceptedIds: ["al_balad_al_amin", "al_misbah_kafami"] }
+];
+
+// Post-classical historical markers (1000+ AH / Safavid era) incompatible with 4th-century primary hadith books on reference_note entries
+const POST_CLASSICAL_REFERENCE_MARKER_RE = /(?:(?:10|11|12|13)\d{2}|الشاه\s+عباس|شاه\s+عباس|الصفوي)/;
+
 // Primary-source claims forbidden inside notes of secondary-only entries
 const SECONDARY_PRIMARY_CLAIM_RE = /(?:المصادر\s+الحديثيه\s+الاوليه|مصادر\s+حديثيه\s+اوليه|المصدر\s+الحديثي\s+الاولي)/;
 const BAQIYAT_BOILERPLATE_MAFATIH_NOTE_RE = /كما\s+أشار\s+إليه\s+التوثيق\s+المرجعي\s+في\s+مفاتيح\s+الجنان/;
 const OPENING_MUSA_AL_KADHIM_RE = /^روي\s+عن\s+(?:ابي\s+الحسن\s+)?(?:الامام\s+)?موسي\s+بن\s+جعفر/;
-const OPENING_ARABIC_EXPLICIT_NARRATOR_RE = /(?:^|[\n،.:])\s*(?:و)?(?:روي|روي\s+بسند\s+معتبر|الماثوره|المنقوله)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي)|امير\s+المومنين|الامام\s+(?:الصادق|جعفر\s+الصادق|الباقر|محمد\s+الباقر|السجاد|زين\s+العابدين|الرضا|علي\s+الرضا|موسي\s+بن\s+جعفر|الكاظم|الجواد|الهادي|العسكري|المهدي))/;
+const OPENING_ARABIC_EXPLICIT_NARRATOR_RE = /(?:^|[\n،.:])\s*(?:و)?(?:روي|روي\s+بسند\s+معتبر|الماثوره|المنقوله)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي)|امير\s+المومنين|الامام\s+(?:علي\s+بن\s+ابي\s+طالب|الحسن\s+المجتبي|الحسين(?:\s+بن\s+علي)?|الصادق|جعفر(?:\s+بن\s+محمد)?\s+الصادق|الباقر|محمد(?:\s+بن\s+علي)?\s+الباقر|السجاد|علي\s+بن\s+الحسين|زين\s+العابدين|الرضا|علي(?:\s+بن\s+موسي)?\s+الرضا|موسي\s+بن\s+جعفر|الكاظم|موسي\s+الكاظم|(?:محمد\s+)?الجواد|(?:علي\s+)?الهادي|(?:الحسن\s+)?العسكري|(?:محمد\s+)?المهدي))/;
 const EXPLICIT_SINGLE_NARRATOR_PROBES = [
   { key: "prophet", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي))/, expectRe: /(?:النبي|رسول\s+الله)/, label: "Prophet (PBUH)" },
   { key: "baqir", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:الامام\s+)?(?:محمد\s+)?الباقر/, expectRe: /(?:الباقر|محمد\s+بن\s+علي)/, label: "Imam al-Baqir (AS)" },
@@ -329,6 +346,26 @@ export function validateCitations(datasets) {
       }
     }
 
+    // Cross-check cataloged scholar names mentioned in citations[].note
+    for (const apat of NOTE_AUTHOR_PATTERNS) {
+      if (apat.practiceOnly && item.entry_kind !== "practice") continue;
+      if (apat.acceptedIds.some(sid => existingSourceIds.has(sid))) continue;
+      if (apat.uncatalogedBookRe && apat.uncatalogedBookRe.test(noteNorm)) continue;
+      if (apat.re.test(noteNorm)) {
+        unlinkedNoteBookPairs++;
+        errors.push(`ID ${idStr}: citations[].note mentions cataloged scholar '${apat.label}' without linking any of their cataloged works`);
+      }
+    }
+
+    // Chronological guard: block reference_note records with post-classical (1000+ AH / Safavid) markers from citing primary classical hadith books
+    if (
+      item.entry_kind === "reference_note" &&
+      hasPrimarySource &&
+      POST_CLASSICAL_REFERENCE_MARKER_RE.test(normalizeArabicCore(item.arabic_text || ""))
+    ) {
+      errors.push(`ID ${idStr}: post-classical reference_note (1000+ AH / Safavid marker) must not cite classical primary hadith books`);
+    }
+
     // Reject secondary-only entries claiming primary hadith sources in citations[].note
     if (!hasPrimarySource && hasSecondarySource && SECONDARY_PRIMARY_CLAIM_RE.test(noteNorm)) {
       errors.push(`ID ${idStr}: secondary-only entry claims primary hadith sources in citations[].note`);
@@ -446,7 +483,9 @@ export function validateCitations(datasets) {
           (titleNorm.includes("فاطمه") && narrNorm.includes("فاطمه")) ||
           (titleNorm.includes("الحسن") && narrNorm.includes("الحسن")) ||
           (titleNorm.includes("الحسين") && narrNorm.includes("الحسين"));
-        const probeTexts = [titleMatchesNarrator ? "" : fadilaNorm, openingNorm].filter(Boolean);
+        const fadilaMatchedProbes = EXPLICIT_SINGLE_NARRATOR_PROBES.filter(p => p.re.test(fadilaNorm));
+        const shouldCheckFadila = !titleMatchesNarrator || fadilaMatchedProbes.length === 1;
+        const probeTexts = [shouldCheckFadila ? fadilaNorm : "", openingNorm].filter(Boolean);
         for (const pText of probeTexts) {
           const matchedProbes = EXPLICIT_SINGLE_NARRATOR_PROBES.filter(p => p.re.test(pText));
           if (matchedProbes.length === 1 && !matchedProbes[0].expectRe.test(narrNorm)) {

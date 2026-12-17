@@ -185,6 +185,11 @@ const FUSED_DEVOTIONAL_TOKEN_RE = /(?:عليها?السلام|عليهمالسل
 // non-Surah Muqatta'at shaddas, and allowlist-backed shifted long-vowel وُ / يِ guards
 const MISSING_QURAN_MADDA_RE = /^(?:[وفبكل])?(?:ال)?قران$/;
 const WRONG_JAA_HAMZA_RE = /^(?:[وفل])?جائ(?:كم|ك|ت|تم|ه|هم|ها|نا|وا)$/;
+const FINAL_SHAY_HAMZA_TYPO_RE = /^(?:[وفبكل][\u064B-\u065F]*)?ش[\u064B-\u065F]*ي\u0652?ئ[\u064B-\u065F]*$/;
+const SPURIOUS_YA_SHADDA_FATHA_HAMZA_RE = /ي(?:\u0651\u064E|\u064E\u0651)ئ/;
+const FINAL_POST_YA_HAMZA_TYPO_RE = /^(?:[وفبكل])?(?:ال)?(?:مضي|مسي|هني|يجي)ئ$/;
+const ACTIVE_SAALA_MEDIAL_YA_HAMZA_RE = /^(?:[وفبكل][\u064B-\u065F]*)?(?:س\u064Eئ\u064Eل|[يتنأ][\u064B-\u065F]*س\u0652?ئ\u064Eل|اس\u0652?ئ\u064Eل)/;
+const FINAL_BURAAU_TYPO_RE = /^(?:[وفبكل])?برءاؤ$/;
 const MID_WORD_SUKUN_BEFORE_ALIF_RE = /\u0652ا[\u0621-\u064A]/;
 const IMPOSSIBLE_KASRA_BEFORE_ALIF_RE = /[^\u0628\u0644\u0645]\u0650ا/;
 const NON_SURAH_MUQATTAAT_SHADDA_RE = /^(?:و)?(?:بال\u0651\u064E?م\u0651|بِ?كهي\u0651[\u0621-\u065F]*|بِ?طس\u0651[\u0621-\u065F]*|بِ?حم\u0651|بِ?حم\u0651عس\u0651ق\u0651|نو\u064F?ن\u0651|بِق\u0651)[\u064B-\u0650]?$/;
@@ -309,7 +314,8 @@ const ALLOWED_MID_WORD_MADDA = new Set([
   "ومآربي", "المآرب",
   "ورآني",
   "ظمآن", "الظمآن",
-  "مرآة", "المرآة"
+  "مرآة", "المرآة",
+  "برآء"
 ]);
 
 // Explicit truncation / omission markers and unresolved cross-references forbidden in complete practices
@@ -659,6 +665,18 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       }
       if (WRONG_JAA_HAMZA_RE.test(clean)) {
         errors.push(`${location}: contains wrong hamza seat on جاء* '${tok}'`);
+      }
+      if (FINAL_SHAY_HAMZA_TYPO_RE.test(tok)) {
+        errors.push(`${location}: contains malformed final hamza-on-ya after sukun '${tok}' (expected شَيْءٍ/شَيْءٌ)`);
+      }
+      if (SPURIOUS_YA_SHADDA_FATHA_HAMZA_RE.test(tok) || FINAL_POST_YA_HAMZA_TYPO_RE.test(clean)) {
+        errors.push(`${location}: contains malformed post-ya hamza seat or spurious يَّئ '${tok}'`);
+      }
+      if (ACTIVE_SAALA_MEDIAL_YA_HAMZA_RE.test(tok)) {
+        errors.push(`${location}: contains malformed medial hamza-on-ya in active سأل verb '${tok}'`);
+      }
+      if (FINAL_BURAAU_TYPO_RE.test(clean)) {
+        errors.push(`${location}: contains malformed final hamza-on-waw '${tok}' (expected بُرَآءُ)`);
       }
       if (MID_WORD_SUKUN_BEFORE_ALIF_RE.test(tok) || IMPOSSIBLE_KASRA_BEFORE_ALIF_RE.test(tok)) {
         errors.push(`${location}: contains impossible kasra/sukun before alif '${tok}'`);

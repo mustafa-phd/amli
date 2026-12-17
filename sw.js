@@ -1,8 +1,8 @@
-const CACHE_NAME = 'mafatih-m3-v259';
+const CACHE_NAME = 'mafatih-m3-v260';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v22';
+const DETAIL_CACHE_NAME = 'mafatih-details-v23';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const openCachePromises = new Map();
@@ -23,16 +23,17 @@ const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const PRECACHE_CONCURRENCY = 4;
 const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
+const EXCUSED_MUTE_STATION_IDS = new Set([...OBLIGATORY_ADHAN_STATION_IDS, 'imsak']);
 const CORE_ASSETS = [
   './index.html',
   './aml.html',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=259',
-  './assets/css/base.css?v=259',
-  './assets/css/times.css?v=259',
-  './assets/js/pages/times.js?v=259',
+  './assets/js/theme-boot.js?v=260',
+  './assets/css/base.css?v=260',
+  './assets/css/times.css?v=260',
+  './assets/js/pages/times.js?v=260',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -55,8 +56,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=259',
-  './assets/css/base.css?v=259',
+  './assets/js/theme-boot.js?v=260',
+  './assets/css/base.css?v=260',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -544,7 +545,7 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
       if (!st || typeof st.timeMs !== 'number' || Number.isNaN(st.timeMs) || !st.tag) continue;
       if (excusedMuted) {
         const baseId = (st.isPreAlert && st.baseStationId) ? st.baseStationId : st.id;
-        if (OBLIGATORY_ADHAN_STATION_IDS.has(baseId)) continue;
+        if (EXCUSED_MUTE_STATION_IDS.has(baseId)) continue;
       }
       const elapsed = nowMs - st.timeMs;
       if (elapsed >= 0 && elapsed <= catchupMs && !fired[st.tag]) {

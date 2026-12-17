@@ -44,7 +44,7 @@ const MORNING_ALERT_STATION_IDS = new Set([
 ]);
 
 const OBLIGATORY_EXCUSED_MUTE_IDS = new Set([
-  "subh", "fajr", "dhuhr", "asr", "maghrib", "isha"
+  "subh", "fajr", "dhuhr", "asr", "maghrib", "isha", "imsak"
 ]);
 
 const MAJOR_HIJRI_OCCASIONS = Object.freeze([
@@ -57,9 +57,9 @@ const MAJOR_HIJRI_OCCASIONS = Object.freeze([
   Object.freeze({ month: 7, day: 27, phase: "day", name: "يوم المبعث النبوي الشريف" }),
   Object.freeze({ month: 8, day: 15, phase: "eve", name: "ليلة النصف من شعبان — ولادة الإمام المهدي عجل الله فرجه" }),
   Object.freeze({ month: 9, day: 1, phase: "eve", name: "حلول شهر رمضان المبارك" }),
-  Object.freeze({ month: 9, day: 19, phase: "eve", name: "ليلة القدر الأولى (ليلة 19 رمضان)" }),
+  Object.freeze({ month: 9, day: 19, phase: "eve", name: "ليلة القدر الأولى" }),
   Object.freeze({ month: 9, day: 21, phase: "eve", name: "ليلة القدر الثانية وشهادة الإمام علي عليه السلام" }),
-  Object.freeze({ month: 9, day: 23, phase: "eve", name: "ليلة القدر الثالثة (ليلة 23 رمضان)" }),
+  Object.freeze({ month: 9, day: 23, phase: "eve", name: "ليلة القدر الثالثة" }),
   Object.freeze({ month: 10, day: 1, phase: "day", name: "عيد الفطر المبارك" }),
   Object.freeze({ month: 11, day: 25, phase: "day", name: "يوم دحو الأرض" }),
   Object.freeze({ month: 12, day: 9, phase: "day", name: "يوم عرفة" }),
@@ -194,6 +194,7 @@ function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted 
   });
 
   for (const key of ["shuruq", "imsak", "midnight"]) {
+    if (excusedMuted && OBLIGATORY_EXCUSED_MUTE_IDS.has(key)) continue;
     if (prefs[key] && !byId.has(key) && specials[key]?.time) {
       byId.set(key, specials[key]);
     }
@@ -773,6 +774,8 @@ export {
   runForegroundAlertCycle,
   getAlertSpecialStations,
   buildAlertStations,
+  collectAlertStationsFromList,
+  buildHijriOccasionAlertsForDate,
   buildSwSchedulePayload,
   syncScheduleToServiceWorker,
   syncAlertScheduleFromState
