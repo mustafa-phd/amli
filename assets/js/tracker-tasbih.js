@@ -85,6 +85,43 @@ const setWorshipDayFastingStatus = (...args) => (
 const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
 const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
 const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
+const getWorshipHistoryRevision = () => (
+  typeof coreHooks.getWorshipHistoryRevision === "function" ? coreHooks.getWorshipHistoryRevision() : -1
+);
+const trackerStreaksMemo = {
+  historyRef: null,
+  revision: -1,
+  keyCount: -1,
+  todayKey: "",
+  hijriOffset: null,
+  value: null
+};
+function computeWorshipStreaksMemoized(history = state.worshipHistory, now) {
+  const rev = getWorshipHistoryRevision();
+  const keyCount = history && typeof history === "object" ? Object.keys(history).length : 0;
+  const todayHijri = resolveHijriDate(now);
+  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
+  const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
+  if (
+    rev >= 0 &&
+    trackerStreaksMemo.value &&
+    trackerStreaksMemo.historyRef === history &&
+    trackerStreaksMemo.revision === rev &&
+    trackerStreaksMemo.keyCount === keyCount &&
+    trackerStreaksMemo.todayKey === todayKey &&
+    trackerStreaksMemo.hijriOffset === hijriOffset
+  ) {
+    return trackerStreaksMemo.value;
+  }
+  const computed = computeWorshipStreaks(history, now);
+  trackerStreaksMemo.historyRef = history;
+  trackerStreaksMemo.revision = rev;
+  trackerStreaksMemo.keyCount = keyCount;
+  trackerStreaksMemo.todayKey = todayKey;
+  trackerStreaksMemo.hijriOffset = hijriOffset;
+  trackerStreaksMemo.value = computed;
+  return computed;
+}
 const getActiveTimeZone = () => (typeof coreHooks.getActiveTimeZone === "function" ? coreHooks.getActiveTimeZone() : "");
 const fmtTime = (...args) => coreHooks.fmtTime(...args);
 const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args);
@@ -750,7 +787,7 @@ function patchTrackerHistoryCellInPlace(dateKey, now) {
     return false;
   }
 
-  syncTrackerStreakStatsUI(computeWorshipStreaks(state.worshipHistory, now));
+  syncTrackerStreakStatsUI(computeWorshipStreaksMemoized(state.worshipHistory, now));
 
   const cell = grid.querySelector(`.history-cell[data-date-key="${dateKey}"]`);
   if (cell) {
@@ -870,7 +907,7 @@ function renderTrackerFastingBox(dateCtx, now) {
   const status = getWorshipDayFastingStatus(state.worshipHistory, hijriKey);
   const isFasted = status === "fasted";
   const isMissed = isObligatory && status === "missed";
-  const stats = computeWorshipStreaks(state.worshipHistory, now);
+  const stats = computeWorshipStreaksMemoized(state.worshipHistory, now);
   const fastedCount = Number(stats.fastedDays) || 0;
 
   if (countValEl) countValEl.textContent = String(fastedCount);
@@ -1132,8 +1169,17 @@ function renderTrackerChecklist(now) {
   };
 
   let obDone = 0;
-  obGrid.innerHTML = "";
-  OBLIGATORY_PRAYER_IDS.forEach(pid => {
+  const existingBtns = obGrid.children;
+  const canReuseBtns = Boolean(
+    existingBtns &&
+    existingBtns.length === OBLIGATORY_PRAYER_IDS.length &&
+    OBLIGATORY_PRAYER_IDS.every((pid, idx) => existingBtns[idx]?.dataset?.stationId === pid)
+  );
+  if (!canReuseBtns) {
+    obGrid.innerHTML = "";
+  }
+
+  OBLIGATORY_PRAYER_IDS.forEach((pid, idx) => {
     const st = stationMap.get(pid);
     const totalSteps = st && typeof coreHooks.getStationTotalSteps === "function" ? getStationTotalSteps(st) : 0;
     const prog = getItemProgress(hijriKey, pid);
@@ -1141,35 +1187,87 @@ function renderTrackerChecklist(now) {
     const shortLabel = OBLIGATORY_SHORT_LABELS[pid] || (st ? st.name : pid);
     const prayerTime = st ? st.time : (directTimes ? directTimes[pid] : null);
     const timeStr = !isPastDay && prayerTime ? fmtTime(prayerTime) : "";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "tracker-prayer-btn sl";
-    btn.dataset.stationId = pid;
+
+    let btn = canReuseBtns ? existingBtns[idx] : null;
+    const isNewBtn = !btn;
+    if (isNewBtn) {
+      btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "tracker-prayer-btn sl";
+      btn.dataset.stationId = pid;
+    }
     btn.dataset.dateKey = hijriKey;
+
     const syncPrayerBtnAria = (done) => {
-      btn.setAttribute("aria-pressed", String(done));
-      btn.setAttribute(
-        "aria-label",
-        buildAccessibleButtonLabel(
-          timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate],
-          done ? "إلغاء الإكمال" : "تحديد كمكتمل"
-        )
+      const pressedStr = String(done);
+      if (btn.getAttribute("aria-pressed") !== pressedStr) {
+        btn.setAttribute("aria-pressed", pressedStr);
+      }
+      const nextAriaLabel = buildAccessibleButtonLabel(
+        timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate],
+        done ? "إلغاء الإكمال" : "تحديد كمكتمل"
       );
+      if (btn.getAttribute("aria-label") !== nextAriaLabel) {
+        btn.setAttribute("aria-label", nextAriaLabel);
+      }
     };
     syncPrayerBtnAria(prog.done);
-    btn.innerHTML = `
+
+    const nextSig = `${prog.done ? 1 : 0}|${shortLabel}|${timeStr}`;
+    const iconWrap = !isNewBtn ? btn.querySelector?.(".tracker-prayer-icon") : null;
+    if (isNewBtn) {
+      btn.innerHTML = `
       <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
       <span class="tracker-prayer-name">${shortLabel}</span>
       ${timeStr ? `<span class="tracker-prayer-time">${timeStr}</span>` : ""}
     `;
+      btn.dataset.done = String(prog.done);
+      btn.dataset.renderSig = nextSig;
+      obGrid.appendChild(btn);
+    } else if (iconWrap) {
+      const doneStr = String(prog.done);
+      if (btn.dataset.done !== doneStr) {
+        iconWrap.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
+        btn.dataset.done = doneStr;
+      }
+      const nameEl = btn.querySelector?.(".tracker-prayer-name");
+      if (nameEl && nameEl.textContent !== shortLabel) {
+        nameEl.textContent = shortLabel;
+      }
+      const timeEl = btn.querySelector?.(".tracker-prayer-time");
+      if (timeStr) {
+        if (timeEl) {
+          if (timeEl.textContent !== timeStr) timeEl.textContent = timeStr;
+        } else {
+          const span = document.createElement("span");
+          span.className = "tracker-prayer-time";
+          span.textContent = timeStr;
+          btn.appendChild(span);
+        }
+      } else if (timeEl && typeof timeEl.remove === "function") {
+        timeEl.remove();
+      }
+      btn.dataset.renderSig = nextSig;
+    } else if (btn.dataset.renderSig !== nextSig) {
+      btn.innerHTML = `
+      <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
+      <span class="tracker-prayer-name">${shortLabel}</span>
+      ${timeStr ? `<span class="tracker-prayer-time">${timeStr}</span>` : ""}
+    `;
+      btn.dataset.done = String(prog.done);
+      btn.dataset.renderSig = nextSig;
+    }
+
     btn.onclick = () => {
       const res = toggleItemCompleteAll(hijriKey, pid, totalSteps);
       const isDone = Boolean(res && res.done);
       syncPrayerBtnAria(isDone);
-      const iconWrap = btn.querySelector?.(".tracker-prayer-icon");
-      if (iconWrap) {
-        iconWrap.innerHTML = ic(isDone ? "check_circle-fill" : "radio_button_unchecked", "s20");
+      const curIconWrap = btn.querySelector?.(".tracker-prayer-icon");
+      if (curIconWrap) {
+        curIconWrap.innerHTML = ic(isDone ? "check_circle-fill" : "radio_button_unchecked", "s20");
       }
+      btn.dataset.done = String(isDone);
+      btn.dataset.renderSig = `${isDone ? 1 : 0}|${shortLabel}|${timeStr}`;
       if (obBadge) {
         let doneCount = 0;
         for (let k = 0; k < OBLIGATORY_PRAYER_IDS.length; k++) {
@@ -1187,7 +1285,6 @@ function renderTrackerChecklist(now) {
       const label = st ? st.name : OBLIGATORY_SHORT_LABELS[pid];
       toastAndAnnounce(isDone ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`);
     };
-    obGrid.appendChild(btn);
   });
 
   syncObligatoryBadge(obDone);
@@ -1275,7 +1372,7 @@ function renderTrackerHistory(now, options = {}) {
 
   const shouldSkipStreaks = Boolean(options && options.skipStreaks) && sameDayContext && Boolean(curVal && curVal.textContent !== "");
   if (!shouldSkipStreaks) {
-    syncTrackerStreakStatsUI(computeWorshipStreaks(state.worshipHistory, now));
+    syncTrackerStreakStatsUI(computeWorshipStreaksMemoized(state.worshipHistory, now));
   }
 
   const days = state.historyRangeDays === 30 ? 30 : 7;
@@ -1384,7 +1481,7 @@ function updateTrackerHistoryDhikrInPlace({ recomputeStreaks = false, now } = {}
     dhikrVal.textContent = String(todayStats.todayDhikrTotal);
   }
   if (recomputeStreaks) {
-    syncTrackerStreakStatsUI(computeWorshipStreaks(state.worshipHistory, now), { includeDhikr: false });
+    syncTrackerStreakStatsUI(computeWorshipStreaksMemoized(state.worshipHistory, now), { includeDhikr: false });
   }
 }
 

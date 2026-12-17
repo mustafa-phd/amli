@@ -129,14 +129,115 @@ function handleSettingsAlertsHash() {
   }
 }
 
-bindEl("#settingsFontDecBtn", "onclick", () => stepReaderFontSize(-READER_FONT_STEP));
-bindEl("#settingsFontIncBtn", "onclick", () => stepReaderFontSize(READER_FONT_STEP));
-bindEl("#settingsFontRange", "oninput", e => {
-  applyReaderFontSize(Number(e.target.value), true);
+let fontRangeRafId = null;
+let fontRangePersistTimerId = null;
+let pendingFontRangeSize = null;
+let fontRangeDirty = false;
+const FONT_RANGE_PERSIST_DEBOUNCE_MS = 250;
+
+function cancelPendingFontRangeWork() {
+  if (fontRangeRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(fontRangeRafId);
+  }
+  fontRangeRafId = null;
+  if (fontRangePersistTimerId !== null) {
+    clearTimeout(fontRangePersistTimerId);
+    fontRangePersistTimerId = null;
+  }
+  pendingFontRangeSize = null;
+  fontRangeDirty = false;
+}
+
+function flushFontRangePersist(explicitSize = null) {
+  if (fontRangeRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(fontRangeRafId);
+  }
+  fontRangeRafId = null;
+  if (fontRangePersistTimerId !== null) {
+    clearTimeout(fontRangePersistTimerId);
+    fontRangePersistTimerId = null;
+  }
+  const rangeEl = $("#settingsFontRange");
+  const targetSize = explicitSize !== null
+    ? explicitSize
+    : (pendingFontRangeSize !== null
+      ? pendingFontRangeSize
+      : (fontRangeDirty && rangeEl ? Number(rangeEl.value) : null));
+  pendingFontRangeSize = null;
+  if (targetSize === null || !Number.isFinite(targetSize)) {
+    fontRangeDirty = false;
+    return;
+  }
+  fontRangeDirty = false;
+  applyReaderFontSize(targetSize, true, { lightUI: true });
+}
+
+bindEl("#settingsFontDecBtn", "onclick", () => {
+  if (pendingFontRangeSize !== null) {
+    applyReaderFontSize(pendingFontRangeSize, false, { lightUI: true });
+  }
+  cancelPendingFontRangeWork();
+  stepReaderFontSize(-READER_FONT_STEP);
 });
+bindEl("#settingsFontIncBtn", "onclick", () => {
+  if (pendingFontRangeSize !== null) {
+    applyReaderFontSize(pendingFontRangeSize, false, { lightUI: true });
+  }
+  cancelPendingFontRangeWork();
+  stepReaderFontSize(READER_FONT_STEP);
+});
+const settingsFontRangeEl = bindEl("#settingsFontRange", "oninput", e => {
+  const nextSize = Number(e.target.value);
+  if (!Number.isFinite(nextSize)) return;
+  const valEl = $("#settingsFontSizeVal");
+  const labelText = `${nextSize}px`;
+  if (valEl && valEl.textContent !== labelText) {
+    valEl.textContent = labelText;
+  }
+  pendingFontRangeSize = nextSize;
+  fontRangeDirty = true;
+  if (typeof requestAnimationFrame === "function") {
+    if (fontRangeRafId === null) {
+      fontRangeRafId = requestAnimationFrame(() => {
+        fontRangeRafId = null;
+        if (pendingFontRangeSize !== null) {
+          const sz = pendingFontRangeSize;
+          pendingFontRangeSize = null;
+          applyReaderFontSize(sz, false, { lightUI: true });
+        }
+      });
+    }
+  } else {
+    pendingFontRangeSize = null;
+    applyReaderFontSize(nextSize, false, { lightUI: true });
+  }
+  if (fontRangePersistTimerId !== null) {
+    clearTimeout(fontRangePersistTimerId);
+  }
+  fontRangePersistTimerId = setTimeout(() => {
+    fontRangePersistTimerId = null;
+    if (fontRangeDirty) flushFontRangePersist();
+  }, FONT_RANGE_PERSIST_DEBOUNCE_MS);
+});
+if (settingsFontRangeEl) {
+  settingsFontRangeEl.onchange = e => {
+    const nextSize = Number(e.target.value);
+    flushFontRangePersist(Number.isFinite(nextSize) ? nextSize : null);
+  };
+  if (typeof settingsFontRangeEl.addEventListener === "function") {
+    const commitDrag = () => {
+      if (fontRangeDirty || pendingFontRangeSize !== null) {
+        flushFontRangePersist();
+      }
+    };
+    settingsFontRangeEl.addEventListener("pointerup", commitDrag, { passive: true });
+    settingsFontRangeEl.addEventListener("touchend", commitDrag, { passive: true });
+  }
+}
 $$("#settingsFontPresets .typo-seg-btn").forEach(btn => {
   btn.onclick = () => {
-    const size = applyReaderFontSize(Number(btn.dataset.fontSize), true);
+    cancelPendingFontRangeWork();
+    const size = applyReaderFontSize(Number(btn.dataset.fontSize), true, { lightUI: true });
     announceStatus(`حجم الخط ${size}`);
   };
 });
@@ -198,6 +299,7 @@ bindEl("#qadaAutoAccrualToggle", "onchange", e => {
   );
 });
 bindEl("#settingsResetDisplayBtn", "onclick", () => {
+  cancelPendingFontRangeWork();
   applyTheme("light");
   applyContrast("normal", true);
   applyReaderPrefs({ fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true }, true);
@@ -530,6 +632,11 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
     }
   });
   window.addEventListener("hashchange", handleSettingsAlertsHash);
+  window.addEventListener("pagehide", () => {
+    if (fontRangeDirty || pendingFontRangeSize !== null) {
+      flushFontRangePersist();
+    }
+  });
 }
 
 Object.assign(coreHooks, {

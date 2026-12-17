@@ -311,7 +311,32 @@ let worshipHistoryDirty = false;
 let worshipHistoryPendingNow = undefined;
 let lastWorshipHistoryPruneDayKey = "";
 let lastWrittenWorshipHistoryRaw = null;
+let worshipHistoryRevision = 0;
 const pendingWorshipDhikrDeltas = new Map();
+
+function bumpWorshipHistoryRevision() {
+  worshipHistoryRevision += 1;
+  return worshipHistoryRevision;
+}
+
+function getWorshipHistoryRevision() {
+  return worshipHistoryRevision;
+}
+
+function ensureLatestWorshipHistoryForMutation() {
+  const currentRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
+  const hist = ensureWorshipHistoryObject();
+  if (currentRaw !== lastWrittenWorshipHistoryRaw) {
+    const latest = readWorshipHistoryFromStorage();
+    applyPendingWorshipDhikrDeltas(latest, { consume: true });
+    syncObjectInPlace(hist, latest);
+    lastWrittenWorshipHistoryRaw = currentRaw;
+    bumpWorshipHistoryRevision();
+  } else if (pendingWorshipDhikrDeltas.size > 0) {
+    pendingWorshipDhikrDeltas.clear();
+  }
+  return hist;
+}
 
 function syncObjectInPlace(target, source) {
   for (const key of Object.keys(target)) {
@@ -386,6 +411,7 @@ function saveWorshipHistory(now, { forcePrune = false } = {}) {
   if (forcePrune || !lastWorshipHistoryPruneDayKey || (todayKey && todayKey !== lastWorshipHistoryPruneDayKey)) {
     state.worshipHistory = pruneWorshipHistory(state.worshipHistory, now);
     if (todayKey) lastWorshipHistoryPruneDayKey = todayKey;
+    bumpWorshipHistoryRevision();
   }
   writeWorshipHistoryNow();
 }
@@ -412,6 +438,7 @@ function flushWorshipHistorySave(now) {
       const latest = readWorshipHistoryFromStorage();
       applyPendingWorshipDhikrDeltas(latest, { consume: true });
       syncObjectInPlace(ensureWorshipHistoryObject(), latest);
+      bumpWorshipHistoryRevision();
     } else {
       pendingWorshipDhikrDeltas.clear();
     }
@@ -470,6 +497,7 @@ function loadWorshipHistory(now) {
   }
 
   state.worshipHistory = keysToRemove.length ? pruneWorshipHistory(merged, now) : merged;
+  bumpWorshipHistoryRevision();
   state.excusedPauseActive = readExcusedPauseActive();
   const loadedDayKey = getIslamicDayKey(now);
   if (state.excusedPauseActive && loadedDayKey && !isWorshipDayExcused(state.worshipHistory, loadedDayKey)) {
@@ -505,25 +533,24 @@ function loadWorshipHistory(now) {
 
 function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
   if (!dateKey || !stationId) return;
-  const latest = readWorshipHistoryFromStorage();
-  applyPendingWorshipDhikrDeltas(latest, { consume: true });
+  const target = ensureLatestWorshipHistoryForMutation();
   if (!recordOrNull) {
-    if (latest[dateKey]?.stations) {
-      delete latest[dateKey].stations[stationId];
-      if (isEmptyWorshipDay(latest[dateKey])) {
-        delete latest[dateKey];
+    if (target[dateKey]?.stations) {
+      delete target[dateKey].stations[stationId];
+      if (isEmptyWorshipDay(target[dateKey])) {
+        delete target[dateKey];
       }
     }
   } else {
-    if (!latest[dateKey]) {
-      latest[dateKey] = createEmptyWorshipDay();
+    if (!target[dateKey]) {
+      target[dateKey] = createEmptyWorshipDay();
     }
-    latest[dateKey].stations[stationId] = {
+    target[dateKey].stations[stationId] = {
       done: Boolean(recordOrNull.done),
       steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : []
     };
   }
-  syncObjectInPlace(ensureWorshipHistoryObject(), latest);
+  bumpWorshipHistoryRevision();
   saveWorshipHistory(now);
 }
 
@@ -553,6 +580,7 @@ function recordWorshipDhikr(delta = 1, completedSession = false, now, { flush = 
   if (isEmptyWorshipDay(day)) {
     delete hist[dateKey];
   }
+  bumpWorshipHistoryRevision();
   const pending = pendingWorshipDhikrDeltas.get(dateKey) || { dhikrDelta: 0, sessionDelta: 0 };
   pending.dhikrDelta += delta;
   if (completedSession) pending.sessionDelta += 1;
@@ -606,10 +634,9 @@ function getWorshipDayObligatoryTotalDone(history, dateKey) {
 function setWorshipDayFastingStatus(dateKey, status, now) {
   if (!dateKey || !isSafeObjectKey(dateKey)) return "";
   const normStatus = normalizeFastingStatus(status);
-  const latest = readWorshipHistoryFromStorage();
-  applyPendingWorshipDhikrDeltas(latest, { consume: true });
-  updateWorshipDayEntry(latest, dateKey, { fasting: normStatus });
-  syncObjectInPlace(ensureWorshipHistoryObject(), latest);
+  const target = ensureLatestWorshipHistoryForMutation();
+  updateWorshipDayEntry(target, dateKey, { fasting: normStatus });
+  bumpWorshipHistoryRevision();
   saveWorshipHistory(now);
   return normStatus;
 }
@@ -622,6 +649,7 @@ function setWorshipDayExcused(dateKey, excused, now) {
   if (!dateKey || !isSafeObjectKey(dateKey)) return null;
   const hist = ensureWorshipHistoryObject();
   const normalized = updateWorshipDayEntry(hist, dateKey, { excused });
+  bumpWorshipHistoryRevision();
   saveWorshipHistory(now);
   return normalized;
 }
@@ -705,6 +733,7 @@ function resetWorshipHistory() {
   lastWrittenWorshipHistoryRaw = null;
   pendingWorshipDhikrDeltas.clear();
   state.worshipHistory = {};
+  bumpWorshipHistoryRevision();
   state.trackerSelectedDateKey = null;
   state.excusedPauseActive = false;
   safeRemoveStorageItem(WORSHIP_HISTORY_KEY);
@@ -720,9 +749,11 @@ function rehydrateWorshipHistoryInPlace() {
   lastWrittenWorshipHistoryRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
   applyPendingWorshipDhikrDeltas(fresh, { consume: false });
   syncObjectInPlace(ensureWorshipHistoryObject(), fresh);
+  bumpWorshipHistoryRevision();
 }
 
 Object.assign(coreHooks, {
+  getWorshipHistoryRevision,
   loadProgressStore,
   getItemProgress,
   setStepChecked,
@@ -754,6 +785,7 @@ Object.assign(coreHooks, {
 });
 
 export {
+  getWorshipHistoryRevision,
   loadProgressStore,
   getItemProgress,
   setStepChecked,

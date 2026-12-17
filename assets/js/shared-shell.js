@@ -657,12 +657,20 @@ export function scheduleElementFocus(getTarget, isStillOpen = null) {
     return () => {};
   }
   let cancelled = false;
-  const rafId = requestAnimationFrame(() => {
-    if (!cancelled) run();
+  let rafId2 = null;
+  const rafId1 = requestAnimationFrame(() => {
+    if (cancelled) return;
+    rafId2 = requestAnimationFrame(() => {
+      rafId2 = null;
+      if (!cancelled) run();
+    });
   });
   return () => {
     cancelled = true;
-    if (typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
+    if (typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafId1);
+      if (rafId2 !== null) cancelAnimationFrame(rafId2);
+    }
   };
 }
 

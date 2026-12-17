@@ -37,12 +37,7 @@ import {
   hasArabicText
 } from "./core-app.js";
 
-function syncTypographyControlsUI() {
-  const size = state.readerFontSize || READER_FONT_DEFAULT;
-  const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
-  const sepia = Boolean(state.readerSepia);
-  const showTashkeel = state.readerShowTashkeel !== false;
-
+function syncFontSizeControlsUI(size = state.readerFontSize || READER_FONT_DEFAULT) {
   const dec = $("#settingsFontDecBtn");
   const inc = $("#settingsFontIncBtn");
   const range = $("#settingsFontRange");
@@ -60,8 +55,26 @@ function syncTypographyControlsUI() {
     if (dec) dec.disabled = size <= READER_FONT_MIN;
     if (inc) inc.disabled = size >= READER_FONT_MAX;
   }
-  if (range) range.value = String(size);
-  if (val) val.textContent = `${size}px`;
+  const sizeStr = String(size);
+  if (range && range.value !== sizeStr) range.value = sizeStr;
+  const labelText = `${size}px`;
+  if (val && val.textContent !== labelText) val.textContent = labelText;
+
+  $$("#settingsFontPresets .typo-seg-btn").forEach(btn => {
+    const nextPressed = String(Number(btn.dataset.fontSize) === size);
+    if (btn.getAttribute("aria-pressed") !== nextPressed) {
+      btn.setAttribute("aria-pressed", nextPressed);
+    }
+  });
+}
+
+function syncTypographyControlsUI() {
+  const size = state.readerFontSize || READER_FONT_DEFAULT;
+  const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
+  const sepia = Boolean(state.readerSepia);
+  const showTashkeel = state.readerShowTashkeel !== false;
+
+  syncFontSizeControlsUI(size);
 
   const lhVal = $("#settingsLineHeightVal");
   if (lhVal) lhVal.textContent = String(lh);
@@ -102,23 +115,30 @@ function syncTypographyControlsUI() {
     const rawPreview = preview.dataset?.rawText ?? (preview.textContent || "");
     preview.textContent = showTashkeel ? rawPreview : stripArabicTashkeel(rawPreview);
   }
-
-  $$("#settingsFontPresets .typo-seg-btn").forEach(btn => {
-    btn.setAttribute("aria-pressed", String(Number(btn.dataset.fontSize) === size));
-  });
 }
 
-function applyReaderFontSize(size, persist = false) {
+function applyReaderFontSize(size, persist = false, options = null) {
   const clamped = clampReaderFontSize(size);
+  const changed = state.readerFontSize !== clamped;
   state.readerFontSize = clamped;
   const docStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
   if (docStyle) {
-    docStyle.setProperty("--reader-font-size", `${clamped}px`);
-    docStyle.setProperty("--app-font-size", `${computeAppFontSizePx(clamped)}px`);
-    docStyle.setProperty("--ui-font-scale", String(computeUiFontScale(clamped)));
+    const readerPx = `${clamped}px`;
+    const appPx = `${computeAppFontSizePx(clamped)}px`;
+    const uiScale = String(computeUiFontScale(clamped));
+    if (changed || docStyle.getPropertyValue("--reader-font-size") !== readerPx) {
+      docStyle.setProperty("--reader-font-size", readerPx);
+    }
+    if (changed || docStyle.getPropertyValue("--app-font-size") !== appPx) {
+      docStyle.setProperty("--app-font-size", appPx);
+    }
+    if (changed || docStyle.getPropertyValue("--ui-font-scale") !== uiScale) {
+      docStyle.setProperty("--ui-font-scale", uiScale);
+    }
   }
   if (persist) saveReaderPrefsToStorage();
-  syncTypographyControlsUI();
+  if (options && options.lightUI) syncFontSizeControlsUI(clamped);
+  else syncTypographyControlsUI();
   return clamped;
 }
 
@@ -155,7 +175,7 @@ function applyReaderTashkeel(enabled, persist = false) {
 function stepReaderFontSize(delta) {
   const current = Number(state.readerFontSize);
   const base = Number.isFinite(current) ? current : READER_FONT_DEFAULT;
-  const next = applyReaderFontSize(base + Number(delta), true);
+  const next = applyReaderFontSize(base + Number(delta), true, { lightUI: true });
   announceStatus(`حجم الخط ${next}`);
   return next;
 }
