@@ -1,4 +1,5 @@
 // Page entry module: Global Search (calendar.html).
+import * as SharedShell from "../shared-shell.js";
 import { focusElementSafely, preserveFocusAcrossRender, renderDataPending } from "../shared-shell.js";
 import {
   $,
@@ -14,22 +15,16 @@ import {
   announceStatus,
   hideAndMoveFocus,
   formatArCount,
-  isArabicDiacriticCode,
-  foldArabicCharCode,
   normalizeUiDigits,
   notifyBackupDataChanged
 } from "../state.js";
 import {
   bootPage,
-  itemDetailCache,
-  bodySearchIndexCache,
   closeHeaderPopovers,
   dismissToast,
   scheduleIdleWork,
   debounce,
   escapeHtml,
-  hasValidArabicString,
-  hasArabicText,
   openItemReader
 } from "../core-app.js";
 import {
@@ -44,10 +39,7 @@ import {
   titleMatchRank,
   isDiscoverableEntry
 } from "../search-helpers.js";
-import {
-  readCachedDetailKeysFromIdb,
-  readDetailsBatchFromIdb
-} from "../catalog-store.js";
+import "../catalog-store.js";
 import { isItemInAnyCollection } from "../collections-prefs.js";
 
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
@@ -119,7 +111,6 @@ function getGlobalSearchMatches(
 }
 
 /* Search Accordions ("الأعمال") & Categories Dropdown ("تصنيفات") */
-const SEARCH_DESKTOP_MQ = "(min-width: 1024px)";
 const searchAccordionState = {
   acts: { userToggled: false, open: null }
 };
@@ -127,9 +118,12 @@ let searchAccordionLayoutSyncBound = false;
 let searchCatsDropdownGlobalBound = false;
 
 function isSearchDesktopViewport() {
+  if (typeof SharedShell !== "undefined" && typeof SharedShell.isDesktopViewport === "function") {
+    return SharedShell.isDesktopViewport();
+  }
   if (typeof window === "undefined") return false;
   if (typeof window.matchMedia === "function") {
-    return window.matchMedia(SEARCH_DESKTOP_MQ).matches;
+    return window.matchMedia("(min-width: 1024px)").matches;
   }
   return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
 }
@@ -274,13 +268,19 @@ function initSearchAccordions() {
   }
   setSearchCatsDropdownOpen(false);
   syncSearchAccordionsToViewport();
-  if (!searchAccordionLayoutSyncBound && typeof window !== "undefined" && typeof window.matchMedia === "function") {
-    const mq = window.matchMedia(SEARCH_DESKTOP_MQ);
-    if (mq && typeof mq.addEventListener === "function") {
-      searchAccordionLayoutSyncBound = true;
-      mq.addEventListener("change", e => {
-        syncSearchAccordionsToViewport(Boolean(e.matches));
-      });
+  if (!searchAccordionLayoutSyncBound) {
+    if (typeof SharedShell !== "undefined" && typeof SharedShell.subscribeDesktopViewport === "function") {
+      if (SharedShell.subscribeDesktopViewport(matches => syncSearchAccordionsToViewport(matches))) {
+        searchAccordionLayoutSyncBound = true;
+      }
+    } else if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      const mq = window.matchMedia("(min-width: 1024px)");
+      if (mq && typeof mq.addEventListener === "function") {
+        searchAccordionLayoutSyncBound = true;
+        mq.addEventListener("change", e => {
+          syncSearchAccordionsToViewport(Boolean(e.matches));
+        });
+      }
     }
   }
 }
@@ -578,21 +578,6 @@ function renderSearchCategories() {
 
 const MAFATIH_RECENT_SEARCHES_KEY = typeof RECENT_SEARCHES_KEY === "string" ? RECENT_SEARCHES_KEY : "mafatih_recent_searches_v1";
 const MAX_RECENT_SEARCHES = typeof RECENT_SEARCHES_MAX_ITEMS === "number" ? RECENT_SEARCHES_MAX_ITEMS : 8;
-const BODY_SEARCH_CHUNK_SIZE = 120;
-let bodySearchScanToken = 0;
-let activeBodyMatchesById = new Map();
-let activeBodyScanQueryNorm = "";
-let activeBodyScanComplete = false;
-let activeBodyScanInFlight = false;
-let activeBodyScanMetaMatches = [];
-
-function resetBodySearchState({ cancelScan = false, queryNorm = "" } = {}) {
-  if (cancelScan) bodySearchScanToken++;
-  activeBodyMatchesById = new Map();
-  activeBodyScanQueryNorm = queryNorm;
-  activeBodyScanComplete = false;
-  activeBodyScanInFlight = false;
-}
 
 function getGlobalSearchLimit() {
   return Number.isFinite(state.globalSearchLimit) && state.globalSearchLimit > 0
@@ -743,345 +728,7 @@ function hideRecentQueriesTray() {
   if (tray) tray.hidden = true;
 }
 
-function extractDetailBodyText(detail) {
-  if (!detail || typeof detail !== "object") return "";
-  const parts = [];
-  const pushTrimmed = val => {
-    if (typeof val === "string" && val.trim()) parts.push(val.trim());
-  };
-  if (hasArabicText(detail)) {
-    parts.push(detail.arabic_text.trim());
-  } else if (Array.isArray(detail.arabic_text)) {
-    detail.arabic_text.forEach(seg => {
-      if (hasValidArabicString(seg)) parts.push(seg.trim());
-    });
-  }
-  if (typeof detail.guide === "string") {
-    pushTrimmed(detail.guide);
-  } else if (detail.guide && typeof detail.guide === "object") {
-    const pushGuideVal = val => {
-      if (typeof val === "string") {
-        pushTrimmed(val);
-      } else if (Array.isArray(val)) {
-        for (let i = 0; i < val.length; i++) pushGuideVal(val[i]);
-      } else if (val && typeof val === "object") {
-        for (const key of Object.keys(val)) pushGuideVal(val[key]);
-      }
-    };
-    pushGuideVal(detail.guide);
-  }
-  pushTrimmed(detail.after_ziyarah);
-  if (Array.isArray(detail.steps)) {
-    detail.steps.forEach(st => {
-      if (typeof st === "string") pushTrimmed(st);
-      else if (st && typeof st === "object") {
-        pushTrimmed(st.title);
-        pushTrimmed(st.text);
-        if (hasValidArabicString(st.arabic_text)) parts.push(st.arabic_text.trim());
-      }
-    });
-  }
-  return parts.join(" ");
-}
-
-function isSnippetWhitespaceCode(code) {
-  return code === 32 || code === 9 || code === 10 || code === 13 || code === 12 || code === 11 || code === 0xA0 || code === 0xFEFF || (code >= 0x2000 && code <= 0x200A);
-}
-
-function normalizeSnippetCharCode(code, ch) {
-  const folded = foldArabicCharCode(code, ch);
-  if (folded !== ch) return folded;
-  if (code >= 65 && code <= 90) return String.fromCharCode(code + 32);
-  if (code > 127) return ch.toLowerCase();
-  return ch;
-}
-
-function findSnippetMatchInNorm(normStr, tokens) {
-  const fullPhrase = Array.isArray(tokens) ? tokens.join(" ").trim() : "";
-  let matchIdx = fullPhrase ? normStr.indexOf(fullPhrase) : -1;
-  let matchLen = fullPhrase.length;
-  if (matchIdx === -1 && Array.isArray(tokens)) {
-    for (let i = 0; i < tokens.length; i++) {
-      const idx = normStr.indexOf(tokens[i]);
-      if (idx !== -1) {
-        matchIdx = idx;
-        matchLen = tokens[i].length;
-        break;
-      }
-    }
-  }
-  return { matchIdx, matchLen };
-}
-
-function mapNormRangeToRawEarlyExit(src, matchIdx, lastNormIdx) {
-  let normPos = 0;
-  let prevSpace = false;
-  let rawMatchStart = -1;
-  let rawMatchEnd = -1;
-  for (let i = 0; i < src.length; i++) {
-    const code = src.charCodeAt(i);
-    if (isArabicDiacriticCode(code)) continue;
-    if (isSnippetWhitespaceCode(code)) {
-      if (prevSpace || normPos === 0) continue;
-      prevSpace = true;
-    } else {
-      prevSpace = false;
-    }
-    if (normPos === matchIdx) rawMatchStart = i;
-    if (normPos === lastNormIdx) {
-      rawMatchEnd = i + 1;
-      break;
-    }
-    normPos++;
-  }
-  return { rawMatchStart, rawMatchEnd };
-}
-
-function extractHighlightedSnippet(rawText, tokens, maxLen = 140, normText = "") {
-  const src = String(rawText || "").replace(/\s+/g, " ").trim();
-  if (!src) return "";
-  const fallbackSnippet = () => escapeHtml(src.length > maxLen ? `${src.slice(0, maxLen).trim()}…` : src);
-
-  let rawMatchStart = -1;
-  let rawMatchEnd = -1;
-
-  if (typeof normText === "string" && normText.length > 0) {
-    const { matchIdx, matchLen } = findSnippetMatchInNorm(normText, tokens);
-    if (matchIdx === -1) return fallbackSnippet();
-    const lastNormIdx = Math.min(normText.length - 1, matchIdx + Math.max(1, matchLen) - 1);
-    const mapped = mapNormRangeToRawEarlyExit(src, matchIdx, lastNormIdx);
-    if (mapped.rawMatchStart !== -1 && mapped.rawMatchEnd !== -1) {
-      rawMatchStart = mapped.rawMatchStart;
-      rawMatchEnd = mapped.rawMatchEnd;
-    }
-  }
-
-  if (rawMatchStart === -1 || rawMatchEnd === -1) {
-    const normChars = [];
-    const normToRaw = [];
-    let prevSpace = false;
-    for (let i = 0; i < src.length; i++) {
-      const code = src.charCodeAt(i);
-      if (isArabicDiacriticCode(code)) continue;
-      if (isSnippetWhitespaceCode(code)) {
-        if (prevSpace || normChars.length === 0) continue;
-        prevSpace = true;
-        normChars.push(" ");
-        normToRaw.push(i);
-      } else {
-        prevSpace = false;
-        normChars.push(normalizeSnippetCharCode(code, src[i]));
-        normToRaw.push(i);
-      }
-    }
-    const normStr = normChars.join("");
-    const { matchIdx, matchLen } = findSnippetMatchInNorm(normStr, tokens);
-    if (matchIdx === -1) return fallbackSnippet();
-    rawMatchStart = normToRaw[matchIdx];
-    const lastNormIdx = Math.min(normToRaw.length - 1, matchIdx + Math.max(1, matchLen) - 1);
-    rawMatchEnd = normToRaw[lastNormIdx] + 1;
-  }
-
-  while (rawMatchEnd < src.length && isArabicDiacriticCode(src.charCodeAt(rawMatchEnd))) {
-    rawMatchEnd++;
-  }
-  const contextPad = Math.max(24, Math.floor((maxLen - (rawMatchEnd - rawMatchStart)) / 2));
-  let winStart = Math.max(0, rawMatchStart - contextPad);
-  let winEnd = Math.min(src.length, rawMatchEnd + contextPad);
-  if (winStart > 0) {
-    const sp = src.indexOf(" ", winStart);
-    if (sp !== -1 && sp < rawMatchStart) winStart = sp + 1;
-  }
-  if (winEnd < src.length) {
-    const sp = src.lastIndexOf(" ", winEnd);
-    if (sp > rawMatchEnd) winEnd = sp;
-  }
-  const prefix = winStart > 0 ? "…" : "";
-  const suffix = winEnd < src.length ? "…" : "";
-  const before = escapeHtml(src.slice(winStart, rawMatchStart));
-  const hit = escapeHtml(src.slice(rawMatchStart, rawMatchEnd));
-  const after = escapeHtml(src.slice(rawMatchEnd, winEnd));
-  return `${prefix}${before}<mark class="search-hl">${hit}</mark>${after}${suffix}`;
-}
-
-function scheduleIdleSlice(cb) {
-  if (typeof requestIdleCallback === "function") {
-    return requestIdleCallback(deadline => cb(deadline), { timeout: 60 });
-  }
-  return setTimeout(() => cb(null), 0);
-}
-
-let cachedBodySearchIdbKeys = null;
-
-async function scanCachedDetailsForBodyMatches(tokens, metaMatchedIds, scanToken, onProgress) {
-  const byId = new Map();
-  if (Array.isArray(state.data)) {
-    for (let i = 0; i < state.data.length; i++) {
-      const it = state.data[i];
-      if (isDiscoverableEntry(it)) byId.set(String(it.id), it);
-    }
-  }
-  const hasBodyIndexCache = typeof bodySearchIndexCache !== "undefined" && bodySearchIndexCache && typeof bodySearchIndexCache.get === "function";
-  const hasItemDetailCache = typeof itemDetailCache !== "undefined" && itemDetailCache && typeof itemDetailCache.get === "function";
-  const candidateKeySet = new Set();
-  const addDiscoverableKeys = keys => {
-    for (const k of keys) {
-      const sk = String(k);
-      if (byId.has(sk)) candidateKeySet.add(sk);
-    }
-  };
-  if (hasItemDetailCache && typeof itemDetailCache.keys === "function") {
-    addDiscoverableKeys(itemDetailCache.keys());
-  }
-  const warmIndexReady = Boolean(
-    hasBodyIndexCache &&
-    cachedBodySearchIdbKeys &&
-    cachedBodySearchIdbKeys.length > 0 &&
-    bodySearchIndexCache.size >= cachedBodySearchIdbKeys.length
-  );
-  let idbKeys;
-  if (warmIndexReady) {
-    await Promise.resolve();
-    if (scanToken !== bodySearchScanToken) return { cancelled: true, totalScanned: 0, matches: new Map() };
-    idbKeys = cachedBodySearchIdbKeys;
-  } else {
-    idbKeys = await readCachedDetailKeysFromIdb();
-    if (scanToken !== bodySearchScanToken) return { cancelled: true, totalScanned: 0, matches: new Map() };
-    const discoverableKeys = [];
-    if (Array.isArray(idbKeys)) {
-      for (let i = 0; i < idbKeys.length; i++) {
-        const sk = String(idbKeys[i]);
-        if (byId.has(sk)) discoverableKeys.push(sk);
-      }
-    }
-    cachedBodySearchIdbKeys = discoverableKeys;
-    idbKeys = discoverableKeys;
-  }
-  addDiscoverableKeys(idbKeys);
-  if (hasBodyIndexCache && typeof bodySearchIndexCache.keys === "function") {
-    addDiscoverableKeys(bodySearchIndexCache.keys());
-  }
-  const candidateKeys = Array.from(candidateKeySet);
-  const totalCached = candidateKeys.length;
-  const matches = new Map();
-  if (!totalCached) {
-    if (typeof onProgress === "function") onProgress({ done: true, scanned: 0, total: 0, matches });
-    return { cancelled: false, totalScanned: 0, matches };
-  }
-
-  const BODY_SEARCH_SLICE_BUDGET_MS = 10;
-  const getNowMs = () => (typeof performance !== "undefined" && typeof performance.now === "function")
-    ? performance.now()
-    : (typeof Date !== "undefined" ? Date.now() : 0);
-
-  let cursor = 0;
-  let sliceDeadline = null;
-  let sliceStartMs = getNowMs();
-  const prefetchedDetails = new Map();
-  while (cursor < totalCached) {
-    if (scanToken !== bodySearchScanToken) {
-      return { cancelled: true, totalScanned: cursor, matches };
-    }
-    const batch = candidateKeys.slice(cursor, cursor + BODY_SEARCH_CHUNK_SIZE);
-    const missingKeys = [];
-    const memDetails = new Map();
-    for (let i = 0; i < batch.length; i++) {
-      const key = batch[i];
-      const it = byId.get(key);
-      if (!it) continue;
-      if (hasBodyIndexCache && bodySearchIndexCache.has(key)) continue;
-      if (prefetchedDetails.has(key)) continue;
-      let detail = null;
-      if (hasItemDetailCache) {
-        detail = itemDetailCache.get(it.id) || itemDetailCache.get(Number(key)) || itemDetailCache.get(key) || null;
-      }
-      if (detail) {
-        memDetails.set(key, detail);
-      } else {
-        missingKeys.push(key);
-      }
-    }
-
-    const didIdbBatchRead = missingKeys.length > 0;
-    if (didIdbBatchRead) {
-      const idbDetails = await readDetailsBatchFromIdb(missingKeys);
-      if (scanToken !== bodySearchScanToken) {
-        return { cancelled: true, totalScanned: cursor, matches };
-      }
-      for (let i = 0; i < missingKeys.length; i++) {
-        const key = missingKeys[i];
-        prefetchedDetails.set(key, idbDetails.get(key) || null);
-      }
-      sliceStartMs = getNowMs();
-    }
-
-    let foundNew = false;
-    let batchIdx = 0;
-    while (batchIdx < batch.length) {
-      let processedInSlice = 0;
-      while (batchIdx < batch.length) {
-        if (processedInSlice > 0) {
-          if (sliceStartMs > 0 && (getNowMs() - sliceStartMs) >= BODY_SEARCH_SLICE_BUDGET_MS) {
-            break;
-          }
-          if (sliceDeadline && typeof sliceDeadline.timeRemaining === "function" && !sliceDeadline.didTimeout && sliceDeadline.timeRemaining() <= 2) {
-            break;
-          }
-        }
-        const key = batch[batchIdx++];
-        processedInSlice++;
-        const it = byId.get(key);
-        const prefetched = prefetchedDetails.get(key);
-        prefetchedDetails.delete(key);
-        if (!it) continue;
-        let indexed = hasBodyIndexCache ? bodySearchIndexCache.get(key) : null;
-        if (!indexed) {
-          const detail = memDetails.get(key) || prefetched || null;
-          if (!detail) continue;
-          const rawBody = extractDetailBodyText(detail);
-          const normBody = rawBody ? normArSearch(rawBody) : "";
-          indexed = { rawBody, normBody };
-          if (hasBodyIndexCache) {
-            bodySearchIndexCache.set(key, indexed);
-          }
-        }
-        if (!indexed.rawBody || !matchesAllTokens(indexed.normBody, tokens)) continue;
-        matches.set(it.id, {
-          item: it,
-          rawBody: indexed.rawBody,
-          normBody: indexed.normBody,
-          snippetHtml: null,
-          snippetQueryNorm: "",
-          bodyOnly: !metaMatchedIds.has(it.id)
-        });
-        foundNew = true;
-      }
-      cursor += processedInSlice;
-      if (batchIdx < batch.length) {
-        sliceDeadline = await new Promise(resolve => scheduleIdleSlice(resolve));
-        if (scanToken !== bodySearchScanToken) {
-          return { cancelled: true, totalScanned: cursor, matches };
-        }
-        sliceStartMs = getNowMs();
-      }
-    }
-    const isDone = cursor >= totalCached;
-    const shouldYield = didIdbBatchRead || (sliceStartMs > 0 && (getNowMs() - sliceStartMs) >= BODY_SEARCH_SLICE_BUDGET_MS);
-    if (typeof onProgress === "function" && (isDone || (foundNew && shouldYield))) {
-      onProgress({ done: isDone, scanned: cursor, total: totalCached, matches });
-    }
-    if (!isDone && shouldYield) {
-      sliceDeadline = await new Promise(resolve => scheduleIdleSlice(resolve));
-      if (scanToken !== bodySearchScanToken) {
-        return { cancelled: true, totalScanned: cursor, matches };
-      }
-      sliceStartMs = getNowMs();
-    }
-  }
-  return { cancelled: false, totalScanned: totalCached, matches };
-}
-
-function createGlobalSearchCard(it, snippetHtml = "") {
+function createGlobalSearchCard(it) {
   const wrap = document.createElement("div");
   wrap.className = "lib-card-wrap gs-card-wrap";
 
@@ -1102,7 +749,6 @@ function createGlobalSearchCard(it, snippetHtml = "") {
     <div class="gs-card-head">
       <div class="lib-title">${escapeHtml(normalizeUiDigits(it.title || ""))}</div>
     </div>
-    ${snippetHtml ? `<p class="gs-snippet">${snippetHtml}</p>` : ""}
     <div class="lib-card-foot">
       <div class="lib-meta">${escapeHtml(normalizeUiDigits(metaText))}</div>
     </div>
@@ -1113,38 +759,6 @@ function createGlobalSearchCard(it, snippetHtml = "") {
   };
   wrap.appendChild(btn);
   return wrap;
-}
-
-function buildCombinedSearchEntries(metaMatches, qNorm) {
-  const tf = state.globalSearchTemporal || "all";
-  const typeF = state.globalSearchType || "all";
-  const catF = state.globalSearchCategory || "all";
-  const useBodyMatches = Boolean(state.bodyTextSearchEnabled && qNorm && activeBodyMatchesById && activeBodyMatchesById.size > 0);
-  const metaIds = new Set(metaMatches.map(it => it.id));
-  const combined = metaMatches.map(it => {
-    const bodyHit = useBodyMatches ? activeBodyMatchesById.get(it.id) : null;
-    return { item: it, bodyHit };
-  });
-
-  if (useBodyMatches) {
-    activeBodyMatchesById.forEach((hit, id) => {
-      if (metaIds.has(id) || !hit || !hit.item || !isDiscoverableEntry(hit.item)) return;
-      if (!matchesSearchFacets(hit.item, tf, typeF, catF)) return;
-      combined.push({ item: hit.item, bodyHit: hit });
-    });
-  }
-
-  return combined;
-}
-
-function getVisibleSliceSignature(metaMatches, qNorm) {
-  const combined = buildCombinedSearchEntries(metaMatches, qNorm);
-  const visible = combined.slice(0, getGlobalSearchLimit());
-  let sig = "";
-  for (let i = 0; i < visible.length; i++) {
-    sig += `${visible[i].item.id},`;
-  }
-  return sig;
 }
 
 function hasAnySavedDeed() {
@@ -1211,7 +825,6 @@ function resetAllGlobalSearchFilters() {
   if (typeof debouncedRenderGlobalSearch === "function" && typeof debouncedRenderGlobalSearch.cancel === "function") {
     debouncedRenderGlobalSearch.cancel();
   }
-  resetBodySearchState({ cancelScan: true });
   state.globalSearch = "";
   state.globalSearchTemporal = "all";
   state.globalSearchType = "all";
@@ -1236,19 +849,6 @@ function resetAllGlobalSearchFilters() {
 let gsCachedCombined = null;
 let gsCachedQNorm = "";
 let gsCachedRenderedCount = 0;
-
-function createGlobalSearchCardFromEntry(entry, qNorm, tokens) {
-  const hit = entry.bodyHit;
-  let snippetHtml = "";
-  if (hit) {
-    if (hit.snippetHtml == null || hit.snippetQueryNorm !== qNorm) {
-      hit.snippetHtml = hit.rawBody ? extractHighlightedSnippet(hit.rawBody, tokens, 140, hit.normBody) : "";
-      hit.snippetQueryNorm = qNorm;
-    }
-    snippetHtml = hit.snippetHtml;
-  }
-  return createGlobalSearchCard(entry.item, snippetHtml);
-}
 
 function syncGlobalSearchFooterUi(countEl, loadMoreBtn, shownCount, totalCount, focusTargetOnHide = null) {
   if (countEl) {
@@ -1282,11 +882,10 @@ function appendNextGlobalSearchPage() {
   const slice = gsCachedCombined.slice(gsCachedRenderedCount, nextLimit);
   if (!slice.length) return false;
 
-  const tokens = qNorm ? qNorm.split(" ") : [];
   const frag = document.createDocumentFragment();
   let firstNewCard = null;
   for (let i = 0; i < slice.length; i++) {
-    const card = createGlobalSearchCardFromEntry(slice[i], qNorm, tokens);
+    const card = createGlobalSearchCard(slice[i]);
     if (!firstNewCard) firstNewCard = card;
     frag.appendChild(card);
   }
@@ -1331,7 +930,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
       allActsLabel.textContent = "جميع الأعمال";
     }
   }
-  const combined = buildCombinedSearchEntries(metaMatches, qNorm);
+  const combined = metaMatches;
   const visible = combined.slice(0, getGlobalSearchLimit());
 
   const activeEl = typeof document !== "undefined" ? document.activeElement : null;
@@ -1384,10 +983,9 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
     return;
   }
 
-  const tokens = qNorm ? qNorm.split(" ") : [];
   const frag = document.createDocumentFragment();
   for (let i = 0; i < visible.length; i++) {
-    frag.appendChild(createGlobalSearchCardFromEntry(visible[i], qNorm, tokens));
+    frag.appendChild(createGlobalSearchCard(visible[i]));
   }
   grid.appendChild(frag);
   gsCachedCombined = combined;
@@ -1430,58 +1028,12 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
   }
 
   const qNorm = normArSearch(state.globalSearch);
-  if (!qNorm) {
-    resetBodySearchState({ cancelScan: true });
-  } else {
+  if (qNorm) {
     hideRecentQueriesTray();
-    if (qNorm !== activeBodyScanQueryNorm) {
-      resetBodySearchState({ queryNorm: qNorm });
-    }
   }
 
   const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType, state.globalSearchCategory);
-  activeBodyScanMetaMatches = metaMatches;
   renderGlobalSearchResultsDom(metaMatches, { announce, focusIndexOnLoadMoreEnd });
-
-  if (!state.bodyTextSearchEnabled || !qNorm) {
-    bodySearchScanToken++;
-    activeBodyScanComplete = false;
-    activeBodyScanInFlight = false;
-    return;
-  }
-
-  if (qNorm === activeBodyScanQueryNorm && (activeBodyScanComplete || activeBodyScanInFlight)) {
-    return;
-  }
-
-  let lastVisibleSig = getVisibleSliceSignature(metaMatches, qNorm);
-  const tokens = qNorm.split(" ");
-  const metaIds = new Set(metaMatches.map(it => it.id));
-  const scanToken = ++bodySearchScanToken;
-  activeBodyScanComplete = false;
-  activeBodyScanInFlight = true;
-  scanCachedDetailsForBodyMatches(tokens, metaIds, scanToken, progress => {
-    if (scanToken !== bodySearchScanToken) return;
-    activeBodyMatchesById = progress.matches;
-    if (progress.total === 0) {
-      activeBodyScanComplete = true;
-      activeBodyScanInFlight = false;
-      return;
-    }
-    if (progress.done) {
-      activeBodyScanComplete = true;
-      activeBodyScanInFlight = false;
-    }
-    const currentMeta = activeBodyScanMetaMatches || metaMatches;
-    const nextVisibleSig = getVisibleSliceSignature(currentMeta, qNorm);
-    if (progress.done || nextVisibleSig !== lastVisibleSig) {
-      lastVisibleSig = nextVisibleSig;
-      renderGlobalSearchResultsDom(currentMeta, { announce: progress.done });
-    }
-  }).catch(() => {
-    if (scanToken !== bodySearchScanToken) return;
-    activeBodyScanInFlight = false;
-  });
 }
 
 const debouncedRenderGlobalSearch = debounce(() => renderGlobalSearchResults({ announce: true }), 100);
@@ -1598,7 +1150,6 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
 }
 const clearGlobalSearchBtnEl = bindOnClick("#clearGlobalSearch", () => {
   debouncedRenderGlobalSearch.cancel();
-  resetBodySearchState({ cancelScan: true });
   const input = $("#globalSearchInput");
   if (input) input.value = "";
   state.globalSearch = "";
@@ -1617,12 +1168,6 @@ bindOnClick("#globalSearchLoadMoreBtn", () => {
   globalSearchUserExpanded = true;
   state.globalSearchLimit = (state.globalSearchLimit || GLOBAL_SEARCH_PAGE_SIZE) + GLOBAL_SEARCH_PAGE_SIZE;
   if (appendNextGlobalSearchPage()) {
-    return;
-  }
-  const qNorm = normArSearch(state.globalSearch);
-  if (state.bodyTextSearchEnabled && qNorm && activeBodyScanQueryNorm === qNorm && activeBodyScanComplete) {
-    const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType, state.globalSearchCategory);
-    renderGlobalSearchResultsDom(metaMatches, { announce: true, focusIndexOnLoadMoreEnd: prevVisibleCount });
     return;
   }
   renderGlobalSearchResults({ announce: true, focusIndexOnLoadMoreEnd: prevVisibleCount });

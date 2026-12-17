@@ -1,6 +1,4 @@
-import { statSync } from "node:fs";
-import { gzipSync } from "node:zlib";
-import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
+import { HTML_PAGES, assertCoreAssetBudgets, runCli, readText, createAssert } from "./lib/load-data.mjs";
 
 export function validateV283Ux() {
   const { errors, assert } = createAssert();
@@ -18,14 +16,7 @@ export function validateV283Ux() {
   const tasbihModalJs = readText("assets/js/tasbih-modal.js");
   const stateJs = readText("assets/js/state.js");
   const swJs = readText("sw.js");
-  const htmlPages = [
-    ["index.html", indexHtml],
-    ["calendar.html", readText("calendar.html")],
-    ["library.html", readText("library.html")],
-    ["tracker.html", readText("tracker.html")],
-    ["settings.html", readText("settings.html")],
-    ["aml.html", readText("aml.html")]
-  ];
+  const htmlPages = HTML_PAGES.map(pageName => [pageName, pageName === "index.html" ? indexHtml : readText(pageName)]);
 
   // 1. Imsakiyah button (#monthlyTimetableBtn): visible 'إمساكية' label on >= 840px, icon-only on < 840px
   const timetableBtnMatch = indexHtml.match(/<button\b[^>]*id="monthlyTimetableBtn"[^>]*>[\s\S]*?<\/button>/);
@@ -113,12 +104,7 @@ export function validateV283Ux() {
   // 4. Cache bust & size budgets
   const swVerMatch = swJs.match(/const CACHE_NAME = 'mafatih-m3-v(\d+)';/);
   assert(Boolean(swVerMatch) && Number(swVerMatch[1]) >= 283, "sw.js CACHE_NAME must be 'mafatih-m3-v283' or newer");
-  const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
-  const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
-  const baseCssGzBytes = gzipSync(Buffer.from(baseCss, "utf8"), { level: 9 }).length;
-  assert(coreAppBytes < 115000, `assets/js/core-app.js exceeds 115,000 B budget: ${coreAppBytes}`);
-  assert(baseCssBytes < 45000, `assets/css/base.css exceeds 45,000 B raw budget: ${baseCssBytes}`);
-  assert(baseCssGzBytes < 8500, `assets/css/base.css exceeds 8,500 B gz9 budget: ${baseCssGzBytes}`);
+  const { coreAppBytes, baseCssBytes, baseCssGzBytes } = assertCoreAssetBudgets(assert, { checkGzip: true, baseCss });
 
   return {
     name: "v283-ux",

@@ -11,115 +11,10 @@
  *  3. pages/times.js statically imported getCachedChromeHeights by name, causing a fatal
  *     module-link SyntaxError if an older cached shared-shell.js was served mid-upgrade.
  */
-import vm from "node:vm";
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { loadSwSandbox } from "./lib/mock-vm.mjs";
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
-
-function createMockCacheStore() {
-  const buckets = new Map();
-
-  function getBucket(name) {
-    if (!buckets.has(name)) buckets.set(name, new Map());
-    return buckets.get(name);
-  }
-
-  function normalizeKey(reqOrUrl) {
-    const raw = typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl.url;
-    return new URL(raw, `${ORIGIN}/sw.js`).href;
-  }
-
-  function makeCache(name) {
-    const map = getBucket(name);
-    return {
-      async put(reqOrUrl, response) {
-        map.set(normalizeKey(reqOrUrl), response);
-      },
-      async match(reqOrUrl, opts = {}) {
-        const key = normalizeKey(reqOrUrl);
-        if (map.has(key)) return map.get(key);
-        if (opts && opts.ignoreSearch) {
-          const targetPath = new URL(key).pathname;
-          for (const [k, v] of map.entries()) {
-            if (new URL(k).pathname === targetPath) return v;
-          }
-        }
-        return undefined;
-      },
-      async delete(reqOrUrl) {
-        return map.delete(normalizeKey(reqOrUrl));
-      }
-    };
-  }
-
-  return {
-    buckets,
-    caches: {
-      async open(name) {
-        return makeCache(name);
-      },
-      async keys() {
-        return Array.from(buckets.keys());
-      },
-      async delete(name) {
-        return buckets.delete(name);
-      }
-    }
-  };
-}
-
-function loadSwSandbox(swSrc, fetchImpl, { clients = [] } = {}) {
-  const listeners = new Map();
-  const store = createMockCacheStore();
-  const selfObj = {
-    location: new URL(`${ORIGIN}/sw.js`),
-    addEventListener(type, fn) {
-      if (!listeners.has(type)) listeners.set(type, []);
-      listeners.get(type).push(fn);
-    },
-    skipWaiting() {
-      return Promise.resolve();
-    },
-    clients: {
-      claim() {
-        return Promise.resolve();
-      },
-      matchAll() {
-        return Promise.resolve(clients);
-      }
-    },
-    registration: {
-      showNotification() {
-        return Promise.resolve();
-      }
-    }
-  };
-
-  const context = vm.createContext({
-    self: selfObj,
-    caches: store.caches,
-    fetch: fetchImpl,
-    Response,
-    Headers,
-    URL,
-    Set,
-    Map,
-    Promise,
-    Object,
-    Array,
-    Number,
-    String,
-    Boolean,
-    Date,
-    Error,
-    Math,
-    JSON,
-    encodeURIComponent,
-    console
-  });
-  vm.runInContext(swSrc, context, { filename: "sw.js" });
-  return { listeners, store };
-}
 
 export async function validateSwCacheSafety() {
   const { errors, assert } = createAssert();
@@ -135,13 +30,16 @@ export async function validateSwCacheSafety() {
 
   // 1a. Behavioral test: UPGRADE install (prior mafatih-m3-v<N-1> cache present) -> precaches all CORE_ASSETS with no-cache for unversioned entries
   const upgradeFetchCalls = [];
-  const upgradeSandbox = loadSwSandbox(swSrc, async (input, init = {}) => {
-    const urlStr = typeof input === "string" ? input : input.url;
-    upgradeFetchCalls.push({ url: urlStr, cache: init.cache || "default" });
-    return new Response(`body:${urlStr}`, {
-      status: 200,
-      headers: { "content-type": "text/javascript; charset=utf-8" }
-    });
+  const upgradeSandbox = loadSwSandbox(swSrc, {
+    origin: ORIGIN,
+    fetchImpl: async (input, init = {}) => {
+      const urlStr = typeof input === "string" ? input : input.url;
+      upgradeFetchCalls.push({ url: urlStr, cache: init.cache || "default" });
+      return new Response(`body:${urlStr}`, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      });
+    }
   });
   await upgradeSandbox.store.caches.open(`mafatih-m3-v${prevVer}`);
 
@@ -191,9 +89,9 @@ export async function validateSwCacheSafety() {
 
   // 1b. Behavioral test: FRESH install on /settings (no prior mafatih-m3-v* cache) -> uses force-cache and skips unrelated home/aml assets
   const freshSettingsCalls = [];
-  const freshSettingsSandbox = loadSwSandbox(
-    swSrc,
-    async (input, init = {}) => {
+  const freshSettingsSandbox = loadSwSandbox(swSrc, {
+    origin: ORIGIN,
+    fetchImpl: async (input, init = {}) => {
       const urlStr = typeof input === "string" ? input : input.url;
       freshSettingsCalls.push({ url: urlStr, cache: init.cache || "default" });
       return new Response(`body:${urlStr}`, {
@@ -201,8 +99,8 @@ export async function validateSwCacheSafety() {
         headers: { "content-type": "text/javascript; charset=utf-8" }
       });
     },
-    { clients: [{ url: `${ORIGIN}/settings` }] }
-  );
+    clients: [{ url: `${ORIGIN}/settings` }]
+  });
   const freshInstallHandlers = freshSettingsSandbox.listeners.get("install") || [];
   if (freshInstallHandlers.length > 0) {
     let p = Promise.resolve();
@@ -231,9 +129,9 @@ export async function validateSwCacheSafety() {
 
   // 1c. Behavioral test: FRESH install with no window clients -> falls back to home shell with force-cache
   const freshFallbackCalls = [];
-  const freshFallbackSandbox = loadSwSandbox(
-    swSrc,
-    async (input, init = {}) => {
+  const freshFallbackSandbox = loadSwSandbox(swSrc, {
+    origin: ORIGIN,
+    fetchImpl: async (input, init = {}) => {
       const urlStr = typeof input === "string" ? input : input.url;
       freshFallbackCalls.push({ url: urlStr, cache: init.cache || "default" });
       return new Response(`body:${urlStr}`, {
@@ -241,8 +139,8 @@ export async function validateSwCacheSafety() {
         headers: { "content-type": "text/javascript; charset=utf-8" }
       });
     },
-    { clients: [] }
-  );
+    clients: []
+  });
   const fallbackInstallHandlers = freshFallbackSandbox.listeners.get("install") || [];
   if (fallbackInstallHandlers.length > 0) {
     let p = Promise.resolve();
@@ -264,15 +162,18 @@ export async function validateSwCacheSafety() {
   let onlineNetworkHits = 0;
   let forceOffline = false;
   const fetchInitLog = [];
-  const fetchSandbox = loadSwSandbox(swSrc, async (input, init = {}) => {
-    if (forceOffline) throw new Error("Network offline");
-    onlineNetworkHits++;
-    const urlStr = typeof input === "string" ? input : input.url;
-    fetchInitLog.push({ url: urlStr, cache: init.cache || (typeof input === "object" && input && input.cache) || "default" });
-    return new Response(`fresh:${urlStr}`, {
-      status: 200,
-      headers: { "content-type": "text/javascript; charset=utf-8" }
-    });
+  const fetchSandbox = loadSwSandbox(swSrc, {
+    origin: ORIGIN,
+    fetchImpl: async (input, init = {}) => {
+      if (forceOffline) throw new Error("Network offline");
+      onlineNetworkHits++;
+      const urlStr = typeof input === "string" ? input : input.url;
+      fetchInitLog.push({ url: urlStr, cache: init.cache || (typeof input === "object" && input && input.cache) || "default" });
+      return new Response(`fresh:${urlStr}`, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      });
+    }
   });
 
   const activeCache = await fetchSandbox.store.caches.open(cacheName);

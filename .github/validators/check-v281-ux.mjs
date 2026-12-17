@@ -1,11 +1,9 @@
-import { statSync } from "node:fs";
-import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { assertCoreAssetBudgets, runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
-  coreHooks,
   TASBIH_PRESET_ORDER,
   DEED_TASBIH_PRESETS,
   getDedicatedTasbihPresetId,
@@ -114,60 +112,21 @@ export function validateV281Ux(datasets) {
   );
 
   const mockStorage = createMockStorage();
-  const { doc, byId } = createMockDocument({
-    page: "times",
-    elements: [
-      ["tasbihModalRoot", "div", { hidden: true }],
-      ["tasbihModalDialog", "div"],
-      ["tasbihResetModalRoot", "div", { hidden: true }],
-      ["tasbihResetModalDialog", "div"],
-      ["tasbihResetConfirmText", "p"],
-      ["tasbihResetCancelBtn", "button"],
-      ["tasbihResetConfirmBtn", "button"],
-      ["tasbihCustomModalRoot", "div", { hidden: true }],
-      ["tasbihCustomModalDialog", "div"],
-      ["tasbihCustomDlgTitle", "h3"],
-      ["tasbihCustomSaveLabel", "span"],
-      ["tasbihCustomLabelInput", "input"],
-      ["tasbihCustomTargetInput", "input"],
-      ["tasbihCustomTargetGroup", "div"],
-      ["tasbihCustomStagesList", "div", { hidden: true }],
-      ["tasbihCustomAddStageBtn", "button"],
-      ["tasbihPresetSelect", "button"],
-      ["tasbihPresetLabel", "span"],
-      ["tasbihPresetMenu", "div", { hidden: true }],
-      ["tasbihSavedList", "div", { hidden: true }],
-      ["tasbihStages", "div", { hidden: true }],
-      ["tasbihCompleteBanner", "div", { hidden: true }],
-      ["tasbihCompleteMsg", "span"],
-      ["tasbihDhikrLabel", "div"],
-      ["tasbihTapBtn", "button"],
-      ["tasbihCountMain", "span"],
-      ["tasbihCountSub", "span"],
-      ["tasbihTotalLine", "div", { hidden: true }],
-      ["tasbihRingFill", "circle"],
-      ["tasbihUndoBtn", "button"],
-      ["tasbihResetBtn", "button"],
-      ["tasbihAddCustomBtn", "button"],
-      ["tasbihDailyTotal", "span"],
-      ["a11yStatus", "div"]
-    ]
-  });
+  const { doc, byId } = createTasbihMockDocument({ page: "times" });
 
   const toasts = [];
-  const origToast = coreHooks.toast;
-  coreHooks.toast = (msg, opts) => {
-    toasts.push({ msg: String(msg || ""), opts });
-  };
-
-  try {
-    withMockEnv(
-      {
-        globals: { document: doc, localStorage: mockStorage }
-      },
-      () => {
-        state.tasbih = normalizeTasbihState({});
-        renderTasbihUI({ forceRebuild: true });
+  withMockEnv(
+    {
+      globals: { document: doc, localStorage: mockStorage },
+      coreHooks: {
+        toast: (msg, opts) => {
+          toasts.push({ msg: String(msg || ""), opts });
+        }
+      }
+    },
+    () => {
+      state.tasbih = normalizeTasbihState({});
+      renderTasbihUI({ forceRebuild: true });
 
         // Req 3: Add custom dhikr -> must appear inside #tasbihPresetMenu right below 'الذكر الحر' and before built-in presets, NOT outside in #tasbihSavedList
         const saved = saveTasbihCustomPreset({ label: "ذكر مخصص تجريبي", target: 2 });
@@ -239,19 +198,13 @@ export function validateV281Ux(datasets) {
           "Normal Tasbih completion must show the 'تقبل الله' toast notification"
         );
 
-        deleteTasbihCustomPreset(saved.preset.id);
-        closeTasbihModal();
-      }
-    );
-  } finally {
-    coreHooks.toast = origToast;
-  }
+      deleteTasbihCustomPreset(saved.preset.id);
+      closeTasbihModal();
+    }
+  );
 
   // Size budgets
-  const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
-  const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
-  assert(coreAppBytes < 115000, `assets/js/core-app.js exceeds 115,000 B budget: ${coreAppBytes}`);
-  assert(baseCssBytes < 45000, `assets/css/base.css exceeds 45,000 B budget: ${baseCssBytes}`);
+  assertCoreAssetBudgets(assert);
 
   return {
     name: "v281-ux",

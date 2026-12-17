@@ -4,7 +4,7 @@
  * Space-key shortcut, and optional full-area tap mode.
  */
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, TASBIH_STATE_KEY, TASBIH_PRESETS, normalizeTasbihState, getTasbihStageInfo } from "../../assets/js/state.js";
@@ -43,12 +43,13 @@ export async function validateTasbihRoundEdit() {
 
   assert(
     tasbihSharedCss.includes(".tasbih-dropdown-trigger{") &&
-    tasbihSharedCss.includes(".tasbih-saved-select{") &&
+    !tasbihSharedCss.includes(".tasbih-saved-select") &&
+    !tasbihSharedCss.includes(".tasbih-saved-list") &&
     !overlaysCss.includes(".tasbih-dropdown-trigger") &&
     !overlaysCss.includes(".tasbih-saved-select") &&
     !trackerCss.includes(".tasbih-dropdown-trigger") &&
     !trackerCss.includes(".tasbih-saved-select"),
-    "assets/css/tasbih-shared.css must be the single source of truth for .tasbih-dropdown-trigger and .tasbih-saved-select (removed from overlays.css and tracker.css)"
+    "assets/css/tasbih-shared.css must be the single source of truth for .tasbih-dropdown-trigger and must not contain dead .tasbih-saved-select / .tasbih-saved-list rules"
   );
 
   assert(tasbihJs.includes('id="tasbihNewRoundBtn"'), "tracker-tasbih.js must render #tasbihNewRoundBtn");
@@ -182,44 +183,8 @@ export async function validateTasbihRoundEdit() {
     assert(!Object.hasOwn(state.tasbih.presetProgress || {}, custom2.preset.id), "Deleting custom dhikr must clean up its presetProgress entry");
 
     // 5b. Runtime DOM verification: popup modals stack above #tasbihModalRoot, and dropdown options have no parenthesized counts
-    const prevDoc = globalThis.document;
-    try {
-      const { doc, byId } = createMockDocument({
-        page: "times",
-        elements: [
-          ["tasbihModalRoot", "div", { hidden: false }],
-          ["tasbihResetModalRoot", "div", { hidden: true }],
-          ["tasbihResetModalDialog", "div"],
-          ["tasbihResetConfirmText", "p"],
-          ["tasbihResetCancelBtn", "button"],
-          ["tasbihResetConfirmBtn", "button"],
-          ["tasbihCustomModalRoot", "div", { hidden: true }],
-          ["tasbihCustomModalDialog", "div"],
-          ["tasbihCustomDlgTitle", "h3"],
-          ["tasbihCustomSaveLabel", "span"],
-          ["tasbihCustomLabelInput", "input"],
-          ["tasbihCustomTargetInput", "input"],
-          ["tasbihPresetSelect", "button"],
-          ["tasbihPresetLabel", "span"],
-          ["tasbihPresetMenu", "div", { hidden: true }],
-          ["tasbihSavedList", "div", { hidden: true }],
-          ["tasbihStages", "div", { hidden: true }],
-          ["tasbihCompleteBanner", "div", { hidden: true }],
-          ["tasbihCompleteMsg", "span"],
-          ["tasbihDhikrLabel", "div"],
-          ["tasbihTapBtn", "button"],
-          ["tasbihCountMain", "span"],
-          ["tasbihCountSub", "span"],
-          ["tasbihTotalLine", "div", { hidden: true }],
-          ["tasbihRingFill", "circle"],
-          ["tasbihUndoBtn", "button"],
-          ["tasbihResetBtn", "button"],
-          ["tasbihAddCustomBtn", "button"],
-          ["tasbihDailyTotal", "span"],
-          ["a11yStatus", "div"]
-        ]
-      });
-      globalThis.document = doc;
+    const { doc, byId } = createTasbihMockDocument({ page: "times", modalHidden: false });
+    withMockEnv({ globals: { document: doc } }, () => {
       renderTasbihUI({ forceRebuild: true });
       const menuHtml = byId.get("tasbihPresetMenu").innerHTML || "";
       assert(menuHtml.includes("تسبيح الزهراء") && menuHtml.includes("الذكر الحر"), "Dropdown menu must render preset labels");
@@ -238,9 +203,7 @@ export async function validateTasbihRoundEdit() {
       assert(byId.get("tasbihCustomLabelInput").value === "أستغفر الله العظيم" && byId.get("tasbihCustomTargetInput").value === "70", "Edit popup must pre-fill label and target");
       closeTasbihCustomModal({ restoreFocus: true });
       assert(byId.get("tasbihCustomModalRoot").hidden === true && byId.get("tasbihModalRoot").inert === false, "Closing custom popup must restore #tasbihModalRoot interactivity");
-    } finally {
-      globalThis.document = prevDoc;
-    }
+    });
 
     // 6. Unbounded manual minute offsets and Salat al-Layl offset
     const calcNorm = normalizeCalcSettings({ adjustments: { fajr: 95, maghrib: -85, nightPrayer: 25 } });

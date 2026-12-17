@@ -1,10 +1,6 @@
 import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
 import { VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
-import {
-  lookupDayBucketIds,
-  hasDateSpecificOccasionFromBuckets,
-  hasDateSpecificOccasion
-} from "../../assets/js/day-buckets.js";
+import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 
 function normBucket(b) {
   if (!b || typeof b !== "object") return null;
@@ -242,32 +238,10 @@ export function validateScheduleBuckets(datasets) {
     if (res.dayIds.includes(211) !== bnd.expectMatch) {
       errors.push(`lookupDayBucketIds(${bnd.label}): expected ID 211 present=${bnd.expectMatch}, got ${res.dayIds.includes(211)}`);
     }
-    const hasOcc = hasDateSpecificOccasionFromBuckets(buckets, 6, 10, 29, 2, bnd.gMonth, bnd.gDay);
-    if (hasOcc !== bnd.expectMatch) {
-      errors.push(`hasDateSpecificOccasionFromBuckets(${bnd.label}): expected ${bnd.expectMatch}, got ${hasOcc}`);
-    }
   }
   const nowruzRes = lookupDayBucketIds(buckets, 6, 10, 29, 2, 3, 21);
   if (!nowruzRes.dayIds.includes(210)) {
     errors.push("lookupDayBucketIds(3-21 Nowruz): expected ID 210 in dayIds");
-  }
-  if (!hasDateSpecificOccasionFromBuckets(buckets, 6, 10, 29, 2, 3, 21)) {
-    errors.push("Nowruz (3-21) must paint a calendar occasion dot via hasDateSpecificOccasionFromBuckets");
-  }
-  const item211 = fullById.get("211");
-  if (item211) {
-    if (!hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 4, 14, schedule) || !hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 4, 14, null)) {
-      errors.push("ID 211 (Nisan water) must match hasDateSpecificOccasion on 4-14 (with and without schedule)");
-    }
-    if (hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 4, 13, schedule) || hasDateSpecificOccasion([item211], 1448, 6, 10, 29, 2, 5, 14, null)) {
-      errors.push("ID 211 (Nisan water) must not match hasDateSpecificOccasion outside 4-14..5-13");
-    }
-  }
-  const item210 = fullById.get("210");
-  if (item210) {
-    if (!hasDateSpecificOccasion([item210], 1448, 6, 10, 29, 2, 3, 21, schedule) || !hasDateSpecificOccasion([item210], 1448, 6, 10, 29, 2, 3, 21, null)) {
-      errors.push("ID 210 (Nowruz) must report a date-specific calendar dot via hasDateSpecificOccasion on 3-21");
-    }
   }
 
   const noteSuffix = excludedStructuralNotes.length

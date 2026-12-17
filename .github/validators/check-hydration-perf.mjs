@@ -9,7 +9,7 @@ import {
   precomputeSearchFields
 } from "../../assets/js/core-app.js";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
-import { lookupDayBucketIds, hasDateSpecificOccasionFromBuckets } from "../../assets/js/day-buckets.js";
+import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 import { normalizeTimerFilters } from "../../assets/js/state.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
@@ -43,7 +43,6 @@ function loadWorshipScheduleInVm() {
     TzDate: null,
     SunsetBoundary: null,
     lookupDayBucketIds,
-    hasDateSpecificOccasionFromBuckets,
     normAr,
     normalizeTimerFilters
   };

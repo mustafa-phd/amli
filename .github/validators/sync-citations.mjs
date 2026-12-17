@@ -108,11 +108,9 @@ export function projectCompactCitation(citation) {
 function syncCitations() {
   const sources = readJson("data/sources_catalog.json");
   const full = readJson("data/mafatih_full.json");
-  const index = readJson("data/mafatih_index.json");
   const manifest = readJson("data/catalog_manifest.json");
 
   const sourceById = new Map(sources.map(src => [src.source_id, src]));
-  const indexById = new Map(index.map(item => [item.id, item]));
 
   const chunkFiles = walkFiles("data/details")
     .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
@@ -127,7 +125,6 @@ function syncCitations() {
 
   let updatedFullCount = 0;
   let updatedChunkRecords = 0;
-  let updatedIndexCount = 0;
 
   const citationChunkMap = new Map();
   for (let i = 0; i < REQUIRED_CITATION_CHUNK_FILES.length; i++) {
@@ -224,7 +221,6 @@ function syncCitations() {
   return {
     recordCount: full.length,
     updatedFullCount,
-    updatedIndexCount,
     updatedChunkRecords,
     dirtyChunkCount: dirtyChunks.size,
     citationChunkCount: citationChunkNums.length,
@@ -239,7 +235,6 @@ if (isDirectExecution(import.meta.url)) {
   console.log(
     `[SYNC OK] ${summary.recordCount} records checked -> ` +
     `mafatih_full.json (${summary.updatedFullCount} updated), ` +
-    `mafatih_index.json (${summary.updatedIndexCount} updated), ` +
     `details chunks (${summary.updatedChunkRecords} records across ${summary.dirtyChunkCount} chunk(s)), ` +
     `citation chunks (${summary.citationChunkCount} total, ${summary.updatedCitationChunks} updated), ` +
     `catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes${summary.manifestUpdated ? ", updated" : ", unchanged"})`

@@ -1,6 +1,5 @@
-import { statSync } from "node:fs";
-import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { HTML_PAGES, assertCoreAssetBudgets, runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
@@ -69,8 +68,7 @@ export function validateV280Ux() {
   );
 
   // 4. Desktop top-bar labels & full-width header across all 6 pages
-  const pages = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "aml.html"];
-  for (const page of pages) {
+  for (const page of HTML_PAGES) {
     const html = readText(page);
     assert(
       html.includes('class="icon-btn-label"'),
@@ -118,45 +116,7 @@ export function validateV280Ux() {
 
   // Runtime Tasbih checks
   const mockStorage = createMockStorage();
-  const { doc, byId } = createMockDocument({
-    page: "aml",
-    elements: [
-      ["tasbihModalRoot", "div", { hidden: true }],
-      ["tasbihModalDialog", "div"],
-      ["tasbihResetModalRoot", "div", { hidden: true }],
-      ["tasbihResetModalDialog", "div"],
-      ["tasbihResetConfirmText", "p"],
-      ["tasbihResetCancelBtn", "button"],
-      ["tasbihResetConfirmBtn", "button"],
-      ["tasbihCustomModalRoot", "div", { hidden: true }],
-      ["tasbihCustomModalDialog", "div"],
-      ["tasbihCustomDlgTitle", "h3"],
-      ["tasbihCustomSaveLabel", "span"],
-      ["tasbihCustomLabelInput", "input"],
-      ["tasbihCustomTargetInput", "input"],
-      ["tasbihCustomTargetGroup", "div"],
-      ["tasbihCustomStagesList", "div", { hidden: true }],
-      ["tasbihCustomAddStageBtn", "button"],
-      ["tasbihPresetSelect", "button"],
-      ["tasbihPresetLabel", "span"],
-      ["tasbihPresetMenu", "div", { hidden: true }],
-      ["tasbihSavedList", "div", { hidden: true }],
-      ["tasbihStages", "div", { hidden: true }],
-      ["tasbihCompleteBanner", "div", { hidden: true }],
-      ["tasbihCompleteMsg", "span"],
-      ["tasbihDhikrLabel", "div"],
-      ["tasbihTapBtn", "button"],
-      ["tasbihCountMain", "span"],
-      ["tasbihCountSub", "span"],
-      ["tasbihTotalLine", "div", { hidden: true }],
-      ["tasbihRingFill", "circle"],
-      ["tasbihUndoBtn", "button"],
-      ["tasbihResetBtn", "button"],
-      ["tasbihAddCustomBtn", "button"],
-      ["tasbihDailyTotal", "span"],
-      ["a11yStatus", "div"]
-    ]
-  });
+  const { doc, byId } = createTasbihMockDocument({ page: "aml" });
 
   withMockEnv(
     {
@@ -242,10 +202,7 @@ export function validateV280Ux() {
   );
 
   // 6. Asset size budgets
-  const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
-  const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
-  assert(coreAppBytes < 115000, `assets/js/core-app.js exceeds 115,000 B budget: ${coreAppBytes}`);
-  assert(baseCssBytes < 45000, `assets/css/base.css exceeds 45,000 B budget: ${baseCssBytes}`);
+  assertCoreAssetBudgets(assert);
 
   return {
     name: "v280-ux",

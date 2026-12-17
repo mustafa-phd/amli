@@ -2,46 +2,21 @@
  * Zero-dependency regression validator for standalone Deed Reader (aml.html)
  * desktop rail padding reset, root sepia boot hydration, and #themeMeta sync.
  */
-import vm from "node:vm";
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { runThemeBootSandbox } from "./lib/mock-vm.mjs";
 
 function runThemeBoot({ pathname, theme = "light", sepia = false }) {
-  const attrs = new Map();
-  const styleProps = new Map();
-  const root = {
-    style: {
-      setProperty(k, v) { styleProps.set(k, v); }
-    },
-    setAttribute(k, v) { attrs.set(k, String(v)); },
-    getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-    removeAttribute(k) { attrs.delete(k); }
-  };
-  const themeMeta = { content: "#F5FBF8" };
-  const store = new Map();
-  if (theme) store.set("mafatih_theme", theme);
-  store.set("mafatih_reader_prefs", JSON.stringify({ fontSize: 17, lineHeight: 2.15, sepia }));
-
-  const bootSrc = readText("assets/js/theme-boot.js");
-  const ctx = vm.createContext({
-    document: {
-      documentElement: root,
-      head: { appendChild() {} },
-      getElementById(id) { return id === "themeMeta" ? themeMeta : null; },
-      createElement() { return {}; }
-    },
-    localStorage: {
-      getItem(k) { return store.has(k) ? store.get(k) : null; }
-    },
-    location: { pathname, search: "" },
-    URLSearchParams,
-    window: {},
-    setTimeout: () => 0
+  const storageEntries = new Map();
+  if (theme) storageEntries.set("mafatih_theme", theme);
+  storageEntries.set("mafatih_reader_prefs", JSON.stringify({ fontSize: 17, lineHeight: 2.15, sepia }));
+  const { theme: appliedTheme, readerSurface, themeMeta } = runThemeBootSandbox({
+    pathname,
+    storageEntries
   });
-  vm.runInContext(bootSrc, ctx, { filename: "assets/js/theme-boot.js" });
   return {
-    theme: root.getAttribute("data-theme"),
-    readerSurface: root.getAttribute("data-reader-surface"),
-    themeMeta: themeMeta.content
+    theme: appliedTheme,
+    readerSurface,
+    themeMeta
   };
 }
 

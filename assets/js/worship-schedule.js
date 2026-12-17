@@ -1,7 +1,7 @@
 import { computeNightBoundaries } from "./prayer-timing.js";
 import { isValidDateObj } from "./tz-date.js";
 import SunsetBoundary from "./sunset-boundary.js";
-import { lookupDayBucketIds, hasDateSpecificOccasionFromBuckets } from "./day-buckets.js";
+import { lookupDayBucketIds } from "./day-buckets.js";
 import { coreHooks, normAr, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS } from "./state.js";
 
 const OBLIGATORY_PRAYER_IDS = typeof STATE_OBLIGATORY_PRAYER_IDS !== "undefined"
@@ -1347,8 +1347,7 @@ const WorshipSchedule = {
   isTaqibatDeed,
   filterWorshipSchedule,
   groupSectionStations,
-  lookupDayBucketIds,
-  hasDateSpecificOccasionFromBuckets
+  lookupDayBucketIds
 };
 
 export default WorshipSchedule;

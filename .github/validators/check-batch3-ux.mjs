@@ -33,6 +33,7 @@ export async function validateBatch3Ux(datasets) {
   const backupJs = readText("assets/js/backup.js");
   const baseCss = readText("assets/css/base.css");
   const overlaysCss = readText("assets/css/overlays.css");
+  const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
   const deedSharedCss = readText("assets/css/deed-shared.css");
   const timesCss = readText("assets/css/times.css");
   const trackerCss = readText("assets/css/tracker.css");
@@ -124,7 +125,7 @@ export async function validateBatch3Ux(datasets) {
     assert(!/Intl\.DateTimeFormat\(["']ar-IQ["']/.test(src), `${label} must use shared Gregorian helper instead of Intl.DateTimeFormat("ar-IQ")`);
   }
   assert(/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/.test(overlaysCss), "overlays.css .calc-preview-time must set direction:rtl;unicode-bidi:isolate");
-  assert(/\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/.test(baseCss), "base.css .tasbih-count-sub must set direction:rtl;unicode-bidi:isolate");
+  assert(/\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/.test(tasbihSharedCss), "tasbih-shared.css .tasbih-count-sub must set direction:rtl;unicode-bidi:isolate");
   assert(/\.w-time-badge\{[^}]*direction:rtl;unicode-bidi:isolate/.test(timesCss), "times.css .w-time-badge must set direction:rtl;unicode-bidi:isolate");
   assert(/\.imsakiyah-time-cell\{[^}]*direction:rtl;unicode-bidi:isolate/.test(timesCss), "times.css .imsakiyah-time-cell must set direction:rtl;unicode-bidi:isolate");
   assert(/\.tracker-prayer-time\{[^}]*direction:rtl;unicode-bidi:isolate/.test(trackerCss), "tracker.css .tracker-prayer-time must set direction:rtl;unicode-bidi:isolate");

@@ -8,16 +8,7 @@
  *  6. Mobile .status-popover full-width inset (SC 2.5.8) and HEADER_POPOVERS outside focusin dismissal (SC 2.4.11).
  */
 import vm from "node:vm";
-import { runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
-
-const HTML_PAGES = [
-  "index.html",
-  "calendar.html",
-  "library.html",
-  "tracker.html",
-  "settings.html",
-  "aml.html"
-];
+import { HTML_PAGES, runCli, readText, walkFiles, createAssert } from "./lib/load-data.mjs";
 
 // Eager shell overlay IDs injected by ensureSharedShell() in assets/js/shared-shell.js
 const EAGER_SHELL_IDS = new Set(["notifPopover", "modalRoot"]);
