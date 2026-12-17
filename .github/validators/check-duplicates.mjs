@@ -16,7 +16,6 @@ const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
   ["432-475", "Distinct practices: 432 is a daily post-Fajr dua (requires_wudu=false), 475 is a two-rak'ah prayer (requires_wudu=true)"],
   ["420-466", "Distinct Tahlil practices sharing only a 16-word opening formula"],
   ["554-589", "Distinct contexts: 554 is a daily morning/evening dua, 589 is an anytime protection dua"],
-  ["525-527", "Distinct fever ta'widh narrations (1 vs 3)"],
   ["153-154", "Separate 1st-of-Ramadan entries with distinct supplementary acts"],
   ["132-133", "Separate Ramadan post-prayer duas sharing opening supplication"],
   ["366-676", "Short pre-study dua (676) embedded inside longer comprehension supplication (366)"],
@@ -40,7 +39,9 @@ const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
   ["205-316", "Standalone salawat on Lady Fatimah al-Zahra (316) embedded inside 20th Jumada al-Akhirah birth deeds (205)"],
   ["308-374", "Distinct Mafatih narrations of Ziyarah al-Jami'ah al-Saghirah: Bab 3 (308) vs Mulhaqat 1 extended version with closing testimony (374)"],
   ["139-176", "Distinct complementary Ramadan night prayer entries: 1000-rak'ah schedule & Laylat al-Qadr inter-rak'ah dua (139) vs Ramadan nights nawafil & canonical supplication (176)"],
-  ["328-383", "Distinct canonical Imamzadeh Ziyarahs: Khatima 1 Ziyarah of the Children of the Imams (328) vs Mulhaqat 2 Ziyarah opening with salutation to the Prophet (383)"]
+  ["328-383", "Distinct canonical Imamzadeh Ziyarahs: Khatima 1 Ziyarah of the Children of the Imams (328) vs Mulhaqat 2 Ziyarah opening with salutation to the Prophet (383)"],
+  ["67-526", "Distinct Mafatih entries for Hirz al-Nur: Bab 1 general Hirz of Lady Fatimah (67) vs al-Baqiyat al-Salihat fever ta'widh #2 (526)"],
+  ["426-549", "Standalone morning protection dua (549) embedded inside longer Fajr ta'qibat collection (426)"]
 ]);
 
 function normalizeArabicText(text) {
@@ -80,8 +81,11 @@ export function validateDuplicates(datasets) {
   const { full } = datasets ?? loadCoreDatasets();
   const byId = new Map(full.map(item => [item.id, item]));
 
-  // 1. Regression locks for curated Wave 8/10/15 canonical duplicate links
+  // 1. Regression locks for curated Wave 8/10/15/16 canonical duplicate links
   const expectedCanonicalLinks = [
+    [278, 220],
+    [300, 49],
+    [521, 520],
     [555, 447],
     [565, 642],
     [609, 71],
@@ -127,8 +131,8 @@ export function validateDuplicates(datasets) {
     Boolean(item502) && item502.canonical_id === undefined && item502.schedule_mode !== "excluded",
     `IDs 492 and 502 must remain distinct unlinked practices (got 502 canonical_id=${JSON.stringify(item502?.canonical_id)}, schedule_mode=${JSON.stringify(item502?.schedule_mode)})`
   );
-  // Wave 15: Distinct canonical pairs (308/374, 139/176, 328/383) must remain active unlinked practices
-  for (const distinctId of [308, 374, 139, 176, 328, 383]) {
+  // Wave 15: Distinct canonical pairs (308/374, 139/176, 328/383) and Wave 16 distinct fever ta'widh narrations (525/527) must remain active unlinked practices
+  for (const distinctId of [308, 374, 139, 176, 328, 383, 525, 527]) {
     const dItem = byId.get(distinctId);
     assert(
       Boolean(dItem) && dItem.canonical_id === undefined && dItem.schedule_mode !== "excluded",
