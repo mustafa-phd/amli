@@ -88,7 +88,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       }
       if (isTrackerPage) flags.needTrackerQada = true;
       else state.dirtyTabs.tracker = true;
-      try { coreHooks.syncSettingsQadaControls?.(); } catch {}
+      runSafe(() => coreHooks.syncSettingsQadaControls?.());
       break;
     }
     case "tasbih": {
@@ -102,11 +102,9 @@ function rehydrateCrossTabDomain(domain, ctx) {
     }
     case "collections": {
       lazyHooks.reloadCollectionsFromStorage?.({ force: true });
-      if (isLibraryPage) flags.needLibraryTab = true;
-      else state.dirtyTabs.library = true;
-      if (isCalendarPage) flags.needDayOccasions = true;
-      else state.dirtyTabs.calendar = true;
-      if (state.activeReader && state.activeReader.item) flags.needReaderSaveBtn = true;
+      markCrossTabViews(ctx, { library: true, calendar: true });
+      if (isCalendarPage) flags.needCalendarSearch = true;
+      if (state.activeReader?.item) flags.needReaderSaveBtn = true;
       break;
     }
     case "readingProgress": {
@@ -136,9 +134,6 @@ function rehydrateCrossTabDomain(domain, ctx) {
       flags.needMonthlyTimetable = true;
       if (isTimesPage) flags.needWorshipTimes = true;
       if (isTrackerPage) flags.needTrackerTab = true;
-      if (isCalendarPage) {
-        flags.needDayOccasions = true;
-      }
       syncCrossTabRollover();
       break;
     }
@@ -169,9 +164,6 @@ function rehydrateCrossTabDomain(domain, ctx) {
       if (isTimesPage) flags.needWorshipTimes = true;
       if (isTrackerPage) flags.needTrackerTab = true;
       if (isLibraryPage) flags.needLibraryTab = true;
-      if (isCalendarPage) {
-        flags.needDayOccasions = true;
-      }
       break;
     }
     case "alertPrefs": {
@@ -212,12 +204,8 @@ function markCrossTabViews(ctx, { times = false, tracker = false, library = fals
     if (isLibraryPage) flags.needLibraryTab = true;
     else state.dirtyTabs.library = true;
   }
-  if (calendar) {
-    if (isCalendarPage) {
-      flags.needDayOccasions = true;
-    } else {
-      state.dirtyTabs.calendar = true;
-    }
+  if (calendar && !isCalendarPage) {
+    state.dirtyTabs.calendar = true;
   }
 }
 
@@ -225,7 +213,7 @@ function runSafe(fn) {
   try { fn(); } catch {}
 }
 
-function applyCrossTabUiRefresh(flags, domains) {
+function applyCrossTabUiRefresh(flags) {
   if (flags.needLocationUI) runSafe(syncLocationUI);
   if (flags.needQiblaUI) runSafe(refreshQiblaLocationUI);
   if (flags.needAlertPrefsUI) {
@@ -238,11 +226,7 @@ function applyCrossTabUiRefresh(flags, domains) {
         ? coreHooks.scheduleNextStationAlert
         : (typeof lazyHooks.scheduleNextStationAlert === "function" ? lazyHooks.scheduleNextStationAlert : null);
       if (scheduleAlert) {
-        let coreStations = [];
-        if (prefs.enabled !== false) {
-          coreStations = getFreshCoreStations(now);
-        }
-        scheduleAlert(now, coreStations);
+        scheduleAlert(now, prefs.enabled !== false ? getFreshCoreStations(now) : []);
       }
       triggerBackgroundAlertSync({ now, force: true });
     });
@@ -269,13 +253,11 @@ function applyCrossTabUiRefresh(flags, domains) {
     runSafe(() => coreHooks.syncSettingsTasbihControls?.());
   }
   if (flags.needLibraryTab) runSafe(() => coreHooks.renderLibraryTab?.());
-  if (flags.needDayOccasions) {
-    if (domains.includes("collections")) {
-      runSafe(() => {
-        coreHooks.renderSearchCategories?.();
-        if ($("#globalSearchGrid")) coreHooks.renderGlobalSearchResults?.({ announce: false });
-      });
-    }
+  if (flags.needCalendarSearch) {
+    runSafe(() => {
+      coreHooks.renderSearchCategories?.();
+      if ($("#globalSearchGrid")) coreHooks.renderGlobalSearchResults?.({ announce: false });
+    });
   }
   if (flags.needReaderSaveBtn && state.activeReader?.item) {
     runSafe(() => syncReaderSaveButton(state.activeReader.item));
@@ -303,33 +285,16 @@ function flushCrossTabSyncDomains() {
   const isLibraryPage = activePage === "library" || state.renderedTabs.library;
   const isCalendarPage = activePage === "calendar" || state.renderedTabs.calendar;
 
-  const flags = {
-    needWorshipTimes: false,
-    needWorshipProgress: false,
-    needTrackerTab: false,
-    needTrackerQada: false,
-    needTasbihUI: false,
-    needSettingsTasbih: false,
-    needLibraryTab: false,
-    needDayOccasions: false,
-    needLocationUI: false,
-    needQiblaUI: false,
-    needAlertPrefsUI: false,
-    needMonthlyTimetable: false,
-    needReaderSaveBtn: false
-  };
+  const flags = {};
 
   const syncCrossTabRollover = () => {
     const now = new Date();
     const prevHijriKey = state.hijri ? getHijriDateKey(state.hijri) : "";
     const prevViewKey = state.viewHijri ? getHijriDateKey(state.viewHijri) : "";
     const prevSelectedKey = state.selectedDay ? getHijriDateKey(state.selectedDay) : "";
-    const dayCtx = getIslamicDayContext(now);
-    const nextHijri = (dayCtx && dayCtx.hijriDate)
-      ? dayCtx.hijriDate
-      : addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
+    const nextHijri = getIslamicDayContext(now)?.hijriDate || addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
     const nextHijriKey = nextHijri ? getHijriDateKey(nextHijri) : "";
-    if (nextHijri && nextHijriKey && nextHijriKey !== prevHijriKey) {
+    if (nextHijriKey && nextHijriKey !== prevHijriKey) {
       state.hijri = { ...nextHijri };
       if (!prevViewKey || prevViewKey === prevHijriKey) {
         state.viewHijri = { ...nextHijri };
@@ -351,28 +316,23 @@ function flushCrossTabSyncDomains() {
 
   const ctx = { isTimesPage, isTrackerPage, isLibraryPage, isCalendarPage, flags, syncCrossTabRollover };
   for (const domain of domains) {
-    try {
-      rehydrateCrossTabDomain(domain, ctx);
-    } catch {}
+    runSafe(() => rehydrateCrossTabDomain(domain, ctx));
   }
 
   // Coalesced UI refresh pass (each active view renders at most once per animation frame)
-  applyCrossTabUiRefresh(flags, domains);
+  applyCrossTabUiRefresh(flags);
   return domains;
 }
 
 function scheduleCrossTabSyncFlush() {
   if (crossTabSyncRafId !== null || crossTabSyncTimerId !== null) return;
-  const run = () => {
-    flushCrossTabSyncDomains();
-  };
   const isHidden = typeof document !== "undefined" && Boolean(document.hidden);
   if (!isHidden && typeof requestAnimationFrame === "function") {
-    crossTabSyncRafId = requestAnimationFrame(run);
+    crossTabSyncRafId = requestAnimationFrame(flushCrossTabSyncDomains);
     // Safety net for background/occluded windows where browsers throttle rAF
-    crossTabSyncTimerId = setTimeout(run, 100);
+    crossTabSyncTimerId = setTimeout(flushCrossTabSyncDomains, 100);
   } else {
-    crossTabSyncTimerId = setTimeout(run, 0);
+    crossTabSyncTimerId = setTimeout(flushCrossTabSyncDomains, 0);
   }
 }
 
@@ -402,23 +362,23 @@ function handleCrossTabStorageEvent(event) {
 }
 
 function reconcileStorageChangesOnVisible() {
-  const changedDomains = [];
+  const changedDomains = new Set();
   for (const key of SYNCED_STORAGE_KEYS) {
-    const prevRaw = observedStorageRaw.has(key) ? observedStorageRaw.get(key) : null;
+    const prevRaw = observedStorageRaw.get(key) ?? null;
     const nextRaw = safeGetStorageItem(key);
     if (nextRaw !== prevRaw) {
       observedStorageRaw.set(key, nextRaw);
       const domain = SYNCED_STORAGE_KEY_DOMAINS[key];
       if (domain) {
         pendingSyncDomains.add(domain);
-        if (!changedDomains.includes(domain)) changedDomains.push(domain);
+        changedDomains.add(domain);
       }
     }
   }
   if (pendingSyncDomains.size > 0) {
     scheduleCrossTabSyncFlush();
   }
-  return changedDomains;
+  return Array.from(changedDomains);
 }
 
 Object.assign(lazyHooks, {
