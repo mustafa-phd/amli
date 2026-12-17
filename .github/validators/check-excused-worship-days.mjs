@@ -33,7 +33,7 @@ function fullDayEntry() {
   for (const pid of OBLIGATORY_PRAYER_IDS) {
     stations[pid] = { done: true, steps: {} };
   }
-  return { stations, dhikrCount: 0, tasbihSessions: 0 };
+  return { stations, dhikrCount: 0, tasbihSessions: 0, fasting: "fasted" };
 }
 
 export async function validateExcusedWorshipDays() {

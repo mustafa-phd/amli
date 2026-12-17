@@ -9,6 +9,7 @@ import {
   WORSHIP_HISTORY_MAX_DAYS,
   EXCUSED_PAUSE_ACTIVE_KEY,
   OBLIGATORY_PRAYER_IDS,
+  isObligatoryFastingHijriDate,
   normalizeQadaLedger,
   notifyBackupDataChanged,
   readExcusedPauseActive,
@@ -87,7 +88,17 @@ function mergeStationRecord(existing, incoming) {
   return { done: Boolean(a.done || b.done), steps };
 }
 
-const RESERVED_WORSHIP_DAY_KEYS = new Set(["stations", "dhikrTotal", "tasbihSessions", "prayers", "excused"]);
+const RESERVED_WORSHIP_DAY_KEYS = new Set(["stations", "dhikrTotal", "tasbihSessions", "prayers", "excused", "fasting"]);
+const VALID_FASTING_STATUSES = new Set(["fasted", "missed"]);
+
+function normalizeFastingStatus(raw) {
+  if (raw === true) return "fasted";
+  if (typeof raw === "string") {
+    const clean = raw.trim().toLowerCase();
+    if (VALID_FASTING_STATUSES.has(clean)) return clean;
+  }
+  return "";
+}
 const LEGACY_PROGRESS_STORAGE_KEYS = [
   DAILY_LOG_KEY,
   PROGRESS_KEY,
@@ -106,7 +117,7 @@ function createEmptyWorshipDay() {
 }
 
 function isEmptyWorshipDay(day) {
-  return Object.keys(day.stations).length === 0 && !day.dhikrTotal && !day.tasbihSessions && !day.excused;
+  return Object.keys(day.stations).length === 0 && !day.dhikrTotal && !day.tasbihSessions && !day.excused && !day.fasting;
 }
 
 function ensureWorshipHistoryObject() {
@@ -196,8 +207,10 @@ function normalizeWorshipDayEntry(rawDay) {
   const dhikrTotal = Number.isInteger(rawDay.dhikrTotal) && rawDay.dhikrTotal > 0 ? rawDay.dhikrTotal : 0;
   const tasbihSessions = Number.isInteger(rawDay.tasbihSessions) && rawDay.tasbihSessions > 0 ? rawDay.tasbihSessions : 0;
   const excused = rawDay.excused === true;
+  const fasting = normalizeFastingStatus(rawDay.fasting);
   const out = { stations: toPlainObject(stations), dhikrTotal, tasbihSessions };
   if (excused) out.excused = true;
+  if (fasting) out.fasting = fasting;
   return isEmptyWorshipDay(out) ? null : out;
 }
 
@@ -221,6 +234,10 @@ function mergeWorshipDayEntries(existing, incoming) {
     tasbihSessions: Math.max(a.tasbihSessions, b.tasbihSessions)
   };
   if (a.excused === true || b.excused === true) out.excused = true;
+  const mergedFasting = a.fasting === "fasted" || b.fasting === "fasted"
+    ? "fasted"
+    : (b.fasting || a.fasting || "");
+  if (mergedFasting) out.fasting = mergedFasting;
   return out;
 }
 
@@ -567,6 +584,46 @@ function getWorshipDayObligatoryCount(history, dateKey) {
   return OBLIGATORY_PRAYER_IDS.reduce((acc, pid) => acc + (day.stations[pid]?.done ? 1 : 0), 0);
 }
 
+function isObligatoryFastingDayKey(dateKey) {
+  return isObligatoryFastingHijriDate(dateKey);
+}
+
+function getWorshipDayFastingStatus(history, dateKey) {
+  const day = history && history[dateKey];
+  return day ? normalizeFastingStatus(day.fasting) : "";
+}
+
+function getWorshipDayObligatoryTarget(dateKey) {
+  return OBLIGATORY_PRAYER_IDS.length + (isObligatoryFastingDayKey(dateKey) ? 1 : 0);
+}
+
+function getWorshipDayObligatoryTotalDone(history, dateKey) {
+  const prayers = getWorshipDayObligatoryCount(history, dateKey);
+  const fastDone = isObligatoryFastingDayKey(dateKey) && getWorshipDayFastingStatus(history, dateKey) === "fasted" ? 1 : 0;
+  return prayers + fastDone;
+}
+
+function setWorshipDayFastingStatus(dateKey, status, now) {
+  if (!dateKey || !isSafeObjectKey(dateKey)) return "";
+  const normStatus = normalizeFastingStatus(status);
+  const latest = readWorshipHistoryFromStorage();
+  applyPendingWorshipDhikrDeltas(latest, { consume: true });
+  const existing = latest[dateKey] || createEmptyWorshipDay();
+  const next = {
+    stations: existing.stations ? { ...existing.stations } : {},
+    dhikrTotal: Number(existing.dhikrTotal) || 0,
+    tasbihSessions: Number(existing.tasbihSessions) || 0
+  };
+  if (existing.excused === true) next.excused = true;
+  if (normStatus) next.fasting = normStatus;
+  const normalized = normalizeWorshipDayEntry(next);
+  if (normalized) latest[dateKey] = normalized;
+  else delete latest[dateKey];
+  syncObjectInPlace(ensureWorshipHistoryObject(), latest);
+  saveWorshipHistory(now);
+  return normStatus;
+}
+
 function isWorshipDayExcused(history, dateKey) {
   const day = history && history[dateKey];
   return Boolean(day && day.excused === true);
@@ -581,6 +638,7 @@ function setWorshipDayExcused(dateKey, excused, now) {
     dhikrTotal: Number(existing.dhikrTotal) || 0,
     tasbihSessions: Number(existing.tasbihSessions) || 0
   };
+  if (existing.fasting) next.fasting = existing.fasting;
   if (excused) next.excused = true;
   const normalized = normalizeWorshipDayEntry(next);
   if (normalized) hist[dateKey] = normalized;
@@ -608,16 +666,16 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
   const safeHist = history && typeof history === "object" ? history : {};
   const todayHijri = resolveHijriDate(now);
   const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
-  const reqCount = OBLIGATORY_PRAYER_IDS.length;
+  const isDayComplete = key => getWorshipDayObligatoryTotalDone(safeHist, key) >= getWorshipDayObligatoryTarget(key);
   const todayCompletedPrayers = getWorshipDayObligatoryCount(safeHist, todayKey);
-  const todayAllObligatory = todayCompletedPrayers >= reqCount;
+  const todayAllObligatory = isDayComplete(todayKey);
   const todayExcused = isWorshipDayExcused(safeHist, todayKey);
 
   let currentStreak = 0;
   let offset = (todayAllObligatory || todayExcused) ? 0 : 1;
   while (todayHijri && offset <= WORSHIP_HISTORY_MAX_DAYS) {
     const key = getHijriDateKey(addHijriDays(todayHijri, -offset));
-    if (getWorshipDayObligatoryCount(safeHist, key) >= reqCount) {
+    if (isDayComplete(key)) {
       currentStreak++;
       offset++;
     } else if (isWorshipDayExcused(safeHist, key)) {
@@ -628,14 +686,14 @@ function computeWorshipStreaks(history = state.worshipHistory, now) {
   }
 
   const relevantKeys = Object.keys(safeHist)
-    .filter(k => isValidHijriDateKey(k) && (getWorshipDayObligatoryCount(safeHist, k) >= reqCount || isWorshipDayExcused(safeHist, k)))
+    .filter(k => isValidHijriDateKey(k) && (isDayComplete(k) || isWorshipDayExcused(safeHist, k)))
     .sort();
   let longestStreak = currentStreak;
   let run = 0;
   let prevKey = "";
   let commitmentDays = 0;
   for (const key of relevantKeys) {
-    const isComplete = getWorshipDayObligatoryCount(safeHist, key) >= reqCount;
+    const isComplete = isDayComplete(key);
     if (isComplete) commitmentDays++;
     if (prevKey && addHijriDateKeyDays(prevKey, 1) === key) {
       if (isComplete) run++;
@@ -707,6 +765,11 @@ Object.assign(coreHooks, {
   getTodayWorshipDhikrStats,
   recordWorshipDhikr,
   getWorshipDayObligatoryCount,
+  isObligatoryFastingDayKey,
+  getWorshipDayFastingStatus,
+  getWorshipDayObligatoryTarget,
+  getWorshipDayObligatoryTotalDone,
+  setWorshipDayFastingStatus,
   isWorshipDayExcused,
   setWorshipDayExcused,
   setExcusedPauseActive,
@@ -735,6 +798,11 @@ export {
   getTodayWorshipDhikrStats,
   recordWorshipDhikr,
   getWorshipDayObligatoryCount,
+  isObligatoryFastingDayKey,
+  getWorshipDayFastingStatus,
+  getWorshipDayObligatoryTarget,
+  getWorshipDayObligatoryTotalDone,
+  setWorshipDayFastingStatus,
   isWorshipDayExcused,
   setWorshipDayExcused,
   setExcusedPauseActive,

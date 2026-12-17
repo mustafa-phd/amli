@@ -124,6 +124,18 @@ const EXCUSED_PAUSE_ACTIVE_KEY = "mafatih_excused_pause_active";
 const LINKED_BACKUP_ACTIVE_KEY = "mafatih_linked_backup_active";
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 
+function isObligatoryFastingHijriDate(dateKeyOrObj) {
+  if (!dateKeyOrObj) return false;
+  if (typeof dateKeyOrObj === "string") {
+    const m = /^\d{4}-(\d{2})-\d{2}$/.exec(dateKeyOrObj.trim());
+    return Boolean(m && Number(m[1]) === 9);
+  }
+  if (typeof dateKeyOrObj === "object") {
+    return Number(dateKeyOrObj.month) === 9;
+  }
+  return false;
+}
+
 function notifyBackupDataChanged() {
   try {
     if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") {
@@ -361,6 +373,7 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   midnight: false,
   nightPrayer: false,
   extraStations: false,
+  hijriOccasions: false,
   preAlertMinutes: 0,
   soundMode: "soft",
   stationSoundModes: Object.freeze({}),
@@ -413,7 +426,7 @@ function getReferencedAdhanClipIds(prefs) {
   return ids;
 }
 
-const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "midnight", "nightPrayer", "extraStations"];
+const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "midnight", "nightPrayer", "extraStations", "hijriOccasions"];
 const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
 const AUTO_SYNC_ALERT_SET = new Set(AUTO_SYNC_ALERT_KEYS);
 
@@ -1741,6 +1754,7 @@ export {
   autoDisableAlertsForOptionalOptions,
   EXCUSED_PAUSE_ACTIVE_KEY,
   LINKED_BACKUP_ACTIVE_KEY,
+  isObligatoryFastingHijriDate,
   notifyBackupDataChanged,
   readExcusedPauseActive,
   saveExcusedPauseActive,

@@ -67,7 +67,11 @@ function rehydrateCrossTabDomain(domain, ctx) {
       break;
     }
     case "worshipHistory": {
+      const prevExcused = Boolean(state.excusedPauseActive);
       rehydrateWorshipHistoryInPlace();
+      if (Boolean(state.excusedPauseActive) !== prevExcused) {
+        flags.needAlertPrefsUI = true;
+      }
       flags.needWorshipProgress = true;
       markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true });
       break;

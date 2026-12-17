@@ -1,4 +1,4 @@
-const CACHE_NAME = 'mafatih-m3-v254';
+const CACHE_NAME = 'mafatih-m3-v255';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
@@ -17,10 +17,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=254',
-  './assets/css/base.css?v=254',
-  './assets/css/times.css?v=254',
-  './assets/js/pages/times.js?v=254',
+  './assets/js/theme-boot.js?v=255',
+  './assets/css/base.css?v=255',
+  './assets/css/times.css?v=255',
+  './assets/js/pages/times.js?v=255',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -43,8 +43,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=254',
-  './assets/css/base.css?v=254',
+  './assets/js/theme-boot.js?v=255',
+  './assets/css/base.css?v=255',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -496,28 +496,35 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
     const fired = pruneFiredMap(await readAlertCacheJson(ALERT_FIRED_KEY), validKeySet);
     let firedCount = 0;
 
+    const excusedMuted = schedule.excusedMuted === true;
     for (const st of schedule.stations) {
       if (!st || typeof st.timeMs !== 'number' || Number.isNaN(st.timeMs) || !st.tag) continue;
+      if (excusedMuted) {
+        const baseId = (st.isPreAlert && st.baseStationId) ? st.baseStationId : st.id;
+        if (OBLIGATORY_ADHAN_STATION_IDS.has(baseId)) continue;
+      }
       const elapsed = nowMs - st.timeMs;
       if (elapsed >= 0 && elapsed <= catchupMs && !fired[st.tag]) {
         fired[st.tag] = true;
         firedCount++;
         if (self.registration && typeof self.registration.showNotification === 'function') {
           const isPreAlert = Boolean(st.isPreAlert);
+          const isHijriOccasion = Boolean(st.isHijriOccasion);
           const title = isPreAlert
             ? (st.title || `مفاتيح الجنان — تذكير قبل ${st.name}`)
-            : `مفاتيح الجنان — ${st.name}`;
+            : (isHijriOccasion ? (st.title || 'مفاتيح الجنان — تذكير بمناسبة هجرية') : `مفاتيح الجنان — ${st.name}`);
           const body = isPreAlert
             ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
-            : `حان الآن وقت ${st.name} (${st.formattedTime})`;
-          const { url: clickUrl } = resolveAlertClickUrl(st.id, isPreAlert);
+            : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
+          const { url: defaultClickUrl } = resolveAlertClickUrl(st.id, isPreAlert || isHijriOccasion);
+          const clickUrl = (isHijriOccasion && st.url) ? st.url : defaultClickUrl;
           await self.registration.showNotification(title, {
             body,
             icon: './assets/icons/icon-192.png',
             tag: st.tag,
             dir: 'rtl',
             lang: 'ar',
-            data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert }
+            data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert, isHijriOccasion }
           });
         }
       }

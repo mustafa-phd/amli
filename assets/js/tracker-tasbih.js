@@ -108,6 +108,21 @@ const buildAccessibleButtonLabel = (...args) => coreHooks.buildAccessibleButtonL
 const getIslamicDayKey = (...args) => coreHooks.getIslamicDayKey(...args);
 const getTodayWorshipDhikrStats = (...args) => coreHooks.getTodayWorshipDhikrStats(...args);
 const getWorshipDayObligatoryCount = (...args) => coreHooks.getWorshipDayObligatoryCount(...args);
+const isObligatoryFastingDayKey = (...args) => Boolean(coreHooks.isObligatoryFastingDayKey?.(...args));
+const getWorshipDayFastingStatus = (...args) => (
+  typeof coreHooks.getWorshipDayFastingStatus === "function" ? coreHooks.getWorshipDayFastingStatus(...args) : ""
+);
+const getWorshipDayObligatoryTarget = (...args) => (
+  typeof coreHooks.getWorshipDayObligatoryTarget === "function" ? coreHooks.getWorshipDayObligatoryTarget(...args) : 5
+);
+const getWorshipDayObligatoryTotalDone = (...args) => (
+  typeof coreHooks.getWorshipDayObligatoryTotalDone === "function"
+    ? coreHooks.getWorshipDayObligatoryTotalDone(...args)
+    : getWorshipDayObligatoryCount(...args)
+);
+const setWorshipDayFastingStatus = (...args) => (
+  typeof coreHooks.setWorshipDayFastingStatus === "function" ? coreHooks.setWorshipDayFastingStatus(...args) : ""
+);
 const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
 const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
 const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
@@ -756,10 +771,11 @@ function patchTrackerHistoryCellInPlace(dateKey, now) {
 
   const cell = grid.querySelector(`.history-cell[data-date-key="${dateKey}"]`);
   if (cell) {
-    const count = getWorshipDayObligatoryCount(state.worshipHistory, dateKey);
+    const target = getWorshipDayObligatoryTarget(dateKey);
+    const count = getWorshipDayObligatoryTotalDone(state.worshipHistory, dateKey);
     const isExcused = isWorshipDayExcused(state.worshipHistory, dateKey);
-    const isComplete = !isExcused && count >= 5;
-    const isPartial = !isExcused && count > 0 && count < 5;
+    const isComplete = !isExcused && count >= target;
+    const isPartial = !isExcused && count > 0 && count < target;
     cell.classList.toggle("is-excused", isExcused);
     cell.classList.toggle("is-complete", isComplete);
     cell.classList.toggle("is-partial", isPartial);
@@ -769,10 +785,14 @@ function patchTrackerHistoryCellInPlace(dateKey, now) {
       const on = Boolean(state.worshipHistory[dateKey]?.stations?.[OBLIGATORY_PRAYER_IDS[k]]?.done);
       dots[k].classList.toggle("on", on);
     }
+    if (target > OBLIGATORY_PRAYER_IDS.length && dots.length > OBLIGATORY_PRAYER_IDS.length) {
+      const fastOn = getWorshipDayFastingStatus(state.worshipHistory, dateKey) === "fasted";
+      dots[OBLIGATORY_PRAYER_IDS.length].classList.toggle("on", fastOn);
+    }
 
     const countLbl = typeof cell.querySelector === "function" ? cell.querySelector(".history-count-lbl") : null;
     if (countLbl) {
-      countLbl.textContent = isExcused ? "عذر" : `${count}/5`;
+      countLbl.textContent = isExcused ? "عذر" : `${count}/${target}`;
     }
 
     const srEl = typeof cell.querySelector === "function" ? cell.querySelector(".sr-only") : null;
@@ -781,7 +801,7 @@ function patchTrackerHistoryCellInPlace(dateKey, now) {
       const formattedDate = (h && formatHijriDateAr(h)) || dateKey;
       const srContext = isExcused
         ? `${formattedDate}، يوم عذر شرعي`
-        : `${formattedDate}، ${count} من 5 فرائض`;
+        : `${formattedDate}، ${count} من ${target} فرائض`;
       srEl.textContent = ` — ${srContext}`;
     }
   }
@@ -844,6 +864,110 @@ function bindTrackerDateNavHandlers() {
   bindClickOnce("#trackerPrevDayBtn", () => stepTrackerDate(-1));
   bindClickOnce("#trackerNextDayBtn", () => stepTrackerDate(1));
   bindClickOnce("#trackerReturnTodayBtn", () => selectTrackerDate(null, { scrollToChecklist: false, announce: true }));
+  bindClickOnce("#trackerExcusedTasbihBtn", () => {
+    coreHooks.openTasbihModal?.({ triggerEl: $("#trackerExcusedTasbihBtn") });
+  });
+}
+
+function renderTrackerFastingBox(dateCtx, now) {
+  const box = $("#trackerFastingBox");
+  if (!box) return;
+  const titleEl = $("#trackerFastingTitle");
+  const subEl = $("#trackerFastingSub");
+  const actionsEl = $("#trackerFastingActions");
+  const toggleBtn = $("#trackerFastingToggleBtn");
+  const missedBtn = $("#trackerFastingMissedBtn");
+  const qadaBtn = $("#trackerFastingQadaBtn");
+
+  const hijriKey = dateCtx.activeDateKey;
+  const isPastDay = dateCtx.isPastDay;
+  const isObligatory = isObligatoryFastingDayKey(hijriKey);
+  const dayExcused = isWorshipDayExcused(state.worshipHistory, hijriKey);
+  const status = isObligatory ? getWorshipDayFastingStatus(state.worshipHistory, hijriKey) : "";
+  const isFasted = status === "fasted";
+  const isMissed = status === "missed";
+
+  box.classList.toggle("is-obligatory", isObligatory);
+  box.classList.toggle("is-fasted", isObligatory && !dayExcused && isFasted);
+  box.classList.toggle("is-excused", isObligatory && dayExcused);
+
+  if (!isObligatory) {
+    if (titleEl) titleEl.textContent = "صيام الفريضة";
+    if (subEl) subEl.textContent = isPastDay ? "لا يوجد صيام واجب في هذا اليوم" : "لا يوجد صيام واجب اليوم";
+    if (actionsEl) actionsEl.hidden = true;
+    return;
+  }
+
+  if (titleEl) titleEl.textContent = isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)";
+  if (actionsEl) actionsEl.hidden = false;
+
+  if (dayExcused) {
+    if (subEl) subEl.textContent = "يوم عذر شرعي — يُقضى صيامه لاحقاً";
+    if (toggleBtn) toggleBtn.hidden = true;
+    if (missedBtn) missedBtn.hidden = true;
+    if (qadaBtn) {
+      qadaBtn.hidden = false;
+      qadaBtn.onclick = () => {
+        if (adjustQadaCategory("fasting", 1, now)) {
+          renderTrackerQada(now);
+          const msg = "تمت إضافة يوم صيام واحد إلى سجل القضاء";
+          toast(msg);
+          announceStatus(msg);
+        }
+      };
+    }
+    return;
+  }
+
+  if (subEl) {
+    subEl.textContent = isFasted
+      ? "تم تسجيل صيام هذا اليوم"
+      : (isMissed ? "مسجّل كفائت — يمكنك إضافته لسجل القضاء" : "صيام واجب — اضغط لتسجيل إتمامه");
+  }
+  if (toggleBtn) {
+    toggleBtn.hidden = false;
+    toggleBtn.textContent = isFasted ? "تم الصيام" : "صمت اليوم";
+    toggleBtn.setAttribute("aria-pressed", String(isFasted));
+    toggleBtn.onclick = () => {
+      const nextStatus = getWorshipDayFastingStatus(state.worshipHistory, hijriKey) === "fasted" ? "" : "fasted";
+      setWorshipDayFastingStatus(hijriKey, nextStatus, now);
+      renderTrackerFastingBox(dateCtx, now);
+      if (!patchTrackerHistoryCellInPlace(hijriKey, now)) {
+        renderTrackerHistory(now);
+      }
+      const msg = nextStatus === "fasted" ? "تم تسجيل صيام اليوم" : "تم إلغاء تسجيل الصيام";
+      toast(msg);
+      announceStatus(msg);
+    };
+  }
+  if (missedBtn) {
+    missedBtn.hidden = false;
+    missedBtn.setAttribute("aria-pressed", String(isMissed));
+    missedBtn.onclick = () => {
+      const nextStatus = getWorshipDayFastingStatus(state.worshipHistory, hijriKey) === "missed" ? "" : "missed";
+      setWorshipDayFastingStatus(hijriKey, nextStatus, now);
+      renderTrackerFastingBox(dateCtx, now);
+      if (!patchTrackerHistoryCellInPlace(hijriKey, now)) {
+        renderTrackerHistory(now);
+      }
+      const msg = nextStatus === "missed"
+        ? "تم تسجيل عدم الصيام — يمكنك إضافته لسجل القضاء"
+        : "تم إلغاء تسجيل عدم الصيام";
+      toast(msg);
+      announceStatus(msg);
+    };
+  }
+  if (qadaBtn) {
+    qadaBtn.hidden = !isMissed;
+    qadaBtn.onclick = () => {
+      if (adjustQadaCategory("fasting", 1, now)) {
+        renderTrackerQada(now);
+        const msg = "تمت إضافة يوم صيام واحد إلى سجل القضاء";
+        toast(msg);
+        announceStatus(msg);
+      }
+    };
+  }
 }
 
 const trackerPrayerTimesCache = {
@@ -963,6 +1087,9 @@ function renderTrackerChecklist(now) {
   if (card) card.classList.toggle("is-excused-day", dayExcused);
   const excusedBanner = $("#trackerExcusedBanner");
   if (excusedBanner) excusedBanner.hidden = !dayExcused;
+  const excusedGuidance = $("#trackerExcusedGuidance");
+  if (excusedGuidance) excusedGuidance.hidden = !dayExcused;
+  renderTrackerFastingBox(dateCtx, refNow);
 
   let obDone = 0;
   obGrid.innerHTML = "";
@@ -1058,25 +1185,30 @@ function buildTrackerHistoryCellData(todayHijri, offsetDays, todayKey, activeDat
   const h = addHijriDays(todayHijri, -offsetDays);
   const key = getHijriDateKey(h);
   const { dowLabel, dayNum, formattedDate } = getTrackerHistoryDateMeta(h, key, todayKey, hijriOffsetKey, refNow);
-  const count = getWorshipDayObligatoryCount(state.worshipHistory, key);
+  const target = getWorshipDayObligatoryTarget(key);
+  const count = getWorshipDayObligatoryTotalDone(state.worshipHistory, key);
   const isExcused = isWorshipDayExcused(state.worshipHistory, key);
-  const isComplete = !isExcused && count >= 5;
-  const isPartial = !isExcused && count > 0 && count < 5;
+  const isComplete = !isExcused && count >= target;
+  const isPartial = !isExcused && count > 0 && count < target;
   const isToday = key === todayKey;
   const isSelected = key === activeDateKey;
   const srContext = isExcused
     ? `${formattedDate}، يوم عذر شرعي`
-    : `${formattedDate}، ${count} من 5 فرائض`;
-  const dotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
+    : `${formattedDate}، ${count} من ${target} فرائض`;
+  const prayerDotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
     const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
     return `<span class="history-dot${on ? " on" : ""}"></span>`;
   }).join("");
+  const fastingDotHtml = target > OBLIGATORY_PRAYER_IDS.length
+    ? `<span class="history-dot is-fasting${getWorshipDayFastingStatus(state.worshipHistory, key) === "fasted" ? " on" : ""}"></span>`
+    : "";
+  const dotsHtml = prayerDotsHtml + fastingDotHtml;
   const className = `history-cell sl${isToday ? " is-today" : ""}${isExcused ? " is-excused" : (isComplete ? " is-complete" : (isPartial ? " is-partial" : ""))}${isSelected ? " is-selected" : ""}`;
-  return { key, dowLabel, dayNum, count, isExcused, isSelected, srContext, dotsHtml, className };
+  return { key, dowLabel, dayNum, count, target, isExcused, isSelected, srContext, dotsHtml, className };
 }
 
 function buildTrackerHistoryCellInnerHtml(cell) {
-  return `<span class="history-day-lbl">${cell.dowLabel}</span><span class="history-date-num">${cell.dayNum}</span><span class="history-dots" aria-hidden="true">${cell.dotsHtml}</span><span class="history-count-lbl">${cell.isExcused ? "عذر" : `${cell.count}/5`}</span><span class="sr-only"> — ${escapeHtml(cell.srContext)}</span>`;
+  return `<span class="history-day-lbl">${cell.dowLabel}</span><span class="history-date-num">${cell.dayNum}</span><span class="history-dots" aria-hidden="true">${cell.dotsHtml}</span><span class="history-count-lbl">${cell.isExcused ? "عذر" : `${cell.count}/${cell.target}`}</span><span class="sr-only"> — ${escapeHtml(cell.srContext)}</span>`;
 }
 
 function buildTrackerHistoryCellHtml(cell) {
@@ -1253,15 +1385,20 @@ if ($("#trackerHistoryRangeBtn")) {
 }
 if ($("#trackerExcusedPauseToggle")) {
   $("#trackerExcusedPauseToggle").onchange = e => {
-    const active = setExcusedPauseActive(e.target.checked);
+    const syncNow = new Date();
+    const active = setExcusedPauseActive(e.target.checked, syncNow);
     syncProgressViews(getHijriDateKey(state.hijri));
     if (!state.renderedTabs.tracker) {
-      renderTrackerChecklist();
-      renderTrackerHistory();
-      renderTrackerQada();
+      renderTrackerChecklist(syncNow);
+      renderTrackerHistory(syncNow);
+      renderTrackerQada(syncNow);
     }
+    if (typeof coreHooks.scheduleNextStationAlert === "function") {
+      coreHooks.scheduleNextStationAlert(syncNow, state.stations || []);
+    }
+    coreHooks.triggerBackgroundAlertSync?.({ now: syncNow, force: true });
     const msg = active
-      ? "تم تفعيل الإيقاف المؤقت للعذر الشرعي وحفظ السلسلة"
+      ? "تم تفعيل الإيقاف المؤقت للعذر الشرعي وحفظ السلسلة وكتم تنبيهات الأذان"
       : "تم إيقاف وضع العذر الشرعي";
     toast(msg);
     announceStatus(msg);
