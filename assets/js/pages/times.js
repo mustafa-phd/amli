@@ -10,6 +10,7 @@ import {
   WORSHIP_TOGGLES,
   TIMER_FILTER_DEFS,
   autoEnableAlertsForOptionalOptions,
+  autoDisableAlertsForOptionalOptions,
   saveTimerFilters,
   state,
   ic,
@@ -395,21 +396,13 @@ function renderTimerFilterBar() {
     } else {
       entry.input.removeAttribute("aria-disabled");
     }
-    if (def.key === "nightPrayer") {
-      if (f.nawafil) entry.input.setAttribute("aria-describedby", "timerFilterHint");
-      else entry.input.removeAttribute("aria-describedby");
-    }
   });
-  const filterHintEl = $("#timerFilterHint");
-  if (filterHintEl) {
-    filterHintEl.hidden = !f.nawafil;
-  }
   worshipRenderState.filterBarSignature = filterBarSig;
   syncWorshipToggleSummary();
 }
 
-function rescheduleAlertsIfAutoEnabled(enabledAlert) {
-  if (!enabledAlert) return;
+function rescheduleAlertsIfChanged(changedAlert) {
+  if (!changedAlert) return;
   const now = new Date();
   const coreStations = (state.stations || []).filter(s => s && s.isCore);
   if (coreStations.length && typeof coreHooks.scheduleNextStationAlert === "function") {
@@ -435,14 +428,18 @@ function handleTimerFilterToggle(key) {
   state.timerFilters = next;
   saveTimerFilters(next);
   const newlyEnabledAlertKeys = [];
+  const newlyDisabledAlertKeys = [];
   if (!prev.nawafil && next.nawafil) newlyEnabledAlertKeys.push("extraStations");
+  if (prev.nawafil && !next.nawafil) newlyDisabledAlertKeys.push("extraStations");
   if (!prev.nightPrayer && next.nightPrayer) newlyEnabledAlertKeys.push("nightPrayer");
+  if (prev.nightPrayer && !next.nightPrayer) newlyDisabledAlertKeys.push("nightPrayer");
   const enabledAlert = newlyEnabledAlertKeys.length > 0 && autoEnableAlertsForOptionalOptions(newlyEnabledAlertKeys);
+  const disabledAlert = newlyDisabledAlertKeys.length > 0 && autoDisableAlertsForOptionalOptions(newlyDisabledAlertKeys);
   renderTimerFilterBar();
   const now = new Date();
   updateHeroClock(now, getCoreStations());
   renderWorshipSections(now, state.stations);
-  rescheduleAlertsIfAutoEnabled(enabledAlert);
+  rescheduleAlertsIfChanged(enabledAlert || disabledAlert);
 }
 
 function updateHeroClock(now, stations) {
@@ -1757,11 +1754,15 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey, alertKey }) => {
   el.onchange = e => {
     state[stateKey] = e.target.checked;
     try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
-    const enabledAlert = Boolean(state[stateKey] && alertKey) && autoEnableAlertsForOptionalOptions(alertKey);
+    const changedAlert = Boolean(alertKey) && (
+      state[stateKey]
+        ? autoEnableAlertsForOptionalOptions(alertKey)
+        : autoDisableAlertsForOptionalOptions(alertKey)
+    );
     notifyBackupDataChanged();
     syncWorshipToggleSummary();
     renderWorshipTimes();
-    rescheduleAlertsIfAutoEnabled(enabledAlert);
+    rescheduleAlertsIfChanged(changedAlert);
   };
 });
 syncWorshipToggleSummary();
