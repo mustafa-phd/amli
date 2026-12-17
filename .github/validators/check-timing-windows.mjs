@@ -1,4 +1,5 @@
 import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
+import { stripArabicDiacritics } from "./lib/arabic-text.mjs";
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-timing-catalog.mjs";
 
 const VALID_RECURRENCES = new Set(["anytime", "daily", "weekly", "annual", "monthly"]);
@@ -33,6 +34,7 @@ const SUNSET_WORDING_RE = /(?:غروب\s*ها|غروب\s+الشمس|الغروب
 const MAGHRIB_TO_ISHA_WORDING_RE = /بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء/;
 const FIVE_PRAYER_DAILY_WORDING_RE = /(?:في\s+دبر\s+كل\s+صلاة|عقب\s+كل\s+صلاة|بعد\s+كل\s+صلاة|الصلوات\s+الخمس|الصلوات\s+المفروضة|الفرائض\s+الخمس|توزيعها\s+76\s+مرة)/;
 const FAJR_AND_MAGHRIB_DAILY_WORDING_RE = /(?:بعد\s+صلاة\s+(?:الفجر|الصبح)\s+و(?:بعد\s+صلاة\s+|صلاة\s+)?المغرب|بعد\s+(?:الفجر|الصبح)\s+والمغرب)/;
+const WEEKDAY_EVE_PRESCRIPTION_RE = /ليلة\s+(?:السبت|الأحد|الاحد|الاثنين|الإثنين|الثلاثاء|الأربعاء|الاربعاء|الخميس|الجمعة)/;
 const ANNUAL_PRAYER_WINDOW_TITLE_RE = /(?:بعد\s+صلاة\s+المغرب|بين\s+(?:صلاتي\s+)?المغرب\s+والعشاء|عند\s+الزوال|زوال\s+الشمس|(?<!إلى\s+)عصر\s+يوم|بعد\s+صلاة\s+(?:الظهر|العصر|الفجر|الصبح|العشاء))/;
 const AFTER_MAGHRIB_TITLE_RE = /بعد\s+صلاة\s+المغرب/;
 const CANONICAL_ANNUAL_PRAYER_ANCHORED_IDS = new Set([106, 113, 120, 190]);
@@ -553,6 +555,15 @@ export function validateTimingWindows(datasets) {
           errors.push(
             `ID ${idStr}: bedtime practice ('قبل النوم') cannot use recurrence='anytime'`
           );
+        }
+        if (item.entry_kind === "practice") {
+          const strippedAnytimeCorpus = stripArabicDiacritics(anytimeTimingCorpus);
+          const weekdayEveMatch = strippedAnytimeCorpus.match(WEEKDAY_EVE_PRESCRIPTION_RE);
+          if (weekdayEveMatch) {
+            errors.push(
+              `ID ${idStr}: practice prescribing weekday eve '${weekdayEveMatch[0]}' cannot use recurrence='anytime'`
+            );
+          }
         }
       }
 

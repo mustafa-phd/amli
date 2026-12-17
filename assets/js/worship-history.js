@@ -475,12 +475,14 @@ function loadWorshipHistory(now) {
         for (let step = 0; curKey && curKey < loadedDayKey && step < WORSHIP_HISTORY_MAX_DAYS; step++) {
           if (!isWorshipDayExcused(state.worshipHistory, curKey)) {
             const existing = state.worshipHistory[curKey] || createEmptyWorshipDay();
-            const normalized = normalizeWorshipDayEntry({
+            const nextEntry = {
               stations: existing.stations ? { ...existing.stations } : {},
               dhikrTotal: Number(existing.dhikrTotal) || 0,
               tasbihSessions: Number(existing.tasbihSessions) || 0,
               excused: true
-            });
+            };
+            if (existing.fasting) nextEntry.fasting = existing.fasting;
+            const normalized = normalizeWorshipDayEntry(nextEntry);
             if (normalized) state.worshipHistory[curKey] = normalized;
           }
           curKey = addHijriDateKeyDays(curKey, 1);

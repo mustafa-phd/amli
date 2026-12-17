@@ -4463,8 +4463,17 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "501": {
-    "recurrence": "anytime",
-    "label_ar": "في أي وقت (ليلة الجمعة أو غيرها)"
+    "recurrence": "weekly",
+    "weekdays": [
+      5
+    ],
+    "phase": "night",
+    "is_eve": true,
+    "start_anchor": "sunset",
+    "end_anchor": "next_fajr",
+    "start_offset_mins": 0,
+    "end_offset_mins": 0,
+    "label_ar": "أسبوعي • ليلة الجمعة (من غروب شمس الخميس حتى الفجر)"
   },
   "502": {
     "recurrence": "anytime",

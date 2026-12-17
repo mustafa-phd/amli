@@ -1550,6 +1550,15 @@
       "is_eve": true
     }
   ],
+  "501": [
+    {
+      "type": "weekday",
+      "days_of_week": [
+        5
+      ],
+      "is_eve": true
+    }
+  ],
   "505": [
     {
       "type": "weekday",

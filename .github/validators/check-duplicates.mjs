@@ -41,7 +41,8 @@ const REVIEWED_OVERLAP_EXCEPTIONS = new Map([
   ["139-176", "Distinct complementary Ramadan night prayer entries: 1000-rak'ah schedule & Laylat al-Qadr inter-rak'ah dua (139) vs Ramadan nights nawafil & canonical supplication (176)"],
   ["328-383", "Distinct canonical Imamzadeh Ziyarahs: Khatima 1 Ziyarah of the Children of the Imams (328) vs Mulhaqat 2 Ziyarah opening with salutation to the Prophet (383)"],
   ["67-526", "Distinct Mafatih entries for Hirz al-Nur: Bab 1 general Hirz of Lady Fatimah (67) vs al-Baqiyat al-Salihat fever ta'widh #2 (526)"],
-  ["426-549", "Standalone morning protection dua (549) embedded inside longer Fajr ta'qibat collection (426)"]
+  ["426-549", "Standalone morning protection dua (549) embedded inside longer Fajr ta'qibat collection (426)"],
+  ["513-514", "Standalone toothache Quranic verse 27:88 (514) embedded inside longer mouth-and-tooth pain dua (513)"]
 ]);
 
 function normalizeArabicText(text) {
