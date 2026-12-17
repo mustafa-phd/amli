@@ -136,12 +136,15 @@ if (typeof document !== "undefined" && typeof localStorage !== "undefined") {
 }
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=274";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=274";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=274";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=274";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=274";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=274";
+const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const SIGNED_INT_RE = /^[+-]?\d+$/;
+
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=275";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=275";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=275";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=275";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=275";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=275";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -320,7 +323,7 @@ function applyHijriMonthsTable(payload) {
       assignLen(Number.parseInt(m[1], 10), Number.parseInt(m[2], 10), len);
     }
   }
-  if (typeof payload.anchorGregorian === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.anchorGregorian)) {
+  if (typeof payload.anchorGregorian === "string" && ISO_DATE_KEY_RE.test(payload.anchorGregorian)) {
     if (HIJRI_CONFIG.anchorGregorian !== payload.anchorGregorian) changed = true;
     HIJRI_CONFIG.anchorGregorian = payload.anchorGregorian;
   }
@@ -584,10 +587,8 @@ function hijriToGregorian(y, m, d, now = new Date(), hijriOffsetOverride = null)
 
 function getHijriDateKey(h = state.hijri) {
   if (!h || !h.year || !h.month || !h.day) return "";
-  return `${String(h.year).padStart(4, "0")}-${String(h.month).padStart(2, "0")}-${String(h.day).padStart(2, "0")}`;
+  return TzDate.formatCivilDateKey(h.year, h.month, h.day);
 }
-
-const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 function parseIsoDateKeyParts(dateKey) {
   const m = ISO_DATE_KEY_RE.exec(String(dateKey || ""));
@@ -757,7 +758,7 @@ function normalizeHijriOffset(val) {
     return Number.isInteger(val) && val >= HIJRI_OFFSET_MIN && val <= HIJRI_OFFSET_MAX ? val : 0;
   }
   const str = String(val ?? "").trim();
-  if (!/^[+-]?\d+$/.test(str)) return 0;
+  if (!SIGNED_INT_RE.test(str)) return 0;
   const parsed = Number.parseInt(str, 10);
   if (!Number.isInteger(parsed) || parsed < HIJRI_OFFSET_MIN || parsed > HIJRI_OFFSET_MAX) return 0;
   return parsed;
@@ -800,7 +801,7 @@ function migrateLegacyHijriOverride(now = new Date()) {
 
     let migrated = 0;
     const trimmed = String(rawLegacy).trim();
-    if (/^[+-]?\d+$/.test(trimmed)) {
+    if (SIGNED_INT_RE.test(trimmed)) {
       migrated = normalizeHijriOffset(trimmed);
     } else {
       try {

@@ -22,12 +22,11 @@ import {
   QADA_CATEGORY_SET,
   QADA_RECENT_LOG_MAX,
   QADA_MAX_RECONCILED_DATES,
-  QADA_DAILY_PACE_MIN,
-  QADA_DAILY_PACE_MAX,
   QADA_MAX_COUNT,
   QADA_AUTO_ACCRUAL_MAX_DAYS,
   isPlainQadaObject,
   isSafeQadaInt,
+  isValidQadaPace,
   clampQadaInt,
   cloneQadaMap,
   isQadaValidHijriKey,
@@ -57,7 +56,7 @@ const formatHijriDateAr = (...args) => coreHooks.formatHijriDateAr(...args);
 const hijriToGregorian = (...args) => coreHooks.hijriToGregorian(...args);
 const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
 const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey(...args);
-const isValidDateObj = (...args) => coreHooks.isValidDateObj(...args);
+const { isValidDateObj } = TzDate;
 const resolveHijriDate = (...args) => coreHooks.resolveHijriDate(...args);
 const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
 const toggleItemCompleteAll = (...args) => coreHooks.toggleItemCompleteAll(...args);
@@ -139,10 +138,6 @@ function toastAndAnnounce(msg) {
 
 function resolveDate(now) {
   return isValidDateObj(now) ? now : new Date();
-}
-
-function isValidQadaPace(val) {
-  return typeof val === "number" && Number.isInteger(val) && val >= QADA_DAILY_PACE_MIN && val <= QADA_DAILY_PACE_MAX;
 }
 
 function setQadaCountAndRaiseBaseline(ledger, id, nextVal) {

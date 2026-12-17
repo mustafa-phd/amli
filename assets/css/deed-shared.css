@@ -4,7 +4,7 @@
 .dlg-desc{font:400 0.75rem/1.583 var(--f);color:var(--reader-muted,var(--c-on-surface-variant));padding:8px 12px;border-radius:10px;background:var(--reader-subtle-bg,var(--c-sc-low));border-inline-start:3px solid var(--c-primary)}
 .timing-box{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-radius:12px;background:var(--reader-subtle-bg,var(--c-sc-low));border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--reader-border,var(--c-outline-variant)));text-align:start}
 .timing-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
-.timing-title{display:inline-flex;align-items:center;gap:5px;font:700 0.75rem/1.5 var(--f);color:var(--c-primary)}
+.timing-title,.after-ziyarah-title,.prov-title{display:inline-flex;align-items:center;gap:5px;font:700 0.75rem/1.5 var(--f);color:var(--c-primary)}
 .timing-pill{display:inline-flex;align-items:center;min-height:20px;padding:1px 8px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.625rem/1.4 var(--f);white-space:nowrap}
 .timing-label{font:600 0.75rem/1.583 var(--f);color:var(--reader-text,var(--c-on-surface))}
 .timing-meta{display:flex;flex-wrap:wrap;gap:4px 10px;font:400 0.6875rem/1.545 var(--f);color:var(--reader-muted,var(--c-on-surface-variant))}
@@ -13,7 +13,6 @@
 .arabic-seg{margin:0 0 .55em;content-visibility:auto;contain-intrinsic-size:auto 24em}
 .arabic-seg:last-child{margin-bottom:0}
 .after-ziyarah-box{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--reader-subtle-bg,var(--c-sc-low));border:var(--hc-border-w,1px) solid var(--reader-border,var(--c-outline-variant));text-align:start}
-.after-ziyarah-title{display:inline-flex;align-items:center;gap:5px;font:700 0.75rem/1.5 var(--f);color:var(--c-primary)}
 .after-ziyarah-text{font:500 var(--reader-font-size,17px)/var(--reader-line-height,2.15) var(--f);color:var(--reader-text,var(--c-on-surface));white-space:pre-line;overflow-wrap:break-word}
 .pending-text-notice{display:flex;align-items:flex-start;gap:8px;padding:12px 14px;border-radius:14px;background:var(--reader-subtle-bg,var(--c-sc-low));border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--reader-border,var(--c-outline-variant)));font:500 0.8125rem/1.615 var(--f);color:var(--reader-muted,var(--c-on-surface-variant));text-align:start}
 .dlg-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px 14px;border-radius:14px;background:var(--reader-subtle-bg,var(--c-sc-low));border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--reader-border,var(--c-outline-variant)));text-align:center;color:var(--reader-muted,var(--c-on-surface-variant))}
@@ -24,7 +23,6 @@
 /* Provenance Cards */
 .prov-box{display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:start}
 .prov-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}
-.prov-title{display:inline-flex;align-items:center;gap:5px;font:700 0.75rem/1.5 var(--f);color:var(--c-primary)}
 .prov-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
 .prov-item{display:flex;flex-direction:column;gap:4px;padding:9px 10px;border-radius:10px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent))}
 .prov-book{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px;font:700 0.75rem/1.5 var(--f);color:var(--c-on-surface)}

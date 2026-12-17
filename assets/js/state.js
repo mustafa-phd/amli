@@ -155,10 +155,13 @@ function safeSetStorageItem(key, value) {
   } catch {}
 }
 
+const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const RAMADAN_DATE_KEY_RE = /^\d{4}-(\d{2})-\d{2}$/;
+
 function isObligatoryFastingHijriDate(dateKeyOrObj) {
   if (!dateKeyOrObj) return false;
   if (typeof dateKeyOrObj === "string") {
-    const m = /^\d{4}-(\d{2})-\d{2}$/.exec(dateKeyOrObj.trim());
+    const m = RAMADAN_DATE_KEY_RE.exec(dateKeyOrObj.trim());
     return Boolean(m && Number(m[1]) === 9);
   }
   return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
@@ -278,7 +281,7 @@ function createDefaultQadaLedger() {
 function isQadaValidHijriKey(key) {
   if (typeof coreHooks.isValidHijriDateKey === "function") return coreHooks.isValidHijriDateKey(key);
   const str = String(key || "");
-  return /^\d{4}-\d{2}-\d{2}$/.test(str) && Number(str.slice(0, 4)) < 1900;
+  return ISO_DATE_KEY_RE.test(str) && Number(str.slice(0, 4)) < 1900;
 }
 
 function sanitizeQadaLogEntry(entry) {
@@ -1656,6 +1659,7 @@ export {
   ISHA_OPT_TOGGLE_KEY,
   isPlainQadaObject,
   isSafeQadaInt,
+  isValidQadaPace,
   clampQadaInt,
   cloneQadaMap,
   isQadaValidHijriKey,

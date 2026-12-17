@@ -12,7 +12,7 @@ import {
   formatArCount,
   normalizeUiDigits
 } from "../state.js";
-import { preserveFocusAcrossRender, escapeAttrVal } from "../shared-shell.js";
+import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal } from "../shared-shell.js";
 import {
   bootPage,
   toast,
@@ -87,16 +87,6 @@ function setLibrarySearchQuery(query) {
 function getSearchTokens(rawQuery) {
   const norm = normArSearch(typeof rawQuery === "string" ? rawQuery : "");
   return norm ? norm.split(" ").filter(Boolean) : [];
-}
-
-function focusPreventScroll(el) {
-  if (!el || typeof el.focus !== "function") return false;
-  try {
-    el.focus({ preventScroll: true });
-  } catch {
-    el.focus();
-  }
-  return true;
 }
 
 function getCollectionItemIdSet(col) {
@@ -327,7 +317,7 @@ function renderCollectionDeedPickerList() {
       if (remaining > 0) {
         moreBtn.textContent = `عرض المزيد (${formatArCount(remaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })})`;
       } else {
-        focusPreventScroll(focusTargetOnHide);
+        focusElementSafely(focusTargetOnHide);
       }
     }
   };
@@ -358,7 +348,7 @@ function renderCollectionDeedPickerList() {
       listEl.appendChild(frag);
       activePickerState.renderedCount = prevCount + nextSlice.length;
       syncPickerFooter(activePickerState.renderedCount, filtered.length, firstNewRow);
-      focusPreventScroll(firstNewRow);
+      focusElementSafely(firstNewRow);
       return;
     }
   }
@@ -656,7 +646,7 @@ function openDeleteCollectionModal(col, triggerEl = null) {
 }
 
 function restoreLibraryFocusAfterRemoval(grid, removedIdx) {
-  const focusIfVisible = el => (!el || el.hidden || el.disabled ? false : focusPreventScroll(el));
+  const focusIfVisible = focusElementSafely;
   const wrapsAfter = grid ? $$(".lib-card-wrap", grid) : [];
   if (wrapsAfter.length > 0) {
     const idx = removedIdx >= 0 ? Math.min(removedIdx, wrapsAfter.length - 1) : 0;
@@ -1142,7 +1132,7 @@ function renderLibraryTab(options = {}) {
         moreWrap.parentNode.removeChild(moreWrap);
       }
       const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
-      focusPreventScroll(focusTarget);
+      focusElementSafely(focusTarget);
     };
     moreWrap.appendChild(moreBtn);
     grid.appendChild(moreWrap);

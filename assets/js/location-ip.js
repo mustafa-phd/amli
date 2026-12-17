@@ -1,4 +1,5 @@
 // Lazy ES module: location-ip (IP geolocation and shared location helpers)
+import TzDate from "./tz-date.js";
 import {
   coreHooks,
   lazyHooks,
@@ -14,7 +15,6 @@ import {
 } from "./state.js";
 
 const DEG2RAD = Math.PI / 180;
-const validTzCache = new Map();
 
 const OFFLINE_FALLBACK_CITIES = [
   { id: "amarah", cityAr: "العمارة", countryAr: "العراق", aliases: ["Amarah", "Al Amarah", "ميسان", "Maysan"], lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad" },
@@ -102,17 +102,7 @@ function formatCoordFallbackLabel(lat, lng) {
 }
 
 function isValidIanaTimeZone(tz) {
-  if (typeof tz !== "string") return false;
-  const trimmed = tz.trim();
-  if (!trimmed) return false;
-  if (validTzCache.has(trimmed)) return validTzCache.get(trimmed);
-  let valid = false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: trimmed }).format(new Date(0));
-    valid = true;
-  } catch {}
-  validTzCache.set(trimmed, valid);
-  return valid;
+  return TzDate.isValidTimeZone(tz);
 }
 
 function getCitiesCatalog(catalog = null) {
