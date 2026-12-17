@@ -49,7 +49,7 @@ const DAILY_TEMPORAL = "يومي / أوقات اليوم";
 // Wave 10 PR A2: +2 generic_umbrella from reclassifying misclassified compiler/book narrators on IDs 179 & 333
 // Wave 11 PR A2: +2 generic_umbrella on ID 328 (unnamed books) and -1 on ID 179 (Prophet attribution) => 480;
 // -8 primary-source practice count from reclassifying 9 descriptive fiqh notes to reference_note => 567
-export const MAX_GENERIC_UMBRELLA_CITATIONS = 480;
+export const MAX_GENERIC_UMBRELLA_CITATIONS = 474;
 export const MIN_NUMERIC_PAGE_CITATIONS = 26;
 export const MAX_PROSE_OMITTED_PRIMARY_ENTRIES = 0;
 export const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
@@ -100,7 +100,7 @@ const NOTE_BOOK_PATTERNS = [
   { id: "al_balad_al_amin", re: /البلد\s+الامين/ },
   { id: "kamil_al_ziyarat", re: /كامل\s+الزيارات/ },
   { id: "tahdhib_al_ahkam", re: /تهذيب\s+الاحكام|التهذيب/ },
-  { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي\s+في\s+المصباح|في\s+المصباح(?=$|[\s«»"()،.:؛])/ },
+  { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي\s+في\s+المصباح|البلد\s+الامين\s+والمصباح|في\s+المصباح(?=$|[\s«»"()،.:؛])/ },
   { id: "al_sahifa_al_sajjadiyya", re: /الصحيفه\s+السجاديه/ },
   { id: "jamal_al_usbu", re: /جمال\s+الاسبوع/ },
   { id: "muhaj_al_daawat", re: /مهج\s+الدعوات/ },
@@ -123,6 +123,14 @@ const NOTE_BOOK_PATTERNS = [
 const SECONDARY_PRIMARY_CLAIM_RE = /(?:المصادر\s+الحديثيه\s+الاوليه|مصادر\s+حديثيه\s+اوليه|المصدر\s+الحديثي\s+الاولي)/;
 const BAQIYAT_BOILERPLATE_MAFATIH_NOTE_RE = /كما\s+أشار\s+إليه\s+التوثيق\s+المرجعي\s+في\s+مفاتيح\s+الجنان/;
 const OPENING_MUSA_AL_KADHIM_RE = /^روي\s+عن\s+(?:ابي\s+الحسن\s+)?(?:الامام\s+)?موسي\s+بن\s+جعفر/;
+const OPENING_ARABIC_EXPLICIT_NARRATOR_RE = /(?:^|[\n،.:])\s*(?:و)?(?:روي|روي\s+بسند\s+معتبر|الماثوره|المنقوله)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي)|امير\s+المومنين|الامام\s+(?:الصادق|جعفر\s+الصادق|الباقر|محمد\s+الباقر|السجاد|زين\s+العابدين|الرضا|علي\s+الرضا|موسي\s+بن\s+جعفر|الكاظم|الجواد|الهادي|العسكري|المهدي))/;
+const EXPLICIT_SINGLE_NARRATOR_PROBES = [
+  { key: "prophet", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:رسول\s+الله|النبي\s+(?:الاكرم|محمد|صلي))/, expectRe: /(?:النبي|رسول\s+الله)/, label: "Prophet (PBUH)" },
+  { key: "baqir", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد)\s+عن\s+(?:الامام\s+)?(?:محمد\s+)?الباقر/, expectRe: /(?:الباقر|محمد\s+بن\s+علي)/, label: "Imam al-Baqir (AS)" },
+  { key: "sadiq", re: /(?:^|[\n،.:])\s*(?:و)?(?:روي|ورد|بسند\s+معتبر)\s+عن\s+(?:الامام\s+)?(?:جعفر\s+)?الصادق/, expectRe: /(?:الصادق|جعفر)/, label: "Imam al-Sadiq (AS)" },
+  { key: "sajjad", re: /روي\s+عبد\s+الله\s+بن\s+عطاء\s+انه\s+خرج\s+مع\s+الامام\s+علي\s+بن\s+الحسين/, expectRe: /(?:السجاد|زين\s+العابدين|علي\s+بن\s+الحسين)/, label: "Imam al-Sajjad (AS)" },
+  { key: "rida", re: /(?:الماثوره|روي|ورد)\s+عن\s+(?:الامام\s+)?(?:علي\s+)?الرضا/, expectRe: /(?:الرضا|علي\s+بن\s+موسي)/, label: "Imam al-Rida (AS)" }
+];
 
 function normalizeArabicForSourceScan(text) {
   if (typeof text !== "string" || !text) return "";
@@ -260,6 +268,8 @@ export function validateCitations(datasets) {
     const isDaily = item.temporal === DAILY_TEMPORAL;
     const hasTitleAttribution = hasDirectProphetOrImamTitleAttribution(item.title);
     const hasFadilaAttribution = hasDirectProphetOrImamFadilaAttribution(item.fadila);
+    const openingNorm = normalizeArabicForSourceScan((item.arabic_text || "").trim().slice(0, 220));
+    const hasOpeningArabicAttribution = item.entry_kind === "practice" && OPENING_ARABIC_EXPLICIT_NARRATOR_RE.test(openingNorm);
     if (item.entry_kind === "practice") {
       if (item.verification_tier === "umbrella_linked") umbrellaLinkedPracticeCount++;
       if (item.verification_tier === "secondary_linked") secondaryLinkedPracticeCount++;
@@ -390,6 +400,9 @@ export function validateCitations(datasets) {
         if (hasFadilaAttribution) {
           errors.push(`ID ${idStr} citation[${i}]: direct Prophet/Imam fadila attribution must not use 'generic_umbrella' narrator (${item.title})`);
         }
+        if (hasOpeningArabicAttribution) {
+          errors.push(`ID ${idStr} citation[${i}]: explicit opening arabic_text attribution must not use 'generic_umbrella' narrator (${item.title})`);
+        }
       }
       if (Number.isInteger(cc.page) && cc.page >= 1) {
         numericPageCount++;
@@ -431,6 +444,26 @@ export function validateCitations(datasets) {
         errors.push(
           `ID ${idStr} citation[${i}]: opening arabic_text attributes narration to Imam Musa al-Kadhim (AS) but citation narrator says ${JSON.stringify(cc.narrator)}`
         );
+      }
+
+      // Generalized single-narrator cross-check between fadila / opening arabic_text and citations[].narrator
+      if (cc.narrator_specificity === "specific" && typeof cc.narrator === "string") {
+        const narrNorm = normalizeArabicForSourceScan(cc.narrator);
+        const titleNorm = normalizeArabicForSourceScan(item.title || "");
+        const titleMatchesNarrator =
+          (titleNorm.includes("امير المؤمنين") && narrNorm.includes("امير المؤمنين")) ||
+          (titleNorm.includes("فاطمه") && narrNorm.includes("فاطمه")) ||
+          (titleNorm.includes("الحسن") && narrNorm.includes("الحسن")) ||
+          (titleNorm.includes("الحسين") && narrNorm.includes("الحسين"));
+        const probeTexts = [titleMatchesNarrator ? "" : fadilaNorm, openingNorm].filter(Boolean);
+        for (const pText of probeTexts) {
+          const matchedProbes = EXPLICIT_SINGLE_NARRATOR_PROBES.filter(p => p.re.test(pText));
+          if (matchedProbes.length === 1 && !matchedProbes[0].expectRe.test(narrNorm)) {
+            errors.push(
+              `ID ${idStr} citation[${i}]: text explicitly attributes narration to ${matchedProbes[0].label} but citation narrator says ${JSON.stringify(cc.narrator)}`
+            );
+          }
+        }
       }
 
       for (const field of ["narrator", "narrator_specificity", "section", "volume_page", "note"]) {
@@ -486,7 +519,8 @@ export function validateCitations(datasets) {
     }
   }
 
-  // Targeted regression locks for ID 427 (Imam Musa al-Kadhim AS) and ID 304 (بإسناده for Ibn Abi Qurra)
+  // Targeted regression locks for ID 427 (Imam Musa al-Kadhim AS), ID 304 (بإسناده for Ibn Abi Qurra),
+  // and Ziyarat Amin Allah (IDs 232 & 312: Jabir ibn Yazid al-Ju'fi, not Jabir al-Ansari)
   const item427 = fullById.get("427");
   if (!item427 || !item427.citations?.[0]?.narrator?.includes("موسى الكاظم")) {
     errors.push(`ID 427: citations[0].narrator must attribute narration to Imam Musa al-Kadhim (AS)`);
@@ -498,6 +532,16 @@ export function validateCitations(datasets) {
     !item304.citations?.[2]?.narrator?.includes("بإسناده")
   ) {
     errors.push(`ID 304 (Dua al-Nudbah): citations[0] and citations[2] must include 'بإسناده' for Muhammad ibn Ali ibn Abi Qurra`);
+  }
+  for (const aminId of ["232", "312"]) {
+    const aminItem = fullById.get(aminId);
+    const aminCits = Array.isArray(aminItem?.citations) ? aminItem.citations : [];
+    for (let i = 0; i < aminCits.length; i++) {
+      const narr = aminCits[i]?.narrator || "";
+      if (narr.includes("الأنصاري") || !narr.includes("جابر بن يزيد الجعفي")) {
+        errors.push(`ID ${aminId} citation[${i}] (Ziyarat Amin Allah): must attribute narration to Jabir ibn Yazid al-Ju'fi, not Jabir al-Ansari (got ${JSON.stringify(narr)})`);
+      }
+    }
   }
 
   if (genericUmbrellaCount > MAX_GENERIC_UMBRELLA_CITATIONS) {

@@ -352,7 +352,20 @@ export function validateTimingWindows(datasets) {
     }
     if (item.schedule_mode === "excluded" && w.recurrence !== "anytime") {
       const canonicalTiming = item.canonical_id !== undefined ? timing[String(item.canonical_id)] : null;
-      const matchesCanonicalTiming = Boolean(canonicalTiming) && JSON.stringify(w) === JSON.stringify(canonicalTiming);
+      const matchesCanonicalTiming = Boolean(canonicalTiming) && (
+        JSON.stringify(w) === JSON.stringify(canonicalTiming) ||
+        (
+          w.recurrence === canonicalTiming.recurrence &&
+          Array.isArray(canonicalTiming.windows) &&
+          canonicalTiming.windows.some(
+            cw =>
+              cw.start_anchor === w.start_anchor &&
+              cw.end_anchor === w.end_anchor &&
+              (cw.start_offset_mins ?? 0) === (w.start_offset_mins ?? 0) &&
+              (cw.end_offset_mins ?? 0) === (w.end_offset_mins ?? 0)
+          )
+        )
+      );
       if (!matchesCanonicalTiming) {
         errors.push(
           `ID ${idStr}: schedule_mode='excluded' with non-'anytime' execution_window must match canonical ID ${JSON.stringify(item.canonical_id)} timing_windows entry (got ${JSON.stringify(w.recurrence)})`
@@ -942,7 +955,7 @@ export function validateTimingWindows(datasets) {
       );
     }
   }
-  for (const [dupId, canonId] of [["20", "35"], ["555", "447"]]) {
+  for (const [dupId, canonId] of [["20", "35"]]) {
     const dupItem = fullById.get(dupId);
     const dupEw = timing[dupId];
     const canonEw = timing[canonId];
@@ -957,6 +970,51 @@ export function validateTimingWindows(datasets) {
     ) {
       errors.push(`ID ${dupId}: excluded duplicate must match canonical ID ${canonId} execution_window with no calendar_rules`);
     }
+  }
+  const item555 = fullById.get("555");
+  const ew555 = timing["555"];
+  if (
+    !item555 ||
+    item555.schedule_mode !== "excluded" ||
+    item555.canonical_id !== 447 ||
+    item555.calendar_rules !== undefined ||
+    !ew555 ||
+    ew555.recurrence !== "daily" ||
+    ew555.start_anchor !== "fajr" ||
+    ew555.end_anchor !== "sunrise" ||
+    ew555.start_offset_mins !== 14 ||
+    ew555.windows !== undefined
+  ) {
+    errors.push(`ID 555: excluded duplicate of ID 447 must keep single morning window (fajr +14m -> sunrise) with no dual windows[] (got ${JSON.stringify(ew555)})`);
+  }
+  const ew573 = timing["573"];
+  if (
+    !ew573 ||
+    ew573.recurrence !== "daily" ||
+    ew573.trigger_position !== "before" ||
+    !Array.isArray(ew573.prayer_triggers) ||
+    ew573.prayer_triggers.length !== 1 ||
+    ew573.prayer_triggers[0] !== "dhuhr" ||
+    ew573.start_offset_mins !== -5 ||
+    ew573.end_offset_mins !== 20
+  ) {
+    errors.push(`ID 573: must use trigger_position='before' on dhuhr with Zawal offsets -5..+20m (got ${JSON.stringify(ew573)})`);
+  }
+  const ew125 = timing["125"];
+  if (!ew125 || ew125.hijri_month !== 8 || ew125.hijri_day_range?.start !== 13 || ew125.hijri_day_range?.end !== 15 || ew125.is_eve !== true) {
+    errors.push(`ID 125: must cover Sha'ban 13-15 eve (got ${JSON.stringify(ew125)})`);
+  }
+  const ew110 = timing["110"];
+  if (!ew110 || ew110.hijri_month !== 7 || ew110.hijri_day_range?.start !== 13 || ew110.hijri_day_range?.end !== 15 || ew110.is_eve !== false) {
+    errors.push(`ID 110: must cover Rajab 13-15 daytime (got ${JSON.stringify(ew110)})`);
+  }
+  const ew175 = timing["175"];
+  if (!ew175 || ew175.hijri_month !== 9 || ew175.hijri_last_day !== true || ew175.hijri_day !== undefined || ew175.is_eve !== false) {
+    errors.push(`ID 175: must use hijri_last_day=true for Ramadan (month 9) instead of hijri_day=30 (got ${JSON.stringify(ew175)})`);
+  }
+  const ew262 = timing["262"];
+  if (!ew262 || ew262.hijri_month !== 12 || ew262.hijri_day !== 9 || ew262.include_eve !== true || ew262.phase !== "both") {
+    errors.push(`ID 262: must set include_eve=true and phase='both' on 9 Dhu al-Hijjah (got ${JSON.stringify(ew262)})`);
   }
 
   return {

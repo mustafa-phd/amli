@@ -1079,13 +1079,16 @@
   "110": {
     "recurrence": "annual",
     "hijri_month": 7,
-    "hijri_day": 13,
+    "hijri_day_range": {
+      "start": 13,
+      "end": 15
+    },
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • 13 رجب"
+    "label_ar": "سنوي • من 13 إلى 15 رجب"
   },
   "111": {
     "recurrence": "annual",
@@ -1278,13 +1281,16 @@
   "125": {
     "recurrence": "annual",
     "hijri_month": 8,
-    "hijri_day": 13,
+    "hijri_day_range": {
+      "start": 13,
+      "end": 15
+    },
     "is_eve": true,
     "start_anchor": "sunset",
     "end_anchor": "next_fajr",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • ليلة 13 شعبان"
+    "label_ar": "سنوي • ليالي 13 إلى 15 شعبان"
   },
   "126": {
     "recurrence": "annual",
@@ -1985,13 +1991,13 @@
   "175": {
     "recurrence": "annual",
     "hijri_month": 9,
-    "hijri_day": 30,
+    "hijri_last_day": true,
     "is_eve": false,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • 30 رمضان"
+    "label_ar": "سنوي • آخر يوم من شهر رمضان"
   },
   "176": {
     "recurrence": "annual",
@@ -2848,12 +2854,30 @@
     "recurrence": "annual",
     "hijri_month": 12,
     "hijri_day": 9,
+    "phase": "both",
     "is_eve": false,
+    "include_eve": true,
     "start_anchor": "sunrise",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "سنوي • 9 ذي الحجة"
+    "windows": [
+      {
+        "phase": "night",
+        "start_anchor": "sunset",
+        "end_anchor": "next_fajr",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      },
+      {
+        "phase": "day",
+        "start_anchor": "sunrise",
+        "end_anchor": "sunset",
+        "start_offset_mins": 0,
+        "end_offset_mins": 0
+      }
+    ],
+    "label_ar": "سنوي • ليلة ويوم 9 ذي الحجة"
   },
   "263": {
     "recurrence": "annual",
@@ -4758,21 +4782,7 @@
     "end_anchor": "sunrise",
     "start_offset_mins": 14,
     "end_offset_mins": 0,
-    "windows": [
-      {
-        "start_anchor": "fajr",
-        "end_anchor": "sunrise",
-        "start_offset_mins": 14,
-        "end_offset_mins": 0
-      },
-      {
-        "start_anchor": "sunset",
-        "end_anchor": "maghrib",
-        "start_offset_mins": -12,
-        "end_offset_mins": 0
-      }
-    ],
-    "label_ar": "يومي • في الصباح (ما بين الطلوعين) والمساء (عند الغروب)"
+    "label_ar": "يومي • عند طلوع الفجر (ما بين الطلوعين)"
   },
   "556": {
     "recurrence": "daily",
@@ -4927,12 +4937,12 @@
     "prayer_triggers": [
       "dhuhr"
     ],
-    "trigger_position": "after",
+    "trigger_position": "before",
     "start_anchor": "dhuhr",
-    "end_anchor": "asr",
-    "start_offset_mins": 0,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • عند الزوال وبعد صلاة الظهر حتى وقت العصر"
+    "end_anchor": "dhuhr",
+    "start_offset_mins": -5,
+    "end_offset_mins": 20,
+    "label_ar": "يومي • عند الزوال قبل صلاة الظهر"
   },
   "574": {
     "recurrence": "daily",

@@ -181,6 +181,22 @@ export function validateScheduleBuckets(datasets) {
   if (!shaban15Res.eveIds.includes(120) || !shaban15Res.dayIds.includes(120)) {
     errors.push("ID 120 (Shaban Salawat): must appear in both eveIds and dayIds on 15 Shaban (8-15)");
   }
+  for (const rajabWhiteKey of ["7-13", "7-14", "7-15"]) {
+    if (!hasInBucket("hijri", rajabWhiteKey, "daytime", 110)) {
+      errors.push(`ID 110 (Rajab White Days): missing from hijri['${rajabWhiteKey}'].daytime`);
+    }
+  }
+  for (const shabanWhiteKey of ["8-13", "8-14", "8-15"]) {
+    if (!hasInBucket("hijri", shabanWhiteKey, "eve_after_sunset", 125)) {
+      errors.push(`ID 125 (Shaban White Nights): missing from hijri['${shabanWhiteKey}'].eve_after_sunset`);
+    }
+  }
+  if (!hasInBucket("hijri_last_day", "9", "daytime", 175)) {
+    errors.push("ID 175 (Last day of Ramadan): missing from hijri_last_day['9'].daytime");
+  }
+  if (!hasInBucket("hijri", "12-9", "eve_after_sunset", 262) || !hasInBucket("hijri", "12-9", "daytime", 262)) {
+    errors.push("ID 262 (Ziyarat Imam Husayn on Arafah): must be indexed in hijri['12-9'] for both eve_after_sunset and daytime");
+  }
   if (!hasInBucket("hijri_month", "9", "eve_after_sunset", 134) || !hasInBucket("hijri_month", "9", "daytime", 134)) {
     errors.push("ID 134 (Dua al-Hajj): must be indexed in hijri_month['9'] for both eve_after_sunset and daytime");
   }
