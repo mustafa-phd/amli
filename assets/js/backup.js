@@ -1,5 +1,6 @@
 // Lazy ES module: backup
 
+import * as StateMod from "./state.js";
 import {
   $,
   coreHooks,
@@ -53,8 +54,6 @@ import {
   state,
   ic,
   announceStatus,
-  setFieldError,
-  clearFieldError,
   bindTablistKeyboard,
   normalizeTasbihState,
   loadTasbihState,
@@ -65,6 +64,39 @@ import {
   copyTextFallback,
   hideAndMoveFocus
 } from "./state.js";
+
+function clearFieldError(inputs, errorEl) {
+  if (typeof StateMod.clearFieldError === "function") return StateMod.clearFieldError(inputs, errorEl);
+  if (errorEl) {
+    errorEl.textContent = "";
+    errorEl.hidden = true;
+  }
+  const list = Array.isArray(inputs) ? inputs : (inputs ? [inputs] : []);
+  for (const input of list) {
+    if (input && typeof input.removeAttribute === "function") input.removeAttribute("aria-invalid");
+  }
+}
+
+function setFieldError(inputs, errorEl, message, options = {}) {
+  if (typeof StateMod.setFieldError === "function") return StateMod.setFieldError(inputs, errorEl, message, options);
+  const msg = message == null ? "" : String(message);
+  if (!msg) {
+    clearFieldError(inputs, errorEl);
+    return;
+  }
+  if (errorEl) {
+    errorEl.textContent = msg;
+    errorEl.hidden = false;
+  }
+  const list = Array.isArray(inputs) ? inputs : (inputs ? [inputs] : []);
+  for (const input of list) {
+    if (input && typeof input.setAttribute === "function") input.setAttribute("aria-invalid", "true");
+  }
+  if (options && options.focus && list[0] && typeof list[0].focus === "function") {
+    try { list[0].focus(); } catch {}
+  }
+  if (options && options.announce) announceStatus(msg);
+}
 
 const toast = (...args) => coreHooks.toast(...args);
 const applyTheme = (...args) => coreHooks.applyTheme(...args);

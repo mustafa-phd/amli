@@ -6,7 +6,10 @@ import {
   serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, getSunsetBoundaries,
   getNextSunsetBoundary, invalidateSunsetBoundaryCache
 } from "./sunset-boundary.js";
-import { ensureSharedShell, focusElementSafely, syncDisclosureTrigger } from "./shared-shell.js";
+import * as SS from "./shared-shell.js";
+const { ensureSharedShell } = SS;
+const focusElementSafely = e => (SS.focusElementSafely ? SS.focusElementSafely(e) : Boolean(e?.focus && !e.hidden && !e.disabled && (e.focus(), 1)));
+const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, readLocalStorageJson,
@@ -130,11 +133,11 @@ function applyContrast(mode, persist = true) {
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") applyContrast(localStorage.getItem(CONTRAST_KEY), false);
 if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=246";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=246";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=246";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=246";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=246";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=247";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=247";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=247";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=247";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=247";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {

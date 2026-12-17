@@ -391,9 +391,39 @@ export async function validateSwCacheSafety() {
       offlineNavRes.status === 200 && offlineNavBody === `fresh:${navHtmlUrl}`,
       `sw.js must fall back to cached HTML on navigation when offline (status=${offlineNavRes.status}, body=${offlineNavBody})`
     );
+
+    // 2e. Mid-upgrade mismatch guard: once a newer ?v=N+1 asset is fetched online, unversioned JS switches to network-first (bypassing stale vN cache) while still falling back offline
+    const staleStateUrl = `${ORIGIN}/assets/js/state.js`;
+    await activeCache.put(
+      staleStateUrl,
+      new Response(`stale:state:v${cacheVer}`, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      })
+    );
+    forceOffline = false;
+    const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
+    const nextVerRes = await dispatchFetch(nextVerAssetUrl);
+    assert(
+      nextVerRes.status === 200 && (await nextVerRes.text()) === `fresh:${nextVerAssetUrl}`,
+      `sw.js must fetch newer ?v=${cacheVer + 1} asset online`
+    );
+    const upgradedStateRes = await dispatchFetch(staleStateUrl);
+    const upgradedStateBody = await upgradedStateRes.text();
+    assert(
+      upgradedStateBody === `fresh:${staleStateUrl}`,
+      `sw.js must serve fresh network state.js after observing newer ?v=${cacheVer + 1} asset online (got ${upgradedStateBody})`
+    );
+    forceOffline = true;
+    const offlineUpgradedStateRes = await dispatchFetch(staleStateUrl);
+    const offlineUpgradedStateBody = await offlineUpgradedStateRes.text();
+    assert(
+      offlineUpgradedStateRes.status === 200 && offlineUpgradedStateBody === `stale:state:v${cacheVer}`,
+      `sw.js must still fall back to cached state.js when offline during upgrade (status=${offlineUpgradedStateRes.status}, body=${offlineUpgradedStateBody})`
+    );
   }
 
-  // 3. Resilient shared-shell import in pages/times.js & collections-prefs import in pages/library.js
+  // 3. Resilient cross-module imports in pages/times.js, pages/library.js, and pages/aml.js
   assert(
     !/import\s*\{[^}]*\bgetCachedChromeHeights\b[^}]*\}\s*from\s*["']\.\.\/shared-shell\.js["']/.test(timesJs),
     "assets/js/pages/times.js must not statically import getCachedChromeHeights by name from ../shared-shell.js (guard via namespace import with syncChromeHeights fallback)"
@@ -401,6 +431,19 @@ export async function validateSwCacheSafety() {
   assert(
     timesJs.includes("getCachedChromeHeights") && timesJs.includes("syncChromeHeights"),
     "assets/js/pages/times.js must use getCachedChromeHeights with a syncChromeHeights fallback"
+  );
+  assert(
+    !/import\s*\{[^}]*\bautoDisableAlertsForOptionalOptions\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/.test(timesJs),
+    "assets/js/pages/times.js must not statically import autoDisableAlertsForOptionalOptions by name from ../state.js (guard via namespace import with inline fallback)"
+  );
+  assert(
+    !/import\s*\{[^}]*\bbindModalWarmup\b[^}]*\}\s*from\s*["']\.\.\/core-app\.js["']/.test(timesJs),
+    "assets/js/pages/times.js must not statically import bindModalWarmup by name from ../core-app.js"
+  );
+  const amlJs = readText("assets/js/pages/aml.js");
+  assert(
+    !/import\s*\{[^}]*\brefreshActiveReaderOnVisible\b[^}]*\}\s*from\s*["']\.\.\/reader\.js["']/.test(amlJs),
+    "assets/js/pages/aml.js must not statically import refreshActiveReaderOnVisible by name from ../reader.js"
   );
   const libraryJs = readText("assets/js/pages/library.js");
   assert(

@@ -1,6 +1,42 @@
 // Standalone Deed Reader module (aml.html)
 
-import { preserveFocusAcrossRender, focusElementSafely, syncDisclosureTrigger } from "./shared-shell.js";
+import * as SharedShellMod from "./shared-shell.js";
+import { preserveFocusAcrossRender } from "./shared-shell.js";
+
+function focusElementSafely(el) {
+  if (typeof SharedShellMod.focusElementSafely === "function") {
+    return SharedShellMod.focusElementSafely(el);
+  }
+  if (!el || el.hidden || el.disabled || typeof el.focus !== "function") return false;
+  try {
+    el.focus({ preventScroll: true });
+  } catch {
+    el.focus();
+  }
+  return true;
+}
+
+function syncDisclosureTrigger(el, options = {}) {
+  if (typeof SharedShellMod.syncDisclosureTrigger === "function") {
+    return SharedShellMod.syncDisclosureTrigger(el, options);
+  }
+  if (!el) return false;
+  const { targetId = "", expanded = false, canExpand = true, haspopup } = options || {};
+  const targetExists = Boolean(targetId && typeof document !== "undefined" && typeof document.getElementById === "function" && document.getElementById(targetId));
+  const active = Boolean(canExpand && targetExists);
+  if (active) {
+    el.setAttribute("aria-controls", targetId);
+    el.setAttribute("aria-expanded", String(Boolean(expanded)));
+  } else {
+    el.removeAttribute("aria-controls");
+    el.removeAttribute("aria-expanded");
+  }
+  if (haspopup !== undefined) {
+    if (haspopup) el.setAttribute("aria-haspopup", String(haspopup));
+    else el.removeAttribute("aria-haspopup");
+  }
+  return active;
+}
 import {
   $,
   coreHooks,

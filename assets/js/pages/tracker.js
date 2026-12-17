@@ -2,7 +2,14 @@
 import { state } from "../state.js";
 import { bootPage, getActiveTimeZone, DEFAULT_CALC_SETTINGS } from "../core-app.js";
 import { getSunsetBoundaries } from "../sunset-boundary.js";
-import { isTrackerPrayerTimesFresh, loadQadaLedger, openQadaModal, renderTrackerChecklist, renderTrackerTab } from "../tracker-tasbih.js";
+import * as TrackerTasbihMod from "../tracker-tasbih.js";
+import { loadQadaLedger, openQadaModal, renderTrackerChecklist, renderTrackerTab } from "../tracker-tasbih.js";
+
+const isTrackerPrayerTimesFresh = (...args) => (
+  typeof TrackerTasbihMod.isTrackerPrayerTimesFresh === "function"
+    ? TrackerTasbihMod.isTrackerPrayerTimesFresh(...args)
+    : false
+);
 
 const MAX_TIMEOUT_MS = 2147483647;
 let fajrRefreshTimerId = null;
