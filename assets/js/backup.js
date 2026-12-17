@@ -1404,6 +1404,7 @@ function rehydrateAppStateAfterImport() {
   try { syncLocationUI(); } catch {}
   try { syncAlertPrefsUI(); } catch {}
   try { coreHooks.syncSettingsQadaControls?.(); } catch {}
+  try { coreHooks.syncSettingsTasbihControls?.(); } catch {}
   try { renderTasbihUI(); } catch {}
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
   try { if (state.activeTab === "tracker" || activePage === "tracker") renderTrackerTab(); } catch {}

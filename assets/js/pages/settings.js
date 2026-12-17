@@ -28,6 +28,9 @@ import {
   openLocationModal,
   openCalcSettingsModal,
   syncSettingsCalcSummary,
+  showModal,
+  closeModal,
+  resetSharedModalState,
   getRequiredDetailBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
@@ -393,8 +396,6 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
   state.offlinePack.downloading = true;
   state.offlinePack.error = false;
   state.offlinePack.cancelled = false;
-  const confirmBox = $("#offlinePackClearConfirmBox");
-  if (confirmBox) confirmBox.hidden = true;
   const controller = new AbortController();
   state.offlinePack.abortController = controller;
   renderOfflineLibraryCard();
@@ -451,35 +452,46 @@ bindEl("#offlinePackReverifyBtn", "onclick", async () => {
   toast("تم التحقق من حزم القراءة دون إنترنت");
   announceStatus("تم التحقق من حالة حزم القراءة دون إنترنت");
 });
-bindEl("#offlinePackClearBtn", "onclick", () => {
-  const box = $("#offlinePackClearConfirmBox");
-  const txt = $("#offlinePackClearConfirmText");
-  if (!box) return;
-  if (txt) {
-    txt.textContent = isOfflineNow()
-      ? "تنبيه: أنت غير متصل بالإنترنت حالياً! سيؤدي مسح الذاكرة المؤقتة إلى تعذر قراءة النصوص حتى عودة الاتصال. هل تريد المتابعة؟"
-      : "سيؤدي هذا إلى مسح حزم النصوص المحفوظة للقراءة دون إنترنت من جهازك، ويمكنك إعادة تحميلها لاحقاً. هل تريد المتابعة؟";
-  }
-  box.hidden = false;
+function openOfflinePackClearModal(triggerEl = null) {
+  resetSharedModalState();
+  const dlgTitle = $("#dlgTitle");
+  const dlgBody = $("#dlgBody");
+  if (!dlgTitle || !dlgBody) return;
+  const msg = isOfflineNow()
+    ? "تنبيه: أنت غير متصل بالإنترنت حالياً! سيؤدي مسح الذاكرة المؤقتة إلى تعذر قراءة النصوص حتى عودة الاتصال. هل تريد المتابعة؟"
+    : "سيؤدي هذا إلى مسح حزم النصوص المحفوظة للقراءة دون إنترنت من جهازك، ويمكنك إعادة تحميلها لاحقاً. هل تريد المتابعة؟";
+  dlgTitle.textContent = "تأكيد مسح المكتبة المحفوظة";
+  dlgBody.innerHTML = `
+    <div class="tasbih-submodal-body">
+      <p class="tasbih-reset-confirm-text" id="offlinePackClearConfirmText"></p>
+      <div class="tasbih-submodal-actions">
+        <button type="button" class="btn outlined sl" id="offlinePackClearCancelBtn">إلغاء</button>
+        <button type="button" class="btn btn-danger sl" id="offlinePackClearConfirmBtn">تأكيد المسح</button>
+      </div>
+    </div>
+  `;
+  const txtEl = $("#offlinePackClearConfirmText");
+  if (txtEl) txtEl.textContent = msg;
   const cancelBtn = $("#offlinePackClearCancelBtn");
-  if (cancelBtn) cancelBtn.focus();
-});
-bindEl("#offlinePackClearCancelBtn", "onclick", () => {
-  const box = $("#offlinePackClearConfirmBox");
-  if (box) box.hidden = true;
-  const clearBtn = $("#offlinePackClearBtn");
-  if (clearBtn && !clearBtn.hidden) clearBtn.focus();
-});
-bindEl("#offlinePackClearConfirmBtn", "onclick", async () => {
-  const box = $("#offlinePackClearConfirmBox");
-  if (box) box.hidden = true;
-  state.offlinePack.cancelled = false;
-  state.offlinePack.error = false;
-  await clearOfflineLibraryPack();
-  renderOfflineLibraryCard();
-  toast("تم مسح الذاكرة المؤقتة للمكتبة");
-  announceStatus("تم مسح الذاكرة المؤقتة لحزم القراءة دون إنترنت");
-});
+  const confirmBtn = $("#offlinePackClearConfirmBtn");
+  if (cancelBtn) cancelBtn.onclick = () => closeModal();
+  if (confirmBtn) {
+    confirmBtn.onclick = async () => {
+      state.offlinePack.cancelled = false;
+      state.offlinePack.error = false;
+      await clearOfflineLibraryPack();
+      renderOfflineLibraryCard();
+      closeModal({
+        fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard")
+      });
+      toast("تم مسح الذاكرة المؤقتة للمكتبة");
+      announceStatus("تم مسح الذاكرة المؤقتة لحزم القراءة دون إنترنت");
+    };
+  }
+  showModal(triggerEl);
+  if (cancelBtn && typeof cancelBtn.focus === "function") cancelBtn.focus();
+}
+const offlinePackClearBtnEl = bindEl("#offlinePackClearBtn", "onclick", () => openOfflinePackClearModal(offlinePackClearBtnEl));
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("online", () => {
     if (state.dataLoaded && !state.offlinePack.downloading) {
