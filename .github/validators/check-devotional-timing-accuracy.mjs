@@ -19,6 +19,8 @@ import {
   setHijriOffset,
   triggerBackgroundAlertSync,
   dismissToast,
+  getHijriDateKey,
+  getItemProgress,
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
 import {
@@ -639,6 +641,152 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           );
         } finally {
           coreHooks.renderWorshipTimes = savedRenderTimes;
+        }
+      }
+    );
+  }
+
+  // 11. Active reader dateKey refreshes on foreground rollover, setHijriOffset, cross-tab HIJRI_OFFSET_KEY, live #readerCompleteBtn.onclick, and mid-fetch openItemReader rollover
+  {
+    const { openItemReader, refreshActiveReaderOnVisible } = await import("../../assets/js/reader.js");
+    const ls = createMockStorage();
+    const { doc, byId } = createMockDocument({
+      page: "aml",
+      elements: [
+        ["readerView", "section", { hidden: false }],
+        ["readerTitle", "h1"],
+        ["readerBody", "div"],
+        ["readerGuideBtn", "button"],
+        ["readerGuideTitle", "h2"],
+        ["readerGuideBody", "div"],
+        ["readerSaveBtn", "button"],
+        ["readerAutoScrollBtn", "button"],
+        ["readerScrollTopBtn", "button"],
+        ["hijriDateLabel", "span"],
+        ["hijriOffsetBadge", "span"],
+        ["snack", "div"],
+        ["snackMsg", "span"],
+        ["a11yStatus", "div"]
+      ]
+    });
+    const readerBody = byId.get("readerBody");
+    const completeBtn = doc.createElement("button");
+    completeBtn.id = "readerCompleteBtn";
+    completeBtn.setAttribute("id", "readerCompleteBtn");
+    const origBodyQs = readerBody.querySelector.bind(readerBody);
+    readerBody.querySelector = sel => {
+      if (sel === "#readerCompleteBtn" && String(readerBody.innerHTML || "").includes('id="readerCompleteBtn"')) {
+        return completeBtn;
+      }
+      return origBodyQs(sel);
+    };
+    const origDocQs = doc.querySelector.bind(doc);
+    doc.querySelector = sel => {
+      if (sel === "#readerCompleteBtn" && String(readerBody.innerHTML || "").includes('id="readerCompleteBtn"')) {
+        return completeBtn;
+      }
+      return origDocQs(sel);
+    };
+    const rafQueue = [];
+    const sampleItem = {
+      id: 9901,
+      title: "دعاء تجريبي",
+      main: "أدعية يومية",
+      arabic_text: "اللهم صل على محمد وآل محمد",
+      guide: { steps: ["اقرأ الدعاء"] }
+    };
+
+    await withMockEnv(
+      {
+        globals: {
+          document: doc,
+          localStorage: ls,
+          window: { location: { search: "?id=9901&from=times", pathname: "/aml.html", href: "https://amli.local/aml.html?id=9901&from=times" } },
+          location: { search: "?id=9901&from=times", pathname: "/aml.html", href: "https://amli.local/aml.html?id=9901&from=times" },
+          requestAnimationFrame: cb => { rafQueue.push(cb); return rafQueue.length; },
+          cancelAnimationFrame: () => {},
+          setTimeout: () => 0,
+          clearTimeout: () => {}
+        },
+        state: {
+          activeTab: "aml",
+          coords: { ...BAGHDAD_COORDS },
+          cityTimeZone: BAGHDAD_TZ,
+          calcSettings: { ...DEFAULT_CALC_SETTINGS },
+          hijriOffset: 0,
+          hijri: { year: 1447, month: 10, day: 1 },
+          viewHijri: { year: 1447, month: 10, day: 1 },
+          selectedDay: { year: 1447, month: 10, day: 1 },
+          progressStore: {},
+          activeReader: null
+        },
+        lazyHooks: {
+          refreshActiveReaderOnVisible
+        },
+        coreHooks: {
+          renderWorshipTimes: () => {},
+          isItemInAnyCollection: () => false,
+          getItemReadingTextLength: () => 0,
+          recordReadingProgress: () => {},
+          getSavedReadingProgress: () => null,
+          normalizeReaderAutoScrollSpeed: v => v || 1,
+          isWakeLockSupported: () => false,
+          getAccordionItems: () => [],
+          buildAccordionHtml: () => "",
+          buildModalProgressBarHtml: () => "",
+          renderProvenanceHtml: () => ""
+        },
+        cleanup() {
+          state.activeReader = null;
+          invalidateWorshipCache();
+          try { dismissToast(); } catch {}
+        }
+      },
+      async () => {
+        await openItemReader(sampleItem, { dateObj: state.hijri });
+        assert(state.activeReader?.dateKey === "1447-10-01", `Fix 11: initial reader dateKey must be 1447-10-01 (got ${state.activeReader?.dateKey})`);
+        assert(typeof completeBtn.onclick === "function", "Fix 11: #readerCompleteBtn.onclick must be bound when opened with from=times");
+
+        // 11a. Foreground syncHijriRollover refreshes active reader dateKey
+        const rolled = syncHijriRollover(new Date("2026-03-22T12:00:00+03:00"));
+        const rolledKey = getHijriDateKey(state.hijri);
+        assert(rolled === true && state.activeReader?.dateKey === rolledKey, `Fix 11a: foreground syncHijriRollover must refresh state.activeReader.dateKey to ${rolledKey} (got ${state.activeReader?.dateKey})`);
+
+        // 11b. In-page setHijriOffset refreshes active reader dateKey
+        setHijriOffset(1);
+        const offsetKey = getHijriDateKey(state.hijri);
+        assert(state.activeReader?.dateKey === offsetKey, `Fix 11b: setHijriOffset(1) must refresh state.activeReader.dateKey to ${offsetKey} (got ${state.activeReader?.dateKey})`);
+
+        // 11c. Cross-tab HIJRI_OFFSET_KEY storage event refreshes active reader dateKey
+        ls.setItem(HIJRI_OFFSET_KEY, "-1");
+        handleCrossTabStorageEvent({ key: HIJRI_OFFSET_KEY, storageArea: ls });
+        while (rafQueue.length) rafQueue.shift()();
+        const crossTabKey = getHijriDateKey(state.hijri);
+        assert(state.activeReader?.dateKey === crossTabKey, `Fix 11c: cross-tab HIJRI_OFFSET_KEY sync must refresh state.activeReader.dateKey to ${crossTabKey} (got ${state.activeReader?.dateKey})`);
+
+        // 11d. #readerCompleteBtn.onclick resolves live dateKey from state.hijri even without re-render
+        const staleKey = state.activeReader.dateKey;
+        state.hijri = { year: 1447, month: 10, day: 15 };
+        completeBtn.onclick();
+        assert(state.activeReader?.dateKey === "1447-10-15", `Fix 11d: #readerCompleteBtn.onclick must sync state.activeReader.dateKey to live 1447-10-15 (got ${state.activeReader?.dateKey})`);
+        assert(getItemProgress("1447-10-15", "m-9901").done === true, "Fix 11d: #readerCompleteBtn.onclick must write done=true to live dateKey 1447-10-15");
+        assert(getItemProgress(staleKey, "m-9901").done === false, `Fix 11d: #readerCompleteBtn.onclick must NOT write completion to stale dateKey ${staleKey}`);
+
+        // 11e. openItemReader computes fresh dateKey if state.hijri changes while fetchItemDetail is pending
+        const asyncItem = { id: 9902, title: "دعاء غير متزامن", main: "أدعية يومية" };
+        state.hijri = { year: 1447, month: 10, day: 16 };
+        let resolveDetail;
+        const pendingDetail = new Promise(res => { resolveDetail = res; });
+        const savedFetchDetail = coreHooks.fetchItemDetail;
+        try {
+          coreHooks.fetchItemDetail = () => pendingDetail;
+          const openPromise = openItemReader(asyncItem, { dateObj: state.hijri });
+          state.hijri = { year: 1447, month: 10, day: 17 };
+          resolveDetail({ id: 9902, arabic_text: "نص الدعاء", guide: { steps: ["خطوة"] } });
+          await openPromise;
+          assert(state.activeReader?.dateKey === "1447-10-17", `Fix 11e: openItemReader must compute fresh dateKey 1447-10-17 when state.hijri rolls over during fetchItemDetail (got ${state.activeReader?.dateKey})`);
+        } finally {
+          coreHooks.fetchItemDetail = savedFetchDetail;
         }
       }
     );

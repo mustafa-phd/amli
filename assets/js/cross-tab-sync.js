@@ -142,6 +142,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
     }
     case "location": {
       hydrateSavedLocationState();
+      state.calcSettings = readCalcSettings();
       invalidateWorshipCache();
       lazyHooks.clearMonthlyTimetableCache?.();
       flags.needLocationUI = true;
@@ -177,6 +178,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
       lazyHooks.clearMonthlyTimetableCache?.();
       flags.needMonthlyTimetable = true;
       flags.needAlertResync = true;
+      flags.needActiveReaderRefresh = true;
       syncHijriDisplay();
       if (hasActivePageConfig()) scheduleNextSunsetRollover(now);
       if (isTimesPage) flags.needWorshipTimes = true;
@@ -262,9 +264,9 @@ function applyCrossTabUiRefresh(flags) {
   }
   if (flags.needWorshipProgress) {
     runSafe(refreshWorshipProgressUI);
-    if (state.activeReader?.item) {
-      runSafe(() => lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri }));
-    }
+  }
+  if ((flags.needWorshipProgress || flags.needActiveReaderRefresh) && state.activeReader?.item) {
+    runSafe(() => lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri }));
   }
   if (flags.needTrackerTab) {
     runSafe(renderTrackerTab);
@@ -335,6 +337,7 @@ function flushCrossTabSyncDomains() {
       dayMatchCache.clear();
       lazyHooks.clearMonthlyTimetableCache?.();
       flags.needMonthlyTimetable = true;
+      flags.needActiveReaderRefresh = true;
       syncHijriDisplay();
       markCrossTabViews(ctx, { times: true, tracker: true, library: true, calendar: true });
     }

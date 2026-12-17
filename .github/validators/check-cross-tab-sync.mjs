@@ -13,6 +13,9 @@ import {
   COLLECTIONS_KEY,
   READER_PREFS_KEY,
   TIMER_FILTERS_STORAGE_KEY,
+  LOCATION_SETTINGS_KEY,
+  LOCATION_STORAGE_KEY,
+  CALC_SETTINGS_KEY,
   DEFAULT_COLLECTION_ID
 } from "../../assets/js/state.js";
 import { setTasbihHaptic, loadTasbihState } from "../../assets/js/tasbih-state.js";
@@ -606,6 +609,109 @@ export async function validateCrossTabSync() {
           flushRaf();
           assert(swSyncCalls.length === swBeforeFallback + 1 && swSyncCalls[swSyncCalls.length - 1].force === true,
             "Cross-tab resync without scheduleNextStationAlert must not throw and must still trigger SW sync");
+        }
+      );
+      doc.body.dataset.page = "tracker";
+    }
+
+    // 15. Cross-tab unified-only LOCATION_SETTINGS_KEY update reloads state.calcSettings with 0 write-backs (storage event + visibility reconciliation)
+    {
+      const schedMethods = [];
+      const swMethods = [];
+      const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
+      withMockEnv(
+        {
+          globals: {
+            Notification: { permission: "granted" },
+            navigator: {
+              serviceWorker: {
+                controller: { postMessage() {} },
+                ready: Promise.resolve({ active: { postMessage() {} } })
+              }
+            }
+          },
+          state: ["activeTab", "renderedTabs", "dirtyTabs", "alertPrefs", "coords", "location", "cityTimeZone", "calcSettings", "stations"],
+          coreHooks: {
+            isWorshipCacheValid: () => false,
+            buildWorshipStations: () => [fakeStation],
+            syncScheduleToServiceWorker: (_ref, _core, force) => {
+              swMethods.push({ method: state.calcSettings?.method, force: Boolean(force) });
+              return { stations: [fakeStation] };
+            }
+          },
+          lazyHooks: {
+            scheduleNextStationAlert: () => {
+              schedMethods.push(state.calcSettings?.method);
+            }
+          }
+        },
+        () => {
+          doc.body.dataset.page = "times";
+          state.activeTab = "times";
+          state.renderedTabs.times = true;
+          state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true };
+          state.calcSettings = { method: "Jafari", highLatitudeRule: "recommended", madhab: "Shafi", adjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 } };
+          ls.map.delete(LOCATION_STORAGE_KEY);
+          ls.map.delete(CALC_SETTINGS_KEY);
+          ls.map.set(LOCATION_SETTINGS_KEY, JSON.stringify({
+            version: 1,
+            lat: 33.3152,
+            lng: 44.3661,
+            cityAr: "بغداد",
+            countryAr: "العراق",
+            tz: "Asia/Baghdad",
+            source: "catalog",
+            method: "Jafari",
+            highLatitudeRule: "recommended",
+            madhab: "Shafi"
+          }));
+          captureObservedStorageSnapshot();
+          ls.resetCounters();
+
+          // 15a. handleCrossTabStorageEvent on unified LOCATION_SETTINGS_KEY updates state.calcSettings before alert resync
+          ls.map.set(LOCATION_SETTINGS_KEY, JSON.stringify({
+            version: 1,
+            lat: 31.9996,
+            lng: 44.3148,
+            cityAr: "النجف",
+            countryAr: "العراق",
+            tz: "Asia/Baghdad",
+            source: "catalog",
+            method: "Tehran",
+            highLatitudeRule: "recommended",
+            madhab: "Shafi",
+            adjustments: { fajr: 2 }
+          }));
+          handleCrossTabStorageEvent({ key: LOCATION_SETTINGS_KEY, storageArea: ls });
+          flushRaf();
+          assert(state.location.cityAr === "النجف", `Unified LOCATION_SETTINGS_KEY storage event must update location (got ${state.location?.cityAr})`);
+          assert(state.calcSettings.method === "Tehran" && state.calcSettings.adjustments?.fajr === 2, `Unified LOCATION_SETTINGS_KEY storage event must reload state.calcSettings (got ${state.calcSettings?.method}, fajr=${state.calcSettings?.adjustments?.fajr})`);
+          assert(schedMethods[schedMethods.length - 1] === "Tehran", `Foreground alert resync must see updated Tehran calcSettings (got ${schedMethods[schedMethods.length - 1]})`);
+          assert(swMethods[swMethods.length - 1]?.method === "Tehran" && swMethods[swMethods.length - 1]?.force === true, `SW alert resync must see updated Tehran calcSettings with force=true (got ${JSON.stringify(swMethods[swMethods.length - 1])})`);
+          assert(ls.getWriteCount() === 0 && ls.getRemoveCount() === 0, `Unified LOCATION_SETTINGS_KEY storage event must perform 0 write-backs (writes=${ls.getWriteCount()}, removes=${ls.getRemoveCount()})`);
+
+          // 15b. reconcileStorageChangesOnVisible on unified LOCATION_SETTINGS_KEY updates state.calcSettings with 0 write-backs
+          ls.map.set(LOCATION_SETTINGS_KEY, JSON.stringify({
+            version: 1,
+            lat: 32.616,
+            lng: 44.0249,
+            cityAr: "كربلاء",
+            countryAr: "العراق",
+            tz: "Asia/Baghdad",
+            source: "catalog",
+            method: "Karachi",
+            highLatitudeRule: "recommended",
+            madhab: "Shafi",
+            adjustments: { maghrib: -3 }
+          }));
+          const visChanged = reconcileStorageChangesOnVisible();
+          flushRaf();
+          assert(visChanged.includes("location"), `Visibility sync must detect unified LOCATION_SETTINGS_KEY change (got ${visChanged.join(",")})`);
+          assert(state.location.cityAr === "كربلاء", `Unified LOCATION_SETTINGS_KEY visibility sync must update location (got ${state.location?.cityAr})`);
+          assert(state.calcSettings.method === "Karachi" && state.calcSettings.adjustments?.maghrib === -3, `Unified LOCATION_SETTINGS_KEY visibility sync must reload state.calcSettings (got ${state.calcSettings?.method}, maghrib=${state.calcSettings?.adjustments?.maghrib})`);
+          assert(schedMethods[schedMethods.length - 1] === "Karachi", `Visibility alert resync must see updated Karachi calcSettings (got ${schedMethods[schedMethods.length - 1]})`);
+          assert(swMethods[swMethods.length - 1]?.method === "Karachi" && swMethods[swMethods.length - 1]?.force === true, `Visibility SW alert resync must see updated Karachi calcSettings with force=true`);
+          assert(ls.getWriteCount() === 0 && ls.getRemoveCount() === 0, `Unified LOCATION_SETTINGS_KEY visibility sync must perform 0 write-backs (writes=${ls.getWriteCount()}, removes=${ls.getRemoveCount()})`);
         }
       );
       doc.body.dataset.page = "tracker";

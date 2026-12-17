@@ -369,6 +369,58 @@ export async function validateBackupUnified() {
     assert(state.calcSettings.method === "Karachi",
       `Incoming unified method must take precedence over incoming legacy mafatih_calc_settings (got ${state.calcSettings.method})`);
 
+    // 4b-iva. Replace-mode restore of unified-only backup mirrors LOCATION_SETTINGS_KEY, LOCATION_STORAGE_KEY, and CALC_SETTINGS_KEY
+    const unifiedOnlyReplaceBackup = validateAndNormalizeBackupEnvelope({
+      app: "amli",
+      schemaVersion: 1,
+      data: {
+        [LOCATION_SETTINGS_KEY]: {
+          version: 1,
+          lat: 31.9996,
+          lng: 44.3148,
+          cityAr: "النجف",
+          countryAr: "العراق",
+          tz: "Asia/Baghdad",
+          source: "catalog",
+          onlineGeocodingEnabled: false,
+          method: "Tehran",
+          highLatitudeRule: "recommended",
+          madhab: "Shafi",
+          adjustments: { fajr: 12, maghrib: -5 }
+        }
+      }
+    });
+    applyBackupRestore(unifiedOnlyReplaceBackup, "replace");
+    rehydrateAppStateAfterImport();
+    const repUnified = JSON.parse(ls.getItem(LOCATION_SETTINGS_KEY) || "null");
+    const repLegacyLoc = JSON.parse(ls.getItem(LOCATION_STORAGE_KEY) || "null");
+    const repLegacyCalc = JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "null");
+    assert(repUnified?.cityAr === "النجف" && repUnified?.method === "Tehran" && repUnified?.onlineGeocodingEnabled === false,
+      "Replace-mode unified-only restore must write normalized mafatih_location_settings");
+    assert(repLegacyLoc?.cityAr === "النجف" && repLegacyLoc?.tz === "Asia/Baghdad",
+      "Replace-mode unified-only restore must mirror mafatih_location");
+    assert(repLegacyCalc?.method === "Tehran" && repLegacyCalc?.adjustments?.fajr === 12 && repLegacyCalc?.adjustments?.maghrib === -5,
+      "Replace-mode unified-only restore must mirror mafatih_calc_settings");
+    assert(state.location.cityAr === "النجف" && state.calcSettings.method === "Tehran",
+      `Replace-mode unified-only restore must rehydrate active location/calcSettings (got ${state.location?.cityAr}/${state.calcSettings?.method})`);
+
+    // Replace-mode restore omitting all LOCATION_CALC_GROUP_KEYS leaves all three keys cleared (null)
+    const noLocCalcReplaceBackup = validateAndNormalizeBackupEnvelope({
+      app: "amli",
+      schemaVersion: 1,
+      data: { mafatih_theme: "dark" }
+    });
+    applyBackupRestore(noLocCalcReplaceBackup, "replace");
+    assert(
+      ls.getItem(LOCATION_SETTINGS_KEY) === null &&
+      ls.getItem(LOCATION_STORAGE_KEY) === null &&
+      ls.getItem(CALC_SETTINGS_KEY) === null,
+      "Replace-mode restore omitting location/calc keys must leave all three keys cleared (null)"
+    );
+    // Restore previous Najaf/Tehran state via rollback
+    assert(restorePreRestoreSnapshot() === true, "Rollback after omitted-group replace restore must succeed");
+    assert(JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "null")?.method === "Tehran", "Rollback must restore mirrored mafatih_calc_settings");
+
     // 4b-v. Post-import rehydration invalidations: caches, sunset rollover, tracker date, dirty tabs, open monthly timetable modal
     let invalidateWorshipCalls = 0;
     let dayMatchClearCalls = 0;
