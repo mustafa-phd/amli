@@ -115,7 +115,7 @@ const WAVE14A_SEASONAL_CHECKS = [
   { id: 117, minLen: 1350, opening: "آخر يوم من شهر رجب الأصب", closing: "يعطى ثواب الصديقين ويستجاب دعاؤه بإذن الله تعالى" },
   { id: 122, minLen: 1250, opening: "الليلة الأولى من شهر شعبان المعظم", closing: "والصلاة على محمد وآل محمد والتهيؤ لصيام هذا الشهر المبارك" },
   { id: 123, minLen: 1250, opening: "اليوم الأول من شهر شعبان المعظم", closing: "وقراءة الصلوات الشعبانية عند الزوال والمناجاة الشعبانية بخشوع وإقبال" },
-  { id: 125, minLen: 1100, opening: "ليلة الثالث عشر من شهر شعبان المعظم", closing: "وقراءة المناجاة الشعبانية والدعاء بما يتيسر من الأدعية المأثورة" },
+  { id: 125, minLen: 1100, opening: "ليلة الثالث عشر من شهر شعبان المعظم", closing: "ودعاء كميل والاستغفار والتضرع إلى الله تعالى في قضاء الحوائج وغفران الذنوب" },
   { id: 126, minLen: 3500, opening: "ليلة النصف من شهر شعبان المعظم هي أفضل الليالي", closing: "اغفر لي العظيم فإنه لا يغفر الذنب العظيم إلا الرب العظيم" },
   { id: 127, minLen: 1500, opening: "يوم النصف من شهر شعبان المعظم هو يوم عيد مولد", closing: "وتجديد البيعة لإمام الزمان عجل الله تعالى فرجه الشريف" },
   { id: 137, minLen: 2650, opening: "ليالي شهر رمضان المبارك هي أشرف ليالي السنة", closing: "ومن كل سوء يا لا إله إلا أنت بحق لا إله إلا أنت فنجنا" },
@@ -135,31 +135,31 @@ const WAVE14A_SEASONAL_CHECKS = [
 
 // Wave 14B: Canonical opening, closing, and minimum-length locks for all 11 remaining numbered-outline practices & 16 short editorial-fingerprint Ziyarat/Salawat/Munajat
 const WAVE14B_RESTORED_CHECKS = [
-  { id: 61, minLen: 1490, opening: "آيات الاسم الأعظم المأثورة في مفاتيح الجنان", closing: "يسبح له ما في السماوات والأرض وهو العزيز الحكيم" },
+  { id: 61, minLen: 1490, opening: "آيات الاسم الأعظم المأثورة عن أهل البيت عليهم السلام", closing: "يسبح له ما في السماوات والأرض وهو العزيز الحكيم" },
   { id: 62, minLen: 1230, opening: "ذكر خمس آيات من الاسم الأعظم المشتملة على التهليل المبارك", closing: "كفاه الله تعالى ما أهمه ويسر له أمره وقضى حاجته بإذنه" },
-  { id: 94, minLen: 220, opening: "إلهي كفى بي عزا أن أكون لك عبدا", closing: "أنت كما أحب فاجعلني كما تحب" },
+  { id: 94, minLen: 170, opening: "إلهي كفى بي عزا أن أكون لك عبدا", closing: "أنت كما أحب فاجعلني كما تحب" },
   { id: 113, minLen: 7800, opening: "عمل أم داود في يوم النصف من شهر رجب الأصب", closing: "ولو بقدر رأس الذبابة دموعا، فإن ذلك من علامة الإجابة" },
   { id: 147, minLen: 4300, opening: "التسبيحات العشر المأثورة في كل يوم من شهر رمضان المبارك", closing: "وسلام على المرسلين، والحمد لله رب العالمين" },
-  { id: 212, minLen: 1330, opening: "آداب السفر المأثورة عن أهل البيت عليهم السلام في مفاتيح الجنان", closing: "سأل الله خيرها وتعوذ به من شرها" },
-  { id: 213, minLen: 1230, opening: "آداب الزيارة التي ذكرها الشيخ عباس القمي في المقصد الأول", closing: "ويسأل الله تعالى أن لا يجعله آخر العهد من زيارته" },
+  { id: 212, minLen: 1330, opening: "آداب السفر المأثورة عن أهل البيت عليهم السلام", closing: "سأل الله خيرها وتعوذ به من شرها" },
+  { id: 213, minLen: 1230, opening: "آداب الزيارة المأثورة التي ذكرها العلماء الأعلام", closing: "ويسأل الله تعالى أن لا يجعله آخر العهد من زيارته" },
   { id: 215, minLen: 1010, opening: "اللهم إن هذه بقعة طهرتها وعقوة شرفتها ومعالم زكيتها", closing: "وحسن الإقبال عليك، برحمتك يا أرحم الراحمين" },
   { id: 222, minLen: 820, opening: "السلام على رسول الله، السلام على نبي الله", closing: "واجعلنا معهم في الدنيا والآخرة برحمتك يا أرحم الراحمين" },
   { id: 246, minLen: 2980, opening: "أعمال مسجد السهلة المعظم، وهو من أعظم المساجد المباركة", closing: "ويكثر من الاستغفار والتضرع وطلب الحوائج للدنيا والآخرة" },
   { id: 251, minLen: 900, opening: "اللهم صل على محمد وآل محمد، وصل على الحسين المظلوم الشهيد", closing: "والمستشهدين بين يدي وليه القائم بأمرك يا أرحم الراحمين" },
   { id: 272, minLen: 940, opening: "السلام عليك يا أبا الحسن موسى بن جعفر الكاظم", closing: "فاشفع لي عند ربك، السلام عليك ورحمة الله وبركاته" },
   { id: 275, minLen: 990, opening: "اللهم صل على محمد بن علي الإمام التقي النقي الرضي المرضي", closing: "فاشفع لي عند ربك، السلام عليك ورحمة الله وبركاته" },
-  { id: 276, minLen: 440, opening: "اللهم صل على محمد بن علي، باب المراد، وعلم الرشاد", closing: "وتقضي بها حوائجنا للدنيا والآخرة يا رب العالمين" },
+  { id: 276, minLen: 420, opening: "اللهم صل على محمد بن علي، باب المراد، وعلم الرشاد", closing: "وتقضي بها حوائجنا للدنيا والآخرة يا رب العالمين" },
   { id: 279, minLen: 960, opening: "السلام عليكما يا أولياء الله، السلام عليكما يا حجج الله", closing: "فاشفعا لي عند ربكما، السلام عليكما ورحمة الله وبركاته" },
   { id: 303, minLen: 860, opening: "اللهم صل على وليك والمنتظر لعدلك", closing: "مخافة أحد من الخلق، برحمتك يا أرحم الراحمين" },
-  { id: 322, minLen: 370, opening: "اللهم صل على علي بن موسى الرضا المرتضى", closing: "متواصلة متواترة مترادفة، كأفضل ما صليت على أحد من أوليائك" },
+  { id: 322, minLen: 340, opening: "اللهم صل على علي بن موسى الرضا المرتضى", closing: "متواصلة متواترة مترادفة، كأفضل ما صليت على أحد من أوليائك" },
   { id: 324, minLen: 650, opening: "اللهم صل على علي بن محمد، وصي الأوصياء، وإمام الأتقياء", closing: "على أحد من أوليائك وذرية أنبيائك يا إله العالمين" },
-  { id: 342, minLen: 2390, opening: "في بيان حنوط الميت وكيفية الصلاة عليه كما ورد في مفاتيح الجنان", closing: "ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار" },
-  { id: 343, minLen: 1040, opening: "في آداب تشييع الجنازة والأذكار المأثورة فيها ضمن باب آداب وأدعية الموت", closing: "ويسأل الله تعالى للميت التثبيت عند المسألة والرحمة والرضوان" },
+  { id: 342, minLen: 2390, opening: "في بيان حنوط الميت وكيفية الصلاة عليه كما ورد في الأخبار المأثورة", closing: "ربنا آتنا في الدنيا حسنة وفي الآخرة حسنة وقنا عذاب النار" },
+  { id: 343, minLen: 1040, opening: "في آداب تشييع الجنازة والأذكار المأثورة فيها عن أهل البيت عليهم السلام", closing: "ويسأل الله تعالى للميت التثبيت عند المسألة والرحمة والرضوان" },
   { id: 374, minLen: 1310, opening: "السلام على أولياء الله وأصفيائه، السلام على أمناء الله وأحبائه", closing: "السلام عليكم أئمة الهدى ومصابيح الدجى ورحمة الله وبركاته" },
   { id: 479, minLen: 670, opening: "كيفية الاستخارة بالتسبيح المنسوب إلى إمام العصر عجل الله تعالى فرجه", closing: "وليتوكل المؤمن على الله تعالى في جميع أموره فإن من توكل على الله كفاه" },
   { id: 645, minLen: 560, opening: "إلهي أنت الصاحب في السفر، والخليفة في الأهل والمال والولد", closing: "إنك على كل شيء قدير يا أرحم الراحمين" },
   { id: 649, minLen: 620, opening: "إلهي طال شوقي إلى بيتك الحرام، وإلى مشاهد نبيك وأوليائك الكرام", closing: "يا كريم يا وهاب يا أرحم الراحمين" },
-  { id: 683, minLen: 1280, opening: "في بيان أحكام العقيقة وآدابها المأثورة في الباقيات الصالحات", closing: "يكسر عظمها ويقطع لحمها وتصنع بها بعد الذبح ما شئت" }
+  { id: 683, minLen: 1280, opening: "في بيان أحكام العقيقة وآدابها المأثورة عن أهل البيت عليهم السلام", closing: "يكسر عظمها ويقطع لحمها وتصنع بها بعد الذبح ما شئت" }
 ];
 
 // Wave 15: Canonical opening, closing, minimum-length, and zero-fingerprint locks for 15 Bab 3 Ziyarat/duas,
@@ -230,6 +230,62 @@ const WAVE16_RESTORED_CHECKS = [
   { id: 702, minLen: 2500, opening: "يستحب في يوم عيد الفطر المبارك أعمال شريفة مأثورة", closing: "وإدخال السرور على المؤمنين وصلة الأرحام" }
 ];
 
+// Wave 17: Canonical opening, closing, minimum-length, zero-fingerprint, zero-editorial-header,
+// and zero-self-reference locks for all 51 remaining editorial-fingerprint active practices
+const WAVE17_RESTORED_CHECKS = [
+  { id: 181, minLen: 370, opening: "يستحب أن يصلي المؤمن في كل ليلة", closing: "شارك الحجاج في ثوابهم وإن لم يحج" },
+  { id: 209, minLen: 890, opening: "ركعتان: يقرأ في الركعة الأولى بعد سورة", closing: "رب لا تذرني فردا وأنت خير الوارثين" },
+  { id: 211, minLen: 430, opening: "روي عن النبي الأكرم صلى الله عليه", closing: "وبارك له في بدنه ورزقه بإذنه تعالى" },
+  { id: 307, minLen: 450, opening: "اللهم كن لوليك الحجة بن الحسن صلواتك", closing: "والمستشهدين بين يديه، برحمتك يا أرحم الراحمين" },
+  { id: 345, minLen: 280, opening: "ورد عن أهل البيت عليهم السلام أنه", closing: "على تشييع جنازته والدعاء له بالرحمة والمغفرة" },
+  { id: 354, minLen: 320, opening: "اللهم إني أسألك باسمك العظيم الأعظم، يا", closing: "والمعوذتين سبع مرات مع التصدق على الفقراء" },
+  { id: 355, minLen: 320, opening: "يا مخفض الجبال ومذيب الحديد لداود عليه", closing: "للمؤمنين، وصلى الله على محمد وآله الطاهرين" },
+  { id: 359, minLen: 270, opening: "يضع يده على موضع الألم ويقرأ", closing: "سكن في الليل والنهار وهو السميع العليم" },
+  { id: 360, minLen: 290, opening: "يمسح بيده على بطنه ويقول ثلاث مرات", closing: "فإني عبدك وابن عبديك أتقلب في قبضتك" },
+  { id: 361, minLen: 350, opening: "يا فارج الهم، وكاشف الغم، يا رحمن", closing: "ببليتي، واقض حاجتي برحمتك يا أرحم الراحمين" },
+  { id: 366, minLen: 440, opening: "سبحان من لا يعتدي على أهل مملكته", closing: "علينا خزائن علومك برحمتك يا أرحم الراحمين" },
+  { id: 429, minLen: 360, opening: "روي عن الإمام الصادق عليه السلام أن", closing: "شقيا محي من الأشقياء وكتب من السعداء" },
+  { id: 430, minLen: 270, opening: "اللهم إني أسألك بحق محمد وآل محمد", closing: "في رزقي، والشكر لك أبدا ما أبقيتني" },
+  { id: 436, minLen: 670, opening: "كيفية سجدة الشكر أن يخر ساجدا لله", closing: "بكفه موضع سجوده ويمسح به وجهه وصدره" },
+  { id: 437, minLen: 530, opening: "روي أن الإمام موسى بن جعفر الكاظم", closing: "إني ظلمت نفسي فاغفر لي» ثلاث مرات" },
+  { id: 441, minLen: 440, opening: "روي عن أبي عبد الله الصادق عليه", closing: "وأن تتوب علي إنك أنت التواب الرحيم" },
+  { id: 459, minLen: 370, opening: "بسم الله الرحمن الرحيم، يا عزيز ذو", closing: "أمر الدنيا والآخرة، برحمتك يا أرحم الراحمين" },
+  { id: 472, minLen: 270, opening: "ركعتان يقرأ في الركعة الأولى بعد سورة", closing: "قبره نورا وفسحة وسرورا إلى يوم القيامة" },
+  { id: 478, minLen: 1530, opening: "الاستخارة في اللغة والشرع هي طلب الخير", closing: "له مع حسن الظن بالله والتسليم لأمره" },
+  { id: 480, minLen: 1490, opening: "من كيفيات الاستخارة بالقرآن الكريم أن يتوضأ", closing: "أموره، فإن من توكل على الله كفاه" },
+  { id: 483, minLen: 340, opening: "ركعتان يقرأ في الركعة الأولى بعد الفاتحة", closing: "وتفرج كربي وتقضي حاجتي يا أرحم الراحمين" },
+  { id: 484, minLen: 300, opening: "أربع ركعات بتسليمتين، يقرأ في كل ركعة", closing: "عسري يسرا، إنك على كل شيء قدير" },
+  { id: 487, minLen: 340, opening: "يصلي ركعتين يقرأ في كل ركعة بعد", closing: "على محمد وآل محمد وأن تقضي حاجتي" },
+  { id: 504, minLen: 250, opening: "ركعتان يقرأ في كل ركعة بعد سورة", closing: "محمد وآل محمد ويسأل الله العفو والمغفرة" },
+  { id: 511, minLen: 220, opening: "يضع يده على موضع الألم ويقرأ ثلاث", closing: "ما به من أذى، إنك رحيم قدير" },
+  { id: 512, minLen: 590, opening: "يمسح باليد على الأذن ويقرأ أواخر سورة", closing: "ما في السماوات والأرض وهو العزيز الحكيم" },
+  { id: 513, minLen: 310, opening: "يضع إصبعه على موضع الألم ويقرأ سورة", closing: "الكافي، بسم الله المعافي، اسكن بإذن الله" },
+  { id: 524, minLen: 430, opening: "يقرأ للمرأة عند عسر الولادة الآيات المباركات", closing: "سهل ويسر ولادتها برحمتك يا أرحم الراحمين" },
+  { id: 529, minLen: 260, opening: "قلنا يا نار كوني بردا وسلاما على", closing: "بحولك وقوتك وجبروتك يا إله الحق آمين" },
+  { id: 534, minLen: 270, opening: "يقرأ عند النوم وبعد الطعام", closing: "العليم، وصلى الله على محمد وآله الطاهرين" },
+  { id: 539, minLen: 280, opening: "يمسح بيده على ساقيه ويقرأ سبع مرات", closing: "كل وجع وضعف برحمتك يا أرحم الراحمين" },
+  { id: 542, minLen: 290, opening: "يمسح بيده على عينيه بعد صلاة الفجر", closing: "وبصري واجعلهما الوارث مني يا أرحم الراحمين" },
+  { id: 547, minLen: 340, opening: "يقرأ عند الخروج أو عند النوم آية", closing: "مستورا، فالله خير حافظا وهو أرحم الراحمين" },
+  { id: 551, minLen: 330, opening: "أصبحنا وأصبح الملك لله، والحمد لله رب", closing: "يومي هذا صلاحا وأوسطه فلاحا وآخره نجاحا" },
+  { id: 554, minLen: 430, opening: "بسم الله وبالله ومن الله وإلى الله", closing: "فإنه لا حول ولا قوة إلا بك" },
+  { id: 560, minLen: 380, opening: "اللهم باسمك أموت وأحيا، اللهم إني أسلمت", closing: "أرسلتها فاحفظها بما تحفظ به عبادك الصالحين" },
+  { id: 568, minLen: 420, opening: "بسم الله آمنت بالله، توكلت على الله", closing: "ملتك وملة رسولك صلى الله عليه وآله" },
+  { id: 574, minLen: 270, opening: "اللهم تقبل مني صلاتي، وارفع درجتي، وحط", closing: "سيئاتي وتقبل حسناتي إنك أنت الغفور الرحيم" },
+  { id: 595, minLen: 410, opening: "اللهم إني أسألك يا من لا تراه", closing: "عملي خواتيمه، واقض حاجتي يا أرحم الراحمين" },
+  { id: 597, minLen: 350, opening: "«أسأل الله العظيم رب العرش العظيم أن", closing: "كفارة لذنوبي ورفعا لدرجاتي يا أرحم الراحمين" },
+  { id: 600, minLen: 270, opening: "سبحان الملك القدوس رب الملائكة والروح، جللت", closing: "كل مخوف ومكروه برحمتك يا أرحم الراحمين" },
+  { id: 622, minLen: 370, opening: "اللهم إني أسألك بكل اسم هو لك", closing: "الدنيا والآخرة، إنك على كل شيء قدير" },
+  { id: 625, minLen: 590, opening: "شكا عبد الرحمن بن سيابة إلى الإمام", closing: "غني عن عذابي وأنا فقير إلى رحمتك" },
+  { id: 626, minLen: 300, opening: "يا من تكفي من كل شيء ولا", closing: "نفسي، ورغبتي فيما عندك يا أرحم الراحمين" },
+  { id: 633, minLen: 1000, opening: "بسم الله الرحمن الرحيم، بسم الله، إني", closing: "السلاطين والظلمة والشياطين والآفات بإذن الله تعالى" },
+  { id: 641, minLen: 310, opening: "اللهم إني أسألك الثبات في الأمر، والعزيمة", closing: "وأستغفرك لما تعلم إنك أنت علام الغيوب" },
+  { id: 656, minLen: 360, opening: "لا إله إلا الله الحليم الكريم، لا", closing: "هم فرجا، وارزقني من حيث لا أحتسب" },
+  { id: 674, minLen: 330, opening: "يتوضأ وينام على جانبه الأيمن، ويقرأ سورة", closing: "كاذبة، نافعة غير ضارة، يا علام الغيوب" },
+  { id: 681, minLen: 300, opening: "يقرأ للمرأة عند المخاض سورة القدر وسورة", closing: "واحفظها ومولودها بعافيتك ورحمتك يا أرحم الراحمين" },
+  { id: 682, minLen: 540, opening: "يستحب ذبح العقيقة عن المولود في اليوم", closing: "وآل محمد وتقبل من فلان بن فلان" },
+  { id: 693, minLen: 360, opening: "يستحب للمؤمن أن يكتب «بسم الله الرحمن", closing: "فيه البركة ويدفع الله عنه السوء والآفات" }
+];
+
 // 38 verified complete canonical texts (including ID 44, Dua Kumayl ID 51, Dua al-Jawshan al-Kabir ID 58,
 // Dua Arafah ID 190, and Ziyarat Ashura ID 263) that carry modern punctuation/diacritic ordering
 // and must be excluded from the editorial-summary fingerprint ratchet.
@@ -242,8 +298,8 @@ const VERIFIED_CANONICAL_FINGERPRINT_EXEMPT_IDS = new Set([
 // Non-fingerprint summary marker regexes (monotonic CI ratchets)
 const NUMBERED_SUMMARY_LIST_RE = /(?:^|\n)\s*1[-.)]\s[\s\S]*?(?:\n)\s*2[-.)]\s/;
 const BULLETED_OUTLINE_RE = /(?:^|\n)\s*[•\-–—]\s/;
-const BIMA_YASHA_PLACEHOLDER_RE = /بما\s+(?:يشاء|يحب)/;
-const EDITORIAL_TITLE_LINE_RE = /^(?:حرز|دعاء|صلاة|صلوات|زيارة|الزيارة|أعمال|كيفية|خطبة|تعويذ|الاستخارة|ذكر\s+صلاة|الذهاب|إذن\s+الدخول|مناجاة)\b[^\n]{0,110}:\s*(?:\n|$)/;
+const BIMA_YASHA_PLACEHOLDER_RE = /بما\s+(?:يشاء|يحب|يتيسر\s+من)/;
+const EDITORIAL_TITLE_LINE_RE = /^(?:حرز|دعاء|صلاة|صلوات|زيارة|الزيارة|أعمال|كيفية|خطبة|تعويذ|الاستخارة|ذكر\s+صلاة|الذهاب|إذن\s+الدخول|مناجاة)(?=[\s:])[^\n]{0,110}:\s*(?:\n|$)/;
 const EDITORIAL_BOOK_SELF_REF_RE = /مفاتيح\s+الجنان|الباقيات\s+الصالحات/;
 const PROSE_ONLY_DIACRITIC_RATIO_THRESHOLD = 0.03;
 
@@ -714,15 +770,15 @@ export function validateRitualGuides(datasets) {
     }
   }
 
-  // 6f. Wave 13B, Wave 14A, Wave 14B, Wave 15 & Wave 16: Canonical opening, closing, minimum-length, zero-fingerprint locks
-  const wave16IdSet = new Set(WAVE16_RESTORED_CHECKS.map(c => c.id));
+  // 6f. Wave 13B, Wave 14A, Wave 14B, Wave 15, Wave 16 & Wave 17: Canonical opening, closing, minimum-length, zero-fingerprint locks
   for (const check of [
     ...WAVE13B_MUNAJAT_CHECKS,
     ...WAVE13B_SEASONAL_CHECKS,
     ...WAVE14A_SEASONAL_CHECKS,
     ...WAVE14B_RESTORED_CHECKS,
     ...WAVE15_RESTORED_CHECKS,
-    ...WAVE16_RESTORED_CHECKS
+    ...WAVE16_RESTORED_CHECKS,
+    ...WAVE17_RESTORED_CHECKS
   ]) {
     const item = fullById.get(check.id);
     if (!item) {
@@ -743,13 +799,11 @@ export function validateRitualGuides(datasets) {
     if (rawText.includes("،") && rawText.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(rawText)) {
       errors.push(`ID ${check.id} (${item.title}): restored entry must not carry editorial fingerprint`);
     }
-    if (wave16IdSet.has(check.id)) {
-      if (EDITORIAL_TITLE_LINE_RE.test(cleanText)) {
-        errors.push(`ID ${check.id} (${item.title}): Wave 16 restored entry must not prepend an editorial title line`);
-      }
-      if (EDITORIAL_BOOK_SELF_REF_RE.test(cleanText)) {
-        errors.push(`ID ${check.id} (${item.title}): Wave 16 restored entry must not self-reference 'مفاتيح الجنان' or 'الباقيات الصالحات'`);
-      }
+    if (EDITORIAL_TITLE_LINE_RE.test(cleanText)) {
+      errors.push(`ID ${check.id} (${item.title}): restored entry must not prepend an editorial title line`);
+    }
+    if (EDITORIAL_BOOK_SELF_REF_RE.test(cleanText)) {
+      errors.push(`ID ${check.id} (${item.title}): restored entry must not self-reference 'مفاتيح الجنان' or 'الباقيات الصالحات'`);
     }
     if (NUMBERED_SUMMARY_LIST_RE.test(rawText)) {
       errors.push(`ID ${check.id} (${item.title}): restored entry must not contain numbered summary outline`);
@@ -758,7 +812,7 @@ export function validateRitualGuides(datasets) {
       errors.push(`ID ${check.id} (${item.title}): restored entry must not contain bulleted summary outline`);
     }
     if (BIMA_YASHA_PLACEHOLDER_RE.test(cleanText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored entry must not contain 'بما يشاء' or 'بما يحب' placeholder`);
+      errors.push(`ID ${check.id} (${item.title}): restored entry must not contain 'بما يشاء', 'بما يحب', or 'بما يتيسر من' placeholder`);
     }
   }
 
@@ -787,12 +841,12 @@ export function validateRitualGuides(datasets) {
   // (excluding the 38 verified complete canonical texts and canonical_id-excluded duplicates)
   // and non-fingerprint summary markers (numbered outlines, bulleted outlines, prose-only summaries,
   // shadda-before-vowel editorial wrappers, & 'بما يشاء'/'بما يحب' placeholders)
-  // (editorial fingerprint: 217 -> 204 -> 205 -> 190 -> 182 -> 161 in Wave 13B -> 150 in Wave 14A -> 128 in Wave 14B -> 62 in Wave 15 -> 51 in Wave 16)
-  // (shadda-before-vowel editorial wrappers: capped at 15 in Wave 16)
+  // (editorial fingerprint: 217 -> 204 -> 205 -> 190 -> 182 -> 161 in Wave 13B -> 150 in Wave 14A -> 128 in Wave 14B -> 62 in Wave 15 -> 51 in Wave 16 -> 0 in Wave 17)
+  // (shadda-before-vowel editorial wrappers: 15 in Wave 16 -> 0 in Wave 17)
   // (numbered summary outlines: 33 -> 11 in Wave 14A -> 0 in Wave 14B)
   // (bulleted summary outlines: 3 -> 0 in Wave 15; prose-only summaries: 5 -> 0 in Wave 15)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 51;
-  const MAX_SHADDA_BEFORE_VOWEL_WRAPPED_PRACTICES = 15;
+  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 0;
+  const MAX_SHADDA_BEFORE_VOWEL_WRAPPED_PRACTICES = 0;
   const MAX_NUMBERED_SUMMARY_PRACTICES = 0;
   const MAX_BULLETED_OUTLINE_PRACTICES = 0;
   const MAX_PROSE_ONLY_PRACTICES = 0;
@@ -807,6 +861,14 @@ export function validateRitualGuides(datasets) {
     if (item.entry_kind !== "practice") continue;
     const t = typeof item.arabic_text === "string" ? item.arabic_text : "";
     const cleanT = stripArabicDiacritics(t.trim(), { stripTatweel: true });
+    if (item.canonical_id === undefined) {
+      if (EDITORIAL_TITLE_LINE_RE.test(cleanT)) {
+        errors.push(`ID ${item.id} (${item.title}): active practice arabic_text must not prepend an editorial title line`);
+      }
+      if (EDITORIAL_BOOK_SELF_REF_RE.test(cleanT)) {
+        errors.push(`ID ${item.id} (${item.title}): active practice arabic_text must not self-reference 'مفاتيح الجنان' or 'الباقيات الصالحات'`);
+      }
+    }
     if (
       item.canonical_id === undefined &&
       !VERIFIED_CANONICAL_FINGERPRINT_EXEMPT_IDS.has(item.id) &&
@@ -841,7 +903,7 @@ export function validateRitualGuides(datasets) {
     }
     if (BIMA_YASHA_PLACEHOLDER_RE.test(cleanT)) {
       bimaYashaCount++;
-      errors.push(`ID ${item.id} (${item.title}): practice arabic_text must not contain 'بما يشاء' or 'بما يحب' placeholder`);
+      errors.push(`ID ${item.id} (${item.title}): practice arabic_text must not contain 'بما يشاء', 'بما يحب', or 'بما يتيسر من' placeholder`);
     }
   }
   if (editorialFingerprintCount > MAX_EDITORIAL_FINGERPRINT_PRACTICES) {
