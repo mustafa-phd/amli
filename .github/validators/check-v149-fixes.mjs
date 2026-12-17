@@ -1,6 +1,7 @@
 import { runCli, readText, createAssert, HTML_PAGES } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
+import { installMockNotification } from "./lib/mock-notifications.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks } from "../../assets/js/state.js";
 import {
@@ -142,15 +143,15 @@ export async function validateV149Fixes() {
     globalThis.clearTimeout = () => {};
 
     let permRequestCount = 0;
-    const MockNotif = function () {};
-    MockNotif.permission = "default";
-    MockNotif.requestPermission = async () => {
-      permRequestCount++;
-      MockNotif.permission = "granted";
-      return "granted";
-    };
-    globalThis.Notification = MockNotif;
-    globalThis.window = { Notification: MockNotif, location: { href: "https://amli.local/index.html" } };
+    installMockNotification({
+      permission: "default",
+      href: "https://amli.local/index.html",
+      requestPermission: async MockNotif => {
+        permRequestCount++;
+        MockNotif.permission = "granted";
+        return "granted";
+      }
+    });
     state.stations = [];
     state.alertPrefs = { enabled: true };
 

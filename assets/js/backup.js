@@ -5,8 +5,6 @@ import {
   coreHooks,
   lazyHooks,
   PROGRESS_KEY,
-  DAILY_LOG_KEY,
-  DAILY_LOG_MAX_DAYS,
   WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY,
   LINKED_BACKUP_ACTIVE_KEY,
@@ -27,7 +25,6 @@ import {
   BOOKMARKS_KEY,
   COLLECTIONS_KEY,
   READING_PROGRESS_KEY,
-  RECENT_READS_KEY,
   ALERT_PREFS_KEY,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
@@ -37,7 +34,7 @@ import {
   SHURUQ_TOGGLE_KEY,
   ASR_FADILA_TOGGLE_KEY,
   ISHA_OPT_TOGGLE_KEY,
-  isPlainQadaObject,
+  isPlainRecord,
   cloneQadaMap,
   normalizeQadaLedger,
   getQadaTotals,
@@ -46,10 +43,13 @@ import {
   loadTimerFilters,
   normalizeAlertPrefs,
   loadAlertPrefs,
-  RECENT_READS_MAX_ITEMS,
   parseSavedLocationRecord,
   hydrateSavedLocationState,
   readLocalStorageJson,
+  writeLocalStorageJson,
+  safeGetStorageItem,
+  safeSetStorageItem,
+  safeRemoveStorageItem,
   WORSHIP_TOGGLES,
   state,
   ic,
@@ -68,7 +68,6 @@ import {
 } from "./state.js";
 
 const toast = (...args) => coreHooks.toast(...args);
-const mergeStationRecord = (...args) => coreHooks.mergeStationRecord(...args);
 const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey?.(...args);
 const pruneWorshipHistory = (...args) => coreHooks.pruneWorshipHistory(...args);
 const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
@@ -78,77 +77,6 @@ const pruneReadingProgressMap = (...args) => coreHooks.pruneReadingProgressMap(.
 
 function runSafe(fn) {
   try { fn(); } catch {}
-}
-
-function migrateLegacyDailyLogKeys(rawLog) {
-  if (!isPlainQadaObject(rawLog)) return {};
-  const out = Object.create(null);
-  Object.keys(rawLog).forEach(rawKey => {
-    const dayObj = rawLog[rawKey];
-    if (!isPlainQadaObject(dayObj)) return;
-    const targetKey = coreHooks.resolveLegacyDateKey?.(rawKey);
-    if (!targetKey) return;
-    Object.keys(dayObj).forEach(stId => {
-      if (!isSafeObjectKey(stId)) return;
-      const existingDay = out[targetKey];
-      const merged = mergeStationRecord(existingDay ? existingDay[stId] : undefined, dayObj[stId]);
-      if (merged) {
-        if (!out[targetKey]) out[targetKey] = Object.create(null);
-        out[targetKey][stId] = merged;
-      }
-    });
-  });
-  const plain = {};
-  for (const dateKey of Object.keys(out)) {
-    plain[dateKey] = toPlainObject(out[dateKey]);
-  }
-  return plain;
-}
-
-function pruneDailyLog(log, now) {
-  if (!isPlainQadaObject(log)) return {};
-  const todayHijri = coreHooks.resolveHijriDate?.(now);
-  const cutoffKey = todayHijri
-    ? coreHooks.getHijriDateKey?.(coreHooks.addHijriDays?.(todayHijri, -DAILY_LOG_MAX_DAYS))
-    : "";
-  const cleaned = Object.create(null);
-  Object.keys(log)
-    .filter(k => isSafeObjectKey(k) && isValidHijriDateKey(k) && (!cutoffKey || k >= cutoffKey))
-    .sort()
-    .forEach(dateKey => {
-      const dayObj = log[dateKey];
-      if (!isPlainQadaObject(dayObj)) return;
-      const nextDay = Object.create(null);
-      Object.keys(dayObj).forEach(stId => {
-        if (!isSafeObjectKey(stId)) return;
-        const norm = mergeStationRecord(null, dayObj[stId]);
-        if (norm) nextDay[stId] = norm;
-      });
-      if (Object.keys(nextDay).length > 0) {
-        cleaned[dateKey] = toPlainObject(nextDay);
-      }
-    });
-  return toPlainObject(cleaned);
-}
-
-function saveDailyLog(now) {
-  state.dailyLog = pruneDailyLog(state.dailyLog, now);
-  try {
-    localStorage.setItem(DAILY_LOG_KEY, JSON.stringify(state.dailyLog));
-  } catch {}
-  notifyBackupDataChanged();
-}
-
-function loadDailyLog(now) {
-  try {
-    const raw = localStorage.getItem(DAILY_LOG_KEY);
-    const parsed = raw ? JSON.parse(raw) : {};
-    const migrated = migrateLegacyDailyLogKeys(parsed);
-    state.dailyLog = pruneDailyLog(migrated, now);
-    saveDailyLog(now);
-  } catch {
-    state.dailyLog = {};
-  }
 }
 
 /* Portable Backup & Restore Engine */
@@ -185,7 +113,6 @@ let linkedBackupAutoSyncPending = false;
 
 const BACKUP_ALLOWED_KEYS = Object.freeze([
   PROGRESS_KEY,
-  DAILY_LOG_KEY,
   WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY, // "mafatih_excused_pause_active"
   QADA_LEDGER_KEY,
@@ -198,7 +125,6 @@ const BACKUP_ALLOWED_KEYS = Object.freeze([
   BOOKMARKS_KEY,
   COLLECTIONS_KEY,
   READING_PROGRESS_KEY,
-  RECENT_READS_KEY,
   ALERT_PREFS_KEY,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
@@ -213,7 +139,6 @@ const BACKUP_ALLOWED_KEYS = Object.freeze([
 const BACKUP_ALLOWED_KEY_SET = new Set(BACKUP_ALLOWED_KEYS);
 const BACKUP_JSON_KEY_SET = new Set([
   PROGRESS_KEY,
-  DAILY_LOG_KEY,
   WORSHIP_HISTORY_KEY,
   QADA_LEDGER_KEY,
   TASBIH_STATE_KEY,
@@ -223,7 +148,6 @@ const BACKUP_JSON_KEY_SET = new Set([
   BOOKMARKS_KEY,
   COLLECTIONS_KEY,
   READING_PROGRESS_KEY,
-  RECENT_READS_KEY,
   ALERT_PREFS_KEY,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
@@ -274,12 +198,7 @@ function buildBackupEnvelope(now = new Date()) {
   const data = {};
   if (typeof localStorage !== "undefined") {
     for (const key of BACKUP_ALLOWED_KEYS) {
-      let raw = null;
-      try {
-        raw = localStorage.getItem(key);
-      } catch {
-        raw = null;
-      }
+      const raw = safeGetStorageItem(key);
       if (raw === null || raw === undefined) continue;
       if (BACKUP_JSON_KEY_SET.has(key)) {
         try {
@@ -632,7 +551,7 @@ function parseJsonValueIfString(val) {
 
 function parsePlainObject(val) {
   const obj = parseJsonValueIfString(val);
-  return isPlainQadaObject(obj) ? obj : null;
+  return isPlainRecord(obj) ? obj : null;
 }
 
 // Delegates to normalizeTasbihState so customPresets and customLabel are preserved consistently.
@@ -693,19 +612,19 @@ function normalizeProgressSteps(steps) {
 }
 
 function pruneProgressStore(rawStore, maxDays = PROGRESS_MAX_DAYS) {
-  if (!isPlainQadaObject(rawStore)) return {};
+  if (!isPlainRecord(rawStore)) return {};
   const validKeys = Object.keys(rawStore).filter(isValidBackupDateKey).sort();
   const limit = Number.isInteger(maxDays) && maxDays > 0 ? maxDays : 60;
   const keptKeys = validKeys.length > limit ? validKeys.slice(-limit) : validKeys;
   const cleaned = Object.create(null);
   for (const dateKey of keptKeys) {
     const dayMap = rawStore[dateKey];
-    if (!isPlainQadaObject(dayMap)) continue;
+    if (!isPlainRecord(dayMap)) continue;
     const dayOut = Object.create(null);
     for (const itemId of Object.keys(dayMap)) {
       if (!isSafeObjectKey(itemId)) continue;
       const rec = dayMap[itemId];
-      if (!isPlainQadaObject(rec)) continue;
+      if (!isPlainRecord(rec)) continue;
       dayOut[itemId] = {
         done: Boolean(rec.done),
         steps: normalizeProgressSteps(rec.steps)
@@ -732,20 +651,14 @@ function normalizeTimerFiltersBackupValue(raw) {
 }
 
 function isStandaloneQadaPayload(obj) {
-  if (!isPlainQadaObject(obj)) return false;
+  if (!isPlainRecord(obj)) return false;
   if (obj.schemaVersion !== undefined) return false;
   if (obj.version !== 1) return false;
-  return isPlainQadaObject(obj.counts) && isPlainQadaObject(obj.baselines);
+  return isPlainRecord(obj.counts) && isPlainRecord(obj.baselines);
 }
 
 function toPositiveIntIds(arr) {
   return Array.isArray(arr) ? arr.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
-}
-
-function parseRecentReadTs(rec, fallback, requirePositive = false) {
-  const rawTs = rec.updatedAt !== undefined ? rec.updatedAt : rec.ts;
-  const parsedTs = rawTs !== null && rawTs !== "" ? Number(rawTs) : NaN;
-  return Number.isFinite(parsedTs) && (!requirePositive || parsedTs > 0) ? parsedTs : fallback;
 }
 
 function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
@@ -755,10 +668,6 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
     case PROGRESS_KEY: {
       const obj = parsePlainObject(rawVal);
       return obj ? pruneProgressStore(obj) : undefined;
-    }
-    case DAILY_LOG_KEY: {
-      const obj = parsePlainObject(rawVal);
-      return obj ? pruneDailyLog(migrateLegacyDailyLogKeys(obj), now) : undefined;
     }
     case WORSHIP_HISTORY_KEY: {
       const obj = parsePlainObject(rawVal);
@@ -808,21 +717,6 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
       const obj = parsePlainObject(rawVal);
       return obj ? pruneReadingProgressMap(obj) : undefined;
     }
-    case RECENT_READS_KEY: {
-      const arr = parseJsonValueIfString(rawVal);
-      if (!Array.isArray(arr)) return undefined;
-      const seen = new Set();
-      const cleaned = [];
-      for (const r of arr) {
-        if (!r || typeof r !== "object") continue;
-        const id = Number(r.id);
-        if (!Number.isInteger(id) || id <= 0 || seen.has(id)) continue;
-        seen.add(id);
-        cleaned.push({ id, updatedAt: parseRecentReadTs(r, Date.now(), true) });
-        if (cleaned.length >= RECENT_READS_MAX_ITEMS) break;
-      }
-      return cleaned;
-    }
     case ALERT_PREFS_KEY: {
       const obj = parsePlainObject(rawVal);
       return obj ? normalizeAlertPrefs(obj) : undefined;
@@ -867,7 +761,7 @@ function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
 }
 
 function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
-  if (!isPlainQadaObject(envelope)) {
+  if (!isPlainRecord(envelope)) {
     throw new Error("بنية النسخة الاحتياطية غير صالحة. لم يتم تعديل بياناتك.");
   }
   let sourceEnvelope = envelope;
@@ -888,17 +782,15 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   }
   const hasData = sourceEnvelope.data !== undefined && sourceEnvelope.data !== null;
   const rawPayload = hasData
-    ? (isPlainQadaObject(sourceEnvelope.data) ? sourceEnvelope.data : null)
-    : (isPlainQadaObject(sourceEnvelope.keys) ? sourceEnvelope.keys : null);
+    ? (isPlainRecord(sourceEnvelope.data) ? sourceEnvelope.data : null)
+    : (isPlainRecord(sourceEnvelope.keys) ? sourceEnvelope.keys : null);
   if (!rawPayload) {
     throw new Error("النسخة الاحتياطية لا تحتوي على قسم البيانات المطلوب. لم يتم تعديل بياناتك.");
   }
 
   const normalizedData = {};
-  let ignoredKeysCount = 0;
   for (const key of Object.keys(rawPayload)) {
     if (!BACKUP_ALLOWED_KEY_SET.has(key)) {
-      ignoredKeysCount += 1;
       continue;
     }
     const normalizedVal = normalizeBackupKeyValue(key, rawPayload[key], now);
@@ -914,8 +806,6 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
 
   const keyCount = obj => (obj ? Object.keys(obj).length : 0);
   const worshipDays = keyCount(normalizedData.mafatih_worship_history);
-  const dailyLogDays = keyCount(normalizedData.mafatih_daily_log);
-  const progressDays = keyCount(normalizedData.mafatih_progress_v1);
   const qadaTotals = normalizedData[QADA_LEDGER_KEY]
     ? getQadaTotals(normalizedData[QADA_LEDGER_KEY])
     : null;
@@ -932,7 +822,6 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   const collectionsCount = Array.isArray(normalizedData.mafatih_collections)
     ? normalizedData.mafatih_collections.length
     : 0;
-  const readingProgressCount = keyCount(normalizedData.mafatih_reading_progress);
   let settingsCount = 0;
   for (const k of Object.keys(normalizedData)) {
     if (BACKUP_SETTINGS_KEY_SET.has(k)) settingsCount += 1;
@@ -948,17 +837,12 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
     data: normalizedData,
     counts: {
       worshipDays,
-      dailyLogDays,
-      progressDays,
       qadaRemainingTotal,
-      hasQada: Boolean(qadaTotals),
       qadaExcluded,
       bookmarksCount: bookmarkIdSet.size,
       collectionsCount,
-      readingProgressCount,
       settingsCount,
-      totalKeys,
-      ignoredKeysCount
+      totalKeys
     }
   };
 }
@@ -966,15 +850,15 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
 function mergeProgressStores(existing, incoming) {
   const out = Object.create(null);
   const addStore = src => {
-    if (!isPlainQadaObject(src)) return;
+    if (!isPlainRecord(src)) return;
     for (const dateKey of Object.keys(src)) {
       if (!isValidBackupDateKey(dateKey)) continue;
       const dayMap = src[dateKey];
-      if (!isPlainQadaObject(dayMap)) continue;
+      if (!isPlainRecord(dayMap)) continue;
       for (const itemId of Object.keys(dayMap)) {
         if (!isSafeObjectKey(itemId)) continue;
         const rec = dayMap[itemId];
-        if (!isPlainQadaObject(rec)) continue;
+        if (!isPlainRecord(rec)) continue;
         if (!out[dateKey]) out[dateKey] = Object.create(null);
         const prev = out[dateKey][itemId];
         const nextSteps = normalizeProgressSteps(rec.steps);
@@ -989,40 +873,11 @@ function mergeProgressStores(existing, incoming) {
   return pruneProgressStore(out);
 }
 
-function mergeDailyLogs(existing, incoming, now = new Date()) {
-  const out = Object.create(null);
-  const addLog = src => {
-    if (!isPlainQadaObject(src)) return;
-    for (const dateKey of Object.keys(src)) {
-      if (!isValidBackupDateKey(dateKey)) continue;
-      const dayMap = src[dateKey];
-      if (!isPlainQadaObject(dayMap)) continue;
-      for (const stId of Object.keys(dayMap)) {
-        if (!isSafeObjectKey(stId)) continue;
-        const existingDay = out[dateKey];
-        const merged = mergeStationRecord(existingDay ? existingDay[stId] : undefined, dayMap[stId]);
-        if (merged) {
-          if (!out[dateKey]) out[dateKey] = Object.create(null);
-          out[dateKey][stId] = merged;
-        }
-      }
-    }
-  };
-  addLog(existing);
-  addLog(incoming);
-  const plain = {};
-  for (const dateKey of Object.keys(out)) {
-    if (!isSafeObjectKey(dateKey)) continue;
-    plain[dateKey] = toPlainObject(out[dateKey]);
-  }
-  return pruneDailyLog(plain, now);
-}
-
 function mergeWorshipHistories(existing, incoming, now = new Date()) {
   const out = Object.create(null);
   const allKeys = new Set([
-    ...(isPlainQadaObject(existing) ? Object.keys(existing) : []),
-    ...(isPlainQadaObject(incoming) ? Object.keys(incoming) : [])
+    ...(isPlainRecord(existing) ? Object.keys(existing) : []),
+    ...(isPlainRecord(incoming) ? Object.keys(incoming) : [])
   ]);
   for (const dateKey of allKeys) {
     if (!isValidBackupDateKey(dateKey)) continue;
@@ -1065,11 +920,11 @@ function mergeCollectionsLists(existing, incoming) {
 function mergeReadingProgressMaps(existing, incoming) {
   const out = Object.create(null);
   const addMap = src => {
-    if (!isPlainQadaObject(src)) return;
+    if (!isPlainRecord(src)) return;
     for (const key of Object.keys(src)) {
       if (!isSafeObjectKey(key)) continue;
       const rec = src[key];
-      if (!isPlainQadaObject(rec)) continue;
+      if (!isPlainRecord(rec)) continue;
       const prev = out[key];
       const recTs = Number(rec.updatedAt) || 0;
       const prevTs = prev ? (Number(prev.updatedAt) || 0) : -1;
@@ -1081,28 +936,6 @@ function mergeReadingProgressMaps(existing, incoming) {
   addMap(existing);
   addMap(incoming);
   return pruneReadingProgressMap(toPlainObject(out));
-}
-
-function mergeRecentReadsLists(existing, incoming) {
-  const byId = new Map();
-  const addList = list => {
-    if (!Array.isArray(list)) return;
-    for (const r of list) {
-      if (!r || typeof r !== "object") continue;
-      const id = Number(r.id);
-      if (!Number.isInteger(id) || id <= 0) continue;
-      const updatedAt = parseRecentReadTs(r, 0);
-      const prev = byId.get(id);
-      if (!prev || updatedAt >= prev.updatedAt) {
-        byId.set(id, { id, updatedAt });
-      }
-    }
-  };
-  addList(existing);
-  addList(incoming);
-  return Array.from(byId.values())
-    .sort((a, b) => b.updatedAt - a.updatedAt)
-    .slice(0, RECENT_READS_MAX_ITEMS);
 }
 
 function mergeQadaLedgers(existingRaw, incomingRaw, now = new Date()) {
@@ -1175,11 +1008,7 @@ function capturePreRestoreSnapshot(now = new Date()) {
   const entries = {};
   if (typeof localStorage !== "undefined") {
     for (const key of BACKUP_ALLOWED_KEYS) {
-      try {
-        entries[key] = localStorage.getItem(key);
-      } catch {
-        entries[key] = null;
-      }
+      entries[key] = safeGetStorageItem(key);
     }
   }
   const snapshot = {
@@ -1215,13 +1044,11 @@ function restorePreRestoreSnapshot() {
   if (!snapshot || !snapshot.entries || typeof localStorage === "undefined") return false;
   for (const key of BACKUP_ALLOWED_KEYS) {
     const prevVal = Object.hasOwn(snapshot.entries, key) ? snapshot.entries[key] : null;
-    try {
-      if (prevVal === null || prevVal === undefined) {
-        localStorage.removeItem(key);
-      } else {
-        localStorage.setItem(key, String(prevVal));
-      }
-    } catch {}
+    if (prevVal === null || prevVal === undefined) {
+      safeRemoveStorageItem(key);
+    } else {
+      safeSetStorageItem(key, String(prevVal));
+    }
   }
   lastRestoreRollbackSnapshot = null;
   if (typeof sessionStorage !== "undefined") {
@@ -1235,7 +1062,11 @@ function restorePreRestoreSnapshot() {
 }
 
 function writeBackupEntry(key, val) {
-  localStorage.setItem(key, BACKUP_JSON_KEY_SET.has(key) ? JSON.stringify(val) : String(val));
+  if (BACKUP_JSON_KEY_SET.has(key)) {
+    writeLocalStorageJson(key, val);
+  } else {
+    safeSetStorageItem(key, String(val));
+  }
 }
 
 function mergeBookmarksLists(existing, incoming) {
@@ -1244,14 +1075,12 @@ function mergeBookmarksLists(existing, incoming) {
 
 const BACKUP_MERGE_HANDLERS = {
   [PROGRESS_KEY]: { fallback: {}, merge: mergeProgressStores },
-  [DAILY_LOG_KEY]: { fallback: {}, merge: mergeDailyLogs },
   [WORSHIP_HISTORY_KEY]: { fallback: {}, merge: mergeWorshipHistories },
   [QADA_LEDGER_KEY]: { fallback: null, merge: mergeQadaLedgers },
   [RECENT_SEARCHES_KEY]: { fallback: [], merge: mergeRecentSearchesLists },
   [BOOKMARKS_KEY]: { fallback: [], merge: mergeBookmarksLists },
   [COLLECTIONS_KEY]: { fallback: [], merge: mergeCollectionsLists },
-  [READING_PROGRESS_KEY]: { fallback: {}, merge: mergeReadingProgressMaps },
-  [RECENT_READS_KEY]: { fallback: [], merge: mergeRecentReadsLists }
+  [READING_PROGRESS_KEY]: { fallback: {}, merge: mergeReadingProgressMaps }
 };
 
 function applyBackupRestore(validated, mode = "merge", now = new Date()) {
@@ -1269,14 +1098,10 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
     const keysToClear = validated.isStandaloneQada ? [QADA_LEDGER_KEY] : BACKUP_ALLOWED_KEYS;
     for (const key of keysToClear) {
       if (qadaExcluded && key === QADA_LEDGER_KEY) continue;
-      try {
-        localStorage.removeItem(key);
-      } catch {}
+      safeRemoveStorageItem(key);
     }
     for (const key of Object.keys(incoming)) {
-      try {
-        writeBackupEntry(key, incoming[key]);
-      } catch {}
+      writeBackupEntry(key, incoming[key]);
     }
   } else {
     for (const key of Object.keys(incoming)) {
@@ -1285,7 +1110,7 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
         const handler = Object.hasOwn(BACKUP_MERGE_HANDLERS, key) ? BACKUP_MERGE_HANDLERS[key] : null;
         if (handler) {
           const existing = readLocalStorageJson(key, handler.fallback);
-          localStorage.setItem(key, JSON.stringify(handler.merge(existing, val, now)));
+          writeLocalStorageJson(key, handler.merge(existing, val, now));
         } else {
           writeBackupEntry(key, val);
         }
@@ -1301,11 +1126,11 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
 }
 
 function rehydrateAppStateAfterImport() {
-  runSafe(() => coreHooks.applyTheme(localStorage.getItem(THEME_KEY) || "light", false));
-  runSafe(() => coreHooks.applyContrast(localStorage.getItem(CONTRAST_KEY), false));
+  runSafe(() => coreHooks.applyTheme(safeGetStorageItem(THEME_KEY) || "light", false));
+  runSafe(() => coreHooks.applyContrast(safeGetStorageItem(CONTRAST_KEY), false));
   runSafe(() => {
     WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
-      const val = localStorage.getItem(storageKey) === "1";
+      const val = safeGetStorageItem(storageKey) === "1";
       state[stateKey] = val;
       const el = $(selector);
       if (el) el.checked = val;
@@ -1324,7 +1149,6 @@ function rehydrateAppStateAfterImport() {
   coreHooks.loadReaderPrefs();
   coreHooks.loadHijriDate();
   coreHooks.loadProgressStore();
-  loadDailyLog();
   coreHooks.loadWorshipHistory();
   loadTasbihState();
 
@@ -1445,9 +1269,7 @@ async function readStoredBackupHandle() {
         if (rec && rec.handle) {
           state.linkedBackupHandle = rec.handle;
           state.linkedBackupUpdatedAt = rec.updatedAt || null;
-          try {
-            if (typeof localStorage !== "undefined") localStorage.setItem(LINKED_BACKUP_ACTIVE_KEY, "1");
-          } catch {}
+          safeSetStorageItem(LINKED_BACKUP_ACTIVE_KEY, "1");
           resolve(rec.handle);
         } else {
           resolve(null);
@@ -1478,9 +1300,7 @@ async function mutateBackupHandleStore(op) {
 async function storeBackupHandle(handle, updatedAt = new Date().toISOString()) {
   state.linkedBackupHandle = handle;
   state.linkedBackupUpdatedAt = updatedAt;
-  try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(LINKED_BACKUP_ACTIVE_KEY, "1");
-  } catch {}
+  safeSetStorageItem(LINKED_BACKUP_ACTIVE_KEY, "1");
   return mutateBackupHandleStore(store => store.put({ handle, updatedAt }, BACKUP_HANDLE_KEY));
 }
 
@@ -1488,9 +1308,7 @@ async function clearStoredBackupHandle() {
   cancelLinkedBackupAutoSync();
   state.linkedBackupHandle = null;
   state.linkedBackupUpdatedAt = null;
-  try {
-    if (typeof localStorage !== "undefined") localStorage.removeItem(LINKED_BACKUP_ACTIVE_KEY);
-  } catch {}
+  safeRemoveStorageItem(LINKED_BACKUP_ACTIVE_KEY);
   return mutateBackupHandleStore(store => store.delete(BACKUP_HANDLE_KEY));
 }
 

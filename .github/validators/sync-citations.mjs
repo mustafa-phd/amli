@@ -105,7 +105,7 @@ export function projectCompactCitation(citation) {
   return compact;
 }
 
-export function syncCitations() {
+function syncCitations() {
   const sources = readJson("data/sources_catalog.json");
   const full = readJson("data/mafatih_full.json");
   const index = readJson("data/mafatih_index.json");

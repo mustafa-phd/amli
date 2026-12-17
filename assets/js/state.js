@@ -115,13 +115,13 @@ const WUDU_STEPS = [
 const PROGRESS_KEY = "mafatih_progress_v1";
 const LEGACY_COMPLETIONS_KEY = "mafatih_completions_v1";
 const PROGRESS_MAX_DAYS = 60;
-const DAILY_LOG_KEY = "mafatih_daily_log";
-const DAILY_LOG_MAX_DAYS = 7;
 const WORSHIP_HISTORY_KEY = "mafatih_worship_history";
 const WORSHIP_HISTORY_MAX_DAYS = 90;
 const EXCUSED_PAUSE_ACTIVE_KEY = "mafatih_excused_pause_active";
 const LINKED_BACKUP_ACTIVE_KEY = "mafatih_linked_backup_active";
 const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
+const MAFATIH_CATALOG_IDB_WARM_KEY = "mafatih_catalog_idb_warm_v1";
+const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 const CANONICAL_SHELF_ORDER = [
   "الزيارات",
   "أدعية الآلام والأسقام",
@@ -139,7 +139,6 @@ const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 function isPlainRecord(val) {
   return Boolean(val && typeof val === "object" && !Array.isArray(val));
 }
-const isPlainQadaObject = isPlainRecord;
 
 function safeGetStorageItem(key) {
   try {
@@ -151,8 +150,26 @@ function safeGetStorageItem(key) {
 
 function safeSetStorageItem(key, value) {
   try {
-    if (typeof localStorage !== "undefined") localStorage.setItem(key, value);
-  } catch {}
+    if (typeof localStorage === "undefined") return false;
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function safeRemoveStorageItem(key) {
+  try {
+    if (typeof localStorage === "undefined") return false;
+    localStorage.removeItem(key);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isOfflineNow() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
 const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -189,9 +206,7 @@ function saveExcusedPauseActive(active) {
   if (on) {
     safeSetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY, "1");
   } else {
-    try {
-      if (typeof localStorage !== "undefined") localStorage.removeItem(EXCUSED_PAUSE_ACTIVE_KEY);
-    } catch {}
+    safeRemoveStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
   }
   notifyBackupDataChanged();
   return on;
@@ -370,7 +385,6 @@ const READER_PREFS_KEY = "mafatih_reader_prefs";
 const BOOKMARKS_KEY = "mafatih_bookmarks";
 const COLLECTIONS_KEY = "mafatih_collections";
 const READING_PROGRESS_KEY = "mafatih_reading_progress";
-const RECENT_READS_KEY = "mafatih_recent_reads";
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
 const ADHAN_AUDIO_CACHE = "mafatih-audio-v1";
@@ -515,7 +529,7 @@ function loadAlertPrefs({ persistMigration = true } = {}) {
   const rawVer = Number(raw.defaultsVersion);
   if (!Number.isInteger(rawVer) || rawVer < ALERT_PREFS_DEFAULTS_VERSION) {
     const migrated = migrateLegacyAlertPrefs(raw);
-    if (persistMigration) safeSetStorageItem(ALERT_PREFS_KEY, JSON.stringify(migrated));
+    if (persistMigration) writeLocalStorageJson(ALERT_PREFS_KEY, migrated);
     return migrated;
   }
   return normalizeAlertPrefs(raw);
@@ -526,7 +540,7 @@ function saveAlertPrefs(prefs) {
     ...(isPlainRecord(prefs) ? prefs : {}),
     defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION
   });
-  safeSetStorageItem(ALERT_PREFS_KEY, JSON.stringify(normalized));
+  writeLocalStorageJson(ALERT_PREFS_KEY, normalized);
   notifyBackupDataChanged();
   return normalized;
 }
@@ -571,7 +585,6 @@ const READER_AUTO_SCROLL_SPEED_DEFAULT = 28;
 const READING_PROGRESS_MIN_CHARS = 1000;
 const READING_PROGRESS_MAX_ITEMS = 50;
 const READING_PROGRESS_DEBOUNCE_MS = 450;
-const RECENT_READS_MAX_ITEMS = 24;
 const FAVORITES_TAG = "المفضلة";
 
 const DEFAULT_LOCATION = {
@@ -597,6 +610,14 @@ function readLocalStorageJson(key, fallback = null, { plainObject = false } = {}
     return plainObject && !isPlainRecord(parsed) ? fallback : parsed;
   } catch {
     return fallback;
+  }
+}
+
+function writeLocalStorageJson(key, value) {
+  try {
+    return safeSetStorageItem(key, JSON.stringify(value));
+  } catch {
+    return false;
   }
 }
 
@@ -653,7 +674,7 @@ function readSavedLocationRecord({ migrateLegacy = false } = {}) {
   const recLegacy = parseSavedLocationRecord(parsedLegacy, legacySource);
   if (recLegacy && migrateLegacy) {
     const { needsMigration: _, ...clean } = recLegacy;
-    safeSetStorageItem(LOCATION_STORAGE_KEY, JSON.stringify(clean));
+    writeLocalStorageJson(LOCATION_STORAGE_KEY, clean);
   }
   return recLegacy;
 }
@@ -706,13 +727,13 @@ function loadTimerFilters() {
 }
 
 function saveTimerFilters(filters) {
-  safeSetStorageItem(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({
+  writeLocalStorageJson(TIMER_FILTERS_STORAGE_KEY, {
     nightPrayer: Boolean(filters.nightPrayer),
     nawafil: Boolean(filters.nawafil),
     taqibat: Boolean(filters.taqibat),
     adhkar: Boolean(filters.adhkar),
     nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
-  }));
+  });
   notifyBackupDataChanged();
 }
 
@@ -800,10 +821,8 @@ const state = {
   collections: [],
   activeLibraryCollectionId: "all",
   readingProgress: {},
-  recentReads: [],
   activeReader: null,
   activeTab: "times",
-  dailyLog: {},
   worshipHistory: {},
   qadaLedger: createDefaultQadaLedger(),
   historyRangeDays: 7,
@@ -1695,7 +1714,7 @@ function writeTasbihStateNow() {
     state.tasbih.customTarget,
     state.tasbih.customPresets
   );
-  safeSetStorageItem(TASBIH_STATE_KEY, JSON.stringify(state.tasbih));
+  writeLocalStorageJson(TASBIH_STATE_KEY, state.tasbih);
   notifyBackupDataChanged();
 }
 
@@ -2046,8 +2065,6 @@ export {
   PROGRESS_KEY,
   PROGRESS_MAX_DAYS,
   LEGACY_COMPLETIONS_KEY,
-  DAILY_LOG_KEY,
-  DAILY_LOG_MAX_DAYS,
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
@@ -2069,7 +2086,6 @@ export {
   SHURUQ_TOGGLE_KEY,
   ASR_FADILA_TOGGLE_KEY,
   ISHA_OPT_TOGGLE_KEY,
-  isPlainQadaObject,
   isSafeQadaInt,
   isValidQadaPace,
   clampQadaInt,
@@ -2089,7 +2105,6 @@ export {
   BOOKMARKS_KEY,
   COLLECTIONS_KEY,
   READING_PROGRESS_KEY,
-  RECENT_READS_KEY,
   FIRED_ALERTS_KEY,
   ALERT_PREFS_KEY,
   ADHAN_AUDIO_CACHE,
@@ -2109,6 +2124,8 @@ export {
   EXCUSED_PAUSE_ACTIVE_KEY,
   LINKED_BACKUP_ACTIVE_KEY,
   MAFATIH_MANIFEST_HASHES_KEY,
+  MAFATIH_CATALOG_IDB_WARM_KEY,
+  MAFATIH_DETAIL_IDB_WARM_KEY,
   CANONICAL_SHELF_ORDER,
   isObligatoryFastingHijriDate,
   notifyBackupDataChanged,
@@ -2127,7 +2144,6 @@ export {
   READING_PROGRESS_MIN_CHARS,
   READING_PROGRESS_MAX_ITEMS,
   READING_PROGRESS_DEBOUNCE_MS,
-  RECENT_READS_MAX_ITEMS,
   FAVORITES_TAG,
   DEFAULT_LOCATION,
   LOCATION_STORAGE_KEY,
@@ -2186,6 +2202,10 @@ export {
   toPlainObject,
   isPlainRecord,
   safeGetStorageItem,
+  safeSetStorageItem,
+  safeRemoveStorageItem,
+  writeLocalStorageJson,
+  isOfflineNow,
   isAbortErr,
   getCitationChunkManifestKey,
   formatArCount,

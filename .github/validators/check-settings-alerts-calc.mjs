@@ -1,6 +1,7 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
+import { installMockNotification } from "./lib/mock-notifications.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
@@ -483,10 +484,7 @@ export async function validateSettingsAlertsCalc() {
 
     // 3c. syncNotifBtn mirrors permission status to both #notifPopover and #settingsAlertsCard without default-location warning
     state.location = { cityAr: "العمارة", lat: 31.8356, lng: 47.1448, tz: "Asia/Baghdad", source: "default" };
-    const MockNotifDefault = function () {};
-    MockNotifDefault.permission = "default";
-    globalThis.Notification = MockNotifDefault;
-    globalThis.window = { location: { href: "https://amli.local/settings.html" }, Notification: MockNotifDefault };
+    const MockNotifDefault = installMockNotification({ permission: "default", href: "https://amli.local/settings.html" });
     setNavigator({ userAgent: "Mozilla/5.0 (X11; Linux x86_64)", maxTouchPoints: 0 });
     syncNotifBtn();
     assert(dom.byId.get("settingsNotifEnableBtn").hidden === false, "default permission must show #settingsNotifEnableBtn");

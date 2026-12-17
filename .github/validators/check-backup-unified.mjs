@@ -63,6 +63,23 @@ export async function validateBackupUnified() {
     assert(BACKUP_ALLOWED_KEYS.includes(TIMER_FILTERS_STORAGE_KEY), "BACKUP_ALLOWED_KEYS missing mafatih_timer_filters_v1");
     assert(BACKUP_ALLOWED_KEYS.includes(RECENT_SEARCHES_KEY), "BACKUP_ALLOWED_KEYS missing mafatih_recent_searches_v1");
     assert(!BACKUP_ALLOWED_KEYS.includes(BACKUP_ROLLBACK_SESSION_KEY), "Rollback session key must not be in BACKUP_ALLOWED_KEYS");
+    assert(!BACKUP_ALLOWED_KEYS.includes("mafatih_recent_reads"), "Obsolete mafatih_recent_reads must not be in BACKUP_ALLOWED_KEYS");
+    assert(!BACKUP_ALLOWED_KEYS.includes("mafatih_daily_log"), "Obsolete mafatih_daily_log must not be in BACKUP_ALLOWED_KEYS");
+
+    // Older backup envelopes containing obsolete mafatih_recent_reads / mafatih_daily_log import cleanly
+    const legacyObsoleteValidated = validateAndNormalizeBackupEnvelope({
+      app: "amli",
+      schemaVersion: 1,
+      exportedAt: "2026-12-13T12:00:00Z",
+      data: {
+        mafatih_recent_reads: [{ id: 10, updatedAt: 1700000000000 }],
+        mafatih_daily_log: { "1448-07-01": { fajr: { done: 1, total: 1 } } },
+        mafatih_theme: "dark"
+      }
+    });
+    assert(legacyObsoleteValidated.data.mafatih_theme === "dark", "Valid keys must survive alongside obsolete keys");
+    assert(!Object.hasOwn(legacyObsoleteValidated.data, "mafatih_recent_reads"), "Obsolete mafatih_recent_reads must be omitted during normalization");
+    assert(!Object.hasOwn(legacyObsoleteValidated.data, "mafatih_daily_log"), "Obsolete mafatih_daily_log must be omitted during normalization");
 
     const sampleQada = {
       counts: { subh: 10, dhuhr: 8, asr: 6, maghrib: 4, isha: 2, ayat: 1, fasting: 5 },

@@ -3,6 +3,7 @@ import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
 import { createMockAudioClass, createMockAudioContextClass } from "./lib/mock-audio.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
+import { createMockCaches, installMockNotification } from "./lib/mock-notifications.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
@@ -79,8 +80,6 @@ export async function validateMidnightAlerts() {
       onPlay: () => { audioPlayCalls++; return Promise.resolve(); }
     });
     const MockAudioContext = createMockAudioContextClass();
-    const MockNotification = function () {};
-    MockNotification.permission = "granted";
 
     const swReg = {
       active: { postMessage(msg) { swMessages.push(msg); } },
@@ -88,24 +87,13 @@ export async function validateMidnightAlerts() {
     };
     const mockWindow = {
       location: { href: "https://amli.local/index.html" },
-      Notification: MockNotification,
       Audio: MockAudio,
       AudioContext: MockAudioContext
     };
-    globalThis.window = mockWindow;
-    globalThis.Notification = MockNotification;
+    installMockNotification({ permission: "granted", windowObj: mockWindow });
     globalThis.Audio = MockAudio;
     globalThis.AudioContext = MockAudioContext;
-    globalThis.caches = {
-      async open() {
-        return {
-          async match() { return { ok: true, status: 200 }; },
-          async put() {},
-          async keys() { return []; },
-          async delete() { return true; }
-        };
-      }
-    };
+    globalThis.caches = createMockCaches(true);
     setNavigator({
       userAgent: "Mozilla/5.0 (Linux; Android 14)",
       serviceWorker: {

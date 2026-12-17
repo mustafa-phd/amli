@@ -10,6 +10,7 @@ import {
 } from "./sunset-boundary.js";
 import "./worship-history.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus } from "./shared-shell.js";
+import * as StateMod from "./state.js";
 import {
   $,
   coreHooks,
@@ -24,7 +25,7 @@ import {
   QADA_MAX_RECONCILED_DATES,
   QADA_MAX_COUNT,
   QADA_AUTO_ACCRUAL_MAX_DAYS,
-  isPlainQadaObject,
+  isPlainRecord,
   isSafeQadaInt,
   clampQadaInt,
   cloneQadaMap,
@@ -33,6 +34,7 @@ import {
   normalizeQadaLedger,
   getQadaTotalCount,
   readLocalStorageJson,
+  writeLocalStorageJson,
   state,
   ic,
   bindTablistKeyboard,
@@ -139,9 +141,11 @@ function resolveDate(now) {
   return isValidDateObj(now) ? now : new Date();
 }
 
-function isValidQadaPace(val) {
-  return typeof val === "number" && Number.isInteger(val) && val >= 1 && val <= 5;
-}
+const isValidQadaPace = val => (
+  typeof StateMod.isValidQadaPace === "function"
+    ? StateMod.isValidQadaPace(val)
+    : Number.isInteger(val) && val >= 1 && val <= 5
+);
 
 function setQadaCountAndRaiseBaseline(ledger, id, nextVal) {
   ledger.counts[id] = nextVal;
@@ -185,9 +189,7 @@ function recordQadaUndoSnapshot(ledger, meta = {}, now = new Date()) {
 
 function saveQadaLedger() {
   state.qadaLedger = normalizeQadaLedger(state.qadaLedger);
-  try {
-    localStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(state.qadaLedger));
-  } catch {}
+  writeLocalStorageJson(QADA_LEDGER_KEY, state.qadaLedger);
   notifyBackupDataChanged();
   return state.qadaLedger;
 }
@@ -348,26 +350,36 @@ function buildQadaCalcResult(fields, overrides = {}) {
   };
 }
 
-function computeQadaDurationCalculation(input = {}) {
-  const src = isPlainQadaObject(input) ? input : {};
-  const mode = src.mode === "set" ? "set" : "add";
-  const hyRes = parseQadaCalcField(src.hijriYears, QADA_CALC_LIMITS.hijriYears);
-  const ramRes = parseQadaCalcField(src.ramadanCount, QADA_CALC_LIMITS.ramadanCount);
+function parseQadaDurationFields(src, { includeHijri = true, isFasting = false } = {}) {
+  const hyRes = includeHijri ? parseQadaCalcField(src.hijriYears, QADA_CALC_LIMITS.hijriYears) : { ok: true, value: 0 };
+  const ramRes = includeHijri ? parseQadaCalcField(src.ramadanCount, QADA_CALC_LIMITS.ramadanCount) : { ok: true, value: 0 };
   const yRes = parseQadaCalcField(src.years, QADA_CALC_LIMITS.years);
   const mRes = parseQadaCalcField(src.months, QADA_CALC_LIMITS.months);
   const dRes = parseQadaCalcField(src.days, QADA_CALC_LIMITS.days);
-  const fRes = parseQadaCalcField(src.fastingDays, QADA_CALC_LIMITS.fastingDays);
-  const aRes = parseQadaCalcField(src.ayatCount, QADA_CALC_LIMITS.ayatCount);
-  const parsedFields = {
-    mode,
+  const fields = {
     hijriYears: hyRes.value,
     ramadanCount: ramRes.value,
     years: yRes.value,
     months: mRes.value,
     days: dRes.value
   };
+  const ok = hyRes.ok && ramRes.ok && yRes.ok && mRes.ok && dRes.ok;
+  const durationDays = ok
+    ? computeQadaDurationDays(yRes.value, mRes.value, dRes.value) +
+      (includeHijri ? computeQadaHijriDurationDays(hyRes.value, ramRes.value, { isFasting }) : 0)
+    : 0;
+  return { ok, fields, durationDays };
+}
 
-  if (!hyRes.ok || !ramRes.ok || !yRes.ok || !mRes.ok || !dRes.ok || !fRes.ok || !aRes.ok) {
+function computeQadaDurationCalculation(input = {}) {
+  const src = isPlainRecord(input) ? input : {};
+  const mode = src.mode === "set" ? "set" : "add";
+  const dur = parseQadaDurationFields(src, { includeHijri: true, isFasting: false });
+  const fRes = parseQadaCalcField(src.fastingDays, QADA_CALC_LIMITS.fastingDays);
+  const aRes = parseQadaCalcField(src.ayatCount, QADA_CALC_LIMITS.ayatCount);
+  const parsedFields = { mode, ...dur.fields };
+
+  if (!dur.ok || !fRes.ok || !aRes.ok) {
     return buildQadaCalcResult(parsedFields, {
       error: "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (سنوات الفريضة ورمضان والسنوات 0–100، الأشهر 0–1200، الأيام 0–36500، الصيام والآيات 0–100000).",
       fastingDays: fRes.value,
@@ -375,9 +387,7 @@ function computeQadaDurationCalculation(input = {}) {
     });
   }
 
-  const prayerDays =
-    computeQadaDurationDays(yRes.value, mRes.value, dRes.value) +
-    computeQadaHijriDurationDays(hyRes.value, ramRes.value, { isFasting: false });
+  const prayerDays = dur.durationDays;
   const fastingDays = fRes.value;
   const ayatCount = aRes.value;
   if (prayerDays === 0 && fastingDays === 0 && ayatCount === 0) {
@@ -1525,7 +1535,7 @@ function undoQadaAction() {
 }
 
 function validateQadaCategoryMapStrict(mapObj, fieldLabelAr) {
-  if (!isPlainQadaObject(mapObj)) {
+  if (!isPlainRecord(mapObj)) {
     return { ok: false, error: `تنسيق قسم ${fieldLabelAr} غير صالح في ملف النسخة الاحتياطية.` };
   }
   const keys = Object.keys(mapObj);
@@ -1570,7 +1580,7 @@ function validateQadaLedgerImport(rawInput) {
       return { ok: false, error: "تعذر قراءة ملف النسخة الاحتياطية؛ تأكد من سلامة تنسيق الملف وأعد المحاولة." };
     }
   }
-  if (!isPlainQadaObject(parsed)) {
+  if (!isPlainRecord(parsed)) {
     return { ok: false, error: "بنية ملف النسخة الاحتياطية غير صالحة؛ يرجى اختيار ملف نسخة احتياطية صادر من التطبيق." };
   }
   for (const key of Object.keys(parsed)) {
@@ -1601,7 +1611,7 @@ function validateQadaLedgerImport(rawInput) {
       return { ok: false, error: "بيانات السجل الأخير في ملف النسخة الاحتياطية غير صالحة؛ يجب أن تكون قائمة صحيحة." };
     }
     for (const item of parsed.recentLog) {
-      if (!isPlainQadaObject(item)) {
+      if (!isPlainRecord(item)) {
         return { ok: false, error: "يحتوي السجل الأخير في ملف النسخة الاحتياطية على عناصر غير صالحة." };
       }
     }
@@ -1751,20 +1761,10 @@ function parseLiveQadaPace(rawPace, fallbackPace) {
 function computeQadaCustomAddInput(raw = {}) {
   const customType = raw.customType === "fasting" ? "fasting" : "prayer";
   const isFasting = customType === "fasting";
-  const hyRes = isFasting ? parseQadaCalcField(raw.hijriYears, QADA_CALC_LIMITS.hijriYears) : { ok: true, value: 0 };
-  const ramRes = isFasting ? parseQadaCalcField(raw.ramadanCount, QADA_CALC_LIMITS.ramadanCount) : { ok: true, value: 0 };
-  const yRes = parseQadaCalcField(raw.years, QADA_CALC_LIMITS.years);
-  const mRes = parseQadaCalcField(raw.months, QADA_CALC_LIMITS.months);
-  const dRes = parseQadaCalcField(raw.days, QADA_CALC_LIMITS.days);
-  const parsedFields = {
-    hijriYears: hyRes.value,
-    ramadanCount: ramRes.value,
-    years: yRes.value,
-    months: mRes.value,
-    days: dRes.value
-  };
+  const dur = parseQadaDurationFields(raw, { includeHijri: isFasting, isFasting });
+  const parsedFields = dur.fields;
   const customBase = { allZero: false, customType, durationDays: 0 };
-  if (!hyRes.ok || !ramRes.ok || !yRes.ok || !mRes.ok || !dRes.ok) {
+  if (!dur.ok) {
     return buildQadaCalcResult(parsedFields, {
       ...customBase,
       error: isFasting
@@ -1772,9 +1772,7 @@ function computeQadaCustomAddInput(raw = {}) {
         : "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (السنوات 0–100، الأشهر 0–1200، الأيام 0–36500)."
     });
   }
-  const durationDays =
-    (isFasting ? computeQadaHijriDurationDays(hyRes.value, ramRes.value, { isFasting: true }) : 0) +
-    computeQadaDurationDays(yRes.value, mRes.value, dRes.value);
+  const durationDays = dur.durationDays;
   if (durationDays === 0) {
     return buildQadaCalcResult(parsedFields, {
       ...customBase,
@@ -2292,67 +2290,43 @@ function commitQadaImportPayload(rawOrLedger) {
 }
 
 function openQadaImportConfirmModal(incomingLedger, currentTotal, triggerEl = null) {
-  resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) {
-    commitQadaImportPayload(incomingLedger);
-    return;
-  }
   pendingQadaImportPayload = incomingLedger;
   const incomingTotal = getQadaTotalCount(incomingLedger);
   const confirmMsg = `تحذير: سيؤدي الاستيراد إلى استبدال السجل الحالي (${formatArCount(currentTotal, QADA_REMAINING_FORMS)}) بالسجل الوارد (${formatArCount(incomingTotal, QADA_REMAINING_FORMS)}). يمكنك التراجع لاحقاً من زر التراجع. هل تريد المتابعة؟`;
-  dlgTitle.textContent = "تأكيد استيراد سجل القضاء";
-  dlgBody.innerHTML = `
-    <div class="tasbih-submodal-body">
-      <p class="tasbih-reset-confirm-text" id="qadaImportConfirmText"></p>
-      <div class="tasbih-submodal-actions">
-        <button type="button" class="btn outlined sl" id="qadaImportCancelBtn">إلغاء</button>
-        <button type="button" class="btn btn-danger sl" id="qadaImportConfirmBtn">تأكيد الاستيراد</button>
-      </div>
-    </div>
-  `;
-  const txtEl = $("#qadaImportConfirmText");
-  if (txtEl) txtEl.textContent = confirmMsg;
-  const cancelBtn = $("#qadaImportCancelBtn");
-  const confirmBtn = $("#qadaImportConfirmBtn");
-  if (cancelBtn) cancelBtn.onclick = () => closeModal();
-  if (confirmBtn) {
-    confirmBtn.onclick = () => {
-      if (!pendingQadaImportPayload) return;
-      commitQadaImportPayload(pendingQadaImportPayload);
-    };
-  }
-  showModal(triggerEl || $("#qadaImportBtn"), {
+  coreHooks.openConfirmModal({
+    title: "تأكيد استيراد سجل القضاء",
+    messageText: confirmMsg,
+    messageId: "qadaImportConfirmText",
+    cancelId: "qadaImportCancelBtn",
+    cancelLabel: "إلغاء",
+    confirmId: "qadaImportConfirmBtn",
+    confirmLabel: "تأكيد الاستيراد",
+    triggerEl: triggerEl || $("#qadaImportBtn"),
+    focusCancel: true,
+    announceText: "يرجى تأكيد استيراد سجل القضاء قبل استبدال السجل الحالي",
+    onMissingDialog: () => commitQadaImportPayload(incomingLedger),
     onClose: () => {
       pendingQadaImportPayload = null;
+    },
+    onConfirm: () => {
+      if (!pendingQadaImportPayload) return;
+      commitQadaImportPayload(pendingQadaImportPayload);
     }
   });
-  if (cancelBtn && typeof cancelBtn.focus === "function") cancelBtn.focus();
-  announceStatus("يرجى تأكيد استيراد سجل القضاء قبل استبدال السجل الحالي");
 }
 
 function openQadaResetConfirmModal(triggerEl = null) {
-  resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) return;
-  dlgTitle.textContent = "تأكيد تصفير سجل القضاء";
-  dlgBody.innerHTML = `
-    <div class="tasbih-submodal-body">
-      <p class="tasbih-reset-confirm-text">هل تريد تصفير جميع عدادات قضاء الصلوات والصيام؟</p>
-      <p class="history-reset-reminder">تأكد من نسخ اعمالك احتياطيا</p>
-      <div class="tasbih-submodal-actions">
-        <button type="button" class="btn outlined sl" id="trackerQadaResetCancelBtn">إلغاء</button>
-        <button type="button" class="btn btn-danger sl" id="trackerQadaResetConfirmBtn">تأكيد التصفير</button>
-      </div>
-    </div>
-  `;
-  const cancelBtn = $("#trackerQadaResetCancelBtn");
-  const confirmBtn = $("#trackerQadaResetConfirmBtn");
-  if (cancelBtn) cancelBtn.onclick = () => closeModal();
-  if (confirmBtn) {
-    confirmBtn.onclick = () => {
+  coreHooks.openConfirmModal({
+    title: "تأكيد تصفير سجل القضاء",
+    messageText: "هل تريد تصفير جميع عدادات قضاء الصلوات والصيام؟",
+    reminderText: "تأكد من نسخ اعمالك احتياطيا",
+    cancelId: "trackerQadaResetCancelBtn",
+    cancelLabel: "إلغاء",
+    confirmId: "trackerQadaResetConfirmBtn",
+    confirmLabel: "تأكيد التصفير",
+    triggerEl: triggerEl || $("#trackerQadaResetAskBtn"),
+    focusCancel: true,
+    onConfirm: () => {
       resetQadaLedger();
       renderTrackerQada();
       closeModal({
@@ -2363,10 +2337,8 @@ function openQadaResetConfirmModal(triggerEl = null) {
       });
       toast("تم تصفير سجل القضاء");
       announceStatus("تم تصفير سجل قضاء الصلوات والصيام");
-    };
-  }
-  showModal(triggerEl || $("#trackerQadaResetAskBtn"));
-  if (cancelBtn && typeof cancelBtn.focus === "function") cancelBtn.focus();
+    }
+  });
 }
 
 const qadaImportBtn = $("#qadaImportBtn");

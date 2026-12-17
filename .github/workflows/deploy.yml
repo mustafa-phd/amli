@@ -58,12 +58,7 @@ jobs:
             MAX_WAIT_SECONDS=120
           fi
 
-          EXPECTED_CACHE="$(node -e '
-            const fs = require("node:fs");
-            const m = fs.readFileSync("sw.js", "utf8").match(/const CACHE_NAME = ["'\'']([^"'\'']+)["'\'']/);
-            if (!m) process.exit(1);
-            process.stdout.write(m[1]);
-          ')"
+          EXPECTED_CACHE="$(node .github/validators/read-sw-cache-name.mjs sw.js)"
           EXPECTED_SW_SHA="$(sha256sum sw.js | awk '{print $1}')"
           EXPECTED_INDEX_SHA="$(sha256sum index.html | awk '{print $1}')"
 
@@ -131,11 +126,7 @@ jobs:
             # 3. Verify exact SHA-256 digest and CACHE_NAME parity for /sw.js
             if curl -fsSL --connect-timeout 10 --max-time 20 "${BASE_URL}/sw.js" -o "$TMP_SW"; then
               LIVE_SW_SHA="$(sha256sum "$TMP_SW" | awk '{print $1}')"
-              LIVE_CACHE="$(node -e '
-                const fs = require("node:fs");
-                const m = fs.readFileSync(process.argv[1], "utf8").match(/const CACHE_NAME = ["'\'']([^"'\'']+)["'\'']/);
-                if (m) process.stdout.write(m[1]);
-              ' "$TMP_SW" || true)"
+              LIVE_CACHE="$(node .github/validators/read-sw-cache-name.mjs "$TMP_SW" 2>/dev/null || true)"
             fi
             echo "Live CACHE_NAME: ${LIVE_CACHE:-<empty>}"
             echo "Live /sw.js SHA-256: ${LIVE_SW_SHA}"

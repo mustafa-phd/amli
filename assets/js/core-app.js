@@ -14,17 +14,17 @@ const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDiscl
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, MAFATIH_MANIFEST_HASHES_KEY, CANONICAL_SHELF_ORDER,
-  notifyBackupDataChanged, readLocalStorageJson,
+  notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson,
   QADA_LEDGER_KEY, normalizeQadaLedger, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY,
-  READING_PROGRESS_KEY, RECENT_READS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY,
+  READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY,
   LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY,
   normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT,
   READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS,
   READER_AUTO_SCROLL_SPEED_DEFAULT, DEFAULT_LOCATION, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY,
   IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS,
   TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, loadTasbihState,
-  buildTasbihLaunchButtonsHtml, isPlainRecord, safeGetStorageItem, formatArCount, normAr, normalizeUiDigits,
+  buildTasbihLaunchButtonsHtml, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, normalizeUiDigits,
   isolateLtr, isIosDevice, isIosSafariBrowser, getRequiredDetailBuckets
 } from "./state.js";
 
@@ -110,7 +110,7 @@ function applyTheme(t, persist = true) {
   }
   const settingsToggle = $("#settingsThemeToggle");
   if (settingsToggle) settingsToggle.checked = mode === "dark";
-  if (persist) { try { localStorage.setItem(THEME_KEY, mode); } catch {} notifyBackupDataChanged(); }
+  if (persist) { safeSetStorageItem(THEME_KEY, mode); notifyBackupDataChanged(); }
 }
 const contrastMQ = typeof window !== "undefined" && window.matchMedia?.("(prefers-contrast: more)");
 function isHighContrastActive() {
@@ -125,26 +125,26 @@ function applyContrast(mode, persist = true) {
   const explicit = mode === "high" || mode === "normal";
   explicit ? document.documentElement.setAttribute("data-contrast", mode) : document.documentElement.removeAttribute("data-contrast");
   if (persist) {
-    try { explicit ? localStorage.setItem(CONTRAST_KEY, mode) : localStorage.removeItem(CONTRAST_KEY); } catch {}
+    explicit ? safeSetStorageItem(CONTRAST_KEY, mode) : safeRemoveStorageItem(CONTRAST_KEY);
     notifyBackupDataChanged();
   }
   syncContrastBtn();
 }
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") {
-  applyTheme(localStorage.getItem(THEME_KEY) || "light", false);
-  applyContrast(localStorage.getItem(CONTRAST_KEY), false);
+  applyTheme(safeGetStorageItem(THEME_KEY) || "light", false);
+  applyContrast(safeGetStorageItem(CONTRAST_KEY), false);
 }
-if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!localStorage.getItem(CONTRAST_KEY)) syncContrastBtn(); });
+if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!safeGetStorageItem(CONTRAST_KEY)) syncContrastBtn(); });
 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=289";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=289";
-const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=289";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=289";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=289";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=289";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=290";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=290";
+const TYPOGRAPHY_CONTROLS_CSS_HREF = "./assets/css/typography-controls.css?v=290";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=290";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=290";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=290";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -765,17 +765,13 @@ function normalizeHijriOffset(val) {
 }
 
 function readHijriOffset() {
-  try {
-    const raw = localStorage.getItem(HIJRI_OFFSET_KEY);
-    if (raw === null) return 0;
-    const normalized = normalizeHijriOffset(raw);
-    if (String(normalized) !== raw.trim() && !(normalized > 0 && raw.trim() === `+${normalized}`)) {
-      localStorage.setItem(HIJRI_OFFSET_KEY, String(normalized));
-    }
-    return normalized;
-  } catch {
-    return 0;
+  const raw = safeGetStorageItem(HIJRI_OFFSET_KEY);
+  if (raw === null) return 0;
+  const normalized = normalizeHijriOffset(raw);
+  if (String(normalized) !== raw.trim() && !(normalized > 0 && raw.trim() === `+${normalized}`)) {
+    safeSetStorageItem(HIJRI_OFFSET_KEY, String(normalized));
   }
+  return normalized;
 }
 
 function computeAutoHijriDate(now = new Date(), rolloverOverride = null, timeZoneOverride) {
@@ -792,37 +788,33 @@ function computeAutoHijriDate(now = new Date(), rolloverOverride = null, timeZon
 }
 
 function migrateLegacyHijriOverride(now = new Date()) {
-  try {
-    const rawLegacy = localStorage.getItem(LEGACY_HIJRI_OVERRIDE_KEY);
-    if (rawLegacy === null) return null;
-    const hasModern = localStorage.getItem(HIJRI_OFFSET_KEY) !== null;
-    localStorage.removeItem(LEGACY_HIJRI_OVERRIDE_KEY);
-    if (hasModern) return null;
+  const rawLegacy = safeGetStorageItem(LEGACY_HIJRI_OVERRIDE_KEY);
+  if (rawLegacy === null) return null;
+  const hasModern = safeGetStorageItem(HIJRI_OFFSET_KEY) !== null;
+  safeRemoveStorageItem(LEGACY_HIJRI_OVERRIDE_KEY);
+  if (hasModern) return null;
 
-    let migrated = 0;
-    const trimmed = String(rawLegacy).trim();
-    if (SIGNED_INT_RE.test(trimmed)) {
-      migrated = normalizeHijriOffset(trimmed);
-    } else {
-      try {
-        const parsed = JSON.parse(trimmed);
-        if (typeof parsed === "number") {
-          migrated = normalizeHijriOffset(parsed);
-        } else if (isPlainRecord(parsed)) {
-          if (parsed.offset !== undefined) {
-            migrated = normalizeHijriOffset(parsed.offset);
-          } else if (isValidHijriObj(parsed)) {
-            const delta = diffHijriDays(computeAutoHijriDate(now), { year: parsed.year, month: parsed.month, day: parsed.day });
-            migrated = normalizeHijriOffset(delta);
-          }
+  let migrated = 0;
+  const trimmed = String(rawLegacy).trim();
+  if (SIGNED_INT_RE.test(trimmed)) {
+    migrated = normalizeHijriOffset(trimmed);
+  } else {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (typeof parsed === "number") {
+        migrated = normalizeHijriOffset(parsed);
+      } else if (isPlainRecord(parsed)) {
+        if (parsed.offset !== undefined) {
+          migrated = normalizeHijriOffset(parsed.offset);
+        } else if (isValidHijriObj(parsed)) {
+          const delta = diffHijriDays(computeAutoHijriDate(now), { year: parsed.year, month: parsed.month, day: parsed.day });
+          migrated = normalizeHijriOffset(delta);
         }
-      } catch {}
-    }
-    localStorage.setItem(HIJRI_OFFSET_KEY, String(migrated));
-    return migrated;
-  } catch {
-    return null;
+      }
+    } catch {}
   }
+  safeSetStorageItem(HIJRI_OFFSET_KEY, String(migrated));
+  return migrated;
 }
 
 function loadHijriDate(now = new Date()) {
@@ -913,10 +905,8 @@ function setHijriOffset(offset) {
   const nextOffset = normalizeHijriOffset(offset);
   const delta = nextOffset - prevOffset;
   state.hijriOffset = nextOffset;
-  try {
-    localStorage.setItem(HIJRI_OFFSET_KEY, String(nextOffset));
-    localStorage.removeItem(LEGACY_HIJRI_OVERRIDE_KEY);
-  } catch {}
+  safeSetStorageItem(HIJRI_OFFSET_KEY, String(nextOffset));
+  safeRemoveStorageItem(LEGACY_HIJRI_OVERRIDE_KEY);
   notifyBackupDataChanged();
   state.hijri = addHijriDays(computeAutoHijriDate(), nextOffset);
   state.viewHijri = { ...state.hijri };
@@ -937,7 +927,7 @@ function setHijriOffset(offset) {
       if (sourceLedger && (sourceLedger.lastReconciledDate || sourceLedger.reconciledDates?.length > 0)) {
         const shiftedLedger = coreHooks.shiftQadaLedgerDates ? coreHooks.shiftQadaLedgerDates(sourceLedger, delta) : sourceLedger;
         state.qadaLedger = shiftedLedger;
-        localStorage.setItem(QADA_LEDGER_KEY, JSON.stringify(shiftedLedger));
+        writeLocalStorageJson(QADA_LEDGER_KEY, shiftedLedger);
       }
     } catch {}
   } else {
@@ -1042,9 +1032,7 @@ function writeUnifiedLocationSettings(partial) {
     ...existing,
     ...partial
   };
-  try {
-    localStorage.setItem(LOCATION_SETTINGS_KEY, JSON.stringify(next));
-  } catch {}
+  writeLocalStorageJson(LOCATION_SETTINGS_KEY, next);
   return next;
 }
 
@@ -1052,9 +1040,9 @@ function persistLocation(loc) {
   const payload = buildLocationPayload(loc);
   try {
     const serialized = JSON.stringify(payload);
-    localStorage.setItem(LOCATION_STORAGE_KEY, serialized);
-    localStorage.setItem(LEGACY_COORDS_KEY, serialized);
-    localStorage.setItem(LEGACY_COORDS_SOURCE_KEY, payload.source);
+    safeSetStorageItem(LOCATION_STORAGE_KEY, serialized);
+    safeSetStorageItem(LEGACY_COORDS_KEY, serialized);
+    safeSetStorageItem(LEGACY_COORDS_SOURCE_KEY, payload.source);
   } catch {}
   const unifiedPatch = {
     ...payload,
@@ -1208,9 +1196,7 @@ function readCalcSettings() {
 function persistCalcSettings(settings) {
   const normalized = normalizeCalcSettings(settings);
   if (typeof localStorage !== "undefined") {
-    try {
-      localStorage.setItem(CALC_SETTINGS_KEY, JSON.stringify(normalized));
-    } catch {}
+    writeLocalStorageJson(CALC_SETTINGS_KEY, normalized);
     const locPatch = state.location && typeof state.location === "object"
       ? buildLocationPayload(state.location)
       : {};
@@ -1566,6 +1552,42 @@ function closeModal(o) {
     focusElementSafely(typeof o.fallbackFocusTarget === "function" ? o.fallbackFocusTarget() : o.fallbackFocusTarget);
   }
 }
+function openConfirmModal(options = {}) {
+  resetSharedModalState();
+  const dlgTitle = $("#dlgTitle");
+  const dlgBody = $("#dlgBody");
+  if (!dlgTitle || !dlgBody) {
+    if (typeof options.onMissingDialog === "function") options.onMissingDialog();
+    return false;
+  }
+  const bodyClass = options.bodyClass || "tasbih-submodal-body";
+  const actionsClass = options.actionsClass || "tasbih-submodal-actions";
+  const messageClass = options.messageClass || "tasbih-reset-confirm-text";
+  const messageIdAttr = options.messageId ? ` id="${escapeHtml(options.messageId)}"` : "";
+  const messageBody = options.messageHtml !== undefined ? options.messageHtml : "";
+  const reminderHtml = options.reminderText
+    ? `<p class="${escapeHtml(options.reminderClass || "history-reset-reminder")}">${escapeHtml(options.reminderText)}</p>`
+    : "";
+  const cancelId = options.cancelId || "confirmCancelBtn";
+  const confirmId = options.confirmId || "confirmOkBtn";
+  const confirmContent = options.confirmHtml !== undefined
+    ? options.confirmHtml
+    : escapeHtml(options.confirmLabel || "تأكيد");
+  dlgTitle.textContent = options.title || "";
+  dlgBody.innerHTML = `<div class="${escapeHtml(bodyClass)}"><p class="${escapeHtml(messageClass)}"${messageIdAttr}>${messageBody}</p>${reminderHtml}<div class="${escapeHtml(actionsClass)}"><button type="button" class="btn outlined sl" id="${escapeHtml(cancelId)}">${escapeHtml(options.cancelLabel || "إلغاء")}</button><button type="button" class="btn btn-danger sl" id="${escapeHtml(confirmId)}">${confirmContent}</button></div></div>`;
+  if (options.messageHtml === undefined && options.messageText !== undefined) {
+    const msgEl = options.messageId ? $(`#${options.messageId}`) : dlgBody.querySelector("p");
+    if (msgEl) msgEl.textContent = options.messageText;
+  }
+  const cancelBtn = $(`#${cancelId}`);
+  const confirmBtn = $(`#${confirmId}`);
+  if (cancelBtn) cancelBtn.onclick = () => closeModal();
+  if (confirmBtn && typeof options.onConfirm === "function") confirmBtn.onclick = options.onConfirm;
+  showModal(options.triggerEl || null, options.onClose ? { onClose: options.onClose } : undefined);
+  if (options.focusCancel && cancelBtn && typeof cancelBtn.focus === "function") cancelBtn.focus();
+  if (options.announceText) announceStatus(options.announceText);
+  return true;
+}
 const dlgCloseBtnEl = $("#dlgCloseBtn");
 if (dlgCloseBtnEl) dlgCloseBtnEl.onclick = () => closeModal({ triggerEl: dlgCloseBtnEl });
 const dlgSourceBtnEl = $("#dlgSourceBtn");
@@ -1617,17 +1639,15 @@ function isWakeLockSupported() {
 }
 
 function saveReaderPrefsToStorage() {
-  try {
-    localStorage.setItem(READER_PREFS_KEY, JSON.stringify({
-      fontSize: state.readerFontSize,
-      lineHeight: state.readerLineHeight,
-      sepia: Boolean(state.readerSepia),
-      showTashkeel: state.readerShowTashkeel !== false,
-      keepAwake: typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT,
-      autoScrollSpeed: normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed)
-    }));
-    localStorage.setItem(READER_FONT_SIZE_KEY, String(state.readerFontSize));
-  } catch {}
+  writeLocalStorageJson(READER_PREFS_KEY, {
+    fontSize: state.readerFontSize,
+    lineHeight: state.readerLineHeight,
+    sepia: Boolean(state.readerSepia),
+    showTashkeel: state.readerShowTashkeel !== false,
+    keepAwake: typeof state.readerKeepAwake === "boolean" ? state.readerKeepAwake : READER_KEEP_AWAKE_DEFAULT,
+    autoScrollSpeed: normalizeReaderAutoScrollSpeed(state.readerAutoScrollSpeed)
+  });
+  safeSetStorageItem(READER_FONT_SIZE_KEY, String(state.readerFontSize));
   notifyBackupDataChanged();
 }
 
@@ -1884,7 +1904,7 @@ function scheduleNextSunsetRollover(now = new Date()) {
 const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
   [THEME_KEY]: "theme", [CONTRAST_KEY]: "contrast", [WORSHIP_HISTORY_KEY]: "worshipHistory", [EXCUSED_PAUSE_ACTIVE_KEY]: "worshipHistory",
   [QADA_LEDGER_KEY]: "qadaLedger", [TASBIH_STATE_KEY]: "tasbih", [BOOKMARKS_KEY]: "collections", [COLLECTIONS_KEY]: "collections",
-  [READING_PROGRESS_KEY]: "readingProgress", [RECENT_READS_KEY]: "recentReads", [READER_PREFS_KEY]: "readerPrefs", [READER_FONT_SIZE_KEY]: "readerPrefs",
+  [READING_PROGRESS_KEY]: "readingProgress", [READER_PREFS_KEY]: "readerPrefs", [READER_FONT_SIZE_KEY]: "readerPrefs",
   [LOCATION_STORAGE_KEY]: "location", [LOCATION_SETTINGS_KEY]: "location", [CALC_SETTINGS_KEY]: "calcSettings", [HIJRI_OFFSET_KEY]: "hijriOffset",
   [ALERT_PREFS_KEY]: "alertPrefs", [TIMER_FILTERS_STORAGE_KEY]: "timerFilters", [SHURUQ_TOGGLE_KEY]: "worshipToggles",
   [ASR_FADILA_TOGGLE_KEY]: "worshipToggles", [ISHA_OPT_TOGGLE_KEY]: "worshipToggles", [MAFATIH_MANIFEST_HASHES_KEY]: "manifestHashes"
@@ -2213,7 +2233,7 @@ Object.assign(coreHooks, {
   toast, ensureOverlaysCss, loadHijriDate, getLocationPillText, getLocationSourceLabel, getActiveTimeZone,
   formatApproxCoords, persistLocation, syncLocationUI, migrateLegacyLocationIfNeeded, fmtTime,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
-  applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, closeHeaderPopovers,
+  applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, openConfirmModal, closeHeaderPopovers,
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
   getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, fetchItemDetailFromNetwork,
   isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,

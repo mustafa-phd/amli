@@ -1,6 +1,7 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createNotificationMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
+import { installMockNotification } from "./lib/mock-notifications.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { state, coreHooks, normalizeAlertPrefs } from "../../assets/js/state.js";
 import { syncNotifBtn, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
@@ -206,13 +207,7 @@ export async function validateBatch5aUx() {
       dom.byId.get("settingsNotifRecoverySteps").scrollIntoView = () => {};
       globalThis.document = dom.doc;
 
-      const MockNotifDenied = function () {};
-      MockNotifDenied.permission = "denied";
-      globalThis.Notification = MockNotifDenied;
-      globalThis.window = {
-        location: { href: "https://amli.local/settings.html" },
-        Notification: MockNotifDenied
-      };
+      installMockNotification({ permission: "denied", href: "https://amli.local/settings.html" });
       setGlobal("navigator", { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", maxTouchPoints: 0 });
 
       // Blocked + enabled=false must STILL show #settingsNotifRecoverySteps

@@ -3,7 +3,7 @@ import { FULL_INDEX_FIELDS, INDEX_FIELDS, isDirectExecution, readJson, rebuildCa
 import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
-export const HIJRI_MONTHS_GENITIVE = {
+const HIJRI_MONTHS_GENITIVE = {
   1: "محرم",
   2: "صفر",
   3: "ربيع الأول",
@@ -18,7 +18,7 @@ export const HIJRI_MONTHS_GENITIVE = {
   12: "ذي الحجة"
 };
 
-export const SOLAR_MONTHS_AR = {
+const SOLAR_MONTHS_AR = {
   1: "كانون الثاني",
   2: "شباط",
   3: "آذار",
@@ -33,7 +33,7 @@ export const SOLAR_MONTHS_AR = {
   12: "كانون الأول"
 };
 
-export const WEEKDAYS_INDEFINITE_AR = {
+const WEEKDAYS_INDEFINITE_AR = {
   0: "أحد",
   1: "اثنين",
   2: "ثلاثاء",
@@ -117,7 +117,7 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
   return mafatihHomeIndex;
 }
 
-export function toArabicDigits(value) {
+function toArabicDigits(value) {
   return String(value).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => {
     const code = ch.codePointAt(0);
     return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
@@ -411,27 +411,6 @@ export function extractEmbeddedAnnualTimingSpans(text) {
   return spans;
 }
 
-/**
- * Replaces closed embedded `(سنوي • ...)` timing label spans in guide text with
- * the canonical `labelAr`, leaving all other text unchanged.
- */
-export function syncEmbeddedAnnualTimingLabels(text, labelAr) {
-  if (typeof text !== "string" || typeof labelAr !== "string" || !labelAr) {
-    return text;
-  }
-  const spans = extractEmbeddedAnnualTimingSpans(text).filter(s => !s.unclosed);
-  if (spans.length === 0) return text;
-  let out = "";
-  let cursor = 0;
-  for (const span of spans) {
-    out += text.slice(cursor, span.start);
-    out += `(${labelAr})`;
-    cursor = span.end;
-  }
-  out += text.slice(cursor);
-  return out;
-}
-
 function syncRuleEveFlags(rule, ew) {
   const out = {};
   for (const [k, v] of Object.entries(rule)) {
@@ -472,7 +451,7 @@ function sortBucketMap(map) {
   return sorted;
 }
 
-export function buildDerivedArtifacts(fullItems) {
+function buildDerivedArtifacts(fullItems) {
   const timingWindows = {};
   const mafatihIndex = [];
   const calendarSchedule = {};
@@ -611,7 +590,7 @@ export function buildDeedBundles(fullItems, detailChunks) {
   return bundles;
 }
 
-export function runBuild() {
+function runBuild() {
   const full = readJson("data/mafatih_full.json");
   const manifest = readJson("data/catalog_manifest.json");
 

@@ -659,26 +659,20 @@ function openCreateCollectionModal(triggerEl = null) {
 
 function openDeleteCollectionModal(col, triggerEl = null) {
   if (!col || col.isDefault || col.id === DEFAULT_COLLECTION_ID) return;
-  resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) return;
-  dlgTitle.textContent = "حذف المجموعة";
-  dlgBody.innerHTML = `
-    <div class="lib-col-dlg-form">
-      <p class="lib-col-dlg-confirm">هل تريد حذف مجموعة «<strong>${escapeHtml(col.name)}</strong>»؟</p>
-      <p class="lib-col-dlg-hint">سيتم حذف هذه المجموعة فقط، وتبقى الأعمال المحفوظة في المفضلة أو في المجموعات الأخرى دون تغيير.</p>
-      <div class="lib-col-dlg-actions">
-        <button type="button" class="btn outlined sl" id="libColCancelBtn">إلغاء</button>
-        <button type="button" class="btn btn-danger sl" id="libColDeleteConfirmBtn">${ic("delete", "s16")}<span>حذف المجموعة</span></button>
-      </div>
-    </div>
-  `;
-  const cancelBtn = $("#libColCancelBtn");
-  const confirmBtn = $("#libColDeleteConfirmBtn");
-  if (cancelBtn) cancelBtn.onclick = () => closeModal();
-  if (confirmBtn) {
-    confirmBtn.onclick = () => {
+  coreHooks.openConfirmModal({
+    title: "حذف المجموعة",
+    bodyClass: "lib-col-dlg-form",
+    messageClass: "lib-col-dlg-confirm",
+    messageHtml: `هل تريد حذف مجموعة «<strong>${escapeHtml(col.name)}</strong>»؟`,
+    reminderText: "سيتم حذف هذه المجموعة فقط، وتبقى الأعمال المحفوظة في المفضلة أو في المجموعات الأخرى دون تغيير.",
+    reminderClass: "lib-col-dlg-hint",
+    actionsClass: "lib-col-dlg-actions",
+    cancelId: "libColCancelBtn",
+    cancelLabel: "إلغاء",
+    confirmId: "libColDeleteConfirmBtn",
+    confirmHtml: `${ic("delete", "s16")}<span>حذف المجموعة</span>`,
+    triggerEl,
+    onConfirm: () => {
       const colName = col.name;
       const res = deleteCollection(col.id);
       if (res.ok) {
@@ -690,9 +684,8 @@ function openDeleteCollectionModal(col, triggerEl = null) {
       } else {
         closeModal();
       }
-    };
-  }
-  showModal(triggerEl);
+    }
+  });
 }
 
 function restoreLibraryFocusAfterRemoval(grid, removedIdx) {

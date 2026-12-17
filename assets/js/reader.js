@@ -91,7 +91,6 @@ const toggleItemInCollection = (...args) => coreHooks.toggleItemInCollection(...
 const getItemReadingTextLength = (...args) => coreHooks.getItemReadingTextLength(...args);
 const recordReadingProgress = (...args) => coreHooks.recordReadingProgress(...args);
 const getSavedReadingProgress = (...args) => coreHooks.getSavedReadingProgress(...args);
-const recordRecentRead = (...args) => coreHooks.recordRecentRead(...args);
 const normalizeReaderAutoScrollSpeed = (...args) => coreHooks.normalizeReaderAutoScrollSpeed(...args);
 const isWakeLockSupported = (...args) => coreHooks.isWakeLockSupported(...args);
 const openTasbihModal = (...args) => coreHooks.openTasbihModal?.(...args);
@@ -1317,7 +1316,6 @@ async function openItemReader(
   state.activeReader = { dateKey, itemId: "m-" + it.id, title: normalizeUiDigits(it.title), item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
   syncReaderSaveButton(it);
   hideResumeChip();
-  recordRecentRead(it.id);
 
   rv.inert = false;
   rv.hidden = false;

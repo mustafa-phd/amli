@@ -1919,7 +1919,7 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey, alertKey }) => {
   el.checked = state[stateKey];
   el.onchange = e => {
     state[stateKey] = e.target.checked;
-    try { localStorage.setItem(storageKey, state[stateKey] ? "1" : "0"); } catch {}
+    StateMod.safeSetStorageItem(storageKey, state[stateKey] ? "1" : "0");
     const changedAlert = Boolean(alertKey) && (
       state[stateKey]
         ? autoEnableAlertsForOptionalOptions(alertKey)

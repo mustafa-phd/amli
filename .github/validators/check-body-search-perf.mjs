@@ -279,6 +279,10 @@ function loadCalendarSearchHarness({ items, allDetailsById }) {
     closeHeaderPopovers: () => {},
     dismissToast: () => {},
     announceStatus: () => {},
+    focusElementSafely: el => {
+      if (el && typeof el.focus === "function") el.focus();
+      return Boolean(el && typeof el.focus === "function");
+    },
     hideAndMoveFocus: el => {
       if (el) el.hidden = true;
     },
