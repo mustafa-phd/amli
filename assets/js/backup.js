@@ -1649,7 +1649,7 @@ function openBackupModal(triggerEl = null, options = {}) {
               <span>استيراد ملف</span>
             </label>
           </div>
-          <textarea class="backup-textarea" id="backupImportCodeInput" placeholder="الصق نص النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="نص النسخة الاحتياطية للاستيراد"></textarea>
+          <textarea class="backup-textarea" id="backupImportCodeInput" dir="auto" placeholder="الصق نص النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="نص النسخة الاحتياطية للاستيراد"></textarea>
           <div class="backup-field" id="backupImportPassphraseWrap" hidden>
             <label class="backup-field-label" for="backupImportPassphrase">كلمة مرور فك التشفير</label>
             <input type="password" class="backup-input" id="backupImportPassphrase" autocomplete="off" placeholder="أدخل كلمة مرور فك التشفير..." hidden>

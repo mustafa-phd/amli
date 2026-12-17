@@ -30,7 +30,8 @@ import {
   clearFieldError,
   hideAndMoveFocus,
   formatArCount,
-  formatGregorianDateAr
+  formatGregorianDateAr,
+  isolateLtr
 } from "./state.js";
 import {
   QADA_CATEGORY_IDS,
@@ -369,6 +370,10 @@ function parseQadaDurationFields(src, { includeHijri = true, isFasting = false }
   return { ok, fields, durationDays };
 }
 
+function formatLtrRange(min, max) {
+  return isolateLtr(`${min}\u2060–\u2060${max}`);
+}
+
 function computeQadaDurationCalculation(input = {}) {
   const src = isPlainRecord(input) ? input : {};
   const mode = src.mode === "set" ? "set" : "add";
@@ -379,7 +384,7 @@ function computeQadaDurationCalculation(input = {}) {
 
   if (!dur.ok || !fRes.ok || !aRes.ok) {
     return buildQadaCalcResult(parsedFields, {
-      error: "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (سنوات الفريضة ورمضان والسنوات 0–100، الأشهر 0–1200، الأيام 0–36500، الصيام والآيات 0–100000).",
+      error: `يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (سنوات الفريضة ورمضان والسنوات ${formatLtrRange(0, 100)}، الأشهر ${formatLtrRange(0, 1200)}، الأيام ${formatLtrRange(0, 36500)}، الصيام والآيات ${formatLtrRange(0, 100000)}).`,
       fastingDays: fRes.value,
       ayatCount: aRes.value
     });
@@ -1766,8 +1771,8 @@ function computeQadaCustomAddInput(raw = {}) {
     return buildQadaCalcResult(parsedFields, {
       ...customBase,
       error: isFasting
-        ? "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (رمضان وسنوات الفريضة والسنوات 0–100، الأشهر 0–1200، الأيام 0–36500)."
-        : "يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (السنوات 0–100، الأشهر 0–1200، الأيام 0–36500)."
+        ? `يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (رمضان وسنوات الفريضة والسنوات ${formatLtrRange(0, 100)}، الأشهر ${formatLtrRange(0, 1200)}، الأيام ${formatLtrRange(0, 36500)}).`
+        : `يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (السنوات ${formatLtrRange(0, 100)}، الأشهر ${formatLtrRange(0, 1200)}، الأيام ${formatLtrRange(0, 36500)}).`
     });
   }
   const durationDays = dur.durationDays;
