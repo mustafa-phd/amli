@@ -3,7 +3,7 @@
 
 import { $, state, coreHooks, lazyHooks, isAbortErr, getCitationChunkManifestKey, getRequiredDetailBuckets } from "./state.js";
 
-const DETAIL_CACHE_NAME = "mafatih-details-v23";
+const DETAIL_CACHE_NAME = "mafatih-details-v24";
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
 

@@ -1,8 +1,8 @@
-const CACHE_NAME = 'mafatih-m3-v260';
+const CACHE_NAME = 'mafatih-m3-v261';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v23';
+const DETAIL_CACHE_NAME = 'mafatih-details-v24';
 const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
 const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
 const openCachePromises = new Map();
@@ -30,10 +30,10 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=260',
-  './assets/css/base.css?v=260',
-  './assets/css/times.css?v=260',
-  './assets/js/pages/times.js?v=260',
+  './assets/js/theme-boot.js?v=261',
+  './assets/css/base.css?v=261',
+  './assets/css/times.css?v=261',
+  './assets/js/pages/times.js?v=261',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -56,8 +56,8 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=260',
-  './assets/css/base.css?v=260',
+  './assets/js/theme-boot.js?v=261',
+  './assets/css/base.css?v=261',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
