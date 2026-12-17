@@ -20,7 +20,7 @@ import {
   applyCalcSettingsUpdate,
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
-import { syncNotifBtn, syncAlertPrefsUI } from "../../assets/js/notif-ui.js";
+import { syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
 
 function createMockDom() {
   const dom = createNotificationMockDocument({
@@ -114,6 +114,22 @@ export async function validateSettingsAlertsCalc() {
   assert(
     settingsCss.includes(".notif-select-wrap") && settingsCss.includes("padding-inline-end:36px"),
     "settings.css must style .notif-select-wrap and RTL padding-inline-end:36px on .notif-sound-select"
+  );
+  assert(
+    settingsCss.includes(".notif-toggle:has(input:disabled)") &&
+    settingsCss.includes(".notif-toggle:has(input:checked:disabled) .sw"),
+    "settings.css must style disabled checked notification toggles cleanly"
+  );
+  for (const lockedId of ["alertToggleFajr", "alertToggleDhuhr", "alertToggleMaghrib"]) {
+    assert(
+      new RegExp(`<input[^>]*id="${lockedId}"[^>]*checked[^>]*disabled|<input[^>]*id="${lockedId}"[^>]*disabled[^>]*checked`).test(alertsCardHtml),
+      `settings.html must mark #${lockedId} as checked disabled`
+    );
+  }
+  assert(
+    /<input[^>]*id="alertToggleImsak"[^>]*>/.test(alertsCardHtml) &&
+    !/<input[^>]*id="alertToggleImsak"[^>]*\bdisabled\b/.test(alertsCardHtml),
+    "settings.html must keep #alertToggleImsak enabled (NOT disabled)"
   );
   assert(
     /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(readText("assets/js/notif-ui.js")),
@@ -243,25 +259,39 @@ export async function validateSettingsAlertsCalc() {
     // 3b. syncAlertPrefsUI updates toggles, pre-alert offset, and Adhan clip optgroup inside #settingsAlertsCard
     const defaultAlerts = normalizeAlertPrefs({});
     assert(
-      defaultAlerts.defaultsVersion === 2 &&
+      defaultAlerts.defaultsVersion === 3 &&
       defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true &&
+      defaultAlerts.imsak === true &&
       defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false &&
-      defaultAlerts.imsak === false && defaultAlerts.midnight === false &&
+      defaultAlerts.midnight === false &&
       defaultAlerts.nightPrayer === false && defaultAlerts.extraStations === false,
-      "Default alert prefs must have defaultsVersion=2, fajr/dhuhr/maghrib ON, and all 7 optional alerts OFF"
+      "Default alert prefs must have defaultsVersion=3, fajr/dhuhr/maghrib/imsak ON, and all other 6 optional alerts OFF"
     );
 
-    // 3b-migration. One-time defaultsVersion: 2 legacy alert prefs migration
+    // Locked obligatory prayers cannot be turned off via normalizeAlertPrefs or saveAlertPrefs
+    const forcedNorm = normalizeAlertPrefs({ fajr: false, dhuhr: false, maghrib: false, imsak: false });
+    assert(
+      forcedNorm.fajr === true && forcedNorm.dhuhr === true && forcedNorm.maghrib === true && forcedNorm.imsak === false,
+      "normalizeAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while allowing imsak=false"
+    );
+    const forcedSave = saveAlertPrefs({ fajr: false, dhuhr: false, maghrib: false, imsak: false });
+    assert(
+      forcedSave.defaultsVersion === 3 &&
+      forcedSave.fajr === true && forcedSave.dhuhr === true && forcedSave.maghrib === true && forcedSave.imsak === false,
+      "saveAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while persisting imsak=false at defaultsVersion=3"
+    );
+
+    // 3b-migration. One-time defaultsVersion: 3 migration for pre-v2 legacy alert prefs
     ls.clear();
     ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
       enabled: true,
-      fajr: true,
+      fajr: false,
       shuruq: true,
-      dhuhr: true,
+      dhuhr: false,
       asr: true,
-      maghrib: true,
+      maghrib: false,
       isha: true,
-      imsak: true,
+      imsak: false,
       midnight: true,
       nightPrayer: true,
       extraStations: true,
@@ -271,31 +301,74 @@ export async function validateSettingsAlertsCalc() {
     }));
     const migratedDefaultHome = loadAlertPrefs();
     assert(
-      migratedDefaultHome.defaultsVersion === 2 &&
+      migratedDefaultHome.defaultsVersion === 3 &&
       migratedDefaultHome.enabled === true &&
       migratedDefaultHome.fajr === true && migratedDefaultHome.dhuhr === true && migratedDefaultHome.maghrib === true &&
+      migratedDefaultHome.imsak === true &&
       migratedDefaultHome.shuruq === false && migratedDefaultHome.asr === false && migratedDefaultHome.isha === false &&
-      migratedDefaultHome.imsak === false && migratedDefaultHome.midnight === false &&
+      migratedDefaultHome.midnight === false &&
       migratedDefaultHome.nightPrayer === false && migratedDefaultHome.extraStations === false &&
       migratedDefaultHome.preAlertMinutes === 10 && migratedDefaultHome.soundMode === "adhan_najaf" &&
       migratedDefaultHome.stationSoundModes.fajr === "adhan_hijaz",
-      "Legacy all-true alert prefs with default Home toggles must migrate to only fajr/dhuhr/maghrib ON and preserve sound/offset settings"
+      "Pre-v2 legacy alert prefs with default Home toggles must migrate to defaultsVersion=3 with fajr/dhuhr/maghrib/imsak ON, midnight/other optional OFF, and preserve sound/offset settings"
     );
     const persistedMigrated = JSON.parse(ls.getItem(ALERT_PREFS_KEY) || "{}");
     assert(
-      persistedMigrated.defaultsVersion === 2 && persistedMigrated.asr === false && persistedMigrated.imsak === false,
-      "loadAlertPrefs() must persist defaultsVersion=2 after migrating legacy payload"
+      persistedMigrated.defaultsVersion === 3 &&
+      persistedMigrated.fajr === true && persistedMigrated.dhuhr === true && persistedMigrated.maghrib === true &&
+      persistedMigrated.imsak === true && persistedMigrated.asr === false,
+      "loadAlertPrefs() must persist defaultsVersion=3 after migrating pre-v2 legacy payload"
     );
 
-    // Once defaultsVersion: 2 is persisted, manual Settings toggles must NOT be overwritten on later loads
-    saveAlertPrefs({ ...migratedDefaultHome, imsak: true, asr: true });
-    const reloadedV2 = loadAlertPrefs();
+    // Once defaultsVersion: 3 is persisted, toggling imsak OFF and asr ON must NOT be overwritten on later loads
+    saveAlertPrefs({ ...migratedDefaultHome, imsak: false, asr: true });
+    const reloadedV3 = loadAlertPrefs();
     assert(
-      reloadedV2.defaultsVersion === 2 && reloadedV2.imsak === true && reloadedV2.asr === true,
-      "Migration must NOT re-run once defaultsVersion=2 is stored"
+      reloadedV3.defaultsVersion === 3 && reloadedV3.imsak === false && reloadedV3.asr === true &&
+      reloadedV3.fajr === true && reloadedV3.dhuhr === true && reloadedV3.maghrib === true,
+      "Migration must NOT re-run once defaultsVersion=3 is stored (imsak=false stays OFF)"
     );
 
-    // Legacy migration respects active Home toggles and userMutedAlerts
+    // v249 (defaultsVersion: 2) migration preserves user choices, forces fajr/dhuhr/maghrib=true, and turns imsak=true once
+    ls.clear();
+    ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
+      defaultsVersion: 2,
+      enabled: true,
+      fajr: false,
+      dhuhr: false,
+      maghrib: false,
+      imsak: false,
+      midnight: true,
+      shuruq: true,
+      asr: false,
+      isha: true,
+      extraStations: true,
+      nightPrayer: false,
+      preAlertMinutes: 5,
+      soundMode: "tonal",
+      stationSoundModes: { dhuhr: "adhan_mashhad" },
+      userMutedAlerts: { asr: true }
+    }));
+    const migratedFromV2 = loadAlertPrefs();
+    assert(
+      migratedFromV2.defaultsVersion === 3 &&
+      migratedFromV2.enabled === true &&
+      migratedFromV2.fajr === true && migratedFromV2.dhuhr === true && migratedFromV2.maghrib === true &&
+      migratedFromV2.imsak === true &&
+      migratedFromV2.midnight === true &&
+      migratedFromV2.shuruq === true &&
+      migratedFromV2.asr === false &&
+      migratedFromV2.isha === true &&
+      migratedFromV2.extraStations === true &&
+      migratedFromV2.nightPrayer === false &&
+      migratedFromV2.preAlertMinutes === 5 &&
+      migratedFromV2.soundMode === "tonal" &&
+      migratedFromV2.stationSoundModes.dhuhr === "adhan_mashhad" &&
+      migratedFromV2.userMutedAlerts.asr === true,
+      "v249 (defaultsVersion=2) migration must preserve user choices (incl. midnight=true), force fajr/dhuhr/maghrib=true, and enable imsak=true once"
+    );
+
+    // Pre-v2 legacy migration respects active Home toggles and userMutedAlerts while forcing obligatory prayers & imsak ON
     ls.clear();
     ls.setItem(SHURUQ_TOGGLE_KEY, "1");
     ls.setItem(ASR_FADILA_TOGGLE_KEY, "1");
@@ -307,9 +380,9 @@ export async function validateSettingsAlertsCalc() {
       shuruq: false,
       dhuhr: true,
       asr: true,
-      maghrib: true,
+      maghrib: false,
       isha: true,
-      imsak: true,
+      imsak: false,
       midnight: true,
       extraStations: false,
       nightPrayer: false,
@@ -317,25 +390,26 @@ export async function validateSettingsAlertsCalc() {
     }));
     const migratedWithHome = loadAlertPrefs();
     assert(
-      migratedWithHome.defaultsVersion === 2 &&
-      migratedWithHome.fajr === false && migratedWithHome.dhuhr === true && migratedWithHome.maghrib === true &&
+      migratedWithHome.defaultsVersion === 3 &&
+      migratedWithHome.fajr === true && migratedWithHome.dhuhr === true && migratedWithHome.maghrib === true &&
+      migratedWithHome.imsak === true &&
       migratedWithHome.shuruq === true &&
       migratedWithHome.asr === false &&
       migratedWithHome.isha === false &&
       migratedWithHome.extraStations === true &&
       migratedWithHome.nightPrayer === true &&
-      migratedWithHome.imsak === false && migratedWithHome.midnight === false &&
+      migratedWithHome.midnight === false &&
       migratedWithHome.userMutedAlerts.asr === true,
-      "Legacy migration must sync active Home toggles (incl. nawafil locking nightPrayer), respect userMutedAlerts, and preserve saved obligatory flags"
+      "Pre-v2 legacy migration must sync active Home toggles (incl. nawafil locking nightPrayer), respect userMutedAlerts, force obligatory prayers & imsak ON, and reset midnight=false"
     );
 
-    // Legacy migration with global enabled: false keeps all 5 paired alerts OFF even when Home toggles are ON
+    // Pre-v2 legacy migration with global enabled: false keeps all 5 paired alerts OFF even when Home toggles are ON
     ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
       defaultsVersion: 1,
       enabled: false,
-      fajr: true,
-      dhuhr: true,
-      maghrib: true,
+      fajr: false,
+      dhuhr: false,
+      maghrib: false,
       shuruq: true,
       asr: true,
       isha: true,
@@ -344,35 +418,66 @@ export async function validateSettingsAlertsCalc() {
     }));
     const migratedDisabledGlobal = loadAlertPrefs();
     assert(
-      migratedDisabledGlobal.defaultsVersion === 2 &&
+      migratedDisabledGlobal.defaultsVersion === 3 &&
       migratedDisabledGlobal.enabled === false &&
+      migratedDisabledGlobal.fajr === true &&
+      migratedDisabledGlobal.dhuhr === true &&
+      migratedDisabledGlobal.maghrib === true &&
+      migratedDisabledGlobal.imsak === true &&
       migratedDisabledGlobal.shuruq === false &&
       migratedDisabledGlobal.asr === false &&
       migratedDisabledGlobal.isha === false &&
       migratedDisabledGlobal.extraStations === false &&
       migratedDisabledGlobal.nightPrayer === false,
-      "Legacy migration with enabled=false must keep all 5 Home-paired alerts OFF"
+      "Pre-v2 legacy migration with enabled=false must keep all 5 Home-paired alerts OFF while locking obligatory prayers & enabling imsak"
     );
     ls.clear();
     state.alertPrefs = saveAlertPrefs({
       ...defaultAlerts,
-      fajr: true,
+      fajr: false,
       shuruq: false,
-      maghrib: true,
+      maghrib: false,
+      imsak: true,
       extraStations: true,
       preAlertMinutes: 10,
       soundMode: "adhan_najaf"
     });
     syncAlertPrefsUI();
-    assert(dom.byId.get("alertToggleFajr").checked === true, "syncAlertPrefsUI must check #alertToggleFajr");
-    assert(dom.byId.get("alertToggleShuruq").checked === false, "syncAlertPrefsUI must uncheck #alertToggleShuruq");
-    assert(dom.byId.get("alertToggleMaghrib").checked === true, "syncAlertPrefsUI must check #alertToggleMaghrib");
+    assert(dom.byId.get("alertToggleFajr").checked === true && dom.byId.get("alertToggleFajr").disabled === true, "syncAlertPrefsUI must keep #alertToggleFajr checked and disabled");
+    assert(dom.byId.get("alertToggleDhuhr").checked === true && dom.byId.get("alertToggleDhuhr").disabled === true, "syncAlertPrefsUI must keep #alertToggleDhuhr checked and disabled");
+    assert(dom.byId.get("alertToggleMaghrib").checked === true && dom.byId.get("alertToggleMaghrib").disabled === true, "syncAlertPrefsUI must keep #alertToggleMaghrib checked and disabled");
+    assert(dom.byId.get("alertToggleImsak").checked === true && dom.byId.get("alertToggleImsak").disabled === false, "syncAlertPrefsUI must keep #alertToggleImsak checked and enabled");
+    assert(dom.byId.get("alertToggleShuruq").checked === false && dom.byId.get("alertToggleShuruq").disabled === false, "syncAlertPrefsUI must uncheck #alertToggleShuruq and keep it enabled");
     assert(dom.byId.get("alertExtraStations").checked === true, "syncAlertPrefsUI must check #alertExtraStations");
     assert(dom.byId.get("alertPreOffsetSelect").value === "10", "syncAlertPrefsUI must set #alertPreOffsetSelect to 10");
     assert(dom.byId.get("alertSoundSelect").value === "adhan_najaf", "syncAlertPrefsUI must set #alertSoundSelect to adhan_najaf");
     assert(
       dom.byId.get("alertSoundSelect").children.some(c => c.getAttribute("data-adhan-group") === "1"),
       "syncAlertPrefsUI must populate Adhan optgroup in #alertSoundSelect"
+    );
+
+    // bindAlertToggleContainer ignores onchange on locked obligatory keys and allows toggling imsak OFF/ON
+    bindAlertToggleContainer(dom.byId.get("settingsAlertsCard"));
+    const fajrInp = dom.byId.get("alertToggleFajr");
+    fajrInp.checked = false;
+    fajrInp.disabled = false;
+    fajrInp.onchange();
+    assert(
+      fajrInp.checked === true && fajrInp.disabled === true && state.alertPrefs.fajr === true,
+      "bindAlertToggleContainer must ignore onchange on locked #alertToggleFajr and restore checked/disabled"
+    );
+    const imsakInp = dom.byId.get("alertToggleImsak");
+    imsakInp.checked = false;
+    imsakInp.onchange();
+    assert(
+      state.alertPrefs.imsak === false && loadAlertPrefs().imsak === false,
+      "bindAlertToggleContainer must allow toggling #alertToggleImsak OFF and persist across reload"
+    );
+    imsakInp.checked = true;
+    imsakInp.onchange();
+    assert(
+      state.alertPrefs.imsak === true && loadAlertPrefs().imsak === true,
+      "bindAlertToggleContainer must allow toggling #alertToggleImsak back ON and persist across reload"
     );
 
     // 3c. syncNotifBtn mirrors permission status to both #notifPopover and #settingsAlertsCard without default-location warning
