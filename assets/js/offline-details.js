@@ -347,11 +347,9 @@ Object.assign(lazyHooks, {
 });
 
 export {
-  invalidateDetailChunk,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,
-  refreshActiveReaderWithDetail,
   fetchItemDetailFromNetwork,
   fetchItemDetail
 };

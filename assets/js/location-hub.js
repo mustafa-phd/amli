@@ -1189,7 +1189,7 @@ function openCalcSettingsModal(triggerEl) {
         </div>
         <div class="calc-stepper">
           <button type="button" class="calc-step-btn sl" data-step-key="${f.key}" data-step-delta="-1" aria-label="إنقاص ${f.labelAr} دقيقة واحدة">−</button>
-          <input type="number" class="calc-input" id="calcOffset_${f.key}" data-offset-key="${f.key}" step="1" inputmode="numeric" value="${val}" aria-label="تعديل وقت ${f.labelAr} بالدقائق">
+          <input type="number" class="calc-input" id="calcOffset_${f.key}" step="1" inputmode="numeric" value="${val}" aria-label="تعديل وقت ${f.labelAr} بالدقائق">
           <button type="button" class="calc-step-btn sl" data-step-key="${f.key}" data-step-delta="1" aria-label="زيادة ${f.labelAr} دقيقة واحدة">+</button>
         </div>
       </div>
@@ -1450,7 +1450,7 @@ function openCalcSettingsModal(triggerEl) {
     const { pt } = getBaseTimes(new Date(), draft);
     if (!previewGrid) return;
     previewGrid.innerHTML = PRAYER_ADJUSTMENT_FIELDS.map(f => `
-      <div class="calc-preview-item" data-preview-prayer="${f.key}">
+      <div class="calc-preview-item">
         <span class="calc-preview-name">${f.labelAr}</span>
         <span class="calc-preview-time" id="calcPreview_${f.key}">${fmtTime(pt[f.key])}</span>
       </div>

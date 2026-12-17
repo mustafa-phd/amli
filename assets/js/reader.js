@@ -416,7 +416,7 @@ function renderReaderArabicSegmentsHtml(text) {
   if (segs.length <= 1) return escapeHtml(text);
   let html = "";
   for (let i = 0; i < segs.length; i++) {
-    html += `<p class="arabic-seg" data-seg-idx="${i}">${escapeHtml(segs[i])}</p>`;
+    html += `<p class="arabic-seg">${escapeHtml(segs[i])}</p>`;
   }
   return html;
 }
@@ -1514,7 +1514,6 @@ Object.assign(lazyHooks, {
 
 export {
   buildDeedUrl,
-  renderReaderItemContent,
   openItemReader,
   refreshActiveReaderOnVisible
 };

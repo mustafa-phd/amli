@@ -464,16 +464,8 @@ Object.assign(coreHooks, {
 export {
   renderDataPending,
   createLibCard,
-  buildAccordionHtml,
-  buildModalProgressBarHtml,
-  syncModalProgressUI,
   bindModalChecklistHandlers,
-  getCitationSourceTier,
-  isSpecificPaginatedCitation,
   getVerificationTier,
-  renderVerificationBadgeHtml,
   syncDlgSourceButton,
-  renderOptionalWuduHtml,
-  bindOptionalWuduHandlers,
   openItemModal
 };

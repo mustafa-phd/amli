@@ -655,22 +655,12 @@ export {
   applyReaderSepia,
   applyReaderTashkeel,
   stepReaderFontSize,
-  normalizeBookmarksList,
-  normalizeCollectionsStore,
   reloadCollectionsFromStorage,
   getItemCollectionIds,
   isItemInAnyCollection,
-  hasCustomCollections,
   createCollection,
   renameCollection,
   deleteCollection,
   toggleItemInCollection,
-  setItemMembershipInCollections,
-  getItemReadingTextLength,
-  pruneReadingProgressMap,
-  readReadingProgressFromStorage,
-  readRecentReadsFromStorage,
-  recordReadingProgress,
-  getSavedReadingProgress,
-  recordRecentRead
+  setItemMembershipInCollections
 };
