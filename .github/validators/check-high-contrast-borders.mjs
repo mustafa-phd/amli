@@ -5,10 +5,10 @@
  * Verifies:
  *  1. assets/css/base.css keeps --hc-border-w:1px (zero layout shift) in both
  *     html[data-contrast="high"] and @media (prefers-contrast:more).
- *  2. Non-print, non-forced-colors CSS rules across the 9 non-Search stylesheets
+ *  2. Non-print, non-forced-colors CSS rules across all 12 stylesheets (including Search)
  *     do not hardcode `1px` borders or semi-transparent `color-mix(..., transparent)`
  *     borders without `--hc-border-w` / `--hc-border-c` tokenization.
- *  3. Each non-Search stylesheet defines zero-shift high-contrast inset box-shadow
+ *  3. Each stylesheet defines zero-shift high-contrast inset box-shadow
  *     rules for both `html[data-contrast="high"]` and `@media (prefers-contrast:more)`.
  *  4. assets/css/times.css uses solid `var(--c-primary-container)` for `.imsakiyah-table
  *     tbody tr.is-today` and renders `#worshipSections .two-col-grid[data-section-mode]`
@@ -25,6 +25,7 @@ const SCANNED_CSS_FILES = [
   "assets/css/aml.css",
   "assets/css/settings.css",
   "assets/css/library.css",
+  "assets/css/calendar.css",
   "assets/css/verify-badge.css",
   "assets/css/tasbih-shared.css",
   "assets/css/alert-card-shared.css",
@@ -68,7 +69,7 @@ export function validateHighContrastBorders() {
     "assets/css/base.css must keep --hc-border-w:1px under @media (prefers-contrast:more) for zero layout shift"
   );
 
-  // 2. Scan all non-Search CSS files for hardcoded 1px or untokenized semi-transparent borders
+  // 2. Scan all 12 CSS files (including Search) for hardcoded 1px or untokenized semi-transparent borders
   let checkedDecls = 0;
   for (const rel of SCANNED_CSS_FILES) {
     const css = rel === "assets/css/base.css" ? baseCss : rel === "assets/css/times.css" ? timesCss : readText(rel);

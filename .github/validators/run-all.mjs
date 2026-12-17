@@ -54,6 +54,7 @@ import { validateDevotionalTimingAccuracy } from "./check-devotional-timing-accu
 import { validateHighContrastBorders } from "./check-high-contrast-borders.mjs";
 import { validatePerfV244 } from "./check-perf-v244.mjs";
 import { validateWcagA11yV245 } from "./check-wcag-a11y-v245.mjs";
+import { validateAmlLayoutSepia } from "./check-aml-layout-sepia.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -109,7 +110,8 @@ const VALIDATORS = [
   { id: "devotional-timing-accuracy", fn: validateDevotionalTimingAccuracy },
   { id: "high-contrast-borders", fn: validateHighContrastBorders },
   { id: "perf-v244", fn: validatePerfV244 },
-  { id: "wcag-a11y-v245", fn: validateWcagA11yV245 }
+  { id: "wcag-a11y-v245", fn: validateWcagA11yV245 },
+  { id: "aml-layout-sepia", fn: validateAmlLayoutSepia }
 ];
 
 function parseOnlyArg(argv) {

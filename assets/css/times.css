@@ -23,7 +23,8 @@
 .hc-name{font:700 1rem/1.375 var(--f);margin-top:1px}
 .hc-cd{font:700 1.25rem/1.2 var(--f);font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap}
 .mini-clock{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:44px;padding:6px 10px;border-radius:12px;background:color-mix(in srgb,var(--c-surface) 78%,transparent);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));font:500 0.6875rem/1.455 var(--f);--sl:var(--c-on-surface)}
-.mini-clock .mc-l{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mini-clock .mc-l{display:flex;align-items:center;gap:5px;min-width:0;overflow:hidden;white-space:nowrap}
+#miniClockText{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mini-clock .mc-cd{font:700 0.75rem/1.333 var(--f);font-variant-numeric:tabular-nums;direction:ltr;flex:none}
 
 /* Optional Acts & Fadila Filter (Collapsed by Default on All Devices) */
