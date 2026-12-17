@@ -16,19 +16,22 @@ import {
   bootPage,
   toast,
   escapeHtml,
+  getHijriDateKey,
   showModal,
   closeModal,
   resetSharedModalState,
+  debounce,
+  loadCatalogInBackground,
+  resolveCanonicalItem
+} from "../core-app.js";
+import {
   normArSearch,
   getItemSearchFields,
   matchesAllTokens,
   titleMatchRank,
-  debounce,
   getCanonicalShelf,
-  isDiscoverableEntry,
-  loadCatalogInBackground,
-  resolveCanonicalItem
-} from "../core-app.js";
+  isDiscoverableEntry
+} from "../search-helpers.js";
 import { renderDataPending, createLibCard } from "../deed-modal.js";
 import * as CollectionsPrefs from "../collections-prefs.js";
 
@@ -159,9 +162,18 @@ function resolvePickerTargetCollection(col = null) {
   return cols.find(c => c.id === DEFAULT_COLLECTION_ID) || cols[0] || null;
 }
 
-const LIBRARY_GRID_PAGE_SIZE = 30;
+const LIBRARY_GRID_PAGE_SIZE = 16;
 let libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
+const libraryCardCache = new Map();
+let libraryCardCacheScope = "";
+let lastLibraryGridSliceSig = "";
 const scheduleLibrarySearchRender = debounce(() => renderLibraryTab({ gridOnly: true }), 120);
+
+function invalidateLibraryCardCache() {
+  libraryCardCache.clear();
+  libraryCardCacheScope = "";
+  lastLibraryGridSliceSig = "";
+}
 
 function notifyLibraryStatus(msg) {
   toast(msg);
@@ -859,9 +871,18 @@ function renderLibraryTab(options = {}) {
   const activeIds = selectedCol ? (Array.isArray(selectedCol.items) ? selectedCol.items : []) : allUniqueIds;
 
   if (activeIds.length > 0 && !state.dataLoaded) {
+    lastLibraryGridSliceSig = "";
     loadCatalogInBackground({ index: true, schedule: false, buckets: false });
     renderDataPending(grid);
     return;
+  }
+
+  const colScopeKey = selectedCol ? `${selectedCol.id}:${selectedCol.name || ""}` : "all";
+  const dateScopeKey = typeof getHijriDateKey === "function" ? (getHijriDateKey(state.hijri) || "") : "";
+  const cacheScopeKey = `${colScopeKey}|${dateScopeKey}`;
+  if (!gridOnly || libraryCardCacheScope !== cacheScopeKey) {
+    invalidateLibraryCardCache();
+    libraryCardCacheScope = cacheScopeKey;
   }
 
   const items = [];
@@ -878,6 +899,7 @@ function renderLibraryTab(options = {}) {
   const filteredItems = trimmedQuery ? filterLibraryItems(items, trimmedQuery) : items;
 
   if (!items.length) {
+    invalidateLibraryCardCache();
     if (selectedCol) {
       const showAllBtnHtml = allValidIds.length > 0
         ? `<button type="button" class="btn outlined sl" id="libraryEmptyShowAllBtn">عرض كل المحفوظات</button>`
@@ -936,9 +958,8 @@ function renderLibraryTab(options = {}) {
     refreshOpenDeedPicker();
     return;
   }
-  grid.innerHTML = "";
-
   if (trimmedQuery && !filteredItems.length) {
+    lastLibraryGridSliceSig = "";
     const scopeLabel = selectedCol ? `مجموعة «${escapeHtml(selectedCol.name)}»` : "المحفوظات";
     grid.innerHTML = `
       <div class="fav-empty" id="librarySearchNoMatches" role="status">
@@ -971,11 +992,42 @@ function renderLibraryTab(options = {}) {
   }
 
   const sortedGroups = Array.from(groups.entries()).sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0], "ar"));
+  const initialBudget = Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit);
+  const computeSliceSig = budget => {
+    let rem = budget;
+    const parts = [cacheScopeKey, String(filteredItems.length), String(budget)];
+    for (let g = 0; g < sortedGroups.length && rem > 0; g++) {
+      const [typeName, groupItems] = sortedGroups[g];
+      const take = Math.min(rem, groupItems.length);
+      rem -= take;
+      const ids = [];
+      for (let k = 0; k < take; k++) ids.push(groupItems[k].id);
+      parts.push(`${typeName}:${groupItems.length}:${ids.join(",")}`);
+    }
+    return parts.join("|");
+  };
+  const nextSliceSig = computeSliceSig(initialBudget);
+  if (gridOnly && nextSliceSig === lastLibraryGridSliceSig && grid.children && grid.children.length > 0) {
+    refreshOpenDeedPicker();
+    return;
+  }
+  lastLibraryGridSliceSig = nextSliceSig;
+
+  if (grid.children && typeof grid.removeChild === "function") {
+    while (grid.children.length > 0) {
+      grid.removeChild(grid.children[grid.children.length - 1]);
+    }
+  } else {
+    grid.innerHTML = "";
+  }
+
   const buildCardForItem = it => {
+    const cached = libraryCardCache.get(it.id);
+    if (cached) return cached;
     const removeLabel = selectedCol
       ? `إزالة «${it.title}» من «${selectedCol.name}»`
       : `إزالة «${it.title}» من المحفوظات`;
-    return createLibCard(it, false, true, null, false, {
+    const card = createLibCard(it, false, true, null, false, {
       removeLabel,
       onRemove: () => removeLibraryItemWithUndo(it, selectedCol),
       showCompleteBtn: false,
@@ -983,6 +1035,8 @@ function renderLibraryTab(options = {}) {
       showVerifyBadge: false,
       compactRemove: true
     });
+    libraryCardCache.set(it.id, card);
+    return card;
   };
   const groupState = new Map();
   let renderedCount = 0;
@@ -1042,7 +1096,6 @@ function renderLibraryTab(options = {}) {
     return firstNewCard;
   };
 
-  const initialBudget = Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit);
   appendLibrarySlice(initialBudget);
 
   if (renderedCount < filteredItems.length) {
@@ -1055,6 +1108,7 @@ function renderLibraryTab(options = {}) {
     moreBtn.textContent = `عرض المزيد (${filteredItems.length - renderedCount})`;
     moreBtn.onclick = () => {
       libraryRenderedLimit += LIBRARY_GRID_PAGE_SIZE;
+      lastLibraryGridSliceSig = computeSliceSig(Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit));
       const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
       const nextRemaining = filteredItems.length - renderedCount;
       if (nextRemaining > 0) {
@@ -1074,6 +1128,7 @@ function renderLibraryTab(options = {}) {
 
 export {
   DEED_PICKER_PAGE_SIZE,
+  LIBRARY_GRID_PAGE_SIZE,
   renderLibraryTab,
   openCollectionDeedPickerModal,
   setLibrarySearchQuery,

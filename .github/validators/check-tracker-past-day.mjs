@@ -373,7 +373,7 @@ export async function validateTrackerPastDay() {
       trackerPageJs.includes("onVisible()") &&
       trackerPageJs.includes("onHidden()") &&
       trackerPageJs.includes('addEventListener("pagehide"') &&
-      trackerPageJs.includes("isWorshipCacheValid") &&
+      trackerPageJs.includes("isTrackerPrayerTimesFresh") &&
       trackerPageJs.includes("getSunsetBoundaries") &&
       trackerPageJs.includes("renderTrackerChecklist"),
       "assets/js/pages/tracker.js must register onVisible, onHidden, and pagehide hooks with Fajr boundary refresh"

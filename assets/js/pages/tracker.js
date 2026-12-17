@@ -2,8 +2,7 @@
 import { state } from "../state.js";
 import { bootPage, getActiveTimeZone, DEFAULT_CALC_SETTINGS } from "../core-app.js";
 import { getSunsetBoundaries } from "../sunset-boundary.js";
-import { isWorshipCacheValid } from "../worship-engine.js";
-import { loadQadaLedger, openQadaModal, renderTrackerChecklist, renderTrackerTab } from "../tracker-tasbih.js";
+import { isTrackerPrayerTimesFresh, loadQadaLedger, openQadaModal, renderTrackerChecklist, renderTrackerTab } from "../tracker-tasbih.js";
 
 const MAX_TIMEOUT_MS = 2147483647;
 let fajrRefreshTimerId = null;
@@ -42,7 +41,7 @@ function getNextFajrBoundary(now = new Date()) {
 function refreshTrackerPrayerTimesIfStale(now = new Date()) {
   if (state.trackerSelectedDateKey !== null) return false;
   const ref = toValidDate(now);
-  if (isWorshipCacheValid(ref)) return false;
+  if (isTrackerPrayerTimesFresh(ref)) return false;
   renderTrackerChecklist(ref);
   return true;
 }

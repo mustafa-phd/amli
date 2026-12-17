@@ -13,6 +13,7 @@ import {
 } from "../../assets/js/core-app.js";
 import {
   DEED_PICKER_PAGE_SIZE,
+  LIBRARY_GRID_PAGE_SIZE,
   renderLibraryTab,
   openCollectionDeedPickerModal,
   setLibrarySearchQuery,
@@ -144,6 +145,19 @@ export async function validateLibrarySearchPicker() {
     "assets/css/library.css must style .card-remove-btn as a compact 32x32 button"
   );
   assert(
+    /\.lib-grouped-grid\s+\.lib-card-wrap\s*\{[^}]*content-visibility:\s*auto[^}]*contain-intrinsic-size:\s*auto\s+108px/.test(libraryCss),
+    "assets/css/library.css must set content-visibility:auto and contain-intrinsic-size:auto 108px on .lib-grouped-grid .lib-card-wrap"
+  );
+  assert(
+    LIBRARY_GRID_PAGE_SIZE === 16,
+    `LIBRARY_GRID_PAGE_SIZE must be 16 (got ${LIBRARY_GRID_PAGE_SIZE})`
+  );
+  const deedModalJs = readText("assets/js/deed-modal.js");
+  assert(
+    deedModalJs.includes("renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)"),
+    "assets/js/deed-modal.js must pass prog as progOverride to renderProgressBadgeHtml"
+  );
+  assert(
     !libraryJs.includes("ensureVerifyBadgeCss"),
     "assets/js/pages/library.js must not lazy-load verify-badge.css when library cards omit verification badges"
   );
@@ -249,11 +263,25 @@ export async function validateLibrarySearchPicker() {
     assert(filteredDirect.length === 1 && filteredDirect[0].id === 52, "filterLibraryItems must match diacritic/taa-marbuta normalized Arabic");
 
     const searchInput = byId.get("librarySearchInput");
+    const initialDuaGroup = grid.children.find(g => g.children[0]?.innerHTML?.includes("أدعية"));
+    const initialKumaylCard = initialDuaGroup ? initialDuaGroup.children[1]?.children?.[0] : null;
+    assert(Boolean(initialKumaylCard), "Initial render must produce a card node for Dua Kumayl");
     searchInput.value = "دعاء كميل";
     searchInput.oninput({ target: searchInput });
     assert(getLibrarySearchQuery() === "دعاء كميل", "Search input handler must update librarySearchQuery");
     assert(byId.get("librarySearchClearBtn").hidden === false, "Clear button must be visible for non-empty query");
     assert(grid.children.length === 1 && grid.children[0].classList.contains("lib-type-group"), "Filtered results must remain grouped by act type");
+    const reusedKumaylCard = grid.children[0]?.children?.[1]?.children?.[0];
+    assert(
+      reusedKumaylCard === initialKumaylCard,
+      "gridOnly search update must reuse the cached .lib-card-wrap DOM node instead of rebuilding it"
+    );
+    const groupNodeBeforeNoop = grid.children[0];
+    renderLibraryTab({ gridOnly: true });
+    assert(
+      grid.children[0] === groupNodeBeforeNoop,
+      "Unchanged gridOnly slice signature must skip rebuilding group DOM nodes"
+    );
 
     // 2c. Zero-matches search renders clean Arabic empty state with reset & picker buttons
     searchInput.value = "نص غير موجود نهائيا";

@@ -14,7 +14,8 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/offline-details.js",
   "./assets/js/provenance-popover.js",
   "./assets/js/imsakiyah-modal.js",
-  "./assets/js/alert-sync.js"
+  "./assets/js/alert-sync.js",
+  "./assets/js/tasbih-modal.js"
 ]);
 
 function extractStaticImports(relFile, readCached) {
@@ -97,10 +98,13 @@ export async function validatePerfBatch4b() {
     "assets/js/hijri-modal.js",
     "assets/js/adhan-audio.js",
     "assets/js/offline-details.js",
-    "assets/js/provenance-popover.js"
+    "assets/js/provenance-popover.js",
+    "assets/js/catalog-store.js",
+    "assets/js/worship-history.js",
+    "assets/js/search-helpers.js"
   ];
   for (const modPath of newLazyModules) {
-    assert(existsSync(resolve(REPO_ROOT, modPath)), `Missing extracted lazy module ${modPath}`);
+    assert(existsSync(resolve(REPO_ROOT, modPath)), `Missing extracted module ${modPath}`);
   }
   assert(
     swJs.includes("url.pathname.includes('/assets/js/')") &&
@@ -111,11 +115,13 @@ export async function validatePerfBatch4b() {
     coreJs.includes('import("./hijri-modal.js")') &&
     coreJs.includes('import("./adhan-audio.js")') &&
     coreJs.includes('import("./offline-details.js")') &&
-    coreJs.includes('import("./provenance-popover.js")'),
-    "core-app.js must dynamically import all 4 extracted lazy modules via _loadLazyModule"
+    coreJs.includes('import("./provenance-popover.js")') &&
+    coreJs.includes('import("./catalog-store.js")') &&
+    coreJs.includes('import("./worship-history.js")'),
+    "core-app.js must dynamically import extracted lazy/route modules via _loadLazyModule"
   );
   const coreBytes = Buffer.byteLength(coreJs, "utf8");
-  assert(coreBytes < 275000, `assets/js/core-app.js raw size (${coreBytes} B) must stay below 275,000 B after lazy extraction`);
+  assert(coreBytes < 115000, `assets/js/core-app.js raw size (${coreBytes} B) must stay below 115,000 B after route-capability split`);
 
   // 2. Deferred overlays CSS split (cccb1797)
   const baseCssBytes = Buffer.byteLength(baseCss, "utf8");
@@ -133,12 +139,12 @@ export async function validatePerfBatch4b() {
 
   // 3. Complete per-page HTML modulepreload 1-to-1 transitive graph parity (3fa005eb)
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 11 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 8 },
-    { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 9 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 13 },
+    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 14 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 10 },
+    { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 10 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 9 },
     { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 9 },
-    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 10, allowReaderModules: true }
+    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 11, allowReaderModules: true }
   ];
 
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
@@ -173,8 +179,18 @@ export async function validatePerfBatch4b() {
         assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
       }
     }
-    if (html === "calendar.html" || html === "library.html" || html === "settings.html") {
+    if (html === "calendar.html" || html === "library.html" || html === "settings.html" || html === "tracker.html") {
       assert(!actualSet.has("./assets/js/worship-schedule.js"), `${html} must never preload worship-schedule.js`);
+    }
+    if (html === "tracker.html") {
+      for (const forbidden of [
+        "./assets/js/worship-engine.js",
+        "./assets/js/day-buckets.js",
+        "./assets/js/prayer-timing.js",
+        "./assets/js/tasbih-modal.js"
+      ]) {
+        assert(!actualSet.has(forbidden), `tracker.html must never preload ${forbidden}`);
+      }
     }
     if (html === "settings.html") {
       assert(!actualSet.has("./assets/js/tracker-tasbih.js"), "settings.html must never preload tracker-tasbih.js");

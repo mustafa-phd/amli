@@ -188,9 +188,10 @@ export async function validateV150HijriSettings() {
   );
 
   // - First-load hydration: non-blocking manifest fetch, IDB read timeout, early boot catalog load, and guaranteed hydration render
+  const catalogStoreSrc = readText("assets/js/catalog-store.js");
   assert(
-    !coreAppSrc.includes("const manifest = await manifestPromise;") &&
-    coreAppSrc.includes("IDB_READ_TIMEOUT_MS") &&
+    !catalogStoreSrc.includes("const manifest = await manifestPromise;") &&
+    catalogStoreSrc.includes("IDB_READ_TIMEOUT_MS") &&
     timesJs.includes("worshipRenderState.sectionsSignature = null;") &&
     timesJs.includes("untimedNeedsSync"),
     "First-load catalog hydration must not block on catalog_manifest.json, must guard IDB reads with a timeout, and must force-sync worship sections & #dailyUntimedWrap on hydration"

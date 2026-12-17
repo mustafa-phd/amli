@@ -11,12 +11,12 @@ import { state, TASBIH_STATE_KEY, TASBIH_PRESETS, normalizeTasbihState, getTasbi
 import { normalizeCalcSettings } from "../../assets/js/sunset-boundary.js";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import "../../assets/js/core-app.js";
+import { setTasbihFullAreaTap } from "../../assets/js/tracker-tasbih.js";
 import {
   saveTasbihCustomPreset,
   updateTasbihCustomPreset,
   deleteTasbihCustomPreset,
   startNewTasbihRound,
-  setTasbihFullAreaTap,
   tapTasbih,
   resetTasbih,
   selectTasbihPreset,
@@ -25,7 +25,7 @@ import {
   hideTasbihResetConfirm,
   openTasbihCustomModal,
   closeTasbihCustomModal
-} from "../../assets/js/tracker-tasbih.js";
+} from "../../assets/js/tasbih-modal.js";
 
 export async function validateTasbihRoundEdit() {
   const { errors, assert } = createAssert();
@@ -94,7 +94,7 @@ export async function validateTasbihRoundEdit() {
   assert(coreJs.includes('e.code === "Space"') && coreJs.includes("lazyHooks.tapTasbih"), "core-app.js must bind guarded Space-key to lazyHooks.tapTasbih");
   assert(tasbihJs.includes("tasbih-saved-edit") && tasbihJs.includes("updateTasbihCustomPreset"), "tracker-tasbih.js must render .tasbih-saved-edit and implement updateTasbihCustomPreset");
   assert(!tasbihJs.includes('$("#tasbihModalScrim").onclick'), "Tasbih scrim click must remain locked");
-  assert(!locationHubJs.includes("من −60 إلى +60 دقيقة") && coreJs.includes('key: "nightPrayer"'), "Manual offsets must remove ±60 hint and include nightPrayer");
+  assert(!locationHubJs.includes("من −60 إلى +60 دقيقة") && locationHubJs.includes('key: "nightPrayer"'), "Manual offsets must remove ±60 hint and include nightPrayer");
   assert(TASBIH_PRESETS.custom?.name === "الذكر الحر", "TASBIH_PRESETS.custom must be named الذكر الحر");
 
   const storage = createMockStorage();
