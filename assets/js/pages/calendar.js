@@ -1,5 +1,6 @@
 // Page entry module: Global Search (calendar.html).
 import * as SharedShell from "../shared-shell.js";
+import "../sunset-boundary.js";
 import { focusElementSafely, preserveFocusAcrossRender, renderDataPending } from "../shared-shell.js";
 import {
   $,

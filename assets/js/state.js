@@ -244,7 +244,159 @@ const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";
 const READER_PREFS_KEY = "mafatih_reader_prefs";
 const BOOKMARKS_KEY = "mafatih_bookmarks";
 const COLLECTIONS_KEY = "mafatih_collections";
+const SAVED_DEED_META_KEY = "mafatih_saved_deed_meta_v1";
+const SAVED_DEED_META_FIELDS = Object.freeze([
+  "id",
+  "title",
+  "type",
+  "book",
+  "main",
+  "entry_kind",
+  "requires_wudu",
+  "canonical_id"
+]);
 const READING_PROGRESS_KEY = "mafatih_reading_progress";
+
+let _savedDeedMetaRaw = null;
+let _savedDeedMetaParsed = null;
+
+function pickSavedDeedMeta(item) {
+  if (!item || typeof item !== "object") return null;
+  const id = Number(item.id);
+  if (!Number.isInteger(id) || id <= 0) return null;
+  const title = typeof item.title === "string" ? item.title.trim() : "";
+  if (!title) return null;
+  const out = { id, title };
+  if (typeof item.type === "string" && item.type) out.type = item.type;
+  if (typeof item.book === "string" && item.book) out.book = item.book;
+  if (typeof item.main === "string" && item.main) out.main = item.main;
+  if (typeof item.entry_kind === "string" && item.entry_kind) out.entry_kind = item.entry_kind;
+  if (typeof item.requires_wudu === "boolean") out.requires_wudu = item.requires_wudu;
+  const canonicalId = Number(item.canonical_id);
+  if (Number.isInteger(canonicalId) && canonicalId > 0) out.canonical_id = canonicalId;
+  return out;
+}
+
+function readSavedDeedMetaCache() {
+  const raw = safeGetStorageItem(SAVED_DEED_META_KEY);
+  if (raw === _savedDeedMetaRaw && _savedDeedMetaParsed) return _savedDeedMetaParsed;
+  _savedDeedMetaRaw = raw;
+  const out = Object.create(null);
+  if (!raw) {
+    _savedDeedMetaParsed = out;
+    return out;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (isPlainRecord(parsed)) {
+      for (const [key, val] of Object.entries(parsed)) {
+        if (!isSafeObjectKey(key)) continue;
+        const picked = pickSavedDeedMeta(val);
+        if (picked && String(picked.id) === String(key)) {
+          out[String(picked.id)] = picked;
+        }
+      }
+    }
+  } catch {}
+  _savedDeedMetaParsed = out;
+  return out;
+}
+
+function writeSavedDeedMetaCache(mapObj) {
+  const clean = {};
+  if (mapObj && typeof mapObj === "object") {
+    const keys = Object.keys(mapObj).sort((a, b) => Number(a) - Number(b));
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!isSafeObjectKey(k)) continue;
+      const picked = pickSavedDeedMeta(mapObj[k]);
+      if (picked) clean[String(picked.id)] = picked;
+    }
+  }
+  const serialized = Object.keys(clean).length ? JSON.stringify(clean) : "";
+  if (!serialized) {
+    if (safeGetStorageItem(SAVED_DEED_META_KEY) !== null) {
+      safeRemoveStorageItem(SAVED_DEED_META_KEY);
+    }
+    _savedDeedMetaRaw = null;
+    _savedDeedMetaParsed = Object.create(null);
+    return true;
+  }
+  if (safeGetStorageItem(SAVED_DEED_META_KEY) === serialized) {
+    _savedDeedMetaRaw = serialized;
+    const nextCache = Object.create(null);
+    Object.assign(nextCache, clean);
+    _savedDeedMetaParsed = nextCache;
+    return false;
+  }
+  const ok = safeSetStorageItem(SAVED_DEED_META_KEY, serialized);
+  if (ok) {
+    _savedDeedMetaRaw = serialized;
+    const nextCache = Object.create(null);
+    Object.assign(nextCache, clean);
+    _savedDeedMetaParsed = nextCache;
+  }
+  return ok;
+}
+
+function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
+  const idSet = new Set();
+  const addId = val => {
+    const n = Number(val);
+    if (Number.isInteger(n) && n > 0) idSet.add(n);
+  };
+  if (savedIds) {
+    for (const id of savedIds) addId(id);
+  } else {
+    if (Array.isArray(state.bookmarks)) {
+      for (let i = 0; i < state.bookmarks.length; i++) addId(state.bookmarks[i]);
+    }
+    if (Array.isArray(state.collections)) {
+      for (let i = 0; i < state.collections.length; i++) {
+        const col = state.collections[i];
+        if (col && Array.isArray(col.items)) {
+          for (let j = 0; j < col.items.length; j++) addId(col.items[j]);
+        }
+      }
+    }
+    if (!idSet.size) {
+      const rawCols = readLocalStorageJson(COLLECTIONS_KEY, null);
+      if (Array.isArray(rawCols)) {
+        for (let i = 0; i < rawCols.length; i++) {
+          const col = rawCols[i];
+          if (col && Array.isArray(col.items)) {
+            for (let j = 0; j < col.items.length; j++) addId(col.items[j]);
+          }
+        }
+      }
+      const rawBm = readLocalStorageJson(BOOKMARKS_KEY, null);
+      if (Array.isArray(rawBm)) {
+        for (let i = 0; i < rawBm.length; i++) addId(rawBm[i]);
+      }
+    }
+  }
+  if (!idSet.size) {
+    return writeSavedDeedMetaCache(null);
+  }
+  const existing = readSavedDeedMetaCache();
+  const extraById = new Map();
+  if (Array.isArray(items)) {
+    for (let i = 0; i < items.length; i++) {
+      const picked = pickSavedDeedMeta(items[i]);
+      if (picked) extraById.set(picked.id, picked);
+    }
+  }
+  const next = Object.create(null);
+  for (const id of idSet) {
+    const source = extraById.get(id)
+      || (state.dataById instanceof Map ? state.dataById.get(id) : null)
+      || existing[String(id)]
+      || null;
+    const picked = pickSavedDeedMeta(source);
+    if (picked) next[String(id)] = picked;
+  }
+  return writeSavedDeedMetaCache(next);
+}
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
 const ADHAN_AUDIO_CACHE = "mafatih-audio-v1";
@@ -1169,6 +1321,12 @@ export {
   READER_PREFS_KEY,
   BOOKMARKS_KEY,
   COLLECTIONS_KEY,
+  SAVED_DEED_META_KEY,
+  SAVED_DEED_META_FIELDS,
+  pickSavedDeedMeta,
+  readSavedDeedMetaCache,
+  writeSavedDeedMetaCache,
+  syncSavedDeedMetaCache,
   READING_PROGRESS_KEY,
   FIRED_ALERTS_KEY,
   ALERT_PREFS_KEY,

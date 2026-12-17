@@ -71,11 +71,16 @@ export async function validatePerfV244() {
     "Primary modal triggers (#locationPillBtn, #monthlyTimetableBtn, #qiblaBtn, #hijriOffsetBtn, #notifBtn) must bind passive pointerdown/focusin warmup with saveData guard"
   );
 
-  // 2. /library conditional catalog preload & boot (verify all 3 states in VM)
-  const runThemeBootLibrary = ({ warm, saved }) => {
+  // 2. /library conditional catalog preload & boot (verify all 4 states in VM)
+  const runThemeBootLibrary = ({ warm, saved, metaCached = false }) => {
     const storageEntries = new Map();
     if (warm) storageEntries.set("mafatih_catalog_idb_warm_v1", "1");
     if (saved) storageEntries.set("mafatih_bookmarks", JSON.stringify([58]));
+    if (metaCached) {
+      storageEntries.set("mafatih_saved_deed_meta_v1", JSON.stringify({
+        "58": { id: 58, title: "دعاء كميل", type: "أدعية" }
+      }));
+    }
     return runThemeBootSandbox({
       pathname: "/library",
       storageEntries,
@@ -83,30 +88,35 @@ export async function validatePerfV244() {
       bootSrc: themeBootJs
     }).appended;
   };
-  const coldSavedLinks = runThemeBootLibrary({ warm: false, saved: true });
-  const warmSavedLinks = runThemeBootLibrary({ warm: true, saved: true });
-  const emptyLinks = runThemeBootLibrary({ warm: false, saved: false });
+  const coldSavedLinks = runThemeBootLibrary({ warm: false, saved: true, metaCached: false });
+  const warmSavedLinks = runThemeBootLibrary({ warm: true, saved: true, metaCached: false });
+  const warmMetaSavedLinks = runThemeBootLibrary({ warm: false, saved: true, metaCached: true });
+  const emptyLinks = runThemeBootLibrary({ warm: false, saved: false, metaCached: false });
   assert(
     coldSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.js") &&
     coldSavedLinks.some(l => l.rel === "preload" && l.as === "fetch" && l.href === "./data/mafatih_index.json") &&
     coldSavedLinks.length === 2,
-    `theme-boot.js on /library (cold IDB + saved items) must inject catalog-store.js modulepreload and mafatih_index.json fetch preload (got ${JSON.stringify(coldSavedLinks)})`
+    `theme-boot.js on /library (cold IDB + uncached saved items) must inject catalog-store.js modulepreload and mafatih_index.json fetch preload (got ${JSON.stringify(coldSavedLinks)})`
   );
   assert(
     warmSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.js") &&
     !warmSavedLinks.some(l => l.href === "./data/mafatih_index.json") &&
     warmSavedLinks.length === 1,
-    `theme-boot.js on /library (warm IDB + saved items) must inject only catalog-store.js modulepreload (got ${JSON.stringify(warmSavedLinks)})`
+    `theme-boot.js on /library (warm IDB + uncached saved items) must inject only catalog-store.js modulepreload (got ${JSON.stringify(warmSavedLinks)})`
+  );
+  assert(
+    warmMetaSavedLinks.length === 0,
+    `theme-boot.js on /library (saved items covered by mafatih_saved_deed_meta_v1) must inject zero preload links (got ${JSON.stringify(warmMetaSavedLinks)})`
   );
   assert(
     emptyLinks.length === 0,
     `theme-boot.js on /library (empty library) must inject zero preload links (got ${JSON.stringify(emptyLinks)})`
   );
   assert(
-    /function hasSavedLibraryItems\(\)[\s\S]*?mafatih_collections[\s\S]*?mafatih_bookmarks/.test(libraryJs) &&
-    /const hasSavedItems = hasSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*hasSavedItems,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(libraryJs) &&
-    /if \(activeIds\.length > 0 && !state\.dataLoaded\)[\s\S]*?loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/.test(libraryJs),
-    "pages/library.js must gate catalogNeeds.index on hasSavedLibraryItems() while keeping the renderLibraryTab() fallback intact"
+    /function hasUncachedSavedLibraryItems\(\)/.test(libraryJs) &&
+    /const needsCatalogIndex = hasUncachedSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*needsCatalogIndex,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(libraryJs) &&
+    /const hasMissingActiveMeta = !state\.dataLoaded && activeIds\.some\(id => !getCatalogItemById\(id\)\);[\s\S]*?if \(hasMissingActiveMeta\)[\s\S]*?loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/.test(libraryJs),
+    "pages/library.js must gate catalogNeeds.index on hasUncachedSavedLibraryItems() while keeping the renderLibraryTab() fallback intact"
   );
 
   // 3. First-visit IP geolocation preconnect, early parallel prefetch, and 350ms boot barrier

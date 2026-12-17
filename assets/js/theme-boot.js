@@ -89,8 +89,14 @@
           injectFetchPreload("./data/mafatih_index.json");
         }
       } else if (isLibraryRoute && ls) {
-        const hasPosInt = arr => Array.isArray(arr) && arr.some(v => { const n = Number(v); return Number.isInteger(n) && n > 0; });
-        let hasSaved = false;
+        const savedIds = new Set();
+        const collectIds = arr => {
+          if (!Array.isArray(arr)) return;
+          for (let i = 0; i < arr.length; i++) {
+            const n = Number(arr[i]);
+            if (Number.isInteger(n) && n > 0) savedIds.add(n);
+          }
+        };
         try {
           const rawCols = ls.getItem("mafatih_collections");
           if (rawCols) {
@@ -101,27 +107,45 @@
                 if (!e || typeof e !== "object") continue;
                 const isDef = e.id === "favorites" || Boolean(e.isDefault);
                 if (!isDef && !(typeof e.name === "string" && e.name.trim())) continue;
-                if (hasPosInt(e.items)) { hasSaved = true; break; }
+                collectIds(e.items);
               }
             }
           }
         } catch {}
-        if (!hasSaved) {
+        try {
+          const rawBm = ls.getItem("mafatih_bookmarks");
+          if (rawBm) collectIds(JSON.parse(rawBm));
+        } catch {}
+        if (savedIds.size > 0) {
+          let metaMap = null;
           try {
-            const rawBm = ls.getItem("mafatih_bookmarks");
-            if (rawBm && hasPosInt(JSON.parse(rawBm))) hasSaved = true;
+            const rawMeta = ls.getItem("mafatih_saved_deed_meta_v1");
+            if (rawMeta) {
+              const parsed = JSON.parse(rawMeta);
+              if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) metaMap = parsed;
+            }
           } catch {}
-        }
-        if (hasSaved) {
-          const modLk = document.createElement("link");
-          modLk.rel = "modulepreload";
-          if (typeof modLk.setAttribute === "function") modLk.setAttribute("fetchpriority", "low");
-          else modLk.fetchPriority = "low";
-          modLk.href = "./assets/js/catalog-store.js";
-          document.head.appendChild(modLk);
-          const isWarm = ls.getItem("mafatih_catalog_idb_warm_full_v1") === "1" || ls.getItem("mafatih_catalog_idb_warm_v1") === "1";
-          if (!isWarm) {
-            injectFetchPreload("./data/mafatih_index.json");
+          let hasUncached = !metaMap;
+          if (!hasUncached) {
+            for (const id of savedIds) {
+              const rec = metaMap[String(id)];
+              if (!rec || typeof rec !== "object" || typeof rec.title !== "string" || !rec.title.trim()) {
+                hasUncached = true;
+                break;
+              }
+            }
+          }
+          if (hasUncached) {
+            const modLk = document.createElement("link");
+            modLk.rel = "modulepreload";
+            if (typeof modLk.setAttribute === "function") modLk.setAttribute("fetchpriority", "low");
+            else modLk.fetchPriority = "low";
+            modLk.href = "./assets/js/catalog-store.js";
+            document.head.appendChild(modLk);
+            const isWarm = ls.getItem("mafatih_catalog_idb_warm_full_v1") === "1" || ls.getItem("mafatih_catalog_idb_warm_v1") === "1";
+            if (!isWarm) {
+              injectFetchPreload("./data/mafatih_index.json");
+            }
           }
         }
       }

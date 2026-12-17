@@ -102,9 +102,9 @@ export async function validatePerfBatch4a() {
   assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(calendarJs), "calendar.js must request only index (skipping unused schedule+buckets)");
   assert(/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(trackerJs), "tracker.js must defer catalog fetch until Mafatih accordion opens");
   assert(
-    /function hasSavedLibraryItems\(\)/.test(libraryJs) &&
-    /const hasSavedItems = hasSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*hasSavedItems,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(libraryJs),
-    "library.js must defer catalog fetch when no saved items exist and enable index when saved items exist"
+    /function hasUncachedSavedLibraryItems\(\)/.test(libraryJs) &&
+    /const needsCatalogIndex = hasUncachedSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*needsCatalogIndex,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(libraryJs),
+    "library.js must defer catalog fetch when no uncached saved items exist and enable index when saved items are missing metadata"
   );
   assert(
     /catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(settingsJs) &&

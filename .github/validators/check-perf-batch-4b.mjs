@@ -144,12 +144,12 @@ export async function validatePerfBatch4b() {
 
   // 3. Complete per-page HTML modulepreload 1-to-1 transitive graph parity (3fa005eb)
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 12 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 10 },
-    { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 10 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 10 },
-    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 11 },
-    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 11, allowReaderModules: true }
+    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 13 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 11 },
+    { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 11 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 11 },
+    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 12 },
+    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 8, allowReaderModules: true }
   ];
 
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
@@ -159,6 +159,16 @@ export async function validatePerfBatch4b() {
       assert(!htmlSrc.includes("deed-shared.css"), `${html} must not include render-blocking deed-shared.css link`);
     }
     const graph = computeTransitiveStaticGraph(entry, readCached);
+    if (html === "aml.html") {
+      for (const forbidden of [
+        "assets/js/astro-engine.js",
+        "assets/js/sunset-boundary.js",
+        "assets/js/deed-modal.js",
+        "assets/js/collections-prefs.js"
+      ]) {
+        assert(!graph.has(forbidden), `aml.html cold static graph must not include ${forbidden}`);
+      }
+    }
     const expectedHrefs = new Set(
       Array.from(graph, rel => (rel === entry ? `./${rel}${expectedQuery}` : `./${rel}`))
     );
