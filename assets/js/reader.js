@@ -104,6 +104,15 @@ const RECURRENCE_LABELS_AR = {
   anytime: "في كل وقت"
 };
 
+function getNonGenericMain(it) {
+  const main = typeof it?.main === "string" ? it.main.trim() : "";
+  return main && main !== "عام" ? main : "";
+}
+
+function isNonActionable(it) {
+  return isStructuralNote(it) || isReferenceNote(it);
+}
+
 function getMergedItem(it) {
   const cached = itemDetailCache.get(it.id);
   return cached ? { ...it, ...cached } : it;
@@ -111,10 +120,7 @@ function getMergedItem(it) {
 
 function getItemDesc(it) {
   if (it && typeof it.about === "string" && it.about.trim()) return it.about.trim();
-  const mainText = it && typeof it.main === "string" && it.main.trim() && it.main.trim() !== "عام"
-    ? it.main.trim()
-    : "";
-  const context = mainText || getCanonicalShelf(it);
+  const context = getNonGenericMain(it) || getCanonicalShelf(it);
   const itemType = it && typeof it.type === "string" ? it.type.trim() : "";
   const parts = [itemType, context].filter((v, idx, arr) => v && arr.indexOf(v) === idx);
   return parts.length ? `${parts.join(" • ")}.` : "";
@@ -181,7 +187,7 @@ function isBoilerplateGuidePerformance(text) {
 
 function getItemSteps(it) {
   const merged = getMergedItem(it);
-  if (isStructuralNote(merged) || isReferenceNote(merged)) return [];
+  if (isNonActionable(merged)) return [];
   const g = merged.guide || {};
   const steps = [];
   if (typeof merged.fadila === "string" && merged.fadila.trim()) {
@@ -291,12 +297,8 @@ function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done
     scopeParts.unshift(recLabel);
   }
   const shelfLabel = getCanonicalShelf(item);
-  const mainText = item && typeof item.main === "string" && item.main.trim() && item.main.trim() !== "عام"
-    ? item.main.trim()
-    : "";
-  const facetLabel = mainText && mainText !== shelfLabel
-    ? `${shelfLabel} — ${mainText}`
-    : shelfLabel;
+  const mainText = getNonGenericMain(item);
+  const facetLabel = mainText && mainText !== shelfLabel ? `${shelfLabel} — ${mainText}` : shelfLabel;
   const done = Boolean(progress && progress.done);
   const headEndHtml = nonActionable
     ? `<span class="timing-pill">${escapeHtml(recLabel)}</span>`
@@ -496,37 +498,40 @@ function scheduleReaderProgressUI() {
   readerProgressRafId = requestAnimationFrame(updateReaderProgressUI);
 }
 
+function refreshReaderScrollMetrics() {
+  invalidateReaderScrollMetrics();
+  scheduleReaderProgressUI();
+}
+
+function captureReaderScrollRatio() {
+  const currentTop = getReaderScrollTop();
+  if (currentTop <= 0) return 0;
+  const maxBefore = getReaderMaxScroll();
+  return maxBefore > 0 ? currentTop / maxBefore : 0;
+}
+
+function restoreReaderScrollRatio(savedRatio, onRestored = null) {
+  if (savedRatio <= 0) return;
+  const restoreScroll = () => {
+    const maxAfter = getReaderMaxScroll({ forceRefresh: true });
+    scrollReaderTo(savedRatio * maxAfter, "auto");
+    onRestored?.();
+  };
+  if (typeof requestAnimationFrame === "function") requestAnimationFrame(restoreScroll);
+  else restoreScroll();
+}
+
 function refreshReaderTextDisplay() {
   const item = state.activeReader && state.activeReader.item;
   if (!item) return;
   const box = $("#readerArabicBox");
   const afterBox = $(".after-ziyarah-text");
   if (!box && !afterBox) return;
-  let savedRatio = 0;
-  const currentTop = getReaderScrollTop();
-  if (currentTop > 0) {
-    const maxBefore = getReaderMaxScroll();
-    if (maxBefore > 0) savedRatio = currentTop / maxBefore;
-  }
-  if (box) {
-    const displayed = getDisplayedReaderArabic(item);
-    box.innerHTML = renderReaderArabicSegmentsHtml(displayed);
-  }
-  if (afterBox) {
-    afterBox.textContent = getDisplayedAfterZiyarah(item);
-  }
+  const savedRatio = captureReaderScrollRatio();
+  if (box) box.innerHTML = renderReaderArabicSegmentsHtml(getDisplayedReaderArabic(item));
+  if (afterBox) afterBox.textContent = getDisplayedAfterZiyarah(item);
   invalidateReaderScrollMetrics();
-  if (savedRatio > 0) {
-    const restoreScroll = () => {
-      const maxAfter = getReaderMaxScroll({ forceRefresh: true });
-      scrollReaderTo(savedRatio * maxAfter, "auto");
-    };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(restoreScroll);
-    } else {
-      restoreScroll();
-    }
-  }
+  restoreReaderScrollRatio(savedRatio);
   scheduleReaderProgressUI();
 }
 
@@ -605,32 +610,26 @@ async function shareActiveItem() {
   await copyUrlWithFeedback(url);
 }
 
-async function copyUrlWithFeedback(url) {
+async function copyWithFeedback(value, okMsg, failMsg) {
   try {
-    const copied = await copyTextFallback(url);
+    const copied = await copyTextFallback(value);
     if (copied) {
-      toast("تم نسخ رابط العمل إلى الحافظة");
-      announceStatus("تم نسخ رابط العمل إلى الحافظة");
+      toast(okMsg);
+      announceStatus(okMsg);
     } else {
-      toast("تعذر نسخ رابط العمل");
+      toast(failMsg);
     }
   } catch {
-    toast("تعذر نسخ رابط العمل");
+    toast(failMsg);
   }
 }
 
-async function copyTextWithFeedback(text) {
-  try {
-    const copied = await copyTextFallback(text);
-    if (copied) {
-      toast("تم نسخ النص إلى الحافظة");
-      announceStatus("تم نسخ النص إلى الحافظة");
-    } else {
-      toast("تعذر نسخ النص");
-    }
-  } catch {
-    toast("تعذر نسخ النص");
-  }
+function copyUrlWithFeedback(url) {
+  return copyWithFeedback(url, "تم نسخ رابط العمل إلى الحافظة", "تعذر نسخ رابط العمل");
+}
+
+function copyTextWithFeedback(text) {
+  return copyWithFeedback(text, "تم نسخ النص إلى الحافظة", "تعذر نسخ النص");
 }
 
 let readerWakeLockSentinel = null;
@@ -640,36 +639,29 @@ let readerAutoScrollRafId = null;
 let readerAutoScrollLastTs = 0;
 let readerAutoScrollCarry = 0;
 
+function isReaderHidden() {
+  return Boolean($("#readerView")?.hidden || (typeof document !== "undefined" && document.hidden));
+}
+
 async function acquireReaderWakeLock() {
   if (!state.readerKeepAwake) {
     await releaseReaderWakeLock();
     return false;
   }
-  const rv = $("#readerView");
-  if (rv && rv.hidden) return false;
-  if (typeof document !== "undefined" && document.hidden) return false;
-  if (!isWakeLockSupported()) return false;
+  if (isReaderHidden() || !isWakeLockSupported()) return false;
   if (readerWakeLockSentinel && !readerWakeLockSentinel.released) return true;
   const reqId = ++readerWakeLockRequestId;
   try {
     const sentinel = await navigator.wakeLock.request("screen");
     if (!sentinel) return false;
-    const rvNow = $("#readerView");
-    const stillOpen = !(rvNow && rvNow.hidden) && !(typeof document !== "undefined" && document.hidden);
-    if (reqId !== readerWakeLockRequestId || !state.readerKeepAwake || !stillOpen) {
-      if (typeof sentinel.release === "function") {
-        try { await sentinel.release(); } catch {}
-      }
+    if (reqId !== readerWakeLockRequestId || !state.readerKeepAwake || isReaderHidden()) {
+      try { await sentinel.release?.(); } catch {}
       return false;
     }
     readerWakeLockSentinel = sentinel;
-    if (typeof sentinel.addEventListener === "function") {
-      sentinel.addEventListener("release", () => {
-        if (readerWakeLockSentinel === sentinel) {
-          readerWakeLockSentinel = null;
-        }
-      }, { once: true });
-    }
+    sentinel.addEventListener?.("release", () => {
+      if (readerWakeLockSentinel === sentinel) readerWakeLockSentinel = null;
+    }, { once: true });
     return true;
   } catch {
     readerWakeLockSentinel = null;
@@ -681,10 +673,8 @@ async function releaseReaderWakeLock() {
   readerWakeLockRequestId++;
   const sentinel = readerWakeLockSentinel;
   readerWakeLockSentinel = null;
-  if (sentinel && typeof sentinel.release === "function") {
-    try {
-      await sentinel.release();
-    } catch {}
+  if (sentinel) {
+    try { await sentinel.release?.(); } catch {}
   }
 }
 
@@ -731,10 +721,8 @@ function stopReaderAutoScroll({ silent = false, reachedEnd = false, reason = "" 
 
 function pauseReaderAutoScroll(reason = "") {
   if (!readerAutoScrollRunning) return false;
-  stopReaderAutoScroll({ silent: true, reachedEnd: false });
-  if (reason === "user") {
-    announceStatus("تم إيقاف التمرير التلقائي مؤقتاً");
-  }
+  stopReaderAutoScroll({ silent: true });
+  if (reason === "user") announceStatus("تم إيقاف التمرير التلقائي مؤقتاً");
   return true;
 }
 
@@ -742,7 +730,7 @@ function stepReaderAutoScroll(ts) {
   if (!readerAutoScrollRunning) return;
   const rv = $("#readerView");
   if (prefersReducedMotion() || (rv && rv.hidden)) {
-    stopReaderAutoScroll({ silent: true, reachedEnd: false });
+    stopReaderAutoScroll({ silent: true });
     return;
   }
   const dt = readerAutoScrollLastTs
@@ -769,7 +757,7 @@ function stepReaderAutoScroll(ts) {
 
 function startReaderAutoScroll() {
   if (prefersReducedMotion()) {
-    stopReaderAutoScroll({ silent: true, reachedEnd: false });
+    stopReaderAutoScroll({ silent: true });
     toast("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
     announceStatus("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
     return false;
@@ -778,7 +766,7 @@ function startReaderAutoScroll() {
   if (rv && rv.hidden) return false;
   const maxScroll = getReaderMaxScroll({ forceRefresh: true });
   if (maxScroll <= 1 || getReaderScrollTop() >= maxScroll - 1) {
-    stopReaderAutoScroll({ silent: true, reachedEnd: false });
+    stopReaderAutoScroll({ silent: true });
     toast("وصلت إلى نهاية النص");
     return false;
   }
@@ -1023,7 +1011,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     : it;
   const itemId = "m-" + it.id;
   const desc = normalizeUiDigits(getItemDesc(merged));
-  const nonActionable = isStructuralNote(merged) || isReferenceNote(merged);
+  const nonActionable = isNonActionable(merged);
   const steps = nonActionable ? [] : getItemSteps(merged);
   const includeWudu = !nonActionable && shouldIncludeWuduForItem(merged);
   const rawPrepItems = nonActionable ? [] : getAccordionItems(steps, { includeWudu });
@@ -1077,61 +1065,53 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     }
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
+      const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
+      const needsDeferredSources = () => typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function";
       const loadDeferredSources = ({ fromRetry = false } = {}) => {
-        if (!sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId) return;
+        if (isStale()) return;
         const provBox = sourcesAcc.querySelector(".prov-box");
         if (!provBox || typeof coreHooks.loadProvenancePopoverModule !== "function") return;
         const startActive = typeof document !== "undefined" ? document.activeElement : null;
-        const startedInProv = fromRetry || Boolean(startActive && typeof provBox.contains === "function" && provBox.contains(startActive));
+        const startedInProv = fromRetry || Boolean(startActive && provBox.contains?.(startActive));
         provBox.setAttribute("aria-busy", "true");
         provBox.innerHTML = renderSourcesLoadingHtml();
-        invalidateReaderScrollMetrics();
-        scheduleReaderProgressUI();
+        refreshReaderScrollMetrics();
         coreHooks.loadProvenancePopoverModule()
           .then(mod => {
-            if (!sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId) return;
+            if (isStale()) return;
             const activeEl = typeof document !== "undefined" ? document.activeElement : null;
             const currentProv = sourcesAcc.querySelector(".prov-box");
-            const activeInProv = Boolean(activeEl && currentProv && typeof currentProv.contains === "function" && currentProv.contains(activeEl));
+            const activeInProv = Boolean(activeEl && currentProv?.contains?.(activeEl));
             const focusDropped = !activeEl || activeEl === document.body || activeEl === document.documentElement;
-            if (mod && typeof mod.refreshActiveProvenanceSection === "function") {
-              mod.refreshActiveProvenanceSection();
-            }
+            mod?.refreshActiveProvenanceSection?.();
             announceStatus("تم تحميل المصادر والتخريج");
-            invalidateReaderScrollMetrics();
-            scheduleReaderProgressUI();
+            refreshReaderScrollMetrics();
             if (activeInProv || (startedInProv && focusDropped)) {
               focusElementSafely(sourcesAcc.querySelector("summary"));
             }
           })
           .catch(() => {
-            if (!sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId) return;
+            if (isStale()) return;
             const currentProv = sourcesAcc.querySelector(".prov-box");
             if (!currentProv) return;
             currentProv.removeAttribute("aria-busy");
             currentProv.innerHTML = renderSourcesErrorHtml();
             announceStatus("تعذر تحميل المصادر والتخريج");
             const retryBtn = currentProv.querySelector("#readerSourcesRetryBtn");
-            if (retryBtn) {
-              retryBtn.onclick = () => loadDeferredSources({ fromRetry: true });
-            }
-            invalidateReaderScrollMetrics();
-            scheduleReaderProgressUI();
+            if (retryBtn) retryBtn.onclick = () => loadDeferredSources({ fromRetry: true });
+            refreshReaderScrollMetrics();
           });
       };
       sourcesAcc.addEventListener("toggle", () => {
-        if (sourcesAcc.open && typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function") {
+        if (sourcesAcc.open && needsDeferredSources()) {
           loadDeferredSources();
           return;
         }
-        invalidateReaderScrollMetrics();
-        scheduleReaderProgressUI();
+        refreshReaderScrollMetrics();
       });
       if (preserveSourcesOpen) {
         sourcesAcc.open = true;
-        if (typeof lazyHooks.renderProvenanceHtml !== "function" && typeof coreHooks.loadProvenancePopoverModule === "function") {
-          loadDeferredSources();
-        }
+        if (needsDeferredSources()) loadDeferredSources();
       }
     }
     const completeBtn = bodyEl.querySelector("#readerCompleteBtn");
@@ -1181,8 +1161,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   syncReaderAutoScrollUI();
 
   if (preservePosition) {
-    invalidateReaderScrollMetrics();
-    scheduleReaderProgressUI();
+    refreshReaderScrollMetrics();
     return;
   }
 
@@ -1200,7 +1179,7 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
   if (!active || !active.item || !rv || rv.hidden) return false;
   const nextDateKey = getHijriDateKey(dateObj || state.hijri);
   const item = active.item;
-  const nonActionable = isStructuralNote(item) || isReferenceNote(item);
+  const nonActionable = isNonActionable(item);
 
   if (nextDateKey === active.dateKey) {
     const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(active.dateKey, active.itemId);
@@ -1215,12 +1194,7 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
     return true;
   }
 
-  let savedRatio = 0;
-  const currentTop = getReaderScrollTop();
-  if (currentTop > 0) {
-    const maxBefore = getReaderMaxScroll();
-    if (maxBefore > 0) savedRatio = currentTop / maxBefore;
-  }
+  const savedRatio = captureReaderScrollRatio();
   const sourcesAcc = $("#readerSourcesAccordion");
   const sourcesWasOpen = Boolean(sourcesAcc && sourcesAcc.open);
   const bodyEl = $("#readerBody");
@@ -1228,17 +1202,13 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
   const getFocusKey = el => {
     if (!el) return null;
     if (el.id) return `id:${el.id}`;
-    if (typeof el.matches === "function" && el.matches(".reader-sources-summary")) return "sources-summary";
-    if (typeof el.closest === "function" && el.closest("#readerSourcesAccordion")) return "sources-summary";
+    if (el.matches?.(".reader-sources-summary") || el.closest?.("#readerSourcesAccordion")) return "sources-summary";
     return null;
   };
   const resolveTarget = (key, container) => {
-    if (!key || !container || typeof container.querySelector !== "function") return null;
+    if (!key || !container?.querySelector) return null;
     if (key === "sources-summary") return container.querySelector("#readerSourcesAccordion > summary");
-    if (key.startsWith("id:")) {
-      return container.querySelector(`#${escapeIdSelector(key.slice(3))}`);
-    }
-    return null;
+    return key.startsWith("id:") ? container.querySelector(`#${escapeIdSelector(key.slice(3))}`) : null;
   };
 
   preserveFocusAcrossRender(
@@ -1261,18 +1231,7 @@ function refreshActiveReaderOnVisible({ dateObj = state.hijri } = {}) {
     }
   );
 
-  if (savedRatio > 0) {
-    const restoreScroll = () => {
-      const maxAfter = getReaderMaxScroll({ forceRefresh: true });
-      scrollReaderTo(savedRatio * maxAfter, "auto");
-      scheduleReaderProgressUI();
-    };
-    if (typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(restoreScroll);
-    } else {
-      restoreScroll();
-    }
-  }
+  restoreReaderScrollRatio(savedRatio, scheduleReaderProgressUI);
   return true;
 }
 
@@ -1300,7 +1259,7 @@ async function openItemReader(
   closeHeaderPopovers();
   closeAllReaderPanels();
   resetReaderProgressUI();
-  stopReaderAutoScroll({ silent: true, reachedEnd: false });
+  stopReaderAutoScroll({ silent: true });
   flushPendingReadingProgress();
 
   const rv = $("#readerView");
@@ -1341,7 +1300,7 @@ async function openItemReader(
   }
 
   const desc = normalizeUiDigits(getItemDesc(it));
-  const nonActionable = isStructuralNote(it) || isReferenceNote(it);
+  const nonActionable = isNonActionable(it);
   const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, "m-" + it.id);
   const timingHtml = renderTimingSummaryHtml(it, { nonActionable, progress });
   $("#readerBody").innerHTML = `
@@ -1375,7 +1334,7 @@ async function openItemReader(
       </div>
     `;
     const retryBtn = $("#readerRetryBtn");
-    if (retryBtn) retryBtn.onclick = () => openItemReader(it, { dateObj, fromUrl: true });
+    if (retryBtn) retryBtn.onclick = () => openItemReader(it, { dateObj });
   } finally {
     if (sharedRefs.modalAbortController === controller) sharedRefs.modalAbortController = null;
   }
@@ -1415,7 +1374,7 @@ function navigateBackFromStandaloneReader() {
 function closeReader() {
   flushPendingReadingProgress();
   cancelModalRequest();
-  stopReaderAutoScroll({ silent: true, reachedEnd: false });
+  stopReaderAutoScroll({ silent: true });
   releaseReaderWakeLock();
   closeAllReaderPanels();
   navigateBackFromStandaloneReader();
@@ -1480,12 +1439,13 @@ function handleReaderScroll() {
 if (typeof window !== "undefined" && $("#readerView")) {
   window.addEventListener("scroll", handleReaderScroll, { passive: true });
   const pauseOnUserScroll = e => {
-    if (e && e.target && typeof e.target.closest === "function" && e.target.closest("#readerHeader")) return;
+    if (e?.target?.closest?.("#readerHeader")) return;
     if (readerAutoScrollRunning) pauseReaderAutoScroll("user");
   };
   ["touchstart", "wheel", "pointerdown"].forEach(ev => {
     window.addEventListener(ev, pauseOnUserScroll, { passive: true });
   });
+  window.addEventListener("resize", refreshReaderScrollMetrics, { passive: true });
 }
 
 const bindClick = (sel, fn) => {
@@ -1498,11 +1458,14 @@ bindClick("#readerScrollTopBtn", () => {
   scrollReaderTo(0, prefersReducedMotion() ? "auto" : "smooth");
   announceStatus("العودة إلى أعلى النص");
 });
-bindClick("#readerTasbihFab", () => {
-  pauseReaderAutoScroll();
-  openTasbihModal({ triggerEl: $("#readerTasbihFab") });
-});
-bindClick("#readerBackBtn", () => closeReader({ fromPopstate: false }));
+const readerTasbihFab = $("#readerTasbihFab");
+if (readerTasbihFab) {
+  readerTasbihFab.onclick = () => {
+    pauseReaderAutoScroll();
+    openTasbihModal({ triggerEl: readerTasbihFab });
+  };
+}
+bindClick("#readerBackBtn", () => closeReader());
 bindClick("#readerSaveBtn", () => handleReaderSaveClick());
 bindClick("#readerShareBtn", () => shareActiveItem());
 bindClick("#readerGuideBtn", () => openReaderGuideSheet());
@@ -1513,39 +1476,29 @@ bindClick("#readerGuideScrim", () => closeReaderGuideSheet(true));
 bindClick("#readerCollectionCloseBtn", () => closeReaderCollectionSheet(true));
 bindClick("#readerCollectionScrim", () => closeReaderCollectionSheet(true));
 
-if ($("#readerNewColInput")) {
-  $("#readerNewColInput").oninput = () => setReaderNewColError("");
-}
-if ($("#readerNewColForm")) {
-  $("#readerNewColForm").onsubmit = e => {
+const newColInput = $("#readerNewColInput");
+if (newColInput) newColInput.oninput = () => setReaderNewColError("");
+const newColForm = $("#readerNewColForm");
+if (newColForm) {
+  newColForm.onsubmit = e => {
     e.preventDefault();
     const input = $("#readerNewColInput");
-    const name = input ? input.value : "";
-    const res = createCollection(name);
+    const res = createCollection(input ? input.value : "");
     if (!res.ok) {
       const msg = res.reason === "duplicate" ? "يوجد مجموعة بهذا الاسم بالفعل" : "أدخل اسماً للمجموعة";
       setReaderNewColError(msg);
       toast(msg);
-      if (input && typeof input.focus === "function") input.focus();
+      input?.focus?.();
       return;
     }
     setReaderNewColError("");
     if (input) input.value = "";
     const activeItem = state.activeReader && state.activeReader.item;
-    if (activeItem) {
-      toggleItemInCollection(res.collection.id, activeItem.id);
-    }
+    if (activeItem) toggleItemInCollection(res.collection.id, activeItem.id);
     renderReaderCollectionSheetList();
     toast(`تم إنشاء «${res.collection.name}» وحفظ العمل فيها`);
     announceStatus(`تم إنشاء مجموعة ${res.collection.name}`);
   };
-}
-
-if ($("#readerView") && typeof window !== "undefined") {
-  window.addEventListener("resize", () => {
-    invalidateReaderScrollMetrics();
-    scheduleReaderProgressUI();
-  }, { passive: true });
 }
 
 Object.assign(lazyHooks, {
