@@ -102,30 +102,29 @@ export async function validateMobileCalendarJump() {
   assert(!calendarHtml.includes("المناسبات القادمة"), "calendar.html must NOT render 'المناسبات القادمة'");
   assert(!calendarJs.includes("renderCalendar(") && !calendarJs.includes("openCatModal(") && !calendarJs.includes("toggleBodyTextSearch("), "calendar.js must remove dead calendar, filter modal, and body-search toggle handlers");
 
-  // 3. Exact DOM order: Search input -> الأعمال accordion -> تصنيفات accordion (nested inside #searchInputSection) -> results (جميع الأعمال)
+  // 3. Exact DOM order: Search input + تصنيفات dropdown -> الأعمال accordion (nested inside #searchInputSection) -> results (جميع الأعمال)
   assert(!calendarHtml.includes("search-page-title"), "calendar.html must remove the 'بحث' heading/icon above #globalSearchInput");
   const searchCardStartIdx = calendarHtml.indexOf('id="searchInputSection"');
   const searchInputIdx = calendarHtml.indexOf('id="globalSearchInput"');
-  const actsIdx = calendarHtml.indexOf('id="searchActsSection"');
   const catsIdx = calendarHtml.indexOf('id="searchCatsSection"');
+  const actsIdx = calendarHtml.indexOf('id="searchActsSection"');
   const resultsIdx = calendarHtml.indexOf('id="globalSearchGrid"');
   const sidebarCloseIdx = calendarHtml.indexOf("</aside>");
   assert(searchCardStartIdx !== -1 && searchInputIdx !== -1, "calendar.html must include #searchInputSection and #globalSearchInput");
+  assert(catsIdx !== -1, "calendar.html must include #searchCatsSection (تصنيفات dropdown)");
   assert(actsIdx !== -1, "calendar.html must include #searchActsSection (الأعمال)");
-  assert(catsIdx !== -1, "calendar.html must include #searchCatsSection (تصنيفات)");
   assert(resultsIdx !== -1, "calendar.html must include #globalSearchGrid");
   assert(
-    searchCardStartIdx < searchInputIdx && searchInputIdx < actsIdx && actsIdx < catsIdx && catsIdx < sidebarCloseIdx && sidebarCloseIdx < resultsIdx,
-    "calendar.html DOM order must be: Search card (#globalSearchInput -> الأعمال -> تصنيفات) -> results"
+    searchCardStartIdx < searchInputIdx && searchInputIdx < catsIdx && catsIdx < actsIdx && actsIdx < sidebarCloseIdx && sidebarCloseIdx < resultsIdx,
+    "calendar.html DOM order must be: Search card (#globalSearchInput + تصنيفات dropdown -> الأعمال) -> results"
   );
   const searchCardSlice = calendarHtml.slice(searchCardStartIdx, sidebarCloseIdx);
-  const actsInSlice = searchCardSlice.indexOf('id="searchActsSection"');
   const catsInSlice = searchCardSlice.indexOf('id="searchCatsSection"');
+  const actsInSlice = searchCardSlice.indexOf('id="searchActsSection"');
   const closeBeforeActs = searchCardSlice.slice(0, actsInSlice).includes("</section>");
-  const closingSectionsAfterCats = (searchCardSlice.slice(catsInSlice).match(/<\/section>/g) || []).length;
   assert(
-    !closeBeforeActs && actsInSlice > 0 && catsInSlice > actsInSlice && closingSectionsAfterCats >= 2,
-    "calendar.html must nest #searchActsSection and #searchCatsSection INSIDE #searchInputSection"
+    !closeBeforeActs && catsInSlice > 0 && actsInSlice > catsInSlice,
+    "calendar.html must nest #searchCatsSection (dropdown) and #searchActsSection INSIDE #searchInputSection"
   );
   assert(
     calendarHtml.includes('id="searchActsToggle"') &&
@@ -136,8 +135,9 @@ export async function validateMobileCalendarJump() {
   assert(
     calendarHtml.includes('id="searchCatsToggle"') &&
     calendarHtml.includes('aria-controls="searchCatsPanel"') &&
-    calendarHtml.includes('<span class="sidebar-cats-title">تصنيفات</span>'),
-    "calendar.html must render accessible 'تصنيفات' accordion toggle and panel"
+    calendarHtml.includes('class="search-cats-dropdown"') &&
+    calendarHtml.includes('تصنيفات'),
+    "calendar.html must render accessible 'تصنيفات' dropdown trigger and panel beside #globalSearchInput"
   );
 
   // 4. CSS checks: mobile controls stack at top, 44px+ touch targets, desktop 2-column grid
@@ -167,54 +167,64 @@ export async function validateMobileCalendarJump() {
     "calendar.js must define GLOBAL_SEARCH_DESKTOP_PAGE_SIZE >= 32 for desktop جميع الأعمال"
   );
 
-  // 5. Runtime accordion checks: < 1024px closed, >= 1024px open, live matchMedia sync respecting user toggle
+  // 5. Runtime accordion & categories dropdown checks
   const buildAccordionDoc = () => createMockDocument({
     elements: [
       ["searchActsSection", "section"],
       ["searchActsToggle", "button"],
       ["searchActsPanel", "div"],
-      ["searchCatsSection", "section"],
+      ["searchCatsSection", "div"],
       ["searchCatsToggle", "button"],
       ["searchCatsPanel", "div"]
     ]
   });
 
-  // 5a. Mobile initial (< 1024px): both closed; live resize to >= 1024px opens both
+  // 5a. Mobile initial (< 1024px): الأعمال closed, تصنيفات dropdown closed; live resize to >= 1024px opens الأعمال while keeping تصنيفات dropdown closed
   {
     const { byId, bySelector } = buildAccordionDoc();
     const harness = loadAccordionHelpers(calendarJs, { queryMap: bySelector, initialDesktop: false });
     harness.initSearchAccordions();
     assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchActsPanel").hidden === true, "Mobile (<1024px): 'الأعمال' must be collapsed by default");
-    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Mobile (<1024px): 'تصنيفات' must be collapsed by default");
+    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Mobile (<1024px): 'تصنيفات' dropdown must be closed by default");
     assert(harness.listenerCount() === 1, "initSearchAccordions must register a matchMedia(min-width: 1024px) change listener");
 
-    // User manually opens 'الأعمال', leaves 'تصنيفات' untouched
+    // User clicks 'تصنيفات' dropdown trigger -> opens; clicking again closes
+    const catsClick = byId.get("searchCatsToggle").listeners.get("click")?.[0];
+    assert(typeof catsClick === "function", "#searchCatsToggle must bind a click handler");
+    catsClick({ stopPropagation() {} });
+    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchCatsPanel").hidden === false, "Clicking #searchCatsToggle must open 'تصنيفات' dropdown");
+    catsClick({ stopPropagation() {} });
+    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Clicking #searchCatsToggle again must close 'تصنيفات' dropdown");
+
+    // Resize to desktop -> untoggled 'الأعمال' auto-opens; resize back to mobile -> auto-closes
+    harness.fireViewportChange(true);
+    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Resize to >=1024px must auto-open untoggled 'الأعمال'");
+    harness.fireViewportChange(false);
+    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchActsPanel").hidden === true, "Resize to <1024px must auto-close untoggled 'الأعمال'");
+
+    // User manually opens 'الأعمال', resize preserves manual toggle
     const actsClick = byId.get("searchActsToggle").listeners.get("click")?.[0];
     assert(typeof actsClick === "function", "#searchActsToggle must bind a click handler");
     actsClick();
     assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Clicking #searchActsToggle must expand 'الأعمال'");
-
-    // Resize to desktop -> 'تصنيفات' auto-opens; resize back to mobile -> 'تصنيفات' auto-closes, 'الأعمال' stays manually open
     harness.fireViewportChange(true);
-    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchCatsPanel").hidden === false, "Resize to >=1024px must auto-open untoggled 'تصنيفات'");
     harness.fireViewportChange(false);
-    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Resize to <1024px must auto-close untoggled 'تصنيفات'");
     assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Manual toggle on 'الأعمال' must be preserved across viewport resize");
   }
 
-  // 5b. Desktop initial (>= 1024px): both open by default
+  // 5b. Desktop initial (>= 1024px): 'الأعمال' open by default, 'تصنيفات' dropdown closed by default
   {
     const { byId, bySelector } = buildAccordionDoc();
     const harness = loadAccordionHelpers(calendarJs, { queryMap: bySelector, initialDesktop: true });
     harness.initSearchAccordions();
     assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Desktop (>=1024px): 'الأعمال' must be open by default");
-    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchCatsPanel").hidden === false, "Desktop (>=1024px): 'تصنيفات' must be open by default");
+    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Desktop (>=1024px): 'تصنيفات' dropdown must start closed by default");
   }
 
   return {
     ok: errors.length === 0,
     name: "mobile-calendar-jump",
-    summary: "calendar.html Search redesign verified: حقل بحث -> الأعمال -> تصنيفات -> results order, removed controls/calendar widgets absent, and responsive <1024px/>=1024px accordions with live matchMedia sync & manual-toggle preservation",
+    summary: "calendar.html Search layout verified: حقل بحث + تصنيفات dropdown -> الأعمال accordion -> results order, removed controls/calendar widgets absent, and responsive الأعمال accordion + accessible تصنيفات dropdown",
     errors
   };
 }

@@ -133,13 +133,13 @@ function getGlobalSearchMatches(
   return matches;
 }
 
-/* Search Accordions ("الأعمال" & "تصنيفات") */
+/* Search Accordions ("الأعمال") & Categories Dropdown ("تصنيفات") */
 const SEARCH_ACCORDION_DESKTOP_MQ = "(min-width: 1024px)";
 const searchAccordionState = {
-  acts: { userToggled: false, open: null },
-  cats: { userToggled: false, open: null }
+  acts: { userToggled: false, open: null }
 };
 let searchAccordionLayoutSyncBound = false;
+let searchCatsDropdownGlobalBound = false;
 
 function isSearchAccordionDesktop() {
   if (typeof window === "undefined") return false;
@@ -164,6 +164,31 @@ function getSearchAccordionElements(key) {
   };
 }
 
+function setSearchCatsDropdownOpen(isOpen, { restoreFocus = false } = {}) {
+  const { section, toggleBtn, panel } = getSearchAccordionElements("cats");
+  const nextOpen = Boolean(isOpen);
+  const focusInsideClosingPanel = Boolean(
+    !nextOpen &&
+    panel &&
+    typeof document !== "undefined" &&
+    document.activeElement &&
+    typeof panel.contains === "function" &&
+    panel.contains(document.activeElement)
+  );
+  if (toggleBtn && toggleBtn.getAttribute("aria-expanded") !== String(nextOpen)) {
+    toggleBtn.setAttribute("aria-expanded", String(nextOpen));
+  }
+  if (panel && panel.hidden !== !nextOpen) {
+    panel.hidden = !nextOpen;
+  }
+  if (section && section.classList) {
+    section.classList.toggle("is-open", nextOpen);
+  }
+  if ((restoreFocus || focusInsideClosingPanel) && !nextOpen && toggleBtn) {
+    focusPreventScroll(toggleBtn);
+  }
+}
+
 function applySearchAccordionState(key, isOpen) {
   const { section, toggleBtn, panel } = getSearchAccordionElements(key);
   const nextOpen = Boolean(isOpen);
@@ -175,7 +200,7 @@ function applySearchAccordionState(key, isOpen) {
     typeof panel.contains === "function" &&
     panel.contains(document.activeElement)
   );
-  searchAccordionState[key].open = nextOpen;
+  if (searchAccordionState[key]) searchAccordionState[key].open = nextOpen;
   if (toggleBtn && toggleBtn.getAttribute("aria-expanded") !== String(nextOpen)) {
     toggleBtn.setAttribute("aria-expanded", String(nextOpen));
   }
@@ -195,10 +220,8 @@ function applySearchAccordionState(key, isOpen) {
 }
 
 function syncSearchAccordionsToViewport(matchesDesktop = isSearchAccordionDesktop()) {
-  for (const key of ["acts", "cats"]) {
-    if (!searchAccordionState[key].userToggled) {
-      applySearchAccordionState(key, matchesDesktop);
-    }
+  if (!searchAccordionState.acts.userToggled) {
+    applySearchAccordionState("acts", matchesDesktop);
   }
   if (typeof syncGlobalSearchLimitToViewport === "function") {
     syncGlobalSearchLimitToViewport(matchesDesktop);
@@ -206,17 +229,57 @@ function syncSearchAccordionsToViewport(matchesDesktop = isSearchAccordionDeskto
 }
 
 function initSearchAccordions() {
-  for (const key of ["acts", "cats"]) {
-    const { toggleBtn } = getSearchAccordionElements(key);
-    if (toggleBtn && !toggleBtn.dataset?.accordionBound) {
-      if (toggleBtn.dataset) toggleBtn.dataset.accordionBound = "1";
-      toggleBtn.addEventListener("click", () => {
-        searchAccordionState[key].userToggled = true;
-        const nextOpen = toggleBtn.getAttribute("aria-expanded") !== "true";
-        applySearchAccordionState(key, nextOpen);
-      });
-    }
+  const { toggleBtn: actsToggle } = getSearchAccordionElements("acts");
+  if (actsToggle && !actsToggle.dataset?.accordionBound) {
+    if (actsToggle.dataset) actsToggle.dataset.accordionBound = "1";
+    actsToggle.addEventListener("click", () => {
+      searchAccordionState.acts.userToggled = true;
+      const nextOpen = actsToggle.getAttribute("aria-expanded") !== "true";
+      applySearchAccordionState("acts", nextOpen);
+    });
   }
+  const { toggleBtn: catsToggle, panel: catsPanel } = getSearchAccordionElements("cats");
+  if (catsToggle && !catsToggle.dataset?.dropdownBound) {
+    if (catsToggle.dataset) catsToggle.dataset.dropdownBound = "1";
+    catsToggle.addEventListener("click", e => {
+      if (e && typeof e.stopPropagation === "function") e.stopPropagation();
+      const nextOpen = catsToggle.getAttribute("aria-expanded") !== "true";
+      setSearchCatsDropdownOpen(nextOpen);
+    });
+    catsToggle.addEventListener("keydown", e => {
+      if (e.key === "Escape" && catsToggle.getAttribute("aria-expanded") === "true") {
+        e.preventDefault();
+        e.stopPropagation();
+        setSearchCatsDropdownOpen(false, { restoreFocus: true });
+      }
+    });
+  }
+  if (catsPanel && !catsPanel.dataset?.dropdownBound) {
+    if (catsPanel.dataset) catsPanel.dataset.dropdownBound = "1";
+    catsPanel.addEventListener("keydown", e => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        setSearchCatsDropdownOpen(false, { restoreFocus: true });
+      }
+    });
+  }
+  if (!searchCatsDropdownGlobalBound && typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    searchCatsDropdownGlobalBound = true;
+    document.addEventListener("click", e => {
+      const { section, panel } = getSearchAccordionElements("cats");
+      if (!panel || panel.hidden) return;
+      if (section && e?.target && typeof section.contains === "function" && section.contains(e.target)) return;
+      setSearchCatsDropdownOpen(false);
+    });
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape") return;
+      const { panel } = getSearchAccordionElements("cats");
+      if (!panel || panel.hidden) return;
+      setSearchCatsDropdownOpen(false, { restoreFocus: true });
+    });
+  }
+  setSearchCatsDropdownOpen(false);
   syncSearchAccordionsToViewport();
   if (!searchAccordionLayoutSyncBound && typeof window !== "undefined" && typeof window.matchMedia === "function") {
     const mq = window.matchMedia(SEARCH_ACCORDION_DESKTOP_MQ);
@@ -447,7 +510,8 @@ function syncSearchCategoriesSelection(catsOverride = null) {
       }
     }
   }
-  if (desktopTotal) {
+  const catsToggle = $("#searchCatsToggle");
+  if (desktopTotal || catsToggle) {
     const isCatFiltered = !isSavedActive && activeCat !== "all" && activeCat !== "الكل";
     const isFiltered = isSavedActive || isCatFiltered;
     let summary;
@@ -456,13 +520,16 @@ function syncSearchCategoriesSelection(catsOverride = null) {
     } else if (isCatFiltered) {
       summary = activeCat;
     } else {
-      const shelfCount = Array.isArray(catsOverride)
-        ? Math.max(0, catsOverride.length - 2)
-        : (categoriesCache.sorted ? categoriesCache.sorted.length : Math.max(0, getSearchCategories().length - 2));
-      summary = formatArCount(shelfCount, { one: "تصنيف واحد", two: "تصنيفان", few: "تصنيفات", many: "تصنيفاً", other: "تصنيف" });
+      summary = "تصنيفات";
     }
-    if (desktopTotal.textContent !== summary) desktopTotal.textContent = summary;
-    desktopTotal.classList?.toggle("is-filtered", isFiltered);
+    if (desktopTotal) {
+      if (desktopTotal.textContent !== summary) desktopTotal.textContent = summary;
+      desktopTotal.classList?.toggle("is-filtered", isFiltered);
+    }
+    if (catsToggle) {
+      catsToggle.classList?.toggle("is-filtered", isFiltered);
+      catsToggle.setAttribute("aria-label", isFiltered ? `تصفية حسب التصنيف: ${summary}` : "تصفية حسب التصنيفات");
+    }
   }
 }
 
@@ -471,6 +538,7 @@ function selectSearchCategory(value) {
   applyCategorySelection(value);
   globalSearchUserExpanded = false;
   state.globalSearchLimit = getInitialGlobalSearchPageSize();
+  setSearchCatsDropdownOpen(false, { restoreFocus: true });
   const desktopList = $("#desktopCatList");
   if (desktopList && desktopList.children && desktopList.children.length > 0 && renderedCategoriesSortedRef === categoriesCache.sorted) {
     syncSearchCategoriesSelection();

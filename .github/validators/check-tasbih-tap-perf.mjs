@@ -6,7 +6,8 @@ import {
   state,
   coreHooks,
   WORSHIP_HISTORY_KEY,
-  TASBIH_STATE_KEY
+  TASBIH_STATE_KEY,
+  TASBIH_PRESET_ORDER
 } from "../../assets/js/state.js";
 import {
   addHijriDays,
@@ -176,8 +177,8 @@ export function validateTasbihTapPerf() {
     const stagesEl = byId.get("tasbihStages");
     const historyGrid = byId.get("trackerHistoryGrid");
 
-    if (presetMenu.childElementCount !== 4) {
-      errors.push(`Initial render expected 4 preset options, got ${presetMenu.childElementCount}`);
+    if (presetMenu.childElementCount !== TASBIH_PRESET_ORDER.length) {
+      errors.push(`Initial render expected ${TASBIH_PRESET_ORDER.length} preset options, got ${presetMenu.childElementCount}`);
     }
     if (stagesEl.childElementCount !== 3) {
       errors.push(`Initial render expected 3 Zahra stage pills, got ${stagesEl.childElementCount}`);

@@ -1,5 +1,6 @@
 // Lazy ES module: tasbih-modal
 import { insertBeforeAnchorOrBody, preserveFocusAcrossRender, escapeAttrVal, scheduleElementFocus } from "./shared-shell.js";
+import * as StateMod from "./state.js";
 import {
   $,
   $$,
@@ -28,6 +29,10 @@ import {
   formatArCount
 } from "./state.js";
 
+const TASBIH_CUSTOM_STAGES_MAX = typeof StateMod.TASBIH_CUSTOM_STAGES_MAX === "number"
+  ? StateMod.TASBIH_CUSTOM_STAGES_MAX
+  : 10;
+
 const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
   <div class="m-scrim" id="tasbihModalScrim"></div>
   <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
@@ -42,7 +47,7 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
       <div class="tasbih-preset-bar">
         <div class="tasbih-select-wrap" id="tasbihSelectWrap">
           <button type="button" class="tasbih-dropdown-trigger sl" id="tasbihPresetSelect" aria-haspopup="listbox" aria-expanded="false" aria-controls="tasbihPresetMenu">
-            <span class="tasbih-dropdown-label" id="tasbihPresetLabel">تسبيح الزهراء</span>
+            <span class="tasbih-dropdown-label" id="tasbihPresetLabel">الذكر الحر</span>
             ${ic("expand_more", "s18 tasbih-select-chev")}
           </button>
           <div class="tasbih-dropdown-menu" id="tasbihPresetMenu" role="listbox" aria-label="صيغ التسبيح" hidden></div>
@@ -65,14 +70,14 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
         </button>
       </div>
       <div class="tasbih-tap-wrap">
-        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الله أكبر</div>
+        <div class="tasbih-dhikr-label" id="tasbihDhikrLabel">الذكر الحر</div>
         <button type="button" class="tasbih-tap-btn" id="tasbihTapBtn" aria-label="عداد التسبيح">
           <svg class="tasbih-ring" viewBox="0 0 184 184" aria-hidden="true">
             <circle class="tasbih-ring-track" cx="92" cy="92" r="85"></circle>
             <circle class="tasbih-ring-fill" id="tasbihRingFill" cx="92" cy="92" r="85" stroke-dasharray="534.07" stroke-dashoffset="534.07"></circle>
           </svg>
           <span class="tasbih-count-main" id="tasbihCountMain">0</span>
-          <span class="tasbih-count-sub" id="tasbihCountSub">من 34</span>
+          <span class="tasbih-count-sub" id="tasbihCountSub">عدّ حر</span>
         </button>
         <div class="tasbih-total-line" id="tasbihTotalLine" hidden>المجموع الكلي: <bdi dir="ltr"></bdi></div>
       </div>
@@ -81,7 +86,7 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
           ${ic("undo", "s18")}
           <span>تراجع</span>
         </button>
-        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-expanded="false">
+        <button type="button" class="btn outlined sl" id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-expanded="false" disabled aria-disabled="true">
           ${ic("refresh", "s18")}
           <span>تصفير</span>
         </button>
@@ -122,9 +127,19 @@ const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="
         <label for="tasbihCustomLabelInput">اسم الذكر:</label>
         <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" autocomplete="off">
       </div>
-      <div class="tasbih-custom-target-group">
+      <div class="tasbih-custom-target-group" id="tasbihCustomTargetGroup">
         <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
         <input type="number" class="tasbih-custom-target-input" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح">
+      </div>
+      <div class="tasbih-custom-stages-wrap" id="tasbihCustomStagesWrap">
+        <div class="tasbih-custom-stages-head">
+          <span class="tasbih-custom-stages-title">أقسام الذكر (اختياري)</span>
+          <button type="button" class="btn tonal btn-sm sl tasbih-add-stage-btn" id="tasbihCustomAddStageBtn">
+            ${ic("add", "s16")}
+            <span>إضافة قسم</span>
+          </button>
+        </div>
+        <div class="tasbih-custom-stages-list" id="tasbihCustomStagesList" hidden></div>
       </div>
       <p class="tasbih-custom-error" id="tasbihCustomError" role="alert" hidden></p>
       <div class="tasbih-submodal-actions">
@@ -176,6 +191,22 @@ let tasbihResetTriggerEl = null;
 let tasbihCustomTriggerEl = null;
 let tasbihDeleteTriggerEl = null;
 let openTasbihDropdownPrefix = null;
+let tasbihAutoCloseOnComplete = false;
+let tasbihAutoCloseTimerId = null;
+
+function clearTasbihAutoClose() {
+  tasbihAutoCloseOnComplete = false;
+  if (tasbihAutoCloseTimerId !== null) {
+    clearTimeout(tasbihAutoCloseTimerId);
+    tasbihAutoCloseTimerId = null;
+  }
+}
+
+function hasActiveTasbihProgress(tasbih = state.tasbih) {
+  if (!tasbih) return false;
+  const info = getTasbihStageInfo(tasbih);
+  return info.totalCount > 0 || tasbih.stage > 0 || tasbih.count > 0 || Boolean(tasbih.completed);
+}
 
 function focusEl(el, opts) {
   if (el && typeof el.focus === "function") el.focus(opts);
@@ -327,6 +358,7 @@ function hideTasbihResetConfirm({ restoreFocus = false } = {}) {
 }
 
 function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
+  if (!hasActiveTasbihProgress(state.tasbih)) return false;
   closeTasbihDropdown();
   ensureTasbihSubModals();
   coreHooks.ensureOverlaysCss?.();
@@ -383,7 +415,8 @@ function setTasbihCustomFormError(msg = "", invalidEl = null) {
     errEl.textContent = msg;
     errEl.hidden = !msg;
   }
-  for (const el of [labelEl, targetEl]) {
+  const stageInputs = $$("#tasbihCustomStagesList input");
+  for (const el of [labelEl, targetEl, ...stageInputs]) {
     if (!el) continue;
     el.removeAttribute("aria-invalid");
     el.removeAttribute("aria-describedby");
@@ -397,9 +430,99 @@ function setTasbihCustomFormError(msg = "", invalidEl = null) {
   }
 }
 
+function syncTasbihCustomStagesVisibility() {
+  const listEl = $("#tasbihCustomStagesList");
+  const targetGroup = $("#tasbihCustomTargetGroup");
+  const addBtn = $("#tasbihCustomAddStageBtn");
+  const rows = listEl ? $$(".tasbih-stage-row", listEl) : [];
+  const hasStages = rows.length > 0;
+  if (listEl) listEl.hidden = !hasStages;
+  if (targetGroup) targetGroup.hidden = hasStages;
+  if (addBtn) addBtn.disabled = rows.length >= TASBIH_CUSTOM_STAGES_MAX;
+}
+
+function appendTasbihCustomStageRow(stage = { label: "", target: "" }, { focusInput = false } = {}) {
+  const listEl = $("#tasbihCustomStagesList");
+  if (!listEl || typeof document === "undefined" || typeof document.createElement !== "function") return null;
+  const existingRows = $$(".tasbih-stage-row", listEl);
+  if (existingRows.length >= TASBIH_CUSTOM_STAGES_MAX) return null;
+  const row = document.createElement("div");
+  row.className = "tasbih-stage-row";
+
+  const labelInput = document.createElement("input");
+  labelInput.type = "text";
+  labelInput.className = "tasbih-stage-label-input";
+  labelInput.maxLength = 60;
+  labelInput.placeholder = "نص القسم (مثلاً: الله أكبر)";
+  labelInput.autocomplete = "off";
+  labelInput.setAttribute("aria-label", "نص القسم");
+  labelInput.value = typeof stage?.label === "string" ? stage.label : "";
+  labelInput.oninput = () => setTasbihCustomFormError("");
+
+  const targetInput = document.createElement("input");
+  targetInput.type = "number";
+  targetInput.className = "tasbih-stage-target-input";
+  targetInput.min = "1";
+  targetInput.max = "10000";
+  targetInput.inputMode = "numeric";
+  targetInput.placeholder = "العدد";
+  targetInput.setAttribute("aria-label", "عدد القسم");
+  targetInput.value = stage?.target ? String(stage.target) : "";
+  targetInput.oninput = () => setTasbihCustomFormError("");
+
+  const removeBtn = document.createElement("button");
+  removeBtn.type = "button";
+  removeBtn.className = "icon-btn sl tasbih-stage-remove-btn";
+  removeBtn.setAttribute("aria-label", "حذف القسم");
+  removeBtn.title = "حذف القسم";
+  removeBtn.innerHTML = ic("close", "s16");
+  removeBtn.onclick = () => {
+    row.remove();
+    syncTasbihCustomStagesVisibility();
+    setTasbihCustomFormError("");
+    const remaining = $$(".tasbih-stage-label-input", listEl);
+    focusEl(remaining[remaining.length - 1] || $("#tasbihCustomAddStageBtn"));
+  };
+
+  row.appendChild(labelInput);
+  row.appendChild(targetInput);
+  row.appendChild(removeBtn);
+  listEl.appendChild(row);
+  syncTasbihCustomStagesVisibility();
+  if (focusInput) focusEl(labelInput);
+  return row;
+}
+
+function renderTasbihCustomStageRows(stages = []) {
+  const listEl = $("#tasbihCustomStagesList");
+  if (!listEl) return;
+  listEl.innerHTML = "";
+  if (Array.isArray(stages) && stages.length > 1) {
+    for (const s of stages.slice(0, TASBIH_CUSTOM_STAGES_MAX)) {
+      appendTasbihCustomStageRow(s);
+    }
+  }
+  syncTasbihCustomStagesVisibility();
+}
+
+function normalizeCustomPresetStagesInput(rawStages) {
+  if (!Array.isArray(rawStages) || rawStages.length === 0) return null;
+  const cleaned = [];
+  for (const s of rawStages) {
+    if (!s || typeof s !== "object") continue;
+    const sLabel = sanitizeTasbihCustomLabel(s.label);
+    const sTarget = parseOptionalTasbihTarget(Number(s.target));
+    if (!sLabel || !sTarget) continue;
+    cleaned.push({ label: sLabel, target: sTarget });
+    if (cleaned.length >= TASBIH_CUSTOM_STAGES_MAX) break;
+  }
+  return cleaned.length > 1 ? cleaned : null;
+}
+
 function closeTasbihCustomModal({ restoreFocus = true } = {}) {
   editingCustomPresetId = null;
   setTasbihCustomFormError("");
+  renderTasbihCustomStageRows([]);
   const target = tasbihCustomTriggerEl;
   tasbihCustomTriggerEl = null;
   closeTasbihSubModal("#tasbihCustomModalRoot", target, restoreFocus);
@@ -425,6 +548,7 @@ function openTasbihCustomModal({ editPresetId = null, triggerEl = null } = {}) {
   if (saveLabelEl) saveLabelEl.textContent = found ? "حفظ التعديل" : "حفظ الذكر";
   if (labelInput) labelInput.value = found ? found.label : "";
   if (targetInput) targetInput.value = found && found.target ? String(found.target) : "";
+  renderTasbihCustomStageRows(found && Array.isArray(found.stages) ? found.stages : []);
   setTasbihCustomFormError("");
 
   tasbihCustomTriggerEl = triggerEl || getActiveHtmlEl();
@@ -502,12 +626,15 @@ function restoreTasbihSnapshot(snapshot) {
   announceStatus("تمت استعادة عداد التسبيح");
 }
 
-function selectTasbihPreset(presetId, { forceReset = false } = {}) {
+function selectTasbihPreset(presetId, { forceReset = false, preserveAutoClose = false } = {}) {
   const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase({ includeActiveProgress: true });
   if (!isValidActiveTasbihPresetId(presetId, { customPresets })) return;
+  const samePreset = state.tasbih.presetId === presetId;
+  if (!preserveAutoClose && !samePreset) {
+    clearTasbihAutoClose();
+  }
   closeTasbihDropdown();
   hideTasbihResetConfirm();
-  const samePreset = state.tasbih.presetId === presetId;
   if (!samePreset || forceReset) {
     const nextEntry = forceReset
       ? { stage: 0, count: 0, completed: false }
@@ -557,7 +684,7 @@ function commitCustomPresetChange(toastMsg, announceMsg = toastMsg) {
   announceStatus(announceMsg);
 }
 
-function updateTasbihCustomPreset(presetId, { label, target } = {}) {
+function updateTasbihCustomPreset(presetId, { label, target, stages } = {}) {
   if (typeof presetId !== "string" || !presetId) return { ok: false, reason: "invalid_id" };
   const { customPresets } = getMergedTasbihStorageBase();
   const list = customPresets.slice();
@@ -568,16 +695,23 @@ function updateTasbihCustomPreset(presetId, { label, target } = {}) {
     toast("يرجى كتابة اسم الذكر قبل الحفظ", { variant: "warn" });
     return { ok: false, reason: "empty_label" };
   }
-  const parsedTarget = parseOptionalTasbihTarget(target !== undefined ? target : list[idx].target);
-  const updated = { id: presetId, label: cleanLabel, target: parsedTarget };
+  const cleanStages = stages !== undefined
+    ? normalizeCustomPresetStagesInput(stages)
+    : normalizeCustomPresetStagesInput(list[idx].stages);
+  const parsedTarget = cleanStages
+    ? null
+    : parseOptionalTasbihTarget(target !== undefined ? target : list[idx].target);
+  const updated = cleanStages
+    ? { id: presetId, label: cleanLabel, target: null, stages: cleanStages }
+    : { id: presetId, label: cleanLabel, target: parsedTarget };
   list[idx] = updated;
   state.tasbih.customPresets = list;
   const progressMap = ensureTasbihPresetProgressMap(state.tasbih);
   if (state.tasbih.presetId === presetId) {
-    if (parsedTarget && state.tasbih.count > parsedTarget) {
-      state.tasbih.count = parsedTarget;
-    }
-    state.tasbih.completed = Boolean(parsedTarget && state.tasbih.count >= parsedTarget);
+    const normalizedEntry = normalizeTasbihPresetEntry(state.tasbih, presetId, state.tasbih.customTarget, list);
+    state.tasbih.stage = normalizedEntry.stage;
+    state.tasbih.count = normalizedEntry.count;
+    state.tasbih.completed = normalizedEntry.completed;
     syncActivePresetProgressToMap(state.tasbih);
     markTasbihDirtyFields("counter");
   } else if (progressMap[presetId]) {
@@ -595,7 +729,7 @@ function beginEditTasbihCustomPreset(presetId, triggerEl = null) {
   return found ? openTasbihCustomModal({ editPresetId: found.id, triggerEl }) : false;
 }
 
-function saveTasbihCustomPreset({ label, target } = {}) {
+function saveTasbihCustomPreset({ label, target, stages } = {}) {
   const { latest, customPresets, presetProgress: baseProgress } = getMergedTasbihStorageBase({ includeActiveProgress: true });
   if (latest) {
     state.tasbih = {
@@ -617,12 +751,17 @@ function saveTasbihCustomPreset({ label, target } = {}) {
     toast(`وصلت للحد الأقصى للأذكار المحفوظة (${TASBIH_CUSTOM_PRESETS_MAX})`, { variant: "warn" });
     return { ok: false, reason: "limit_reached" };
   }
-  const parsedTarget = parseOptionalTasbihTarget(target !== undefined ? target : state.tasbih.customTarget);
+  const cleanStages = normalizeCustomPresetStagesInput(stages);
+  const parsedTarget = cleanStages
+    ? null
+    : parseOptionalTasbihTarget(target !== undefined ? target : state.tasbih.customTarget);
   let id = `custom:dhikr_${Date.now().toString(36)}`;
   while (list.some(p => p.id === id)) {
     id = `custom:dhikr_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`;
   }
-  const entry = { id, label: cleanLabel, target: parsedTarget };
+  const entry = cleanStages
+    ? { id, label: cleanLabel, target: null, stages: cleanStages }
+    : { id, label: cleanLabel, target: parsedTarget };
   list.push(entry);
   baseProgress[id] = { stage: 0, count: 0, completed: false };
   state.tasbih.customPresets = list;
@@ -707,6 +846,18 @@ function tapTasbih() {
   lazyHooks.updateTrackerHistoryDhikrInPlace?.({
     recomputeStreaks: prevDhikrTotal === 0 || event === "complete"
   });
+  if (event === "complete" && tasbihAutoCloseOnComplete) {
+    clearTasbihAutoClose();
+    toast(info.preset.completeMsg, { variant: "success" });
+    if (typeof window !== "undefined" && typeof setTimeout === "function") {
+      tasbihAutoCloseTimerId = setTimeout(() => {
+        tasbihAutoCloseTimerId = null;
+        closeTasbihModal();
+      }, 320);
+    } else {
+      closeTasbihModal();
+    }
+  }
   return { event, ...getTasbihStageInfo(state.tasbih) };
 }
 
@@ -758,29 +909,28 @@ function undoTasbih() {
 
 function resetTasbih() {
   hideTasbihResetConfirm({ restoreFocus: true });
-  const hadProgress = state.tasbih.stage > 0 || state.tasbih.count > 0 || state.tasbih.completed;
-  const prevSnapshot = hadProgress
-    ? {
-        presetId: state.tasbih.presetId,
-        stage: state.tasbih.stage,
-        count: state.tasbih.count,
-        completed: Boolean(state.tasbih.completed)
-      }
-    : null;
-  const latest = readTasbihStateFromStorage();
+  const hadProgress = hasActiveTasbihProgress(state.tasbih);
+  if (!hadProgress) return;
+  const prevSnapshot = {
+    presetId: state.tasbih.presetId,
+    stage: state.tasbih.stage,
+    count: state.tasbih.count,
+    completed: Boolean(state.tasbih.completed)
+  };
+  const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase();
   if (latest) {
     state.tasbih.haptic = latest.haptic;
-    state.tasbih.customTarget = latest.customTarget;
+    state.tasbih.customTarget = customTarget;
+    state.tasbih.customPresets = customPresets;
   }
+  state.tasbih.presetProgress = presetProgress;
   resetTasbihCounterAndPersist({ forceRebuild: true });
   announceStatus("تم تصفير عداد التسبيح");
-  if (prevSnapshot) {
-    toast("تم تصفير عداد التسبيح", {
-      variant: "info",
-      actionLabel: "تراجع",
-      onAction: () => restoreTasbihSnapshot(prevSnapshot)
-    });
-  }
+  toast("تم تصفير عداد التسبيح", {
+    variant: "info",
+    actionLabel: "تراجع",
+    onAction: () => restoreTasbihSnapshot(prevSnapshot)
+  });
 }
 
 const tasbihSurfaceRefsCache = new Map();
@@ -812,6 +962,7 @@ function getTasbihSurfaceRefs(prefix) {
     totalBdi: totalLine && typeof totalLine.querySelector === "function" ? totalLine.querySelector("bdi") : null,
     ringFill: id("RingFill"),
     undoBtn: id("UndoBtn"),
+    resetBtn: id("ResetBtn"),
     addCustomBtn: id("AddCustomBtn"),
     dailyTotalPill: id("DailyTotal"),
     dlgBody: prefix === "tasbih" ? $("#tasbihDlgBody") : null
@@ -838,6 +989,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     totalLine,
     ringFill,
     undoBtn,
+    resetBtn,
     dailyTotalPill,
     dlgBody
   } = refs;
@@ -899,7 +1051,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
 
   if (savedList) {
     const savedSig = customPresets.length > 0
-      ? `${preset.id}|${customPresets.map(p => `${p.id}:${p.label}:${p.target ?? ""}`).join(";")}`
+      ? `${preset.id}|${customPresets.map(p => `${p.id}:${p.label}:${p.target ?? ""}:${Array.isArray(p.stages) ? p.stages.map(s => `${s.label}=${s.target}`).join(",") : ""}`).join(";")}`
       : "";
     const needsClear = !customPresets.length && Boolean(savedList.dataset?.savedSig || !savedList.hidden);
     const needsRebuild = customPresets.length > 0 && (forceRebuild || savedList.dataset?.savedSig !== savedSig);
@@ -985,7 +1137,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     if (needsStagesRebuild) {
       stagesEl.innerHTML = preset.stages.map((s, idx) => {
         const { isDone, isActive, stageDoneCount } = getStageState(idx, s.target);
-        return `<div class="tasbih-stage-pill${isDone ? " done" : (isActive ? " active" : "")}"><span>${s.label}</span><span class="tasbih-stage-num">${stageDoneCount}/${s.target}</span></div>`;
+        return `<div class="tasbih-stage-pill${isDone ? " done" : (isActive ? " active" : "")}"><span>${escapeHtml(s.label)}</span><span class="tasbih-stage-num">${stageDoneCount}/${s.target}</span></div>`;
       }).join("");
       if (stagesEl.dataset) stagesEl.dataset.presetId = preset.id;
       refs.stageNumEls = Array.from(stagesEl.children || [], pill => (pill && pill.querySelector ? pill.querySelector(".tasbih-stage-num") : null));
@@ -1059,12 +1211,19 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     ringFill.setAttribute("stroke-dashoffset", String((circumference * (1 - ratio)).toFixed(2)));
   }
 
+  const shouldDisableProgressActions = totalCount === 0 && state.tasbih.stage === 0 && state.tasbih.count === 0 && !state.tasbih.completed;
   if (undoBtn) {
-    const shouldDisable = totalCount === 0 && !state.tasbih.completed;
-    if (shouldDisable && typeof document !== "undefined" && document.activeElement === undoBtn) {
+    if (shouldDisableProgressActions && typeof document !== "undefined" && document.activeElement === undoBtn) {
       focusEl(tapBtn, { preventScroll: true });
     }
-    undoBtn.disabled = shouldDisable;
+    undoBtn.disabled = shouldDisableProgressActions;
+  }
+  if (resetBtn) {
+    if (shouldDisableProgressActions && typeof document !== "undefined" && document.activeElement === resetBtn) {
+      focusEl(tapBtn, { preventScroll: true });
+    }
+    resetBtn.disabled = shouldDisableProgressActions;
+    resetBtn.setAttribute("aria-disabled", String(shouldDisableProgressActions));
   }
 
   if (prefix === "tasbih" && dlgBody) {
@@ -1087,14 +1246,21 @@ let tasbihTriggerEl = null;
 let cancelTasbihModalFocus = null;
 let tasbihFabBadgeDirty = false;
 
-function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
+function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplete = false, forceReset = false } = {}) {
   closeHeaderPopovers();
   dismissToast();
+  clearTasbihAutoClose();
+  tasbihAutoCloseOnComplete = Boolean(autoCloseOnComplete);
   ensureTasbihOverlay();
   coreHooks.ensureOverlaysCss?.();
   coreHooks.ensureTasbihCss?.();
-  if (typeof presetId === "string" && Object.hasOwn(TASBIH_PRESETS, presetId)) {
-    selectTasbihPreset(presetId, { forceReset: false });
+  if (typeof presetId === "string" && isValidActiveTasbihPresetId(presetId)) {
+    const existingProgress = state.tasbih.presetProgress?.[presetId];
+    const shouldResetCompleted = Boolean(autoCloseOnComplete && (
+      (state.tasbih.presetId === presetId && state.tasbih.completed) ||
+      Boolean(existingProgress && existingProgress.completed)
+    ));
+    selectTasbihPreset(presetId, { forceReset: Boolean(forceReset || shouldResetCompleted), preserveAutoClose: true });
   } else {
     renderTasbihUI();
   }
@@ -1121,6 +1287,7 @@ function openTasbihModal({ presetId = null, triggerEl = null } = {}) {
 }
 
 function closeTasbihModal() {
+  clearTasbihAutoClose();
   cancelTasbihModalFocus?.();
   cancelTasbihModalFocus = null;
   flushPendingTasbihPersistence();
@@ -1226,6 +1393,7 @@ function bindTasbihSubModalControls() {
   });
   bind("#tasbihCustomDlgCloseBtn", () => closeTasbihCustomModal({ restoreFocus: true }));
   bind("#tasbihCustomCancelBtn", () => closeTasbihCustomModal({ restoreFocus: true }));
+  bind("#tasbihCustomAddStageBtn", () => appendTasbihCustomStageRow({ label: "", target: "" }, { focusInput: true }));
 
   const clearErr = () => setTasbihCustomFormError("");
   const customLabelInput = $("#tasbihCustomLabelInput");
@@ -1247,16 +1415,45 @@ function bindTasbihSubModalControls() {
       if (!sanitizeTasbihCustomLabel(labelEl ? labelEl.value : "")) {
         return fail("يرجى كتابة اسم الذكر قبل الحفظ", labelEl);
       }
-      const rawTargetStr = targetEl ? String(targetEl.value || "").trim() : "";
+      const stageRows = $$("#tasbihCustomStagesList .tasbih-stage-row");
       let parsedTarget = null;
-      if (rawTargetStr !== "") {
-        const num = Number(rawTargetStr);
-        if (!/^\d+$/.test(rawTargetStr) || !Number.isInteger(num) || num < 1 || num > 10000) {
-          return fail("يرجى إدخال هدف صحيح بين 1 و 10000 أو ترك الحقل فارغاً للعدّ الحر", targetEl);
+      let parsedStages = null;
+      if (stageRows.length > 0) {
+        const collected = [];
+        for (const row of stageRows) {
+          const sLabelEl = $(".tasbih-stage-label-input", row);
+          const sTargetEl = $(".tasbih-stage-target-input", row);
+          const sLabel = sanitizeTasbihCustomLabel(sLabelEl ? sLabelEl.value : "");
+          if (!sLabel) {
+            return fail("يرجى كتابة نص كل قسم قبل الحفظ", sLabelEl);
+          }
+          const rawStageTarget = sTargetEl ? String(sTargetEl.value || "").trim() : "";
+          const stageNum = Number(rawStageTarget);
+          if (!/^\d+$/.test(rawStageTarget) || !Number.isInteger(stageNum) || stageNum < 1 || stageNum > 10000) {
+            return fail("يرجى إدخال عدد صحيح بين 1 و 10000 لكل قسم", sTargetEl);
+          }
+          collected.push({ label: sLabel, target: stageNum });
         }
-        parsedTarget = num;
+        if (collected.length === 1) {
+          parsedTarget = collected[0].target;
+        } else {
+          parsedStages = collected;
+        }
+      } else {
+        const rawTargetStr = targetEl ? String(targetEl.value || "").trim() : "";
+        if (rawTargetStr !== "") {
+          const num = Number(rawTargetStr);
+          if (!/^\d+$/.test(rawTargetStr) || !Number.isInteger(num) || num < 1 || num > 10000) {
+            return fail("يرجى إدخال هدف صحيح بين 1 و 10000 أو ترك الحقل فارغاً للعدّ الحر", targetEl);
+          }
+          parsedTarget = num;
+        }
       }
-      const payload = { label: labelEl ? labelEl.value : "", target: parsedTarget };
+      const payload = {
+        label: labelEl ? labelEl.value : "",
+        target: parsedTarget,
+        stages: parsedStages
+      };
       const res = editingCustomPresetId
         ? updateTasbihCustomPreset(editingCustomPresetId, payload)
         : saveTasbihCustomPreset(payload);

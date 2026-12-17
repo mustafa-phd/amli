@@ -56,6 +56,7 @@ import { validatePerfV244 } from "./check-perf-v244.mjs";
 import { validateWcagA11yV245 } from "./check-wcag-a11y-v245.mjs";
 import { validateAmlLayoutSepia } from "./check-aml-layout-sepia.mjs";
 import { validateV277Ux } from "./check-v277-ux.mjs";
+import { validateV280Ux } from "./check-v280-ux.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -113,7 +114,8 @@ const VALIDATORS = [
   { id: "perf-v244", fn: validatePerfV244 },
   { id: "wcag-a11y-v245", fn: validateWcagA11yV245 },
   { id: "aml-layout-sepia", fn: validateAmlLayoutSepia },
-  { id: "v277-ux", fn: validateV277Ux }
+  { id: "v277-ux", fn: validateV277Ux },
+  { id: "v280-ux", fn: validateV280Ux }
 ];
 
 function parseOnlyArg(argv) {
