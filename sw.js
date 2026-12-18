@@ -1,11 +1,11 @@
-const CACHE_NAME = 'mafatih-m3-v303';
+const CACHE_NAME = 'amli-v2';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
-const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1';
-const DETAIL_CACHE_NAME = 'mafatih-details-v27';
-const ALERT_SCHEDULE_CACHE = 'mafatih-alert-schedule-v1';
-const AUDIO_CACHE_NAME = 'mafatih-audio-v1';
+const STATIC_IMMUTABLE_CACHE = 'amli-static-v2';
+const DETAIL_CACHE_NAME = 'amli-details-v2';
+const ALERT_SCHEDULE_CACHE = 'amli-alerts-v2';
+const AUDIO_CACHE_NAME = 'amli-audio-v2';
 const openCachePromises = new Map();
 function getCache(name) {
   let p = openCachePromises.get(name);
@@ -31,14 +31,14 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=303',
-  './assets/js/m3-ripple.js?v=303',
-  './assets/js/skeleton-boot.js?v=303',
-  './assets/css/base.css?v=303',
-  './assets/css/skeleton.css?v=303',
-  './assets/css/m3-expressive.css?v=303',
-  './assets/css/times.css?v=303',
-  './assets/js/pages/times.js?v=303',
+  './assets/js/theme-boot.js?v=2',
+  './assets/js/m3-ripple.js?v=2',
+  './assets/js/skeleton-boot.js?v=2',
+  './assets/css/base.css?v=2',
+  './assets/css/skeleton.css?v=2',
+  './assets/css/m3-expressive.css?v=2',
+  './assets/css/times.css?v=2',
+  './assets/js/pages/times.js?v=2',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -60,12 +60,12 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=303',
-  './assets/js/m3-ripple.js?v=303',
-  './assets/js/skeleton-boot.js?v=303',
-  './assets/css/base.css?v=303',
-  './assets/css/skeleton.css?v=303',
-  './assets/css/m3-expressive.css?v=303',
+  './assets/js/theme-boot.js?v=2',
+  './assets/js/m3-ripple.js?v=2',
+  './assets/js/skeleton-boot.js?v=2',
+  './assets/css/base.css?v=2',
+  './assets/css/skeleton.css?v=2',
+  './assets/css/m3-expressive.css?v=2',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -178,7 +178,7 @@ async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const existingKeys = await caches.keys();
-    const isUpgrade = existingKeys.some(k => k.startsWith('mafatih-m3-v') && k !== CACHE_NAME);
+    const isUpgrade = existingKeys.some(k => (k.startsWith('amli-v') || k.startsWith('mafatih-m3-v')) && k !== CACHE_NAME);
     let urlsToPrecache = CORE_ASSETS;
     if (!isUpgrade) {
       let clientsList = [];
