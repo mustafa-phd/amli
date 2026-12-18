@@ -1,4 +1,4 @@
-/* skeleton.css: M3 shimmer skeletons, progressive stagger, smooth page transitions */
+/* skeleton.css v2 — M3 shimmer skeletons (same gradient/timing as the m3 reference), text placeholders, page transitions */
 :root{--sk-shine:color-mix(in srgb,var(--md-sys-color-surface-container-lowest,#fff) 75%,transparent);--sk-dur:1.5s}
 html[data-theme="dark"]{--sk-shine:color-mix(in srgb,var(--md-sys-color-on-surface,#fff) 10%,transparent)}
 .sk,.worship-boot-skel-head,.worship-boot-skel-card{position:relative;overflow:hidden;isolation:isolate}
@@ -24,3 +24,11 @@ html{scrollbar-gutter:stable}
 ::selection{background:var(--md-sys-color-primary-container);color:var(--md-sys-color-on-primary-container)}
 h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}
 button,a,summary,label,[role="button"]{touch-action:manipulation}
+
+/* ── v2 text skeletons: [data-sk] holds the exact box of the final text so nothing shifts ── */
+html [data-sk]{--sk-hi:var(--c-sc-highest,var(--md-sys-color-surface-container-highest,#dfe4e0));--sk-lo:var(--c-sc-low,var(--md-sys-color-surface-container-low,#eff5f1));display:inline-block;inline-size:var(--sk-w,6ch);max-inline-size:100%;color:transparent!important;-webkit-text-fill-color:transparent;text-shadow:none!important;border-radius:999px;user-select:none;pointer-events:none;background:linear-gradient(100deg,var(--sk-hi) 25%,var(--sk-lo),var(--sk-hi) 75%) 100% 0/300% 100%;animation:sk-shimmer 1.7s ease-in-out infinite}
+html div[data-sk]{display:block}
+@keyframes sk-shimmer{to{background-position:-50% 0}}
+.sk-w1{--sk-w:4ch}.sk-w2{--sk-w:7ch}.sk-w3{--sk-w:11ch}.sk-w4{--sk-w:16ch}
+@media (prefers-reduced-motion:reduce){html [data-sk]{animation:none;background:var(--sk-hi)}}
+@media (forced-colors:active){html [data-sk]{animation:none;background:GrayText;opacity:.35}}
