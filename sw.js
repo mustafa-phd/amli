@@ -227,6 +227,7 @@ self.addEventListener('fetch', e => {
   const url = new URL(reqUrl);
   if (url.origin !== SELF_ORIGIN) return;
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
+  if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) return; // v2 manages itself; never cache its pages as the v1 shell
 
   const offlineResponse = () => new Response('', { status: 503, statusText: 'Offline' });
   const isAudioPath = url.pathname.includes('/assets/audio/');
