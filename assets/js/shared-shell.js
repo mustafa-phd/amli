@@ -119,11 +119,25 @@ export function insertBeforeAnchorOrBody(html, anchorIds = []) {
   document.body.insertAdjacentHTML("beforeend", html);
 }
 
+const healedSprites = new WeakSet();
+function healSprite(svg, symbolsHtml) {
+  if (healedSprites.has(svg)) return svg;
+  healedSprites.add(svg);
+  try {
+    const t = document.createElement("template");
+    t.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg">${symbolsHtml}</svg>`;
+    for (const sym of t.content.querySelectorAll("symbol")) {
+      if (!svg.querySelector(`[id="${sym.id}"]`)) svg.appendChild(sym);
+    }
+  } catch {}
+  return svg;
+}
+
 function ensureSvgSprite() {
   if (typeof document === "undefined" || !document.body) return null;
   const existing = document.getElementById("sharedSvgSprite");
-  if (existing) return existing;
   const isAmlPage = document.body.dataset?.page === "aml";
+  if (existing) return healSprite(existing, isAmlPage ? AML_CORE_SVG_SYMBOLS : `${AML_CORE_SVG_SYMBOLS}\n${EXTRA_SVG_SYMBOLS}`);
   document.body.insertAdjacentHTML("afterbegin", isAmlPage ? AML_SVG_SPRITE_HTML : SVG_SPRITE_HTML);
   return document.getElementById("sharedSvgSprite");
 }

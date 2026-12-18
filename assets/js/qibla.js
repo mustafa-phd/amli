@@ -1,5 +1,6 @@
 // Lazy ES module: qibla
 import AstroEngine from "./astro-engine.js";
+import { estimateDeclination } from "./geomag.js";
 import {
   $,
   coreHooks,
@@ -179,6 +180,7 @@ const qiblaRuntime = {
   active: false,
   mode: "static",
   bearing: 0,
+  declination: 0,
   targetHeading: null,
   smoothedHeading: null,
   wasAligned: false,
@@ -440,7 +442,8 @@ function handleQiblaOrientationEvent(event, isAbsoluteStream) {
     clearTimeout(qiblaRuntime.sensorTimeoutId);
     qiblaRuntime.sensorTimeoutId = null;
   }
-  qiblaRuntime.targetHeading = heading;
+  // Phones report MAGNETIC heading; qibla bearing is relative to TRUE north.
+  qiblaRuntime.targetHeading = normalizeAngle(heading + (qiblaRuntime.declination || 0));
   if (qiblaRuntime.mode !== "live") {
     setQiblaSensorMode("live", calWarning, { warning: Boolean(calWarning) });
   } else if (calChanged) {
@@ -565,6 +568,7 @@ function refreshQiblaLocationUI() {
   const bearing = computeQiblaBearing(state.coords?.lat, state.coords?.lng);
   const cardinal = getArabicCardinalDirection(bearing);
   qiblaRuntime.bearing = bearing;
+  qiblaRuntime.declination = estimateDeclination(state.coords?.lat, state.coords?.lng) ?? 0;
 
   const degEl = $("#qiblaDegreeVal");
   const cardEl = $("#qiblaCardinalVal");
@@ -589,6 +593,7 @@ function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
   const cardinal = getArabicCardinalDirection(bearing);
   const degText = formatQiblaDegreeText(bearing);
   qiblaRuntime.bearing = bearing;
+  qiblaRuntime.declination = estimateDeclination(state.coords?.lat, state.coords?.lng) ?? 0;
   qiblaRuntime.wasAligned = false;
 
   $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";

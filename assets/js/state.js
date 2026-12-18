@@ -399,8 +399,8 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
 }
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
-const ADHAN_AUDIO_CACHE = "mafatih-audio-v1";
-const DETAIL_CACHE_NAME = "mafatih-details-v27";
+const ADHAN_AUDIO_CACHE = "amli-audio-v2";
+const DETAIL_CACHE_NAME = "amli-details-v2";
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const ADHAN_CLIPS = Object.freeze({
   adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./assets/audio/adhan-najaf.mp3" }),
