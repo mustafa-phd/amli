@@ -146,11 +146,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=2";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=2";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=2";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=2";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=2";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=3";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=3";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=3";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=3";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=3";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1007,6 +1007,7 @@ function getLocationPillText(loc = state.location) {
   if (!loc || loc.source === "default") {
     return `${loc?.cityAr || DEFAULT_LOCATION.cityAr} (افتراضي)`;
   }
+  if (loc.source === "ip") return `${loc.cityAr || "موقع تقريبي"} (تقريبي)`;
   return loc.cityAr || "موقع محفوظ";
 }
 
@@ -2015,7 +2016,8 @@ function bootPage(pageConfig = {}) {
     loadReaderPrefs();
     if (page !== "aml") loadHijriDate();
     const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
-    const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
+    const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null)
+      || (isBrowserOrigin && pageConfig?.parallelIpGeo && state.location?.source === "ip" ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null); // refine an old IP guess with GPS when already permitted
     const bootCtx = { catalogTask, ipGeoTask };
     loadWorshipHistory(); loadQadaLedger();
     pageConfig?.onBeforeRender?.(bootCtx);
@@ -2140,7 +2142,13 @@ function loadBackupModule() {
 function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", () => Promise.all([import("./hijri-modal.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)); }
 function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => Promise.all([import("./offline-details.js"), loadCatalogStoreModule()]).then(([mod]) => mod)); }
-function loadProvenancePopoverModule() { SS.ensureFullSvgSprite?.(); return _loadLazyModule("provenance-popover", () => import("./provenance-popover.js")); }
+// provenance-popover depends on helpers registered by deed-modal (getVerificationTier, renderVerificationBadgeHtml): load both together.
+function loadProvenancePopoverModule() {
+  SS.ensureFullSvgSprite?.();
+  ensureVerifyBadgeCss(); // styling only: never block the sources on a stylesheet
+  return _loadLazyModule("provenance-popover", () =>
+    Promise.all([import("./provenance-popover.js"), loadDeedModalModule()]).then(([mod]) => mod));
+}
 function loadImsakiyahModule() {
   return _loadLazyOverlayModule("imsakiyah-modal", () => Promise.all([import("./imsakiyah-modal.js"), import("./prayer-timing.js")]).then(([mod]) => mod));
 }
@@ -2258,7 +2266,7 @@ function openLocationModal(triggerEl, options = {}) {
 const openCalcSettingsModal = _lazyCall(loadLocationHubModule, "openCalcSettingsModal");
 const ensureCitiesLoaded = _lazyCall(loadLocationHubModule, "ensureCitiesLoaded");
 function autoDetectLocationByIpIfUnset(options = {}) {
-  if (!state.location || state.location.source !== "default" || state.onlineGeocodingEnabled === false) return Promise.resolve(null);
+  if (!state.location || (state.location.source !== "default" && state.location.source !== "ip") || state.onlineGeocodingEnabled === false) return Promise.resolve(null);
   return loadLocationIpModule().then(mod => mod.autoDetectLocationByIpIfUnset(options));
 }
 const cancelPendingNominatimSearch = _lh("cancelPendingNominatimSearch");

@@ -244,22 +244,54 @@ function isUnsetDefaultLocation() {
   return Boolean(state.location && state.location.source === "default" && !hasSavedLocationPreference());
 }
 
+// "default" and "ip" are only approximate: a real GPS fix (when the browser already granted it) replaces them.
+function isApproxLocation() {
+  return Boolean(state.location && (state.location.source === "default" || state.location.source === "ip"));
+}
+
+async function tryGrantedGpsLocation() {
+  try {
+    if (typeof navigator === "undefined" || !navigator.geolocation || !navigator.permissions?.query) return null;
+    const perm = await navigator.permissions.query({ name: "geolocation" });
+    if (perm.state !== "granted") return null; // never prompt at startup
+    const fix = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 }));
+    const lat = fix.coords.latitude, lng = fix.coords.longitude;
+    if (!isValidCoords(lat, lng)) return null;
+    const nearest = findNearestCity(lat, lng, getCitiesCatalog(null));
+    const named = Boolean(nearest && nearest.city && nearest.distanceKm <= 30);
+    const countryAr = named ? (nearest.city.countryAr || "") : "";
+    return {
+      lat, lng,
+      cityAr: named ? nearest.city.cityAr : formatCoordFallbackLabel(lat, lng),
+      countryAr,
+      tz: (named ? nearest.city.tz : "") || resolveTimezoneForCoords(lat, lng, countryAr),
+      source: "gps"
+    };
+  } catch {
+    return null;
+  }
+}
+
 function autoDetectLocationByIpIfUnset(options = {}) {
   if (ipGeoRuntime.inFlight) return ipGeoRuntime.inFlight;
-  if (!isUnsetDefaultLocation() || state.onlineGeocodingEnabled === false) return Promise.resolve(null);
+  if (!isApproxLocation() || state.onlineGeocodingEnabled === false) return Promise.resolve(null);
+  const wasDefault = isUnsetDefaultLocation();
+  const deferWorshipReflow = () => typeof options.shouldDeferWorshipReflow === "function"
+    ? Boolean(options.shouldDeferWorshipReflow())
+    : Boolean(options.deferWorshipReflow);
 
-  const task = detectLocationByIp(options).then(ipLoc => {
-    ipGeoRuntime.inFlight = null;
+  const task = (async () => {
+    const gps = await tryGrantedGpsLocation();
+    if (gps && isApproxLocation()) {
+      applyLocationUpdate(gps, { announce: false, deferWorshipReflow: deferWorshipReflow() });
+      return state.location;
+    }
+    if (!wasDefault) return null; // an earlier IP guess is kept; only an unset default gets a new IP lookup
+    const ipLoc = await detectLocationByIp(options);
     if (!ipLoc || !isUnsetDefaultLocation()) return null;
-    const deferWorshipReflow = typeof options.shouldDeferWorshipReflow === "function"
-      ? Boolean(options.shouldDeferWorshipReflow())
-      : Boolean(options.deferWorshipReflow);
-    applyLocationUpdate(ipLoc, { announce: false, deferWorshipReflow });
+    applyLocationUpdate(ipLoc, { announce: false, deferWorshipReflow: deferWorshipReflow() });
     return state.location;
-  }).catch(() => {
-    ipGeoRuntime.inFlight = null;
-    return null;
-  });
+  })().catch(() => null).finally(() => { ipGeoRuntime.inFlight = null; });
   ipGeoRuntime.inFlight = task;
   return task;
 }

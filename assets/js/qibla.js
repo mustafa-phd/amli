@@ -181,6 +181,7 @@ const qiblaRuntime = {
   mode: "static",
   bearing: 0,
   declination: 0,
+  position: null,
   targetHeading: null,
   smoothedHeading: null,
   wasAligned: false,
@@ -564,11 +565,46 @@ function requestIosQiblaPermission() {
   }
 }
 
+/* ── Position used by the compass ───────────────────────────────────────────────
+ * The saved location can come from IP geolocation (often hundreds of km off in Iraq, which moves the
+ * qibla by ~12°: Baghdad 199.8° vs Al-Amarah 213.9°). The compass therefore prefers a fresh GPS fix and
+ * always shows which position it used. The saved location is never modified from here. */
+const APPROX_SOURCES = new Set(["ip", "default"]);
+
+function currentQiblaPosition() {
+  if (qiblaRuntime.position) return qiblaRuntime.position;
+  const approx = APPROX_SOURCES.has(state.location?.source);
+  return { lat: state.coords?.lat, lng: state.coords?.lng, kind: approx ? "approx" : "saved", name: coreHooks.getLocationPillText?.(state.location) || "" };
+}
+
+function describeQiblaPosition(pos) {
+  if (pos.kind === "gps") {
+    const acc = Number(pos.accuracyM);
+    const accText = !Number.isFinite(acc) ? "" : acc < 1000 ? ` ±${Math.max(5, Math.round(acc / 5) * 5)} م` : ` ±${(acc / 1000).toFixed(1)} كم`;
+    return { text: `موقعك الحالي (GPS)${accText}`, cls: "is-live" };
+  }
+  if (pos.kind === "approx") return { text: "موقع تقريبي — فعّل الموقع لدقة أعلى", cls: "is-warning" };
+  return { text: pos.name ? `الموقع: ${pos.name}` : "الموقع المحفوظ", cls: "" };
+}
+
+function acquireGpsForQibla() {
+  if (!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(fix => {
+    if (!document.getElementById("qiblaDialogShell")) return; // dialog closed meanwhile
+    const lat = fix.coords.latitude, lng = fix.coords.longitude;
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+    qiblaRuntime.position = { lat, lng, kind: "gps", accuracyM: fix.coords.accuracy };
+    refreshQiblaLocationUI();
+  }, () => { /* denied/unavailable: keep the saved location and its label */ },
+  { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
+}
+
 function refreshQiblaLocationUI() {
-  const bearing = computeQiblaBearing(state.coords?.lat, state.coords?.lng);
+  const pos = currentQiblaPosition();
+  const bearing = computeQiblaBearing(pos.lat, pos.lng);
   const cardinal = getArabicCardinalDirection(bearing);
   qiblaRuntime.bearing = bearing;
-  qiblaRuntime.declination = estimateDeclination(state.coords?.lat, state.coords?.lng) ?? 0;
+  qiblaRuntime.declination = estimateDeclination(pos.lat, pos.lng) ?? 0;
 
   const degEl = $("#qiblaDegreeVal");
   const cardEl = $("#qiblaCardinalVal");
@@ -579,6 +615,13 @@ function refreshQiblaLocationUI() {
     degEl.dataset.bearingExact = bearing.toFixed(2);
   }
   if (cardEl) cardEl.textContent = cardinal;
+  const locPill = $("#qiblaLocPill");
+  if (locPill) {
+    const d = describeQiblaPosition(pos);
+    locPill.textContent = d.text;
+    locPill.className = `qibla-align-pill qibla-loc-pill ${d.cls}`.trim();
+    locPill.dataset.kind = pos.kind;
+  }
   if (svgEl) {
     svgEl.setAttribute("aria-label", `بوصلة اتجاه القبلة بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}`);
   }
@@ -589,11 +632,13 @@ function refreshQiblaLocationUI() {
 function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
   coreHooks.resetSharedModalState("qiblaDialogOpen");
 
-  const bearing = computeQiblaBearing(state.coords?.lat, state.coords?.lng);
+  qiblaRuntime.position = null;
+  const startPos = currentQiblaPosition();
+  const bearing = computeQiblaBearing(startPos.lat, startPos.lng);
   const cardinal = getArabicCardinalDirection(bearing);
   const degText = formatQiblaDegreeText(bearing);
   qiblaRuntime.bearing = bearing;
-  qiblaRuntime.declination = estimateDeclination(state.coords?.lat, state.coords?.lng) ?? 0;
+  qiblaRuntime.declination = estimateDeclination(startPos.lat, startPos.lng) ?? 0;
   qiblaRuntime.wasAligned = false;
 
   $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";
@@ -645,6 +690,7 @@ ${buildQiblaDialTicksSvg()}
 </div>
 <div class="qibla-status-row">
 <span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite">اتجاه ثابت بالنسبة للشمال</span>
+<span class="qibla-align-pill qibla-loc-pill" id="qiblaLocPill" role="status" aria-live="polite"></span>
 </div>
 </div>
 <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
@@ -655,6 +701,7 @@ ${buildQiblaDialTicksSvg()}
 
   coreHooks.showModal(triggerEl);
   startQiblaSensor(permissionPromise);
+  acquireGpsForQibla();
 }
 
 const qiblaBtn = $("#qiblaBtn");

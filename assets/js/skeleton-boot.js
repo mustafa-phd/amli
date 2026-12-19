@@ -1,27 +1,94 @@
-/* skeleton-boot.js v2
- * 1) [data-sk]        text placeholder (shimmer) that disappears the instant real text is written.
- *    [data-sk-cache]  also restores the last known value from localStorage before first paint (no flash, no shift).
- * 2) list hosts       get a shimmer block until their first child is rendered.
- * Safety net: every skeleton is released after 4s, so nothing can shimmer forever. */
+/* skeleton-boot.js v2.1 — instant paint
+ * 1) [data-sk]           shimmer placeholder for text the page script writes later (zero layout shift).
+ *      data-sk-cache     restore the last value saved in localStorage before first paint
+ *      data-sk-cache="N" ...only if it is younger than N minutes
+ *      data-sk-cd        countdown "HH:MM:SS" / "MM:SS": restored minus the time elapsed since it was saved
+ *      data-sk-group="g" members of a group are restored together, and only while the group's countdown is still running
+ * 2) [data-snap="name"]  container snapshot: saved on pagehide, restored before first paint when the signature of the
+ *                        localStorage keys in data-snap-keys (+ today's date + asset version) is unchanged and the snapshot
+ *                        is younger than data-snap-ttl minutes. Page scripts replace the restored markup on their first render.
+ * 3) list hosts          shimmer block until their first child exists.
+ * Every skeleton is released after 4 s at most, so nothing can shimmer forever. */
 (() => {
-  const KEY = "amli_sk_v2", TIMEOUT = 4000;
+  const TIMEOUT = 4000, TEXT_KEY = "amli_sk_v2", SNAP_KEY = "amli_snap_v2:";
+  let ver = "0";
+  try { ver = new URL(document.currentScript.src).searchParams.get("v") || "0"; } catch {}
+  const now = Date.now();
+  const store = {
+    get: k => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }
+  };
   let cache = {};
-  try { cache = JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch {}
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(cache)); } catch {} };
+  try { cache = JSON.parse(store.get(TEXT_KEY) || "{}") || {}; } catch {}
+
   const hasText = el => /[^\s\u00a0\u200b]/.test(el.textContent || "");
   const release = el => { el.removeAttribute("data-sk"); el.removeAttribute("aria-hidden"); };
+  const pad = n => String(n).padStart(2, "0");
+  const entry = id => { const e = cache[id]; return e && typeof e === "object" ? e : typeof e === "string" ? { v: e, t: 0 } : null; };
+  const secondsOf = v => { const p = String(v || "").split(":"); if (p.length < 2 || p.length > 3 || p.some(x => !/^\d{1,3}$/.test(x))) return null; return p.length === 3 ? +p[0] * 3600 + +p[1] * 60 + +p[2] : +p[0] * 60 + +p[1]; };
+  const clockOf = (sec, parts) => parts === 3 ? `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec % 3600 / 60))}:${pad(sec % 60)}` : `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`;
 
-  for (const el of document.querySelectorAll("[data-sk]")) {
-    const id = el.id, keep = el.hasAttribute("data-sk-cache") && id;
-    if (keep && typeof cache[id] === "string" && cache[id]) { el.textContent = cache[id]; release(el); }
+  /* ---- 1) text placeholders ---- */
+  const els = [...document.querySelectorAll("[data-sk]")];
+  const candidate = el => {
+    const e = entry(el.id);
+    if (!e || !e.v) return null;
+    if (el.hasAttribute("data-sk-cd")) {
+      const left = secondsOf(e.v);
+      if (left === null || !e.t) return null;
+      const rem = left - Math.round((now - e.t) / 1000);
+      return rem >= 0 ? clockOf(rem, e.v.split(":").length) : null;
+    }
+    const ttl = parseFloat(el.getAttribute("data-sk-cache"));
+    return Number.isFinite(ttl) && ttl > 0 && now - e.t > ttl * 60000 ? null : e.v;
+  };
+  const wanted = new Map(els.map(el => [el, el.hasAttribute("data-sk-cache") || el.hasAttribute("data-sk-cd") ? candidate(el) : null]));
+  const groups = {};
+  for (const el of els) { const g = el.getAttribute("data-sk-group"); if (g) (groups[g] ||= []).push(el); }
+  for (const members of Object.values(groups)) if (members.some(el => wanted.get(el) === null)) members.forEach(el => wanted.set(el, null));
+  for (const el of els) { const v = wanted.get(el); if (v) { el.textContent = v; release(el); } }
+
+  let dirty = false, timer = 0;
+  const flushText = () => { if (dirty) { dirty = false; store.set(TEXT_KEY, JSON.stringify(cache)); } };
+  const saveSoon = () => { dirty = true; if (!timer) timer = setTimeout(() => { timer = 0; flushText(); }, 1500); };
+  for (const el of els) {
+    const id = el.id, keep = id && (el.hasAttribute("data-sk-cache") || el.hasAttribute("data-sk-cd"));
     new MutationObserver(() => {
       if (!hasText(el)) return;
       if (el.hasAttribute("data-sk")) release(el);
-      if (keep) { const v = el.textContent.trim(); if (cache[id] !== v) { cache[id] = v; save(); } }
+      if (keep) { const v = el.textContent.trim(), e = entry(id); if (!e || e.v !== v || el.hasAttribute("data-sk-cd")) { cache[id] = { v, t: Date.now() }; saveSoon(); } }
     }).observe(el, { childList: true, characterData: true, subtree: true });
     if (el.hasAttribute("data-sk")) setTimeout(() => release(el), TIMEOUT);
   }
 
+  /* ---- 2) container snapshots ---- */
+  const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
+  const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
+  const signature = el => { let s = `${ver}|${today()}`; for (const k of (el.getAttribute("data-snap-keys") || "").split(",")) if (k) s += "|" + (store.get(k) || ""); return hash(s); };
+  const snaps = [...document.querySelectorAll("[data-snap]")];
+  const isPlaceholder = el => el.childElementCount === 0 || el.dataset.bootSkeleton === "1";
+  for (const el of snaps) {
+    let rec = null;
+    try { rec = JSON.parse(store.get(SNAP_KEY + el.getAttribute("data-snap")) || "null"); } catch {}
+    const ttl = (parseFloat(el.getAttribute("data-snap-ttl")) || 15) * 60000;
+    if (rec && typeof rec.h === "string" && rec.s === signature(el) && now - rec.t < ttl && isPlaceholder(el)) {
+      el.innerHTML = rec.h;
+      el.setAttribute("data-snap-restored", "1");
+      el.removeAttribute("aria-busy");
+    }
+  }
+  const saveSnaps = () => {
+    for (const el of snaps) {
+      if (isPlaceholder(el) || el.hasAttribute("aria-busy") || el.querySelector(".worship-boot-skeleton, .sk-host")) continue;
+      const h = el.innerHTML;
+      if (h.length > 400000) continue;
+      store.set(SNAP_KEY + el.getAttribute("data-snap"), JSON.stringify({ h, t: Date.now(), s: signature(el) }));
+    }
+  };
+  addEventListener("pagehide", () => { saveSnaps(); flushText(); });
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { saveSnaps(); flushText(); } });
+
+  /* ---- 3) list hosts ---- */
   for (const id of ["globalSearchGrid", "libraryCollectionGrid", "trackerSummaryGrid", "trackerHistoryGrid", "trackerObligatoryGrid", "readerCollectionList"]) {
     const el = document.getElementById(id);
     if (!el || el.childElementCount) continue;

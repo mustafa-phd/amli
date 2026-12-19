@@ -1,3 +1,4 @@
+if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 (() => {
   const r = typeof document !== "undefined" && document.documentElement;
   if (!r) return;
