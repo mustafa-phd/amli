@@ -1,4 +1,5 @@
-const CACHE_NAME = 'amli-v2';
+if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+const CACHE_NAME = 'amli-v3';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -31,14 +32,14 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=2',
-  './assets/js/m3-ripple.js?v=2',
-  './assets/js/skeleton-boot.js?v=2',
-  './assets/css/base.css?v=2',
-  './assets/css/skeleton.css?v=2',
-  './assets/css/m3-expressive.css?v=2',
-  './assets/css/times.css?v=2',
-  './assets/js/pages/times.js?v=2',
+  './assets/js/theme-boot.js?v=3',
+  './assets/js/m3-ripple.js?v=3',
+  './assets/js/skeleton-boot.js?v=3',
+  './assets/css/base.css?v=3',
+  './assets/css/skeleton.css?v=3',
+  './assets/css/m3-expressive.css?v=3',
+  './assets/css/times.css?v=3',
+  './assets/js/pages/times.js?v=3',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -60,12 +61,12 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=2',
-  './assets/js/m3-ripple.js?v=2',
-  './assets/js/skeleton-boot.js?v=2',
-  './assets/css/base.css?v=2',
-  './assets/css/skeleton.css?v=2',
-  './assets/css/m3-expressive.css?v=2',
+  './assets/js/theme-boot.js?v=3',
+  './assets/js/m3-ripple.js?v=3',
+  './assets/js/skeleton-boot.js?v=3',
+  './assets/css/base.css?v=3',
+  './assets/css/skeleton.css?v=3',
+  './assets/css/m3-expressive.css?v=3',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -366,20 +367,38 @@ self.addEventListener('fetch', e => {
 
   const navCachePromise = getCache(CACHE_NAME);
 
+  // A fresh page whose asset version differs from this worker's is never mixed into this cache:
+  // the new worker is fetched instead and takes over with a complete, consistent precache.
+  const cacheNavigationIfSameVersion = async (res, cachePromise, key) => {
+    if (!res || !res.ok) return res;
+    try {
+      const html = await res.clone().text();
+      const m = html.match(/\?v=([0-9A-Za-z._-]+)/);
+      if (m && CACHE_VERSION && m[1] !== String(CACHE_VERSION)) {
+        try { await self.registration.update(); } catch {}
+        return res;
+      }
+    } catch {}
+    return cacheResponseIfOk(res, cachePromise, key);
+  };
+
   if (isNavDoc) {
+    // Stale-while-revalidate: the cached page is shown instantly, the network refreshes it in the background.
     const navNetworkPromise = Promise.resolve(e.preloadResponse)
       .then(preloaded => preloaded || fetch(e.request, { cache: 'no-cache' }))
       .catch(() => fetch(e.request, { cache: 'no-cache' }))
-      .then(res => cacheResponseIfOk(res, navCachePromise, cacheKey));
+      .then(res => cacheNavigationIfSameVersion(res, navCachePromise, cacheKey));
+    const offlineFallback = () => navCachePromise
+      .then(cache => cache.match('./index.html'))
+      .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()));
     e.respondWith(
-      navNetworkPromise.catch(() =>
-        navCachePromise.then(cache =>
-          cache.match(cacheKey)
-            .then(fallback => fallback || (cacheKey !== './index.html' ? cache.match('./index.html') : null))
-            .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()))
-        )
-      )
+      navCachePromise
+        .then(cache => cache.match(cacheKey))
+        .then(cached => (cached ? (cached.redirected ? sanitizeResponse(cached) : cached) : navNetworkPromise))
+        .catch(() => navNetworkPromise.catch(offlineFallback))
+        .then(res => res || offlineFallback())
     );
+    e.waitUntil(navNetworkPromise.catch(() => {}));
     return;
   }
 

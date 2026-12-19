@@ -13,14 +13,14 @@
 <meta property="og:description" content="أوقات الصلاة والعد التنازلي وأعمال اليوم مع القبلة والتنبيهات، ويعمل دون اتصال بعد التحميل.">
 <title>مفاتيح الجنان — أوقات</title>
 <meta name="theme-color" content="#F5FBF8" id="themeMeta">
-<link rel="stylesheet" href="./assets/css/base.css?v=2">
-<link rel="stylesheet" href="./assets/css/times.css?v=2">
-<link rel="stylesheet" href="./assets/css/skeleton.css?v=2">
-<link rel="stylesheet" href="./assets/css/m3-expressive.css?v=2">
-<script src="./assets/js/theme-boot.js?v=2"></script>
-<script src="./assets/js/m3-ripple.js?v=2" defer></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=3">
+<link rel="stylesheet" href="./assets/css/times.css?v=3">
+<link rel="stylesheet" href="./assets/css/skeleton.css?v=3">
+<link rel="stylesheet" href="./assets/css/m3-expressive.css?v=3">
+<script src="./assets/js/theme-boot.js?v=3"></script>
+<script src="./assets/js/m3-ripple.js?v=3" defer></script>
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="./assets/js/pages/times.js?v=2" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/pages/times.js?v=3" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/state.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/core-app.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/shared-shell.js" fetchpriority="low">
@@ -107,7 +107,7 @@
   <div class="bar-start">
     <div class="hijri-bar" title="التاريخ الهجري">
       <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot">
-        <span id="hijriDateLabel" class="sk-w3" data-sk aria-hidden="true">&nbsp;</span>
+        <span id="hijriDateLabel" class="sk-w3" data-sk data-sk-cache="30" aria-hidden="true">&nbsp;</span>
         <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
         <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
       </button>
@@ -166,14 +166,14 @@
         </div>
         <button type="button" class="hc-top sl" id="bigClockCard">
           <div>
-            <div class="hc-label"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel" class="sk-w3" data-sk aria-hidden="true">&nbsp;</span></div>
-            <div class="hc-name sk-w4" id="bigClockName" data-sk aria-hidden="true">&nbsp;</div>
+            <div class="hc-label"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel" class="sk-w3" data-sk data-sk-cache="30" data-sk-group="big" aria-hidden="true">&nbsp;</span></div>
+            <div class="hc-name sk-w4" id="bigClockName" data-sk data-sk-cache="30" data-sk-group="big" aria-hidden="true">&nbsp;</div>
           </div>
-          <div class="hc-cd sk-w3" id="bigClockCd" data-sk aria-hidden="true">&nbsp;</div>
+          <div class="hc-cd sk-w3" id="bigClockCd" data-sk data-sk-cd data-sk-group="big" aria-hidden="true">&nbsp;</div>
         </button>
         <button type="button" class="mini-clock sl" id="miniClockBtn">
-          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText" class="sk-w4" data-sk aria-hidden="true">&nbsp;</span></span>
-          <span class="mc-cd sk-w2" id="miniClockCd" data-sk aria-hidden="true">&nbsp;</span>
+          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText" class="sk-w4" data-sk data-sk-cache="30" data-sk-group="mini" aria-hidden="true">&nbsp;</span></span>
+          <span class="mc-cd sk-w2" id="miniClockCd" data-sk data-sk-cd data-sk-group="mini" aria-hidden="true">&nbsp;</span>
         </button>
       </div>
     </div>
@@ -196,7 +196,7 @@
           </div>
         </div>
       </div>
-      <div id="worshipSections" data-boot-skeleton="1"><div class="worship-boot-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل أوقات الصلاة وأعمال اليوم"><div class="worship-boot-skel-head" aria-hidden="true"></div><div class="worship-boot-skel-card is-tall" aria-hidden="true"></div><div class="worship-boot-skel-head" aria-hidden="true"></div><div class="worship-boot-skel-card" aria-hidden="true"></div><div class="worship-boot-skel-card" aria-hidden="true"></div><div class="worship-boot-skel-card" aria-hidden="true"></div></div></div>
+      <div id="worshipSections" data-boot-skeleton="1" data-snap="worship" data-snap-ttl="20" data-snap-keys="mafatih_location,mafatih_location_settings,mafatih_calc_settings,mafatih_shuruq,mafatih_asr_fadila,mafatih_isha_opt,mafatih_hijri_offset,mafatih_worship_history,mafatih_progress_v1,mafatih_timer_filters_v1,mafatih_excused_pause_active,mafatih_qada_ledger"><div class="worship-boot-skeleton" role="status" aria-busy="true" aria-label="جارٍ تحميل أوقات الصلاة وأعمال اليوم"><div class="worship-boot-skel-head" aria-hidden="true"></div><div class="worship-boot-skel-card is-tall" aria-hidden="true"></div><div class="worship-boot-skel-head" aria-hidden="true"></div><div class="worship-boot-skel-card" aria-hidden="true"></div><div class="worship-boot-skel-card" aria-hidden="true"></div><div class="worship-boot-skel-card" aria-hidden="true"></div></div></div>
     </section>
   </div>
 </main>
@@ -237,7 +237,7 @@
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-<script src="./assets/js/skeleton-boot.js?v=2"></script>
-<script type="module" src="./assets/js/pages/times.js?v=2"></script>
+<script src="./assets/js/skeleton-boot.js?v=3"></script>
+<script type="module" src="./assets/js/pages/times.js?v=3"></script>
 </body>
 </html>
