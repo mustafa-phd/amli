@@ -23,6 +23,7 @@ import * as CoreAppMod from "../core-app.js";
 import {
   bootPage,
   toast,
+  fmtTime,
   fmtTimeWithSeconds,
   fmtCountdown,
   escapeHtml,
@@ -65,13 +66,10 @@ const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
   147: "ramadan_tasbihat10",
   184: "dhulhijjah_tahlil10",
   188: "arafah_tasbihat",
-  197: "safar_dua10",
   413: "zahra",
   415: "takbirat3",
   422: "tawhid12",
-  427: "qadr76",
   429: "basmala_hawqala7",
-  436: "shukr100",
   467: "istighfar400"
 });
 function getDedicatedTasbihPresetId(item) {
@@ -538,7 +536,7 @@ function handleTimerFilterToggle(key) {
   const now = new Date();
   updateHeroClock(now, getCoreStations());
   renderWorshipSections(now, state.stations);
-  rescheduleAlertsIfChanged(enabledAlert || disabledAlert);
+  rescheduleAlertsIfChanged(enabledAlert || disabledAlert || key === "fastObligatory" || key === "fastRecommended");
 }
 
 function updateHeroClock(now, stations) {
@@ -667,6 +665,9 @@ function formatDeedDrawerMeta(deed) {
   const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
   if (label) parts.push(normalizeUiDigits(label));
   else if (deed.isWeekly) parts.push("عمل أسبوعي");
+  // أعمال ساعات النهار: يظهر وقت كل ساعة بجانب عملها
+  const anchor = deed.scheduleAnchor || (deed.rawItem && deed.rawItem.schedule_anchor);
+  if (anchor === "day_hour" && deed.time && deed.endTime) parts.push(`${fmtTime(deed.time)} – ${fmtTime(deed.endTime)}`);
   return parts.join(" • ");
 }
 
@@ -1667,7 +1668,7 @@ function renderWorshipSections(now, stations) {
 
   const groups = [
     { title: "النشطة الآن", icon: "play_circle", items: activeNow, mode: "active" },
-    { title: "الأوقات القادمة", icon: "upcoming", items: upcoming, mode: "upcoming" },
+    { title: "الأعمال القادمة", icon: "upcoming", items: upcoming, mode: "upcoming" },
     { title: "المنتهية اليوم", icon: "history", items: endedFixed, mode: "ended" }
   ];
 
@@ -2046,7 +2047,7 @@ function syncWorshipOptionsState() {
 
 function syncWorshipToggleSummary() {
   const f = state.timerFilters || {};
-  const filterCount = 1 + (f.nightPrayer ? 1 : 0) + (f.nawafil ? 1 : 0) + (f.taqibat ? 1 : 0) + (f.adhkar ? 1 : 0);
+  const filterCount = 1 + (f.nightPrayer ? 1 : 0) + (f.nawafil ? 1 : 0) + (f.taqibat ? 1 : 0) + (f.adhkar ? 1 : 0) + (f.fastObligatory ? 1 : 0) + (f.fastRecommended ? 1 : 0);
   const toggleCount = WORSHIP_TOGGLES.reduce((acc, { stateKey }) => acc + (state[stateKey] ? 1 : 0), 0);
   const activeCount = filterCount + toggleCount;
   const btnBadge = worshipFilterBtnBadgeEl
