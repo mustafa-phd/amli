@@ -3578,28 +3578,16 @@
     "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
   },
   "405": {
-    "recurrence": "daily",
-    "start_anchor": "fajr",
-    "end_anchor": "sunset",
-    "start_offset_mins": 0,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • طوال اليوم"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "406": {
-    "recurrence": "daily",
-    "start_anchor": "fajr",
-    "end_anchor": "sunset",
-    "start_offset_mins": 0,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • طوال اليوم"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "407": {
-    "recurrence": "daily",
-    "start_anchor": "fajr",
-    "end_anchor": "sunset",
-    "start_offset_mins": 0,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • طوال اليوم"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "408": {
     "recurrence": "daily",
@@ -4355,23 +4343,8 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "480": {
-    "recurrence": "weekly",
-    "weekdays": [
-      0,
-      1,
-      2,
-      3,
-      4,
-      5,
-      6
-    ],
-    "phase": "day",
-    "is_eve": false,
-    "start_anchor": "sunrise",
-    "end_anchor": "sunset",
-    "start_offset_mins": 15,
-    "end_offset_mins": 0,
-    "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "481": {
     "recurrence": "anytime",
@@ -4496,23 +4469,8 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "505": {
-    "recurrence": "weekly",
-    "weekdays": [
-      0,
-      1,
-      2,
-      3,
-      4,
-      5,
-      6
-    ],
-    "phase": "day",
-    "is_eve": false,
-    "start_anchor": "sunrise",
-    "end_anchor": "sunset",
-    "start_offset_mins": 15,
-    "end_offset_mins": 0,
-    "label_ar": "أسبوعي • لكل يوم من أيام الأسبوع السبعة (من طلوع الشمس حتى الغروب)"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "506": {
     "recurrence": "anytime",
