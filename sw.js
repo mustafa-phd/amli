@@ -1,5 +1,5 @@
 if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
-const CACHE_NAME = 'amli-v3';
+const CACHE_NAME = 'amli-v4';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -22,24 +22,26 @@ function getCache(name) {
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
+// عند استيقاظ المتصفح للـ Service Worker متأخراً (المزامنة الدورية) تُعرض التنبيهات الفائتة خلال هذه المدة بدل إسقاطها
+const BACKGROUND_LATE_ALERT_MS = 45 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const PRECACHE_CONCURRENCY = 4;
 const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
-const EXCUSED_MUTE_STATION_IDS = new Set([...OBLIGATORY_ADHAN_STATION_IDS, 'imsak']);
+const EXCUSED_MUTE_STATION_IDS = new Set([...OBLIGATORY_ADHAN_STATION_IDS, 'imsak', 'iftar']);
 const CORE_ASSETS = [
   './index.html',
   './aml.html',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=3',
-  './assets/js/m3-ripple.js?v=3',
-  './assets/js/skeleton-boot.js?v=3',
-  './assets/css/base.css?v=3',
-  './assets/css/skeleton.css?v=3',
-  './assets/css/m3-expressive.css?v=3',
-  './assets/css/times.css?v=3',
-  './assets/js/pages/times.js?v=3',
+  './assets/js/theme-boot.js?v=4',
+  './assets/js/m3-ripple.js?v=4',
+  './assets/js/skeleton-boot.js?v=4',
+  './assets/css/base.css?v=4',
+  './assets/css/skeleton.css?v=4',
+  './assets/css/m3-expressive.css?v=4',
+  './assets/css/times.css?v=4',
+  './assets/js/pages/times.js?v=4',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -61,12 +63,12 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=3',
-  './assets/js/m3-ripple.js?v=3',
-  './assets/js/skeleton-boot.js?v=3',
-  './assets/css/base.css?v=3',
-  './assets/css/skeleton.css?v=3',
-  './assets/css/m3-expressive.css?v=3',
+  './assets/js/theme-boot.js?v=4',
+  './assets/js/m3-ripple.js?v=4',
+  './assets/js/skeleton-boot.js?v=4',
+  './assets/css/base.css?v=4',
+  './assets/css/skeleton.css?v=4',
+  './assets/css/m3-expressive.css?v=4',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -503,7 +505,7 @@ function addTagDateKeys(targetSet, tags) {
   }
 }
 
-async function checkScheduledAlertsInSw(nowMs = Date.now()) {
+async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0 } = {}) {
   return enqueueFiredCacheOp(async () => {
     const schedule = await readAlertCacheJson(ALERT_SCHEDULE_KEY);
     if (!schedule || !Array.isArray(schedule.stations) || !schedule.stations.length) return 0;
@@ -529,7 +531,8 @@ async function checkScheduledAlertsInSw(nowMs = Date.now()) {
         if (EXCUSED_MUTE_STATION_IDS.has(baseId)) continue;
       }
       const elapsed = nowMs - st.timeMs;
-      if (elapsed < 0 || elapsed > catchupMs || fired[st.tag]) continue;
+      const allowedLateMs = st.isPreAlert ? catchupMs : Math.max(catchupMs, lateMs);
+      if (elapsed < 0 || elapsed > allowedLateMs || fired[st.tag]) continue;
       fired[st.tag] = true;
       firedCount++;
       if (typeof self.registration?.showNotification === 'function') {
@@ -600,7 +603,7 @@ self.addEventListener('message', e => {
 });
 
 self.addEventListener('periodicsync', e => {
-  if (e?.tag === PERIODIC_SYNC_TAG) e.waitUntil(checkScheduledAlertsInSw());
+  if (e?.tag === PERIODIC_SYNC_TAG) e.waitUntil(checkScheduledAlertsInSw(Date.now(), { lateMs: BACKGROUND_LATE_ALERT_MS }));
 });
 
 self.addEventListener('notificationclick', e => {
