@@ -50,7 +50,7 @@ export async function validateMidnightAlerts() {
       ],
       state: [
         "coords", "location", "calcSettings", "alertPrefs", "firedToday",
-        "previewDate", "hijri", "mafatih", "hijriDayBuckets"
+        "previewDate", "hijri", "hijriOffset", "timerFilters", "mafatih", "hijriDayBuckets"
       ],
       cleanup() {
         worshipCache.key = "";
@@ -196,6 +196,8 @@ export async function validateMidnightAlerts() {
     assert(persistedAfterMidnight["2026-06-21-isha"] === true, "00:00:05 cross-midnight check: 3-day window must retain 2026-06-21-isha");
 
     // 3. Post-sunset SW payload tag parity (tomorrow's prayers carry tomorrow's civil date)
+    // محطتا الإمساك والإفطار لا تظهران إلا في يوم صيام، فنفعّل الفلترين (21-22 يونيو 2026 ≈ 6-7 محرم، من أول تسعة محرم المستحبة)
+    state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: true, fastRecommended: true, nightPrayerBeforeNawafil: false };
     state.coords = { lat: 33.3152, lng: 44.3661 };
     state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
     state.alertPrefs = saveAlertPrefs({
@@ -272,6 +274,19 @@ export async function validateMidnightAlerts() {
     const nextDaySubh = noonPayload && noonPayload.stations.find(s => s.tag === "2026-06-22-subh");
     const nextDayImsak = noonPayload && noonPayload.stations.find(s => s.tag === "2026-06-22-imsak");
     assert(Boolean(nextDaySubh && nextDayImsak), "Pre-sunset SW payload must include tomorrow's 2026-06-22-subh and 2026-06-22-imsak");
+    const nextDayIftar = noonPayload && noonPayload.stations.find(s => s.tag === "2026-06-22-iftar");
+    assert(Boolean(nextDayIftar), "Pre-sunset SW payload must include tomorrow's 2026-06-22-iftar on a fasting day");
+    // الفلاتر تتحكم بالتنبيهين: إيقاف الصيام الواجب والمستحب يزيل الإمساك والإفطار من الحمولة
+    const filtersBeforeFastOff = state.timerFilters;
+    state.timerFilters = { ...filtersBeforeFastOff, fastObligatory: false, fastRecommended: false };
+    worshipCache.key = "";
+    const noFastPayload = swSyncFn(baghdadNoon, buildWorshipStations(baghdadNoon), true);
+    assert(
+      Boolean(noFastPayload) && !noFastPayload.stations.some(s => /-(imsak|iftar)(-pre-\d+)?$/.test(s.tag)),
+      "Fasting filters OFF must remove imsak/iftar (and their pre-alerts) from the SW payload"
+    );
+    state.timerFilters = filtersBeforeFastOff;
+    worshipCache.key = "";
 
     // Stale stations from noon must be refreshed when syncing at evening
     state.stations = noonStations;
@@ -384,6 +399,11 @@ export async function validateMidnightAlerts() {
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "MuslimWorldLeague", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -78 } };
     state.firedToday = {};
     ls.clear();
+    // الإمساك لا يظهر إلا في يوم صيام: نزيح التاريخ الهجري ليكون 20-21 مارس هما 13-14 شوال (الأيام البيض المستحبة)
+    const prevHijriOffsetForImsak = state.hijriOffset;
+    const prevHijriForImsak = state.hijri;
+    state.hijriOffset = 12;
+    state.hijri = { year: 1447, month: 10, day: 13 };
     state.alertPrefs = saveAlertPrefs({
       ...normalizeAlertPrefs({}),
       enabled: true,
@@ -435,6 +455,8 @@ export async function validateMidnightAlerts() {
       state.firedToday["2026-03-21-imsak-pre-15"] === true,
       "Both 2026-03-20-imsak-pre-15 and 2026-03-21-imsak-pre-15 must be recorded in firedToday"
     );
+    state.hijriOffset = prevHijriOffsetForImsak;
+    state.hijri = prevHijriForImsak;
 
     // 9b. Tehran subh on 2026-03-20 and 2026-03-21 (Day 2 Fajr crosses before midnight onto 2026-03-20)
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "Tehran", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -108 } };

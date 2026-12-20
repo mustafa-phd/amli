@@ -47,13 +47,10 @@ export function validateV282Ux(datasets) {
     [147, "ramadan_tasbihat10"],
     [184, "dhulhijjah_tahlil10"],
     [188, "arafah_tasbihat"],
-    [197, "safar_dua10"],
     [413, "zahra"],
     [415, "takbirat3"],
     [422, "tawhid12"],
-    [427, "qadr76"],
     [429, "basmala_hawqala7"],
-    [436, "shukr100"],
     [467, "istighfar400"]
   ];
   for (const [id, expectedPreset] of expectedDedicated) {

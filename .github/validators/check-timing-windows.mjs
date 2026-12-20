@@ -966,6 +966,14 @@ export function validateTimingWindows(datasets) {
       );
     }
   }
+  // أعمال لا تُجدوَل في صفحة الأوقات: آداب (405-407، صنف «تعلم») وملخصان أسبوعيان لا يُعرضان (480، 505)
+  for (const offId of ["405", "406", "407", "480", "505"]) {
+    const offItem = fullById.get(offId);
+    const offEw = timing[offId];
+    if (!offItem || offItem.schedule_mode || !offEw || offEw.recurrence !== "anytime") {
+      errors.push(`ID ${offId}: must stay off the times page (recurrence='anytime' with no schedule_mode)`);
+    }
+  }
   for (const [dupId, canonId] of [["20", "35"]]) {
     const dupItem = fullById.get(dupId);
     const dupEw = timing[dupId];

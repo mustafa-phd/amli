@@ -105,7 +105,7 @@ export async function validateSettingsAlertsCalc() {
   const alertsCardEnd = settingsHtml.indexOf("</section>", alertsCardStart);
   const alertsCardHtml = alertsCardStart >= 0 && alertsCardEnd > alertsCardStart ? settingsHtml.slice(alertsCardStart, alertsCardEnd) : "";
   const swMatches = alertsCardHtml.match(/class="sw"/g) || [];
-  assert(swMatches.length === 11, `#settingsAlertsCard must render 11 M3 .sw switches (found ${swMatches.length})`);
+  assert(swMatches.length === 12, `#settingsAlertsCard must render 12 M3 .sw switches (found ${swMatches.length})`);
   assert(
     alertsCardHtml.includes('class="notif-select-wrap"') &&
     (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 &&

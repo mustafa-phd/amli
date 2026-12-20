@@ -215,6 +215,18 @@ export async function validateDayStepperImsakiyah() {
     assert(ramadanTable.daysCount === 29 || ramadanTable.daysCount === 30, `Ramadan daysCount must be 29 or 30 (got ${ramadanTable.daysCount})`);
     assert(ramadanTable.rows.length === ramadanTable.daysCount, "Ramadan rows length must match daysCount");
     assert(elapsedMs < 250, `Monthly timetable computation took too long (${elapsedMs.toFixed(1)}ms)`);
+
+    // 7b. تغيير اليوم الهجري (إزاحة الهجري) يحرّك تواريخ الإمساكية ومواعيد الإمساك/الإفطار ولا تبقى قيم قديمة
+    {
+      const baseArgs = { year: 1448, month: 9, coords: state.coords, calcSettings: state.calcSettings, timeZone: "Asia/Baghdad", todayHijri: { year: 1448, month: 9, day: 15 } };
+      const shiftBase = coreHooks.computeMonthlyTimetable({ ...baseArgs, hijriOffset: 0 });
+      const shiftPlus = coreHooks.computeMonthlyTimetable({ ...baseArgs, hijriOffset: 1 });
+      assert(shiftPlus.rows[0].civil.key !== shiftBase.rows[0].civil.key, "Hijri offset +1 must move 1 Ramadan to the previous Gregorian day");
+      assert(new Date(shiftPlus.rows[0].imsak).getTime() !== new Date(shiftBase.rows[0].imsak).getTime(), "Hijri offset change must recompute the imsak time");
+      assert(new Date(shiftPlus.rows[0].maghrib).getTime() !== new Date(shiftBase.rows[0].maghrib).getTime(), "Hijri offset change must recompute the iftar (maghrib) time");
+      assert(shiftPlus.rows.every(r => r.fasting && r.fasting.type === "obligatory"), "Every Ramadan row must stay obligatory fasting after an offset change");
+      assert(shiftPlus.rows.filter(r => r.isToday).length === 1 && shiftPlus.rows.find(r => r.isToday).hijriDay === 15, "The today row must follow todayHijri after an offset change");
+    }
     assert(fetchCalls === 0, `Expected 0 network fetch calls, got ${fetchCalls}`);
 
     let todayRowCount = 0;

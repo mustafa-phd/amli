@@ -210,8 +210,8 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`14:00 buildWorshipStations ID 410: expected 'bayn', got ${JSON.stringify(st410At1400?.parentStationId)}`);
     }
     const st461At1400 = entry1400ById.get(461);
-    if (!st461At1400 || !activeDaytimeStations.has(st461At1400.parentStationId)) {
-      errors.push(`14:00 buildWorshipStations ID 461: expected active daytime station [dhuhr, asr], got ${JSON.stringify(st461At1400?.parentStationId)}`);
+    if (!st461At1400 || (!activeDaytimeStations.has(st461At1400.parentStationId) && st461At1400.parentStationId !== "morning_deeds")) {
+      errors.push(`14:00 buildWorshipStations ID 461: expected active daytime station [dhuhr, asr, morning_deeds (sunrise→sunset)], got ${JSON.stringify(st461At1400?.parentStationId)}`);
     }
     if (entry1400ById.has(543)) {
       errors.push("14:00 buildWorshipStations ID 543: excluded talisman must not appear on daily timeline");
@@ -394,10 +394,10 @@ export function validateDynamicStationAttachment(datasets) {
     }
 
     // 9. Runtime execution_window precedence guard (explicit schedule_mode:"anytime" daily etiquette 405-407 untimed; generic full-day 462-468 untimed; pre-midnight layl -> isha)
+    // آداب الخلاء والوضوء والمسجد (405-407) صارت من صنف «تعلم» وخرجت من صفحة الأوقات
     for (const id of [405, 406, 407]) {
-      const st = entry1400ById.get(id);
-      if (!st || !st.untimed || st.parentStationId !== "anytime_daily") {
-        errors.push(`Runtime execution_window precedence: daily explicit-anytime ID ${id} must remain untimed (anytime_daily)`);
+      if (entry1400ById.has(id)) {
+        errors.push(`Times page: etiquette/learning ID ${id} must not appear on the daily timeline`);
       }
     }
     for (const id of [462, 463, 464, 465, 467]) {

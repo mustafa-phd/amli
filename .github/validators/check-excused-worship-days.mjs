@@ -77,7 +77,7 @@ export async function validateExcusedWorshipDays() {
   await withMockEnv(
     {
       globalKeys: ["localStorage", "window", "Notification", "navigator", "setTimeout", "clearTimeout"],
-      state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs", "hijriOffset", "excusedPauseActive", "worshipHistory", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
+      state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs", "hijriOffset", "timerFilters", "excusedPauseActive", "worshipHistory", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
       cleanup() {
         worshipCache.key = "";
       }
@@ -434,8 +434,8 @@ export async function validateExcusedWorshipDays() {
 
       const dayPayload = buildSwSchedulePayload(daytimeNow, dayCore, dayAlerts);
       assert(dayPayload.excusedPauseActive === false, "SW payload must expose excusedPauseActive=false on single-day excuse");
-      const tomorrowOblig = dayPayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["imsak", "subh", "dhuhr", "asr", "maghrib", "isha"].includes(s.id));
-      assert(tomorrowOblig.length === 6, `SW payload must include all 6 tomorrow obligatory + imsak alerts (got ${tomorrowOblig.length})`);
+      const tomorrowOblig = dayPayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["subh", "dhuhr", "asr", "maghrib", "isha"].includes(s.id));
+      assert(tomorrowOblig.length === 5, `SW payload must include all 5 tomorrow obligatory alerts (imsak appears only on fasting days) (got ${tomorrowOblig.length})`);
       for (const st of tomorrowOblig) {
         const res = await runSwCheck(dayPayload, st.timeMs + 1000);
         assert(res.firedCount >= 1 && res.shown.some(n => n.tag === st.tag), `SW checkScheduledAlertsInSw must fire tomorrow's ${st.id} when only today is excused`);
@@ -545,23 +545,23 @@ export async function validateExcusedWorshipDays() {
         assert(postedMsgs.length === postsBefore + 1 && reenabledPayload.stations.length > 0,
           `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.enabled becomes true`);
 
-        // 2. alertPrefs.imsak: true -> false -> true
+        // 2. alertPrefs.isha: true -> false -> true
         postsBefore = postedMsgs.length;
-        state.alertPrefs = { ...state.alertPrefs, imsak: false };
-        const noImsakPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        state.alertPrefs = { ...state.alertPrefs, isha: false };
+        const noIshaPayload = syncScheduleToServiceWorker(refNow, winCore, false);
         await Promise.resolve();
-        assert(postedMsgs.length === postsBefore + 1 && !noImsakPayload.stations.some(s => s.id === "imsak"),
-          `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.imsak becomes false`);
+        assert(postedMsgs.length === postsBefore + 1 && !noIshaPayload.stations.some(s => s.id === "isha"),
+          `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.isha becomes false`);
 
         postsBefore = postedMsgs.length;
-        state.alertPrefs = { ...state.alertPrefs, imsak: true };
-        const withImsakPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+        state.alertPrefs = { ...state.alertPrefs, isha: true };
+        const withIshaPayload = syncScheduleToServiceWorker(refNow, winCore, false);
         await Promise.resolve();
-        assert(postedMsgs.length === postsBefore + 1 && withImsakPayload.stations.some(s => s.id === "imsak"),
-          `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.imsak becomes true`);
+        assert(postedMsgs.length === postsBefore + 1 && withIshaPayload.stations.some(s => s.id === "isha"),
+          `J3b (${label}): non-forced sync must invalidate preSig when alertPrefs.isha becomes true`);
 
         // 3. calcSettings.adjustments.fajr: 0 -> +7 min (with worshipCache cold)
-        const prevSubh = withImsakPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
+        const prevSubh = withIshaPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
         postsBefore = postedMsgs.length;
         worshipCache.key = "";
         state.calcSettings = {
@@ -646,6 +646,7 @@ export async function validateExcusedWorshipDays() {
       setExcusedPauseActive(false, { now: postSunsetNow });
       state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
       state.alertPrefs.hijriOccasions = false;
+      state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: false, fastRecommended: false, nightPrayerBeforeNawafil: false };
       worshipCache.key = "";
       const nextPostExcuse = scheduleNextStationAlert(postSunsetNow, eveCore);
       assert(nextPostExcuse && nextPostExcuse.id === "maghrib",

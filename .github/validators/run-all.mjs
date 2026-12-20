@@ -34,6 +34,7 @@ import { validateV148Fixes } from "./check-v148-fixes.mjs";
 import { validateV149Fixes } from "./check-v149-fixes.mjs";
 import { validateV150HijriSettings } from "./check-v150-hijri-settings.mjs";
 import { validateMidnightAlerts } from "./check-midnight-alerts.mjs";
+import { validateFastingTaxonomy } from "./check-fasting-taxonomy.mjs";
 import { validateScheduleOrdering } from "./check-schedule-ordering.mjs";
 import { validateOccasionFallback } from "./check-occasion-fallback.mjs";
 import { validateArabicUiFormatting } from "./check-arabic-ui-formatting.mjs";
@@ -99,6 +100,7 @@ const VALIDATORS = [
   { id: "v149-fixes", fn: validateV149Fixes },
   { id: "v150-hijri-settings", fn: validateV150HijriSettings },
   { id: "midnight-alerts", fn: validateMidnightAlerts },
+  { id: "fasting-taxonomy", fn: validateFastingTaxonomy },
   { id: "schedule-ordering", fn: validateScheduleOrdering },
   { id: "occasion-fallback", fn: validateOccasionFallback },
   { id: "arabic-ui-formatting", fn: validateArabicUiFormatting },

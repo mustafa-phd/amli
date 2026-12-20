@@ -1,0 +1,188 @@
+import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
+import PrayerTiming from "../../assets/js/prayer-timing.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import {
+  state,
+  CANONICAL_SHELF_ORDER,
+  TIMER_FILTER_DEFS,
+  normalizeTimerFilters
+} from "../../assets/js/state.js";
+import { getCanonicalShelf, getItemTimeTag, TIME_TAG_DEFS } from "../../assets/js/search-helpers.js";
+import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
+
+const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
+const BAGHDAD_TZ = "Asia/Baghdad";
+const TAQIB_IDS = [131, 132, 133, 134, 416, 418, 419, 420, 421, 423, 424, 429, 430, 431, 432, 433, 434, 574, 575];
+const OFF_TIMES_PAGE_IDS = [405, 406, 407, 480, 505];
+
+export function validateFastingTaxonomy(datasets) {
+  const { errors, assert } = createAssert();
+  const full = datasets?.full ?? readJson("data/mafatih_full.json");
+  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
+  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
+  const byId = new Map(full.map(it => [it.id, it]));
+
+  // 1. التصنيفات (تقسيم عام): كل عمل في تصنيف معروف، وكل تصنيف غير فارغ، و«تعلم» و«التعقيبات والأذكار» مضبوطان
+  const shelfCounts = new Map();
+  for (const it of full) {
+    const shelf = getCanonicalShelf(it);
+    assert(CANONICAL_SHELF_ORDER.includes(shelf), `ID ${it.id}: shelf "${shelf}" missing from CANONICAL_SHELF_ORDER`);
+    shelfCounts.set(shelf, (shelfCounts.get(shelf) || 0) + 1);
+  }
+  for (const shelf of CANONICAL_SHELF_ORDER) {
+    assert(shelfCounts.has(shelf), `Category "${shelf}" must contain at least one deed`);
+  }
+  assert(CANONICAL_SHELF_ORDER.includes("تعلم"), "A «تعلم» category must exist");
+  for (const id of [405, 406, 407, 675]) {
+    assert(getCanonicalShelf(byId.get(id)) === "تعلم", `ID ${id} must be in the «تعلم» category`);
+  }
+  for (const id of TAQIB_IDS) {
+    assert(byId.get(id)?.type === "تعقيبات", `ID ${id} must be typed «تعقيبات»`);
+    assert(getCanonicalShelf(byId.get(id)) === "التعقيبات والأذكار", `ID ${id} must be in the «التعقيبات والأذكار» category`);
+  }
+
+  // أعمال لها يوم معلوم بلا وقت محدد فيه تُعرض في «أعمال اليوم» لا في «الأعمال القادمة»
+  for (const id of [209, 179]) {
+    assert(byId.get(id)?.schedule_mode === "anytime", `ID ${id} (known day, any time) must be schedule_mode 'anytime'`);
+  }
+
+  // 2. وسوم الأعمال: إلى متى/كل كم يُقام العمل، مرتبة من الأضيق إلى الأوسع
+  assert(
+    TIME_TAG_DEFS.map(d => d.value).join(",") === "daily,weekly,monthly,annual,anytime",
+    "TIME_TAG_DEFS must order tags daily, weekly, monthly, annual, anytime"
+  );
+  const tagValues = new Set(TIME_TAG_DEFS.map(d => d.value));
+  for (const it of full) {
+    assert(tagValues.has(getItemTimeTag(it)), `ID ${it.id}: time tag "${getItemTimeTag(it)}" is not a defined tag`);
+  }
+
+  // 3. تصنيف الصيام
+  const fast = WorshipSchedule.getFastingDayInfo;
+  assert(fast({ month: 9, day: 15, dow: 2 })?.type === "obligatory", "Ramadan days must be obligatory fasting");
+  assert(fast({ month: 10, day: 1, dow: 1 }) === null, "1 Shawwal (Eid al-Fitr) must not be a fasting day");
+  assert(fast({ month: 12, day: 10, dow: 1 }) === null, "10 Dhu al-Hijja (Eid al-Adha) must not be a fasting day");
+  assert(fast({ month: 1, day: 10, dow: 4 }) === null, "Ashura must not be marked as a fasting day");
+  assert(fast({ month: 4, day: 6, dow: 1 })?.type === "recommended" && fast({ month: 4, day: 6, dow: 1 }).isWeekly, "Mondays must be recommended (weekly) fasting");
+  assert(fast({ month: 4, day: 6, dow: 4 })?.type === "recommended", "Thursdays must be recommended fasting");
+  assert(fast({ month: 4, day: 6, dow: 2 }) === null, "An ordinary Tuesday must not be a fasting day");
+  assert(fast({ month: 7, day: 13, dow: 2 })?.reasons?.includes("الأيام البيض"), "13 of the month must be an Ayyam al-Bid recommended day");
+
+  // 4. الفلاتر
+  const defKeys = TIMER_FILTER_DEFS.map(d => d.key);
+  assert(defKeys.includes("fastObligatory") && defKeys.includes("fastRecommended"), "TIMER_FILTER_DEFS must expose the two fasting filters");
+  const normDefault = normalizeTimerFilters(undefined);
+  assert(normDefault.fastObligatory === true && normDefault.fastRecommended === false, "Default fasting filters: obligatory ON, recommended OFF");
+  const toggled = WorshipSchedule.toggleTimerFilterState(normDefault, "fastRecommended");
+  assert(toggled.fastRecommended === true, "toggleTimerFilterState must flip fastRecommended");
+
+  const settings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+  withMockEnv(
+    {
+      state: {
+        coords: { ...BAGHDAD_COORDS },
+        location: { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" },
+        calcSettings: settings,
+        data: full,
+        dataById: new Map(full.map(item => [item.id, item])),
+        dailyItems: full.filter(it => it.execution_window?.recurrence === "daily"),
+        hijriDayBuckets: buckets,
+        calendarSchedule: schedule,
+        previewDate: null,
+        showAsrFadila: false,
+        showIshaOpt: false
+      },
+      stateKeys: ["hijri"],
+      cleanup() { worshipCache.key = ""; }
+    },
+    () => {
+      const idsOf = list => new Set(list.map(s => s.id));
+
+      // 5. يوم صيام واجب (رمضان): محطتا الإمساك والإفطار بوقتيهما الصحيحين، وتتحكم بهما الفلاتر
+      const ramadanNow = new Date("2027-02-15T09:00:00Z");
+      state.hijri = { year: 1448, month: 9, day: 8 };
+      worshipCache.key = "";
+      const ramadanStations = buildWorshipStations(ramadanNow);
+      const imsak = ramadanStations.find(s => s.id === "imsak");
+      const iftar = ramadanStations.find(s => s.id === "iftar");
+      assert(Boolean(imsak && iftar), "A Ramadan day must expose both imsak and iftar stations");
+      if (imsak && iftar) {
+        const pt = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, ramadanNow, settings, { timeZone: BAGHDAD_TZ }).pt;
+        assert(imsak.fastingType === "obligatory" && iftar.fastingType === "obligatory", "Ramadan stations must be obligatory fasting");
+        assert(imsak.time.getTime() === pt.fajr.getTime() - 10 * 60000 && imsak.endTime.getTime() === pt.fajr.getTime(), "Imsak must run from Fajr-10min to Fajr");
+        assert(iftar.time.getTime() === pt.maghrib.getTime(), "Iftar must start at Maghrib");
+      }
+      // بين الغروب والمغرب: اليوم الهجري الجديد بدأ لكن صيام اليوم المنصرم لم ينتهِ، فيبقى إفطاره (لا إفطار الغد) حتى يمرّ المغرب
+      {
+        const ptR = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, ramadanNow, settings, { timeZone: BAGHDAD_TZ }).pt;
+        const betweenNow = new Date(ptR.sunset.getTime() + 60000);
+        assert(betweenNow.getTime() < ptR.maghrib.getTime(), "Test premise: Ja'fari Maghrib follows sunset");
+        state.hijri = { year: 1448, month: 9, day: 9 };
+        worshipCache.key = "";
+        const between = buildWorshipStations(betweenNow);
+        const iftarBetween = between.find(s => s.id === "iftar");
+        assert(Boolean(iftarBetween) && Math.abs(iftarBetween.time.getTime() - ptR.maghrib.getTime()) < 1000, "Between sunset and Maghrib the pending iftar of the finishing day must stay on the page");
+        assert(!between.some(s => s.id === "imsak"), "Between sunset and Maghrib tomorrow's imsak must not replace the pending iftar yet");
+        const afterNow = new Date(ptR.maghrib.getTime() + 30 * 60000);
+        worshipCache.key = "";
+        const afterStations = buildWorshipStations(afterNow);
+        const imsakAfter = afterStations.find(s => s.id === "imsak");
+        const iftarAfter = afterStations.find(s => s.id === "iftar");
+        assert(Boolean(imsakAfter && iftarAfter) && imsakAfter.time.getTime() > afterNow.getTime() && iftarAfter.time.getTime() > afterNow.getTime(), "After Maghrib the page must show tomorrow's imsak and iftar");
+        state.hijri = { year: 1448, month: 9, day: 8 };
+        worshipCache.key = "";
+      }
+      const visibleDefault = idsOf(WorshipSchedule.filterWorshipSchedule(ramadanStations, null, [], normalizeTimerFilters(undefined)).coreStations);
+      assert(visibleDefault.has("imsak") && visibleDefault.has("iftar"), "Default filters must show obligatory fasting stations");
+      const visibleOff = idsOf(WorshipSchedule.filterWorshipSchedule(ramadanStations, null, [], { ...normalizeTimerFilters(undefined), fastObligatory: false }).coreStations);
+      assert(!visibleOff.has("imsak") && !visibleOff.has("iftar"), "fastObligatory=false must hide the fasting stations");
+
+      // 6. يوم صيام مستحب (الاثنين) يظهر عند تفعيل «الصيام المستحب» فقط، ويوم عادي بلا محطات صيام
+      const mondayNow = new Date("2026-12-14T09:00:00Z");
+      state.hijri = { year: 1448, month: 7, day: 3 };
+      worshipCache.key = "";
+      const mondayStations = buildWorshipStations(mondayNow);
+      assert(mondayStations.some(s => s.id === "iftar" && s.fastingType === "recommended"), "A Monday must expose recommended fasting stations");
+      const monDefault = idsOf(WorshipSchedule.filterWorshipSchedule(mondayStations, null, [], normalizeTimerFilters(undefined)).coreStations);
+      assert(!monDefault.has("imsak") && !monDefault.has("iftar"), "Recommended fasting stays hidden under default filters");
+      const monOn = idsOf(WorshipSchedule.filterWorshipSchedule(mondayStations, null, [], { ...normalizeTimerFilters(undefined), fastRecommended: true }).coreStations);
+      assert(monOn.has("imsak") && monOn.has("iftar"), "fastRecommended=true must show recommended fasting stations");
+      const tuesdayNow = new Date("2026-12-15T09:00:00Z");
+      state.hijri = { year: 1448, month: 7, day: 4 };
+      worshipCache.key = "";
+      assert(!buildWorshipStations(tuesdayNow).some(s => s.id === "imsak" || s.id === "iftar"), "An ordinary day must not expose fasting stations");
+
+      // 7. ساعات النهار الاثنتا عشرة كلها في «أعمال الصباح والنهار» بوقت كل ساعة، ونافلة الصبح في محطة نافلة الفجر
+      const hoursNow = new Date("2026-12-16T02:50:00Z"); // 05:50 بغداد
+      state.hijri = { year: 1448, month: 4, day: 10 };
+      worshipCache.key = "";
+      const dayStations = buildWorshipStations(hoursNow);
+      const byDeed = new Map();
+      for (const s of dayStations) if (s.rawItem) byDeed.set(s.rawItem.id, s);
+      let prevStart = 0;
+      for (let id = 449; id <= 460; id++) {
+        const e = byDeed.get(id);
+        assert(Boolean(e) && e.parentStationId === "morning_deeds", `Day-hour deed ${id} must attach to morning_deeds (got ${JSON.stringify(e?.parentStationId)})`);
+        if (e?.time) {
+          assert(e.time.getTime() > prevStart, `Day-hour deed ${id} must start after the previous hour`);
+          prevStart = e.time.getTime();
+        }
+      }
+      const morning = dayStations.find(s => s.id === "morning_deeds");
+      assert(Boolean(morning) && morning.endTime.getTime() > byDeed.get(460)?.time?.getTime(), "morning_deeds must span sunrise to sunset so every hour falls inside it");
+      assert(byDeed.get(446)?.parentStationId === "nafila_fajr", `Deed 446 (نافلة صلاة الصبح) must attach to nafila_fajr (got ${JSON.stringify(byDeed.get(446)?.parentStationId)})`);
+      for (const id of OFF_TIMES_PAGE_IDS) {
+        assert(!byDeed.has(id), `Deed ${id} must not appear on the times page`);
+      }
+    }
+  );
+
+  return {
+    name: "fasting-taxonomy",
+    ok: errors.length === 0,
+    errors,
+    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), ${TIME_TAG_DEFS.length} time tags, fasting classification + imsak/iftar stations + filters, 12 day-hour deeds in morning_deeds, and نافلة الصبح attachment verified`
+  };
+}
+
+await runCli(import.meta.url, validateFastingTaxonomy);
