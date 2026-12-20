@@ -14,7 +14,8 @@ import {
   isAdhanClipMode,
   resolveStationSoundMode,
   readExcusedPauseActive,
-  OBLIGATORY_ALERT_SOUND_KEYS
+  OBLIGATORY_ALERT_SOUND_KEYS,
+  normalizeTimerFilters
 } from "./state.js";
 import {
   getActiveTimeZone,
@@ -25,7 +26,8 @@ import {
   playAlertChime,
   playAdhanClip,
   computeAutoHijriDate,
-  addHijriDays
+  addHijriDays,
+  monthLen
 } from "./core-app.js";
 import { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, buildWorshipStations } from "./worship-engine.js";
 
@@ -50,7 +52,7 @@ const MORNING_ALERT_STATION_IDS = new Set([
 ]);
 
 const OBLIGATORY_EXCUSED_MUTE_IDS = new Set([
-  "subh", "fajr", "dhuhr", "asr", "maghrib", "isha", "imsak"
+  "subh", "fajr", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar"
 ]);
 
 const MAJOR_HIJRI_OCCASION_MAP = new Map([
@@ -241,9 +243,19 @@ const alertStationsCache = {
   result: []
 };
 
+function isFastingFilterEnabled(type) {
+  const f = normalizeTimerFilters(state.timerFilters);
+  return type === "obligatory" ? Boolean(f.fastObligatory) : Boolean(f.fastRecommended);
+}
+
+function fastFilterSig() {
+  const f = normalizeTimerFilters(state.timerFilters);
+  return `${f.fastObligatory ? 1 : 0}${f.fastRecommended ? 1 : 0}`;
+}
+
 function serializeAlertPrefsForCache(prefs) {
   if (!prefs || typeof prefs !== "object") return "none";
-  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.extraStations ? 1 : 0}${prefs.hijriOccasions ? 1 : 0}`;
+  return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.iftar ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.extraStations ? 1 : 0}${prefs.hijriOccasions ? 1 : 0}|${fastFilterSig()}`;
 }
 
 function formatPreAlertBody(st, targetFmt) {
@@ -261,11 +273,13 @@ function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted 
   for (const st of stations || []) {
     if (!st || !st.id || !TzDate.isValidDateObj(st.time)) continue;
     if (checkExcused(st)) continue;
+    if (st.fastingType && !isFastingFilterEnabled(st.fastingType)) continue;
     const prefKey = getStationAlertPrefKey(st.id);
     if (!prefKey || !prefs[prefKey]) continue;
     if (!byId.has(st.id)) byId.set(st.id, st);
   }
 
+  // الإمساك والإفطار يأتيان من محطات يوم الصيام نفسها (buildFastingStations) لا من منبّه يومي ثابت
   for (const key of ["shuruq", "imsak", "midnight"]) {
     const specialSt = specials?.[key];
     if (!specialSt?.time) continue;
@@ -313,6 +327,7 @@ const DIRECT_ALERT_PREF_MAP = {
   maghrib: "maghrib",
   isha: "isha",
   imsak: "imsak",
+  iftar: "iftar",
   midnight: "midnight",
   layl: "nightPrayer"
 };
@@ -371,7 +386,8 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     const occAlerts = buildHijriOccasionAlertsForDate(now, prefs, getActiveTimeZone());
     if (occAlerts.length) result.push(...occAlerts);
   }
-  result.sort((a, b) => a.time.getTime() - b.time.getTime());
+  // عند تساوي الوقت تتقدم الصلوات المفروضة على بقية التنبيهات (مثل الإفطار عند المغرب)
+  result.sort((a, b) => (a.time.getTime() - b.time.getTime()) || (getAlertStationPriorityRank(b) - getAlertStationPriorityRank(a)));
   alertStationsCache.key = cacheKey;
   alertStationsCache.stationsRef = stations;
   alertStationsCache.specialsRef = specials;
@@ -401,6 +417,11 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
     showIshaOpt: Boolean(state.showIshaOpt),
     isRamadan: Boolean(targetNightHijri && targetNightHijri.month === 9)
   });
+  const fastHijriBase = computeAutoHijriDate(targetDate, 0, tz);
+  const fastHijri = fastHijriBase && hijriOffset ? addHijriDays(fastHijriBase, hijriOffset) : fastHijriBase;
+  if (fastHijri) {
+    dayCore.push(...WorshipSchedule.buildFastingStations(dayBase.pt, fastHijri, TzDate.getCivilDate(targetDate, tz).dow, monthLen(fastHijri.year, fastHijri.month)));
+  }
   const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
   const collected = collectAlertStationsFromList(dayCore, daySpecials, prefs, {
     excusedMuted,

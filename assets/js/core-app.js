@@ -146,11 +146,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=3";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=3";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=3";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=3";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=3";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=4";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=4";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=4";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=4";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=4";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {

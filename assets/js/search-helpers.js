@@ -26,6 +26,7 @@ function getCanonicalShelf(it) {
   const book = typeof it?.book === "string" ? it.book.trim() : "";
   const main = typeof it?.main === "string" ? it.main.trim() : "";
   const type = typeof it?.type === "string" ? it.type.trim() : "";
+  const title = typeof it?.title === "string" ? it.title.trim() : "";
   if (main === "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها") return "أدعية الآلام والأسقام";
   if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
   if (type === "مناجاة" || main.includes("المناجاة") || main.includes("مناجاة")) return "المناجاة";
@@ -33,6 +34,10 @@ function getCanonicalShelf(it) {
   if (book === "الباب الثالث: الزيارات" || normalizeUiDigits(book) === "الخاتمة 1: زيارة الأنبياء والمؤمنين" || type === "زيارات وإذن دخول ووداع") return "الزيارات";
   if (main === "الصلوات المستحبة التي لم تُذكر في مفاتيح الجنان" || type === "صلوات ركعتية") return "الصلوات المستحبة";
   if (type === "أحراز وعوذات" || AHRAZ_MAINS.has(main)) return "الأحراز والعوذات";
+  if (type === "تعقيبات" || type === "تسبيحات وتهليلات واستغفار") return "التعقيبات والأذكار";
+  if (type === "استخارة وتفاؤل") return "الاستخارة والتفاؤل";
+  if (type === "آداب وأحكام" || /^(المقدمة|مقدمة|تعليم)/.test(title)) return "تعلم";
+  if (type === "أعمال ومناسك") return "أعمال ومناسك";
   if (SURAH_MAINS.has(main) || type === "سور وآيات ومرويات ومقدمات" || type === "فضائل وثواب وخواص") return "خواص السور والآيات";
   if (HAWAIJ_MAINS.has(main)) return "أدعية الحوائج والفرج";
   return "الأدعية المأثورة";
@@ -103,6 +108,23 @@ function getItemTemporalLabel(it) {
   const t = typeof it?.temporal === "string" ? it.temporal : "";
   if (rec === "monthly" || t.includes("شهري")) return "شهري";
   return RECURRENCE_AR[getItemTemporalCategory(it)] || "مطلق";
+}
+
+// وسوم الأعمال: إلى متى / كل كم يُقام العمل (مرتبة من الأضيق إلى الأوسع)
+const TIME_TAG_DEFS = Object.freeze([
+  { value: "daily", label: "يومي" },
+  { value: "weekly", label: "أسبوعي" },
+  { value: "monthly", label: "شهري" },
+  { value: "annual", label: "سنوي" },
+  { value: "anytime", label: "في أي وقت" }
+]);
+
+function getItemTimeTag(it) {
+  const rec = getItemRecurrence(it);
+  if (rec === "monthly") return "monthly";
+  const t = it && typeof it.temporal === "string" ? it.temporal : "";
+  if (!rec && t.includes("شهري")) return "monthly";
+  return getItemTemporalCategory(it);
 }
 
 function joinNonEmptySearchParts(a, b, c) {
@@ -235,6 +257,8 @@ Object.assign(coreHooks, {
 });
 
 export {
+  TIME_TAG_DEFS,
+  getItemTimeTag,
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
   isDiscoverableEntry,

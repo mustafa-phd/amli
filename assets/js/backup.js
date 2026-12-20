@@ -650,6 +650,8 @@ function normalizeTimerFiltersBackupValue(raw) {
     nawafil: Boolean(norm.nawafil),
     taqibat: Boolean(norm.taqibat),
     adhkar: Boolean(norm.adhkar),
+    fastObligatory: Boolean(norm.fastObligatory),
+    fastRecommended: Boolean(norm.fastRecommended),
     nightPrayerBeforeNawafil: Boolean(norm.nightPrayerBeforeNawafil)
   };
 }

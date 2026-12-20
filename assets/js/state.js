@@ -115,16 +115,20 @@ const MAFATIH_CATALOG_IDB_WARM_HOME_KEY = "mafatih_catalog_idb_warm_home_v1";
 const MAFATIH_CATALOG_IDB_WARM_FULL_KEY = "mafatih_catalog_idb_warm_full_v1";
 const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 const CANONICAL_SHELF_ORDER = [
-  "الزيارات",
-  "أدعية الآلام والأسقام",
-  "الأحراز والعوذات",
+  "التعقيبات والأذكار",
+  "الأدعية المأثورة",
   "أدعية الحوائج والفرج",
-  "الصلوات المستحبة",
   "المناجاة",
-  "خواص السور والآيات",
+  "الصلوات المستحبة",
   "الصلوات على المعصومين",
+  "الزيارات",
+  "أعمال ومناسك",
+  "الأحراز والعوذات",
+  "أدعية الآلام والأسقام",
+  "الاستخارة والتفاؤل",
+  "خواص السور والآيات",
   "آداب وأدعية الموت",
-  "الأدعية المأثورة"
+  "تعلم"
 ];
 const OBLIGATORY_PRAYER_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha"];
 
@@ -422,6 +426,7 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   maghrib: true,
   isha: false,
   imsak: true,
+  iftar: true,
   midnight: false,
   nightPrayer: false,
   extraStations: false,
@@ -474,7 +479,7 @@ function getReferencedAdhanClipIds(prefs) {
   return ids;
 }
 
-const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "midnight", "nightPrayer", "extraStations", "hijriOccasions"];
+const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "midnight", "nightPrayer", "extraStations", "hijriOccasions"];
 const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
 const AUTO_SYNC_ALERT_SET = new Set(AUTO_SYNC_ALERT_KEYS);
 
@@ -718,7 +723,9 @@ const TIMER_FILTER_DEFS = [
   { key: "nightPrayer", label: "صلاة الليل", lockedAlways: false },
   { key: "nawafil", label: "نوافل", lockedAlways: false },
   { key: "taqibat", label: "تعقيبات", lockedAlways: false },
-  { key: "adhkar", label: "أذكار وأدعية", lockedAlways: false }
+  { key: "adhkar", label: "أذكار وأدعية", lockedAlways: false },
+  { key: "fastObligatory", label: "الصيام الواجب", lockedAlways: false },
+  { key: "fastRecommended", label: "الصيام المستحب", lockedAlways: false }
 ];
 
 function normalizeTimerFilters(raw) {
@@ -731,6 +738,8 @@ function normalizeTimerFilters(raw) {
     nawafil,
     taqibat: typeof src.taqibat === "boolean" ? src.taqibat : true,
     adhkar: typeof src.adhkar === "boolean" ? src.adhkar : true,
+    fastObligatory: typeof src.fastObligatory === "boolean" ? src.fastObligatory : true,
+    fastRecommended: typeof src.fastRecommended === "boolean" ? src.fastRecommended : false,
     nightPrayerBeforeNawafil: typeof src.nightPrayerBeforeNawafil === "boolean" ? src.nightPrayerBeforeNawafil : (nawafil ? true : nightPrayerRaw)
   };
 }
@@ -745,6 +754,8 @@ function saveTimerFilters(filters) {
     nawafil: Boolean(filters.nawafil),
     taqibat: Boolean(filters.taqibat),
     adhkar: Boolean(filters.adhkar),
+    fastObligatory: Boolean(filters.fastObligatory),
+    fastRecommended: Boolean(filters.fastRecommended),
     nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
   });
   notifyBackupDataChanged();

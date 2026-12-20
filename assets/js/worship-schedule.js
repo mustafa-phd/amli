@@ -440,17 +440,17 @@ function buildCoreWorshipStations({
     },
     {
       id: "morning_deeds",
-      desc: "أذكار وأدعية الصباح وساعات النهار الأولى بعد طلوع الشمس حتى زوالها، للاستعانة بالله وطلب البركة والتوفيق في السعي اليومي.",
+      desc: "أذكار وأدعية الصباح وأعمال ساعات النهار الاثنتي عشرة من طلوع الشمس إلى غروبها، لكل ساعة عملها ووقتها.",
       name: "أعمال الصباح والنهار",
       kind: "أذكار وأعمال صباحية",
       category: "deed",
       isCore: true,
       time: effectiveDayPt.sunrise,
-      endTime: effectiveDayPt.dhuhr,
+      endTime: isValidDateObj(effectiveDayPt.sunset) ? effectiveDayPt.sunset : effectiveDayPt.dhuhr,
       ...dayAnchorField,
       steps: [
         { title: "الاستقبال والذكر", text: "بدء ساعات النهار بعد طلوع الشمس بذكر الله وحمده، والصلاة على محمد وآل محمد، وقراءة أذكار الصباح المأثورة." },
-        { title: "أعمال ساعات النهار", text: "المواظبة على الأدعية والأعمال المنسوبة للأئمة عليهم السلام في الساعات الأولى من النهار وطلب الرزق الحلال والتوفيق حتى وقت الزوال." }
+        { title: "أعمال ساعات النهار", text: "المواظبة على أعمال كل ساعة من ساعات النهار المنسوبة للأئمة عليهم السلام في وقتها، من الساعة الأولى بعد الشروق إلى الثانية عشرة قبل الغروب، مع طلب الرزق الحلال والتوفيق." }
       ]
     },
     ...(showShuruq ? [{
@@ -841,6 +841,8 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   }
   const titleNorm = getItemNormField(it, "_normTitle", "title");
   const mainNorm = getItemNormField(it, "_normMain", "main");
+  // نافلة الصبح تتبع محطة «نافلة الفجر» لا محطة صلاة الصبح
+  if (titleNorm.includes("نافله صلاه الصبح") || titleNorm.includes("نافله الصبح")) return "nafila_fajr";
   const ew = it && it.execution_window;
   const opts = options && typeof options === "object" ? options : null;
   const resolvedWindow = opts && opts.resolvedWindow && typeof opts.resolvedWindow === "object" ? opts.resolvedWindow : null;
@@ -908,13 +910,10 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
     case "sunrise":
       stationId = showShuruq ? "shuruq" : "morning_deeds";
       break;
-    case "day_hour": {
-      const hr = ew && Number.isInteger(ew.day_hour) ? ew.day_hour : 1;
-      if (hr <= 6) stationId = "morning_deeds";
-      else if (hr <= 8) stationId = "dhuhr";
-      else stationId = "asr";
-      break;
-    }
+    case "day_hour":
+        // ساعات النهار الاثنتا عشرة تُجمع في «أعمال الصباح والنهار» مرتبةً بوقت كل ساعة
+        stationId = "morning_deeds";
+        break;
     default:
       stationId = ANCHOR_TO_STATION_ID[anchorToMap] || "anytime_daily";
       break;
@@ -956,6 +955,7 @@ function getValidTimeMs(value) {
 }
 
 const CORE_STATION_ORDER = Object.freeze({
+  imsak: 0,
   fajr: 1,
   nafila_fajr: 2,
   subh: 3,
@@ -968,6 +968,7 @@ const CORE_STATION_ORDER = Object.freeze({
   asr: 10,
   ghuroob: 11,
   eve_deeds: 12,
+  iftar: 13.5,
   maghrib: 13,
   nafila_maghrib: 14,
   ghufayla: 15,
@@ -1105,7 +1106,6 @@ function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, i
     : null;
   const dayAnchorField = dayPt && isValidDateObj(dayPt.dhuhr) ? { dayAnchor: dayPt.dhuhr } : {};
   return {
-    imsak: { id: "imsak", name: "الإمساك", time: addMins(dayPt.fajr, -10), ...dayAnchorField },
     midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: midnightTime, nightStart: midnightNightStart },
     shuruq: { id: "shuruq", name: "صلاة الشروق", time: computeShuruqStart(dayPt), ...dayAnchorField }
   };
@@ -1139,12 +1139,119 @@ const NAWAFIL_STATION_IDS = new Set([
   "ghufayla"
 ]);
 
+/**
+ * تصنيف يوم الصيام (واجب/مستحب) بحسب التاريخ الهجري ويوم الأسبوع.
+ * مصدر واحد تستخدمه الصفحة الرئيسية والتنبيهات والإمساكية.
+ */
+function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
+  const m = Math.trunc(Number(month) || 0);
+  const d = Math.trunc(Number(day) || 0);
+  if (m < 1 || m > 12 || d < 1 || d > 30) return null;
+
+  // أيام لا يُعدّ صيامها: 1 شوال (عيد الفطر)، 10 ذي الحجة (عيد الأضحى)، 10 محرم (عاشوراء).
+  if ((m === 10 && d === 1) || (m === 12 && d === 10) || (m === 1 && d === 10)) return null;
+
+  if (m === 9) {
+    return { type: "obligatory", occasion: "", reason: "شهر رمضان", reasons: ["شهر رمضان"] };
+  }
+
+  const distinctiveReasons = [];
+  const addReason = txt => {
+    if (txt && !distinctiveReasons.includes(txt)) distinctiveReasons.push(txt);
+  };
+
+  if (m === 1 && d >= 1 && d <= 9) {
+    addReason("أول تسعة من محرم");
+  } else if (m === 3) {
+    if (d === 1) addReason("أول ربيع الأول");
+    else if (d === 17) addReason("المولد النبوي");
+  } else if (m === 7) {
+    if (d === 1) addReason("أول رجب");
+    else if (d === 27) addReason("يوم المبعث");
+    else if (daysInMonth >= 29 && d === daysInMonth) addReason("آخر يوم من رجب");
+  } else if (m === 8) {
+    if (d === 1) addReason("أول شعبان");
+    else if (daysInMonth >= 29 && d >= daysInMonth - 2) addReason("أواخر شعبان");
+  } else if (m === 11 && d === 25) {
+    addReason("دحو الأرض");
+  } else if (m === 12) {
+    if (d === 9) addReason("يوم عرفة");
+    else if (d >= 1 && d <= 8) addReason("العشر من ذي الحجة");
+    else if (d === 18) addReason("عيد الغدير");
+    else if (d === 24) addReason("يوم المباهلة");
+  }
+
+  if (d === 13 || d === 14 || d === 15) addReason("الأيام البيض");
+
+  const isWeekly = dow === 1 || dow === 4;
+  if (!distinctiveReasons.length && !isWeekly) return null;
+
+  return {
+    type: "recommended",
+    occasion: distinctiveReasons[0] || "",
+    reason: distinctiveReasons[0] || "",
+    reasons: distinctiveReasons,
+    isWeekly
+  };
+}
+
+/** محطتا الإمساك والإفطار ليوم الصيام (تظهران فقط في يوم صيام واجب أو مستحب). */
+function buildFastingStations(dayPt, hijri, dow, daysInMonth = 30) {
+  if (!dayPt || !hijri) return [];
+  const fasting = getFastingDayInfo({ month: hijri.month, day: hijri.day, dow, daysInMonth });
+  if (!fasting) return [];
+  const isObligatory = fasting.type === "obligatory";
+  const kind = isObligatory ? "الصيام الواجب" : "الصيام المستحب";
+  const reason = fasting.reason || (fasting.isWeekly ? "صيام الاثنين والخميس" : "");
+  const dayAnchorField = isValidDateObj(dayPt.dhuhr) ? { dayAnchor: dayPt.dhuhr } : {};
+  const out = [];
+  if (isValidDateObj(dayPt.fajr)) {
+    out.push({
+      id: "imsak",
+      name: "الإمساك",
+      kind,
+      category: "fasting",
+      fastingType: fasting.type,
+      isCore: true,
+      desc: `وقت الإمساك عن المفطرات قبل طلوع الفجر بعشر دقائق احتياطاً${reason ? ` — ${reason}` : ""}.`,
+      time: addMins(dayPt.fajr, -10),
+      endTime: dayPt.fajr,
+      ...dayAnchorField,
+      steps: [
+        { title: "النية", text: `نيّة الصيام قربةً إلى الله تعالى${isObligatory ? " (صيام شهر رمضان)" : ""}.` },
+        { title: "الإمساك", text: "الإمساك عن الأكل والشرب وسائر المفطرات من طلوع الفجر الصادق حتى دخول وقت المغرب." }
+      ]
+    });
+  }
+  if (isValidDateObj(dayPt.maghrib)) {
+    out.push({
+      id: "iftar",
+      name: "الإفطار",
+      kind,
+      category: "fasting",
+      fastingType: fasting.type,
+      isCore: true,
+      desc: `وقت الإفطار عند دخول المغرب${reason ? ` — ${reason}` : ""}.`,
+      time: dayPt.maghrib,
+      endTime: addMins(dayPt.maghrib, 20),
+      ...dayAnchorField,
+      steps: [
+        { title: "دعاء الإفطار", text: "«اللهم لك صمتُ وعلى رزقك أفطرتُ وعليك توكلتُ»." },
+        { title: "الإفطار", text: "الإفطار بعد دخول وقت المغرب، والبدء بتمر أو ماء، ثم أداء صلاة المغرب." }
+      ]
+    });
+  }
+  return out;
+}
+
 const DEFAULT_TIMER_FILTERS = Object.freeze({
   obligatory: true,
   nightPrayer: false,
   nawafil: false,
   taqibat: true,
   adhkar: true,
+  fastObligatory: true,
+  fastRecommended: false,
   nightPrayerBeforeNawafil: false
 });
 
@@ -1161,12 +1268,13 @@ function toggleTimerFilterState(current, key) {
       ? { ...f, nawafil: false, nightPrayer: Boolean(f.nightPrayerBeforeNawafil) }
       : { ...f, nightPrayerBeforeNawafil: Boolean(f.nightPrayer), nawafil: true, nightPrayer: true };
   }
-  if (key === "taqibat" || key === "adhkar") return { ...f, [key]: !f[key] };
+  if (key === "taqibat" || key === "adhkar" || key === "fastObligatory" || key === "fastRecommended") return { ...f, [key]: !f[key] };
   return f;
 }
 
 function getStationFilterCategory(st) {
   if (!st || typeof st !== "object") return "adhkar";
+  if (st.id === "imsak" || st.id === "iftar") return st.fastingType === "obligatory" ? "fastObligatory" : "fastRecommended";
   if (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)) return "obligatory";
   if (st.id === "shuruq") return "optIn";
   if (st.id === "layl") return "nightPrayer";
@@ -1202,7 +1310,7 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
   const anytimeKey = Array.isArray(anytimeDeeds)
     ? (anytimeDeeds.length === 0 ? EMPTY_ARRAY_SENTINEL : anytimeDeeds)
     : EMPTY_ARRAY_SENTINEL;
-  const filterKey = `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat ? 1 : 0}${f.adhkar ? 1 : 0}`;
+  const filterKey = `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat ? 1 : 0}${f.adhkar ? 1 : 0}${f.fastObligatory ? 1 : 0}${f.fastRecommended ? 1 : 0}`;
 
   for (let i = 0; i < filterWorshipScheduleCache.length; i++) {
     const entry = filterWorshipScheduleCache[i];
@@ -1346,6 +1454,8 @@ const WorshipSchedule = {
   getStationFilterCategory,
   isTaqibatDeed,
   filterWorshipSchedule,
+  getFastingDayInfo,
+  buildFastingStations,
   groupSectionStations,
   lookupDayBucketIds
 };

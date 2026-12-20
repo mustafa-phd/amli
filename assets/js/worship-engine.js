@@ -1070,13 +1070,45 @@ function buildWorshipStations(now = new Date()) {
   if (hasOngoingMidnight) {
     collectBoundary(ongoingNight.middleOfTheNight, ALERT_CATCHUP_MS + 1);
   }
-  const stations = [...base, ...sortedMafatihTimed, ...mafatihUntimed];
+  // محطتا الإمساك والإفطار (يوم صيام واجب/مستحب) تُضافان بعد ربط الأعمال حتى لا تُستقبل أعمالاً في أدراجها
+  let fastingStations = [];
+  if (activeOccHijri) {
+    const eveningPtForFast = scheduleCtx.eveningPt;
+    const iftarGraceEnd = eveningPtForFast && TzDate.isValidDateObj(eveningPtForFast.maghrib)
+      ? eveningPtForFast.maghrib.getTime() + 20 * 60000
+      : 0;
+    if (isAfterSunset && iftarGraceEnd && now.getTime() <= iftarGraceEnd) {
+      // بين الغروب والمغرب بدأ اليوم الإسلامي الجديد لكن صيام اليوم المنصرم لم ينتهِ بعد: يبقى إفطاره معروضاً
+      const prevHijri = addHijriDays(activeOccHijri, -1);
+      if (prevHijri) {
+        fastingStations = WorshipSchedule.buildFastingStations(
+          eveningPtForFast,
+          prevHijri,
+          (dayCtx.islamicDow + 6) % 7,
+          monthLen(prevHijri.year, prevHijri.month)
+        ).filter(st => st.id === "iftar");
+      }
+    } else {
+      fastingStations = WorshipSchedule.buildFastingStations(
+        scheduleCtx.dayPt,
+        activeOccHijri,
+        dayCtx.islamicDow,
+        monthLen(activeOccHijri.year, activeOccHijri.month)
+      );
+    }
+  }
+  for (let i = 0; i < fastingStations.length; i++) {
+    collectBoundary(fastingStations[i].time, 0);
+    collectBoundary(fastingStations[i].endTime, 1);
+  }
+  const coreWithFasting = fastingStations.length ? [...base, ...fastingStations] : base;
+  const stations = [...coreWithFasting, ...sortedMafatihTimed, ...mafatihUntimed];
   worshipCache.key = cacheKey;
   worshipCache.validFromMs = validFromMs;
   worshipCache.nextTransitionMs = nextTransitionMs;
   worshipCache.revision = (worshipCache.revision || 0) + 1;
   worshipCache.stations = stations;
-  worshipCache.coreStations = base;
+  worshipCache.coreStations = coreWithFasting;
   const activeMidnightSunnah = (hasOngoingMidnight && now.getTime() <= ongoingNight.middleOfTheNight.getTime() + ALERT_CATCHUP_MS)
     ? ongoingNight
     : null;

@@ -358,6 +358,7 @@ const ADHAN_STATION_LABELS = Object.freeze({
   maghrib: "صلاة المغرب",
   isha: "صلاة العشاء",
   imsak: "الإمساك",
+  iftar: "الإفطار",
   midnight: "منتصف الليل الشرعي"
 });
 

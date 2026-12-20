@@ -2,6 +2,7 @@
 import TzDate from "./tz-date.js";
 import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
+import WorshipSchedule from "./worship-schedule.js";
 import { preserveFocusAcrossRender } from "./shared-shell.js";
 import {
   $,
@@ -57,73 +58,8 @@ function getCalcMethodLabelAr(methodId) {
   return found ? found.labelAr : (methodId || "الجعفري");
 }
 
-function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
-  const m = Math.trunc(Number(month) || 0);
-  const d = Math.trunc(Number(day) || 0);
-  if (m < 1 || m > 12 || d < 1 || d > 30) return null;
-
-  // Unconditionally prohibited / discouraged days in Shia Ja'fari fiqh — never marked as fasting:
-  // 1 Shawwal (Eid al-Fitr), 10 Dhu al-Hijjah (Eid al-Adha), and 10 Muharram (Ashura).
-  // Note: Ayyam al-Tashriq (11–13 Dhu al-Hijjah) prohibition applies specifically to pilgrims in Mina;
-  // outside Mina, 13 Dhu al-Hijjah (Ayyam al-Bid) and Mon/Thu remain valid fasting days.
-  if (
-    (m === 10 && d === 1) ||
-    (m === 12 && d === 10) ||
-    (m === 1 && d === 10)
-  ) {
-    return null;
-  }
-
-  if (m === 9) {
-    return {
-      type: "obligatory",
-      occasion: "",
-      reason: "شهر رمضان",
-      reasons: ["شهر رمضان"]
-    };
-  }
-
-  const distinctiveReasons = [];
-  const addReason = txt => {
-    if (txt && !distinctiveReasons.includes(txt)) distinctiveReasons.push(txt);
-  };
-
-  if (m === 1 && d >= 1 && d <= 9) {
-    addReason("أول تسعة من محرم");
-  } else if (m === 3) {
-    if (d === 1) addReason("أول ربيع الأول");
-    else if (d === 17) addReason("المولد النبوي");
-  } else if (m === 7) {
-    if (d === 1) addReason("أول رجب");
-    else if (d === 27) addReason("يوم المبعث");
-    else if (daysInMonth >= 29 && d === daysInMonth) addReason("آخر يوم من رجب");
-  } else if (m === 8) {
-    if (d === 1) addReason("أول شعبان");
-    else if (daysInMonth >= 29 && d >= daysInMonth - 2) addReason("أواخر شعبان");
-  } else if (m === 11 && d === 25) {
-    addReason("دحو الأرض");
-  } else if (m === 12) {
-    if (d === 9) addReason("يوم عرفة");
-    else if (d >= 1 && d <= 8) addReason("العشر من ذي الحجة");
-    else if (d === 18) addReason("عيد الغدير");
-    else if (d === 24) addReason("يوم المباهلة");
-  }
-
-  if (d === 13 || d === 14 || d === 15) {
-    addReason("الأيام البيض");
-  }
-
-  const isWeekly = dow === 1 || dow === 4;
-
-  if (!distinctiveReasons.length && !isWeekly) return null;
-
-  return {
-    type: "recommended",
-    occasion: distinctiveReasons[0] || "",
-    reason: distinctiveReasons[0] || "",
-    reasons: distinctiveReasons,
-    isWeekly
-  };
+function getFastingDayInfo(opts) {
+  return WorshipSchedule.getFastingDayInfo(opts);
 }
 
 function buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, hijriOffset }) {
