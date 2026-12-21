@@ -2152,12 +2152,11 @@ function loadBackupModule() {
 function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", () => Promise.all([import("./hijri-modal.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)); }
 function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => Promise.all([import("./offline-details.js"), loadCatalogStoreModule()]).then(([mod]) => mod)); }
-// provenance-popover depends on helpers registered by deed-modal (getVerificationTier, renderVerificationBadgeHtml): load both together.
+function _loadProvenancePopoverCore() { return _loadLazyModule("provenance-popover", () => import("./provenance-popover.js")); }
 function loadProvenancePopoverModule() {
   SS.ensureFullSvgSprite?.();
-  ensureVerifyBadgeCss(); // styling only: never block the sources on a stylesheet
-  return _loadLazyModule("provenance-popover", () =>
-    Promise.all([import("./provenance-popover.js"), loadDeedModalModule()]).then(([mod]) => mod));
+  ensureVerifyBadgeCss();
+  return Promise.all([_loadProvenancePopoverCore(), loadDeedModalModule()]).then(([m]) => m);
 }
 function loadImsakiyahModule() {
   return _loadLazyOverlayModule("imsakiyah-modal", () => Promise.all([import("./imsakiyah-modal.js"), import("./prayer-timing.js")]).then(([mod]) => mod));
@@ -2230,7 +2229,8 @@ const pruneUnusedAdhanCache = _lazyCall(loadAdhanAudioModule, "pruneUnusedAdhanC
 const handlePlayAdhanTrigger = _lazyCall(loadAdhanAudioModule, "handlePlayAdhanTrigger");
 const stopAdhanPlayback = _lh("stopAdhanPlayback");
 const handleAdhanBannerPlayClick = btn => typeof lazyHooks.handleAdhanBannerPlayClick === "function" ? lazyHooks.handleAdhanBannerPlayClick(btn) : void loadAdhanAudioModule().then(m => m.handleAdhanBannerPlayClick(btn)).catch(() => {});
-const getCachedDetailBuckets = (buckets = getRequiredDetailBuckets()) => loadOfflineDetailsModule().then(m => m.getCachedDetailBuckets(buckets));
+const inspectCachedBuckets = _lazyCall(loadOfflineDetailsModule, "inspectCachedBuckets");
+const getCachedDetailBuckets = _lazyCall(loadOfflineDetailsModule, "getCachedDetailBuckets");
 const downloadOfflineLibraryPack = _lazyCall(loadOfflineDetailsModule, "downloadOfflineLibraryPack");
 const clearOfflineLibraryPack = _lazyCall(loadOfflineDetailsModule, "clearOfflineLibraryPack");
 const fetchItemDetailFromNetwork = _lazyCall(loadOfflineDetailsModule, "fetchItemDetailFromNetwork");
@@ -2238,7 +2238,7 @@ const fetchItemDetail = _lazyCall(loadOfflineDetailsModule, "fetchItemDetail");
 const renderProvenanceHtml = (it, opts = {}) => lazyHooks.renderProvenanceHtml ? lazyHooks.renderProvenanceHtml(it, opts) : "";
 const closeDlgSourcePopover = (r = false) => lazyHooks.closeDlgSourcePopover?.(r);
 const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), loadDeedModalModule(), ensureOverlaysCss(), ensureVerifyBadgeCss(), ensureDeedSharedCss()]).then(([m]) => m.toggleDlgSourcePopover());
-const ensureCitationsLoaded = (opts = {}) => Promise.all([loadProvenancePopoverModule(), loadDeedModalModule()]).then(([m]) => m.ensureCitationsLoaded(opts));
+const ensureCitationsLoaded = (opts = {}) => (opts?.cacheOnly === true ? _loadProvenancePopoverCore() : loadProvenancePopoverModule()).then(m => m.ensureCitationsLoaded(opts));
 let _citiesPrefetch = null;
 function prefetchCitiesJson() {
   const stale = Boolean(coreHooks.isManifestFileStale?.("cities.json"));
@@ -2355,7 +2355,7 @@ Object.assign(coreHooks, {
   getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, fetchItemDetailFromNetwork,
   isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,
   getAccordionItems, setBackgroundInert, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
-  ensureTasbihCss, openTasbihModal, ensureCitationsLoaded, dismissToast, addHijriDays,
+  ensureTasbihCss, openTasbihModal, openLocationModal, ensureCitationsLoaded, dismissToast, addHijriDays,
   addHijriDateKeyDays, parseHijriDateKey, formatHijriDateAr, hijriToGregorian, isLegacyGregorianDateKey,
   isValidHijriDateKey, resolveHijriDate, buildAccessibleButtonLabel, getIslamicDayKey,
   syncProgressViews, applyTheme, applyContrast, syncAlertPrefsUI, readCalcSettings, clampReaderFontSize,
@@ -2415,7 +2415,7 @@ export {
   readCalcSettings, readHijriOffset, renderWorshipTimes, refreshWorshipProgressUI, syncHijriDisplay,
   syncReaderSaveButton, refreshQiblaLocationUI, SETTINGS_RETURN_STORAGE_KEY, MAX_TIMEOUT_MS, renderTrackerTab, renderTasbihUI,
   loadQadaLedger, scheduleNextSunsetRollover, isIosSafariBrowser, playAlertChime, playAdhanClip, stopAdhanPlayback,
-  handleAdhanBannerPlayClick, getRequiredDetailBuckets, getCachedDetailBuckets, downloadOfflineLibraryPack,
+  handleAdhanBannerPlayClick, getRequiredDetailBuckets, inspectCachedBuckets, getCachedDetailBuckets, downloadOfflineLibraryPack,
   clearOfflineLibraryPack, loadCatalogInBackground, loadCatalogManifest, syncDlgSourceButton, closeDlgSourcePopover,
   toggleDlgSourcePopover, renderProvenanceHtml, applyReaderPrefs, normalizeCalcSettings, getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS, CALC_METHODS, renderTrackerChecklist, recordWorshipDhikr, flushWorshipHistorySave,

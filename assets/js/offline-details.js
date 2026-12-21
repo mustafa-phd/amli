@@ -203,7 +203,7 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
   const missingDetailBuckets = [];
   const missingCitationBuckets = [];
   if (!Array.isArray(buckets) || !buckets.length) {
-    return { cachedBuckets, missingDetailBuckets, missingCitationBuckets };
+    return { buckets: [], cachedBuckets, missingDetailBuckets, missingCitationBuckets };
   }
 
   const bucketItems = new Map();
@@ -288,7 +288,7 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
     }
   }
 
-  return { cachedBuckets, missingDetailBuckets, missingCitationBuckets };
+  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, missingCitationBuckets };
 }
 
 async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
@@ -296,10 +296,35 @@ async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
   return cachedBuckets;
 }
 
-async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
-  const buckets = getRequiredDetailBuckets();
-  const total = buckets.length;
-  const { cachedBuckets: cachedSet, missingDetailBuckets, missingCitationBuckets } = await inspectCachedBuckets(buckets);
+function matchesPreInspected(preInspected, buckets) {
+  if (!preInspected || typeof preInspected !== "object") return false;
+  if (
+    !(preInspected.cachedBuckets instanceof Set) ||
+    !Array.isArray(preInspected.missingDetailBuckets) ||
+    !Array.isArray(preInspected.missingCitationBuckets)
+  ) {
+    return false;
+  }
+  if (!Array.isArray(preInspected.buckets) || preInspected.buckets.length !== buckets.length) {
+    return false;
+  }
+  for (let i = 0; i < buckets.length; i++) {
+    if (preInspected.buckets[i] !== buckets[i]) return false;
+  }
+  return true;
+}
+
+async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInspected } = {}) {
+  const targetBuckets = Array.isArray(buckets) ? buckets : getRequiredDetailBuckets();
+  const total = targetBuckets.length;
+  const inspected = matchesPreInspected(preInspected, targetBuckets)
+    ? {
+        cachedBuckets: new Set(preInspected.cachedBuckets),
+        missingDetailBuckets: [...preInspected.missingDetailBuckets],
+        missingCitationBuckets: [...preInspected.missingCitationBuckets]
+      }
+    : await inspectCachedBuckets(targetBuckets);
+  const { cachedBuckets: cachedSet, missingDetailBuckets, missingCitationBuckets } = inspected;
 
   if (state.offlinePack) {
     state.offlinePack.totalBuckets = total;
@@ -505,6 +530,7 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  inspectCachedBuckets,
   getCachedDetailBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,
