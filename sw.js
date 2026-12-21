@@ -372,24 +372,50 @@ self.addEventListener('fetch', e => {
   // A fresh page whose asset version differs from this worker's is never mixed into this cache:
   // the new worker is fetched instead and takes over with a complete, consistent precache.
   const cacheNavigationIfSameVersion = async (res, cachePromise, key) => {
-    if (!res || !res.ok) return res;
+    if (!res || !res.ok || res.status !== 200) return;
     try {
       const html = await res.clone().text();
       const m = html.match(/\?v=([0-9A-Za-z._-]+)/);
       if (m && CACHE_VERSION && m[1] !== String(CACHE_VERSION)) {
-        try { await self.registration.update(); } catch {}
-        return res;
+        if (typeof self.registration?.update === 'function') {
+          try { await self.registration.update(); } catch {}
+        }
+        return;
+      }
+      const clean = res.redirected ? await sanitizeResponse(res) : res;
+      if (!clean.redirected) {
+        const cache = await cachePromise;
+        await cache.put(key, clean);
       }
     } catch {}
-    return cacheResponseIfOk(res, cachePromise, key);
   };
 
   if (isNavDoc) {
     // Stale-while-revalidate: the cached page is shown instantly, the network refreshes it in the background.
+    // On cache misses, resolve e.respondWith() as soon as headers arrive and run version inspection/caching in e.waitUntil().
+    let bgCachePromise = Promise.resolve();
+    const scheduleNavCache = res => {
+      try {
+        bgCachePromise = cacheNavigationIfSameVersion(res.clone(), navCachePromise, cacheKey);
+      } catch {}
+    };
     const navNetworkPromise = Promise.resolve(e.preloadResponse)
       .then(preloaded => preloaded || fetch(e.request, { cache: 'no-cache' }))
       .catch(() => fetch(e.request, { cache: 'no-cache' }))
-      .then(res => cacheNavigationIfSameVersion(res, navCachePromise, cacheKey));
+      .then(res => {
+        if (res && res.redirected) {
+          return sanitizeResponse(res).then(clean => {
+            if (clean && clean.ok && clean.status === 200 && !clean.redirected) {
+              scheduleNavCache(clean);
+            }
+            return clean;
+          });
+        }
+        if (res && res.ok && res.status === 200) {
+          scheduleNavCache(res);
+        }
+        return res;
+      });
     const offlineFallback = () => navCachePromise
       .then(cache => cache.match('./index.html'))
       .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()));
@@ -400,7 +426,11 @@ self.addEventListener('fetch', e => {
         .catch(() => navNetworkPromise.catch(offlineFallback))
         .then(res => res || offlineFallback())
     );
-    e.waitUntil(navNetworkPromise.catch(() => {}));
+    e.waitUntil(
+      navNetworkPromise
+        .then(() => bgCachePromise)
+        .catch(() => {})
+    );
     return;
   }
 
