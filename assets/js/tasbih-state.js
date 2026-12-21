@@ -12,6 +12,7 @@ import {
   writeLocalStorageJson,
   notifyBackupDataChanged
 } from "./state.js";
+import { lookupDayBucketIds } from "./day-buckets.js";
 
 const TASBIH_PRESETS = {
   custom: {
@@ -139,16 +140,15 @@ const TASBIH_PRESETS = {
     ],
     completeMsg: "تقبل الله! أتممت تكرار «إياك نعبد وإياك نستعين»"
   },
-  rabb_ighfir: {
-    id: "rabb_ighfir",
-    name: "تسبيح صلاة العفو والاستغفار",
-    shortTag: "150",
-    launchLabel: "بدء تسبيح صلاة العفو والاستغفار",
+  rabb_ighfir75: {
+    id: "rabb_ighfir75",
+    name: "رب اغفر لي 75",
+    shortTag: "75",
+    launchLabel: "بدء رب اغفر لي 75 مرة",
     stages: [
-      { label: "الركعة الأولى — رب اغفر لي", target: 75 },
-      { label: "الركعة الثانية — رب اغفر لي", target: 75 }
+      { label: "رَبِّ اغْفِرْ لِي", target: 75 }
     ],
-    completeMsg: "تقبل الله! أتممت تسبيح صلاة العفو والاستغفار"
+    completeMsg: "تقبل الله! أتممت الاستغفار «رب اغفر لي» 75 مرة"
   },
   arafah_eve_tasbihat1000: {
     id: "arafah_eve_tasbihat1000",
@@ -311,16 +311,6 @@ const TASBIH_PRESETS = {
     ],
     completeMsg: "تقبل الله! أتممت قراءة سورة الإنسان 10 مرات"
   },
-  safar_dua10: {
-    id: "safar_dua10",
-    name: "دعاء شهر صفر 10",
-    shortTag: "10",
-    launchLabel: "بدء عداد دعاء شهر صفر",
-    stages: [
-      { label: "دعاء شهر صفر لدفع البلاء", target: 10 }
-    ],
-    completeMsg: "تقبل الله! أتممت قراءة دعاء شهر صفر 10 مرات"
-  },
   takbirat3: {
     id: "takbirat3",
     name: "التكبيرات الثلاث بعد الصلاة",
@@ -357,35 +347,34 @@ const TASBIH_PRESET_ORDER = [
   "custom",
   "zahra",
   "tasbihat4",
-  "jafar_tasbihat",
   "istighfar70",
   "istighfar100",
   "istighfar400",
+  "rabb_ighfir75",
   "afw300",
   "salawat100",
-  "salawat70",
-  "shukr100",
-  "basmala_hawqala7",
   "takbirat3",
+  "basmala_hawqala7",
+  "shukr100",
   "istighatha_zahra",
-  "iyyaka_nabudu",
-  "rabb_ighfir",
+  "qadr10",
+  "qadr76",
+  "qadr1000",
+  "tawhid12",
+  "tawhid70",
+  "tawhid100",
+  "insan10",
+  "shahada100",
   "arafah_eve_tasbihat1000",
   "arafah_tasbihat",
   "ramadan_tasbihat10",
   "ramadan_sahar",
   "dhulhijjah_tahlil10",
+  "salawat70",
   "laan100",
-  "qadr76",
-  "qadr1000",
-  "qadr10",
-  "tawhid100",
-  "tawhid70",
-  "tawhid12",
+  "jafar_tasbihat",
   "first_month_prayer",
-  "shahada100",
-  "insan10",
-  "safar_dua10"
+  "iyyaka_nabudu"
 ];
 const TASBIH_CUSTOM_PRESETS_MAX = 20;
 const TASBIH_CUSTOM_LABEL_MAX = 60;
@@ -419,7 +408,6 @@ const DEED_TASBIH_PRESETS = Object.freeze({
   185: ["zahra"],
   186: ["arafah_eve_tasbihat1000"],
   188: ["arafah_tasbihat"],
-  197: ["safar_dua10"],
   209: ["first_month_prayer"],
   413: ["zahra"],
   415: ["takbirat3"],
@@ -437,7 +425,9 @@ const DEED_TASBIH_PRESETS = Object.freeze({
   498: ["iyyaka_nabudu", "zahra", "salawat100"],
   499: ["iyyaka_nabudu"],
   502: ["istighfar70"],
-  504: ["rabb_ighfir"]
+  364: ["afw300"],
+  504: ["rabb_ighfir75"],
+  703: ["rabb_ighfir75"]
 });
 const STATION_TASBIH_PRESETS = {
   subh: ["zahra"],
@@ -463,6 +453,111 @@ const DEDICATED_TASBIH_DEED_IDS = Object.freeze(new Set([
    // كيفية سجدة الشكر (100 مرة)
   467  // الاستغفار لزيادة العلم والمال (400 مرة)
 ]));
+
+// تقسيم المسبحة: ذكر وتسبيح، قراءة سور وآيات (ليست تسبيحاً)، تسبيحات المناسبات، أعمال مركّبة
+const TASBIH_GROUP_DEFS = Object.freeze([
+  Object.freeze({ key: "dhikr", label: "التسبيحات والأذكار" }),
+  Object.freeze({ key: "recitation", label: "عدّاد قراءة سور وآيات — ليست تسبيحاً" }),
+  Object.freeze({ key: "occasion", label: "تسبيحات المناسبات" }),
+  Object.freeze({ key: "complex", label: "أعمال مركّبة — عدّاد مساعد" })
+]);
+
+const TASBIH_PRESET_GROUPS = Object.freeze({
+  zahra: "dhikr",
+  tasbihat4: "dhikr",
+  istighfar70: "dhikr",
+  istighfar100: "dhikr",
+  istighfar400: "dhikr",
+  rabb_ighfir75: "dhikr",
+  afw300: "dhikr",
+  salawat100: "dhikr",
+  takbirat3: "dhikr",
+  basmala_hawqala7: "dhikr",
+  shukr100: "dhikr",
+  istighatha_zahra: "dhikr",
+  qadr10: "recitation",
+  qadr76: "recitation",
+  qadr1000: "recitation",
+  tawhid12: "recitation",
+  tawhid70: "recitation",
+  tawhid100: "recitation",
+  insan10: "recitation",
+  shahada100: "recitation",
+  arafah_eve_tasbihat1000: "occasion",
+  arafah_tasbihat: "occasion",
+  ramadan_tasbihat10: "occasion",
+  ramadan_sahar: "occasion",
+  dhulhijjah_tahlil10: "occasion",
+  salawat70: "occasion",
+  laan100: "occasion",
+  jafar_tasbihat: "complex",
+  first_month_prayer: "complex",
+  iyyaka_nabudu: "complex"
+});
+
+// إشعارات تعليمية تظهر في المسبحة لما يحتاج بياناً، مع رابط صفحة العمل (aml.html) ليُقرأ أولاً
+const TASBIH_PRESET_GUIDE = Object.freeze({
+  afw300: { deedId: 364, note: "«العفو» ثلاثمائة مرة من دعاء قنوت صلاة الوتر؛ افتح العمل لتعرف موضعه بين أذكار القنوت." },
+  shukr100: { deedId: 436, note: "يُقال «شكراً لله» مئة مرة في سجدة الشكر بعد الصلاة (وأقلّه ثلاث مرات)؛ افتح العمل لمعرفة كيفية السجدة وأدعيتها." },
+  istighatha_zahra: { deedId: 496, note: "يُقال «يا مولاتي يا فاطمة أغيثيني» مئة مرة في سجود صلاة الاستغاثة بالسيدة فاطمة الزهراء عليها السلام؛ افتح العمل لمعرفة الصلاة والدعاء." },
+  qadr10: { deedId: 471, note: "عدّاد لقراءة سورة القدر (قرآن وليس تسبيحاً): تُقرأ السورة كاملة ثم يُحسب العدّ، كما في الركعة الثانية من صلاة ليلة الدفن؛ افتح العمل لمعرفة موضعها." },
+  qadr76: { deedId: 427, note: "عدّاد لقراءة سورة القدر (قرآن وليس تسبيحاً): تُقرأ 76 مرة موزّعة على أوقات اليوم والليلة لا دفعة واحدة؛ افتح العمل لمعرفة التوزيع." },
+  qadr1000: { deedId: 173, note: "عدّاد لقراءة سورة القدر (قرآن وليس تسبيحاً) من أعمال الليلة الثالثة والعشرين من رمضان؛ افتح العمل لمعرفة تفاصيله." },
+  tawhid12: { deedId: 422, note: "عدّاد لقراءة سورة التوحيد (قرآن وليس تسبيحاً) بعد الصلاة؛ افتح العمل لمعرفة فضله وعدده." },
+  tawhid70: { deedId: 31, note: "عدّاد لقراءة سورة التوحيد (قرآن وليس تسبيحاً): سبعين مرة في كل ركعة بعد الفاتحة في صلاة الإمام الجواد عليه السلام؛ افتح العمل أولاً." },
+  tawhid100: { deedId: 26, note: "عدّاد لقراءة سورة التوحيد (قرآن وليس تسبيحاً): مئة مرة في كل ركعة بعد الفاتحة كما في صلاة الإمام زين العابدين عليه السلام؛ افتح العمل أولاً." },
+  insan10: { deedId: 30, note: "عدّاد لقراءة سورة الإنسان «هل أتى» (قرآن وليس تسبيحاً): عشر مرات في كل ركعة بعد الفاتحة في صلاة الإمام الرضا عليه السلام؛ افتح العمل أولاً." },
+  shahada100: { deedId: 28, note: "عدّاد لتلاوة آية الشهادة «شهد الله أنه لا إله إلا هو…» (آية وليست تسبيحاً): مئة مرة في كل ركعة بعد الفاتحة في صلاة الإمام الصادق عليه السلام؛ افتح العمل أولاً." },
+  arafah_eve_tasbihat1000: { deedId: 186, note: "من أعمال ليلة عرفة: صيغة الذكر موجودة في نص العمل؛ اقرأها من صفحة العمل أولاً قبل العدّ." },
+  arafah_tasbihat: { deedId: 188, note: "تسبيحات رسول الله صلى الله عليه وآله في يوم عرفة: مراحلها مرتبة كما في نص العمل؛ افتح العمل أولاً لتقرأ الصيغ ثم عُدّ كل مرحلة." },
+  ramadan_tasbihat10: { deedId: 147, note: "«التسبيحات العشر» المأثورة في كل يوم من شهر رمضان صيغٌ مختلفة؛ اقرأ صيغها من صفحة العمل أولاً ثم عُدّ مرّات ترديدها هنا." },
+  ramadan_sahar: { deedId: 145, note: "تسبيحات السحر في شهر رمضان («سبحان من يعلم جوارح القلوب…»)؛ افتح العمل لقراءة الصيغ كاملة." },
+  dhulhijjah_tahlil10: { deedId: 184, note: "تهليلات أمير المؤمنين عليه السلام في العشر الأوائل من ذي الحجة صيغٌ متعددة تبدأ بـ«لا إله إلا الله عدد الليالي والدهور»؛ افتح العمل لقراءتها كاملة." },
+  salawat70: { deedId: 106, note: "من أعمال ليلة الرغائب (أول ليلة جمعة من رجب)؛ افتح العمل لمعرفة موضع هذا العدد فيها." },
+  laan100: { deedId: 160, note: "من أعمال ليلة التاسع عشر من شهر رمضان؛ افتح العمل لمعرفة نصّ الذكر وسائر أعمال الليلة." },
+  jafar_tasbihat: { deedId: 20, note: "عدّاد مساعد داخل صلاة جعفر الطيار: التسبيحات الأربع خمس وسبعون مرة في كل ركعة موزّعة على مواضع القيام والركوع والسجود؛ افتح العمل أولاً لتعرف الترتيب." },
+  first_month_prayer: { deedId: 209, note: "عدّاد مساعد في صلاة أول الشهر: سورة التوحيد ثلاثين مرة في الركعة الأولى وسورة القدر ثلاثين مرة في الثانية بعد الفاتحة (قراءة وليست تسبيحاً)؛ افتح العمل أولاً." },
+  iyyaka_nabudu: { deedId: 34, note: "عدّاد مساعد في صلاة الإمام صاحب الزمان عليه السلام: «إياك نعبد وإياك نستعين» مئة مرة في كل ركعة أثناء قراءة الفاتحة؛ افتح العمل أولاً." }
+});
+
+function getTasbihPresetGuide(presetId) {
+  return typeof presetId === "string" && Object.hasOwn(TASBIH_PRESET_GUIDE, presetId) ? TASBIH_PRESET_GUIDE[presetId] : null;
+}
+
+/**
+ * تسبيحات هذا الوقت: المسبحات المرتبطة بأعمال اليوم أو الليلة الحالية (ليلة عرفة، يوم عرفة، أيام رمضان…)
+ * ctx = ناتج getIslamicDayContext (hijriDate, shiftedGreg, islamicDow, solarPhase)
+ */
+function getContextualTasbihPresetIds(buckets, ctx, monthLength = 30) {
+  if (!buckets || !ctx || !ctx.hijriDate) return [];
+  const h = ctx.hijriDate;
+  const g = ctx.shiftedGreg instanceof Date ? ctx.shiftedGreg : null;
+  const dow = Number.isInteger(ctx.islamicDow) ? ctx.islamicDow : null;
+  const looked = lookupDayBucketIds(
+    buckets,
+    h.month,
+    h.day,
+    monthLength,
+    dow,
+    g ? g.getUTCMonth() + 1 : null,
+    g ? g.getUTCDate() : null,
+    { eveDow: dow }
+  );
+  const ids = ctx.solarPhase === "night" ? looked.eveIds : looked.dayIds;
+  const out = [];
+  const seen = new Set();
+  for (const id of ids || []) {
+    const list = DEED_TASBIH_PRESETS[id];
+    if (!Array.isArray(list)) continue;
+    for (const pid of list) {
+      if (!seen.has(pid) && Object.hasOwn(TASBIH_PRESETS, pid)) {
+        seen.add(pid);
+        out.push(pid);
+      }
+    }
+  }
+  return out;
+}
 
 function getDedicatedTasbihPresetId(item) {
   if (!item || item.id == null) return null;
@@ -860,6 +955,11 @@ export {
   TASBIH_CUSTOM_LABEL_MAX,
   TASBIH_CUSTOM_STAGES_MAX,
   DEED_TASBIH_PRESETS,
+  TASBIH_GROUP_DEFS,
+  TASBIH_PRESET_GROUPS,
+  TASBIH_PRESET_GUIDE,
+  getTasbihPresetGuide,
+  getContextualTasbihPresetIds,
   STATION_TASBIH_PRESETS,
   DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,

@@ -1,6 +1,6 @@
 /* geomag.js v2 — World Magnetic Model WMM2025 (NOAA/NCEI + BGS), epoch 2025.0, valid 2025–2030.
  * Phones report MAGNETIC heading; the qibla bearing is relative to TRUE north, so the compass
- * must add the local magnetic declination (east positive). ≈4.3° in Al-Amarah, if ignored the needle is off by that much.
+ * must add the local magnetic declination (east positive). about 4.3 degrees in Al-Amarah, if ignored the needle is off by that much.
  * Full degree-12 spherical-harmonic synthesis (no lookup tables), validated against the NOAA reference implementation. */
 const WMM_EPOCH = 2025.0;
 // [n, m, g, h, gDot, hDot]  (nT, nT/yr)
@@ -23,7 +23,7 @@ export function estimateDeclination(lat, lng, date = new Date(), heightKm = 0) {
   const p = (rc + heightKm) * cp, z = (rc * (1 - E2) + heightKm) * sp, r = Math.hypot(p, z);
   const phiG = Math.asin(z / r), theta = Math.PI / 2 - phiG, c = Math.cos(theta), s = Math.sin(theta);
 
-  // Schmidt semi-normalised associated Legendre functions and their θ-derivatives
+  // Schmidt semi-normalised associated Legendre functions and their theta-derivatives
   const P = [], dP = [];
   for (let n = 0; n <= N_MAX; n++) { P.push(new Float64Array(N_MAX + 1)); dP.push(new Float64Array(N_MAX + 1)); }
   P[0][0] = 1;

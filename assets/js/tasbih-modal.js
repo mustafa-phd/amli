@@ -27,8 +27,13 @@ import {
   scheduleTasbihStateSave,
   flushTasbihStateSave,
   vibrateTasbih,
-  playTasbihSound
+  playTasbihSound,
+  TASBIH_GROUP_DEFS,
+  TASBIH_PRESET_GROUPS,
+  getTasbihPresetGuide,
+  getContextualTasbihPresetIds
 } from "./tasbih-state.js";
+import { getIslamicDayContext, monthLen } from "./core-app.js";
 
 const TASBIH_CUSTOM_STAGES_MAX = typeof TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX === "number"
   ? TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX
@@ -983,6 +988,80 @@ function getTasbihSurfaceRefs(prefix) {
   return refs;
 }
 
+let tasbihBucketsData = null;
+let tasbihBucketsPromise = null;
+let tasbihContextCache = { ts: 0, ids: [] };
+
+// بيانات أيام المناسبات (hijri_day_buckets) لتحديد «تسبيحات هذا الوقت»؛ تُحمَّل مرة واحدة إن لم تكن محمّلة في الصفحة
+function ensureTasbihBuckets() {
+  if (state.hijriDayBuckets) {
+    tasbihBucketsData = state.hijriDayBuckets;
+    return Promise.resolve(tasbihBucketsData);
+  }
+  if (tasbihBucketsData) return Promise.resolve(tasbihBucketsData);
+  if (!tasbihBucketsPromise) {
+    tasbihBucketsPromise = Promise.resolve()
+      .then(() => (typeof fetch === "function" ? fetch("./data/hijri_day_buckets.json") : null))
+      .then(res => (res && res.ok ? res.json() : null))
+      .then(data => {
+        if (data && data.hijri) tasbihBucketsData = data;
+        return tasbihBucketsData;
+      })
+      .catch(() => {
+        tasbihBucketsPromise = null;
+        return null;
+      });
+  }
+  return tasbihBucketsPromise;
+}
+
+function getContextualPresetIds() {
+  const nowMs = Date.now();
+  if (nowMs - tasbihContextCache.ts < 60000) return tasbihContextCache.ids;
+  let ids = [];
+  try {
+    const buckets = state.hijriDayBuckets || tasbihBucketsData;
+    if (buckets) {
+      const ctx = getIslamicDayContext(new Date(nowMs));
+      const h = ctx && ctx.hijriDate;
+      if (h) ids = getContextualTasbihPresetIds(buckets, ctx, monthLen(h.year, h.month));
+    }
+  } catch {
+    ids = [];
+  }
+  tasbihContextCache = { ts: nowMs, ids };
+  return ids;
+}
+
+// إشعار تعليمي أسفل قائمة الأذكار لما يحتاج بياناً، مع رابط صفحة العمل
+function syncTasbihPresetNote(refs, preset) {
+  if (!refs || !refs.stagesEl || !preset || typeof document === "undefined" || typeof document.createElement !== "function") return;
+  const parent = refs.stagesEl.parentNode;
+  if (!parent || typeof parent.insertBefore !== "function") return;
+  const guide = getTasbihPresetGuide(preset.id);
+  let noteEl = typeof parent.querySelector === "function" ? parent.querySelector(".tasbih-preset-note") : null;
+  if (!guide) {
+    if (noteEl) noteEl.hidden = true;
+    return;
+  }
+  if (!noteEl) {
+    noteEl = document.createElement("div");
+    noteEl.className = "tasbih-preset-note";
+    noteEl.setAttribute("role", "note");
+    parent.insertBefore(noteEl, refs.stagesEl);
+  }
+  if (noteEl.dataset && noteEl.dataset.presetId === preset.id) {
+    noteEl.hidden = false;
+    return;
+  }
+  const link = guide.deedId
+    ? `<a class="tasbih-preset-note-link" href="aml.html?id=${guide.deedId}">افتح صفحة العمل أولاً</a>`
+    : "";
+  noteEl.innerHTML = `<span class="tasbih-preset-note-text">${guide.note}</span>${link}`;
+  if (noteEl.dataset) noteEl.dataset.presetId = preset.id;
+  noteEl.hidden = false;
+}
+
 function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   const refs = getTasbihSurfaceRefs(prefix);
   if (!refs) return;
@@ -1019,7 +1098,8 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   }
 
   if (presetMenu) {
-    const optionsSig = customPresets.map(p => `${p.id}:${p.label}`).join(";");
+    const contextualIds = getContextualPresetIds();
+    const optionsSig = customPresets.map(p => `${p.id}:${p.label}`).join(";") + "|" + contextualIds.join(",");
     const needsPresetRebuild =
       forceRebuild ||
       presetMenu.dataset?.tasbihPresetsReady !== "1" ||
@@ -1048,11 +1128,23 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
       const freePreset = Object.hasOwn(TASBIH_PRESETS, "custom") ? TASBIH_PRESETS.custom : null;
       const freeOptHtml = freePreset ? renderPresetOptionHtml(freePreset.id, freePreset.name) : "";
       const customOpts = customPresets.map(renderCustomOptionRowHtml).join("");
-      const builtInOpts = TASBIH_PRESET_ORDER.map(pid => {
+      const groupHeadingHtml = label => `<div class="tasbih-dropdown-group" role="presentation">${label}</div>`;
+      const renderBuiltInOpt = pid => {
         if (pid === "custom" || typeof pid !== "string" || !Object.hasOwn(TASBIH_PRESETS, pid)) return "";
         const p = TASBIH_PRESETS[pid];
         return renderPresetOptionHtml(p.id, p.name);
-      }).join("");
+      };
+      let builtInOpts = "";
+      if (contextualIds.length) {
+        builtInOpts += groupHeadingHtml("تسبيحات هذا الوقت") + contextualIds.map(renderBuiltInOpt).join("");
+      }
+      for (const groupDef of TASBIH_GROUP_DEFS) {
+        const itemsHtml = TASBIH_PRESET_ORDER
+          .filter(pid => TASBIH_PRESET_GROUPS[pid] === groupDef.key && !contextualIds.includes(pid))
+          .map(renderBuiltInOpt)
+          .join("");
+        if (itemsHtml) builtInOpts += groupHeadingHtml(groupDef.label) + itemsHtml;
+      }
       presetMenu.innerHTML = freeOptHtml + customOpts + builtInOpts;
       $$(".tasbih-dropdown-item", presetMenu).forEach(optBtn => {
         optBtn.onclick = () => {
@@ -1151,6 +1243,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
 
   completeBanner.hidden = !state.tasbih.completed;
   if (completeMsg) completeMsg.textContent = preset.completeMsg;
+  syncTasbihPresetNote(refs, preset);
 
   const countStr = String(state.tasbih.count);
   const subStr = target ? `من ${target}` : "عدّ حر";
@@ -1233,6 +1326,14 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
   ensureTasbihOverlay();
   coreHooks.ensureOverlaysCss?.();
   coreHooks.ensureTasbihCss?.();
+  if (!state.hijriDayBuckets && !tasbihBucketsData) {
+    ensureTasbihBuckets().then(data => {
+      if (!data) return;
+      tasbihContextCache.ts = 0;
+      const rootEl = $("#tasbihModalRoot");
+      if (rootEl && !rootEl.hidden) renderTasbihUI();
+    });
+  }
   if (typeof presetId === "string" && isValidActiveTasbihPresetId(presetId)) {
     if (autoCloseOnComplete) {
       const prevPresetId = typeof state.tasbih.presetId === "string" && isValidActiveTasbihPresetId(state.tasbih.presetId)

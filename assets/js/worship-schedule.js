@@ -495,7 +495,8 @@ function buildCoreWorshipStations({
       isCore: true,
       time: effectiveDayPt.dhuhr,
       ...(showAsrFadila ? { fadilaEnd: effectiveDayPt.asr } : {}),
-      endTime: effectiveDayPt.sunset,
+      // الظهر تنتهي قبل العصر بمقدار أداء العصر، والعصر تنتهي بالغروب
+      endTime: endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr),
       ...dayAnchorField,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر 4 ركعات قربةً إلى الله تعالى." },
@@ -576,7 +577,8 @@ function buildCoreWorshipStations({
       isCore: true,
       time: effectiveEveningPt.maghrib,
       ...(showIshaOpt ? { fadilaEnd: effectiveEveningPt.isha } : {}),
-      endTime: endOfNight,
+      // المغرب تنتهي قبل العشاء بمقدار أداء العشاء، والعشاء تنتهي بمنتصف الليل
+      endTime: endBeforeNextPrayer(endOfNight, effectiveEveningPt.maghrib),
       nightStart: eveDeedsStart,
       steps: [
         { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب 3 ركعات قربةً إلى الله تعالى." },
@@ -1244,6 +1246,41 @@ function buildFastingStations(dayPt, hijri, dow, daysInMonth = 30) {
   return out;
 }
 
+// مقدار أداء الفريضة اللاحقة (أربع ركعات تقريباً): آخر وقت الظهر والمغرب يسبق آخر وقت العصر والعشاء بهذا المقدار
+const NEXT_PRAYER_RESERVE_MINUTES = 10;
+
+function endBeforeNextPrayer(endTime, startTime) {
+  if (!isValidDateObj(endTime) || !isValidDateObj(startTime)) return endTime;
+  const earlier = addMins(endTime, -NEXT_PRAYER_RESERVE_MINUTES);
+  return earlier.getTime() > startTime.getTime() ? earlier : endTime;
+}
+
+// أقسام الأعمال داخل بطاقات الصلوات (الواجبة والمستحبة): قبل الصلاة، أثناء الصلاة، بعد الصلاة
+const PRAYER_PHASE_STATION_IDS = new Set([
+  "subh", "dhuhr", "asr", "maghrib", "isha",
+  "nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira", "layl", "shuruq"
+]);
+
+const PRAYER_PHASES = Object.freeze([
+  Object.freeze({ key: "before", label: "قبل الصلاة" }),
+  Object.freeze({ key: "during", label: "أثناء الصلاة" }),
+  Object.freeze({ key: "after", label: "بعد الصلاة" })
+]);
+
+function isPrayerPhaseStation(stationId) {
+  return PRAYER_PHASE_STATION_IDS.has(stationId);
+}
+
+function getDeedPrayerPhase(deed) {
+  const raw = deed && deed.rawItem ? deed.rawItem : deed;
+  const ew = raw && raw.execution_window;
+  const pos = ew && ew.trigger_position;
+  if (pos === "before" || pos === "during" || pos === "after") return pos;
+  const title = raw && typeof raw.title === "string" ? raw.title : (deed && typeof deed.name === "string" ? deed.name : "");
+  if (/في (سجدة|سجود|ركوع|قنوت)|أثناء/.test(title) && !title.includes("سجدة الشكر")) return "during";
+  return "after";
+}
+
 const DEFAULT_TIMER_FILTERS = Object.freeze({
   obligatory: true,
   nightPrayer: false,
@@ -1456,6 +1493,9 @@ const WorshipSchedule = {
   filterWorshipSchedule,
   getFastingDayInfo,
   buildFastingStations,
+  getDeedPrayerPhase,
+  isPrayerPhaseStation,
+  PRAYER_PHASES,
   groupSectionStations,
   lookupDayBucketIds
 };
