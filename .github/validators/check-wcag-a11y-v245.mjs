@@ -409,6 +409,69 @@ export function validateWcagA11yV245() {
     "assets/js/pages/calendar.js must dismiss #searchCatsPanel on outside focusin without restoring focus"
   );
 
+  // 8. Hero clock shimmer aria-label (SC 4.1.2 / SC 2.5.3) & shared focus/status empty-state helpers (SC 2.4.3 / SC 4.1.3)
+  const indexHtml = readText("index.html");
+  const timesJs = readText("assets/js/pages/times.js");
+  const skeletonBootJs = readText("assets/js/skeleton-boot.js");
+  const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
+  const locationIpJs = readText("assets/js/location-ip.js");
+
+  const bigClockBtnMatch = indexHtml.match(/<button\b[^>]*\bid="bigClockCard"[^>]*>/);
+  const miniClockBtnMatch = indexHtml.match(/<button\b[^>]*\bid="miniClockBtn"[^>]*>/);
+  const bigClockAria = bigClockBtnMatch?.[0].match(/\baria-label="([^"]+)"/)?.[1] || "";
+  const miniClockAria = miniClockBtnMatch?.[0].match(/\baria-label="([^"]+)"/)?.[1] || "";
+  assert(
+    Boolean(bigClockBtnMatch) &&
+    bigClockAria.length > 0 &&
+    bigClockBtnMatch[0].includes('data-sk-label="1"'),
+    "index.html #bigClockCard must declare a non-empty Arabic aria-label and data-sk-label='1' during shimmer"
+  );
+  assert(
+    Boolean(miniClockBtnMatch) &&
+    miniClockAria.length > 0 &&
+    miniClockBtnMatch[0].includes('data-sk-label="1"'),
+    "index.html #miniClockBtn must declare a non-empty Arabic aria-label and data-sk-label='1' during shimmer"
+  );
+  assert(
+    bigClockAria !== miniClockAria,
+    "index.html #bigClockCard and #miniClockBtn must use distinct shimmer aria-label values"
+  );
+  assert(
+    timesJs.includes('refs.bigCard.setAttribute("aria-label",') &&
+    timesJs.includes('refs.bigCard.setAttribute("data-sk-label", "1")') &&
+    timesJs.includes('refs.bigCard.removeAttribute("aria-label")') &&
+    timesJs.includes('refs.bigCard.removeAttribute("data-sk-label")') &&
+    timesJs.includes('refs.miniBtn.setAttribute("aria-label",') &&
+    timesJs.includes('refs.miniBtn.setAttribute("data-sk-label", "1")') &&
+    timesJs.includes('refs.miniBtn.removeAttribute("aria-label")') &&
+    timesJs.includes('refs.miniBtn.removeAttribute("data-sk-label")'),
+    "assets/js/pages/times.js setHeroShimmer must toggle aria-label and data-sk-label on refs.bigCard and refs.miniBtn"
+  );
+  assert(
+    skeletonBootJs.includes('closest?.("button[data-sk-label]")') &&
+    skeletonBootJs.includes('btn.querySelector("[data-sk]")') &&
+    skeletonBootJs.includes('btn.removeAttribute("aria-label")') &&
+    skeletonBootJs.includes('btn.removeAttribute("data-sk-label")'),
+    "assets/js/skeleton-boot.js release(el) must clear aria-label and data-sk-label on ancestor button[data-sk-label] once no [data-sk] descendants remain"
+  );
+  assert(
+    sharedShellJs.includes("export function transitionContainerSafely(") &&
+    sharedShellJs.includes("export function buildEmptyStateNode("),
+    "assets/js/shared-shell.js must export transitionContainerSafely and buildEmptyStateNode"
+  );
+  assert(
+    !timesJs.includes('emptyLi.setAttribute("role", "status")') &&
+    !timesJs.includes('emptyEl.setAttribute("role", "status")') &&
+    timesJs.includes("buildEmptyStateNode(") &&
+    timesJs.includes("transitionContainerSafely("),
+    "assets/js/pages/times.js must use buildEmptyStateNode and transitionContainerSafely without placing role='status' on button wrappers"
+  );
+  assert(
+    imsakiyahJs.includes("transitionContainerSafely(") &&
+    locationIpJs.includes("announceStatus("),
+    "imsakiyah-modal.js must use transitionContainerSafely and location-ip.js must announce detection failures via announceStatus"
+  );
+
   return {
     name: "wcag-a11y-v245",
     ok: errors.length === 0,

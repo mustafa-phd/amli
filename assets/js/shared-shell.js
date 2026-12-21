@@ -1,6 +1,6 @@
 // Shared shell ES module: canonical 61-symbol SVG sprite and overlay injector.
 // Single source of truth for #notifPopover and #modalRoot (reader & tasbih overlays are lazy-injected).
-import { $, $$, state, ic, coreHooks, prefersReducedMotion } from "./state.js";
+import { $, $$, state, ic, coreHooks, prefersReducedMotion, announceStatus } from "./state.js";
 
 const NOTIF_POPOVER_HTML = `<div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><div class="pop-head-main"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><button type="button" class="icon-btn sl pop-close-btn" id="notifCloseBtn" aria-label="إغلاق نافذة الإشعارات" title="إغلاق"><svg class="ms s20" aria-hidden="true"><use href="#ic-close"/></svg></button></div><p class="pop-note" id="notifStatusText" hidden></p><div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard"><svg class="ms s16" aria-hidden="true"><use href="#ic-tune"/></svg><span>إدارة الإشعارات</span></a><button type="button" class="btn outlined sl pop-action" id="notifDisableBtn" aria-pressed="false"><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_off"/></svg><span>تعطيل الإشعار</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol></div>`;
 
@@ -680,6 +680,115 @@ export function preserveFocusAcrossRender(container, renderFn, options = {}) {
   }
 
   focusElementSafely(nextTarget);
+}
+
+function resolveFocusCandidate(candidate) {
+  if (!candidate) return null;
+  if (typeof candidate === "function") {
+    try { return candidate() || null; } catch { return null; }
+  }
+  if (typeof candidate === "string") {
+    return typeof document !== "undefined" ? document.querySelector(candidate) : null;
+  }
+  return candidate;
+}
+
+function pickFirstFocusableCandidate(candidates, { excludeContainer = null } = {}) {
+  const list = Array.isArray(candidates) ? candidates : (candidates ? [candidates] : []);
+  for (const item of list) {
+    const el = resolveFocusCandidate(item);
+    if (!el || isElementHiddenOrDisabled(el) || typeof el.focus !== "function") continue;
+    if (excludeContainer && isNodeInsideContainer(excludeContainer, el)) continue;
+    return el;
+  }
+  return null;
+}
+
+export function transitionContainerSafely(container, renderFn, options = {}) {
+  if (typeof renderFn !== "function") return;
+  const {
+    fallbackTargets = [],
+    getFallbackTarget = null,
+    preferPostRenderFallback = false,
+    statusMessage = "",
+    statusOptions = null
+  } = options || {};
+
+  const candidates = [
+    ...(Array.isArray(fallbackTargets) ? fallbackTargets : (fallbackTargets ? [fallbackTargets] : [])),
+    ...(typeof getFallbackTarget === "function" ? [() => getFallbackTarget(container)] : [])
+  ];
+
+  const prevActive = typeof document !== "undefined" ? document.activeElement : null;
+  const wasInside = Boolean(
+    container &&
+    prevActive &&
+    prevActive !== document.body &&
+    prevActive !== document.documentElement &&
+    isNodeInsideContainer(container, prevActive)
+  );
+
+  let relocatedBefore = false;
+  if (wasInside) {
+    const preTarget = pickFirstFocusableCandidate(candidates, { excludeContainer: container });
+    if (preTarget) {
+      relocatedBefore = focusElementSafely(preTarget);
+    }
+  }
+
+  renderFn();
+
+  if (wasInside && (preferPostRenderFallback || !relocatedBefore)) {
+    const postTarget = pickFirstFocusableCandidate(candidates);
+    if (postTarget) {
+      focusElementSafely(postTarget);
+    }
+  } else if (wasInside && typeof document !== "undefined") {
+    const curActive = document.activeElement;
+    const dropped =
+      !curActive ||
+      curActive === document.body ||
+      curActive === document.documentElement ||
+      isElementHiddenOrDisabled(curActive);
+    if (dropped) {
+      const recoveryTarget = pickFirstFocusableCandidate(candidates);
+      if (recoveryTarget) focusElementSafely(recoveryTarget);
+    }
+  }
+
+  if (statusMessage) {
+    announceStatus(statusMessage, statusOptions || {});
+  }
+}
+
+export function buildEmptyStateNode(options = {}) {
+  const {
+    tag = "div",
+    className = "",
+    message = "",
+    messageTag = "span",
+    actionLabel = "",
+    actionClassName = "btn tonal sl btn-sm w-drawer-reset-btn",
+    onAction = null
+  } = options || {};
+
+  const wrap = document.createElement(tag);
+  if (className) wrap.className = className;
+
+  const msgEl = document.createElement(messageTag);
+  msgEl.textContent = message;
+  wrap.appendChild(msgEl);
+
+  if (actionLabel && typeof onAction === "function") {
+    const actionBtn = document.createElement("button");
+    actionBtn.type = "button";
+    if (actionClassName) actionBtn.className = actionClassName;
+    actionBtn.textContent = actionLabel;
+    actionBtn.onclick = onAction;
+    wrap.appendChild(actionBtn);
+  }
+
+  return wrap;
 }
 
 export function escapeAttrVal(val) {
