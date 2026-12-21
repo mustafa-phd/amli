@@ -8,7 +8,6 @@ body[data-page="calendar"] .shell-main{order:0}
 .gs-controls{display:flex;flex-direction:column;gap:10px;flex:none}
 .gs-search-row{display:flex;align-items:stretch;gap:8px;position:relative;min-width:0}
 .gs-sbar{margin:0;flex:1 1 0;min-width:0}
-.gs-sbar input::-webkit-search-cancel-button{display:none}
 .search-cats-dropdown{position:relative;flex:none;display:flex}
 .search-cats-trigger{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;min-width:44px;max-width:152px;padding:0 12px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));font:600 0.75rem/1.4 var(--f);white-space:nowrap;--sl:var(--c-primary);transition:background .18s var(--m-emph),border-color .18s,color .18s}
 .search-cats-trigger .search-cats-ic{color:var(--c-primary);flex:none}

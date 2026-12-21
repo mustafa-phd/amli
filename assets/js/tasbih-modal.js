@@ -147,7 +147,7 @@ const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="
         </div>
         <div class="tasbih-custom-stages-list" id="tasbihCustomStagesList" hidden></div>
       </div>
-      <p class="tasbih-custom-error" id="tasbihCustomError" role="alert" hidden></p>
+      <p class="inline-error-box" id="tasbihCustomError" role="alert" hidden></p>
       <div class="tasbih-submodal-actions">
         <button type="button" class="btn outlined sl" id="tasbihCustomCancelBtn">إلغاء</button>
         <button type="submit" class="btn btn-primary sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">

@@ -51,7 +51,6 @@
 .dlg-body .dlg-state{padding:20px 14px}
 .loc-manual summary:focus-visible{--_focus-offset:var(--focus-ring-inset-offset);box-shadow:inset 0 0 0 2px var(--focus-ring-inner)}
 .tasbih-custom-name-input[aria-invalid="true"]{border-width:2px;border-color:var(--c-error)}
-.tasbih-custom-error{padding:7px 10px;border-radius:10px;background:var(--c-error-container);border:var(--hc-border-w,1px) solid var(--c-error);color:var(--c-on-error-container);font:600 0.7188rem/1.478 var(--f)}
 .loc-manual{border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
 .loc-manual summary{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 12px;cursor:pointer;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
 .loc-manual summary::-webkit-details-marker{display:none}
@@ -232,8 +231,6 @@
 .tasbih-dialog .dlg-body.is-full-tap{cursor:pointer;touch-action:manipulation;user-select:none}
 
 /* Portable Backup & Restore Dialog */
-.backup-error-box{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-error-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-error));color:var(--c-on-error-container);font:600 0.7188rem/1.565 var(--f)}
-.backup-error-box .ms{margin-top:1px;color:var(--c-error)}
 .backup-mode-group{display:flex;flex-direction:column;gap:8px;border:0;margin:0;padding:0}
 .backup-mode-opt{display:flex;align-items:flex-start;gap:10px;padding:10px 12px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));cursor:pointer;min-height:44px}
 .backup-mode-opt:has(input:checked){border-color:var(--c-primary);background:color-mix(in srgb,var(--c-primary-container) 32%,var(--c-sc-low))}
@@ -308,7 +305,7 @@
 }
 
 /* Zero-Shift High-Contrast Boundaries (Modals, Menus & Popovers) */
-html[data-contrast="high"] :where(.hijri-dlg-preview,.hijri-custom-box,.tasbih-custom-error,.loc-manual,.loc-current,.loc-alert,.loc-ip-status,.loc-item,.loc-input,.loc-offline-notice,.loc-remote-loading,.calc-preview-loc-btn,.calc-section,.calc-select,.calc-input,.calc-offset-card,.calc-step-btn,.calc-preview-card,.calc-preview-item,.qibla-compass-wrap,.qibla-metric-card,.qibla-notice,.tasbih-custom-name-input,.tasbih-custom-target-input,.tasbih-stage-row,.tasbih-stage-label-input,.tasbih-stage-target-input,.backup-error-box,.backup-mode-opt,.backup-dlg-tabs,.backup-sec,.backup-input,.backup-textarea,.backup-preview-box,.backup-preview-stat,.source-pop-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.hijri-dlg-preview,.hijri-custom-box,.loc-manual,.loc-current,.loc-alert,.loc-ip-status,.loc-item,.loc-input,.loc-offline-notice,.loc-remote-loading,.calc-preview-loc-btn,.calc-section,.calc-select,.calc-input,.calc-offset-card,.calc-step-btn,.calc-preview-card,.calc-preview-item,.qibla-compass-wrap,.qibla-metric-card,.qibla-notice,.tasbih-custom-name-input,.tasbih-custom-target-input,.tasbih-stage-row,.tasbih-stage-label-input,.tasbih-stage-target-input,.backup-mode-opt,.backup-dlg-tabs,.backup-sec,.backup-input,.backup-textarea,.backup-preview-box,.backup-preview-stat,.source-pop-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] :where(.dialog,.adhan-banner):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] :where(.menu,.source-popover):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e2)}
 html[data-contrast="high"] :where(.loc-empty,.source-pop-pending-notice):not(:focus-visible){outline:2px dashed var(--hc-border-c);outline-offset:-2px}

@@ -1127,10 +1127,22 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
     ink.style.setProperty("--d", `${d}px`);
     ink.style.setProperty("--x", `${x}px`);
     ink.style.setProperty("--y", `${y}px`);
-    const removeInk = () => ink.remove();
-    ink.addEventListener("animationend", removeInk, { once: true });
-    ink.addEventListener("animationcancel", removeInk, { once: true });
-    target.appendChild(ink);
+    const cs = typeof getComputedStyle === "function" ? getComputedStyle(target) : null;
+    if (cs && (cs.overflowX === "visible" || cs.overflowY === "visible")) {
+      const host = document.createElement("span");
+      host.className = "rp-host";
+      host.setAttribute("aria-hidden", "true");
+      const removeHost = () => host.remove();
+      ink.addEventListener("animationend", removeHost, { once: true });
+      ink.addEventListener("animationcancel", removeHost, { once: true });
+      host.appendChild(ink);
+      target.appendChild(host);
+    } else {
+      const removeInk = () => ink.remove();
+      ink.addEventListener("animationend", removeInk, { once: true });
+      ink.addEventListener("animationcancel", removeInk, { once: true });
+      target.appendChild(ink);
+    }
   }, { passive: true });
 }
 

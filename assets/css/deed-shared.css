@@ -89,10 +89,9 @@
 .col-new-row{display:flex;align-items:center;gap:6px}
 .col-new-input{flex:1;min-width:0;min-height:44px;padding:6px 12px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--c-control-border);font:500 0.75rem/1.5 var(--f)}
 .col-new-input[aria-invalid="true"]{border-width:2px;border-color:var(--c-error)}
-.col-new-error{padding:7px 10px;border-radius:10px;background:var(--c-error-container);border:var(--hc-border-w,1px) solid var(--c-error);color:var(--c-on-error-container);font:600 0.7188rem/1.478 var(--f)}
 
 /* Zero-Shift High-Contrast Boundaries (Shared Deed & Overlay Components) */
-html[data-contrast="high"] :where(.timing-box,.arabic-box,.after-ziyarah-box,.prov-box,.prov-item,.prov-tier-pill,.prov-source-note,.dlg-state,.dlg-prog-bar,.acc-item,.col-pick-row,.col-new-input,.col-new-error):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.timing-box,.arabic-box,.after-ziyarah-box,.prov-box,.prov-item,.prov-tier-pill,.prov-source-note,.dlg-state,.dlg-prog-bar,.acc-item,.col-pick-row,.col-new-input):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] :where(.pending-text-notice,.prov-pending-notice,.wudu-opt-box):not(:focus-visible){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 @media (max-width:360px){
   .timing-head{gap:6px}
