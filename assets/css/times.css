@@ -328,3 +328,7 @@ html[data-contrast="high"] .imsakiyah-table thead th{box-shadow:inset 0 -1px 0 v
   .imsakiyah-table tbody tr.is-today td,html[data-theme="dark"] .imsakiyah-table tbody tr.is-today td{color:#000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
   .imsakiyah-table tbody tr.is-today td.imsakiyah-day-cell,html[data-theme="dark"] .imsakiyah-table tbody tr.is-today td.imsakiyah-day-cell{background:#e6f2ee!important;box-shadow:inset -5px 0 0 #000!important;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+.w-drawer-group-title{list-style:none;margin:10px 4px 2px;padding:0;font-size:0.6875rem;font-weight:700;color:var(--c-on-surface-variant)}
+.w-drawer-group-title:first-child{margin-top:2px}
+.anytime-shelf-toolbar{padding:10px 0 8px}
+.shelf-empty{padding:12px;text-align:center;color:var(--c-on-surface-variant);font-size:0.75rem}

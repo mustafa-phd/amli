@@ -63,3 +63,8 @@ html[data-contrast="high"] .tasbih-dropdown-menu{box-shadow:inset 0 0 0 1px var(
   .tasbih-dropdown-item[aria-current="true"]{background:var(--fc-active-bg);color:var(--fc-active-fg);border:1px solid var(--fc-active-border);forced-color-adjust:none}
   .tasbih-dropdown-item[aria-current="true"] .tasbih-dropdown-check{color:var(--fc-active-fg)}
 }
+.tasbih-dropdown-group{padding:10px 16px 4px;font-size:0.6875rem;font-weight:700;color:var(--c-on-surface-variant);cursor:default}
+.tasbih-dropdown-group:first-child{padding-top:6px}
+.tasbih-preset-note{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:8px 0;padding:10px 12px;border-radius:12px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font-size:0.75rem;line-height:1.7}
+.tasbih-preset-note[hidden]{display:none}
+.tasbih-preset-note-link{font-weight:700;color:var(--c-primary);text-decoration:underline;white-space:nowrap}
