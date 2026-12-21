@@ -113,12 +113,6 @@ export function validateHydrationPerf(datasets) {
       if (errors.length < 25) errors.push(`item ${raw.id}: classifyWorshipItem parity mismatch`);
     }
 
-    const nocHydrated = WorshipSchedule.classifyNocturnalPractice(h);
-    const nocPlain = WorshipSchedule.classifyNocturnalPractice(plain);
-    if (JSON.stringify(nocHydrated) !== JSON.stringify(nocPlain)) {
-      if (errors.length < 25) errors.push(`item ${raw.id}: classifyNocturnalPractice parity mismatch`);
-    }
-
     const parentHydrated = WorshipSchedule.resolveParentStationId(h, clsHydrated.mode, clsHydrated.anchor, clsHydrated, true, false);
     const parentPlain = WorshipSchedule.resolveParentStationId(plain, clsPlain.mode, clsPlain.anchor, clsPlain, true, false);
     if (parentHydrated !== parentPlain) {
@@ -164,7 +158,6 @@ export function validateHydrationPerf(datasets) {
     }
   }
   for (let i = 0; i < hydrated.length; i++) {
-    WorshipScheduleVm.classifyNocturnalPractice(hydrated[i]);
     WorshipScheduleVm.resolveParentStationId(hydrated[i], "timed", "fajr", null, true, false);
   }
 

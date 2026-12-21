@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { INDEX_FIELDS, INDEX_OMITTED_FIELDS, runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { INDEX_FIELDS, INDEX_OMITTED_FIELDS, listDataShardChunks, runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, buildDeedBundles } from "./build-timing-catalog.mjs";
 
 const INDEX_PARITY_FIELDS = INDEX_FIELDS.filter(field => field !== "id");
@@ -62,7 +62,7 @@ export function validateParity(datasets) {
   }
 
   // Load all chunk files under data/details/
-  const chunkFiles = walkFiles("data/details").filter(f => /^data\/details\/chunk_\d+\.json$/.test(f));
+  const chunkFiles = listDataShardChunks("details");
   const chunkMap = new Map();
   const seenChunkIds = new Set();
   for (const rel of chunkFiles) {

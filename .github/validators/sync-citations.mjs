@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath } from "./lib/load-data.mjs";
 import { REQUIRED_CITATION_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
 const SECONDARY_SOURCE_IDS = new Set([
@@ -112,9 +112,7 @@ function syncCitations() {
 
   const sourceById = new Map(sources.map(src => [src.source_id, src]));
 
-  const chunkFiles = walkFiles("data/details")
-    .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
-    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const chunkFiles = listDataShardChunks("details");
 
   const chunkDataByNum = new Map();
   const dirtyChunks = new Set();
@@ -206,10 +204,7 @@ function syncCitations() {
   }
 
   const discoveredDetailChunks = chunkFiles.map(rel => rel.slice("data/".length));
-  const discoveredCitationChunks = walkFiles("data/citations")
-    .filter(rel => /^data\/citations\/chunk_\d+\.json$/.test(rel))
-    .map(rel => rel.slice("data/".length))
-    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const discoveredCitationChunks = listDataShardChunks("citations", { stripDataPrefix: true });
   const discoveredChunks = [...discoveredDetailChunks, ...discoveredCitationChunks];
   const { fileCount: manifestFiles, updated: manifestUpdated } = rebuildCatalogManifest({
     manifest,

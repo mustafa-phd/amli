@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { runCli, readJson, repoPath, sha256Prefix32, walkFiles } from "./lib/load-data.mjs";
+import { listDataShardChunks, runCli, readJson, repoPath, sha256Prefix32 } from "./lib/load-data.mjs";
 
 export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
   { length: 15 },
@@ -44,12 +44,8 @@ export function validateManifest(datasets) {
     return { name: "manifest", ok: false, errors, summary: "missing files object" };
   }
 
-  const discoveredDetailChunks = walkFiles("data/details")
-    .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
-    .map(rel => rel.slice("data/".length));
-  const discoveredCitationChunks = walkFiles("data/citations")
-    .filter(rel => /^data\/citations\/chunk_\d+\.json$/.test(rel))
-    .map(rel => rel.slice("data/".length));
+  const discoveredDetailChunks = listDataShardChunks("details", { stripDataPrefix: true });
+  const discoveredCitationChunks = listDataShardChunks("citations", { stripDataPrefix: true });
   const requiredFiles = Array.from(new Set([...REQUIRED_MANIFEST_FILES, ...discoveredDetailChunks, ...discoveredCitationChunks]));
 
   for (const required of requiredFiles) {

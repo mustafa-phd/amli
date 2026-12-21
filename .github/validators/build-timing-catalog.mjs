@@ -1,5 +1,5 @@
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { FULL_INDEX_FIELDS, INDEX_FIELDS, isDirectExecution, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { FULL_INDEX_FIELDS, INDEX_FIELDS, isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
 
@@ -637,14 +637,8 @@ function runBuild() {
     }
   }
 
-  const discoveredDetailChunks = walkFiles("data/details")
-    .filter(rel => /^data\/details\/chunk_\d+\.json$/.test(rel))
-    .map(rel => rel.slice("data/".length))
-    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
-  const discoveredCitationChunks = walkFiles("data/citations")
-    .filter(rel => /^data\/citations\/chunk_\d+\.json$/.test(rel))
-    .map(rel => rel.slice("data/".length))
-    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const discoveredDetailChunks = listDataShardChunks("details", { stripDataPrefix: true });
+  const discoveredCitationChunks = listDataShardChunks("citations", { stripDataPrefix: true });
   const discoveredChunks = [...discoveredDetailChunks, ...discoveredCitationChunks];
   const { fileCount: manifestFiles } = rebuildCatalogManifest({
     manifest,
