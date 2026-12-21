@@ -40,6 +40,9 @@ export async function validateQiblaTargets() {
   assert(!qiblaJs.includes("qiblaTargetBar"), "qibla.js must NOT render #qiblaTargetBar");
   assert(!qiblaJs.includes("selectQiblaTarget"), "qibla.js must NOT define selectQiblaTarget");
   assert(!qiblaJs.includes("qiblaDistanceVal"), "qibla.js must NOT render #qiblaDistanceVal");
+  assert(!qiblaJs.includes("qiblaLocPill") && !qiblaJs.includes("qibla-loc-pill"), "qibla.js must NOT render bottom-left #qiblaLocPill badge");
+  assert(!qiblaJs.includes("describeQiblaPosition"), "qibla.js must NOT define dead describeQiblaPosition helper");
+  assert(!overlaysCss.includes(".qibla-loc-pill"), "overlays.css must NOT contain dead .qibla-loc-pill styles");
   assert(!overlaysCss.includes(".qibla-target-bar") && !overlaysCss.includes(".qibla-target-chip"), "overlays.css must NOT contain shrine target selector styles");
   assert(overlaysCss.includes('.qibla-compass-wrap:not([data-mode="live"])'), "overlays.css must keep non-live compass rules intact");
   assert(qiblaJs.includes('"وجّه السهم نحو الكعبة"'), "qibla.js must preserve exact Kaaba live prompt copy");
@@ -170,6 +173,7 @@ export async function validateQiblaTargets() {
 
     openQiblaDialog();
     assert(!byId.get("dlgBody").innerHTML.includes("qiblaTargetBar"), "Rendered Qibla dialog must NOT include #qiblaTargetBar");
+    assert(!byId.get("dlgBody").innerHTML.includes("qiblaLocPill") && !byId.get("dlgBody").innerHTML.includes("qibla-loc-pill"), "Rendered Qibla dialog must NOT include bottom-left #qiblaLocPill badge");
     assert(!listeners.has("orientationchange"), "openQiblaDialog must NOT register deprecated window orientationchange listener");
     assert(screenListeners.size === 1, "openQiblaDialog must register exactly one screen.orientation change listener");
 
