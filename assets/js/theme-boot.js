@@ -7,13 +7,15 @@ if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { retur
     pathname = typeof location !== "undefined" && location.pathname ? location.pathname : "";
   } catch {}
   const isAmlRoute = pathname.endsWith("/aml") || pathname.endsWith("/aml.html") || pathname.endsWith("/aml/");
+  let contrast = null;
   try {
     ls = localStorage;
     if (ls.getItem("mafatih_theme") === "dark") mode = "dark";
-    const c = ls.getItem("mafatih_contrast");
-    if (c === "high" || c === "normal") r.setAttribute("data-contrast", c);
-    else r.removeAttribute("data-contrast");
+    contrast = ls.getItem("mafatih_contrast");
   } catch {}
+  if (contrast === "high" || contrast === "normal") r.setAttribute("data-contrast", contrast);
+  else if (typeof window !== "undefined" && window.matchMedia?.("(prefers-contrast: more)")?.matches) r.setAttribute("data-contrast", "high");
+  else r.removeAttribute("data-contrast");
   r.setAttribute("data-theme", mode);
   const clamp = v => { const n = Number(v); return Number.isFinite(n) ? Math.max(14, Math.min(30, Math.round(n))) : 17; };
   try {
