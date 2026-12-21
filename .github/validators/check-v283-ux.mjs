@@ -1,4 +1,4 @@
-import { HTML_PAGES, assertCoreAssetBudgets, runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { HTML_PAGES, assertCoreAssetBudgets, runCli, readText, createAssert, readSwCacheInfo } from "./lib/load-data.mjs";
 
 export function validateV283Ux() {
   const { errors, assert } = createAssert();
@@ -15,7 +15,6 @@ export function validateV283Ux() {
   const searchHelpersJs = readText("assets/js/search-helpers.js");
   const tasbihModalJs = readText("assets/js/tasbih-modal.js");
   const stateJs = readText("assets/js/state.js");
-  const swJs = readText("sw.js");
   const htmlPages = HTML_PAGES.map(pageName => [pageName, pageName === "index.html" ? indexHtml : readText(pageName)]);
 
   // 1. Imsakiyah button (#monthlyTimetableBtn): visible 'إمساكية' label on >= 840px, icon-only on < 840px
@@ -102,8 +101,8 @@ export function validateV283Ux() {
   }
 
   // 4. Cache bust & size budgets
-  const swVerMatch = swJs.match(/const CACHE_NAME = 'amli-v(\d+)';/);
-  assert(Boolean(swVerMatch) && Number(swVerMatch[1]) >= 3, "sw.js CACHE_NAME must be 'amli-v3' or newer");
+  const swCacheInfo = readSwCacheInfo();
+  assert(Boolean(swCacheInfo) && swCacheInfo.version >= 3, "sw.js CACHE_NAME must be 'amli-v3' or newer");
   const { coreAppBytes, baseCssBytes, baseCssGzBytes } = assertCoreAssetBudgets(assert, { checkGzip: true, baseCss });
 
   return {

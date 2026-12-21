@@ -1,6 +1,6 @@
 import { existsSync, statSync } from "node:fs";
 import { posix, resolve } from "node:path";
-import { REPO_ROOT, readText, walkFiles, runCli, createAssert, assertCoreAssetBudgets } from "./lib/load-data.mjs";
+import { REPO_ROOT, readText, walkFiles, runCli, createAssert, assertCoreAssetBudgets, parseSwCacheInfo } from "./lib/load-data.mjs";
 
 const LAZY_ONLY_MODULES = new Set([
   "./assets/js/location-hub.js",
@@ -91,8 +91,8 @@ export async function validatePerfBatch4b() {
   const deedSharedCss = readCached("assets/css/deed-shared.css");
   const tasbihSharedCss = readCached("assets/css/tasbih-shared.css");
 
-  const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*['"]amli-v(\d+)['"]/);
-  const expectedQuery = cacheMatch ? `?v=${cacheMatch[1]}` : "";
+  const cacheInfo = parseSwCacheInfo(swJs);
+  const expectedQuery = cacheInfo ? cacheInfo.expectedQuery : "";
 
   // 1. Lazy subsystem extraction (c54f4bd8)
   const newLazyModules = [

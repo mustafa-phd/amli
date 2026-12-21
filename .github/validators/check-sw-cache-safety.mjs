@@ -11,7 +11,7 @@
  *  3. pages/times.js statically imported getCachedChromeHeights by name, causing a fatal
  *     module-link SyntaxError if an older cached shared-shell.js was served mid-upgrade.
  */
-import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, parseSwCacheInfo } from "./lib/load-data.mjs";
 import { loadSwSandbox } from "./lib/mock-vm.mjs";
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
@@ -22,10 +22,10 @@ export async function validateSwCacheSafety() {
   const swSrc = readText("sw.js");
   const timesJs = readText("assets/js/pages/times.js");
 
-  const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"](amli-v(\d+))['"]/);
-  assert(Boolean(cacheMatch), "sw.js must declare CACHE_NAME = 'amli-v<N>'");
-  const cacheName = cacheMatch ? cacheMatch[1] : "";
-  const cacheVer = cacheMatch ? Number(cacheMatch[2]) : 0;
+  const cacheInfo = parseSwCacheInfo(swSrc);
+  assert(Boolean(cacheInfo), "sw.js must declare CACHE_NAME = 'amli-v<N>'");
+  const cacheName = cacheInfo ? cacheInfo.name : "";
+  const cacheVer = cacheInfo ? cacheInfo.version : 0;
   const prevVer = Math.max(1, cacheVer - 1);
 
   // 1a. Behavioral test: UPGRADE install (prior amli-v<N-1> cache present) -> precaches all CORE_ASSETS with no-cache for unversioned entries

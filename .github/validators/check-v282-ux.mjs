@@ -1,4 +1,4 @@
-import { assertCoreAssetBudgets, runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { assertCoreAssetBudgets, runCli, readText, createAssert, readSwCacheInfo } from "./lib/load-data.mjs";
 import { createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -27,7 +27,6 @@ export function validateV282Ux(datasets) {
 
   const timesJs = readText("assets/js/pages/times.js");
   const timesCss = readText("assets/css/times.css");
-  const swJs = readText("sw.js");
 
   // 1. Filter button labels: Home (index.html) shows 'فلترة' on all screens
   assert(
@@ -243,8 +242,8 @@ export function validateV282Ux(datasets) {
   );
 
   // Cache bust & size budgets
-  const swVerMatch = swJs.match(/const CACHE_NAME = 'amli-v(\d+)';/);
-  assert(Boolean(swVerMatch) && Number(swVerMatch[1]) >= 3, "sw.js CACHE_NAME must be 'amli-v3' or newer");
+  const swCacheInfo = readSwCacheInfo();
+  assert(Boolean(swCacheInfo) && swCacheInfo.version >= 3, "sw.js CACHE_NAME must be 'amli-v3' or newer");
   const { coreAppBytes, baseCssBytes, baseCssGzBytes } = assertCoreAssetBudgets(assert, { checkGzip: true });
 
   return {
