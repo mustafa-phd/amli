@@ -157,10 +157,25 @@ export function walkFiles(relDir) {
   return out.sort();
 }
 
+export function listDataShardChunks(subdir, { stripDataPrefix = false } = {}) {
+  const prefix = `data/${subdir}/`;
+  const chunks = [];
+  for (const rel of walkFiles(`data/${subdir}`)) {
+    if (!rel.startsWith(prefix)) continue;
+    const filename = rel.slice(prefix.length);
+    const match = /^chunk_(\d+)\.json$/.exec(filename);
+    if (!match) continue;
+    chunks.push({
+      path: stripDataPrefix ? rel.slice("data/".length) : rel,
+      index: Number(match[1])
+    });
+  }
+  chunks.sort((a, b) => a.index - b.index);
+  return chunks.map(entry => entry.path);
+}
+
 export function loadShardedCitations() {
-  const chunkFiles = walkFiles("data/citations")
-    .filter(rel => /^data\/citations\/chunk_\d+\.json$/.test(rel))
-    .sort((a, b) => Number(a.match(/chunk_(\d+)/)[1]) - Number(b.match(/chunk_(\d+)/)[1]));
+  const chunkFiles = listDataShardChunks("citations");
   const merged = {};
   for (const rel of chunkFiles) {
     Object.assign(merged, readJson(rel));

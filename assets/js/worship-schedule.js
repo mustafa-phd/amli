@@ -172,53 +172,6 @@ function hasArWord(text, stem) {
   return re.test(text);
 }
 
-const KNOWN_EVE_PRACTICE_IDS = new Set([51]); // ID 51: دعاء كميل (lacks 'ليلة' in title)
-const NOCTURNAL_EW_ANCHORS = new Set(["maghrib", "isha", "midnight", "last_third"]);
-const NOCTURNAL_SCHEDULE_ANCHORS = new Set(["maghrib", "isha", "layl", "sahar"]);
-
-function classifyNocturnalPractice(it) {
-  if (!it || typeof it !== "object") {
-    return { isNocturnal: false, isEveEligible: false, isEveOnly: false, isDualDayNight: false, reason: "none" };
-  }
-  const ew = it.execution_window && typeof it.execution_window === "object" ? it.execution_window : null;
-  const titleNorm = getItemNormField(it, "_normTitle", "title");
-  const hasLaylaTitle = hasArWord(titleNorm, "ليله") || hasArWord(titleNorm, "ليالي");
-  const hasYawmTitle = hasArWord(titleNorm, "يوم");
-  const isKnownException = KNOWN_EVE_PRACTICE_IDS.has(it.id);
-  const isEwEve = Boolean(ew && ew.is_eve === true);
-  const isEwIncludeEve = Boolean(ew && ew.include_eve === true);
-  const isSunsetToFajr = Boolean(ew && ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr");
-  const isNocturnalAnchor = Boolean(ew && NOCTURNAL_EW_ANCHORS.has(ew.start_anchor));
-  const isNocturnalScheduleAnchor = NOCTURNAL_SCHEDULE_ANCHORS.has(it.schedule_anchor);
-
-  const isDualDayNight = Boolean(
-    isEwIncludeEve ||
-    (hasLaylaTitle && hasYawmTitle) ||
-    (ew && ew.start_anchor === "maghrib" && ew.end_anchor === "sunset")
-  );
-
-  let reason = "none";
-  if (isKnownException) reason = "known_id";
-  else if (isEwEve) reason = "ew_is_eve";
-  else if (isEwIncludeEve) reason = "ew_include_eve";
-  else if (isSunsetToFajr) reason = "ew_sunset_to_fajr";
-  else if (isNocturnalAnchor) reason = "ew_nocturnal_anchor";
-  else if (hasLaylaTitle) reason = "title_layla";
-  else if (isNocturnalScheduleAnchor) reason = "schedule_anchor";
-
-  const isNocturnal = reason !== "none";
-  const isEveEligible = isNocturnal;
-  const isEveOnly = isNocturnal && !isDualDayNight;
-
-  return {
-    isNocturnal,
-    isEveEligible,
-    isEveOnly,
-    isDualDayNight,
-    reason
-  };
-}
-
 function buildCoreWorshipStations({
   scheduleCtx = null,
   pt,
@@ -1364,7 +1317,6 @@ const WorshipSchedule = {
   normArSafe,
   getItemNormField,
   hasArWord,
-  classifyNocturnalPractice,
   buildCoreWorshipStations,
   buildAlertSpecialStations,
   resolveClassifiedWindow,
