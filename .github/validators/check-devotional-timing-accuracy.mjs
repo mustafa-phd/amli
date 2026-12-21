@@ -763,6 +763,54 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     );
   }
 
+  // 12. nafila_dhuhr.endTime aligns with dhuhr.endTime (10-minute Asr reserve window before sunset)
+  withWorshipEnv(
+    {
+      calcSettings: { ...DEFAULT_CALC_SETTINGS },
+      data: full,
+      dataById: byId,
+      dailyItems,
+      hijriDayBuckets: buckets,
+      stateOverrides: {
+        timerFilters: { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true },
+        hijri: { year: 1447, month: 12, day: 29 }
+      }
+    },
+    () => {
+      const baghJune15 = PrayerTiming.computePrayerTimes(
+        BAGHDAD_COORDS,
+        { year: 2026, month: 6, day: 15 },
+        PrayerTiming.DEFAULT_TIMING_SETTINGS,
+        { timeZone: BAGHDAD_TZ }
+      );
+      const sunsetMinus5 = new Date(baghJune15.pt.sunset.getTime() - 5 * 60000);
+      invalidateWorshipCache();
+      buildWorshipStations(sunsetMinus5);
+      const core = worshipCache.coreStations || [];
+      const nafilaDhuhr = core.find(s => s.id === "nafila_dhuhr");
+      const dhuhr = core.find(s => s.id === "dhuhr");
+      assert(
+        Boolean(nafilaDhuhr && dhuhr) &&
+        nafilaDhuhr.endTime.getTime() === dhuhr.endTime.getTime() &&
+        baghJune15.pt.sunset.getTime() - nafilaDhuhr.endTime.getTime() === 10 * 60000,
+        `Fix 12: nafila_dhuhr.endTime must equal dhuhr.endTime (10m before sunset), got nafila_dhuhr=${nafilaDhuhr?.endTime?.toISOString()} vs dhuhr=${dhuhr?.endTime?.toISOString()}`
+      );
+      const filtered = WorshipSchedule.filterWorshipSchedule(
+        core,
+        worshipCache.groupedMafatih,
+        worshipCache.anytimeDeeds,
+        state.timerFilters
+      );
+      const parts = WorshipSchedule.partitionStations(sunsetMinus5, filtered.coreStations);
+      assert(
+        parts.endedFixed.some(s => s.id === "nafila_dhuhr") &&
+        !parts.activeNow.some(s => s.id === "nafila_dhuhr") &&
+        parts.endedFixed.some(s => s.id === "dhuhr"),
+        "Fix 12: at sunset minus 5m with nawafil enabled, partitionStations must place nafila_dhuhr and dhuhr in endedFixed (not activeNow)"
+      );
+    }
+  );
+
   return {
     name: "devotional-timing-accuracy",
     ok: errors.length === 0,

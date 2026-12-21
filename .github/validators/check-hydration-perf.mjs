@@ -183,6 +183,67 @@ export function validateHydrationPerf(datasets) {
     errors.push("hasArWord failed to match non-standard stem");
   }
 
+  // 5. Verify classifyWorshipItem WeakMap memoization, zero extra RegExp.prototype.test calls, non-mutation, and invalidation on field mutation
+  {
+    const memoSample = { ...homeIndex[0] };
+    const keysBefore = Object.keys(memoSample).sort().join(",");
+    const firstCls = classifyWorshipItem(memoSample);
+    const keysAfter = Object.keys(memoSample).sort().join(",");
+    if (keysBefore !== keysAfter) {
+      errors.push("classifyWorshipItem must not mutate raw item keys when caching");
+    }
+
+    const origRegExpTest = RegExp.prototype.test;
+    let regexCallsOnHit = 0;
+    try {
+      RegExp.prototype.test = function (...args) {
+        regexCallsOnHit++;
+        return origRegExpTest.apply(this, args);
+      };
+      for (let i = 0; i < 5; i++) {
+        const hitCls = classifyWorshipItem(memoSample);
+        if (hitCls !== firstCls) {
+          errors.push("classifyWorshipItem cache hit must return identical memoized result object");
+          break;
+        }
+      }
+    } finally {
+      RegExp.prototype.test = origRegExpTest;
+    }
+    if (regexCallsOnHit !== 0) {
+      errors.push(`classifyWorshipItem repeated calls executed ${regexCallsOnHit} RegExp.prototype.test calls (expected 0)`);
+    }
+
+    const mutableItem = { id: -101, title: "عمل عام", main: "أعمال عامة", type: "دعاء" };
+    const clsInitial = classifyWorshipItem(mutableItem);
+    if (clsInitial.mode !== "anytime") {
+      errors.push(`mutableItem initial mode expected 'anytime', got ${clsInitial.mode}`);
+    }
+    mutableItem.title = "دعاء الصباح";
+    const clsAfterTitle = classifyWorshipItem(mutableItem);
+    if (clsAfterTitle.mode !== "timed" || clsAfterTitle.anchor !== "fajr") {
+      errors.push(`mutableItem title mutation did not invalidate cache (got ${JSON.stringify(clsAfterTitle)})`);
+    }
+    mutableItem.title = "عمل عام";
+    mutableItem.main = "أعمال المساء";
+    const clsAfterMain = classifyWorshipItem(mutableItem);
+    if (clsAfterMain.mode !== "timed" || clsAfterMain.anchor !== "sunset") {
+      errors.push(`mutableItem main mutation did not invalidate cache (got ${JSON.stringify(clsAfterMain)})`);
+    }
+    mutableItem.type = "أحراز وعوذات";
+    const clsAfterType = classifyWorshipItem(mutableItem);
+    if (!clsAfterType.isTalisman || clsAfterType.heroEligible !== false) {
+      errors.push(`mutableItem type mutation did not invalidate cache (got ${JSON.stringify(clsAfterType)})`);
+    }
+
+    for (const nonObj of [null, undefined, "plain-string"]) {
+      const fallbackCls = classifyWorshipItem(nonObj);
+      if (!fallbackCls || fallbackCls.mode !== "anytime") {
+        errors.push(`classifyWorshipItem(${String(nonObj)}) fallback failed`);
+      }
+    }
+  }
+
   return {
     name: "hydration-perf",
     ok: errors.length === 0,

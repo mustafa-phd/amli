@@ -449,8 +449,7 @@ function buildPreFajrSameDayAlertStations(now, prefs, tz) {
   if (!prefs || prefs.enabled === false) return [];
   const todayBase = getBaseTimes(now, undefined, tz);
   if (!todayBase?.pt || !TzDate.isValidDateObj(todayBase.pt.fajr)) return [];
-  const isBeforePrevSunset = TzDate.isValidDateObj(todayBase.prevSunset) && now < todayBase.prevSunset;
-  if (isBeforePrevSunset || now >= todayBase.pt.fajr) return [];
+  if (now >= todayBase.pt.fajr) return [];
   return buildCivilDayAlertStations(now, prefs, tz, {
     isStationExcused: st => isAlertStationExcusedMuted(st, now)
   });

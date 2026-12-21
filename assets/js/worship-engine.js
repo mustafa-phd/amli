@@ -584,7 +584,17 @@ function matchWorshipSlot(normText, allowSahar) {
   return null;
 }
 
+const worshipClassCache = new WeakMap();
+
 function classifyWorshipItem(it) {
+  const isObj = it !== null && typeof it === "object";
+  if (isObj) {
+    const cached = worshipClassCache.get(it);
+    if (cached && cached.title === it.title && cached.main === it.main && cached.type === it.type) {
+      return cached.result;
+    }
+  }
+
   const titleNorm = getItemNormField(it, "_normTitle", "title");
   const mainNorm = getItemNormField(it, "_normMain", "main");
   const typeNorm = normArSafe(it && it.type);
@@ -594,36 +604,42 @@ function classifyWorshipItem(it) {
     titleNorm.includes("ابطال السحر") ||
     titleNorm.includes("لابطال السحر");
 
+  let result;
   if (isAntiSihr) {
-    return {
+    result = {
       mode: "excluded",
       anchor: null,
       heroEligible: false,
       isTalisman,
       isAntiSihr
     };
+  } else {
+    const allowSahar = !isTalisman;
+    // Evaluate title rules before chapter (it.main) rules
+    const anchor = matchWorshipSlot(titleNorm, allowSahar) || matchWorshipSlot(mainNorm, allowSahar);
+    if (!anchor) {
+      result = {
+        mode: "anytime",
+        anchor: null,
+        heroEligible: false,
+        isTalisman,
+        isAntiSihr
+      };
+    } else {
+      result = {
+        mode: "timed",
+        anchor,
+        heroEligible: !isTalisman,
+        isTalisman,
+        isAntiSihr
+      };
+    }
   }
 
-  const allowSahar = !isTalisman;
-  // Evaluate title rules before chapter (it.main) rules
-  const anchor = matchWorshipSlot(titleNorm, allowSahar) || matchWorshipSlot(mainNorm, allowSahar);
-  if (!anchor) {
-    return {
-      mode: "anytime",
-      anchor: null,
-      heroEligible: false,
-      isTalisman,
-      isAntiSihr
-    };
+  if (isObj) {
+    worshipClassCache.set(it, { title: it.title, main: it.main, type: it.type, result });
   }
-
-  return {
-    mode: "timed",
-    anchor,
-    heroEligible: !isTalisman,
-    isTalisman,
-    isAntiSihr
-  };
+  return result;
 }
 
 function buildWorshipStations(now = new Date()) {
@@ -743,9 +759,10 @@ function buildWorshipStations(now = new Date()) {
   // Routes daily, weekly, and matched annual/monthly practices (via O(1) hijri_day_buckets.json
   // when loaded, or runtime occasion adapter fallback when in inline mode).
   const pushMafatihEntry = (it, matchedAsEve, isWeeklyMatch, isOccasionMatch = false) => {
+    if (it.schedule_mode === "excluded") return;
     const ew = it.execution_window;
     const classified = classifyWorshipItem(it);
-    if (it.schedule_mode === "excluded" || classified.mode === "excluded") return;
+    if (classified.mode === "excluded") return;
 
     const explicitMode = (it.schedule_mode === "timed" || it.schedule_mode === "anytime")
       ? it.schedule_mode

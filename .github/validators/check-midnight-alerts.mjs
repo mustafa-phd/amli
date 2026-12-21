@@ -511,6 +511,69 @@ export async function validateMidnightAlerts() {
       state.firedToday["2026-03-21-subh"] === true,
       "Both 2026-03-20-subh and 2026-03-21-subh must be recorded in firedToday"
     );
+
+    // 10. High-latitude Reykjavik summer solstice (prevSunset after civil midnight) includes all 5 obligatory prayers for today
+    const reykjavikCoords = { lat: 64.1466, lng: -21.9426 };
+    const reykjavikTz = "Atlantic/Reykjavik";
+    state.coords = reykjavikCoords;
+    state.location = { lat: reykjavikCoords.lat, lng: reykjavikCoords.lng, cityAr: "ريكيافيك", countryAr: "آيسلندا", tz: reykjavikTz, source: "manual" };
+    state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+    state.firedToday = {};
+    ls.clear();
+    state.alertPrefs = saveAlertPrefs({
+      ...normalizeAlertPrefs({}),
+      enabled: true,
+      fajr: true,
+      dhuhr: true,
+      asr: true,
+      maghrib: true,
+      isha: true,
+      imsak: false,
+      iftar: false,
+      preAlertMinutes: 0,
+      soundMode: "chime"
+    });
+    const reykjavikSolstice = new Date("2026-06-21T00:01:00Z");
+    const reykjavikPrevDay = PrayerTiming.computePrayerTimes(reykjavikCoords, { year: 2026, month: 6, day: 20 }, state.calcSettings, { timeZone: reykjavikTz });
+    assert(
+      reykjavikPrevDay.pt.sunset > reykjavikSolstice,
+      `Reykjavik solstice test requires prevSunset after 2026-06-21T00:01:00Z (got ${reykjavikPrevDay.pt.sunset.toISOString()})`
+    );
+    worshipCache.key = "";
+    const solsticeStations = buildWorshipStations(reykjavikSolstice);
+    const solsticePayload = swSyncFn(reykjavikSolstice, solsticeStations, true);
+    const solsticeTags = (solsticePayload && Array.isArray(solsticePayload.stations))
+      ? solsticePayload.stations.map(s => s.tag)
+      : [];
+    assert(
+      new Set(solsticeTags).size === solsticeTags.length,
+      "Reykjavik solstice SW payload must not contain duplicate station tags"
+    );
+    for (const expectedTag of [
+      "2026-06-21-subh",
+      "2026-06-21-dhuhr",
+      "2026-06-21-asr",
+      "2026-06-21-maghrib",
+      "2026-06-21-isha"
+    ]) {
+      assert(
+        solsticeTags.includes(expectedTag),
+        `Reykjavik solstice SW payload must include today's obligatory prayer ${expectedTag}`
+      );
+    }
+
+    // Foreground fallback scheduleNextStationAlert must schedule today's 2026-06-21 subh rather than jumping to 2026-06-22
+    const scheduleFn = coreHooks.scheduleNextStationAlert;
+    assert(typeof scheduleFn === "function", "coreHooks.scheduleNextStationAlert must be registered");
+    const pastSolsticeStations = solsticeStations.filter(s => s && s.time && s.time <= reykjavikSolstice);
+    const nextSolsticeAlert = scheduleFn(reykjavikSolstice, pastSolsticeStations);
+    assert(
+      Boolean(nextSolsticeAlert) &&
+      nextSolsticeAlert.id === "subh" &&
+      TzDate.getCivilDateKey(new Date(nextSolsticeAlert.time), reykjavikTz) === "2026-06-21",
+      `Reykjavik solstice scheduleNextStationAlert must schedule 2026-06-21 subh (got ${JSON.stringify(nextSolsticeAlert ? { id: nextSolsticeAlert.id, day: TzDate.getCivilDateKey(new Date(nextSolsticeAlert.time), reykjavikTz) } : null)})`
+    );
+    scheduleFn(reykjavikSolstice, [], []);
     }
   );
 
