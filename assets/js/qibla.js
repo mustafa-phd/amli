@@ -568,31 +568,15 @@ function requestIosQiblaPermission() {
 
 /* ── Position used by the compass ───────────────────────────────────────────────
  * The saved location can come from IP geolocation (often hundreds of km off in Iraq, which moves the
- * qibla by ~12°: Baghdad 199.8° vs Al-Amarah 213.9°). The compass therefore prefers a fresh GPS fix and
- * always shows which position it used. The saved location is never modified from here. */
-const APPROX_SOURCES = new Set(["ip", "default", "unset"]);
-
+ * qibla by ~12°: Baghdad 199.8° vs Al-Amarah 213.9°). The compass therefore prefers a fresh GPS fix.
+ * The saved location is never modified from here. */
 function currentQiblaPosition() {
   if (qiblaRuntime.position) return qiblaRuntime.position;
   const hasCoords = Boolean(state.coords && isValidCoords(state.coords.lat, state.coords.lng));
   if (!hasCoords) {
-    return { lat: null, lng: null, kind: state.locationStatus === "resolving" ? "resolving" : "unset", name: "" };
+    return { lat: null, lng: null, kind: state.locationStatus === "resolving" ? "resolving" : "unset" };
   }
-  const approx = APPROX_SOURCES.has(state.location?.source);
-  return { lat: state.coords.lat, lng: state.coords.lng, kind: approx ? "approx" : "saved", name: coreHooks.getLocationPillText?.(state.location) || "" };
-}
-
-function describeQiblaPosition(pos) {
-  if (pos.kind === "gps") {
-    const acc = Number(pos.accuracyM);
-    const accText = !Number.isFinite(acc) ? "" : acc < 1000 ? ` · دقة ${Math.max(5, Math.round(acc / 5) * 5)} م` : ` · دقة ${(acc / 1000).toFixed(1)} كم`;
-    return { text: `GPS${accText}`, cls: "is-live" };
-  }
-  if (pos.kind === "resolving") return { text: "جارٍ تحديد الموقع...", cls: "is-warning" };
-  if (pos.kind === "unset") return { text: "اختر مدينتك أو فعّل GPS لحساب القبلة", cls: "is-warning" };
-  if (pos.kind === "approx") return { text: "موقع تقريبي — فعّل الموقع لدقة أعلى", cls: "is-warning" };
-  const cleanName = pos.name && pos.name !== "موقعك الحالي" ? pos.name : "";
-  return { text: cleanName ? `الموقع: ${cleanName}` : "الموقع المحفوظ", cls: "" };
+  return { lat: state.coords.lat, lng: state.coords.lng, kind: "saved" };
 }
 
 function acquireGpsForQibla() {
@@ -601,9 +585,9 @@ function acquireGpsForQibla() {
     if (!document.getElementById("qiblaDialogShell")) return; // dialog closed meanwhile
     const lat = fix.coords.latitude, lng = fix.coords.longitude;
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-    qiblaRuntime.position = { lat, lng, kind: "gps", accuracyM: fix.coords.accuracy };
+    qiblaRuntime.position = { lat, lng, kind: "gps" };
     refreshQiblaLocationUI();
-  }, () => { /* denied/unavailable: keep the saved location and its label */ },
+  }, () => { /* denied/unavailable: keep the saved location */ },
   { enableHighAccuracy: false, timeout: 12000, maximumAge: 300000 });
 }
 
@@ -642,13 +626,6 @@ function refreshQiblaLocationUI() {
       cardEl.removeAttribute("aria-hidden");
       cardEl.textContent = hasCoords ? cardinal : "غير محدد";
     }
-  }
-  const locPill = $("#qiblaLocPill");
-  if (locPill) {
-    const d = describeQiblaPosition(pos);
-    locPill.textContent = d.text;
-    locPill.className = `qibla-align-pill qibla-loc-pill ${d.cls}`.trim();
-    locPill.dataset.kind = pos.kind;
   }
   if (svgEl) {
     svgEl.setAttribute(
@@ -725,7 +702,6 @@ ${buildQiblaDialTicksSvg()}
 </div>
 <div class="qibla-status-row">
 <span class="qibla-align-pill" id="qiblaModePill" role="status" aria-live="polite">اتجاه ثابت بالنسبة للشمال</span>
-<span class="qibla-align-pill qibla-loc-pill" id="qiblaLocPill" role="status" aria-live="polite"></span>
 </div>
 </div>
 <div class="qibla-notice" id="qiblaNoticeBox" role="status" hidden>${ic("info", "s18")}<span id="qiblaNoticeText"></span></div>
