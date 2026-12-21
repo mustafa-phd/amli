@@ -1109,32 +1109,30 @@ function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
 }
 
 /* Ripple feedback */
-if (typeof addEventListener === "function") addEventListener("pointerdown", e => {
-  if (e.button > 0 || !e.target.closest) return;
-  const h = e.target.closest(".sl");
-  if (!h || h.disabled) return;
-  const r = h.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-  const d = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
-  const host = document.createElement("span");
-  host.className = "rp-host";
-  host.setAttribute("aria-hidden", "true");
-  const w = document.createElement("span");
-  w.className = "rp";
-  w.style.width = `${d}px`;
-  w.style.height = `${d}px`;
-  w.style.left = `${x - d / 2}px`;
-  w.style.top = `${y - d / 2}px`;
-  host.appendChild(w);
-  h.appendChild(host);
-  const t0 = performance.now();
-  const end = () => {
-    removeEventListener("pointerup", end);
-    removeEventListener("pointercancel", end);
-    setTimeout(() => { w.classList.add("out"); setTimeout(() => host.remove(), 320); }, Math.max(0, 225 - (performance.now() - t0)));
-  };
-  addEventListener("pointerup", end);
-  addEventListener("pointercancel", end);
-}, { passive: true });
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  const reducedMotionMql = typeof matchMedia === "function"
+    ? matchMedia("(prefers-reduced-motion: reduce)")
+    : null;
+  document.addEventListener("pointerdown", e => {
+    if (reducedMotionMql?.matches || e.button !== 0 || !e.isPrimary) return;
+    const target = e.target && typeof e.target.closest === "function" ? e.target.closest(".sl") : null;
+    if (!target || target.disabled || target.getAttribute?.("aria-disabled") === "true") return;
+    const rect = target.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const d = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y)) * 2;
+    const ink = document.createElement("span");
+    ink.className = "md-ink";
+    ink.setAttribute("aria-hidden", "true");
+    ink.style.setProperty("--d", `${d}px`);
+    ink.style.setProperty("--x", `${x}px`);
+    ink.style.setProperty("--y", `${y}px`);
+    const removeInk = () => ink.remove();
+    ink.addEventListener("animationend", removeInk, { once: true });
+    ink.addEventListener("animationcancel", removeInk, { once: true });
+    target.appendChild(ink);
+  }, { passive: true });
+}
 
 if (typeof addEventListener === "function") addEventListener("scroll", () => $("#appBar")?.classList.toggle("scrolled", scrollY > 4), { passive: true });
 
