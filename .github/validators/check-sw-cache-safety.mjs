@@ -334,6 +334,171 @@ export async function validateSwCacheSafety() {
       offlineUpgradedStateRes.status === 200 && offlineUpgradedStateBody === `stale:state:v${cacheVer}`,
       `sw.js must still fall back to cached state.js when offline during upgrade (status=${offlineUpgradedStateRes.status}, body=${offlineUpgradedStateBody})`
     );
+
+    // 2f. Streaming navigation HTML on cache misses: e.respondWith() must resolve before res.clone().text() and self.registration.update() finish,
+    // while e.waitUntil() still caches same-version HTML and skips caching while calling self.registration.update() on version mismatch.
+    const encoder = new TextEncoder();
+    const createDeferred = () => {
+      let resolve;
+      const promise = new Promise(r => { resolve = r; });
+      return { promise, resolve };
+    };
+    const createStreamingHtmlResponse = ({ redirected = false, status = 200 } = {}) => {
+      let streamController = null;
+      const stream = new ReadableStream({
+        start(controller) {
+          streamController = controller;
+        }
+      });
+      const res = new Response(stream, {
+        status,
+        headers: { "content-type": "text/html; charset=utf-8" }
+      });
+      if (redirected) {
+        Object.defineProperty(res, "redirected", { value: true, configurable: true });
+      }
+      return {
+        res,
+        finish(html) {
+          streamController.enqueue(encoder.encode(html));
+          streamController.close();
+        }
+      };
+    };
+
+    let nextNavResponse = null;
+    let updateCalls = 0;
+    let updateDeferred = null;
+    const navStreamSandbox = loadSwSandbox(swSrc, {
+      origin: ORIGIN,
+      fetchImpl: async () => nextNavResponse
+    });
+    navStreamSandbox.context.self.registration.update = () => {
+      updateCalls++;
+      return updateDeferred ? updateDeferred.promise : Promise.resolve();
+    };
+    const navStreamCache = await navStreamSandbox.store.caches.open(cacheName);
+    const navStreamFetch = (navStreamSandbox.listeners.get("fetch") || [])[0];
+    assert(typeof navStreamFetch === "function", "sw.js must register a fetch listener for navigation streaming test");
+
+    function dispatchNavFetch(url) {
+      let responsePromise = null;
+      const waitPromises = [];
+      navStreamFetch({
+        request: {
+          url,
+          method: "GET",
+          mode: "navigate",
+          cache: "default",
+          headers: new Headers()
+        },
+        preloadResponse: Promise.resolve(undefined),
+        respondWith(p) {
+          responsePromise = Promise.resolve(p);
+        },
+        waitUntil(p) {
+          waitPromises.push(Promise.resolve(p));
+        }
+      });
+      return {
+        responsePromise,
+        waitUntilPromise: Promise.all(waitPromises)
+      };
+    }
+
+    if (typeof navStreamFetch === "function") {
+      // Same-version cache miss (/calendar): respondWith resolves before HTML body finishes streaming; waitUntil caches it afterward
+      const sameVerStream = createStreamingHtmlResponse();
+      const sameVerHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer}"><title>Calendar</title>`;
+      nextNavResponse = sameVerStream.res;
+      let sameVerWaitDone = false;
+      const sameVerEvent = dispatchNavFetch(`${ORIGIN}/calendar`);
+      sameVerEvent.waitUntilPromise.then(() => { sameVerWaitDone = true; });
+
+      const sameVerRes = await sameVerEvent.responsePromise;
+      await new Promise(resolve => setTimeout(resolve, 10));
+      assert(
+        sameVerRes.status === 200 && sameVerRes.bodyUsed === false && !sameVerWaitDone,
+        `sw.js must resolve e.respondWith() before streaming HTML body finishes decoding on same-version cache miss (status=${sameVerRes.status}, bodyUsed=${sameVerRes.bodyUsed}, waitDone=${sameVerWaitDone})`
+      );
+      const cachedBeforeFinish = await navStreamCache.match("./calendar.html");
+      assert(
+        !cachedBeforeFinish,
+        "sw.js must not cache navigation HTML before body version inspection finishes"
+      );
+
+      sameVerStream.finish(sameVerHtml);
+      const sameVerBody = await sameVerRes.text();
+      await sameVerEvent.waitUntilPromise;
+      const cachedSameVer = await navStreamCache.match("./calendar.html");
+      const cachedSameVerBody = cachedSameVer ? await cachedSameVer.clone().text() : "";
+      assert(
+        sameVerBody === sameVerHtml && cachedSameVerBody === sameVerHtml && updateCalls === 0,
+        `sw.js must deliver streamed same-version HTML and cache it in e.waitUntil() without calling registration.update() (bodyMatch=${sameVerBody === sameVerHtml}, cacheMatch=${cachedSameVerBody === sameVerHtml}, updateCalls=${updateCalls})`
+      );
+
+      // Version-mismatch cache miss (/library): respondWith resolves before body decode and registration.update(); waitUntil triggers update() and skips caching
+      const mismatchStream = createStreamingHtmlResponse();
+      const mismatchHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer + 1}"><title>Library</title>`;
+      nextNavResponse = mismatchStream.res;
+      updateDeferred = createDeferred();
+      let mismatchWaitDone = false;
+      const mismatchEvent = dispatchNavFetch(`${ORIGIN}/library`);
+      mismatchEvent.waitUntilPromise.then(() => { mismatchWaitDone = true; });
+
+      const mismatchRes = await mismatchEvent.responsePromise;
+      await new Promise(resolve => setTimeout(resolve, 10));
+      assert(
+        mismatchRes.status === 200 && mismatchRes.bodyUsed === false && updateCalls === 0 && !mismatchWaitDone,
+        `sw.js must resolve e.respondWith() before res.clone().text() and self.registration.update() on version-mismatch cache miss (status=${mismatchRes.status}, bodyUsed=${mismatchRes.bodyUsed}, updateCalls=${updateCalls}, waitDone=${mismatchWaitDone})`
+      );
+
+      mismatchStream.finish(mismatchHtml);
+      const mismatchBody = await mismatchRes.text();
+      await new Promise(resolve => setTimeout(resolve, 20));
+      assert(
+        updateCalls === 1 && !mismatchWaitDone,
+        `sw.js e.waitUntil() must invoke and await self.registration.update() on version mismatch (updateCalls=${updateCalls}, waitDone=${mismatchWaitDone})`
+      );
+
+      updateDeferred.resolve();
+      await mismatchEvent.waitUntilPromise;
+      const cachedMismatch = await navStreamCache.match("./library.html");
+      assert(
+        mismatchBody === mismatchHtml && !cachedMismatch && mismatchWaitDone,
+        `sw.js must skip caching version-mismatched HTML while still delivering the response (bodyMatch=${mismatchBody === mismatchHtml}, cached=${Boolean(cachedMismatch)}, waitDone=${mismatchWaitDone})`
+      );
+
+      // Redirected 200 navigation response (/settings): sanitized before returning and still cached on same-version
+      const redirectedRes = new Response(
+        `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer}"><title>Settings</title>`,
+        { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }
+      );
+      Object.defineProperty(redirectedRes, "redirected", { value: true, configurable: true });
+      nextNavResponse = redirectedRes;
+      const redirectedEvent = dispatchNavFetch(`${ORIGIN}/settings`);
+      const sanitizedNavRes = await redirectedEvent.responsePromise;
+      await redirectedEvent.waitUntilPromise;
+      const cachedRedirected = await navStreamCache.match("./settings.html");
+      assert(
+        sanitizedNavRes.status === 200 && !sanitizedNavRes.redirected && Boolean(cachedRedirected),
+        `sw.js must sanitize redirected navigation responses before returning and still cache same-version HTML (redirected=${sanitizedNavRes.redirected}, cached=${Boolean(cachedRedirected)})`
+      );
+
+      // Non-200 navigation response (/aml): returned without caching
+      nextNavResponse = new Response("Server Error", {
+        status: 500,
+        headers: { "content-type": "text/html; charset=utf-8" }
+      });
+      const errorNavEvent = dispatchNavFetch(`${ORIGIN}/aml`);
+      const errorNavRes = await errorNavEvent.responsePromise;
+      await errorNavEvent.waitUntilPromise;
+      const cachedErrorNav = await navStreamCache.match("./aml.html");
+      assert(
+        errorNavRes.status === 500 && !cachedErrorNav,
+        `sw.js must return non-200 navigation responses without caching (status=${errorNavRes.status}, cached=${Boolean(cachedErrorNav)})`
+      );
+    }
   }
 
   // 3. Resilient cross-module imports in pages/times.js, pages/library.js, and pages/aml.js
