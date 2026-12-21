@@ -58,18 +58,6 @@ function scheduleIdlePersist(fn, timeoutMs = 2000) {
   }
 }
 
-function yieldToIdleSlice() {
-  return new Promise(resolve => {
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(resolve, { timeout: 120 });
-    } else if (typeof setTimeout === "function") {
-      setTimeout(resolve, 0);
-    } else {
-      resolve();
-    }
-  });
-}
-
 function markIdbWarm(key) {
   if (typeof safeSetStorageItem === "function") safeSetStorageItem(key, "1");
 }
@@ -298,27 +286,19 @@ async function writeCatalogToIdb(bundle) {
     ...(isPlainRecord(bundle.manifestHashes) ? bundle.manifestHashes : {})
   };
 
+  const entries = [];
   const chunkCount = Math.ceil(bundle.data.length / MAFATIH_IDB_ITEMS_CHUNK_SIZE);
   for (let i = 0; i < chunkCount; i++) {
     const start = i * MAFATIH_IDB_ITEMS_CHUNK_SIZE;
     const slice = bundle.data.slice(start, start + MAFATIH_IDB_ITEMS_CHUNK_SIZE);
-    const ok = await putCatalogEntryTx(db, [[`${keys.itemsPrefix}${i}`, slice]]);
-    if (!ok) return false;
-    if (i + 1 < chunkCount) await yieldToIdleSlice();
+    entries.push([`${keys.itemsPrefix}${i}`, slice]);
   }
 
-  const partWrites = [];
-  if (isPlainRecord(bundle.calendarSchedule)) partWrites.push([keys.schedule, bundle.calendarSchedule]);
-  if (isPlainRecord(bundle.hijriDayBuckets)) partWrites.push([keys.buckets, bundle.hijriDayBuckets]);
-  if (isPlainRecord(bundle.timingWindows)) partWrites.push([keys.timing, bundle.timingWindows]);
-  if (Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length > 0) partWrites.push([keys.sources, bundle.sourcesCatalog]);
-  if (isPlainRecord(bundle.citationsById)) partWrites.push([keys.citations, bundle.citationsById]);
-
-  for (let i = 0; i < partWrites.length; i++) {
-    await yieldToIdleSlice();
-    const ok = await putCatalogEntryTx(db, [partWrites[i]]);
-    if (!ok) return false;
-  }
+  if (isPlainRecord(bundle.calendarSchedule)) entries.push([keys.schedule, bundle.calendarSchedule]);
+  if (isPlainRecord(bundle.hijriDayBuckets)) entries.push([keys.buckets, bundle.hijriDayBuckets]);
+  if (isPlainRecord(bundle.timingWindows)) entries.push([keys.timing, bundle.timingWindows]);
+  if (Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length > 0) entries.push([keys.sources, bundle.sourcesCatalog]);
+  if (isPlainRecord(bundle.citationsById)) entries.push([keys.citations, bundle.citationsById]);
 
   const prevChunkCount = prev && Number.isInteger(prev.chunkCount) ? prev.chunkCount : 0;
   const staleKeys = [];
@@ -347,8 +327,8 @@ async function writeCatalogToIdb(bundle) {
     manifestHashes: Object.keys(nextManifestHashes).length ? nextManifestHashes : null
   };
 
-  await yieldToIdleSlice();
-  const committed = await putCatalogEntryTx(db, [[keys.meta, metaPayload]], staleKeys);
+  entries.push([keys.meta, metaPayload]);
+  const committed = await putCatalogEntryTx(db, entries, staleKeys);
   if (committed) {
     markIdbWarm(MAFATIH_CATALOG_IDB_WARM_KEY);
     if (scope === "home" && metaPayload.hasSchedule && metaPayload.hasBuckets) {

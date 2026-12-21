@@ -1,7 +1,10 @@
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
 import { REPO_ROOT, readText, runCli, createAssert } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import { writeCatalogToIdb } from "../../assets/js/catalog-store.js";
 
 export async function validatePerfBatch4a() {
   const { errors, assert } = createAssert();
@@ -98,6 +101,162 @@ export async function validatePerfBatch4a() {
     /async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/.test(catalogStoreJs),
     "catalog-store.js writeCatalogToIdb must merge partial catalog updates to preserve cached calendarSchedule and hijriDayBuckets"
   );
+  assert(
+    !catalogStoreJs.includes("yieldToIdleSlice"),
+    "catalog-store.js must remove unused yieldToIdleSlice helper and idle yields from writeCatalogToIdb"
+  );
+
+  // 2b. Atomic single-transaction IndexedDB batching regression test for writeCatalogToIdb
+  {
+    const backingStore = new Map();
+    let readwriteTxCount = 0;
+    let idleYieldCalls = 0;
+    let abortNextReadwrite = false;
+    let activeMockDb = null;
+
+    const createMockIdb = () => ({
+      open() {
+        const req = {};
+        queueMicrotask(() => {
+          const db = {
+            objectStoreNames: { contains: () => true },
+            createObjectStore() {},
+            close() {},
+            onversionchange: null,
+            onclose: null,
+            transaction(_storeName, mode) {
+              if (mode === "readwrite") readwriteTxCount++;
+              const staged = mode === "readwrite" ? new Map(backingStore) : null;
+              const shouldAbort = mode === "readwrite" && abortNextReadwrite;
+              if (shouldAbort) abortNextReadwrite = false;
+              const tx = {
+                oncomplete: null,
+                onerror: null,
+                onabort: null,
+                objectStore() {
+                  return {
+                    get(key) {
+                      const r = {};
+                      queueMicrotask(() => {
+                        r.result = backingStore.get(key);
+                        r.onsuccess?.();
+                      });
+                      return r;
+                    },
+                    put(val, key) {
+                      if (staged) staged.set(key, val);
+                    },
+                    delete(key) {
+                      if (staged) staged.delete(key);
+                    }
+                  };
+                }
+              };
+              queueMicrotask(() => {
+                if (mode === "readwrite") {
+                  if (shouldAbort) {
+                    tx.onabort?.();
+                  } else {
+                    backingStore.clear();
+                    for (const [k, v] of staged.entries()) backingStore.set(k, v);
+                    tx.oncomplete?.();
+                  }
+                } else {
+                  tx.oncomplete?.();
+                }
+              });
+              return tx;
+            }
+          };
+          activeMockDb = db;
+          req.result = db;
+          req.onsuccess?.();
+        });
+        return req;
+      }
+    });
+
+    await withMockEnv(
+      {
+        globalKeys: ["indexedDB", "localStorage", "requestIdleCallback", "setTimeout"],
+        cleanup() {
+          if (activeMockDb && typeof activeMockDb.onclose === "function") {
+            activeMockDb.onclose();
+          }
+          activeMockDb = null;
+        }
+      },
+      async () => {
+        const ls = createMockStorage();
+        globalThis.localStorage = ls;
+        globalThis.indexedDB = createMockIdb();
+        globalThis.requestIdleCallback = cb => { idleYieldCalls++; cb(); return 1; };
+        globalThis.setTimeout = cb => { idleYieldCalls++; cb(); return 1; };
+
+        const makeItems = (n, prefix) => Array.from({ length: n }, (_, i) => ({ id: `${prefix}-${i}` }));
+
+        // Full write: 250 items (3 chunks) + all 5 auxiliary records
+        const fullOk = await writeCatalogToIdb({
+          catalogScope: "full",
+          data: makeItems(250, "v1"),
+          calendarSchedule: { "1-1": [1] },
+          hijriDayBuckets: { friday: [2] },
+          timingWindows: { fajr: [3] },
+          sourcesCatalog: [{ id: "s1" }],
+          citationsById: { "1": ["c1"] },
+          etag: '"v1-etag"',
+          manifestHashes: { "mafatih_index.json": "h1" }
+        });
+        assert(fullOk === true, "writeCatalogToIdb full write must resolve true");
+        assert(readwriteTxCount === 1, `writeCatalogToIdb full write must open exactly 1 readwrite tx (got ${readwriteTxCount})`);
+        assert(idleYieldCalls === 0, `writeCatalogToIdb must perform 0 idle yields (got ${idleYieldCalls})`);
+        assert(backingStore.has("bundle_items_v2:full:0") && backingStore.has("bundle_items_v2:full:2"), "writeCatalogToIdb must store all 3 item chunks");
+        assert(backingStore.get("bundle_meta_v2:full")?.chunkCount === 3, "meta.chunkCount must equal 3 after full write");
+        assert(ls.getItem("mafatih_catalog_idb_warm_full_v1") === "1", "full write must set warm full flag");
+
+        // Partial update shrinking from 3 chunks to 2 chunks without schedule/buckets
+        const partialOk = await writeCatalogToIdb({
+          catalogScope: "full",
+          data: makeItems(120, "v2"),
+          etag: '"v2-etag"'
+        });
+        assert(partialOk === true, "writeCatalogToIdb partial update must resolve true");
+        assert(readwriteTxCount === 2, `writeCatalogToIdb partial update must add exactly 1 readwrite tx (got ${readwriteTxCount})`);
+        assert(idleYieldCalls === 0, `writeCatalogToIdb partial update must perform 0 idle yields (got ${idleYieldCalls})`);
+        assert(!backingStore.has("bundle_items_v2:full:2"), "writeCatalogToIdb must delete stale chunk bundle_items_v2:full:2 atomically");
+        const metaAfterPartial = backingStore.get("bundle_meta_v2:full");
+        assert(
+          metaAfterPartial?.chunkCount === 2 &&
+          metaAfterPartial?.hasSchedule === true &&
+          metaAfterPartial?.hasBuckets === true &&
+          backingStore.has("bundle_schedule_v2:full") &&
+          backingStore.has("bundle_buckets_v2:full"),
+          "writeCatalogToIdb partial update must preserve hasSchedule, hasBuckets, and existing auxiliary records"
+        );
+
+        // Aborted transaction must roll back all writes and skip markIdbWarm
+        ls.clear();
+        abortNextReadwrite = true;
+        const abortedOk = await writeCatalogToIdb({
+          catalogScope: "full",
+          data: makeItems(50, "v3-aborted"),
+          etag: '"v3-aborted-etag"'
+        });
+        assert(abortedOk === false, "writeCatalogToIdb must return false when readwrite transaction aborts");
+        assert(readwriteTxCount === 3, `Aborted writeCatalogToIdb must attempt exactly 1 readwrite tx (got ${readwriteTxCount})`);
+        assert(
+          backingStore.get("bundle_meta_v2:full")?.etag === '"v2-etag"' &&
+          backingStore.get("bundle_items_v2:full:0")?.[0]?.id === "v2-0" &&
+          backingStore.has("bundle_items_v2:full:1"),
+          "Aborted writeCatalogToIdb transaction must roll back atomically without leaving torn chunks"
+        );
+        assert(
+          ls.getItem("mafatih_catalog_idb_warm_v1") === null && ls.getItem("mafatih_catalog_idb_warm_full_v1") === null,
+          "Aborted writeCatalogToIdb must skip markIdbWarm"
+        );
+      }
+    );
+  }
   assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/.test(timesJs), "times.js must request index+schedule+buckets");
   assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(calendarJs), "calendar.js must request only index (skipping unused schedule+buckets)");
   assert(/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(trackerJs), "tracker.js must defer catalog fetch until Mafatih accordion opens");

@@ -19,6 +19,12 @@ import {
   handleAdhanBannerPlayClick
 } from "../../assets/js/core-app.js";
 import { syncNotifBtn } from "../../assets/js/notif-ui.js";
+import {
+  playAdhanClip as playAdhanClipDirect,
+  cacheAdhanClip,
+  isAdhanClipCached,
+  pruneUnusedAdhanCache
+} from "../../assets/js/adhan-audio.js";
 
 function createMockDom() {
   return createNotificationMockDocument({ page: "times" });
@@ -32,7 +38,8 @@ export async function validateForegroundAdhan() {
     {
       globalKeys: [
         "window", "document", "localStorage", "Notification", "navigator",
-        "Audio", "AudioContext", "caches", "setTimeout", "clearTimeout"
+        "Audio", "AudioContext", "caches", "fetch", "setTimeout", "clearTimeout",
+        "requestAnimationFrame", "cancelAnimationFrame"
       ],
       state: ["alertPrefs", "firedToday", "location"],
       cleanup() {
@@ -279,6 +286,165 @@ export async function validateForegroundAdhan() {
     const stateSrc = readText("assets/js/state.js");
     assert(stateSrc.includes('const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";'), "ALERT_PREFS_KEY must remain mafatih_alert_prefs_v1");
     assert(Boolean(ls.getItem("mafatih_alert_prefs_v1")), "saveAlertPrefs must persist under mafatih_alert_prefs_v1");
+
+    // 7. Adhan audio fast-start: synchronous audio.play(), single caches.open() per instance, deduplicated caching, and rAF-deferred banner measurement
+    {
+      stopAdhanPlayback();
+      state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), soundMode: "adhan_najaf" });
+
+      let cacheOpenCount = 0;
+      let cacheMatchCount = 0;
+      let cachePutCount = 0;
+      let fetchCalls = 0;
+      const cacheMap = new Map();
+      const fakeCache = {
+        async match(url) {
+          cacheMatchCount++;
+          return cacheMap.get(url);
+        },
+        async put(url, res) {
+          cachePutCount++;
+          cacheMap.set(url, res);
+        },
+        async keys() {
+          return Array.from(cacheMap.keys(), url => ({ url }));
+        },
+        async delete(req) {
+          const url = typeof req === "string" ? req : req?.url;
+          return cacheMap.delete(url);
+        }
+      };
+      globalThis.caches = {
+        async open() {
+          cacheOpenCount++;
+          return fakeCache;
+        }
+      };
+      globalThis.fetch = async url => {
+        fetchCalls++;
+        return {
+          ok: true,
+          status: 200,
+          url,
+          clone() { return this; },
+          async blob() { return new Blob(["mock-mp3"], { type: "audio/mpeg" }); }
+        };
+      };
+
+      const bannerEl = dom.byId.get("adhanBanner");
+      let rectReadCount = 0;
+      bannerEl.getBoundingClientRect = () => {
+        rectReadCount++;
+        return { height: 64 };
+      };
+
+      let nextRafId = 1;
+      const rafCallbacks = new Map();
+      let cancelRafCalls = 0;
+      globalThis.requestAnimationFrame = cb => {
+        const id = nextRafId++;
+        rafCallbacks.set(id, cb);
+        return id;
+      };
+      globalThis.cancelAnimationFrame = id => {
+        cancelRafCalls++;
+        rafCallbacks.delete(id);
+      };
+
+      let syncPlayCalls = 0;
+      let lastAudioSrc = "";
+      const SyncAudio = createMockAudioClass({
+        onPlay: inst => {
+          syncPlayCalls++;
+          lastAudioSrc = inst.src;
+          return Promise.resolve();
+        }
+      });
+      globalThis.Audio = SyncAudio;
+      globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: SyncAudio };
+
+      // 7a. Synchronous audio.play() before any await and zero synchronous getBoundingClientRect()
+      const playPromise = playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
+      assert(syncPlayCalls === 1, `playAdhanClip must call audio.play() synchronously on online playback (got ${syncPlayCalls})`);
+      assert(lastAudioSrc.endsWith("/assets/audio/adhan-najaf.mp3"), `Synchronous online playback must use static MP3 URL, got ${lastAudioSrc}`);
+      assert(rectReadCount === 0, `showAdhanBanner must trigger 0 synchronous getBoundingClientRect() reads (got ${rectReadCount})`);
+      assert(rafCallbacks.size === 1, `showAdhanBanner must schedule banner measurement in requestAnimationFrame (got ${rafCallbacks.size})`);
+
+      const playRes = await playPromise;
+      assert(playRes.played === true && playRes.cached === true, `Online playAdhanClip must resolve played=true and cached=true (got ${JSON.stringify(playRes)})`);
+      assert(fetchCalls === 1 && cachePutCount === 1, `Background cacheAdhanClip must fetch and cache clip once (fetch=${fetchCalls}, put=${cachePutCount})`);
+
+      // Flush rAF to verify deferred measurement updates --adhan-banner-h
+      for (const [id, cb] of Array.from(rafCallbacks.entries())) {
+        rafCallbacks.delete(id);
+        cb();
+      }
+      assert(rectReadCount === 1, `Deferred rAF callback must read getBoundingClientRect() once (got ${rectReadCount})`);
+      assert(dom.docEl.style.getPropertyValue("--adhan-banner-h") === "76px", `Deferred rAF measurement must set --adhan-banner-h to 76px (got ${dom.docEl.style.getPropertyValue("--adhan-banner-h")})`);
+
+      // 7b. Rapid stop before rAF fires cancels pending frame and avoids post-hide layout read
+      const playPromise2 = playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العصر" });
+      assert(rafCallbacks.size === 1, "Second playAdhanClip must schedule rAF measurement");
+      stopAdhanPlayback();
+      assert(cancelRafCalls >= 1 && rafCallbacks.size === 0, "hideAdhanBanner must cancel pending rAF measurement");
+      await playPromise2;
+      assert(rectReadCount === 1, `Cancelled rAF measurement must not call getBoundingClientRect() (got ${rectReadCount})`);
+
+      // 7c. Single caches.open() per globalThis.caches instance + in-flight deduplication
+      await isAdhanClipCached("adhan_najaf");
+      await pruneUnusedAdhanCache(["adhan_najaf"]);
+      await Promise.all([cacheAdhanClip("adhan_hijaz"), cacheAdhanClip("adhan_hijaz")]);
+      assert(cacheOpenCount === 1, `caches.open() must be called at most once per globalThis.caches instance (got ${cacheOpenCount})`);
+      assert(fetchCalls === 2, `Concurrent cacheAdhanClip calls for same clipId must deduplicate fetch (expected 2 total, got ${fetchCalls})`);
+
+      // 7d. Swapping globalThis.caches resets memoized handle; network error falls back to uncached unavailable vs cached play
+      let secondOpenCount = 0;
+      const emptyCache = {
+        async match() { return undefined; },
+        async put() {},
+        async keys() { return []; },
+        async delete() { return false; }
+      };
+      globalThis.caches = {
+        async open() {
+          secondOpenCount++;
+          return emptyCache;
+        }
+      };
+      globalThis.fetch = async () => ({ ok: false, status: 503 });
+      const NetworkFailAudio = createMockAudioClass({
+        onPlay: () => Promise.reject(new Error("NetworkError"))
+      });
+      globalThis.Audio = NetworkFailAudio;
+      globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: NetworkFailAudio };
+      const uncachedFailRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: true, stationName: "صلاة المغرب" });
+      assert(secondOpenCount === 1, `New globalThis.caches instance must open once (got ${secondOpenCount})`);
+      assert(
+        uncachedFailRes.played === false && uncachedFailRes.cached === false && uncachedFailRes.reason === "unavailable",
+        `Non-autoplay online playback error with uncached clip must return unavailable (got ${JSON.stringify(uncachedFailRes)})`
+      );
+      assert(bannerEl.hidden === true, "Uncached unavailable fallback must hide #adhanBanner");
+
+      // 7e. Non-autoplay online error with cached clip falls back to cached playback
+      let fallbackCalls = 0;
+      const FallbackAudio = createMockAudioClass({
+        onPlay: () => {
+          fallbackCalls++;
+          if (fallbackCalls === 1) return Promise.reject(new Error("NetworkError"));
+          return Promise.resolve();
+        }
+      });
+      globalThis.Audio = FallbackAudio;
+      globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: FallbackAudio };
+      globalThis.caches = {
+        async open() { return fakeCache; }
+      };
+      const cachedFallbackRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العشاء" });
+      assert(
+        cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2,
+        `Non-autoplay online error with cached clip must fall back to cached playback (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls})`
+      );
+    }
     }
   );
 
