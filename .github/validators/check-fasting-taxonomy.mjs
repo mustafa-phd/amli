@@ -1,14 +1,24 @@
 import vm from "node:vm";
 import { runCli, readJson, readText, createAssert } from "./lib/load-data.mjs";
-import { withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mock-env.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv, withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mock-env.mjs";
+import { createMockStorage } from "./lib/mock-storage.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   state,
+  coreHooks,
   CANONICAL_SHELF_ORDER,
   TIMER_FILTER_DEFS,
   normalizeTimerFilters
 } from "../../assets/js/state.js";
+import "../../assets/js/core-app.js";
+import {
+  countFastedDays,
+  getWorshipDayFastingStatus,
+  setWorshipDayFastingStatus
+} from "../../assets/js/worship-history.js";
+import { renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
 import { getCanonicalShelf, getItemTimeTag, TIME_TAG_DEFS } from "../../assets/js/search-helpers.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
@@ -66,7 +76,15 @@ export async function validateFastingTaxonomy(datasets) {
     assert(tagValues.has(getItemTimeTag(it)), `ID ${it.id}: time tag "${getItemTimeTag(it)}" is not a defined tag`);
   }
 
-  // 3. تصنيف الصيام
+  // 3. تصنيف الصيام والأحكام الشرعية الموحّدة
+  const ruling = WorshipSchedule.getFastingDayRuling;
+  assert(typeof ruling === "function", "WorshipSchedule.getFastingDayRuling must be exported");
+  assert(ruling({ month: 10, day: 1 }) === "prohibited" && ruling("1447-10-01") === "prohibited", "1 Shawwal (Eid al-Fitr) must have ruling 'prohibited'");
+  assert(ruling({ month: 12, day: 10 }) === "prohibited" && ruling("1447-12-10") === "prohibited", "10 Dhu al-Hijja (Eid al-Adha) must have ruling 'prohibited'");
+  assert(ruling({ month: 1, day: 10 }) === "discouraged" && ruling("1448-01-10") === "discouraged", "10 Muharram (Ashura) must have ruling 'discouraged'");
+  assert(ruling({ month: 9, day: 15 }) === "obligatory" && ruling("1447-09-15") === "obligatory", "Ramadan days must have ruling 'obligatory'");
+  assert(ruling({ month: 4, day: 6 }) === "allowed" && ruling("1447-04-06") === "allowed", "Ordinary Hijri dates must have ruling 'allowed'");
+
   const fast = WorshipSchedule.getFastingDayInfo;
   assert(fast({ month: 9, day: 15, dow: 2 })?.type === "obligatory", "Ramadan days must be obligatory fasting");
   assert(fast({ month: 10, day: 1, dow: 1 }) === null, "1 Shawwal (Eid al-Fitr) must not be a fasting day");
@@ -76,6 +94,131 @@ export async function validateFastingTaxonomy(datasets) {
   assert(fast({ month: 4, day: 6, dow: 4 })?.type === "recommended", "Thursdays must be recommended fasting");
   assert(fast({ month: 4, day: 6, dow: 2 }) === null, "An ordinary Tuesday must not be a fasting day");
   assert(fast({ month: 7, day: 13, dow: 2 })?.reasons?.includes("الأيام البيض"), "13 of the month must be an Ayyam al-Bid recommended day");
+
+  // 3b. حراسة سجل الصيام وواجهة المتابعة لأيام العيدين وعاشوراء
+  {
+    const storage = createMockStorage();
+    const toasts = [];
+    const { byId: trackerEls, doc: trackerDoc } = createMockDocument({
+      elements: [
+        ["trackerChecklistCard", "section"],
+        ["trackerChecklistTitleText", "span"],
+        ["trackerSelectedDateLabel", "span"],
+        ["trackerPastDayBadge", "span", { hidden: true }],
+        ["trackerPrevDayBtn", "button"],
+        ["trackerNextDayBtn", "button"],
+        ["trackerReturnTodayBtn", "button", { hidden: true }],
+        ["trackerExcusedBanner", "div", { hidden: true }],
+        ["trackerExcusedGuidance", "div", { hidden: true }],
+        ["trackerObligatoryGrid", "div"],
+        ["trackerTodayObligatoryBadge", "span"],
+        ["trackerFastingBox", "button"],
+        ["trackerFastingCountVal", "span"],
+        ["trackerFastingRow", "div"],
+        ["trackerFastingTitle", "strong"],
+        ["trackerFastingSub", "span"],
+        ["trackerFastingActions", "div"],
+        ["trackerFastingToggleBtn", "button"],
+        ["trackerFastingMissedBtn", "button", { hidden: true }],
+        ["trackerFastingQadaBtn", "button", { hidden: true }]
+      ]
+    });
+    withMockEnv(
+      {
+        globals: {
+          localStorage: storage,
+          document: trackerDoc,
+          setTimeout: () => 1,
+          clearTimeout: () => {}
+        },
+        state: {
+          worshipHistory: {},
+          trackerSelectedDateKey: null,
+          hijriOffset: 0
+        },
+        stateKeys: ["hijri", "coords", "location", "cityTimeZone", "calcSettings"],
+        coreHooks: {
+          toast: msg => toasts.push(String(msg || "")),
+          announceStatus: () => {}
+        }
+      },
+      () => {
+        const refNow = new Date("2026-07-01T09:00:00Z");
+
+        // Blocked Eid writes in setWorshipDayFastingStatus + allowed clear of legacy Eid entries
+        assert(setWorshipDayFastingStatus("1447-10-01", "fasted", refNow) === "", "setWorshipDayFastingStatus must reject 'fasted' on 1 Shawwal (Eid al-Fitr)");
+        assert(getWorshipDayFastingStatus(state.worshipHistory, "1447-10-01") === "", "1 Shawwal must not be persisted as fasted");
+        assert(setWorshipDayFastingStatus("1447-12-10", "fasted", refNow) === "", "setWorshipDayFastingStatus must reject 'fasted' on 10 Dhu al-Hijja (Eid al-Adha)");
+        assert(getWorshipDayFastingStatus(state.worshipHistory, "1447-12-10") === "", "10 Dhu al-Hijja must not be persisted as fasted");
+
+        // Pre-existing legacy Eid entries can still be cleared via empty status
+        state.worshipHistory["1447-10-01"] = { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" };
+        assert(setWorshipDayFastingStatus("1447-10-01", "", refNow) === "", "Clearing legacy Eid fasting status must succeed");
+        assert(getWorshipDayFastingStatus(state.worshipHistory, "1447-10-01") === "", "Legacy Eid fasting entry must be cleared");
+
+        // Valid obligatory and voluntary fasting writes still succeed
+        assert(setWorshipDayFastingStatus("1447-09-15", "fasted", refNow) === "fasted", "Ramadan fasting write must succeed");
+        assert(setWorshipDayFastingStatus("1447-07-13", "fasted", refNow) === "fasted", "Voluntary fasting write must succeed");
+
+        // countFastedDays skips prohibited Eid keys while counting valid obligatory & voluntary fasts
+        const mixedHistory = {
+          "1447-09-15": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" },
+          "1447-07-13": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" },
+          "1447-10-01": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" },
+          "1447-12-10": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" },
+          "1448-01-10": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" }
+        };
+        assert(countFastedDays(mixedHistory) === 3, `countFastedDays must skip prohibited Eid dates and count valid days (expected 3, got ${countFastedDays(mixedHistory)})`);
+
+        // Tracker UI on Eid al-Fitr (1447-10-01) and Eid al-Adha (1447-12-10), even with legacy 'fasted' in storage
+        state.worshipHistory = {
+          "1447-09-15": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" },
+          "1447-07-13": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" },
+          "1447-10-01": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" },
+          "1447-12-10": { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" }
+        };
+        for (const [eidKey, eidHijri, eidNow, label] of [
+          ["1447-10-01", { year: 1447, month: 10, day: 1 }, new Date("2026-03-21T09:00:00Z"), "1 Shawwal (Eid al-Fitr)"],
+          ["1447-12-10", { year: 1447, month: 12, day: 10 }, new Date("2026-05-28T09:00:00Z"), "10 Dhu al-Hijja (Eid al-Adha)"]
+        ]) {
+          state.hijri = eidHijri;
+          state.trackerSelectedDateKey = eidKey;
+          renderTrackerChecklist(eidNow);
+          assert(trackerEls.get("trackerFastingSub").textContent === "يوم عيد — يحرم صيامه شرعاً", `${label}: #trackerFastingSub must show prohibited Eid copy`);
+          assert(trackerEls.get("trackerFastingToggleBtn").hidden === true, `${label}: #trackerFastingToggleBtn must be hidden`);
+          assert(trackerEls.get("trackerFastingMissedBtn").hidden === true, `${label}: #trackerFastingMissedBtn must be hidden`);
+          assert(trackerEls.get("trackerFastingQadaBtn").hidden === true, `${label}: #trackerFastingQadaBtn must be hidden`);
+          assert(trackerEls.get("trackerFastingActions").hidden === true, `${label}: #trackerFastingActions must be hidden`);
+          assert(trackerEls.get("trackerFastingBox").onclick === null, `${label}: #trackerFastingBox.onclick must be disabled (null)`);
+          assert(!trackerEls.get("trackerFastingBox").classList.contains("is-fasted"), `${label}: #trackerFastingBox must not be marked is-fasted even with legacy entry`);
+          assert(trackerEls.get("trackerFastingBox").getAttribute("aria-pressed") === "false", `${label}: #trackerFastingBox aria-pressed must be 'false'`);
+          assert(trackerEls.get("trackerFastingCountVal").textContent === "2", `${label}: #trackerFastingCountVal must show filtered valid count (2)`);
+        }
+
+        // Tracker UI on Ashura (1448-01-10): non-recommended copy and no recommended fasting toast
+        state.hijri = { year: 1448, month: 1, day: 10 };
+        state.trackerSelectedDateKey = "1448-01-10";
+        toasts.length = 0;
+        renderTrackerChecklist(refNow);
+        const ashuraSub = trackerEls.get("trackerFastingSub").textContent;
+        assert(
+          ashuraSub.includes("غير مستحب") && !ashuraSub.includes("صيام مستحب"),
+          `Ashura #trackerFastingSub must show non-recommended notice (got "${ashuraSub}")`
+        );
+        assert(trackerEls.get("trackerFastingToggleBtn").hidden === false, "Ashura #trackerFastingToggleBtn must remain available");
+        assert(typeof trackerEls.get("trackerFastingBox").onclick === "function", "Ashura #trackerFastingBox.onclick must remain active");
+        trackerEls.get("trackerFastingToggleBtn").onclick();
+        assert(
+          toasts.length > 0 && !toasts.some(t => t.includes("مستحب")),
+          `Ashura fasting toggle toast must avoid recommended fasting copy (got ${JSON.stringify(toasts)})`
+        );
+        assert(
+          !trackerEls.get("trackerFastingSub").textContent.includes("مستحب"),
+          `Ashura fasted #trackerFastingSub must avoid recommended copy (got "${trackerEls.get("trackerFastingSub").textContent}")`
+        );
+      }
+    );
+  }
 
   // 4. الفلاتر
   const defKeys = TIMER_FILTER_DEFS.map(d => d.key);

@@ -22,6 +22,29 @@ import {
 } from "./state.js";
 import { normalizeQadaLedger } from "./qada-state.js";
 
+function getFastingDayRuling(dateKeyOrObj) {
+  if (typeof coreHooks.getFastingDayRuling === "function") {
+    return coreHooks.getFastingDayRuling(dateKeyOrObj);
+  }
+  let m = 0;
+  let d = 0;
+  if (typeof dateKeyOrObj === "string") {
+    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(dateKeyOrObj.trim());
+    if (match) {
+      m = Number(match[1]);
+      d = Number(match[2]);
+    }
+  } else if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
+    m = Math.trunc(Number(dateKeyOrObj.month) || 0);
+    d = Math.trunc(Number(dateKeyOrObj.day) || 0);
+  }
+  if (m < 1 || m > 12 || d < 1 || d > 30) return "allowed";
+  if ((m === 10 && d === 1) || (m === 12 && d === 10)) return "prohibited";
+  if (m === 1 && d === 10) return "discouraged";
+  if (m === 9) return "obligatory";
+  return "allowed";
+}
+
 const isObligatoryFastingHijriDate = dateKeyOrObj => {
   if (typeof StateMod.isObligatoryFastingHijriDate === "function") {
     return StateMod.isObligatoryFastingHijriDate(dateKeyOrObj);
@@ -642,7 +665,11 @@ function countFastedDays(history = state.worshipHistory) {
   const safeHist = history && typeof history === "object" ? history : {};
   let total = 0;
   for (const key of Object.keys(safeHist)) {
-    if (isValidHijriDateKey(key) && getWorshipDayFastingStatus(safeHist, key) === "fasted") {
+    if (
+      isValidHijriDateKey(key) &&
+      getFastingDayRuling(key) !== "prohibited" &&
+      getWorshipDayFastingStatus(safeHist, key) === "fasted"
+    ) {
       total++;
     }
   }
@@ -662,6 +689,9 @@ function getWorshipDayObligatoryTotalDone(history, dateKey) {
 function setWorshipDayFastingStatus(dateKey, status, now) {
   if (!dateKey || !isSafeObjectKey(dateKey)) return "";
   const normStatus = normalizeFastingStatus(status);
+  if (normStatus === "fasted" && getFastingDayRuling(dateKey) === "prohibited") {
+    return "";
+  }
   const target = ensureLatestWorshipHistoryForMutation();
   updateWorshipDayEntry(target, dateKey, { fasting: normStatus });
   bumpWorshipHistoryRevision();
@@ -836,6 +866,7 @@ export {
   recordWorshipDhikr,
   getWorshipDayObligatoryCount,
   isObligatoryFastingDayKey,
+  getFastingDayRuling,
   getWorshipDayFastingStatus,
   countFastedDays,
   getWorshipDayObligatoryTarget,

@@ -8,7 +8,7 @@ import {
   serializeCalcSettingsKey,
   getSunsetBoundaries
 } from "./sunset-boundary.js";
-import "./worship-history.js";
+import { getFastingDayRuling } from "./worship-history.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus } from "./shared-shell.js";
 import * as QadaStateMod from "./qada-state.js";
 import {
@@ -918,11 +918,17 @@ function renderTrackerFastingBox(dateCtx, now) {
 
   const hijriKey = dateCtx.activeDateKey;
   const isPastDay = dateCtx.isPastDay;
+  const fastingRuling = getFastingDayRuling(hijriKey);
+  const isProhibited = fastingRuling === "prohibited";
+  const isDiscouraged = fastingRuling === "discouraged";
   const isObligatory = isObligatoryFastingDayKey(hijriKey);
   const dayExcused = isWorshipDayExcused(state.worshipHistory, hijriKey);
   const status = getWorshipDayFastingStatus(state.worshipHistory, hijriKey);
-  const isFasted = status === "fasted";
+  const isFasted = !isProhibited && status === "fasted";
   const isMissed = isObligatory && status === "missed";
+  const fastedToastMsg = isObligatory || isDiscouraged
+    ? "تم تسجيل صيام اليوم"
+    : "تم تسجيل صيام يوم مستحب";
   const stats = computeWorshipStreaksMemoized(state.worshipHistory, now);
   const fastedCount = Number(stats.fastedDays) || 0;
 
@@ -948,33 +954,40 @@ function renderTrackerFastingBox(dateCtx, now) {
   if (box) {
     box.classList.toggle("is-obligatory", isObligatory);
     box.classList.toggle("is-fasted", !dayExcused && isFasted);
-    box.classList.toggle("is-excused", dayExcused);
+    box.classList.toggle("is-excused", !isProhibited && dayExcused);
     box.setAttribute("aria-pressed", String(!dayExcused && isFasted));
-    box.setAttribute(
-      "aria-label",
-      dayExcused
-        ? `${fastedCount} صيام، يوم عذر شرعي`
-        : (isFasted
-          ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`
-          : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`)
-    );
-    box.onclick = () => {
-      if (dayExcused) {
-        toastAndAnnounce("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر");
-        return;
-      }
-      handleToggleFastingStatus(
-        "fasted",
-        isObligatory ? "تم تسجيل صيام اليوم" : "تم تسجيل صيام يوم مستحب",
-        "تم إلغاء تسجيل الصيام"
+    if (isProhibited) {
+      box.setAttribute("aria-disabled", "true");
+      box.setAttribute("aria-label", `${fastedCount} صيام، يوم عيد يحرم صيامه شرعاً`);
+      box.onclick = null;
+    } else {
+      box.removeAttribute("aria-disabled");
+      box.setAttribute(
+        "aria-label",
+        dayExcused
+          ? `${fastedCount} صيام، يوم عذر شرعي`
+          : (isFasted
+            ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`
+            : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`)
       );
-    };
+      box.onclick = () => {
+        if (dayExcused) {
+          toastAndAnnounce("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر");
+          return;
+        }
+        handleToggleFastingStatus(
+          "fasted",
+          fastedToastMsg,
+          "تم إلغاء تسجيل الصيام"
+        );
+      };
+    }
   }
 
   if (row) {
     row.classList.toggle("is-obligatory", isObligatory);
     row.classList.toggle("is-fasted", !dayExcused && isFasted);
-    row.classList.toggle("is-excused", dayExcused);
+    row.classList.toggle("is-excused", !isProhibited && dayExcused);
   }
 
   if (titleEl) {
@@ -983,6 +996,26 @@ function renderTrackerFastingBox(dateCtx, now) {
     } else {
       titleEl.textContent = isPastDay ? "صيام يوم سابق" : "صيام اليوم";
     }
+  }
+
+  if (isProhibited) {
+    if (subEl) {
+      subEl.textContent = "يوم عيد — يحرم صيامه شرعاً";
+    }
+    if (actionsEl) actionsEl.hidden = true;
+    if (toggleBtn) {
+      toggleBtn.hidden = true;
+      toggleBtn.onclick = null;
+    }
+    if (missedBtn) {
+      missedBtn.hidden = true;
+      missedBtn.onclick = null;
+    }
+    if (qadaBtn) {
+      qadaBtn.hidden = true;
+      qadaBtn.onclick = null;
+    }
+    return;
   }
 
   if (dayExcused) {
@@ -1004,9 +1037,13 @@ function renderTrackerFastingBox(dateCtx, now) {
   if (actionsEl) actionsEl.hidden = false;
   if (subEl) {
     if (isFasted) {
-      subEl.textContent = isObligatory ? "تم تسجيل صيام هذا اليوم" : "تم تسجيل صيام مستحب لهذا اليوم";
+      subEl.textContent = isObligatory || isDiscouraged
+        ? "تم تسجيل صيام هذا اليوم"
+        : "تم تسجيل صيام مستحب لهذا اليوم";
     } else if (isMissed) {
       subEl.textContent = "مسجّل كفائت — يمكنك إضافته لسجل القضاء";
+    } else if (isDiscouraged) {
+      subEl.textContent = "يوم عاشوراء — صيامه غير مستحب";
     } else {
       subEl.textContent = isObligatory
         ? "صيام واجب — اضغط لتسجيل إتمامه"
@@ -1019,7 +1056,7 @@ function renderTrackerFastingBox(dateCtx, now) {
     toggleBtn.setAttribute("aria-pressed", String(isFasted));
     toggleBtn.onclick = () => handleToggleFastingStatus(
       "fasted",
-      isObligatory ? "تم تسجيل صيام اليوم" : "تم تسجيل صيام يوم مستحب",
+      fastedToastMsg,
       "تم إلغاء تسجيل الصيام"
     );
   }
