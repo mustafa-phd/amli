@@ -605,17 +605,17 @@ const READING_PROGRESS_MAX_ITEMS = 50;
 const READING_PROGRESS_DEBOUNCE_MS = 450;
 const FAVORITES_TAG = "المفضلة";
 
-const DEFAULT_LOCATION = {
-  lat: 31.8356,
-  lng: 47.1449,
-  cityAr: "العمارة",
-  countryAr: "العراق",
-  tz: "Asia/Baghdad",
-  source: "default"
-};
+const UNSET_LOCATION = Object.freeze({
+  lat: null,
+  lng: null,
+  cityAr: "",
+  countryAr: "",
+  tz: "",
+  source: "unset"
+});
 const LOCATION_STORAGE_KEY = "mafatih_location";
 const LOCATION_SETTINGS_KEY = "mafatih_location_settings";
-const VALID_LOCATION_SOURCES = new Set(["default", "catalog", "nominatim", "gps", "ip", "manual"]);
+const VALID_LOCATION_SOURCES = new Set(["unset", "catalog", "nominatim", "gps", "ip", "manual"]);
 const IP_GEOLOCATION_ENDPOINT = "https://get.geojs.io/v1/ip/geo.json";
 const IP_GEOLOCATION_TIMEOUT_MS = 4000;
 const IP_GEOLOCATION_NEAREST_KM = 120;
@@ -661,13 +661,23 @@ function isValidCoords(lat, lng) {
   );
 }
 
+function hasResolvedLocation(loc = state.location, coords = state.coords) {
+  if (loc && (loc.source === "unset" || loc.source === "default")) return false;
+  if (loc && isValidCoords(loc.lat, loc.lng)) return true;
+  return Boolean(coords && isValidCoords(coords.lat, coords.lng));
+}
+
 function parseSavedLocationRecord(parsed, fallbackSource) {
   if (!parsed || typeof parsed !== "object") return null;
-  const lat = Number(parsed.lat ?? parsed.latitude);
-  const lng = Number(parsed.lng ?? parsed.longitude);
+  const rawLat = parsed.lat ?? parsed.latitude;
+  const rawLng = parsed.lng ?? parsed.longitude;
+  if (rawLat === null || rawLat === undefined || rawLat === "" || rawLng === null || rawLng === undefined || rawLng === "") return null;
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
   if (!isValidCoords(lat, lng)) return null;
-  const hasLabel = typeof parsed.cityAr === "string" && parsed.cityAr.trim().length > 0;
   const rawSource = typeof parsed.source === "string" ? parsed.source : fallbackSource;
+  if (rawSource === "default" || rawSource === "unset") return null;
+  const hasLabel = typeof parsed.cityAr === "string" && parsed.cityAr.trim().length > 0;
   const source = VALID_LOCATION_SOURCES.has(rawSource) ? rawSource : "gps";
   const tz = typeof parsed.tz === "string" ? parsed.tz.trim() : "";
   return {
@@ -698,20 +708,24 @@ function readSavedLocationRecord({ migrateLegacy = false } = {}) {
 }
 
 function readSavedLocation() {
-  return readSavedLocationRecord({ migrateLegacy: true }) || { ...DEFAULT_LOCATION, needsMigration: false };
+  return readSavedLocationRecord({ migrateLegacy: true }) || { ...UNSET_LOCATION, needsMigration: false };
 }
 
 function hydrateSavedLocationState(loc = readSavedLocation()) {
   const next = loc || readSavedLocation();
-  state.location = {
-    lat: next.lat,
-    lng: next.lng,
-    cityAr: next.cityAr,
-    countryAr: next.countryAr,
-    tz: next.tz || "",
-    source: next.source
-  };
-  state.coords = { lat: next.lat, lng: next.lng };
+  const resolved = hasResolvedLocation(next, null);
+  state.location = resolved
+    ? {
+        lat: next.lat,
+        lng: next.lng,
+        cityAr: next.cityAr,
+        countryAr: next.countryAr,
+        tz: next.tz || "",
+        source: next.source
+      }
+    : { ...UNSET_LOCATION };
+  state.coords = resolved ? { lat: next.lat, lng: next.lng } : null;
+  state.locationStatus = resolved ? "resolved" : "resolving";
   state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
   return state.location;
 }
@@ -804,6 +818,7 @@ const state = {
     tz: INITIAL_LOCATION.tz || "",
     source: INITIAL_LOCATION.source
   },
+  locationStatus: hasResolvedLocation(INITIAL_LOCATION, null) ? "resolved" : "resolving",
   locationNeedsMigration: Boolean(INITIAL_LOCATION.needsMigration),
   onlineGeocodingEnabled: readOnlineGeocodingEnabled(),
   locationDialogOpen: false,
@@ -814,7 +829,7 @@ const state = {
   linkedBackupUpdatedAt: null,
   calcSettings: null,
   calcSettingsDraft: null,
-  coords: { lat: INITIAL_LOCATION.lat, lng: INITIAL_LOCATION.lng },
+  coords: hasResolvedLocation(INITIAL_LOCATION, null) ? { lat: INITIAL_LOCATION.lat, lng: INITIAL_LOCATION.lng } : null,
   gpsLoading: false,
   hijriOffset: 0,
   hijri: null,
@@ -1382,7 +1397,7 @@ export {
   READING_PROGRESS_MAX_ITEMS,
   READING_PROGRESS_DEBOUNCE_MS,
   FAVORITES_TAG,
-  DEFAULT_LOCATION,
+  UNSET_LOCATION,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
   IP_GEOLOCATION_ENDPOINT,
@@ -1391,6 +1406,7 @@ export {
   VALID_LOCATION_SOURCES,
   readLocalStorageJson,
   isValidCoords,
+  hasResolvedLocation,
   parseSavedLocationRecord,
   readSavedLocationRecord,
   readSavedLocation,

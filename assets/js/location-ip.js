@@ -3,12 +3,12 @@ import TzDate from "./tz-date.js";
 import {
   coreHooks,
   lazyHooks,
-  DEFAULT_LOCATION,
   IP_GEOLOCATION_ENDPOINT,
   IP_GEOLOCATION_TIMEOUT_MS,
   IP_GEOLOCATION_NEAREST_KM,
   VALID_LOCATION_SOURCES,
   isValidCoords,
+  hasResolvedLocation,
   readSavedLocationRecord,
   state,
   isolateLtr
@@ -111,7 +111,7 @@ function getCitiesCatalog(catalog = null) {
 }
 
 function resolveTimezoneForCoords(lat, lng, countryAr = "", citiesList = null) {
-  if (!isValidCoords(lat, lng)) return DEFAULT_LOCATION.tz;
+  if (!isValidCoords(lat, lng)) return "";
   const nearest = findNearestCity(lat, lng, getCitiesCatalog(citiesList));
   if (nearest && nearest.city && isValidIanaTimeZone(nearest.city.tz)) {
     const normCountry = countryAr ? coreHooks.normArSearch(countryAr) : "";
@@ -127,6 +127,7 @@ function resolveTimezoneForCoords(lat, lng, countryAr = "", citiesList = null) {
 
 function applyLocationUpdate(nextLoc, options = {}) {
   if (!nextLoc || !isValidCoords(nextLoc.lat, nextLoc.lng)) return false;
+  const wasUnset = !hasResolvedLocation(state.location, state.coords);
   const source = VALID_LOCATION_SOURCES.has(nextLoc.source) ? nextLoc.source : "manual";
   state.location = {
     lat: Number(nextLoc.lat),
@@ -136,11 +137,12 @@ function applyLocationUpdate(nextLoc, options = {}) {
     tz: typeof nextLoc.tz === "string" ? nextLoc.tz.trim() : "",
     source
   };
+  state.locationStatus = "resolved";
   state.locationNeedsMigration = Boolean(options.needsMigration);
   state.coords = { lat: state.location.lat, lng: state.location.lng };
   coreHooks.persistLocation(state.location);
 
-  const isQuietPostPaint = source === "ip" && !options.announce && Boolean(options.deferWorshipReflow) && state.activeTab === "times";
+  const isQuietPostPaint = !wasUnset && source === "ip" && !options.announce && Boolean(options.deferWorshipReflow) && state.activeTab === "times";
   coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferWorshipReflow: isQuietPostPaint });
 
   if (options.announce) {
@@ -157,7 +159,7 @@ const ipGeoRuntime = {
 function hasSavedLocationPreference() {
   if (typeof localStorage === "undefined") return false;
   const rec = readSavedLocationRecord();
-  return Boolean(rec && rec.source !== "default");
+  return Boolean(rec && rec.source !== "default" && rec.source !== "unset");
 }
 
 function parseIpGeolocationPayload(payload) {
@@ -240,13 +242,23 @@ async function detectLocationByIp(options = {}) {
   }
 }
 
-function isUnsetDefaultLocation() {
-  return Boolean(state.location && state.location.source === "default" && !hasSavedLocationPreference());
+function isUnsetLocation() {
+  return Boolean(!hasResolvedLocation(state.location, state.coords) && !hasSavedLocationPreference());
 }
 
-// "default" and "ip" are only approximate: a real GPS fix (when the browser already granted it) replaces them.
+// Unset and "ip" are not exact GPS fixes: a real GPS fix (when the browser already granted it) replaces them.
 function isApproxLocation() {
-  return Boolean(state.location && (state.location.source === "default" || state.location.source === "ip"));
+  return Boolean(!hasResolvedLocation(state.location, state.coords) || state.location?.source === "ip");
+}
+
+function markLocationDetectionFailedIfStillUnset() {
+  if (hasResolvedLocation(state.location, state.coords)) return;
+  state.locationStatus = "failed";
+  coreHooks.syncLocationUI?.();
+  coreHooks.renderWorshipTimes?.();
+  if (state.activeModal?.isMonthlyTimetable) {
+    lazyHooks.renderMonthlyTimetableBody?.();
+  }
 }
 
 async function tryGrantedGpsLocation() {
@@ -274,8 +286,9 @@ async function tryGrantedGpsLocation() {
 
 function autoDetectLocationByIpIfUnset(options = {}) {
   if (ipGeoRuntime.inFlight) return ipGeoRuntime.inFlight;
-  if (!isApproxLocation() || state.onlineGeocodingEnabled === false) return Promise.resolve(null);
-  const wasDefault = isUnsetDefaultLocation();
+  if (!isApproxLocation()) return Promise.resolve(null);
+  const wasUnset = isUnsetLocation();
+  if (wasUnset) state.locationStatus = "resolving";
   const deferWorshipReflow = () => typeof options.shouldDeferWorshipReflow === "function"
     ? Boolean(options.shouldDeferWorshipReflow())
     : Boolean(options.deferWorshipReflow);
@@ -286,12 +299,18 @@ function autoDetectLocationByIpIfUnset(options = {}) {
       applyLocationUpdate(gps, { announce: false, deferWorshipReflow: deferWorshipReflow() });
       return state.location;
     }
-    if (!wasDefault) return null; // an earlier IP guess is kept; only an unset default gets a new IP lookup
+    if (!wasUnset) return null; // an earlier IP guess is kept; only an unset location gets a new IP lookup
     const ipLoc = await detectLocationByIp(options);
-    if (!ipLoc || !isUnsetDefaultLocation()) return null;
-    applyLocationUpdate(ipLoc, { announce: false, deferWorshipReflow: deferWorshipReflow() });
-    return state.location;
-  })().catch(() => null).finally(() => { ipGeoRuntime.inFlight = null; });
+    if (ipLoc && isUnsetLocation()) {
+      applyLocationUpdate(ipLoc, { announce: false, deferWorshipReflow: deferWorshipReflow() });
+      return state.location;
+    }
+    markLocationDetectionFailedIfStillUnset();
+    return null;
+  })().catch(() => {
+    markLocationDetectionFailedIfStillUnset();
+    return null;
+  }).finally(() => { ipGeoRuntime.inFlight = null; });
   ipGeoRuntime.inFlight = task;
   return task;
 }

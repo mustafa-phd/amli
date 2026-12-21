@@ -28,9 +28,29 @@
   const secondsOf = v => { const p = String(v || "").split(":"); if (p.length < 2 || p.length > 3 || p.some(x => !/^\d{1,3}$/.test(x))) return null; return p.length === 3 ? +p[0] * 3600 + +p[1] * 60 + +p[2] : +p[0] * 60 + +p[1]; };
   const clockOf = (sec, parts) => parts === 3 ? `${pad(Math.floor(sec / 3600))}:${pad(Math.floor(sec % 3600 / 60))}:${pad(sec % 60)}` : `${pad(Math.floor(sec / 60))}:${pad(sec % 60)}`;
 
+  const hasSavedLoc = (() => {
+    for (const k of ["mafatih_location_settings", "mafatih_location", "mafatih_coords"]) {
+      try {
+        const p = JSON.parse(store.get(k) || "null");
+        if (!p || typeof p !== "object" || p.source === "default" || p.source === "unset") continue;
+        const rla = p.lat ?? p.latitude, rln = p.lng ?? p.longitude;
+        if (rla === null || rla === undefined || rla === "" || rln === null || rln === undefined || rln === "") continue;
+        const la = Number(rla), ln = Number(rln);
+        if (Number.isFinite(la) && Number.isFinite(ln) && la >= -90 && la <= 90 && ln >= -180 && ln <= 180) return true;
+      } catch {}
+    }
+    return false;
+  })();
+  const LOC_DEP_IDS = new Set(["locationPillText", "bigClockName", "bigClockCd", "miniClockText", "miniClockCd", "dailyProgressCount", "settingsLocationSummary"]);
+  if (!hasSavedLoc) {
+    document.documentElement.dataset.locResolving = "1";
+    for (const id of LOC_DEP_IDS) delete cache[id];
+  }
+
   /* ---- 1) text placeholders ---- */
   const els = [...document.querySelectorAll("[data-sk]")];
   const candidate = el => {
+    if (!hasSavedLoc && LOC_DEP_IDS.has(el.id)) return null;
     const e = entry(el.id);
     if (!e || !e.v) return null;
     if (el.hasAttribute("data-sk-cd")) {
@@ -56,9 +76,15 @@
     new MutationObserver(() => {
       if (!hasText(el)) return;
       if (el.hasAttribute("data-sk")) release(el);
-      if (keep) { const v = el.textContent.trim(), e = entry(id); if (!e || e.v !== v || el.hasAttribute("data-sk-cd")) { cache[id] = { v, t: Date.now() }; saveSoon(); } }
+      if (keep && !(LOC_DEP_IDS.has(id) && document.documentElement.dataset.locResolving === "1")) {
+        const v = el.textContent.trim(), e = entry(id);
+        if (!e || e.v !== v || el.hasAttribute("data-sk-cd")) { cache[id] = { v, t: Date.now() }; saveSoon(); }
+      }
     }).observe(el, { childList: true, characterData: true, subtree: true });
-    if (el.hasAttribute("data-sk")) setTimeout(() => release(el), TIMEOUT);
+    if (el.hasAttribute("data-sk")) setTimeout(() => {
+      if (LOC_DEP_IDS.has(id) && document.documentElement.dataset.locResolving === "1") return;
+      release(el);
+    }, TIMEOUT);
   }
 
   /* ---- 2) container snapshots ---- */
@@ -66,8 +92,9 @@
   const today = () => { const d = new Date(); return `${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`; };
   const signature = el => { let s = `${ver}|${today()}`; for (const k of (el.getAttribute("data-snap-keys") || "").split(",")) if (k) s += "|" + (store.get(k) || ""); return hash(s); };
   const snaps = [...document.querySelectorAll("[data-snap]")];
-  const isPlaceholder = el => el.childElementCount === 0 || el.dataset.bootSkeleton === "1";
+  const isPlaceholder = el => el.childElementCount === 0 || el.dataset.bootSkeleton === "1" || el.dataset.locEmpty === "1";
   for (const el of snaps) {
+    if (!hasSavedLoc && el.getAttribute("data-snap") === "worship") continue;
     let rec = null;
     try { rec = JSON.parse(store.get(SNAP_KEY + el.getAttribute("data-snap")) || "null"); } catch {}
     const ttl = (parseFloat(el.getAttribute("data-snap-ttl")) || 15) * 60000;
@@ -79,7 +106,7 @@
   }
   const saveSnaps = () => {
     for (const el of snaps) {
-      if (isPlaceholder(el) || el.hasAttribute("aria-busy") || el.querySelector(".worship-boot-skeleton, .sk-host")) continue;
+      if (isPlaceholder(el) || el.hasAttribute("aria-busy") || el.querySelector(".worship-boot-skeleton, .worship-location-empty, .sk-host")) continue;
       const h = el.innerHTML;
       if (h.length > 400000) continue;
       store.set(SNAP_KEY + el.getAttribute("data-snap"), JSON.stringify({ h, t: Date.now(), s: signature(el) }));

@@ -1,10 +1,12 @@
-/* skeleton.css v2 — M3 shimmer skeletons (same gradient/timing as the m3 reference), text placeholders, page transitions */
-:root{--sk-shine:color-mix(in srgb,var(--md-sys-color-surface-container-lowest,#fff) 75%,transparent);--sk-dur:1.5s}
-html[data-theme="dark"]{--sk-shine:color-mix(in srgb,var(--md-sys-color-on-surface,#fff) 10%,transparent)}
+/* skeleton.css v3 — M3 shimmer skeletons harmonized with true dark green Light/Dark/High-Contrast themes */
+:root{--sk-shine:color-mix(in srgb,var(--c-sc-lowest,var(--md-sys-color-surface-container-lowest,#fff)) 78%,transparent);--sk-dur:1.5s;--sk-hi:color-mix(in srgb,var(--c-primary,#14532d) 12%,var(--c-sc-high,var(--md-sys-color-surface-container-high,#e3ece6)));--sk-lo:color-mix(in srgb,var(--c-primary,#14532d) 4%,var(--c-sc-lowest,var(--md-sys-color-surface-container-lowest,#f7fbf8)))}
+html[data-theme="dark"]{--sk-shine:color-mix(in srgb,var(--c-primary,#7fe3a0) 18%,transparent);--sk-hi:color-mix(in srgb,var(--c-primary,#7fe3a0) 14%,var(--c-sc-high,#1a2720));--sk-lo:color-mix(in srgb,var(--c-primary,#7fe3a0) 26%,var(--c-sc-highest,#22332a))}
+html[data-contrast="high"]{--sk-hi:color-mix(in srgb,var(--c-on-surface) 22%,var(--c-sc-high));--sk-lo:color-mix(in srgb,var(--c-on-surface) 8%,var(--c-sc-lowest))}
 .sk,.worship-boot-skel-head,.worship-boot-skel-card{position:relative;overflow:hidden;isolation:isolate}
-.sk{display:block;min-height:14px;background:var(--c-sc-high,var(--md-sys-color-surface-container-high));border-radius:var(--md-sys-shape-corner-medium,12px)}
+.sk{display:block;min-height:14px;background:var(--sk-hi);border-radius:var(--md-sys-shape-corner-medium,12px)}
 .sk-line{height:14px;border-radius:999px}.sk-circle{width:40px;height:40px;border-radius:50%}.sk-block{height:108px;border-radius:var(--md-sys-shape-corner-large,16px)}
-.sk::after,.worship-boot-skel-head::after,.worship-boot-skel-card::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 25%,var(--sk-shine) 50%,transparent 75%);transform:translateX(100%);animation:sk-sweep-rtl var(--sk-dur) cubic-bezier(.4,0,.2,1) calc(var(--sk-i,0)*120ms) infinite backwards}
+.imsakiyah-loading-sk{display:flex;flex-direction:column;gap:12px;padding:8px 0}
+.sk::after,.worship-boot-skel-head::after,.worship-boot-skel-card::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(100deg,transparent 20%,var(--sk-shine) 50%,transparent 80%);transform:translateX(100%);animation:sk-sweep-rtl var(--sk-dur) cubic-bezier(.4,0,.2,1) calc(var(--sk-i,0)*120ms) infinite backwards}
 html[dir="ltr"] .sk::after,html[dir="ltr"] .worship-boot-skel-head::after,html[dir="ltr"] .worship-boot-skel-card::after{transform:translateX(-100%);animation-name:sk-sweep-ltr}
 @keyframes sk-sweep-rtl{to{transform:translateX(-100%)}}
 @keyframes sk-sweep-ltr{to{transform:translateX(100%)}}
@@ -25,9 +27,10 @@ html{scrollbar-gutter:stable}
 h1,h2,h3{text-wrap:balance}p{text-wrap:pretty}
 button,a,summary,label,[role="button"]{touch-action:manipulation}
 
-/* ── v2 text skeletons: [data-sk] holds the exact box of the final text so nothing shifts ── */
-html [data-sk]{--sk-hi:var(--c-sc-highest,var(--md-sys-color-surface-container-highest,#dfe4e0));--sk-lo:var(--c-sc-low,var(--md-sys-color-surface-container-low,#eff5f1));display:inline-block;inline-size:var(--sk-w,6ch);max-inline-size:100%;color:transparent!important;-webkit-text-fill-color:transparent;text-shadow:none!important;border-radius:999px;user-select:none;pointer-events:none;background:linear-gradient(100deg,var(--sk-hi) 25%,var(--sk-lo),var(--sk-hi) 75%) 100% 0/300% 100%;animation:sk-shimmer 1.7s ease-in-out infinite}
+/* ── v3 text skeletons: [data-sk] holds the exact box of the final text so nothing shifts ── */
+html [data-sk]{display:inline-block;inline-size:var(--sk-w,6ch);max-inline-size:100%;color:transparent!important;-webkit-text-fill-color:transparent;text-shadow:none!important;border-radius:999px;user-select:none;pointer-events:none;background:linear-gradient(100deg,var(--sk-hi) 22%,var(--sk-lo) 50%,var(--sk-hi) 78%) 100% 0/300% 100%;animation:sk-shimmer 1.6s ease-in-out infinite}
 html div[data-sk]{display:block}
+.hero-clock .hc-top [data-sk]{--sk-hi:color-mix(in srgb,var(--c-on-primary-container) 16%,transparent);--sk-lo:color-mix(in srgb,var(--c-on-primary-container) 34%,transparent)}
 @keyframes sk-shimmer{to{background-position:-50% 0}}
 .sk-w1{--sk-w:4ch}.sk-w2{--sk-w:7ch}.sk-w3{--sk-w:11ch}.sk-w4{--sk-w:16ch}
 @media (prefers-reduced-motion:reduce){html [data-sk]{animation:none;background:var(--sk-hi)}}

@@ -20,6 +20,7 @@ import {
   QADA_LEDGER_KEY,
   notifyBackupDataChanged,
   isPlainRecord,
+  isValidCoords,
   readLocalStorageJson,
   writeLocalStorageJson,
   state,
@@ -1065,6 +1066,9 @@ function isTrackerPrayerTimesFresh(now = new Date()) {
 }
 
 function computeTrackerObligatoryTimes(now = new Date()) {
+  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) {
+    return { subh: null, dhuhr: null, asr: null, maghrib: null, isha: null };
+  }
   const refNow = resolveDate(now);
   const meta = buildTrackerPrayerCacheKey(refNow);
   if (trackerPrayerTimesCache.key === meta.key && trackerPrayerTimesCache.times) {

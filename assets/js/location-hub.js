@@ -23,6 +23,7 @@ import {
   writeLocalStorageJson,
   isOfflineNow,
   isValidCoords,
+  hasResolvedLocation,
   state,
   ic,
   announceStatus,
@@ -119,6 +120,7 @@ const getBaseTimes = (now, settingsOverride, tzOverride) => {
   if (typeof coreHooks.getBaseTimes === "function") {
     return coreHooks.getBaseTimes(now, settingsOverride, tzOverride);
   }
+  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) return null;
   const coords = { lat: state.coords.lat, lng: state.coords.lng };
   const activeSettings = settingsOverride || state.calcSettings || DEFAULT_CALC_SETTINGS;
   const timeZone = tzOverride !== undefined
@@ -997,8 +999,12 @@ function openLocationModal(triggerEl, options = {}) {
   resetSharedModalState("locationDialogOpen");
 
   const loc = state.location;
+  const resolved = hasResolvedLocation(loc, state.coords);
+  const resolving = !resolved && state.locationStatus === "resolving";
   const pillText = getLocationPillText(loc);
-  const currentTitle = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
+  const currentTitle = resolved
+    ? (loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText)
+    : (resolving ? "" : "لم يُحدّد الموقع بعد");
   const initialManualOpen = isLocManualDefaultOpen();
   locManualUserToggled = false;
   locManualExpectedOpen = initialManualOpen;
@@ -1008,10 +1014,10 @@ function openLocationModal(triggerEl, options = {}) {
   $("#dlgBody").innerHTML = `
     <div class="loc-current" id="locCurrentCard">
       <div class="loc-current-info">
-        <span class="loc-current-city" id="locCurrentCity">${escapeHtml(currentTitle)}</span>
+        <span class="loc-current-city${resolving ? " sk-w3" : ""}" id="locCurrentCity"${resolving ? ' data-sk aria-hidden="true"' : ""}>${resolving ? "&nbsp;" : escapeHtml(currentTitle)}</span>
         <div class="loc-current-meta">
-          <span class="pop-badge${loc.source === "default" ? "" : " ok"}" id="locCurrentBadge">${escapeHtml(getLocationSourceLabel(loc.source))}</span>
-          <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${escapeHtml(formatApproxCoords(loc.lat, loc.lng))}</span>
+          <span class="pop-badge${resolved ? " ok" : ""}" id="locCurrentBadge">${escapeHtml(resolving ? "جارٍ التحديد..." : getLocationSourceLabel(loc.source))}</span>
+          <span class="loc-coords-ltr" id="locCurrentCoords" dir="ltr">${resolved ? escapeHtml(formatApproxCoords(loc.lat, loc.lng)) : ""}</span>
         </div>
       </div>
       ${ic("location_on", "s20")}
@@ -1569,13 +1575,25 @@ function syncLocationDialogUI(loc, pillText) {
   const curCity = $("#locCurrentCity");
   const curBadge = $("#locCurrentBadge");
   const curCoords = $("#locCurrentCoords");
-  if (curCity) curCity.textContent = loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText;
+  const resolved = hasResolvedLocation(loc, state.coords);
+  const resolving = !resolved && state.locationStatus === "resolving";
+  if (curCity) {
+    if (resolving) {
+      curCity.setAttribute("data-sk", "");
+      curCity.setAttribute("aria-hidden", "true");
+      curCity.textContent = "\u00A0";
+    } else {
+      curCity.removeAttribute("data-sk");
+      curCity.removeAttribute("aria-hidden");
+      curCity.textContent = resolved ? (loc.countryAr ? `${pillText} — ${loc.countryAr}` : pillText) : "لم يُحدّد الموقع بعد";
+    }
+  }
   if (curBadge) {
-    curBadge.textContent = getLocationSourceLabel(loc.source);
-    curBadge.className = "pop-badge" + (loc.source === "default" ? "" : " ok");
+    curBadge.textContent = resolving ? "جارٍ التحديد..." : getLocationSourceLabel(loc.source);
+    curBadge.className = "pop-badge" + (resolved ? " ok" : "");
   }
   if (curCoords) {
-    curCoords.textContent = formatApproxCoords(loc.lat, loc.lng);
+    curCoords.textContent = resolved ? formatApproxCoords(loc.lat, loc.lng) : "";
   }
 }
 

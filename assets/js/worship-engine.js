@@ -5,7 +5,7 @@ import { getSunsetBoundaries, invalidateSunsetBoundaryCache, pickValidSunset } f
 import PrayerTiming from "./prayer-timing.js";
 import WorshipSchedule from "./worship-schedule.js";
 import { matchOccasionsForDate } from "./day-buckets.js";
-import { coreHooks, state, DOW_NAMES, ALERT_CATCHUP_MS } from "./state.js";
+import { coreHooks, state, isValidCoords, DOW_NAMES, ALERT_CATCHUP_MS } from "./state.js";
 import {
   getActiveTimeZone,
   getIslamicDayContext,
@@ -70,6 +70,7 @@ function computeAstronomicalNight(nightStart, nightEnd) {
 }
 
 function getBaseTimes(now, settingsOverride, tzOverride) {
+  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) return null;
   const coords = { lat: state.coords.lat, lng: state.coords.lng };
   const activeSettings = settingsOverride || (state.calcSettings) || DEFAULT_CALC_SETTINGS;
   const timeZone = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
@@ -127,6 +128,19 @@ function invalidateWorshipCache() {
 }
 
 function getCachedBaseTimes(now) {
+  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) {
+    return {
+      baseKey: "",
+      hijriKey: "",
+      baseTimes: null,
+      nextBaseTimes: null,
+      prevBaseTimes: null,
+      ongoingSunnah: null,
+      isAfterSunset: false,
+      isBeforePrevSunset: false,
+      isPreFajr: false
+    };
+  }
   const tz = getActiveTimeZone();
   const dateStr = TzDate.getCivilDateKey(now, tz);
   const coordsKey = `${state.coords.lat},${state.coords.lng}`;
@@ -627,6 +641,7 @@ function classifyWorshipItem(it) {
 }
 
 function buildWorshipStations(now = new Date()) {
+  if (!state.coords || !isValidCoords(state.coords.lat, state.coords.lng)) return [];
   if (isWorshipCacheValid(now)) {
     return worshipCache.stations;
   }

@@ -6,6 +6,7 @@ import {
   coreHooks,
   lazyHooks,
   state,
+  isValidCoords,
   ic,
   announceStatus,
   isIosDevice,
@@ -569,12 +570,16 @@ function requestIosQiblaPermission() {
  * The saved location can come from IP geolocation (often hundreds of km off in Iraq, which moves the
  * qibla by ~12°: Baghdad 199.8° vs Al-Amarah 213.9°). The compass therefore prefers a fresh GPS fix and
  * always shows which position it used. The saved location is never modified from here. */
-const APPROX_SOURCES = new Set(["ip", "default"]);
+const APPROX_SOURCES = new Set(["ip", "default", "unset"]);
 
 function currentQiblaPosition() {
   if (qiblaRuntime.position) return qiblaRuntime.position;
+  const hasCoords = Boolean(state.coords && isValidCoords(state.coords.lat, state.coords.lng));
+  if (!hasCoords) {
+    return { lat: null, lng: null, kind: state.locationStatus === "resolving" ? "resolving" : "unset", name: "" };
+  }
   const approx = APPROX_SOURCES.has(state.location?.source);
-  return { lat: state.coords?.lat, lng: state.coords?.lng, kind: approx ? "approx" : "saved", name: coreHooks.getLocationPillText?.(state.location) || "" };
+  return { lat: state.coords.lat, lng: state.coords.lng, kind: approx ? "approx" : "saved", name: coreHooks.getLocationPillText?.(state.location) || "" };
 }
 
 function describeQiblaPosition(pos) {
@@ -583,6 +588,8 @@ function describeQiblaPosition(pos) {
     const accText = !Number.isFinite(acc) ? "" : acc < 1000 ? ` · دقة ${Math.max(5, Math.round(acc / 5) * 5)} م` : ` · دقة ${(acc / 1000).toFixed(1)} كم`;
     return { text: `GPS${accText}`, cls: "is-live" };
   }
+  if (pos.kind === "resolving") return { text: "جارٍ تحديد الموقع...", cls: "is-warning" };
+  if (pos.kind === "unset") return { text: "اختر مدينتك أو فعّل GPS لحساب القبلة", cls: "is-warning" };
   if (pos.kind === "approx") return { text: "موقع تقريبي — فعّل الموقع لدقة أعلى", cls: "is-warning" };
   const cleanName = pos.name && pos.name !== "موقعك الحالي" ? pos.name : "";
   return { text: cleanName ? `الموقع: ${cleanName}` : "الموقع المحفوظ", cls: "" };
@@ -602,20 +609,40 @@ function acquireGpsForQibla() {
 
 function refreshQiblaLocationUI() {
   const pos = currentQiblaPosition();
-  const bearing = computeQiblaBearing(pos.lat, pos.lng);
-  const cardinal = getArabicCardinalDirection(bearing);
+  const hasCoords = isValidCoords(pos.lat, pos.lng);
+  const bearing = hasCoords ? computeQiblaBearing(pos.lat, pos.lng) : 0;
+  const cardinal = hasCoords ? getArabicCardinalDirection(bearing) : "";
   qiblaRuntime.bearing = bearing;
-  qiblaRuntime.declination = estimateDeclination(pos.lat, pos.lng) ?? 0;
+  qiblaRuntime.declination = hasCoords ? (estimateDeclination(pos.lat, pos.lng) ?? 0) : 0;
 
   const degEl = $("#qiblaDegreeVal");
   const cardEl = $("#qiblaCardinalVal");
   const svgEl = $("#qiblaCompassSvg");
 
   if (degEl) {
-    degEl.textContent = formatQiblaDegreeText(bearing);
-    degEl.dataset.bearingExact = bearing.toFixed(2);
+    if (pos.kind === "resolving") {
+      degEl.setAttribute("data-sk", "");
+      degEl.setAttribute("aria-hidden", "true");
+      degEl.textContent = "\u00A0";
+      degEl.dataset.bearingExact = "";
+    } else {
+      degEl.removeAttribute("data-sk");
+      degEl.removeAttribute("aria-hidden");
+      degEl.textContent = hasCoords ? formatQiblaDegreeText(bearing) : "--°";
+      degEl.dataset.bearingExact = hasCoords ? bearing.toFixed(2) : "";
+    }
   }
-  if (cardEl) cardEl.textContent = cardinal;
+  if (cardEl) {
+    if (pos.kind === "resolving") {
+      cardEl.setAttribute("data-sk", "");
+      cardEl.setAttribute("aria-hidden", "true");
+      cardEl.textContent = "\u00A0";
+    } else {
+      cardEl.removeAttribute("data-sk");
+      cardEl.removeAttribute("aria-hidden");
+      cardEl.textContent = hasCoords ? cardinal : "غير محدد";
+    }
+  }
   const locPill = $("#qiblaLocPill");
   if (locPill) {
     const d = describeQiblaPosition(pos);
@@ -624,7 +651,12 @@ function refreshQiblaLocationUI() {
     locPill.dataset.kind = pos.kind;
   }
   if (svgEl) {
-    svgEl.setAttribute("aria-label", `بوصلة اتجاه القبلة بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}`);
+    svgEl.setAttribute(
+      "aria-label",
+      hasCoords
+        ? `بوصلة اتجاه القبلة بزاوية ${formatQiblaDegreeText(bearing)} ${cardinal}`
+        : "بوصلة اتجاه القبلة — بانتظار تحديد الموقع"
+    );
   }
 
   updateQiblaCompassVisuals();
@@ -635,11 +667,13 @@ function openQiblaDialog({ triggerEl = null, permissionPromise = null } = {}) {
 
   qiblaRuntime.position = null;
   const startPos = currentQiblaPosition();
-  const bearing = computeQiblaBearing(startPos.lat, startPos.lng);
-  const cardinal = getArabicCardinalDirection(bearing);
-  const degText = formatQiblaDegreeText(bearing);
+  const hasCoords = isValidCoords(startPos.lat, startPos.lng);
+  const resolving = startPos.kind === "resolving";
+  const bearing = hasCoords ? computeQiblaBearing(startPos.lat, startPos.lng) : 0;
+  const cardinal = hasCoords ? getArabicCardinalDirection(bearing) : "غير محدد";
+  const degText = hasCoords ? formatQiblaDegreeText(bearing) : "--°";
   qiblaRuntime.bearing = bearing;
-  qiblaRuntime.declination = estimateDeclination(startPos.lat, startPos.lng) ?? 0;
+  qiblaRuntime.declination = hasCoords ? (estimateDeclination(startPos.lat, startPos.lng) ?? 0) : 0;
   qiblaRuntime.wasAligned = false;
 
   $("#dlgTitle").textContent = "بوصلة اتجاه القبلة";
@@ -680,8 +714,8 @@ ${buildQiblaDialTicksSvg()}
 <div class="qibla-metrics-grid">
 <div class="qibla-metric-card is-qibla">
 <span class="qibla-metric-label">اتجاه القبلة</span>
-<span class="qibla-degree-val" id="qiblaDegreeVal" data-bearing-exact="${bearing.toFixed(2)}">${degText}</span>
-<span class="qibla-cardinal-val" id="qiblaCardinalVal">${cardinal}</span>
+<span class="qibla-degree-val${resolving ? " sk-w1" : ""}" id="qiblaDegreeVal" data-bearing-exact="${hasCoords ? bearing.toFixed(2) : ""}"${resolving ? ' data-sk aria-hidden="true"' : ""}>${resolving ? "&nbsp;" : degText}</span>
+<span class="qibla-cardinal-val${resolving ? " sk-w2" : ""}" id="qiblaCardinalVal"${resolving ? ' data-sk aria-hidden="true"' : ""}>${resolving ? "&nbsp;" : cardinal}</span>
 </div>
 <div class="qibla-metric-card is-heading" id="qiblaHeadingCard" hidden>
 <span class="qibla-metric-label">اتجاهك الحالي</span>
