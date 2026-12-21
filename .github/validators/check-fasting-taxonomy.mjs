@@ -80,8 +80,12 @@ export function validateFastingTaxonomy(datasets) {
   // 4. الفلاتر
   const defKeys = TIMER_FILTER_DEFS.map(d => d.key);
   assert(defKeys.includes("fastObligatory") && defKeys.includes("fastRecommended"), "TIMER_FILTER_DEFS must expose the two fasting filters");
+  assert(defKeys[0] === "obligatory" && defKeys[1] === "fastObligatory", "TIMER_FILTER_DEFS must place fastObligatory directly beside obligatory");
   const normDefault = normalizeTimerFilters(undefined);
   assert(normDefault.fastObligatory === true && normDefault.fastRecommended === false, "Default fasting filters: obligatory ON, recommended OFF");
+  assert(WorshipSchedule.isTimerFilterLocked(normDefault, "fastObligatory") === true, "fastObligatory must be locked in the filter menu");
+  const toggledOblig = WorshipSchedule.toggleTimerFilterState(normDefault, "fastObligatory");
+  assert(toggledOblig.fastObligatory === true, "toggleTimerFilterState must keep fastObligatory locked ON");
   const toggled = WorshipSchedule.toggleTimerFilterState(normDefault, "fastRecommended");
   assert(toggled.fastRecommended === true, "toggleTimerFilterState must flip fastRecommended");
 
@@ -174,8 +178,8 @@ export function validateFastingTaxonomy(datasets) {
       }
       const visibleDefault = idsOf(WorshipSchedule.filterWorshipSchedule(ramadanStations, null, [], normalizeTimerFilters(undefined)).coreStations);
       assert(visibleDefault.has("imsak") && visibleDefault.has("iftar"), "Default filters must show obligatory fasting stations");
-      const visibleOff = idsOf(WorshipSchedule.filterWorshipSchedule(ramadanStations, null, [], { ...normalizeTimerFilters(undefined), fastObligatory: false }).coreStations);
-      assert(!visibleOff.has("imsak") && !visibleOff.has("iftar"), "fastObligatory=false must hide the fasting stations");
+      const visibleLocked = idsOf(WorshipSchedule.filterWorshipSchedule(ramadanStations, null, [], { ...normalizeTimerFilters(undefined), fastObligatory: false }).coreStations);
+      assert(visibleLocked.has("imsak") && visibleLocked.has("iftar"), "fastObligatory is locked ON and must keep obligatory fasting stations visible");
 
       // 6. يوم صيام مستحب (الاثنين) يظهر عند تفعيل «الصيام المستحب» فقط، ويوم عادي بلا محطات صيام
       const mondayNow = new Date("2026-12-14T09:00:00Z");

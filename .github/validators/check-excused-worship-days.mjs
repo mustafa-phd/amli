@@ -649,8 +649,8 @@ export async function validateExcusedWorshipDays() {
       state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: false, fastRecommended: false, nightPrayerBeforeNawafil: false };
       worshipCache.key = "";
       const nextPostExcuse = scheduleNextStationAlert(postSunsetNow, eveCore);
-      assert(nextPostExcuse && nextPostExcuse.id === "maghrib",
-        `scheduleNextStationAlert must fall back to next-day post-excuse Maghrib when today's alerts are empty (got ${JSON.stringify(nextPostExcuse)})`);
+      assert(nextPostExcuse && (nextPostExcuse.id === "maghrib" || nextPostExcuse.id === "iftar"),
+        `scheduleNextStationAlert must fall back to next-day post-excuse Maghrib/Iftar when today's alerts are empty (got ${JSON.stringify(nextPostExcuse)})`);
 
       // Explicit stations = [] and enabled = false must still clear timer and return null
       assert(scheduleNextStationAlert(postSunsetNow, []) === null, "scheduleNextStationAlert(now, []) must return null");
