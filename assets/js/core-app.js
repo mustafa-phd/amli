@@ -12,7 +12,7 @@ const scheduleElementFocus = (g, c) => (SS.scheduleElementFocus ? SS.scheduleEle
 const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
-  EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, MAFATIH_MANIFEST_HASHES_KEY,
+  EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, invalidateLinkedBackupActiveCache, MAFATIH_MANIFEST_HASHES_KEY,
   notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson,
   QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY,
@@ -1976,11 +1976,13 @@ function handleCrossTabStorageEvent(event) {
   if (!event) return false;
   if (typeof lazyHooks.handleCrossTabStorageEvent === "function") return lazyHooks.handleCrossTabStorageEvent(event);
   try { if (event.storageArea && typeof localStorage !== "undefined" && event.storageArea !== localStorage) return false; } catch {}
+  if (event.key === null || event.key === LINKED_BACKUP_ACTIVE_KEY) invalidateLinkedBackupActiveCache();
   if (event.key !== null && !Object.hasOwn(SYNCED_STORAGE_KEY_DOMAINS, event.key)) return false;
   loadCrossTabSyncModule().then(m => m.handleCrossTabStorageEvent(event)).catch(() => {});
   return true;
 }
 function reconcileStorageChangesOnVisible(opts = null) {
+  invalidateLinkedBackupActiveCache();
   if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") return lazyHooks.reconcileStorageChangesOnVisible(opts);
   const changed = [];
   for (const k of SYNCED_STORAGE_KEYS) {
@@ -2339,7 +2341,7 @@ const renderTrackerTab = () => typeof lazyHooks.renderTrackerTab === "function" 
 const openBackupModal = (t = null, o = {}) => Promise.all([loadBackupModule(), loadCollectionsPrefsModule(), loadWorshipHistoryModule()]).then(([m]) => m.openBackupModal(t, o));
 const scheduleLinkedBackupAutoSyncBridge = () => {
   if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") return lazyHooks.scheduleLinkedBackupAutoSync();
-  if (state.linkedBackupHandle || safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1") loadBackupModule().then(m => m.scheduleLinkedBackupAutoSync?.()).catch(() => {});
+  if (state.linkedBackupHandle || isLinkedBackupActiveCached()) loadBackupModule().then(m => m.scheduleLinkedBackupAutoSync?.()).catch(() => {});
 };
 const decodeBackupCodeBridge = _lazyCall(loadBackupModule, "decodePortableBackupCode");
 

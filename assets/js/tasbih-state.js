@@ -8,8 +8,8 @@ import {
   announceStatus,
   isPlainRecord,
   isSafeObjectKey,
-  readLocalStorageJson,
-  writeLocalStorageJson,
+  safeGetStorageItem,
+  safeSetStorageItem,
   notifyBackupDataChanged
 } from "./state.js";
 import { lookupDayBucketIds } from "./day-buckets.js";
@@ -737,6 +737,7 @@ const TASBIH_MERGEABLE_FIELDS = ["haptic", "sound", "fullAreaTap", "customTarget
 let tasbihStateSaveTimerId = null;
 let tasbihStateDirty = false;
 let tasbihStateHydrated = false;
+let lastWrittenTasbihStateRaw = null;
 const tasbihLocalDirtyFields = new Set();
 
 function clearTasbihSaveTimer() {
@@ -746,9 +747,18 @@ function clearTasbihSaveTimer() {
   }
 }
 
+function parseTasbihStateRaw(raw) {
+  if (raw == null || raw === "") return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed === undefined ? null : normalizeTasbihState(parsed);
+  } catch {
+    return null;
+  }
+}
+
 function readTasbihStateFromStorage() {
-  const parsed = readLocalStorageJson(TASBIH_STATE_KEY, undefined);
-  return parsed === undefined ? null : normalizeTasbihState(parsed);
+  return parseTasbihStateRaw(safeGetStorageItem(TASBIH_STATE_KEY));
 }
 
 function markTasbihDirtyFields(...fields) {
@@ -762,34 +772,59 @@ function writeTasbihStateNow() {
   if (!isPlainRecord(state.tasbih.presetProgress)) {
     state.tasbih.presetProgress = {};
   }
+  let needsFullProgressNorm = tasbihLocalDirtyFields.size === 0;
   if (tasbihLocalDirtyFields.size > 0) {
-    const latest = readTasbihStateFromStorage();
-    if (latest) {
-      for (const field of TASBIH_MERGEABLE_FIELDS) {
-        if (!tasbihLocalDirtyFields.has(field)) {
-          state.tasbih[field] = latest[field];
+    if (tasbihLocalDirtyFields.has("customPresets") || tasbihLocalDirtyFields.has("customTarget")) {
+      needsFullProgressNorm = true;
+    }
+    const currentRaw = safeGetStorageItem(TASBIH_STATE_KEY);
+    if (currentRaw !== lastWrittenTasbihStateRaw) {
+      const latest = parseTasbihStateRaw(currentRaw);
+      if (latest) {
+        for (const field of TASBIH_MERGEABLE_FIELDS) {
+          if (!tasbihLocalDirtyFields.has(field)) {
+            state.tasbih[field] = latest[field];
+          }
+        }
+        if (isPlainRecord(latest.presetProgress)) {
+          state.tasbih.presetProgress = { ...latest.presetProgress, ...state.tasbih.presetProgress };
         }
       }
-      if (isPlainRecord(latest.presetProgress)) {
-        state.tasbih.presetProgress = { ...latest.presetProgress, ...state.tasbih.presetProgress };
-      }
+      lastWrittenTasbihStateRaw = currentRaw;
+      needsFullProgressNorm = true;
     }
     tasbihLocalDirtyFields.clear();
   }
-  if (typeof state.tasbih.presetId === "string" && isSafeObjectKey(state.tasbih.presetId)) {
-    state.tasbih.presetProgress[state.tasbih.presetId] = {
-      stage: Number.isInteger(state.tasbih.stage) && state.tasbih.stage >= 0 ? state.tasbih.stage : 0,
-      count: Number.isInteger(state.tasbih.count) && state.tasbih.count >= 0 ? state.tasbih.count : 0,
-      completed: Boolean(state.tasbih.completed)
-    };
+  const activePresetId = typeof state.tasbih.presetId === "string" && isSafeObjectKey(state.tasbih.presetId)
+    ? state.tasbih.presetId
+    : "";
+  if (activePresetId) {
+    state.tasbih.presetProgress[activePresetId] = normalizeTasbihPresetEntry(
+      {
+        stage: Number.isInteger(state.tasbih.stage) && state.tasbih.stage >= 0 ? state.tasbih.stage : 0,
+        count: Number.isInteger(state.tasbih.count) && state.tasbih.count >= 0 ? state.tasbih.count : 0,
+        completed: Boolean(state.tasbih.completed)
+      },
+      activePresetId,
+      state.tasbih.customTarget,
+      state.tasbih.customPresets
+    );
   }
-  state.tasbih.presetProgress = normalizeTasbihPresetProgress(
-    state.tasbih.presetProgress,
-    state.tasbih.customTarget,
-    state.tasbih.customPresets
-  );
-  writeLocalStorageJson(TASBIH_STATE_KEY, state.tasbih);
-  notifyBackupDataChanged();
+  if (needsFullProgressNorm) {
+    state.tasbih.presetProgress = normalizeTasbihPresetProgress(
+      state.tasbih.presetProgress,
+      state.tasbih.customTarget,
+      state.tasbih.customPresets
+    );
+  }
+  try {
+    const serialized = JSON.stringify(state.tasbih);
+    if (serialized === lastWrittenTasbihStateRaw) return;
+    if (safeSetStorageItem(TASBIH_STATE_KEY, serialized)) {
+      lastWrittenTasbihStateRaw = serialized;
+      notifyBackupDataChanged();
+    }
+  } catch {}
 }
 
 function saveTasbihState() {
@@ -817,14 +852,18 @@ function flushTasbihStateSave() {
 
 function loadTasbihState() {
   tasbihStateHydrated = true;
-  state.tasbih = normalizeTasbihState(readLocalStorageJson(TASBIH_STATE_KEY, null));
+  const raw = safeGetStorageItem(TASBIH_STATE_KEY);
+  lastWrittenTasbihStateRaw = raw;
+  state.tasbih = parseTasbihStateRaw(raw) || createDefaultTasbihState();
   if (!tasbihStateDirty) tasbihLocalDirtyFields.clear();
 }
 
 function ensureTasbihStateLoaded() {
   if (tasbihStateHydrated || tasbihStateDirty) return state.tasbih;
   tasbihStateHydrated = true;
-  const saved = readTasbihStateFromStorage();
+  const raw = safeGetStorageItem(TASBIH_STATE_KEY);
+  lastWrittenTasbihStateRaw = raw;
+  const saved = parseTasbihStateRaw(raw);
   if (saved) state.tasbih = saved;
   return state.tasbih;
 }
@@ -901,8 +940,12 @@ function playTasbihSound(kind = "tap") {
 
 function updateTasbihPref(field, enabled, afterUpdate = null) {
   if (!tasbihStateDirty) {
-    const latest = readTasbihStateFromStorage();
-    if (latest) state.tasbih = latest;
+    const currentRaw = safeGetStorageItem(TASBIH_STATE_KEY);
+    if (currentRaw !== lastWrittenTasbihStateRaw) {
+      const latest = parseTasbihStateRaw(currentRaw);
+      if (latest) state.tasbih = latest;
+      lastWrittenTasbihStateRaw = currentRaw;
+    }
   }
   const nextVal = Boolean(enabled);
   state.tasbih[field] = nextVal;

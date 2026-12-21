@@ -8,7 +8,7 @@ import {
   WORSHIP_HISTORY_KEY,
   TASBIH_STATE_KEY
 } from "../../assets/js/state.js";
-import { TASBIH_PRESET_ORDER } from "../../assets/js/tasbih-state.js";
+import { TASBIH_PRESET_ORDER, saveTasbihState, loadTasbihState } from "../../assets/js/tasbih-state.js";
 import {
   addHijriDays,
   getHijriDateKey,
@@ -208,9 +208,23 @@ export function validateTasbihTapPerf() {
       errors.push(`Rapid 25 taps ran ${streakScanCalls} full streak scans (expected <= 1 on 0->1 transition only)`);
     }
 
-    // 2. Tap 9 more times to complete stage 0 (34/34 -> transition to stage 1: Alhamdulillah 0/33)
+    // 1b. Direct renderTrackerHistory() calls after subsequent dhikr taps must hit trackerStreaksMemo with 0 recomputations while updating todayDhikrTotal
+    const scansBeforeDirectSync = streakScanCalls;
+    tapTasbih();
+    renderTrackerHistory();
+    tapTasbih();
+    renderTrackerHistory();
+    if (streakScanCalls !== scansBeforeDirectSync) {
+      errors.push(`Subsequent dhikr taps + renderTrackerHistory() triggered ${streakScanCalls - scansBeforeDirectSync} streak recomputation(s) (expected 0)`);
+    }
+    if (byId.get("trackerTodayDhikrVal").textContent !== "27") {
+      errors.push(`Expected #trackerTodayDhikrVal=27 on streak memo cache hit, got ${byId.get("trackerTodayDhikrVal").textContent}`);
+    }
+    historyGrid.innerHTMLWrites = 0;
+
+    // 2. Tap 7 more times to complete stage 0 (34/34 -> transition to stage 1: Alhamdulillah 0/33)
     let stageResult = null;
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < 7; i++) {
       stageResult = tapTasbih();
     }
     if (stageResult?.event !== "stage" || state.tasbih.stage !== 1 || state.tasbih.count !== 0) {
@@ -278,6 +292,34 @@ export function validateTasbihTapPerf() {
     const savedAfterClose = JSON.parse(mockStorage.getItem(WORSHIP_HISTORY_KEY) || "{}");
     if (savedAfterClose[todayKey]?.dhikrTotal !== 43) {
       errors.push(`closeTasbihModal failed to flush pending tap (expected 43, got ${savedAfterClose[todayKey]?.dhikrTotal})`);
+    }
+
+    // 6b. No-op Tasbih save skips redundant localStorage.setItem, and single-tab counter save does not re-parse unchanged storage
+    loadTasbihState();
+    saveTasbihState();
+    mockStorage.resetCounters();
+    saveTasbihState();
+    if (mockStorage.getWriteCount(TASBIH_STATE_KEY) !== 0) {
+      errors.push(`Unchanged saveTasbihState() performed ${mockStorage.getWriteCount(TASBIH_STATE_KEY)} redundant write(s)`);
+    }
+    const origJsonParse = JSON.parse;
+    let tasbihParseCalls = 0;
+    JSON.parse = (...args) => {
+      tasbihParseCalls += 1;
+      return origJsonParse(...args);
+    };
+    try {
+      mockStorage.resetCounters();
+      tapTasbih();
+      flushPendingTasbihPersistence();
+    } finally {
+      JSON.parse = origJsonParse;
+    }
+    if (tasbihParseCalls !== 0) {
+      errors.push(`Single-tab Tasbih flush parsed storage JSON ${tasbihParseCalls} time(s) despite unchanged raw guard`);
+    }
+    if (mockStorage.getReadCount(TASBIH_STATE_KEY) > 1) {
+      errors.push(`Single-tab Tasbih flush read ${TASBIH_STATE_KEY} ${mockStorage.getReadCount(TASBIH_STATE_KEY)} times (expected <= 1)`);
     }
 
     // 7. Static check that core-app.js hooks pagehide & visibilitychange to flushPendingTasbihPersistence

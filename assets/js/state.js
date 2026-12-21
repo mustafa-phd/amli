@@ -144,10 +144,24 @@ function safeGetStorageItem(key) {
   }
 }
 
+let linkedBackupActiveCache = null;
+
+function isLinkedBackupActiveCached() {
+  if (linkedBackupActiveCache === null) {
+    linkedBackupActiveCache = safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1";
+  }
+  return linkedBackupActiveCache;
+}
+
+function invalidateLinkedBackupActiveCache() {
+  linkedBackupActiveCache = null;
+}
+
 function safeSetStorageItem(key, value) {
   try {
     if (typeof localStorage === "undefined") return false;
     localStorage.setItem(key, value);
+    if (key === LINKED_BACKUP_ACTIVE_KEY) linkedBackupActiveCache = String(value) === "1";
     return true;
   } catch {
     return false;
@@ -158,6 +172,7 @@ function safeRemoveStorageItem(key) {
   try {
     if (typeof localStorage === "undefined") return false;
     localStorage.removeItem(key);
+    if (key === LINKED_BACKUP_ACTIVE_KEY) linkedBackupActiveCache = false;
     return true;
   } catch {
     return false;
@@ -186,8 +201,7 @@ function notifyBackupDataChanged() {
       lazyHooks.scheduleLinkedBackupAutoSync();
       return;
     }
-    const hasActiveFlag = state.linkedBackupHandle
-      || safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1";
+    const hasActiveFlag = state.linkedBackupHandle || isLinkedBackupActiveCached();
     if (hasActiveFlag) coreHooks.scheduleLinkedBackupAutoSync?.();
   } catch {}
 }
@@ -405,6 +419,40 @@ const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
 const ADHAN_AUDIO_CACHE = "amli-audio-v2";
 const DETAIL_CACHE_NAME = "amli-details-v2";
+let detailCachePromise = null;
+let detailCacheOwner = null;
+
+function hasDetailCachesApi() {
+  return typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
+}
+
+function isSwControlledPage() {
+  try {
+    return typeof navigator !== "undefined" && Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
+  } catch {
+    return false;
+  }
+}
+
+function getDetailCacheHandle() {
+  if (!hasDetailCachesApi()) return Promise.resolve(null);
+  if (detailCacheOwner !== caches) {
+    detailCacheOwner = caches;
+    detailCachePromise = null;
+  }
+  if (!detailCachePromise) {
+    detailCachePromise = caches.open(DETAIL_CACHE_NAME).catch(() => {
+      if (detailCacheOwner === caches) detailCachePromise = null;
+      return null;
+    });
+  }
+  return detailCachePromise;
+}
+
+function resetDetailCacheHandle() {
+  detailCachePromise = null;
+  detailCacheOwner = null;
+}
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const ADHAN_CLIPS = Object.freeze({
   adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./assets/audio/adhan-najaf.mp3" }),
@@ -1358,6 +1406,10 @@ export {
   ALERT_PREFS_KEY,
   ADHAN_AUDIO_CACHE,
   DETAIL_CACHE_NAME,
+  hasDetailCachesApi,
+  isSwControlledPage,
+  getDetailCacheHandle,
+  resetDetailCacheHandle,
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
   OBLIGATORY_ALERT_SOUND_KEYS,
@@ -1373,6 +1425,8 @@ export {
   autoDisableAlertsForOptionalOptions,
   EXCUSED_PAUSE_ACTIVE_KEY,
   LINKED_BACKUP_ACTIVE_KEY,
+  isLinkedBackupActiveCached,
+  invalidateLinkedBackupActiveCache,
   MAFATIH_MANIFEST_HASHES_KEY,
   MAFATIH_CATALOG_IDB_WARM_KEY,
   MAFATIH_CATALOG_IDB_WARM_HOME_KEY,

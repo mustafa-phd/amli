@@ -12,7 +12,11 @@
  *     module-link SyntaxError if an older cached shared-shell.js was served mid-upgrade.
  */
 import { runCli, readText, createAssert, parseSwCacheInfo } from "./lib/load-data.mjs";
+import { withMockEnv } from "./lib/mock-env.mjs";
 import { loadSwSandbox } from "./lib/mock-vm.mjs";
+import { state, DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/state.js";
+import { downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/offline-details.js";
+import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
 
@@ -532,6 +536,165 @@ export async function validateSwCacheSafety() {
     swSrc.includes("isUnversionedJs ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request)"),
     "sw.js static-asset fetch handler must fetch unversioned JS with { cache: 'no-cache' } to bypass 24h HTTP cache"
   );
+
+  // 4. Detail cache ownership delegation: controlled pages delegate to sw.js (0 page cache.put / cache.match),
+  // uncontrolled pages use 1 memoized caches.open + skipCacheMatch, and clearOfflineLibraryPack resets the handle.
+  {
+    const makeMockCaches = () => {
+      const store = new Map();
+      const stats = { has: 0, open: 0, match: 0, put: 0, delete: 0 };
+      const cacheApi = {
+        async has(name) {
+          stats.has += 1;
+          return store.has(name);
+        },
+        async open(name) {
+          stats.open += 1;
+          if (!store.has(name)) store.set(name, new Map());
+          const entries = store.get(name);
+          return {
+            async keys() {
+              return Array.from(entries.keys(), url => ({ url }));
+            },
+            async match(req) {
+              stats.match += 1;
+              const url = typeof req === "string" ? req : req?.url;
+              return entries.get(url) || undefined;
+            },
+            async put(req, res) {
+              stats.put += 1;
+              const url = typeof req === "string" ? req : req?.url;
+              entries.set(url, res);
+            }
+          };
+        },
+        async delete(name) {
+          stats.delete += 1;
+          return store.delete(name);
+        }
+      };
+      return { cacheApi, store, stats };
+    };
+
+    const prevData = state.data;
+    const prevOfflinePack = state.offlinePack;
+    const prevSourcesById = state.sourcesById;
+    const prevCitationsById = state.citationsById;
+    const prevCitationsLoaded = state.citationsLoaded;
+    try {
+      state.data = [{ id: 0 }, { id: 50 }, { id: 100 }];
+      state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), probed: false, downloading: false, error: false, abortController: null };
+      state.sourcesById = new Map([["s1", { id: "s1", title: "Source 1" }]]);
+
+      const makeMockResponse = (payload, onCancel = null) => ({
+        ok: true,
+        status: 200,
+        body: {
+          cancel: async () => {
+            if (typeof onCancel === "function") onCancel();
+          }
+        },
+        clone() {
+          return makeMockResponse(payload);
+        },
+        async json() {
+          return payload;
+        }
+      });
+
+      // 4a. Controlled page: sw.js owns all 6 detail+citation cache.put calls; page does 0 put, 0 match, <=1 open
+      const controlled = makeMockCaches();
+      let swPutCount = 0;
+      let bodyCancelCount = 0;
+      const recordedHashes = new Set();
+      await withMockEnv(
+        {
+          globals: {
+            caches: controlled.cacheApi,
+            navigator: { serviceWorker: { controller: {} } },
+            fetch: async url => {
+              const s = String(url);
+              const payload = s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] };
+              const res = makeMockResponse(payload, () => { bodyCancelCount += 1; });
+              if (s.includes("/data/details/") || s.includes("/data/citations/")) {
+                swPutCount += 1;
+                if (!controlled.store.has(DETAIL_CACHE_NAME)) controlled.store.set(DETAIL_CACHE_NAME, new Map());
+                controlled.store.get(DETAIL_CACHE_NAME).set(s, res.clone());
+              }
+              return res;
+            }
+          },
+          coreHooks: {
+            ensureCitationsLoaded,
+            isManifestFileStale: () => false,
+            recordManifestFileHash: key => recordedHashes.add(key),
+            flushManifestHashes: () => {},
+            readCachedDetailKeysFromIdb: async () => [],
+            deleteDetailKeysFromIdb: async () => {}
+          }
+        },
+        async () => {
+          resetDetailCacheHandle();
+          const packRes = await downloadOfflineLibraryPack();
+          assert(packRes.complete === true, `Controlled downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
+          assert(swPutCount === 6, `Controlled page expected 6 SW cache.put calls, got ${swPutCount}`);
+          assert(controlled.stats.put === 0, `Controlled page must perform 0 page cache.put calls, got ${controlled.stats.put}`);
+          assert(controlled.stats.match === 0, `Controlled page must perform 0 page cache.match calls, got ${controlled.stats.match}`);
+          assert(controlled.stats.open <= 1, `Controlled page expected <=1 page caches.open call, got ${controlled.stats.open}`);
+          assert(bodyCancelCount === 6, `Controlled cacheOnly loads expected 6 body cancels, got ${bodyCancelCount}`);
+          assert(recordedHashes.size === 6, `Controlled cacheOnly loads expected 6 manifest hashes recorded, got ${recordedHashes.size}`);
+        }
+      );
+
+      // 4b. Uncontrolled page: 1 memoized caches.open, 0 pre-fetch cache.match, 6 page cache.put, and clear resets handle
+      const uncontrolled = makeMockCaches();
+      await withMockEnv(
+        {
+          globals: {
+            caches: uncontrolled.cacheApi,
+            navigator: {},
+            fetch: async url => {
+              const s = String(url);
+              const payload = s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] };
+              return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+            }
+          },
+          coreHooks: {
+            ensureCitationsLoaded,
+            isManifestFileStale: () => false,
+            recordManifestFileHash: () => {},
+            flushManifestHashes: () => {},
+            readCachedDetailKeysFromIdb: async () => [],
+            deleteDetailKeysFromIdb: async () => {}
+          }
+        },
+        async () => {
+          resetDetailCacheHandle();
+          const packRes1 = await downloadOfflineLibraryPack();
+          assert(packRes1.complete === true, `Uncontrolled downloadOfflineLibraryPack failed: ${JSON.stringify(packRes1)}`);
+          assert(uncontrolled.stats.open === 1, `Uncontrolled download expected 1 memoized caches.open call, got ${uncontrolled.stats.open}`);
+          assert(uncontrolled.stats.match === 0, `Uncontrolled download expected 0 pre-fetch cache.match calls, got ${uncontrolled.stats.match}`);
+          assert(uncontrolled.stats.put === 6, `Uncontrolled download expected 6 page cache.put calls, got ${uncontrolled.stats.put}`);
+
+          await clearOfflineLibraryPack();
+          assert(uncontrolled.stats.delete === 1, `clearOfflineLibraryPack expected 1 caches.delete call, got ${uncontrolled.stats.delete}`);
+          uncontrolled.stats.open = 0;
+          uncontrolled.stats.put = 0;
+          const packRes2 = await downloadOfflineLibraryPack();
+          assert(packRes2.complete === true, `Post-clear downloadOfflineLibraryPack failed: ${JSON.stringify(packRes2)}`);
+          assert(uncontrolled.stats.open === 1, `Post-clear download expected 1 fresh caches.open after handle reset, got ${uncontrolled.stats.open}`);
+          assert(uncontrolled.stats.put === 6, `Post-clear download expected 6 page cache.put calls, got ${uncontrolled.stats.put}`);
+        }
+      );
+    } finally {
+      resetDetailCacheHandle();
+      state.data = prevData;
+      state.offlinePack = prevOfflinePack;
+      state.sourcesById = prevSourcesById;
+      state.citationsById = prevCitationsById;
+      state.citationsLoaded = prevCitationsLoaded;
+    }
+  }
 
   return {
     name: "sw-cache-safety",
