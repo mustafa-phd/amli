@@ -34,6 +34,10 @@ function revokeBlobUrl(url) {
 let alertAudioCtx = null;
 let activeAdhanAudio = null;
 let activeAdhanBlobUrl = null;
+let adhanCacheHandleSource = null;
+let adhanCachePromise = null;
+let adhanBannerMeasureRafId = null;
+const inflightAdhanCacheFetches = new Map();
 
 function getOrCreateAlertAudioContext() {
   try {
@@ -124,13 +128,39 @@ function resolveAdhanClipUrl(clipId) {
   }
 }
 
-async function openAdhanAudioCache() {
-  if (typeof caches === "undefined" || typeof caches.open !== "function") return null;
-  try {
-    return await caches.open(ADHAN_AUDIO_CACHE);
-  } catch {
-    return null;
+function openAdhanAudioCache() {
+  const cachesApi = typeof caches !== "undefined" ? caches : null;
+  if (!cachesApi || typeof cachesApi.open !== "function") {
+    adhanCacheHandleSource = null;
+    adhanCachePromise = null;
+    return Promise.resolve(null);
   }
+  if (adhanCacheHandleSource !== cachesApi || !adhanCachePromise) {
+    adhanCacheHandleSource = cachesApi;
+    try {
+      const pending = Promise.resolve(cachesApi.open(ADHAN_AUDIO_CACHE))
+        .then(cache => {
+          if (!cache && adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
+            adhanCacheHandleSource = null;
+            adhanCachePromise = null;
+          }
+          return cache || null;
+        })
+        .catch(() => {
+          if (adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
+            adhanCacheHandleSource = null;
+            adhanCachePromise = null;
+          }
+          return null;
+        });
+      adhanCachePromise = pending;
+    } catch {
+      adhanCacheHandleSource = null;
+      adhanCachePromise = null;
+      return Promise.resolve(null);
+    }
+  }
+  return adhanCachePromise;
 }
 
 async function isAdhanClipCached(clipId) {
@@ -144,8 +174,8 @@ async function isAdhanClipCached(clipId) {
   }
 }
 
-async function pruneUnusedAdhanCache(keepClipIds) {
-  const cache = await openAdhanAudioCache();
+async function pruneUnusedAdhanCache(keepClipIds, cacheHandle = null) {
+  const cache = cacheHandle || await openAdhanAudioCache();
   if (!cache || typeof cache.keys !== "function" || typeof cache.delete !== "function") return 0;
   try {
     const ids = keepClipIds === undefined
@@ -172,27 +202,56 @@ async function pruneUnusedAdhanCache(keepClipIds) {
   }
 }
 
-async function cacheAdhanClip(clipId) {
-  const resolved = resolveAdhanClipUrl(clipId);
-  const cache = resolved ? await openAdhanAudioCache() : null;
-  if (!cache) return false;
-  try {
-    const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
-    keepSet.add(clipId);
-    const existing = await cache.match(resolved);
-    if (existing) {
-      await pruneUnusedAdhanCache(keepSet);
-      return true;
-    }
-    if (typeof fetch !== "function") return false;
-    const res = await fetch(resolved);
-    if (!res || !res.ok || res.status !== 200) return false;
-    await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
-    await pruneUnusedAdhanCache(keepSet);
-    return true;
-  } catch {
-    return false;
+function schedulePruneUnusedAdhanCache(keepSet, cache) {
+  const run = () => { pruneUnusedAdhanCache(keepSet, cache).catch(() => {}); };
+  if (typeof queueMicrotask === "function") {
+    queueMicrotask(run);
+  } else {
+    Promise.resolve().then(run);
   }
+}
+
+function fetchAndCacheAdhanClip(clipId, cacheHandle = null, opts = {}) {
+  const resolved = resolveAdhanClipUrl(clipId);
+  if (!resolved) return Promise.resolve({ cached: false, response: null });
+  const existingInflight = inflightAdhanCacheFetches.get(clipId);
+  if (existingInflight) return existingInflight;
+
+  const work = (async () => {
+    const cache = cacheHandle || await openAdhanAudioCache();
+    if (!cache) return { cached: false, response: null };
+    try {
+      const keepSet = getReferencedAdhanClipIds(coreHooks.getEffectiveAlertPrefs?.() ?? null);
+      keepSet.add(clipId);
+      if (!opts.skipMatch) {
+        const existing = await cache.match(resolved);
+        if (existing) {
+          schedulePruneUnusedAdhanCache(keepSet, cache);
+          return { cached: true, response: existing };
+        }
+      }
+      if (typeof fetch !== "function") return { cached: false, response: null };
+      const res = await fetch(resolved);
+      if (!res || !res.ok || res.status !== 200) return { cached: false, response: null };
+      await cache.put(resolved, typeof res.clone === "function" ? res.clone() : res);
+      schedulePruneUnusedAdhanCache(keepSet, cache);
+      return { cached: true, response: res };
+    } catch {
+      return { cached: false, response: null };
+    } finally {
+      if (inflightAdhanCacheFetches.get(clipId) === work) {
+        inflightAdhanCacheFetches.delete(clipId);
+      }
+    }
+  })();
+
+  inflightAdhanCacheFetches.set(clipId, work);
+  return work;
+}
+
+async function cacheAdhanClip(clipId) {
+  const { cached } = await fetchAndCacheAdhanClip(clipId);
+  return cached;
 }
 
 async function getCachedAdhanBlobUrl(clipId, opts = {}) {
@@ -202,11 +261,13 @@ async function getCachedAdhanBlobUrl(clipId, opts = {}) {
   if (!cache) return { url: null, cached: false };
   try {
     let res = await cache.match(resolved);
-    if (!res && allowNetwork && await cacheAdhanClip(clipId)) {
-      res = await cache.match(resolved);
+    if (!res && allowNetwork) {
+      const fetched = await fetchAndCacheAdhanClip(clipId, cache, { skipMatch: true });
+      if (fetched.cached) res = fetched.response || await cache.match(resolved);
     }
     if (res && typeof res.blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
-      return { url: URL.createObjectURL(await res.blob()), cached: true, isBlob: true };
+      const blobRes = typeof res.clone === "function" ? res.clone() : res;
+      return { url: URL.createObjectURL(await blobRes.blob()), cached: true, isBlob: true };
     }
     if (res) {
       return { url: resolved, cached: true, isBlob: false };
@@ -259,6 +320,15 @@ function ensureAdhanBanner() {
   return banner;
 }
 
+function cancelAdhanBannerMeasure() {
+  if (adhanBannerMeasureRafId !== null) {
+    if (typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(adhanBannerMeasureRafId);
+    }
+    adhanBannerMeasureRafId = null;
+  }
+}
+
 function showAdhanBanner(text, opts = {}) {
   coreHooks.ensureOverlaysCss?.();
   const banner = ensureAdhanBanner();
@@ -277,14 +347,20 @@ function showAdhanBanner(text, opts = {}) {
   const docEl = typeof document !== "undefined" ? document.documentElement : null;
   if (docEl) {
     docEl.dataset.adhanBanner = "open";
-    if (typeof banner.getBoundingClientRect === "function") {
-      const h = Math.ceil(banner.getBoundingClientRect().height || 0);
-      if (h > 0) docEl.style?.setProperty?.("--adhan-banner-h", `${h + 12}px`);
+    cancelAdhanBannerMeasure();
+    if (typeof banner.getBoundingClientRect === "function" && typeof requestAnimationFrame === "function") {
+      adhanBannerMeasureRafId = requestAnimationFrame(() => {
+        adhanBannerMeasureRafId = null;
+        if (banner.hidden) return;
+        const h = Math.ceil(banner.getBoundingClientRect().height || 0);
+        if (h > 0) docEl.style?.setProperty?.("--adhan-banner-h", `${h + 12}px`);
+      });
     }
   }
 }
 
 function hideAdhanBanner() {
+  cancelAdhanBannerMeasure();
   const banner = $("#adhanBanner");
   if (banner) banner.hidden = true;
   const docEl = typeof document !== "undefined" ? document.documentElement : null;
@@ -309,23 +385,76 @@ function stopAdhanPlayback() {
   hideAdhanBanner();
 }
 
+function isAutoplayBlockedError(err) {
+  if (!err) return false;
+  const name = typeof err.name === "string" ? err.name : "";
+  const msg = typeof err.message === "string" ? err.message : "";
+  return name === "NotAllowedError" || msg.includes("NotAllowedError");
+}
+
 async function playAdhanClip(clipIdOverride, opts = {}) {
   const prefs = coreHooks.getEffectiveAlertPrefs();
   const clipId = clipIdOverride || prefs.soundMode;
   if (!isAdhanClipMode(clipId)) return { played: false, cached: false, reason: "invalid" };
   const clip = ADHAN_CLIPS[clipId];
   const label = opts.stationName ? `الأذان — ${opts.stationName}` : clip.label;
+  const stationName = opts.stationName || clip.label;
 
   stopAdhanPlayback();
 
   const allowNetwork = opts.allowNetwork !== false;
-  const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId, { allowNetwork });
+  const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
+
+  if (allowNetwork) {
+    const resolvedUrl = resolveAdhanClipUrl(clipId);
+    if (!resolvedUrl) {
+      hideAdhanBanner();
+      return { played: false, cached: false, reason: "unavailable" };
+    }
+    if (typeof AudioCtor !== "function") {
+      const cached = await cacheAdhanClip(clipId).catch(() => false);
+      return { played: false, cached, reason: "no-audio-api" };
+    }
+
+    let audio = null;
+    let cachePromise = null;
+    try {
+      audio = new AudioCtor(resolvedUrl);
+      activeAdhanAudio = audio;
+      activeAdhanBlobUrl = null;
+      const cleanupOnDone = () => {
+        if (activeAdhanAudio === audio) stopAdhanPlayback();
+      };
+      audio.onended = cleanupOnDone;
+      audio.onerror = cleanupOnDone;
+      showAdhanBanner(label, { needsGesture: false, clipId, stationName });
+      const playResult = typeof audio.play === "function" ? audio.play() : null;
+      cachePromise = cacheAdhanClip(clipId).catch(() => false);
+      await Promise.resolve(playResult);
+      const cached = await cachePromise;
+      return { played: true, cached };
+    } catch (err) {
+      if (!cachePromise) cachePromise = cacheAdhanClip(clipId).catch(() => false);
+      if (isAutoplayBlockedError(err)) {
+        if (audio && activeAdhanAudio === audio) {
+          activeAdhanAudio = null;
+          audio.onended = null;
+          audio.onerror = null;
+        }
+        showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
+        const cached = await cachePromise;
+        return { played: false, cached, reason: "autoplay-blocked" };
+      }
+      if (audio && activeAdhanAudio === audio) stopAdhanPlayback();
+    }
+  }
+
+  const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId, { allowNetwork: false });
   if (!url) {
     hideAdhanBanner();
     return { played: false, cached: false, reason: "unavailable" };
   }
 
-  const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
   if (typeof AudioCtor !== "function") {
     if (isBlob) revokeBlobUrl(url);
     return { played: false, cached, reason: "no-audio-api" };
@@ -340,12 +469,12 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     };
     audio.onended = cleanupOnDone;
     audio.onerror = cleanupOnDone;
-    showAdhanBanner(label, { needsGesture: false, clipId, stationName: opts.stationName || clip.label });
+    showAdhanBanner(label, { needsGesture: false, clipId, stationName });
     const playResult = typeof audio.play === "function" ? audio.play() : null;
     await Promise.resolve(playResult);
     return { played: true, cached };
   } catch {
-    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName: opts.stationName || clip.label });
+    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
     return { played: false, cached, reason: "autoplay-blocked" };
   }
 }
