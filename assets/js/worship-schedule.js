@@ -478,7 +478,7 @@ function buildCoreWorshipStations({
       isCore: true,
       time: effectiveDayPt.dhuhr,
       fadilaEnd: effectiveDayPt.asr,
-      endTime: effectiveDayPt.sunset,
+      endTime: endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr),
       ...dayAnchorField,
       steps: [
         { title: "النية", text: "تجديد الوضوء بعد زوال الشمس ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
