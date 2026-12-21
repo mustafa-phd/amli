@@ -137,8 +137,16 @@ const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
 const showModal = (...args) => coreHooks.showModal(...args);
 const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
 const closeModal = (...args) => coreHooks.closeModal(...args);
-const isManifestFileStale = (...args) => coreHooks.isManifestFileStale(...args);
-const recordManifestFileHash = (...args) => coreHooks.recordManifestFileHash(...args);
+const isManifestFileStale = (...args) => (
+  typeof coreHooks.isManifestFileStale === "function"
+    ? coreHooks.isManifestFileStale(...args)
+    : false
+);
+const recordManifestFileHash = (...args) => (
+  typeof coreHooks.recordManifestFileHash === "function"
+    ? coreHooks.recordManifestFileHash(...args)
+    : undefined
+);
 
 function validateManualCoords(latRaw, lngRaw) {
   const lat = parseCalcNumber(latRaw);
@@ -425,7 +433,31 @@ async function reverseGeocodeNominatim(lat, lng) {
   }
 }
 
-function cancelPendingNominatimSearch() {
+let locationSearchRenderRafId = null;
+
+function cancelPendingLocationSearchRender() {
+  if (locationSearchRenderRafId != null) {
+    if (typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(locationSearchRenderRafId);
+    }
+    locationSearchRenderRafId = null;
+  }
+}
+
+function scheduleLocationSearchRender() {
+  if (typeof requestAnimationFrame !== "function") {
+    if (isLocationDialogOpen()) renderLocationDialogLists();
+    return;
+  }
+  if (locationSearchRenderRafId != null) return;
+  locationSearchRenderRafId = requestAnimationFrame(() => {
+    locationSearchRenderRafId = null;
+    if (!isLocationDialogOpen()) return;
+    renderLocationDialogLists();
+  });
+}
+
+function cancelNominatimRequestsOnly() {
   if (nominatimRuntime.debounceTimer) {
     clearTimeout(nominatimRuntime.debounceTimer);
     nominatimRuntime.debounceTimer = null;
@@ -434,6 +466,11 @@ function cancelPendingNominatimSearch() {
     nominatimRuntime.searchAbortController.abort();
     nominatimRuntime.searchAbortController = null;
   }
+}
+
+function cancelPendingNominatimSearch() {
+  cancelPendingLocationSearchRender();
+  cancelNominatimRequestsOnly();
 }
 
 async function loadCitiesCatalog(options = {}) {
@@ -451,7 +488,7 @@ async function loadCitiesCatalog(options = {}) {
       if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
     }
   } catch {}
-  return indexCitiesCatalog(OFFLINE_FALLBACK_CITIES);
+  return getIndexedOfflineFallbackCities();
 }
 
 function isLocationDialogOpen() {
@@ -583,25 +620,55 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
   });
 }
 
+function createCheckIcon() {
+  if (typeof document.createElementNS === "function") {
+    const svgNS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(svgNS, "svg");
+    svg.setAttribute("class", "ms s16");
+    svg.setAttribute("aria-hidden", "true");
+    const use = document.createElementNS(svgNS, "use");
+    use.setAttribute("href", "#ic-check");
+    svg.appendChild(use);
+    return svg;
+  }
+  const iconWrap = document.createElement("span");
+  iconWrap.innerHTML = ic("check", "s16");
+  return iconWrap.firstChild || iconWrap;
+}
+
+function createLocationMainSpan(cityText, countryText) {
+  const mainEl = document.createElement("span");
+  mainEl.className = "loc-item-main";
+  const cityEl = document.createElement("span");
+  cityEl.className = "loc-item-city";
+  cityEl.textContent = cityText;
+  const countryEl = document.createElement("span");
+  countryEl.className = "loc-item-country";
+  countryEl.textContent = countryText;
+  mainEl.appendChild(cityEl);
+  mainEl.appendChild(countryEl);
+  return mainEl;
+}
+
 function appendCatalogCityItems(listWrap, cities) {
+  const frag = document.createDocumentFragment();
   cities.forEach(city => {
     const active = isCitySelected(city);
+    const mainEl = createLocationMainSpan(city.cityAr, city.countryAr || "");
+    const endEl = document.createElement("span");
+    endEl.className = "loc-item-end";
+    if (active) {
+      endEl.appendChild(createCheckIcon());
+    }
     const li = createLocationListItem({
       active,
       dataset: { cityId: city.id },
-      innerHTML: `
-        <span class="loc-item-main">
-          <span class="loc-item-city">${escapeHtml(city.cityAr)}</span>
-          <span class="loc-item-country">${escapeHtml(city.countryAr)}</span>
-        </span>
-        <span class="loc-item-end">
-          ${active ? ic("check", "s16") : ""}
-        </span>
-      `,
+      children: [mainEl, endEl],
       onClick: () => selectCatalogCity(city)
     });
-    listWrap.appendChild(li);
+    frag.appendChild(li);
   });
+  listWrap.appendChild(frag);
 }
 
 function presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl }) {
@@ -711,7 +778,7 @@ function selectCatalogCity(city) {
   });
 }
 
-function createLocationListItem({ active, dataset, innerHTML, onClick }) {
+function createLocationListItem({ active, dataset, children, onClick }) {
   const li = document.createElement("li");
   const btn = document.createElement("button");
   btn.type = "button";
@@ -724,19 +791,33 @@ function createLocationListItem({ active, dataset, innerHTML, onClick }) {
       }
     });
   }
-  btn.innerHTML = innerHTML;
+  if (Array.isArray(children)) {
+    for (let i = 0; i < children.length; i++) {
+      if (children[i]) btn.appendChild(children[i]);
+    }
+  }
   btn.onclick = onClick;
   li.appendChild(btn);
   return li;
 }
 
+let indexedOfflineFallbackCities = null;
+
+function getIndexedOfflineFallbackCities() {
+  if (!indexedOfflineFallbackCities) {
+    indexedOfflineFallbackCities = indexCitiesCatalog(OFFLINE_FALLBACK_CITIES);
+  }
+  return indexedOfflineFallbackCities;
+}
+
 function getOfflineCitiesCatalog() {
   return Array.isArray(state.cities) && state.cities.length
     ? state.cities
-    : OFFLINE_FALLBACK_CITIES;
+    : getIndexedOfflineFallbackCities();
 }
 
 function renderLocationDialogLists() {
+  cancelPendingLocationSearchRender();
   const resultsSection = $("#locSearchResultsSection");
   const resultsLabel = $("#locSearchResultsLabel");
   const listWrap = $("#locCityList");
@@ -839,34 +920,42 @@ function renderRemoteSearchResults(results) {
   if (cityStatus) cityStatus.hidden = true;
   remoteList.hidden = false;
 
+  const frag = document.createDocumentFragment();
   results.forEach(place => {
     const active = isCitySelected(place);
     const placeTz = resolvePlaceTimeZone(place);
+    const mainEl = createLocationMainSpan(place.cityAr, place.contextAr || place.countryAr || "");
+    const metaEl = document.createElement("span");
+    metaEl.className = "loc-remote-meta";
+    const coordsRowEl = document.createElement("span");
+    coordsRowEl.className = "loc-remote-coords-row";
+    const coordsEl = document.createElement("span");
+    coordsEl.className = "loc-coords-ltr";
+    coordsEl.setAttribute("dir", "ltr");
+    coordsEl.textContent = `${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}`;
+    coordsRowEl.appendChild(coordsEl);
+    if (active) {
+      coordsRowEl.appendChild(createCheckIcon());
+    }
+    const tzEl = document.createElement("span");
+    tzEl.className = "loc-tz-badge";
+    tzEl.textContent = placeTz;
+    metaEl.appendChild(coordsRowEl);
+    metaEl.appendChild(tzEl);
     const li = createLocationListItem({
       active,
       dataset: { placeId: place.placeId, tz: placeTz },
-      innerHTML: `
-      <span class="loc-item-main">
-        <span class="loc-item-city">${escapeHtml(place.cityAr)}</span>
-        <span class="loc-item-country">${escapeHtml(place.contextAr || place.countryAr || "")}</span>
-      </span>
-      <span class="loc-remote-meta">
-        <span class="loc-remote-coords-row">
-          <span class="loc-coords-ltr" dir="ltr">${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}</span>
-          ${active ? ic("check", "s16") : ""}
-        </span>
-        <span class="loc-tz-badge">${escapeHtml(placeTz)}</span>
-      </span>
-    `,
+      children: [mainEl, metaEl],
       onClick: () => selectNominatimPlace({ ...place, tz: placeTz })
     });
-    remoteList.appendChild(li);
+    frag.appendChild(li);
   });
+  remoteList.appendChild(frag);
   if (resultsSection) resultsSection.hidden = false;
 }
 
 function triggerRemoteLocationSearch(rawQuery) {
-  cancelPendingNominatimSearch();
+  cancelNominatimRequestsOnly();
   const resultsSection = $("#locSearchResultsSection");
   const remoteList = $("#locRemoteList");
   const remoteLoading = $("#locRemoteLoading");
@@ -1097,12 +1186,13 @@ function openLocationModal(triggerEl, options = {}) {
   if (searchInput) {
     searchInput.oninput = () => {
       if (clearBtn) clearBtn.hidden = !searchInput.value.trim();
-      renderLocationDialogLists();
+      scheduleLocationSearchRender();
       triggerRemoteLocationSearch(searchInput.value);
     };
   }
   if (clearBtn) {
     clearBtn.onclick = () => {
+      cancelPendingLocationSearchRender();
       if (searchInput) searchInput.value = "";
       hideAndMoveFocus(clearBtn, searchInput, true);
       renderLocationDialogLists();
@@ -1441,7 +1531,28 @@ function openCalcSettingsModal(triggerEl) {
     return true;
   }
 
-  function renderPreview() {
+  let lastPreviewKey = null;
+  const previewTimeEls = new Map();
+  if (previewGrid) {
+    const previewFrag = document.createDocumentFragment();
+    PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+      const itemEl = document.createElement("div");
+      itemEl.className = "calc-preview-item";
+      const nameEl = document.createElement("span");
+      nameEl.className = "calc-preview-name";
+      nameEl.textContent = f.labelAr;
+      const timeEl = document.createElement("span");
+      timeEl.className = "calc-preview-time";
+      timeEl.id = `calcPreview_${f.key}`;
+      itemEl.appendChild(nameEl);
+      itemEl.appendChild(timeEl);
+      previewFrag.appendChild(itemEl);
+      previewTimeEls.set(f.key, timeEl);
+    });
+    previewGrid.appendChild(previewFrag);
+  }
+
+  function renderPreview(force = false) {
     if (customSection && methodEl) {
       customSection.hidden = methodEl.value !== "Other";
     }
@@ -1449,14 +1560,18 @@ function openCalcSettingsModal(triggerEl) {
       methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
     }
     const draft = readDraftFromForm(false).settings;
-    const { pt } = getBaseTimes(new Date(), draft);
-    if (!previewGrid) return;
-    previewGrid.innerHTML = PRAYER_ADJUSTMENT_FIELDS.map(f => `
-      <div class="calc-preview-item">
-        <span class="calc-preview-name">${f.labelAr}</span>
-        <span class="calc-preview-time" id="calcPreview_${f.key}">${fmtTime(pt[f.key])}</span>
-      </div>
-    `).join("");
+    const nextPreviewKey = serializeCalcSettingsKey(draft);
+    if (force || nextPreviewKey !== lastPreviewKey) {
+      lastPreviewKey = nextPreviewKey;
+      const baseTimes = getBaseTimes(new Date(), draft);
+      const pt = baseTimes && baseTimes.pt ? baseTimes.pt : null;
+      if (previewGrid && pt) {
+        PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+          const timeEl = previewTimeEls.get(f.key);
+          if (timeEl) timeEl.textContent = fmtTime(pt[f.key]);
+        });
+      }
+    }
     if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) {
       dismissDirtyBanner(false);
     }
@@ -1475,7 +1590,8 @@ function openCalcSettingsModal(triggerEl) {
     });
     clearValidationUI();
     dismissDirtyBanner(false);
-    renderPreview();
+    lastPreviewKey = null;
+    renderPreview(true);
   }
 
   sharedRefs.activeCalcHubGuard = {

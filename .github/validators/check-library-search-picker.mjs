@@ -187,7 +187,7 @@ export async function validateLibrarySearchPicker() {
   // 2. Runtime behavior checks
   withMockEnv(
     {
-      globalKeys: ["document", "localStorage", "requestAnimationFrame"],
+      globalKeys: ["document", "localStorage", "requestAnimationFrame", "ResizeObserver", "window"],
       state: [
         "data", "dataById", "dataLoaded", "collections", "bookmarks",
         "activeLibraryCollectionId", "activeTab", "renderedTabs"
@@ -200,9 +200,38 @@ export async function validateLibrarySearchPicker() {
     const ls = createMockStorage();
     const { byId, dynamicEls, doc } = createMockLibraryDom();
     const rafQueue = [];
+    const flushRaf = () => {
+      while (rafQueue.length) rafQueue.shift()();
+    };
+    const resizeObservers = [];
+    class MockResizeObserver {
+      constructor(cb) {
+        this.cb = cb;
+        this.observed = [];
+        this.disconnected = false;
+        resizeObservers.push(this);
+      }
+      observe(el) {
+        this.observed.push(el);
+      }
+      disconnect() {
+        this.disconnected = true;
+      }
+      trigger() {
+        if (!this.disconnected) this.cb();
+      }
+    }
+    const windowListeners = new Map();
     globalThis.localStorage = ls;
     globalThis.document = doc;
     globalThis.requestAnimationFrame = cb => { rafQueue.push(cb); return rafQueue.length; };
+    globalThis.ResizeObserver = MockResizeObserver;
+    globalThis.window = {
+      addEventListener(type, fn, opts) {
+        if (!windowListeners.has(type)) windowListeners.set(type, []);
+        windowListeners.get(type).push({ fn, opts });
+      }
+    };
 
     // Build 20 publishable catalog items so picker pagination (15/page) is exercised
     const sampleItems = [
@@ -239,6 +268,7 @@ export async function validateLibrarySearchPicker() {
 
     // 2a. Initial render groups saved items by act type (3 distinct types)
     renderLibraryTab();
+    flushRaf();
     const grid = byId.get("libraryCollectionGrid");
     const colBar = byId.get("libraryCollectionBar");
     const newColBtn = byId.get("libraryNewColBtn");
@@ -250,26 +280,114 @@ export async function validateLibrarySearchPicker() {
       `#libraryCollectionBar must render only collection chips (expected 3, got ${colBar.children.length})`
     );
     assert(typeof newColBtn.onclick === "function", "Static #libraryNewColBtn must be wired to openCreateCollectionModal");
-    colBar.scrollWidth = 520;
-    colBar.clientWidth = 280;
-    colBar.scrollLeft = 0;
+    assert(
+      resizeObservers.length === 1 && resizeObservers[0].observed.includes(colBar),
+      "bindCollectionBarOverflow must attach a single ResizeObserver on #libraryCollectionBar"
+    );
+    assert(
+      !windowListeners.has("resize"),
+      "bindCollectionBarOverflow must not attach window.resize when ResizeObserver is available"
+    );
+
+    // 2a-perf. Verify DOM writes complete before rAF geometry reads and bursts coalesce per frame
+    let geomScrollW = 520;
+    let geomClientW = 280;
+    let geomScrollL = 0;
+    let geomReadCount = 0;
+    Object.defineProperties(colBar, {
+      scrollWidth: {
+        configurable: true,
+        get() { geomReadCount += 1; return geomScrollW; },
+        set(v) { geomScrollW = v; }
+      },
+      clientWidth: {
+        configurable: true,
+        get() { geomReadCount += 1; return geomClientW; },
+        set(v) { geomClientW = v; }
+      },
+      scrollLeft: {
+        configurable: true,
+        get() { geomReadCount += 1; return geomScrollL; },
+        set(v) { geomScrollL = v; }
+      }
+    });
+
+    geomReadCount = 0;
     renderLibraryTab();
+    assert(
+      geomReadCount === 0 && rafQueue.length === 1,
+      `renderLibraryTab must finish all DOM writes before reading colBar geometry (reads=${geomReadCount}, raf=${rafQueue.length})`
+    );
+    const activeChipAfterRender = colBar.children.find(c => c.classList.contains("active"));
+    assert(
+      activeChipAfterRender && activeChipAfterRender.scrollIntoViewCalls === 0,
+      "renderLibraryTab must defer activeChip.scrollIntoView until the post-render rAF callback"
+    );
+    flushRaf();
+    assert(
+      geomReadCount === 3 && activeChipAfterRender.scrollIntoViewCalls === 1,
+      `Post-render rAF must perform 3 geometry reads and 1 scrollIntoView (reads=${geomReadCount}, scrollIntoView=${activeChipAfterRender?.scrollIntoViewCalls})`
+    );
     assert(
       !colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"),
       "#libraryCollectionBar must toggle .is-overflow-end when overflowing at scrollLeft=0"
     );
+
+    // Scroll burst (10 events) coalesces into 1 rAF update
+    geomReadCount = 0;
     colBar.scrollLeft = -120;
-    for (const fn of (colBar.listeners.get("scroll") || [])) fn();
+    for (let i = 0; i < 10; i++) {
+      for (const fn of (colBar.listeners.get("scroll") || [])) fn();
+    }
+    assert(
+      geomReadCount === 0 && rafQueue.length === 1,
+      `Scroll burst must coalesce to 1 rAF with 0 synchronous geometry reads (reads=${geomReadCount}, raf=${rafQueue.length})`
+    );
+    flushRaf();
+    assert(
+      geomReadCount === 3,
+      `Coalesced scroll burst must execute 1 updateCollectionBarOverflow pass (3 reads, got ${geomReadCount})`
+    );
     assert(
       colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"),
       "#libraryCollectionBar must toggle both overflow fade classes while scrolled mid-bar in RTL"
     );
+
+    // ResizeObserver burst (10 triggers) coalesces into 1 rAF update
+    geomReadCount = 0;
     colBar.scrollLeft = -240;
-    for (const fn of (colBar.listeners.get("scroll") || [])) fn();
+    for (let i = 0; i < 10; i++) {
+      resizeObservers[0].trigger();
+    }
     assert(
-      colBar.classList.contains("is-overflow-start") && !colBar.classList.contains("is-overflow-end"),
+      geomReadCount === 0 && rafQueue.length === 1,
+      `ResizeObserver burst must coalesce to 1 rAF (reads=${geomReadCount}, raf=${rafQueue.length})`
+    );
+    flushRaf();
+    assert(
+      geomReadCount === 3 && colBar.classList.contains("is-overflow-start") && !colBar.classList.contains("is-overflow-end"),
       "#libraryCollectionBar must toggle only .is-overflow-start when scrolled to the trailing edge in RTL"
     );
+
+    // Threshold check (offset <= 2 does not set is-overflow-start)
+    colBar.scrollLeft = -2;
+    resizeObservers[0].trigger();
+    flushRaf();
+    assert(
+      !colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"),
+      "#libraryCollectionBar must keep RTL 2px overflow threshold intact"
+    );
+
+    // Disconnected stale activeChip must be skipped on flush
+    renderLibraryTab();
+    const staleChip = colBar.children.find(c => c.classList.contains("active"));
+    staleChip.remove();
+    flushRaf();
+    assert(
+      staleChip.scrollIntoViewCalls === 0,
+      "Disconnected activeChip (isConnected === false) must not call scrollIntoView in rAF flush"
+    );
+    globalThis.window = undefined;
 
     // 2b. Inline Arabic-normalized search (unvocalized + taa marbuta variant)
     const filteredDirect = filterLibraryItems(sampleItems.slice(0, 3), "زياره عاشوراء");
@@ -313,8 +431,48 @@ export async function validateLibrarySearchPicker() {
     // 2e. Custom collection manage bar includes #libraryAddDeedsBtn
     state.activeLibraryCollectionId = "col-friday";
     renderLibraryTab();
+    flushRaf();
     assert(byId.get("libraryCollectionManage").hidden === false, "Custom collection must show #libraryCollectionManage");
     assert(byId.get("libraryCollectionManage").innerHTML.includes('id="libraryAddDeedsBtn"'), "Custom collection manage bar must include #libraryAddDeedsBtn");
+
+    // 2e-fallback. Early-return path + Node/no-rAF & no-ResizeObserver fallback
+    const savedRaf = globalThis.requestAnimationFrame;
+    const savedRo = globalThis.ResizeObserver;
+    const fallbackWinListeners = new Map();
+    globalThis.requestAnimationFrame = undefined;
+    globalThis.ResizeObserver = undefined;
+    globalThis.window = {
+      addEventListener(type, fn, opts) {
+        if (!fallbackWinListeners.has(type)) fallbackWinListeners.set(type, []);
+        fallbackWinListeners.get(type).push({ fn, opts });
+      }
+    };
+    colBar.scrollLeft = -120;
+    // Trigger empty-collection early-return path via a temporary empty collection
+    state.collections.push({ id: "col-empty-test", name: "فارغة", isDefault: false, items: [] });
+    state.activeLibraryCollectionId = "col-empty-test";
+    renderLibraryTab();
+    assert(
+      colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"),
+      "Early-return renderLibraryTab path must still sync collection bar overflow when requestAnimationFrame is absent"
+    );
+    assert(
+      (fallbackWinListeners.get("resize") || []).length === 1,
+      "bindCollectionBarOverflow must bind window.resize fallback when ResizeObserver is absent"
+    );
+    colBar.scrollLeft = 0;
+    fallbackWinListeners.get("resize")[0].fn();
+    assert(
+      !colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"),
+      "window.resize fallback must update overflow classes cleanly"
+    );
+    state.collections.pop();
+    state.activeLibraryCollectionId = "col-friday";
+    globalThis.window = undefined;
+    globalThis.requestAnimationFrame = savedRaf;
+    globalThis.ResizeObserver = savedRo;
+    renderLibraryTab();
+    flushRaf();
 
     // 2f. Inline Collection Deed Picker modal: pagination (15/page + عرض المزيد), search, and toggleItemInCollection
     const dlgCloseFocusBefore = byId.get("dlgCloseBtn").focusCalls;
