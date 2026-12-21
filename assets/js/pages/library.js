@@ -758,18 +758,49 @@ function removeLibraryItemWithUndo(it, selectedCol, triggerBtn = null) {
   });
 }
 
-let collectionBarResizeBound = false;
+let collectionBarRafId = null;
+let collectionBarPendingBar = null;
+let collectionBarPendingChip = null;
+let collectionBarResizeObserver = null;
+let collectionBarObservedEl = null;
+let collectionBarResizeBoundWindow = null;
 
 function updateCollectionBarOverflow(colBar) {
   if (!colBar || !colBar.classList) return;
   const scrollW = Number(colBar.scrollWidth) || 0;
   const clientW = Number(colBar.clientWidth) || 0;
+  const scrollL = Number(colBar.scrollLeft) || 0;
   const maxScroll = Math.max(0, scrollW - clientW);
-  const offset = Math.abs(Number(colBar.scrollLeft) || 0);
+  const offset = Math.abs(scrollL);
   const hasStart = maxScroll > 2 && offset > 2;
   const hasEnd = maxScroll > 2 && (maxScroll - offset) > 2;
   colBar.classList.toggle("is-overflow-start", hasStart);
   colBar.classList.toggle("is-overflow-end", hasEnd);
+}
+
+function flushCollectionBarSync() {
+  collectionBarRafId = null;
+  const bar = collectionBarPendingBar || $("#libraryCollectionBar");
+  const chip = collectionBarPendingChip;
+  collectionBarPendingBar = null;
+  collectionBarPendingChip = null;
+  if (chip && chip.isConnected !== false && typeof chip.scrollIntoView === "function") {
+    chip.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  if (bar) {
+    updateCollectionBarOverflow(bar);
+  }
+}
+
+function scheduleCollectionBarSync(colBar, activeChip) {
+  if (colBar) collectionBarPendingBar = colBar;
+  if (activeChip !== undefined) collectionBarPendingChip = activeChip;
+  if (typeof requestAnimationFrame !== "function") {
+    flushCollectionBarSync();
+    return;
+  }
+  if (collectionBarRafId != null) return;
+  collectionBarRafId = requestAnimationFrame(flushCollectionBarSync);
 }
 
 function bindCollectionBarOverflow(colBar) {
@@ -777,14 +808,30 @@ function bindCollectionBarOverflow(colBar) {
   if (colBar.dataset && colBar.dataset.overflowBound !== "1") {
     colBar.dataset.overflowBound = "1";
     if (typeof colBar.addEventListener === "function") {
-      colBar.addEventListener("scroll", () => updateCollectionBarOverflow(colBar), { passive: true });
+      colBar.addEventListener("scroll", () => scheduleCollectionBarSync(colBar), { passive: true });
     }
   }
-  if (!collectionBarResizeBound && typeof window !== "undefined" && typeof window.addEventListener === "function") {
-    collectionBarResizeBound = true;
+  if (typeof ResizeObserver === "function") {
+    if (collectionBarObservedEl !== colBar) {
+      if (collectionBarResizeObserver && typeof collectionBarResizeObserver.disconnect === "function") {
+        collectionBarResizeObserver.disconnect();
+      }
+      collectionBarResizeObserver = new ResizeObserver(() => {
+        const bar = $("#libraryCollectionBar") || colBar;
+        if (bar) scheduleCollectionBarSync(bar);
+      });
+      collectionBarResizeObserver.observe(colBar);
+      collectionBarObservedEl = colBar;
+    }
+  } else if (
+    typeof window !== "undefined" &&
+    collectionBarResizeBoundWindow !== window &&
+    typeof window.addEventListener === "function"
+  ) {
+    collectionBarResizeBoundWindow = window;
     window.addEventListener("resize", () => {
       const bar = $("#libraryCollectionBar");
-      if (bar) updateCollectionBarOverflow(bar);
+      if (bar) scheduleCollectionBarSync(bar);
     }, { passive: true });
   }
 }
@@ -857,8 +904,10 @@ function renderLibraryTab(options = {}) {
     quickAddBtn.hidden = false;
   }
 
+  let pendingCollectionBarSync = false;
+  let activeChip = null;
+
   if (!gridOnly && colBar) {
-    let activeChip = null;
     preserveFocusAcrossRender(
       colBar,
       () => {
@@ -906,13 +955,11 @@ function renderLibraryTab(options = {}) {
       }
     );
     bindCollectionBarOverflow(colBar);
-    if (activeChip && typeof activeChip.scrollIntoView === "function") {
-      activeChip.scrollIntoView({ block: "nearest", inline: "nearest" });
-    }
-    updateCollectionBarOverflow(colBar);
+    pendingCollectionBarSync = true;
   }
 
-  if (!gridOnly && colManage) {
+  try {
+    if (!gridOnly && colManage) {
     if (isCustomSelected) {
       colManage.hidden = false;
       colManage.innerHTML = `
@@ -1182,6 +1229,11 @@ function renderLibraryTab(options = {}) {
     grid.appendChild(moreWrap);
   }
   refreshOpenDeedPicker();
+  } finally {
+    if (pendingCollectionBarSync) {
+      scheduleCollectionBarSync(colBar, activeChip);
+    }
+  }
 }
 
 export {
