@@ -717,6 +717,7 @@ function refreshActiveProvenanceSection() {
 async function ensureCitationsLoaded(options = {}) {
   const loadAll = Boolean(options && typeof options === "object" && options.all === true);
   const cacheOnly = Boolean(options && typeof options === "object" && options.cacheOnly === true);
+  const shouldRefresh = !(options && typeof options === "object" && options.refresh === false);
   const signal = options && typeof options === "object" ? options.signal : undefined;
   if (loadAll) {
     const rawBuckets = options && Array.isArray(options.buckets)
@@ -748,7 +749,7 @@ async function ensureCitationsLoaded(options = {}) {
     const complete = !aborted && sourcesLoaded && failedBuckets.length === 0;
     if (!cacheOnly) {
       state.citationsLoaded = complete;
-      if (sourcesLoaded && (state.citationsById || complete)) {
+      if (shouldRefresh && sourcesLoaded && (state.citationsById || complete)) {
         refreshActiveProvenanceSection();
       }
     }
@@ -772,7 +773,7 @@ async function ensureCitationsLoaded(options = {}) {
   const sourcesLoaded = Boolean(state.sourcesById && state.sourcesById.size > 0);
   const failedBuckets = bucket !== null && !chunk && !aborted ? [bucket] : [];
   const complete = !aborted && sourcesLoaded && failedBuckets.length === 0;
-  if (sourcesLoaded && (chunk || state.citationsById)) {
+  if (shouldRefresh && sourcesLoaded && (chunk || state.citationsById)) {
     refreshActiveProvenanceSection();
   }
   return buildCitationsLoadResult({ complete, sourcesLoaded, failedBuckets, aborted });

@@ -1033,11 +1033,24 @@ function getContextualPresetIds() {
   return ids;
 }
 
-// إشعار تعليمي أسفل قائمة الأذكار لما يحتاج بياناً، مع رابط صفحة العمل
+function isViewingGuideDeed(deedId) {
+  if (!deedId || typeof window === "undefined" || !window.location) return false;
+  const pathname = String(window.location.pathname || "");
+  if (!/(?:^|\/)aml(?:\.html)?$/i.test(pathname)) return false;
+  try {
+    const params = new URLSearchParams(window.location.search || "");
+    const raw = params.get("id") ?? params.get("deed");
+    return raw !== null && Number(raw) === Number(deedId);
+  } catch {
+    return false;
+  }
+}
+
+// إشعار تعليمي أسفل أزرار المسبحة لما يحتاج بياناً، مع رابط صفحة العمل
 function syncTasbihPresetNote(refs, preset) {
   if (!refs || !refs.stagesEl || !preset || typeof document === "undefined" || typeof document.createElement !== "function") return;
   const parent = refs.stagesEl.parentNode;
-  if (!parent || typeof parent.insertBefore !== "function") return;
+  if (!parent || typeof parent.appendChild !== "function") return;
   const guide = getTasbihPresetGuide(preset.id);
   let noteEl = typeof parent.querySelector === "function" ? parent.querySelector(".tasbih-preset-note") : null;
   if (!guide) {
@@ -1048,17 +1061,27 @@ function syncTasbihPresetNote(refs, preset) {
     noteEl = document.createElement("div");
     noteEl.className = "tasbih-preset-note";
     noteEl.setAttribute("role", "note");
-    parent.insertBefore(noteEl, refs.stagesEl);
+    const actionsEl = typeof parent.querySelector === "function" ? parent.querySelector(".tasbih-actions") : null;
+    if (actionsEl && actionsEl.nextSibling && typeof parent.insertBefore === "function") {
+      parent.insertBefore(noteEl, actionsEl.nextSibling);
+    } else {
+      parent.appendChild(noteEl);
+    }
   }
-  if (noteEl.dataset && noteEl.dataset.presetId === preset.id) {
+  const showLink = Boolean(guide.deedId && !isViewingGuideDeed(guide.deedId));
+  const showLinkFlag = showLink ? "1" : "0";
+  if (noteEl.dataset && noteEl.dataset.presetId === preset.id && noteEl.dataset.showLink === showLinkFlag) {
     noteEl.hidden = false;
     return;
   }
-  const link = guide.deedId
+  const link = showLink
     ? `<a class="tasbih-preset-note-link" href="aml.html?id=${guide.deedId}">افتح صفحة العمل أولاً</a>`
     : "";
   noteEl.innerHTML = `<span class="tasbih-preset-note-text">${guide.note}</span>${link}`;
-  if (noteEl.dataset) noteEl.dataset.presetId = preset.id;
+  if (noteEl.dataset) {
+    noteEl.dataset.presetId = preset.id;
+    noteEl.dataset.showLink = showLinkFlag;
+  }
   noteEl.hidden = false;
 }
 
@@ -1578,7 +1601,7 @@ function bindTasbihModalControls() {
     if (dlgBody.dataset) dlgBody.dataset.fullTapBound = "1";
     dlgBody.addEventListener("click", e => {
       if (!state.tasbih.fullAreaTap) return;
-      if (e.target?.closest?.("button, a, input, label, select, textarea, .tasbih-preset-bar, .tasbih-dropdown-menu, .tasbih-saved-list, .tasbih-actions, .tasbih-complete-banner")) {
+      if (e.target?.closest?.("button, a, input, label, select, textarea, .tasbih-preset-bar, .tasbih-dropdown-menu, .tasbih-saved-list, .tasbih-actions, .tasbih-complete-banner, .tasbih-preset-note")) {
         return;
       }
       tapTasbih();

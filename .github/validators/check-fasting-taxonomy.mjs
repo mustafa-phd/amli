@@ -1,4 +1,5 @@
-import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
+import vm from "node:vm";
+import { runCli, readJson, readText, createAssert } from "./lib/load-data.mjs";
 import { withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
@@ -16,6 +17,7 @@ import {
   TASBIH_PRESET_GROUPS,
   TASBIH_GROUP_DEFS,
   DEED_TASBIH_PRESETS,
+  TASBIH_PRESET_GUIDE,
   getTasbihPresetGuide,
   getContextualTasbihPresetIds
 } from "../../assets/js/tasbih-state.js";
@@ -23,7 +25,7 @@ import {
 const TAQIB_IDS = [131, 132, 133, 134, 416, 418, 419, 420, 421, 423, 424, 429, 430, 431, 432, 433, 434, 574, 575];
 const OFF_TIMES_PAGE_IDS = [405, 406, 407, 480, 505];
 
-export function validateFastingTaxonomy(datasets) {
+export async function validateFastingTaxonomy(datasets) {
   const { errors, assert } = createAssert();
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
   const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
@@ -108,6 +110,50 @@ export function validateFastingTaxonomy(datasets) {
       assert(Boolean(guide) && byId.has(guide.deedId) && (DEED_TASBIH_PRESETS[guide.deedId] || []).includes(pid), `Preset ${pid}: guide deed ${guide?.deedId} must exist and link back to the preset`);
     }
   }
+  for (const [pid, guide] of Object.entries(TASBIH_PRESET_GUIDE)) {
+    const deed = byId.get(guide.deedId);
+    assert(Boolean(deed), `TASBIH_PRESET_GUIDE.${pid}: deedId ${guide.deedId} must exist in catalog`);
+    if (deed) {
+      assert(deed.canonical_id == null, `TASBIH_PRESET_GUIDE.${pid}: deedId ${guide.deedId} must be canonical (canonical_id == null, got ${deed.canonical_id})`);
+      assert(deed.schedule_mode !== "excluded", `TASBIH_PRESET_GUIDE.${pid}: deedId ${guide.deedId} must not have schedule_mode="excluded"`);
+    }
+  }
+  assert(TASBIH_PRESET_GUIDE.jafar_tasbihat?.deedId === 35, `TASBIH_PRESET_GUIDE.jafar_tasbihat.deedId must be 35 (got ${TASBIH_PRESET_GUIDE.jafar_tasbihat?.deedId})`);
+
+  // Regression: aml.js canonical_id resolution (#20 -> #35, missing target fallback, cycle guard)
+  const amlJs = readText("assets/js/pages/aml.js");
+  assert(
+    amlJs.includes("async function resolveCanonicalDeed(") &&
+    amlJs.includes("syncDeedUrlId(") &&
+    amlJs.includes("visited.has(canonicalId)"),
+    "assets/js/pages/aml.js must define resolveCanonicalDeed with visited-ID cycle guard and syncDeedUrlId URL normalization"
+  );
+  const fnMatch = amlJs.match(/async function resolveCanonicalDeed\([\s\S]*?\n\}/);
+  assert(Boolean(fnMatch), "Could not locate resolveCanonicalDeed in assets/js/pages/aml.js");
+  if (fnMatch) {
+    const resolveCanonicalDeed = vm.runInNewContext(`(${fnMatch[0]})`, { fetchPerDeedBundle: async () => null });
+    const deed20 = readJson("data/deeds/20.json");
+    const deed35 = readJson("data/deeds/35.json");
+    const realMap = new Map([[20, deed20], [35, deed35]]);
+    const resolvedReal = await resolveCanonicalDeed(deed20, async id => realMap.get(id) ?? null);
+    assert(resolvedReal?.id === 35 && resolvedReal?.canonical_id == null, `resolveCanonicalDeed must resolve deed #20 to canonical deed #35 (got #${resolvedReal?.id})`);
+
+    const missingStart = { id: 901, canonical_id: 999999 };
+    const resolvedMissing = await resolveCanonicalDeed(missingStart, async () => null);
+    assert(resolvedMissing?.id === 901, `resolveCanonicalDeed must fall back to last valid bundle on missing target (got #${resolvedMissing?.id})`);
+
+    let cycleFetches = 0;
+    const cycleMap = new Map([
+      [902, { id: 902, canonical_id: 903 }],
+      [903, { id: 903, canonical_id: 902 }]
+    ]);
+    const resolvedCycle = await resolveCanonicalDeed(cycleMap.get(902), async id => {
+      cycleFetches += 1;
+      return cycleMap.get(id) ?? null;
+    });
+    assert(resolvedCycle?.id === 903 && cycleFetches === 1, `resolveCanonicalDeed must break cycles cleanly after 1 fetch (got id=${resolvedCycle?.id}, fetches=${cycleFetches})`);
+  }
+
   for (const gid of Object.keys(TASBIH_PRESET_GROUPS)) assert(Object.hasOwn(TASBIH_PRESETS, gid), `Group map references unknown preset ${gid}`);
   const ctx = (month, day, dow, phase) => ({ hijriDate: { year: 1448, month, day }, shiftedGreg: new Date(Date.UTC(2027, 4, 15)), islamicDow: dow, solarPhase: phase });
   assert(getContextualTasbihPresetIds(buckets, ctx(12, 9, 5, "night"), 30).includes("arafah_eve_tasbihat1000"), "Night of Arafa must surface the Arafa-eve tasbih");
