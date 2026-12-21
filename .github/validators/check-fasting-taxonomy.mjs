@@ -1,5 +1,5 @@
 import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
+import { withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
@@ -20,8 +20,6 @@ import {
   getContextualTasbihPresetIds
 } from "../../assets/js/tasbih-state.js";
 
-const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
-const BAGHDAD_TZ = "Asia/Baghdad";
 const TAQIB_IDS = [131, 132, 133, 134, 416, 418, 419, 420, 421, 423, 424, 429, 430, 431, 432, 433, 434, 574, 575];
 const OFF_TIMES_PAGE_IDS = [405, 406, 407, 480, 505];
 
@@ -121,23 +119,20 @@ export function validateFastingTaxonomy(datasets) {
   assert(getContextualTasbihPresetIds(buckets, ctx(4, 10, 2, "day"), 30).length === 0, "An ordinary day must not surface any contextual tasbih");
 
   const settings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-  withMockEnv(
+  withWorshipEnv(
     {
-      state: {
-        coords: { ...BAGHDAD_COORDS },
-        location: { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" },
-        calcSettings: settings,
-        data: full,
-        dataById: new Map(full.map(item => [item.id, item])),
-        dailyItems: full.filter(it => it.execution_window?.recurrence === "daily"),
-        hijriDayBuckets: buckets,
-        calendarSchedule: schedule,
+      calcSettings: settings,
+      data: full,
+      dataById: byId,
+      dailyItems: full.filter(it => it.execution_window?.recurrence === "daily"),
+      hijriDayBuckets: buckets,
+      calendarSchedule: schedule,
+      stateOverrides: {
         previewDate: null,
         showAsrFadila: false,
         showIshaOpt: false
       },
-      stateKeys: ["hijri"],
-      cleanup() { worshipCache.key = ""; }
+      stateKeys: ["hijri"]
     },
     () => {
       const idsOf = list => new Set(list.map(s => s.id));

@@ -9,7 +9,27 @@
  *
  * Zero hardcoded release numbers or stale version blocklists.
  */
-import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, parseSwCacheInfo } from "./lib/load-data.mjs";
+
+function parseDetailCacheVersion(src) {
+  const match = src.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]amli-details-v(\d+)['"]/);
+  return match ? Number(match[1]) : null;
+}
+
+function scanVersionedQueryTags(text, expectedVer, onMismatch) {
+  const re = /(["'])([^"']+\?v=(\d+))\1/g;
+  let count = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    count++;
+    const refPath = m[2];
+    const ver = Number(m[3]);
+    if (ver !== expectedVer) {
+      onMismatch(refPath, ver);
+    }
+  }
+  return count;
+}
 
 const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/js/theme-boot.js",
@@ -31,32 +51,28 @@ export function validateCacheBust() {
   const { errors, assert } = createAssert();
 
   const swSrc = readText("sw.js");
-  const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"]amli-v(\d+)['"]/);
-  if (!cacheMatch) {
+  const cacheInfo = parseSwCacheInfo(swSrc);
+  if (!cacheInfo) {
     errors.push("sw.js missing valid CACHE_NAME declaration matching amli-v<N>");
     return { name: "cache-bust", ok: false, errors, summary: "missing CACHE_NAME" };
   }
-  const cacheVer = Number(cacheMatch[1]);
-  assert(Number.isInteger(cacheVer) && cacheVer > 0, `sw.js CACHE_NAME version must be a positive integer (got ${cacheMatch[1]})`);
-  const expectedQuery = `?v=${cacheVer}`;
+  const { version: cacheVer, expectedQuery } = cacheInfo;
+  assert(Number.isInteger(cacheVer) && cacheVer > 0, `sw.js CACHE_NAME version must be a positive integer (got ${cacheVer})`);
 
-  const detailCacheMatch = swSrc.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]amli-details-v(\d+)['"]/);
-  const detailCacheVer = detailCacheMatch ? Number(detailCacheMatch[1]) : 0;
+  const detailCacheVer = parseDetailCacheVersion(swSrc);
   assert(
-    Boolean(detailCacheMatch) && Number.isInteger(detailCacheVer) && detailCacheVer > 0,
-    `sw.js missing valid DETAIL_CACHE_NAME declaration matching amli-details-v<N> (got ${detailCacheMatch ? detailCacheMatch[1] : "none"})`
+    Number.isInteger(detailCacheVer) && detailCacheVer > 0,
+    `sw.js missing valid DETAIL_CACHE_NAME declaration matching amli-details-v<N> (got ${detailCacheVer ?? "none"})`
   );
-  const offlineDetailsJs = readText("assets/js/offline-details.js");
-  const offlineDetailMatch = offlineDetailsJs.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]amli-details-v(\d+)['"]/);
+  const offlineDetailVer = parseDetailCacheVersion(readText("assets/js/offline-details.js"));
   assert(
-    Boolean(offlineDetailMatch) && Number(offlineDetailMatch[1]) === detailCacheVer,
-    `assets/js/offline-details.js DETAIL_CACHE_NAME (amli-details-v${offlineDetailMatch ? offlineDetailMatch[1] : "none"}) must match sw.js (amli-details-v${detailCacheVer})`
+    offlineDetailVer !== null && offlineDetailVer === detailCacheVer,
+    `assets/js/offline-details.js DETAIL_CACHE_NAME (amli-details-v${offlineDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`
   );
-  const stateJs = readText("assets/js/state.js");
-  const stateDetailMatch = stateJs.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]amli-details-v(\d+)['"]/);
+  const stateDetailVer = parseDetailCacheVersion(readText("assets/js/state.js"));
   assert(
-    Boolean(stateDetailMatch) && Number(stateDetailMatch[1]) === detailCacheVer,
-    `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailMatch ? stateDetailMatch[1] : "none"}) must match sw.js (amli-details-v${detailCacheVer})`
+    stateDetailVer !== null && stateDetailVer === detailCacheVer,
+    `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`
   );
   assert(
     swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"),
@@ -69,16 +85,9 @@ export function validateCacheBust() {
   let swVersionedCount = 0;
   if (coreAssetsMatch) {
     const coreAssetsBody = coreAssetsMatch[1];
-    const queryRe = /(['"])([^'"]+\?v=(\d+))\1/g;
-    let m;
-    while ((m = queryRe.exec(coreAssetsBody)) !== null) {
-      swVersionedCount++;
-      const assetPath = m[2];
-      const ver = Number(m[3]);
-      if (ver !== cacheVer) {
-        errors.push(`sw.js CORE_ASSETS entry "${assetPath}" has ?v=${ver}, expected ${expectedQuery}`);
-      }
-    }
+    swVersionedCount = scanVersionedQueryTags(coreAssetsBody, cacheVer, (assetPath, ver) => {
+      errors.push(`sw.js CORE_ASSETS entry "${assetPath}" has ?v=${ver}, expected ${expectedQuery}`);
+    });
     for (const baseAsset of EXPECTED_SW_VERSIONED_ASSETS) {
       const expectedEntry = `${baseAsset}${expectedQuery}`;
       assert(
@@ -92,16 +101,9 @@ export function validateCacheBust() {
   let htmlTagCount = 0;
   for (const { file, pageCss, pageJs, extraCss } of HTML_PAGES) {
     const htmlSrc = readText(file);
-    const tagRe = /(["'])([^"']+\?v=(\d+))\1/g;
-    let m;
-    while ((m = tagRe.exec(htmlSrc)) !== null) {
-      htmlTagCount++;
-      const refPath = m[2];
-      const ver = Number(m[3]);
-      if (ver !== cacheVer) {
-        errors.push(`${file} references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
-      }
-    }
+    htmlTagCount += scanVersionedQueryTags(htmlSrc, cacheVer, (refPath, ver) => {
+      errors.push(`${file} references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+    });
 
     const expectedPageAssets = [
       `./assets/js/theme-boot.js${expectedQuery}`,
@@ -131,17 +133,9 @@ export function validateCacheBust() {
       `assets/js/core-app.js ${constName} must equal "${expectedHref}"`
     );
   }
-  let coreTagCount = 0;
-  const coreQueryRe = /(["'])([^"']+\?v=(\d+))\1/g;
-  let cm;
-  while ((cm = coreQueryRe.exec(coreJs)) !== null) {
-    coreTagCount++;
-    const refPath = cm[2];
-    const ver = Number(cm[3]);
-    if (ver !== cacheVer) {
-      errors.push(`assets/js/core-app.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
-    }
-  }
+  const coreTagCount = scanVersionedQueryTags(coreJs, cacheVer, (refPath, ver) => {
+    errors.push(`assets/js/core-app.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+  });
 
   const totalTags = swVersionedCount + htmlTagCount + coreTagCount;
   return {

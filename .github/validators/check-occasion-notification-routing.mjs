@@ -1,5 +1,5 @@
 import { runCli, readJson, readText, createAssert } from "./lib/load-data.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
+import { withWorshipEnv } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { state } from "../../assets/js/state.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
@@ -8,9 +8,6 @@ import {
   buildHijriOccasionFocusUrl,
   buildSwSchedulePayload
 } from "../../assets/js/alert-sync.js";
-
-const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
-const BAGHDAD_TZ = "Asia/Baghdad";
 
 const EVE_OCCASION_KEYS = new Set(["8-15", "9-1", "9-19", "9-21", "9-23"]);
 const MIXED_DAY_OCCASION_KEYS = new Set(["1-10", "7-27", "10-1", "12-9", "12-10", "12-18"]);
@@ -73,23 +70,17 @@ export function validateOccasionNotificationRouting(datasets) {
   const sampleFire = new Date("2026-07-01T04:00:00Z");
   const sampleNow = new Date("2026-07-01T03:00:00Z");
   let payloadChecked = false;
-  withMockEnv(
+  withWorshipEnv(
     {
-      state: {
-        coords: { ...BAGHDAD_COORDS },
-        location: { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" },
-        calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
-        data: full,
-        dataById: new Map(full.map(item => [item.id, item])),
-        dailyItems: [],
-        previewDate: null,
-        hijriDayBuckets: buckets,
-        calendarSchedule: schedule
+      calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
+      data: full,
+      dailyItems: [],
+      hijriDayBuckets: buckets,
+      calendarSchedule: schedule,
+      stateOverrides: {
+        previewDate: null
       },
-      stateKeys: ["hijri"],
-      cleanup() {
-        worshipCache.key = "";
-      }
+      stateKeys: ["hijri"]
     },
     () => {
       const payload = buildSwSchedulePayload(sampleNow, [], [

@@ -46,6 +46,76 @@ function restoreHooks(target, saved) {
   }
 }
 
+export const BAGHDAD_COORDS = Object.freeze({ lat: 33.3152, lng: 44.3661 });
+export const BAGHDAD_TZ = "Asia/Baghdad";
+export const BAGHDAD_LOCATION = Object.freeze({
+  lat: BAGHDAD_COORDS.lat,
+  lng: BAGHDAD_COORDS.lng,
+  cityAr: "بغداد",
+  countryAr: "العراق",
+  tz: BAGHDAD_TZ,
+  source: "manual"
+});
+
+export function withWorshipEnv(options = {}, fn) {
+  const {
+    coords,
+    location,
+    cityTimeZone,
+    calcSettings,
+    data,
+    dataById,
+    dailyItems,
+    hijriDayBuckets,
+    calendarSchedule,
+    state,
+    stateOverrides,
+    cleanup,
+    ...rest
+  } = options;
+
+  const worshipState = {
+    coords: { ...(coords || BAGHDAD_COORDS) },
+    location: { ...(location || BAGHDAD_LOCATION) },
+    cityTimeZone: cityTimeZone ?? BAGHDAD_TZ
+  };
+
+  if (calcSettings !== undefined) worshipState.calcSettings = calcSettings;
+  if (data !== undefined) worshipState.data = data;
+  if (dataById !== undefined) {
+    worshipState.dataById = dataById;
+  } else if (Array.isArray(data)) {
+    worshipState.dataById = new Map(data.map(item => [item.id, item]));
+  }
+  if (dailyItems !== undefined) worshipState.dailyItems = dailyItems;
+  if (hijriDayBuckets !== undefined) worshipState.hijriDayBuckets = hijriDayBuckets;
+  if (calendarSchedule !== undefined) worshipState.calendarSchedule = calendarSchedule;
+  if (state && typeof state === "object" && !Array.isArray(state)) {
+    Object.assign(worshipState, state);
+  }
+  if (stateOverrides && typeof stateOverrides === "object") {
+    Object.assign(worshipState, stateOverrides);
+  }
+
+  const coreHooksObj = rest.coreHooksTarget || defaultCoreHooks;
+  return withMockEnv(
+    {
+      ...rest,
+      state: worshipState,
+      cleanup() {
+        try {
+          if (typeof cleanup === "function") {
+            cleanup();
+          }
+        } finally {
+          coreHooksObj.invalidateWorshipCache?.();
+        }
+      }
+    },
+    fn
+  );
+}
+
 export function withMockEnv(config = {}, fn) {
   const savedGlobals = new Map();
 

@@ -1,6 +1,6 @@
 import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
+import { withMockEnv, withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mock-env.mjs";
 import { installMockNotification } from "./lib/mock-notifications.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
@@ -33,9 +33,6 @@ import {
   clearMonthlyTimetableCache
 } from "../../assets/js/imsakiyah-modal.js";
 
-const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
-const BAGHDAD_TZ = "Asia/Baghdad";
-
 export async function validateDevotionalTimingAccuracy(datasets) {
   const { errors, assert } = createAssert();
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
@@ -50,7 +47,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     const rafQueue = [];
     const scheduleCalls = [];
     const swMessages = [];
-    await withMockEnv(
+    await withWorshipEnv(
       {
         globals: {
           document: doc,
@@ -65,14 +62,12 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           requestAnimationFrame: cb => { rafQueue.push(cb); return rafQueue.length; },
           cancelAnimationFrame: () => {}
         },
-        state: {
-          coords: { ...BAGHDAD_COORDS },
-          cityTimeZone: BAGHDAD_TZ,
-          calcSettings: { ...DEFAULT_CALC_SETTINGS },
-          data: full,
-          dataById: byId,
-          dailyItems,
-          hijriDayBuckets: buckets,
+        calcSettings: { ...DEFAULT_CALC_SETTINGS },
+        data: full,
+        dataById: byId,
+        dailyItems,
+        hijriDayBuckets: buckets,
+        stateOverrides: {
           hijri: { year: 1448, month: 2, day: 6 },
           activeTab: "times"
         },
@@ -81,9 +76,6 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           syncScheduleToServiceWorker: (now, stations, force) => { swMessages.push({ type: "SYNC_DIRECT", count: stations.length, force }); return {}; },
           syncAlertPrefsUI: () => {},
           renderWorshipTimes: () => {}
-        },
-        cleanup() {
-          invalidateWorshipCache();
         }
       },
       async () => {
@@ -105,20 +97,15 @@ export async function validateDevotionalTimingAccuracy(datasets) {
   }
 
   // 2. invalidateWorshipCache clears state.stations so tracker/alerts never reuse stale stations
-  withMockEnv(
+  withWorshipEnv(
     {
-      state: {
-        coords: { ...BAGHDAD_COORDS },
-        cityTimeZone: BAGHDAD_TZ,
-        calcSettings: { ...DEFAULT_CALC_SETTINGS },
-        data: full,
-        dataById: byId,
-        dailyItems,
-        hijriDayBuckets: buckets,
+      calcSettings: { ...DEFAULT_CALC_SETTINGS },
+      data: full,
+      dataById: byId,
+      dailyItems,
+      hijriDayBuckets: buckets,
+      stateOverrides: {
         hijri: { year: 1448, month: 2, day: 6 }
-      },
-      cleanup() {
-        invalidateWorshipCache();
       }
     },
     () => {
@@ -137,7 +124,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     const rafQueue = [];
     let cacheCleared = 0;
     let modalRefreshed = 0;
-    withMockEnv(
+    withWorshipEnv(
       {
         globals: {
           document: doc,
@@ -147,10 +134,8 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           setTimeout: () => 0,
           clearTimeout: () => {}
         },
-        state: {
-          coords: { ...BAGHDAD_COORDS },
-          cityTimeZone: BAGHDAD_TZ,
-          calcSettings: { ...DEFAULT_CALC_SETTINGS },
+        calcSettings: { ...DEFAULT_CALC_SETTINGS },
+        stateOverrides: {
           hijriOffset: 0,
           hijri: { year: 1447, month: 9, day: 10 },
           activeTab: "times",
@@ -165,7 +150,6 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         },
         cleanup() {
           clearMonthlyTimetableCache();
-          invalidateWorshipCache();
         }
       },
       () => {
@@ -192,24 +176,19 @@ export async function validateDevotionalTimingAccuracy(datasets) {
   }
 
   // 4, 6, 7. Ramadan Sahar last-third parenting, default Asr/Isha window attachment, and item 461 non-leak into eve_deeds
-  withMockEnv(
+  withWorshipEnv(
     {
-      state: {
-        coords: { ...BAGHDAD_COORDS },
-        cityTimeZone: BAGHDAD_TZ,
-        calcSettings: { ...DEFAULT_CALC_SETTINGS },
-        data: full,
-        dataById: byId,
-        dailyItems,
-        hijriDayBuckets: buckets,
+      calcSettings: { ...DEFAULT_CALC_SETTINGS },
+      data: full,
+      dataById: byId,
+      dailyItems,
+      hijriDayBuckets: buckets,
+      stateOverrides: {
         showShuruq: false,
         showAsrFadila: false,
         showIshaOpt: false
       },
-      stateKeys: ["hijri"],
-      cleanup() {
-        invalidateWorshipCache();
-      }
+      stateKeys: ["hijri"]
     },
     () => {
       // Fix 4: Ramadan Sahar practices (140, 141, 142, 144, 145) stay parented to 'sahar' during entire last third
@@ -512,24 +491,18 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     const swMessages = [];
     const { doc } = createMockDocument({ page: "times", elements: ["snack", "snackMsg", "a11yStatus"] });
     const ls = createMockStorage();
-    await withMockEnv(
+    await withWorshipEnv(
       {
         globalKeys: ["document", "window", "localStorage", "Notification", "navigator", "setTimeout", "clearTimeout"],
-        state: {
-          coords: { ...BAGHDAD_COORDS },
-          location: { lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" },
-          cityTimeZone: BAGHDAD_TZ,
-          calcSettings: { ...DEFAULT_CALC_SETTINGS },
+        calcSettings: { ...DEFAULT_CALC_SETTINGS },
+        data: full,
+        dataById: byId,
+        dailyItems,
+        hijriDayBuckets: buckets,
+        stateOverrides: {
           alertPrefs: { enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, preAlertMinutes: 0 },
           hijri: { year: 1447, month: 9, day: 11 },
-          hijriOffset: 0,
-          data: full,
-          dataById: byId,
-          dailyItems,
-          hijriDayBuckets: buckets
-        },
-        cleanup() {
-          invalidateWorshipCache();
+          hijriOffset: 0
         }
       },
       async () => {
@@ -697,7 +670,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       guide: { steps: ["اقرأ الدعاء"] }
     };
 
-    await withMockEnv(
+    await withWorshipEnv(
       {
         globals: {
           document: doc,
@@ -709,11 +682,9 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           setTimeout: () => 0,
           clearTimeout: () => {}
         },
-        state: {
+        calcSettings: { ...DEFAULT_CALC_SETTINGS },
+        stateOverrides: {
           activeTab: "aml",
-          coords: { ...BAGHDAD_COORDS },
-          cityTimeZone: BAGHDAD_TZ,
-          calcSettings: { ...DEFAULT_CALC_SETTINGS },
           hijriOffset: 0,
           hijri: { year: 1447, month: 10, day: 1 },
           viewHijri: { year: 1447, month: 10, day: 1 },
@@ -739,7 +710,6 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         },
         cleanup() {
           state.activeReader = null;
-          invalidateWorshipCache();
           try { dismissToast(); } catch {}
         }
       },

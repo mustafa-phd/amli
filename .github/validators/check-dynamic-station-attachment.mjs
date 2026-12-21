@@ -1,5 +1,5 @@
 import { runCli, readJson } from "./lib/load-data.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
+import { withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mock-env.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
@@ -12,9 +12,6 @@ import {
   buildWorshipStations,
   worshipCache
 } from "../../assets/js/worship-engine.js";
-
-const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
-const BAGHDAD_TZ = "Asia/Baghdad";
 
 const POST_PRAYER_IDS = [413, 436, 437, 438, 131, 132, 133];
 const DAILY_POST_PRAYER_IDS = [413, 436, 437, 438];
@@ -143,23 +140,18 @@ export function validateDynamicStationAttachment(datasets) {
   }
 
   // Save and restore global state around buildWorshipStations calls
-  withMockEnv(
+  withWorshipEnv(
     {
-      state: {
-        coords: { ...BAGHDAD_COORDS },
-        cityTimeZone: BAGHDAD_TZ,
-        data: full,
-        dataById: byId,
-        dailyItems: full.filter(it => it.execution_window && it.execution_window.recurrence === "daily"),
-        hijriDayBuckets: buckets,
+      data: full,
+      dataById: byId,
+      dailyItems: full.filter(it => it.execution_window && it.execution_window.recurrence === "daily"),
+      hijriDayBuckets: buckets,
+      stateOverrides: {
         showShuruq: false,
         showAsrFadila: false,
         showIshaOpt: false
       },
-      stateKeys: ["hijri"],
-      cleanup() {
-        worshipCache.key = "";
-      }
+      stateKeys: ["hijri"]
     },
     () => {
 

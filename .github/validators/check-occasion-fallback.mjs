@@ -1,5 +1,5 @@
 import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
+import { withWorshipEnv } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { state } from "../../assets/js/state.js";
 import {
@@ -7,9 +7,6 @@ import {
   buildWorshipStations,
   worshipCache
 } from "../../assets/js/worship-engine.js";
-
-const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
-const BAGHDAD_TZ = "Asia/Baghdad";
 
 function collectMafatihIds(stations, anytimeDeeds) {
   const ids = new Set();
@@ -35,21 +32,15 @@ export function validateOccasionFallback(datasets) {
   const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
   const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
 
-  withMockEnv(
+  withWorshipEnv(
     {
-      state: {
-        coords: { ...BAGHDAD_COORDS },
-        location: { ...BAGHDAD_COORDS, cityAr: "بغداد", countryAr: "العراق", tz: BAGHDAD_TZ, source: "manual" },
-        calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
-        data: full,
-        dataById: new Map(full.map(item => [item.id, item])),
-        dailyItems: [],
+      calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
+      data: full,
+      dailyItems: [],
+      stateOverrides: {
         previewDate: null
       },
-      stateKeys: ["hijriDayBuckets", "calendarSchedule", "hijri"],
-      cleanup() {
-        worshipCache.key = "";
-      }
+      stateKeys: ["hijriDayBuckets", "calendarSchedule", "hijri"]
     },
     () => {
 

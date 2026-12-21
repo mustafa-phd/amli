@@ -111,6 +111,19 @@ export function readText(relPath) {
   return readFileSync(repoPath(relPath), "utf8");
 }
 
+export function parseSwCacheInfo(swSrc) {
+  if (typeof swSrc !== "string") return null;
+  const match = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"](amli-v(\d+))['"]/);
+  if (!match) return null;
+  const name = match[1];
+  const version = Number(match[2]);
+  return { name, version, expectedQuery: `?v=${version}` };
+}
+
+export function readSwCacheInfo() {
+  return parseSwCacheInfo(readText("sw.js"));
+}
+
 export function readJson(relPath) {
   const abs = repoPath(relPath);
   if (!existsSync(abs)) {
