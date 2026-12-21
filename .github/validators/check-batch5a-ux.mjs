@@ -75,11 +75,13 @@ export async function validateBatch5aUx() {
     "times.css must style .imsakiyah-scroll-shell scroll fade, .imsakiyah-scroll-hint, and single-line action buttons"
   );
 
-  // 4. Single outer focus ring on .sbar
+  // 4. Single outer focus ring and native WebKit search cancel suppression on .sbar
   assert(
     baseCss.includes(".sbar input:focus-visible{outline:none;box-shadow:none}") &&
-    /forced-colors:active[\s\S]*?\.sbar input:focus-visible\{outline:none/.test(baseCss),
-    "base.css must suppress inner .sbar input:focus-visible outline in standard and forced-colors modes"
+    /forced-colors:active[\s\S]*?\.sbar input:focus-visible\{outline:none/.test(baseCss) &&
+    baseCss.includes(".sbar input::-webkit-search-cancel-button") &&
+    /\.sbar input::-webkit-search-cancel-button[^{]*\{[^}]*-webkit-appearance:none;appearance:none/.test(baseCss),
+    "base.css must suppress inner .sbar input:focus-visible outline in standard/forced-colors modes and hide native ::-webkit-search-cancel-button"
   );
 
   // 5. M3 switches & styled selects in #settingsAlertsCard
@@ -104,16 +106,22 @@ export async function validateBatch5aUx() {
     timesCss.includes(".w-drawer-toolbar") &&
     timesCss.includes(".w-drawer-search") &&
     timesCss.includes(".w-drawer-filter-chip") &&
-    timesCss.includes(".w-drawer-item.is-done"),
-    "times.css must bound .w-drawer-list height and style accordion search toolbar, remaining chip, and .is-done state"
+    timesCss.includes(".w-drawer-item.is-done") &&
+    /\.w-drawer-group-title\{[^}]*grid-column:1 \/ -1/.test(timesCss) &&
+    /\.shelf-empty\{[^}]*grid-column:1 \/ -1/.test(timesCss) &&
+    timesCss.includes(":where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}"),
+    "times.css must bound .w-drawer-list height, style accordion search toolbar, span .w-drawer-group-title and .shelf-empty across full grid, and apply HC dashed outline to both empty states"
   );
   assert(
     timesJs.includes("w-drawer-search") &&
     timesJs.includes("w-drawer-filter-chip") &&
+    timesJs.includes("function syncDeedFilterToolbar(") &&
+    !timesJs.includes("function syncShelfToolbar(") &&
+    (timesJs.match(/w-drawer-reset-btn/g) || []).length >= 2 &&
     timesJs.includes('ic("check_circle-fill"') &&
     timesJs.includes("refreshWorshipProgressUI") &&
     !timesJs.includes("card-check-btn"),
-    "times.js must implement bounded searchable inline accordion with read-only completion state and live refreshWorshipProgressUI sync without .card-check-btn"
+    "times.js must share syncDeedFilterToolbar across drawers and anytime shelf, render reset buttons in both empty states, and keep read-only completion state without .card-check-btn"
   );
 
   // 7. Weekly fasting & Imsakiyah visual cues
