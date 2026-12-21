@@ -1635,7 +1635,7 @@ function openBackupModal(triggerEl = null, options = {}) {
           </div>
         </div>
 
-        <div class="backup-error-box" id="backupExportError" role="alert" hidden></div>
+        <div class="inline-error-box" id="backupExportError" role="alert" hidden></div>
       </div>
 
       <div class="backup-panel" id="backupPanelImport" role="tabpanel" aria-labelledby="backupTabImport" ${initialTab === "import" ? "" : "hidden"}>
@@ -1659,7 +1659,7 @@ function openBackupModal(triggerEl = null, options = {}) {
           <div class="backup-btn-row">
             <button type="button" class="btn btn-primary sl" id="backupPreviewImportBtn">معاينة النسخة الاحتياطية</button>
           </div>
-          <div class="backup-error-box" id="backupImportError" role="alert" hidden></div>
+          <div class="inline-error-box" id="backupImportError" role="alert" hidden></div>
         </div>
 
         <div class="backup-preview-box" id="backupImportPreview" hidden>

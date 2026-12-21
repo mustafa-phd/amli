@@ -143,9 +143,22 @@ export async function validateLibrarySearchPicker() {
     "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionNameModal and openCollectionDeedPickerModal"
   );
 
-  // 44px touch targets & overflow guard in library.css
-  assert(/\.lib-search-input\{[^}]*min-height:44px/.test(libraryCss), ".lib-search-input must enforce 44px minimum touch target");
-  assert(/\.lib-search-clear\{[^}]*min-width:44px[^}]*min-height:44px/.test(libraryCss), ".lib-search-clear must enforce 44px minimum touch target");
+  // 44px touch targets & shared .sbar reuse in base.css / library.css
+  const baseCss = readText("assets/css/base.css");
+  assert(
+    /<div class="sbar lib-sbar"[^>]*role="search"/.test(libraryHtml),
+    "library.html must reuse shared .sbar (.sbar.lib-sbar) for the main search bar"
+  );
+  assert(
+    /<div class="sbar lib-picker-search-wrap"[^>]*role="search"/.test(libraryJs),
+    "assets/js/pages/library.js must reuse shared .sbar (.sbar.lib-picker-search-wrap) for the picker search bar"
+  );
+  assert(
+    !/\.lib-search-/.test(libraryCss),
+    "assets/css/library.css must not duplicate .lib-search-* rules"
+  );
+  assert(/\.sbar input\{[^}]*min-height:44px/.test(baseCss), "assets/css/base.css .sbar input must enforce 44px minimum touch target");
+  assert(/\.icon-btn\{[^}]*width:44px[^}]*height:44px/.test(baseCss), "assets/css/base.css .icon-btn must enforce 44px minimum touch target");
   assert(/\.lib-picker-item\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-item must enforce 44px minimum touch target");
   assert(/\.lib-picker-more-btn\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-more-btn must enforce 44px minimum touch target");
   assert(

@@ -474,11 +474,11 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
   dlgBody.innerHTML = `
     <div class="lib-picker-wrap">
-      <div class="lib-search-wrap lib-picker-search-wrap" role="search" aria-label="البحث في جميع أعمال مفاتيح الجنان">
+      <div class="sbar lib-picker-search-wrap" role="search" aria-label="البحث في جميع أعمال مفاتيح الجنان">
         <label class="sr-only" for="libPickerSearchInput">ابحث في جميع أعمال مفاتيح الجنان</label>
-        <svg class="ms s18 lib-search-icon" aria-hidden="true"><use href="#ic-search"/></svg>
-        <input type="search" id="libPickerSearchInput" class="lib-search-input" placeholder="ابحث في جميع الأعمال (مثال: دعاء كميل)..." autocomplete="off" dir="rtl" value="${escapeHtml(cleanInitial)}" aria-label="ابحث في جميع أعمال مفاتيح الجنان">
-        <button type="button" class="icon-btn sl lib-search-clear" id="libPickerSearchClearBtn" aria-label="مسح البحث" title="مسح البحث" ${cleanInitial.trim() ? "" : "hidden"}>${ic("close", "s18")}</button>
+        <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+        <input type="search" id="libPickerSearchInput" placeholder="ابحث في جميع الأعمال (مثال: دعاء كميل)..." autocomplete="off" dir="rtl" value="${escapeHtml(cleanInitial)}" aria-label="ابحث في جميع أعمال مفاتيح الجنان">
+        <button type="button" class="icon-btn sl" id="libPickerSearchClearBtn" aria-label="مسح البحث" title="مسح البحث" ${cleanInitial.trim() ? "" : "hidden"}>${ic("close", "s18")}</button>
       </div>
       <div class="lib-picker-meta">
         <span>اختر الأعمال لإضافتها أو إزالتها مباشرةً</span>
@@ -600,7 +600,7 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
       <label class="lib-col-dlg-label" for="libColNameInput">${labelText}</label>
       <input class="col-new-input" id="libColNameInput" type="text" maxlength="40" autocomplete="off" ${inputExtra} required>
       <p class="lib-col-dlg-hint">الحد الأقصى 40 حرفاً.</p>
-      <div class="lib-col-dlg-error" id="libColFormError" role="alert" hidden></div>
+      <div class="inline-error-box" id="libColFormError" role="alert" hidden></div>
       <div class="lib-col-dlg-actions">
         <button type="button" class="btn outlined sl" id="libColCancelBtn">إلغاء</button>
         <button type="submit" class="btn sl" id="libColSubmitBtn">${ic(submitIcon, "s16")}<span>${submitLabel}</span></button>

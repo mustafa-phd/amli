@@ -46,9 +46,7 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 .aml-empty-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:4px}
 
 /* Floating Tasbih FAB (Left in RTL) & Back-to-Top (Right in RTL) */
-.reader-tasbih-fab{position:fixed;bottom:max(20px,env(safe-area-inset-bottom,20px));inset-inline-end:16px;inset-inline-start:auto;z-index:26;display:inline-flex;align-items:center;justify-content:center;gap:0;width:48px;height:48px;padding:0;border-radius:50%;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,transparent));box-shadow:var(--e3);font:700 0.75rem/1.5 var(--f);--sl:var(--c-on-primary-container);transition:transform .2s var(--m-spring),box-shadow .2s var(--m-emph)}
-.reader-tasbih-fab:active{transform:scale(.95)}
-.reader-tasbih-fab-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0}
+.reader-tasbih-fab{bottom:max(20px,env(safe-area-inset-bottom,20px));inset-inline-end:16px;inset-inline-start:auto;z-index:26}
 /* Deed-required Tasbih Launcher Bar */
 .reader-tasbih-launch-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,var(--c-outline-variant)))}
 .reader-tasbih-launch-btn{min-height:44px;padding:0 14px;font:600 0.75rem/1.4 var(--f);white-space:nowrap}
@@ -57,10 +55,8 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
   body[data-page="aml"]{padding-inline-start:0}
   .reader-header{padding:8px 24px;gap:12px}
   .reader-toolbar{gap:6px}
-  .reader-tasbih-fab{width:auto;min-width:56px;padding:0 16px;gap:6px;border-radius:16px}
-  .reader-tasbih-fab-label{position:static;width:auto;height:auto;margin:0;overflow:visible;clip-path:none}
 }
-@media (prefers-reduced-motion:reduce){.reader-sources-chev,.reader-tasbih-fab{transition:none}}
+@media (prefers-reduced-motion:reduce){.reader-sources-chev{transition:none}}
 
 .reader-scroll-top{position:fixed;bottom:max(20px,env(safe-area-inset-bottom,20px));inset-inline-start:16px;inset-inline-end:auto;z-index:25;width:44px;height:44px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,transparent));box-shadow:var(--e2);--sl:var(--c-on-primary-container)}
 
@@ -91,7 +87,6 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 
 /* Zero-Shift High-Contrast Boundaries (Deed Reader & Sheets) */
 html[data-contrast="high"] :where(.reader-resume-chip,.reader-complete-btn,.reader-sources-accordion,.reader-tasbih-launch-bar):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
-html[data-contrast="high"] .reader-tasbih-fab:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] .reader-scroll-top:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e2)}
 html[data-contrast="high"] .reader-sheet:not(:focus-visible){box-shadow:inset 0 0 0 2px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] .reader-sheet-head{box-shadow:inset 0 -1px 0 var(--hc-border-c)}

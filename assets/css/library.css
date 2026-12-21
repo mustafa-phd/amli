@@ -14,27 +14,17 @@
 .lib-col-manage{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:12px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
 .lib-col-manage-name{font:700 0.8125rem/1.538 var(--f);color:var(--c-on-surface);min-width:0;overflow-wrap:anywhere}
 .lib-col-manage-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.lib-search-wrap{position:relative;display:flex;align-items:center;min-height:44px;margin-bottom:12px;min-width:0;border-radius:12px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low)}
-.lib-search-wrap:has(.lib-search-input:focus-visible){border-color:var(--c-control-focus);outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);box-shadow:0 0 0 var(--focus-ring-offset) var(--focus-ring-inner)}
-@media (forced-colors:active){
-  .lib-search-wrap:has(.lib-search-input:focus-visible){outline:var(--focus-ring-width) solid Highlight;outline-offset:var(--focus-ring-offset);box-shadow:none}
-}
-.lib-search-icon{position:absolute;inset-inline-start:12px;color:var(--c-on-surface-variant);pointer-events:none}
-.lib-search-input{flex:1;min-width:0;width:100%;min-height:44px;padding-block:8px;padding-inline:38px 44px;border-radius:12px;border:0;background:transparent;color:var(--c-on-surface);font:500 0.8125rem/1.5 var(--f);outline:none}
-.lib-search-input::-webkit-search-cancel-button{appearance:none}
-.lib-search-input:focus-visible{outline:none;box-shadow:none}
-.lib-search-clear{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);min-width:44px;min-height:44px}
+.lib-sbar{margin:0 0 12px}
 .lib-col-dlg-form{display:flex;flex-direction:column;gap:10px}
 .lib-col-dlg-label{font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface)}
 .lib-col-dlg-hint{font:500 0.7188rem/1.522 var(--f);color:var(--c-on-surface-variant)}
 .lib-col-dlg-confirm{font:600 0.8125rem/1.6 var(--f);color:var(--c-on-surface)}
-.lib-col-dlg-error{padding:8px 12px;border-radius:10px;background:var(--c-error-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-error));color:var(--c-on-error-container);font:600 0.7188rem/1.478 var(--f)}
 .lib-col-dlg-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px}
 .dlg-body:has(> .lib-picker-wrap){padding-bottom:0}
 .dlg-body>.lib-picker-wrap{flex:1 1 auto;min-height:0}
 .lib-picker-wrap{display:flex;flex-direction:column;gap:10px;min-width:0}
 .lib-picker-wrap>.lib-picker-search-wrap,.lib-picker-wrap>.lib-picker-meta,.lib-picker-wrap>.lib-picker-footer,.lib-picker-wrap>.lib-picker-actions{flex-shrink:0}
-.lib-picker-search-wrap{margin-bottom:0}
+.lib-picker-search-wrap{margin:0}
 .lib-picker-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;font:600 0.7188rem/1.45 var(--f);color:var(--c-on-surface-variant)}
 .lib-picker-selected-pill{display:inline-flex;align-items:center;justify-content:center;padding:2px 9px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 0.6875rem/1.35 var(--f);font-variant-numeric:tabular-nums}
 .lib-picker-list{flex:1 1 auto;min-height:112px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overscroll-behavior:contain;padding:4px;min-width:0}
@@ -63,5 +53,5 @@
 .lib-grouped-grid .lib-card-actions{padding-block:6px;padding-inline:4px 10px;align-self:center}
 .lib-grouped-grid .card-remove-btn{position:relative;width:32px;height:32px}
 .lib-grouped-grid .card-remove-btn::after{content:"";position:absolute;inset:-6px;border-radius:50%}
-html[data-contrast="high"] :where(.lib-col-manage,.lib-search-wrap,.lib-col-dlg-error,.lib-picker-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.lib-col-manage,.lib-picker-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .lib-picker-empty{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
