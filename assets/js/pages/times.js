@@ -1120,11 +1120,17 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
     return;
   }
 
-  // بطاقات الصلوات (الواجبة والمستحبة): الأعمال في أقسام قبل الصلاة / أثناء الصلاة / بعد الصلاة
-  const usePhases = WorshipSchedule.isPrayerPhaseStation(stationId);
-  if (usePhases) {
-    const phaseRank = { before: 0, during: 1, after: 2 };
-    visibleDeeds.sort((a, b) => phaseRank[WorshipSchedule.getDeedPrayerPhase(a)] - phaseRank[WorshipSchedule.getDeedPrayerPhase(b)]);
+  // بطاقات الصلوات (الواجبة والمستحبة): الأعمال في أقسام قبل الصلاة / أثناء الصلاة / بعد الصلاة / أعمال هذا الوقت
+  const isPhaseStation = WorshipSchedule.isPrayerPhaseStation(stationId);
+  let usePhases = isPhaseStation;
+  if (isPhaseStation) {
+    const phases = new Set(visibleDeeds.map(d => WorshipSchedule.getDeedPrayerPhase(d)));
+    if (phases.size === 1 && phases.has("general")) {
+      usePhases = false;
+    } else {
+      const phaseRank = { before: 0, during: 1, after: 2, general: 3 };
+      visibleDeeds.sort((a, b) => (phaseRank[WorshipSchedule.getDeedPrayerPhase(a)] ?? 3) - (phaseRank[WorshipSchedule.getDeedPrayerPhase(b)] ?? 3));
+    }
   }
   let lastPhase = null;
   const frag = document.createDocumentFragment();

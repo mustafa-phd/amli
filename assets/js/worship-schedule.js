@@ -1255,16 +1255,17 @@ function endBeforeNextPrayer(endTime, startTime) {
   return earlier.getTime() > startTime.getTime() ? earlier : endTime;
 }
 
-// أقسام الأعمال داخل بطاقات الصلوات (الواجبة والمستحبة): قبل الصلاة، أثناء الصلاة، بعد الصلاة
+// أقسام الأعمال داخل بطاقات الصلوات (الواجبة والمستحبة): قبل الصلاة، أثناء الصلاة، بعد الصلاة، وأعمال هذا الوقت
 const PRAYER_PHASE_STATION_IDS = new Set([
   "subh", "dhuhr", "asr", "maghrib", "isha",
-  "nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira", "layl", "shuruq"
+  "nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira", "layl"
 ]);
 
 const PRAYER_PHASES = Object.freeze([
   Object.freeze({ key: "before", label: "قبل الصلاة" }),
   Object.freeze({ key: "during", label: "أثناء الصلاة" }),
-  Object.freeze({ key: "after", label: "بعد الصلاة" })
+  Object.freeze({ key: "after", label: "بعد الصلاة" }),
+  Object.freeze({ key: "general", label: "أعمال هذا الوقت" })
 ]);
 
 function isPrayerPhaseStation(stationId) {
@@ -1278,7 +1279,7 @@ function getDeedPrayerPhase(deed) {
   if (pos === "before" || pos === "during" || pos === "after") return pos;
   const title = raw && typeof raw.title === "string" ? raw.title : (deed && typeof deed.name === "string" ? deed.name : "");
   if (/في (سجدة|سجود|ركوع|قنوت)|أثناء/.test(title) && !title.includes("سجدة الشكر")) return "during";
-  return "after";
+  return "general";
 }
 
 const DEFAULT_TIMER_FILTERS = Object.freeze({
