@@ -65,7 +65,3 @@
 .lib-grouped-grid .card-remove-btn::after{content:"";position:absolute;inset:-6px;border-radius:50%}
 html[data-contrast="high"] :where(.lib-col-manage,.lib-search-wrap,.lib-col-dlg-error,.lib-picker-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .lib-picker-empty{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
-@media (prefers-contrast:more){
-  html:not([data-contrast="normal"]) :where(.lib-col-manage,.lib-search-wrap,.lib-col-dlg-error,.lib-picker-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
-  html:not([data-contrast="normal"]) .lib-picker-empty{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
-}

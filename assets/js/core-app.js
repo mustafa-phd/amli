@@ -129,8 +129,8 @@ function syncContrastBtn() {
   if (el) el.checked = isHighContrastActive();
 }
 function applyContrast(mode, persist = true) {
-  const explicit = mode === "high" || mode === "normal";
-  explicit ? document.documentElement.setAttribute("data-contrast", mode) : document.documentElement.removeAttribute("data-contrast");
+  const explicit = mode === "high" || mode === "normal", eff = explicit ? mode : contrastMQ?.matches ? "high" : "";
+  eff ? document.documentElement.setAttribute("data-contrast", eff) : document.documentElement.removeAttribute("data-contrast");
   if (persist) {
     explicit ? safeSetStorageItem(CONTRAST_KEY, mode) : safeRemoveStorageItem(CONTRAST_KEY);
     notifyBackupDataChanged();
@@ -141,16 +141,16 @@ if (typeof document !== "undefined" && typeof localStorage !== "undefined") {
   applyTheme(safeGetStorageItem(THEME_KEY) || "light", false);
   applyContrast(safeGetStorageItem(CONTRAST_KEY), false);
 }
-if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!safeGetStorageItem(CONTRAST_KEY)) syncContrastBtn(); });
+if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { if (!safeGetStorageItem(CONTRAST_KEY)) applyContrast(null, false); });
 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=9";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=9";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=9";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=9";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=9";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=10";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=10";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=10";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=10";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=10";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {

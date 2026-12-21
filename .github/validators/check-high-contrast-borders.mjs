@@ -3,13 +3,15 @@
  * Imsakiyah today row contrast, and Home standalone card header layout.
  *
  * Verifies:
- *  1. assets/css/base.css keeps --hc-border-w:1px (zero layout shift) in both
- *     html[data-contrast="high"] and @media (prefers-contrast:more).
+ *  1. assets/css/base.css keeps --hc-border-w:1px (zero layout shift) in
+ *     html[data-contrast="high"].
  *  2. Non-print, non-forced-colors CSS rules across all 12 stylesheets (including Search)
  *     do not hardcode `1px` borders or semi-transparent `color-mix(..., transparent)`
  *     borders without `--hc-border-w` / `--hc-border-c` tokenization.
- *  3. Each stylesheet defines zero-shift high-contrast inset box-shadow
- *     rules for both `html[data-contrast="high"]` and `@media (prefers-contrast:more)`.
+ *  3. Each stylesheet defines zero-shift high-contrast inset box-shadow rules under
+ *     `html[data-contrast="high"]` and contains zero duplicated `@media (prefers-contrast:more)` blocks,
+ *     while `assets/js/theme-boot.js` and `assets/js/core-app.js` resolve `(prefers-contrast: more)`
+ *     onto `data-contrast="high"`.
  *  4. assets/css/times.css uses solid `var(--c-primary-container)` for `.imsakiyah-table
  *     tbody tr.is-today` and renders `#worshipSections .two-col-grid[data-section-mode]`
  *     single-column with `.w-card-top { flex-wrap: nowrap }`.
@@ -64,9 +66,20 @@ export function validateHighContrastBorders() {
     /html\[data-contrast="high"\]\{[^}]*--hc-border-w:1px/.test(baseCss),
     "assets/css/base.css must keep --hc-border-w:1px under html[data-contrast=\"high\"] for zero layout shift"
   );
+
+  // 1b. Synchronous & runtime JS contrast resolution onto html[data-contrast="high"]
+  const themeBootJs = readText("assets/js/theme-boot.js");
+  const coreAppJs = readText("assets/js/core-app.js");
   assert(
-    /@media\s*\(prefers-contrast:more\)\s*\{\s*html:not\(\[data-contrast="normal"\]\)\{[^}]*--hc-border-w:1px/.test(baseCss),
-    "assets/css/base.css must keep --hc-border-w:1px under @media (prefers-contrast:more) for zero layout shift"
+    /matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/.test(themeBootJs) &&
+    /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/.test(themeBootJs),
+    "assets/js/theme-boot.js must resolve (prefers-contrast: more) onto data-contrast=\"high\" synchronously"
+  );
+  assert(
+    /matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/.test(coreAppJs) &&
+    /contrastMQ\?\.matches\s*\?\s*["']high["']/.test(coreAppJs) &&
+    /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/.test(coreAppJs),
+    "assets/js/core-app.js must resolve (prefers-contrast: more) onto data-contrast=\"high\" in applyContrast and contrastMQ change listener"
   );
 
   // 2. Scan all 12 CSS files (including Search) for hardcoded 1px or untokenized semi-transparent borders
@@ -80,8 +93,8 @@ export function validateHighContrastBorders() {
       `${rel} must define zero-shift html[data-contrast="high"] inset box-shadow boundaries`
     );
     assert(
-      css.includes("@media (prefers-contrast:more)"),
-      `${rel} must mirror zero-shift high-contrast boundaries under @media (prefers-contrast:more)`
+      !/@media\s*\(\s*prefers-contrast\s*:\s*more\s*\)/i.test(css),
+      `${rel} must not duplicate high-contrast rules inside @media (prefers-contrast:more); resolve via html[data-contrast="high"]`
     );
 
     for (const rule of rules) {

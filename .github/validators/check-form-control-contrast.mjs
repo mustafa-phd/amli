@@ -167,10 +167,6 @@ export function validateFormControlContrast() {
     /html\[data-contrast="high"\]\s+\.tracker-date-step-btn:disabled[\s\S]*\.qada-step-btn:disabled[\s\S]*opacity:1[\s\S]*outline:2px dashed var\(--c-on-surface-variant\)/.test(trackerCss),
     "assets/css/tracker.css must define high-contrast disabled overrides (opacity:1, 2px dashed outline) for .tracker-date-step-btn and .qada-step-btn"
   );
-  assert(
-    /@media\s*\(prefers-contrast:more\)[\s\S]*html:not\(\[data-contrast="normal"\]\)\s+\.tracker-date-step-btn:disabled[\s\S]*\.qada-step-btn:disabled[\s\S]*opacity:1/.test(trackerCss),
-    "assets/css/tracker.css must define @media (prefers-contrast:more) disabled overrides for .tracker-date-step-btn and .qada-step-btn"
-  );
 
   return {
     name: "form-control-contrast",

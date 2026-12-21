@@ -284,13 +284,6 @@ html[data-contrast="high"] :where(.worship-options-disclosure,.daily-untimed-she
 html[data-contrast="high"] .sticky-clock-card:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level2)}
 html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 html[data-contrast="high"] .imsakiyah-table thead th{box-shadow:inset 0 -1px 0 var(--hc-border-c)}
-@media (prefers-contrast:more){
-  html:not([data-contrast="normal"]) :where(.header-timetable-btn,.hero-qibla-btn,.loc-pill,.mini-clock,.worship-filter-icon-btn,.w-drawer-item,.anytime-shelf,.shelf-deed-btn,.times-date-step-btn,.imsakiyah-meta,.imsakiyah-fast-legend,.imsakiyah-mina-note,.imsakiyah-table-wrap):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
-  html:not([data-contrast="normal"]) :where(.worship-options-disclosure,.daily-untimed-shelf):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level1)}
-  html:not([data-contrast="normal"]) .sticky-clock-card:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level2)}
-  html:not([data-contrast="normal"]) :where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
-  html:not([data-contrast="normal"]) .imsakiyah-table thead th{box-shadow:inset 0 -1px 0 var(--hc-border-c)}
-}
 
 /* Print Layout for Monthly Imsakiyah Sheet */
 @media print{
