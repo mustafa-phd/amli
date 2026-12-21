@@ -580,11 +580,12 @@ function currentQiblaPosition() {
 function describeQiblaPosition(pos) {
   if (pos.kind === "gps") {
     const acc = Number(pos.accuracyM);
-    const accText = !Number.isFinite(acc) ? "" : acc < 1000 ? ` دقة ${Math.max(5, Math.round(acc / 5) * 5)} م` : ` دقة ${(acc / 1000).toFixed(1)} كم`;
-    return { text: `موقعك الحالي (GPS)${accText}`, cls: "is-live" };
+    const accText = !Number.isFinite(acc) ? "" : acc < 1000 ? ` · دقة ${Math.max(5, Math.round(acc / 5) * 5)} م` : ` · دقة ${(acc / 1000).toFixed(1)} كم`;
+    return { text: `GPS${accText}`, cls: "is-live" };
   }
   if (pos.kind === "approx") return { text: "موقع تقريبي — فعّل الموقع لدقة أعلى", cls: "is-warning" };
-  return { text: pos.name ? `الموقع: ${pos.name}` : "الموقع المحفوظ", cls: "" };
+  const cleanName = pos.name && pos.name !== "موقعك الحالي" ? pos.name : "";
+  return { text: cleanName ? `الموقع: ${cleanName}` : "الموقع المحفوظ", cls: "" };
 }
 
 function acquireGpsForQibla() {

@@ -146,11 +146,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=5";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=5";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=5";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=5";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=5";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=6";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=6";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=6";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=6";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=6";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1005,7 +1005,7 @@ function syncHijriRollover(now = new Date()) {
 
 function getLocationPillText(loc = state.location) {
   if (!loc || loc.source === "default") {
-    return `${loc?.cityAr || DEFAULT_LOCATION.cityAr} (افتراضي)`;
+    return loc?.cityAr || DEFAULT_LOCATION.cityAr;
   }
   if (loc.source === "ip") return `${loc.cityAr || "موقع تقريبي"} (تقريبي)`;
   return loc.cityAr || "موقع محفوظ";
@@ -1019,7 +1019,7 @@ const LOCATION_SOURCE_LABELS = Object.freeze({
   manual: "إحداثيات يدوية"
 });
 function getLocationSourceLabel(source) {
-  return LOCATION_SOURCE_LABELS[source] || "افتراضي";
+  return LOCATION_SOURCE_LABELS[source] || "تلقائي";
 }
 
 function formatApproxCoords(lat, lng) {
@@ -1098,7 +1098,6 @@ function syncLocationUI() {
   const refs = typeof coreHooks.getHeroRefs === "function" ? coreHooks.getHeroRefs() : null;
   if (refs && refs.locPill && refs.locPillText) {
     refs.locPillText.textContent = pillText;
-    refs.locPill.classList.toggle("is-default", loc.source === "default");
     const aria = buildAccessibleButtonLabel([pillText], `الموقع الحالي: ${fullLabel} — اضغط لتغيير الموقع`);
     refs.locPill.setAttribute("aria-label", aria);
     refs.locPill.title = aria;
