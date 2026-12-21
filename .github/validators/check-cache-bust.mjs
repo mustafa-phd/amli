@@ -1,6 +1,6 @@
 /**
  * Dedicated cache-bust lockstep validator.
- * Verifies that sw.js CACHE_NAME (mafatih-m3-vN) stays in lockstep with:
+ * Verifies that sw.js CACHE_NAME (amli-vN) stays in lockstep with:
  *  - Every ?v=N entry in sw.js CORE_ASSETS (the 4 versioned home-shell assets)
  *  - Every ?v=N tag in all 6 root HTML pages (index, calendar, library, tracker, settings, aml)
  *  - All 5 lazy/shared CSS href constants in assets/js/core-app.js
@@ -31,36 +31,36 @@ export function validateCacheBust() {
   const { errors, assert } = createAssert();
 
   const swSrc = readText("sw.js");
-  const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"]amli-v(\d+)['"]/);
   if (!cacheMatch) {
-    errors.push("sw.js missing valid CACHE_NAME declaration matching mafatih-m3-v<N>");
+    errors.push("sw.js missing valid CACHE_NAME declaration matching amli-v<N>");
     return { name: "cache-bust", ok: false, errors, summary: "missing CACHE_NAME" };
   }
   const cacheVer = Number(cacheMatch[1]);
   assert(Number.isInteger(cacheVer) && cacheVer > 0, `sw.js CACHE_NAME version must be a positive integer (got ${cacheMatch[1]})`);
   const expectedQuery = `?v=${cacheVer}`;
 
-  const detailCacheMatch = swSrc.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]mafatih-details-v(\d+)['"]/);
+  const detailCacheMatch = swSrc.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]amli-details-v(\d+)['"]/);
   const detailCacheVer = detailCacheMatch ? Number(detailCacheMatch[1]) : 0;
   assert(
     Boolean(detailCacheMatch) && Number.isInteger(detailCacheVer) && detailCacheVer > 0,
-    `sw.js missing valid DETAIL_CACHE_NAME declaration matching mafatih-details-v<N> (got ${detailCacheMatch ? detailCacheMatch[1] : "none"})`
+    `sw.js missing valid DETAIL_CACHE_NAME declaration matching amli-details-v<N> (got ${detailCacheMatch ? detailCacheMatch[1] : "none"})`
   );
   const offlineDetailsJs = readText("assets/js/offline-details.js");
-  const offlineDetailMatch = offlineDetailsJs.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]mafatih-details-v(\d+)['"]/);
+  const offlineDetailMatch = offlineDetailsJs.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]amli-details-v(\d+)['"]/);
   assert(
     Boolean(offlineDetailMatch) && Number(offlineDetailMatch[1]) === detailCacheVer,
-    `assets/js/offline-details.js DETAIL_CACHE_NAME (mafatih-details-v${offlineDetailMatch ? offlineDetailMatch[1] : "none"}) must match sw.js (mafatih-details-v${detailCacheVer})`
+    `assets/js/offline-details.js DETAIL_CACHE_NAME (amli-details-v${offlineDetailMatch ? offlineDetailMatch[1] : "none"}) must match sw.js (amli-details-v${detailCacheVer})`
   );
   const stateJs = readText("assets/js/state.js");
-  const stateDetailMatch = stateJs.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]mafatih-details-v(\d+)['"]/);
+  const stateDetailMatch = stateJs.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]amli-details-v(\d+)['"]/);
   assert(
     Boolean(stateDetailMatch) && Number(stateDetailMatch[1]) === detailCacheVer,
-    `assets/js/state.js DETAIL_CACHE_NAME (mafatih-details-v${stateDetailMatch ? stateDetailMatch[1] : "none"}) must match sw.js (mafatih-details-v${detailCacheVer})`
+    `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailMatch ? stateDetailMatch[1] : "none"}) must match sw.js (amli-details-v${detailCacheVer})`
   );
   assert(
-    swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"),
-    "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'mafatih-static-v1'"
+    swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"),
+    "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"
   );
 
   // 1. Verify sw.js CORE_ASSETS ?v= tags and expected 17 versioned assets
@@ -148,7 +148,7 @@ export function validateCacheBust() {
     name: "cache-bust",
     ok: errors.length === 0,
     errors,
-    summary: `mafatih-m3-v${cacheVer} lockstep verified across sw.js (${swVersionedCount} assets), ${HTML_PAGES.length} HTML pages (${htmlTagCount} tags), and core-app.js (${coreTagCount} tag) — ${totalTags} total ?v=${cacheVer} references; DETAIL_CACHE_NAME mafatih-details-v${detailCacheVer} synced`
+    summary: `amli-v${cacheVer} lockstep verified across sw.js (${swVersionedCount} assets), ${HTML_PAGES.length} HTML pages (${htmlTagCount} tags), and core-app.js (${coreTagCount} tag) — ${totalTags} total ?v=${cacheVer} references; DETAIL_CACHE_NAME amli-details-v${detailCacheVer} synced`
   };
 }
 

@@ -10,6 +10,15 @@ import {
 } from "../../assets/js/state.js";
 import { getCanonicalShelf, getItemTimeTag, TIME_TAG_DEFS } from "../../assets/js/search-helpers.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
+import {
+  TASBIH_PRESETS,
+  TASBIH_PRESET_ORDER,
+  TASBIH_PRESET_GROUPS,
+  TASBIH_GROUP_DEFS,
+  DEED_TASBIH_PRESETS,
+  getTasbihPresetGuide,
+  getContextualTasbihPresetIds
+} from "../../assets/js/tasbih-state.js";
 
 const BAGHDAD_COORDS = { lat: 33.3152, lng: 44.3661 };
 const BAGHDAD_TZ = "Asia/Baghdad";
@@ -75,6 +84,37 @@ export function validateFastingTaxonomy(datasets) {
   assert(normDefault.fastObligatory === true && normDefault.fastRecommended === false, "Default fasting filters: obligatory ON, recommended OFF");
   const toggled = WorshipSchedule.toggleTimerFilterState(normDefault, "fastRecommended");
   assert(toggled.fastRecommended === true, "toggleTimerFilterState must flip fastRecommended");
+
+  // 4b. المسبحة: «رب اغفر لي 75» منفصلة وبسيطة، وكل ما ليس تسبيحاً أو مركّباً له إشعار تعليمي ورابط لصفحة العمل
+  for (const gone of ["rabb_ighfir", "safar_dua10", "nisan70"]) {
+    assert(!Object.hasOwn(TASBIH_PRESETS, gone), `Tasbih preset "${gone}" must be removed (complex or not a tasbih)`);
+  }
+  const rabb = TASBIH_PRESETS.rabb_ighfir75;
+  assert(Boolean(rabb) && rabb.name === "رب اغفر لي 75" && rabb.stages.length === 1 && rabb.stages[0].target === 75, "rabb_ighfir75 must be a single-stage 75 counter");
+  assert(byId.get(703)?.type === "تسبيحات وتهليلات واستغفار" && byId.get(703)?.execution_window?.recurrence === "anytime", "Deed 703 (general istighfar page) must exist as an anytime dhikr");
+  assert(DEED_TASBIH_PRESETS[703]?.includes("rabb_ighfir75") && DEED_TASBIH_PRESETS[504]?.includes("rabb_ighfir75"), "Deeds 703 and 504 must link to rabb_ighfir75");
+  const groupKeys = new Set(TASBIH_GROUP_DEFS.map(g => g.key));
+  const orderSet = new Set(TASBIH_PRESET_ORDER);
+  assert(orderSet.size === TASBIH_PRESET_ORDER.length, "TASBIH_PRESET_ORDER must not repeat presets");
+  for (const pid of Object.keys(TASBIH_PRESETS)) {
+    if (pid === "custom") continue;
+    assert(orderSet.has(pid), `Preset ${pid} missing from TASBIH_PRESET_ORDER`);
+    assert(groupKeys.has(TASBIH_PRESET_GROUPS[pid]), `Preset ${pid} must belong to a defined group`);
+    if (TASBIH_PRESET_GROUPS[pid] !== "dhikr") {
+      const guide = getTasbihPresetGuide(pid);
+      assert(Boolean(guide) && typeof guide.note === "string" && guide.note.length >= 20, `Preset ${pid} (non-dhikr) needs an educational note`);
+      assert(Boolean(guide) && byId.has(guide.deedId) && (DEED_TASBIH_PRESETS[guide.deedId] || []).includes(pid), `Preset ${pid}: guide deed ${guide?.deedId} must exist and link back to the preset`);
+    }
+  }
+  for (const gid of Object.keys(TASBIH_PRESET_GROUPS)) assert(Object.hasOwn(TASBIH_PRESETS, gid), `Group map references unknown preset ${gid}`);
+  const ctx = (month, day, dow, phase) => ({ hijriDate: { year: 1448, month, day }, shiftedGreg: new Date(Date.UTC(2027, 4, 15)), islamicDow: dow, solarPhase: phase });
+  assert(getContextualTasbihPresetIds(buckets, ctx(12, 9, 5, "night"), 30).includes("arafah_eve_tasbihat1000"), "Night of Arafa must surface the Arafa-eve tasbih");
+  const arafaDay = getContextualTasbihPresetIds(buckets, ctx(12, 9, 5, "day"), 30);
+  assert(arafaDay.includes("arafah_tasbihat") && arafaDay.includes("dhulhijjah_tahlil10") && !arafaDay.includes("arafah_eve_tasbihat1000"), "Day of Arafa must surface the Arafa-day tasbih only");
+  assert(getContextualTasbihPresetIds(buckets, ctx(9, 10, 2, "day"), 30).includes("ramadan_tasbihat10"), "Ramadan days must surface the daily Ramadan tasbihat");
+  assert(getContextualTasbihPresetIds(buckets, ctx(9, 10, 2, "night"), 30).includes("ramadan_sahar"), "Ramadan nights must surface the sahar tasbihat");
+  assert(getContextualTasbihPresetIds(buckets, ctx(9, 23, 2, "night"), 30).includes("qadr1000"), "The 23rd night of Ramadan must surface the Qadr counter");
+  assert(getContextualTasbihPresetIds(buckets, ctx(4, 10, 2, "day"), 30).length === 0, "An ordinary day must not surface any contextual tasbih");
 
   const settings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
   withMockEnv(
@@ -174,6 +214,33 @@ export function validateFastingTaxonomy(datasets) {
       for (const id of OFF_TIMES_PAGE_IDS) {
         assert(!byDeed.has(id), `Deed ${id} must not appear on the times page`);
       }
+
+      // 8. نهايات المحطات: لكل محطة بداية ونهاية معروفتان، والظهر تنتهي قبل العصر والمغرب قبل العشاء (مع فضيلة العصر والعشاء وبدونها)
+      for (const [fad, ish] of [[false, false], [true, true]]) {
+        state.showAsrFadila = fad;
+        state.showIshaOpt = ish;
+        worshipCache.key = "";
+        const coreNow = buildWorshipStations(new Date("2026-12-16T09:00:00Z")).filter(s => s.isCore);
+        for (const s of coreNow) {
+          const ok = s.time instanceof Date && !Number.isNaN(s.time.getTime()) && s.endTime instanceof Date && !Number.isNaN(s.endTime.getTime()) && s.endTime.getTime() > s.time.getTime();
+          assert(ok, `Station ${s.id}: start and end must be valid dates with the end after the start (asrFadila=${fad})`);
+        }
+        const st = id => coreNow.find(s => s.id === id);
+        assert(st("dhuhr") && st("asr") && st("dhuhr").endTime.getTime() < st("asr").endTime.getTime(), `Dhuhr must end before Asr (asrFadila=${fad})`);
+        assert(st("maghrib") && st("isha") && st("maghrib").endTime.getTime() < st("isha").endTime.getTime(), `Maghrib must end before Isha (ishaOpt=${ish})`);
+        if (!fad) assert(st("dhuhr").time.getTime() === st("asr").time.getTime(), "Without the Asr virtue option Dhuhr and Asr start together");
+      }
+      state.showAsrFadila = false;
+      state.showIshaOpt = false;
+      worshipCache.key = "";
+
+      // 9. أقسام الأعمال داخل الصلوات: قبل / أثناء / بعد
+      assert(WorshipSchedule.isPrayerPhaseStation("subh") && WorshipSchedule.isPrayerPhaseStation("nafila_dhuhr") && WorshipSchedule.isPrayerPhaseStation("layl"), "Obligatory and recommended prayer stations must use before/during/after sections");
+      assert(!WorshipSchedule.isPrayerPhaseStation("morning_deeds") && !WorshipSchedule.isPrayerPhaseStation("eve_deeds") && !WorshipSchedule.isPrayerPhaseStation("iftar"), "Non-prayer stations must not use prayer sections");
+      const phaseOf = id => WorshipSchedule.getDeedPrayerPhase(byId.get(id));
+      for (const id of [408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [413, 436, 3, 8]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
     }
   );
 

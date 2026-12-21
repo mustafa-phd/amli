@@ -40,12 +40,12 @@ const REQUIRED_CACHE_CONTROL_RULES = [
   ["/aml", "public, max-age=0, must-revalidate"],
   ["/sw.js", "public, max-age=0, must-revalidate"],
   ["/manifest.json", "public, max-age=0, must-revalidate"],
-  ["/assets/css/*", "public, max-age=31536000, immutable"],
-  ["/assets/js/*", "public, max-age=86400, stale-while-revalidate=604800"],
+  // v2: الشيفرة والأنماط والبيانات تُعاد مراجعتها دائماً (ETag => 304) فيظهر كل نشر فوراً
+  ["/assets/css/*", "public, max-age=0, must-revalidate"],
+  ["/assets/js/*", "public, max-age=0, must-revalidate"],
   ["/assets/fonts/*", "public, max-age=31536000, immutable"],
-  ["/assets/audio/*", "public, max-age=31536000, immutable"],
-  ["/assets/icons/*", "public, max-age=31536000, immutable"],
-  ["/data/catalog_manifest.json", "public, max-age=0, must-revalidate"],
+  ["/assets/audio/*", "public, max-age=2592000"],
+  ["/assets/icons/*", "public, max-age=2592000"],
   ["/data/*", "public, max-age=0, must-revalidate"]
 ];
 

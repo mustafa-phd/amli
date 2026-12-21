@@ -91,7 +91,7 @@ export async function validatePerfBatch4b() {
   const deedSharedCss = readCached("assets/css/deed-shared.css");
   const tasbihSharedCss = readCached("assets/css/tasbih-shared.css");
 
-  const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*['"]mafatih-m3-v(\d+)['"]/);
+  const cacheMatch = swJs.match(/CACHE_NAME\s*=\s*['"]amli-v(\d+)['"]/);
   const expectedQuery = cacheMatch ? `?v=${cacheMatch[1]}` : "";
 
   // 1. Lazy subsystem extraction (c54f4bd8)
@@ -148,8 +148,8 @@ export async function validatePerfBatch4b() {
     { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 11 },
     { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 11 },
     { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 11 },
-    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 12 },
-    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 8, allowReaderModules: true }
+    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 13 },
+    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 9, allowReaderModules: true }
   ];
 
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {

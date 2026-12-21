@@ -409,7 +409,7 @@ export async function validateExcusedWorshipDays() {
           },
           evalSuffix: ";checkScheduledAlertsInSw;"
         });
-        const schedCache = await store.caches.open("mafatih-alert-schedule-v1");
+        const schedCache = await store.caches.open("amli-alerts-v2");
         await schedCache.put(
           "https://amli.app/__prayer_schedule__.json",
           new Response(JSON.stringify(schedule), { headers: { "Content-Type": "application/json" } })

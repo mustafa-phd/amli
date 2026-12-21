@@ -52,7 +52,11 @@ export async function validateBatch5aUx() {
   );
 
   // 3. Monthly Imsakiyah RTL & sticky polish
-  assert(sharedShellJs.includes('id="ic-print"'), "shared-shell.js must define #ic-print SVG symbol");
+  const printSymbolPages = ["index.html", "calendar.html", "library.html", "tracker.html", "aml.html"];
+  assert(
+    printSymbolPages.every(page => readText(page).includes('id="ic-print"')),
+    "Every page must inline the #ic-print SVG symbol (the Imsakiyah print button)"
+  );
   assert(
     imsakiyahJs.includes('ic("print", "s18")') &&
     imsakiyahJs.includes("imsakiyahScrollHint") &&

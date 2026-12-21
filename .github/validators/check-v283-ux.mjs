@@ -102,8 +102,8 @@ export function validateV283Ux() {
   }
 
   // 4. Cache bust & size budgets
-  const swVerMatch = swJs.match(/const CACHE_NAME = 'mafatih-m3-v(\d+)';/);
-  assert(Boolean(swVerMatch) && Number(swVerMatch[1]) >= 283, "sw.js CACHE_NAME must be 'mafatih-m3-v283' or newer");
+  const swVerMatch = swJs.match(/const CACHE_NAME = 'amli-v(\d+)';/);
+  assert(Boolean(swVerMatch) && Number(swVerMatch[1]) >= 3, "sw.js CACHE_NAME must be 'amli-v3' or newer");
   const { coreAppBytes, baseCssBytes, baseCssGzBytes } = assertCoreAssetBudgets(assert, { checkGzip: true, baseCss });
 
   return {

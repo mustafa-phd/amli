@@ -22,13 +22,13 @@ export async function validateSwCacheSafety() {
   const swSrc = readText("sw.js");
   const timesJs = readText("assets/js/pages/times.js");
 
-  const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"](mafatih-m3-v(\d+))['"]/);
-  assert(Boolean(cacheMatch), "sw.js must declare CACHE_NAME = 'mafatih-m3-v<N>'");
+  const cacheMatch = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"](amli-v(\d+))['"]/);
+  assert(Boolean(cacheMatch), "sw.js must declare CACHE_NAME = 'amli-v<N>'");
   const cacheName = cacheMatch ? cacheMatch[1] : "";
   const cacheVer = cacheMatch ? Number(cacheMatch[2]) : 0;
   const prevVer = Math.max(1, cacheVer - 1);
 
-  // 1a. Behavioral test: UPGRADE install (prior mafatih-m3-v<N-1> cache present) -> precaches all CORE_ASSETS with no-cache for unversioned entries
+  // 1a. Behavioral test: UPGRADE install (prior amli-v<N-1> cache present) -> precaches all CORE_ASSETS with no-cache for unversioned entries
   const upgradeFetchCalls = [];
   const upgradeSandbox = loadSwSandbox(swSrc, {
     origin: ORIGIN,
@@ -41,7 +41,7 @@ export async function validateSwCacheSafety() {
       });
     }
   });
-  await upgradeSandbox.store.caches.open(`mafatih-m3-v${prevVer}`);
+  await upgradeSandbox.store.caches.open(`amli-v${prevVer}`);
 
   const installHandlers = upgradeSandbox.listeners.get("install") || [];
   assert(installHandlers.length === 1, "sw.js must register an install listener");
@@ -87,7 +87,7 @@ export async function validateSwCacheSafety() {
     );
   }
 
-  // 1b. Behavioral test: FRESH install on /settings (no prior mafatih-m3-v* cache) -> uses force-cache and skips unrelated home/aml assets
+  // 1b. Behavioral test: FRESH install on /settings (no prior amli-v* cache) -> uses force-cache and skips unrelated home/aml assets
   const freshSettingsCalls = [];
   const freshSettingsSandbox = loadSwSandbox(swSrc, {
     origin: ORIGIN,
@@ -269,7 +269,7 @@ export async function validateSwCacheSafety() {
       `sw.js must fall back to cached unversioned JS when offline (status=${offlineJsRes.status}, body=${offlineJsBody})`
     );
 
-    // 2d. Online: HTML navigation (tracker.html) MUST fetch fresh from network even when stale copy exists in cache
+    // 2d. Online: HTML navigation (tracker.html) is stale-while-revalidate: the cached copy is served instantly and the network copy refreshes the cache in the background
     const navHtmlUrl = `${ORIGIN}/tracker.html`;
     await activeCache.put(
       "./tracker.html",
@@ -282,8 +282,20 @@ export async function validateSwCacheSafety() {
     const freshNavRes = await dispatchFetch(navHtmlUrl);
     const freshNavBody = await freshNavRes.text();
     assert(
-      freshNavBody === `fresh:${navHtmlUrl}`,
-      `sw.js must serve fresh network HTML on navigation when online (got ${freshNavBody})`
+      freshNavBody === "<html>stale-tracker</html>",
+      `sw.js must serve the cached page instantly on navigation (got ${freshNavBody})`
+    );
+    await new Promise(resolve => setTimeout(resolve, 80));
+    const refreshedNav = await activeCache.match("./tracker.html");
+    let refreshedNavBody = "";
+    try {
+      refreshedNavBody = refreshedNav ? await refreshedNav.clone().text() : "";
+    } catch {
+      refreshedNavBody = "(stale response object: background refresh did not replace it)";
+    }
+    assert(
+      refreshedNavBody === `fresh:${navHtmlUrl}`,
+      `sw.js must refresh the cached HTML from the network in the background (cache has ${refreshedNavBody})`
     );
     forceOffline = true;
     const offlineNavRes = await dispatchFetch(navHtmlUrl);
