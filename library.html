@@ -13,14 +13,14 @@
 <meta property="og:description" content="محفوظاتك ومجموعاتك من مفاتيح الجنان في مكان واحد.">
 <title>مفاتيح الجنان — محفوظاتي</title>
 <meta name="theme-color" content="#F5FBF8" id="themeMeta">
-<link rel="stylesheet" href="./assets/css/base.css?v=10">
-<link rel="stylesheet" href="./assets/css/library.css?v=10">
-<link rel="stylesheet" href="./assets/css/skeleton.css?v=10">
-<link rel="stylesheet" href="./assets/css/m3-expressive.css?v=10">
-<script src="./assets/js/theme-boot.js?v=10"></script>
-<script src="./assets/js/skeleton-boot.js?v=10" defer></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=11">
+<link rel="stylesheet" href="./assets/css/library.css?v=11">
+<link rel="stylesheet" href="./assets/css/skeleton.css?v=11">
+<link rel="stylesheet" href="./assets/css/m3-expressive.css?v=11">
+<script src="./assets/js/theme-boot.js?v=11"></script>
+<script src="./assets/js/skeleton-boot.js?v=11" defer></script>
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="./assets/js/pages/library.js?v=10" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/pages/library.js?v=11" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/state.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/core-app.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/shared-shell.js" fetchpriority="low">
@@ -113,9 +113,9 @@
 
   <div class="bar-actions">
     <div class="menu-wrap" id="notifMenuWrap">
-      <button type="button" class="icon-btn sl" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg><span class="icon-btn-label">الإشعارات</span></button>
+      <button type="button" class="icon-btn sl focus-inset" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="#ic-notifications"/></svg><span class="icon-btn-label">الإشعارات</span></button>
     </div>
-    <a class="icon-btn sl" id="settingsBtn" href="/settings?from=library" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>
+    <a class="icon-btn sl focus-inset" id="settingsBtn" href="/settings?from=library" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>
   </div>
 </header>
 
@@ -132,8 +132,8 @@
             </div>
           </div>
           <div class="lib-col-bar" id="libraryCollectionBar" role="region" aria-label="تصفية حسب المجموعة">
-            <button type="button" class="chip sl active" data-col-id="all" aria-pressed="true"><span>الكل</span><span class="lib-col-chip-count">0</span></button>
-            <button type="button" class="chip sl" data-col-id="favorites" aria-pressed="false"><span>المفضلة</span><span class="lib-col-chip-count">0</span></button>
+            <button type="button" class="chip sl focus-inset active" data-col-id="all" aria-pressed="true"><span>الكل</span><span class="lib-col-chip-count">0</span></button>
+            <button type="button" class="chip sl focus-inset" data-col-id="favorites" aria-pressed="false"><span>المفضلة</span><span class="lib-col-chip-count">0</span></button>
           </div>
           <div class="lib-col-manage" id="libraryCollectionManage" hidden></div>
           <div class="sbar lib-sbar" role="search" aria-label="البحث في محفوظاتي">
@@ -167,19 +167,19 @@
 <!-- BOTTOM NAVIGATION BAR -->
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
   <div class="bottom-nav-inner">
-    <a class="bottom-nav-link sl" id="nav-times" href="/">
+    <a class="bottom-nav-link sl focus-inset" id="nav-times" href="/">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-schedule"/><use class="ic-fill" href="#ic-schedule-fill"/></svg></span>
       <span class="bottom-nav-label">أوقات</span>
     </a>
-    <a class="bottom-nav-link sl" id="nav-calendar" href="/calendar">
+    <a class="bottom-nav-link sl focus-inset" id="nav-calendar" href="/calendar">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-search"/><use class="ic-fill" href="#ic-search"/></svg></span>
       <span class="bottom-nav-label">بحث</span>
     </a>
-    <a class="bottom-nav-link sl active" id="nav-library" href="/library" aria-current="page">
+    <a class="bottom-nav-link sl focus-inset active" id="nav-library" href="/library" aria-current="page">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-collections_bookmark"/><use class="ic-fill" href="#ic-collections_bookmark-fill"/></svg></span>
       <span class="bottom-nav-label">محفوظاتي</span>
     </a>
-    <a class="bottom-nav-link sl" id="nav-tracker" href="/tracker">
+    <a class="bottom-nav-link sl focus-inset" id="nav-tracker" href="/tracker">
       <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="#ic-task_alt"/><use class="ic-fill" href="#ic-task_alt"/></svg></span>
       <span class="bottom-nav-label">عملي</span>
     </a>
@@ -194,6 +194,6 @@
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/library.js?v=10"></script>
+<script type="module" src="./assets/js/pages/library.js?v=11"></script>
 </body>
 </html>

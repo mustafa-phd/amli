@@ -8,7 +8,6 @@
 .lib-col-bar.is-overflow-start{mask-image:linear-gradient(to left,transparent,#000 24px)}
 .lib-col-bar.is-overflow-end{mask-image:linear-gradient(to right,transparent,#000 24px)}
 .lib-col-bar.is-overflow-start.is-overflow-end{mask-image:linear-gradient(to left,transparent,#000 24px,#000 calc(100% - 24px),transparent)}
-.lib-col-bar .chip:focus-visible{--_focus-offset:var(--focus-ring-inset-offset);box-shadow:inset 0 0 0 2px var(--focus-ring-inner)}
 .lib-col-chip-count{display:inline-flex;align-items:center;justify-content:center;min-width:22px;min-height:20px;padding:1px 6px;border-radius:999px;background:var(--c-sc-high);color:var(--c-on-surface-variant);font:700 0.6563rem/1.333 var(--f);font-variant-numeric:tabular-nums}
 .chip.active .lib-col-chip-count,.chip[aria-pressed="true"] .lib-col-chip-count{background:var(--c-primary);color:var(--c-on-primary)}
 .lib-col-manage{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:8px 12px;margin-bottom:12px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
@@ -30,7 +29,7 @@
 .lib-picker-list{flex:1 1 auto;min-height:112px;display:flex;flex-direction:column;gap:6px;overflow-y:auto;overscroll-behavior:contain;padding:4px;min-width:0}
 .lib-picker-item{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:8px 12px;border-radius:12px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));background:var(--c-sc-lowest);color:var(--c-on-surface);text-align:start;--sl:var(--c-primary);min-width:0}
 .lib-picker-item[aria-checked="true"],.lib-picker-item.is-selected{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
-.lib-picker-item:focus-visible{outline:2px solid var(--c-primary);outline-offset:1px}
+.lib-picker-item:focus-visible{--_focus-offset:1px}
 .lib-picker-item-check{flex:none;display:inline-flex;align-items:center;justify-content:center;color:var(--c-on-surface-variant)}
 .lib-picker-item[aria-checked="true"] .lib-picker-item-check,.lib-picker-item.is-selected .lib-picker-item-check{color:var(--c-primary)}
 .lib-picker-item-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}

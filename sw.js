@@ -1,5 +1,5 @@
 if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
-const CACHE_NAME = 'amli-v10';
+const CACHE_NAME = 'amli-v11';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -34,13 +34,13 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=10',
-  './assets/js/skeleton-boot.js?v=10',
-  './assets/css/base.css?v=10',
-  './assets/css/skeleton.css?v=10',
-  './assets/css/m3-expressive.css?v=10',
-  './assets/css/times.css?v=10',
-  './assets/js/pages/times.js?v=10',
+  './assets/js/theme-boot.js?v=11',
+  './assets/js/skeleton-boot.js?v=11',
+  './assets/css/base.css?v=11',
+  './assets/css/skeleton.css?v=11',
+  './assets/css/m3-expressive.css?v=11',
+  './assets/css/times.css?v=11',
+  './assets/js/pages/times.js?v=11',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',
@@ -62,11 +62,11 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.js?v=10',
-  './assets/js/skeleton-boot.js?v=10',
-  './assets/css/base.css?v=10',
-  './assets/css/skeleton.css?v=10',
-  './assets/css/m3-expressive.css?v=10',
+  './assets/js/theme-boot.js?v=11',
+  './assets/js/skeleton-boot.js?v=11',
+  './assets/css/base.css?v=11',
+  './assets/css/skeleton.css?v=11',
+  './assets/css/m3-expressive.css?v=11',
   './assets/js/state.js',
   './assets/js/core-app.js',
   './assets/js/shared-shell.js',

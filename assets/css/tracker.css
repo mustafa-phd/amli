@@ -9,7 +9,6 @@
 .tracker-summary-grid .tracker-summary-cell{padding:10px 6px;border:0;border-radius:0;background:transparent;gap:3px;min-width:0}
 .tracker-summary-grid .tracker-summary-cell + .tracker-summary-cell{border-inline-start:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
 .tracker-summary-grid .tracker-fasting-box{width:100%;cursor:pointer;--sl:var(--c-primary);transition:background .15s}
-.tracker-summary-grid .tracker-fasting-box:focus-visible{outline:2px solid var(--c-primary);outline-offset:-2px}
 .tracker-summary-grid .tracker-fasting-box.is-fasted{background:color-mix(in srgb,var(--c-primary-container) 34%,var(--c-sc-lowest))}
 .tracker-summary-grid .tracker-fasting-box.is-excused{background:color-mix(in srgb,var(--c-secondary-container) 36%,var(--c-sc-lowest))}
 .tracker-fasting-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));transition:background .15s,border-color .15s}
@@ -28,7 +27,6 @@
 .tracker-card.is-past-day .tracker-date-nav{background:color-mix(in srgb,var(--c-secondary-container) 55%,var(--c-sc-lowest));border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 45%,var(--c-outline-variant)))}
 .tracker-date-step-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));flex:none;--sl:var(--c-primary);transition:background .15s,border-color .15s,opacity .15s}
 .tracker-date-step-btn:disabled{opacity:.38;cursor:not-allowed}
-.tracker-date-step-btn:focus-visible{outline:2px solid var(--c-primary);outline-offset:2px}
 .tracker-date-nav-center{flex:1 1 120px;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
 .tracker-date-label{font:700 0.75rem/1.45 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .tracker-past-day-badge{display:inline-flex;align-items:center;justify-content:center;padding:1px 8px;border-radius:999px;background:var(--c-primary);color:var(--c-on-primary);font:700 0.625rem/1.4 var(--f);white-space:nowrap}
@@ -44,7 +42,6 @@
 .history-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;min-height:74px}
 .history-grid.is-30{grid-template-columns:repeat(6,minmax(0,1fr))}
 .history-cell{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;min-width:44px;padding:6px 2px;border-radius:11px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface);text-align:center;--sl:var(--c-primary);transition:background .15s,border-color .15s,box-shadow .15s,transform .12s}
-.history-cell:focus-visible{outline:2px solid var(--c-primary);outline-offset:2px}
 .history-cell.is-today{border:2px solid var(--c-primary)}
 .history-cell.is-complete{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
 .history-cell.is-partial{background:color-mix(in srgb,var(--c-secondary-container) 55%,var(--c-sc-lowest))}
@@ -69,7 +66,6 @@
 .qada-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:4px;border-radius:12px;background:var(--c-sc-low)}
 .qada-tab{min-height:44px;padding:6px 8px;border-radius:9px;color:var(--c-on-surface-variant);font:700 0.75rem/1.45 var(--f);transition:background .15s,color .15s;text-align:center}
 .qada-tab[aria-selected="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container)}
-.qada-tab:focus-visible,.qada-type-btn:focus-visible,.tracker-excused-link:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset)}
 .qada-panel{display:flex;flex-direction:column;gap:12px;min-width:0}
 .qada-actions-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .qada-log-day-btn{flex:1 1 180px;justify-content:center}
@@ -84,7 +80,7 @@
 .qada-step-btn.is-dec,.qada-step-btn.is-inc{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .qada-count-input{min-height:44px;min-width:5rem;width:5.5rem;max-width:100%;padding:4px 6px;border-radius:10px;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-primary);font:700 0.875rem/1.4 var(--f);direction:ltr;text-align:center}
 .qada-count-input:focus{border-color:var(--c-primary)}
-.qada-count-input:focus-visible,.qada-est-field input:focus-visible{outline:var(--focus-ring-width) solid var(--focus-ring-color);outline-offset:var(--focus-ring-offset);border-color:var(--c-primary)}
+.qada-count-input:focus-visible,.qada-est-field input:focus-visible{border-color:var(--c-primary)}
 .qada-count-input[aria-invalid="true"]{border-width:2px;border-color:var(--c-error)}
 .qada-progress-wrap{display:flex;align-items:center;gap:8px}
 .qada-progress-track{flex:1;height:5px;border-radius:999px;background:var(--c-surface-variant);overflow:hidden}

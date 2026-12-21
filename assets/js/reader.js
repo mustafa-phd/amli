@@ -1147,7 +1147,7 @@ function renderSourcesAccordionHtml(merged) {
   const bodyHtml = provenanceHtml || `<div class="prov-box"></div>`;
   return `
     <details class="reader-sources-accordion" id="readerSourcesAccordion">
-      <summary class="reader-sources-summary">
+      <summary class="reader-sources-summary focus-inset">
         <span class="reader-sources-title">${ic("menu_book-fill", "s18")}المصادر</span>
         ${ic("expand_more", "s20 reader-sources-chev")}
       </summary>
