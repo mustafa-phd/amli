@@ -282,13 +282,13 @@ html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;
 html[data-contrast="high"] :where(.header-timetable-btn,.hero-qibla-btn,.loc-pill,.mini-clock,.worship-filter-icon-btn,.w-drawer-item,.anytime-shelf,.shelf-deed-btn,.times-date-step-btn,.imsakiyah-meta,.imsakiyah-fast-legend,.imsakiyah-mina-note,.imsakiyah-table-wrap):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] :where(.worship-options-disclosure,.daily-untimed-shelf):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level1)}
 html[data-contrast="high"] .sticky-clock-card:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level2)}
-html[data-contrast="high"] .w-drawer-empty{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
+html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 html[data-contrast="high"] .imsakiyah-table thead th{box-shadow:inset 0 -1px 0 var(--hc-border-c)}
 @media (prefers-contrast:more){
   html:not([data-contrast="normal"]) :where(.header-timetable-btn,.hero-qibla-btn,.loc-pill,.mini-clock,.worship-filter-icon-btn,.w-drawer-item,.anytime-shelf,.shelf-deed-btn,.times-date-step-btn,.imsakiyah-meta,.imsakiyah-fast-legend,.imsakiyah-mina-note,.imsakiyah-table-wrap):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
   html:not([data-contrast="normal"]) :where(.worship-options-disclosure,.daily-untimed-shelf):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level1)}
   html:not([data-contrast="normal"]) .sticky-clock-card:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level2)}
-  html:not([data-contrast="normal"]) .w-drawer-empty{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
+  html:not([data-contrast="normal"]) :where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
   html:not([data-contrast="normal"]) .imsakiyah-table thead th{box-shadow:inset 0 -1px 0 var(--hc-border-c)}
 }
 
@@ -329,7 +329,7 @@ html[data-contrast="high"] .imsakiyah-table thead th{box-shadow:inset 0 -1px 0 v
 .w-drawer-group-title{grid-column:1 / -1;width:100%;display:flex;align-items:center;gap:8px;list-style:none;margin:10px 0 2px;padding:4px 2px 5px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));font:700 0.7188rem/1.45 var(--f);color:var(--c-primary)}
 .w-drawer-group-title:first-child{margin-top:0}
 .anytime-shelf-toolbar{padding:10px 0 8px}
-.shelf-empty{padding:12px;text-align:center;color:var(--c-on-surface-variant);font-size:0.75rem}
+.shelf-empty{grid-column:1 / -1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px 12px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--c-outline-variant));text-align:center;font:500 0.75rem/1.55 var(--f);color:var(--c-on-surface-variant)}
 .worship-location-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px 20px;margin-top:8px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent));text-align:center}
 .wle-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .wle-title{margin:0;font:700 0.9375rem/1.45 var(--f);color:var(--c-on-surface)}

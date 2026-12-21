@@ -990,6 +990,80 @@ function getDrawerFilterState(stationId) {
   return worshipRenderState.drawerFilters.get(sid);
 }
 
+function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
+  toolbar = null,
+  extraClass = "",
+  placeholder = "",
+  ariaLabel = "",
+  resetOnHide = false,
+  onChange = null
+} = {}) {
+  if (!containerEl) return null;
+  let bar = toolbar || containerEl.querySelector(".w-drawer-toolbar");
+  if (!show) {
+    if (bar) bar.remove();
+    if (resetOnHide && filterState) {
+      filterState.query = "";
+      filterState.remainingOnly = false;
+    }
+    return null;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.className = extraClass ? `w-drawer-toolbar ${extraClass}` : "w-drawer-toolbar";
+    bar.innerHTML = `
+      <div class="sbar w-drawer-search">
+        ${ic("search", "s16")}
+        <input type="search" class="w-drawer-search-input" placeholder="${placeholder}" aria-label="${ariaLabel}">
+        <button type="button" class="icon-btn sl w-drawer-clear-btn" aria-label="مسح البحث" title="مسح" hidden>${ic("close", "s16")}</button>
+      </div>
+      <button type="button" class="chip sl w-drawer-filter-chip" aria-pressed="false">المتبقي فقط</button>
+    `;
+    containerEl.insertBefore(bar, beforeEl);
+  }
+  const searchInput = bar.querySelector(".w-drawer-search-input");
+  const clearBtn = bar.querySelector(".w-drawer-clear-btn");
+  const remChip = bar.querySelector(".w-drawer-filter-chip");
+  const notify = () => { if (typeof onChange === "function") onChange(); };
+  if (searchInput && searchInput.value !== filterState.query) {
+    searchInput.value = filterState.query;
+  }
+  if (clearBtn) clearBtn.hidden = !filterState.query;
+  if (remChip) {
+    remChip.hidden = false;
+    const isRem = Boolean(filterState.remainingOnly);
+    remChip.setAttribute("aria-pressed", String(isRem));
+    remChip.classList.toggle("active", isRem);
+  }
+  if (searchInput) {
+    searchInput.oninput = e => {
+      filterState.query = e.target.value || "";
+      if (clearBtn) clearBtn.hidden = !filterState.query;
+      notify();
+    };
+  }
+  if (clearBtn) {
+    clearBtn.onclick = e => {
+      if (e) e.stopPropagation();
+      filterState.query = "";
+      if (searchInput) {
+        searchInput.value = "";
+        searchInput.focus();
+      }
+      clearBtn.hidden = true;
+      notify();
+    };
+  }
+  if (remChip) {
+    remChip.onclick = e => {
+      if (e) e.stopPropagation();
+      filterState.remainingOnly = !filterState.remainingOnly;
+      notify();
+    };
+  }
+  return bar;
+}
+
 function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(), stationId = "" } = {}) {
   if (!listEl) return;
   const allDeeds = WorshipSchedule.sortDrawerDeeds(new Date(), Array.isArray(attachedDeeds) ? attachedDeeds : []);
@@ -997,63 +1071,12 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
   const showToolbar = allDeeds.length >= 6 && panelEl;
 
   if (panelEl) {
-    let toolbar = panelEl.querySelector(".w-drawer-toolbar");
-    if (showToolbar) {
-      if (!toolbar) {
-        toolbar = document.createElement("div");
-        toolbar.className = "w-drawer-toolbar";
-        toolbar.innerHTML = `
-          <div class="sbar w-drawer-search">
-            ${ic("search", "s16")}
-            <input type="search" class="w-drawer-search-input" placeholder="ابحث في أعمال هذا الوقت..." aria-label="البحث في أعمال مفاتيح">
-            <button type="button" class="icon-btn sl w-drawer-clear-btn" aria-label="مسح البحث" title="مسح" hidden>${ic("close", "s16")}</button>
-          </div>
-          <button type="button" class="chip sl w-drawer-filter-chip" aria-pressed="false">المتبقي فقط</button>
-        `;
-        panelEl.insertBefore(toolbar, listEl);
-      }
-      const searchInput = toolbar.querySelector(".w-drawer-search-input");
-      const clearBtn = toolbar.querySelector(".w-drawer-clear-btn");
-      const remChip = toolbar.querySelector(".w-drawer-filter-chip");
-      if (searchInput && searchInput.value !== filterState.query) {
-        searchInput.value = filterState.query;
-      }
-      if (clearBtn) clearBtn.hidden = !filterState.query;
-      if (remChip) {
-        remChip.hidden = false;
-        const isRem = Boolean(filterState.remainingOnly);
-        remChip.setAttribute("aria-pressed", String(isRem));
-        remChip.classList.toggle("active", isRem);
-      }
-      if (searchInput) {
-        searchInput.oninput = e => {
-          filterState.query = e.target.value || "";
-          if (clearBtn) clearBtn.hidden = !filterState.query;
-          populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId });
-        };
-      }
-      if (clearBtn) {
-        clearBtn.onclick = e => {
-          if (e) e.stopPropagation();
-          filterState.query = "";
-          if (searchInput) {
-            searchInput.value = "";
-            searchInput.focus();
-          }
-          clearBtn.hidden = true;
-          populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId });
-        };
-      }
-      if (remChip) {
-        remChip.onclick = e => {
-          if (e) e.stopPropagation();
-          filterState.remainingOnly = !filterState.remainingOnly;
-          populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId });
-        };
-      }
-    } else if (toolbar) {
-      toolbar.remove();
-    }
+    syncDeedFilterToolbar(panelEl, listEl, showToolbar, filterState, {
+      placeholder: "ابحث في أعمال هذا الوقت...",
+      ariaLabel: "البحث في أعمال مفاتيح",
+      resetOnHide: false,
+      onChange: () => populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId })
+    });
   }
 
   const normQuery = showToolbar && filterState.query ? normArSearch(filterState.query) : "";
@@ -1447,75 +1470,6 @@ function bindAnytimeShelfLayoutSync() {
 const SHELF_FILTER_KEY = "__anytime_shelf__";
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
 
-// شريط بحث + «المتبقي فقط» لقسم «أعمال اليوم» حين يزيد عدد الأعمال على 6 (مثل بطاقات الصلوات)
-function syncShelfToolbar(refs, show, filterState) {
-  if (!refs || !refs.panel) return;
-  if (!show) {
-    if (refs.toolbar) {
-      refs.toolbar.remove();
-      refs.toolbar = null;
-    }
-    filterState.query = "";
-    filterState.remainingOnly = false;
-    return;
-  }
-  let toolbar = refs.toolbar;
-  if (!toolbar) {
-    toolbar = document.createElement("div");
-    toolbar.className = "w-drawer-toolbar anytime-shelf-toolbar";
-    toolbar.innerHTML = `
-      <div class="sbar w-drawer-search">
-        ${ic("search", "s16")}
-        <input type="search" class="w-drawer-search-input" placeholder="ابحث في أعمال اليوم..." aria-label="البحث في أعمال اليوم">
-        <button type="button" class="icon-btn sl w-drawer-clear-btn" aria-label="مسح البحث" title="مسح" hidden>${ic("close", "s16")}</button>
-      </div>
-      <button type="button" class="chip sl w-drawer-filter-chip" aria-pressed="false">المتبقي فقط</button>
-    `;
-    refs.panel.insertBefore(toolbar, refs.grid);
-    refs.toolbar = toolbar;
-    const searchInput = toolbar.querySelector(".w-drawer-search-input");
-    const clearBtn = toolbar.querySelector(".w-drawer-clear-btn");
-    const remChip = toolbar.querySelector(".w-drawer-filter-chip");
-    const notify = () => { if (typeof refs.onFilterChange === "function") refs.onFilterChange(); };
-    if (searchInput) {
-      searchInput.oninput = e => {
-        filterState.query = e.target.value || "";
-        if (clearBtn) clearBtn.hidden = !filterState.query;
-        notify();
-      };
-    }
-    if (clearBtn) {
-      clearBtn.onclick = e => {
-        if (e) e.stopPropagation();
-        filterState.query = "";
-        if (searchInput) {
-          searchInput.value = "";
-          searchInput.focus();
-        }
-        clearBtn.hidden = true;
-        notify();
-      };
-    }
-    if (remChip) {
-      remChip.onclick = e => {
-        if (e) e.stopPropagation();
-        filterState.remainingOnly = !filterState.remainingOnly;
-        notify();
-      };
-    }
-  }
-  const input = toolbar.querySelector(".w-drawer-search-input");
-  if (input && input.value !== filterState.query) input.value = filterState.query;
-  const clear = toolbar.querySelector(".w-drawer-clear-btn");
-  if (clear) clear.hidden = !filterState.query;
-  const chip = toolbar.querySelector(".w-drawer-filter-chip");
-  if (chip) {
-    const isRem = Boolean(filterState.remainingOnly);
-    chip.setAttribute("aria-pressed", String(isRem));
-    chip.classList.toggle("active", isRem);
-  }
-}
-
 function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false } = {}) {
   bindAnytimeShelfLayoutSync();
   let shelf = existingShelf;
@@ -1571,8 +1525,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       panel,
       grid,
       deedSig: null,
-      toolbar: null,
-      onFilterChange: null
+      toolbar: null
     };
   }
 
@@ -1601,8 +1554,14 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
   const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
   const showShelfToolbar = !isLoadingShell && anytimeDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
-  refs.onFilterChange = () => syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell });
-  syncShelfToolbar(refs, showShelfToolbar, shelfFilter);
+  refs.toolbar = syncDeedFilterToolbar(refs.panel, refs.grid, showShelfToolbar, shelfFilter, {
+    toolbar: refs.toolbar,
+    extraClass: "anytime-shelf-toolbar",
+    placeholder: "ابحث في أعمال اليوم...",
+    ariaLabel: "البحث في أعمال اليوم",
+    resetOnHide: true,
+    onChange: () => syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell })
+  });
   const shelfQuery = showShelfToolbar && shelfFilter.query ? normArSearch(shelfFilter.query) : "";
   const shelfRemainingOnly = showShelfToolbar && Boolean(shelfFilter.remainingOnly);
   const visibleDeeds = isLoadingShell ? [] : anytimeDeeds.filter(deed => {
@@ -1622,7 +1581,22 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         const emptyEl = document.createElement("div");
         emptyEl.className = "shelf-empty";
         emptyEl.setAttribute("role", "status");
-        emptyEl.textContent = shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال اليوم.";
+        const msgSpan = document.createElement("span");
+        msgSpan.textContent = shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال اليوم.";
+        emptyEl.appendChild(msgSpan);
+        if (shelfQuery || shelfRemainingOnly) {
+          const resetBtn = document.createElement("button");
+          resetBtn.type = "button";
+          resetBtn.className = "btn tonal sl btn-sm w-drawer-reset-btn";
+          resetBtn.textContent = "إظهار الكل";
+          resetBtn.onclick = e => {
+            if (e) e.stopPropagation();
+            shelfFilter.query = "";
+            shelfFilter.remainingOnly = false;
+            syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell });
+          };
+          emptyEl.appendChild(resetBtn);
+        }
         frag.appendChild(emptyEl);
       }
       visibleDeeds.forEach(deed => {

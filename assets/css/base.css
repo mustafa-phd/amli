@@ -193,6 +193,7 @@ html[data-booting] .sw,html[data-booting] .sw .thumb,html[data-booting] .sw-row{
 /* Search & Library Cards */
 .sbar{display:flex;align-items:center;gap:8px;min-width:0;max-width:100%;min-height:44px;padding-inline:12px 4px;border-radius:22px;background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));margin:12px 0}
 .sbar input{flex:1;min-width:0;width:100%;min-height:44px;border:0;background:transparent;padding:0 4px;font:400 0.8125rem/1.385 var(--f)}
+.sbar input::-webkit-search-cancel-button,.sbar input::-webkit-search-decoration{-webkit-appearance:none;appearance:none;display:none}
 .lib-card{flex:1;min-width:0;display:flex;flex-direction:column;justify-content:space-between;gap:6px;text-align:start;padding-block:10px;padding-inline:11px 4px;--sl:var(--c-on-surface)}
 .lib-title{font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .lib-card-foot{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:2px}
