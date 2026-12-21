@@ -138,24 +138,6 @@ function resolveIslamicDayContext(options = {}) {
   return SunsetBoundary.resolveIslamicDayContext(options);
 }
 
-function buildPrayerSteps2Rak(qiraah1, qiraah2, hasQunut = true, seated = false) {
-  const startPosture = seated ? "الجلوس متجهاً للقبلة" : "الوقوف تجاه القبلة";
-  const ruku1 = seated ? "الانحناء للركوع جالساً" : "الركوع";
-  const rise1 = seated ? "الاعتدال جالساً" : "الاعتدال واقفاً";
-  const nextRak = seated ? "الجلوس للركعة الثانية" : "القيام للركعة الثانية";
-  const ruku2 = seated ? "الانحناء للركوع جالساً والاعتدال" : "الركوع والاعتدال";
-  return [
-    {
-      title: "الركعة الأولى",
-      text: `${startPosture}، تكبيرة الإحرام «الله أكبر»، ثم قراءة سورة الفاتحة، ثم ${qiraah1}، ثم ${ruku1} (سبحان ربي العظيم وبحمده)، ثم ${rise1}، ثم السجدة الأولى (سبحان ربي الأعلى وبحمده)، ثم الجلوس بين السجدتين، ثم السجدة الثانية، ثم ${nextRak}.`
-    },
-    {
-      title: "الركعة الثانية والتشهد والتسليم",
-      text: `قراءة سورة الفاتحة، ثم ${qiraah2}، ${hasQunut ? "ثم رفع اليدين للقنوت والدعاء قبل الركوع، " : ""}ثم ${ruku2}، ثم السجدة الأولى فالجلوس فالسجدة الثانية، ثم الجلوس لقراءة التشهد («أشهد أن لا إله إلا الله...») ثم التسليم («السلام عليك أيها النبي... السلام علينا... السلام عليكم ورحمة الله وبركاته»).`
-    }
-  ];
-}
-
 function spanOffset(startDate, startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) {
   return spanMs > minSpanMins * 60000
     ? addMins(startDate, offsetMins)
@@ -166,28 +148,6 @@ function clampWindow(start, end) {
   return isValidDateObj(start) && isValidDateObj(end) && start.getTime() > end.getTime()
     ? { start: end, end }
     : { start, end };
-}
-
-function buildPrayerSteps4Rak(loudFirstTwo) {
-  const mode = loudFirstTwo ? "جهراً" : "إخفاتاً";
-  return [
-    {
-      title: "الركعة الأولى",
-      text: `الوقوف تجاه القبلة، تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة ${mode}، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام.`
-    },
-    {
-      title: "الركعة الثانية والتشهد الأوسط",
-      text: `قراءة الفاتحة وسورة كاملة ${mode}، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأوسط (من دون تسليم)، ثم القيام للركعة الثالثة.`
-    },
-    {
-      title: "الركعة الثالثة",
-      text: "قراءة الفاتحة أو التسبيحات الأربع ثلاث مرات إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام للركعة الرابعة."
-    },
-    {
-      title: "الركعة الرابعة والختام",
-      text: "قراءة الفاتحة أو التسبيحات الأربع ثلاث مرات إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأخير والتسليم."
-    }
-  ];
 }
 
 const normArSafe = normAr;
@@ -378,7 +338,6 @@ function buildCoreWorshipStations({
   return [
     {
       id: "fajr",
-      desc: "أذكار الاستيقاظ والاستعداد الروحي قبل طلوع الفجر، تبدأ بالحمد والشكر على تجدد الحياة وطلب البركة في اليوم.",
       name: "الفجر",
       kind: "أذكار الفجر",
       category: "deed",
@@ -386,14 +345,10 @@ function buildCoreWorshipStations({
       time: effectiveDayPt.fajr,
       endTime: fajrEndTime,
       ...dayAnchorField,
-      steps: [
-        { title: "النهوض والاستعداد", text: "الاستيقاظ قبل أذان الفجر بنشاط، وقول: «الحمد لله الذي أحيانا بعد ما أماتنا وإليه النشور»، والسواك والمضمضة." },
-        { title: "النية والذكر", text: "التوجه للقبلة وذكر الله بالاستغفار والتسبيح عند دخول وقت الفجر." }
-      ]
+      stepCount: 2
     },
     {
       id: "nafila_fajr",
-      desc: "ركعتان مستحبتان تُصلّيان بين أذان الفجر وصلاة الصبح تقرباً إلى الله وتمهيداً لفريضة الفجر.",
       name: "نافلة الفجر",
       kind: "ركعتان",
       category: "deed",
@@ -401,15 +356,10 @@ function buildCoreWorshipStations({
       time: nafilaFajrStart,
       endTime: effectiveDayPt.sunrise,
       ...dayAnchorField,
-      steps: [
-        { title: "النهوض والنية", text: "الوضوء الكامل واستقبال القبلة بنية أداء نافلة الفجر ركعتين قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true),
-        { title: "الختام", text: "التعقيب بالاستغفار والتهيؤ لصلاة الصبح." }
-      ]
+      stepCount: 4
     },
     {
       id: "subh",
-      desc: "أولى الصلوات الخمس المفروضة؛ ركعتان جهريتان تُستفتح بهما الصحيفة اليومية بالخشوع والتعقيب.",
       name: "صلاة الصبح",
       kind: "فريضة • ركعتان",
       category: "prayer",
@@ -417,15 +367,10 @@ function buildCoreWorshipStations({
       time: effectiveDayPt.fajr,
       endTime: effectiveDayPt.sunrise,
       ...dayAnchorField,
-      steps: [
-        { title: "النهوض والأذان والإقامة", text: "الوقوف بخشوع وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة الصبح ركعتين قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة كاملة جهراً (كالقدر)", "سورة كاملة جهراً (كالتوحيد)", true),
-        { title: "التعقيب والختام", text: "تسبيح السيدة الزهراء عليها السلام، وسجدة الشكر، وقراءة تعقيب صلاة الصبح." }
-      ]
+      stepCount: 4
     },
     {
       id: "bayn",
-      desc: "أشرف أوقات الصباح للذكر وتلاوة القرآن ودعاء العهد ودعاء الصباح قبل بزوغ الشمس.",
       name: "ما بين الطلوعين",
       kind: "أذكار الصباح",
       category: "deed",
@@ -433,14 +378,10 @@ function buildCoreWorshipStations({
       time: baynStart,
       endTime: effectiveDayPt.sunrise,
       ...dayAnchorField,
-      steps: [
-        { title: "الجلوس في المصلى", text: "البقاء في المصلى متجهاً للقبلة على طهارة الوضوء." },
-        { title: "الأداء", text: "قراءة دعاء العهد، ودعاء الصباح، وسورة يس، والاستغفار والتسبيح حتى طلوع الشمس." }
-      ]
+      stepCount: 2
     },
     {
       id: "morning_deeds",
-      desc: "أذكار وأدعية الصباح وأعمال ساعات النهار الاثنتي عشرة من طلوع الشمس إلى غروبها، لكل ساعة عملها ووقتها.",
       name: "أعمال الصباح والنهار",
       kind: "أذكار وأعمال صباحية",
       category: "deed",
@@ -448,14 +389,10 @@ function buildCoreWorshipStations({
       time: effectiveDayPt.sunrise,
       endTime: isValidDateObj(effectiveDayPt.sunset) ? effectiveDayPt.sunset : effectiveDayPt.dhuhr,
       ...dayAnchorField,
-      steps: [
-        { title: "الاستقبال والذكر", text: "بدء ساعات النهار بعد طلوع الشمس بذكر الله وحمده، والصلاة على محمد وآل محمد، وقراءة أذكار الصباح المأثورة." },
-        { title: "أعمال ساعات النهار", text: "المواظبة على أعمال كل ساعة من ساعات النهار المنسوبة للأئمة عليهم السلام في وقتها، من الساعة الأولى بعد الشروق إلى الثانية عشرة قبل الغروب، مع طلب الرزق الحلال والتوفيق." }
-      ]
+      stepCount: 2
     },
     ...(showShuruq ? [{
       id: "shuruq",
-      desc: "ركعتان مستحبتان بعد ارتفاع الشمس تُؤدّيان شكراً لله وطلباً للبركة والتوفيق في السعي.",
       name: "صلاة الشروق",
       kind: "ركعتان",
       category: "deed",
@@ -463,15 +400,10 @@ function buildCoreWorshipStations({
       time: shuruqStart,
       endTime: shuruqEnd,
       ...dayAnchorField,
-      steps: [
-        { title: "النية", text: "تجديد الوضوء واستقبال القبلة بنية صلاة الشروق ركعتين قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة الشمس أو الأعلى", "سورة الضحى أو التوحيد", true),
-        { title: "الختام", text: "سجدة الشكر والدعاء بالبركة في اليوم." }
-      ]
+      stepCount: 4
     }] : []),
     {
       id: "nafila_dhuhr",
-      desc: "ثماني ركعات نافلة (مثنى مثنى) تُصلّى بعد زوال الشمس وقبل فريضة الظهر تهيئةً للقلب وجبراً لنقص الفريضة.",
       name: "نافلة الظهر",
       kind: "8 ركعات",
       category: "deed",
@@ -480,15 +412,10 @@ function buildCoreWorshipStations({
       fadilaEnd: effectiveDayPt.asr,
       endTime: endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr),
       ...dayAnchorField,
-      steps: [
-        { title: "النية", text: "تجديد الوضوء بعد زوال الشمس ونية أداء نافلة الظهر (أربع صلوات كل صلاة ركعتان) قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
-        { title: "تكرار الصلوات", text: "تُكرر هذه الركعتان 4 مرات لإتمام 8 ركعات، ثم الاستغفار والتهيؤ لفريضة الظهر." }
-      ]
+      stepCount: 4
     },
     {
       id: "dhuhr",
-      desc: "الفريضة الثانية في اليوم (أربع ركعات إخفاتاً) عند زوال الشمس، تتوسط نهار المؤمن بالسكينة والذكر.",
       name: "صلاة الظهر",
       kind: "فريضة • 4 ركعات",
       category: "prayer",
@@ -498,15 +425,10 @@ function buildCoreWorshipStations({
       // الظهر تنتهي قبل العصر بمقدار أداء العصر، والعصر تنتهي بالغروب
       endTime: endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr),
       ...dayAnchorField,
-      steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء وإقامة الأذان والإقامة، ثم نية أداء فريضة صلاة الظهر 4 ركعات قربةً إلى الله تعالى." },
-        ...buildPrayerSteps4Rak(false),
-        { title: "التعقيب والختام", text: "تسبيح السيدة الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة الظهر." }
-      ]
+      stepCount: 6
     },
     {
       id: "nafila_asr",
-      desc: "ثماني ركعات نافلة (مثنى مثنى) تُؤدّى بعد الزوال وقبل فريضة العصر للاستزادة من القرب والاستغفار.",
       name: "نافلة العصر",
       kind: "8 ركعات قبل العصر",
       category: "deed",
@@ -515,15 +437,10 @@ function buildCoreWorshipStations({
       fadilaEnd: effectiveDayPt.asr,
       endTime: effectiveDayPt.sunset,
       ...dayAnchorField,
-      steps: [
-        { title: "النية", text: "الحفاظ على الوضوء واستقبال القبلة بعد الزوال وقبل صلاة العصر بنية نافلة العصر (4 صلوات × ركعتين)." },
-        ...buildPrayerSteps2Rak("سورة قصيرة", "سورة التوحيد", true),
-        { title: "الختام", text: "تُتم 8 ركعات (ركعتين ركعتين)، ثم الاستغفار 70 مرة والاستعداد لفريضة العصر." }
-      ]
+      stepCount: 4
     },
     {
       id: "asr",
-      desc: "الفريضة الثالثة في اليوم (أربع ركعات إخفاتاً)، ختام صلوات النهار ومحط أنظار الملائكة.",
       name: showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر",
       kind: "فريضة • 4 ركعات",
       category: "prayer",
@@ -531,15 +448,10 @@ function buildCoreWorshipStations({
       time: asrStart,
       endTime: effectiveDayPt.sunset,
       ...dayAnchorField,
-      steps: [
-        { title: "الأذان والإقامة والنية", text: "القيام بخشوع مع الطهارة والأذان والإقامة، ونية أداء فريضة صلاة العصر 4 ركعات قربةً إلى الله تعالى." },
-        ...buildPrayerSteps4Rak(false),
-        { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة العصر." }
-      ]
+      stepCount: 6
     },
     {
       id: "ghuroob",
-      desc: "أذكار وأدعية مسائية مأثورة عند اصفرار الشمس وقبيل الغروب للتحصين وختام النهار بالذكر.",
       name: "أذكار الغروب",
       kind: "أذكار مسائية",
       category: "deed",
@@ -547,14 +459,10 @@ function buildCoreWorshipStations({
       time: ghuroobStart,
       endTime: ghuroobEnd,
       ...dayAnchorField,
-      steps: [
-        { title: "الجلوس باستقبال القبلة", text: "الجلوس عند اصفرار الشمس وقرب الغروب على طهارة." },
-        { title: "الأداء", text: "قراءة دعاء الغروب المأثور والاستغفار والصلاة على محمد وآل محمد." }
-      ]
+      stepCount: 2
     },
     {
       id: "eve_deeds",
-      desc: "الأدعية والأعمال الليلية المأثورة التي يبدأ وقتها بدخول الليلة عند غروب الشمس وتمتد حتى طلوع الفجر.",
       name: "أعمال الليلة",
       kind: "أعمال وأدعية ليلية",
       category: "deed",
@@ -563,14 +471,10 @@ function buildCoreWorshipStations({
       time: eveDeedsStart,
       endTime: eveDeedsEnd,
       nightStart: eveDeedsStart,
-      steps: [
-        { title: "الاستقبال والنية", text: "استقبال الليلة بعد غروب الشمس بالسكينة والذكر، واستحضار نية الإتيان بأعمال هذه الليلة قربةً إلى الله تعالى." },
-        { title: "أعمال الليلة المأثورة", text: "المواظبة على الأدعية والزيارات والصلوات المأثورة الخاصة بهذه الليلة من غروب الشمس حتى طلوع الفجر." }
-      ]
+      stepCount: 2
     },
     {
       id: "maghrib",
-      desc: "أولى صلوات الليل المفروضة (ثلاث ركعات)، تُستقبل بها الليلة بالشكر والثناء على الله.",
       name: "صلاة المغرب",
       kind: "فريضة • 3 ركعات",
       category: "prayer",
@@ -580,17 +484,10 @@ function buildCoreWorshipStations({
       // المغرب تنتهي قبل العشاء بمقدار أداء العشاء، والعشاء تنتهي بمنتصف الليل
       endTime: endBeforeNextPrayer(endOfNight, effectiveEveningPt.maghrib),
       nightStart: eveDeedsStart,
-      steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء الكامل والأذان والإقامة، ثم نية أداء فريضة صلاة المغرب 3 ركعات قربةً إلى الله تعالى." },
-        { title: "الركعة الأولى", text: "تكبيرة الإحرام، ثم قراءة الفاتحة وسورة كاملة جهراً، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
-        { title: "الركعة الثانية والتشهد الأوسط", text: "قراءة الفاتحة وسورة كاملة جهراً، ثم القنوت قبل الركوع، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأوسط (من دون تسليم)، ثم القيام للركعة الثالثة." },
-        { title: "الركعة الثالثة والختام", text: "قراءة الفاتحة أو التسبيحات الأربع إخفاتاً، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد الأخير والتسليم." },
-        { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة المغرب." }
-      ]
+      stepCount: 5
     },
     {
       id: "nafila_maghrib",
-      desc: "أربع ركعات نافلة (ركعتان ثم ركعتان) تُصلّى بعد فريضة المغرب وتُعدّ من آكد النوافل اليومية.",
       name: "نافلة المغرب",
       kind: "4 ركعات",
       category: "deed",
@@ -598,15 +495,10 @@ function buildCoreWorshipStations({
       time: nafilaMaghribStart,
       endTime: effectiveEveningPt.isha,
       nightStart: eveDeedsStart,
-      steps: [
-        { title: "النية", text: "القيام بعد تعقيب المغرب بنية نافلة المغرب (ركعتين + ركعتين) قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true),
-        { title: "الختام", text: "تُصلى ركعتان أخريان بنفس الترتيب، ثم الدعاء بالقبول." }
-      ]
+      stepCount: 4
     },
     {
       id: "ghufayla",
-      desc: "ركعتان مستحبتان بين المغرب والعشاء بآيات وأدعية مخصوصة لطلب الحاجات ومغفرة الذنوب.",
       name: "صلاة الغفيلة",
       kind: "ركعتان",
       category: "deed",
@@ -614,15 +506,10 @@ function buildCoreWorshipStations({
       time: ghufaylaStart,
       endTime: effectiveEveningPt.isha,
       nightStart: eveDeedsStart,
-      steps: [
-        { title: "النية", text: "الوقوف بين المغرب والعشاء بنية صلاة الغفيلة ركعتين قربةً إلى الله تعالى." },
-        { title: "الركعة الأولى", text: "تكبيرة الإحرام، الفاتحة، ثم آية «وذا النون إذ ذهب مغاضباً...»، ثم الركوع والاعتدال، ثم السجدتين، ثم القيام." },
-        { title: "الركعة الثانية والقنوت", text: "الفاتحة، ثم آية «وعنده مفاتح الغيب...»، ثم القنوت بدعاء «اللهم إني أسألك بمفاتح الغيب...» وطلب الحاجة، ثم الركوع والاعتدال، ثم السجدتين، ثم الجلوس للتشهد والتسليم." }
-      ]
+      stepCount: 3
     },
     {
       id: "isha",
-      desc: "الفريضة الخامسة والأخيرة في اليوم (أربع ركعات)، يُختم بها يوم المسلم بالطاعة والاستقرار.",
       name: showIshaOpt ? "صلاة العشاء (منفصلة)" : "صلاة العشاء",
       kind: "فريضة • 4 ركعات",
       category: "prayer",
@@ -630,15 +517,10 @@ function buildCoreWorshipStations({
       time: ishaStart,
       endTime: endOfNight,
       nightStart: eveDeedsStart,
-      steps: [
-        { title: "الأذان والإقامة والنية", text: "الوضوء وأداء الأذان والإقامة، ثم نية أداء فريضة صلاة العشاء 4 ركعات قربةً إلى الله تعالى." },
-        ...buildPrayerSteps4Rak(true),
-        { title: "التعقيب والختام", text: "تسبيح الزهراء عليها السلام، وسجدة الشكر، وتعقيب صلاة العشاء." }
-      ]
+      stepCount: 6
     },
     {
       id: "watira",
-      desc: "ركعتان مستحبتان من جلوس بعد صلاة العشاء تعوضان نقص النوافل وتُختم بهما صلوات أول الليل.",
       name: "صلاة الوتيرة",
       kind: "ركعتان من جلوس",
       category: "deed",
@@ -646,15 +528,10 @@ function buildCoreWorshipStations({
       time: watiraStart,
       endTime: endOfNight,
       nightStart: eveDeedsStart,
-      steps: [
-        { title: "الجلوس والنية", text: "الجلوس متجهاً للقبلة بعد تعقيب العشاء بنية صلاة الوتيرة ركعتين من جلوس قربةً إلى الله تعالى." },
-        ...buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true),
-        { title: "الختام", text: "الاستغفار والدعاء قبل النوم." }
-      ]
+      stepCount: 4
     },
     {
       id: "layl",
-      desc: "إحدى عشرة ركعة في جوف الليل (8 نافلة الليل + 2 الشفع + 1 الوتر)، من أعظم القربات ومناجاة الأسحار.",
       name: "صلاة الليل",
       kind: "11 ركعة",
       category: "deed",
@@ -662,16 +539,10 @@ function buildCoreWorshipStations({
       time: laylStart,
       endTime: laylEnd,
       nightStart: eveDeedsStart,
-      steps: [
-        { title: "النهوض والنية", text: "الاستيقاظ في الثلث الأخير من الليل، والسواك والوضوء، ونية أداء نافلة الليل (8 ركعات) ثم الشفع (ركعتان) ثم الوتر (ركعة واحدة)." },
-        { title: "نافلة الليل (8 ركعات)", text: "تُصلى 8 ركعات مثنى مثنى (4 صلوات كل صلاة ركعتان: الفاتحة وسورة، ركوع، سجدتين، ثم في الثانية القنوت فالركوع فالسجدتين فالتشهد والتسليم)." },
-        { title: "ركعتا الشفع", text: "ركعتان بنية الشفع: في الأولى الفاتحة والناس، وفي الثانية الفاتحة والفلق، ثم الركوع والسجدتان والتشهد والتسليم (من دون قنوت)." },
-        { title: "ركعة الوتر والختام", text: "ركعة واحدة: الفاتحة والتوحيد 3 مرات والمعوذتان، ثم القنوت بالاستغفار 70 مرة والدعاء لـ 40 مؤمناً وقول «العفو» 300 مرة، ثم الركوع والاعتدال والسجدتان والتشهد والتسليم، ثم تسبيح الزهراء عليها السلام." }
-      ]
+      stepCount: 4
     },
     {
       id: "sahar",
-      desc: "أوقات الاستغفار والمناجاة الخالصة في السحر قبيل الفجر، وهي من أرجى ساعات استجابة الدعاء.",
       name: "أعمال السحر",
       kind: "أسحار وأدعية",
       category: "deed",
@@ -679,10 +550,7 @@ function buildCoreWorshipStations({
       time: saharStart,
       endTime: saharEnd,
       nightStart: eveDeedsStart,
-      steps: [
-        { title: "الاستعداد", text: "البقاء على طهارة بعد صلاة الليل أو الاستيقاظ قبل الفجر." },
-        { title: "الأداء", text: "الاستغفار في الأسحار، وقراءة دعاء السحر أو المناجاة حتى أذان الفجر." }
-      ]
+      stepCount: 2
     }
   ];
 }
@@ -1239,15 +1107,12 @@ function buildFastingStations(dayPt, hijri, dow, daysInMonth = 30) {
       kind,
       category: "fasting",
       fastingType: fasting.type,
+      fastingReason: reason,
       isCore: true,
-      desc: `وقت الإمساك عن المفطرات قبل طلوع الفجر بعشر دقائق احتياطاً${reason ? ` — ${reason}` : ""}.`,
       time: addMins(dayPt.fajr, -10),
       endTime: dayPt.fajr,
       ...dayAnchorField,
-      steps: [
-        { title: "النية", text: `نيّة الصيام قربةً إلى الله تعالى${isObligatory ? " (صيام شهر رمضان)" : ""}.` },
-        { title: "الإمساك", text: "الإمساك عن الأكل والشرب وسائر المفطرات من طلوع الفجر الصادق حتى دخول وقت المغرب." }
-      ]
+      stepCount: 2
     });
   }
   if (isValidDateObj(dayPt.maghrib)) {
@@ -1257,15 +1122,12 @@ function buildFastingStations(dayPt, hijri, dow, daysInMonth = 30) {
       kind,
       category: "fasting",
       fastingType: fasting.type,
+      fastingReason: reason,
       isCore: true,
-      desc: `وقت الإفطار عند دخول المغرب${reason ? ` — ${reason}` : ""}.`,
       time: dayPt.maghrib,
       endTime: addMins(dayPt.maghrib, 20),
       ...dayAnchorField,
-      steps: [
-        { title: "دعاء الإفطار", text: "«اللهم لك صمتُ وعلى رزقك أفطرتُ وعليك توكلتُ»." },
-        { title: "الإفطار", text: "الإفطار بعد دخول وقت المغرب، والبدء بتمر أو ماء، ثم أداء صلاة المغرب." }
-      ]
+      stepCount: 2
     });
   }
   return out;
@@ -1297,14 +1159,23 @@ function isPrayerPhaseStation(stationId) {
   return PRAYER_PHASE_STATION_IDS.has(stationId);
 }
 
+const deedPrayerPhaseCache = new WeakMap();
+
 function getDeedPrayerPhase(deed) {
-  const raw = deed && deed.rawItem ? deed.rawItem : deed;
-  const ew = raw && raw.execution_window;
+  if (!deed || typeof deed !== "object") return "general";
+  const raw = deed.rawItem && typeof deed.rawItem === "object" ? deed.rawItem : deed;
+  if (deedPrayerPhaseCache.has(raw)) return deedPrayerPhaseCache.get(raw);
+  const ew = raw.execution_window;
   const pos = ew && ew.trigger_position;
-  if (pos === "before" || pos === "during" || pos === "after") return pos;
-  const title = raw && typeof raw.title === "string" ? raw.title : (deed && typeof deed.name === "string" ? deed.name : "");
-  if (/في (سجدة|سجود|ركوع|قنوت)|أثناء/.test(title) && !title.includes("سجدة الشكر")) return "during";
-  return "general";
+  let phase;
+  if (pos === "before" || pos === "during" || pos === "after") {
+    phase = pos;
+  } else {
+    const title = typeof raw.title === "string" ? raw.title : (typeof deed.name === "string" ? deed.name : "");
+    phase = (/في (سجدة|سجود|ركوع|قنوت)|أثناء/.test(title) && !title.includes("سجدة الشكر")) ? "during" : "general";
+  }
+  deedPrayerPhaseCache.set(raw, phase);
+  return phase;
 }
 
 const DEFAULT_TIMER_FILTERS = Object.freeze({
@@ -1490,8 +1361,6 @@ const WorshipSchedule = {
   addMins,
   resolveIslamicDayContext,
   resolveScheduleTimeContext,
-  buildPrayerSteps2Rak,
-  buildPrayerSteps4Rak,
   normArSafe,
   getItemNormField,
   hasArWord,

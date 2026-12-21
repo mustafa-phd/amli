@@ -123,6 +123,17 @@ export async function validateBatch5aUx() {
     !timesJs.includes("card-check-btn"),
     "times.js must share syncDeedFilterToolbar across drawers and anytime shelf, render reset buttons in both empty states, and keep read-only completion state without .card-check-btn"
   );
+  const worshipScheduleJs = readText("assets/js/worship-schedule.js");
+  assert(
+    worshipScheduleJs.includes("deedPrayerPhaseCache = new WeakMap()") &&
+    timesJs.includes("bar._debouncedNotify") &&
+    timesJs.includes("cloneDrawerDoneIcon") &&
+    timesJs.includes("cloneNode(true)") &&
+    !timesJs.includes("|${shelfQuery}|") &&
+    timesJs.includes("reconcileChildOrder(listEl,") &&
+    timesJs.includes("reconcileChildOrder(refs.grid,"),
+    "Times drawer/shelf search must memoize getDeedPrayerPhase via WeakMap, debounce toolbar input, omit raw shelfQuery from deedSig, reconcile DOM nodes, and clone cached SVG icon templates"
+  );
 
   // 7. Weekly fasting & Imsakiyah visual cues
   assert(

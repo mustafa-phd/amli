@@ -1,6 +1,7 @@
 import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
 import { stripArabicDiacritics } from "./lib/arabic-text.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import * as WorshipStationGuides from "../../assets/js/worship-station-guides.js";
 
 // Audited prayer/wudu-prescribing practices that must require wudu
 const REQUIRED_WUDU_PRACTICE_IDS = [
@@ -979,15 +980,18 @@ export function validateRitualGuides(datasets) {
     errors.push(`'بما يشاء'/'بما يحب' placeholder practice count regressed (${bimaYashaCount} > ${MAX_BIMA_YASHA_PRACTICES})`);
   }
 
-  // 7. Verify Salat al-Watirah seated posture (no standing phrases in watira steps)
+  // 7. Verify Salat al-Watirah seated posture & lazy station guides contract
   const STANDING_PHRASE_RE = /الوقوف|واقفاً|القيام/;
-  const seatedSteps = WorshipSchedule.buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true);
+  if (typeof WorshipSchedule.buildPrayerSteps2Rak !== "undefined" || typeof WorshipSchedule.buildPrayerSteps4Rak !== "undefined") {
+    errors.push("worship-schedule.js must not export buildPrayerSteps2Rak or buildPrayerSteps4Rak after extraction to worship-station-guides.js");
+  }
+  const seatedSteps = WorshipStationGuides.buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true);
   for (const step of seatedSteps) {
     if (STANDING_PHRASE_RE.test(step.text || "")) {
       errors.push(`Salat al-Watirah seated step '${step.title}' must not contain standing phrases (${step.text})`);
     }
   }
-  const standingSteps = WorshipSchedule.buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true);
+  const standingSteps = WorshipStationGuides.buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true);
   if (!STANDING_PHRASE_RE.test(standingSteps[0]?.text || "")) {
     errors.push("buildPrayerSteps2Rak default (seated=false) must preserve standing posture");
   }
@@ -1009,13 +1013,39 @@ export function validateRitualGuides(datasets) {
     pt: mockPt,
     sunnah: mockSunnah,
     nextFajr: new Date("2026-06-16T03:30:00Z"),
-    now: baseDate
+    now: baseDate,
+    showShuruq: true
   });
+  if (coreStations.length !== 19) {
+    errors.push(`buildCoreWorshipStations(showShuruq:true) expected 19 stations, got ${coreStations.length}`);
+  }
+  const fastingOblig = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 9, day: 10 }, 2, 30);
+  const fastingRec = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 7, day: 13 }, 1, 30);
+  for (const st of [...coreStations, ...fastingOblig, ...fastingRec]) {
+    if (st.steps !== undefined || st.desc !== undefined) {
+      errors.push(`Station '${st.id}' in worship-schedule.js must omit inline steps and desc`);
+    }
+    if (!Number.isInteger(st.stepCount) || st.stepCount <= 0) {
+      errors.push(`Station '${st.id}' in worship-schedule.js must declare positive integer stepCount`);
+    }
+    const guide = WorshipStationGuides.getStationGuide(st);
+    if (!guide || typeof guide.desc !== "string" || !guide.desc.trim()) {
+      errors.push(`getStationGuide('${st.id}') must return a non-empty desc`);
+    }
+    if (!guide || !Array.isArray(guide.steps) || guide.steps.length !== st.stepCount) {
+      errors.push(`Station '${st.id}' stepCount (${st.stepCount}) must equal guide.steps.length (${guide?.steps?.length})`);
+    }
+  }
+  const imsakObligGuide = WorshipStationGuides.getStationGuide(fastingOblig.find(s => s.id === "imsak"));
+  if (!imsakObligGuide?.desc?.includes("شهر رمضان") || !imsakObligGuide?.steps?.[0]?.text?.includes("صيام شهر رمضان")) {
+    errors.push("Obligatory fasting imsak guide must include Ramadan reason and obligatory niyyah");
+  }
   const watiraStation = coreStations.find(s => s.id === "watira");
-  if (!watiraStation || !Array.isArray(watiraStation.steps) || watiraStation.steps.length < 3) {
-    errors.push("buildCoreWorshipStations must include watira station with seated steps");
+  const watiraGuide = watiraStation ? WorshipStationGuides.getStationGuide(watiraStation) : null;
+  if (!watiraStation || !Array.isArray(watiraGuide?.steps) || watiraGuide.steps.length < 3) {
+    errors.push("worship-station-guides.js must provide watira station seated steps");
   } else {
-    for (const step of watiraStation.steps) {
+    for (const step of watiraGuide.steps) {
       if (STANDING_PHRASE_RE.test(step.text || "")) {
         errors.push(`watira station step '${step.title}' must omit standing phrases`);
       }

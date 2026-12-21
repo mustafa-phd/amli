@@ -51,7 +51,9 @@ import {
   syncLocationUI,
   renderTrackerChecklist,
   getItemProgress,
-  normArSearch
+  normArSearch,
+  debounce,
+  getActiveTimeZone
 } from "../core-app.js";
 
 import "../catalog-store.js";
@@ -818,7 +820,42 @@ function reconcileChildOrder(parent, desiredChildren) {
   }
 }
 
+const deedDrawerMetaCache = new WeakMap();
+const drawerSearchHayCache = new WeakMap();
+const shelfSearchHayCache = new WeakMap();
+
+let drawerDoneIconTpl = null;
+let drawerChevIconTpl = null;
+
+function parseIconTemplate(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html.trim();
+  return tpl.content.firstElementChild;
+}
+
+function cloneDrawerDoneIcon() {
+  if (!drawerDoneIconTpl) {
+    drawerDoneIconTpl = parseIconTemplate(ic("check_circle-fill", "s16 w-drawer-item-done-ic"));
+  }
+  return drawerDoneIconTpl.cloneNode(true);
+}
+
+function cloneDrawerChevIcon() {
+  if (!drawerChevIconTpl) {
+    drawerChevIconTpl = parseIconTemplate(ic("chevron_left", "s18 w-drawer-item-chev"));
+  }
+  return drawerChevIconTpl.cloneNode(true);
+}
+
 function formatDeedDrawerMeta(deed) {
+  if (!deed || typeof deed !== "object") return "";
+  const tz = getActiveTimeZone();
+  const timeMs = deed.time instanceof Date ? deed.time.getTime() : (deed.time ?? null);
+  const endMs = deed.endTime instanceof Date ? deed.endTime.getTime() : (deed.endTime ?? null);
+  const cached = deedDrawerMetaCache.get(deed);
+  if (cached && cached.tz === tz && cached.timeMs === timeMs && cached.endMs === endMs) {
+    return cached.meta;
+  }
   const parts = [];
   if (deed.kind) parts.push(deed.kind);
   const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
@@ -827,7 +864,35 @@ function formatDeedDrawerMeta(deed) {
   // أعمال ساعات النهار: يظهر وقت كل ساعة بجانب عملها
   const anchor = deed.scheduleAnchor || (deed.rawItem && deed.rawItem.schedule_anchor);
   if (anchor === "day_hour" && deed.time && deed.endTime) parts.push(`${fmtTime(deed.time)} – ${fmtTime(deed.endTime)}`);
-  return parts.join(" • ");
+  const meta = parts.join(" • ");
+  deedDrawerMetaCache.set(deed, { tz, timeMs, endMs, meta });
+  return meta;
+}
+
+function getDrawerDeedSearchHay(deed) {
+  if (!deed || typeof deed !== "object") return "";
+  const name = deed.name || "";
+  const meta = formatDeedDrawerMeta(deed);
+  const cached = drawerSearchHayCache.get(deed);
+  if (cached && cached.name === name && cached.meta === meta) {
+    return cached.hay;
+  }
+  const hay = normArSearch(`${name} ${meta}`);
+  drawerSearchHayCache.set(deed, { name, meta, hay });
+  return hay;
+}
+
+function getShelfDeedSearchHay(deed) {
+  if (!deed || typeof deed !== "object") return "";
+  const name = deed.name || "";
+  const kind = deed.kind || "";
+  const cached = shelfSearchHayCache.get(deed);
+  if (cached && cached.name === name && cached.kind === kind) {
+    return cached.hay;
+  }
+  const hay = normArSearch(`${name} ${kind}`);
+  shelfSearchHayCache.set(deed, { name, kind, hay });
+  return hay;
 }
 
 function buildCardFootHtml(isEnded, dateKey, itemId, totalSteps, prog) {
@@ -1076,6 +1141,8 @@ function getDrawerFilterState(stationId) {
   return worshipRenderState.drawerFilters.get(sid);
 }
 
+const DEED_SEARCH_DEBOUNCE_MS = 80;
+
 function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
   toolbar = null,
   extraClass = "",
@@ -1087,7 +1154,10 @@ function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
   if (!containerEl) return null;
   let bar = toolbar || containerEl.querySelector(".w-drawer-toolbar");
   if (!show) {
-    if (bar) bar.remove();
+    if (bar) {
+      bar._debouncedNotify?.cancel?.();
+      bar.remove();
+    }
     if (resetOnHide && filterState) {
       filterState.query = "";
       filterState.remainingOnly = false;
@@ -1110,7 +1180,16 @@ function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
   const searchInput = bar.querySelector(".w-drawer-search-input");
   const clearBtn = bar.querySelector(".w-drawer-clear-btn");
   const remChip = bar.querySelector(".w-drawer-filter-chip");
-  const notify = () => { if (typeof onChange === "function") onChange(); };
+  bar._onChange = onChange;
+  if (!bar._debouncedNotify) {
+    bar._debouncedNotify = debounce(() => {
+      if (typeof bar._onChange === "function") bar._onChange();
+    }, DEED_SEARCH_DEBOUNCE_MS);
+  }
+  const notifyImmediate = () => {
+    bar._debouncedNotify?.cancel?.();
+    if (typeof bar._onChange === "function") bar._onChange();
+  };
   if (searchInput && searchInput.value !== filterState.query) {
     searchInput.value = filterState.query;
   }
@@ -1125,7 +1204,7 @@ function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
     searchInput.oninput = e => {
       filterState.query = e.target.value || "";
       if (clearBtn) clearBtn.hidden = !filterState.query;
-      notify();
+      bar._debouncedNotify();
     };
   }
   if (clearBtn) {
@@ -1137,14 +1216,14 @@ function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
         searchInput.focus();
       }
       clearBtn.hidden = true;
-      notify();
+      notifyImmediate();
     };
   }
   if (remChip) {
     remChip.onclick = e => {
       if (e) e.stopPropagation();
       filterState.remainingOnly = !filterState.remainingOnly;
-      notify();
+      notifyImmediate();
     };
   }
   return bar;
@@ -1152,7 +1231,19 @@ function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
 
 function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(), stationId = "" } = {}) {
   if (!listEl) return;
-  const allDeeds = WorshipSchedule.sortDrawerDeeds(new Date(), Array.isArray(attachedDeeds) ? attachedDeeds : []);
+  const srcDeeds = Array.isArray(attachedDeeds) ? attachedDeeds : [];
+  const minuteBucket = Math.floor(Date.now() / 60000);
+  let allDeeds;
+  if (
+    listEl._sortedCache &&
+    listEl._sortedCache.src === srcDeeds &&
+    listEl._sortedCache.minuteBucket === minuteBucket
+  ) {
+    allDeeds = listEl._sortedCache.sorted;
+  } else {
+    allDeeds = WorshipSchedule.sortDrawerDeeds(new Date(), srcDeeds);
+    listEl._sortedCache = { src: srcDeeds, minuteBucket, sorted: allDeeds };
+  }
   const filterState = getDrawerFilterState(stationId);
   const showToolbar = allDeeds.length >= 6 && panelEl;
 
@@ -1172,15 +1263,14 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
     const deedId = getDrawerDeedId(deed);
     const done = deedId ? getItemProgress(dateKey, deedId).done : false;
     if (remainingOnly && done) return false;
-    if (normQuery) {
-      const hay = normArSearch(`${deed.name || ""} ${formatDeedDrawerMeta(deed)}`);
-      if (!hay.includes(normQuery)) return false;
-    }
+    if (normQuery && !getDrawerDeedSearchHay(deed).includes(normQuery)) return false;
     return true;
   });
 
-  listEl.innerHTML = "";
   if (visibleDeeds.length === 0) {
+    const emptyMode = normQuery ? "search" : (remainingOnly ? "rem" : "empty");
+    const emptySig = `${dateKey}|${stationId}|empty|${emptyMode}`;
+    if (listEl._renderSig === emptySig) return;
     const emptyLi = buildEmptyStateNode({
       tag: "li",
       className: "w-drawer-empty",
@@ -1209,7 +1299,8 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
         );
       }) : null
     });
-    listEl.appendChild(emptyLi);
+    reconcileChildOrder(listEl, [emptyLi]);
+    listEl._renderSig = emptySig;
     return;
   }
 
@@ -1225,57 +1316,113 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
       visibleDeeds.sort((a, b) => (phaseRank[WorshipSchedule.getDeedPrayerPhase(a)] ?? 3) - (phaseRank[WorshipSchedule.getDeedPrayerPhase(b)] ?? 3));
     }
   }
+
+  const sigParts = new Array(visibleDeeds.length);
+  for (let i = 0; i < visibleDeeds.length; i++) {
+    const dId = getDrawerDeedId(visibleDeeds[i]);
+    const doneFlag = dId && getItemProgress(dateKey, dId).done ? 1 : 0;
+    sigParts[i] = `${dId}:${doneFlag}`;
+  }
+  const matchSig = `${dateKey}|${stationId}|${usePhases ? 1 : 0}|${sigParts.join(",")}`;
+  if (listEl._renderSig === matchSig) return;
+
+  const existingRows = new Map();
+  const existingHeaders = new Map();
+  for (let i = 0; i < listEl.children.length; i++) {
+    const child = listEl.children[i];
+    if (child.classList.contains("w-drawer-item-row") && child._refs && child._refs.itemId) {
+      existingRows.set(child._refs.itemId, child);
+    } else if (child.classList.contains("w-drawer-group-title") && child.dataset.phase) {
+      existingHeaders.set(child.dataset.phase, child);
+    }
+  }
+
   let lastPhase = null;
-  const frag = document.createDocumentFragment();
-  visibleDeeds.forEach(deed => {
+  const desiredChildren = [];
+  for (let i = 0; i < visibleDeeds.length; i++) {
+    const deed = visibleDeeds[i];
     if (usePhases) {
       const phase = WorshipSchedule.getDeedPrayerPhase(deed);
       if (phase !== lastPhase) {
         lastPhase = phase;
-        const phaseDef = WorshipSchedule.PRAYER_PHASES.find(p => p.key === phase);
-        const headLi = document.createElement("li");
-        headLi.className = "w-drawer-group-title";
-        headLi.setAttribute("role", "presentation");
-        headLi.textContent = phaseDef ? phaseDef.label : "";
-        frag.appendChild(headLi);
+        let headLi = existingHeaders.get(phase);
+        if (headLi) {
+          existingHeaders.delete(phase);
+        } else {
+          const phaseDef = WorshipSchedule.PRAYER_PHASES.find(p => p.key === phase);
+          headLi = document.createElement("li");
+          headLi.className = "w-drawer-group-title";
+          headLi.dataset.phase = phase;
+          headLi.setAttribute("role", "presentation");
+          headLi.textContent = phaseDef ? phaseDef.label : "";
+        }
+        desiredChildren.push(headLi);
       }
     }
     const deedId = getDrawerDeedId(deed);
     const done = deedId ? getItemProgress(dateKey, deedId).done : false;
-    const row = document.createElement("li");
-    row.className = "w-drawer-item-row";
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = done ? "w-drawer-item sl is-done" : "w-drawer-item sl";
-    btn.dataset.itemId = deedId;
-    if (done) {
-      btn.setAttribute("aria-label", `${deed.name || ""} — مكتمل`);
-    }
-    const body = document.createElement("span");
-    body.className = "w-drawer-item-body";
-    const titleEl = document.createElement("span");
-    titleEl.className = "w-drawer-item-title";
-    titleEl.textContent = deed.name || "";
-    const metaEl = document.createElement("span");
-    metaEl.className = "w-drawer-item-meta";
-    metaEl.textContent = formatDeedDrawerMeta(deed);
-    body.appendChild(titleEl);
-    body.appendChild(metaEl);
-    if (done) {
-      btn.insertAdjacentHTML("beforeend", ic("check_circle-fill", "s16 w-drawer-item-done-ic"));
-    }
-    btn.appendChild(body);
-    btn.insertAdjacentHTML("beforeend", ic("chevron_left", "s18 w-drawer-item-chev"));
-    btn.onclick = e => {
-      if (e) e.stopPropagation();
-      if (deed.rawItem) {
-        openTimesDeed(deed.rawItem, { triggerEl: triggerBtn || btn });
+    const titleStr = deed.name || "";
+    const metaStr = formatDeedDrawerMeta(deed);
+    let row = deedId ? existingRows.get(deedId) : null;
+    if (row) {
+      existingRows.delete(deedId);
+      const r = row._refs;
+      r.deed = deed;
+      r.triggerBtn = triggerBtn;
+      r.btn.classList.toggle("is-done", done);
+      if (done) r.btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
+      else r.btn.removeAttribute("aria-label");
+      if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
+      if (r.metaEl.textContent !== metaStr) r.metaEl.textContent = metaStr;
+      if (done && !r.doneIcon) {
+        r.doneIcon = cloneDrawerDoneIcon();
+        r.btn.insertBefore(r.doneIcon, r.btn.firstChild);
+      } else if (!done && r.doneIcon) {
+        r.doneIcon.remove();
+        r.doneIcon = null;
       }
-    };
-    row.appendChild(btn);
-    frag.appendChild(row);
-  });
-  listEl.appendChild(frag);
+    } else {
+      row = document.createElement("li");
+      row.className = "w-drawer-item-row";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = done ? "w-drawer-item sl is-done" : "w-drawer-item sl";
+      btn.dataset.itemId = deedId;
+      if (done) {
+        btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
+      }
+      const body = document.createElement("span");
+      body.className = "w-drawer-item-body";
+      const titleEl = document.createElement("span");
+      titleEl.className = "w-drawer-item-title";
+      titleEl.textContent = titleStr;
+      const metaEl = document.createElement("span");
+      metaEl.className = "w-drawer-item-meta";
+      metaEl.textContent = metaStr;
+      body.appendChild(titleEl);
+      body.appendChild(metaEl);
+      let doneIcon = null;
+      if (done) {
+        doneIcon = cloneDrawerDoneIcon();
+        btn.appendChild(doneIcon);
+      }
+      btn.appendChild(body);
+      btn.appendChild(cloneDrawerChevIcon());
+      const rowRefs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
+      row._refs = rowRefs;
+      btn.onclick = e => {
+        if (e) e.stopPropagation();
+        const cur = row._refs;
+        if (cur && cur.deed && cur.deed.rawItem) {
+          openTimesDeed(cur.deed.rawItem, { triggerEl: cur.triggerBtn || btn });
+        }
+      };
+      row.appendChild(btn);
+    }
+    desiredChildren.push(row);
+  }
+  reconcileChildOrder(listEl, desiredChildren);
+  listEl._renderSig = matchSig;
 }
 
 function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih) {
@@ -1666,75 +1813,114 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
   const visibleDeeds = isLoadingShell ? [] : anytimeDeeds.filter(deed => {
     const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
     if (shelfRemainingOnly && dId && getItemProgress(dateKey, dId).done) return false;
-    if (shelfQuery && !normArSearch(`${deed.name || ""} ${deed.kind || ""}`).includes(shelfQuery)) return false;
+    if (shelfQuery && !getShelfDeedSearchHay(deed).includes(shelfQuery)) return false;
     return true;
   });
+  const emptyMode = (!isLoadingShell && visibleDeeds.length === 0 && anytimeDeeds.length > 0)
+    ? (shelfQuery ? "search" : (shelfRemainingOnly ? "rem" : "empty"))
+    : "";
   const deedSig = isLoadingShell
     ? "__loading__"
-    : `${anytimeDeeds.length}|${visibleDeeds.map(d => d.id).join(",")}|${shelfQuery}|${shelfRemainingOnly ? 1 : 0}`;
+    : `${anytimeDeeds.length}|${visibleDeeds.map(d => d.id).join(",")}|${emptyMode}`;
   if (refs.deedSig !== deedSig) {
-    refs.grid.innerHTML = "";
-    if (!isLoadingShell) {
-      const frag = document.createDocumentFragment();
-      if (visibleDeeds.length === 0 && anytimeDeeds.length > 0) {
-        const emptyEl = buildEmptyStateNode({
-          tag: "div",
-          className: "shelf-empty",
-          message: shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال اليوم.",
-          actionLabel: (shelfQuery || shelfRemainingOnly) ? "إظهار الكل" : "",
-          actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
-          onAction: (shelfQuery || shelfRemainingOnly) ? (e => {
-            if (e) e.stopPropagation();
-            transitionContainerSafely(
-              refs.grid,
-              () => {
-                shelfFilter.query = "";
-                shelfFilter.remainingOnly = false;
-                syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell });
-              },
-              {
-                fallbackTargets: [
-                  () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-search-input", refs.panel) || $(".w-drawer-search-input", refs.panel)),
-                  () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-filter-chip", refs.panel) || $(".w-drawer-filter-chip", refs.panel)),
-                  refs.toggle
-                ],
-                statusMessage: "تم إظهار جميع أعمال اليوم"
-              }
-            );
-          }) : null
-        });
-        frag.appendChild(emptyEl);
+    if (isLoadingShell) {
+      reconcileChildOrder(refs.grid, []);
+    } else if (visibleDeeds.length === 0 && anytimeDeeds.length > 0) {
+      const emptyEl = buildEmptyStateNode({
+        tag: "div",
+        className: "shelf-empty",
+        message: shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال اليوم.",
+        actionLabel: (shelfQuery || shelfRemainingOnly) ? "إظهار الكل" : "",
+        actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
+        onAction: (shelfQuery || shelfRemainingOnly) ? (e => {
+          if (e) e.stopPropagation();
+          transitionContainerSafely(
+            refs.grid,
+            () => {
+              shelfFilter.query = "";
+              shelfFilter.remainingOnly = false;
+              syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell });
+            },
+            {
+              fallbackTargets: [
+                () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-search-input", refs.panel) || $(".w-drawer-search-input", refs.panel)),
+                () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-filter-chip", refs.panel) || $(".w-drawer-filter-chip", refs.panel)),
+                refs.toggleBtn
+              ],
+              statusMessage: "تم إظهار جميع أعمال اليوم"
+            }
+          );
+        }) : null
+      });
+      reconcileChildOrder(refs.grid, [emptyEl]);
+    } else {
+      const existingBtns = new Map();
+      for (let i = 0; i < refs.grid.children.length; i++) {
+        const child = refs.grid.children[i];
+        if (child.classList.contains("shelf-deed-btn") && child.dataset.itemId) {
+          existingBtns.set(child.dataset.itemId, child);
+        }
       }
-      visibleDeeds.forEach(deed => {
-        const btn = document.createElement("button");
-        btn.type = "button";
+      const desiredNodes = [];
+      for (let i = 0; i < visibleDeeds.length; i++) {
+        const deed = visibleDeeds[i];
         const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
         const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
-        btn.className = "shelf-deed-btn sl" + (dDone ? " is-done" : "");
-        if (dId) btn.dataset.itemId = dId;
-        if (dDone) btn.setAttribute("aria-label", `${deed.name || ""} — مكتمل`);
-        const titleEl = document.createElement("span");
-        titleEl.className = "shelf-deed-title";
-        titleEl.textContent = deed.name || "";
-        const metaEl = document.createElement("span");
-        metaEl.className = "shelf-deed-meta";
-        const pillEl = document.createElement("span");
-        pillEl.className = "shelf-deed-pill";
-        pillEl.textContent = deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي");
-        metaEl.appendChild(pillEl);
-        if (deed.kind) {
-          const kindEl = document.createElement("span");
-          kindEl.textContent = deed.kind;
-          metaEl.appendChild(kindEl);
+        const titleStr = deed.name || "";
+        const pillStr = deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي");
+        const kindStr = deed.kind || "";
+        let btn = dId ? existingBtns.get(dId) : null;
+        if (btn && btn._refs) {
+          existingBtns.delete(dId);
+          const b = btn._refs;
+          b.deed = deed;
+          btn.classList.toggle("is-done", dDone);
+          if (dDone) btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
+          else btn.removeAttribute("aria-label");
+          if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
+          if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
+          if (kindStr) {
+            if (!b.kindEl) {
+              b.kindEl = document.createElement("span");
+              b.metaEl.appendChild(b.kindEl);
+            }
+            if (b.kindEl.textContent !== kindStr) b.kindEl.textContent = kindStr;
+          } else if (b.kindEl) {
+            b.kindEl.remove();
+            b.kindEl = null;
+          }
+        } else {
+          btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "shelf-deed-btn sl" + (dDone ? " is-done" : "");
+          if (dId) btn.dataset.itemId = dId;
+          if (dDone) btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
+          const titleEl = document.createElement("span");
+          titleEl.className = "shelf-deed-title";
+          titleEl.textContent = titleStr;
+          const metaEl = document.createElement("span");
+          metaEl.className = "shelf-deed-meta";
+          const pillEl = document.createElement("span");
+          pillEl.className = "shelf-deed-pill";
+          pillEl.textContent = pillStr;
+          metaEl.appendChild(pillEl);
+          let kindEl = null;
+          if (kindStr) {
+            kindEl = document.createElement("span");
+            kindEl.textContent = kindStr;
+            metaEl.appendChild(kindEl);
+          }
+          btn.appendChild(titleEl);
+          btn.appendChild(metaEl);
+          btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
+          btn.onclick = () => {
+            const cur = btn._refs && btn._refs.deed;
+            if (cur && cur.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn });
+          };
         }
-        btn.appendChild(titleEl);
-        btn.appendChild(metaEl);
-        btn.onclick = () => {
-          if (deed.rawItem) openTimesDeed(deed.rawItem, { triggerEl: btn });
-        };
-        frag.appendChild(btn);
-      });
-      refs.grid.appendChild(frag);
+        desiredNodes.push(btn);
+      }
+      reconcileChildOrder(refs.grid, desiredNodes);
     }
     refs.deedSig = deedSig;
   } else if (!isLoadingShell && refs.grid) {
@@ -2158,10 +2344,16 @@ function refreshWorshipProgressUI() {
             if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
             else btn.removeAttribute("aria-label");
             const existingIc = btn.querySelector(".w-drawer-item-done-ic");
+            const rowRefs = btn.parentElement && btn.parentElement._refs;
             if (dDone && !existingIc) {
-              btn.insertAdjacentHTML("afterbegin", ic("check_circle-fill", "s16 w-drawer-item-done-ic"));
+              const iconEl = cloneDrawerDoneIcon();
+              btn.insertBefore(iconEl, btn.firstChild);
+              if (rowRefs) rowRefs.doneIcon = iconEl;
+              refs.drawerList._renderSig = "";
             } else if (!dDone && existingIc) {
               existingIc.remove();
+              if (rowRefs) rowRefs.doneIcon = null;
+              refs.drawerList._renderSig = "";
             }
           });
         }
@@ -2423,24 +2615,60 @@ if (worshipOptionsDisclosureEl) {
   });
 }
 
+let stationGuidesModPromise = null;
+function loadStationGuidesModule() {
+  if (!stationGuidesModPromise) {
+    stationGuidesModPromise = import("../worship-station-guides.js").catch(err => {
+      stationGuidesModPromise = null;
+      throw err;
+    });
+  }
+  return stationGuidesModPromise;
+}
+
 async function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
-  const [dm] = await Promise.all([loadDeedModalModule(), ensureOverlaysCss(), ensureVerifyBadgeCss(), ensureDeedSharedCss()]);
+  let guidesFailed = false;
+  const guidesPromise = loadStationGuidesModule().catch(() => {
+    guidesFailed = true;
+    return null;
+  });
+  const [dm, guidesMod] = await Promise.all([
+    loadDeedModalModule(),
+    guidesPromise,
+    ensureOverlaysCss(),
+    ensureVerifyBadgeCss(),
+    ensureDeedSharedCss()
+  ]);
   resetSharedModalState();
   const dateKey = getHijriDateKey(dateObj || state.hijri);
   const includeWudu = shouldIncludeWuduForStation(st);
-  const totalSteps = getAccordionItems(st.steps, { includeWudu }).length;
+  const guide = guidesMod && typeof guidesMod.getStationGuide === "function"
+    ? guidesMod.getStationGuide(st)
+    : null;
+  const steps = Array.isArray(guide?.steps) && guide.steps.length
+    ? guide.steps
+    : (Array.isArray(st.steps) ? st.steps : []);
+  const totalSteps = steps.length
+    ? getAccordionItems(steps, { includeWudu }).length
+    : getStationTotalSteps(st);
   const progress = getItemProgress(dateKey, st.id);
   state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
   dm.syncDlgSourceButton(st);
   closeDlgSourcePopover(false);
 
   $("#dlgTitle").textContent = `${st.name} — ${fmtTimeWithSeconds(st.time)}`;
-  const desc = st.desc || `${st.name} (${st.kind}).`;
+  const desc = guide?.desc || st.desc || `${st.name} (${st.kind}).`;
   const optionalWuduHtml = includeWudu ? "" : dm.renderOptionalWuduHtml("dlgStationOptWuduPanel");
+  const offlineNoticeHtml = guidesFailed && steps.length === 0
+    ? `<p class="dlg-offline-note" role="status">تعذّر تحميل تفاصيل الخطوات دون اتصال بالإنترنت. أعد المحاولة عند توفر الاتصال.</p>`
+    : "";
+  const stepsHtml = steps.length > 0
+    ? dm.buildAccordionHtml(steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })
+    : offlineNoticeHtml;
   $("#dlgBody").innerHTML = `
     <p class="dlg-desc">${desc}</p>
     ${dm.buildModalProgressBarHtml(progress, totalSteps)}
-    ${dm.buildAccordionHtml(st.steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })}
+    ${stepsHtml}
     ${optionalWuduHtml}
   `;
   dm.bindModalChecklistHandlers();

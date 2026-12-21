@@ -1151,8 +1151,13 @@ function buildWorshipStations(now = new Date()) {
 }
 
 function getStationTotalSteps(st) {
+  if (!st) return 0;
   if (st.rawItem) return getItemAccordionCount(st.rawItem);
-  return getAccordionItems(st.steps || [], { includeWudu: shouldIncludeWuduForStation(st) }).length;
+  const includeWudu = shouldIncludeWuduForStation(st);
+  if (Number.isInteger(st.stepCount) && st.stepCount > 0) {
+    return st.stepCount + (includeWudu ? 1 : 0);
+  }
+  return getAccordionItems(st.steps || [], { includeWudu }).length;
 }
 
 Object.assign(coreHooks, {
