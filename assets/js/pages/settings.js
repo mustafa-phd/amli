@@ -38,7 +38,7 @@ import {
   syncSettingsCalcSummary,
   closeModal,
   getRequiredDetailBuckets,
-  getCachedDetailBuckets,
+  inspectCachedBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,
   loadCatalogInBackground,
@@ -461,6 +461,7 @@ function renderOfflineLibraryCard() {
 
 let offlinePackProbePromise = null;
 let cleanupDeferredOfflineProbe = null;
+let offlinePackInspectionSnapshot = null;
 
 function teardownDeferredOfflineProbe() {
   if (typeof cleanupDeferredOfflineProbe === "function") {
@@ -472,6 +473,9 @@ function teardownDeferredOfflineProbe() {
 
 async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
   teardownDeferredOfflineProbe();
+  if (fetchManifest) {
+    offlinePackInspectionSnapshot = null;
+  }
   if (offlinePackProbePromise && !fetchManifest) {
     return offlinePackProbePromise;
   }
@@ -481,9 +485,16 @@ async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
       if (manifest) state.catalogManifest = manifest;
     }
     const buckets = getKnownDetailBuckets();
-    const cachedSet = await getCachedDetailBuckets(buckets);
+    const inspected = await inspectCachedBuckets(buckets);
+    offlinePackInspectionSnapshot = {
+      buckets: [...buckets],
+      cachedBuckets: new Set(inspected.cachedBuckets),
+      missingDetailBuckets: [...inspected.missingDetailBuckets],
+      missingCitationBuckets: [...inspected.missingCitationBuckets],
+      manifest: state.catalogManifest || null
+    };
     state.offlinePack.totalBuckets = buckets.length;
-    state.offlinePack.cachedBuckets = new Set(cachedSet);
+    state.offlinePack.cachedBuckets = new Set(inspected.cachedBuckets);
     state.offlinePack.probed = true;
     renderOfflineLibraryCard();
   })();
@@ -546,13 +557,64 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
   pack.abortController = controller;
   renderOfflineLibraryCard();
   try {
-    if (!state.dataLoaded) {
-      await loadCatalogInBackground({ index: true, schedule: false, buckets: false });
+    const initialBuckets = getKnownDetailBuckets();
+    let preInspected = null;
+    if (
+      offlinePackInspectionSnapshot &&
+      offlinePackInspectionSnapshot.manifest === (state.catalogManifest || null) &&
+      offlinePackInspectionSnapshot.buckets.length === initialBuckets.length &&
+      offlinePackInspectionSnapshot.buckets.every((b, i) => b === initialBuckets[i]) &&
+      Array.from(offlinePackInspectionSnapshot.cachedBuckets).every(b =>
+        pack.cachedBuckets?.has(b) &&
+        !coreHooks.isManifestFileStale?.(`details/chunk_${b}.json`) &&
+        !coreHooks.isManifestFileStale?.(`citations/chunk_${b}.json`)
+      )
+    ) {
+      preInspected = offlinePackInspectionSnapshot;
     }
-    const res = await downloadOfflineLibraryPack({
-      signal: controller.signal,
-      onProgress: renderOfflineLibraryCard
-    });
+    offlinePackInspectionSnapshot = null;
+
+    let res;
+    if (!state.dataLoaded) {
+      const [, packRes] = await Promise.all([
+        loadCatalogInBackground({ index: true, schedule: false, buckets: false }),
+        downloadOfflineLibraryPack({
+          buckets: initialBuckets,
+          preInspected,
+          signal: controller.signal,
+          onProgress: renderOfflineLibraryCard
+        })
+      ]);
+      res = packRes;
+      if (!res.aborted && !controller.signal.aborted) {
+        const finalBuckets = getRequiredDetailBuckets();
+        const initialSet = new Set(initialBuckets);
+        const needDelta = finalBuckets.some(b =>
+          !initialSet.has(b) ||
+          !pack.cachedBuckets?.has(b) ||
+          coreHooks.isManifestFileStale?.(`details/chunk_${b}.json`) ||
+          coreHooks.isManifestFileStale?.(`citations/chunk_${b}.json`)
+        );
+        if (needDelta) {
+          const deltaRes = await downloadOfflineLibraryPack({
+            buckets: finalBuckets,
+            signal: controller.signal,
+            onProgress: renderOfflineLibraryCard
+          });
+          res = {
+            ...deltaRes,
+            downloaded: (res.downloaded || 0) + (deltaRes.downloaded || 0)
+          };
+        }
+      }
+    } else {
+      res = await downloadOfflineLibraryPack({
+        buckets: initialBuckets,
+        preInspected,
+        signal: controller.signal,
+        onProgress: renderOfflineLibraryCard
+      });
+    }
     pack.downloading = false;
     pack.abortController = null;
     if (res.complete) {
@@ -574,6 +636,7 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
       }
     }
   } catch {
+    try { controller.abort(); } catch {}
     pack.downloading = false;
     pack.abortController = null;
     pack.error = true;
@@ -613,6 +676,7 @@ function openOfflinePackClearModal(triggerEl = null) {
     triggerEl,
     focusCancel: true,
     onConfirm: async () => {
+      offlinePackInspectionSnapshot = null;
       state.offlinePack.cancelled = false;
       state.offlinePack.error = false;
       await clearOfflineLibraryPack();

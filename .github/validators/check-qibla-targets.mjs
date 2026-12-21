@@ -45,6 +45,7 @@ export async function validateQiblaTargets() {
   assert(!overlaysCss.includes(".qibla-loc-pill"), "overlays.css must NOT contain dead .qibla-loc-pill styles");
   assert(!overlaysCss.includes(".qibla-target-bar") && !overlaysCss.includes(".qibla-target-chip"), "overlays.css must NOT contain shrine target selector styles");
   assert(overlaysCss.includes('.qibla-compass-wrap:not([data-mode="live"])'), "overlays.css must keep non-live compass rules intact");
+  assert(overlaysCss.includes('.qibla-compass-wrap[data-has-bearing="false"] .qibla-pointer-group{display:none}'), "overlays.css must hide .qibla-pointer-group when data-has-bearing is false");
   assert(qiblaJs.includes('"وجّه السهم نحو الكعبة"'), "qibla.js must preserve exact Kaaba live prompt copy");
   assert(qiblaJs.includes('"أنت متجه نحو القبلة"'), "qibla.js must preserve exact Kaaba aligned copy");
   assert(!qiblaJs.includes("بوصلة حية"), "qibla.js must NOT include 'بوصلة حية' prefix");
@@ -106,6 +107,9 @@ export async function validateQiblaTargets() {
   assert(angleError(wrapDown, 0) < 0.01, `smoothHeadingAngle(2 -> 358, 0.5) must cross 0° (got ${wrapDown})`);
   assert(isQiblaAligned(359, 1, 5) === true, "isQiblaAligned must wrap across 0°/360°");
   assert(isQiblaAligned(180, 0, 5) === false, "isQiblaAligned must reject opposite direction");
+  assert(isQiblaAligned(0, null, 5) === false, "isQiblaAligned(0, null, 5) must return false (must not coerce null to 0)");
+  assert(isQiblaAligned(0, undefined, 5) === false, "isQiblaAligned(0, undefined, 5) must return false");
+  assert(isQiblaAligned(0, Number.NaN, 5) === false, "isQiblaAligned(0, NaN, 5) must return false");
 
   // 7. Runtime check: relative deviceorientation must NOT hijack live compass; absolute event aligns accurately
   withMockEnv(
@@ -114,8 +118,8 @@ export async function validateQiblaTargets() {
         "document", "window", "screen", "DeviceOrientationEvent",
         "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"
       ],
-      state: ["coords", "qiblaDialogOpen"],
-      coreHooks: ["showModal", "resetSharedModalState"],
+      state: ["coords", "locationStatus", "qiblaDialogOpen"],
+      coreHooks: ["showModal", "resetSharedModalState", "openLocationModal"],
       cleanup() {
         lazyHooks.stopQiblaCompass?.();
       }
@@ -135,7 +139,7 @@ export async function validateQiblaTargets() {
         "qiblaPointerGroup", "qiblaKaabaMarker", "qiblaKaabaDegLabel", "qiblaHeadingCard",
         "qiblaHeadingVal", "qiblaHeadingCardinal", "qiblaModePill", "qiblaNoticeBox",
         "qiblaNoticeText", "qiblaCtaBar", "qiblaDegreeVal", "qiblaCardinalVal",
-        "qiblaCompassSvg", "a11yStatus"
+        "qiblaCompassSvg", "qiblaPickLocBtn", "a11yStatus"
       ]
     });
     byId.get("modalRoot").hidden = false;
@@ -221,6 +225,71 @@ export async function validateQiblaTargets() {
 
     lazyHooks.stopQiblaCompass?.();
     assert(screenListeners.size === 0, "stopQiblaCompass must remove screen.orientation change listener");
+
+    // 8. Unresolved location states: resolving & unset must hide pointer, suppress 0° North alignment,
+    // show #qiblaPickLocBtn ONLY in unset state, and restore pointer once coordinates resolve.
+    let openedLocationWith = null;
+    coreHooks.openLocationModal = trigger => { openedLocationWith = trigger; };
+    state.coords = null;
+    state.locationStatus = "resolving";
+    byId.get("a11yStatus").textContent = "";
+    openQiblaDialog();
+    assert(
+      byId.get("qiblaCompassWrap").dataset.hasBearing === "false",
+      `Resolving state must set data-has-bearing='false' (got '${byId.get("qiblaCompassWrap").dataset.hasBearing}')`
+    );
+    assert(byId.get("qiblaPointerGroup").hidden === true, "Resolving state must hide #qiblaPointerGroup");
+    assert(byId.get("qiblaPointerGroup").dataset.bearing === "", "Resolving state must clear #qiblaPointerGroup data-bearing");
+    assert(byId.get("qiblaKaabaDegLabel").textContent === "", "Resolving state must clear #qiblaKaabaDegLabel");
+    assert(byId.get("qiblaPickLocBtn").hidden === true, "Resolving state must keep #qiblaPickLocBtn hidden");
+    assert(
+      byId.get("qiblaModePill").textContent === "جارٍ تحديد الموقع...",
+      `Resolving state mode pill mismatch (got '${byId.get("qiblaModePill").textContent}')`
+    );
+    const onAbsResolving = Array.from(listeners.get("deviceorientationabsolute"))[0];
+    onAbsResolving({ absolute: true, alpha: 0, beta: 0, gamma: 0 });
+    assert(!byId.get("qiblaCompassWrap").classList.contains("is-aligned"), "Resolving state must NOT trigger .is-aligned on 0° heading");
+    assert(byId.get("a11yStatus").textContent !== "أنت متجه نحو القبلة", "Resolving state must NOT announce Qibla alignment on 0° heading");
+    assert(
+      byId.get("qiblaModePill").textContent === "جارٍ تحديد الموقع...",
+      `Resolving state live 0° heading must keep resolving pill copy (got '${byId.get("qiblaModePill").textContent}')`
+    );
+    lazyHooks.stopQiblaCompass?.();
+
+    state.coords = null;
+    state.locationStatus = "unset";
+    byId.get("a11yStatus").textContent = "";
+    openQiblaDialog();
+    assert(byId.get("qiblaCompassWrap").dataset.hasBearing === "false", "Unset state must set data-has-bearing='false'");
+    assert(byId.get("qiblaPointerGroup").hidden === true, "Unset state must hide #qiblaPointerGroup");
+    assert(byId.get("qiblaPickLocBtn").hidden === false, "Unset state must show #qiblaPickLocBtn");
+    assert(
+      byId.get("qiblaModePill").textContent === "بانتظار تحديد الموقع لحساب القبلة",
+      `Unset state mode pill mismatch (got '${byId.get("qiblaModePill").textContent}')`
+    );
+    const onAbsUnset = Array.from(listeners.get("deviceorientationabsolute"))[0];
+    onAbsUnset({ absolute: true, alpha: 0, beta: 0, gamma: 0 });
+    assert(!byId.get("qiblaCompassWrap").classList.contains("is-aligned"), "Unset state must NOT trigger .is-aligned on 0° heading");
+    assert(byId.get("a11yStatus").textContent !== "أنت متجه نحو القبلة", "Unset state must NOT announce Qibla alignment on 0° heading");
+
+    byId.get("qiblaPickLocBtn").onclick?.();
+    assert(openedLocationWith === byId.get("qiblaPickLocBtn"), "#qiblaPickLocBtn click must delegate to coreHooks.openLocationModal(btn)");
+
+    // Resolve coordinates while dialog is open -> pointer, degree label, mode pill, and hidden picker restore
+    state.coords = { lat: amaraLat, lng: amaraLng };
+    state.locationStatus = "resolved";
+    lazyHooks.refreshQiblaLocationUI?.();
+    assert(byId.get("qiblaCompassWrap").dataset.hasBearing === "true", "Resolved coordinates must restore data-has-bearing='true'");
+    assert(byId.get("qiblaPointerGroup").hidden === false, "Resolved coordinates must reveal #qiblaPointerGroup");
+    assert(byId.get("qiblaPointerGroup").dataset.bearing === bearingDeg.toFixed(1), "Resolved coordinates must restore #qiblaPointerGroup data-bearing");
+    assert(byId.get("qiblaKaabaDegLabel").textContent === `${bearingDeg.toFixed(1)}°`, "Resolved coordinates must restore #qiblaKaabaDegLabel");
+    assert(byId.get("qiblaPickLocBtn").hidden === true, "Resolved coordinates must hide #qiblaPickLocBtn");
+    assert(
+      byId.get("qiblaModePill").textContent !== "بانتظار تحديد الموقع لحساب القبلة" &&
+      byId.get("qiblaModePill").textContent !== "جارٍ تحديد الموقع...",
+      `Resolved coordinates must restore normal mode pill copy (got '${byId.get("qiblaModePill").textContent}')`
+    );
+    lazyHooks.stopQiblaCompass?.();
     }
   );
 

@@ -177,6 +177,7 @@
 .qibla-metrics-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
 .qibla-compass-wrap:not([data-mode="live"]) .qibla-metrics-grid{grid-template-columns:1fr}
 .qibla-compass-wrap:not([data-mode="live"]) .qibla-metric-card.is-heading,.qibla-compass-wrap:not([data-mode="live"]) .qibla-top-marker,.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-tail,.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-shaft,.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-head{display:none}
+.qibla-compass-wrap[data-has-bearing="false"] .qibla-pointer-group{display:none}
 .qibla-metric-card{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:8px 10px;border-radius:14px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:center}
 .qibla-metric-card.is-qibla{border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 42%,var(--c-outline-variant)))}
 .qibla-metric-label{font:600 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant)}

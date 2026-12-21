@@ -15,7 +15,7 @@ import { runCli, readText, createAssert, parseSwCacheInfo } from "./lib/load-dat
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { loadSwSandbox } from "./lib/mock-vm.mjs";
 import { state, DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/state.js";
-import { downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/offline-details.js";
+import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/offline-details.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
@@ -685,6 +685,91 @@ export async function validateSwCacheSafety() {
           assert(uncontrolled.stats.open === 1, `Post-clear download expected 1 fresh caches.open after handle reset, got ${uncontrolled.stats.open}`);
           assert(uncontrolled.stats.put === 6, `Post-clear download expected 6 page cache.put calls, got ${uncontrolled.stats.put}`);
         }
+      );
+
+      // 4c. preInspected reuse skips duplicate inspectCachedBuckets scan (0 caches.has, 0 IDB key reads),
+      // and stale bucket discovered during overlapping catalog hydration is downloaded in a delta pass.
+      const pipelined = makeMockCaches();
+      let idbKeyReads = 0;
+      let staleBucketSet = new Set();
+      const fetchedUrls = [];
+      await withMockEnv(
+        {
+          globals: {
+            caches: pipelined.cacheApi,
+            navigator: {},
+            fetch: async url => {
+              const s = String(url);
+              fetchedUrls.push(s);
+              const payload = s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] };
+              return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
+            }
+          },
+          coreHooks: {
+            ensureCitationsLoaded,
+            isManifestFileStale: key => staleBucketSet.has(key),
+            recordManifestFileHash: key => staleBucketSet.delete(key),
+            flushManifestHashes: () => {},
+            readCachedDetailKeysFromIdb: async () => {
+              idbKeyReads += 1;
+              return [];
+            },
+            deleteDetailKeysFromIdb: async () => {}
+          }
+        },
+        async () => {
+          resetDetailCacheHandle();
+          const buckets = [0, 1, 2];
+          const preInspected = await inspectCachedBuckets(buckets);
+          assert(idbKeyReads === 1, `Initial inspectCachedBuckets expected 1 IDB read, got ${idbKeyReads}`);
+          pipelined.stats.has = 0;
+          idbKeyReads = 0;
+          fetchedUrls.length = 0;
+
+          const firstPass = await downloadOfflineLibraryPack({ buckets, preInspected });
+          const firstChunkFetches = fetchedUrls.filter(u => u.includes("/data/details/") || u.includes("/data/citations/"));
+          assert(firstPass.complete === true, `Pipelined downloadOfflineLibraryPack failed: ${JSON.stringify(firstPass)}`);
+          assert(pipelined.stats.has === 0, `Valid preInspected must skip caches.has scan (got ${pipelined.stats.has})`);
+          assert(idbKeyReads === 0, `Valid preInspected must skip IDB key scan (got ${idbKeyReads})`);
+          assert(firstChunkFetches.length === 6, `Expected 6 chunk fetches on initial pass, got ${firstChunkFetches.length}`);
+
+          // Simulate overlapping catalog hydration marking bucket 1 detail chunk stale
+          staleBucketSet.add("details/chunk_1.json");
+          state.offlinePack.cachedBuckets.delete(1);
+          fetchedUrls.length = 0;
+
+          const deltaPass = await downloadOfflineLibraryPack({ buckets });
+          assert(deltaPass.complete === true, `Stale-bucket delta pass failed: ${JSON.stringify(deltaPass)}`);
+          assert(
+            fetchedUrls.some(u => u.includes("details/chunk_1.json")) &&
+            !fetchedUrls.some(u => u.includes("details/chunk_0.json")),
+            `Delta pass must fetch only newly stale bucket 1 detail chunk (fetched: ${fetchedUrls.join(", ")})`
+          );
+        }
+      );
+
+      // 4d. core-app.js ensureCitationsLoaded({ all: true, cacheOnly: true }) skips deed-modal.js import,
+      // and settings.js pipelines loadCatalogInBackground with downloadOfflineLibraryPack + delta pass.
+      const coreAppJs = readText("assets/js/core-app.js");
+      const settingsJs = readText("assets/js/pages/settings.js");
+      assert(
+        /function _loadProvenancePopoverCore\(\)\s*\{[^}]*import\("\.\/provenance-popover\.js"\)/.test(coreAppJs) &&
+        !/function _loadProvenancePopoverCore\(\)\s*\{[^}]*deed-modal/.test(coreAppJs),
+        "core-app.js _loadProvenancePopoverCore() must import only ./provenance-popover.js without deed-modal.js"
+      );
+      assert(
+        /const ensureCitationsLoaded\s*=\s*\(opts\s*=\s*\{\}\)\s*=>\s*\(opts\?\.cacheOnly\s*===\s*true\s*\?\s*_loadProvenancePopoverCore\(\)\s*:\s*loadProvenancePopoverModule\(\)\)\.then\(/.test(coreAppJs),
+        "core-app.js ensureCitationsLoaded must use _loadProvenancePopoverCore() when opts?.cacheOnly === true without importing deed-modal.js"
+      );
+      assert(
+        /Promise\.all\(\[\s*loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\),\s*downloadOfflineLibraryPack\(\{/.test(settingsJs),
+        "settings.js must run loadCatalogInBackground and downloadOfflineLibraryPack concurrently via Promise.all"
+      );
+      assert(
+        settingsJs.includes("inspectCachedBuckets(buckets)") &&
+        settingsJs.includes("preInspected") &&
+        settingsJs.includes("if (!res.aborted && !controller.signal.aborted)"),
+        "settings.js must store inspectCachedBuckets snapshot, pass preInspected, and guard delta pass against abort"
       );
     } finally {
       resetDetailCacheHandle();
