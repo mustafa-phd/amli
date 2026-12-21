@@ -1,7 +1,21 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, and source popover builders (extracted from core-app.js)
 
-import { $, state, ic, coreHooks, lazyHooks, DETAIL_CACHE_NAME, isAbortErr, runAbortablePool, getCitationChunkManifestKey, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
+import {
+  $,
+  state,
+  ic,
+  coreHooks,
+  lazyHooks,
+  isAbortErr,
+  runAbortablePool,
+  getCitationChunkManifestKey,
+  normalizeUiDigits,
+  indexSourcesCatalog,
+  hasDetailCachesApi,
+  isSwControlledPage,
+  getDetailCacheHandle
+} from "./state.js";
 
 function formatCitationVolumePage(citation) {
   if (!citation || typeof citation !== "object") return "";
@@ -549,16 +563,11 @@ async function ensureSourcesCatalogLoaded(options = {}) {
   return req;
 }
 
-function hasDetailCachesApi() {
-  return typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
-}
-
 async function matchCitationInDetailCache(relUrl) {
   if (!hasDetailCachesApi()) return null;
   try {
-    const hasCache = typeof caches.has === "function" ? await caches.has(DETAIL_CACHE_NAME) : true;
-    if (!hasCache) return null;
-    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const cache = await getDetailCacheHandle();
+    if (!cache) return null;
     const res = await cache.match(relUrl);
     return res && res.ok ? res : null;
   } catch {
@@ -569,7 +578,8 @@ async function matchCitationInDetailCache(relUrl) {
 async function putCitationInDetailCache(relUrl, res) {
   if (!res || !res.ok || !hasDetailCachesApi()) return false;
   try {
-    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const cache = await getDetailCacheHandle();
+    if (!cache) return false;
     await cache.put(relUrl, res.clone());
     return true;
   } catch {
@@ -596,6 +606,8 @@ async function loadCitationChunk(bucket, options = {}) {
   const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkKey);
   const forceRefresh = Boolean((options && options.forceRefresh) || stale);
   const cacheOnly = Boolean(options && options.cacheOnly);
+  const skipCacheMatch = Boolean(options && options.skipCacheMatch);
+  const swControlled = isSwControlledPage();
   if (!forceRefresh && !cacheOnly && citationChunkCache.has(bucket)) {
     return citationChunkCache.get(bucket);
   }
@@ -606,7 +618,7 @@ async function loadCitationChunk(bucket, options = {}) {
   }
   const relUrl = `./data/citations/chunk_${bucket}.json`;
   const promise = (async () => {
-    if (!forceRefresh) {
+    if (!forceRefresh && !swControlled && !skipCacheMatch) {
       const cachedRes = await matchCitationInDetailCache(relUrl);
       if (cachedRes) {
         if (cacheOnly) {
@@ -625,7 +637,7 @@ async function loadCitationChunk(bucket, options = {}) {
     try {
       const res = await fetchProvJson(relUrl, { forceRefresh, signal });
       if (!res || !res.ok) {
-        if (forceRefresh && !cacheOnly) {
+        if (forceRefresh && !cacheOnly && !swControlled) {
           const fallbackRes = await matchCitationInDetailCache(relUrl);
           if (fallbackRes) {
             try {
@@ -636,6 +648,21 @@ async function loadCitationChunk(bucket, options = {}) {
           }
         }
         return null;
+      }
+      if (swControlled) {
+        if (cacheOnly) {
+          try {
+            if (res.body && typeof res.body.cancel === "function") {
+              await res.body.cancel().catch(() => {});
+            }
+          } catch {}
+          if (typeof coreHooks.recordManifestFileHash === "function") {
+            coreHooks.recordManifestFileHash(chunkKey);
+          }
+          return true;
+        }
+        const parsed = await res.json();
+        return storeParsedCitationChunk(bucket, chunkKey, parsed);
       }
       const cachePutPromise = putCitationInDetailCache(relUrl, res);
       if (cacheOnly) {
@@ -653,7 +680,7 @@ async function loadCitationChunk(bucket, options = {}) {
       if (isAbortErr(err, signal)) {
         throw err;
       }
-      if (forceRefresh && !cacheOnly) {
+      if (forceRefresh && !cacheOnly && !swControlled) {
         const fallbackRes = await matchCitationInDetailCache(relUrl);
         if (fallbackRes) {
           try {
@@ -717,6 +744,7 @@ function refreshActiveProvenanceSection() {
 async function ensureCitationsLoaded(options = {}) {
   const loadAll = Boolean(options && typeof options === "object" && options.all === true);
   const cacheOnly = Boolean(options && typeof options === "object" && options.cacheOnly === true);
+  const skipCacheMatch = Boolean(options && typeof options === "object" && options.skipCacheMatch === true);
   const shouldRefresh = !(options && typeof options === "object" && options.refresh === false);
   const signal = options && typeof options === "object" ? options.signal : undefined;
   if (loadAll) {
@@ -736,7 +764,7 @@ async function ensureCitationsLoaded(options = {}) {
       sourcesPromise,
       runAbortablePool(buckets, async b => {
         try {
-          const parsed = await loadCitationChunk(b, { signal, cacheOnly });
+          const parsed = await loadCitationChunk(b, { signal, cacheOnly, skipCacheMatch });
           if (!parsed) failedBuckets.push(b);
         } catch (err) {
           if (isAbortErr(err, signal)) throw err;

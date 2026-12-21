@@ -8,6 +8,8 @@ import {
   coreHooks,
   lazyHooks,
   WORSHIP_HISTORY_KEY,
+  LINKED_BACKUP_ACTIVE_KEY,
+  isLinkedBackupActiveCached,
   QADA_LEDGER_KEY,
   TASBIH_STATE_KEY,
   COLLECTIONS_KEY,
@@ -253,6 +255,40 @@ export async function validateCrossTabSync() {
     const afterUncheckFajr = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
     assert(!afterUncheckFajr[todayKey]?.stations?.subh, "Unchecking Fajr did not remove Fajr");
     assert(afterUncheckFajr[todayKey]?.stations?.dhuhr?.done === true, "Unchecking Fajr erased Dhuhr");
+
+    // 6b. Single-tab prayer toggle performs at most 1 localStorage.getItem read total (no duplicate history or linkedBackup reads)
+    ls.resetCounters();
+    syncStationToWorshipHistory(todayKey, "asr", { done: true, steps: [] });
+    assert(
+      ls.getReadCount(WORSHIP_HISTORY_KEY) === 1,
+      `Expected 1 ${WORSHIP_HISTORY_KEY} read on single-tab prayer toggle, got ${ls.getReadCount(WORSHIP_HISTORY_KEY)}`
+    );
+    assert(
+      ls.getReadCount(LINKED_BACKUP_ACTIVE_KEY) === 0,
+      `Expected 0 ${LINKED_BACKUP_ACTIVE_KEY} reads once cached, got ${ls.getReadCount(LINKED_BACKUP_ACTIVE_KEY)}`
+    );
+    assert(
+      ls.getReadCount() === 1,
+      `Expected 1 total localStorage.getItem read on single-tab prayer toggle, got ${ls.getReadCount()}`
+    );
+
+    // 6c. linkedBackupActiveCache invalidates on cross-tab storage event (key or null) and visibility sync
+    ls.map.delete(LINKED_BACKUP_ACTIVE_KEY);
+    reconcileStorageChangesOnVisible();
+    assert(isLinkedBackupActiveCached() === false, "Expected linkedBackupActiveCache to warm as false");
+    ls.map.set(LINKED_BACKUP_ACTIVE_KEY, "1");
+    assert(isLinkedBackupActiveCached() === false, "Expected cached linkedBackupActive flag to stay false before invalidation");
+    handleCrossTabStorageEvent({ key: LINKED_BACKUP_ACTIVE_KEY, storageArea: ls });
+    assert(isLinkedBackupActiveCached() === true, "Expected storage event for LINKED_BACKUP_ACTIVE_KEY to invalidate cache");
+    ls.map.delete(LINKED_BACKUP_ACTIVE_KEY);
+    reconcileStorageChangesOnVisible();
+    assert(isLinkedBackupActiveCached() === false, "Expected reconcileStorageChangesOnVisible() to invalidate linkedBackupActiveCache");
+    ls.map.set(LINKED_BACKUP_ACTIVE_KEY, "1");
+    handleCrossTabStorageEvent({ key: null, storageArea: ls });
+    flushRaf();
+    assert(isLinkedBackupActiveCached() === true, "Expected storage event with key===null to invalidate linkedBackupActiveCache");
+    ls.map.delete(LINKED_BACKUP_ACTIVE_KEY);
+    reconcileStorageChangesOnVisible();
 
     // 7. Read-modify-write debounced dhikr taps + concurrent prayer completion
     ls.clear();

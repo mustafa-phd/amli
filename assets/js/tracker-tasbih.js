@@ -86,8 +86,10 @@ const setWorshipDayFastingStatus = (...args) => (
 const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
 const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
 const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
-const getWorshipHistoryRevision = () => (
-  typeof coreHooks.getWorshipHistoryRevision === "function" ? coreHooks.getWorshipHistoryRevision() : -1
+const getWorshipHistoryStreakRevision = () => (
+  typeof coreHooks.getWorshipHistoryStreakRevision === "function"
+    ? coreHooks.getWorshipHistoryStreakRevision()
+    : (typeof coreHooks.getWorshipHistoryRevision === "function" ? coreHooks.getWorshipHistoryRevision() : -1)
 );
 const trackerStreaksMemo = {
   historyRef: null,
@@ -98,7 +100,7 @@ const trackerStreaksMemo = {
   value: null
 };
 function computeWorshipStreaksMemoized(history = state.worshipHistory, now) {
-  const rev = getWorshipHistoryRevision();
+  const rev = getWorshipHistoryStreakRevision();
   const keyCount = history && typeof history === "object" ? Object.keys(history).length : 0;
   const todayHijri = resolveHijriDate(now);
   const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
@@ -112,6 +114,19 @@ function computeWorshipStreaksMemoized(history = state.worshipHistory, now) {
     trackerStreaksMemo.todayKey === todayKey &&
     trackerStreaksMemo.hijriOffset === hijriOffset
   ) {
+    const todayEntry = history && typeof history === "object" ? history[todayKey] : null;
+    const todayDhikrTotal = Number(todayEntry?.dhikrTotal) || 0;
+    const todayTasbihSessions = Number(todayEntry?.tasbihSessions) || 0;
+    if (
+      trackerStreaksMemo.value.todayDhikrTotal !== todayDhikrTotal ||
+      trackerStreaksMemo.value.todayTasbihSessions !== todayTasbihSessions
+    ) {
+      trackerStreaksMemo.value = {
+        ...trackerStreaksMemo.value,
+        todayDhikrTotal,
+        todayTasbihSessions
+      };
+    }
     return trackerStreaksMemo.value;
   }
   const computed = computeWorshipStreaks(history, now);

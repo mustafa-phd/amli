@@ -1,22 +1,32 @@
 // Lazy ES module: offline-details
 // On-demand detail chunk loading and offline library pack downloader (extracted from core-app.js)
 
-import { $, state, coreHooks, lazyHooks, MAFATIH_DETAIL_IDB_WARM_KEY, safeGetStorageItem, isAbortErr, runAbortablePool, getCitationChunkManifestKey, getRequiredDetailBuckets } from "./state.js";
+import {
+  $,
+  state,
+  coreHooks,
+  lazyHooks,
+  MAFATIH_DETAIL_IDB_WARM_KEY,
+  safeGetStorageItem,
+  isAbortErr,
+  runAbortablePool,
+  getCitationChunkManifestKey,
+  getRequiredDetailBuckets,
+  hasDetailCachesApi,
+  isSwControlledPage,
+  getDetailCacheHandle,
+  resetDetailCacheHandle
+} from "./state.js";
 
 const DETAIL_CACHE_NAME = "amli-details-v2";
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
 
-function hasDetailCachesApi() {
-  return typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
-}
-
 async function matchInDetailCache(relUrl) {
   if (!hasDetailCachesApi()) return null;
   try {
-    const hasCache = typeof caches.has === "function" ? await caches.has(DETAIL_CACHE_NAME) : true;
-    if (!hasCache) return null;
-    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const cache = await getDetailCacheHandle();
+    if (!cache) return null;
     const res = await cache.match(relUrl);
     return res && res.ok ? res : null;
   } catch {
@@ -27,7 +37,8 @@ async function matchInDetailCache(relUrl) {
 async function putInDetailCache(relUrl, res) {
   if (!res || !res.ok || !hasDetailCachesApi()) return false;
   try {
-    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const cache = await getDetailCacheHandle();
+    if (!cache) return false;
     await cache.put(relUrl, res.clone());
     return true;
   } catch {
@@ -56,6 +67,8 @@ function loadDetailChunk(bucket, options = {}) {
   const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkFile);
   const forceRefresh = Boolean((options && options.forceRefresh) || stale);
   const cacheOnly = Boolean(options && options.cacheOnly);
+  const skipCacheMatch = Boolean(options && options.skipCacheMatch);
+  const swControlled = isSwControlledPage();
   if (!forceRefresh && !cacheOnly && detailChunkCache.has(bucket)) {
     return Promise.resolve(detailChunkCache.get(bucket));
   }
@@ -68,7 +81,7 @@ function loadDetailChunk(bucket, options = {}) {
   if (forceRefresh) fetchOpts.cache = "reload";
   if (options && options.signal) fetchOpts.signal = options.signal;
   const req = (async () => {
-    if (!forceRefresh) {
+    if (!forceRefresh && !swControlled && !skipCacheMatch) {
       const cachedRes = await matchInDetailCache(relUrl);
       if (cachedRes) {
         if (cacheOnly) {
@@ -88,6 +101,21 @@ function loadDetailChunk(bucket, options = {}) {
         ? await fetch(relUrl, fetchOpts)
         : await fetch(relUrl);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (swControlled) {
+        if (cacheOnly) {
+          try {
+            if (res.body && typeof res.body.cancel === "function") {
+              await res.body.cancel().catch(() => {});
+            }
+          } catch {}
+          coreHooks.recordManifestFileHash?.(chunkFile);
+          return true;
+        }
+        const chunk = await res.json();
+        detailChunkCache.set(bucket, chunk);
+        coreHooks.recordManifestFileHash?.(chunkFile);
+        return chunk;
+      }
       const cachePutPromise = putInDetailCache(relUrl, res);
       if (cacheOnly) {
         const storedInCache = await cachePutPromise;
@@ -122,7 +150,7 @@ function loadDetailChunk(bucket, options = {}) {
       }
       return chunk;
     } catch (err) {
-      if (forceRefresh && !cacheOnly && !isAbortErr(err, options?.signal)) {
+      if (forceRefresh && !cacheOnly && !swControlled && !isAbortErr(err, options?.signal)) {
         const fallbackRes = await matchInDetailCache(relUrl);
         if (fallbackRes) {
           try {
@@ -150,7 +178,7 @@ async function probeDetailCachePathnames() {
       ? await caches.has(DETAIL_CACHE_NAME)
       : true;
     if (!hasDetailCache) return null;
-    const cache = await caches.open(DETAIL_CACHE_NAME);
+    const cache = await getDetailCacheHandle();
     const reqs = cache && typeof cache.keys === "function" ? await cache.keys() : [];
     const cachedPathnames = new Set();
     const baseHref = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
@@ -302,6 +330,7 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
         all: true,
         buckets: missingCitationBuckets,
         cacheOnly: true,
+        skipCacheMatch: true,
         signal
       });
       if (!citRes || typeof citRes !== "object") return true;
@@ -329,7 +358,7 @@ async function downloadOfflineLibraryPack({ onProgress, signal } = {}) {
     [poolRes, citComplete] = await Promise.all([
       runAbortablePool(missingDetailBuckets, async bucket => {
         try {
-          await loadDetailChunk(bucket, { signal, cacheOnly: true });
+          await loadDetailChunk(bucket, { signal, cacheOnly: true, skipCacheMatch: true });
           cachedSet.add(bucket);
           downloaded++;
           state.offlinePack?.cachedBuckets.add(bucket);
@@ -401,6 +430,7 @@ async function clearOfflineLibraryPack() {
       await caches.delete(DETAIL_CACHE_NAME);
     } catch {}
   }
+  resetDetailCacheHandle();
   if (state.offlinePack) {
     state.offlinePack.downloading = false;
     state.offlinePack.error = false;

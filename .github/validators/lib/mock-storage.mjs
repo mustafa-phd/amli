@@ -9,7 +9,9 @@
  */
 export function createMockStorage(options = {}) {
   const map = new Map();
+  const readCounts = new Map();
   const writeCounts = new Map();
+  let readCount = 0;
   let writeCount = 0;
   let removeCount = 0;
   let throwOnGet = Boolean(options.throwOnGet);
@@ -26,8 +28,10 @@ export function createMockStorage(options = {}) {
   }
 
   const resetCounters = () => {
+    readCount = 0;
     writeCount = 0;
     removeCount = 0;
+    readCounts.clear();
     writeCounts.clear();
   };
 
@@ -37,9 +41,17 @@ export function createMockStorage(options = {}) {
       throwOnGet = Boolean(flag);
     },
     resetCounters,
+    resetReadCount() {
+      readCount = 0;
+      readCounts.clear();
+    },
     resetWriteCount() {
       writeCount = 0;
       writeCounts.clear();
+    },
+    getReadCount(key) {
+      if (key !== undefined) return readCounts.get(key) || 0;
+      return readCount;
     },
     getWriteCount(key) {
       if (key !== undefined) return writeCounts.get(key) || 0;
@@ -49,6 +61,8 @@ export function createMockStorage(options = {}) {
       return removeCount;
     },
     getItem(key) {
+      readCount += 1;
+      readCounts.set(key, (readCounts.get(key) || 0) + 1);
       if (throwOnGet) {
         const err = new Error("SecurityError");
         err.name = "SecurityError";
