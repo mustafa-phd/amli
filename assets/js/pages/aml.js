@@ -72,30 +72,61 @@ async function fetchPerDeedBundle(deedId) {
   return null;
 }
 
+function syncDeedUrlId(targetId, forceUpdate = false) {
+  if (typeof window === "undefined" || !window.location || typeof URL !== "function" || typeof history?.replaceState !== "function") return;
+  try {
+    const url = new URL(window.location.href);
+    const nextId = String(targetId);
+    const hadLegacyDeed = url.searchParams.has("deed");
+    const currentId = url.searchParams.get("id");
+    if (forceUpdate ? (hadLegacyDeed || currentId !== nextId) : (hadLegacyDeed && !url.searchParams.has("id"))) {
+      url.searchParams.delete("deed");
+      url.searchParams.set("id", nextId);
+      history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+  } catch {}
+}
+
+async function resolveCanonicalDeed(initialItem, fetchNext = fetchPerDeedBundle) {
+  let current = initialItem;
+  if (!current || typeof current !== "object") return current;
+  const visited = new Set();
+  const startId = Number(current.id);
+  if (Number.isInteger(startId) && startId > 0) visited.add(startId);
+  while (current && typeof current === "object") {
+    const canonicalId = Number(current.canonical_id);
+    const currentId = Number(current.id);
+    if (!Number.isInteger(canonicalId) || canonicalId <= 0 || canonicalId === currentId || visited.has(canonicalId)) {
+      break;
+    }
+    visited.add(canonicalId);
+    const nextBundle = await fetchNext(canonicalId);
+    if (!nextBundle || typeof nextBundle !== "object") break;
+    current = nextBundle;
+  }
+  return current;
+}
+
 async function loadRequestedDeed() {
   const deedId = getRequestedDeedIdFromUrl();
   if (deedId === null) {
     renderMissingDeedState(false);
     return;
   }
-  if (typeof window !== "undefined" && window.location && typeof URL === "function" && typeof history?.replaceState === "function") {
-    try {
-      const url = new URL(window.location.href);
-      if (url.searchParams.has("deed") && !url.searchParams.has("id")) {
-        url.searchParams.delete("deed");
-        url.searchParams.set("id", String(deedId));
-        history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
-      }
-    } catch {}
-  }
+  syncDeedUrlId(deedId, false);
   const bundle = await fetchPerDeedBundle(deedId);
   if (bundle) {
-    if (state.dataById instanceof Map) {
-      state.dataById.set(deedId, bundle);
+    const resolvedBundle = await resolveCanonicalDeed(bundle, fetchPerDeedBundle);
+    const resolvedId = Number(resolvedBundle?.id) || deedId;
+    if (resolvedId !== deedId) {
+      syncDeedUrlId(resolvedId, true);
     }
-    coreHooks.itemDetailCache?.set(deedId, bundle);
-    setDeedDocumentTitle(bundle);
-    await openItemReader(bundle, { dateObj: state.hijri, fromUrl: true });
+    if (state.dataById instanceof Map) {
+      state.dataById.set(resolvedId, resolvedBundle);
+    }
+    coreHooks.itemDetailCache?.set(resolvedId, resolvedBundle);
+    setDeedDocumentTitle(resolvedBundle);
+    await openItemReader(resolvedBundle, { dateObj: state.hijri, fromUrl: true });
     return;
   }
   let prefetchedDetailController = null;
@@ -111,13 +142,29 @@ async function loadRequestedDeed() {
     renderMissingDeedState(true);
     return;
   }
-  setDeedDocumentTitle(item);
-  await openItemReader(item, {
+  const resolvedItem = await resolveCanonicalDeed(item, async nextId => (
+    (await fetchPerDeedBundle(nextId)) || (await resolveDeedByIdForUrl(nextId))
+  ));
+  const resolvedId = Number(resolvedItem?.id) || deedId;
+  if (resolvedId !== deedId) {
+    prefetchedDetailController?.abort();
+    prefetchedDetailController = null;
+    prefetchedDetailPromise = null;
+    syncDeedUrlId(resolvedId, true);
+    if (state.dataById instanceof Map) {
+      state.dataById.set(resolvedId, resolvedItem);
+    }
+    if (typeof resolvedItem?.arabic_text === "string") {
+      coreHooks.itemDetailCache?.set(resolvedId, resolvedItem);
+    }
+  }
+  setDeedDocumentTitle(resolvedItem);
+  await openItemReader(resolvedItem, {
     dateObj: state.hijri,
     fromUrl: true,
     prefetchedDetailPromise,
     prefetchedDetailController,
-    prefetchedItemId: deedId
+    prefetchedItemId: resolvedId
   });
 }
 

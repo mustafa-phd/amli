@@ -24,6 +24,8 @@ export async function validateReaderCounter() {
   const readerJs = readText("assets/js/reader.js");
   const coreJs = readText("assets/js/core-app.js");
   const tasbihJs = readText("assets/js/tasbih-modal.js");
+  const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
+  const provJs = readText("assets/js/provenance-popover.js");
   const overlaysCss = readText("assets/css/overlays.css");
 
   // 1. Standalone aml.html?id=<id> URL, legacy redirect & Share URL
@@ -93,12 +95,27 @@ export async function validateReaderCounter() {
   assert(!readerJs.includes("آداب وكيفية الأداء"), "reader.js must remove standalone 'آداب وكيفية الأداء' from reader body");
   assert(readerJs.includes("إرشادات التحضير والأداء") && amlHtml.includes("إرشادات التحضير والأداء"), "aml.html and reader.js must present merged guidance under 'إرشادات التحضير والأداء'");
 
-  // 5. Sources accordion collapsed by default
+  // 5. Sources accordion collapsed by default + embedded citations fast path
   assert(
     readerJs.includes('<details class="reader-sources-accordion" id="readerSourcesAccordion">') &&
     readerJs.includes("المصادر") &&
     amlCss.includes(".reader-sources-accordion"),
     "reader.js and aml.css must render Sources ('المصادر') in a collapsed-by-default accordion"
+  );
+  assert(
+    readerJs.includes("hasEmbeddedCitations") &&
+    readerJs.includes("merged.citations") &&
+    readerJs.includes("c.primary_book || c.book_title") &&
+    readerJs.includes("mod.ensureCitationsLoaded({ itemId: it.id, refresh: false })") &&
+    provJs.includes("options.refresh === false"),
+    "reader.js must use embedded merged.citations before fetching catalog citations and pass refresh: false to ensureCitationsLoaded"
+  );
+  assert(
+    tasbihJs.includes(".tasbih-actions") &&
+    tasbihJs.includes("isViewingGuideDeed") &&
+    tasbihJs.includes(".tasbih-complete-banner, .tasbih-preset-note") &&
+    /\.tasbih-preset-note-link\{[^}]*min-height:44px/.test(tasbihSharedCss),
+    "tasbih-modal.js and tasbih-shared.css must place .tasbih-preset-note below .tasbih-actions, guard full-area taps, suppress self-links, and keep .tasbih-preset-note-link >= 44px"
   );
 
   // 6. Floating Tasbih FAB (left in RTL) + Right-side Back-to-Top + inert bridge

@@ -1226,12 +1226,17 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
       const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
       const itemBucket = Math.floor(Number(it.id) / 50);
+      const hasEmbeddedCitations = () => Boolean(
+        Array.isArray(merged.citations) &&
+        merged.citations.length > 0 &&
+        merged.citations.every(c => c && typeof c === "object" && (c.primary_book || c.book_title))
+      );
       const hasLoadedCatalogCitations = () => Boolean(
         state.sourcesById && state.sourcesById.size > 0 &&
         lazyHooks.isCitationBucketCached?.(itemBucket)
       );
       const needsDeferredSources = () => (
-        (typeof lazyHooks.renderProvenanceHtml !== "function" || !hasLoadedCatalogCitations()) &&
+        (typeof lazyHooks.renderProvenanceHtml !== "function" || (!hasEmbeddedCitations() && !hasLoadedCatalogCitations())) &&
         typeof coreHooks.loadProvenancePopoverModule === "function"
       );
       const loadDeferredSources = ({ fromRetry = false } = {}) => {
@@ -1247,8 +1252,8 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
         coreHooks.loadProvenancePopoverModule()
           .then(async mod => {
             if (isStale()) return;
-            if (!hasLoadedCatalogCitations() && typeof mod?.ensureCitationsLoaded === "function") {
-              const citRes = await mod.ensureCitationsLoaded({ itemId: it.id });
+            if (!hasEmbeddedCitations() && !hasLoadedCatalogCitations() && typeof mod?.ensureCitationsLoaded === "function") {
+              const citRes = await mod.ensureCitationsLoaded({ itemId: it.id, refresh: false });
               if (isStale()) return;
               const hasFallbackCits = Array.isArray(merged.citations) && merged.citations.length > 0;
               if (citRes && !citRes.complete && !hasFallbackCits) {
