@@ -78,7 +78,7 @@ function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null
 
   const el = document.createElement("button");
   el.type = "button";
-  el.className = "lib-card sl" + cardMods;
+  el.className = "lib-card sl focus-inset" + cardMods;
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
   const isRedundantType = Boolean(itemType && shelf && itemType.replace(/^ال/, "") === shelf.replace(/^ال/, ""));
@@ -140,10 +140,10 @@ function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts =
     return `
     <div class="acc-item${expanded ? " open" : ""}${checked ? " step-done" : ""}" data-step-index="${i}">
       <div class="acc-head">
-        <button type="button" class="acc-check sl" role="checkbox" aria-checked="${checked}" aria-label="تحديد الخطوة ${i + 1}: ${a.title}" data-step-index="${i}"${disabledAttrs}>
+        <button type="button" class="acc-check sl focus-inset" role="checkbox" aria-checked="${checked}" aria-label="تحديد الخطوة ${i + 1}: ${a.title}" data-step-index="${i}"${disabledAttrs}>
           <span class="step-box">${checked ? ic("check", "s16") : ""}</span>
         </button>
-        <button type="button" class="acc-toggle sl" id="accToggle-${i}" aria-expanded="${expanded}" aria-controls="accPanel-${i}">
+        <button type="button" class="acc-toggle sl focus-inset" id="accToggle-${i}" aria-expanded="${expanded}" aria-controls="accPanel-${i}">
           <span class="acc-head-l">${ic(a.icon, "s18")}<span class="acc-step-title">${isolateLtr(`${i + 1}.`)} ${a.title}</span></span>
           ${ic("expand_more", "s18 acc-chevron")}
         </button>
@@ -383,7 +383,7 @@ function syncDlgSourceButton(entry) {
 function renderOptionalWuduHtml(panelId = "dlgOptWuduPanel") {
   return `
     <div class="wudu-opt-box">
-      <button type="button" class="wudu-opt-btn sl" aria-expanded="false" aria-controls="${panelId}">
+      <button type="button" class="wudu-opt-btn sl focus-inset" aria-expanded="false" aria-controls="${panelId}">
         <span class="wudu-opt-btn-main">${ic("water_drop", "s16")}<span>مراجعة خطوات الوضوء (اختياري)</span></span>
         ${ic("expand_more", "s18 wudu-opt-chev")}
       </button>

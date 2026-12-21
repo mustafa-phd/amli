@@ -276,8 +276,9 @@ export async function validateDayStepperImsakiyah() {
     assert(timesCss.includes("@media print"), "assets/css/times.css missing @media print rules");
     assert(baseCss.includes("#appBar") && baseCss.includes("#bottomNav") && timesCss.includes("#stickyClockBar"), "base.css/times.css print rules must hide #appBar, #bottomNav, and #stickyClockBar");
     assert(
-      /\.imsakiyah-table-wrap:focus-visible\{[^}]*--focus-ring-width[^}]*--focus-ring-color[^}]*--focus-ring-offset[^}]*--focus-ring-inner/.test(timesCss),
-      "assets/css/times.css must define .imsakiyah-table-wrap:focus-visible using shared --focus-ring-* tokens"
+      /:focus-visible\{[^}]*--focus-ring-width[^}]*--focus-ring-color[^}]*--focus-ring-offset[^}]*--focus-ring-inner/.test(baseCss) &&
+      !/\.imsakiyah-table-wrap:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/.test(timesCss),
+      "base.css must define global :focus-visible using shared --focus-ring-* tokens and times.css must not suppress .imsakiyah-table-wrap focus outline"
     );
 
     // 10b. Runtime focus-preservation check for preserveFocusAcrossRender (same-id retention, fallback, and no focus stealing)

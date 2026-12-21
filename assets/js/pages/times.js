@@ -922,7 +922,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     card.type = "button";
     card.dataset.stationId = st.id;
     card.dataset.itemId = st.id;
-    card.className = "w-card sl";
+    card.className = "w-card sl focus-inset";
 
     const topEl = document.createElement("div");
     topEl.className = "w-card-top";
@@ -1011,7 +1011,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     if (!refs.drawerToggleBtn) {
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
-      toggleBtn.className = "w-drawer-toggle sl";
+      toggleBtn.className = "w-drawer-toggle sl focus-inset";
       toggleBtn.dataset.drawerStation = st.id;
       toggleBtn.setAttribute("aria-controls", `drawer-${st.id}`);
       toggleBtn.innerHTML = `
@@ -1727,7 +1727,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
 
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
-    toggleBtn.className = "anytime-shelf-toggle sl";
+    toggleBtn.className = "anytime-shelf-toggle sl focus-inset";
     toggleBtn.id = "anytimeShelfToggle";
     toggleBtn.setAttribute("aria-controls", "anytimeShelfPanel");
     toggleBtn.innerHTML = `

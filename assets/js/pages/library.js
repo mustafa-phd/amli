@@ -918,7 +918,7 @@ function renderLibraryTab(options = {}) {
           const isSelected = activeId === colId;
           const chip = document.createElement("button");
           chip.type = "button";
-          chip.className = "chip sl" + (isSelected ? " active" : "");
+          chip.className = "chip sl focus-inset" + (isSelected ? " active" : "");
           chip.dataset.colId = colId;
           chip.setAttribute("aria-pressed", String(isSelected));
           chip.innerHTML = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;

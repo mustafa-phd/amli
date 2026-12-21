@@ -1143,7 +1143,7 @@ function openLocationModal(triggerEl, options = {}) {
     </div>
 
     <details class="loc-manual" id="locManualDetails"${initialManualOpen ? " open" : ""}>
-      <summary>
+      <summary class="focus-inset">
         <span>إدخال الإحداثيات يدوياً</span>
         <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
       </summary>

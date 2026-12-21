@@ -318,7 +318,7 @@ function createSearchFacetController({
   function buildButton(entry) {
     const b = document.createElement("button");
     b.type = "button";
-    b.className = "cat-item sl";
+    b.className = "cat-item sl focus-inset";
     b.dataset.value = entry.value;
     const active = isActive(entry.value);
     b.setAttribute("aria-pressed", String(active));
@@ -682,13 +682,13 @@ function renderRecentQueriesTray() {
 
     const chipBtn = document.createElement("button");
     chipBtn.type = "button";
-    chipBtn.className = "recent-query-chip sl";
+    chipBtn.className = "recent-query-chip sl focus-inset";
     chipBtn.innerHTML = `${ic("history", "s14")}<span class="recent-query-text">${escapeHtml(q)}</span>`;
     chipBtn.onclick = () => runRecentGlobalSearch(q);
 
     const removeBtn = document.createElement("button");
     removeBtn.type = "button";
-    removeBtn.className = "recent-query-remove sl";
+    removeBtn.className = "recent-query-remove sl focus-inset";
     removeBtn.setAttribute("aria-label", `إزالة ${q} من البحث الأخير`);
     removeBtn.innerHTML = ic("close", "s14");
     removeBtn.onclick = e => {
@@ -721,7 +721,7 @@ function createGlobalSearchCard(it) {
 
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.className = "lib-card gs-card sl";
+  btn.className = "lib-card gs-card sl focus-inset";
   btn.dataset.itemId = String(it.id);
   btn.dataset.deedId = String(it.id);
 

@@ -1143,8 +1143,8 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
           ic("check", "s18 tasbih-dropdown-check") +
           `</button>` +
           `<span class="tasbih-dropdown-custom-actions">` +
-          `<button type="button" class="tasbih-saved-edit sl" data-tasbih-custom-edit="${safeId}" aria-label="تعديل ${safeLabel}" title="تعديل">${ic("edit", "s16")}</button>` +
-          `<button type="button" class="tasbih-saved-del sl" data-tasbih-custom-del="${safeId}" aria-label="حذف ${safeLabel}" title="حذف">${ic("close", "s16")}</button>` +
+          `<button type="button" class="tasbih-saved-edit sl focus-inset" data-tasbih-custom-edit="${safeId}" aria-label="تعديل ${safeLabel}" title="تعديل">${ic("edit", "s16")}</button>` +
+          `<button type="button" class="tasbih-saved-del sl focus-inset" data-tasbih-custom-del="${safeId}" aria-label="حذف ${safeLabel}" title="حذف">${ic("close", "s16")}</button>` +
           `</span>` +
           `</div>`;
       };

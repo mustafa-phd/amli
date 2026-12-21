@@ -13,16 +13,16 @@
 <meta property="og:description" content="اقرأ نص العمل بخط مريح وأدوات قراءة.">
 <title>مفاتيح الجنان — قراءة العمل</title>
 <meta name="theme-color" content="#F5FBF8" id="themeMeta">
-<link rel="stylesheet" href="./assets/css/base.css?v=10">
-<link rel="stylesheet" href="./assets/css/verify-badge.css?v=10">
-<link rel="stylesheet" href="./assets/css/deed-shared.css?v=10">
-<link rel="stylesheet" href="./assets/css/aml.css?v=10">
-<link rel="stylesheet" href="./assets/css/skeleton.css?v=10">
-<link rel="stylesheet" href="./assets/css/m3-expressive.css?v=10">
-<script src="./assets/js/theme-boot.js?v=10"></script>
-<script src="./assets/js/skeleton-boot.js?v=10" defer></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=11">
+<link rel="stylesheet" href="./assets/css/verify-badge.css?v=11">
+<link rel="stylesheet" href="./assets/css/deed-shared.css?v=11">
+<link rel="stylesheet" href="./assets/css/aml.css?v=11">
+<link rel="stylesheet" href="./assets/css/skeleton.css?v=11">
+<link rel="stylesheet" href="./assets/css/m3-expressive.css?v=11">
+<script src="./assets/js/theme-boot.js?v=11"></script>
+<script src="./assets/js/skeleton-boot.js?v=11" defer></script>
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="./assets/js/pages/aml.js?v=10" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/pages/aml.js?v=11" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/state.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/tasbih-state.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/day-buckets.js" fetchpriority="low">
@@ -102,7 +102,7 @@
 <div class="reader-view" id="readerView">
   <header class="reader-header" id="readerHeader">
     <div class="reader-head-main">
-      <button type="button" class="icon-btn sl" id="readerBackBtn" aria-label="رجوع" title="رجوع">
+      <button type="button" class="icon-btn sl focus-inset" id="readerBackBtn" aria-label="رجوع" title="رجوع">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-arrow_forward"/></svg>
         <span class="icon-btn-label">رجوع</span>
       </button>
@@ -110,19 +110,19 @@
       <span class="reader-progress-pct" id="readerProgressPct" aria-live="off" hidden>0%</span>
     </div>
     <div class="reader-toolbar" role="toolbar" aria-label="أدوات القراءة">
-      <button type="button" class="icon-btn sl" id="readerSaveBtn" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
+      <button type="button" class="icon-btn sl focus-inset" id="readerSaveBtn" aria-haspopup="dialog" aria-controls="readerCollectionSheet" aria-label="حفظ في المجموعات" title="حفظ في المجموعات">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-bookmark"/></svg>
         <span class="icon-btn-label" id="readerSaveLabel">حفظ</span>
       </button>
-      <button type="button" class="icon-btn sl" id="readerShareBtn" aria-label="مشاركة رابط العمل" title="مشاركة الرابط">
+      <button type="button" class="icon-btn sl focus-inset" id="readerShareBtn" aria-label="مشاركة رابط العمل" title="مشاركة الرابط">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-share"/></svg>
         <span class="icon-btn-label">مشاركة</span>
       </button>
-      <button type="button" class="icon-btn sl" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="الإرشادات، التحضير والأداء" title="إرشادات التحضير والأداء">
+      <button type="button" class="icon-btn sl focus-inset" id="readerGuideBtn" aria-haspopup="dialog" aria-controls="readerGuideSheet" aria-label="الإرشادات، التحضير والأداء" title="إرشادات التحضير والأداء">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-menu_book"/></svg>
         <span class="icon-btn-label">الإرشادات</span>
       </button>
-      <button type="button" class="icon-btn sl" id="readerAutoScrollBtn" aria-pressed="false" aria-label="تمرير، تشغيل التمرير التلقائي" title="التمرير التلقائي">
+      <button type="button" class="icon-btn sl focus-inset" id="readerAutoScrollBtn" aria-pressed="false" aria-label="تمرير، تشغيل التمرير التلقائي" title="التمرير التلقائي">
         <svg class="ms s20" aria-hidden="true"><use href="#ic-play_arrow"/></svg>
         <span class="icon-btn-label" id="readerAutoScrollLabel">تمرير</span>
       </button>
@@ -204,6 +204,6 @@
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/aml.js?v=10"></script>
+<script type="module" src="./assets/js/pages/aml.js?v=11"></script>
 </body>
 </html>
