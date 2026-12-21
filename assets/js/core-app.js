@@ -1518,7 +1518,6 @@ let pendingReaderPrefetchController = null;
 
 let _modalEventsBound = false;
 function ensureModalDomReady() {
-  SS.ensureFullSvgSprite?.();
   const root = SS.ensureModalRoot?.() || $("#modalRoot");
   if (root && !_modalEventsBound) {
     _modalEventsBound = true;
@@ -2128,7 +2127,6 @@ function loadReaderModule() {
   return _loadLazyOverlayModule("reader", () => Promise.all([import("./reader.js"), import("./tasbih-state.js")]).then(([mod]) => mod));
 }
 function loadTasbihModalModule() {
-  SS.ensureFullSvgSprite?.();
   return _loadLazyOverlayModule(
     "tasbih-modal",
     () => Promise.all([import("./tasbih-modal.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod),
@@ -2154,7 +2152,6 @@ function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", (
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => Promise.all([import("./offline-details.js"), loadCatalogStoreModule()]).then(([mod]) => mod)); }
 function _loadProvenancePopoverCore() { return _loadLazyModule("provenance-popover", () => import("./provenance-popover.js")); }
 function loadProvenancePopoverModule() {
-  SS.ensureFullSvgSprite?.();
   ensureVerifyBadgeCss();
   return Promise.all([_loadProvenancePopoverCore(), loadDeedModalModule()]).then(([m]) => m);
 }

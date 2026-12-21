@@ -22,6 +22,7 @@ import {
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
 import { syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
+import { ensureCitiesLoaded } from "../../assets/js/location-hub.js";
 
 function createMockDom() {
   const dom = createNotificationMockDocument({
@@ -196,6 +197,11 @@ export async function validateSettingsAlertsCalc() {
     locationHubJs.includes("coreHooks.subscribeDesktopViewport") &&
     locationHubJs.includes("locManualUserToggled"),
     "location-hub.js must sync #locManualDetails open state via shared desktop viewport helpers on open and change events while respecting user toggles"
+  );
+  assert(
+    /const\s+isManifestFileStale\s*=[\s\S]*?(?:typeof\s+coreHooks\.isManifestFileStale\s*===\s*["']function["']|coreHooks\.isManifestFileStale\?\.)[\s\S]*?false/.test(locationHubJs) &&
+    /const\s+recordManifestFileHash\s*=[\s\S]*?(?:typeof\s+coreHooks\.recordManifestFileHash\s*===\s*["']function["']|coreHooks\.recordManifestFileHash\?\.)/.test(locationHubJs),
+    "location-hub.js must safely guard optional coreHooks.isManifestFileStale (defaulting to false) and coreHooks.recordManifestFileHash"
   );
 
   // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
@@ -533,6 +539,50 @@ export async function validateSettingsAlertsCalc() {
     syncNotifBtn();
     assert(dom.byId.get("settingsNotifRecoverySteps").hidden === false, "iOS Safari must show #settingsNotifRecoverySteps");
     assert(dom.byId.get("settingsNotifRecoverySteps").innerHTML.includes("إضافة إلى الشاشة الرئيسية"), "iOS Safari #settingsNotifRecoverySteps must include Add to Home Screen guidance");
+    }
+  );
+
+  // 4. Runtime regression check: ensureCitiesLoaded() loads all 216 catalog cities when manifest hooks are undefined
+  const rawCitiesCatalog = JSON.parse(readText("data/cities.json"));
+  await withMockEnv(
+    {
+      globalKeys: ["document", "localStorage", "fetch"],
+      state: ["cities", "citiesLoaded", "citiesPromise", "location", "locationDialogOpen"],
+      coreHooks: {
+        isManifestFileStale: undefined,
+        recordManifestFileHash: undefined
+      }
+    },
+    async () => {
+      const dom = createMockDom();
+      globalThis.document = dom.doc;
+      globalThis.localStorage = createMockStorage();
+      state.cities = [];
+      state.citiesLoaded = false;
+      state.citiesPromise = null;
+      state.locationDialogOpen = false;
+      state.location = { cityAr: "بغداد", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad", source: "catalog" };
+      let fetchCalls = 0;
+      globalThis.fetch = async url => {
+        fetchCalls += 1;
+        if (String(url).includes("data/cities.json")) {
+          return { ok: true, json: async () => rawCitiesCatalog };
+        }
+        return { ok: false, json: async () => null };
+      };
+      const loadedCities = await ensureCitiesLoaded();
+      assert(
+        fetchCalls === 1,
+        `ensureCitiesLoaded() must fetch data/cities.json once when manifest hooks are undefined (got ${fetchCalls})`
+      );
+      assert(
+        Array.isArray(loadedCities) && loadedCities.length === 216 && state.citiesLoaded === true && state.cities.length === 216,
+        `ensureCitiesLoaded() must load all 216 catalog cities when manifest hooks are undefined (got ${Array.isArray(loadedCities) ? loadedCities.length : "non-array"})`
+      );
+      assert(
+        loadedCities.some(c => c.cityAr === "كركوك" && typeof c._search === "string" && c._search.length > 0),
+        "ensureCitiesLoaded() must index loaded catalog cities including كركوك"
+      );
     }
   );
 

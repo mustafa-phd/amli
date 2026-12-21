@@ -938,7 +938,6 @@ async function ensureReaderGuideBodyRendered() {
 async function openReaderGuideSheet() {
   const sheet = $("#readerGuideSheet");
   if (!sheet) return;
-  SharedShellMod.ensureFullSvgSprite?.();
   closeReaderCollectionSheet(false);
   pauseReaderAutoScroll();
   readerSheetTriggerEl = $("#readerGuideBtn");
@@ -1035,7 +1034,6 @@ function setReaderNewColError(msg = "") {
 async function openReaderCollectionSheet() {
   const sheet = $("#readerCollectionSheet");
   if (!sheet || !state.activeReader || !state.activeReader.item) return;
-  SharedShellMod.ensureFullSvgSprite?.();
   closeReaderGuideSheet(false);
   pauseReaderAutoScroll();
   setReaderNewColError("");
@@ -1241,7 +1239,6 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       );
       const loadDeferredSources = ({ fromRetry = false } = {}) => {
         if (isStale()) return;
-        SharedShellMod.ensureFullSvgSprite?.();
         const provBox = sourcesAcc.querySelector(".prov-box");
         if (!provBox || typeof coreHooks.loadProvenancePopoverModule !== "function") return;
         const startActive = typeof document !== "undefined" ? document.activeElement : null;
