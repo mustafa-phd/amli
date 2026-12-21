@@ -13,6 +13,7 @@ import {
   autoEnableAlertsForOptionalOptions,
   saveTimerFilters,
   state,
+  hasResolvedLocation,
   ic,
   setSvgIcon,
   formatArCount,
@@ -45,6 +46,7 @@ import {
   openLocationModal,
   openQiblaDialog,
   openMonthlyTimetableModal,
+  autoDetectLocationByIpIfUnset,
   loadAlertSyncModule,
   syncLocationUI,
   renderTrackerChecklist,
@@ -187,11 +189,13 @@ function invalidateWorshipSections() {
 
 function renderWorshipBootSkeleton(container) {
   if (!container) return;
+  if (container.dataset) delete container.dataset.locEmpty;
   if (container.dataset?.bootSkeleton === "1" && container.childElementCount > 0) return;
   const skel = document.createElement("div");
   skel.className = "worship-boot-skeleton";
+  skel.setAttribute("role", "status");
   skel.setAttribute("aria-busy", "true");
-  skel.setAttribute("aria-label", "جارٍ تحميل أوقات الصلاة وأعمال اليوم");
+  skel.setAttribute("aria-label", "جارٍ تحديد الموقع وتحميل أوقات الصلاة وأعمال اليوم");
   skel.innerHTML =
     '<div class="worship-boot-skel-head" aria-hidden="true"></div>' +
     '<div class="worship-boot-skel-card is-tall" aria-hidden="true"></div>' +
@@ -201,6 +205,74 @@ function renderWorshipBootSkeleton(container) {
     '<div class="worship-boot-skel-card" aria-hidden="true"></div>';
   replaceChildrenCompat(container, skel);
   if (container.dataset) container.dataset.bootSkeleton = "1";
+}
+
+function setHeroShimmer(refs, active) {
+  if (!refs) return;
+  if (refs.heroClock) {
+    if (active) refs.heroClock.setAttribute("aria-busy", "true");
+    else refs.heroClock.removeAttribute("aria-busy");
+  }
+  const fields = [refs.bigName, refs.bigCd, refs.smallText, refs.smallCd];
+  for (const el of fields) {
+    if (!el) continue;
+    if (active) {
+      el.setAttribute("data-sk", "");
+      el.setAttribute("aria-hidden", "true");
+      el.textContent = "\u00A0";
+    } else {
+      el.removeAttribute("data-sk");
+      el.removeAttribute("aria-hidden");
+    }
+  }
+  const progCount = $("#dailyProgressCount");
+  if (progCount) {
+    if (active) {
+      progCount.setAttribute("data-sk", "");
+      progCount.setAttribute("aria-hidden", "true");
+      progCount.textContent = "\u00A0";
+    } else if (progCount.hasAttribute("data-sk")) {
+      progCount.removeAttribute("data-sk");
+      progCount.removeAttribute("aria-hidden");
+      if (!hasResolvedLocation()) progCount.textContent = "—";
+    }
+  }
+}
+
+function renderWorshipLocationEmpty(container) {
+  if (!container) return;
+  if (container.dataset) delete container.dataset.bootSkeleton;
+  if (container.dataset?.locEmpty === "1" && container.querySelector(".worship-location-empty")) return;
+  const card = document.createElement("div");
+  card.className = "worship-location-empty";
+  card.setAttribute("role", "region");
+  card.setAttribute("aria-label", "تحديد الموقع الجغرافي");
+  card.innerHTML = `
+    <div class="wle-icon" aria-hidden="true">${ic("location_on", "s24")}</div>
+    <h2 class="wle-title">تعذّر تحديد موقعك تلقائياً</h2>
+    <p class="wle-desc">اختر مدينتك من القائمة أو أعد محاولة التحديد التلقائي لعرض أوقات الصلاة وأعمال اليوم بدقة.</p>
+    <div class="wle-actions">
+      <button type="button" class="btn tonal sl" id="locEmptyPickBtn">${ic("location_on", "s18")}<span>اختيار المدينة</span></button>
+      <button type="button" class="btn outlined sl" id="locEmptyRetryBtn">${ic("refresh", "s18")}<span>إعادة المحاولة</span></button>
+    </div>
+  `;
+  replaceChildrenCompat(container, card);
+  if (container.dataset) {
+    container.dataset.locEmpty = "1";
+    delete container.dataset.snapRestored;
+  }
+  const pickBtn = $("#locEmptyPickBtn", card);
+  const retryBtn = $("#locEmptyRetryBtn", card);
+  if (pickBtn) pickBtn.onclick = () => openLocationModal(pickBtn);
+  if (retryBtn) {
+    retryBtn.onclick = () => {
+      state.locationStatus = "resolving";
+      invalidateWorshipSections();
+      syncLocationUI();
+      renderWorshipTimes();
+      autoDetectLocationByIpIfUnset();
+    };
+  }
 }
 
 function flushDeferredLocationReflow() {
@@ -269,6 +341,7 @@ function mountHeroClock(heroWrap) {
   const stickyMainBtn = $("#stickyClockMainBtn");
 
   const openHeroEntry = (entry, triggerEl) => {
+    if (!hasResolvedLocation()) return openLocationModal(triggerEl);
     if (!entry || !entry.item) return;
     if (entry.item.rawItem) {
       openTimesDeed(entry.item.rawItem, { triggerEl });
@@ -294,6 +367,7 @@ function mountHeroClock(heroWrap) {
   }
 
   worshipRenderState.heroRefs = {
+    heroClock: $(".hero-clock", heroWrap),
     locPill,
     locPillText: $("#locationPillText", heroWrap),
     timetableBtn,
@@ -587,6 +661,7 @@ function updateHeroClock(now, stations) {
   worshipRenderState.small = small;
 
   const refs = worshipRenderState.heroRefs;
+  setHeroShimmer(refs, false);
   const bigKey = `${big.item.id}|${big.icon}|${big.item.name}`;
   if (worshipRenderState.bigKey !== bigKey) {
     setSvgIcon(refs.bigIcon, big.icon);
@@ -1740,7 +1815,7 @@ function renderWorshipSections(now, stations) {
   }
 
   const isColdAtomicSwap = Boolean(
-    (container.dataset && container.dataset.bootSkeleton === "1") ||
+    (container.dataset && (container.dataset.bootSkeleton === "1" || container.dataset.locEmpty === "1")) ||
     container.childElementCount === 0
   );
 
@@ -1931,6 +2006,7 @@ function renderWorshipSections(now, stations) {
     replaceChildrenCompat(container, frag);
     if (container.dataset) {
       delete container.dataset.bootSkeleton;
+      delete container.dataset.locEmpty;
       delete container.dataset.snapRestored;
     }
     syncWorshipOptionsState();
@@ -2053,6 +2129,33 @@ function scheduleDeferredAlertSync() {
 }
 
 function renderWorshipTimes() {
+  if (!hasResolvedLocation()) {
+    const heroWrap = $("#heroClockWrap");
+    if (heroWrap && (!worshipRenderState.heroRefs || !heroWrap.contains(worshipRenderState.heroRefs.bigCard))) {
+      mountHeroClock(heroWrap);
+    }
+    const refs = worshipRenderState.heroRefs;
+    const container = $("#worshipSections");
+    syncLocationUI();
+    worshipRenderState.big = null;
+    worshipRenderState.small = null;
+    worshipRenderState.bigKey = null;
+    worshipRenderState.smallKey = null;
+    if (state.locationStatus === "resolving") {
+      setHeroShimmer(refs, true);
+      if (container) renderWorshipBootSkeleton(container);
+    } else {
+      setHeroShimmer(refs, false);
+      if (refs) {
+        if (refs.bigName) refs.bigName.textContent = "حدّد موقعك لحساب الأوقات";
+        if (refs.bigCd) refs.bigCd.textContent = "--:--";
+        if (refs.smallText) refs.smallText.textContent = "اضغط لاختيار مدينتك من القائمة";
+        if (refs.smallCd) refs.smallCd.textContent = "";
+      }
+      if (container) renderWorshipLocationEmpty(container);
+    }
+    return;
+  }
   const now = new Date();
   state.stationsDayKey = getIslamicDayKey(now);
   state.stations = buildWorshipStations(now);
@@ -2074,6 +2177,7 @@ function renderWorshipTimes() {
 }
 
 function tickWorshipClock() {
+  if (!hasResolvedLocation()) return;
   const now = new Date();
   if (worshipBootState.pendingDeferredLocationReflow) {
     const freshStations = buildWorshipStations(now);

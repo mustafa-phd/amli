@@ -651,6 +651,7 @@ Object.assign(coreHooks, {
 
 bootPage({
   pageId: "settings",
+  parallelIpGeo: true,
   catalogNeeds: { index: false, schedule: false, buckets: false },
   onRender() {
     syncSettingsReturnLinks();

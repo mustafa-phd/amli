@@ -20,7 +20,7 @@ import {
   LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY,
   normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT,
   READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS,
-  READER_AUTO_SCROLL_SPEED_DEFAULT, DEFAULT_LOCATION, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY,
+  READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY,
   IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS,
   TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus,
   isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, normalizeUiDigits,
@@ -146,11 +146,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=7";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=7";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=7";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=7";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=7";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=8";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=8";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=8";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=8";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=8";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1004,8 +1004,8 @@ function syncHijriRollover(now = new Date()) {
 }
 
 function getLocationPillText(loc = state.location) {
-  if (!loc || loc.source === "default") {
-    return loc?.cityAr || DEFAULT_LOCATION.cityAr;
+  if (!hasResolvedLocation(loc, loc === state.location ? state.coords : null)) {
+    return state.locationStatus === "resolving" ? "" : "اختر مدينتك";
   }
   if (loc.source === "ip") return `${loc.cityAr || "موقع تقريبي"} (تقريبي)`;
   return loc.cityAr || "موقع محفوظ";
@@ -1016,10 +1016,11 @@ const LOCATION_SOURCE_LABELS = Object.freeze({
   ip: "موقع تقريبي (IP)",
   nominatim: "بحث عبر الإنترنت",
   catalog: "من القائمة",
-  manual: "إحداثيات يدوية"
+  manual: "إحداثيات يدوية",
+  unset: "غير محدد"
 });
 function getLocationSourceLabel(source) {
-  return LOCATION_SOURCE_LABELS[source] || "تلقائي";
+  return LOCATION_SOURCE_LABELS[source] || "غير محدد";
 }
 
 function formatApproxCoords(lat, lng) {
@@ -1036,7 +1037,7 @@ function buildLocationPayload(loc) {
     cityAr: loc.cityAr || "",
     countryAr: loc.countryAr || "",
     tz: typeof loc.tz === "string" ? loc.tz.trim() : "",
-    source: loc.source || "default"
+    source: loc.source || "manual"
   };
 }
 
@@ -1085,20 +1086,27 @@ function syncSettingsCalcSummary() {
 }
 
 function syncLocationUI() {
-  const loc = state.location;
+  const loc = state.location, resolved = hasResolvedLocation(loc, state.coords), resolving = !resolved && state.locationStatus === "resolving";
+  const ds = typeof document !== "undefined" && document.documentElement?.dataset;
+  if (ds) resolving ? (ds.locResolving = "1") : delete ds.locResolving;
   const pillText = getLocationPillText(loc);
-  const fullLabel = loc.countryAr ? `${loc.cityAr}، ${loc.countryAr}` : pillText;
-
-  const settingsLocSummary = $("#settingsLocationSummary");
-  if (settingsLocSummary) {
-    settingsLocSummary.textContent = fullLabel;
-  }
+  const fullLabel = resolved ? (loc.countryAr ? `${loc.cityAr}، ${loc.countryAr}` : pillText) : (resolving ? "" : "لم يُحدّد الموقع بعد");
+  const setSk = (el, txt) => {
+    if (!el) return;
+    if (resolving) { el.setAttribute("data-sk", ""); el.setAttribute("aria-hidden", "true"); el.textContent = "\u00A0"; }
+    else { el.removeAttribute("data-sk"); el.removeAttribute("aria-hidden"); el.textContent = txt; }
+  };
+  setSk($("#settingsLocationSummary"), fullLabel);
   syncSettingsCalcSummary();
 
   const refs = typeof coreHooks.getHeroRefs === "function" ? coreHooks.getHeroRefs() : null;
   if (refs && refs.locPill && refs.locPillText) {
-    refs.locPillText.textContent = pillText;
-    const aria = buildAccessibleButtonLabel([pillText], `الموقع الحالي: ${fullLabel} — اضغط لتغيير الموقع`);
+    refs.locPill.classList.toggle("is-loc-loading", resolving);
+    refs.locPill.classList.toggle("is-loc-unset", !resolved && !resolving);
+    setSk(refs.locPillText, pillText);
+    const aria = resolving
+      ? "جارٍ تحديد الموقع — اضغط لاختيار المدينة يدوياً"
+      : buildAccessibleButtonLabel([pillText], resolved ? `الموقع الحالي: ${fullLabel} — اضغط لتغيير الموقع` : "اختر مدينتك لتحديد أوقات الصلاة");
     refs.locPill.setAttribute("aria-label", aria);
     refs.locPill.title = aria;
   }
@@ -1991,7 +1999,8 @@ function bootPage(pageConfig = {}) {
   activePageConfig = pageConfig;
   const earlyCatalogTask = typeof document !== "undefined" ? loadCatalogInBackground(pageConfig?.catalogNeeds) : null;
   const isBrowserOrigin = Boolean(typeof process === "undefined" && typeof window !== "undefined" && window.location && /^https?:$/.test(window.location.protocol || ""));
-  const canIpGeo = () => Boolean(pageConfig?.parallelIpGeo && isBrowserOrigin && state.location?.source === "default" && state.onlineGeocodingEnabled !== false && (typeof navigator === "undefined" || navigator.onLine !== false));
+  const isUnsetLoc = () => !hasResolvedLocation(state.location, state.coords);
+  const canIpGeo = () => Boolean(pageConfig?.parallelIpGeo && isBrowserOrigin && isUnsetLoc() && state.onlineGeocodingEnabled !== false && (typeof navigator === "undefined" || navigator.onLine !== false));
   const deferReflow = () => Boolean(coreHooks.isWorshipFirstPaintDone?.());
   let earlyIpGeoTask = null;
   if (typeof document !== "undefined" && canIpGeo()) {
@@ -2016,7 +2025,7 @@ function bootPage(pageConfig = {}) {
     if (page !== "aml") loadHijriDate();
     const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
     const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null)
-      || (isBrowserOrigin && pageConfig?.parallelIpGeo && state.location?.source === "ip" ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null); // refine an old IP guess with GPS when already permitted
+      || (isBrowserOrigin && pageConfig?.parallelIpGeo && (isUnsetLoc() || state.location?.source === "ip") ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
     const bootCtx = { catalogTask, ipGeoTask };
     loadWorshipHistory(); loadQadaLedger();
     pageConfig?.onBeforeRender?.(bootCtx);
@@ -2265,7 +2274,8 @@ function openLocationModal(triggerEl, options = {}) {
 const openCalcSettingsModal = _lazyCall(loadLocationHubModule, "openCalcSettingsModal");
 const ensureCitiesLoaded = _lazyCall(loadLocationHubModule, "ensureCitiesLoaded");
 function autoDetectLocationByIpIfUnset(options = {}) {
-  if (!state.location || (state.location.source !== "default" && state.location.source !== "ip") || state.onlineGeocodingEnabled === false) return Promise.resolve(null);
+  const unset = !hasResolvedLocation(state.location, state.coords);
+  if (!unset && state.location?.source !== "ip") return Promise.resolve(null);
   return loadLocationIpModule().then(mod => mod.autoDetectLocationByIpIfUnset(options));
 }
 const cancelPendingNominatimSearch = _lh("cancelPendingNominatimSearch");

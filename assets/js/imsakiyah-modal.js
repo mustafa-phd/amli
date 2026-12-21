@@ -10,6 +10,7 @@ import {
   DOW_NAMES,
   formatGregorianShortAr,
   state,
+  hasResolvedLocation,
   ic,
   announceStatus,
   formatArCount,
@@ -26,6 +27,7 @@ import {
   CALC_METHODS,
   getActiveTimeZone,
   showModal,
+  openLocationModal,
   resetSharedModalState,
   syncDlgSourceButton,
   closeDlgSourcePopover
@@ -451,12 +453,23 @@ function renderMonthlyTimetableBody() {
   const dlgBody = $("#dlgBody");
   if (!dlgBody) return;
 
+  if (!hasResolvedLocation()) {
+    if (state.locationStatus === "resolving") {
+      dlgBody.innerHTML = `<div class="imsakiyah-loading-sk" role="status" aria-busy="true" aria-label="جارٍ تحديد الموقع وتحميل الإمساكية"><div class="sk sk-line sk-w3"></div><div class="sk sk-block"></div><div class="sk sk-block"></div></div>`;
+    } else {
+      dlgBody.innerHTML = `<div class="worship-location-empty"><div class="wle-icon" aria-hidden="true">${ic("location_on", "s24")}</div><h3 class="wle-title">لم يُحدّد الموقع الجغرافي بعد</h3><p class="wle-desc">اختر مدينتك أولاً لعرض الإمساكية الشهرية وأوقات الصلاة بدقة.</p><div class="wle-actions"><button type="button" class="btn tonal sl" id="imsakiyahPickLocBtn">${ic("location_on", "s18")}<span>اختيار المدينة</span></button></div></div>`;
+      const btn = $("#imsakiyahPickLocBtn", dlgBody);
+      if (btn) btn.onclick = () => openLocationModal(btn);
+    }
+    return;
+  }
+
   const now = new Date();
   const todayHijri = getTodayHijriForDisplay(now);
   const { year, month } = state.activeModal;
   const tz = getActiveTimeZone();
   const displayTz = tz || (typeof Intl !== "undefined" ? (Intl.DateTimeFormat().resolvedOptions().timeZone || "") : "");
-  const cityBase = (state.location && (state.location.cityAr || state.location.label || state.location.name)) || "العمارة";
+  const cityBase = (state.location && (state.location.cityAr || state.location.label || state.location.name)) || "موقع محفوظ";
   const cityName = (state.location && state.location.cityAr && state.location.countryAr)
     ? `${state.location.cityAr}، ${state.location.countryAr}`
     : cityBase;

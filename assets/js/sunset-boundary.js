@@ -49,8 +49,11 @@ const boundaryCache = new Map();
 
 function resolveCoords(coords) {
   if (!coords || typeof coords !== "object") return null;
-  const lat = Number(coords.lat ?? coords.latitude);
-  const lng = Number(coords.lng ?? coords.longitude);
+  const rawLat = coords.lat ?? coords.latitude;
+  const rawLng = coords.lng ?? coords.longitude;
+  if (rawLat === null || rawLat === undefined || rawLat === "" || rawLng === null || rawLng === undefined || rawLng === "") return null;
+  const lat = Number(rawLat);
+  const lng = Number(rawLng);
   if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
   if (lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
   return { lat, lng };
