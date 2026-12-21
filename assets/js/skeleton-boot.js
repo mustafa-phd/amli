@@ -22,7 +22,15 @@
   try { cache = JSON.parse(store.get(TEXT_KEY) || "{}") || {}; } catch {}
 
   const hasText = el => /[^\s\u00a0\u200b]/.test(el.textContent || "");
-  const release = el => { el.removeAttribute("data-sk"); el.removeAttribute("aria-hidden"); };
+  const release = el => {
+    el.removeAttribute("data-sk");
+    el.removeAttribute("aria-hidden");
+    const btn = el.closest?.("button[data-sk-label]");
+    if (btn && !btn.querySelector("[data-sk]")) {
+      btn.removeAttribute("aria-label");
+      btn.removeAttribute("data-sk-label");
+    }
+  };
   const pad = n => String(n).padStart(2, "0");
   const entry = id => { const e = cache[id]; return e && typeof e === "object" ? e : typeof e === "string" ? { v: e, t: 0 } : null; };
   const secondsOf = v => { const p = String(v || "").split(":"); if (p.length < 2 || p.length > 3 || p.some(x => !/^\d{1,3}$/.test(x))) return null; return p.length === 3 ? +p[0] * 3600 + +p[1] * 60 + +p[2] : +p[0] * 60 + +p[1]; };

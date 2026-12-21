@@ -172,6 +172,47 @@ const worshipBootState = {
 };
 
 const DEFERRED_INTERACT_EVENTS = ["pointerdown", "keydown", "click"];
+const BIG_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الوقت القادم، اضغط لاختيار المدينة يدوياً";
+const MINI_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الصلاة أو العمل التالي، اضغط لاختيار المدينة يدوياً";
+
+function transitionContainerSafely(container, renderFn, options = {}) {
+  if (typeof SharedShell.transitionContainerSafely === "function") {
+    return SharedShell.transitionContainerSafely(container, renderFn, options);
+  }
+  if (typeof renderFn === "function") renderFn();
+  if (options && options.statusMessage && typeof StateMod.announceStatus === "function") {
+    StateMod.announceStatus(options.statusMessage, options.statusOptions || {});
+  }
+}
+
+function buildEmptyStateNode(options = {}) {
+  if (typeof SharedShell.buildEmptyStateNode === "function") {
+    return SharedShell.buildEmptyStateNode(options);
+  }
+  const {
+    tag = "div",
+    className = "",
+    message = "",
+    messageTag = "span",
+    actionLabel = "",
+    actionClassName = "btn tonal sl btn-sm w-drawer-reset-btn",
+    onAction = null
+  } = options || {};
+  const wrap = document.createElement(tag);
+  if (className) wrap.className = className;
+  const msgEl = document.createElement(messageTag);
+  msgEl.textContent = message;
+  wrap.appendChild(msgEl);
+  if (actionLabel && typeof onAction === "function") {
+    const actionBtn = document.createElement("button");
+    actionBtn.type = "button";
+    if (actionClassName) actionBtn.className = actionClassName;
+    actionBtn.textContent = actionLabel;
+    actionBtn.onclick = onAction;
+    wrap.appendChild(actionBtn);
+  }
+  return wrap;
+}
 
 function replaceChildrenCompat(parent, node) {
   if (typeof parent.replaceChildren === "function") {
@@ -187,7 +228,7 @@ function invalidateWorshipSections() {
   worshipRenderState.sectionsFastGuard = null;
 }
 
-function renderWorshipBootSkeleton(container) {
+function renderWorshipBootSkeleton(container, options = {}) {
   if (!container) return;
   if (container.dataset) delete container.dataset.locEmpty;
   if (container.dataset?.bootSkeleton === "1" && container.childElementCount > 0) return;
@@ -203,8 +244,17 @@ function renderWorshipBootSkeleton(container) {
     '<div class="worship-boot-skel-card" aria-hidden="true"></div>' +
     '<div class="worship-boot-skel-card" aria-hidden="true"></div>' +
     '<div class="worship-boot-skel-card" aria-hidden="true"></div>';
-  replaceChildrenCompat(container, skel);
-  if (container.dataset) container.dataset.bootSkeleton = "1";
+  transitionContainerSafely(
+    container,
+    () => {
+      replaceChildrenCompat(container, skel);
+      if (container.dataset) container.dataset.bootSkeleton = "1";
+    },
+    {
+      fallbackTargets: [() => $("#locationPillBtn")],
+      statusMessage: options.announce ? "جارٍ تحديد الموقع وتحميل أوقات الصلاة" : ""
+    }
+  );
 }
 
 function setHeroShimmer(refs, active) {
@@ -212,6 +262,24 @@ function setHeroShimmer(refs, active) {
   if (refs.heroClock) {
     if (active) refs.heroClock.setAttribute("aria-busy", "true");
     else refs.heroClock.removeAttribute("aria-busy");
+  }
+  if (refs.bigCard) {
+    if (active) {
+      refs.bigCard.setAttribute("aria-label", BIG_CLOCK_SHIMMER_LABEL);
+      refs.bigCard.setAttribute("data-sk-label", "1");
+    } else {
+      refs.bigCard.removeAttribute("aria-label");
+      refs.bigCard.removeAttribute("data-sk-label");
+    }
+  }
+  if (refs.miniBtn) {
+    if (active) {
+      refs.miniBtn.setAttribute("aria-label", MINI_CLOCK_SHIMMER_LABEL);
+      refs.miniBtn.setAttribute("data-sk-label", "1");
+    } else {
+      refs.miniBtn.removeAttribute("aria-label");
+      refs.miniBtn.removeAttribute("data-sk-label");
+    }
   }
   const fields = [refs.bigName, refs.bigCd, refs.smallText, refs.smallCd];
   for (const el of fields) {
@@ -256,20 +324,38 @@ function renderWorshipLocationEmpty(container) {
       <button type="button" class="btn outlined sl" id="locEmptyRetryBtn">${ic("refresh", "s18")}<span>إعادة المحاولة</span></button>
     </div>
   `;
-  replaceChildrenCompat(container, card);
-  if (container.dataset) {
-    container.dataset.locEmpty = "1";
-    delete container.dataset.snapRestored;
-  }
+  transitionContainerSafely(
+    container,
+    () => {
+      replaceChildrenCompat(container, card);
+      if (container.dataset) {
+        container.dataset.locEmpty = "1";
+        delete container.dataset.snapRestored;
+      }
+    },
+    {
+      fallbackTargets: [() => $("#locEmptyPickBtn", card), () => $("#locationPillBtn")],
+      preferPostRenderFallback: true
+    }
+  );
   const pickBtn = $("#locEmptyPickBtn", card);
   const retryBtn = $("#locEmptyRetryBtn", card);
   if (pickBtn) pickBtn.onclick = () => openLocationModal(pickBtn);
   if (retryBtn) {
     retryBtn.onclick = () => {
-      state.locationStatus = "resolving";
-      invalidateWorshipSections();
-      syncLocationUI();
-      renderWorshipTimes();
+      transitionContainerSafely(
+        container,
+        () => {
+          state.locationStatus = "resolving";
+          invalidateWorshipSections();
+          syncLocationUI();
+          renderWorshipTimes();
+        },
+        {
+          fallbackTargets: [() => $("#locationPillBtn")],
+          statusMessage: "جارٍ إعادة محاولة تحديد الموقع وتحميل أوقات الصلاة"
+        }
+      );
       autoDetectLocationByIpIfUnset();
     };
   }
@@ -316,16 +402,16 @@ function mountHeroClock(heroWrap) {
             </button>
           </div>
         </div>
-        <button type="button" class="hc-top sl" id="bigClockCard">
+        <button type="button" class="hc-top sl" id="bigClockCard" aria-label="${BIG_CLOCK_SHIMMER_LABEL}" data-sk-label="1">
           <div class="hc-name-wrap">
             <svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg>
-            <div class="hc-name" id="bigClockName"></div>
+            <div class="hc-name" id="bigClockName" data-sk aria-hidden="true">&nbsp;</div>
           </div>
-          <div class="hc-cd" id="bigClockCd"></div>
+          <div class="hc-cd" id="bigClockCd" data-sk aria-hidden="true">&nbsp;</div>
         </button>
-        <button type="button" class="mini-clock sl" id="miniClockBtn">
-          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText"></span></span>
-          <span class="mc-cd" id="miniClockCd"></span>
+        <button type="button" class="mini-clock sl" id="miniClockBtn" aria-label="${MINI_CLOCK_SHIMMER_LABEL}" data-sk-label="1">
+          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText" data-sk aria-hidden="true">&nbsp;</span></span>
+          <span class="mc-cd" id="miniClockCd" data-sk aria-hidden="true">&nbsp;</span>
         </button>
       </div>
     `;
@@ -1095,27 +1181,34 @@ function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKe
 
   listEl.innerHTML = "";
   if (visibleDeeds.length === 0) {
-    const emptyLi = document.createElement("li");
-    emptyLi.className = "w-drawer-empty";
-    emptyLi.setAttribute("role", "status");
-    const msgSpan = document.createElement("span");
-    msgSpan.textContent = normQuery
-      ? "لا توجد أعمال مطابقة للبحث."
-      : "أتممت جميع أعمال هذا الوقت.";
-    emptyLi.appendChild(msgSpan);
-    if (normQuery || remainingOnly) {
-      const resetBtn = document.createElement("button");
-      resetBtn.type = "button";
-      resetBtn.className = "btn tonal sl btn-sm w-drawer-reset-btn";
-      resetBtn.textContent = "إظهار الكل";
-      resetBtn.onclick = e => {
+    const emptyLi = buildEmptyStateNode({
+      tag: "li",
+      className: "w-drawer-empty",
+      message: normQuery
+        ? "لا توجد أعمال مطابقة للبحث."
+        : "أتممت جميع أعمال هذا الوقت.",
+      actionLabel: (normQuery || remainingOnly) ? "إظهار الكل" : "",
+      actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
+      onAction: (normQuery || remainingOnly) ? (e => {
         if (e) e.stopPropagation();
-        filterState.query = "";
-        filterState.remainingOnly = false;
-        populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId });
-      };
-      emptyLi.appendChild(resetBtn);
-    }
+        transitionContainerSafely(
+          listEl,
+          () => {
+            filterState.query = "";
+            filterState.remainingOnly = false;
+            populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId });
+          },
+          {
+            fallbackTargets: [
+              () => panelEl && $(".w-drawer-search-input", panelEl),
+              () => panelEl && $(".w-drawer-filter-chip", panelEl),
+              triggerBtn
+            ],
+            statusMessage: "تم إظهار جميع أعمال هذا الوقت"
+          }
+        );
+      }) : null
+    });
     listEl.appendChild(emptyLi);
     return;
   }
@@ -1584,25 +1677,32 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     if (!isLoadingShell) {
       const frag = document.createDocumentFragment();
       if (visibleDeeds.length === 0 && anytimeDeeds.length > 0) {
-        const emptyEl = document.createElement("div");
-        emptyEl.className = "shelf-empty";
-        emptyEl.setAttribute("role", "status");
-        const msgSpan = document.createElement("span");
-        msgSpan.textContent = shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال اليوم.";
-        emptyEl.appendChild(msgSpan);
-        if (shelfQuery || shelfRemainingOnly) {
-          const resetBtn = document.createElement("button");
-          resetBtn.type = "button";
-          resetBtn.className = "btn tonal sl btn-sm w-drawer-reset-btn";
-          resetBtn.textContent = "إظهار الكل";
-          resetBtn.onclick = e => {
+        const emptyEl = buildEmptyStateNode({
+          tag: "div",
+          className: "shelf-empty",
+          message: shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال اليوم.",
+          actionLabel: (shelfQuery || shelfRemainingOnly) ? "إظهار الكل" : "",
+          actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
+          onAction: (shelfQuery || shelfRemainingOnly) ? (e => {
             if (e) e.stopPropagation();
-            shelfFilter.query = "";
-            shelfFilter.remainingOnly = false;
-            syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell });
-          };
-          emptyEl.appendChild(resetBtn);
-        }
+            transitionContainerSafely(
+              refs.grid,
+              () => {
+                shelfFilter.query = "";
+                shelfFilter.remainingOnly = false;
+                syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell });
+              },
+              {
+                fallbackTargets: [
+                  () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-search-input", refs.panel) || $(".w-drawer-search-input", refs.panel)),
+                  () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-filter-chip", refs.panel) || $(".w-drawer-filter-chip", refs.panel)),
+                  refs.toggle
+                ],
+                statusMessage: "تم إظهار جميع أعمال اليوم"
+              }
+            );
+          }) : null
+        });
         frag.appendChild(emptyEl);
       }
       visibleDeeds.forEach(deed => {

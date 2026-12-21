@@ -11,7 +11,8 @@ import {
   hasResolvedLocation,
   readSavedLocationRecord,
   state,
-  isolateLtr
+  isolateLtr,
+  announceStatus
 } from "./state.js";
 
 const DEG2RAD = Math.PI / 180;
@@ -142,7 +143,7 @@ function applyLocationUpdate(nextLoc, options = {}) {
   state.coords = { lat: state.location.lat, lng: state.location.lng };
   coreHooks.persistLocation(state.location);
 
-  const isQuietPostPaint = !wasUnset && source === "ip" && !options.announce && Boolean(options.deferWorshipReflow) && state.activeTab === "times";
+  const isQuietPostPaint = !wasUnset && (source === "ip" || source === "gps") && !options.announce && Boolean(options.deferWorshipReflow) && state.activeTab === "times";
   coreHooks.syncLocationTimezoneEffects({ syncUI: true, deferWorshipReflow: isQuietPostPaint });
 
   if (options.announce) {
@@ -153,7 +154,8 @@ function applyLocationUpdate(nextLoc, options = {}) {
 }
 
 const ipGeoRuntime = {
-  inFlight: null
+  inFlight: null,
+  gpsInFlight: null
 };
 
 function hasSavedLocationPreference() {
@@ -253,11 +255,15 @@ function isApproxLocation() {
 
 function markLocationDetectionFailedIfStillUnset() {
   if (hasResolvedLocation(state.location, state.coords)) return;
+  const alreadyFailed = state.locationStatus === "failed";
   state.locationStatus = "failed";
   coreHooks.syncLocationUI?.();
   coreHooks.renderWorshipTimes?.();
   if (state.activeModal?.isMonthlyTimetable) {
-    lazyHooks.renderMonthlyTimetableBody?.();
+    lazyHooks.renderMonthlyTimetableBody?.({ announce: false });
+  }
+  if (!alreadyFailed) {
+    announceStatus("تعذّر تحديد موقعك تلقائياً. يمكنك اختيار مدينتك يدوياً أو إعادة المحاولة.", { politeness: "assertive" });
   }
 }
 
@@ -284,6 +290,19 @@ async function tryGrantedGpsLocation() {
   }
 }
 
+function getOrStartGrantedGpsLookup() {
+  if (ipGeoRuntime.gpsInFlight) return ipGeoRuntime.gpsInFlight;
+  const gpsTask = tryGrantedGpsLocation()
+    .catch(() => null)
+    .finally(() => {
+      if (ipGeoRuntime.gpsInFlight === gpsTask) {
+        ipGeoRuntime.gpsInFlight = null;
+      }
+    });
+  ipGeoRuntime.gpsInFlight = gpsTask;
+  return gpsTask;
+}
+
 function autoDetectLocationByIpIfUnset(options = {}) {
   if (ipGeoRuntime.inFlight) return ipGeoRuntime.inFlight;
   if (!isApproxLocation()) return Promise.resolve(null);
@@ -293,24 +312,59 @@ function autoDetectLocationByIpIfUnset(options = {}) {
     ? Boolean(options.shouldDeferWorshipReflow())
     : Boolean(options.deferWorshipReflow);
 
-  const task = (async () => {
-    const gps = await tryGrantedGpsLocation();
-    if (gps && isApproxLocation()) {
-      applyLocationUpdate(gps, { announce: false, deferWorshipReflow: deferWorshipReflow() });
-      return state.location;
-    }
-    if (!wasUnset) return null; // an earlier IP guess is kept; only an unset location gets a new IP lookup
-    const ipLoc = await detectLocationByIp(options);
-    if (ipLoc && isUnsetLocation()) {
-      applyLocationUpdate(ipLoc, { announce: false, deferWorshipReflow: deferWorshipReflow() });
-      return state.location;
-    }
-    markLocationDetectionFailedIfStillUnset();
-    return null;
-  })().catch(() => {
-    markLocationDetectionFailedIfStillUnset();
-    return null;
-  }).finally(() => { ipGeoRuntime.inFlight = null; });
+  if (!wasUnset) {
+    // Returning visit with an approximate IP location: keep it rendered and upgrade via granted GPS in background only.
+    const bgTask = getOrStartGrantedGpsLookup().then(gps => {
+      if (gps && isApproxLocation()) {
+        applyLocationUpdate(gps, { announce: false, deferWorshipReflow: deferWorshipReflow() });
+        return state.location;
+      }
+      return null;
+    }).catch(() => null).finally(() => {
+      if (ipGeoRuntime.inFlight === bgTask) ipGeoRuntime.inFlight = null;
+    });
+    ipGeoRuntime.inFlight = bgTask;
+    return bgTask;
+  }
+
+  // Cold visit: start IP geolocation (consuming prefetchedResponsePromise immediately) and granted GPS in parallel.
+  const task = new Promise(resolve => {
+    let settled = false;
+    const resolveFirst = loc => {
+      if (settled) return;
+      settled = true;
+      resolve(loc);
+    };
+
+    const ipHandled = detectLocationByIp(options)
+      .catch(() => null)
+      .then(ipLoc => {
+        if (ipLoc && isUnsetLocation()) {
+          applyLocationUpdate(ipLoc, { announce: false, deferWorshipReflow: deferWorshipReflow() });
+          resolveFirst(state.location);
+        }
+        return ipLoc;
+      });
+
+    const gpsHandled = getOrStartGrantedGpsLookup()
+      .then(gps => {
+        if (gps && isApproxLocation()) {
+          applyLocationUpdate(gps, { announce: false, deferWorshipReflow: deferWorshipReflow() });
+          resolveFirst(state.location);
+        }
+        return gps;
+      });
+
+    Promise.allSettled([ipHandled, gpsHandled]).then(() => {
+      if (!hasResolvedLocation(state.location, state.coords)) {
+        markLocationDetectionFailedIfStillUnset();
+      }
+      resolveFirst(hasResolvedLocation(state.location, state.coords) ? state.location : null);
+    });
+  }).finally(() => {
+    if (ipGeoRuntime.inFlight === task) ipGeoRuntime.inFlight = null;
+  });
+
   ipGeoRuntime.inFlight = task;
   return task;
 }
