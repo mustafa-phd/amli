@@ -55,15 +55,6 @@ export function insertBeforeAnchorOrBody(html, anchorIds = []) {
   document.body.insertAdjacentHTML("beforeend", html);
 }
 
-// The icon sprite is part of every page's HTML (no script needed, no late icons); these helpers just return it.
-function ensureSvgSprite() {
-  return typeof document === "undefined" ? null : document.getElementById("sharedSvgSprite");
-}
-
-export function ensureFullSvgSprite() {
-  return typeof document === "undefined" ? null : document.getElementById("sharedSvgSprite");
-}
-
 function ensureNotifPopover() {
   if (typeof document === "undefined") return null;
   const existing = document.getElementById("notifPopover");
@@ -877,7 +868,6 @@ export function bindChecklistAccordionToggles(container) {
 }
 
 export function ensureSharedShell() {
-  ensureSvgSprite();
   ensureNotifPopover();
   if (typeof document === "undefined" || document.body?.dataset?.page !== "aml") {
     ensureModalRoot();
@@ -889,6 +879,5 @@ export function ensureSharedShell() {
 Object.assign(coreHooks, {
   isDesktopViewport,
   subscribeDesktopViewport,
-  ensureFullSvgSprite,
   ensureModalRoot
 });
