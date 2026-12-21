@@ -245,8 +245,8 @@ function mountHeroClock(heroWrap) {
           </div>
         </div>
         <button type="button" class="hc-top sl" id="bigClockCard">
-          <div>
-            <div class="hc-label"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg><span id="bigClockLabel"></span></div>
+          <div class="hc-name-wrap">
+            <svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg>
             <div class="hc-name" id="bigClockName"></div>
           </div>
           <div class="hc-cd" id="bigClockCd"></div>
@@ -301,7 +301,6 @@ function mountHeroClock(heroWrap) {
     bigCard,
     miniBtn,
     bigIcon: $("#bigClockIcon", heroWrap),
-    bigLabel: $("#bigClockLabel", heroWrap),
     bigName: $("#bigClockName", heroWrap),
     bigCd: $("#bigClockCd", heroWrap),
     smallIcon: $("#miniClockIcon", heroWrap),
@@ -309,7 +308,6 @@ function mountHeroClock(heroWrap) {
     smallCd: $("#miniClockCd", heroWrap),
     stickyMainBtn,
     stickyIcon: $("#stickyClockIcon"),
-    stickyLabel: $("#stickyClockLabel"),
     stickyName: $("#stickyClockName"),
     stickyCd: $("#stickyClockCd")
   };
@@ -577,8 +575,8 @@ function updateHeroClock(now, stations) {
 
   const diffFromNow = time => (time > now ? time - now : time - now + 86400000);
   const pair = [
-    { label: "العمل القادم", item: nextDeed, diff: diffFromNow(nextDeed.time), icon: "auto_awesome" },
-    { label: "الصلاة القادمة", item: nextPrayer, diff: diffFromNow(nextPrayer.time), icon: "mosque" }
+    { item: nextDeed, diff: diffFromNow(nextDeed.time), icon: "auto_awesome" },
+    { item: nextPrayer, diff: diffFromNow(nextPrayer.time), icon: "mosque" }
   ].sort((a, b) => a.diff - b.diff);
 
   const big = pair[0];
@@ -587,21 +585,19 @@ function updateHeroClock(now, stations) {
   worshipRenderState.small = small;
 
   const refs = worshipRenderState.heroRefs;
-  const bigKey = `${big.item.id}|${big.label}|${big.icon}|${big.item.name}`;
+  const bigKey = `${big.item.id}|${big.icon}|${big.item.name}`;
   if (worshipRenderState.bigKey !== bigKey) {
     setSvgIcon(refs.bigIcon, big.icon);
-    refs.bigLabel.textContent = big.label;
     refs.bigName.textContent = big.item.name;
     if (refs.stickyIcon) setSvgIcon(refs.stickyIcon, big.icon);
-    if (refs.stickyLabel) refs.stickyLabel.textContent = big.label;
     if (refs.stickyName) refs.stickyName.textContent = big.item.name;
     worshipRenderState.bigKey = bigKey;
   }
 
-  const smallKey = `${small.item.id}|${small.label}|${small.icon}|${small.item.name}`;
+  const smallKey = `${small.item.id}|${small.icon}|${small.item.name}`;
   if (worshipRenderState.smallKey !== smallKey) {
     setSvgIcon(refs.smallIcon, small.icon);
-    refs.smallText.textContent = `${small.label}: ${small.item.name}`;
+    refs.smallText.textContent = small.item.name;
     worshipRenderState.smallKey = smallKey;
   }
 
@@ -1931,7 +1927,10 @@ function renderWorshipSections(now, stations) {
       frag.appendChild(desiredTopLevel[i]);
     }
     replaceChildrenCompat(container, frag);
-    if (container.dataset) delete container.dataset.bootSkeleton;
+    if (container.dataset) {
+      delete container.dataset.bootSkeleton;
+      delete container.dataset.snapRestored;
+    }
     syncWorshipOptionsState();
   }
 
@@ -2096,9 +2095,16 @@ function tickWorshipClock() {
 
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
 const worshipOptionsPanelEl = $("#worshipOptionsPanel");
-let worshipOptionsToggleEl = $("#worshipOptionsToggle");
+let worshipOptionsToggleEl = $("#worshipSections")?.hasAttribute?.("data-snap-restored")
+  ? null
+  : $("#worshipOptionsToggle");
 let worshipFilterBtnBadgeEl = worshipOptionsToggleEl?.querySelector?.("#worshipFilterBtnBadge") || $("#worshipFilterBtnBadge");
 let worshipOptionsOpen = false;
+
+function handleWorshipOptionsToggleClick() {
+  worshipOptionsOpen = !worshipOptionsOpen;
+  syncWorshipOptionsState();
+}
 
 function getFilterAnchorHead(container) {
   if (!container) return null;
@@ -2107,7 +2113,12 @@ function getFilterAnchorHead(container) {
 }
 
 function ensureWorshipOptionsToggleBtn() {
-  if (worshipOptionsToggleEl) return worshipOptionsToggleEl;
+  if (worshipOptionsToggleEl) {
+    if (typeof worshipOptionsToggleEl.onclick !== "function") {
+      worshipOptionsToggleEl.onclick = handleWorshipOptionsToggleClick;
+    }
+    return worshipOptionsToggleEl;
+  }
   const btn = document.createElement("button");
   btn.type = "button";
   btn.className = "worship-filter-icon-btn sl";
@@ -2124,10 +2135,7 @@ function ensureWorshipOptionsToggleBtn() {
   badgeEl.hidden = true;
   badgeEl.textContent = "0";
   btn.appendChild(badgeEl);
-  btn.onclick = () => {
-    worshipOptionsOpen = !worshipOptionsOpen;
-    syncWorshipOptionsState();
-  };
+  btn.onclick = handleWorshipOptionsToggleClick;
   worshipOptionsToggleEl = btn;
   worshipFilterBtnBadgeEl = badgeEl;
   syncWorshipToggleSummary();
