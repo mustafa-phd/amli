@@ -1142,6 +1142,30 @@ const NAWAFIL_STATION_IDS = new Set([
 ]);
 
 /**
+ * الحكم الشرعي لصيام اليوم بحسب التاريخ الهجري (كائن أو مفتاح YYYY-MM-DD).
+ * يرجع: "prohibited" (العيدان)، "discouraged" (عاشوراء)، "obligatory" (رمضان)، أو "allowed".
+ */
+function getFastingDayRuling(dateKeyOrObj) {
+  let m = 0;
+  let d = 0;
+  if (typeof dateKeyOrObj === "string") {
+    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(dateKeyOrObj.trim());
+    if (match) {
+      m = Number(match[1]);
+      d = Number(match[2]);
+    }
+  } else if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
+    m = Math.trunc(Number(dateKeyOrObj.month) || 0);
+    d = Math.trunc(Number(dateKeyOrObj.day) || 0);
+  }
+  if (m < 1 || m > 12 || d < 1 || d > 30) return "allowed";
+  if ((m === 10 && d === 1) || (m === 12 && d === 10)) return "prohibited";
+  if (m === 1 && d === 10) return "discouraged";
+  if (m === 9) return "obligatory";
+  return "allowed";
+}
+
+/**
  * تصنيف يوم الصيام (واجب/مستحب) بحسب التاريخ الهجري ويوم الأسبوع.
  * مصدر واحد تستخدمه الصفحة الرئيسية والتنبيهات والإمساكية.
  */
@@ -1151,9 +1175,10 @@ function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
   if (m < 1 || m > 12 || d < 1 || d > 30) return null;
 
   // أيام لا يُعدّ صيامها: 1 شوال (عيد الفطر)، 10 ذي الحجة (عيد الأضحى)، 10 محرم (عاشوراء).
-  if ((m === 10 && d === 1) || (m === 12 && d === 10) || (m === 1 && d === 10)) return null;
+  const ruling = getFastingDayRuling({ month: m, day: d });
+  if (ruling === "prohibited" || ruling === "discouraged") return null;
 
-  if (m === 9) {
+  if (ruling === "obligatory") {
     return { type: "obligatory", occasion: "", reason: "شهر رمضان", reasons: ["شهر رمضان"] };
   }
 
@@ -1492,6 +1517,7 @@ const WorshipSchedule = {
   getStationFilterCategory,
   isTaqibatDeed,
   filterWorshipSchedule,
+  getFastingDayRuling,
   getFastingDayInfo,
   buildFastingStations,
   getDeedPrayerPhase,
@@ -1500,5 +1526,9 @@ const WorshipSchedule = {
   groupSectionStations,
   lookupDayBucketIds
 };
+
+if (typeof coreHooks !== "undefined" && coreHooks) {
+  coreHooks.getFastingDayRuling = getFastingDayRuling;
+}
 
 export default WorshipSchedule;
