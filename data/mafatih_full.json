@@ -2277,7 +2277,8 @@
       "end_anchor": "dhuhr",
       "start_offset_mins": -5,
       "end_offset_mins": 20,
-      "label_ar": "أسبوعي • يوم الجمعة عند زوال الشمس"
+      "label_ar": "أسبوعي • يوم الجمعة عند زوال الشمس",
+      "trigger_position": "before"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "dhuhr",
@@ -21810,7 +21811,8 @@
       "end_anchor": "next_fajr",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "يومي • في وقت صلاة الوتر وصلاة الليل (من منتصف الليل حتى الفجر)"
+      "label_ar": "يومي • في وقت صلاة الوتر وصلاة الليل (من منتصف الليل حتى الفجر)",
+      "trigger_position": "during"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "layl",
@@ -21859,7 +21861,8 @@
       "end_anchor": "next_fajr",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
+      "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر",
+      "trigger_position": "after"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "layl",
@@ -23760,7 +23763,8 @@
       "end_anchor": "sunrise",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
+      "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس",
+      "trigger_position": "before"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "fajr",
@@ -25611,7 +25615,7 @@
       "prayer_triggers": [
         "dhuhr"
       ],
-      "trigger_position": "after",
+      "trigger_position": "during",
       "start_anchor": "dhuhr",
       "end_anchor": "asr",
       "start_offset_mins": 12,
@@ -25663,7 +25667,7 @@
       "prayer_triggers": [
         "asr"
       ],
-      "trigger_position": "after",
+      "trigger_position": "during",
       "start_anchor": "asr",
       "end_anchor": "sunset",
       "start_offset_mins": 10,
@@ -25963,7 +25967,8 @@
       "end_anchor": "sunrise",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس"
+      "label_ar": "يومي • عند طلوع الفجر الصادق حتى شروق الشمس",
+      "trigger_position": "during"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "fajr",
@@ -31787,7 +31792,8 @@
       "end_anchor": "next_fajr",
       "start_offset_mins": 0,
       "end_offset_mins": 0,
-      "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر"
+      "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر",
+      "trigger_position": "before"
     },
     "schedule_mode": "timed",
     "schedule_anchor": "layl",
