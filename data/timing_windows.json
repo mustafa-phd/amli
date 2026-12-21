@@ -5489,5 +5489,9 @@
     "start_offset_mins": 0,
     "end_offset_mins": 0,
     "label_ar": "سنوي • 1 شوال"
+  },
+  "703": {
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   }
 }
