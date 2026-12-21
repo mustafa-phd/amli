@@ -719,12 +719,12 @@ function hydrateSavedLocationState(loc = readSavedLocation()) {
 const INITIAL_LOCATION = readSavedLocation();
 const TIMER_FILTERS_STORAGE_KEY = "mafatih_timer_filters_v1";
 const TIMER_FILTER_DEFS = [
-  { key: "obligatory", label: "أعمال فريضة", lockedAlways: true },
+  { key: "obligatory", label: "صلوات الفريضة", lockedAlways: true },
+  { key: "fastObligatory", label: "الصيام الواجب", lockedAlways: true },
   { key: "nightPrayer", label: "صلاة الليل", lockedAlways: false },
   { key: "nawafil", label: "نوافل", lockedAlways: false },
   { key: "taqibat", label: "تعقيبات", lockedAlways: false },
   { key: "adhkar", label: "أذكار وأدعية", lockedAlways: false },
-  { key: "fastObligatory", label: "الصيام الواجب", lockedAlways: false },
   { key: "fastRecommended", label: "الصيام المستحب", lockedAlways: false }
 ];
 
@@ -738,7 +738,7 @@ function normalizeTimerFilters(raw) {
     nawafil,
     taqibat: typeof src.taqibat === "boolean" ? src.taqibat : true,
     adhkar: typeof src.adhkar === "boolean" ? src.adhkar : true,
-    fastObligatory: typeof src.fastObligatory === "boolean" ? src.fastObligatory : true,
+    fastObligatory: true,
     fastRecommended: typeof src.fastRecommended === "boolean" ? src.fastRecommended : false,
     nightPrayerBeforeNawafil: typeof src.nightPrayerBeforeNawafil === "boolean" ? src.nightPrayerBeforeNawafil : (nawafil ? true : nightPrayerRaw)
   };

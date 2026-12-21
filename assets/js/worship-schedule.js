@@ -1293,19 +1293,19 @@ const DEFAULT_TIMER_FILTERS = Object.freeze({
 });
 
 function isTimerFilterLocked(filters, key) {
-  return key === "obligatory" || (key === "nightPrayer" && normalizeTimerFilters(filters).nawafil);
+  return key === "obligatory" || key === "fastObligatory" || (key === "nightPrayer" && normalizeTimerFilters(filters).nawafil);
 }
 
 function toggleTimerFilterState(current, key) {
   const f = normalizeTimerFilters(current);
-  if (key === "obligatory") return f;
+  if (key === "obligatory" || key === "fastObligatory") return f;
   if (key === "nightPrayer") return f.nawafil ? f : { ...f, nightPrayer: !f.nightPrayer };
   if (key === "nawafil") {
     return f.nawafil
       ? { ...f, nawafil: false, nightPrayer: Boolean(f.nightPrayerBeforeNawafil) }
       : { ...f, nightPrayerBeforeNawafil: Boolean(f.nightPrayer), nawafil: true, nightPrayer: true };
   }
-  if (key === "taqibat" || key === "adhkar" || key === "fastObligatory" || key === "fastRecommended") return { ...f, [key]: !f[key] };
+  if (key === "taqibat" || key === "adhkar" || key === "fastRecommended") return { ...f, [key]: !f[key] };
   return f;
 }
 

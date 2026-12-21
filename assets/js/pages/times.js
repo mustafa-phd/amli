@@ -480,7 +480,7 @@ function renderTimerFilterBar() {
   TIMER_FILTER_DEFS.forEach(def => {
     const entry = bar._chipRefs[def.key];
     if (!entry) return;
-    const isEnabled = def.key === "obligatory" ? true : Boolean(f[def.key]);
+    const isEnabled = (def.key === "obligatory" || def.key === "fastObligatory") ? true : Boolean(f[def.key]);
     const isLocked = WorshipSchedule.isTimerFilterLocked(f, def.key);
     entry.input.checked = isEnabled;
     entry.input.disabled = false;
@@ -514,8 +514,10 @@ function handleTimerFilterToggle(key) {
   const isLocked = WorshipSchedule.isTimerFilterLocked(prev, key);
   if (isLocked) {
     const msg = key === "obligatory"
-      ? "الأعمال الفريضة مفعّلة دائماً ولا يمكن تعطيلها"
-      : "صلاة الليل مقفلة بالتفعيل أثناء تفعيل النوافل";
+      ? "صلوات الفريضة مفعّلة دائماً ولا يمكن تعطيلها"
+      : key === "fastObligatory"
+        ? "الصيام الواجب مفعّل دائماً ولا يمكن تعطيله"
+        : "صلاة الليل مقفلة بالتفعيل أثناء تفعيل النوافل";
     toast(msg, "info");
     return;
   }
