@@ -20,7 +20,9 @@ import {
   ALERT_CATCHUP_MS,
   CANONICAL_SHELF_ORDER,
   TIMER_FILTER_DEFS,
-  normalizeTimerFilters
+  normalizeTimerFilters,
+  normAr,
+  getOrComputeItemNormField
 } from "../../assets/js/state.js";
 import { addHijriDays } from "../../assets/js/core-app.js";
 import {
@@ -29,7 +31,7 @@ import {
   setWorshipDayFastingStatus
 } from "../../assets/js/worship-history.js";
 import { renderTrackerChecklist } from "../../assets/js/pages/tracker.js";
-import { getCanonicalShelf } from "../../assets/js/search-helpers.js";
+import { getCanonicalShelf, precomputeSearchFields, getItemSearchFields, computeItemSearchFields } from "../../assets/js/search-helpers.js";
 import { getWorshipCacheKey, isWorshipCacheValid, resolveExecutionWindow, classifyWorshipItem, buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import { CORE_STATION_GUIDES } from "../../assets/js/pages/times-interactions.js";
 import {
@@ -2743,6 +2745,106 @@ function validateDynamicStationAttachment(datasets) {
 }
 
 
+function validateNormArMemoization(datasets) {
+  const { errors, assert } = createAssert();
+  const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
+  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
+  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
+
+  // 1. Direct unit checks on getOrComputeItemNormField (non-object, empty, caching, in-place mutation invalidation)
+  assert(getOrComputeItemNormField(null, "_normTitle", "title") === "", "getOrComputeItemNormField(null) must return empty string");
+  assert(getOrComputeItemNormField(undefined, "_normTitle", "title") === "", "getOrComputeItemNormField(undefined) must return empty string");
+  assert(getOrComputeItemNormField("text", "_normTitle", "title") === "", "getOrComputeItemNormField(primitive) must return empty string");
+
+  const mutableItem = { id: 999999, title: "دُعاءُ الصَّباحِ", main: "أعمالُ بَينَ الطُّلوعَين", type: "أحراز وعوذات" };
+  assert(getOrComputeItemNormField(mutableItem, "_normTitle", "title") === normAr("دُعاءُ الصَّباحِ"), "getOrComputeItemNormField must normalize title");
+  assert(getOrComputeItemNormField(mutableItem, "_normType", "type") === normAr("أحراز وعوذات"), "getOrComputeItemNormField must normalize type");
+  assert(getOrComputeItemNormField(mutableItem, "_normMain", "main") === normAr("أعمالُ بَينَ الطُّلوعَين"), "getOrComputeItemNormField must normalize main");
+
+  // In-place mutation must invalidate cached entry for that field only
+  mutableItem.title = "دعاءُ العَهدِ";
+  assert(getOrComputeItemNormField(mutableItem, "_normTitle", "title") === normAr("دعاءُ العَهدِ"), "In-place edit to item.title must invalidate _normTitle cache");
+  assert(getOrComputeItemNormField(mutableItem, "_normType", "type") === normAr("أحراز وعوذات"), "Unchanged field _normType must remain valid after title edit");
+  mutableItem.title = "";
+  assert(getOrComputeItemNormField(mutableItem, "_normTitle", "title") === "", "Clearing item.title to empty string must return empty string");
+
+  // 2. Cold startup parity: buildWorshipStations + isTaqibatDeed + isNightPrayerSpecificDeed with getItemSearchFields returning null
+  const coldItems = homeIndex.map(it => ({ ...it }));
+  const warmItems = homeIndex.map(it => ({ ...it }));
+  precomputeSearchFields(warmItems);
+
+  const probeDate = new Date("2026-03-10T09:00:00Z");
+  let coldSnapshot = null;
+  let warmSnapshot = null;
+
+  const collectSnapshot = (items, hookFn) => {
+    let snap = null;
+    withWorshipEnv(
+      {
+        coords: BAGHDAD_COORDS,
+        cityTimeZone: BAGHDAD_TZ,
+        data: items,
+        calendarSchedule: schedule,
+        hijriDayBuckets: buckets,
+        coreHooks: { getItemSearchFields: hookFn }
+      },
+      () => {
+        const res = buildWorshipStations(probeDate);
+        const filtered = WorshipSchedule.filterWorshipSchedule(
+          res.coreStations,
+          res.groupedMafatih,
+          res.anytimeDeeds,
+          { nightPrayer: false, nawafil: true, taqibat: false, adhkar: true, fastObligatory: true, fastRecommended: true }
+        );
+        const taqibatIds = items.filter(it => WorshipSchedule.isTaqibatDeed(it)).map(it => it.id);
+        snap = {
+          stationIds: (res.coreStations || []).map(s => s.id),
+          groupedCounts: Array.from((res.groupedMafatih || new Map()).entries()).map(([k, v]) => [k, v.map(d => d.id)]),
+          filteredUntimedIds: (filtered.anytimeDeeds || []).map(d => d.id),
+          taqibatIds
+        };
+      }
+    );
+    return snap;
+  };
+
+  coldSnapshot = collectSnapshot(coldItems, () => null);
+  warmSnapshot = collectSnapshot(warmItems, getItemSearchFields);
+  assert(
+    JSON.stringify(coldSnapshot) === JSON.stringify(warmSnapshot),
+    "Cold startup with getItemSearchFields=() => null must produce identical stations, deeds, taqibat, and night-prayer results as precomputed search fields"
+  );
+
+  // 3. Verify lazy search-helpers integration reuses getOrComputeItemNormField consistently
+  const sampleCold = coldItems[0];
+  const sf = computeItemSearchFields(sampleCold);
+  assert(
+    sf && sf._normTitle === getOrComputeItemNormField(sampleCold, "_normTitle", "title") && sf._normMain === getOrComputeItemNormField(sampleCold, "_normMain", "main"),
+    "computeItemSearchFields must match getOrComputeItemNormField output for cold-cached items"
+  );
+
+  // 4. Static regression checks for deferred mainNorm, _normType caching, and hoisted islamicDayName
+  const wsJs = readText("assets/js/worship-schedule.js");
+  const weJs = readText("assets/js/worship-engine.js");
+  const shJs = readText("assets/js/search-helpers.js");
+  assert(wsJs.includes("getOrComputeItemNormField"), "worship-schedule.js must fall back to shared getOrComputeItemNormField");
+  assert(wsJs.includes('getItemNormField(raw, "_normType", "type")'), "worship-schedule.js isTaqibatDeed must cache type via _normType");
+  assert(weJs.includes('getItemNormField(it, "_normType", "type")'), "worship-engine.js classifyWorshipItem must cache type via _normType");
+  const resolveParentBody = wsJs.slice(wsJs.indexOf("function resolveParentStationId"), wsJs.indexOf("function getValidTimeMs"));
+  const classifyBody = weJs.slice(weJs.indexOf("function classifyWorshipItem"), weJs.indexOf("function analyzeTimedSpecToggleDeps"));
+  assert(Boolean(resolveParentBody) && !resolveParentBody.includes("const mainNorm = getItemNormField"), "resolveParentStationId must defer mainNorm until anchorToMap === 'fajr'");
+  assert(Boolean(classifyBody) && !classifyBody.includes("const mainNorm = getItemNormField"), "classifyWorshipItem must defer mainNorm until structuredAnchor and title match fail");
+  assert(/const islamicDayName = normArSafe\(DOW_NAMES\[islamicDow\]\);\s*for \(let i = 0; i < state\.data\.length/.test(weJs), "buildWorshipStations must hoist islamicDayName outside the state.data loop");
+  assert(shJs.includes("getOrComputeItemNormField"), "search-helpers.js must reuse getOrComputeItemNormField");
+
+  return {
+    name: "normar-memoization",
+    ok: errors.length === 0,
+    errors,
+    summary: `WeakMap normAr cache, in-place mutation invalidation, cold/warm parity across ${homeIndex.length} home items, and deferred mainNorm verified`
+  };
+}
+
 export async function validateScheduleOccasions(datasets) {
   const ds = datasets ?? loadCoreDatasets();
   const parts = [
@@ -2751,7 +2853,8 @@ export async function validateScheduleOccasions(datasets) {
     validateOccasionFallback(ds),
     validateOccasionNotificationRouting(ds),
     await validateFastingTaxonomy(ds),
-    validateDynamicStationAttachment(ds)
+    validateDynamicStationAttachment(ds),
+    validateNormArMemoization(ds)
   ];
   const errors = parts.flatMap(p => p.errors || []);
   return {

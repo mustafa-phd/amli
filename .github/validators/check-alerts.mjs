@@ -31,7 +31,8 @@ import {
   loadAlertPrefs,
   saveAlertPrefs,
   resolveStationSoundMode,
-  getReferencedAdhanClipIds
+  getReferencedAdhanClipIds,
+  onFirstUserInteraction
 } from "../../assets/js/state.js";
 import {
   isIosSafariBrowser,
@@ -105,7 +106,7 @@ async function validateAlertsAudio() {
       assert(typeof shouldEagerLoadAlertSync === "function", "times.js must export shouldEagerLoadAlertSync");
       assert(typeof scheduleDeferredAlertSync === "function", "times.js must export scheduleDeferredAlertSync");
 
-      const setPermForBootGate = (permState, idleTasks = null) => {
+      const setPermForBootGate = (permState, idleTasks = null, { hasBeenActive = false, omitUserActivation = false } = {}) => {
         const mockWin = {
           location: { href: "https://amli.local/index.html" }
         };
@@ -115,6 +116,7 @@ async function validateAlertsAudio() {
             return idleTasks.length;
           };
         }
+        setNavigator(omitUserActivation ? {} : { userActivation: { hasBeenActive } });
         if (permState === "unsupported") {
           deleteGlobal("Notification");
           setGlobal("window", mockWin);
@@ -123,71 +125,145 @@ async function validateAlertsAudio() {
         }
       };
 
+      const createInteractDoc = ({ hidden = false, visibilityState = "visible" } = {}) => {
+        const listeners = new Map();
+        return {
+          hidden,
+          visibilityState,
+          querySelector() { return null; },
+          addEventListener(type, fn, opts) {
+            if (!listeners.has(type)) listeners.set(type, []);
+            listeners.get(type).push({ fn, opts });
+          },
+          removeEventListener(type, fn) {
+            const list = listeners.get(type);
+            if (!list) return;
+            const idx = list.findIndex(entry => entry.fn === fn);
+            if (idx >= 0) list.splice(idx, 1);
+          },
+          dispatch(type, ev = {}) {
+            const list = [...(listeners.get(type) || [])];
+            for (const entry of list) {
+              if (entry.opts && entry.opts.once) {
+                this.removeEventListener(type, entry.fn);
+              }
+              entry.fn(ev);
+            }
+          },
+          listenerCount(type) {
+            if (type) return (listeners.get(type) || []).length;
+            let total = 0;
+            for (const list of listeners.values()) total += list.length;
+            return total;
+          }
+        };
+      };
+
       const bootPermStates = ["default", "denied", "granted", "unsupported"];
 
-      // 0a. Uninitialized state.alertPrefs normalizes to defaults (enabled: true, soundMode: "soft") -> true across all states
+      // 0a. Cold unactivated visit: missing state.alertPrefs (defaults enabled: true, soundMode: "soft") -> true ONLY when granted
       for (const permState of bootPermStates) {
-        setPermForBootGate(permState);
+        setGlobal("document", createInteractDoc());
+        setPermForBootGate(permState, null, { hasBeenActive: false });
         state.alertPrefs = undefined;
+        const expectedCold = permState === "granted";
         assert(
-          shouldEagerLoadAlertSync() === true,
-          `[${permState}] shouldEagerLoadAlertSync must normalize missing alertPrefs to defaults and return true`
+          shouldEagerLoadAlertSync() === expectedCold,
+          `[${permState}] cold unactivated shouldEagerLoadAlertSync with missing alertPrefs expected ${expectedCold}, got ${shouldEagerLoadAlertSync()}`
         );
       }
 
-      // 0b. Matrix across default/denied/granted/unsupported for active audio, soundMode="off", stationSoundModes overrides, and enabled=false
+      // 0a2. Activated visit: missing state.alertPrefs -> true across all permission states
+      for (const permState of bootPermStates) {
+        setGlobal("document", createInteractDoc());
+        setPermForBootGate(permState, null, { hasBeenActive: true });
+        state.alertPrefs = undefined;
+        assert(
+          shouldEagerLoadAlertSync() === true,
+          `[${permState}] activated shouldEagerLoadAlertSync with missing alertPrefs must return true`
+        );
+      }
+
+      // 0b. Matrix across default/denied/granted/unsupported for cold (unactivated) vs activated visits
       const bootCases = [
         {
           label: "default soft chime",
           prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} },
-          expected: { default: true, denied: true, granted: true, unsupported: true }
+          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
+          activeExpected: { default: true, denied: true, granted: true, unsupported: true }
         },
         {
           label: "global adhan_najaf",
           prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} },
-          expected: { default: true, denied: true, granted: true, unsupported: true }
+          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
+          activeExpected: { default: true, denied: true, granted: true, unsupported: true }
         },
         {
           label: "soundMode=off without station overrides",
           prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} },
-          expected: { default: false, denied: false, granted: true, unsupported: false }
+          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
+          activeExpected: { default: false, denied: false, granted: true, unsupported: false }
         },
         {
           label: "soundMode=off with all-off station overrides",
           prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { fajr: "off", dhuhr: "off" } },
-          expected: { default: false, denied: false, granted: true, unsupported: false }
+          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
+          activeExpected: { default: false, denied: false, granted: true, unsupported: false }
         },
         {
           label: "soundMode=off with per-station adhan override",
           prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { fajr: "adhan_najaf" } },
-          expected: { default: true, denied: true, granted: true, unsupported: true }
+          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
+          activeExpected: { default: true, denied: true, granted: true, unsupported: true }
         },
         {
           label: "enabled=false overrides granted permission and active sound modes",
           prefs: { ...normalizeAlertPrefs({}), enabled: false, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_najaf" } },
-          expected: { default: false, denied: false, granted: false, unsupported: false }
+          coldExpected: { default: false, denied: false, granted: false, unsupported: false },
+          activeExpected: { default: false, denied: false, granted: false, unsupported: false }
         }
       ];
 
       for (const tc of bootCases) {
         for (const permState of bootPermStates) {
-          setPermForBootGate(permState);
+          setGlobal("document", createInteractDoc());
+          setPermForBootGate(permState, null, { hasBeenActive: false });
           state.alertPrefs = tc.prefs;
-          const actual = shouldEagerLoadAlertSync();
+          const actualCold = shouldEagerLoadAlertSync();
           assert(
-            actual === tc.expected[permState],
-            `[${permState}] shouldEagerLoadAlertSync (${tc.label}) expected ${tc.expected[permState]}, got ${actual}`
+            actualCold === tc.coldExpected[permState],
+            `[${permState}] cold shouldEagerLoadAlertSync (${tc.label}) expected ${tc.coldExpected[permState]}, got ${actualCold}`
+          );
+
+          setPermForBootGate(permState, null, { hasBeenActive: true });
+          const actualActive = shouldEagerLoadAlertSync();
+          assert(
+            actualActive === tc.activeExpected[permState],
+            `[${permState}] activated shouldEagerLoadAlertSync (${tc.label}) expected ${tc.activeExpected[permState]}, got ${actualActive}`
           );
         }
       }
 
-      // 0c. scheduleDeferredAlertSync gates idle scheduling on shouldEagerLoadAlertSync and loads alert-sync.js on idle callback
+      // 0b2. Browser omitting navigator.userActivation falls back to local interaction tracking via onFirstUserInteraction
+      {
+        const noApiDoc = createInteractDoc();
+        setGlobal("document", noApiDoc);
+        setPermForBootGate("default", null, { omitUserActivation: true });
+        state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
+        assert(shouldEagerLoadAlertSync() === false, "Missing navigator.userActivation must default to unactivated (false)");
+        let fired = 0;
+        onFirstUserInteraction(() => { fired++; });
+        noApiDoc.dispatch("pointerdown");
+        assert(fired === 1 && shouldEagerLoadAlertSync() === true, "Local interaction via onFirstUserInteraction must activate shouldEagerLoadAlertSync when navigator.userActivation is absent");
+      }
+
+      // 0c. scheduleDeferredAlertSync gates eager idle scheduling on permission/activation and defers cold active-audio visits to first user interaction
       await withMockEnv(
         {
           lazyHooks: { runForegroundAlertCycle: undefined }
         },
-        async ({ setGlobal, deleteGlobal }) => {
-          // Negative cases must NOT schedule any idle task or timer
+        async () => {
+          // Negative cases must NOT schedule any idle task, timer, or interaction listener
           const negativeBootCases = [
             { label: "enabled=false (granted)", permState: "granted", prefs: { ...normalizeAlertPrefs({}), enabled: false, soundMode: "adhan_najaf" } },
             { label: "soundMode=off (default)", permState: "default", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } },
@@ -196,47 +272,95 @@ async function validateAlertsAudio() {
           ];
           for (const nc of negativeBootCases) {
             const idleTasks = [];
+            const negDoc = createInteractDoc();
+            setGlobal("document", negDoc);
             activeTimers.clear();
-            setPermForBootGate(nc.permState, idleTasks);
+            setPermForBootGate(nc.permState, idleTasks, { hasBeenActive: false });
             state.alertPrefs = nc.prefs;
             scheduleDeferredAlertSync();
-            assert(idleTasks.length === 0 && activeTimers.size === 0, `scheduleDeferredAlertSync must not schedule idle load for ${nc.label}`);
+            assert(
+              idleTasks.length === 0 && activeTimers.size === 0 && negDoc.listenerCount() === 0,
+              `scheduleDeferredAlertSync must not schedule idle load or listeners for ${nc.label}`
+            );
           }
 
-          // Positive cases must schedule via requestIdleCallback(cb, { timeout: 2000 }) or setTimeout(cb, 800), deduplicate while pending, and execute alert-sync on idle
-          const positiveBootCases = [
-            { label: "default + soft", permState: "default", useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} } },
-            { label: "denied + adhan_najaf", permState: "denied", useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} } },
-            { label: "unsupported + station override", permState: "unsupported", useRic: false, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { maghrib: "adhan_najaf" } } },
-            { label: "granted + soundMode=off", permState: "granted", useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } }
+          // Cold ungranted visits with active audio must arm one-time interaction listeners without scheduling idle load until user engages
+          const interactionGatedCases = [
+            { label: "cold default + soft", permState: "default", useRic: true, eventType: "pointerdown", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} } },
+            { label: "cold denied + adhan_najaf", permState: "denied", useRic: true, eventType: "keydown", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} } },
+            { label: "cold unsupported + station override", permState: "unsupported", useRic: false, eventType: "click", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { maghrib: "adhan_najaf" } } }
           ];
-          for (const pc of positiveBootCases) {
+          for (const ic of interactionGatedCases) {
             lazyHooks.runForegroundAlertCycle = undefined;
             const idleTasks = [];
+            const coldDoc = createInteractDoc();
+            setGlobal("document", coldDoc);
             activeTimers.clear();
             const futureStationTime = new Date(Date.now() + 2 * 60 * 60 * 1000);
             state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: futureStationTime, isCore: true }];
-            state.alertPrefs = pc.prefs;
-            setPermForBootGate(pc.permState, pc.useRic ? idleTasks : null);
+            state.alertPrefs = ic.prefs;
+            setPermForBootGate(ic.permState, ic.useRic ? idleTasks : null, { hasBeenActive: false });
 
             scheduleDeferredAlertSync();
-            // Repeat call while pending must be deduplicated
+            // Repeat call while waiting for interaction must deduplicate listeners
             scheduleDeferredAlertSync();
+            assert(
+              idleTasks.length === 0 && activeTimers.size === 0,
+              `scheduleDeferredAlertSync (${ic.label}) must NOT schedule idle load before first user interaction`
+            );
+            assert(
+              coldDoc.listenerCount("pointerdown") === 1 && coldDoc.listenerCount("keydown") === 1 && coldDoc.listenerCount("click") === 1,
+              `scheduleDeferredAlertSync (${ic.label}) must arm exactly 1 deduplicated listener set (got ${coldDoc.listenerCount()})`
+            );
+
+            // First user interaction cleans up listeners and schedules idle load
+            coldDoc.dispatch(ic.eventType);
+            assert(coldDoc.listenerCount() === 0, `scheduleDeferredAlertSync (${ic.label}) must remove all interaction listeners after ${ic.eventType}`);
 
             let idleCb = null;
-            if (pc.useRic) {
-              assert(idleTasks.length === 1, `scheduleDeferredAlertSync (${pc.label}) must schedule exactly 1 requestIdleCallback (got ${idleTasks.length})`);
-              assert(idleTasks[0].opts?.timeout === 2000, `scheduleDeferredAlertSync (${pc.label}) must pass timeout: 2000`);
+            if (ic.useRic) {
+              assert(idleTasks.length === 1, `scheduleDeferredAlertSync (${ic.label}) must schedule 1 requestIdleCallback after interaction (got ${idleTasks.length})`);
+              assert(idleTasks[0].opts?.timeout === 2000, `scheduleDeferredAlertSync (${ic.label}) must pass timeout: 2000`);
               idleCb = idleTasks[0].cb;
             } else {
-              assert(activeTimers.size === 1, `scheduleDeferredAlertSync (${pc.label}) must schedule exactly 1 fallback setTimeout (got ${activeTimers.size})`);
+              assert(activeTimers.size === 1, `scheduleDeferredAlertSync (${ic.label}) must schedule 1 fallback setTimeout after interaction (got ${activeTimers.size})`);
               const [entry] = Array.from(activeTimers.values());
-              assert(entry.delay === 800, `scheduleDeferredAlertSync (${pc.label}) fallback delay must be 800ms (got ${entry.delay})`);
+              assert(entry.delay === 800, `scheduleDeferredAlertSync (${ic.label}) fallback delay must be 800ms (got ${entry.delay})`);
               idleCb = entry.fn;
               activeTimers.clear();
             }
 
             idleCb();
+            await new Promise(r => origSetTimeout(r, 30));
+            assert(
+              activeTimers.size > 0,
+              `scheduleDeferredAlertSync (${ic.label}) idle callback must load alert-sync.js and run foreground alert cycle`
+            );
+            if (typeof coreHooks.scheduleNextStationAlert === "function") {
+              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+            }
+          }
+
+          // Eager cases (granted OR already activated with active audio) schedule idle load immediately and deduplicate while pending
+          const eagerBootCases = [
+            { label: "granted + soundMode=off", permState: "granted", hasBeenActive: false, useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } },
+            { label: "activated default + soft", permState: "default", hasBeenActive: true, useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} } }
+          ];
+          for (const pc of eagerBootCases) {
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const idleTasks = [];
+            const eagerDoc = createInteractDoc();
+            setGlobal("document", eagerDoc);
+            activeTimers.clear();
+            const futureStationTime = new Date(Date.now() + 2 * 60 * 60 * 1000);
+            state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: futureStationTime, isCore: true }];
+            state.alertPrefs = pc.prefs;
+            setPermForBootGate(pc.permState, pc.useRic ? idleTasks : null, { hasBeenActive: pc.hasBeenActive });
+
+            scheduleDeferredAlertSync();
+            scheduleDeferredAlertSync();
+            assert(idleTasks.length === 1 && eagerDoc.listenerCount() === 0, `scheduleDeferredAlertSync (${pc.label}) must schedule 1 eager idle callback without interaction listeners`);
+            idleTasks[0].cb();
             await new Promise(r => origSetTimeout(r, 30));
             assert(
               activeTimers.size > 0,
@@ -250,11 +374,15 @@ async function validateAlertsAudio() {
           // Once lazyHooks.runForegroundAlertCycle is loaded, scheduleDeferredAlertSync is a no-op
           lazyHooks.runForegroundAlertCycle = () => {};
           const alreadyLoadedIdle = [];
+          const loadedDoc = createInteractDoc();
+          setGlobal("document", loadedDoc);
           activeTimers.clear();
-          setPermForBootGate("default", alreadyLoadedIdle);
+          setPermForBootGate("default", alreadyLoadedIdle, { hasBeenActive: false });
           state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft" };
           scheduleDeferredAlertSync();
-          assert(alreadyLoadedIdle.length === 0 && activeTimers.size === 0, "scheduleDeferredAlertSync must no-op when runForegroundAlertCycle is already loaded");
+          assert(alreadyLoadedIdle.length === 0 && activeTimers.size === 0 && loadedDoc.listenerCount() === 0, "scheduleDeferredAlertSync must no-op when runForegroundAlertCycle is already loaded");
+          // Restore notification mock document for subsequent sections
+          setGlobal("document", dom.doc);
         }
       );
 
@@ -774,9 +902,10 @@ async function validateAlertsAudio() {
       "catalog-store.js fetchColdBundle() must NOT prematurely call scheduleIdlePersist()"
     );
     assert(
-      /hydrateCatalogState\(fresh\);\s*scheduleIdlePersist\(\(\)\s*=>\s*\{\s*writeCatalogToIdb\(fresh\)/.test(catalogStoreJs) &&
-      catalogStoreJs.includes("coreHooks.schedulePostPaintIdleWork"),
-      "catalog-store.js must schedule writeCatalogToIdb(fresh) after hydrateCatalogState(fresh) via schedulePostPaintIdleWork"
+      /hydrateCatalogState\(fresh\);\s*scheduleColdCatalogPersist\(fresh\);/.test(catalogStoreJs) &&
+      catalogStoreJs.includes("coreHooks.schedulePostPaintIdleWork") &&
+      catalogStoreJs.includes("onFirstUserInteraction"),
+      "catalog-store.js must schedule cold persistence after hydrateCatalogState(fresh) via scheduleColdCatalogPersist + onFirstUserInteraction"
     );
     assert(
       alertSyncJs.includes("foregroundCycleGuard") && !alertSyncJs.includes("Notification.permission"),
@@ -843,7 +972,7 @@ async function validateAlertsAudio() {
           location: { href: "https://amli.local/" },
           requestIdleCallback: (cb, opts) => { winIdle.push({ cb, opts }); return winIdle.length; }
         };
-        installMockNotification({ permission: "default", windowObj: mockWin });
+        installMockNotification({ permission: "granted", windowObj: mockWin });
         state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft" };
 
         setGlobal("document", { hidden: false });
@@ -898,6 +1027,84 @@ async function validateAlertsAudio() {
           coreHooks.scheduleNextStationAlert = prevSchedAlert9a;
           coreHooks.triggerBackgroundAlertSync = prevBgSync9a;
           setGlobal("document", undefined);
+        }
+
+        // 9b. Cold catalog persistence defers catalog-sync.js import until user interaction or tab hide
+        {
+          const coldCatalogStore = await import("../../assets/js/catalog-store.js?coldPersistCheck=1");
+          const prevPostPaint = coreHooks.schedulePostPaintIdleWork;
+          const scheduledIdleFns = [];
+          coreHooks.schedulePostPaintIdleWork = (fn, timeoutMs) => {
+            scheduledIdleFns.push({ fn, timeoutMs });
+          };
+          const makeColdDoc = () => {
+            const listeners = new Map();
+            return {
+              visibilityState: "visible",
+              querySelector() { return null; },
+              addEventListener(type, fn, opts) {
+                if (!listeners.has(type)) listeners.set(type, []);
+                listeners.get(type).push({ fn, opts });
+              },
+              removeEventListener(type, fn) {
+                const list = listeners.get(type);
+                if (!list) return;
+                const idx = list.findIndex(e => e.fn === fn);
+                if (idx >= 0) list.splice(idx, 1);
+              },
+              dispatch(type, ev = {}) {
+                const list = [...(listeners.get(type) || [])];
+                for (const entry of list) {
+                  if (entry.opts && entry.opts.once) this.removeEventListener(type, entry.fn);
+                  entry.fn(ev);
+                }
+              },
+              listenerCount(type) {
+                if (type) return (listeners.get(type) || []).length;
+                let total = 0;
+                for (const list of listeners.values()) total += list.length;
+                return total;
+              }
+            };
+          };
+          try {
+            // Cold visit with document.addEventListener defers idle persist until tab hide or user interaction
+            const docVis = makeColdDoc();
+            setGlobal("document", docVis);
+            coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 1 }] });
+            coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 2 }] });
+            assert(scheduledIdleFns.length === 0, "Cold scheduleColdCatalogPersist must NOT schedule idle persist before interaction or tab hide");
+            assert(
+              docVis.listenerCount("pointerdown") === 1 &&
+              docVis.listenerCount("keydown") === 1 &&
+              docVis.listenerCount("click") === 1 &&
+              docVis.listenerCount("visibilitychange") === 1,
+              `Cold scheduleColdCatalogPersist must deduplicate interaction + visibilitychange listeners (got ${docVis.listenerCount()})`
+            );
+            docVis.dispatch("visibilitychange");
+            assert(scheduledIdleFns.length === 0 && docVis.listenerCount("visibilitychange") === 1, "visibilitychange while visible must NOT trigger cold catalog persist");
+            docVis.visibilityState = "hidden";
+            docVis.dispatch("visibilitychange");
+            assert(scheduledIdleFns.length === 1 && docVis.listenerCount() === 0, "visibilitychange to hidden must flush cold catalog persist and clean up listeners");
+
+            // User interaction also triggers cold catalog persist
+            scheduledIdleFns.length = 0;
+            const docInteract = makeColdDoc();
+            setGlobal("document", docInteract);
+            coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 3 }] });
+            assert(scheduledIdleFns.length === 0, "Cold scheduleColdCatalogPersist must wait for interaction");
+            docInteract.dispatch("pointerdown");
+            assert(scheduledIdleFns.length === 1 && docInteract.listenerCount() === 0, "pointerdown must flush cold catalog persist and clean up all listeners");
+
+            // Missing document.addEventListener falls back to immediate idle scheduling
+            scheduledIdleFns.length = 0;
+            setGlobal("document", { querySelector() { return null; } });
+            coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 4 }] });
+            assert(scheduledIdleFns.length === 1, "scheduleColdCatalogPersist must fall back to immediate idle persist when document.addEventListener is unavailable");
+          } finally {
+            coreHooks.schedulePostPaintIdleWork = prevPostPaint;
+            setGlobal("document", undefined);
+          }
         }
 
         // 9b. Reactive Notification.permission cache: zero steady-state getter reads, onchange & ref-swap refresh

@@ -18,7 +18,9 @@ import {
   setSvgIcon,
   formatArCount,
   notifyBackupDataChanged,
-  isViewportMinWidth
+  isViewportMinWidth,
+  hasUserActivated,
+  onFirstUserInteraction
 } from "../state.js";
 import * as CoreAppMod from "../core-app.js";
 import {
@@ -194,7 +196,6 @@ const worshipBootState = {
   deferredListenersBound: false
 };
 
-const DEFERRED_INTERACT_EVENTS = ["pointerdown", "keydown", "click"];
 const BIG_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الوقت القادم، اضغط لاختيار المدينة يدوياً";
 const MINI_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الصلاة أو العمل التالي، اضغط لاختيار المدينة يدوياً";
 
@@ -309,10 +310,17 @@ function renderWorshipLocationEmpty(container) {
   );
 }
 
+let cancelDeferredLocationListeners = null;
+
 function flushDeferredLocationReflow() {
   if (!worshipBootState.pendingDeferredLocationReflow) return;
   worshipBootState.pendingDeferredLocationReflow = false;
   worshipBootState.deferredListenersBound = false;
+  if (cancelDeferredLocationListeners) {
+    const cancel = cancelDeferredLocationListeners;
+    cancelDeferredLocationListeners = null;
+    cancel();
+  }
   invalidateWorshipSections();
   renderWorshipTimes();
 }
@@ -321,15 +329,10 @@ function scheduleDeferredLocationReflow() {
   worshipBootState.pendingDeferredLocationReflow = true;
   if (worshipBootState.deferredListenersBound || typeof document === "undefined") return;
   worshipBootState.deferredListenersBound = true;
-  const onInteract = () => {
-    for (const ev of DEFERRED_INTERACT_EVENTS) {
-      try { document.removeEventListener(ev, onInteract, true); } catch {}
-    }
+  cancelDeferredLocationListeners = onFirstUserInteraction(() => {
+    cancelDeferredLocationListeners = null;
     flushDeferredLocationReflow();
-  };
-  for (const ev of DEFERRED_INTERACT_EVENTS) {
-    try { document.addEventListener(ev, onInteract, { capture: true, passive: true, once: true }); } catch {}
-  }
+  });
 }
 
 function mountHeroClock(heroWrap) {
@@ -1718,11 +1721,10 @@ function refreshWorshipProgressUI() {
 }
 
 let deferredAlertSyncScheduled = false;
+let cancelDeferredAlertInteraction = null;
+let deferredAlertInteractionDoc = null;
 
-function shouldEagerLoadAlertSync() {
-  const prefs = normalizeAlertPrefs(state.alertPrefs);
-  if (prefs.enabled === false) return false;
-  if (getNotifPermission() === "granted") return true;
+function hasActiveAlertAudio(prefs) {
   if (prefs.soundMode !== "off") return true;
   const stationModes = prefs.stationSoundModes;
   if (stationModes && typeof stationModes === "object") {
@@ -1733,9 +1735,16 @@ function shouldEagerLoadAlertSync() {
   return false;
 }
 
-function scheduleDeferredAlertSync() {
+function shouldEagerLoadAlertSync() {
+  const prefs = normalizeAlertPrefs(state.alertPrefs);
+  if (prefs.enabled === false) return false;
+  if (getNotifPermission() === "granted") return true;
+  if (hasActiveAlertAudio(prefs) && hasUserActivated()) return true;
+  return false;
+}
+
+function scheduleAlertSyncIdleRun() {
   if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
-  if (!shouldEagerLoadAlertSync()) return;
   deferredAlertSyncScheduled = true;
   const run = () => {
     loadAlertSyncModule()
@@ -1753,6 +1762,37 @@ function scheduleDeferredAlertSync() {
       });
   };
   scheduleAfterFrameIdleWork(run, 2000, 800);
+}
+
+function scheduleDeferredAlertSync() {
+  if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
+  if (shouldEagerLoadAlertSync()) {
+    if (cancelDeferredAlertInteraction) {
+      const cancel = cancelDeferredAlertInteraction;
+      cancelDeferredAlertInteraction = null;
+      deferredAlertInteractionDoc = null;
+      cancel();
+    }
+    scheduleAlertSyncIdleRun();
+    return;
+  }
+  const prefs = normalizeAlertPrefs(state.alertPrefs);
+  if (prefs.enabled === false || !hasActiveAlertAudio(prefs)) return;
+  if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+  if (cancelDeferredAlertInteraction && deferredAlertInteractionDoc === document) return;
+  if (cancelDeferredAlertInteraction) {
+    cancelDeferredAlertInteraction();
+    cancelDeferredAlertInteraction = null;
+    deferredAlertInteractionDoc = null;
+  }
+  deferredAlertInteractionDoc = document;
+  cancelDeferredAlertInteraction = onFirstUserInteraction(() => {
+    cancelDeferredAlertInteraction = null;
+    deferredAlertInteractionDoc = null;
+    if (typeof lazyHooks.runForegroundAlertCycle === "function") return;
+    if (!shouldEagerLoadAlertSync()) return;
+    scheduleAlertSyncIdleRun();
+  });
 }
 
 function renderWorshipTimes() {

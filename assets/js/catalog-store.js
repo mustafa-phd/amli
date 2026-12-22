@@ -12,7 +12,8 @@ import {
   safeGetStorageItem,
   safeRemoveStorageItem,
   indexSourcesCatalog,
-  syncSavedDeedMetaCache
+  syncSavedDeedMetaCache,
+  onFirstUserInteraction
 } from "./state.js";
 
 const MAFATIH_IDB_CATALOG_KEY = "bundle_v1";
@@ -22,6 +23,47 @@ const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
 
 let catalogSyncMod = null;
 let catalogSyncModPromise = null;
+let pendingColdPersistBundle = null;
+let cancelColdPersistListener = null;
+let coldPersistListenerDoc = null;
+
+function flushPendingColdCatalogPersist() {
+  const pending = pendingColdPersistBundle;
+  pendingColdPersistBundle = null;
+  if (cancelColdPersistListener) {
+    const cancel = cancelColdPersistListener;
+    cancelColdPersistListener = null;
+    coldPersistListenerDoc = null;
+    cancel();
+  }
+  if (!pending || !Array.isArray(pending.data) || !pending.data.length) return;
+  scheduleIdlePersist(() => { writeCatalogToIdb(pending).catch(() => {}); }, 2000);
+}
+
+function scheduleColdCatalogPersist(bundle) {
+  if (!bundle || !Array.isArray(bundle.data) || !bundle.data.length) return;
+  if (catalogSyncMod || typeof document === "undefined" || typeof document.addEventListener !== "function") {
+    pendingColdPersistBundle = null;
+    if (cancelColdPersistListener) {
+      cancelColdPersistListener();
+      cancelColdPersistListener = null;
+      coldPersistListenerDoc = null;
+    }
+    scheduleIdlePersist(() => { writeCatalogToIdb(bundle).catch(() => {}); }, 2000);
+    return;
+  }
+  pendingColdPersistBundle = bundle;
+  if (cancelColdPersistListener && coldPersistListenerDoc === document) return;
+  if (cancelColdPersistListener) {
+    cancelColdPersistListener();
+    cancelColdPersistListener = null;
+    coldPersistListenerDoc = null;
+  }
+  coldPersistListenerDoc = document;
+  cancelColdPersistListener = onFirstUserInteraction(() => {
+    flushPendingColdCatalogPersist();
+  }, { includeVisibilityHidden: true });
+}
 
 function loadCatalogSyncModule() {
   if (catalogSyncMod) return Promise.resolve(catalogSyncMod);
@@ -29,6 +71,9 @@ function loadCatalogSyncModule() {
     catalogSyncModPromise = import("./catalog-sync.js")
       .then(mod => {
         catalogSyncMod = mod;
+        if (pendingColdPersistBundle) {
+          flushPendingColdCatalogPersist();
+        }
         return mod;
       })
       .catch(err => {
@@ -522,7 +567,7 @@ function loadCatalogInBackground(catalogNeeds) {
       }
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
-        scheduleIdlePersist(() => { writeCatalogToIdb(fresh).catch(() => {}); }, 2000);
+        scheduleColdCatalogPersist(fresh);
         state.dataPromise = null;
         return state.data;
       });
@@ -579,5 +624,6 @@ export {
   loadHijriDayBuckets,
   normalizeIndexMeta,
   normalizeScheduleMeta,
+  scheduleColdCatalogPersist,
   loadCatalogInBackground
 };

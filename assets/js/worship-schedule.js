@@ -4,6 +4,7 @@ import { lookupDayBucketIds } from "./day-buckets.js";
 import {
   coreHooks,
   normAr,
+  getOrComputeItemNormField as STATE_GET_OR_COMPUTE_ITEM_NORM_FIELD,
   normalizeTimerFilters,
   OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS,
   getFastingDayRuling as STATE_GET_FASTING_DAY_RULING
@@ -167,7 +168,10 @@ function getItemNormField(it, cacheProp, rawProp) {
   const sf = typeof coreHooks !== "undefined" && typeof coreHooks.getItemSearchFields === "function"
     ? coreHooks.getItemSearchFields(it)
     : null;
-  return sf && typeof sf[cacheProp] === "string" ? sf[cacheProp] : normArSafe(it[rawProp]);
+  if (sf && typeof sf[cacheProp] === "string") return sf[cacheProp];
+  return typeof STATE_GET_OR_COMPUTE_ITEM_NORM_FIELD === "function"
+    ? STATE_GET_OR_COMPUTE_ITEM_NORM_FIELD(it, cacheProp, rawProp)
+    : normArSafe(it[rawProp]);
 }
 
 const arWordRegexCache = new Map();
@@ -468,7 +472,6 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
     return "anytime_daily";
   }
   const titleNorm = getItemNormField(it, "_normTitle", "title");
-  const mainNorm = getItemNormField(it, "_normMain", "main");
   // نافلة الصبح تتبع محطة «نافلة الفجر» لا محطة صلاة الصبح
   if (titleNorm.includes("نافله صلاه الصبح") || titleNorm.includes("نافله الصبح")) return "nafila_fajr";
   const ew = it && it.execution_window;
@@ -524,7 +527,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       hasArWord(titleNorm, "صباح") ||
       titleNorm.includes("بين الطلوعين") ||
       titleNorm.includes("قبل طلوع الشمس") ||
-      mainNorm.includes("بين الطلوعين")
+      getItemNormField(it, "_normMain", "main").includes("بين الطلوعين")
     );
     stationId = isBayn ? "bayn" : "subh";
   } else if (anchorToMap === "sunrise") {
@@ -1014,7 +1017,7 @@ function isTaqibatDeed(deed) {
       result = Array.isArray(ew.prayer_triggers)
         && ew.prayer_triggers.some(p => TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(p || "").trim().toLowerCase()));
     } else {
-      result = normArSafe(raw.type || deed.kind || "").includes("تعقيب")
+      result = (raw.type ? getItemNormField(raw, "_normType", "type") : normArSafe(deed.kind || "")).includes("تعقيب")
         || (raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "")).includes("تعقيب");
     }
   }
