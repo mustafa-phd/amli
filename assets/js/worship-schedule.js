@@ -1354,12 +1354,61 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
   return result;
 }
 
+function mergeNawafilIntoPrayerSections({ activeNow = [], upcoming = [], endedFixed = [] } = {}) {
+  const buckets = {
+    active: Array.isArray(activeNow) ? activeNow.filter(Boolean) : [],
+    upcoming: Array.isArray(upcoming) ? upcoming.filter(Boolean) : [],
+    ended: Array.isArray(endedFixed) ? endedFixed.filter(Boolean) : []
+  };
+  const stationModeById = new Map();
+  const prayerSectionById = new Map();
+  for (const mode of ["active", "upcoming", "ended"]) {
+    const list = buckets[mode];
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      if (!st || !st.id) continue;
+      if (!stationModeById.has(st.id)) stationModeById.set(st.id, mode);
+      if (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)) {
+        if (!prayerSectionById.has(st.id)) prayerSectionById.set(st.id, mode);
+      }
+    }
+  }
+
+  const merged = { active: [], upcoming: [], ended: [] };
+  const movedBySection = { active: [], upcoming: [], ended: [] };
+  for (const mode of ["active", "upcoming", "ended"]) {
+    const list = buckets[mode];
+    for (let i = 0; i < list.length; i++) {
+      const st = list[i];
+      if (!st) continue;
+      if (NAWAFIL_STATION_IDS.has(st.id)) {
+        const parentPrayerId = PRAYER_ASSOCIATED_STATION_MAP[st.id];
+        const targetMode = parentPrayerId ? prayerSectionById.get(parentPrayerId) : null;
+        if (targetMode && targetMode !== mode) {
+          movedBySection[targetMode].push(st);
+          continue;
+        }
+      }
+      merged[mode].push(st);
+    }
+  }
+
+  for (const mode of ["active", "upcoming", "ended"]) {
+    if (movedBySection[mode].length > 0) {
+      merged[mode].push(...movedBySection[mode]);
+    }
+  }
+
+  return {
+    activeNow: merged.active,
+    upcoming: merged.upcoming,
+    endedFixed: merged.ended,
+    stationModeById
+  };
+}
+
 function groupSectionStations(items = [], options = {}) {
   if (!Array.isArray(items) || !items.length) return [];
-  if (options && options.mode === "active") {
-    const filtered = items.filter(Boolean);
-    return filtered.length ? [{ type: "standalone", items: filtered }] : [];
-  }
   const obligatoryPresent = new Set();
   for (let i = 0; i < items.length; i++) {
     const st = items[i];
@@ -1397,8 +1446,8 @@ function groupSectionStations(items = [], options = {}) {
     if (!st || claimedIds.has(st.id)) continue;
     if (obligatoryPresent.has(st.id)) {
       flushStandalone();
-      const preAssociated = preByPrayer.get(st.id) || [];
-      const postAssociated = postByPrayer.get(st.id) || [];
+      const preAssociated = (preByPrayer.get(st.id) || []).slice().sort(compareStationTieBreak);
+      const postAssociated = (postByPrayer.get(st.id) || []).slice().sort(compareStationTieBreak);
       blocks.push({
         type: "prayer-group",
         prayer: st,
@@ -1450,6 +1499,7 @@ const WorshipSchedule = {
   PRAYER_PHASES,
   DAILY_UNTIMED_SECTIONS,
   getDailyUntimedSection,
+  mergeNawafilIntoPrayerSections,
   groupSectionStations,
   lookupDayBucketIds
 };

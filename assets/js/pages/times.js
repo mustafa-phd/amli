@@ -1559,16 +1559,21 @@ function renderWorshipSections(now, stations) {
     }
   }
 
+  const mergedSections = typeof WorshipSchedule.mergeNawafilIntoPrayerSections === "function"
+    ? WorshipSchedule.mergeNawafilIntoPrayerSections({ activeNow, upcoming, endedFixed })
+    : { activeNow, upcoming, endedFixed, stationModeById: new Map() };
+  const stationModeById = mergedSections.stationModeById || new Map();
+
   const groups = [
-    { title: "النشطة الآن", icon: "play_circle", items: activeNow, mode: "active" },
-    { title: "الأعمال القادمة", icon: "upcoming", items: upcoming, mode: "upcoming" },
-    { title: "المنتهية اليوم", icon: "history", items: endedFixed, mode: "ended" }
+    { title: "النشطة الآن", icon: "play_circle", items: mergedSections.activeNow, mode: "active" },
+    { title: "الأعمال القادمة", icon: "upcoming", items: mergedSections.upcoming, mode: "upcoming" },
+    { title: "المنتهية اليوم", icon: "history", items: mergedSections.endedFixed, mode: "ended" }
   ];
 
   const desiredTopLevel = [];
   const activeGroupEntries = [];
   const firstHeadMode = groups.find(g => g.items.length)?.mode || null;
-  const targetFilterHeadMode = activeNow.length ? "active" : firstHeadMode;
+  const targetFilterHeadMode = mergedSections.activeNow.length ? "active" : firstHeadMode;
   const toggleBtn = worshipOptionsDisclosureEl ? ensureWorshipOptionsToggleBtn() : null;
 
   for (let i = 0; i < groups.length; i++) {
@@ -1640,7 +1645,8 @@ function renderWorshipSections(now, stations) {
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
-      const wrap = syncWorshipCardWrap(existing, st, g.mode, dateKey, sortedGroupedMafatih.get(st.id) || []);
+      const stMode = stationModeById.get(st.id) || g.mode;
+      const wrap = syncWorshipCardWrap(existing, st, stMode, dateKey, sortedGroupedMafatih.get(st.id) || []);
       wrap.classList.toggle("is-obligatory-prayer", isObligatory);
       return wrap;
     };
