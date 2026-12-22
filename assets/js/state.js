@@ -473,6 +473,64 @@ function resetDetailCacheHandle() {
   detailCachePromise = null;
   detailCacheOwner = null;
 }
+
+function createCachedIdbOpener({ name, version = 1, stores = [] } = {}) {
+  let dbPromise = null;
+  const storeNames = Array.isArray(stores) ? stores.slice() : [];
+  const reset = () => {
+    dbPromise = null;
+  };
+  const hasCached = () => Boolean(dbPromise);
+  const open = () => {
+    if (dbPromise) return dbPromise;
+    if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") {
+      return Promise.resolve(null);
+    }
+    let failedSync = false;
+    let currentPromise = null;
+    currentPromise = new Promise(resolve => {
+      const clearIfCurrent = () => {
+        if (currentPromise && dbPromise === currentPromise) {
+          dbPromise = null;
+        }
+      };
+      const fail = () => {
+        failedSync = true;
+        clearIfCurrent();
+        resolve(null);
+      };
+      try {
+        const req = indexedDB.open(name, version);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          for (let i = 0; i < storeNames.length; i++) {
+            const storeName = storeNames[i];
+            if (!db.objectStoreNames.contains(storeName)) {
+              db.createObjectStore(storeName);
+            }
+          }
+        };
+        req.onsuccess = () => {
+          const db = req.result;
+          db.onversionchange = () => {
+            try { db.close(); } catch {}
+            clearIfCurrent();
+          };
+          db.onclose = clearIfCurrent;
+          resolve(db);
+        };
+        req.onerror = req.onblocked = fail;
+      } catch {
+        fail();
+      }
+    });
+    if (!failedSync) {
+      dbPromise = currentPromise;
+    }
+    return currentPromise;
+  };
+  return { open, reset, hasCached };
+}
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const ADHAN_CLIPS = Object.freeze({
   adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./assets/audio/adhan-najaf.mp3" }),
@@ -1440,6 +1498,7 @@ export {
   isSwControlledPage,
   getDetailCacheHandle,
   resetDetailCacheHandle,
+  createCachedIdbOpener,
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
   OBLIGATORY_ALERT_SOUND_KEYS,

@@ -13,7 +13,8 @@ import {
   LEGACY_COORDS_KEY,
   LEGACY_COORDS_SOURCE_KEY,
   CALC_SETTINGS_KEY,
-  hydrateSavedLocationState
+  hydrateSavedLocationState,
+  createCachedIdbOpener
 } from "../../assets/js/state.js";
 import { getQadaTotalCount } from "../../assets/js/qada-state.js";
 import {
@@ -1003,6 +1004,102 @@ export async function validateBackupUnified() {
         cancelLinkedBackupAutoSync();
       }
     );
+
+    // 9b. Direct behavioral checks on shared createCachedIdbOpener helper
+    await withMockEnv(
+      { globals: { indexedDB: undefined } },
+      async () => {
+        const noIdbOpener = createCachedIdbOpener({ name: "unit_no_idb", version: 1, stores: ["s1"] });
+        assert(noIdbOpener.hasCached() === false, "createCachedIdbOpener.hasCached() must be false initially");
+        assert(await noIdbOpener.open() === null, "createCachedIdbOpener.open() must resolve null when indexedDB is unavailable");
+        assert(noIdbOpener.hasCached() === false, "createCachedIdbOpener must not cache when indexedDB is unavailable");
+      }
+    );
+    {
+      let openMode = "throw";
+      let openCalls = 0;
+      let closeCalls = 0;
+      const createdStores = [];
+      let latestDb = null;
+      const unitMockIdb = {
+        open: () => {
+          openCalls += 1;
+          if (openMode === "throw") {
+            throw new Error("sync open failure");
+          }
+          const req = {};
+          queueMicrotask(() => {
+            if (openMode === "error") {
+              if (typeof req.onerror === "function") req.onerror();
+              return;
+            }
+            if (openMode === "blocked") {
+              if (typeof req.onblocked === "function") req.onblocked();
+              return;
+            }
+            const storeSet = new Set(createdStores);
+            const db = {
+              objectStoreNames: { contains: name => storeSet.has(name) },
+              createObjectStore: name => {
+                storeSet.add(name);
+                createdStores.push(name);
+              },
+              close: () => { closeCalls += 1; }
+            };
+            latestDb = db;
+            req.result = db;
+            if (typeof req.onupgradeneeded === "function") req.onupgradeneeded();
+            if (typeof req.onsuccess === "function") req.onsuccess();
+          });
+          return req;
+        }
+      };
+      await withMockEnv(
+        { globals: { indexedDB: unitMockIdb } },
+        async () => {
+          const opener = createCachedIdbOpener({ name: "unit_shared_idb", version: 2, stores: ["catalog", "details"] });
+
+          // Sync throw must resolve null without caching failed promise
+          assert(await opener.open() === null, "createCachedIdbOpener.open() must resolve null on synchronous indexedDB.open throw");
+          assert(opener.hasCached() === false, "createCachedIdbOpener must not cache a promise after synchronous throw");
+
+          // Async onerror and onblocked must resolve null and clear cache
+          openMode = "error";
+          assert(await opener.open() === null, "createCachedIdbOpener.open() must resolve null on req.onerror");
+          assert(opener.hasCached() === false, "createCachedIdbOpener must clear cache on req.onerror");
+
+          openMode = "blocked";
+          assert(await opener.open() === null, "createCachedIdbOpener.open() must resolve null on req.onblocked");
+          assert(opener.hasCached() === false, "createCachedIdbOpener must clear cache on req.onblocked");
+
+          // Successful open creates missing stores, caches promise, and reuses connection
+          openMode = "ok";
+          const db1 = await opener.open();
+          assert(db1 === latestDb, "createCachedIdbOpener.open() must resolve db on success");
+          assert(opener.hasCached() === true, "createCachedIdbOpener.hasCached() must be true after successful open");
+          assert(createdStores.includes("catalog") && createdStores.includes("details"), "createCachedIdbOpener must create all configured stores in onupgradeneeded");
+          const callsBeforeReuse = openCalls;
+          const db2 = await opener.open();
+          assert(db2 === db1 && openCalls === callsBeforeReuse, "createCachedIdbOpener.open() must reuse cached connection");
+
+          // Explicit reset() invalidates cache
+          opener.reset();
+          assert(opener.hasCached() === false, "createCachedIdbOpener.reset() must clear cached promise");
+          const db3 = await opener.open();
+          assert(db3 === latestDb && openCalls === callsBeforeReuse + 1, "createCachedIdbOpener.open() must reopen after reset()");
+
+          // onversionchange closes db and clears cache
+          db3.onversionchange();
+          assert(closeCalls === 1 && opener.hasCached() === false, "createCachedIdbOpener db.onversionchange must close db and clear cache");
+
+          // onclose clears cache
+          const db4 = await opener.open();
+          assert(opener.hasCached() === true, "createCachedIdbOpener must cache reopened db");
+          db4.onclose();
+          assert(opener.hasCached() === false, "createCachedIdbOpener db.onclose must clear cache");
+        }
+      );
+    }
 
     // 10. Static checks on assets/js/backup.js and settings.html
     const backupSrc = readText("assets/js/backup.js");

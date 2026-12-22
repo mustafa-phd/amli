@@ -15,7 +15,8 @@ import {
   safeSetStorageItem,
   safeRemoveStorageItem,
   indexSourcesCatalog,
-  syncSavedDeedMetaCache
+  syncSavedDeedMetaCache,
+  createCachedIdbOpener
 } from "./state.js";
 
 const MAFATIH_IDB_NAME = "mafatih_library_db";
@@ -27,7 +28,11 @@ const MAFATIH_IDB_HOME_CATALOG_KEY = "bundle_home_v1";
 const MAFATIH_IDB_SCHEMA_VERSION = 1;
 const MAFATIH_IDB_CHUNKED_SCHEMA_VERSION = 2;
 const MAFATIH_IDB_ITEMS_CHUNK_SIZE = 100;
-let libraryDbPromise = null;
+const libraryDbOpener = createCachedIdbOpener({
+  name: MAFATIH_IDB_NAME,
+  version: MAFATIH_IDB_VERSION,
+  stores: [MAFATIH_IDB_CATALOG_STORE, MAFATIH_IDB_DETAILS_STORE]
+});
 
 function getCatalogScopeFromKey(key) {
   return key === MAFATIH_IDB_HOME_CATALOG_KEY ? "home" : "full";
@@ -60,44 +65,6 @@ function scheduleIdlePersist(fn, timeoutMs = 2000) {
 
 function markIdbWarm(key) {
   if (typeof safeSetStorageItem === "function") safeSetStorageItem(key, "1");
-}
-
-function openLibraryDb() {
-  if (libraryDbPromise) return libraryDbPromise;
-  if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") {
-    return Promise.resolve(null);
-  }
-  libraryDbPromise = new Promise(resolve => {
-    const fail = () => {
-      libraryDbPromise = null;
-      resolve(null);
-    };
-    try {
-      const req = indexedDB.open(MAFATIH_IDB_NAME, MAFATIH_IDB_VERSION);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(MAFATIH_IDB_CATALOG_STORE)) {
-          db.createObjectStore(MAFATIH_IDB_CATALOG_STORE);
-        }
-        if (!db.objectStoreNames.contains(MAFATIH_IDB_DETAILS_STORE)) {
-          db.createObjectStore(MAFATIH_IDB_DETAILS_STORE);
-        }
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        db.onversionchange = () => {
-          try { db.close(); } catch {}
-          libraryDbPromise = null;
-        };
-        db.onclose = () => { libraryDbPromise = null; };
-        resolve(db);
-      };
-      req.onerror = req.onblocked = fail;
-    } catch {
-      fail();
-    }
-  });
-  return libraryDbPromise;
 }
 
 function readLegacyCatalogFromStore(db, key) {
@@ -220,7 +187,7 @@ async function readCatalogFromIdb(key = MAFATIH_IDB_CATALOG_KEY) {
     timerId = setTimeout(() => resolve(null), IDB_READ_TIMEOUT_MS);
   });
   const readPromise = (async () => {
-    const db = await openLibraryDb();
+    const db = await libraryDbOpener.open();
     if (!db) return null;
     const scope = getCatalogScopeFromKey(key);
     const chunked = await readChunkedCatalogFromStore(db, scope);
@@ -277,7 +244,7 @@ async function writeCatalogToIdb(bundle) {
   if (!bundle || !Array.isArray(bundle.data) || !bundle.data.length) return false;
   const scope = bundle.catalogScope === "home" ? "home" : "full";
   const keys = getCatalogChunkKeys(scope);
-  const db = await openLibraryDb();
+  const db = await libraryDbOpener.open();
   if (!db) return false;
 
   const prev = await readCatalogMetaTx(db, keys.meta);
@@ -341,10 +308,10 @@ async function writeCatalogToIdb(bundle) {
 }
 
 async function readDetailFromIdb(itemId) {
-  if (!libraryDbPromise && typeof localStorage !== "undefined" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
+  if (!libraryDbOpener.hasCached() && typeof localStorage !== "undefined" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
     return null;
   }
-  const db = await openLibraryDb();
+  const db = await libraryDbOpener.open();
   if (!db) return null;
   return new Promise(resolve => {
     try {
@@ -365,7 +332,7 @@ async function readDetailFromIdb(itemId) {
 let cachedIdbDetailKeys = null;
 
 async function runDetailsReadWriteTx(onStore) {
-  const db = await openLibraryDb();
+  const db = await libraryDbOpener.open();
   if (!db) return false;
   return new Promise(resolve => {
     try {
@@ -429,11 +396,11 @@ async function readCachedDetailKeysFromIdb() {
   if (Array.isArray(cachedIdbDetailKeys)) {
     return cachedIdbDetailKeys.slice();
   }
-  if (!libraryDbPromise && typeof localStorage !== "undefined" && typeof safeGetStorageItem === "function" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
+  if (!libraryDbOpener.hasCached() && typeof localStorage !== "undefined" && typeof safeGetStorageItem === "function" && safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1") {
     cachedIdbDetailKeys = [];
     return [];
   }
-  const db = await openLibraryDb();
+  const db = await libraryDbOpener.open();
   if (!db) return [];
   return new Promise(resolve => {
     try {
@@ -1024,7 +991,7 @@ function loadCatalogInBackground(catalogNeeds) {
   const hasFullWarmFlag = hasLocalStorage && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_FULL_KEY) === "1";
   const isScopeWarm = useHomeIndex ? hasHomeWarmFlag : hasFullWarmFlag;
   const isLegacyWarmOnly = hasLocalStorage && !hasHomeWarmFlag && !hasFullWarmFlag && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) === "1";
-  const skipColdIdbRead = Boolean(!libraryDbPromise && hasLocalStorage && !isScopeWarm && !isLegacyWarmOnly);
+  const skipColdIdbRead = Boolean(!libraryDbOpener.hasCached() && hasLocalStorage && !isScopeWarm && !isLegacyWarmOnly);
   state.dataPromise = (skipColdIdbRead ? Promise.resolve(null) : readCatalogFromIdb(idbKey))
     .then(cached => {
       if (cached) {
