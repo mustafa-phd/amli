@@ -69,6 +69,18 @@ function syncFontSizeControlsUI(size = state.readerFontSize || READER_FONT_DEFAU
   });
 }
 
+function syncLineHeightControlsUI(lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT) {
+  const lhVal = $("#settingsLineHeightVal");
+  const labelText = String(lh);
+  if (lhVal && lhVal.textContent !== labelText) lhVal.textContent = labelText;
+  $$("#settingsLineHeightGroup .typo-seg-btn").forEach(btn => {
+    const nextPressed = String(Math.abs(Number(btn.dataset.lh) - lh) < 0.01);
+    if (btn.getAttribute("aria-pressed") !== nextPressed) {
+      btn.setAttribute("aria-pressed", nextPressed);
+    }
+  });
+}
+
 function syncTypographyControlsUI() {
   const size = state.readerFontSize || READER_FONT_DEFAULT;
   const lh = state.readerLineHeight || READER_LINE_HEIGHT_DEFAULT;
@@ -76,12 +88,7 @@ function syncTypographyControlsUI() {
   const showTashkeel = state.readerShowTashkeel !== false;
 
   syncFontSizeControlsUI(size);
-
-  const lhVal = $("#settingsLineHeightVal");
-  if (lhVal) lhVal.textContent = String(lh);
-  $$("#settingsLineHeightGroup .typo-seg-btn").forEach(btn => {
-    btn.setAttribute("aria-pressed", String(Math.abs(Number(btn.dataset.lh) - lh) < 0.01));
-  });
+  syncLineHeightControlsUI(lh);
 
   const sepiaToggle = $("#settingsSepiaToggle");
   if (sepiaToggle) sepiaToggle.checked = sepia;
@@ -143,14 +150,15 @@ function applyReaderFontSize(size, persist = false, options = null) {
   return clamped;
 }
 
-function applyReaderLineHeight(lh, persist = false) {
+function applyReaderLineHeight(lh, persist = false, options = null) {
   const normalized = normalizeReaderLineHeight(lh);
   state.readerLineHeight = normalized;
   if (typeof document !== "undefined" && document.documentElement) {
     document.documentElement.style.setProperty("--reader-line-height", String(normalized));
   }
   if (persist) saveReaderPrefsToStorage();
-  syncTypographyControlsUI();
+  if (options && options.lightUI) syncLineHeightControlsUI(normalized);
+  else syncTypographyControlsUI();
   return normalized;
 }
 
@@ -633,6 +641,8 @@ Object.assign(coreHooks, {
 });
 
 export {
+  syncFontSizeControlsUI,
+  syncLineHeightControlsUI,
   syncTypographyControlsUI,
   applyReaderFontSize,
   applyReaderLineHeight,
