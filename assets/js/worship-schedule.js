@@ -731,9 +731,27 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
         stationId = "subh";
       }
       break;
-    case "sunrise":
-      stationId = showShuruq ? "shuruq" : "standalone_timed";
+    case "sunrise": {
+      if (!showShuruq) {
+        stationId = "standalone_timed";
+        break;
+      }
+      const effectiveEndAnchor =
+        (resolvedWindow && typeof resolvedWindow.endAnchor === "string" && resolvedWindow.endAnchor) ||
+        (ew && typeof ew.end_anchor === "string" && ew.end_anchor) ||
+        null;
+      let fitsShuruqWindow = !effectiveEndAnchor || effectiveEndAnchor === "sunrise";
+      if (fitsShuruqWindow && resolvedWindow && coreStations) {
+        const shuruqStation = coreStations.find(st => st && st.id === "shuruq");
+        const shuruqEndMs = shuruqStation ? getValidTimeMs(shuruqStation.endTime) : NaN;
+        const winEndMs = getValidTimeMs(resolvedWindow.end);
+        if (Number.isFinite(shuruqEndMs) && Number.isFinite(winEndMs) && winEndMs > shuruqEndMs) {
+          fitsShuruqWindow = false;
+        }
+      }
+      stationId = fitsShuruqWindow ? "shuruq" : "standalone_timed";
       break;
+    }
     case "day_hour":
       // ساعات النهار الاثنتا عشرة لكل ساعة وقت بداية ونهاية واضح فتُعرض بطاقة منفردة
       stationId = "standalone_timed";
