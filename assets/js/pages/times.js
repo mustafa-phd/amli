@@ -39,7 +39,8 @@ import {
   syncLocationUI,
   renderTrackerChecklist,
   getItemProgress,
-  normArSearch
+  normArSearch,
+  getNotifPermission
 } from "../core-app.js";
 
 import "../catalog-store.js";
@@ -527,10 +528,17 @@ function setTextFast(el, text) {
 }
 
 function scheduleIdleTask(fn, idleTimeout, fallbackDelay) {
-  if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-    window.requestIdleCallback(fn, { timeout: idleTimeout });
+  const schedule = () => {
+    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
+      window.requestIdleCallback(fn, { timeout: idleTimeout });
+    } else {
+      setTimeout(fn, fallbackDelay);
+    }
+  };
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(schedule);
   } else {
-    setTimeout(fn, fallbackDelay);
+    schedule();
   }
 }
 
@@ -1995,6 +2003,7 @@ function renderWorshipSections(now, stations) {
   existingPrayerGroups.forEach(el => el.remove());
 
   worshipBootState.firstCardPaintDone = true;
+  coreHooks.markFirstPaintReady?.();
   worshipRenderState.sectionsSignature = nextSignature;
 
   if (pendingOccasionFocus) {
@@ -2030,7 +2039,7 @@ let deferredAlertSyncScheduled = false;
 function shouldEagerLoadAlertSync() {
   const prefs = normalizeAlertPrefs(state.alertPrefs);
   if (prefs.enabled === false) return false;
-  if (typeof Notification !== "undefined" && Notification.permission === "granted") return true;
+  if (getNotifPermission() === "granted") return true;
   if (prefs.soundMode !== "off") return true;
   const stationModes = prefs.stationSoundModes;
   if (stationModes && typeof stationModes === "object") {
@@ -2091,6 +2100,7 @@ function renderWorshipTimes() {
         if (refs.smallCd) refs.smallCd.textContent = "";
       }
       if (container) renderWorshipLocationEmpty(container);
+      coreHooks.markFirstPaintReady?.();
     }
     return;
   }
@@ -2121,6 +2131,8 @@ function renderWorshipTimes() {
   renderWorshipSections(now, state.stations);
   if (typeof lazyHooks.runForegroundAlertCycle === "function") {
     lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: true });
+  } else if (worshipBootState.firstCardPaintDone && coreStations.length) {
+    scheduleDeferredAlertSync();
   }
   const modalRoot = $("#modalRoot");
   if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
@@ -2457,7 +2469,6 @@ bootPage({
   onAfterBoot() {
     bindAnytimeShelfLayoutSync();
     startWorshipClockInterval();
-    scheduleDeferredAlertSync();
   },
   onVisible({ persisted } = {}) {
     if (worshipBootState.pendingDeferredLocationReflow) {

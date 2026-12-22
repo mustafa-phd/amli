@@ -41,7 +41,9 @@ function loadCatalogSyncModule() {
 
 function scheduleIdlePersist(fn, timeoutMs = 2000) {
   if (typeof fn !== "function") return;
-  if (typeof coreHooks.scheduleIdleWork === "function") {
+  if (typeof coreHooks.schedulePostPaintIdleWork === "function") {
+    coreHooks.schedulePostPaintIdleWork(fn, timeoutMs);
+  } else if (typeof coreHooks.scheduleIdleWork === "function") {
     coreHooks.scheduleIdleWork(fn, timeoutMs);
   } else if (typeof requestIdleCallback === "function") {
     requestIdleCallback(fn, { timeout: timeoutMs });
@@ -144,6 +146,7 @@ function hydrateCatalogState(bundle) {
   state.dirtyTabs.tracker = true;
   if (state.activeTab === "calendar" || state.activeTab === "library" || state.activeTab === "tracker" || state.activeTab === "settings") {
     coreHooks.ensureTabRendered?.(state.activeTab);
+    coreHooks.markFirstPaintReady?.();
   }
   coreHooks.maybeOpenDeedFromUrl?.();
   return state.data;
@@ -462,7 +465,6 @@ function loadCatalogInBackground(catalogNeeds) {
         bucketsLastModified: bucketsMeta.lastModified || null,
         manifestHashes: Object.keys(manifestHashes).length ? manifestHashes : null
       };
-      scheduleIdlePersist(() => { writeCatalogToIdb(bundle).catch(() => {}); }, 2000);
       return bundle;
     });
   };
@@ -520,6 +522,7 @@ function loadCatalogInBackground(catalogNeeds) {
       }
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
+        scheduleIdlePersist(() => { writeCatalogToIdb(fresh).catch(() => {}); }, 2000);
         state.dataPromise = null;
         return state.data;
       });

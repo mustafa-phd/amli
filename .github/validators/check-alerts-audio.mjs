@@ -16,7 +16,11 @@ import {
   playAlertChime,
   playAdhanClip,
   stopAdhanPlayback,
-  handleAdhanBannerPlayClick
+  handleAdhanBannerPlayClick,
+  getNotifPermission,
+  setNotifPermissionCache,
+  schedulePostPaintIdleWork,
+  markFirstPaintReady
 } from "../../assets/js/core-app.js";
 import { syncNotifBtn } from "../../assets/js/notif-ui.js";
 import {
@@ -722,6 +726,165 @@ export async function validateAlertsAudio() {
   assert(clips instanceof Set && clips.has("adhan_najaf") && clips.has("adhan_hijaz") && clips.size === 2, `Expected 2 referenced clips, got ${JSON.stringify([...clips])}`);
   assert(normDefault.imsak === true && normDefault.midnight === false && normDefault.nightPrayer === false && normDefault.extraStations === false, "Default imsak must be true while midnight/nightPrayer/extraStations remain false");
 
+  }
+
+  // 9. Post-paint sync gating, reactive Notification.permission cache & foregroundCycleGuard O(1) steady-state ticks
+  {
+    const timesJs = readText("assets/js/pages/times.js");
+    const catalogStoreJs = readText("assets/js/catalog-store.js");
+    const alertSyncJs = readText("assets/js/alert-sync.js");
+
+    const afterBootMatch = timesJs.match(/onAfterBoot\(\)\s*\{([\s\S]*?)\},/);
+    assert(
+      Boolean(afterBootMatch) && !afterBootMatch[1].includes("scheduleDeferredAlertSync"),
+      "times.js onAfterBoot() must NOT call scheduleDeferredAlertSync() before first paint"
+    );
+    assert(
+      /worshipBootState\.firstCardPaintDone\s*&&\s*coreStations\.length[\s\S]*?scheduleDeferredAlertSync\(\)/.test(timesJs),
+      "times.js renderWorshipTimes() must gate scheduleDeferredAlertSync() on worshipBootState.firstCardPaintDone and populated coreStations"
+    );
+    const coldBundleMatch = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{([\s\S]*?)\n  \};/);
+    assert(
+      Boolean(coldBundleMatch) && !coldBundleMatch[1].includes("scheduleIdlePersist"),
+      "catalog-store.js fetchColdBundle() must NOT prematurely call scheduleIdlePersist()"
+    );
+    assert(
+      /hydrateCatalogState\(fresh\);\s*scheduleIdlePersist\(\(\)\s*=>\s*\{\s*writeCatalogToIdb\(fresh\)/.test(catalogStoreJs) &&
+      catalogStoreJs.includes("coreHooks.schedulePostPaintIdleWork"),
+      "catalog-store.js must schedule writeCatalogToIdb(fresh) after hydrateCatalogState(fresh) via schedulePostPaintIdleWork"
+    );
+    assert(
+      alertSyncJs.includes("foregroundCycleGuard") && !alertSyncJs.includes("Notification.permission"),
+      "alert-sync.js must use foregroundCycleGuard and cached getNotifPermission instead of direct Notification.permission reads"
+    );
+
+    const { scheduleDeferredAlertSync } = await import("../../assets/js/pages/times.js");
+    const { runForegroundAlertCycle, syncScheduleToServiceWorker } = await import("../../assets/js/alert-sync.js");
+
+    await withMockEnv(
+      {
+        globalKeys: ["window", "document", "localStorage", "Notification", "navigator", "requestAnimationFrame", "cancelAnimationFrame", "requestIdleCallback", "cancelIdleCallback", "setTimeout", "clearTimeout"],
+        state: ["alertPrefs", "firedToday", "location", "stations"],
+        lazyHooks: { runForegroundAlertCycle: undefined },
+        cleanup() {
+          if (typeof coreHooks.scheduleNextStationAlert === "function") {
+            try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
+          }
+        }
+      },
+      async ({ setGlobal }) => {
+        // 9a. Post-paint rAF -> rIC gating for schedulePostPaintIdleWork & scheduleDeferredAlertSync
+        const rafQueue = [];
+        const ricQueue = [];
+        globalThis.requestAnimationFrame = cb => { rafQueue.push(cb); return rafQueue.length; };
+        globalThis.cancelAnimationFrame = () => {};
+        globalThis.requestIdleCallback = (cb, opts) => { ricQueue.push({ cb, opts }); return ricQueue.length; };
+        globalThis.cancelIdleCallback = () => {};
+
+        let postPaintRan = 0;
+        schedulePostPaintIdleWork(() => { postPaintRan++; }, 2000);
+        assert(rafQueue.length === 0 && ricQueue.length === 0 && postPaintRan === 0, "schedulePostPaintIdleWork must wait for markFirstPaintReady() before queuing rAF or rIC");
+        markFirstPaintReady();
+        assert(ricQueue.length === 0 && postPaintRan === 0, "schedulePostPaintIdleWork must NOT schedule requestIdleCallback before requestAnimationFrame commits");
+        assert(rafQueue.length === 1, `schedulePostPaintIdleWork must queue 1 rAF after markFirstPaintReady (got ${rafQueue.length})`);
+        rafQueue.shift()();
+        assert(ricQueue.length === 1 && ricQueue[0].opts?.timeout === 2000, "schedulePostPaintIdleWork must schedule requestIdleCallback after rAF commits");
+        ricQueue.shift().cb({ didTimeout: false, timeRemaining: () => 50 });
+        assert(postPaintRan === 1, "schedulePostPaintIdleWork callback must execute on idle slice");
+
+        // scheduleDeferredAlertSync also defers past rAF when requestAnimationFrame is present
+        const winIdle = [];
+        const mockWin = {
+          location: { href: "https://amli.local/" },
+          requestIdleCallback: (cb, opts) => { winIdle.push({ cb, opts }); return winIdle.length; }
+        };
+        installMockNotification({ permission: "default", windowObj: mockWin });
+        state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft" };
+        scheduleDeferredAlertSync();
+        assert(winIdle.length === 0 && rafQueue.length === 1, "scheduleDeferredAlertSync must wait for rAF before scheduling requestIdleCallback");
+        rafQueue.shift()();
+        assert(winIdle.length === 1 && winIdle[0].opts?.timeout === 2000, "scheduleDeferredAlertSync must schedule requestIdleCallback({ timeout: 2000 }) after rAF");
+
+        // 9b. Reactive Notification.permission cache: zero steady-state getter reads, onchange & ref-swap refresh
+        let permGetterReads = 0;
+        let backingPerm = "default";
+        let permStatusObj = null;
+        let swPosts = 0;
+        const swReg = {
+          active: { postMessage(msg) { if (msg?.type === "SYNC_PRAYER_SCHEDULE") swPosts++; } },
+          showNotification() { return Promise.resolve(); }
+        };
+        setGlobal("navigator", {
+          userAgent: "Mozilla/5.0 (Linux; Android 14)",
+          serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) },
+          permissions: {
+            query: async () => {
+              permStatusObj = { state: "prompt", onchange: null };
+              return permStatusObj;
+            }
+          }
+        });
+        const SpyNotif = function SpyNotif() {};
+        Object.defineProperty(SpyNotif, "permission", {
+          configurable: true,
+          get() { permGetterReads++; return backingPerm; }
+        });
+        globalThis.Notification = SpyNotif;
+        globalThis.window = { location: { href: "https://amli.local/" }, Notification: SpyNotif };
+        globalThis.localStorage = createMockStorage();
+        globalThis.setTimeout = () => 1;
+        globalThis.clearTimeout = () => {};
+        state.location = { name: "النجف", lat: 32.0, lon: 44.33, tz: "Asia/Baghdad", source: "city" };
+        state.firedToday = {};
+
+        const baseMs = Date.UTC(2026, 5, 15, 7, 0, 0);
+        const coreStations = [
+          { id: "dhuhr", name: "صلاة الظهر", time: new Date(baseMs + 2 * 60 * 60 * 1000), isCore: true },
+          { id: "asr", name: "صلاة العصر", time: new Date(baseMs + 5 * 60 * 60 * 1000), isCore: true }
+        ];
+
+        // Warm-up call reads Notification.permission once; subsequent steady-state calls read it 0 times
+        const firstStations = runForegroundAlertCycle(new Date(baseMs), coreStations, { syncSw: true });
+        assert(permGetterReads === 1, `Initial permission read should hit getter once (got ${permGetterReads})`);
+        permGetterReads = 0;
+        for (let i = 1; i <= 10; i++) {
+          const res = runForegroundAlertCycle(new Date(baseMs + i * 1000), coreStations, { syncSw: true });
+          assert(res === firstStations, `Steady-state 1 Hz tick #${i} must hit foregroundCycleGuard and reuse cached alertStations ref`);
+          syncScheduleToServiceWorker(new Date(baseMs + i * 1000), coreStations, false);
+        }
+        assert(permGetterReads === 0, `Steady-state renders and 1 Hz ticks must perform 0 Notification.permission getter reads (got ${permGetterReads})`);
+
+        // Permissions API onchange updates cache reactively
+        await new Promise(r => origSetTimeout(r, 10));
+        assert(permStatusObj && typeof permStatusObj.onchange === "function", "getNotifPermission must subscribe to navigator.permissions.query({ name: 'notifications' }) onchange");
+        backingPerm = "granted";
+        permStatusObj.state = "granted";
+        permStatusObj.onchange();
+        assert(getNotifPermission() === "granted", "Permissions API onchange must update cached permission to 'granted'");
+        setNotifPermissionCache("denied");
+        assert(getNotifPermission() === "denied", "setNotifPermissionCache must update cached permission immediately");
+
+        // force === true refreshes getter
+        const readsBeforeForce = permGetterReads;
+        syncScheduleToServiceWorker(new Date(baseMs + 15000), coreStations, true);
+        assert(permGetterReads === readsBeforeForce + 1, "syncScheduleToServiceWorker(..., force=true) must refresh Notification.permission");
+
+        // 9c. Backward clock jump & state ref mutation invalidate foregroundCycleGuard
+        const prevPrefs = state.alertPrefs;
+        state.alertPrefs = { ...prevPrefs, preAlertMinutes: 5 };
+        const afterPrefChange = runForegroundAlertCycle(new Date(baseMs + 16000), coreStations, { syncSw: false });
+        assert(afterPrefChange !== firstStations, "Mutating state.alertPrefs ref must invalidate foregroundCycleGuard");
+
+        const backTick = runForegroundAlertCycle(new Date(baseMs + 12000), coreStations, { syncSw: false });
+        assert(Array.isArray(backTick), "Backward time jump must invalidate foregroundCycleGuard and recompute cleanly");
+
+        // Crossing station boundary invalidates guard and fires alert
+        state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, dhuhr: true, soundMode: "off" };
+        const atDhuhr = new Date(baseMs + 2 * 60 * 60 * 1000 + 1000);
+        runForegroundAlertCycle(atDhuhr, coreStations, { syncSw: false });
+        assert(Object.keys(state.firedToday).some(k => k.endsWith("-dhuhr")), "Crossing station boundary must bypass foregroundCycleGuard and fire station alert");
+      }
+    );
   }
 
   return {
