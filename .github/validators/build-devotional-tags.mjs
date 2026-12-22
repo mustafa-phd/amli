@@ -703,7 +703,10 @@ export function deriveSecondaryTopicalTags(item) {
   if (/مسجد السهله/.test(titleAbout)) tags.push("مسجد السهلة");
 
   // Prayer / Topical Wudu & Purity (strictly topical — never from requires_wudu prerequisite)
-  if (cat === "الصلوات المستحبة" || hasArWord(titleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل")) {
+  if (
+    cat !== "الصلوات على المعصومين" &&
+    (cat === "الصلوات المستحبة" || hasArWord(titleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل"))
+  ) {
     tags.push("الصلاة");
   }
   if (hasArWord(titleAbout, "وضوء|الوضوء")) {

@@ -261,7 +261,18 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "المديون": ["المديون", "قضاء الدين", "اداء الدين", "الديون"],
   "الفقير": ["الفقير", "الفقر", "الرزق", "البركة", "المعيشة"],
   "الحامل": ["الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
-  "المريض": ["المريض", "المرض"]
+  "المريض": ["المريض", "المرض"],
+  "علقمه": ["دعاء بعد صلاة زيارة عاشوراء"],
+  "دعاء علقمه": ["دعاء بعد صلاة زيارة عاشوراء"],
+  "البهاء": ["دعاء السحر المعروف في شهر رمضان"],
+  "دعاء البهاء": ["دعاء السحر المعروف في شهر رمضان"],
+  "المولد النبوي": ["ولادة رسول الله"],
+  "مولد النبي": ["ولادة رسول الله"],
+  "المولد": ["ولادة رسول الله"],
+  "سوره ياسين": ["سورة يس"],
+  "ياسين": ["سورة يس"],
+  "سوره الملك": ["سورة الملك", "سورة تبارك"],
+  "سوره تبارك": ["سورة الملك", "سورة تبارك"]
 });
 
 function lookupSearchSynonyms(normTerm) {
@@ -435,7 +446,7 @@ function titleMatchRankExpanded(titleNorm, querySpec) {
   let best = titleMatchRank(titleNorm, querySpec.tokens);
   if (best === 2) return 2;
   if (querySpec.phraseAlts) {
-    for (let i = 1; i < querySpec.phraseAlts.length; i++) {
+    for (let i = 0; i < querySpec.phraseAlts.length; i++) {
       const r = titleMatchRank(titleNorm, querySpec.phraseAlts[i]);
       if (r > best) best = r;
       if (best === 2) return 2;
@@ -447,7 +458,7 @@ function titleMatchRankExpanded(titleNorm, querySpec) {
   for (let i = 0; i < querySpec.tokenGroups.length; i++) {
     const alts = querySpec.tokenGroups[i];
     for (let j = 0; j < alts.length; j++) {
-      if (matchesAllTokens(titleNorm, alts[j])) {
+      if (matchesAllArWords(titleNorm, alts[j])) {
         hits++;
         break;
       }
@@ -460,7 +471,7 @@ function titleMatchRankExpanded(titleNorm, querySpec) {
 
 function matchesAllTokens(text, tokens) {
   for (let i = 0; i < tokens.length; i++) {
-    if (!text.includes(tokens[i])) return false;
+    if (!matchesArWord(text, tokens[i]) && !text.includes(tokens[i])) return false;
   }
   return true;
 }
@@ -468,7 +479,7 @@ function matchesAllTokens(text, tokens) {
 function titleMatchRank(titleNorm, tokens) {
   let hits = 0;
   for (let i = 0; i < tokens.length; i++) {
-    if (titleNorm.includes(tokens[i])) hits++;
+    if (matchesArWord(titleNorm, tokens[i])) hits++;
   }
   if (hits === tokens.length) return 2;
   if (hits > 0) return 1;
