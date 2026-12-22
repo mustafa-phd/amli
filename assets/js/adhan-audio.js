@@ -417,7 +417,6 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     }
 
     let audio = null;
-    let cachePromise = null;
     try {
       audio = new AudioCtor(resolvedUrl);
       activeAdhanAudio = audio;
@@ -429,12 +428,10 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       audio.onerror = cleanupOnDone;
       showAdhanBanner(label, { needsGesture: false, clipId, stationName });
       const playResult = typeof audio.play === "function" ? audio.play() : null;
-      cachePromise = cacheAdhanClip(clipId).catch(() => false);
       await Promise.resolve(playResult);
-      const cached = await cachePromise;
+      const cached = await cacheAdhanClip(clipId).catch(() => false);
       return { played: true, cached };
     } catch (err) {
-      if (!cachePromise) cachePromise = cacheAdhanClip(clipId).catch(() => false);
       if (isAutoplayBlockedError(err)) {
         if (audio && activeAdhanAudio === audio) {
           activeAdhanAudio = null;
@@ -442,7 +439,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
           audio.onerror = null;
         }
         showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
-        const cached = await cachePromise;
+        const cached = await cacheAdhanClip(clipId).catch(() => false);
         return { played: false, cached, reason: "autoplay-blocked" };
       }
       if (audio && activeAdhanAudio === audio) stopAdhanPlayback();

@@ -8,6 +8,7 @@ const DETAIL_CACHE_NAME = 'amli-details-v2';
 const ALERT_SCHEDULE_CACHE = 'amli-alerts-v2';
 const AUDIO_CACHE_NAME = 'amli-audio-v2';
 const openCachePromises = new Map();
+const inflightAudioFetches = new Map();
 function getCache(name) {
   let p = openCachePromises.get(name);
   if (!p) {
@@ -234,11 +235,57 @@ self.addEventListener('fetch', e => {
   const isAudioPath = url.pathname.includes('/assets/audio/');
 
   if (isAudioPath) {
-    e.respondWith(
-      getCache(AUDIO_CACHE_NAME).then(cache =>
-        cache.match(reqUrl).then(cached => cached || fetch(e.request).catch(offlineResponse))
-      )
-    );
+    e.respondWith((async () => {
+      const cache = await getCache(AUDIO_CACHE_NAME);
+      const cached = await cache.match(reqUrl);
+      if (cached) return cached.redirected ? sanitizeResponse(cached) : cached;
+
+      while (inflightAudioFetches.has(reqUrl)) {
+        await inflightAudioFetches.get(reqUrl).catch(() => {});
+        const populated = await cache.match(reqUrl);
+        if (populated) return populated.redirected ? sanitizeResponse(populated) : populated;
+      }
+
+      let finishInflight;
+      const inflight = new Promise(resolve => { finishInflight = resolve; });
+      inflightAudioFetches.set(reqUrl, inflight);
+      let settled = false;
+      const releaseInflight = () => {
+        if (settled) return;
+        settled = true;
+        if (inflightAudioFetches.get(reqUrl) === inflight) {
+          inflightAudioFetches.delete(reqUrl);
+        }
+        finishInflight();
+      };
+
+      try {
+        const res = await fetch(e.request);
+        if (res && res.ok && res.status === 200) {
+          const clean = await sanitizeResponse(res);
+          if (!clean.redirected) {
+            try {
+              const copy = clean.clone();
+              const write = Promise.resolve()
+                .then(() => cache.put(reqUrl, copy))
+                .catch(() => {})
+                .finally(releaseInflight);
+              if (typeof e.waitUntil === 'function') e.waitUntil(write);
+            } catch {
+              releaseInflight();
+            }
+            return clean;
+          }
+          releaseInflight();
+          return clean;
+        }
+        releaseInflight();
+        return res;
+      } catch {
+        releaseInflight();
+        return offlineResponse();
+      }
+    })());
     return;
   }
 
