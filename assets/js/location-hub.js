@@ -1315,6 +1315,7 @@ function openCalcSettingsModal(triggerEl) {
           </button>
         </div>
         <div class="calc-preview-grid" id="calcPreviewGrid"></div>
+        <p class="calc-preview-status" id="calcPreviewStatus" hidden></p>
       </div>
 
       <div class="calc-section">
@@ -1389,6 +1390,8 @@ function openCalcSettingsModal(triggerEl) {
   const highLatEl = $("#calcHighLatSelect");
   const madhabEl = $("#calcMadhabSelect");
   const previewGrid = $("#calcPreviewGrid");
+  const previewStatusEl = $("#calcPreviewStatus");
+  const switchToLocBtn = $("#calcSwitchToLocBtn");
   const errEl = $("#calcValidationError");
   const resetBtn = $("#calcResetBtn");
   const cancelBtn = $("#calcCancelBtn");
@@ -1560,16 +1563,55 @@ function openCalcSettingsModal(triggerEl) {
       methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
     }
     const draft = readDraftFromForm(false).settings;
-    const nextPreviewKey = serializeCalcSettingsKey(draft);
+    const hasCoords = Boolean(state.coords && isValidCoords(state.coords.lat, state.coords.lng));
+    const tzKey = state.location?.tz || state.cityTimeZone || "";
+    const locKey = `${hasCoords ? `${state.coords.lat},${state.coords.lng}` : "none"}|${tzKey}|${state.locationStatus || ""}`;
+    const nextPreviewKey = `${serializeCalcSettingsKey(draft)}|${locKey}`;
     if (force || nextPreviewKey !== lastPreviewKey) {
       lastPreviewKey = nextPreviewKey;
       const baseTimes = getBaseTimes(new Date(), draft);
       const pt = baseTimes && baseTimes.pt ? baseTimes.pt : null;
-      if (previewGrid && pt) {
-        PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-          const timeEl = previewTimeEls.get(f.key);
-          if (timeEl) timeEl.textContent = fmtTime(pt[f.key]);
-        });
+      if (previewGrid) {
+        if (pt) {
+          PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+            const timeEl = previewTimeEls.get(f.key);
+            if (!timeEl) return;
+            timeEl.removeAttribute("data-sk");
+            timeEl.removeAttribute("aria-hidden");
+            timeEl.classList.remove("is-placeholder");
+            timeEl.textContent = fmtTime(pt[f.key]);
+          });
+          if (previewStatusEl) {
+            previewStatusEl.textContent = "";
+            previewStatusEl.hidden = true;
+          }
+        } else if (state.locationStatus === "resolving") {
+          PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+            const timeEl = previewTimeEls.get(f.key);
+            if (!timeEl) return;
+            timeEl.setAttribute("data-sk", "");
+            timeEl.setAttribute("aria-hidden", "true");
+            timeEl.classList.remove("is-placeholder");
+            timeEl.textContent = "\u00A0";
+          });
+          if (previewStatusEl) {
+            previewStatusEl.textContent = "جارٍ تحديد الموقع لمعاينة الأوقات...";
+            previewStatusEl.hidden = false;
+          }
+        } else {
+          PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+            const timeEl = previewTimeEls.get(f.key);
+            if (!timeEl) return;
+            timeEl.removeAttribute("data-sk");
+            timeEl.removeAttribute("aria-hidden");
+            timeEl.classList.add("is-placeholder");
+            timeEl.textContent = "--:--";
+          });
+          if (previewStatusEl) {
+            previewStatusEl.textContent = "اختر مدينتك لمعاينة أوقات الصلاة اليوم.";
+            previewStatusEl.hidden = false;
+          }
+        }
       }
     }
     if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) {
@@ -1594,13 +1636,22 @@ function openCalcSettingsModal(triggerEl) {
     renderPreview(true);
   }
 
+  function syncLocation(loc, pillText) {
+    const locLabelEl = $("#calcSwitchToLocBtn .calc-preview-loc") || switchToLocBtn?.querySelector?.(".calc-preview-loc");
+    if (locLabelEl) {
+      locLabelEl.textContent = pillText || getLocationPillText(loc || state.location);
+    }
+    renderPreview(true);
+  }
+
   sharedRefs.activeCalcHubGuard = {
     isDirty: isCalcFormDirty,
     isBannerVisible: () => Boolean(dirtyGuardEl && !dirtyGuardEl.hidden),
     showBanner: showDirtyBanner,
     dismissBanner: dismissDirtyBanner,
     focusBanner: () => { if (dirtySaveBtn) dirtySaveBtn.focus(); },
-    syncForm: populateForm
+    syncForm: populateForm,
+    syncLocation
   };
 
   if (dirtySaveBtn) {
@@ -1668,7 +1719,6 @@ function openCalcSettingsModal(triggerEl) {
     cancelBtn.onclick = () => closeModal({ triggerEl: cancelBtn });
   }
 
-  const switchToLocBtn = $("#calcSwitchToLocBtn");
   if (switchToLocBtn) {
     switchToLocBtn.onclick = () => requestHubLocationSwitch(switchToLocBtn);
   }

@@ -40,34 +40,21 @@ const renderLibraryTab = _ch("renderLibraryTab");
 const renderOfflineLibraryCard = _ch("renderOfflineLibraryCard");
 const refreshOfflinePackStatus = _ch("refreshOfflinePackStatus");
 function openGlobalSearchModal(triggerEl = null) {
-  if (typeof coreHooks.openGlobalSearchModal === "function" && coreHooks.openGlobalSearchModal !== openGlobalSearchModal) {
-    return coreHooks.openGlobalSearchModal(triggerEl);
-  }
-  closeHeaderPopovers();
-  dismissToast();
-  if (typeof window !== "undefined" && window.location) {
-    window.location.href = "/calendar";
-  }
+  if (typeof coreHooks.openGlobalSearchModal === "function" && coreHooks.openGlobalSearchModal !== openGlobalSearchModal) return coreHooks.openGlobalSearchModal(triggerEl);
+  closeHeaderPopovers(); dismissToast();
+  if (typeof window !== "undefined" && window.location) window.location.href = "/calendar";
 }
-
-function getEffectiveAlertPrefs(override) {
-  return normalizeAlertPrefs(override || state.alertPrefs);
-}
+function getEffectiveAlertPrefs(override) { return normalizeAlertPrefs(override || state.alertPrefs); }
 
 ensureSharedShell();
 
 function resetToastAction(btn) {
   if (!btn) return;
-  btn.hidden = true;
-  btn.textContent = "";
-  btn.onclick = null;
+  btn.hidden = true; btn.textContent = ""; btn.onclick = null;
 }
-
 function dismissToast() {
-  clearTimeout(toast._t);
-  toast._t = null;
-  const el = $("#snack");
-  if (el) el.hidden = true;
+  clearTimeout(toast._t); toast._t = null;
+  const el = $("#snack"); if (el) el.hidden = true;
   resetToastAction($("#snackActionBtn"));
 }
 
@@ -145,11 +132,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=11";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=11";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=11";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=11";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=11";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=12";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=12";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=12";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=12";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=12";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1103,12 +1090,9 @@ function syncLocationUI() {
   syncNotifBtn();
 
   const modalOpen = !$("#modalRoot")?.hidden;
-  if (state.locationDialogOpen && modalOpen) {
-    lazyHooks.syncLocationDialogUI?.(loc, pillText);
-  }
-  if (state.qiblaDialogOpen && modalOpen) {
-    refreshQiblaLocationUI();
-  }
+  if (state.locationDialogOpen && modalOpen) lazyHooks.syncLocationDialogUI?.(loc, pillText);
+  if (state.qiblaDialogOpen && modalOpen) refreshQiblaLocationUI();
+  if (state.calcDialogOpen && modalOpen) sharedRefs.activeCalcHubGuard?.syncLocation?.(loc, pillText);
 }
 
 function syncLocationTimezoneEffects(options = {}) {
@@ -1128,25 +1112,14 @@ function syncLocationTimezoneEffects(options = {}) {
 function migrateLegacyLocationIfNeeded() {
   if (!state.locationNeedsMigration || !state.cities.length) return false;
   const prevTz = state.location.tz || "";
-  const nearest = typeof lazyHooks.findNearestCity === "function"
-    ? lazyHooks.findNearestCity(state.location.lat, state.location.lng, state.cities)
-    : null;
+  const nearest = typeof lazyHooks.findNearestCity === "function" ? lazyHooks.findNearestCity(state.location.lat, state.location.lng, state.cities) : null;
   if (nearest && nearest.city) {
-    state.location.cityAr = nearest.city.cityAr;
-    state.location.countryAr = nearest.city.countryAr || "";
-    if (!state.location.tz && nearest.city.tz) {
-      state.location.tz = nearest.city.tz;
-    }
-  } else {
-    state.location.cityAr = "موقع محفوظ";
-    state.location.countryAr = "";
-  }
+    state.location.cityAr = nearest.city.cityAr; state.location.countryAr = nearest.city.countryAr || "";
+    if (!state.location.tz && nearest.city.tz) state.location.tz = nearest.city.tz;
+  } else { state.location.cityAr = "موقع محفوظ"; state.location.countryAr = ""; }
   state.locationNeedsMigration = false;
-  persistLocation(state.location);
-  syncLocationUI();
-  if (state.location.tz && state.location.tz !== prevTz) {
-    coreHooks.syncLocationTimezoneEffects();
-  }
+  persistLocation(state.location); syncLocationUI();
+  if (state.location.tz && state.location.tz !== prevTz) coreHooks.syncLocationTimezoneEffects();
   return true;
 }
 
