@@ -1130,16 +1130,30 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
   const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
   const showShelfToolbar = !isLoadingShell && anytimeDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
-  const shelfQuery = showShelfToolbar && shelfFilter.query ? normArSearch(shelfFilter.query) : "";
+  const rawShelfQuery = showShelfToolbar && shelfFilter.query ? shelfFilter.query : "";
+  let compiledShelfQuery = null;
+  if (rawShelfQuery && timesInteractionsMod && typeof timesInteractionsMod.compileHomeDeedQuery === "function") {
+    compiledShelfQuery = timesInteractionsMod.compileHomeDeedQuery(rawShelfQuery, () => {
+      if (!shelf || !shelf._refs || shelf._refs.panel.hidden) return;
+      if (!shelfFilter.query || normArSearch(shelfFilter.query) !== compiledShelfQuery.normQuery) return;
+      syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, { isLoadingShell: false });
+    });
+  }
+  const shelfQuery = compiledShelfQuery
+    ? compiledShelfQuery.normQuery
+    : (rawShelfQuery ? normArSearch(rawShelfQuery) : "");
+  const shelfFallbackTokens = !compiledShelfQuery && shelfQuery ? shelfQuery.split(" ").filter(Boolean) : null;
   const shelfRemainingOnly = showShelfToolbar && Boolean(shelfFilter.remainingOnly);
   const visibleDeeds = isLoadingShell ? [] : anytimeDeeds.filter(deed => {
     const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
     if (shelfRemainingOnly && dId && getItemProgress(dateKey, dId).done) return false;
-    if (shelfQuery) {
-      const hay = timesInteractionsMod
-        ? timesInteractionsMod.getShelfDeedSearchHay(deed)
-        : normArSearch(`${deed.name || ""} ${deed.kind || ""}`);
-      if (!hay.includes(shelfQuery)) return false;
+    if (compiledShelfQuery && timesInteractionsMod && typeof timesInteractionsMod.matchesHomeDeedQuery === "function") {
+      if (!timesInteractionsMod.matchesHomeDeedQuery(deed, compiledShelfQuery, "shelf")) return false;
+    } else if (shelfFallbackTokens && shelfFallbackTokens.length) {
+      const hay = normArSearch(`${deed.name || ""} ${deed.kind || ""}`);
+      for (let i = 0; i < shelfFallbackTokens.length; i++) {
+        if (!hay.includes(shelfFallbackTokens[i])) return false;
+      }
     }
     return true;
   });

@@ -32,6 +32,7 @@ import { validateSwCacheSafety } from "./check-sw-cache-safety.mjs";
 import { validateDevotionalTimingAccuracy } from "./check-devotional-timing-accuracy.mjs";
 import { validateAsyncTzSync } from "./check-async-tz-sync.mjs";
 import { validateShelfConsistency } from "./check-shelf-consistency.mjs";
+import { validateHomeDeedSearch } from "./check-home-deed-search.mjs";
 
 const VALIDATORS = [
   { id: "catalog-integrity", fn: validateCatalogIntegrity },
@@ -65,7 +66,8 @@ const VALIDATORS = [
   { id: "sw-cache-safety", fn: validateSwCacheSafety },
   { id: "devotional-timing-accuracy", fn: validateDevotionalTimingAccuracy },
   { id: "async-tz-sync", fn: validateAsyncTzSync },
-  { id: "shelf-consistency", fn: validateShelfConsistency }
+  { id: "shelf-consistency", fn: validateShelfConsistency },
+  { id: "home-deed-search", fn: validateHomeDeedSearch }
 ];
 
 function parseOnlyArg(argv) {

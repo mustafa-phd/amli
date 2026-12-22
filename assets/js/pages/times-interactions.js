@@ -155,6 +155,24 @@ const deedDrawerMetaCache = new WeakMap();
 const drawerSearchHayCache = new WeakMap();
 const shelfSearchHayCache = new WeakMap();
 
+let searchHelpersMod = null;
+let searchHelpersModPromise = null;
+export function loadSearchHelpersModule() {
+  if (searchHelpersMod) return Promise.resolve(searchHelpersMod);
+  if (!searchHelpersModPromise) {
+    searchHelpersModPromise = import("../search-helpers.js")
+      .then(mod => {
+        searchHelpersMod = mod;
+        return mod;
+      })
+      .catch(err => {
+        searchHelpersModPromise = null;
+        throw err;
+      });
+  }
+  return searchHelpersModPromise;
+}
+
 let drawerDoneIconTpl = null;
 let drawerChevIconTpl = null;
 
@@ -218,6 +236,41 @@ export function getShelfDeedSearchHay(deed) {
   return getCachedDeedSearchHay(shelfSearchHayCache, deed, (deed && deed.kind) || "");
 }
 
+export function compileHomeDeedQuery(rawQuery, onReady = null) {
+  const raw = typeof rawQuery === "string" ? rawQuery : "";
+  const normQuery = raw ? normArSearch(raw) : "";
+  if (!normQuery) return null;
+  if (searchHelpersMod && typeof searchHelpersMod.getSearchQuerySpec === "function") {
+    const spec = searchHelpersMod.getSearchQuerySpec(raw);
+    return spec ? { normQuery, spec, tokens: spec.tokens, pending: false } : null;
+  }
+  const tokens = normQuery.split(" ").filter(Boolean);
+  if (!tokens.length) return null;
+  loadSearchHelpersModule()
+    .then(mod => {
+      if (mod && typeof onReady === "function") onReady(mod);
+    })
+    .catch(() => {});
+  return { normQuery, spec: null, tokens, pending: true };
+}
+
+export function matchesHomeDeedQuery(deed, compiledQuery, surface = "drawer") {
+  if (!compiledQuery) return true;
+  const hay = surface === "shelf"
+    ? getShelfDeedSearchHay(deed)
+    : getDrawerDeedSearchHay(deed);
+  if (!hay) return false;
+  if (compiledQuery.spec && searchHelpersMod && typeof searchHelpersMod.matchesExpandedQuery === "function") {
+    return searchHelpersMod.matchesExpandedQuery(hay, compiledQuery.spec);
+  }
+  const tokens = compiledQuery.tokens;
+  if (!Array.isArray(tokens) || !tokens.length) return true;
+  for (let i = 0; i < tokens.length; i++) {
+    if (!hay.includes(tokens[i])) return false;
+  }
+  return true;
+}
+
 export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
   toolbar = null,
   extraClass = "",
@@ -276,9 +329,13 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
     remChip.classList.toggle("active", isRem);
   }
   if (searchInput) {
+    searchInput.onfocus = () => {
+      loadSearchHelpersModule().catch(() => {});
+    };
     searchInput.oninput = e => {
       filterState.query = e.target.value || "";
       if (clearBtn) clearBtn.hidden = !filterState.query;
+      loadSearchHelpersModule().catch(() => {});
       bar._debouncedNotify();
     };
   }
@@ -341,14 +398,23 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     });
   }
 
-  const normQuery = showToolbar && filterState.query ? normArSearch(filterState.query) : "";
+  const rawQuery = showToolbar && filterState.query ? filterState.query : "";
+  const compiledQuery = rawQuery ? compileHomeDeedQuery(rawQuery, () => {
+    const stillOpen = !stationId || !ctx.worshipRenderState?.openDrawers || ctx.worshipRenderState.openDrawers.has(stationId);
+    if (!stillOpen) return;
+    if (panelEl && panelEl.hidden) return;
+    if (listEl && listEl.isConnected === false) return;
+    if (!filterState.query || normArSearch(filterState.query) !== compiledQuery.normQuery) return;
+    populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx);
+  }) : null;
+  const normQuery = compiledQuery ? compiledQuery.normQuery : "";
   const remainingOnly = showToolbar && Boolean(filterState.remainingOnly);
 
   const visibleDeeds = allDeeds.filter(deed => {
     const deedId = getDrawerDeedId(deed);
     const done = deedId ? getItemProgress(dateKey, deedId).done : false;
     if (remainingOnly && done) return false;
-    if (normQuery && !getDrawerDeedSearchHay(deed).includes(normQuery)) return false;
+    if (compiledQuery && !matchesHomeDeedQuery(deed, compiledQuery, "drawer")) return false;
     return true;
   });
 
