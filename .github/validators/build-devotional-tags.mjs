@@ -15,8 +15,8 @@ export const HIJRI_MONTH_TAGS = Object.freeze({
   8: "شهر شعبان",
   9: "شهر رمضان",
   10: "شوال",
-  11: "ذي القعدة",
-  12: "ذي الحجة"
+  11: "ذو القعدة",
+  12: "ذو الحجة"
 });
 
 export const HIJRI_MONTH_TAG_TO_NUM = Object.freeze(
@@ -210,13 +210,26 @@ const IMAM_EXCLUSION_PATTERNS = [
   /السيد محمد بن (?:ال|لل)امام/g,
   /الفجر الصادق/g,
   /(?:السيده )?فاطمه بنت اسد/g,
-  /ذي الحجه/g
+  /ذ[يو] الحجه/g
 ];
 
 // Disambiguated full-name patterns ordered from most specific (longest patronymics)
 // to least specific. Matches are consumed (masked with spaces) so shorter patterns
 // can never re-match patronymic substrings.
 const IMAM_PATTERNS = [
+  // 0. Multi-Imam / multi-Ma'sum patterns (matched and masked before single-Imam rules)
+  {
+    tags: ["الإمام الكاظم", "الإمام الجواد"],
+    patterns: [
+      /(?:ال|لل)امامين الكاظمين/g
+    ]
+  },
+  {
+    tags: ["النبي محمد", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"],
+    patterns: [
+      /بالنبي وفاطمه وابنيها/g
+    ]
+  },
   // 1. 3-part patronymics & compound full names (most specific first)
   {
     tag: "الإمام العسكري",
@@ -281,8 +294,7 @@ const IMAM_PATTERNS = [
       /(?:(?:ال|لل)امام )?موسي بن جعفر الكاظم/g,
       /(?:(?:ال|لل)امام )?موسي بن جعفر/g,
       /(?:(?:ال|لل)امام )?موسي الكاظم/g,
-      /(?:ال|لل)امام الكاظم/g,
-      /(?:ال|لل)امامين الكاظمين/g
+      /(?:ال|لل)امام الكاظم/g
     ]
   },
   {
@@ -321,6 +333,8 @@ const IMAM_PATTERNS = [
       /سيد الشهداء/g,
       /(?:ال|لل)امام الحسين/g,
       /زياره الحسين/g,
+      /زياره وارث/g,
+      /زياره عاشوراء/g,
       /الحسين عليه السلام/g,
       /والحسين عليهما السلام/g
     ]
@@ -351,7 +365,9 @@ const IMAM_PATTERNS = [
       /ولي الامر المنتظر/g,
       /زياره ال يس/g,
       /دعاء الندبه/g,
-      /دعاء الفرج/g,
+      /دعاء عظم البلاء/g,
+      /دعاء عهد(?! الميت)(?=$|[\s،.:؛()«»\-/])/g,
+      /مولانا القايم/g,
       /دعاء في زمن الغيبه/g
     ]
   },
@@ -416,9 +432,14 @@ export function deriveImamTags(item) {
         working = working.replace(re, " ");
       }
     }
-    if (hit && !matchedSet.has(spec.tag)) {
-      matchedSet.add(spec.tag);
-      matched.push(spec.tag);
+    if (hit) {
+      const specTags = Array.isArray(spec.tags) ? spec.tags : [spec.tag];
+      for (const tag of specTags) {
+        if (tag && !matchedSet.has(tag)) {
+          matchedSet.add(tag);
+          matched.push(tag);
+        }
+      }
     }
   }
 
@@ -503,14 +524,16 @@ export function deriveSecondaryTopicalTags(item) {
 
   // Protection / Amulets / Magic (Sorcery) / Envy / Evil Eye
   const fullText = normArSearch(`${item?.title || ""} ${item?.about || ""} ${item?.fadila || ""} ${item?.arabic_text || ""}`);
+  const metaText = normArSearch(`${item?.title || ""} ${item?.about || ""} ${item?.fadila || ""}`);
   const isSorceryEntry = /(?:ابطال|دفع|شر)\s+السحر|والحسد\s+والسحر|سحر\s+كل\s+ساحر|الشياطين\s+والسحره/.test(fullText);
   if (isSorceryEntry) {
     tags.push("إبطال السحر", "دفع السحر", "التحصين", "الحفظ");
   }
-  if (hasArWord(fullText, "حسد|الحسد|حاسد|الحاسد|حسود|الحسود|معوذتين|المعوذتين|الفلق")) {
+  if (hasArWord(metaText, "حسد|الحسد|حاسد|الحاسد|حسود|الحسود|معوذتين|المعوذتين|الفلق")) {
     tags.push("الحسد", "التحصين", "الحفظ");
   }
-  if (hasArWord(titleAbout, "العين|عين الحاسد")) {
+  const evilEyeText = titleAbout.replace(/(?:^|[\s،.:؛()«»\-/])[وبلكف]?الم العين(?=$|[\s،.:؛()«»\-/])/g, " ");
+  if (hasArWord(evilEyeText, "العين|عين الحاسد")) {
     tags.push("العين", "التحصين", "الحفظ");
   }
   if (
@@ -544,7 +567,7 @@ export function deriveSecondaryTopicalTags(item) {
     /اسحار شهر رمضان|السحر.*رمضان/.test(titleAbout)
   );
   const isNightPrayerOrSahar = !isSorceryEntry && (
-    /صلاه الليل|نافله الليل/.test(titleAbout) ||
+    hasArWord(titleAbout, "صلاه الليل|نافله الليل") ||
     hasArWord(titleAbout, "التهجد|تهجد|الوتر|الشفع|اسحار|الاسحار") ||
     isRamadanSahar
   );
