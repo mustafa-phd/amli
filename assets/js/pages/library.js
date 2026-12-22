@@ -70,7 +70,7 @@ let librarySearchQuery = "";
 let librarySearchEventsBound = false;
 let activePickerState = null;
 const librarySearchFieldCache = new WeakMap();
-const schedulePickerSearchRender = debounce(() => renderCollectionDeedPickerList(), 100);
+const schedulePickerSearchRender = debounce(() => renderCollectionDeedPickerList({ announce: true }), 100);
 
 function getLibrarySearchQuery() {
   return librarySearchQuery;
@@ -256,7 +256,31 @@ let libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
 const libraryCardCache = new Map();
 let libraryCardCacheScope = "";
 let lastLibraryGridSliceSig = "";
-const scheduleLibrarySearchRender = debounce(() => renderLibraryTab({ gridOnly: true }), 120);
+const scheduleLibrarySearchRender = debounce(() => renderLibraryTab({ gridOnly: true, announce: true }), 120);
+let librarySearchBackfillPromise = null;
+
+function hasSavedItemsMissingTags() {
+  if (state.dataLoaded) return false;
+  const ids = new Set();
+  const cols = Array.isArray(state.collections) ? state.collections : [];
+  for (let i = 0; i < cols.length; i++) {
+    const colItems = Array.isArray(cols[i]?.items) ? cols[i].items : [];
+    for (let j = 0; j < colItems.length; j++) {
+      const n = Number(colItems[j]);
+      if (Number.isInteger(n) && n > 0) ids.add(n);
+    }
+  }
+  if (!ids.size) {
+    const storedIds = getSavedLibraryItemIds();
+    for (let i = 0; i < storedIds.length; i++) ids.add(storedIds[i]);
+  }
+  if (!ids.size) return false;
+  for (const id of ids) {
+    const item = getCatalogItemById(id);
+    if (!item || !Array.isArray(item.tags) || !item.tags.length) return true;
+  }
+  return false;
+}
 
 function invalidateLibraryCardCache() {
   libraryCardCache.clear();
@@ -289,12 +313,27 @@ function bindLibrarySearchControls() {
     input.oninput = e => {
       librarySearchQuery = e && e.target ? String(e.target.value || "") : "";
       libraryRenderedLimit = LIBRARY_GRID_PAGE_SIZE;
+      const trimmed = librarySearchQuery.trim();
       const clr = $("#librarySearchClearBtn");
-      if (clr) clr.hidden = !librarySearchQuery.trim();
+      if (clr) clr.hidden = !trimmed;
+      if (trimmed && !librarySearchBackfillPromise && hasSavedItemsMissingTags()) {
+        librarySearchBackfillPromise = Promise.resolve(
+          loadCatalogInBackground({ index: true, schedule: false, buckets: false })
+        )
+          .then(() => {
+            if (librarySearchQuery.trim()) {
+              renderLibraryTab({ gridOnly: true, announce: true });
+            }
+          })
+          .catch(() => {})
+          .finally(() => {
+            librarySearchBackfillPromise = null;
+          });
+      }
       if (typeof window !== "undefined") {
         scheduleLibrarySearchRender();
       } else {
-        renderLibraryTab({ gridOnly: true });
+        renderLibraryTab({ gridOnly: true, announce: true });
       }
     };
   }
@@ -321,7 +360,7 @@ function renderPickerRowCheckState(btn, isSaved, title, colName) {
   }
 }
 
-function renderCollectionDeedPickerList() {
+function renderCollectionDeedPickerList({ announce = false } = {}) {
   if (!activePickerState) return;
   const listEl = $("#libPickerList");
   const footerEl = $("#libPickerFooter");
@@ -434,6 +473,7 @@ function renderCollectionDeedPickerList() {
       activePickerState.renderedCount = prevCount + nextSlice.length;
       syncPickerFooter(activePickerState.renderedCount, filtered.length, firstNewRow);
       focusElementSafely(firstNewRow);
+      announceStatus(`تم تحميل ${formatArCount(nextSlice.length, { one: "عمل إضافي واحد", two: "عملين إضافيين", few: "أعمال إضافية", many: "عملاً إضافياً", other: "عمل إضافي" })}، يُعرض الآن ${activePickerState.renderedCount} من ${filtered.length}`);
       return;
     }
   }
@@ -460,12 +500,16 @@ function renderCollectionDeedPickerList() {
   }
 
   listEl.innerHTML = "";
+  const trimmedPickerQuery = activePickerState.query.trim();
   if (!filtered.length) {
     activePickerState.filtered = [];
     activePickerState.filteredQuery = activePickerState.query;
     activePickerState.renderedCount = 0;
-    listEl.innerHTML = `<p class="lib-picker-empty" role="status">لا توجد أعمال مطابقة للبحث «${escapeHtml(activePickerState.query.trim())}».</p>`;
+    listEl.innerHTML = `<p class="lib-picker-empty">لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedPickerQuery)}».</p>`;
     if (footerEl) footerEl.hidden = true;
+    if (announce) {
+      announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedPickerQuery}» في قائمة الأعمال`);
+    }
     return;
   }
 
@@ -477,6 +521,18 @@ function renderCollectionDeedPickerList() {
   activePickerState.filteredQuery = activePickerState.query;
   activePickerState.renderedCount = shown.length;
   syncPickerFooter(shown.length, filtered.length);
+  if (announce) {
+    const countText = formatArCount(filtered.length, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" });
+    if (trimmedPickerQuery) {
+      announceStatus(
+        shown.length < filtered.length
+          ? `تم العثور على ${countText} في قائمة الأعمال، يُعرض منها ${shown.length}`
+          : `تم العثور على ${countText} في قائمة الأعمال`
+      );
+    } else {
+      announceStatus(`عرض ${shown.length} من ${countText} في قائمة الأعمال`);
+    }
+  }
 }
 
 function refreshOpenDeedPicker() {
@@ -560,7 +616,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       if (typeof window !== "undefined") {
         schedulePickerSearchRender();
       } else {
-        renderCollectionDeedPickerList();
+        renderCollectionDeedPickerList({ announce: true });
       }
     };
   }
@@ -889,6 +945,7 @@ function bindCollectionBarOverflow(colBar) {
 
 function renderLibraryTab(options = {}) {
   const gridOnly = Boolean(options && options.gridOnly);
+  const announce = Boolean(options && options.announce);
   const grid = $("#libraryCollectionGrid");
   const colBar = $("#libraryCollectionBar");
   const colManage = $("#libraryCollectionManage");
@@ -1065,8 +1122,9 @@ function renderLibraryTab(options = {}) {
     if (!items.length) invalidateLibraryCardCache();
     lastLibraryGridSliceSig = "";
     const scopeLabel = selectedCol ? `مجموعة «${escapeHtml(selectedCol.name)}»` : "المحفوظات";
+    const scopePlain = selectedCol ? `مجموعة «${selectedCol.name}»` : "المحفوظات";
     grid.innerHTML = `
-      <div class="fav-empty" id="librarySearchNoMatches" role="status">
+      <div class="fav-empty" id="librarySearchNoMatches">
         ${ic("search", "s20")}
         <p>لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedQuery)}» في ${scopeLabel}.</p>
         <div class="fav-empty-actions">
@@ -1082,6 +1140,9 @@ function renderLibraryTab(options = {}) {
     const pickerBtn = $("#librarySearchPickerBtn");
     if (pickerBtn) {
       pickerBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, pickerBtn, trimmedQuery);
+    }
+    if (announce) {
+      announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedQuery}» في ${scopePlain}`);
     }
     refreshOpenDeedPicker();
     return;
@@ -1169,8 +1230,28 @@ function renderLibraryTab(options = {}) {
     }
     return parts.join("|");
   };
+  const announceLibraryMatchCount = (shownCount, totalCount) => {
+    const countText = formatArCount(totalCount, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" });
+    if (trimmedQuery) {
+      announceStatus(
+        shownCount < totalCount
+          ? `تم العثور على ${countText} في محفوظاتي، يُعرض منها ${shownCount}`
+          : `تم العثور على ${countText} في محفوظاتي`
+      );
+    } else {
+      announceStatus(
+        shownCount < totalCount
+          ? `عرض ${shownCount} من ${countText} في محفوظاتي`
+          : `عرض ${countText} في محفوظاتي`
+      );
+    }
+  };
+
   const nextSliceSig = computeSliceSig(initialBudget);
   if (gridOnly && nextSliceSig === lastLibraryGridSliceSig && grid.children && grid.children.length > 0) {
+    if (announce) {
+      announceLibraryMatchCount(Math.min(initialBudget, filteredItems.length), filteredItems.length);
+    }
     refreshOpenDeedPicker();
     return;
   }
@@ -1254,6 +1335,9 @@ function renderLibraryTab(options = {}) {
   };
 
   appendLibrarySlice(initialBudget);
+  if (announce) {
+    announceLibraryMatchCount(renderedCount, filteredItems.length);
+  }
 
   if (renderedCount < filteredItems.length) {
     const moreWrap = document.createElement("div");
@@ -1264,9 +1348,11 @@ function renderLibraryTab(options = {}) {
     moreBtn.className = "btn tonal lib-picker-more-btn sl";
     moreBtn.textContent = `عرض المزيد (${filteredItems.length - renderedCount})`;
     moreBtn.onclick = () => {
+      const prevRendered = renderedCount;
       libraryRenderedLimit += LIBRARY_GRID_PAGE_SIZE;
       lastLibraryGridSliceSig = computeSliceSig(Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit));
       const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
+      const addedCount = renderedCount - prevRendered;
       const nextRemaining = filteredItems.length - renderedCount;
       if (nextRemaining > 0) {
         moreBtn.textContent = `عرض المزيد (${nextRemaining})`;
@@ -1275,6 +1361,9 @@ function renderLibraryTab(options = {}) {
       }
       const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
       focusElementSafely(focusTarget);
+      if (addedCount > 0) {
+        announceStatus(`تم تحميل ${formatArCount(addedCount, { one: "عمل إضافي واحد", two: "عملين إضافيين", few: "أعمال إضافية", many: "عملاً إضافياً", other: "عمل إضافي" })}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
+      }
     };
     moreWrap.appendChild(moreBtn);
     grid.appendChild(moreWrap);
@@ -1333,12 +1422,22 @@ function getSavedLibraryItemIds() {
   return Array.from(seen);
 }
 
+function hasSavedItemSearchMeta(entry) {
+  return Boolean(
+    entry &&
+    typeof entry.category === "string" &&
+    entry.category.trim() &&
+    Array.isArray(entry.tags) &&
+    entry.tags.length > 0
+  );
+}
+
 function hasUncachedSavedLibraryItems() {
   const ids = getSavedLibraryItemIds();
   if (!ids.length) return false;
   const metaCache = typeof StateMod.readSavedDeedMetaCache === "function" ? StateMod.readSavedDeedMetaCache() : null;
   if (!metaCache) return true;
-  return ids.some(id => !metaCache[String(id)]);
+  return ids.some(id => !hasSavedItemSearchMeta(metaCache[String(id)]));
 }
 
 if (typeof document !== "undefined") {
