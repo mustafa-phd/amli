@@ -155,12 +155,13 @@
 .prayer-group>.w-card-wrap.is-obligatory-prayer.ended-fixed{background:var(--c-sc-lowest);border-inline-start:4px solid var(--c-outline)}
 @media (hover:hover){.w-card-wrap:hover{box-shadow:var(--md-sys-elevation-level1)}.prayer-group:hover{box-shadow:var(--md-sys-elevation-level2)}.prayer-group>.w-card-wrap.is-obligatory-prayer:hover{box-shadow:none}}
 .w-card-wrap.is-obligatory-prayer .w-name{font:700 0.9063rem/1.517 var(--f)}
-.prayer-group-acts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:10px;padding:12px;background:color-mix(in srgb,var(--c-sc) 58%,var(--c-sc-low))}
-.prayer-group-acts:has(>.w-card-wrap:only-child){grid-template-columns:minmax(0,1fr)}
+.prayer-group-acts{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:12px;background:color-mix(in srgb,var(--c-sc) 58%,var(--c-sc-low))}
 .prayer-group-acts .w-card-wrap{border-radius:var(--md-sys-shape-corner-medium);background:var(--c-sc-lowest)}
+.prayer-group-acts .w-card-top{flex-wrap:nowrap}
+.prayer-group-acts .w-card-top>:first-child{flex:1 1 auto;min-width:0}
 .prayer-group-acts .w-card-wrap.active-now{background:var(--c-primary-container)}
 .prayer-group-acts .w-card-wrap.is-done:not(.active-now){background:color-mix(in srgb,var(--c-secondary-container) 48%,var(--c-sc-lowest))}
-@media (min-width:520px){.w-drawer-list{grid-template-columns:repeat(2,minmax(0,1fr))}.prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr))}}
+@media (min-width:520px){.w-drawer-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .worship-group-divider{grid-column:1 / -1;width:100%;height:1px;border:0;background:color-mix(in srgb,var(--c-outline-variant) 65%,transparent);margin:16px 0}
 
 /* Sticky Compact Clock Strip on Scroll (M3 Expressive Surface aligned with m3 amax.html) */
@@ -212,7 +213,7 @@
   .shell-sidebar .daily-untimed-wrap{margin-bottom:0;flex:none}
   .shell-sidebar .daily-untimed-shelf .anytime-shelf-panel{padding:0 12px 14px}
   .shell-sidebar .daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:minmax(0,1fr);gap:8px;max-height:none;overflow-y:visible}
-  .prayer-group-acts{grid-template-columns:repeat(auto-fit,minmax(min(100%,13.75rem),1fr));gap:12px;padding:14px}
+  .prayer-group-acts{gap:12px;padding:14px}
   .sticky-clock-bar{display:none!important}
 }
 
