@@ -57,7 +57,6 @@ function createMockLibraryDom() {
       "libPickerCount",
       "libPickerMoreBtn",
       "libPickerDoneBtn",
-      "libraryAddDeedsBtn",
       "libraryRenameColBtn",
       "libraryDeleteColBtn",
       "libraryEmptyAddDeedsBtn",
@@ -134,7 +133,7 @@ export async function validateLibrarySearchPicker() {
     "assets/js/core-app.js showModal() must support options.initialFocusEl"
   );
   assert(
-    /renderLibraryTab\(\);\s*closeModal\(\{\s*fallbackFocusTarget:\s*\(\)\s*=>\s*\$\("#libraryRenameColBtn"\)\s*\|\|\s*\$\("#libraryAddDeedsBtn"\)\s*\}\);/.test(libraryJs),
+    /renderLibraryTab\(\);\s*closeModal\(\{\s*fallbackFocusTarget:\s*\(\)\s*=>\s*\$\("#libraryRenameColBtn"\)\s*\|\|\s*\$\("#libraryQuickAddBtn"\)\s*\}\);/.test(libraryJs),
     "assets/js/pages/library.js openCollectionNameModal must call renderLibraryTab() before closeModal({ fallbackFocusTarget })"
   );
   assert(
@@ -445,12 +444,14 @@ export async function validateLibrarySearchPicker() {
     assert(grid.children.length === 3, "Clear button must restore all 3 saved item groups");
     assert(searchInput.focusCalls > prevFocus, "Clear button must restore focus to #librarySearchInput");
 
-    // 2e. Custom collection manage bar includes #libraryAddDeedsBtn
+    // 2e. Custom collection manage bar omits duplicate #libraryAddDeedsBtn and keeps rename/delete
     state.activeLibraryCollectionId = "col-friday";
     renderLibraryTab();
     flushRaf();
     assert(byId.get("libraryCollectionManage").hidden === false, "Custom collection must show #libraryCollectionManage");
-    assert(byId.get("libraryCollectionManage").innerHTML.includes('id="libraryAddDeedsBtn"'), "Custom collection manage bar must include #libraryAddDeedsBtn");
+    assert(!byId.get("libraryCollectionManage").innerHTML.includes('id="libraryAddDeedsBtn"'), "Custom collection manage bar must NOT include duplicate #libraryAddDeedsBtn");
+    assert(byId.get("libraryCollectionManage").innerHTML.includes('id="libraryRenameColBtn"'), "Custom collection manage bar must keep #libraryRenameColBtn");
+    assert(byId.get("libraryCollectionManage").innerHTML.includes('id="libraryDeleteColBtn"'), "Custom collection manage bar must keep #libraryDeleteColBtn");
 
     // 2e-fallback. Early-return path + Node/no-rAF & no-ResizeObserver fallback
     const savedRaf = globalThis.requestAnimationFrame;
