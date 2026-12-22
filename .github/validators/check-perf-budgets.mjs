@@ -850,6 +850,20 @@ export async function validatePerfBudgets() {
   ];
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readText(html);
+    const headMatch = htmlSrc.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+    const headSrc = headMatch ? headMatch[1] : "";
+    const themeMetaMatch = headSrc.match(/<meta\b[^>]*\bid="themeMeta"[^>]*>/i);
+    const themeBootTag = `<script src="./assets/js/theme-boot.min.js${expectedQuery}"></script>`;
+    const themeBootIdx = headSrc.indexOf(themeBootTag);
+    const firstStylesheetMatch = headSrc.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/i);
+    assert(
+      Boolean(themeMetaMatch) &&
+      themeBootIdx !== -1 &&
+      Boolean(firstStylesheetMatch) &&
+      themeMetaMatch.index < themeBootIdx &&
+      themeBootIdx < firstStylesheetMatch.index,
+      `${html} must place synchronous ${themeBootTag} after #themeMeta and before the first <link rel="stylesheet"> in <head>`
+    );
     assert(!htmlSrc.includes("overlays.css") && !htmlSrc.includes("overlays.min.css"), `${html} must not include render-blocking overlays CSS link`);
     if (html !== "aml.html") assert(!htmlSrc.includes("deed-shared.css") && !htmlSrc.includes("deed-shared.min.css"), `${html} must not include render-blocking deed-shared CSS link`);
     const graph = computeTransitiveStaticGraph(entry);
