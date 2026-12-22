@@ -719,7 +719,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
     wrap._refs = {
       mainRow, card, topEl, nameEl, kindEl, timeBadgeEl: null, timeTextNode: null, footEl,
       lastFootHtml: "", cardSig: "", lastAttachedDeeds: null, lastIsObligatory: null,
-      drawerToggleBtn: null, drawerCountEl: null, drawerPanel: null, drawerList: null, drawerSig: ""
+      drawerToggleBtn: null, drawerCountEl: null, drawerSrEl: null, drawerPanel: null, drawerList: null, drawerSig: ""
     };
   }
 
@@ -782,10 +782,10 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
           if (willOpen && wrap._meta) populateDrawerListLazy(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid });
         }
       });
-      toggleBtn.innerHTML = `<span class="w-drawer-toggle-main">${ic("menu_book", "s16")}<span class="w-drawer-toggle-label">أعمال مفاتيح</span><span class="w-drawer-count"></span></span>${ic("keyboard_arrow_down", "s18 w-drawer-chev")}`;
+      toggleBtn.innerHTML = `<span class="w-drawer-toggle-main">${ic("menu_book", "s16")}<span class="w-drawer-toggle-label">أعمال مفاتيح</span><span class="w-drawer-count"></span></span><span class="sr-only w-drawer-toggle-sr"></span>${ic("keyboard_arrow_down", "s18 w-drawer-chev")}`;
       wrap.appendChild(toggleBtn);
       wrap.appendChild(panel);
-      Object.assign(refs, { drawerToggleBtn: toggleBtn, drawerCountEl: $(".w-drawer-count", toggleBtn), drawerPanel: panel, drawerList: list, drawerSig: "" });
+      Object.assign(refs, { drawerToggleBtn: toggleBtn, drawerCountEl: $(".w-drawer-count", toggleBtn), drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn), drawerPanel: panel, drawerList: list, drawerSig: "" });
     }
 
     const isLoadingShell = showDrawerShell && attachedDeeds.length === 0;
@@ -809,7 +809,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
     wrap.classList.remove("drawer-open");
     refs.drawerToggleBtn.remove();
     refs.drawerPanel?.remove();
-    Object.assign(refs, { drawerToggleBtn: null, drawerCountEl: null, drawerPanel: null, drawerList: null, drawerSig: "" });
+    Object.assign(refs, { drawerToggleBtn: null, drawerCountEl: null, drawerSrEl: null, drawerPanel: null, drawerList: null, drawerSig: "" });
   }
 
   refs.cardSig = cardSig;
@@ -846,14 +846,13 @@ function syncDrawerToggleSummary(refs, st, attachedDeeds, dateKey, isLoadingShel
   if (refs.drawerCountEl && refs.drawerCountEl.textContent !== countStr) {
     refs.drawerCountEl.textContent = countStr;
   }
-  const toggleAriaLabel = isLoadingShell
-    ? buildAccessibleButtonLabel(["أعمال مفاتيح", "جارٍ التحميل"], st && st.name ? `لوقت ${st.name}` : "")
-    : buildAccessibleButtonLabel(
-        ["أعمال مفاتيح", completedCount > 0 ? `${completedCount} من ${attachedDeeds.length} مكتمل` : countStr],
-        st && st.name ? `لوقت ${st.name}` : ""
-      );
-  if (refs.drawerToggleBtn.getAttribute("aria-label") !== toggleAriaLabel) {
-    refs.drawerToggleBtn.setAttribute("aria-label", toggleAriaLabel);
+  refs.drawerToggleBtn?.removeAttribute("aria-label");
+  const stationSuffix = st && st.name ? ` — لوقت ${st.name}` : "";
+  const srText = isLoadingShell
+    ? ` — جارٍ التحميل${stationSuffix}`
+    : `${completedCount > 0 ? " مكتمل" : ""}${stationSuffix}`;
+  if (refs.drawerSrEl && refs.drawerSrEl.textContent !== srText) {
+    refs.drawerSrEl.textContent = srText;
   }
   return completedCount;
 }
@@ -1217,7 +1216,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
             const b = btn._refs;
             b.deed = deed;
             btn.classList.toggle("is-done", dDone);
-            dDone ? btn.setAttribute("aria-label", `${titleStr} — مكتمل`) : btn.removeAttribute("aria-label");
+            SharedShell.syncDeedCompletionStatus(btn, dDone);
             if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
             if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
             if (kindStr) {
@@ -1232,9 +1231,9 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
             btn = el("button", {
               type: "button", className: "shelf-deed-btn sl" + (dDone ? " is-done" : ""),
               dataset: dId ? { itemId: dId } : undefined,
-              "aria-label": dDone ? `${titleStr} — مكتمل` : undefined,
               onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
             }, titleEl, metaEl);
+            SharedShell.syncDeedCompletionStatus(btn, dDone);
             btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
           }
           desiredNodes.push(btn);

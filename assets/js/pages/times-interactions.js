@@ -455,8 +455,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       r.deed = deed;
       r.triggerBtn = triggerBtn;
       r.btn.classList.toggle("is-done", done);
-      if (done) r.btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
-      else r.btn.removeAttribute("aria-label");
+      SharedShell.syncDeedCompletionStatus(r.btn, done);
       if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
       if (r.metaEl.textContent !== metaStr) r.metaEl.textContent = metaStr;
       if (done && !r.doneIcon) {
@@ -473,9 +472,6 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       btn.type = "button";
       btn.className = done ? "w-drawer-item sl is-done" : "w-drawer-item sl";
       btn.dataset.itemId = deedId;
-      if (done) {
-        btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
-      }
       const body = document.createElement("span");
       body.className = "w-drawer-item-body";
       const titleEl = document.createElement("span");
@@ -493,6 +489,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       }
       btn.appendChild(body);
       btn.appendChild(cloneDrawerChevIcon());
+      SharedShell.syncDeedCompletionStatus(btn, done);
       const rowRefs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
       row._refs = rowRefs;
       btn.onclick = e => {
@@ -1192,9 +1189,7 @@ export function refreshWorshipProgressUI(ctx = {}) {
             const dId = btn.dataset.itemId;
             const dDone = dId ? getItemProgress(dateKey, dId).done : false;
             btn.classList.toggle("is-done", dDone);
-            const titleText = btn.querySelector(".w-drawer-item-title")?.textContent || "";
-            if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
-            else btn.removeAttribute("aria-label");
+            SharedShell.syncDeedCompletionStatus(btn, dDone);
             const existingIc = btn.querySelector(".w-drawer-item-done-ic");
             const rowRefs = btn.parentElement && btn.parentElement._refs;
             if (dDone && !existingIc) {
