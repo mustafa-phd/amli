@@ -11,6 +11,7 @@ const openCachePromises = new Map();
 const inflightAudioFetches = new Map();
 let cachedIndexById = null;
 let cachedSourcesById = null;
+let cachedTimingWindowsById = null;
 function getCache(name) {
   let p = openCachePromises.get(name);
   if (!p) {
@@ -126,6 +127,7 @@ function invalidateDataMemo(pathname) {
   if (!pathname) return;
   if (pathname.endsWith('/data/mafatih_index.json')) cachedIndexById = null;
   if (pathname.endsWith('/data/sources_catalog.json')) cachedSourcesById = null;
+  if (pathname.endsWith('/data/timing_windows.json')) cachedTimingWindowsById = null;
 }
 
 async function getMemoizedIndexById() {
@@ -165,6 +167,21 @@ async function getMemoizedSourcesById() {
     }
     cachedSourcesById = map;
     return map;
+  } catch {
+    return null;
+  }
+}
+
+async function getMemoizedTimingWindowsById() {
+  if (cachedTimingWindowsById) return cachedTimingWindowsById;
+  try {
+    const cache = await getCache(CACHE_NAME);
+    const res = await cache.match(new URL('./data/timing_windows.json', self.location.href).href);
+    if (!res || !res.ok) return null;
+    const obj = await res.clone().json();
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    cachedTimingWindowsById = obj;
+    return obj;
   } catch {
     return null;
   }
@@ -237,11 +254,20 @@ async function synthesizeDeedResponse(deedId, detailCache) {
     }
     if (metaRecord.execution_window !== undefined) {
       bundle.execution_window = metaRecord.execution_window;
+    } else if (bundle.execution_window === undefined) {
+      const timingMap = await getMemoizedTimingWindowsById();
+      const timingWin = timingMap ? timingMap[String(deedId)] : null;
+      if (timingWin && typeof timingWin === 'object') {
+        bundle.execution_window = timingWin;
+      }
     }
 
     return new Response(JSON.stringify(bundle), {
       status: 200,
-      headers: { 'content-type': 'application/json; charset=utf-8' }
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'x-amli-synthesized': '1'
+      }
     });
   } catch {
     return null;
@@ -334,6 +360,7 @@ self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     cachedIndexById = null;
     cachedSourcesById = null;
+    cachedTimingWindowsById = null;
     const keys = await caches.keys();
     await Promise.all(
       keys
@@ -349,6 +376,27 @@ self.addEventListener('activate', e => {
           return caches.delete(k);
         })
     );
+    if (keys.includes(DETAIL_CACHE_NAME)) {
+      try {
+        const detailCache = await getCache(DETAIL_CACHE_NAME);
+        if (typeof detailCache.keys === 'function') {
+          const detailReqs = await detailCache.keys();
+          await Promise.all(
+            detailReqs.map(async req => {
+              const reqUrl = typeof req === 'string' ? req : req?.url;
+              if (!reqUrl) return;
+              let pathname = '';
+              try { pathname = new URL(reqUrl, self.location.href).pathname; } catch { return; }
+              if (!/\/data\/deeds\/\d+\.json$/.test(pathname)) return;
+              const cachedRes = await detailCache.match(req);
+              if (!cachedRes || cachedRes.headers?.get?.('x-amli-deed-source') !== 'network') {
+                await detailCache.delete(req);
+              }
+            })
+          );
+        }
+      } catch {}
+    }
     if (typeof self.registration?.navigationPreload?.enable === 'function') {
       try { await self.registration.navigationPreload.enable(); } catch {}
     }
@@ -452,7 +500,26 @@ self.addEventListener('fetch', e => {
     if (res && res.ok && res.status === 200) {
       invalidateDataMemo(url.pathname);
       const clean = await sanitizeResponse(res);
-      if (!clean.redirected) scheduleCachePut(cache, cacheKey, clean);
+      if (!clean.redirected) {
+        if (deedMatch) {
+          const copy = clean.clone();
+          const headers = new Headers(copy.headers);
+          headers.set('x-amli-deed-source', 'network');
+          const write = Promise.resolve(cache)
+            .then(async c => {
+              const body = await copy.arrayBuffer();
+              await c.put(cacheKey, new Response(body, {
+                status: copy.status,
+                statusText: copy.statusText,
+                headers
+              }));
+            })
+            .catch(() => {});
+          if (typeof e.waitUntil === 'function') e.waitUntil(write);
+        } else {
+          scheduleCachePut(cache, cacheKey, clean);
+        }
+      }
       return clean;
     }
     return res;
@@ -463,8 +530,15 @@ self.addEventListener('fetch', e => {
       .then(res => cacheResponseIfOk(res, getCache(cacheName), reqUrl))
       .catch(() =>
         getCache(cacheName)
-          .then(c => c.match(reqUrl).then(hit => hit || c.match(reqUrl, { ignoreSearch: true })))
-          .then(cached => (cached ? sanitizeResponse(cached) : offlineResponse()))
+          .then(async c => {
+            const cached = (await c.match(reqUrl)) || (await c.match(reqUrl, { ignoreSearch: true }));
+            if (cached) return sanitizeResponse(cached);
+            if (deedMatch) {
+              const synthesized = await synthesizeDeedResponse(Number(deedMatch[1]), c);
+              if (synthesized) return synthesized;
+            }
+            return offlineResponse();
+          })
       );
 
   if (isConditional) {
@@ -483,16 +557,15 @@ self.addEventListener('fetch', e => {
       getCache(targetCacheName).then(async cache => {
         const cached = await cache.match(e.request);
         if (cached) return sanitizeResponse(cached);
-        if (deedMatch) {
-          const synthesized = await synthesizeDeedResponse(Number(deedMatch[1]), cache);
-          if (synthesized) {
-            scheduleCachePut(cache, e.request, synthesized);
-            return synthesized;
-          }
-        }
         return fetch(e.request)
           .then(res => cacheResponseIfOk(res, cache, e.request))
-          .catch(offlineResponse);
+          .catch(async () => {
+            if (deedMatch) {
+              const synthesized = await synthesizeDeedResponse(Number(deedMatch[1]), cache);
+              if (synthesized) return synthesized;
+            }
+            return offlineResponse();
+          });
       })
     );
     return;

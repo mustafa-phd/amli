@@ -57,6 +57,9 @@ function createMockCacheStore({ origin = "https://amli.mustafa-phd.workers.dev" 
       },
       async delete(reqOrUrl) {
         return map.delete(normalizeKey(reqOrUrl));
+      },
+      async keys() {
+        return Array.from(map.keys()).map(url => ({ url }));
       }
     };
   }
