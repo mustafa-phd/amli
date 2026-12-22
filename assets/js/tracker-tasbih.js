@@ -1270,7 +1270,7 @@ function renderTrackerChecklist(now) {
     const nextSig = `${prog.done ? 1 : 0}|${shortLabel}|${timeStr}`;
     const iconWrap = !isNewBtn ? btn.querySelector?.(".tracker-prayer-icon") : null;
     const renderFullPrayerBtn = () => {
-      btn.innerHTML = `<span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span><span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? `<span class="tracker-prayer-time">${timeStr}</span>` : ""}`;
+      btn.innerHTML = `<span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span><span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? ` <span class="tracker-prayer-time">${timeStr}</span>` : ""}`;
       btn.dataset.done = String(prog.done);
       btn.dataset.renderSig = nextSig;
     };
@@ -1292,12 +1292,22 @@ function renderTrackerChecklist(now) {
         if (timeEl) {
           if (timeEl.textContent !== timeStr) timeEl.textContent = timeStr;
         } else {
+          const lastNode = btn.lastChild;
+          const hasTrailingWs = Boolean(lastNode && lastNode.nodeType === 3 && /^\s+$/.test(lastNode.nodeValue || ""));
+          if (!hasTrailingWs && typeof document.createTextNode === "function") {
+            btn.appendChild(document.createTextNode(" "));
+          }
           const span = document.createElement("span");
           span.className = "tracker-prayer-time";
           span.textContent = timeStr;
           btn.appendChild(span);
         }
       } else if (timeEl && typeof timeEl.remove === "function") {
+        const prevNode = timeEl.previousSibling;
+        if (prevNode && prevNode.nodeType === 3 && /^\s+$/.test(prevNode.nodeValue || "")) {
+          if (typeof prevNode.remove === "function") prevNode.remove();
+          else if (typeof btn.removeChild === "function") btn.removeChild(prevNode);
+        }
         timeEl.remove();
       }
       btn.dataset.renderSig = nextSig;
