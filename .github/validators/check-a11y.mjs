@@ -19,9 +19,7 @@ const HC_SCANNED_CSS_FILES = [
   "assets/css/settings.css",
   "assets/css/library.css",
   "assets/css/calendar.css",
-  "assets/css/verify-badge.css",
   "assets/css/tasbih-shared.css",
-  "assets/css/alert-card-shared.css",
   "assets/css/deed-shared.css"
 ];
 
@@ -208,7 +206,7 @@ export function validateA11y() {
   const tasbihJs = readText("assets/js/tasbih-modal.js");
   const collectionsJs = readText("assets/js/collections-prefs.js");
   const hijriJs = readText("assets/js/hijri-modal.js");
-  const trackerJs = readText("assets/js/tracker-tasbih.js");
+  const trackerJs = readText("assets/js/pages/tracker.js");
   const readerJs = readText("assets/js/reader.js");
   const amlJs = readText("assets/js/pages/aml.js");
   const settingsJs = readText("assets/js/pages/settings.js");
@@ -312,7 +310,6 @@ export function validateA11y() {
         normalizeAlertPrefs: p => p || { enabled: true },
         syncDisclosureTrigger: (el, opts) => { lastSync = { el, opts }; },
         runWithOverlaysCss: fn => fn(),
-        ensureAlertCardCss: () => Promise.resolve(true),
         $: sel => (sel === "#notifPopover" ? notifPanel : sel === "#notifBtn" ? notifBtn : null)
       },
       { filename: "assets/js/core-app.js#header-popovers" }

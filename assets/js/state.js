@@ -539,6 +539,137 @@ async function putInDetailCache(relUrl, res) {
   }
 }
 
+function fetchCachedDetailChunk(bucket, {
+  cache,
+  inflight,
+  forceRefresh: forceRefreshOpt = false,
+  cacheOnly = false,
+  skipCacheMatch = false,
+  signal = null,
+  dedupeWithSignal = true,
+  throwOnError = true,
+  parseChunk = parsed => parsed,
+  onCachePutFailed = null
+} = {}) {
+  const chunkKey = `details/chunk_${bucket}.json`;
+  const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkKey);
+  const forceRefresh = Boolean(forceRefreshOpt || stale);
+  const swControlled = isSwControlledPage();
+  if (!forceRefresh && !cacheOnly && cache && cache.has(bucket)) {
+    return Promise.resolve(cache.get(bucket));
+  }
+  const canDedupe = Boolean(!cacheOnly && inflight && (dedupeWithSignal || !signal));
+  const existing = canDedupe ? inflight.get(bucket) : null;
+  if (existing && (!forceRefresh || existing.forceRefresh)) {
+    return existing.promise;
+  }
+  const relUrl = `./data/${chunkKey}`;
+  const fetchOpts = {};
+  if (forceRefresh) fetchOpts.cache = "reload";
+  if (signal) fetchOpts.signal = signal;
+  const readCached = async (isCacheOnly = false, recordHash = true) => {
+    const cachedRes = await matchInDetailCache(relUrl);
+    if (!cachedRes) return null;
+    if (isCacheOnly) {
+      if (recordHash) coreHooks.recordManifestFileHash?.(chunkKey);
+      return true;
+    }
+    try {
+      const val = parseChunk(await cachedRes.json(), chunkKey, { fromCache: true, recordHash });
+      if (val !== null && val !== undefined) {
+        if (cache) cache.set(bucket, val);
+        if (recordHash) coreHooks.recordManifestFileHash?.(chunkKey);
+        return val;
+      }
+    } catch {}
+    return null;
+  };
+  const tryFallback = () => (forceRefresh && !cacheOnly && !swControlled)
+    ? readCached(false, !throwOnError)
+    : Promise.resolve(null);
+  const promise = (async () => {
+    if (!forceRefresh && !swControlled && !skipCacheMatch) {
+      const cached = await readCached(cacheOnly, true);
+      if (cached !== null) return cached;
+    }
+    try {
+      const res = Object.keys(fetchOpts).length > 0
+        ? await fetch(relUrl, fetchOpts)
+        : await fetch(relUrl);
+      if (!res || !res.ok) {
+        if (throwOnError) throw new Error(`HTTP ${res ? res.status : 0}`);
+        return tryFallback();
+      }
+      if (swControlled) {
+        if (cacheOnly) {
+          try {
+            if (res.body && typeof res.body.cancel === "function") {
+              await res.body.cancel().catch(() => {});
+            }
+          } catch {}
+          coreHooks.recordManifestFileHash?.(chunkKey);
+          return true;
+        }
+        const val = parseChunk(await res.json(), chunkKey, { fromCache: false });
+        if (val !== null && val !== undefined && cache) cache.set(bucket, val);
+        coreHooks.recordManifestFileHash?.(chunkKey);
+        return val;
+      }
+      const cachePutPromise = putInDetailCache(relUrl, res);
+      if (cacheOnly) {
+        const storedInCache = await cachePutPromise;
+        if (storedInCache) {
+          coreHooks.recordManifestFileHash?.(chunkKey);
+          return true;
+        }
+        if (typeof onCachePutFailed === "function") {
+          const parsed = await res.json();
+          await onCachePutFailed(parsed, chunkKey, { cacheOnly: true });
+          return true;
+        }
+        const val = parseChunk(await res.json(), chunkKey, { fromCache: false });
+        if (val !== null && val !== undefined && cache) cache.set(bucket, val);
+        coreHooks.recordManifestFileHash?.(chunkKey);
+        return val;
+      }
+      const raw = await res.json();
+      const val = parseChunk(raw, chunkKey, { fromCache: false });
+      if (val !== null && val !== undefined && cache) cache.set(bucket, val);
+      const storedInCache = await cachePutPromise;
+      if (storedInCache) {
+        coreHooks.recordManifestFileHash?.(chunkKey);
+      } else if (typeof onCachePutFailed === "function") {
+        await onCachePutFailed(raw, chunkKey, { cacheOnly: false });
+      } else if (!throwOnError) {
+        coreHooks.recordManifestFileHash?.(chunkKey);
+      }
+      return val;
+    } catch (err) {
+      if (isAbortErr(err, signal)) throw err;
+      const fallback = await tryFallback();
+      if (fallback !== null) return fallback;
+      if (throwOnError) throw err;
+      return null;
+    }
+  })().finally(() => {
+    if (canDedupe && inflight.get(bucket)?.promise === promise) {
+      inflight.delete(bucket);
+    }
+  });
+  if (canDedupe) inflight.set(bucket, { promise, forceRefresh });
+  return promise;
+}
+
+const STATION_TASBIH_PRESETS = Object.freeze({
+  subh: Object.freeze(["zahra"]),
+  dhuhr: Object.freeze(["zahra"]),
+  asr: Object.freeze(["zahra"]),
+  maghrib: Object.freeze(["zahra"]),
+  isha: Object.freeze(["zahra"]),
+  nafila_asr: Object.freeze(["istighfar70"]),
+  layl: Object.freeze(["istighfar70", "afw300", "zahra"])
+});
+
 function isViewportMinWidth(minPx = 1024) {
   if (typeof window === "undefined") return false;
   if (typeof window.matchMedia === "function") {
@@ -547,13 +678,16 @@ function isViewportMinWidth(minPx = 1024) {
   return typeof window.innerWidth === "number" && window.innerWidth >= minPx;
 }
 
-function buildTasbihLaunchButtonsHtml(stationId, presetsMap, resolveItem) {
+function buildTasbihLaunchButtonsHtml(stationId, presetsMapOrResolver, resolveItem) {
+  const isDefaultMap = typeof presetsMapOrResolver === "function";
+  const presetsMap = isDefaultMap ? STATION_TASBIH_PRESETS : (presetsMapOrResolver || STATION_TASBIH_PRESETS);
+  const resolver = isDefaultMap ? presetsMapOrResolver : resolveItem;
   const presetIds = typeof stationId === "string" && presetsMap && Object.hasOwn(presetsMap, stationId)
     ? presetsMap[stationId]
     : null;
-  if (!presetIds || !presetIds.length) return "";
+  if (!presetIds || !presetIds.length || typeof resolver !== "function") return "";
   return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
-    const item = resolveItem(pid);
+    const item = resolver(pid);
     if (!item || !item.label) return "";
     return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${item.id}" aria-label="${item.label}">${ic("tasbih", "s16")}<span>${item.label}</span></button>`;
   }).join("") + `</div>`;
@@ -1585,6 +1719,8 @@ export {
   resetDetailCacheHandle,
   matchInDetailCache,
   putInDetailCache,
+  fetchCachedDetailChunk,
+  STATION_TASBIH_PRESETS,
   isViewportMinWidth,
   buildTasbihLaunchButtonsHtml,
   runSafe,

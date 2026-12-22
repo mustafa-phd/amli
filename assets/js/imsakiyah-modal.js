@@ -1,7 +1,6 @@
 // Lazy ES module: Monthly Imsakiyah modal & optimized 32-pass timetable computation (extracted from pages/times.js).
 import TzDate from "./tz-date.js";
 import AstroEngine from "./astro-engine.js";
-import PrayerTiming from "./prayer-timing.js";
 import WorshipSchedule from "./worship-schedule.js";
 import { preserveFocusAcrossRender, transitionContainerSafely } from "./shared-shell.js";
 import {
@@ -96,7 +95,7 @@ function computeMonthlyTimetable({
   }
 
   const daysCount = monthLen(safeYear, safeMonth);
-  const params = PrayerTiming.buildCalcParameters(coords, calcSettings, AstroEngine);
+  const params = AstroEngine.buildCalcParameters(coords, calcSettings, AstroEngine);
   const firstGreg = hijriToGregorian(safeYear, safeMonth, 1, now, safeOffset);
   const firstZonedNoon = TzDate.civilDateToZonedNoon(
     {
@@ -109,7 +108,7 @@ function computeMonthlyTimetable({
 
   const dayDates = new Array(daysCount);
   for (let d = 1; d <= daysCount; d++) {
-    dayDates[d - 1] = d === 1 ? firstZonedNoon : PrayerTiming.shiftCalendarDate(firstZonedNoon, d - 1, timeZone);
+    dayDates[d - 1] = d === 1 ? firstZonedNoon : AstroEngine.shiftCalendarDate(firstZonedNoon, d - 1, timeZone);
   }
   const schedules = AstroEngine.computeMonthSchedules(
     coords,

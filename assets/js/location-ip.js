@@ -394,10 +394,6 @@ export {
   isValidIanaTimeZone,
   resolveTimezoneForCoords,
   applyLocationUpdate,
-  ipGeoRuntime,
-  hasSavedLocationPreference,
-  parseIpGeolocationPayload,
-  resolveIpLocationToRecord,
   detectLocationByIp,
   autoDetectLocationByIpIfUnset
 };

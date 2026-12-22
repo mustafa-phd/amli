@@ -143,6 +143,16 @@ function loadTimesInteractionsModule() {
   return timesInteractionsModPromise;
 }
 
+function runWithTimesInteractions(fn, guard = null) {
+  if (timesInteractionsMod) return fn(timesInteractionsMod, getTimesInteractionsCtx());
+  loadTimesInteractionsModule()
+    .then(mod => {
+      if (mod && (!guard || guard())) fn(mod, getTimesInteractionsCtx());
+    })
+    .catch(() => {});
+  return undefined;
+}
+
 const bindModalWarmup = (...args) => (
   typeof CoreAppMod.bindModalWarmup === "function" ? CoreAppMod.bindModalWarmup(...args) : undefined
 );
@@ -291,17 +301,10 @@ function setHeroShimmer(refs, active) {
 
 function renderWorshipLocationEmpty(container) {
   if (!container) return;
-  if (timesInteractionsMod) {
-    timesInteractionsMod.renderWorshipLocationEmpty(container, getTimesInteractionsCtx());
-    return;
-  }
-  loadTimesInteractionsModule()
-    .then(mod => {
-      if (mod && !hasResolvedLocation() && state.locationStatus !== "resolving") {
-        mod.renderWorshipLocationEmpty(container, getTimesInteractionsCtx());
-      }
-    })
-    .catch(() => {});
+  runWithTimesInteractions(
+    (mod, ctx) => mod.renderWorshipLocationEmpty(container, ctx),
+    () => !hasResolvedLocation() && state.locationStatus !== "resolving"
+  );
 }
 
 function flushDeferredLocationReflow() {
@@ -550,15 +553,7 @@ function updateHeroClock(now, stations) {
     mountHeroClock(heroWrap);
   }
   if (worshipOptionsOpen) {
-    if (timesInteractionsMod) {
-      timesInteractionsMod.renderTimerFilterBar(getTimesInteractionsCtx());
-    } else {
-      loadTimesInteractionsModule()
-        .then(mod => {
-          if (worshipOptionsOpen && mod) mod.renderTimerFilterBar(getTimesInteractionsCtx());
-        })
-        .catch(() => {});
-    }
+    runWithTimesInteractions((mod, ctx) => mod.renderTimerFilterBar(ctx), () => worshipOptionsOpen);
   } else {
     syncWorshipToggleSummary();
   }
@@ -961,17 +956,10 @@ function getDrawerFilterState(stationId) {
 
 function populateDrawerListLazy(panelEl, listEl, attachedDeeds, triggerBtn, opts = {}) {
   if (!listEl) return;
-  if (timesInteractionsMod) {
-    timesInteractionsMod.populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, opts, getTimesInteractionsCtx());
-    return;
-  }
-  loadTimesInteractionsModule()
-    .then(mod => {
-      if (!mod) return;
-      if (opts.stationId && !worshipRenderState.openDrawers.has(opts.stationId)) return;
-      mod.populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, opts, getTimesInteractionsCtx());
-    })
-    .catch(() => {});
+  runWithTimesInteractions(
+    (mod, ctx) => mod.populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, opts, ctx),
+    () => !opts.stationId || worshipRenderState.openDrawers.has(opts.stationId)
+  );
 }
 
 function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih, standaloneTimedDeeds = []) {
@@ -1018,17 +1006,10 @@ let dailyDeedsFocusBound = false;
 
 function focusDailyDeedsShelfIfReady() {
   if (!pendingOccasionFocus || worshipBootState.barrierActive) return false;
-  if (timesInteractionsMod) {
-    return timesInteractionsMod.focusDailyDeedsShelfIfReady(getTimesInteractionsCtx());
-  }
-  loadTimesInteractionsModule()
-    .then(mod => {
-      if (mod && pendingOccasionFocus && !worshipBootState.barrierActive) {
-        mod.focusDailyDeedsShelfIfReady(getTimesInteractionsCtx());
-      }
-    })
-    .catch(() => {});
-  return false;
+  return Boolean(runWithTimesInteractions(
+    (mod, ctx) => mod.focusDailyDeedsShelfIfReady(ctx),
+    () => Boolean(pendingOccasionFocus && !worshipBootState.barrierActive)
+  ));
 }
 
 function requestFocusOccasion({ occasionKey = "", occasionPhase = "" } = {}) {
@@ -1153,15 +1134,7 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
     return;
   }
   if (refs.panel.hidden) return;
-  if (timesInteractionsMod) {
-    timesInteractionsMod.syncAnytimeShelfToolbar(shelf, anytimeDeeds, getTimesInteractionsCtx());
-  } else {
-    loadTimesInteractionsModule()
-      .then(mod => {
-        if (mod) mod.syncAnytimeShelfToolbar(shelf, anytimeDeeds, getTimesInteractionsCtx());
-      })
-      .catch(() => {});
-  }
+  runWithTimesInteractions((mod, ctx) => mod.syncAnytimeShelfToolbar(shelf, anytimeDeeds, ctx));
 }
 
 function bindAnytimeShelfToggle(shelf, toggleBtn) {
@@ -1436,14 +1409,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     }
     refs.deedSig = deedSig;
   } else if (!isLoadingShell && refs.grid) {
-    refs.grid.querySelectorAll(".shelf-deed-btn[data-item-id]").forEach(btn => {
-      const dId = btn.dataset.itemId;
-      const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
-      btn.classList.toggle("is-done", dDone);
-      const titleText = btn.querySelector(".shelf-deed-title")?.textContent || "";
-      if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
-      else btn.removeAttribute("aria-label");
-    });
+    SharedShell.syncShelfDeedButtonsCompletion(refs.grid, dateKey, getItemProgress);
   }
 
   return shelf;
@@ -2023,15 +1989,7 @@ function renderWorshipSections(now, stations) {
 }
 
 function refreshWorshipProgressUI() {
-  if (timesInteractionsMod) {
-    timesInteractionsMod.refreshWorshipProgressUI(getTimesInteractionsCtx());
-    return;
-  }
-  loadTimesInteractionsModule()
-    .then(mod => {
-      if (mod) mod.refreshWorshipProgressUI(getTimesInteractionsCtx());
-    })
-    .catch(() => {});
+  runWithTimesInteractions((mod, ctx) => mod.refreshWorshipProgressUI(ctx));
 }
 
 let deferredAlertSyncScheduled = false;
@@ -2180,15 +2138,7 @@ function handleWorshipOptionsToggleClick() {
   worshipOptionsOpen = !worshipOptionsOpen;
   syncWorshipOptionsState();
   if (worshipOptionsOpen) {
-    if (timesInteractionsMod) {
-      timesInteractionsMod.renderTimerFilterBar(getTimesInteractionsCtx());
-    } else {
-      loadTimesInteractionsModule()
-        .then(mod => {
-          if (worshipOptionsOpen && mod) mod.renderTimerFilterBar(getTimesInteractionsCtx());
-        })
-        .catch(() => {});
-    }
+    runWithTimesInteractions((mod, ctx) => mod.renderTimerFilterBar(ctx), () => worshipOptionsOpen);
   }
 }
 

@@ -15,8 +15,8 @@ import { state, coreHooks, lazyHooks, LOCATION_STORAGE_KEY } from "../../assets/
 import { bootPage, scheduleNextSunsetRollover, getHijriDateKey, getActiveTimeZone, DEFAULT_CALC_SETTINGS } from "../../assets/js/core-app.js";
 import { requestGPS } from "../../assets/js/location-hub.js";
 import { findNearestCity } from "../../assets/js/location-ip.js";
-import { renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
-import { getSunsetBoundaries } from "../../assets/js/sunset-boundary.js";
+import { renderTrackerChecklist } from "../../assets/js/pages/tracker.js";
+import { getSunsetBoundaries } from "../../assets/js/astro-engine.js";
 
 function flushMicrotasks(turns = 8) {
   let p = Promise.resolve();

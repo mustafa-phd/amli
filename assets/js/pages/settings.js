@@ -18,7 +18,7 @@ import {
   prefersReducedMotion,
   normalizeQadaLedger
 } from "../state.js";
-import "../sunset-boundary.js";
+import "../astro-engine.js";
 import {
   loadTasbihState,
   setTasbihHaptic,

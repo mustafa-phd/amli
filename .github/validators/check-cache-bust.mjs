@@ -44,8 +44,8 @@ const HTML_PAGES = [
   { file: "calendar.html", pageCss: "./assets/css/calendar.min.css", pageJs: "./assets/js/pages/calendar.min.js", extraCss: [] },
   { file: "library.html", pageCss: "./assets/css/library.min.css", pageJs: "./assets/js/pages/library.min.js", extraCss: [] },
   { file: "tracker.html", pageCss: "./assets/css/tracker.min.css", pageJs: "./assets/js/pages/tracker.min.js", extraCss: [] },
-  { file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: ["./assets/css/alert-card-shared.min.css"] },
-  { file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: ["./assets/css/verify-badge.min.css", "./assets/css/deed-shared.min.css"] }
+  { file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: [] },
+  { file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: ["./assets/css/deed-shared.min.css"] }
 ];
 
 export function validateCacheBust() {
@@ -123,8 +123,6 @@ export function validateCacheBust() {
   const expectedCoreCssConstants = [
     ["OVERLAYS_CSS_HREF", `./assets/css/overlays.min.css${expectedQuery}`],
     ["TASBIH_SHARED_CSS_HREF", `./assets/css/tasbih-shared.min.css${expectedQuery}`],
-    ["VERIFY_BADGE_CSS_HREF", `./assets/css/verify-badge.min.css${expectedQuery}`],
-    ["ALERT_CARD_SHARED_CSS_HREF", `./assets/css/alert-card-shared.min.css${expectedQuery}`],
     ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.min.css${expectedQuery}`]
   ];
   for (const [constName, expectedHref] of expectedCoreCssConstants) {

@@ -2,7 +2,13 @@
  * Zero-dependency Meeus / NOAA astronomical engine for prayer times,
  * Jafari nocturnal boundaries (sunset-to-next-Fajr), and Qibla bearing.
  */
-import TzDate from "./tz-date.js";
+import TzDate, {
+  DEFAULT_CALC_SETTINGS,
+  normalizeCalcSettings,
+  serializeNormalizedCalcSettingsKey,
+  pickValidSunset
+} from "./tz-date.js";
+import { coreHooks } from "./state.js";
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -436,6 +442,9 @@ function computeSingleDay(lat, lng, year, month, day, params) {
 }
 
 function computeNightBoundaries(sunset, nextFajr) {
+  if (!TzDate.isValidDateObj(sunset) || !TzDate.isValidDateObj(nextFajr)) {
+    return { middleOfTheNight: new Date(NaN), lastThirdOfTheNight: new Date(NaN) };
+  }
   const startMs = sunset.getTime();
   const rawEndMs = nextFajr.getTime();
   if (rawEndMs <= startMs) {
@@ -610,6 +619,145 @@ function computeQibla(lat, lng) {
   return computeBearing(latNum, lngNum, KAABA_LAT, KAABA_LNG);
 }
 
+const MAX_BOUNDARY_CACHE_ENTRIES = 16;
+const boundaryCache = new Map();
+
+function resolveCoords(coords, { throwOnInvalid = false } = {}) {
+  if (coords && typeof coords === "object") {
+    const rawLat = coords.lat ?? coords.latitude;
+    const rawLng = coords.lng ?? coords.longitude;
+    if (
+      rawLat !== null && rawLat !== undefined && rawLat !== "" &&
+      rawLng !== null && rawLng !== undefined && rawLng !== ""
+    ) {
+      const lat = Number(rawLat);
+      const lng = Number(rawLng);
+      if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+        return { lat, lng, latitude: lat, longitude: lng };
+      }
+    }
+  }
+  if (throwOnInvalid) {
+    throw new Error("PrayerTiming requires valid coordinates ({ latitude, longitude } or { lat, lng }).");
+  }
+  return null;
+}
+
+function getSunsetBoundaries(now = new Date(), coords = null, calcSettings = null, timeZone = "") {
+  const resolved = resolveCoords(coords);
+  if (!resolved) return null;
+  const ref = TzDate.toSafeDate(now);
+  const tz = TzDate.normalizeTimeZone(timeZone);
+  const normalizedSettings = normalizeCalcSettings(calcSettings);
+  const dateKey = TzDate.getCivilDateKey(ref, tz);
+  const key = `${dateKey}|${tz}|${resolved.lat},${resolved.lng}|${serializeNormalizedCalcSettingsKey(normalizedSettings)}`;
+
+  if (boundaryCache.has(key)) return boundaryCache.get(key);
+
+  const params = buildParameters(resolved, normalizedSettings);
+  const schedule = computeDaySchedule(resolved, ref, params, tz ? { timeZone: tz } : undefined);
+  const { pt = null, sunnah = null, ongoingNight = null } = schedule || {};
+  const entry = {
+    key,
+    dateKey,
+    timeZone: tz,
+    coords: { lat: resolved.lat, lng: resolved.lng },
+    sunset: pickValidSunset(pt),
+    fajr: pt && TzDate.isValidDateObj(pt.fajr) ? pt.fajr : null,
+    prevSunset: schedule && TzDate.isValidDateObj(schedule.prevSunset) ? schedule.prevSunset : null,
+    nextFajr: schedule && TzDate.isValidDateObj(schedule.nextFajr) ? schedule.nextFajr : null,
+    pt,
+    sunnah,
+    ongoingNight,
+    prevSunnah: ongoingNight
+  };
+
+  if (boundaryCache.size >= MAX_BOUNDARY_CACHE_ENTRIES) {
+    const oldestKey = boundaryCache.keys().next().value;
+    if (oldestKey !== undefined) boundaryCache.delete(oldestKey);
+  }
+  boundaryCache.set(key, entry);
+  return entry;
+}
+
+function getNextSunsetBoundary(now = new Date(), coords = null, calcSettings = null, timeZone = "") {
+  const ref = TzDate.toSafeDate(now);
+  const today = getSunsetBoundaries(ref, coords, calcSettings, timeZone);
+  if (!today) return null;
+  const refMs = ref.getTime();
+  if (TzDate.isValidDateObj(today.prevSunset) && today.prevSunset.getTime() > refMs) return today.prevSunset;
+  if (TzDate.isValidDateObj(today.sunset) && today.sunset.getTime() > refMs) return today.sunset;
+  const tz = TzDate.normalizeTimeZone(timeZone);
+  const tomorrow = getSunsetBoundaries(TzDate.shiftCalendarDate(ref, 1, tz), coords, calcSettings, tz);
+  if (tomorrow && TzDate.isValidDateObj(tomorrow.sunset) && tomorrow.sunset.getTime() > refMs) return tomorrow.sunset;
+  return null;
+}
+
+function invalidateSunsetBoundaryCache() {
+  boundaryCache.clear();
+}
+
+function resolveTimingEngine(engineLib) {
+  const lib = engineLib || AstroEngine;
+  if (!lib || typeof lib.buildParameters !== "function" || typeof lib.computeDaySchedule !== "function") {
+    throw new Error("PrayerTiming requires AstroEngine (assets/js/astro-engine.js) to be loaded.");
+  }
+  return lib;
+}
+
+function buildCalcParameters(coordsOrLatLng, settings, engineLib) {
+  const engine = resolveTimingEngine(engineLib);
+  const coords = resolveCoords(coordsOrLatLng, { throwOnInvalid: true });
+  return engine.buildParameters(coords, normalizeCalcSettings(settings));
+}
+
+function computePrayerTimes(coordsOrLatLng, date, settings, options = {}) {
+  const engine = resolveTimingEngine(options.engine || options.astroEngine);
+  const coords = resolveCoords(coordsOrLatLng, { throwOnInvalid: true });
+  const params = options.params || buildCalcParameters(coords, settings, engine);
+  const timeZone = options.timeZone || settings?.timeZone || "";
+  const schedule = engine.computeDaySchedule(coords, date, params, timeZone ? { timeZone } : undefined);
+  return { ...schedule, prevSunnah: schedule.ongoingNight };
+}
+
+function getPrayerPeriodBucket(now, baseTimes, options = {}) {
+  const { pt, sunnah } = baseTimes;
+  const ongoingSunnah = options.ongoingSunnah || baseTimes.ongoingSunnah || baseTimes.ongoingNight || baseTimes.prevSunnah || null;
+  const prevSunset = options.prevSunset || baseTimes.prevSunset || null;
+  if (TzDate.isValidDateObj(prevSunset) && now < prevSunset) {
+    return now >= prevSunset.getTime() - 900000 ? 4.5 : 4;
+  }
+  const asrStart = options.showAsrFadila ? pt.asr : pt.dhuhr;
+  const ishaStart = options.showIshaOpt ? pt.isha : pt.maghrib;
+  const ghuroobStartMs = TzDate.isValidDateObj(pt.sunset) ? pt.sunset.getTime() - 900000 : NaN;
+
+  if (now < pt.fajr) {
+    if (ongoingSunnah) {
+      if (TzDate.isValidDateObj(ongoingSunnah.lastThirdOfTheNight) && now >= ongoingSunnah.lastThirdOfTheNight) return -1;
+      if (TzDate.isValidDateObj(ongoingSunnah.middleOfTheNight) && now >= ongoingSunnah.middleOfTheNight) return -2;
+    }
+    return 0;
+  }
+  if (now < pt.sunrise) return 1;
+  if (now < pt.dhuhr) return 2;
+  if (now < asrStart) return 3;
+  if (TzDate.isValidDateObj(pt.asr) && now < pt.asr) return 3.5;
+  if (Number.isFinite(ghuroobStartMs) && now < ghuroobStartMs) return 4;
+  if (now < pt.sunset) return 4.5;
+  if (now < pt.maghrib) return 5;
+  if (now < ishaStart) return 6;
+  if (TzDate.isValidDateObj(pt.isha) && now < pt.isha) return 6.5;
+  if (now < sunnah.middleOfTheNight) return 7;
+  if (sunnah.lastThirdOfTheNight && now < sunnah.lastThirdOfTheNight) return 8;
+  return 9;
+}
+
+Object.assign(coreHooks, {
+  getSunsetBoundaries,
+  getNextSunsetBoundary,
+  invalidateSunsetBoundaryCache
+});
+
 const AstroEngine = {
   HighLatitudeRule,
   Madhab,
@@ -620,6 +768,8 @@ const AstroEngine = {
   CALC_METHOD_IDS,
   HIGH_LATITUDE_RULE_IDS,
   ASR_MADHAB_IDS,
+  DEFAULT_TIMING_SETTINGS: DEFAULT_CALC_SETTINGS,
+  shiftCalendarDate: TzDate.shiftCalendarDate,
   unwindAngle,
   julianDay,
   solarCoordinates,
@@ -627,11 +777,27 @@ const AstroEngine = {
   solveAltitudeUtcHours,
   solveAsrUtcHours,
   buildParameters,
+  buildCalcParameters,
   computeNightBoundaries,
   computeDaySchedule,
   computeMonthSchedules,
+  computePrayerTimes,
+  getPrayerPeriodBucket,
+  getSunsetBoundaries,
+  getNextSunsetBoundary,
+  invalidateSunsetBoundaryCache,
   computeBearing,
   computeQibla
+};
+
+export {
+  computeNightBoundaries,
+  buildCalcParameters,
+  computePrayerTimes,
+  getPrayerPeriodBucket,
+  getSunsetBoundaries,
+  getNextSunsetBoundary,
+  invalidateSunsetBoundaryCache
 };
 
 export default AstroEngine;

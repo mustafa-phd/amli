@@ -2,7 +2,7 @@ import { runCli, readJson, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv, withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification, createMockStorage } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
-import PrayerTiming from "../../assets/js/prayer-timing.js";
+import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   state,

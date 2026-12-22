@@ -1,8 +1,6 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
-import TzDate from "./tz-date.js";
-import AstroEngine from "./astro-engine.js";
-import { getSunsetBoundaries, invalidateSunsetBoundaryCache, pickValidSunset } from "./sunset-boundary.js";
-import PrayerTiming from "./prayer-timing.js";
+import TzDate, { pickValidSunset } from "./tz-date.js";
+import AstroEngine, { getSunsetBoundaries, invalidateSunsetBoundaryCache } from "./astro-engine.js";
 import WorshipSchedule from "./worship-schedule.js";
 import { coreHooks, state, isValidCoords, DOW_NAMES, ALERT_CATCHUP_MS } from "./state.js";
 import {
@@ -85,16 +83,16 @@ function isWeeklyPracticeItem(it, schedMap) {
 
 function shiftCalendarDateLocal(date, deltaDays, tzOverride) {
   const tz = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
-  return PrayerTiming.shiftCalendarDate(date, deltaDays, tz);
+  return AstroEngine.shiftCalendarDate(date, deltaDays, tz);
 }
 
 function buildCalcParameters(coords, settings) {
   const s = normalizeCalcSettings(settings);
-  return PrayerTiming.buildCalcParameters(coords, s, AstroEngine);
+  return AstroEngine.buildCalcParameters(coords, s, AstroEngine);
 }
 
 function computeAstronomicalNight(nightStart, nightEnd) {
-  return PrayerTiming.computeNightBoundaries(nightStart, nightEnd);
+  return AstroEngine.computeNightBoundaries(nightStart, nightEnd);
 }
 
 function getBaseTimes(now, settingsOverride, tzOverride) {
@@ -114,7 +112,7 @@ function getBaseTimes(now, settingsOverride, tzOverride) {
     };
   }
   const params = buildCalcParameters(coords, activeSettings);
-  return PrayerTiming.computePrayerTimes(coords, now, activeSettings, {
+  return AstroEngine.computePrayerTimes(coords, now, activeSettings, {
     engine: AstroEngine,
     params,
     timeZone
@@ -233,7 +231,7 @@ function getCachedBaseTimes(now) {
 }
 
 function getPrayerPeriodBucket(now, baseTimes, ongoingSunnah = null) {
-  return PrayerTiming.getPrayerPeriodBucket(now, baseTimes, {
+  return AstroEngine.getPrayerPeriodBucket(now, baseTimes, {
     showAsrFadila: state.showAsrFadila,
     showIshaOpt: state.showIshaOpt,
     ongoingSunnah: ongoingSunnah || (baseTimes && (baseTimes.ongoingNight || baseTimes.prevSunnah)) || null

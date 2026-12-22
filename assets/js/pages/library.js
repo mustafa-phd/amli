@@ -13,7 +13,7 @@ import {
   formatArCount,
   normalizeUiDigits
 } from "../state.js";
-import "../sunset-boundary.js";
+import "../astro-engine.js";
 import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal } from "../shared-shell.js";
 import {
   bootPage,
@@ -87,11 +87,6 @@ function setLibrarySearchQuery(query) {
   if (clearBtn) {
     clearBtn.hidden = !librarySearchQuery.trim();
   }
-}
-
-function getSearchTokens(rawQuery) {
-  const norm = normArSearch(typeof rawQuery === "string" ? rawQuery : "");
-  return norm ? norm.split(" ").filter(Boolean) : [];
 }
 
 function getCollectionItemIdSet(col) {

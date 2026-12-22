@@ -24,7 +24,7 @@ import {
   setHijriOffset,
   saveWorshipHistory
 } from "../../assets/js/core-app.js";
-import PrayerTiming from "../../assets/js/prayer-timing.js";
+import PrayerTiming from "../../assets/js/astro-engine.js";
 import { isWorshipCacheValid, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   isTrackerPrayerTimesFresh,
@@ -52,7 +52,7 @@ import {
   importQadaLedgerJson,
   validateQadaCategoryMapStrict,
   validateQadaLedgerImport
-} from "../../assets/js/tracker-tasbih.js";
+} from "../../assets/js/pages/tracker.js";
 
 function createMockTrackerDom() {
   return createMockDocument({

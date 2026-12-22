@@ -4,7 +4,7 @@ import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv, createMockStorage, runInVmSandbox } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/tz-date.js";
-import PrayerTiming from "../../assets/js/prayer-timing.js";
+import PrayerTiming from "../../assets/js/astro-engine.js";
 import { state, coreHooks } from "../../assets/js/state.js";
 import { preserveFocusAcrossRender } from "../../assets/js/shared-shell.js";
 import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS } from "../../assets/js/core-app.js";

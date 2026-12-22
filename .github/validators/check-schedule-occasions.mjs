@@ -11,7 +11,7 @@ import { VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoB
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv, withWorshipEnv, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
-import PrayerTiming from "../../assets/js/prayer-timing.js";
+const PrayerTiming = AstroEngine;
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 import {
@@ -27,10 +27,10 @@ import {
   getWorshipDayFastingStatus,
   setWorshipDayFastingStatus
 } from "../../assets/js/worship-history.js";
-import { renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
+import { renderTrackerChecklist } from "../../assets/js/pages/tracker.js";
 import { getCanonicalShelf } from "../../assets/js/search-helpers.js";
 import { getWorshipCacheKey, buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
-import { CORE_STATION_GUIDES } from "../../assets/js/worship-station-guides.js";
+import { CORE_STATION_GUIDES } from "../../assets/js/pages/times-interactions.js";
 import {
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
