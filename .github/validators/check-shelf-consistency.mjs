@@ -9,7 +9,9 @@ import {
   matchesArWord,
   matchesItemSearchQuery,
   normArSearch,
-  titleMatchRankExpanded
+  sortSearchMatches,
+  titleMatchRankExpanded,
+  titleMatchTierExpanded
 } from "../../assets/js/search-helpers.js";
 import { filterLibraryItems } from "../../assets/js/pages/library.js";
 import {
@@ -416,14 +418,14 @@ export function validateShelfConsistency(datasets) {
   // 6. Boilerplate `about` prefix bleed guard (التسبيح, القرآن / السور والآيات)
   const tasbihTaggedIds = discoverable.filter(it => it.tags.includes("التسبيح")).map(it => it.id);
   assert(
-    tasbihTaggedIds.length === 14,
-    `Expected exactly 14 genuine التسبيح entries after stripping about prefixes, got ${tasbihTaggedIds.length}`
+    tasbihTaggedIds.length === 10,
+    `Expected exactly 10 genuine التسبيح entries after tightening bare ذكر rules, got ${tasbihTaggedIds.length}`
   );
-  for (const nonTasbihId of [72, 132, 176, 428, 505]) {
+  for (const nonTasbihId of [72, 132, 176, 226, 234, 247, 371, 428, 505]) {
     const e = fullById.get(nonTasbihId);
-    assert(Boolean(e) && !e.tags.includes("التسبيح"), `ID ${nonTasbihId} must not inherit boilerplate "التسبيح" tag`);
+    assert(Boolean(e) && !e.tags.includes("التسبيح"), `ID ${nonTasbihId} must not inherit false "التسبيح" tag`);
   }
-  for (const trueTasbihId of [145, 147, 184, 188, 413, 479]) {
+  for (const trueTasbihId of [62, 145, 147, 184, 188, 413, 479, 492]) {
     const e = fullById.get(trueTasbihId);
     assert(Boolean(e) && e.tags.includes("التسبيح"), `ID ${trueTasbihId} must retain genuine "التسبيح" tag`);
   }
@@ -497,6 +499,8 @@ export function validateShelfConsistency(datasets) {
   assert(Boolean(e692) && e692.tags.includes("الهم والغم") && e692.tags.includes("الفرج"), `ID 692 (للفرج) must carry "الهم والغم" and "الفرج"`);
 
   // 10. Ma'sum attribution & non-Ma'sum exclusion guards
+  const e70 = fullById.get(70);
+  assert(Boolean(e70) && e70.tags.includes("النبي محمد"), `ID 70 (خبر جبرئيل للنبي صلى الله عليه وآله) must carry "النبي محمد"`);
   const e221 = fullById.get(221);
   assert(Boolean(e221) && e221.tags.includes("النبي محمد"), `ID 221 (في مدح النبي) must carry "النبي محمد"`);
   const e237 = fullById.get(237);
@@ -542,7 +546,10 @@ export function validateShelfConsistency(datasets) {
     ["الكاظمية", 271],
     ["مشهد", 286],
     ["قم", 329],
-    ["فاطمة المعصومة", 329]
+    ["فاطمة المعصومة", 329],
+    ["سامراء", 291],
+    ["البقيع", 220],
+    ["المدينة المنورة", 217]
   ];
   for (const [shrineTag, sampleId] of shrineCityTagChecks) {
     const sample = fullById.get(sampleId);
@@ -556,6 +563,20 @@ export function validateShelfConsistency(datasets) {
     assert(
       nonZiyarahLeaks.length === 0,
       `Shrine-city tag ${JSON.stringify(shrineTag)} must stay scoped to الزيارات, found on ${JSON.stringify(nonZiyarahLeaks)}`
+    );
+  }
+  for (const nonMedinaId of [236, 311]) {
+    const e = fullById.get(nonMedinaId);
+    assert(
+      Boolean(e) && !e.tags.includes("المدينة المنورة"),
+      `ID ${nonMedinaId} must not carry "المدينة المنورة" tag (got ${JSON.stringify(e?.tags)})`
+    );
+  }
+  for (const [multiImamId, reqTag] of [[46, "البقيع"], [46, "المدينة المنورة"], [47, "سامراء"]]) {
+    const e = fullById.get(multiImamId);
+    assert(
+      Boolean(e) && e.tags.includes(reqTag) && e.tags.length <= MAX_TAGS,
+      `ID ${multiImamId} must include ${JSON.stringify(reqTag)} within MAX_TAGS=${MAX_TAGS} (got ${JSON.stringify(e?.tags)})`
     );
   }
 
@@ -738,7 +759,7 @@ export function validateShelfConsistency(datasets) {
     ["نافلة", "النافلة", 1],
     ["دعاء", "الدعاء", 317],
     ["زيارة", "الزيارة", 109],
-    ["صلاة", "الصلاة", 136]
+    ["صلاة", "الصلاة", 131]
   ];
   for (const [indef, def, expectedCount] of definiteParityCases) {
     const indefIds = runSearchIds(indef);
@@ -879,7 +900,7 @@ export function validateShelfConsistency(datasets) {
 
   // Single-topic / shrine chapter queries retain full recall
   const shrineRecallChecks = [
-    ["سامراء", 7],
+    ["سامراء", 11],
     ["بغداد", 3],
     ["الكاظمين", 9]
   ];
@@ -1072,6 +1093,92 @@ export function validateShelfConsistency(datasets) {
       rank === 2,
       `Title ranking for query ${JSON.stringify(rankQuery)} on #${targetId} (${targetItem?.title}) expected rank 2, got ${rank}`
     );
+  }
+
+  // 5-tier shared ranking & additive synonym expansion regression guards
+  const runSortedSearchIds = (q) => {
+    const querySpec = buildExpandedQueryGroups(q);
+    const matched = [];
+    for (const it of discIndex) {
+      const sf = computeItemSearchFields(it);
+      if (sf && matchesItemSearchQuery(sf, querySpec)) matched.push(it);
+    }
+    return sortSearchMatches(matched, querySpec, it => computeItemSearchFields(it)._sTitle).map(it => it.id);
+  };
+
+  // All 685/685 discoverable entries must rank #1 for their own exact title
+  for (const it of discIndex) {
+    const sortedIds = runSortedSearchIds(it.title);
+    assert(
+      sortedIds.length > 0 && sortedIds[0] === it.id,
+      `Exact-title self-search for #${it.id} (${it.title}) must rank #${it.id} first, got ${JSON.stringify(sortedIds.slice(0, 3))}`
+    );
+    const sf = computeItemSearchFields(it);
+    const tier = titleMatchTierExpanded(sf._sTitle, buildExpandedQueryGroups(it.title));
+    assert(tier === 4, `Exact-title tier for #${it.id} must be 4, got ${tier}`);
+  }
+
+  // Additive literal preservation: والدة صاحب الزمان (#294) & امتحان الشيعة (#695)
+  assert(runSortedSearchIds("والدة صاحب الزمان").includes(294), `Query "والدة صاحب الزمان" must include #294`);
+  assert(runSortedSearchIds("امتحان الشيعة").includes(695), `Query "امتحان الشيعة" must include #695`);
+
+  // Surah singular/plural & Ikhlas/Tawhid recall
+  const surahChecks = [
+    ["سورة الفلق", [668]],
+    ["سورة الناس", [668]],
+    ["سورة التكاثر", [668]],
+    ["سورة الكافرون", [401, 665]],
+    ["سورة النصر", [401]],
+    ["سورة الحمد", [668]]
+  ];
+  for (const [surahQ, reqIds] of surahChecks) {
+    const ids = runSortedSearchIds(surahQ);
+    for (const reqId of reqIds) {
+      assert(ids.includes(reqId), `Surah query ${JSON.stringify(surahQ)} must include #${reqId}, got ${JSON.stringify(ids)}`);
+    }
+  }
+  const ikhlasIds = runSortedSearchIds("سورة الإخلاص");
+  assert(ikhlasIds.length === 8, `Query "سورة الإخلاص" expected 8 Ikhlas/Tawhid entries, got ${ikhlasIds.length} (${JSON.stringify(ikhlasIds)})`);
+
+  // وجع -> ألم / الآلام symptom recall
+  for (const painQ of ["وجع الأسنان", "وجع الظهر", "وجع البطن", "وجع العين", "وجع الرأس", "وجع"]) {
+    const ids = runSortedSearchIds(painQ);
+    assert(ids.length > 0, `Pain query ${JSON.stringify(painQ)} must return non-empty results`);
+  }
+
+  // Devotional aliases & Imam al-Rida / Imam al-Kazim disambiguation
+  assert(runSortedSearchIds("سيد الشهداء").includes(249), `Query "سيد الشهداء" must include Imam Husayn entries`);
+  assert(
+    JSON.stringify(runSortedSearchIds("سلمان الفارسي")) === JSON.stringify([283, 284]),
+    `Query "سلمان الفارسي" expected [283, 284], got ${JSON.stringify(runSortedSearchIds("سلمان الفارسي"))}`
+  );
+  assert(runSortedSearchIds("نافلة الليل").length >= 8, `Query "نافلة الليل" must return night-prayer entries`);
+  assert(
+    JSON.stringify(runSortedSearchIds("المناجاة الخمس عشر")) === JSON.stringify([77]),
+    `Query "المناجاة الخمس عشر" expected [77], got ${JSON.stringify(runSortedSearchIds("المناجاة الخمس عشر"))}`
+  );
+  const aliBinMusaIds = runSortedSearchIds("علي بن موسى");
+  assert(aliBinMusaIds.includes(322) && aliBinMusaIds.includes(286), `Query "علي بن موسى" must include Imam al-Rida entries (#322, #286)`);
+  assert(!aliBinMusaIds.includes(273) && !aliBinMusaIds.includes(321), `Query "علي بن موسى" must exclude Imam al-Kazim bleed (#273, #321)`);
+  assert(
+    (indexById.get(aliBinMusaIds[0])?.tags || []).includes("الإمام الرضا"),
+    `Query "علي بن موسى" must rank an Imam al-Rida entry first, got #${aliBinMusaIds[0]}`
+  );
+  const musaBinJafarIds = runSortedSearchIds("موسى بن جعفر");
+  assert(
+    musaBinJafarIds.length === 17,
+    `Query "موسى بن جعفر" expected 17 Imam al-Kazim entries, got ${musaBinJafarIds.length}`
+  );
+
+  // Morning-prayer composite-header bleed removal: صلاة الصبح matches صلاة الفجر (8 focused entries)
+  const subhIds = runSortedSearchIds("صلاة الصبح");
+  const fajrIds = runSortedSearchIds("صلاة الفجر");
+  assert(
+    subhIds.length === 8 && JSON.stringify(subhIds) === JSON.stringify(fajrIds),
+    `Query "صلاة الصبح" expected same 8 entries as "صلاة الفجر" (${JSON.stringify(fajrIds)}), got ${JSON.stringify(subhIds)}`
+  );
+  for (const bleedId of [427, 428, 429, 432, 433, 435, 436, 437, 438]) {
+    assert(!subhIds.includes(bleedId), `Query "صلاة الصبح" must exclude composite-header bleed #${bleedId}`);
   }
 
   // Verify calendar (_sCore/_sGlobal) and library (filterLibraryItems) search parity across synonym keys, non-expanded queries & composite-type tokens

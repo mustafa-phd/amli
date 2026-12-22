@@ -39,7 +39,7 @@ import {
   computeItemSearchFields,
   precomputeSearchFields,
   matchesAllTokens,
-  titleMatchRank,
+  sortSearchMatches,
   isDiscoverableEntry,
   getSearchQuerySpec
 } from "../search-helpers.js";
@@ -534,9 +534,6 @@ function evaluateGlobalSearchState(
   const hasTypeFilter = typeF !== "all";
   const hasCatFilter = catF !== "all" && catF !== "الكل";
 
-  const rank2 = [];
-  const rank1 = [];
-  const rank0 = [];
   const plainMatches = [];
 
   const actCounts = new Map();
@@ -576,22 +573,16 @@ function evaluateGlobalSearchState(
     }
 
     if (inActFacet && inCatFacet) {
-      if (querySpec) {
-        const sf = computeItemSearchFields(it);
-        const titleNorm = sf ? sf._sTitle : normArSearch(it.title);
-        const rank = typeof SearchHelpers.titleMatchRankExpanded === "function"
-          ? SearchHelpers.titleMatchRankExpanded(titleNorm, querySpec)
-          : titleMatchRank(titleNorm, querySpec.tokens);
-        if (rank === 2) rank2.push(it);
-        else if (rank === 1) rank1.push(it);
-        else rank0.push(it);
-      } else {
-        plainMatches.push(it);
-      }
+      plainMatches.push(it);
     }
   }
 
-  const matches = querySpec ? rank2.concat(rank1, rank0) : plainMatches;
+  const matches = querySpec
+    ? sortSearchMatches(plainMatches, querySpec, it => {
+        const sf = computeItemSearchFields(it);
+        return sf ? sf._sTitle : normArSearch(it.title);
+      })
+    : plainMatches;
   const actTypeEntries = [
     { label: "الكل", value: "all", count: actTotal },
     ...actBaseOrder.map(type => ({

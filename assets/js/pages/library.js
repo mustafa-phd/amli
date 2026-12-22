@@ -35,7 +35,7 @@ import {
   normArSearch,
   getItemSearchFields,
   matchesAllTokens,
-  titleMatchRank,
+  sortSearchMatches,
   getCanonicalShelf,
   isDiscoverableEntry,
   getSearchQuerySpec
@@ -132,14 +132,6 @@ function matchesLibraryQuery(fieldsOrText, querySpec) {
   return typeof SearchHelpers.matchesExpandedQuery === "function"
     ? SearchHelpers.matchesExpandedQuery(text, querySpec)
     : matchesAllTokens(text, querySpec.tokens);
-}
-
-function rankLibraryTitle(titleNorm, querySpec) {
-  if (!querySpec) return 0;
-  if (typeof SearchHelpers.titleMatchRankExpanded === "function") {
-    return SearchHelpers.titleMatchRankExpanded(titleNorm, querySpec);
-  }
-  return titleMatchRank(titleNorm, querySpec.tokens);
 }
 
 function filterLibraryItems(items, rawQuery) {
@@ -430,13 +422,12 @@ function renderCollectionDeedPickerList({ announce = false } = {}) {
   const querySpec = getSearchQuerySpec(activePickerState.query);
   let filtered = catalog;
   if (querySpec) {
-    const buckets = [[], [], []];
+    const matched = [];
     for (let i = 0; i < catalog.length; i++) {
       const it = catalog[i];
-      const sf = getLibrarySearchFields(it);
-      if (matchesLibraryQuery(sf, querySpec)) buckets[rankLibraryTitle(sf.titleNorm, querySpec)].push(it);
+      if (matchesLibraryQuery(getLibrarySearchFields(it), querySpec)) matched.push(it);
     }
-    filtered = [...buckets[2], ...buckets[1], ...buckets[0]];
+    filtered = sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm);
   }
 
   listEl.innerHTML = "";
