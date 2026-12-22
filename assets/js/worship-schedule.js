@@ -7,7 +7,8 @@ import {
   getOrComputeItemNormField as STATE_GET_OR_COMPUTE_ITEM_NORM_FIELD,
   normalizeTimerFilters,
   OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS,
-  getFastingDayRuling as STATE_GET_FASTING_DAY_RULING
+  getFastingDayRuling as STATE_GET_FASTING_DAY_RULING,
+  normalizeUiDigits as STATE_NORMALIZE_UI_DIGITS
 } from "./state.js";
 
 const OBLIGATORY_PRAYER_IDS = typeof STATE_OBLIGATORY_PRAYER_IDS !== "undefined"
@@ -17,6 +18,13 @@ const OBLIGATORY_PRAYER_IDS = typeof STATE_OBLIGATORY_PRAYER_IDS !== "undefined"
 const getFastingDayRuling = typeof STATE_GET_FASTING_DAY_RULING === "function"
   ? STATE_GET_FASTING_DAY_RULING
   : () => "allowed";
+
+const normalizeUiDigits = typeof STATE_NORMALIZE_UI_DIGITS === "function"
+  ? STATE_NORMALIZE_UI_DIGITS
+  : text => (text == null ? "" : String(text).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => {
+    const code = ch.charCodeAt(0);
+    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
+  }));
 
 function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
@@ -974,6 +982,11 @@ const DAILY_UNTIMED_SECTIONS = Object.freeze([
   Object.freeze({ key: "purpose_specific", label: "أدعية لحاجات وأغراض محددة" }),
   Object.freeze({ key: "bedtime", label: "قبل النوم" })
 ]);
+const DAILY_UNTIMED_SECTION_LABELS = Object.freeze({
+  today: "اليوم",
+  purpose_specific: "أدعية لحاجات وأغراض محددة",
+  bedtime: "قبل النوم"
+});
 
 function getDailyUntimedSection(deed) {
   if (!deed || typeof deed !== "object") return "today";
@@ -981,6 +994,28 @@ function getDailyUntimedSection(deed) {
   const section = typeof raw.home_section === "string" ? raw.home_section.trim() : "";
   if (section === "bedtime" || section === "purpose_specific") return section;
   return "today";
+}
+
+function getDailyUntimedSectionLabel(deed) {
+  return DAILY_UNTIMED_SECTION_LABELS[getDailyUntimedSection(deed)] || "";
+}
+
+function getShelfDeedRecurrencePill(deed) {
+  if (!deed || typeof deed !== "object") return "";
+  return deed.isMonthly ? "شهري" : (deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي"));
+}
+
+function formatShelfDeedSearchMeta(deed) {
+  if (!deed || typeof deed !== "object") return "";
+  const parts = [];
+  if (deed.kind) parts.push(deed.kind);
+  const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
+  if (label) parts.push(normalizeUiDigits(label));
+  const pill = getShelfDeedRecurrencePill(deed);
+  if (pill) parts.push(pill);
+  const sectionLabel = getDailyUntimedSectionLabel(deed);
+  if (sectionLabel) parts.push(sectionLabel);
+  return parts.join(" ");
 }
 
 function getStationFilterCategory(st) {
@@ -1296,6 +1331,9 @@ const WorshipSchedule = {
   PRAYER_PHASES,
   DAILY_UNTIMED_SECTIONS,
   getDailyUntimedSection,
+  getDailyUntimedSectionLabel,
+  getShelfDeedRecurrencePill,
+  formatShelfDeedSearchMeta,
   mergeNawafilIntoPrayerSections,
   groupSectionStations,
   lookupDayBucketIds

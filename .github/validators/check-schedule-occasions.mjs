@@ -1355,8 +1355,10 @@ export async function validateFastingTaxonomy(datasets) {
       }
       const timesPageSrc = readText("assets/js/pages/times.js");
       assert(
-        /const pillStr\s*=\s*deed\.isMonthly\s*\?\s*"شهري"\s*:\s*\(\s*deed\.isOccasion\s*\?\s*"مناسبة اليوم"/.test(timesPageSrc),
-        "times.js pillStr must check deed.isMonthly ('شهري') before deed.isOccasion ('مناسبة اليوم')"
+        timesPageSrc.includes("const pillStr = WorshipSchedule.getShelfDeedRecurrencePill(deed);") &&
+        WorshipSchedule.getShelfDeedRecurrencePill({ isMonthly: true, isOccasion: true }) === "شهري" &&
+        WorshipSchedule.getShelfDeedRecurrencePill({ isMonthly: false, isOccasion: true }) === "مناسبة اليوم",
+        "times.js pillStr must delegate to WorshipSchedule.getShelfDeedRecurrencePill checking deed.isMonthly ('شهري') before deed.isOccasion ('مناسبة اليوم')"
       );
       state.hijri = { year: 1448, month: 4, day: 10 };
       worshipCache.key = "";

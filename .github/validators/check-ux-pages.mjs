@@ -8,6 +8,7 @@ import { runCli, readJson, readText, repoPath, createAssert } from "./lib/load-d
 import { createMockElement, createMockDocument, withMockEnv, createMockStorage, runInVmSandbox } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { state, coreHooks, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY } from "../../assets/js/state.js";
 import { appendNodesInFrames, createDeedFilterToolbarShell, preserveFocusAcrossRender } from "../../assets/js/shared-shell.js";
 import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS, precomputeSearchFields, handleCrossTabStorageEvent } from "../../assets/js/core-app.js";
@@ -1425,6 +1426,22 @@ export async function validateHomeDeedSearch(datasets) {
     !timesJs.includes("!hay.includes(shelfQuery)"),
     "Home drawer and daily shelf search must not fall back to literal contiguous .includes(query)"
   );
+  assert(
+    typeof WorshipSchedule.getDailyUntimedSectionLabel === "function" &&
+    typeof WorshipSchedule.getShelfDeedRecurrencePill === "function" &&
+    typeof WorshipSchedule.formatShelfDeedSearchMeta === "function",
+    "WorshipSchedule must export getDailyUntimedSectionLabel, getShelfDeedRecurrencePill, and formatShelfDeedSearchMeta"
+  );
+  assert(
+    timesJs.includes("WorshipSchedule.formatShelfDeedSearchMeta(deed)") &&
+    timesJs.includes("WorshipSchedule.getShelfDeedRecurrencePill(deed)") &&
+    !timesJs.includes('deed.isMonthly ? "شهري"'),
+    "times.js must delegate pre-lazy shelf search metadata and recurrence pills to WorshipSchedule helpers"
+  );
+  assert(
+    timesInteractionsJs.includes("WorshipSchedule.formatShelfDeedSearchMeta(deed)"),
+    "times-interactions.js getShelfDeedSearchHay() must delegate metadata formatting to WorshipSchedule.formatShelfDeedSearchMeta(deed)"
+  );
 
   // 2. Lazy-load fallback-to-upgrade path (must run BEFORE loadSearchHelpersModule() resolves)
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
@@ -1626,6 +1643,89 @@ export async function validateHomeDeedSearch(datasets) {
   // Empty / whitespace queries must return null and match all deeds
   assert(compileHomeDeedQuery("") === null && compileHomeDeedQuery("   ") === null, "Empty/whitespace queries must compile to null");
   assert(matchesHomeDeedQuery(ahdDeed, null, "drawer") === true && matchesHomeDeedQuery(ahdDeed, null, "shelf") === true, "Null compiled query must match all deeds");
+
+  // 3b. Unified Home shelf search metadata: Hijri months, bedtime, recurrence pills, subsection headings, and missing-rawItem safety
+  {
+    // Hijri month queries on untimed annual items via execution_window.label_ar
+    const hijriMonthNames = ["محرم", "صفر", "ربيع الأول", "ربيع الثاني", "جمادى الأولى", "جمادى الآخرة", "رجب", "شعبان", "رمضان", "شوال", "ذو القعدة", "ذو الحجة"];
+    const annualWithMonth = allDeeds.filter(d => {
+      const label = d.rawItem?.execution_window?.label_ar || "";
+      return label && hijriMonthNames.some(m => normArSearch(label).includes(normArSearch(m)));
+    });
+    assert(annualWithMonth.length > 0, "Fixture homeIndex must contain deeds with Hijri months in execution_window.label_ar");
+    let monthChecked = 0;
+    for (const monthName of hijriMonthNames) {
+      const normMonth = normArSearch(monthName);
+      const expectedForMonth = annualWithMonth.filter(d => normArSearch(d.rawItem.execution_window.label_ar).includes(normMonth));
+      if (!expectedForMonth.length) continue;
+      const compiledMonth = compileHomeDeedQuery(monthName);
+      for (const deed of expectedForMonth) {
+        monthChecked++;
+        assert(
+          matchesHomeDeedQuery(deed, compiledMonth, "shelf") === true,
+          `Shelf query ${JSON.stringify(monthName)} must match deed ${deed.id} (${deed.name}) via execution_window.label_ar (${deed.rawItem.execution_window.label_ar})`
+        );
+      }
+    }
+    assert(monthChecked >= 20, `Expected >= 20 Hijri-month shelf matches checked, got ${monthChecked}`);
+
+    // Bedtime queries ('نوم' and 'قبل النوم') must match all bedtime-section deeds
+    const bedtimeDeeds = allDeeds.filter(d => WorshipSchedule.getDailyUntimedSection(d) === "bedtime");
+    assert(bedtimeDeeds.length > 0, "Fixture homeIndex must contain bedtime untimed deeds");
+    for (const q of ["نوم", "قبل النوم"]) {
+      const compiledBed = compileHomeDeedQuery(q);
+      for (const deed of bedtimeDeeds) {
+        assert(
+          matchesHomeDeedQuery(deed, compiledBed, "shelf") === true,
+          `Bedtime shelf query ${JSON.stringify(q)} must match bedtime deed ${deed.id} (${deed.name})`
+        );
+      }
+    }
+
+    // Recurrence pills ('مناسبة اليوم', 'أسبوعي', 'شهري', 'يومي') & subsection headings
+    const recurrenceFixtures = [
+      { deed: { id: "s-occ", name: "عمل مناسبة", kind: "عمل", isOccasion: true, rawItem: { home_section: "today" } }, pill: "مناسبة اليوم", heading: "اليوم" },
+      { deed: { id: "s-wk", name: "عمل أسبوع", kind: "دعاء", isWeekly: true, rawItem: { home_section: "purpose_specific" } }, pill: "أسبوعي", heading: "أدعية لحاجات وأغراض محددة" },
+      { deed: { id: "s-mo", name: "عمل شهر", kind: "عمل", isMonthly: true, rawItem: { home_section: "today", execution_window: { label_ar: "ليلة ١٥ شعبان" } } }, pill: "شهري", heading: "اليوم" },
+      { deed: { id: "s-day", name: "ذكر خفيف", kind: "ذكر", rawItem: { home_section: "bedtime" } }, pill: "يومي", heading: "قبل النوم" }
+    ];
+    for (const fx of recurrenceFixtures) {
+      assert(
+        WorshipSchedule.getShelfDeedRecurrencePill(fx.deed) === fx.pill,
+        `getShelfDeedRecurrencePill(${fx.deed.id}) expected ${fx.pill}, got ${WorshipSchedule.getShelfDeedRecurrencePill(fx.deed)}`
+      );
+      assert(
+        WorshipSchedule.getDailyUntimedSectionLabel(fx.deed) === fx.heading,
+        `getDailyUntimedSectionLabel(${fx.deed.id}) expected ${fx.heading}, got ${WorshipSchedule.getDailyUntimedSectionLabel(fx.deed)}`
+      );
+      assert(
+        matchesHomeDeedQuery(fx.deed, compileHomeDeedQuery(fx.pill), "shelf") === true,
+        `Recurrence pill query ${JSON.stringify(fx.pill)} must match ${fx.deed.id}`
+      );
+      assert(
+        matchesHomeDeedQuery(fx.deed, compileHomeDeedQuery(fx.heading), "shelf") === true,
+        `Subsection heading query ${JSON.stringify(fx.heading)} must match ${fx.deed.id}`
+      );
+    }
+    // Arabic-Indic digit normalization in execution_window.label_ar ("١٥" -> "15")
+    assert(
+      matchesHomeDeedQuery(recurrenceFixtures[2].deed, compileHomeDeedQuery("15 شعبان"), "shelf") === true,
+      "Shelf search metadata must normalize Arabic-Indic digits in execution_window.label_ar"
+    );
+
+    // Defensive safety: deed without rawItem or execution_window must not throw and still index kind, pill, and section
+    const minimalDeed = { id: "s-min", name: "تسبيح", kind: "ذكر" };
+    const minimalMeta = WorshipSchedule.formatShelfDeedSearchMeta(minimalDeed);
+    assert(
+      minimalMeta.includes("ذكر") && minimalMeta.includes("يومي") && minimalMeta.includes("اليوم"),
+      `formatShelfDeedSearchMeta must handle deeds without rawItem (got ${JSON.stringify(minimalMeta)})`
+    );
+    assert(
+      WorshipSchedule.formatShelfDeedSearchMeta(null) === "" &&
+      WorshipSchedule.getShelfDeedRecurrencePill(null) === "",
+      "Shelf metadata helpers must safely return empty string for null deed"
+    );
+  }
 
   // 4. Grid containment, template cloning, synchronous shelf toolbar, and cancellable frame batching
   {
