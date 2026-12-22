@@ -204,6 +204,32 @@ function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = 
   return out;
 }
 
+function buildCarriedOverEveHijriOccasionAlerts(now, prefs, tz) {
+  if (!prefs || prefs.enabled === false || prefs.hijriOccasions !== true) return [];
+  if (!TzDate.isValidDateObj(now)) return [];
+  const prevDate = TzDate.shiftCalendarDate(now, -1, tz);
+  if (!TzDate.isValidDateObj(prevDate)) return [];
+  const basePrevDayHijri = computeAutoHijriDate(prevDate, 0, tz);
+  if (!basePrevDayHijri) return [];
+  const hijriOffset = getHijriOffset();
+  const prevDayHijri = hijriOffset ? addHijriDays(basePrevDayHijri, hijriOffset) : basePrevDayHijri;
+  const prevEveHijri = addHijriDays(prevDayHijri, 1);
+  const eveOcc = MAJOR_HIJRI_OCCASION_MAP.get(`${prevEveHijri.month}-${prevEveHijri.day}`);
+  if (!eveOcc || eveOcc.phase !== "eve") return [];
+  const expectedBaseKey = state.coords
+    ? `${TzDate.getCivilDateKey(now, tz)}|${tz}|${state.coords.lat},${state.coords.lng}|${getCalcSettingsKey(state.calcSettings)}`
+    : "";
+  const cachedPrevPt = (
+    expectedBaseKey &&
+    worshipCache.baseKey === expectedBaseKey &&
+    TzDate.isValidDateObj(worshipCache.prevBaseTimes?.pt?.maghrib)
+  ) ? worshipCache.prevBaseTimes.pt : null;
+  const nowMs = now.getTime();
+  return buildHijriOccasionAlertsForDate(prevDate, prefs, tz, cachedPrevPt).filter(
+    st => st && st.occasionPhase === "eve" && TzDate.isValidDateObj(st.time) && st.time.getTime() + ALERT_CATCHUP_MS >= nowMs
+  );
+}
+
 function getBaseAlertStationId(st) {
   if (!st || typeof st !== "object") return "";
   return (st.isPreAlert && st.baseStationId) || st.id || "";
@@ -241,6 +267,8 @@ const alertStationsCache = {
   key: null,
   stationsRef: null,
   specialsRef: null,
+  validFromMs: -Infinity,
+  validUntilMs: Infinity,
   result: []
 };
 
@@ -373,11 +401,16 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   const excusedSig = buildExcusedStateSignature(now);
   const specials = getAlertSpecialStations(now);
   if (!specials && (!Array.isArray(stations) || stations.length === 0)) return [];
-  const cacheKey = `${worshipCache.key || ""}|${worshipCache.revision || 0}|${getHijriOffset()}|${excusedSig}|${serializeAlertPrefsForCache(prefs)}`;
+  const tz = getActiveTimeZone();
+  const dayKey = TzDate.getCivilDateKey(now, tz);
+  const nowMs = TzDate.isValidDateObj(now) ? now.getTime() : NaN;
+  const cacheKey = `${dayKey}|${tz}|${worshipCache.key || ""}|${worshipCache.revision || 0}|${getHijriOffset()}|${excusedSig}|${serializeAlertPrefsForCache(prefs)}`;
   if (
     alertStationsCache.key === cacheKey &&
     alertStationsCache.stationsRef === stations &&
-    alertStationsCache.specialsRef === specials
+    alertStationsCache.specialsRef === specials &&
+    nowMs >= alertStationsCache.validFromMs &&
+    nowMs < alertStationsCache.validUntilMs
   ) {
     return alertStationsCache.result;
   }
@@ -385,8 +418,17 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   const result = collectAlertStationsFromList(stations, specials, prefs, {
     isStationExcused: st => isAlertStationExcusedMuted(st, now)
   });
+  let validUntilMs = Infinity;
   if (prefs.hijriOccasions === true) {
-    const occAlerts = buildHijriOccasionAlertsForDate(now, prefs, getActiveTimeZone());
+    const prevEveAlerts = buildCarriedOverEveHijriOccasionAlerts(now, prefs, tz);
+    if (prevEveAlerts.length) {
+      result.push(...prevEveAlerts);
+      for (const st of prevEveAlerts) {
+        const expiryMs = st.time.getTime() + ALERT_CATCHUP_MS + 1;
+        if (expiryMs < validUntilMs) validUntilMs = expiryMs;
+      }
+    }
+    const occAlerts = buildHijriOccasionAlertsForDate(now, prefs, tz);
     if (occAlerts.length) result.push(...occAlerts);
   }
   // عند تساوي الوقت تتقدم الصلوات المفروضة على بقية التنبيهات (مثل الإفطار عند المغرب)
@@ -394,6 +436,8 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   alertStationsCache.key = cacheKey;
   alertStationsCache.stationsRef = stations;
   alertStationsCache.specialsRef = specials;
+  alertStationsCache.validFromMs = Number.isFinite(nowMs) ? nowMs : Infinity;
+  alertStationsCache.validUntilMs = validUntilMs;
   alertStationsCache.result = result;
   return result;
 }
