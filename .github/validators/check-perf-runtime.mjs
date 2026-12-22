@@ -695,6 +695,7 @@ async function validateLocationHubPerf() {
 
   // 1. Static source & architecture contract checks
   const src = readText("assets/js/location-hub.js");
+  const overlaysCss = readText("assets/css/overlays.css");
   assert(
     !/btn\.innerHTML\s*=/.test(src),
     "assets/js/location-hub.js must build location list items with DOM nodes and textContent instead of btn.innerHTML"
@@ -706,6 +707,22 @@ async function validateLocationHubPerf() {
   assert(
     /function renderRemoteSearchResults[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?remoteList\.appendChild\(frag\)/.test(src),
     "renderRemoteSearchResults must batch items in a single DocumentFragment before appending to #locRemoteList"
+  );
+  assert(
+    !/function scheduleLocationSearchRender\b/.test(src) &&
+    !/function triggerRemoteLocationSearch\b/.test(src) &&
+    /const locationSearchController\s*=/.test(src),
+    "location-hub.js must unify local and remote modal search under locationSearchController instead of separate scheduleLocationSearchRender/triggerRemoteLocationSearch entry points"
+  );
+  assert(
+    /cityList\.addEventListener\("click"/.test(src) &&
+    !/function createCatalogCityRow\([^)]*\)\s*\{[\s\S]*?\n\}/.exec(src)?.[0]?.includes("btn.onclick"),
+    "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick"
+  );
+  assert(
+    /\.loc-search-results\{[^}]*contain:layout style/.test(overlaysCss) &&
+    /\.loc-list\{[^}]*contain:layout style/.test(overlaysCss),
+    "assets/css/overlays.css must declare contain:layout style on .loc-search-results and .loc-list"
   );
   assert(
     /typeof coreHooks\.isManifestFileStale === "function"/.test(src) &&
@@ -724,7 +741,7 @@ async function validateLocationHubPerf() {
   // 2. Runtime behavior checks
   await withMockEnv(
     {
-      globalKeys: ["document", "localStorage", "requestAnimationFrame", "cancelAnimationFrame", "fetch"],
+      globalKeys: ["document", "localStorage", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout", "fetch"],
       state: [
         "cities", "citiesLoaded", "citiesPromise",
         "location", "coords", "locationStatus", "locationDialogOpen",
@@ -738,6 +755,9 @@ async function validateLocationHubPerf() {
       const rafCallbacks = new Map();
       let nextRafId = 1;
       const canceledRafIds = [];
+      const timers = new Map();
+      let nextTimerId = 1;
+      const canceledTimerIds = [];
 
       globalThis.localStorage = ls;
       globalThis.document = doc;
@@ -750,10 +770,24 @@ async function validateLocationHubPerf() {
         canceledRafIds.push(id);
         rafCallbacks.delete(id);
       };
+      globalThis.setTimeout = (fn, ms = 0) => {
+        const id = nextTimerId++;
+        timers.set(id, { fn, ms });
+        return id;
+      };
+      globalThis.clearTimeout = id => {
+        if (timers.delete(id)) canceledTimerIds.push(id);
+      };
       const flushNextRaf = () => {
         const entries = Array.from(rafCallbacks.entries());
         rafCallbacks.clear();
         for (const [, cb] of entries) cb();
+      };
+      const flushTimersUpTo = maxMs => {
+        const due = Array.from(timers.entries()).filter(([, t]) => t.ms <= maxMs);
+        for (const [id] of due) timers.delete(id);
+        for (const [, t] of due) t.fn();
+        return due.length;
       };
 
       const origIsStale = coreHooks.isManifestFileStale;
@@ -781,20 +815,39 @@ async function validateLocationHubPerf() {
           "ensureCitiesLoaded() must load and index cities.json cleanly when manifest hooks are absent (settings.html)"
         );
 
-        // 2b. Memoized pre-indexed offline_fallback_cities.json + rAF coalesced search + DocumentFragment batching
+        // 2b. Memoized pre-indexed offline_fallback_cities.json + unified debounced rAF search + pooled row reuse
         state.cities = [];
         state.citiesLoaded = false;
         state.citiesPromise = null;
-        state.onlineGeocodingEnabled = false;
+        state.onlineGeocodingEnabled = true;
         state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
         state.coords = { lat: 32.0259, lng: 44.3462 };
         const fallbackCitiesFixture = readJson("data/offline_fallback_cities.json");
         let fallbackFetchCount = 0;
+        let lastRemoteSignal = null;
+        let remoteFetchCount = 0;
         // Fail cities.json while serving SW-cached offline_fallback_cities.json so fallback catalog stays active
-        globalThis.fetch = async url => {
-          if (String(url).includes("offline_fallback_cities.json")) {
+        globalThis.fetch = async (url, init) => {
+          const u = String(url);
+          if (u.includes("offline_fallback_cities.json")) {
             fallbackFetchCount += 1;
             return { ok: true, json: async () => fallbackCitiesFixture };
+          }
+          if (u.includes("nominatim.openstreetmap.org/search")) {
+            remoteFetchCount += 1;
+            lastRemoteSignal = init && init.signal ? init.signal : null;
+            return {
+              ok: true,
+              json: async () => ([
+                {
+                  place_id: "remote-1",
+                  lat: "33.3152",
+                  lon: "44.3661",
+                  display_name: "بغداد، العراق",
+                  address: { city: "بغداد", country: "العراق" }
+                }
+              ])
+            };
           }
           return { ok: false };
         };
@@ -819,9 +872,16 @@ async function validateLocationHubPerf() {
         const searchInput = dynamicEls.get("locSearchInput");
         const clearBtn = dynamicEls.get("locSearchClear");
         const cityList = dynamicEls.get("locCityList");
-        assert(Boolean(searchInput && clearBtn && cityList), "Location modal must render #locSearchInput, #locSearchClear, and #locCityList");
+        const remoteList = dynamicEls.get("locRemoteList");
+        const remoteLoading = dynamicEls.get("locRemoteLoading");
+        const offlineNotice = dynamicEls.get("locOfflineNotice");
+        const resultsSection = dynamicEls.get("locSearchResultsSection");
+        assert(
+          Boolean(searchInput && clearBtn && cityList && remoteList && remoteLoading && offlineNotice && resultsSection),
+          "Location modal must render #locSearchInput, #locSearchClear, #locCityList, #locRemoteList, #locRemoteLoading, #locOfflineNotice, and #locSearchResultsSection"
+        );
 
-        // Instrument cityList.appendChild to verify single DocumentFragment insert
+        // Instrument cityList.appendChild to verify single DocumentFragment insert & track innerHTML writes
         let listAppendCalls = 0;
         let lastAppendWasFragment = false;
         const origAppendChild = cityList.appendChild.bind(cityList);
@@ -830,64 +890,223 @@ async function validateLocationHubPerf() {
           lastAppendWasFragment = Boolean(child && (child.__isFragment || child.nodeType === 11));
           return origAppendChild(child);
         };
+        cityList.innerHTMLWrites = 0;
+        remoteList.innerHTMLWrites = 0;
 
-        // Rapid keystrokes coalesce into a single rAF render while clearBtn.hidden updates immediately
+        // Rapid keystrokes produce ZERO synchronous mutations to local/remote result DOM while clearBtn.hidden updates immediately
         searchInput.value = "ب";
         searchInput.oninput();
         assert(clearBtn.hidden === false, "clearBtn.hidden must update immediately on searchInput.oninput");
         searchInput.value = "بغ";
         searchInput.oninput();
+        assert(
+          listAppendCalls === 0 &&
+          cityList.innerHTMLWrites === 0 &&
+          remoteList.innerHTMLWrites === 0 &&
+          remoteLoading.hidden === true &&
+          remoteList.hidden === true &&
+          offlineNotice.hidden === true &&
+          resultsSection.hidden === true &&
+          rafCallbacks.size === 0,
+          `Rapid typing must produce 0 synchronous mutations to local/remote DOM and defer to debounce timers (appends=${listAppendCalls}, remoteLoading.hidden=${remoteLoading.hidden}, resultsSection.hidden=${resultsSection.hidden}, rafs=${rafCallbacks.size})`
+        );
+        const pendingLocalTimers = Array.from(timers.values()).filter(t => t.ms >= 60 && t.ms <= 80);
+        const pendingRemoteTimers = Array.from(timers.values()).filter(t => t.ms === 400);
+        assert(
+          pendingLocalTimers.length === 1 && pendingRemoteTimers.length === 1,
+          `Rapid typing must coalesce to 1 local debounce timer (60-80ms) and 1 remote debounce timer (400ms) (local=${pendingLocalTimers.length}, remote=${pendingRemoteTimers.length})`
+        );
+
+        // Fire local debounce -> schedules 1 rAF -> commits in 1 DocumentFragment
+        normCalls = 0;
+        flushTimersUpTo(100);
+        assert(
+          rafCallbacks.size === 1 && listAppendCalls === 0,
+          `Local debounce firing must schedule 1 rAF before DOM commit (rafs=${rafCallbacks.size}, appends=${listAppendCalls})`
+        );
+        flushNextRaf();
+        assert(
+          listAppendCalls === 1 && lastAppendWasFragment && cityList.innerHTMLWrites === 0,
+          `appendCatalogCityItems must insert all items in 1 DocumentFragment call with 0 innerHTML writes (calls=${listAppendCalls}, isFragment=${lastAppendWasFragment}, innerHTMLWrites=${cityList.innerHTMLWrites})`
+        );
+        assert(cityList.children.length >= 1, `Expected matching cities for 'بغ', got ${cityList.children.length}`);
+        const initialRowLi = cityList.children[0];
+        const initialRowBtn = initialRowLi && initialRowLi.children[0];
+        assert(
+          initialRowBtn && initialRowBtn.innerHTMLWrites === 0 && initialRowBtn.classList.contains("loc-item") && initialRowBtn.onclick === null,
+          "Location list buttons must be built with DOM nodes/textContent without btn.innerHTML or per-row btn.onclick"
+        );
+
+        // Broaden query to 'ال' to populate multiple rows, then refine 'بغ' -> 'بغد' to verify pooled row reuse & trimming
         searchInput.value = "ال";
         searchInput.oninput();
-        assert(
-          listAppendCalls === 0 && rafCallbacks.size === 1,
-          `Rapid typing must coalesce to 1 pending rAF with 0 synchronous list inserts (appends=${listAppendCalls}, rafs=${rafCallbacks.size})`
-        );
-
-        normCalls = 0;
+        flushTimersUpTo(100);
         flushNextRaf();
-        assert(
-          listAppendCalls === 1 && lastAppendWasFragment,
-          `appendCatalogCityItems must insert all items in 1 DocumentFragment call (calls=${listAppendCalls}, isFragment=${lastAppendWasFragment})`
-        );
-        assert(cityList.children.length > 1, `Expected multiple matching cities for 'ال', got ${cityList.children.length}`);
-        const firstLi = cityList.children[0];
-        const firstBtn = firstLi && firstLi.children[0];
-        assert(
-          firstBtn && firstBtn.innerHTMLWrites === 0 && firstBtn.classList.contains("loc-item"),
-          "Location list buttons must be built with DOM nodes/textContent without btn.innerHTML"
-        );
-        // Second search must reuse memoized indexed fallback cities (only 1 normArSearch for query, not 50+ per city)
-        const normCallsFirstSearch = normCalls;
-        searchInput.value = "بغداد";
+        const broadCount = cityList.children.length;
+        assert(broadCount > 2, `Expected >2 cities for 'ال', got ${broadCount}`);
+        const pooledLi0 = cityList.children[0];
+        const pooledBtn0 = pooledLi0.children[0];
+
+        const appendsBeforeRefine = listAppendCalls;
+        searchInput.value = "بغ";
         searchInput.oninput();
-        normCalls = 0;
+        flushTimersUpTo(100);
         flushNextRaf();
+        const countAfterBagh = cityList.children.length;
         assert(
-          normCalls <= 2,
-          `Second search on fallback catalog must reuse pre-indexed fields instead of re-normalizing all cities (first=${normCallsFirstSearch}, second=${normCalls})`
+          cityList.children[0] === pooledLi0 &&
+          cityList.children[0].children[0] === pooledBtn0 &&
+          listAppendCalls === appendsBeforeRefine &&
+          cityList.innerHTMLWrites === 0,
+          `Narrowing query from 'ال' to 'بغ' must reuse existing <li>/<button> nodes in place without wiping innerHTML (appends=${listAppendCalls - appendsBeforeRefine}, innerHTMLWrites=${cityList.innerHTMLWrites})`
         );
 
-        // Clear button cancels pending rAF
+        // Refine 'بغ' -> 'بغد' (same or fewer rows) reuses existing nodes and reuses pre-indexed catalog
+        normCalls = 0;
+        searchInput.value = "بغد";
+        searchInput.oninput();
+        flushTimersUpTo(100);
+        flushNextRaf();
+        assert(
+          cityList.children[0] === pooledLi0 &&
+          cityList.children[0].children[0] === pooledBtn0 &&
+          cityList.children.length <= countAfterBagh &&
+          cityList.innerHTMLWrites === 0,
+          "Refining query from 'بغ' to 'بغد' must reuse pooled <li> and <button class='loc-item'> nodes without innerHTML writes"
+        );
+        assert(
+          normCalls <= 3,
+          `Second search on fallback catalog must reuse pre-indexed fields instead of re-normalizing all cities (normCalls=${normCalls})`
+        );
+
+        // Remote search fires ONLY when 400ms timer elapses; repeated lookup uses in-memory geocode cache without JSON.parse
+        assert(
+          remoteFetchCount === 0 && remoteLoading.hidden === true,
+          "Remote fetch and #locRemoteLoading must remain deferred until NOMINATIM_DEBOUNCE_MS fires"
+        );
+        flushTimersUpTo(400);
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+        assert(
+          remoteFetchCount === 1 && remoteList.hidden === false && remoteList.children.length === 1 && remoteLoading.hidden === true,
+          `400ms timer must trigger remote search and render results (fetches=${remoteFetchCount}, hidden=${remoteList.hidden}, count=${remoteList.children.length})`
+        );
+
+        // Repeated cached remote query must NOT call JSON.parse on localStorage or hit fetch again
+        const origJsonParse = JSON.parse;
+        let geocodeParseCalls = 0;
+        JSON.parse = (...args) => {
+          geocodeParseCalls += 1;
+          return origJsonParse(...args);
+        };
+        try {
+          searchInput.value = "بغد ";
+          searchInput.oninput();
+          flushTimersUpTo(100);
+          flushNextRaf();
+          flushTimersUpTo(400);
+          for (let i = 0; i < 4; i++) await Promise.resolve();
+        } finally {
+          JSON.parse = origJsonParse;
+        }
+        assert(
+          remoteFetchCount === 1 && geocodeParseCalls === 0,
+          `Cached remote geocode lookup must hit in-memory cache with 0 JSON.parse calls and 0 extra fetches (fetches=${remoteFetchCount}, parses=${geocodeParseCalls})`
+        );
+
+        // Delegated click listener on #locCityList selects the clicked city
+        const clickedBtn = cityList.children[0].children[0];
+        const clickedCityId = clickedBtn.dataset.cityId;
+        assert(Boolean(clickedCityId), "Pooled city button must carry dataset.cityId");
+        cityList.dispatchEvent({ type: "click", target: clickedBtn });
+        assert(
+          state.location && state.location.source === "catalog",
+          "Delegated click listener on #locCityList must select the clicked catalog city"
+        );
+
+        // Re-open modal to test cancellation on clear and modal close (clear any toast snackbar timers first)
+        timers.clear();
+        openLocationModal(createMockElement("button"));
+        while (rafCallbacks.size) flushNextRaf();
+
+        // Clear button cancels pending local debounce timer + remote debounce timer
         searchInput.value = "النجف";
         searchInput.oninput();
-        assert(rafCallbacks.size === 1, "Expected pending search rAF before clear");
+        const prevCanceledTimers = canceledTimerIds.length;
         clearBtn.onclick();
         assert(
-          rafCallbacks.size === 0 && canceledRafIds.length > 0 && cityList.hidden === true,
+          timers.size === 0 &&
+          rafCallbacks.size === 0 &&
+          canceledTimerIds.length > prevCanceledTimers &&
+          cityList.hidden === true &&
+          resultsSection.hidden === true,
+          "#locSearchClear must cancel pending debounce timers and clear results immediately"
+        );
+
+        // Clear button also cancels pending rAF after local debounce fires
+        searchInput.value = "النجف";
+        searchInput.oninput();
+        flushTimersUpTo(100);
+        assert(rafCallbacks.size === 1, "Expected pending search rAF after local debounce");
+        const prevCanceledRafs = canceledRafIds.length;
+        clearBtn.onclick();
+        assert(
+          rafCallbacks.size === 0 && canceledRafIds.length > prevCanceledRafs && cityList.hidden === true,
           "#locSearchClear must cancel pending search rAF and clear results immediately"
         );
 
-        // Modal close (cancelPendingNominatimSearch) cancels pending rAF
+        // Empty-query oninput clears immediately without scheduling debounce timers
         searchInput.value = "كربلاء";
         searchInput.oninput();
-        const prevCanceled = canceledRafIds.length;
+        flushTimersUpTo(100);
+        flushNextRaf();
+        assert(cityList.hidden === false, "Expected visible city list before empty-query oninput");
+        searchInput.value = "";
+        searchInput.oninput();
+        assert(
+          clearBtn.hidden === true &&
+          cityList.hidden === true &&
+          resultsSection.hidden === true &&
+          timers.size === 0 &&
+          rafCallbacks.size === 0,
+          "Empty-query oninput must clear results immediately with 0 pending timers/rAFs"
+        );
+
+        // Modal close (cancelPendingNominatimSearch) cancels pending rAF and aborts in-flight remote request
+        lastRemoteSignal = null;
+        globalThis.fetch = async (url, init) => {
+          if (String(url).includes("nominatim.openstreetmap.org/search")) {
+            lastRemoteSignal = init && init.signal ? init.signal : null;
+            return new Promise((resolve, reject) => {
+              if (lastRemoteSignal) {
+                lastRemoteSignal.addEventListener("abort", () => {
+                  const err = new Error("Aborted");
+                  err.name = "AbortError";
+                  reject(err);
+                }, { once: true });
+              }
+            });
+          }
+          return { ok: false };
+        };
+        searchInput.value = "كربلاء المقدسة";
+        searchInput.oninput();
+        flushTimersUpTo(100);
+        // Trigger 400ms remote timer (starts fetch with AbortController) while rAF is still pending
+        flushTimersUpTo(400);
+        // Flush min-interval wait timer if scheduled
+        flushTimersUpTo(1000);
+        for (let i = 0; i < 6; i++) await Promise.resolve();
+        const prevCanceledBeforeClose = canceledRafIds.length;
         state.locationDialogOpen = false;
         byId.get("modalRoot").hidden = true;
         lazyHooks.cancelPendingNominatimSearch();
+        for (let i = 0; i < 4; i++) await Promise.resolve();
         assert(
-          rafCallbacks.size === 0 && canceledRafIds.length > prevCanceled,
-          "Modal close must cancel pending search rAF so stale results never render after close"
+          rafCallbacks.size === 0 &&
+          timers.size === 0 &&
+          canceledRafIds.length > prevCanceledBeforeClose &&
+          Boolean(lastRemoteSignal && lastRemoteSignal.aborted),
+          "Modal close must cancel pending search rAF/timers and abort in-flight remote AbortController"
         );
 
         // 2c. Calculation settings modal: single-fire deduplicated preview + reused DOM rows
