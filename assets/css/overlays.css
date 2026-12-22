@@ -76,8 +76,8 @@
 .loc-ip-status .ms{margin-top:1px;color:var(--c-primary)}
 .loc-sbar{margin:0}
 .loc-sec-label{font:700 0.6875rem/1.455 var(--f);color:var(--c-primary);margin-bottom:4px}
-.loc-search-results{display:flex;flex-direction:column;gap:8px}
-.loc-list{list-style:none;margin:0;padding:4px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto}
+.loc-search-results{display:flex;flex-direction:column;gap:8px;contain:layout style}
+.loc-list{list-style:none;margin:0;padding:4px;display:flex;flex-direction:column;gap:4px;max-height:220px;overflow-y:auto;contain:layout style}
 .loc-list>li{list-style:none;margin:0;padding:0}
 .loc-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:7px 10px;border-radius:12px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface);text-align:start;--sl:var(--c-on-surface)}
 .loc-item.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary);--sl:var(--c-on-secondary-container)}

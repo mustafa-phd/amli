@@ -219,6 +219,7 @@ function filterCities(cities, query) {
 
 const NOMINATIM_SEARCH_URL = "https://nominatim.openstreetmap.org/search";
 const NOMINATIM_REVERSE_URL = "https://nominatim.openstreetmap.org/reverse";
+const LOCAL_SEARCH_DEBOUNCE_MS = 70;
 const NOMINATIM_DEBOUNCE_MS = 400;
 const NOMINATIM_MIN_INTERVAL_MS = 1000;
 const NOMINATIM_TIMEOUT_MS = 5000;
@@ -227,17 +228,34 @@ const GEOCODE_CACHE_MAX_ENTRIES = 40;
 const GEOCODE_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 const nominatimRuntime = {
-  lastRequestAt: 0,
-  debounceTimer: null,
-  searchAbortController: null
+  lastRequestAt: 0
 };
 
+let geocodeCacheMem = null;
+let geocodeCacheStorageRef = null;
+let geocodeCacheRaw = null;
+
 function readGeocodeCache() {
-  return readLocalStorageJson(GEOCODE_CACHE_KEY, {}, { plainObject: true });
+  const ls = typeof localStorage !== "undefined" ? localStorage : null;
+  let raw = null;
+  if (ls) {
+    try { raw = ls.getItem(GEOCODE_CACHE_KEY); } catch { raw = null; }
+  }
+  if (geocodeCacheMem && geocodeCacheStorageRef === ls && raw === geocodeCacheRaw) {
+    return geocodeCacheMem;
+  }
+  geocodeCacheMem = readLocalStorageJson(GEOCODE_CACHE_KEY, {}, { plainObject: true });
+  geocodeCacheStorageRef = ls;
+  geocodeCacheRaw = raw;
+  return geocodeCacheMem;
 }
 
 function writeGeocodeCache(cacheObj) {
+  const ls = typeof localStorage !== "undefined" ? localStorage : null;
   writeLocalStorageJson(GEOCODE_CACHE_KEY, cacheObj);
+  geocodeCacheMem = cacheObj;
+  geocodeCacheStorageRef = ls;
+  try { geocodeCacheRaw = ls ? ls.getItem(GEOCODE_CACHE_KEY) : null; } catch { geocodeCacheRaw = null; }
 }
 
 function getCachedGeocode(key, now = Date.now()) {
@@ -435,44 +453,27 @@ async function reverseGeocodeNominatim(lat, lng) {
   }
 }
 
-let locationSearchRenderRafId = null;
-
-function cancelPendingLocationSearchRender() {
-  if (locationSearchRenderRafId != null) {
-    if (typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(locationSearchRenderRafId);
-    }
-    locationSearchRenderRafId = null;
-  }
+function setHiddenIfChanged(el, hidden) {
+  const next = Boolean(hidden);
+  if (el && el.hidden !== next) el.hidden = next;
 }
 
-function scheduleLocationSearchRender() {
-  if (typeof requestAnimationFrame !== "function") {
-    if (isLocationDialogOpen()) renderLocationDialogLists();
-    return;
-  }
-  if (locationSearchRenderRafId != null) return;
-  locationSearchRenderRafId = requestAnimationFrame(() => {
-    locationSearchRenderRafId = null;
-    if (!isLocationDialogOpen()) return;
-    renderLocationDialogLists();
-  });
+function setTextIfChanged(el, text) {
+  const next = String(text ?? "");
+  if (el && el.textContent !== next) el.textContent = next;
 }
 
-function cancelNominatimRequestsOnly() {
-  if (nominatimRuntime.debounceTimer) {
-    clearTimeout(nominatimRuntime.debounceTimer);
-    nominatimRuntime.debounceTimer = null;
-  }
-  if (nominatimRuntime.searchAbortController) {
-    nominatimRuntime.searchAbortController.abort();
-    nominatimRuntime.searchAbortController = null;
+function trimExcessChildren(container, keepCount = 0) {
+  if (!container) return;
+  while (container.children.length > keepCount) {
+    const last = container.lastElementChild;
+    if (!last) break;
+    last.remove();
   }
 }
 
 function cancelPendingNominatimSearch() {
-  cancelPendingLocationSearchRender();
-  cancelNominatimRequestsOnly();
+  locationSearchController.cancelAll();
 }
 
 async function loadCitiesCatalog(options = {}) {
@@ -511,7 +512,7 @@ function ensureCitiesLoaded(options = {}) {
     recordManifestFileHash("cities.json");
     migrateLegacyLocationIfNeeded();
     if (isLocationDialogOpen()) {
-      renderLocationDialogLists();
+      locationSearchController.renderImmediate();
     }
     state.citiesPromise = null;
     return state.cities;
@@ -599,7 +600,7 @@ function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErro
       const cityLabel = getLocationPillText(state.location);
       const statusMsg = `تعذر تحديد الموقع عبر GPS، فتم تحديد مدينتك التقريبية تلقائياً عبر IP (${cityLabel}). يمكنك اختيار مدينتك من القائمة أو إعادة محاولة GPS في أي وقت.`;
       if (fromDialog && isLocationDialogOpen()) {
-        renderLocationDialogLists();
+        locationSearchController.renderImmediate();
         if (denied) {
           showLocationDialogGpsError(gpsErrorMsg, { denied: true });
           showLocationDialogIpStatus(statusMsg, { preserveGpsError: true });
@@ -664,21 +665,67 @@ function buildCityRowItem({ active, cityText, countryText, endEl, dataset, onCli
   });
 }
 
+const catalogRowRefs = new WeakMap();
+const boundCityListEls = new WeakSet();
+
+function createCatalogCityRow(city, active) {
+  const li = document.createElement("li");
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "loc-item sl" + (active ? " active" : "");
+  btn.setAttribute("aria-pressed", String(Boolean(active)));
+  btn.dataset.cityId = String(city.id);
+
+  const mainEl = createEl("span", "loc-item-main");
+  const cityEl = createEl("span", "loc-item-city", city.cityAr);
+  const countryEl = createEl("span", "loc-item-country", city.countryAr || "");
+  mainEl.appendChild(cityEl);
+  mainEl.appendChild(countryEl);
+
+  const endEl = createEl("span", "loc-item-end");
+  let checkEl = null;
+  if (active) {
+    checkEl = createCheckIcon();
+    endEl.appendChild(checkEl);
+  }
+
+  btn.appendChild(mainEl);
+  btn.appendChild(endEl);
+  li.appendChild(btn);
+  catalogRowRefs.set(li, { btn, cityEl, countryEl, endEl, checkEl });
+  return li;
+}
+
+function updateCatalogCityRow(li, city, active) {
+  const refs = catalogRowRefs.get(li);
+  if (!refs) return false;
+  const isActive = Boolean(active);
+  const nextCityId = String(city.id);
+  if (refs.btn.dataset.cityId !== nextCityId) refs.btn.dataset.cityId = nextCityId;
+  const nextPressed = String(isActive);
+  if (refs.btn.getAttribute("aria-pressed") !== nextPressed) {
+    refs.btn.setAttribute("aria-pressed", nextPressed);
+  }
+  if (refs.btn.classList.contains("active") !== isActive) {
+    refs.btn.classList.toggle("active", isActive);
+  }
+  setTextIfChanged(refs.cityEl, city.cityAr);
+  setTextIfChanged(refs.countryEl, city.countryAr || "");
+  if (isActive) {
+    if (!refs.checkEl) refs.checkEl = createCheckIcon();
+    if (refs.checkEl.parentNode !== refs.endEl) refs.endEl.appendChild(refs.checkEl);
+  } else if (refs.checkEl && refs.checkEl.parentNode === refs.endEl) {
+    refs.checkEl.remove();
+  }
+  return true;
+}
+
 function appendCatalogCityItems(listWrap, cities) {
   const frag = document.createDocumentFragment();
-  cities.forEach(city => {
-    const active = isCitySelected(city);
-    const endEl = createEl("span", "loc-item-end");
-    if (active) endEl.appendChild(createCheckIcon());
-    frag.appendChild(buildCityRowItem({
-      active,
-      cityText: city.cityAr,
-      countryText: city.countryAr || "",
-      endEl,
-      dataset: { cityId: city.id },
-      onClick: () => selectCatalogCity(city)
-    }));
-  });
+  for (let i = 0; i < cities.length; i++) {
+    const city = cities[i];
+    frag.appendChild(createCatalogCityRow(city, isCitySelected(city)));
+  }
   listWrap.appendChild(frag);
 }
 
@@ -858,75 +905,13 @@ function getOfflineCitiesCatalog() {
     : getIndexedOfflineFallbackCities();
 }
 
-function renderLocationDialogLists() {
-  cancelPendingLocationSearchRender();
-  const resultsSection = $("#locSearchResultsSection");
-  const resultsLabel = $("#locSearchResultsLabel");
-  const listWrap = $("#locCityList");
-  const cityStatus = $("#locCityStatus");
-  const remoteList = $("#locRemoteList");
-  const remoteLoading = $("#locRemoteLoading");
-  const searchInput = $("#locSearchInput");
-  if (!listWrap) return;
-
-  const query = searchInput ? searchInput.value : "";
-  const qNorm = normArSearch(query);
-
-  if (!qNorm) {
-    if (resultsSection) resultsSection.hidden = true;
-    if (resultsLabel) resultsLabel.textContent = "";
-    listWrap.innerHTML = "";
-    listWrap.hidden = true;
-    if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
-    if (remoteLoading) remoteLoading.hidden = true;
-    if (cityStatus) { cityStatus.textContent = ""; cityStatus.hidden = true; }
-    return;
-  }
-
-  if (resultsSection) resultsSection.hidden = false;
-
-  const offline = isOfflineNow();
-  const onlineDisabled = state.onlineGeocodingEnabled === false;
-  if (resultsLabel) {
-    resultsLabel.textContent = offline
-      ? "نتائج البحث المحلي (بدون إنترنت)"
-      : (onlineDisabled ? "نتائج البحث المحلي" : "نتائج البحث");
-  }
-
-  const catalog = getOfflineCitiesCatalog();
-  if (!catalog.length) {
-    ensureIndexedOfflineFallbackCities().then(fallback => {
-      if (fallback.length && isLocationDialogOpen()) {
-        renderLocationDialogLists();
-      }
-    });
-  }
-  const matches = filterCities(catalog, query);
-  const shown = matches.slice(0, 60);
-  listWrap.innerHTML = "";
-
-  if (shown.length) {
-    if (cityStatus) cityStatus.hidden = true;
-    listWrap.hidden = false;
-    appendCatalogCityItems(listWrap, shown);
-    return;
-  }
-
-  listWrap.hidden = true;
-  if (cityStatus) {
-    if (offline) {
-      cityStatus.textContent = "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)";
-      cityStatus.hidden = false;
-    } else if (onlineDisabled) {
-      cityStatus.textContent = "لم يتم العثور على المدينة في القائمة المحلية (البحث عبر الإنترنت متوقف)";
-      cityStatus.hidden = false;
-    } else if (query.trim().length < 2) {
-      cityStatus.textContent = "لم يتم العثور على مدينة مطابقة. أضف المزيد من الأحرف للبحث أو افتح قسم «إدخال الإحداثيات يدوياً» أدناه.";
-      cityStatus.hidden = false;
-    } else {
-      cityStatus.hidden = true;
-    }
-  }
+function getActiveLocationSelectionKey() {
+  const loc = state.location;
+  if (!loc || loc.source === "gps") return "none";
+  const lat = Number(loc.lat);
+  const lng = Number(loc.lng);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return "none";
+  return `${lat.toFixed(4)},${lng.toFixed(4)}|${loc.source || ""}`;
 }
 
 function resolvePlaceTimeZone(place) {
@@ -954,20 +939,20 @@ function renderRemoteSearchResults(results) {
   const cityList = $("#locCityList");
   const cityStatus = $("#locCityStatus");
   if (!remoteList) return;
-  if (remoteLoading) remoteLoading.hidden = true;
-  remoteList.innerHTML = "";
+  setHiddenIfChanged(remoteLoading, true);
+  trimExcessChildren(remoteList, 0);
   const hasOfflineMatches = Boolean(cityList && !cityList.hidden && cityList.children.length > 0);
   if (!Array.isArray(results) || !results.length) {
-    remoteList.hidden = true;
+    setHiddenIfChanged(remoteList, true);
     if (!hasOfflineMatches && cityStatus) {
-      cityStatus.textContent = "لم يتم العثور على مدينة مطابقة. يمكنك فتح قسم «إدخال الإحداثيات يدوياً» أدناه لإدخال خط العرض وخط الطول مباشرة.";
-      cityStatus.hidden = false;
+      setTextIfChanged(cityStatus, "لم يتم العثور على مدينة مطابقة. يمكنك فتح قسم «إدخال الإحداثيات يدوياً» أدناه لإدخال خط العرض وخط الطول مباشرة.");
+      setHiddenIfChanged(cityStatus, false);
     }
-    if (resultsSection) resultsSection.hidden = false;
+    setHiddenIfChanged(resultsSection, false);
     return;
   }
-  if (cityStatus) cityStatus.hidden = true;
-  remoteList.hidden = false;
+  setHiddenIfChanged(cityStatus, true);
+  setHiddenIfChanged(remoteList, false);
 
   const frag = document.createDocumentFragment();
   results.forEach(place => {
@@ -989,86 +974,352 @@ function renderRemoteSearchResults(results) {
     }));
   });
   remoteList.appendChild(frag);
-  if (resultsSection) resultsSection.hidden = false;
+  setHiddenIfChanged(resultsSection, false);
 }
 
-function triggerRemoteLocationSearch(rawQuery) {
-  cancelNominatimRequestsOnly();
-  const resultsSection = $("#locSearchResultsSection");
-  const remoteList = $("#locRemoteList");
-  const remoteLoading = $("#locRemoteLoading");
-  const cityList = $("#locCityList");
-  const cityStatus = $("#locCityStatus");
-  const offlineNotice = $("#locOfflineNotice");
-  const trimmed = String(rawQuery || "").trim();
-  const qNorm = normArSearch(trimmed);
+const locationSearchController = (() => {
+  let localDebounceTimer = null;
+  let localRenderRafId = null;
+  let remoteDebounceTimer = null;
+  let remoteAbortController = null;
+  let lastLocalSignature = null;
+  let lastLocalListEl = null;
+  let lastRemoteQueryNorm = "";
+  const renderedLocalCitiesById = new Map();
 
-  const clearRemoteList = (hideLoading = true) => {
-    if (hideLoading && remoteLoading) remoteLoading.hidden = true;
-    if (remoteList) { remoteList.innerHTML = ""; remoteList.hidden = true; }
-  };
-
-  if (trimmed.length < 2 || !qNorm) {
-    clearRemoteList();
-    if (offlineNotice) offlineNotice.hidden = true;
-    return;
-  }
-
-  if (state.onlineGeocodingEnabled === false) {
-    clearRemoteList();
-    if (offlineNotice) {
-      offlineNotice.hidden = false;
-      const msgEl = $("#locOfflineNoticeText");
-      if (msgEl) msgEl.textContent = "البحث عبر الإنترنت متوقف لحماية الخصوصية. يتم البحث في القائمة المحلية مباشرة.";
+  function cancelLocal() {
+    if (localDebounceTimer !== null) {
+      clearTimeout(localDebounceTimer);
+      localDebounceTimer = null;
     }
-    return;
+    if (localRenderRafId !== null) {
+      if (typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(localRenderRafId);
+      }
+      localRenderRafId = null;
+    }
   }
 
-  const cached = getCachedGeocode(`fwd:${qNorm}`);
-  if (Array.isArray(cached)) {
-    if (offlineNotice) offlineNotice.hidden = true;
-    renderRemoteSearchResults(cached);
-    return;
+  function cancelRemote() {
+    if (remoteDebounceTimer !== null) {
+      clearTimeout(remoteDebounceTimer);
+      remoteDebounceTimer = null;
+    }
+    if (remoteAbortController) {
+      remoteAbortController.abort();
+      remoteAbortController = null;
+    }
   }
 
-  if (isOfflineNow()) {
-    clearRemoteList();
-    if (offlineNotice) offlineNotice.hidden = true;
-    return;
+  function cancelAll() {
+    cancelLocal();
+    cancelRemote();
   }
 
-  if (offlineNotice) offlineNotice.hidden = true;
-  if (resultsSection) resultsSection.hidden = false;
-  if (remoteLoading) remoteLoading.hidden = false;
-  clearRemoteList(false);
+  function resetSession() {
+    cancelAll();
+    lastLocalSignature = null;
+    lastLocalListEl = null;
+    lastRemoteQueryNorm = "";
+    renderedLocalCitiesById.clear();
+  }
 
-  nominatimRuntime.debounceTimer = setTimeout(async () => {
-    nominatimRuntime.debounceTimer = null;
+  function clearRemoteUi(hideLoading = true) {
+    const remoteList = $("#locRemoteList");
+    const remoteLoading = $("#locRemoteLoading");
+    if (hideLoading) setHiddenIfChanged(remoteLoading, true);
+    if (remoteList) {
+      trimExcessChildren(remoteList, 0);
+      setHiddenIfChanged(remoteList, true);
+    }
+  }
+
+  function commitEmptyState() {
+    const resultsSection = $("#locSearchResultsSection");
+    const resultsLabel = $("#locSearchResultsLabel");
+    const listWrap = $("#locCityList");
+    const cityStatus = $("#locCityStatus");
+    const offlineNotice = $("#locOfflineNotice");
+    setHiddenIfChanged(resultsSection, true);
+    setTextIfChanged(resultsLabel, "");
+    if (listWrap) {
+      trimExcessChildren(listWrap, 0);
+      setHiddenIfChanged(listWrap, true);
+    }
+    renderedLocalCitiesById.clear();
+    lastLocalSignature = "";
+    lastLocalListEl = listWrap || null;
+    lastRemoteQueryNorm = "";
+    clearRemoteUi(true);
+    setTextIfChanged(cityStatus, "");
+    setHiddenIfChanged(cityStatus, true);
+    setHiddenIfChanged(offlineNotice, true);
+  }
+
+  function syncLocalCityList(listWrap, shown) {
+    const selectionKey = getActiveLocationSelectionKey();
+    const idParts = new Array(shown.length);
+    for (let i = 0; i < shown.length; i++) idParts[i] = shown[i].id;
+    const nextSignature = `${selectionKey}|${idParts.join("\u001f")}`;
+    if (
+      lastLocalListEl === listWrap &&
+      lastLocalSignature === nextSignature &&
+      listWrap.children.length === shown.length
+    ) {
+      return;
+    }
+
+    renderedLocalCitiesById.clear();
+    for (let i = 0; i < shown.length; i++) {
+      renderedLocalCitiesById.set(String(shown[i].id), shown[i]);
+    }
+
+    const existingCount = listWrap.children.length;
+    const reusableCount = Math.min(existingCount, shown.length);
+    let canReusePrefix = true;
+    for (let i = 0; i < reusableCount; i++) {
+      const city = shown[i];
+      if (!updateCatalogCityRow(listWrap.children[i], city, isCitySelected(city))) {
+        canReusePrefix = false;
+        break;
+      }
+    }
+
+    if (!canReusePrefix) {
+      trimExcessChildren(listWrap, 0);
+      appendCatalogCityItems(listWrap, shown);
+    } else if (shown.length > existingCount) {
+      appendCatalogCityItems(listWrap, shown.slice(existingCount));
+    } else if (existingCount > shown.length) {
+      trimExcessChildren(listWrap, shown.length);
+    }
+
+    lastLocalSignature = nextSignature;
+    lastLocalListEl = listWrap;
+  }
+
+  function commitLocalSearch() {
+    const resultsSection = $("#locSearchResultsSection");
+    const resultsLabel = $("#locSearchResultsLabel");
+    const listWrap = $("#locCityList");
+    const cityStatus = $("#locCityStatus");
+    const offlineNotice = $("#locOfflineNotice");
+    const searchInput = $("#locSearchInput");
+    if (!listWrap) return;
+
+    const query = searchInput ? searchInput.value : "";
+    const trimmed = query.trim();
+    const qNorm = normArSearch(trimmed);
+
+    if (!qNorm) {
+      commitEmptyState();
+      return;
+    }
+
+    if (lastRemoteQueryNorm && lastRemoteQueryNorm !== qNorm) {
+      clearRemoteUi(true);
+      setHiddenIfChanged(offlineNotice, true);
+      lastRemoteQueryNorm = "";
+    } else if (trimmed.length < 2) {
+      clearRemoteUi(true);
+      setHiddenIfChanged(offlineNotice, true);
+    }
+
+    setHiddenIfChanged(resultsSection, false);
+
+    const offline = isOfflineNow();
+    const onlineDisabled = state.onlineGeocodingEnabled === false;
+    setTextIfChanged(
+      resultsLabel,
+      offline
+        ? "نتائج البحث المحلي (بدون إنترنت)"
+        : (onlineDisabled ? "نتائج البحث المحلي" : "نتائج البحث")
+    );
+
+    const catalog = getOfflineCitiesCatalog();
+    if (!catalog.length) {
+      ensureIndexedOfflineFallbackCities().then(fallback => {
+        if (fallback.length && isLocationDialogOpen()) {
+          renderImmediate();
+        }
+      });
+    }
+    const matches = filterCities(catalog, query);
+    const shown = matches.slice(0, 60);
+
+    if (shown.length) {
+      setHiddenIfChanged(cityStatus, true);
+      syncLocalCityList(listWrap, shown);
+      setHiddenIfChanged(listWrap, false);
+      return;
+    }
+
+    trimExcessChildren(listWrap, 0);
+    renderedLocalCitiesById.clear();
+    lastLocalSignature = "";
+    lastLocalListEl = listWrap;
+    setHiddenIfChanged(listWrap, true);
+
+    if (cityStatus) {
+      if (offline) {
+        setTextIfChanged(cityStatus, "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)");
+        setHiddenIfChanged(cityStatus, false);
+      } else if (onlineDisabled) {
+        setTextIfChanged(cityStatus, "لم يتم العثور على المدينة في القائمة المحلية (البحث عبر الإنترنت متوقف)");
+        setHiddenIfChanged(cityStatus, false);
+      } else if (trimmed.length < 2) {
+        setTextIfChanged(cityStatus, "لم يتم العثور على مدينة مطابقة. أضف المزيد من الأحرف للبحث أو افتح قسم «إدخال الإحداثيات يدوياً» أدناه.");
+        setHiddenIfChanged(cityStatus, false);
+      } else {
+        setHiddenIfChanged(cityStatus, true);
+      }
+    }
+  }
+
+  function scheduleLocalCommit() {
+    if (typeof requestAnimationFrame !== "function") {
+      if (isLocationDialogOpen()) commitLocalSearch();
+      return;
+    }
+    if (localRenderRafId !== null) return;
+    localRenderRafId = requestAnimationFrame(() => {
+      localRenderRafId = null;
+      if (!isLocationDialogOpen()) return;
+      commitLocalSearch();
+    });
+  }
+
+  async function runRemoteSearch() {
     if (!isLocationDialogOpen()) return;
+    const resultsSection = $("#locSearchResultsSection");
+    const remoteLoading = $("#locRemoteLoading");
+    const cityList = $("#locCityList");
+    const cityStatus = $("#locCityStatus");
+    const offlineNotice = $("#locOfflineNotice");
+    const searchInput = $("#locSearchInput");
+    const trimmed = String(searchInput ? searchInput.value : "").trim();
+    const qNorm = normArSearch(trimmed);
+
+    if (trimmed.length < 2 || !qNorm) {
+      clearRemoteUi(true);
+      setHiddenIfChanged(offlineNotice, true);
+      lastRemoteQueryNorm = "";
+      return;
+    }
+
+    if (state.onlineGeocodingEnabled === false) {
+      clearRemoteUi(true);
+      if (offlineNotice) {
+        setHiddenIfChanged(offlineNotice, false);
+        setTextIfChanged($("#locOfflineNoticeText"), "البحث عبر الإنترنت متوقف لحماية الخصوصية. يتم البحث في القائمة المحلية مباشرة.");
+      }
+      lastRemoteQueryNorm = qNorm;
+      return;
+    }
+
+    const cached = getCachedGeocode(`fwd:${qNorm}`);
+    if (Array.isArray(cached)) {
+      setHiddenIfChanged(offlineNotice, true);
+      renderRemoteSearchResults(cached);
+      lastRemoteQueryNorm = qNorm;
+      return;
+    }
+
+    if (isOfflineNow()) {
+      clearRemoteUi(true);
+      setHiddenIfChanged(offlineNotice, true);
+      lastRemoteQueryNorm = "";
+      return;
+    }
+
+    setHiddenIfChanged(offlineNotice, true);
+    setHiddenIfChanged(resultsSection, false);
+    setHiddenIfChanged(remoteLoading, false);
+    clearRemoteUi(false);
+
     const ctrl = new AbortController();
-    nominatimRuntime.searchAbortController = ctrl;
+    remoteAbortController = ctrl;
     const res = await searchNominatim(trimmed, ctrl.signal);
-    if (nominatimRuntime.searchAbortController === ctrl) {
-      nominatimRuntime.searchAbortController = null;
+    if (remoteAbortController === ctrl) {
+      remoteAbortController = null;
     }
     if (res.aborted || !isLocationDialogOpen()) return;
     if (!res.ok) {
-      clearRemoteList();
+      clearRemoteUi(true);
       const hasOfflineMatches = Boolean(cityList && !cityList.hidden && cityList.children.length > 0);
       if (!hasOfflineMatches && cityStatus) {
-        cityStatus.textContent = "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)";
-        cityStatus.hidden = false;
+        setTextIfChanged(cityStatus, "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)");
+        setHiddenIfChanged(cityStatus, false);
       } else if (offlineNotice) {
-        offlineNotice.hidden = false;
-        const msgEl = $("#locOfflineNoticeText");
-        if (msgEl) msgEl.textContent = "تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً؛ تُعرض النتائج المطابقة من القائمة المحلية.";
+        setHiddenIfChanged(offlineNotice, false);
+        setTextIfChanged($("#locOfflineNoticeText"), "تعذر الاتصال بخدمة البحث عبر الإنترنت حالياً؛ تُعرض النتائج المطابقة من القائمة المحلية.");
       }
+      lastRemoteQueryNorm = qNorm;
       return;
     }
-    if (offlineNotice) offlineNotice.hidden = true;
+    setHiddenIfChanged(offlineNotice, true);
     renderRemoteSearchResults(res.results);
-  }, NOMINATIM_DEBOUNCE_MS);
-}
+    lastRemoteQueryNorm = qNorm;
+  }
+
+  function handleInput(rawQuery) {
+    const clearBtn = $("#locSearchClear");
+    const query = String(rawQuery ?? "");
+    const trimmed = query.trim();
+    setHiddenIfChanged(clearBtn, !trimmed);
+
+    const qNorm = normArSearch(trimmed);
+    if (!qNorm) {
+      cancelAll();
+      commitEmptyState();
+      return;
+    }
+
+    cancelLocal();
+    cancelRemote();
+
+    localDebounceTimer = setTimeout(() => {
+      localDebounceTimer = null;
+      if (!isLocationDialogOpen()) return;
+      scheduleLocalCommit();
+    }, LOCAL_SEARCH_DEBOUNCE_MS);
+
+    if (trimmed.length >= 2) {
+      remoteDebounceTimer = setTimeout(() => {
+        remoteDebounceTimer = null;
+        if (!isLocationDialogOpen()) return;
+        runRemoteSearch();
+      }, NOMINATIM_DEBOUNCE_MS);
+    }
+  }
+
+  function clear() {
+    const searchInput = $("#locSearchInput");
+    const clearBtn = $("#locSearchClear");
+    cancelAll();
+    if (searchInput) searchInput.value = "";
+    if (clearBtn) hideAndMoveFocus(clearBtn, searchInput, true);
+    commitEmptyState();
+  }
+
+  function renderImmediate() {
+    cancelLocal();
+    commitLocalSearch();
+  }
+
+  function getLocalCityById(cityId) {
+    return renderedLocalCitiesById.get(String(cityId)) || null;
+  }
+
+  return {
+    handleInput,
+    clear,
+    cancelAll,
+    resetSession,
+    renderImmediate,
+    getLocalCityById
+  };
+})();
 
 let locManualLayoutSyncBound = false;
 let locManualUserToggled = false;
@@ -1205,6 +1456,7 @@ function openLocationModal(triggerEl, options = {}) {
 
   const searchInput = $("#locSearchInput");
   const clearBtn = $("#locSearchClear");
+  const cityList = $("#locCityList");
   const gpsBtn = $("#locGpsBtn");
   const manualForm = $("#locManualForm");
   const manualSaveBtn = $("#locManualSaveBtn");
@@ -1213,24 +1465,30 @@ function openLocationModal(triggerEl, options = {}) {
   const labelInput = $("#locLabelInput");
   const manualError = $("#locManualError");
 
+  locationSearchController.resetSession();
+
+  if (cityList && !boundCityListEls.has(cityList)) {
+    boundCityListEls.add(cityList);
+    cityList.addEventListener("click", e => {
+      const btn = e.target?.closest?.("button.loc-item[data-city-id]");
+      if (!btn || !cityList.contains(btn)) return;
+      const city = locationSearchController.getLocalCityById(btn.dataset.cityId);
+      if (city) selectCatalogCity(city);
+    });
+  }
+
   if (gpsBtn) {
     gpsBtn.onclick = () => requestGPS(true, { fromDialog: true });
   }
 
   if (searchInput) {
     searchInput.oninput = () => {
-      if (clearBtn) clearBtn.hidden = !searchInput.value.trim();
-      scheduleLocationSearchRender();
-      triggerRemoteLocationSearch(searchInput.value);
+      locationSearchController.handleInput(searchInput.value);
     };
   }
   if (clearBtn) {
     clearBtn.onclick = () => {
-      cancelPendingLocationSearchRender();
-      if (searchInput) searchInput.value = "";
-      hideAndMoveFocus(clearBtn, searchInput, true);
-      renderLocationDialogLists();
-      triggerRemoteLocationSearch("");
+      locationSearchController.clear();
     };
   }
 
@@ -1311,7 +1569,7 @@ function openLocationModal(triggerEl, options = {}) {
     };
   }
 
-  renderLocationDialogLists();
+  locationSearchController.renderImmediate();
   syncLocationUI();
   showModal(triggerEl, { preserveToast: Boolean(options.preserveToast) });
   ensureCitiesLoaded(options && options.prefetchedCitiesPromise ? { prefetchedCitiesPromise: options.prefetchedCitiesPromise } : undefined);
