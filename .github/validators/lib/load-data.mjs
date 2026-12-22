@@ -15,8 +15,8 @@ export const HTML_PAGES = Object.freeze([
   "aml.html"
 ]);
 
-export const DETAIL_CHUNK_STEP = 25;
-export const DETAIL_CHUNK_COUNT = 29;
+export const DETAIL_CHUNK_STEP = 50;
+export const DETAIL_CHUNK_COUNT = 15;
 
 export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
   { length: DETAIL_CHUNK_COUNT },
@@ -27,10 +27,8 @@ export const REQUIRED_MANIFEST_FILES = [
   "mafatih_index.json",
   "mafatih_home_index.json",
   "calendar_schedule.json",
-  "hijri_day_buckets.json",
   "sources_catalog.json",
   "cities.json",
-  "hijri_months.json",
   ...REQUIRED_DETAIL_CHUNK_FILES
 ];
 
@@ -282,12 +280,14 @@ export function loadShardedCitations() {
 export function loadCoreDatasets() {
   const full = readJson("data/mafatih_full.json");
   const index = readJson("data/mafatih_index.json");
-  const schedule = readJson("data/calendar_schedule.json");
-  const buckets = readJson("data/hijri_day_buckets.json");
+  const calendarBundle = readJson("data/calendar_schedule.json");
+  const schedule = calendarBundle?.rules;
+  const buckets = calendarBundle?.buckets;
+  const hijriMonths = calendarBundle?.hijri_months;
   const sources = readJson("data/sources_catalog.json");
   const citations = loadShardedCitations();
   const manifest = readJson("data/catalog_manifest.json");
-  return { full, index, schedule, buckets, sources, citations, manifest };
+  return { full, index, schedule, buckets, hijriMonths, sources, citations, manifest };
 }
 
 export function rebuildCatalogManifest({

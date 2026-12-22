@@ -1,10 +1,9 @@
-if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
-const CACHE_NAME = 'amli-v22';
+const CACHE_NAME = 'amli-v23';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
 const STATIC_IMMUTABLE_CACHE = 'amli-static-v2';
-const DETAIL_CACHE_NAME = 'amli-details-v2';
+const DETAIL_CACHE_NAME = 'amli-details-v3';
 const ALERT_SCHEDULE_CACHE = 'amli-alerts-v2';
 const AUDIO_CACHE_NAME = 'amli-audio-v2';
 const openCachePromises = new Map();
@@ -37,17 +36,17 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=22',
+  './assets/icons/sprite.svg?v=23',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=22',
-  './assets/css/base.min.css?v=22',
-  './assets/css/skeleton.min.css?v=22',
+  './assets/js/skeleton-boot.min.js?v=23',
+  './assets/css/base.min.css?v=23',
+  './assets/css/skeleton.min.css?v=23',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
   './assets/js/shared-shell.min.js',
   './assets/js/tz-date.min.js',
-  './assets/css/times.min.css?v=22',
-  './assets/js/pages/times.min.js?v=22',
+  './assets/css/times.min.css?v=23',
+  './assets/js/pages/times.min.js?v=23',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
   './assets/js/worship-schedule.min.js',
@@ -55,7 +54,6 @@ const CORE_ASSETS = [
   './assets/js/catalog-store.min.js',
   './data/mafatih_home_index.json',
   './data/calendar_schedule.json',
-  './data/hijri_day_buckets.json',
   './data/sources_catalog.json',
   './data/cities.json'
 ];

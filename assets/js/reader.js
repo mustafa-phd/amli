@@ -39,7 +39,8 @@ import {
   readLocalStorageJson,
   writeLocalStorageJson,
   notifyBackupDataChanged,
-  syncSavedDeedMetaCache
+  syncSavedDeedMetaCache,
+  DETAIL_CHUNK_STEP
 } from "./state.js";
 
 const DEED_TASBIH_PRESETS = TasbihStateMod.DEED_TASBIH_PRESETS || {};
@@ -1203,7 +1204,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
       const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
-      const itemBucket = Math.floor(Number(it.id) / 25);
+      const itemBucket = Math.floor(Number(it.id) / DETAIL_CHUNK_STEP);
       const hasEmbeddedCitations = () => Boolean(
         Array.isArray(merged.citations) &&
         merged.citations.length > 0 &&

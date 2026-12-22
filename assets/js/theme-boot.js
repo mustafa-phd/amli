@@ -1,4 +1,3 @@
-if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
 (() => {
   const r = typeof document !== "undefined" && document.documentElement;
   if (!r) return;
@@ -59,7 +58,7 @@ if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { retur
       const raw = sp.get("id") || sp.get("deed");
       const id = raw && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : null;
       if (id && id > 0) {
-        const bucket = Math.floor(id / 25);
+        const bucket = Math.floor(id / 50);
         const ctrl = typeof AbortController === "function" ? new AbortController() : null;
         const promise = fetch(`./data/details/chunk_${bucket}.json`, ctrl ? { signal: ctrl.signal } : undefined)
           .then(res => (res && res.ok ? res.json() : null))
@@ -85,7 +84,6 @@ if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { retur
         if (!isHomeWarm) {
           injectFetchPreload("./data/mafatih_home_index.json");
           injectFetchPreload("./data/calendar_schedule.json");
-          injectFetchPreload("./data/hijri_day_buckets.json");
         }
       } else if (isCalendarRoute) {
         const isFullWarm = Boolean(ls && ls.getItem("mafatih_catalog_idb_warm_full_v1") === "1");

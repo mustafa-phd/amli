@@ -792,7 +792,7 @@ export async function validateSwCacheSafety() {
     const prevCitationsById = state.citationsById;
     const prevCitationsLoaded = state.citationsLoaded;
     try {
-      state.data = [{ id: 0 }, { id: 25 }, { id: 50 }];
+      state.data = [{ id: 0 }, { id: 50 }, { id: 100 }];
       state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), probed: false, downloading: false, error: false, abortController: null };
       state.sourcesById = new Map([["s1", { id: "s1", title: "Source 1" }]]);
 
@@ -1185,7 +1185,7 @@ export async function validateSwCacheSafety() {
           status: 200, headers: { "content-type": "application/json; charset=utf-8" }
         });
       }
-      if (urlStr.endsWith("/data/details/chunk_7.json") || urlStr.endsWith("./data/details/chunk_7.json")) {
+      if (urlStr.endsWith("/data/details/chunk_3.json") || urlStr.endsWith("./data/details/chunk_3.json")) {
         return new Response(JSON.stringify(combinedChunk7), {
           status: 200, headers: { "content-type": "application/json; charset=utf-8" }
         });
@@ -1233,7 +1233,7 @@ export async function validateSwCacheSafety() {
         },
         async () => {
           resetDetailCacheHandle();
-          const packRes = await downloadOfflineLibraryPack({ buckets: [7] });
+          const packRes = await downloadOfflineLibraryPack({ buckets: [3] });
           assert(packRes.complete === true, `E2E downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
         }
       );
@@ -1251,8 +1251,8 @@ export async function validateSwCacheSafety() {
     assert(
       Boolean(await e2eDetailCache.match(`${ORIGIN}/data/mafatih_index.json`)) &&
       !(await e2eReleaseCache.match(`${ORIGIN}/data/mafatih_index.json`)) &&
-      Boolean(await e2eDetailCache.match(`${ORIGIN}/data/details/chunk_7.json`)),
-      "downloadOfflineLibraryPack() through SW must cache data/mafatih_index.json and data/details/chunk_7.json in DETAIL_CACHE_NAME"
+      Boolean(await e2eDetailCache.match(`${ORIGIN}/data/details/chunk_3.json`)),
+      "downloadOfflineLibraryPack() through SW must cache data/mafatih_index.json and data/details/chunk_3.json in DETAIL_CACHE_NAME"
     );
 
     // Simulate SW release upgrade and verify combined chunk 7 remains readable offline
@@ -1272,13 +1272,13 @@ export async function validateSwCacheSafety() {
     );
 
     e2eOffline = true;
-    const offlineChunk7Res = await dispatchFetchAndWait(e2eUpgradedSandbox, `${ORIGIN}/data/details/chunk_7.json`);
-    assert(offlineChunk7Res.status === 200, `Post-upgrade offline /data/details/chunk_7.json must return 200 (got ${offlineChunk7Res.status})`);
-    const offlineChunk7 = await offlineChunk7Res.json();
+    const offlineChunk3Res = await dispatchFetchAndWait(e2eUpgradedSandbox, `${ORIGIN}/data/details/chunk_3.json`);
+    assert(offlineChunk3Res.status === 200, `Post-upgrade offline /data/details/chunk_3.json must return 200 (got ${offlineChunk3Res.status})`);
+    const offlineChunk3 = await offlineChunk3Res.json();
     assert(
-      offlineChunk7["191"]?.title === "دعاء غير موجود في الرئيسية" &&
-      offlineChunk7["191"]?.citations?.[0]?.source_id === "iqbal_al_amal",
-      `Post-upgrade offline combined chunk_7.json missing expected deed 191 payload: ${JSON.stringify(offlineChunk7["191"])}`
+      offlineChunk3["191"]?.title === "دعاء غير موجود في الرئيسية" &&
+      offlineChunk3["191"]?.citations?.[0]?.source_id === "iqbal_al_amal",
+      `Post-upgrade offline combined chunk_3.json missing expected deed 191 payload: ${JSON.stringify(offlineChunk3["191"])}`
     );
   }
 

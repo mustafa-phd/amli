@@ -573,6 +573,7 @@ export async function validateStaticAssets() {
   const ignoreLines = readText(".assetsignore").split(/\r?\n/).map(l => l.trim());
   assert(ignoreLines.includes(".github"), ".assetsignore must exclude .github");
   assert(ignoreLines.includes("assets/m3 amax.html"), ".assetsignore must exclude assets/m3 amax.html");
+  assert(ignoreLines.includes("مصادر.txt"), ".assetsignore must exclude مصادر.txt");
   assert(ignoreLines.includes("assets/js/**/*.js"), ".assetsignore must exclude unminified assets/js/**/*.js");
   assert(ignoreLines.includes("!assets/js/**/*.min.js"), ".assetsignore must keep assets/js/**/*.min.js published");
   assert(ignoreLines.includes("assets/css/**/*.css"), ".assetsignore must exclude unminified assets/css/**/*.css");

@@ -670,7 +670,7 @@ export function validateCitations(datasets) {
     }
   }
 
-  // Verify embedded citations in combined chunks data/details/chunk_0.json..chunk_28.json match data/mafatih_full.json
+  // Verify embedded citations in combined chunks data/details/chunk_0.json..chunk_14.json match data/mafatih_full.json
   const shardedChunks = new Map();
   for (let i = 0; i < DETAIL_CHUNK_COUNT; i++) {
     try {

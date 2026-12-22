@@ -1,5 +1,5 @@
 // Page entry module: Standalone Deed Reader (aml.html).
-import { $, state, coreHooks, ic, normalizeUiDigits } from "../state.js";
+import { $, state, coreHooks, ic, normalizeUiDigits, DETAIL_CHUNK_STEP } from "../state.js";
 import { bootPage, getRequestedDeedIdFromUrl, resolveDeedByIdForUrl } from "../core-app.js";
 import * as ReaderMod from "../reader.js";
 
@@ -77,7 +77,7 @@ async function fetchCombinedChunk(bucket) {
 }
 
 async function fetchCombinedDeedRecord(deedId) {
-  const bucket = Math.floor(deedId / 25);
+  const bucket = Math.floor(deedId / DETAIL_CHUNK_STEP);
   const chunk = await fetchCombinedChunk(bucket);
   const record = chunk && chunk[String(deedId)];
   if (record && typeof record === "object" && Number(record.id) === deedId) {

@@ -1074,7 +1074,7 @@ let tasbihBucketsData = null;
 let tasbihBucketsPromise = null;
 let tasbihContextCache = { ts: 0, ids: [] };
 
-// بيانات أيام المناسبات (hijri_day_buckets) لتحديد «تسبيحات هذا الوقت»؛ تُحمَّل مرة واحدة إن لم تكن محمّلة في الصفحة
+// بيانات أيام المناسبات (calendar_schedule.buckets) لتحديد «تسبيحات هذا الوقت»؛ تُحمَّل مرة واحدة إن لم تكن محمّلة في الصفحة
 function ensureTasbihBuckets() {
   if (state.hijriDayBuckets) {
     tasbihBucketsData = state.hijriDayBuckets;
@@ -1083,10 +1083,11 @@ function ensureTasbihBuckets() {
   if (tasbihBucketsData) return Promise.resolve(tasbihBucketsData);
   if (!tasbihBucketsPromise) {
     tasbihBucketsPromise = Promise.resolve()
-      .then(() => (typeof fetch === "function" ? fetch("./data/hijri_day_buckets.json") : null))
+      .then(() => (typeof fetch === "function" ? fetch("./data/calendar_schedule.json") : null))
       .then(res => (res && res.ok ? res.json() : null))
       .then(data => {
-        if (data && data.hijri) tasbihBucketsData = data;
+        const buckets = data && data.buckets && data.buckets.hijri ? data.buckets : (data && data.hijri ? data : null);
+        if (buckets) tasbihBucketsData = buckets;
         return tasbihBucketsData;
       })
       .catch(() => {
