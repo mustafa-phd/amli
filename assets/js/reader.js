@@ -497,6 +497,74 @@ function getDisplayedReaderArabic(item) {
 }
 
 const READER_SEG_MAX_CHARS = 700;
+const READER_SEG_MIN_BREAK_RATIO = 0.45;
+const READER_SEG_STRONG_PUNCT = "﴾.؟!؛:";
+
+function isArabicCombiningMark(code) {
+  return (code >= 0x064B && code <= 0x065F) || code === 0x0670;
+}
+
+function isWhitespaceAt(str, idx) {
+  const code = str.charCodeAt(idx);
+  if (code <= 32) return code === 32 || code === 9 || code === 10 || code === 13;
+  return code === 160 || /\s/.test(str[idx]);
+}
+
+function findArabicSplitIndex(line, start, limit, maxChars) {
+  const len = line.length;
+  const minPunct = start + Math.floor(maxChars * READER_SEG_MIN_BREAK_RATIO);
+
+  for (let i = limit - 1; i >= minPunct; i--) {
+    const ch = line[i];
+    if (!READER_SEG_STRONG_PUNCT.includes(ch)) continue;
+    const end = i + 1;
+    if (end >= len || (!isArabicCombiningMark(line.charCodeAt(end)) && (ch === "﴾" || isWhitespaceAt(line, end)))) {
+      return end;
+    }
+  }
+
+  for (let i = limit - 1; i >= minPunct; i--) {
+    if (line[i] !== "،") continue;
+    const end = i + 1;
+    if (end >= len || (!isArabicCombiningMark(line.charCodeAt(end)) && isWhitespaceAt(line, end))) {
+      return end;
+    }
+  }
+
+  for (let i = limit; i > start; i--) {
+    if (!isWhitespaceAt(line, i)) continue;
+    if (i + 1 < len && isArabicCombiningMark(line.charCodeAt(i + 1))) continue;
+    let end = i;
+    while (end > start && isWhitespaceAt(line, end - 1)) end--;
+    if (end > start && !isArabicCombiningMark(line.charCodeAt(end))) {
+      return end;
+    }
+  }
+
+  let end = limit;
+  while (end < len && !isWhitespaceAt(line, end)) end++;
+  return end;
+}
+
+function splitLongArabicLine(line, maxChars) {
+  const parts = [];
+  const len = line.length;
+  let start = 0;
+  while (start < len && isWhitespaceAt(line, start)) start++;
+  while (start < len) {
+    if (len - start <= maxChars) {
+      const tail = line.slice(start).trimEnd();
+      if (tail) parts.push(tail);
+      break;
+    }
+    const end = findArabicSplitIndex(line, start, start + maxChars, maxChars);
+    const chunk = line.slice(start, end).trimEnd();
+    if (chunk) parts.push(chunk);
+    start = end;
+    while (start < len && isWhitespaceAt(line, start)) start++;
+  }
+  return parts;
+}
 
 function splitReaderArabicSegments(text) {
   if (!text) return [];
@@ -506,24 +574,36 @@ function splitReaderArabicSegments(text) {
   for (let p = 0; p < paragraphs.length; p++) {
     const para = paragraphs[p];
     if (!para) continue;
+    let paraHasSeg = false;
+    const pushSeg = chunk => {
+      segs.push({ text: chunk, cont: paraHasSeg });
+      paraHasSeg = true;
+    };
     if (para.length <= READER_SEG_MAX_CHARS) {
-      segs.push(para);
+      pushSeg(para);
       continue;
     }
     const lines = para.split("\n");
     let buf = "";
     for (let l = 0; l < lines.length; l++) {
       const line = lines[l];
-      if (!buf) {
+      if (line.length > READER_SEG_MAX_CHARS) {
+        if (buf) {
+          pushSeg(buf);
+          buf = "";
+        }
+        const parts = splitLongArabicLine(line, READER_SEG_MAX_CHARS);
+        for (let k = 0; k < parts.length; k++) pushSeg(parts[k]);
+      } else if (!buf) {
         buf = line;
       } else if (buf.length + 1 + line.length <= READER_SEG_MAX_CHARS) {
         buf += "\n" + line;
       } else {
-        segs.push(buf);
+        pushSeg(buf);
         buf = line;
       }
     }
-    if (buf) segs.push(buf);
+    if (buf) pushSeg(buf);
   }
   cachedSegmentsSource = text;
   cachedSegmentsList = segs;
@@ -535,7 +615,9 @@ function renderReaderArabicSegmentsHtml(text) {
   if (segs.length <= 1) return escapeHtml(text);
   let html = "";
   for (let i = 0; i < segs.length; i++) {
-    html += `<p class="arabic-seg">${escapeHtml(segs[i])}</p>`;
+    const seg = segs[i];
+    const cls = seg.cont ? "arabic-seg arabic-seg--cont" : "arabic-seg";
+    html += `<p class="${cls}">${escapeHtml(seg.text)}</p>`;
   }
   return html;
 }
@@ -1714,6 +1796,8 @@ Object.assign(lazyHooks, {
 
 export {
   buildDeedUrl,
+  splitReaderArabicSegments,
+  renderReaderArabicSegmentsHtml,
   renderReaderItemContent,
   openItemReader,
   refreshActiveReaderOnVisible,
