@@ -732,18 +732,18 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       }
       break;
     case "sunrise":
-      stationId = showShuruq ? "shuruq" : "morning_deeds";
+      stationId = showShuruq ? "shuruq" : "standalone_timed";
       break;
     case "day_hour":
-        // ساعات النهار الاثنتا عشرة تُجمع في «أعمال الصباح والنهار» مرتبةً بوقت كل ساعة
-        stationId = "morning_deeds";
-        break;
+      // ساعات النهار الاثنتا عشرة لكل ساعة وقت بداية ونهاية واضح فتُعرض بطاقة منفردة
+      stationId = "standalone_timed";
+      break;
     default:
       stationId = ANCHOR_TO_STATION_ID[anchorToMap] || "anytime_daily";
       break;
   }
 
-  if (resolvedWindow && coreStations && Number.isFinite(nowMs) && stationId !== "anytime_daily") {
+  if (resolvedWindow && coreStations && Number.isFinite(nowMs) && stationId !== "anytime_daily" && stationId !== "standalone_timed") {
     const winStartMs = getValidTimeMs(resolvedWindow.start);
     const winEndMs = getValidTimeMs(resolvedWindow.end);
     const isWindowActive = Number.isFinite(winStartMs) && Number.isFinite(winEndMs) && nowMs >= winStartMs && nowMs <= winEndMs;
@@ -1162,8 +1162,53 @@ function toggleTimerFilterState(current, key) {
   return f;
 }
 
+const DAILY_UNTIMED_SECTIONS = Object.freeze([
+  Object.freeze({ key: "occasions", label: "مناسبات اليوم" }),
+  Object.freeze({ key: "weekday", label: "أعمال اليوم الأسبوعية" }),
+  Object.freeze({ key: "daily_general", label: "أدعية وأذكار كل يوم" }),
+  Object.freeze({ key: "purpose_specific", label: "أدعية لحاجات وأغراض محددة" }),
+  Object.freeze({ key: "bedtime", label: "قبل النوم" })
+]);
+
+const BEDTIME_SECTION_IDS = new Set([444, 558, 559, 560, 561, 562, 672, 674, 675, 696]);
+const PURPOSE_SPECIFIC_SECTION_IDS = new Set([424, 431, 432, 542]);
+
+function getDailyUntimedSection(deed) {
+  if (!deed || typeof deed !== "object") return "daily_general";
+  if (deed.isOccasion === true) return "occasions";
+  if (deed.isWeekly === true) return "weekday";
+  const raw = deed.rawItem && typeof deed.rawItem === "object" ? deed.rawItem : deed;
+  const numId = parseNumericCatalogId(deed);
+  if (BEDTIME_SECTION_IDS.has(numId)) return "bedtime";
+  if (PURPOSE_SPECIFIC_SECTION_IDS.has(numId)) return "purpose_specific";
+  const titleNorm = raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "");
+  const mainNorm = getItemNormField(raw, "_normMain", "main");
+  if (
+    titleNorm.includes("عند النوم") ||
+    titleNorm.includes("قبل النوم") ||
+    titleNorm.includes("وقت النوم") ||
+    titleNorm.includes("في المنام") ||
+    titleNorm.includes("للاستيقاظ") ||
+    titleNorm.includes("الاستيقاظ ليلا") ||
+    mainNorm.includes("الدعاء عند النوم والاستيقاظ")
+  ) {
+    return "bedtime";
+  }
+  if (
+    mainNorm.includes("الالام والاسقام") ||
+    mainNorm.includes("ادعيه للرزق") ||
+    /لاداء الدين|لدفع الاضطراب|لضعف البصر|لطول العمر|للرزق|للشفاء|لقضاء الدين|لدفع الهم/.test(titleNorm)
+  ) {
+    return "purpose_specific";
+  }
+  return "daily_general";
+}
+
 function getStationFilterCategory(st) {
   if (!st || typeof st !== "object") return "adhkar";
+  if (st.isStandaloneTimed || st.parentStationId === "standalone_timed") {
+    return isTaqibatDeed(st) ? "taqibat" : "adhkar";
+  }
   if (st.id === "imsak" || st.id === "iftar") return st.fastingType === "obligatory" ? "fastObligatory" : "fastRecommended";
   if (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)) return "obligatory";
   if (st.id === "shuruq") return "optIn";
@@ -1275,9 +1320,9 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
   const visibleCoreStations = coreKey !== EMPTY_ARRAY_SENTINEL
     ? coreKey.filter(st => {
       if (!st) return false;
-      if (st.id === "eve_deeds") {
-        const eveItems = filteredGroupedMafatih.get("eve_deeds");
-        if (!Array.isArray(eveItems) || eveItems.length === 0) return false;
+      if (st.id === "eve_deeds" || st.id === "sahar" || st.id === "morning_deeds") {
+        const attachedItems = filteredGroupedMafatih.get(st.id);
+        if (!Array.isArray(attachedItems) || attachedItems.length === 0) return false;
       }
       const cat = getStationFilterCategory(st);
       if (cat === "obligatory" || cat === "optIn") return true;
@@ -1407,6 +1452,8 @@ const WorshipSchedule = {
   getDeedPrayerPhase,
   isPrayerPhaseStation,
   PRAYER_PHASES,
+  DAILY_UNTIMED_SECTIONS,
+  getDailyUntimedSection,
   groupSectionStations,
   lookupDayBucketIds
 };

@@ -3795,19 +3795,11 @@
   },
   "424": {
     "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr",
-      "dhuhr",
-      "asr",
-      "maghrib",
-      "isha"
-    ],
-    "trigger_position": "after",
     "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": 10,
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • تعقيب يُؤتى به عقب كل صلاة مفروضة"
+    "label_ar": "يومي • دعاء مأثور لطول العمر"
   },
   "425": {
     "recurrence": "anytime",
@@ -3894,27 +3886,19 @@
   },
   "431": {
     "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr"
-    ],
-    "trigger_position": "after",
     "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": 14,
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+    "label_ar": "يومي • دعاء مأثور لأداء الدَّين"
   },
   "432": {
     "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr"
-    ],
-    "trigger_position": "after",
     "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": 14,
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • بعد صلاة الصبح حتى طلوع الشمس"
+    "label_ar": "يومي • دعاء مأثور لدفع الاضطراب والهم والمرض"
   },
   "433": {
     "recurrence": "daily",
@@ -4050,11 +4034,11 @@
   },
   "444": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "445": {
     "recurrence": "daily",
@@ -4227,25 +4211,11 @@
   },
   "461": {
     "recurrence": "daily",
-    "start_anchor": "sunrise",
+    "start_anchor": "fajr",
     "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "windows": [
-      {
-        "start_anchor": "sunrise",
-        "end_anchor": "sunset",
-        "start_offset_mins": 0,
-        "end_offset_mins": 0
-      },
-      {
-        "start_anchor": "maghrib",
-        "end_anchor": "next_fajr",
-        "start_offset_mins": 0,
-        "end_offset_mins": 0
-      }
-    ],
-    "label_ar": "يومي • في ثلاث ساعات من الليل وثلاث ساعات من النهار"
+    "label_ar": "يومي • في ثلاث ساعات من الليل وثلاث ساعات من النهار (دون وقت محدد)"
   },
   "462": {
     "recurrence": "daily",
@@ -4624,29 +4594,10 @@
   "542": {
     "recurrence": "daily",
     "start_anchor": "fajr",
-    "end_anchor": "isha",
+    "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "prayer_triggers": [
-      "fajr",
-      "maghrib"
-    ],
-    "trigger_position": "after",
-    "label_ar": "يومي • بعد صلاة الفجر والمغرب",
-    "windows": [
-      {
-        "start_anchor": "fajr",
-        "end_anchor": "sunrise",
-        "start_offset_mins": 0,
-        "end_offset_mins": 0
-      },
-      {
-        "start_anchor": "maghrib",
-        "end_anchor": "isha",
-        "start_offset_mins": 0,
-        "end_offset_mins": 0
-      }
-    ]
+    "label_ar": "يومي • لضعف البصر والعشى الليلي"
   },
   "543": {
     "recurrence": "anytime",
@@ -4802,44 +4753,43 @@
   },
   "558": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "559": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "560": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "561": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "562": {
     "recurrence": "daily",
-    "start_anchor": "midnight",
-    "end_anchor": "next_fajr",
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
     "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • في جوف الليل ووقت صلاة الليل حتى طلوع الفجر",
-    "trigger_position": "before"
+    "label_ar": "يومي • عند الاستيقاظ ليلاً"
   },
   "563": {
     "recurrence": "anytime",
@@ -5351,11 +5301,11 @@
   },
   "672": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "673": {
     "recurrence": "anytime",
@@ -5363,19 +5313,19 @@
   },
   "674": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "675": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "676": {
     "recurrence": "anytime",
@@ -5459,11 +5409,11 @@
   },
   "696": {
     "recurrence": "daily",
-    "start_anchor": "isha",
-    "end_anchor": "midnight",
-    "start_offset_mins": 15,
+    "start_anchor": "fajr",
+    "end_anchor": "sunset",
+    "start_offset_mins": 0,
     "end_offset_mins": 0,
-    "label_ar": "يومي • كل ليلة بعد صلاة العشاء وقبل النوم"
+    "label_ar": "يومي • قبل النوم وعند إرادة النوم"
   },
   "697": {
     "recurrence": "anytime",

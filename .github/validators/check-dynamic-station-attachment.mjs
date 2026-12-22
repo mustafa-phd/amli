@@ -202,16 +202,16 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`14:00 buildWorshipStations ID 410: expected 'bayn', got ${JSON.stringify(st410At1400?.parentStationId)}`);
     }
     const st461At1400 = entry1400ById.get(461);
-    if (!st461At1400 || (!activeDaytimeStations.has(st461At1400.parentStationId) && st461At1400.parentStationId !== "morning_deeds")) {
-      errors.push(`14:00 buildWorshipStations ID 461: expected active daytime station [dhuhr, asr, morning_deeds (sunrise→sunset)], got ${JSON.stringify(st461At1400?.parentStationId)}`);
+    if (!st461At1400 || st461At1400.parentStationId !== "anytime_daily") {
+      errors.push(`14:00 buildWorshipStations ID 461: expected 'anytime_daily', got ${JSON.stringify(st461At1400?.parentStationId)}`);
     }
     if (entry1400ById.has(543)) {
       errors.push("14:00 buildWorshipStations ID 543: excluded talisman must not appear on daily timeline");
     }
     for (const id of BEDTIME_ISHA_IDS) {
       const st = entry1400ById.get(id);
-      if (!st || st.parentStationId !== "isha") {
-        errors.push(`14:00 buildWorshipStations bedtime ID ${id}: expected 'isha', got ${JSON.stringify(st?.parentStationId)}`);
+      if (!st || st.parentStationId !== "anytime_daily") {
+        errors.push(`14:00 buildWorshipStations bedtime ID ${id}: expected 'anytime_daily' (moved out of isha), got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
 
@@ -265,16 +265,16 @@ export function validateDynamicStationAttachment(datasets) {
 
     const stations1920 = buildWorshipStations(t1920);
     const entry1920ById = new Map(stations1920.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
-    for (const id of [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS, 461]) {
+    for (const id of [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS]) {
       const st = entry1920ById.get(id);
       if (!st || st.parentStationId !== "maghrib") {
         errors.push(`19:20 buildWorshipStations ID ${id}: expected 'maghrib', got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
-    for (const id of BEDTIME_ISHA_IDS) {
+    for (const id of [...BEDTIME_ISHA_IDS, 461]) {
       const st = entry1920ById.get(id);
-      if (!st || st.parentStationId !== "isha") {
-        errors.push(`19:20 buildWorshipStations bedtime ID ${id}: expected 'isha', got ${JSON.stringify(st?.parentStationId)}`);
+      if (!st || st.parentStationId !== "anytime_daily") {
+        errors.push(`19:20 buildWorshipStations bedtime/untimed ID ${id}: expected 'anytime_daily', got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
 
@@ -299,14 +299,14 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push("Ghuroob transition did not invalidate getWorshipCacheKey");
     }
 
-    // 5. Daylight hours 5 & 6 (IDs 453, 454) map to morning_deeds before Dhuhr
+    // 5. Daylight hours 5 & 6 (IDs 453, 454) render as standalone_timed cards before Dhuhr
     const t1030 = new Date("2026-06-21T07:30:00Z"); // 10:30 Baghdad (before Dhuhr ~12:04)
     const stations1030 = buildWorshipStations(t1030);
     const entry1030ById = new Map(stations1030.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
     for (const id of [453, 454]) {
       const st = entry1030ById.get(id);
-      if (!st || st.parentStationId !== "morning_deeds") {
-        errors.push(`10:30 day_hour ID ${id}: expected 'morning_deeds', got ${JSON.stringify(st?.parentStationId)}`);
+      if (!st || st.parentStationId !== "standalone_timed" || !st.isStandaloneTimed) {
+        errors.push(`10:30 day_hour ID ${id}: expected 'standalone_timed', got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
 
@@ -472,7 +472,7 @@ export function validateDynamicStationAttachment(datasets) {
     const dhuhrPlus5 = new Date(ctx1400.baseTimes.pt.dhuhr.getTime() + 5 * 60000);
     const asrPlus5 = new Date(ctx1400.baseTimes.pt.asr.getTime() + 5 * 60000);
     const ctxDhuhr5 = buildContextForTimestamp(dhuhrPlus5);
-    for (const id of [150, 6, 442, 542]) {
+    for (const id of [150, 6, 442, 429]) {
       const item = byId.get(id);
       if (!item) continue;
       const { resolvedWindow } = resolveDeedStationDirect(item, ctxMag5, id === 150);

@@ -270,17 +270,17 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       const friIshaById = new Map(friIshaStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
       for (const id of [444, 558, 559, 560, 561, 675, 696]) {
         const st = friIshaById.get(id);
-        assert(st && ishaPlus20 >= st.time && ishaPlus20 <= st.endTime, `Fix 6b: Bedtime ID ${id} must be active at astronomical Isha+20m`);
+        assert(st && st.untimed === true && st.parentStationId === "anytime_daily", `Fix 6b: Bedtime ID ${id} must live in أعمال اليوم (anytime_daily), not isha`);
       }
 
-      // Fix 7: Upstream eve_deeds stays empty on ordinary nights while filterWorshipSchedule re-homes general nocturnal deeds and prunes hidden buckets
+      // Fix 7: Upstream eve_deeds stays empty on ordinary nights while IDs 461 and 562 live in anytime_daily (أعمال اليوم)
       const ordBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-07-21T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
       const afterMid = new Date(ordBase.sunnah.middleOfTheNight.getTime() + 30 * 60000);
       state.hijri = { year: 1448, month: 2, day: 7 };
       invalidateWorshipCache();
       const ordStations = buildWorshipStations(afterMid);
       const st461 = ordStations.find(s => s.rawItem && s.rawItem.id === 461);
-      assert(st461 && st461.parentStationId !== "eve_deeds" && st461.parentStationId === "layl", `Fix 7: ordinary post-midnight item 461 must attach to 'layl', not 'eve_deeds' (got ${JSON.stringify(st461?.parentStationId)})`);
+      assert(st461 && st461.parentStationId !== "eve_deeds" && st461.parentStationId === "anytime_daily", `Fix 7: ordinary post-midnight item 461 must live in 'anytime_daily', not 'eve_deeds' (got ${JSON.stringify(st461?.parentStationId)})`);
       const eveList = worshipCache.groupedMafatih?.get("eve_deeds") || [];
       assert(eveList.length === 0, `Fix 7: occasion-only eve_deeds must remain empty on an ordinary night (found ${eveList.length} items)`);
 
@@ -291,8 +291,9 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true }
       );
       assert(!filteredWithLayl.coreStations.some(s => s.id === "eve_deeds"), "Fix 7: eve_deeds must stay hidden on an ordinary night when nightPrayer is true");
-      const laylDeedIds = new Set((filteredWithLayl.groupedMafatih.get("layl") || []).map(d => d.rawItem?.id));
-      assert(laylDeedIds.has(461) && laylDeedIds.has(562), "Fix 7: with nightPrayer=true, IDs 461 and 562 must remain in layl");
+      assert(!filteredWithLayl.coreStations.some(s => s.id === "sahar"), "Fix 7: empty sahar must stay hidden on an ordinary night");
+      const anytimeWithLaylIds = new Set((filteredWithLayl.anytimeDeeds || []).map(d => d.rawItem?.id));
+      assert(anytimeWithLaylIds.has(461) && anytimeWithLaylIds.has(562), "Fix 7: IDs 461 and 562 must appear in anytimeDeeds (أعمال اليوم)");
 
       const filteredNoAdhkar = WorshipSchedule.filterWorshipSchedule(
         worshipCache.coreStations,
@@ -327,8 +328,8 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           }
         });
         const anytimeIds = new Set(filteredDef.anytimeDeeds.map(d => d?.rawItem?.id));
-        assert(visibleDeedIds.has(461), `Fix 7 (${tc.label}): ID 461 must appear in a visible station under DEFAULT_TIMER_FILTERS`);
-        assert(visibleDeedIds.has(562), `Fix 7 (${tc.label}): ID 562 must appear in a visible station under DEFAULT_TIMER_FILTERS`);
+        assert(anytimeIds.has(461), `Fix 7 (${tc.label}): ID 461 must appear in أعمال اليوم (anytimeDeeds) under DEFAULT_TIMER_FILTERS`);
+        assert(anytimeIds.has(562), `Fix 7 (${tc.label}): ID 562 must appear in أعمال اليوم (anytimeDeeds) under DEFAULT_TIMER_FILTERS`);
         for (const hiddenId of [364, 365, 445, 578, 446]) {
           assert(
             !visibleDeedIds.has(hiddenId) && !anytimeIds.has(hiddenId),

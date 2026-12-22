@@ -482,6 +482,10 @@ function getCoreStations(stations = state.stations) {
   return worshipCache.coreStations || (stations || []).filter(s => s && s.isCore);
 }
 
+function getStandaloneTimedDeeds(stations = state.stations) {
+  return worshipCache.standaloneTimedDeeds || (stations || []).filter(s => s && s.isStandaloneTimed);
+}
+
 function setTextFast(el, text) {
   if (!el) return;
   if (el.firstChild && el.firstChild.nodeType === 3) {
@@ -882,21 +886,24 @@ function populateDrawerListLazy(panelEl, listEl, attachedDeeds, triggerBtn, opts
     .catch(() => {});
 }
 
-function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih) {
+function getStrictUntimedDailyDeeds(anytimeDeeds, groupedMafatih, standaloneTimedDeeds = []) {
   const timedIds = new Set();
+  const recordTimedEntry = entry => {
+    if (!entry) return;
+    if (entry.id != null) timedIds.add(String(entry.id));
+    if (entry.rawItem && entry.rawItem.id != null) {
+      timedIds.add(String(entry.rawItem.id));
+      timedIds.add("m-" + entry.rawItem.id);
+    }
+  };
   if (groupedMafatih && typeof groupedMafatih.values === "function") {
     for (const list of groupedMafatih.values()) {
       if (!Array.isArray(list)) continue;
-      for (let i = 0; i < list.length; i++) {
-        const entry = list[i];
-        if (!entry) continue;
-        if (entry.id != null) timedIds.add(String(entry.id));
-        if (entry.rawItem && entry.rawItem.id != null) {
-          timedIds.add(String(entry.rawItem.id));
-          timedIds.add("m-" + entry.rawItem.id);
-        }
-      }
+      for (let i = 0; i < list.length; i++) recordTimedEntry(list[i]);
     }
+  }
+  if (Array.isArray(standaloneTimedDeeds)) {
+    for (let i = 0; i < standaloneTimedDeeds.length; i++) recordTimedEntry(standaloneTimedDeeds[i]);
   }
   const seen = new Set();
   const result = [];
@@ -1218,70 +1225,118 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       reconcileChildOrder(refs.grid, [emptyEl]);
     } else {
       const existingBtns = new Map();
+      const existingHeaders = new Map();
       for (let i = 0; i < refs.grid.children.length; i++) {
         const child = refs.grid.children[i];
         if (child.classList.contains("shelf-deed-btn") && child.dataset.itemId) {
           existingBtns.set(child.dataset.itemId, child);
+        } else if (child.classList.contains("shelf-group-title") && child.dataset.shelfSection) {
+          existingHeaders.set(child.dataset.shelfSection, child);
         }
       }
-      const desiredNodes = [];
+      const sectionDefs = WorshipSchedule.DAILY_UNTIMED_SECTIONS || [];
+      const bucketed = new Map();
+      for (let i = 0; i < sectionDefs.length; i++) {
+        bucketed.set(sectionDefs[i].key, []);
+      }
       for (let i = 0; i < visibleDeeds.length; i++) {
         const deed = visibleDeeds[i];
-        const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
-        const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
-        const titleStr = deed.name || "";
-        const pillStr = deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي");
-        const kindStr = deed.kind || "";
-        let btn = dId ? existingBtns.get(dId) : null;
-        if (btn && btn._refs) {
-          existingBtns.delete(dId);
-          const b = btn._refs;
-          b.deed = deed;
-          btn.classList.toggle("is-done", dDone);
-          if (dDone) btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
-          else btn.removeAttribute("aria-label");
-          if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
-          if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
-          if (kindStr) {
-            if (!b.kindEl) {
-              b.kindEl = document.createElement("span");
-              b.metaEl.appendChild(b.kindEl);
-            }
-            if (b.kindEl.textContent !== kindStr) b.kindEl.textContent = kindStr;
-          } else if (b.kindEl) {
-            b.kindEl.remove();
-            b.kindEl = null;
-          }
+        const secKey = typeof WorshipSchedule.getDailyUntimedSection === "function"
+          ? WorshipSchedule.getDailyUntimedSection(deed)
+          : "daily_general";
+        if (!bucketed.has(secKey)) bucketed.set(secKey, []);
+        bucketed.get(secKey).push(deed);
+      }
+      const desiredNodes = [];
+      for (let s = 0; s < sectionDefs.length; s++) {
+        const secDef = sectionDefs[s];
+        const secDeeds = bucketed.get(secDef.key) || [];
+        if (!secDeeds.length) continue;
+        let headEl = existingHeaders.get(secDef.key);
+        if (headEl) {
+          existingHeaders.delete(secDef.key);
         } else {
-          btn = document.createElement("button");
-          btn.type = "button";
-          btn.className = "shelf-deed-btn sl" + (dDone ? " is-done" : "");
-          if (dId) btn.dataset.itemId = dId;
-          if (dDone) btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
-          const titleEl = document.createElement("span");
-          titleEl.className = "shelf-deed-title";
-          titleEl.textContent = titleStr;
-          const metaEl = document.createElement("span");
-          metaEl.className = "shelf-deed-meta";
-          const pillEl = document.createElement("span");
-          pillEl.className = "shelf-deed-pill";
-          pillEl.textContent = pillStr;
-          metaEl.appendChild(pillEl);
-          let kindEl = null;
-          if (kindStr) {
-            kindEl = document.createElement("span");
-            kindEl.textContent = kindStr;
-            metaEl.appendChild(kindEl);
-          }
-          btn.appendChild(titleEl);
-          btn.appendChild(metaEl);
-          btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
-          btn.onclick = () => {
-            const cur = btn._refs && btn._refs.deed;
-            if (cur && cur.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn });
-          };
+          headEl = document.createElement("div");
+          headEl.className = "shelf-group-title";
+          headEl.dataset.shelfSection = secDef.key;
+          headEl.setAttribute("role", "heading");
+          headEl.setAttribute("aria-level", "3");
         }
-        desiredNodes.push(btn);
+        const countLabel = String(secDeeds.length);
+        if (!headEl._refs) {
+          const labelSpan = document.createElement("span");
+          labelSpan.className = "shelf-group-label";
+          const countSpan = document.createElement("span");
+          countSpan.className = "shelf-group-count";
+          headEl.appendChild(labelSpan);
+          headEl.appendChild(countSpan);
+          headEl._refs = { labelSpan, countSpan };
+        }
+        if (headEl._refs.labelSpan.textContent !== secDef.label) {
+          headEl._refs.labelSpan.textContent = secDef.label;
+        }
+        if (headEl._refs.countSpan.textContent !== countLabel) {
+          headEl._refs.countSpan.textContent = countLabel;
+        }
+        desiredNodes.push(headEl);
+        for (let i = 0; i < secDeeds.length; i++) {
+          const deed = secDeeds[i];
+          const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
+          const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
+          const titleStr = deed.name || "";
+          const pillStr = deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي");
+          const kindStr = deed.kind || "";
+          let btn = dId ? existingBtns.get(dId) : null;
+          if (btn && btn._refs) {
+            existingBtns.delete(dId);
+            const b = btn._refs;
+            b.deed = deed;
+            btn.classList.toggle("is-done", dDone);
+            if (dDone) btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
+            else btn.removeAttribute("aria-label");
+            if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
+            if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
+            if (kindStr) {
+              if (!b.kindEl) {
+                b.kindEl = document.createElement("span");
+                b.metaEl.appendChild(b.kindEl);
+              }
+              if (b.kindEl.textContent !== kindStr) b.kindEl.textContent = kindStr;
+            } else if (b.kindEl) {
+              b.kindEl.remove();
+              b.kindEl = null;
+            }
+          } else {
+            btn = document.createElement("button");
+            btn.type = "button";
+            btn.className = "shelf-deed-btn sl" + (dDone ? " is-done" : "");
+            if (dId) btn.dataset.itemId = dId;
+            if (dDone) btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
+            const titleEl = document.createElement("span");
+            titleEl.className = "shelf-deed-title";
+            titleEl.textContent = titleStr;
+            const metaEl = document.createElement("span");
+            metaEl.className = "shelf-deed-meta";
+            const pillEl = document.createElement("span");
+            pillEl.className = "shelf-deed-pill";
+            pillEl.textContent = pillStr;
+            metaEl.appendChild(pillEl);
+            let kindEl = null;
+            if (kindStr) {
+              kindEl = document.createElement("span");
+              kindEl.textContent = kindStr;
+              metaEl.appendChild(kindEl);
+            }
+            btn.appendChild(titleEl);
+            btn.appendChild(metaEl);
+            btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
+            btn.onclick = () => {
+              const cur = btn._refs && btn._refs.deed;
+              if (cur && cur.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn });
+            };
+          }
+          desiredNodes.push(btn);
+        }
       }
       reconcileChildOrder(refs.grid, desiredNodes);
     }
@@ -1356,6 +1411,7 @@ function renderWorshipSections(now, stations) {
   const nowMs = now && typeof now.getTime === "function" ? now.getTime() : Date.now();
 
   const rawCoreStations = getCoreStations(stations);
+  const rawStandaloneTimed = getStandaloneTimedDeeds(stations);
   const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
   const rawAnytimeDeeds = getRawAnytimeDeeds(stations);
 
@@ -1375,6 +1431,7 @@ function renderWorshipSections(now, stations) {
     fastGuard.dateKey === dateKey &&
     fastGuard.dataLoaded === dataLoadedFlag &&
     fastGuard.coreRef === rawCoreStations &&
+    fastGuard.standaloneRef === rawStandaloneTimed &&
     fastGuard.groupedRef === rawGroupedMafatih &&
     fastGuard.anytimeRef === rawAnytimeDeeds &&
     nowMs >= fastGuard.lastNowMs &&
@@ -1385,7 +1442,10 @@ function renderWorshipSections(now, stations) {
     return;
   }
 
-  const filtered = WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters);
+  const combinedTimedStations = rawStandaloneTimed.length > 0
+    ? [...rawCoreStations, ...rawStandaloneTimed]
+    : rawCoreStations;
+  const filtered = WorshipSchedule.filterWorshipSchedule(combinedTimedStations, rawGroupedMafatih, rawAnytimeDeeds, filters);
 
   const coreStations = filtered.coreStations;
   const groupedMafatih = filtered.groupedMafatih;
@@ -1396,7 +1456,7 @@ function renderWorshipSections(now, stations) {
       sortedGroupedMafatih.set(stationId, sorted);
     });
   }
-  const anytimeDeeds = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih);
+  const anytimeDeeds = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih, coreStations);
 
   const { activeNow, upcoming, endedFixed } = WorshipSchedule.partitionStations(now, coreStations);
   const groupSig = list => list.map(st => {
@@ -1422,6 +1482,7 @@ function renderWorshipSections(now, stations) {
     dateKey,
     dataLoaded: dataLoadedFlag,
     coreRef: rawCoreStations,
+    standaloneRef: rawStandaloneTimed,
     groupedRef: rawGroupedMafatih,
     anytimeRef: rawAnytimeDeeds,
     lastNowMs: nowMs,

@@ -687,12 +687,14 @@ export function findOccasionTimedStationWrap(phase) {
   for (let i = 0; i < wraps.length; i++) {
     const wrap = wraps[i];
     const sid = wrap.dataset.stationId || "";
-    const deeds = wrap._meta && Array.isArray(wrap._meta.attachedDeeds) ? wrap._meta.attachedDeeds : [];
-    if (!deeds.some(d => d && d.isOccasion === true)) continue;
-    if (!wrap._refs || !wrap._refs.drawerToggleBtn || wrap._refs.drawerToggleBtn.disabled) continue;
+    const meta = wrap._meta;
+    const isStandaloneOcc = Boolean(meta && meta.st && meta.st.isStandaloneTimed && meta.st.isOccasion === true);
+    const deeds = meta && Array.isArray(meta.attachedDeeds) ? meta.attachedDeeds : [];
+    const hasDrawerOcc = deeds.some(d => d && d.isOccasion === true) && Boolean(wrap._refs && wrap._refs.drawerToggleBtn && !wrap._refs.drawerToggleBtn.disabled);
+    if (!isStandaloneOcc && !hasDrawerOcc) continue;
     const grid = wrap.closest ? wrap.closest(".two-col-grid[data-section-mode]") : null;
     const sectionMode = grid?.dataset?.sectionMode || "";
-    candidates.push({ wrap, sid, sectionMode });
+    candidates.push({ wrap, sid, sectionMode, isStandaloneTimed: isStandaloneOcc && !hasDrawerOcc });
   }
   if (!candidates.length) return null;
 
@@ -720,7 +722,11 @@ export function findOccasionTimedStationWrap(phase) {
 export function openAndScrollStationDrawer(candidate, ctx = {}) {
   const { worshipRenderState } = ctx;
   if (!candidate || !candidate.wrap) return false;
-  const { wrap, sid } = candidate;
+  const { wrap, sid, isStandaloneTimed } = candidate;
+  if (isStandaloneTimed) {
+    scrollElementIntoViewSafe(wrap);
+    return true;
+  }
   const refs = wrap._refs;
   if (!refs || !refs.drawerToggleBtn || refs.drawerToggleBtn.disabled) return false;
   worshipRenderState.openDrawers.add(sid);
