@@ -624,11 +624,61 @@ function matchWorshipSlot(normText, allowSahar) {
 
 const worshipClassCache = new WeakMap();
 
+function isGenericAllDaySpan(startAnchor, endAnchor) {
+  return (startAnchor === "sunrise" || startAnchor === "fajr") && endAnchor === "sunset";
+}
+
+function isGenericFullNightSpan(startAnchor, endAnchor) {
+  return startAnchor === "sunset" && endAnchor === "next_fajr";
+}
+
+function deriveAnchorFromExecutionWindow(ew, allowSahar) {
+  if (!ew || typeof ew !== "object") return null;
+  if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
+    const mapped = EW_ANCHOR_TO_STATION_ANCHOR[ew.prayer_triggers[0]];
+    if (mapped) return mapped;
+  }
+  if (ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr") {
+    return allowSahar ? "sahar" : null;
+  }
+  if (
+    (ew.start_anchor === "maghrib" && ew.end_anchor === "isha") ||
+    (Array.isArray(ew.windows) && ew.windows.some(w => w && w.phase === "night" && w.start_anchor === "maghrib" && w.end_anchor === "isha"))
+  ) {
+    return "maghrib";
+  }
+  if (Array.isArray(ew.windows) && ew.windows.length > 0) {
+    for (let i = 0; i < ew.windows.length; i++) {
+      const w = ew.windows[i];
+      if (!w || !w.start_anchor || !w.end_anchor) continue;
+      if (isGenericAllDaySpan(w.start_anchor, w.end_anchor) || isGenericFullNightSpan(w.start_anchor, w.end_anchor)) continue;
+      const mapped = EW_ANCHOR_TO_STATION_ANCHOR[w.start_anchor];
+      if (mapped && (allowSahar || mapped !== "sahar")) return mapped;
+    }
+  }
+  if (ew.is_eve === true && ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr") {
+    return "layl";
+  }
+  if (ew.start_anchor && !isGenericAllDaySpan(ew.start_anchor, ew.end_anchor)) {
+    const mapped = EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor];
+    if (mapped && (allowSahar || mapped !== "sahar")) return mapped;
+  }
+  return null;
+}
+
 function classifyWorshipItem(it) {
   const isObj = it !== null && typeof it === "object";
   if (isObj) {
     const cached = worshipClassCache.get(it);
-    if (cached && cached.title === it.title && cached.main === it.main && cached.type === it.type) {
+    if (
+      cached &&
+      cached.title === it.title &&
+      cached.main === it.main &&
+      cached.type === it.type &&
+      cached.schedule_mode === it.schedule_mode &&
+      cached.schedule_anchor === it.schedule_anchor &&
+      cached.execution_window === it.execution_window
+    ) {
       return cached.result;
     }
   }
@@ -643,7 +693,7 @@ function classifyWorshipItem(it) {
     titleNorm.includes("لابطال السحر");
 
   let result;
-  if (isAntiSihr) {
+  if (isAntiSihr || (it && it.schedule_mode === "excluded")) {
     result = {
       mode: "excluded",
       anchor: null,
@@ -651,10 +701,25 @@ function classifyWorshipItem(it) {
       isTalisman,
       isAntiSihr
     };
+  } else if (it && it.schedule_mode === "anytime") {
+    result = {
+      mode: "anytime",
+      anchor: null,
+      heroEligible: false,
+      isTalisman,
+      isAntiSihr
+    };
   } else {
     const allowSahar = !isTalisman;
-    // Evaluate title rules before chapter (it.main) rules
-    const anchor = matchWorshipSlot(titleNorm, allowSahar) || matchWorshipSlot(mainNorm, allowSahar);
+    const explicitAnchor = (it && it.schedule_mode === "timed" && typeof it.schedule_anchor === "string" && it.schedule_anchor.trim())
+      ? it.schedule_anchor.trim()
+      : null;
+    const ewAnchor = deriveAnchorFromExecutionWindow(it && it.execution_window, allowSahar);
+    const structuredAnchor = (explicitAnchor && (allowSahar || explicitAnchor !== "sahar"))
+      ? explicitAnchor
+      : ewAnchor;
+    // Evaluate structured schedule metadata before Arabic title/chapter regex rules
+    const anchor = structuredAnchor || matchWorshipSlot(titleNorm, allowSahar) || matchWorshipSlot(mainNorm, allowSahar);
     if (!anchor) {
       result = {
         mode: "anytime",
@@ -675,7 +740,15 @@ function classifyWorshipItem(it) {
   }
 
   if (isObj) {
-    worshipClassCache.set(it, { title: it.title, main: it.main, type: it.type, result });
+    worshipClassCache.set(it, {
+      title: it.title,
+      main: it.main,
+      type: it.type,
+      schedule_mode: it.schedule_mode,
+      schedule_anchor: it.schedule_anchor,
+      execution_window: it.execution_window,
+      result
+    });
   }
   return result;
 }

@@ -59,22 +59,6 @@ function bindOnClick(selector, handler) {
   return el;
 }
 
-function matchesSearchFacets(it, tf, typeF, catF) {
-  if (tf === "saved") {
-    if (!isItemInAnyCollection(it.id)) return false;
-  } else if (tf !== "all" && getItemTemporalCategory(it) !== tf) {
-    return false;
-  }
-  if (typeF !== "all") {
-    const itemType = typeof it.type === "string" ? it.type.trim() : "";
-    if (itemType !== typeF) return false;
-  }
-  if (catF !== "all" && catF !== "الكل") {
-    if (getCanonicalShelf(it) !== catF) return false;
-  }
-  return true;
-}
-
 function getSearchQuerySpec(query) {
   if (typeof SearchHelpers.buildExpandedQueryGroups === "function") {
     return SearchHelpers.buildExpandedQueryGroups(query);
@@ -102,43 +86,6 @@ function matchesSearchQuerySpec(it, querySpec) {
     return SearchHelpers.matchesExpandedQuery(hay, querySpec);
   }
   return matchesAllTokens(hay, querySpec.tokens);
-}
-
-function getGlobalSearchMatches(
-  query = state.globalSearch,
-  temporalFilter = state.globalSearchTemporal,
-  typeFilter = state.globalSearchType,
-  categoryFilter = state.globalSearchCategory
-) {
-  const querySpec = getSearchQuerySpec(query);
-  const tf = temporalFilter || "all";
-  const typeF = typeFilter || "all";
-  const catF = categoryFilter || "all";
-  const rank2 = [];
-  const rank1 = [];
-  const rank0 = [];
-  const matches = [];
-  for (let i = 0; i < state.data.length; i++) {
-    const it = state.data[i];
-    if (!isDiscoverableEntry(it) || !matchesSearchFacets(it, tf, typeF, catF)) continue;
-    if (querySpec) {
-      if (!matchesSearchQuerySpec(it, querySpec)) continue;
-      const sf = computeItemSearchFields(it);
-      const titleNorm = sf ? sf._sTitle : normArSearch(it.title);
-      const rank = typeof SearchHelpers.titleMatchRankExpanded === "function"
-        ? SearchHelpers.titleMatchRankExpanded(titleNorm, querySpec)
-        : titleMatchRank(titleNorm, querySpec.tokens);
-      if (rank === 2) rank2.push(it);
-      else if (rank === 1) rank1.push(it);
-      else rank0.push(it);
-    } else {
-      matches.push(it);
-    }
-  }
-  if (querySpec) {
-    return rank2.concat(rank1, rank0);
-  }
-  return matches;
 }
 
 /* Search Accordions ("الأعمال") & Categories Dropdown ("تصنيفات") */
@@ -310,7 +257,6 @@ const FACET_FOCUS_OPTIONS = {
 
 function createSearchFacetController({
   listSelector,
-  getEntries,
   getCacheRef,
   isActive,
   buildIcon,
@@ -320,9 +266,10 @@ function createSearchFacetController({
   afterSelect
 }) {
   let renderedRef = null;
+  const resolveEntries = entriesOverride => (Array.isArray(entriesOverride) ? entriesOverride : []);
 
   function syncSelection(entriesOverride = null) {
-    const entries = Array.isArray(entriesOverride) ? entriesOverride : getEntries();
+    const entries = resolveEntries(entriesOverride);
     const entryByVal = new Map();
     for (let i = 0; i < entries.length; i++) {
       if (entries[i]) entryByVal.set(entries[i].value, entries[i]);
@@ -391,7 +338,7 @@ function createSearchFacetController({
   function render(entriesOverride = null) {
     const listEl = $(listSelector);
     if (!state.dataLoaded) return;
-    const entries = Array.isArray(entriesOverride) ? entriesOverride : getEntries();
+    const entries = resolveEntries(entriesOverride);
     const cacheRef = getCacheRef();
     if (listEl) {
       if (renderedRef === cacheRef && listEl.children && listEl.children.length === entries.length) {
@@ -417,7 +364,7 @@ function createSearchFacetController({
     const listEl = $(listSelector);
     const cacheRef = getCacheRef();
     if (listEl && listEl.children && listEl.children.length > 0 && renderedRef === cacheRef) {
-      syncSelection(Array.isArray(entriesOverride) ? entriesOverride : getEntries());
+      syncSelection(resolveEntries(entriesOverride));
     } else {
       render(entriesOverride);
     }
@@ -457,41 +404,14 @@ function getSearchActTypesBase() {
   return baseOrder;
 }
 
-function getSearchActTypes() {
-  const items = Array.isArray(state.data) ? state.data : [];
-  const baseOrder = getSearchActTypesBase();
-  const querySpec = getSearchQuerySpec(state.globalSearch);
-  const tf = state.globalSearchTemporal || "all";
-  const catF = state.globalSearchCategory || "all";
-  const counts = new Map();
-  let total = 0;
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!isDiscoverableEntry(it)) continue;
-    if (!matchesSearchFacets(it, tf, "all", catF)) continue;
-    if (querySpec && !matchesSearchQuerySpec(it, querySpec)) continue;
-    total++;
-    const itemType = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
-    if (!itemType) continue;
-    counts.set(itemType, (counts.get(itemType) || 0) + 1);
-  }
-  const sorted = baseOrder.map(type => ({
-    label: type,
-    value: type,
-    count: counts.get(type) || 0
-  }));
-  return [
-    { label: "الكل", value: "all", count: total },
-    ...sorted
-  ];
-}
-
 function syncSearchActTypesSelection(typesOverride = null) {
   const actsTotal = $("#searchActsTotal");
   const activeType = state.globalSearchType || "all";
   if (actsTotal) {
     const isFiltered = activeType !== "all";
-    const typesList = typesOverride || getSearchActTypes();
+    const typesList = Array.isArray(typesOverride)
+      ? typesOverride
+      : (typeof evaluateGlobalSearchState === "function" ? evaluateGlobalSearchState().actTypeEntries : []);
     const typeCount = Math.max(0, typesList.length - 1);
     const summary = isFiltered
       ? activeType
@@ -503,7 +423,6 @@ function syncSearchActTypesSelection(typesOverride = null) {
 
 const actTypesFacet = createSearchFacetController({
   listSelector: "#searchActsList",
-  getEntries: getSearchActTypes,
   getCacheRef: () => actTypesCache.baseOrder,
   isActive: val => {
     const activeType = state.globalSearchType || "all";
@@ -515,10 +434,6 @@ const actTypesFacet = createSearchFacetController({
     state.globalSearchType = (!value || value === "all" || value === "الكل") ? "all" : value;
   }
 });
-
-function renderSearchActTypes() {
-  actTypesFacet.render();
-}
 
 let categoriesCache = { dataRef: null, dataLen: -1, baseOrder: null };
 
@@ -539,43 +454,6 @@ function getSearchCategoriesOrder() {
     .map(([label]) => label);
   categoriesCache = { dataRef: items, dataLen: items.length, baseOrder };
   return baseOrder;
-}
-
-function getSearchCategoriesBase() {
-  const items = Array.isArray(state.data) ? state.data : [];
-  const baseOrder = getSearchCategoriesOrder();
-  const querySpec = getSearchQuerySpec(state.globalSearch);
-  const rawTf = state.globalSearchTemporal || "all";
-  const tf = rawTf === "saved" ? "all" : rawTf;
-  const typeF = state.globalSearchType || "all";
-  const counts = new Map();
-  let total = 0;
-  let savedCount = 0;
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!isDiscoverableEntry(it)) continue;
-    if (!matchesSearchFacets(it, tf, typeF, "all")) continue;
-    if (querySpec && !matchesSearchQuerySpec(it, querySpec)) continue;
-    total++;
-    if (isItemInAnyCollection(it.id)) savedCount++;
-    const shelf = getCanonicalShelf(it);
-    counts.set(shelf, (counts.get(shelf) || 0) + 1);
-  }
-  const sorted = baseOrder.map(label => ({
-    label,
-    value: label,
-    count: counts.get(label) || 0
-  }));
-  return { total, savedCount, sorted };
-}
-
-function getSearchCategories() {
-  const base = getSearchCategoriesBase();
-  return [
-    { label: "الكل", value: "all", count: base.total },
-    { label: "محفوظاتي", value: "saved", count: base.savedCount, isSaved: true },
-    ...base.sorted
-  ];
 }
 
 function compareCanonicalShelfEntries(a, b) {
@@ -625,7 +503,6 @@ function syncSearchCategoriesSelection() {
 
 const categoriesFacet = createSearchFacetController({
   listSelector: "#desktopCatList",
-  getEntries: getSearchCategories,
   getCacheRef: () => categoriesCache.baseOrder,
   isActive: val => {
     const isSavedActive = state.globalSearchTemporal === "saved";
@@ -928,7 +805,7 @@ function createGlobalSearchCard(it) {
 
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
-  const isRedundantType = Boolean(itemType && shelf && itemType.replace(/^ال/, "") === shelf.replace(/^ال/, ""));
+  const isRedundantType = Boolean(itemType && shelf && itemType.replace(/(^|\s|و)ال/g, "$1") === shelf.replace(/(^|\s|و)ال/g, "$1"));
   const metaText = shelf
     ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
     : itemType;

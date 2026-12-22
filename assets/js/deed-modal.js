@@ -81,7 +81,7 @@ function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null
   el.className = "lib-card sl focus-inset" + cardMods;
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
-  const isRedundantType = Boolean(itemType && shelf && itemType.replace(/^ال/, "") === shelf.replace(/^ال/, ""));
+  const isRedundantType = Boolean(itemType && shelf && itemType.replace(/(^|\s|و)ال/g, "$1") === shelf.replace(/(^|\s|و)ال/g, "$1"));
   const metaText = showShelf && shelf
     ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
     : (itemType || shelf || "");
