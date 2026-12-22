@@ -29,7 +29,13 @@ export function validateV281Ux(datasets) {
   const tasbihModalJs = readText("assets/js/tasbih-modal.js");
   const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
 
-  // 1. Search (calendar.html) — Deeds accordion badge shows count of deed types ('نوع' / 'أنواع')
+  // 1. Search (calendar.html) — Deeds accordion uses item.type values and badge shows count of deed types ('نوع' / 'أنواع')
+  const getActsMatch = calendarJs.match(/function\s+getSearchActTypes[\s\S]*?\n\}/);
+  const getActsSrc = getActsMatch ? getActsMatch[0] : "";
+  assert(
+    Boolean(getActsSrc) && getActsSrc.includes("it.type") && !getActsSrc.includes("TIME_TAG_DEFS") && !getActsSrc.includes("getItemTimeTag"),
+    "assets/js/pages/calendar.js getSearchActTypes must group by original item.type values rather than frequency TIME_TAG_DEFS"
+  );
   const syncActsMatch = calendarJs.match(/function\s+syncSearchActTypesSelection[\s\S]*?\n\}/);
   const syncActsSrc = syncActsMatch ? syncActsMatch[0] : "";
   assert(

@@ -584,7 +584,7 @@ export async function validatePerfBatch4a() {
     indexHtml.includes('class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"') &&
     indexHtml.includes('id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled') &&
     indexHtml.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
-    indexHtml.includes('<div class="anytime-shelf-sub">أعمال يومية وأسبوعية وشهرية وسنوية بدون وقت محدد</div>') &&
+    indexHtml.includes('<div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>') &&
     indexHtml.includes('id="anytimeShelfCount">…</span>') &&
     indexHtml.includes('<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'),
     "index.html #dailyUntimedWrap must pre-render the visible collapsed .anytime-shelf static shell with data-static-shell='1'"

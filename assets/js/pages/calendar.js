@@ -39,9 +39,7 @@ import {
   precomputeSearchFields,
   matchesAllTokens,
   titleMatchRank,
-  isDiscoverableEntry,
-  getItemTimeTag,
-  TIME_TAG_DEFS
+  isDiscoverableEntry
 } from "../search-helpers.js";
 import "../catalog-store.js";
 import { isItemInAnyCollection } from "../collections-prefs.js";
@@ -68,7 +66,8 @@ function matchesSearchFacets(it, tf, typeF, catF) {
     return false;
   }
   if (typeF !== "all") {
-    if (getItemTimeTag(it) !== typeF) return false;
+    const itemType = typeof it.type === "string" ? it.type.trim() : "";
+    if (itemType !== typeF) return false;
   }
   if (catF !== "all" && catF !== "الكل") {
     if (getCanonicalShelf(it) !== catF) return false;
@@ -394,12 +393,13 @@ function getSearchActTypes() {
     const it = items[i];
     if (!isDiscoverableEntry(it)) continue;
     total++;
-    const tag = getItemTimeTag(it);
-    counts.set(tag, (counts.get(tag) || 0) + 1);
+    const itemType = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
+    if (!itemType) continue;
+    counts.set(itemType, (counts.get(itemType) || 0) + 1);
   }
-  const sorted = TIME_TAG_DEFS
-    .filter(def => counts.has(def.value))
-    .map(def => ({ label: def.label, value: def.value, count: counts.get(def.value) }));
+  const sorted = Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
+    .map(([type, count]) => ({ label: type, value: type, count }));
   const list = [
     { label: "الكل", value: "all", count: total },
     ...sorted
@@ -416,7 +416,7 @@ function syncSearchActTypesSelection(typesOverride = null) {
     const typesList = typesOverride || actTypesCache.list || getSearchActTypes();
     const typeCount = Math.max(0, typesList.length - 1);
     const summary = isFiltered
-      ? ((TIME_TAG_DEFS.find(d => d.value === activeType) || {}).label || activeType)
+      ? activeType
       : formatArCount(typeCount, { one: "نوع واحد", two: "نوعان", few: "أنواع", many: "نوعاً", other: "نوع" });
     if (actsTotal.textContent !== summary) actsTotal.textContent = summary;
     actsTotal.classList?.toggle("is-filtered", isFiltered);

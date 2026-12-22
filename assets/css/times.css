@@ -51,8 +51,7 @@
 
 /* Worship Cards with Top-Left Inline Check Toggle */
 .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
-#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-#worshipSections .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
+#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}
 .two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}
 .w-card-wrap{position:relative;display:flex;flex-direction:column;align-items:stretch;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));min-width:0;overflow:hidden;transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph),background .2s var(--m-emph)}
 .w-card-wrap.drawer-open{grid-column:1 / -1}
@@ -193,12 +192,7 @@
   .sticky-clock-name{font-size:0.7188rem;line-height:1.304}
   .sticky-clock-cd{padding:3px 8px;font-size:0.75rem;line-height:1.333}
 }
-@media (max-width:519px){
-  #worshipSections .two-col-grid[data-section-mode]{gap:10px}
-  #worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:wrap}
-}
-@media (max-width:359px){
-  #worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}
+@media (max-width:360px){
   #dailySummaryBar{min-width:0}
   .mini-clock{padding:6px 8px;gap:6px;min-height:44px}
   .mini-clock .mc-l{white-space:normal;overflow:visible}

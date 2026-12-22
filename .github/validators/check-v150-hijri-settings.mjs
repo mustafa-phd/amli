@@ -147,7 +147,7 @@ export async function validateV150HijriSettings() {
     "core-app.js and base.css must not retain dead #hijriBarResetBtn / .hijri-reset-inline code or styles"
   );
 
-  // - Shelf title 'أعمال ومناسبات اليوم' (with weekly/monthly/annual subsections inside)
+  // - Shelf title 'أعمال ومناسبات اليوم' (with merged 'اليوم' subsection inside)
   assert(
     timesJs.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
     indexHtml.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
