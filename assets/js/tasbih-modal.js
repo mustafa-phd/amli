@@ -382,6 +382,7 @@ function hideTasbihResetConfirm({ restoreFocus = false } = {}) {
 
 function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
   if (!hasActiveTasbihProgress(state.tasbih)) return false;
+  cancelPendingTasbihTapAnnouncement();
   closeTasbihDropdown();
   ensureTasbihSubModals();
   coreHooks.ensureOverlaysCss?.();
@@ -631,6 +632,7 @@ function applyTasbihStateWithEntry({ latest, presetId, entry, customTarget, cust
 
 function restoreTasbihSnapshot(snapshot) {
   if (!snapshot || typeof snapshot !== "object") return;
+  cancelPendingTasbihTapAnnouncement();
   const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase();
   if (!isValidActiveTasbihPresetId(snapshot.presetId, { customPresets })) return;
   const restoredEntry = normalizeTasbihPresetEntry(snapshot, snapshot.presetId, customTarget, customPresets);
@@ -649,6 +651,7 @@ function restoreTasbihSnapshot(snapshot) {
 }
 
 function selectTasbihPreset(presetId, { forceReset = false, preserveAutoClose = false } = {}) {
+  cancelPendingTasbihTapAnnouncement();
   const { latest, customPresets, customTarget, presetProgress } = getMergedTasbihStorageBase({ includeActiveProgress: true });
   if (!isValidActiveTasbihPresetId(presetId, { customPresets })) return;
   const samePreset = state.tasbih.presetId === presetId;
@@ -679,6 +682,7 @@ function selectTasbihPreset(presetId, { forceReset = false, preserveAutoClose = 
 }
 
 function resetTasbihCounterAndPersist({ forceRebuild = false } = {}) {
+  cancelPendingTasbihTapAnnouncement();
   state.tasbih.stage = 0;
   state.tasbih.count = 0;
   state.tasbih.completed = false;
@@ -817,6 +821,33 @@ function deleteTasbihCustomPreset(presetId) {
   return true;
 }
 
+const TASBIH_TAP_ANNOUNCE_DEBOUNCE_MS = 150;
+let tasbihTapAnnounceTimer = null;
+
+function cancelPendingTasbihTapAnnouncement() {
+  if (tasbihTapAnnounceTimer) {
+    clearTimeout(tasbihTapAnnounceTimer);
+    tasbihTapAnnounceTimer = null;
+  }
+}
+
+function formatTasbihCountAnnouncement(info = getTasbihStageInfo(state.tasbih)) {
+  const count = Number(state.tasbih.count) || 0;
+  return info && Number.isFinite(info.target) && info.target > 0
+    ? `${count} من ${info.target}`
+    : String(count);
+}
+
+function scheduleTasbihTapAnnouncement() {
+  cancelPendingTasbihTapAnnouncement();
+  const msg = formatTasbihCountAnnouncement();
+  tasbihTapAnnounceTimer = setTimeout(() => {
+    tasbihTapAnnounceTimer = null;
+    announceStatus(msg);
+  }, TASBIH_TAP_ANNOUNCE_DEBOUNCE_MS);
+  tasbihTapAnnounceTimer?.unref?.();
+}
+
 function tapTasbih() {
   closeTasbihDropdown();
   hideTasbihResetConfirm();
@@ -828,6 +859,7 @@ function tapTasbih() {
   let event = "tap";
 
   if (info.target && state.tasbih.count >= info.target) {
+    cancelPendingTasbihTapAnnouncement();
     if (info.stageIndex < info.preset.stages.length - 1) {
       state.tasbih.stage = info.stageIndex + 1;
       state.tasbih.count = 0;
@@ -854,6 +886,7 @@ function tapTasbih() {
   } else {
     vibrateTasbih("tap");
     playTasbihSound("tap");
+    scheduleTasbihTapAnnouncement();
   }
 
   syncActivePresetProgressToMap(state.tasbih);
@@ -896,6 +929,7 @@ function commitTasbihCounterChange(shouldFlush) {
 }
 
 function undoTasbih() {
+  cancelPendingTasbihTapAnnouncement();
   closeTasbihDropdown();
   hideTasbihResetConfirm();
   const info = getTasbihStageInfo(state.tasbih);
@@ -919,6 +953,9 @@ function undoTasbih() {
   const shouldFlush = wasCompleted || crossedStage;
   recordWorshipDhikr(-1, false, undefined, { flush: shouldFlush });
   commitTasbihCounterChange(shouldFlush);
+  const nextInfo = getTasbihStageInfo(state.tasbih);
+  const countText = formatTasbihCountAnnouncement(nextInfo);
+  announceStatus(crossedStage ? `العودة إلى ${nextInfo.stage.label}، ${countText}` : `تراجع، ${countText}`);
   const nextDhikrTotal = getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
   lazyHooks.updateTrackerHistoryDhikrInPlace?.({
     recomputeStreaks: (prevDhikrTotal > 0 && nextDhikrTotal === 0) || wasCompleted
@@ -926,6 +963,7 @@ function undoTasbih() {
 }
 
 function resetTasbih() {
+  cancelPendingTasbihTapAnnouncement();
   hideTasbihResetConfirm({ restoreFocus: true });
   const hadProgress = hasActiveTasbihProgress(state.tasbih);
   if (!hadProgress) return;
@@ -1396,6 +1434,7 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
 }
 
 function closeTasbihModal() {
+  cancelPendingTasbihTapAnnouncement();
   const restorePresetId = tasbihRestorePresetId;
   clearTasbihAutoClose();
   cancelTasbihModalFocus?.();
