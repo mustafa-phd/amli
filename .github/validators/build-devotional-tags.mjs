@@ -208,6 +208,8 @@ const IMAM_EXCLUSION_PATTERNS = [
   /ابو الحسن الضراب/g,
   /الحسين بن (?:ال|لل)امام/g,
   /السيد محمد بن (?:ال|لل)امام/g,
+  /ابراهيم بن رسول الله/g,
+  /والده (?:ال|لل)امام صاحب الزمان/g,
   /الفجر الصادق/g,
   /(?:السيده )?فاطمه بنت اسد/g,
   /ذ[يو] الحجه/g
@@ -228,6 +230,18 @@ const IMAM_PATTERNS = [
     tags: ["النبي محمد", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"],
     patterns: [
       /بالنبي وفاطمه وابنيها/g
+    ]
+  },
+  {
+    tags: ["أمير المؤمنين", "النبي محمد"],
+    patterns: [
+      /اتحاد النبي وعلي/g
+    ]
+  },
+  {
+    tags: ["الإمام الحسن", "الإمام الحسين"],
+    patterns: [
+      /(?:^|\s)للحسنين(?:\s|$)/g
     ]
   },
   // 1. 3-part patronymics & compound full names (most specific first)
@@ -335,6 +349,7 @@ const IMAM_PATTERNS = [
       /زياره الحسين/g,
       /زياره وارث/g,
       /زياره عاشوراء/g,
+      /زياره الاربعين/g,
       /الحسين عليه السلام/g,
       /والحسين عليهما السلام/g
     ]
@@ -346,8 +361,7 @@ const IMAM_PATTERNS = [
       /(?:(?:ال|لل)امام )?امير المومنين علي/g,
       /علي بن ابي طالب/g,
       /(?:(?:ال|لل)امام )?(?:ب|ل)?امير المومنين/g,
-      /(?:ال|لل)امام علي(?: عليه| عليهما| عليهم|$|\s)/g,
-      /اتحاد النبي وعلي/g
+      /(?:ال|لل)امام علي(?: عليه| عليهما| عليهم|$|\s)/g
     ]
   },
   {
@@ -391,7 +405,7 @@ const IMAM_PATTERNS = [
       /النبي محمد/g,
       /النبي صلي الله/g,
       /ولاده النبي/g,
-      /اتحاد النبي وعلي/g,
+      /في مدح النبي/g,
       /زياره النبي/g,
       /(?:^|\s)بالنبي(?:\s|$)/g
     ]
@@ -468,8 +482,19 @@ export function isFeverTopicEntry(item) {
 }
 
 function hasArWord(text, alternation) {
-  if (!text) return false;
-  return new RegExp(`(?:^|\\s)[وبلكف]?(?:${alternation})(?:\\s|$)`).test(text);
+  if (!text || !alternation) return false;
+  const parts = alternation
+    .split("|")
+    .map(part => normArSearch(part))
+    .filter(Boolean)
+    .map(part => {
+      if (part.startsWith("ال") && part.length > 2 && !part.includes(" ")) {
+        return `(?:(?:[وبلكف])?ال|لل)${part.slice(2)}`;
+      }
+      return `(?:لل|[وبلكف])?${part}`;
+    });
+  if (!parts.length) return false;
+  return new RegExp(`(?:^|\\s)(?:${parts.join("|")})(?:\\s|$)`).test(text);
 }
 
 /**
@@ -481,7 +506,10 @@ function hasArWord(text, alternation) {
 export function deriveSecondaryTopicalTags(item) {
   const tags = [];
   const cat = getCanonicalShelf(item);
-  const titleAbout = normArSearch(`${item?.title || ""} ${item?.about || ""}`);
+  const rawAbout = typeof item?.about === "string" ? item.about.trim() : "";
+  const colonIdx = rawAbout.indexOf(":");
+  const strippedAbout = colonIdx !== -1 ? rawAbout.slice(colonIdx + 1).trim() : rawAbout;
+  const titleAbout = normArSearch(`${item?.title || ""} ${strippedAbout}`);
   const ew = item?.execution_window || {};
   const months = extractStructuredHijriMonths(item);
 
@@ -489,7 +517,8 @@ export function deriveSecondaryTopicalTags(item) {
   const rawMain = typeof item?.main === "string" ? item.main.trim() : "";
   const isCompositeBleedMain =
     rawMain.includes("والحمى") ||
-    rawMain.includes("الموت والعوذات");
+    rawMain.includes("الموت والعوذات") ||
+    rawMain.includes("مسجد السهلة وزيد وصعصعة");
   const safeMain = isCompositeBleedMain ? "" : normArSearch(rawMain);
   const topicalText = safeMain ? `${titleAbout} ${safeMain}` : titleAbout;
 
@@ -523,8 +552,8 @@ export function deriveSecondaryTopicalTags(item) {
   }
 
   // Protection / Amulets / Magic (Sorcery) / Envy / Evil Eye
-  const fullText = normArSearch(`${item?.title || ""} ${item?.about || ""} ${item?.fadila || ""} ${item?.arabic_text || ""}`);
-  const metaText = normArSearch(`${item?.title || ""} ${item?.about || ""} ${item?.fadila || ""}`);
+  const fullText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""} ${item?.arabic_text || ""}`);
+  const metaText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""}`);
   const isSorceryEntry = /(?:ابطال|دفع|شر)\s+السحر|والحسد\s+والسحر|سحر\s+كل\s+ساحر|الشياطين\s+والسحره/.test(fullText);
   if (isSorceryEntry) {
     tags.push("إبطال السحر", "دفع السحر", "التحصين", "الحفظ");
@@ -554,17 +583,17 @@ export function deriveSecondaryTopicalTags(item) {
   if (hasArWord(topicalText, "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه")) {
     tags.push("الرزق", "البركة");
   }
-  if (hasArWord(topicalText, "هم|الهم|غم|الغم|كرب|الكرب|كربه|الكربه|حزن|الحزن|ضيق|الضيق|شدائد|الشدائد|بلاء|البلاء|فرج|الفرج")) {
+  if (hasArWord(topicalText, "هم|الهم|غم|الغم|كرب|الكرب|كربه|الكربه|حزن|الحزن|ضيق|الضيق|شدايد|الشدايد|بلاء|البلاء|فرج|الفرج")) {
     tags.push("الهم والغم", "الفرج");
   }
-  if (cat === "أدعية الحوائج والفرج" || hasArWord(topicalText, "حوائج|الحوائج|حاجه|الحاجه|مهمات|المهمات|تيسير|الاستجابه")) {
+  if (cat === "أدعية الحوائج والفرج" || hasArWord(topicalText, "حوايج|الحوايج|حاجه|الحاجه|مهمات|المهمات|تيسير|الاستجابه")) {
     tags.push("قضاء الحوائج", "الفرج");
   }
 
   // Night prayer / Tahajjud / Pre-dawn Suhur (disjoint from sorcery)
   const isRamadanSahar = !isSorceryEntry && (
     (months.includes(9) && hasArWord(titleAbout, "سحر|السحر|اسحار|الاسحار")) ||
-    /اسحار شهر رمضان|السحر.*رمضان/.test(titleAbout)
+    /اسحار شهر رمضان|السحر.*رمضان/.test(topicalText)
   );
   const isNightPrayerOrSahar = !isSorceryEntry && (
     hasArWord(titleAbout, "صلاه الليل|نافله الليل") ||
@@ -613,7 +642,7 @@ export function deriveSecondaryTopicalTags(item) {
   }
 
   // Forgiveness / Repentance
-  if (hasArWord(titleAbout, "استغفار|الاستغفار|توبه|التوبه|ذنب|ذنوب|الذنوب|مغفره|المغفره|التائبين|المذنبين")) {
+  if (hasArWord(titleAbout, "استغفار|الاستغفار|توبه|التوبه|ذنب|ذنوب|الذنوب|مغفره|المغفره|التايبين|المذنبين")) {
     tags.push("الاستغفار", "التوبة");
   }
 
@@ -623,7 +652,7 @@ export function deriveSecondaryTopicalTags(item) {
   }
 
   // Salawat on the Prophet
-  if (cat === "الصلوات على المعصومين" || hasArWord(titleAbout, "صلوات|الصلوات") || /الصلاه علي النبي|اللهم صل/.test(titleAbout)) {
+  if (cat === "الصلوات على المعصومين" || /(?:فضيله صلوات|الصلاه علي النبي|اللهم صل)/.test(titleAbout)) {
     tags.push("الصلاة على النبي");
   }
 
@@ -642,7 +671,7 @@ export function deriveSecondaryTopicalTags(item) {
 
   // Mosques
   if (/مسجد الكوفه/.test(topicalText)) tags.push("مسجد الكوفة");
-  if (/مسجد السهله/.test(topicalText)) tags.push("مسجد السهلة");
+  if (/مسجد السهله/.test(titleAbout)) tags.push("مسجد السهلة");
 
   // Prayer / Topical Wudu & Purity (strictly topical — never from requires_wudu prerequisite)
   if (cat === "الصلوات المستحبة" || hasArWord(titleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل")) {

@@ -8,6 +8,7 @@ import {
   getItemSearchFields,
   precomputeSearchFields
 } from "../../assets/js/core-app.js";
+import { isCompositeBleedMain } from "../../assets/js/search-helpers.js";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 import { normalizeTimerFilters } from "../../assets/js/state.js";
@@ -83,7 +84,8 @@ export function validateHydrationPerf(datasets) {
     const expOther = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
     const expTemporal = `${getItemTemporalLabel(raw)} ${raw.temporal || ""}`;
     const expTags = Array.isArray(raw.tags) && raw.tags.length ? raw.tags.join(" ") : "";
-    const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
+    const expSafeMain = isCompositeBleedMain(raw.main) ? "" : (raw.main || "");
+    const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${expSafeMain} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
 
     const sf = getItemSearchFields(h);
     if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {
