@@ -16,6 +16,7 @@ import {
   EXPR_PRECEDING_KEYWORDS,
   EXPR_PRECEDING_PUNCTS,
   findMatchingDelim,
+  skipDefaultInitializer,
   tokenizeJs
 } from "./lib/js-lexer.mjs";
 
@@ -315,19 +316,7 @@ function mangleJsTokens(tokens) {
           continue;
         }
         // Skip default initializer `= expr` until `,` at depth 0
-        if (tokens[j]?.type === "punct" && tokens[j].value === "=") {
-          j++;
-          let d = 0;
-          while (j < close) {
-            const v = tokens[j].value;
-            if (tokens[j].type === "punct") {
-              if (v === "(" || v === "[" || v === "{") d++;
-              else if (v === ")" || v === "]" || v === "}") d--;
-              else if (v === "," && d === 0) break;
-            }
-            j++;
-          }
-        }
+        j = skipDefaultInitializer(tokens, j, close);
         if (tokens[j]?.type === "punct" && tokens[j].value === ",") j++;
       }
       return close + 1;
@@ -344,19 +333,7 @@ function mangleJsTokens(tokens) {
         if (tokens[j].type === "punct" && tokens[j].value === "...") j++;
         if (tokens[j]?.type === "ident" || (tokens[j]?.type === "punct" && (tokens[j].value === "{" || tokens[j].value === "["))) {
           j = parseBindingPattern(j, scope, kind, pinned);
-          if (tokens[j]?.type === "punct" && tokens[j].value === "=") {
-            j++;
-            let d = 0;
-            while (j < close) {
-              const v = tokens[j].value;
-              if (tokens[j].type === "punct") {
-                if (v === "(" || v === "[" || v === "{") d++;
-                else if (v === ")" || v === "]" || v === "}") d--;
-                else if (v === "," && d === 0) break;
-              }
-              j++;
-            }
-          }
+          j = skipDefaultInitializer(tokens, j, close);
           continue;
         }
         j++;
@@ -375,19 +352,7 @@ function mangleJsTokens(tokens) {
         j = parseBindingPattern(j, fnScope, "param", false);
       }
       // Skip default value until `,` at depth 0
-      if (tokens[j]?.type === "punct" && tokens[j].value === "=") {
-        j++;
-        let d = 0;
-        while (j < closeParenIdx) {
-          const v = tokens[j].value;
-          if (tokens[j].type === "punct") {
-            if (v === "(" || v === "[" || v === "{") d++;
-            else if (v === ")" || v === "]" || v === "}") d--;
-            else if (v === "," && d === 0) break;
-          }
-          j++;
-        }
-      }
+      j = skipDefaultInitializer(tokens, j, closeParenIdx);
       if (tokens[j]?.type === "punct" && tokens[j].value === ",") j++;
       else if (j < closeParenIdx) j++;
     }
