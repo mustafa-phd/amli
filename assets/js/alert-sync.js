@@ -38,7 +38,7 @@ const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * MIN_MS;
 const HIJRI_OCCASION_TITLE = "مفاتيح الجنان — تذكير بمناسبة هجرية";
 
 const EXTRA_ALERT_STATION_IDS = new Set([
-  "fajr", "nafila_fajr", "bayn", "morning_deeds", "nafila_dhuhr", "nafila_asr",
+  "fajr", "nafila_fajr", "bayn", "nafila_dhuhr", "nafila_asr",
   "ghuroob", "nafila_maghrib", "ghufayla", "watira", "sahar"
 ]);
 

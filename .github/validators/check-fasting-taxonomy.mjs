@@ -21,6 +21,7 @@ import {
 import { renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
 import { getCanonicalShelf } from "../../assets/js/search-helpers.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
+import { CORE_STATION_GUIDES } from "../../assets/js/worship-station-guides.js";
 import {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
@@ -393,7 +394,31 @@ export async function validateFastingTaxonomy(datasets) {
         WorshipSchedule.DEFAULT_TIMER_FILTERS
       );
       assert(!filteredOrd.coreStations.some(s => s.id === "sahar"), "Non-Ramadan ordinary day must hide empty sahar station");
-      assert(!filteredOrd.coreStations.some(s => s.id === "morning_deeds"), "Ordinary day must hide empty morning_deeds container");
+      assert(!(worshipCache.coreStations || []).some(s => s.id === "morning_deeds"), "Unused morning_deeds station must be removed from coreStations");
+      assert(!filteredOrd.coreStations.some(s => s.id === "morning_deeds"), "Unused morning_deeds station must not appear in filtered coreStations");
+      assert(!Object.hasOwn(WorshipSchedule.CORE_STATION_ORDER, "morning_deeds"), "CORE_STATION_ORDER must not contain morning_deeds");
+      assert(!Object.hasOwn(CORE_STATION_GUIDES, "morning_deeds"), "CORE_STATION_GUIDES must not contain morning_deeds");
+      const alertSyncSrc = readText("assets/js/alert-sync.js");
+      assert(!alertSyncSrc.includes("\"morning_deeds\""), "alert-sync.js must not reference morning_deeds");
+
+      // 7b. الأعمال الشهرية (#207، #209) تحمل isMonthly: true مع إبقاء isOccasion: true وتعرض شارة «شهري» قبل «مناسبة اليوم»
+      const hijriDay1Now = new Date("2026-10-12T07:00:00Z"); // 10:00 بغداد
+      state.hijri = { year: 1448, month: 5, day: 1 };
+      worshipCache.key = "";
+      const day1Stations = buildWorshipStations(hijriDay1Now);
+      for (const monthlyId of [207, 209]) {
+        const entry = day1Stations.find(s => s.rawItem && s.rawItem.id === monthlyId);
+        assert(Boolean(entry) && entry.untimed === true, `Hijri day 1 monthly deed #${monthlyId} must appear as an untimed entry`);
+        assert(entry?.isMonthly === true, `Hijri day 1 monthly deed #${monthlyId} must emit isMonthly: true`);
+        assert(entry?.isOccasion === true, `Hijri day 1 monthly deed #${monthlyId} must preserve isOccasion: true`);
+      }
+      const timesPageSrc = readText("assets/js/pages/times.js");
+      assert(
+        /const pillStr\s*=\s*deed\.isMonthly\s*\?\s*"شهري"\s*:\s*\(\s*deed\.isOccasion\s*\?\s*"مناسبة اليوم"/.test(timesPageSrc),
+        "times.js pillStr must check deed.isMonthly ('شهري') before deed.isOccasion ('مناسبة اليوم')"
+      );
+      state.hijri = { year: 1448, month: 4, day: 10 };
+      worshipCache.key = "";
       assert(
         WorshipSchedule.DAILY_UNTIMED_SECTIONS.length === 3 &&
         WorshipSchedule.DAILY_UNTIMED_SECTIONS[0]?.key === "today" &&
@@ -440,7 +465,7 @@ export async function validateFastingTaxonomy(datasets) {
       assert(!WorshipSchedule.isPrayerPhaseStation("shuruq") && !WorshipSchedule.isPrayerPhaseStation("morning_deeds") && !WorshipSchedule.isPrayerPhaseStation("eve_deeds") && !WorshipSchedule.isPrayerPhaseStation("iftar"), "Non-prayer stations (including shuruq) must not use prayer sections");
       assert(WorshipSchedule.PRAYER_PHASES.some(p => p.key === "general" && p.label === "أعمال هذا الوقت"), "PRAYER_PHASES must include the neutral general phase");
       const phaseOf = id => WorshipSchedule.getDeedPrayerPhase(byId.get(id));
-      for (const id of [36, 404, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [36, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
       for (const id of [364, 439, 440, 442, 443, 446, 577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
       for (const id of [3, 8, 365, 413, 438]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
       for (const id of [444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) assert(phaseOf(id) === "general", `Bedtime/wake-up deed ${id} must default to the general phase (got ${phaseOf(id)})`);
@@ -451,7 +476,7 @@ export async function validateFastingTaxonomy(datasets) {
     name: "fasting-taxonomy",
     ok: errors.length === 0,
     errors,
-    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 day-hour deeds in morning_deeds, and نافلة الصبح attachment verified`
+    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 standalone day-hour deeds, isMonthly badges (#207/#209), morning_deeds removal, and نافلة الصبح attachment verified`
   };
 }
 

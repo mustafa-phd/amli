@@ -1317,9 +1317,9 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
           const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
           const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
           const titleStr = deed.name || "";
-          const pillStr = deed.isOccasion
-            ? "مناسبة اليوم"
-            : (deed.isMonthly ? "شهري" : (deed.isWeekly ? "أسبوعي" : "يومي"));
+          const pillStr = deed.isMonthly
+            ? "شهري"
+            : (deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي"));
           const kindStr = deed.kind || "";
           let btn = dId ? existingBtns.get(dId) : null;
           if (btn && btn._refs) {
