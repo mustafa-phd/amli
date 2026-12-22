@@ -66,6 +66,7 @@ function createMockDom() {
       "hijriDateLabel",
       "hijriOffsetBadge",
       "hijriOffsetBtn",
+      "settingsLocationSummary",
       "snackMsg",
       "snack"
     ]
@@ -486,6 +487,26 @@ export async function validateCrossTabSync() {
       flushRaf();
       assert(ls.getWriteCount() === writesNoConfig, "Cross-tab location sync with no active page config must perform 0 write-backs");
       assert(rolloverScheduledDelays.length === 0, `Cross-tab location sync must skip sunset rollover timer when no page config is active (got ${rolloverScheduledDelays.length})`);
+
+      // Cross-tab location clear must transition locationStatus to "failed", clear dataset.locResolving, and remove data-sk
+      const summaryEl = byId.get("settingsLocationSummary");
+      docEl.dataset.locResolving = "1";
+      summaryEl.setAttribute("data-sk", "");
+      state.locationStatus = "resolving";
+      const writesBeforeClear = ls.getWriteCount();
+      ls.clear();
+      handleCrossTabStorageEvent({ key: null, storageArea: ls });
+      flushRaf();
+      assert(state.coords === null && state.locationStatus === "failed", `Cross-tab storage clear must set locationStatus='failed' (got ${state.locationStatus})`);
+      assert(docEl.dataset.locResolving === undefined, `Cross-tab storage clear must clear dataset.locResolving (got ${docEl.dataset.locResolving})`);
+      assert(!summaryEl.hasAttribute("data-sk"), "Cross-tab storage clear must remove data-sk from #settingsLocationSummary");
+      assert(ls.getWriteCount() === writesBeforeClear, "Cross-tab location clear must perform 0 write-backs");
+
+      // Cross-tab valid coordinates must restore locationStatus="resolved"
+      ls.map.set(LOCATION_STORAGE_KEY, JSON.stringify({ lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
+      handleCrossTabStorageEvent({ key: LOCATION_STORAGE_KEY, storageArea: ls });
+      flushRaf();
+      assert(state.locationStatus === "resolved" && state.coords?.lat === 31.9996, `Cross-tab valid location sync must preserve locationStatus='resolved' (got ${state.locationStatus})`);
       }
     );
 

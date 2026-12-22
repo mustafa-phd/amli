@@ -31,12 +31,15 @@ import {
   SHURUQ_TOGGLE_KEY,
   ASR_FADILA_TOGGLE_KEY,
   ISHA_OPT_TOGGLE_KEY,
+  LEGACY_COORDS_KEY,
+  LEGACY_COORDS_SOURCE_KEY,
   isPlainRecord,
   TIMER_FILTERS_STORAGE_KEY,
   normalizeTimerFilters,
   loadTimerFilters,
   normalizeAlertPrefs,
   loadAlertPrefs,
+  hasResolvedLocation,
   parseSavedLocationRecord,
   hydrateSavedLocationState,
   readLocalStorageJson,
@@ -138,6 +141,12 @@ const BACKUP_ALLOWED_KEYS = Object.freeze([
   SHURUQ_TOGGLE_KEY,
   ASR_FADILA_TOGGLE_KEY,
   ISHA_OPT_TOGGLE_KEY
+]);
+
+const BACKUP_SNAPSHOT_KEYS = Object.freeze([
+  ...BACKUP_ALLOWED_KEYS,
+  LEGACY_COORDS_KEY,
+  LEGACY_COORDS_SOURCE_KEY
 ]);
 
 const BACKUP_ALLOWED_KEY_SET = new Set(BACKUP_ALLOWED_KEYS);
@@ -1013,7 +1022,7 @@ function capturePreRestoreSnapshot(now = new Date()) {
   const refNow = normalizeBackupDate(now);
   const entries = {};
   if (typeof localStorage !== "undefined") {
-    for (const key of BACKUP_ALLOWED_KEYS) {
+    for (const key of BACKUP_SNAPSHOT_KEYS) {
       entries[key] = safeGetStorageItem(key);
     }
   }
@@ -1048,7 +1057,7 @@ function readPreRestoreSnapshot() {
 function restorePreRestoreSnapshot() {
   const snapshot = readPreRestoreSnapshot();
   if (!snapshot || !snapshot.entries || typeof localStorage === "undefined") return false;
-  for (const key of BACKUP_ALLOWED_KEYS) {
+  for (const key of BACKUP_SNAPSHOT_KEYS) {
     const prevVal = Object.hasOwn(snapshot.entries, key) ? snapshot.entries[key] : null;
     if (prevVal === null || prevVal === undefined) {
       safeRemoveStorageItem(key);
@@ -1189,7 +1198,7 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
   const qadaExcluded = Boolean(validated.qadaExcluded);
 
   if (restoreMode === "replace") {
-    const keysToClear = validated.isStandaloneQada ? [QADA_LEDGER_KEY] : BACKUP_ALLOWED_KEYS;
+    const keysToClear = validated.isStandaloneQada ? [QADA_LEDGER_KEY] : BACKUP_SNAPSHOT_KEYS;
     for (const key of keysToClear) {
       if (qadaExcluded && key === QADA_LEDGER_KEY) continue;
       safeRemoveStorageItem(key);
@@ -1297,6 +1306,16 @@ function rehydrateAppStateAfterImport() {
   }
   if (!isCalendarActive) {
     state.dirtyTabs.calendar = true;
+  }
+  const isOnlineBrowser = Boolean(
+    typeof process === "undefined" &&
+    typeof window !== "undefined" &&
+    window.location &&
+    /^https?:$/.test(window.location.protocol || "") &&
+    (typeof navigator === "undefined" || navigator.onLine !== false)
+  );
+  if (!hasResolvedLocation(state.location, state.coords) && isOnlineBrowser && state.onlineGeocodingEnabled !== false) {
+    runSafe(() => coreHooks.autoDetectLocationByIpIfUnset?.());
   }
 }
 
