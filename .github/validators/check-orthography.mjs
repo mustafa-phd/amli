@@ -1023,7 +1023,7 @@ export function validateOrthography(datasets) {
     }
   }
   walkJsonStrings("data/sources_catalog.json", sources, errors);
-  walkJsonStrings("data/hijri_months.json", readJson("data/hijri_months.json"), errors);
+  walkJsonStrings("data/calendar_schedule.json#hijri_months", readJson("data/calendar_schedule.json").hijri_months, errors);
   // City proper nouns (e.g. Dushanbe = دوشنبه) are checked for Persian Unicode chars/editorial tokens only
   walkJsonStrings("data/cities.json", readJson("data/cities.json"), errors, { skipPersianWords: true });
   walkJsonStrings("manifest.json", readJson("manifest.json"), errors);

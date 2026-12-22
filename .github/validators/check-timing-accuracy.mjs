@@ -1066,7 +1066,7 @@ export function validateTimingWindows(datasets) {
 export async function validateDevotionalTimingAccuracy(datasets) {
   const { errors, assert } = createAssert();
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
+  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
   const byId = new Map(full.map(it => [it.id, it]));
   const dailyItems = full.filter(it => it.execution_window && it.execution_window.recurrence === "daily");
 

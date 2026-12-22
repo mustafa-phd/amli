@@ -160,6 +160,9 @@ function hydrateCatalogState(bundle) {
   } else if (!state.hijriDayBuckets) {
     state.hijriDayBuckets = null;
   }
+  if (isPlainRecord(bundle.hijriMonths)) {
+    coreHooks.applyHijriMonthsFromSchedule?.(bundle.hijriMonths);
+  }
   if (Array.isArray(bundle.sourcesCatalog) && bundle.sourcesCatalog.length > 0) {
     state.sourcesCatalog = bundle.sourcesCatalog;
     state.sourcesById = indexSourcesCatalog(state.sourcesCatalog);
@@ -388,12 +391,22 @@ async function fetchConditionalJson(url, options = {}, isValid = null) {
   return withMeta ? { notModified: false, data: null, etag: null, lastModified: null } : null;
 }
 
-async function loadCalendarSchedule(options = {}) {
-  return fetchConditionalJson("./data/calendar_schedule.json", options);
+function extractCalendarBundle(raw) {
+  if (!isPlainRecord(raw)) {
+    return { rules: null, buckets: null, hijriMonths: null };
+  }
+  if (isPlainRecord(raw.rules) || isPlainRecord(raw.buckets) || isPlainRecord(raw.hijri_months)) {
+    return {
+      rules: isPlainRecord(raw.rules) ? raw.rules : null,
+      buckets: isPlainRecord(raw.buckets) && raw.buckets.hijri ? raw.buckets : null,
+      hijriMonths: isPlainRecord(raw.hijri_months) ? raw.hijri_months : null
+    };
+  }
+  return { rules: raw, buckets: null, hijriMonths: null };
 }
 
-async function loadHijriDayBuckets(options = {}) {
-  return fetchConditionalJson("./data/hijri_day_buckets.json", options, parsed => Boolean(parsed.hijri));
+async function loadCalendarSchedule(options = {}) {
+  return fetchConditionalJson("./data/calendar_schedule.json", options);
 }
 
 function mergeTimingWindows(items, timingMap) {
@@ -460,34 +473,33 @@ function loadCatalogInBackground(catalogNeeds) {
 
   state.dataError = null;
 
+  const needsCalendarBundle = needs.schedule || needs.buckets;
   const fetchColdBundle = () => {
     return Promise.all([
       needs.index
         ? loadCatalogIndex({ withMeta: true, homeIndex: useHomeIndex })
         : Promise.resolve({ notModified: true, data: state.data || [], etag: null, lastModified: null, dataMode: state.dataMode || "static" }),
-      needs.schedule
+      needsCalendarBundle
         ? loadCalendarSchedule({ withMeta: true })
         : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null }),
-      needs.buckets
-        ? loadHijriDayBuckets({ withMeta: true })
-        : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null }),
       loadCatalogManifest().catch(() => null)
-    ]).then(([indexRes, scheduleRes, bucketsRes, manifest]) => {
+    ]).then(([indexRes, scheduleRes, manifest]) => {
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
       const scheduleMeta = normalizeScheduleMeta(scheduleRes);
-      const bucketsMeta = normalizeScheduleMeta(bucketsRes);
       const data = Array.isArray(indexMeta.data) ? indexMeta.data : [];
-      const calendarSchedule = isPlainRecord(scheduleMeta.data) ? scheduleMeta.data : null;
-      const hijriDayBuckets = isPlainRecord(bucketsMeta.data) ? bucketsMeta.data : null;
+      const extracted = extractCalendarBundle(scheduleMeta.data);
+      const calendarSchedule = extracted.rules;
+      const hijriDayBuckets = extracted.buckets;
+      const hijriMonths = extracted.hijriMonths;
       const manifestHashes = {};
       if (manifest) {
         state.catalogManifest = manifest;
         const hIndex = needs.index && data.length > 0 ? getManifestFileHash(manifest, indexFilename) : null;
-        const hSchedule = needs.schedule && calendarSchedule ? getManifestFileHash(manifest, "calendar_schedule.json") : null;
-        const hBuckets = needs.buckets && hijriDayBuckets ? getManifestFileHash(manifest, "hijri_day_buckets.json") : null;
+        const hSchedule = needsCalendarBundle && (calendarSchedule || hijriDayBuckets)
+          ? getManifestFileHash(manifest, "calendar_schedule.json")
+          : null;
         if (hIndex) manifestHashes[indexFilename] = hIndex;
         if (hSchedule) manifestHashes["calendar_schedule.json"] = hSchedule;
-        if (hBuckets) manifestHashes["hijri_day_buckets.json"] = hBuckets;
         if (Object.keys(manifestHashes).length > 0) {
           state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
         }
@@ -498,6 +510,7 @@ function loadCatalogInBackground(catalogNeeds) {
         data,
         calendarSchedule,
         hijriDayBuckets,
+        hijriMonths,
         timingWindows: null,
         sourcesCatalog: [],
         citationsById: null,
@@ -506,8 +519,6 @@ function loadCatalogInBackground(catalogNeeds) {
         lastModified: indexMeta.lastModified || null,
         scheduleEtag: scheduleMeta.etag || null,
         scheduleLastModified: scheduleMeta.lastModified || null,
-        bucketsEtag: bucketsMeta.etag || null,
-        bucketsLastModified: bucketsMeta.lastModified || null,
         manifestHashes: Object.keys(manifestHashes).length ? manifestHashes : null
       };
       return bundle;
@@ -621,7 +632,7 @@ export {
   loadCatalogManifest,
   loadCatalogIndex,
   loadCalendarSchedule,
-  loadHijriDayBuckets,
+  extractCalendarBundle,
   normalizeIndexMeta,
   normalizeScheduleMeta,
   scheduleColdCatalogPersist,

@@ -1,4 +1,4 @@
-import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
 import { DETAIL_CHUNK_STEP, FULL_INDEX_FIELDS, INDEX_FIELDS, isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./lib/load-data.mjs";
@@ -670,11 +670,32 @@ function runBuild() {
 
   const detailChunks = buildDetailChunks(fullItems);
 
+  let hijriMonths = null;
+  const existingSchedulePath = repoPath("data/calendar_schedule.json");
+  const legacyHijriMonthsPath = repoPath("data/hijri_months.json");
+  if (existsSync(existingSchedulePath)) {
+    const existingSchedule = readJson("data/calendar_schedule.json");
+    if (existingSchedule && typeof existingSchedule === "object" && existingSchedule.hijri_months) {
+      hijriMonths = existingSchedule.hijri_months;
+    }
+  }
+  if (!hijriMonths && existsSync(legacyHijriMonthsPath)) {
+    hijriMonths = readJson("data/hijri_months.json");
+  }
+  if (!hijriMonths || typeof hijriMonths !== "object") {
+    throw new Error("Missing hijri_months table in data/calendar_schedule.json or data/hijri_months.json");
+  }
+
+  const unifiedCalendarSchedule = {
+    rules: calendarSchedule,
+    buckets: hijriDayBuckets,
+    hijri_months: hijriMonths
+  };
+
   writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems), "utf8");
   writeFileSync(repoPath("data/mafatih_index.json"), JSON.stringify(mafatihIndex), "utf8");
   writeFileSync(repoPath("data/mafatih_home_index.json"), JSON.stringify(mafatihHomeIndex), "utf8");
-  writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(calendarSchedule), "utf8");
-  writeFileSync(repoPath("data/hijri_day_buckets.json"), JSON.stringify(hijriDayBuckets), "utf8");
+  writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(unifiedCalendarSchedule), "utf8");
 
   mkdirSync(repoPath("data/details"), { recursive: true });
   const expectedChunkFiles = new Set();
@@ -718,8 +739,8 @@ if (isDirectExecution(import.meta.url)) {
     `[BUILD OK] ${summary.recordCount} records -> mafatih_index.json, ` +
     `mafatih_home_index.json (${summary.homeRecordCount} rows), ` +
     `${summary.chunkCount} combined detail chunks, ` +
-    `calendar_schedule.json (${summary.scheduledCount} rules), ` +
-    `hijri_day_buckets.json, catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
+    `calendar_schedule.json (${summary.scheduledCount} rules + buckets + hijri_months), ` +
+    `catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
     `${summary.derivedAnnualLabels} annual label_ar updated, ` +
     `${summary.syncedGuideTimingLabels} guide.performance labels synced`
   );

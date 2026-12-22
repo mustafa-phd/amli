@@ -6,6 +6,7 @@ node_modules
 assets/m3 amax.html
 wrangler.jsonc
 data/mafatih_full.json
+مصادر.txt
 assets/js/**/*.js
 !assets/js/**/*.min.js
 assets/css/**/*.css

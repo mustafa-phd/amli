@@ -479,7 +479,7 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
 const ADHAN_AUDIO_CACHE = "amli-audio-v2";
-const DETAIL_CACHE_NAME = "amli-details-v2";
+const DETAIL_CACHE_NAME = "amli-details-v3";
 let detailCachePromise = null;
 let detailCacheOwner = null;
 
@@ -1239,7 +1239,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=22";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=23";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 const _EL_DIRECT_PROPS = new Set(["id", "type", "name", "value", "placeholder", "title", "tabIndex", "htmlFor", "min", "max", "step", "maxLength", "rows", "cols"]);
@@ -1780,8 +1780,8 @@ function prefersReducedMotion() {
   }
 }
 
-const DETAIL_CHUNK_STEP = 25;
-const DETAIL_CHUNK_COUNT = 29;
+const DETAIL_CHUNK_STEP = 50;
+const DETAIL_CHUNK_COUNT = 15;
 
 function getRequiredDetailBuckets(items = state.data) {
   if (!Array.isArray(items) || !items.length) return [];

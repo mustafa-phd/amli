@@ -131,9 +131,9 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=22";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.min.css?v=22";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=22";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=23";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.min.css?v=23";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=23";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -865,27 +865,17 @@ function applyHijriDateUpdatePreservingSelection(nextHijri) {
   if (wasSelectingToday) state.selectedDay = { ...nextHijri };
 }
 
-async function loadHijriMonthsTable() {
-  try {
-    const forceRefresh = Boolean(coreHooks.isManifestFileStale?.("hijri_months.json"));
-    const res = forceRefresh
-      ? await fetch("./data/hijri_months.json", { cache: "reload" })
-      : await fetch("./data/hijri_months.json");
-    if (!res.ok) return false;
-    const payload = await res.json();
-    const result = applyHijriMonthsTable(payload);
-    coreHooks.recordManifestFileHash?.("hijri_months.json");
-    if (result.changed && !HIJRI_INTL.supported && state.hijri) {
-      const nextHijri = addHijriDays(computeAutoHijriDate(), state.hijriOffset);
-      applyHijriDateUpdatePreservingSelection(nextHijri);
-      dayMatchCache.clear();
-      syncHijriDisplay();
-      lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
-    }
-    return result.applied;
-  } catch {
-    return false;
+function applyHijriMonthsFromSchedule(payload) {
+  if (HIJRI_INTL.supported || !isPlainRecord(payload)) return false;
+  const result = applyHijriMonthsTable(payload);
+  if (result.changed && state.hijri) {
+    const nextHijri = addHijriDays(computeAutoHijriDate(), state.hijriOffset);
+    applyHijriDateUpdatePreservingSelection(nextHijri);
+    dayMatchCache.clear();
+    syncHijriDisplay();
+    lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
   }
+  return result.applied;
 }
 
 const hijriOffsetBtnEl = $("#hijriOffsetBtn");
@@ -1728,7 +1718,6 @@ function bootPage(pageConfig = {}) {
     if (page !== "times" && (!pageConfig.catalogNeeds?.index || state.dataLoaded)) markFirstPaintReady();
     syncLocationUI();
     syncTasbihFabVisibility();
-    if (!HIJRI_INTL.supported) loadHijriMonthsTable();
     if (state.locationNeedsMigration) ensureCitiesLoaded();
     pageConfig.onAfterBoot?.(bootCtx);
     captureObservedStorageSnapshot();
@@ -1966,7 +1955,7 @@ const scheduleLinkedBackupAutoSyncBridge = () => {
 
 Object.assign(coreHooks, {
   scheduleLinkedBackupAutoSync: scheduleLinkedBackupAutoSyncBridge, decodeBackupCode: decodeBackupCodeBridge,
-  toast, ensureOverlaysCss, loadHijriDate, getLocationPillText, getLocationSourceLabel, getActiveTimeZone,
+  toast, ensureOverlaysCss, loadHijriDate, applyHijriMonthsFromSchedule, getLocationPillText, getLocationSourceLabel, getActiveTimeZone,
   formatApproxCoords, persistLocation, syncLocationUI, syncLocationTimezoneEffects, migrateLegacyLocationIfNeeded, autoDetectLocationByIpIfUnset, fmtTime,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
   applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, openConfirmModal, closeHeaderPopovers,

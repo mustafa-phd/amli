@@ -11,7 +11,8 @@ import {
   safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,
-  createCachedIdbOpener
+  createCachedIdbOpener,
+  DETAIL_CHUNK_STEP
 } from "./state.js";
 import {
   MAFATIH_IDB_CATALOG_KEY,
@@ -23,7 +24,7 @@ import {
   loadCatalogManifest,
   loadCatalogIndex,
   loadCalendarSchedule,
-  loadHijriDayBuckets,
+  extractCalendarBundle,
   normalizeIndexMeta,
   normalizeScheduleMeta
 } from "./catalog-store.js";
@@ -487,7 +488,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
     const idsToDelete = new Set();
     const addIfStale = rawId => {
       const id = Number(rawId);
-      if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 25))) {
+      if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / DETAIL_CHUNK_STEP))) {
         idsToDelete.add(String(rawId));
       }
     };
@@ -517,7 +518,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
     coreHooks.renderOfflineLibraryCard?.();
     if (state.activeReader?.item) {
       const activeId = Number(state.activeReader.item.id);
-      if (Number.isFinite(activeId) && staleBucketSet.has(Math.floor(activeId / 25))) {
+      if (Number.isFinite(activeId) && staleBucketSet.has(Math.floor(activeId / DETAIL_CHUNK_STEP))) {
         coreHooks.fetchItemDetailFromNetwork?.(activeId, undefined, { forceRefresh: true })
           ?.then(fresh => {
             if (!fresh) return;
@@ -531,40 +532,39 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
 
   const remoteIndexHash = getManifestFileHash(manifest, indexFilename);
   const remoteScheduleHash = getManifestFileHash(manifest, "calendar_schedule.json");
-  const remoteBucketsHash = getManifestFileHash(manifest, "hijri_day_buckets.json");
+  const needsCalendarBundle = needs.schedule || needs.buckets;
   const needIndex = needs.index && (!remoteIndexHash || storedHashes[indexFilename] !== remoteIndexHash);
-  const needSchedule = needs.schedule && (!remoteScheduleHash || storedHashes["calendar_schedule.json"] !== remoteScheduleHash || !cached.calendarSchedule);
-  const needBuckets = needs.buckets &&
-    Boolean(remoteBucketsHash) &&
-    (storedHashes["hijri_day_buckets.json"] !== remoteBucketsHash || !cached.hijriDayBuckets);
+  const needSchedule = needsCalendarBundle && (
+    !remoteScheduleHash ||
+    storedHashes["calendar_schedule.json"] !== remoteScheduleHash ||
+    (needs.schedule && !cached.calendarSchedule) ||
+    (needs.buckets && !cached.hijriDayBuckets)
+  );
 
-  if (!needIndex && !needSchedule && !needBuckets) {
+  if (!needIndex && !needSchedule) {
     return { notModified: true };
   }
 
-  const [indexRes, scheduleRes, bucketsRes] = await Promise.all([
+  const [indexRes, scheduleRes] = await Promise.all([
     needIndex
       ? loadCatalogIndex({ dataMode: cached.dataMode, forceRefresh: true, withMeta: true, homeIndex: useHomeIndex })
       : Promise.resolve({ notModified: true, data: null, etag: cached.etag, lastModified: cached.lastModified, dataMode: cached.dataMode }),
     needSchedule
       ? loadCalendarSchedule({ forceRefresh: true, withMeta: true })
-      : Promise.resolve({ notModified: true, data: null, etag: cached.scheduleEtag, lastModified: cached.scheduleLastModified }),
-    needBuckets
-      ? loadHijriDayBuckets({ forceRefresh: true, withMeta: true })
-      : Promise.resolve({ notModified: true, data: null, etag: cached.bucketsEtag, lastModified: cached.bucketsLastModified })
+      : Promise.resolve({ notModified: true, data: null, etag: cached.scheduleEtag, lastModified: cached.scheduleLastModified })
   ]);
 
   const indexMeta = normalizeIndexMeta(indexRes, cached.dataMode || state.dataMode || "static");
   const scheduleMeta = normalizeScheduleMeta(scheduleRes);
-  const bucketsMeta = normalizeScheduleMeta(bucketsRes);
+  const extracted = extractCalendarBundle(scheduleMeta.data);
 
   const hasFreshIndex = needIndex && !indexMeta.notModified && Array.isArray(indexMeta.data) && indexMeta.data.length > 0;
-  const hasFreshSchedule = needSchedule && !scheduleMeta.notModified && isPlainRecord(scheduleMeta.data);
-  const hasFreshBuckets = needBuckets && !bucketsMeta.notModified && isPlainRecord(bucketsMeta.data);
+  const hasFreshSchedule = needSchedule && !scheduleMeta.notModified && Boolean(extracted.rules || extracted.buckets);
 
   const data = hasFreshIndex ? indexMeta.data : cached.data;
-  const calendarSchedule = hasFreshSchedule ? scheduleMeta.data : cached.calendarSchedule;
-  const hijriDayBuckets = hasFreshBuckets ? bucketsMeta.data : cached.hijriDayBuckets;
+  const calendarSchedule = hasFreshSchedule && extracted.rules ? extracted.rules : cached.calendarSchedule;
+  const hijriDayBuckets = hasFreshSchedule && extracted.buckets ? extracted.buckets : cached.hijriDayBuckets;
+  const hijriMonths = hasFreshSchedule && extracted.hijriMonths ? extracted.hijriMonths : null;
   const latestLsHashes = readStoredManifestHashes();
   const nextHashes = {
     ...storedHashes,
@@ -575,11 +575,8 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
   if (remoteIndexHash && ((!needIndex && cached.data && cached.data.length > 0) || hasFreshIndex)) {
     nextHashes[indexFilename] = remoteIndexHash;
   }
-  if (remoteScheduleHash && ((needs.schedule && !needSchedule && cached.calendarSchedule) || hasFreshSchedule)) {
+  if (remoteScheduleHash && ((needsCalendarBundle && !needSchedule && (cached.calendarSchedule || cached.hijriDayBuckets)) || hasFreshSchedule)) {
     nextHashes["calendar_schedule.json"] = remoteScheduleHash;
-  }
-  if (remoteBucketsHash && ((needs.buckets && !needBuckets && cached.hijriDayBuckets) || hasFreshBuckets)) {
-    nextHashes["hijri_day_buckets.json"] = remoteBucketsHash;
   }
   state.manifestHashes = { ...(state.manifestHashes || {}), ...nextHashes };
 
@@ -589,6 +586,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
     data,
     calendarSchedule,
     hijriDayBuckets,
+    hijriMonths,
     timingWindows: null,
     sourcesCatalog: [],
     citationsById: null,
@@ -597,8 +595,6 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
     lastModified: indexMeta.lastModified || cached.lastModified || null,
     scheduleEtag: scheduleMeta.etag || cached.scheduleEtag || null,
     scheduleLastModified: scheduleMeta.lastModified || cached.scheduleLastModified || null,
-    bucketsEtag: bucketsMeta.etag || cached.bucketsEtag || null,
-    bucketsLastModified: bucketsMeta.lastModified || cached.bucketsLastModified || null,
     manifestHashes: Object.keys(nextHashes).length ? nextHashes : null
   };
 }

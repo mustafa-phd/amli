@@ -2046,10 +2046,16 @@ async function validatePerfBudgets() {
             return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 101, title: "full-net" }] };
           }
           if (u.includes("calendar_schedule.json")) {
-            return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ "1-1": [201] }) };
-          }
-          if (u.includes("hijri_day_buckets.json")) {
-            return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ hijri: { "1-1": [201] } }) };
+            return {
+              ok: true,
+              status: 200,
+              headers: { get: () => null },
+              json: async () => ({
+                rules: { "1-1": [201] },
+                buckets: { hijri: { "1-1": [201] } },
+                hijri_months: { version: 1, years: {} }
+              })
+            };
           }
           return { ok: false, status: 404, headers: { get: () => null }, json: async () => null };
         });
@@ -2235,7 +2241,7 @@ async function validatePerfBudgets() {
     themeBootJs.includes("mafatih_catalog_idb_warm_home_v1") &&
     themeBootJs.includes("./data/mafatih_home_index.json") &&
     themeBootJs.includes("./data/calendar_schedule.json") &&
-    themeBootJs.includes("./data/hijri_day_buckets.json"),
+    !themeBootJs.includes("./data/hijri_day_buckets.json"),
     "index.html must delegate home JSON preloads to theme-boot.js gated on mafatih_catalog_idb_warm_home_v1"
   );
   const calendarHtmlNoInline = calendarHtml.replace(/<script>[\s\S]*?<\/script>/gi, "");

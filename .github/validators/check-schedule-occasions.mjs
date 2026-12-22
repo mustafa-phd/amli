@@ -313,8 +313,8 @@ export function validateScheduleOrdering(datasets) {
   const { errors, assert } = createAssert();
 
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
+  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
+  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
 
   withWorshipEnv(
     {
@@ -519,8 +519,8 @@ export function validateOccasionFallback(datasets) {
   const { errors, assert } = createAssert();
 
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
+  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
+  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
 
   withWorshipEnv(
     {
@@ -734,8 +734,8 @@ export function validateOccasionNotificationRouting(datasets) {
   const { errors, assert } = createAssert();
 
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
+  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
+  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
   const alertSyncJs = readText("assets/js/alert-sync.js");
   const swJs = readText("sw.js");
   const timesJs = readText("assets/js/pages/times.js");
@@ -980,8 +980,8 @@ const OFF_TIMES_PAGE_IDS = [405, 406, 407, 480, 505];
 export async function validateFastingTaxonomy(datasets) {
   const { errors, assert } = createAssert();
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
+  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
+  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
   const byId = new Map(full.map(it => [it.id, it]));
 
   // 1. التصنيفات (تقسيم عام): كل عمل في تصنيف معروف، وكل تصنيف غير فارغ، و«تعلم» و«التعقيبات والأذكار» مضبوطان
@@ -1208,7 +1208,7 @@ export async function validateFastingTaxonomy(datasets) {
   if (fnMatch) {
     const resolveCanonicalDeed = runInVmSandbox(`(${fnMatch[0]})`, { fetchCombinedDeedRecord: async () => null }, "assets/js/pages/aml.js#resolveCanonicalDeed").result;
     const deed20 = readJson("data/details/chunk_0.json")["20"];
-    const deed35 = readJson("data/details/chunk_1.json")["35"];
+    const deed35 = readJson("data/details/chunk_0.json")["35"];
     const realMap = new Map([[20, deed20], [35, deed35]]);
     const resolvedReal = await resolveCanonicalDeed(deed20, async id => realMap.get(id) ?? null);
     assert(resolvedReal?.id === 35 && resolvedReal?.canonical_id == null, `resolveCanonicalDeed must resolve deed #20 to canonical deed #35 (got #${resolvedReal?.id})`);
@@ -1522,7 +1522,7 @@ function getStationById(coreStations, id) {
 function validateDynamicStationAttachment(datasets) {
   const errors = [];
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
+  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
 
   if (!Array.isArray(full) || full.length === 0) {
     errors.push("data/mafatih_full.json must be a non-empty array");
@@ -2988,8 +2988,8 @@ function validateDynamicStationAttachment(datasets) {
 function validateNormArMemoization(datasets) {
   const { errors, assert } = createAssert();
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json");
-  const buckets = datasets?.buckets ?? readJson("data/hijri_day_buckets.json");
+  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
+  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
 
   // 1. Direct unit checks on getOrComputeItemNormField (non-object, empty, caching, in-place mutation invalidation)
   assert(getOrComputeItemNormField(null, "_normTitle", "title") === "", "getOrComputeItemNormField(null) must return empty string");
