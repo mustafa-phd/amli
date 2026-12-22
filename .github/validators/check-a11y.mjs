@@ -252,7 +252,7 @@ export function validateA11y() {
     for (const v of findStaticLabelInNameViolations(html, page)) errors.push(v);
     assert(!html.includes('id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" aria-expanded="false"'), `${page} must not hardcode aria-expanded/aria-controls on #notifBtn`);
     assert(!html.includes('aria-controls="tasbihModalRoot"'), `${page} must not hardcode dangling aria-controls="tasbihModalRoot"`);
-    assert(/<div class="snack" id="snack" hidden>/.test(html) && !/<div[^>]*id="snack"[^>]*(?:role="status"|aria-live=)/.test(html), `${page}: #snack must omit role="status" and aria-live while remaining hidden by default`);
+    assert(/<div class="snack" id="snack" popover="manual" hidden>/.test(html) && !/<div[^>]*id="snack"[^>]*(?:role="status"|aria-live=)/.test(html), `${page}: #snack must set popover="manual", omit role="status" and aria-live, and remain hidden by default`);
     assert(html.includes('id="a11yStatus"') && html.includes('id="a11yAlert"') && /<div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"><\/div>/.test(html), `${page}: must include always-mounted #a11yStatus and #a11yAlert live regions`);
   }
 

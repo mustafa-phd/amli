@@ -666,6 +666,94 @@ export async function validateUxCore(datasets) {
   for (const id of ["trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"]) {
     assert(new RegExp(`openConfirmModal\\(\\{[\\s\\S]*?confirmId:\\s*["']${id}["']`).test(trackerTasbihJs), `pages/tracker.js #${id} must wire through openConfirmModal (btn-danger)`);
   }
+  {
+    const confirmFnMatch = coreJs.match(/function openConfirmModal\([\s\S]*?\n\}/);
+    const confirmFnSrc = confirmFnMatch ? confirmFnMatch[0] : "";
+    assert(
+      confirmFnSrc.includes("o.focusCancel !== false") &&
+      confirmFnSrc.includes("initialFocusEl:") &&
+      !confirmFnSrc.includes("cBtn.focus(") &&
+      !confirmFnSrc.includes("cBtn?.focus("),
+      "openConfirmModal must default safe cancel focus, pass initialFocusEl to showModal, and omit synchronous cBtn.focus()"
+    );
+    assert(
+      !trackerTasbihJs.includes("focusCancel: true") && !settingsJs.includes("focusCancel: true"),
+      "pages/tracker.js and pages/settings.js must omit redundant focusCancel: true flags"
+    );
+
+    const { doc: confirmDoc, byId: confirmById } = createMockDocument({
+      page: "tracker",
+      elements: [
+        ["modalRoot", "dialog", { hidden: true }],
+        ["modalDialog", "div"],
+        ["dlgTitle", "h3"],
+        ["dlgBody", "div"],
+        ["dlgCloseBtn", "button"],
+        ["dlgSourceBtn", "button", { hidden: true }],
+        ["dlgSourcePopover", "div", { hidden: true }],
+        ["a11yStatus", "div"],
+        ["testCancelBtn", "button"],
+        ["testConfirmBtn", "button"]
+      ]
+    });
+    const rafQueue = [];
+    const flushRaf = () => {
+      let guard = 0;
+      while (rafQueue.length > 0 && guard++ < 10) {
+        const batch = rafQueue.splice(0, rafQueue.length);
+        for (const fn of batch) fn();
+      }
+    };
+    withMockEnv(
+      {
+        globals: {
+          document: confirmDoc,
+          requestAnimationFrame: fn => { rafQueue.push(fn); return rafQueue.length; },
+          cancelAnimationFrame: () => {}
+        }
+      },
+      () => {
+        const cancelBtn = confirmById.get("testCancelBtn");
+        const closeBtn = confirmById.get("dlgCloseBtn");
+        confirmById.get("modalDialog").appendChild(closeBtn);
+        confirmById.get("dlgBody").appendChild(cancelBtn);
+        confirmById.get("modalRoot").appendChild(confirmById.get("modalDialog"));
+        confirmById.get("modalDialog").appendChild(confirmById.get("dlgBody"));
+
+        // Default: deferred focus lands on cancel button, not #dlgCloseBtn
+        coreHooks.openConfirmModal({
+          title: "تأكيد اختباري",
+          messageText: "رسالة اختبارية",
+          cancelId: "testCancelBtn",
+          confirmId: "testConfirmBtn"
+        });
+        assert(cancelBtn.focusCalls === 0, "openConfirmModal must not synchronously call cBtn.focus() before rAF");
+        flushRaf();
+        assert(
+          cancelBtn.focusCalls === 1 && closeBtn.focusCalls === 0,
+          `openConfirmModal must land deferred focus on cancel button by default (cancel=${cancelBtn.focusCalls}, close=${closeBtn.focusCalls})`
+        );
+        coreHooks.closeModal({ restoreFocus: false });
+
+        // Opt-out: focusCancel: false falls back to #dlgCloseBtn
+        cancelBtn.focusCalls = 0;
+        closeBtn.focusCalls = 0;
+        coreHooks.openConfirmModal({
+          title: "تأكيد اختباري 2",
+          messageText: "رسالة اختبارية",
+          cancelId: "testCancelBtn",
+          confirmId: "testConfirmBtn",
+          focusCancel: false
+        });
+        flushRaf();
+        assert(
+          cancelBtn.focusCalls === 0 && closeBtn.focusCalls === 1,
+          `openConfirmModal with focusCancel: false must fall back to #dlgCloseBtn (cancel=${cancelBtn.focusCalls}, close=${closeBtn.focusCalls})`
+        );
+        coreHooks.closeModal({ restoreFocus: false });
+      }
+    );
+  }
 
   const timesCssNoPrint = timesCss.replace(/@media print\{[\s\S]*$/m, "");
   assert(!timesCssNoPrint.includes(".snack") && !timesCssNoPrint.includes(".adhan-banner") && !timesCss.includes("@supports selector(:has(*))") && !timesCss.includes(".hijri-bar:has(:focus-visible)") && !timesCss.includes("forced-colors:active"), "times.css must not contain shared rules moved to base.css/calendar.css");

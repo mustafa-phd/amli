@@ -97,9 +97,8 @@
     <span class="tasbih-fab-label">مسبحة</span>
   </button>
 
-  <div class="reader-sheet-root" id="readerGuideSheet" hidden>
-    <div class="reader-sheet-scrim" id="readerGuideScrim"></div>
-    <div class="reader-sheet" id="readerGuideDialog" role="dialog" aria-modal="true" aria-labelledby="readerGuideTitle" tabindex="-1">
+  <dialog class="reader-sheet-root" id="readerGuideSheet" aria-labelledby="readerGuideTitle" hidden>
+    <div class="reader-sheet" id="readerGuideDialog" tabindex="-1">
       <div class="reader-sheet-handle" aria-hidden="true"></div>
       <div class="reader-sheet-head">
         <h2 class="reader-sheet-title" id="readerGuideTitle"><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=21#ic-menu_book"/></svg>إرشادات التحضير والأداء</h2>
@@ -107,11 +106,10 @@
       </div>
       <div class="reader-sheet-body" id="readerGuideBody"></div>
     </div>
-  </div>
+  </dialog>
 
-  <div class="reader-sheet-root" id="readerCollectionSheet" hidden>
-    <div class="reader-sheet-scrim" id="readerCollectionScrim"></div>
-    <div class="reader-sheet" id="readerCollectionDialog" role="dialog" aria-modal="true" aria-labelledby="readerCollectionTitle" tabindex="-1">
+  <dialog class="reader-sheet-root" id="readerCollectionSheet" aria-labelledby="readerCollectionTitle" hidden>
+    <div class="reader-sheet" id="readerCollectionDialog" tabindex="-1">
       <div class="reader-sheet-handle" aria-hidden="true"></div>
       <div class="reader-sheet-head">
         <h2 class="reader-sheet-title" id="readerCollectionTitle"><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=21#ic-collections_bookmark"/></svg>حفظ في مجموعة</h2>
@@ -129,10 +127,10 @@
         </form>
       </div>
     </div>
-  </div>
+  </dialog>
 </div>
 
-<div class="snack" id="snack" hidden>
+<div class="snack" id="snack" popover="manual" hidden>
   <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=21#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
   <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>

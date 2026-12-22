@@ -255,16 +255,16 @@ export function validateUxTasbih(datasets) {
       tapTasbih(); tapTasbih();
       assert(byId.get("tasbihModalRoot").hidden === false && toasts.some(t => t.msg.includes("تقبل الله")), "Normal Tasbih completion must stay open and show 'تقبل الله' toast");
 
-      // Popup modal stacking (reset & custom edit popups keep #tasbihModalRoot open & inert)
+      // Popup modal stacking (reset & custom edit popups stack in top layer via native <dialog> without mutating inert)
       openTasbihResetConfirm("tasbih", byId.get("tasbihResetBtn"));
-      assert(byId.get("tasbihResetModalRoot").hidden === false && byId.get("tasbihModalRoot").hidden === false && byId.get("tasbihModalRoot").inert === true, "Reset popup must stack above inert #tasbihModalRoot");
+      assert(byId.get("tasbihResetModalRoot").hidden === false && byId.get("tasbihResetModalRoot").open === true && byId.get("tasbihModalRoot").hidden === false && byId.get("tasbihModalRoot").inert === false, "Reset popup must stack above #tasbihModalRoot via native dialog without mutating inert");
       hideTasbihResetConfirm({ restoreFocus: true });
-      assert(byId.get("tasbihResetModalRoot").hidden === true && byId.get("tasbihModalRoot").inert === false, "Closing reset popup must restore #tasbihModalRoot interactivity");
+      assert(byId.get("tasbihResetModalRoot").hidden === true && byId.get("tasbihResetModalRoot").open === false && byId.get("tasbihModalRoot").inert === false, "Closing reset popup must close native dialog cleanly");
 
       openTasbihCustomModal({ editPresetId: first.preset.id, triggerEl: byId.get("tasbihAddCustomBtn") });
-      assert(byId.get("tasbihCustomModalRoot").hidden === false && byId.get("tasbihModalRoot").inert === true && byId.get("tasbihCustomLabelInput").value === "أستغفر الله العظيم" && byId.get("tasbihCustomTargetInput").value === "70", "Edit popup must stack above #tasbihModalRoot and pre-fill label/target");
+      assert(byId.get("tasbihCustomModalRoot").hidden === false && byId.get("tasbihCustomModalRoot").open === true && byId.get("tasbihModalRoot").inert === false && byId.get("tasbihCustomLabelInput").value === "أستغفر الله العظيم" && byId.get("tasbihCustomTargetInput").value === "70", "Edit popup must stack above #tasbihModalRoot via native dialog and pre-fill label/target");
       closeTasbihCustomModal({ restoreFocus: true });
-      assert(byId.get("tasbihCustomModalRoot").hidden === true && byId.get("tasbihModalRoot").inert === false, "Closing custom popup must restore interactivity");
+      assert(byId.get("tasbihCustomModalRoot").hidden === true && byId.get("tasbihCustomModalRoot").open === false && byId.get("tasbihModalRoot").inert === false, "Closing custom popup must close native dialog cleanly");
 
       // New round, full-area tap persistence & per-dhikr count isolation
       selectTasbihPreset("istighfar70", { forceReset: true });

@@ -718,7 +718,6 @@ function openOfflinePackClearModal(triggerEl = null) {
     confirmId: "offlinePackClearConfirmBtn",
     confirmLabel: "تأكيد المسح",
     triggerEl,
-    focusCancel: true,
     onConfirm: async () => {
       offlinePackInspectionSnapshot = null;
       state.offlinePack.cancelled = false;

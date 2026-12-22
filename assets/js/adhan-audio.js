@@ -300,6 +300,7 @@ function ensureAdhanBanner() {
   banner.id = "adhanBanner";
   banner.setAttribute("role", "status");
   banner.setAttribute("aria-live", "polite");
+  banner.setAttribute("popover", "manual");
   banner.hidden = true;
   banner.innerHTML =
     '<div class="adhan-banner-info">' +
@@ -345,6 +346,12 @@ function showAdhanBanner(text, opts = {}) {
   }
   if (stopBtn) stopBtn.hidden = Boolean(opts.needsGesture);
   banner.hidden = false;
+  if (typeof banner.showPopover === "function") {
+    try {
+      if (typeof banner.matches === "function" && banner.matches(":popover-open")) banner.hidePopover?.();
+      banner.showPopover();
+    } catch {}
+  }
   const docEl = typeof document !== "undefined" ? document.documentElement : null;
   if (docEl) {
     docEl.dataset.adhanBanner = "open";
@@ -363,7 +370,12 @@ function showAdhanBanner(text, opts = {}) {
 function hideAdhanBanner() {
   cancelAdhanBannerMeasure();
   const banner = $("#adhanBanner");
-  if (banner) banner.hidden = true;
+  if (banner) {
+    if (typeof banner.hidePopover === "function") {
+      try { banner.hidePopover(); } catch {}
+    }
+    banner.hidden = true;
+  }
   const docEl = typeof document !== "undefined" ? document.documentElement : null;
   if (docEl) {
     delete docEl.dataset.adhanBanner;
