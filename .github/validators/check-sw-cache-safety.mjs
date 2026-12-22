@@ -25,6 +25,53 @@ export async function validateSwCacheSafety() {
   const swSrc = readText("sw.js");
   const timesJs = readText("assets/js/pages/times.js");
 
+  // 0. Static deployment safety: sw.js must never reference .assetsignore-excluded files
+  //    (such as data/timing_windows.json), and must keep data/mafatih_index.json out of CORE_ASSETS.
+  assert(
+    !swSrc.includes("timing_windows.json"),
+    "sw.js must contain zero runtime references to undeployed data/timing_windows.json"
+  );
+  const coreAssetsMatch = swSrc.match(/const\s+CORE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
+  assert(Boolean(coreAssetsMatch), "sw.js must declare CORE_ASSETS array");
+  if (coreAssetsMatch) {
+    assert(
+      !coreAssetsMatch[1].includes("mafatih_index.json"),
+      "sw.js CORE_ASSETS must keep data/mafatih_index.json out of cold-boot precache"
+    );
+  }
+  const assetsIgnoreRules = readText(".assetsignore")
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l && !l.startsWith("#"))
+    .map(line => {
+      const negated = line.startsWith("!");
+      const raw = negated ? line.slice(1) : line;
+      const reStr = raw
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replace(/\*\*\//g, "(?:.+/)?")
+        .replace(/\*/g, "[^/]*");
+      return { negated, raw, re: new RegExp(`^${reStr}$`) };
+    });
+  const isExcludedByAssetsIgnore = relPath => {
+    let excluded = false;
+    for (const rule of assetsIgnoreRules) {
+      if (rule.re.test(relPath)) excluded = !rule.negated;
+    }
+    return excluded;
+  };
+  const swRuntimeRefRe = /['"`](?:\.?\/)?((?:data|assets)\/[A-Za-z0-9_./-]+\.[a-z0-9]+)(?:\?[^'"`]*)?['"`]/g;
+  const swRuntimePaths = new Set();
+  for (const m of swSrc.matchAll(swRuntimeRefRe)) {
+    const p = m[1];
+    if (!p.includes("${")) swRuntimePaths.add(p);
+  }
+  for (const relPath of swRuntimePaths) {
+    assert(
+      !isExcludedByAssetsIgnore(relPath),
+      `sw.js runtime URL '${relPath}' is excluded by .assetsignore and will 404 in production`
+    );
+  }
+
   const cacheInfo = parseSwCacheInfo(swSrc);
   assert(Boolean(cacheInfo), "sw.js must declare CACHE_NAME = 'amli-v<N>'");
   const cacheName = cacheInfo ? cacheInfo.name : "";
@@ -804,7 +851,7 @@ export async function validateSwCacheSafety() {
         }
       });
 
-      // 4a. Controlled page: sw.js owns all 6 detail+citation cache.put calls; page does 0 put, 0 match, <=1 open
+      // 4a. Controlled page: sw.js owns all 7 detail+citation+index cache.put calls; page does 0 put, 0 match, <=1 open
       const controlled = makeMockCaches();
       let swPutCount = 0;
       let bodyCancelCount = 0;
@@ -816,9 +863,11 @@ export async function validateSwCacheSafety() {
             navigator: { serviceWorker: { controller: {} } },
             fetch: async url => {
               const s = String(url);
-              const payload = s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] };
+              const payload = s.includes("mafatih_index")
+                ? [{ id: 0, title: "عمل" }]
+                : (s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] });
               const res = makeMockResponse(payload, () => { bodyCancelCount += 1; });
-              if (s.includes("/data/details/") || s.includes("/data/citations/")) {
+              if (s.includes("/data/details/") || s.includes("/data/citations/") || s.includes("/data/mafatih_index.json")) {
                 swPutCount += 1;
                 if (!controlled.store.has(DETAIL_CACHE_NAME)) controlled.store.set(DETAIL_CACHE_NAME, new Map());
                 controlled.store.get(DETAIL_CACHE_NAME).set(s, res.clone());
@@ -839,16 +888,19 @@ export async function validateSwCacheSafety() {
           resetDetailCacheHandle();
           const packRes = await downloadOfflineLibraryPack();
           assert(packRes.complete === true, `Controlled downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
-          assert(swPutCount === 6, `Controlled page expected 6 SW cache.put calls, got ${swPutCount}`);
+          assert(swPutCount === 7, `Controlled page expected 7 SW cache.put calls (3 detail + 3 citation + 1 index), got ${swPutCount}`);
           assert(controlled.stats.put === 0, `Controlled page must perform 0 page cache.put calls, got ${controlled.stats.put}`);
           assert(controlled.stats.match === 0, `Controlled page must perform 0 page cache.match calls, got ${controlled.stats.match}`);
           assert(controlled.stats.open <= 1, `Controlled page expected <=1 page caches.open call, got ${controlled.stats.open}`);
-          assert(bodyCancelCount === 6, `Controlled cacheOnly loads expected 6 body cancels, got ${bodyCancelCount}`);
-          assert(recordedHashes.size === 6, `Controlled cacheOnly loads expected 6 manifest hashes recorded, got ${recordedHashes.size}`);
+          assert(bodyCancelCount === 7, `Controlled cacheOnly loads expected 7 body cancels, got ${bodyCancelCount}`);
+          assert(
+            recordedHashes.size === 7 && recordedHashes.has("mafatih_index.json"),
+            `Controlled cacheOnly loads expected 7 manifest hashes incl. mafatih_index.json, got ${recordedHashes.size}`
+          );
         }
       );
 
-      // 4b. Uncontrolled page: 1 memoized caches.open, 0 pre-fetch cache.match, 6 page cache.put, and clear resets handle
+      // 4b. Uncontrolled page: 1 memoized caches.open, 0 pre-fetch cache.match, 7 page cache.put (incl. mafatih_index.json), and clear resets handle
       const uncontrolled = makeMockCaches();
       await withMockEnv(
         {
@@ -857,7 +909,9 @@ export async function validateSwCacheSafety() {
             navigator: {},
             fetch: async url => {
               const s = String(url);
-              const payload = s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] };
+              const payload = s.includes("mafatih_index")
+                ? [{ id: 0, title: "عمل" }]
+                : (s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] });
               return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
             }
           },
@@ -876,7 +930,11 @@ export async function validateSwCacheSafety() {
           assert(packRes1.complete === true, `Uncontrolled downloadOfflineLibraryPack failed: ${JSON.stringify(packRes1)}`);
           assert(uncontrolled.stats.open === 1, `Uncontrolled download expected 1 memoized caches.open call, got ${uncontrolled.stats.open}`);
           assert(uncontrolled.stats.match === 0, `Uncontrolled download expected 0 pre-fetch cache.match calls, got ${uncontrolled.stats.match}`);
-          assert(uncontrolled.stats.put === 6, `Uncontrolled download expected 6 page cache.put calls, got ${uncontrolled.stats.put}`);
+          assert(uncontrolled.stats.put === 7, `Uncontrolled download expected 7 page cache.put calls (incl. mafatih_index.json), got ${uncontrolled.stats.put}`);
+          assert(
+            uncontrolled.store.get(DETAIL_CACHE_NAME)?.has("./data/mafatih_index.json"),
+            "Uncontrolled downloadOfflineLibraryPack must store ./data/mafatih_index.json in DETAIL_CACHE_NAME"
+          );
 
           await clearOfflineLibraryPack();
           assert(uncontrolled.stats.delete === 1, `clearOfflineLibraryPack expected 1 caches.delete call, got ${uncontrolled.stats.delete}`);
@@ -885,25 +943,29 @@ export async function validateSwCacheSafety() {
           const packRes2 = await downloadOfflineLibraryPack();
           assert(packRes2.complete === true, `Post-clear downloadOfflineLibraryPack failed: ${JSON.stringify(packRes2)}`);
           assert(uncontrolled.stats.open === 1, `Post-clear download expected 1 fresh caches.open after handle reset, got ${uncontrolled.stats.open}`);
-          assert(uncontrolled.stats.put === 6, `Post-clear download expected 6 page cache.put calls, got ${uncontrolled.stats.put}`);
+          assert(uncontrolled.stats.put === 7, `Post-clear download expected 7 page cache.put calls, got ${uncontrolled.stats.put}`);
         }
       );
 
       // 4c. preInspected reuse skips duplicate inspectCachedBuckets scan (0 caches.has, 0 IDB key reads),
-      // and stale bucket discovered during overlapping catalog hydration is downloaded in a delta pass.
+      // and stale bucket or stale mafatih_index.json discovered during overlapping catalog hydration is downloaded in a delta pass.
       const pipelined = makeMockCaches();
       let idbKeyReads = 0;
       let staleBucketSet = new Set();
       const fetchedUrls = [];
+      const fetchedOpts = [];
       await withMockEnv(
         {
           globals: {
             caches: pipelined.cacheApi,
             navigator: {},
-            fetch: async url => {
+            fetch: async (url, opts = {}) => {
               const s = String(url);
               fetchedUrls.push(s);
-              const payload = s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] };
+              fetchedOpts.push({ url: s, cache: opts?.cache || "default" });
+              const payload = s.includes("mafatih_index")
+                ? [{ id: 0, title: "عمل" }]
+                : (s.includes("details") ? { "0": { text: "ok" } } : { "0": [{ source_id: "s1" }] });
               return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
             }
           },
@@ -924,9 +986,11 @@ export async function validateSwCacheSafety() {
           const buckets = [0, 1, 2];
           const preInspected = await inspectCachedBuckets(buckets);
           assert(idbKeyReads === 1, `Initial inspectCachedBuckets expected 1 IDB read, got ${idbKeyReads}`);
+          assert(preInspected.indexCached === false, "Initial inspectCachedBuckets must report indexCached=false before download");
           pipelined.stats.has = 0;
           idbKeyReads = 0;
           fetchedUrls.length = 0;
+          fetchedOpts.length = 0;
 
           const firstPass = await downloadOfflineLibraryPack({ buckets, preInspected });
           const firstChunkFetches = fetchedUrls.filter(u => u.includes("/data/details/") || u.includes("/data/citations/"));
@@ -934,18 +998,42 @@ export async function validateSwCacheSafety() {
           assert(pipelined.stats.has === 0, `Valid preInspected must skip caches.has scan (got ${pipelined.stats.has})`);
           assert(idbKeyReads === 0, `Valid preInspected must skip IDB key scan (got ${idbKeyReads})`);
           assert(firstChunkFetches.length === 6, `Expected 6 chunk fetches on initial pass, got ${firstChunkFetches.length}`);
+          assert(
+            fetchedUrls.some(u => u.includes("/data/mafatih_index.json")),
+            "Initial offline pack download must fetch data/mafatih_index.json"
+          );
+
+          const postFirstInspect = await inspectCachedBuckets(buckets);
+          assert(postFirstInspect.indexCached === true, "inspectCachedBuckets must report indexCached=true after download");
 
           // Simulate overlapping catalog hydration marking bucket 1 detail chunk stale
           staleBucketSet.add("details/chunk_1.json");
           state.offlinePack.cachedBuckets.delete(1);
           fetchedUrls.length = 0;
+          fetchedOpts.length = 0;
 
           const deltaPass = await downloadOfflineLibraryPack({ buckets });
           assert(deltaPass.complete === true, `Stale-bucket delta pass failed: ${JSON.stringify(deltaPass)}`);
           assert(
             fetchedUrls.some(u => u.includes("details/chunk_1.json")) &&
-            !fetchedUrls.some(u => u.includes("details/chunk_0.json")),
+            !fetchedUrls.some(u => u.includes("details/chunk_0.json")) &&
+            !fetchedUrls.some(u => u.includes("mafatih_index.json")),
             `Delta pass must fetch only newly stale bucket 1 detail chunk (fetched: ${fetchedUrls.join(", ")})`
+          );
+
+          // Simulate manifest marking mafatih_index.json stale -> inspectCachedBuckets detects staleness and delta pass reloads it
+          staleBucketSet.add("mafatih_index.json");
+          const staleIdxInspect = await inspectCachedBuckets(buckets);
+          assert(staleIdxInspect.indexCached === false, "inspectCachedBuckets must report indexCached=false when mafatih_index.json is stale");
+          fetchedUrls.length = 0;
+          fetchedOpts.length = 0;
+
+          const indexDeltaPass = await downloadOfflineLibraryPack({ buckets });
+          assert(indexDeltaPass.complete === true, `Stale mafatih_index.json delta pass failed: ${JSON.stringify(indexDeltaPass)}`);
+          const indexReloadCall = fetchedOpts.find(c => c.url.includes("mafatih_index.json"));
+          assert(
+            Boolean(indexReloadCall) && indexReloadCall.cache === "reload",
+            `Stale mafatih_index.json must be re-fetched with cache: 'reload' (got ${JSON.stringify(indexReloadCall)})`
           );
         }
       );
@@ -1166,10 +1254,11 @@ export async function validateSwCacheSafety() {
       "Offline detail chunks in DETAIL_CACHE_NAME must survive activate eviction of poisoned /data/deeds/ entries"
     );
 
-    // 5c. Online network-first deed fetch, non-cached offline synthesis (+ optional timing_windows),
-    //     post-reconnect canonical recovery, canonical_id preservation, 503 fallback, and memo invalidation
+    // 5c. Online network-first deed fetch, non-cached offline synthesis (embedded execution_window & subtemporal
+    //     from detail chunks, zero timing_windows.json), post-reconnect canonical recovery, canonical_id preservation,
+    //     503 fallback, and memo invalidation
     const synthReleaseCache = await deedSandbox.store.caches.open(cacheName);
-    await synthReleaseCache.put(
+    await detailCache.put(
       `${ORIGIN}/data/mafatih_index.json`,
       new Response(JSON.stringify([
         { id: 190, title: "دعاء يوم عرفة", type: "أدعية", book: "الباب الثاني", about: "ملخص" },
@@ -1190,15 +1279,6 @@ export async function validateSwCacheSafety() {
         }
       ]), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
     );
-    await synthReleaseCache.put(
-      `${ORIGIN}/data/timing_windows.json`,
-      new Response(JSON.stringify({
-        "191": {
-          recurrence: "hijri_date",
-          label_ar: "سنوي • عشر ذي الحجة"
-        }
-      }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
-    );
     await detailCache.put(
       `${ORIGIN}/data/details/chunk_3.json`,
       new Response(JSON.stringify({
@@ -1208,18 +1288,33 @@ export async function validateSwCacheSafety() {
           guide: "يُقرأ يوم عرفة",
           fadila: "فضل عظيم",
           book: "الباب الثاني",
-          part: "ذي الحجة"
+          part: "ذي الحجة",
+          subtemporal: "يوم عرفة • التاسع من ذي الحجة",
+          execution_window: {
+            recurrence: "hijri_date",
+            label_ar: "سنوي • يوم عرفة من الزوال حتى الغروب"
+          }
         },
         "191": {
           arabic_text: "نص عمل ١٩١",
           about: "وصف تفصيلي ١٩١",
           book: "الباب الثاني",
-          part: "ذي الحجة"
+          part: "ذي الحجة",
+          subtemporal: "أعمال ذي الحجة",
+          execution_window: {
+            recurrence: "hijri_date",
+            label_ar: "سنوي • عشر ذي الحجة"
+          }
         },
         "192": {
           arabic_text: "نص عمل ١٩٢",
           book: "الباب الثاني",
-          part: "ذي الحجة"
+          part: "ذي الحجة",
+          subtemporal: "أعمال ذي الحجة",
+          execution_window: {
+            recurrence: "anytime",
+            label_ar: "في أي وقت"
+          }
         }
       }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
     );
@@ -1295,13 +1390,14 @@ export async function validateSwCacheSafety() {
       synth191Offline.title === "دعاء قديم" &&
       synth191Offline.arabic_text === "نص عمل ١٩١" &&
       synth191Offline.about === "وصف تفصيلي ١٩١" &&
+      synth191Offline.subtemporal === "أعمال ذي الحجة" &&
       synth191Offline.execution_window?.label_ar === "سنوي • عشر ذي الحجة" &&
       synth191Offline.verification_status === "verified" &&
       Array.isArray(synth191Offline.citations) &&
       synth191Offline.citations.length === 1 &&
       synth191Offline.citations[0].primary_book === "إقبال الأعمال" &&
       synth191Offline.citations[0].source_tier === "primary",
-      `Offline synthesized /data/deeds/191.json must enrich citations and cached timing_windows execution_window (got ${JSON.stringify(synth191Offline)})`
+      `Offline synthesized /data/deeds/191.json must include embedded execution_window, subtemporal, and enriched citations without timing_windows.json (got ${JSON.stringify(synth191Offline)})`
     );
     assert(
       !(await detailCache.match(deed191Url)),
@@ -1356,6 +1452,281 @@ export async function validateSwCacheSafety() {
     assert(
       synth192 && synth192.title === updatedIndexTitle && synth192Res.headers.get("x-amli-synthesized") === "1",
       `Synthesized /data/deeds/192.json after index forceRefresh must use invalidated/reloaded index metadata (got ${synth192 && synth192.title})`
+    );
+  }
+
+  // 5d. End-to-end Offline Library Pack synthesis using ONLY assets cached by CORE_ASSETS and
+  //     downloadOfflineLibraryPack() (zero manual index/timing_windows injection), both before and
+  //     after a simulated SW install+activate release upgrade, plus mafatih_home_index.json fallback.
+  {
+    let e2eOffline = false;
+    const homeIndexRows = [
+      { id: 190, title: "دعاء يوم عرفة", type: "أدعية", book: "الباب الثاني" }
+    ];
+    const fullIndexRows = [
+      { id: 190, title: "دعاء يوم عرفة", type: "أدعية", book: "الباب الثاني" },
+      { id: 191, title: "دعاء غير موجود في الرئيسية", type: "أدعية", book: "الباب الثاني" }
+    ];
+    const sourcesRows = [
+      {
+        source_id: "iqbal_al_amal",
+        book_title: "إقبال الأعمال",
+        author: "السيد ابن طاووس",
+        edition: "تحقيق القيومي",
+        source_tier: "primary"
+      }
+    ];
+    const detailChunk3 = {
+      "190": {
+        arabic_text: "الحمد لله الذي ليس لقضائه دافع",
+        book: "الباب الثاني",
+        part: "ذي الحجة",
+        subtemporal: "يوم عرفة • التاسع من ذي الحجة",
+        execution_window: {
+          recurrence: "hijri_date",
+          label_ar: "سنوي • يوم عرفة من الزوال حتى الغروب"
+        }
+      },
+      "191": {
+        arabic_text: "نص عمل ١٩١ الكامل",
+        book: "الباب الثاني",
+        part: "ذي الحجة",
+        subtemporal: "أعمال عشر ذي الحجة",
+        execution_window: {
+          recurrence: "hijri_date",
+          label_ar: "سنوي • عشر ذي الحجة"
+        }
+      }
+    };
+    const citationChunk3 = {
+      "191": {
+        verification_status: "verified",
+        citations: [
+          {
+            source_id: "iqbal_al_amal",
+            narrator: "بشر وبشير",
+            narrator_specificity: "specific",
+            section: "ذي الحجة",
+            volume_page: "ج1 ص340",
+            note: ""
+          }
+        ]
+      }
+    };
+
+    const e2eOriginFetch = async input => {
+      const urlStr = typeof input === "string" ? input : input.url;
+      if (e2eOffline) throw new Error("Network offline");
+      if (urlStr.includes("timing_windows.json")) {
+        return new Response("Not Found", { status: 404 });
+      }
+      if (urlStr.endsWith("/data/mafatih_home_index.json") || urlStr.endsWith("./data/mafatih_home_index.json")) {
+        return new Response(JSON.stringify(homeIndexRows), {
+          status: 200,
+          headers: { "content-type": "application/json; charset=utf-8" }
+        });
+      }
+      if (urlStr.endsWith("/data/mafatih_index.json") || urlStr.endsWith("./data/mafatih_index.json")) {
+        return new Response(JSON.stringify(fullIndexRows), {
+          status: 200,
+          headers: { "content-type": "application/json; charset=utf-8" }
+        });
+      }
+      if (urlStr.endsWith("/data/sources_catalog.json") || urlStr.endsWith("./data/sources_catalog.json")) {
+        return new Response(JSON.stringify(sourcesRows), {
+          status: 200,
+          headers: { "content-type": "application/json; charset=utf-8" }
+        });
+      }
+      if (urlStr.endsWith("/data/details/chunk_3.json") || urlStr.endsWith("./data/details/chunk_3.json")) {
+        return new Response(JSON.stringify(detailChunk3), {
+          status: 200,
+          headers: { "content-type": "application/json; charset=utf-8" }
+        });
+      }
+      if (urlStr.endsWith("/data/citations/chunk_3.json") || urlStr.endsWith("./data/citations/chunk_3.json")) {
+        return new Response(JSON.stringify(citationChunk3), {
+          status: 200,
+          headers: { "content-type": "application/json; charset=utf-8" }
+        });
+      }
+      return new Response("ok", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+    };
+
+    const runSwLifecycle = async (sandbox, eventName) => {
+      const handlers = sandbox.listeners.get(eventName) || [];
+      if (handlers.length > 0) {
+        let p = Promise.resolve();
+        handlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
+        await p;
+      }
+    };
+
+    const dispatchSwFetch = async (sandbox, url, cacheMode = "default") => {
+      const handlers = sandbox.listeners.get("fetch") || [];
+      let responsePromise = null;
+      const waitPromises = [];
+      handlers[0]({
+        request: {
+          url,
+          method: "GET",
+          mode: "cors",
+          cache: cacheMode,
+          headers: new Headers()
+        },
+        respondWith(p) {
+          responsePromise = Promise.resolve(p);
+        },
+        waitUntil(p) {
+          waitPromises.push(Promise.resolve(p));
+        }
+      });
+      const res = await responsePromise;
+      await Promise.all(waitPromises);
+      return res;
+    };
+
+    const e2eSandbox = loadSwSandbox(swSrc, {
+      origin: ORIGIN,
+      fetchImpl: e2eOriginFetch
+    });
+    // Step 1: Install SW (precaches CORE_ASSETS only — no mafatih_index.json, no timing_windows.json)
+    await runSwLifecycle(e2eSandbox, "install");
+    await runSwLifecycle(e2eSandbox, "activate");
+
+    // Step 2: Run real downloadOfflineLibraryPack() through the controlled SW fetch handler
+    const prevData = state.data;
+    const prevOfflinePack = state.offlinePack;
+    const prevSourcesById = state.sourcesById;
+    const prevCitationsById = state.citationsById;
+    const prevCitationsLoaded = state.citationsLoaded;
+    try {
+      state.data = [{ id: 190 }, { id: 191 }];
+      state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), probed: false, downloading: false, error: false, abortController: null };
+      state.sourcesById = new Map();
+      state.citationsById = null;
+      state.citationsLoaded = false;
+
+      await withMockEnv(
+        {
+          globals: {
+            caches: e2eSandbox.store.caches,
+            location: { href: `${ORIGIN}/settings` },
+            navigator: { serviceWorker: { controller: {} } },
+            fetch: async (input, opts = {}) => {
+              const absUrl = new URL(String(input), `${ORIGIN}/`).href;
+              const swRes = await dispatchSwFetch(e2eSandbox, absUrl, opts?.cache || "default");
+              const body = await swRes.clone().arrayBuffer();
+              return new Response(body, { status: swRes.status, statusText: swRes.statusText, headers: swRes.headers });
+            }
+          },
+          coreHooks: {
+            ensureCitationsLoaded,
+            isManifestFileStale: () => false,
+            recordManifestFileHash: () => {},
+            flushManifestHashes: () => {},
+            readCachedDetailKeysFromIdb: async () => [],
+            deleteDetailKeysFromIdb: async () => {}
+          }
+        },
+        async () => {
+          resetDetailCacheHandle();
+          const packRes = await downloadOfflineLibraryPack({ buckets: [3] });
+          assert(packRes.complete === true, `E2E downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
+        }
+      );
+    } finally {
+      resetDetailCacheHandle();
+      state.data = prevData;
+      state.offlinePack = prevOfflinePack;
+      state.sourcesById = prevSourcesById;
+      state.citationsById = prevCitationsById;
+      state.citationsLoaded = prevCitationsLoaded;
+    }
+
+    // Verify mafatih_index.json was cached in DETAIL_CACHE_NAME and NOT in release CACHE_NAME
+    const e2eDetailCache = await e2eSandbox.store.caches.open(DETAIL_CACHE_NAME);
+    const e2eReleaseCache = await e2eSandbox.store.caches.open(cacheName);
+    assert(
+      Boolean(await e2eDetailCache.match(`${ORIGIN}/data/mafatih_index.json`)) &&
+      !(await e2eReleaseCache.match(`${ORIGIN}/data/mafatih_index.json`)),
+      "downloadOfflineLibraryPack() through SW must cache data/mafatih_index.json in DETAIL_CACHE_NAME"
+    );
+
+    // Step 3: Go offline immediately — synthesize non-home-indexed timed deed 191
+    e2eOffline = true;
+    const preUpgrade191Res = await dispatchSwFetch(e2eSandbox, `${ORIGIN}/data/deeds/191.json`);
+    assert(
+      preUpgrade191Res.status === 200 && preUpgrade191Res.headers.get("x-amli-synthesized") === "1",
+      `Pre-upgrade offline /data/deeds/191.json must return 200 synthesized (got ${preUpgrade191Res.status})`
+    );
+    const preUpgrade191 = await preUpgrade191Res.json();
+    assert(
+      preUpgrade191.id === 191 &&
+      preUpgrade191.title === "دعاء غير موجود في الرئيسية" &&
+      preUpgrade191.subtemporal === "أعمال عشر ذي الحجة" &&
+      preUpgrade191.execution_window?.label_ar === "سنوي • عشر ذي الحجة" &&
+      preUpgrade191.citations?.[0]?.primary_book === "إقبال الأعمال",
+      `Pre-upgrade offline deed 191 missing expected metadata: ${JSON.stringify(preUpgrade191)}`
+    );
+
+    // Step 4: Simulate SW release upgrade (install new CACHE_NAME with CORE_ASSETS only, activate deletes old CACHE_NAME)
+    e2eOffline = false;
+    const nextCacheName = `amli-v${cacheVer + 1}`;
+    const e2eUpgradedSwSrc = swSrc.replace(`const CACHE_NAME = '${cacheName}';`, `const CACHE_NAME = '${nextCacheName}';`);
+    const e2eUpgradedSandbox = loadSwSandbox(e2eUpgradedSwSrc, {
+      origin: ORIGIN,
+      store: e2eSandbox.store,
+      fetchImpl: e2eOriginFetch
+    });
+    await runSwLifecycle(e2eUpgradedSandbox, "install");
+    await runSwLifecycle(e2eUpgradedSandbox, "activate");
+    const postUpgradeKeys = await e2eSandbox.store.caches.keys();
+    assert(
+      !postUpgradeKeys.includes(cacheName) && postUpgradeKeys.includes(nextCacheName) && postUpgradeKeys.includes(DETAIL_CACHE_NAME),
+      `Upgraded SW must delete ${cacheName} and preserve ${nextCacheName} + ${DETAIL_CACHE_NAME} (got ${postUpgradeKeys.join(", ")})`
+    );
+
+    // Still offline after upgrade: non-home-indexed deed 191 must still synthesize cleanly from DETAIL_CACHE_NAME
+    e2eOffline = true;
+    const postUpgrade191Res = await dispatchSwFetch(e2eUpgradedSandbox, `${ORIGIN}/data/deeds/191.json`);
+    assert(
+      postUpgrade191Res.status === 200 && postUpgrade191Res.headers.get("x-amli-synthesized") === "1",
+      `Post-upgrade offline /data/deeds/191.json must still synthesize HTTP 200 (got ${postUpgrade191Res.status})`
+    );
+    const postUpgrade191 = await postUpgrade191Res.json();
+    assert(
+      postUpgrade191.id === 191 &&
+      postUpgrade191.subtemporal === "أعمال عشر ذي الحجة" &&
+      postUpgrade191.execution_window?.label_ar === "سنوي • عشر ذي الحجة" &&
+      postUpgrade191.citations?.[0]?.primary_book === "إقبال الأعمال",
+      `Post-upgrade offline deed 191 missing expected metadata: ${JSON.stringify(postUpgrade191)}`
+    );
+
+    // Step 5: Home-index fallback when data/mafatih_index.json is absent from both DETAIL_CACHE_NAME and CACHE_NAME
+    await e2eDetailCache.delete(`${ORIGIN}/data/mafatih_index.json`);
+    const fallbackSandbox = loadSwSandbox(e2eUpgradedSwSrc, {
+      origin: ORIGIN,
+      store: e2eSandbox.store,
+      fetchImpl: e2eOriginFetch
+    });
+    const fallback190Res = await dispatchSwFetch(fallbackSandbox, `${ORIGIN}/data/deeds/190.json`);
+    assert(
+      fallback190Res.status === 200 && fallback190Res.headers.get("x-amli-synthesized") === "1",
+      `Home-indexed /data/deeds/190.json must fall back to mafatih_home_index.json and return 200 (got ${fallback190Res.status})`
+    );
+    const fallback190 = await fallback190Res.json();
+    assert(
+      fallback190.id === 190 &&
+      fallback190.title === "دعاء يوم عرفة" &&
+      fallback190.subtemporal === "يوم عرفة • التاسع من ذي الحجة" &&
+      fallback190.execution_window?.label_ar === "سنوي • يوم عرفة من الزوال حتى الغروب",
+      `Home-index fallback deed 190 missing expected metadata: ${JSON.stringify(fallback190)}`
+    );
+    const fallback191Res = await dispatchSwFetch(fallbackSandbox, `${ORIGIN}/data/deeds/191.json`);
+    assert(
+      fallback191Res.status === 503,
+      `Non-home-indexed /data/deeds/191.json without mafatih_index.json must return 503 (got ${fallback191Res.status})`
     );
   }
 

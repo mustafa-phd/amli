@@ -88,7 +88,7 @@ export function validateManifest(datasets) {
 const INDEX_PARITY_FIELDS = INDEX_FIELDS.filter(field => field !== "id");
 
 const CHUNK_STRING_FIELDS = ["arabic_text", "book", "part"];
-const CHUNK_OPTIONAL_FIELDS = ["about", "guide", "fadila", "after_ziyarah", "primary_source_note"];
+const CHUNK_OPTIONAL_FIELDS = ["about", "guide", "fadila", "after_ziyarah", "primary_source_note", "subtemporal", "execution_window"];
 
 const VALID_ENTRY_KINDS = new Set(["practice", "structural_note", "reference_note"]);
 const VALID_REFERENCE_NOTE_TYPES = new Set([
@@ -229,6 +229,12 @@ export function validateParity(datasets) {
       }
       if ("citations" in detail) {
         errors.push(`ID ${id}: duplicated 'citations' must be omitted from ${chunkRel} (stored in data/citations/chunk_${chunkNum}.json)`);
+      }
+      if (!detail.execution_window || typeof detail.execution_window !== "object" || Array.isArray(detail.execution_window)) {
+        errors.push(`ID ${id}: missing or invalid 'execution_window' in ${chunkRel}`);
+      }
+      if (!("subtemporal" in detail)) {
+        errors.push(`ID ${id}: missing 'subtemporal' in ${chunkRel}`);
       }
       for (const field of CHUNK_OPTIONAL_FIELDS) {
         if (!stableEq(detail[field], item[field])) {
