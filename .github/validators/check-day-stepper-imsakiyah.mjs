@@ -280,6 +280,23 @@ export async function validateDayStepperImsakiyah() {
       !/\.imsakiyah-table-wrap:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/.test(timesCss),
       "base.css must define global :focus-visible using shared --focus-ring-* tokens and times.css must not suppress .imsakiyah-table-wrap focus outline"
     );
+    const imsakiyahTableRule = timesCss.match(/\.imsakiyah-table\{([^}]+)\}/)?.[1] || "";
+    assert(
+      /table-layout\s*:\s*fixed\b/.test(imsakiyahTableRule) &&
+      /min-width\s*:\s*\d+(?:\.\d+)?rem\b/.test(imsakiyahTableRule),
+      "assets/css/times.css .imsakiyah-table must keep table-layout:fixed with a rem-based min-width"
+    );
+    const imsakiyahFastBadgeRule = timesCss.match(/\.imsakiyah-fast-badge\{([^}]+)\}/)?.[1] || "";
+    assert(
+      /max-width\s*:\s*100%/.test(imsakiyahFastBadgeRule) &&
+      /white-space\s*:\s*normal\b/.test(imsakiyahFastBadgeRule) &&
+      !/white-space\s*:\s*nowrap\b/.test(imsakiyahFastBadgeRule),
+      "assets/css/times.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"
+    );
+    assert(
+      /\.modal-root\.modal-root--sheet\.modal-root--timetable\s+\.dialog\{[^}]*max-width\s*:[^;}]*\d+(?:\.\d+)?rem/.test(timesCss),
+      "assets/css/times.css must scope desktop timetable dialog with .modal-root.modal-root--sheet.modal-root--timetable .dialog and a rem-based max-width"
+    );
 
     // 10b. Runtime focus-preservation check for preserveFocusAcrossRender (same-id retention, fallback, and no focus stealing)
     {
