@@ -862,6 +862,136 @@ export async function validateExcusedWorshipDays() {
           assert(readExcusedPauseActive() === true, "readExcusedPauseActive() must read fresh storage value");
           storageGetCount = 0;
           assert(isExcusedPauseActiveCached() === true && storageGetCount === 0, "readExcusedPauseActive() must refresh excusedPauseActiveCache");
+
+          // K4: Same-tab (setWorshipDayExcused) and cross-tab (rehydrateWorshipHistoryInPlace) in-place un-excuse
+          // during a prayer catch-up window must invalidate foregroundCycleGuard, fire the prayer alert, and sync SW.
+          {
+            const dhuhrDayPt = PrayerTiming.computePrayerTimes(
+              baghdadCoords,
+              daytimeNow,
+              PrayerTiming.DEFAULT_TIMING_SETTINGS,
+              { timeZone: "Asia/Baghdad" }
+            ).pt;
+            const dhuhrPlus2m = new Date(dhuhrDayPt.dhuhr.getTime() + 2 * 60000);
+            const dhuhrIslamicKey = coreHooks.getIslamicDayKey(dhuhrPlus2m);
+            const firedNotifs = [];
+            const swMessages = [];
+            const prevNotif = globalThis.Notification;
+            const prevNav = globalThis.navigator;
+
+            function MockNotification(title, options) {
+              firedNotifs.push({ title, options });
+            }
+            MockNotification.permission = "granted";
+            const swTarget = {
+              postMessage(msg) {
+                swMessages.push(msg);
+              }
+            };
+            globalThis.Notification = MockNotification;
+            globalThis.navigator = {
+              serviceWorker: {
+                controller: swTarget,
+                ready: Promise.resolve({ active: swTarget })
+              }
+            };
+
+            try {
+              state.coords = baghdadCoords;
+              state.cityTimeZone = "Asia/Baghdad";
+              state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+              state.alertPrefs = {
+                enabled: true,
+                preAlertMinutes: 0,
+                fajr: true,
+                shuruq: false,
+                dhuhr: true,
+                asr: true,
+                maghrib: true,
+                isha: true,
+                imsak: false,
+                iftar: false,
+                midnight: false,
+                nightPrayer: false,
+                extraStations: false,
+                hijriOccasions: false
+              };
+              setExcusedPauseActive(false, dhuhrPlus2m);
+              state.firedToday = {};
+              storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
+                [dhuhrIslamicKey]: { excused: true, stations: {}, dhikrTotal: 0, tasbihSessions: 0 }
+              }));
+              loadWorshipHistory(dhuhrPlus2m);
+              worshipCache.key = "";
+              const dhuhrCore = buildWorshipStations(dhuhrPlus2m).filter(s => s?.isCore);
+
+              // Refresh cached Notification.permission to "granted" and seed foregroundCycleGuard while excused
+              syncScheduleToServiceWorker(dhuhrPlus2m, dhuhrCore, true);
+              await Promise.resolve();
+              const excusedStations = runForegroundAlertCycle(dhuhrPlus2m, dhuhrCore, { syncSw: true });
+              await Promise.resolve();
+              assert(!excusedStations.some(s => s.id === "dhuhr"), "Excused day must mute Dhuhr in initial foregroundCycleGuard seed");
+              const histRefBeforeSameTab = state.worshipHistory;
+              const notifsBeforeSameTab = firedNotifs.length;
+              const swBeforeSameTab = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
+
+              // K4a: Same-tab un-excuse via setWorshipDayExcused (mutates state.worshipHistory in place)
+              setWorshipDayExcused(dhuhrIslamicKey, false, dhuhrPlus2m);
+              assert(state.worshipHistory === histRefBeforeSameTab, "setWorshipDayExcused must mutate state.worshipHistory in place");
+              const afterSameTab = runForegroundAlertCycle(new Date(dhuhrPlus2m.getTime() + 1000), dhuhrCore, { syncSw: true });
+              await Promise.resolve();
+              const swAfterSameTab = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
+              assert(
+                afterSameTab.some(s => s.id === "dhuhr"),
+                `Same-tab in-place un-excuse must invalidate foregroundCycleGuard and restore Dhuhr (got ${JSON.stringify(afterSameTab.map(s => s.id))}, pause=${state.excusedPauseActive}/${isExcusedPauseActiveCached()}, entry=${JSON.stringify(state.worshipHistory[dhuhrIslamicKey])})`
+              );
+              assert(firedNotifs.length > notifsBeforeSameTab, "Same-tab in-place un-excuse during catch-up window must fire Dhuhr notification");
+              assert(swAfterSameTab > swBeforeSameTab, "Same-tab in-place un-excuse must sync updated schedule to Service Worker");
+
+              // Steady-state 1 Hz ticks and unrelated in-place history writes (dhikr) must remain cached
+              const cachedRef = afterSameTab;
+              recordWorshipDhikr(1, false, dhuhrPlus2m);
+              storageGetCount = 0;
+              civilDayBuildCount = 0;
+              for (let sec = 2; sec <= 4; sec++) {
+                const tickStations = runForegroundAlertCycle(new Date(dhuhrPlus2m.getTime() + sec * 1000), dhuhrCore, { syncSw: false });
+                assert(tickStations === cachedRef, `Post-unexcuse steady-state 1 Hz tick #${sec} must hit foregroundCycleGuard`);
+              }
+              assert(storageGetCount === 0, `Post-unexcuse 1 Hz ticks must perform 0 localStorage.getItem calls (got ${storageGetCount})`);
+              assert(civilDayBuildCount === 0, `Post-unexcuse 1 Hz ticks must perform 0 repeated civil-day builds (got ${civilDayBuildCount})`);
+
+              // K4b: Cross-tab un-excuse via rehydrateWorshipHistoryInPlace (reconcileStorageChangesOnVisible)
+              state.firedToday = {};
+              setWorshipDayExcused(dhuhrIslamicKey, true, dhuhrPlus2m);
+              const dhuhrPlus3m = new Date(dhuhrDayPt.dhuhr.getTime() + 3 * 60000);
+              const reExcusedStations = runForegroundAlertCycle(dhuhrPlus3m, dhuhrCore, { syncSw: true });
+              await Promise.resolve();
+              assert(!reExcusedStations.some(s => s.id === "dhuhr"), "Re-excusing day must mute Dhuhr before cross-tab test");
+              const histRefBeforeCrossTab = state.worshipHistory;
+              const notifsBeforeCrossTab = firedNotifs.length;
+              const swBeforeCrossTab = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
+
+              // Simulate another tab un-excusing today in localStorage and reconciling in place
+              const crossTabPayload = { [dhuhrIslamicKey]: { excused: false, stations: {}, dhikrTotal: 0, tasbihSessions: 0 } };
+              storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify(crossTabPayload));
+              crossTabMod.reconcileStorageChangesOnVisible({ immediate: true });
+              assert(state.worshipHistory === histRefBeforeCrossTab, "Cross-tab rehydrateWorshipHistoryInPlace must mutate state.worshipHistory in place");
+              const afterCrossTab = runForegroundAlertCycle(new Date(dhuhrPlus3m.getTime() + 1000), dhuhrCore, { syncSw: true });
+              await Promise.resolve();
+              const swAfterCrossTab = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
+              assert(
+                afterCrossTab.some(s => s.id === "dhuhr"),
+                `Cross-tab in-place un-excuse must invalidate foregroundCycleGuard and restore Dhuhr (got ${JSON.stringify(afterCrossTab.map(s => s.id))}, entry=${JSON.stringify(state.worshipHistory[dhuhrIslamicKey])})`
+              );
+              assert(firedNotifs.length > notifsBeforeCrossTab, "Cross-tab in-place un-excuse during catch-up window must fire Dhuhr notification");
+              assert(swAfterCrossTab > swBeforeCrossTab, "Cross-tab in-place un-excuse must sync updated schedule to Service Worker");
+            } finally {
+              globalThis.Notification = prevNotif;
+              globalThis.navigator = prevNav;
+              syncScheduleToServiceWorker(daytimeNow, [], true);
+            }
+          }
+
           scheduleNextStationAlert(daytimeNow, [], []);
         } finally {
           storage.getItem = origGetItem;

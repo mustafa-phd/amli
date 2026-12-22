@@ -35,6 +35,8 @@ const EW_ANCHOR_TO_STATION_ANCHOR = Object.freeze({
   day_hour: "day_hour"
 });
 
+const IFTAR_GRACE_MS = 20 * 60000;
+
 const intOrZero = v => (Number.isInteger(v) ? v : 0);
 
 let dayRuleMatcherFn = null;
@@ -239,21 +241,16 @@ function getPrayerPeriodBucket(now, baseTimes, ongoingSunnah = null) {
 }
 
 function getWorshipCacheKey(now = new Date()) {
-  const { baseKey, baseTimes, prevBaseTimes, nextBaseTimes, ongoingSunnah, isPreFajr } = getCachedBaseTimes(now);
+  const cachedBase = getCachedBaseTimes(now);
+  const { baseTimes, prevBaseTimes, nextBaseTimes, ongoingSunnah, isPreFajr } = cachedBase;
   const periodBucket = getPrayerPeriodBucket(now, baseTimes, ongoingSunnah);
   const dayCtx = getIslamicDayContext(now, {
     pt: baseTimes && baseTimes.pt,
     prevPt: prevBaseTimes && prevBaseTimes.pt,
     nextPt: nextBaseTimes && nextBaseTimes.pt
   });
-  const hijriTag = (dayCtx && dayCtx.hijriKey) || "";
-  const hijriKey = state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
-    ? `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`
-    : "";
-  const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
-  const hasBuckets = state.hijriDayBuckets ? 1 : 0;
-  const hasSchedule = state.calendarSchedule ? 1 : 0;
   const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
+  const dailyBaseKey = getDailyBaseCacheKey(cachedBase, null, dayCtx, nowMs);
   const pt = baseTimes && baseTimes.pt;
   const fajrMs = pt && TzDate.isValidDateObj(pt.fajr) ? pt.fajr.getTime() : NaN;
   const baynStartMs = fajrMs;
@@ -265,7 +262,7 @@ function getWorshipCacheKey(now = new Date()) {
       : null);
   const midMs = midDate ? midDate.getTime() : NaN;
   const inBedtimePhase = Number.isFinite(nowMs) && Number.isFinite(midMs) && nowMs >= midMs - 25 * 60000 ? 1 : 0;
-  return `${baseKey}|${hijriTag}|${hijriKey}|${hijriOffset}|${periodBucket}|${inBaynPhase}|${inBedtimePhase}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}|${hasBuckets}|${hasSchedule}|${state.data.length}`;
+  return `${dailyBaseKey}|${periodBucket}|${inBaynPhase}|${inBedtimePhase}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}`;
 }
 
 function isWorshipCacheValid(now = new Date()) {
@@ -790,26 +787,71 @@ function analyzeTimedSpecToggleDeps(it, effectiveAnchor) {
   };
 }
 
+function resolveDailyBasePhaseContext(cachedBase, nowMs, scheduleCtx = null) {
+  const {
+    baseTimes = null,
+    prevBaseTimes = null,
+    ongoingSunnah = null,
+    isAfterSunset = false,
+    isBeforePrevSunset = false,
+    isPreFajr = false
+  } = cachedBase || {};
+  const eveningPt = (scheduleCtx && scheduleCtx.eveningPt)
+    || (((isPreFajr || isBeforePrevSunset) && prevBaseTimes && prevBaseTimes.pt)
+      ? prevBaseTimes.pt
+      : ((baseTimes && baseTimes.pt) || null));
+  const ongoingNight = (scheduleCtx && scheduleCtx.ongoingNight)
+    || (isPreFajr
+      ? (ongoingSunnah
+        || (prevBaseTimes && prevBaseTimes.sunnah)
+        || (baseTimes && baseTimes.sunnah)
+        || null)
+      : null);
+  const eveningMaghribDate = (isAfterSunset && eveningPt && TzDate.isValidDateObj(eveningPt.maghrib))
+    ? eveningPt.maghrib
+    : null;
+  const maghribMs = eveningMaghribDate ? eveningMaghribDate.getTime() : NaN;
+  const inSunsetToMaghribTwilight = Boolean(
+    isAfterSunset && Number.isFinite(nowMs) && Number.isFinite(maghribMs) && nowMs <= maghribMs
+  );
+  const inIftarGrace = Boolean(
+    isAfterSunset && Number.isFinite(nowMs) && Number.isFinite(maghribMs) && nowMs <= maghribMs + IFTAR_GRACE_MS
+  );
+  const ongoingMidnightDate = (isPreFajr && ongoingNight && TzDate.isValidDateObj(ongoingNight.middleOfTheNight))
+    ? ongoingNight.middleOfTheNight
+    : null;
+  const ongoingMidMs = ongoingMidnightDate ? ongoingMidnightDate.getTime() : NaN;
+  const inMidnightCatchup = Boolean(
+    Number.isFinite(nowMs) && Number.isFinite(ongoingMidMs) && nowMs <= ongoingMidMs + ALERT_CATCHUP_MS
+  );
+  return {
+    eveningPt,
+    ongoingNight,
+    eveningMaghribDate,
+    ongoingMidnightDate,
+    inSunsetToMaghribTwilight,
+    inIftarGrace,
+    inMidnightCatchup
+  };
+}
+
 function getDailyBaseCacheKey(cachedBase, scheduleCtx, dayCtx, nowMs) {
   const { baseKey, isAfterSunset, isPreFajr } = cachedBase;
-  const { eveningPt, ongoingNight } = scheduleCtx;
+  const {
+    inSunsetToMaghribTwilight,
+    inIftarGrace,
+    inMidnightCatchup
+  } = resolveDailyBasePhaseContext(cachedBase, nowMs, scheduleCtx);
   const hijriTag = (dayCtx && dayCtx.hijriKey) || "";
   const hijriKey = state.hijri && state.hijri.year && state.hijri.month && state.hijri.day
     ? `${state.hijri.year}-${state.hijri.month}-${state.hijri.day}`
     : "";
   const hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
   const solarPhase = (dayCtx && dayCtx.solarPhase) || ((isAfterSunset || isPreFajr) ? "night" : "day");
-  const maghribMs = eveningPt && TzDate.isValidDateObj(eveningPt.maghrib) ? eveningPt.maghrib.getTime() : NaN;
-  const inSunsetToMaghribTwilight = (isAfterSunset && Number.isFinite(maghribMs) && nowMs <= maghribMs) ? 1 : 0;
-  const inIftarGrace = (isAfterSunset && Number.isFinite(maghribMs) && nowMs <= maghribMs + 20 * 60000) ? 1 : 0;
-  const ongoingMidMs = (isPreFajr && ongoingNight && TzDate.isValidDateObj(ongoingNight.middleOfTheNight))
-    ? ongoingNight.middleOfTheNight.getTime()
-    : NaN;
-  const inMidnightCatchup = (Number.isFinite(ongoingMidMs) && nowMs <= ongoingMidMs + ALERT_CATCHUP_MS) ? 1 : 0;
   const hasBuckets = state.hijriDayBuckets ? 1 : 0;
   const hasSchedule = state.calendarSchedule ? 1 : 0;
   const hasDayRuleMatcher = dayRuleMatcherFn ? 1 : 0;
-  return `${baseKey}|${hijriTag}|${hijriKey}|${hijriOffset}|${solarPhase}|${isPreFajr ? 1 : 0}|${inSunsetToMaghribTwilight}|${inIftarGrace}|${inMidnightCatchup}|${hasBuckets}|${hasSchedule}|${hasDayRuleMatcher}|${state.data.length}`;
+  return `${baseKey}|${hijriTag}|${hijriKey}|${hijriOffset}|${solarPhase}|${isPreFajr ? 1 : 0}|${inSunsetToMaghribTwilight ? 1 : 0}|${inIftarGrace ? 1 : 0}|${inMidnightCatchup ? 1 : 0}|${hasBuckets}|${hasSchedule}|${hasDayRuleMatcher}|${state.data.length}`;
 }
 
 function isDailyBaseCacheValid(dailyBaseKey) {
@@ -991,14 +1033,8 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     ? monthLen(activeOccHijri.year, activeOccHijri.month)
     : 30;
   const useBuckets = Boolean(state.hijriDayBuckets);
-  const inSunsetToMaghribTwilight = Boolean(
-    isAfterSunset &&
-    activeOccHijri &&
-    eveningPt &&
-    eveningPt.maghrib &&
-    !Number.isNaN(eveningPt.maghrib.getTime()) &&
-    now <= eveningPt.maghrib
-  );
+  const phaseCtx = resolveDailyBasePhaseContext(cachedBase, nowMs, scheduleCtx);
+  const inSunsetToMaghribTwilight = Boolean(activeOccHijri && phaseCtx.inSunsetToMaghribTwilight);
   const hasSunsetToMaghribWindow = it => {
     const ew = it && it.execution_window;
     if (!ew) return false;
@@ -1181,20 +1217,16 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
 
   mafatihUntimed.sort(WorshipSchedule.compareDeedsBySpecificity);
 
-  const hasOngoingMidnight = Boolean(isPreFajr && ongoingNight && TzDate.isValidDateObj(ongoingNight.middleOfTheNight));
+  const hasOngoingMidnight = Boolean(phaseCtx.ongoingMidnightDate);
   // محطتا الإمساك والإفطار (يوم صيام واجب/مستحب) تُضافان بعد ربط الأعمال حتى لا تُستقبل أعمالاً في أدراجها
   let fastingStations = [];
   if (activeOccHijri) {
-    const eveningPtForFast = scheduleCtx.eveningPt;
-    const iftarGraceEnd = eveningPtForFast && TzDate.isValidDateObj(eveningPtForFast.maghrib)
-      ? eveningPtForFast.maghrib.getTime() + 20 * 60000
-      : 0;
-    if (isAfterSunset && iftarGraceEnd && nowMs <= iftarGraceEnd) {
+    if (phaseCtx.inIftarGrace) {
       // بين الغروب والمغرب بدأ اليوم الإسلامي الجديد لكن صيام اليوم المنصرم لم ينتهِ بعد: يبقى إفطاره معروضاً
       const prevHijri = addHijriDays(activeOccHijri, -1);
       if (prevHijri) {
         fastingStations = WorshipSchedule.buildFastingStations(
-          eveningPtForFast,
+          phaseCtx.eveningPt,
           prevHijri,
           (dayCtx.islamicDow + 6) % 7,
           monthLen(prevHijri.year, prevHijri.month)
@@ -1210,8 +1242,8 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     }
   }
 
-  const activeMidnightSunnah = (hasOngoingMidnight && nowMs <= ongoingNight.middleOfTheNight.getTime() + ALERT_CATCHUP_MS)
-    ? ongoingNight
+  const activeMidnightSunnah = phaseCtx.inMidnightCatchup
+    ? phaseCtx.ongoingNight
     : null;
   const alertSpecials = WorshipSchedule.buildAlertSpecialStations(
     dayPt,
@@ -1236,7 +1268,8 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     dhuhrEnd: schedulePt.sunset,
     maghribEnd: endOfNight,
     hasOngoingMidnight,
-    ongoingMidnightDate: hasOngoingMidnight ? ongoingNight.middleOfTheNight : null,
+    ongoingMidnightDate: phaseCtx.ongoingMidnightDate,
+    eveningMaghribDate: phaseCtx.eveningMaghribDate,
     fastingStations,
     alertSpecials,
     anytimeDeeds: mafatihUntimed,
@@ -1355,6 +1388,10 @@ function buildWorshipStations(now = new Date()) {
   if (!reuseIndepWindows) {
     if (dailyBase.hasOngoingMidnight) {
       collectIndepBoundary(dailyBase.ongoingMidnightDate, ALERT_CATCHUP_MS + 1);
+    }
+    if (dailyBase.eveningMaghribDate) {
+      collectIndepBoundary(dailyBase.eveningMaghribDate, 1);
+      collectIndepBoundary(dailyBase.eveningMaghribDate, IFTAR_GRACE_MS + 1);
     }
     const fasting = dailyBase.fastingStations;
     for (let i = 0; i < fasting.length; i++) {
