@@ -21,6 +21,8 @@ import {
 } from "./state.js";
 
 const DETAIL_CACHE_NAME = "amli-details-v2";
+const FULL_INDEX_MANIFEST_KEY = "mafatih_index.json";
+const FULL_INDEX_REL_URL = "./data/mafatih_index.json";
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
 
@@ -38,6 +40,36 @@ function throwIfAborted(signal) {
 
 function getDetailChunkManifestKey(bucket) {
   return `details/chunk_${bucket}.json`;
+}
+
+async function cacheOfflineFullIndex({ signal, forceRefresh = false } = {}) {
+  throwIfAborted(signal);
+  const stale = typeof coreHooks.isManifestFileStale === "function" &&
+    coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
+  const shouldReload = Boolean(forceRefresh || stale);
+  const swControlled = isSwControlledPage();
+  const fetchOpts = {};
+  if (shouldReload) fetchOpts.cache = "reload";
+  if (signal) fetchOpts.signal = signal;
+  const res = Object.keys(fetchOpts).length > 0
+    ? await fetch(FULL_INDEX_REL_URL, fetchOpts)
+    : await fetch(FULL_INDEX_REL_URL);
+  if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 0}`);
+  if (swControlled) {
+    try {
+      if (res.body && typeof res.body.cancel === "function") {
+        await res.body.cancel().catch(() => {});
+      }
+    } catch {}
+    coreHooks.recordManifestFileHash?.(FULL_INDEX_MANIFEST_KEY);
+    return true;
+  }
+  const stored = await putInDetailCache(FULL_INDEX_REL_URL, res);
+  if (stored) {
+    coreHooks.recordManifestFileHash?.(FULL_INDEX_MANIFEST_KEY);
+    return true;
+  }
+  throw new Error("Failed to cache mafatih_index.json");
 }
 
 function loadDetailChunk(bucket, options = {}) {
@@ -181,7 +213,7 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
   const missingDetailBuckets = [];
   const missingCitationBuckets = [];
   if (!Array.isArray(buckets) || !buckets.length) {
-    return { buckets: [], cachedBuckets, missingDetailBuckets, missingCitationBuckets };
+    return { buckets: [], cachedBuckets, missingDetailBuckets, missingCitationBuckets, indexCached: false };
   }
 
   const bucketItems = new Map();
@@ -266,7 +298,11 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
     }
   }
 
-  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, missingCitationBuckets };
+  const indexStale = typeof coreHooks.isManifestFileStale === "function" &&
+    coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
+  const indexCached = !indexStale && isPathInDetailCache("/data/mafatih_index.json");
+
+  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, missingCitationBuckets, indexCached };
 }
 
 async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
@@ -299,10 +335,14 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
     ? {
         cachedBuckets: new Set(preInspected.cachedBuckets),
         missingDetailBuckets: [...preInspected.missingDetailBuckets],
-        missingCitationBuckets: [...preInspected.missingCitationBuckets]
+        missingCitationBuckets: [...preInspected.missingCitationBuckets],
+        indexCached: preInspected.indexCached === true
       }
     : await inspectCachedBuckets(targetBuckets);
   const { cachedBuckets: cachedSet, missingDetailBuckets, missingCitationBuckets } = inspected;
+  const indexStale = typeof coreHooks.isManifestFileStale === "function" &&
+    coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
+  const needIndex = !inspected.indexCached || indexStale;
 
   if (state.offlinePack) {
     state.offlinePack.totalBuckets = total;
@@ -355,10 +395,22 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
     }
   };
 
+  const runIndexLoad = async () => {
+    if (!needIndex) return true;
+    try {
+      return await cacheOfflineFullIndex({ signal, forceRefresh: indexStale });
+    } catch (err) {
+      if (isAbortErr(err, signal)) aborted = true;
+      else failed.push("mafatih_index");
+      return false;
+    }
+  };
+
   let citComplete;
+  let indexComplete;
   if (missingDetailBuckets.length) {
     let poolRes;
-    [poolRes, citComplete] = await Promise.all([
+    [poolRes, citComplete, indexComplete] = await Promise.all([
       runAbortablePool(missingDetailBuckets, async bucket => {
         try {
           await loadDetailChunk(bucket, { signal, cacheOnly: true, skipCacheMatch: true });
@@ -373,11 +425,15 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
           onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
         }
       }, { concurrency: 3, signal }),
-      runCitationsLoad()
+      runCitationsLoad(),
+      runIndexLoad()
     ]);
     if (poolRes.aborted) aborted = true;
   } else {
-    citComplete = await runCitationsLoad();
+    [citComplete, indexComplete] = await Promise.all([
+      runCitationsLoad(),
+      runIndexLoad()
+    ]);
   }
 
   let cachedChanged = false;
@@ -400,7 +456,7 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
   }
 
   coreHooks.flushManifestHashes?.();
-  const complete = !aborted && failed.length === 0 && cachedSet.size === total && citComplete;
+  const complete = !aborted && failed.length === 0 && cachedSet.size === total && citComplete && indexComplete;
   return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
 }
 

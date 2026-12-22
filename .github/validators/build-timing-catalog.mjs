@@ -635,6 +635,12 @@ export function buildDetailChunks(fullItems) {
     if (item.primary_source_note !== undefined) {
       detail.primary_source_note = item.primary_source_note;
     }
+    if (item.subtemporal !== undefined) {
+      detail.subtemporal = item.subtemporal;
+    }
+    if (item.execution_window !== undefined) {
+      detail.execution_window = item.execution_window;
+    }
     chunkMap.get(chunkNum)[String(item.id)] = detail;
   }
   return chunkMap;

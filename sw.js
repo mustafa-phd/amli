@@ -11,7 +11,6 @@ const openCachePromises = new Map();
 const inflightAudioFetches = new Map();
 let cachedIndexById = null;
 let cachedSourcesById = null;
-let cachedTimingWindowsById = null;
 function getCache(name) {
   let p = openCachePromises.get(name);
   if (!p) {
@@ -109,27 +108,49 @@ const DEED_CHUNK_SIZE = 50;
 
 function invalidateDataMemo(pathname) {
   if (!pathname) return;
-  if (pathname.endsWith('/data/mafatih_index.json')) cachedIndexById = null;
+  if (pathname.endsWith('/data/mafatih_index.json') || pathname.endsWith('/data/mafatih_home_index.json')) {
+    cachedIndexById = null;
+  }
   if (pathname.endsWith('/data/sources_catalog.json')) cachedSourcesById = null;
-  if (pathname.endsWith('/data/timing_windows.json')) cachedTimingWindowsById = null;
+}
+
+function parseIndexListToMap(list) {
+  if (!Array.isArray(list)) return null;
+  const map = new Map();
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const id = Number(item.id);
+    if (Number.isInteger(id) && id > 0) map.set(id, item);
+  }
+  return map;
 }
 
 async function getMemoizedIndexById() {
   if (cachedIndexById) return cachedIndexById;
   try {
-    const cache = await getCache(CACHE_NAME);
-    const res = await cache.match(new URL('./data/mafatih_index.json', self.location.href).href);
-    if (!res || !res.ok) return null;
-    const list = await res.clone().json();
-    if (!Array.isArray(list)) return null;
-    const map = new Map();
-    for (const item of list) {
-      if (!item || typeof item !== 'object') continue;
-      const id = Number(item.id);
-      if (Number.isInteger(id) && id > 0) map.set(id, item);
+    const fullUrl = new URL('./data/mafatih_index.json', self.location.href).href;
+    let res = null;
+    try {
+      const detailCache = await getCache(DETAIL_CACHE_NAME);
+      res = await detailCache.match(fullUrl);
+    } catch {}
+    if (!res || !res.ok) {
+      const releaseCache = await getCache(CACHE_NAME);
+      res = await releaseCache.match(fullUrl);
     }
-    cachedIndexById = map;
-    return map;
+    if (res && res.ok) {
+      const map = parseIndexListToMap(await res.clone().json());
+      if (map) {
+        cachedIndexById = map;
+        return map;
+      }
+    }
+    const releaseCache = await getCache(CACHE_NAME);
+    const homeRes = await releaseCache.match(new URL('./data/mafatih_home_index.json', self.location.href).href);
+    if (homeRes && homeRes.ok) {
+      return parseIndexListToMap(await homeRes.clone().json());
+    }
+    return null;
   } catch {
     return null;
   }
@@ -151,21 +172,6 @@ async function getMemoizedSourcesById() {
     }
     cachedSourcesById = map;
     return map;
-  } catch {
-    return null;
-  }
-}
-
-async function getMemoizedTimingWindowsById() {
-  if (cachedTimingWindowsById) return cachedTimingWindowsById;
-  try {
-    const cache = await getCache(CACHE_NAME);
-    const res = await cache.match(new URL('./data/timing_windows.json', self.location.href).href);
-    if (!res || !res.ok) return null;
-    const obj = await res.clone().json();
-    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
-    cachedTimingWindowsById = obj;
-    return obj;
   } catch {
     return null;
   }
@@ -235,15 +241,6 @@ async function synthesizeDeedResponse(deedId, detailCache) {
       bundle.verification_status = citEntry.verification_status;
     } else if (bundle.verification_status === undefined) {
       bundle.verification_status = 'pending_review';
-    }
-    if (metaRecord.execution_window !== undefined) {
-      bundle.execution_window = metaRecord.execution_window;
-    } else if (bundle.execution_window === undefined) {
-      const timingMap = await getMemoizedTimingWindowsById();
-      const timingWin = timingMap ? timingMap[String(deedId)] : null;
-      if (timingWin && typeof timingWin === 'object') {
-        bundle.execution_window = timingWin;
-      }
     }
 
     return new Response(JSON.stringify(bundle), {
@@ -344,7 +341,6 @@ self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     cachedIndexById = null;
     cachedSourcesById = null;
-    cachedTimingWindowsById = null;
     const keys = await caches.keys();
     await Promise.all(
       keys
@@ -466,7 +462,8 @@ self.addEventListener('fetch', e => {
   const isDetailRequest = isDataRequest && (
     url.pathname.includes('/data/details/') ||
     url.pathname.includes('/data/citations/') ||
-    url.pathname.includes('/data/deeds/')
+    url.pathname.includes('/data/deeds/') ||
+    url.pathname.endsWith('/data/mafatih_index.json')
   );
   const deedMatch = isDetailRequest ? url.pathname.match(/\/data\/deeds\/(\d+)\.json$/) : null;
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
