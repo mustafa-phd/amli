@@ -608,7 +608,7 @@ export function validateDynamicStationAttachment(datasets) {
       }
     }
 
-    // 14b. Pre-Fajr prayer supplications (IDs 408, 571, 572) attach to 'subh' at Fajr-10m and 'sahar' at Fajr-3m (v215)
+    // 14b. Pre-prayer supplications (IDs 408, 571, 572) remain attached to their target prayer stations during [prayer - 5m, prayer) and do not spawn sahar on non-Ramadan nights
     const preFajrDayBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-07-21T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
     const fajrMinus10 = new Date(preFajrDayBase.pt.fajr.getTime() - 10 * 60000);
     const fajrMinus3 = new Date(preFajrDayBase.pt.fajr.getTime() - 3 * 60000);
@@ -627,10 +627,56 @@ export function validateDynamicStationAttachment(datasets) {
     const fajrMinus3ById = new Map(fajrMinus3Stations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
     for (const id of [408, 571, 572]) {
       const st = fajrMinus3ById.get(id);
-      if (!st || st.parentStationId !== "sahar") {
-        errors.push(`Pre-Fajr (Fajr-3m) ID ${id}: expected parentStationId 'sahar', got ${JSON.stringify(st?.parentStationId)}`);
+      if (!st || st.parentStationId !== "subh") {
+        errors.push(`Pre-Fajr (Fajr-3m) ID ${id}: expected parentStationId 'subh', got ${JSON.stringify(st?.parentStationId)}`);
       }
     }
+    const fajrMinus3Filtered = WorshipSchedule.filterWorshipSchedule(
+      worshipCache.coreStations || [],
+      worshipCache.groupedMafatih || null,
+      worshipCache.anytimeDeeds || [],
+      WorshipSchedule.DEFAULT_TIMER_FILTERS
+    );
+    if (fajrMinus3Filtered.coreStations.some(s => s && s.id === "sahar")) {
+      errors.push("Pre-Fajr (Fajr-3m non-Ramadan): filterWorshipSchedule must hide empty 'sahar' station");
+    }
+
+    const maghribMinus3 = new Date(preFajrDayBase.pt.maghrib.getTime() - 3 * 60000);
+    worshipCache.key = "";
+    const maghribMinus3Stations = buildWorshipStations(maghribMinus3);
+    const maghribMinus3ById = new Map(maghribMinus3Stations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [408, 571, 572]) {
+      const st = maghribMinus3ById.get(id);
+      if (!st || st.parentStationId !== "maghrib") {
+        errors.push(`Pre-Maghrib (Maghrib-3m) ID ${id}: expected parentStationId 'maghrib', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+
+    state.showAsrFadila = true;
+    const asrMinus3 = new Date(preFajrDayBase.pt.asr.getTime() - 3 * 60000);
+    worshipCache.key = "";
+    const asrMinus3Stations = buildWorshipStations(asrMinus3);
+    const asrMinus3ById = new Map(asrMinus3Stations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [408, 571, 572]) {
+      const st = asrMinus3ById.get(id);
+      if (!st || st.parentStationId !== "asr") {
+        errors.push(`Pre-Asr (Asr-3m, showAsrFadila=true) ID ${id}: expected parentStationId 'asr', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    state.showAsrFadila = false;
+
+    state.showIshaOpt = true;
+    const ishaMinus3 = new Date(preFajrDayBase.pt.isha.getTime() - 3 * 60000);
+    worshipCache.key = "";
+    const ishaMinus3Stations = buildWorshipStations(ishaMinus3);
+    const ishaMinus3ById = new Map(ishaMinus3Stations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const id of [408, 571, 572]) {
+      const st = ishaMinus3ById.get(id);
+      if (!st || st.parentStationId !== "isha") {
+        errors.push(`Pre-Isha (Isha-3m, showIshaOpt=true) ID ${id}: expected parentStationId 'isha', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    state.showIshaOpt = false;
 
     // 15. Shared post-prayer deeds transition to Asr (showAsrFadila=true) and Isha (showIshaOpt=true)
     state.showAsrFadila = true;

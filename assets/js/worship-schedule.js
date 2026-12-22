@@ -766,7 +766,13 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       const mappedEndMs = mappedStation ? getValidTimeMs(mappedStation.endTime) : NaN;
       const isBeforeMappedStart = Number.isFinite(mappedStartMs) && nowMs < mappedStartMs;
       const isAfterMappedEnd = Number.isFinite(mappedEndMs) && nowMs > mappedEndMs;
-      if (mappedStation && (isBeforeMappedStart || isAfterMappedEnd)) {
+      const isPrePrayerLeadIn = Boolean(
+        ew &&
+        ew.trigger_position === "before" &&
+        mappedStation &&
+        (mappedStation.category === "prayer" || isPrayerPhaseStation(mappedStation.id))
+      );
+      if (mappedStation && ((isBeforeMappedStart && !isPrePrayerLeadIn) || isAfterMappedEnd)) {
         const allowPrayer = Boolean(
           hasDynamicTrigger ||
           (ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) ||
@@ -1214,6 +1220,7 @@ function getStationFilterCategory(st) {
   return "adhkar";
 }
 
+const TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS = new Set(["fajr", "subh", "dhuhr", "asr", "maghrib", "isha"]);
 const taqibatDeedCache = new WeakMap();
 
 function isTaqibatDeed(deed) {
@@ -1221,9 +1228,22 @@ function isTaqibatDeed(deed) {
   const raw = deed.rawItem || deed;
   const cacheKey = raw && typeof raw === "object" ? raw : deed;
   if (taqibatDeedCache.has(cacheKey)) return taqibatDeedCache.get(cacheKey);
-  const result = normArSafe(raw.type || deed.kind || "").includes("تعقيب")
-    || (raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "")).includes("تعقيب")
-    || getItemNormField(raw, "_normMain", "main").includes("تعقيب");
+  let result;
+  if (getDailyUntimedSection(raw) === "purpose_specific") {
+    result = false;
+  } else {
+    const ew = raw && raw.execution_window && typeof raw.execution_window === "object" ? raw.execution_window : null;
+    const pos = ew && typeof ew.trigger_position === "string" ? ew.trigger_position.trim() : "";
+    if (pos === "during" || pos === "before") {
+      result = false;
+    } else if (pos === "after") {
+      result = Array.isArray(ew.prayer_triggers)
+        && ew.prayer_triggers.some(p => TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(p || "").trim().toLowerCase()));
+    } else {
+      result = normArSafe(raw.type || deed.kind || "").includes("تعقيب")
+        || (raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "")).includes("تعقيب");
+    }
+  }
   taqibatDeedCache.set(cacheKey, result);
   return result;
 }
