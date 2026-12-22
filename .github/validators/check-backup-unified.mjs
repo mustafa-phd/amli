@@ -29,6 +29,7 @@ import {
   BACKUP_SHARE_HEADER,
   QADA_BACKUP_SHARE_HEADER,
   BACKUP_ROLLBACK_SESSION_KEY,
+  LINKED_BACKUP_UPDATED_AT_KEY,
   getBackupFilename,
   getQadaBackupFilename,
   buildBackupEnvelope,
@@ -44,6 +45,9 @@ import {
   restorePreRestoreSnapshot,
   shareBackupText,
   shareQadaBackupText,
+  readStoredBackupHandle,
+  storeBackupHandle,
+  clearStoredBackupHandle,
   syncLinkedBackupFileSilently,
   cancelLinkedBackupAutoSync
 } from "../../assets/js/backup.js";
@@ -73,6 +77,7 @@ export async function validateBackupUnified() {
     assert(BACKUP_ALLOWED_KEYS.includes(TIMER_FILTERS_STORAGE_KEY), "BACKUP_ALLOWED_KEYS missing mafatih_timer_filters_v1");
     assert(BACKUP_ALLOWED_KEYS.includes(RECENT_SEARCHES_KEY), "BACKUP_ALLOWED_KEYS missing mafatih_recent_searches_v1");
     assert(!BACKUP_ALLOWED_KEYS.includes(BACKUP_ROLLBACK_SESSION_KEY), "Rollback session key must not be in BACKUP_ALLOWED_KEYS");
+    assert(!BACKUP_ALLOWED_KEYS.includes(LINKED_BACKUP_UPDATED_AT_KEY), "Linked backup updatedAt key must not be in BACKUP_ALLOWED_KEYS");
     assert(!BACKUP_ALLOWED_KEYS.includes("mafatih_recent_reads"), "Obsolete mafatih_recent_reads must not be in BACKUP_ALLOWED_KEYS");
     assert(!BACKUP_ALLOWED_KEYS.includes("mafatih_daily_log"), "Obsolete mafatih_daily_log must not be in BACKUP_ALLOWED_KEYS");
 
@@ -833,32 +838,171 @@ export async function validateBackupUnified() {
       }
     );
 
-    // 9d. Silent linked backup file auto-sync checks queryPermission without prompting and writes .amli code
-    let autoSyncWritten = "";
-    let requestPermCalled = false;
-    state.linkedBackupHandle = {
-      name: "amli-auto.amli",
-      queryPermission: async () => "granted",
-      requestPermission: async () => { requestPermCalled = true; return "granted"; },
-      createWritable: async () => ({
-        write: async data => { autoSyncWritten = String(data); },
-        close: async () => {}
-      })
+    // 9d. Silent linked backup file auto-sync checks queryPermission once without prompting, skips IDB puts, and reuses cached IDB connection
+    const idbRecords = new Map();
+    let idbOpenCount = 0;
+    let idbPutCount = 0;
+    let idbDeleteCount = 0;
+    let idbCloseCount = 0;
+    let lastMockDb = null;
+    let throwOnNextTransaction = false;
+    const mockIndexedDB = {
+      open() {
+        idbOpenCount += 1;
+        const req = {};
+        const db = {
+          objectStoreNames: { contains: () => true },
+          onversionchange: null,
+          onclose: null,
+          close() {
+            idbCloseCount += 1;
+          },
+          transaction(_storeName, _mode) {
+            if (throwOnNextTransaction) {
+              throwOnNextTransaction = false;
+              throw new Error("InvalidStateError: database connection is closing");
+            }
+            const tx = { oncomplete: null, onerror: null, onabort: null };
+            const store = {
+              get(key) {
+                const getReq = {};
+                queueMicrotask(() => {
+                  getReq.result = idbRecords.has(key) ? idbRecords.get(key) : undefined;
+                  if (typeof getReq.onsuccess === "function") getReq.onsuccess();
+                });
+                return getReq;
+              },
+              put(val, key) {
+                idbPutCount += 1;
+                idbRecords.set(key, val);
+                queueMicrotask(() => {
+                  if (typeof tx.oncomplete === "function") tx.oncomplete();
+                });
+              },
+              delete(key) {
+                idbDeleteCount += 1;
+                idbRecords.delete(key);
+                queueMicrotask(() => {
+                  if (typeof tx.oncomplete === "function") tx.oncomplete();
+                });
+              }
+            };
+            tx.objectStore = () => store;
+            return tx;
+          }
+        };
+        lastMockDb = db;
+        queueMicrotask(() => {
+          req.result = db;
+          if (typeof req.onsuccess === "function") req.onsuccess();
+        });
+        return req;
+      }
     };
-    const autoSyncRes = await syncLinkedBackupFileSilently(new Date("2026-12-16T12:30:00Z"));
-    assert(autoSyncRes.ok === true && autoSyncWritten.startsWith("AMLI1:"), "syncLinkedBackupFileSilently must write latest AMLI1 code when readwrite permission is granted");
-    assert(requestPermCalled === false, "syncLinkedBackupFileSilently must never prompt via requestPermission");
-    state.linkedBackupHandle = {
-      name: "amli-denied.amli",
-      queryPermission: async () => "prompt",
-      requestPermission: async () => { requestPermCalled = true; return "granted"; },
-      createWritable: async () => { throw new Error("should not write when not granted"); }
-    };
-    const deniedSyncRes = await syncLinkedBackupFileSilently(new Date("2026-12-16T12:31:00Z"));
-    assert(deniedSyncRes.ok === false && deniedSyncRes.reason === "permission-required" && requestPermCalled === false, "syncLinkedBackupFileSilently must silently skip when permission is not granted");
-    state.linkedBackupHandle = null;
-    state.linkedBackupUpdatedAt = null;
-    cancelLinkedBackupAutoSync();
+
+    await withMockEnv(
+      {
+        globals: {
+          indexedDB: mockIndexedDB
+        }
+      },
+      async () => {
+        let autoSyncWritten = "";
+        let requestPermCalled = false;
+        let queryPermCount = 0;
+        const grantedHandle = {
+          name: "amli-auto.amli",
+          queryPermission: async () => { queryPermCount += 1; return "granted"; },
+          requestPermission: async () => { requestPermCalled = true; return "granted"; },
+          createWritable: async () => ({
+            write: async data => { autoSyncWritten = String(data); },
+            close: async () => {}
+          })
+        };
+
+        // Initial link stores handle once in IDB
+        await storeBackupHandle(grantedHandle, "2026-12-16T12:00:00.000Z");
+        assert(idbOpenCount === 1, `Expected 1 indexedDB.open on initial storeBackupHandle, got ${idbOpenCount}`);
+        assert(idbPutCount === 1, `Expected 1 store.put on initial storeBackupHandle, got ${idbPutCount}`);
+
+        // Multiple silent syncs must check queryPermission once per sync and perform 0 store.put / 0 extra indexedDB.open
+        const syncTimestamps = [
+          "2026-12-16T12:30:00.000Z",
+          "2026-12-16T12:31:00.000Z",
+          "2026-12-16T12:32:00.000Z"
+        ];
+        for (const ts of syncTimestamps) {
+          const autoSyncRes = await syncLinkedBackupFileSilently(new Date(ts));
+          assert(autoSyncRes.ok === true && autoSyncWritten.startsWith("AMLI1:"), "syncLinkedBackupFileSilently must write latest AMLI1 code when readwrite permission is granted");
+        }
+        assert(requestPermCalled === false, "syncLinkedBackupFileSilently must never prompt via requestPermission");
+        assert(queryPermCount === syncTimestamps.length, `Expected exactly 1 queryPermission call per silent sync (${syncTimestamps.length}), got ${queryPermCount}`);
+        assert(idbPutCount === 1, `Expected 0 store.put calls during silent syncs (total still 1), got ${idbPutCount}`);
+        assert(idbOpenCount === 1, `Expected cached indexedDB.open reuse during silent syncs (total still 1), got ${idbOpenCount}`);
+        assert(ls.getItem(LINKED_BACKUP_UPDATED_AT_KEY) === "2026-12-16T12:32:00.000Z", "Silent sync must persist latest updatedAt in LINKED_BACKUP_UPDATED_AT_KEY");
+
+        // Reloading handle from IDB reuses cached connection and prefers newer LINKED_BACKUP_UPDATED_AT_KEY timestamp
+        state.linkedBackupHandle = null;
+        state.linkedBackupUpdatedAt = null;
+        const reloadedHandle = await readStoredBackupHandle();
+        assert(reloadedHandle === grantedHandle, "readStoredBackupHandle must return stored handle");
+        assert(idbOpenCount === 1, `readStoredBackupHandle must reuse cached IDB connection, got ${idbOpenCount} opens`);
+        assert(state.linkedBackupUpdatedAt === "2026-12-16T12:32:00.000Z", `readStoredBackupHandle must prefer newer LINKED_BACKUP_UPDATED_AT_KEY timestamp, got ${state.linkedBackupUpdatedAt}`);
+
+        // Removing LINKED_BACKUP_UPDATED_AT_KEY falls back to rec.updatedAt from IDB
+        ls.removeItem(LINKED_BACKUP_UPDATED_AT_KEY);
+        state.linkedBackupHandle = null;
+        state.linkedBackupUpdatedAt = null;
+        await readStoredBackupHandle();
+        assert(state.linkedBackupUpdatedAt === "2026-12-16T12:00:00.000Z", `readStoredBackupHandle must fall back to rec.updatedAt when localStorage timestamp is absent, got ${state.linkedBackupUpdatedAt}`);
+        assert(idbOpenCount === 1, `Fallback readStoredBackupHandle must reuse cached IDB connection, got ${idbOpenCount} opens`);
+
+        // db.onversionchange closes db and clears cached promise so next call reopens
+        assert(typeof lastMockDb.onversionchange === "function", "openBackupHandleDb must attach db.onversionchange handler");
+        lastMockDb.onversionchange();
+        assert(idbCloseCount === 1, `db.onversionchange must close db, got ${idbCloseCount} closes`);
+        state.linkedBackupHandle = null;
+        await readStoredBackupHandle();
+        assert(idbOpenCount === 2, `Expected fresh indexedDB.open after onversionchange, got ${idbOpenCount}`);
+
+        // db.onclose clears cached promise so next call reopens
+        assert(typeof lastMockDb.onclose === "function", "openBackupHandleDb must attach db.onclose handler");
+        lastMockDb.onclose();
+        state.linkedBackupHandle = null;
+        await readStoredBackupHandle();
+        assert(idbOpenCount === 3, `Expected fresh indexedDB.open after onclose, got ${idbOpenCount}`);
+
+        // Throwing db.transaction on a closing handle resets cache so subsequent call recovers
+        throwOnNextTransaction = true;
+        state.linkedBackupHandle = null;
+        const failedRead = await readStoredBackupHandle();
+        assert(failedRead === null, "readStoredBackupHandle must resolve null when db.transaction throws");
+        const recoveredRead = await readStoredBackupHandle();
+        assert(recoveredRead === grantedHandle && idbOpenCount === 4, `Expected cache reset and fresh open after db.transaction throw, got ${idbOpenCount} opens`);
+
+        // clearStoredBackupHandle removes LINKED_BACKUP_UPDATED_AT_KEY and deletes record from IDB
+        ls.setItem(LINKED_BACKUP_UPDATED_AT_KEY, "2026-12-16T12:32:00.000Z");
+        await clearStoredBackupHandle();
+        assert(ls.getItem(LINKED_BACKUP_UPDATED_AT_KEY) === null, "clearStoredBackupHandle must remove LINKED_BACKUP_UPDATED_AT_KEY");
+        assert(idbDeleteCount === 1, `clearStoredBackupHandle must delete stored handle record, got ${idbDeleteCount}`);
+
+        // Denied permission still skips without prompting
+        state.linkedBackupHandle = {
+          name: "amli-denied.amli",
+          queryPermission: async () => "prompt",
+          requestPermission: async () => { requestPermCalled = true; return "granted"; },
+          createWritable: async () => { throw new Error("should not write when not granted"); }
+        };
+        const deniedSyncRes = await syncLinkedBackupFileSilently(new Date("2026-12-16T12:31:00Z"));
+        assert(deniedSyncRes.ok === false && deniedSyncRes.reason === "permission-required" && requestPermCalled === false, "syncLinkedBackupFileSilently must silently skip when permission is not granted");
+
+        // Reset cached IDB promise before exiting mock environment
+        if (lastMockDb && typeof lastMockDb.onclose === "function") lastMockDb.onclose();
+        state.linkedBackupHandle = null;
+        state.linkedBackupUpdatedAt = null;
+        cancelLinkedBackupAutoSync();
+      }
+    );
 
     // 10. Static checks on assets/js/backup.js and settings.html
     const backupSrc = readText("assets/js/backup.js");

@@ -112,7 +112,9 @@ const BACKUP_HANDLE_DB_NAME = "mafatih_backup_handles_v1";
 const BACKUP_HANDLE_STORE_NAME = "handles";
 const BACKUP_HANDLE_KEY = "linked_backup_file";
 const BACKUP_ROLLBACK_SESSION_KEY = "mafatih_backup_rollback_v1";
+const LINKED_BACKUP_UPDATED_AT_KEY = "mafatih_linked_backup_updated_at";
 const LINKED_BACKUP_AUTO_SYNC_DEBOUNCE_MS = 1500;
+let backupHandleDbPromise = null;
 let lastRestoreRollbackSnapshot = null;
 let linkedBackupAutoSyncTimerId = null;
 let linkedBackupAutoSyncInFlight = false;
@@ -1390,11 +1392,15 @@ function supportsFileHandleSync() {
 }
 
 function openBackupHandleDb() {
-  return new Promise(resolve => {
-    if (typeof indexedDB === "undefined") {
+  if (backupHandleDbPromise) return backupHandleDbPromise;
+  if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") {
+    return Promise.resolve(null);
+  }
+  backupHandleDbPromise = new Promise(resolve => {
+    const fail = () => {
+      backupHandleDbPromise = null;
       resolve(null);
-      return;
-    }
+    };
     try {
       const req = indexedDB.open(BACKUP_HANDLE_DB_NAME, 1);
       req.onupgradeneeded = () => {
@@ -1403,12 +1409,21 @@ function openBackupHandleDb() {
           db.createObjectStore(BACKUP_HANDLE_STORE_NAME);
         }
       };
-      req.onsuccess = () => resolve(req.result);
-      req.onerror = () => resolve(null);
+      req.onsuccess = () => {
+        const db = req.result;
+        db.onversionchange = () => {
+          try { db.close(); } catch {}
+          backupHandleDbPromise = null;
+        };
+        db.onclose = () => { backupHandleDbPromise = null; };
+        resolve(db);
+      };
+      req.onerror = req.onblocked = fail;
     } catch {
-      resolve(null);
+      fail();
     }
   });
+  return backupHandleDbPromise;
 }
 
 async function readStoredBackupHandle() {
@@ -1423,7 +1438,17 @@ async function readStoredBackupHandle() {
         const rec = req.result;
         if (rec && rec.handle) {
           state.linkedBackupHandle = rec.handle;
-          state.linkedBackupUpdatedAt = rec.updatedAt || null;
+          const storedUpdatedAt = safeGetStorageItem(LINKED_BACKUP_UPDATED_AT_KEY);
+          const recUpdatedAt = rec.updatedAt || null;
+          let effectiveUpdatedAt = recUpdatedAt;
+          if (storedUpdatedAt) {
+            const storedMs = Date.parse(storedUpdatedAt);
+            const recMs = recUpdatedAt ? Date.parse(recUpdatedAt) : NaN;
+            if (!recUpdatedAt || (Number.isFinite(storedMs) && (!Number.isFinite(recMs) || storedMs >= recMs))) {
+              effectiveUpdatedAt = storedUpdatedAt;
+            }
+          }
+          state.linkedBackupUpdatedAt = effectiveUpdatedAt;
           safeSetStorageItem(LINKED_BACKUP_ACTIVE_KEY, "1");
           resolve(rec.handle);
         } else {
@@ -1431,7 +1456,9 @@ async function readStoredBackupHandle() {
         }
       };
       req.onerror = () => resolve(null);
+      tx.onabort = () => resolve(null);
     } catch {
+      backupHandleDbPromise = null;
       resolve(null);
     }
   });
@@ -1446,7 +1473,9 @@ async function mutateBackupHandleStore(op) {
       op(tx.objectStore(BACKUP_HANDLE_STORE_NAME));
       tx.oncomplete = () => resolve();
       tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
     } catch {
+      backupHandleDbPromise = null;
       resolve();
     }
   });
@@ -1456,6 +1485,7 @@ async function storeBackupHandle(handle, updatedAt = new Date().toISOString()) {
   state.linkedBackupHandle = handle;
   state.linkedBackupUpdatedAt = updatedAt;
   safeSetStorageItem(LINKED_BACKUP_ACTIVE_KEY, "1");
+  safeSetStorageItem(LINKED_BACKUP_UPDATED_AT_KEY, updatedAt);
   return mutateBackupHandleStore(store => store.put({ handle, updatedAt }, BACKUP_HANDLE_KEY));
 }
 
@@ -1464,15 +1494,16 @@ async function clearStoredBackupHandle() {
   state.linkedBackupHandle = null;
   state.linkedBackupUpdatedAt = null;
   safeRemoveStorageItem(LINKED_BACKUP_ACTIVE_KEY);
+  safeRemoveStorageItem(LINKED_BACKUP_UPDATED_AT_KEY);
   return mutateBackupHandleStore(store => store.delete(BACKUP_HANDLE_KEY));
 }
 
-async function writeBackupCodeToFileHandle(handle, envelope, { silent = false } = {}) {
+async function writeBackupCodeToFileHandle(handle, envelope, { silent = false, permissionVerified = false } = {}) {
   if (!handle || typeof handle.createWritable !== "function") {
     if (silent) return false;
     throw new Error("تعذر الوصول إلى الملف المرتبط.");
   }
-  if (typeof handle.queryPermission === "function") {
+  if (!permissionVerified && typeof handle.queryPermission === "function") {
     let perm = await handle.queryPermission({ mode: "readwrite" });
     if (perm !== "granted" && !silent && typeof handle.requestPermission === "function") {
       perm = await handle.requestPermission({ mode: "readwrite" });
@@ -1531,12 +1562,13 @@ async function syncLinkedBackupFileSilently(now = new Date()) {
     }
     const refNow = normalizeBackupDate(now);
     const envelope = buildBackupEnvelope(refNow);
-    const wrote = await writeBackupCodeToFileHandle(handle, envelope, { silent: true });
+    const wrote = await writeBackupCodeToFileHandle(handle, envelope, { silent: true, permissionVerified: true });
     if (!wrote) {
       return { ok: false, reason: "write-skipped" };
     }
     const updatedAt = refNow.toISOString();
-    await storeBackupHandle(handle, updatedAt);
+    state.linkedBackupUpdatedAt = updatedAt;
+    safeSetStorageItem(LINKED_BACKUP_UPDATED_AT_KEY, updatedAt);
     refreshLinkedBackupStatusEl(handle);
     return { ok: true, name: handle.name || "amli-backup.amli", updatedAt };
   } catch {
@@ -1973,6 +2005,7 @@ export {
   BACKUP_SHARE_HEADER,
   QADA_BACKUP_SHARE_HEADER,
   BACKUP_ROLLBACK_SESSION_KEY,
+  LINKED_BACKUP_UPDATED_AT_KEY,
   getBackupFilename,
   getQadaBackupFilename,
   buildBackupEnvelope,
@@ -1988,6 +2021,9 @@ export {
   restorePreRestoreSnapshot,
   shareBackupText,
   shareQadaBackupText,
+  readStoredBackupHandle,
+  storeBackupHandle,
+  clearStoredBackupHandle,
   syncLinkedBackupFileSilently,
   scheduleLinkedBackupAutoSync,
   cancelLinkedBackupAutoSync,
