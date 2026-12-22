@@ -540,443 +540,169 @@ export function validateRitualGuides(datasets) {
     }
   }
 
-  // 6. Verify specific remediated guides and stub entries (IDs 76, 219, 412, 478)
-  const item76 = fullById.get(76);
-  if (item76 && !/ركعتين/.test(item76.guide?.performance || "")) {
-    errors.push("ID 76: guide.performance must include the two-rak'ah prayer before the supplication");
-  }
-
-  const item219 = fullById.get(219);
-  if (item219) {
-    const perf219 = item219.guide?.performance || "";
-    const idxGhusl = perf219.indexOf("يغتسل");
-    const idxRakah = perf219.indexOf("ركعتين");
-    const idxRead = perf219.indexOf("يقرأ");
-    if (idxGhusl === -1 || idxRakah === -1 || idxRead === -1 || !(idxGhusl < idxRakah && idxRakah < idxRead)) {
-      errors.push("ID 219: guide.performance must place ghusl and two rak'ahs before reading the ziyarah");
-    }
-    const az219 = item219.after_ziyarah || "";
-    if (/ركعت(?:ي|ين)|صلاة/.test(az219)) {
-      errors.push(`ID 219: after_ziyarah must not contradict pre-ziyarah prayer order with post-ziyarah prayer (got ${JSON.stringify(az219)})`);
-    }
-  }
-
-  const item412 = fullById.get(412);
-  if (item412) {
-    if ((item412.arabic_text || "").trim().length < 200) {
-      errors.push("ID 412: arabic_text must be remediated beyond stub length (>= 200 chars)");
-    }
-    if (/أعداد التكرار/.test(item412.guide?.performance || "")) {
-      errors.push("ID 412: guide.performance must not reference unverified repetition counts");
-    }
-  }
-
-  const item478 = fullById.get(478);
-  if (item478) {
-    if ((item478.arabic_text || "").trim().length < 200) {
-      errors.push("ID 478: arabic_text must be remediated beyond stub length (>= 200 chars)");
-    }
-  }
-
-  const item505 = fullById.get(505);
-  if (item505) {
-    const perf505 = item505.guide?.performance || "";
-    if (!perf505.includes("وركعتان يوم الخميس") || !perf505.includes("وأربع ركعات يوم الجمعة")) {
-      errors.push("ID 505: guide.performance must match arabic_text weekday rak'ah counts (2 on Thursday, 4 on Friday)");
-    }
-  }
-
-  // 6b. Wave 8 classification regression checks (20 audited IDs + restored entry 543)
-  for (const id of AUDITED_PRACTICE_IDS) {
-    const item = fullById.get(id);
-    if (!item || item.entry_kind !== "practice") {
-      errors.push(`ID ${id}: audited devotional text must have entry_kind='practice' (got ${JSON.stringify(item?.entry_kind)})`);
-    }
-  }
-  for (const id of AUDITED_REFERENCE_NOTE_IDS) {
-    const item = fullById.get(id);
-    if (!item || item.entry_kind !== "reference_note") {
-      errors.push(`ID ${id}: audited narrative/note entry must have entry_kind='reference_note' (got ${JSON.stringify(item?.entry_kind)})`);
-    }
-  }
-  const item543 = fullById.get(543);
-  if (!item543 || item543.entry_kind !== "practice" || item543.schedule_mode === "excluded") {
-    errors.push(`ID 543: valid practice must remain entry_kind='practice' without schedule_mode='excluded'`);
-  }
-
-  // 6c. Wave 8 ziyarah guide & after_ziyarah liturgical regression checks
-  for (const farewellId of [227, 234]) {
-    const fwItem = fullById.get(farewellId);
-    if (fwItem && fwItem.after_ziyarah !== undefined) {
-      errors.push(`ID ${farewellId}: farewell ziyarah entry must not have after_ziyarah`);
-    }
-  }
-  const item47 = fullById.get(47);
-  const az47 = item47?.after_ziyarah || "";
-  if (
-    !az47.includes("الكاظم") ||
-    !az47.includes("الرضا") ||
-    !az47.includes("الجواد") ||
-    !az47.includes("الهادي")
-  ) {
-    errors.push(`ID 47: after_ziyarah must attribute all four Wednesday Imams (الكاظم، الرضا، الجواد، الهادي), got ${JSON.stringify(az47)}`);
-  }
-  for (const wkId of WEEKLY_AFTER_ZIYARAH_IDS) {
-    const wkItem = fullById.get(wkId);
-    const wkAz = wkItem?.after_ziyarah || "";
-    if (!wkAz) {
-      errors.push(`ID ${wkId}: weekly ziyarah missing after_ziyarah`);
-    } else if (RAW_WEEKDAY_SPLICE_RE.test(wkAz) || /في\s+ختام[^،.]*:/.test(wkAz)) {
-      errors.push(`ID ${wkId}: weekly after_ziyarah contains raw weekday prefix or colon splice (${JSON.stringify(wkAz)})`);
-    }
-  }
-  const item381 = fullById.get(381);
-  const perf381 = item381?.guide?.performance || "";
-  if (perf381.includes("في أي وقت دون تقيد بزمان محدد") || !perf381.includes("صلاة") || !perf381.includes("الجواد")) {
-    errors.push(`ID 381: guide.performance must omit contradictory anytime clause and specify recitation after Imam al-Jawad ziyarah prayer (got ${JSON.stringify(perf381)})`);
-  }
-
-  // 6c2. Wave 10 PR A2 Salat al-Mayyit (ID 342) fiqh & guide regression guard
-  const item342 = fullById.get(342);
-  if (!item342) {
-    errors.push("ID 342 (صلاة الميت): missing from data/mafatih_full.json");
-  } else {
-    if (item342.type !== "آداب وأحكام") {
-      errors.push(`ID 342: expected type='آداب وأحكام' (got ${JSON.stringify(item342.type)})`);
-    }
-    if (item342.requires_wudu !== false) {
-      errors.push(`ID 342: Salat al-Mayyit must have requires_wudu=false (got ${JSON.stringify(item342.requires_wudu)})`);
-    }
-    const about342 = item342.about || "";
-    if (!about342.includes("كفائي") || !about342.includes("خمس تكبيرات") || !about342.includes("ركوع")) {
-      errors.push(`ID 342: about must state collective obligation (واجب كفائي) of 5 takbirat with no ruku'/sujud (got ${JSON.stringify(about342)})`);
-    }
-    const niyyah342 = item342.guide?.niyyah || "";
-    if (!niyyah342.includes("يُستحب الوضوء")) {
-      errors.push(`ID 342: guide.niyyah must note wudu is recommended (يُستحب الوضوء) rather than required (got ${JSON.stringify(niyyah342)})`);
-    }
-    if (item342.guide?.waking !== undefined) {
-      errors.push("ID 342: guide must not contain morning-waking boilerplate (guide.waking)");
-    }
-    if ((item342.guide?.closing || "").includes("سجدة الشكر")) {
-      errors.push("ID 342: guide.closing must not contain سجدة الشكر boilerplate");
-    }
-  }
-
-  // 6c3. Wave 13 PR 1: Weekly Ziyarat wudu, Arabic agreement (IDs 42, 43, 46, 47), ID 300 after_ziyarah, and 5 corrected practice types
-  for (let wkId = 40; wkId <= 49; wkId++) {
-    const wkItem = fullById.get(wkId);
-    const wkIdx = indexById.get(wkId);
-    if (!wkItem || wkItem.requires_wudu !== true) {
-      errors.push(`ID ${wkId}: weekly ziyarah must have requires_wudu === true`);
-    }
-    if (wkIdx && wkIdx.requires_wudu !== true) {
-      errors.push(`ID ${wkId}: mafatih_index.json must mirror requires_wudu === true`);
-    }
-  }
-  for (const femId of [42, 43]) {
-    const perfFem = fullById.get(femId)?.guide?.performance || "";
-    if (perfFem.includes("مقام المعصوم عليه السلام") || perfFem.includes("هديةً للمزور") || !perfFem.includes("عليها السلام")) {
-      errors.push(`ID ${femId}: guide.performance must use feminine singular agreement for Lady Fatimah al-Zahra عليها السلام (got ${JSON.stringify(perfFem)})`);
-    }
-  }
-  for (const plId of [46, 47]) {
-    const perfPl = fullById.get(plId)?.guide?.performance || "";
-    if (perfPl.includes("مقام المعصوم عليه السلام") || perfPl.includes("هديةً للمزور") || !perfPl.includes("عليهم السلام")) {
-      errors.push(`ID ${plId}: guide.performance must use plural masculine agreement for multiple Imams عليهم السلام (got ${JSON.stringify(perfPl)})`);
-    }
-  }
-  const item300 = fullById.get(300);
-  if (!item300 || item300.requires_wudu !== true || !item300.after_ziyarah) {
-    errors.push(`ID 300: must have requires_wudu === true and after_ziyarah matching sibling Imam Mahdi Ziyarat`);
-  }
-  const WAVE13_EXPECTED_TYPES = [
-    [19, "أعمال ومناسك"],
-    [247, "صلوات ركعتية"],
-    [248, "أعمال ومناسك"],
-    [300, "زيارات وإذن دخول ووداع"],
-    [305, "زيارات وإذن دخول ووداع"],
-    [313, "أدعية"],
-    [372, "أدعية"],
-    [463, "أدعية"],
-    [479, "استخارة وتفاؤل"]
+  // 6. Declarative per-ID regression table (Waves 8–18, remediated guides, fiqh locks & flagships)
+  const ITEM_REGRESSION_RULES = [
+    { ids: [76], field: "perf", mustMatch: [/ركعتين/], msg: "guide.performance must include the two-rak'ah prayer before the supplication" },
+    { ids: [219], field: "perf", order: ["يغتسل", "ركعتين", "يقرأ"], msg: "guide.performance must place ghusl and two rak'ahs before reading the ziyarah" },
+    { ids: [219], field: "az", mustNotMatch: [/ركعت(?:ي|ين)|صلاة/], msg: "after_ziyarah must not contradict pre-ziyarah prayer order with post-ziyarah prayer" },
+    { ids: [412], minLen: 200, field: "perf", mustNotMatch: [/أعداد التكرار/], msg: "must be >= 200 chars and not reference unverified repetition counts" },
+    { ids: [478], minLen: 200, msg: "arabic_text must be remediated beyond stub length (>= 200 chars)" },
+    { ids: [505], field: "perf", mustInclude: ["وركعتان يوم الخميس", "وأربع ركعات يوم الجمعة"], msg: "guide.performance must match arabic_text weekday rak'ah counts (2 Thu, 4 Fri)" },
+    { ids: AUDITED_PRACTICE_IDS, required: true, entryKind: "practice" },
+    { ids: AUDITED_REFERENCE_NOTE_IDS, required: true, entryKind: "reference_note" },
+    { ids: [543], required: true, entryKind: "practice", check: it => it.schedule_mode !== "excluded", msg: "valid practice must remain entry_kind='practice' without schedule_mode='excluded'" },
+    { ids: [227, 234], check: it => it.after_ziyarah === undefined, msg: "farewell ziyarah entry must not have after_ziyarah" },
+    { ids: [47], field: "az", mustInclude: ["الكاظم", "الرضا", "الجواد", "الهادي"], msg: "after_ziyarah must attribute all four Wednesday Imams (الكاظم، الرضا، الجواد، الهادي)" },
+    { ids: WEEKLY_AFTER_ZIYARAH_IDS, field: "az", nonEmpty: true, mustNotMatch: [RAW_WEEKDAY_SPLICE_RE, /في\s+ختام[^،.]*:/], msg: "weekly after_ziyarah must be non-empty without raw weekday prefix or colon splice" },
+    { ids: [381], field: "perf", mustInclude: ["صلاة", "الجواد"], mustExclude: ["في أي وقت دون تقيد بزمان محدد"], msg: "guide.performance must omit contradictory anytime clause and specify recitation after Imam al-Jawad ziyarah prayer" },
+    { ids: [342], required: true, type: "آداب وأحكام", requiresWudu: false, field: "about", mustInclude: ["كفائي", "خمس تكبيرات", "ركوع"], check: it => (it.guide?.niyyah || "").includes("يُستحب الوضوء") && it.guide?.waking === undefined && !(it.guide?.closing || "").includes("سجدة الشكر"), msg: "Salat al-Mayyit fiqh & guide contract mismatch" },
+    { ids: [40, 41, 42, 43, 44, 45, 46, 47, 48, 49], required: true, requiresWudu: true, mirrorIndexWudu: true },
+    { ids: [42, 43], field: "perf", mustInclude: ["عليها السلام"], mustExclude: ["مقام المعصوم عليه السلام", "هديةً للمزور"], msg: "guide.performance must use feminine singular agreement for Lady Fatimah al-Zahra عليها السلام" },
+    { ids: [46, 47], field: "perf", mustInclude: ["عليهم السلام"], mustExclude: ["مقام المعصوم عليه السلام", "هديةً للمزور"], msg: "guide.performance must use plural masculine agreement for multiple Imams عليهم السلام" },
+    { ids: [300], required: true, requiresWudu: true, check: it => Boolean(it.after_ziyarah), msg: "must have requires_wudu === true and after_ziyarah matching sibling Imam Mahdi Ziyarat" },
+    { ids: [372, 313], required: true, field: "niyyah", mustExclude: ["المشهد الشريف"], msg: "guide.niyyah must use dua phrasing without 'المشهد الشريف'" },
+    { ids: [25], field: "perf", mustInclude: ["الفاتحة خمسين مرة", "التوحيد خمسين مرة"], msg: "guide.performance must specify 50x Surah al-Fatihah and 50x Surah al-Tawhid per rak'ah" },
+    { ids: [687], required: true, requiresWudu: false, field: "perf", mustInclude: ["يُستحب الوضوء"], msg: "must have requires_wudu=false and optional wudu phrasing in guide.performance" },
+    { ids: [702], required: true, entryKind: "practice", check: it => it.execution_window?.hijri_month === 10 && it.execution_window?.hijri_day === 1 && it.execution_window?.is_eve === false && it.execution_window?.start_anchor === "sunrise" && it.execution_window?.end_anchor === "sunset" && (it.citations || []).some(c => c.source_id === "iqbal_al_amal") && (it.citations || []).some(c => c.source_id === "misbah_al_mutahajjid"), msg: "must be an Eid al-Fitr daytime practice (10-1, sunrise->sunset) with iqbal_al_amal and misbah_al_mutahajjid citations" },
+    { ids: [63], field: "clean", check: (_it, val) => (val.match(/يا وجيه(?:ا|ة) عند الله اشفع(?:ي)? لنا عند الله/g) || []).length >= 14, msg: "must include all 14 Masumeen intercession refrains" },
+    { ids: [235], field: "clean", mustInclude: ["السلام على محمد رسول الله خاتم النبيين"], mustMatch: [/الغدير|غدير/], mustExclude: ["يا أمين الله في أرضه", "يا امين الله في ارضه"], msg: "must contain authentic Ghadir Ziyarah opening/testimony without substituted Amin Allah text" },
+    { ids: [264], minLen: 5500, field: "clean", mustInclude: ["يا الله يا الله يا الله", "يا مجيب دعوة المضطرين"], msg: "must have canonical opening and full length >= 5500 chars" },
+    { ids: [422], field: "clean", mustInclude: ["قل هو الله أحد", "ولم يكن له كفوا أحد"], msg: "must contain the complete text of Surah al-Tawhid" },
+    { ids: [417], required: true, field: "clean", mustInclude: ["الحمد لله رب العالمين", "إياك نعبد وإياك نستعين", "الله لا إله إلا هو الحي القيوم", "لا إكراه في الدين", "الله ولي الذين آمنوا", "شهد الله أنه لا إله إلا هو", "إن الدين عند الله الإسلام", "قل اللهم مالك الملك", "تولج الليل في النهار"], msg: "missing required Quranic passage phrase in arabic_text" }
   ];
-  // Devotional Accuracy Wave: ID 372, ID 313, ID 25, and ID 687 ritual metadata locks
-  const item372 = fullById.get(372);
-  if (!item372 || (item372.guide?.niyyah || "").includes("المشهد الشريف")) {
-    errors.push(`ID 372: guide.niyyah must use Qiblah-facing dua phrasing without 'المشهد الشريف'`);
+
+  const getFieldText = (item, field) =>
+    field === "perf" ? (item.guide?.performance || "")
+    : field === "niyyah" ? (item.guide?.niyyah || "")
+    : field === "az" ? (item.after_ziyarah || "")
+    : field === "about" ? (item.about || "")
+    : field === "clean" ? stripArabicDiacritics(item.arabic_text || "", { stripTatweel: true })
+    : (item.arabic_text || "").trim();
+
+  for (const rule of ITEM_REGRESSION_RULES) {
+    for (const id of rule.ids) {
+      const item = fullById.get(id);
+      if (!item) { if (rule.required) errors.push(`ID ${id}: missing from data/mafatih_full.json`); continue; }
+      if (rule.entryKind && item.entry_kind !== rule.entryKind) errors.push(`ID ${id}: expected entry_kind=${JSON.stringify(rule.entryKind)} (got ${JSON.stringify(item.entry_kind)})`);
+      if (rule.type && item.type !== rule.type) errors.push(`ID ${id}: expected type=${JSON.stringify(rule.type)} (got ${JSON.stringify(item.type)})`);
+      if (rule.requiresWudu !== undefined && item.requires_wudu !== rule.requiresWudu) errors.push(`ID ${id}: expected requires_wudu=${rule.requiresWudu} (got ${JSON.stringify(item.requires_wudu)})`);
+      if (rule.mirrorIndexWudu && indexById.get(id) && indexById.get(id).requires_wudu !== rule.requiresWudu) errors.push(`ID ${id}: mafatih_index.json must mirror requires_wudu === ${rule.requiresWudu}`);
+      if (rule.minLen && (item.arabic_text || "").trim().length < rule.minLen) errors.push(`ID ${id}: ${rule.msg || `arabic_text shorter than ${rule.minLen}`}`);
+      const val = getFieldText(item, rule.field);
+      if (rule.nonEmpty && !val) errors.push(`ID ${id}: ${rule.msg}`);
+      for (const s of rule.mustInclude || []) if (!val.includes(s)) errors.push(`ID ${id}: ${rule.msg} (missing ${JSON.stringify(s)})`);
+      for (const s of rule.mustExclude || []) if (val.includes(s)) errors.push(`ID ${id}: ${rule.msg} (forbidden ${JSON.stringify(s)})`);
+      for (const re of rule.mustMatch || []) if (!re.test(val)) errors.push(`ID ${id}: ${rule.msg}`);
+      for (const re of rule.mustNotMatch || []) if (re.test(val)) errors.push(`ID ${id}: ${rule.msg}`);
+      if (rule.order) {
+        let prev = -1;
+        for (const token of rule.order) {
+          const pos = val.indexOf(token);
+          if (pos === -1 || pos <= prev) { errors.push(`ID ${id}: ${rule.msg}`); break; }
+          prev = pos;
+        }
+      }
+      if (rule.check && !rule.check(item, val)) errors.push(`ID ${id}: ${rule.msg}`);
+    }
   }
-  const item313 = fullById.get(313);
-  if (!item313 || (item313.guide?.niyyah || "").includes("المشهد الشريف")) {
-    errors.push(`ID 313: guide.niyyah must use dua phrasing without 'المشهد الشريف'`);
-  }
-  const item25 = fullById.get(25);
-  const perf25 = item25?.guide?.performance || "";
-  if (!perf25.includes("الفاتحة خمسين مرة") || !perf25.includes("التوحيد خمسين مرة")) {
-    errors.push(`ID 25: guide.performance must specify 50x Surah al-Fatihah and 50x Surah al-Tawhid per rak'ah (got ${JSON.stringify(perf25)})`);
-  }
-  const item687 = fullById.get(687);
-  if (!item687 || item687.requires_wudu !== false || !(item687.guide?.performance || "").includes("يُستحب الوضوء")) {
-    errors.push(`ID 687: must have requires_wudu=false and optional wudu phrasing in guide.performance`);
-  }
-  // Wave 14: Eid al-Fitr daytime practices (ID 702) lock
-  const item702 = fullById.get(702);
-  if (
-    !item702 ||
-    item702.entry_kind !== "practice" ||
-    item702.execution_window?.hijri_month !== 10 ||
-    item702.execution_window?.hijri_day !== 1 ||
-    item702.execution_window?.is_eve !== false ||
-    item702.execution_window?.start_anchor !== "sunrise" ||
-    item702.execution_window?.end_anchor !== "sunset" ||
-    !(item702.citations || []).some(c => c.source_id === "iqbal_al_amal") ||
-    !(item702.citations || []).some(c => c.source_id === "misbah_al_mutahajjid")
-  ) {
-    errors.push("ID 702 (أعمال يوم عيد الفطر): must be an Eid al-Fitr daytime practice (10-1, sunrise->sunset) with iqbal_al_amal and misbah_al_mutahajjid citations");
-  }
-  for (const [tId, expectedType] of WAVE13_EXPECTED_TYPES) {
+
+  for (const [tId, expectedType] of [
+    [19, "أعمال ومناسك"], [247, "صلوات ركعتية"], [248, "أعمال ومناسك"],
+    [300, "زيارات وإذن دخول ووداع"], [305, "زيارات وإذن دخول ووداع"],
+    [313, "أدعية"], [372, "أدعية"], [463, "أدعية"], [479, "استخارة وتفاؤل"]
+  ]) {
     const fItem = fullById.get(tId);
     const iItem = indexById.get(tId);
-    if (!fItem || fItem.type !== expectedType) {
-      errors.push(`ID ${tId}: expected type=${JSON.stringify(expectedType)} in mafatih_full.json (got ${JSON.stringify(fItem?.type)})`);
-    }
-    if (!iItem || iItem.type !== expectedType) {
-      errors.push(`ID ${tId}: expected type=${JSON.stringify(expectedType)} in mafatih_index.json (got ${JSON.stringify(iItem?.type)})`);
-    }
+    if (!fItem || fItem.type !== expectedType) errors.push(`ID ${tId}: expected type=${JSON.stringify(expectedType)} in mafatih_full.json (got ${JSON.stringify(fItem?.type)})`);
+    if (!iItem || iItem.type !== expectedType) errors.push(`ID ${tId}: expected type=${JSON.stringify(expectedType)} in mafatih_index.json (got ${JSON.stringify(iItem?.type)})`);
   }
 
-  // 6d. Wave 10 PR A1 flagship structural completeness guards & editorial-fingerprint monotonic ratchet
-  const item63 = fullById.get(63);
-  if (item63) {
-    const clean63 = stripArabicDiacritics(item63.arabic_text || "", { stripTatweel: true });
-    const refrainMatches = clean63.match(/يا وجيه(?:ا|ة) عند الله اشفع(?:ي)? لنا عند الله/g) || [];
-    if (refrainMatches.length < 14) {
-      errors.push(`ID 63 (دعاء التوسل): must include all 14 Masumeen intercession refrains (found ${refrainMatches.length})`);
+  // 6b. Unified restored flagship & canonical wave checks (Waves 11, 13B, 14A, 14B, 15, 16, 17, 18)
+  const restoredWaves = [
+    { strictEditorial: false, checks: WAVE11_FLAGSHIP_CHECKS },
+    {
+      strictEditorial: true,
+      checks: [
+        ...WAVE13B_MUNAJAT_CHECKS, ...WAVE13B_SEASONAL_CHECKS, ...WAVE14A_SEASONAL_CHECKS,
+        ...WAVE14B_RESTORED_CHECKS, ...WAVE15_RESTORED_CHECKS, ...WAVE16_RESTORED_CHECKS,
+        ...WAVE17_RESTORED_CHECKS, ...WAVE18_RESTORED_CHECKS
+      ]
     }
-  }
-  const item235 = fullById.get(235);
-  if (item235) {
-    const clean235 = stripArabicDiacritics(item235.arabic_text || "", { stripTatweel: true });
-    if (!clean235.includes("السلام على محمد رسول الله خاتم النبيين") || !/الغدير|غدير/.test(clean235)) {
-      errors.push("ID 235 (زيارة الغدير): must contain the authentic Ghadir Ziyarah opening and Ghadir testimony");
-    }
-    if (clean235.includes("يا أمين الله في أرضه") || clean235.includes("يا امين الله في ارضه")) {
-      errors.push("ID 235 (زيارة الغدير): must not contain substituted Ziyarat Amin Allah text");
-    }
-  }
-  const item264 = fullById.get(264);
-  if (item264) {
-    const raw264 = (item264.arabic_text || "").trim();
-    const clean264 = stripArabicDiacritics(raw264, { stripTatweel: true });
-    if (!clean264.includes("يا الله يا الله يا الله") || !clean264.includes("يا مجيب دعوة المضطرين") || raw264.length < 5500) {
-      errors.push(`ID 264 (دعاء علقمة): must have canonical opening and full length >= 5500 chars (got ${raw264.length})`);
-    }
-  }
-  const item422 = fullById.get(422);
-  if (item422) {
-    const clean422 = stripArabicDiacritics(item422.arabic_text || "", { stripTatweel: true });
-    if (!clean422.includes("قل هو الله أحد") || !clean422.includes("ولم يكن له كفوا أحد")) {
-      errors.push("ID 422 (فضيلة سورة التوحيد): must contain the complete text of Surah al-Tawhid");
-    }
-  }
-
-  // 6e. Wave 11 PR A1: ID 417 deterministic four-passage Quranic check & 17 restored flagship checks
-  const item417 = fullById.get(417);
-  if (!item417) {
-    errors.push("ID 417: missing from data/mafatih_full.json");
-  } else {
-    const clean417 = stripArabicDiacritics(item417.arabic_text || "", { stripTatweel: true });
-    const requiredPassages = [
-      { label: "Surah al-Fatiha", phrases: ["الحمد لله رب العالمين", "إياك نعبد وإياك نستعين"] },
-      { label: "Ayat al-Kursi (2:255-257)", phrases: ["الله لا إله إلا هو الحي القيوم", "لا إكراه في الدين", "الله ولي الذين آمنوا"] },
-      { label: "Ayat al-Shahada (3:18-19)", phrases: ["شهد الله أنه لا إله إلا هو", "إن الدين عند الله الإسلام"] },
-      { label: "Ayat al-Mulk (3:26-27)", phrases: ["قل اللهم مالك الملك", "تولج الليل في النهار"] }
-    ];
-    for (const passage of requiredPassages) {
-      for (const phrase of passage.phrases) {
-        if (!clean417.includes(phrase)) {
-          errors.push(`ID 417: missing ${passage.label} phrase '${phrase}' in arabic_text`);
-        }
+  ];
+  for (const { strictEditorial, checks } of restoredWaves) {
+    for (const check of checks) {
+      const item = fullById.get(check.id);
+      if (!item) { errors.push(`ID ${check.id}: missing restored canonical entry`); continue; }
+      const rawText = (item.arabic_text || "").trim();
+      const cleanText = stripArabicDiacritics(rawText, { stripTatweel: true });
+      if (rawText.length < check.minLen) errors.push(`ID ${check.id} (${item.title}): restored text too short (${rawText.length} < ${check.minLen} chars)`);
+      if (!cleanText.includes(check.opening)) errors.push(`ID ${check.id} (${item.title}): missing canonical opening '${check.opening}'`);
+      if (check.closing && !cleanText.includes(check.closing)) errors.push(`ID ${check.id} (${item.title}): missing canonical closing '${check.closing}'`);
+      if (NUMBERED_SUMMARY_LIST_RE.test(rawText)) errors.push(`ID ${check.id} (${item.title}): restored entry must not contain numbered summary outline`);
+      if (BIMA_YASHA_PLACEHOLDER_RE.test(cleanText)) errors.push(`ID ${check.id} (${item.title}): restored entry must not contain 'بما يشاء'/'بما يحب' placeholder`);
+      if (strictEditorial) {
+        if (rawText.includes("،") && rawText.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(rawText)) errors.push(`ID ${check.id} (${item.title}): restored entry must not carry editorial fingerprint`);
+        if (EDITORIAL_TITLE_LINE_RE.test(cleanText)) errors.push(`ID ${check.id} (${item.title}): restored entry must not prepend an editorial title line`);
+        if (EDITORIAL_BOOK_SELF_REF_RE.test(cleanText)) errors.push(`ID ${check.id} (${item.title}): restored entry must not self-reference 'مفاتيح الجنان' or 'الباقيات الصالحات'`);
+        if (BULLETED_OUTLINE_RE.test(rawText)) errors.push(`ID ${check.id} (${item.title}): restored entry must not contain bulleted summary outline`);
       }
     }
   }
 
-  for (const check of WAVE11_FLAGSHIP_CHECKS) {
-    const item = fullById.get(check.id);
-    if (!item) {
-      errors.push(`ID ${check.id}: missing restored flagship entry`);
-      continue;
-    }
-    const rawText = (item.arabic_text || "").trim();
-    const cleanText = stripArabicDiacritics(rawText, { stripTatweel: true });
-    if (rawText.length < check.minLen) {
-      errors.push(`ID ${check.id} (${item.title}): restored flagship text too short (${rawText.length} < ${check.minLen} chars)`);
-    }
-    if (!cleanText.includes(check.opening)) {
-      errors.push(`ID ${check.id} (${item.title}): missing canonical opening '${check.opening}'`);
-    }
-    if (NUMBERED_SUMMARY_LIST_RE.test(rawText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored flagship must not contain numbered summary outline`);
-    }
-    if (BIMA_YASHA_PLACEHOLDER_RE.test(cleanText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored flagship must not contain 'بما يشاء' or 'بما يحب' placeholder`);
-    }
-  }
-
-  // 6f. Wave 13B, Wave 14A, Wave 14B, Wave 15, Wave 16 & Wave 17: Canonical opening, closing, minimum-length, zero-fingerprint locks
-  for (const check of [
-    ...WAVE13B_MUNAJAT_CHECKS,
-    ...WAVE13B_SEASONAL_CHECKS,
-    ...WAVE14A_SEASONAL_CHECKS,
-    ...WAVE14B_RESTORED_CHECKS,
-    ...WAVE15_RESTORED_CHECKS,
-    ...WAVE16_RESTORED_CHECKS,
-    ...WAVE17_RESTORED_CHECKS,
-    ...WAVE18_RESTORED_CHECKS
-  ]) {
-    const item = fullById.get(check.id);
-    if (!item) {
-      errors.push(`ID ${check.id}: missing restored canonical entry`);
-      continue;
-    }
-    const rawText = (item.arabic_text || "").trim();
-    const cleanText = stripArabicDiacritics(rawText, { stripTatweel: true });
-    if (rawText.length < check.minLen) {
-      errors.push(`ID ${check.id} (${item.title}): restored text too short (${rawText.length} < ${check.minLen} chars)`);
-    }
-    if (!cleanText.includes(check.opening)) {
-      errors.push(`ID ${check.id} (${item.title}): missing canonical opening '${check.opening}'`);
-    }
-    if (!cleanText.includes(check.closing)) {
-      errors.push(`ID ${check.id} (${item.title}): missing canonical closing '${check.closing}'`);
-    }
-    if (rawText.includes("،") && rawText.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(rawText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored entry must not carry editorial fingerprint`);
-    }
-    if (EDITORIAL_TITLE_LINE_RE.test(cleanText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored entry must not prepend an editorial title line`);
-    }
-    if (EDITORIAL_BOOK_SELF_REF_RE.test(cleanText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored entry must not self-reference 'مفاتيح الجنان' or 'الباقيات الصالحات'`);
-    }
-    if (NUMBERED_SUMMARY_LIST_RE.test(rawText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored entry must not contain numbered summary outline`);
-    }
-    if (BULLETED_OUTLINE_RE.test(rawText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored entry must not contain bulleted summary outline`);
-    }
-    if (BIMA_YASHA_PLACEHOLDER_RE.test(cleanText)) {
-      errors.push(`ID ${check.id} (${item.title}): restored entry must not contain 'بما يشاء', 'بما يحب', or 'بما يتيسر من' placeholder`);
-    }
-  }
-
-  // 6g. Wave 13B: Anthology ID 77 verbatim parity with all 15 Whispered Prayers (IDs 78-92) in order
+  // 6c. Anthology ID 77 verbatim parity with all 15 Whispered Prayers (IDs 78–92) in order
   const item77 = fullById.get(77);
   if (item77) {
     const text77 = (item77.arabic_text || "").trim();
     let lastPos = -1;
     for (let munajatId = 78; munajatId <= 92; munajatId++) {
       const mItem = fullById.get(munajatId);
-      if (!mItem) {
-        errors.push(`ID ${munajatId}: missing Whispered Prayer required for Anthology ID 77 parity`);
-        continue;
-      }
+      if (!mItem) { errors.push(`ID ${munajatId}: missing Whispered Prayer required for Anthology ID 77 parity`); continue; }
       const mText = (mItem.arabic_text || "").trim();
       const idx = text77.indexOf(mText, Math.max(0, lastPos));
-      if (idx === -1) {
-        errors.push(`ID 77 (المناجاة الخمس عشرة): does not embed Whispered Prayer ID ${munajatId} (${mItem.title}) verbatim in order`);
-      } else {
-        lastPos = idx + mText.length;
-      }
+      if (idx === -1) errors.push(`ID 77 (المناجاة الخمس عشرة): does not embed Whispered Prayer ID ${munajatId} (${mItem.title}) verbatim in order`);
+      else lastPos = idx + mText.length;
     }
   }
 
-  // Monotonic ratchets: cap remaining modern-punctuated editorial-fingerprint practice entries
-  // (excluding the 38 verified complete canonical texts and canonical_id-excluded duplicates)
-  // and non-fingerprint summary markers (numbered outlines, bulleted outlines, prose-only summaries,
-  // shadda-before-vowel editorial wrappers, & 'بما يشاء'/'بما يحب' placeholders)
-  // (editorial fingerprint: 217 -> 204 -> 205 -> 190 -> 182 -> 161 in Wave 13B -> 150 in Wave 14A -> 128 in Wave 14B -> 62 in Wave 15 -> 51 in Wave 16 -> 0 in Wave 17)
-  // (shadda-before-vowel editorial wrappers: 15 in Wave 16 -> 0 in Wave 17)
-  // (numbered summary outlines: 33 -> 11 in Wave 14A -> 0 in Wave 14B)
-  // (bulleted summary outlines: 3 -> 0 in Wave 15; prose-only summaries: 5 -> 0 in Wave 15)
-  const MAX_EDITORIAL_FINGERPRINT_PRACTICES = 0;
-  const MAX_SHADDA_BEFORE_VOWEL_WRAPPED_PRACTICES = 0;
-  const MAX_NUMBERED_SUMMARY_PRACTICES = 0;
-  const MAX_BULLETED_OUTLINE_PRACTICES = 0;
-  const MAX_PROSE_ONLY_PRACTICES = 0;
-  const MAX_BIMA_YASHA_PRACTICES = 0;
-  let editorialFingerprintCount = 0;
-  let shaddaBeforeVowelWrappedCount = 0;
-  let numberedSummaryCount = 0;
-  let bulletedOutlineCount = 0;
-  let proseOnlyCount = 0;
-  let bimaYashaCount = 0;
+  // 6d. Zero-tolerance monotonic ratchets across all practice entries
+  const ratchets = {
+    editorialFingerprint: { count: 0, max: 0, label: "Editorial-fingerprint practice" },
+    shaddaBeforeVowel: { count: 0, max: 0, label: "Shadda-before-vowel editorial wrapper practice" },
+    numberedSummary: { count: 0, max: 0, label: "Numbered-summary practice" },
+    bulletedOutline: { count: 0, max: 0, label: "Bulleted-outline practice" },
+    proseOnly: { count: 0, max: 0, label: "Prose-only summary practice" },
+    bimaYasha: { count: 0, max: 0, label: "'بما يشاء'/'بما يحب' placeholder practice" }
+  };
   for (const item of full) {
     if (item.entry_kind !== "practice") continue;
     const t = typeof item.arabic_text === "string" ? item.arabic_text : "";
     const cleanT = stripArabicDiacritics(t.trim(), { stripTatweel: true });
-    if (item.canonical_id === undefined) {
-      if (EDITORIAL_TITLE_LINE_RE.test(cleanT)) {
-        errors.push(`ID ${item.id} (${item.title}): active practice arabic_text must not prepend an editorial title line`);
+    const isActive = item.canonical_id === undefined;
+    if (isActive) {
+      if (EDITORIAL_TITLE_LINE_RE.test(cleanT)) errors.push(`ID ${item.id} (${item.title}): active practice arabic_text must not prepend an editorial title line`);
+      if (EDITORIAL_BOOK_SELF_REF_RE.test(cleanT)) errors.push(`ID ${item.id} (${item.title}): active practice arabic_text must not self-reference 'مفاتيح الجنان' or 'الباقيات الصالحات'`);
+      if (!VERIFIED_CANONICAL_FINGERPRINT_EXEMPT_IDS.has(item.id) && t.includes("،") && t.includes(".") && /[\u064E\u064F\u0650]\u0651/.test(t)) ratchets.editorialFingerprint.count++;
+      if (t.includes("،") && t.includes(".") && /\u0651[\u064E\u064F\u0650]/.test(t) && (EDITORIAL_TITLE_LINE_RE.test(cleanT) || EDITORIAL_BOOK_SELF_REF_RE.test(cleanT))) ratchets.shaddaBeforeVowel.count++;
+      if (t.trim().length > 0) {
+        const diacCount = (t.match(/[\u064B-\u0652]/g) || []).length;
+        if (diacCount / t.length < PROSE_ONLY_DIACRITIC_RATIO_THRESHOLD) {
+          ratchets.proseOnly.count++;
+          errors.push(`ID ${item.id} (${item.title}): active practice arabic_text appears to be an unvocalized prose-only summary (${diacCount}/${t.length} diacritics)`);
+        }
       }
-      if (EDITORIAL_BOOK_SELF_REF_RE.test(cleanT)) {
-        errors.push(`ID ${item.id} (${item.title}): active practice arabic_text must not self-reference 'مفاتيح الجنان' or 'الباقيات الصالحات'`);
-      }
     }
-    if (
-      item.canonical_id === undefined &&
-      !VERIFIED_CANONICAL_FINGERPRINT_EXEMPT_IDS.has(item.id) &&
-      t.includes("،") &&
-      t.includes(".") &&
-      /[\u064E\u064F\u0650]\u0651/.test(t)
-    ) {
-      editorialFingerprintCount++;
-    }
-    if (
-      item.canonical_id === undefined &&
-      t.includes("،") &&
-      t.includes(".") &&
-      /\u0651[\u064E\u064F\u0650]/.test(t) &&
-      (EDITORIAL_TITLE_LINE_RE.test(cleanT) || EDITORIAL_BOOK_SELF_REF_RE.test(cleanT))
-    ) {
-      shaddaBeforeVowelWrappedCount++;
-    }
-    if (NUMBERED_SUMMARY_LIST_RE.test(t)) {
-      numberedSummaryCount++;
-    }
+    if (NUMBERED_SUMMARY_LIST_RE.test(t)) ratchets.numberedSummary.count++;
     if (BULLETED_OUTLINE_RE.test(t)) {
-      bulletedOutlineCount++;
+      ratchets.bulletedOutline.count++;
       errors.push(`ID ${item.id} (${item.title}): practice arabic_text must not contain bulleted summary outline`);
     }
-    if (item.canonical_id === undefined && t.trim().length > 0) {
-      const diacCount = (t.match(/[\u064B-\u0652]/g) || []).length;
-      if (diacCount / t.length < PROSE_ONLY_DIACRITIC_RATIO_THRESHOLD) {
-        proseOnlyCount++;
-        errors.push(`ID ${item.id} (${item.title}): active practice arabic_text appears to be an unvocalized prose-only summary (${diacCount}/${t.length} diacritics)`);
-      }
-    }
     if (BIMA_YASHA_PLACEHOLDER_RE.test(cleanT)) {
-      bimaYashaCount++;
+      ratchets.bimaYasha.count++;
       errors.push(`ID ${item.id} (${item.title}): practice arabic_text must not contain 'بما يشاء', 'بما يحب', or 'بما يتيسر من' placeholder`);
     }
   }
-  if (editorialFingerprintCount > MAX_EDITORIAL_FINGERPRINT_PRACTICES) {
-    errors.push(`Editorial-fingerprint practice count regressed (${editorialFingerprintCount} > ${MAX_EDITORIAL_FINGERPRINT_PRACTICES})`);
-  }
-  if (shaddaBeforeVowelWrappedCount > MAX_SHADDA_BEFORE_VOWEL_WRAPPED_PRACTICES) {
-    errors.push(`Shadda-before-vowel editorial wrapper practice count regressed (${shaddaBeforeVowelWrappedCount} > ${MAX_SHADDA_BEFORE_VOWEL_WRAPPED_PRACTICES})`);
-  }
-  if (numberedSummaryCount > MAX_NUMBERED_SUMMARY_PRACTICES) {
-    errors.push(`Numbered-summary practice count regressed (${numberedSummaryCount} > ${MAX_NUMBERED_SUMMARY_PRACTICES})`);
-  }
-  if (bulletedOutlineCount > MAX_BULLETED_OUTLINE_PRACTICES) {
-    errors.push(`Bulleted-outline practice count regressed (${bulletedOutlineCount} > ${MAX_BULLETED_OUTLINE_PRACTICES})`);
-  }
-  if (proseOnlyCount > MAX_PROSE_ONLY_PRACTICES) {
-    errors.push(`Prose-only summary practice count regressed (${proseOnlyCount} > ${MAX_PROSE_ONLY_PRACTICES})`);
-  }
-  if (bimaYashaCount > MAX_BIMA_YASHA_PRACTICES) {
-    errors.push(`'بما يشاء'/'بما يحب' placeholder practice count regressed (${bimaYashaCount} > ${MAX_BIMA_YASHA_PRACTICES})`);
+  for (const r of Object.values(ratchets)) {
+    if (r.count > r.max) errors.push(`${r.label} count regressed (${r.count} > ${r.max})`);
   }
 
   // 7. Verify Salat al-Watirah seated posture & lazy station guides contract

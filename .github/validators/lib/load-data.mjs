@@ -133,10 +133,6 @@ export function sha256Prefix32(absPath) {
 
 const TEXT_CACHE = new Map();
 
-export function clearTextCache() {
-  TEXT_CACHE.clear();
-}
-
 export function readText(relPath) {
   if (TEXT_CACHE.has(relPath)) return TEXT_CACHE.get(relPath);
   const text = readFileSync(repoPath(relPath), "utf8");
@@ -215,10 +211,6 @@ export function parseSwCacheInfo(swSrc) {
   const name = match[1];
   const version = Number(match[2]);
   return { name, version, expectedQuery: `?v=${version}` };
-}
-
-export function readSwCacheInfo() {
-  return parseSwCacheInfo(readText("sw.js"));
 }
 
 export function readJson(relPath) {

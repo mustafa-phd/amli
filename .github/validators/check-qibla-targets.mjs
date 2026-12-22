@@ -10,8 +10,7 @@
  *  6. Shortest-path angle smoothing across 0°/360° boundary
  */
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
-import { withMockEnv } from "./lib/mocks.mjs";
+import { createMockDocument, withMockEnv } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import { state, coreHooks, lazyHooks } from "../../assets/js/state.js";
 import "../../assets/js/core-app.js";
@@ -112,26 +111,8 @@ export async function validateQiblaTargets() {
   assert(isQiblaAligned(0, Number.NaN, 5) === false, "isQiblaAligned(0, NaN, 5) must return false");
 
   // 7. Runtime check: relative deviceorientation must NOT hijack live compass; absolute event aligns accurately
-  withMockEnv(
-    {
-      globalKeys: [
-        "document", "window", "screen", "DeviceOrientationEvent",
-        "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"
-      ],
-      state: ["coords", "locationStatus", "qiblaDialogOpen"],
-      coreHooks: ["showModal", "resetSharedModalState", "openLocationModal"],
-      cleanup() {
-        lazyHooks.stopQiblaCompass?.();
-      }
-    },
-    () => {
+  {
     let rafCb = null;
-    globalThis.setTimeout = () => 1;
-    globalThis.clearTimeout = () => {};
-    globalThis.requestAnimationFrame = fn => { rafCb = fn; return 1; };
-    globalThis.cancelAnimationFrame = () => { rafCb = null; };
-    globalThis.DeviceOrientationEvent = function DeviceOrientationEvent() {};
-
     const { doc, byId } = createMockDocument({
       page: "times",
       elements: [
@@ -144,33 +125,49 @@ export async function validateQiblaTargets() {
     });
     byId.get("modalRoot").hidden = false;
     const listeners = new Map();
-    globalThis.window = {
-      addEventListener(type, fn) {
-        if (!listeners.has(type)) listeners.set(type, new Set());
-        listeners.get(type).add(fn);
-      },
-      removeEventListener(type, fn) {
-        listeners.get(type)?.delete(fn);
-      }
-    };
     const screenListeners = new Set();
     let mockScreenAngle = 0;
     let screenAngleReads = 0;
-    globalThis.screen = {
-      orientation: {
-        get angle() {
-          screenAngleReads++;
-          return mockScreenAngle;
+    withMockEnv(
+      {
+        globals: {
+          document: doc,
+          setTimeout: () => 1,
+          clearTimeout: () => {},
+          requestAnimationFrame: fn => { rafCb = fn; return 1; },
+          cancelAnimationFrame: () => { rafCb = null; },
+          DeviceOrientationEvent: function DeviceOrientationEvent() {},
+          window: {
+            addEventListener(type, fn) {
+              if (!listeners.has(type)) listeners.set(type, new Set());
+              listeners.get(type).add(fn);
+            },
+            removeEventListener(type, fn) {
+              listeners.get(type)?.delete(fn);
+            }
+          },
+          screen: {
+            orientation: {
+              get angle() {
+                screenAngleReads++;
+                return mockScreenAngle;
+              },
+              addEventListener(type, fn) {
+                if (type === "change") screenListeners.add(fn);
+              },
+              removeEventListener(type, fn) {
+                if (type === "change") screenListeners.delete(fn);
+              }
+            }
+          }
         },
-        addEventListener(type, fn) {
-          if (type === "change") screenListeners.add(fn);
-        },
-        removeEventListener(type, fn) {
-          if (type === "change") screenListeners.delete(fn);
+        state: ["coords", "locationStatus", "qiblaDialogOpen"],
+        coreHooks: ["showModal", "resetSharedModalState", "openLocationModal"],
+        cleanup() {
+          lazyHooks.stopQiblaCompass?.();
         }
-      }
-    };
-    globalThis.document = doc;
+      },
+      () => {
     coreHooks.resetSharedModalState = key => { state.qiblaDialogOpen = key === "qiblaDialogOpen"; };
     coreHooks.showModal = () => { byId.get("modalRoot").hidden = false; };
     state.coords = { lat: amaraLat, lng: amaraLng };
@@ -292,6 +289,7 @@ export async function validateQiblaTargets() {
     lazyHooks.stopQiblaCompass?.();
     }
   );
+  }
 
   return {
     name: "qibla-targets",

@@ -1,6 +1,5 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { withMockEnv, createMockStorage } from "./lib/mocks.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { withMockEnv, createMockStorage, createMockDocument } from "./lib/mocks.mjs";
 import {
   state,
   coreHooks,
