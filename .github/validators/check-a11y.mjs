@@ -365,6 +365,104 @@ export function validateA11y() {
   assert(timesInteractionsJs.includes("meta?.mode") && timesInteractionsJs.includes("meta?.sectionMode") && timesInteractionsJs.includes("buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)"), "assets/js/pages/times-interactions.js refreshCardProgress must forward mode and sectionMode from wrap._meta to buildCardFootHtml");
   assert(baseCss.includes(".state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}") && baseCss.includes(".state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}") && /html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/.test(baseCss) && fcBlock.includes(".state-pill{border:1px solid var(--fc-track-border)}"), "assets/css/base.css must style .state-pill--active/.state-pill--upcoming and border .state-pill in high-contrast and forced-colors:active");
 
+  // WCAG 2.2 SC 2.5.3 Label in Name: sr-only deed completion status and drawer toggle summary
+  assert(
+    sharedShellJs.includes("export function syncDeedCompletionStatus(") &&
+    sharedShellJs.includes('btn.removeAttribute("aria-label")') &&
+    sharedShellJs.includes("sr-only deed-done-sr") &&
+    sharedShellJs.includes('" — مكتمل"'),
+    "assets/js/shared-shell.js must export syncDeedCompletionStatus(btn, isDone) removing aria-label and toggling span.sr-only.deed-done-sr"
+  );
+  const syncShelfFnSrc = sharedShellJs.match(/export function syncShelfDeedButtonsCompletion\([\s\S]*?\n\}/)?.[0] || "";
+  assert(
+    Boolean(syncShelfFnSrc) && syncShelfFnSrc.includes("syncDeedCompletionStatus(btn, dDone)") && !syncShelfFnSrc.includes('setAttribute("aria-label"'),
+    "assets/js/shared-shell.js syncShelfDeedButtonsCompletion must delegate to syncDeedCompletionStatus without setting aria-label"
+  );
+  assert(
+    timesJs.includes("SharedShell.syncDeedCompletionStatus(") &&
+    !/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/.test(timesJs) &&
+    !/"aria-label"\s*:\s*dDone\s*\?/.test(timesJs),
+    "assets/js/pages/times.js must use SharedShell.syncDeedCompletionStatus and never set aria-label completion overrides on .shelf-deed-btn"
+  );
+  assert(
+    timesInteractionsJs.includes("SharedShell.syncDeedCompletionStatus(") &&
+    !/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/.test(timesInteractionsJs),
+    "assets/js/pages/times-interactions.js must use SharedShell.syncDeedCompletionStatus and never set aria-label completion overrides on .w-drawer-item"
+  );
+  const syncDrawerFnSrc = timesJs.match(/function syncDrawerToggleSummary\([\s\S]*?\n\}/)?.[0] || "";
+  assert(
+    timesJs.includes('<span class="sr-only w-drawer-toggle-sr"></span>') &&
+    timesJs.includes('drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn)') &&
+    Boolean(syncDrawerFnSrc) &&
+    syncDrawerFnSrc.includes('removeAttribute("aria-label")') &&
+    syncDrawerFnSrc.includes("refs.drawerSrEl.textContent") &&
+    !syncDrawerFnSrc.includes('setAttribute("aria-label"') &&
+    !syncDrawerFnSrc.includes("من ${attachedDeeds.length} مكتمل"),
+    "assets/js/pages/times.js must render span.sr-only.w-drawer-toggle-sr and update refs.drawerSrEl.textContent in syncDrawerToggleSummary without aria-label overrides"
+  );
+
+  // WCAG 2.2 SC 2.4.11 Focus Not Obscured: #adhanBanner obstacle guard & CSS clearance
+  const floatingIdsMatch = sharedShellJs.match(/const FLOATING_OBSTACLE_IDS\s*=\s*\[([^\]]+)\]/);
+  const ignoredContainersMatch = sharedShellJs.match(/const IGNORED_FOCUS_CONTAINERS\s*=\s*["']([^"']+)["']/);
+  assert(
+    Boolean(floatingIdsMatch && floatingIdsMatch[1].includes('"adhanBanner"')) &&
+    Boolean(ignoredContainersMatch && ignoredContainersMatch[1].includes("#adhanBanner")),
+    "assets/js/shared-shell.js must register adhanBanner in FLOATING_OBSTACLE_IDS and #adhanBanner in IGNORED_FOCUS_CONTAINERS"
+  );
+  assert(
+    baseCss.includes("--adhan-banner-clearance:0px") &&
+    baseCss.includes('html[data-adhan-banner="open"]{--adhan-banner-clearance:var(--adhan-banner-h,76px)}') &&
+    /html\{[^}]*scroll-padding-bottom:calc\([^}]*var\(--adhan-banner-clearance\)/.test(baseCss) &&
+    /\.wrap\{[^}]*padding:16px 14px calc\([^}]*var\(--adhan-banner-clearance\)/.test(baseCss) &&
+    /@media \(min-width:840px\)\{[\s\S]*?\.wrap\{padding-bottom:calc\(max\(36px,[^}]*var\(--adhan-banner-clearance\)/.test(baseCss),
+    "assets/css/base.css must declare --adhan-banner-clearance:0px, update it under html[data-adhan-banner=\"open\"], and include it in html scroll-padding-bottom and mobile/desktop .wrap bottom padding"
+  );
+
+  const obsConstStart = sharedShellJs.indexOf("const BOTTOM_NAV_DOCK_MAX_WIDTH =");
+  const obsConstEnd = sharedShellJs.indexOf("const FOCUS_NAV_KEYS =", obsConstStart);
+  const obsHelpersStart = sharedShellJs.indexOf("function getComputedStyleSafe(");
+  const obsHelpersEnd = sharedShellJs.indexOf("function measureRenderedHeight(", obsHelpersStart);
+  const obsFnStart = sharedShellJs.indexOf("function isFloatingObstacleVisible(");
+  const obsFnEnd = sharedShellJs.indexOf("function scrollWindowVertical(", obsFnStart);
+  assert(obsConstStart >= 0 && obsConstEnd > obsConstStart && obsHelpersStart >= 0 && obsHelpersEnd > obsHelpersStart && obsFnStart >= 0 && obsFnEnd > obsFnStart, "assets/js/shared-shell.js must contain obstacle bounds helpers for VM verification");
+  if (obsConstStart >= 0 && obsConstEnd > obsConstStart && obsHelpersStart >= 0 && obsHelpersEnd > obsHelpersStart && obsFnStart >= 0 && obsFnEnd > obsFnStart) {
+    const adhanBannerEl = {
+      id: "adhanBanner",
+      hidden: false,
+      getBoundingClientRect: () => ({ top: 680, bottom: 750, left: 12, right: 378, width: 366, height: 70 })
+    };
+    const bottomNavEl = {
+      id: "bottomNav",
+      hidden: false,
+      getBoundingClientRect: () => ({ top: 780, bottom: 844, left: 0, right: 390, width: 390, height: 64 })
+    };
+    const vmWindow = {
+      innerWidth: 390,
+      innerHeight: 844,
+      visualViewport: { height: 844 },
+      getComputedStyle: el => (el && !el.hidden ? { display: "flex", visibility: "visible", pointerEvents: "auto", opacity: "1" } : { display: "none", visibility: "hidden", pointerEvents: "none", opacity: "0" })
+    };
+    const vmDoc = {
+      getElementById: id => (id === "adhanBanner" ? adhanBannerEl : id === "bottomNav" ? bottomNavEl : null)
+    };
+    const { result: getBounds } = runInVmSandbox(
+      `${sharedShellJs.slice(obsConstStart, obsConstEnd)}\n${sharedShellJs.slice(obsHelpersStart, obsHelpersEnd)}\n${sharedShellJs.slice(obsFnStart, obsFnEnd)}\ngetObstacleBounds;`,
+      { window: vmWindow, document: vmDoc, isNodeInsideContainer: (container, node) => container === node },
+      { filename: "assets/js/shared-shell.js#obstacle-bounds" }
+    );
+    const mobileVisible = getBounds({ top: 700, bottom: 744, left: 20, right: 370 });
+    assert(mobileVisible.bottomBound === 680, `getObstacleBounds() must lower bottomBound to #adhanBanner top (680) when visible on mobile, got ${mobileVisible.bottomBound}`);
+    adhanBannerEl.hidden = true;
+    const mobileHidden = getBounds({ top: 700, bottom: 744, left: 20, right: 370 });
+    assert(mobileHidden.bottomBound === 780, `getObstacleBounds() must ignore #adhanBanner when hidden and keep bottomBound at #bottomNav top (780), got ${mobileHidden.bottomBound}`);
+    adhanBannerEl.hidden = false;
+    vmWindow.innerWidth = 1280;
+    const desktopOverlap = getBounds({ top: 700, bottom: 744, left: 100, right: 300 });
+    assert(desktopOverlap.bottomBound === 680, `getObstacleBounds() must lower bottomBound to #adhanBanner top (680) on desktop when horizontally overlapping, got ${desktopOverlap.bottomBound}`);
+    const desktopNoOverlap = getBounds({ top: 700, bottom: 744, left: 500, right: 700 });
+    assert(desktopNoOverlap.bottomBound === 844, `getObstacleBounds() must not lower bottomBound on desktop when horizontally clear of #adhanBanner, got ${desktopNoOverlap.bottomBound}`);
+  }
+
   return {
     name: "a11y",
     ok: errors.length === 0,

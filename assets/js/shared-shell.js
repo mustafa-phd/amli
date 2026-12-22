@@ -76,7 +76,7 @@ export function ensureModalRoot() {
 const BOTTOM_NAV_DOCK_MAX_WIDTH = 839;
 const RAPID_KEYBOARD_NAV_MS = 250;
 const POINTER_SUPPRESS_MS = 500;
-const FLOATING_OBSTACLE_IDS = ["tasbihFab", "readerTasbihFab", "readerScrollTopBtn"];
+const FLOATING_OBSTACLE_IDS = ["tasbihFab", "readerTasbihFab", "readerScrollTopBtn", "adhanBanner"];
 const FOCUS_NAV_KEYS = new Set([
   "Tab",
   "ArrowUp",
@@ -88,7 +88,7 @@ const FOCUS_NAV_KEYS = new Set([
   "PageUp",
   "PageDown"
 ]);
-const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot";
+const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #adhanBanner";
 
 const chromeSyncState = {
   initialized: false,
@@ -863,15 +863,31 @@ export function bindChecklistAccordionToggles(container) {
   });
 }
 
+export function syncDeedCompletionStatus(btn, isDone) {
+  if (!btn) return;
+  btn.removeAttribute("aria-label");
+  let sr = btn.querySelector?.(".deed-done-sr") || null;
+  if (isDone) {
+    if (!sr) {
+      sr = document.createElement("span");
+      sr.className = "sr-only deed-done-sr";
+      sr.textContent = " — مكتمل";
+      btn.appendChild(sr);
+    } else if (sr.textContent !== " — مكتمل") {
+      sr.textContent = " — مكتمل";
+    }
+  } else if (sr) {
+    sr.remove();
+  }
+}
+
 export function syncShelfDeedButtonsCompletion(root, dateKey, getProgressFn) {
   if (!root || typeof getProgressFn !== "function") return;
   root.querySelectorAll(".shelf-deed-btn[data-item-id]").forEach(btn => {
     const dId = btn.dataset.itemId;
     const dDone = Boolean(dId && getProgressFn(dateKey, dId).done);
     btn.classList.toggle("is-done", dDone);
-    const titleText = btn.querySelector(".shelf-deed-title")?.textContent || "";
-    if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
-    else btn.removeAttribute("aria-label");
+    syncDeedCompletionStatus(btn, dDone);
   });
 }
 
