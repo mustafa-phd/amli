@@ -1110,7 +1110,7 @@ function bindAnytimeShelfLayoutSync() {
     if (!shelf || !shelf._refs || shelf._refs.toggleBtn.disabled) return;
     applyAnytimeShelfOpenState(shelf, matches);
     if (matches) {
-      ensureAnytimeShelfToolbar(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
+      syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
     }
   };
   if (typeof SharedShell?.subscribeDesktopViewport === "function") {
@@ -1168,7 +1168,7 @@ function bindAnytimeShelfToggle(shelf, toggleBtn) {
     worshipRenderState.anytimeShelfOpen = nextOpen;
     applyAnytimeShelfOpenState(shelf, nextOpen);
     if (nextOpen) {
-      ensureAnytimeShelfToolbar(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
+      syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
     }
   };
 }
@@ -1270,10 +1270,15 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     refs.countEl.textContent = badgeText;
   }
 
+  ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell });
+  if (!isLoadingShell && refs.panel.hidden) {
+    refs.deedSig = null;
+    return shelf;
+  }
+
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
   const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
   const showShelfToolbar = !isLoadingShell && anytimeDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
-  ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell });
   const shelfQuery = showShelfToolbar && shelfFilter.query ? normArSearch(shelfFilter.query) : "";
   const shelfRemainingOnly = showShelfToolbar && Boolean(shelfFilter.remainingOnly);
   const visibleDeeds = isLoadingShell ? [] : anytimeDeeds.filter(deed => {
