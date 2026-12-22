@@ -62,6 +62,7 @@ const CORE_ASSETS = [
 ];
 const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(2, 15));
 const AML_ONLY_ASSETS = new Set(['./aml.html']);
+const HOME_OR_AML_ASSETS = new Set(['./data/sources_catalog.json']);
 const HTML_CLEAN_ROUTES = {
   './index.html': './',
   './calendar.html': './calendar',
@@ -118,6 +119,7 @@ function selectFreshInstallAssets(clientsList) {
   return CORE_ASSETS.filter(url => {
     if (SHARED_SHELL_ASSETS.has(url)) return true;
     if (AML_ONLY_ASSETS.has(url)) return needsAml;
+    if (HOME_OR_AML_ASSETS.has(url)) return needsHome || needsAml;
     return needsHome;
   });
 }

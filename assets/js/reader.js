@@ -1220,10 +1220,10 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       const hasEmbeddedCitations = () => Boolean(
         Array.isArray(merged.citations) &&
         merged.citations.length > 0 &&
-        (
-          merged.citations.every(c => c && typeof c === "object" && (c.primary_book || c.book_title)) ||
-          (state.sourcesById && state.sourcesById.size > 0 && merged.citations.every(c => c && typeof c === "object" && c.source_id))
-        )
+        merged.citations.every(c => c && typeof c === "object" && (
+          Boolean(String(c.primary_book || c.book_title || "").trim()) ||
+          Boolean(state.sourcesById && state.sourcesById.size > 0 && typeof c.source_id === "string" && state.sourcesById.has(c.source_id))
+        ))
       );
       const hasLoadedCatalogCitations = () => Boolean(
         state.sourcesById && state.sourcesById.size > 0 &&
@@ -1248,8 +1248,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
             if (!hasEmbeddedCitations() && !hasLoadedCatalogCitations() && typeof mod?.ensureCitationsLoaded === "function") {
               const citRes = await mod.ensureCitationsLoaded({ itemId: it.id, refresh: false });
               if (isStale()) return;
-              const hasFallbackCits = Array.isArray(merged.citations) && merged.citations.length > 0;
-              if (citRes && !citRes.complete && !hasFallbackCits) {
+              if (citRes && !citRes.complete && !hasEmbeddedCitations()) {
                 throw new Error("Citations load failed");
               }
             }

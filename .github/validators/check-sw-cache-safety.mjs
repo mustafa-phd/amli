@@ -171,7 +171,7 @@ export async function validateSwCacheSafety() {
       `sw.js fresh install on /settings must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${freshSettingsByUrl.get(asset)})`
     );
   }
-  for (const excluded of ["./", "./aml", `./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json"]) {
+  for (const excluded of ["./", "./aml", `./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json"]) {
     assert(
       !freshSettingsByUrl.has(excluded),
       `sw.js fresh install on /settings must not precache unrelated home/aml asset ${excluded}`
@@ -202,9 +202,43 @@ export async function validateSwCacheSafety() {
   assert(
     freshFallbackByUrl.get("./") === "force-cache" &&
     freshFallbackByUrl.get("./data/mafatih_home_index.json") === "force-cache" &&
+    freshFallbackByUrl.get("./data/sources_catalog.json") === "force-cache" &&
     !freshFallbackByUrl.has("./aml"),
-    "sw.js fresh install with no window clients must fall back to home shell with force-cache and exclude ./aml"
+    "sw.js fresh install with no window clients must fall back to home shell with force-cache (including sources_catalog.json) and exclude ./aml"
   );
+
+  // 1d. Behavioral test: FRESH install on /aml -> precaches ./aml and ./data/sources_catalog.json with force-cache while skipping unrelated home assets
+  const freshAmlCalls = [];
+  const freshAmlSandbox = loadSwSandbox(swSrc, {
+    origin: ORIGIN,
+    fetchImpl: async (input, init = {}) => {
+      const urlStr = typeof input === "string" ? input : input.url;
+      freshAmlCalls.push({ url: urlStr, cache: init.cache || "default" });
+      return new Response(`body:${urlStr}`, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      });
+    },
+    clients: [{ url: `${ORIGIN}/aml?id=1` }]
+  });
+  const freshAmlInstallHandlers = freshAmlSandbox.listeners.get("install") || [];
+  if (freshAmlInstallHandlers.length > 0) {
+    let p = Promise.resolve();
+    freshAmlInstallHandlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
+    await p;
+  }
+  const freshAmlByUrl = new Map(freshAmlCalls.map(c => [c.url, c.cache]));
+  assert(
+    freshAmlByUrl.get("./aml") === "force-cache" &&
+    freshAmlByUrl.get("./data/sources_catalog.json") === "force-cache",
+    `sw.js fresh install on /aml must precache ./aml and ./data/sources_catalog.json with { cache: 'force-cache' } (got /aml=${freshAmlByUrl.get("./aml")}, sources_catalog=${freshAmlByUrl.get("./data/sources_catalog.json")})`
+  );
+  for (const excluded of ["./", `./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json"]) {
+    assert(
+      !freshAmlByUrl.has(excluded),
+      `sw.js fresh install on /aml must not precache unrelated home asset ${excluded}`
+    );
+  }
 
   // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online
   const oldAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${prevVer}`;
