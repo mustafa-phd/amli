@@ -4,6 +4,7 @@ import * as SharedShell from "../shared-shell.js";
 import * as StateMod from "../state.js";
 import {
   $,
+  el,
   coreHooks,
   lazyHooks,
   OBLIGATORY_PRAYER_IDS,
@@ -714,77 +715,36 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   const footHtml = buildCardFootHtml(mode, sectionMode, dateKey, st.id, totalSteps, prog);
 
   if (!wrap || !wrap._refs) {
-    wrap = document.createElement("div");
-    wrap.dataset.stationId = st.id;
-    wrap.dataset.itemId = st.id;
-    wrap.className = "w-card-wrap";
-
-    const mainRow = document.createElement("div");
-    mainRow.className = "w-card-main";
-
-    const card = document.createElement("button");
-    card.type = "button";
-    card.dataset.stationId = st.id;
-    card.dataset.itemId = st.id;
-    card.className = "w-card sl focus-inset";
-
-    const topEl = document.createElement("div");
-    topEl.className = "w-card-top";
-    const textCol = document.createElement("div");
-    textCol.style.minWidth = "0";
-    const nameEl = document.createElement("div");
-    nameEl.className = "w-name";
-    const kindEl = document.createElement("div");
-    kindEl.className = "w-kind";
-    textCol.appendChild(nameEl);
-    textCol.appendChild(kindEl);
-    topEl.appendChild(textCol);
-
-    const footEl = document.createElement("div");
-    footEl.className = "card-prog-foot";
-
-    card.appendChild(topEl);
-    card.appendChild(footEl);
-    card.onclick = () => {
-      const meta = wrap._meta;
-      if (!meta || !meta.st) return;
-      if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card });
-      else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
-    };
-
-    mainRow.appendChild(card);
-    wrap.appendChild(mainRow);
+    const nameEl = el("div", { className: "w-name" });
+    const kindEl = el("div", { className: "w-kind" });
+    const topEl = el("div", { className: "w-card-top" }, el("div", { style: { minWidth: "0" } }, nameEl, kindEl));
+    const footEl = el("div", { className: "card-prog-foot" });
+    const card = el("button", {
+      type: "button", className: "w-card sl focus-inset", dataset: { stationId: st.id, itemId: st.id },
+      onclick: () => {
+        const meta = wrap._meta;
+        if (!meta?.st) return;
+        if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card });
+        else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
+      }
+    }, topEl, footEl);
+    const mainRow = el("div", { className: "w-card-main" }, card);
+    wrap = el("div", { className: "w-card-wrap", dataset: { stationId: st.id, itemId: st.id } }, mainRow);
     wrap._refs = {
-      mainRow,
-      card,
-      topEl,
-      nameEl,
-      kindEl,
-      timeBadgeEl: null,
-      timeTextNode: null,
-      footEl,
-      lastFootHtml: "",
-      cardSig: "",
-      lastAttachedDeeds: null,
-      lastIsObligatory: null,
-      drawerToggleBtn: null,
-      drawerCountEl: null,
-      drawerPanel: null,
-      drawerList: null,
-      drawerSig: ""
+      mainRow, card, topEl, nameEl, kindEl, timeBadgeEl: null, timeTextNode: null, footEl,
+      lastFootHtml: "", cardSig: "", lastAttachedDeeds: null, lastIsObligatory: null,
+      drawerToggleBtn: null, drawerCountEl: null, drawerPanel: null, drawerList: null, drawerSig: ""
     };
   }
 
   wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode };
   const refs = wrap._refs;
 
-  wrap.classList.toggle("active-now", isActive);
-  wrap.classList.toggle("ended-fixed", isEnded);
-  wrap.classList.toggle("is-done", progDone);
-
-  refs.card.classList.toggle("active-now", isActive);
-  refs.card.classList.toggle("ended-fixed", isEnded);
-  refs.card.classList.toggle("is-done", progDone);
+  for (const node of [wrap, refs.card]) {
+    node.classList.toggle("active-now", isActive);
+    node.classList.toggle("ended-fixed", isEnded);
+    node.classList.toggle("is-done", progDone);
+  }
   if (isActive) refs.card.setAttribute("aria-current", "time");
   else refs.card.removeAttribute("aria-current");
   refs.card.dataset.totalSteps = String(totalSteps);
@@ -795,8 +755,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
 
   if (showTime) {
     if (!refs.timeBadgeEl) {
-      const badge = document.createElement("span");
-      badge.className = "w-time-badge";
+      const badge = el("span", { className: "w-time-badge" });
       badge.innerHTML = ic("schedule", "s16");
       const textNode = document.createTextNode(timeStr);
       badge.appendChild(textNode);
@@ -820,53 +779,27 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   // Contextual Mafatih acts accordion for this core station (or pass-1 stable shell before hydration)
   if (hasDrawer) {
     if (!refs.drawerToggleBtn) {
-      const toggleBtn = document.createElement("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "w-drawer-toggle sl focus-inset";
-      toggleBtn.dataset.drawerStation = st.id;
-      toggleBtn.setAttribute("aria-controls", `drawer-${st.id}`);
-      toggleBtn.innerHTML = `
-        <span class="w-drawer-toggle-main">
-          ${ic("menu_book", "s16")}
-          <span class="w-drawer-toggle-label">أعمال مفاتيح</span>
-          <span class="w-drawer-count"></span>
-        </span>
-        ${ic("keyboard_arrow_down", "s18 w-drawer-chev")}
-      `;
-
-      const panel = document.createElement("div");
-      panel.className = "w-drawer-panel";
-      panel.id = `drawer-${st.id}`;
-      const list = document.createElement("ul");
-      list.className = "w-drawer-list";
-      list.setAttribute("role", "list");
-      panel.appendChild(list);
-
-      toggleBtn.onclick = e => {
-        if (e) e.stopPropagation();
-        if (toggleBtn.disabled) return;
-        const sid = toggleBtn.dataset.drawerStation;
-        const willOpen = !worshipRenderState.openDrawers.has(sid);
-        if (willOpen) worshipRenderState.openDrawers.add(sid);
-        else worshipRenderState.openDrawers.delete(sid);
-        wrap.classList.toggle("drawer-open", willOpen);
-        toggleBtn.setAttribute("aria-expanded", String(willOpen));
-        panel.hidden = !willOpen;
-        if (willOpen && wrap._meta) {
-          populateDrawerListLazy(panel, list, wrap._meta.attachedDeeds, toggleBtn, {
-            dateKey: wrap._meta.dateKey,
-            stationId: sid
-          });
+      const list = el("ul", { className: "w-drawer-list", role: "list" });
+      const panel = el("div", { className: "w-drawer-panel", id: `drawer-${st.id}` }, list);
+      const toggleBtn = el("button", {
+        type: "button", className: "w-drawer-toggle sl focus-inset",
+        dataset: { drawerStation: st.id }, "aria-controls": `drawer-${st.id}`,
+        onclick: e => {
+          if (e) e.stopPropagation();
+          if (toggleBtn.disabled) return;
+          const sid = toggleBtn.dataset.drawerStation;
+          const willOpen = !worshipRenderState.openDrawers.has(sid);
+          willOpen ? worshipRenderState.openDrawers.add(sid) : worshipRenderState.openDrawers.delete(sid);
+          wrap.classList.toggle("drawer-open", willOpen);
+          toggleBtn.setAttribute("aria-expanded", String(willOpen));
+          panel.hidden = !willOpen;
+          if (willOpen && wrap._meta) populateDrawerListLazy(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid });
         }
-      };
-
+      });
+      toggleBtn.innerHTML = `<span class="w-drawer-toggle-main">${ic("menu_book", "s16")}<span class="w-drawer-toggle-label">أعمال مفاتيح</span><span class="w-drawer-count"></span></span>${ic("keyboard_arrow_down", "s18 w-drawer-chev")}`;
       wrap.appendChild(toggleBtn);
       wrap.appendChild(panel);
-      refs.drawerToggleBtn = toggleBtn;
-      refs.drawerCountEl = $(".w-drawer-count", toggleBtn);
-      refs.drawerPanel = panel;
-      refs.drawerList = list;
-      refs.drawerSig = "";
+      Object.assign(refs, { drawerToggleBtn: toggleBtn, drawerCountEl: $(".w-drawer-count", toggleBtn), drawerPanel: panel, drawerList: list, drawerSig: "" });
     }
 
     const isLoadingShell = showDrawerShell && attachedDeeds.length === 0;
@@ -880,10 +813,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
     if (!isLoadingShell) {
       const drawerSig = buildDrawerSig(dateKey, completedDrawerCount, attachedDeeds);
       if (isDrawerOpen && refs.drawerSig !== drawerSig) {
-        populateDrawerListLazy(refs.drawerPanel, refs.drawerList, attachedDeeds, refs.drawerToggleBtn, {
-          dateKey,
-          stationId: st.id
-        });
+        populateDrawerListLazy(refs.drawerPanel, refs.drawerList, attachedDeeds, refs.drawerToggleBtn, { dateKey, stationId: st.id });
         refs.drawerSig = drawerSig;
       } else if (!isDrawerOpen && refs.drawerSig !== drawerSig) {
         refs.drawerSig = "";
@@ -892,12 +822,8 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   } else if (refs.drawerToggleBtn) {
     wrap.classList.remove("drawer-open");
     refs.drawerToggleBtn.remove();
-    if (refs.drawerPanel) refs.drawerPanel.remove();
-    refs.drawerToggleBtn = null;
-    refs.drawerCountEl = null;
-    refs.drawerPanel = null;
-    refs.drawerList = null;
-    refs.drawerSig = "";
+    refs.drawerPanel?.remove();
+    Object.assign(refs, { drawerToggleBtn: null, drawerCountEl: null, drawerPanel: null, drawerList: null, drawerSig: "" });
   }
 
   refs.cardSig = cardSig;
@@ -1176,55 +1102,16 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     }
   }
   if (!shelf || !shelf._refs) {
-    shelf = document.createElement("section");
-    shelf.className = "anytime-shelf daily-untimed-shelf";
-    shelf.dataset.sectionMode = "anytime";
-    shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد");
-
-    const toggleBtn = document.createElement("button");
-    toggleBtn.type = "button";
-    toggleBtn.className = "anytime-shelf-toggle sl focus-inset";
-    toggleBtn.id = "anytimeShelfToggle";
-    toggleBtn.setAttribute("aria-controls", "anytimeShelfPanel");
-    toggleBtn.innerHTML = `
-      <span class="anytime-shelf-toggle-main">
-        ${ic("auto_awesome", "s20")}
-        <span class="anytime-shelf-text">
-          <span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>
-          <span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>
-        </span>
-      </span>
-      <span class="anytime-shelf-right">
-        <span class="anytime-shelf-badge" id="anytimeShelfCount"></span>
-        ${ic("keyboard_arrow_down", "s20 anytime-shelf-chev")}
-      </span>
-    `;
-
-    const heading = document.createElement("h2");
+    const toggleBtn = el("button", { type: "button", className: "anytime-shelf-toggle sl focus-inset", id: "anytimeShelfToggle", "aria-controls": "anytimeShelfPanel" });
+    toggleBtn.innerHTML = `<span class="anytime-shelf-toggle-main">${ic("auto_awesome", "s20")}<span class="anytime-shelf-text"><span class="anytime-shelf-title">أعمال ومناسبات اليوم</span><span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span></span></span><span class="anytime-shelf-right"><span class="anytime-shelf-badge" id="anytimeShelfCount"></span>${ic("keyboard_arrow_down", "s20 anytime-shelf-chev")}</span>`;
+    const heading = el("h2", null, toggleBtn);
     heading.className = "anytime-shelf-heading";
-    heading.appendChild(toggleBtn);
-
-    const panel = document.createElement("div");
-    panel.className = "anytime-shelf-panel";
-    panel.id = "anytimeShelfPanel";
-    panel.hidden = true;
-
-    const grid = document.createElement("div");
-    grid.className = "anytime-shelf-grid";
-    panel.appendChild(grid);
-
+    const grid = el("div", { className: "anytime-shelf-grid" });
+    const panel = el("div", { className: "anytime-shelf-panel", id: "anytimeShelfPanel", hidden: true }, grid);
+    shelf = el("section", { className: "anytime-shelf daily-untimed-shelf", dataset: { sectionMode: "anytime" } }, heading, panel);
+    shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد");
     bindAnytimeShelfToggle(shelf, toggleBtn);
-
-    shelf.appendChild(heading);
-    shelf.appendChild(panel);
-    shelf._refs = {
-      toggleBtn,
-      countEl: $("#anytimeShelfCount", toggleBtn),
-      panel,
-      grid,
-      deedSig: null,
-      toolbar: null
-    };
+    shelf._refs = { toggleBtn, countEl: $("#anytimeShelfCount", toggleBtn), panel, grid, deedSig: null, toolbar: null };
   }
 
   const refs = shelf._refs;
@@ -1318,40 +1205,25 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         const secDeeds = bucketed.get(secDef.key) || [];
         if (!secDeeds.length) continue;
         let headEl = existingHeaders.get(secDef.key);
-        if (headEl) {
-          existingHeaders.delete(secDef.key);
-        } else {
-          headEl = document.createElement("div");
-          headEl.className = "shelf-group-title";
-          headEl.dataset.shelfSection = secDef.key;
-          headEl.setAttribute("role", "heading");
-          headEl.setAttribute("aria-level", "3");
-        }
+        if (headEl) existingHeaders.delete(secDef.key);
+        else headEl = el("div", { className: "shelf-group-title", dataset: { shelfSection: secDef.key }, role: "heading", "aria-level": "3" });
         const countLabel = String(secDeeds.length);
         if (!headEl._refs) {
-          const labelSpan = document.createElement("span");
-          labelSpan.className = "shelf-group-label";
-          const countSpan = document.createElement("span");
-          countSpan.className = "shelf-group-count";
+          const labelSpan = el("span", { className: "shelf-group-label" });
+          const countSpan = el("span", { className: "shelf-group-count" });
           headEl.appendChild(labelSpan);
           headEl.appendChild(countSpan);
           headEl._refs = { labelSpan, countSpan };
         }
-        if (headEl._refs.labelSpan.textContent !== secDef.label) {
-          headEl._refs.labelSpan.textContent = secDef.label;
-        }
-        if (headEl._refs.countSpan.textContent !== countLabel) {
-          headEl._refs.countSpan.textContent = countLabel;
-        }
+        if (headEl._refs.labelSpan.textContent !== secDef.label) headEl._refs.labelSpan.textContent = secDef.label;
+        if (headEl._refs.countSpan.textContent !== countLabel) headEl._refs.countSpan.textContent = countLabel;
         desiredNodes.push(headEl);
         for (let i = 0; i < secDeeds.length; i++) {
           const deed = secDeeds[i];
           const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
           const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
           const titleStr = deed.name || "";
-          const pillStr = deed.isMonthly
-            ? "شهري"
-            : (deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي"));
+          const pillStr = deed.isMonthly ? "شهري" : (deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي"));
           const kindStr = deed.kind || "";
           let btn = dId ? existingBtns.get(dId) : null;
           if (btn && btn._refs) {
@@ -1359,48 +1231,25 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
             const b = btn._refs;
             b.deed = deed;
             btn.classList.toggle("is-done", dDone);
-            if (dDone) btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
-            else btn.removeAttribute("aria-label");
+            dDone ? btn.setAttribute("aria-label", `${titleStr} — مكتمل`) : btn.removeAttribute("aria-label");
             if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
             if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
             if (kindStr) {
-              if (!b.kindEl) {
-                b.kindEl = document.createElement("span");
-                b.metaEl.appendChild(b.kindEl);
-              }
+              if (!b.kindEl) { b.kindEl = el("span"); b.metaEl.appendChild(b.kindEl); }
               if (b.kindEl.textContent !== kindStr) b.kindEl.textContent = kindStr;
-            } else if (b.kindEl) {
-              b.kindEl.remove();
-              b.kindEl = null;
-            }
+            } else if (b.kindEl) { b.kindEl.remove(); b.kindEl = null; }
           } else {
-            btn = document.createElement("button");
-            btn.type = "button";
-            btn.className = "shelf-deed-btn sl" + (dDone ? " is-done" : "");
-            if (dId) btn.dataset.itemId = dId;
-            if (dDone) btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
-            const titleEl = document.createElement("span");
-            titleEl.className = "shelf-deed-title";
-            titleEl.textContent = titleStr;
-            const metaEl = document.createElement("span");
-            metaEl.className = "shelf-deed-meta";
-            const pillEl = document.createElement("span");
-            pillEl.className = "shelf-deed-pill";
-            pillEl.textContent = pillStr;
-            metaEl.appendChild(pillEl);
-            let kindEl = null;
-            if (kindStr) {
-              kindEl = document.createElement("span");
-              kindEl.textContent = kindStr;
-              metaEl.appendChild(kindEl);
-            }
-            btn.appendChild(titleEl);
-            btn.appendChild(metaEl);
+            const titleEl = el("span", { className: "shelf-deed-title" }, titleStr);
+            const pillEl = el("span", { className: "shelf-deed-pill" }, pillStr);
+            const kindEl = kindStr ? el("span", null, kindStr) : null;
+            const metaEl = el("span", { className: "shelf-deed-meta" }, pillEl, kindEl);
+            btn = el("button", {
+              type: "button", className: "shelf-deed-btn sl" + (dDone ? " is-done" : ""),
+              dataset: dId ? { itemId: dId } : undefined,
+              "aria-label": dDone ? `${titleStr} — مكتمل` : undefined,
+              onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
+            }, titleEl, metaEl);
             btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
-            btn.onclick = () => {
-              const cur = btn._refs && btn._refs.deed;
-              if (cur && cur.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn });
-            };
           }
           desiredNodes.push(btn);
         }
@@ -1673,31 +1522,18 @@ function renderWorshipSections(now, stations) {
   const existingGrids = new Map();
 
   if (!isColdAtomicSwap) {
-    container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(el => {
-      const id = el.dataset.stationId;
-      if (!existingWraps.has(id)) {
-        existingWraps.set(id, el);
-      } else {
-        el.remove();
-      }
+    container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(node => {
+      const id = node.dataset.stationId;
+      existingWraps.has(id) ? node.remove() : existingWraps.set(id, node);
     });
-
-    container.querySelectorAll(".prayer-group[data-prayer-group]").forEach(el => {
-      const id = el.dataset.prayerGroup;
-      if (!existingPrayerGroups.has(id)) {
-        existingPrayerGroups.set(id, el);
-      } else {
-        el.remove();
-      }
+    container.querySelectorAll(".prayer-group[data-prayer-group]").forEach(node => {
+      const id = node.dataset.prayerGroup;
+      existingPrayerGroups.has(id) ? node.remove() : existingPrayerGroups.set(id, node);
     });
-
     for (let i = 0; i < container.children.length; i++) {
       const ch = container.children[i];
-      if (ch.classList.contains("sec-title-row") && ch.dataset && ch.dataset.sectionHead) {
-        existingHeads.set(ch.dataset.sectionHead, ch);
-      } else if (ch.classList.contains("two-col-grid") && ch.dataset && ch.dataset.sectionMode) {
-        existingGrids.set(ch.dataset.sectionMode, ch);
-      }
+      if (ch.classList.contains("sec-title-row") && ch.dataset?.sectionHead) existingHeads.set(ch.dataset.sectionHead, ch);
+      else if (ch.classList.contains("two-col-grid") && ch.dataset?.sectionMode) existingGrids.set(ch.dataset.sectionMode, ch);
     }
   }
 
@@ -1705,6 +1541,18 @@ function renderWorshipSections(now, stations) {
     ? WorshipSchedule.mergeNawafilIntoPrayerSections({ activeNow, upcoming, endedFixed })
     : { activeNow, upcoming, endedFixed, stationModeById: new Map() };
   const stationModeById = mergedSections.stationModeById || new Map();
+  const ensureSectionHead = (mode, icon, title) => {
+    const headRow = existingHeads.get(mode) || el("div", { className: "sec-title-row", dataset: { sectionHead: mode } });
+    let headingEl = headRow.querySelector("h2.sec-title");
+    if (!headingEl) {
+      headingEl = el("h2", { className: "sec-title" });
+      headRow.firstChild ? headRow.insertBefore(headingEl, headRow.firstChild) : headRow.appendChild(headingEl);
+    }
+    const mainSpan = headingEl.querySelector(".sec-title-main");
+    if (!mainSpan || mainSpan.textContent !== title) headingEl.innerHTML = `<span class="sec-title-main">${ic(icon, "s18")}${escapeHtml(title)}</span>`;
+    return headRow;
+  };
+  const ensureSectionGrid = mode => existingGrids.get(mode) || el("div", { className: "two-col-grid", dataset: { sectionMode: mode } });
 
   const groups = [
     { title: "النشطة الآن", icon: "play_circle", items: mergedSections.activeNow, mode: "active" },
@@ -1721,47 +1569,14 @@ function renderWorshipSections(now, stations) {
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
     if (!g.items.length) continue;
-
-    let headRow = existingHeads.get(g.mode);
-    if (!headRow) {
-      headRow = document.createElement("div");
-      headRow.className = "sec-title-row";
-      headRow.dataset.sectionHead = g.mode;
-    }
-    let headingEl = headRow.querySelector("h2.sec-title");
-    if (!headingEl) {
-      headingEl = document.createElement("h2");
-      headingEl.className = "sec-title";
-      if (headRow.firstChild) headRow.insertBefore(headingEl, headRow.firstChild);
-      else headRow.appendChild(headingEl);
-    }
-    const desiredHeadMain = `<span class="sec-title-main">${ic(g.icon, "s18")}${escapeHtml(g.title)}</span>`;
-    const mainSpan = headingEl.querySelector(".sec-title-main");
-    if (!mainSpan || mainSpan.textContent !== g.title) {
-      headingEl.innerHTML = desiredHeadMain;
-    }
-
+    const headRow = ensureSectionHead(g.mode, g.icon, g.title);
     const isFilterHead = Boolean(toggleBtn && g.mode === targetFilterHeadMode);
     headRow.classList.toggle("sec-title-has-filter", isFilterHead);
-    if (isFilterHead) {
-      if (toggleBtn.parentNode !== headRow) {
-        headRow.appendChild(toggleBtn);
-      }
-    } else if (toggleBtn && toggleBtn.parentNode === headRow) {
-      toggleBtn.remove();
-    }
-
-    let grid = existingGrids.get(g.mode);
-    if (!grid) {
-      grid = document.createElement("div");
-      grid.className = "two-col-grid";
-      grid.dataset.sectionMode = g.mode;
-    }
-
+    if (isFilterHead) { if (toggleBtn.parentNode !== headRow) headRow.appendChild(toggleBtn); }
+    else if (toggleBtn && toggleBtn.parentNode === headRow) toggleBtn.remove();
+    const grid = ensureSectionGrid(g.mode);
     desiredTopLevel.push(headRow);
-    if (isFilterHead && worshipOptionsDisclosureEl) {
-      desiredTopLevel.push(worshipOptionsDisclosureEl);
-    }
+    if (isFilterHead && worshipOptionsDisclosureEl) desiredTopLevel.push(worshipOptionsDisclosureEl);
     desiredTopLevel.push(grid);
     activeGroupEntries.push({ g, grid });
   }
@@ -1774,15 +1589,9 @@ function renderWorshipSections(now, stations) {
     syncWorshipOptionsState();
   }
 
-  const getBlockDividerKey = (block, idx) => {
-    if (block && block.type === "prayer-group" && block.prayer && block.prayer.id) {
-      return `prayer-group:${block.prayer.id}`;
-    }
-    const firstId = block && Array.isArray(block.items) && block.items[0] && block.items[0].id
-      ? block.items[0].id
-      : `idx-${idx}`;
-    return `block:${firstId}`;
-  };
+  const getBlockDividerKey = (block, idx) => (block?.type === "prayer-group" && block.prayer?.id)
+    ? `prayer-group:${block.prayer.id}`
+    : `block:${block?.items?.[0]?.id || `idx-${idx}`}`;
 
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
@@ -1791,31 +1600,20 @@ function renderWorshipSections(now, stations) {
     if (!isColdAtomicSwap) {
       for (let c = 0; c < grid.children.length; c++) {
         const ch = grid.children[c];
-        if (ch && ch.classList && ch.classList.contains("worship-group-divider") && ch.dataset && ch.dataset.dividerKey) {
-          const dKey = ch.dataset.dividerKey;
-          if (!existingDividers.has(dKey)) {
-            existingDividers.set(dKey, ch);
-          }
+        if (ch?.classList?.contains("worship-group-divider") && ch.dataset?.dividerKey && !existingDividers.has(ch.dataset.dividerKey)) {
+          existingDividers.set(ch.dataset.dividerKey, ch);
         }
       }
     }
     const getOrCreateDivider = dividerKey => {
-      let hr = existingDividers.get(dividerKey);
-      if (hr) {
-        existingDividers.delete(dividerKey);
-        return hr;
-      }
-      hr = document.createElement("hr");
-      hr.className = "worship-group-divider";
-      hr.dataset.dividerKey = dividerKey;
-      hr.setAttribute("aria-hidden", "true");
-      return hr;
+      const hr = existingDividers.get(dividerKey);
+      if (hr) { existingDividers.delete(dividerKey); return hr; }
+      return el("hr", { className: "worship-group-divider", dataset: { dividerKey }, "aria-hidden": "true" });
     };
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
-      const stMode = stationModeById.get(st.id) || g.mode;
-      const wrap = syncWorshipCardWrap(existing, st, stMode, dateKey, sortedGroupedMafatih.get(st.id) || EMPTY_ATTACHED_DEEDS, g.mode);
+      const wrap = syncWorshipCardWrap(existing, st, stationModeById.get(st.id) || g.mode, dateKey, sortedGroupedMafatih.get(st.id) || EMPTY_ATTACHED_DEEDS, g.mode);
       const refs = wrap._refs;
       if (!refs || refs.lastIsObligatory !== isObligatory) {
         wrap.classList.toggle("is-obligatory-prayer", isObligatory);
@@ -1827,47 +1625,25 @@ function renderWorshipSections(now, stations) {
     const desiredGridChildren = [];
     for (let b = 0; b < blocks.length; b++) {
       const block = blocks[b];
-      if (b > 0) {
-        desiredGridChildren.push(getOrCreateDivider(getBlockDividerKey(block, b)));
-      }
+      if (b > 0) desiredGridChildren.push(getOrCreateDivider(getBlockDividerKey(block, b)));
       if (block.type === "prayer-group") {
         const prayerSt = block.prayer;
         let groupEl = existingPrayerGroups.get(prayerSt.id);
-        if (groupEl) {
-          existingPrayerGroups.delete(prayerSt.id);
-        } else {
-          groupEl = document.createElement("div");
-          groupEl.className = "prayer-group";
-          groupEl.dataset.prayerGroup = prayerSt.id;
-        }
+        if (groupEl) existingPrayerGroups.delete(prayerSt.id);
+        else groupEl = el("div", { className: "prayer-group", dataset: { prayerGroup: prayerSt.id } });
         groupEl.dataset.sectionMode = g.mode;
-
-        const prayerWrap = takeAndSyncCard(prayerSt, true);
         const preList = Array.isArray(block.preAssociated) ? block.preAssociated : [];
-        const postList = Array.isArray(block.postAssociated)
-          ? block.postAssociated
-          : (Array.isArray(block.associated) && !Array.isArray(block.preAssociated) ? block.associated : []);
-
-        const desiredGroupChildren = [];
+        const postList = Array.isArray(block.postAssociated) ? block.postAssociated : (Array.isArray(block.associated) && !Array.isArray(block.preAssociated) ? block.associated : []);
         const buildAssocSlot = (slotName, list) => {
-          let actsGrid = groupEl.querySelector(`:scope > .prayer-group-acts[data-slot="${slotName}"]`);
-          if (!actsGrid) {
-            actsGrid = document.createElement("div");
-            actsGrid.className = `prayer-group-acts prayer-group-${slotName}`;
-            actsGrid.dataset.slot = slotName;
-          }
+          const actsGrid = groupEl.querySelector(`:scope > .prayer-group-acts[data-slot="${slotName}"]`) || el("div", { className: `prayer-group-acts prayer-group-${slotName}`, dataset: { slot: slotName } });
           reconcileChildOrder(actsGrid, list.map(assocSt => takeAndSyncCard(assocSt, false)));
           return actsGrid;
         };
-
-        if (preList.length > 0) {
-          desiredGroupChildren.push(buildAssocSlot("pre", preList));
-        }
-        desiredGroupChildren.push(prayerWrap);
-        if (postList.length > 0) {
-          desiredGroupChildren.push(buildAssocSlot("post", postList));
-        }
-
+        const desiredGroupChildren = [
+          ...(preList.length ? [buildAssocSlot("pre", preList)] : []),
+          takeAndSyncCard(prayerSt, true),
+          ...(postList.length ? [buildAssocSlot("post", postList)] : [])
+        ];
         groupEl.classList.toggle("has-pre", preList.length > 0);
         groupEl.classList.toggle("has-post", postList.length > 0);
         reconcileChildOrder(groupEl, desiredGroupChildren);
@@ -1875,8 +1651,7 @@ function renderWorshipSections(now, stations) {
       } else {
         for (let k = 0; k < block.items.length; k++) {
           const st = block.items[k];
-          const isObligatory = Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)));
-          desiredGridChildren.push(takeAndSyncCard(st, isObligatory));
+          desiredGridChildren.push(takeAndSyncCard(st, Boolean(st && (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)))));
         }
       }
     }
@@ -1886,87 +1661,38 @@ function renderWorshipSections(now, stations) {
   // Dedicated educational prostration cards (removed from prayer drawers, full-width cards linking to aml.html)
   const educationalProstrationCards = getEducationalProstrationCards();
   if (educationalProstrationCards.length > 0) {
-    let eduHead = existingHeads.get("educational");
-    if (!eduHead) {
-      eduHead = document.createElement("div");
-      eduHead.className = "sec-title-row";
-      eduHead.dataset.sectionHead = "educational";
-    }
-    let eduHeadingEl = eduHead.querySelector("h2.sec-title");
-    if (!eduHeadingEl) {
-      eduHeadingEl = document.createElement("h2");
-      eduHeadingEl.className = "sec-title";
-      eduHead.appendChild(eduHeadingEl);
-    }
-    const eduTitle = "سجدة الشكر (تعليمية)";
-    const eduMainSpan = eduHeadingEl.querySelector(".sec-title-main");
-    if (!eduMainSpan || eduMainSpan.textContent !== eduTitle) {
-      eduHeadingEl.innerHTML = `<span class="sec-title-main">${ic("menu_book", "s18")}${escapeHtml(eduTitle)}</span>`;
-    }
-    let eduGrid = existingGrids.get("educational");
-    if (!eduGrid) {
-      eduGrid = document.createElement("div");
-      eduGrid.className = "two-col-grid";
-      eduGrid.dataset.sectionMode = "educational";
-    }
+    const eduHead = ensureSectionHead("educational", "menu_book", "سجدة الشكر (تعليمية)");
+    const eduGrid = ensureSectionGrid("educational");
     const desiredEduCards = [];
-    for (let e = 0; e < educationalProstrationCards.length; e++) {
-      const def = educationalProstrationCards[e];
+    for (let i = 0; i < educationalProstrationCards.length; i++) {
+      const def = educationalProstrationCards[i];
       let wrap = existingWraps.get(def.stationId);
       if (wrap) {
         existingWraps.delete(def.stationId);
       } else {
-        wrap = document.createElement("div");
-        wrap.className = "w-card-wrap is-educational-card";
-        wrap.dataset.stationId = def.stationId;
-        wrap.dataset.itemId = `m-${def.id}`;
-        const mainRow = document.createElement("div");
-        mainRow.className = "w-card-main";
-        const link = document.createElement("a");
-        link.className = "w-card sl focus-inset";
+        const link = el("a", { className: "w-card sl focus-inset", dataset: { stationId: def.stationId, itemId: `m-${def.id}` } });
         link.href = `/aml?id=${encodeURIComponent(String(def.id))}`;
-        link.dataset.stationId = def.stationId;
-        link.dataset.itemId = `m-${def.id}`;
-        link.innerHTML = `
-          <div class="w-card-top">
-            <div>
-              <div class="w-name">${escapeHtml(def.title)}</div>
-              <div class="w-kind">${escapeHtml(def.kind)}</div>
-            </div>
-          </div>
-          <div class="card-prog-foot">
-            <span class="w-card-link-cue">اقرأ العمل ${ic("chevron_left", "s16")}</span>
-          </div>
-        `;
-        mainRow.appendChild(link);
-        wrap.appendChild(mainRow);
+        link.innerHTML = `<div class="w-card-top"><div><div class="w-name">${escapeHtml(def.title)}</div><div class="w-kind">${escapeHtml(def.kind)}</div></div></div><div class="card-prog-foot"><span class="w-card-link-cue">اقرأ العمل ${ic("chevron_left", "s16")}</span></div>`;
+        wrap = el("div", { className: "w-card-wrap is-educational-card", dataset: { stationId: def.stationId, itemId: `m-${def.id}` } }, el("div", { className: "w-card-main" }, link));
       }
       desiredEduCards.push(wrap);
     }
     reconcileChildOrder(eduGrid, desiredEduCards);
     desiredTopLevel.push(eduHead, eduGrid);
-    if (!isColdAtomicSwap) {
-      reconcileChildOrder(container, desiredTopLevel);
-    }
+    if (!isColdAtomicSwap) reconcileChildOrder(container, desiredTopLevel);
   }
 
   if (isColdAtomicSwap) {
     const frag = document.createDocumentFragment();
-    for (let i = 0; i < desiredTopLevel.length; i++) {
-      frag.appendChild(desiredTopLevel[i]);
-    }
+    for (let i = 0; i < desiredTopLevel.length; i++) frag.appendChild(desiredTopLevel[i]);
     replaceChildrenCompat(container, frag);
-    if (container.dataset) {
-      delete container.dataset.bootSkeleton;
-      delete container.dataset.locEmpty;
-      delete container.dataset.snapRestored;
-    }
+    if (container.dataset) { delete container.dataset.bootSkeleton; delete container.dataset.locEmpty; delete container.dataset.snapRestored; }
     syncWorshipOptionsState();
   }
 
   // Remove any stale wraps and prayer groups no longer present
-  existingWraps.forEach(el => el.remove());
-  existingPrayerGroups.forEach(el => el.remove());
+  existingWraps.forEach(node => node.remove());
+  existingPrayerGroups.forEach(node => node.remove());
 
   worshipBootState.firstCardPaintDone = true;
   coreHooks.markFirstPaintReady?.();

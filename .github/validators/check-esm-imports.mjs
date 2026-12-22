@@ -540,7 +540,33 @@ function extractLocalDeclarations(tokens) {
       if (tokens[j]?.type === "punct" && tokens[j].value === "*") j++;
       if (tokens[j]?.type === "ident") {
         decls.add(tokens[j].value);
+        j++;
       }
+      if (t.value === "function" && tokens[j]?.type === "punct" && tokens[j].value === "(") {
+        const closeP = findMatchingDelim(tokens, j, "(", ")");
+        if (closeP !== -1) {
+          let p = j + 1;
+          while (p < closeP) {
+            if (tokens[p].type === "punct" && tokens[p].value === "...") p++;
+            p = collectPatternBindings(tokens, p, decls);
+            let depth = 0;
+            while (p < closeP) {
+              const cur = tokens[p];
+              if (cur.type === "punct") {
+                if (cur.value === "(" || cur.value === "[" || cur.value === "{") depth++;
+                else if (cur.value === ")" || cur.value === "]" || cur.value === "}") depth--;
+                else if (cur.value === "," && depth === 0) { p++; break; }
+              }
+              p++;
+            }
+          }
+        }
+      }
+      continue;
+    }
+
+    if (tokens[i + 1]?.type === "punct" && tokens[i + 1].value === "=>") {
+      decls.add(t.value);
       continue;
     }
 

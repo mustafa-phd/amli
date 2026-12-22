@@ -15,6 +15,7 @@ import {
 } from "./location-ip.js";
 import {
   $,
+  el,
   coreHooks,
   lazyHooks,
   sharedRefs,
@@ -531,36 +532,25 @@ function showLocationDialogGpsError(msg, { denied = false } = {}) {
   const searchInput = $("#locSearchInput");
   if (errEl) {
     errEl.textContent = "";
-    const msgP = document.createElement("p");
-    msgP.className = "loc-gps-error-msg";
-    msgP.textContent = msg;
-    errEl.appendChild(msgP);
+    const retryBtn = el("button", {
+      type: "button",
+      id: "locGpsRetryBtn",
+      class: "btn tonal sl loc-gps-retry-btn",
+      onclick: () => requestGPS(true, { fromDialog: true })
+    });
+    retryBtn.innerHTML = `${ic("my_location", "s16")}<span>إعادة محاولة GPS</span>`;
+    errEl.appendChild(el("p", { class: "loc-gps-error-msg" }, msg));
     if (denied) {
-      const steps = document.createElement("ol");
-      steps.className = "loc-gps-steps";
-      [
+      errEl.appendChild(el("ol", { class: "loc-gps-steps" }, [
         "اضغط أيقونة القفل أو إعدادات الموقع بجانب شريط العنوان في المتصفح واختر «السماح» للموقع الجغرافي.",
         "على أجهزة iOS: افتح الإعدادات > الخصوصية والأمن > خدمات الموقع > Safari ثم فعّل «أثناء استخدام التطبيق».",
         "بعد تفعيل الإذن، اضغط «إعادة محاولة GPS» أدناه أو اختر مدينتك مباشرة من القائمة."
-      ].forEach(stepText => {
-        const li = document.createElement("li");
-        li.textContent = stepText;
-        steps.appendChild(li);
-      });
-      errEl.appendChild(steps);
+      ].map(stepText => el("li", stepText))));
     }
-    const retryBtn = document.createElement("button");
-    retryBtn.type = "button";
-    retryBtn.id = "locGpsRetryBtn";
-    retryBtn.className = "btn tonal sl loc-gps-retry-btn";
-    retryBtn.innerHTML = `${ic("my_location", "s16")}<span>إعادة محاولة GPS</span>`;
-    retryBtn.onclick = () => requestGPS(true, { fromDialog: true });
     errEl.appendChild(retryBtn);
     errEl.hidden = false;
   }
-  if (searchInput && !denied) {
-    searchInput.focus();
-  }
+  if (searchInput && !denied) searchInput.focus();
   announceStatus(msg);
 }
 
@@ -642,21 +632,11 @@ function createCheckIcon() {
   return iconWrap.firstChild || iconWrap;
 }
 
-function createEl(tag, className = "", text = null, attrs = null) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== null) el.textContent = text;
-  if (attrs) {
-    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
-  }
-  return el;
-}
-
 function createLocationMainSpan(cityText, countryText) {
-  const mainEl = createEl("span", "loc-item-main");
-  mainEl.appendChild(createEl("span", "loc-item-city", cityText));
-  mainEl.appendChild(createEl("span", "loc-item-country", countryText));
-  return mainEl;
+  return el("span", { class: "loc-item-main" },
+    el("span", { class: "loc-item-city" }, cityText),
+    el("span", { class: "loc-item-country" }, countryText)
+  );
 }
 
 function buildCityRowItem({ active, cityText, countryText, endEl, dataset, onClick }) {
@@ -672,29 +652,17 @@ const catalogRowRefs = new WeakMap();
 const boundCityListEls = new WeakSet();
 
 function createCatalogCityRow(city, active) {
-  const li = document.createElement("li");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "loc-item sl" + (active ? " active" : "");
-  btn.setAttribute("aria-pressed", String(Boolean(active)));
-  btn.dataset.cityId = String(city.id);
-
-  const mainEl = createEl("span", "loc-item-main");
-  const cityEl = createEl("span", "loc-item-city", city.cityAr);
-  const countryEl = createEl("span", "loc-item-country", city.countryAr || "");
-  mainEl.appendChild(cityEl);
-  mainEl.appendChild(countryEl);
-
-  const endEl = createEl("span", "loc-item-end");
-  let checkEl = null;
-  if (active) {
-    checkEl = createCheckIcon();
-    endEl.appendChild(checkEl);
-  }
-
-  btn.appendChild(mainEl);
-  btn.appendChild(endEl);
-  li.appendChild(btn);
+  const cityEl = el("span", { class: "loc-item-city" }, city.cityAr);
+  const countryEl = el("span", { class: "loc-item-country" }, city.countryAr || "");
+  const checkEl = active ? createCheckIcon() : null;
+  const endEl = el("span", { class: "loc-item-end" }, checkEl);
+  const btn = el("button", {
+    type: "button",
+    class: active ? "loc-item sl active" : "loc-item sl",
+    "aria-pressed": String(Boolean(active)),
+    dataset: { cityId: String(city.id) }
+  }, el("span", { class: "loc-item-main" }, cityEl, countryEl), endEl);
+  const li = el("li", btn);
   catalogRowRefs.set(li, { btn, cityEl, countryEl, endEl, checkEl });
   return li;
 }
@@ -859,26 +827,13 @@ function selectCatalogCity(city) {
 }
 
 function createLocationListItem({ active, dataset, children, onClick }) {
-  const li = document.createElement("li");
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "loc-item sl" + (active ? " active" : "");
-  btn.setAttribute("aria-pressed", String(Boolean(active)));
-  if (dataset) {
-    Object.entries(dataset).forEach(([key, value]) => {
-      if (value !== undefined && value !== null) {
-        btn.dataset[key] = String(value);
-      }
-    });
-  }
-  if (Array.isArray(children)) {
-    for (let i = 0; i < children.length; i++) {
-      if (children[i]) btn.appendChild(children[i]);
-    }
-  }
-  btn.onclick = onClick;
-  li.appendChild(btn);
-  return li;
+  return el("li", el("button", {
+    type: "button",
+    class: active ? "loc-item sl active" : "loc-item sl",
+    "aria-pressed": String(Boolean(active)),
+    dataset,
+    onclick: onClick
+  }, children));
 }
 
 let indexedCitiesSourceRef = null;
@@ -949,12 +904,13 @@ function renderRemoteSearchResults(results) {
   results.forEach(place => {
     const active = isCitySelected(place);
     const placeTz = resolvePlaceTimeZone(place);
-    const metaEl = createEl("span", "loc-remote-meta");
-    const coordsRowEl = createEl("span", "loc-remote-coords-row");
-    coordsRowEl.appendChild(createEl("span", "loc-coords-ltr", `${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}`, { dir: "ltr" }));
-    if (active) coordsRowEl.appendChild(createCheckIcon());
-    metaEl.appendChild(coordsRowEl);
-    metaEl.appendChild(createEl("span", "loc-tz-badge", placeTz));
+    const metaEl = el("span", { class: "loc-remote-meta" },
+      el("span", { class: "loc-remote-coords-row" },
+        el("span", { class: "loc-coords-ltr", dir: "ltr" }, `${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}`),
+        active && createCheckIcon()
+      ),
+      el("span", { class: "loc-tz-badge" }, placeTz)
+    );
     frag.appendChild(buildCityRowItem({
       active,
       cityText: place.cityAr,
@@ -1814,11 +1770,8 @@ function openCalcSettingsModal(triggerEl) {
   if (previewGrid) {
     const previewFrag = document.createDocumentFragment();
     PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-      const itemEl = createEl("div", "calc-preview-item");
-      const timeEl = createEl("span", "calc-preview-time", null, { id: `calcPreview_${f.key}` });
-      itemEl.appendChild(createEl("span", "calc-preview-name", f.labelAr));
-      itemEl.appendChild(timeEl);
-      previewFrag.appendChild(itemEl);
+      const timeEl = el("span", { class: "calc-preview-time", id: `calcPreview_${f.key}` });
+      previewFrag.appendChild(el("div", { class: "calc-preview-item" }, el("span", { class: "calc-preview-name" }, f.labelAr), timeEl));
       previewTimeEls.set(f.key, timeEl);
     });
     previewGrid.appendChild(previewFrag);

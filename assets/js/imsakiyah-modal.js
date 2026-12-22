@@ -5,6 +5,7 @@ import WorshipSchedule from "./worship-schedule.js";
 import { preserveFocusAcrossRender, transitionContainerSafely } from "./shared-shell.js";
 import {
   $,
+  el,
   HIJRI_MONTHS,
   DOW_NAMES,
   formatGregorianShortAr,
@@ -236,56 +237,85 @@ function buildMonthlyTimetableDayCellParts(row) {
   return { hasOccasionBadge, dayLabel, isWeeklyOnlyFast, occasionText, daySig };
 }
 
-function buildMonthlyTimetableDayCellInnerHtml(parts, isToday) {
-  const weeklyCueHtml = parts.isWeeklyOnlyFast
-    ? `<span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span class="sr-only">يوم صيام</span>`
-    : "";
-  const todayPillHtml = isToday ? '<span class="imsakiyah-today-badge">اليوم</span>' : "";
-  const fastingHtml = parts.hasOccasionBadge
-    ? `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(parts.occasionText)}">${escapeHtml(parts.occasionText)}</span></div>`
-    : "";
-  return `<div class="imsakiyah-day-main"><span>${escapeHtml(parts.dayLabel)}</span>${weeklyCueHtml}${todayPillHtml}</div>${fastingHtml}`;
+function buildMonthlyTimetableDayCellNodes(parts, isToday) {
+  let cueWrap = null;
+  if (parts.isWeeklyOnlyFast) {
+    cueWrap = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" });
+    cueWrap.innerHTML = ic("dark_mode", "s14");
+  }
+  const nodes = [
+    el("div", { class: "imsakiyah-day-main" },
+      el("span", parts.dayLabel),
+      cueWrap,
+      parts.isWeeklyOnlyFast && el("span", { class: "sr-only" }, "يوم صيام"),
+      isToday && el("span", { class: "imsakiyah-today-badge" }, "اليوم")
+    )
+  ];
+  if (parts.hasOccasionBadge) {
+    nodes.push(el("div", { class: "imsakiyah-fast-meta" },
+      el("span", { class: "imsakiyah-fast-badge is-recommended", title: parts.occasionText }, parts.occasionText)
+    ));
+  }
+  return nodes;
 }
 
-function buildMonthlyTimetableRowHtml(row) {
-  const rowClasses = [];
-  if (row.isToday) rowClasses.push("is-today");
-  if (row.fasting) rowClasses.push(`is-fasting-${row.fasting.type}`);
-  const classAttr = rowClasses.length ? ` class="${rowClasses.join(" ")}"` : "";
-  const currentAttr = row.isToday ? ' aria-current="date"' : "";
-  const fastingAttr = row.fasting ? ` data-fasting="${row.fasting.type}"` : "";
+function getMonthlyRowCellTexts(row) {
+  return row.cellTexts || [
+    row.gregText ?? formatGregorianShortAr(row.civil),
+    row.imsakText ?? fmtTime(row.imsak),
+    row.fajrText ?? fmtTime(row.fajr),
+    row.sunriseText ?? fmtTime(row.sunrise),
+    row.dhuhrText ?? fmtTime(row.dhuhr),
+    row.maghribText ?? fmtTime(row.maghrib),
+    row.midnightText ?? fmtTime(row.midnight)
+  ];
+}
+
+function buildMonthlyTimetableRowEl(row) {
   const dayParts = buildMonthlyTimetableDayCellParts(row);
-  const gregText = row.gregText ?? formatGregorianShortAr(row.civil);
-  const imsakText = row.imsakText ?? fmtTime(row.imsak);
-  const fajrText = row.fajrText ?? fmtTime(row.fajr);
-  const sunriseText = row.sunriseText ?? fmtTime(row.sunrise);
-  const dhuhrText = row.dhuhrText ?? fmtTime(row.dhuhr);
-  const maghribText = row.maghribText ?? fmtTime(row.maghrib);
-  const midnightText = row.midnightText ?? fmtTime(row.midnight);
-  return `<tr${classAttr}${currentAttr}${fastingAttr}>
-      <td class="imsakiyah-day-cell">${buildMonthlyTimetableDayCellInnerHtml(dayParts, row.isToday)}</td>
-      <td>${escapeHtml(gregText)}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(imsakText)}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fajrText)}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(sunriseText)}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(dhuhrText)}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(maghribText)}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(midnightText)}</td>
-    </tr>`;
+  const dayCell = el("td", { class: "imsakiyah-day-cell" }, buildMonthlyTimetableDayCellNodes(dayParts, row.isToday));
+  dayCell._daySig = dayParts.daySig;
+  const vals = getMonthlyRowCellTexts(row);
+  return el("tr", {
+    class: [row.isToday && "is-today", row.fasting && `is-fasting-${row.fasting.type}`],
+    "aria-current": row.isToday ? "date" : undefined,
+    "data-fasting": row.fasting ? row.fasting.type : undefined
+  },
+    dayCell,
+    el("td", vals[0]),
+    ...vals.slice(1).map(v => el("td", { class: "imsakiyah-time-cell" }, v))
+  );
 }
 
-function setElementTextInPlace(el, text) {
-  if (!el) return;
-  const first = el.firstChild;
-  if (first && first.nodeType === 3 && !first.nextSibling) {
-    if (first.nodeValue !== text) {
-      first.nodeValue = text;
-    }
+function serializeMonthlyRowFallbackHtml(row) {
+  const cls = [row.isToday && "is-today", row.fasting && `is-fasting-${row.fasting.type}`].filter(Boolean).join(" ");
+  const p = buildMonthlyTimetableDayCellParts(row);
+  const cue = p.isWeeklyOnlyFast ? `<span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span class="sr-only">يوم صيام</span>` : "";
+  const today = row.isToday ? '<span class="imsakiyah-today-badge">اليوم</span>' : "";
+  const fast = p.hasOccasionBadge ? `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(p.occasionText)}">${escapeHtml(p.occasionText)}</span></div>` : "";
+  const vals = getMonthlyRowCellTexts(row);
+  return `<tr${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-day-cell"><div class="imsakiyah-day-main"><span>${escapeHtml(p.dayLabel)}</span>${cue}${today}</div>${fast}</td><td>${escapeHtml(vals[0])}</td>${vals.slice(1).map(v => `<td class="imsakiyah-time-cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
+}
+
+function appendMonthlyTimetableRows(tbody, rows) {
+  if (typeof tbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
+    tbody.innerHTML = rows.map(serializeMonthlyRowFallbackHtml).join("");
     return;
   }
-  if (el.textContent !== text) {
-    el.textContent = text;
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < rows.length; i++) frag.appendChild(buildMonthlyTimetableRowEl(rows[i]));
+  tbody.textContent = "";
+  tbody.appendChild(frag);
+}
+
+function setElementTextInPlace(node, text) {
+  if (!node) return;
+  const first = node.firstChild;
+  if (first && first.nodeType === 3 && !first.nextSibling) {
+    if (first.nodeValue !== text) first.nodeValue = text;
+    return;
   }
+  if (node.textContent !== text) node.textContent = text;
 }
 
 function readDayCellSigFromDom(dayCell) {
@@ -305,7 +335,7 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
     existingRows[0]?.children?.length === 8
   );
   if (!canPatchInPlace) {
-    existingTbody.innerHTML = rows.map(buildMonthlyTimetableRowHtml).join("");
+    appendMonthlyTimetableRows(existingTbody, rows);
     return;
   }
 
@@ -313,16 +343,8 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
     const row = rows[i];
     let tr = existingRows[i];
     if (!tr) {
-      if (typeof document !== "undefined" && typeof document.createElement === "function") {
-        const tmp = document.createElement("tbody");
-        tmp.innerHTML = buildMonthlyTimetableRowHtml(row);
-        if (tmp.firstElementChild) {
-          existingTbody.appendChild(tmp.firstElementChild);
-          continue;
-        }
-      }
-      existingTbody.innerHTML = rows.map(buildMonthlyTimetableRowHtml).join("");
-      return;
+      existingTbody.appendChild(buildMonthlyTimetableRowEl(row));
+      continue;
     }
 
     const nextClass = `${row.isToday ? "is-today" : ""}${row.isToday && row.fasting ? " " : ""}${row.fasting ? `is-fasting-${row.fasting.type}` : ""}`;
@@ -347,21 +369,13 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
     const mainSpan = dayCell.firstElementChild?.firstElementChild;
     if (prevSig === dayParts.daySig && mainSpan) {
       setElementTextInPlace(mainSpan, dayParts.dayLabel);
-      dayCell._daySig = dayParts.daySig;
     } else {
-      dayCell.innerHTML = buildMonthlyTimetableDayCellInnerHtml(dayParts, row.isToday);
-      dayCell._daySig = dayParts.daySig;
+      dayCell.textContent = "";
+      for (const n of buildMonthlyTimetableDayCellNodes(dayParts, row.isToday)) dayCell.appendChild(n);
     }
+    dayCell._daySig = dayParts.daySig;
 
-    const vals = row.cellTexts || [
-      row.gregText ?? formatGregorianShortAr(row.civil),
-      row.imsakText ?? fmtTime(row.imsak),
-      row.fajrText ?? fmtTime(row.fajr),
-      row.sunriseText ?? fmtTime(row.sunrise),
-      row.dhuhrText ?? fmtTime(row.dhuhr),
-      row.maghribText ?? fmtTime(row.maghrib),
-      row.midnightText ?? fmtTime(row.midnight)
-    ];
+    const vals = getMonthlyRowCellTexts(row);
     for (let c = 0; c < vals.length; c++) {
       setElementTextInPlace(cells[c + 1], vals[c]);
     }
@@ -595,8 +609,6 @@ function renderMonthlyTimetableBody(options = {}) {
     return;
   }
 
-  const rowsHtml = tableData.rows.map(buildMonthlyTimetableRowHtml).join("");
-
   if (state.activeModal._imsakiyahRo) {
     try { state.activeModal._imsakiyahRo.disconnect(); } catch {}
     state.activeModal._imsakiyahRo = null;
@@ -661,14 +673,15 @@ function renderMonthlyTimetableBody(options = {}) {
                 <th scope="col">منتصف الليل</th>
               </tr>
             </thead>
-            <tbody>${rowsHtml}</tbody>
+            <tbody></tbody>
           </table>
         </div>
         <div class="imsakiyah-scroll-hint" id="imsakiyahScrollHint" aria-hidden="true" hidden>مرّر أفقياً لباقي الأوقات</div>
       </div>
     </div>
   `;
-
+      const tbody = $("#imsakiyahTable tbody", dlgBody);
+      if (tbody) appendMonthlyTimetableRows(tbody, tableData.rows);
       bindMonthlyTimetableHandlers(dlgBody);
     },
     { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }

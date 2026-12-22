@@ -2,6 +2,7 @@
 
 import {
   $,
+  el,
   coreHooks,
   lazyHooks,
   PROGRESS_KEY,
@@ -1273,16 +1274,10 @@ async function downloadBackupBlob(envelope, now = new Date(), options = {}) {
   const encoded = await encodePortableBackupCode(envelope);
   const blob = new Blob([encoded.code], { type: BACKUP_FILE_MIME });
   const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.style.display = "none";
+  const a = el("a", { href: url, download: filename, style: { display: "none" } });
   document.body.appendChild(a);
   a.click();
-  setTimeout(() => {
-    a.remove();
-    URL.revokeObjectURL(url);
-  }, 100);
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(url); }, 100);
   return { method: "download", filename, mimeType: BACKUP_FILE_MIME, code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
 }
 
@@ -1815,16 +1810,21 @@ function openBackupModal(triggerEl = null, options = {}) {
       if (dateEl) dateEl.textContent = formatGregorianTimestampAr(validated.exportedAt);
       if (statsEl) {
         const c = validated.counts;
-        const previewRows = [
+        const frag = document.createDocumentFragment();
+        [
           [c.worshipDays, "أيام سجل المتابعة"],
           [c.qadaExcluded ? "غير مشمول" : String(c.qadaRemainingTotal), "متبقي سجل القضاء"],
           [c.bookmarksCount, "الأعمال المحفوظة"],
           [c.collectionsCount, "المجموعات"],
           [c.settingsCount, "الإعدادات والتفضيلات"]
-        ];
-        statsEl.innerHTML = previewRows.map(([val, lbl]) =>
-          `<div class="backup-preview-stat"><span class="backup-preview-val">${val}</span><span class="backup-preview-lbl">${lbl}</span></div>`
-        ).join("");
+        ].forEach(([val, lbl]) => frag.appendChild(
+          el("div", { class: "backup-preview-stat" },
+            el("span", { class: "backup-preview-val" }, String(val)),
+            el("span", { class: "backup-preview-lbl" }, lbl)
+          )
+        ));
+        statsEl.textContent = "";
+        statsEl.appendChild(frag);
       }
       if (previewBox) previewBox.hidden = false;
       announceStatus("تمت معاينة النسخة الاحتياطية بنجاح");

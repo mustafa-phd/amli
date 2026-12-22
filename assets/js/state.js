@@ -1242,6 +1242,70 @@ const state = {
 const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=21";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
+const _EL_DIRECT_PROPS = new Set(["id", "type", "name", "value", "placeholder", "title", "tabIndex", "htmlFor", "min", "max", "step", "maxLength", "rows", "cols"]);
+function _collectElChildren(items, out) {
+  for (let i = 0; i < items.length; i++) {
+    const c = items[i];
+    if (c == null || c === false || c === true) continue;
+    if (Array.isArray(c)) _collectElChildren(c, out);
+    else out.push(c);
+  }
+}
+function el(tag, attrs, ...children) {
+  const node = document.createElement(tag);
+  let kidArgs = children;
+  if (attrs != null && typeof attrs === "object" && !Array.isArray(attrs) && attrs.nodeType == null) {
+    for (const [k, v] of Object.entries(attrs)) {
+      if (v === undefined || v === null) continue;
+      if (k === "class" || k === "className") {
+        const cls = Array.isArray(v) ? v.filter(Boolean).join(" ") : String(v);
+        if (cls) node.className = cls;
+      } else if (k === "dataset" && typeof v === "object") {
+        for (const [dk, dv] of Object.entries(v)) {
+          if (dv !== undefined && dv !== null) node.dataset[dk] = String(dv);
+        }
+      } else if (k === "style" && typeof v === "object") {
+        for (const [sk, sv] of Object.entries(v)) {
+          if (sv !== undefined && sv !== null) {
+            if (sk.startsWith("--")) node.style.setProperty(sk, String(sv));
+            else node.style[sk] = String(sv);
+          }
+        }
+      } else if (k === "on" && typeof v === "object") {
+        for (const [evt, fn] of Object.entries(v)) {
+          if (typeof fn === "function") node.addEventListener(evt, fn);
+        }
+      } else if (k.startsWith("on") && typeof v === "function") {
+        node[k] = v;
+      } else if (k === "text" || k === "textContent") {
+        node.textContent = String(v);
+      } else if (typeof v === "boolean") {
+        if (k.startsWith("aria-") || k.startsWith("data-")) node.setAttribute(k, v ? "true" : "false");
+        else if (k in node) node[k] = v;
+        else if (v) node.setAttribute(k, "");
+      } else if (_EL_DIRECT_PROPS.has(k)) {
+        node[k] = v;
+      } else {
+        node.setAttribute(k, String(v));
+      }
+    }
+  } else if (attrs !== undefined) {
+    kidArgs = [attrs, ...children];
+  }
+  if (kidArgs.length) {
+    const flat = [];
+    _collectElChildren(kidArgs, flat);
+    if (flat.length && flat.every(c => typeof c === "string" || typeof c === "number")) {
+      node.textContent = flat.length === 1 ? String(flat[0]) : flat.join("");
+    } else {
+      for (let i = 0; i < flat.length; i++) {
+        const c = flat[i];
+        node.appendChild(typeof c === "string" || typeof c === "number" ? document.createTextNode(String(c)) : c);
+      }
+    }
+  }
+  return node;
+}
 const ic = (name, cls = "") => `<svg class="ms${cls ? " " + cls : ""}" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-${name}"/></svg>`;
 function setSvgIcon(svgEl, name) {
   if (!svgEl) return;
@@ -1792,6 +1856,7 @@ export {
   SVG_SPRITE_HREF,
   $,
   $$,
+  el,
   ic,
   setSvgIcon,
   announceStatus,

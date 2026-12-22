@@ -4,6 +4,7 @@ import * as TasbihStateMod from "./tasbih-state.js";
 import {
   $,
   $$,
+  el,
   coreHooks,
   lazyHooks,
   state,
@@ -468,49 +469,31 @@ function syncTasbihCustomStagesVisibility() {
 function appendTasbihCustomStageRow(stage = { label: "", target: "" }, { focusInput = false } = {}) {
   const listEl = $("#tasbihCustomStagesList");
   if (!listEl || typeof document === "undefined" || typeof document.createElement !== "function") return null;
-  const existingRows = $$(".tasbih-stage-row", listEl);
-  if (existingRows.length >= TASBIH_CUSTOM_STAGES_MAX) return null;
-  const row = document.createElement("div");
-  row.className = "tasbih-stage-row";
-
-  const labelInput = document.createElement("input");
-  labelInput.type = "text";
-  labelInput.className = "tasbih-stage-label-input";
-  labelInput.maxLength = 60;
-  labelInput.placeholder = "نص القسم (مثلاً: الله أكبر)";
-  labelInput.autocomplete = "off";
-  labelInput.setAttribute("aria-label", "نص القسم");
-  labelInput.value = typeof stage?.label === "string" ? stage.label : "";
-  labelInput.oninput = () => setTasbihCustomFormError("");
-
-  const targetInput = document.createElement("input");
-  targetInput.type = "number";
-  targetInput.className = "tasbih-stage-target-input";
-  targetInput.min = "1";
-  targetInput.max = "10000";
-  targetInput.inputMode = "numeric";
-  targetInput.placeholder = "العدد";
-  targetInput.setAttribute("aria-label", "عدد القسم");
-  targetInput.value = stage?.target ? String(stage.target) : "";
-  targetInput.oninput = () => setTasbihCustomFormError("");
-
-  const removeBtn = document.createElement("button");
-  removeBtn.type = "button";
-  removeBtn.className = "icon-btn sl tasbih-stage-remove-btn";
-  removeBtn.setAttribute("aria-label", "حذف القسم");
-  removeBtn.title = "حذف القسم";
+  if ($$(".tasbih-stage-row", listEl).length >= TASBIH_CUSTOM_STAGES_MAX) return null;
+  const clearErr = () => setTasbihCustomFormError("");
+  const labelInput = el("input", {
+    type: "text", class: "tasbih-stage-label-input", maxLength: 60,
+    placeholder: "نص القسم (مثلاً: الله أكبر)", autocomplete: "off", "aria-label": "نص القسم",
+    value: typeof stage?.label === "string" ? stage.label : "", oninput: clearErr
+  });
+  const targetInput = el("input", {
+    type: "number", class: "tasbih-stage-target-input", min: "1", max: "10000",
+    inputmode: "numeric", placeholder: "العدد", "aria-label": "عدد القسم",
+    value: stage?.target ? String(stage.target) : "", oninput: clearErr
+  });
+  let row;
+  const removeBtn = el("button", {
+    type: "button", class: "icon-btn sl tasbih-stage-remove-btn", "aria-label": "حذف القسم", title: "حذف القسم",
+    onclick: () => {
+      row.remove();
+      syncTasbihCustomStagesVisibility();
+      setTasbihCustomFormError("");
+      const remaining = $$(".tasbih-stage-label-input", listEl);
+      focusEl(remaining[remaining.length - 1] || $("#tasbihCustomAddStageBtn"));
+    }
+  });
   removeBtn.innerHTML = ic("close", "s16");
-  removeBtn.onclick = () => {
-    row.remove();
-    syncTasbihCustomStagesVisibility();
-    setTasbihCustomFormError("");
-    const remaining = $$(".tasbih-stage-label-input", listEl);
-    focusEl(remaining[remaining.length - 1] || $("#tasbihCustomAddStageBtn"));
-  };
-
-  row.appendChild(labelInput);
-  row.appendChild(targetInput);
-  row.appendChild(removeBtn);
+  row = el("div", { class: "tasbih-stage-row" }, labelInput, targetInput, removeBtn);
   listEl.appendChild(row);
   syncTasbihCustomStagesVisibility();
   if (focusInput) focusEl(labelInput);
@@ -1097,9 +1080,7 @@ function syncTasbihPresetNote(refs, preset) {
     return;
   }
   if (!noteEl) {
-    noteEl = document.createElement("div");
-    noteEl.className = "tasbih-preset-note";
-    noteEl.setAttribute("role", "note");
+    noteEl = el("div", { class: "tasbih-preset-note", role: "note" });
     const actionsEl = typeof parent.querySelector === "function" ? parent.querySelector(".tasbih-actions") : null;
     if (actionsEl && actionsEl.nextSibling && typeof parent.insertBefore === "function") {
       parent.insertBefore(noteEl, actionsEl.nextSibling);
@@ -1113,10 +1094,9 @@ function syncTasbihPresetNote(refs, preset) {
     noteEl.hidden = false;
     return;
   }
-  const link = showLink
-    ? `<a class="tasbih-preset-note-link" href="aml.html?id=${guide.deedId}">افتح صفحة العمل أولاً</a>`
-    : "";
-  noteEl.innerHTML = `<span class="tasbih-preset-note-text">${guide.note}</span>${link}`;
+  noteEl.textContent = "";
+  noteEl.appendChild(el("span", { class: "tasbih-preset-note-text" }, guide.note));
+  if (showLink) noteEl.appendChild(el("a", { class: "tasbih-preset-note-link", href: `aml.html?id=${guide.deedId}` }, "افتح صفحة العمل أولاً"));
   if (noteEl.dataset) {
     noteEl.dataset.presetId = preset.id;
     noteEl.dataset.showLink = showLinkFlag;
@@ -1269,12 +1249,16 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     };
 
     if (needsStagesRebuild) {
-      stagesEl.innerHTML = preset.stages.map((s, idx) => {
+      const frag = document.createDocumentFragment();
+      refs.stageNumEls = preset.stages.map((s, idx) => {
         const { isDone, isActive, stageDoneCount } = getStageState(idx, s.target);
-        return `<div class="tasbih-stage-pill${isDone ? " done" : (isActive ? " active" : "")}"><span>${escapeHtml(s.label)}</span><span class="tasbih-stage-num">${stageDoneCount}/${s.target}</span></div>`;
-      }).join("");
+        const numEl = el("span", { class: "tasbih-stage-num" }, `${stageDoneCount}/${s.target}`);
+        frag.appendChild(el("div", { class: ["tasbih-stage-pill", isDone ? "done" : (isActive ? "active" : "")] }, el("span", s.label), numEl));
+        return numEl;
+      });
+      stagesEl.textContent = "";
+      stagesEl.appendChild(frag);
       if (stagesEl.dataset) stagesEl.dataset.presetId = preset.id;
-      refs.stageNumEls = Array.from(stagesEl.children || [], pill => (pill && pill.querySelector ? pill.querySelector(".tasbih-stage-num") : null));
     } else {
       const pills = stagesEl.children;
       if (!refs.stageNumEls || refs.stageNumEls.length !== preset.stages.length) {
@@ -1323,9 +1307,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     totalLine.hidden = false;
     if (!bdi && typeof document !== "undefined" && typeof document.createElement === "function" && typeof totalLine.appendChild === "function") {
       totalLine.textContent = "المجموع الكلي: ";
-      bdi = document.createElement("bdi");
-      bdi.dir = "ltr";
-      bdi.setAttribute?.("dir", "ltr");
+      bdi = el("bdi", { dir: "ltr" });
       totalLine.appendChild(bdi);
     }
     refs.totalBdi = bdi;
