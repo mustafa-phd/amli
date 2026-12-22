@@ -517,6 +517,9 @@ function hasArWord(text, alternation) {
       if (part.startsWith("ال") && part.length > 2 && !part.includes(" ")) {
         return `(?:(?:[وبلكف])?ال|لل)${part.slice(2)}`;
       }
+      if (part.length < 3) {
+        return part;
+      }
       return `(?:لل|[وبلكف])?${part}`;
     });
   if (!parts.length) return false;
@@ -529,7 +532,7 @@ function hasArWord(text, alternation) {
  * Sensitive topics (`الموت`, `الجنازة`, `الأموات`, `الحمى`) are strictly scoped to
  * `category`, `title`, and `about`.
  */
-export function deriveSecondaryTopicalTags(item) {
+export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   const tags = [];
   const cat = getCanonicalShelf(item);
   const rawAbout = typeof item?.about === "string" ? item.about.trim() : "";
@@ -633,8 +636,11 @@ export function deriveSecondaryTopicalTags(item) {
     tags.push("صلاة الليل", "التهجد", "وقت السحر");
   }
 
-  // Travel
-  if (hasArWord(topicalText, "سفر|السفر|مسافر|المسافر|ركوب") || /الخروج من المنزل/.test(topicalText)) {
+  // Travel (exclude historical/narrative reference notes such as #290)
+  const isNarrativeTravelNote =
+    item?.entry_kind === "reference_note" ||
+    (cat === "تعلم" && item?.type === "سور وآيات ومرويات ومقدمات");
+  if (!isNarrativeTravelNote && (hasArWord(topicalText, "سفر|السفر|مسافر|المسافر|ركوب") || /الخروج من المنزل/.test(topicalText))) {
     tags.push("السفر", "الحفظ");
   }
 
@@ -698,14 +704,36 @@ export function deriveSecondaryTopicalTags(item) {
     tags.push("القرآن", "السور والآيات");
   }
 
-  // Mosques
+  // Mosques & Shrine Cities (shrine-city tags strictly scoped to Ziyarah shelf)
   if (/مسجد الكوفه/.test(topicalText)) tags.push("مسجد الكوفة");
   if (/مسجد السهله/.test(titleAbout)) tags.push("مسجد السهلة");
+  if (cat === "الزيارات") {
+    const imamSet = new Set(Array.isArray(imamTags) ? imamTags : []);
+    if (imamSet.has("الإمام الحسين") || imamSet.has("أبو الفضل العباس")) {
+      tags.push("كربلاء");
+    }
+    if (imamSet.has("أمير المؤمنين")) {
+      tags.push("النجف");
+    }
+    if (imamSet.has("الإمام الكاظم") || imamSet.has("الإمام الجواد")) {
+      tags.push("الكاظمية");
+    }
+    if (imamSet.has("الإمام الرضا")) {
+      tags.push("مشهد");
+    }
+    if (/السيده المعصومه|فاطمه المعصومه/.test(titleAbout)) {
+      tags.push("فاطمة المعصومة", "قم");
+    }
+  }
 
   // Prayer / Topical Wudu & Purity (strictly topical — never from requires_wudu prerequisite)
   if (
     cat !== "الصلوات على المعصومين" &&
-    (cat === "الصلوات المستحبة" || hasArWord(titleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل"))
+    (
+      cat === "الصلوات المستحبة" ||
+      hasArWord(titleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") ||
+      (cat === "أعمال ومناسك" && hasArWord(titleAbout, "يوم") && /صلاه العيد/.test(fullText))
+    )
   ) {
     tags.push("الصلاة");
   }
@@ -741,7 +769,7 @@ export function buildTagsForItem(item) {
   const shelf = getCanonicalShelf(item);
   const shelfNorm = normArSearch(shelf);
   const shelfTags = SHELF_CANONICAL_TAGS[shelf] || ["الدعاء"];
-  const secondaryTags = deriveSecondaryTopicalTags(item);
+  const secondaryTags = deriveSecondaryTopicalTags(item, imamTags);
 
   const ordered = [
     ...calendarTags,
