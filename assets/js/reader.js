@@ -5,7 +5,9 @@ import {
   syncDisclosureTrigger,
   preserveFocusAcrossRender,
   escapeAttrVal,
-  escapeIdSelector
+  escapeIdSelector,
+  syncChecklistAccordionSteps,
+  bindChecklistAccordionToggles
 } from "./shared-shell.js";
 import * as TasbihStateMod from "./tasbih-state.js";
 import {
@@ -388,12 +390,12 @@ function syncReaderGuideChecklistUI(container, totalSteps) {
   if (!container) return;
   const progText = $(".dlg-prog-text", container);
   if (progText) progText.textContent = `${readerPrepCheckedSteps.size}/${totalSteps}`;
-  SharedShellMod.syncChecklistAccordionSteps?.(container, idx => readerPrepCheckedSteps.has(idx));
+  syncChecklistAccordionSteps(container, idx => readerPrepCheckedSteps.has(idx));
 }
 
 function bindReaderGuideChecklistHandlers(container, totalSteps) {
   if (!container) return;
-  SharedShellMod.bindChecklistAccordionToggles?.(container);
+  bindChecklistAccordionToggles(container);
   $$(".acc-check", container).forEach(btn => {
     btn.disabled = false;
     btn.removeAttribute("aria-disabled");
