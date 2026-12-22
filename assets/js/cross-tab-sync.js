@@ -6,6 +6,7 @@ import {
   lazyHooks,
   QADA_LEDGER_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY,
+  isExcusedPauseActiveCached,
   invalidateExcusedPauseActiveCache,
   LINKED_BACKUP_ACTIVE_KEY,
   invalidateLinkedBackupActiveCache,
@@ -61,7 +62,7 @@ let lastSyncedExcusedSig = null;
 let lastSyncedExcusedPauseActive = null;
 
 function getCrossTabExcusedSignature() {
-  const pause = state.excusedPauseActive ? "1" : "0";
+  const pause = (typeof state.excusedPauseActive === "boolean" ? state.excusedPauseActive : isExcusedPauseActiveCached()) ? "1" : "0";
   const excusedKeys = [];
   if (state.worshipHistory && typeof state.worshipHistory === "object") {
     for (const [k, v] of Object.entries(state.worshipHistory)) {
@@ -87,7 +88,10 @@ function rehydrateCrossTabDomain(domain, ctx) {
       const prevExcused = Boolean(state.excusedPauseActive);
       const prevExcusedSig = getCrossTabExcusedSignature();
       rehydrateWorshipHistoryInPlace();
-      const nextExcused = Boolean(state.excusedPauseActive);
+      const nextExcused = typeof state.excusedPauseActive === "boolean"
+        ? state.excusedPauseActive
+        : isExcusedPauseActiveCached();
+      state.excusedPauseActive = nextExcused;
       const nextExcusedSig = getCrossTabExcusedSignature();
       if (nextExcused !== prevExcused || lastSyncedExcusedPauseActive === null || nextExcused !== lastSyncedExcusedPauseActive) {
         flags.needAlertPrefsUI = true;
