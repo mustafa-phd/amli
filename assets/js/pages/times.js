@@ -989,10 +989,21 @@ function isTwoColumnLayout() {
     : isViewportMinWidth(1024);
 }
 
+function cancelAnytimeShelfBatch(refs, { resetSig = false } = {}) {
+  if (!refs || typeof refs.cancelBatch !== "function") return;
+  const cancel = refs.cancelBatch;
+  refs.cancelBatch = null;
+  cancel();
+  if (resetSig) refs.deedSig = null;
+}
+
 function applyAnytimeShelfOpenState(shelf, isOpen) {
   if (!shelf || !shelf._refs) return;
   const { toggleBtn, panel } = shelf._refs;
   const nextOpen = Boolean(isOpen);
+  if (!nextOpen) {
+    cancelAnytimeShelfBatch(shelf._refs, { resetSig: true });
+  }
   if (toggleBtn.getAttribute("aria-expanded") !== String(nextOpen)) {
     toggleBtn.setAttribute("aria-expanded", String(nextOpen));
   }
@@ -1029,6 +1040,9 @@ function bindAnytimeShelfLayoutSync() {
 
 const SHELF_FILTER_KEY = "__anytime_shelf__";
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
+const SHELF_MOBILE_INITIAL_BATCH_SIZE = 6;
+const SHELF_DESKTOP_INITIAL_BATCH_SIZE = 10;
+const SHELF_CHUNK_SIZE = 8;
 
 function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false } = {}) {
   if (!shelf || !shelf._refs) return;
@@ -1048,6 +1062,33 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
     return;
   }
   if (refs.panel.hidden) return;
+  if (!refs.toolbar) {
+    let bar = refs.panel.querySelector?.(".anytime-shelf-toolbar") || null;
+    if (!bar && typeof SharedShell?.createDeedFilterToolbarShell === "function") {
+      bar = SharedShell.createDeedFilterToolbarShell({
+        extraClass: "anytime-shelf-toolbar",
+        placeholder: "بحث في اليوم...",
+        ariaLabel: "البحث في أعمال ومناسبات اليوم"
+      });
+      refs.panel.insertBefore(bar, refs.grid);
+    }
+    if (bar) {
+      const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
+      const searchInput = bar.querySelector?.(".w-drawer-search-input");
+      const clearBtn = bar.querySelector?.(".w-drawer-clear-btn");
+      const remChip = bar.querySelector?.(".w-drawer-filter-chip");
+      if (searchInput && searchInput.value !== shelfFilter.query) {
+        searchInput.value = shelfFilter.query;
+      }
+      if (clearBtn) clearBtn.hidden = !shelfFilter.query;
+      if (remChip) {
+        const isRem = Boolean(shelfFilter.remainingOnly);
+        remChip.setAttribute("aria-pressed", String(isRem));
+        remChip.classList.toggle("active", isRem);
+      }
+      refs.toolbar = bar;
+    }
+  }
   runWithTimesInteractions((mod, ctx) => mod.syncAnytimeShelfToolbar(shelf, anytimeDeeds, ctx));
 }
 
@@ -1085,7 +1126,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         panel,
         grid,
         deedSig: null,
-        toolbar: null
+        toolbar: null,
+        cancelBatch: null
       };
     }
   }
@@ -1099,7 +1141,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     shelf = el("section", { className: "anytime-shelf daily-untimed-shelf", dataset: { sectionMode: "anytime" } }, heading, panel);
     shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد");
     bindAnytimeShelfToggle(shelf, toggleBtn);
-    shelf._refs = { toggleBtn, countEl: $("#anytimeShelfCount", toggleBtn), panel, grid, deedSig: null, toolbar: null };
+    shelf._refs = { toggleBtn, countEl: $("#anytimeShelfCount", toggleBtn), panel, grid, deedSig: null, toolbar: null, cancelBatch: null };
   }
 
   const refs = shelf._refs;
@@ -1126,6 +1168,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
 
   ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell });
   if (!isLoadingShell && refs.panel.hidden) {
+    cancelAnytimeShelfBatch(refs);
     refs.deedSig = null;
     return shelf;
   }
@@ -1167,6 +1210,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     ? "__loading__"
     : `${anytimeDeeds.length}|${visibleDeeds.map(d => d.id).join(",")}|${emptyMode}`;
   if (refs.deedSig !== deedSig) {
+    cancelAnytimeShelfBatch(refs);
     if (isLoadingShell) {
       reconcileChildOrder(refs.grid, []);
     } else if (visibleDeeds.length === 0 && anytimeDeeds.length > 0 && timesInteractionsMod) {
@@ -1201,62 +1245,92 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         if (!bucketed.has(secKey)) bucketed.set(secKey, []);
         bucketed.get(secKey).push(deed);
       }
-      const desiredNodes = [];
+      const desiredSpecs = [];
       for (let s = 0; s < sectionDefs.length; s++) {
         const secDef = sectionDefs[s];
         const secDeeds = bucketed.get(secDef.key) || [];
         if (!secDeeds.length) continue;
-        let headEl = existingHeaders.get(secDef.key);
+        const headEl = existingHeaders.get(secDef.key) || null;
         if (headEl) existingHeaders.delete(secDef.key);
-        else headEl = el("div", { className: "shelf-group-title", dataset: { shelfSection: secDef.key }, role: "heading", "aria-level": "3" });
-        const countLabel = String(secDeeds.length);
-        if (!headEl._refs) {
-          const labelSpan = el("span", { className: "shelf-group-label" });
-          const countSpan = el("span", { className: "shelf-group-count" });
-          headEl.appendChild(labelSpan);
-          headEl.appendChild(countSpan);
-          headEl._refs = { labelSpan, countSpan };
-        }
-        if (headEl._refs.labelSpan.textContent !== secDef.label) headEl._refs.labelSpan.textContent = secDef.label;
-        if (headEl._refs.countSpan.textContent !== countLabel) headEl._refs.countSpan.textContent = countLabel;
-        desiredNodes.push(headEl);
+        desiredSpecs.push({ type: "header", secDef, countLabel: String(secDeeds.length), existing: headEl });
         for (let i = 0; i < secDeeds.length; i++) {
           const deed = secDeeds[i];
           const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
-          const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
-          const titleStr = deed.name || "";
-          const pillStr = deed.isMonthly ? "شهري" : (deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي"));
-          const kindStr = deed.kind || "";
-          let btn = dId ? existingBtns.get(dId) : null;
-          if (btn && btn._refs) {
-            existingBtns.delete(dId);
-            const b = btn._refs;
-            b.deed = deed;
-            btn.classList.toggle("is-done", dDone);
-            SharedShell.syncDeedCompletionStatus(btn, dDone);
-            if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
-            if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
-            if (kindStr) {
-              if (!b.kindEl) { b.kindEl = el("span"); b.metaEl.appendChild(b.kindEl); }
-              if (b.kindEl.textContent !== kindStr) b.kindEl.textContent = kindStr;
-            } else if (b.kindEl) { b.kindEl.remove(); b.kindEl = null; }
-          } else {
-            const titleEl = el("span", { className: "shelf-deed-title" }, titleStr);
-            const pillEl = el("span", { className: "shelf-deed-pill" }, pillStr);
-            const kindEl = kindStr ? el("span", null, kindStr) : null;
-            const metaEl = el("span", { className: "shelf-deed-meta" }, pillEl, kindEl);
-            btn = el("button", {
-              type: "button", className: "shelf-deed-btn sl" + (dDone ? " is-done" : ""),
-              dataset: dId ? { itemId: dId } : undefined,
-              onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
-            }, titleEl, metaEl);
-            SharedShell.syncDeedCompletionStatus(btn, dDone);
-            btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
-          }
-          desiredNodes.push(btn);
+          const btn = dId ? (existingBtns.get(dId) || null) : null;
+          if (btn) existingBtns.delete(dId);
+          desiredSpecs.push({ type: "deed", deed, dId, existing: btn });
         }
       }
-      reconcileChildOrder(refs.grid, desiredNodes);
+      const materializeShelfNode = spec => {
+        if (spec.type === "header") {
+          let headEl = spec.existing;
+          if (!headEl) {
+            headEl = el("div", { className: "shelf-group-title", dataset: { shelfSection: spec.secDef.key }, role: "heading", "aria-level": "3" });
+          }
+          if (!headEl._refs) {
+            const labelSpan = el("span", { className: "shelf-group-label" });
+            const countSpan = el("span", { className: "shelf-group-count" });
+            headEl.appendChild(labelSpan);
+            headEl.appendChild(countSpan);
+            headEl._refs = { labelSpan, countSpan };
+          }
+          if (headEl._refs.labelSpan.textContent !== spec.secDef.label) headEl._refs.labelSpan.textContent = spec.secDef.label;
+          if (headEl._refs.countSpan.textContent !== spec.countLabel) headEl._refs.countSpan.textContent = spec.countLabel;
+          return headEl;
+        }
+        const { deed, dId } = spec;
+        const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
+        const titleStr = deed.name || "";
+        const pillStr = deed.isMonthly ? "شهري" : (deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي"));
+        const kindStr = deed.kind || "";
+        let btn = spec.existing;
+        if (btn && btn._refs) {
+          const b = btn._refs;
+          b.deed = deed;
+          btn.classList.toggle("is-done", dDone);
+          SharedShell.syncDeedCompletionStatus(btn, dDone);
+          if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
+          if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
+          if (kindStr) {
+            if (!b.kindEl) { b.kindEl = el("span"); b.metaEl.appendChild(b.kindEl); }
+            if (b.kindEl.textContent !== kindStr) b.kindEl.textContent = kindStr;
+          } else if (b.kindEl) { b.kindEl.remove(); b.kindEl = null; }
+        } else {
+          const titleEl = el("span", { className: "shelf-deed-title" }, titleStr);
+          const pillEl = el("span", { className: "shelf-deed-pill" }, pillStr);
+          const kindEl = kindStr ? el("span", null, kindStr) : null;
+          const metaEl = el("span", { className: "shelf-deed-meta" }, pillEl, kindEl);
+          btn = el("button", {
+            type: "button", className: "shelf-deed-btn sl" + (dDone ? " is-done" : ""),
+            dataset: dId ? { itemId: dId } : undefined,
+            onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
+          }, titleEl, metaEl);
+          SharedShell.syncDeedCompletionStatus(btn, dDone);
+          btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
+        }
+        return btn;
+      };
+      const initialBatchSize = isTwoColumnLayout() ? SHELF_DESKTOP_INITIAL_BATCH_SIZE : SHELF_MOBILE_INITIAL_BATCH_SIZE;
+      const canBatch = typeof SharedShell?.appendNodesInFrames === "function" && desiredSpecs.length > initialBatchSize;
+      if (canBatch && refs.grid.children.length === 0) {
+        refs.cancelBatch = SharedShell.appendNodesInFrames(refs.grid, desiredSpecs, {
+          initialCount: initialBatchSize,
+          chunkSize: SHELF_CHUNK_SIZE,
+          renderNode: materializeShelfNode,
+          onComplete: () => { refs.cancelBatch = null; }
+        });
+      } else if (canBatch) {
+        const initialNodes = desiredSpecs.slice(0, initialBatchSize).map(materializeShelfNode);
+        reconcileChildOrder(refs.grid, initialNodes);
+        refs.cancelBatch = SharedShell.appendNodesInFrames(refs.grid, desiredSpecs.slice(initialBatchSize), {
+          initialCount: 0,
+          chunkSize: SHELF_CHUNK_SIZE,
+          renderNode: materializeShelfNode,
+          onComplete: () => { refs.cancelBatch = null; }
+        });
+      } else {
+        reconcileChildOrder(refs.grid, desiredSpecs.map(materializeShelfNode));
+      }
     }
     refs.deedSig = deedSig;
   } else if (!isLoadingShell && refs.grid) {
@@ -1273,6 +1347,8 @@ function renderDailyUntimedSidebar(anytimeDeeds) {
   const hasDeeds = Array.isArray(anytimeDeeds) && anytimeDeeds.length > 0;
   const isLoadingShell = !hasDeeds && !state.dataLoaded;
   if (!hasDeeds && !isLoadingShell) {
+    const existingShelf = wrap.querySelector(".anytime-shelf");
+    if (existingShelf?._refs) cancelAnytimeShelfBatch(existingShelf._refs, { resetSig: true });
     wrap.hidden = true;
     wrap.innerHTML = "";
     return;

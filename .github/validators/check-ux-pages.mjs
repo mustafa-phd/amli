@@ -9,7 +9,7 @@ import { createMockElement, createMockDocument, withMockEnv, createMockStorage, 
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import { state, coreHooks, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY } from "../../assets/js/state.js";
-import { preserveFocusAcrossRender } from "../../assets/js/shared-shell.js";
+import { appendNodesInFrames, createDeedFilterToolbarShell, preserveFocusAcrossRender } from "../../assets/js/shared-shell.js";
 import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS, precomputeSearchFields, handleCrossTabStorageEvent } from "../../assets/js/core-app.js";
 import "../../assets/js/cross-tab-sync.js";
 import {
@@ -1626,6 +1626,169 @@ export async function validateHomeDeedSearch(datasets) {
   // Empty / whitespace queries must return null and match all deeds
   assert(compileHomeDeedQuery("") === null && compileHomeDeedQuery("   ") === null, "Empty/whitespace queries must compile to null");
   assert(matchesHomeDeedQuery(ahdDeed, null, "drawer") === true && matchesHomeDeedQuery(ahdDeed, null, "shelf") === true, "Null compiled query must match all deeds");
+
+  // 4. Grid containment, template cloning, synchronous shelf toolbar, and cancellable frame batching
+  {
+    const timesCss = readText("assets/css/times.css");
+    const calendarCss = readText("assets/css/calendar.css");
+    const calendarJs = readText("assets/js/pages/calendar.js");
+
+    // 4a. CSS containment & content-visibility on Home shelf and Calendar grid (+ print overrides)
+    assert(
+      /\.anytime-shelf-panel\{[^}]*contain\s*:\s*layout style\b/.test(timesCss) &&
+      /\.anytime-shelf-grid\{[^}]*contain\s*:\s*layout style\b/.test(timesCss) &&
+      /\.shelf-deed-btn\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 64px/.test(timesCss),
+      "times.css must apply contain:layout style to .anytime-shelf-panel/.anytime-shelf-grid and preserve content-visibility:auto on .shelf-deed-btn"
+    );
+    assert(
+      /\.gs-grid\{[^}]*contain\s*:\s*layout style\b/.test(calendarCss) &&
+      /\.gs-card-wrap\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 84px/.test(calendarCss) &&
+      /@media \(min-width:1024px\)\{[\s\S]*?\.gs-card-wrap\{[^}]*contain-intrinsic-size\s*:\s*auto 98px/.test(calendarCss) &&
+      /@media print\{[\s\S]*?\.gs-card-wrap\{[^}]*content-visibility\s*:\s*visible!important[^}]*contain-intrinsic-size\s*:\s*auto!important/.test(calendarCss),
+      "calendar.css must apply contain:layout style to .gs-grid, content-visibility:auto (84px mobile / 98px desktop) to .gs-card-wrap, and @media print override"
+    );
+
+    // 4b. Calendar createGlobalSearchCard uses cached template cloning + WeakMap display cache (no btn.innerHTML)
+    const cardFnMatch = calendarJs.match(/function createGlobalSearchCard\(it\)\s*\{[\s\S]*?\n\}/);
+    assert(Boolean(cardFnMatch), "calendar.js must define createGlobalSearchCard(it)");
+    if (cardFnMatch) {
+      const cardFnBody = cardFnMatch[0];
+      assert(!cardFnBody.includes(".innerHTML"), "createGlobalSearchCard must NOT use btn.innerHTML");
+      assert(cardFnBody.includes("cloneNode(true)"), "createGlobalSearchCard must clone a cached DOM template");
+      assert(cardFnBody.includes(".textContent"), "createGlobalSearchCard must set textContent on .lib-title and .lib-meta");
+    }
+    assert(
+      calendarJs.includes("const gsCardDisplayCache = new WeakMap()") &&
+      calendarJs.includes("getGlobalSearchCardDisplay("),
+      "calendar.js must cache normalized card title and canonical shelf/type metadata in a WeakMap"
+    );
+
+    // 4c. Calendar Load More uses O(1) childElementCount / gsCachedRenderedCount and appendNodesInFrames
+    const appendFnMatch = calendarJs.match(/function appendNextGlobalSearchPage\(\)\s*\{[\s\S]*?\n\}/);
+    assert(Boolean(appendFnMatch), "calendar.js must define appendNextGlobalSearchPage()");
+    if (appendFnMatch) {
+      const appendBody = appendFnMatch[0];
+      assert(!appendBody.includes('querySelectorAll(".gs-card")'), "appendNextGlobalSearchPage must NOT scan grid.querySelectorAll('.gs-card')");
+      assert(appendBody.includes("grid.childElementCount"), "appendNextGlobalSearchPage must use grid.childElementCount");
+      assert(appendBody.includes("appendNodesInFrames("), "appendNextGlobalSearchPage must use shared appendNodesInFrames helper");
+    }
+    const loadMoreBindMatch = calendarJs.match(/bindOnClick\("#globalSearchLoadMoreBtn"[\s\S]*?\n\}\);/);
+    assert(
+      Boolean(loadMoreBindMatch) && !loadMoreBindMatch[0].includes('querySelectorAll(".gs-card")'),
+      "#globalSearchLoadMoreBtn handler must NOT scan grid.querySelectorAll('.gs-card')"
+    );
+
+    // 4d. Home shelf mounts .anytime-shelf-toolbar synchronously and uses cancellable chunked insertion
+    assert(
+      timesJs.includes("SharedShell.createDeedFilterToolbarShell") &&
+      timesJs.includes("SharedShell.appendNodesInFrames") &&
+      timesJs.includes("cancelAnytimeShelfBatch("),
+      "times.js must synchronously mount .anytime-shelf-toolbar and use cancellable SharedShell.appendNodesInFrames"
+    );
+
+    // 4e. Runtime check: pre-mounted synchronous toolbar hydrates in place without duplicating node & preserves early input
+    await withMockEnv({ globals: { document: mockDoc } }, () => {
+      const panel = mockDoc.createElement("div");
+      const grid = mockDoc.createElement("div");
+      panel.appendChild(grid);
+      const preBar = createDeedFilterToolbarShell({
+        extraClass: "anytime-shelf-toolbar",
+        placeholder: "بحث في اليوم...",
+        ariaLabel: "البحث في أعمال ومناسبات اليوم"
+      });
+      panel.insertBefore(preBar, grid);
+      const earlyInput = preBar.querySelector(".w-drawer-search-input");
+      if (earlyInput) earlyInput.value = "عهد";
+      const shelfFilter = { query: "", remainingOnly: false };
+      let changeCalls = 0;
+      const hydratedBar = syncDeedFilterToolbar(panel, grid, true, shelfFilter, {
+        toolbar: preBar,
+        extraClass: "anytime-shelf-toolbar",
+        placeholder: "بحث في اليوم...",
+        ariaLabel: "البحث في أعمال ومناسبات اليوم",
+        onChange: () => { changeCalls++; }
+      });
+      assert(hydratedBar === preBar, "syncDeedFilterToolbar must hydrate pre-mounted .anytime-shelf-toolbar in place");
+      assert(panel.children.length === 2 && panel.children[0] === preBar && panel.children[1] === grid, "In-place toolbar hydration must not insert duplicate toolbar elements");
+      assert(shelfFilter.query === "عهد", "In-place toolbar hydration must preserve early user input typed before times-interactions.js resolved");
+      hydratedBar._debouncedNotify?.cancel?.();
+      assert(changeCalls === 0, "Adopted early input must remain debounced");
+    });
+
+    // 4f. Runtime check: appendNodesInFrames synchronous initial slice, rAF chunks, and clean cancellation
+    {
+      let nextRafId = 1;
+      const rafQueue = new Map();
+      const flushNextFrame = () => {
+        const entry = rafQueue.entries().next().value;
+        if (!entry) return false;
+        const [id, cb] = entry;
+        rafQueue.delete(id);
+        cb(16);
+        return true;
+      };
+      await withMockEnv(
+        {
+          globals: {
+            document: mockDoc,
+            requestAnimationFrame: cb => {
+              const id = nextRafId++;
+              rafQueue.set(id, cb);
+              return id;
+            },
+            cancelAnimationFrame: id => {
+              rafQueue.delete(id);
+            }
+          }
+        },
+        () => {
+          const container = mockDoc.createElement("div");
+          mockDoc.body.appendChild(container);
+          const items = Array.from({ length: 10 }, (_, idx) => idx);
+          let completed = 0;
+          const cancel = appendNodesInFrames(container, items, {
+            initialCount: 4,
+            chunkSize: 3,
+            renderNode: n => {
+              const node = mockDoc.createElement("div");
+              node.dataset.idx = String(n);
+              return node;
+            },
+            onComplete: () => { completed++; }
+          });
+          assert(container.children.length === 4, `appendNodesInFrames must insert initialCount (4) synchronously (got ${container.children.length})`);
+          assert(completed === 0, "onComplete must not fire before remaining chunks finish");
+          assert(flushNextFrame(), "First rAF chunk must be scheduled");
+          assert(container.children.length === 7, `First rAF chunk must append chunkSize (3) nodes (got ${container.children.length})`);
+          assert(flushNextFrame(), "Second rAF chunk must be scheduled");
+          assert(container.children.length === 10 && completed === 1, "Final rAF chunk must complete all 10 nodes and fire onComplete once");
+          const mountedOrder = container.children.map(c => Number(c.dataset.idx));
+          assert(mountedOrder.join(",") === "0,1,2,3,4,5,6,7,8,9", `Mounted order must have 0 duplicates or gaps (got ${mountedOrder.join(",")})`);
+          cancel();
+
+          // Cancellation mid-flight must stop pending frames cleanly
+          const container2 = mockDoc.createElement("div");
+          mockDoc.body.appendChild(container2);
+          let completed2 = 0;
+          const cancel2 = appendNodesInFrames(container2, items, {
+            initialCount: 3,
+            chunkSize: 3,
+            renderNode: n => {
+              const node = mockDoc.createElement("div");
+              node.dataset.idx = String(n);
+              return node;
+            },
+            onComplete: () => { completed2++; }
+          });
+          assert(container2.children.length === 3, "Initial slice of cancelled batch must mount 3 nodes");
+          cancel2();
+          assert(rafQueue.size === 0, "cancel() must remove scheduled rAF frame via cancelAnimationFrame");
+          while (flushNextFrame()) {}
+          assert(container2.children.length === 3 && completed2 === 0, "Cancelled batch must not append any further nodes or fire onComplete");
+        }
+      );
+    }
+  }
 
   return {
     name: "home-deed-search",

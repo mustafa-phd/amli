@@ -68,8 +68,8 @@ body[data-page="calendar"] .shell-main{order:0}
 .search-all-acts-title{display:inline-flex;align-items:center;gap:7px;font:700 0.875rem/1.429 var(--f);color:var(--c-on-surface);min-width:0}
 .search-all-acts-title .ms{color:var(--c-primary)}
 .mfb-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-height:22px;padding:2px 8px;border-radius:11px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.6563rem/1.333 var(--f);white-space:nowrap}
-.gs-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
-.gs-card-wrap{display:flex}
+.gs-grid{grid-template-columns:repeat(2,minmax(0,1fr));contain:layout style}
+.gs-card-wrap{display:flex;content-visibility:auto;contain-intrinsic-size:auto 84px}
 .gs-card{padding:10px 12px}
 .gs-card-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px;width:100%}
 .gs-empty-wrap{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;gap:10px;padding:18px 12px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--c-outline-variant));text-align:center}
@@ -100,6 +100,7 @@ body[data-page="calendar"] .shell-main{order:0}
   body[data-page="calendar"] .search-results-wrap{gap:14px}
   body[data-page="calendar"] .search-all-acts-title{font-size:0.9375rem}
   body[data-page="calendar"] .gs-grid{gap:12px}
+  body[data-page="calendar"] .gs-card-wrap{contain-intrinsic-size:auto 98px}
   body[data-page="calendar"] .gs-card{padding:14px 16px;min-height:98px;gap:8px}
   body[data-page="calendar"] .gs-card .lib-title{font-size:0.875rem;line-height:1.55}
 }
@@ -117,4 +118,8 @@ html[data-contrast="high"] .gs-empty-wrap{outline:2px dashed var(--hc-border-c);
   .cat-item.is-zero,.cat-item:disabled,html[data-contrast="high"] .cat-item.is-zero,html[data-contrast="high"] .cat-item:disabled{opacity:1;color:GrayText;border-color:GrayText;box-shadow:none}
   .cat-item.is-zero:not(:focus-visible),.cat-item:disabled:not(:focus-visible),html[data-contrast="high"] .cat-item.is-zero:not(:focus-visible),html[data-contrast="high"] .cat-item:disabled:not(:focus-visible){outline:none}
   .cat-item.is-zero .cat-count,.cat-item:disabled .cat-count,html[data-contrast="high"] .cat-item.is-zero .cat-count,html[data-contrast="high"] .cat-item:disabled .cat-count{color:GrayText;border:1px solid GrayText;box-shadow:none}
+}
+
+@media print{
+  .gs-card-wrap{content-visibility:visible!important;contain-intrinsic-size:auto!important}
 }
