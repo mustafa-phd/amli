@@ -39,6 +39,131 @@ const tzFmtLongCache = new Map();
 const tzFmtOffsetCache = new Map();
 const monthlyTimetableCache = new Map();
 const MAX_MONTHLY_CACHE_ENTRIES = 12;
+let precomputeHandle = null;
+let precomputeUsesIdle = false;
+let precomputeToken = 0;
+
+function shiftHijriMonth(year, month, delta) {
+  let nextMonth = month + delta;
+  let nextYear = year;
+  if (nextMonth > 12) {
+    nextMonth = 1;
+    nextYear += 1;
+  } else if (nextMonth < 1) {
+    nextMonth = 12;
+    nextYear -= 1;
+  }
+  return { year: nextYear, month: nextMonth };
+}
+
+function nextGregorianCivilDate(civil) {
+  let year = civil.year;
+  let month = civil.month;
+  let day = civil.day + 1;
+  const dow = (civil.dow + 1) % 7;
+  const monthDays = month === 2
+    ? ((year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)) ? 29 : 28)
+    : (month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31);
+  if (day > monthDays) {
+    day = 1;
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return { year, month, day, dow, key: TzDate.formatCivilDateKey(year, month, day) };
+}
+
+function cancelMonthlyTimetablePrecompute() {
+  precomputeToken += 1;
+  if (precomputeHandle == null) return;
+  if (precomputeUsesIdle && typeof cancelIdleCallback === "function") {
+    cancelIdleCallback(precomputeHandle);
+  } else if (typeof clearTimeout === "function") {
+    clearTimeout(precomputeHandle);
+  }
+  precomputeHandle = null;
+  precomputeUsesIdle = false;
+}
+
+function scheduleMonthlyTimetablePrecompute({
+  year,
+  month,
+  ramadanYear,
+  coords = state.coords,
+  calcSettings = state.calcSettings,
+  timeZone = getActiveTimeZone(),
+  todayHijri = getTodayHijriForDisplay(new Date()),
+  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0
+}) {
+  cancelMonthlyTimetablePrecompute();
+  const candidates = [
+    shiftHijriMonth(year, month, 1),
+    shiftHijriMonth(year, month, -1),
+    { year: ramadanYear, month: 9 }
+  ];
+  const seen = new Set([`${year}-${month}`]);
+  const targets = [];
+  for (const c of candidates) {
+    const id = `${c.year}-${c.month}`;
+    if (seen.has(id)) continue;
+    seen.add(id);
+    targets.push(c);
+  }
+  if (!targets.length) return;
+
+  const token = precomputeToken;
+  let idx = 0;
+  const scheduleNext = () => {
+    if (idx >= targets.length || token !== precomputeToken) return;
+    if (typeof requestIdleCallback === "function") {
+      precomputeUsesIdle = true;
+      precomputeHandle = requestIdleCallback(runStep, { timeout: 1500 });
+    } else if (typeof setTimeout === "function") {
+      precomputeUsesIdle = false;
+      precomputeHandle = setTimeout(runStep, 120);
+      if (precomputeHandle && typeof precomputeHandle.unref === "function") {
+        precomputeHandle.unref();
+      }
+    }
+  };
+  const runStep = () => {
+    precomputeHandle = null;
+    precomputeUsesIdle = false;
+    if (token !== precomputeToken || !state.activeModal || !state.activeModal.isMonthlyTimetable || !hasResolvedLocation()) {
+      return;
+    }
+    while (idx < targets.length) {
+      const target = targets[idx++];
+      const key = buildMonthlyCacheKey({
+        safeYear: target.year,
+        safeMonth: target.month,
+        coords,
+        calcSettings,
+        timeZone,
+        todayHijri,
+        hijriOffset
+      });
+      if (monthlyTimetableCache.has(key)) continue;
+      computeMonthlyTimetable({
+        year: target.year,
+        month: target.month,
+        coords,
+        calcSettings,
+        timeZone,
+        todayHijri,
+        hijriOffset,
+        now: new Date()
+      });
+      break;
+    }
+    if (idx < targets.length && token === precomputeToken) {
+      scheduleNext();
+    }
+  };
+  scheduleNext();
+}
 
 function getTodayHijriForDisplay(now = new Date()) {
   if (state.hijri && state.hijri.year && state.hijri.month && state.hijri.day) {
@@ -75,6 +200,7 @@ function buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZ
 }
 
 function clearMonthlyTimetableCache() {
+  cancelMonthlyTimetablePrecompute();
   monthlyTimetableCache.clear();
 }
 
@@ -108,9 +234,15 @@ function computeMonthlyTimetable({
     timeZone
   );
 
+  const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);
   const dayDates = new Array(daysCount);
-  for (let d = 1; d <= daysCount; d++) {
-    dayDates[d - 1] = d === 1 ? firstZonedNoon : AstroEngine.shiftCalendarDate(firstZonedNoon, d - 1, timeZone);
+  const dayCivils = new Array(daysCount);
+  dayDates[0] = firstZonedNoon;
+  dayCivils[0] = firstCivil;
+  for (let i = 1; i < daysCount; i++) {
+    const civil = nextGregorianCivilDate(dayCivils[i - 1]);
+    dayCivils[i] = civil;
+    dayDates[i] = TzDate.civilDateToZonedNoon(civil, timeZone);
   }
   const schedules = AstroEngine.computeMonthSchedules(
     coords,
@@ -127,7 +259,7 @@ function computeMonthlyTimetable({
     const pt = schedule.pt;
     const sunnah = schedule.sunnah;
     const imsak = new Date(pt.fajr.getTime() - 10 * 60000);
-    const civil = TzDate.getCivilDate(dayDate, timeZone);
+    const civil = dayCivils[i];
     const isToday = Boolean(
       todayHijri &&
       todayHijri.year === safeYear &&
@@ -285,13 +417,14 @@ function buildMonthlyTimetableRowEl(row) {
     class: "imsakiyah-fast-meta",
     hidden: !dayParts.hasOccasionBadge
   }, fastBadgeEl);
-  const dayCell = el("td", { class: "imsakiyah-day-cell" }, dayMainEl, fastMetaEl);
+  const dayCell = el("td", { class: "imsakiyah-day-cell", role: "cell" }, dayMainEl, fastMetaEl);
   const vals = getMonthlyRowCellTexts(row);
   const valueCells = [
-    el("td", vals[0]),
-    ...vals.slice(1).map(v => el("td", { class: "imsakiyah-time-cell" }, v))
+    el("td", { role: "cell" }, vals[0]),
+    ...vals.slice(1).map(v => el("td", { class: "imsakiyah-time-cell", role: "cell" }, v))
   ];
   const tr = el("tr", {
+    role: "row",
     class: [row.isToday && "is-today", row.fasting && `is-fasting-${row.fasting.type}`],
     "aria-current": row.isToday ? "date" : undefined,
     "data-fasting": row.fasting ? row.fasting.type : undefined
@@ -318,7 +451,7 @@ function serializeMonthlyRowFallbackHtml(row) {
   const today = row.isToday ? '<span class="imsakiyah-today-badge">اليوم</span>' : "";
   const fast = p.hasOccasionBadge ? `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(p.occasionText)}">${escapeHtml(p.occasionText)}</span></div>` : "";
   const vals = getMonthlyRowCellTexts(row);
-  return `<tr${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-day-cell"><div class="imsakiyah-day-main"><span>${escapeHtml(p.dayLabel)}</span>${cue}${today}</div>${fast}</td><td>${escapeHtml(vals[0])}</td>${vals.slice(1).map(v => `<td class="imsakiyah-time-cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
+  return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-day-cell"><div class="imsakiyah-day-main"><span>${escapeHtml(p.dayLabel)}</span>${cue}${today}</div>${fast}</td><td role="cell">${escapeHtml(vals[0])}</td>${vals.slice(1).map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
 }
 
 function appendMonthlyTimetableRows(tbody, rows) {
@@ -467,19 +600,11 @@ function bindMonthlyTimetableHandlers(dlgBody) {
   }
 
   const shiftMonth = delta => {
-    let nextMonth = state.activeModal.month + delta;
-    let nextYear = state.activeModal.year;
-    if (nextMonth > 12) {
-      nextMonth = 1;
-      nextYear += 1;
-    } else if (nextMonth < 1) {
-      nextMonth = 12;
-      nextYear -= 1;
-    }
-    state.activeModal.year = nextYear;
-    state.activeModal.month = nextMonth;
+    const next = shiftHijriMonth(state.activeModal.year, state.activeModal.month, delta);
+    state.activeModal.year = next.year;
+    state.activeModal.month = next.month;
     renderMonthlyTimetableBody();
-    announceStatus(`عرض إمساكية ${HIJRI_MONTHS[nextMonth - 1]} ${nextYear} هـ`);
+    announceStatus(`عرض إمساكية ${HIJRI_MONTHS[next.month - 1]} ${next.year} هـ`);
   };
 
   if (prevBtn) prevBtn.onclick = () => shiftMonth(-1);
@@ -543,6 +668,7 @@ function renderMonthlyTimetableBody(options = {}) {
   const prevState = state.activeModal._lastBodyState || "";
 
   if (!hasResolvedLocation()) {
+    cancelMonthlyTimetablePrecompute();
     const isResolving = state.locationStatus === "resolving";
     const nextState = isResolving ? "loading" : "missing";
     const shouldAnnounce = options.announce !== false && prevState !== nextState;
@@ -666,6 +792,15 @@ function renderMonthlyTimetableBody(options = {}) {
     if (!state.activeModal._imsakiyahRo) {
       state.activeModal._scheduleImsakiyahScrollCue?.();
     }
+    scheduleMonthlyTimetablePrecompute({
+      year,
+      month,
+      ramadanYear,
+      coords: state.coords,
+      calcSettings: state.calcSettings,
+      timeZone: tz,
+      todayHijri
+    });
     return;
   }
 
@@ -710,7 +845,7 @@ function renderMonthlyTimetableBody(options = {}) {
       <p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note"${month === 12 ? "" : " hidden"}>${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>
       <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
         <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(wrapAriaLabel)}" id="imsakiyahTableWrap">
-          <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(tableAriaLabel)}">
+          <table class="imsakiyah-table" id="imsakiyahTable" role="table" aria-label="${escapeHtml(tableAriaLabel)}">
             <colgroup>
               <col class="imsakiyah-col-day">
               <col class="imsakiyah-col-greg">
@@ -721,19 +856,19 @@ function renderMonthlyTimetableBody(options = {}) {
               <col class="imsakiyah-col-time">
               <col class="imsakiyah-col-midnight">
             </colgroup>
-            <thead>
-              <tr>
-                <th scope="col">اليوم</th>
-                <th scope="col">الميلادي</th>
-                <th scope="col">الإمساك</th>
-                <th scope="col">الفجر</th>
-                <th scope="col">الشروق</th>
-                <th scope="col">الظهر</th>
-                <th scope="col">المغرب</th>
-                <th scope="col">منتصف الليل</th>
+            <thead role="rowgroup">
+              <tr role="row">
+                <th scope="col" role="columnheader">اليوم</th>
+                <th scope="col" role="columnheader">الميلادي</th>
+                <th scope="col" role="columnheader">الإمساك</th>
+                <th scope="col" role="columnheader">الفجر</th>
+                <th scope="col" role="columnheader">الشروق</th>
+                <th scope="col" role="columnheader">الظهر</th>
+                <th scope="col" role="columnheader">المغرب</th>
+                <th scope="col" role="columnheader">منتصف الليل</th>
               </tr>
             </thead>
-            <tbody></tbody>
+            <tbody role="rowgroup"></tbody>
           </table>
         </div>
         <div class="imsakiyah-scroll-hint" id="imsakiyahScrollHint" aria-hidden="true" hidden>مرّر أفقياً لباقي الأوقات</div>
@@ -749,6 +884,15 @@ function renderMonthlyTimetableBody(options = {}) {
   if (options.announce !== false && (prevState === "loading" || prevState === "missing")) {
     announceStatus(`تم تحميل الإمساكية الشهرية لشهر ${tableData.monthName} ${tableData.year} هـ`);
   }
+  scheduleMonthlyTimetablePrecompute({
+    year,
+    month,
+    ramadanYear,
+    coords: state.coords,
+    calcSettings: state.calcSettings,
+    timeZone: tz,
+    todayHijri
+  });
 }
 
 function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null } = {}) {
@@ -772,7 +916,7 @@ function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null
 
   const modalRoot = $("#modalRoot");
   if (modalRoot) modalRoot.classList.add("modal-root--timetable");
-  showModal(triggerEl, { sheet: true });
+  showModal(triggerEl, { sheet: true, onClose: cancelMonthlyTimetablePrecompute });
 }
 
 Object.assign(lazyHooks, {
