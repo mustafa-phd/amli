@@ -79,7 +79,7 @@ body[data-page="calendar"] .shell-main{order:0}
 @media (max-width:520px){
   .gs-grid{grid-template-columns:1fr}
 }
-@media (max-width:480px){
+@media (max-width:480px), (min-width:1024px){
   .gs-search-row{flex-wrap:wrap;gap:6px}
   .gs-sbar{flex:1 1 216px}
   .search-cats-dropdown{position:static;flex:0 1 auto;max-width:100%}
