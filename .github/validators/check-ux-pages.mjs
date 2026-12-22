@@ -1778,12 +1778,23 @@ export async function validateHomeDeedSearch(datasets) {
       "#globalSearchLoadMoreBtn handler must NOT scan grid.querySelectorAll('.gs-card')"
     );
 
-    // 4d. Home shelf mounts .anytime-shelf-toolbar synchronously and uses cancellable chunked insertion
+    // 4d. Home shelf mounts .anytime-shelf-toolbar synchronously, commits typical <=48/60 lists in one pass via DocumentFragment, and preserves cancellable chunked insertion for oversized lists
+    const mobileBatchMatch = timesJs.match(/const SHELF_MOBILE_INITIAL_BATCH_SIZE\s*=\s*(\d+);/);
+    const desktopBatchMatch = timesJs.match(/const SHELF_DESKTOP_INITIAL_BATCH_SIZE\s*=\s*(\d+);/);
+    const chunkSizeMatch = timesJs.match(/const SHELF_CHUNK_SIZE\s*=\s*(\d+);/);
+    const mobileBatchSize = mobileBatchMatch ? Number(mobileBatchMatch[1]) : 0;
+    const desktopBatchSize = desktopBatchMatch ? Number(desktopBatchMatch[1]) : 0;
+    const shelfChunkSize = chunkSizeMatch ? Number(chunkSizeMatch[1]) : 0;
+    assert(
+      mobileBatchSize >= 48 && desktopBatchSize >= 60 && shelfChunkSize >= 24,
+      `times.js shelf single-pass batch thresholds must be >=48 mobile / >=60 desktop / >=24 chunk so typical 25-node shelves commit in one pass (got ${mobileBatchSize}/${desktopBatchSize}/${shelfChunkSize})`
+    );
     assert(
       timesJs.includes("SharedShell.createDeedFilterToolbarShell") &&
       timesJs.includes("SharedShell.appendNodesInFrames") &&
-      timesJs.includes("cancelAnytimeShelfBatch("),
-      "times.js must synchronously mount .anytime-shelf-toolbar and use cancellable SharedShell.appendNodesInFrames"
+      timesJs.includes("cancelAnytimeShelfBatch(") &&
+      /refs\.grid\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?refs\.grid\.appendChild\(frag\)/.test(timesJs),
+      "times.js must synchronously mount .anytime-shelf-toolbar, commit single-pass empty-grid shelves via DocumentFragment, and keep cancellable SharedShell.appendNodesInFrames intact"
     );
 
     // 4e. Runtime check: pre-mounted synchronous toolbar hydrates in place without duplicating node & preserves early input

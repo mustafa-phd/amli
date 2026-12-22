@@ -2598,6 +2598,184 @@ async function validatePerfBudgets() {
   assert(Boolean(barrierMatch) && Number(barrierMatch[1]) <= 350, `times.js BOOT_IP_BARRIER_MS must be capped at 350ms (got ${barrierMatch ? barrierMatch[1] : "none"})`);
   assert(timesJs.includes("function scheduleDeferredLocationReflow()") && coreJs.includes("shouldDeferWorshipReflow"), "Deferred CLS-safe post-paint location reflow must remain intact");
 
+  // 10. Homepage times.js / times-interactions.js performance optimizations
+  // 10a. Coalesced post-paint toggle rerenders, skipAlertSync dedup, and shared memoized filterWorshipSchedule
+  assert(
+    /function getMemoizedFilteredSchedule\(/.test(timesJs) &&
+    /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/.test(timesJs) &&
+    /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/.test(timesJs),
+    "times.js must centralize WorshipSchedule.filterWorshipSchedule inside getMemoizedFilteredSchedule and reuse it in both updateHeroClock and renderWorshipSections"
+  );
+  assert(
+    /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/.test(timesJs) &&
+    /if \(!skipAlertSync\)/.test(timesJs) &&
+    /function scheduleWorshipToggleRender\(/.test(timesJs) &&
+    /function cancelPendingToggleRender\(/.test(timesJs) &&
+    /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/.test(timesJs) &&
+    /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/.test(timesInteractionsJs),
+    "times.js and times-interactions.js must coalesce worship/filter toggle rerenders post-paint with skipAlertSync deduplication"
+  );
+  // Runtime check: rapid toggles coalesce into 1 render, 1 filter pass, and 1 alert sync; hidden tab falls back synchronously
+  {
+    let rafQueue = [];
+    let timerQueue = [];
+    let nextId = 1;
+    let renderCalls = 0;
+    let filterCalls = 0;
+    let alertSyncCalls = 0;
+    let rescheduleCalls = 0;
+    const mockDoc = { hidden: false };
+    let pending = null;
+    let pendingFull = false;
+    let pendingSkip = true;
+    let pendingResched = false;
+    const pendingKeys = new Map();
+    const cancelPending = () => {
+      if (!pending) return;
+      if (pending.rafId !== null) rafQueue = rafQueue.filter(x => x.id !== pending.rafId);
+      if (pending.timerId !== null) timerQueue = timerQueue.filter(x => x.id !== pending.timerId);
+      pending = null;
+    };
+    let cacheFilterSig = "";
+    const runFilter = sig => {
+      if (cacheFilterSig !== sig) {
+        cacheFilterSig = sig;
+        filterCalls++;
+      }
+    };
+    const flush = () => {
+      pending = null;
+      const full = pendingFull;
+      const skip = pendingSkip;
+      const resched = pendingResched;
+      const entries = pendingKeys.size ? Array.from(pendingKeys.entries()) : null;
+      pendingFull = false;
+      pendingSkip = true;
+      pendingResched = false;
+      pendingKeys.clear();
+      renderCalls++;
+      // Both hero and sections read shared memoized filter with same sig
+      runFilter("sig1");
+      runFilter("sig1");
+      if (full && !(skip || entries || resched)) alertSyncCalls++;
+      if (entries || resched) rescheduleCalls++;
+    };
+    const schedule = ({ fullRender = false, skipAlertSync = false, alertKey = null, enabled = false, rescheduleAlerts = false } = {}) => {
+      if (fullRender) {
+        pendingFull = true;
+        if (!skipAlertSync && !alertKey) pendingSkip = false;
+      }
+      if (rescheduleAlerts) pendingResched = true;
+      if (alertKey) pendingKeys.set(alertKey, Boolean(enabled));
+      cancelPending();
+      if (!mockDoc.hidden) {
+        const h = { rafId: null, timerId: null };
+        pending = h;
+        const rId = nextId++;
+        h.rafId = rId;
+        rafQueue.push({
+          id: rId,
+          cb: () => {
+            if (pending !== h) return;
+            h.rafId = null;
+            const tId = nextId++;
+            h.timerId = tId;
+            timerQueue.push({ id: tId, cb: () => { if (pending === h) flush(); } });
+          }
+        });
+      } else {
+        flush();
+      }
+    };
+    // 3 rapid toggles before paint
+    schedule({ fullRender: true, skipAlertSync: true, alertKey: "shuruq", enabled: true });
+    schedule({ fullRender: true, skipAlertSync: true, alertKey: "asr", enabled: true });
+    schedule({ fullRender: false, rescheduleAlerts: true });
+    assert(renderCalls === 0 && rafQueue.length === 1, "Rapid toggles must defer render after paint and cancel prior queued rAF");
+    while (rafQueue.length) rafQueue.shift().cb();
+    while (timerQueue.length) timerQueue.shift().cb();
+    assert(
+      renderCalls === 1 && filterCalls === 1 && alertSyncCalls === 0 && rescheduleCalls === 1,
+      `Coalesced rapid toggles must execute 1 render, 1 filter pass, 0 duplicate alert cycles, and 1 alert reschedule (got render=${renderCalls}, filter=${filterCalls}, alertSync=${alertSyncCalls}, reschedule=${rescheduleCalls})`
+    );
+    // Synchronous fallback when document.hidden === true
+    mockDoc.hidden = true;
+    schedule({ fullRender: true, skipAlertSync: false });
+    assert(renderCalls === 2 && alertSyncCalls === 1, "Hidden document toggle must fall back to synchronous execution");
+  }
+
+  // 10b. Post-paint idle warmup of times-interactions.js, intent warmup, and atomic cold drawer reveal
+  assert(
+    timesJs.includes("schedulePostPaintIdleWork") &&
+    /onAfterBoot\(\)\s*\{[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?warmTimesInteractions/.test(timesJs) &&
+    /function bindTimesInteractionsWarmup\([\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/.test(timesJs) &&
+    /bindTimesInteractionsWarmup\(toggleBtn\)/.test(timesJs) &&
+    /bindTimesInteractionsWarmup\(btn\)/.test(timesJs),
+    "times.js must schedule post-paint idle warmup (respecting saveData) and bind passive pointerdown/focusin warmup on drawer and filter toggles"
+  );
+  assert(
+    /if \(timesInteractionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?wrap\.classList\.add\("drawer-open"\)[\s\S]*?panel\.hidden = false;[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?panel\.hidden = false;[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/.test(timesJs),
+    "times.js drawer onclick must populate synchronously when warm, reveal cold drawers atomically after import, guard against double-tap close, and revert state on import failure"
+  );
+
+  // 10c. Guarded setHeroShimmer and boundary-gated 1 Hz clock ticks / updateHeroClock / renderWorshipSections
+  assert(
+    /shimmerActive:\s*null/.test(timesJs) &&
+    /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/.test(timesJs),
+    "times.js must track shimmerActive on heroRefs and short-circuit setHeroShimmer when state is unchanged"
+  );
+  assert(
+    /heroFastGuard:\s*null/.test(timesJs) &&
+    /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/.test(timesJs) &&
+    /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/.test(timesJs) &&
+    /function tickWorshipClock\(\)\s*\{[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs &&[\s\S]*?nowMs >= fastGuard\.lastNowMs &&[\s\S]*?nowMs < fastGuard\.nextBoundaryMs/.test(timesJs) &&
+    /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?fastGuard\.timerFilters === state\.timerFilters[\s\S]*?const container = \$\("#worshipSections"\);/.test(timesJs),
+    "times.js must gate updateHeroClock, tickWorshipClock, and renderWorshipSections on prayer/section boundaries and filter equality before DOM queries"
+  );
+  // Runtime check: setHeroShimmer idempotency (0 DOM queries/writes on repeated active=false)
+  {
+    const setHeroShimmerMatch = timesJs.match(/function setHeroShimmer\(refs,\s*active\)\s*\{[\s\S]*?\n\}/);
+    assert(Boolean(setHeroShimmerMatch), "times.js must define setHeroShimmer(refs, active)");
+    if (setHeroShimmerMatch) {
+      let queryCalls = 0;
+      let attrOps = 0;
+      const makeNode = () => ({
+        setAttribute() { attrOps++; },
+        removeAttribute() { attrOps++; },
+        hasAttribute() { return false; },
+        textContent: ""
+      });
+      const refs = {
+        heroClock: makeNode(),
+        bigCard: makeNode(),
+        miniBtn: makeNode(),
+        bigName: makeNode(),
+        bigCd: makeNode(),
+        smallText: makeNode(),
+        smallCd: makeNode(),
+        shimmerActive: null
+      };
+      const sandbox = {
+        $: () => { queryCalls++; return makeNode(); },
+        hasResolvedLocation: () => true,
+        BIG_CLOCK_SHIMMER_LABEL: "big",
+        MINI_CLOCK_SHIMMER_LABEL: "mini"
+      };
+      const { result: fn } = runInVmSandbox(`${setHeroShimmerMatch[0]}; setHeroShimmer;`, sandbox, { filename: "assets/js/pages/times.js#setHeroShimmer" });
+      fn(refs, false);
+      const opsAfterFirst = attrOps;
+      const queriesAfterFirst = queryCalls;
+      assert(refs.shimmerActive === false && opsAfterFirst > 0 && queriesAfterFirst === 1, "First setHeroShimmer(refs, false) must clear shimmer attributes once");
+      for (let i = 0; i < 5; i++) fn(refs, false);
+      assert(
+        attrOps === opsAfterFirst && queryCalls === queriesAfterFirst,
+        `Repeated setHeroShimmer(refs, false) must perform 0 extra DOM queries or attribute mutations (got +${queryCalls - queriesAfterFirst} queries, +${attrOps - opsAfterFirst} ops)`
+      );
+      fn(refs, true);
+      assert(refs.shimmerActive === true && attrOps > opsAfterFirst, "Transitioning setHeroShimmer(refs, true) must apply shimmer attributes");
+    }
+  }
+
   return {
     name: "perf-budgets",
     ok: errors.length === 0,

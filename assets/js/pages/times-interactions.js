@@ -657,7 +657,8 @@ export function handleTimerFilterToggle(key, ctx = {}) {
   const {
     getCoreStations,
     updateHeroClock,
-    renderWorshipSections
+    renderWorshipSections,
+    scheduleWorshipToggleRender
   } = ctx;
   const prev = state.timerFilters;
   const isLocked = WorshipSchedule.isTimerFilterLocked(prev, key);
@@ -682,10 +683,18 @@ export function handleTimerFilterToggle(key, ctx = {}) {
   const enabledAlert = enabledKeys.length > 0 && autoEnableAlertsForOptionalOptions(enabledKeys);
   const disabledAlert = disabledKeys.length > 0 && autoDisableAlertsForOptionalOptions(disabledKeys);
   renderTimerFilterBar(ctx);
-  const now = new Date();
-  updateHeroClock(now, getCoreStations());
-  renderWorshipSections(now, state.stations);
-  rescheduleAlertsIfChanged(enabledAlert || disabledAlert || key === "fastObligatory" || key === "fastRecommended", getCoreStations);
+  const shouldReschedule = Boolean(enabledAlert || disabledAlert || key === "fastObligatory" || key === "fastRecommended");
+  if (typeof scheduleWorshipToggleRender === "function") {
+    scheduleWorshipToggleRender({
+      fullRender: false,
+      rescheduleAlerts: shouldReschedule
+    });
+  } else {
+    const now = new Date();
+    updateHeroClock(now, getCoreStations());
+    renderWorshipSections(now, state.stations);
+    rescheduleAlertsIfChanged(shouldReschedule, getCoreStations);
+  }
 }
 
 // ---------------------------------------------------------------------------
