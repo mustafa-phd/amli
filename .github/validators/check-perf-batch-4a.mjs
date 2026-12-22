@@ -583,8 +583,8 @@ export async function validatePerfBatch4a() {
     !indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden') &&
     indexHtml.includes('class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"') &&
     indexHtml.includes('id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled') &&
-    indexHtml.includes('<div class="anytime-shelf-title">أعمال اليوم</div>') &&
-    indexHtml.includes('<div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>') &&
+    indexHtml.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
+    indexHtml.includes('<div class="anytime-shelf-sub">أعمال يومية وأسبوعية وشهرية وسنوية بدون وقت محدد</div>') &&
     indexHtml.includes('id="anytimeShelfCount">…</span>') &&
     indexHtml.includes('<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'),
     "index.html #dailyUntimedWrap must pre-render the visible collapsed .anytime-shelf static shell with data-static-shell='1'"
@@ -599,7 +599,7 @@ export async function validatePerfBatch4a() {
     "core-app.js bootPage must start loadCatalogInBackground() before synchronous pageConfig.onRender()"
   );
   assert(
-    timesJs.includes("showDrawerShell") && timesJs.includes("isLoadingShell") && timesJs.includes("أعمال اليوم"),
+    timesJs.includes("showDrawerShell") && timesJs.includes("isLoadingShell") && timesJs.includes("أعمال ومناسبات اليوم"),
     "times.js must render pass-1 .w-drawer-toggle and collapsed .anytime-shelf shells"
   );
   assert(

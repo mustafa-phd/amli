@@ -221,10 +221,10 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           assert(st && st.parentStationId === expected, `Fix 6 (${label}): ID ${id} expected '${expected}', got ${JSON.stringify(st?.parentStationId)}`);
         }
       };
-      checkParentAt(new Date(sumBase.pt.dhuhr.getTime() + 20 * 60000), [3, 413, 436, 437, 438], "dhuhr", "dhuhr+20m");
-      checkParentAt(new Date(sumBase.pt.asr.getTime() + 20 * 60000), [3, 413, 436, 437, 438], "asr", "asr+20m");
-      checkParentAt(new Date(sumBase.pt.maghrib.getTime() + 20 * 60000), [3, 413, 436, 437, 438], "maghrib", "maghrib+20m");
-      checkParentAt(new Date(sumBase.pt.isha.getTime() + 20 * 60000), [3, 413, 436, 437, 438], "isha", "isha+20m");
+      checkParentAt(new Date(sumBase.pt.dhuhr.getTime() + 20 * 60000), [3, 413, 438], "dhuhr", "dhuhr+20m");
+      checkParentAt(new Date(sumBase.pt.asr.getTime() + 20 * 60000), [3, 413, 438], "asr", "asr+20m");
+      checkParentAt(new Date(sumBase.pt.maghrib.getTime() + 20 * 60000), [3, 413, 438], "maghrib", "maghrib+20m");
+      checkParentAt(new Date(sumBase.pt.isha.getTime() + 20 * 60000), [3, 413, 438], "isha", "isha+20m");
       checkParentAt(new Date(sumBase.pt.asr.getTime() - 2 * 60000), [408, 571, 572], "asr", "asr-2m pre-prayer");
       checkParentAt(new Date(sumBase.pt.isha.getTime() - 2 * 60000), [408, 571, 572], "isha", "isha-2m pre-prayer");
 

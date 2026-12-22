@@ -13,8 +13,8 @@ import {
   worshipCache
 } from "../../assets/js/worship-engine.js";
 
-const POST_PRAYER_IDS = [413, 436, 437, 438, 131, 132, 133];
-const DAILY_POST_PRAYER_IDS = [413, 436, 437, 438];
+const POST_PRAYER_IDS = [413, 438, 131, 132, 133];
+const DAILY_POST_PRAYER_IDS = [413, 438];
 const DAILY_PRE_PRAYER_IDS = [408];
 const BEDTIME_ISHA_IDS = [444, 558, 559, 560, 675, 696];
 const DAYTIME_DUAL_PHASE_IDS = [191, 192, 195, 196, 238];
@@ -628,17 +628,22 @@ export function validateDynamicStationAttachment(datasets) {
     worshipCache.key = "";
     const asrFadilaStations = buildWorshipStations(asrPlus20);
     const asrFadilaById = new Map(asrFadilaStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
-    for (const id of [413, 436, 437, 438]) {
+    for (const id of [413, 438]) {
       const st = asrFadilaById.get(id);
       if (!st || st.parentStationId !== "asr") {
         errors.push(`showAsrFadila=true at Asr+20m ID ${id}: expected parentStationId 'asr', got ${JSON.stringify(st?.parentStationId)}`);
+      }
+    }
+    for (const id of [436, 437]) {
+      if (asrFadilaById.has(id)) {
+        errors.push(`Educational prostration ID ${id} must not be attached to prayer drawers (got ${JSON.stringify(asrFadilaById.get(id)?.parentStationId)})`);
       }
     }
     const ishaPlus20 = new Date(ctx1400.baseTimes.pt.isha.getTime() + 20 * 60000);
     worshipCache.key = "";
     const ishaOptStations = buildWorshipStations(ishaPlus20);
     const ishaOptById = new Map(ishaOptStations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
-    for (const id of [413, 436, 437, 438]) {
+    for (const id of [413, 438]) {
       const st = ishaOptById.get(id);
       if (!st || st.parentStationId !== "isha") {
         errors.push(`showIshaOpt=true at Isha+20m ID ${id}: expected parentStationId 'isha', got ${JSON.stringify(st?.parentStationId)}`);

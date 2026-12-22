@@ -51,7 +51,8 @@
 
 /* Worship Cards with Top-Left Inline Check Toggle */
 .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
-#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}
+#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#worshipSections .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
 .two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}
 .w-card-wrap{position:relative;display:flex;flex-direction:column;align-items:stretch;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));min-width:0;overflow:hidden;transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph),background .2s var(--m-emph)}
 .w-card-wrap.drawer-open{grid-column:1 / -1}
@@ -132,11 +133,12 @@
 
 .sec-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:26px 0 14px}
 .sec-title-row>.sec-title{margin:0}
-.w-card{flex:1;min-width:0;width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:14px;border-radius:0;text-align:start;color:inherit;--sl:var(--c-on-surface)}
+.w-card{flex:1;min-width:0;width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:10px;padding:14px;border-radius:0;text-align:start;color:inherit;text-decoration:none;--sl:var(--c-on-surface)}
 .w-card.active-now{--sl:var(--c-on-primary-container)}
 .w-card-top{display:flex;flex-wrap:wrap;align-items:flex-start;justify-content:space-between;gap:6px 10px}
 #worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:nowrap}
 #worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top > :first-child{flex:1 1 auto;min-width:0}
+.w-card-link-cue{display:inline-flex;align-items:center;gap:4px;font:600 0.6875rem/1.4 var(--f);color:var(--c-primary)}
 .w-name{font:700 0.7813rem/1.52 var(--f);color:inherit;min-width:0;overflow-wrap:break-word}
 .w-card-wrap.is-done .w-name{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent)}
 .w-kind{font:400 0.6563rem/1.524 var(--f);color:var(--c-on-surface-subtle);margin-top:2px}
@@ -191,7 +193,12 @@
   .sticky-clock-name{font-size:0.7188rem;line-height:1.304}
   .sticky-clock-cd{padding:3px 8px;font-size:0.75rem;line-height:1.333}
 }
-@media (max-width:360px){
+@media (max-width:519px){
+  #worshipSections .two-col-grid[data-section-mode]{gap:10px}
+  #worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:wrap}
+}
+@media (max-width:359px){
+  #worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}
   #dailySummaryBar{min-width:0}
   .mini-clock{padding:6px 8px;gap:6px;min-height:44px}
   .mini-clock .mc-l{white-space:normal;overflow:visible}

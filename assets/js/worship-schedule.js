@@ -1163,7 +1163,8 @@ function toggleTimerFilterState(current, key) {
 }
 
 const DAILY_UNTIMED_SECTIONS = Object.freeze([
-  Object.freeze({ key: "occasions", label: "مناسبات اليوم" }),
+  Object.freeze({ key: "annual", label: "أعمال اليوم السنوية" }),
+  Object.freeze({ key: "monthly", label: "أعمال اليوم الشهرية" }),
   Object.freeze({ key: "weekday", label: "أعمال اليوم الأسبوعية" }),
   Object.freeze({ key: "daily_general", label: "أدعية وأذكار كل يوم" }),
   Object.freeze({ key: "purpose_specific", label: "أدعية لحاجات وأغراض محددة" }),
@@ -1175,9 +1176,12 @@ const PURPOSE_SPECIFIC_SECTION_IDS = new Set([424, 431, 432, 542]);
 
 function getDailyUntimedSection(deed) {
   if (!deed || typeof deed !== "object") return "daily_general";
-  if (deed.isOccasion === true) return "occasions";
-  if (deed.isWeekly === true) return "weekday";
   const raw = deed.rawItem && typeof deed.rawItem === "object" ? deed.rawItem : deed;
+  const ew = raw.execution_window && typeof raw.execution_window === "object" ? raw.execution_window : null;
+  const recurrence = ew && typeof ew.recurrence === "string" ? ew.recurrence : "";
+  if (recurrence === "monthly" || deed.isMonthly === true || raw.temporal === "شهري / أيام الشهر") return "monthly";
+  if (recurrence === "annual" || deed.isOccasion === true) return "annual";
+  if (deed.isWeekly === true || recurrence === "weekly" || raw.temporal === "أسبوعي / أيام الأسبوع") return "weekday";
   const numId = parseNumericCatalogId(deed);
   if (BEDTIME_SECTION_IDS.has(numId)) return "bedtime";
   if (PURPOSE_SPECIFIC_SECTION_IDS.has(numId)) return "purpose_specific";

@@ -3929,36 +3929,12 @@
     "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "436": {
-    "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr",
-      "dhuhr",
-      "asr",
-      "maghrib",
-      "isha"
-    ],
-    "trigger_position": "after",
-    "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": 14,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "437": {
-    "recurrence": "daily",
-    "prayer_triggers": [
-      "fajr",
-      "dhuhr",
-      "asr",
-      "maghrib",
-      "isha"
-    ],
-    "trigger_position": "after",
-    "start_anchor": "fajr",
-    "end_anchor": "sunrise",
-    "start_offset_mins": 14,
-    "end_offset_mins": 0,
-    "label_ar": "يومي • عقب صلاة الصبح وعقب كل صلاة مفروضة (سجدة الشكر)"
+    "recurrence": "anytime",
+    "label_ar": "في أي وقت دون تقيد بزمان محدد"
   },
   "438": {
     "recurrence": "daily",
