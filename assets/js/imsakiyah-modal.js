@@ -233,30 +233,7 @@ function buildMonthlyTimetableDayCellParts(row) {
     : (dowShort ? `${row.hijriDay} ${dowShort}` : String(row.hijriDay));
   const isWeeklyOnlyFast = Boolean(row.fasting && row.fasting.type === "recommended" && !row.fasting.occasion);
   const occasionText = hasOccasionBadge ? row.fasting.occasion : "";
-  const daySig = `${isWeeklyOnlyFast ? 1 : 0}|${row.isToday ? 1 : 0}|${occasionText}`;
-  return { hasOccasionBadge, dayLabel, isWeeklyOnlyFast, occasionText, daySig };
-}
-
-function buildMonthlyTimetableDayCellNodes(parts, isToday) {
-  let cueWrap = null;
-  if (parts.isWeeklyOnlyFast) {
-    cueWrap = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" });
-    cueWrap.innerHTML = ic("dark_mode", "s14");
-  }
-  const nodes = [
-    el("div", { class: "imsakiyah-day-main" },
-      el("span", parts.dayLabel),
-      cueWrap,
-      parts.isWeeklyOnlyFast && el("span", { class: "sr-only" }, "يوم صيام"),
-      isToday && el("span", { class: "imsakiyah-today-badge" }, "اليوم")
-    )
-  ];
-  if (parts.hasOccasionBadge) {
-    nodes.push(el("div", { class: "imsakiyah-fast-meta" },
-      el("span", { class: "imsakiyah-fast-badge is-recommended", title: parts.occasionText }, parts.occasionText)
-    ));
-  }
-  return nodes;
+  return { hasOccasionBadge, dayLabel, isWeeklyOnlyFast, occasionText };
 }
 
 function getMonthlyRowCellTexts(row) {
@@ -273,18 +250,64 @@ function getMonthlyRowCellTexts(row) {
 
 function buildMonthlyTimetableRowEl(row) {
   const dayParts = buildMonthlyTimetableDayCellParts(row);
-  const dayCell = el("td", { class: "imsakiyah-day-cell" }, buildMonthlyTimetableDayCellNodes(dayParts, row.isToday));
-  dayCell._daySig = dayParts.daySig;
+  const dayLabelEl = el("span", dayParts.dayLabel);
+  const cueEl = el("span", {
+    class: "imsakiyah-fast-cue",
+    "aria-hidden": "true",
+    hidden: !dayParts.isWeeklyOnlyFast
+  });
+  cueEl.innerHTML = ic("dark_mode", "s14");
+  const srFastEl = el("span", {
+    class: "sr-only",
+    hidden: !dayParts.isWeeklyOnlyFast
+  }, "يوم صيام");
+  const todayBadgeEl = el("span", {
+    class: "imsakiyah-today-badge",
+    hidden: !row.isToday
+  }, "اليوم");
+  const dayMainEl = el("div", { class: "imsakiyah-day-main" },
+    dayLabelEl,
+    cueEl,
+    srFastEl,
+    todayBadgeEl
+  );
+  const fastBadgeEl = el("span", {
+    class: "imsakiyah-fast-badge is-recommended",
+    title: dayParts.occasionText || undefined
+  });
+  if (typeof document !== "undefined" && typeof document.createTextNode === "function") {
+    fastBadgeEl.appendChild(document.createTextNode(dayParts.occasionText));
+  } else {
+    fastBadgeEl.textContent = dayParts.occasionText;
+  }
+  const fastMetaEl = el("div", {
+    class: "imsakiyah-fast-meta",
+    hidden: !dayParts.hasOccasionBadge
+  }, fastBadgeEl);
+  const dayCell = el("td", { class: "imsakiyah-day-cell" }, dayMainEl, fastMetaEl);
   const vals = getMonthlyRowCellTexts(row);
-  return el("tr", {
+  const valueCells = [
+    el("td", vals[0]),
+    ...vals.slice(1).map(v => el("td", { class: "imsakiyah-time-cell" }, v))
+  ];
+  const tr = el("tr", {
     class: [row.isToday && "is-today", row.fasting && `is-fasting-${row.fasting.type}`],
     "aria-current": row.isToday ? "date" : undefined,
     "data-fasting": row.fasting ? row.fasting.type : undefined
   },
     dayCell,
-    el("td", vals[0]),
-    ...vals.slice(1).map(v => el("td", { class: "imsakiyah-time-cell" }, v))
+    ...valueCells
   );
+  tr._imsakiyahSlots = {
+    dayLabelEl,
+    cueEl,
+    srFastEl,
+    todayBadgeEl,
+    fastMetaEl,
+    fastBadgeEl,
+    valueCells
+  };
+  return tr;
 }
 
 function serializeMonthlyRowFallbackHtml(row) {
@@ -318,21 +341,12 @@ function setElementTextInPlace(node, text) {
   if (node.textContent !== text) node.textContent = text;
 }
 
-function readDayCellSigFromDom(dayCell) {
-  if (!dayCell || typeof dayCell.querySelector !== "function") return "";
-  const hasCue = Boolean(dayCell.querySelector(".imsakiyah-fast-cue"));
-  const hasToday = Boolean(dayCell.querySelector(".imsakiyah-today-badge"));
-  const badgeEl = dayCell.querySelector(".imsakiyah-fast-badge");
-  const occasion = badgeEl ? (badgeEl.textContent || "") : "";
-  return `${hasCue ? 1 : 0}|${hasToday ? 1 : 0}|${occasion}`;
-}
-
 function patchMonthlyTimetableRows(existingTbody, rows) {
   const existingRows = existingTbody?.children;
   const canPatchInPlace = Boolean(
     existingRows &&
     existingRows.length > 0 &&
-    existingRows[0]?.children?.length === 8
+    existingRows[0]?._imsakiyahSlots
   );
   if (!canPatchInPlace) {
     appendMonthlyTimetableRows(existingTbody, rows);
@@ -341,8 +355,8 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
 
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i];
-    let tr = existingRows[i];
-    if (!tr) {
+    const tr = existingRows[i];
+    if (!tr || !tr._imsakiyahSlots) {
       existingTbody.appendChild(buildMonthlyTimetableRowEl(row));
       continue;
     }
@@ -362,22 +376,29 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
       tr.removeAttribute("data-fasting");
     }
 
-    const cells = tr.children;
-    const dayCell = cells[0];
+    const slots = tr._imsakiyahSlots;
     const dayParts = buildMonthlyTimetableDayCellParts(row);
-    const prevSig = dayCell._daySig !== undefined ? dayCell._daySig : readDayCellSigFromDom(dayCell);
-    const mainSpan = dayCell.firstElementChild?.firstElementChild;
-    if (prevSig === dayParts.daySig && mainSpan) {
-      setElementTextInPlace(mainSpan, dayParts.dayLabel);
-    } else {
-      dayCell.textContent = "";
-      for (const n of buildMonthlyTimetableDayCellNodes(dayParts, row.isToday)) dayCell.appendChild(n);
+    setElementTextInPlace(slots.dayLabelEl, dayParts.dayLabel);
+
+    const hideWeeklyCue = !dayParts.isWeeklyOnlyFast;
+    if (slots.cueEl.hidden !== hideWeeklyCue) slots.cueEl.hidden = hideWeeklyCue;
+    if (slots.srFastEl.hidden !== hideWeeklyCue) slots.srFastEl.hidden = hideWeeklyCue;
+
+    const hideToday = !row.isToday;
+    if (slots.todayBadgeEl.hidden !== hideToday) slots.todayBadgeEl.hidden = hideToday;
+
+    const hideFastMeta = !dayParts.hasOccasionBadge;
+    if (slots.fastMetaEl.hidden !== hideFastMeta) slots.fastMetaEl.hidden = hideFastMeta;
+    if (dayParts.hasOccasionBadge) {
+      setElementTextInPlace(slots.fastBadgeEl, dayParts.occasionText);
+      if (slots.fastBadgeEl.title !== dayParts.occasionText) slots.fastBadgeEl.title = dayParts.occasionText;
+    } else if (slots.fastBadgeEl.title) {
+      slots.fastBadgeEl.removeAttribute("title");
     }
-    dayCell._daySig = dayParts.daySig;
 
     const vals = getMonthlyRowCellTexts(row);
     for (let c = 0; c < vals.length; c++) {
-      setElementTextInPlace(cells[c + 1], vals[c]);
+      setElementTextInPlace(slots.valueCells[c], vals[c]);
     }
   }
 
@@ -386,15 +407,12 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
   }
 }
 
-function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount) {
-  let html = "";
-  if (obligatoryCount > 0) {
-    html += `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-obligatory" aria-hidden="true"></span><span>أيام رمضان</span></span>`;
-  }
-  if (recommendedCount > 0) {
-    html += `<span class="imsakiyah-legend-item"><span class="imsakiyah-legend-swatch is-recommended" aria-hidden="true"></span><span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span>أيام الصيام</span></span>`;
-  }
-  return html;
+function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText) {
+  return `
+        <span class="imsakiyah-legend-item" id="imsakiyahLegendObligatory"${obligatoryCount > 0 ? "" : " hidden"}><span class="imsakiyah-legend-swatch is-obligatory" aria-hidden="true"></span><span>أيام رمضان</span></span>
+        <span class="imsakiyah-legend-item" id="imsakiyahLegendRecommended"${recommendedCount > 0 ? "" : " hidden"}><span class="imsakiyah-legend-swatch is-recommended" aria-hidden="true"></span><span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span>أيام الصيام</span></span>
+        <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
+      `;
 }
 
 function bindMonthlyTimetableHandlers(dlgBody) {
@@ -438,8 +456,19 @@ function bindMonthlyTimetableHandlers(dlgBody) {
   if (tableWrap && typeof tableWrap.addEventListener === "function") {
     tableWrap.addEventListener("scroll", scheduleImsakiyahScrollCue, { passive: true });
   }
+  let lastRoInlineSize = -1;
+  let lastRoBlockSize = -1;
   if (typeof ResizeObserver === "function" && tableWrap) {
-    const ro = new ResizeObserver(scheduleImsakiyahScrollCue);
+    const ro = new ResizeObserver(entries => {
+      const entry = entries && entries[entries.length - 1];
+      const box = entry && (Array.isArray(entry.borderBoxSize) ? entry.borderBoxSize[0] : entry.borderBoxSize);
+      const nextW = box ? Math.round(box.inlineSize) : (entry?.contentRect ? Math.round(entry.contentRect.width) : -1);
+      const nextH = box ? Math.round(box.blockSize) : (entry?.contentRect ? Math.round(entry.contentRect.height) : -1);
+      if (nextW >= 0 && nextH >= 0 && nextW === lastRoInlineSize && nextH === lastRoBlockSize) return;
+      lastRoInlineSize = nextW;
+      lastRoBlockSize = nextH;
+      scheduleImsakiyahScrollCue();
+    });
     ro.observe(tableWrap);
     state.activeModal._imsakiyahRo = ro;
   } else {
@@ -484,10 +513,35 @@ function bindMonthlyTimetableHandlers(dlgBody) {
 
 function buildMonthlyTimetableMetaHtml(cityName, methodLabel, displayTzLabel) {
   return `
-        <span class="imsakiyah-meta-item">المدينة: <strong>${escapeHtml(cityName)}</strong></span>
-        <span class="imsakiyah-meta-item">طريقة الحساب: <strong>${escapeHtml(methodLabel)}</strong></span>
-        <span class="imsakiyah-meta-item">المنطقة الزمنية: <strong>${escapeHtml(displayTzLabel)}</strong></span>
+        <span class="imsakiyah-meta-item">المدينة: <strong id="imsakiyahMetaCity">${escapeHtml(cityName)}</strong></span>
+        <span class="imsakiyah-meta-item">طريقة الحساب: <strong id="imsakiyahMetaMethod">${escapeHtml(methodLabel)}</strong></span>
+        <span class="imsakiyah-meta-item">المنطقة الزمنية: <strong id="imsakiyahMetaTz">${escapeHtml(displayTzLabel)}</strong></span>
       `;
+}
+
+function getImsakiyahSheetRefs(sheet) {
+  if (sheet._imsakiyahSheetRefs) return sheet._imsakiyahSheetRefs;
+  const metaEl = $("#imsakiyahMeta", sheet);
+  const legendEl = $("#imsakiyahFastLegend", sheet);
+  const ramadanBtnEl = $("#imsakiyahRamadanBtn", sheet);
+  const refs = {
+    metaEl,
+    metaCityEl: metaEl ? $("#imsakiyahMetaCity", metaEl) : null,
+    metaMethodEl: metaEl ? $("#imsakiyahMetaMethod", metaEl) : null,
+    metaTzEl: metaEl ? $("#imsakiyahMetaTz", metaEl) : null,
+    monthLabelEl: $("#imsakiyahMonthLabel", sheet),
+    ramadanBtnEl,
+    ramadanLabelEl: ramadanBtnEl ? $("span", ramadanBtnEl) : null,
+    legendEl,
+    legendObligatoryEl: legendEl ? $("#imsakiyahLegendObligatory", legendEl) : null,
+    legendRecommendedEl: legendEl ? $("#imsakiyahLegendRecommended", legendEl) : null,
+    fastCountEl: legendEl ? $("#imsakiyahFastCount", legendEl) : null,
+    minaNoteEl: $("#imsakiyahMinaNote", sheet),
+    tableWrapEl: $("#imsakiyahTableWrap", sheet),
+    tableEl: $("#imsakiyahTable", sheet)
+  };
+  sheet._imsakiyahSheetRefs = refs;
+  return refs;
 }
 
 function renderMonthlyTimetableBody(options = {}) {
@@ -572,42 +626,60 @@ function renderMonthlyTimetableBody(options = {}) {
     many: "يوم صيام",
     other: "يوم صيام"
   });
-  const legendItemsHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount);
   const monthTitleText = `${tableData.monthName} ${tableData.year} هـ`;
   const wrapAriaLabel = `جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`;
   const tableAriaLabel = `جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`;
-
-  const metaHtml = buildMonthlyTimetableMetaHtml(cityName, methodLabel, displayTzLabel);
   const ramadanBtnText = `إمساكية رمضان ${ramadanYear}\u00A0هـ`;
 
   const existingSheet = $("#imsakiyahSheet", dlgBody);
   const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
   if (existingSheet && existingTbody) {
-    const metaEl = $("#imsakiyahMeta", existingSheet);
-    if (metaEl && metaEl.innerHTML !== metaHtml) metaEl.innerHTML = metaHtml;
-    const monthLabelEl = $("#imsakiyahMonthLabel", existingSheet);
-    if (monthLabelEl && monthLabelEl.textContent !== monthTitleText) monthLabelEl.textContent = monthTitleText;
-    const ramadanBtnEl = $("#imsakiyahRamadanBtn", existingSheet);
-    if (ramadanBtnEl) {
-      ramadanBtnEl.setAttribute("aria-pressed", String(isRamadanView));
-      const ramadanLabelEl = $("span", ramadanBtnEl);
-      if (ramadanLabelEl && ramadanLabelEl.textContent !== ramadanBtnText) ramadanLabelEl.textContent = ramadanBtnText;
+    const refs = getImsakiyahSheetRefs(existingSheet);
+    if (refs.metaCityEl && refs.metaMethodEl && refs.metaTzEl) {
+      setElementTextInPlace(refs.metaCityEl, cityName);
+      setElementTextInPlace(refs.metaMethodEl, methodLabel);
+      setElementTextInPlace(refs.metaTzEl, displayTzLabel);
+    } else if (refs.metaEl) {
+      const metaHtml = buildMonthlyTimetableMetaHtml(cityName, methodLabel, displayTzLabel);
+      if (refs.metaEl.innerHTML !== metaHtml) refs.metaEl.innerHTML = metaHtml;
     }
-    const legendEl = $("#imsakiyahFastLegend", existingSheet);
-    if (legendEl) {
-      const nextLegendHtml = `${legendItemsHtml}<span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>`;
-      if (legendEl.innerHTML !== nextLegendHtml) legendEl.innerHTML = nextLegendHtml;
+    setElementTextInPlace(refs.monthLabelEl, monthTitleText);
+    if (refs.ramadanBtnEl) {
+      const nextPressed = String(isRamadanView);
+      if (refs.ramadanBtnEl.getAttribute("aria-pressed") !== nextPressed) {
+        refs.ramadanBtnEl.setAttribute("aria-pressed", nextPressed);
+      }
+      setElementTextInPlace(refs.ramadanLabelEl, ramadanBtnText);
     }
-    const minaNoteEl = $("#imsakiyahMinaNote", existingSheet);
-    if (minaNoteEl) minaNoteEl.hidden = month !== 12;
-    $("#imsakiyahTableWrap", existingSheet)?.setAttribute("aria-label", wrapAriaLabel);
-    $("#imsakiyahTable", existingSheet)?.setAttribute("aria-label", tableAriaLabel);
+    if (refs.legendObligatoryEl && refs.legendRecommendedEl && refs.fastCountEl) {
+      const hideObligatory = obligatoryCount <= 0;
+      const hideRecommended = recommendedCount <= 0;
+      if (refs.legendObligatoryEl.hidden !== hideObligatory) refs.legendObligatoryEl.hidden = hideObligatory;
+      if (refs.legendRecommendedEl.hidden !== hideRecommended) refs.legendRecommendedEl.hidden = hideRecommended;
+      setElementTextInPlace(refs.fastCountEl, fastingSummaryText);
+    } else if (refs.legendEl) {
+      const nextLegendHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText);
+      if (refs.legendEl.innerHTML !== nextLegendHtml) refs.legendEl.innerHTML = nextLegendHtml;
+    }
+    if (refs.minaNoteEl) {
+      const hideMina = month !== 12;
+      if (refs.minaNoteEl.hidden !== hideMina) refs.minaNoteEl.hidden = hideMina;
+    }
+    if (refs.tableWrapEl && refs.tableWrapEl.getAttribute("aria-label") !== wrapAriaLabel) {
+      refs.tableWrapEl.setAttribute("aria-label", wrapAriaLabel);
+    }
+    if (refs.tableEl && refs.tableEl.getAttribute("aria-label") !== tableAriaLabel) {
+      refs.tableEl.setAttribute("aria-label", tableAriaLabel);
+    }
     patchMonthlyTimetableRows(existingTbody, tableData.rows);
     if (!state.activeModal._imsakiyahRo) {
       state.activeModal._scheduleImsakiyahScrollCue?.();
     }
     return;
   }
+
+  const metaHtml = buildMonthlyTimetableMetaHtml(cityName, methodLabel, displayTzLabel);
+  const legendItemsHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText);
 
   if (state.activeModal._imsakiyahRo) {
     try { state.activeModal._imsakiyahRo.disconnect(); } catch {}
@@ -643,10 +715,7 @@ function renderMonthlyTimetableBody(options = {}) {
           <span>طباعة الإمساكية</span>
         </button>
       </div>
-      <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">
-        ${legendItemsHtml}
-        <span class="imsakiyah-legend-count" id="imsakiyahFastCount">${escapeHtml(fastingSummaryText)}</span>
-      </div>
+      <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">${legendItemsHtml}</div>
       <p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note"${month === 12 ? "" : " hidden"}>${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>
       <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
         <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(wrapAriaLabel)}" id="imsakiyahTableWrap">
