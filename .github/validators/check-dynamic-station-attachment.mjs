@@ -3,7 +3,7 @@ import { withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
-import { state } from "../../assets/js/state.js";
+import { coreHooks, state } from "../../assets/js/state.js";
 import { addHijriDays } from "../../assets/js/core-app.js";
 import {
   getWorshipCacheKey,
@@ -1032,6 +1032,160 @@ export function validateDynamicStationAttachment(datasets) {
           errors.push(`Friday Dua al-Simat (ID 53) at sunset${offsetMins}m (${fc.label}): must not appear under 'nafila_asr'`);
         }
       }
+    }
+
+    // 23. Split worshipCache: flipping showShuruq/showAsrFadila/showIshaOpt reuses dailyBase (0 lookupDayBucketIds calls) with exact parity to cold runs across all 8 toggle combinations
+    const toMsOrNull = d => (d instanceof Date && !Number.isNaN(d.getTime()) ? d.getTime() : null);
+    const snapshotProjection = (stations) => {
+      const groupedEntries = Array.from((worshipCache.groupedMafatih || new Map()).entries())
+        .sort((a, b) => a[0].localeCompare(b[0]))
+        .map(([stId, list]) => [
+          stId,
+          list.map(d => `${d.id}@${toMsOrNull(d.time)}:${toMsOrNull(d.endTime)}`)
+        ]);
+      return JSON.stringify({
+        key: worshipCache.key,
+        validFromMs: worshipCache.validFromMs,
+        nextTransitionMs: worshipCache.nextTransitionMs,
+        coreStations: (worshipCache.coreStations || []).map(st => ({
+          id: st.id,
+          name: st.name,
+          time: toMsOrNull(st.time),
+          endTime: toMsOrNull(st.endTime),
+          fadilaEnd: toMsOrNull(st.fadilaEnd)
+        })),
+        stations: stations.map(st => ({
+          id: st.id,
+          parentStationId: st.parentStationId ?? null,
+          isStandaloneTimed: Boolean(st.isStandaloneTimed),
+          untimed: Boolean(st.untimed),
+          scheduleAnchor: st.scheduleAnchor ?? null,
+          time: toMsOrNull(st.time),
+          endTime: toMsOrNull(st.endTime)
+        })),
+        groupedMafatih: groupedEntries,
+        standaloneTimedDeeds: (worshipCache.standaloneTimedDeeds || []).map(d => `${d.id}@${toMsOrNull(d.time)}:${toMsOrNull(d.endTime)}`),
+        anytimeDeeds: (worshipCache.anytimeDeeds || []).map(d => d.id),
+        alertSpecials: worshipCache.alertSpecials || null
+      });
+    };
+
+    const toggleCombos = [];
+    for (const showShuruq of [false, true]) {
+      for (const showAsrFadila of [false, true]) {
+        for (const showIshaOpt of [false, true]) {
+          toggleCombos.push({ showShuruq, showAsrFadila, showIshaOpt });
+        }
+      }
+    }
+
+    const parityDayBase = PrayerTiming.computePrayerTimes(
+      BAGHDAD_COORDS,
+      new Date("2026-12-18T09:00:00Z"),
+      PrayerTiming.DEFAULT_TIMING_SETTINGS,
+      { timeZone: BAGHDAD_TZ }
+    );
+    const paritySlices = [
+      { label: "shuruq+20m", now: new Date(parityDayBase.pt.sunrise.getTime() + 20 * 60000), hijri: { year: 1448, month: 7, day: 8 } },
+      { label: "asr-10m", now: new Date(parityDayBase.pt.asr.getTime() - 10 * 60000), hijri: { year: 1448, month: 7, day: 8 } },
+      { label: "asr+20m", now: new Date(parityDayBase.pt.asr.getTime() + 20 * 60000), hijri: { year: 1448, month: 7, day: 8 } },
+      { label: "isha+20m", now: new Date(parityDayBase.pt.isha.getTime() + 20 * 60000), hijri: { year: 1448, month: 7, day: 8 } }
+    ];
+
+    const origLookupDayBucketIds = WorshipSchedule.lookupDayBucketIds;
+    try {
+      for (const slice of paritySlices) {
+        state.hijri = { ...slice.hijri };
+        const coldSnapshots = new Map();
+        for (let ci = 0; ci < toggleCombos.length; ci++) {
+          const combo = toggleCombos[ci];
+          state.showShuruq = combo.showShuruq;
+          state.showAsrFadila = combo.showAsrFadila;
+          state.showIshaOpt = combo.showIshaOpt;
+          coreHooks.invalidateWorshipCache();
+          if (worshipCache.dailyBase !== null || worshipCache.dailyBaseKey !== null) {
+            errors.push(`Split cache ${slice.label}: invalidateWorshipCache must clear dailyBase and dailyBaseKey`);
+          }
+          const coldStations = buildWorshipStations(slice.now);
+          coldSnapshots.set(ci, snapshotProjection(coldStations));
+        }
+
+        let lookupCalls = 0;
+        WorshipSchedule.lookupDayBucketIds = function (...args) {
+          lookupCalls++;
+          return origLookupDayBucketIds.apply(this, args);
+        };
+
+        // Cold seed on combo 0
+        state.showShuruq = toggleCombos[0].showShuruq;
+        state.showAsrFadila = toggleCombos[0].showAsrFadila;
+        state.showIshaOpt = toggleCombos[0].showIshaOpt;
+        coreHooks.invalidateWorshipCache();
+        buildWorshipStations(slice.now);
+        const seededDailyBase = worshipCache.dailyBase;
+        const seededDailyBaseKey = worshipCache.dailyBaseKey;
+        if (!seededDailyBase || lookupCalls === 0) {
+          errors.push(`Split cache ${slice.label}: initial cold build should populate dailyBase via lookupDayBucketIds (calls=${lookupCalls})`);
+        }
+
+        // Warm projections across combos 1..7 and back to 0
+        lookupCalls = 0;
+        const warmOrder = [1, 2, 3, 4, 5, 6, 7, 0];
+        for (const ci of warmOrder) {
+          const combo = toggleCombos[ci];
+          state.showShuruq = combo.showShuruq;
+          state.showAsrFadila = combo.showAsrFadila;
+          state.showIshaOpt = combo.showIshaOpt;
+          if (isWorshipCacheValid(slice.now)) {
+            errors.push(`Split cache ${slice.label} combo ${ci}: isWorshipCacheValid must be false after toggle change`);
+          }
+          const revBeforeFlip = worshipCache.revision;
+          const warmStations = buildWorshipStations(slice.now);
+          if (worshipCache.revision !== revBeforeFlip + 1) {
+            errors.push(`Split cache ${slice.label} combo ${ci}: revision must increment on toggle projection (${revBeforeFlip} -> ${worshipCache.revision})`);
+          }
+          if (!isWorshipCacheValid(slice.now)) {
+            errors.push(`Split cache ${slice.label} combo ${ci}: isWorshipCacheValid must be true immediately after toggle projection`);
+          }
+          if (lookupCalls !== 0) {
+            errors.push(`Split cache ${slice.label} combo ${ci}: toggle flip must reuse dailyBase without calling lookupDayBucketIds (got ${lookupCalls} calls)`);
+            lookupCalls = 0;
+          }
+          if (worshipCache.dailyBase !== seededDailyBase || worshipCache.dailyBaseKey !== seededDailyBaseKey) {
+            errors.push(`Split cache ${slice.label} combo ${ci}: dailyBase reference/key must remain reused across display toggle flips`);
+          }
+          const warmSnap = snapshotProjection(warmStations);
+          const coldSnap = coldSnapshots.get(ci);
+          if (warmSnap !== coldSnap) {
+            errors.push(`Split cache ${slice.label} combo ${ci} (${JSON.stringify(combo)}): warm projection diverged from cold buildWorshipStations`);
+          }
+        }
+
+        // Clearing worshipCache.key forces a fresh projection while still reusing dailyBase when base inputs are unchanged
+        const revBeforeKeyClear = worshipCache.revision;
+        worshipCache.key = "";
+        lookupCalls = 0;
+        buildWorshipStations(slice.now);
+        if (worshipCache.revision !== revBeforeKeyClear + 1) {
+          errors.push(`Split cache ${slice.label}: clearing worshipCache.key must force fresh projection and increment revision`);
+        }
+        if (lookupCalls !== 0 || worshipCache.dailyBase !== seededDailyBase) {
+          errors.push(`Split cache ${slice.label}: clearing worshipCache.key without base input changes should still reuse dailyBase`);
+        }
+        // Changing a base input (Hijri date) must invalidate dailyBase even without invalidateWorshipCache()
+        state.hijri = addHijriDays(slice.hijri, 1);
+        buildWorshipStations(slice.now);
+        if (lookupCalls === 0 || worshipCache.dailyBase === seededDailyBase) {
+          errors.push(`Split cache ${slice.label}: changing state.hijri must rebuild dailyBase`);
+        }
+
+        WorshipSchedule.lookupDayBucketIds = origLookupDayBucketIds;
+      }
+    } finally {
+      WorshipSchedule.lookupDayBucketIds = origLookupDayBucketIds;
+      state.showShuruq = false;
+      state.showAsrFadila = false;
+      state.showIshaOpt = false;
     }
 
     }
