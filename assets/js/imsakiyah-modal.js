@@ -139,6 +139,13 @@ function computeMonthlyTimetable({
       dow: civil.dow,
       daysInMonth: daysCount
     });
+    const gregText = formatGregorianShortAr(civil);
+    const imsakText = fmtTime(imsak, timeZone);
+    const fajrText = fmtTime(pt.fajr, timeZone);
+    const sunriseText = fmtTime(pt.sunrise, timeZone);
+    const dhuhrText = fmtTime(pt.dhuhr, timeZone);
+    const maghribText = fmtTime(pt.maghrib, timeZone);
+    const midnightText = fmtTime(sunnah.middleOfTheNight, timeZone);
     rows[i] = {
       hijriDay: d,
       hijriDate: { year: safeYear, month: safeMonth, day: d },
@@ -151,7 +158,15 @@ function computeMonthlyTimetable({
       sunrise: pt.sunrise,
       dhuhr: pt.dhuhr,
       maghrib: pt.maghrib,
-      midnight: sunnah.middleOfTheNight
+      midnight: sunnah.middleOfTheNight,
+      gregText,
+      imsakText,
+      fajrText,
+      sunriseText,
+      dhuhrText,
+      maghribText,
+      midnightText,
+      cellTexts: [gregText, imsakText, fajrText, sunriseText, dhuhrText, maghribText, midnightText]
     };
   }
 
@@ -241,16 +256,37 @@ function buildMonthlyTimetableRowHtml(row) {
   const currentAttr = row.isToday ? ' aria-current="date"' : "";
   const fastingAttr = row.fasting ? ` data-fasting="${row.fasting.type}"` : "";
   const dayParts = buildMonthlyTimetableDayCellParts(row);
+  const gregText = row.gregText ?? formatGregorianShortAr(row.civil);
+  const imsakText = row.imsakText ?? fmtTime(row.imsak);
+  const fajrText = row.fajrText ?? fmtTime(row.fajr);
+  const sunriseText = row.sunriseText ?? fmtTime(row.sunrise);
+  const dhuhrText = row.dhuhrText ?? fmtTime(row.dhuhr);
+  const maghribText = row.maghribText ?? fmtTime(row.maghrib);
+  const midnightText = row.midnightText ?? fmtTime(row.midnight);
   return `<tr${classAttr}${currentAttr}${fastingAttr}>
       <td class="imsakiyah-day-cell">${buildMonthlyTimetableDayCellInnerHtml(dayParts, row.isToday)}</td>
-      <td>${escapeHtml(formatGregorianShortAr(row.civil))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.imsak))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.fajr))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.sunrise))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.dhuhr))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.maghrib))}</td>
-      <td class="imsakiyah-time-cell">${escapeHtml(fmtTime(row.midnight))}</td>
+      <td>${escapeHtml(gregText)}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(imsakText)}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(fajrText)}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(sunriseText)}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(dhuhrText)}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(maghribText)}</td>
+      <td class="imsakiyah-time-cell">${escapeHtml(midnightText)}</td>
     </tr>`;
+}
+
+function setElementTextInPlace(el, text) {
+  if (!el) return;
+  const first = el.firstChild;
+  if (first && first.nodeType === 3 && !first.nextSibling) {
+    if (first.nodeValue !== text) {
+      first.nodeValue = text;
+    }
+    return;
+  }
+  if (el.textContent !== text) {
+    el.textContent = text;
+  }
 }
 
 function readDayCellSigFromDom(dayCell) {
@@ -311,29 +347,24 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
     const prevSig = dayCell._daySig !== undefined ? dayCell._daySig : readDayCellSigFromDom(dayCell);
     const mainSpan = dayCell.firstElementChild?.firstElementChild;
     if (prevSig === dayParts.daySig && mainSpan) {
-      if (mainSpan.textContent !== dayParts.dayLabel) {
-        mainSpan.textContent = dayParts.dayLabel;
-      }
+      setElementTextInPlace(mainSpan, dayParts.dayLabel);
       dayCell._daySig = dayParts.daySig;
     } else {
       dayCell.innerHTML = buildMonthlyTimetableDayCellInnerHtml(dayParts, row.isToday);
       dayCell._daySig = dayParts.daySig;
     }
 
-    const vals = [
-      formatGregorianShortAr(row.civil),
-      fmtTime(row.imsak),
-      fmtTime(row.fajr),
-      fmtTime(row.sunrise),
-      fmtTime(row.dhuhr),
-      fmtTime(row.maghrib),
-      fmtTime(row.midnight)
+    const vals = row.cellTexts || [
+      row.gregText ?? formatGregorianShortAr(row.civil),
+      row.imsakText ?? fmtTime(row.imsak),
+      row.fajrText ?? fmtTime(row.fajr),
+      row.sunriseText ?? fmtTime(row.sunrise),
+      row.dhuhrText ?? fmtTime(row.dhuhr),
+      row.maghribText ?? fmtTime(row.maghrib),
+      row.midnightText ?? fmtTime(row.midnight)
     ];
     for (let c = 0; c < vals.length; c++) {
-      const td = cells[c + 1];
-      if (td && td.textContent !== vals[c]) {
-        td.textContent = vals[c];
-      }
+      setElementTextInPlace(cells[c + 1], vals[c]);
     }
   }
 
@@ -397,8 +428,6 @@ function bindMonthlyTimetableHandlers(dlgBody) {
   if (typeof ResizeObserver === "function" && tableWrap) {
     const ro = new ResizeObserver(scheduleImsakiyahScrollCue);
     ro.observe(tableWrap);
-    const tableEl = $("#imsakiyahTable", dlgBody);
-    if (tableEl) ro.observe(tableEl);
     state.activeModal._imsakiyahRo = ro;
   } else {
     scheduleImsakiyahScrollCue();
@@ -611,6 +640,16 @@ function renderMonthlyTimetableBody(options = {}) {
       <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
         <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(wrapAriaLabel)}" id="imsakiyahTableWrap">
           <table class="imsakiyah-table" id="imsakiyahTable" aria-label="${escapeHtml(tableAriaLabel)}">
+            <colgroup>
+              <col class="imsakiyah-col-day">
+              <col class="imsakiyah-col-greg">
+              <col class="imsakiyah-col-time">
+              <col class="imsakiyah-col-time">
+              <col class="imsakiyah-col-time">
+              <col class="imsakiyah-col-time">
+              <col class="imsakiyah-col-time">
+              <col class="imsakiyah-col-midnight">
+            </colgroup>
             <thead>
               <tr>
                 <th scope="col">اليوم</th>
