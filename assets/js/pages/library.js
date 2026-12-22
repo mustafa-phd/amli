@@ -722,7 +722,7 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
       }
       renderLibraryTab();
       closeModal({
-        fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryAddDeedsBtn")
+        fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")
       });
       notifyLibraryStatus(
         isRename
@@ -980,7 +980,6 @@ function renderLibraryTab(options = {}) {
   }
   const allValidIds = countIdsForDisplay(allUniqueIds);
   const activeIds = selectedCol ? (Array.isArray(selectedCol.items) ? selectedCol.items : []) : allUniqueIds;
-  const hasVisibleItems = countIdsForDisplay(activeIds).length > 0;
 
   if (quickAddBtn) {
     const targetName = pickerTargetCol ? pickerTargetCol.name : "المفضلة";
@@ -1049,15 +1048,12 @@ function renderLibraryTab(options = {}) {
       colManage.innerHTML = `
         <span class="lib-col-manage-name">${escapeHtml(selectedCol.name)}</span>
         <div class="lib-col-manage-actions">
-          <button type="button" class="btn lib-btn-sm sl" id="libraryAddDeedsBtn" aria-label="إضافة أعمال إلى مجموعة ${escapeHtml(selectedCol.name)}"${hasVisibleItems ? "" : " hidden"}>${ic("add", "s16")}<span>إضافة أعمال</span></button>
           <button type="button" class="btn tonal lib-btn-sm sl" id="libraryRenameColBtn" aria-label="إعادة تسمية مجموعة ${escapeHtml(selectedCol.name)}">${ic("edit", "s16")}<span>إعادة تسمية</span></button>
           <button type="button" class="btn lib-btn-sm btn-danger sl" id="libraryDeleteColBtn" aria-label="حذف مجموعة ${escapeHtml(selectedCol.name)}">${ic("delete", "s16")}<span>حذف</span></button>
         </div>
       `;
-      const addDeedsBtn = $("#libraryAddDeedsBtn");
       const renameBtn = $("#libraryRenameColBtn");
       const deleteBtn = $("#libraryDeleteColBtn");
-      if (addDeedsBtn) addDeedsBtn.onclick = () => openCollectionDeedPickerModal(selectedCol, addDeedsBtn);
       if (renameBtn) renameBtn.onclick = () => openCollectionNameModal({ mode: "rename", col: selectedCol, triggerEl: renameBtn });
       if (deleteBtn) deleteBtn.onclick = () => openDeleteCollectionModal(selectedCol, deleteBtn);
     } else {
