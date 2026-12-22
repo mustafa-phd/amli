@@ -27,7 +27,8 @@ import {
   playAdhanClip,
   computeAutoHijriDate,
   addHijriDays,
-  monthLen
+  monthLen,
+  getNotifPermission
 } from "./core-app.js";
 import { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, buildWorshipStations } from "./worship-engine.js";
 
@@ -559,7 +560,7 @@ function notifyServiceWorkerAlertFired(tagOrTags, dayKey, validDayKeys = null) {
 
 function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlertStations = null) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
-  if (typeof window === "undefined" || !("Notification" in window) || Notification.permission !== "granted") return null;
+  if (getNotifPermission(force) !== "granted") return null;
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
   const prefs = getEffectiveAlertPrefs();
@@ -630,10 +631,12 @@ const MAX_STATION_TIMEOUT_MS = 2147483647;
 let nextStationAlertTimer = null;
 let nextStationAlertTargetMs = null;
 let nextStationScheduleMemo = null;
+let foregroundCycleGuard = null;
 let firedAlertsHydratedDayKey = null;
 
 function clearNextStationScheduleMemo() {
   nextStationScheduleMemo = null;
+  foregroundCycleGuard = null;
 }
 
 function pruneFiredAlertsMap(rawMap, validDayKeys) {
@@ -904,12 +907,117 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
   saveFiredAlerts(state.firedToday, keyPrefix, validDayKeys);
 }
 
+function computeNextCivilMidnightMs(now, nowMs, timezone) {
+  const curKey = TzDate.getCivilDateKey(now, timezone);
+  const tomorrowCivil = TzDate.shiftCivilDate(now, 1, timezone);
+  const tomorrowNoon = TzDate.civilDateToZonedNoon(tomorrowCivil, timezone);
+  if (!TzDate.isValidDateObj(tomorrowNoon)) return nowMs + 60 * 1000;
+  const approxMs = tomorrowNoon.getTime() - 12 * HOUR_MS;
+  for (const offset of [0, -HOUR_MS, HOUR_MS]) {
+    const candidate = approxMs + offset;
+    if (
+      candidate > nowMs &&
+      TzDate.getCivilDateKey(new Date(candidate - 1), timezone) === curKey &&
+      TzDate.getCivilDateKey(new Date(candidate), timezone) !== curKey
+    ) {
+      return candidate;
+    }
+  }
+  return nowMs + 60 * 1000;
+}
+
+function computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone) {
+  let nextBoundaryMs = computeNextCivilMidnightMs(now, nowMs, timezone);
+  if (nextStationScheduleMemo && Number.isFinite(nextStationScheduleMemo.validUntilMs) && nextStationScheduleMemo.validUntilMs > nowMs) {
+    nextBoundaryMs = Math.min(nextBoundaryMs, nextStationScheduleMemo.validUntilMs);
+  }
+  const basePt = getBaseTimes(now, undefined, timezone)?.pt || null;
+  for (const d of [basePt?.fajr, basePt?.sunset, basePt?.maghrib]) {
+    if (TzDate.isValidDateObj(d)) {
+      const ms = d.getTime();
+      if (ms > nowMs && ms < nextBoundaryMs) nextBoundaryMs = ms;
+    }
+  }
+  if (Array.isArray(alertStations)) {
+    for (let i = 0; i < alertStations.length; i++) {
+      const st = alertStations[i];
+      if (!st || !TzDate.isValidDateObj(st.time)) continue;
+      const t = st.time.getTime();
+      if (t > nowMs) {
+        if (t < nextBoundaryMs) nextBoundaryMs = t;
+      } else {
+        const catchupEnd = t + ALERT_CATCHUP_MS + 1;
+        if (catchupEnd > nowMs && catchupEnd < nextBoundaryMs) nextBoundaryMs = catchupEnd;
+      }
+    }
+  }
+  return nextBoundaryMs;
+}
+
 function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
+  const nowMs = TzDate.isValidDateObj(now) ? now.getTime() : NaN;
+  const guard = foregroundCycleGuard;
+  if (guard && Number.isFinite(nowMs)) {
+    if (nowMs < guard.lastNowMs) {
+      foregroundCycleGuard = null;
+    } else if (
+      nowMs < guard.nextBoundaryMs &&
+      guard.coreStationsRef === coreStations &&
+      guard.worshipKey === worshipCache.key &&
+      guard.worshipRevision === worshipCache.revision &&
+      guard.alertPrefsRef === state.alertPrefs &&
+      guard.timerFiltersRef === state.timerFilters &&
+      guard.worshipHistoryRef === state.worshipHistory &&
+      guard.excusedPause === isExcusedPause() &&
+      guard.hijriOffset === getHijriOffset() &&
+      guard.showShuruq === Boolean(state.showShuruq) &&
+      guard.showAsrFadila === Boolean(state.showAsrFadila) &&
+      guard.showIshaOpt === Boolean(state.showIshaOpt) &&
+      guard.coordsRef === state.coords &&
+      guard.calcSettingsRef === state.calcSettings &&
+      guard.firedTodayRef === state.firedToday &&
+      guard.firedDayKey === firedAlertsHydratedDayKey &&
+      guard.timerId === nextStationAlertTimer &&
+      guard.timerTargetMs === nextStationAlertTargetMs &&
+      (!syncSw || getNotifPermission() !== "granted" || (guard.swSynced && lastSwScheduleSig !== null))
+    ) {
+      guard.lastNowMs = nowMs;
+      return guard.alertStations;
+    }
+  }
+
   const alertStations = buildAlertStations(now, coreStations);
   checkStationNotifications(now, coreStations, alertStations);
   scheduleNextStationAlert(now, coreStations, alertStations);
+  let swSynced = false;
   if (syncSw) {
-    syncScheduleToServiceWorker(now, coreStations, false, alertStations);
+    swSynced = syncScheduleToServiceWorker(now, coreStations, false, alertStations) !== null;
+  }
+  if (Number.isFinite(nowMs)) {
+    const timezone = getActiveTimeZone();
+    foregroundCycleGuard = {
+      coreStationsRef: coreStations,
+      worshipKey: worshipCache.key,
+      worshipRevision: worshipCache.revision,
+      alertPrefsRef: state.alertPrefs,
+      timerFiltersRef: state.timerFilters,
+      worshipHistoryRef: state.worshipHistory,
+      excusedPause: isExcusedPause(),
+      hijriOffset: getHijriOffset(),
+      showShuruq: Boolean(state.showShuruq),
+      showAsrFadila: Boolean(state.showAsrFadila),
+      showIshaOpt: Boolean(state.showIshaOpt),
+      coordsRef: state.coords,
+      calcSettingsRef: state.calcSettings,
+      firedTodayRef: state.firedToday,
+      firedDayKey: firedAlertsHydratedDayKey,
+      timerId: nextStationAlertTimer,
+      timerTargetMs: nextStationAlertTargetMs,
+      lastNowMs: nowMs,
+      nextBoundaryMs: computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone),
+      swSynced,
+      alertStations
+    };
   }
   return alertStations;
 }

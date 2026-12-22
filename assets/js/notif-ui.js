@@ -30,7 +30,9 @@ import {
   isAdhanClipCached,
   cacheAdhanClip,
   pruneUnusedAdhanCache,
-  stopAdhanPlayback
+  stopAdhanPlayback,
+  getNotifPermission,
+  setNotifPermissionCache
 } from "./core-app.js";
 
 const BLOCKED_NOTIF_MSG = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
@@ -151,7 +153,7 @@ function applyNotifStatusToTarget(target, info) {
 
 function isNotificationsEnabledForPopover() {
   if (normalizeAlertPrefs(state.alertPrefs).enabled === false) return false;
-  return hasNotificationApi() && Notification.permission === "granted";
+  return hasNotificationApi() && (typeof getNotifPermission === "function" ? getNotifPermission() === "granted" : Notification.permission === "granted");
 }
 
 function syncNotifBtn() {
@@ -177,7 +179,8 @@ function syncNotifBtn() {
 
   const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
   const notifApiAvailable = hasNotificationApi();
-  const isPermissionDenied = notifApiAvailable && Notification.permission === "denied";
+  const notifPerm = notifApiAvailable ? getNotifPermission(true) : "";
+  const isPermissionDenied = notifApiAvailable && notifPerm === "denied";
   let iconName = "notifications";
   let btnAriaLabel = "تفعيل الإشعارات";
   let btnTitle = "تفعيل الإشعارات";
@@ -214,7 +217,7 @@ function syncNotifBtn() {
       ]);
       stepsVisible = true;
     }
-  } else if (Notification.permission === "granted") {
+  } else if (notifPerm === "granted") {
     iconName = "notifications_active";
     btnAriaLabel = "الإشعارات مفعّلة";
     btnTitle = "الإشعارات مفعّلة";
@@ -222,7 +225,7 @@ function syncNotifBtn() {
     badgeClass = "pop-badge ok";
   }
 
-  const isEnabledActive = alertsEnabled && notifApiAvailable && Notification.permission === "granted";
+  const isEnabledActive = alertsEnabled && notifApiAvailable && notifPerm === "granted";
   if (btn) {
     setSvgIcon(icon, iconName);
     btn.setAttribute("aria-label", btnAriaLabel);
@@ -307,14 +310,15 @@ async function handleNotifEnableClick(e) {
     syncNotifBtn();
     return;
   }
-  if (Notification.permission === "granted") {
+  const curPerm = getNotifPermission(true);
+  if (curPerm === "granted") {
     syncNotifBtn();
     syncStationAlertsNow({ checkNow: true });
     toast("تم تفعيل الإشعارات.", "success");
     announceStatus("تم تفعيل الإشعارات");
     return;
   }
-  if (Notification.permission === "denied") {
+  if (curPerm === "denied") {
     syncNotifBtn();
     toast(BLOCKED_NOTIF_MSG, "warn");
     const stepsEl = $("#settingsNotifRecoverySteps") || $("#notifRecoverySteps");
@@ -328,6 +332,7 @@ async function handleNotifEnableClick(e) {
     return;
   }
   const p = await Notification.requestPermission();
+  setNotifPermissionCache(p);
   syncNotifBtn();
   if (p === "granted") {
     toast("تم تفعيل الإشعارات.", "success");
@@ -418,9 +423,10 @@ bindClick("#alertTestNotifBtn", async e => {
     announceStatus("هذا المتصفح لا يدعم إشعارات النظام");
     return;
   }
-  let perm = Notification.permission;
+  let perm = getNotifPermission(true);
   if (perm === "default" && typeof Notification.requestPermission === "function") {
-    try { perm = await Notification.requestPermission(); } catch { perm = Notification.permission; }
+    try { perm = await Notification.requestPermission(); } catch { perm = getNotifPermission(true); }
+    setNotifPermissionCache(perm);
     syncNotifBtn();
   }
   if (perm === "denied") {
@@ -480,7 +486,7 @@ bindClick("#alertSoundPreviewBtn", async e => {
 
 async function handleNotifBtnClick(e) {
   e?.stopPropagation?.();
-  if (hasNotificationApi() && Notification.permission === "denied") {
+  if (hasNotificationApi() && getNotifPermission(true) === "denied") {
     syncNotifBtn();
     const curPage = (typeof document !== "undefined" && document.body?.dataset?.page) || "times";
     if (curPage === "settings" && $("#settingsAlertsCard")) {

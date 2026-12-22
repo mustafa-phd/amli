@@ -186,7 +186,29 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
 }
 
 const HEADER_POPOVERS = [{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }];
-const getNotifPermission = () => (typeof window !== "undefined" && ("Notification" in window) ? Notification.permission : "");
+let _npRef = null, _npVal = "";
+const _getNotifCtor = () => (typeof window !== "undefined" && "Notification" in window ? window.Notification : (typeof Notification !== "undefined" ? Notification : null));
+function getNotifPermission(force = false) {
+  const N = _getNotifCtor();
+  if (!N) { _npRef = null; return (_npVal = ""); }
+  if (force || _npRef !== N) {
+    const isNew = _npRef !== N;
+    _npRef = N; _npVal = N.permission || "";
+    if (isNew && typeof navigator !== "undefined" && typeof navigator.permissions?.query === "function") {
+      navigator.permissions.query({ name: "notifications" }).then(s => {
+        if (!s || _npRef !== N) return;
+        s.onchange = () => {
+          if (_npRef !== N) return;
+          const prev = _npVal;
+          _npVal = (s.state === "prompt" ? "default" : s.state) || N.permission || "";
+          if (_npVal !== prev) { syncNotifBtn(); if (_npVal === "granted") triggerBackgroundAlertSync({ force: true }); }
+        };
+      }).catch(() => {});
+    }
+  }
+  return _npVal;
+}
+function setNotifPermissionCache(perm) { const N = _getNotifCtor(); _npRef = N; return (_npVal = N ? (perm || N.permission || "") : ""); }
 const canExpandNotifPopover = () => {
   const perm = getNotifPermission();
   return perm === "denied" || (normalizeAlertPrefs(state.alertPrefs).enabled !== false && perm === "granted");
@@ -1139,21 +1161,13 @@ function getClockFormatter(timeZone, withSeconds = false) {
 }
 function formatClockTime(d, tzOverride, withSeconds = false) {
   if (!d || isNaN(d.getTime())) return withSeconds ? "--:--:--" : "--:--";
-  const tz = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
-  return getClockFormatter(tz, withSeconds).format(d);
+  return getClockFormatter(tzOverride !== undefined ? tzOverride : getActiveTimeZone(), withSeconds).format(d);
 }
-function fmtTime(d, tzOverride) {
-  return formatClockTime(d, tzOverride, false);
-}
-function fmtTimeWithSeconds(d, tzOverride) {
-  return formatClockTime(d, tzOverride, true);
-}
+const fmtTime = (d, tz) => formatClockTime(d, tz, false);
+const fmtTimeWithSeconds = (d, tz) => formatClockTime(d, tz, true);
 function fmtCountdown(ms) {
-  const pos = ms > 0 ? ms : ms + DAY_MS;
-  const hh = String(Math.floor(pos / 3600000)).padStart(2, "0");
-  const mm = String(Math.floor((pos % 3600000) / 60000)).padStart(2, "0");
-  const ss = String(Math.floor((pos % 60000) / 1000)).padStart(2, "0");
-  return `${hh}:${mm}:${ss}`;
+  const p = ms > 0 ? ms : ms + DAY_MS;
+  return `${String(Math.floor(p / 3600000)).padStart(2, "0")}:${String(Math.floor((p % 3600000) / 60000)).padStart(2, "0")}:${String(Math.floor((p % 60000) / 1000)).padStart(2, "0")}`;
 }
 
 const CALC_METHOD_LABELS = Object.freeze({
@@ -1176,77 +1190,49 @@ const CALC_METHODS = CALC_METHOD_IDS.map(id => ({ id, ...CALC_METHOD_LABELS[id] 
 
 function readCalcSettings() {
   if (typeof localStorage === "undefined") return cloneDefaultCalcSettings();
-  const parsedUnified = readLocalStorageJson(LOCATION_SETTINGS_KEY, null, { plainObject: true });
-  if (parsedUnified && typeof parsedUnified.method === "string") {
-    return normalizeCalcSettings(parsedUnified);
-  }
-  const parsed = readLocalStorageJson(CALC_SETTINGS_KEY, null);
-  return parsed ? normalizeCalcSettings(parsed) : cloneDefaultCalcSettings();
+  const u = readLocalStorageJson(LOCATION_SETTINGS_KEY, null, { plainObject: true });
+  if (u && typeof u.method === "string") return normalizeCalcSettings(u);
+  const p = readLocalStorageJson(CALC_SETTINGS_KEY, null);
+  return p ? normalizeCalcSettings(p) : cloneDefaultCalcSettings();
 }
-
 function persistCalcSettings(settings) {
-  const normalized = normalizeCalcSettings(settings);
+  const n = normalizeCalcSettings(settings);
   if (typeof localStorage !== "undefined") {
-    writeLocalStorageJson(CALC_SETTINGS_KEY, normalized);
-    const locPatch = state.location && typeof state.location === "object"
-      ? buildLocationPayload(state.location)
-      : {};
-    const unifiedPatch = {
-      ...locPatch,
-      method: normalized.method,
-      customAngles: normalized.customAngles,
-      highLatitudeRule: normalized.highLatitudeRule,
-      madhab: normalized.madhab,
-      adjustments: normalized.adjustments
-    };
-    if (typeof state.onlineGeocodingEnabled === "boolean") {
-      unifiedPatch.onlineGeocodingEnabled = state.onlineGeocodingEnabled;
-    }
-    writeUnifiedLocationSettings(unifiedPatch);
+    writeLocalStorageJson(CALC_SETTINGS_KEY, n);
+    const patch = { ...(state.location && typeof state.location === "object" ? buildLocationPayload(state.location) : {}), method: n.method, customAngles: n.customAngles, highLatitudeRule: n.highLatitudeRule, madhab: n.madhab, adjustments: n.adjustments };
+    if (typeof state.onlineGeocodingEnabled === "boolean") patch.onlineGeocodingEnabled = state.onlineGeocodingEnabled;
+    writeUnifiedLocationSettings(patch);
   }
   notifyBackupDataChanged();
-  return normalized;
+  return n;
 }
-
-function getCalcMethodMeta(methodId) {
-  return CALC_METHODS.find(m => m.id === methodId) || CALC_METHODS[0];
-}
-
+const getCalcMethodMeta = id => CALC_METHODS.find(m => m.id === id) || CALC_METHODS[0];
 const getCalcSettingsKey = serializeCalcSettingsKey;
-
 const _fbPendingPractice = it => Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text");
 const _fbCanonicalShelf = it => it?.main?.trim() || it?.type?.trim() || "الأدعية المأثورة";
 const isPublishablePractice = _chf("isPublishablePractice", it => Boolean(it && it.entry_kind === "practice" && it.content_status === "complete" && it.schedule_mode !== "excluded" && it.canonical_id == null));
 function resolveCanonicalItem(itemOrId) {
   if (itemOrId == null) return null;
-  let current = typeof itemOrId === "object" ? itemOrId : (state.dataById instanceof Map ? state.dataById.get(Number(itemOrId)) : null);
-  if (!current) return typeof itemOrId === "object" ? itemOrId : null;
-  const visited = new Set();
-  while (current && current.canonical_id != null) {
-    const cid = Number(current.canonical_id);
-    if (!Number.isInteger(cid) || visited.has(cid)) break;
-    visited.add(cid);
-    const target = state.dataById instanceof Map ? state.dataById.get(cid) : (Array.isArray(state.data) ? state.data.find(x => x && Number(x.id) === cid) : null);
-    if (!target) break;
-    current = target;
+  let cur = typeof itemOrId === "object" ? itemOrId : (state.dataById instanceof Map ? state.dataById.get(Number(itemOrId)) : null);
+  if (!cur) return typeof itemOrId === "object" ? itemOrId : null;
+  const seen = new Set();
+  while (cur && cur.canonical_id != null) {
+    const cid = Number(cur.canonical_id);
+    if (!Number.isInteger(cid) || seen.has(cid)) break;
+    seen.add(cid);
+    const t = state.dataById instanceof Map ? state.dataById.get(cid) : (Array.isArray(state.data) ? state.data.find(x => x && Number(x.id) === cid) : null);
+    if (!t) break;
+    cur = t;
   }
-  return current;
+  return cur;
 }
 function resolveCanonicalItemId(itemId) {
   if (typeof itemId === "string") {
-    const m = /^m-(\d+)$/.exec(itemId);
-    if (m) {
-      const r = resolveCanonicalItem(Number(m[1]));
-      if (r && Number.isInteger(Number(r.id))) return "m-" + Number(r.id);
-    }
-    return itemId;
+    const m = /^m-(\d+)$/.exec(itemId), r = m ? resolveCanonicalItem(Number(m[1])) : null;
+    return r && Number.isInteger(Number(r.id)) ? "m-" + Number(r.id) : itemId;
   }
-  const num = Number(itemId);
-  if (Number.isInteger(num) && num > 0) {
-    const r = resolveCanonicalItem(num);
-    if (r && Number.isInteger(Number(r.id))) return Number(r.id);
-  }
-  return itemId;
+  const num = Number(itemId), r = Number.isInteger(num) && num > 0 ? resolveCanonicalItem(num) : null;
+  return r && Number.isInteger(Number(r.id)) ? Number(r.id) : itemId;
 }
 const isPendingTextPractice = _chf("isPendingTextPractice", _fbPendingPractice);
 const isStructuralNote = it => Boolean(it && it.entry_kind === "structural_note");
@@ -1305,13 +1291,25 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
 function scheduleIdleWork(fn, timeoutMs = 1500) {
   if (typeof fn !== "function") return null;
   if (typeof requestIdleCallback === "function") {
-    const id = requestIdleCallback(deadline => fn(deadline), { timeout: timeoutMs });
-    return () => {
-      if (typeof cancelIdleCallback === "function") cancelIdleCallback(id);
-    };
+    const id = requestIdleCallback(d => fn(d), { timeout: timeoutMs });
+    return () => { if (typeof cancelIdleCallback === "function") cancelIdleCallback(id); };
   }
-  const timerId = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), 32);
-  return () => clearTimeout(timerId);
+  const tid = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), 32);
+  return () => clearTimeout(tid);
+}
+let _paintReady = false, _paintQ = [];
+function markFirstPaintReady() { if (_paintReady) return; _paintReady = true; for (const f of _paintQ.splice(0)) f(); }
+function schedulePostPaintIdleWork(fn, timeoutMs = 1500) {
+  if (typeof fn !== "function") return null;
+  let off = false, raf = null, stop = null;
+  const go = () => {
+    if (off) return;
+    const run = () => { if (!off) stop = scheduleIdleWork(fn, timeoutMs); };
+    if (typeof requestAnimationFrame === "function") raf = requestAnimationFrame(() => { raf = null; run(); });
+    else run();
+  };
+  _paintReady || !activePageConfig ? go() : _paintQ.push(go);
+  return () => { off = true; if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf); stop?.(); };
 }
 
 const _fbNormArSearch = s => { const t = normAr(s); return t ? t.toLowerCase().replace(/\s+/g, " ").trim() : ""; };
@@ -1322,111 +1320,53 @@ const getItemSearchFields = _chf("getItemSearchFields", () => null);
 const precomputeSearchFields = _ch("precomputeSearchFields");
 
 function debounce(fn, ms) {
-  let timer = null;
-  const debounced = (...args) => {
-    clearTimeout(timer);
-    timer = setTimeout(() => {
-      timer = null;
-      fn(...args);
-    }, ms);
-  };
-  debounced.cancel = () => {
-    clearTimeout(timer);
-    timer = null;
-  };
-  return debounced;
+  let t = null;
+  const d = (...a) => { clearTimeout(t); t = setTimeout(() => { t = null; fn(...a); }, ms); };
+  d.cancel = () => { clearTimeout(t); t = null; };
+  return d;
 }
-
 const itemDetailCache = new Map();
-
 const HTML_ESCAPE_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-function escapeHtml(str) {
-  return String(str ?? "").replace(/[&<>"']/g, ch => HTML_ESCAPE_MAP[ch]);
-}
-
-const PRAYER_STATION_IDS = new Set([
-  "nafila_fajr", "shuruq", "nafila_dhuhr", "nafila_asr",
-  "nafila_maghrib", "ghufayla", "watira", "layl"
-]);
-
+const escapeHtml = str => String(str ?? "").replace(/[&<>"']/g, ch => HTML_ESCAPE_MAP[ch]);
+const PRAYER_STATION_IDS = new Set(["nafila_fajr", "shuruq", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira", "layl"]);
 function shouldIncludeWuduForItem(it) {
   if (!it) return false;
   if (typeof it.requires_wudu === "boolean") return it.requires_wudu;
-  const t = typeof it.type === "string" ? it.type.trim() : "";
-  return t === "صلوات ركعتية";
+  return (typeof it.type === "string" ? it.type.trim() : "") === "صلوات ركعتية";
 }
-
-function shouldIncludeWuduForStation(st) {
-  if (!st) return false;
-  if (st.rawItem) return shouldIncludeWuduForItem(st.rawItem);
-  return st.category === "prayer" || PRAYER_STATION_IDS.has(st.id);
-}
-
+const shouldIncludeWuduForStation = st => Boolean(st && (st.rawItem ? shouldIncludeWuduForItem(st.rawItem) : (st.category === "prayer" || PRAYER_STATION_IDS.has(st.id))));
 function getAccordionItems(steps, opts = {}) {
-  if (!Array.isArray(steps) || steps.length === 0) return [];
-  const includeWudu = opts.includeWudu !== false;
-  const mapped = steps.map((st, idx) => ({
-    title: st.title,
-    icon: idx === 0 ? "accessibility_new" : (idx === steps.length - 1 ? "task_alt" : "menu_book"),
-    body: `<p>${st.text}</p>`
-  }));
-  if (!includeWudu) return mapped;
-  const wuduItem = {
-    title: "الوضوء الكامل خطوة بخطوة",
-    icon: "water_drop",
-    body: `<ol>${WUDU_STEPS.map(s => `<li>${s}</li>`).join("")}</ol>`
-  };
-  if (opts.wuduFirst) {
-    mapped.unshift(wuduItem);
-    return mapped;
-  }
-  const wakingIdx = steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النهوض والاستعداد"));
-  let insertIdx;
-  if (wakingIdx !== -1) {
-    insertIdx = wakingIdx + 1;
-  } else {
-    const niyyahIdx = steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النية"));
-    insertIdx = niyyahIdx !== -1 ? niyyahIdx : Math.min(1, mapped.length);
-  }
-  mapped.splice(insertIdx, 0, wuduItem);
+  if (!Array.isArray(steps) || !steps.length) return [];
+  const mapped = steps.map((st, i) => ({ title: st.title, icon: i === 0 ? "accessibility_new" : (i === steps.length - 1 ? "task_alt" : "menu_book"), body: `<p>${st.text}</p>` }));
+  if (opts.includeWudu === false) return mapped;
+  const wuduItem = { title: "الوضوء الكامل خطوة بخطوة", icon: "water_drop", body: `<ol>${WUDU_STEPS.map(s => `<li>${s}</li>`).join("")}</ol>` };
+  if (opts.wuduFirst) { mapped.unshift(wuduItem); return mapped; }
+  const wIdx = steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النهوض والاستعداد"));
+  const nIdx = wIdx !== -1 ? wIdx + 1 : steps.findIndex(st => typeof st?.title === "string" && st.title.includes("النية"));
+  mapped.splice(wIdx !== -1 ? wIdx + 1 : (nIdx !== -1 ? nIdx : Math.min(1, mapped.length)), 0, wuduItem);
   return mapped;
 }
-
 function getItemAccordionCount(it) {
   if (!it || isStructuralNote(it) || isReferenceNote(it)) return 0;
-  const cached = itemDetailCache.get(it.id);
-  const merged = cached ? { ...it, ...cached } : it;
-  const g = merged.guide || {};
-  let count = 2;
-  if (typeof merged.fadila === "string" && merged.fadila.trim()) count += 1;
-  const wakingText = typeof g.waking === "string" ? g.waking.trim() : "";
-  if (wakingText && wakingText !== "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.") count += 1;
-  const closingText = typeof g.closing === "string" ? g.closing.trim() : "";
-  if (closingText && closingText !== "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.") count += 1;
-  if (merged.after_ziyarah) count += 1;
-  if (shouldIncludeWuduForItem(it)) count += 1;
-  return count;
+  const c = itemDetailCache.get(it.id), m = c ? { ...it, ...c } : it, g = m.guide || {};
+  let n = 2;
+  if (typeof m.fadila === "string" && m.fadila.trim()) n++;
+  const wt = typeof g.waking === "string" ? g.waking.trim() : "";
+  if (wt && wt !== "النهوض بسكينة وطمأنينة، وتنظيف الفم (بالسواك أو المضمضة)، واستحضار الخشوع والتفرغ للعبادة.") n++;
+  const ct = typeof g.closing === "string" ? g.closing.trim() : "";
+  if (ct && ct !== "الختام بالصلاة على محمد وآل محمد، ثم سجدة الشكر أو الدعاء بالقبول وقضاء الحوائج وتعجيل الفرج.") n++;
+  if (m.after_ziyarah) n++;
+  if (shouldIncludeWuduForItem(it)) n++;
+  return n;
 }
-
 const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), a[href], area[href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), summary:not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
-
 let modalTriggerEl = null;
-
-function syncTasbihFabVisibility() {
-  const fab = $("#tasbihFab");
-  if (!fab) return;
-  fab.hidden = false;
-}
-
+function syncTasbihFabVisibility() { const fab = $("#tasbihFab"); if (fab) fab.hidden = false; }
 function setBackgroundInert(isInert) {
-  const bottomNav = $("#bottomNav");
-  const fab = $("#tasbihFab");
-  const stickyBar = $("#stickyClockBar");
-  for (const el of [$("header"), $("main"), bottomNav, $("#readerTasbihFab"), $("#readerScrollTopBtn")]) {
-    if (el) el.inert = isInert;
-  }
-  if (fab && (!bottomNav || !bottomNav.contains(fab))) fab.inert = isInert;
-  if (stickyBar) stickyBar.inert = isInert ? true : !stickyBar.classList.contains("is-visible");
+  const nav = $("#bottomNav"), fab = $("#tasbihFab"), bar = $("#stickyClockBar");
+  for (const el of [$("header"), $("main"), nav, $("#readerTasbihFab"), $("#readerScrollTopBtn")]) if (el) el.inert = isInert;
+  if (fab && (!nav || !nav.contains(fab))) fab.inert = isInert;
+  if (bar) bar.inert = isInert ? true : !bar.classList.contains("is-visible");
   if (typeof document !== "undefined" && document.body) document.body.style.overflow = isInert ? "hidden" : "";
   syncTasbihFabVisibility();
 }
@@ -1562,86 +1502,40 @@ function closeModal(o) {
     focusElementSafely(typeof o.fallbackFocusTarget === "function" ? o.fallbackFocusTarget() : o.fallbackFocusTarget);
   }
 }
-function openConfirmModal(options = {}) {
+function openConfirmModal(o = {}) {
   resetSharedModalState();
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (!dlgTitle || !dlgBody) {
-    if (typeof options.onMissingDialog === "function") options.onMissingDialog();
-    return false;
+  const dt = $("#dlgTitle"), db = $("#dlgBody");
+  if (!dt || !db) { if (typeof o.onMissingDialog === "function") o.onMissingDialog(); return false; }
+  const cId = o.cancelId || "confirmCancelBtn", okId = o.confirmId || "confirmOkBtn";
+  const rem = o.reminderText ? `<p class="${escapeHtml(o.reminderClass || "history-reset-reminder")}">${escapeHtml(o.reminderText)}</p>` : "";
+  dt.textContent = o.title || "";
+  db.innerHTML = `<div class="${escapeHtml(o.bodyClass || "tasbih-submodal-body")}"><p class="${escapeHtml(o.messageClass || "tasbih-reset-confirm-text")}"${o.messageId ? ` id="${escapeHtml(o.messageId)}"` : ""}>${o.messageHtml !== undefined ? o.messageHtml : ""}</p>${rem}<div class="${escapeHtml(o.actionsClass || "tasbih-submodal-actions")}"><button type="button" class="btn outlined sl" id="${escapeHtml(cId)}">${escapeHtml(o.cancelLabel || "إلغاء")}</button><button type="button" class="btn btn-danger sl" id="${escapeHtml(okId)}">${o.confirmHtml !== undefined ? o.confirmHtml : escapeHtml(o.confirmLabel || "تأكيد")}</button></div></div>`;
+  if (o.messageHtml === undefined && o.messageText !== undefined) {
+    const el = o.messageId ? $(`#${o.messageId}`) : db.querySelector("p");
+    if (el) el.textContent = o.messageText;
   }
-  const bodyClass = options.bodyClass || "tasbih-submodal-body";
-  const actionsClass = options.actionsClass || "tasbih-submodal-actions";
-  const messageClass = options.messageClass || "tasbih-reset-confirm-text";
-  const messageIdAttr = options.messageId ? ` id="${escapeHtml(options.messageId)}"` : "";
-  const messageBody = options.messageHtml !== undefined ? options.messageHtml : "";
-  const reminderHtml = options.reminderText
-    ? `<p class="${escapeHtml(options.reminderClass || "history-reset-reminder")}">${escapeHtml(options.reminderText)}</p>`
-    : "";
-  const cancelId = options.cancelId || "confirmCancelBtn";
-  const confirmId = options.confirmId || "confirmOkBtn";
-  const confirmContent = options.confirmHtml !== undefined
-    ? options.confirmHtml
-    : escapeHtml(options.confirmLabel || "تأكيد");
-  dlgTitle.textContent = options.title || "";
-  dlgBody.innerHTML = `<div class="${escapeHtml(bodyClass)}"><p class="${escapeHtml(messageClass)}"${messageIdAttr}>${messageBody}</p>${reminderHtml}<div class="${escapeHtml(actionsClass)}"><button type="button" class="btn outlined sl" id="${escapeHtml(cancelId)}">${escapeHtml(options.cancelLabel || "إلغاء")}</button><button type="button" class="btn btn-danger sl" id="${escapeHtml(confirmId)}">${confirmContent}</button></div></div>`;
-  if (options.messageHtml === undefined && options.messageText !== undefined) {
-    const msgEl = options.messageId ? $(`#${options.messageId}`) : dlgBody.querySelector("p");
-    if (msgEl) msgEl.textContent = options.messageText;
-  }
-  const cancelBtn = $(`#${cancelId}`);
-  const confirmBtn = $(`#${confirmId}`);
-  if (cancelBtn) cancelBtn.onclick = () => closeModal();
-  if (confirmBtn && typeof options.onConfirm === "function") confirmBtn.onclick = options.onConfirm;
-  showModal(options.triggerEl || null, options.onClose ? { onClose: options.onClose } : undefined);
-  if (options.focusCancel && cancelBtn && typeof cancelBtn.focus === "function") cancelBtn.focus();
-  if (options.announceText) announceStatus(options.announceText);
+  const cBtn = $(`#${cId}`), okBtn = $(`#${okId}`);
+  if (cBtn) cBtn.onclick = () => closeModal();
+  if (okBtn && typeof o.onConfirm === "function") okBtn.onclick = o.onConfirm;
+  showModal(o.triggerEl || null, o.onClose ? { onClose: o.onClose } : undefined);
+  if (o.focusCancel && typeof cBtn?.focus === "function") cBtn.focus();
+  if (o.announceText) announceStatus(o.announceText);
   return true;
 }
 if ($("#modalRoot")) ensureModalDomReady();
-
-function clampReaderFontSize(val) {
-  const num = Number(val);
-  if (!Number.isFinite(num)) return READER_FONT_DEFAULT;
-  return Math.max(READER_FONT_MIN, Math.min(READER_FONT_MAX, Math.round(num)));
-}
-
-function computeAppFontSizePx(readerSize) {
-  const delta = clampReaderFontSize(readerSize) - READER_FONT_DEFAULT;
-  return Math.max(12, Math.min(16, Math.round((13 + delta * 0.25) * 10) / 10));
-}
-
-function computeUiFontScale(readerSize) {
-  return Math.round((computeAppFontSizePx(readerSize) / 13) * 10000) / 10000;
-}
-
-function pickNearestOption(val, options, fallback) {
-  const num = Number(val);
-  if (!Number.isFinite(num)) return fallback;
-  let best = fallback;
-  let bestDiff = Infinity;
-  for (const opt of options) {
-    const diff = Math.abs(opt - num);
-    if (diff < bestDiff) {
-      bestDiff = diff;
-      best = opt;
-    }
-  }
+const clampReaderFontSize = v => { const n = Number(v); return Number.isFinite(n) ? Math.max(READER_FONT_MIN, Math.min(READER_FONT_MAX, Math.round(n))) : READER_FONT_DEFAULT; };
+const computeAppFontSizePx = s => Math.max(12, Math.min(16, Math.round((13 + (clampReaderFontSize(s) - READER_FONT_DEFAULT) * 0.25) * 10) / 10));
+const computeUiFontScale = s => Math.round((computeAppFontSizePx(s) / 13) * 10000) / 10000;
+function pickNearestOption(v, opts, fb) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return fb;
+  let best = fb, bd = Infinity;
+  for (const o of opts) { const d = Math.abs(o - n); if (d < bd) { bd = d; best = o; } }
   return best;
 }
-
-function normalizeReaderLineHeight(val) {
-  return pickNearestOption(val, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT);
-}
-
-function normalizeReaderAutoScrollSpeed(val) {
-  return pickNearestOption(val, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT);
-}
-
-function isWakeLockSupported() {
-  return typeof navigator !== "undefined" &&
-    Boolean(navigator.wakeLock && typeof navigator.wakeLock.request === "function");
-}
+const normalizeReaderLineHeight = v => pickNearestOption(v, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT);
+const normalizeReaderAutoScrollSpeed = v => pickNearestOption(v, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT);
+const isWakeLockSupported = () => typeof navigator !== "undefined" && Boolean(navigator.wakeLock && typeof navigator.wakeLock.request === "function");
 
 function saveReaderPrefsToStorage() {
   writeLocalStorageJson(READER_PREFS_KEY, {
@@ -1937,6 +1831,7 @@ function reconcileStorageChangesOnVisible(opts = null) {
 
 function bootPage(pageConfig = {}) {
   activePageConfig = pageConfig;
+  _paintReady = false; _paintQ = [];
   const earlyCatalogTask = typeof document !== "undefined" ? loadCatalogInBackground(pageConfig?.catalogNeeds) : null;
   const isBrowserOrigin = Boolean(typeof process === "undefined" && typeof window !== "undefined" && window.location && /^https?:$/.test(window.location.protocol || ""));
   const isUnsetLoc = () => !hasResolvedLocation(state.location, state.coords);
@@ -1974,6 +1869,7 @@ function bootPage(pageConfig = {}) {
     }
     pageConfig?.onBeforeRender?.(bootCtx);
     typeof pageConfig?.onRender === "function" ? pageConfig.onRender() : ensureTabRendered(page);
+    if (page !== "times" && (!pageConfig.catalogNeeds?.index || state.dataLoaded)) markFirstPaintReady();
     syncLocationUI();
     syncTasbihFabVisibility();
     if (!HIJRI_INTL.supported) loadHijriMonthsTable();
@@ -1997,6 +1893,11 @@ function bootPage(pageConfig = {}) {
     if (page !== "aml") scheduleNextSunsetRollover();
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
+        const hadNp = _npRef !== null, prevNp = _npVal;
+        if (getNotifPermission(true) !== prevNp && hadNp) {
+          syncNotifBtn();
+          if (_npVal === "granted") triggerBackgroundAlertSync({ force: true });
+        }
         reconcileStorageChangesOnVisible({ immediate: true });
         if (page !== "aml") {
           syncHijriRollover();
@@ -2041,83 +1942,28 @@ function bootPage(pageConfig = {}) {
 }
 
 const _lazyModulePromises = Object.create(null);
-
 function _loadLazyModule(key, importer) {
-  if (!_lazyModulePromises[key]) {
-    _lazyModulePromises[key] = Promise.resolve().then(importer).catch(err => {
-      delete _lazyModulePromises[key];
-      throw err;
-    });
-  }
+  if (!_lazyModulePromises[key]) _lazyModulePromises[key] = Promise.resolve().then(importer).catch(err => { delete _lazyModulePromises[key]; throw err; });
   return _lazyModulePromises[key];
 }
-
 function _loadLazyOverlayModule(key, importer, extraCss = []) {
   return _loadLazyModule(key, () => Promise.all([importer(), ensureOverlaysCss(), ...extraCss.map(fn => fn())]).then(([mod]) => mod));
 }
-
-function loadLocationHubModule() {
-  return _loadLazyOverlayModule(
-    "location-hub",
-    () => Promise.all([import("./location-hub.js"), import("./prayer-timing.js"), import("./location-ip.js")]).then(([mod]) => mod),
-    [ensureAlertCardCss]
-  );
-}
+function loadLocationHubModule() { return _loadLazyOverlayModule("location-hub", () => Promise.all([import("./location-hub.js"), import("./prayer-timing.js"), import("./location-ip.js")]).then(([mod]) => mod), [ensureAlertCardCss]); }
 function loadLocationIpModule() { return _loadLazyModule("location-ip", () => import("./location-ip.js")); }
 function loadQiblaModule() { return _loadLazyOverlayModule("qibla", () => import("./qibla.js")); }
-function loadReaderModule() {
-  return _loadLazyOverlayModule("reader", () => Promise.all([import("./reader.js"), import("./tasbih-state.js")]).then(([mod]) => mod));
-}
-function loadTasbihModalModule() {
-  return _loadLazyOverlayModule(
-    "tasbih-modal",
-    () => Promise.all([import("./tasbih-modal.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod),
-    [ensureTasbihCss]
-  );
-}
-function loadTrackerTasbihModule() {
-  return _loadLazyOverlayModule(
-    "tracker-tasbih",
-    () => Promise.all([import("./tracker-tasbih.js"), loadWorshipHistoryModule()]).then(([mod]) => mod),
-    [ensureTasbihCss]
-  );
-}
-function loadBackupModule() {
-  return _loadLazyOverlayModule(
-    "backup",
-    () => Promise.all([import("./backup.js"), import("./tasbih-state.js")]).then(([mod]) => mod),
-    [ensureAlertCardCss]
-  );
-}
+function loadReaderModule() { return _loadLazyOverlayModule("reader", () => Promise.all([import("./reader.js"), import("./tasbih-state.js")]).then(([mod]) => mod)); }
+function loadTasbihModalModule() { return _loadLazyOverlayModule("tasbih-modal", () => Promise.all([import("./tasbih-modal.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod), [ensureTasbihCss]); }
+function loadTrackerTasbihModule() { return _loadLazyOverlayModule("tracker-tasbih", () => Promise.all([import("./tracker-tasbih.js"), loadWorshipHistoryModule()]).then(([mod]) => mod), [ensureTasbihCss]); }
+function loadBackupModule() { return _loadLazyOverlayModule("backup", () => Promise.all([import("./backup.js"), import("./tasbih-state.js")]).then(([mod]) => mod), [ensureAlertCardCss]); }
 function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", () => Promise.all([import("./hijri-modal.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)); }
 function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => Promise.all([import("./offline-details.js"), loadCatalogStoreModule()]).then(([mod]) => mod)); }
 function _loadProvenancePopoverCore() { return _loadLazyModule("provenance-popover", () => import("./provenance-popover.js")); }
-function loadProvenancePopoverModule() {
-  ensureVerifyBadgeCss();
-  return Promise.all([_loadProvenancePopoverCore(), loadDeedModalModule()]).then(([m]) => m);
-}
-function loadImsakiyahModule() {
-  return _loadLazyOverlayModule("imsakiyah-modal", () => Promise.all([import("./imsakiyah-modal.js"), import("./prayer-timing.js")]).then(([mod]) => mod));
-}
-function loadAlertSyncModule() {
-  return _loadLazyModule(
-    "alert-sync",
-    () => Promise.all([
-      import("./alert-sync.js"),
-      import("./worship-schedule.js"),
-      import("./worship-engine.js"),
-      import("./prayer-timing.js"),
-      import("./day-buckets.js")
-    ]).then(([mod]) => mod)
-  );
-}
-function loadCrossTabSyncModule() {
-  return _loadLazyModule(
-    "cross-tab-sync",
-    () => Promise.all([import("./cross-tab-sync.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)
-  );
-}
+function loadProvenancePopoverModule() { ensureVerifyBadgeCss(); return Promise.all([_loadProvenancePopoverCore(), loadDeedModalModule()]).then(([m]) => m); }
+function loadImsakiyahModule() { return _loadLazyOverlayModule("imsakiyah-modal", () => Promise.all([import("./imsakiyah-modal.js"), import("./prayer-timing.js")]).then(([mod]) => mod)); }
+function loadAlertSyncModule() { return _loadLazyModule("alert-sync", () => Promise.all([import("./alert-sync.js"), import("./worship-schedule.js"), import("./worship-engine.js"), import("./prayer-timing.js"), import("./day-buckets.js")]).then(([mod]) => mod)); }
+function loadCrossTabSyncModule() { return _loadLazyModule("cross-tab-sync", () => Promise.all([import("./cross-tab-sync.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)); }
 function loadNotifUiModule() {
   const modPromise = _loadLazyModule("notif-ui", () => import("./notif-ui.js"));
   if (!canExpandNotifPopover()) return modPromise;
@@ -2127,13 +1973,11 @@ function loadDeedModalModule() { return _loadLazyModule("deed-modal", () => impo
 function loadCollectionsPrefsModule() { return _loadLazyModule("collections-prefs", () => import("./collections-prefs.js")); }
 function loadSunsetBoundaryModule() { return _loadLazyModule("sunset-boundary", () => import("./sunset-boundary.js")); }
 function loadCatalogStoreModule() { return _loadLazyModule("catalog-store", () => import("./catalog-store.js")); }
-function loadWorshipHistoryModule() {
-  return _loadLazyModule("worship-history", () => import("./worship-history.js"));
-}
+function loadWorshipHistoryModule() { return _loadLazyModule("worship-history", () => import("./worship-history.js")); }
 
 function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
   const sw = typeof navigator !== "undefined" && navigator.serviceWorker;
-  if (!sw || typeof Notification === "undefined" || Notification.permission !== "granted") return null;
+  if (!sw || getNotifPermission(force) !== "granted") return null;
   const ref = now instanceof Date ? now : new Date(now);
   if (getEffectiveAlertPrefs().enabled === false) {
     const tz = getActiveTimeZone(), dayKey = TzDate.getCivilDateKey(ref, tz);
@@ -2291,7 +2135,7 @@ Object.assign(coreHooks, {
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
   applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, openConfirmModal, closeHeaderPopovers,
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
-  getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, fetchItemDetailFromNetwork,
+  getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache, fetchItemDetailFromNetwork,
   isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,
   getAccordionItems, setBackgroundInert, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
   ensureTasbihCss, openTasbihModal, openLocationModal, ensureCitationsLoaded, dismissToast, addHijriDays,
@@ -2323,7 +2167,7 @@ export {
   openHijriAdjustModal, setHijriOffset, computeAutoHijriDate, getIslamicDayContext, getIslamicDayKey,
   getActiveTimeZone, syncHijriRollover, getItemProgress, toggleItemCompleteAll, renderProgressBadgeHtml,
   buildAccessibleButtonLabel, fmtTime, fmtCountdown, normAr, normArSearch,
-  getItemTemporalLabel, getItemSearchFields, scheduleIdleWork,
+  getItemTemporalLabel, getItemSearchFields, scheduleIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache,
   precomputeSearchFields, debounce, escapeHtml,
   isPublishablePractice, isReferenceNote, isPendingTextPractice, resolveCanonicalItem,
   setStepChecked, hasArabicText,
