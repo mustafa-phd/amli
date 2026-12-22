@@ -608,7 +608,7 @@ function scheduleReaderProgressUI() {
     return;
   }
   if (readerProgressRafId !== null) return;
-  readerProgressRafId = requestAnimationFrame(updateReaderProgressUI);
+  readerProgressRafId = requestAnimationFrame(() => updateReaderProgressUI());
 }
 
 function refreshReaderScrollMetrics() {
@@ -1188,7 +1188,8 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const steps = nonActionable ? [] : getItemSteps(merged);
   const rawPrepItems = nonActionable ? [] : getAccordionItems(steps, { includeWudu: true, wuduFirst: true });
   const totalSteps = rawPrepItems.length;
-  const allowComplete = isOpenedFromTimesPage();
+  const isEducationalProstration = SAJDA_SHUKR_EDUCATIONAL_IDS.has(Number(it.id));
+  const allowComplete = isOpenedFromTimesPage() && !isEducationalProstration;
   const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
   const timingHtml = renderTimingSummaryHtml(merged, { nonActionable, progress, allowComplete });
   const arabicText = hasArabicText(merged) ? merged.arabic_text.trim() : "";

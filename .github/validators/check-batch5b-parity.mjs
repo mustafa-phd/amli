@@ -26,6 +26,7 @@ export async function validateBatch5bParity() {
   const offlineDetailsJs = readText("assets/js/offline-details.js");
   const locationHubJs = readText("assets/js/location-hub.js");
   const settingsPageJs = readText("assets/js/pages/settings.js");
+  const timesPageJs = readText("assets/js/pages/times.js");
   const backupJs = readText("assets/js/backup.js");
   const overlaysCss = readText("assets/css/overlays.css");
   const trackerCss = readText("assets/css/tracker.css");
@@ -110,6 +111,29 @@ export async function validateBatch5bParity() {
     readerJs.includes("updateReaderProgressUI") &&
     readerJs.includes("scaleX("),
     "reader.js must implement tashkeel stripping and scaleX progress bar while removing #readerCopyBtn"
+  );
+  const schedProgMatch = readerJs.match(/function scheduleReaderProgressUI\(\)\s*\{[\s\S]*?\n\}/);
+  assert(
+    Boolean(schedProgMatch) &&
+    !/requestAnimationFrame\(\s*updateReaderProgressUI\s*\)/.test(schedProgMatch[0]) &&
+    /requestAnimationFrame\(\s*\(\)\s*=>\s*updateReaderProgressUI\(\)\s*\)/.test(schedProgMatch[0]),
+    "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback so DOMHighResTimeStamp is never passed as knownScrollTop"
+  );
+  const eduLoopMatch = timesPageJs.match(/for\s*\([^)]*EDUCATIONAL_PROSTRATION_CARDS\.length[\s\S]*?desiredEduCards\.push\(wrap\);/);
+  assert(
+    Boolean(eduLoopMatch) &&
+    eduLoopMatch[0].includes("link.href = `/aml?id=${encodeURIComponent(String(def.id))}`;") &&
+    !eduLoopMatch[0].includes("from=times"),
+    "times.js EDUCATIONAL_PROSTRATION_CARDS links must omit from=times so educational prostration guides do not expose completion UI"
+  );
+  const renderItemMatch = readerJs.match(/function renderReaderItemContent\([\s\S]*?const timingHtml = renderTimingSummaryHtml/);
+  assert(
+    Boolean(renderItemMatch) &&
+    renderItemMatch[0].includes("SAJDA_SHUKR_EDUCATIONAL_IDS") &&
+    /allowComplete\s*=.*!/.test(renderItemMatch[0]) &&
+    readerJs.includes("const SAJDA_SHUKR_DUAS_ID = 438;") &&
+    readerJs.includes('id="readerSajdaDuasBtn"'),
+    "reader.js renderReaderItemContent must disable allowComplete for SAJDA_SHUKR_EDUCATIONAL_IDS while keeping #readerSajdaDuasBtn linking to #438"
   );
   assert(
     amlCss.includes(".reader-progress-fill") &&
