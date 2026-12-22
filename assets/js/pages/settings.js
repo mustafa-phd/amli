@@ -33,6 +33,7 @@ import {
   applyReaderPrefs,
   clampReaderFontSize,
   computeUiFontScale,
+  normalizeReaderLineHeight,
   bindModalWarmup,
   openBackupModal,
   openLocationModal,
@@ -48,14 +49,25 @@ import {
   SETTINGS_RETURN_STORAGE_KEY
 } from "../core-app.js";
 import { syncNotifBtn } from "../notif-ui.js";
-import {
+import * as CollectionsPrefs from "../collections-prefs.js";
+
+const {
   syncTypographyControlsUI,
   applyReaderFontSize,
   applyReaderLineHeight,
   applyReaderSepia,
-  applyReaderTashkeel,
-  stepReaderFontSize
-} from "../collections-prefs.js";
+  applyReaderTashkeel
+} = CollectionsPrefs;
+const syncFontSizeControlsUI = size => (
+  typeof CollectionsPrefs.syncFontSizeControlsUI === "function"
+    ? CollectionsPrefs.syncFontSizeControlsUI(size)
+    : syncTypographyControlsUI()
+);
+const syncLineHeightControlsUI = lh => (
+  typeof CollectionsPrefs.syncLineHeightControlsUI === "function"
+    ? CollectionsPrefs.syncLineHeightControlsUI(lh)
+    : syncTypographyControlsUI()
+);
 
 function bindEl(selector, prop, handler) {
   const el = $(selector);
@@ -132,40 +144,46 @@ function handleSettingsAlertsHash() {
   }
 }
 
-let fontRangeRafId = null;
-let fontRangePersistTimerId = null;
-let pendingFontRangeSize = null;
-let fontRangeDirty = false;
-const FONT_RANGE_PERSIST_DEBOUNCE_MS = 250;
+let typoPreviewRafId = null;
+let typoPersistTimerId = null;
+let pendingFontSize = null;
+let pendingLineHeight = null;
+const TYPO_PERSIST_DEBOUNCE_MS = 250;
 
-function applyFontRangePreview(size) {
-  const clamped = clampReaderFontSize(size);
-  const valEl = $("#settingsFontSizeVal");
-  const labelText = `${clamped}px`;
-  if (valEl && valEl.textContent !== labelText) {
-    valEl.textContent = labelText;
-  }
-  const readerPreview = $(".settings-font-preview.arabic-box");
-  if (readerPreview) {
-    const readerPx = `${clamped}px`;
-    if (readerPreview.style.getPropertyValue("--preview-reader-font-size") !== readerPx) {
-      readerPreview.style.setProperty("--preview-reader-font-size", readerPx);
-    }
-  }
-  const uiPreview = $(".settings-ui-preview");
-  if (uiPreview) {
-    const uiScale = String(computeUiFontScale(clamped));
-    if (uiPreview.style.getPropertyValue("--preview-ui-font-scale") !== uiScale) {
-      uiPreview.style.setProperty("--preview-ui-font-scale", uiScale);
-    }
-  }
-  return clamped;
+function hasPendingTypography() {
+  return pendingFontSize !== null || pendingLineHeight !== null;
 }
 
-function clearFontRangePreview() {
+function applyTypographyPreview() {
+  const readerPreview = $(".settings-font-preview.arabic-box");
+  if (pendingFontSize !== null) {
+    if (readerPreview) {
+      const readerPx = `${pendingFontSize}px`;
+      if (readerPreview.style.getPropertyValue("--preview-reader-font-size") !== readerPx) {
+        readerPreview.style.setProperty("--preview-reader-font-size", readerPx);
+      }
+    }
+    const uiPreview = $(".settings-ui-preview");
+    if (uiPreview) {
+      const uiScale = String(computeUiFontScale(pendingFontSize));
+      if (uiPreview.style.getPropertyValue("--preview-ui-font-scale") !== uiScale) {
+        uiPreview.style.setProperty("--preview-ui-font-scale", uiScale);
+      }
+    }
+  }
+  if (pendingLineHeight !== null && readerPreview) {
+    const lhStr = String(pendingLineHeight);
+    if (readerPreview.style.getPropertyValue("--preview-reader-line-height") !== lhStr) {
+      readerPreview.style.setProperty("--preview-reader-line-height", lhStr);
+    }
+  }
+}
+
+function clearTypographyPreview() {
   const readerPreview = $(".settings-font-preview.arabic-box");
   if (readerPreview) {
     readerPreview.style.removeProperty("--preview-reader-font-size");
+    readerPreview.style.removeProperty("--preview-reader-line-height");
   }
   const uiPreview = $(".settings-ui-preview");
   if (uiPreview) {
@@ -173,108 +191,118 @@ function clearFontRangePreview() {
   }
 }
 
-function clearPendingFontRangeTimers() {
-  if (fontRangeRafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(fontRangeRafId);
+function clearPendingTypographyTimers() {
+  if (typoPreviewRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(typoPreviewRafId);
   }
-  fontRangeRafId = null;
-  if (fontRangePersistTimerId !== null) {
-    clearTimeout(fontRangePersistTimerId);
-    fontRangePersistTimerId = null;
+  typoPreviewRafId = null;
+  if (typoPersistTimerId !== null) {
+    clearTimeout(typoPersistTimerId);
+    typoPersistTimerId = null;
   }
 }
 
-function cancelPendingFontRangeWork() {
-  clearPendingFontRangeTimers();
-  pendingFontRangeSize = null;
-  fontRangeDirty = false;
-  clearFontRangePreview();
+function cancelPendingTypographyWork() {
+  clearPendingTypographyTimers();
+  pendingFontSize = null;
+  pendingLineHeight = null;
+  clearTypographyPreview();
 }
 
-function flushFontRangePersist(explicitSize = null) {
-  clearPendingFontRangeTimers();
-  const hadPending = fontRangeDirty || pendingFontRangeSize !== null;
-  const rangeEl = $("#settingsFontRange");
-  const targetSize = explicitSize !== null
-    ? explicitSize
-    : (pendingFontRangeSize !== null
-      ? pendingFontRangeSize
-      : (fontRangeDirty && rangeEl ? Number(rangeEl.value) : null));
-  pendingFontRangeSize = null;
-  fontRangeDirty = false;
-  if (targetSize === null || !Number.isFinite(targetSize)) {
-    clearFontRangePreview();
-    return;
-  }
-  const clamped = clampReaderFontSize(targetSize);
-  const docStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
-  const alreadyCommitted = !hadPending &&
-    state.readerFontSize === clamped &&
-    (!docStyle || docStyle.getPropertyValue("--ui-font-scale") === String(computeUiFontScale(clamped)));
-  if (!alreadyCommitted) {
-    applyReaderFontSize(clamped, true, { lightUI: true });
-  }
-  clearFontRangePreview();
-}
-
-bindEl("#settingsFontDecBtn", "onclick", () => {
-  if (fontRangeDirty || pendingFontRangeSize !== null) {
-    flushFontRangePersist();
-  } else {
-    cancelPendingFontRangeWork();
-  }
-  stepReaderFontSize(-READER_FONT_STEP);
-});
-bindEl("#settingsFontIncBtn", "onclick", () => {
-  if (fontRangeDirty || pendingFontRangeSize !== null) {
-    flushFontRangePersist();
-  } else {
-    cancelPendingFontRangeWork();
-  }
-  stepReaderFontSize(READER_FONT_STEP);
-});
-const settingsFontRangeEl = bindEl("#settingsFontRange", "oninput", e => {
-  const nextSize = Number(e.target.value);
-  if (!Number.isFinite(nextSize)) return;
-  const valEl = $("#settingsFontSizeVal");
-  const labelText = `${nextSize}px`;
-  if (valEl && valEl.textContent !== labelText) {
-    valEl.textContent = labelText;
-  }
-  pendingFontRangeSize = nextSize;
-  fontRangeDirty = true;
+function scheduleTypographyPreviewAndCommit() {
   if (typeof requestAnimationFrame === "function") {
-    if (fontRangeRafId === null) {
-      fontRangeRafId = requestAnimationFrame(() => {
-        fontRangeRafId = null;
-        if (pendingFontRangeSize !== null) {
-          const sz = pendingFontRangeSize;
-          pendingFontRangeSize = null;
-          applyFontRangePreview(sz);
+    if (typoPreviewRafId === null) {
+      typoPreviewRafId = requestAnimationFrame(() => {
+        typoPreviewRafId = null;
+        if (hasPendingTypography()) {
+          applyTypographyPreview();
         }
       });
     }
   } else {
-    pendingFontRangeSize = null;
-    applyFontRangePreview(nextSize);
+    applyTypographyPreview();
   }
-  if (fontRangePersistTimerId !== null) {
-    clearTimeout(fontRangePersistTimerId);
+  if (typoPersistTimerId !== null) {
+    clearTimeout(typoPersistTimerId);
   }
-  fontRangePersistTimerId = setTimeout(() => {
-    fontRangePersistTimerId = null;
-    if (fontRangeDirty) flushFontRangePersist();
-  }, FONT_RANGE_PERSIST_DEBOUNCE_MS);
+  typoPersistTimerId = setTimeout(() => {
+    typoPersistTimerId = null;
+    if (hasPendingTypography()) flushTypographyCommit();
+  }, TYPO_PERSIST_DEBOUNCE_MS);
+}
+
+function previewFontSize(size, { announce = false } = {}) {
+  const clamped = clampReaderFontSize(size);
+  pendingFontSize = clamped;
+  syncFontSizeControlsUI(clamped);
+  if (announce) announceStatus(`حجم الخط ${clamped}`);
+  scheduleTypographyPreviewAndCommit();
+  return clamped;
+}
+
+function previewLineHeight(lh, { announce = false } = {}) {
+  const normalized = normalizeReaderLineHeight(lh);
+  pendingLineHeight = normalized;
+  syncLineHeightControlsUI(normalized);
+  if (announce) announceStatus(`تباعد الأسطر ${normalized}`);
+  scheduleTypographyPreviewAndCommit();
+  return normalized;
+}
+
+function flushTypographyCommit() {
+  clearPendingTypographyTimers();
+  const fontSize = pendingFontSize;
+  const lineHeight = pendingLineHeight;
+  pendingFontSize = null;
+  pendingLineHeight = null;
+  if (fontSize === null && lineHeight === null) {
+    clearTypographyPreview();
+    return;
+  }
+  const docStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
+  const needFontCommit = fontSize !== null && (
+    state.readerFontSize !== fontSize ||
+    (docStyle && docStyle.getPropertyValue("--ui-font-scale") !== String(computeUiFontScale(fontSize)))
+  );
+  const needLineHeightCommit = lineHeight !== null && (
+    state.readerLineHeight !== lineHeight ||
+    (docStyle && docStyle.getPropertyValue("--reader-line-height") !== String(lineHeight))
+  );
+  if (needFontCommit && needLineHeightCommit) {
+    applyReaderPrefs({ fontSize, lineHeight }, true);
+  } else if (needFontCommit) {
+    applyReaderFontSize(fontSize, true, { lightUI: true });
+  } else if (needLineHeightCommit) {
+    applyReaderLineHeight(lineHeight, true, { lightUI: true });
+  }
+  clearTypographyPreview();
+}
+
+function stepSettingsFontSize(delta) {
+  const current = pendingFontSize !== null ? pendingFontSize : Number(state.readerFontSize);
+  const base = Number.isFinite(current) ? current : READER_FONT_DEFAULT;
+  return previewFontSize(base + Number(delta), { announce: true });
+}
+
+bindEl("#settingsFontDecBtn", "onclick", () => stepSettingsFontSize(-READER_FONT_STEP));
+bindEl("#settingsFontIncBtn", "onclick", () => stepSettingsFontSize(READER_FONT_STEP));
+const settingsFontRangeEl = bindEl("#settingsFontRange", "oninput", e => {
+  const nextSize = Number(e.target.value);
+  if (!Number.isFinite(nextSize)) return;
+  previewFontSize(nextSize);
 });
 if (settingsFontRangeEl) {
   settingsFontRangeEl.onchange = e => {
     const nextSize = Number(e.target.value);
-    flushFontRangePersist(Number.isFinite(nextSize) ? nextSize : null);
+    if (Number.isFinite(nextSize)) {
+      pendingFontSize = clampReaderFontSize(nextSize);
+    }
+    flushTypographyCommit();
   };
   if (typeof settingsFontRangeEl.addEventListener === "function") {
     const commitDrag = () => {
-      if (fontRangeDirty || pendingFontRangeSize !== null) {
-        flushFontRangePersist();
+      if (hasPendingTypography()) {
+        flushTypographyCommit();
       }
     };
     settingsFontRangeEl.addEventListener("pointerup", commitDrag, { passive: true });
@@ -283,22 +311,25 @@ if (settingsFontRangeEl) {
 }
 $$("#settingsFontPresets .typo-seg-btn").forEach(btn => {
   btn.onclick = () => {
-    cancelPendingFontRangeWork();
-    const size = applyReaderFontSize(Number(btn.dataset.fontSize), true, { lightUI: true });
-    announceStatus(`حجم الخط ${size}`);
+    const nextSize = Number(btn.dataset.fontSize);
+    if (!Number.isFinite(nextSize)) return;
+    previewFontSize(nextSize, { announce: true });
   };
 });
 $$("#settingsLineHeightGroup .typo-seg-btn").forEach(btn => {
   btn.onclick = () => {
-    const lh = applyReaderLineHeight(Number(btn.dataset.lh), true);
-    announceStatus(`تباعد الأسطر ${lh}`);
+    const nextLh = Number(btn.dataset.lh);
+    if (!Number.isFinite(nextLh)) return;
+    previewLineHeight(nextLh, { announce: true });
   };
 });
 bindEl("#settingsSepiaToggle", "onchange", e => {
+  if (hasPendingTypography()) flushTypographyCommit();
   const on = applyReaderSepia(e.target.checked, true);
   announceStatus(on ? "تم تفعيل خلفية القراءة الدافئة" : "تم إيقاف خلفية القراءة الدافئة");
 });
 bindEl("#settingsTashkeelToggle", "onchange", e => {
+  if (hasPendingTypography()) flushTypographyCommit();
   const on = applyReaderTashkeel(e.target.checked, true);
   announceStatus(on ? "تم تفعيل عرض التشكيل والحركات" : "تم إخفاء التشكيل والحركات");
 });
@@ -346,7 +377,7 @@ bindEl("#qadaAutoAccrualToggle", "onchange", e => {
   );
 });
 bindEl("#settingsResetDisplayBtn", "onclick", () => {
-  cancelPendingFontRangeWork();
+  cancelPendingTypographyWork();
   applyTheme("light");
   applyContrast("normal", true);
   applyReaderPrefs({ fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true }, true);
@@ -536,7 +567,7 @@ async function refreshOfflinePackStatus({ fetchManifest = false } = {}) {
       buckets: [...buckets],
       cachedBuckets: new Set(inspected.cachedBuckets),
       missingDetailBuckets: [...inspected.missingDetailBuckets],
-      missingCitationBuckets: [...inspected.missingCitationBuckets],
+      indexCached: inspected.indexCached === true,
       manifest: state.catalogManifest || null
     };
     state.offlinePack.totalBuckets = buckets.length;
@@ -701,9 +732,15 @@ bindEl("#offlinePackReverifyBtn", "onclick", async () => {
   if (pack.downloading) return;
   pack.cancelled = false;
   pack.error = false;
-  await refreshOfflinePackStatus({ fetchManifest: true });
-  toast("تم التحقق من حزم القراءة دون إنترنت");
-  announceStatus("تم التحقق من حالة حزم القراءة دون إنترنت");
+  try {
+    await refreshOfflinePackStatus({ fetchManifest: true });
+    toast("تم التحقق من حزم القراءة دون إنترنت");
+    announceStatus("تم التحقق من حالة حزم القراءة دون إنترنت");
+  } catch {
+    renderOfflineLibraryCard();
+    toast("تعذر التحقق من حزم القراءة دون إنترنت", "error");
+    announceStatus("تعذر التحقق من حالة حزم القراءة دون إنترنت");
+  }
 });
 function openOfflinePackClearModal(triggerEl = null) {
   const msg = isOfflineNow()
@@ -741,8 +778,15 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
   });
   window.addEventListener("hashchange", handleSettingsAlertsHash);
   window.addEventListener("pagehide", () => {
-    if (fontRangeDirty || pendingFontRangeSize !== null) {
-      flushFontRangePersist();
+    if (hasPendingTypography()) {
+      flushTypographyCommit();
+    }
+  });
+}
+if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && hasPendingTypography()) {
+      flushTypographyCommit();
     }
   });
 }

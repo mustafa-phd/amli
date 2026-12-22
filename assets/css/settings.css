@@ -12,7 +12,7 @@
 .settings-row-label{font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
 .settings-row-sub{font:400 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
 .settings-font-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
-.settings-font-preview.arabic-box{padding:12px 14px;text-align:center;border-radius:14px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--c-outline-variant);font:500 var(--preview-reader-font-size,var(--reader-font-size,17px))/var(--reader-line-height,2.15) var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word}
+.settings-font-preview.arabic-box{padding:12px 14px;text-align:center;border-radius:14px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--c-outline-variant);font:500 var(--preview-reader-font-size,var(--reader-font-size,17px))/var(--preview-reader-line-height,var(--reader-line-height,2.15)) var(--f);color:var(--c-on-surface);white-space:pre-line;word-break:normal;overflow-wrap:break-word}
 .settings-font-preview.arabic-box[data-reader-surface="sepia"]{background:#F6EFE0;color:#2C2217;border-color:#D2C3A7}
 html[data-theme="dark"] .settings-font-preview.arabic-box[data-reader-surface="sepia"]{background:#211B14;color:#EFE4D2;border-color:#4B3F30}
 html[data-contrast="high"] .settings-font-preview.arabic-box[data-reader-surface="sepia"]{color:#000000;border-color:#2E2418;--hc-border-c:#2E2418}
