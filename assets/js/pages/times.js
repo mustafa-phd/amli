@@ -489,7 +489,8 @@ function initStickyClockObserver() {
 }
 
 function getTimerFilterSig(f) {
-  return f ? `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat ? 1 : 0}${f.adhkar ? 1 : 0}` : "1111";
+  if (!f || typeof f !== "object") return "001110";
+  return `${f.nightPrayer ? 1 : 0}${f.nawafil ? 1 : 0}${f.taqibat !== false ? 1 : 0}${f.adhkar !== false ? 1 : 0}${f.fastObligatory !== false ? 1 : 0}${f.fastRecommended ? 1 : 0}`;
 }
 
 function getCoreStations(stations = state.stations) {
@@ -539,7 +540,7 @@ function updateHeroClock(now, stations) {
   }
 
   const filteredHeroStations = state.timerFilters
-    ? WorshipSchedule.filterWorshipSchedule(stations, null, [], state.timerFilters).coreStations
+    ? WorshipSchedule.filterWorshipSchedule(stations, worshipCache.groupedMafatih || null, [], state.timerFilters).coreStations
     : stations;
 
   let nextDeed = null, firstDeed = null;
@@ -1750,7 +1751,7 @@ function renderWorshipSections(now, stations) {
         mainRow.className = "w-card-main";
         const link = document.createElement("a");
         link.className = "w-card sl focus-inset";
-        link.href = `/aml?id=${encodeURIComponent(String(def.id))}&from=times`;
+        link.href = `/aml?id=${encodeURIComponent(String(def.id))}`;
         link.dataset.stationId = def.stationId;
         link.dataset.itemId = `m-${def.id}`;
         link.innerHTML = `

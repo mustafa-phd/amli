@@ -1,4 +1,4 @@
-import { runCli, readJson, createAssert } from "./lib/load-data.mjs";
+import { runCli, readJson, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv, withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mock-env.mjs";
 import { installMockNotification } from "./lib/mock-notifications.mjs";
@@ -884,6 +884,99 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       );
     }
   );
+
+  // 13. Hero station filter passes worshipCache.groupedMafatih (Ramadan sahar visible, eve_deeds excluded, non-Ramadan empty sahar hidden)
+  {
+    const timesSrc = readText("assets/js/pages/times.js");
+    const heroFnMatch = timesSrc.match(/function updateHeroClock\([\s\S]*?\n\}/);
+    assert(
+      Boolean(heroFnMatch) &&
+      heroFnMatch[0].includes("WorshipSchedule.filterWorshipSchedule(stations, worshipCache.groupedMafatih || null, [], state.timerFilters)") &&
+      !heroFnMatch[0].includes("filterWorshipSchedule(stations, null,") &&
+      !heroFnMatch[0].includes("new Map()"),
+      "Fix 13: times.js updateHeroClock must pass worshipCache.groupedMafatih || null (not null or new Map()) to WorshipSchedule.filterWorshipSchedule"
+    );
+
+    const NAJAF_COORDS = { lat: 32.0, lng: 44.336 };
+    const NAJAF_TZ = "Asia/Baghdad";
+    withMockEnv(
+      {
+        state: {
+          coords: { ...NAJAF_COORDS },
+          location: { lat: NAJAF_COORDS.lat, lng: NAJAF_COORDS.lng, cityAr: "النجف الأشرف", countryAr: "العراق", tz: NAJAF_TZ, source: "manual" },
+          cityTimeZone: NAJAF_TZ,
+          calcSettings: { ...DEFAULT_CALC_SETTINGS },
+          hijriOffset: 0,
+          timerFilters: { ...WorshipSchedule.DEFAULT_TIMER_FILTERS },
+          data: full,
+          dataById: byId,
+          dailyItems,
+          hijriDayBuckets: buckets
+        },
+        stateKeys: ["hijri"],
+        cleanup() {
+          invalidateWorshipCache();
+        }
+      },
+      () => {
+        // 19 Ramadan 1447 night in Najaf: sahar has deeds and must remain Hero-eligible; eve_deeds stays heroEligible === false
+        state.hijri = { year: 1447, month: 9, day: 19 };
+        invalidateWorshipCache();
+        const ramNight = new Date("2026-03-08T22:00:00+03:00");
+        buildWorshipStations(ramNight);
+        const ramCore = worshipCache.coreStations || [];
+        const heroRes1 = WorshipSchedule.filterWorshipSchedule(ramCore, worshipCache.groupedMafatih || null, [], state.timerFilters);
+        const heroRes2 = WorshipSchedule.filterWorshipSchedule(ramCore, worshipCache.groupedMafatih || null, [], state.timerFilters);
+        assert(heroRes1 === heroRes2, "Fix 13: repeated Hero filterWorshipSchedule calls with worshipCache.groupedMafatih || null must hit cache");
+        const ramSahar = heroRes1.coreStations.find(s => s.id === "sahar");
+        assert(
+          Boolean(ramSahar) && ramSahar.heroEligible !== false,
+          "Fix 13: Ramadan 19 night Hero filter with worshipCache.groupedMafatih must retain Hero-eligible sahar station"
+        );
+        const ramEve = heroRes1.coreStations.find(s => s.id === "eve_deeds");
+        assert(
+          !ramEve || ramEve.heroEligible === false,
+          "Fix 13: eve_deeds must remain excluded from Hero countdown (heroEligible === false)"
+        );
+
+        // Non-Ramadan night (15 Shawwal 1447): empty sahar must remain hidden
+        state.hijri = { year: 1447, month: 10, day: 15 };
+        invalidateWorshipCache();
+        const shwNight = new Date("2026-04-03T22:00:00+03:00");
+        buildWorshipStations(shwNight);
+        const shwCore = worshipCache.coreStations || [];
+        const shwHero = WorshipSchedule.filterWorshipSchedule(shwCore, worshipCache.groupedMafatih || null, [], state.timerFilters);
+        assert(
+          !shwHero.coreStations.some(s => s.id === "sahar"),
+          "Fix 13: non-Ramadan empty sahar must remain hidden from Hero station list"
+        );
+      }
+    );
+
+    // 14. getTimerFilterSig serializes all 6 flags including fastObligatory and fastRecommended
+    const sigFnMatch = timesSrc.match(/function getTimerFilterSig\s*\([^)]*\)\s*\{[\s\S]*?\n\}/);
+    assert(Boolean(sigFnMatch), "Fix 14: times.js must define getTimerFilterSig");
+    if (sigFnMatch) {
+      const getTimerFilterSigFn = new Function(`${sigFnMatch[0]}; return getTimerFilterSig;`)();
+      const defSig = getTimerFilterSigFn(WorshipSchedule.DEFAULT_TIMER_FILTERS);
+      const nullSig = getTimerFilterSigFn(null);
+      const emptySig = getTimerFilterSigFn({});
+      const recOnSig = getTimerFilterSigFn({ ...WorshipSchedule.DEFAULT_TIMER_FILTERS, fastRecommended: true });
+      const oblOffSig = getTimerFilterSigFn({ ...WorshipSchedule.DEFAULT_TIMER_FILTERS, fastObligatory: false });
+      assert(
+        defSig === "001110" && nullSig === defSig && emptySig === defSig,
+        `Fix 14: getTimerFilterSig must normalize DEFAULT/null/{} to 6-bit '001110' (got def=${defSig}, null=${nullSig}, empty=${emptySig})`
+      );
+      assert(
+        recOnSig !== defSig && recOnSig === "001111",
+        `Fix 14: getTimerFilterSig must change when fastRecommended toggles (got ${recOnSig} vs ${defSig})`
+      );
+      assert(
+        oblOffSig !== defSig && oblOffSig === "001100",
+        `Fix 14: getTimerFilterSig must change when fastObligatory toggles (got ${oblOffSig} vs ${defSig})`
+      );
+    }
+  }
 
   return {
     name: "devotional-timing-accuracy",
