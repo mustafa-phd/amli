@@ -583,7 +583,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     <div class="lib-picker-wrap">
       <div class="sbar lib-picker-search-wrap" role="search" aria-label="البحث في جميع أعمال مفاتيح الجنان">
         <label class="sr-only" for="libPickerSearchInput">ابحث في جميع أعمال مفاتيح الجنان</label>
-        <svg class="ms s18" aria-hidden="true"><use href="#ic-search"/></svg>
+        ${ic("search", "s18")}
         <input type="search" id="libPickerSearchInput" placeholder="ابحث في جميع الأعمال (مثال: دعاء كميل)..." autocomplete="off" dir="rtl" value="${escapeHtml(cleanInitial)}" aria-label="ابحث في جميع أعمال مفاتيح الجنان">
         <button type="button" class="icon-btn sl" id="libPickerSearchClearBtn" aria-label="مسح البحث" title="مسح البحث" ${cleanInitial.trim() ? "" : "hidden"}>${ic("close", "s18")}</button>
       </div>

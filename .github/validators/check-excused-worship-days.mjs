@@ -19,9 +19,9 @@ import {
   EXCUSED_PAUSE_ACTIVE_KEY,
   WORSHIP_HISTORY_KEY,
   isExcusedPauseActiveCached,
-  readExcusedPauseActive
+  readExcusedPauseActive,
+  normalizeQadaLedger
 } from "../../assets/js/state.js";
-import { normalizeQadaLedger } from "../../assets/js/qada-state.js";
 import {
   addHijriDays,
   getHijriDateKey,

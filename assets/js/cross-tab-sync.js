@@ -17,9 +17,9 @@ import {
   loadAlertPrefs,
   normalizeAlertPrefs,
   loadTimerFilters,
-  getFreshCoreStations
+  getFreshCoreStations,
+  normalizeQadaLedger
 } from "./state.js";
-import { normalizeQadaLedger } from "./qada-state.js";
 import { loadTasbihState } from "./tasbih-state.js";
 import {
   SYNCED_STORAGE_KEY_DOMAINS,

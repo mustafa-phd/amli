@@ -13,6 +13,7 @@ import {
   saveAlertPrefs,
   state,
   getFreshCoreStations,
+  ic,
   setSvgIcon,
   announceStatus
 } from "./state.js";
@@ -64,7 +65,7 @@ function ensureNotifOffsetSection() {
         '<option value="10">قبل 10 دقائق</option>' +
         '<option value="15">قبل 15 دقيقة</option>' +
       '</select>' +
-      '<svg class="ms s18 notif-select-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>' +
+      ic("expand_more", "s18 notif-select-chev") +
     '</div>';
   soundSec.parentNode.insertBefore(sec, soundSec);
   return $("#alertPreOffsetSelect");

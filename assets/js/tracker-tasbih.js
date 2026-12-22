@@ -10,7 +10,7 @@ import {
 } from "./sunset-boundary.js";
 import { getFastingDayRuling } from "./worship-history.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus } from "./shared-shell.js";
-import * as QadaStateMod from "./qada-state.js";
+import * as StateMod from "./state.js";
 import {
   $,
   coreHooks,
@@ -32,9 +32,7 @@ import {
   hideAndMoveFocus,
   formatArCount,
   formatGregorianDateAr,
-  isolateLtr
-} from "./state.js";
-import {
+  isolateLtr,
   QADA_CATEGORY_IDS,
   QADA_CATEGORY_SET,
   QADA_RECENT_LOG_MAX,
@@ -48,7 +46,7 @@ import {
   sanitizeQadaLogEntry,
   normalizeQadaLedger,
   getQadaTotalCount
-} from "./qada-state.js";
+} from "./state.js";
 
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
@@ -194,8 +192,8 @@ function resolveDate(now) {
 }
 
 const isValidQadaPace = val => (
-  typeof QadaStateMod.isValidQadaPace === "function"
-    ? QadaStateMod.isValidQadaPace(val)
+  typeof StateMod.isValidQadaPace === "function"
+    ? StateMod.isValidQadaPace(val)
     : Number.isInteger(val) && val >= 1 && val <= 5
 );
 

@@ -23,9 +23,10 @@ export async function validatePerfV244() {
     coreJs.includes("const ensureDeedSharedCss ="),
     "core-app.js must define memoized ensureOverlaysCss, ensureAlertCardCss, ensureVerifyBadgeCss, ensureTasbihCss, and ensureDeedSharedCss"
   );
+  const settingsCss = readText("assets/css/settings.css");
   assert(
-    settingsHtml.includes("assets/css/typography-controls.min.css"),
-    "settings.html must load assets/css/typography-controls.min.css statically"
+    settingsHtml.includes("assets/css/settings.min.css") && settingsCss.includes(".typo-row{"),
+    "settings.html must load assets/css/settings.min.css statically with merged .typo-* controls"
   );
   const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
   assert(

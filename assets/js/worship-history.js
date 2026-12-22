@@ -18,9 +18,9 @@ import {
   safeSetStorageItem,
   safeRemoveStorageItem,
   isSafeObjectKey,
-  toPlainObject
+  toPlainObject,
+  normalizeQadaLedger
 } from "./state.js";
-import { normalizeQadaLedger } from "./qada-state.js";
 
 function getFastingDayRuling(dateKeyOrObj) {
   if (typeof coreHooks.getFastingDayRuling === "function") {

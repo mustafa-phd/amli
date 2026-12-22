@@ -11,6 +11,7 @@ import {
   autoEnableAlertsForOptionalOptions,
   normalizeAlertPrefs,
   state,
+  SVG_SPRITE_HREF,
   hasResolvedLocation,
   ic,
   setSvgIcon,
@@ -331,26 +332,26 @@ function mountHeroClock(heroWrap) {
         <div class="hero-meta-row">
           <div class="hero-meta-pills">
             <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
-              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="#ic-location_on"/></svg>
+              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-location_on"/></svg>
               <span class="loc-pill-text" id="locationPillText"></span>
-              <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="#ic-keyboard_arrow_down"/></svg>
+              <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-keyboard_arrow_down"/></svg>
             </button>
           </div>
           <div class="hero-meta-actions">
             <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
-              <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="#ic-explore"/></svg>
+              <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="${SVG_SPRITE_HREF}#ic-explore"/></svg>
             </button>
           </div>
         </div>
         <button type="button" class="hc-top sl" id="bigClockCard" aria-label="${BIG_CLOCK_SHIMMER_LABEL}" data-sk-label="1">
           <div class="hc-name-wrap">
-            <svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="#ic-auto_awesome"/></svg>
+            <svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="${SVG_SPRITE_HREF}#ic-auto_awesome"/></svg>
             <div class="hc-name" id="bigClockName" data-sk aria-hidden="true">&nbsp;</div>
           </div>
           <div class="hc-cd" id="bigClockCd" data-sk aria-hidden="true">&nbsp;</div>
         </button>
         <button type="button" class="mini-clock sl" id="miniClockBtn" aria-label="${MINI_CLOCK_SHIMMER_LABEL}" data-sk-label="1">
-          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="#ic-mosque"/></svg><span id="miniClockText" data-sk aria-hidden="true">&nbsp;</span></span>
+          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="${SVG_SPRITE_HREF}#ic-mosque"/></svg><span id="miniClockText" data-sk aria-hidden="true">&nbsp;</span></span>
           <span class="mc-cd" id="miniClockCd" data-sk aria-hidden="true">&nbsp;</span>
         </button>
       </div>

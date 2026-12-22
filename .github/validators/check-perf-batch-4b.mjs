@@ -146,12 +146,12 @@ export async function validatePerfBatch4b() {
 
   // 3. Complete per-page HTML modulepreload 1-to-1 transitive graph parity (3fa005eb)
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 13 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 11 },
-    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 11 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 11 },
-    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 13 },
-    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 9, allowReaderModules: true }
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 12 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 10 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 10 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 9 },
+    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 11 },
+    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 8, allowReaderModules: true }
   ];
 
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {

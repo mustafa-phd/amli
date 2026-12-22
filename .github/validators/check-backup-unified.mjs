@@ -14,9 +14,9 @@ import {
   LEGACY_COORDS_SOURCE_KEY,
   CALC_SETTINGS_KEY,
   hydrateSavedLocationState,
-  createCachedIdbOpener
+  createCachedIdbOpener,
+  getQadaTotalCount
 } from "../../assets/js/state.js";
-import { getQadaTotalCount } from "../../assets/js/qada-state.js";
 import {
   readTasbihStateFromStorage,
   loadTasbihState,

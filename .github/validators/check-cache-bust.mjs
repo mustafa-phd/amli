@@ -17,7 +17,7 @@ function parseDetailCacheVersion(src) {
 }
 
 function scanVersionedQueryTags(text, expectedVer, onMismatch) {
-  const re = /(["'])([^"']+\?v=(\d+))\1/g;
+  const re = /(["'])([^"']+\?v=(\d+)(?:#[^"']*)?)\1/g;
   let count = 0;
   let m;
   while ((m = re.exec(text)) !== null) {
@@ -32,6 +32,7 @@ function scanVersionedQueryTags(text, expectedVer, onMismatch) {
 }
 
 const EXPECTED_SW_VERSIONED_ASSETS = [
+  "./assets/icons/sprite.svg",
   "./assets/js/theme-boot.min.js",
   "./assets/css/base.min.css",
   "./assets/css/times.min.css",
@@ -43,7 +44,7 @@ const HTML_PAGES = [
   { file: "calendar.html", pageCss: "./assets/css/calendar.min.css", pageJs: "./assets/js/pages/calendar.min.js", extraCss: [] },
   { file: "library.html", pageCss: "./assets/css/library.min.css", pageJs: "./assets/js/pages/library.min.js", extraCss: [] },
   { file: "tracker.html", pageCss: "./assets/css/tracker.min.css", pageJs: "./assets/js/pages/tracker.min.js", extraCss: [] },
-  { file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: ["./assets/css/typography-controls.min.css", "./assets/css/alert-card-shared.min.css"] },
+  { file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: ["./assets/css/alert-card-shared.min.css"] },
   { file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: ["./assets/css/verify-badge.min.css", "./assets/css/deed-shared.min.css"] }
 ];
 
@@ -137,7 +138,19 @@ export function validateCacheBust() {
     errors.push(`assets/js/core-app.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
   });
 
-  const totalTags = swVersionedCount + htmlTagCount + coreTagCount;
+  // 4. Verify assets/js/state.js SVG_SPRITE_HREF lockstep
+  const stateJs = readText("assets/js/state.js");
+  const expectedSpriteHref = `./assets/icons/sprite.svg${expectedQuery}`;
+  assert(
+    stateJs.includes(`const SVG_SPRITE_HREF = "${expectedSpriteHref}"`) ||
+    stateJs.includes(`const SVG_SPRITE_HREF = '${expectedSpriteHref}'`),
+    `assets/js/state.js SVG_SPRITE_HREF must equal "${expectedSpriteHref}"`
+  );
+  const stateTagCount = scanVersionedQueryTags(stateJs, cacheVer, (refPath, ver) => {
+    errors.push(`assets/js/state.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+  });
+
+  const totalTags = swVersionedCount + htmlTagCount + coreTagCount + stateTagCount;
   return {
     name: "cache-bust",
     ok: errors.length === 0,

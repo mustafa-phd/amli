@@ -1,5 +1,5 @@
 if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
-const CACHE_NAME = 'amli-v20';
+const CACHE_NAME = 'amli-v21';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -38,19 +38,18 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
+  './assets/icons/sprite.svg?v=21',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.min.js?v=20',
-  './assets/js/skeleton-boot.min.js?v=20',
-  './assets/css/base.min.css?v=20',
-  './assets/css/skeleton.min.css?v=20',
-  './assets/css/m3-expressive.min.css?v=20',
-  './assets/css/times.min.css?v=20',
-  './assets/js/pages/times.min.js?v=20',
+  './assets/js/theme-boot.min.js?v=21',
+  './assets/js/skeleton-boot.min.js?v=21',
+  './assets/css/base.min.css?v=21',
+  './assets/css/skeleton.min.css?v=21',
+  './assets/css/times.min.css?v=21',
+  './assets/js/pages/times.min.js?v=21',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
   './assets/js/shared-shell.min.js',
   './assets/js/tz-date.min.js',
-  './assets/js/calc-config.min.js',
   './assets/js/sunset-boundary.min.js',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
@@ -68,17 +67,16 @@ const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
+  './assets/icons/sprite.svg?v=21',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.min.js?v=20',
-  './assets/js/skeleton-boot.min.js?v=20',
-  './assets/css/base.min.css?v=20',
-  './assets/css/skeleton.min.css?v=20',
-  './assets/css/m3-expressive.min.css?v=20',
+  './assets/js/theme-boot.min.js?v=21',
+  './assets/js/skeleton-boot.min.js?v=21',
+  './assets/css/base.min.css?v=21',
+  './assets/css/skeleton.min.css?v=21',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
   './assets/js/shared-shell.min.js',
-  './assets/js/tz-date.min.js',
-  './assets/js/calc-config.min.js'
+  './assets/js/tz-date.min.js'
 ]);
 const AML_ONLY_ASSETS = new Set(['./aml.html']);
 const HTML_CLEAN_ROUTES = {
@@ -117,7 +115,7 @@ async function sanitizeResponse(res) {
 function isImmutableStaticAsset(urlOrPath) {
   return (
     (urlOrPath.includes('/assets/fonts/') && urlOrPath.endsWith('.woff2')) ||
-    (urlOrPath.includes('/assets/icons/') && (urlOrPath.endsWith('.png') || urlOrPath.endsWith('.svg')))
+    (urlOrPath.includes('/assets/icons/') && !urlOrPath.includes('/sprite.svg') && (urlOrPath.endsWith('.png') || urlOrPath.endsWith('.svg')))
   );
 }
 

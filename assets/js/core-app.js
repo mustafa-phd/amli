@@ -1,9 +1,8 @@
-import TzDate, { isValidDateObj } from "./tz-date.js";
-import {
-  CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
+import TzDate, {
+  isValidDateObj, CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings,
   serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext
-} from "./calc-config.js";
+} from "./tz-date.js";
 import * as SS from "./shared-shell.js";
 const { ensureSharedShell } = SS;
 const focusElementSafely = e => (SS.focusElementSafely ? SS.focusElementSafely(e) : Boolean(e?.focus && !e.hidden && !e.disabled && (e.focus(), 1)));
@@ -132,11 +131,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=20";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.min.css?v=20";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.min.css?v=20";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.min.css?v=20";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=20";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=21";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.min.css?v=21";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.min.css?v=21";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.min.css?v=21";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=21";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1253,8 +1252,7 @@ const isPendingTextPractice = _chf("isPendingTextPractice", _fbPendingPractice);
 const isStructuralNote = it => Boolean(it && it.entry_kind === "structural_note");
 const isReferenceNote = it => Boolean(it && it.entry_kind === "reference_note");
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
-const hasValidArabicString = text => typeof text === "string" && ARABIC_LETTER_RE.test(text.trim());
-const hasArabicText = it => Boolean(it && hasValidArabicString(it.arabic_text));
+const hasArabicText = it => typeof it?.arabic_text === "string" && ARABIC_LETTER_RE.test(it.arabic_text.trim());
 const getCanonicalShelf = _chf("getCanonicalShelf", _fbCanonicalShelf);
 
 function resetCalcHubGuard() {
@@ -2080,14 +2078,14 @@ function loadTasbihModalModule() {
 function loadTrackerTasbihModule() {
   return _loadLazyOverlayModule(
     "tracker-tasbih",
-    () => Promise.all([import("./tracker-tasbih.js"), import("./qada-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod),
+    () => Promise.all([import("./tracker-tasbih.js"), loadWorshipHistoryModule()]).then(([mod]) => mod),
     [ensureTasbihCss]
   );
 }
 function loadBackupModule() {
   return _loadLazyOverlayModule(
     "backup",
-    () => Promise.all([import("./backup.js"), import("./tasbih-state.js"), import("./qada-state.js")]).then(([mod]) => mod),
+    () => Promise.all([import("./backup.js"), import("./tasbih-state.js")]).then(([mod]) => mod),
     [ensureAlertCardCss]
   );
 }
@@ -2117,7 +2115,7 @@ function loadAlertSyncModule() {
 function loadCrossTabSyncModule() {
   return _loadLazyModule(
     "cross-tab-sync",
-    () => Promise.all([import("./cross-tab-sync.js"), import("./tasbih-state.js"), import("./qada-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)
+    () => Promise.all([import("./cross-tab-sync.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)
   );
 }
 function loadNotifUiModule() {
@@ -2130,7 +2128,7 @@ function loadCollectionsPrefsModule() { return _loadLazyModule("collections-pref
 function loadSunsetBoundaryModule() { return _loadLazyModule("sunset-boundary", () => import("./sunset-boundary.js")); }
 function loadCatalogStoreModule() { return _loadLazyModule("catalog-store", () => import("./catalog-store.js")); }
 function loadWorshipHistoryModule() {
-  return _loadLazyModule("worship-history", () => Promise.all([import("./worship-history.js"), import("./qada-state.js")]).then(([mod]) => mod));
+  return _loadLazyModule("worship-history", () => import("./worship-history.js"));
 }
 
 function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
@@ -2196,13 +2194,9 @@ function bindModalWarmup(el, kind) {
     done = true;
     el.removeEventListener("pointerdown", run);
     el.removeEventListener("focusin", run);
-    if (kind === "location") { prefetchCitiesJson(); loadLocationHubModule().catch(() => {}); }
-    else if (kind === "calc") loadLocationHubModule().catch(() => {});
-    else if (kind === "tasbih") loadTasbihModalModule().catch(() => {});
-    else if (kind === "timetable") loadImsakiyahModule().catch(() => {});
-    else if (kind === "qibla") loadQiblaModule().catch(() => {});
-    else if (kind === "hijri") loadHijriModalModule().catch(() => {});
-    else if (kind === "notif") loadNotifUiModule().catch(() => {});
+    if (kind === "notif") { loadNotifUiModule().catch(_noop); return; }
+    if (kind === "location") prefetchCitiesJson();
+    ({ location: loadLocationHubModule, calc: loadLocationHubModule, tasbih: loadTasbihModalModule, timetable: loadImsakiyahModule, qibla: loadQiblaModule, hijri: loadHijriModalModule })[kind]?.().catch(_noop);
   };
   el.addEventListener("pointerdown", run, { passive: true, once: true });
   el.addEventListener("focusin", run, { passive: true, once: true });
@@ -2332,7 +2326,7 @@ export {
   getItemTemporalLabel, getItemSearchFields, scheduleIdleWork,
   precomputeSearchFields, debounce, escapeHtml,
   isPublishablePractice, isReferenceNote, isPendingTextPractice, resolveCanonicalItem,
-  setStepChecked, hasValidArabicString, hasArabicText,
+  setStepChecked, hasArabicText,
   getCanonicalShelf, shouldIncludeWuduForStation, getAccordionItems,
   getItemAccordionCount, syncProgressViews, fmtTimeWithSeconds, isAnyOverlayOpen, showModal,
   closeModal, resetSharedModalState, openItemModal, openItemReader, getRequestedDeedIdFromUrl,

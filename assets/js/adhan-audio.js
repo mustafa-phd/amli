@@ -7,6 +7,7 @@ import {
   lazyHooks,
   ADHAN_CLIPS,
   ADHAN_AUDIO_CACHE,
+  ic,
   isAdhanClipMode,
   resolveStationSoundMode,
   getReferencedAdhanClipIds
@@ -302,13 +303,13 @@ function ensureAdhanBanner() {
   banner.hidden = true;
   banner.innerHTML =
     '<div class="adhan-banner-info">' +
-      '<svg class="ms s18" aria-hidden="true"><use href="#ic-mosque"/></svg>' +
+      ic("mosque", "s18") +
       '<span class="adhan-banner-text" id="adhanBannerText">الأذان</span>' +
     '</div>' +
     '<div class="adhan-banner-actions">' +
-      '<button type="button" class="btn sl adhan-banner-btn" id="adhanBannerPlayBtn" hidden><svg class="ms s16" aria-hidden="true"><use href="#ic-play_circle"/></svg><span>تشغيل</span></button>' +
-      '<button type="button" class="btn tonal sl adhan-banner-btn" id="adhanStopBtn"><svg class="ms s16" aria-hidden="true"><use href="#ic-notifications_off"/></svg><span>إيقاف</span></button>' +
-      '<button type="button" class="icon-btn sl adhan-banner-close" id="adhanBannerCloseBtn" aria-label="إغلاق شريط الأذان"><svg class="ms s16" aria-hidden="true"><use href="#ic-close"/></svg></button>' +
+      `<button type="button" class="btn sl adhan-banner-btn" id="adhanBannerPlayBtn" hidden>${ic("play_circle", "s16")}<span>تشغيل</span></button>` +
+      `<button type="button" class="btn tonal sl adhan-banner-btn" id="adhanStopBtn">${ic("notifications_off", "s16")}<span>إيقاف</span></button>` +
+      `<button type="button" class="icon-btn sl adhan-banner-close" id="adhanBannerCloseBtn" aria-label="إغلاق شريط الأذان">${ic("close", "s16")}</button>` +
     '</div>';
   document.body.appendChild(banner);
   const stopBtn = $("#adhanStopBtn");

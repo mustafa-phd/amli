@@ -15,9 +15,9 @@ import {
   announceStatus,
   formatArCount,
   isolateLtr,
-  prefersReducedMotion
+  prefersReducedMotion,
+  normalizeQadaLedger
 } from "../state.js";
-import { normalizeQadaLedger } from "../qada-state.js";
 import "../sunset-boundary.js";
 import {
   loadTasbihState,

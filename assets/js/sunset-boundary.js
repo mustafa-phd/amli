@@ -1,13 +1,11 @@
 /**
  * Lightweight shared sunset & Fajr boundary provider module.
- * Depends on astro-engine.js, tz-date.js, calc-config.js, and state.js (acyclic).
+ * Depends on astro-engine.js, tz-date.js, and state.js (acyclic).
  * Provides a single cached source of truth for today's sunset, Fajr,
  * previous sunset, and next Fajr across shell pages.
  */
 import AstroEngine from "./astro-engine.js";
-import TzDate from "./tz-date.js";
-import { coreHooks } from "./state.js";
-import {
+import TzDate, {
   CALC_SETTINGS_VERSION,
   CALC_ANGLE_MIN,
   CALC_ANGLE_MAX,
@@ -24,7 +22,8 @@ import {
   serializeCalcSettingsKey,
   pickValidSunset,
   resolveIslamicDayContext
-} from "./calc-config.js";
+} from "./tz-date.js";
+import { coreHooks } from "./state.js";
 
 export {
   CALC_SETTINGS_VERSION,
