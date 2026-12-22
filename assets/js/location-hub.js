@@ -26,6 +26,7 @@ import {
   isValidCoords,
   hasResolvedLocation,
   state,
+  SVG_SPRITE_HREF,
   ic,
   announceStatus,
   setFieldError,
@@ -628,7 +629,7 @@ function createCheckIcon() {
     svg.setAttribute("class", "ms s16");
     svg.setAttribute("aria-hidden", "true");
     const use = document.createElementNS(svgNS, "use");
-    use.setAttribute("href", "#ic-check");
+    use.setAttribute("href", `${SVG_SPRITE_HREF}#ic-check`);
     svg.appendChild(use);
     return svg;
   }
@@ -1184,7 +1185,7 @@ function openLocationModal(triggerEl, options = {}) {
     <details class="loc-manual" id="locManualDetails"${initialManualOpen ? " open" : ""}>
       <summary class="focus-inset">
         <span>إدخال الإحداثيات يدوياً</span>
-        <svg class="ms s18 loc-manual-chev" aria-hidden="true"><use href="#ic-expand_more"/></svg>
+        ${ic("expand_more", "s18 loc-manual-chev")}
       </summary>
       <form class="loc-manual-form" id="locManualForm" novalidate>
         <div class="loc-field-grid">

@@ -60,16 +60,14 @@ import {
   formatGregorianTimestampAr,
   copyTextFallback,
   hideAndMoveFocus,
-  createCachedIdbOpener
-} from "./state.js";
-import {
+  createCachedIdbOpener,
   QADA_CATEGORY_IDS,
   QADA_RECENT_LOG_MAX,
   QADA_MAX_RECONCILED_DATES,
   cloneQadaMap,
   normalizeQadaLedger,
   getQadaTotals
-} from "./qada-state.js";
+} from "./state.js";
 import {
   normalizeTasbihState,
   loadTasbihState

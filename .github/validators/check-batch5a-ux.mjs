@@ -54,10 +54,12 @@ export async function validateBatch5aUx() {
   );
 
   // 3. Monthly Imsakiyah RTL & sticky polish
-  const printSymbolPages = ["index.html", "calendar.html", "library.html", "tracker.html", "aml.html"];
+  const spriteSvg = readText("assets/icons/sprite.svg");
+  const printSymbolPages = ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "aml.html"];
   assert(
-    printSymbolPages.every(page => readText(page).includes('id="ic-print"')),
-    "Every page must inline the #ic-print SVG symbol (the Imsakiyah print button)"
+    spriteSvg.includes('id="ic-print"') &&
+    printSymbolPages.every(page => !readText(page).includes('id="sharedSvgSprite"') && readText(page).includes("assets/icons/sprite.svg?v=")),
+    "assets/icons/sprite.svg must define #ic-print and all 6 HTML pages must reference the external sprite without inlining #sharedSvgSprite"
   );
   assert(
     imsakiyahJs.includes('ic("print", "s18")') &&

@@ -3,12 +3,10 @@ import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
-  QADA_LEDGER_KEY
-} from "../../assets/js/state.js";
-import {
+  QADA_LEDGER_KEY,
   QADA_CATEGORY_IDS,
   getQadaTotalCount
-} from "../../assets/js/qada-state.js";
+} from "../../assets/js/state.js";
 import "../../assets/js/core-app.js";
 import {
   loadQadaLedger,
