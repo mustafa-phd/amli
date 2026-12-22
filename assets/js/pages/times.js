@@ -1718,13 +1718,14 @@ function renderWorshipTimes() {
     worshipRenderState.small = null;
     worshipRenderState.bigKey = null;
     worshipRenderState.smallKey = null;
+    const untimedWrap = $("#dailyUntimedWrap");
     if (state.locationStatus === "resolving") {
       setHeroShimmer(refs, true);
       if (container) renderWorshipBootSkeleton(container);
-      const untimedWrap = $("#dailyUntimedWrap");
       if (untimedWrap) untimedWrap.hidden = false;
     } else {
       setHeroShimmer(refs, false);
+      if (untimedWrap) untimedWrap.hidden = true;
       if (refs) {
         if (refs.bigName) refs.bigName.textContent = "حدّد موقعك لحساب الأوقات";
         if (refs.bigCd) refs.bigCd.textContent = "--:--";

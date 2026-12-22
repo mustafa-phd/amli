@@ -881,6 +881,8 @@ export async function openStationModal(st, { dateObj = state.hijri, triggerEl = 
 export function renderWorshipLocationEmpty(container, ctx = {}) {
   if (!container) return;
   if (hasResolvedLocation() || state.locationStatus === "resolving") return;
+  const untimedWrap = $("#dailyUntimedWrap");
+  if (untimedWrap) untimedWrap.hidden = true;
   const { transitionContainerSafely, replaceChildrenCompat, invalidateWorshipSections, renderWorshipTimes } = ctx;
   if (container.dataset) delete container.dataset.bootSkeleton;
   if (container.dataset?.locEmpty === "1" && container.querySelector(".worship-location-empty")) return;
