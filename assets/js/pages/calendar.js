@@ -388,10 +388,10 @@ function createSearchFacetController({
     return b;
   }
 
-  function render() {
+  function render(entriesOverride = null) {
     const listEl = $(listSelector);
     if (!state.dataLoaded) return;
-    const entries = getEntries();
+    const entries = Array.isArray(entriesOverride) ? entriesOverride : getEntries();
     const cacheRef = getCacheRef();
     if (listEl) {
       if (renderedRef === cacheRef && listEl.children && listEl.children.length === entries.length) {
@@ -413,13 +413,13 @@ function createSearchFacetController({
     syncSelection(entries);
   }
 
-  function refreshSelection() {
+  function refreshSelection(entriesOverride = null) {
     const listEl = $(listSelector);
     const cacheRef = getCacheRef();
     if (listEl && listEl.children && listEl.children.length > 0 && renderedRef === cacheRef) {
-      syncSelection(getEntries());
+      syncSelection(Array.isArray(entriesOverride) ? entriesOverride : getEntries());
     } else {
-      render();
+      render(entriesOverride);
     }
   }
 
@@ -429,7 +429,6 @@ function createSearchFacetController({
     globalSearchUserExpanded = false;
     state.globalSearchLimit = getInitialGlobalSearchPageSize();
     if (typeof afterSelect === "function") afterSelect();
-    refreshAllSearchFacets();
     renderGlobalSearchResults({ announce: true });
   }
 
@@ -649,20 +648,119 @@ const categoriesFacet = createSearchFacetController({
   afterSelect: () => setSearchCatsDropdownOpen(false, { restoreFocus: true })
 });
 
-function refreshAllSearchFacets() {
+function evaluateGlobalSearchState(
+  query = state.globalSearch,
+  temporalFilter = state.globalSearchTemporal,
+  typeFilter = state.globalSearchType,
+  categoryFilter = state.globalSearchCategory
+) {
+  const items = Array.isArray(state.data) ? state.data : [];
+  const actBaseOrder = getSearchActTypesBase();
+  const catBaseOrder = getSearchCategoriesOrder();
+  const querySpec = getSearchQuerySpec(query);
+  const rawTf = temporalFilter || "all";
+  const isSavedTf = rawTf === "saved";
+  const nonSavedTf = isSavedTf ? "all" : rawTf;
+  const typeF = typeFilter || "all";
+  const catF = categoryFilter || "all";
+  const hasTypeFilter = typeF !== "all";
+  const hasCatFilter = catF !== "all" && catF !== "الكل";
+
+  const rank2 = [];
+  const rank1 = [];
+  const rank0 = [];
+  const plainMatches = [];
+
+  const actCounts = new Map();
+  let actTotal = 0;
+
+  const catCounts = new Map();
+  let catTotal = 0;
+  let savedCount = 0;
+
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (!isDiscoverableEntry(it)) continue;
+    if (nonSavedTf !== "all" && getItemTemporalCategory(it) !== nonSavedTf) continue;
+
+    const itemType = typeof it.type === "string" ? it.type.trim() : "";
+    const matchesType = !hasTypeFilter || itemType === typeF;
+    const shelf = getCanonicalShelf(it);
+    const matchesCat = !hasCatFilter || shelf === catF;
+    const isSaved = isSavedTf ? isItemInAnyCollection(it.id) : false;
+    const inActFacet = (!isSavedTf || isSaved) && matchesCat;
+    const inCatFacet = matchesType;
+
+    if (!inActFacet && !inCatFacet) continue;
+    if (querySpec && !matchesSearchQuerySpec(it, querySpec)) continue;
+
+    if (inActFacet) {
+      actTotal++;
+      if (itemType) {
+        actCounts.set(itemType, (actCounts.get(itemType) || 0) + 1);
+      }
+    }
+
+    if (inCatFacet) {
+      catTotal++;
+      if (isSavedTf ? isSaved : isItemInAnyCollection(it.id)) savedCount++;
+      catCounts.set(shelf, (catCounts.get(shelf) || 0) + 1);
+    }
+
+    if (inActFacet && inCatFacet) {
+      if (querySpec) {
+        const sf = computeItemSearchFields(it);
+        const titleNorm = sf ? sf._sTitle : normArSearch(it.title);
+        const rank = typeof SearchHelpers.titleMatchRankExpanded === "function"
+          ? SearchHelpers.titleMatchRankExpanded(titleNorm, querySpec)
+          : titleMatchRank(titleNorm, querySpec.tokens);
+        if (rank === 2) rank2.push(it);
+        else if (rank === 1) rank1.push(it);
+        else rank0.push(it);
+      } else {
+        plainMatches.push(it);
+      }
+    }
+  }
+
+  const matches = querySpec ? rank2.concat(rank1, rank0) : plainMatches;
+  const actTypeEntries = [
+    { label: "الكل", value: "all", count: actTotal },
+    ...actBaseOrder.map(type => ({
+      label: type,
+      value: type,
+      count: actCounts.get(type) || 0
+    }))
+  ];
+  const categoryEntries = [
+    { label: "الكل", value: "all", count: catTotal },
+    { label: "محفوظاتي", value: "saved", count: savedCount, isSaved: true },
+    ...catBaseOrder.map(label => ({
+      label,
+      value: label,
+      count: catCounts.get(label) || 0
+    }))
+  ];
+
+  return { matches, actTypeEntries, categoryEntries };
+}
+
+function refreshAllSearchFacets({ actTypeEntries = null, categoryEntries = null } = {}) {
   if (!state.dataLoaded) return;
   if (typeof actTypesFacet === "object" && actTypesFacet) {
-    actTypesFacet.refreshSelection();
+    actTypesFacet.refreshSelection(actTypeEntries);
   }
   if (typeof categoriesFacet === "object" && categoriesFacet) {
-    categoriesFacet.refreshSelection();
+    categoriesFacet.refreshSelection(categoryEntries);
   }
 }
 
 function renderSearchCategories() {
-  categoriesFacet.render();
-  if (state.dataLoaded && typeof actTypesFacet === "object" && actTypesFacet) {
-    actTypesFacet.refreshSelection();
+  if (!state.dataLoaded) return;
+  const { actTypeEntries, categoryEntries } = evaluateGlobalSearchState();
+  categoriesFacet.render(categoryEntries);
+  if (typeof actTypesFacet === "object" && actTypesFacet) {
+    actTypesFacet.refreshSelection(actTypeEntries);
   }
 }
 
@@ -926,12 +1024,6 @@ function resetAllGlobalSearchFilters() {
   const clearBtn = $("#clearGlobalSearch");
   if (clearBtn) clearBtn.hidden = true;
   hideRecentQueriesTray();
-  if (typeof actTypesFacet === "object" && actTypesFacet) {
-    actTypesFacet.refreshSelection();
-  }
-  if (typeof categoriesFacet === "object" && categoriesFacet) {
-    categoriesFacet.refreshSelection();
-  }
   renderGlobalSearchResults({ announce: true });
   focusElementSafely($("#searchResultsHeading") || input);
 }
@@ -1122,8 +1214,13 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
     hideRecentQueriesTray();
   }
 
-  const metaMatches = getGlobalSearchMatches(state.globalSearch, state.globalSearchTemporal, state.globalSearchType, state.globalSearchCategory);
-  refreshAllSearchFacets();
+  const { matches: metaMatches, actTypeEntries, categoryEntries } = evaluateGlobalSearchState(
+    state.globalSearch,
+    state.globalSearchTemporal,
+    state.globalSearchType,
+    state.globalSearchCategory
+  );
+  refreshAllSearchFacets({ actTypeEntries, categoryEntries });
   renderGlobalSearchResultsDom(metaMatches, { announce, focusIndexOnLoadMoreEnd });
 }
 
@@ -1267,8 +1364,6 @@ bindOnClick("#globalSearchLoadMoreBtn", () => {
 function renderCalendarPage() {
   state.recentSearches = loadRecentSearches();
   initSearchAccordions();
-  renderSearchActTypes();
-  renderSearchCategories();
   renderGlobalSearchResults({ announce: false });
 }
 

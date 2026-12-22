@@ -271,16 +271,31 @@ function escapeSearchRegex(str) {
 
 function matchesArWord(text, term) {
   if (!text || !term) return false;
-  let re = searchArWordRegexCache.get(term);
-  if (!re) {
+  let entry = searchArWordRegexCache.get(term);
+  if (!entry) {
     const escaped = escapeSearchRegex(term).replace(/\s+/g, "\\s+");
-    const prefix = term.startsWith("ال") && term.length > 2
+    const hasDefPrefix = term.startsWith("ال") && term.length > 2;
+    const prefix = hasDefPrefix
       ? `(?:(?:و|ف|ب|ل|ك)?ال|لل|ل)${escaped.slice(2)}`
       : `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped}`;
-    re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])${prefix}(?=$|[\\s،.:؛()«»\\-/])`);
-    searchArWordRegexCache.set(term, re);
+    const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])${prefix}(?=$|[\\s،.:؛()«»\\-/])`);
+    const rawStem = hasDefPrefix ? term.slice(2) : term;
+    const parts = rawStem.split(/\s+/).filter(Boolean);
+    entry = {
+      re,
+      stem: parts.length === 1 ? parts[0] : "",
+      parts
+    };
+    searchArWordRegexCache.set(term, entry);
   }
-  return re.test(text);
+  if (entry.stem) {
+    if (!text.includes(entry.stem)) return false;
+  } else if (entry.parts.length > 1) {
+    for (let i = 0; i < entry.parts.length; i++) {
+      if (!text.includes(entry.parts[i])) return false;
+    }
+  }
+  return entry.re.test(text);
 }
 
 function matchesAllArWords(text, tokens) {
