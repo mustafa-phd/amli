@@ -956,6 +956,7 @@ function computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone) {
 
 function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
   const nowMs = TzDate.isValidDateObj(now) ? now.getTime() : NaN;
+  const excusedSig = Number.isFinite(nowMs) ? buildExcusedStateSignature(now) : "";
   const guard = foregroundCycleGuard;
   if (guard && Number.isFinite(nowMs)) {
     if (nowMs < guard.lastNowMs) {
@@ -967,8 +968,7 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
       guard.worshipRevision === worshipCache.revision &&
       guard.alertPrefsRef === state.alertPrefs &&
       guard.timerFiltersRef === state.timerFilters &&
-      guard.worshipHistoryRef === state.worshipHistory &&
-      guard.excusedPause === isExcusedPause() &&
+      guard.excusedSig === excusedSig &&
       guard.hijriOffset === getHijriOffset() &&
       guard.showShuruq === Boolean(state.showShuruq) &&
       guard.showAsrFadila === Boolean(state.showAsrFadila) &&
@@ -1001,8 +1001,7 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
       worshipRevision: worshipCache.revision,
       alertPrefsRef: state.alertPrefs,
       timerFiltersRef: state.timerFilters,
-      worshipHistoryRef: state.worshipHistory,
-      excusedPause: isExcusedPause(),
+      excusedSig,
       hijriOffset: getHijriOffset(),
       showShuruq: Boolean(state.showShuruq),
       showAsrFadila: Boolean(state.showAsrFadila),

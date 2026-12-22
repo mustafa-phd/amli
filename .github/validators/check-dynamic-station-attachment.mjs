@@ -3,7 +3,7 @@ import { withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
-import { coreHooks, state } from "../../assets/js/state.js";
+import { coreHooks, state, ALERT_CATCHUP_MS } from "../../assets/js/state.js";
 import { addHijriDays } from "../../assets/js/core-app.js";
 import {
   getWorshipCacheKey,
@@ -1186,6 +1186,145 @@ export function validateDynamicStationAttachment(datasets) {
       state.showShuruq = false;
       state.showAsrFadila = false;
       state.showIshaOpt = false;
+    }
+
+    // 24. Unconditional daily-base phase expiry boundaries (Iftar grace, twilight, midnight catchup) & backward clock jump invalidation
+    const prevCalcSettings = state.calcSettings;
+    const prevHijri = state.hijri;
+    try {
+      const IFTAR_GRACE_MS = 20 * 60000;
+      const sunEveningProbe = new Date("2026-05-03T18:00:00Z"); // Sunday evening in Baghdad -> Monday fast
+      const iftarScenarios = [
+        {
+          label: "default",
+          settings: PrayerTiming.DEFAULT_TIMING_SETTINGS
+        },
+        {
+          label: "isha-35m",
+          settings: {
+            ...PrayerTiming.DEFAULT_TIMING_SETTINGS,
+            adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, isha: -35 }
+          }
+        }
+      ];
+
+      for (const sc of iftarScenarios) {
+        state.calcSettings = sc.settings;
+        state.hijri = null;
+        coreHooks.invalidateWorshipCache();
+
+        const dayBase = PrayerTiming.computePrayerTimes(
+          BAGHDAD_COORDS,
+          sunEveningProbe,
+          sc.settings,
+          { timeZone: BAGHDAD_TZ }
+        );
+        const sunsetMs = dayBase.pt.sunset.getTime();
+        const maghribMs = dayBase.pt.maghrib.getTime();
+
+        // 24a: Inside 20-minute Iftar grace on a non-fasting evening before a fasting Monday
+        const inGrace = new Date(maghribMs + 5 * 60000);
+        const graceEndPlus1 = new Date(maghribMs + IFTAR_GRACE_MS + 1);
+        const postGrace = new Date(maghribMs + 25 * 60000);
+
+        const stInGrace = buildWorshipStations(inGrace);
+        const hasFastingInGrace = stInGrace.some(s => s.id === "imsak" || s.id === "iftar");
+        if (hasFastingInGrace) {
+          errors.push(`Iftar grace (${sc.label}): non-fasting Sunday evening inside grace must not show Monday fasting stations yet`);
+        }
+        if (!(worshipCache.nextTransitionMs <= maghribMs + IFTAR_GRACE_MS + 1)) {
+          errors.push(`Iftar grace (${sc.label}): nextTransitionMs must be clamped <= maghrib+20m+1ms (got ${worshipCache.nextTransitionMs}, expected <= ${maghribMs + IFTAR_GRACE_MS + 1})`);
+        }
+        if (isWorshipCacheValid(graceEndPlus1)) {
+          errors.push(`Iftar grace (${sc.label}): isWorshipCacheValid must become false at maghrib+20m+1ms`);
+        }
+        if (getWorshipCacheKey(inGrace) === getWorshipCacheKey(graceEndPlus1)) {
+          errors.push(`Iftar grace (${sc.label}): getWorshipCacheKey must change across Iftar grace expiry`);
+        }
+        const stAfterGrace = buildWorshipStations(graceEndPlus1);
+        const hasMondayImsak = stAfterGrace.some(s => s.id === "imsak");
+        const hasMondayIftar = stAfterGrace.some(s => s.id === "iftar");
+        if (!hasMondayImsak || !hasMondayIftar) {
+          errors.push(`Iftar grace (${sc.label}): buildWorshipStations after grace expiry must surface Monday imsak & iftar stations`);
+        }
+
+        // Backward clock jump from post-grace back into Iftar grace must invalidate via validFromMs and key
+        buildWorshipStations(postGrace);
+        if (!(worshipCache.validFromMs >= maghribMs + IFTAR_GRACE_MS + 1)) {
+          errors.push(`Iftar grace (${sc.label}): post-grace validFromMs must be >= maghrib+20m+1ms (got ${worshipCache.validFromMs})`);
+        }
+        if (isWorshipCacheValid(inGrace)) {
+          errors.push(`Iftar grace (${sc.label}): backward clock jump into Iftar grace must invalidate worshipCache`);
+        }
+
+        // 24b: Sunset-to-Maghrib twilight expiry and backward clock jump
+        const inTwilight = new Date(sunsetMs + Math.floor((maghribMs - sunsetMs) / 2));
+        const afterMaghrib1ms = new Date(maghribMs + 1);
+        coreHooks.invalidateWorshipCache();
+        buildWorshipStations(inTwilight);
+        if (!(worshipCache.nextTransitionMs <= maghribMs + 1)) {
+          errors.push(`Twilight (${sc.label}): nextTransitionMs must be clamped <= maghrib+1ms (got ${worshipCache.nextTransitionMs})`);
+        }
+        if (isWorshipCacheValid(afterMaghrib1ms)) {
+          errors.push(`Twilight (${sc.label}): isWorshipCacheValid must become false at maghrib+1ms`);
+        }
+        if (getWorshipCacheKey(inTwilight) === getWorshipCacheKey(afterMaghrib1ms)) {
+          errors.push(`Twilight (${sc.label}): getWorshipCacheKey must change across sunset-to-Maghrib twilight expiry`);
+        }
+        buildWorshipStations(inGrace);
+        if (!(worshipCache.validFromMs >= maghribMs + 1)) {
+          errors.push(`Twilight (${sc.label}): post-Maghrib validFromMs must be >= maghrib+1ms (got ${worshipCache.validFromMs})`);
+        }
+        if (isWorshipCacheValid(inTwilight)) {
+          errors.push(`Twilight (${sc.label}): backward clock jump into twilight must invalidate worshipCache`);
+        }
+      }
+
+      // 24c: Pre-Fajr midnight catchup expiry invalidates both cache key and validity window
+      const prevCoords = state.coords;
+      const prevTz = state.cityTimeZone;
+      try {
+        const madridCoords = { lat: 40.4168, lng: -3.7038 };
+        const madridTz = "Europe/Madrid";
+        state.coords = madridCoords;
+        state.cityTimeZone = madridTz;
+        state.calcSettings = PrayerTiming.DEFAULT_TIMING_SETTINGS;
+        state.hijri = null;
+        coreHooks.invalidateWorshipCache();
+        const preFajrProbe = new Date("2026-06-21T01:00:00Z"); // 03:00 Madrid (pre-Fajr; astronomical midnight ~01:22 local)
+        const preFajrBase = PrayerTiming.computePrayerTimes(
+          madridCoords,
+          preFajrProbe,
+          PrayerTiming.DEFAULT_TIMING_SETTINGS,
+          { timeZone: madridTz }
+        );
+        const prevEveningBase = PrayerTiming.computePrayerTimes(
+          madridCoords,
+          PrayerTiming.shiftCalendarDate(preFajrProbe, -1, madridTz),
+          PrayerTiming.DEFAULT_TIMING_SETTINGS,
+          { timeZone: madridTz }
+        );
+        const ongoingMid = PrayerTiming.computeNightBoundaries(prevEveningBase.pt.sunset, preFajrBase.pt.fajr).middleOfTheNight;
+        const inMidCatchup = new Date(ongoingMid.getTime() + 60000);
+        const afterMidCatchup = new Date(ongoingMid.getTime() + ALERT_CATCHUP_MS + 1);
+        buildWorshipStations(inMidCatchup);
+        if (!(worshipCache.nextTransitionMs <= ongoingMid.getTime() + ALERT_CATCHUP_MS + 1)) {
+          errors.push(`Midnight catchup: nextTransitionMs must be clamped <= midnight+ALERT_CATCHUP_MS+1 (got ${worshipCache.nextTransitionMs})`);
+        }
+        if (isWorshipCacheValid(afterMidCatchup)) {
+          errors.push("Midnight catchup: isWorshipCacheValid must become false at midnight+ALERT_CATCHUP_MS+1");
+        }
+        if (getWorshipCacheKey(inMidCatchup) === getWorshipCacheKey(afterMidCatchup)) {
+          errors.push("Midnight catchup: getWorshipCacheKey must change across midnight catchup expiry");
+        }
+      } finally {
+        state.coords = prevCoords;
+        state.cityTimeZone = prevTz;
+      }
+    } finally {
+      state.calcSettings = prevCalcSettings;
+      state.hijri = prevHijri;
+      coreHooks.invalidateWorshipCache();
     }
 
     }
