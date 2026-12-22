@@ -141,7 +141,6 @@ const fmtTime = (...args) => coreHooks.fmtTime(...args);
 const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args);
 const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
 const closeModal = (...args) => coreHooks.closeModal?.(...args);
 
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#trackerQadaCard) */
@@ -754,6 +753,38 @@ function canReuseTrackerHistoryGrid(grid, dateCtx, days) {
   );
 }
 
+function setTextIfChanged(node, text) {
+  if (node && node.textContent !== text) node.textContent = text;
+}
+
+function setHiddenIfChanged(node, hidden) {
+  const next = Boolean(hidden);
+  if (node && node.hidden !== next) node.hidden = next;
+}
+
+function toggleClassIfChanged(node, cls, force) {
+  const next = Boolean(force);
+  if (node && node.classList && node.classList.contains(cls) !== next) {
+    node.classList.toggle(cls, next);
+  }
+}
+
+function setAttrIfChanged(node, name, value) {
+  if (!node) return;
+  if (value === null || value === undefined) {
+    if (node.getAttribute(name) !== null) node.removeAttribute(name);
+    return;
+  }
+  const str = String(value);
+  if (node.getAttribute(name) !== str) node.setAttribute(name, str);
+}
+
+function syncTrackerExcusedStateUI(card, dayExcused) {
+  toggleClassIfChanged(card, "is-excused-day", dayExcused);
+  setHiddenIfChanged($("#trackerExcusedBanner"), !dayExcused);
+  setHiddenIfChanged($("#trackerExcusedGuidance"), !dayExcused);
+}
+
 function syncTrackerHistorySelectionInPlace(dateCtx) {
   const grid = $("#trackerHistoryGrid");
   if (!grid || typeof grid.querySelectorAll !== "function") return false;
@@ -767,22 +798,18 @@ function syncTrackerHistorySelectionInPlace(dateCtx) {
     const cell = cells[i];
     const key = cell.dataset?.dateKey || cell.getAttribute?.("data-date-key");
     const isSelected = key === dateCtx.activeDateKey;
-    cell.classList.toggle("is-selected", isSelected);
-    cell.setAttribute("aria-pressed", String(isSelected));
+    toggleClassIfChanged(cell, "is-selected", isSelected);
+    setAttrIfChanged(cell, "aria-pressed", String(isSelected));
   }
   return true;
 }
 
 function syncTrackerStreakStatsUI(stats, { includeDhikr = true } = {}) {
-  const curVal = $("#trackerCurrentStreakVal");
-  const longVal = $("#trackerLongestStreakVal");
-  const fastVal = $("#trackerFastingCountVal");
-  if (curVal) curVal.textContent = String(stats.commitmentDays);
-  if (longVal) longVal.textContent = String(stats.longestStreak);
-  if (fastVal) fastVal.textContent = String(Number(stats.fastedDays) || 0);
+  setTextIfChanged($("#trackerCurrentStreakVal"), String(stats.commitmentDays));
+  setTextIfChanged($("#trackerLongestStreakVal"), String(stats.longestStreak));
+  setTextIfChanged($("#trackerFastingCountVal"), String(Number(stats.fastedDays) || 0));
   if (includeDhikr) {
-    const dhikrVal = $("#trackerTodayDhikrVal");
-    if (dhikrVal) dhikrVal.textContent = String(stats.todayDhikrTotal);
+    setTextIfChanged($("#trackerTodayDhikrVal"), String(stats.todayDhikrTotal));
   }
 }
 
@@ -792,11 +819,11 @@ function formatTrackerDaySrContext(formattedDate, count, target, isExcused) {
     : `${formattedDate}، ${count} من ${target} فرائض`;
 }
 
-function patchTrackerHistoryCellInPlace(dateKey, now) {
+function patchTrackerHistoryCellInPlace(dateKey, now, precomputedDateCtx = null) {
   const grid = $("#trackerHistoryGrid");
   if (!grid) return true;
   const days = state.historyRangeDays === 30 ? 30 : 7;
-  const dateCtx = resolveTrackerDateContext(now);
+  const dateCtx = precomputedDateCtx || resolveTrackerDateContext(now);
   if (!canReuseTrackerHistoryGrid(grid, dateCtx, days) || typeof grid.querySelector !== "function") {
     return false;
   }
@@ -810,30 +837,27 @@ function patchTrackerHistoryCellInPlace(dateKey, now) {
     const isExcused = isWorshipDayExcused(state.worshipHistory, dateKey);
     const isComplete = !isExcused && count >= target;
     const isPartial = !isExcused && count > 0 && count < target;
-    cell.classList.toggle("is-excused", isExcused);
-    cell.classList.toggle("is-complete", isComplete);
-    cell.classList.toggle("is-partial", isPartial);
+    toggleClassIfChanged(cell, "is-excused", isExcused);
+    toggleClassIfChanged(cell, "is-complete", isComplete);
+    toggleClassIfChanged(cell, "is-partial", isPartial);
 
     const dots = typeof cell.querySelectorAll === "function" ? cell.querySelectorAll(".history-dot") : [];
     for (let k = 0; k < OBLIGATORY_PRAYER_IDS.length && k < dots.length; k++) {
       const on = Boolean(state.worshipHistory[dateKey]?.stations?.[OBLIGATORY_PRAYER_IDS[k]]?.done);
-      dots[k].classList.toggle("on", on);
+      toggleClassIfChanged(dots[k], "on", on);
     }
     if (target > OBLIGATORY_PRAYER_IDS.length && dots.length > OBLIGATORY_PRAYER_IDS.length) {
       const fastOn = getWorshipDayFastingStatus(state.worshipHistory, dateKey) === "fasted";
-      dots[OBLIGATORY_PRAYER_IDS.length].classList.toggle("on", fastOn);
+      toggleClassIfChanged(dots[OBLIGATORY_PRAYER_IDS.length], "on", fastOn);
     }
 
-    const countLbl = cell.querySelector?.(".history-count-lbl");
-    if (countLbl) {
-      countLbl.textContent = isExcused ? "عذر" : `${count}/${target}`;
-    }
+    setTextIfChanged(cell.querySelector?.(".history-count-lbl"), isExcused ? "عذر" : `${count}/${target}`);
 
     const srEl = cell.querySelector?.(".sr-only");
     if (srEl) {
       const h = parseHijriDateKey(dateKey);
       const formattedDate = (h && formatHijriDateAr(h)) || dateKey;
-      srEl.textContent = ` — ${formatTrackerDaySrContext(formattedDate, count, target, isExcused)}`;
+      setTextIfChanged(srEl, ` — ${formatTrackerDaySrContext(formattedDate, count, target, isExcused)}`);
     }
   }
   return true;
@@ -930,7 +954,7 @@ function renderTrackerFastingBox(dateCtx, now) {
   const stats = computeWorshipStreaksMemoized(state.worshipHistory, now);
   const fastedCount = Number(stats.fastedDays) || 0;
 
-  if (countValEl) countValEl.textContent = String(fastedCount);
+  setTextIfChanged(countValEl, String(fastedCount));
 
   const handleAddFastingQada = () => {
     if (adjustQadaCategory("fasting", 1, now)) {
@@ -950,17 +974,17 @@ function renderTrackerFastingBox(dateCtx, now) {
   };
 
   if (box) {
-    box.classList.toggle("is-obligatory", isObligatory);
-    box.classList.toggle("is-fasted", !dayExcused && isFasted);
-    box.classList.toggle("is-excused", !isProhibited && dayExcused);
-    box.setAttribute("aria-pressed", String(!dayExcused && isFasted));
+    toggleClassIfChanged(box, "is-obligatory", isObligatory);
+    toggleClassIfChanged(box, "is-fasted", !dayExcused && isFasted);
+    toggleClassIfChanged(box, "is-excused", !isProhibited && dayExcused);
+    setAttrIfChanged(box, "aria-pressed", String(!dayExcused && isFasted));
     if (isProhibited) {
-      box.setAttribute("aria-disabled", "true");
-      box.setAttribute("aria-label", `${fastedCount} صيام، يوم عيد يحرم صيامه شرعاً`);
+      setAttrIfChanged(box, "aria-disabled", "true");
+      setAttrIfChanged(box, "aria-label", `${fastedCount} صيام، يوم عيد يحرم صيامه شرعاً`);
       box.onclick = null;
     } else {
-      box.removeAttribute("aria-disabled");
-      box.setAttribute("aria-label", dayExcused
+      setAttrIfChanged(box, "aria-disabled", null);
+      setAttrIfChanged(box, "aria-label", dayExcused
         ? `${fastedCount} صيام، يوم عذر شرعي`
         : (isFasted ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء` : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`));
       box.onclick = () => {
@@ -970,49 +994,45 @@ function renderTrackerFastingBox(dateCtx, now) {
     }
   }
   if (row) {
-    row.classList.toggle("is-obligatory", isObligatory);
-    row.classList.toggle("is-fasted", !dayExcused && isFasted);
-    row.classList.toggle("is-excused", !isProhibited && dayExcused);
+    toggleClassIfChanged(row, "is-obligatory", isObligatory);
+    toggleClassIfChanged(row, "is-fasted", !dayExcused && isFasted);
+    toggleClassIfChanged(row, "is-excused", !isProhibited && dayExcused);
   }
-  if (titleEl) {
-    titleEl.textContent = isObligatory
-      ? (isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)")
-      : (isPastDay ? "صيام يوم سابق" : "صيام اليوم");
-  }
+  setTextIfChanged(titleEl, isObligatory
+    ? (isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)")
+    : (isPastDay ? "صيام يوم سابق" : "صيام اليوم"));
   if (isProhibited) {
-    if (subEl) subEl.textContent = "يوم عيد — يحرم صيامه شرعاً";
-    if (actionsEl) actionsEl.hidden = true;
-    for (const b of [toggleBtn, missedBtn, qadaBtn]) { if (b) { b.hidden = true; b.onclick = null; } }
+    setTextIfChanged(subEl, "يوم عيد — يحرم صيامه شرعاً");
+    setHiddenIfChanged(actionsEl, true);
+    for (const b of [toggleBtn, missedBtn, qadaBtn]) { if (b) { setHiddenIfChanged(b, true); b.onclick = null; } }
     return;
   }
   if (dayExcused) {
-    if (subEl) subEl.textContent = isObligatory ? "يوم عذر شرعي — يُقضى صيامه لاحقاً" : "يوم عذر شرعي";
-    if (actionsEl) actionsEl.hidden = !isObligatory;
-    if (toggleBtn) toggleBtn.hidden = true;
-    if (missedBtn) missedBtn.hidden = true;
-    if (qadaBtn) { qadaBtn.hidden = !isObligatory; qadaBtn.onclick = handleAddFastingQada; }
+    setTextIfChanged(subEl, isObligatory ? "يوم عذر شرعي — يُقضى صيامه لاحقاً" : "يوم عذر شرعي");
+    setHiddenIfChanged(actionsEl, !isObligatory);
+    setHiddenIfChanged(toggleBtn, true);
+    setHiddenIfChanged(missedBtn, true);
+    if (qadaBtn) { setHiddenIfChanged(qadaBtn, !isObligatory); qadaBtn.onclick = handleAddFastingQada; }
     return;
   }
-  if (actionsEl) actionsEl.hidden = false;
-  if (subEl) {
-    subEl.textContent = isFasted
-      ? (isObligatory || isDiscouraged ? "تم تسجيل صيام هذا اليوم" : "تم تسجيل صيام مستحب لهذا اليوم")
-      : isMissed ? "مسجّل كفائت — يمكنك إضافته لسجل القضاء"
-        : isDiscouraged ? "يوم عاشوراء — صيامه غير مستحب"
-          : (isObligatory ? "صيام واجب — اضغط لتسجيل إتمامه" : "صيام مستحب — اضغط لتسجيل صيامك");
-  }
+  setHiddenIfChanged(actionsEl, false);
+  setTextIfChanged(subEl, isFasted
+    ? (isObligatory || isDiscouraged ? "تم تسجيل صيام هذا اليوم" : "تم تسجيل صيام مستحب لهذا اليوم")
+    : isMissed ? "مسجّل كفائت — يمكنك إضافته لسجل القضاء"
+      : isDiscouraged ? "يوم عاشوراء — صيامه غير مستحب"
+        : (isObligatory ? "صيام واجب — اضغط لتسجيل إتمامه" : "صيام مستحب — اضغط لتسجيل صيامك"));
   if (toggleBtn) {
-    toggleBtn.hidden = false;
-    toggleBtn.textContent = isFasted ? "تم الصيام" : (isPastDay ? "صمت هذا اليوم" : "صمت اليوم");
-    toggleBtn.setAttribute("aria-pressed", String(isFasted));
+    setHiddenIfChanged(toggleBtn, false);
+    setTextIfChanged(toggleBtn, isFasted ? "تم الصيام" : (isPastDay ? "صمت هذا اليوم" : "صمت اليوم"));
+    setAttrIfChanged(toggleBtn, "aria-pressed", String(isFasted));
     toggleBtn.onclick = () => handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
   }
   if (missedBtn) {
-    missedBtn.hidden = !isObligatory;
-    missedBtn.setAttribute("aria-pressed", String(isMissed));
+    setHiddenIfChanged(missedBtn, !isObligatory);
+    setAttrIfChanged(missedBtn, "aria-pressed", String(isMissed));
     missedBtn.onclick = () => handleToggleFastingStatus("missed", "تم تسجيل عدم الصيام — يمكنك إضافته لسجل القضاء", "تم إلغاء تسجيل عدم الصيام");
   }
-  if (qadaBtn) { qadaBtn.hidden = !isMissed; qadaBtn.onclick = handleAddFastingQada; }
+  if (qadaBtn) { setHiddenIfChanged(qadaBtn, !isMissed); qadaBtn.onclick = handleAddFastingQada; }
 }
 
 const trackerPrayerTimesCache = {
@@ -1123,19 +1143,12 @@ function renderTrackerChecklist(now) {
   const directTimes = (!isPastDay && stationMap.size === 0) ? computeTrackerObligatoryTimes(refNow) : null;
 
   const card = $("#trackerChecklistCard");
-  if (card) card.classList.toggle("is-past-day", isPastDay);
-  const titleText = $("#trackerChecklistTitleText");
-  if (titleText) {
-    titleText.textContent = isPastDay ? "متابعة صلوات يوم سابق" : "متابعة صلوات اليوم";
-  }
-  const dateLabel = $("#trackerSelectedDateLabel");
-  if (dateLabel) {
-    dateLabel.textContent = isPastDay
-      ? dateCtx.formattedDate
-      : (dateCtx.formattedDate ? `اليوم — ${dateCtx.formattedDate}` : "اليوم");
-  }
-  const pastDayBadge = $("#trackerPastDayBadge");
-  if (pastDayBadge) pastDayBadge.hidden = !isPastDay;
+  toggleClassIfChanged(card, "is-past-day", isPastDay);
+  setTextIfChanged($("#trackerChecklistTitleText"), isPastDay ? "متابعة صلوات يوم سابق" : "متابعة صلوات اليوم");
+  setTextIfChanged($("#trackerSelectedDateLabel"), isPastDay
+    ? dateCtx.formattedDate
+    : (dateCtx.formattedDate ? `اليوم — ${dateCtx.formattedDate}` : "اليوم"));
+  setHiddenIfChanged($("#trackerPastDayBadge"), !isPastDay);
   const prevBtn = $("#trackerPrevDayBtn");
   const nextBtn = $("#trackerNextDayBtn");
   const returnTodayBtn = $("#trackerReturnTodayBtn");
@@ -1147,21 +1160,17 @@ function renderTrackerChecklist(now) {
     incDisabled: dateCtx.isAtToday,
     fallbackEl: returnTodayBtn,
     onUpdate: () => {
-      if (returnTodayBtn) returnTodayBtn.hidden = !isPastDay;
+      setHiddenIfChanged(returnTodayBtn, !isPastDay);
     }
   });
   const dayExcused = isWorshipDayExcused(state.worshipHistory, hijriKey);
-  if (card) card.classList.toggle("is-excused-day", dayExcused);
-  const excusedBanner = $("#trackerExcusedBanner");
-  if (excusedBanner) excusedBanner.hidden = !dayExcused;
-  const excusedGuidance = $("#trackerExcusedGuidance");
-  if (excusedGuidance) excusedGuidance.hidden = !dayExcused;
+  syncTrackerExcusedStateUI(card, dayExcused);
   renderTrackerFastingBox(dateCtx, refNow);
 
   const syncObligatoryBadge = count => {
     if (!obBadge) return;
-    obBadge.textContent = `${count}/5 فرائض`;
-    obBadge.classList.toggle("complete", count >= 5);
+    setTextIfChanged(obBadge, `${count}/5 فرائض`);
+    toggleClassIfChanged(obBadge, "complete", count >= 5);
   };
 
   let obDone = 0;
@@ -1187,13 +1196,12 @@ function renderTrackerChecklist(now) {
     let btn = canReuseBtns ? existingBtns[idx] : null;
     const isNewBtn = !btn;
     if (isNewBtn) btn = el("button", { type: "button", className: "tracker-prayer-btn sl", dataset: { stationId: pid } });
-    btn.dataset.dateKey = hijriKey;
+    if (btn.dataset.dateKey !== hijriKey) btn.dataset.dateKey = hijriKey;
 
     const syncPrayerBtnAria = done => {
-      const pressedStr = String(done);
-      if (btn.getAttribute("aria-pressed") !== pressedStr) btn.setAttribute("aria-pressed", pressedStr);
+      setAttrIfChanged(btn, "aria-pressed", String(done));
       const nextAriaLabel = buildAccessibleButtonLabel(timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate], done ? "إلغاء الإكمال" : "تحديد كمكتمل");
-      if (btn.getAttribute("aria-label") !== nextAriaLabel) btn.setAttribute("aria-label", nextAriaLabel);
+      setAttrIfChanged(btn, "aria-label", nextAriaLabel);
     };
     syncPrayerBtnAria(prog.done);
 
@@ -1213,12 +1221,13 @@ function renderTrackerChecklist(now) {
         iconWrap.innerHTML = ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20");
         btn.dataset.done = doneStr;
       }
-      const nameEl = btn.querySelector?.(".tracker-prayer-name");
-      if (nameEl && nameEl.textContent !== shortLabel) nameEl.textContent = shortLabel;
+      setTextIfChanged(btn.querySelector?.(".tracker-prayer-name"), shortLabel);
       const timeEl = btn.querySelector?.(".tracker-prayer-time");
       if (timeStr) {
-        if (timeEl) { if (timeEl.textContent !== timeStr) timeEl.textContent = timeStr; }
-        else {
+        if (timeEl) {
+          setTextIfChanged(timeEl, timeStr);
+          setHiddenIfChanged(timeEl, false);
+        } else {
           const lastNode = btn.lastChild;
           if (!(lastNode && lastNode.nodeType === 3 && /^\s+$/.test(lastNode.nodeValue || "")) && typeof document.createTextNode === "function") btn.appendChild(document.createTextNode(" "));
           const span = document.createElement("span");
@@ -1226,14 +1235,18 @@ function renderTrackerChecklist(now) {
           span.textContent = timeStr;
           btn.appendChild(span);
         }
-      } else if (timeEl && typeof timeEl.remove === "function") {
-        const prevNode = timeEl.previousSibling;
-        if (prevNode && prevNode.nodeType === 3 && /^\s+$/.test(prevNode.nodeValue || "")) {
-          prevNode.remove ? prevNode.remove() : btn.removeChild?.(prevNode);
+      } else if (timeEl) {
+        if ("hidden" in timeEl) {
+          setHiddenIfChanged(timeEl, true);
+        } else if (typeof timeEl.remove === "function") {
+          const prevNode = timeEl.previousSibling;
+          if (prevNode && prevNode.nodeType === 3 && /^\s+$/.test(prevNode.nodeValue || "")) {
+            prevNode.remove ? prevNode.remove() : btn.removeChild?.(prevNode);
+          }
+          timeEl.remove();
         }
-        timeEl.remove();
       }
-      btn.dataset.renderSig = nextSig;
+      if (btn.dataset.renderSig !== nextSig) btn.dataset.renderSig = nextSig;
     } else if (btn.dataset.renderSig !== nextSig) {
       renderFullPrayerBtn();
     }
@@ -1475,19 +1488,91 @@ if (trackerHistoryRangeBtn) {
     announceStatus(state.historyRangeDays === 30 ? "تم توسيع السجل إلى 30 يوماً" : "تم تقليص السجل إلى 7 أيام");
   };
 }
+let pendingExcusedAlertSyncRafId = null;
+let pendingExcusedAlertSyncTaskId = null;
+let pendingExcusedAlertSyncTaskIsIdle = false;
+
+function runExcusedAlertSync() {
+  const syncNow = new Date();
+  coreHooks.scheduleNextStationAlert?.(syncNow, state.stations || []);
+  coreHooks.triggerBackgroundAlertSync?.({ now: syncNow, force: true });
+}
+
+function cancelScheduledExcusedAlertSync() {
+  if (pendingExcusedAlertSyncRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(pendingExcusedAlertSyncRafId);
+  }
+  pendingExcusedAlertSyncRafId = null;
+  if (pendingExcusedAlertSyncTaskId !== null) {
+    if (pendingExcusedAlertSyncTaskIsIdle && typeof cancelIdleCallback === "function") {
+      cancelIdleCallback(pendingExcusedAlertSyncTaskId);
+    } else if (typeof clearTimeout === "function") {
+      clearTimeout(pendingExcusedAlertSyncTaskId);
+    }
+  }
+  pendingExcusedAlertSyncTaskId = null;
+  pendingExcusedAlertSyncTaskIsIdle = false;
+}
+
+function flushScheduledExcusedAlertSync() {
+  if (pendingExcusedAlertSyncRafId === null && pendingExcusedAlertSyncTaskId === null) return;
+  cancelScheduledExcusedAlertSync();
+  runExcusedAlertSync();
+}
+
+function schedulePostPaintExcusedAlertSync() {
+  cancelScheduledExcusedAlertSync();
+  const runDeferred = () => {
+    pendingExcusedAlertSyncTaskId = null;
+    pendingExcusedAlertSyncTaskIsIdle = false;
+    runExcusedAlertSync();
+  };
+  const schedulePostPaintTask = () => {
+    pendingExcusedAlertSyncRafId = null;
+    if (typeof requestIdleCallback === "function") {
+      pendingExcusedAlertSyncTaskIsIdle = true;
+      pendingExcusedAlertSyncTaskId = requestIdleCallback(runDeferred, { timeout: 250 });
+    } else if (typeof setTimeout === "function") {
+      pendingExcusedAlertSyncTaskIsIdle = false;
+      pendingExcusedAlertSyncTaskId = setTimeout(runDeferred, 0);
+    } else {
+      runDeferred();
+    }
+  };
+  if (typeof requestAnimationFrame === "function") {
+    pendingExcusedAlertSyncRafId = requestAnimationFrame(schedulePostPaintTask);
+  } else {
+    schedulePostPaintTask();
+  }
+}
+
+function applyExcusedPauseToggleUI(syncNow) {
+  const dateCtx = resolveTrackerDateContext(syncNow);
+  const todayKey = dateCtx.todayKey || getHijriDateKey(state.hijri) || getIslamicDayKey(syncNow);
+  if (dateCtx.isAtToday) {
+    const dayExcused = isWorshipDayExcused(state.worshipHistory, dateCtx.activeDateKey);
+    syncTrackerExcusedStateUI($("#trackerChecklistCard"), dayExcused);
+    renderTrackerFastingBox(dateCtx, syncNow);
+  }
+  if (!patchTrackerHistoryCellInPlace(todayKey, syncNow, dateCtx)) {
+    renderTrackerHistory(syncNow);
+  }
+  if (state.dirtyTabs) {
+    if (!state.renderedTabs?.library) state.dirtyTabs.library = true;
+    if (!state.renderedTabs?.calendar) state.dirtyTabs.calendar = true;
+  }
+  if (todayKey === getHijriDateKey(state.hijri)) {
+    coreHooks.refreshWorshipProgressUI?.();
+  }
+}
+
 const trackerExcusedPauseToggle = $("#trackerExcusedPauseToggle");
 if (trackerExcusedPauseToggle) {
   trackerExcusedPauseToggle.onchange = e => {
     const syncNow = new Date();
     const active = setExcusedPauseActive(e.target.checked, syncNow);
-    syncProgressViews(getHijriDateKey(state.hijri));
-    if (!state.renderedTabs.tracker) {
-      renderTrackerChecklist(syncNow);
-      renderTrackerHistory(syncNow);
-      renderTrackerQada(syncNow);
-    }
-    coreHooks.scheduleNextStationAlert?.(syncNow, state.stations || []);
-    coreHooks.triggerBackgroundAlertSync?.({ now: syncNow, force: true });
+    applyExcusedPauseToggleUI(syncNow);
+    schedulePostPaintExcusedAlertSync();
     toastAndAnnounce(
       active
         ? "تم تفعيل الإيقاف المؤقت للعذر الشرعي وحفظ السلسلة وكتم تنبيهات الأذان"
@@ -2493,7 +2578,10 @@ function handleTrackerHash() {
 
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("hashchange", handleTrackerHash);
-  window.addEventListener("pagehide", clearFajrRefreshTimer);
+  window.addEventListener("pagehide", () => {
+    clearFajrRefreshTimer();
+    flushScheduledExcusedAlertSync();
+  });
 }
 
 bootPage({
@@ -2532,6 +2620,7 @@ bootPage({
   },
   onHidden() {
     clearFajrRefreshTimer();
+    flushScheduledExcusedAlertSync();
   }
 });
 
