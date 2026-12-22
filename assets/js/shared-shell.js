@@ -72,8 +72,56 @@ export function ensureModalRoot() {
   return document.getElementById("modalRoot");
 }
 
+const HOSTED_LIVE_REGION_IDS = ["a11yStatus", "a11yAlert"];
+const HOSTED_POPOVER_IDS = ["adhanBanner", "snack"];
+const openModalDialogStack = [];
+const boundDialogCloseSafeguard = new WeakSet();
+
+function pruneModalDialogStack() {
+  for (let i = openModalDialogStack.length - 1; i >= 0; i--) {
+    const dlg = openModalDialogStack[i];
+    if (!dlg || dlg.isConnected === false || dlg.open === false || dlg.hidden) {
+      openModalDialogStack.splice(i, 1);
+    }
+  }
+}
+
+function getTopModalDialog() {
+  pruneModalDialogStack();
+  return openModalDialogStack.length ? openModalDialogStack[openModalDialogStack.length - 1] : null;
+}
+
+function getOverlayHost() {
+  return getTopModalDialog() || (typeof document !== "undefined" ? document.body : null);
+}
+
+function removeDialogFromStack(dlg) {
+  const idx = openModalDialogStack.lastIndexOf(dlg);
+  if (idx === -1) return false;
+  openModalDialogStack.splice(idx, 1);
+  return true;
+}
+
+function syncHostedOverlays(targetHost = getOverlayHost()) {
+  if (typeof document === "undefined" || !targetHost || typeof targetHost.appendChild !== "function") return;
+  for (const id of HOSTED_LIVE_REGION_IDS) {
+    const el = document.getElementById(id);
+    if (el && el.parentNode !== targetHost) targetHost.appendChild(el);
+  }
+  for (const id of HOSTED_POPOVER_IDS) {
+    const pop = document.getElementById(id);
+    if (!pop) continue;
+    if (pop.parentNode !== targetHost) targetHost.appendChild(pop);
+    if (!pop.hidden) showTopLayerPopover(pop);
+  }
+}
+
 export function showTopLayerPopover(el) {
   if (!el) return;
+  const host = getOverlayHost();
+  if (host && el.parentNode !== host && typeof host.appendChild === "function") {
+    host.appendChild(el);
+  }
   el.hidden = false;
   if (typeof el.showPopover === "function") {
     try {
@@ -89,28 +137,55 @@ export function hideTopLayerPopover(el) {
     try { el.hidePopover(); } catch {}
   }
   el.hidden = true;
+  if (typeof document !== "undefined" && document.body && el.parentNode !== document.body && typeof document.body.appendChild === "function") {
+    document.body.appendChild(el);
+  }
 }
 
 export function openNativeDialog(dlg) {
   if (!dlg) return;
+  removeDialogFromStack(dlg);
+  openModalDialogStack.push(dlg);
+  if (typeof dlg.addEventListener === "function" && !boundDialogCloseSafeguard.has(dlg)) {
+    boundDialogCloseSafeguard.add(dlg);
+    dlg.addEventListener("close", () => {
+      if (removeDialogFromStack(dlg)) syncHostedOverlays();
+    });
+  }
   dlg.hidden = false;
   if (typeof dlg.showModal === "function" && !dlg.open) {
     try { dlg.showModal(); } catch {}
   }
-  if (typeof document !== "undefined") {
-    for (const id of ["adhanBanner", "snack"]) {
-      const pop = document.getElementById(id);
-      if (pop && !pop.hidden) showTopLayerPopover(pop);
-    }
-  }
+  syncHostedOverlays(dlg);
 }
 
 export function closeNativeDialog(dlg) {
   if (!dlg) return;
+  removeDialogFromStack(dlg);
   if (typeof dlg.close === "function" && dlg.open) {
     try { dlg.close(); } catch {}
   }
   dlg.hidden = true;
+  syncHostedOverlays();
+}
+
+export function bindDialogBackdropDismiss(dialog, onClose) {
+  if (!dialog || typeof dialog.addEventListener !== "function" || typeof onClose !== "function") return;
+  let pointerDownOnBackdrop = false;
+  dialog.addEventListener("pointerdown", e => {
+    pointerDownOnBackdrop = e.target === dialog;
+  });
+  dialog.addEventListener("pointercancel", () => {
+    pointerDownOnBackdrop = false;
+  });
+  dialog.addEventListener("close", () => {
+    pointerDownOnBackdrop = false;
+  });
+  dialog.addEventListener("click", e => {
+    const shouldClose = pointerDownOnBackdrop && e.target === dialog && e.detail !== 0;
+    pointerDownOnBackdrop = false;
+    if (shouldClose) onClose(e);
+  });
 }
 
 const BOTTOM_NAV_DOCK_MAX_WIDTH = 839;
@@ -128,7 +203,7 @@ const FOCUS_NAV_KEYS = new Set([
   "PageUp",
   "PageDown"
 ]);
-const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #tasbihDeleteModalRoot, #adhanBanner";
+const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerHeader, #readerGuideSheet, #readerCollectionSheet, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #tasbihDeleteModalRoot, #adhanBanner";
 
 const chromeSyncState = {
   initialized: false,
@@ -508,7 +583,7 @@ function scrollWindowVertical(deltaY, useInstant) {
 function ensureFocusedElementClear(target) {
   if (!target || typeof Element === "undefined" || !(target instanceof Element)) return;
   if (target.closest(IGNORED_FOCUS_CONTAINERS)) return;
-  if (!target.closest("main.wrap")) return;
+  if (!target.closest("main.wrap, main.reader-scroll")) return;
 
   const bounds = getFocusedTargetBounds(target);
   if (!bounds) return;

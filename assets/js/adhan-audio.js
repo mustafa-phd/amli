@@ -1,6 +1,7 @@
 // Lazy ES module: adhan-audio
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
+import { showTopLayerPopover, hideTopLayerPopover } from "./shared-shell.js";
 import {
   $,
   coreHooks,
@@ -345,13 +346,7 @@ function showAdhanBanner(text, opts = {}) {
     playBtn.dataset.stationName = opts.stationName || "";
   }
   if (stopBtn) stopBtn.hidden = Boolean(opts.needsGesture);
-  banner.hidden = false;
-  if (typeof banner.showPopover === "function") {
-    try {
-      if (typeof banner.matches === "function" && banner.matches(":popover-open")) banner.hidePopover?.();
-      banner.showPopover();
-    } catch {}
-  }
+  showTopLayerPopover(banner);
   const docEl = typeof document !== "undefined" ? document.documentElement : null;
   if (docEl) {
     docEl.dataset.adhanBanner = "open";
@@ -370,12 +365,7 @@ function showAdhanBanner(text, opts = {}) {
 function hideAdhanBanner() {
   cancelAdhanBannerMeasure();
   const banner = $("#adhanBanner");
-  if (banner) {
-    if (typeof banner.hidePopover === "function") {
-      try { banner.hidePopover(); } catch {}
-    }
-    banner.hidden = true;
-  }
+  if (banner) hideTopLayerPopover(banner);
   const docEl = typeof document !== "undefined" ? document.documentElement : null;
   if (docEl) {
     delete docEl.dataset.adhanBanner;

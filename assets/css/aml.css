@@ -21,7 +21,7 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 
 /* Reader Body & Content */
 .reader-scroll{flex:1;overflow:visible;overscroll-behavior:auto;background:var(--reader-bg)}
-.reader-canvas{max-width:740px;margin:0 auto;padding:12px 14px 96px;display:flex;flex-direction:column;gap:12px}
+.reader-canvas{max-width:740px;margin:0 auto;padding:12px 14px calc(96px + var(--adhan-banner-clearance) + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;gap:12px}
 .reader-body{display:flex;flex-direction:column;gap:12px}
 .reader-resume-chip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:14px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 40%,transparent));font:600 0.75rem/1.5 var(--f)}
 .reader-resume-btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 4px;border-radius:10px;color:inherit;font:inherit;flex:1;text-align:start;--sl:var(--c-on-primary-container)}
@@ -63,10 +63,10 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 .reader-scroll-top{position:fixed;bottom:max(20px,env(safe-area-inset-bottom,20px));inset-inline-start:16px;inset-inline-end:auto;z-index:25;width:44px;height:44px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,transparent));box-shadow:var(--e2);--sl:var(--c-on-primary-container)}
 
 /* Reader On-Demand Bottom Sheets (Guide & Collections) */
-.reader-sheet-root{position:fixed;inset:0;z-index:80;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:inherit;overflow:visible;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.reader-sheet-root{position:fixed;inset:0;z-index:80;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:inherit;overflow:visible;overscroll-behavior:contain;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
 .reader-sheet-root::backdrop{background:var(--scrim);animation:reader-scrim-in .2s var(--m-emph-dec)}
 @keyframes reader-scrim-in{from{opacity:0}}
-.reader-sheet{position:relative;z-index:1;width:100%;max-width:560px;max-height:82dvh;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
+.reader-sheet{position:relative;z-index:1;width:100%;max-width:560px;max-height:82dvh;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,transparent);box-shadow:var(--e3);overflow:hidden}
 .reader-sheet-handle{width:38px;height:4px;border-radius:999px;background:var(--c-outline-variant);margin:8px auto 2px;flex:none}
 .reader-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px 10px;border-bottom:var(--hc-border-w,1px) solid var(--c-outline-variant);background:var(--c-sc);flex:none}
 .reader-sheet-title{font:700 0.875rem/1.429 var(--f);color:var(--c-on-surface);display:inline-flex;align-items:center;gap:6px}
@@ -81,7 +81,7 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 @media (max-width:400px){
   .reader-header{padding:6px;gap:2px}
   .reader-head-main{gap:4px}
-  .reader-canvas{padding:10px 10px 88px}
+  .reader-canvas{padding:10px 10px calc(88px + var(--adhan-banner-clearance) + env(safe-area-inset-bottom, 0px))}
   .arabic-box{padding:14px 12px}
 }
 @media (max-width:360px){
@@ -91,7 +91,7 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 /* Zero-Shift High-Contrast Boundaries (Deed Reader & Sheets) */
 html[data-contrast="high"] :where(.reader-resume-chip,.reader-complete-btn,.reader-sources-accordion,.reader-tasbih-launch-bar,.reader-next-deed-btn):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .reader-scroll-top:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e2)}
-html[data-contrast="high"] .reader-sheet:not(:focus-visible){box-shadow:inset 0 0 0 2px var(--hc-border-c),var(--e3)}
+html[data-contrast="high"] .reader-sheet:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] .reader-sheet-head{box-shadow:inset 0 -1px 0 var(--hc-border-c)}
 @media print{
   #readerBackBtn,.reader-toolbar,#readerProgressPct,#readerProgressBar,#readerResumeChip,#readerScrollTopBtn,#readerTasbihFab,.reader-complete-btn,.reader-tasbih-launch-bar,.reader-next-deed-bar,.reader-sheet-root{display:none!important}

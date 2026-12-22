@@ -9,7 +9,8 @@ import {
   syncChecklistAccordionSteps,
   bindChecklistAccordionToggles,
   openNativeDialog,
-  closeNativeDialog
+  closeNativeDialog,
+  bindDialogBackdropDismiss
 } from "./shared-shell.js";
 import * as TasbihStateMod from "./tasbih-state.js";
 import {
@@ -874,12 +875,6 @@ function toggleReaderAutoScroll() {
   return startReaderAutoScroll();
 }
 
-function isAnyReaderSheetOpen() {
-  const guide = $("#readerGuideSheet");
-  const col = $("#readerCollectionSheet");
-  return Boolean((guide && !guide.hidden) || (col && !col.hidden));
-}
-
 async function ensureReaderGuideBodyRendered() {
   const ctx = state.activeReader;
   const guideBody = $("#readerGuideBody");
@@ -1434,7 +1429,6 @@ async function openItemReader(
   syncReaderSaveButton(it);
   hideResumeChip();
 
-  rv.inert = false;
   rv.hidden = false;
   syncReaderAutoScrollUI();
   if (state.readerKeepAwake) {
@@ -1652,9 +1646,7 @@ bindClick("#readerCollectionCloseBtn", () => closeReaderCollectionSheet(true));
   const bindReaderSheetDialog = (sel, onClose) => {
     const sheet = $(sel);
     if (!sheet) return;
-    sheet.addEventListener("click", e => {
-      if (e.target === sheet) onClose();
-    });
+    bindDialogBackdropDismiss(sheet, onClose);
     sheet.addEventListener("cancel", e => {
       e.preventDefault();
       onClose();
