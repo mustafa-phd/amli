@@ -37,6 +37,7 @@ import { CORE_STATION_GUIDES } from "../../assets/js/pages/times-interactions.js
 import {
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
+  buildAlertStations,
   buildSwSchedulePayload
 } from "../../assets/js/alert-sync.js";
 import {
@@ -2722,6 +2723,243 @@ function validateDynamicStationAttachment(datasets) {
         }
         if (getWorshipCacheKey(inMidCatchup) === getWorshipCacheKey(afterMidCatchup)) {
           errors.push("Midnight catchup: getWorshipCacheKey must change across midnight catchup expiry");
+        }
+
+        // 24d: Post-midnight Maghrib & Iftar grace retention across Anchorage, Reykjavik, and Vigo (+260m Maghrib offset)
+        const prevLocation = state.location;
+        const prevAlertPrefs = state.alertPrefs;
+        const prevTimerFilters = state.timerFilters;
+        const prevBuckets = state.hijriDayBuckets;
+        const prevSchedule = state.calendarSchedule;
+        try {
+          state.alertPrefs = {
+            enabled: true,
+            preAlertMinutes: 10,
+            fajr: true,
+            shuruq: false,
+            dhuhr: true,
+            asr: false,
+            maghrib: true,
+            isha: false,
+            imsak: true,
+            iftar: true,
+            midnight: false,
+            nightPrayer: false,
+            extraStations: false,
+            hijriOccasions: false
+          };
+          state.timerFilters = {
+            ...WorshipSchedule.DEFAULT_TIMER_FILTERS,
+            fastObligatory: true,
+            fastRecommended: true
+          };
+
+          const postMidnightCases = [
+            {
+              label: "Anchorage (summer post-midnight Maghrib)",
+              coords: { lat: 61.2181, lng: -149.9003 },
+              tz: "America/Anchorage",
+              settings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+              preMidnightProbe: new Date("2026-06-23T07:59:00Z"), // 23:59 AKDT on Mon 2026-06-22 (after sunset, before midnight)
+              postMidnightProbe: new Date("2026-06-23T08:01:00Z"), // 00:01 AKDT on Tue 2026-06-23 (pre-Fajr, before Maghrib)
+              expectedDayDKey: "2026-06-22",
+              expectNextDayFasting: true // 2026-06-23 is 8 Muharram 1448 (recommended fast)
+            },
+            {
+              label: "Reykjavik (post-midnight sunset & Maghrib)",
+              coords: { lat: 64.1466, lng: -21.9426 },
+              tz: "Atlantic/Reykjavik",
+              settings: PrayerTiming.DEFAULT_TIMING_SETTINGS,
+              preSunsetProbe: new Date("2026-06-23T00:02:00Z"), // 00:02 GMT (isBeforePrevSunset: still Day D daytime)
+              postMidnightProbe: new Date("2026-06-23T00:05:00Z"), // 00:05 GMT (after prevSunset, before prevMaghrib)
+              expectedDayDKey: "2026-06-22",
+              expectNextDayFasting: true // 2026-06-23 is 8 Muharram 1448 (recommended fast)
+            },
+            {
+              label: "Vigo (Ramadan with +260m manual Maghrib offset)",
+              coords: { lat: 42.2406, lng: -8.7207 },
+              tz: "Europe/Madrid",
+              settings: {
+                ...PrayerTiming.DEFAULT_TIMING_SETTINGS,
+                adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, maghrib: 260 }
+              },
+              preMidnightProbe: new Date("2026-03-07T22:55:00Z"), // 23:55 CET on Sat 2026-03-07
+              postMidnightProbe: new Date("2026-03-07T23:06:00Z"), // 00:06 CET on Sun 2026-03-08 (before Day D Maghrib 00:11 CET)
+              expectedDayDKey: "2026-03-07",
+              expectNextDayFasting: true
+            }
+          ];
+
+          for (const tc of postMidnightCases) {
+            state.coords = tc.coords;
+            state.cityTimeZone = tc.tz;
+            state.location = { ...(prevLocation || {}), lat: tc.coords.lat, lng: tc.coords.lng, tz: tc.tz };
+            state.calcSettings = tc.settings;
+            state.hijri = null;
+            state.hijriDayBuckets = prevBuckets;
+            state.calendarSchedule = prevSchedule;
+            coreHooks.invalidateWorshipCache();
+
+            const prevDayTimes = PrayerTiming.computePrayerTimes(
+              tc.coords,
+              PrayerTiming.shiftCalendarDate(tc.postMidnightProbe, -1, tc.tz),
+              tc.settings,
+              { timeZone: tc.tz }
+            );
+            const prevMaghribMs = prevDayTimes.pt.maghrib.getTime();
+            const inGracePostMaghrib = new Date(prevMaghribMs + 5 * 60000);
+            const afterMaghrib1ms = new Date(prevMaghribMs + 1);
+            const graceEndPlus1 = new Date(prevMaghribMs + IFTAR_GRACE_MS + 1);
+
+            // 1. Post-midnight twilight: Day D Iftar station retained (no premature jump to Day D+1)
+            const stTwilight = buildWorshipStations(tc.postMidnightProbe);
+            const iftarTwilight = stTwilight.find(s => s.id === "iftar");
+            const imsakTwilight = stTwilight.find(s => s.id === "imsak");
+            if (!iftarTwilight || iftarTwilight.time.getTime() !== prevMaghribMs) {
+              errors.push(`Post-midnight ${tc.label}: Day D iftar station must stay active at ${tc.postMidnightProbe.toISOString()} (expected ${new Date(prevMaghribMs).toISOString()}, got ${iftarTwilight?.time?.toISOString() ?? "missing"})`);
+            }
+            if (imsakTwilight) {
+              errors.push(`Post-midnight ${tc.label}: next-day imsak must not appear during Day D post-midnight twilight`);
+            }
+            if (iftarTwilight && TzDate.getCivilDateKey(iftarTwilight.dayAnchor, tc.tz) !== tc.expectedDayDKey) {
+              errors.push(`Post-midnight ${tc.label}: iftar dayAnchor must remain Day D (${tc.expectedDayDKey}), got ${TzDate.getCivilDateKey(iftarTwilight.dayAnchor, tc.tz)}`);
+            }
+
+            // 2. Cache transition boundaries at eveningMaghribDate + 1ms and eveningMaghribDate + IFTAR_GRACE_MS + 1ms
+            if (!(worshipCache.nextTransitionMs <= prevMaghribMs + 1)) {
+              errors.push(`Post-midnight ${tc.label}: twilight nextTransitionMs must be <= maghrib+1ms (got ${worshipCache.nextTransitionMs}, expected <= ${prevMaghribMs + 1})`);
+            }
+            if (isWorshipCacheValid(afterMaghrib1ms)) {
+              errors.push(`Post-midnight ${tc.label}: isWorshipCacheValid must become false at maghrib+1ms`);
+            }
+            if (getWorshipCacheKey(tc.postMidnightProbe) === getWorshipCacheKey(afterMaghrib1ms)) {
+              errors.push(`Post-midnight ${tc.label}: getWorshipCacheKey must change across post-midnight twilight expiry`);
+            }
+
+            // 3. Day D Iftar alert tag continuity in buildAlertStations & buildSwSchedulePayload
+            const postAlerts = buildAlertStations(tc.postMidnightProbe, worshipCache.coreStations);
+            const postIftarAlert = postAlerts.find(a => a.id === "iftar" && !a.isPreAlert);
+            if (!postIftarAlert || postIftarAlert.time.getTime() !== prevMaghribMs) {
+              errors.push(`Post-midnight ${tc.label}: buildAlertStations must keep Day D iftar alert across civil midnight`);
+            }
+            const postSw = buildSwSchedulePayload(tc.postMidnightProbe, worshipCache.coreStations, postAlerts);
+            const postSwIftar = postSw?.stations?.find(s => s.id === "iftar" && !s.isPreAlert);
+            if (!postSwIftar || postSwIftar.tag !== `${tc.expectedDayDKey}-iftar`) {
+              errors.push(`Post-midnight ${tc.label}: SW payload iftar tag must remain ${tc.expectedDayDKey}-iftar, got ${postSwIftar?.tag ?? "missing"}`);
+            }
+            if (tc.preMidnightProbe) {
+              coreHooks.invalidateWorshipCache();
+              buildWorshipStations(tc.preMidnightProbe);
+              const preAlerts = buildAlertStations(tc.preMidnightProbe, worshipCache.coreStations);
+              const preSw = buildSwSchedulePayload(tc.preMidnightProbe, worshipCache.coreStations, preAlerts);
+              const preSwIftar = preSw?.stations?.find(s => s.id === "iftar" && !s.isPreAlert);
+              if (!preSwIftar || preSwIftar.tag !== postSwIftar?.tag) {
+                errors.push(`Post-midnight ${tc.label}: SW iftar tag must stay identical across civil midnight (${preSwIftar?.tag} vs ${postSwIftar?.tag})`);
+              }
+            }
+
+            // 4. Inside post-midnight Iftar grace (after Maghrib, before Maghrib+20m)
+            coreHooks.invalidateWorshipCache();
+            const stInGrace = buildWorshipStations(inGracePostMaghrib);
+            const iftarInGrace = stInGrace.find(s => s.id === "iftar");
+            if (!iftarInGrace || iftarInGrace.time.getTime() !== prevMaghribMs) {
+              errors.push(`Post-midnight ${tc.label}: Day D iftar station must remain active during 20m Iftar grace`);
+            }
+            if (!(worshipCache.nextTransitionMs <= prevMaghribMs + IFTAR_GRACE_MS + 1)) {
+              errors.push(`Post-midnight ${tc.label}: grace nextTransitionMs must be <= maghrib+20m+1ms (got ${worshipCache.nextTransitionMs})`);
+            }
+            if (isWorshipCacheValid(graceEndPlus1)) {
+              errors.push(`Post-midnight ${tc.label}: isWorshipCacheValid must become false at maghrib+20m+1ms`);
+            }
+            if (getWorshipCacheKey(inGracePostMaghrib) === getWorshipCacheKey(graceEndPlus1)) {
+              errors.push(`Post-midnight ${tc.label}: getWorshipCacheKey must change across Iftar grace expiry`);
+            }
+
+            // 5. After Iftar grace expires, Day D Iftar is cleared (and Day D+1 fasting starts if Day D+1 is a fasting day)
+            const stAfterGrace = buildWorshipStations(graceEndPlus1);
+            const iftarAfterGrace = stAfterGrace.find(s => s.id === "iftar");
+            if (tc.expectNextDayFasting) {
+              if (!iftarAfterGrace || iftarAfterGrace.time.getTime() === prevMaghribMs) {
+                errors.push(`Post-midnight ${tc.label}: after grace expiry, iftar must advance to Day D+1`);
+              }
+              if (!stAfterGrace.some(s => s.id === "imsak")) {
+                errors.push(`Post-midnight ${tc.label}: after grace expiry, Day D+1 imsak must appear`);
+              }
+            } else if (iftarAfterGrace) {
+              errors.push(`Post-midnight ${tc.label}: after grace expiry on non-fasting Day D+1, Day D iftar must clear`);
+            }
+
+            // 6. Verify isBeforePrevSunset (Reykjavik 00:02 GMT) stays in Day D daytime and does not trigger twilight/grace
+            if (tc.preSunsetProbe) {
+              coreHooks.invalidateWorshipCache();
+              const stPreSunset = buildWorshipStations(tc.preSunsetProbe);
+              if (!stPreSunset.some(s => s.id === "iftar" && s.time.getTime() === prevMaghribMs)) {
+                errors.push(`Post-midnight ${tc.label}: isBeforePrevSunset must remain on Day D daytime schedule with Day D iftar`);
+              }
+              if (worshipCache.dailyBase?.eveningMaghribDate !== null) {
+                errors.push(`Post-midnight ${tc.label}: isBeforePrevSunset must keep eveningMaghribDate=null (excluded from isNocturnalPhase)`);
+              }
+            }
+          }
+
+          // 7. Post-midnight twilight Day D occasion deed lookup (ID 182 on 9 Dhu al-Hijjah -> activeOccHijri 10 Dhu al-Hijjah)
+          //    and consolidated prevCivil passed consistently to both lookupDayBucketIds and dayRuleMatcherFn
+          state.coords = { lat: 64.1466, lng: -21.9426 };
+          state.cityTimeZone = "Atlantic/Reykjavik";
+          state.location = { ...(prevLocation || {}), lat: 64.1466, lng: -21.9426, tz: "Atlantic/Reykjavik" };
+          state.calcSettings = PrayerTiming.DEFAULT_TIMING_SETTINGS;
+          state.hijri = { year: 1447, month: 12, day: 10 }; // Eid al-Adha eve -> Day D was 9 Dhu al-Hijjah (Arafah)
+          const reykjavikTwilight = new Date("2026-06-23T00:05:00Z");
+          const reykjavikPrev = PrayerTiming.computePrayerTimes(
+            state.coords,
+            PrayerTiming.shiftCalendarDate(reykjavikTwilight, -1, state.cityTimeZone),
+            state.calcSettings,
+            { timeZone: state.cityTimeZone }
+          );
+          const reykjavikAfterMaghrib = new Date(reykjavikPrev.pt.maghrib.getTime() + 1);
+
+          // Bucketed mode: verify ID 182 present during post-midnight twilight, absent after Maghrib, and prevCivil = 6-22
+          const origLookup = WorshipSchedule.lookupDayBucketIds;
+          const capturedTwilightCalls = [];
+          WorshipSchedule.lookupDayBucketIds = function (...args) {
+            capturedTwilightCalls.push(args);
+            return origLookup.apply(this, args);
+          };
+          try {
+            state.hijriDayBuckets = prevBuckets;
+            state.calendarSchedule = prevSchedule;
+            coreHooks.invalidateWorshipCache();
+            const twBucketed = buildWorshipStations(reykjavikTwilight);
+            const has182Bucketed = twBucketed.some(s => s.rawItem && Number(s.rawItem.id) === 182);
+            if (!has182Bucketed) {
+              errors.push("Post-midnight twilight (Reykjavik bucketed): Day D twilight occasion deed ID 182 must be loaded");
+            }
+            const prevDayCall = capturedTwilightCalls.find(a => a[1] === 12 && a[2] === 9);
+            if (!prevDayCall || prevDayCall[5] !== 6 || prevDayCall[6] !== 22) {
+              errors.push(`Post-midnight twilight (Reykjavik bucketed): lookupDayBucketIds must receive shifted Day D civil date 6-22 (got ${prevDayCall ? `${prevDayCall[5]}-${prevDayCall[6]}` : "missing"})`);
+            }
+            const postMaghribBucketed = buildWorshipStations(reykjavikAfterMaghrib);
+            if (postMaghribBucketed.some(s => s.rawItem && Number(s.rawItem.id) === 182)) {
+              errors.push("Post-midnight twilight (Reykjavik bucketed): Day D twilight deed ID 182 must expire after Maghrib+1ms");
+            }
+          } finally {
+            WorshipSchedule.lookupDayBucketIds = origLookup;
+          }
+
+          // Fallback mode (hijriDayBuckets = null): verify ID 182 also loaded during post-midnight twilight
+          state.hijriDayBuckets = null;
+          state.calendarSchedule = prevSchedule;
+          coreHooks.invalidateWorshipCache();
+          const twFallback = buildWorshipStations(reykjavikTwilight);
+          if (!twFallback.some(s => s.rawItem && Number(s.rawItem.id) === 182)) {
+            errors.push("Post-midnight twilight (Reykjavik fallback): Day D twilight occasion deed ID 182 must be loaded via dayRuleMatcherFn");
+          }
+        } finally {
+          state.location = prevLocation;
+          state.alertPrefs = prevAlertPrefs;
+          state.timerFilters = prevTimerFilters;
+          state.hijriDayBuckets = prevBuckets;
+          state.calendarSchedule = prevSchedule;
         }
       } finally {
         state.coords = prevCoords;

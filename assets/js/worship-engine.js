@@ -712,15 +712,16 @@ function resolveDailyBasePhaseContext(cachedBase, nowMs, scheduleCtx = null) {
         || (baseTimes && baseTimes.sunnah)
         || null)
       : null);
-  const eveningMaghribDate = (isAfterSunset && eveningPt && TzDate.isValidDateObj(eveningPt.maghrib))
+  const isNocturnalPhase = isAfterSunset || isPreFajr;
+  const eveningMaghribDate = (isNocturnalPhase && eveningPt && TzDate.isValidDateObj(eveningPt.maghrib))
     ? eveningPt.maghrib
     : null;
   const maghribMs = eveningMaghribDate ? eveningMaghribDate.getTime() : NaN;
   const inSunsetToMaghribTwilight = Boolean(
-    isAfterSunset && Number.isFinite(nowMs) && Number.isFinite(maghribMs) && nowMs <= maghribMs
+    isNocturnalPhase && Number.isFinite(nowMs) && Number.isFinite(maghribMs) && nowMs <= maghribMs
   );
   const inIftarGrace = Boolean(
-    isAfterSunset && Number.isFinite(nowMs) && Number.isFinite(maghribMs) && nowMs <= maghribMs + IFTAR_GRACE_MS
+    isNocturnalPhase && Number.isFinite(nowMs) && Number.isFinite(maghribMs) && nowMs <= maghribMs + IFTAR_GRACE_MS
   );
   const ongoingMidnightDate = (isPreFajr && ongoingNight && TzDate.isValidDateObj(ongoingNight.middleOfTheNight))
     ? ongoingNight.middleOfTheNight
@@ -974,8 +975,10 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
   const collectTwilightPrevDay = resolvePrevList => {
     if (!inSunsetToMaghribTwilight) return;
     const prevOccHijri = addHijriDays(activeOccHijri, -1);
+    if (!prevOccHijri) return;
     const prevDow = (islamicDow + 6) % 7;
-    const rawList = resolvePrevList(prevOccHijri, prevDow, monthLen(prevOccHijri.year, prevOccHijri.month));
+    const prevCivil = isPreFajr ? TzDate.shiftCivilDate(cityCivil, -1) : cityCivil;
+    const rawList = resolvePrevList(prevOccHijri, prevDow, monthLen(prevOccHijri.year, prevOccHijri.month), prevCivil);
     for (let i = 0; i < rawList.length; i++) {
       addMafatihIfNew(rawList[i], false, false, true, hasSunsetToMaghribWindow);
     }
@@ -1000,10 +1003,10 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       const it = resolveCanonicalItem(rawIt) || rawIt;
       addMafatihIfNew(it, isNocturnal, isWeeklyPracticeItem(it, state.calendarSchedule), occasionActiveSet.has(id) || (it && occasionActiveSet.has(it.id)));
     }
-    collectTwilightPrevDay((prevOccHijri, prevDow, prevMLen) =>
+    collectTwilightPrevDay((prevOccHijri, prevDow, prevMLen, prevCivil) =>
       WorshipSchedule.lookupDayBucketIds(
         state.hijriDayBuckets, prevOccHijri.month, prevOccHijri.day, prevMLen, prevDow,
-        cityCivil.month, cityCivil.day, { mode: "prayer_times", eveDow: prevDow }
+        prevCivil.month, prevCivil.day, { mode: "prayer_times", eveDow: prevDow }
       ).dayIds.map(id => byId.get(id))
     );
     const dailySource = (Array.isArray(state.dailyItems) && state.dailyItems.length > 0 && state.dataById instanceof Map && state.dataById.size === state.data.length)
@@ -1038,10 +1041,10 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
           const isWeeklyItem = isWeeklyPracticeItem(it, schedMap);
           addMafatihIfNew(it, isNocturnal, isWeeklyItem, occasionActiveIds ? isOcc : !isWeeklyItem);
         }
-        collectTwilightPrevDay((prevOccHijri, prevDow, prevMLen) =>
+        collectTwilightPrevDay((prevOccHijri, prevDow, prevMLen, prevCivil) =>
           dayRuleMatcherFn(
             state.data, prevOccHijri.year, prevOccHijri.month, prevOccHijri.day, prevMLen, prevDow,
-            cityCivil.month, cityCivil.day, schedMap, { mode: "prayer_times", eveDow: prevDow }
+            prevCivil.month, prevCivil.day, schedMap, { mode: "prayer_times", eveDow: prevDow }
           ).dayItems
         );
       }
