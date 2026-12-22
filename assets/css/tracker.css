@@ -8,7 +8,8 @@
 .tracker-stat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:10px 8px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));text-align:center;min-width:0}
 .tracker-summary-grid .tracker-summary-cell{padding:10px 6px;border:0;border-radius:0;background:transparent;gap:3px;min-width:0}
 .tracker-summary-grid .tracker-summary-cell + .tracker-summary-cell{border-inline-start:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
-.tracker-summary-grid .tracker-fasting-box{width:100%;cursor:pointer;--sl:var(--c-primary);transition:background .15s}
+.tracker-summary-grid .tracker-fasting-box{width:100%;--sl:var(--c-primary);transition:background .15s}
+.tracker-summary-grid .tracker-fasting-box:not([aria-disabled="true"]){cursor:pointer}
 .tracker-summary-grid .tracker-fasting-box.is-fasted{background:color-mix(in srgb,var(--c-primary-container) 34%,var(--c-sc-lowest))}
 .tracker-summary-grid .tracker-fasting-box.is-excused{background:color-mix(in srgb,var(--c-secondary-container) 36%,var(--c-sc-lowest))}
 .tracker-fasting-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));transition:background .15s,border-color .15s}
@@ -160,8 +161,7 @@
   .qada-progress-fill{transition:none}
 }
 
-/* Zero-Shift High-Contrast Boundaries & Disabled Stepper Legibility */
-html[data-contrast="high"] :where(.tracker-summary-grid,.tracker-date-nav,.tracker-date-step-btn:not(:disabled),.tracker-prayer-btn,.history-cell:not(.is-excused),.qada-count-input,.qada-est-field input,.qada-accrual-banner,.tracker-fasting-row,.tracker-excused-row,.tracker-excused-guidance,.tracker-excused-link):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
-html[data-contrast="high"] :where(.qada-overview-row,.qada-tabs,.qada-list,.qada-step-btn:not(:disabled),.qada-type-btn,.qada-projection-box):not(:focus-visible){box-shadow:inset 0 0 0 2px var(--hc-border-c)}
+/* Zero-Shift High-Contrast Boundaries */
+html[data-contrast="high"] :where(.tracker-summary-grid,.tracker-date-nav,.tracker-date-step-btn:not(:disabled):not([aria-disabled="true"]),.tracker-prayer-btn,.history-cell:not(.is-excused),.qada-count-input,.qada-est-field input,.qada-accrual-banner,.tracker-fasting-row,.tracker-excused-row,.tracker-excused-guidance,.tracker-excused-link):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.qada-overview-row,.qada-tabs,.qada-list,.qada-step-btn:not(:disabled):not([aria-disabled="true"]),.qada-type-btn,.qada-projection-box):not(:focus-visible){box-shadow:inset 0 0 0 2px var(--hc-border-c)}
 html[data-contrast="high"] :where(.history-cell.is-excused,.tracker-excused-banner):not(:focus-visible){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
-html[data-contrast="high"] .tracker-date-step-btn:disabled,html[data-contrast="high"] .tracker-date-step-btn[aria-disabled="true"],html[data-contrast="high"] .qada-step-btn:disabled,html[data-contrast="high"] .qada-step-btn[aria-disabled="true"]{opacity:1;background:var(--c-sc-high);color:var(--c-on-surface-variant);border-color:transparent;outline:2px dashed var(--c-on-surface-variant);outline-offset:-2px;box-shadow:none}
