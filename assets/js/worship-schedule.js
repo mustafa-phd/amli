@@ -714,23 +714,28 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
 
   let stationId;
   switch (anchorToMap) {
-    case "fajr":
-      if (
-        !(ew && (ew.trigger_position === "before" || ew.trigger_position === "during")) &&
-        !titleNorm.includes("تعقيب صلاه الصبح") &&
-        (
-          hasArWord(titleNorm, "عهد") ||
-          hasArWord(titleNorm, "صباح") ||
-          titleNorm.includes("بين الطلوعين") ||
-          titleNorm.includes("قبل طلوع الشمس") ||
-          mainNorm.includes("بين الطلوعين")
-        )
+    case "fajr": {
+      const hasFajrPrayerTrigger = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr"));
+      const isExplicitSubhPrayer =
+        hasFajrPrayerTrigger ||
+        Boolean(ew && (ew.trigger_position === "before" || ew.trigger_position === "during")) ||
+        titleNorm.includes("تعقيب صلاه الصبح");
+      if (isExplicitSubhPrayer) {
+        stationId = "subh";
+      } else if (
+        (ew && ew.start_anchor === "fajr" && ew.end_anchor === "sunrise") ||
+        hasArWord(titleNorm, "عهد") ||
+        hasArWord(titleNorm, "صباح") ||
+        titleNorm.includes("بين الطلوعين") ||
+        titleNorm.includes("قبل طلوع الشمس") ||
+        mainNorm.includes("بين الطلوعين")
       ) {
         stationId = "bayn";
       } else {
         stationId = "subh";
       }
       break;
+    }
     case "sunrise": {
       if (!showShuruq) {
         stationId = "standalone_timed";

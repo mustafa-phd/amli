@@ -814,22 +814,13 @@ function buildWorshipStations(now = new Date()) {
       const hasSpecificDaySubWindow = daySubWindows.some(w => !(
         (w.start_anchor === "sunrise" || w.start_anchor === "fajr") && w.end_anchor === "sunset"
       ));
-      const hasNightSubWindow = Boolean(
-        ew && Array.isArray(ew.windows) && ew.windows.some(w => w && w.phase === "night" && w.start_anchor && w.end_anchor)
-      );
-      const isDualPhaseDaySunriseSpan = Boolean(
-        ew &&
-        (ew.include_eve === true || ew.phase === "both") &&
-        hasNightSubWindow &&
-        daySubWindows.some(w => (w.start_anchor === "sunrise" || w.start_anchor === "fajr") && w.end_anchor === "sunset")
-      );
       if (matchedAsEve) {
         effectiveMode = "timed";
         effectiveAnchor = (ew && ew.start_anchor === "last_third") ? "sahar" : "eve_deeds";
       } else if (hasPrayerTriggers) {
         effectiveMode = "timed";
         effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) || "dhuhr";
-      } else if (hasSpecificDaySubWindow || isDualPhaseDaySunriseSpan) {
+      } else if (hasSpecificDaySubWindow) {
         effectiveMode = "timed";
         const resolvedSub = resolveExecutionWindow(ew, timingCtx, false);
         const subAnchor = resolvedSub && resolvedSub.startAnchor && EW_ANCHOR_TO_STATION_ANCHOR[resolvedSub.startAnchor];
