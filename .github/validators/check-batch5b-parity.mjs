@@ -119,12 +119,12 @@ export async function validateBatch5bParity() {
     /requestAnimationFrame\(\s*\(\)\s*=>\s*updateReaderProgressUI\(\)\s*\)/.test(schedProgMatch[0]),
     "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback so DOMHighResTimeStamp is never passed as knownScrollTop"
   );
-  const eduLoopMatch = timesPageJs.match(/for\s*\([^)]*EDUCATIONAL_PROSTRATION_CARDS\.length[\s\S]*?desiredEduCards\.push\(wrap\);/);
+  const eduLoopMatch = timesPageJs.match(/for\s*\([^)]*educationalProstrationCards\.length[\s\S]*?desiredEduCards\.push\(wrap\);/);
   assert(
     Boolean(eduLoopMatch) &&
     eduLoopMatch[0].includes("link.href = `/aml?id=${encodeURIComponent(String(def.id))}`;") &&
     !eduLoopMatch[0].includes("from=times"),
-    "times.js EDUCATIONAL_PROSTRATION_CARDS links must omit from=times so educational prostration guides do not expose completion UI"
+    "times.js educationalProstrationCards links must omit from=times so educational prostration guides do not expose completion UI"
   );
   const renderItemMatch = readerJs.match(/function renderReaderItemContent\([\s\S]*?const timingHtml = renderTimingSummaryHtml/);
   assert(

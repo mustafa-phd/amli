@@ -82,7 +82,8 @@ export function validateHydrationPerf(datasets) {
     const expCal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""}`);
     const expOther = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
     const expTemporal = `${getItemTemporalLabel(raw)} ${raw.temporal || ""}`;
-    const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)} ${expTemporal}`);
+    const expTags = Array.isArray(raw.tags) && raw.tags.length ? raw.tags.join(" ") : "";
+    const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
 
     const sf = getItemSearchFields(h);
     if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {

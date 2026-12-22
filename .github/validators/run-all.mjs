@@ -65,6 +65,7 @@ import { validatePrintLayout } from "./check-print-layout.mjs";
 import { validateAsyncTzSync } from "./check-async-tz-sync.mjs";
 import { validateOccasionNotificationRouting } from "./check-occasion-notification-routing.mjs";
 import { validateLocationHubPerf } from "./check-location-hub-perf.mjs";
+import { validateShelfConsistency } from "./check-shelf-consistency.mjs";
 
 const VALIDATORS = [
   { id: "manifest", fn: validateManifest },
@@ -131,7 +132,8 @@ const VALIDATORS = [
   { id: "print-layout", fn: validatePrintLayout },
   { id: "async-tz-sync", fn: validateAsyncTzSync },
   { id: "occasion-notification-routing", fn: validateOccasionNotificationRouting },
-  { id: "location-hub-perf", fn: validateLocationHubPerf }
+  { id: "location-hub-perf", fn: validateLocationHubPerf },
+  { id: "shelf-consistency", fn: validateShelfConsistency }
 ];
 
 function parseOnlyArg(argv) {

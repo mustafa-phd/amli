@@ -1191,35 +1191,11 @@ const DAILY_UNTIMED_SECTIONS = Object.freeze([
   Object.freeze({ key: "bedtime", label: "قبل النوم" })
 ]);
 
-const BEDTIME_SECTION_IDS = new Set([444, 558, 559, 560, 561, 562, 672, 674, 675, 696]);
-const PURPOSE_SPECIFIC_SECTION_IDS = new Set([424, 431, 432, 542]);
-
 function getDailyUntimedSection(deed) {
   if (!deed || typeof deed !== "object") return "today";
   const raw = deed.rawItem && typeof deed.rawItem === "object" ? deed.rawItem : deed;
-  const numId = parseNumericCatalogId(deed);
-  if (BEDTIME_SECTION_IDS.has(numId)) return "bedtime";
-  if (PURPOSE_SPECIFIC_SECTION_IDS.has(numId)) return "purpose_specific";
-  const titleNorm = raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "");
-  const mainNorm = getItemNormField(raw, "_normMain", "main");
-  if (
-    titleNorm.includes("عند النوم") ||
-    titleNorm.includes("قبل النوم") ||
-    titleNorm.includes("وقت النوم") ||
-    titleNorm.includes("في المنام") ||
-    titleNorm.includes("للاستيقاظ") ||
-    titleNorm.includes("الاستيقاظ ليلا") ||
-    mainNorm.includes("الدعاء عند النوم والاستيقاظ")
-  ) {
-    return "bedtime";
-  }
-  if (
-    mainNorm.includes("الالام والاسقام") ||
-    mainNorm.includes("ادعيه للرزق") ||
-    /لاداء الدين|لدفع الاضطراب|لضعف البصر|لطول العمر|للرزق|للشفاء|لقضاء الدين|لدفع الهم/.test(titleNorm)
-  ) {
-    return "purpose_specific";
-  }
+  const section = typeof raw.home_section === "string" ? raw.home_section.trim() : "";
+  if (section === "bedtime" || section === "purpose_specific") return section;
   return "today";
 }
 

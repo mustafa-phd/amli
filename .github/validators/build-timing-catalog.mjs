@@ -47,6 +47,7 @@ export const HOME_INDEX_FIELDS = [
   "id",
   "title",
   "type",
+  "home_section",
   "temporal",
   "main",
   "execution_window",
@@ -62,6 +63,8 @@ export const HOME_INDEX_FIELDS = [
 export const HOME_INDEX_OMITTED_FIELDS = [
   "about",
   "book",
+  "category",
+  "tags",
   "subtemporal",
   "verification_tier",
   "verification_status",
@@ -82,10 +85,11 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
     const ew = item.execution_window || {};
     const isNonAnytime = ew.recurrence !== "anytime";
     const isDailyOrWeekly = DAILY_OR_WEEKLY_TEMPORALS.has(item.temporal);
-    const hasScheduleMode = Boolean(item.schedule_mode) && item.schedule_mode !== "unscheduled";
+    const hasScheduleMode = Boolean(item.schedule_mode) && item.schedule_mode !== "unscheduled" && item.schedule_mode !== "excluded";
     const hasCalendarRules = Array.isArray(item.calendar_rules) && item.calendar_rules.length > 0;
     const isInBuckets = bucketIds.has(item.id);
-    if (isNonAnytime || isDailyOrWeekly || hasScheduleMode || hasCalendarRules || isInBuckets) {
+    const isEducationalProstration = item.home_section === "educational_prostration";
+    if (isNonAnytime || isDailyOrWeekly || hasScheduleMode || hasCalendarRules || isInBuckets || isEducationalProstration) {
       includedIds.add(item.id);
     }
   }
