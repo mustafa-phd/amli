@@ -1019,12 +1019,12 @@ function loadCatalogInBackground(catalogNeeds) {
   };
 
   const scopeWarmKey = useHomeIndex ? MAFATIH_CATALOG_IDB_WARM_HOME_KEY : MAFATIH_CATALOG_IDB_WARM_FULL_KEY;
-  const skipColdIdbRead = Boolean(
-    !libraryDbPromise &&
-    typeof localStorage !== "undefined" &&
-    safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) !== "1" &&
-    safeGetStorageItem(scopeWarmKey) !== "1"
-  );
+  const hasLocalStorage = typeof localStorage !== "undefined";
+  const hasHomeWarmFlag = hasLocalStorage && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_HOME_KEY) === "1";
+  const hasFullWarmFlag = hasLocalStorage && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_FULL_KEY) === "1";
+  const isScopeWarm = useHomeIndex ? hasHomeWarmFlag : hasFullWarmFlag;
+  const isLegacyWarmOnly = hasLocalStorage && !hasHomeWarmFlag && !hasFullWarmFlag && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) === "1";
+  const skipColdIdbRead = Boolean(!libraryDbPromise && hasLocalStorage && !isScopeWarm && !isLegacyWarmOnly);
   state.dataPromise = (skipColdIdbRead ? Promise.resolve(null) : readCatalogFromIdb(idbKey))
     .then(cached => {
       if (cached) {
@@ -1045,8 +1045,16 @@ function loadCatalogInBackground(catalogNeeds) {
         state.dataPromise = null;
         return state.data;
       }
-      if (typeof safeRemoveStorageItem === "function" && safeGetStorageItem(scopeWarmKey) === "1") {
-        safeRemoveStorageItem(scopeWarmKey);
+      if (typeof safeRemoveStorageItem === "function") {
+        if (safeGetStorageItem(scopeWarmKey) === "1") {
+          safeRemoveStorageItem(scopeWarmKey);
+        } else if (
+          safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_HOME_KEY) !== "1" &&
+          safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_FULL_KEY) !== "1" &&
+          safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) === "1"
+        ) {
+          safeRemoveStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY);
+        }
       }
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);

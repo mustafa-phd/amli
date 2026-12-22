@@ -4,7 +4,8 @@ import { REPO_ROOT, readText, runCli, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
-import { writeCatalogToIdb } from "../../assets/js/catalog-store.js";
+import { writeCatalogToIdb, loadCatalogInBackground } from "../../assets/js/catalog-store.js";
+import { state } from "../../assets/js/state.js";
 
 export async function validatePerfBatch4a() {
   const { errors, assert } = createAssert();
@@ -254,6 +255,229 @@ export async function validatePerfBatch4a() {
         assert(
           ls.getItem("mafatih_catalog_idb_warm_v1") === null && ls.getItem("mafatih_catalog_idb_warm_full_v1") === null,
           "Aborted writeCatalogToIdb must skip markIdbWarm"
+        );
+      }
+    );
+  }
+
+  // 2c. Scoped IndexedDB warm-flag guard & legacy fallback regression tests for loadCatalogInBackground
+  {
+    const backingStore = new Map();
+    let openCalls = 0;
+    let activeMockDb = null;
+    let fetchedUrls = [];
+
+    const createReadMockIdb = () => ({
+      open() {
+        openCalls++;
+        const req = {};
+        queueMicrotask(() => {
+          const db = {
+            objectStoreNames: { contains: () => true },
+            createObjectStore() {},
+            close() {},
+            onversionchange: null,
+            onclose: null,
+            transaction() {
+              let pendingGets = 0;
+              let completionQueued = false;
+              const tx = {
+                oncomplete: null,
+                onerror: null,
+                onabort: null,
+                objectStore() {
+                  return {
+                    get(key) {
+                      pendingGets++;
+                      const r = {};
+                      queueMicrotask(() => {
+                        r.result = backingStore.get(key);
+                        r.onsuccess?.();
+                        pendingGets--;
+                        if (pendingGets === 0 && !completionQueued) {
+                          completionQueued = true;
+                          queueMicrotask(() => {
+                            if (pendingGets === 0) tx.oncomplete?.();
+                          });
+                        }
+                      });
+                      return r;
+                    }
+                  };
+                }
+              };
+              return tx;
+            }
+          };
+          activeMockDb = db;
+          req.result = db;
+          req.onsuccess?.();
+        });
+        return req;
+      }
+    });
+
+    await withMockEnv(
+      {
+        globalKeys: ["indexedDB", "localStorage", "fetch", "requestIdleCallback"],
+        state: {
+          data: [],
+          dataById: new Map(),
+          dataLoaded: false,
+          dataPromise: null,
+          dataError: null,
+          catalogScope: null,
+          dataMode: "static",
+          calendarSchedule: null,
+          hijriDayBuckets: null,
+          timingWindows: null,
+          sourcesCatalog: [],
+          sourcesById: new Map(),
+          citationsById: null,
+          citationsLoaded: false,
+          catalogManifest: null,
+          manifestHashes: {},
+          dailyItems: [],
+          activeTab: "calendar",
+          dirtyTabs: { calendar: false, library: false, tracker: false }
+        },
+        coreHooks: {
+          scheduleIdleWork: () => {},
+          getCurrentPageId: () => "calendar",
+          getActivePageConfig: () => null,
+          ensureTabRendered: () => {},
+          maybeOpenDeedFromUrl: () => {},
+          renderWorshipTimes: () => {},
+          precomputeNormFields: () => {},
+          toast: () => {}
+        },
+        cleanup() {
+          if (activeMockDb && typeof activeMockDb.onclose === "function") {
+            activeMockDb.onclose();
+          }
+          activeMockDb = null;
+        }
+      },
+      async () => {
+        const ls = createMockStorage();
+        globalThis.localStorage = ls;
+        globalThis.indexedDB = createReadMockIdb();
+        globalThis.fetch = async url => {
+          const u = String(url);
+          fetchedUrls.push(u);
+          if (u.includes("catalog_manifest.json")) {
+            return { ok: false, status: 404, headers: { get: () => null }, json: async () => null };
+          }
+          if (u.includes("mafatih_home_index.json")) {
+            return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 201, title: "home-net" }] };
+          }
+          if (u.includes("mafatih_index.json")) {
+            return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 101, title: "full-net" }] };
+          }
+          if (u.includes("calendar_schedule.json")) {
+            return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ "1-1": [201] }) };
+          }
+          if (u.includes("hijri_day_buckets.json")) {
+            return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ hijri: { "1-1": [201] } }) };
+          }
+          return { ok: false, status: 404, headers: { get: () => null }, json: async () => null };
+        };
+
+        const resetCase = () => {
+          if (activeMockDb && typeof activeMockDb.onclose === "function") {
+            activeMockDb.onclose();
+          }
+          activeMockDb = null;
+          openCalls = 0;
+          fetchedUrls = [];
+          backingStore.clear();
+          ls.clear();
+          state.data = [];
+          state.dataById = new Map();
+          state.dataLoaded = false;
+          state.dataPromise = null;
+          state.dataError = null;
+          state.catalogScope = null;
+          state.calendarSchedule = null;
+          state.hijriDayBuckets = null;
+          state.catalogManifest = null;
+          state.manifestHashes = {};
+        };
+
+        // Case 1: home warm + shared warm, full cold -> full-scope skips IDB completely
+        resetCase();
+        ls.setItem("mafatih_catalog_idb_warm_v1", "1");
+        ls.setItem("mafatih_catalog_idb_warm_home_v1", "1");
+        const fullColdRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: false });
+        assert(
+          openCalls === 0 &&
+          fetchedUrls.includes("./data/mafatih_index.json") &&
+          fullColdRes[0]?.id === 101 &&
+          ls.getItem("mafatih_catalog_idb_warm_home_v1") === "1" &&
+          ls.getItem("mafatih_catalog_idb_warm_v1") === "1",
+          `Full-scope load with only home warm flag set must perform 0 indexedDB.open calls (got opens=${openCalls}, urls=${JSON.stringify(fetchedUrls)})`
+        );
+
+        // Case 2: full warm + shared warm, home cold -> home-scope skips IDB completely
+        resetCase();
+        ls.setItem("mafatih_catalog_idb_warm_v1", "1");
+        ls.setItem("mafatih_catalog_idb_warm_full_v1", "1");
+        const homeColdRes = await loadCatalogInBackground({ index: true, schedule: true, buckets: true, homeIndex: true });
+        assert(
+          openCalls === 0 &&
+          fetchedUrls.includes("./data/mafatih_home_index.json") &&
+          homeColdRes[0]?.id === 201 &&
+          ls.getItem("mafatih_catalog_idb_warm_full_v1") === "1" &&
+          ls.getItem("mafatih_catalog_idb_warm_v1") === "1",
+          `Home-scope load with only full warm flag set must perform 0 indexedDB.open calls (got opens=${openCalls}, urls=${JSON.stringify(fetchedUrls)})`
+        );
+
+        // Case 3: legacy-only warm flag with bundle_v1 present -> reads legacy bundle from IDB
+        resetCase();
+        ls.setItem("mafatih_catalog_idb_warm_v1", "1");
+        backingStore.set("bundle_v1", {
+          schemaVersion: 1,
+          catalogScope: "full",
+          data: [{ id: 301, title: "legacy-idb" }],
+          dataMode: "static"
+        });
+        const legacyHitRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: false });
+        assert(
+          openCalls === 1 &&
+          legacyHitRes[0]?.id === 301 &&
+          !fetchedUrls.includes("./data/mafatih_index.json"),
+          `Legacy-only warm flag with bundle_v1 must read IndexedDB and hydrate without cold index fetch (got opens=${openCalls}, id=${legacyHitRes[0]?.id})`
+        );
+
+        // Case 4: legacy-only warm flag with empty IDB -> miss clears stale legacy flag and fetches cold bundle
+        resetCase();
+        ls.setItem("mafatih_catalog_idb_warm_v1", "1");
+        const legacyMissRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: false });
+        assert(
+          openCalls === 1 &&
+          ls.getItem("mafatih_catalog_idb_warm_v1") === null &&
+          fetchedUrls.includes("./data/mafatih_index.json") &&
+          legacyMissRes[0]?.id === 101,
+          `Legacy-only warm flag miss must clear mafatih_catalog_idb_warm_v1 and fall back to cold fetch (got opens=${openCalls}, legacyFlag=${ls.getItem("mafatih_catalog_idb_warm_v1")})`
+        );
+
+        // Case 5: warm full scope -> reads chunked v2 full bundle from IDB
+        resetCase();
+        ls.setItem("mafatih_catalog_idb_warm_v1", "1");
+        ls.setItem("mafatih_catalog_idb_warm_full_v1", "1");
+        backingStore.set("bundle_meta_v2:full", {
+          schemaVersion: 2,
+          catalogScope: "full",
+          chunkCount: 1,
+          dataMode: "static"
+        });
+        backingStore.set("bundle_items_v2:full:0", [{ id: 401, title: "chunked-full-idb" }]);
+        const fullWarmRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: false });
+        assert(
+          openCalls === 1 &&
+          fullWarmRes[0]?.id === 401 &&
+          !fetchedUrls.includes("./data/mafatih_index.json"),
+          `Warm full-scope load must read chunked v2 full bundle from IndexedDB (got opens=${openCalls}, id=${fullWarmRes[0]?.id})`
         );
       }
     );
