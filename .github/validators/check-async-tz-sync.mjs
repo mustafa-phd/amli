@@ -8,12 +8,8 @@
  * 6. Subpage bootPage default IP geolocation and post-Maghrib rollover / Fajr timer arming.
  * 7. Cold-boot browser fallback catalog loading for requestGPS and manualForm.onsubmit.
  */
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
-import { fileURLToPath } from "node:url";
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
-import { createMockStorage } from "./lib/mock-storage.mjs";
+import { withMockEnv, createMockStorage, runIsolatedScript } from "./lib/mocks.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
 import { state, coreHooks, lazyHooks, LOCATION_STORAGE_KEY } from "../../assets/js/state.js";
 import { bootPage, scheduleNextSunsetRollover, getHijriDateKey, getActiveTimeZone, DEFAULT_CALC_SETTINGS } from "../../assets/js/core-app.js";
@@ -21,9 +17,6 @@ import { requestGPS } from "../../assets/js/location-hub.js";
 import { findNearestCity } from "../../assets/js/location-ip.js";
 import { renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
 import { getSunsetBoundaries } from "../../assets/js/sunset-boundary.js";
-
-const execFileAsync = promisify(execFile);
-const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 
 function flushMicrotasks(turns = 8) {
   let p = Promise.resolve();
@@ -39,11 +32,11 @@ import { readFileSync } from "node:fs";
 const scenario = process.argv[1];
 const fallbackCitiesFixture = JSON.parse(readFileSync("./data/offline_fallback_cities.json", "utf8"));
 
+const { createMockStorage } = await import("./.github/validators/lib/mocks.mjs");
+const { createMockDocument } = await import("./.github/validators/lib/mock-dom.mjs");
+
 // Simulate browser cold boot: clear process.versions before importing location-ip.js
 Object.defineProperty(process, "versions", { value: {}, configurable: true });
-
-const { createMockStorage } = await import("./.github/validators/lib/mock-storage.mjs");
-const { createMockDocument } = await import("./.github/validators/lib/mock-dom.mjs");
 const { state, coreHooks, LOCATION_STORAGE_KEY } = await import("./assets/js/state.js");
 await import("./assets/js/core-app.js");
 const { getLoadedOfflineFallbackCities } = await import("./assets/js/location-ip.js");
@@ -313,17 +306,7 @@ if (scenario === "gps-offline-geocoding-disabled") {
 `;
 
 async function runColdBootScenario(scenario) {
-  try {
-    await execFileAsync(
-      process.execPath,
-      ["--input-type=module", "-e", COLD_BOOT_HARNESS, scenario],
-      { cwd: REPO_ROOT, timeout: 15000 }
-    );
-    return { ok: true, error: "" };
-  } catch (err) {
-    const detail = (err && (err.stderr || err.stdout || err.message)) || String(err);
-    return { ok: false, error: detail.trim() };
-  }
+  return runIsolatedScript(COLD_BOOT_HARNESS, { args: [scenario] });
 }
 
 export async function validateAsyncTzSync() {

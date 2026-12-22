@@ -1,5 +1,4 @@
-import { runCli, loadCoreDatasets, readJson } from "./lib/load-data.mjs";
-import { normalizeArabicCore, stripArabicDiacritics } from "./lib/arabic-text.mjs";
+import { runCli, loadCoreDatasets, readJson, normalizeArabicCore, stripArabicDiacritics } from "./lib/load-data.mjs";
 import { computeVerificationTier, projectCompactCitation } from "./sync-citations.mjs";
 import { getVerificationTier } from "../../assets/js/deed-modal.js";
 

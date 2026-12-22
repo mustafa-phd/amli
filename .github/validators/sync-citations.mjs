@@ -1,6 +1,6 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath } from "./lib/load-data.mjs";
-import { REQUIRED_CITATION_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./check-manifest.mjs";
+import { REQUIRED_CITATION_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./lib/load-data.mjs";
 
 const SECONDARY_SOURCE_IDS = new Set([
   "bihar_al_anwar",

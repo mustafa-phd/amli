@@ -1,8 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { runCli, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
-import { createMockStorage } from "./lib/mock-storage.mjs";
+import { withMockEnv, createMockStorage, runIsolatedScript } from "./lib/mocks.mjs";
 import {
   state,
   coreHooks,
@@ -773,36 +771,20 @@ export async function validateCrossTabSync() {
     }
   );
 
-  // 10. Isolated cold lazy-load regression: first foreground visibility sync when cross-tab-sync.js is not yet loaded
+  // 10 & 11. Isolated cold-boot regressions via shared runIsolatedScript helper (run in parallel)
   {
-    const coldScript = `
+    const makeColdTabSetup = ({ page, extraImports = "", extraHooks = "", hidden = false, extraState = "" }) => `
       import { createMockDocument } from "./.github/validators/lib/mock-dom.mjs";
-      import { createMockStorage } from "./.github/validators/lib/mock-storage.mjs";
-      import {
-        state,
-        coreHooks,
-        lazyHooks,
-        EXCUSED_PAUSE_ACTIVE_KEY,
-        WORSHIP_HISTORY_KEY
-      } from "./assets/js/state.js";
-      import {
-        captureObservedStorageSnapshot,
-        reconcileStorageChangesOnVisible
-      } from "./assets/js/core-app.js";
-
-      if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") {
-        throw new Error("Expected cross-tab-sync.js NOT to be loaded yet");
-      }
-
+      import { createMockStorage } from "./.github/validators/lib/mocks.mjs";
+      import { state, coreHooks, lazyHooks, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, isExcusedPauseActiveCached } from "./assets/js/state.js";
+      import { captureObservedStorageSnapshot, reconcileStorageChangesOnVisible } from "./assets/js/core-app.js";
+      ${extraImports}
       const ls = createMockStorage();
       const { doc, byId } = createMockDocument({
-        page: "settings",
-        elements: [
-          ["notifBtn", "button"],
-          ["notifBtnLabel", "span"],
-          ["notifBtnDot", "span"]
-        ]
+        page: ${JSON.stringify(page)},
+        elements: [["notifBtn", "button"], ["notifBtnLabel", "span"], ["notifBtnDot", "span"]]
       });
+      ${hidden ? "doc.hidden = true;" : ""}
       globalThis.localStorage = ls;
       globalThis.document = doc;
       globalThis.requestAnimationFrame = cb => { cb(); return 1; };
@@ -816,156 +798,66 @@ export async function validateCrossTabSync() {
         },
         configurable: true
       });
-
-      let alertPrefsUiCalls = 0;
-      let scheduleCalls = 0;
-      let swSyncCalls = 0;
-      let lastSwOpts = null;
+      let alertPrefsUiCalls = 0, scheduleCalls = 0, swSyncCalls = 0, lastSwOpts = null;
       const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
-
       coreHooks.syncAlertPrefsUI = () => { alertPrefsUiCalls += 1; };
       coreHooks.scheduleNextStationAlert = () => { scheduleCalls += 1; };
       coreHooks.isWorshipCacheValid = () => false;
       coreHooks.buildWorshipStations = () => [fakeStation];
-      coreHooks.syncScheduleToServiceWorker = (_ref, _core, force) => {
-        swSyncCalls += 1;
-        lastSwOpts = { force: Boolean(force) };
-      };
+      coreHooks.syncScheduleToServiceWorker = (_ref, _core, force) => { swSyncCalls += 1; lastSwOpts = { force: Boolean(force) }; };
       coreHooks.renderWorshipTimes = () => {};
-      coreHooks.renderLibraryTab = () => {};
-      coreHooks.renderTrackerTab = () => {};
-
-      state.activeTab = "settings";
+      ${extraHooks}
+      state.activeTab = ${JSON.stringify(page)};
       state.hijri = { year: 1448, month: 7, day: 1 };
       state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true };
-      state.excusedPauseActive = false;
       state.worshipHistory = {};
+      ${extraState}
+    `;
 
+    const coldScript = `${makeColdTabSetup({
+      page: "settings",
+      extraHooks: "coreHooks.renderLibraryTab = () => {}; coreHooks.renderTrackerTab = () => {};",
+      extraState: "state.excusedPauseActive = false;"
+    })}
+      if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") throw new Error("Expected cross-tab-sync.js NOT to be loaded yet");
       ls.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "0");
       ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({}));
       captureObservedStorageSnapshot();
       ls.resetCounters();
-
-      // Another tab enables excused pause while this tab is hidden (cross-tab-sync.js still cold)
       ls.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
       const changed = reconcileStorageChangesOnVisible({ immediate: true });
-      if (!changed.includes("worshipHistory")) {
-        throw new Error("Expected cold reconcileStorageChangesOnVisible to detect worshipHistory change");
-      }
-
-      // Wait for dynamic import of cross-tab-sync.js to settle
+      if (!changed.includes("worshipHistory")) throw new Error("Expected cold reconcileStorageChangesOnVisible to detect worshipHistory change");
       for (let i = 0; i < 15; i++) {
         await new Promise(r => setTimeout(r, 10));
         if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function" && alertPrefsUiCalls > 0) break;
       }
-
       if (alertPrefsUiCalls !== 1) throw new Error("Expected syncAlertPrefsUI called once on cold visibility sync, got " + alertPrefsUiCalls);
-      const notifBtn = byId.get("notifBtn");
-      if (!notifBtn.getAttribute("aria-label")) throw new Error("Expected syncNotifBtn to update #notifBtn on cold visibility sync");
+      if (!byId.get("notifBtn").getAttribute("aria-label")) throw new Error("Expected syncNotifBtn to update #notifBtn on cold visibility sync");
       if (scheduleCalls !== 1) throw new Error("Expected scheduleNextStationAlert called once, got " + scheduleCalls);
       if (swSyncCalls !== 1 || lastSwOpts?.force !== true) throw new Error("Expected triggerBackgroundAlertSync({ force: true }) once, got " + swSyncCalls);
       if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) throw new Error("Expected 0 storage writes/removes, got writes=" + ls.getWriteCount() + " removes=" + ls.getRemoveCount());
 
-      // Subsequent non-excused worshipHistory edit must NOT trigger redundant syncAlertPrefsUI or alert resync
-      const prevUi = alertPrefsUiCalls;
-      const prevSched = scheduleCalls;
-      const prevSw = swSyncCalls;
-      ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
-        "1448-07-01": { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 3, tasbihSessions: 0 }
-      }));
+      const prevUi = alertPrefsUiCalls, prevSched = scheduleCalls, prevSw = swSyncCalls;
+      ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ "1448-07-01": { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 3, tasbihSessions: 0 } }));
       reconcileStorageChangesOnVisible({ immediate: true });
       await new Promise(r => setTimeout(r, 20));
-
       if (alertPrefsUiCalls !== prevUi) throw new Error("Non-excused worshipHistory update must not re-trigger syncAlertPrefsUI (got +" + (alertPrefsUiCalls - prevUi) + ")");
       if (scheduleCalls !== prevSched || swSyncCalls !== prevSw) throw new Error("Non-excused worshipHistory update must not re-trigger alert/SW resync");
       if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) throw new Error("Subsequent sync must perform 0 storage writes");
       process.exit(0);
     `;
-    try {
-      execFileSync(process.execPath, ["--input-type=module", "-e", coldScript], {
-        cwd: process.cwd(),
-        stdio: "pipe",
-        timeout: 15000
-      });
-    } catch (err) {
-      const detail = (err.stderr && err.stderr.toString()) || err.message;
-      errors.push(`Cold lazy-load excused pause visibility sync failed: ${detail.trim()}`);
-    }
-  }
 
-  // 11. Isolated cold-tab regression (without worship-history.js loaded): cross-tab EXCUSED_PAUSE_ACTIVE_KEY ON/OFF and key===null clear after prior WORSHIP_HISTORY_KEY sync
-  {
-    const coldExcusedToggleScript = `
-      import { createMockDocument } from "./.github/validators/lib/mock-dom.mjs";
-      import { createMockStorage } from "./.github/validators/lib/mock-storage.mjs";
-      import {
-        state,
-        coreHooks,
-        EXCUSED_PAUSE_ACTIVE_KEY,
-        WORSHIP_HISTORY_KEY,
-        isExcusedPauseActiveCached
-      } from "./assets/js/state.js";
-      import {
-        captureObservedStorageSnapshot
-      } from "./assets/js/core-app.js";
-      import {
-        handleCrossTabStorageEvent
-      } from "./assets/js/cross-tab-sync.js";
-
-      if (typeof coreHooks.rehydrateWorshipHistoryInPlace === "function") {
-        throw new Error("Expected worship-history.js NOT to be loaded");
-      }
-
-      const ls = createMockStorage();
-      const { doc, byId } = createMockDocument({
-        page: "times",
-        elements: [
-          ["notifBtn", "button"],
-          ["notifBtnLabel", "span"],
-          ["notifBtnDot", "span"]
-        ]
-      });
-      doc.hidden = true;
-      globalThis.localStorage = ls;
-      globalThis.document = doc;
-      globalThis.Notification = { permission: "granted" };
-      Object.defineProperty(globalThis, "navigator", {
-        value: {
-          serviceWorker: {
-            controller: { postMessage() {} },
-            ready: Promise.resolve({ active: { postMessage() {} } })
-          }
-        },
-        configurable: true
-      });
-
-      let alertPrefsUiCalls = 0;
-      let scheduleCalls = 0;
-      let swSyncCalls = 0;
-      let lastSwOpts = null;
-      const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
-
-      coreHooks.syncAlertPrefsUI = () => { alertPrefsUiCalls += 1; };
-      coreHooks.scheduleNextStationAlert = () => { scheduleCalls += 1; };
-      coreHooks.isWorshipCacheValid = () => false;
-      coreHooks.buildWorshipStations = () => [fakeStation];
-      coreHooks.syncScheduleToServiceWorker = (_ref, _core, force) => {
-        swSyncCalls += 1;
-        lastSwOpts = { force: Boolean(force) };
-      };
-      coreHooks.renderWorshipTimes = () => {};
-      coreHooks.refreshWorshipProgressUI = () => {};
-
-      state.activeTab = "times";
-      state.hijri = { year: 1448, month: 7, day: 1 };
-      state.alertPrefs = { enabled: true, fajr: true, dhuhr: true, maghrib: true };
-      state.worshipHistory = {};
-      delete state.excusedPauseActive;
-
+    const coldExcusedToggleScript = `${makeColdTabSetup({
+      page: "times",
+      hidden: true,
+      extraImports: 'import { handleCrossTabStorageEvent } from "./assets/js/cross-tab-sync.js";',
+      extraHooks: "coreHooks.refreshWorshipProgressUI = () => {};",
+      extraState: "delete state.excusedPauseActive;"
+    })}
+      if (typeof coreHooks.rehydrateWorshipHistoryInPlace === "function") throw new Error("Expected worship-history.js NOT to be loaded");
       ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({}));
       captureObservedStorageSnapshot();
       ls.resetCounters();
-
       const waitForCounts = async (minUi, minSched, minSw) => {
         for (let i = 0; i < 30; i++) {
           if (alertPrefsUiCalls >= minUi && scheduleCalls >= minSched && swSyncCalls >= minSw) return;
@@ -973,90 +865,50 @@ export async function validateCrossTabSync() {
         }
       };
 
-      // Step 1: Prior WORSHIP_HISTORY_KEY sync initializes cross-tab-sync.js while worship-history.js stays unloaded
-      ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
-        "1448-07-01": { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 1, tasbihSessions: 0 }
-      }));
+      ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ "1448-07-01": { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 1, tasbihSessions: 0 } }));
       handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
       await waitForCounts(1, 1, 1);
+      if (typeof coreHooks.rehydrateWorshipHistoryInPlace === "function") throw new Error("worship-history.js must remain unloaded during cold cross-tab sync");
+      if (state.excusedPauseActive !== false) throw new Error("Expected state.excusedPauseActive === false after initial WORSHIP_HISTORY_KEY sync, got " + String(state.excusedPauseActive));
+      if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) throw new Error("Expected 0 storage writes/removes after initial sync");
 
-      if (typeof coreHooks.rehydrateWorshipHistoryInPlace === "function") {
-        throw new Error("worship-history.js must remain unloaded during cold cross-tab sync");
-      }
-      if (state.excusedPauseActive !== false) {
-        throw new Error("Expected state.excusedPauseActive === false after initial WORSHIP_HISTORY_KEY sync, got " + String(state.excusedPauseActive));
-      }
-      if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) {
-        throw new Error("Expected 0 storage writes/removes after initial sync");
-      }
-
-      // Step 2: Another tab toggles EXCUSED_PAUSE_ACTIVE_KEY ON ("1")
-      const uiBeforeOn = alertPrefsUiCalls;
-      const schedBeforeOn = scheduleCalls;
-      const swBeforeOn = swSyncCalls;
+      const uiBeforeOn = alertPrefsUiCalls, schedBeforeOn = scheduleCalls, swBeforeOn = swSyncCalls;
       lastSwOpts = null;
       ls.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
       handleCrossTabStorageEvent({ key: EXCUSED_PAUSE_ACTIVE_KEY, storageArea: ls });
       await waitForCounts(uiBeforeOn + 1, schedBeforeOn + 1, swBeforeOn + 1);
-
-      if (state.excusedPauseActive !== true || isExcusedPauseActiveCached() !== true) {
-        throw new Error("Expected excused pause ON in state and cache, got state=" + String(state.excusedPauseActive) + " cache=" + String(isExcusedPauseActiveCached()));
-      }
-      if (alertPrefsUiCalls !== uiBeforeOn + 1) throw new Error("Expected syncAlertPrefsUI +1 on ON toggle, got " + (alertPrefsUiCalls - uiBeforeOn));
-      if (scheduleCalls !== schedBeforeOn + 1) throw new Error("Expected scheduleNextStationAlert +1 on ON toggle, got " + (scheduleCalls - schedBeforeOn));
-      if (swSyncCalls !== swBeforeOn + 1 || lastSwOpts?.force !== true) throw new Error("Expected triggerBackgroundAlertSync({ force: true }) +1 on ON toggle");
+      if (state.excusedPauseActive !== true || isExcusedPauseActiveCached() !== true) throw new Error("Expected excused pause ON in state and cache");
+      if (alertPrefsUiCalls !== uiBeforeOn + 1 || scheduleCalls !== schedBeforeOn + 1 || swSyncCalls !== swBeforeOn + 1 || lastSwOpts?.force !== true) throw new Error("Expected +1 UI/alert/SW resync on ON toggle");
       if (!byId.get("notifBtn").getAttribute("aria-label")) throw new Error("Expected #notifBtn aria-label updated on ON toggle");
       if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) throw new Error("Expected 0 storage write-backs on ON toggle");
 
-      // Step 3: Another tab toggles EXCUSED_PAUSE_ACTIVE_KEY OFF (removes key)
-      const uiBeforeOff = alertPrefsUiCalls;
-      const schedBeforeOff = scheduleCalls;
-      const swBeforeOff = swSyncCalls;
+      const uiBeforeOff = alertPrefsUiCalls, schedBeforeOff = scheduleCalls, swBeforeOff = swSyncCalls;
       lastSwOpts = null;
       ls.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
       handleCrossTabStorageEvent({ key: EXCUSED_PAUSE_ACTIVE_KEY, storageArea: ls });
       await waitForCounts(uiBeforeOff + 1, schedBeforeOff + 1, swBeforeOff + 1);
-
-      if (state.excusedPauseActive !== false || isExcusedPauseActiveCached() !== false) {
-        throw new Error("Expected excused pause OFF in state and cache, got state=" + String(state.excusedPauseActive) + " cache=" + String(isExcusedPauseActiveCached()));
-      }
-      if (alertPrefsUiCalls !== uiBeforeOff + 1) throw new Error("Expected syncAlertPrefsUI +1 on OFF toggle, got " + (alertPrefsUiCalls - uiBeforeOff));
-      if (scheduleCalls !== schedBeforeOff + 1) throw new Error("Expected scheduleNextStationAlert +1 on OFF toggle, got " + (scheduleCalls - schedBeforeOff));
-      if (swSyncCalls !== swBeforeOff + 1 || lastSwOpts?.force !== true) throw new Error("Expected triggerBackgroundAlertSync({ force: true }) +1 on OFF toggle");
+      if (state.excusedPauseActive !== false || isExcusedPauseActiveCached() !== false) throw new Error("Expected excused pause OFF in state and cache");
+      if (alertPrefsUiCalls !== uiBeforeOff + 1 || scheduleCalls !== schedBeforeOff + 1 || swSyncCalls !== swBeforeOff + 1 || lastSwOpts?.force !== true) throw new Error("Expected +1 UI/alert/SW resync on OFF toggle");
       if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) throw new Error("Expected 0 storage write-backs on OFF toggle");
 
-      // Step 4: Re-enable ON then clear localStorage (event.key === null) -> must reset state.excusedPauseActive to false
       ls.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
       handleCrossTabStorageEvent({ key: EXCUSED_PAUSE_ACTIVE_KEY, storageArea: ls });
       await waitForCounts(uiBeforeOff + 2, schedBeforeOff + 2, swBeforeOff + 2);
       if (state.excusedPauseActive !== true) throw new Error("Expected state.excusedPauseActive === true before clear");
 
-      const uiBeforeClear = alertPrefsUiCalls;
-      const schedBeforeClear = scheduleCalls;
-      const swBeforeClear = swSyncCalls;
+      const uiBeforeClear = alertPrefsUiCalls, schedBeforeClear = scheduleCalls, swBeforeClear = swSyncCalls;
       ls.map.clear();
       handleCrossTabStorageEvent({ key: null, storageArea: ls });
       await waitForCounts(uiBeforeClear + 1, schedBeforeClear + 1, swBeforeClear + 1);
-
-      if (state.excusedPauseActive !== false || isExcusedPauseActiveCached() !== false) {
-        throw new Error("Expected key===null clear to reset excused pause to false, got state=" + String(state.excusedPauseActive) + " cache=" + String(isExcusedPauseActiveCached()));
-      }
-      if (alertPrefsUiCalls < uiBeforeClear + 1 || scheduleCalls < schedBeforeClear + 1 || swSyncCalls < swBeforeClear + 1) {
-        throw new Error("Expected key===null clear to resync alerts and UI");
-      }
+      if (state.excusedPauseActive !== false || isExcusedPauseActiveCached() !== false) throw new Error("Expected key===null clear to reset excused pause to false");
+      if (alertPrefsUiCalls < uiBeforeClear + 1 || scheduleCalls < schedBeforeClear + 1 || swSyncCalls < swBeforeClear + 1) throw new Error("Expected key===null clear to resync alerts and UI");
       if (ls.getWriteCount() !== 0 || ls.getRemoveCount() !== 0) throw new Error("Expected 0 storage write-backs on key===null clear");
       process.exit(0);
     `;
-    try {
-      execFileSync(process.execPath, ["--input-type=module", "-e", coldExcusedToggleScript], {
-        cwd: process.cwd(),
-        stdio: "pipe",
-        timeout: 15000
-      });
-    } catch (err) {
-      const detail = (err.stderr && err.stderr.toString()) || err.message;
-      errors.push(`Cold cross-tab excused pause ON/OFF toggle regression failed: ${detail.trim()}`);
-    }
+
+    const [r1, r2] = await Promise.all([runIsolatedScript(coldScript), runIsolatedScript(coldExcusedToggleScript)]);
+    if (!r1.ok) errors.push(`Cold lazy-load excused pause visibility sync failed: ${r1.error}`);
+    if (!r2.ok) errors.push(`Cold cross-tab excused pause ON/OFF toggle regression failed: ${r2.error}`);
   }
 
   return {

@@ -11,7 +11,7 @@
  */
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
+import { withMockEnv } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import { state, coreHooks, lazyHooks } from "../../assets/js/state.js";
 import "../../assets/js/core-app.js";

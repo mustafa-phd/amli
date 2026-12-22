@@ -1,5 +1,4 @@
-import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
-import { stripArabicDiacritics } from "./lib/arabic-text.mjs";
+import { runCli, loadCoreDatasets, stripArabicDiacritics } from "./lib/load-data.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import * as WorshipStationGuides from "../../assets/js/worship-station-guides.js";
 

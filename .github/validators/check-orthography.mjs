@@ -1,5 +1,4 @@
-import { HTML_PAGES, runCli, loadCoreDatasets, loadShardedCitations, readJson, readText, walkFiles } from "./lib/load-data.mjs";
-import { stripArabicDiacritics } from "./lib/arabic-text.mjs";
+import { HTML_PAGES, runCli, loadCoreDatasets, loadShardedCitations, readJson, readText, walkFiles, stripArabicDiacritics } from "./lib/load-data.mjs";
 
 const ARABIC_LETTER_RE = /[\u0600-\u06FF]/;
 
