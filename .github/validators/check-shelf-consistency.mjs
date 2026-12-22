@@ -519,6 +519,46 @@ export function validateShelfConsistency(datasets) {
     );
   }
 
+  // 11. PR #608 tag-accuracy & shrine-city Ziyarah regression guards
+  assert(
+    (fullById.get(191)?.tags || []).includes("الصلاة"),
+    `ID 191 (أعمال ليلة ويوم عيد الأضحى) must carry "الصلاة" tag`
+  );
+  for (const deathId of [331, 332, 333]) {
+    const e = fullById.get(deathId);
+    assert(
+      Boolean(e) && !e.tags.includes("الهم والغم") && !e.tags.includes("الفرج"),
+      `ID ${deathId} must not carry "الهم والغم" or "الفرج" (got ${JSON.stringify(e?.tags)})`
+    );
+  }
+  const e290 = fullById.get(290);
+  assert(
+    Boolean(e290) && !e290.tags.includes("السفر") && !e290.tags.includes("الحفظ"),
+    `ID 290 (سفر الإمام الرضا) must not carry "السفر" or "الحفظ" (got ${JSON.stringify(e290?.tags)})`
+  );
+  const shrineCityTagChecks = [
+    ["كربلاء", 254],
+    ["النجف", 229],
+    ["الكاظمية", 271],
+    ["مشهد", 286],
+    ["قم", 329],
+    ["فاطمة المعصومة", 329]
+  ];
+  for (const [shrineTag, sampleId] of shrineCityTagChecks) {
+    const sample = fullById.get(sampleId);
+    assert(
+      Boolean(sample) && sample.tags.includes(shrineTag),
+      `ID ${sampleId} (الزيارات) must carry shrine-city tag ${JSON.stringify(shrineTag)}`
+    );
+    const nonZiyarahLeaks = discoverable
+      .filter(it => it.category !== "الزيارات" && it.tags.includes(shrineTag))
+      .map(it => it.id);
+    assert(
+      nonZiyarahLeaks.length === 0,
+      `Shrine-city tag ${JSON.stringify(shrineTag)} must stay scoped to الزيارات, found on ${JSON.stringify(nonZiyarahLeaks)}`
+    );
+  }
+
   // Educational prostration entries (#436, #437) present in homeIndex with home_section
   for (const eduId of [436, 437]) {
     const h = homeById.get(eduId);
@@ -698,7 +738,7 @@ export function validateShelfConsistency(datasets) {
     ["نافلة", "النافلة", 1],
     ["دعاء", "الدعاء", 317],
     ["زيارة", "الزيارة", 109],
-    ["صلاة", "الصلاة", 135]
+    ["صلاة", "الصلاة", 136]
   ];
   for (const [indef, def, expectedCount] of definiteParityCases) {
     const indefIds = runSearchIds(indef);
@@ -893,7 +933,7 @@ export function validateShelfConsistency(datasets) {
     ["المسافر", "مسافر", 10, []],
     ["المديون", "مديون", expectedDebtIds.length, expectedDebtIds],
     ["الفقير", "فقير", 8, [577, 578]],
-    ["الحامل", "حامل", 4, [524, 681]],
+    ["الحامل", "حامل", 2, [524, 681]],
     ["المريض", "مريض", 10, [509]]
   ];
   for (const [defQ, indefQ, minHits, reqIds] of participleChecks) {
@@ -912,6 +952,10 @@ export function validateShelfConsistency(datasets) {
     JSON.stringify(runSearchIds("المديون")) === JSON.stringify(expectedDebtIds),
     `Query "المديون" expected exact debt IDs ${JSON.stringify(expectedDebtIds)}, got ${JSON.stringify(runSearchIds("المديون"))}`
   );
+  const hamilIds = runSearchIds("الحامل");
+  for (const birthdayId of [124, 201, 205, 236]) {
+    assert(!hamilIds.includes(birthdayId), `Query "الحامل" must exclude Ma'sum birthday false positive #${birthdayId}`);
+  }
 
   // Famous Mafatih devotional alias recall guards
   const mafatihAliasChecks = [

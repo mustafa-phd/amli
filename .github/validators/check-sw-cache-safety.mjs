@@ -19,6 +19,78 @@ import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
 
+async function dispatchLifecycle(sandbox, eventName) {
+  const handlers = sandbox.listeners.get(eventName) || [];
+  if (handlers.length > 0) {
+    let waitPromise = Promise.resolve();
+    handlers[0]({
+      waitUntil(p) {
+        waitPromise = Promise.resolve(p);
+      }
+    });
+    await waitPromise;
+  }
+}
+
+function createRecordingInstallSandbox(swSrc, clients = []) {
+  const fetchCalls = [];
+  const sandbox = loadSwSandbox(swSrc, {
+    origin: ORIGIN,
+    clients,
+    fetchImpl: async (input, init = {}) => {
+      const urlStr = typeof input === "string" ? input : input.url;
+      fetchCalls.push({ url: urlStr, cache: init.cache || "default" });
+      return new Response(`body:${urlStr}`, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      });
+    }
+  });
+  return { sandbox, fetchCalls };
+}
+
+function dispatchFetchEvent(sandbox, url, { mode = "cors", cache = "default", headers, preloadResponse } = {}) {
+  const fetchListener = (sandbox.listeners.get("fetch") || [])[0];
+  let respondWithCalled = false;
+  let waitUntilCalled = false;
+  let responsePromise = null;
+  const waitPromises = [];
+  const event = {
+    request: {
+      url,
+      method: "GET",
+      mode,
+      cache,
+      headers: new Headers(headers)
+    },
+    respondWith(p) {
+      respondWithCalled = true;
+      responsePromise = Promise.resolve(p);
+    },
+    waitUntil(p) {
+      waitUntilCalled = true;
+      waitPromises.push(Promise.resolve(p));
+    }
+  };
+  if (preloadResponse !== undefined) {
+    event.preloadResponse = preloadResponse;
+  }
+  fetchListener(event);
+  return {
+    responsePromise,
+    waitUntilPromise: Promise.all(waitPromises),
+    respondWithCalled,
+    waitUntilCalled
+  };
+}
+
+async function dispatchFetchAndWait(sandbox, url, options = {}) {
+  const { responsePromise, waitUntilPromise } = dispatchFetchEvent(sandbox, url, options);
+  const res = responsePromise ? await responsePromise : null;
+  await waitUntilPromise;
+  return res;
+}
+
 export async function validateSwCacheSafety() {
   const { errors, assert } = createAssert();
 
@@ -79,31 +151,12 @@ export async function validateSwCacheSafety() {
   const prevVer = Math.max(1, cacheVer - 1);
 
   // 1a. Behavioral test: UPGRADE install (prior amli-v<N-1> cache present) -> precaches all CORE_ASSETS with no-cache for unversioned entries
-  const upgradeFetchCalls = [];
-  const upgradeSandbox = loadSwSandbox(swSrc, {
-    origin: ORIGIN,
-    fetchImpl: async (input, init = {}) => {
-      const urlStr = typeof input === "string" ? input : input.url;
-      upgradeFetchCalls.push({ url: urlStr, cache: init.cache || "default" });
-      return new Response(`body:${urlStr}`, {
-        status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" }
-      });
-    }
-  });
+  const { sandbox: upgradeSandbox, fetchCalls: upgradeFetchCalls } = createRecordingInstallSandbox(swSrc);
   await upgradeSandbox.store.caches.open(`amli-v${prevVer}`);
 
   const installHandlers = upgradeSandbox.listeners.get("install") || [];
   assert(installHandlers.length === 1, "sw.js must register an install listener");
-  if (installHandlers.length > 0) {
-    let installPromise = Promise.resolve();
-    installHandlers[0]({
-      waitUntil(p) {
-        installPromise = Promise.resolve(p);
-      }
-    });
-    await installPromise;
-  }
+  await dispatchLifecycle(upgradeSandbox, "install");
 
   const upgradeByUrl = new Map(upgradeFetchCalls.map(c => [c.url, c.cache]));
   const unversionedJsSamples = [
@@ -139,25 +192,8 @@ export async function validateSwCacheSafety() {
   }
 
   // 1b. Behavioral test: FRESH install on /settings (no prior amli-v* cache) -> uses force-cache and skips unrelated home/aml assets
-  const freshSettingsCalls = [];
-  const freshSettingsSandbox = loadSwSandbox(swSrc, {
-    origin: ORIGIN,
-    fetchImpl: async (input, init = {}) => {
-      const urlStr = typeof input === "string" ? input : input.url;
-      freshSettingsCalls.push({ url: urlStr, cache: init.cache || "default" });
-      return new Response(`body:${urlStr}`, {
-        status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" }
-      });
-    },
-    clients: [{ url: `${ORIGIN}/settings` }]
-  });
-  const freshInstallHandlers = freshSettingsSandbox.listeners.get("install") || [];
-  if (freshInstallHandlers.length > 0) {
-    let p = Promise.resolve();
-    freshInstallHandlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
-    await p;
-  }
+  const { sandbox: freshSettingsSandbox, fetchCalls: freshSettingsCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/settings` }]);
+  await dispatchLifecycle(freshSettingsSandbox, "install");
   const freshSettingsByUrl = new Map(freshSettingsCalls.map(c => [c.url, c.cache]));
   for (const asset of ["./assets/js/shared-shell.min.js", "./assets/js/core-app.min.js", "./assets/js/state.min.js"]) {
     assert(
@@ -179,25 +215,8 @@ export async function validateSwCacheSafety() {
   }
 
   // 1c. Behavioral test: FRESH install with no window clients -> falls back to home shell with force-cache
-  const freshFallbackCalls = [];
-  const freshFallbackSandbox = loadSwSandbox(swSrc, {
-    origin: ORIGIN,
-    fetchImpl: async (input, init = {}) => {
-      const urlStr = typeof input === "string" ? input : input.url;
-      freshFallbackCalls.push({ url: urlStr, cache: init.cache || "default" });
-      return new Response(`body:${urlStr}`, {
-        status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" }
-      });
-    },
-    clients: []
-  });
-  const fallbackInstallHandlers = freshFallbackSandbox.listeners.get("install") || [];
-  if (fallbackInstallHandlers.length > 0) {
-    let p = Promise.resolve();
-    fallbackInstallHandlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
-    await p;
-  }
+  const { sandbox: freshFallbackSandbox, fetchCalls: freshFallbackCalls } = createRecordingInstallSandbox(swSrc, []);
+  await dispatchLifecycle(freshFallbackSandbox, "install");
   const freshFallbackByUrl = new Map(freshFallbackCalls.map(c => [c.url, c.cache]));
   assert(
     freshFallbackByUrl.get("./") === "force-cache" &&
@@ -208,25 +227,8 @@ export async function validateSwCacheSafety() {
   );
 
   // 1d. Behavioral test: FRESH install on /aml -> precaches ./aml and ./data/sources_catalog.json with force-cache while skipping unrelated home assets
-  const freshAmlCalls = [];
-  const freshAmlSandbox = loadSwSandbox(swSrc, {
-    origin: ORIGIN,
-    fetchImpl: async (input, init = {}) => {
-      const urlStr = typeof input === "string" ? input : input.url;
-      freshAmlCalls.push({ url: urlStr, cache: init.cache || "default" });
-      return new Response(`body:${urlStr}`, {
-        status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" }
-      });
-    },
-    clients: [{ url: `${ORIGIN}/aml?id=1` }]
-  });
-  const freshAmlInstallHandlers = freshAmlSandbox.listeners.get("install") || [];
-  if (freshAmlInstallHandlers.length > 0) {
-    let p = Promise.resolve();
-    freshAmlInstallHandlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
-    await p;
-  }
+  const { sandbox: freshAmlSandbox, fetchCalls: freshAmlCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/aml?id=1` }]);
+  await dispatchLifecycle(freshAmlSandbox, "install");
   const freshAmlByUrl = new Map(freshAmlCalls.map(c => [c.url, c.cache]));
   assert(
     freshAmlByUrl.get("./aml") === "force-cache" &&
@@ -273,33 +275,10 @@ export async function validateSwCacheSafety() {
   const fetchHandlers = fetchSandbox.listeners.get("fetch") || [];
   assert(fetchHandlers.length === 1, "sw.js must register a fetch listener");
 
-  async function dispatchFetch(url, cacheMode = "default") {
-    let responsePromise = null;
-    const waitPromises = [];
-    fetchHandlers[0]({
-      request: {
-        url,
-        method: "GET",
-        mode: "cors",
-        cache: cacheMode,
-        headers: new Headers()
-      },
-      respondWith(p) {
-        responsePromise = Promise.resolve(p);
-      },
-      waitUntil(p) {
-        waitPromises.push(Promise.resolve(p));
-      }
-    });
-    const res = await responsePromise;
-    await Promise.all(waitPromises);
-    return res;
-  }
-
   if (fetchHandlers.length > 0) {
     // 2a. Online: requesting ?v=N when only ?v=N-1 is cached MUST fetch ?v=N from network
     forceOffline = false;
-    const onlineRes = await dispatchFetch(newAssetUrl);
+    const onlineRes = await dispatchFetchAndWait(fetchSandbox, newAssetUrl);
     const onlineBody = await onlineRes.text();
     assert(
       onlineNetworkHits === 1 && onlineBody === `fresh:${newAssetUrl}`,
@@ -309,7 +288,7 @@ export async function validateSwCacheSafety() {
     // 2b. Offline: requesting an uncached ?v=N+1 when ?v=N is cached MUST fall back via ignoreSearch
     const futureAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
     forceOffline = true;
-    const offlineRes = await dispatchFetch(futureAssetUrl);
+    const offlineRes = await dispatchFetchAndWait(fetchSandbox, futureAssetUrl);
     const offlineBody = await offlineRes.text();
     assert(
       offlineRes.status === 200 && (offlineBody === `fresh:${newAssetUrl}` || offlineBody === `stale:v${prevVer}`),
@@ -320,7 +299,7 @@ export async function validateSwCacheSafety() {
     const unversionedJsUrl = `${ORIGIN}/assets/js/tasbih-modal.js`;
     forceOffline = false;
     const hitsBeforeMiss = onlineNetworkHits;
-    const missJsRes = await dispatchFetch(unversionedJsUrl);
+    const missJsRes = await dispatchFetchAndWait(fetchSandbox, unversionedJsUrl);
     const missJsBody = await missJsRes.text();
     const missInit = fetchInitLog[fetchInitLog.length - 1];
     assert(
@@ -331,7 +310,7 @@ export async function validateSwCacheSafety() {
     );
     // Warm hit: must serve cache-first from active release CACHE_NAME with 0 network hits
     const hitsBeforeWarm = onlineNetworkHits;
-    const warmJsRes = await dispatchFetch(unversionedJsUrl);
+    const warmJsRes = await dispatchFetchAndWait(fetchSandbox, unversionedJsUrl);
     const warmJsBody = await warmJsRes.text();
     assert(
       onlineNetworkHits === hitsBeforeWarm && warmJsBody === `fresh:${unversionedJsUrl}`,
@@ -339,7 +318,7 @@ export async function validateSwCacheSafety() {
     );
     // forceRefresh (reload): must revalidate from network
     const hitsBeforeReload = onlineNetworkHits;
-    const reloadJsRes = await dispatchFetch(unversionedJsUrl, "reload");
+    const reloadJsRes = await dispatchFetchAndWait(fetchSandbox, unversionedJsUrl, { cache: "reload" });
     const reloadJsBody = await reloadJsRes.text();
     assert(
       onlineNetworkHits === hitsBeforeReload + 1 && reloadJsBody === `fresh:${unversionedJsUrl}`,
@@ -347,7 +326,7 @@ export async function validateSwCacheSafety() {
     );
     // Offline: unversioned JS MUST fall back to cached copy
     forceOffline = true;
-    const offlineJsRes = await dispatchFetch(unversionedJsUrl);
+    const offlineJsRes = await dispatchFetchAndWait(fetchSandbox, unversionedJsUrl);
     const offlineJsBody = await offlineJsRes.text();
     assert(
       offlineJsRes.status === 200 && offlineJsBody === `fresh:${unversionedJsUrl}`,
@@ -364,7 +343,7 @@ export async function validateSwCacheSafety() {
       })
     );
     forceOffline = false;
-    const freshNavRes = await dispatchFetch(navHtmlUrl);
+    const freshNavRes = await dispatchFetchAndWait(fetchSandbox, navHtmlUrl);
     const freshNavBody = await freshNavRes.text();
     assert(
       freshNavBody === "<html>stale-tracker</html>",
@@ -383,7 +362,7 @@ export async function validateSwCacheSafety() {
       `sw.js must refresh the cached HTML from the network in the background (cache has ${refreshedNavBody})`
     );
     forceOffline = true;
-    const offlineNavRes = await dispatchFetch(navHtmlUrl);
+    const offlineNavRes = await dispatchFetchAndWait(fetchSandbox, navHtmlUrl);
     const offlineNavBody = await offlineNavRes.text();
     assert(
       offlineNavRes.status === 200 && offlineNavBody === `fresh:${navHtmlUrl}`,
@@ -401,19 +380,19 @@ export async function validateSwCacheSafety() {
     );
     forceOffline = false;
     const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
-    const nextVerRes = await dispatchFetch(nextVerAssetUrl);
+    const nextVerRes = await dispatchFetchAndWait(fetchSandbox, nextVerAssetUrl);
     assert(
       nextVerRes.status === 200 && (await nextVerRes.text()) === `fresh:${nextVerAssetUrl}`,
       `sw.js must fetch newer ?v=${cacheVer + 1} asset online`
     );
-    const upgradedStateRes = await dispatchFetch(staleStateUrl);
+    const upgradedStateRes = await dispatchFetchAndWait(fetchSandbox, staleStateUrl);
     const upgradedStateBody = await upgradedStateRes.text();
     assert(
       upgradedStateBody === `fresh:${staleStateUrl}`,
       `sw.js must serve fresh network state.js after observing newer ?v=${cacheVer + 1} asset online (got ${upgradedStateBody})`
     );
     forceOffline = true;
-    const offlineUpgradedStateRes = await dispatchFetch(staleStateUrl);
+    const offlineUpgradedStateRes = await dispatchFetchAndWait(fetchSandbox, staleStateUrl);
     const offlineUpgradedStateBody = await offlineUpgradedStateRes.text();
     assert(
       offlineUpgradedStateRes.status === 200 && offlineUpgradedStateBody === `stale:state:v${cacheVer}`,
@@ -466,38 +445,16 @@ export async function validateSwCacheSafety() {
     const navStreamFetch = (navStreamSandbox.listeners.get("fetch") || [])[0];
     assert(typeof navStreamFetch === "function", "sw.js must register a fetch listener for navigation streaming test");
 
-    function dispatchNavFetch(url) {
-      let responsePromise = null;
-      const waitPromises = [];
-      navStreamFetch({
-        request: {
-          url,
-          method: "GET",
-          mode: "navigate",
-          cache: "default",
-          headers: new Headers()
-        },
-        preloadResponse: Promise.resolve(undefined),
-        respondWith(p) {
-          responsePromise = Promise.resolve(p);
-        },
-        waitUntil(p) {
-          waitPromises.push(Promise.resolve(p));
-        }
-      });
-      return {
-        responsePromise,
-        waitUntilPromise: Promise.all(waitPromises)
-      };
-    }
-
     if (typeof navStreamFetch === "function") {
       // Same-version cache miss (/calendar): respondWith resolves before HTML body finishes streaming; waitUntil caches it afterward
       const sameVerStream = createStreamingHtmlResponse();
       const sameVerHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer}"><title>Calendar</title>`;
       nextNavResponse = sameVerStream.res;
       let sameVerWaitDone = false;
-      const sameVerEvent = dispatchNavFetch(`${ORIGIN}/calendar`);
+      const sameVerEvent = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}/calendar`, {
+        mode: "navigate",
+        preloadResponse: Promise.resolve(undefined)
+      });
       sameVerEvent.waitUntilPromise.then(() => { sameVerWaitDone = true; });
 
       const sameVerRes = await sameVerEvent.responsePromise;
@@ -528,7 +485,10 @@ export async function validateSwCacheSafety() {
       nextNavResponse = mismatchStream.res;
       updateDeferred = createDeferred();
       let mismatchWaitDone = false;
-      const mismatchEvent = dispatchNavFetch(`${ORIGIN}/library`);
+      const mismatchEvent = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}/library`, {
+        mode: "navigate",
+        preloadResponse: Promise.resolve(undefined)
+      });
       mismatchEvent.waitUntilPromise.then(() => { mismatchWaitDone = true; });
 
       const mismatchRes = await mismatchEvent.responsePromise;
@@ -561,7 +521,10 @@ export async function validateSwCacheSafety() {
       );
       Object.defineProperty(redirectedRes, "redirected", { value: true, configurable: true });
       nextNavResponse = redirectedRes;
-      const redirectedEvent = dispatchNavFetch(`${ORIGIN}/settings`);
+      const redirectedEvent = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}/settings`, {
+        mode: "navigate",
+        preloadResponse: Promise.resolve(undefined)
+      });
       const sanitizedNavRes = await redirectedEvent.responsePromise;
       await redirectedEvent.waitUntilPromise;
       const cachedRedirected = await navStreamCache.match("./settings.html");
@@ -575,7 +538,10 @@ export async function validateSwCacheSafety() {
         status: 500,
         headers: { "content-type": "text/html; charset=utf-8" }
       });
-      const errorNavEvent = dispatchNavFetch(`${ORIGIN}/aml`);
+      const errorNavEvent = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}/aml`, {
+        mode: "navigate",
+        preloadResponse: Promise.resolve(undefined)
+      });
       const errorNavRes = await errorNavEvent.responsePromise;
       await errorNavEvent.waitUntilPromise;
       const cachedErrorNav = await navStreamCache.match("./aml.html");
@@ -606,30 +572,6 @@ export async function validateSwCacheSafety() {
       const audioFetchListener = (audioSandbox.listeners.get("fetch") || [])[0];
       assert(typeof audioFetchListener === "function", "sw.js must register a fetch listener for /assets/audio/ test");
 
-      function dispatchAudioFetch(url, headersInit = undefined) {
-        let responsePromise = null;
-        const waitPromises = [];
-        audioFetchListener({
-          request: {
-            url,
-            method: "GET",
-            mode: "no-cors",
-            cache: "default",
-            headers: new Headers(headersInit)
-          },
-          respondWith(p) {
-            responsePromise = Promise.resolve(p);
-          },
-          waitUntil(p) {
-            waitPromises.push(Promise.resolve(p));
-          }
-        });
-        return {
-          responsePromise,
-          waitUntilPromise: Promise.all(waitPromises)
-        };
-      }
-
       if (typeof audioFetchListener === "function") {
         // 2g-i. 200 OK audio miss is cached in amli-audio-v2 and warm hit skips network
         const najafUrl = `${ORIGIN}/assets/audio/adhan-najaf.mp3`;
@@ -637,7 +579,7 @@ export async function validateSwCacheSafety() {
           status: 200,
           headers: { "content-type": "audio/mpeg" }
         });
-        const missAudioEv = dispatchAudioFetch(najafUrl);
+        const missAudioEv = dispatchFetchEvent(audioSandbox, najafUrl, { mode: "no-cors" });
         const missAudioRes = await missAudioEv.responsePromise;
         await missAudioEv.waitUntilPromise;
         const missAudioBody = await missAudioRes.text();
@@ -649,7 +591,7 @@ export async function validateSwCacheSafety() {
           `sw.js must cache 200 OK /assets/audio/ miss into amli-audio-v2 (status=${missAudioRes.status}, fetchCalls=${audioFetchCalls}, cachedBody=${cachedAudioBody})`
         );
 
-        const warmAudioEv = dispatchAudioFetch(najafUrl);
+        const warmAudioEv = dispatchFetchEvent(audioSandbox, najafUrl, { mode: "no-cors" });
         const warmAudioRes = await warmAudioEv.responsePromise;
         await warmAudioEv.waitUntilPromise;
         const warmAudioBody = await warmAudioRes.clone().text();
@@ -668,7 +610,7 @@ export async function validateSwCacheSafety() {
           Object.defineProperty(r, "redirected", { value: true, configurable: true });
           return r;
         };
-        const redirAudioEv = dispatchAudioFetch(hijazUrl);
+        const redirAudioEv = dispatchFetchEvent(audioSandbox, hijazUrl, { mode: "no-cors" });
         const redirAudioRes = await redirAudioEv.responsePromise;
         await redirAudioEv.waitUntilPromise;
         const cachedHijaz = await audioCache.match(hijazUrl);
@@ -684,7 +626,7 @@ export async function validateSwCacheSafety() {
           status: 206,
           headers: { "content-type": "audio/mpeg", "content-range": "bytes 0-12/87684" }
         });
-        const partialEv = dispatchAudioFetch(mashhadUrl, { range: "bytes=0-12" });
+        const partialEv = dispatchFetchEvent(audioSandbox, mashhadUrl, { mode: "no-cors", headers: { range: "bytes=0-12" } });
         const partialRes = await partialEv.responsePromise;
         await partialEv.waitUntilPromise;
         const cachedPartial = await audioCache.match(mashhadUrl);
@@ -695,7 +637,7 @@ export async function validateSwCacheSafety() {
 
         const errAudioUrl = `${ORIGIN}/assets/audio/adhan-missing.mp3`;
         audioFetchHandler = async () => new Response("Server Error", { status: 500 });
-        const errAudioEv = dispatchAudioFetch(errAudioUrl);
+        const errAudioEv = dispatchFetchEvent(audioSandbox, errAudioUrl, { mode: "no-cors" });
         const errAudioRes = await errAudioEv.responsePromise;
         await errAudioEv.waitUntilPromise;
         const cachedErrAudio = await audioCache.match(errAudioUrl);
@@ -715,8 +657,8 @@ export async function validateSwCacheSafety() {
             headers: { "content-type": "audio/mpeg" }
           });
         };
-        const concurrentEv1 = dispatchAudioFetch(coalesceUrl);
-        const concurrentEv2 = dispatchAudioFetch(coalesceUrl);
+        const concurrentEv1 = dispatchFetchEvent(audioSandbox, coalesceUrl, { mode: "no-cors" });
+        const concurrentEv2 = dispatchFetchEvent(audioSandbox, coalesceUrl, { mode: "no-cors" });
         await new Promise(resolve => setTimeout(resolve, 10));
         coalesceDeferred.resolve();
         const [concurrentRes1, concurrentRes2] = await Promise.all([
@@ -763,22 +705,7 @@ export async function validateSwCacheSafety() {
             headers: { "content-type": "audio/mpeg" }
           })
         });
-        const quotaFetchListener = (quotaSandbox.listeners.get("fetch") || [])[0];
-        let quotaResPromise = null;
-        const quotaWaits = [];
-        quotaFetchListener({
-          request: {
-            url: `${ORIGIN}/assets/audio/adhan-quota.mp3`,
-            method: "GET",
-            mode: "no-cors",
-            cache: "default",
-            headers: new Headers()
-          },
-          respondWith(p) { quotaResPromise = Promise.resolve(p); },
-          waitUntil(p) { quotaWaits.push(Promise.resolve(p)); }
-        });
-        const quotaRes = await quotaResPromise;
-        await Promise.all(quotaWaits);
+        const quotaRes = await dispatchFetchAndWait(quotaSandbox, `${ORIGIN}/assets/audio/adhan-quota.mp3`, { mode: "no-cors" });
         const quotaBody = await quotaRes.text();
         assert(
           quotaRes.status === 200 && quotaBody === "mp3-quota" && quotaPutAttempts === 1,
@@ -1138,33 +1065,9 @@ export async function validateSwCacheSafety() {
       }
     });
 
-    const deedFetchHandlers = deedSandbox.listeners.get("fetch") || [];
-    const dispatchDeedFetch = async (url, cacheMode = "default") => {
-      let responsePromise = null;
-      const waitPromises = [];
-      deedFetchHandlers[0]({
-        request: {
-          url,
-          method: "GET",
-          mode: "cors",
-          cache: cacheMode,
-          headers: new Headers()
-        },
-        respondWith(p) {
-          responsePromise = Promise.resolve(p);
-        },
-        waitUntil(p) {
-          waitPromises.push(Promise.resolve(p));
-        }
-      });
-      const res = await responsePromise;
-      await Promise.all(waitPromises);
-      return res;
-    };
-
     // 5a. favicon.svg routes to STATIC_IMMUTABLE_CACHE (amli-static-v2), not release cache
     const faviconUrl = `${ORIGIN}/assets/icons/favicon.svg`;
-    const favRes = await dispatchDeedFetch(faviconUrl);
+    const favRes = await dispatchFetchAndWait(deedSandbox, faviconUrl);
     assert(favRes.status === 200, `favicon.svg fetch must return 200 (got ${favRes.status})`);
     const immutableCache = await deedSandbox.store.caches.open("amli-static-v2");
     const releaseCache = await deedSandbox.store.caches.open(cacheName);
@@ -1173,14 +1076,14 @@ export async function validateSwCacheSafety() {
       "favicon.svg must be cached in amli-static-v2 (STATIC_IMMUTABLE_CACHE) and not in release CACHE_NAME"
     );
     deedOffline = true;
-    const favOfflineRes = await dispatchDeedFetch(faviconUrl);
+    const favOfflineRes = await dispatchFetchAndWait(deedSandbox, faviconUrl);
     assert(favOfflineRes.status === 200, `favicon.svg must be served from amli-static-v2 offline (got ${favOfflineRes.status})`);
 
     // 5b. /data/details/chunk_2.json routes to DETAIL_CACHE_NAME and survives CACHE_NAME release upgrade,
     //     while legacy /data/deeds/ and /data/citations/ entries are evicted on activate
     deedOffline = false;
     const chunk2Url = `${ORIGIN}/data/details/chunk_2.json`;
-    const chunk2Res = await dispatchDeedFetch(chunk2Url);
+    const chunk2Res = await dispatchFetchAndWait(deedSandbox, chunk2Url);
     assert(chunk2Res.status === 200, `/data/details/chunk_2.json fetch must return 200 (got ${chunk2Res.status})`);
     const detailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
     assert(
@@ -1202,12 +1105,7 @@ export async function validateSwCacheSafety() {
       origin: ORIGIN,
       store: deedSandbox.store
     });
-    const activateHandlers = upgradedSandbox.listeners.get("activate") || [];
-    if (activateHandlers.length > 0) {
-      let p = Promise.resolve();
-      activateHandlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
-      await p;
-    }
+    await dispatchLifecycle(upgradedSandbox, "activate");
     const remainingCaches = await deedSandbox.store.caches.keys();
     assert(
       !remainingCaches.includes(cacheName) && remainingCaches.includes(DETAIL_CACHE_NAME),
@@ -1295,32 +1193,9 @@ export async function validateSwCacheSafety() {
       return new Response("ok", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
     };
 
-    const runSwLifecycle = async (sandbox, eventName) => {
-      const handlers = sandbox.listeners.get(eventName) || [];
-      if (handlers.length > 0) {
-        let p = Promise.resolve();
-        handlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
-        await p;
-      }
-    };
-
-    const dispatchSwFetch = async (sandbox, url, cacheMode = "default") => {
-      const handlers = sandbox.listeners.get("fetch") || [];
-      let responsePromise = null;
-      const waitPromises = [];
-      handlers[0]({
-        request: { url, method: "GET", mode: "cors", cache: cacheMode, headers: new Headers() },
-        respondWith(p) { responsePromise = Promise.resolve(p); },
-        waitUntil(p) { waitPromises.push(Promise.resolve(p)); }
-      });
-      const res = await responsePromise;
-      await Promise.all(waitPromises);
-      return res;
-    };
-
     const e2eSandbox = loadSwSandbox(swSrc, { origin: ORIGIN, fetchImpl: e2eOriginFetch });
-    await runSwLifecycle(e2eSandbox, "install");
-    await runSwLifecycle(e2eSandbox, "activate");
+    await dispatchLifecycle(e2eSandbox, "install");
+    await dispatchLifecycle(e2eSandbox, "activate");
 
     const prevData = state.data;
     const prevOfflinePack = state.offlinePack;
@@ -1342,7 +1217,7 @@ export async function validateSwCacheSafety() {
             navigator: { serviceWorker: { controller: {} } },
             fetch: async (input, opts = {}) => {
               const absUrl = new URL(String(input), `${ORIGIN}/`).href;
-              const swRes = await dispatchSwFetch(e2eSandbox, absUrl, opts?.cache || "default");
+              const swRes = await dispatchFetchAndWait(e2eSandbox, absUrl, { cache: opts?.cache || "default" });
               const body = await swRes.clone().arrayBuffer();
               return new Response(body, { status: swRes.status, statusText: swRes.statusText, headers: swRes.headers });
             }
@@ -1388,8 +1263,8 @@ export async function validateSwCacheSafety() {
       store: e2eSandbox.store,
       fetchImpl: e2eOriginFetch
     });
-    await runSwLifecycle(e2eUpgradedSandbox, "install");
-    await runSwLifecycle(e2eUpgradedSandbox, "activate");
+    await dispatchLifecycle(e2eUpgradedSandbox, "install");
+    await dispatchLifecycle(e2eUpgradedSandbox, "activate");
     const postUpgradeKeys = await e2eSandbox.store.caches.keys();
     assert(
       !postUpgradeKeys.includes(cacheName) && postUpgradeKeys.includes(nextCacheName) && postUpgradeKeys.includes(DETAIL_CACHE_NAME),
@@ -1397,7 +1272,7 @@ export async function validateSwCacheSafety() {
     );
 
     e2eOffline = true;
-    const offlineChunk7Res = await dispatchSwFetch(e2eUpgradedSandbox, `${ORIGIN}/data/details/chunk_7.json`);
+    const offlineChunk7Res = await dispatchFetchAndWait(e2eUpgradedSandbox, `${ORIGIN}/data/details/chunk_7.json`);
     assert(offlineChunk7Res.status === 200, `Post-upgrade offline /data/details/chunk_7.json must return 200 (got ${offlineChunk7Res.status})`);
     const offlineChunk7 = await offlineChunk7Res.json();
     assert(
@@ -1435,33 +1310,13 @@ export async function validateSwCacheSafety() {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" }
     }));
-    const nav404Fetch = (nav404Sandbox.listeners.get("fetch") || [])[0];
-
     const dispatchNavigate = async url => {
-      let respondWithCalled = false;
-      let waitUntilCalled = false;
-      let responsePromise = null;
-      const waitPromises = [];
-      nav404Fetch({
-        request: {
-          url,
-          method: "GET",
-          mode: "navigate",
-          cache: "default",
-          headers: new Headers()
-        },
-        preloadResponse: Promise.resolve(undefined),
-        respondWith(p) {
-          respondWithCalled = true;
-          responsePromise = Promise.resolve(p);
-        },
-        waitUntil(p) {
-          waitUntilCalled = true;
-          waitPromises.push(Promise.resolve(p));
-        }
+      const { responsePromise, waitUntilPromise, respondWithCalled, waitUntilCalled } = dispatchFetchEvent(nav404Sandbox, url, {
+        mode: "navigate",
+        preloadResponse: Promise.resolve(undefined)
       });
       const res = responsePromise ? await responsePromise : null;
-      await Promise.all(waitPromises);
+      await waitUntilPromise;
       return { respondWithCalled, waitUntilCalled, res };
     };
 
@@ -1624,15 +1479,8 @@ export async function validateSwCacheSafety() {
       headers: { "content-type": "application/json; charset=utf-8" }
     }));
 
-    const runActivate = async sandbox => {
-      const handlers = sandbox.listeners.get("activate") || [];
-      let p = Promise.resolve();
-      handlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
-      await p;
-    };
-
     // 8a. First upgrade: claim before cleanup, concurrency <= 4, all legacy deeds/citations/v1 marker evicted, chunk preserved, v2 marker written
-    await runActivate(cleanupSandbox);
+    await dispatchLifecycle(cleanupSandbox, "activate");
     const claimIdx = orderEvents.indexOf("clients.claim");
     const preloadIdx = orderEvents.indexOf("navigationPreload.enable");
     const keysIdx = orderEvents.indexOf("detailCache.keys");
@@ -1664,7 +1512,7 @@ export async function validateSwCacheSafety() {
       origin: ORIGIN,
       store: cleanupSandbox.store
     });
-    await runActivate(secondUpgradeSandbox);
+    await dispatchLifecycle(secondUpgradeSandbox, "activate");
     assert(
       keysCallCount === 0,
       `Second SW upgrade must skip detailCache.keys() when v2 cleanup marker exists (got keysCallCount=${keysCallCount})`
@@ -1678,7 +1526,7 @@ export async function validateSwCacheSafety() {
     }));
     failOnDeleteUrl = "/data/deeds/99.json";
     const retrySandbox1 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
-    await runActivate(retrySandbox1);
+    await dispatchLifecycle(retrySandbox1, "activate");
     assert(
       !(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)),
       "Cleanup marker must NOT be written when mid-scan error occurs"
@@ -1690,7 +1538,7 @@ export async function validateSwCacheSafety() {
 
     failOnDeleteUrl = null;
     const retrySandbox2 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
-    await runActivate(retrySandbox2);
+    await dispatchLifecycle(retrySandbox2, "activate");
     assert(
       !(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)) &&
       Boolean(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)),

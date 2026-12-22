@@ -35,7 +35,6 @@ import {
   selectTrackerDate,
   stepTrackerDate,
   bindTrackerDateNavHandlers,
-  QADA_IMPORT_MAX_BYTES,
   QADA_HIJRI_YEAR_DAYS,
   QADA_RAMADAN_DAYS,
   computeQadaCustomAddInput,
@@ -48,9 +47,7 @@ import {
   applyQadaDurationCalculation,
   setQadaDailyPace,
   switchQadaTab,
-  importQadaLedgerJson,
-  validateQadaCategoryMapStrict,
-  validateQadaLedgerImport
+  importQadaLedgerJson
 } from "../../assets/js/pages/tracker.js";
 
 const TRACKER_DOM_ELEMENTS = [
