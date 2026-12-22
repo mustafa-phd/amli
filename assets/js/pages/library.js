@@ -109,7 +109,7 @@ function getLibrarySearchFields(it) {
     ? sf._sGlobal
     : (typeof sf?._sOther === "string" ? sf._sOther : "");
   const precomputedCore = typeof sf?._sCore === "string" ? sf._sCore : "";
-  const extraParts = [it.type, it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
+  const extraParts = [it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
   const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
   let hay;
   let coreHay;
@@ -123,7 +123,6 @@ function getLibrarySearchFields(it) {
       it.title || "",
       it.about || "",
       it.main || "",
-      it.type || "",
       it.subtitle || "",
       it.category || "",
       getCanonicalShelf(it) || "",
@@ -133,7 +132,6 @@ function getLibrarySearchFields(it) {
     coreHay = normArSearch([
       it.title || "",
       it.about || "",
-      it.type || "",
       it.subtitle || "",
       it.category || "",
       getCanonicalShelf(it) || "",

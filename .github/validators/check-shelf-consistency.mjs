@@ -8,8 +8,10 @@ import {
   isDiscoverableEntry,
   matchesArWord,
   matchesItemSearchQuery,
-  normArSearch
+  normArSearch,
+  titleMatchRankExpanded
 } from "../../assets/js/search-helpers.js";
+import { filterLibraryItems } from "../../assets/js/pages/library.js";
 import {
   DEATH_TAG_SET,
   FEVER_TAG,
@@ -445,6 +447,27 @@ export function validateShelfConsistency(datasets) {
   }
   const e434 = fullById.get(434);
   assert(Boolean(e434) && e434.tags.includes("الصلاة على النبي"), `ID 434 (فضيلة صلوات بعد صلاة الصبح) must retain "الصلاة على النبي"`);
+  const salawatShelfEntries = discoverable.filter(it => it.category === "الصلوات على المعصومين");
+  assert(
+    salawatShelfEntries.length === 21,
+    `Expected 21 الصلوات على المعصومين entries, got ${salawatShelfEntries.length}`
+  );
+  for (const sEntry of salawatShelfEntries) {
+    assert(
+      !sEntry.tags.includes("الصلاة"),
+      `ID ${sEntry.id} (الصلوات على المعصومين) must not carry ritual "الصلاة" tag (got ${JSON.stringify(sEntry.tags)})`
+    );
+  }
+  for (const ritualId of [132, 176, 434, 505]) {
+    const e = fullById.get(ritualId);
+    assert(Boolean(e) && e.tags.includes("الصلاة"), `ID ${ritualId} (genuine ritual prayer) must retain "الصلاة" tag`);
+  }
+  for (const recPrayer of discoverable.filter(it => it.category === "الصلوات المستحبة")) {
+    assert(
+      recPrayer.tags.includes("الصلاة"),
+      `ID ${recPrayer.id} (الصلوات المستحبة) must retain "الصلاة" tag`
+    );
+  }
 
   // 8. Composite مسجد السهلة bleed guard (#247 مسجد زيد, #248 مسجد صعصعة)
   for (const nonSahlaId of [247, 248]) {
@@ -832,7 +855,61 @@ export function validateShelfConsistency(datasets) {
     `Query "المديون" expected exact debt IDs ${JSON.stringify(expectedDebtIds)}, got ${JSON.stringify(runSearchIds("المديون"))}`
   );
 
-  // Verify calendar (_sCore/_sGlobal) and library (+ type/subtitle/category) search parity across all synonym keys & non-expanded queries
+  // Famous Mafatih devotional alias recall guards
+  const mafatihAliasChecks = [
+    ["علقمة", [264]],
+    ["دعاء علقمة", [264]],
+    ["البهاء", [141]],
+    ["دعاء البهاء", [141]],
+    ["المولد النبوي", [201]],
+    ["مولد النبي", [201]],
+    ["المولد", [201]],
+    ["مولد", [201]],
+    ["سورة ياسين", [391]],
+    ["ياسين", [391]],
+    ["سورة الملك", [395, 671]],
+    ["سورة تبارك", [395, 671]]
+  ];
+  for (const [aliasQuery, reqIds] of mafatihAliasChecks) {
+    const actualIds = runSearchIds(aliasQuery);
+    for (const reqId of reqIds) {
+      assert(
+        actualIds.includes(reqId),
+        `Mafatih alias query ${JSON.stringify(aliasQuery)} must include #${reqId}, got ${JSON.stringify(actualIds)}`
+      );
+    }
+  }
+
+  // Exact Arabic title ranking guards (phraseAlts[0], للـ-prefixed, and indefinite title nouns)
+  const titleRankChecks = [
+    ["الامتحان", 366],
+    ["أداء الدين", 581],
+    ["الفقر", 576],
+    ["الفقر", 485],
+    ["الفرج", 591],
+    ["الفرج", 692],
+    ["الهم", 584],
+    ["المرض", 508],
+    ["المرض", 597],
+    ["الحفظ", 575],
+    ["الحفظ", 607],
+    ["الأمان", 547],
+    ["الميت", 349],
+    ["الصداع", 510],
+    ["السفر", 290]
+  ];
+  for (const [rankQuery, targetId] of titleRankChecks) {
+    const targetItem = indexById.get(targetId);
+    const sf = targetItem ? computeItemSearchFields(targetItem) : null;
+    const querySpec = buildExpandedQueryGroups(rankQuery);
+    const rank = sf ? titleMatchRankExpanded(sf._sTitle, querySpec) : -1;
+    assert(
+      rank === 2,
+      `Title ranking for query ${JSON.stringify(rankQuery)} on #${targetId} (${targetItem?.title}) expected rank 2, got ${rank}`
+    );
+  }
+
+  // Verify calendar (_sCore/_sGlobal) and library (filterLibraryItems) search parity across synonym keys, non-expanded queries & composite-type tokens
   const parityQueries = [
     ...Object.keys(SEARCH_QUERY_SYNONYMS),
     "كرب",
@@ -867,19 +944,37 @@ export function validateShelfConsistency(datasets) {
     "مسافر",
     "مديون",
     "فقير",
-    "حامل"
+    "حامل",
+    "علقمة",
+    "دعاء علقمة",
+    "البهاء",
+    "دعاء البهاء",
+    "المولد النبوي",
+    "مولد النبي",
+    "المولد",
+    "مولد",
+    "سورة ياسين",
+    "ياسين",
+    "سورة الملك",
+    "سورة تبارك",
+    "وداع",
+    "دخول",
+    "إذن",
+    "خواص",
+    "سور",
+    "آيات",
+    "تهليلات",
+    "استغفار",
+    "تسبيحات"
   ];
   for (const q of parityQueries) {
     const querySpec = buildExpandedQueryGroups(q);
     const calIds = [];
-    const libIds = [];
     for (const it of discIndex) {
       const sf = computeItemSearchFields(it);
       if (sf && matchesItemSearchQuery(sf, querySpec)) calIds.push(it.id);
-      const extraParts = [it.type, it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
-      const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
-      if (sf && matchesItemSearchQuery(sf, querySpec, extraNorm, extraNorm)) libIds.push(it.id);
     }
+    const libIds = filterLibraryItems(discIndex, q).map(it => it.id);
     assert(
       JSON.stringify(calIds) === JSON.stringify(libIds),
       `Calendar vs. library search parity mismatch for query ${JSON.stringify(q)}: calendar=${JSON.stringify(calIds)}, library=${JSON.stringify(libIds)}`
