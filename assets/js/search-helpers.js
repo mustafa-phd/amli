@@ -270,24 +270,75 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "مولد النبي": ["ولادة رسول الله"],
   "المولد": ["ولادة رسول الله"],
   "سوره ياسين": ["سورة يس"],
-  "ياسين": ["سورة يس"],
+  "ياسين": ["يس"],
   "سوره الملك": ["سورة الملك", "سورة تبارك"],
-  "سوره تبارك": ["سورة الملك", "سورة تبارك"]
+  "سوره تبارك": ["سورة الملك", "سورة تبارك"],
+  "الامام علي": ["أمير المؤمنين"],
+  "علي بن ابي طالب": ["أمير المؤمنين"],
+  "الامام علي بن ابي طالب": ["أمير المؤمنين"],
+  "ابو عبد الله": ["الإمام الحسين"],
+  "ابي عبد الله": ["الإمام الحسين"],
+  "ابا عبد الله": ["الإمام الحسين"],
+  "زين العابدين": ["الإمام السجاد"],
+  "علي بن الحسين": ["الإمام السجاد"],
+  "الامام علي بن الحسين": ["الإمام السجاد"],
+  "صاحب الزمان": ["الإمام المهدي"],
+  "امام العصر": ["الإمام المهدي"],
+  "الامام الحجه": ["الإمام المهدي"],
+  "الامام التقي": ["الإمام الجواد"],
+  "الامام النقي": ["الإمام الهادي"],
+  "علي النقي": ["الإمام الهادي"],
+  "الامام علي النقي": ["الإمام الهادي"],
+  "صلاه الفجر": ["صلاة الصبح", "صلاة الفجر"],
+  "تعقيب الفجر": ["تعقيب صلاة الصبح", "التعقيبات المختصة بصلاة الصبح"],
+  "نافله الفجر": ["نافلة صلاة الصبح"],
+  "نوافل": ["نوافل", "نوافلها", "نافلة", "نافلتها"],
+  "صلاه الرغايب": ["ليلة الرغائب"],
+  "صلاه الوتيره": ["الوتيرة", "صلاة العشاء"],
+  "الصلوات الشعبانيه": ["صلوات كل يوم من شعبان"],
+  "الذاكره": ["الحافظة", "النسيان"],
+  "تقويه الذاكره": ["الحافظة", "النسيان"],
+  "عاشورا": ["عاشوراء"]
 });
+
+const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
+  (max, key) => Math.max(max, key.split(" ").length),
+  1
+);
+
+const searchArWordRegexCache = new Map();
+const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الم", "الي", "الام"]);
+const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم"]);
+const ROOT_WAW_AL_LEXEMES = new Set(["والد", "والده", "والدي", "والدين", "والديه"]);
+
+function normalizeArQueryProclitic(term) {
+  if (!term || term.includes(" ") || term.length < 5) return term;
+  if (PROTECTED_DEF_AL_LEXEMES.has(term) || ROOT_WAW_AL_LEXEMES.has(term)) return term;
+  if (term.startsWith("لل")) return `ال${term.slice(2)}`;
+  const first = term[0];
+  if ((first === "و" || first === "ف" || first === "ب" || first === "ك") && term.startsWith("ال", 1)) {
+    return term.slice(1);
+  }
+  return term;
+}
 
 function lookupSearchSynonyms(normTerm) {
   if (!normTerm) return null;
   if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, normTerm)) {
     return SEARCH_QUERY_SYNONYMS[normTerm];
   }
-  if (!normTerm.includes(" ")) {
-    if (normTerm.startsWith("ال") && normTerm.length > 2) {
-      const bare = normTerm.slice(2);
+  const lookupTerm = normalizeArQueryProclitic(normTerm);
+  if (lookupTerm !== normTerm && Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, lookupTerm)) {
+    return SEARCH_QUERY_SYNONYMS[lookupTerm];
+  }
+  if (!lookupTerm.includes(" ")) {
+    if (lookupTerm.startsWith("ال") && lookupTerm.length > 2) {
+      const bare = lookupTerm.slice(2);
       if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, bare)) {
         return SEARCH_QUERY_SYNONYMS[bare];
       }
     } else {
-      const def = `ال${normTerm}`;
+      const def = `ال${lookupTerm}`;
       if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, def)) {
         return SEARCH_QUERY_SYNONYMS[def];
       }
@@ -295,10 +346,6 @@ function lookupSearchSynonyms(normTerm) {
   }
   return null;
 }
-
-const searchArWordRegexCache = new Map();
-const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الم", "الي", "الام"]);
-const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم"]);
 
 function escapeSearchRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -308,21 +355,22 @@ function matchesArWord(text, term) {
   if (!text || !term) return false;
   let entry = searchArWordRegexCache.get(term);
   if (!entry) {
-    const escaped = escapeSearchRegex(term).replace(/\s+/g, "\\s+");
-    const isRootHamzaAl = ROOT_HAMZA_AL_LEXEMES.has(term);
-    const hasDefPrefix = !isRootHamzaAl && term.startsWith("ال") && term.length > 2;
+    const normalizedTerm = normalizeArQueryProclitic(term);
+    const escaped = escapeSearchRegex(normalizedTerm).replace(/\s+/g, "\\s+");
+    const isRootHamzaAl = ROOT_HAMZA_AL_LEXEMES.has(normalizedTerm);
+    const hasDefPrefix = !isRootHamzaAl && normalizedTerm.startsWith("ال") && normalizedTerm.length > 2;
     const canStripDefinite =
       hasDefPrefix &&
-      !term.includes(" ") &&
-      term.length >= 5 &&
-      !PROTECTED_DEF_AL_LEXEMES.has(term);
+      !normalizedTerm.includes(" ") &&
+      normalizedTerm.length >= 5 &&
+      !PROTECTED_DEF_AL_LEXEMES.has(normalizedTerm);
     const prefix = canStripDefinite
       ? `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped.slice(2)}`
       : hasDefPrefix
         ? `(?:(?:و|ف|ب|ل|ك)?ال|لل|ل)${escaped.slice(2)}`
         : `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped}`;
     const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])${prefix}(?=$|[\\s،.:؛()«»\\-/])`);
-    const rawStem = hasDefPrefix ? term.slice(2) : term;
+    const rawStem = hasDefPrefix ? normalizedTerm.slice(2) : normalizedTerm;
     const parts = rawStem.split(/\s+/).filter(Boolean);
     entry = {
       re,
@@ -352,6 +400,18 @@ function isExpandedQuerySpec(querySpec) {
   return Boolean(querySpec && (querySpec.phraseStrings || querySpec.tokenGroups));
 }
 
+function buildSynonymTokenAlts(syns) {
+  const seen = new Set();
+  const alts = [];
+  for (let i = 0; i < syns.length; i++) {
+    const normSyn = normArSearch(syns[i]);
+    if (!normSyn || seen.has(normSyn)) continue;
+    seen.add(normSyn);
+    alts.push(normSyn.split(" ").filter(Boolean));
+  }
+  return alts;
+}
+
 function buildExpandedQueryGroups(rawQuery) {
   const q = normArSearch(typeof rawQuery === "string" ? rawQuery : "");
   if (!q) return null;
@@ -374,24 +434,33 @@ function buildExpandedQueryGroups(rawQuery) {
   }
 
   let hasExpansion = false;
-  const tokenGroups = new Array(tokens.length);
-  for (let i = 0; i < tokens.length; i++) {
+  const tokenGroups = [];
+  for (let i = 0; i < tokens.length; ) {
+    let matchedSpan = 0;
+    const maxSpan = Math.min(MAX_SYNONYM_PHRASE_TOKENS, tokens.length - i);
+    for (let spanLen = maxSpan; spanLen >= 2; spanLen--) {
+      const subPhrase = tokens.slice(i, i + spanLen).join(" ");
+      const subSyns = lookupSearchSynonyms(subPhrase);
+      if (Array.isArray(subSyns) && subSyns.length) {
+        hasExpansion = true;
+        tokenGroups.push(buildSynonymTokenAlts(subSyns));
+        matchedSpan = spanLen;
+        break;
+      }
+    }
+    if (matchedSpan > 0) {
+      i += matchedSpan;
+      continue;
+    }
     const tok = tokens[i];
     const syns = lookupSearchSynonyms(tok);
     if (Array.isArray(syns) && syns.length) {
       hasExpansion = true;
-      const seen = new Set();
-      const alts = [];
-      for (let j = 0; j < syns.length; j++) {
-        const normSyn = normArSearch(syns[j]);
-        if (!normSyn || seen.has(normSyn)) continue;
-        seen.add(normSyn);
-        alts.push(normSyn.split(" ").filter(Boolean));
-      }
-      tokenGroups[i] = alts;
+      tokenGroups.push(buildSynonymTokenAlts(syns));
     } else {
-      tokenGroups[i] = [[tok]];
+      tokenGroups.push([[tok]]);
     }
+    i++;
   }
   return { tokens, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null };
 }
