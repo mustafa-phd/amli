@@ -6,6 +6,7 @@ import {
   computeItemSearchFields,
   getCanonicalShelf,
   isDiscoverableEntry,
+  matchesArWord,
   matchesItemSearchQuery,
   normArSearch
 } from "../../assets/js/search-helpers.js";
@@ -602,9 +603,116 @@ export function validateShelfConsistency(datasets) {
     assert(aynIds.includes(reqAynId), `Query "عين" must retain true eye entry #${reqAynId}`);
   }
 
+  // Definite/indefinite devotional query parity (single-word ال stripping with >=3-char stem)
+  const definiteParityCases = [
+    ["حرز", "الحرز", 33],
+    ["عوذة", "العوذة", 33],
+    ["تعويذة", "التعويذة", 5],
+    ["تعقيب", "التعقيب", 16],
+    ["سجدة", "السجدة", 7],
+    ["وفاة", "الوفاة", 2],
+    ["نافلة", "النافلة", 1],
+    ["دعاء", "الدعاء", 316],
+    ["زيارة", "الزيارة", 108],
+    ["صلاة", "الصلاة", 135]
+  ];
+  for (const [indef, def, expectedCount] of definiteParityCases) {
+    const indefIds = runSearchIds(indef);
+    const defIds = runSearchIds(def);
+    assert(
+      defIds.length === expectedCount,
+      `Definite query ${JSON.stringify(def)} expected ${expectedCount} hits, got ${defIds.length}`
+    );
+    assert(
+      JSON.stringify(indefIds) === JSON.stringify(defIds),
+      `Definite/indefinite parity mismatch for ${JSON.stringify(def)} (${defIds.length}) vs ${JSON.stringify(indef)} (${indefIds.length})`
+    );
+  }
+
+  // Root-initial ال protection: must not match bare stripped fragments
+  const rootAlFragmentGuards = [
+    ["الذي", "دعاء ذي الحاجة"],
+    ["الله", "دعاء له في اليوم"],
+    ["الم", "دعاء م قصير"],
+    ["الم", "دعاء لم يذكر"],
+    ["الهم", "دعاء هم وغم"],
+    ["الذين", "دعاء ذين الاثنين"],
+    ["التي", "دعاء تي فقط"],
+    ["اله", "دعاء له في الشدة"],
+    ["الي", "دعاء لي ولأهلي"]
+  ];
+  for (const [term, text] of rootAlFragmentGuards) {
+    const normTerm = normArSearch(term);
+    const normText = normArSearch(text);
+    assert(
+      !matchesArWord(normText, normTerm),
+      `Root-initial ال term ${JSON.stringify(term)} must not match stripped fragment in ${JSON.stringify(text)}`
+    );
+  }
+  assert(matchesArWord(normArSearch("الحمد لله رب العالمين"), normArSearch("الله")), `Query "الله" must still match "لله"`);
+  assert(matchesArWord(normArSearch("دعاء للهم والغم"), normArSearch("الهم")), `Query "الهم" must still match "للهم"`);
+  assert(matchesArWord(normArSearch("دعاء لألم العين"), normArSearch("الم")), `Query "الم" must still match "لألم"`);
+
+  // Distress synonym recall: كرب / الكرب -> #590, #608 and الضيق includes #590, #608, #678
+  const expectedKarbIds = [590, 608];
+  for (const karbQuery of ["كرب", "الكرب"]) {
+    const karbIds = runSearchIds(karbQuery);
+    assert(
+      JSON.stringify(karbIds) === JSON.stringify(expectedKarbIds),
+      `Query ${JSON.stringify(karbQuery)} expected exact IDs ${JSON.stringify(expectedKarbIds)}, got ${JSON.stringify(karbIds)}`
+    );
+  }
+  const diqIds = runSearchIds("الضيق");
+  for (const reqDiqId of [590, 608, 678]) {
+    assert(diqIds.includes(reqDiqId), `Query "الضيق" must include #${reqDiqId}`);
+  }
+
+  // Zero composite chapter-header bleed across all 8 newly filtered multi-topic headers
+  for (const nonSurahId of [669, 672, 673, 674, 675]) {
+    assert(!runSearchIds("السور").includes(nonSurahId), `Query "السور" must exclude composite-header bleed #${nonSurahId}`);
+    assert(!runSearchIds("الآيات").includes(nonSurahId), `Query "الآيات" must exclude composite-header bleed #${nonSurahId}`);
+  }
+  const abbasIds = runSearchIds("العباس");
+  assert(abbasIds.includes(256), `Query "العباس" must include #256 (زيارة أبي الفضل العباس)`);
+  for (const nonAbbasId of [253, 254, 255]) {
+    assert(!abbasIds.includes(nonAbbasId), `Query "العباس" must exclude composite-header bleed #${nonAbbasId}`);
+  }
+  const exactCompositeChecks = [
+    ["حديث الكساء", [390]],
+    ["مسلم", [243]],
+    ["هانئ", [244]],
+    ["براثا", [281]],
+    ["النواب الأربعة", [282]],
+    ["جمادى الأولى", []],
+    ["الاستيقاظ", [561, 562]],
+    ["قبل الصلاة", [408, 561]]
+  ];
+  for (const [q, expectedIds] of exactCompositeChecks) {
+    const actualIds = runSearchIds(q);
+    assert(
+      JSON.stringify(actualIds) === JSON.stringify(expectedIds),
+      `Composite-bleed guard for ${JSON.stringify(q)} expected ${JSON.stringify(expectedIds)}, got ${JSON.stringify(actualIds)}`
+    );
+  }
+
+  // Single-topic / shrine chapter queries retain full recall
+  const shrineRecallChecks = [
+    ["سامراء", 7],
+    ["بغداد", 3],
+    ["الكاظمين", 9]
+  ];
+  for (const [q, expectedCount] of shrineRecallChecks) {
+    const actualIds = runSearchIds(q);
+    assert(
+      actualIds.length === expectedCount,
+      `Shrine query ${JSON.stringify(q)} expected ${expectedCount} hits, got ${actualIds.length} (${JSON.stringify(actualIds)})`
+    );
+  }
+
   // Verify calendar (_sCore/_sGlobal) and library (+ type/subtitle/category) search parity across all synonym keys & non-expanded queries
   const parityQueries = [
     ...Object.keys(SEARCH_QUERY_SYNONYMS),
+    "كرب",
     "الحمى",
     "نوم",
     "العوذات",

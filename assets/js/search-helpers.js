@@ -130,13 +130,20 @@ function isCompositeBleedMain(rawMain) {
   if (typeof rawMain !== "string" || !rawMain) return false;
   return (
     rawMain.includes("والحمى") ||
-    rawMain.includes("الموت والعوذات") ||
     rawMain.includes("مسجد السهلة وزيد وصعصعة") ||
     rawMain.includes("ووقت النوم") ||
     rawMain.includes("الاستيقاظ من النوم") ||
     rawMain.includes("والعوذات المختصرة") ||
     rawMain.includes("الأحراز والعوذات") ||
-    rawMain.includes("والخوف وغيرها")
+    rawMain.includes("والخوف وغيرها") ||
+    rawMain.includes("ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات") ||
+    rawMain.includes("سور العنكبوت والروم والدخان وحديث الكساء") ||
+    rawMain.includes("كيفية زيارة الإمام الحسين والعباس بن علي عليهما السلام") ||
+    rawMain.includes("في فضيلة وأعمال مسجد الكوفة وزيارة مسلم وهانئ") ||
+    rawMain.includes("مسجد براثا والنواب الأربعة في بغداد") ||
+    rawMain.includes("أعمال شهري جمادى الأولى وجمادى الآخرة") ||
+    rawMain.includes("الفصل الثاني: الدعاء عند النوم والاستيقاظ") ||
+    rawMain.includes("الفصل الرابع: أدعية قبل الصلاة وبعدها")
   );
 }
 
@@ -215,7 +222,9 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "الفقر": ["الرزق", "البركة", "المعيشة", "الفقر"],
   "الغني": ["الرزق", "البركة", "المعيشة", "الغني"],
   "الحزن": ["الهم والغم", "الهم", "الغم", "الحزين", "الحزن"],
-  "الضيق": ["الضيق", "الهم والغم", "الكرب"],
+  "الضيق": ["الضيق", "الهم والغم", "الكرب", "الكربة"],
+  "الكرب": ["الكرب", "الكربة", "كربة"],
+  "بغداد": ["بغداد", "البغدادي", "براثا", "النواب الأربعة"],
   "الامتحان": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
   "امتحان": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
   "الامتحانات": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
@@ -264,6 +273,8 @@ function lookupSearchSynonyms(normTerm) {
 }
 
 const searchArWordRegexCache = new Map();
+const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الم", "الي", "الام"]);
+const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم"]);
 
 function escapeSearchRegex(str) {
   return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -274,10 +285,18 @@ function matchesArWord(text, term) {
   let entry = searchArWordRegexCache.get(term);
   if (!entry) {
     const escaped = escapeSearchRegex(term).replace(/\s+/g, "\\s+");
-    const hasDefPrefix = term.startsWith("ال") && term.length > 2;
-    const prefix = hasDefPrefix
-      ? `(?:(?:و|ف|ب|ل|ك)?ال|لل|ل)${escaped.slice(2)}`
-      : `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped}`;
+    const isRootHamzaAl = ROOT_HAMZA_AL_LEXEMES.has(term);
+    const hasDefPrefix = !isRootHamzaAl && term.startsWith("ال") && term.length > 2;
+    const canStripDefinite =
+      hasDefPrefix &&
+      !term.includes(" ") &&
+      term.length >= 5 &&
+      !PROTECTED_DEF_AL_LEXEMES.has(term);
+    const prefix = canStripDefinite
+      ? `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped.slice(2)}`
+      : hasDefPrefix
+        ? `(?:(?:و|ف|ب|ل|ك)?ال|لل|ل)${escaped.slice(2)}`
+        : `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped}`;
     const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])${prefix}(?=$|[\\s،.:؛()«»\\-/])`);
     const rawStem = hasDefPrefix ? term.slice(2) : term;
     const parts = rawStem.split(/\s+/).filter(Boolean);
