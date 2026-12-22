@@ -224,7 +224,7 @@ function buildCoreWorshipStations({
   const fajrToSunriseMs = Math.max(0, sunriseMs - fajrMs);
   const fajrEndTime = new Date(Math.min(addMins(effectiveDayPt.fajr, 15).getTime(), sunriseMs));
   const nafilaFajrStart = spanOffset(effectiveDayPt.fajr, fajrMs, sunriseMs, fajrToSunriseMs, 2, 2, 0.1);
-  const baynStart = spanOffset(effectiveDayPt.fajr, fajrMs, sunriseMs, fajrToSunriseMs, 22, 22, 0.4);
+  const baynStart = effectiveDayPt.fajr;
   const shuruqStart = computeShuruqStart(effectiveDayPt);
   const shuruqEnd = new Date(Math.min(addMins(effectiveDayPt.sunrise, 60).getTime(), effectiveDayPt.dhuhr.getTime()));
 
@@ -331,17 +331,6 @@ function buildCoreWorshipStations({
       isCore: true,
       time: baynStart,
       endTime: effectiveDayPt.sunrise,
-      ...dayAnchorField,
-      stepCount: 2
-    },
-    {
-      id: "morning_deeds",
-      name: "أعمال الصباح والنهار",
-      kind: "أذكار وأعمال صباحية",
-      category: "deed",
-      isCore: true,
-      time: effectiveDayPt.sunrise,
-      endTime: isValidDateObj(effectiveDayPt.sunset) ? effectiveDayPt.sunset : effectiveDayPt.dhuhr,
       ...dayAnchorField,
       stepCount: 2
     },
@@ -596,7 +585,7 @@ const DYNAMIC_RESOLVED_ANCHOR_MAP = {
   last_third: "sahar"
 };
 
-function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
+function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { allowPrayer = false } = {}) {
   if (!resolvedWindow || !Array.isArray(coreStations) || !Number.isFinite(nowMs)) return null;
   const winStartMs = getValidTimeMs(resolvedWindow.start);
   const winEndMs = getValidTimeMs(resolvedWindow.end);
@@ -614,6 +603,7 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
   for (let i = 0; i < coreStations.length; i++) {
     const st = coreStations[i];
     if (!st || !st.id || st.id === "eve_deeds") continue;
+    if (!allowPrayer && st.category === "prayer") continue;
     const stStartMs = getValidTimeMs(st.time);
     const stEndMs = getValidTimeMs(st.endTime);
     if (!Number.isFinite(stStartMs) || !Number.isFinite(stEndMs)) continue;
@@ -644,7 +634,7 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs) {
     }
   }
 
-  return activePrayerId || activeVisibleOtherId || activeOptionalOtherId || earliestUpcomingId || null;
+  return (allowPrayer ? activePrayerId : null) || activeVisibleOtherId || activeOptionalOtherId || earliestUpcomingId || null;
 }
 
 const ANCHOR_TO_STATION_ID = Object.freeze({
@@ -718,11 +708,11 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       const hasFajrPrayerTrigger = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr"));
       const isExplicitSubhPrayer =
         hasFajrPrayerTrigger ||
-        Boolean(ew && (ew.trigger_position === "before" || ew.trigger_position === "during")) ||
         titleNorm.includes("تعقيب صلاه الصبح");
       if (isExplicitSubhPrayer) {
         stationId = "subh";
       } else if (
+        (resolvedWindow && resolvedWindow.startAnchor === "fajr" && resolvedWindow.endAnchor === "sunrise") ||
         (ew && ew.start_anchor === "fajr" && ew.end_anchor === "sunrise") ||
         hasArWord(titleNorm, "عهد") ||
         hasArWord(titleNorm, "صباح") ||
@@ -777,12 +767,24 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       const isBeforeMappedStart = Number.isFinite(mappedStartMs) && nowMs < mappedStartMs;
       const isAfterMappedEnd = Number.isFinite(mappedEndMs) && nowMs > mappedEndMs;
       if (mappedStation && (isBeforeMappedStart || isAfterMappedEnd)) {
-        const overlappingId = findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs);
+        const allowPrayer = Boolean(
+          hasDynamicTrigger ||
+          (ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) ||
+          mappedStation.category === "prayer"
+        );
+        const overlappingId = findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { allowPrayer });
         if (overlappingId) {
           const overlappingStation = coreStations.find(st => st && st.id === overlappingId);
           const ovStartMs = overlappingStation ? getValidTimeMs(overlappingStation.time) : NaN;
           const ovEndMs = overlappingStation ? getValidTimeMs(overlappingStation.endTime) : NaN;
-          if (Number.isFinite(ovStartMs) && Number.isFinite(ovEndMs) && nowMs >= ovStartMs && nowMs <= ovEndMs) {
+          if (
+            overlappingStation &&
+            (allowPrayer || overlappingStation.category !== "prayer") &&
+            Number.isFinite(ovStartMs) &&
+            Number.isFinite(ovEndMs) &&
+            nowMs >= ovStartMs &&
+            nowMs <= ovEndMs
+          ) {
             stationId = overlappingId;
           }
         }
@@ -807,7 +809,6 @@ const CORE_STATION_ORDER = Object.freeze({
   nafila_fajr: 2,
   subh: 3,
   bayn: 4,
-  morning_deeds: 5,
   shuruq: 6,
   nafila_dhuhr: 7,
   dhuhr: 8,
@@ -1315,7 +1316,7 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
   const visibleCoreStations = coreKey !== EMPTY_ARRAY_SENTINEL
     ? coreKey.filter(st => {
       if (!st) return false;
-      if (st.id === "eve_deeds" || st.id === "sahar" || st.id === "morning_deeds") {
+      if (st.id === "eve_deeds" || st.id === "sahar") {
         const attachedItems = filteredGroupedMafatih.get(st.id);
         if (!Array.isArray(attachedItems) || attachedItems.length === 0) return false;
       }

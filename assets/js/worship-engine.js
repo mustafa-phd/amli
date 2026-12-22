@@ -226,11 +226,7 @@ function getWorshipCacheKey(now = new Date()) {
   const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
   const pt = baseTimes && baseTimes.pt;
   const fajrMs = pt && TzDate.isValidDateObj(pt.fajr) ? pt.fajr.getTime() : NaN;
-  const sunriseMs = pt && TzDate.isValidDateObj(pt.sunrise) ? pt.sunrise.getTime() : NaN;
-  const fajrToSunriseMs = (Number.isFinite(fajrMs) && Number.isFinite(sunriseMs)) ? Math.max(0, sunriseMs - fajrMs) : NaN;
-  const baynStartMs = Number.isFinite(fajrToSunriseMs)
-    ? (fajrToSunriseMs > 22 * 60000 ? fajrMs + 22 * 60000 : Math.min(sunriseMs, fajrMs + Math.floor(fajrToSunriseMs * 0.4)))
-    : NaN;
+  const baynStartMs = fajrMs;
   const inBaynPhase = Number.isFinite(nowMs) && Number.isFinite(baynStartMs) && nowMs >= baynStartMs ? 1 : 0;
   const midDate = (isPreFajr && ongoingSunnah && TzDate.isValidDateObj(ongoingSunnah.middleOfTheNight))
     ? ongoingSunnah.middleOfTheNight
@@ -361,6 +357,7 @@ function buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch) {
     category: "deed",
     isCore: false,
     parentStationId: "anytime_daily",
+    isMonthly: Boolean(it && it.execution_window && it.execution_window.recurrence === "monthly"),
     isWeekly: isWeeklyMatch,
     isOccasion: isOccasionMatch,
     scheduleMode: "anytime",
@@ -880,6 +877,7 @@ function buildWorshipStations(now = new Date()) {
       isCore: false,
       isStandaloneTimed,
       parentStationId,
+      isMonthly: Boolean(it && it.execution_window && it.execution_window.recurrence === "monthly"),
       isWeekly: isWeeklyMatch,
       isOccasion: isOccasionMatch,
       scheduleMode: "timed",

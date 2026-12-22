@@ -1016,8 +1016,8 @@ export function validateRitualGuides(datasets) {
     now: baseDate,
     showShuruq: true
   });
-  if (coreStations.length !== 19) {
-    errors.push(`buildCoreWorshipStations(showShuruq:true) expected 19 stations, got ${coreStations.length}`);
+  if (coreStations.length !== 18) {
+    errors.push(`buildCoreWorshipStations(showShuruq:true) expected 18 stations, got ${coreStations.length}`);
   }
   const fastingOblig = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 9, day: 10 }, 2, 30);
   const fastingRec = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 7, day: 13 }, 1, 30);
