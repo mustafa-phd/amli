@@ -50,8 +50,10 @@ body[data-page="calendar"] .shell-main{order:0}
 .search-accordion-panel{padding:0 10px 12px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent))}
 .search-facet-panel .cat-list{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding-top:10px;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
 .cat-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:10px 12px;border-radius:12px;border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));background:var(--c-sc-lowest);color:var(--c-on-surface);font:600 0.7813rem/1.45 var(--f);text-align:start;min-width:0;--sl:var(--c-on-surface);transition:background .15s,color .15s,border-color .15s,box-shadow .15s}
-@media (hover:hover){.cat-item:hover{background:var(--c-sc-low);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,var(--c-outline-variant)))}}
+@media (hover:hover){.cat-item:not(:disabled):hover{background:var(--c-sc-low);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,var(--c-outline-variant)))}}
 .cat-item[aria-pressed="true"]{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 45%,transparent));font-weight:700;--sl:var(--c-on-secondary-container)}
+.cat-item.is-zero,.cat-item:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
+.cat-item.is-zero .cat-count,.cat-item:disabled .cat-count{background:var(--c-sc-high);color:var(--c-on-surface-variant)}
 .cat-item-label{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
 .cat-item-text{overflow-wrap:anywhere}
 .cat-item-check{opacity:0;color:var(--c-primary)}
@@ -63,6 +65,8 @@ body[data-page="calendar"] .shell-main{order:0}
   .cat-item[aria-pressed="true"]{background:Highlight;color:HighlightText;border:2px solid ButtonText}
   .cat-item[aria-pressed="true"] .cat-item-check,.cat-item[aria-pressed="true"] .cat-count{color:HighlightText}
   .cat-item[aria-pressed="true"] .cat-count{background:Highlight;border:1px solid HighlightText}
+  .cat-item.is-zero,.cat-item:disabled{opacity:1;color:GrayText;border-color:GrayText}
+  .cat-item.is-zero .cat-count,.cat-item:disabled .cat-count{color:GrayText;border:1px solid GrayText}
 }
 
 /* Results Section */

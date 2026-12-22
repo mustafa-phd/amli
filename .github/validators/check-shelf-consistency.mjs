@@ -1,6 +1,13 @@
 import { createAssert, loadCoreDatasets, readJson, readText, runCli } from "./lib/load-data.mjs";
 import { CANONICAL_SHELF_ORDER } from "../../assets/js/state.js";
-import { computeItemSearchFields, getCanonicalShelf, isDiscoverableEntry, normArSearch } from "../../assets/js/search-helpers.js";
+import {
+  buildExpandedQueryGroups,
+  computeItemSearchFields,
+  getCanonicalShelf,
+  isDiscoverableEntry,
+  matchesExpandedQuery,
+  normArSearch
+} from "../../assets/js/search-helpers.js";
 import {
   DEATH_TAG_SET,
   FEVER_TAG,
@@ -30,7 +37,7 @@ const ALLOWED_SHELVES_BY_TYPE = Object.freeze({
   "تسبيحات وتهليلات واستغفار": new Set(["التعقيبات والأذكار"]),
   "أعمال ومناسك": new Set(["أعمال ومناسك"]),
   "آداب وأحكام": new Set(["تعلم", "آداب وأدعية الموت", "أعمال ومناسك"]),
-  "فضائل وثواب وخواص": new Set(["خواص السور والآيات", "آداب وأدعية الموت"]),
+  "فضائل وثواب وخواص": new Set(["خواص السور والآيات", "آداب وأدعية الموت", "تعلم"]),
   "سور وآيات ومرويات ومقدمات": new Set(["خواص السور والآيات", "آداب وأدعية الموت", "تعلم"]),
   "أدعية": new Set(["الأدعية المأثورة", "أدعية الحوائج والفرج", "أدعية الآلام والأسقام", "آداب وأدعية الموت"])
 });
@@ -49,6 +56,19 @@ const AUDIT_TOPICAL_QUERIES = [
   "النوم"
 ];
 
+const HIGH_INTENT_QUERIES = [
+  ["الامتحان", 3],
+  ["الوالدين", 2],
+  ["دفع البلاء", 3],
+  ["أداء الدين", 4],
+  ["الزواج", 1],
+  ["الذرية", 3],
+  ["إبطال السحر", 6],
+  ["وقت السحر", 8]
+];
+
+const SURAH_KISA_TITLE_RE = /^(?:سورة|حديث الكساء|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
+
 export function validateShelfConsistency(datasets) {
   const { errors, assert } = createAssert();
   const { full, index } = datasets ?? loadCoreDatasets();
@@ -62,14 +82,21 @@ export function validateShelfConsistency(datasets) {
 
   const shelfCounts = new Map();
   const distinctTypes = new Set();
+  const wuduTagIds = [];
+  const taharaTagIds = [];
+  const sorceryTagIds = [];
+  const predawnTagIds = [];
+  const khawasItems = [];
 
   for (const it of discoverable) {
     distinctTypes.add(it.type);
 
-    // 1. Explicit canonical category
+    // 1. Explicit canonical category & fallback parity
     const cat = typeof it.category === "string" ? it.category.trim() : "";
     assert(VALID_SHELVES.has(cat), `ID ${it.id}: missing or invalid category ${JSON.stringify(it.category)}`);
     assert(getCanonicalShelf(it) === cat, `ID ${it.id}: getCanonicalShelf() returned ${JSON.stringify(getCanonicalShelf(it))}, expected ${JSON.stringify(cat)}`);
+    const fallbackShelf = getCanonicalShelf({ ...it, category: "" });
+    assert(fallbackShelf === cat, `ID ${it.id}: getCanonicalShelf() fallback returned ${JSON.stringify(fallbackShelf)}, expected ${JSON.stringify(cat)}`);
 
     // 2. Shelf-type consistency (0 misclassifications)
     const allowed = ALLOWED_SHELVES_BY_TYPE[it.type];
@@ -78,20 +105,30 @@ export function validateShelfConsistency(datasets) {
       assert(allowed.has(cat), `ID ${it.id}: category ${JSON.stringify(cat)} conflicts with type ${JSON.stringify(it.type)}`);
     }
     if (cat) shelfCounts.set(cat, (shelfCounts.get(cat) || 0) + 1);
+    if (cat === "خواص السور والآيات") khawasItems.push(it);
 
     // 3. Curated non-empty deduplicated Arabic tags (max 10)
     assert(Array.isArray(it.tags) && it.tags.length > 0, `ID ${it.id}: discoverable entry must have non-empty tags array`);
     if (Array.isArray(it.tags)) {
       assert(it.tags.length <= MAX_TAGS, `ID ${it.id}: tags length ${it.tags.length} exceeds cap ${MAX_TAGS}`);
       const seen = new Set();
+      const normCat = normArSearch(cat);
       for (const tag of it.tags) {
         assert(typeof tag === "string" && tag.trim().length > 0, `ID ${it.id}: tag must be non-empty string`);
         const normTag = normArSearch(tag);
         assert(!seen.has(normTag), `ID ${it.id}: duplicate normalized tag ${JSON.stringify(tag)}`);
+        assert(normTag !== normCat, `ID ${it.id}: tag ${JSON.stringify(tag)} repeats canonical shelf ${JSON.stringify(cat)}`);
+        assert(tag !== "السحر", `ID ${it.id}: ambiguous bare tag "السحر" is forbidden (use sense-specific sorcery or pre-dawn tags)`);
         seen.add(normTag);
       }
 
       const tagSet = new Set(it.tags);
+      assert(!(tagSet.has("قضاء الدين") && tagSet.has("أداء الدين")), `ID ${it.id}: duplicate debt synonym tags (قضاء الدين + أداء الدين)`);
+      assert(!(tagSet.has("النوم") && tagSet.has("قبل النوم")), `ID ${it.id}: duplicate sleep synonym tags (النوم + قبل النوم)`);
+      if (tagSet.has("الوضوء")) wuduTagIds.push(it.id);
+      if (tagSet.has("الطهارة")) taharaTagIds.push(it.id);
+      if (tagSet.has("إبطال السحر") || tagSet.has("دفع السحر")) sorceryTagIds.push(it.id);
+      if (tagSet.has("وقت السحر") || tagSet.has("أسحار رمضان")) predawnTagIds.push(it.id);
 
       // 3a. Hijri month parity against execution_window / calendar_rules (canonical retention + no collisions)
       const expectedMonths = extractStructuredHijriMonths(it);
@@ -197,6 +234,39 @@ export function validateShelfConsistency(datasets) {
   }
   assert(distinctTypes.size === 13, `Expected 13 distinct discoverable item.type values for #searchActsTotal, got ${distinctTypes.size}`);
 
+  // Semantic shelf purity & reclassified entry guards
+  assert(khawasItems.length === 26, `Expected exactly 26 pure Surah/Ayah/Kisa entries in خواص السور والآيات, got ${khawasItems.length}`);
+  for (const k of khawasItems) {
+    assert(SURAH_KISA_TITLE_RE.test(k.title || ""), `ID ${k.id}: non-Surah/Ayah/Kisa entry in خواص السور والآيات (${JSON.stringify(k.title)})`);
+  }
+  const allFullById = new Map(full.map(it => [it.id, it]));
+  for (const id of [332, 333]) {
+    assert(allFullById.get(id)?.category === "آداب وأدعية الموت", `ID ${id}: must be in آداب وأدعية الموت`);
+  }
+  for (const id of [596, 597, 598, 599]) {
+    assert(allFullById.get(id)?.category === "أدعية الآلام والأسقام", `ID ${id}: illness chapter entry must be in أدعية الآلام والأسقام`);
+  }
+  for (const id of [544, 546, 547, 65, 66, 71, 72, 377, 476]) {
+    assert(allFullById.get(id)?.category === "أدعية الحوائج والفرج", `ID ${id}: protection/needs/relief dua must be in أدعية الحوائج والفرج`);
+  }
+
+  // Tag cleanliness guards: topical Wudu/Tahara & disjoint sorcery vs pre-dawn
+  assert(
+    wuduTagIds.length === 1 && wuduTagIds[0] === 406,
+    `Expected الوضوء tag strictly on [#406], got ${JSON.stringify(wuduTagIds)}`
+  );
+  assert(
+    taharaTagIds.length === 2 && taharaTagIds.includes(406) && taharaTagIds.includes(702),
+    `Expected الطهارة tag strictly on [#406, #702], got ${JSON.stringify(taharaTagIds)}`
+  );
+  const expectedSorceryIds = [401, 543, 544, 614, 630, 668];
+  assert(
+    sorceryTagIds.length === expectedSorceryIds.length && expectedSorceryIds.every(id => sorceryTagIds.includes(id)),
+    `Expected sorcery tags on ${JSON.stringify(expectedSorceryIds)}, got ${JSON.stringify(sorceryTagIds)}`
+  );
+  const saharOverlap = sorceryTagIds.filter(id => predawnTagIds.includes(id));
+  assert(saharOverlap.length === 0, `Sorcery and pre-dawn tags must be disjoint, found overlap: ${JSON.stringify(saharOverlap)}`);
+
   // Explicit semantic regression guards (Safar, Imam patronymics/editors, topic bleed)
   const fullById = new Map(discoverable.map(it => [it.id, it]));
   for (const safarId of [197, 198, 199, 268]) {
@@ -242,19 +312,35 @@ export function validateShelfConsistency(datasets) {
   assert(!wsJs.includes("PURPOSE_SPECIFIC_SECTION_IDS"), "worship-schedule.js must not hardcode PURPOSE_SPECIFIC_SECTION_IDS");
   assert(!timesJs.includes("EDUCATIONAL_PROSTRATION_CARDS"), "times.js must not hardcode EDUCATIONAL_PROSTRATION_CARDS");
 
-  // Verify topical recall via computeItemSearchFields on mafatih_index.json
+  // Verify topical & high-intent recall via computeItemSearchFields + expanded query matching on mafatih_index.json
   const discIndex = index.filter(isDiscoverableEntry);
   const queryCounts = {};
   for (const q of AUDIT_TOPICAL_QUERIES) {
-    const tokens = normArSearch(q).split(" ");
+    const querySpec = buildExpandedQueryGroups(q);
     let hits = 0;
     for (const it of discIndex) {
       const sf = computeItemSearchFields(it);
-      if (sf && tokens.every(tok => sf._sGlobal.includes(tok))) hits++;
+      if (sf && matchesExpandedQuery(sf._sGlobal, querySpec)) hits++;
     }
     queryCounts[q] = hits;
     assert(hits >= 4, `Topical query ${JSON.stringify(q)} returned too few hits (${hits})`);
   }
+  const highIntentHits = {};
+  for (const [q, minHits] of HIGH_INTENT_QUERIES) {
+    const querySpec = buildExpandedQueryGroups(q);
+    const matchedIds = [];
+    for (const it of discIndex) {
+      const sf = computeItemSearchFields(it);
+      if (sf && matchesExpandedQuery(sf._sGlobal, querySpec)) matchedIds.push(it.id);
+    }
+    highIntentHits[q] = matchedIds;
+    assert(matchedIds.length >= minHits, `High-intent query ${JSON.stringify(q)} returned too few hits (${matchedIds.length} < ${minHits})`);
+  }
+  const sorceryQueryOverlap = highIntentHits["إبطال السحر"].filter(id => highIntentHits["وقت السحر"].includes(id));
+  assert(
+    sorceryQueryOverlap.length === 0,
+    `Queries "إبطال السحر" and "وقت السحر" must return disjoint result sets, found overlap: ${JSON.stringify(sorceryQueryOverlap)}`
+  );
 
   return {
     name: "shelf-consistency",

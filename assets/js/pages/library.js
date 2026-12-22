@@ -132,11 +132,35 @@ function getItemSearchHaystack(it) {
   return getLibrarySearchFields(it).hay;
 }
 
+function getSearchQuerySpec(rawQuery) {
+  if (typeof SearchHelpers.buildExpandedQueryGroups === "function") {
+    return SearchHelpers.buildExpandedQueryGroups(rawQuery);
+  }
+  const tokens = getSearchTokens(rawQuery);
+  return tokens.length ? { tokens, phraseStrings: null, phraseAlts: null, tokenGroups: null } : null;
+}
+
+function matchesLibraryQuery(text, querySpec) {
+  if (!querySpec) return true;
+  if (typeof SearchHelpers.matchesExpandedQuery === "function") {
+    return SearchHelpers.matchesExpandedQuery(text, querySpec);
+  }
+  return matchesAllTokens(text, querySpec.tokens);
+}
+
+function rankLibraryTitle(titleNorm, querySpec) {
+  if (!querySpec) return 0;
+  if (typeof SearchHelpers.titleMatchRankExpanded === "function") {
+    return SearchHelpers.titleMatchRankExpanded(titleNorm, querySpec);
+  }
+  return titleMatchRank(titleNorm, querySpec.tokens);
+}
+
 function filterLibraryItems(items, rawQuery) {
   if (!Array.isArray(items) || !items.length) return [];
-  const tokens = getSearchTokens(rawQuery);
-  if (!tokens.length) return items;
-  return items.filter(it => matchesAllTokens(getItemSearchHaystack(it), tokens));
+  const querySpec = getSearchQuerySpec(rawQuery);
+  if (!querySpec) return items;
+  return items.filter(it => matchesLibraryQuery(getItemSearchHaystack(it), querySpec));
 }
 
 let pickerCatalogCacheSource = null;
@@ -388,17 +412,17 @@ function renderCollectionDeedPickerList() {
   }
 
   const catalog = getPickerCatalogItems();
-  const tokens = getSearchTokens(activePickerState.query);
+  const querySpec = getSearchQuerySpec(activePickerState.query);
   let filtered;
-  if (tokens.length) {
+  if (querySpec) {
     const rank2 = [];
     const rank1 = [];
     const rank0 = [];
     for (let i = 0; i < catalog.length; i++) {
       const it = catalog[i];
       const sf = getLibrarySearchFields(it);
-      if (!matchesAllTokens(sf.hay, tokens)) continue;
-      const rank = titleMatchRank(sf.titleNorm, tokens);
+      if (!matchesLibraryQuery(sf.hay, querySpec)) continue;
+      const rank = rankLibraryTitle(sf.titleNorm, querySpec);
       if (rank === 2) rank2.push(it);
       else if (rank === 1) rank1.push(it);
       else rank0.push(it);

@@ -49,16 +49,16 @@ export const FEVER_TAG = "الحمى";
 const SHELF_CANONICAL_TAGS = Object.freeze({
   "الزيارات": ["الزيارة"],
   "الأحراز والعوذات": ["التحصين", "الحفظ", "الأمان"],
-  "الصلوات المستحبة": ["الصلاة", "الصلوات المستحبة"],
+  "الصلوات المستحبة": ["الصلاة"],
   "الصلوات على المعصومين": ["الصلاة على المعصومين"],
-  "المناجاة": ["المناجاة"],
+  "المناجاة": ["التضرع", "الدعاء"],
   "الاستخارة والتفاؤل": ["الاستخارة", "التفاؤل"],
   "التعقيبات والأذكار": ["التعقيبات", "الأذكار"],
   "أعمال ومناسك": ["الأعمال والمناسك"],
   "تعلم": ["الآداب والأحكام"],
   "آداب وأدعية الموت": ["الموت", "الأموات", "الجنازة"],
   "خواص السور والآيات": ["القرآن", "السور والآيات", "خواص السور"],
-  "الأدعية المأثورة": ["الأدعية المأثورة"],
+  "الأدعية المأثورة": ["الدعاء"],
   "أدعية الحوائج والفرج": ["قضاء الحوائج", "الفرج"],
   "أدعية الآلام والأسقام": ["الشفاء", "المرض", "العافية"]
 });
@@ -501,12 +501,13 @@ export function deriveSecondaryTopicalTags(item) {
     tags.push("الشفاء", "المرض", "العافية");
   }
 
-  // Protection / Amulets / Magic / Envy / Evil Eye
-  if (hasArWord(titleAbout, "سحر|السحر|سحره|السحره")) {
-    tags.push("السحر", "التحصين", "الحفظ");
+  // Protection / Amulets / Magic (Sorcery) / Envy / Evil Eye
+  const fullText = normArSearch(`${item?.title || ""} ${item?.about || ""} ${item?.fadila || ""} ${item?.arabic_text || ""}`);
+  const isSorceryEntry = /(?:ابطال|دفع|شر)\s+السحر|والحسد\s+والسحر|سحر\s+كل\s+ساحر|الشياطين\s+والسحره/.test(fullText);
+  if (isSorceryEntry) {
+    tags.push("إبطال السحر", "دفع السحر", "التحصين", "الحفظ");
   }
-  const envyText = normArSearch(`${item?.title || ""} ${item?.about || ""} ${item?.fadila || ""} ${item?.arabic_text || ""}`);
-  if (hasArWord(envyText, "حسد|الحسد|حاسد|الحاسد|حسود|الحسود|معوذتين|المعوذتين|الفلق")) {
+  if (hasArWord(fullText, "حسد|الحسد|حاسد|الحاسد|حسود|الحسود|معوذتين|المعوذتين|الفلق")) {
     tags.push("الحسد", "التحصين", "الحفظ");
   }
   if (hasArWord(titleAbout, "العين|عين الحاسد")) {
@@ -519,10 +520,13 @@ export function deriveSecondaryTopicalTags(item) {
   ) {
     tags.push("التحصين", "الحفظ", "الأمان");
   }
+  if (/دفع البلاء|عظم البلاء|والبلاء|اهل البلاء/.test(titleAbout)) {
+    tags.push("دفع البلاء");
+  }
 
   // Sustenance / Debt / Relief / Needs
   if (hasArWord(topicalText, "الدين|الديون") || /قضاء الدين|اداء الدين/.test(topicalText)) {
-    tags.push("قضاء الدين", "أداء الدين", "الفرج");
+    tags.push("قضاء الدين", "الفرج");
   }
   if (hasArWord(topicalText, "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه")) {
     tags.push("الرزق", "البركة");
@@ -534,12 +538,21 @@ export function deriveSecondaryTopicalTags(item) {
     tags.push("قضاء الحوائج", "الفرج");
   }
 
-  // Night prayer / Tahajjud / Suhur
-  if (
+  // Night prayer / Tahajjud / Pre-dawn Suhur (disjoint from sorcery)
+  const isRamadanSahar = !isSorceryEntry && (
+    (months.includes(9) && hasArWord(titleAbout, "سحر|السحر|اسحار|الاسحار")) ||
+    /اسحار شهر رمضان|السحر.*رمضان/.test(titleAbout)
+  );
+  const isNightPrayerOrSahar = !isSorceryEntry && (
     /صلاه الليل|نافله الليل/.test(titleAbout) ||
-    hasArWord(titleAbout, "التهجد|تهجد|الوتر|الشفع|السحر|اسحار|الاسحار")
-  ) {
-    tags.push("صلاة الليل", "التهجد", "السحر");
+    hasArWord(titleAbout, "التهجد|تهجد|الوتر|الشفع|اسحار|الاسحار") ||
+    isRamadanSahar
+  );
+  if (isRamadanSahar) {
+    tags.push("أسحار رمضان", "وقت السحر");
+  }
+  if (isNightPrayerOrSahar) {
+    tags.push("صلاة الليل", "التهجد", "وقت السحر");
   }
 
   // Travel
@@ -547,9 +560,23 @@ export function deriveSecondaryTopicalTags(item) {
     tags.push("السفر", "الحفظ");
   }
 
-  // Sleep / Bedtime
+  // Sleep / Bedtime (single canonical tag per concept)
   if (item?.home_section === "bedtime" || hasArWord(titleAbout, "النوم|المنام|الارق")) {
-    tags.push("النوم", "قبل النوم");
+    tags.push("قبل النوم");
+  }
+
+  // Family, Study & Life Intent Topics
+  if (hasArWord(titleAbout, "الوالدين|لوالديه|والديه|الابوين")) {
+    tags.push("الوالدين");
+  }
+  if (hasArWord(titleAbout, "الفهم|الذهن|الحافظه|النسيان") || /لزياده العلم/.test(titleAbout)) {
+    tags.push("الفهم", "الدراسة");
+  }
+  if (hasArWord(titleAbout, "الزفاف|الزواج|زواج|التزويج")) {
+    tags.push("الزواج");
+  }
+  if (hasArWord(titleAbout, "الولاده|ولدها|ذريه|الذريه|العقيقه")) {
+    tags.push("الذرية");
   }
 
   // Morning & Evening
@@ -594,12 +621,14 @@ export function deriveSecondaryTopicalTags(item) {
   if (/مسجد الكوفه/.test(topicalText)) tags.push("مسجد الكوفة");
   if (/مسجد السهله/.test(topicalText)) tags.push("مسجد السهلة");
 
-  // Prayer / Wudu
+  // Prayer / Topical Wudu & Purity (strictly topical — never from requires_wudu prerequisite)
   if (cat === "الصلوات المستحبة" || hasArWord(titleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل")) {
     tags.push("الصلاة");
   }
-  if (item?.requires_wudu === true || hasArWord(titleAbout, "وضوء|الوضوء|غسل|الغسل|طهاره|الطهاره")) {
+  if (hasArWord(titleAbout, "وضوء|الوضوء")) {
     tags.push("الوضوء", "الطهارة");
+  } else if (hasArWord(titleAbout, "طهاره|الطهاره") || (hasArWord(titleAbout, "غسل|الغسل") && !isDeathTopicEntry(item))) {
+    tags.push("الطهارة");
   }
 
   // Ethics / Etiquette
@@ -626,7 +655,8 @@ export function buildTagsForItem(item) {
   const calendarTags = deriveCalendarTags(item);
   const imamTags = deriveImamTags(item);
   const shelf = getCanonicalShelf(item);
-  const shelfTags = SHELF_CANONICAL_TAGS[shelf] || ["الأدعية المأثورة"];
+  const shelfNorm = normArSearch(shelf);
+  const shelfTags = SHELF_CANONICAL_TAGS[shelf] || ["الدعاء"];
   const secondaryTags = deriveSecondaryTopicalTags(item);
 
   const ordered = [
@@ -643,7 +673,7 @@ export function buildTagsForItem(item) {
     const tag = rawTag.trim();
     if (!tag) continue;
     const norm = normArSearch(tag);
-    if (!norm || seen.has(norm)) continue;
+    if (!norm || norm === shelfNorm || seen.has(norm)) continue;
     seen.add(norm);
     result.push(tag);
     if (result.length >= MAX_TAGS) break;
