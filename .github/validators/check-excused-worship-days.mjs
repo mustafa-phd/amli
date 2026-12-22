@@ -9,13 +9,17 @@ import { createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   state,
   coreHooks,
+  lazyHooks,
   OBLIGATORY_PRAYER_IDS,
   EXCUSED_PAUSE_ACTIVE_KEY,
-  WORSHIP_HISTORY_KEY
+  WORSHIP_HISTORY_KEY,
+  isExcusedPauseActiveCached,
+  readExcusedPauseActive
 } from "../../assets/js/state.js";
 import { normalizeQadaLedger } from "../../assets/js/qada-state.js";
 import {
@@ -27,7 +31,9 @@ import {
   setExcusedPauseActive,
   loadWorshipHistory,
   syncStationToWorshipHistory,
-  recordWorshipDhikr
+  recordWorshipDhikr,
+  handleCrossTabStorageEvent,
+  reconcileStorageChangesOnVisible
 } from "../../assets/js/core-app.js";
 import { getPendingQadaAccrual, renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
 
@@ -71,7 +77,8 @@ export async function validateExcusedWorshipDays() {
     buildAlertStations,
     buildSwSchedulePayload,
     scheduleNextStationAlert,
-    syncScheduleToServiceWorker
+    syncScheduleToServiceWorker,
+    runForegroundAlertCycle
   } = await import("../../assets/js/alert-sync.js");
 
   await withMockEnv(
@@ -656,6 +663,214 @@ export async function validateExcusedWorshipDays() {
       assert(scheduleNextStationAlert(postSunsetNow, []) === null, "scheduleNextStationAlert(now, []) must return null");
       state.alertPrefs.enabled = false;
       assert(scheduleNextStationAlert(postSunsetNow, eveCore) === null, "scheduleNextStationAlert with enabled=false must return null");
+
+      // Scenario K: Steady-state 1 Hz foreground alert cycle performs 0 localStorage.getItem reads
+      // and 0 repeated next-day schedule builds across normal, excused-day, and Excused Pause modes,
+      // plus cross-tab cache invalidation and scheduler memo edge cases.
+      {
+        const origGetItem = storage.getItem.bind(storage);
+        let storageGetCount = 0;
+        storage.getItem = key => {
+          storageGetCount++;
+          return origGetItem(key);
+        };
+        const origBuildCore = WorshipSchedule.buildCoreWorshipStations;
+        let civilDayBuildCount = 0;
+        WorshipSchedule.buildCoreWorshipStations = (...args) => {
+          civilDayBuildCount++;
+          return origBuildCore(...args);
+        };
+        const prevSetTimeout = globalThis.setTimeout;
+        let lastScheduledCb = null;
+        let timerSeq = 10;
+        globalThis.setTimeout = cb => {
+          lastScheduledCb = cb;
+          return ++timerSeq;
+        };
+
+        try {
+          state.coords = baghdadCoords;
+          state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+          state.cityTimeZone = "Asia/Baghdad";
+          state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+          state.hijriOffset = 0;
+          state.showShuruq = false;
+          state.showAsrFadila = true;
+          state.showIshaOpt = true;
+          state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: false, fastRecommended: false, nightPrayerBeforeNawafil: false };
+          state.alertPrefs = {
+            enabled: true,
+            preAlertMinutes: 0,
+            fajr: true,
+            shuruq: false,
+            dhuhr: true,
+            asr: true,
+            maghrib: true,
+            isha: true,
+            imsak: false,
+            iftar: false,
+            midnight: false,
+            nightPrayer: false,
+            extraStations: false,
+            hijriOccasions: false
+          };
+
+          // K1a: Normal mode (daytime)
+          setExcusedPauseActive(false, { now: daytimeNow });
+          state.worshipHistory = {};
+          worshipCache.key = "";
+          const normCore = buildWorshipStations(daytimeNow).filter(s => s?.isCore);
+          runForegroundAlertCycle(daytimeNow, normCore, { syncSw: false });
+          storageGetCount = 0;
+          civilDayBuildCount = 0;
+          for (let sec = 1; sec <= 5; sec++) {
+            runForegroundAlertCycle(new Date(daytimeNow.getTime() + sec * 1000), normCore, { syncSw: false });
+          }
+          assert(storageGetCount === 0, `Normal 1 Hz ticks must perform 0 localStorage.getItem calls (got ${storageGetCount})`);
+          assert(civilDayBuildCount === 0, `Normal 1 Hz ticks must perform 0 repeated civil-day schedule builds (got ${civilDayBuildCount})`);
+
+          // K1b: Single excused-day mode (post-sunset excused evening -> tomorrow's Maghrib scheduled)
+          setExcusedPauseActive(false, { now: postSunsetNow });
+          state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+          worshipCache.key = "";
+          const excCore = buildWorshipStations(postSunsetNow).filter(s => s?.isCore);
+          civilDayBuildCount = 0;
+          lastScheduledCb = null;
+          runForegroundAlertCycle(postSunsetNow, excCore, { syncSw: false });
+          const k1bTimerCb = lastScheduledCb;
+          assert(civilDayBuildCount >= 1, `Single excused-day warm-up tick must build next-day schedule once (got ${civilDayBuildCount})`);
+          storageGetCount = 0;
+          civilDayBuildCount = 0;
+          for (let sec = 1; sec <= 5; sec++) {
+            runForegroundAlertCycle(new Date(postSunsetNow.getTime() + sec * 1000), excCore, { syncSw: false });
+          }
+          assert(storageGetCount === 0, `Excused-day 1 Hz ticks must perform 0 localStorage.getItem calls (got ${storageGetCount})`);
+          assert(civilDayBuildCount === 0, `Excused-day 1 Hz ticks must perform 0 repeated next-day schedule builds (got ${civilDayBuildCount})`);
+
+          // K2a: Backward time jump bypasses memo and recomputes
+          civilDayBuildCount = 0;
+          scheduleNextStationAlert(new Date(postSunsetNow.getTime() - 1000), excCore);
+          assert(civilDayBuildCount >= 1, `Backward time jump must bypass scheduler memo and recompute (got ${civilDayBuildCount})`);
+
+          // K2b: Timer firing clears memo and re-arms on next tick
+          assert(typeof k1bTimerCb === "function", "Expected scheduleNextStationAlert to register a timeout callback");
+          const prevTickHook = coreHooks.tickWorshipClock;
+          coreHooks.tickWorshipClock = () => {};
+          try {
+            k1bTimerCb();
+          } finally {
+            if (prevTickHook === undefined) delete coreHooks.tickWorshipClock;
+            else coreHooks.tickWorshipClock = prevTickHook;
+          }
+          civilDayBuildCount = 0;
+          const rearmed = scheduleNextStationAlert(new Date(postSunsetNow.getTime() + 1000), excCore);
+          assert(rearmed && civilDayBuildCount >= 1, `Firing nextStationAlertTimer must clear memo and recompute (got builds=${civilDayBuildCount})`);
+
+          // K1c: Excused Pause mode (0 upcoming stations today or tomorrow)
+          setExcusedPauseActive(true, { now: daytimeNow });
+          worshipCache.key = "";
+          const pauseCore = buildWorshipStations(daytimeNow).filter(s => s?.isCore);
+          civilDayBuildCount = 0;
+          runForegroundAlertCycle(daytimeNow, pauseCore, { syncSw: false });
+          assert(civilDayBuildCount >= 1, `Excused Pause warm-up tick must probe next-day schedule once (got ${civilDayBuildCount})`);
+          storageGetCount = 0;
+          civilDayBuildCount = 0;
+          for (let sec = 1; sec <= 5; sec++) {
+            runForegroundAlertCycle(new Date(daytimeNow.getTime() + sec * 1000), pauseCore, { syncSw: false });
+          }
+          assert(storageGetCount === 0, `Excused Pause 1 Hz ticks must perform 0 localStorage.getItem calls (got ${storageGetCount})`);
+          assert(civilDayBuildCount === 0, `Excused Pause 1 Hz ticks must perform 0 repeated next-day schedule builds (got ${civilDayBuildCount})`);
+
+          // K2c: Pre-Fajr boundary invalidates scheduler memo cleanly
+          const preFajrTick = new Date("2026-12-17T01:00:00Z"); // 04:00 Baghdad (before Fajr)
+          const postFajrTick = new Date("2026-12-17T03:00:00Z"); // 06:00 Baghdad (after Fajr)
+          worshipCache.key = "";
+          const preFajrCore = buildWorshipStations(preFajrTick).filter(s => s?.isCore);
+          runForegroundAlertCycle(preFajrTick, preFajrCore, { syncSw: false });
+          civilDayBuildCount = 0;
+          runForegroundAlertCycle(new Date(preFajrTick.getTime() + 1000), preFajrCore, { syncSw: false });
+          assert(civilDayBuildCount === 0, `Pre-Fajr consecutive 1 Hz tick must hit scheduler memo (got ${civilDayBuildCount})`);
+          runForegroundAlertCycle(postFajrTick, preFajrCore, { syncSw: false });
+          assert(civilDayBuildCount >= 1, `Crossing pre-Fajr boundary must invalidate scheduler memo (got ${civilDayBuildCount})`);
+
+          // K2d: Civil midnight rollover invalidates scheduler memo cleanly
+          const beforeMidnight = new Date("2026-12-17T20:59:58Z"); // 23:59:58 Asia/Baghdad
+          const afterMidnight = new Date("2026-12-17T21:00:02Z");  // 00:00:02 Asia/Baghdad (2026-12-18)
+          worshipCache.key = "";
+          const midCore = buildWorshipStations(beforeMidnight).filter(s => s?.isCore);
+          runForegroundAlertCycle(beforeMidnight, midCore, { syncSw: false });
+          civilDayBuildCount = 0;
+          runForegroundAlertCycle(new Date(beforeMidnight.getTime() + 1000), midCore, { syncSw: false });
+          assert(civilDayBuildCount === 0, `Pre-midnight consecutive 1 Hz tick must hit scheduler memo (got ${civilDayBuildCount})`);
+          runForegroundAlertCycle(afterMidnight, midCore, { syncSw: false });
+          assert(civilDayBuildCount >= 1, `Civil midnight rollover must invalidate scheduler memo (got ${civilDayBuildCount})`);
+
+          // K2e: Sunset Islamic-day rollover invalidates scheduler memo cleanly
+          const beforeSunset = new Date("2026-12-17T13:00:00Z"); // 16:00 Baghdad
+          const afterSunset = new Date("2026-12-17T15:00:00Z");  // 18:00 Baghdad
+          worshipCache.key = "";
+          const sunsetCore = buildWorshipStations(beforeSunset).filter(s => s?.isCore);
+          runForegroundAlertCycle(beforeSunset, sunsetCore, { syncSw: false });
+          civilDayBuildCount = 0;
+          runForegroundAlertCycle(new Date(beforeSunset.getTime() + 1000), sunsetCore, { syncSw: false });
+          assert(civilDayBuildCount === 0, `Pre-sunset consecutive 1 Hz tick must hit scheduler memo (got ${civilDayBuildCount})`);
+          runForegroundAlertCycle(afterSunset, sunsetCore, { syncSw: false });
+          assert(civilDayBuildCount >= 1, `Sunset Islamic-day rollover must invalidate scheduler memo (got ${civilDayBuildCount})`);
+
+          // K3: Cross-tab invalidation for excusedPauseActiveCache (both core-app.js cold path and cross-tab-sync.js)
+          const crossTabMod = await import("../../assets/js/cross-tab-sync.js");
+          setExcusedPauseActive(false, { now: daytimeNow });
+          storageGetCount = 0;
+          assert(isExcusedPauseActiveCached() === false && storageGetCount === 0, "isExcusedPauseActiveCached() must serve cached false with 0 storage reads");
+
+          // Simulate another tab enabling EXCUSED_PAUSE_ACTIVE_KEY directly in localStorage
+          storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+          assert(isExcusedPauseActiveCached() === false, "Cache must remain stale until invalidated by cross-tab event");
+          crossTabMod.handleCrossTabStorageEvent({ key: EXCUSED_PAUSE_ACTIVE_KEY, storageArea: storage });
+          assert(isExcusedPauseActiveCached() === true, "cross-tab-sync handleCrossTabStorageEvent(EXCUSED_PAUSE_ACTIVE_KEY) must invalidate excusedPauseActiveCache");
+
+          // Simulate localStorage.clear() (key === null) in another tab
+          storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+          crossTabMod.handleCrossTabStorageEvent({ key: null, storageArea: storage });
+          assert(isExcusedPauseActiveCached() === false, "cross-tab-sync handleCrossTabStorageEvent(key=null) must invalidate excusedPauseActiveCache");
+
+          // Simulate visibility reconciliation in cross-tab-sync.js
+          storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+          crossTabMod.reconcileStorageChangesOnVisible({ immediate: true });
+          assert(isExcusedPauseActiveCached() === true, "cross-tab-sync reconcileStorageChangesOnVisible() must invalidate excusedPauseActiveCache");
+
+          // Verify cold core-app.js paths (when lazyHooks are not yet populated)
+          const prevLazyHandle = lazyHooks.handleCrossTabStorageEvent;
+          const prevLazyReconcile = lazyHooks.reconcileStorageChangesOnVisible;
+          try {
+            delete lazyHooks.handleCrossTabStorageEvent;
+            delete lazyHooks.reconcileStorageChangesOnVisible;
+            storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+            handleCrossTabStorageEvent({ key: EXCUSED_PAUSE_ACTIVE_KEY, storageArea: storage });
+            assert(isExcusedPauseActiveCached() === false, "core-app handleCrossTabStorageEvent(EXCUSED_PAUSE_ACTIVE_KEY) must invalidate excusedPauseActiveCache");
+            storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+            handleCrossTabStorageEvent({ key: null, storageArea: storage });
+            assert(isExcusedPauseActiveCached() === true, "core-app handleCrossTabStorageEvent(key=null) must invalidate excusedPauseActiveCache");
+            storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+            reconcileStorageChangesOnVisible({ immediate: true });
+            assert(isExcusedPauseActiveCached() === false, "core-app reconcileStorageChangesOnVisible() must invalidate excusedPauseActiveCache");
+          } finally {
+            if (prevLazyHandle) lazyHooks.handleCrossTabStorageEvent = prevLazyHandle;
+            if (prevLazyReconcile) lazyHooks.reconcileStorageChangesOnVisible = prevLazyReconcile;
+          }
+
+          // Verify readExcusedPauseActive() refreshes cache from storage
+          storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+          assert(readExcusedPauseActive() === true, "readExcusedPauseActive() must read fresh storage value");
+          storageGetCount = 0;
+          assert(isExcusedPauseActiveCached() === true && storageGetCount === 0, "readExcusedPauseActive() must refresh excusedPauseActiveCache");
+          scheduleNextStationAlert(daytimeNow, [], []);
+        } finally {
+          storage.getItem = origGetItem;
+          WorshipSchedule.buildCoreWorshipStations = origBuildCore;
+          globalThis.setTimeout = prevSetTimeout;
+        }
+      }
     }
     }
   );

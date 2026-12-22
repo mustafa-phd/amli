@@ -13,7 +13,7 @@ import {
   formatArCount,
   isAdhanClipMode,
   resolveStationSoundMode,
-  readExcusedPauseActive,
+  isExcusedPauseActiveCached,
   OBLIGATORY_ALERT_SOUND_KEYS,
   normalizeTimerFilters
 } from "./state.js";
@@ -77,7 +77,7 @@ const MAJOR_HIJRI_OCCASION_MAP = new Map([
 ].map(([month, day, phase, name]) => [`${month}-${day}`, { month, day, phase, name }]));
 
 const getHijriOffset = () => (Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0);
-const isExcusedPause = () => Boolean(state.excusedPauseActive || readExcusedPauseActive());
+const isExcusedPause = () => Boolean(state.excusedPauseActive || isExcusedPauseActiveCached());
 
 function isWorshipDayKeyExcused(dayKey) {
   if (!dayKey) return false;
@@ -629,7 +629,12 @@ const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KE
 const MAX_STATION_TIMEOUT_MS = 2147483647;
 let nextStationAlertTimer = null;
 let nextStationAlertTargetMs = null;
+let nextStationScheduleMemo = null;
 let firedAlertsHydratedDayKey = null;
+
+function clearNextStationScheduleMemo() {
+  nextStationScheduleMemo = null;
+}
 
 function pruneFiredAlertsMap(rawMap, validDayKeys) {
   const out = {};
@@ -706,6 +711,32 @@ function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {})
 function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   const nowMs = now.getTime();
   const alertStations = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
+  const timezone = getActiveTimeZone();
+  const dayKey = TzDate.getCivilDateKey(now, timezone);
+  const prefs = getEffectiveAlertPrefs();
+  const excusedSig = buildExcusedStateSignature(now);
+  const coordsSig = `${state.coords?.lat ?? ""},${state.coords?.lng ?? ""}`;
+  const calcSig = getCalcSettingsKey(state.calcSettings);
+  const displaySig = `${state.showShuruq ? 1 : 0}${state.showAsrFadila ? 1 : 0}${state.showIshaOpt ? 1 : 0}`;
+  const hasStations = !Array.isArray(stations) || stations.length > 0;
+  const memoKey = `${dayKey}|${timezone}|${coordsSig}|${calcSig}|${displaySig}|${getHijriOffset()}|${excusedSig}|${serializeAlertPrefsForCache(prefs)}|${hasStations ? 1 : 0}`;
+
+  const memo = nextStationScheduleMemo;
+  if (
+    memo &&
+    memo.key === memoKey &&
+    memo.alertStationsRef === alertStations &&
+    nowMs >= memo.computedAtMs &&
+    nowMs < memo.validUntilMs
+  ) {
+    if (!memo.station) {
+      if (nextStationAlertTimer === null) return null;
+    } else if (nextStationAlertTimer !== null && nextStationAlertTargetMs === memo.station.time) {
+      const delay = Math.min(Math.max(0, memo.station.time - nowMs), MAX_STATION_TIMEOUT_MS);
+      return { id: memo.station.id, time: memo.station.time, delay };
+    }
+  }
+
   let nextStation = null;
   const considerList = list => {
     for (const st of list) {
@@ -716,36 +747,70 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   };
   considerList(alertStations);
 
-  if (!nextStation && (!Array.isArray(stations) || stations.length > 0)) {
-    const prefs = getEffectiveAlertPrefs();
+  if (!nextStation && hasStations) {
     const excusedMuted = isExcusedModeActiveForToday(now);
     if (shouldIncludeUpcomingAlerts(prefs, alertStations, excusedMuted)) {
-      considerList(buildPreFajrSameDayAlertStations(now, prefs, getActiveTimeZone()));
+      considerList(buildPreFajrSameDayAlertStations(now, prefs, timezone));
       considerList(buildNextDayAlertStations(now, prefs));
     }
   }
+
+  const fajrDate = hasStations && prefs.enabled !== false ? getBaseTimes(now, undefined, timezone)?.pt?.fajr : null;
+  const fajrMs = TzDate.isValidDateObj(fajrDate) ? fajrDate.getTime() : null;
+  const preFajrCapMs = (fajrMs !== null && nowMs < fajrMs) ? fajrMs : Infinity;
 
   if (!nextStation) {
     if (nextStationAlertTimer !== null) {
       clearTimeout(nextStationAlertTimer);
       nextStationAlertTimer = null;
       nextStationAlertTargetMs = null;
+      clearNextStationScheduleMemo();
+    }
+    if (hasStations && prefs.enabled !== false && Number.isFinite(nowMs)) {
+      nextStationScheduleMemo = {
+        key: memoKey,
+        alertStationsRef: alertStations,
+        computedAtMs: nowMs,
+        validUntilMs: preFajrCapMs,
+        station: null
+      };
+    } else {
+      clearNextStationScheduleMemo();
     }
     return null;
   }
 
   const targetMs = nextStation.time.getTime();
+  const validUntilMs = Math.min(targetMs, preFajrCapMs);
   const delay = Math.min(Math.max(0, targetMs - nowMs), MAX_STATION_TIMEOUT_MS);
   if (nextStationAlertTimer !== null && nextStationAlertTargetMs === targetMs) {
+    nextStationScheduleMemo = {
+      key: memoKey,
+      alertStationsRef: alertStations,
+      computedAtMs: nowMs,
+      validUntilMs,
+      station: { id: nextStation.id, time: targetMs }
+    };
     return { id: nextStation.id, time: targetMs, delay };
   }
-  if (nextStationAlertTimer !== null) clearTimeout(nextStationAlertTimer);
+  if (nextStationAlertTimer !== null) {
+    clearTimeout(nextStationAlertTimer);
+    clearNextStationScheduleMemo();
+  }
   nextStationAlertTargetMs = targetMs;
   nextStationAlertTimer = setTimeout(() => {
     nextStationAlertTimer = null;
     nextStationAlertTargetMs = null;
+    clearNextStationScheduleMemo();
     coreHooks.tickWorshipClock?.();
   }, delay);
+  nextStationScheduleMemo = {
+    key: memoKey,
+    alertStationsRef: alertStations,
+    computedAtMs: nowMs,
+    validUntilMs,
+    station: { id: nextStation.id, time: targetMs }
+  };
   return { id: nextStation.id, time: targetMs, delay };
 }
 

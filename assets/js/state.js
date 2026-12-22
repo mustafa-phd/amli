@@ -157,11 +157,29 @@ function invalidateLinkedBackupActiveCache() {
   linkedBackupActiveCache = null;
 }
 
+let excusedPauseActiveCache = null;
+
+function isExcusedPauseActiveCached() {
+  if (excusedPauseActiveCache === null) {
+    const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
+    excusedPauseActiveCache = raw === "1" || raw === "true";
+  }
+  return excusedPauseActiveCache;
+}
+
+function invalidateExcusedPauseActiveCache() {
+  excusedPauseActiveCache = null;
+}
+
 function safeSetStorageItem(key, value) {
   try {
     if (typeof localStorage === "undefined") return false;
     localStorage.setItem(key, value);
     if (key === LINKED_BACKUP_ACTIVE_KEY) linkedBackupActiveCache = String(value) === "1";
+    else if (key === EXCUSED_PAUSE_ACTIVE_KEY) {
+      const s = String(value);
+      excusedPauseActiveCache = s === "1" || s === "true";
+    }
     return true;
   } catch {
     return false;
@@ -173,6 +191,7 @@ function safeRemoveStorageItem(key) {
     if (typeof localStorage === "undefined") return false;
     localStorage.removeItem(key);
     if (key === LINKED_BACKUP_ACTIVE_KEY) linkedBackupActiveCache = false;
+    else if (key === EXCUSED_PAUSE_ACTIVE_KEY) excusedPauseActiveCache = false;
     return true;
   } catch {
     return false;
@@ -208,7 +227,8 @@ function notifyBackupDataChanged() {
 
 function readExcusedPauseActive() {
   const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
-  return raw === "1" || raw === "true";
+  excusedPauseActiveCache = raw === "1" || raw === "true";
+  return excusedPauseActiveCache;
 }
 
 function saveExcusedPauseActive(active) {
@@ -1434,6 +1454,8 @@ export {
   autoEnableAlertsForOptionalOptions,
   autoDisableAlertsForOptionalOptions,
   EXCUSED_PAUSE_ACTIVE_KEY,
+  isExcusedPauseActiveCached,
+  invalidateExcusedPauseActiveCache,
   LINKED_BACKUP_ACTIVE_KEY,
   isLinkedBackupActiveCached,
   invalidateLinkedBackupActiveCache,
