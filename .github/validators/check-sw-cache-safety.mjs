@@ -82,7 +82,8 @@ export async function validateSwCacheSafety() {
     `./assets/js/pages/times.js?v=${cacheVer}`,
     `./assets/css/base.css?v=${cacheVer}`,
     "./assets/fonts/noto-kufi-arabic-core.woff2",
-    "./assets/icons/icon-192.png"
+    "./assets/icons/icon-192.png",
+    "./assets/icons/favicon.svg"
   ];
   for (const asset of versionedAndImmutableSamples) {
     assert(
@@ -118,7 +119,7 @@ export async function validateSwCacheSafety() {
       `sw.js fresh install on /settings must fetch unversioned shared ${asset} with { cache: 'force-cache' } (got ${freshSettingsByUrl.get(asset)})`
     );
   }
-  for (const asset of [`./assets/css/base.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png"]) {
+  for (const asset of [`./assets/css/base.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"]) {
     assert(
       freshSettingsByUrl.get(asset) === "default",
       `sw.js fresh install on /settings must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${freshSettingsByUrl.get(asset)})`
@@ -981,6 +982,239 @@ export async function validateSwCacheSafety() {
       state.citationsById = prevCitationsById;
       state.citationsLoaded = prevCitationsLoaded;
     }
+  }
+
+  // 5. Behavioral tests: favicon.svg immutable caching, /data/deeds/ routing to DETAIL_CACHE_NAME,
+  //    release-upgrade persistence, and offline synthesis from cached chunks.
+  {
+    let deedNetCalls = 0;
+    let deedOffline = false;
+    let updatedIndexTitle = "دعاء محدث";
+    const deedSandbox = loadSwSandbox(swSrc, {
+      origin: ORIGIN,
+      fetchImpl: async input => {
+        const urlStr = typeof input === "string" ? input : input.url;
+        if (deedOffline) throw new Error("Network offline");
+        deedNetCalls++;
+        if (urlStr.endsWith("/assets/icons/favicon.svg")) {
+          return new Response("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"></svg>", {
+            status: 200,
+            headers: { "content-type": "image/svg+xml" }
+          });
+        }
+        if (urlStr.endsWith("/data/deeds/58.json")) {
+          return new Response(JSON.stringify({ id: 58, title: "دعاء كميل", arabic_text: "اللهم إني أسألك" }), {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8" }
+          });
+        }
+        if (urlStr.endsWith("/data/mafatih_index.json")) {
+          return new Response(JSON.stringify([
+            { id: 190, title: "دعاء يوم عرفة", book: "الباب الثاني" },
+            { id: 191, title: updatedIndexTitle, book: "الباب الثاني" },
+            { id: 20, title: "صلاة جعفر الطيار", canonical_id: 35 }
+          ]), {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8" }
+          });
+        }
+        return new Response("not found", { status: 404 });
+      }
+    });
+
+    const deedFetchHandlers = deedSandbox.listeners.get("fetch") || [];
+    const dispatchDeedFetch = async (url, cacheMode = "default") => {
+      let responsePromise = null;
+      const waitPromises = [];
+      deedFetchHandlers[0]({
+        request: {
+          url,
+          method: "GET",
+          mode: "cors",
+          cache: cacheMode,
+          headers: new Headers()
+        },
+        respondWith(p) {
+          responsePromise = Promise.resolve(p);
+        },
+        waitUntil(p) {
+          waitPromises.push(Promise.resolve(p));
+        }
+      });
+      const res = await responsePromise;
+      await Promise.all(waitPromises);
+      return res;
+    };
+
+    // 5a. favicon.svg routes to STATIC_IMMUTABLE_CACHE (amli-static-v2), not release cache
+    const faviconUrl = `${ORIGIN}/assets/icons/favicon.svg`;
+    const favRes = await dispatchDeedFetch(faviconUrl);
+    assert(favRes.status === 200, `favicon.svg fetch must return 200 (got ${favRes.status})`);
+    const immutableCache = await deedSandbox.store.caches.open("amli-static-v2");
+    const releaseCache = await deedSandbox.store.caches.open(cacheName);
+    assert(
+      Boolean(await immutableCache.match(faviconUrl)) && !(await releaseCache.match(faviconUrl)),
+      "favicon.svg must be cached in amli-static-v2 (STATIC_IMMUTABLE_CACHE) and not in release CACHE_NAME"
+    );
+    deedOffline = true;
+    const favOfflineRes = await dispatchDeedFetch(faviconUrl);
+    assert(favOfflineRes.status === 200, `favicon.svg must be served from amli-static-v2 offline (got ${favOfflineRes.status})`);
+
+    // 5b. /data/deeds/58.json routes to DETAIL_CACHE_NAME and survives CACHE_NAME release upgrade
+    deedOffline = false;
+    const deed58Url = `${ORIGIN}/data/deeds/58.json`;
+    const deed58Res = await dispatchDeedFetch(deed58Url);
+    assert(deed58Res.status === 200, `/data/deeds/58.json fetch must return 200 (got ${deed58Res.status})`);
+    const detailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
+    assert(
+      Boolean(await detailCache.match(deed58Url)) && !(await releaseCache.match(deed58Url)),
+      `/data/deeds/58.json must be stored in ${DETAIL_CACHE_NAME} and not in ${cacheName}`
+    );
+
+    const upgradedSwSrc = swSrc.replace(`const CACHE_NAME = '${cacheName}';`, `const CACHE_NAME = 'amli-v${cacheVer + 1}';`);
+    const upgradedSandbox = loadSwSandbox(upgradedSwSrc, {
+      origin: ORIGIN,
+      store: deedSandbox.store
+    });
+    const activateHandlers = upgradedSandbox.listeners.get("activate") || [];
+    if (activateHandlers.length > 0) {
+      let p = Promise.resolve();
+      activateHandlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
+      await p;
+    }
+    const remainingCaches = await deedSandbox.store.caches.keys();
+    assert(
+      !remainingCaches.includes(cacheName) && remainingCaches.includes(DETAIL_CACHE_NAME),
+      `Release upgrade activate must delete ${cacheName} while preserving ${DETAIL_CACHE_NAME} (remaining: ${remainingCaches.join(", ")})`
+    );
+    const persistedDeed58 = await (await deedSandbox.store.caches.open(DETAIL_CACHE_NAME)).match(deed58Url);
+    assert(Boolean(persistedDeed58), "/data/deeds/58.json must survive release upgrade in DETAIL_CACHE_NAME");
+
+    // 5c. Offline synthesis from cached chunks + memoized index + citation enrichment + canonical_id + 503 fallback + memo invalidation
+    const synthReleaseCache = await deedSandbox.store.caches.open(cacheName);
+    await synthReleaseCache.put(
+      `${ORIGIN}/data/mafatih_index.json`,
+      new Response(JSON.stringify([
+        { id: 190, title: "دعاء يوم عرفة", type: "أدعية", book: "الباب الثاني", about: "ملخص" },
+        { id: 191, title: "دعاء قديم", type: "أدعية", book: "الباب الثاني" },
+        { id: 20, title: "صلاة جعفر الطيار", canonical_id: 35, book: "الباب الأول" }
+      ]), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
+    );
+    await synthReleaseCache.put(
+      `${ORIGIN}/data/sources_catalog.json`,
+      new Response(JSON.stringify([
+        {
+          source_id: "iqbal_al_amal",
+          book_title: "إقبال الأعمال",
+          author: "السيد ابن طاووس",
+          edition: "تحقيق القيومي",
+          source_tier: "primary"
+        }
+      ]), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
+    );
+    await detailCache.put(
+      `${ORIGIN}/data/details/chunk_3.json`,
+      new Response(JSON.stringify({
+        "190": {
+          arabic_text: "الحمد لله الذي ليس لقضائه دافع",
+          about: "وصف تفصيلي",
+          guide: "يُقرأ يوم عرفة",
+          fadila: "فضل عظيم",
+          book: "الباب الثاني",
+          part: "ذي الحجة"
+        },
+        "191": {
+          arabic_text: "نص عمل ١٩١",
+          book: "الباب الثاني",
+          part: "ذي الحجة"
+        }
+      }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
+    );
+    await detailCache.put(
+      `${ORIGIN}/data/citations/chunk_3.json`,
+      new Response(JSON.stringify({
+        "190": {
+          verification_status: "verified",
+          citations: [
+            {
+              source_id: "iqbal_al_amal",
+              narrator: "بشر وبشير",
+              narrator_specificity: "specific",
+              section: "يوم عرفة",
+              volume_page: "ج1 ص340",
+              note: "ملاحظة"
+            }
+          ]
+        }
+      }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
+    );
+    await detailCache.put(
+      `${ORIGIN}/data/details/chunk_0.json`,
+      new Response(JSON.stringify({
+        "20": {
+          arabic_text: "نص صلاة جعفر",
+          book: "الباب الأول",
+          part: "يوم الجمعة"
+        }
+      }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
+    );
+
+    deedOffline = true;
+    const netBeforeSynth = deedNetCalls;
+    const deed190Url = `${ORIGIN}/data/deeds/190.json`;
+    const synth190Res = await dispatchDeedFetch(deed190Url);
+    assert(
+      synth190Res.status === 200 && deedNetCalls === netBeforeSynth,
+      `Offline /data/deeds/190.json must synthesize HTTP 200 with 0 network calls (status=${synth190Res.status}, netDelta=${deedNetCalls - netBeforeSynth})`
+    );
+    const synth190 = await synth190Res.json();
+    assert(
+      synth190.id === 190 &&
+      synth190.title === "دعاء يوم عرفة" &&
+      synth190.arabic_text === "الحمد لله الذي ليس لقضائه دافع" &&
+      synth190.about === "وصف تفصيلي" &&
+      synth190.guide === "يُقرأ يوم عرفة" &&
+      synth190.fadila === "فضل عظيم" &&
+      synth190.book === "الباب الثاني" &&
+      synth190.part === "ذي الحجة" &&
+      synth190.verification_status === "verified" &&
+      Array.isArray(synth190.citations) &&
+      synth190.citations.length === 1 &&
+      synth190.citations[0].primary_book === "إقبال الأعمال" &&
+      synth190.citations[0].source_tier === "primary",
+      `Synthesized /data/deeds/190.json must match per-deed bundle schema with enriched citations (got ${JSON.stringify(synth190)})`
+    );
+    assert(
+      Boolean(await detailCache.match(deed190Url)),
+      "Synthesized /data/deeds/190.json must be cached into DETAIL_CACHE_NAME via e.waitUntil"
+    );
+
+    const synth20Res = await dispatchDeedFetch(`${ORIGIN}/data/deeds/20.json`);
+    const synth20 = synth20Res.status === 200 ? await synth20Res.json() : null;
+    assert(
+      synth20 && synth20.id === 20 && synth20.canonical_id === 35,
+      `Synthesized canonical deed must preserve canonical_id (got ${JSON.stringify(synth20)})`
+    );
+
+    const missingDeedRes = await dispatchDeedFetch(`${ORIGIN}/data/deeds/400.json`);
+    assert(
+      missingDeedRes.status === 503,
+      `Offline /data/deeds/400.json with uncached chunk must fall back to HTTP 503 (got ${missingDeedRes.status})`
+    );
+
+    // Force-refreshing mafatih_index.json must invalidate the worker-scoped memoized index Map
+    deedOffline = false;
+    updatedIndexTitle = "دعاء محدث بعد التحديث";
+    const refreshIdxRes = await dispatchDeedFetch(`${ORIGIN}/data/mafatih_index.json`, "no-cache");
+    assert(refreshIdxRes.status === 200, `forceRefresh mafatih_index.json must return 200 (got ${refreshIdxRes.status})`);
+
+    deedOffline = true;
+    const synth191Res = await dispatchDeedFetch(`${ORIGIN}/data/deeds/191.json`);
+    const synth191 = synth191Res.status === 200 ? await synth191Res.json() : null;
+    assert(
+      synth191 && synth191.title === updatedIndexTitle,
+      `Synthesized /data/deeds/191.json after index forceRefresh must use invalidated/reloaded index metadata (got ${synth191 && synth191.title})`
+    );
   }
 
   return {

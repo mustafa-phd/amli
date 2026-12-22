@@ -9,6 +9,8 @@ const ALERT_SCHEDULE_CACHE = 'amli-alerts-v2';
 const AUDIO_CACHE_NAME = 'amli-audio-v2';
 const openCachePromises = new Map();
 const inflightAudioFetches = new Map();
+let cachedIndexById = null;
+let cachedSourcesById = null;
 function getCache(name) {
   let p = openCachePromises.get(name);
   if (!p) {
@@ -34,6 +36,7 @@ const CORE_ASSETS = [
   './aml.html',
   './manifest.json',
   './assets/icons/icon-192.png',
+  './assets/icons/favicon.svg',
   './assets/fonts/noto-kufi-arabic-core.woff2',
   './assets/js/theme-boot.js?v=18',
   './assets/js/skeleton-boot.js?v=18',
@@ -62,6 +65,7 @@ const CORE_ASSETS = [
 const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',
   './assets/icons/icon-192.png',
+  './assets/icons/favicon.svg',
   './assets/fonts/noto-kufi-arabic-core.woff2',
   './assets/js/theme-boot.js?v=18',
   './assets/js/skeleton-boot.js?v=18',
@@ -111,8 +115,136 @@ async function sanitizeResponse(res) {
 function isImmutableStaticAsset(urlOrPath) {
   return (
     (urlOrPath.includes('/assets/fonts/') && urlOrPath.endsWith('.woff2')) ||
-    (urlOrPath.includes('/assets/icons/') && urlOrPath.endsWith('.png'))
+    (urlOrPath.includes('/assets/icons/') && (urlOrPath.endsWith('.png') || urlOrPath.endsWith('.svg')))
   );
+}
+
+const DEED_CHUNK_SIZE = 50;
+
+function invalidateDataMemo(pathname) {
+  if (!pathname) return;
+  if (pathname.endsWith('/data/mafatih_index.json')) cachedIndexById = null;
+  if (pathname.endsWith('/data/sources_catalog.json')) cachedSourcesById = null;
+}
+
+async function getMemoizedIndexById() {
+  if (cachedIndexById) return cachedIndexById;
+  try {
+    const cache = await getCache(CACHE_NAME);
+    const res = await cache.match(new URL('./data/mafatih_index.json', self.location.href).href);
+    if (!res || !res.ok) return null;
+    const list = await res.clone().json();
+    if (!Array.isArray(list)) return null;
+    const map = new Map();
+    for (const item of list) {
+      if (!item || typeof item !== 'object') continue;
+      const id = Number(item.id);
+      if (Number.isInteger(id) && id > 0) map.set(id, item);
+    }
+    cachedIndexById = map;
+    return map;
+  } catch {
+    return null;
+  }
+}
+
+async function getMemoizedSourcesById() {
+  if (cachedSourcesById) return cachedSourcesById;
+  try {
+    const cache = await getCache(CACHE_NAME);
+    const res = await cache.match(new URL('./data/sources_catalog.json', self.location.href).href);
+    if (!res || !res.ok) return null;
+    const list = await res.clone().json();
+    if (!Array.isArray(list)) return null;
+    const map = new Map();
+    for (const src of list) {
+      if (src && typeof src === 'object' && typeof src.source_id === 'string' && src.source_id) {
+        map.set(src.source_id, src);
+      }
+    }
+    cachedSourcesById = map;
+    return map;
+  } catch {
+    return null;
+  }
+}
+
+function expandSynthesizedCitation(citation, sourcesMap) {
+  if (!citation || typeof citation !== 'object') return null;
+  const src = sourcesMap && typeof citation.source_id === 'string' ? sourcesMap.get(citation.source_id) : null;
+  if (!src) return { ...citation };
+  const expanded = {
+    source_id: citation.source_id,
+    source_tier: src.source_tier,
+    primary_book: src.book_title,
+    author: src.author,
+    edition: src.edition,
+    narrator: citation.narrator,
+    narrator_specificity: citation.narrator_specificity,
+    section: citation.section
+  };
+  if (citation.volume !== undefined) expanded.volume = citation.volume;
+  if (citation.page !== undefined) expanded.page = citation.page;
+  expanded.volume_page = citation.volume_page;
+  expanded.note = citation.note;
+  return expanded;
+}
+
+async function synthesizeDeedResponse(deedId, detailCache) {
+  try {
+    const bucket = Math.floor(deedId / DEED_CHUNK_SIZE);
+    const detailUrl = new URL(`./data/details/chunk_${bucket}.json`, self.location.href).href;
+    const detailRes = await detailCache.match(detailUrl);
+    if (!detailRes || !detailRes.ok) return null;
+    const detailChunk = await detailRes.clone().json();
+    const detailRecord = detailChunk && typeof detailChunk === 'object' ? detailChunk[String(deedId)] : null;
+    if (!detailRecord || typeof detailRecord !== 'object') return null;
+
+    const indexMap = await getMemoizedIndexById();
+    const metaRecord = indexMap ? indexMap.get(deedId) : null;
+    if (!metaRecord || typeof metaRecord !== 'object') return null;
+
+    let citEntry = null;
+    try {
+      const citUrl = new URL(`./data/citations/chunk_${bucket}.json`, self.location.href).href;
+      const citRes = await detailCache.match(citUrl);
+      if (citRes && citRes.ok) {
+        const citChunk = await citRes.clone().json();
+        citEntry = citChunk && typeof citChunk === 'object' ? (citChunk[String(deedId)] || null) : null;
+      }
+    } catch {}
+
+    let citations = [];
+    if (citEntry && Array.isArray(citEntry.citations)) {
+      const sourcesMap = await getMemoizedSourcesById();
+      citations = citEntry.citations
+        .map(c => expandSynthesizedCitation(c, sourcesMap))
+        .filter(Boolean);
+    } else if (Array.isArray(metaRecord.citations)) {
+      citations = metaRecord.citations;
+    }
+
+    const bundle = {
+      ...metaRecord,
+      ...detailRecord,
+      citations
+    };
+    if (citEntry && typeof citEntry.verification_status === 'string' && citEntry.verification_status) {
+      bundle.verification_status = citEntry.verification_status;
+    } else if (bundle.verification_status === undefined) {
+      bundle.verification_status = 'pending_review';
+    }
+    if (metaRecord.execution_window !== undefined) {
+      bundle.execution_window = metaRecord.execution_window;
+    }
+
+    return new Response(JSON.stringify(bundle), {
+      status: 200,
+      headers: { 'content-type': 'application/json; charset=utf-8' }
+    });
+  } catch {
+    return null;
+  }
 }
 
 function selectFreshInstallAssets(clientsList) {
@@ -199,6 +331,8 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
+    cachedIndexById = null;
+    cachedSourcesById = null;
     const keys = await caches.keys();
     await Promise.all(
       keys
@@ -296,7 +430,12 @@ self.addEventListener('fetch', e => {
     url.pathname.includes('/assets/icons/');
   const isConditional = e.request.headers.has('if-none-match') || e.request.headers.has('if-modified-since');
   const isDataRequest = !isStaticAsset && url.pathname.includes('/data/');
-  const isDetailRequest = isDataRequest && (url.pathname.includes('/data/details/') || url.pathname.includes('/data/citations/'));
+  const isDetailRequest = isDataRequest && (
+    url.pathname.includes('/data/details/') ||
+    url.pathname.includes('/data/citations/') ||
+    url.pathname.includes('/data/deeds/')
+  );
+  const deedMatch = isDetailRequest ? url.pathname.match(/\/data\/deeds\/(\d+)\.json$/) : null;
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
   const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
 
@@ -310,6 +449,7 @@ self.addEventListener('fetch', e => {
 
   const cacheResponseIfOk = async (res, cache, cacheKey) => {
     if (res && res.ok && res.status === 200) {
+      invalidateDataMemo(url.pathname);
       const clean = await sanitizeResponse(res);
       if (!clean.redirected) scheduleCachePut(cache, cacheKey, clean);
       return clean;
@@ -327,24 +467,32 @@ self.addEventListener('fetch', e => {
       );
 
   if (isConditional) {
+    invalidateDataMemo(url.pathname);
     e.respondWith(networkFirstWithCache(targetCacheName));
     return;
   }
 
   if (isDataRequest) {
     if (forceRefresh) {
+      invalidateDataMemo(url.pathname);
       e.respondWith(networkFirstWithCache(targetCacheName));
       return;
     }
     e.respondWith(
-      getCache(targetCacheName).then(cache =>
-        cache.match(e.request).then(cached => {
-          if (cached) return sanitizeResponse(cached);
-          return fetch(e.request)
-            .then(res => cacheResponseIfOk(res, cache, e.request))
-            .catch(offlineResponse);
-        })
-      )
+      getCache(targetCacheName).then(async cache => {
+        const cached = await cache.match(e.request);
+        if (cached) return sanitizeResponse(cached);
+        if (deedMatch) {
+          const synthesized = await synthesizeDeedResponse(Number(deedMatch[1]), cache);
+          if (synthesized) {
+            scheduleCachePut(cache, e.request, synthesized);
+            return synthesized;
+          }
+        }
+        return fetch(e.request)
+          .then(res => cacheResponseIfOk(res, cache, e.request))
+          .catch(offlineResponse);
+      })
     );
     return;
   }
