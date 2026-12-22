@@ -1311,7 +1311,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
       refs.stageNumEls = preset.stages.map((s, idx) => {
         const { isDone, isActive, stageDoneCount } = getStageState(idx, s.target);
         const numEl = el("span", { class: "tasbih-stage-num" }, `${stageDoneCount}/${s.target}`);
-        frag.appendChild(el("div", { class: ["tasbih-stage-pill", isDone ? "done" : (isActive ? "active" : "")] }, el("span", s.label), numEl));
+        frag.appendChild(el("div", { class: ["tasbih-stage-pill", isDone ? "done" : (isActive ? "active" : "")], "aria-current": isActive ? "step" : null }, el("span", s.label), numEl));
         return numEl;
       });
       stagesEl.textContent = "";
@@ -1329,6 +1329,8 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
         const { isDone, isActive, stageDoneCount } = getStageState(idx, s.target);
         pill.classList.toggle("done", isDone);
         pill.classList.toggle("active", isActive);
+        if (isActive) pill.setAttribute("aria-current", "step");
+        else pill.removeAttribute("aria-current");
         const numEl = refs.stageNumEls[idx] || (pill.querySelector ? pill.querySelector(".tasbih-stage-num") : null);
         const nextText = `${stageDoneCount}/${s.target}`;
         if (numEl && numEl.textContent !== nextText) {
@@ -1415,7 +1417,6 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
   tasbihOnCompleteCallback = typeof onComplete === "function" ? onComplete : null;
   ensureTasbihOverlay();
   coreHooks.ensureOverlaysCss?.();
-  coreHooks.ensureTasbihCss?.();
   if (!state.hijriDayBuckets && !tasbihBucketsData) {
     ensureTasbihBuckets().then(data => {
       if (!data) return;

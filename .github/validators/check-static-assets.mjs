@@ -224,7 +224,6 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
 
   const expectedCoreCssConstants = [
     ["OVERLAYS_CSS_HREF", `./assets/css/overlays.min.css${expectedQuery}`],
-    ["TASBIH_SHARED_CSS_HREF", `./assets/css/tasbih-shared.min.css${expectedQuery}`],
     ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.min.css${expectedQuery}`]
   ];
   for (const [constName, expectedHref] of expectedCoreCssConstants) {

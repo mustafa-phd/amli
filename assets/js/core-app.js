@@ -131,9 +131,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=23";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.min.css?v=23";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=23";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=24";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=24";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -160,7 +159,6 @@ function _mkCss(href, sel = `link[href^="${href.split("?")[0]}"]`, key = "") {
   return fn;
 }
 const _overlaysCss = _mkCss(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss");
-const ensureTasbihCss = _mkCss(TASBIH_SHARED_CSS_HREF);
 const ensureDeedSharedCss = _mkCss(DEED_SHARED_CSS_HREF);
 function ensureOverlaysCss() { return _overlaysCss(); }
 function runWithOverlaysCss(fn) {
@@ -1793,7 +1791,7 @@ const LAZY_REGISTRY = {
   "location-ip": { fns: [() => import("./location-ip.js")] },
   "qibla": { fns: [() => import("./qibla.js")], overlay: 1 },
   "reader": { fns: [() => import("./reader.js"), () => import("./tasbih-state.js")], overlay: 1 },
-  "tasbih-modal": { fns: [() => import("./tasbih-modal.js"), () => import("./tasbih-state.js"), () => _loadLazy("worship-history")], overlay: 1, css: [ensureTasbihCss] },
+  "tasbih-modal": { fns: [() => import("./tasbih-modal.js"), () => import("./tasbih-state.js"), () => _loadLazy("worship-history")], overlay: 1 },
   "backup": { fns: [() => import("./backup.js"), () => import("./tasbih-state.js")], overlay: 1 },
   "hijri-modal": { fns: [() => import("./hijri-modal.js"), () => _loadLazy("worship-history")], overlay: 1 },
   "adhan-audio": { fns: [() => import("./adhan-audio.js")], overlay: 1 },
@@ -1818,7 +1816,6 @@ function _loadLazy(key) {
     const tasks = () => {
       const ps = cfg.fns.map(f => f());
       if (cfg.overlay) ps.push(ensureOverlaysCss());
-      if (cfg.css) for (const c of cfg.css) ps.push(c());
       return ps.length === 1 ? ps[0] : Promise.all(ps).then(([m]) => m);
     };
     _lazyCache[key] = Promise.resolve().then(tasks).catch(err => { delete _lazyCache[key]; throw err; });
@@ -1963,7 +1960,7 @@ Object.assign(coreHooks, {
   getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, scheduleAfterFrameIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache, fetchItemDetailFromNetwork,
   isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,
   getAccordionItems, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
-  ensureTasbihCss, openTasbihModal, openLocationModal, ensureCitationsLoaded, dismissToast, addHijriDays,
+  openTasbihModal, openLocationModal, ensureCitationsLoaded, dismissToast, addHijriDays,
   addHijriDateKeyDays, parseHijriDateKey, formatHijriDateAr, hijriToGregorian, isLegacyGregorianDateKey,
   isValidHijriDateKey, resolveHijriDate, buildAccessibleButtonLabel, getIslamicDayKey,
   syncProgressViews, applyTheme, applyContrast, syncAlertPrefsUI, readCalcSettings, clampReaderFontSize,

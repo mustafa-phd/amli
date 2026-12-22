@@ -19,7 +19,6 @@ const HC_SCANNED_CSS_FILES = [
   "assets/css/settings.css",
   "assets/css/library.css",
   "assets/css/calendar.css",
-  "assets/css/tasbih-shared.css",
   "assets/css/deed-shared.css"
 ];
 
@@ -106,7 +105,6 @@ export function validateA11y() {
   const settingsCss = readText("assets/css/settings.css");
   const overlaysCss = readText("assets/css/overlays.css");
   const amlCss = readText("assets/css/aml.css");
-  const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
 
   // === PART 1: Form Control Contrast (WCAG 1.4.11) ===
   const extractVar = (block, name) => block.match(new RegExp(`${name}\\s*:\\s*(#[0-9a-fA-F]{6})\\b`))?.[1] || null;
@@ -334,7 +332,29 @@ export function validateA11y() {
 
   assert(tasbihJs.includes('id="tasbihPresetMenu" role="region" aria-label="صيغ التسبيح"') && !tasbihJs.includes('role="listbox"') && !tasbihJs.includes('aria-haspopup="listbox"') && !tasbihJs.includes('role="option"') && tasbihJs.includes('aria-current="true"'), "assets/js/tasbih-modal.js must use role='region' disclosure panel and aria-current='true' instead of listbox/option/aria-selected");
   assert(!/else if\s*\(e\.key\s*===\s*["']Tab["']\)/.test(tasbihJs) && tasbihJs.includes('e.key === "ArrowLeft" || e.key === "ArrowRight"') && tasbihJs.includes('document.addEventListener("focusin",'), "assets/js/tasbih-modal.js must allow Tab traversal, support ArrowLeft/ArrowRight in custom rows, and dismiss on outside focusin");
-  assert(tasbihSharedCss.includes('.tasbih-dropdown-item[aria-current="true"]') && !tasbihSharedCss.includes("aria-selected") && tasbihSharedCss.includes("@media (forced-colors:active)"), "assets/css/tasbih-shared.css must style .tasbih-dropdown-item[aria-current='true'] including @media (forced-colors:active)");
+  const overlaysFcMatch = overlaysCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/);
+  const overlaysFcBlock = overlaysFcMatch ? overlaysFcMatch[1] : "";
+  assert(
+    overlaysCss.includes('.tasbih-dropdown-item[aria-current="true"]') && !overlaysCss.includes(".tasbih-dropdown-item[aria-selected") && Boolean(overlaysFcMatch),
+    "assets/css/overlays.css must style .tasbih-dropdown-item[aria-current='true'] including @media (forced-colors:active)"
+  );
+  for (const token of [
+    ".tasbih-ring{forced-color-adjust:none}",
+    ".tasbih-ring-track{stroke:var(--fc-track-border);stroke-width:2;stroke-dasharray:4 4}",
+    ".tasbih-ring-fill{stroke:var(--fc-active-bg);stroke-width:6}",
+    ".tasbih-stage-pill{background:Canvas;border:1px dashed var(--fc-track-border)}",
+    ".tasbih-stage-pill.done{border:2px solid var(--fc-track-border)}",
+    '.tasbih-stage-pill.done .tasbih-stage-num::before{content:"✓ " / ""}',
+    '.tasbih-stage-pill[aria-current="step"]{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border);font-weight:700}'
+  ]) {
+    assert(overlaysFcBlock.includes(token), `assets/css/overlays.css @media (forced-colors:active) missing Tasbih a11y rule: ${token}`);
+  }
+  assert(
+    tasbihJs.includes('"aria-current": isActive ? "step" : null') &&
+    tasbihJs.includes('pill.setAttribute("aria-current", "step")') &&
+    tasbihJs.includes('pill.removeAttribute("aria-current")'),
+    'assets/js/tasbih-modal.js must sync aria-current="step" in both rebuild and fast-path stage-pill update loops'
+  );
   assert(coreJs.includes("opts.announce !== false") && coreJs.includes("announceStatus(announceMsg,") && stateJs.includes('$("#a11yAlert") || $("#a11yStatus")'), "toast() in core-app.js must route through announceStatus() in state.js with #a11yAlert assertive support");
   assert(/document\.addEventListener\("focusin",\s*e\s*=>\s*\{[\s\S]*?getSearchAccordionElements\("cats"\)[\s\S]*?setSearchCatsDropdownOpen\(false\)/.test(calendarJs), "assets/js/pages/calendar.js must dismiss #searchCatsPanel on outside focusin without restoring focus");
 

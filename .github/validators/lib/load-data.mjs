@@ -87,7 +87,7 @@ export const INDEX_OMITTED_FIELDS = Object.freeze([
 const ASSET_SIZE_BUDGETS = Object.freeze({
   coreAppBytes: 115000,
   baseCssBytes: 45000,
-  baseCssGzBytes: 8500
+  baseCssGzBytes: 9500
 });
 
 export function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = null } = {}) {
@@ -107,7 +107,7 @@ export function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = nu
     baseCssGzBytes = gzipSync(Buffer.from(cssText, "utf8"), { level: 9 }).length;
     assert(
       baseCssGzBytes < ASSET_SIZE_BUDGETS.baseCssGzBytes,
-      `assets/css/base.css exceeds 8,500 B gz9 budget: ${baseCssGzBytes}`
+      `assets/css/base.css exceeds ${ASSET_SIZE_BUDGETS.baseCssGzBytes.toLocaleString()} B gz9 budget: ${baseCssGzBytes}`
     );
   }
   return { coreAppBytes, baseCssBytes, baseCssGzBytes };

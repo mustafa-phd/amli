@@ -314,7 +314,7 @@ function parseMinimalChildren(html) {
   }
   if (children.length > 0) return children;
 
-  const stageRe = /<div class="([^"]*tasbih-stage-pill[^"]*)"><span>([^<]*)<\/span><span class="tasbih-stage-num">([^<]*)<\/span><\/div>/g;
+  const stageRe = /<div class="([^"]*tasbih-stage-pill[^"]*)"[^>]*><span>([^<]*)<\/span><span class="tasbih-stage-num">([^<]*)<\/span><\/div>/g;
   while ((m = stageRe.exec(html)) !== null) {
     const pill = createMockElement("div", "", { classes: m[1].split(/\s+/) });
     const lbl = createMockElement("span");
@@ -2425,7 +2425,6 @@ async function validatePerfBudgets() {
   const baseCss = readText("assets/css/base.css");
   const overlaysCss = readText("assets/css/overlays.css");
   const deedSharedCss = readText("assets/css/deed-shared.css");
-  const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
   const expectedQuery = parseSwCacheInfo(swJs)?.expectedQuery || "";
 
   for (const modPath of [
@@ -2446,7 +2445,7 @@ async function validatePerfBudgets() {
   const overlaysCssBytes = Buffer.byteLength(overlaysCss, "utf8");
   const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
-  assert(baseCss.includes(".tasbih-fab{") && !baseCss.includes(".tasbih-tap-btn{") && tasbihSharedCss.includes(".tasbih-tap-btn{"), "base.css must retain .tasbih-fab{ while modal-only .tasbih-tap-btn{ rules live in assets/css/tasbih-shared.css");
+  assert(baseCss.includes(".tasbih-fab{") && !baseCss.includes(".tasbih-tap-btn{") && overlaysCss.includes(".tasbih-tap-btn{"), "base.css must retain .tasbih-fab{ while modal-only .tasbih-tap-btn{ rules live in assets/css/overlays.css");
   assert(!baseCss.includes(".modal-root{") && overlaysCss.includes(".modal-root{"), "modal-root rules must live in overlays.css, not base.css");
   assert(coreJs.includes("function ensureOverlaysCss()"), "core-app.js must define ensureOverlaysCss()");
 
@@ -2555,11 +2554,11 @@ async function validatePerfBudgets() {
   // 9. Scoped modal CSS, parallel cities.json prefetch & warmup, /library conditional catalog preload, early IP geo prefetch (formerly perf-v244)
   const settingsHtml = readText("settings.html");
   const settingsCss = readText("assets/css/settings.css");
-  assert(coreJs.includes("const ensureTasbihCss =") && coreJs.includes("const ensureDeedSharedCss ="), "core-app.js must define memoized ensureTasbihCss and ensureDeedSharedCss");
+  assert(!coreJs.includes("ensureTasbihCss") && coreJs.includes("const ensureDeedSharedCss ="), "core-app.js must define memoized ensureDeedSharedCss without separate ensureTasbihCss");
   assert(settingsHtml.includes("assets/css/settings.min.css") && settingsCss.includes(".typo-row{"), "settings.html must load assets/css/settings.min.css statically with merged .typo-* controls");
   const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
   assert(Boolean(ensureOverlaysMatch) && !ensureOverlaysMatch[0].includes("typography-controls.css") && !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"), "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets");
-  assert(/const LAZY_REGISTRY\s*=\s*\{/.test(coreJs) && /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1[\s\S]*?css:\s*\[ensureTasbihCss\]/.test(coreJs) && /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/.test(coreJs), "core-app.js LAZY_REGISTRY must map each lazy modal to its exact stylesheet dependencies");
+  assert(/const LAZY_REGISTRY\s*=\s*\{/.test(coreJs) && /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/.test(coreJs), "core-app.js LAZY_REGISTRY must map each lazy modal to its exact stylesheet dependencies");
   assert(/function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/.test(coreJs) && /async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/.test(timesInteractionsJs) && /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/.test(libraryJs), "toggleHeaderPopover must load overlays CSS, openStationModal must load deed-shared.css, and openCollectionNameModal must load deed-shared.css");
   assert(/function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/.test(coreJs) && /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/.test(coreJs) && /async function loadCitiesCatalog\(options = \{\}\)[\s\S]*?options\.prefetchedCitiesPromise/.test(locationHubJs) && /function ensureCitiesLoaded\(options = \{\}\)[\s\S]*?prefetchedCitiesPromise/.test(locationHubJs), "openLocationModal must prefetch ./data/cities.json in parallel with _loadLazy('location-hub') and reuse it in location-hub.js");
   assert(/"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/.test(coreJs) && /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/.test(coreJs), "notif-ui in LAZY_REGISTRY must load ensureOverlaysCss() in parallel with notif-ui.js when popover can expand");
