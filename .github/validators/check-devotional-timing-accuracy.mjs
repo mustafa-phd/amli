@@ -978,6 +978,116 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     }
   }
 
+  // 15. Home taqibat classifier uses deed role (purpose_specific, trigger_position, obligatory prayer_triggers) instead of main chapter substring
+  {
+    const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
+    const homeById = new Map(homeIndex.map(it => [it.id, it]));
+    const expectedNonTaqibatIds = [9, 424, 431, 432, 542, 439, 440, 442, 443, 365];
+    const expectedTaqibatIds = [104, 150, 305, 503, 413, 427];
+
+    for (const id of expectedNonTaqibatIds) {
+      const item = homeById.get(id);
+      assert(Boolean(item), `Fix 15: data/mafatih_home_index.json must contain ID ${id}`);
+      if (item) {
+        assert(
+          WorshipSchedule.isTaqibatDeed(item) === false,
+          `Fix 15: ID ${id} (${item.title}) must classify as non-taqibat (adhkar)`
+        );
+      }
+    }
+    for (const id of expectedTaqibatIds) {
+      const item = homeById.get(id);
+      assert(Boolean(item), `Fix 15: data/mafatih_home_index.json must contain ID ${id}`);
+      if (item) {
+        assert(
+          WorshipSchedule.isTaqibatDeed(item) === true,
+          `Fix 15: ID ${id} (${item.title}) must classify as taqibat`
+        );
+      }
+    }
+
+    const wrapDeed = (id, extra = {}) => {
+      const rawItem = homeById.get(id);
+      return { id: `m-${id}`, name: rawItem.title, kind: rawItem.type, rawItem, ...extra };
+    };
+    const coreFixture = [
+      { id: "subh", category: "prayer", isCore: true, time: new Date("2026-07-21T02:00:00Z"), endTime: new Date("2026-07-21T03:30:00Z") },
+      { id: "dhuhr", category: "prayer", isCore: true, time: new Date("2026-07-21T09:00:00Z"), endTime: new Date("2026-07-21T15:30:00Z") },
+      { id: "asr", category: "prayer", isCore: true, time: new Date("2026-07-21T12:30:00Z"), endTime: new Date("2026-07-21T15:30:00Z") },
+      { id: "maghrib", category: "prayer", isCore: true, time: new Date("2026-07-21T16:15:00Z"), endTime: new Date("2026-07-21T20:30:00Z") },
+      { id: "isha", category: "prayer", isCore: true, time: new Date("2026-07-21T17:15:00Z"), endTime: new Date("2026-07-21T20:30:00Z") },
+      { id: "layl", category: "deed", isCore: true, time: new Date("2026-07-21T21:00:00Z"), endTime: new Date("2026-07-22T02:00:00Z") },
+      wrapDeed(9, { isStandaloneTimed: true, parentStationId: "standalone_timed" })
+    ];
+    const groupedFixture = new Map([
+      ["subh", [wrapDeed(305), wrapDeed(413), wrapDeed(427), wrapDeed(104)]],
+      ["dhuhr", [wrapDeed(439)]],
+      ["asr", [wrapDeed(440)]],
+      ["maghrib", [wrapDeed(150), wrapDeed(503), wrapDeed(442)]],
+      ["isha", [wrapDeed(443)]],
+      ["layl", [wrapDeed(365)]]
+    ]);
+    const anytimeFixture = [424, 431, 432, 542].map(id => wrapDeed(id));
+
+    const collectVisibleIds = res => {
+      const ids = new Set();
+      for (const st of res.coreStations || []) {
+        if (st?.rawItem?.id != null) ids.add(st.rawItem.id);
+      }
+      if (res.groupedMafatih) {
+        res.groupedMafatih.forEach(list => {
+          for (const d of list || []) {
+            if (d?.rawItem?.id != null) ids.add(d.rawItem.id);
+          }
+        });
+      }
+      for (const d of res.anytimeDeeds || []) {
+        if (d?.rawItem?.id != null) ids.add(d.rawItem.id);
+      }
+      return ids;
+    };
+
+    const adhkarOnly = WorshipSchedule.filterWorshipSchedule(
+      coreFixture,
+      groupedFixture,
+      anytimeFixture,
+      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true, taqibat: false, adhkar: true }
+    );
+    const adhkarOnlyIds = collectVisibleIds(adhkarOnly);
+    for (const id of expectedNonTaqibatIds) {
+      assert(
+        adhkarOnlyIds.has(id),
+        `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must remain visible`
+      );
+    }
+    for (const id of expectedTaqibatIds) {
+      assert(
+        !adhkarOnlyIds.has(id),
+        `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must be hidden`
+      );
+    }
+
+    const taqibatOnly = WorshipSchedule.filterWorshipSchedule(
+      coreFixture,
+      groupedFixture,
+      anytimeFixture,
+      { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nightPrayer: true, taqibat: true, adhkar: false }
+    );
+    const taqibatOnlyIds = collectVisibleIds(taqibatOnly);
+    for (const id of expectedTaqibatIds) {
+      assert(
+        taqibatOnlyIds.has(id),
+        `Fix 15: under { taqibat: true, adhkar: false }, ID ${id} must remain visible`
+      );
+    }
+    for (const id of expectedNonTaqibatIds) {
+      assert(
+        !taqibatOnlyIds.has(id),
+        `Fix 15: under { taqibat: true, adhkar: false }, ID ${id} must be hidden`
+      );
+    }
+  }
+
   return {
     name: "devotional-timing-accuracy",
     ok: errors.length === 0,
