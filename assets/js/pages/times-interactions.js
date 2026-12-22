@@ -99,7 +99,7 @@ export function syncAnytimeShelfToolbar(shelf, anytimeDeeds, ctx = {}) {
   refs.toolbar = syncDeedFilterToolbar(refs.panel, refs.grid, stillShow, shelfFilter, {
     toolbar: refs.toolbar,
     extraClass: "anytime-shelf-toolbar",
-    placeholder: "ابحث في أعمال ومناسبات اليوم...",
+    placeholder: "بحث في اليوم...",
     ariaLabel: "البحث في أعمال ومناسبات اليوم",
     resetOnHide: true,
     onChange: () => syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || latestDeeds, { isLoadingShell: false })
@@ -331,7 +331,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
 
   if (panelEl) {
     syncDeedFilterToolbar(panelEl, listEl, showToolbar, filterState, {
-      placeholder: "ابحث في أعمال هذا الوقت...",
+      placeholder: "بحث في الوقت...",
       ariaLabel: "البحث في أعمال مفاتيح",
       resetOnHide: false,
       onChange: () => populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx)
