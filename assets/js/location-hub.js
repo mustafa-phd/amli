@@ -150,22 +150,23 @@ const recordManifestFileHash = (...args) => (
     : undefined
 );
 
+const MANUAL_COORD_BOUNDS = [
+  { field: "lat", min: -90, max: 90, minLtr: isolateLtr("-90"), label: "خط العرض" },
+  { field: "lng", min: -180, max: 180, minLtr: isolateLtr("-180"), label: "خط الطول" }
+];
+
 function validateManualCoords(latRaw, lngRaw) {
-  const lat = parseCalcNumber(latRaw);
-  const lng = parseCalcNumber(lngRaw);
-  if (!Number.isFinite(lat)) {
-    return { ok: false, field: "lat", error: `يرجى إدخال قيمة رقمية صحيحة لخط العرض (بين ${isolateLtr("-90")} و 90).` };
+  const vals = { lat: parseCalcNumber(latRaw), lng: parseCalcNumber(lngRaw) };
+  for (const { field, min, max, minLtr, label } of MANUAL_COORD_BOUNDS) {
+    const v = vals[field];
+    if (!Number.isFinite(v)) {
+      return { ok: false, field, error: `يرجى إدخال قيمة رقمية صحيحة ل${label} (بين ${minLtr} و ${max}).` };
+    }
+    if (v < min || v > max) {
+      return { ok: false, field, error: `${label} خارج النطاق المسموح به (يجب أن يكون بين ${minLtr} و ${max}).` };
+    }
   }
-  if (lat < -90 || lat > 90) {
-    return { ok: false, field: "lat", error: `خط العرض خارج النطاق المسموح به (يجب أن يكون بين ${isolateLtr("-90")} و 90).` };
-  }
-  if (!Number.isFinite(lng)) {
-    return { ok: false, field: "lng", error: `يرجى إدخال قيمة رقمية صحيحة لخط الطول (بين ${isolateLtr("-180")} و 180).` };
-  }
-  if (lng < -180 || lng > 180) {
-    return { ok: false, field: "lng", error: `خط الطول خارج النطاق المسموح به (يجب أن يكون بين ${isolateLtr("-180")} و 180).` };
-  }
-  return { ok: true, lat, lng, field: null, error: "" };
+  return { ok: true, lat: vals.lat, lng: vals.lng, field: null, error: "" };
 }
 
 function indexCitiesCatalog(rawCities) {
@@ -293,23 +294,20 @@ function setCachedGeocode(key, data, now = Date.now()) {
   writeGeocodeCache(cache);
 }
 
+const NOMINATIM_PRIMARY_ADDR_KEYS = [
+  "city", "town", "village", "municipality", "hamlet",
+  "suburb", "neighbourhood", "county", "state_district", "state"
+];
+
 function extractNominatimPlace(item) {
   if (!item || typeof item !== "object") return null;
   const lat = Number(item.lat);
   const lng = Number(item.lon);
   if (!isValidCoords(lat, lng)) return null;
   const addr = item.address && typeof item.address === "object" ? item.address : {};
+  const primaryKey = NOMINATIM_PRIMARY_ADDR_KEYS.find(k => addr[k]);
   const primary =
-    addr.city ||
-    addr.town ||
-    addr.village ||
-    addr.municipality ||
-    addr.hamlet ||
-    addr.suburb ||
-    addr.neighbourhood ||
-    addr.county ||
-    addr.state_district ||
-    addr.state ||
+    (primaryKey ? addr[primaryKey] : "") ||
     (typeof item.name === "string" ? item.name.trim() : "") ||
     (typeof item.display_name === "string" ? item.display_name.split(",")[0].trim() : "");
   const cityAr = String(primary || "").trim();
@@ -321,16 +319,10 @@ function extractNominatimPlace(item) {
     .join("، ");
   const displayName = typeof item.display_name === "string" ? item.display_name.trim() : "";
   const contextAr = regionPart || (displayName && displayName !== cityAr ? displayName : countryAr);
-  const tz = resolveTimezoneForCoords(lat, lng, countryAr);
   return {
     placeId: String(item.place_id || `${lat.toFixed(4)},${lng.toFixed(4)}`),
-    lat,
-    lng,
-    cityAr,
-    countryAr,
-    contextAr,
-    displayName,
-    tz
+    lat, lng, cityAr, countryAr, contextAr, displayName,
+    tz: resolveTimezoneForCoords(lat, lng, countryAr)
   };
 }
 
@@ -568,52 +560,36 @@ function showLocationDialogIpStatus(msg, { preserveGpsError = false } = {}) {
 }
 
 function handleGpsUnavailableWithIpFallback(manual, fromDialog, options, gpsErrorMsg, { denied = false } = {}) {
-  if (!manual && !fromDialog) {
+  const finishWithGpsError = (showError = true) => {
     state.gpsLoading = false;
     syncLocationUI();
-    return Promise.resolve(null);
-  }
+    if (showError) presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl: options.triggerEl });
+    return null;
+  };
+  if (!manual && !fromDialog) return Promise.resolve(finishWithGpsError(false));
   const hasExactSavedCoords = Boolean(
     state.location &&
     (state.location.source === "gps" || state.location.source === "manual") &&
     isValidCoords(state.location.lat, state.location.lng)
   );
-  if (hasExactSavedCoords) {
-    state.gpsLoading = false;
-    syncLocationUI();
-    presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl: options.triggerEl });
-    return Promise.resolve(null);
-  }
+  if (hasExactSavedCoords) return Promise.resolve(finishWithGpsError(true));
   state.gpsLoading = true;
   syncLocationUI();
   return detectLocationByIp().then(ipLoc => {
+    if (!ipLoc) return finishWithGpsError(true);
     state.gpsLoading = false;
-    if (ipLoc) {
-      applyLocationUpdate(ipLoc, { announce: false });
-      const cityLabel = getLocationPillText(state.location);
-      const statusMsg = `تعذر تحديد الموقع عبر GPS، فتم تحديد مدينتك التقريبية تلقائياً عبر IP (${cityLabel}). يمكنك اختيار مدينتك من القائمة أو إعادة محاولة GPS في أي وقت.`;
-      if (fromDialog && isLocationDialogOpen()) {
-        locationSearchController.renderImmediate();
-        if (denied) {
-          showLocationDialogGpsError(gpsErrorMsg, { denied: true });
-          showLocationDialogIpStatus(statusMsg, { preserveGpsError: true });
-        } else {
-          showLocationDialogIpStatus(statusMsg);
-        }
-      }
-      toast(`تم تحديد الموقع التقريبي عبر IP: ${cityLabel}`);
-      announceStatus(statusMsg);
-      return state.location;
+    applyLocationUpdate(ipLoc, { announce: false });
+    const cityLabel = getLocationPillText(state.location);
+    const statusMsg = `تعذر تحديد الموقع عبر GPS، فتم تحديد مدينتك التقريبية تلقائياً عبر IP (${cityLabel}). يمكنك اختيار مدينتك من القائمة أو إعادة محاولة GPS في أي وقت.`;
+    if (fromDialog && isLocationDialogOpen()) {
+      locationSearchController.renderImmediate();
+      if (denied) showLocationDialogGpsError(gpsErrorMsg, { denied: true });
+      showLocationDialogIpStatus(statusMsg, { preserveGpsError: denied });
     }
-    syncLocationUI();
-    presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl: options.triggerEl });
-    return null;
-  }).catch(() => {
-    state.gpsLoading = false;
-    syncLocationUI();
-    presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, triggerEl: options.triggerEl });
-    return null;
-  });
+    toast(`تم تحديد الموقع التقريبي عبر IP: ${cityLabel}`);
+    announceStatus(statusMsg);
+    return state.location;
+  }).catch(() => finishWithGpsError(true));
 }
 
 function createCheckIcon() {
@@ -1108,18 +1084,15 @@ const locationSearchController = (() => {
     setHiddenIfChanged(listWrap, true);
 
     if (cityStatus) {
-      if (offline) {
-        setTextIfChanged(cityStatus, "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)");
-        setHiddenIfChanged(cityStatus, false);
-      } else if (onlineDisabled) {
-        setTextIfChanged(cityStatus, "لم يتم العثور على المدينة في القائمة المحلية (البحث عبر الإنترنت متوقف)");
-        setHiddenIfChanged(cityStatus, false);
-      } else if (trimmed.length < 2) {
-        setTextIfChanged(cityStatus, "لم يتم العثور على مدينة مطابقة. أضف المزيد من الأحرف للبحث أو افتح قسم «إدخال الإحداثيات يدوياً» أدناه.");
-        setHiddenIfChanged(cityStatus, false);
-      } else {
-        setHiddenIfChanged(cityStatus, true);
-      }
+      const statusMsg = offline
+        ? "لم يتم العثور على المدينة في القائمة المحلية (أنت غير متصل بالإنترنت)"
+        : onlineDisabled
+          ? "لم يتم العثور على المدينة في القائمة المحلية (البحث عبر الإنترنت متوقف)"
+          : trimmed.length < 2
+            ? "لم يتم العثور على مدينة مطابقة. أضف المزيد من الأحرف للبحث أو افتح قسم «إدخال الإحداثيات يدوياً» أدناه."
+            : "";
+      if (statusMsg) setTextIfChanged(cityStatus, statusMsg);
+      setHiddenIfChanged(cityStatus, !statusMsg);
     }
   }
 
@@ -1427,24 +1400,11 @@ function openLocationModal(triggerEl, options = {}) {
     });
   }
 
-  if (gpsBtn) {
-    gpsBtn.onclick = () => requestGPS(true, { fromDialog: true });
-  }
+  if (gpsBtn) gpsBtn.onclick = () => requestGPS(true, { fromDialog: true });
+  if (searchInput) searchInput.oninput = () => locationSearchController.handleInput(searchInput.value);
+  if (clearBtn) clearBtn.onclick = () => locationSearchController.clear();
 
-  if (searchInput) {
-    searchInput.oninput = () => {
-      locationSearchController.handleInput(searchInput.value);
-    };
-  }
-  if (clearBtn) {
-    clearBtn.onclick = () => {
-      locationSearchController.clear();
-    };
-  }
-
-  const clearManualInvalid = () => {
-    clearFieldError([latInput, lngInput], manualError);
-  };
+  const clearManualInvalid = () => clearFieldError([latInput, lngInput], manualError);
   if (latInput) latInput.oninput = clearManualInvalid;
   if (lngInput) lngInput.oninput = clearManualInvalid;
 
@@ -1468,8 +1428,7 @@ function openLocationModal(triggerEl, options = {}) {
       clearManualInvalid();
       const check = validateManualCoords(latInput ? latInput.value : "", lngInput ? lngInput.value : "");
       if (!check.ok) {
-        const badEl = check.field === "lng" ? lngInput : latInput;
-        setFieldError(badEl, manualError, check.error, { focus: true, announce: true });
+        setFieldError(check.field === "lng" ? lngInput : latInput, manualError, check.error, { focus: true, announce: true });
         return;
       }
       const customLabel = labelInput ? labelInput.value.trim() : "";
@@ -1489,13 +1448,7 @@ function openLocationModal(triggerEl, options = {}) {
           }
         }
         const tz = resolveTimezoneForCoords(check.lat, check.lng, countryAr, catalog);
-        applyLocationUpdate(
-          { lat: check.lat, lng: check.lng, cityAr, countryAr, tz, source: "manual" },
-          { announce: true }
-        );
-        if (isLocationDialogOpen()) {
-          closeModal();
-        }
+        commitSelectedLocation({ lat: check.lat, lng: check.lng, cityAr, countryAr, tz, source: "manual" });
       };
       if (hasCityCatalogLoaded()) {
         commitManualCoords();
@@ -1507,8 +1460,7 @@ function openLocationModal(triggerEl, options = {}) {
         manualSaveBtn.setAttribute("aria-busy", "true");
       }
       try {
-        const loadedCities = await loadCitiesCatalogData();
-        commitManualCoords(loadedCities);
+        commitManualCoords(await loadCitiesCatalogData());
       } finally {
         manualSubmitting = false;
         if (manualSaveBtn) {
@@ -1531,10 +1483,45 @@ function buildSelectOptionsHtml(list, selectedId) {
   ).join("");
 }
 
+const CALC_SELECT_FIELDS = Object.freeze([
+  Object.freeze({ key: "method", id: "calcMethodSelect" }),
+  Object.freeze({ key: "highLatitudeRule", id: "calcHighLatSelect" }),
+  Object.freeze({ key: "madhab", id: "calcMadhabSelect" })
+]);
+
 const CALC_ANGLE_FIELDS = Object.freeze([
-  { key: "fajr", id: "calcFajrAngle", labelAr: "زاوية الفجر" },
-  { key: "maghrib", id: "calcMaghribAngle", labelAr: "زاوية المغرب" },
-  { key: "isha", id: "calcIshaAngle", labelAr: "زاوية العشاء" }
+  Object.freeze({ key: "fajr", id: "calcFajrAngle", labelAr: "زاوية الفجر" }),
+  Object.freeze({ key: "maghrib", id: "calcMaghribAngle", labelAr: "زاوية المغرب" }),
+  Object.freeze({ key: "isha", id: "calcIshaAngle", labelAr: "زاوية العشاء" })
+]);
+
+const CALC_INPUT_GROUPS = Object.freeze([
+  Object.freeze({
+    group: "customAngles",
+    fields: CALC_ANGLE_FIELDS,
+    emptyFallback: "",
+    validate: (rawVal, item, method) => {
+      if (method !== "Other") return null;
+      const val = parseCalcNumber(rawVal);
+      return (!Number.isFinite(val) || val < CALC_ANGLE_MIN || val > CALC_ANGLE_MAX)
+        ? `يرجى إدخال قيمة صحيحة لـ${item.labelAr} بين ${CALC_ANGLE_MIN} و${CALC_ANGLE_MAX} درجة.`
+        : null;
+    },
+    clamp: (rawVal, item) => clampAngle(rawVal, DEFAULT_CALC_SETTINGS.customAngles[item.key]),
+    formatValue: (settings, item) => String(settings.customAngles[item.key])
+  }),
+  Object.freeze({
+    group: "adjustments",
+    fields: PRAYER_ADJUSTMENT_FIELDS.map(f => Object.freeze({ key: f.key, id: `calcOffset_${f.key}`, labelAr: f.labelAr })),
+    emptyFallback: "0",
+    validate: (rawVal, item) => (
+      rawVal.trim() !== "" && !Number.isFinite(parseCalcNumber(rawVal))
+        ? `يرجى إدخال قيمة رقمية صحيحة لتعديل ${item.labelAr}.`
+        : null
+    ),
+    clamp: rawVal => clampOffset(rawVal),
+    formatValue: (settings, item) => String(settings.adjustments[item.key] || 0)
+  })
 ]);
 
 function openCalcSettingsModal(triggerEl) {
@@ -1552,18 +1539,15 @@ function openCalcSettingsModal(triggerEl) {
               <input type="number" class="calc-input" id="${f.id}" min="${CALC_ANGLE_MIN}" max="${CALC_ANGLE_MAX}" step="0.1" inputmode="decimal" value="${current.customAngles[f.key]}">
             </div>`).join("");
 
-  const offsetsHtml = PRAYER_ADJUSTMENT_FIELDS.map(f => {
-    const val = current.adjustments[f.key] || 0;
-    return `
+  const offsetsHtml = PRAYER_ADJUSTMENT_FIELDS.map(f => `
       <div class="calc-offset-card">
         <div class="calc-offset-head"><label for="calcOffset_${f.key}">${f.labelAr}</label><span class="calc-offset-unit">دقيقة</span></div>
         <div class="calc-stepper">
           <button type="button" class="calc-step-btn sl" data-step-key="${f.key}" data-step-delta="-1" aria-label="إنقاص ${f.labelAr} دقيقة واحدة">−</button>
-          <input type="number" class="calc-input" id="calcOffset_${f.key}" step="1" inputmode="numeric" value="${val}" aria-label="تعديل وقت ${f.labelAr} بالدقائق">
+          <input type="number" class="calc-input" id="calcOffset_${f.key}" step="1" inputmode="numeric" value="${current.adjustments[f.key] || 0}" aria-label="تعديل وقت ${f.labelAr} بالدقائق">
           <button type="button" class="calc-step-btn sl" data-step-key="${f.key}" data-step-delta="1" aria-label="زيادة ${f.labelAr} دقيقة واحدة">+</button>
         </div>
-      </div>`;
-  }).join("");
+      </div>`).join("");
 
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
   $("#dlgBody").innerHTML = `
@@ -1634,85 +1618,52 @@ function openCalcSettingsModal(triggerEl) {
   `;
 
   const formEl = $("#calcSettingsForm");
-  const methodEl = $("#calcMethodSelect");
   const methodHintEl = $("#calcMethodAnglesHint");
   const customSection = $("#calcCustomAnglesSection");
-  const highLatEl = $("#calcHighLatSelect");
-  const madhabEl = $("#calcMadhabSelect");
   const previewGrid = $("#calcPreviewGrid");
   const previewStatusEl = $("#calcPreviewStatus");
   const switchToLocBtn = $("#calcSwitchToLocBtn");
   const errEl = $("#calcValidationError");
-  const resetBtn = $("#calcResetBtn");
-  const cancelBtn = $("#calcCancelBtn");
   const dirtyGuardEl = $("#calcDirtyGuard");
   const dirtySaveBtn = $("#calcDirtySaveBtn");
-  const dirtyDiscardBtn = $("#calcDirtyDiscardBtn");
-  const dirtyKeepBtn = $("#calcDirtyKeepBtn");
 
   let pendingNavTarget = null;
   let dirtyReturnFocusEl = null;
 
-  const angleInputs = CALC_ANGLE_FIELDS.map(f => ({ ...f, el: $(`#${f.id}`) }));
-  const offsetInputs = PRAYER_ADJUSTMENT_FIELDS.map(f => ({ key: f.key, labelAr: f.labelAr, el: $(`#calcOffset_${f.key}`) }));
-  const offsetInputByKey = new Map(offsetInputs.map(item => [item.key, item.el]));
-  const allValidatedInputs = [...angleInputs.map(item => item.el), ...offsetInputs.map(item => item.el)];
+  const selectInputs = CALC_SELECT_FIELDS.map(f => ({ ...f, el: $(`#${f.id}`) }));
+  const methodEl = selectInputs[0].el;
+  const numericGroups = CALC_INPUT_GROUPS.map(g => ({
+    ...g,
+    items: g.fields.map(f => ({ ...f, el: $(`#${f.id}`) }))
+  }));
+  const offsetInputByKey = new Map(numericGroups[1].items.map(item => [item.key, item.el]));
+  const allValidatedInputs = numericGroups.flatMap(g => g.items.map(item => item.el));
 
   function readDraftFromForm(strict = false) {
-    const method = methodEl ? methodEl.value : DEFAULT_CALC_SETTINGS.method;
-    const highLatitudeRule = highLatEl ? highLatEl.value : DEFAULT_CALC_SETTINGS.highLatitudeRule;
-    const madhab = madhabEl ? madhabEl.value : DEFAULT_CALC_SETTINGS.madhab;
-
-    const customAngles = {};
-    for (const item of angleInputs) {
-      const rawVal = item.el ? item.el.value : "";
-      if (strict && method === "Other") {
-        const val = parseCalcNumber(rawVal);
-        if (!Number.isFinite(val) || val < CALC_ANGLE_MIN || val > CALC_ANGLE_MAX) {
-          return {
-            ok: false,
-            badEl: item.el,
-            error: `يرجى إدخال قيمة صحيحة لـ${item.labelAr} بين ${CALC_ANGLE_MIN} و${CALC_ANGLE_MAX} درجة.`
-          };
+    const rawSettings = { version: CALC_SETTINGS_VERSION };
+    for (const { key, el: selectEl } of selectInputs) {
+      rawSettings[key] = selectEl ? selectEl.value : DEFAULT_CALC_SETTINGS[key];
+    }
+    for (const grp of numericGroups) {
+      const groupValues = {};
+      for (const item of grp.items) {
+        const rawVal = item.el ? item.el.value : grp.emptyFallback;
+        if (strict) {
+          const error = grp.validate(rawVal, item, rawSettings.method);
+          if (error) return { ok: false, badEl: item.el, error };
         }
+        groupValues[item.key] = grp.clamp(rawVal, item);
       }
-      customAngles[item.key] = clampAngle(rawVal, DEFAULT_CALC_SETTINGS.customAngles[item.key]);
+      rawSettings[grp.group] = groupValues;
     }
-
-    const adjustments = {};
-    for (const item of offsetInputs) {
-      const rawVal = item.el ? item.el.value : "0";
-      if (strict && rawVal.trim() !== "" && !Number.isFinite(parseCalcNumber(rawVal))) {
-        return {
-          ok: false,
-          badEl: item.el,
-          error: `يرجى إدخال قيمة رقمية صحيحة لتعديل ${item.labelAr}.`
-        };
-      }
-      adjustments[item.key] = clampOffset(rawVal);
-    }
-
-    return {
-      ok: true,
-      settings: normalizeCalcSettings({
-        version: CALC_SETTINGS_VERSION,
-        method,
-        customAngles,
-        highLatitudeRule,
-        madhab,
-        adjustments
-      })
-    };
+    return { ok: true, settings: normalizeCalcSettings(rawSettings) };
   }
 
-  function isCalcFormDirty() {
+  const isCalcFormDirty = () => {
     const strictCheck = readDraftFromForm(true);
     return !strictCheck.ok || isCalcDraftDirty(strictCheck.settings, state.calcSettings);
-  }
-
-  function clearValidationUI() {
-    clearFieldError(allValidatedInputs, errEl);
-  }
+  };
+  const clearValidationUI = () => clearFieldError(allValidatedInputs, errEl);
 
   function dismissDirtyBanner(restoreFocus = false) {
     pendingNavTarget = null;
@@ -1790,8 +1741,7 @@ function openCalcSettingsModal(triggerEl) {
     const nextPreviewKey = `${serializeCalcSettingsKey(draft)}|${locKey}`;
     if (force || nextPreviewKey !== lastPreviewKey) {
       lastPreviewKey = nextPreviewKey;
-      const baseTimes = getBaseTimes(new Date(), draft);
-      const pt = baseTimes && baseTimes.pt ? baseTimes.pt : null;
+      const pt = getBaseTimes(new Date(), draft)?.pt || null;
       if (previewGrid) {
         const isResolving = !pt && state.locationStatus === "resolving";
         const isPlaceholder = !pt && !isResolving;
@@ -1820,11 +1770,8 @@ function openCalcSettingsModal(triggerEl) {
 
   function populateForm(settings) {
     const s = normalizeCalcSettings(settings);
-    if (methodEl) methodEl.value = s.method;
-    angleInputs.forEach(({ key, el }) => { if (el) el.value = String(s.customAngles[key]); });
-    if (highLatEl) highLatEl.value = s.highLatitudeRule;
-    if (madhabEl) madhabEl.value = s.madhab;
-    offsetInputs.forEach(({ key, el }) => { if (el) el.value = String(s.adjustments[key] || 0); });
+    selectInputs.forEach(({ key, el: selectEl }) => { if (selectEl) selectEl.value = s[key]; });
+    numericGroups.forEach(grp => grp.items.forEach(item => { if (item.el) item.el.value = grp.formatValue(s, item); }));
     clearValidationUI();
     dismissDirtyBanner(false);
     lastPreviewKey = null;
@@ -1847,27 +1794,26 @@ function openCalcSettingsModal(triggerEl) {
     syncLocation
   };
 
-  if (dirtySaveBtn) {
-    dirtySaveBtn.onclick = () => {
-      const target = pendingNavTarget || "close";
-      if (validateAndSaveDraft()) completePendingNavigation(target, { preserveToast: true });
-    };
+  for (const [sel, handler] of [
+    ["#calcDirtySaveBtn", () => { if (validateAndSaveDraft()) completePendingNavigation(pendingNavTarget || "close", { preserveToast: true }); }],
+    ["#calcDirtyDiscardBtn", () => { const target = pendingNavTarget || "close"; clearCalcSettingsDraft(); populateForm(state.calcSettings); completePendingNavigation(target); }],
+    ["#calcDirtyKeepBtn", () => dismissDirtyBanner(true)],
+    ["#calcResetBtn", () => {
+      const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
+      const defaults = cloneDefaultCalcSettings();
+      state.calcSettingsDraft = null;
+      applyCalcSettingsUpdate(defaults, { message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)", undoSnapshot: previousCalcSettings });
+      populateForm(defaults);
+    }],
+    ["#calcCancelBtn", btn => closeModal({ triggerEl: btn })],
+    ["#calcSwitchToLocBtn", btn => requestHubLocationSwitch(btn)]
+  ]) {
+    const btn = $(sel);
+    if (btn) btn.onclick = () => handler(btn);
   }
-  if (dirtyDiscardBtn) {
-    dirtyDiscardBtn.onclick = () => {
-      const target = pendingNavTarget || "close";
-      clearCalcSettingsDraft();
-      populateForm(state.calcSettings);
-      completePendingNavigation(target);
-    };
-  }
-  if (dirtyKeepBtn) dirtyKeepBtn.onclick = () => dismissDirtyBanner(true);
 
   if (formEl) {
-    const onCalcFieldChange = () => {
-      clearValidationUI();
-      renderPreview();
-    };
+    const onCalcFieldChange = () => { clearValidationUI(); renderPreview(); };
     formEl.addEventListener("input", onCalcFieldChange);
     formEl.addEventListener("change", onCalcFieldChange);
     formEl.addEventListener("click", e => {
@@ -1883,21 +1829,6 @@ function openCalcSettingsModal(triggerEl) {
       if (validateAndSaveDraft()) closeModal({ force: true });
     };
   }
-
-  if (resetBtn) {
-    resetBtn.onclick = () => {
-      const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
-      const defaults = cloneDefaultCalcSettings();
-      state.calcSettingsDraft = null;
-      applyCalcSettingsUpdate(defaults, {
-        message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)",
-        undoSnapshot: previousCalcSettings
-      });
-      populateForm(defaults);
-    };
-  }
-  if (cancelBtn) cancelBtn.onclick = () => closeModal({ triggerEl: cancelBtn });
-  if (switchToLocBtn) switchToLocBtn.onclick = () => requestHubLocationSwitch(switchToLocBtn);
 
   renderPreview();
   showModal(triggerEl);

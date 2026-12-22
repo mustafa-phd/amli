@@ -174,13 +174,17 @@ const QADA_PACE_DAY_FORMS = Object.freeze({ one: "يوم قضاء واحد", two
 const QADA_PRAYER_FORMS = Object.freeze({ one: "صلاة واحدة", two: "صلاتان", few: "صلوات", many: "صلاة", other: "صلاة" });
 const QADA_FASTING_DAY_FORMS = Object.freeze({ one: "يوم صيام واحد", two: "يومي صيام", few: "أيام صيام", many: "يوم صيام", other: "يوم صيام" });
 const QADA_PACE_ERROR = "وتيرة السداد اليومية يجب أن تكون بين 1 و 5 أيام.";
-const QADA_CALC_DURATION_SELS = Object.freeze([
-  "#qadaCalcHijriYears",
-  "#qadaCalcRamadan",
-  "#qadaCalcDays",
-  "#qadaCalcMonths",
-  "#qadaCalcYears"
+const QADA_CALC_FIELDS = Object.freeze([
+  Object.freeze({ key: "hijriYears", sel: "#qadaCalcHijriYears", max: 100, isDuration: true, hijri: true, activeInPrayer: true, activeInFasting: false }),
+  Object.freeze({ key: "ramadanCount", sel: "#qadaCalcRamadan", max: 100, isDuration: true, hijri: true, activeInPrayer: false, activeInFasting: true }),
+  Object.freeze({ key: "years", sel: "#qadaCalcYears", max: 100, isDuration: true, hijri: false, activeInPrayer: true, activeInFasting: false }),
+  Object.freeze({ key: "months", sel: "#qadaCalcMonths", max: 1200, isDuration: true, hijri: false, activeInPrayer: true, activeInFasting: false }),
+  Object.freeze({ key: "days", sel: "#qadaCalcDays", max: 36500, isDuration: true, hijri: false, activeInPrayer: true, activeInFasting: true }),
+  Object.freeze({ key: "fastingDays", sel: null, max: 100000, isDuration: false }),
+  Object.freeze({ key: "ayatCount", sel: null, max: 100000, isDuration: false })
 ]);
+const QADA_CALC_DURATION_FIELDS = Object.freeze(QADA_CALC_FIELDS.filter(f => f.isDuration));
+const QADA_CALC_LIMITS = Object.freeze(Object.fromEntries(QADA_CALC_FIELDS.map(f => [f.key, f.max])));
 
 function toastAndAnnounce(msg) {
   toast(msg);
@@ -266,27 +270,17 @@ function applyQadaAmounts(ledger, { prayerDays = 0, fastingDays = 0, ayatCount =
   const safePrayer = clampQadaInt(prayerDays);
   const safeFasting = clampQadaInt(fastingDays);
   const safeAyat = clampQadaInt(ayatCount);
+  const setField = (id, v) => { ledger.counts[id] = v; ledger.baselines[id] = v; };
   if (mode === "set") {
-    for (const id of OBLIGATORY_PRAYER_IDS) {
-      ledger.counts[id] = safePrayer;
-      ledger.baselines[id] = safePrayer;
-    }
-    ledger.counts.fasting = safeFasting;
-    ledger.baselines.fasting = safeFasting;
+    OBLIGATORY_PRAYER_IDS.forEach(pid => setField(pid, safePrayer));
+    setField("fasting", safeFasting);
     ledger.counts.ayat = safeAyat;
     ledger.baselines.ayat = safeAyat;
     return;
   }
-  if (safePrayer > 0) {
-    for (const id of OBLIGATORY_PRAYER_IDS) {
-      setQadaCountAndRaiseBaseline(ledger, id, clampQadaInt((ledger.counts[id] || 0) + safePrayer));
-    }
-  }
-  if (safeFasting > 0) {
-    setQadaCountAndRaiseBaseline(ledger, "fasting", clampQadaInt((ledger.counts.fasting || 0) + safeFasting));
-  }
-  if (safeAyat > 0) {
-    setQadaCountAndRaiseBaseline(ledger, "ayat", clampQadaInt((ledger.counts.ayat || 0) + safeAyat));
+  for (const [ids, amount] of [[OBLIGATORY_PRAYER_IDS, safePrayer], [["fasting"], safeFasting], [["ayat"], safeAyat]]) {
+    if (amount <= 0) continue;
+    for (const id of ids) setQadaCountAndRaiseBaseline(ledger, id, clampQadaInt((ledger.counts[id] || 0) + amount));
   }
 }
 
@@ -358,26 +352,13 @@ function logQadaDay(now = new Date()) {
   return true;
 }
 
-const QADA_CALC_LIMITS = Object.freeze({
-  hijriYears: 100,
-  ramadanCount: 100,
-  years: 100,
-  months: 1200,
-  days: 36500,
-  fastingDays: 100000,
-  ayatCount: 100000
-});
-
 function parseQadaCalcField(rawVal, max) {
   if (rawVal === "" || rawVal === null || rawVal === undefined) return { ok: true, value: 0 };
   if (typeof rawVal === "boolean") return { ok: false, value: 0 };
   const str = typeof rawVal === "string" ? rawVal.trim() : String(rawVal);
   if (!str) return { ok: true, value: 0 };
   const num = Number(str);
-  if (!Number.isInteger(num) || num < 0 || num > max) {
-    return { ok: false, value: 0 };
-  }
-  return { ok: true, value: num };
+  return Number.isInteger(num) && num >= 0 && num <= max ? { ok: true, value: num } : { ok: false, value: 0 };
 }
 
 function buildQadaCalcResult(fields, overrides = {}) {
@@ -400,28 +381,31 @@ function buildQadaCalcResult(fields, overrides = {}) {
 }
 
 function parseQadaDurationFields(src, { includeHijri = true, isFasting = false } = {}) {
-  const hyRes = includeHijri ? parseQadaCalcField(src.hijriYears, QADA_CALC_LIMITS.hijriYears) : { ok: true, value: 0 };
-  const ramRes = includeHijri ? parseQadaCalcField(src.ramadanCount, QADA_CALC_LIMITS.ramadanCount) : { ok: true, value: 0 };
-  const yRes = parseQadaCalcField(src.years, QADA_CALC_LIMITS.years);
-  const mRes = parseQadaCalcField(src.months, QADA_CALC_LIMITS.months);
-  const dRes = parseQadaCalcField(src.days, QADA_CALC_LIMITS.days);
-  const fields = {
-    hijriYears: hyRes.value,
-    ramadanCount: ramRes.value,
-    years: yRes.value,
-    months: mRes.value,
-    days: dRes.value
-  };
-  const ok = hyRes.ok && ramRes.ok && yRes.ok && mRes.ok && dRes.ok;
+  const fields = {};
+  let ok = true;
+  for (const f of QADA_CALC_DURATION_FIELDS) {
+    const res = (!f.hijri || includeHijri) ? parseQadaCalcField(src[f.key], f.max) : { ok: true, value: 0 };
+    fields[f.key] = res.value;
+    if (!res.ok) ok = false;
+  }
   const durationDays = ok
-    ? computeQadaDurationDays(yRes.value, mRes.value, dRes.value) +
-      (includeHijri ? computeQadaHijriDurationDays(hyRes.value, ramRes.value, { isFasting }) : 0)
+    ? computeQadaDurationDays(fields.years, fields.months, fields.days) +
+      (includeHijri ? computeQadaHijriDurationDays(fields.hijriYears, fields.ramadanCount, { isFasting }) : 0)
     : 0;
   return { ok, fields, durationDays };
 }
 
 function formatLtrRange(min, max) {
   return isolateLtr(`${min}\u2060–\u2060${max}`);
+}
+
+function buildQadaCalcRangeError(kind) {
+  const yearsRange = formatLtrRange(0, QADA_CALC_LIMITS.years);
+  const tail = `، الأشهر ${formatLtrRange(0, QADA_CALC_LIMITS.months)}، الأيام ${formatLtrRange(0, QADA_CALC_LIMITS.days)}`;
+  const head = kind === "full"
+    ? `سنوات الفريضة ورمضان والسنوات ${yearsRange}${tail}، الصيام والآيات ${formatLtrRange(0, QADA_CALC_LIMITS.fastingDays)}`
+    : `${kind === "fasting" ? "رمضان وسنوات الفريضة والسنوات" : "السنوات"} ${yearsRange}${tail}`;
+  return `يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (${head}).`;
 }
 
 function computeQadaDurationCalculation(input = {}) {
@@ -434,7 +418,7 @@ function computeQadaDurationCalculation(input = {}) {
 
   if (!dur.ok || !fRes.ok || !aRes.ok) {
     return buildQadaCalcResult(parsedFields, {
-      error: `يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (سنوات الفريضة ورمضان والسنوات ${formatLtrRange(0, 100)}، الأشهر ${formatLtrRange(0, 1200)}، الأيام ${formatLtrRange(0, 36500)}، الصيام والآيات ${formatLtrRange(0, 100000)}).`,
+      error: buildQadaCalcRangeError("full"),
       fastingDays: fRes.value,
       ayatCount: aRes.value
     });
@@ -450,11 +434,8 @@ function computeQadaDurationCalculation(input = {}) {
   }
   const computedFields = { ...parsedFields, prayerDays, fastingDays, ayatCount };
   if (prayerDays > QADA_MAX_COUNT || fastingDays > QADA_MAX_COUNT || ayatCount > QADA_MAX_COUNT) {
-    return buildQadaCalcResult(computedFields, {
-      error: "القيمة المدخلة تتجاوز الحد المسموح به."
-    });
+    return buildQadaCalcResult(computedFields, { error: "القيمة المدخلة تتجاوز الحد المسموح به." });
   }
-
   return buildQadaCalcResult(computedFields, { ok: true });
 }
 
@@ -650,26 +631,21 @@ function openQadaModal() {
   }
 }
 
-const qadaAccrualConfirmBtn = $("#qadaAccrualConfirmBtn");
-if (qadaAccrualConfirmBtn) {
-  qadaAccrualConfirmBtn.onclick = () => {
-    const res = reconcilePendingQadaAccrual("confirm", state.worshipHistory, new Date());
-    hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaLogDayBtn"));
-    renderTrackerQada();
-    const msg = res.applied > 0
-      ? `تمت إضافة ${formatArCount(res.applied, { one: "صلاة فائتة واحدة", two: "صلاتين فائتتين", few: "صلوات فائتة", many: "صلاة فائتة", other: "صلاة فائتة" })} إلى سجل القضاء`
-      : "تمت تسوية الأيام السابقة";
-    toastAndAnnounce(msg);
-  };
-}
-const qadaAccrualDismissBtn = $("#qadaAccrualDismissBtn");
-if (qadaAccrualDismissBtn) {
-  qadaAccrualDismissBtn.onclick = () => {
-    reconcilePendingQadaAccrual("dismiss", state.worshipHistory, new Date());
-    hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaLogDayBtn"));
-    renderTrackerQada();
-    toastAndAnnounce("تم تجاهل الفوائت السابقة وتسوية التاريخ");
-  };
+for (const [sel, action, getMsg] of [
+  ["#qadaAccrualConfirmBtn", "confirm", res => (res.applied > 0
+    ? `تمت إضافة ${formatArCount(res.applied, { one: "صلاة فائتة واحدة", two: "صلاتين فائتتين", few: "صلوات فائتة", many: "صلاة فائتة", other: "صلاة فائتة" })} إلى سجل القضاء`
+    : "تمت تسوية الأيام السابقة")],
+  ["#qadaAccrualDismissBtn", "dismiss", () => "تم تجاهل الفوائت السابقة وتسوية التاريخ"]
+]) {
+  const btn = $(sel);
+  if (btn) {
+    btn.onclick = () => {
+      const res = reconcilePendingQadaAccrual(action, state.worshipHistory, new Date());
+      hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaLogDayBtn"));
+      renderTrackerQada();
+      toastAndAnnounce(getMsg(res));
+    };
+  }
 }
 /* End Qada Prayer & Fasting Ledger */
 
@@ -973,30 +949,24 @@ function renderTrackerFastingBox(dateCtx, now) {
     toastAndAnnounce(nextStatus === targetStatus ? enabledMsg : clearedMsg);
   };
 
+  for (const node of [box, row]) {
+    if (!node) continue;
+    toggleClassIfChanged(node, "is-obligatory", isObligatory);
+    toggleClassIfChanged(node, "is-fasted", !dayExcused && isFasted);
+    toggleClassIfChanged(node, "is-excused", !isProhibited && dayExcused);
+  }
   if (box) {
-    toggleClassIfChanged(box, "is-obligatory", isObligatory);
-    toggleClassIfChanged(box, "is-fasted", !dayExcused && isFasted);
-    toggleClassIfChanged(box, "is-excused", !isProhibited && dayExcused);
     setAttrIfChanged(box, "aria-pressed", String(!dayExcused && isFasted));
-    if (isProhibited) {
-      setAttrIfChanged(box, "aria-disabled", "true");
-      setAttrIfChanged(box, "aria-label", `${fastedCount} صيام، يوم عيد يحرم صيامه شرعاً`);
-      box.onclick = null;
-    } else {
-      setAttrIfChanged(box, "aria-disabled", null);
-      setAttrIfChanged(box, "aria-label", dayExcused
+    setAttrIfChanged(box, "aria-disabled", isProhibited ? "true" : null);
+    setAttrIfChanged(box, "aria-label", isProhibited
+      ? `${fastedCount} صيام، يوم عيد يحرم صيامه شرعاً`
+      : dayExcused
         ? `${fastedCount} صيام، يوم عذر شرعي`
         : (isFasted ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء` : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`));
-      box.onclick = () => {
-        if (dayExcused) { toastAndAnnounce("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر"); return; }
-        handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
-      };
-    }
-  }
-  if (row) {
-    toggleClassIfChanged(row, "is-obligatory", isObligatory);
-    toggleClassIfChanged(row, "is-fasted", !dayExcused && isFasted);
-    toggleClassIfChanged(row, "is-excused", !isProhibited && dayExcused);
+    box.onclick = isProhibited ? null : () => {
+      if (dayExcused) { toastAndAnnounce("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر"); return; }
+      handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
+    };
   }
   setTextIfChanged(titleEl, isObligatory
     ? (isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)")
@@ -1597,15 +1567,8 @@ function computeQadaProjection(ledgerInput, now = new Date()) {
   const ledger = normalizeQadaLedger(ledgerInput || ensureQadaLedger());
   const refNow = resolveDate(now);
   const tz = getActiveTimeZone();
-  let maxObligatoryRemaining = 0;
-  for (const id of OBLIGATORY_PRAYER_IDS) {
-    if (ledger.counts[id] > maxObligatoryRemaining) {
-      maxObligatoryRemaining = ledger.counts[id];
-    }
-  }
-  let totalRemaining = 0;
-  let totalBaseline = 0;
-  let totalCleared = 0;
+  const maxObligatoryRemaining = Math.max(0, ...OBLIGATORY_PRAYER_IDS.map(id => ledger.counts[id] || 0));
+  let totalRemaining = 0, totalBaseline = 0, totalCleared = 0;
   for (const cat of QADA_CATEGORY_IDS) {
     const rem = ledger.counts[cat] || 0;
     const base = ledger.baselines[cat] || 0;
@@ -1613,58 +1576,27 @@ function computeQadaProjection(ledgerInput, now = new Date()) {
     totalBaseline += base;
     if (base > 0) totalCleared += Math.max(0, base - rem);
   }
-  const overallPercent = totalBaseline > 0
-    ? Math.max(0, Math.min(100, Math.round((totalCleared / totalBaseline) * 100)))
-    : 0;
+  const overallPercent = totalBaseline > 0 ? Math.max(0, Math.min(100, Math.round((totalCleared / totalBaseline) * 100))) : 0;
   const fastingRemaining = ledger.counts.fasting || 0;
   const ayatRemaining = ledger.counts.ayat || 0;
   const pace = ledger.dailyPace;
-  let projectionMode = "empty";
-  let daysNeeded = 0;
-  if (maxObligatoryRemaining > 0) {
-    projectionMode = "prayer";
-    daysNeeded = Math.ceil(maxObligatoryRemaining / pace);
-  } else if (fastingRemaining > 0) {
-    projectionMode = "fasting";
-    daysNeeded = fastingRemaining;
-  } else if (ayatRemaining > 0) {
-    projectionMode = "ayat";
-  } else if (totalBaseline > 0 && totalRemaining === 0) {
-    projectionMode = "complete";
-  }
-  const projectedCivil = daysNeeded > 0
-    ? TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, tz), daysNeeded)
-    : null;
-  const projectedDate = projectedCivil
-    ? TzDate.civilDateToZonedNoon(projectedCivil, tz)
-    : null;
-  let projectedDateLabel = "—";
-  if (projectedCivil) {
-    projectedDateLabel = formatGregorianDateAr(projectedCivil) || "—";
-  } else if (projectionMode === "ayat") {
-    projectedDateLabel = formatArCount(ayatRemaining, {
-      one: "صلاة آيات واحدة متبقية",
-      two: "صلاتا آيات متبقيتان",
-      few: "صلوات آيات متبقية",
-      many: "صلاة آيات متبقية",
-      other: "صلاة آيات متبقية"
-    });
-  } else if (projectionMode === "complete") {
-    projectedDateLabel = "مكتمل";
-  }
+  const projectionMode = maxObligatoryRemaining > 0 ? "prayer"
+    : fastingRemaining > 0 ? "fasting"
+      : ayatRemaining > 0 ? "ayat"
+        : (totalBaseline > 0 && totalRemaining === 0 ? "complete" : "empty");
+  const daysNeeded = projectionMode === "prayer" ? Math.ceil(maxObligatoryRemaining / pace)
+    : (projectionMode === "fasting" ? fastingRemaining : 0);
+  const projectedCivil = daysNeeded > 0 ? TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, tz), daysNeeded) : null;
+  const projectedDate = projectedCivil ? TzDate.civilDateToZonedNoon(projectedCivil, tz) : null;
+  const projectedDateLabel = projectedCivil
+    ? (formatGregorianDateAr(projectedCivil) || "—")
+    : projectionMode === "ayat"
+      ? formatArCount(ayatRemaining, { one: "صلاة آيات واحدة متبقية", two: "صلاتا آيات متبقيتان", few: "صلوات آيات متبقية", many: "صلاة آيات متبقية", other: "صلاة آيات متبقية" })
+      : (projectionMode === "complete" ? "مكتمل" : "—");
   return {
-    maxObligatoryRemaining,
-    fastingRemaining,
-    ayatRemaining,
-    totalRemaining,
-    totalBaseline,
-    totalCleared,
-    overallPercent,
-    dailyPace: pace,
-    daysNeeded,
-    projectionMode,
-    projectedDate,
-    projectedDateLabel
+    maxObligatoryRemaining, fastingRemaining, ayatRemaining,
+    totalRemaining, totalBaseline, totalCleared, overallPercent,
+    dailyPace: pace, daysNeeded, projectionMode, projectedDate, projectedDateLabel
   };
 }
 
@@ -1725,82 +1657,43 @@ function exceedsQadaImportLimit(rawInput) {
 }
 
 function validateQadaLedgerImport(rawInput) {
+  const fail = error => ({ ok: false, error });
   let parsed = rawInput;
   if (typeof rawInput === "string") {
-    if (exceedsQadaImportLimit(rawInput)) {
-      return { ok: false, error: QADA_IMPORT_SIZE_LIMIT_ERROR };
-    }
-    try {
-      parsed = JSON.parse(rawInput);
-    } catch {
-      return { ok: false, error: "تعذر قراءة ملف النسخة الاحتياطية؛ تأكد من سلامة تنسيق الملف وأعد المحاولة." };
-    }
+    if (exceedsQadaImportLimit(rawInput)) return fail(QADA_IMPORT_SIZE_LIMIT_ERROR);
+    try { parsed = JSON.parse(rawInput); }
+    catch { return fail("تعذر قراءة ملف النسخة الاحتياطية؛ تأكد من سلامة تنسيق الملف وأعد المحاولة."); }
   }
-  if (!isPlainRecord(parsed)) {
-    return { ok: false, error: "بنية ملف النسخة الاحتياطية غير صالحة؛ يرجى اختيار ملف نسخة احتياطية صادر من التطبيق." };
+  if (!isPlainRecord(parsed)) return fail("بنية ملف النسخة الاحتياطية غير صالحة؛ يرجى اختيار ملف نسخة احتياطية صادر من التطبيق.");
+  if (Object.keys(parsed).some(k => !QADA_ALLOWED_BACKUP_KEYS.has(k))) {
+    return fail("يحتوي ملف النسخة الاحتياطية على بيانات غير مدعومة؛ يرجى التأكد من أن الملف صادر من سجل القضاء في التطبيق.");
   }
-  for (const key of Object.keys(parsed)) {
-    if (!QADA_ALLOWED_BACKUP_KEYS.has(key)) {
-      return { ok: false, error: "يحتوي ملف النسخة الاحتياطية على بيانات غير مدعومة؛ يرجى التأكد من أن الملف صادر من سجل القضاء في التطبيق." };
-    }
-  }
-  if (parsed.version !== undefined && parsed.version !== 1) {
-    return { ok: false, error: "إصدار ملف النسخة الاحتياطية غير مدعوم." };
-  }
-  if (parsed.exportedAt !== undefined && typeof parsed.exportedAt !== "string") {
-    return { ok: false, error: "تاريخ التصدير في ملف النسخة الاحتياطية غير صالح." };
-  }
+  if (parsed.version !== undefined && parsed.version !== 1) return fail("إصدار ملف النسخة الاحتياطية غير مدعوم.");
+  if (parsed.exportedAt !== undefined && typeof parsed.exportedAt !== "string") return fail("تاريخ التصدير في ملف النسخة الاحتياطية غير صالح.");
 
   const countsCheck = validateQadaCategoryMapStrict(parsed.counts, "الأعداد المتبقية");
   if (!countsCheck.ok) return countsCheck;
-
   const baselinesCheck = validateQadaCategoryMapStrict(parsed.baselines, "الأعداد الأساسية");
   if (!baselinesCheck.ok) return baselinesCheck;
-
-  if (!isValidQadaPace(parsed.dailyPace)) {
-    return { ok: false, error: "قيمة وتيرة السداد اليومية يجب أن تكون عدداً صحيحاً بين 1 و 5." };
-  }
+  if (!isValidQadaPace(parsed.dailyPace)) return fail("قيمة وتيرة السداد اليومية يجب أن تكون عدداً صحيحاً بين 1 و 5.");
 
   let recentLog = [];
   if (parsed.recentLog !== undefined) {
-    if (!Array.isArray(parsed.recentLog)) {
-      return { ok: false, error: "بيانات السجل الأخير في ملف النسخة الاحتياطية غير صالحة؛ يجب أن تكون قائمة صحيحة." };
-    }
-    for (const item of parsed.recentLog) {
-      if (!isPlainRecord(item)) {
-        return { ok: false, error: "يحتوي السجل الأخير في ملف النسخة الاحتياطية على عناصر غير صالحة." };
-      }
-    }
+    if (!Array.isArray(parsed.recentLog)) return fail("بيانات السجل الأخير في ملف النسخة الاحتياطية غير صالحة؛ يجب أن تكون قائمة صحيحة.");
+    if (parsed.recentLog.some(item => !isPlainRecord(item))) return fail("يحتوي السجل الأخير في ملف النسخة الاحتياطية على عناصر غير صالحة.");
     recentLog = parsed.recentLog.map(sanitizeQadaLogEntry).filter(Boolean).slice(-QADA_RECENT_LOG_MAX);
   }
-
-  let autoAccrualEnabled = false;
-  if (parsed.autoAccrualEnabled !== undefined) {
-    if (typeof parsed.autoAccrualEnabled !== "boolean") {
-      return { ok: false, error: "إعداد الترحيل التلقائي للفوائت في ملف النسخة الاحتياطية غير صالح." };
-    }
-    autoAccrualEnabled = parsed.autoAccrualEnabled;
+  if (parsed.autoAccrualEnabled !== undefined && typeof parsed.autoAccrualEnabled !== "boolean") {
+    return fail("إعداد الترحيل التلقائي للفوائت في ملف النسخة الاحتياطية غير صالح.");
   }
-
-  let lastReconciledDate = "";
-  if (parsed.lastReconciledDate !== undefined) {
-    if (typeof parsed.lastReconciledDate !== "string" || (parsed.lastReconciledDate !== "" && !isQadaValidHijriKey(parsed.lastReconciledDate))) {
-      return { ok: false, error: "آخر تاريخ تسوية للفوائت في ملف النسخة الاحتياطية غير صالح." };
-    }
-    lastReconciledDate = parsed.lastReconciledDate;
+  if (parsed.lastReconciledDate !== undefined && (typeof parsed.lastReconciledDate !== "string" || (parsed.lastReconciledDate !== "" && !isQadaValidHijriKey(parsed.lastReconciledDate)))) {
+    return fail("آخر تاريخ تسوية للفوائت في ملف النسخة الاحتياطية غير صالح.");
   }
-
-  let reconciledDates = [];
   if (parsed.reconciledDates !== undefined) {
-    if (!Array.isArray(parsed.reconciledDates)) {
-      return { ok: false, error: "قائمة التواريخ المسوّاة في ملف النسخة الاحتياطية غير صالحة." };
+    if (!Array.isArray(parsed.reconciledDates)) return fail("قائمة التواريخ المسوّاة في ملف النسخة الاحتياطية غير صالحة.");
+    if (parsed.reconciledDates.some(key => typeof key !== "string" || !isQadaValidHijriKey(key))) {
+      return fail("تحتوي قائمة التواريخ المسوّاة في ملف النسخة الاحتياطية على تاريخ غير صالح.");
     }
-    for (const key of parsed.reconciledDates) {
-      if (typeof key !== "string" || !isQadaValidHijriKey(key)) {
-        return { ok: false, error: "تحتوي قائمة التواريخ المسوّاة في ملف النسخة الاحتياطية على تاريخ غير صالح." };
-      }
-    }
-    reconciledDates = parsed.reconciledDates;
   }
 
   return {
@@ -1810,9 +1703,9 @@ function validateQadaLedgerImport(rawInput) {
       baselines: baselinesCheck.map,
       dailyPace: parsed.dailyPace,
       recentLog,
-      autoAccrualEnabled,
-      lastReconciledDate,
-      reconciledDates
+      autoAccrualEnabled: parsed.autoAccrualEnabled ?? false,
+      lastReconciledDate: parsed.lastReconciledDate ?? "",
+      reconciledDates: parsed.reconciledDates ?? []
     })
   };
 }
@@ -1835,22 +1728,27 @@ function importQadaLedgerJson(rawInput, now = new Date()) {
 let qadaActiveTab = "manual";
 let qadaCustomType = "prayer";
 
+function applyQadaDomState(card, bindings) {
+  for (const [sel, prop, val, fallbackCls] of bindings) {
+    const node = $(sel) || (fallbackCls ? card?.querySelector?.(fallbackCls) : null);
+    if (node) node[prop] = val;
+  }
+}
+
 function syncQadaTabsUI() {
   const isManual = qadaActiveTab !== "custom";
-  const tabManual = $("#qadaTabManual");
-  const tabCustom = $("#qadaTabCustom");
-  const panelManual = $("#qadaPanelManual");
-  const panelCustom = $("#qadaPanelCustom");
-  if (tabManual) {
-    tabManual.setAttribute("aria-selected", String(isManual));
-    tabManual.tabIndex = isManual ? 0 : -1;
+  for (const [tabSel, panelSel, active] of [
+    ["#qadaTabManual", "#qadaPanelManual", isManual],
+    ["#qadaTabCustom", "#qadaPanelCustom", !isManual]
+  ]) {
+    const tab = $(tabSel);
+    if (tab) {
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
+    }
+    const panel = $(panelSel);
+    if (panel) panel.hidden = !active;
   }
-  if (tabCustom) {
-    tabCustom.setAttribute("aria-selected", String(!isManual));
-    tabCustom.tabIndex = !isManual ? 0 : -1;
-  }
-  if (panelManual) panelManual.hidden = !isManual;
-  if (panelCustom) panelCustom.hidden = isManual;
 }
 
 function switchQadaTab(tab, { focusTab = false, now = new Date() } = {}) {
@@ -1858,7 +1756,7 @@ function switchQadaTab(tab, { focusTab = false, now = new Date() } = {}) {
   syncQadaTabsUI();
   renderQadaProjectionBox(now);
   if (focusTab) {
-    const target = qadaActiveTab === "custom" ? $("#qadaTabCustom") : $("#qadaTabManual");
+    const target = $(qadaActiveTab === "custom" ? "#qadaTabCustom" : "#qadaTabManual");
     if (target && typeof target.focus === "function") target.focus();
   }
   return qadaActiveTab;
@@ -1873,45 +1771,30 @@ function syncQadaCustomTypeUI() {
       btn.setAttribute("aria-pressed", String(t === qadaCustomType));
     });
   }
-  const paceWrap = $("#qadaPaceWrap");
-  if (paceWrap) {
-    paceWrap.hidden = isFasting;
-  }
-  const hijriWrap = $("#qadaHijriWrap");
-  if (hijriWrap) {
-    hijriWrap.hidden = !isFasting;
-  }
-  const hijriHint = $("#qadaHijriHint");
-  if (hijriHint) {
-    hijriHint.textContent = "رمضان 30 يوم، وسنة تحسب رمضان + ايام فريضة";
-  }
-  const submitLabel = $("#qadaCalcSubmitLabel");
-  if (submitLabel) {
-    submitLabel.textContent = "إضافة إلى السجل";
-  }
+  applyQadaDomState(null, [
+    ["#qadaPaceWrap", "hidden", isFasting],
+    ["#qadaHijriWrap", "hidden", !isFasting],
+    ["#qadaHijriHint", "textContent", "رمضان 30 يوم، وسنة تحسب رمضان + ايام فريضة"],
+    ["#qadaCalcSubmitLabel", "textContent", "إضافة إلى السجل"]
+  ]);
 }
 
 function readQadaCustomFormInputs() {
   const isFasting = qadaCustomType === "fasting";
-  return {
-    customType: isFasting ? "fasting" : "prayer",
-    hijriYears: isFasting ? ($("#qadaCalcHijriYears")?.value ?? "0") : "0",
-    ramadanCount: isFasting ? ($("#qadaCalcRamadan")?.value ?? "0") : "0",
-    years: $("#qadaCalcYears")?.value ?? "0",
-    months: $("#qadaCalcMonths")?.value ?? "0",
-    days: $("#qadaCalcDays")?.value ?? "0",
-    pace: $("#qadaPaceInput")?.value ?? ""
-  };
+  const out = { customType: isFasting ? "fasting" : "prayer", pace: $("#qadaPaceInput")?.value ?? "" };
+  for (const f of QADA_CALC_DURATION_FIELDS) {
+    out[f.key] = (!f.hijri || isFasting) ? ($(f.sel)?.value ?? "0") : "0";
+  }
+  return out;
 }
 
 function parseLiveQadaPace(rawPace, fallbackPace) {
   const str = typeof rawPace === "string" ? rawPace.trim() : String(rawPace ?? "").trim();
   if (!str) return { ok: true, value: fallbackPace, empty: true };
   const num = Number(str);
-  if (!isValidQadaPace(num)) {
-    return { ok: false, value: fallbackPace, empty: false };
-  }
-  return { ok: true, value: num, empty: false };
+  return isValidQadaPace(num)
+    ? { ok: true, value: num, empty: false }
+    : { ok: false, value: fallbackPace, empty: false };
 }
 
 function computeQadaCustomAddInput(raw = {}) {
@@ -1921,12 +1804,7 @@ function computeQadaCustomAddInput(raw = {}) {
   const parsedFields = dur.fields;
   const customBase = { allZero: false, customType, durationDays: 0 };
   if (!dur.ok) {
-    return buildQadaCalcResult(parsedFields, {
-      ...customBase,
-      error: isFasting
-        ? `يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (رمضان وسنوات الفريضة والسنوات ${formatLtrRange(0, 100)}، الأشهر ${formatLtrRange(0, 1200)}، الأيام ${formatLtrRange(0, 36500)}).`
-        : `يرجى إدخال أعداد صحيحة غير سالبة ضمن الحدود المسموحة (السنوات ${formatLtrRange(0, 100)}، الأشهر ${formatLtrRange(0, 1200)}، الأيام ${formatLtrRange(0, 36500)}).`
-    });
+    return buildQadaCalcResult(parsedFields, { ...customBase, error: buildQadaCalcRangeError(customType) });
   }
   const durationDays = dur.durationDays;
   if (durationDays === 0) {
@@ -1938,22 +1816,20 @@ function computeQadaCustomAddInput(raw = {}) {
         : "يرجى إدخال مدة واحدة على الأقل (أيام أو أشهر أو سنوات) للإضافة إلى السجل."
     });
   }
-  const prayerDays = isFasting ? 0 : durationDays;
-  const fastingDays = isFasting ? durationDays : 0;
-  const computedFields = { ...parsedFields, prayerDays, fastingDays };
+  const computedFields = { ...parsedFields, prayerDays: isFasting ? 0 : durationDays, fastingDays: isFasting ? durationDays : 0 };
   if (durationDays > QADA_MAX_COUNT) {
-    return buildQadaCalcResult(computedFields, {
-      ...customBase,
-      durationDays,
-      error: "القيمة المدخلة تتجاوز الحد المسموح به."
-    });
+    return buildQadaCalcResult(computedFields, { ...customBase, durationDays, error: "القيمة المدخلة تتجاوز الحد المسموح به." });
   }
-  return buildQadaCalcResult(computedFields, {
-    ...customBase,
-    ok: true,
-    durationDays
-  });
+  return buildQadaCalcResult(computedFields, { ...customBase, ok: true, durationDays });
 }
+
+const QADA_PROJECTION_SUBTEXT = {
+  prayer: p => `بعد ${formatArCount(p.daysNeeded, QADA_DAY_FORMS)} (وتيرة ${p.dailyPace}/يوم)`,
+  fasting: p => `قضاء الصيام بعد ${formatArCount(p.daysNeeded, QADA_DAY_FORMS)} (يوم صيام/يوم)`,
+  ayat: () => "تُقضى صلاة الآيات حسب استطاعتك دون حد يومي",
+  complete: () => "أتممت جميع الفوائت المسجلة",
+  empty: p => `وتيرة ${formatArCount(p.dailyPace, QADA_PACE_DAY_FORMS)}/يوم`
+};
 
 function renderQadaProjectionBox(now = new Date()) {
   const projDateEl = $("#qadaProjectedDateVal");
@@ -1967,49 +1843,29 @@ function renderQadaProjectionBox(now = new Date()) {
   const pace = livePaceRes.ok ? livePaceRes.value : (ledger.dailyPace || 1);
   const proj = computeQadaProjection({ ...ledger, dailyPace: pace }, refNow);
 
-  const formatShiftedFinishDate = (daysDelta) => (
+  const formatShiftedFinishDate = daysDelta => (
     formatGregorianDateAr(TzDate.shiftCivilDate(TzDate.getCivilDate(refNow, getActiveTimeZone()), daysDelta)) || "—"
   );
 
   if (qadaActiveTab === "custom") {
     const customCalc = computeQadaCustomAddInput(raw);
     if (customCalc.ok) {
-      if (customCalc.customType === "prayer") {
-        const projectedPrayerDays = Math.max(
-          ...OBLIGATORY_PRAYER_IDS.map(id => (ledger.counts[id] || 0) + customCalc.prayerDays)
-        );
-        const daysNeeded = Math.ceil(projectedPrayerDays / pace);
-        if (projDateEl) projDateEl.textContent = formatShiftedFinishDate(daysNeeded);
-        if (projSubEl) {
-          projSubEl.textContent = `بعد إضافة ${formatArCount(customCalc.totalPrayers, { one: "صلاة واحدة", two: "صلاتين", few: "صلوات", many: "صلاة", other: "صلاة" })}: الإتمام بعد ${formatArCount(daysNeeded, QADA_DAY_FORMS)} (وتيرة ${pace}/يوم)`;
-        }
-        return;
-      }
-      const nextFasting = (ledger.counts.fasting || 0) + customCalc.fastingDays;
-      if (projDateEl) projDateEl.textContent = formatShiftedFinishDate(nextFasting);
+      const isPrayer = customCalc.customType === "prayer";
+      const daysNeeded = isPrayer
+        ? Math.ceil(Math.max(...OBLIGATORY_PRAYER_IDS.map(id => (ledger.counts[id] || 0) + customCalc.prayerDays)) / pace)
+        : (ledger.counts.fasting || 0) + customCalc.fastingDays;
+      if (projDateEl) projDateEl.textContent = formatShiftedFinishDate(daysNeeded);
       if (projSubEl) {
-        projSubEl.textContent = `بعد إضافة ${formatArCount(customCalc.fastingDays, QADA_FASTING_DAY_FORMS)}: الإتمام بعد ${formatArCount(nextFasting, QADA_DAY_FORMS)} (يوم صيام/يوم)`;
+        projSubEl.textContent = isPrayer
+          ? `بعد إضافة ${formatArCount(customCalc.totalPrayers, { one: "صلاة واحدة", two: "صلاتين", few: "صلوات", many: "صلاة", other: "صلاة" })}: الإتمام بعد ${formatArCount(daysNeeded, QADA_DAY_FORMS)} (وتيرة ${pace}/يوم)`
+          : `بعد إضافة ${formatArCount(customCalc.fastingDays, QADA_FASTING_DAY_FORMS)}: الإتمام بعد ${formatArCount(daysNeeded, QADA_DAY_FORMS)} (يوم صيام/يوم)`;
       }
       return;
     }
   }
 
-  if (projDateEl) {
-    projDateEl.textContent = proj.projectedDateLabel;
-  }
-  if (projSubEl) {
-    if (proj.projectionMode === "prayer") {
-      projSubEl.textContent = `بعد ${formatArCount(proj.daysNeeded, QADA_DAY_FORMS)} (وتيرة ${proj.dailyPace}/يوم)`;
-    } else if (proj.projectionMode === "fasting") {
-      projSubEl.textContent = `قضاء الصيام بعد ${formatArCount(proj.daysNeeded, QADA_DAY_FORMS)} (يوم صيام/يوم)`;
-    } else if (proj.projectionMode === "ayat") {
-      projSubEl.textContent = "تُقضى صلاة الآيات حسب استطاعتك دون حد يومي";
-    } else if (proj.projectionMode === "complete") {
-      projSubEl.textContent = "أتممت جميع الفوائت المسجلة";
-    } else {
-      projSubEl.textContent = `وتيرة ${formatArCount(proj.dailyPace, QADA_PACE_DAY_FORMS)}/يوم`;
-    }
-  }
+  if (projDateEl) projDateEl.textContent = proj.projectedDateLabel;
+  if (projSubEl) projSubEl.textContent = (QADA_PROJECTION_SUBTEXT[proj.projectionMode] || QADA_PROJECTION_SUBTEXT.empty)(proj);
 }
 
 function getQadaFallbackFocusTarget(card) {
@@ -2045,14 +1901,15 @@ function setQadaLedgerInputError(input, cat) {
 }
 
 function getQadaCustomAllInputs() {
-  return [...QADA_CALC_DURATION_SELS, "#qadaPaceInput"].map(sel => $(sel)).filter(Boolean);
+  return [...QADA_CALC_DURATION_FIELDS.map(f => f.sel), "#qadaPaceInput"].map(sel => $(sel)).filter(Boolean);
 }
 
 function getQadaCustomActiveDurationInputs(customType = qadaCustomType) {
-  const sels = customType === "fasting"
-    ? ["#qadaCalcRamadan", "#qadaCalcDays"]
-    : ["#qadaCalcHijriYears", "#qadaCalcYears", "#qadaCalcMonths", "#qadaCalcDays"];
-  return sels.map(sel => $(sel)).filter(el => el && !el.hidden && !(typeof el.closest === "function" && el.closest("[hidden]")));
+  const flag = customType === "fasting" ? "activeInFasting" : "activeInPrayer";
+  return QADA_CALC_DURATION_FIELDS
+    .filter(f => f[flag])
+    .map(f => $(f.sel))
+    .filter(el => el && !el.hidden && !(typeof el.closest === "function" && el.closest("[hidden]")));
 }
 
 function clearQadaCalcError() {
@@ -2108,23 +1965,16 @@ function renderTrackerQada(now = new Date()) {
   const hasUndoLog = Array.isArray(ledger.recentLog) && ledger.recentLog.length > 0;
   preserveFocusAcrossRender(card, () => {
     card.classList.toggle("is-qada-zero-state", isZeroState);
-
-    const overviewRow = $("#qadaOverviewRow");
-    if (overviewRow) overviewRow.hidden = false;
-    const actionsRow = $("#qadaActionsRow") || card.querySelector?.(".qada-actions-row");
-    if (actionsRow) actionsRow.hidden = false;
-    const paceWrap = $("#qadaPaceWrap") || card.querySelector?.(".qada-pace-wrap");
-    if (paceWrap) paceWrap.hidden = qadaCustomType === "fasting";
-    const hijriWrap = $("#qadaHijriWrap") || card.querySelector?.(".qada-hijri-wrap");
-    if (hijriWrap) hijriWrap.hidden = qadaCustomType !== "fasting";
-    const backupRow = $("#qadaBackupRow") || card.querySelector?.(".qada-backup-row");
-    if (backupRow) backupRow.hidden = false;
-    const resetAskBtn = $("#trackerQadaResetAskBtn");
-    if (resetAskBtn) resetAskBtn.hidden = isEmptyLedger;
-    const logDayBtn = $("#qadaLogDayBtn");
-    if (logDayBtn) logDayBtn.disabled = proj.maxObligatoryRemaining <= 0;
-    const undoBtn = $("#qadaUndoBtn");
-    if (undoBtn) undoBtn.disabled = !hasUndoLog;
+    applyQadaDomState(card, [
+      ["#qadaOverviewRow", "hidden", false],
+      ["#qadaActionsRow", "hidden", false, ".qada-actions-row"],
+      ["#qadaPaceWrap", "hidden", qadaCustomType === "fasting", ".qada-pace-wrap"],
+      ["#qadaHijriWrap", "hidden", qadaCustomType !== "fasting", ".qada-hijri-wrap"],
+      ["#qadaBackupRow", "hidden", false, ".qada-backup-row"],
+      ["#trackerQadaResetAskBtn", "hidden", isEmptyLedger],
+      ["#qadaLogDayBtn", "disabled", proj.maxObligatoryRemaining <= 0],
+      ["#qadaUndoBtn", "disabled", !hasUndoLog]
+    ]);
     const paceInput = $("#qadaPaceInput");
     const activeEl = typeof document !== "undefined" ? document.activeElement : null;
     if (paceInput && paceInput !== activeEl) paceInput.value = String(ledger.dailyPace || 1);
@@ -2196,8 +2046,8 @@ function triggerQadaImportPicker() {
 }
 
 function resetQadaCalcInputs() {
-  for (const sel of QADA_CALC_DURATION_SELS) {
-    const el = $(sel);
+  for (const f of QADA_CALC_DURATION_FIELDS) {
+    const el = $(f.sel);
     if (el) el.value = "0";
   }
 }
@@ -2259,8 +2109,8 @@ function bindQadaTabAndFormHandlers() {
       announceStatus(qadaCustomType === "fasting" ? "تم اختيار إضافة أيام الصيام" : "تم اختيار إضافة الصلوات اليومية");
     });
   }
-  for (const inputId of QADA_CALC_DURATION_SELS) {
-    const inp = $(inputId);
+  for (const f of QADA_CALC_DURATION_FIELDS) {
+    const inp = $(f.sel);
     if (inp && typeof inp.addEventListener === "function" && markElementBound(inp)) {
       inp.addEventListener("input", () => {
         clearQadaCalcError();
@@ -2526,12 +2376,8 @@ function clearFajrRefreshTimer() {
   }
 }
 
-function toValidDate(now) {
-  return isValidDateObj(now) ? now : new Date();
-}
-
 function getNextFajrBoundary(now = new Date()) {
-  const ref = toValidDate(now);
+  const ref = resolveDate(now);
   const today = getSunsetBoundaries(
     ref,
     state.coords,
@@ -2548,7 +2394,7 @@ function getNextFajrBoundary(now = new Date()) {
 
 function refreshTrackerPrayerTimesIfStale(now = new Date()) {
   if (state.trackerSelectedDateKey !== null) return false;
-  const ref = toValidDate(now);
+  const ref = resolveDate(now);
   if (isTrackerPrayerTimesFresh(ref)) return false;
   renderTrackerChecklist(ref);
   return true;
@@ -2557,7 +2403,7 @@ function refreshTrackerPrayerTimesIfStale(now = new Date()) {
 function scheduleNextFajrRefresh(now = new Date()) {
   clearFajrRefreshTimer();
   if (typeof setTimeout !== "function") return null;
-  const ref = toValidDate(now);
+  const ref = resolveDate(now);
   const nextFajr = getNextFajrBoundary(ref);
   if (!nextFajr) return null;
   const delayMs = Math.max(1000, Math.min(nextFajr.getTime() - ref.getTime() + 1000, MAX_TIMEOUT_MS));

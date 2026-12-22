@@ -121,7 +121,7 @@ function getBaseTimes(now, settingsOverride, tzOverride) {
   });
 }
 
-const worshipCache = {
+const WORSHIP_CACHE_DEFAULTS = {
   baseKey: null,
   baseTimes: null,
   nextBaseTimes: null,
@@ -131,7 +131,6 @@ const worshipCache = {
   key: null,
   validFromMs: -Infinity,
   nextTransitionMs: Infinity,
-  revision: 0,
   stations: null,
   coreStations: null,
   standaloneTimedDeeds: null,
@@ -140,25 +139,13 @@ const worshipCache = {
   anytimeDeeds: null
 };
 
+const worshipCache = { ...WORSHIP_CACHE_DEFAULTS, revision: 0 };
+
 function invalidateWorshipCache() {
   invalidateSunsetBoundaryCache();
   state.stations = [];
   state.stationsDayKey = null;
-  worshipCache.baseKey = null;
-  worshipCache.baseTimes = null;
-  worshipCache.nextBaseTimes = null;
-  worshipCache.prevBaseTimes = null;
-  worshipCache.dailyBaseKey = null;
-  worshipCache.dailyBase = null;
-  worshipCache.key = null;
-  worshipCache.validFromMs = -Infinity;
-  worshipCache.nextTransitionMs = Infinity;
-  worshipCache.stations = null;
-  worshipCache.coreStations = null;
-  worshipCache.standaloneTimedDeeds = null;
-  worshipCache.alertSpecials = null;
-  worshipCache.groupedMafatih = null;
-  worshipCache.anytimeDeeds = null;
+  Object.assign(worshipCache, WORSHIP_CACHE_DEFAULTS);
 }
 
 function getCachedBaseTimes(now) {
@@ -369,32 +356,40 @@ function resolvePrayerTriggerWindow(ew, ctx) {
       }
       const s = addMins(base.start, startOff);
       const e = addMins(baseEnd, endOff);
-      candidates.push({ start: s, end: e >= s ? e : addMins(s, 30), trigger, startAnchor: trigger, endAnchor: effEndAnchor });
+      candidates.push({ start: s, end: clampWindowEnd(s, e), trigger, startAnchor: trigger, endAnchor: effEndAnchor });
     }
   }
   if (!candidates.length) return null;
   return selectBestCandidateWindow(candidates, now, ctx);
 }
 
-function buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch) {
+const clampWindowEnd = (start, end) => (end >= start ? end : addMins(start, 30));
+
+function buildDeedEntry(it, isWeekly, isOccasion, extra) {
   return {
     id: "m-" + it.id,
     name: it.title,
     kind: it.type,
     category: "deed",
     isCore: false,
-    parentStationId: "anytime_daily",
     isMonthly: Boolean(it && it.execution_window && it.execution_window.recurrence === "monthly"),
-    isWeekly: isWeeklyMatch,
-    isOccasion: isOccasionMatch,
+    isWeekly,
+    isOccasion,
+    rawItem: it,
+    ...extra
+  };
+}
+
+function buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch) {
+  return buildDeedEntry(it, isWeeklyMatch, isOccasionMatch, {
+    parentStationId: "anytime_daily",
     scheduleMode: "anytime",
     scheduleAnchor: null,
     heroEligible: false,
     untimed: true,
     time: null,
-    endTime: null,
-    rawItem: it
-  };
+    endTime: null
+  });
 }
 
 function selectBestCandidateWindow(candidates, now, ctx) {
@@ -447,15 +442,14 @@ function resolveSunsetToMaghribSpec(ctx, sOff, eOff) {
   }
   if (ctx.dayPt && TzDate.isValidDateObj(ctx.dayPt.sunset) && TzDate.isValidDateObj(ctx.dayPt.maghrib)) {
     const dayStart = addMins(ctx.dayPt.sunset, sOff);
-    const dayEnd = addMins(ctx.dayPt.maghrib, eOff);
-    const resolvedDayEnd = dayEnd >= dayStart ? dayEnd : addMins(dayStart, 30);
+    const resolvedDayEnd = clampWindowEnd(dayStart, addMins(ctx.dayPt.maghrib, eOff));
     if (typeof ctx.collectBoundary === "function") {
       ctx.collectBoundary(dayStart, 0);
       ctx.collectBoundary(resolvedDayEnd, 1);
     }
     return { start: dayStart, end: resolvedDayEnd };
   }
-  return { start: eveningStart, end: eveningEnd >= eveningStart ? eveningEnd : addMins(eveningStart, 30) };
+  return { start: eveningStart, end: clampWindowEnd(eveningStart, eveningEnd) };
 }
 
 function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
@@ -479,7 +473,7 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
       s = addMins(pt.maghrib, sOff);
       e = addMins(pt.fajr, eOff);
     }
-    return { start: s, end: e >= s ? e : addMins(s, 30) };
+    return { start: s, end: clampWindowEnd(s, e) };
   };
 
   if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
@@ -534,89 +528,42 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
   const endOff = intOrZero(ew.end_offset_mins);
   if (!isMatchedAsEve && ew.include_eve === true && ew.start_anchor === "sunset" && ew.end_anchor === "sunset") {
     const dayStart = addMins(pt.sunrise, startOff);
-    const dayEnd = addMins(pt.sunset, endOff);
-    return { start: dayStart, end: dayEnd >= dayStart ? dayEnd : addMins(dayStart, 30) };
+    return { start: dayStart, end: clampWindowEnd(dayStart, addMins(pt.sunset, endOff)) };
   }
   if ((ew.start_anchor === "sunset" || ew.start_anchor === "maghrib") && ew.end_anchor === "next_fajr" && isPreFajr) {
     const prevStart = addMins(ew.start_anchor === "sunset" ? eveStart : pt.maghrib, startOff);
-    const preFajrEnd = addMins(pt.fajr, endOff);
-    return { start: prevStart, end: preFajrEnd >= prevStart ? preFajrEnd : addMins(prevStart, 30) };
+    return { start: prevStart, end: clampWindowEnd(prevStart, addMins(pt.fajr, endOff)) };
   }
   if (ew.start_anchor === "sunset" && ew.end_anchor === "maghrib") {
     return resolveSunsetToMaghribSpec(ctx, startOff, endOff);
   }
   const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, isEveWindow), startOff);
-  const end = addMins(resolveAnchorTime(ew.end_anchor, ctx, true, isEveWindow), endOff);
-  return { start, end: end >= start ? end : addMins(start, 30) };
+  return { start, end: clampWindowEnd(start, addMins(resolveAnchorTime(ew.end_anchor, ctx, true, isEveWindow), endOff)) };
 }
+
+const WORSHIP_SLOT_RULES = [
+  { slot: "sunset", words: ["مساء", "غروب"], phrases: ["اصفرار الشمس"] },
+  { slot: "sahar", words: ["سحر", "اسحار"], requiresSahar: true },
+  { slot: "layl", words: ["وتر", "تهجد", "ليل"], phrases: ["صلاه الليل", "جوف الليل", "منتصف الليل", "نصف الليل", "اخر الليل"] },
+  { slot: "fajr", words: ["عهد", "صباح", "فجر", "صبح"], phrases: ["بين الطلوعين", "قبل طلوع الشمس"] },
+  { slot: "asr", words: ["عصر"] },
+  { slot: "dhuhr", words: ["ظهر", "زوال"] },
+  { slot: "maghrib", words: ["مغرب", "غفيله"] },
+  { slot: "isha", words: ["عشاء", "وتيره"] },
+  { slot: "sunrise", words: ["شروق", "ضحي"], phrases: ["طلوع الشمس"] }
+];
 
 function matchWorshipSlot(normText, allowSahar) {
   if (!normText) return null;
-  // Evening / sunset
-  if (
-    hasArWord(normText, "مساء") ||
-    hasArWord(normText, "غروب") ||
-    normText.includes("اصفرار الشمس")
-  ) {
-    return "sunset";
-  }
-  // Pre-dawn / sahar (only when explicitly permitted)
-  if (
-    allowSahar &&
-    (hasArWord(normText, "سحر") || hasArWord(normText, "اسحار"))
-  ) {
-    return "sahar";
-  }
-  // Night / witr / layl
-  if (
-    hasArWord(normText, "وتر") ||
-    normText.includes("صلاه الليل") ||
-    normText.includes("جوف الليل") ||
-    normText.includes("منتصف الليل") ||
-    normText.includes("نصف الليل") ||
-    normText.includes("اخر الليل") ||
-    hasArWord(normText, "تهجد") ||
-    hasArWord(normText, "ليل")
-  ) {
-    return "layl";
-  }
-  // Morning / Fajr / Ahd
-  if (
-    hasArWord(normText, "عهد") ||
-    hasArWord(normText, "صباح") ||
-    hasArWord(normText, "فجر") ||
-    hasArWord(normText, "صبح") ||
-    normText.includes("بين الطلوعين") ||
-    normText.includes("قبل طلوع الشمس")
-  ) {
-    return "fajr";
-  }
-  // Asr / afternoon
-  if (hasArWord(normText, "عصر")) {
-    return "asr";
-  }
-  // Dhuhr / noon
-  if (hasArWord(normText, "ظهر") || hasArWord(normText, "زوال")) {
-    return "dhuhr";
-  }
-  // Maghrib
-  if (hasArWord(normText, "مغرب") || hasArWord(normText, "غفيله")) {
-    return "maghrib";
-  }
-  // Isha / Watira (bedtime duas belong in daily untimed shelf, not Isha prayer drawer)
-  if (
-    hasArWord(normText, "عشاء") ||
-    hasArWord(normText, "وتيره")
-  ) {
-    return "isha";
-  }
-  // Sunrise / Duha
-  if (
-    hasArWord(normText, "شروق") ||
-    hasArWord(normText, "ضحي") ||
-    normText.includes("طلوع الشمس")
-  ) {
-    return "sunrise";
+  for (let i = 0; i < WORSHIP_SLOT_RULES.length; i++) {
+    const rule = WORSHIP_SLOT_RULES[i];
+    if (rule.requiresSahar && !allowSahar) continue;
+    if (
+      (rule.words && rule.words.some(w => hasArWord(normText, w))) ||
+      (rule.phrases && rule.phrases.some(p => normText.includes(p)))
+    ) {
+      return rule.slot;
+    }
   }
   return null;
 }
@@ -671,11 +618,8 @@ function classifyWorshipItem(it) {
     const cached = worshipClassCache.get(it);
     if (
       cached &&
-      cached.title === it.title &&
-      cached.main === it.main &&
-      cached.type === it.type &&
-      cached.schedule_mode === it.schedule_mode &&
-      cached.schedule_anchor === it.schedule_anchor &&
+      cached.title === it.title && cached.main === it.main && cached.type === it.type &&
+      cached.schedule_mode === it.schedule_mode && cached.schedule_anchor === it.schedule_anchor &&
       cached.execution_window === it.execution_window
     ) {
       return cached.result;
@@ -685,68 +629,33 @@ function classifyWorshipItem(it) {
   const titleNorm = getItemNormField(it, "_normTitle", "title");
   const typeNorm = getItemNormField(it, "_normType", "type");
   const isTalisman = typeNorm === "احراز وعوذات";
-  const isAntiSihr =
-    titleNorm.includes("بطلان السحر") ||
-    titleNorm.includes("ابطال السحر") ||
-    titleNorm.includes("لابطال السحر");
+  const isAntiSihr = titleNorm.includes("بطلان السحر") || titleNorm.includes("ابطال السحر") || titleNorm.includes("لابطال السحر");
+  const makeResult = (mode, anchor = null, heroEligible = false) => ({ mode, anchor, heroEligible, isTalisman, isAntiSihr });
 
   let result;
   if (isAntiSihr || (it && it.schedule_mode === "excluded")) {
-    result = {
-      mode: "excluded",
-      anchor: null,
-      heroEligible: false,
-      isTalisman,
-      isAntiSihr
-    };
+    result = makeResult("excluded");
   } else if (it && it.schedule_mode === "anytime") {
-    result = {
-      mode: "anytime",
-      anchor: null,
-      heroEligible: false,
-      isTalisman,
-      isAntiSihr
-    };
+    result = makeResult("anytime");
   } else {
     const allowSahar = !isTalisman;
     const explicitAnchor = (it && it.schedule_mode === "timed" && typeof it.schedule_anchor === "string" && it.schedule_anchor.trim())
       ? it.schedule_anchor.trim()
       : null;
-    const ewAnchor = deriveAnchorFromExecutionWindow(it && it.execution_window, allowSahar);
     const structuredAnchor = (explicitAnchor && (allowSahar || explicitAnchor !== "sahar"))
       ? explicitAnchor
-      : ewAnchor;
+      : deriveAnchorFromExecutionWindow(it && it.execution_window, allowSahar);
     // Evaluate structured schedule metadata before Arabic title/chapter regex rules
     const anchor = structuredAnchor
       || matchWorshipSlot(titleNorm, allowSahar)
       || matchWorshipSlot(getItemNormField(it, "_normMain", "main"), allowSahar);
-    if (!anchor) {
-      result = {
-        mode: "anytime",
-        anchor: null,
-        heroEligible: false,
-        isTalisman,
-        isAntiSihr
-      };
-    } else {
-      result = {
-        mode: "timed",
-        anchor,
-        heroEligible: !isTalisman,
-        isTalisman,
-        isAntiSihr
-      };
-    }
+    result = anchor ? makeResult("timed", anchor, !isTalisman) : makeResult("anytime");
   }
 
   if (isObj) {
     worshipClassCache.set(it, {
-      title: it.title,
-      main: it.main,
-      type: it.type,
-      schedule_mode: it.schedule_mode,
-      schedule_anchor: it.schedule_anchor,
-      execution_window: it.execution_window,
+      title: it.title, main: it.main, type: it.type,
+      schedule_mode: it.schedule_mode, schedule_anchor: it.schedule_anchor, execution_window: it.execution_window,
       result
     });
   }
@@ -758,26 +667,21 @@ function analyzeTimedSpecToggleDeps(it, effectiveAnchor) {
   let dependsOnShuruq = effectiveAnchor === "sunrise";
   let dependsOnAsr = effectiveAnchor === "asr";
   let dependsOnIsha = effectiveAnchor === "isha";
+  const checkSpan = span => {
+    if (!span) return;
+    if (span.start_anchor === "sunrise" || span.end_anchor === "sunrise") dependsOnShuruq = true;
+    if (span.start_anchor === "asr" || span.end_anchor === "asr") dependsOnAsr = true;
+    if (span.start_anchor === "isha" || span.end_anchor === "isha") dependsOnIsha = true;
+  };
   if (ew) {
-    if (ew.start_anchor === "sunrise" || ew.end_anchor === "sunrise") dependsOnShuruq = true;
-    if (ew.start_anchor === "asr" || ew.end_anchor === "asr") dependsOnAsr = true;
-    if (ew.start_anchor === "isha" || ew.end_anchor === "isha") dependsOnIsha = true;
+    checkSpan(ew);
     if (Array.isArray(ew.prayer_triggers)) {
-      for (let i = 0; i < ew.prayer_triggers.length; i++) {
-        const t = ew.prayer_triggers[i];
+      for (const t of ew.prayer_triggers) {
         if (t === "asr") dependsOnAsr = true;
         else if (t === "isha") dependsOnIsha = true;
       }
     }
-    if (Array.isArray(ew.windows)) {
-      for (let i = 0; i < ew.windows.length; i++) {
-        const w = ew.windows[i];
-        if (!w) continue;
-        if (w.start_anchor === "sunrise" || w.end_anchor === "sunrise") dependsOnShuruq = true;
-        if (w.start_anchor === "asr" || w.end_anchor === "asr") dependsOnAsr = true;
-        if (w.start_anchor === "isha" || w.end_anchor === "isha") dependsOnIsha = true;
-      }
-    }
+    if (Array.isArray(ew.windows)) ew.windows.forEach(checkSpan);
   }
   return {
     dependsOnShuruq,
@@ -868,6 +772,103 @@ function isDailyBaseCacheValid(dailyBaseKey) {
   );
 }
 
+function hasSunsetToMaghribWindow(it) {
+  const ew = it && it.execution_window;
+  if (!ew) return false;
+  if (ew.start_anchor === "sunset" && ew.end_anchor === "maghrib") return true;
+  return Array.isArray(ew.windows) && ew.windows.some(w => w && w.start_anchor === "sunset" && w.end_anchor === "maghrib");
+}
+
+function resolveMafatihScheduleRouting(it, classified, { matchedAsEve, isWeeklyMatch, isOccasionMatch }) {
+  const ew = it.execution_window;
+  const explicitMode = (it.schedule_mode === "timed" || it.schedule_mode === "anytime") ? it.schedule_mode : null;
+  let effectiveMode = explicitMode || classified.mode;
+  let effectiveAnchor = explicitMode ? (it.schedule_anchor || classified.anchor || null) : classified.anchor;
+  let needsSubAnchorResolve = false;
+  const baseEffectiveAnchor = effectiveAnchor;
+
+  const hasDailyEwTimed = Boolean(
+    explicitMode !== "anytime" && !isOccasionMatch && !isWeeklyMatch && ew && (
+      (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) ||
+      (Array.isArray(ew.windows) && ew.windows.length > 0) ||
+      (ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor] && !isGenericAllDaySpan(ew.start_anchor, ew.end_anchor))
+    )
+  );
+  if (hasDailyEwTimed) {
+    effectiveMode = "timed";
+    effectiveAnchor = effectiveAnchor
+      || (ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor])
+      || (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0 && EW_ANCHOR_TO_STATION_ANCHOR[ew.prayer_triggers[0]])
+      || "dhuhr";
+  } else if (isOccasionMatch) {
+    const hasPrayerTriggers = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0);
+    const daySubWindows = (ew && Array.isArray(ew.windows) && ew.windows.length > 0)
+      ? ew.windows.filter(w => w && w.start_anchor && w.end_anchor && (!w.phase || w.phase === "day"))
+      : [];
+    const hasSpecificDaySubWindow = daySubWindows.some(w => !isGenericAllDaySpan(w.start_anchor, w.end_anchor));
+    if (matchedAsEve) {
+      effectiveMode = "timed";
+      effectiveAnchor = (ew && ew.start_anchor === "last_third") ? "sahar" : "eve_deeds";
+    } else if (hasPrayerTriggers) {
+      effectiveMode = "timed";
+      effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) || "dhuhr";
+    } else if (hasSpecificDaySubWindow) {
+      effectiveMode = "timed";
+      needsSubAnchorResolve = true;
+    } else if (!explicitMode && ew && ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) {
+      if (!(isGenericAllDaySpan(ew.start_anchor, ew.end_anchor) && it.type !== "صلوات ركعتية")) {
+        effectiveMode = "timed";
+        effectiveAnchor = EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor];
+      }
+    }
+  } else if (
+    matchedAsEve &&
+    ew &&
+    (
+      (explicitMode !== "anytime" && ew.start_anchor && ew.end_anchor) ||
+      (Array.isArray(ew.windows) && ew.windows.some(w => w && w.phase === "night" && w.start_anchor && w.end_anchor))
+    )
+  ) {
+    effectiveMode = "timed";
+    effectiveAnchor = ew.start_anchor === "last_third" ? "sahar" : "eve_deeds";
+  }
+
+  const blockedSahar = !needsSubAnchorResolve && (classified.isTalisman || classified.isAntiSihr) && effectiveAnchor === "sahar";
+  const useEwWindow = Boolean(
+    ew && (explicitMode === "timed" || hasDailyEwTimed || matchedAsEve || (isOccasionMatch && ew.start_anchor))
+  );
+  return { effectiveMode, effectiveAnchor, baseEffectiveAnchor, needsSubAnchorResolve, blockedSahar, useEwWindow };
+}
+
+function createBoundaryCollector(nowMs, initFrom = -Infinity, initNext = Infinity, parent = null) {
+  let validFromMs = initFrom;
+  let nextTransitionMs = initNext;
+  const recordMs = ms => {
+    if (ms <= nowMs) {
+      if (ms > validFromMs) validFromMs = ms;
+    } else if (ms < nextTransitionMs) {
+      nextTransitionMs = ms;
+    }
+    if (parent) parent.recordMs(ms);
+  };
+  const collect = (val, deltaMs = 0) => {
+    if (val == null || !Number.isFinite(nowMs)) return;
+    const rawMs = val instanceof Date ? val.getTime() : (typeof val === "number" ? val : new Date(val).getTime());
+    if (!Number.isFinite(rawMs)) return;
+    recordMs(rawMs + deltaMs);
+  };
+  return {
+    recordMs,
+    collect,
+    collectRange(start, end) {
+      collect(start, 0);
+      collect(end, 1);
+    },
+    getValidFrom: () => validFromMs,
+    getNextTransition: () => nextTransitionMs
+  };
+}
+
 function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCtx, dayCtx) {
   const { baseTimes } = cachedBase;
   const {
@@ -926,102 +927,30 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
   // when loaded, or runtime occasion adapter fallback when in inline mode).
   const collectMafatihSpec = (it, matchedAsEve, isWeeklyMatch, isOccasionMatch = false) => {
     if (it.schedule_mode === "excluded") return;
-    const ew = it.execution_window;
     const classified = classifyWorshipItem(it);
     if (classified.mode === "excluded") return;
 
-    const explicitMode = (it.schedule_mode === "timed" || it.schedule_mode === "anytime")
-      ? it.schedule_mode
-      : null;
-    let effectiveMode = explicitMode || classified.mode;
-    let effectiveAnchor = explicitMode
-      ? (it.schedule_anchor || classified.anchor || null)
-      : classified.anchor;
-    let needsSubAnchorResolve = false;
-    const baseEffectiveAnchor = effectiveAnchor;
-
-    const hasDailyEwTimed = Boolean(
-      explicitMode !== "anytime" && !isOccasionMatch && !isWeeklyMatch && ew && (
-        (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) ||
-        (Array.isArray(ew.windows) && ew.windows.length > 0) ||
-        (
-          ew.start_anchor &&
-          EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor] &&
-          !((ew.start_anchor === "sunrise" || ew.start_anchor === "fajr") && ew.end_anchor === "sunset")
-        )
-      )
-    );
-    if (hasDailyEwTimed) {
-      effectiveMode = "timed";
-      effectiveAnchor = effectiveAnchor
-        || (ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor])
-        || (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0 && EW_ANCHOR_TO_STATION_ANCHOR[ew.prayer_triggers[0]])
-        || "dhuhr";
-    } else if (isOccasionMatch) {
-      const hasPrayerTriggers = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0);
-      const daySubWindows = (ew && Array.isArray(ew.windows) && ew.windows.length > 0)
-        ? ew.windows.filter(w => w && w.start_anchor && w.end_anchor && (!w.phase || w.phase === "day"))
-        : [];
-      const hasSpecificDaySubWindow = daySubWindows.some(w => !(
-        (w.start_anchor === "sunrise" || w.start_anchor === "fajr") && w.end_anchor === "sunset"
-      ));
-      if (matchedAsEve) {
-        effectiveMode = "timed";
-        effectiveAnchor = (ew && ew.start_anchor === "last_third") ? "sahar" : "eve_deeds";
-      } else if (hasPrayerTriggers) {
-        effectiveMode = "timed";
-        effectiveAnchor = effectiveAnchor || (ew && ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) || "dhuhr";
-      } else if (hasSpecificDaySubWindow) {
-        effectiveMode = "timed";
-        needsSubAnchorResolve = true;
-      } else if (!explicitMode && ew && ew.start_anchor && EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor]) {
-        const isGenericAllDaySpan = (ew.start_anchor === "sunrise" || ew.start_anchor === "fajr") && ew.end_anchor === "sunset" && it.type !== "صلوات ركعتية";
-        if (!isGenericAllDaySpan) {
-          effectiveMode = "timed";
-          effectiveAnchor = EW_ANCHOR_TO_STATION_ANCHOR[ew.start_anchor];
-        }
-      }
-    } else if (
-      matchedAsEve &&
-      ew &&
-      (
-        (explicitMode !== "anytime" && ew.start_anchor && ew.end_anchor) ||
-        (Array.isArray(ew.windows) && ew.windows.some(w => w && w.phase === "night" && w.start_anchor && w.end_anchor))
-      )
-    ) {
-      effectiveMode = "timed";
-      effectiveAnchor = ew.start_anchor === "last_third" ? "sahar" : "eve_deeds";
-    }
-
-    const blockedSahar = !needsSubAnchorResolve && (classified.isTalisman || classified.isAntiSihr) && effectiveAnchor === "sahar";
-    if (effectiveMode !== "timed" || blockedSahar) {
+    const routing = resolveMafatihScheduleRouting(it, classified, { matchedAsEve, isWeeklyMatch, isOccasionMatch });
+    if (routing.effectiveMode !== "timed" || routing.blockedSahar) {
       mafatihUntimed.push(buildUntimedDeedEntry(it, isWeeklyMatch, isOccasionMatch));
       return;
     }
 
-    const useEwWindow = Boolean(
-      ew && (explicitMode === "timed" || hasDailyEwTimed || matchedAsEve || (isOccasionMatch && ew.start_anchor))
-    );
-    const deps = analyzeTimedSpecToggleDeps(it, effectiveAnchor);
-
+    const deps = analyzeTimedSpecToggleDeps(it, routing.effectiveAnchor);
     timedSpecs.push({
       it,
       matchedAsEve,
       isWeeklyMatch,
       isOccasionMatch,
       classified,
-      effectiveMode,
-      effectiveAnchor,
-      baseEffectiveAnchor,
-      needsSubAnchorResolve,
-      useEwWindow,
-      isMonthly: Boolean(ew && ew.recurrence === "monthly"),
+      effectiveMode: routing.effectiveMode,
+      effectiveAnchor: routing.effectiveAnchor,
+      baseEffectiveAnchor: routing.baseEffectiveAnchor,
+      needsSubAnchorResolve: routing.needsSubAnchorResolve,
+      useEwWindow: routing.useEwWindow,
+      isMonthly: Boolean(it.execution_window && it.execution_window.recurrence === "monthly"),
       heroEligible: !classified.isTalisman && !classified.isAntiSihr && it.hero_eligible === true && classified.heroEligible !== false,
-      dependsOnShuruq: deps.dependsOnShuruq,
-      dependsOnAsr: deps.dependsOnAsr,
-      dependsOnIsha: deps.dependsOnIsha,
-      windowDependsOnToggles: deps.windowDependsOnToggles,
-      parentDependsOnToggles: deps.parentDependsOnToggles,
+      ...deps,
       cachedWindow: null,
       cachedStartMs: NaN,
       cachedEndMs: NaN,
@@ -1030,25 +959,25 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     });
   };
 
-  const activeMLen = activeOccHijri
-    ? monthLen(activeOccHijri.year, activeOccHijri.month)
-    : 30;
+  const activeMLen = activeOccHijri ? monthLen(activeOccHijri.year, activeOccHijri.month) : 30;
   const useBuckets = Boolean(state.hijriDayBuckets);
   const phaseCtx = resolveDailyBasePhaseContext(cachedBase, nowMs, scheduleCtx);
   const inSunsetToMaghribTwilight = Boolean(activeOccHijri && phaseCtx.inSunsetToMaghribTwilight);
-  const hasSunsetToMaghribWindow = it => {
-    const ew = it && it.execution_window;
-    if (!ew) return false;
-    if (ew.start_anchor === "sunset" && ew.end_anchor === "maghrib") return true;
-    return Array.isArray(ew.windows) && ew.windows.some(w => w && w.start_anchor === "sunset" && w.end_anchor === "maghrib");
+
+  const addMafatihIfNew = (raw, matchedAsEve, isWeekly, isOccasion, guard) => {
+    const it = resolveCanonicalItem(raw) || raw;
+    if (!isPublishablePractice(it) || seenMafatihIds.has(it.id) || (guard && !guard(it))) return;
+    seenMafatihIds.add(it.id);
+    collectMafatihSpec(it, matchedAsEve, isWeekly, isOccasion);
   };
 
-  const pushTwilightPrevItems = rawList => {
+  const collectTwilightPrevDay = resolvePrevList => {
+    if (!inSunsetToMaghribTwilight) return;
+    const prevOccHijri = addHijriDays(activeOccHijri, -1);
+    const prevDow = (islamicDow + 6) % 7;
+    const rawList = resolvePrevList(prevOccHijri, prevDow, monthLen(prevOccHijri.year, prevOccHijri.month));
     for (let i = 0; i < rawList.length; i++) {
-      const it = resolveCanonicalItem(rawList[i]) || rawList[i];
-      if (!isPublishablePractice(it) || seenMafatihIds.has(it.id) || !hasSunsetToMaghribWindow(it)) continue;
-      seenMafatihIds.add(it.id);
-      collectMafatihSpec(it, false, false, true);
+      addMafatihIfNew(rawList[i], false, false, true, hasSunsetToMaghribWindow);
     }
   };
 
@@ -1060,10 +989,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       state.hijriDayBuckets,
       activeOccHijri ? activeOccHijri.month : null,
       activeOccHijri ? activeOccHijri.day : null,
-      activeMLen,
-      islamicDow,
-      cityCivil.month,
-      cityCivil.day,
+      activeMLen, islamicDow, cityCivil.month, cityCivil.day,
       { mode: "prayer_times", eveDow: islamicDow }
     );
     const activeIds = isNocturnal ? eveIds : dayIds;
@@ -1072,39 +998,21 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       const id = activeIds[i];
       const rawIt = byId.get(id);
       const it = resolveCanonicalItem(rawIt) || rawIt;
-      if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) continue;
-      seenMafatihIds.add(it.id);
-      const isWeeklyMatch = isWeeklyPracticeItem(it, state.calendarSchedule);
-      const isOccasionMatch = occasionActiveSet.has(id) || occasionActiveSet.has(it.id);
-      collectMafatihSpec(it, isNocturnal, isWeeklyMatch, isOccasionMatch);
+      addMafatihIfNew(it, isNocturnal, isWeeklyPracticeItem(it, state.calendarSchedule), occasionActiveSet.has(id) || (it && occasionActiveSet.has(it.id)));
     }
-    if (inSunsetToMaghribTwilight) {
-      const prevOccHijri = addHijriDays(activeOccHijri, -1);
-      const prevDow = (islamicDow + 6) % 7;
-      const { dayIds: prevDayIds } = WorshipSchedule.lookupDayBucketIds(
-        state.hijriDayBuckets,
-        prevOccHijri.month,
-        prevOccHijri.day,
-        monthLen(prevOccHijri.year, prevOccHijri.month),
-        prevDow,
-        cityCivil.month,
-        cityCivil.day,
-        { mode: "prayer_times", eveDow: prevDow }
-      );
-      pushTwilightPrevItems(prevDayIds.map(id => byId.get(id)));
-    }
+    collectTwilightPrevDay((prevOccHijri, prevDow, prevMLen) =>
+      WorshipSchedule.lookupDayBucketIds(
+        state.hijriDayBuckets, prevOccHijri.month, prevOccHijri.day, prevMLen, prevDow,
+        cityCivil.month, cityCivil.day, { mode: "prayer_times", eveDow: prevDow }
+      ).dayIds.map(id => byId.get(id))
+    );
     const dailySource = (Array.isArray(state.dailyItems) && state.dailyItems.length > 0 && state.dataById instanceof Map && state.dataById.size === state.data.length)
       ? state.dailyItems
       : state.data.filter(item => {
         const itemEw = item && item.execution_window;
         return itemEw ? itemEw.recurrence === "daily" : (item && item.temporal === "يومي / أوقات اليوم");
       });
-    for (let i = 0; i < dailySource.length; i++) {
-      const it = resolveCanonicalItem(dailySource[i]) || dailySource[i];
-      if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) continue;
-      seenMafatihIds.add(it.id);
-      collectMafatihSpec(it, false, false, false);
-    }
+    for (let i = 0; i < dailySource.length; i++) addMafatihIfNew(dailySource[i], false, false, false);
   } else {
     // Runtime occasion adapter fallback: surface annual and monthly Hijri occasions before daily deeds
     if (activeOccHijri) {
@@ -1113,51 +1021,29 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       } else {
         const schedMap = state.calendarSchedule !== undefined ? state.calendarSchedule : null;
         const matched = dayRuleMatcherFn(
-          state.data,
-          activeOccHijri.year,
-          activeOccHijri.month,
-          activeOccHijri.day,
-          activeMLen,
-          islamicDow,
-          cityCivil.month,
-          cityCivil.day,
-          schedMap,
+          state.data, activeOccHijri.year, activeOccHijri.month, activeOccHijri.day,
+          activeMLen, islamicDow, cityCivil.month, cityCivil.day, schedMap,
           { mode: "prayer_times", eveDow: islamicDow }
         );
         const occasionActiveIds = isNocturnal ? matched.occasionNightIds : matched.occasionDayIds;
-        const activeItems = (isNocturnal ? matched.nightItems : matched.dayItems).map(raw => resolveCanonicalItem(raw) || raw).filter(it => {
-          if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) return false;
-          if (occasionActiveIds && occasionActiveIds.has(it.id)) return true;
-          const ew = it.execution_window;
-          if (ew && (ew.recurrence === "daily" || ew.recurrence === "weekly")) return false;
-          if (!ew && (it.temporal === "يومي / أوقات اليوم" || it.temporal === "أسبوعي / أيام الأسبوع")) return false;
-          return true;
-        });
-        for (let i = 0; i < activeItems.length; i++) {
-          const it = activeItems[i];
-          if (seenMafatihIds.has(it.id)) continue;
-          seenMafatihIds.add(it.id);
+        const rawActive = isNocturnal ? matched.nightItems : matched.dayItems;
+        for (let i = 0; i < rawActive.length; i++) {
+          const it = resolveCanonicalItem(rawActive[i]) || rawActive[i];
+          if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) continue;
+          const isOcc = Boolean(occasionActiveIds && occasionActiveIds.has(it.id));
+          if (!isOcc) {
+            const ew = it.execution_window;
+            if (ew ? (ew.recurrence === "daily" || ew.recurrence === "weekly") : (it.temporal === "يومي / أوقات اليوم" || it.temporal === "أسبوعي / أيام الأسبوع")) continue;
+          }
           const isWeeklyItem = isWeeklyPracticeItem(it, schedMap);
-          const isOccasionMatch = occasionActiveIds ? occasionActiveIds.has(it.id) : !isWeeklyItem;
-          collectMafatihSpec(it, isNocturnal, isWeeklyItem, isOccasionMatch);
+          addMafatihIfNew(it, isNocturnal, isWeeklyItem, occasionActiveIds ? isOcc : !isWeeklyItem);
         }
-        if (inSunsetToMaghribTwilight) {
-          const prevOccHijri = addHijriDays(activeOccHijri, -1);
-          const prevDow = (islamicDow + 6) % 7;
-          const prevMatched = dayRuleMatcherFn(
-            state.data,
-            prevOccHijri.year,
-            prevOccHijri.month,
-            prevOccHijri.day,
-            monthLen(prevOccHijri.year, prevOccHijri.month),
-            prevDow,
-            cityCivil.month,
-            cityCivil.day,
-            schedMap,
-            { mode: "prayer_times", eveDow: prevDow }
-          );
-          pushTwilightPrevItems(prevMatched.dayItems);
-        }
+        collectTwilightPrevDay((prevOccHijri, prevDow, prevMLen) =>
+          dayRuleMatcherFn(
+            state.data, prevOccHijri.year, prevOccHijri.month, prevOccHijri.day, prevMLen, prevDow,
+            cityCivil.month, cityCivil.day, schedMap, { mode: "prayer_times", eveDow: prevDow }
+          ).dayItems
+        );
       }
     }
 
@@ -1284,26 +1170,17 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
 }
 
 function buildTimedDeedEntry(spec, effectiveAnchor, resolvedWindow, parentStationId, isStandaloneTimed) {
-  const it = spec.it;
-  return {
-    id: "m-" + it.id,
-    name: it.title,
-    kind: it.type,
-    category: "deed",
-    isCore: false,
+  return buildDeedEntry(spec.it, spec.isWeeklyMatch, spec.isOccasionMatch, {
     isStandaloneTimed,
     parentStationId,
     isMonthly: spec.isMonthly,
-    isWeekly: spec.isWeeklyMatch,
-    isOccasion: spec.isOccasionMatch,
     scheduleMode: "timed",
     scheduleAnchor: effectiveAnchor,
     heroEligible: spec.heroEligible,
     untimed: false,
     time: resolvedWindow.start,
-    endTime: resolvedWindow.end,
-    rawItem: it
-  };
+    endTime: resolvedWindow.end
+  });
 }
 
 function buildWorshipStations(now = new Date()) {
@@ -1341,36 +1218,12 @@ function buildWorshipStations(now = new Date()) {
     nowMs < dailyBase.windowNextTransitionMs
   );
 
-  let validFromMs = reuseIndepWindows ? dailyBase.windowValidFromMs : -Infinity;
-  let nextTransitionMs = reuseIndepWindows ? dailyBase.windowNextTransitionMs : Infinity;
-  let indepValidFromMs = -Infinity;
-  let indepNextTransitionMs = Infinity;
-
-  const collectBoundary = (val, deltaMs = 0) => {
-    if (val == null || !Number.isFinite(nowMs)) return;
-    const rawMs = val instanceof Date ? val.getTime() : (typeof val === "number" ? val : new Date(val).getTime());
-    if (!Number.isFinite(rawMs)) return;
-    const ms = rawMs + deltaMs;
-    if (ms <= nowMs) {
-      if (ms > validFromMs) validFromMs = ms;
-    } else if (ms < nextTransitionMs) {
-      nextTransitionMs = ms;
-    }
-  };
-
-  const collectIndepBoundary = (val, deltaMs = 0) => {
-    if (val == null || !Number.isFinite(nowMs)) return;
-    const rawMs = val instanceof Date ? val.getTime() : (typeof val === "number" ? val : new Date(val).getTime());
-    if (!Number.isFinite(rawMs)) return;
-    const ms = rawMs + deltaMs;
-    if (ms <= nowMs) {
-      if (ms > validFromMs) validFromMs = ms;
-      if (ms > indepValidFromMs) indepValidFromMs = ms;
-    } else {
-      if (ms < nextTransitionMs) nextTransitionMs = ms;
-      if (ms < indepNextTransitionMs) indepNextTransitionMs = ms;
-    }
-  };
+  const depBoundaries = createBoundaryCollector(
+    nowMs,
+    reuseIndepWindows ? dailyBase.windowValidFromMs : -Infinity,
+    reuseIndepWindows ? dailyBase.windowNextTransitionMs : Infinity
+  );
+  const indepBoundaries = createBoundaryCollector(nowMs, -Infinity, Infinity, depBoundaries);
 
   const base = WorshipSchedule.buildCoreWorshipStations({
     ...scheduleCtx,
@@ -1381,24 +1234,16 @@ function buildWorshipStations(now = new Date()) {
   });
   for (let i = 0; i < base.length; i++) {
     const st = base[i];
-    if (!st) continue;
-    collectBoundary(st.time, 0);
-    collectBoundary(st.endTime, 1);
+    if (st) depBoundaries.collectRange(st.time, st.endTime);
   }
 
   if (!reuseIndepWindows) {
-    if (dailyBase.hasOngoingMidnight) {
-      collectIndepBoundary(dailyBase.ongoingMidnightDate, ALERT_CATCHUP_MS + 1);
-    }
+    if (dailyBase.hasOngoingMidnight) indepBoundaries.collect(dailyBase.ongoingMidnightDate, ALERT_CATCHUP_MS + 1);
     if (dailyBase.eveningMaghribDate) {
-      collectIndepBoundary(dailyBase.eveningMaghribDate, 1);
-      collectIndepBoundary(dailyBase.eveningMaghribDate, IFTAR_GRACE_MS + 1);
+      indepBoundaries.collect(dailyBase.eveningMaghribDate, 1);
+      indepBoundaries.collect(dailyBase.eveningMaghribDate, IFTAR_GRACE_MS + 1);
     }
-    const fasting = dailyBase.fastingStations;
-    for (let i = 0; i < fasting.length; i++) {
-      collectIndepBoundary(fasting[i].time, 0);
-      collectIndepBoundary(fasting[i].endTime, 1);
-    }
+    for (const st of dailyBase.fastingStations) indepBoundaries.collectRange(st.time, st.endTime);
   }
 
   const baseTimingCtx = {
@@ -1412,8 +1257,8 @@ function buildWorshipStations(now = new Date()) {
     sunsetRolled: dailyBase.dayCtx.sunsetRolled,
     hourStepMs: dailyBase.hourStepMs
   };
-  const depTimingCtx = { ...baseTimingCtx, collectBoundary };
-  const indepTimingCtx = { ...baseTimingCtx, collectBoundary: collectIndepBoundary };
+  const depTimingCtx = { ...baseTimingCtx, collectBoundary: depBoundaries.collect };
+  const indepTimingCtx = { ...baseTimingCtx, collectBoundary: indepBoundaries.collect };
 
   const coreIdSet = new Set(base.map(s => s.id));
   const groupedMafatih = new Map();
@@ -1463,11 +1308,9 @@ function buildWorshipStations(now = new Date()) {
       winStartMs = resolvedWindow.start instanceof Date ? resolvedWindow.start.getTime() : NaN;
       winEndMs = resolvedWindow.end instanceof Date ? resolvedWindow.end.getTime() : NaN;
       if (isDep) {
-        collectBoundary(resolvedWindow.start, 0);
-        collectBoundary(resolvedWindow.end, 1);
+        depBoundaries.collectRange(resolvedWindow.start, resolvedWindow.end);
       } else {
-        collectIndepBoundary(resolvedWindow.start, 0);
-        collectIndepBoundary(resolvedWindow.end, 1);
+        indepBoundaries.collectRange(resolvedWindow.start, resolvedWindow.end);
         spec.cachedWindow = resolvedWindow;
         spec.cachedStartMs = winStartMs;
         spec.cachedEndMs = winEndMs;
@@ -1513,8 +1356,8 @@ function buildWorshipStations(now = new Date()) {
   }
 
   if (!reuseIndepWindows) {
-    dailyBase.windowValidFromMs = indepValidFromMs;
-    dailyBase.windowNextTransitionMs = indepNextTransitionMs;
+    dailyBase.windowValidFromMs = indepBoundaries.getValidFrom();
+    dailyBase.windowNextTransitionMs = indepBoundaries.getNextTransition();
   }
 
   for (const [stationId, deeds] of groupedMafatih.entries()) {
@@ -1530,8 +1373,8 @@ function buildWorshipStations(now = new Date()) {
   const coreWithFasting = fastingStations.length ? [...base, ...fastingStations] : base;
   const stations = [...coreWithFasting, ...sortedMafatihTimed, ...mafatihUntimed];
   worshipCache.key = cacheKey;
-  worshipCache.validFromMs = validFromMs;
-  worshipCache.nextTransitionMs = nextTransitionMs;
+  worshipCache.validFromMs = depBoundaries.getValidFrom();
+  worshipCache.nextTransitionMs = depBoundaries.getNextTransition();
   worshipCache.revision = (worshipCache.revision || 0) + 1;
   worshipCache.stations = stations;
   worshipCache.coreStations = coreWithFasting;
