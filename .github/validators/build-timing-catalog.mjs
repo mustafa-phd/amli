@@ -82,10 +82,11 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
   const includedIds = new Set();
 
   for (const item of fullItems) {
+    if (item.schedule_mode === "excluded") continue;
     const ew = item.execution_window || {};
     const isNonAnytime = ew.recurrence !== "anytime";
     const isDailyOrWeekly = DAILY_OR_WEEKLY_TEMPORALS.has(item.temporal);
-    const hasScheduleMode = Boolean(item.schedule_mode) && item.schedule_mode !== "unscheduled" && item.schedule_mode !== "excluded";
+    const hasScheduleMode = Boolean(item.schedule_mode) && item.schedule_mode !== "unscheduled";
     const hasCalendarRules = Array.isArray(item.calendar_rules) && item.calendar_rules.length > 0;
     const isInBuckets = bucketIds.has(item.id);
     const isEducationalProstration = item.home_section === "educational_prostration";
@@ -455,6 +456,63 @@ function sortBucketMap(map) {
   return sorted;
 }
 
+const EW_ANCHOR_TO_SCHEDULE_ANCHOR = Object.freeze({
+  fajr: "fajr",
+  sunrise: "sunrise",
+  dhuhr: "dhuhr",
+  asr: "asr",
+  sunset: "sunset",
+  maghrib: "maghrib",
+  isha: "isha",
+  midnight: "layl",
+  last_third: "sahar",
+  day_hour: "day_hour"
+});
+
+function isGenericAllDayWindow(startAnchor, endAnchor) {
+  return (startAnchor === "sunrise" || startAnchor === "fajr") && endAnchor === "sunset";
+}
+
+function isGenericFullNightWindow(startAnchor, endAnchor) {
+  return startAnchor === "sunset" && endAnchor === "next_fajr";
+}
+
+function derivePeriodicScheduleMeta(ew) {
+  if (!ew || typeof ew !== "object") return null;
+  if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
+    const anchor = EW_ANCHOR_TO_SCHEDULE_ANCHOR[ew.prayer_triggers[0]] || "dhuhr";
+    return { mode: "timed", anchor };
+  }
+  if (isSaharWindow(ew)) {
+    return { mode: "timed", anchor: "sahar" };
+  }
+  if (hasMaghribToIshaNightWindow(ew)) {
+    return { mode: "timed", anchor: "maghrib" };
+  }
+  if (Array.isArray(ew.windows) && ew.windows.length > 0) {
+    for (const w of ew.windows) {
+      if (!w || !w.start_anchor || !w.end_anchor) continue;
+      if (isGenericAllDayWindow(w.start_anchor, w.end_anchor) || isGenericFullNightWindow(w.start_anchor, w.end_anchor)) {
+        continue;
+      }
+      const anchor = EW_ANCHOR_TO_SCHEDULE_ANCHOR[w.start_anchor];
+      if (anchor) {
+        return { mode: "timed", anchor };
+      }
+    }
+  }
+  if (ew.is_eve === true && isGenericFullNightWindow(ew.start_anchor, ew.end_anchor)) {
+    return { mode: "timed", anchor: "layl" };
+  }
+  if (ew.start_anchor && !isGenericAllDayWindow(ew.start_anchor, ew.end_anchor)) {
+    const anchor = EW_ANCHOR_TO_SCHEDULE_ANCHOR[ew.start_anchor];
+    if (anchor) {
+      return { mode: "timed", anchor };
+    }
+  }
+  return { mode: "anytime", anchor: null };
+}
+
 function buildDerivedArtifacts(fullItems) {
   const timingWindows = {};
   const mafatihIndex = [];
@@ -481,6 +539,18 @@ function buildDerivedArtifacts(fullItems) {
     }
 
     const isNonPracticeNote = item.entry_kind === "structural_note" || item.entry_kind === "reference_note";
+
+    if (
+      !isNonPracticeNote &&
+      item.schedule_mode !== "excluded" &&
+      (ew.recurrence === "annual" || ew.recurrence === "monthly")
+    ) {
+      const derivedSchedule = derivePeriodicScheduleMeta(ew);
+      if (derivedSchedule) {
+        item.schedule_mode = derivedSchedule.mode;
+        item.schedule_anchor = derivedSchedule.anchor;
+      }
+    }
 
     if (!isNonPracticeNote && Array.isArray(item.calendar_rules)) {
       item.calendar_rules = item.calendar_rules.map(rule => syncRuleEveFlags(rule, ew));

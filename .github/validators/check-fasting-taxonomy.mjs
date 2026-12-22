@@ -54,7 +54,7 @@ export async function validateFastingTaxonomy(datasets) {
     assert(shelfCounts.has(shelf), `Category "${shelf}" must contain at least one deed`);
   }
   assert(CANONICAL_SHELF_ORDER.includes("تعلم"), "A «تعلم» category must exist");
-  for (const id of [405, 406, 407, 675]) {
+  for (const id of [405, 406, 407]) {
     assert(getCanonicalShelf(byId.get(id)) === "تعلم", `ID ${id} must be in the «تعلم» category`);
   }
   for (const id of TAQIB_IDS) {

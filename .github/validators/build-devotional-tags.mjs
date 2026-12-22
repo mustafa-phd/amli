@@ -597,7 +597,7 @@ export function deriveSecondaryTopicalTags(item) {
   );
   const isNightPrayerOrSahar = !isSorceryEntry && (
     hasArWord(titleAbout, "صلاه الليل|نافله الليل") ||
-    hasArWord(titleAbout, "التهجد|تهجد|الوتر|الشفع|اسحار|الاسحار") ||
+    hasArWord(titleAbout, "التهجد|تهجد|وتر|الوتر|الشفع|اسحار|الاسحار") ||
     isRamadanSahar
   );
   if (isRamadanSahar) {
@@ -621,7 +621,10 @@ export function deriveSecondaryTopicalTags(item) {
   if (hasArWord(titleAbout, "الوالدين|لوالديه|والديه|الابوين")) {
     tags.push("الوالدين");
   }
-  if (hasArWord(titleAbout, "الفهم|الذهن|الحافظه|النسيان") || /لزياده العلم/.test(titleAbout)) {
+  if (hasArWord(titleAbout, "استخاره|الاستخاره")) {
+    tags.push("الاستخارة");
+  }
+  if (hasArWord(titleAbout, "الفهم|الذهن|الحافظه|النسيان|مطالعه|المطالعه") || /لزياده العلم/.test(titleAbout)) {
     tags.push("الفهم", "الدراسة");
   }
   if (hasArWord(titleAbout, "الزفاف|الزواج|زواج|التزويج")) {

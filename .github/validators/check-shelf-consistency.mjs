@@ -252,6 +252,52 @@ export function validateShelfConsistency(datasets) {
     assert(allFullById.get(id)?.category === "أدعية الحوائج والفرج", `ID ${id}: protection/needs/relief dua must be in أدعية الحوائج والفرج`);
   }
 
+  // Reclassified recited practices & #336 type guard (10 entries)
+  const expectedReclassifiedEntries = [
+    [95, "تسبيحات وتهليلات واستغفار", "التعقيبات والأذكار"],
+    [466, "تسبيحات وتهليلات واستغفار", "التعقيبات والأذكار"],
+    [675, "تسبيحات وتهليلات واستغفار", "التعقيبات والأذكار"],
+    [269, "أدعية", "الأدعية المأثورة"],
+    [468, "أدعية", "الأدعية المأثورة"],
+    [282, "زيارات وإذن دخول ووداع", "الزيارات"],
+    [135, "أعمال ومناسك", "أعمال ومناسك"],
+    [250, "أعمال ومناسك", "أعمال ومناسك"],
+    [445, "أعمال ومناسك", "أعمال ومناسك"],
+    [336, "أدعية", "آداب وأدعية الموت"]
+  ];
+  for (const [id, expType, expCat] of expectedReclassifiedEntries) {
+    const e = allFullById.get(id);
+    assert(
+      Boolean(e) && e.type === expType && e.category === expCat,
+      `ID ${id}: expected type=${JSON.stringify(expType)} and category=${JSON.stringify(expCat)}, got type=${JSON.stringify(e?.type)} category=${JSON.stringify(e?.category)}`
+    );
+  }
+
+  // Unreviewed practice entries must not land in تعلم (only 13 reviewed educational/etiquette guides allowed)
+  const REVIEWED_TAALUM_PRACTICE_IDS = new Set([70, 211, 212, 213, 226, 405, 406, 407, 444, 478, 683, 684, 693]);
+  for (const it of discoverable) {
+    if (it.category === "تعلم" && it.entry_kind === "practice") {
+      assert(
+        REVIEWED_TAALUM_PRACTICE_IDS.has(it.id),
+        `ID ${it.id}: unreviewed entry_kind='practice' entry in تعلم (${JSON.stringify(it.title)})`
+      );
+    }
+  }
+
+  // Topical tag regression guards for witr (#364), istikharah (#477, #478, #643), and study (#676)
+  const e364 = allFullById.get(364);
+  for (const reqTag of ["صلاة الليل", "التهجد", "وقت السحر"]) {
+    assert(Boolean(e364) && Array.isArray(e364.tags) && e364.tags.includes(reqTag), `ID 364 (دعاء صلاة وتر) must include tag ${JSON.stringify(reqTag)}`);
+  }
+  for (const istId of [477, 478, 643]) {
+    const e = allFullById.get(istId);
+    assert(Boolean(e) && Array.isArray(e.tags) && e.tags.includes("الاستخارة"), `ID ${istId} must include topical tag "الاستخارة"`);
+  }
+  const e676 = allFullById.get(676);
+  for (const reqTag of ["الدراسة", "الفهم"]) {
+    assert(Boolean(e676) && Array.isArray(e676.tags) && e676.tags.includes(reqTag), `ID 676 (دعاء قبل المطالعة) must include tag ${JSON.stringify(reqTag)}`);
+  }
+
   // Tag cleanliness guards: topical Wudu/Tahara & disjoint sorcery vs pre-dawn
   assert(
     wuduTagIds.length === 1 && wuduTagIds[0] === 406,
@@ -612,8 +658,8 @@ export function validateShelfConsistency(datasets) {
     ["سجدة", "السجدة", 7],
     ["وفاة", "الوفاة", 2],
     ["نافلة", "النافلة", 1],
-    ["دعاء", "الدعاء", 316],
-    ["زيارة", "الزيارة", 108],
+    ["دعاء", "الدعاء", 317],
+    ["زيارة", "الزيارة", 109],
     ["صلاة", "الصلاة", 135]
   ];
   for (const [indef, def, expectedCount] of definiteParityCases) {

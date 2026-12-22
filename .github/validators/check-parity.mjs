@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { INDEX_FIELDS, INDEX_OMITTED_FIELDS, listDataShardChunks, runCli, loadCoreDatasets, readJson, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, buildDeedBundles } from "./build-timing-catalog.mjs";
+import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 
 const INDEX_PARITY_FIELDS = INDEX_FIELDS.filter(field => field !== "id");
 
@@ -232,12 +233,24 @@ export function validateParity(datasets) {
           errors.push(`ID ${item.id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_home_index.json`);
         }
       }
-      if (item.execution_window?.recurrence === "anytime") {
-        if (item.schedule_mode === "excluded") {
-          errors.push(`ID ${item.id}: excluded anytime row must not appear in data/mafatih_home_index.json`);
-        } else if (item.home_section !== "educational_prostration") {
-          errors.push(`ID ${item.id}: dead anytime row must not appear in data/mafatih_home_index.json`);
-        }
+      if (item.schedule_mode === "excluded") {
+        errors.push(`ID ${item.id}: excluded row must not appear in data/mafatih_home_index.json`);
+      } else if (item.execution_window?.recurrence === "anytime" && item.home_section !== "educational_prostration") {
+        errors.push(`ID ${item.id}: dead anytime row must not appear in data/mafatih_home_index.json`);
+      }
+    }
+    for (const excludedId of [20, 143, 555]) {
+      if (homeById.has(excludedId)) {
+        errors.push(`ID ${excludedId}: excluded duplicate must be omitted from data/mafatih_home_index.json`);
+      }
+    }
+    const item182 = fullById.get(182);
+    if (!item182) {
+      errors.push("ID 182: missing from data/mafatih_full.json");
+    } else {
+      const cls182 = classifyWorshipItem(item182);
+      if (cls182.mode !== "timed" || cls182.anchor !== "fajr") {
+        errors.push(`ID 182: classifyWorshipItem expected mode='timed' anchor='fajr', got mode=${JSON.stringify(cls182.mode)} anchor=${JSON.stringify(cls182.anchor)}`);
       }
     }
     for (const item of homeIndex) {
