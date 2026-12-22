@@ -706,7 +706,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   if (!wrap || !wrap._refs) {
     const nameEl = el("div", { className: "w-name" });
     const kindEl = el("div", { className: "w-kind" });
-    const topEl = el("div", { className: "w-card-top" }, el("div", { style: { minWidth: "0" } }, nameEl, kindEl));
+    const topEl = el("div", { className: "w-card-top" }, el("div", null, nameEl, kindEl));
     const footEl = el("div", { className: "card-prog-foot" });
     const card = el("button", {
       type: "button", className: "w-card sl focus-inset", dataset: { stationId: st.id, itemId: st.id },
