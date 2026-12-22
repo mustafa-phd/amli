@@ -989,6 +989,51 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`365-day Subh simulation found ${nonPrayerSubhLeaks} non-prayer deed leaks into subh (samples: ${leakSamples.join(", ")})`);
     }
 
+    // 22. Friday Dua al-Simat (ID 53) stays attached to ghuroob (never nafila_asr) and visible across -65m..-5m before sunset under DEFAULT_TIMER_FILTERS and nawafil: true
+    const simatFriBase = PrayerTiming.computePrayerTimes(
+      BAGHDAD_COORDS,
+      new Date("2026-01-02T12:00:00Z"),
+      PrayerTiming.DEFAULT_TIMING_SETTINGS,
+      { timeZone: BAGHDAD_TZ }
+    );
+    state.hijri = { year: 1447, month: 7, day: 12 };
+    const simatFilterCases = [
+      { label: "DEFAULT_TIMER_FILTERS", filters: WorshipSchedule.DEFAULT_TIMER_FILTERS },
+      { label: "nawafil=true", filters: { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true } }
+    ];
+    for (const offsetMins of [-65, -55, -45, -30, -20, -14, -5]) {
+      const sliceTime = new Date(simatFriBase.pt.sunset.getTime() + offsetMins * 60000);
+      worshipCache.key = "";
+      const friSliceStations = buildWorshipStations(sliceTime);
+      const id53 = friSliceStations.find(s => s.rawItem && s.rawItem.id === 53);
+      if (!id53 || id53.parentStationId !== "ghuroob") {
+        errors.push(`Friday Dua al-Simat (ID 53) at sunset${offsetMins}m: expected parentStationId 'ghuroob', got ${JSON.stringify(id53?.parentStationId)}`);
+      }
+      const nafilaAsrRaw = worshipCache.groupedMafatih.get("nafila_asr") || [];
+      if (nafilaAsrRaw.some(d => d && d.rawItem && d.rawItem.id === 53)) {
+        errors.push(`Friday Dua al-Simat (ID 53) at sunset${offsetMins}m: must never map to 'nafila_asr'`);
+      }
+      for (const fc of simatFilterCases) {
+        const filtered = WorshipSchedule.filterWorshipSchedule(
+          worshipCache.coreStations || [],
+          worshipCache.groupedMafatih || null,
+          worshipCache.anytimeDeeds || [],
+          fc.filters
+        );
+        const ghuroobVisible = filtered.coreStations.some(st => st && st.id === "ghuroob");
+        const ghuroobDeeds = filtered.groupedMafatih.get("ghuroob") || [];
+        const has53InGhuroob = ghuroobDeeds.some(d => d && d.rawItem && d.rawItem.id === 53);
+        const nafilaAsrFiltered = filtered.groupedMafatih.get("nafila_asr") || [];
+        const has53InNafilaAsr = nafilaAsrFiltered.some(d => d && d.rawItem && d.rawItem.id === 53);
+        if (!ghuroobVisible || !has53InGhuroob) {
+          errors.push(`Friday Dua al-Simat (ID 53) at sunset${offsetMins}m (${fc.label}): expected visible in 'ghuroob' (ghuroobVisible=${ghuroobVisible}, has53InGhuroob=${has53InGhuroob})`);
+        }
+        if (has53InNafilaAsr) {
+          errors.push(`Friday Dua al-Simat (ID 53) at sunset${offsetMins}m (${fc.label}): must not appear under 'nafila_asr'`);
+        }
+      }
+    }
+
     }
   );
 
