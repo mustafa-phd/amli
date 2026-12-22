@@ -4029,7 +4029,7 @@
     "prayer_triggers": [
       "maghrib"
     ],
-    "trigger_position": "after",
+    "trigger_position": "during",
     "start_anchor": "maghrib",
     "end_anchor": "isha",
     "start_offset_mins": 10,
@@ -4041,7 +4041,7 @@
     "prayer_triggers": [
       "isha"
     ],
-    "trigger_position": "after",
+    "trigger_position": "during",
     "start_anchor": "isha",
     "end_anchor": "midnight",
     "start_offset_mins": 10,

@@ -428,7 +428,7 @@ export async function validateFastingTaxonomy(datasets) {
       assert(WorshipSchedule.PRAYER_PHASES.some(p => p.key === "general" && p.label === "أعمال هذا الوقت"), "PRAYER_PHASES must include the neutral general phase");
       const phaseOf = id => WorshipSchedule.getDeedPrayerPhase(byId.get(id));
       for (const id of [36, 404, 408, 562, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
-      for (const id of [364, 439, 440, 446, 577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [364, 439, 440, 442, 443, 446, 577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
       for (const id of [3, 8, 365, 413, 436]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
       for (const id of [444, 558, 559, 560, 561, 672, 674, 675, 696]) assert(phaseOf(id) === "general", `Bedtime/timed deed ${id} must default to the general phase (got ${phaseOf(id)})`);
     }
