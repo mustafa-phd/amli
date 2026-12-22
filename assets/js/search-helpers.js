@@ -143,7 +143,8 @@ function isCompositeBleedMain(rawMain) {
     rawMain.includes("مسجد براثا والنواب الأربعة في بغداد") ||
     rawMain.includes("أعمال شهري جمادى الأولى وجمادى الآخرة") ||
     rawMain.includes("الفصل الثاني: الدعاء عند النوم والاستيقاظ") ||
-    rawMain.includes("الفصل الرابع: أدعية قبل الصلاة وبعدها")
+    rawMain.includes("الفصل الرابع: أدعية قبل الصلاة وبعدها") ||
+    rawMain.includes("فضيلة وذكر التعقيبات المختصة بصلاة الصبح")
   );
 }
 
@@ -313,7 +314,18 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "تسبيحات الزهراء": ["تسبيح السيدة الزهراء"],
   "الاحتضار": ["المحتضر", "الاحتضار"],
   "النوروز": ["النيروز", "النوروز"],
-  "الموتي": ["الأموات", "الموتى"]
+  "الموتي": ["الأموات", "الموتى"],
+  "سوره": ["سورة", "سور", "سورتي"],
+  "الاخلاص": ["الإخلاص", "التوحيد"],
+  "وجع": ["وجع", "ألم", "الآلام"],
+  "سيد الشهداء": ["الإمام الحسين"],
+  "سلمان الفارسي": ["سلمان المحمدي"],
+  "نافله الليل": ["صلاة الليل"],
+  "المناجاه الخمس عشر": ["المناجاة الخمس عشرة"],
+  "علي بن موسي": ["الإمام الرضا"],
+  "الامام علي بن موسي": ["الإمام الرضا"],
+  "موسي بن جعفر": ["الإمام الكاظم"],
+  "الامام موسي بن جعفر": ["الإمام الكاظم"]
 });
 
 const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
@@ -415,7 +427,9 @@ function isExpandedQuerySpec(querySpec) {
   return Boolean(querySpec && (querySpec.phraseStrings || querySpec.tokenGroups));
 }
 
-function buildSynonymTokenAlts(syns) {
+const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان"]);
+
+function buildSynonymTokenAlts(syns, literalTerm = "") {
   const seen = new Set();
   const alts = [];
   for (let i = 0; i < syns.length; i++) {
@@ -423,6 +437,10 @@ function buildSynonymTokenAlts(syns) {
     if (!normSyn || seen.has(normSyn)) continue;
     seen.add(normSyn);
     alts.push(normSyn.split(" ").filter(Boolean));
+  }
+  if (literalTerm && !seen.has(literalTerm)) {
+    seen.add(literalTerm);
+    alts.push(literalTerm.includes(" ") ? literalTerm : [literalTerm]);
   }
   return alts;
 }
@@ -445,7 +463,12 @@ function buildExpandedQueryGroups(rawQuery) {
       phraseStrings.push(normSyn);
       phraseAlts.push(normSyn.split(" ").filter(Boolean));
     }
-    return { tokens, phraseStrings, phraseAlts, tokenGroups: null };
+    if (!NON_LITERAL_STANDALONE_SYNONYM_KEYS.has(q) && !seen.has(q)) {
+      seen.add(q);
+      phraseStrings.push(q);
+      phraseAlts.push(tokens);
+    }
+    return { queryNorm: q, tokens, phraseStrings, phraseAlts, tokenGroups: null };
   }
 
   let hasExpansion = false;
@@ -458,7 +481,7 @@ function buildExpandedQueryGroups(rawQuery) {
       const subSyns = lookupSearchSynonyms(subPhrase);
       if (Array.isArray(subSyns) && subSyns.length) {
         hasExpansion = true;
-        tokenGroups.push(buildSynonymTokenAlts(subSyns));
+        tokenGroups.push(buildSynonymTokenAlts(subSyns, subPhrase));
         matchedSpan = spanLen;
         break;
       }
@@ -471,17 +494,21 @@ function buildExpandedQueryGroups(rawQuery) {
     const syns = lookupSearchSynonyms(tok);
     if (Array.isArray(syns) && syns.length) {
       hasExpansion = true;
-      tokenGroups.push(buildSynonymTokenAlts(syns));
+      tokenGroups.push(buildSynonymTokenAlts(syns, tok));
     } else {
       tokenGroups.push([[tok]]);
     }
     i++;
   }
-  return { tokens, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null };
+  return { queryNorm: q, tokens, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null };
 }
 
 function getSearchQuerySpec(query) {
   return buildExpandedQueryGroups(query);
+}
+
+function matchesTokenGroupAlt(text, alt) {
+  return typeof alt === "string" ? matchesArWord(text, alt) : matchesAllArWords(text, alt);
 }
 
 function matchesExpandedQuery(text, querySpec) {
@@ -500,7 +527,7 @@ function matchesExpandedQuery(text, querySpec) {
     const alts = querySpec.tokenGroups[i];
     let matched = false;
     for (let j = 0; j < alts.length; j++) {
-      if (matchesAllArWords(text, alts[j])) {
+      if (matchesTokenGroupAlt(text, alts[j])) {
         matched = true;
         break;
       }
@@ -542,7 +569,7 @@ function titleMatchRankExpanded(titleNorm, querySpec) {
   for (let i = 0; i < querySpec.tokenGroups.length; i++) {
     const alts = querySpec.tokenGroups[i];
     for (let j = 0; j < alts.length; j++) {
-      if (matchesAllArWords(titleNorm, alts[j])) {
+      if (matchesTokenGroupAlt(titleNorm, alts[j])) {
         hits++;
         break;
       }
@@ -551,6 +578,48 @@ function titleMatchRankExpanded(titleNorm, querySpec) {
   if (hits === querySpec.tokenGroups.length) return 2;
   if (hits > 0 && best < 1) return 1;
   return best;
+}
+
+function titleMatchTierExpanded(titleNorm, querySpec) {
+  if (!querySpec || !titleNorm) return 0;
+  const queryNorm = typeof querySpec.queryNorm === "string"
+    ? querySpec.queryNorm
+    : (Array.isArray(querySpec.tokens) ? querySpec.tokens.join(" ") : "");
+  if (queryNorm && titleNorm === queryNorm) return 4;
+  if (queryNorm && matchesArWord(titleNorm, queryNorm)) return 3;
+  if (querySpec.phraseStrings) {
+    for (let i = 0; i < querySpec.phraseStrings.length; i++) {
+      if (matchesArWord(titleNorm, querySpec.phraseStrings[i])) return 3;
+    }
+  }
+  return titleMatchRankExpanded(titleNorm, querySpec);
+}
+
+function sortSearchMatches(items, querySpec, getTitleNorm = null) {
+  if (!Array.isArray(items) || items.length < 2 || !querySpec) return items;
+  const resolveTitle = typeof getTitleNorm === "function"
+    ? getTitleNorm
+    : it => {
+        const sf = computeItemSearchFields(it);
+        return sf ? sf._sTitle : normArSearch(it?.title || "");
+      };
+  const scored = new Array(items.length);
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    const titleNorm = resolveTitle(it) || "";
+    scored[i] = {
+      item: it,
+      tier: titleMatchTierExpanded(titleNorm, querySpec),
+      titleLen: titleNorm.length,
+      index: i
+    };
+  }
+  scored.sort((a, b) => (b.tier - a.tier) || (a.titleLen - b.titleLen) || (a.index - b.index));
+  const out = new Array(scored.length);
+  for (let i = 0; i < scored.length; i++) {
+    out[i] = scored[i].item;
+  }
+  return out;
 }
 
 function matchesAllTokens(text, tokens) {
@@ -631,5 +700,7 @@ export {
   matchesExpandedQuery,
   matchesItemSearchQuery,
   matchesArWord,
-  titleMatchRankExpanded
+  titleMatchRankExpanded,
+  titleMatchTierExpanded,
+  sortSearchMatches
 };

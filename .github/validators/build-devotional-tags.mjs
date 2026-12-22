@@ -427,9 +427,9 @@ const IMAM_PATTERNS = [
     patterns: [
       /خاتم الانبياء/g,
       /رسول الله/g,
-      /النبي الاكرم/g,
-      /النبي محمد/g,
-      /النبي صلي الله/g,
+      /(?:ال|لل)نبي الاكرم/g,
+      /(?:ال|لل)نبي محمد/g,
+      /(?:ال|لل)نبي صلي الله/g,
       /ولاده النبي/g,
       /في مدح النبي/g,
       /زياره النبي/g,
@@ -692,7 +692,11 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
 
   // Tasbih / Dhikr / Taqibat
-  if (hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|اذكار|الاذكار|ذكر|الذكر")) {
+  if (
+    hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|اذكار|الاذكار") ||
+    (cat === "التعقيبات والأذكار" && hasArWord(titleAbout, "ذكر|الذكر")) ||
+    /بذكر الحوقله|ذكر الله/.test(titleAbout)
+  ) {
     tags.push("التسبيح", "الأذكار");
   }
   if (cat === "التعقيبات والأذكار" || hasArWord(topicalText, "تعقيب|التعقيب|تعقيبات|التعقيبات") || /بعد كل صلاه|بعد الفريضه|عقب الصلوات/.test(topicalText)) {
@@ -723,6 +727,28 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
     }
     if (/السيده المعصومه|فاطمه المعصومه/.test(titleAbout)) {
       tags.push("فاطمة المعصومة", "قم");
+    }
+    if (
+      imamSet.has("الإمام الهادي") ||
+      imamSet.has("الإمام العسكري") ||
+      /سامراء|سرداب|السرداب/.test(topicalText)
+    ) {
+      tags.push("سامراء");
+    }
+    if (
+      imamSet.has("الإمام الحسن") ||
+      imamSet.has("الإمام السجاد") ||
+      imamSet.has("الإمام الباقر") ||
+      imamSet.has("الإمام الصادق") ||
+      /البقيع/.test(titleAbout)
+    ) {
+      tags.push("البقيع", "المدينة المنورة");
+    }
+    if (
+      imamSet.has("فاطمة الزهراء") ||
+      (imamSet.has("النبي محمد") && !/ولاده النبي|الزياره الجامعه/.test(titleAbout))
+    ) {
+      tags.push("المدينة المنورة");
     }
   }
 
