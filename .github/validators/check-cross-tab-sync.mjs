@@ -48,7 +48,7 @@ import {
   logQadaDay,
   resetQadaLedger,
   getPendingQadaAccrual
-} from "../../assets/js/tracker-tasbih.js";
+} from "../../assets/js/pages/tracker.js";
 import { tapTasbih } from "../../assets/js/tasbih-modal.js";
 
 function createMockDom() {

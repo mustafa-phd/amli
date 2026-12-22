@@ -13,9 +13,7 @@ import {
   DETAIL_CHUNK_COUNT,
   normalizeUiDigits,
   indexSourcesCatalog,
-  isSwControlledPage,
-  matchInDetailCache,
-  putInDetailCache
+  fetchCachedDetailChunk
 } from "./state.js";
 
 function formatCitationVolumePage(citation) {
@@ -567,7 +565,7 @@ async function ensureSourcesCatalogLoaded(options = {}) {
   return req;
 }
 
-function storeParsedCitationChunk(bucket, chunkKey, parsed) {
+function storeParsedCitationChunk(bucket, parsed) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const extracted = {};
   for (const [idStr, rec] of Object.entries(parsed)) {
@@ -582,83 +580,22 @@ function storeParsedCitationChunk(bucket, chunkKey, parsed) {
     state.citationsById = {};
   }
   Object.assign(state.citationsById, extracted);
-  if (typeof coreHooks.recordManifestFileHash === "function") {
-    coreHooks.recordManifestFileHash(chunkKey);
-  }
   return extracted;
-}
-
-async function readCachedCitationChunk(bucket, chunkKey, relUrl, cacheOnly = false) {
-  const cachedRes = await matchInDetailCache(relUrl);
-  if (!cachedRes) return null;
-  if (cacheOnly) {
-    coreHooks.recordManifestFileHash?.(chunkKey);
-    return true;
-  }
-  try {
-    return storeParsedCitationChunk(bucket, chunkKey, await cachedRes.json());
-  } catch {
-    return null;
-  }
 }
 
 async function loadCitationChunk(bucket, options = {}) {
   if (!Number.isInteger(bucket) || bucket < 0) return null;
-  const chunkKey = `details/chunk_${bucket}.json`;
-  const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkKey);
-  const forceRefresh = Boolean((options && options.forceRefresh) || stale);
-  const cacheOnly = Boolean(options && options.cacheOnly);
-  const skipCacheMatch = Boolean(options && options.skipCacheMatch);
-  const swControlled = isSwControlledPage();
-  if (!forceRefresh && !cacheOnly && citationChunkCache.has(bucket)) {
-    return citationChunkCache.get(bucket);
-  }
-  const signal = options && options.signal;
-  const existing = !cacheOnly ? citationChunkInflight.get(bucket) : null;
-  if (existing && !signal && (!forceRefresh || existing.forceRefresh)) {
-    return existing.promise;
-  }
-  const relUrl = `./data/details/chunk_${bucket}.json`;
-  const tryFallback = () => (forceRefresh && !cacheOnly && !swControlled)
-    ? readCachedCitationChunk(bucket, chunkKey, relUrl)
-    : Promise.resolve(null);
-  const promise = (async () => {
-    if (!forceRefresh && !swControlled && !skipCacheMatch) {
-      const cached = await readCachedCitationChunk(bucket, chunkKey, relUrl, cacheOnly);
-      if (cached) return cached;
-    }
-    try {
-      const res = await fetchProvJson(relUrl, { forceRefresh, signal });
-      if (!res || !res.ok) return tryFallback();
-      if (swControlled) {
-        if (cacheOnly) {
-          try {
-            if (res.body && typeof res.body.cancel === "function") {
-              await res.body.cancel().catch(() => {});
-            }
-          } catch {}
-          coreHooks.recordManifestFileHash?.(chunkKey);
-          return true;
-        }
-        return storeParsedCitationChunk(bucket, chunkKey, await res.json());
-      }
-      const cachePutPromise = putInDetailCache(relUrl, res);
-      if (cacheOnly && await cachePutPromise) {
-        coreHooks.recordManifestFileHash?.(chunkKey);
-        return true;
-      }
-      return storeParsedCitationChunk(bucket, chunkKey, await res.json());
-    } catch (err) {
-      if (isAbortErr(err, signal)) throw err;
-      return tryFallback();
-    }
-  })().finally(() => {
-    if (!cacheOnly && citationChunkInflight.get(bucket)?.promise === promise) {
-      citationChunkInflight.delete(bucket);
-    }
+  return fetchCachedDetailChunk(bucket, {
+    cache: citationChunkCache,
+    inflight: citationChunkInflight,
+    forceRefresh: Boolean(options && options.forceRefresh),
+    cacheOnly: Boolean(options && options.cacheOnly),
+    skipCacheMatch: Boolean(options && options.skipCacheMatch),
+    signal: options && options.signal,
+    dedupeWithSignal: false,
+    throwOnError: false,
+    parseChunk: parsed => storeParsedCitationChunk(bucket, parsed)
   });
-  if (!signal && !cacheOnly) citationChunkInflight.set(bucket, { promise, forceRefresh });
-  return promise;
 }
 
 function refreshProvenanceBoxAndPopover(rootSel, bodySel, popSel, boxItem, popItem) {

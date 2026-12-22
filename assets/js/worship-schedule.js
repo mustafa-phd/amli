@@ -1,6 +1,5 @@
-import { computeNightBoundaries } from "./prayer-timing.js";
-import { isValidDateObj } from "./tz-date.js";
-import SunsetBoundary from "./sunset-boundary.js";
+import { computeNightBoundaries } from "./astro-engine.js";
+import { isValidDateObj, pickValidSunset, resolveIslamicDayContext as tzResolveIslamicDayContext } from "./tz-date.js";
 import { lookupDayBucketIds } from "./day-buckets.js";
 import {
   coreHooks,
@@ -48,7 +47,7 @@ function firstValidDate(...candidates) {
 }
 
 function getSunsetBoundary(pt) {
-  return SunsetBoundary.pickValidSunset(pt);
+  return pickValidSunset(pt);
 }
 
 function resolveScheduleTimeContext({
@@ -146,7 +145,7 @@ function resolveScheduleTimeContext({
 }
 
 function resolveIslamicDayContext(options = {}) {
-  return SunsetBoundary.resolveIslamicDayContext(options);
+  return tzResolveIslamicDayContext(options);
 }
 
 function spanOffset(startDate, startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) {

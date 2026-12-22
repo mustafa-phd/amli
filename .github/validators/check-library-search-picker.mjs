@@ -188,8 +188,8 @@ export async function validateLibrarySearchPicker() {
     "assets/js/deed-modal.js must pass prog as progOverride to renderProgressBadgeHtml"
   );
   assert(
-    !libraryJs.includes("ensureVerifyBadgeCss"),
-    "assets/js/pages/library.js must not lazy-load verify-badge.css when library cards omit verification badges"
+    !libraryJs.includes("verify-badge"),
+    "assets/js/pages/library.js must not load verify-badge styles when library cards omit verification badges"
   );
   const calendarCss = readText("assets/css/calendar.css");
   assert(

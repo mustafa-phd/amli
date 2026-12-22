@@ -33,7 +33,7 @@ import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { TASBIH_PRESET_ORDER, saveTasbihState, loadTasbihState } from "../../assets/js/tasbih-state.js";
-import { renderTrackerHistory } from "../../assets/js/tracker-tasbih.js";
+import { renderTrackerHistory } from "../../assets/js/pages/tracker.js";
 import {
   renderTasbihUI,
   tapTasbih,

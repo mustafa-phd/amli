@@ -55,7 +55,7 @@ import {
   loadQadaLedger,
   importQadaLedgerJson,
   undoQadaAction
-} from "../../assets/js/tracker-tasbih.js";
+} from "../../assets/js/pages/tracker.js";
 
 export async function validateBackupUnified() {
   const { errors, assert } = createAssert();
@@ -1103,7 +1103,7 @@ export async function validateBackupUnified() {
     // 10. Static checks on assets/js/backup.js and settings.html
     const backupSrc = readText("assets/js/backup.js");
     const settingsHtml = readText("settings.html");
-    assert(!backupSrc.includes("tracker-tasbih.js"), "assets/js/backup.js must not import tracker-tasbih.js");
+    assert(!backupSrc.includes("pages/tracker.js"), "assets/js/backup.js must not import pages/tracker.js");
     assert(!backupSrc.includes("text/plain"), "assets/js/backup.js must never use text/plain MIME (prevents browsers saving .txt)");
     assert(backupSrc.includes('BACKUP_FILE_MIME = "application/x-amli"'), "assets/js/backup.js must use application/x-amli MIME for .amli downloads and showSaveFilePicker");
     const modalIdx = backupSrc.indexOf("function openBackupModal(");

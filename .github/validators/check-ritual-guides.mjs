@@ -1,6 +1,6 @@
 import { runCli, loadCoreDatasets, stripArabicDiacritics } from "./lib/load-data.mjs";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
-import * as WorshipStationGuides from "../../assets/js/worship-station-guides.js";
+import * as WorshipStationGuides from "../../assets/js/pages/times-interactions.js";
 
 // Audited prayer/wudu-prescribing practices that must require wudu
 const REQUIRED_WUDU_PRACTICE_IDS = [
@@ -982,7 +982,7 @@ export function validateRitualGuides(datasets) {
   // 7. Verify Salat al-Watirah seated posture & lazy station guides contract
   const STANDING_PHRASE_RE = /الوقوف|واقفاً|القيام/;
   if (typeof WorshipSchedule.buildPrayerSteps2Rak !== "undefined" || typeof WorshipSchedule.buildPrayerSteps4Rak !== "undefined") {
-    errors.push("worship-schedule.js must not export buildPrayerSteps2Rak or buildPrayerSteps4Rak after extraction to worship-station-guides.js");
+    errors.push("worship-schedule.js must not export buildPrayerSteps2Rak or buildPrayerSteps4Rak after extraction to pages/times-interactions.js");
   }
   const seatedSteps = WorshipStationGuides.buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true);
   for (const step of seatedSteps) {
@@ -1042,7 +1042,7 @@ export function validateRitualGuides(datasets) {
   const watiraStation = coreStations.find(s => s.id === "watira");
   const watiraGuide = watiraStation ? WorshipStationGuides.getStationGuide(watiraStation) : null;
   if (!watiraStation || !Array.isArray(watiraGuide?.steps) || watiraGuide.steps.length < 3) {
-    errors.push("worship-station-guides.js must provide watira station seated steps");
+    errors.push("pages/times-interactions.js must provide watira station seated steps");
   } else {
     for (const step of watiraGuide.steps) {
       if (STANDING_PHRASE_RE.test(step.text || "")) {

@@ -6,7 +6,7 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { loadSwSandbox, withMockEnv, createMockStorage } from "./lib/mocks.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
-import PrayerTiming from "../../assets/js/prayer-timing.js";
+import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
@@ -33,7 +33,7 @@ import {
   handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible
 } from "../../assets/js/core-app.js";
-import { getPendingQadaAccrual, renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
+import { getPendingQadaAccrual, renderTrackerChecklist } from "../../assets/js/pages/tracker.js";
 
 function fullDayEntry() {
   const stations = {};

@@ -429,15 +429,6 @@ const DEED_TASBIH_PRESETS = Object.freeze({
   504: ["rabb_ighfir75"],
   703: ["rabb_ighfir75"]
 });
-const STATION_TASBIH_PRESETS = {
-  subh: ["zahra"],
-  dhuhr: ["zahra"],
-  asr: ["zahra"],
-  maghrib: ["zahra"],
-  isha: ["zahra"],
-  nafila_asr: ["istighfar70"],
-  layl: ["istighfar70", "afw300", "zahra"]
-};
 
 const DEDICATED_TASBIH_DEED_IDS = Object.freeze(new Set([
   145, // تسبيحات السحر في شهر رمضان
@@ -974,7 +965,7 @@ function setTasbihFullAreaTap(enabled) {
 }
 
 function buildTasbihLaunchButtonsHtml(stationId) {
-  return buildTasbihButtonsHtml(stationId, STATION_TASBIH_PRESETS, pid => {
+  return buildTasbihButtonsHtml(stationId, pid => {
     const p = typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid) ? TASBIH_PRESETS[pid] : null;
     return p ? { id: p.id, label: p.launchLabel } : null;
   });
@@ -997,7 +988,6 @@ export {
   TASBIH_PRESET_GUIDE,
   getTasbihPresetGuide,
   getContextualTasbihPresetIds,
-  STATION_TASBIH_PRESETS,
   DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,
   sanitizeTasbihCustomLabel,

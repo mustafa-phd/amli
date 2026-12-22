@@ -792,7 +792,7 @@ export async function validatePerfBudgets() {
     "function populateDrawerList(",
     "function findOccasionTimedStationWrap(",
     "function openAndScrollStationDrawer(",
-    "function loadStationGuidesModule(",
+    "function getStationGuide(",
     "function autoDisableAlertsForOptionalOptions("
   ]) {
     assert(
@@ -842,11 +842,11 @@ export async function validatePerfBudgets() {
   assert(coreJs.includes("function ensureOverlaysCss()"), "core-app.js must define ensureOverlaysCss()");
 
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 12 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 10 },
-    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 10 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 9 },
-    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 11 },
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 10 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 9 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 9 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 7 },
+    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 10 },
     { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 8, allowReaderModules: true }
   ];
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
@@ -869,7 +869,7 @@ export async function validatePerfBudgets() {
     if (html !== "aml.html") assert(!htmlSrc.includes("deed-shared.css") && !htmlSrc.includes("deed-shared.min.css"), `${html} must not include render-blocking deed-shared CSS link`);
     const graph = computeTransitiveStaticGraph(entry);
     if (html === "aml.html") {
-      for (const forbidden of ["assets/js/astro-engine.min.js", "assets/js/sunset-boundary.min.js", "assets/js/deed-modal.min.js", "assets/js/collections-prefs.min.js"]) {
+      for (const forbidden of ["assets/js/astro-engine.min.js", "assets/js/deed-modal.min.js", "assets/js/collections-prefs.min.js"]) {
         assert(!graph.has(forbidden), `aml.html cold static graph must not include ${forbidden}`);
       }
     }
@@ -888,11 +888,11 @@ export async function validatePerfBudgets() {
     if (html === "calendar.html" || html === "library.html" || html === "settings.html" || html === "tracker.html") assert(!actualSet.has("./assets/js/worship-schedule.min.js"), `${html} must never preload worship-schedule.min.js`);
     if (html === "aml.html") assert(!actualSet.has("./assets/js/catalog-store.min.js"), "aml.html must not modulepreload catalog-store.min.js");
     if (html === "tracker.html") {
-      for (const forbidden of ["./assets/js/worship-engine.min.js", "./assets/js/day-buckets.min.js", "./assets/js/prayer-timing.min.js", "./assets/js/tasbih-modal.min.js"]) {
+      for (const forbidden of ["./assets/js/worship-engine.min.js", "./assets/js/day-buckets.min.js", "./assets/js/tasbih-modal.min.js"]) {
         assert(!actualSet.has(forbidden), `tracker.html must never preload ${forbidden}`);
       }
     }
-    if (html === "settings.html") assert(!actualSet.has("./assets/js/tracker-tasbih.min.js"), "settings.html must never preload tracker-tasbih.min.js");
+    if (html === "settings.html") assert(!actualSet.has("./assets/js/pages/tracker.min.js"), "settings.html must never preload pages/tracker.min.js");
     assert(htmlSrc.includes('<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>'), `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`);
     assert(!htmlSrc.includes("noto-kufi-arabic-arabic.woff2") && !htmlSrc.includes("noto-kufi-arabic-latin.woff2"), `${html} must not reference legacy font files`);
   }
@@ -937,14 +937,14 @@ export async function validatePerfBudgets() {
   // 9. Scoped modal CSS, parallel cities.json prefetch & warmup, /library conditional catalog preload, early IP geo prefetch (formerly perf-v244)
   const settingsHtml = readText("settings.html");
   const settingsCss = readText("assets/css/settings.css");
-  assert(coreJs.includes("const ensureAlertCardCss =") && coreJs.includes("const ensureVerifyBadgeCss =") && coreJs.includes("const ensureTasbihCss =") && coreJs.includes("const ensureDeedSharedCss ="), "core-app.js must define memoized ensureAlertCardCss, ensureVerifyBadgeCss, ensureTasbihCss, and ensureDeedSharedCss");
+  assert(coreJs.includes("const ensureTasbihCss =") && coreJs.includes("const ensureDeedSharedCss ="), "core-app.js must define memoized ensureTasbihCss and ensureDeedSharedCss");
   assert(settingsHtml.includes("assets/css/settings.min.css") && settingsCss.includes(".typo-row{"), "settings.html must load assets/css/settings.min.css statically with merged .typo-* controls");
   const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
-  assert(Boolean(ensureOverlaysMatch) && !ensureOverlaysMatch[0].includes("typography-controls.css") && !ensureOverlaysMatch[0].includes("VERIFY_BADGE_CSS_HREF") && !ensureOverlaysMatch[0].includes("ALERT_CARD_SHARED_CSS_HREF") && !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"), "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets");
-  assert(/function _loadLazyOverlayModule\(key,\s*importer,\s*extraCss\s*=\s*\[\]\)/.test(coreJs) && /function loadLocationHubModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"location-hub",[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?\[ensureAlertCardCss\]\s*\);/.test(coreJs) && /function loadBackupModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"backup",[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?\[ensureAlertCardCss\]\s*\);/.test(coreJs) && /function loadImsakiyahModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"imsakiyah-modal",[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)/.test(coreJs) && /function loadQiblaModule\(\)\s*\{\s*return _loadLazyOverlayModule\("qibla",\s*\(\)\s*=>\s*import\("\.\/qibla\.js"\)\);/.test(coreJs) && /toggleDlgSourcePopover[\s\S]*?ensureVerifyBadgeCss\(\)[\s\S]*?ensureDeedSharedCss\(\)/.test(coreJs), "core-app.js _loadLazyOverlayModule must map each lazy modal to its exact stylesheet dependencies");
-  assert(/function toggleHeaderPopover[\s\S]*?ensureAlertCardCss/.test(coreJs) && /async function openStationModal[\s\S]*?ensureVerifyBadgeCss\(\)[\s\S]*?ensureDeedSharedCss\(\)/.test(timesInteractionsJs) && /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/.test(libraryJs), "toggleHeaderPopover must load alert-card-shared.css, openStationModal must load verify-badge.css + deed-shared.css, and openCollectionNameModal must load deed-shared.css");
+  assert(Boolean(ensureOverlaysMatch) && !ensureOverlaysMatch[0].includes("typography-controls.css") && !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"), "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets");
+  assert(/function _loadLazyOverlayModule\(key,\s*importer,\s*extraCss\s*=\s*\[\]\)/.test(coreJs) && /function loadLocationHubModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"location-hub",[\s\S]*?import\("\.\/location-hub\.js"\)/.test(coreJs) && /function loadBackupModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"backup",[\s\S]*?import\("\.\/backup\.js"\)/.test(coreJs) && /function loadImsakiyahModule\(\)[\s\S]*?_loadLazyOverlayModule\(\s*"imsakiyah-modal",[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)/.test(coreJs) && /function loadQiblaModule\(\)\s*\{\s*return _loadLazyOverlayModule\("qibla",\s*\(\)\s*=>\s*import\("\.\/qibla\.js"\)\);/.test(coreJs) && /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/.test(coreJs), "core-app.js _loadLazyOverlayModule must map each lazy modal to its exact stylesheet dependencies");
+  assert(/function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/.test(coreJs) && /async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/.test(timesInteractionsJs) && /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/.test(libraryJs), "toggleHeaderPopover must load overlays CSS, openStationModal must load deed-shared.css, and openCollectionNameModal must load deed-shared.css");
   assert(/function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/.test(coreJs) && /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?loadLocationHubModule\(\)/.test(coreJs) && /async function loadCitiesCatalog\(options = \{\}\)[\s\S]*?options\.prefetchedCitiesPromise/.test(locationHubJs) && /function ensureCitiesLoaded\(options = \{\}\)[\s\S]*?prefetchedCitiesPromise/.test(locationHubJs), "openLocationModal must prefetch ./data/cities.json in parallel with loadLocationHubModule() and reuse it in location-hub.js");
-  assert(/function loadNotifUiModule\(\)[\s\S]*?canExpandNotifPopover\(\)[\s\S]*?Promise\.all\(\[modPromise,\s*ensureOverlaysCss\(\),\s*ensureAlertCardCss\(\)\]\)/.test(coreJs), "loadNotifUiModule must load ensureOverlaysCss() and ensureAlertCardCss() in parallel with notif-ui.js when popover can expand");
+  assert(/function loadNotifUiModule\(\)[\s\S]*?canExpandNotifPopover\(\)[\s\S]*?Promise\.all\(\[modPromise,\s*ensureOverlaysCss\(\)\]\)/.test(coreJs), "loadNotifUiModule must load ensureOverlaysCss() in parallel with notif-ui.js when popover can expand");
   assert(/function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?kind === "notif"[\s\S]*?loadNotifUiModule\(\)\.catch/.test(coreJs) && /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/.test(coreJs) && /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/.test(coreJs) && /bindModalWarmup\(locPill,\s*"location"\)/.test(timesJs) && /bindModalWarmup\(timetableBtn,\s*"timetable"\)/.test(timesJs) && /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/.test(timesJs), "Primary modal triggers must bind passive pointerdown/focusin warmup with saveData guard");
 
   const runThemeBootLibrary = ({ warm, saved, metaCached = false }) => {

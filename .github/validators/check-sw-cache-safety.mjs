@@ -283,7 +283,7 @@ export async function validateSwCacheSafety() {
     );
 
     // 2c. Unversioned JS: cache-miss fetches with { cache: 'no-cache' }, warm hit serves cache-first from release-scoped CACHE_NAME, forceRefresh revalidates, offline serves cached copy
-    const unversionedJsUrl = `${ORIGIN}/assets/js/tracker-tasbih.js`;
+    const unversionedJsUrl = `${ORIGIN}/assets/js/tasbih-modal.js`;
     forceOffline = false;
     const hitsBeforeMiss = onlineNetworkHits;
     const missJsRes = await dispatchFetch(unversionedJsUrl);

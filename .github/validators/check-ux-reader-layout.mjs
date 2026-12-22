@@ -39,7 +39,7 @@ export async function validateUxReaderLayout() {
   const prefsJs = readText("assets/js/collections-prefs.js");
   const trackerHtml = readText("tracker.html");
   const trackerCss = readText("assets/css/tracker.css");
-  const trackerTasbihJs = readText("assets/js/tracker-tasbih.js");
+  const trackerTasbihJs = readText("assets/js/pages/tracker.js");
   const worshipHistoryJs = readText("assets/js/worship-history.js");
   const calendarJs = readText("assets/js/pages/calendar.js");
   const calendarCss = readText("assets/css/calendar.css");
@@ -153,7 +153,7 @@ export async function validateUxReaderLayout() {
   assert(trackerHtml.includes('id="trackerFastingRow"') && trackerHtml.includes('id="trackerFastingToggleBtn"'), "tracker.html must include #trackerFastingRow inside #trackerChecklistCard");
   assert(worshipHistoryJs.includes("function countFastedDays(") && worshipHistoryJs.includes("fastedDays: countFastedDays("), "worship-history.js must count all fasted days in computeWorshipStreaks");
   assert(/\.tracker-summary-grid\{[^}]*display:grid[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)[^}]*gap:0[^}]*border-radius:14px[^}]*overflow:hidden/.test(trackerCss) && /\.tracker-summary-grid\s+\.tracker-summary-cell\s*\+\s*\.tracker-summary-cell\{[^}]*border-inline-start:/.test(trackerCss) && !/\.tracker-summary-grid\s+\.tracker-summary-cell:nth-child\(n\+3\)/.test(trackerCss), "tracker.css must style .tracker-summary-grid as a single-row 4-column unified divided rectangle");
-  assert(!/import\s*\{[^}]*\bisValidQadaPace\b[^}]*\}\s*from\s*["']\.\/state\.js["']/.test(trackerTasbihJs), "tracker-tasbih.js must not statically named-import isValidQadaPace from ./state.js (SW upgrade safety)");
+  assert(!/import\s*\{[^}]*\bisValidQadaPace\b[^}]*\}\s*from\s*["']\.\.?\/state\.js["']/.test(trackerTasbihJs), "pages/tracker.js must not statically named-import isValidQadaPace from ../state.js (SW upgrade safety)");
   assert(!crossTabJs.includes("} else if (flags.needWorshipProgress)") && crossTabJs.includes("if (flags.needWorshipProgress)") && coreJs.includes("captureObservedStorageSnapshot()") && coreJs.includes("onPageHide?.()") && readerJs.includes("function resetTransientReaderUiOnLeave()") && amlJs.includes("resetTransientReaderUiOnLeave()"), "bfcache/pageshow sync must refresh worship progress UI and reset transient reader UI on leave/return");
   assert(!calendarJs.includes("gs-temporal-badge") && !calendarCss.includes(".gs-temporal-badge"), "calendar.js and calendar.css must omit .gs-temporal-badge from Search deed cards");
 

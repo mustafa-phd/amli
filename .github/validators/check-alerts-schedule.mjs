@@ -10,7 +10,7 @@ import {
   runInVmSandbox
 } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/tz-date.js";
-import PrayerTiming from "../../assets/js/prayer-timing.js";
+import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   state,
@@ -791,11 +791,11 @@ export async function validateAlertsSchedule() {
   );
 
   // Lazy-loading guardrail on settings.html & settings.js
-  for (const lazyMod of ["location-hub.js", "prayer-timing.js"]) {
+  for (const lazyMod of ["location-hub.js"]) {
     assert(!settingsHtml.includes(lazyMod), `settings.html must keep ${lazyMod} lazy-loaded (not referenced in HTML)`);
   }
   const settingsJs = readText("assets/js/pages/settings.js");
-  for (const lazyMod of ["location-hub.js", "astro-engine.js", "prayer-timing.js"]) {
+  for (const lazyMod of ["location-hub.js"]) {
     assert(!settingsJs.includes(lazyMod), `assets/js/pages/settings.js must keep ${lazyMod} lazy-loaded`);
   }
   assert(settingsJs.includes("openCalcSettingsModal"), "assets/js/pages/settings.js must wire openCalcSettingsModal");

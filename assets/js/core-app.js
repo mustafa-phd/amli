@@ -133,8 +133,6 @@ const SIGNED_INT_RE = /^[+-]?\d+$/;
 
 const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=21";
 const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.min.css?v=21";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.min.css?v=21";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.min.css?v=21";
 const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=21";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
@@ -163,13 +161,11 @@ function _mkCss(href, sel = `link[href^="${href.split("?")[0]}"]`, key = "") {
 }
 const _overlaysCss = _mkCss(OVERLAYS_CSS_HREF, 'link[data-overlays-css="1"]', "overlaysCss");
 const ensureTasbihCss = _mkCss(TASBIH_SHARED_CSS_HREF);
-const ensureVerifyBadgeCss = _mkCss(VERIFY_BADGE_CSS_HREF);
-const ensureAlertCardCss = _mkCss(ALERT_CARD_SHARED_CSS_HREF);
 const ensureDeedSharedCss = _mkCss(DEED_SHARED_CSS_HREF);
 function ensureOverlaysCss() { return _overlaysCss(); }
-function runWithOverlaysCss(fn, extra) {
-  if ((_overlaysCss._ok && (!extra || extra._ok)) || !canLoadStylesheets()) fn();
-  else Promise.all(extra ? [ensureOverlaysCss(), extra()] : [ensureOverlaysCss()]).then(fn);
+function runWithOverlaysCss(fn) {
+  if (_overlaysCss._ok || !canLoadStylesheets()) fn();
+  else ensureOverlaysCss().then(fn);
 }
 
 if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
@@ -240,7 +236,7 @@ function toggleHeaderPopover(panelId, triggerId, onOpen) {
     if (onOpen) onOpen();
     panel.hidden = false;
     syncPopBtn(trigger, panelId, true, true);
-  }, ensureAlertCardCss);
+  });
   return true;
 }
 if (typeof document !== "undefined") {
@@ -1947,29 +1943,27 @@ function _loadLazyModule(key, importer) {
 function _loadLazyOverlayModule(key, importer, extraCss = []) {
   return _loadLazyModule(key, () => Promise.all([importer(), ensureOverlaysCss(), ...extraCss.map(fn => fn())]).then(([mod]) => mod));
 }
-function loadLocationHubModule() { return _loadLazyOverlayModule("location-hub", () => Promise.all([import("./location-hub.js"), import("./prayer-timing.js"), import("./location-ip.js")]).then(([mod]) => mod), [ensureAlertCardCss]); }
+function loadLocationHubModule() { return _loadLazyOverlayModule("location-hub", () => Promise.all([import("./location-hub.js"), import("./astro-engine.js"), import("./location-ip.js")]).then(([mod]) => mod)); }
 function loadLocationIpModule() { return _loadLazyModule("location-ip", () => import("./location-ip.js")); }
 function loadQiblaModule() { return _loadLazyOverlayModule("qibla", () => import("./qibla.js")); }
 function loadReaderModule() { return _loadLazyOverlayModule("reader", () => Promise.all([import("./reader.js"), import("./tasbih-state.js")]).then(([mod]) => mod)); }
 function loadTasbihModalModule() { return _loadLazyOverlayModule("tasbih-modal", () => Promise.all([import("./tasbih-modal.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod), [ensureTasbihCss]); }
-function loadTrackerTasbihModule() { return _loadLazyOverlayModule("tracker-tasbih", () => Promise.all([import("./tracker-tasbih.js"), loadWorshipHistoryModule()]).then(([mod]) => mod), [ensureTasbihCss]); }
-function loadBackupModule() { return _loadLazyOverlayModule("backup", () => Promise.all([import("./backup.js"), import("./tasbih-state.js")]).then(([mod]) => mod), [ensureAlertCardCss]); }
+function loadBackupModule() { return _loadLazyOverlayModule("backup", () => Promise.all([import("./backup.js"), import("./tasbih-state.js")]).then(([mod]) => mod)); }
 function loadHijriModalModule() { return _loadLazyOverlayModule("hijri-modal", () => Promise.all([import("./hijri-modal.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)); }
 function loadAdhanAudioModule() { return _loadLazyOverlayModule("adhan-audio", () => import("./adhan-audio.js")); }
 function loadOfflineDetailsModule() { return _loadLazyModule("offline-details", () => Promise.all([import("./offline-details.js"), loadCatalogStoreModule()]).then(([mod]) => mod)); }
 function _loadProvenancePopoverCore() { return _loadLazyModule("provenance-popover", () => import("./provenance-popover.js")); }
-function loadProvenancePopoverModule() { ensureVerifyBadgeCss(); return Promise.all([_loadProvenancePopoverCore(), loadDeedModalModule()]).then(([m]) => m); }
-function loadImsakiyahModule() { return _loadLazyOverlayModule("imsakiyah-modal", () => Promise.all([import("./imsakiyah-modal.js"), import("./prayer-timing.js")]).then(([mod]) => mod)); }
-function loadAlertSyncModule() { return _loadLazyModule("alert-sync", () => Promise.all([import("./alert-sync.js"), import("./worship-schedule.js"), import("./worship-engine.js"), import("./prayer-timing.js"), import("./day-buckets.js")]).then(([mod]) => mod)); }
+function loadProvenancePopoverModule() { ensureDeedSharedCss(); return Promise.all([_loadProvenancePopoverCore(), loadDeedModalModule()]).then(([m]) => m); }
+function loadImsakiyahModule() { return _loadLazyOverlayModule("imsakiyah-modal", () => Promise.all([import("./imsakiyah-modal.js"), import("./astro-engine.js")]).then(([mod]) => mod)); }
+function loadAlertSyncModule() { return _loadLazyModule("alert-sync", () => Promise.all([import("./alert-sync.js"), import("./worship-schedule.js"), import("./worship-engine.js"), import("./astro-engine.js"), import("./day-buckets.js")]).then(([mod]) => mod)); }
 function loadCrossTabSyncModule() { return _loadLazyModule("cross-tab-sync", () => Promise.all([import("./cross-tab-sync.js"), import("./tasbih-state.js"), loadWorshipHistoryModule()]).then(([mod]) => mod)); }
 function loadNotifUiModule() {
   const modPromise = _loadLazyModule("notif-ui", () => import("./notif-ui.js"));
   if (!canExpandNotifPopover()) return modPromise;
-  return Promise.all([modPromise, ensureOverlaysCss(), ensureAlertCardCss()]).then(([mod]) => mod);
+  return Promise.all([modPromise, ensureOverlaysCss()]).then(([mod]) => mod);
 }
 function loadDeedModalModule() { return _loadLazyModule("deed-modal", () => import("./deed-modal.js")); }
 function loadCollectionsPrefsModule() { return _loadLazyModule("collections-prefs", () => import("./collections-prefs.js")); }
-function loadSunsetBoundaryModule() { return _loadLazyModule("sunset-boundary", () => import("./sunset-boundary.js")); }
 function loadCatalogStoreModule() { return _loadLazyModule("catalog-store", () => import("./catalog-store.js")); }
 function loadWorshipHistoryModule() { return _loadLazyModule("worship-history", () => import("./worship-history.js")); }
 
@@ -2018,7 +2012,7 @@ const fetchItemDetailFromNetwork = _lazyCall(loadOfflineDetailsModule, "fetchIte
 const fetchItemDetail = _lazyCall(loadOfflineDetailsModule, "fetchItemDetail");
 const renderProvenanceHtml = (it, opts = {}) => lazyHooks.renderProvenanceHtml ? lazyHooks.renderProvenanceHtml(it, opts) : "";
 const closeDlgSourcePopover = (r = false) => lazyHooks.closeDlgSourcePopover?.(r);
-const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), loadDeedModalModule(), ensureOverlaysCss(), ensureVerifyBadgeCss(), ensureDeedSharedCss()]).then(([m]) => m.toggleDlgSourcePopover());
+const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), loadDeedModalModule(), ensureOverlaysCss(), ensureDeedSharedCss()]).then(([m]) => m.toggleDlgSourcePopover());
 const ensureCitationsLoaded = (opts = {}) => (opts?.cacheOnly === true ? _loadProvenancePopoverCore() : loadProvenancePopoverModule()).then(m => m.ensureCitationsLoaded(opts));
 let _citiesPrefetch = null;
 function prefetchCitiesJson() {
@@ -2118,7 +2112,7 @@ const openTasbihInTracker = _lazyCall(loadTasbihModalModule, "openTasbihInTracke
 const loadQadaLedger = _lh("loadQadaLedger");
 const renderTasbihUI = _lh("renderTasbihUI");
 const renderTrackerChecklist = _lh("renderTrackerChecklist");
-const renderTrackerTab = () => typeof lazyHooks.renderTrackerTab === "function" ? lazyHooks.renderTrackerTab() : loadTrackerTasbihModule().then(m => { m.loadQadaLedger?.(); return m.renderTrackerTab(); });
+const renderTrackerTab = _lh("renderTrackerTab");
 const openBackupModal = (t = null, o = {}) => Promise.all([loadBackupModule(), loadCollectionsPrefsModule(), loadWorshipHistoryModule()]).then(([m]) => m.openBackupModal(t, o));
 const scheduleLinkedBackupAutoSyncBridge = () => {
   if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") return lazyHooks.scheduleLinkedBackupAutoSync();
@@ -2143,7 +2137,7 @@ Object.assign(coreHooks, {
   normalizeReaderLineHeight, loadReaderPrefs, dayMatchCache, itemDetailCache, renderTasbihUI, renderTrackerTab,
   normalizeReaderAutoScrollSpeed, isWakeLockSupported, getIslamicDayContext, computeAutoHijriDate, setHijriOffset,
   getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, syncDisclosureTrigger,
-  scheduleNextSunsetRollover, loadDeedModalModule, loadCollectionsPrefsModule, loadSunsetBoundaryModule,
+  scheduleNextSunsetRollover, loadDeedModalModule, loadCollectionsPrefsModule,
   CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS
 });
 
@@ -2191,6 +2185,6 @@ export {
   DEFAULT_CALC_SETTINGS, CALC_METHODS, renderTrackerChecklist, recordWorshipDhikr, flushWorshipHistorySave,
   flushPendingTasbihPersistence, saveWorshipHistory, loadWorshipHistory, computeWorshipStreaks,
   resetWorshipHistory, syncStationToWorshipHistory, captureObservedStorageSnapshot, handleCrossTabStorageEvent,
-  reconcileStorageChangesOnVisible, ensureOverlaysCss, ensureVerifyBadgeCss, ensureAlertCardCss,
+  reconcileStorageChangesOnVisible, ensureOverlaysCss,
   ensureDeedSharedCss, bindModalWarmup
 };

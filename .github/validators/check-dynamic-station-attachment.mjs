@@ -1,7 +1,7 @@
 import { runCli, readJson } from "./lib/load-data.mjs";
 import { withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/tz-date.js";
-import PrayerTiming from "../../assets/js/prayer-timing.js";
+import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { coreHooks, state } from "../../assets/js/state.js";
 import { addHijriDays } from "../../assets/js/core-app.js";

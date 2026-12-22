@@ -81,7 +81,7 @@ export async function validateUxCore(datasets) {
   const calendarJs = readText("assets/js/pages/calendar.js");
   const libraryJs = readText("assets/js/pages/library.js");
   const settingsJs = readText("assets/js/pages/settings.js");
-  const trackerTasbihJs = readText("assets/js/tracker-tasbih.js");
+  const trackerTasbihJs = readText("assets/js/pages/tracker.js");
   const tasbihModalJs = readText("assets/js/tasbih-modal.js");
   const tasbihStateJs = readText("assets/js/tasbih-state.js");
   const deedModalJs = readText("assets/js/deed-modal.js");
@@ -93,7 +93,6 @@ export async function validateUxCore(datasets) {
 
   const baseCss = readText("assets/css/base.css");
   const overlaysCss = readText("assets/css/overlays.css");
-  const alertCardSharedCss = readText("assets/css/alert-card-shared.css");
   const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
   const deedSharedCss = readText("assets/css/deed-shared.css");
   const timesCss = readText("assets/css/times.css");
@@ -165,13 +164,13 @@ export async function validateUxCore(datasets) {
     ["assets/js/pages/settings.js", settingsJs],
     ["assets/js/reader.js", readerJs],
     ["assets/js/backup.js", backupJs],
-    ["assets/js/tracker-tasbih.js", trackerTasbihJs]
+    ["assets/js/pages/tracker.js", trackerTasbihJs]
   ]) {
     assert(src.includes("formatArCount("), `${modPath} must use shared formatArCount() helper`);
   }
   assert(!calendarJs.includes("${publishableCount} نصاً") && !calendarJs.includes("${progress.total} نصاً"), "assets/js/pages/calendar.js must not hardcode 'نصاً' for dynamic counts");
   assert(!coreJs.includes("${formatHijriOffsetTag(state.hijriOffset)} يوم") && !hijriModalJs.includes("${coreHooks.formatHijriOffsetTag(draftOffset)} يوم"), "core-app.js and hijri-modal.js must not hardcode 'يوم' for dynamic Hijri offset counts");
-  assert(!trackerTasbihJs.includes("(${nextStage.target} مرة)"), "assets/js/tracker-tasbih.js must not hardcode 'مرة' for dynamic tasbih stage target counts");
+  assert(!trackerTasbihJs.includes("(${nextStage.target} مرة)"), "assets/js/pages/tracker.js must not hardcode 'مرة' for dynamic tasbih stage target counts");
 
   assert(isolateLtr(null) === "" && isolateLtr(undefined) === "" && isolateLtr("") === "", "isolateLtr must return empty string for nullish or empty inputs");
   assert(isolateLtr("-74.01") === "\u2066-74.01\u2069", "isolateLtr must wrap signed strings in LRI/PDI");
@@ -367,7 +366,7 @@ export async function validateUxCore(datasets) {
     popoverLine.includes("<span>إدارة الإشعارات</span>") && popoverLine.includes('id="notifDisableBtn"') && popoverLine.includes("<span>تعطيل الإشعار</span>"),
     "shared-shell.js #notifPopover must remove #notifEnableBtn and display 'إدارة الإشعارات' and 'تعطيل الإشعار' side by side inside .notif-actions-row"
   );
-  assert(alertCardSharedCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"), "alert-card-shared.css must lay out .notif-actions-row on a single horizontal row");
+  assert(baseCss.includes(".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}"), "base.css must lay out .notif-actions-row on a single horizontal row");
   assert(
     coreJs.includes('{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }') &&
     coreJs.includes("async function handleNotifBtnClick(e)") &&
@@ -636,7 +635,7 @@ export async function validateUxCore(datasets) {
   assert(formatGregorianShortAr({ year: 2026, month: 3, day: 5 }) === "5 آذار", "formatGregorianShortAr mismatch");
   assert(formatGregorianDateAr(new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), { timeZone: "UTC" }) === "15 آذار 2026", "formatGregorianDateAr mismatch");
   assert(formatGregorianTimestampAr("2026-03-15T12:30:00Z").includes("آذار 2026"), "formatGregorianTimestampAr mismatch");
-  for (const [label, src] of [["times.js", timesJs], ["calendar.js", calendarJs], ["tracker-tasbih.js", trackerTasbihJs], ["core-app.js", coreJs], ["backup.js", backupJs]]) {
+  for (const [label, src] of [["times.js", timesJs], ["calendar.js", calendarJs], ["pages/tracker.js", trackerTasbihJs], ["core-app.js", coreJs], ["backup.js", backupJs]]) {
     assert(!src.includes("QADA_GREGORIAN_MONTHS_AR"), `${label} must not define duplicate QADA_GREGORIAN_MONTHS_AR`);
     assert(!/const\s+GREGORIAN_MONTHS_AR\s*=/.test(src), `${label} must not redefine GREGORIAN_MONTHS_AR locally`);
     assert(!/toLocaleDateString\(["']ar-IQ["']/.test(src), `${label} must use shared Gregorian helper instead of toLocaleDateString("ar-IQ")`);
@@ -665,7 +664,7 @@ export async function validateUxCore(datasets) {
     "Semantic button/error states, --fab-clearance, and .sbar focus/cancel-button rules must be intact"
   );
   for (const id of ["trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"]) {
-    assert(new RegExp(`openConfirmModal\\(\\{[\\s\\S]*?confirmId:\\s*["']${id}["']`).test(trackerTasbihJs), `tracker-tasbih.js #${id} must wire through openConfirmModal (btn-danger)`);
+    assert(new RegExp(`openConfirmModal\\(\\{[\\s\\S]*?confirmId:\\s*["']${id}["']`).test(trackerTasbihJs), `pages/tracker.js #${id} must wire through openConfirmModal (btn-danger)`);
   }
 
   const timesCssNoPrint = timesCss.replace(/@media print\{[\s\S]*$/m, "");

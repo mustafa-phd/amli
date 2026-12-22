@@ -1,8 +1,7 @@
 // Lazy ES module: location-hub
 
 import AstroEngine from "./astro-engine.js";
-import PrayerTiming from "./prayer-timing.js";
-import { serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./sunset-boundary.js";
+import { serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./tz-date.js";
 import {
   loadCitiesCatalogData,
   getLoadedCitiesCatalog,
@@ -128,7 +127,7 @@ const getBaseTimes = (now, settingsOverride, tzOverride) => {
   const timeZone = tzOverride !== undefined
     ? tzOverride
     : (state.location && typeof state.location.tz === "string" ? state.location.tz.trim() : "");
-  return PrayerTiming.computePrayerTimes(coords, now, activeSettings, {
+  return AstroEngine.computePrayerTimes(coords, now, activeSettings, {
     engine: AstroEngine,
     timeZone
   });

@@ -12,7 +12,7 @@ import { HTML_PAGES, runCli, readText, createAssert } from "./lib/load-data.mjs"
 import { createTasbihMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv, createMockStorage } from "./lib/mocks.mjs";
 import { state, TASBIH_STATE_KEY } from "../../assets/js/state.js";
-import { normalizeCalcSettings } from "../../assets/js/sunset-boundary.js";
+import { normalizeCalcSettings } from "../../assets/js/tz-date.js";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import "../../assets/js/core-app.js";
 import "../../assets/js/worship-history.js";
@@ -64,7 +64,7 @@ export function validateUxTasbih(datasets) {
   const amlCss = readText("assets/css/aml.css");
   const tasbihModalJs = readText("assets/js/tasbih-modal.js");
   const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
-  const verifyBadgeCss = readText("assets/css/verify-badge.css");
+  const deedSharedCss = readText("assets/css/deed-shared.css");
   const shellJs = readText("assets/js/shared-shell.js");
   const coreJs = readText("assets/js/core-app.js");
   const deedModalJs = readText("assets/js/deed-modal.js");
@@ -114,7 +114,7 @@ export function validateUxTasbih(datasets) {
   assert(!trackerHtml.includes('id="trackerTasbihCard"') && !trackerHtml.includes(">مسبحة الذكر والتسبيح<") && !trackerHtml.includes("tracker-tasbih-workspace") && !trackerHtml.includes("tasbih-shared.css") && trackerHtml.includes('id="tasbihFab"') && trackerHtml.includes('aria-haspopup="dialog"') && !tasbihModalJs.includes('document.body?.dataset?.page === "tracker"'), "tracker.html must use floating #tasbihFab instead of inline #trackerTasbihCard");
   assert(coreJs.includes('e.code === "Space"') && coreJs.includes("lazyHooks.tapTasbih") && tasbihModalJs.includes("tasbih-saved-edit") && tasbihModalJs.includes("updateTasbihCustomPreset") && !tasbihModalJs.includes('$("#tasbihModalScrim").onclick') && !tasbihModalJs.includes("tasbihAutoCloseTimerId"), "Tasbih modal Space-key, inline edit, locked scrim, and immediate auto-close must be intact");
   assert(!tasbihModalJs.includes("جلسات مكتملة") && !tasbihModalJs.includes("جلسة مكتملة") && !tasbihModalJs.includes("جلستان مكتملتان") && tasbihModalJs.includes("dailyTotalPill.textContent = `تسبيح اليوم: ${stats.todayDhikrTotal}`;") && !tasbihModalJs.includes("syncTasbihFabBadge") && !tasbihModalJs.includes("tasbihFabBadgeDirty") && !stateJs.includes("syncTasbihFabBadge") && !stateJs.includes("tasbihFabBadge") && !baseCss.includes(".tasbih-fab-badge"), "Tasbih completed-sessions label and FAB badge must stay removed");
-  assert(!baseCss.includes("--md-sys-typescale-title-medium") && !baseCss.includes(".card-check-btn") && !baseCss.includes(".card-bm-icon") && !baseCss.includes(".lib-card-wrap.half-focus") && !timesCss.includes(".prayer-group-pre") && !timesCss.includes(".prayer-group-post") && !amlCss.includes(".reader-tasbih-launch-head") && !amlCss.includes(".reader-tasbih-launch-actions") && !tasbihSharedCss.includes(".tasbih-saved-chip") && !verifyBadgeCss.includes(".card-prog-foot .verify-badge") && !shellJs.includes('id="ic-content_copy"') && !coreJs.includes("getTemporalBadgeLabel") && !searchHelpersJs.includes("getTemporalBadgeLabel") && !deedModalJs.includes("getTemporalBadgeLabel") && !coreJs.includes("getCompletionAriaLabel"), "Dead CSS, SVG, and JS leftovers must stay removed");
+  assert(!baseCss.includes("--md-sys-typescale-title-medium") && !baseCss.includes(".card-check-btn") && !baseCss.includes(".card-bm-icon") && !baseCss.includes(".lib-card-wrap.half-focus") && !timesCss.includes(".prayer-group-pre") && !timesCss.includes(".prayer-group-post") && !amlCss.includes(".reader-tasbih-launch-head") && !amlCss.includes(".reader-tasbih-launch-actions") && !tasbihSharedCss.includes(".tasbih-saved-chip") && !deedSharedCss.includes(".card-prog-foot .verify-badge") && !shellJs.includes('id="ic-content_copy"') && !coreJs.includes("getTemporalBadgeLabel") && !searchHelpersJs.includes("getTemporalBadgeLabel") && !deedModalJs.includes("getTemporalBadgeLabel") && !coreJs.includes("getCompletionAriaLabel"), "Dead CSS, SVG, and JS leftovers must stay removed");
   assert(!locationHubJs.includes("من −60 إلى +60 دقيقة") && locationHubJs.includes('key: "nightPrayer"'), "Manual offsets must remove ±60 hint and include nightPrayer");
   assert(timesJs.includes("function openTimesDeed(") && timesJs.includes("getDedicatedTasbihPresetId(") && timesJs.includes("autoCloseOnComplete: true") && timesJs.includes("onComplete:") && !/import\s*\{[^}]*\b(getDedicatedTasbihPresetId|DEDICATED_TASBIH_DEED_IDS)\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/.test(timesJs), "times.js must route dedicated tasbih deeds via StateMod namespace import");
 

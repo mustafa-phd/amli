@@ -16,8 +16,8 @@ import {
   isSwControlledPage,
   getDetailCacheHandle,
   resetDetailCacheHandle,
-  matchInDetailCache,
-  putInDetailCache
+  putInDetailCache,
+  fetchCachedDetailChunk
 } from "./state.js";
 
 const DETAIL_CACHE_NAME = "amli-details-v2";
@@ -73,112 +73,30 @@ async function cacheOfflineFullIndex({ signal, forceRefresh = false } = {}) {
 }
 
 function loadDetailChunk(bucket, options = {}) {
-  const chunkFile = getDetailChunkManifestKey(bucket);
-  const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkFile);
-  const forceRefresh = Boolean((options && options.forceRefresh) || stale);
-  const cacheOnly = Boolean(options && options.cacheOnly);
-  const skipCacheMatch = Boolean(options && options.skipCacheMatch);
-  const swControlled = isSwControlledPage();
-  if (!forceRefresh && !cacheOnly && detailChunkCache.has(bucket)) {
-    return Promise.resolve(detailChunkCache.get(bucket));
-  }
-  const existing = !cacheOnly ? detailChunkInflight.get(bucket) : null;
-  if (existing && (!forceRefresh || existing.forceRefresh)) {
-    return existing.promise;
-  }
-  const relUrl = `./data/details/chunk_${bucket}.json`;
-  const fetchOpts = {};
-  if (forceRefresh) fetchOpts.cache = "reload";
-  if (options && options.signal) fetchOpts.signal = options.signal;
-  const req = (async () => {
-    if (!forceRefresh && !swControlled && !skipCacheMatch) {
-      const cachedRes = await matchInDetailCache(relUrl);
-      if (cachedRes) {
-        if (cacheOnly) {
-          coreHooks.recordManifestFileHash?.(chunkFile);
-          return true;
-        }
-        try {
-          const cachedChunk = await cachedRes.json();
-          detailChunkCache.set(bucket, cachedChunk);
-          coreHooks.recordManifestFileHash?.(chunkFile);
-          return cachedChunk;
-        } catch {}
+  return fetchCachedDetailChunk(bucket, {
+    cache: detailChunkCache,
+    inflight: detailChunkInflight,
+    forceRefresh: Boolean(options && options.forceRefresh),
+    cacheOnly: Boolean(options && options.cacheOnly),
+    skipCacheMatch: Boolean(options && options.skipCacheMatch),
+    signal: options && options.signal,
+    dedupeWithSignal: true,
+    throwOnError: true,
+    onCachePutFailed: async (chunk, chunkFile, { cacheOnly }) => {
+      if (typeof coreHooks.writeChunkToIdb !== "function") return;
+      const persistPromise = coreHooks.writeChunkToIdb(chunk)
+        .then(written => {
+          if (written && typeof coreHooks.recordManifestFileHash === "function") {
+            coreHooks.recordManifestFileHash(chunkFile);
+          }
+          return written;
+        })
+        .catch(() => false);
+      if (cacheOnly || (options && options.awaitPersistence)) {
+        await persistPromise;
       }
-    }
-    try {
-      const res = Object.keys(fetchOpts).length > 0
-        ? await fetch(relUrl, fetchOpts)
-        : await fetch(relUrl);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      if (swControlled) {
-        if (cacheOnly) {
-          try {
-            if (res.body && typeof res.body.cancel === "function") {
-              await res.body.cancel().catch(() => {});
-            }
-          } catch {}
-          coreHooks.recordManifestFileHash?.(chunkFile);
-          return true;
-        }
-        const chunk = await res.json();
-        detailChunkCache.set(bucket, chunk);
-        coreHooks.recordManifestFileHash?.(chunkFile);
-        return chunk;
-      }
-      const cachePutPromise = putInDetailCache(relUrl, res);
-      if (cacheOnly) {
-        const storedInCache = await cachePutPromise;
-        if (storedInCache) {
-          coreHooks.recordManifestFileHash?.(chunkFile);
-          return true;
-        }
-        const chunk = await res.json();
-        if (typeof coreHooks.writeChunkToIdb === "function") {
-          const written = await coreHooks.writeChunkToIdb(chunk).catch(() => false);
-          if (written) coreHooks.recordManifestFileHash?.(chunkFile);
-        }
-        return true;
-      }
-      const chunk = await res.json();
-      detailChunkCache.set(bucket, chunk);
-      const storedInCache = await cachePutPromise;
-      if (storedInCache) {
-        coreHooks.recordManifestFileHash?.(chunkFile);
-      } else if (typeof coreHooks.writeChunkToIdb === "function") {
-        const persistPromise = coreHooks.writeChunkToIdb(chunk)
-          .then(written => {
-            if (written && typeof coreHooks.recordManifestFileHash === "function") {
-              coreHooks.recordManifestFileHash(chunkFile);
-            }
-            return written;
-          })
-          .catch(() => false);
-        if (options && options.awaitPersistence) {
-          await persistPromise;
-        }
-      }
-      return chunk;
-    } catch (err) {
-      if (forceRefresh && !cacheOnly && !swControlled && !isAbortErr(err, options?.signal)) {
-        const fallbackRes = await matchInDetailCache(relUrl);
-        if (fallbackRes) {
-          try {
-            const fallbackChunk = await fallbackRes.json();
-            detailChunkCache.set(bucket, fallbackChunk);
-            return fallbackChunk;
-          } catch {}
-        }
-      }
-      throw err;
-    }
-  })().finally(() => {
-    if (!cacheOnly && detailChunkInflight.get(bucket)?.promise === req) {
-      detailChunkInflight.delete(bucket);
     }
   });
-  if (!cacheOnly) detailChunkInflight.set(bucket, { promise: req, forceRefresh });
-  return req;
 }
 
 async function probeDetailCachePathnames() {

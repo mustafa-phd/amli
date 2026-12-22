@@ -32,16 +32,6 @@ import {
   closeDlgSourcePopover
 } from "./core-app.js";
 
-const STATION_TASBIH_LAUNCH_PRESETS = Object.freeze({
-  subh: ["zahra"],
-  dhuhr: ["zahra"],
-  asr: ["zahra"],
-  maghrib: ["zahra"],
-  isha: ["zahra"],
-  nafila_asr: ["istighfar70"],
-  layl: ["istighfar70", "afw300", "zahra"]
-});
-
 const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
   zahra: "بدء تسبيح الزهراء",
   istighfar70: "بدء الاستغفار 70 مرة",
@@ -49,7 +39,7 @@ const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
 });
 
 function buildTasbihLaunchButtonsHtml(stationId) {
-  return buildTasbihButtonsHtml(stationId, STATION_TASBIH_LAUNCH_PRESETS, pid => {
+  return buildTasbihButtonsHtml(stationId, pid => {
     const label = STATION_TASBIH_LAUNCH_LABELS[pid];
     return label ? { id: pid, label } : null;
   });
