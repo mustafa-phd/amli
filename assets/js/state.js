@@ -759,7 +759,7 @@ function readSavedLocation() {
   return readSavedLocationRecord({ migrateLegacy: true }) || { ...UNSET_LOCATION, needsMigration: false };
 }
 
-function hydrateSavedLocationState(loc = readSavedLocation()) {
+function hydrateSavedLocationState(loc = readSavedLocation(), { unresolvedStatus = "failed" } = {}) {
   const next = loc || readSavedLocation();
   const resolved = hasResolvedLocation(next, null);
   state.location = resolved
@@ -773,7 +773,7 @@ function hydrateSavedLocationState(loc = readSavedLocation()) {
       }
     : { ...UNSET_LOCATION };
   state.coords = resolved ? { lat: next.lat, lng: next.lng } : null;
-  state.locationStatus = resolved ? "resolved" : "resolving";
+  state.locationStatus = resolved ? "resolved" : unresolvedStatus;
   state.onlineGeocodingEnabled = readOnlineGeocodingEnabled();
   return state.location;
 }

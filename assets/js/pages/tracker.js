@@ -95,6 +95,9 @@ bootPage({
     }
     scheduleNextFajrRefresh();
   },
+  onLocationUpdated() {
+    scheduleNextFajrRefresh();
+  },
   onVisible() {
     const persisted = Boolean(arguments[0]?.persisted);
     const now = new Date();

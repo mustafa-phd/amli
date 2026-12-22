@@ -1,6 +1,7 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
+import { createMockDocument } from "./lib/mock-dom.mjs";
 import {
   state,
   coreHooks,
@@ -9,6 +10,8 @@ import {
   RECENT_SEARCHES_KEY,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
+  LEGACY_COORDS_KEY,
+  LEGACY_COORDS_SOURCE_KEY,
   CALC_SETTINGS_KEY,
   hydrateSavedLocationState
 } from "../../assets/js/state.js";
@@ -403,22 +406,90 @@ export async function validateBackupUnified() {
     assert(state.location.cityAr === "النجف" && state.calcSettings.method === "Tehran",
       `Replace-mode unified-only restore must rehydrate active location/calcSettings (got ${state.location?.cityAr}/${state.calcSettings?.method})`);
 
-    // Replace-mode restore omitting all LOCATION_CALC_GROUP_KEYS leaves all three keys cleared (null)
+    // Replace-mode restore omitting all LOCATION_CALC_GROUP_KEYS leaves all three keys + legacy coord keys cleared (null)
+    const seededLegacyCoords = JSON.stringify({ lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" });
+    ls.setItem(LEGACY_COORDS_KEY, seededLegacyCoords);
+    ls.setItem(LEGACY_COORDS_SOURCE_KEY, "manual");
     const noLocCalcReplaceBackup = validateAndNormalizeBackupEnvelope({
       app: "amli",
       schemaVersion: 1,
       data: { mafatih_theme: "dark" }
     });
     applyBackupRestore(noLocCalcReplaceBackup, "replace");
+    rehydrateAppStateAfterImport();
     assert(
       ls.getItem(LOCATION_SETTINGS_KEY) === null &&
       ls.getItem(LOCATION_STORAGE_KEY) === null &&
-      ls.getItem(CALC_SETTINGS_KEY) === null,
-      "Replace-mode restore omitting location/calc keys must leave all three keys cleared (null)"
+      ls.getItem(CALC_SETTINGS_KEY) === null &&
+      ls.getItem(LEGACY_COORDS_KEY) === null &&
+      ls.getItem(LEGACY_COORDS_SOURCE_KEY) === null,
+      "Replace-mode restore omitting location/calc keys must leave primary and legacy coordinate keys cleared (null)"
     );
-    // Restore previous Najaf/Tehran state via rollback
+    assert(
+      state.coords === null && state.locationStatus === "failed",
+      `Replace-mode restore without location must leave coords=null and locationStatus='failed' (got coords=${JSON.stringify(state.coords)}, status=${state.locationStatus})`
+    );
+    // Restore previous Najaf/Tehran state + legacy coords via rollback
     assert(restorePreRestoreSnapshot() === true, "Rollback after omitted-group replace restore must succeed");
     assert(JSON.parse(ls.getItem(CALC_SETTINGS_KEY) || "null")?.method === "Tehran", "Rollback must restore mirrored mafatih_calc_settings");
+    assert(
+      ls.getItem(LEGACY_COORDS_KEY) === seededLegacyCoords && ls.getItem(LEGACY_COORDS_SOURCE_KEY) === "manual",
+      "Rollback must restore pre-restore LEGACY_COORDS_KEY and LEGACY_COORDS_SOURCE_KEY"
+    );
+    assert(state.locationStatus === "resolved", `Rollback of valid location must preserve locationStatus='resolved' (got ${state.locationStatus})`);
+
+    // Standalone Qada replace restore must preserve legacy coordinate keys
+    const standaloneQadaReplace = validateAndNormalizeBackupEnvelope({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      counts: { subh: 2, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+      baselines: { subh: 2, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+      dailyPace: 1,
+      recentLog: [],
+      autoAccrualEnabled: false,
+      lastReconciledDate: "",
+      reconciledDates: []
+    });
+    applyBackupRestore(standaloneQadaReplace, "replace");
+    assert(
+      ls.getItem(LEGACY_COORDS_KEY) === seededLegacyCoords && ls.getItem(LEGACY_COORDS_SOURCE_KEY) === "manual",
+      "Standalone Qada replace restore must preserve LEGACY_COORDS_KEY and LEGACY_COORDS_SOURCE_KEY"
+    );
+    assert(restorePreRestoreSnapshot() === true, "Rollback after standalone Qada replace restore must succeed");
+
+    // Legacy "default" location replace restore must set locationStatus="failed", clear dataset.locResolving, and remove data-sk
+    {
+      const { doc: locDoc, docEl: locDocEl, byId: locById } = createMockDocument({
+        page: "settings",
+        elements: ["settingsLocationSummary", "settingsCalcMethodSummary"]
+      });
+      const summaryEl = locById.get("settingsLocationSummary");
+      locDocEl.dataset.locResolving = "1";
+      summaryEl.setAttribute("data-sk", "");
+      withMockEnv(
+        {
+          globals: { document: locDoc },
+          stateKeys: ["location", "coords", "locationStatus"]
+        },
+        () => {
+          const legacyDefaultBackup = validateAndNormalizeBackupEnvelope({
+            app: "amli",
+            schemaVersion: 1,
+            data: {
+              mafatih_theme: "dark",
+              [LOCATION_STORAGE_KEY]: { lat: 31.8359, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: "Asia/Baghdad", source: "default" }
+            }
+          });
+          applyBackupRestore(legacyDefaultBackup, "replace");
+          rehydrateAppStateAfterImport();
+          assert(state.coords === null, "Legacy 'default' replace restore must not resurrect coordinates");
+          assert(state.locationStatus === "failed", `Legacy 'default' replace restore must set locationStatus='failed' (got ${state.locationStatus})`);
+          assert(locDocEl.dataset.locResolving === undefined, `Legacy 'default' replace restore must clear dataset.locResolving (got ${locDocEl.dataset.locResolving})`);
+          assert(!summaryEl.hasAttribute("data-sk"), "Legacy 'default' replace restore must remove data-sk from #settingsLocationSummary");
+          assert(restorePreRestoreSnapshot() === true, "Rollback after legacy default replace restore must succeed");
+        }
+      );
+    }
 
     // 4b-v. Post-import rehydration invalidations: caches, sunset rollover, tracker date, dirty tabs, open monthly timetable modal
     let invalidateWorshipCalls = 0;

@@ -6,14 +6,16 @@
  * 4. migrateLegacyLocationIfNeeded on non-times pages runs full syncLocationTimezoneEffects when tz changes.
  * 5. migrateLegacyLocationIfNeeded is a no-op for timezone sync effects when tz is unchanged.
  */
-import { runCli, createAssert } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
-import { state, coreHooks } from "../../assets/js/state.js";
-import { bootPage, scheduleNextSunsetRollover } from "../../assets/js/core-app.js";
+import { state, coreHooks, lazyHooks, LOCATION_STORAGE_KEY } from "../../assets/js/state.js";
+import { bootPage, scheduleNextSunsetRollover, getHijriDateKey, getActiveTimeZone, DEFAULT_CALC_SETTINGS } from "../../assets/js/core-app.js";
 import { requestGPS } from "../../assets/js/location-hub.js";
 import { findNearestCity } from "../../assets/js/location-ip.js";
+import { renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
+import { getSunsetBoundaries } from "../../assets/js/sunset-boundary.js";
 
 function flushMicrotasks(turns = 8) {
   let p = Promise.resolve();
@@ -345,6 +347,159 @@ export async function validateAsyncTzSync() {
             `Unchanged-timezone legacy migration must be a no-op for timezone sync (invalidate=${invalidateCalls}, hijri=${loadHijriCalls}, alert=${alertSyncCalls})`);
         }
       );
+    }
+
+    // 6. Subpage bootPage default IP geolocation (tracker, calendar, library enabled; aml & parallelIpGeo:false excluded) + post-Maghrib rollover & Fajr timer arming
+    {
+      const trackerSrc = readText("assets/js/pages/tracker.js");
+      assert(
+        /onLocationUpdated\s*\(\s*\)\s*\{[\s\S]*?scheduleNextFajrRefresh\s*\(/.test(trackerSrc),
+        "assets/js/pages/tracker.js must register onLocationUpdated() calling scheduleNextFajrRefresh()"
+      );
+      assert(typeof coreHooks.autoDetectLocationByIpIfUnset === "function", "coreHooks.autoDetectLocationByIpIfUnset must be registered");
+
+      const RealDate = Date;
+      const fixedNowMs = RealDate.parse("2026-12-21T16:30:00Z");
+      class FixedPostMaghribDate extends RealDate {
+        constructor(...args) {
+          super(...(args.length ? args : [fixedNowMs]));
+        }
+        static now() { return fixedNowMs; }
+        static [Symbol.hasInstance](v) { return v instanceof RealDate; }
+      }
+
+      const unsetLoc = () => ({ lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" });
+      const baghdadIpPayload = { latitude: 33.3152, longitude: 44.3661, city: "Baghdad", country: "Iraq", timezone: "Asia/Baghdad" };
+
+      for (const pageId of ["tracker", "calendar", "library", "aml", "tracker-optout"]) {
+        const freshLs = createMockStorage();
+        const isOptOut = pageId === "tracker-optout";
+        const effectivePageId = isOptOut ? "tracker" : pageId;
+        const shouldGeo = effectivePageId !== "aml" && !isOptOut;
+        const { doc: subDoc, byId: subById } = createMockDocument({ page: effectivePageId, elements: ["trackerObligatoryGrid"] });
+        let ipFetchCalls = 0;
+        let onLocationUpdatedCalls = 0;
+        let fajrTimerArmed = false;
+        let rolloverTimerArmed = false;
+        let calendarRenderCalls = 0;
+        let libraryRenderCalls = 0;
+        let clearMonthlyCalls = 0;
+        let capturedIpGeoTask = null;
+
+        await withMockEnv(
+          {
+            stateKeys: ["location", "coords", "locationStatus", "hijri", "hijriOffset", "viewHijri", "selectedDay", "activeTab", "renderedTabs", "dirtyTabs", "onlineGeocodingEnabled", "dataLoaded"],
+            globals: {
+              Date: FixedPostMaghribDate,
+              process: undefined,
+              window: { location: { protocol: "https:", search: "", hash: "" }, addEventListener: () => {} },
+              localStorage: freshLs,
+              document: subDoc,
+              navigator: { onLine: true },
+              setTimeout: (fn, delay) => {
+                const src = typeof fn === "function" ? fn.toString() : "";
+                if (src.includes("syncHijriRollover")) rolloverTimerArmed = true;
+                return 1;
+              },
+              clearTimeout: () => {},
+              fetch: async url => {
+                if (String(url).includes("geojs.io")) {
+                  ipFetchCalls += 1;
+                  return { ok: true, json: async () => baghdadIpPayload };
+                }
+                return { ok: false, status: 404, json: async () => ({}) };
+              }
+            },
+            coreHooks: {
+              renderWorshipTimes: () => {},
+              renderTrackerTab: () => {},
+              renderCalendarPage: () => { calendarRenderCalls += 1; },
+              renderLibraryTab: () => { libraryRenderCalls += 1; },
+              triggerBackgroundAlertSync: () => {},
+              syncLocationUI: () => {}
+            },
+            lazyHooks: {
+              clearMonthlyTimetableCache: () => { clearMonthlyCalls += 1; }
+            }
+          },
+          async () => {
+            state.location = unsetLoc();
+            state.coords = null;
+            state.locationStatus = "resolving";
+            state.onlineGeocodingEnabled = true;
+            state.hijriOffset = 0;
+            state.dataLoaded = true;
+            state.renderedTabs = { times: false, calendar: false, library: false, tracker: false };
+            state.dirtyTabs = { calendar: false, library: false, tracker: false };
+            state.stations = [];
+            state.trackerSelectedDateKey = null;
+
+            const obGrid = subById.get("trackerObligatoryGrid");
+            if (effectivePageId === "tracker" && shouldGeo) {
+              renderTrackerChecklist(new Date());
+              const beforeTimeCount = (obGrid.children || []).filter(c => String(c.innerHTML || "").includes("tracker-prayer-time")).length;
+              assert(
+                beforeTimeCount === 0,
+                `Before IP geolocation resolves on tracker, obligatory prayer times must be empty (got ${beforeTimeCount})`
+              );
+            }
+
+            let hijriBeforeGeo = null;
+            bootPage({
+              pageId: effectivePageId,
+              ...(isOptOut ? { parallelIpGeo: false } : {}),
+              catalogNeeds: { index: false, schedule: false, buckets: false },
+              onRender() {
+                if (effectivePageId in state.renderedTabs) state.renderedTabs[effectivePageId] = true;
+                if (state.hijri) hijriBeforeGeo = getHijriDateKey(state.hijri);
+              },
+              onAfterBoot(ctx) {
+                capturedIpGeoTask = ctx?.ipGeoTask || null;
+              },
+              onLocationUpdated() {
+                onLocationUpdatedCalls += 1;
+                if (effectivePageId === "tracker") {
+                  const b = getSunsetBoundaries(new Date(), state.coords, state.calcSettings || DEFAULT_CALC_SETTINGS, getActiveTimeZone());
+                  if (b && (b.fajr || b.nextFajr)) fajrTimerArmed = true;
+                }
+              }
+            });
+
+            if (capturedIpGeoTask) await capturedIpGeoTask;
+            await flushMicrotasks(12);
+
+            if (shouldGeo) {
+              assert(ipFetchCalls >= 1, `${pageId}: expected default bootPage IP geolocation fetch (got ${ipFetchCalls})`);
+              assert(state.coords && Math.abs(state.coords.lat - 33.3152) < 0.01, `${pageId}: expected Baghdad coords persisted after IP geo`);
+              assert(Boolean(freshLs.getItem(LOCATION_STORAGE_KEY)), `${pageId}: expected resolved IP location persisted to localStorage`);
+              assert(onLocationUpdatedCalls >= 1, `${pageId}: expected onLocationUpdated hook invoked (got ${onLocationUpdatedCalls})`);
+              assert(clearMonthlyCalls >= 1, `${pageId}: expected clearMonthlyTimetableCache invoked (got ${clearMonthlyCalls})`);
+              assert(hijriBeforeGeo === "1448-07-12", `${pageId}: expected pre-geo post-Maghrib Hijri 1448-07-12, got ${hijriBeforeGeo}`);
+              assert(getHijriDateKey(state.hijri) === "1448-07-13", `${pageId}: expected post-geo post-Maghrib Hijri 1448-07-13, got ${getHijriDateKey(state.hijri)}`);
+              assert(rolloverTimerArmed === true, `${pageId}: expected sunset rollover timer scheduled after IP geo`);
+              if (effectivePageId === "tracker") {
+                state.stations = [];
+                obGrid.children.length = 0;
+                renderTrackerChecklist(new Date());
+                const afterTimeCount = (obGrid.children || []).filter(c => String(c.innerHTML || "").includes("tracker-prayer-time")).length;
+                assert(
+                  afterTimeCount === 5,
+                  `tracker: expected all 5 obligatory prayer times populated after IP geolocation (got ${afterTimeCount})`
+                );
+                assert(fajrTimerArmed === true, "tracker: expected Fajr refresh boundary available in onLocationUpdated");
+              } else if (effectivePageId === "calendar") {
+                assert(calendarRenderCalls >= 1, `calendar: expected renderCalendarPage invoked on async location update (got ${calendarRenderCalls})`);
+              } else if (effectivePageId === "library") {
+                assert(libraryRenderCalls >= 1, `library: expected renderLibraryTab invoked on async location update (got ${libraryRenderCalls})`);
+              }
+            } else {
+              assert(ipFetchCalls === 0, `${pageId}: expected 0 IP geolocation fetches (got ${ipFetchCalls})`);
+              assert(capturedIpGeoTask === null, `${pageId}: expected ipGeoTask === null`);
+              assert(state.coords === null, `${pageId}: expected state.coords to remain null`);
+            }
+          }
+        );
+      }
     }
 
     assert(typeof coreHooks.syncLocationTimezoneEffects === "function", "coreHooks.syncLocationTimezoneEffects must be registered");
