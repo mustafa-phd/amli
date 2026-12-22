@@ -971,14 +971,16 @@ export function refreshWorshipProgressUI(ctx = {}) {
     if (card) card.dataset.totalSteps = String(totalSteps);
     const prog = getItemProgress(dateKey, itemId);
     wrap.classList.toggle("is-done", prog.done);
+    const meta = wrap._meta;
     if (card) {
       card.classList.toggle("is-done", prog.done);
       const foot = $(".card-prog-foot", card);
       if (foot) {
-        foot.innerHTML = buildCardFootHtml(wrap.classList.contains("ended-fixed"), dateKey, itemId, totalSteps, prog);
+        const cardMode = meta?.mode || (wrap.classList.contains("ended-fixed") ? "ended" : wrap.classList.contains("active-now") ? "active" : "upcoming");
+        const sectionMode = meta?.sectionMode || cardMode;
+        foot.innerHTML = buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog);
       }
     }
-    const meta = wrap._meta;
     const refs = wrap._refs;
     if (meta && Array.isArray(meta.attachedDeeds) && meta.attachedDeeds.length > 0 && refs && refs.drawerToggleBtn) {
       const completedDrawerCount = syncDrawerToggleSummary(refs, meta.st, meta.attachedDeeds, dateKey);

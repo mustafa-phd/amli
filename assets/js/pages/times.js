@@ -644,18 +644,26 @@ function reconcileChildOrder(parent, desiredChildren) {
   }
 }
 
-function buildCardFootHtml(isEnded, dateKey, itemId, totalSteps, prog) {
-  return `${isEnded ? '<span class="state-pill">منتهٍ</span>' : ""}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
+function buildCardFootHtml(stMode, sectionMode, dateKey, itemId, totalSteps, prog) {
+  let pillHtml = "";
+  if (stMode === "ended") {
+    pillHtml = '<span class="state-pill">منتهٍ</span>';
+  } else if (stMode === "active" && sectionMode !== "active") {
+    pillHtml = '<span class="state-pill state-pill--active">نشط الآن</span>';
+  } else if (stMode === "upcoming" && sectionMode !== "upcoming") {
+    pillHtml = '<span class="state-pill state-pill--upcoming">قادم</span>';
+  }
+  return `${pillHtml}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
 }
 
-function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []) {
+function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = [], sectionMode = mode) {
   const totalSteps = getStationTotalSteps(st);
   const prog = getItemProgress(dateKey, st.id);
   const isActive = mode === "active";
   const isEnded = mode === "ended";
   const showTime = mode !== "anytime" && Boolean(st.time);
   const timeStr = showTime ? fmtTimeWithSeconds(st.time) : "";
-  const footHtml = buildCardFootHtml(isEnded, dateKey, st.id, totalSteps, prog);
+  const footHtml = buildCardFootHtml(mode, sectionMode, dateKey, st.id, totalSteps, prog);
 
   let wrap = existingWrap;
   if (!wrap || !wrap._refs) {
@@ -716,7 +724,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     };
   }
 
-  wrap._meta = { st, dateKey, totalSteps, attachedDeeds };
+  wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode };
   const refs = wrap._refs;
 
   wrap.classList.toggle("active-now", isActive);
@@ -726,6 +734,8 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
   refs.card.classList.toggle("active-now", isActive);
   refs.card.classList.toggle("ended-fixed", isEnded);
   refs.card.classList.toggle("is-done", prog.done);
+  if (isActive) refs.card.setAttribute("aria-current", "time");
+  else refs.card.removeAttribute("aria-current");
   refs.card.dataset.totalSteps = String(totalSteps);
 
   if (refs.nameEl.textContent !== st.name) refs.nameEl.textContent = st.name;
@@ -1153,8 +1163,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       <span class="anytime-shelf-toggle-main">
         ${ic("auto_awesome", "s20")}
         <span class="anytime-shelf-text">
-          <div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>
-          <div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>
+          <span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>
+          <span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>
         </span>
       </span>
       <span class="anytime-shelf-right">
@@ -1162,6 +1172,10 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         ${ic("keyboard_arrow_down", "s20 anytime-shelf-chev")}
       </span>
     `;
+
+    const heading = document.createElement("h2");
+    heading.className = "anytime-shelf-heading";
+    heading.appendChild(toggleBtn);
 
     const panel = document.createElement("div");
     panel.className = "anytime-shelf-panel";
@@ -1174,7 +1188,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
 
     bindAnytimeShelfToggle(shelf, toggleBtn);
 
-    shelf.appendChild(toggleBtn);
+    shelf.appendChild(heading);
     shelf.appendChild(panel);
     shelf._refs = {
       toggleBtn,
@@ -1651,7 +1665,7 @@ function renderWorshipSections(now, stations) {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
       const stMode = stationModeById.get(st.id) || g.mode;
-      const wrap = syncWorshipCardWrap(existing, st, stMode, dateKey, sortedGroupedMafatih.get(st.id) || []);
+      const wrap = syncWorshipCardWrap(existing, st, stMode, dateKey, sortedGroupedMafatih.get(st.id) || [], g.mode);
       wrap.classList.toggle("is-obligatory-prayer", isObligatory);
       return wrap;
     };

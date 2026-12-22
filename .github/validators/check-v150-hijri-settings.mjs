@@ -149,8 +149,8 @@ export async function validateV150HijriSettings() {
 
   // - Shelf title 'أعمال ومناسبات اليوم' (with merged 'اليوم' subsection inside)
   assert(
-    timesJs.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
-    indexHtml.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
+    timesJs.includes('<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>') &&
+    indexHtml.includes('<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>') &&
     timesJs.includes('shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد")'),
     "Daily untimed shelf must use 'أعمال ومناسبات اليوم' title and aria-label"
   );
