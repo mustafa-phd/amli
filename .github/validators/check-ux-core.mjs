@@ -88,6 +88,7 @@ import {
   closeTasbihCustomModal,
   renderTasbihUI,
   tapTasbih,
+  undoTasbih,
   resetTasbih,
   startNewTasbihRound,
   selectTasbihPreset,
@@ -232,7 +233,7 @@ export async function validateUxCore(datasets) {
     { file: "baseCss", mustInclude: [".sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.62}", ".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}", "--fab-clearance:", "var(--fab-clearance)", ".sbar input:focus-visible{outline:none;box-shadow:none}", ".sbar input::-webkit-search-cancel-button", ".adhan-banner{bottom:calc(24px", ".hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color)", ".icon-btn-label{display:none}"], mustExclude: [".sw-row.is-locked .sw,.sw-row.is-disabled .sw{cursor:not-allowed;background:var(--c-surface-variant)!important", ".sw-row.is-locked .sw .thumb,.sw-row.is-disabled .sw .thumb{background:var(--c-outline)!important", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".loc-unconfirmed-banner", ".loc-banner-head", ".loc-banner-btn", ".loc-banner-text", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", "hijriBarResetBtn", ".hijri-reset-inline", ".tasbih-fab-badge", "--md-sys-typescale-title-medium", ".card-check-btn", ".card-bm-icon", ".lib-card-wrap.half-focus"], mustMatch: [/\.btn:disabled,\.btn\[aria-disabled="true"\]\{[^}]*opacity:\.45[^}]*cursor:not-allowed/, /\.sl:disabled,\.sl\[aria-disabled="true"\]\{[^}]*cursor:not-allowed/, /\.btn\.pop-action:disabled\{[^}]*cursor:wait/, /\.btn\.btn-danger\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /forced-colors:active[\s\S]*?\.sbar input:focus-visible\{outline:none/, /\.sbar input::-webkit-search-cancel-button[^{]*\{[^}]*-webkit-appearance:none;appearance:none/, /\.app-bar\{[^}]*max-width:none/, /@media \(min-width:840px\)\{[\s\S]*?\.icon-btn-label\{[^}]*display:inline/] },
     { file: "overlaysCss", mustInclude: ['.qibla-compass-wrap:not([data-mode="live"]) .qibla-metric-card.is-heading', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-shaft', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metrics-grid{grid-template-columns:1fr}', ".qibla-align-pill.is-warning", ".qibla-notice.is-warning", ".backup-mode-copy{", "var(--fab-clearance)"], mustExclude: ["تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", ".reader-search-bar", "mark.reader-match", ".reader-complete-bar", ".reader-recite-dock", ".tasbih-dropdown-trigger", ".tasbih-saved-select"], mustMatch: [/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.loc-alert\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /\.loc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/, /\.calc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/] },
     { file: "deedSharedCss", mustExclude: [".timing-pill", ".card-prog-foot .verify-badge"], mustMatch: [/\.acc-check:disabled,\s*\.acc-check\[aria-disabled="true"\]\{/] },
-    { file: "tasbihSharedCss", mustInclude: [".tasbih-dropdown-trigger{", ".tasbih-dropdown-custom-row{"], mustExclude: [".tasbih-saved-select", ".tasbih-saved-list", ".tasbih-saved-chip"], mustMatch: [/\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-preset-note-link\{[^}]*min-height:44px/] },
+    { file: "tasbihSharedCss", mustInclude: [".tasbih-dropdown-trigger{", ".tasbih-dropdown-custom-row{"], mustExclude: [".tasbih-saved-select", ".tasbih-saved-list", ".tasbih-saved-chip"], mustMatch: [/\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-preset-note-link\{[^}]*min-height:44px/, /\.tasbih-tap-btn\{[^}]*contain:\s*layout\s+style\s+paint/, /\.tasbih-count-main\{[^}]*font-variant-numeric:\s*tabular-nums/], mustNotMatch: [/\.tasbih-ring-fill\{[^}]*transition\s*:[^;}]*stroke-dashoffset/] },
     { file: "trackerCss", mustExclude: [".tasbih-dropdown-trigger", ".tasbih-saved-select"], mustMatch: [/\.tracker-prayer-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /@media\s*\(max-width:380px\)\{\s*\.history-grid:not\(\.is-30\)\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, /\.tracker-summary-grid\{[^}]*display:grid[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)[^}]*gap:0[^}]*border-radius:14px[^}]*overflow:hidden/, /\.tracker-summary-grid\s+\.tracker-summary-cell\s*\+\s*\.tracker-summary-cell\{[^}]*border-inline-start:/], mustNotMatch: [/\.qada-count-input:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/, /\.tracker-summary-grid\s+\.tracker-summary-cell:nth-child\(n\+3\)/] },
     { file: "calendarCss", mustInclude: [".gs-search-row", ".search-cats-menu"], mustExclude: [".gs-temporal-badge"], mustMatch: [/@media\s*\(forced-colors:active\)[\s\S]*\.cat-item\[aria-pressed="true"\]/, /body\[data-page="calendar"\]\s+\.wrap\{[^}]*grid-template-columns:384px minmax\(0,1fr\)/], mustNotMatch: [/\.search-cats-trigger-label\{[^}]*display:\s*none/] },
     { file: "settingsCss", mustExclude: [".hijri-dlg-meta", ".hijri-dlg-note"] },
@@ -1192,6 +1193,64 @@ export async function validateUxCore(datasets) {
       assert(!Object.hasOwn(state.tasbih.presetProgress || {}, second.preset.id), "Deleting custom dhikr must clean up presetProgress");
       deleteTasbihCustomPreset(first.preset.id);
       deleteTasbihCustomPreset(multi.preset.id);
+
+      // Fast-path regression: 25 rapid intra-stage taps must perform zero redundant writes
+      // to presetSelect, completeMsg, dhikrLabel, countSub, and free-mode ringFill.
+      const fpPresetSelect = tasbihById.get("tasbihPresetSelect");
+      const fpCompleteMsg = tasbihById.get("tasbihCompleteMsg");
+      const fpDhikrLabel = tasbihById.get("tasbihDhikrLabel");
+      const fpCountSub = tasbihById.get("tasbihCountSub");
+      const fpRingFill = tasbihById.get("tasbihRingFill");
+      const fpCounts = { presetSelect: 0, completeMsg: 0, dhikrLabel: 0, countSub: 0, ringFill: 0 };
+      const origPresetSetAttr = fpPresetSelect.setAttribute.bind(fpPresetSelect);
+      const origRingSetAttr = fpRingFill.setAttribute.bind(fpRingFill);
+      const spyTextContent = (elObj, key) => {
+        const desc = Object.getOwnPropertyDescriptor(elObj, "textContent");
+        let val = elObj.textContent;
+        Object.defineProperty(elObj, "textContent", {
+          configurable: true,
+          get() { return desc?.get ? desc.get.call(elObj) : val; },
+          set(v) {
+            fpCounts[key] += 1;
+            if (desc?.set) desc.set.call(elObj, v);
+            else val = String(v ?? "");
+          }
+        });
+        return () => {
+          if (desc) Object.defineProperty(elObj, "textContent", desc);
+          else { delete elObj.textContent; elObj.textContent = val; }
+        };
+      };
+      const restores = [
+        spyTextContent(fpCompleteMsg, "completeMsg"),
+        spyTextContent(fpDhikrLabel, "dhikrLabel"),
+        spyTextContent(fpCountSub, "countSub")
+      ];
+      fpPresetSelect.setAttribute = (...args) => { fpCounts.presetSelect += 1; return origPresetSetAttr(...args); };
+      fpRingFill.setAttribute = (name, value) => {
+        if (name === "stroke-dashoffset") fpCounts.ringFill += 1;
+        return origRingSetAttr(name, value);
+      };
+      try {
+        selectTasbihPreset("zahra", { forceReset: true });
+        fpCounts.presetSelect = fpCounts.completeMsg = fpCounts.dhikrLabel = fpCounts.countSub = fpCounts.ringFill = 0;
+        for (let i = 0; i < 25; i++) tapTasbih();
+        assert(tasbihById.get("tasbihCountMain").textContent === "25", "Fast-path zahra burst must reach count 25");
+        assert(fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0, `25 rapid zahra intra-stage taps must not rewrite static surface nodes (got ${JSON.stringify(fpCounts)})`);
+        assert(fpCounts.ringFill === 25, `25 targeted zahra taps must update ringFill 25 times, got ${fpCounts.ringFill}`);
+        undoTasbih();
+        assert(tasbihById.get("tasbihCountMain").textContent === "24" && fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0, "Intra-stage undoTasbih must use counter fast path without static node writes");
+
+        selectTasbihPreset("custom", { forceReset: true });
+        fpCounts.presetSelect = fpCounts.completeMsg = fpCounts.dhikrLabel = fpCounts.countSub = fpCounts.ringFill = 0;
+        for (let i = 0; i < 25; i++) tapTasbih();
+        assert(tasbihById.get("tasbihCountMain").textContent === "25", "Fast-path free-mode burst must reach count 25");
+        assert(fpCounts.presetSelect === 0 && fpCounts.completeMsg === 0 && fpCounts.dhikrLabel === 0 && fpCounts.countSub === 0 && fpCounts.ringFill === 0, `25 rapid free-mode taps must perform 0 redundant writes including ringFill (got ${JSON.stringify(fpCounts)})`);
+      } finally {
+        fpPresetSelect.setAttribute = origPresetSetAttr;
+        fpRingFill.setAttribute = origRingSetAttr;
+        for (const restore of restores) restore();
+      }
       closeTasbihModal();
 
       const calcNorm = normalizeCalcSettings({ adjustments: { fajr: 95, maghrib: -85, nightPrayer: 25 } });
