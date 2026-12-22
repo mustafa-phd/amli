@@ -61,14 +61,6 @@ body[data-page="calendar"] .shell-main{order:0}
 .cat-count{display:inline-flex;align-items:center;justify-content:center;flex:none;min-width:30px;min-height:24px;padding:2px 8px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.6875rem/1.4 var(--f);font-variant-numeric:tabular-nums}
 .cat-item[aria-pressed="true"] .cat-count{background:var(--c-primary);color:var(--c-on-primary)}
 
-@media (forced-colors:active){
-  .cat-item[aria-pressed="true"]{background:Highlight;color:HighlightText;border:2px solid ButtonText}
-  .cat-item[aria-pressed="true"] .cat-item-check,.cat-item[aria-pressed="true"] .cat-count{color:HighlightText}
-  .cat-item[aria-pressed="true"] .cat-count{background:Highlight;border:1px solid HighlightText}
-  .cat-item.is-zero,.cat-item:disabled{opacity:1;color:GrayText;border-color:GrayText}
-  .cat-item.is-zero .cat-count,.cat-item:disabled .cat-count{color:GrayText;border:1px solid GrayText}
-}
-
 /* Results Section */
 .search-page-section{display:flex;flex-direction:column;gap:14px;scroll-margin-top:calc(var(--app-bar-h,60px) + var(--sticky-clock-h,0px) + 12px)}
 .search-results-wrap{display:flex;flex-direction:column;gap:10px}
@@ -87,10 +79,12 @@ body[data-page="calendar"] .shell-main{order:0}
 @media (max-width:520px){
   .gs-grid{grid-template-columns:1fr}
 }
-@media (max-width:380px){
-  .gs-search-row{gap:6px}
-  .search-cats-trigger{padding:0 9px;gap:4px;max-width:106px;font-size:0.6875rem}
-  .search-cats-trigger .search-accordion-chev{display:none}
+@media (max-width:480px){
+  .gs-search-row{flex-wrap:wrap;gap:6px}
+  .gs-sbar{flex:1 1 216px}
+  .search-cats-dropdown{position:static;flex:0 1 auto;max-width:100%}
+  .search-cats-trigger{max-width:100%}
+  .search-cats-menu{width:min(320px,100%)}
 }
 
 @media (min-width:640px){
@@ -109,6 +103,18 @@ body[data-page="calendar"] .shell-main{order:0}
   body[data-page="calendar"] .gs-card{padding:14px 16px;min-height:98px;gap:8px}
   body[data-page="calendar"] .gs-card .lib-title{font-size:0.875rem;line-height:1.55}
 }
-html[data-contrast="high"] :where(.recent-queries-tray,.recent-query-item,.search-facet-panel,.cat-item,.search-cats-trigger):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.recent-queries-tray,.recent-query-item,.search-facet-panel,.cat-item:not(.is-zero):not(:disabled),.search-cats-trigger):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] .cat-item.is-zero,html[data-contrast="high"] .cat-item:disabled{opacity:1;background:var(--c-sc-high);color:var(--c-on-surface-variant);border-color:transparent;box-shadow:none}
+html[data-contrast="high"] :where(.cat-item.is-zero,.cat-item:disabled):not(:focus-visible){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
+html[data-contrast="high"] .cat-item.is-zero .cat-count,html[data-contrast="high"] .cat-item:disabled .cat-count{background:var(--c-sc-lowest);color:var(--c-on-surface-variant);box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .search-cats-menu{box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] .gs-empty-wrap{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
+
+@media (forced-colors:active){
+  .cat-item[aria-pressed="true"]{background:Highlight;color:HighlightText;border:2px solid ButtonText}
+  .cat-item[aria-pressed="true"] .cat-item-check,.cat-item[aria-pressed="true"] .cat-count{color:HighlightText}
+  .cat-item[aria-pressed="true"] .cat-count{background:Highlight;border:1px solid HighlightText}
+  .cat-item.is-zero,.cat-item:disabled,html[data-contrast="high"] .cat-item.is-zero,html[data-contrast="high"] .cat-item:disabled{opacity:1;color:GrayText;border-color:GrayText;box-shadow:none}
+  .cat-item.is-zero:not(:focus-visible),.cat-item:disabled:not(:focus-visible),html[data-contrast="high"] .cat-item.is-zero:not(:focus-visible),html[data-contrast="high"] .cat-item:disabled:not(:focus-visible){outline:none}
+  .cat-item.is-zero .cat-count,.cat-item:disabled .cat-count,html[data-contrast="high"] .cat-item.is-zero .cat-count,html[data-contrast="high"] .cat-item:disabled .cat-count{color:GrayText;border:1px solid GrayText;box-shadow:none}
+}

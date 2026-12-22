@@ -61,6 +61,20 @@ export function validateV281Ux(datasets) {
     !/\.search-cats-trigger-label\{[^}]*display:\s*none/.test(calendarCss),
     "assets/css/calendar.css must never hide .search-cats-trigger-label on any screen size"
   );
+  const mobileSearchMediaMatch = calendarCss.match(/@media\s*\(max-width:\s*480px\)\s*\{([\s\S]*?)\n\}/);
+  const mobileSearchMediaSrc = mobileSearchMediaMatch ? mobileSearchMediaMatch[1] : "";
+  assert(
+    Boolean(mobileSearchMediaSrc) &&
+    /\.gs-search-row\{[^}]*flex-wrap:\s*wrap/.test(mobileSearchMediaSrc) &&
+    /\.gs-sbar\{[^}]*flex:\s*1\s+1\s+216px/.test(mobileSearchMediaSrc),
+    "assets/css/calendar.css must wrap .gs-search-row and keep .gs-sbar flex:1 1 216px inside @media (max-width:480px)"
+  );
+  assert(
+    /\.search-cats-dropdown\{[^}]*position:\s*static[^}]*flex:\s*0\s+1\s+auto/.test(mobileSearchMediaSrc) &&
+    /\.search-cats-trigger\{[^}]*max-width:\s*100%/.test(mobileSearchMediaSrc) &&
+    /\.search-cats-menu\{[^}]*width:\s*min\(320px,\s*100%\)/.test(mobileSearchMediaSrc),
+    "assets/css/calendar.css must anchor .search-cats-menu within 100% width and allow .search-cats-dropdown to wrap inside @media (max-width:480px)"
+  );
 
   // 3. Home (index.html) — Tasbih-dedicated deed detection & direct Tasbih modal launch
   const fullData = Array.isArray(datasets?.full) ? datasets.full : [];

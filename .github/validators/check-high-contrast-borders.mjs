@@ -137,6 +137,30 @@ export function validateHighContrastBorders() {
     "assets/css/times.css must prevent standalone Home card timestamp wrapping with flex-wrap:nowrap and min-width:0"
   );
 
+  // 5. Search zero-count / disabled facets High Contrast override & forced-colors precedence
+  const calendarCss = readText("assets/css/calendar.css");
+  assert(
+    calendarCss.includes(".cat-item:not(.is-zero):not(:disabled)"),
+    "assets/css/calendar.css must exclude .is-zero and :disabled from solid High Contrast .cat-item inset borders"
+  );
+  assert(
+    /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/.test(calendarCss) &&
+    /html\[data-contrast="high"\]\s+:where\(\.cat-item\.is-zero\s*,\s*\.cat-item:disabled\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/.test(calendarCss),
+    "assets/css/calendar.css must style zero-count/disabled .cat-item at opacity:1 with dashed inset outline in High Contrast mode"
+  );
+  assert(
+    /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s+\.cat-count\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\s+\.cat-count\{[^}]*background:\s*var\(--c-sc-lowest\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--hc-border-c\)/.test(calendarCss),
+    "assets/css/calendar.css must style zero-count/disabled .cat-count badges with --c-sc-lowest background and 1px inset border in High Contrast mode"
+  );
+  const hcDisabledIdx = calendarCss.indexOf('html[data-contrast="high"] .cat-item.is-zero');
+  const forcedColorsIdx = calendarCss.indexOf("@media (forced-colors:active)");
+  assert(
+    hcDisabledIdx !== -1 &&
+    forcedColorsIdx > hcDisabledIdx &&
+    /@media\s*\(forced-colors:active\)[\s\S]*GrayText[\s\S]*outline:\s*none/.test(calendarCss),
+    "assets/css/calendar.css must place @media (forced-colors:active) disabled rules (GrayText, outline:none) after html[data-contrast=\"high\"] rules"
+  );
+
   return {
     name: "high-contrast-borders",
     ok: errors.length === 0,
