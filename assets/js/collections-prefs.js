@@ -22,7 +22,6 @@ import {
   readLocalStorageJson,
   writeLocalStorageJson,
   state,
-  announceStatus,
   notifyBackupDataChanged,
   syncSavedDeedMetaCache,
   stripArabicTashkeel
@@ -179,14 +178,6 @@ function applyReaderTashkeel(enabled, persist = false) {
     lazyHooks.refreshReaderTextDisplay();
   }
   return state.readerShowTashkeel;
-}
-
-function stepReaderFontSize(delta) {
-  const current = Number(state.readerFontSize);
-  const base = Number.isFinite(current) ? current : READER_FONT_DEFAULT;
-  const next = applyReaderFontSize(base + Number(delta), true, { lightUI: true });
-  announceStatus(`حجم الخط ${next}`);
-  return next;
 }
 
 function resolveCanonicalNumericId(itemId) {
@@ -648,7 +639,6 @@ export {
   applyReaderLineHeight,
   applyReaderSepia,
   applyReaderTashkeel,
-  stepReaderFontSize,
   reloadCollectionsFromStorage,
   getItemCollectionIds,
   isItemInAnyCollection,

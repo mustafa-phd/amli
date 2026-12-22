@@ -2,6 +2,7 @@
 import {
   $,
   $$,
+  el,
   coreHooks,
   lazyHooks,
   WUDU_STEPS,
@@ -59,12 +60,6 @@ function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null
   const prog = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
   const cardMods = prog.done ? " is-done" : "";
 
-  const wrap = document.createElement("div");
-  wrap.className = "lib-card-wrap" + cardMods;
-
-  const el = document.createElement("button");
-  el.type = "button";
-  el.className = "lib-card sl focus-inset" + cardMods;
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
   const isRedundantType = Boolean(itemType && shelf && itemType.replace(/(^|\s|و)ال/g, "$1") === shelf.replace(/(^|\s|و)ال/g, "$1"));
@@ -73,7 +68,11 @@ function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null
     : (itemType || shelf || "");
   const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
   const progFootHtml = progBadgeHtml ? `<div class="card-prog-foot">${progBadgeHtml}</div>` : "";
-  el.innerHTML = `
+  const btn = el("button", {
+    type: "button",
+    class: "lib-card sl focus-inset" + cardMods
+  });
+  btn.innerHTML = `
     <div class="lib-card-body">
       <div class="lib-title">${normalizeUiDigits(it.title)}</div>
       <div class="lib-card-foot">
@@ -82,27 +81,26 @@ function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null
     </div>
     ${progFootHtml}
   `;
-  el.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: el });
+  btn.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: btn });
 
-  wrap.appendChild(el);
-  if (options && typeof options.onRemove === "function") {
-    const actionsWrap = document.createElement("div");
-    actionsWrap.className = "lib-card-actions";
-    actionsWrap.appendChild(createCardRemoveButton(it, options));
-    wrap.appendChild(actionsWrap);
-  }
-  return wrap;
+  return el("div", { class: "lib-card-wrap" + cardMods },
+    btn,
+    options && typeof options.onRemove === "function"
+      ? el("div", { class: "lib-card-actions" }, createCardRemoveButton(it, options))
+      : null
+  );
 }
 
 function createCardRemoveButton(it, options) {
-  const removeBtn = document.createElement("button");
-  removeBtn.type = "button";
-  removeBtn.className = "card-remove-btn sl";
   const removeLabel = typeof options.removeLabel === "string" && options.removeLabel.trim()
     ? options.removeLabel.trim()
     : `إزالة «${it.title}» من المحفوظات`;
-  removeBtn.setAttribute("aria-label", removeLabel);
-  removeBtn.title = removeLabel;
+  const removeBtn = el("button", {
+    type: "button",
+    class: "card-remove-btn sl",
+    "aria-label": removeLabel,
+    title: removeLabel
+  });
   removeBtn.innerHTML = ic("close", options.compactRemove ? "s16" : "s18");
   removeBtn.onclick = e => {
     e?.stopPropagation?.();

@@ -6,6 +6,7 @@ import { preserveFocusAcrossRender, transitionContainerSafely } from "./shared-s
 import {
   $,
   el,
+  setTextIfChanged,
   HIJRI_MONTHS,
   DOW_NAMES,
   formatGregorianShortAr,
@@ -331,16 +332,6 @@ function appendMonthlyTimetableRows(tbody, rows) {
   tbody.appendChild(frag);
 }
 
-function setElementTextInPlace(node, text) {
-  if (!node) return;
-  const first = node.firstChild;
-  if (first && first.nodeType === 3 && !first.nextSibling) {
-    if (first.nodeValue !== text) first.nodeValue = text;
-    return;
-  }
-  if (node.textContent !== text) node.textContent = text;
-}
-
 function patchMonthlyTimetableRows(existingTbody, rows) {
   const existingRows = existingTbody?.children;
   const canPatchInPlace = Boolean(
@@ -378,7 +369,7 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
 
     const slots = tr._imsakiyahSlots;
     const dayParts = buildMonthlyTimetableDayCellParts(row);
-    setElementTextInPlace(slots.dayLabelEl, dayParts.dayLabel);
+    setTextIfChanged(slots.dayLabelEl, dayParts.dayLabel);
 
     const hideWeeklyCue = !dayParts.isWeeklyOnlyFast;
     if (slots.cueEl.hidden !== hideWeeklyCue) slots.cueEl.hidden = hideWeeklyCue;
@@ -390,7 +381,7 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
     const hideFastMeta = !dayParts.hasOccasionBadge;
     if (slots.fastMetaEl.hidden !== hideFastMeta) slots.fastMetaEl.hidden = hideFastMeta;
     if (dayParts.hasOccasionBadge) {
-      setElementTextInPlace(slots.fastBadgeEl, dayParts.occasionText);
+      setTextIfChanged(slots.fastBadgeEl, dayParts.occasionText);
       if (slots.fastBadgeEl.title !== dayParts.occasionText) slots.fastBadgeEl.title = dayParts.occasionText;
     } else if (slots.fastBadgeEl.title) {
       slots.fastBadgeEl.removeAttribute("title");
@@ -398,7 +389,7 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
 
     const vals = getMonthlyRowCellTexts(row);
     for (let c = 0; c < vals.length; c++) {
-      setElementTextInPlace(slots.valueCells[c], vals[c]);
+      setTextIfChanged(slots.valueCells[c], vals[c]);
     }
   }
 
@@ -636,27 +627,27 @@ function renderMonthlyTimetableBody(options = {}) {
   if (existingSheet && existingTbody) {
     const refs = getImsakiyahSheetRefs(existingSheet);
     if (refs.metaCityEl && refs.metaMethodEl && refs.metaTzEl) {
-      setElementTextInPlace(refs.metaCityEl, cityName);
-      setElementTextInPlace(refs.metaMethodEl, methodLabel);
-      setElementTextInPlace(refs.metaTzEl, displayTzLabel);
+      setTextIfChanged(refs.metaCityEl, cityName);
+      setTextIfChanged(refs.metaMethodEl, methodLabel);
+      setTextIfChanged(refs.metaTzEl, displayTzLabel);
     } else if (refs.metaEl) {
       const metaHtml = buildMonthlyTimetableMetaHtml(cityName, methodLabel, displayTzLabel);
       if (refs.metaEl.innerHTML !== metaHtml) refs.metaEl.innerHTML = metaHtml;
     }
-    setElementTextInPlace(refs.monthLabelEl, monthTitleText);
+    setTextIfChanged(refs.monthLabelEl, monthTitleText);
     if (refs.ramadanBtnEl) {
       const nextPressed = String(isRamadanView);
       if (refs.ramadanBtnEl.getAttribute("aria-pressed") !== nextPressed) {
         refs.ramadanBtnEl.setAttribute("aria-pressed", nextPressed);
       }
-      setElementTextInPlace(refs.ramadanLabelEl, ramadanBtnText);
+      setTextIfChanged(refs.ramadanLabelEl, ramadanBtnText);
     }
     if (refs.legendObligatoryEl && refs.legendRecommendedEl && refs.fastCountEl) {
       const hideObligatory = obligatoryCount <= 0;
       const hideRecommended = recommendedCount <= 0;
       if (refs.legendObligatoryEl.hidden !== hideObligatory) refs.legendObligatoryEl.hidden = hideObligatory;
       if (refs.legendRecommendedEl.hidden !== hideRecommended) refs.legendRecommendedEl.hidden = hideRecommended;
-      setElementTextInPlace(refs.fastCountEl, fastingSummaryText);
+      setTextIfChanged(refs.fastCountEl, fastingSummaryText);
     } else if (refs.legendEl) {
       const nextLegendHtml = buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText);
       if (refs.legendEl.innerHTML !== nextLegendHtml) refs.legendEl.innerHTML = nextLegendHtml;

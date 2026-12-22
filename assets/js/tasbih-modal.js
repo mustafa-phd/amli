@@ -5,11 +5,14 @@ import {
   $,
   $$,
   el,
+  bindHooks,
   coreHooks,
   lazyHooks,
   state,
   ic,
   announceStatus,
+  setFieldError,
+  clearFieldError,
   isSafeObjectKey,
   formatArCount
 } from "./state.js";
@@ -148,16 +151,27 @@ const TASBIH_SUBMODALS_HTML = [
   }
 ].map(buildTasbihSubModalHtml).join("\n");
 
-const dismissToast = (...args) => coreHooks.dismissToast(...args);
-const toast = (...args) => coreHooks.toast(...args);
-const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
-const buildAccessibleButtonLabel = (...args) => coreHooks.buildAccessibleButtonLabel(...args);
-const getTodayWorshipDhikrStats = (...args) => coreHooks.getTodayWorshipDhikrStats(...args);
-const recordWorshipDhikr = (...args) => coreHooks.recordWorshipDhikr(...args);
-const flushWorshipHistorySave = (...args) => coreHooks.flushWorshipHistorySave?.(...args);
-const flushPendingTasbihPersistence = (...args) => coreHooks.flushPendingTasbihPersistence?.(...args);
-const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const closeModal = (...args) => coreHooks.closeModal(...args);
+const {
+  dismissToast,
+  toast,
+  closeHeaderPopovers,
+  buildAccessibleButtonLabel,
+  getTodayWorshipDhikrStats,
+  recordWorshipDhikr,
+  flushWorshipHistorySave,
+  flushPendingTasbihPersistence,
+  escapeHtml,
+  closeModal
+} = bindHooks([
+  "dismissToast",
+  "toast",
+  "closeHeaderPopovers",
+  "buildAccessibleButtonLabel",
+  "getTodayWorshipDhikrStats",
+  "recordWorshipDhikr",
+  "escapeHtml",
+  "closeModal"
+], ["flushWorshipHistorySave", "flushPendingTasbihPersistence"]);
 
 let editingCustomPresetId = null;
 let pendingDeletePresetId = null;
@@ -427,22 +441,10 @@ function setTasbihCustomFormError(msg = "", invalidEl = null) {
   const errEl = $("#tasbihCustomError");
   const labelEl = $("#tasbihCustomLabelInput");
   const targetEl = $("#tasbihCustomTargetInput");
-  if (errEl) {
-    errEl.textContent = msg;
-    errEl.hidden = !msg;
-  }
   const stageInputs = $$("#tasbihCustomStagesList input");
-  for (const el of [labelEl, targetEl, ...stageInputs]) {
-    if (!el) continue;
-    el.removeAttribute("aria-invalid");
-    el.removeAttribute("aria-describedby");
-  }
+  clearFieldError([labelEl, targetEl, ...stageInputs], errEl);
   if (msg) {
-    const field = invalidEl || labelEl;
-    if (field) {
-      field.setAttribute("aria-invalid", "true");
-      field.setAttribute("aria-describedby", "tasbihCustomError");
-    }
+    setFieldError(invalidEl || labelEl, errEl, msg);
   }
 }
 
@@ -1689,8 +1691,7 @@ function openTasbihInTracker(presetId) {
 
 Object.assign(lazyHooks, {
   renderTasbihUI,
-  tapTasbih,
-  closeTasbihModal
+  tapTasbih
 });
 
 export {

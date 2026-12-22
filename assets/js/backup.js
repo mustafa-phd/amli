@@ -3,6 +3,7 @@
 import {
   $,
   el,
+  bindHooks,
   coreHooks,
   lazyHooks,
   PROGRESS_KEY,
@@ -75,13 +76,18 @@ import {
   loadTasbihState
 } from "./tasbih-state.js";
 
-const toast = (...args) => coreHooks.toast(...args);
-const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey?.(...args);
-const pruneWorshipHistory = (...args) => coreHooks.pruneWorshipHistory(...args);
-const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
-const clampReaderFontSize = (...args) => coreHooks.clampReaderFontSize(...args);
-const normalizeCollectionsStore = (...args) => coreHooks.normalizeCollectionsStore(...args);
-const pruneReadingProgressMap = (...args) => coreHooks.pruneReadingProgressMap(...args);
+const {
+  toast,
+  isValidHijriDateKey,
+  pruneWorshipHistory,
+  normalizeCalcSettings,
+  clampReaderFontSize,
+  normalizeCollectionsStore,
+  pruneReadingProgressMap
+} = bindHooks(
+  ["toast", "pruneWorshipHistory", "normalizeCalcSettings", "clampReaderFontSize", "normalizeCollectionsStore", "pruneReadingProgressMap"],
+  ["isValidHijriDateKey"]
+);
 
 /* Portable Backup & Restore Engine */
 const BACKUP_SCHEMA_VERSION = 1;

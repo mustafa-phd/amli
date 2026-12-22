@@ -2,6 +2,7 @@
 import * as StateMod from "./state.js";
 import {
   coreHooks,
+  bindHooks,
   state,
   PROGRESS_KEY,
   LEGACY_COMPLETIONS_KEY,
@@ -40,14 +41,25 @@ const isObligatoryFastingHijriDate = dateKeyOrObj => {
   return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
 };
 
-const addHijriDays = (...args) => coreHooks.addHijriDays(...args);
-const addHijriDateKeyDays = (...args) => coreHooks.addHijriDateKeyDays(...args);
-const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
-const isLegacyGregorianDateKey = (...args) => coreHooks.isLegacyGregorianDateKey(...args);
-const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey(...args);
-const gregorianKeyToHijriKey = (...args) => coreHooks.gregorianKeyToHijriKey(...args);
-const resolveHijriDate = (...args) => coreHooks.resolveHijriDate(...args);
-const getIslamicDayKey = (...args) => coreHooks.getIslamicDayKey(...args);
+const {
+  addHijriDays,
+  addHijriDateKeyDays,
+  getHijriDateKey,
+  isLegacyGregorianDateKey,
+  isValidHijriDateKey,
+  gregorianKeyToHijriKey,
+  resolveHijriDate,
+  getIslamicDayKey
+} = bindHooks([
+  "addHijriDays",
+  "addHijriDateKeyDays",
+  "getHijriDateKey",
+  "isLegacyGregorianDateKey",
+  "isValidHijriDateKey",
+  "gregorianKeyToHijriKey",
+  "resolveHijriDate",
+  "getIslamicDayKey"
+]);
 const resolveCanonicalItemId = (...args) => (
   typeof coreHooks.resolveCanonicalItemId === "function" ? coreHooks.resolveCanonicalItemId(...args) : args[0]
 );

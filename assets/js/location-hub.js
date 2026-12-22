@@ -16,6 +16,9 @@ import {
 import {
   $,
   el,
+  bindHooks,
+  setTextIfChanged,
+  setHiddenIfChanged,
   coreHooks,
   lazyHooks,
   sharedRefs,
@@ -75,26 +78,55 @@ const PRAYER_ADJUSTMENT_FIELDS = [
 function getCalcMethodAnglesHint(methodId) {
   return CALC_METHOD_ANGLES_HINT[methodId] || CALC_METHOD_ANGLES_HINT.Jafari;
 }
-const toast = (...args) => coreHooks.toast(...args);
-const matchesAllTokens = (...args) => coreHooks.matchesAllTokens(...args);
-const getLocationPillText = (...args) => coreHooks.getLocationPillText(...args);
-const getLocationSourceLabel = (...args) => coreHooks.getLocationSourceLabel(...args);
+const {
+  toast,
+  matchesAllTokens,
+  getLocationPillText,
+  getLocationSourceLabel,
+  persistLocation,
+  syncLocationUI,
+  migrateLegacyLocationIfNeeded,
+  fmtTime,
+  cloneDefaultCalcSettings,
+  parseCalcNumber,
+  clampAngle,
+  clampOffset,
+  normalizeCalcSettings,
+  getCalcMethodMeta,
+  applyCalcSettingsUpdate,
+  normArSearch,
+  escapeHtml,
+  showModal,
+  resetSharedModalState,
+  closeModal
+} = bindHooks([
+  "toast",
+  "matchesAllTokens",
+  "getLocationPillText",
+  "getLocationSourceLabel",
+  "persistLocation",
+  "syncLocationUI",
+  "migrateLegacyLocationIfNeeded",
+  "fmtTime",
+  "cloneDefaultCalcSettings",
+  "parseCalcNumber",
+  "clampAngle",
+  "clampOffset",
+  "normalizeCalcSettings",
+  "getCalcMethodMeta",
+  "applyCalcSettingsUpdate",
+  "normArSearch",
+  "escapeHtml",
+  "showModal",
+  "resetSharedModalState",
+  "closeModal"
+]);
 const formatApproxCoords = (lat, lng) => {
   if (typeof coreHooks.formatApproxCoords === "function") return coreHooks.formatApproxCoords(lat, lng);
   const la = Number(lat);
   const ln = Number(lng);
   return Number.isFinite(la) && Number.isFinite(ln) ? `${la.toFixed(2)}°, ${ln.toFixed(2)}°` : "";
 };
-const persistLocation = (...args) => coreHooks.persistLocation(...args);
-const syncLocationUI = (...args) => coreHooks.syncLocationUI(...args);
-const migrateLegacyLocationIfNeeded = (...args) => coreHooks.migrateLegacyLocationIfNeeded(...args);
-const fmtTime = (...args) => coreHooks.fmtTime(...args);
-const cloneDefaultCalcSettings = (...args) => coreHooks.cloneDefaultCalcSettings(...args);
-const parseCalcNumber = (...args) => coreHooks.parseCalcNumber(...args);
-const clampAngle = (...args) => coreHooks.clampAngle(...args);
-const clampOffset = (...args) => coreHooks.clampOffset(...args);
-const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...args);
-const getCalcMethodMeta = (...args) => coreHooks.getCalcMethodMeta(...args);
 function isCalcDraftDirty(draft, saved) {
   return serializeCalcSettingsKey(normalizeCalcSettings(draft)) !== serializeCalcSettingsKey(normalizeCalcSettings(saved));
 }
@@ -133,12 +165,6 @@ const getBaseTimes = (now, settingsOverride, tzOverride) => {
     timeZone
   });
 };
-const applyCalcSettingsUpdate = (...args) => coreHooks.applyCalcSettingsUpdate(...args);
-const normArSearch = (...args) => coreHooks.normArSearch(...args);
-const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const showModal = (...args) => coreHooks.showModal(...args);
-const resetSharedModalState = (...args) => coreHooks.resetSharedModalState(...args);
-const closeModal = (...args) => coreHooks.closeModal(...args);
 const isManifestFileStale = (...args) => (
   typeof coreHooks.isManifestFileStale === "function"
     ? coreHooks.isManifestFileStale(...args)
@@ -443,16 +469,6 @@ async function reverseGeocodeNominatim(lat, lng) {
   } catch {
     return null;
   }
-}
-
-function setHiddenIfChanged(el, hidden) {
-  const next = Boolean(hidden);
-  if (el && el.hidden !== next) el.hidden = next;
-}
-
-function setTextIfChanged(el, text) {
-  const next = String(text ?? "");
-  if (el && el.textContent !== next) el.textContent = next;
 }
 
 function trimExcessChildren(container, keepCount = 0) {

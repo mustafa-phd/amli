@@ -4,6 +4,7 @@
 import { showTopLayerPopover, hideTopLayerPopover } from "./shared-shell.js";
 import {
   $,
+  el,
   coreHooks,
   lazyHooks,
   ADHAN_CLIPS,
@@ -296,13 +297,14 @@ function handleAdhanBannerPlayClick(playBtn) {
 function ensureAdhanBanner() {
   let banner = $("#adhanBanner");
   if (banner || typeof document === "undefined" || !document.body) return banner;
-  banner = document.createElement("div");
-  banner.className = "adhan-banner";
-  banner.id = "adhanBanner";
-  banner.setAttribute("role", "status");
-  banner.setAttribute("aria-live", "polite");
-  banner.setAttribute("popover", "manual");
-  banner.hidden = true;
+  banner = el("div", {
+    class: "adhan-banner",
+    id: "adhanBanner",
+    role: "status",
+    "aria-live": "polite",
+    popover: "manual",
+    hidden: true
+  });
   banner.innerHTML =
     '<div class="adhan-banner-info">' +
       ic("mosque", "s18") +
