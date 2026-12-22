@@ -24,8 +24,8 @@ export async function validatePerfV244() {
     "core-app.js must define memoized ensureOverlaysCss, ensureAlertCardCss, ensureVerifyBadgeCss, ensureTasbihCss, and ensureDeedSharedCss"
   );
   assert(
-    settingsHtml.includes("assets/css/typography-controls.css"),
-    "settings.html must load assets/css/typography-controls.css statically"
+    settingsHtml.includes("assets/css/typography-controls.min.css"),
+    "settings.html must load assets/css/typography-controls.min.css statically"
   );
   const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
   assert(
@@ -94,16 +94,16 @@ export async function validatePerfV244() {
   const warmMetaSavedLinks = runThemeBootLibrary({ warm: false, saved: true, metaCached: true });
   const emptyLinks = runThemeBootLibrary({ warm: false, saved: false, metaCached: false });
   assert(
-    coldSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.js") &&
+    coldSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") &&
     coldSavedLinks.some(l => l.rel === "preload" && l.as === "fetch" && l.href === "./data/mafatih_index.json") &&
     coldSavedLinks.length === 2,
-    `theme-boot.js on /library (cold IDB + uncached saved items) must inject catalog-store.js modulepreload and mafatih_index.json fetch preload (got ${JSON.stringify(coldSavedLinks)})`
+    `theme-boot.js on /library (cold IDB + uncached saved items) must inject catalog-store.min.js modulepreload and mafatih_index.json fetch preload (got ${JSON.stringify(coldSavedLinks)})`
   );
   assert(
-    warmSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.js") &&
+    warmSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") &&
     !warmSavedLinks.some(l => l.href === "./data/mafatih_index.json") &&
     warmSavedLinks.length === 1,
-    `theme-boot.js on /library (warm IDB + uncached saved items) must inject only catalog-store.js modulepreload (got ${JSON.stringify(warmSavedLinks)})`
+    `theme-boot.js on /library (warm IDB + uncached saved items) must inject only catalog-store.min.js modulepreload (got ${JSON.stringify(warmSavedLinks)})`
   );
   assert(
     warmMetaSavedLinks.length === 0,

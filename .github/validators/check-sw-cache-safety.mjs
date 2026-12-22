@@ -61,10 +61,10 @@ export async function validateSwCacheSafety() {
 
   const upgradeByUrl = new Map(upgradeFetchCalls.map(c => [c.url, c.cache]));
   const unversionedJsSamples = [
-    "./assets/js/shared-shell.js",
-    "./assets/js/core-app.js",
-    "./assets/js/state.js",
-    "./assets/js/worship-engine.js",
+    "./assets/js/shared-shell.min.js",
+    "./assets/js/core-app.min.js",
+    "./assets/js/state.min.js",
+    "./assets/js/worship-engine.min.js",
     "./data/mafatih_home_index.json"
   ];
   for (const asset of unversionedJsSamples) {
@@ -79,8 +79,8 @@ export async function validateSwCacheSafety() {
   );
 
   const versionedAndImmutableSamples = [
-    `./assets/js/pages/times.js?v=${cacheVer}`,
-    `./assets/css/base.css?v=${cacheVer}`,
+    `./assets/js/pages/times.min.js?v=${cacheVer}`,
+    `./assets/css/base.min.css?v=${cacheVer}`,
     "./assets/fonts/noto-kufi-arabic-core.woff2",
     "./assets/icons/icon-192.png",
     "./assets/icons/favicon.svg"
@@ -113,19 +113,19 @@ export async function validateSwCacheSafety() {
     await p;
   }
   const freshSettingsByUrl = new Map(freshSettingsCalls.map(c => [c.url, c.cache]));
-  for (const asset of ["./assets/js/shared-shell.js", "./assets/js/core-app.js", "./assets/js/state.js"]) {
+  for (const asset of ["./assets/js/shared-shell.min.js", "./assets/js/core-app.min.js", "./assets/js/state.min.js"]) {
     assert(
       freshSettingsByUrl.get(asset) === "force-cache",
       `sw.js fresh install on /settings must fetch unversioned shared ${asset} with { cache: 'force-cache' } (got ${freshSettingsByUrl.get(asset)})`
     );
   }
-  for (const asset of [`./assets/css/base.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"]) {
+  for (const asset of [`./assets/css/base.min.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"]) {
     assert(
       freshSettingsByUrl.get(asset) === "default",
       `sw.js fresh install on /settings must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${freshSettingsByUrl.get(asset)})`
     );
   }
-  for (const excluded of ["./", "./aml", `./assets/js/pages/times.js?v=${cacheVer}`, "./assets/js/worship-engine.js", "./data/mafatih_home_index.json"]) {
+  for (const excluded of ["./", "./aml", `./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json"]) {
     assert(
       !freshSettingsByUrl.has(excluded),
       `sw.js fresh install on /settings must not precache unrelated home/aml asset ${excluded}`

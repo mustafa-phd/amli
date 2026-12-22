@@ -130,7 +130,7 @@ export function validateFormControlContrast() {
   );
 
   // 3. Scan every CSS file in assets/css/*.css for form control borders using --c-outline-variant
-  const cssFiles = walkFiles("assets/css").filter(rel => /^assets\/css\/[^/]+\.css$/.test(rel));
+  const cssFiles = walkFiles("assets/css").filter(rel => /^assets\/css\/[^/]+\.css$/.test(rel) && !rel.endsWith(".min.css"));
   const cssByRel = new Map([["assets/css/base.css", baseCss]]);
   let scannedRules = 0;
   for (const rel of cssFiles) {

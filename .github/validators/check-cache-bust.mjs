@@ -32,19 +32,19 @@ function scanVersionedQueryTags(text, expectedVer, onMismatch) {
 }
 
 const EXPECTED_SW_VERSIONED_ASSETS = [
-  "./assets/js/theme-boot.js",
-  "./assets/css/base.css",
-  "./assets/css/times.css",
-  "./assets/js/pages/times.js"
+  "./assets/js/theme-boot.min.js",
+  "./assets/css/base.min.css",
+  "./assets/css/times.min.css",
+  "./assets/js/pages/times.min.js"
 ];
 
 const HTML_PAGES = [
-  { file: "index.html", pageCss: "./assets/css/times.css", pageJs: "./assets/js/pages/times.js", extraCss: [] },
-  { file: "calendar.html", pageCss: "./assets/css/calendar.css", pageJs: "./assets/js/pages/calendar.js", extraCss: [] },
-  { file: "library.html", pageCss: "./assets/css/library.css", pageJs: "./assets/js/pages/library.js", extraCss: [] },
-  { file: "tracker.html", pageCss: "./assets/css/tracker.css", pageJs: "./assets/js/pages/tracker.js", extraCss: [] },
-  { file: "settings.html", pageCss: "./assets/css/settings.css", pageJs: "./assets/js/pages/settings.js", extraCss: ["./assets/css/typography-controls.css", "./assets/css/alert-card-shared.css"] },
-  { file: "aml.html", pageCss: "./assets/css/aml.css", pageJs: "./assets/js/pages/aml.js", extraCss: ["./assets/css/verify-badge.css", "./assets/css/deed-shared.css"] }
+  { file: "index.html", pageCss: "./assets/css/times.min.css", pageJs: "./assets/js/pages/times.min.js", extraCss: [] },
+  { file: "calendar.html", pageCss: "./assets/css/calendar.min.css", pageJs: "./assets/js/pages/calendar.min.js", extraCss: [] },
+  { file: "library.html", pageCss: "./assets/css/library.min.css", pageJs: "./assets/js/pages/library.min.js", extraCss: [] },
+  { file: "tracker.html", pageCss: "./assets/css/tracker.min.css", pageJs: "./assets/js/pages/tracker.min.js", extraCss: [] },
+  { file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: ["./assets/css/typography-controls.min.css", "./assets/css/alert-card-shared.min.css"] },
+  { file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: ["./assets/css/verify-badge.min.css", "./assets/css/deed-shared.min.css"] }
 ];
 
 export function validateCacheBust() {
@@ -106,8 +106,8 @@ export function validateCacheBust() {
     });
 
     const expectedPageAssets = [
-      `./assets/js/theme-boot.js${expectedQuery}`,
-      `./assets/css/base.css${expectedQuery}`,
+      `./assets/js/theme-boot.min.js${expectedQuery}`,
+      `./assets/css/base.min.css${expectedQuery}`,
       ...extraCss.map(css => `${css}${expectedQuery}`),
       `${pageCss}${expectedQuery}`,
       `${pageJs}${expectedQuery}`
@@ -120,11 +120,11 @@ export function validateCacheBust() {
   // 3. Verify assets/js/core-app.js CSS href constants and zero stale ?v= tags
   const coreJs = readText("assets/js/core-app.js");
   const expectedCoreCssConstants = [
-    ["OVERLAYS_CSS_HREF", `./assets/css/overlays.css${expectedQuery}`],
-    ["TASBIH_SHARED_CSS_HREF", `./assets/css/tasbih-shared.css${expectedQuery}`],
-    ["VERIFY_BADGE_CSS_HREF", `./assets/css/verify-badge.css${expectedQuery}`],
-    ["ALERT_CARD_SHARED_CSS_HREF", `./assets/css/alert-card-shared.css${expectedQuery}`],
-    ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.css${expectedQuery}`]
+    ["OVERLAYS_CSS_HREF", `./assets/css/overlays.min.css${expectedQuery}`],
+    ["TASBIH_SHARED_CSS_HREF", `./assets/css/tasbih-shared.min.css${expectedQuery}`],
+    ["VERIFY_BADGE_CSS_HREF", `./assets/css/verify-badge.min.css${expectedQuery}`],
+    ["ALERT_CARD_SHARED_CSS_HREF", `./assets/css/alert-card-shared.min.css${expectedQuery}`],
+    ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.min.css${expectedQuery}`]
   ];
   for (const [constName, expectedHref] of expectedCoreCssConstants) {
     assert(

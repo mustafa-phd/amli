@@ -1037,10 +1037,8 @@ function parsePromiseAllLoaderTargets(tokens, idx, resolveRelativeTarget, dynami
   return null;
 }
 
-export function validateEsmImports() {
+function validateEsmGraph(jsFiles, { isMinified }) {
   const errors = [];
-
-  const jsFiles = walkFiles("assets/js").filter(f => f.endsWith(".js"));
   const tokensByFile = new Map();
   const exportsByFile = new Map();
   const allExportedSymbols = new Map(); // symbol -> Set<relPath>
@@ -1070,9 +1068,10 @@ export function validateEsmImports() {
     }
   }
 
-  const coreExports = exportsByFile.get("assets/js/core-app.js");
+  const corePath = isMinified ? "assets/js/core-app.min.js" : "assets/js/core-app.js";
+  const coreExports = exportsByFile.get(corePath);
   if (!coreExports || coreExports.named.size === 0) {
-    errors.push("assets/js/core-app.js has 0 parsed exports");
+    errors.push(`${corePath} has 0 parsed exports`);
   }
 
   let totalCheckedImports = 0;
@@ -1097,11 +1096,19 @@ export function validateEsmImports() {
       return posix.normalize(posix.join(posix.dirname(relPath), clean));
     };
 
-    // 1. Verify every relative static import resolves to an existing module
+    // 1. Verify every relative static import resolves to an existing module in the same graph
     const missingSpecReported = new Set();
     for (const { specifier, line } of importedSpecs) {
       const target = resolveRelativeTarget(specifier);
       if (!target) continue;
+      if (isMinified && target.endsWith(".js") && !target.endsWith(".min.js")) {
+        errors.push(`${relPath}:${line} imports unminified module "${specifier}" inside minified graph`);
+        continue;
+      }
+      if (!isMinified && target.endsWith(".min.js")) {
+        errors.push(`${relPath}:${line} imports minified module "${specifier}" inside readable source graph`);
+        continue;
+      }
       if (!exportsByFile.has(target) && !missingSpecReported.has(specifier)) {
         missingSpecReported.add(specifier);
         errors.push(`${relPath}:${line} imports "${specifier}", which does not resolve to a module under assets/js/`);
@@ -1136,7 +1143,8 @@ export function validateEsmImports() {
       }
     }
 
-    // 4. Verify every referenced exported symbol from another module is imported or locally declared
+    // 4. Verify every referenced exported symbol from another module is imported or locally declared (source graph)
+    if (!isMinified) {
     const reported = new Set();
     for (let i = 0; i < tokens.length; i++) {
       if (isInRanges(i, importTokenRanges)) continue;
@@ -1171,6 +1179,7 @@ export function validateEsmImports() {
         );
       }
     }
+    }
 
     // 5. Verify every static imported binding is referenced outside import declarations
     if (importedBindings.length > 0) {
@@ -1200,6 +1209,9 @@ export function validateEsmImports() {
         }
       }
     }
+
+    // 6 & 7. Dynamic namespace accesses and coreHooks checks depend on unmangled identifiers (verified on source graph)
+    if (isMinified) continue;
 
     // 6. Verify dynamic module namespace property accesses against target module exports
     const verifyDynamicProp = (target, propName, line, contextDesc) => {
@@ -1475,10 +1487,29 @@ export function validateEsmImports() {
   }
 
   return {
+    errors,
+    fileCount: jsFiles.length,
+    exportedCount: allExportedSymbols.size,
+    totalCheckedImports,
+    totalCheckedDynamicAccesses,
+    totalCheckedCoreHookReads
+  };
+}
+
+export function validateEsmImports() {
+  const allJsFiles = walkFiles("assets/js").filter(f => f.endsWith(".js"));
+  const sourceFiles = allJsFiles.filter(f => !f.endsWith(".min.js"));
+  const minFiles = allJsFiles.filter(f => f.endsWith(".min.js"));
+
+  const srcRes = validateEsmGraph(sourceFiles, { isMinified: false });
+  const minRes = validateEsmGraph(minFiles, { isMinified: true });
+  const errors = [...srcRes.errors, ...minRes.errors];
+
+  return {
     name: "esm-imports",
     ok: errors.length === 0,
     errors,
-    summary: `${jsFiles.length} JS modules verified against ${allExportedSymbols.size} exported symbols (${totalCheckedImports} static imports, ${totalCheckedDynamicAccesses} dynamic namespace accesses, ${totalCheckedCoreHookReads} coreHooks reads checked)`
+    summary: `${srcRes.fileCount} source + ${minRes.fileCount} minified JS modules verified (${srcRes.totalCheckedImports}+${minRes.totalCheckedImports} static imports, ${srcRes.totalCheckedDynamicAccesses} dynamic accesses, ${srcRes.totalCheckedCoreHookReads} coreHooks reads checked)`
   };
 }
 

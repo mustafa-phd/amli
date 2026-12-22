@@ -7,3 +7,7 @@ assets/m3 amax.html
 wrangler.jsonc
 data/mafatih_full.json
 data/timing_windows.json
+assets/js/**/*.js
+!assets/js/**/*.min.js
+assets/css/**/*.css
+!assets/css/**/*.min.css

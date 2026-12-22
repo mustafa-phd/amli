@@ -143,7 +143,7 @@ if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { retur
             modLk.rel = "modulepreload";
             if (typeof modLk.setAttribute === "function") modLk.setAttribute("fetchpriority", "low");
             else modLk.fetchPriority = "low";
-            modLk.href = "./assets/js/catalog-store.js";
+            modLk.href = "./assets/js/catalog-store.min.js";
             document.head.appendChild(modLk);
             const isWarm = ls.getItem("mafatih_catalog_idb_warm_full_v1") === "1" || ls.getItem("mafatih_catalog_idb_warm_v1") === "1";
             if (!isWarm) {
