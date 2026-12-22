@@ -64,6 +64,7 @@ function createLocationHubMockDom() {
       "calcLivePreview",
       "calcSwitchToLocBtn",
       "calcPreviewGrid",
+      "calcPreviewStatus",
       "calcMethodSelect",
       "calcMethodAnglesHint",
       "calcCustomAnglesSection",
@@ -339,6 +340,57 @@ export async function validateLocationHubPerf() {
         assert(
           baseTimesCalls === 1 && methodEl.value === "Jafari",
           `#calcResetBtn must reset to defaults and refresh preview once (calls=${baseTimesCalls}, method=${methodEl.value})`
+        );
+
+        // 2d. Unresolved preview states (resolving shimmer -> unset placeholders -> live refresh on resolution)
+        previewGrid.children.length = 0;
+        state.coords = null;
+        state.location = { lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" };
+        state.locationStatus = "resolving";
+        openCalcSettingsModal(createMockElement("button"));
+        flushNextRaf();
+        const unresolvedGrid = dynamicEls.get("calcPreviewGrid");
+        const unresolvedStatus = dynamicEls.get("calcPreviewStatus");
+        assert(
+          Boolean(unresolvedGrid && unresolvedStatus) && unresolvedGrid.innerHTMLWrites === 0 && unresolvedGrid.children.length === 7,
+          "Calc modal must render 7 preview rows and #calcPreviewStatus with 0 innerHTML writes while location resolves"
+        );
+        const unresolvedRows = unresolvedGrid.children.map(row => row.children[1]);
+        assert(
+          unresolvedRows.every(el => el.getAttribute("data-sk") === "" && el.getAttribute("aria-hidden") === "true" && el.textContent === "\u00A0" && !el.classList.contains("is-placeholder")),
+          "Resolving location state must render [data-sk] shimmer spans with aria-hidden='true' and non-breaking space"
+        );
+        assert(
+          unresolvedStatus.hidden === false && unresolvedStatus.textContent === "جارٍ تحديد الموقع لمعاينة الأوقات...",
+          `Resolving state must show Arabic loading status in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`
+        );
+
+        // Transition to unset/failed location while modal remains open
+        state.locationStatus = "unset";
+        coreHooks.syncLocationUI();
+        assert(
+          unresolvedGrid.innerHTMLWrites === 0 &&
+          unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && el.classList.contains("is-placeholder") && el.textContent === "--:--"),
+          "Unset location state must render '--:--' placeholders with .is-placeholder and clear [data-sk]/aria-hidden"
+        );
+        assert(
+          unresolvedStatus.hidden === false && unresolvedStatus.textContent === "اختر مدينتك لمعاينة أوقات الصلاة اليوم.",
+          `Unset state must show Arabic guidance in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`
+        );
+
+        // Live refresh when location resolves while modal stays open
+        state.coords = { lat: 32.0259, lng: 44.3462 };
+        state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
+        state.locationStatus = "ready";
+        coreHooks.syncLocationUI();
+        assert(
+          unresolvedGrid.innerHTMLWrites === 0 &&
+          unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && !el.classList.contains("is-placeholder") && Boolean(el.textContent) && el.textContent !== "--:--" && el.textContent !== "\u00A0"),
+          "Resolving location while calc modal is open must refresh all 7 preview spans with formatted times and reuse DOM rows"
+        );
+        assert(
+          unresolvedStatus.hidden === true && unresolvedStatus.textContent === "",
+          `Resolved location must hide #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`
         );
       } finally {
         coreHooks.isManifestFileStale = origIsStale;
