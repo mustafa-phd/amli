@@ -15,6 +15,28 @@ export const HTML_PAGES = Object.freeze([
   "aml.html"
 ]);
 
+export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
+  { length: 15 },
+  (_, i) => `details/chunk_${i}.json`
+);
+
+export const REQUIRED_CITATION_CHUNK_FILES = Array.from(
+  { length: 15 },
+  (_, i) => `citations/chunk_${i}.json`
+);
+
+export const REQUIRED_MANIFEST_FILES = [
+  "mafatih_index.json",
+  "mafatih_home_index.json",
+  "calendar_schedule.json",
+  "hijri_day_buckets.json",
+  "sources_catalog.json",
+  "cities.json",
+  "hijri_months.json",
+  ...REQUIRED_DETAIL_CHUNK_FILES,
+  ...REQUIRED_CITATION_CHUNK_FILES
+];
+
 export const FULL_INDEX_FIELDS = Object.freeze([
   "id",
   "title",
@@ -112,8 +134,81 @@ export function sha256Prefix32(absPath) {
   return createHash("sha256").update(readFileSync(absPath)).digest("hex").slice(0, 32);
 }
 
+const TEXT_CACHE = new Map();
+
+export function clearTextCache() {
+  TEXT_CACHE.clear();
+}
+
 export function readText(relPath) {
-  return readFileSync(repoPath(relPath), "utf8");
+  if (TEXT_CACHE.has(relPath)) return TEXT_CACHE.get(relPath);
+  const text = readFileSync(repoPath(relPath), "utf8");
+  TEXT_CACHE.set(relPath, text);
+  return text;
+}
+
+const ARABIC_DIACRITICS_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g;
+const ARABIC_DIACRITICS_AND_TATWEEL_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
+
+export function stripArabicDiacritics(str, { stripTatweel = false } = {}) {
+  if (typeof str !== "string" || !str) return "";
+  return str.replace(stripTatweel ? ARABIC_DIACRITICS_AND_TATWEEL_RE : ARABIC_DIACRITICS_RE, "");
+}
+
+export function normalizeArabicCore(str) {
+  if (typeof str !== "string" || !str) return "";
+  return str
+    .replace(ARABIC_DIACRITICS_AND_TATWEEL_RE, "")
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه");
+}
+
+export function extractCssRules(css, { skipMedia } = {}) {
+  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [];
+  let i = 0;
+  const len = clean.length;
+
+  function scanBlock(endIdx) {
+    while (i < endIdx) {
+      while (i < endIdx && /\s/.test(clean[i])) i++;
+      if (i >= endIdx) break;
+      const start = i;
+      while (i < endIdx && clean[i] !== "{" && clean[i] !== "}") i++;
+      if (i >= endIdx || clean[i] === "}") {
+        i++;
+        continue;
+      }
+      const selector = clean.slice(start, i).trim();
+      i++;
+      let depth = 1;
+      const bodyStart = i;
+      while (i < endIdx && depth > 0) {
+        if (clean[i] === "{") depth++;
+        else if (clean[i] === "}") depth--;
+        i++;
+      }
+      const bodyEnd = i - 1;
+      if (/^@media\b/i.test(selector)) {
+        if (typeof skipMedia === "function" && skipMedia(selector)) continue;
+        const saved = i;
+        i = bodyStart;
+        scanBlock(bodyEnd);
+        i = saved;
+      } else if (/^@supports\b/i.test(selector)) {
+        const saved = i;
+        i = bodyStart;
+        scanBlock(bodyEnd);
+        i = saved;
+      } else if (!selector.startsWith("@")) {
+        rules.push({ selector, body: clean.slice(bodyStart, bodyEnd) });
+      }
+    }
+  }
+
+  scanBlock(len);
+  return rules;
 }
 
 export function parseSwCacheInfo(swSrc) {

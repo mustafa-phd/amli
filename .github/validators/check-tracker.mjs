@@ -1,14 +1,16 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
-import { createMockStorage } from "./lib/mock-storage.mjs";
+import { withMockEnv, createMockStorage } from "./lib/mocks.mjs";
+import TzDate from "../../assets/js/tz-date.js";
 import {
   coreHooks,
   state,
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
-  QADA_LEDGER_KEY
+  QADA_LEDGER_KEY,
+  QADA_CATEGORY_IDS,
+  getQadaTotalCount
 } from "../../assets/js/state.js";
 import {
   addHijriDays,
@@ -33,7 +35,23 @@ import {
   getPendingQadaAccrual,
   selectTrackerDate,
   stepTrackerDate,
-  bindTrackerDateNavHandlers
+  bindTrackerDateNavHandlers,
+  QADA_IMPORT_MAX_BYTES,
+  QADA_HIJRI_YEAR_DAYS,
+  QADA_RAMADAN_DAYS,
+  computeQadaCustomAddInput,
+  computeQadaProjection,
+  computeQadaCategoryProgress,
+  openQadaModal,
+  resetQadaLedger,
+  undoQadaAction,
+  adjustQadaCategory,
+  applyQadaDurationCalculation,
+  setQadaDailyPace,
+  switchQadaTab,
+  importQadaLedgerJson,
+  validateQadaCategoryMapStrict,
+  validateQadaLedgerImport
 } from "../../assets/js/tracker-tasbih.js";
 
 function createMockTrackerDom() {
@@ -68,7 +86,79 @@ function createMockTrackerDom() {
   });
 }
 
-export async function validateTrackerPastDay() {
+function createMockQadaDom() {
+  return createMockDocument({
+    elements: [
+      ["trackerQadaCard", "section"],
+      ["qadaSummaryPill", "span"],
+      ["qadaOverviewRow", "div"],
+      ["qadaTotalRemainingVal", "span"],
+      ["qadaOverallPercentVal", "span"],
+      ["qadaAccrualBanner", "div", { hidden: true }],
+      ["qadaAccrualSummary", "p"],
+      ["qadaTabs", "div"],
+      ["qadaTabManual", "button"],
+      ["qadaTabCustom", "button"],
+      ["qadaPanelManual", "div"],
+      ["qadaPanelCustom", "div", { hidden: true }],
+      ["qadaActionsRow", "div"],
+      ["qadaLogDayBtn", "button"],
+      ["qadaUndoBtn", "button"],
+      ["qadaLedgerCategoryList", "div"],
+      ["qadaCustomTypeGroup", "div"],
+      ["qadaCustomTypePrayer", "button"],
+      ["qadaCustomTypeFasting", "button"],
+      ["qadaHijriWrap", "div", { hidden: true }],
+      ["qadaHijriGrid", "div"],
+      ["qadaCalcHijriYears", "input", { value: "0" }],
+      ["qadaCalcRamadan", "input", { value: "0" }],
+      ["qadaHijriHint", "p"],
+      ["qadaCalcDays", "input", { value: "0" }],
+      ["qadaCalcMonths", "input", { value: "0" }],
+      ["qadaCalcYears", "input", { value: "0" }],
+      ["qadaPaceWrap", "div"],
+      ["qadaPaceInput", "input", { value: "1" }],
+      ["qadaCalcError", "div", { hidden: true }],
+      ["qadaCalcSubmitBtn", "button"],
+      ["qadaCalcSubmitLabel", "span"],
+      ["qadaProjectionBox", "div"],
+      ["qadaProjectedDateVal", "span"],
+      ["qadaProjectedDaysSub", "span"],
+      ["qadaBackupRow", "div"],
+      ["qadaImportBtn", "button"],
+      ["qadaImportInput", "input"],
+      ["qadaImportConfirmBox", "div", { hidden: true }],
+      ["qadaImportError", "div", { hidden: true }],
+      ["trackerQadaResetAskBtn", "button"],
+      ["snack", "div", { hidden: true }],
+      ["snackIcon", "svg"],
+      ["snackMsg", "span"],
+      ["snackActionBtn", "button", { hidden: true }],
+      ["a11yStatus", "div"]
+    ]
+  });
+}
+
+function makeValidBackup(overrides = {}) {
+  return {
+    version: 1,
+    exportedAt: "2026-12-14T00:00:00.000Z",
+    counts: { subh: 2, dhuhr: 2, asr: 2, maghrib: 2, isha: 2, ayat: 0, fasting: 1 },
+    baselines: { subh: 2, dhuhr: 2, asr: 2, maghrib: 2, isha: 2, ayat: 0, fasting: 1 },
+    dailyPace: 1,
+    recentLog: [],
+    autoAccrualEnabled: false,
+    lastReconciledDate: "",
+    reconciledDates: [],
+    ...overrides
+  };
+}
+
+function sumMap(obj) {
+  return QADA_CATEGORY_IDS.reduce((acc, id) => acc + (obj?.[id] || 0), 0);
+}
+
+export async function validateTracker() {
   const { errors, assert } = createAssert();
 
   await withMockEnv(
@@ -102,6 +192,8 @@ export async function validateTrackerPastDay() {
     const futureKey = addHijriDateKeyDays(todayKey, 3);
     const tooOldKey = addHijriDateKeyDays(minDateKey, -5);
 
+    state.coords = { lat: 31.8356, lng: 47.1449 };
+    state.location = { lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad", cityAr: "العمارة", source: "default" };
     state.hijriOffset = 0;
     state.hijri = { ...todayHijri };
     state.viewHijri = { ...todayHijri };
@@ -490,12 +582,299 @@ export async function validateTrackerPastDay() {
     }
   );
 
+  // Part 2: Qada zero-state, custom add, projections & strict JSON import
+  {
+  await withMockEnv(
+    {
+      globalKeys: ["document", "localStorage"],
+      state: ["hijri", "worshipHistory", "qadaLedger", "location"],
+      cleanup() {
+        try { dismissToast(); } catch {}
+      }
+    },
+    async () => {
+    const ls = createMockStorage();
+    globalThis.localStorage = ls;
+    const { byId, doc } = createMockQadaDom();
+    globalThis.document = doc;
+
+    const fixedNow = new Date("2026-12-14T08:00:00Z");
+    const todayHijri = computeAutoHijriDate(fixedNow);
+    const yesterdayKey = getHijriDateKey(addHijriDays(todayHijri, -1));
+    state.hijri = { ...todayHijri };
+    state.worshipHistory = {};
+
+    // 4a. Fresh empty ledger -> 2-tab layout visible with zero-state disabled/hidden guards
+    switchQadaTab("manual", { now: fixedNow });
+    loadQadaLedger();
+    renderTrackerQada(fixedNow);
+    assert(byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Empty ledger must add .is-qada-zero-state");
+    assert(byId.get("qadaOverviewRow").hidden === false, "Stats row must remain visible in empty state");
+    assert(byId.get("qadaPanelManual").hidden === false, "Tab 1 (#qadaPanelManual) must be visible by default");
+    assert(byId.get("qadaPanelCustom").hidden === true, "Tab 2 (#qadaPanelCustom) must be hidden by default");
+    assert(byId.get("qadaLogDayBtn").disabled === true, "Empty ledger must disable #qadaLogDayBtn");
+    assert(byId.get("qadaUndoBtn").disabled === true, "Fresh empty ledger must disable #qadaUndoBtn");
+    assert(byId.get("trackerQadaResetAskBtn").hidden === true, "Empty ledger must hide #trackerQadaResetAskBtn");
+    assert(byId.get("qadaLedgerCategoryList").innerHTML.includes('data-qada-cat="subh"'), "Tab 1 must render category rows even when empty");
+    assert(byId.get("qadaProjectionBox").hidden === false, "Bottom projection box must be visible in Tab 1");
+    assert(byId.get("qadaProjectedDaysSub").textContent.includes("وتيرة"), "Bottom projection box must show pace label when empty");
+
+    // 4b. openQadaModal in empty state focuses #qadaTabManual
+    openQadaModal();
+    assert(byId.get("qadaTabManual").focusCalls >= 1, "openQadaModal in empty state must focus #qadaTabManual");
+
+    // 4c. Switching to Tab 2 reveals #qadaPanelCustom while keeping #qadaProjectionBox visible & live-previewing
+    assert(QADA_HIJRI_YEAR_DAYS === 354, "Hijri lunar year constant must be 354 days per Mafatih al-Jinan");
+    assert(QADA_RAMADAN_DAYS === 30, "Ramadan duration constant must be 30 days");
+
+    byId.get("qadaTabCustom").click();
+    assert(byId.get("qadaPanelManual").hidden === true, "Switching to Tab 2 must hide #qadaPanelManual");
+    assert(byId.get("qadaPanelCustom").hidden === false, "Switching to Tab 2 must show #qadaPanelCustom");
+    assert(byId.get("qadaTabCustom").getAttribute("aria-selected") === "true", "Tab 2 must set aria-selected=true");
+    assert(byId.get("qadaProjectionBox").hidden === false, "Bottom projection box must remain visible in Tab 2");
+    assert(byId.get("qadaPaceWrap").hidden === false, "#qadaPaceWrap must be visible in Prayer mode");
+    assert(byId.get("qadaHijriWrap").hidden === true, "#qadaHijriWrap must be hidden in Prayer mode");
+
+    // Prayer mode: ignores Hijri obligatory years & Ramadan completely; computes only from days/months/years
+    const prayerIgnoresHijri = computeQadaCustomAddInput({ customType: "prayer", hijriYears: "2", ramadanCount: "3", days: "5", months: "0", years: "0" });
+    assert(prayerIgnoresHijri.ok && prayerIgnoresHijri.prayerDays === 5 && prayerIgnoresHijri.totalPrayers === 25, `Expected 5 prayer days (25 prayers) ignoring hijriYears/ramadanCount in Prayer mode, got ${prayerIgnoresHijri.prayerDays}`);
+    const prayerOnlyRamadan = computeQadaCustomAddInput({ customType: "prayer", hijriYears: "1", ramadanCount: "1", days: "0", months: "0", years: "0" });
+    assert(!prayerOnlyRamadan.ok && prayerOnlyRamadan.allZero === true, "Prayer mode must ignore hijriYears/ramadanCount when days/months/years are 0");
+
+    // Fasting mode: hides #qadaPaceWrap, shows #qadaHijriWrap, computes (Ramadan + Hijri obligatory years) * 30 + extra days
+    const fastingBtn = byId.get("qadaCustomTypeFasting");
+    const prayerBtn = byId.get("qadaCustomTypePrayer");
+    fastingBtn.setAttribute("data-qada-custom-type", "fasting");
+    prayerBtn.setAttribute("data-qada-custom-type", "prayer");
+    fastingBtn.closest = sel => (sel === "[data-qada-custom-type]" ? fastingBtn : null);
+    prayerBtn.closest = sel => (sel === "[data-qada-custom-type]" ? prayerBtn : null);
+    byId.get("qadaCustomTypeGroup").dispatchEvent({ type: "click", target: fastingBtn });
+    assert(byId.get("qadaPaceWrap").hidden === true, "#qadaPaceWrap must be hidden when Fasting is selected");
+    assert(byId.get("qadaHijriWrap").hidden === false, "#qadaHijriWrap must be visible when Fasting is selected");
+    assert(
+      byId.get("qadaHijriHint").textContent === "رمضان 30 يوم، وسنة تحسب رمضان + ايام فريضة",
+      `Expected updated Fasting helper text in #qadaHijriHint, got: ${byId.get("qadaHijriHint").textContent}`
+    );
+
+    byId.get("qadaCalcRamadan").value = "1";
+    byId.get("qadaCalcDays").value = "5";
+    renderTrackerQada(fixedNow);
+    assert(byId.get("qadaPaceWrap").hidden === true, "renderTrackerQada must keep #qadaPaceWrap hidden in Fasting mode");
+    assert(byId.get("qadaHijriWrap").hidden === false, "renderTrackerQada must keep #qadaHijriWrap visible in Fasting mode");
+    assert(byId.get("qadaProjectedDaysSub").textContent.includes("35"), "Fasting live preview must reflect 1 Ramadan (30) + 5 days = 35 fasting days");
+    byId.get("qadaCalcSubmitBtn").click();
+    assert(state.qadaLedger.counts.fasting === 35, `Expected 35 fasting days after Ramadan+days submit, got ${state.qadaLedger.counts.fasting}`);
+    assert(byId.get("qadaCalcRamadan").value === "0" && byId.get("qadaCalcDays").value === "0", "Fasting submit must reset Ramadan and Days inputs to 0");
+
+    // Fasting mode: Hijri obligatory year adds 30 fasting days
+    const hijriFastCalc = computeQadaCustomAddInput({ customType: "fasting", hijriYears: "2", ramadanCount: "1", days: "4", months: "0", years: "0" });
+    assert(hijriFastCalc.ok && hijriFastCalc.fastingDays === 94, `Expected 94 fasting days (2*30 + 1*30 + 4), got ${hijriFastCalc.fastingDays}`);
+
+    // Switch back to Prayer mode -> #qadaPaceWrap becomes visible again and #qadaHijriWrap hides again
+    byId.get("qadaCustomTypeGroup").dispatchEvent({ type: "click", target: prayerBtn });
+    assert(byId.get("qadaPaceWrap").hidden === false, "#qadaPaceWrap must become visible again when switching back to Prayer mode");
+    assert(byId.get("qadaHijriWrap").hidden === true, "#qadaHijriWrap must hide again when switching back to Prayer mode");
+
+    // Live preview in Tab 2 Prayer mode ignores stale Hijri year input and uses only days/months/years + pace
+    byId.get("qadaCalcHijriYears").value = "1";
+    byId.get("qadaCalcRamadan").value = "2";
+    byId.get("qadaCalcDays").value = "10";
+    setQadaDailyPace(2);
+    byId.get("qadaPaceInput").value = "2";
+    renderTrackerQada(fixedNow);
+    assert(byId.get("qadaProjectedDateVal").textContent !== "—", "Tab 2 duration input must live-calculate projected completion date");
+    assert(byId.get("qadaProjectedDaysSub").textContent.includes("وتيرة 2/يوم"), "Tab 2 projection must reflect updated payoff pace");
+
+    // Submitting Tab 2 Prayer adds ONLY 10 days (ignoring hijriYears=1 & ramadan=2) to all 5 obligatory prayers and resets inputs
+    byId.get("qadaCalcSubmitBtn").click();
+    assert(state.qadaLedger.counts.subh === 10 && state.qadaLedger.counts.isha === 10, `Tab 2 Prayer submit must add 10 days (ignoring hijri/ramadan) to all 5 obligatory prayers, got ${state.qadaLedger.counts.subh}`);
+    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Non-empty ledger after Tab 2 submit must exit zero-state");
+    assert(byId.get("qadaCalcHijriYears").value === "0" && byId.get("qadaCalcRamadan").value === "0" && byId.get("qadaCalcDays").value === "0", "Tab 2 submit must reset all duration inputs to 0");
+
+    // Switch back to Tab 1 and verify projection box reflects committed ledger
+    byId.get("qadaTabManual").click();
+    assert(byId.get("qadaPanelManual").hidden === false, "Switching back to Tab 1 must show #qadaPanelManual");
+    assert(byId.get("qadaLogDayBtn").disabled === false, "Populated ledger must enable #qadaLogDayBtn");
+    assert(byId.get("qadaUndoBtn").disabled === false, "Populated ledger after add must enable #qadaUndoBtn");
+    assert(byId.get("qadaProjectedDaysSub").textContent.includes("وتيرة 2/يوم"), "Tab 1 projection box must reflect persisted pace");
+
+    // 4d. Resetting populated ledger returns to zero-state with #qadaUndoBtn enabled, and undo restores full ledger
+    resetQadaLedger(fixedNow);
+    renderTrackerQada(fixedNow);
+    assert(byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Resetting populated ledger must return to zero-state");
+    assert(byId.get("qadaUndoBtn").disabled === false, "Zero-state after reset must keep #qadaUndoBtn enabled");
+    byId.get("qadaUndoBtn").click();
+    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Undoing reset must restore full ledger");
+
+    // 4e. Importing non-empty JSON exits zero-state automatically
+    ls.removeItem(QADA_LEDGER_KEY);
+    loadQadaLedger();
+    renderTrackerQada(fixedNow);
+    assert(byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Cleared storage must enter zero-state");
+    const impRes = importQadaLedgerJson(JSON.stringify(makeValidBackup()), fixedNow);
+    assert(impRes.ok === true, "Importing valid backup should succeed");
+    renderTrackerQada(fixedNow);
+    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Non-empty imported ledger must exit zero-state");
+
+    // 4f. Pending auto-accruals exit zero-state automatically
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify({
+      counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+      baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+      dailyPace: 1,
+      recentLog: [],
+      autoAccrualEnabled: true,
+      lastReconciledDate: "",
+      reconciledDates: []
+    }));
+    state.worshipHistory = {
+      [yesterdayKey]: {
+        stations: Object.fromEntries(OBLIGATORY_PRAYER_IDS.slice(0, 4).map(id => [id, { done: true, steps: [] }])),
+        dhikrTotal: 0,
+        tasbihSessions: 0
+      }
+    };
+    loadQadaLedger();
+    renderTrackerQada(fixedNow);
+    assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Pending auto-accruals must exit zero-state");
+    assert(byId.get("qadaAccrualBanner").hidden === false, "Pending auto-accruals must show #qadaAccrualBanner");
+    switchQadaTab("manual", { now: fixedNow });
+
+    // 4g. coreHooks.getActiveTimeZone is registered and computeQadaProjection honors state.location.tz (v215)
+    assert(typeof coreHooks.getActiveTimeZone === "function", "coreHooks.getActiveTimeZone must be registered as a function");
+    state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+    const baghdadLedger = {
+      counts: { subh: 1, dhuhr: 1, asr: 1, maghrib: 1, isha: 1, ayat: 0, fasting: 0 },
+      baselines: { subh: 1, dhuhr: 1, asr: 1, maghrib: 1, isha: 1, ayat: 0, fasting: 0 },
+      dailyPace: 1,
+      recentLog: [],
+      autoAccrualEnabled: false,
+      lastReconciledDate: "",
+      reconciledDates: []
+    };
+    const baghdadNow = new Date("2026-12-16T22:00:00Z"); // 2026-12-17 01:00 in Asia/Baghdad (+03:00)
+    const baghdadProj = computeQadaProjection(baghdadLedger, baghdadNow);
+    const projectedKey = baghdadProj.projectedDate
+      ? TzDate.getCivilDateKey(baghdadProj.projectedDate, "Asia/Baghdad")
+      : "";
+    assert(
+      projectedKey === "2026-12-18",
+      `computeQadaProjection for Asia/Baghdad at 2026-12-16T22:00:00Z must project 2026-12-18, got ${projectedKey}`
+    );
+    }
+  );
+
+  }
+
+  // Part 3: Qada ledger reset & undo
+  {
+  const ls = createMockStorage();
+  withMockEnv({ globals: { localStorage: ls } }, () => {
+
+    // 1. Resetting a populated ledger clears both counts and baselines, records undo snapshot, and preserves settings
+    const populated = {
+      counts: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, ayat: 0, fasting: 5 },
+      baselines: { subh: 12, dhuhr: 12, asr: 12, maghrib: 12, isha: 12, ayat: 0, fasting: 5 },
+      dailyPace: 3,
+      recentLog: [],
+      autoAccrualEnabled: true,
+      lastReconciledDate: "1448-07-01",
+      reconciledDates: ["1448-06-29", "1448-07-01"]
+    };
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(populated));
+    loadQadaLedger();
+
+    const resetPopulated = resetQadaLedger(new Date("2026-12-13T12:00:00Z"));
+    assert(resetPopulated.changed === true, "Resetting populated ledger must return changed: true");
+    assert(getQadaTotalCount(state.qadaLedger) === 0, `Expected counts total 0 after reset, got ${getQadaTotalCount(state.qadaLedger)}`);
+    assert(sumMap(state.qadaLedger.baselines) === 0, `Expected baselines total 0 after reset, got ${sumMap(state.qadaLedger.baselines)}`);
+    assert(state.qadaLedger.recentLog.length === 1 && state.qadaLedger.recentLog[0].type === "reset", "Resetting populated ledger must record a reset undo snapshot");
+    assert(state.qadaLedger.dailyPace === 3, "Reset must preserve dailyPace");
+    assert(state.qadaLedger.autoAccrualEnabled === true, "Reset must preserve autoAccrualEnabled");
+    assert(state.qadaLedger.lastReconciledDate === "1448-07-01", "Reset must preserve lastReconciledDate");
+    assert(state.qadaLedger.reconciledDates.length === 2, "Reset must preserve reconciledDates");
+
+    const projAfterReset = computeQadaProjection(state.qadaLedger);
+    assert(projAfterReset.totalRemaining === 0, `Expected totalRemaining 0 after reset, got ${projAfterReset.totalRemaining}`);
+    assert(projAfterReset.totalBaseline === 0, `Expected totalBaseline 0 after reset, got ${projAfterReset.totalBaseline}`);
+    assert(projAfterReset.overallPercent === 0, `Expected overallPercent 0 after reset, got ${projAfterReset.overallPercent}`);
+    assert(projAfterReset.projectedDateLabel === "—", `Expected projectedDateLabel '—' after reset, got ${projAfterReset.projectedDateLabel}`);
+
+    // 2. Undo after reset restores both counts and baselines
+    const undonePopulated = undoQadaAction();
+    assert(Boolean(undonePopulated) && undonePopulated.type === "reset", "undoQadaAction must revert reset snapshot");
+    assert(state.qadaLedger.counts.subh === 10 && state.qadaLedger.counts.fasting === 5, "Undo must restore prevCounts");
+    assert(state.qadaLedger.baselines.subh === 12 && state.qadaLedger.baselines.fasting === 5, "Undo must restore prevBaselines");
+    assert(state.qadaLedger.recentLog.length === 0, "Undo must pop reset snapshot from recentLog");
+
+    // 3. Resetting a genuinely completed ledger (zero counts, non-zero baselines) clears baselines and supports undo
+    const completed = {
+      counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+      baselines: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, ayat: 0, fasting: 5 },
+      dailyPace: 2,
+      recentLog: [],
+      autoAccrualEnabled: false,
+      lastReconciledDate: "",
+      reconciledDates: []
+    };
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(completed));
+    loadQadaLedger();
+
+    const projCompletedBefore = computeQadaProjection(state.qadaLedger);
+    assert(projCompletedBefore.overallPercent === 100 && projCompletedBefore.projectedDateLabel === "مكتمل", "Completed ledger fixture should report 100% / مكتمل before reset");
+
+    const resetCompleted = resetQadaLedger(new Date("2026-12-13T12:05:00Z"));
+    assert(resetCompleted.changed === true, "Resetting completed ledger with non-zero baselines must return changed: true");
+    assert(sumMap(state.qadaLedger.baselines) === 0, "Resetting completed ledger must zero all baselines");
+    assert(state.qadaLedger.recentLog.length === 1 && state.qadaLedger.recentLog[0].type === "reset", "Resetting completed ledger must record undo snapshot");
+
+    const projCompletedAfter = computeQadaProjection(state.qadaLedger);
+    assert(projCompletedAfter.overallPercent === 0 && projCompletedAfter.projectedDateLabel === "—", "Completed ledger after reset must report 0% / —");
+
+    const undoneCompleted = undoQadaAction();
+    assert(Boolean(undoneCompleted) && undoneCompleted.type === "reset", "Undo must revert reset of completed ledger");
+    assert(sumMap(state.qadaLedger.counts) === 0 && sumMap(state.qadaLedger.baselines) === 55, "Undo of completed reset must restore zero counts and non-zero baselines");
+    const projCompletedRestored = computeQadaProjection(state.qadaLedger);
+    assert(projCompletedRestored.overallPercent === 100 && projCompletedRestored.projectedDateLabel === "مكتمل", "Undo of completed reset must restore 100% / مكتمل");
+
+    // 4. Resetting an already empty ledger is a no-op with no redundant undo entry
+    const empty = {
+      counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+      baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
+      dailyPace: 1,
+      recentLog: [],
+      autoAccrualEnabled: false,
+      lastReconciledDate: "",
+      reconciledDates: []
+    };
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(empty));
+    loadQadaLedger();
+
+    const resetEmpty = resetQadaLedger(new Date("2026-12-13T12:10:00Z"));
+    assert(resetEmpty.changed === false, "Resetting already empty ledger must return changed: false");
+    assert(state.qadaLedger.recentLog.length === 0, "Resetting already empty ledger must not push a redundant undo entry");
+
+    // 5. Adding new entries after reset computes accurate baselines and progress percentages
+    const addRes = applyQadaDurationCalculation({ days: 4, fastingDays: 0, mode: "add" }, new Date("2026-12-13T12:15:00Z"));
+    assert(addRes.ok === true, "Adding new entries after reset should succeed");
+    assert(state.qadaLedger.counts.subh === 4 && state.qadaLedger.baselines.subh === 4, "New entry after reset should set baseline equal to new count");
+    assert(computeQadaCategoryProgress(state.qadaLedger.counts.subh, state.qadaLedger.baselines.subh).percent === 0, "Newly added entry after reset should start at 0% progress");
+
+    const decOk = adjustQadaCategory("subh", -1, new Date("2026-12-13T12:16:00Z"));
+    assert(decOk === true, "Decrementing subh after reset should succeed");
+    const subhProg = computeQadaCategoryProgress(state.qadaLedger.counts.subh, state.qadaLedger.baselines.subh);
+    assert(subhProg.cleared === 1 && subhProg.baseline === 4 && subhProg.percent === 25, `Expected 1/4 (25%) progress for subh, got ${subhProg.cleared}/${subhProg.baseline} (${subhProg.percent}%)`);
+    const overallAfterAdd = computeQadaProjection(state.qadaLedger);
+    assert(overallAfterAdd.totalRemaining === 19 && overallAfterAdd.totalBaseline === 20 && overallAfterAdd.overallPercent === 5, `Expected 19/20 (5%) overall progress, got ${overallAfterAdd.totalRemaining}/${overallAfterAdd.totalBaseline} (${overallAfterAdd.overallPercent}%)`);
+  });
+
+  }
+
   return {
+    name: "tracker",
     ok: errors.length === 0,
-    name: "tracker-past-day",
-    summary: "Interactive history cells, today..-89 day clamping, past-day prayer logging live sync (streaks/history/Qada), Return to Today, reset/offset clearing, and v131 cache bust verified",
-    errors
+    errors,
+    summary: "Tracker past-day navigation, prayer-time freshness, Qada zero-state/projections/strict import, and Qada reset/undo verified"
   };
 }
 
-await runCli(import.meta.url, validateTrackerPastDay);
+await runCli(import.meta.url, validateTracker);

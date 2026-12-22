@@ -12,8 +12,7 @@
  *     module-link SyntaxError if an older cached shared-shell.js was served mid-upgrade.
  */
 import { runCli, readText, createAssert, parseSwCacheInfo } from "./lib/load-data.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
-import { loadSwSandbox } from "./lib/mock-vm.mjs";
+import { withMockEnv, loadSwSandbox } from "./lib/mocks.mjs";
 import { state, DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/state.js";
 import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/offline-details.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";

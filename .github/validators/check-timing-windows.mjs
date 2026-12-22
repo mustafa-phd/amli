@@ -1,5 +1,4 @@
-import { runCli, loadCoreDatasets } from "./lib/load-data.mjs";
-import { stripArabicDiacritics } from "./lib/arabic-text.mjs";
+import { runCli, loadCoreDatasets, stripArabicDiacritics } from "./lib/load-data.mjs";
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-timing-catalog.mjs";
 
 const VALID_RECURRENCES = new Set(["anytime", "daily", "weekly", "annual", "monthly"]);

@@ -161,10 +161,36 @@ export function validateStaticAssets() {
     }
   }
 
+  // 4. Orphaned module removal (timetable-export.js & hijri-tools.js)
+  assert(!existsSync(repoPath("assets/js/timetable-export.js")), "Orphaned assets/js/timetable-export.js must remain deleted");
+  assert(!existsSync(repoPath("assets/js/hijri-tools.js")), "Orphaned assets/js/hijri-tools.js must remain deleted");
+  assert(!sw.includes("timetable-export.js"), "sw.js must not reference deleted timetable-export.js");
+  assert(!sw.includes("hijri-tools.js"), "sw.js must not reference deleted hijri-tools.js");
+  const coreJs = readText("assets/js/core-app.js");
+  const timesJs = readText("assets/js/pages/times.js");
+  const calendarJs = readText("assets/js/pages/calendar.js");
+  const calendarHtml = readText("calendar.html");
+  assert(!coreJs.includes("loadTimetableExportModule"), "core-app.js must not export unused loadTimetableExportModule");
+  assert(!coreJs.includes("timetable-export.js"), "core-app.js must not import deleted timetable-export.js");
+  assert(!coreJs.includes("getDateCompletedCount"), "core-app.js must not retain unused getDateCompletedCount");
+  assert(
+    !timesJs.includes("imsakiyahIcsBtn") &&
+    !timesJs.includes("imsakiyahCsvBtn") &&
+    !timesJs.includes("imsakiyahShareBtn") &&
+    !timesJs.includes("loadTimetableExportModule"),
+    "times.js must NOT render or wire removed Imsakiyah export buttons"
+  );
+  assert(!calendarHtml.includes('id="upcomingOccExportIcsBtn"') && !calendarJs.includes("upcomingOccExportIcsBtn"), "calendar.html & calendar.js must NOT render removed #upcomingOccExportIcsBtn");
+  for (const htmlFile of HTML_PAGES) {
+    const html = readText(htmlFile);
+    assert(!html.includes("timetable-export.js"), `${htmlFile} must NOT reference deleted timetable-export.js`);
+    assert(!html.includes("hijri-tools.js"), `${htmlFile} must NOT reference deleted hijri-tools.js`);
+  }
+
   return {
     name: "static-assets",
     ok: errors.length === 0,
-    summary: `Syntax (${jsFiles.length} JS/MJS), JSON (${jsonFiles.length} files), ${HTML_PAGES.length} HTML pages, wrangler, sw.js, manifest, ${cssFiles.length} CSS, and ${appJsFiles.length} JS import references verified`,
+    summary: `Syntax (${jsFiles.length} JS/MJS), JSON (${jsonFiles.length} files), ${HTML_PAGES.length} HTML pages, wrangler, sw.js, manifest, ${cssFiles.length} CSS, ${appJsFiles.length} JS imports, and orphaned module removal verified`,
     errors
   };
 }

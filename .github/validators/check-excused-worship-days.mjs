@@ -4,10 +4,8 @@
  * Qada auto-accrual skipping, and v1 backup compatibility.
  */
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { loadSwSandbox } from "./lib/mock-vm.mjs";
+import { loadSwSandbox, withMockEnv, createMockStorage } from "./lib/mocks.mjs";
 import { createMockDocument } from "./lib/mock-dom.mjs";
-import { withMockEnv } from "./lib/mock-env.mjs";
-import { createMockStorage } from "./lib/mock-storage.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
