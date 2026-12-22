@@ -363,16 +363,45 @@ export async function validateForegroundAdhan() {
       globalThis.Audio = SyncAudio;
       globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: SyncAudio };
 
-      // 7a. Synchronous audio.play() before any await and zero synchronous getBoundingClientRect()
+      // 7a. Synchronous audio.play() before any await, deferred cacheAdhanClip, and zero synchronous getBoundingClientRect()
       const playPromise = playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
       assert(syncPlayCalls === 1, `playAdhanClip must call audio.play() synchronously on online playback (got ${syncPlayCalls})`);
+      assert(fetchCalls === 0, `playAdhanClip must defer cacheAdhanClip until after audio.play() resolves (sync fetchCalls=${fetchCalls})`);
       assert(lastAudioSrc.endsWith("/assets/audio/adhan-najaf.mp3"), `Synchronous online playback must use static MP3 URL, got ${lastAudioSrc}`);
       assert(rectReadCount === 0, `showAdhanBanner must trigger 0 synchronous getBoundingClientRect() reads (got ${rectReadCount})`);
       assert(rafCallbacks.size === 1, `showAdhanBanner must schedule banner measurement in requestAnimationFrame (got ${rafCallbacks.size})`);
 
       const playRes = await playPromise;
       assert(playRes.played === true && playRes.cached === true, `Online playAdhanClip must resolve played=true and cached=true (got ${JSON.stringify(playRes)})`);
-      assert(fetchCalls === 1 && cachePutCount === 1, `Background cacheAdhanClip must fetch and cache clip once (fetch=${fetchCalls}, put=${cachePutCount})`);
+      assert(fetchCalls === 1 && cachePutCount === 1, `Fallback cacheAdhanClip (no SW cache) must fetch and cache clip once (fetch=${fetchCalls}, put=${cachePutCount})`);
+
+      // 7a-ii. When Service Worker populates amli-audio-v2 during audio.play(), deferred cacheAdhanClip hits cache and skips fetch()
+      const swPlayAudio = createMockAudioClass({
+        onPlay: inst => {
+          syncPlayCalls++;
+          lastAudioSrc = inst.src;
+          // Simulate sw.js caching the 200 OK audio response into amli-audio-v2 during media playback
+          cacheMap.set(inst.src, {
+            ok: true,
+            status: 200,
+            url: inst.src,
+            clone() { return this; },
+            async blob() { return new Blob(["sw-cached-mp3"], { type: "audio/mpeg" }); }
+          });
+          return Promise.resolve();
+        }
+      });
+      globalThis.Audio = swPlayAudio;
+      globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: swPlayAudio };
+      const swPlayPromise = playAdhanClipDirect("adhan_hijaz", { fromUserGesture: true, stationName: "صلاة الفجر" });
+      assert(syncPlayCalls === 2, `playAdhanClip must call audio.play() synchronously when SW caches clip (got ${syncPlayCalls})`);
+      const swPlayRes = await swPlayPromise;
+      assert(
+        swPlayRes.played === true && swPlayRes.cached === true && fetchCalls === 1 && cachePutCount === 1,
+        `Deferred cacheAdhanClip must hit SW-populated amli-audio-v2 and skip fetch() (res=${JSON.stringify(swPlayRes)}, fetch=${fetchCalls}, put=${cachePutCount})`
+      );
+      globalThis.Audio = SyncAudio;
+      globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: SyncAudio };
 
       // Flush rAF to verify deferred measurement updates --adhan-banner-h
       for (const [id, cb] of Array.from(rafCallbacks.entries())) {
@@ -397,8 +426,9 @@ export async function validateForegroundAdhan() {
       assert(cacheOpenCount === 1, `caches.open() must be called at most once per globalThis.caches instance (got ${cacheOpenCount})`);
       assert(fetchCalls === 2, `Concurrent cacheAdhanClip calls for same clipId must deduplicate fetch (expected 2 total, got ${fetchCalls})`);
 
-      // 7d. Swapping globalThis.caches resets memoized handle; network error falls back to uncached unavailable vs cached play
+      // 7d. Swapping globalThis.caches resets memoized handle; non-autoplay NetworkError skips cacheAdhanClip and falls back directly to getCachedAdhanBlobUrl
       let secondOpenCount = 0;
+      let networkErrorFetchCalls = 0;
       const emptyCache = {
         async match() { return undefined; },
         async put() {},
@@ -411,7 +441,10 @@ export async function validateForegroundAdhan() {
           return emptyCache;
         }
       };
-      globalThis.fetch = async () => ({ ok: false, status: 503 });
+      globalThis.fetch = async () => {
+        networkErrorFetchCalls++;
+        return { ok: false, status: 503 };
+      };
       const NetworkFailAudio = createMockAudioClass({
         onPlay: () => Promise.reject(new Error("NetworkError"))
       });
@@ -419,13 +452,14 @@ export async function validateForegroundAdhan() {
       globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: NetworkFailAudio };
       const uncachedFailRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: true, stationName: "صلاة المغرب" });
       assert(secondOpenCount === 1, `New globalThis.caches instance must open once (got ${secondOpenCount})`);
+      assert(networkErrorFetchCalls === 0, `Non-autoplay NetworkError must skip cacheAdhanClip and avoid extra fetch() (got ${networkErrorFetchCalls})`);
       assert(
         uncachedFailRes.played === false && uncachedFailRes.cached === false && uncachedFailRes.reason === "unavailable",
         `Non-autoplay online playback error with uncached clip must return unavailable (got ${JSON.stringify(uncachedFailRes)})`
       );
       assert(bannerEl.hidden === true, "Uncached unavailable fallback must hide #adhanBanner");
 
-      // 7e. Non-autoplay online error with cached clip falls back to cached playback
+      // 7e. Non-autoplay online error with cached clip falls back to cached playback without calling fetch()
       let fallbackCalls = 0;
       const FallbackAudio = createMockAudioClass({
         onPlay: () => {
@@ -441,8 +475,32 @@ export async function validateForegroundAdhan() {
       };
       const cachedFallbackRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العشاء" });
       assert(
-        cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2,
-        `Non-autoplay online error with cached clip must fall back to cached playback (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls})`
+        cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2 && networkErrorFetchCalls === 0,
+        `Non-autoplay online error with cached clip must fall back to cached playback without fetch (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls}, fetches=${networkErrorFetchCalls})`
+      );
+
+      // 7f. NotAllowedError autoplay-blocked branch still calls cacheAdhanClip so the clip is cached before the user taps Play
+      let autoplayFetchCalls = 0;
+      globalThis.fetch = async url => {
+        autoplayFetchCalls++;
+        return {
+          ok: true,
+          status: 200,
+          url,
+          clone() { return this; },
+          async blob() { return new Blob(["mock-mashhad"], { type: "audio/mpeg" }); }
+        };
+      };
+      const AutoplayBlockedAudio = createMockAudioClass({
+        onPlay: () => Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" }))
+      });
+      globalThis.Audio = AutoplayBlockedAudio;
+      globalThis.window = { location: { href: "https://amli.local/index.html" }, Audio: AutoplayBlockedAudio };
+      const autoplayBlockedRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
+      assert(
+        autoplayBlockedRes.played === false && autoplayBlockedRes.cached === true &&
+        autoplayBlockedRes.reason === "autoplay-blocked" && autoplayFetchCalls === 1,
+        `NotAllowedError branch must cache clip via cacheAdhanClip (res=${JSON.stringify(autoplayBlockedRes)}, fetchCalls=${autoplayFetchCalls})`
       );
     }
     }

@@ -503,6 +503,208 @@ export async function validateSwCacheSafety() {
         `sw.js must return non-200 navigation responses without caching (status=${errorNavRes.status}, cached=${Boolean(cachedErrorNav)})`
       );
     }
+
+    // 2g. /assets/audio/ cache-on-miss (200 OK), non-caching for 206 Partial Content / non-200, concurrent request coalescing, and quota-error resilience
+    {
+      let audioFetchCalls = 0;
+      const audioFetchUrls = [];
+      let audioFetchHandler = async () => new Response("mp3-default", {
+        status: 200,
+        headers: { "content-type": "audio/mpeg" }
+      });
+      const audioSandbox = loadSwSandbox(swSrc, {
+        origin: ORIGIN,
+        fetchImpl: async (input, init) => {
+          audioFetchCalls++;
+          const urlStr = typeof input === "string" ? input : input.url;
+          audioFetchUrls.push(urlStr);
+          return audioFetchHandler(urlStr, input, init);
+        }
+      });
+      const audioCache = await audioSandbox.store.caches.open("amli-audio-v2");
+      const audioFetchListener = (audioSandbox.listeners.get("fetch") || [])[0];
+      assert(typeof audioFetchListener === "function", "sw.js must register a fetch listener for /assets/audio/ test");
+
+      function dispatchAudioFetch(url, headersInit = undefined) {
+        let responsePromise = null;
+        const waitPromises = [];
+        audioFetchListener({
+          request: {
+            url,
+            method: "GET",
+            mode: "no-cors",
+            cache: "default",
+            headers: new Headers(headersInit)
+          },
+          respondWith(p) {
+            responsePromise = Promise.resolve(p);
+          },
+          waitUntil(p) {
+            waitPromises.push(Promise.resolve(p));
+          }
+        });
+        return {
+          responsePromise,
+          waitUntilPromise: Promise.all(waitPromises)
+        };
+      }
+
+      if (typeof audioFetchListener === "function") {
+        // 2g-i. 200 OK audio miss is cached in amli-audio-v2 and warm hit skips network
+        const najafUrl = `${ORIGIN}/assets/audio/adhan-najaf.mp3`;
+        audioFetchHandler = async () => new Response("mp3-najaf", {
+          status: 200,
+          headers: { "content-type": "audio/mpeg" }
+        });
+        const missAudioEv = dispatchAudioFetch(najafUrl);
+        const missAudioRes = await missAudioEv.responsePromise;
+        await missAudioEv.waitUntilPromise;
+        const missAudioBody = await missAudioRes.text();
+        const cachedAudioHit = await audioCache.match(najafUrl);
+        const cachedAudioBody = cachedAudioHit ? await cachedAudioHit.clone().text() : "";
+        assert(
+          missAudioRes.status === 200 && missAudioBody === "mp3-najaf" &&
+          audioFetchCalls === 1 && cachedAudioBody === "mp3-najaf",
+          `sw.js must cache 200 OK /assets/audio/ miss into amli-audio-v2 (status=${missAudioRes.status}, fetchCalls=${audioFetchCalls}, cachedBody=${cachedAudioBody})`
+        );
+
+        const warmAudioEv = dispatchAudioFetch(najafUrl);
+        const warmAudioRes = await warmAudioEv.responsePromise;
+        await warmAudioEv.waitUntilPromise;
+        const warmAudioBody = await warmAudioRes.clone().text();
+        assert(
+          warmAudioRes.status === 200 && warmAudioBody === "mp3-najaf" && audioFetchCalls === 1,
+          `sw.js must serve cached /assets/audio/ warm hit with 0 network fetches (fetchCalls=${audioFetchCalls}, body=${warmAudioBody})`
+        );
+
+        // 2g-ii. Redirected 200 OK audio response is sanitized before caching
+        const hijazUrl = `${ORIGIN}/assets/audio/adhan-hijaz.mp3`;
+        audioFetchHandler = async () => {
+          const r = new Response("mp3-hijaz", {
+            status: 200,
+            headers: { "content-type": "audio/mpeg" }
+          });
+          Object.defineProperty(r, "redirected", { value: true, configurable: true });
+          return r;
+        };
+        const redirAudioEv = dispatchAudioFetch(hijazUrl);
+        const redirAudioRes = await redirAudioEv.responsePromise;
+        await redirAudioEv.waitUntilPromise;
+        const cachedHijaz = await audioCache.match(hijazUrl);
+        assert(
+          redirAudioRes.status === 200 && !redirAudioRes.redirected &&
+          Boolean(cachedHijaz) && !cachedHijaz.redirected,
+          `sw.js must sanitize redirected 200 OK audio responses before caching (resRedirected=${redirAudioRes.redirected}, cached=${Boolean(cachedHijaz)})`
+        );
+
+        // 2g-iii. 206 Partial Content and non-200 audio responses must NOT be cached
+        const mashhadUrl = `${ORIGIN}/assets/audio/adhan-mashhad.mp3`;
+        audioFetchHandler = async () => new Response("partial-bytes", {
+          status: 206,
+          headers: { "content-type": "audio/mpeg", "content-range": "bytes 0-12/87684" }
+        });
+        const partialEv = dispatchAudioFetch(mashhadUrl, { range: "bytes=0-12" });
+        const partialRes = await partialEv.responsePromise;
+        await partialEv.waitUntilPromise;
+        const cachedPartial = await audioCache.match(mashhadUrl);
+        assert(
+          partialRes.status === 206 && (await partialRes.text()) === "partial-bytes" && !cachedPartial,
+          `sw.js must pass through 206 Partial Content audio responses without calling cache.put() (status=${partialRes.status}, cached=${Boolean(cachedPartial)})`
+        );
+
+        const errAudioUrl = `${ORIGIN}/assets/audio/adhan-missing.mp3`;
+        audioFetchHandler = async () => new Response("Server Error", { status: 500 });
+        const errAudioEv = dispatchAudioFetch(errAudioUrl);
+        const errAudioRes = await errAudioEv.responsePromise;
+        await errAudioEv.waitUntilPromise;
+        const cachedErrAudio = await audioCache.match(errAudioUrl);
+        assert(
+          errAudioRes.status === 500 && !cachedErrAudio,
+          `sw.js must not cache non-200 audio responses (status=${errAudioRes.status}, cached=${Boolean(cachedErrAudio)})`
+        );
+
+        // 2g-iv. Concurrent uncached requests for the same /assets/audio/ URL coalesce into 1 network fetch
+        const coalesceUrl = `${ORIGIN}/assets/audio/adhan-coalesce.mp3`;
+        const coalesceDeferred = createDeferred();
+        const fetchesBeforeCoalesce = audioFetchCalls;
+        audioFetchHandler = async () => {
+          await coalesceDeferred.promise;
+          return new Response("mp3-coalesced", {
+            status: 200,
+            headers: { "content-type": "audio/mpeg" }
+          });
+        };
+        const concurrentEv1 = dispatchAudioFetch(coalesceUrl);
+        const concurrentEv2 = dispatchAudioFetch(coalesceUrl);
+        await new Promise(resolve => setTimeout(resolve, 10));
+        coalesceDeferred.resolve();
+        const [concurrentRes1, concurrentRes2] = await Promise.all([
+          concurrentEv1.responsePromise,
+          concurrentEv2.responsePromise
+        ]);
+        await Promise.all([concurrentEv1.waitUntilPromise, concurrentEv2.waitUntilPromise]);
+        const [concurrentBody1, concurrentBody2] = await Promise.all([
+          concurrentRes1.text(),
+          concurrentRes2.clone().text()
+        ]);
+        const cachedCoalesced = await audioCache.match(coalesceUrl);
+        assert(
+          audioFetchCalls === fetchesBeforeCoalesce + 1 &&
+          concurrentRes1.status === 200 && concurrentRes2.status === 200 &&
+          concurrentBody1 === "mp3-coalesced" && concurrentBody2 === "mp3-coalesced" &&
+          Boolean(cachedCoalesced),
+          `sw.js must coalesce concurrent uncached /assets/audio/ fetches into 1 network fetch (deltaFetches=${audioFetchCalls - fetchesBeforeCoalesce}, bodies=[${concurrentBody1}, ${concurrentBody2}], cached=${Boolean(cachedCoalesced)})`
+        );
+
+        // 2g-v. Cache Storage quota error inside e.waitUntil must not interrupt 200 OK playback
+        let quotaPutAttempts = 0;
+        const quotaStore = {
+          caches: {
+            async open() {
+              return {
+                async match() { return undefined; },
+                async put() {
+                  quotaPutAttempts++;
+                  throw new Error("QuotaExceededError");
+                },
+                async delete() { return false; }
+              };
+            },
+            async keys() { return []; },
+            async delete() { return false; }
+          }
+        };
+        const quotaSandbox = loadSwSandbox(swSrc, {
+          origin: ORIGIN,
+          store: quotaStore,
+          fetchImpl: async () => new Response("mp3-quota", {
+            status: 200,
+            headers: { "content-type": "audio/mpeg" }
+          })
+        });
+        const quotaFetchListener = (quotaSandbox.listeners.get("fetch") || [])[0];
+        let quotaResPromise = null;
+        const quotaWaits = [];
+        quotaFetchListener({
+          request: {
+            url: `${ORIGIN}/assets/audio/adhan-quota.mp3`,
+            method: "GET",
+            mode: "no-cors",
+            cache: "default",
+            headers: new Headers()
+          },
+          respondWith(p) { quotaResPromise = Promise.resolve(p); },
+          waitUntil(p) { quotaWaits.push(Promise.resolve(p)); }
+        });
+        const quotaRes = await quotaResPromise;
+        await Promise.all(quotaWaits);
+        const quotaBody = await quotaRes.text();
+        assert(
+          quotaRes.status === 200 && quotaBody === "mp3-quota" && quotaPutAttempts === 1,
+          `sw.js must catch Cache Storage quota errors in e.waitUntil without interrupting audio playback (status=${quotaRes.status}, body=${quotaBody}, putAttempts=${quotaPutAttempts})`
+        );
+      }
+    }
   }
 
   // 3. Resilient cross-module imports in pages/times.js, pages/library.js, and pages/aml.js
