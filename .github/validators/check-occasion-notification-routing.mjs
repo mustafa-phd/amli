@@ -2,6 +2,7 @@ import { runCli, readJson, readText, createAssert } from "./lib/load-data.mjs";
 import { withWorshipEnv } from "./lib/mock-env.mjs";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import { state } from "../../assets/js/state.js";
+import { addHijriDays } from "../../assets/js/core-app.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   MAJOR_HIJRI_OCCASION_MAP,
@@ -10,8 +11,26 @@ import {
 } from "../../assets/js/alert-sync.js";
 
 const EVE_OCCASION_KEYS = new Set(["8-15", "9-1", "9-19", "9-21", "9-23"]);
-const MIXED_DAY_OCCASION_KEYS = new Set(["1-10", "7-27", "10-1", "12-9", "12-10", "12-18"]);
-const UNTIMED_DAY_OCCASION_KEYS = new Set(["2-20", "3-17", "6-20", "7-13", "11-25", "12-24"]);
+const MIXED_DAY_OCCASION_KEYS = new Set(["10-1", "12-9", "12-10", "12-18"]);
+const UNTIMED_DAY_OCCASION_KEYS = new Set(["1-1", "1-10", "2-20", "3-17", "6-20", "7-13", "7-27", "11-25", "12-24"]);
+const DUAL_PHASE_ALL_DAY_CASES = [
+  { id: 56, hijri: { year: 1448, month: 9, day: 13 } },
+  { id: 121, hijri: { year: 1448, month: 8, day: 5 } },
+  { id: 130, hijri: { year: 1448, month: 9, day: 5 } },
+  { id: 156, hijri: { year: 1448, month: 9, day: 14 } },
+  { id: 191, hijri: { year: 1448, month: 12, day: 10 } },
+  { id: 192, hijri: { year: 1448, month: 12, day: 18 } },
+  { id: 195, hijri: { year: 1448, month: 1, day: 1 } },
+  { id: 196, hijri: { year: 1448, month: 1, day: 10 } },
+  { id: 207, hijri: { year: 1448, month: 5, day: 1 } },
+  { id: 238, hijri: { year: 1448, month: 7, day: 27 } },
+  { id: 257, hijri: { year: 1448, month: 7, day: 1 } },
+  { id: 258, hijri: { year: 1448, month: 7, day: 15 } },
+  { id: 259, hijri: { year: 1448, month: 8, day: 15 } },
+  { id: 261, hijri: { year: 1448, month: 10, day: 1 } },
+  { id: 262, hijri: { year: 1448, month: 12, day: 9 } },
+  { id: 372, hijri: { year: 1448, month: 9, day: 29 } }
+];
 
 export function validateOccasionNotificationRouting(datasets) {
   const { errors, assert } = createAssert();
@@ -164,12 +183,12 @@ export function validateOccasionNotificationRouting(datasets) {
           );
           routedCount++;
         } else if (key === "1-1") {
-          const hasDeed195 = Array.from(grouped.values()).some(
-            list => Array.isArray(list) && list.some(d => Number(d?.rawItem?.id) === 195 && d.isOccasion === true)
+          const hasDeed195Untimed = untimedOccasionDeeds.some(
+            d => Number(d?.rawItem?.id) === 195 && d.isOccasion === true
           );
           assert(
-            timedOccasionStations.length > 0 && hasDeed195,
-            `1 Muharram (1-1) must route to a timed station containing deed #195 (stations: [${timedOccasionStations.join(", ")}])`
+            timedOccasionStations.length === 0 && hasDeed195Untimed,
+            `1 Muharram (1-1) must route deed #195 to #dailyUntimedWrap with zero timed occasion stations (stations: [${timedOccasionStations.join(", ")}])`
           );
           routedCount++;
         } else if (MIXED_DAY_OCCASION_KEYS.has(key)) {
@@ -179,9 +198,13 @@ export function validateOccasionNotificationRouting(datasets) {
           );
           routedCount++;
         } else if (UNTIMED_DAY_OCCASION_KEYS.has(key)) {
+          const hasLeakedDaytimeCard =
+            timedOccasionStations.includes("morning_deeds") ||
+            timedOccasionStations.includes("standalone_timed") ||
+            timedOccasionStations.includes("shuruq");
           assert(
-            untimedOccasionDeeds.length > 0,
-            `Untimed daytime occasion ${key} (${occ.name}) must surface occasion deeds in #dailyUntimedWrap`
+            untimedOccasionDeeds.length > 0 && !hasLeakedDaytimeCard,
+            `Untimed daytime occasion ${key} (${occ.name}) must surface occasion deeds in #dailyUntimedWrap without leaking into morning_deeds/standalone_timed/shuruq (stations: [${timedOccasionStations.join(", ")}])`
           );
           routedCount++;
         } else {
@@ -194,6 +217,52 @@ export function validateOccasionNotificationRouting(datasets) {
       }
 
       assert(routedCount === 18, `Expected 18 verified occasions, got ${routedCount}`);
+
+      // 5. Verify all 16 dual-phase all-day occasions route to anytimeDeeds during daytime (0 leaks into morning_deeds/standalone_timed/shuruq) and eve_deeds/sahar at night
+      const prevShowShuruq = state.showShuruq;
+      const dayNow = new Date("2026-07-01T07:00:00Z"); // 10:00 Baghdad (Wednesday daytime)
+      const eveNow = new Date("2026-07-01T16:30:00Z"); // 19:30 Baghdad (after Maghrib)
+      for (const tc of DUAL_PHASE_ALL_DAY_CASES) {
+        state.hijri = { ...tc.hijri };
+        for (const showShuruq of [false, true]) {
+          state.showShuruq = showShuruq;
+          worshipCache.key = "";
+          buildWorshipStations(dayNow);
+          const grouped = worshipCache.groupedMafatih || new Map();
+          const standaloneTimed = Array.isArray(worshipCache.standaloneTimedDeeds) ? worshipCache.standaloneTimedDeeds : [];
+          const anytime = Array.isArray(worshipCache.anytimeDeeds) ? worshipCache.anytimeDeeds : [];
+          const inAnytime = anytime.some(d => Number(d?.rawItem?.id) === tc.id);
+          const leakedTimedStations = [];
+          for (const [stationId, list] of grouped.entries()) {
+            if (Array.isArray(list) && list.some(d => Number(d?.rawItem?.id) === tc.id)) {
+              leakedTimedStations.push(stationId);
+            }
+          }
+          if (standaloneTimed.some(d => Number(d?.rawItem?.id) === tc.id)) {
+            leakedTimedStations.push("standalone_timed");
+          }
+          assert(
+            inAnytime && leakedTimedStations.length === 0,
+            `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}, showShuruq=${showShuruq}) daytime: expected anytimeDeeds only, got inAnytime=${inAnytime} timed=[${leakedTimedStations.join(", ")}]`
+          );
+        }
+
+        state.hijri = addHijriDays(tc.hijri, -1);
+        state.showShuruq = false;
+        worshipCache.key = "";
+        buildWorshipStations(eveNow);
+        const eveGrouped = worshipCache.groupedMafatih || new Map();
+        const eveAnytime = Array.isArray(worshipCache.anytimeDeeds) ? worshipCache.anytimeDeeds : [];
+        const inEveTimed =
+          (eveGrouped.get("eve_deeds") || []).some(d => Number(d?.rawItem?.id) === tc.id) ||
+          (eveGrouped.get("sahar") || []).some(d => Number(d?.rawItem?.id) === tc.id);
+        const inEveAnytime = eveAnytime.some(d => Number(d?.rawItem?.id) === tc.id);
+        assert(
+          inEveTimed && !inEveAnytime,
+          `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}) eve: expected eve_deeds/sahar timed station only, got inEveTimed=${inEveTimed} inEveAnytime=${inEveAnytime}`
+        );
+      }
+      state.showShuruq = prevShowShuruq;
     }
   );
 
@@ -202,7 +271,7 @@ export function validateOccasionNotificationRouting(datasets) {
   return {
     name: "occasion-notification-routing",
     ok: errors.length === 0,
-    summary: `All 18 major Hijri occasions verified (5 eve + 1-1 + 6 mixed timed + 6 untimed daytime), phase-aware SW/URL routing active, and zero duplication in #dailyUntimedWrap`,
+    summary: `All 18 major Hijri occasions (5 eve + 4 mixed timed + 9 untimed daytime) and 16 dual-phase daytime/eve occasions verified with zero duplication in #dailyUntimedWrap`,
     errors
   };
 }

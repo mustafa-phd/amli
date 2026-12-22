@@ -4,6 +4,7 @@ import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { state } from "../../assets/js/state.js";
+import { addHijriDays } from "../../assets/js/core-app.js";
 import {
   getWorshipCacheKey,
   isWorshipCacheValid,
@@ -125,8 +126,12 @@ export function validateDynamicStationAttachment(datasets) {
     ...DAILY_POST_PRAYER_IDS,
     ...DAILY_PRE_PRAYER_IDS,
     ...BEDTIME_ISHA_IDS,
+    404,
     410,
+    433,
     461,
+    52,
+    182,
     543,
     ...DAYTIME_DUAL_PHASE_IDS,
     ...MORNING_EVENING_IDS,
@@ -682,7 +687,7 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`Manual nightPrayer=+45m must shift resolveClassifiedWindow('layl') start to ${new Date(expectedLaylStartMs).toISOString()}, got ${shiftedLaylWin?.start?.toISOString()}`);
     }
 
-    // 18. Wave 9 Batch 24 (v186): Friday evening Dua al-Asharat (ID 52) moves to ghuroob & dual-phase sunrise occasions (207, 257, 258, 259, 261) stay timed
+    // 18. Friday evening Dua al-Asharat (ID 52) moves to ghuroob & dual-phase sunrise occasions (207, 257, 258, 259, 261, 262) route to anytimeDeeds during daytime and eve_deeds at night
     const friBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-12-18T12:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
     const friPreSunset = new Date(friBase.pt.sunset.getTime() - 10 * 60000);
     state.hijri = { year: 1448, month: 7, day: 8 };
@@ -693,35 +698,71 @@ export function validateDynamicStationAttachment(datasets) {
       errors.push(`Friday sunset-10m Dua al-Asharat (ID 52): expected parentStationId 'ghuroob', got ${JSON.stringify(id52Fri?.parentStationId)}`);
     }
     const dualPhaseSunriseCases = [
-      { id: 207, hijri: { year: 1448, month: 5, day: 1 }, now: new Date("2026-10-12T07:00:00Z") },
-      { id: 257, hijri: { year: 1448, month: 7, day: 1 }, now: new Date("2026-12-11T07:00:00Z") },
-      { id: 258, hijri: { year: 1448, month: 7, day: 15 }, now: new Date("2026-12-25T07:00:00Z") },
-      { id: 259, hijri: { year: 1448, month: 8, day: 15 }, now: new Date("2027-01-23T07:00:00Z") },
-      { id: 261, hijri: { year: 1448, month: 10, day: 1 }, now: new Date("2027-03-09T07:00:00Z") }
+      { id: 207, hijri: { year: 1448, month: 5, day: 1 }, dayNoonUtc: "2026-10-12T09:00:00Z", dayNow: new Date("2026-10-12T07:00:00Z") },
+      { id: 257, hijri: { year: 1448, month: 7, day: 1 }, dayNoonUtc: "2026-12-11T09:00:00Z", dayNow: new Date("2026-12-11T07:00:00Z") },
+      { id: 258, hijri: { year: 1448, month: 7, day: 15 }, dayNoonUtc: "2026-12-25T09:00:00Z", dayNow: new Date("2026-12-25T07:00:00Z") },
+      { id: 259, hijri: { year: 1448, month: 8, day: 15 }, dayNoonUtc: "2027-01-23T09:00:00Z", dayNow: new Date("2027-01-23T07:00:00Z") },
+      { id: 261, hijri: { year: 1448, month: 10, day: 1 }, dayNoonUtc: "2027-03-09T09:00:00Z", dayNow: new Date("2027-03-09T07:00:00Z") },
+      { id: 262, hijri: { year: 1448, month: 12, day: 9 }, dayNoonUtc: "2027-05-15T09:00:00Z", dayNow: new Date("2027-05-15T07:00:00Z") }
     ];
+    const dualPhaseEveNow = new Date("2026-07-01T16:30:00Z"); // 19:30 Baghdad (after sunset)
     for (const tc of dualPhaseSunriseCases) {
       state.hijri = { ...tc.hijri };
       worshipCache.key = "";
-      const stList = buildWorshipStations(tc.now);
+      const stList = buildWorshipStations(tc.dayNow);
       const entry = stList.find(s => s.rawItem && s.rawItem.id === tc.id);
-      if (!entry || entry.untimed || entry.parentStationId === "anytime_daily") {
-        errors.push(`Dual-phase sunrise occasion ID ${tc.id} after sunrise: expected timed daytime station, got untimed=${entry?.untimed} parent=${JSON.stringify(entry?.parentStationId)}`);
+      if (!entry || !entry.untimed || entry.parentStationId !== "anytime_daily") {
+        errors.push(`Dual-phase sunrise occasion ID ${tc.id} during daytime: expected untimed anytime_daily, got untimed=${entry?.untimed} parent=${JSON.stringify(entry?.parentStationId)}`);
+      }
+      state.hijri = addHijriDays(tc.hijri, -1);
+      worshipCache.key = "";
+      const eveList = buildWorshipStations(dualPhaseEveNow);
+      const eveEntry = eveList.find(s => s.rawItem && s.rawItem.id === tc.id);
+      if (!eveEntry || eveEntry.untimed || eveEntry.parentStationId !== "eve_deeds") {
+        errors.push(`Dual-phase sunrise occasion ID ${tc.id} on eve: expected timed eve_deeds, got untimed=${eveEntry?.untimed} parent=${JSON.stringify(eveEntry?.parentStationId)}`);
       }
     }
 
-    // 19. showShuruq: true keeps multi-hour sunrise deeds (304, 207, 257, 258, 259, 261, 262) standalone_timed while m-9 attaches to shuruq
+    // 19. showShuruq: true keeps genuine sub-day sunrise deed m-304 standalone_timed, m-9 in shuruq, and dual-phase sunrise..sunset occasions (207, 257, 258, 259, 261, 262) in anytimeDeeds during daytime
     state.showShuruq = true;
     state.showAsrFadila = true;
-    const shuruqMultiHourCases = [
-      { id: 304, hijri: { year: 1448, month: 7, day: 8 }, dayNoonUtc: "2026-12-18T09:00:00Z" },
-      { id: 207, hijri: { year: 1448, month: 5, day: 1 }, dayNoonUtc: "2026-10-12T09:00:00Z" },
-      { id: 257, hijri: { year: 1448, month: 7, day: 1 }, dayNoonUtc: "2026-12-11T09:00:00Z" },
-      { id: 258, hijri: { year: 1448, month: 7, day: 15 }, dayNoonUtc: "2026-12-25T09:00:00Z" },
-      { id: 259, hijri: { year: 1448, month: 8, day: 15 }, dayNoonUtc: "2027-01-23T09:00:00Z" },
-      { id: 261, hijri: { year: 1448, month: 10, day: 1 }, dayNoonUtc: "2027-03-09T09:00:00Z" },
-      { id: 262, hijri: { year: 1448, month: 12, day: 9 }, dayNoonUtc: "2027-05-15T09:00:00Z" }
-    ];
-    for (const tc of shuruqMultiHourCases) {
+    const m304Case = { id: 304, hijri: { year: 1448, month: 7, day: 8 }, dayNoonUtc: "2026-12-18T09:00:00Z" };
+    {
+      const dayBase = PrayerTiming.computePrayerTimes(
+        BAGHDAD_COORDS,
+        new Date(m304Case.dayNoonUtc),
+        PrayerTiming.DEFAULT_TIMING_SETTINGS,
+        { timeZone: BAGHDAD_TZ }
+      );
+      const checkpoints = [
+        { label: "shuruq", time: new Date(dayBase.pt.sunrise.getTime() + 30 * 60000) },
+        { label: "mid-morning", time: new Date(dayBase.pt.sunrise.getTime() + 120 * 60000) },
+        { label: "dhuhr", time: new Date(dayBase.pt.dhuhr.getTime() + 20 * 60000) },
+        { label: "asr", time: new Date(dayBase.pt.asr.getTime() + 20 * 60000) }
+      ];
+      state.hijri = { ...m304Case.hijri };
+      for (const cp of checkpoints) {
+        worshipCache.key = "";
+        const stList = buildWorshipStations(cp.time);
+        const entry = stList.find(s => s.rawItem && s.rawItem.id === m304Case.id);
+        if (!entry || entry.parentStationId !== "standalone_timed" || !entry.isStandaloneTimed) {
+          errors.push(`showShuruq=true ${cp.label} ID ${m304Case.id}: expected 'standalone_timed', got parent=${JSON.stringify(entry?.parentStationId)} standalone=${entry?.isStandaloneTimed}`);
+        }
+        const filtered = WorshipSchedule.filterWorshipSchedule(
+          worshipCache.coreStations,
+          worshipCache.groupedMafatih,
+          worshipCache.anytimeDeeds
+        );
+        const morningAttached = worshipCache.groupedMafatih.get("morning_deeds") || [];
+        if (morningAttached.some(d => d && d.rawItem && d.rawItem.id === m304Case.id)) {
+          errors.push(`showShuruq=true ${cp.label} ID ${m304Case.id}: must not attach to morning_deeds`);
+        }
+        if (filtered.coreStations.some(st => st && st.id === "morning_deeds")) {
+          errors.push(`showShuruq=true ${cp.label} ID ${m304Case.id}: morning_deeds must remain hidden in filterWorshipSchedule`);
+        }
+      }
+    }
+    for (const tc of dualPhaseSunriseCases) {
       const dayBase = PrayerTiming.computePrayerTimes(
         BAGHDAD_COORDS,
         new Date(tc.dayNoonUtc),
@@ -739,8 +780,8 @@ export function validateDynamicStationAttachment(datasets) {
         worshipCache.key = "";
         const stList = buildWorshipStations(cp.time);
         const entry = stList.find(s => s.rawItem && s.rawItem.id === tc.id);
-        if (!entry || entry.parentStationId !== "standalone_timed" || !entry.isStandaloneTimed) {
-          errors.push(`showShuruq=true ${cp.label} ID ${tc.id}: expected 'standalone_timed', got parent=${JSON.stringify(entry?.parentStationId)} standalone=${entry?.isStandaloneTimed}`);
+        if (!entry || !entry.untimed || entry.parentStationId !== "anytime_daily") {
+          errors.push(`showShuruq=true ${cp.label} dual-phase ID ${tc.id}: expected untimed 'anytime_daily', got untimed=${entry?.untimed} parent=${JSON.stringify(entry?.parentStationId)}`);
         }
         const filtered = WorshipSchedule.filterWorshipSchedule(
           worshipCache.coreStations,
@@ -749,11 +790,10 @@ export function validateDynamicStationAttachment(datasets) {
         );
         const morningAttached = worshipCache.groupedMafatih.get("morning_deeds") || [];
         if (morningAttached.some(d => d && d.rawItem && d.rawItem.id === tc.id)) {
-          errors.push(`showShuruq=true ${cp.label} ID ${tc.id}: must not attach to morning_deeds`);
+          errors.push(`showShuruq=true ${cp.label} dual-phase ID ${tc.id}: must not attach to morning_deeds`);
         }
-        // In Sha'ban (month 8), all-month fajr..sunset deed m-121 legitimately attaches to morning_deeds mid-morning regardless of showShuruq
-        if (tc.hijri.month !== 8 && filtered.coreStations.some(st => st && st.id === "morning_deeds")) {
-          errors.push(`showShuruq=true ${cp.label} ID ${tc.id}: morning_deeds must remain hidden in filterWorshipSchedule`);
+        if (filtered.coreStations.some(st => st && st.id === "morning_deeds")) {
+          errors.push(`showShuruq=true ${cp.label} dual-phase ID ${tc.id}: morning_deeds must remain hidden in filterWorshipSchedule`);
         }
       }
     }
@@ -794,6 +834,48 @@ export function validateDynamicStationAttachment(datasets) {
     }
     state.showShuruq = false;
     state.showAsrFadila = false;
+
+    // 20. Fajr taqibat (#433) prioritize prayer_triggers over 'عهد' keyword -> subh (after), non-prayer fajr->sunrise duas (#52, #447) -> bayn (morning) & ghuroob (evening), while #404 (before) and #182 (end_anchor: sunset) stay in subh
+    state.hijri = { year: 1448, month: 12, day: 5 };
+    worshipCache.key = "";
+    const stationsAfterBayn = buildWorshipStations(afterBayn);
+    const entryAfterBaynById = new Map(stationsAfterBayn.filter(s => s.rawItem).map(s => [s.rawItem.id, s]));
+    for (const slice of [
+      { label: "afterBayn (fajr+25m)", map: entryAfterBaynById },
+      { label: "14:00 daytime", map: entry1400ById }
+    ]) {
+      const st433 = slice.map.get(433);
+      if (!st433 || st433.parentStationId !== "subh" || st433.rawItem?.execution_window?.trigger_position !== "after") {
+        errors.push(`Fajr routing ${slice.label} ID 433: expected parentStationId 'subh' with trigger_position 'after', got parent=${JSON.stringify(st433?.parentStationId)} pos=${JSON.stringify(st433?.rawItem?.execution_window?.trigger_position)}`);
+      }
+      const st404 = slice.map.get(404);
+      if (!st404 || st404.parentStationId !== "subh" || st404.rawItem?.execution_window?.trigger_position !== "before") {
+        errors.push(`Fajr routing ${slice.label} ID 404: expected parentStationId 'subh' with trigger_position 'before', got parent=${JSON.stringify(st404?.parentStationId)} pos=${JSON.stringify(st404?.rawItem?.execution_window?.trigger_position)}`);
+      }
+    }
+    for (const morningDuaId of [52, 447]) {
+      const stMorning = entryAfterBaynById.get(morningDuaId);
+      if (!stMorning || stMorning.parentStationId !== "bayn") {
+        errors.push(`Fajr routing afterBayn (fajr+25m) ID ${morningDuaId}: expected parentStationId 'bayn', got ${JSON.stringify(stMorning?.parentStationId)}`);
+      }
+      const item = byId.get(morningDuaId);
+      const directFajrParent = WorshipSchedule.resolveParentStationId(item, "timed", "fajr", classifyWorshipItem(item), false, false);
+      if (directFajrParent !== "bayn") {
+        errors.push(`Fajr routing direct resolveParentStationId ID ${morningDuaId}: expected 'bayn', got ${JSON.stringify(directFajrParent)}`);
+      }
+    }
+    const st182AfterBayn = entryAfterBaynById.get(182);
+    if (!st182AfterBayn || st182AfterBayn.parentStationId !== "subh") {
+      errors.push(`Fajr routing afterBayn (12-5) ID 182: expected parentStationId 'subh', got ${JSON.stringify(st182AfterBayn?.parentStationId)}`);
+    }
+    const st52At1905 = entry1905ById.get(52);
+    const st447At1905 = entry1905ById.get(447);
+    if (!st52At1905 || st52At1905.parentStationId !== "ghuroob") {
+      errors.push(`Evening Ghuroob (19:05) ID 52: expected parentStationId 'ghuroob', got ${JSON.stringify(st52At1905?.parentStationId)}`);
+    }
+    if (!st447At1905 || st447At1905.parentStationId !== "ghuroob") {
+      errors.push(`Evening Ghuroob (19:05) ID 447: expected parentStationId 'ghuroob', got ${JSON.stringify(st447At1905?.parentStationId)}`);
+    }
 
     }
   );
