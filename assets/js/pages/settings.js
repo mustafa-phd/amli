@@ -31,6 +31,8 @@ import {
   applyTheme,
   applyContrast,
   applyReaderPrefs,
+  clampReaderFontSize,
+  computeUiFontScale,
   bindModalWarmup,
   openBackupModal,
   openLocationModal,
@@ -136,6 +138,41 @@ let pendingFontRangeSize = null;
 let fontRangeDirty = false;
 const FONT_RANGE_PERSIST_DEBOUNCE_MS = 250;
 
+function applyFontRangePreview(size) {
+  const clamped = clampReaderFontSize(size);
+  const valEl = $("#settingsFontSizeVal");
+  const labelText = `${clamped}px`;
+  if (valEl && valEl.textContent !== labelText) {
+    valEl.textContent = labelText;
+  }
+  const readerPreview = $(".settings-font-preview.arabic-box");
+  if (readerPreview) {
+    const readerPx = `${clamped}px`;
+    if (readerPreview.style.getPropertyValue("--preview-reader-font-size") !== readerPx) {
+      readerPreview.style.setProperty("--preview-reader-font-size", readerPx);
+    }
+  }
+  const uiPreview = $(".settings-ui-preview");
+  if (uiPreview) {
+    const uiScale = String(computeUiFontScale(clamped));
+    if (uiPreview.style.getPropertyValue("--preview-ui-font-scale") !== uiScale) {
+      uiPreview.style.setProperty("--preview-ui-font-scale", uiScale);
+    }
+  }
+  return clamped;
+}
+
+function clearFontRangePreview() {
+  const readerPreview = $(".settings-font-preview.arabic-box");
+  if (readerPreview) {
+    readerPreview.style.removeProperty("--preview-reader-font-size");
+  }
+  const uiPreview = $(".settings-ui-preview");
+  if (uiPreview) {
+    uiPreview.style.removeProperty("--preview-ui-font-scale");
+  }
+}
+
 function cancelPendingFontRangeWork() {
   if (fontRangeRafId !== null && typeof cancelAnimationFrame === "function") {
     cancelAnimationFrame(fontRangeRafId);
@@ -147,6 +184,7 @@ function cancelPendingFontRangeWork() {
   }
   pendingFontRangeSize = null;
   fontRangeDirty = false;
+  clearFontRangePreview();
 }
 
 function flushFontRangePersist(explicitSize = null) {
@@ -158,6 +196,7 @@ function flushFontRangePersist(explicitSize = null) {
     clearTimeout(fontRangePersistTimerId);
     fontRangePersistTimerId = null;
   }
+  const hadPending = fontRangeDirty || pendingFontRangeSize !== null;
   const rangeEl = $("#settingsFontRange");
   const targetSize = explicitSize !== null
     ? explicitSize
@@ -165,26 +204,36 @@ function flushFontRangePersist(explicitSize = null) {
       ? pendingFontRangeSize
       : (fontRangeDirty && rangeEl ? Number(rangeEl.value) : null));
   pendingFontRangeSize = null;
+  fontRangeDirty = false;
   if (targetSize === null || !Number.isFinite(targetSize)) {
-    fontRangeDirty = false;
+    clearFontRangePreview();
     return;
   }
-  fontRangeDirty = false;
-  applyReaderFontSize(targetSize, true, { lightUI: true });
+  const clamped = clampReaderFontSize(targetSize);
+  const docStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
+  const alreadyCommitted = !hadPending &&
+    state.readerFontSize === clamped &&
+    (!docStyle || docStyle.getPropertyValue("--ui-font-scale") === String(computeUiFontScale(clamped)));
+  if (!alreadyCommitted) {
+    applyReaderFontSize(clamped, true, { lightUI: true });
+  }
+  clearFontRangePreview();
 }
 
 bindEl("#settingsFontDecBtn", "onclick", () => {
-  if (pendingFontRangeSize !== null) {
-    applyReaderFontSize(pendingFontRangeSize, false, { lightUI: true });
+  if (fontRangeDirty || pendingFontRangeSize !== null) {
+    flushFontRangePersist();
+  } else {
+    cancelPendingFontRangeWork();
   }
-  cancelPendingFontRangeWork();
   stepReaderFontSize(-READER_FONT_STEP);
 });
 bindEl("#settingsFontIncBtn", "onclick", () => {
-  if (pendingFontRangeSize !== null) {
-    applyReaderFontSize(pendingFontRangeSize, false, { lightUI: true });
+  if (fontRangeDirty || pendingFontRangeSize !== null) {
+    flushFontRangePersist();
+  } else {
+    cancelPendingFontRangeWork();
   }
-  cancelPendingFontRangeWork();
   stepReaderFontSize(READER_FONT_STEP);
 });
 const settingsFontRangeEl = bindEl("#settingsFontRange", "oninput", e => {
@@ -204,13 +253,13 @@ const settingsFontRangeEl = bindEl("#settingsFontRange", "oninput", e => {
         if (pendingFontRangeSize !== null) {
           const sz = pendingFontRangeSize;
           pendingFontRangeSize = null;
-          applyReaderFontSize(sz, false, { lightUI: true });
+          applyFontRangePreview(sz);
         }
       });
     }
   } else {
     pendingFontRangeSize = null;
-    applyReaderFontSize(nextSize, false, { lightUI: true });
+    applyFontRangePreview(nextSize);
   }
   if (fontRangePersistTimerId !== null) {
     clearTimeout(fontRangePersistTimerId);
