@@ -9,6 +9,7 @@ import {
   OBLIGATORY_PRAYER_IDS,
   WORSHIP_TOGGLES,
   autoEnableAlertsForOptionalOptions,
+  normalizeAlertPrefs,
   state,
   hasResolvedLocation,
   ic,
@@ -2030,9 +2031,17 @@ function refreshWorshipProgressUI() {
 let deferredAlertSyncScheduled = false;
 
 function shouldEagerLoadAlertSync() {
-  const prefs = state.alertPrefs || {};
+  const prefs = normalizeAlertPrefs(state.alertPrefs);
   if (prefs.enabled === false) return false;
-  return typeof Notification !== "undefined" && Notification.permission === "granted";
+  if (typeof Notification !== "undefined" && Notification.permission === "granted") return true;
+  if (prefs.soundMode !== "off") return true;
+  const stationModes = prefs.stationSoundModes;
+  if (stationModes && typeof stationModes === "object") {
+    for (const mode of Object.values(stationModes)) {
+      if (mode && mode !== "off") return true;
+    }
+  }
+  return false;
 }
 
 function scheduleDeferredAlertSync() {
@@ -2049,7 +2058,8 @@ function scheduleDeferredAlertSync() {
           mod.runForegroundAlertCycle(now, coreStations, { syncSw: true });
         }
       })
-      .catch(() => {
+      .catch(() => {})
+      .finally(() => {
         deferredAlertSyncScheduled = false;
       });
   };
@@ -2470,3 +2480,5 @@ bootPage({
     }
   }
 });
+
+export { shouldEagerLoadAlertSync, scheduleDeferredAlertSync };

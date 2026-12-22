@@ -7,6 +7,7 @@ import { createMockStorage } from "./lib/mock-storage.mjs";
 import {
   state,
   coreHooks,
+  lazyHooks,
   FIRED_ALERTS_KEY,
   normalizeAlertPrefs,
   saveAlertPrefs
@@ -41,7 +42,7 @@ export async function validateForegroundAdhan() {
         "Audio", "AudioContext", "caches", "fetch", "setTimeout", "clearTimeout",
         "requestAnimationFrame", "cancelAnimationFrame"
       ],
-      state: ["alertPrefs", "firedToday", "location"],
+      state: ["alertPrefs", "firedToday", "location", "stations"],
       cleanup() {
         if (typeof coreHooks.scheduleNextStationAlert === "function") {
           try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
@@ -51,27 +52,185 @@ export async function validateForegroundAdhan() {
     },
     async ({ setGlobal }) => {
       const setNavigator = value => setGlobal("navigator", value);
-      await import("../../assets/js/pages/times.js");
+      const { shouldEagerLoadAlertSync, scheduleDeferredAlertSync } = await import("../../assets/js/pages/times.js");
+
+      const dom = createMockDom();
+      const ls = createMockStorage();
+      globalThis.document = dom.doc;
+      globalThis.localStorage = ls;
+      globalThis.caches = createMockCaches(true);
+      state.location = { name: "النجف", lat: 32.0, lon: 44.33, tz: "Asia/Baghdad", source: "city" };
+
+      // Capture scheduled timers without leaving open Node handles
+      let nextTimerId = 1;
+      const activeTimers = new Map();
+      globalThis.setTimeout = (fn, delay) => {
+        const id = nextTimerId++;
+        activeTimers.set(id, { fn, delay });
+        return id;
+      };
+      globalThis.clearTimeout = id => {
+        activeTimers.delete(id);
+      };
+
+      // 0. Home page boot gate: shouldEagerLoadAlertSync & scheduleDeferredAlertSync (before manual alert-sync.js import)
+      assert(typeof shouldEagerLoadAlertSync === "function", "times.js must export shouldEagerLoadAlertSync");
+      assert(typeof scheduleDeferredAlertSync === "function", "times.js must export scheduleDeferredAlertSync");
+
+      const setPermForBootGate = (permState, idleTasks = null) => {
+        const mockWin = {
+          location: { href: "https://amli.local/index.html" }
+        };
+        if (idleTasks) {
+          mockWin.requestIdleCallback = (cb, opts) => {
+            idleTasks.push({ cb, opts });
+            return idleTasks.length;
+          };
+        }
+        if (permState === "unsupported") {
+          delete globalThis.Notification;
+          globalThis.window = mockWin;
+        } else {
+          installMockNotification({ permission: permState, windowObj: mockWin });
+        }
+      };
+
+      const bootPermStates = ["default", "denied", "granted", "unsupported"];
+
+      // 0a. Uninitialized state.alertPrefs normalizes to defaults (enabled: true, soundMode: "soft") -> true across all states
+      for (const permState of bootPermStates) {
+        setPermForBootGate(permState);
+        state.alertPrefs = undefined;
+        assert(
+          shouldEagerLoadAlertSync() === true,
+          `[${permState}] shouldEagerLoadAlertSync must normalize missing alertPrefs to defaults and return true`
+        );
+      }
+
+      // 0b. Matrix across default/denied/granted/unsupported for active audio, soundMode="off", stationSoundModes overrides, and enabled=false
+      const bootCases = [
+        {
+          label: "default soft chime",
+          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} },
+          expected: { default: true, denied: true, granted: true, unsupported: true }
+        },
+        {
+          label: "global adhan_najaf",
+          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} },
+          expected: { default: true, denied: true, granted: true, unsupported: true }
+        },
+        {
+          label: "soundMode=off without station overrides",
+          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} },
+          expected: { default: false, denied: false, granted: true, unsupported: false }
+        },
+        {
+          label: "soundMode=off with all-off station overrides",
+          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { fajr: "off", dhuhr: "off" } },
+          expected: { default: false, denied: false, granted: true, unsupported: false }
+        },
+        {
+          label: "soundMode=off with per-station adhan override",
+          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { fajr: "adhan_najaf" } },
+          expected: { default: true, denied: true, granted: true, unsupported: true }
+        },
+        {
+          label: "enabled=false overrides granted permission and active sound modes",
+          prefs: { ...normalizeAlertPrefs({}), enabled: false, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_najaf" } },
+          expected: { default: false, denied: false, granted: false, unsupported: false }
+        }
+      ];
+
+      for (const tc of bootCases) {
+        for (const permState of bootPermStates) {
+          setPermForBootGate(permState);
+          state.alertPrefs = tc.prefs;
+          const actual = shouldEagerLoadAlertSync();
+          assert(
+            actual === tc.expected[permState],
+            `[${permState}] shouldEagerLoadAlertSync (${tc.label}) expected ${tc.expected[permState]}, got ${actual}`
+          );
+        }
+      }
+
+      // 0c. scheduleDeferredAlertSync gates idle scheduling on shouldEagerLoadAlertSync and loads alert-sync.js on idle callback
+      await withMockEnv(
+        {
+          lazyHooks: { runForegroundAlertCycle: undefined }
+        },
+        async () => {
+          // Negative cases must NOT schedule any idle task or timer
+          const negativeBootCases = [
+            { label: "enabled=false (granted)", permState: "granted", prefs: { ...normalizeAlertPrefs({}), enabled: false, soundMode: "adhan_najaf" } },
+            { label: "soundMode=off (default)", permState: "default", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } },
+            { label: "soundMode=off (denied)", permState: "denied", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } },
+            { label: "soundMode=off (unsupported)", permState: "unsupported", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } }
+          ];
+          for (const nc of negativeBootCases) {
+            const idleTasks = [];
+            activeTimers.clear();
+            setPermForBootGate(nc.permState, idleTasks);
+            state.alertPrefs = nc.prefs;
+            scheduleDeferredAlertSync();
+            assert(idleTasks.length === 0 && activeTimers.size === 0, `scheduleDeferredAlertSync must not schedule idle load for ${nc.label}`);
+          }
+
+          // Positive cases must schedule via requestIdleCallback(cb, { timeout: 2000 }) or setTimeout(cb, 800), deduplicate while pending, and execute alert-sync on idle
+          const positiveBootCases = [
+            { label: "default + soft", permState: "default", useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} } },
+            { label: "denied + adhan_najaf", permState: "denied", useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} } },
+            { label: "unsupported + station override", permState: "unsupported", useRic: false, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { maghrib: "adhan_najaf" } } },
+            { label: "granted + soundMode=off", permState: "granted", useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } }
+          ];
+          for (const pc of positiveBootCases) {
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const idleTasks = [];
+            activeTimers.clear();
+            const futureStationTime = new Date(Date.now() + 2 * 60 * 60 * 1000);
+            state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: futureStationTime, isCore: true }];
+            state.alertPrefs = pc.prefs;
+            setPermForBootGate(pc.permState, pc.useRic ? idleTasks : null);
+
+            scheduleDeferredAlertSync();
+            // Repeat call while pending must be deduplicated
+            scheduleDeferredAlertSync();
+
+            let idleCb = null;
+            if (pc.useRic) {
+              assert(idleTasks.length === 1, `scheduleDeferredAlertSync (${pc.label}) must schedule exactly 1 requestIdleCallback (got ${idleTasks.length})`);
+              assert(idleTasks[0].opts?.timeout === 2000, `scheduleDeferredAlertSync (${pc.label}) must pass timeout: 2000`);
+              idleCb = idleTasks[0].cb;
+            } else {
+              assert(activeTimers.size === 1, `scheduleDeferredAlertSync (${pc.label}) must schedule exactly 1 fallback setTimeout (got ${activeTimers.size})`);
+              const [entry] = Array.from(activeTimers.values());
+              assert(entry.delay === 800, `scheduleDeferredAlertSync (${pc.label}) fallback delay must be 800ms (got ${entry.delay})`);
+              idleCb = entry.fn;
+              activeTimers.clear();
+            }
+
+            idleCb();
+            await new Promise(r => origSetTimeout(r, 30));
+            assert(
+              activeTimers.size > 0,
+              `scheduleDeferredAlertSync (${pc.label}) idle callback must load alert-sync.js and run foreground alert cycle`
+            );
+            if (typeof coreHooks.scheduleNextStationAlert === "function") {
+              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+            }
+          }
+
+          // Once lazyHooks.runForegroundAlertCycle is loaded, scheduleDeferredAlertSync is a no-op
+          lazyHooks.runForegroundAlertCycle = () => {};
+          const alreadyLoadedIdle = [];
+          activeTimers.clear();
+          setPermForBootGate("default", alreadyLoadedIdle);
+          state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft" };
+          scheduleDeferredAlertSync();
+          assert(alreadyLoadedIdle.length === 0 && activeTimers.size === 0, "scheduleDeferredAlertSync must no-op when runForegroundAlertCycle is already loaded");
+        }
+      );
+
       await import("../../assets/js/alert-sync.js");
-
-    const dom = createMockDom();
-    const ls = createMockStorage();
-    globalThis.document = dom.doc;
-    globalThis.localStorage = ls;
-    globalThis.caches = createMockCaches(true);
-    state.location = { name: "النجف", lat: 32.0, lon: 44.33, tz: "Asia/Baghdad", source: "city" };
-
-    // Capture scheduled timers without leaving open Node handles
-    let nextTimerId = 1;
-    const activeTimers = new Map();
-    globalThis.setTimeout = (fn, delay) => {
-      const id = nextTimerId++;
-      activeTimers.set(id, { fn, delay });
-      return id;
-    };
-    globalThis.clearTimeout = id => {
-      activeTimers.delete(id);
-    };
 
     const scheduleFn = coreHooks.scheduleNextStationAlert;
     const checkFn = coreHooks.checkStationNotifications;
