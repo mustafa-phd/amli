@@ -101,78 +101,52 @@ const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasb
   </div>
 </dialog>`;
 
-const TASBIH_SUBMODALS_HTML = `<dialog class="modal-root tasbih-submodal-root" id="tasbihResetModalRoot" aria-labelledby="tasbihResetDlgTitle" hidden>
-  <div class="dialog tasbih-submodal-dialog" id="tasbihResetModalDialog" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihResetDlgTitle">تأكيد تصفير العداد</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihResetDlgCloseBtn" aria-label="إغلاق" title="إغلاق">${ic("close", "s20")}</button>
-      </div>
-    </div>
-    <div class="dlg-body tasbih-submodal-body">
-      <p class="tasbih-reset-confirm-text" id="tasbihResetConfirmText">هل تريد تصفير عداد التسبيح الحالي؟</p>
-      <div class="tasbih-submodal-actions">
-        <button type="button" class="btn outlined sl" id="tasbihResetCancelBtn">إلغاء</button>
-        <button type="button" class="btn btn-danger sl" id="tasbihResetConfirmBtn">تأكيد تصفير</button>
-      </div>
-    </div>
-  </div>
-</dialog>
-<dialog class="modal-root tasbih-submodal-root" id="tasbihCustomModalRoot" aria-labelledby="tasbihCustomDlgTitle" hidden>
-  <div class="dialog tasbih-submodal-dialog" id="tasbihCustomModalDialog" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihCustomDlgTitle">إضافة ذكر مخصص</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihCustomDlgCloseBtn" aria-label="إغلاق" title="إغلاق">${ic("close", "s20")}</button>
-      </div>
-    </div>
-    <form class="dlg-body tasbih-submodal-body" id="tasbihCustomForm" novalidate>
-      <div class="tasbih-custom-field-group">
-        <label for="tasbihCustomLabelInput">اسم الذكر:</label>
-        <input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" autocomplete="off">
-      </div>
-      <div class="tasbih-custom-target-group" id="tasbihCustomTargetGroup">
-        <label for="tasbihCustomTargetInput">الهدف الاختياري:</label>
-        <input type="number" class="tasbih-custom-target-input" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح">
-      </div>
-      <div class="tasbih-custom-stages-wrap" id="tasbihCustomStagesWrap">
-        <div class="tasbih-custom-stages-head">
-          <span class="tasbih-custom-stages-title">أقسام الذكر (اختياري)</span>
-          <button type="button" class="btn tonal btn-sm sl tasbih-add-stage-btn" id="tasbihCustomAddStageBtn">
-            ${ic("add", "s16")}
-            <span>إضافة قسم</span>
-          </button>
-        </div>
-        <div class="tasbih-custom-stages-list" id="tasbihCustomStagesList" hidden></div>
-      </div>
-      <p class="inline-error-box" id="tasbihCustomError" role="alert" hidden></p>
-      <div class="tasbih-submodal-actions">
-        <button type="button" class="btn outlined sl" id="tasbihCustomCancelBtn">إلغاء</button>
-        <button type="submit" class="btn btn-primary sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">
-          ${ic("add", "s16")}
-          <span id="tasbihCustomSaveLabel">حفظ الذكر</span>
-        </button>
-      </div>
-    </form>
-  </div>
-</dialog>
-<dialog class="modal-root tasbih-submodal-root" id="tasbihDeleteModalRoot" aria-labelledby="tasbihDeleteDlgTitle" hidden>
-  <div class="dialog tasbih-submodal-dialog" id="tasbihDeleteModalDialog" tabindex="-1">
-    <div class="dlg-head">
-      <h3 class="dlg-title" id="tasbihDeleteDlgTitle">تأكيد حذف الذكر</h3>
-      <div class="dlg-actions">
-        <button type="button" class="icon-btn sl" id="tasbihDeleteDlgCloseBtn" aria-label="إغلاق" title="إغلاق">${ic("close", "s20")}</button>
-      </div>
-    </div>
-    <div class="dlg-body tasbih-submodal-body">
-      <p class="tasbih-reset-confirm-text" id="tasbihDeleteConfirmText">هل تريد حذف هذا الذكر المحفوظ؟</p>
-      <div class="tasbih-submodal-actions">
-        <button type="button" class="btn outlined sl" id="tasbihDeleteCancelBtn">إلغاء</button>
-        <button type="button" class="btn btn-danger sl" id="tasbihDeleteConfirmBtn">حذف الذكر</button>
-      </div>
-    </div>
-  </div>
-</dialog>`;
+const buildTasbihSubModalHtml = ({ name, rootAttr, title, bodyTag = "div", bodyAttrs = "", bodyHtml }) =>
+  `<dialog class="modal-root tasbih-submodal-root" ${rootAttr} aria-labelledby="tasbih${name}DlgTitle" hidden>` +
+  `<div class="dialog tasbih-submodal-dialog" id="tasbih${name}ModalDialog" tabindex="-1">` +
+  `<div class="dlg-head"><h3 class="dlg-title" id="tasbih${name}DlgTitle">${title}</h3>` +
+  `<div class="dlg-actions"><button type="button" class="icon-btn sl" id="tasbih${name}DlgCloseBtn" aria-label="إغلاق" title="إغلاق">${ic("close", "s20")}</button></div></div>` +
+  `<${bodyTag} class="dlg-body tasbih-submodal-body"${bodyAttrs}>${bodyHtml}</${bodyTag}></div></dialog>`;
+
+const buildTasbihConfirmBodyHtml = (name, confirmAttr, defaultText, confirmLabel) =>
+  `<p class="tasbih-reset-confirm-text" id="tasbih${name}ConfirmText">${defaultText}</p>` +
+  `<div class="tasbih-submodal-actions">` +
+  `<button type="button" class="btn outlined sl" id="tasbih${name}CancelBtn">إلغاء</button>` +
+  `<button type="button" class="btn btn-danger sl" ${confirmAttr}>${confirmLabel}</button></div>`;
+
+const TASBIH_SUBMODALS_HTML = [
+  {
+    name: "Reset",
+    rootAttr: 'id="tasbihResetModalRoot"',
+    title: "تأكيد تصفير العداد",
+    bodyHtml: buildTasbihConfirmBodyHtml("Reset", 'id="tasbihResetConfirmBtn"', "هل تريد تصفير عداد التسبيح الحالي؟", "تأكيد تصفير")
+  },
+  {
+    name: "Custom",
+    rootAttr: 'id="tasbihCustomModalRoot"',
+    title: "إضافة ذكر مخصص",
+    bodyTag: "form",
+    bodyAttrs: ' id="tasbihCustomForm" novalidate',
+    bodyHtml:
+      `<div class="tasbih-custom-field-group"><label for="tasbihCustomLabelInput">اسم الذكر:</label>` +
+      `<input type="text" class="tasbih-custom-name-input" id="tasbihCustomLabelInput" maxlength="60" placeholder="مثلاً: اللهم صل على محمد وآل محمد" autocomplete="off"></div>` +
+      `<div class="tasbih-custom-target-group" id="tasbihCustomTargetGroup"><label for="tasbihCustomTargetInput">الهدف الاختياري:</label>` +
+      `<input type="number" class="tasbih-custom-target-input" id="tasbihCustomTargetInput" min="1" max="10000" inputmode="numeric" placeholder="مفتوح"></div>` +
+      `<div class="tasbih-custom-stages-wrap" id="tasbihCustomStagesWrap"><div class="tasbih-custom-stages-head">` +
+      `<span class="tasbih-custom-stages-title">أقسام الذكر (اختياري)</span>` +
+      `<button type="button" class="btn tonal btn-sm sl tasbih-add-stage-btn" id="tasbihCustomAddStageBtn">${ic("add", "s16")}<span>إضافة قسم</span></button></div>` +
+      `<div class="tasbih-custom-stages-list" id="tasbihCustomStagesList" hidden></div></div>` +
+      `<p class="inline-error-box" id="tasbihCustomError" role="alert" hidden></p>` +
+      `<div class="tasbih-submodal-actions"><button type="button" class="btn outlined sl" id="tasbihCustomCancelBtn">إلغاء</button>` +
+      `<button type="submit" class="btn btn-primary sl tasbih-custom-save-btn" id="tasbihCustomSaveBtn">${ic("add", "s16")}<span id="tasbihCustomSaveLabel">حفظ الذكر</span></button></div>`
+  },
+  {
+    name: "Delete",
+    rootAttr: 'id="tasbihDeleteModalRoot"',
+    title: "تأكيد حذف الذكر",
+    bodyHtml: buildTasbihConfirmBodyHtml("Delete", 'id="tasbihDeleteConfirmBtn"', "هل تريد حذف هذا الذكر المحفوظ؟", "حذف الذكر")
+  }
+].map(buildTasbihSubModalHtml).join("\n");
 
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
@@ -188,13 +162,43 @@ const closeModal = (...args) => coreHooks.closeModal(...args);
 let editingCustomPresetId = null;
 let pendingDeletePresetId = null;
 let pendingDeletePresetIndex = -1;
-let tasbihResetTriggerEl = null;
-let tasbihCustomTriggerEl = null;
-let tasbihDeleteTriggerEl = null;
 let openTasbihDropdownPrefix = null;
 let tasbihAutoCloseOnComplete = false;
 let tasbihOnCompleteCallback = null;
 let tasbihRestorePresetId = null;
+
+const TASBIH_SUBMODAL_REGISTRY = {
+  reset: {
+    rootId: "tasbihResetModalRoot",
+    defaultTriggerSel: "#tasbihResetBtn",
+    closeBtnSels: ["#tasbihResetCancelBtn", "#tasbihResetDlgCloseBtn"],
+    focusSels: ["#tasbihResetCancelBtn", "#tasbihResetConfirmBtn", "#tasbihResetModalDialog"],
+    triggerEl: null
+  },
+  delete: {
+    rootId: "tasbihDeleteModalRoot",
+    defaultTriggerSel: null,
+    closeBtnSels: ["#tasbihDeleteCancelBtn", "#tasbihDeleteDlgCloseBtn"],
+    focusSels: ["#tasbihDeleteCancelBtn", "#tasbihDeleteConfirmBtn", "#tasbihDeleteModalDialog"],
+    triggerEl: null,
+    onBeforeClose() {
+      pendingDeletePresetId = null;
+      pendingDeletePresetIndex = -1;
+    }
+  },
+  custom: {
+    rootId: "tasbihCustomModalRoot",
+    defaultTriggerSel: "#tasbihAddCustomBtn",
+    closeBtnSels: ["#tasbihCustomDlgCloseBtn", "#tasbihCustomCancelBtn"],
+    focusSels: ["#tasbihCustomLabelInput", "#tasbihCustomModalDialog"],
+    triggerEl: null,
+    onBeforeClose() {
+      editingCustomPresetId = null;
+      setTasbihCustomFormError("");
+      renderTasbihCustomStageRows([]);
+    }
+  }
+};
 
 function clearTasbihAutoClose() {
   tasbihAutoCloseOnComplete = false;
@@ -347,74 +351,76 @@ function toggleTasbihDropdown(prefix) {
   return openTasbihDropdown(prefix);
 }
 
-function showTasbihSubModal(root) {
+function closeTasbihSubModalByKey(key, { restoreFocus = false, fallbackFocus = null } = {}) {
+  const entry = TASBIH_SUBMODAL_REGISTRY[key];
+  entry.onBeforeClose?.();
+  const target = entry.triggerEl;
+  entry.triggerEl = null;
+  const effectiveTarget = restoreFocus && target?.isConnected ? target : fallbackFocus;
+  const root = $(`#${entry.rootId}`);
+  if (root && !root.hidden) closeNativeDialog(root);
+  if ((restoreFocus || fallbackFocus) && effectiveTarget?.isConnected) focusEl(effectiveTarget, { preventScroll: true });
+  if (entry.defaultTriggerSel) syncSubModalTriggersClosed(entry.defaultTriggerSel, target, entry.rootId);
+}
+
+function prepareTasbihSubModalRoot(key) {
+  closeTasbihDropdown();
+  if (key !== "reset") hideTasbihResetConfirm();
+  ensureTasbihSubModals();
+  coreHooks.ensureOverlaysCss?.();
+  return $(`#${TASBIH_SUBMODAL_REGISTRY[key].rootId}`);
+}
+
+function presentTasbihSubModal(key, root, triggerEl, { preferDefaultTrigger = false } = {}) {
+  const entry = TASBIH_SUBMODAL_REGISTRY[key];
+  entry.triggerEl = triggerEl || getActiveHtmlEl();
   openNativeDialog(root);
-}
-
-function closeTasbihSubModal(rootSelector, triggerEl, restoreFocus) {
-  const root = $(rootSelector);
-  if (root && !root.hidden) {
-    closeNativeDialog(root);
+  if (entry.defaultTriggerSel) {
+    const defaultBtn = $(entry.defaultTriggerSel);
+    if (preferDefaultTrigger) {
+      syncTasbihSubModalTrigger(defaultBtn, entry.rootId, true);
+    } else if (entry.triggerEl && entry.triggerEl !== defaultBtn) {
+      syncTasbihSubModalTrigger(defaultBtn, entry.rootId, false);
+      syncTasbihSubModalTrigger(entry.triggerEl, entry.rootId, true);
+    } else {
+      syncTasbihSubModalTrigger(entry.triggerEl || defaultBtn, entry.rootId, true);
+    }
   }
-  if (restoreFocus && triggerEl?.isConnected) focusEl(triggerEl, { preventScroll: true });
+  const focusTarget = entry.focusSels.map(sel => $(sel)).find(Boolean);
+  focusEl(focusTarget);
+  return true;
 }
 
-function hideTasbihResetConfirm({ restoreFocus = false } = {}) {
-  const target = tasbihResetTriggerEl;
-  tasbihResetTriggerEl = null;
-  closeTasbihSubModal("#tasbihResetModalRoot", target, restoreFocus);
-  syncSubModalTriggersClosed("#tasbihResetBtn", target, "tasbihResetModalRoot");
-}
+const hideTasbihResetConfirm = (opts = {}) => closeTasbihSubModalByKey("reset", { restoreFocus: false, ...opts });
 
 function openTasbihResetConfirm(prefix = "tasbih", triggerEl = null) {
   if (!hasActiveTasbihProgress(state.tasbih)) return false;
   cancelPendingTasbihTapAnnouncement();
-  closeTasbihDropdown();
-  ensureTasbihSubModals();
-  coreHooks.ensureOverlaysCss?.();
-  const root = $("#tasbihResetModalRoot");
+  const root = prepareTasbihSubModalRoot("reset");
   if (!root) {
     resetTasbih();
     return false;
   }
-  tasbihResetTriggerEl = triggerEl || $(`#${prefix}ResetBtn`) || getActiveHtmlEl();
   const info = getTasbihStageInfo(state.tasbih);
   const msgEl = $("#tasbihResetConfirmText");
   if (msgEl) msgEl.textContent = `هل تريد تصفير عداد «${info.preset.name}»؟`;
-  showTasbihSubModal(root);
-  syncTasbihSubModalTrigger(tasbihResetTriggerEl || $("#tasbihResetBtn"), "tasbihResetModalRoot", true);
-  focusEl($("#tasbihResetCancelBtn") || $("#tasbihResetConfirmBtn") || $("#tasbihResetModalDialog"));
-  return true;
+  return presentTasbihSubModal("reset", root, triggerEl || $(`#${prefix}ResetBtn`));
 }
 
-function hideTasbihDeleteConfirm({ restoreFocus = false, fallbackFocus = null } = {}) {
-  const target = tasbihDeleteTriggerEl;
-  pendingDeletePresetId = null;
-  pendingDeletePresetIndex = -1;
-  tasbihDeleteTriggerEl = null;
-  const effectiveTarget = restoreFocus && target?.isConnected ? target : fallbackFocus;
-  closeTasbihSubModal("#tasbihDeleteModalRoot", effectiveTarget, Boolean(restoreFocus || fallbackFocus));
-}
+const hideTasbihDeleteConfirm = (opts = {}) => closeTasbihSubModalByKey("delete", { restoreFocus: false, fallbackFocus: null, ...opts });
 
 function openTasbihDeleteConfirm(presetId, triggerEl = null) {
   const list = getCustomPresets();
   const idx = list.findIndex(p => p && p.id === presetId);
   if (idx < 0) return false;
   const found = list[idx];
-  closeTasbihDropdown();
-  hideTasbihResetConfirm();
-  ensureTasbihSubModals();
-  coreHooks.ensureOverlaysCss?.();
-  const root = $("#tasbihDeleteModalRoot");
+  const root = prepareTasbihSubModalRoot("delete");
   if (!root) return deleteTasbihCustomPreset(presetId);
   pendingDeletePresetId = found.id;
   pendingDeletePresetIndex = idx;
-  tasbihDeleteTriggerEl = triggerEl || getActiveHtmlEl();
   const msgEl = $("#tasbihDeleteConfirmText");
   if (msgEl) msgEl.textContent = `هل تريد حذف الذكر المحفوظ «${found.label}»؟ لا يمكن التراجع عن هذا الإجراء.`;
-  showTasbihSubModal(root);
-  focusEl($("#tasbihDeleteCancelBtn") || $("#tasbihDeleteConfirmBtn") || $("#tasbihDeleteModalDialog"));
-  return true;
+  return presentTasbihSubModal("delete", root, triggerEl);
 }
 
 function setTasbihCustomFormError(msg = "", invalidEl = null) {
@@ -511,22 +517,10 @@ function normalizeCustomPresetStagesInput(rawStages) {
   return cleaned.length > 1 ? cleaned : null;
 }
 
-function closeTasbihCustomModal({ restoreFocus = true } = {}) {
-  editingCustomPresetId = null;
-  setTasbihCustomFormError("");
-  renderTasbihCustomStageRows([]);
-  const target = tasbihCustomTriggerEl;
-  tasbihCustomTriggerEl = null;
-  closeTasbihSubModal("#tasbihCustomModalRoot", target, restoreFocus);
-  syncSubModalTriggersClosed("#tasbihAddCustomBtn", target, "tasbihCustomModalRoot");
-}
+const closeTasbihCustomModal = (opts = {}) => closeTasbihSubModalByKey("custom", { restoreFocus: true, ...opts });
 
 function openTasbihCustomModal({ editPresetId = null, triggerEl = null } = {}) {
-  closeTasbihDropdown();
-  hideTasbihResetConfirm();
-  ensureTasbihSubModals();
-  coreHooks.ensureOverlaysCss?.();
-  const root = $("#tasbihCustomModalRoot");
+  const root = prepareTasbihSubModalRoot("custom");
   if (!root) return false;
 
   const found = editPresetId ? getCustomPresets().find(p => p && p.id === editPresetId) : null;
@@ -543,16 +537,7 @@ function openTasbihCustomModal({ editPresetId = null, triggerEl = null } = {}) {
   renderTasbihCustomStageRows(found && Array.isArray(found.stages) ? found.stages : []);
   setTasbihCustomFormError("");
 
-  tasbihCustomTriggerEl = triggerEl || getActiveHtmlEl();
-  showTasbihSubModal(root);
-  const addCustomBtn = $("#tasbihAddCustomBtn");
-  if (found && tasbihCustomTriggerEl && tasbihCustomTriggerEl !== addCustomBtn) {
-    syncTasbihSubModalTrigger(addCustomBtn, "tasbihCustomModalRoot", false);
-    syncTasbihSubModalTrigger(tasbihCustomTriggerEl, "tasbihCustomModalRoot", true);
-  } else {
-    syncTasbihSubModalTrigger(addCustomBtn, "tasbihCustomModalRoot", true);
-  }
-  focusEl(labelInput || $("#tasbihCustomModalDialog"));
+  presentTasbihSubModal("custom", root, triggerEl, { preferDefaultTrigger: !found });
   if (found) announceStatus(`تعديل الذكر ${found.label}`);
   return true;
 }
@@ -819,7 +804,7 @@ function scheduleTasbihTapAnnouncement() {
 
 function tapTasbih() {
   if (openTasbihDropdownPrefix) closeTasbihDropdown();
-  if (tasbihResetTriggerEl) hideTasbihResetConfirm();
+  if (TASBIH_SUBMODAL_REGISTRY.reset.triggerEl) hideTasbihResetConfirm();
   const info = getTasbihStageInfo(state.tasbih);
   if (state.tasbih.completed) {
     return { event: "already_complete", ...info };
@@ -901,7 +886,7 @@ function commitTasbihCounterChange(shouldFlush) {
 function undoTasbih() {
   cancelPendingTasbihTapAnnouncement();
   if (openTasbihDropdownPrefix) closeTasbihDropdown();
-  if (tasbihResetTriggerEl) hideTasbihResetConfirm();
+  if (TASBIH_SUBMODAL_REGISTRY.reset.triggerEl) hideTasbihResetConfirm();
   const info = getTasbihStageInfo(state.tasbih);
   const wasCompleted = Boolean(state.tasbih.completed);
   let crossedStage = false;
@@ -1024,19 +1009,13 @@ function syncTasbihProgressActionButtons(refs, shouldDisable, force = false) {
   if (!force && refs.lastProgressActionsDisabled === shouldDisable) return;
   refs.lastProgressActionsDisabled = shouldDisable;
   const { undoBtn, resetBtn, tapBtn } = refs;
-  if (undoBtn) {
-    if (shouldDisable && typeof document !== "undefined" && document.activeElement === undoBtn) {
-      focusEl(tapBtn, { preventScroll: true });
-    }
-    undoBtn.disabled = shouldDisable;
+  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+  for (const btn of [undoBtn, resetBtn]) {
+    if (!btn) continue;
+    if (shouldDisable && activeEl === btn) focusEl(tapBtn, { preventScroll: true });
+    btn.disabled = shouldDisable;
   }
-  if (resetBtn) {
-    if (shouldDisable && typeof document !== "undefined" && document.activeElement === resetBtn) {
-      focusEl(tapBtn, { preventScroll: true });
-    }
-    resetBtn.disabled = shouldDisable;
-    resetBtn.setAttribute("aria-disabled", String(shouldDisable));
-  }
+  if (resetBtn) resetBtn.setAttribute("aria-disabled", String(shouldDisable));
 }
 
 function renderTasbihCounterFastPath(prefix) {
@@ -1561,50 +1540,40 @@ function bindTasbihSurfaceControls(prefix) {
       }
     };
   }
-  const addCustomBtn = $(`#${prefix}AddCustomBtn`);
-  if (addCustomBtn) addCustomBtn.onclick = () => openTasbihCustomModal({ editPresetId: null, triggerEl: addCustomBtn });
-  const tapBtn = $(`#${prefix}TapBtn`);
-  if (tapBtn) tapBtn.onclick = () => tapTasbih();
-  const undoBtn = $(`#${prefix}UndoBtn`);
-  if (undoBtn) undoBtn.onclick = () => undoTasbih();
-  const resetBtn = $(`#${prefix}ResetBtn`);
-  if (resetBtn) resetBtn.onclick = () => openTasbihResetConfirm(prefix, resetBtn);
-  const newRoundBtn = $(`#${prefix}NewRoundBtn`);
-  if (newRoundBtn) newRoundBtn.onclick = () => startNewTasbihRound();
+  for (const [suffix, handler] of [
+    ["AddCustomBtn", btn => openTasbihCustomModal({ editPresetId: null, triggerEl: btn })],
+    ["TapBtn", () => tapTasbih()],
+    ["UndoBtn", () => undoTasbih()],
+    ["ResetBtn", btn => openTasbihResetConfirm(prefix, btn)],
+    ["NewRoundBtn", () => startNewTasbihRound()]
+  ]) {
+    const btn = $(`#${prefix}${suffix}`);
+    if (btn) btn.onclick = () => handler(btn);
+  }
 }
 
 function bindTasbihSubModalControls() {
-  const bind = (sel, fn) => {
-    const el = $(sel);
-    if (el) el.onclick = fn;
-  };
+  const bind = (sel, fn) => { const node = $(sel); if (node) node.onclick = fn; };
+  for (const [key, entry] of Object.entries(TASBIH_SUBMODAL_REGISTRY)) {
+    const closeSelf = () => closeTasbihSubModalByKey(key, { restoreFocus: true });
+    entry.closeBtnSels.forEach(sel => bind(sel, closeSelf));
+    const dlg = $(`#${entry.rootId}`);
+    if (dlg) dlg.addEventListener("cancel", e => { e.preventDefault(); closeSelf(); });
+  }
   bind("#tasbihResetConfirmBtn", () => resetTasbih());
-  bind("#tasbihResetCancelBtn", () => hideTasbihResetConfirm({ restoreFocus: true }));
-  bind("#tasbihResetDlgCloseBtn", () => hideTasbihResetConfirm({ restoreFocus: true }));
-  bind("#tasbihDeleteCancelBtn", () => hideTasbihDeleteConfirm({ restoreFocus: true }));
-  bind("#tasbihDeleteDlgCloseBtn", () => hideTasbihDeleteConfirm({ restoreFocus: true }));
   bind("#tasbihDeleteConfirmBtn", () => {
     const targetId = pendingDeletePresetId;
     if (targetId) deleteTasbihCustomPreset(targetId);
     const fallback = $("#tasbihPresetSelect") || $("#tasbihAddCustomBtn") || $("#tasbihTapBtn");
     hideTasbihDeleteConfirm({ restoreFocus: false, fallbackFocus: fallback });
   });
-  bind("#tasbihCustomDlgCloseBtn", () => closeTasbihCustomModal({ restoreFocus: true }));
-  bind("#tasbihCustomCancelBtn", () => closeTasbihCustomModal({ restoreFocus: true }));
   bind("#tasbihCustomAddStageBtn", () => appendTasbihCustomStageRow({ label: "", target: "" }, { focusInput: true }));
-  const bindCancel = (sel, fn) => {
-    const dlg = $(sel);
-    if (dlg) dlg.addEventListener("cancel", e => { e.preventDefault(); fn(); });
-  };
-  bindCancel("#tasbihResetModalRoot", () => hideTasbihResetConfirm({ restoreFocus: true }));
-  bindCancel("#tasbihDeleteModalRoot", () => hideTasbihDeleteConfirm({ restoreFocus: true }));
-  bindCancel("#tasbihCustomModalRoot", () => closeTasbihCustomModal({ restoreFocus: true }));
 
   const clearErr = () => setTasbihCustomFormError("");
-  const customLabelInput = $("#tasbihCustomLabelInput");
-  const customTargetInput = $("#tasbihCustomTargetInput");
-  if (customLabelInput) customLabelInput.oninput = clearErr;
-  if (customTargetInput) customTargetInput.oninput = clearErr;
+  for (const sel of ["#tasbihCustomLabelInput", "#tasbihCustomTargetInput"]) {
+    const inp = $(sel);
+    if (inp) inp.oninput = clearErr;
+  }
 
   const customForm = $("#tasbihCustomForm");
   if (customForm) {
@@ -1620,6 +1589,11 @@ function bindTasbihSubModalControls() {
       if (!sanitizeTasbihCustomLabel(labelEl ? labelEl.value : "")) {
         return fail("يرجى كتابة اسم الذكر قبل الحفظ", labelEl);
       }
+      const parseStrictTarget = raw => {
+        const str = String(raw || "").trim();
+        const num = Number(str);
+        return /^\d+$/.test(str) && Number.isInteger(num) && num >= 1 && num <= 10000 ? num : null;
+      };
       const stageRows = $$("#tasbihCustomStagesList .tasbih-stage-row");
       let parsedTarget = null;
       let parsedStages = null;
@@ -1629,29 +1603,18 @@ function bindTasbihSubModalControls() {
           const sLabelEl = $(".tasbih-stage-label-input", row);
           const sTargetEl = $(".tasbih-stage-target-input", row);
           const sLabel = sanitizeTasbihCustomLabel(sLabelEl ? sLabelEl.value : "");
-          if (!sLabel) {
-            return fail("يرجى كتابة نص كل قسم قبل الحفظ", sLabelEl);
-          }
-          const rawStageTarget = sTargetEl ? String(sTargetEl.value || "").trim() : "";
-          const stageNum = Number(rawStageTarget);
-          if (!/^\d+$/.test(rawStageTarget) || !Number.isInteger(stageNum) || stageNum < 1 || stageNum > 10000) {
-            return fail("يرجى إدخال عدد صحيح بين 1 و 10000 لكل قسم", sTargetEl);
-          }
+          if (!sLabel) return fail("يرجى كتابة نص كل قسم قبل الحفظ", sLabelEl);
+          const stageNum = parseStrictTarget(sTargetEl?.value);
+          if (!stageNum) return fail("يرجى إدخال عدد صحيح بين 1 و 10000 لكل قسم", sTargetEl);
           collected.push({ label: sLabel, target: stageNum });
         }
-        if (collected.length === 1) {
-          parsedTarget = collected[0].target;
-        } else {
-          parsedStages = collected;
-        }
+        if (collected.length === 1) parsedTarget = collected[0].target;
+        else parsedStages = collected;
       } else {
         const rawTargetStr = targetEl ? String(targetEl.value || "").trim() : "";
         if (rawTargetStr !== "") {
-          const num = Number(rawTargetStr);
-          if (!/^\d+$/.test(rawTargetStr) || !Number.isInteger(num) || num < 1 || num > 10000) {
-            return fail("يرجى إدخال هدف صحيح بين 1 و 10000 أو ترك الحقل فارغاً للعدّ الحر", targetEl);
-          }
-          parsedTarget = num;
+          parsedTarget = parseStrictTarget(rawTargetStr);
+          if (!parsedTarget) return fail("يرجى إدخال هدف صحيح بين 1 و 10000 أو ترك الحقل فارغاً للعدّ الحر", targetEl);
         }
       }
       const payload = {
@@ -1706,18 +1669,14 @@ function bindTasbihModalControls() {
 }
 
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-  document.addEventListener("click", e => {
+  const onOutsideDropdownInteraction = e => {
     if (!openTasbihDropdownPrefix) return;
     const wrap = $(`#${openTasbihDropdownPrefix}SelectWrap`);
     if (wrap && e.target && wrap.contains?.(e.target)) return;
     closeTasbihDropdown(openTasbihDropdownPrefix, { restoreFocus: false });
-  });
-  document.addEventListener("focusin", e => {
-    if (!openTasbihDropdownPrefix) return;
-    const wrap = $(`#${openTasbihDropdownPrefix}SelectWrap`);
-    if (wrap && e.target && wrap.contains?.(e.target)) return;
-    closeTasbihDropdown(openTasbihDropdownPrefix, { restoreFocus: false });
-  });
+  };
+  document.addEventListener("click", onOutsideDropdownInteraction);
+  document.addEventListener("focusin", onOutsideDropdownInteraction);
 }
 
 function openTasbihInTracker(presetId) {

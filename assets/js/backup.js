@@ -198,43 +198,26 @@ function formatBackupFilename(prefix, now = new Date()) {
   return `${prefix}-${yyyy}-${mm}-${dd}.amli`;
 }
 
-function getBackupFilename(now = new Date()) {
-  return formatBackupFilename("amli-backup", now);
-}
-
-function getQadaBackupFilename(now = new Date()) {
-  return formatBackupFilename("amli-qada", now);
-}
-
-function buildBackupEnvelope(now = new Date()) {
+function buildFullBackupEnvelopeData(d) {
   if (typeof coreHooks.flushPendingTasbihPersistence === "function") {
-    coreHooks.flushPendingTasbihPersistence(now);
+    coreHooks.flushPendingTasbihPersistence(d);
   }
-  const d = normalizeBackupDate(now);
   const data = {};
   if (typeof localStorage !== "undefined") {
     for (const key of BACKUP_ALLOWED_KEYS) {
       const raw = safeGetStorageItem(key);
       if (raw === null || raw === undefined) continue;
       if (BACKUP_JSON_KEY_SET.has(key)) {
-        try {
-          data[key] = JSON.parse(raw);
-        } catch {}
+        try { data[key] = JSON.parse(raw); } catch {}
       } else {
         data[key] = String(raw);
       }
     }
   }
-  return {
-    app: "amli",
-    schemaVersion: BACKUP_SCHEMA_VERSION,
-    exportedAt: d.toISOString(),
-    data
-  };
+  return { app: "amli", schemaVersion: BACKUP_SCHEMA_VERSION, exportedAt: d.toISOString(), data };
 }
 
-function buildStandaloneQadaEnvelope(now = new Date()) {
-  const d = normalizeBackupDate(now);
+function buildStandaloneQadaEnvelopeData(d) {
   const rawQada = typeof localStorage !== "undefined" ? readLocalStorageJson(QADA_LEDGER_KEY, null) : null;
   const ledger = normalizeQadaLedger(rawQada || state.qadaLedger);
   return {
@@ -249,6 +232,52 @@ function buildStandaloneQadaEnvelope(now = new Date()) {
     reconciledDates: Array.isArray(ledger.reconciledDates) ? ledger.reconciledDates.slice(-QADA_MAX_RECONCILED_DATES) : []
   };
 }
+
+const BACKUP_MODE_DESCRIPTORS = Object.freeze({
+  full: Object.freeze({
+    filePrefix: "amli-backup",
+    shareHeader: BACKUP_SHARE_HEADER,
+    shareTitle: "نسخة احتياطية — عملي (مفاتيح الجنان)",
+    shareFailError: "تعذرت مشاركة أو نسخ نص النسخة الاحتياطية.",
+    downloadId: "backupDownloadBtn",
+    shareId: "backupShareBtn",
+    noun: "النسخة الاحتياطية",
+    standaloneQada: false,
+    buildEnvelope: buildFullBackupEnvelopeData
+  }),
+  qada: Object.freeze({
+    filePrefix: "amli-qada",
+    shareHeader: QADA_BACKUP_SHARE_HEADER,
+    shareTitle: "نسخة سجل القضاء وخطة السداد — عملي (مفاتيح الجنان)",
+    shareFailError: "تعذرت مشاركة أو نسخ نص سجل القضاء وخطة السداد.",
+    downloadId: "backupDownloadQadaBtn",
+    shareId: "backupShareQadaBtn",
+    noun: "سجل القضاء وخطة السداد",
+    standaloneQada: true,
+    buildEnvelope: buildStandaloneQadaEnvelopeData
+  })
+});
+
+function getBackupModeDesc(isStandaloneQada) {
+  return isStandaloneQada ? BACKUP_MODE_DESCRIPTORS.qada : BACKUP_MODE_DESCRIPTORS.full;
+}
+
+function getBackupFilenameForMode(mode, now = new Date()) {
+  return formatBackupFilename(BACKUP_MODE_DESCRIPTORS[mode].filePrefix, now);
+}
+
+function buildBackupEnvelopeForMode(mode, now = new Date()) {
+  return BACKUP_MODE_DESCRIPTORS[mode].buildEnvelope(normalizeBackupDate(now));
+}
+
+function formatShareTextForMode(mode, code) {
+  return `${BACKUP_MODE_DESCRIPTORS[mode].shareHeader}\n\n${code}`;
+}
+
+const getBackupFilename = (now = new Date()) => getBackupFilenameForMode("full", now);
+const getQadaBackupFilename = (now = new Date()) => getBackupFilenameForMode("qada", now);
+const buildBackupEnvelope = (now = new Date()) => buildBackupEnvelopeForMode("full", now);
+const buildStandaloneQadaEnvelope = (now = new Date()) => buildBackupEnvelopeForMode("qada", now);
 
 function bytesToBase64Url(bytes) {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
@@ -475,13 +504,8 @@ async function encodePortableBackupCode(envelope, passphrase = "") {
   };
 }
 
-function formatBackupShareText(code) {
-  return `${BACKUP_SHARE_HEADER}\n\n${code}`;
-}
-
-function formatQadaBackupShareText(code) {
-  return `${QADA_BACKUP_SHARE_HEADER}\n\n${code}`;
-}
+const formatBackupShareText = code => formatShareTextForMode("full", code);
+const formatQadaBackupShareText = code => formatShareTextForMode("qada", code);
 
 function extractPortableBackupCode(rawInput) {
   if (typeof rawInput !== "string") return "";
@@ -498,6 +522,11 @@ function extractPortableBackupCode(rawInput) {
   return match ? match[1].replace(/\s+/g, "") : "";
 }
 
+const BACKUP_DECODE_PREFIXES = [
+  { prefix: BACKUP_PREFIX_GZ, compressed: true },
+  { prefix: BACKUP_PREFIX_RAW, compressed: false }
+];
+
 async function decodePortableBackupCode(rawInput, passphrase = "") {
   if (typeof rawInput === "string" && rawInput.length > BACKUP_IMPORT_MAX_RAW_CHARS) {
     throw createBackupSizeLimitError(
@@ -508,7 +537,6 @@ async function decodePortableBackupCode(rawInput, passphrase = "") {
   if (!trimmed) {
     throw new Error("يرجى لصق نص النسخة الاحتياطية أو اختيار ملف نسخة احتياطية أولاً.");
   }
-
   if (trimmed.startsWith("{")) {
     try {
       return { needsPassphrase: false, envelope: JSON.parse(trimmed) };
@@ -523,21 +551,17 @@ async function decodePortableBackupCode(rawInput, passphrase = "") {
 
   if (compact.startsWith(BACKUP_PREFIX_ENC)) {
     const pwd = typeof passphrase === "string" ? passphrase : "";
-    if (!pwd.length) {
-      return { needsPassphrase: true, envelope: null };
-    }
-    const packed = base64UrlToBytes(compact.slice(BACKUP_PREFIX_ENC.length));
-    const decrypted = await decryptBackupBytes(packed, pwd);
+    if (!pwd.length) return { needsPassphrase: true, envelope: null };
+    const decrypted = await decryptBackupBytes(base64UrlToBytes(compact.slice(BACKUP_PREFIX_ENC.length)), pwd);
     payloadBytes = decrypted.bytes;
     compressed = decrypted.compressed;
-  } else if (compact.startsWith(BACKUP_PREFIX_GZ)) {
-    payloadBytes = base64UrlToBytes(compact.slice(BACKUP_PREFIX_GZ.length));
-    compressed = true;
-  } else if (compact.startsWith(BACKUP_PREFIX_RAW)) {
-    payloadBytes = base64UrlToBytes(compact.slice(BACKUP_PREFIX_RAW.length));
-    compressed = false;
   } else {
-    throw new Error("صيغة النسخة الاحتياطية غير معروفة. يرجى اختيار ملف نسخة احتياطية صالح أو لصق نص النسخة الاحتياطية.");
+    const match = BACKUP_DECODE_PREFIXES.find(p => compact.startsWith(p.prefix));
+    if (!match) {
+      throw new Error("صيغة النسخة الاحتياطية غير معروفة. يرجى اختيار ملف نسخة احتياطية صالح أو لصق نص النسخة الاحتياطية.");
+    }
+    payloadBytes = base64UrlToBytes(compact.slice(match.prefix.length));
+    compressed = match.compressed;
   }
 
   const jsonBytes = compressed ? await gunzipBytes(payloadBytes) : payloadBytes;
@@ -576,31 +600,31 @@ function normalizeTasbihBackupValue(raw) {
   return obj ? normalizeTasbihState(obj) : null;
 }
 
+function toCleanLocationObject(rec) {
+  if (!rec) return null;
+  const { lat, lng, cityAr, countryAr, tz, source } = rec;
+  return { lat, lng, cityAr, countryAr, tz, source };
+}
+
+function buildUnifiedLocationSettingsRecord(loc, onlineGeocodingEnabled, calc) {
+  const out = { version: 1 };
+  if (loc) Object.assign(out, loc);
+  if (typeof onlineGeocodingEnabled === "boolean") out.onlineGeocodingEnabled = onlineGeocodingEnabled;
+  if (calc) {
+    const { method, customAngles, highLatitudeRule, madhab, adjustments } = calc;
+    Object.assign(out, { method, customAngles, highLatitudeRule, madhab, adjustments });
+  }
+  return Object.keys(out).length > 1 ? out : null;
+}
+
 function normalizeLocationSettingsBackupValue(raw) {
   const obj = parsePlainObject(raw);
   if (!obj) return null;
-  const out = { version: 1 };
-  const loc = parseSavedLocationRecord(obj, obj.source);
-  if (loc) {
-    out.lat = loc.lat;
-    out.lng = loc.lng;
-    out.cityAr = loc.cityAr;
-    out.countryAr = loc.countryAr;
-    out.tz = loc.tz;
-    out.source = loc.source;
-  }
-  if (typeof obj.onlineGeocodingEnabled === "boolean") {
-    out.onlineGeocodingEnabled = obj.onlineGeocodingEnabled;
-  }
-  if (typeof obj.method === "string") {
-    const calc = normalizeCalcSettings(obj);
-    out.method = calc.method;
-    out.customAngles = calc.customAngles;
-    out.highLatitudeRule = calc.highLatitudeRule;
-    out.madhab = calc.madhab;
-    out.adjustments = calc.adjustments;
-  }
-  return Object.keys(out).length > 1 ? out : null;
+  return buildUnifiedLocationSettingsRecord(
+    toCleanLocationObject(parseSavedLocationRecord(obj, obj.source)),
+    obj.onlineGeocodingEnabled,
+    typeof obj.method === "string" ? normalizeCalcSettings(obj) : null
+  );
 }
 
 function isValidBackupDateKey(dateKey) {
@@ -653,19 +677,16 @@ function pruneProgressStore(rawStore, maxDays = PROGRESS_MAX_DAYS) {
   return toPlainObject(cleaned);
 }
 
+const TIMER_FILTER_KEYS = [
+  "nightPrayer", "nawafil", "taqibat", "adhkar",
+  "fastObligatory", "fastRecommended", "nightPrayerBeforeNawafil"
+];
+
 function normalizeTimerFiltersBackupValue(raw) {
   const obj = parsePlainObject(raw);
   if (!obj) return undefined;
   const norm = normalizeTimerFilters(obj);
-  return {
-    nightPrayer: Boolean(norm.nightPrayer),
-    nawafil: Boolean(norm.nawafil),
-    taqibat: Boolean(norm.taqibat),
-    adhkar: Boolean(norm.adhkar),
-    fastObligatory: Boolean(norm.fastObligatory),
-    fastRecommended: Boolean(norm.fastRecommended),
-    nightPrayerBeforeNawafil: Boolean(norm.nightPrayerBeforeNawafil)
-  };
+  return Object.fromEntries(TIMER_FILTER_KEYS.map(k => [k, Boolean(norm[k])]));
 }
 
 function isStandaloneQadaPayload(obj) {
@@ -962,22 +983,14 @@ function mergeRecentSearchesLists(existing, incoming) {
 }
 
 function capturePreRestoreSnapshot(now = new Date()) {
-  const refNow = normalizeBackupDate(now);
   const entries = {};
   if (typeof localStorage !== "undefined") {
-    for (const key of BACKUP_SNAPSHOT_KEYS) {
-      entries[key] = safeGetStorageItem(key);
-    }
+    for (const key of BACKUP_SNAPSHOT_KEYS) entries[key] = safeGetStorageItem(key);
   }
-  const snapshot = {
-    savedAt: refNow.toISOString(),
-    entries
-  };
+  const snapshot = { savedAt: normalizeBackupDate(now).toISOString(), entries };
   lastRestoreRollbackSnapshot = snapshot;
   if (typeof sessionStorage !== "undefined") {
-    try {
-      sessionStorage.setItem(BACKUP_ROLLBACK_SESSION_KEY, JSON.stringify(snapshot));
-    } catch {}
+    try { sessionStorage.setItem(BACKUP_ROLLBACK_SESSION_KEY, JSON.stringify(snapshot)); } catch {}
   }
   return snapshot;
 }
@@ -985,13 +998,8 @@ function capturePreRestoreSnapshot(now = new Date()) {
 function readPreRestoreSnapshot() {
   if (typeof sessionStorage !== "undefined") {
     try {
-      const raw = sessionStorage.getItem(BACKUP_ROLLBACK_SESSION_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed && typeof parsed === "object" && parsed.entries && typeof parsed.entries === "object") {
-          return parsed;
-        }
-      }
+      const parsed = JSON.parse(sessionStorage.getItem(BACKUP_ROLLBACK_SESSION_KEY) || "null");
+      if (parsed && typeof parsed === "object" && parsed.entries && typeof parsed.entries === "object") return parsed;
     } catch {}
   }
   return lastRestoreRollbackSnapshot;
@@ -1002,17 +1010,12 @@ function restorePreRestoreSnapshot() {
   if (!snapshot || !snapshot.entries || typeof localStorage === "undefined") return false;
   for (const key of BACKUP_SNAPSHOT_KEYS) {
     const prevVal = Object.hasOwn(snapshot.entries, key) ? snapshot.entries[key] : null;
-    if (prevVal === null || prevVal === undefined) {
-      safeRemoveStorageItem(key);
-    } else {
-      safeSetStorageItem(key, String(prevVal));
-    }
+    if (prevVal === null || prevVal === undefined) safeRemoveStorageItem(key);
+    else safeSetStorageItem(key, String(prevVal));
   }
   lastRestoreRollbackSnapshot = null;
   if (typeof sessionStorage !== "undefined") {
-    try {
-      sessionStorage.removeItem(BACKUP_ROLLBACK_SESSION_KEY);
-    } catch {}
+    try { sessionStorage.removeItem(BACKUP_ROLLBACK_SESSION_KEY); } catch {}
   }
   rehydrateAppStateAfterImport();
   notifyBackupDataChanged();
@@ -1047,86 +1050,32 @@ const LOCATION_CALC_GROUP_KEYS = new Set([
   CALC_SETTINGS_KEY
 ]);
 
-function toCleanLocationObject(rec) {
-  if (!rec) return null;
-  return {
-    lat: rec.lat,
-    lng: rec.lng,
-    cityAr: rec.cityAr,
-    countryAr: rec.countryAr,
-    tz: rec.tz,
-    source: rec.source
-  };
-}
-
 function mergeLocationAndCalcSettingsGroup(incoming) {
-  const incomingUnified = Object.hasOwn(incoming, LOCATION_SETTINGS_KEY) && isPlainRecord(incoming[LOCATION_SETTINGS_KEY])
-    ? incoming[LOCATION_SETTINGS_KEY]
-    : null;
-  const incomingLegacyLoc = Object.hasOwn(incoming, LOCATION_STORAGE_KEY) && isPlainRecord(incoming[LOCATION_STORAGE_KEY])
-    ? incoming[LOCATION_STORAGE_KEY]
-    : null;
-  const incomingLegacyCalc = Object.hasOwn(incoming, CALC_SETTINGS_KEY) && isPlainRecord(incoming[CALC_SETTINGS_KEY])
-    ? incoming[CALC_SETTINGS_KEY]
-    : null;
-
+  const pickIncoming = key => (Object.hasOwn(incoming, key) && isPlainRecord(incoming[key]) ? incoming[key] : null);
+  const incomingUnified = pickIncoming(LOCATION_SETTINGS_KEY);
+  const incomingLegacyLoc = pickIncoming(LOCATION_STORAGE_KEY);
+  const incomingLegacyCalc = pickIncoming(CALC_SETTINGS_KEY);
   const existingUnified = readLocalStorageJson(LOCATION_SETTINGS_KEY, null, { plainObject: true });
   const existingLegacyLoc = readLocalStorageJson(LOCATION_STORAGE_KEY, null, { plainObject: true });
   const existingLegacyCalc = readLocalStorageJson(CALC_SETTINGS_KEY, null, { plainObject: true });
 
-  const resolvedLoc =
-    toCleanLocationObject(incomingUnified ? parseSavedLocationRecord(incomingUnified, incomingUnified.source) : null) ||
-    toCleanLocationObject(incomingLegacyLoc ? parseSavedLocationRecord(incomingLegacyLoc, incomingLegacyLoc.source) : null) ||
-    toCleanLocationObject(existingUnified ? parseSavedLocationRecord(existingUnified, existingUnified.source) : null) ||
-    toCleanLocationObject(existingLegacyLoc ? parseSavedLocationRecord(existingLegacyLoc, existingLegacyLoc.source) : null);
+  const resolvedLoc = [incomingUnified, incomingLegacyLoc, existingUnified, existingLegacyLoc]
+    .reduce((acc, rec) => acc || (rec ? toCleanLocationObject(parseSavedLocationRecord(rec, rec.source)) : null), null);
+  const resolvedOnlineGeo = typeof incomingUnified?.onlineGeocodingEnabled === "boolean"
+    ? incomingUnified.onlineGeocodingEnabled
+    : existingUnified?.onlineGeocodingEnabled;
+  const calcSrc = [
+    incomingUnified && typeof incomingUnified.method === "string" ? incomingUnified : null,
+    incomingLegacyCalc,
+    existingUnified && typeof existingUnified.method === "string" ? existingUnified : null,
+    existingLegacyCalc
+  ].find(Boolean);
+  const resolvedCalc = calcSrc ? normalizeCalcSettings(calcSrc) : null;
+  const nextUnified = buildUnifiedLocationSettingsRecord(resolvedLoc, resolvedOnlineGeo, resolvedCalc);
 
-  let resolvedOnlineGeo;
-  if (typeof incomingUnified?.onlineGeocodingEnabled === "boolean") {
-    resolvedOnlineGeo = incomingUnified.onlineGeocodingEnabled;
-  } else if (typeof existingUnified?.onlineGeocodingEnabled === "boolean") {
-    resolvedOnlineGeo = existingUnified.onlineGeocodingEnabled;
-  }
-
-  let resolvedCalc = null;
-  if (incomingUnified && typeof incomingUnified.method === "string") {
-    resolvedCalc = normalizeCalcSettings(incomingUnified);
-  } else if (incomingLegacyCalc) {
-    resolvedCalc = normalizeCalcSettings(incomingLegacyCalc);
-  } else if (existingUnified && typeof existingUnified.method === "string") {
-    resolvedCalc = normalizeCalcSettings(existingUnified);
-  } else if (existingLegacyCalc) {
-    resolvedCalc = normalizeCalcSettings(existingLegacyCalc);
-  }
-
-  const nextUnified = { version: 1 };
-  if (resolvedLoc) {
-    nextUnified.lat = resolvedLoc.lat;
-    nextUnified.lng = resolvedLoc.lng;
-    nextUnified.cityAr = resolvedLoc.cityAr;
-    nextUnified.countryAr = resolvedLoc.countryAr;
-    nextUnified.tz = resolvedLoc.tz;
-    nextUnified.source = resolvedLoc.source;
-  }
-  if (typeof resolvedOnlineGeo === "boolean") {
-    nextUnified.onlineGeocodingEnabled = resolvedOnlineGeo;
-  }
-  if (resolvedCalc) {
-    nextUnified.method = resolvedCalc.method;
-    nextUnified.customAngles = resolvedCalc.customAngles;
-    nextUnified.highLatitudeRule = resolvedCalc.highLatitudeRule;
-    nextUnified.madhab = resolvedCalc.madhab;
-    nextUnified.adjustments = resolvedCalc.adjustments;
-  }
-
-  if (Object.keys(nextUnified).length > 1) {
-    writeLocalStorageJson(LOCATION_SETTINGS_KEY, nextUnified);
-  }
-  if (resolvedLoc) {
-    writeLocalStorageJson(LOCATION_STORAGE_KEY, resolvedLoc);
-  }
-  if (resolvedCalc) {
-    writeLocalStorageJson(CALC_SETTINGS_KEY, resolvedCalc);
-  }
+  if (nextUnified) writeLocalStorageJson(LOCATION_SETTINGS_KEY, nextUnified);
+  if (resolvedLoc) writeLocalStorageJson(LOCATION_STORAGE_KEY, resolvedLoc);
+  if (resolvedCalc) writeLocalStorageJson(CALC_SETTINGS_KEY, resolvedCalc);
 }
 
 function applyBackupRestore(validated, mode = "merge", now = new Date()) {
@@ -1139,79 +1088,67 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
   capturePreRestoreSnapshot(now);
 
   const qadaExcluded = Boolean(validated.qadaExcluded);
-
   if (restoreMode === "replace") {
     const keysToClear = validated.isStandaloneQada ? [QADA_LEDGER_KEY] : BACKUP_SNAPSHOT_KEYS;
     for (const key of keysToClear) {
       if (qadaExcluded && key === QADA_LEDGER_KEY) continue;
       safeRemoveStorageItem(key);
     }
-    let hasLocationOrCalcGroup = false;
-    for (const key of Object.keys(incoming)) {
-      if (LOCATION_CALC_GROUP_KEYS.has(key)) {
-        hasLocationOrCalcGroup = true;
-        continue;
-      }
+  }
+
+  let hasLocationOrCalcGroup = false;
+  for (const key of Object.keys(incoming)) {
+    if (LOCATION_CALC_GROUP_KEYS.has(key)) {
+      hasLocationOrCalcGroup = true;
+      continue;
+    }
+    if (restoreMode === "replace") {
       writeBackupEntry(key, incoming[key]);
+      continue;
     }
-    if (hasLocationOrCalcGroup) {
-      try {
-        mergeLocationAndCalcSettingsGroup(incoming);
-      } catch {}
-    }
-  } else {
-    let hasLocationOrCalcGroup = false;
-    for (const key of Object.keys(incoming)) {
-      if (LOCATION_CALC_GROUP_KEYS.has(key)) {
-        hasLocationOrCalcGroup = true;
-        continue;
+    try {
+      const handler = Object.hasOwn(BACKUP_MERGE_HANDLERS, key) ? BACKUP_MERGE_HANDLERS[key] : null;
+      if (handler) {
+        const existing = readLocalStorageJson(key, handler.fallback);
+        writeLocalStorageJson(key, handler.merge(existing, incoming[key], now));
+      } else {
+        writeBackupEntry(key, incoming[key]);
       }
-      const val = incoming[key];
-      try {
-        const handler = Object.hasOwn(BACKUP_MERGE_HANDLERS, key) ? BACKUP_MERGE_HANDLERS[key] : null;
-        if (handler) {
-          const existing = readLocalStorageJson(key, handler.fallback);
-          writeLocalStorageJson(key, handler.merge(existing, val, now));
-        } else {
-          writeBackupEntry(key, val);
-        }
-      } catch {}
-    }
-    if (hasLocationOrCalcGroup) {
-      try {
-        mergeLocationAndCalcSettingsGroup(incoming);
-      } catch {}
-    }
+    } catch {}
+  }
+  if (hasLocationOrCalcGroup) {
+    try { mergeLocationAndCalcSettingsGroup(incoming); } catch {}
   }
 
   notifyBackupDataChanged();
-  return {
-    mode: restoreMode,
-    restoredKeys: Object.keys(incoming).length
-  };
+  return { mode: restoreMode, restoredKeys: Object.keys(incoming).length };
 }
+
+const REHYDRATE_CORE_UI_HOOKS = [
+  "renderWorshipTimes",
+  "syncLocationUI",
+  "syncAlertPrefsUI",
+  "syncSettingsQadaControls",
+  "syncSettingsTasbihControls",
+  "renderTasbihUI"
+];
 
 function rehydrateAppStateAfterImport() {
   runSafe(() => coreHooks.applyTheme(safeGetStorageItem(THEME_KEY) || "light", false));
   runSafe(() => coreHooks.applyContrast(safeGetStorageItem(CONTRAST_KEY), false));
-  runSafe(() => {
-    WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
-      const val = safeGetStorageItem(storageKey) === "1";
-      state[stateKey] = val;
-      const el = $(selector);
-      if (el) el.checked = val;
-    });
-  });
+  runSafe(() => WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
+    const val = safeGetStorageItem(storageKey) === "1";
+    state[stateKey] = val;
+    const el = $(selector);
+    if (el) el.checked = val;
+  }));
   runSafe(hydrateSavedLocationState);
   state.calcSettings = coreHooks.readCalcSettings();
   state.alertPrefs = loadAlertPrefs();
   state.timerFilters = loadTimerFilters();
   state.recentSearches = normalizeRecentSearchesList(readLocalStorageJson(RECENT_SEARCHES_KEY, []));
-  if (typeof lazyHooks.loadQadaLedger === "function") {
-    lazyHooks.loadQadaLedger();
-  } else {
-    state.qadaLedger = normalizeQadaLedger(readLocalStorageJson(QADA_LEDGER_KEY, null));
-  }
+  if (typeof lazyHooks.loadQadaLedger === "function") lazyHooks.loadQadaLedger();
+  else state.qadaLedger = normalizeQadaLedger(readLocalStorageJson(QADA_LEDGER_KEY, null));
   coreHooks.loadReaderPrefs();
   runSafe(() => coreHooks.invalidateWorshipCache?.());
   runSafe(() => coreHooks.dayMatchCache?.clear?.());
@@ -1223,37 +1160,20 @@ function rehydrateAppStateAfterImport() {
   loadTasbihState();
   runSafe(() => coreHooks.scheduleNextSunsetRollover?.());
 
-  runSafe(() => coreHooks.renderWorshipTimes());
+  REHYDRATE_CORE_UI_HOOKS.forEach(fn => runSafe(() => coreHooks[fn]?.()));
   runSafe(() => coreHooks.triggerBackgroundAlertSync?.({ force: true }));
-  runSafe(() => coreHooks.syncLocationUI());
-  runSafe(() => coreHooks.syncAlertPrefsUI());
-  runSafe(() => coreHooks.syncSettingsQadaControls?.());
-  runSafe(() => coreHooks.syncSettingsTasbihControls?.());
-  runSafe(() => coreHooks.renderTasbihUI());
-  if (state.activeModal?.isMonthlyTimetable) {
-    runSafe(() => lazyHooks.renderMonthlyTimetableBody?.());
-  }
+  if (state.activeModal?.isMonthlyTimetable) runSafe(() => lazyHooks.renderMonthlyTimetableBody?.());
+
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
-  const isTrackerActive = state.activeTab === "tracker" || activePage === "tracker";
-  const isLibraryActive = state.activeTab === "library" || activePage === "library";
-  const isCalendarActive = state.activeTab === "calendar" || activePage === "calendar";
-  if (isTrackerActive) {
-    runSafe(() => coreHooks.renderTrackerTab());
-  } else {
-    state.dirtyTabs.tracker = true;
-  }
-  if (isLibraryActive) {
-    runSafe(() => coreHooks.renderLibraryTab());
-  } else {
-    state.dirtyTabs.library = true;
-  }
-  if (!isCalendarActive) {
-    state.dirtyTabs.calendar = true;
+  for (const [tab, renderHook] of [["tracker", "renderTrackerTab"], ["library", "renderLibraryTab"], ["calendar", null]]) {
+    if (state.activeTab === tab || activePage === tab) {
+      if (renderHook) runSafe(() => coreHooks[renderHook]());
+    } else {
+      state.dirtyTabs[tab] = true;
+    }
   }
   const isOnlineBrowser = Boolean(
-    typeof process === "undefined" &&
-    typeof window !== "undefined" &&
-    window.location &&
+    typeof process === "undefined" && typeof window !== "undefined" && window.location &&
     /^https?:$/.test(window.location.protocol || "") &&
     (typeof navigator === "undefined" || navigator.onLine !== false)
   );
@@ -1267,9 +1187,10 @@ function canShareBackupText() {
 }
 
 async function downloadBackupBlob(envelope, now = new Date(), options = {}) {
+  const modeDesc = getBackupModeDesc(Boolean(options?.standaloneQada));
   const rawName = typeof options?.filename === "string" && options.filename.trim()
     ? options.filename.trim()
-    : (options?.standaloneQada ? getQadaBackupFilename(now) : getBackupFilename(now));
+    : formatBackupFilename(modeDesc.filePrefix, now);
   const filename = rawName.endsWith(".amli") ? rawName : `${rawName}.amli`;
   const encoded = await encodePortableBackupCode(envelope);
   const blob = new Blob([encoded.code], { type: BACKUP_FILE_MIME });
@@ -1281,24 +1202,19 @@ async function downloadBackupBlob(envelope, now = new Date(), options = {}) {
   return { method: "download", filename, mimeType: BACKUP_FILE_MIME, code: encoded.code, encrypted: encoded.encrypted, compressed: encoded.compressed };
 }
 
-async function downloadQadaBackupBlob(now = new Date()) {
-  const envelope = buildStandaloneQadaEnvelope(now);
-  return downloadBackupBlob(envelope, now, { standaloneQada: true });
+async function downloadBackupForMode(mode, now = new Date()) {
+  const desc = BACKUP_MODE_DESCRIPTORS[mode];
+  return downloadBackupBlob(buildBackupEnvelopeForMode(mode, now), now, { standaloneQada: desc.standaloneQada });
 }
 
 async function shareBackupText(envelope, options = {}) {
   const encoded = await encodePortableBackupCode(envelope);
   const isStandaloneQada = Boolean(options?.standaloneQada) || isStandaloneQadaPayload(envelope);
-  const shareText = isStandaloneQada ? formatQadaBackupShareText(encoded.code) : formatBackupShareText(encoded.code);
-  const shareTitle = isStandaloneQada
-    ? "نسخة سجل القضاء وخطة السداد — عملي (مفاتيح الجنان)"
-    : "نسخة احتياطية — عملي (مفاتيح الجنان)";
+  const desc = getBackupModeDesc(isStandaloneQada);
+  const shareText = `${desc.shareHeader}\n\n${encoded.code}`;
   if (canShareBackupText()) {
     try {
-      await navigator.share({
-        title: shareTitle,
-        text: shareText
-      });
+      await navigator.share({ title: desc.shareTitle, text: shareText });
       return { method: "share", code: encoded.code, shareText, encrypted: encoded.encrypted, compressed: encoded.compressed };
     } catch (err) {
       if (err && err.name === "AbortError") {
@@ -1306,21 +1222,18 @@ async function shareBackupText(envelope, options = {}) {
       }
     }
   }
-  const copied = await copyTextFallback(shareText);
-  if (copied) {
+  if (await copyTextFallback(shareText)) {
     return { method: "copy", code: encoded.code, shareText, encrypted: encoded.encrypted, compressed: encoded.compressed };
   }
-  throw new Error(
-    isStandaloneQada
-      ? "تعذرت مشاركة أو نسخ نص سجل القضاء وخطة السداد."
-      : "تعذرت مشاركة أو نسخ نص النسخة الاحتياطية."
-  );
+  throw new Error(desc.shareFailError);
 }
 
-async function shareQadaBackupText(now = new Date()) {
-  const envelope = buildStandaloneQadaEnvelope(now);
-  return shareBackupText(envelope, { standaloneQada: true });
+async function shareBackupForMode(mode, now = new Date()) {
+  const desc = BACKUP_MODE_DESCRIPTORS[mode];
+  return shareBackupText(buildBackupEnvelopeForMode(mode, now), { standaloneQada: desc.standaloneQada });
 }
+
+async function shareQadaBackupText(now = new Date()) { return shareBackupForMode("qada", now); }
 
 function supportsFileHandleSync() {
   return typeof window !== "undefined" && typeof window.showSaveFilePicker === "function";
@@ -1528,23 +1441,6 @@ function openBackupModal(triggerEl = null, options = {}) {
     ? Object.keys(currentEnv.data.mafatih_worship_history).length
     : 0;
 
-  const exportActions = [
-    {
-      downloadId: "backupDownloadBtn",
-      shareId: "backupShareBtn",
-      noun: "النسخة الاحتياطية",
-      runDownload: () => downloadBackupBlob(buildBackupEnvelope(new Date())),
-      runShare: () => shareBackupText(buildBackupEnvelope(new Date()))
-    },
-    {
-      downloadId: "backupDownloadQadaBtn",
-      shareId: "backupShareQadaBtn",
-      noun: "سجل القضاء وخطة السداد",
-      runDownload: () => downloadQadaBackupBlob(new Date()),
-      runShare: () => shareQadaBackupText(new Date())
-    }
-  ];
-
   const restoreModesHtml = [
     ["merge", true, "دمج مع البيانات الحالية", "يحتفظ بسجلاتك ومجموعاتك الحالية ويضيف إليها بيانات النسخة الاحتياطية."],
     ["replace", false, "استبدال كامل", "يمسح البيانات الحالية ويستبدلها بالكامل بمحتوى النسخة الاحتياطية."]
@@ -1682,17 +1578,17 @@ function openBackupModal(triggerEl = null, options = {}) {
     };
   };
 
-  exportActions.forEach(s => {
-    bindExportAction(`#${s.downloadId}`, async () => {
-      await s.runDownload();
-      toast(`تم تصدير ملف ${s.noun}`);
-    }, `تعذر تصدير ملف ${s.noun}.`);
-    bindExportAction(`#${s.shareId}`, async () => {
-      const res = await s.runShare();
-      if (res.method === "share") toast(`تمت مشاركة نص ${s.noun}`);
-      else if (res.method === "copy") toast(`تم نسخ نص ${s.noun} إلى الحافظة`);
-    }, `تعذرت مشاركة ${s.noun}.`);
-  });
+  for (const [mode, desc] of Object.entries(BACKUP_MODE_DESCRIPTORS)) {
+    bindExportAction(`#${desc.downloadId}`, async () => {
+      await downloadBackupForMode(mode, new Date());
+      toast(`تم تصدير ملف ${desc.noun}`);
+    }, `تعذر تصدير ملف ${desc.noun}.`);
+    bindExportAction(`#${desc.shareId}`, async () => {
+      const res = await shareBackupForMode(mode, new Date());
+      if (res.method === "share") toast(`تمت مشاركة نص ${desc.noun}`);
+      else if (res.method === "copy") toast(`تم نسخ نص ${desc.noun} إلى الحافظة`);
+    }, `تعذرت مشاركة ${desc.noun}.`);
+  }
 
   const linkedStatusWrap = $("#backupLinkedFileStatus");
   const linkBtn = $("#backupLinkFileBtn");
@@ -1757,11 +1653,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       showImportErr("");
     };
   }
-  if (pwdInputImport) {
-    pwdInputImport.oninput = () => {
-      showImportErr("");
-    };
-  }
+  if (pwdInputImport) pwdInputImport.oninput = () => showImportErr("");
 
   if (fileInput) {
     fileInput.onchange = async e => {
