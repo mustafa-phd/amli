@@ -1,0 +1,1019 @@
+// Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
+// Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
+import WorshipSchedule from "../worship-schedule.js";
+import * as SharedShell from "../shared-shell.js";
+import * as StateMod from "../state.js";
+import {
+  $,
+  $$,
+  coreHooks,
+  lazyHooks,
+  TIMER_FILTER_DEFS,
+  autoEnableAlertsForOptionalOptions,
+  saveTimerFilters,
+  state,
+  hasResolvedLocation,
+  ic,
+  normalizeUiDigits
+} from "../state.js";
+import {
+  toast,
+  fmtTime,
+  fmtTimeWithSeconds,
+  getHijriDateKey,
+  getIslamicDayKey,
+  showModal,
+  resetSharedModalState,
+  closeDlgSourcePopover,
+  shouldIncludeWuduForStation,
+  getAccordionItems,
+  loadDeedModalModule,
+  ensureOverlaysCss,
+  ensureVerifyBadgeCss,
+  ensureDeedSharedCss,
+  openLocationModal,
+  autoDetectLocationByIpIfUnset,
+  syncLocationUI,
+  getItemProgress,
+  normArSearch,
+  debounce,
+  getActiveTimeZone
+} from "../core-app.js";
+import { worshipCache, getStationTotalSteps } from "../worship-engine.js";
+
+const FALLBACK_AUTO_SYNC_ALERT_SET = new Set(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
+const DEED_SEARCH_DEBOUNCE_MS = 80;
+const SHELF_FILTER_KEY = "__anytime_shelf__";
+const SHELF_TOOLBAR_MIN_DEEDS = 6;
+
+export function buildEmptyStateNode(options = {}) {
+  if (typeof SharedShell.buildEmptyStateNode === "function") {
+    return SharedShell.buildEmptyStateNode(options);
+  }
+  const {
+    tag = "div",
+    className = "",
+    message = "",
+    messageTag = "span",
+    actionLabel = "",
+    actionClassName = "btn tonal sl btn-sm w-drawer-reset-btn",
+    onAction = null
+  } = options || {};
+  const wrap = document.createElement(tag);
+  if (className) wrap.className = className;
+  const msgEl = document.createElement(messageTag);
+  msgEl.textContent = message;
+  wrap.appendChild(msgEl);
+  if (actionLabel && typeof onAction === "function") {
+    const actionBtn = document.createElement("button");
+    actionBtn.type = "button";
+    if (actionClassName) actionBtn.className = actionClassName;
+    actionBtn.textContent = actionLabel;
+    actionBtn.onclick = onAction;
+    wrap.appendChild(actionBtn);
+  }
+  return wrap;
+}
+
+export function rescheduleAlertsIfChanged(changedAlert, getCoreStations) {
+  if (!changedAlert) return;
+  const now = new Date();
+  const coreStations = typeof getCoreStations === "function" ? getCoreStations() : [];
+  if (coreStations.length && typeof coreHooks.scheduleNextStationAlert === "function") {
+    coreHooks.scheduleNextStationAlert(now, coreStations);
+  }
+  if (typeof coreHooks.triggerBackgroundAlertSync === "function") {
+    coreHooks.triggerBackgroundAlertSync({ now, force: true });
+  }
+}
+
+export function syncAnytimeShelfToolbar(shelf, anytimeDeeds, ctx = {}) {
+  if (!shelf || !shelf._refs || shelf._refs.panel.hidden) return;
+  const refs = shelf._refs;
+  const { worshipRenderState, getDrawerFilterState, syncAnytimeShelf } = ctx;
+  const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
+  const latestDeeds = Array.isArray(worshipRenderState.lastAnytimeDeeds) && worshipRenderState.lastAnytimeDeeds.length
+    ? worshipRenderState.lastAnytimeDeeds
+    : anytimeDeeds;
+  const stillShow = !shelf.classList.contains("is-loading") && Array.isArray(latestDeeds) && latestDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
+  refs.toolbar = syncDeedFilterToolbar(refs.panel, refs.grid, stillShow, shelfFilter, {
+    toolbar: refs.toolbar,
+    extraClass: "anytime-shelf-toolbar",
+    placeholder: "ابحث في أعمال اليوم...",
+    ariaLabel: "البحث في أعمال اليوم",
+    resetOnHide: true,
+    onChange: () => syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || latestDeeds, { isLoadingShell: false })
+  });
+}
+
+export function buildShelfEmptyNode(shelf, anytimeDeeds, { isLoadingShell = false, shelfQuery = "", shelfRemainingOnly = false, shelfFilter } = {}, ctx = {}) {
+  const refs = shelf._refs;
+  const { transitionContainerSafely, syncAnytimeShelf } = ctx;
+  return buildEmptyStateNode({
+    tag: "div",
+    className: "shelf-empty",
+    message: shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال اليوم.",
+    actionLabel: (shelfQuery || shelfRemainingOnly) ? "إظهار الكل" : "",
+    actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
+    onAction: (shelfQuery || shelfRemainingOnly) ? (e => {
+      if (e) e.stopPropagation();
+      transitionContainerSafely(
+        refs.grid,
+        () => {
+          shelfFilter.query = "";
+          shelfFilter.remainingOnly = false;
+          syncAnytimeShelf(shelf, anytimeDeeds, { isLoadingShell });
+        },
+        {
+          fallbackTargets: [
+            () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-search-input", refs.panel) || $(".w-drawer-search-input", refs.panel)),
+            () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-filter-chip", refs.panel) || $(".w-drawer-filter-chip", refs.panel)),
+            refs.toggleBtn
+          ],
+          statusMessage: "تم إظهار جميع أعمال اليوم"
+        }
+      );
+    }) : null
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Group 1: Drawer list, icon templates, search haystacks, and shared toolbar
+// ---------------------------------------------------------------------------
+const deedDrawerMetaCache = new WeakMap();
+const drawerSearchHayCache = new WeakMap();
+const shelfSearchHayCache = new WeakMap();
+
+let drawerDoneIconTpl = null;
+let drawerChevIconTpl = null;
+
+function parseIconTemplate(html) {
+  const tpl = document.createElement("template");
+  tpl.innerHTML = html.trim();
+  return tpl.content.firstElementChild;
+}
+
+export function cloneDrawerDoneIcon() {
+  if (!drawerDoneIconTpl) {
+    drawerDoneIconTpl = parseIconTemplate(ic("check_circle-fill", "s16 w-drawer-item-done-ic"));
+  }
+  return drawerDoneIconTpl.cloneNode(true);
+}
+
+export function cloneDrawerChevIcon() {
+  if (!drawerChevIconTpl) {
+    drawerChevIconTpl = parseIconTemplate(ic("chevron_left", "s18 w-drawer-item-chev"));
+  }
+  return drawerChevIconTpl.cloneNode(true);
+}
+
+export function formatDeedDrawerMeta(deed) {
+  if (!deed || typeof deed !== "object") return "";
+  const tz = getActiveTimeZone();
+  const timeMs = deed.time instanceof Date ? deed.time.getTime() : (deed.time ?? null);
+  const endMs = deed.endTime instanceof Date ? deed.endTime.getTime() : (deed.endTime ?? null);
+  const cached = deedDrawerMetaCache.get(deed);
+  if (cached && cached.tz === tz && cached.timeMs === timeMs && cached.endMs === endMs) {
+    return cached.meta;
+  }
+  const parts = [];
+  if (deed.kind) parts.push(deed.kind);
+  const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
+  if (label) parts.push(normalizeUiDigits(label));
+  else if (deed.isWeekly) parts.push("عمل أسبوعي");
+  // أعمال ساعات النهار: يظهر وقت كل ساعة بجانب عملها
+  const anchor = deed.scheduleAnchor || (deed.rawItem && deed.rawItem.schedule_anchor);
+  if (anchor === "day_hour" && deed.time && deed.endTime) parts.push(`${fmtTime(deed.time)} – ${fmtTime(deed.endTime)}`);
+  const meta = parts.join(" • ");
+  deedDrawerMetaCache.set(deed, { tz, timeMs, endMs, meta });
+  return meta;
+}
+
+export function getDrawerDeedSearchHay(deed) {
+  if (!deed || typeof deed !== "object") return "";
+  const name = deed.name || "";
+  const meta = formatDeedDrawerMeta(deed);
+  const cached = drawerSearchHayCache.get(deed);
+  if (cached && cached.name === name && cached.meta === meta) {
+    return cached.hay;
+  }
+  const hay = normArSearch(`${name} ${meta}`);
+  drawerSearchHayCache.set(deed, { name, meta, hay });
+  return hay;
+}
+
+export function getShelfDeedSearchHay(deed) {
+  if (!deed || typeof deed !== "object") return "";
+  const name = deed.name || "";
+  const kind = deed.kind || "";
+  const cached = shelfSearchHayCache.get(deed);
+  if (cached && cached.name === name && cached.kind === kind) {
+    return cached.hay;
+  }
+  const hay = normArSearch(`${name} ${kind}`);
+  shelfSearchHayCache.set(deed, { name, kind, hay });
+  return hay;
+}
+
+export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
+  toolbar = null,
+  extraClass = "",
+  placeholder = "",
+  ariaLabel = "",
+  resetOnHide = false,
+  onChange = null
+} = {}) {
+  if (!containerEl) return null;
+  let bar = toolbar || containerEl.querySelector(".w-drawer-toolbar");
+  if (!show) {
+    if (bar) {
+      bar._debouncedNotify?.cancel?.();
+      bar.remove();
+    }
+    if (resetOnHide && filterState) {
+      filterState.query = "";
+      filterState.remainingOnly = false;
+    }
+    return null;
+  }
+  if (!bar) {
+    bar = document.createElement("div");
+    bar.className = extraClass ? `w-drawer-toolbar ${extraClass}` : "w-drawer-toolbar";
+    bar.innerHTML = `
+      <div class="sbar w-drawer-search">
+        ${ic("search", "s16")}
+        <input type="search" class="w-drawer-search-input" placeholder="${placeholder}" aria-label="${ariaLabel}">
+        <button type="button" class="icon-btn sl w-drawer-clear-btn" aria-label="مسح البحث" title="مسح" hidden>${ic("close", "s16")}</button>
+      </div>
+      <button type="button" class="chip sl w-drawer-filter-chip" aria-pressed="false">المتبقي فقط</button>
+    `;
+    containerEl.insertBefore(bar, beforeEl);
+  }
+  const searchInput = bar.querySelector(".w-drawer-search-input");
+  const clearBtn = bar.querySelector(".w-drawer-clear-btn");
+  const remChip = bar.querySelector(".w-drawer-filter-chip");
+  bar._onChange = onChange;
+  if (!bar._debouncedNotify) {
+    bar._debouncedNotify = debounce(() => {
+      if (typeof bar._onChange === "function") bar._onChange();
+    }, DEED_SEARCH_DEBOUNCE_MS);
+  }
+  const notifyImmediate = () => {
+    bar._debouncedNotify?.cancel?.();
+    if (typeof bar._onChange === "function") bar._onChange();
+  };
+  if (searchInput && searchInput.value !== filterState.query) {
+    searchInput.value = filterState.query;
+  }
+  if (clearBtn) clearBtn.hidden = !filterState.query;
+  if (remChip) {
+    remChip.hidden = false;
+    const isRem = Boolean(filterState.remainingOnly);
+    remChip.setAttribute("aria-pressed", String(isRem));
+    remChip.classList.toggle("active", isRem);
+  }
+  if (searchInput) {
+    searchInput.oninput = e => {
+      filterState.query = e.target.value || "";
+      if (clearBtn) clearBtn.hidden = !filterState.query;
+      bar._debouncedNotify();
+    };
+  }
+  if (clearBtn) {
+    clearBtn.onclick = e => {
+      if (e) e.stopPropagation();
+      filterState.query = "";
+      if (searchInput) {
+        searchInput.value = "";
+        searchInput.focus();
+      }
+      clearBtn.hidden = true;
+      notifyImmediate();
+    };
+  }
+  if (remChip) {
+    remChip.onclick = e => {
+      if (e) e.stopPropagation();
+      filterState.remainingOnly = !filterState.remainingOnly;
+      notifyImmediate();
+    };
+  }
+  return bar;
+}
+
+export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
+  dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(),
+  stationId = ""
+} = {}, ctx = {}) {
+  if (!listEl) return;
+  const {
+    getDrawerDeedId,
+    getDrawerFilterState,
+    transitionContainerSafely,
+    reconcileChildOrder,
+    openTimesDeed
+  } = ctx;
+  const srcDeeds = Array.isArray(attachedDeeds) ? attachedDeeds : [];
+  const minuteBucket = Math.floor(Date.now() / 60000);
+  let allDeeds;
+  if (
+    listEl._sortedCache &&
+    listEl._sortedCache.src === srcDeeds &&
+    listEl._sortedCache.minuteBucket === minuteBucket
+  ) {
+    allDeeds = listEl._sortedCache.sorted;
+  } else {
+    allDeeds = WorshipSchedule.sortDrawerDeeds(new Date(), srcDeeds);
+    listEl._sortedCache = { src: srcDeeds, minuteBucket, sorted: allDeeds };
+  }
+  const filterState = getDrawerFilterState(stationId);
+  const showToolbar = allDeeds.length >= 6 && panelEl;
+
+  if (panelEl) {
+    syncDeedFilterToolbar(panelEl, listEl, showToolbar, filterState, {
+      placeholder: "ابحث في أعمال هذا الوقت...",
+      ariaLabel: "البحث في أعمال مفاتيح",
+      resetOnHide: false,
+      onChange: () => populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx)
+    });
+  }
+
+  const normQuery = showToolbar && filterState.query ? normArSearch(filterState.query) : "";
+  const remainingOnly = showToolbar && Boolean(filterState.remainingOnly);
+
+  const visibleDeeds = allDeeds.filter(deed => {
+    const deedId = getDrawerDeedId(deed);
+    const done = deedId ? getItemProgress(dateKey, deedId).done : false;
+    if (remainingOnly && done) return false;
+    if (normQuery && !getDrawerDeedSearchHay(deed).includes(normQuery)) return false;
+    return true;
+  });
+
+  if (visibleDeeds.length === 0) {
+    const emptyMode = normQuery ? "search" : (remainingOnly ? "rem" : "empty");
+    const emptySig = `${dateKey}|${stationId}|empty|${emptyMode}`;
+    if (listEl._renderSig === emptySig) return;
+    const emptyLi = buildEmptyStateNode({
+      tag: "li",
+      className: "w-drawer-empty",
+      message: normQuery
+        ? "لا توجد أعمال مطابقة للبحث."
+        : "أتممت جميع أعمال هذا الوقت.",
+      actionLabel: (normQuery || remainingOnly) ? "إظهار الكل" : "",
+      actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
+      onAction: (normQuery || remainingOnly) ? (e => {
+        if (e) e.stopPropagation();
+        transitionContainerSafely(
+          listEl,
+          () => {
+            filterState.query = "";
+            filterState.remainingOnly = false;
+            populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx);
+          },
+          {
+            fallbackTargets: [
+              () => panelEl && $(".w-drawer-search-input", panelEl),
+              () => panelEl && $(".w-drawer-filter-chip", panelEl),
+              triggerBtn
+            ],
+            statusMessage: "تم إظهار جميع أعمال هذا الوقت"
+          }
+        );
+      }) : null
+    });
+    reconcileChildOrder(listEl, [emptyLi]);
+    listEl._renderSig = emptySig;
+    return;
+  }
+
+  // بطاقات الصلوات (الواجبة والمستحبة): الأعمال في أقسام قبل الصلاة / أثناء الصلاة / بعد الصلاة / أعمال هذا الوقت
+  const isPhaseStation = WorshipSchedule.isPrayerPhaseStation(stationId);
+  let usePhases = isPhaseStation;
+  if (isPhaseStation) {
+    const phases = new Set(visibleDeeds.map(d => WorshipSchedule.getDeedPrayerPhase(d)));
+    if (phases.size === 1 && phases.has("general")) {
+      usePhases = false;
+    } else {
+      const phaseRank = { before: 0, during: 1, after: 2, general: 3 };
+      visibleDeeds.sort((a, b) => (phaseRank[WorshipSchedule.getDeedPrayerPhase(a)] ?? 3) - (phaseRank[WorshipSchedule.getDeedPrayerPhase(b)] ?? 3));
+    }
+  }
+
+  const sigParts = new Array(visibleDeeds.length);
+  for (let i = 0; i < visibleDeeds.length; i++) {
+    const dId = getDrawerDeedId(visibleDeeds[i]);
+    const doneFlag = dId && getItemProgress(dateKey, dId).done ? 1 : 0;
+    sigParts[i] = `${dId}:${doneFlag}`;
+  }
+  const matchSig = `${dateKey}|${stationId}|${usePhases ? 1 : 0}|${sigParts.join(",")}`;
+  if (listEl._renderSig === matchSig) return;
+
+  const existingRows = new Map();
+  const existingHeaders = new Map();
+  for (let i = 0; i < listEl.children.length; i++) {
+    const child = listEl.children[i];
+    if (child.classList.contains("w-drawer-item-row") && child._refs && child._refs.itemId) {
+      existingRows.set(child._refs.itemId, child);
+    } else if (child.classList.contains("w-drawer-group-title") && child.dataset.phase) {
+      existingHeaders.set(child.dataset.phase, child);
+    }
+  }
+
+  let lastPhase = null;
+  const desiredChildren = [];
+  for (let i = 0; i < visibleDeeds.length; i++) {
+    const deed = visibleDeeds[i];
+    if (usePhases) {
+      const phase = WorshipSchedule.getDeedPrayerPhase(deed);
+      if (phase !== lastPhase) {
+        lastPhase = phase;
+        let headLi = existingHeaders.get(phase);
+        if (headLi) {
+          existingHeaders.delete(phase);
+        } else {
+          const phaseDef = WorshipSchedule.PRAYER_PHASES.find(p => p.key === phase);
+          headLi = document.createElement("li");
+          headLi.className = "w-drawer-group-title";
+          headLi.dataset.phase = phase;
+          headLi.setAttribute("role", "presentation");
+          headLi.textContent = phaseDef ? phaseDef.label : "";
+        }
+        desiredChildren.push(headLi);
+      }
+    }
+    const deedId = getDrawerDeedId(deed);
+    const done = deedId ? getItemProgress(dateKey, deedId).done : false;
+    const titleStr = deed.name || "";
+    const metaStr = formatDeedDrawerMeta(deed);
+    let row = deedId ? existingRows.get(deedId) : null;
+    if (row) {
+      existingRows.delete(deedId);
+      const r = row._refs;
+      r.deed = deed;
+      r.triggerBtn = triggerBtn;
+      r.btn.classList.toggle("is-done", done);
+      if (done) r.btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
+      else r.btn.removeAttribute("aria-label");
+      if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
+      if (r.metaEl.textContent !== metaStr) r.metaEl.textContent = metaStr;
+      if (done && !r.doneIcon) {
+        r.doneIcon = cloneDrawerDoneIcon();
+        r.btn.insertBefore(r.doneIcon, r.btn.firstChild);
+      } else if (!done && r.doneIcon) {
+        r.doneIcon.remove();
+        r.doneIcon = null;
+      }
+    } else {
+      row = document.createElement("li");
+      row.className = "w-drawer-item-row";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = done ? "w-drawer-item sl is-done" : "w-drawer-item sl";
+      btn.dataset.itemId = deedId;
+      if (done) {
+        btn.setAttribute("aria-label", `${titleStr} — مكتمل`);
+      }
+      const body = document.createElement("span");
+      body.className = "w-drawer-item-body";
+      const titleEl = document.createElement("span");
+      titleEl.className = "w-drawer-item-title";
+      titleEl.textContent = titleStr;
+      const metaEl = document.createElement("span");
+      metaEl.className = "w-drawer-item-meta";
+      metaEl.textContent = metaStr;
+      body.appendChild(titleEl);
+      body.appendChild(metaEl);
+      let doneIcon = null;
+      if (done) {
+        doneIcon = cloneDrawerDoneIcon();
+        btn.appendChild(doneIcon);
+      }
+      btn.appendChild(body);
+      btn.appendChild(cloneDrawerChevIcon());
+      const rowRefs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
+      row._refs = rowRefs;
+      btn.onclick = e => {
+        if (e) e.stopPropagation();
+        const cur = row._refs;
+        if (cur && cur.deed && cur.deed.rawItem) {
+          openTimesDeed(cur.deed.rawItem, { triggerEl: cur.triggerBtn || btn });
+        }
+      };
+      row.appendChild(btn);
+    }
+    desiredChildren.push(row);
+  }
+  reconcileChildOrder(listEl, desiredChildren);
+  listEl._renderSig = matchSig;
+}
+
+// ---------------------------------------------------------------------------
+// Group 2: Timer filter bar, toggle handler, and optional alert disable
+// ---------------------------------------------------------------------------
+export function autoDisableAlertsForOptionalOptions(alertKeys) {
+  if (typeof StateMod.autoDisableAlertsForOptionalOptions === "function") {
+    return StateMod.autoDisableAlertsForOptionalOptions(alertKeys);
+  }
+  const keys = Array.isArray(alertKeys) ? alertKeys : [alertKeys];
+  const normalize = typeof StateMod.normalizeAlertPrefs === "function" ? StateMod.normalizeAlertPrefs : (v => ({ ...(v || {}) }));
+  const save = typeof StateMod.saveAlertPrefs === "function" ? StateMod.saveAlertPrefs : (v => v);
+  const autoSet = StateMod.AUTO_SYNC_ALERT_SET || FALLBACK_AUTO_SYNC_ALERT_SET;
+  const curAlerts = normalize(state.alertPrefs);
+  let changed = false;
+  const next = { ...curAlerts };
+  for (const key of keys) {
+    if (!key || !autoSet.has(key)) continue;
+    if (next[key]) {
+      next[key] = false;
+      changed = true;
+    }
+  }
+  if (!changed) return false;
+  state.alertPrefs = save(next);
+  if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
+  return true;
+}
+
+export function renderTimerFilterBar(ctx = {}) {
+  const {
+    worshipRenderState,
+    getTimerFilterSig,
+    syncWorshipToggleSummary
+  } = ctx;
+  const bar = $("#timerFilterBar");
+  if (!bar) return;
+  const f = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
+  state.timerFilters = f;
+  const filterBarSig = getTimerFilterSig(f);
+  if (bar._chipRefs && worshipRenderState.filterBarSignature === filterBarSig) {
+    syncWorshipToggleSummary();
+    return;
+  }
+
+  if (!bar._chipRefs) {
+    bar.innerHTML = "";
+    const refs = {};
+    TIMER_FILTER_DEFS.forEach(def => {
+      const row = document.createElement("label");
+      row.className = "sw-row";
+
+      const labelSpan = document.createElement("span");
+      labelSpan.className = "sw-label";
+      labelSpan.textContent = def.label;
+
+      const swSpan = document.createElement("span");
+      swSpan.className = "sw";
+
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.id = `timerFilter_${def.key}`;
+      input.setAttribute("aria-label", def.label);
+
+      const thumb = document.createElement("span");
+      thumb.className = "thumb";
+
+      input.onchange = () => {
+        if (WorshipSchedule.isTimerFilterLocked(state.timerFilters, def.key)) {
+          input.checked = true;
+        }
+        handleTimerFilterToggle(def.key, ctx);
+      };
+
+      swSpan.appendChild(input);
+      swSpan.appendChild(thumb);
+      row.appendChild(labelSpan);
+      row.appendChild(swSpan);
+      bar.appendChild(row);
+      refs[def.key] = { row, input, def };
+    });
+    bar._chipRefs = refs;
+  }
+
+  TIMER_FILTER_DEFS.forEach(def => {
+    const entry = bar._chipRefs[def.key];
+    if (!entry) return;
+    const isEnabled = (def.key === "obligatory" || def.key === "fastObligatory") ? true : Boolean(f[def.key]);
+    const isLocked = WorshipSchedule.isTimerFilterLocked(f, def.key);
+    entry.input.checked = isEnabled;
+    entry.input.disabled = false;
+    entry.row.classList.toggle("is-active", isEnabled);
+    entry.row.classList.toggle("is-locked", isLocked);
+    entry.row.classList.toggle("is-disabled", isLocked);
+    if (isLocked) {
+      entry.input.setAttribute("aria-disabled", "true");
+    } else {
+      entry.input.removeAttribute("aria-disabled");
+    }
+  });
+  worshipRenderState.filterBarSignature = filterBarSig;
+  syncWorshipToggleSummary();
+}
+
+export function handleTimerFilterToggle(key, ctx = {}) {
+  const {
+    getCoreStations,
+    updateHeroClock,
+    renderWorshipSections
+  } = ctx;
+  const prev = state.timerFilters;
+  const isLocked = WorshipSchedule.isTimerFilterLocked(prev, key);
+  if (isLocked) {
+    const msg = key === "obligatory"
+      ? "صلوات الفريضة مفعّلة دائماً ولا يمكن تعطيلها"
+      : key === "fastObligatory"
+        ? "الصيام الواجب مفعّل دائماً ولا يمكن تعطيله"
+        : "صلاة الليل مقفلة بالتفعيل أثناء تفعيل النوافل";
+    toast(msg, "info");
+    return;
+  }
+  const next = WorshipSchedule.toggleTimerFilterState(prev, key);
+  state.timerFilters = next;
+  saveTimerFilters(next);
+  const enabledKeys = [];
+  const disabledKeys = [];
+  for (const [filterKey, alertKey] of [["nawafil", "extraStations"], ["nightPrayer", "nightPrayer"]]) {
+    if (!prev[filterKey] && next[filterKey]) enabledKeys.push(alertKey);
+    else if (prev[filterKey] && !next[filterKey]) disabledKeys.push(alertKey);
+  }
+  const enabledAlert = enabledKeys.length > 0 && autoEnableAlertsForOptionalOptions(enabledKeys);
+  const disabledAlert = disabledKeys.length > 0 && autoDisableAlertsForOptionalOptions(disabledKeys);
+  renderTimerFilterBar(ctx);
+  const now = new Date();
+  updateHeroClock(now, getCoreStations());
+  renderWorshipSections(now, state.stations);
+  rescheduleAlertsIfChanged(enabledAlert || disabledAlert || key === "fastObligatory" || key === "fastRecommended", getCoreStations);
+}
+
+// ---------------------------------------------------------------------------
+// Group 3: Deep-link occasion & daily-deeds focus helpers
+// ---------------------------------------------------------------------------
+export function scrollElementIntoViewSafe(el) {
+  if (!el || typeof el.scrollIntoView !== "function") return;
+  try {
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  } catch {
+    try { el.scrollIntoView(); } catch {}
+  }
+}
+
+export function getUntimedShelfState(ctx = {}) {
+  const { worshipRenderState } = ctx;
+  const wrap = $("#dailyUntimedWrap");
+  const shelf = wrap && wrap.querySelector(".anytime-shelf");
+  const ready = Boolean(wrap && !wrap.hidden && shelf && shelf._refs && !shelf._refs.toggleBtn.disabled);
+  const hasOccasionDeeds = Boolean(
+    ready && Array.isArray(worshipRenderState.lastAnytimeDeeds) &&
+    worshipRenderState.lastAnytimeDeeds.some(d => d && d.isOccasion === true)
+  );
+  return { wrap, shelf, ready, hasOccasionDeeds };
+}
+
+export function expandUntimedShelf({ scroll = false } = {}, ctx = {}) {
+  const { worshipRenderState, applyAnytimeShelfOpenState } = ctx;
+  const { wrap, shelf, ready } = getUntimedShelfState(ctx);
+  if (!ready) return false;
+  worshipRenderState.anytimeShelfOpen = true;
+  applyAnytimeShelfOpenState(shelf, true);
+  syncAnytimeShelfToolbar(shelf, worshipRenderState.lastAnytimeDeeds || [], ctx);
+  if (scroll) scrollElementIntoViewSafe(wrap);
+  return true;
+}
+
+export function findOccasionTimedStationWrap(phase) {
+  const container = $("#worshipSections");
+  if (!container) return null;
+  const wraps = Array.from(container.querySelectorAll(".w-card-wrap[data-station-id]"));
+  const candidates = [];
+  for (let i = 0; i < wraps.length; i++) {
+    const wrap = wraps[i];
+    const sid = wrap.dataset.stationId || "";
+    const deeds = wrap._meta && Array.isArray(wrap._meta.attachedDeeds) ? wrap._meta.attachedDeeds : [];
+    if (!deeds.some(d => d && d.isOccasion === true)) continue;
+    if (!wrap._refs || !wrap._refs.drawerToggleBtn || wrap._refs.drawerToggleBtn.disabled) continue;
+    const grid = wrap.closest ? wrap.closest(".two-col-grid[data-section-mode]") : null;
+    const sectionMode = grid?.dataset?.sectionMode || "";
+    candidates.push({ wrap, sid, sectionMode });
+  }
+  if (!candidates.length) return null;
+
+  const scoreCandidate = c => {
+    if (phase === "eve") {
+      if (c.sid === "eve_deeds") return c.sectionMode === "active" ? 0 : 1;
+      if (c.sid === "sahar") return c.sectionMode === "active" ? 2 : 3;
+      if (c.sectionMode === "active") return 4;
+      if (c.sectionMode === "upcoming") return 5;
+      return 6;
+    }
+    // phase === "day" or unspecified
+    const isEveOnly = c.sid === "eve_deeds" || c.sid === "sahar";
+    if (!isEveOnly && c.sectionMode === "active") return 0;
+    if (!isEveOnly && c.sectionMode === "upcoming") return 1;
+    if (!isEveOnly) return 2;
+    if (c.sectionMode === "active") return 3;
+    return 4;
+  };
+
+  candidates.sort((a, b) => scoreCandidate(a) - scoreCandidate(b));
+  return candidates[0];
+}
+
+export function openAndScrollStationDrawer(candidate, ctx = {}) {
+  const { worshipRenderState } = ctx;
+  if (!candidate || !candidate.wrap) return false;
+  const { wrap, sid } = candidate;
+  const refs = wrap._refs;
+  if (!refs || !refs.drawerToggleBtn || refs.drawerToggleBtn.disabled) return false;
+  worshipRenderState.openDrawers.add(sid);
+  wrap.classList.add("drawer-open");
+  refs.drawerToggleBtn.setAttribute("aria-expanded", "true");
+  if (refs.drawerPanel) refs.drawerPanel.hidden = false;
+  if (wrap._meta && refs.drawerPanel && refs.drawerList) {
+    populateDrawerList(refs.drawerPanel, refs.drawerList, wrap._meta.attachedDeeds, refs.drawerToggleBtn, {
+      dateKey: wrap._meta.dateKey,
+      stationId: sid
+    }, ctx);
+  }
+  scrollElementIntoViewSafe(wrap);
+  return true;
+}
+
+export function focusDailyDeedsShelfIfReady(ctx = {}) {
+  const { worshipBootState, getPendingOccasionFocus, setPendingOccasionFocus } = ctx;
+  const pending = getPendingOccasionFocus();
+  if (!pending) return false;
+  if (worshipBootState.barrierActive) return false;
+
+  const { mode, occasionPhase } = pending;
+  const phase = occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : "";
+  const untimed = getUntimedShelfState(ctx);
+  const timedCandidate = findOccasionTimedStationWrap(phase);
+
+  if (mode === "occasion") {
+    if (phase === "eve") {
+      if (timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx)) {
+        setPendingOccasionFocus(null);
+        return true;
+      }
+      if (state.dataLoaded) {
+        if (untimed.hasOccasionDeeds && expandUntimedShelf({ scroll: true }, ctx)) {
+          setPendingOccasionFocus(null);
+          return true;
+        }
+        setPendingOccasionFocus(null);
+      }
+      return false;
+    }
+
+    // phase === "day" (or occasion without explicit phase)
+    if (timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx)) {
+      if (untimed.hasOccasionDeeds) {
+        expandUntimedShelf({ scroll: false }, ctx);
+      }
+      setPendingOccasionFocus(null);
+      return true;
+    }
+    if (untimed.ready && (untimed.hasOccasionDeeds || state.dataLoaded)) {
+      expandUntimedShelf({ scroll: true }, ctx);
+      setPendingOccasionFocus(null);
+      return true;
+    }
+    if (state.dataLoaded) {
+      setPendingOccasionFocus(null);
+    }
+    return false;
+  }
+
+  // Legacy mode === "daily-deeds"
+  if (untimed.ready) {
+    expandUntimedShelf({ scroll: true }, ctx);
+    setPendingOccasionFocus(null);
+    return true;
+  }
+  if (state.dataLoaded && timedCandidate && openAndScrollStationDrawer(timedCandidate, ctx)) {
+    setPendingOccasionFocus(null);
+    return true;
+  }
+  if (state.dataLoaded) {
+    setPendingOccasionFocus(null);
+  }
+  return false;
+}
+
+export function requestFocusOccasion({ occasionKey = "", occasionPhase = "" } = {}, ctx = {}) {
+  ctx.setPendingOccasionFocus({
+    mode: "occasion",
+    occasionKey: String(occasionKey || "").trim(),
+    occasionPhase: occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : ""
+  });
+  return focusDailyDeedsShelfIfReady(ctx);
+}
+
+export function requestFocusDailyDeeds(ctx = {}) {
+  ctx.worshipRenderState.anytimeShelfOpen = true;
+  ctx.setPendingOccasionFocus({ mode: "daily-deeds", occasionKey: "", occasionPhase: "" });
+  return focusDailyDeedsShelfIfReady(ctx);
+}
+
+// ---------------------------------------------------------------------------
+// Group 4: Station modal, empty-location recovery card, and progress refresh
+// ---------------------------------------------------------------------------
+let stationGuidesModPromise = null;
+export function loadStationGuidesModule() {
+  if (!stationGuidesModPromise) {
+    stationGuidesModPromise = import("../worship-station-guides.js").catch(err => {
+      stationGuidesModPromise = null;
+      throw err;
+    });
+  }
+  return stationGuidesModPromise;
+}
+
+export async function openStationModal(st, { dateObj = state.hijri, triggerEl = null } = {}) {
+  let guidesFailed = false;
+  const guidesPromise = loadStationGuidesModule().catch(() => {
+    guidesFailed = true;
+    return null;
+  });
+  const [dm, guidesMod] = await Promise.all([
+    loadDeedModalModule(),
+    guidesPromise,
+    ensureOverlaysCss(),
+    ensureVerifyBadgeCss(),
+    ensureDeedSharedCss()
+  ]);
+  resetSharedModalState();
+  const dateKey = getHijriDateKey(dateObj || state.hijri);
+  const includeWudu = shouldIncludeWuduForStation(st);
+  const guide = guidesMod && typeof guidesMod.getStationGuide === "function"
+    ? guidesMod.getStationGuide(st)
+    : null;
+  const steps = Array.isArray(guide?.steps) && guide.steps.length
+    ? guide.steps
+    : (Array.isArray(st.steps) ? st.steps : []);
+  const totalSteps = steps.length
+    ? getAccordionItems(steps, { includeWudu }).length
+    : getStationTotalSteps(st);
+  const progress = getItemProgress(dateKey, st.id);
+  state.activeModal = { dateKey, isDailyStation: true, itemId: st.id, title: st.name, station: st, totalSteps };
+  dm.syncDlgSourceButton(st);
+  closeDlgSourcePopover(false);
+
+  $("#dlgTitle").textContent = `${st.name} — ${fmtTimeWithSeconds(st.time)}`;
+  const desc = guide?.desc || st.desc || `${st.name} (${st.kind}).`;
+  const optionalWuduHtml = includeWudu ? "" : dm.renderOptionalWuduHtml("dlgStationOptWuduPanel");
+  const offlineNoticeHtml = guidesFailed && steps.length === 0
+    ? `<p class="dlg-offline-note" role="status">تعذّر تحميل تفاصيل الخطوات دون اتصال بالإنترنت. أعد المحاولة عند توفر الاتصال.</p>`
+    : "";
+  const stepsHtml = steps.length > 0
+    ? dm.buildAccordionHtml(steps, progress, { stationId: st.id, includeWudu, defaultOpenFirst: true })
+    : offlineNoticeHtml;
+  $("#dlgBody").innerHTML = `
+    <p class="dlg-desc">${desc}</p>
+    ${dm.buildModalProgressBarHtml(progress, totalSteps)}
+    ${stepsHtml}
+    ${optionalWuduHtml}
+  `;
+  dm.bindModalChecklistHandlers();
+  dm.bindOptionalWuduHandlers();
+  showModal(triggerEl);
+}
+
+export function renderWorshipLocationEmpty(container, ctx = {}) {
+  if (!container) return;
+  if (hasResolvedLocation() || state.locationStatus === "resolving") return;
+  const { transitionContainerSafely, replaceChildrenCompat, invalidateWorshipSections, renderWorshipTimes } = ctx;
+  if (container.dataset) delete container.dataset.bootSkeleton;
+  if (container.dataset?.locEmpty === "1" && container.querySelector(".worship-location-empty")) return;
+  const card = document.createElement("div");
+  card.className = "worship-location-empty";
+  card.setAttribute("role", "region");
+  card.setAttribute("aria-label", "تحديد الموقع الجغرافي");
+  card.innerHTML = `
+    <div class="wle-icon" aria-hidden="true">${ic("location_on", "s24")}</div>
+    <h2 class="wle-title">تعذّر تحديد موقعك تلقائياً</h2>
+    <p class="wle-desc">اختر مدينتك من القائمة أو أعد محاولة التحديد التلقائي لعرض أوقات الصلاة وأعمال اليوم بدقة.</p>
+    <div class="wle-actions">
+      <button type="button" class="btn tonal sl" id="locEmptyPickBtn">${ic("location_on", "s18")}<span>اختيار المدينة</span></button>
+      <button type="button" class="btn outlined sl" id="locEmptyRetryBtn">${ic("refresh", "s18")}<span>إعادة المحاولة</span></button>
+    </div>
+  `;
+  transitionContainerSafely(
+    container,
+    () => {
+      replaceChildrenCompat(container, card);
+      if (container.dataset) {
+        container.dataset.locEmpty = "1";
+        delete container.dataset.snapRestored;
+      }
+    },
+    {
+      fallbackTargets: [() => $("#locEmptyPickBtn", card), () => $("#locationPillBtn")],
+      preferPostRenderFallback: true
+    }
+  );
+  const pickBtn = $("#locEmptyPickBtn", card);
+  const retryBtn = $("#locEmptyRetryBtn", card);
+  if (pickBtn) pickBtn.onclick = () => openLocationModal(pickBtn);
+  if (retryBtn) {
+    retryBtn.onclick = () => {
+      transitionContainerSafely(
+        container,
+        () => {
+          state.locationStatus = "resolving";
+          invalidateWorshipSections();
+          syncLocationUI();
+          renderWorshipTimes();
+        },
+        {
+          fallbackTargets: [() => $("#locationPillBtn")],
+          statusMessage: "جارٍ إعادة محاولة تحديد الموقع وتحميل أوقات الصلاة"
+        }
+      );
+      autoDetectLocationByIpIfUnset();
+    };
+  }
+}
+
+export function refreshWorshipProgressUI(ctx = {}) {
+  const {
+    worshipRenderState,
+    getCoreStations,
+    getRawAnytimeDeeds,
+    renderDailySummary,
+    buildCardFootHtml,
+    syncDrawerToggleSummary,
+    getDrawerFilterState,
+    buildDrawerSig
+  } = ctx;
+  const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
+  const rawCoreStations = getCoreStations();
+  const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
+  const rawAnytimeDeeds = getRawAnytimeDeeds();
+  const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
+  const activeCoreStations = WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters).coreStations || rawCoreStations;
+  if (activeCoreStations.length) {
+    renderDailySummary(activeCoreStations);
+  }
+  const stationMap = new Map(state.stations.map(s => [s.id, s]));
+  $$("#worshipSections .w-card-wrap[data-item-id]").forEach(wrap => {
+    const itemId = wrap.dataset.itemId;
+    const st = stationMap.get(itemId);
+    const card = $(".w-card", wrap);
+    const totalSteps = st ? getStationTotalSteps(st) : parseInt(card?.dataset.totalSteps || "0", 10);
+    if (card) card.dataset.totalSteps = String(totalSteps);
+    const prog = getItemProgress(dateKey, itemId);
+    wrap.classList.toggle("is-done", prog.done);
+    if (card) {
+      card.classList.toggle("is-done", prog.done);
+      const foot = $(".card-prog-foot", card);
+      if (foot) {
+        foot.innerHTML = buildCardFootHtml(wrap.classList.contains("ended-fixed"), dateKey, itemId, totalSteps, prog);
+      }
+    }
+    const meta = wrap._meta;
+    const refs = wrap._refs;
+    if (meta && Array.isArray(meta.attachedDeeds) && meta.attachedDeeds.length > 0 && refs && refs.drawerToggleBtn) {
+      const completedDrawerCount = syncDrawerToggleSummary(refs, meta.st, meta.attachedDeeds, dateKey);
+      const sid = meta.st ? meta.st.id : itemId;
+      if (worshipRenderState.openDrawers.has(sid) && refs.drawerList) {
+        const filterState = getDrawerFilterState(sid);
+        if (filterState.remainingOnly) {
+          populateDrawerList(refs.drawerPanel, refs.drawerList, meta.attachedDeeds, refs.drawerToggleBtn, {
+            dateKey,
+            stationId: sid
+          }, ctx);
+        } else {
+          refs.drawerList.querySelectorAll(".w-drawer-item[data-item-id]").forEach(btn => {
+            const dId = btn.dataset.itemId;
+            const dDone = dId ? getItemProgress(dateKey, dId).done : false;
+            btn.classList.toggle("is-done", dDone);
+            const titleText = btn.querySelector(".w-drawer-item-title")?.textContent || "";
+            if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
+            else btn.removeAttribute("aria-label");
+            const existingIc = btn.querySelector(".w-drawer-item-done-ic");
+            const rowRefs = btn.parentElement && btn.parentElement._refs;
+            if (dDone && !existingIc) {
+              const iconEl = cloneDrawerDoneIcon();
+              btn.insertBefore(iconEl, btn.firstChild);
+              if (rowRefs) rowRefs.doneIcon = iconEl;
+              refs.drawerList._renderSig = "";
+            } else if (!dDone && existingIc) {
+              existingIc.remove();
+              if (rowRefs) rowRefs.doneIcon = null;
+              refs.drawerList._renderSig = "";
+            }
+          });
+        }
+      }
+      refs.drawerSig = buildDrawerSig(dateKey, completedDrawerCount, meta.attachedDeeds);
+    }
+  });
+  $$("#dailyUntimedWrap .shelf-deed-btn[data-item-id]").forEach(btn => {
+    const dId = btn.dataset.itemId;
+    const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
+    btn.classList.toggle("is-done", dDone);
+    const titleText = btn.querySelector(".shelf-deed-title")?.textContent || "";
+    if (dDone) btn.setAttribute("aria-label", `${titleText} — مكتمل`);
+    else btn.removeAttribute("aria-label");
+  });
+}

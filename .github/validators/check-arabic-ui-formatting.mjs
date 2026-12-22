@@ -72,10 +72,10 @@ export async function validateArabicUiFormatting() {
     readerJs.includes("BOILERPLATE_GUIDE_PERFORMANCES.has(normalizeUiDigits(text).trim())"),
     "assets/js/reader.js BOILERPLATE_GUIDE_PERFORMANCES must use Western digits and normalize incoming guide.performance"
   );
-  const timesJs = readCached("assets/js/pages/times.js");
+  const timesInteractionsJs = readCached("assets/js/pages/times-interactions.js");
   assert(
-    timesJs.includes("normalizeUiDigits") && timesJs.includes("normalizeUiDigits(label)"),
-    "assets/js/pages/times.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
+    timesInteractionsJs.includes("normalizeUiDigits") && timesInteractionsJs.includes("normalizeUiDigits(label)"),
+    "assets/js/pages/times-interactions.js must wrap rendered execution_window.label_ar with normalizeUiDigits"
   );
   for (const normPath of [
     "assets/js/reader.js",

@@ -11,6 +11,7 @@ export async function validatePerfBatch4a() {
 
   const worshipScheduleJs = readText("assets/js/worship-schedule.js");
   const timesJs = readText("assets/js/pages/times.js");
+  const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
   const alertSyncJs = readText("assets/js/alert-sync.js");
   const coreJs = readText("assets/js/core-app.js");
   const catalogStoreJs = readText("assets/js/catalog-store.js");
@@ -354,8 +355,20 @@ export async function validatePerfBatch4a() {
     "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage"
   );
   assert(
-    indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap"></div>'),
-    "index.html #dailyUntimedWrap must be visible by default (no hidden attribute)"
+    indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap">') &&
+    !indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden') &&
+    indexHtml.includes('class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"') &&
+    indexHtml.includes('id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled') &&
+    indexHtml.includes('<div class="anytime-shelf-title">أعمال اليوم</div>') &&
+    indexHtml.includes('<div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>') &&
+    indexHtml.includes('id="anytimeShelfCount">…</span>') &&
+    indexHtml.includes('<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'),
+    "index.html #dailyUntimedWrap must pre-render the visible collapsed .anytime-shelf static shell with data-static-shell='1'"
+  );
+  assert(
+    timesJs.includes('delete shelf.dataset.staticShell') &&
+    /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/.test(timesJs),
+    "times.js syncAnytimeShelf must adopt .anytime-shelf[data-static-shell] in place without replacing the DOM node"
   );
   assert(
     /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/.test(coreJs),
@@ -369,6 +382,131 @@ export async function validatePerfBatch4a() {
     timesCss.includes("#dailySummaryBar{min-width:") &&
     timesJs.includes('width="16" height="16" aria-hidden="true" id="miniClockIcon"'),
     "times.css must reserve min-width on #dailySummaryBar and times.js must set explicit 16px dimensions on svg#miniClockIcon"
+  );
+
+  // 6. Pre-barrier worship render suppression (dirty flag + tick guard + single post-barrier flush)
+  assert(
+    /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/.test(timesJs),
+    "times.js worshipBootState must declare pendingPostBarrierRender dirty flag"
+  );
+  {
+    const renderFnMatch = timesJs.match(/function renderWorshipTimes\(\) \{[\s\S]*?\n\}/);
+    const renderFnSrc = renderFnMatch ? renderFnMatch[0] : "";
+    const barrierGuardIdx = renderFnSrc.indexOf("if (worshipBootState.barrierActive)");
+    const buildStationsIdx = renderFnSrc.indexOf("buildWorshipStations(");
+    const updateHeroIdx = renderFnSrc.indexOf("updateHeroClock(");
+    const renderSectionsIdx = renderFnSrc.indexOf("renderWorshipSections(");
+    assert(
+      barrierGuardIdx > 0 &&
+      buildStationsIdx > barrierGuardIdx &&
+      updateHeroIdx > barrierGuardIdx &&
+      renderSectionsIdx > barrierGuardIdx &&
+      renderFnSrc.includes("worshipBootState.pendingPostBarrierRender = true;") &&
+      renderFnSrc.includes("state.dirtyTabs.tracker = true;"),
+      "times.js renderWorshipTimes must short-circuit when worshipBootState.barrierActive is true before buildWorshipStations/updateHeroClock/renderWorshipSections"
+    );
+  }
+  assert(
+    /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/.test(timesJs),
+    "times.js tickWorshipClock must return early while worshipBootState.barrierActive is true"
+  );
+  assert(
+    /Promise\.all\(\[catalogWait, ipWait\]\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/.test(timesJs),
+    "times.js armWorshipBootBarrier must clear barrierActive and pendingPostBarrierRender, invalidate sections, and run one authoritative renderWorshipTimes() pass"
+  );
+  // Runtime simulation of pre-barrier IP resolution + catalog hydration + 1s clock tick
+  {
+    let buildStationsCalls = 0;
+    let renderSectionsCalls = 0;
+    let invalidations = 0;
+    const bootState = { barrierActive: true, pendingPostBarrierRender: false };
+    let locationResolved = false;
+    let resolveIp;
+    let resolveCatalog;
+    const ipWait = new Promise(r => { resolveIp = r; });
+    const catalogWait = new Promise(r => { resolveCatalog = r; });
+
+    const simRenderWorshipTimes = () => {
+      if (!locationResolved) return;
+      if (bootState.barrierActive) {
+        bootState.pendingPostBarrierRender = true;
+        return;
+      }
+      buildStationsCalls++;
+      renderSectionsCalls++;
+    };
+    const simTickWorshipClock = () => {
+      if (!locationResolved || bootState.barrierActive) return;
+      simRenderWorshipTimes();
+    };
+    const barrierDone = Promise.all([catalogWait, ipWait]).then(() => {
+      if (!bootState.barrierActive) return;
+      bootState.barrierActive = false;
+      bootState.pendingPostBarrierRender = false;
+      invalidations++;
+      simRenderWorshipTimes();
+    });
+
+    // IP resolves while barrierActive is true
+    locationResolved = true;
+    simRenderWorshipTimes();
+    // 1-second tick fires while barrierActive is true
+    simTickWorshipClock();
+    // Catalog hydrates while barrierActive is true
+    simRenderWorshipTimes();
+
+    assert(
+      bootState.pendingPostBarrierRender === true &&
+      buildStationsCalls === 0 &&
+      renderSectionsCalls === 0,
+      `Pre-barrier IP/catalog/tick events must trigger 0 buildWorshipStations/renderWorshipSections calls (got ${buildStationsCalls}/${renderSectionsCalls})`
+    );
+
+    resolveIp();
+    resolveCatalog();
+    await barrierDone;
+    assert(
+      bootState.barrierActive === false &&
+      bootState.pendingPostBarrierRender === false &&
+      invalidations === 1 &&
+      buildStationsCalls === 1 &&
+      renderSectionsCalls === 1,
+      `Post-barrier settlement must execute exactly 1 authoritative render pass (got invalidations=${invalidations}, build=${buildStationsCalls}, sections=${renderSectionsCalls})`
+    );
+  }
+
+  // 7. Consolidated lazy times-interactions.js module & hidden panel gating
+  assert(
+    existsSync(resolve(REPO_ROOT, "assets/js/pages/times-interactions.js")) &&
+    timesJs.includes('import("./times-interactions.js")') &&
+    /function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsModPromise = null;/.test(timesJs),
+    "times.js must lazily load ./times-interactions.js via cached loadTimesInteractionsModule() that resets on failure"
+  );
+  for (const fnSig of [
+    "function renderTimerFilterBar(",
+    "function handleTimerFilterToggle(",
+    "function syncDeedFilterToolbar(",
+    "function populateDrawerList(",
+    "function findOccasionTimedStationWrap(",
+    "function openAndScrollStationDrawer(",
+    "function loadStationGuidesModule(",
+    "function autoDisableAlertsForOptionalOptions("
+  ]) {
+    assert(
+      !timesJs.includes(fnSig) && timesInteractionsJs.includes(fnSig),
+      `Interaction-only helper '${fnSig}' must live in assets/js/pages/times-interactions.js and NOT eagerly in times.js`
+    );
+  }
+  assert(
+    /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/.test(timesJs) &&
+    /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/.test(timesJs) &&
+    /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/.test(timesJs),
+    "times.js must gate renderTimerFilterBar behind worshipOptionsOpen and syncAnytimeShelfToolbar behind open shelf panel state"
+  );
+  assert(
+    !swJs.includes("times-interactions.js") &&
+    !indexHtml.includes("times-interactions.js"),
+    "times-interactions.js must NOT be listed in sw.js CORE_ASSETS or index.html modulepreload tags"
   );
 
   return {
