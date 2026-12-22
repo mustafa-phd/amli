@@ -332,7 +332,7 @@ function getReaderMaxScroll({ forceRefresh = false } = {}) {
   return maxScroll;
 }
 
-function scrollReaderTo(top, behavior = "auto") {
+function scrollReaderTo(top, behavior = "instant") {
   const safeTop = Math.max(0, Math.round(top));
   if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
     window.scrollTo({ top: safeTop, behavior });
@@ -424,6 +424,7 @@ let lastReaderProgressTextTs = 0;
 let lastReaderProgressTransform = "";
 let lastReaderScrollTopBtnHidden = null;
 const readerUiEls = {
+  readerView: null,
   bar: null,
   fill: null,
   pctEl: null,
@@ -433,6 +434,7 @@ const readerUiEls = {
 const READER_AUTOSCROLL_TEXT_THROTTLE_MS = 250;
 
 function getReaderUiEls(refresh = false) {
+  if (refresh || !readerUiEls.readerView) readerUiEls.readerView = $("#readerView");
   if (refresh || !readerUiEls.bar) readerUiEls.bar = $("#readerProgressBar");
   if (refresh || !readerUiEls.fill) readerUiEls.fill = $("#readerProgressFill");
   if (refresh || !readerUiEls.pctEl) readerUiEls.pctEl = $("#readerProgressPct");
@@ -602,7 +604,7 @@ function restoreReaderScrollRatio(savedRatio, onRestored = null) {
   if (savedRatio <= 0) return;
   const restoreScroll = () => {
     const maxAfter = getReaderMaxScroll({ forceRefresh: true });
-    scrollReaderTo(savedRatio * maxAfter, "auto");
+    scrollReaderTo(savedRatio * maxAfter, "instant");
     onRestored?.();
   };
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(restoreScroll);
@@ -815,7 +817,7 @@ function pauseReaderAutoScroll(reason = "") {
 
 function stepReaderAutoScroll(ts) {
   if (!readerAutoScrollRunning) return;
-  const rv = $("#readerView");
+  const rv = readerUiEls.readerView;
   if (prefersReducedMotion() || (rv && rv.hidden)) {
     stopReaderAutoScroll({ silent: true });
     return;
@@ -833,7 +835,7 @@ function stepReaderAutoScroll(ts) {
     const maxScroll = getReaderMaxScroll();
     const nextTop = Math.min(maxScroll, currentTop + wholePx);
     const reachedBottom = nextTop >= maxScroll - 1;
-    scrollReaderTo(reachedBottom ? maxScroll : nextTop, "auto");
+    scrollReaderTo(reachedBottom ? maxScroll : nextTop, "instant");
     if (reachedBottom) {
       stopReaderAutoScroll({ reachedEnd: true, reason: "bottom" });
       return;
@@ -848,7 +850,7 @@ function startReaderAutoScroll() {
     toast("التمرير التلقائي معطّل لاحترام تفضيل تقليل الحركة");
     return false;
   }
-  const rv = $("#readerView");
+  const rv = getReaderUiEls(true).readerView;
   if (rv && rv.hidden) return false;
   const maxScroll = getReaderMaxScroll({ forceRefresh: true });
   if (maxScroll <= 1 || getReaderScrollTop() >= maxScroll - 1) {
@@ -1052,7 +1054,7 @@ function showResumeChipIfEligible(merged) {
   label.textContent = `متابعة القراءة من ${pct}%`;
   btn.onclick = () => {
     const maxScroll = getReaderMaxScroll();
-    scrollReaderTo(saved.ratio * maxScroll, prefersReducedMotion() ? "auto" : "smooth");
+    scrollReaderTo(saved.ratio * maxScroll, prefersReducedMotion() ? "instant" : "smooth");
     const bodyEl = $("#readerBody");
     if (bodyEl && typeof bodyEl.hasAttribute === "function" && !bodyEl.hasAttribute("tabindex")) {
       bodyEl.setAttribute("tabindex", "-1");
@@ -1319,7 +1321,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     return;
   }
 
-  if (hadScrollOffset) scrollReaderTo(0, "auto");
+  if (hadScrollOffset) scrollReaderTo(0, "instant");
   const scrollTopBtn = getReaderUiEls().scrollTopBtn;
   if (scrollTopBtn) scrollTopBtn.hidden = true;
   resetReaderProgressUI();
@@ -1624,7 +1626,7 @@ const bindClick = (sel, fn) => {
 
 bindClick("#readerScrollTopBtn", () => {
   pauseReaderAutoScroll("user");
-  scrollReaderTo(0, prefersReducedMotion() ? "auto" : "smooth");
+  scrollReaderTo(0, prefersReducedMotion() ? "instant" : "smooth");
   announceStatus("العودة إلى أعلى النص");
 });
 const readerTasbihFab = $("#readerTasbihFab");

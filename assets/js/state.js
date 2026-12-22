@@ -1476,11 +1476,8 @@ function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
 
 /* Ripple feedback */
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-  const reducedMotionMql = typeof matchMedia === "function"
-    ? matchMedia("(prefers-reduced-motion: reduce)")
-    : null;
   document.addEventListener("pointerdown", e => {
-    if (reducedMotionMql?.matches || e.button !== 0 || !e.isPrimary) return;
+    if (prefersReducedMotion() || e.button !== 0 || !e.isPrimary) return;
     const target = e.target && typeof e.target.closest === "function" ? e.target.closest(".sl") : null;
     if (!target || target.disabled || target.getAttribute?.("aria-disabled") === "true") return;
     const rect = target.getBoundingClientRect();
@@ -1512,7 +1509,10 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
   }, { passive: true });
 }
 
-if (typeof addEventListener === "function") addEventListener("scroll", () => $("#appBar")?.classList.toggle("scrolled", scrollY > 4), { passive: true });
+const appBar = $("#appBar");
+if (appBar && typeof addEventListener === "function") {
+  addEventListener("scroll", () => appBar.classList.toggle("scrolled", scrollY > 4), { passive: true });
+}
 
 const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 
@@ -1723,13 +1723,58 @@ function isIosSafariBrowser(uaOverride) {
   return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
 }
 
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+let cachedMatchMediaFn = null;
+let cachedReducedMotionMql = null;
+let cachedReducedMotion = false;
+let cachedReducedMotionChangeHandler = null;
+
+function detachReducedMotionListener() {
+  if (!cachedReducedMotionMql || !cachedReducedMotionChangeHandler) return;
+  try {
+    if (typeof cachedReducedMotionMql.removeEventListener === "function") {
+      cachedReducedMotionMql.removeEventListener("change", cachedReducedMotionChangeHandler);
+    } else if (typeof cachedReducedMotionMql.removeListener === "function") {
+      cachedReducedMotionMql.removeListener(cachedReducedMotionChangeHandler);
+    }
+  } catch {}
+  cachedReducedMotionChangeHandler = null;
+}
+
 function prefersReducedMotion() {
   try {
-    return Boolean(
-      typeof window !== "undefined" &&
-      typeof window.matchMedia === "function" &&
-      window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    );
+    const hasWindowMatchMedia = typeof window !== "undefined" && typeof window.matchMedia === "function";
+    const matchMediaFn = hasWindowMatchMedia
+      ? window.matchMedia
+      : (typeof matchMedia === "function" ? matchMedia : null);
+    if (!matchMediaFn) {
+      detachReducedMotionListener();
+      cachedMatchMediaFn = null;
+      cachedReducedMotionMql = null;
+      cachedReducedMotion = false;
+      return false;
+    }
+    if (matchMediaFn !== cachedMatchMediaFn || !cachedReducedMotionMql) {
+      detachReducedMotionListener();
+      cachedMatchMediaFn = matchMediaFn;
+      const mql = hasWindowMatchMedia
+        ? window.matchMedia(REDUCED_MOTION_QUERY)
+        : matchMediaFn(REDUCED_MOTION_QUERY);
+      cachedReducedMotionMql = mql || null;
+      cachedReducedMotion = Boolean(mql && mql.matches);
+      if (mql) {
+        const onChange = e => {
+          cachedReducedMotion = Boolean(e && typeof e.matches === "boolean" ? e.matches : mql.matches);
+        };
+        cachedReducedMotionChangeHandler = onChange;
+        if (typeof mql.addEventListener === "function") {
+          mql.addEventListener("change", onChange);
+        } else if (typeof mql.addListener === "function") {
+          mql.addListener(onChange);
+        }
+      }
+    }
+    return cachedReducedMotion;
   } catch {
     return false;
   }

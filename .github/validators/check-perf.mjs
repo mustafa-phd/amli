@@ -30,7 +30,8 @@ import {
   lazyHooks,
   WORSHIP_HISTORY_KEY,
   TASBIH_STATE_KEY,
-  normalizeTimerFilters
+  normalizeTimerFilters,
+  prefersReducedMotion
 } from "../../assets/js/state.js";
 import {
   normAr,
@@ -1243,11 +1244,357 @@ async function validateLocationHubPerf() {
   };
 }
 
+// === PART 4: Reader Auto-Scroll & Reduced-Motion / AppBar Caching ===
+function validateReaderAutoScrollPerf() {
+  const { errors, assert } = createAssert();
+  const readerJs = readText("assets/js/reader.js");
+  const stateJs = readText("assets/js/state.js");
+
+  // 1. Static contracts in reader.js and state.js
+  assert(
+    /function scrollReaderTo\(top,\s*behavior = "instant"\)/.test(readerJs),
+    "reader.js scrollReaderTo must default behavior to 'instant' to avoid CSS smooth-scroll cancellation"
+  );
+  const stepAutoScrollMatch = readerJs.match(/function stepReaderAutoScroll\(ts\)\s*\{[\s\S]*?\n\}/);
+  assert(
+    Boolean(stepAutoScrollMatch) &&
+    stepAutoScrollMatch[0].includes('scrollReaderTo(reachedBottom ? maxScroll : nextTop, "instant")') &&
+    !stepAutoScrollMatch[0].includes('$("#readerView")'),
+    "stepReaderAutoScroll must pass 'instant' to scrollReaderTo and read cached #readerView instead of querying $('#readerView') per frame"
+  );
+  assert(
+    /function restoreReaderScrollRatio[\s\S]*?scrollReaderTo\(savedRatio \* maxAfter,\s*"instant"\)/.test(readerJs),
+    "restoreReaderScrollRatio must pass 'instant' to scrollReaderTo"
+  );
+  assert(
+    /if \(hadScrollOffset\) scrollReaderTo\(0,\s*"instant"\);/.test(readerJs),
+    "renderReaderItemContent reader reset must pass 'instant' to scrollReaderTo"
+  );
+  assert(
+    /scrollReaderTo\(saved\.ratio \* maxScroll,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/.test(readerJs) &&
+    /bindClick\("#readerScrollTopBtn"[\s\S]*?scrollReaderTo\(0,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/.test(readerJs),
+    "showResumeChipIfEligible and #readerScrollTopBtn must preserve 'smooth' scrolling when !prefersReducedMotion()"
+  );
+  assert(
+    /if \(refresh \|\| !readerUiEls\.readerView\) readerUiEls\.readerView = \$\("#readerView"\);/.test(readerJs),
+    "getReaderUiEls must cache #readerView in readerUiEls.readerView"
+  );
+  const rippleBlock = stateJs.match(/\/\* Ripple feedback \*\/[\s\S]*?\n\}/)?.[0] || "";
+  assert(
+    rippleBlock.includes("prefersReducedMotion()") && !rippleBlock.includes("matchMedia("),
+    "state.js ripple handler must reuse prefersReducedMotion() instead of allocating a duplicate MediaQueryList"
+  );
+  const appBarBlock = stateJs.match(/const appBar = \$\("#appBar"\);[\s\S]*?\n\}/)?.[0] || "";
+  assert(
+    Boolean(appBarBlock) &&
+    /if \(appBar && typeof addEventListener === "function"\)/.test(appBarBlock) &&
+    appBarBlock.includes('addEventListener("scroll"') &&
+    !appBarBlock.includes('$("#appBar")?.classList'),
+    "state.js must resolve const appBar = $('#appBar') once and skip registering the scroll listener when #appBar is absent"
+  );
+
+  // 2. Runtime: prefersReducedMotion() MediaQueryList caching, change listener, legacy addListener, and matchMedia swap guard
+  withMockEnv({ globalKeys: ["window", "matchMedia"] }, ({ setGlobal }) => {
+    let calls1 = 0;
+    let listener1 = null;
+    let removed1 = false;
+    const mql1 = {
+      matches: false,
+      addEventListener(ev, fn) {
+        if (ev === "change") listener1 = fn;
+      },
+      removeEventListener(ev, fn) {
+        if (ev === "change" && fn === listener1) removed1 = true;
+      }
+    };
+    const mockMatchMedia1 = () => {
+      calls1++;
+      return mql1;
+    };
+    setGlobal("window", { matchMedia: mockMatchMedia1 });
+    setGlobal("matchMedia", mockMatchMedia1);
+
+    for (let i = 0; i < 10; i++) {
+      assert(prefersReducedMotion() === false, "prefersReducedMotion() must return false when initial MQL matches is false");
+    }
+    assert(calls1 === 1, `prefersReducedMotion() must cache MediaQueryList across repeated calls (got ${calls1} matchMedia calls)`);
+    assert(typeof listener1 === "function", "prefersReducedMotion() must attach a 'change' listener to the cached MediaQueryList");
+
+    mql1.matches = true;
+    listener1({ matches: true });
+    assert(prefersReducedMotion() === true && calls1 === 1, "prefersReducedMotion() must update cached boolean on MediaQueryList change without re-calling matchMedia");
+
+    mql1.matches = false;
+    listener1({ matches: false });
+    assert(prefersReducedMotion() === false && calls1 === 1, "prefersReducedMotion() must reflect reduced-motion toggle back to false without re-calling matchMedia");
+
+    // Replacing window.matchMedia (e.g., between test runs) must invalidate cache, detach previous listener, and support legacy addListener
+    let calls2 = 0;
+    let legacyListener = null;
+    const mql2 = {
+      matches: true,
+      addListener(fn) {
+        legacyListener = fn;
+      },
+      removeListener() {}
+    };
+    const mockMatchMedia2 = () => {
+      calls2++;
+      return mql2;
+    };
+    setGlobal("window", { matchMedia: mockMatchMedia2 });
+    setGlobal("matchMedia", mockMatchMedia2);
+
+    assert(prefersReducedMotion() === true, "prefersReducedMotion() must detect replaced window.matchMedia function reference");
+    assert(removed1 === true, "prefersReducedMotion() must detach listener from previous MediaQueryList when matchMedia is replaced");
+    assert(calls2 === 1 && typeof legacyListener === "function", "prefersReducedMotion() must support legacy mql.addListener fallback");
+
+    mql2.matches = false;
+    legacyListener({ matches: false });
+    assert(prefersReducedMotion() === false && calls2 === 1, "prefersReducedMotion() must update via legacy addListener without extra matchMedia calls");
+  });
+
+  // 3. Runtime: #appBar scroll listener registration skipped when absent (/aml) and bound once when present
+  if (appBarBlock) {
+    const runAppBarCheck = hasAppBar => {
+      let queryCalls = 0;
+      const scrollListeners = [];
+      const toggled = [];
+      const mockBar = {
+        classList: {
+          toggle(cls, force) {
+            toggled.push({ cls, force });
+          }
+        }
+      };
+      const sandbox = {
+        $: sel => {
+          if (sel === "#appBar") queryCalls++;
+          return hasAppBar && sel === "#appBar" ? mockBar : null;
+        },
+        addEventListener: (ev, fn, opts) => {
+          if (ev === "scroll") scrollListeners.push({ fn, opts });
+        },
+        scrollY: 0
+      };
+      runInVmSandbox(appBarBlock, sandbox, { filename: "assets/js/state.js#appBar" });
+      return { queryCalls, scrollListeners, toggled, sandbox };
+    };
+
+    const amlRes = runAppBarCheck(false);
+    assert(
+      amlRes.queryCalls === 1 && amlRes.scrollListeners.length === 0,
+      `When #appBar is absent (/aml), state.js must register 0 scroll listeners (got ${amlRes.scrollListeners.length})`
+    );
+
+    const appRes = runAppBarCheck(true);
+    assert(
+      appRes.queryCalls === 1 && appRes.scrollListeners.length === 1 && appRes.scrollListeners[0].opts?.passive === true,
+      "When #appBar is present, state.js must register exactly 1 passive scroll listener"
+    );
+    appRes.sandbox.scrollY = 20;
+    appRes.scrollListeners[0].fn();
+    appRes.sandbox.scrollY = 0;
+    appRes.scrollListeners[0].fn();
+    assert(
+      appRes.queryCalls === 1 &&
+      appRes.toggled.length === 2 &&
+      appRes.toggled[0].force === true &&
+      appRes.toggled[1].force === false,
+      `#appBar scroll handler must reuse cached element with 0 per-scroll DOM queries (got ${appRes.queryCalls} total queries)`
+    );
+  }
+
+  // 4. Runtime: reader auto-scroll loop uses behavior:"instant", 0 per-frame #readerView queries, 0 per-frame matchMedia calls, and stops on reduced-motion change
+  {
+    const strippedReader = readerJs
+      .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "")
+      .replace(/^\s*export\s*\{[\s\S]*?\};?\s*$/gm, "");
+
+    let readerViewQueries = 0;
+    let matchMediaCalls = 0;
+    let mqlChangeCb = null;
+    const scrollCalls = [];
+    const rafQueue = [];
+    let nextRafId = 1;
+    let scrollYVal = 0;
+
+    const readerViewEl = createMockElement("div", "readerView");
+    const autoScrollBtn = createMockElement("button", "readerAutoScrollBtn");
+    const mql = {
+      matches: false,
+      addEventListener(ev, fn) {
+        if (ev === "change") mqlChangeCb = fn;
+      },
+      removeEventListener() {}
+    };
+    const mockMatchMedia = () => {
+      matchMediaCalls++;
+      return mql;
+    };
+
+    const mockWin = {
+      innerHeight: 800,
+      get scrollY() { return scrollYVal; },
+      scrollTo(opts) {
+        scrollCalls.push(opts);
+        if (opts && typeof opts.top === "number") scrollYVal = opts.top;
+      },
+      matchMedia: mockMatchMedia,
+      addEventListener() {}
+    };
+    const mockDoc = {
+      hidden: false,
+      documentElement: { scrollHeight: 4000, clientHeight: 800, scrollTop: 0 },
+      querySelector(sel) {
+        if (sel === "#readerView") {
+          readerViewQueries++;
+          return readerViewEl;
+        }
+        if (sel === "#readerAutoScrollBtn") return autoScrollBtn;
+        return null;
+      },
+      querySelectorAll: () => []
+    };
+
+    let cachedMqlInit = false;
+    let cachedReduced = false;
+    const sandbox = {
+      window: mockWin,
+      document: mockDoc,
+      navigator: {},
+      URL,
+      URLSearchParams,
+      Map,
+      Set,
+      Date,
+      Math,
+      Number,
+      String,
+      Array,
+      Object,
+      Boolean,
+      console,
+      setTimeout: () => 1,
+      clearTimeout() {},
+      requestAnimationFrame(cb) {
+        const id = nextRafId++;
+        rafQueue.push({ id, cb });
+        return id;
+      },
+      cancelAnimationFrame() {},
+      $: (sel, root) => (root || mockDoc).querySelector(sel),
+      $$: () => [],
+      TasbihStateMod: { DEED_TASBIH_PRESETS: {}, TASBIH_PRESETS: {} },
+      coreHooks: {
+        itemDetailCache: new Map(),
+        normalizeReaderAutoScrollSpeed: () => 60,
+        isWakeLockSupported: () => false,
+        toast: () => {}
+      },
+      lazyHooks: {},
+      sharedRefs: {},
+      BOOKMARKS_KEY: "b",
+      COLLECTIONS_KEY: "c",
+      READING_PROGRESS_KEY: "r",
+      DEFAULT_COLLECTION_ID: "favorites",
+      FAVORITES_TAG: "fav",
+      READING_PROGRESS_MIN_CHARS: 400,
+      READING_PROGRESS_DEBOUNCE_MS: 250,
+      state: { readerAutoScrollSpeed: 60, activeReader: null },
+      ic: () => "",
+      setSvgIcon: () => {},
+      announceStatus: () => {},
+      hideAndMoveFocus: () => {},
+      formatArCount: String,
+      stripArabicTashkeel: s => s,
+      normalizeUiDigits: s => s,
+      copyTextFallback: async () => false,
+      prefersReducedMotion: () => {
+        if (!cachedMqlInit) {
+          cachedMqlInit = true;
+          const q = mockWin.matchMedia("(prefers-reduced-motion: reduce)");
+          cachedReduced = Boolean(q.matches);
+          q.addEventListener("change", e => { cachedReduced = Boolean(e.matches); });
+        }
+        return cachedReduced;
+      },
+      readLocalStorageJson: () => null,
+      writeLocalStorageJson: () => {},
+      notifyBackupDataChanged: () => {},
+      syncSavedDeedMetaCache: () => {},
+      focusElementSafely: () => {},
+      syncDisclosureTrigger: () => {},
+      preserveFocusAcrossRender: () => {},
+      escapeAttrVal: s => s,
+      escapeIdSelector: s => s,
+      syncChecklistAccordionSteps: () => {},
+      bindChecklistAccordionToggles: () => {},
+      openNativeDialog: () => {},
+      closeNativeDialog: () => {},
+      bindDialogBackdropDismiss: () => {}
+    };
+    sandbox.globalThis = sandbox;
+
+    const { result: api } = runInVmSandbox(
+      `${strippedReader}\n;({ startReaderAutoScroll, stopReaderAutoScroll, isRunning: () => readerAutoScrollRunning });`,
+      sandbox,
+      { filename: "assets/js/reader.js#autoscroll" }
+    );
+
+    const started = api.startReaderAutoScroll();
+    assert(started === true, "startReaderAutoScroll() must start when reader is visible and scrollable");
+    const queriesAfterStart = readerViewQueries;
+    const matchMediaAfterStart = matchMediaCalls;
+
+    // Run 30 frames (500 ms at ~16.67 ms/frame, speed 60 px/s -> ~30 px)
+    let ts = 1000;
+    for (let f = 0; f < 30; f++) {
+      const next = rafQueue.shift();
+      if (!next) break;
+      next.cb(ts);
+      ts += 16.67;
+    }
+
+    assert(
+      scrollCalls.length > 0 && scrollCalls.every(c => c && c.behavior === "instant"),
+      `Auto-scroll frames must call window.scrollTo with behavior:'instant' (got ${JSON.stringify(scrollCalls.slice(0, 3))})`
+    );
+    assert(
+      scrollYVal >= 25,
+      `Auto-scroll over 500 ms at 60 px/s must advance scrollY smoothly (got ${scrollYVal} px)`
+    );
+    assert(
+      readerViewQueries === queriesAfterStart,
+      `stepReaderAutoScroll must perform 0 #readerView queries per frame (got ${readerViewQueries - queriesAfterStart} extra queries)`
+    );
+    assert(
+      matchMediaCalls === matchMediaAfterStart && matchMediaCalls === 1,
+      `stepReaderAutoScroll must perform 0 extra matchMedia calls per frame (got ${matchMediaCalls} total)`
+    );
+
+    // Toggling reduced-motion mid-scroll stops on the next frame
+    mql.matches = true;
+    mqlChangeCb?.({ matches: true });
+    const nextAfterToggle = rafQueue.shift();
+    if (nextAfterToggle) nextAfterToggle.cb(ts + 16.67);
+    assert(api.isRunning() === false, "Auto-scroll must stop on the next frame when prefers-reduced-motion changes to reduce");
+  }
+
+  return {
+    name: "reader-autoscroll-perf",
+    ok: errors.length === 0,
+    errors,
+    summary: "instant auto-scroll steps, 0 per-frame #readerView/matchMedia lookups, cached MQL change/swap guard, and guarded #appBar scroll listener verified"
+  };
+}
+
 async function validatePerfRuntime(datasets) {
   const results = [
     validateHydrationPerf(datasets),
     validateTasbihTapPerf(),
-    await validateLocationHubPerf()
+    await validateLocationHubPerf(),
+    validateReaderAutoScrollPerf()
   ];
   const errors = results.flatMap(r => r.errors);
   return {
