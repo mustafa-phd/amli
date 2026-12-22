@@ -15,14 +15,12 @@ export const HTML_PAGES = Object.freeze([
   "aml.html"
 ]);
 
-export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
-  { length: 15 },
-  (_, i) => `details/chunk_${i}.json`
-);
+export const DETAIL_CHUNK_STEP = 25;
+export const DETAIL_CHUNK_COUNT = 29;
 
-export const REQUIRED_CITATION_CHUNK_FILES = Array.from(
-  { length: 15 },
-  (_, i) => `citations/chunk_${i}.json`
+export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
+  { length: DETAIL_CHUNK_COUNT },
+  (_, i) => `details/chunk_${i}.json`
 );
 
 export const REQUIRED_MANIFEST_FILES = [
@@ -33,8 +31,7 @@ export const REQUIRED_MANIFEST_FILES = [
   "sources_catalog.json",
   "cities.json",
   "hijri_months.json",
-  ...REQUIRED_DETAIL_CHUNK_FILES,
-  ...REQUIRED_CITATION_CHUNK_FILES
+  ...REQUIRED_DETAIL_CHUNK_FILES
 ];
 
 export const FULL_INDEX_FIELDS = Object.freeze([
@@ -275,10 +272,17 @@ export function listDataShardChunks(subdir, { stripDataPrefix = false } = {}) {
 }
 
 export function loadShardedCitations() {
-  const chunkFiles = listDataShardChunks("citations");
+  const chunkFiles = listDataShardChunks("details");
   const merged = {};
   for (const rel of chunkFiles) {
-    Object.assign(merged, readJson(rel));
+    const chunk = readJson(rel);
+    for (const [idStr, rec] of Object.entries(chunk || {})) {
+      if (!rec || typeof rec !== "object") continue;
+      merged[idStr] = {
+        verification_status: rec.verification_status,
+        citations: Array.isArray(rec.citations) ? rec.citations : []
+      };
+    }
   }
   return merged;
 }
@@ -288,11 +292,10 @@ export function loadCoreDatasets() {
   const index = readJson("data/mafatih_index.json");
   const schedule = readJson("data/calendar_schedule.json");
   const buckets = readJson("data/hijri_day_buckets.json");
-  const timing = readJson("data/timing_windows.json");
   const sources = readJson("data/sources_catalog.json");
   const citations = loadShardedCitations();
   const manifest = readJson("data/catalog_manifest.json");
-  return { full, index, schedule, buckets, timing, sources, citations, manifest };
+  return { full, index, schedule, buckets, sources, citations, manifest };
 }
 
 export function rebuildCatalogManifest({

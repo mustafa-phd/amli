@@ -1330,9 +1330,7 @@ const HTML_ESCAPE_MAP = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;",
 const escapeHtml = str => String(str ?? "").replace(/[&<>"']/g, ch => HTML_ESCAPE_MAP[ch]);
 const PRAYER_STATION_IDS = new Set(["nafila_fajr", "shuruq", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira", "layl"]);
 function shouldIncludeWuduForItem(it) {
-  if (!it) return false;
-  if (typeof it.requires_wudu === "boolean") return it.requires_wudu;
-  return (typeof it.type === "string" ? it.type.trim() : "") === "صلوات ركعتية";
+  return Boolean(it && it.requires_wudu === true);
 }
 const shouldIncludeWuduForStation = st => Boolean(st && (st.rawItem ? shouldIncludeWuduForItem(st.rawItem) : (st.category === "prayer" || PRAYER_STATION_IDS.has(st.id))));
 function getAccordionItems(steps, opts = {}) {

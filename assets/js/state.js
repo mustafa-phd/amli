@@ -1455,6 +1455,9 @@ function prefersReducedMotion() {
   }
 }
 
+const DETAIL_CHUNK_STEP = 25;
+const DETAIL_CHUNK_COUNT = 29;
+
 function getRequiredDetailBuckets(items = state.data) {
   if (!Array.isArray(items) || !items.length) return [];
   const buckets = new Set();
@@ -1462,7 +1465,7 @@ function getRequiredDetailBuckets(items = state.data) {
     if (!it || typeof it !== "object") continue;
     const id = Number(it.id);
     if (Number.isFinite(id) && id >= 0) {
-      buckets.add(Math.floor(id / 50));
+      buckets.add(Math.floor(id / DETAIL_CHUNK_STEP));
     }
   }
   return Array.from(buckets).sort((a, b) => a - b);
@@ -1530,10 +1533,6 @@ async function runAbortablePool(items, workerFn, { concurrency = 3, signal, isAb
   const workerCount = Math.min(concurrency, items.length);
   await Promise.all(Array.from({ length: workerCount }, () => worker()));
   return { aborted };
-}
-
-function getCitationChunkManifestKey(bucket) {
-  return `citations/chunk_${bucket}.json`;
 }
 
 export {
@@ -1674,7 +1673,8 @@ export {
   isOfflineNow,
   isAbortErr,
   runAbortablePool,
-  getCitationChunkManifestKey,
+  DETAIL_CHUNK_STEP,
+  DETAIL_CHUNK_COUNT,
   formatArCount,
   stripArabicTashkeel,
   normAr,

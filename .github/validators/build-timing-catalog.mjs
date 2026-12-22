@@ -1,7 +1,8 @@
 import { mkdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { FULL_INDEX_FIELDS, INDEX_FIELDS, isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { DETAIL_CHUNK_STEP, FULL_INDEX_FIELDS, INDEX_FIELDS, isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./lib/load-data.mjs";
+import { projectCompactCitation } from "./sync-citations.mjs";
 
 const HIJRI_MONTHS_GENITIVE = {
   1: "محرم",
@@ -113,9 +114,12 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
     if (!includedIds.has(item.id)) continue;
     const homeRecord = {};
     for (const field of HOME_INDEX_FIELDS) {
-      if (item[field] !== undefined) {
-        homeRecord[field] = item[field];
-      }
+      const val = item[field];
+      if (val === undefined) continue;
+      if (field === "requires_wudu" && val === false) continue;
+      if (field === "hero_eligible" && val === false) continue;
+      if (field === "schedule_anchor" && val === null) continue;
+      homeRecord[field] = val;
     }
     mafatihHomeIndex.push(homeRecord);
   }
@@ -514,7 +518,6 @@ function derivePeriodicScheduleMeta(ew) {
 }
 
 function buildDerivedArtifacts(fullItems) {
-  const timingWindows = {};
   const mafatihIndex = [];
   const calendarSchedule = {};
   const rawBuckets = createEmptyBuckets();
@@ -557,13 +560,12 @@ function buildDerivedArtifacts(fullItems) {
       calendarSchedule[idStr] = item.calendar_rules;
     }
 
-    timingWindows[idStr] = ew;
-
     const idxRecord = {};
     for (const field of INDEX_FIELDS) {
-      if (item[field] !== undefined) {
-        idxRecord[field] = item[field];
-      }
+      const val = item[field];
+      if (val === undefined) continue;
+      if (field === "requires_wudu" && val === false) continue;
+      idxRecord[field] = val;
     }
     if (typeof item.execution_window?.recurrence === "string" && item.execution_window.recurrence) {
       idxRecord.recurrence = item.execution_window.recurrence;
@@ -600,7 +602,6 @@ function buildDerivedArtifacts(fullItems) {
 
   return {
     fullItems,
-    timingWindows,
     mafatihIndex,
     mafatihHomeIndex,
     calendarSchedule,
@@ -610,7 +611,7 @@ function buildDerivedArtifacts(fullItems) {
   };
 }
 
-const CHUNK_SIZE = 50;
+export const CHUNK_SIZE = DETAIL_CHUNK_STEP;
 
 export function buildDetailChunks(fullItems) {
   const chunkMap = new Map();
@@ -623,50 +624,34 @@ export function buildDetailChunks(fullItems) {
     if (!chunkMap.has(chunkNum)) {
       chunkMap.set(chunkNum, {});
     }
-    const detail = {
-      arabic_text: item.arabic_text ?? ""
-    };
-    if (item.about !== undefined) detail.about = item.about;
-    if (item.guide !== undefined) detail.guide = item.guide;
-    if (item.fadila !== undefined) detail.fadila = item.fadila;
-    if (item.after_ziyarah !== undefined) detail.after_ziyarah = item.after_ziyarah;
-    detail.book = item.book ?? "";
-    detail.part = item.part ?? "";
-    if (item.primary_source_note !== undefined) {
-      detail.primary_source_note = item.primary_source_note;
-    }
-    if (item.subtemporal !== undefined) {
-      detail.subtemporal = item.subtemporal;
-    }
-    if (item.execution_window !== undefined) {
-      detail.execution_window = item.execution_window;
-    }
-    chunkMap.get(chunkNum)[String(item.id)] = detail;
-  }
-  return chunkMap;
-}
-
-export function buildDeedBundles(fullItems, detailChunks) {
-  const bundles = new Map();
-  const sortedItems = [...fullItems].sort((a, b) => a.id - b.id);
-  for (const fullItem of sortedItems) {
-    const id = fullItem.id;
-    const chunkNum = Math.floor(id / CHUNK_SIZE);
-    const chunk = detailChunks.get(chunkNum);
-    const detail = (chunk && chunk[String(id)]) || {};
-    const metaRecord = {};
+    const record = {};
     for (const field of FULL_INDEX_FIELDS) {
-      if (fullItem[field] !== undefined) {
-        metaRecord[field] = fullItem[field];
+      if (item[field] !== undefined) {
+        record[field] = item[field];
       }
     }
-    const merged = { ...metaRecord, ...detail, citations: fullItem.citations ?? [] };
-    if (metaRecord.execution_window !== undefined) {
-      merged.execution_window = metaRecord.execution_window;
+    record.arabic_text = item.arabic_text ?? "";
+    if (item.about !== undefined) record.about = item.about;
+    if (item.guide !== undefined) record.guide = item.guide;
+    if (item.fadila !== undefined) record.fadila = item.fadila;
+    if (item.after_ziyarah !== undefined) record.after_ziyarah = item.after_ziyarah;
+    record.book = item.book ?? "";
+    record.part = item.part ?? "";
+    if (item.primary_source_note !== undefined) {
+      record.primary_source_note = item.primary_source_note;
     }
-    bundles.set(id, merged);
+    if (item.subtemporal !== undefined) {
+      record.subtemporal = item.subtemporal;
+    }
+    if (item.execution_window !== undefined) {
+      record.execution_window = item.execution_window;
+    }
+    record.citations = Array.isArray(item.citations)
+      ? item.citations.map(projectCompactCitation)
+      : [];
+    chunkMap.get(chunkNum)[String(item.id)] = record;
   }
-  return bundles;
+  return chunkMap;
 }
 
 function runBuild() {
@@ -675,7 +660,6 @@ function runBuild() {
 
   const {
     fullItems,
-    timingWindows,
     mafatihIndex,
     mafatihHomeIndex,
     calendarSchedule,
@@ -685,52 +669,42 @@ function runBuild() {
   } = buildDerivedArtifacts(full);
 
   const detailChunks = buildDetailChunks(fullItems);
-  const deedBundles = buildDeedBundles(fullItems, detailChunks);
 
   writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems), "utf8");
-  writeFileSync(repoPath("data/timing_windows.json"), JSON.stringify(timingWindows), "utf8");
   writeFileSync(repoPath("data/mafatih_index.json"), JSON.stringify(mafatihIndex), "utf8");
   writeFileSync(repoPath("data/mafatih_home_index.json"), JSON.stringify(mafatihHomeIndex), "utf8");
   writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(calendarSchedule), "utf8");
   writeFileSync(repoPath("data/hijri_day_buckets.json"), JSON.stringify(hijriDayBuckets), "utf8");
 
   mkdirSync(repoPath("data/details"), { recursive: true });
+  const expectedChunkFiles = new Set();
   const chunkNums = Array.from(detailChunks.keys()).sort((a, b) => a - b);
   for (const chunkNum of chunkNums) {
+    const rel = `data/details/chunk_${chunkNum}.json`;
+    expectedChunkFiles.add(rel);
     writeFileSync(
-      repoPath(`data/details/chunk_${chunkNum}.json`),
+      repoPath(rel),
       JSON.stringify(detailChunks.get(chunkNum)),
       "utf8"
     );
   }
-
-  mkdirSync(repoPath("data/deeds"), { recursive: true });
-  const expectedDeedFiles = new Set();
-  for (const [id, merged] of deedBundles.entries()) {
-    const rel = `data/deeds/${id}.json`;
-    expectedDeedFiles.add(rel);
-    writeFileSync(repoPath(rel), JSON.stringify(merged), "utf8");
-  }
-  for (const existing of walkFiles("data/deeds")) {
-    if (existing.endsWith(".json") && !expectedDeedFiles.has(existing)) {
+  for (const existing of walkFiles("data/details")) {
+    if (existing.endsWith(".json") && !expectedChunkFiles.has(existing)) {
       unlinkSync(repoPath(existing));
     }
   }
 
   const discoveredDetailChunks = listDataShardChunks("details", { stripDataPrefix: true });
-  const discoveredCitationChunks = listDataShardChunks("citations", { stripDataPrefix: true });
-  const discoveredChunks = [...discoveredDetailChunks, ...discoveredCitationChunks];
   const { fileCount: manifestFiles } = rebuildCatalogManifest({
     manifest,
     requiredFiles: REQUIRED_MANIFEST_FILES,
-    discoveredChunks
+    discoveredChunks: discoveredDetailChunks
   });
 
   return {
     recordCount: fullItems.length,
     homeRecordCount: mafatihHomeIndex.length,
     chunkCount: chunkNums.length,
-    deedBundleCount: deedBundles.size,
     scheduledCount: Object.keys(calendarSchedule).length,
     derivedAnnualLabels,
     syncedGuideTimingLabels,
@@ -741,9 +715,9 @@ function runBuild() {
 if (isDirectExecution(import.meta.url)) {
   const summary = runBuild();
   console.log(
-    `[BUILD OK] ${summary.recordCount} records -> timing_windows.json, mafatih_index.json, ` +
+    `[BUILD OK] ${summary.recordCount} records -> mafatih_index.json, ` +
     `mafatih_home_index.json (${summary.homeRecordCount} rows), ` +
-    `${summary.chunkCount} detail chunks, ${summary.deedBundleCount} deed bundles, ` +
+    `${summary.chunkCount} combined detail chunks, ` +
     `calendar_schedule.json (${summary.scheduledCount} rules), ` +
     `hijri_day_buckets.json, catalog_manifest.json (${summary.manifestFiles} SHA-256 prefixes); ` +
     `${summary.derivedAnnualLabels} annual label_ar updated, ` +

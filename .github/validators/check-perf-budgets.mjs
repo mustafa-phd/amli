@@ -566,10 +566,10 @@ export async function validatePerfBudgets() {
     "settings.js must skip eager catalog hydration and hydrate on demand when downloading offline pack"
   );
 
-  // 3. Dedicated lazy IP geolocation module (27c9f983) & externalized offline fallback cities
+  // 3. Dedicated lazy IP geolocation module (27c9f983) & consolidated cities.json catalog
   const expectedIpExports = [
-    "loadOfflineFallbackCities",
-    "getLoadedOfflineFallbackCities",
+    "loadCitiesCatalogData",
+    "getLoadedCitiesCatalog",
     "findNearestCity",
     "formatCoordFallbackLabel",
     "isValidIanaTimeZone",
@@ -587,9 +587,10 @@ export async function validatePerfBudgets() {
   }
   assert(
     !locationIpJs.includes("const OFFLINE_FALLBACK_CITIES = [") &&
-    existsSync(resolve(REPO_ROOT, "data/offline_fallback_cities.json")) &&
-    swJs.includes("'./data/offline_fallback_cities.json'"),
-    "OFFLINE_FALLBACK_CITIES must be externalized to data/offline_fallback_cities.json and precached in sw.js CORE_ASSETS"
+    !existsSync(resolve(REPO_ROOT, "data/offline_fallback_cities.json")) &&
+    existsSync(resolve(REPO_ROOT, "data/cities.json")) &&
+    swJs.includes("'./data/cities.json'"),
+    "data/offline_fallback_cities.json must be removed and consolidated into data/cities.json precached in sw.js CORE_ASSETS"
   );
   assert(
     locationHubJs.includes('from "./location-ip.js"') && /export \{[\s\S]*?autoDetectLocationByIpIfUnset/.test(locationHubJs),
@@ -646,9 +647,9 @@ export async function validatePerfBudgets() {
   const amlJs = readText("assets/js/pages/aml.js");
   assert(
     !amlHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">') &&
-    (themeBootJs.includes("data/deeds/") || amlHtml.includes("data/deeds/")) &&
-    amlJs.includes("data/deeds/"),
-    "aml.html must not preload mafatih_index.json and must prefetch per-deed ./data/deeds/<id>.json bundles"
+    themeBootJs.includes("data/details/chunk_") &&
+    amlJs.includes("data/details/chunk_"),
+    "aml.html must not preload mafatih_index.json and must prefetch combined ./data/details/chunk_<n>.json bundles"
   );
   const fetchColdMatch = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
   assert(

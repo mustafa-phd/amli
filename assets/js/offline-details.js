@@ -10,7 +10,7 @@ import {
   safeGetStorageItem,
   isAbortErr,
   runAbortablePool,
-  getCitationChunkManifestKey,
+  DETAIL_CHUNK_STEP,
   getRequiredDetailBuckets,
   hasDetailCachesApi,
   isSwControlledPage,
@@ -211,9 +211,8 @@ async function probeDetailCachePathnames() {
 async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
   const cachedBuckets = new Set();
   const missingDetailBuckets = [];
-  const missingCitationBuckets = [];
   if (!Array.isArray(buckets) || !buckets.length) {
-    return { buckets: [], cachedBuckets, missingDetailBuckets, missingCitationBuckets, indexCached: false };
+    return { buckets: [], cachedBuckets, missingDetailBuckets, indexCached: false };
   }
 
   const bucketItems = new Map();
@@ -222,7 +221,7 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
       if (!it || typeof it !== "object") continue;
       const id = Number(it.id);
       if (!Number.isFinite(id) || id < 0) continue;
-      const b = Math.floor(id / 50);
+      const b = Math.floor(id / DETAIL_CHUNK_STEP);
       if (!bucketItems.has(b)) bucketItems.set(b, []);
       bucketItems.get(b).push(String(id));
     }
@@ -252,7 +251,7 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
       for (const k of idbKeySet) {
         const num = Number(k);
         if (!Number.isFinite(num) || num < 0) continue;
-        const b = Math.floor(num / 50);
+        const b = Math.floor(num / DETAIL_CHUNK_STEP);
         idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1);
       }
     }
@@ -271,8 +270,6 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
     const bucket = buckets[i];
     const detailStale = typeof coreHooks.isManifestFileStale === "function" &&
       coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket));
-    const citationStale = typeof coreHooks.isManifestFileStale === "function" &&
-      coreHooks.isManifestFileStale(getCitationChunkManifestKey(bucket));
 
     let detailCached = !detailStale && detailChunkCache.has(bucket);
     if (!detailStale && !detailCached && idbKeySet) {
@@ -286,23 +283,15 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
       detailCached = isPathInDetailCache(`/data/details/chunk_${bucket}.json`);
     }
 
-    const citationCached = !citationStale && (
-      Boolean(lazyHooks.isCitationBucketCached?.(bucket)) ||
-      isPathInDetailCache(`/data/citations/chunk_${bucket}.json`)
-    );
-
     if (!detailCached) missingDetailBuckets.push(bucket);
-    if (!citationCached) missingCitationBuckets.push(bucket);
-    if (detailCached && citationCached) {
-      cachedBuckets.add(bucket);
-    }
+    else cachedBuckets.add(bucket);
   }
 
   const indexStale = typeof coreHooks.isManifestFileStale === "function" &&
     coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
   const indexCached = !indexStale && isPathInDetailCache("/data/mafatih_index.json");
 
-  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, missingCitationBuckets, indexCached };
+  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, indexCached };
 }
 
 async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
@@ -314,8 +303,7 @@ function matchesPreInspected(preInspected, buckets) {
   if (!preInspected || typeof preInspected !== "object") return false;
   if (
     !(preInspected.cachedBuckets instanceof Set) ||
-    !Array.isArray(preInspected.missingDetailBuckets) ||
-    !Array.isArray(preInspected.missingCitationBuckets)
+    !Array.isArray(preInspected.missingDetailBuckets)
   ) {
     return false;
   }
@@ -335,11 +323,10 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
     ? {
         cachedBuckets: new Set(preInspected.cachedBuckets),
         missingDetailBuckets: [...preInspected.missingDetailBuckets],
-        missingCitationBuckets: [...preInspected.missingCitationBuckets],
         indexCached: preInspected.indexCached === true
       }
     : await inspectCachedBuckets(targetBuckets);
-  const { cachedBuckets: cachedSet, missingDetailBuckets, missingCitationBuckets } = inspected;
+  const { cachedBuckets: cachedSet, missingDetailBuckets } = inspected;
   const indexStale = typeof coreHooks.isManifestFileStale === "function" &&
     coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
   const needIndex = !inspected.indexCached || indexStale;
@@ -359,19 +346,18 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
 
   let downloaded = 0;
   const failed = [];
-  const failedCitBucketSet = new Set();
   let aborted = false;
 
   if (typeof onProgress === "function") {
     onProgress({ completed: cachedSet.size, total, downloaded, failed: 0, bucket: null });
   }
 
-  const runCitationsLoad = async () => {
+  const runSourcesLoad = async () => {
     if (typeof coreHooks.ensureCitationsLoaded !== "function") return true;
     try {
       const citRes = await coreHooks.ensureCitationsLoaded({
         all: true,
-        buckets: missingCitationBuckets,
+        buckets: [],
         cacheOnly: true,
         skipCacheMatch: true,
         signal
@@ -381,16 +367,11 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
         aborted = true;
         return false;
       }
-      const failedCitBuckets = Array.isArray(citRes.failedBuckets) ? citRes.failedBuckets : [];
-      for (const b of failedCitBuckets) {
-        failedCitBucketSet.add(b);
-        failed.push(`citations:${b}`);
-      }
       if (citRes.sourcesLoaded === false) failed.push("sources_catalog");
-      return citRes.complete !== false && failedCitBuckets.length === 0 && citRes.sourcesLoaded !== false;
+      return citRes.sourcesLoaded !== false;
     } catch (err) {
       if (isAbortErr(err, signal)) aborted = true;
-      else failed.push("citations");
+      else failed.push("sources_catalog");
       return false;
     }
   };
@@ -406,11 +387,11 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
     }
   };
 
-  let citComplete;
+  let sourcesComplete;
   let indexComplete;
   if (missingDetailBuckets.length) {
     let poolRes;
-    [poolRes, citComplete, indexComplete] = await Promise.all([
+    [poolRes, sourcesComplete, indexComplete] = await Promise.all([
       runAbortablePool(missingDetailBuckets, async bucket => {
         try {
           await loadDetailChunk(bucket, { signal, cacheOnly: true, skipCacheMatch: true });
@@ -425,38 +406,19 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
           onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
         }
       }, { concurrency: 3, signal }),
-      runCitationsLoad(),
+      runSourcesLoad(),
       runIndexLoad()
     ]);
     if (poolRes.aborted) aborted = true;
   } else {
-    [citComplete, indexComplete] = await Promise.all([
-      runCitationsLoad(),
+    [sourcesComplete, indexComplete] = await Promise.all([
+      runSourcesLoad(),
       runIndexLoad()
     ]);
   }
 
-  let cachedChanged = false;
-  for (const b of failedCitBucketSet) {
-    if (cachedSet.delete(b)) cachedChanged = true;
-    state.offlinePack?.cachedBuckets.delete(b);
-  }
-  if (!aborted) {
-    const missingDetailSet = new Set(missingDetailBuckets);
-    for (const b of missingCitationBuckets) {
-      if (!missingDetailSet.has(b) && !failedCitBucketSet.has(b) && !cachedSet.has(b)) {
-        cachedSet.add(b);
-        state.offlinePack?.cachedBuckets.add(b);
-        cachedChanged = true;
-      }
-    }
-  }
-  if (cachedChanged && typeof onProgress === "function") {
-    onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket: null });
-  }
-
   coreHooks.flushManifestHashes?.();
-  const complete = !aborted && failed.length === 0 && cachedSet.size === total && citComplete && indexComplete;
+  const complete = !aborted && failed.length === 0 && cachedSet.size === total && sourcesComplete && indexComplete;
   return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
 }
 
@@ -490,18 +452,6 @@ async function clearOfflineLibraryPack() {
     } catch {}
   }
   resetDetailCacheHandle();
-  if (typeof navigator !== "undefined" && navigator.serviceWorker) {
-    try {
-      const msg = { type: "CLEAR_DETAIL_MEMO" };
-      if (typeof navigator.serviceWorker.controller?.postMessage === "function") {
-        navigator.serviceWorker.controller.postMessage(msg);
-      } else if (typeof navigator.serviceWorker.getRegistration === "function") {
-        navigator.serviceWorker.getRegistration().then(reg => {
-          reg?.active?.postMessage?.(msg);
-        }).catch(() => {});
-      }
-    } catch {}
-  }
   if (state.offlinePack) {
     state.offlinePack.downloading = false;
     state.offlinePack.error = false;
@@ -534,7 +484,7 @@ function refreshActiveReaderWithDetail(itemId, detail) {
 
 async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
   throwIfAborted(signal);
-  const bucket = Math.floor(itemId / 50);
+  const bucket = Math.floor(itemId / DETAIL_CHUNK_STEP);
   const chunk = await loadDetailChunk(bucket, options);
   const detail = chunk && chunk[String(itemId)];
   if (!detail) throw new Error("Detail not found");
@@ -543,7 +493,7 @@ async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
 
 async function fetchItemDetail(itemId, signal) {
   throwIfAborted(signal);
-  const bucket = Math.floor(itemId / 50);
+  const bucket = Math.floor(itemId / DETAIL_CHUNK_STEP);
   const chunkStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket));
   const netOpts = chunkStale ? { forceRefresh: true } : undefined;
   let skipColdIdbRead = false;

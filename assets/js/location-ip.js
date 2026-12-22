@@ -17,51 +17,59 @@ import {
 
 const DEG2RAD = Math.PI / 180;
 
-const OFFLINE_FALLBACK_CITIES_URL = "./data/offline_fallback_cities.json";
-let offlineFallbackCitiesCache = null;
-let offlineFallbackCitiesPromise = null;
-let nodeFallbackCities = null;
+const CITIES_CATALOG_URL = "./data/cities.json";
+let citiesCatalogCache = null;
+let citiesCatalogPromise = null;
+let nodeCitiesCatalog = null;
 
 if (typeof process !== "undefined" && process.versions?.node) {
   try {
     const { readFileSync } = await import("node:fs");
-    const parsed = JSON.parse(readFileSync(new URL("../../data/offline_fallback_cities.json", import.meta.url), "utf8"));
-    if (Array.isArray(parsed) && parsed.length) nodeFallbackCities = parsed;
+    const parsed = JSON.parse(readFileSync(new URL("../../data/cities.json", import.meta.url), "utf8"));
+    if (Array.isArray(parsed) && parsed.length) nodeCitiesCatalog = parsed;
   } catch {}
 }
 
-function getLoadedOfflineFallbackCities() {
-  if (Array.isArray(offlineFallbackCitiesCache) && offlineFallbackCitiesCache.length) {
-    return offlineFallbackCitiesCache;
+function getLoadedCitiesCatalog() {
+  if (Array.isArray(state.cities) && state.cities.length) {
+    return state.cities;
   }
-  return Array.isArray(nodeFallbackCities) ? nodeFallbackCities : [];
+  if (Array.isArray(citiesCatalogCache) && citiesCatalogCache.length) {
+    return citiesCatalogCache;
+  }
+  return Array.isArray(nodeCitiesCatalog) ? nodeCitiesCatalog : [];
 }
 
-async function loadOfflineFallbackCities(fetchImpl = null) {
-  if (Array.isArray(offlineFallbackCitiesCache) && offlineFallbackCitiesCache.length) {
-    return offlineFallbackCitiesCache;
+async function loadCitiesCatalogData(fetchImpl = null, options = null) {
+  const bypassCache = Boolean(options && options.bypassCache);
+  if (!bypassCache && Array.isArray(state.cities) && state.cities.length) {
+    return state.cities;
   }
-  if (offlineFallbackCitiesPromise) return offlineFallbackCitiesPromise;
+  if (!bypassCache && Array.isArray(citiesCatalogCache) && citiesCatalogCache.length) {
+    return citiesCatalogCache;
+  }
+  if (citiesCatalogPromise) return citiesCatalogPromise;
   const fetcher = typeof fetchImpl === "function"
     ? fetchImpl
     : (typeof fetch === "function" ? fetch : null);
-  if (!fetcher) return [];
-  offlineFallbackCitiesPromise = Promise.resolve()
-    .then(() => fetcher(OFFLINE_FALLBACK_CITIES_URL))
+  if (!fetcher) return Array.isArray(nodeCitiesCatalog) ? nodeCitiesCatalog : [];
+  citiesCatalogPromise = Promise.resolve()
+    .then(() => fetcher(CITIES_CATALOG_URL))
     .then(res => (res && res.ok ? res.json() : null))
     .then(parsed => {
       if (Array.isArray(parsed) && parsed.length) {
-        offlineFallbackCitiesCache = parsed;
-        return offlineFallbackCitiesCache;
+        citiesCatalogCache = parsed;
+        citiesCatalogPromise = null;
+        return citiesCatalogCache;
       }
-      offlineFallbackCitiesPromise = null;
+      citiesCatalogPromise = null;
       return [];
     })
     .catch(() => {
-      offlineFallbackCitiesPromise = null;
+      citiesCatalogPromise = null;
       return [];
     });
-  return offlineFallbackCitiesPromise;
+  return citiesCatalogPromise;
 }
 
 function haversineKm(lat1, lng1, lat2, lng2) {
@@ -102,18 +110,23 @@ function isValidIanaTimeZone(tz) {
 
 function getCitiesCatalog(catalog = null) {
   if (Array.isArray(catalog) && catalog.length) return catalog;
-  return Array.isArray(state.cities) && state.cities.length ? state.cities : getLoadedOfflineFallbackCities();
+  return getLoadedCitiesCatalog();
 }
 
 function resolveTimezoneForCoords(lat, lng, countryAr = "", citiesList = null) {
   if (!isValidCoords(lat, lng)) return "";
-  const nearest = findNearestCity(lat, lng, getCitiesCatalog(citiesList));
-  if (nearest && nearest.city && isValidIanaTimeZone(nearest.city.tz)) {
-    const normCountry = countryAr ? coreHooks.normArSearch(countryAr) : "";
-    const cityCountry = nearest.city.countryAr ? coreHooks.normArSearch(nearest.city.countryAr) : "";
-    if (nearest.distanceKm <= 600 || (normCountry && cityCountry === normCountry && nearest.distanceKm <= 1500)) {
-      return nearest.city.tz;
+  const catalog = getCitiesCatalog(citiesList);
+  const normCountry = countryAr ? coreHooks.normArSearch(countryAr) : "";
+  if (normCountry && Array.isArray(catalog) && catalog.length) {
+    const sameCountry = catalog.filter(c => c && c.countryAr && coreHooks.normArSearch(c.countryAr) === normCountry);
+    const nearestInCountry = findNearestCity(lat, lng, sameCountry);
+    if (nearestInCountry && nearestInCountry.city && isValidIanaTimeZone(nearestInCountry.city.tz) && nearestInCountry.distanceKm <= 1500) {
+      return nearestInCountry.city.tz;
     }
+  }
+  const nearest = findNearestCity(lat, lng, catalog);
+  if (nearest && nearest.city && isValidIanaTimeZone(nearest.city.tz) && nearest.distanceKm <= 600) {
+    return nearest.city.tz;
   }
   const offsetHours = Math.max(-12, Math.min(14, Math.round(lng / 15)));
   const etcTz = offsetHours === 0 ? "Etc/GMT" : (offsetHours > 0 ? `Etc/GMT-${offsetHours}` : `Etc/GMT+${Math.abs(offsetHours)}`);
@@ -235,7 +248,7 @@ async function detectLocationByIp(options = {}) {
     const hasCallerCatalog = Array.isArray(options.catalog) && options.catalog.length > 0;
     const hasStateCities = Array.isArray(state.cities) && state.cities.length > 0;
     if (!hasCallerCatalog && !hasStateCities && (!parsed.city || !parsed.tz || !isValidIanaTimeZone(parsed.tz))) {
-      await loadOfflineFallbackCities();
+      await loadCitiesCatalogData();
     }
     return resolveIpLocationToRecord(data, options.catalog || null);
   } catch {
@@ -277,7 +290,7 @@ async function tryGrantedGpsLocation() {
     const lat = fix.coords.latitude, lng = fix.coords.longitude;
     if (!isValidCoords(lat, lng)) return null;
     if (!Array.isArray(state.cities) || !state.cities.length) {
-      await loadOfflineFallbackCities();
+      await loadCitiesCatalogData();
     }
     const nearest = findNearestCity(lat, lng, getCitiesCatalog(null));
     const named = Boolean(nearest && nearest.city && nearest.distanceKm <= 30);
@@ -374,8 +387,8 @@ function autoDetectLocationByIpIfUnset(options = {}) {
 }
 
 export {
-  loadOfflineFallbackCities,
-  getLoadedOfflineFallbackCities,
+  loadCitiesCatalogData,
+  getLoadedCitiesCatalog,
   findNearestCity,
   formatCoordFallbackLabel,
   isValidIanaTimeZone,

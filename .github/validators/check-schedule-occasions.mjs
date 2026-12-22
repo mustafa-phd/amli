@@ -1202,9 +1202,9 @@ export async function validateFastingTaxonomy(datasets) {
   const fnMatch = amlJs.match(/async function resolveCanonicalDeed\([\s\S]*?\n\}/);
   assert(Boolean(fnMatch), "Could not locate resolveCanonicalDeed in assets/js/pages/aml.js");
   if (fnMatch) {
-    const resolveCanonicalDeed = runInVmSandbox(`(${fnMatch[0]})`, { fetchPerDeedBundle: async () => null }, "assets/js/pages/aml.js#resolveCanonicalDeed").result;
-    const deed20 = readJson("data/deeds/20.json");
-    const deed35 = readJson("data/deeds/35.json");
+    const resolveCanonicalDeed = runInVmSandbox(`(${fnMatch[0]})`, { fetchCombinedDeedRecord: async () => null }, "assets/js/pages/aml.js#resolveCanonicalDeed").result;
+    const deed20 = readJson("data/details/chunk_0.json")["20"];
+    const deed35 = readJson("data/details/chunk_1.json")["35"];
     const realMap = new Map([[20, deed20], [35, deed35]]);
     const resolvedReal = await resolveCanonicalDeed(deed20, async id => realMap.get(id) ?? null);
     assert(resolvedReal?.id === 35 && resolvedReal?.canonical_id == null, `resolveCanonicalDeed must resolve deed #20 to canonical deed #35 (got #${resolvedReal?.id})`);

@@ -487,7 +487,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
     const idsToDelete = new Set();
     const addIfStale = rawId => {
       const id = Number(rawId);
-      if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 50))) {
+      if (Number.isFinite(id) && id >= 0 && staleBucketSet.has(Math.floor(id / 25))) {
         idsToDelete.add(String(rawId));
       }
     };
@@ -517,7 +517,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
     coreHooks.renderOfflineLibraryCard?.();
     if (state.activeReader?.item) {
       const activeId = Number(state.activeReader.item.id);
-      if (Number.isFinite(activeId) && staleBucketSet.has(Math.floor(activeId / 50))) {
+      if (Number.isFinite(activeId) && staleBucketSet.has(Math.floor(activeId / 25))) {
         coreHooks.fetchItemDetailFromNetwork?.(activeId, undefined, { forceRefresh: true })
           ?.then(fresh => {
             if (!fresh) return;

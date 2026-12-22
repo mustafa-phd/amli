@@ -1216,11 +1216,14 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
     const sourcesAcc = bodyEl.querySelector("#readerSourcesAccordion");
     if (sourcesAcc && typeof sourcesAcc.addEventListener === "function") {
       const isStale = () => !sourcesAcc.isConnected || !state.activeReader || state.activeReader.itemId !== itemId;
-      const itemBucket = Math.floor(Number(it.id) / 50);
+      const itemBucket = Math.floor(Number(it.id) / 25);
       const hasEmbeddedCitations = () => Boolean(
         Array.isArray(merged.citations) &&
         merged.citations.length > 0 &&
-        merged.citations.every(c => c && typeof c === "object" && (c.primary_book || c.book_title))
+        (
+          merged.citations.every(c => c && typeof c === "object" && (c.primary_book || c.book_title)) ||
+          (state.sourcesById && state.sourcesById.size > 0 && merged.citations.every(c => c && typeof c === "object" && c.source_id))
+        )
       );
       const hasLoadedCatalogCitations = () => Boolean(
         state.sourcesById && state.sourcesById.size > 0 &&

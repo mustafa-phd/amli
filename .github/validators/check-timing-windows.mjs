@@ -134,12 +134,8 @@ function validateSubWindow(idStr, idx, sw, errors) {
 
 export function validateTimingWindows(datasets) {
   const errors = [];
-  const { full, timing, schedule } = datasets ?? loadCoreDatasets();
-
-  if (!timing || typeof timing !== "object" || Array.isArray(timing)) {
-    errors.push("data/timing_windows.json must be a JSON object");
-    return { name: "timing-windows", ok: false, errors, summary: "invalid timing_windows.json" };
-  }
+  const { full, schedule } = datasets ?? loadCoreDatasets();
+  const timing = Object.fromEntries(full.map(item => [String(item.id), item.execution_window]));
 
   const fullById = new Map(full.map(item => [String(item.id), item]));
 

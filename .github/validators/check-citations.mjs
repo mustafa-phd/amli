@@ -1,4 +1,4 @@
-import { runCli, loadCoreDatasets, readJson, normalizeArabicCore, stripArabicDiacritics } from "./lib/load-data.mjs";
+import { runCli, loadCoreDatasets, readJson, normalizeArabicCore, stripArabicDiacritics, DETAIL_CHUNK_STEP, DETAIL_CHUNK_COUNT } from "./lib/load-data.mjs";
 import { computeVerificationTier, projectCompactCitation } from "./sync-citations.mjs";
 import { getVerificationTier } from "../../assets/js/deed-modal.js";
 
@@ -252,8 +252,8 @@ export function validateCitations(datasets) {
     return { name: "citations", ok: false, errors, summary: "invalid sources_catalog.json" };
   }
   if (!citations || typeof citations !== "object" || Array.isArray(citations)) {
-    errors.push("Sharded citation chunks (data/citations/chunk_*.json) must form a JSON object");
-    return { name: "citations", ok: false, errors, summary: "invalid sharded citation chunks" };
+    errors.push("Embedded citations in data/details/chunk_*.json must form a JSON object");
+    return { name: "citations", ok: false, errors, summary: "invalid embedded citations" };
   }
 
   const sourceById = new Map();
@@ -293,7 +293,7 @@ export function validateCitations(datasets) {
     if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
       errors.push(`ID ${idStr}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
     }
-    const chunkPath = `data/citations/chunk_${Math.floor(item.id / 50)}.json`;
+    const chunkPath = `data/details/chunk_${Math.floor(item.id / DETAIL_CHUNK_STEP)}.json`;
     const entry = citations[idStr];
     if (!entry || typeof entry !== "object") {
       errors.push(`ID ${idStr}: missing from ${chunkPath}`);
@@ -670,27 +670,27 @@ export function validateCitations(datasets) {
     }
   }
 
-  // Verify sharded citation chunks data/citations/chunk_0.json..chunk_14.json match data/mafatih_full.json
+  // Verify embedded citations in combined chunks data/details/chunk_0.json..chunk_28.json match data/mafatih_full.json
   const shardedChunks = new Map();
-  for (let i = 0; i < 15; i++) {
+  for (let i = 0; i < DETAIL_CHUNK_COUNT; i++) {
     try {
-      const chunkObj = readJson(`data/citations/chunk_${i}.json`);
+      const chunkObj = readJson(`data/details/chunk_${i}.json`);
       shardedChunks.set(i, chunkObj);
       for (const idStr of Object.keys(chunkObj || {})) {
         const numId = Number(idStr);
         if (!fullById.has(idStr)) {
-          errors.push(`ID ${idStr}: present in data/citations/chunk_${i}.json but missing from data/mafatih_full.json`);
-        } else if (Math.floor(numId / 50) !== i) {
-          errors.push(`ID ${idStr}: placed in wrong citation chunk data/citations/chunk_${i}.json (expected chunk_${Math.floor(numId / 50)}.json)`);
+          errors.push(`ID ${idStr}: present in data/details/chunk_${i}.json but missing from data/mafatih_full.json`);
+        } else if (Math.floor(numId / DETAIL_CHUNK_STEP) !== i) {
+          errors.push(`ID ${idStr}: placed in wrong combined chunk data/details/chunk_${i}.json (expected chunk_${Math.floor(numId / DETAIL_CHUNK_STEP)}.json)`);
         }
       }
     } catch (err) {
-      errors.push(`Sharded citation chunk data/citations/chunk_${i}.json error: ${err.message}`);
+      errors.push(`Combined chunk data/details/chunk_${i}.json error: ${err.message}`);
     }
   }
   for (const item of full) {
     const idStr = String(item.id);
-    const chunkNum = Math.floor(item.id / 50);
+    const chunkNum = Math.floor(item.id / DETAIL_CHUNK_STEP);
     const chunkObj = shardedChunks.get(chunkNum);
     if (!chunkObj) continue;
     const expectedCompact = {
@@ -698,9 +698,16 @@ export function validateCitations(datasets) {
       citations: (Array.isArray(item.citations) ? item.citations : []).map(projectCompactCitation)
     };
     if (!(idStr in chunkObj)) {
-      errors.push(`ID ${idStr}: missing from data/citations/chunk_${chunkNum}.json`);
-    } else if (JSON.stringify(chunkObj[idStr]) !== JSON.stringify(expectedCompact)) {
-      errors.push(`ID ${idStr}: sharded citation record in data/citations/chunk_${chunkNum}.json diverges from data/mafatih_full.json`);
+      errors.push(`ID ${idStr}: missing from data/details/chunk_${chunkNum}.json`);
+    } else {
+      const rec = chunkObj[idStr] || {};
+      const actualCompact = {
+        verification_status: rec.verification_status,
+        citations: rec.citations
+      };
+      if (JSON.stringify(actualCompact) !== JSON.stringify(expectedCompact)) {
+        errors.push(`ID ${idStr}: embedded citation record in data/details/chunk_${chunkNum}.json diverges from data/mafatih_full.json`);
+      }
     }
   }
 
