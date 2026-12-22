@@ -706,12 +706,16 @@ export function getUntimedShelfState(ctx = {}) {
 }
 
 export function expandUntimedShelf({ scroll = false } = {}, ctx = {}) {
-  const { worshipRenderState, applyAnytimeShelfOpenState } = ctx;
+  const { worshipRenderState, applyAnytimeShelfOpenState, syncAnytimeShelf } = ctx;
   const { wrap, shelf, ready } = getUntimedShelfState(ctx);
   if (!ready) return false;
   worshipRenderState.anytimeShelfOpen = true;
   applyAnytimeShelfOpenState(shelf, true);
-  syncAnytimeShelfToolbar(shelf, worshipRenderState.lastAnytimeDeeds || [], ctx);
+  if (typeof syncAnytimeShelf === "function") {
+    syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
+  } else {
+    syncAnytimeShelfToolbar(shelf, worshipRenderState.lastAnytimeDeeds || [], ctx);
+  }
   if (scroll) scrollElementIntoViewSafe(wrap);
   return true;
 }
