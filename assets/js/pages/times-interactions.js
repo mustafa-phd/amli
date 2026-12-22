@@ -99,8 +99,8 @@ export function syncAnytimeShelfToolbar(shelf, anytimeDeeds, ctx = {}) {
   refs.toolbar = syncDeedFilterToolbar(refs.panel, refs.grid, stillShow, shelfFilter, {
     toolbar: refs.toolbar,
     extraClass: "anytime-shelf-toolbar",
-    placeholder: "ابحث في أعمال اليوم...",
-    ariaLabel: "البحث في أعمال اليوم",
+    placeholder: "ابحث في أعمال ومناسبات اليوم...",
+    ariaLabel: "البحث في أعمال ومناسبات اليوم",
     resetOnHide: true,
     onChange: () => syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || latestDeeds, { isLoadingShell: false })
   });
@@ -112,7 +112,7 @@ export function buildShelfEmptyNode(shelf, anytimeDeeds, { isLoadingShell = fals
   return buildEmptyStateNode({
     tag: "div",
     className: "shelf-empty",
-    message: shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال اليوم.",
+    message: shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال ومناسبات اليوم.",
     actionLabel: (shelfQuery || shelfRemainingOnly) ? "إظهار الكل" : "",
     actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
     onAction: (shelfQuery || shelfRemainingOnly) ? (e => {
@@ -130,7 +130,7 @@ export function buildShelfEmptyNode(shelf, anytimeDeeds, { isLoadingShell = fals
             () => refs.panel && ($(".anytime-shelf-toolbar .w-drawer-filter-chip", refs.panel) || $(".w-drawer-filter-chip", refs.panel)),
             refs.toggleBtn
           ],
-          statusMessage: "تم إظهار جميع أعمال اليوم"
+          statusMessage: "تم إظهار جميع أعمال ومناسبات اليوم"
         }
       );
     }) : null

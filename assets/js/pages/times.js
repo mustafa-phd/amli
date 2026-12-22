@@ -58,6 +58,20 @@ const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
   429: "basmala_hawqala7",
   467: "istighfar400"
 });
+const EDUCATIONAL_PROSTRATION_CARDS = Object.freeze([
+  Object.freeze({
+    id: 436,
+    stationId: "edu-m-436",
+    title: "كيفية سجدة الشكر",
+    kind: "تعليمي • سجدة الشكر"
+  }),
+  Object.freeze({
+    id: 437,
+    stationId: "edu-m-437",
+    title: "سجدة الإمام الكاظم والإمام الرضا عليهما السلام وبعض أصحابهما",
+    kind: "تعليمي • سجدة الشكر"
+  })
+]);
 function getDedicatedTasbihPresetId(item) {
   if (!item || item.id == null) return null;
   const numId = Number(item.id);
@@ -1123,7 +1137,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     shelf = document.createElement("section");
     shelf.className = "anytime-shelf daily-untimed-shelf";
     shelf.dataset.sectionMode = "anytime";
-    shelf.setAttribute("aria-label", "أعمال اليوم بدون وقت محدد");
+    shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد");
 
     const toggleBtn = document.createElement("button");
     toggleBtn.type = "button";
@@ -1134,8 +1148,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       <span class="anytime-shelf-toggle-main">
         ${ic("auto_awesome", "s20")}
         <span class="anytime-shelf-text">
-          <div class="anytime-shelf-title">أعمال اليوم</div>
-          <div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>
+          <div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>
+          <div class="anytime-shelf-sub">أعمال يومية وأسبوعية وشهرية وسنوية بدون وقت محدد</div>
         </span>
       </span>
       <span class="anytime-shelf-right">
@@ -1284,7 +1298,9 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
           const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
           const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
           const titleStr = deed.name || "";
-          const pillStr = deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي");
+          const pillStr = secDef.key === "annual"
+            ? "سنوي"
+            : (secDef.key === "monthly" ? "شهري" : (secDef.key === "weekday" ? "أسبوعي" : "يومي"));
           const kindStr = deed.kind || "";
           let btn = dId ? existingBtns.get(dId) : null;
           if (btn && btn._refs) {
@@ -1686,6 +1702,72 @@ function renderWorshipSections(now, stations) {
       }
     }
     reconcileChildOrder(grid, desiredGridChildren);
+  }
+
+  // Dedicated educational prostration cards (removed from prayer drawers, 2 regular cards side-by-side linking to aml.html)
+  if (EDUCATIONAL_PROSTRATION_CARDS.length > 0) {
+    let eduHead = existingHeads.get("educational");
+    if (!eduHead) {
+      eduHead = document.createElement("div");
+      eduHead.className = "sec-title-row";
+      eduHead.dataset.sectionHead = "educational";
+    }
+    let eduHeadingEl = eduHead.querySelector("h2.sec-title");
+    if (!eduHeadingEl) {
+      eduHeadingEl = document.createElement("h2");
+      eduHeadingEl.className = "sec-title";
+      eduHead.appendChild(eduHeadingEl);
+    }
+    const eduTitle = "سجدة الشكر (تعليمية)";
+    const eduMainSpan = eduHeadingEl.querySelector(".sec-title-main");
+    if (!eduMainSpan || eduMainSpan.textContent !== eduTitle) {
+      eduHeadingEl.innerHTML = `<span class="sec-title-main">${ic("menu_book", "s18")}${escapeHtml(eduTitle)}</span>`;
+    }
+    let eduGrid = existingGrids.get("educational");
+    if (!eduGrid) {
+      eduGrid = document.createElement("div");
+      eduGrid.className = "two-col-grid";
+      eduGrid.dataset.sectionMode = "educational";
+    }
+    const desiredEduCards = [];
+    for (let e = 0; e < EDUCATIONAL_PROSTRATION_CARDS.length; e++) {
+      const def = EDUCATIONAL_PROSTRATION_CARDS[e];
+      let wrap = existingWraps.get(def.stationId);
+      if (wrap) {
+        existingWraps.delete(def.stationId);
+      } else {
+        wrap = document.createElement("div");
+        wrap.className = "w-card-wrap is-educational-card";
+        wrap.dataset.stationId = def.stationId;
+        wrap.dataset.itemId = `m-${def.id}`;
+        const mainRow = document.createElement("div");
+        mainRow.className = "w-card-main";
+        const link = document.createElement("a");
+        link.className = "w-card sl focus-inset";
+        link.href = `/aml?id=${encodeURIComponent(String(def.id))}&from=times`;
+        link.dataset.stationId = def.stationId;
+        link.dataset.itemId = `m-${def.id}`;
+        link.innerHTML = `
+          <div class="w-card-top">
+            <div>
+              <div class="w-name">${escapeHtml(def.title)}</div>
+              <div class="w-kind">${escapeHtml(def.kind)}</div>
+            </div>
+          </div>
+          <div class="card-prog-foot">
+            <span class="w-card-link-cue">اقرأ العمل ${ic("chevron_left", "s16")}</span>
+          </div>
+        `;
+        mainRow.appendChild(link);
+        wrap.appendChild(mainRow);
+      }
+      desiredEduCards.push(wrap);
+    }
+    reconcileChildOrder(eduGrid, desiredEduCards);
+    desiredTopLevel.push(eduHead, eduGrid);
+    if (!isColdAtomicSwap) {
+      reconcileChildOrder(container, desiredTopLevel);
+    }
   }
 
   if (isColdAtomicSwap) {

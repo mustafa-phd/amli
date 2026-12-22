@@ -147,14 +147,12 @@ export async function validateV150HijriSettings() {
     "core-app.js and base.css must not retain dead #hijriBarResetBtn / .hijri-reset-inline code or styles"
   );
 
-  // - Rename 'أعمال ومناسبات اليوم' -> 'أعمال اليوم'
+  // - Shelf title 'أعمال ومناسبات اليوم' (with weekly/monthly/annual subsections inside)
   assert(
-    !timesJs.includes("أعمال ومناسبات اليوم") &&
-    !indexHtml.includes("أعمال ومناسبات اليوم") &&
-    !coreAppSrc.includes("أعمال ومناسبات اليوم") &&
-    timesJs.includes('<div class="anytime-shelf-title">أعمال اليوم</div>') &&
-    timesJs.includes('shelf.setAttribute("aria-label", "أعمال اليوم بدون وقت محدد")'),
-    "'أعمال ومناسبات اليوم' must be renamed to 'أعمال اليوم' everywhere in the UI"
+    timesJs.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
+    indexHtml.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
+    timesJs.includes('shelf.setAttribute("aria-label", "أعمال ومناسبات اليوم بدون وقت محدد")'),
+    "Daily untimed shelf must use 'أعمال ومناسبات اليوم' title and aria-label"
   );
 
   // - Default timer filters: Nawafil & Salat al-Layl OFF by default, toggleable on/off

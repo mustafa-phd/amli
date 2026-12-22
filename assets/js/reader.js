@@ -1142,6 +1142,24 @@ function renderDeedTasbihLaunchHtml(item) {
   return `<div class="reader-tasbih-launch-bar" id="readerTasbihLaunchBar" role="region" aria-label="تسبيح العمل">${btnsHtml}</div>`;
 }
 
+const SAJDA_SHUKR_EDUCATIONAL_IDS = new Set([435, 436, 437]);
+const SAJDA_SHUKR_DUAS_ID = 438;
+
+function renderSajdaDuasLinkHtml(item) {
+  if (!item || !SAJDA_SHUKR_EDUCATIONAL_IDS.has(Number(item.id))) return "";
+  const fromParam = isOpenedFromTimesPage() ? "&from=times" : "";
+  const href = `/aml?id=${SAJDA_SHUKR_DUAS_ID}${fromParam}`;
+  return `
+    <div class="reader-next-deed-bar" id="readerSajdaDuasBar" role="region" aria-label="الانتقال إلى أدعية سجدة الشكر">
+      <a class="btn filled sl reader-next-deed-btn" id="readerSajdaDuasBtn" href="${href}">
+        ${ic("menu_book", "s18")}
+        <span>أدعية سجدة الشكر</span>
+        ${ic("chevron_left", "s18")}
+      </a>
+    </div>
+  `;
+}
+
 function renderSourcesAccordionHtml(merged) {
   const provenanceHtml = renderProvenanceHtml(merged);
   const bodyHtml = provenanceHtml || `<div class="prov-box"></div>`;
@@ -1205,6 +1223,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   if (bodyEl) {
     const descHtml = desc ? `<p class="dlg-desc">${desc}</p>` : "";
     const deedTasbihHtml = nonActionable ? "" : renderDeedTasbihLaunchHtml(merged);
+    const sajdaDuasLinkHtml = renderSajdaDuasLinkHtml(merged);
     const sourcesAccordionHtml = renderSourcesAccordionHtml(merged);
     bodyEl.innerHTML = `
       ${descHtml}
@@ -1212,6 +1231,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
       ${deedTasbihHtml}
       ${textBlock}
       ${afterZiyarahHtml}
+      ${sajdaDuasLinkHtml}
       ${sourcesAccordionHtml}
     `;
     $$("[data-reader-tasbih-preset]", bodyEl).forEach(btn => {

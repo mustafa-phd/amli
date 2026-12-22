@@ -404,6 +404,9 @@ export async function validateFastingTaxonomy(datasets) {
       );
       assert(!filteredOrd.coreStations.some(s => s.id === "sahar"), "Non-Ramadan ordinary day must hide empty sahar station");
       assert(!filteredOrd.coreStations.some(s => s.id === "morning_deeds"), "Ordinary day must hide empty morning_deeds container");
+      assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "annual" && s.label === "أعمال اليوم السنوية"), "DAILY_UNTIMED_SECTIONS must include أعمال اليوم السنوية");
+      assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "monthly" && s.label === "أعمال اليوم الشهرية"), "DAILY_UNTIMED_SECTIONS must include أعمال اليوم الشهرية");
+      assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "weekday" && s.label === "أعمال اليوم الأسبوعية"), "DAILY_UNTIMED_SECTIONS must include أعمال اليوم الأسبوعية");
       assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "bedtime" && s.label === "قبل النوم"), "DAILY_UNTIMED_SECTIONS must include قبل النوم");
       assert(WorshipSchedule.getDailyUntimedSection(byDeed.get(558)) === "bedtime", "Bedtime deed 558 must categorize under bedtime section");
       assert(WorshipSchedule.getDailyUntimedSection(byDeed.get(542)) === "purpose_specific", "Purpose-specific deed 542 must categorize under purpose_specific section");
@@ -438,7 +441,7 @@ export async function validateFastingTaxonomy(datasets) {
       const phaseOf = id => WorshipSchedule.getDeedPrayerPhase(byId.get(id));
       for (const id of [36, 404, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
       for (const id of [364, 439, 440, 442, 443, 446, 577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
-      for (const id of [3, 8, 365, 413, 436]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [3, 8, 365, 413, 438]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
       for (const id of [444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) assert(phaseOf(id) === "general", `Bedtime/wake-up deed ${id} must default to the general phase (got ${phaseOf(id)})`);
     }
   );

@@ -49,6 +49,9 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 /* Deed-required Tasbih Launcher Bar */
 .reader-tasbih-launch-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,var(--c-outline-variant)))}
 .reader-tasbih-launch-btn{min-height:44px;padding:0 14px;font:600 0.75rem/1.4 var(--f);white-space:nowrap}
+/* End-of-Reading Related Practice Link (e.g. أدعية سجدة الشكر) */
+.reader-next-deed-bar{display:flex;justify-content:center;padding:4px 0}
+.reader-next-deed-btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;padding:10px 18px;border-radius:var(--md-sys-shape-corner-full);font:700 0.875rem/1.4 var(--f);text-decoration:none}
 
 @media (min-width:840px){
   body[data-page="aml"]{padding-inline-start:0}
@@ -85,12 +88,12 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 }
 
 /* Zero-Shift High-Contrast Boundaries (Deed Reader & Sheets) */
-html[data-contrast="high"] :where(.reader-resume-chip,.reader-complete-btn,.reader-sources-accordion,.reader-tasbih-launch-bar):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.reader-resume-chip,.reader-complete-btn,.reader-sources-accordion,.reader-tasbih-launch-bar,.reader-next-deed-btn):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .reader-scroll-top:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e2)}
 html[data-contrast="high"] .reader-sheet:not(:focus-visible){box-shadow:inset 0 0 0 2px var(--hc-border-c),var(--e3)}
 html[data-contrast="high"] .reader-sheet-head{box-shadow:inset 0 -1px 0 var(--hc-border-c)}
 @media print{
-  #readerBackBtn,.reader-toolbar,#readerProgressPct,#readerProgressBar,#readerResumeChip,#readerScrollTopBtn,#readerTasbihFab,.reader-complete-btn,.reader-tasbih-launch-bar,.reader-sheet-root{display:none!important}
+  #readerBackBtn,.reader-toolbar,#readerProgressPct,#readerProgressBar,#readerResumeChip,#readerScrollTopBtn,#readerTasbihFab,.reader-complete-btn,.reader-tasbih-launch-bar,.reader-next-deed-bar,.reader-sheet-root{display:none!important}
   body[data-page="aml"],html[data-reader-surface="sepia"] body[data-page="aml"],html[data-theme="dark"] body[data-page="aml"],html[data-theme="dark"][data-reader-surface="sepia"] body[data-page="aml"],.reader-view,html[data-reader-surface="sepia"] .reader-view,.reader-view[data-reader-surface="sepia"],html[data-theme="dark"] .reader-view,html[data-theme="dark"][data-reader-surface="sepia"] .reader-view,html[data-theme="dark"] .reader-view[data-reader-surface="sepia"],.reader-scroll,.arabic-box,.timing-box,.after-ziyarah-box,.reader-sources-accordion{background:#fff!important;color:#000!important;--reader-bg:#fff;--reader-header-bg:#fff;--reader-card-bg:#fff;--reader-subtle-bg:#fff;--reader-border:#999;--reader-text:#000;--reader-muted:#222}
   .reader-header{position:static!important;top:auto!important;background:#fff!important;color:#000!important;border-bottom:2px solid #000!important;padding:0 0 8px!important;min-height:0!important}
   .reader-title{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;color:#000!important;font-size:15pt!important}
