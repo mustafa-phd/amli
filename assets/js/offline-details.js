@@ -490,6 +490,18 @@ async function clearOfflineLibraryPack() {
     } catch {}
   }
   resetDetailCacheHandle();
+  if (typeof navigator !== "undefined" && navigator.serviceWorker) {
+    try {
+      const msg = { type: "CLEAR_DETAIL_MEMO" };
+      if (typeof navigator.serviceWorker.controller?.postMessage === "function") {
+        navigator.serviceWorker.controller.postMessage(msg);
+      } else if (typeof navigator.serviceWorker.getRegistration === "function") {
+        navigator.serviceWorker.getRegistration().then(reg => {
+          reg?.active?.postMessage?.(msg);
+        }).catch(() => {});
+      }
+    } catch {}
+  }
   if (state.offlinePack) {
     state.offlinePack.downloading = false;
     state.offlinePack.error = false;

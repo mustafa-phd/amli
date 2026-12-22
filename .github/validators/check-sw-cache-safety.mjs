@@ -1730,6 +1730,467 @@ export async function validateSwCacheSafety() {
     );
   }
 
+  // 6. Behavioral test: Unrecognized nested navigations pass through to 404 without calling respondWith,
+  //    while known routes keep stale-while-revalidate and offline fallback.
+  {
+    let nav404Offline = false;
+    const nav404Sandbox = loadSwSandbox(swSrc, {
+      origin: ORIGIN,
+      fetchImpl: async input => {
+        if (nav404Offline) throw new Error("Network offline");
+        const urlStr = typeof input === "string" ? input : input.url;
+        return new Response(`<html>net:${urlStr}</html>`, {
+          status: 200,
+          headers: { "content-type": "text/html; charset=utf-8" }
+        });
+      }
+    });
+    const nav404Cache = await nav404Sandbox.store.caches.open(cacheName);
+    await nav404Cache.put("./index.html", new Response("<html>cached-index</html>", {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" }
+    }));
+    await nav404Cache.put("./calendar.html", new Response("<html>cached-calendar</html>", {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" }
+    }));
+    await nav404Cache.put("./aml.html", new Response("<html>cached-aml</html>", {
+      status: 200,
+      headers: { "content-type": "text/html; charset=utf-8" }
+    }));
+    const nav404Fetch = (nav404Sandbox.listeners.get("fetch") || [])[0];
+
+    const dispatchNavigate = async url => {
+      let respondWithCalled = false;
+      let waitUntilCalled = false;
+      let responsePromise = null;
+      const waitPromises = [];
+      nav404Fetch({
+        request: {
+          url,
+          method: "GET",
+          mode: "navigate",
+          cache: "default",
+          headers: new Headers()
+        },
+        preloadResponse: Promise.resolve(undefined),
+        respondWith(p) {
+          respondWithCalled = true;
+          responsePromise = Promise.resolve(p);
+        },
+        waitUntil(p) {
+          waitUntilCalled = true;
+          waitPromises.push(Promise.resolve(p));
+        }
+      });
+      const res = responsePromise ? await responsePromise : null;
+      await Promise.all(waitPromises);
+      return { respondWithCalled, waitUntilCalled, res };
+    };
+
+    for (const unknownPath of ["/foo/bar", "/nonexistent/path"]) {
+      const result = await dispatchNavigate(`${ORIGIN}${unknownPath}`);
+      assert(
+        !result.respondWithCalled && !result.waitUntilCalled,
+        `Unknown navigation ${unknownPath} must pass through without respondWith/waitUntil (respondWith=${result.respondWithCalled}, waitUntil=${result.waitUntilCalled})`
+      );
+    }
+    const indexAfterUnknown = await nav404Cache.match("./index.html");
+    const indexAfterUnknownBody = indexAfterUnknown ? await indexAfterUnknown.clone().text() : "";
+    assert(
+      indexAfterUnknownBody === "<html>cached-index</html>",
+      `Unknown navigations must not overwrite cached ./index.html (got ${indexAfterUnknownBody})`
+    );
+
+    // Known routes still use stale-while-revalidate and offline fallback
+    for (const [knownPath, expectedCached] of [
+      ["/", "<html>cached-index</html>"],
+      ["/calendar", "<html>cached-calendar</html>"],
+      ["/aml?id=10", "<html>cached-aml</html>"]
+    ]) {
+      nav404Offline = false;
+      const onlineKnown = await dispatchNavigate(`${ORIGIN}${knownPath}`);
+      const onlineBody = onlineKnown.res ? await onlineKnown.res.text() : "";
+      assert(
+        onlineKnown.respondWithCalled && onlineKnown.res?.status === 200 && onlineBody === expectedCached,
+        `Known navigation ${knownPath} must serve cached page via SWR (respondWith=${onlineKnown.respondWithCalled}, status=${onlineKnown.res?.status}, body=${onlineBody})`
+      );
+      nav404Offline = true;
+      const offlineKnown = await dispatchNavigate(`${ORIGIN}${knownPath}`);
+      const offlineBody = offlineKnown.res ? await offlineKnown.res.text() : "";
+      assert(
+        offlineKnown.respondWithCalled && offlineKnown.res?.status === 200 && offlineBody.includes(`net:${ORIGIN}${knownPath}`),
+        `Known navigation ${knownPath} must serve refreshed cached page offline (status=${offlineKnown.res?.status}, body=${offlineBody})`
+      );
+    }
+  }
+
+  // 7. Behavioral test: Parallel SW deed synthesis, bounded 4-bucket LRU chunk memoization,
+  //    in-flight deduplication, chunk invalidation, and CLEAR_DETAIL_MEMO message + clearOfflineLibraryPack().
+  {
+    let lruOffline = true;
+    let chunk0Version = 1;
+    const matchCounts = new Map();
+    const matchGates = new Map();
+    const recordMatch = urlStr => {
+      const p = new URL(urlStr, `${ORIGIN}/sw.js`).pathname;
+      matchCounts.set(p, (matchCounts.get(p) || 0) + 1);
+      return p;
+    };
+
+    const lruSandbox = loadSwSandbox(swSrc, {
+      origin: ORIGIN,
+      fetchImpl: async input => {
+        if (lruOffline) throw new Error("Network offline");
+        const urlStr = typeof input === "string" ? input : input.url;
+        if (urlStr.endsWith("/data/details/chunk_0.json")) {
+          return new Response(JSON.stringify({
+            "1": { arabic_text: `نص ١ v${chunk0Version}`, subtemporal: "وقت ١", execution_window: { recurrence: "anytime", label_ar: "في أي وقت" } },
+            "2": { arabic_text: `نص ٢ v${chunk0Version}`, subtemporal: "وقت ٢", execution_window: { recurrence: "anytime", label_ar: "في أي وقت" } }
+          }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } });
+        }
+        if (urlStr.endsWith("/data/citations/chunk_0.json")) {
+          return new Response(JSON.stringify({
+            "1": { verification_status: chunk0Version > 1 ? "verified" : "pending_review", citations: [{ source_id: "src_1", narrator: `راوي v${chunk0Version}` }] },
+            "2": { verification_status: "verified", citations: [{ source_id: "src_1", narrator: "راوي ٢" }] }
+          }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } });
+        }
+        return new Response("not found", { status: 404 });
+      }
+    });
+
+    const rawOpen = lruSandbox.store.caches.open.bind(lruSandbox.store.caches);
+    lruSandbox.store.caches.open = async name => {
+      const c = await rawOpen(name);
+      if (name !== DETAIL_CACHE_NAME) return c;
+      const origMatch = c.match.bind(c);
+      return {
+        ...c,
+        async match(reqOrUrl, opts) {
+          const urlStr = typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl.url;
+          const p = recordMatch(urlStr);
+          const gate = matchGates.get(p);
+          if (gate) await gate.promise;
+          return origMatch(reqOrUrl, opts);
+        }
+      };
+    };
+
+    const lruDetailCache = await rawOpen(DETAIL_CACHE_NAME);
+    const lruReleaseCache = await rawOpen(cacheName);
+    await lruDetailCache.put(`${ORIGIN}/data/mafatih_index.json`, new Response(JSON.stringify([
+      { id: 1, title: "عمل ١" },
+      { id: 2, title: "عمل ٢" },
+      { id: 51, title: "عمل ٥١" },
+      { id: 101, title: "عمل ١٠١" },
+      { id: 151, title: "عمل ١٥١" },
+      { id: 201, title: "عمل ٢٠١" }
+    ]), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } }));
+    await lruReleaseCache.put(`${ORIGIN}/data/sources_catalog.json`, new Response(JSON.stringify([
+      { source_id: "src_1", book_title: "الكتاب الأول", author: "المؤلف", edition: "ط1", source_tier: "primary" }
+    ]), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } }));
+
+    for (let b = 0; b <= 4; b++) {
+      const id = b === 0 ? 1 : b * 50 + 1;
+      const detailObj = { [String(id)]: { arabic_text: `نص ${id} v1`, execution_window: { recurrence: "anytime", label_ar: "في أي وقت" } } };
+      if (b === 0) detailObj["2"] = { arabic_text: "نص ٢ v1", execution_window: { recurrence: "anytime", label_ar: "في أي وقت" } };
+      await lruDetailCache.put(`${ORIGIN}/data/details/chunk_${b}.json`, new Response(JSON.stringify(detailObj), {
+        status: 200, headers: { "content-type": "application/json; charset=utf-8" }
+      }));
+      const citObj = { [String(id)]: { verification_status: b === 0 ? "pending_review" : "verified", citations: [{ source_id: "src_1", narrator: `راوي ${id}` }] } };
+      if (b === 0) citObj["2"] = { verification_status: "verified", citations: [{ source_id: "src_1", narrator: "راوي ٢" }] };
+      await lruDetailCache.put(`${ORIGIN}/data/citations/chunk_${b}.json`, new Response(JSON.stringify(citObj), {
+        status: 200, headers: { "content-type": "application/json; charset=utf-8" }
+      }));
+    }
+
+    const lruFetch = (lruSandbox.listeners.get("fetch") || [])[0];
+    const lruMessage = (lruSandbox.listeners.get("message") || [])[0];
+    const dispatchLruFetch = (url, cacheMode = "default") => {
+      let responsePromise = null;
+      const waitPromises = [];
+      lruFetch({
+        request: { url, method: "GET", mode: "cors", cache: cacheMode, headers: new Headers() },
+        respondWith(p) { responsePromise = Promise.resolve(p); },
+        waitUntil(p) { waitPromises.push(Promise.resolve(p)); }
+      });
+      return responsePromise.then(async res => {
+        await Promise.all(waitPromises);
+        return res;
+      });
+    };
+
+    // 7a. Parallel Cache Storage batching + in-flight parse deduplication
+    const makeGate = () => {
+      let resolve;
+      const promise = new Promise(r => { resolve = r; });
+      return { promise, resolve };
+    };
+    const detailGate = makeGate();
+    const citGate = makeGate();
+    matchGates.set("/data/details/chunk_0.json", detailGate);
+    matchGates.set("/data/citations/chunk_0.json", citGate);
+
+    const pDeed1 = dispatchLruFetch(`${ORIGIN}/data/deeds/1.json`);
+    const pDeed2 = dispatchLruFetch(`${ORIGIN}/data/deeds/2.json`);
+    await new Promise(r => setTimeout(r, 20));
+    assert(
+      matchCounts.get("/data/details/chunk_0.json") === 1 &&
+      matchCounts.get("/data/citations/chunk_0.json") === 1,
+      `Concurrent deeds in bucket 0 must issue detail & citation chunk matches in parallel and deduplicate in-flight parses (detail=${matchCounts.get("/data/details/chunk_0.json")}, cit=${matchCounts.get("/data/citations/chunk_0.json")})`
+    );
+    detailGate.resolve();
+    citGate.resolve();
+    matchGates.clear();
+    const [res1, res2] = await Promise.all([pDeed1, pDeed2]);
+    const body1 = await res1.json();
+    const body2 = await res2.json();
+    assert(
+      res1.status === 200 && res1.headers.get("x-amli-synthesized") === "1" && body1.arabic_text === "نص 1 v1" &&
+      res2.status === 200 && res2.headers.get("x-amli-synthesized") === "1" && body2.arabic_text === "نص ٢ v1",
+      `Concurrent synthesized deeds must return valid payloads with x-amli-synthesized: 1 (b1=${JSON.stringify(body1)}, b2=${JSON.stringify(body2)})`
+    );
+    assert(
+      !(await lruDetailCache.match(`${ORIGIN}/data/deeds/1.json`)) &&
+      !(await lruDetailCache.match(`${ORIGIN}/data/deeds/2.json`)),
+      "Synthesized deeds must never be written into DETAIL_CACHE_NAME"
+    );
+
+    // 7b. Warm LRU hit performs 0 additional chunk Cache.match calls
+    const res2Warm = await dispatchLruFetch(`${ORIGIN}/data/deeds/2.json`);
+    assert(
+      res2Warm.status === 200 &&
+      matchCounts.get("/data/details/chunk_0.json") === 1 &&
+      matchCounts.get("/data/citations/chunk_0.json") === 1,
+      `Second offline open in same bucket must reuse LRU with 0 extra chunk matches (detail=${matchCounts.get("/data/details/chunk_0.json")}, cit=${matchCounts.get("/data/citations/chunk_0.json")})`
+    );
+
+    // 7c. Bounded 4-bucket LRU promotion & eviction
+    await dispatchLruFetch(`${ORIGIN}/data/deeds/51.json`);   // LRU: [0, 1]
+    await dispatchLruFetch(`${ORIGIN}/data/deeds/101.json`);  // LRU: [0, 1, 2]
+    await dispatchLruFetch(`${ORIGIN}/data/deeds/151.json`);  // LRU: [0, 1, 2, 3]
+    await dispatchLruFetch(`${ORIGIN}/data/deeds/1.json`);    // Promote 0 -> LRU: [1, 2, 3, 0]
+    assert(
+      matchCounts.get("/data/details/chunk_0.json") === 1,
+      "Promoting bucket 0 must hit LRU without extra detail chunk match"
+    );
+    await dispatchLruFetch(`${ORIGIN}/data/deeds/201.json`);  // Evicts 1 -> LRU: [2, 3, 0, 4]
+    await dispatchLruFetch(`${ORIGIN}/data/deeds/1.json`);    // Bucket 0 still warm
+    assert(
+      matchCounts.get("/data/details/chunk_0.json") === 1,
+      "Promoted bucket 0 must survive 5th bucket insertion"
+    );
+    const b1DetailBefore = matchCounts.get("/data/details/chunk_1.json") || 0;
+    const b1CitBefore = matchCounts.get("/data/citations/chunk_1.json") || 0;
+    await dispatchLruFetch(`${ORIGIN}/data/deeds/51.json`);   // Bucket 1 was evicted -> re-reads cache
+    assert(
+      matchCounts.get("/data/details/chunk_1.json") === b1DetailBefore + 1 &&
+      matchCounts.get("/data/citations/chunk_1.json") === b1CitBefore + 1,
+      "Least-recently-used bucket 1 must be evicted when > 4 buckets are opened"
+    );
+
+    // 7d. Force-refreshing detail and citation chunks invalidates LRU entries and serves updated data
+    lruOffline = false;
+    chunk0Version = 2;
+    const refreshDetailRes = await dispatchLruFetch(`${ORIGIN}/data/details/chunk_0.json`, "no-cache");
+    const refreshCitRes = await dispatchLruFetch(`${ORIGIN}/data/citations/chunk_0.json`, "no-cache");
+    assert(refreshDetailRes.status === 200 && refreshCitRes.status === 200, "Chunk forceRefresh must return 200");
+    lruOffline = true;
+    const refreshedDeed1Res = await dispatchLruFetch(`${ORIGIN}/data/deeds/1.json`);
+    const refreshedDeed1 = await refreshedDeed1Res.json();
+    assert(
+      refreshedDeed1.arabic_text === "نص ١ v2" && refreshedDeed1.verification_status === "verified",
+      `Force-refreshing chunk_0 must invalidate LRU and serve updated detail & citation data (got ${JSON.stringify(refreshedDeed1)})`
+    );
+
+    // 7e. CLEAR_DETAIL_MEMO message clears SW LRU caches, and clearOfflineLibraryPack() posts CLEAR_DETAIL_MEMO
+    const postedSwMessages = [];
+    await withMockEnv(
+      {
+        globals: {
+          caches: { delete: async () => true },
+          navigator: {
+            serviceWorker: {
+              controller: {
+                postMessage(msg) { postedSwMessages.push(msg); }
+              }
+            }
+          }
+        },
+        coreHooks: {
+          readCachedDetailKeysFromIdb: async () => [],
+          deleteDetailKeysFromIdb: async () => {}
+        }
+      },
+      async () => {
+        await clearOfflineLibraryPack();
+      }
+    );
+    assert(
+      postedSwMessages.some(m => m && m.type === "CLEAR_DETAIL_MEMO"),
+      `clearOfflineLibraryPack() must post { type: 'CLEAR_DETAIL_MEMO' } to SW (got ${JSON.stringify(postedSwMessages)})`
+    );
+
+    const detail0BeforeClear = matchCounts.get("/data/details/chunk_0.json") || 0;
+    const cit0BeforeClear = matchCounts.get("/data/citations/chunk_0.json") || 0;
+    lruMessage({ data: { type: "CLEAR_DETAIL_MEMO" } });
+    await dispatchLruFetch(`${ORIGIN}/data/deeds/1.json`);
+    assert(
+      matchCounts.get("/data/details/chunk_0.json") === detail0BeforeClear + 1 &&
+      matchCounts.get("/data/citations/chunk_0.json") === cit0BeforeClear + 1,
+      "CLEAR_DETAIL_MEMO message must evict SW in-memory detail and citation chunk LRU caches"
+    );
+  }
+
+  // 8. Behavioral test: Post-claim bounded legacy deed cache cleanup (concurrency <= 4),
+  //    one-time persistent migration marker skip on subsequent upgrades, and retry after mid-scan error.
+  {
+    const orderEvents = [];
+    let keysCallCount = 0;
+    let inFlightDeedOps = 0;
+    let peakDeedConcurrency = 0;
+    let failOnDeedUrl = null;
+
+    const cleanupSandbox = loadSwSandbox(swSrc, { origin: ORIGIN });
+    const rawCleanupOpen = cleanupSandbox.store.caches.open.bind(cleanupSandbox.store.caches);
+    cleanupSandbox.store.caches.open = async name => {
+      const c = await rawCleanupOpen(name);
+      if (name !== DETAIL_CACHE_NAME) return c;
+      const origKeys = c.keys.bind(c);
+      const origMatch = c.match.bind(c);
+      const origDelete = c.delete.bind(c);
+      return {
+        ...c,
+        async keys() {
+          keysCallCount++;
+          orderEvents.push("detailCache.keys");
+          return origKeys();
+        },
+        async match(reqOrUrl, opts) {
+          const urlStr = typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl.url;
+          const isDeed = /\/data\/deeds\/\d+\.json$/.test(new URL(urlStr, `${ORIGIN}/sw.js`).pathname);
+          if (isDeed) {
+            orderEvents.push("detailCache.match.deed");
+            inFlightDeedOps++;
+            if (inFlightDeedOps > peakDeedConcurrency) peakDeedConcurrency = inFlightDeedOps;
+            await new Promise(r => setTimeout(r, 10));
+            try {
+              if (failOnDeedUrl && urlStr.endsWith(failOnDeedUrl)) {
+                throw new Error("Simulated Cache.match failure");
+              }
+              return await origMatch(reqOrUrl, opts);
+            } finally {
+              inFlightDeedOps--;
+            }
+          }
+          return origMatch(reqOrUrl, opts);
+        },
+        async delete(reqOrUrl) {
+          return origDelete(reqOrUrl);
+        }
+      };
+    };
+
+    cleanupSandbox.context.self.registration.navigationPreload = {
+      async enable() { orderEvents.push("navigationPreload.enable"); }
+    };
+    cleanupSandbox.context.self.clients.claim = async () => {
+      orderEvents.push("clients.claim");
+    };
+
+    // Seed obsolete cache + 10 poisoned deeds + 2 valid network deeds + 1 chunk
+    await rawCleanupOpen("amli-v1");
+    const seedDetailCache = await rawCleanupOpen(DETAIL_CACHE_NAME);
+    for (let i = 1; i <= 10; i++) {
+      await seedDetailCache.put(`${ORIGIN}/data/deeds/${i}.json`, new Response(JSON.stringify({ id: i }), {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" }
+      }));
+    }
+    for (let i = 11; i <= 12; i++) {
+      await seedDetailCache.put(`${ORIGIN}/data/deeds/${i}.json`, new Response(JSON.stringify({ id: i }), {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8", "x-amli-deed-source": "network" }
+      }));
+    }
+    await seedDetailCache.put(`${ORIGIN}/data/details/chunk_0.json`, new Response("{}", {
+      status: 200,
+      headers: { "content-type": "application/json; charset=utf-8" }
+    }));
+
+    const runActivate = async sandbox => {
+      const handlers = sandbox.listeners.get("activate") || [];
+      let p = Promise.resolve();
+      handlers[0]({ waitUntil(pr) { p = Promise.resolve(pr); } });
+      await p;
+    };
+
+    // 8a. First upgrade: claim before cleanup, concurrency <= 4, poisoned evicted, valid preserved, marker written
+    await runActivate(cleanupSandbox);
+    const claimIdx = orderEvents.indexOf("clients.claim");
+    const preloadIdx = orderEvents.indexOf("navigationPreload.enable");
+    const keysIdx = orderEvents.indexOf("detailCache.keys");
+    assert(
+      preloadIdx !== -1 && claimIdx !== -1 && keysIdx !== -1 && preloadIdx < keysIdx && claimIdx < keysIdx,
+      `navigationPreload.enable and clients.claim must run before detailCache.keys (order: ${orderEvents.slice(0, 6).join(" -> ")})`
+    );
+    assert(
+      peakDeedConcurrency >= 2 && peakDeedConcurrency <= 4,
+      `Legacy deed cleanup concurrency must be bounded to PRECACHE_CONCURRENCY (4), got peak=${peakDeedConcurrency}`
+    );
+    for (let i = 1; i <= 10; i++) {
+      assert(!(await seedDetailCache.match(`${ORIGIN}/data/deeds/${i}.json`)), `Poisoned /data/deeds/${i}.json must be deleted`);
+    }
+    for (let i = 11; i <= 12; i++) {
+      assert(Boolean(await seedDetailCache.match(`${ORIGIN}/data/deeds/${i}.json`)), `Canonical /data/deeds/${i}.json must be preserved`);
+    }
+    assert(Boolean(await seedDetailCache.match(`${ORIGIN}/data/details/chunk_0.json`)), "Detail chunk must be preserved");
+    assert(
+      Boolean(await seedDetailCache.match(`${ORIGIN}/__deed_source_migration_v1__.json`)),
+      "One-time migration marker ./__deed_source_migration_v1__.json must be written after full cleanup"
+    );
+
+    // 8b. Second upgrade skips detailCache.keys() when marker is present
+    keysCallCount = 0;
+    const secondUpgradeSwSrc = swSrc.replace(`const CACHE_NAME = '${cacheName}';`, `const CACHE_NAME = 'amli-v${cacheVer + 1}';`);
+    const secondUpgradeSandbox = loadSwSandbox(secondUpgradeSwSrc, {
+      origin: ORIGIN,
+      store: cleanupSandbox.store
+    });
+    await runActivate(secondUpgradeSandbox);
+    assert(
+      keysCallCount === 0,
+      `Second SW upgrade must skip detailCache.keys() when migration marker exists (got keysCallCount=${keysCallCount})`
+    );
+
+    // 8c. Mid-scan error skips writing marker so next activate retries cleanup
+    await seedDetailCache.delete(`${ORIGIN}/__deed_source_migration_v1__.json`);
+    await seedDetailCache.put(`${ORIGIN}/data/deeds/99.json`, new Response(JSON.stringify({ id: 99 }), {
+      status: 200,
+      headers: { "content-type": "application/json; charset=utf-8" }
+    }));
+    failOnDeedUrl = "/data/deeds/99.json";
+    const retrySandbox1 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
+    await runActivate(retrySandbox1);
+    assert(
+      !(await seedDetailCache.match(`${ORIGIN}/__deed_source_migration_v1__.json`)),
+      "Migration marker must NOT be written when mid-scan error occurs"
+    );
+    assert(
+      Boolean(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)),
+      "Poisoned deed 99 remains pending retry after mid-scan error"
+    );
+
+    failOnDeedUrl = null;
+    const retrySandbox2 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
+    await runActivate(retrySandbox2);
+    assert(
+      !(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)) &&
+      Boolean(await seedDetailCache.match(`${ORIGIN}/__deed_source_migration_v1__.json`)),
+      "Subsequent activate after mid-scan error must retry cleanup, evict poisoned deed 99, and write migration marker"
+    );
+  }
+
   return {
     name: "sw-cache-safety",
     ok: errors.length === 0,
