@@ -681,11 +681,11 @@ function runBuild() {
   const detailChunks = buildDetailChunks(fullItems);
   const deedBundles = buildDeedBundles(fullItems, detailChunks);
 
-  writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems, null, 2) + "\n", "utf8");
-  writeFileSync(repoPath("data/timing_windows.json"), JSON.stringify(timingWindows, null, 2) + "\n", "utf8");
+  writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems), "utf8");
+  writeFileSync(repoPath("data/timing_windows.json"), JSON.stringify(timingWindows), "utf8");
   writeFileSync(repoPath("data/mafatih_index.json"), JSON.stringify(mafatihIndex), "utf8");
   writeFileSync(repoPath("data/mafatih_home_index.json"), JSON.stringify(mafatihHomeIndex), "utf8");
-  writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(calendarSchedule, null, 2) + "\n", "utf8");
+  writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(calendarSchedule), "utf8");
   writeFileSync(repoPath("data/hijri_day_buckets.json"), JSON.stringify(hijriDayBuckets), "utf8");
 
   mkdirSync(repoPath("data/details"), { recursive: true });
