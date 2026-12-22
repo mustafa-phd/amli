@@ -126,6 +126,20 @@ function joinNonEmptySearchParts(a, b, c) {
   return out;
 }
 
+function isCompositeBleedMain(rawMain) {
+  if (typeof rawMain !== "string" || !rawMain) return false;
+  return (
+    rawMain.includes("والحمى") ||
+    rawMain.includes("الموت والعوذات") ||
+    rawMain.includes("مسجد السهلة وزيد وصعصعة") ||
+    rawMain.includes("ووقت النوم") ||
+    rawMain.includes("الاستيقاظ من النوم") ||
+    rawMain.includes("والعوذات المختصرة") ||
+    rawMain.includes("الأحراز والعوذات") ||
+    rawMain.includes("والخوف وغيرها")
+  );
+}
+
 const itemSearchFieldsCache = new WeakMap();
 
 function getItemSearchFields(it) {
@@ -150,10 +164,11 @@ function computeItemSearchFields(it) {
   const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${it.temporal || ""}`);
   const sTags = Array.isArray(it.tags) && it.tags.length ? normArSearch(it.tags.join(" ")) : "";
 
+  const sSafeMain = isCompositeBleedMain(it.main) ? "" : sMain;
   const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
   const sOther = joinNonEmptySearchParts(sCal, sShelf);
   const sCore = joinNonEmptySearchParts(joinNonEmptySearchParts(sTitle, sAbout, sShelf), sTemporal, sTags);
-  const sGlobal = joinNonEmptySearchParts(sOther, sTemporal, sTags);
+  const sGlobal = joinNonEmptySearchParts(joinNonEmptySearchParts(sTitle, sAbout, sSafeMain), sShelf, joinNonEmptySearchParts(sTemporal, sTags));
 
   entry = {
     _normTitle: normTitle,
@@ -196,6 +211,11 @@ function precomputeSearchFields(items, startIndex = 0, endIndex) {
 const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "اداء الدين": ["قضاء الدين", "اداء الدين"],
   "قضاء الدين": ["قضاء الدين", "اداء الدين"],
+  "الديون": ["قضاء الدين", "اداء الدين", "الديون"],
+  "الفقر": ["الرزق", "البركة", "المعيشة", "الفقر"],
+  "الغني": ["الرزق", "البركة", "المعيشة", "الغني"],
+  "الحزن": ["الهم والغم", "الهم", "الغم", "الحزين", "الحزن"],
+  "الضيق": ["الضيق", "الهم والغم", "الكرب"],
   "الامتحان": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
   "امتحان": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
   "الامتحانات": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
@@ -222,6 +242,27 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "الارق": ["قبل النوم", "النوم", "الأرق"]
 });
 
+function lookupSearchSynonyms(normTerm) {
+  if (!normTerm) return null;
+  if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, normTerm)) {
+    return SEARCH_QUERY_SYNONYMS[normTerm];
+  }
+  if (!normTerm.includes(" ")) {
+    if (normTerm.startsWith("ال") && normTerm.length > 2) {
+      const bare = normTerm.slice(2);
+      if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, bare)) {
+        return SEARCH_QUERY_SYNONYMS[bare];
+      }
+    } else {
+      const def = `ال${normTerm}`;
+      if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, def)) {
+        return SEARCH_QUERY_SYNONYMS[def];
+      }
+    }
+  }
+  return null;
+}
+
 const searchArWordRegexCache = new Map();
 
 function escapeSearchRegex(str) {
@@ -234,8 +275,8 @@ function matchesArWord(text, term) {
   if (!re) {
     const escaped = escapeSearchRegex(term).replace(/\s+/g, "\\s+");
     const prefix = term.startsWith("ال") && term.length > 2
-      ? `(?:(?:و|ف|ب|ل|ك)?ال|لل)${escaped.slice(2)}`
-      : `(?:و|ف|ب|ل|ك)?(?:ال)?${escaped}`;
+      ? `(?:(?:و|ف|ب|ل|ك)?ال|لل|ل)${escaped.slice(2)}`
+      : `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped}`;
     re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])${prefix}(?=$|[\\s،.:؛()«»\\-/])`);
     searchArWordRegexCache.set(term, re);
   }
@@ -259,11 +300,11 @@ function buildExpandedQueryGroups(rawQuery) {
   const tokens = q.split(" ").filter(Boolean);
   if (!tokens.length) return null;
 
-  const phraseSyns = SEARCH_QUERY_SYNONYMS[q];
+  const phraseSyns = lookupSearchSynonyms(q);
   if (Array.isArray(phraseSyns) && phraseSyns.length) {
-    const seen = new Set([q]);
-    const phraseStrings = [q];
-    const phraseAlts = [tokens];
+    const seen = new Set();
+    const phraseStrings = [];
+    const phraseAlts = [];
     for (let i = 0; i < phraseSyns.length; i++) {
       const normSyn = normArSearch(phraseSyns[i]);
       if (!normSyn || seen.has(normSyn)) continue;
@@ -278,11 +319,11 @@ function buildExpandedQueryGroups(rawQuery) {
   const tokenGroups = new Array(tokens.length);
   for (let i = 0; i < tokens.length; i++) {
     const tok = tokens[i];
-    const syns = SEARCH_QUERY_SYNONYMS[tok];
+    const syns = lookupSearchSynonyms(tok);
     if (Array.isArray(syns) && syns.length) {
       hasExpansion = true;
-      const seen = new Set([tok]);
-      const alts = [[tok]];
+      const seen = new Set();
+      const alts = [];
       for (let j = 0; j < syns.length; j++) {
         const normSyn = normArSearch(syns[j]);
         if (!normSyn || seen.has(normSyn)) continue;
@@ -307,14 +348,13 @@ function matchesExpandedQuery(text, querySpec) {
     return false;
   }
   if (!querySpec.tokenGroups) {
-    return matchesAllTokens(text, querySpec.tokens);
+    return matchesAllArWords(text, querySpec.tokens);
   }
   for (let i = 0; i < querySpec.tokenGroups.length; i++) {
     const alts = querySpec.tokenGroups[i];
-    const isExpandedGroup = alts.length > 1;
     let matched = false;
     for (let j = 0; j < alts.length; j++) {
-      if (isExpandedGroup ? matchesAllArWords(text, alts[j]) : matchesAllTokens(text, alts[j])) {
+      if (matchesAllArWords(text, alts[j])) {
         matched = true;
         break;
       }
@@ -434,6 +474,7 @@ export {
   getItemTemporalLabel,
   getItemSearchFields,
   computeItemSearchFields,
+  isCompositeBleedMain,
   precomputeSearchFields,
   createChunkedIdlePrecomputer,
   matchesAllTokens,
