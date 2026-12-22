@@ -1,6 +1,6 @@
 // Shared shell ES module: overlay injector.
 // Single source of truth for #notifPopover and #modalRoot (reader & tasbih overlays are lazy-injected).
-import { $, $$, state, ic, coreHooks, prefersReducedMotion, announceStatus } from "./state.js";
+import { $, $$, state, ic, coreHooks, prefersReducedMotion, announceStatus, isViewportMinWidth } from "./state.js";
 
 const NOTIF_POPOVER_HTML = `<div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><div class="pop-head-main"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><button type="button" class="icon-btn sl pop-close-btn focus-inset" id="notifCloseBtn" aria-label="إغلاق نافذة الإشعارات" title="إغلاق">${ic("close", "s20")}</button></div><p class="pop-note" id="notifStatusText" hidden></p><div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">${ic("tune", "s16")}<span>إدارة الإشعارات</span></a><button type="button" class="btn outlined sl pop-action" id="notifDisableBtn" aria-pressed="false">${ic("notifications_off", "s16")}<span>تعطيل الإشعار</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol></div>`;
 
@@ -159,14 +159,10 @@ function notifyChromeHeightSubscribers() {
   }
 }
 
-export const DESKTOP_LAYOUT_MQ = "(min-width: 1024px)";
+const DESKTOP_LAYOUT_MQ = "(min-width: 1024px)";
 
 export function isDesktopViewport() {
-  if (typeof window === "undefined") return false;
-  if (typeof window.matchMedia === "function") {
-    return window.matchMedia(DESKTOP_LAYOUT_MQ).matches;
-  }
-  return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+  return isViewportMinWidth(1024);
 }
 
 export function subscribeDesktopViewport(onChange) {

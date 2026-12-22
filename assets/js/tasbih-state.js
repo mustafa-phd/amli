@@ -4,13 +4,13 @@ import {
   lazyHooks,
   state,
   TASBIH_STATE_KEY,
-  ic,
   announceStatus,
   isPlainRecord,
   isSafeObjectKey,
   safeGetStorageItem,
   safeSetStorageItem,
-  notifyBackupDataChanged
+  notifyBackupDataChanged,
+  buildTasbihLaunchButtonsHtml as buildTasbihButtonsHtml
 } from "./state.js";
 import { lookupDayBucketIds } from "./day-buckets.js";
 
@@ -974,15 +974,10 @@ function setTasbihFullAreaTap(enabled) {
 }
 
 function buildTasbihLaunchButtonsHtml(stationId) {
-  const presetIds = typeof stationId === "string" && Object.hasOwn(STATION_TASBIH_PRESETS, stationId)
-    ? STATION_TASBIH_PRESETS[stationId]
-    : null;
-  if (!presetIds || !presetIds.length) return "";
-  return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
+  return buildTasbihButtonsHtml(stationId, STATION_TASBIH_PRESETS, pid => {
     const p = typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid) ? TASBIH_PRESETS[pid] : null;
-    if (!p) return "";
-    return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${p.id}" aria-label="${p.launchLabel}">${ic("tasbih", "s16")}<span>${p.launchLabel}</span></button>`;
-  }).join("") + `</div>`;
+    return p ? { id: p.id, label: p.launchLabel } : null;
+  });
 }
 
 Object.assign(coreHooks, {
@@ -995,7 +990,6 @@ export {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   TASBIH_CUSTOM_PRESETS_MAX,
-  TASBIH_CUSTOM_LABEL_MAX,
   TASBIH_CUSTOM_STAGES_MAX,
   DEED_TASBIH_PRESETS,
   TASBIH_GROUP_DEFS,
@@ -1006,11 +1000,7 @@ export {
   STATION_TASBIH_PRESETS,
   DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,
-  createDefaultTasbihState,
   sanitizeTasbihCustomLabel,
-  normalizeTasbihCustomStages,
-  normalizeTasbihCustomPresets,
-  getTasbihPreset,
   getTasbihStageInfo,
   normalizeTasbihPresetEntry,
   normalizeTasbihPresetProgress,

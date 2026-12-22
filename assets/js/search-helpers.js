@@ -385,6 +385,10 @@ function buildExpandedQueryGroups(rawQuery) {
   return { tokens, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null };
 }
 
+function getSearchQuerySpec(query) {
+  return buildExpandedQueryGroups(query);
+}
+
 function matchesExpandedQuery(text, querySpec) {
   if (!querySpec) return true;
   if (!text) return false;
@@ -528,9 +532,9 @@ export {
   titleMatchRank,
   SEARCH_QUERY_SYNONYMS,
   buildExpandedQueryGroups,
+  getSearchQuerySpec,
   matchesExpandedQuery,
   matchesItemSearchQuery,
-  isExpandedQuerySpec,
   matchesArWord,
   titleMatchRankExpanded
 };

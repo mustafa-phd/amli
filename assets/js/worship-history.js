@@ -12,37 +12,20 @@ import {
   notifyBackupDataChanged,
   readExcusedPauseActive,
   saveExcusedPauseActive,
-  readLocalStorageJson,
   isPlainRecord,
   safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,
   isSafeObjectKey,
   toPlainObject,
-  normalizeQadaLedger
+  normalizeQadaLedger,
+  getFastingDayRuling as stateGetFastingDayRuling
 } from "./state.js";
 
 function getFastingDayRuling(dateKeyOrObj) {
-  if (typeof coreHooks.getFastingDayRuling === "function") {
-    return coreHooks.getFastingDayRuling(dateKeyOrObj);
-  }
-  let m = 0;
-  let d = 0;
-  if (typeof dateKeyOrObj === "string") {
-    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(dateKeyOrObj.trim());
-    if (match) {
-      m = Number(match[1]);
-      d = Number(match[2]);
-    }
-  } else if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
-    m = Math.trunc(Number(dateKeyOrObj.month) || 0);
-    d = Math.trunc(Number(dateKeyOrObj.day) || 0);
-  }
-  if (m < 1 || m > 12 || d < 1 || d > 30) return "allowed";
-  if ((m === 10 && d === 1) || (m === 12 && d === 10)) return "prohibited";
-  if (m === 1 && d === 10) return "discouraged";
-  if (m === 9) return "obligatory";
-  return "allowed";
+  return typeof coreHooks.getFastingDayRuling === "function"
+    ? coreHooks.getFastingDayRuling(dateKeyOrObj)
+    : stateGetFastingDayRuling(dateKeyOrObj);
 }
 
 const isObligatoryFastingHijriDate = dateKeyOrObj => {
@@ -394,11 +377,6 @@ function syncObjectInPlace(target, source) {
     }
   }
   return target;
-}
-
-function readWorshipHistoryFromStorage() {
-  const parsed = readLocalStorageJson(WORSHIP_HISTORY_KEY, {}, { plainObject: true });
-  return migrateLegacyWorshipHistoryKeys(parsed);
 }
 
 function clearWorshipHistorySaveTimer() {

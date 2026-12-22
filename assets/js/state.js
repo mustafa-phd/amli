@@ -205,6 +205,26 @@ function isOfflineNow() {
 const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const RAMADAN_DATE_KEY_RE = /^\d{4}-(\d{2})-\d{2}$/;
 
+function getFastingDayRuling(dateKeyOrObj) {
+  let m = 0;
+  let d = 0;
+  if (typeof dateKeyOrObj === "string") {
+    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(dateKeyOrObj.trim());
+    if (match) {
+      m = Number(match[1]);
+      d = Number(match[2]);
+    }
+  } else if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
+    m = Math.trunc(Number(dateKeyOrObj.month) || 0);
+    d = Math.trunc(Number(dateKeyOrObj.day) || 0);
+  }
+  if (m < 1 || m > 12 || d < 1 || d > 30) return "allowed";
+  if ((m === 10 && d === 1) || (m === 12 && d === 10)) return "prohibited";
+  if (m === 1 && d === 10) return "discouraged";
+  if (m === 9) return "obligatory";
+  return "allowed";
+}
+
 function isObligatoryFastingHijriDate(dateKeyOrObj) {
   if (!dateKeyOrObj) return false;
   if (typeof dateKeyOrObj === "string") {
@@ -283,20 +303,6 @@ const READER_PREFS_KEY = "mafatih_reader_prefs";
 const BOOKMARKS_KEY = "mafatih_bookmarks";
 const COLLECTIONS_KEY = "mafatih_collections";
 const SAVED_DEED_META_KEY = "mafatih_saved_deed_meta_v1";
-const SAVED_DEED_META_FIELDS = Object.freeze([
-  "id",
-  "title",
-  "type",
-  "book",
-  "main",
-  "category",
-  "about",
-  "temporal",
-  "tags",
-  "entry_kind",
-  "requires_wudu",
-  "canonical_id"
-]);
 const READING_PROGRESS_KEY = "mafatih_reading_progress";
 
 let _savedDeedMetaRaw = null;
@@ -507,6 +513,54 @@ function getDetailCacheHandle() {
 function resetDetailCacheHandle() {
   detailCachePromise = null;
   detailCacheOwner = null;
+}
+
+async function matchInDetailCache(relUrl) {
+  if (!hasDetailCachesApi()) return null;
+  try {
+    const cache = await getDetailCacheHandle();
+    if (!cache) return null;
+    const res = await cache.match(relUrl);
+    return res && res.ok ? res : null;
+  } catch {
+    return null;
+  }
+}
+
+async function putInDetailCache(relUrl, res) {
+  if (!res || !res.ok || !hasDetailCachesApi()) return false;
+  try {
+    const cache = await getDetailCacheHandle();
+    if (!cache) return false;
+    await cache.put(relUrl, res.clone());
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function isViewportMinWidth(minPx = 1024) {
+  if (typeof window === "undefined") return false;
+  if (typeof window.matchMedia === "function") {
+    return window.matchMedia(`(min-width: ${minPx}px)`).matches;
+  }
+  return typeof window.innerWidth === "number" && window.innerWidth >= minPx;
+}
+
+function buildTasbihLaunchButtonsHtml(stationId, presetsMap, resolveItem) {
+  const presetIds = typeof stationId === "string" && presetsMap && Object.hasOwn(presetsMap, stationId)
+    ? presetsMap[stationId]
+    : null;
+  if (!presetIds || !presetIds.length) return "";
+  return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
+    const item = resolveItem(pid);
+    if (!item || !item.label) return "";
+    return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${item.id}" aria-label="${item.label}">${ic("tasbih", "s16")}<span>${item.label}</span></button>`;
+  }).join("") + `</div>`;
+}
+
+function runSafe(fn) {
+  try { fn(); } catch {}
 }
 
 function createCachedIdbOpener({ name, version = 1, stores = [] } = {}) {
@@ -1519,11 +1573,7 @@ export {
   READER_PREFS_KEY,
   BOOKMARKS_KEY,
   COLLECTIONS_KEY,
-  SAVED_DEED_META_KEY,
-  SAVED_DEED_META_FIELDS,
-  pickSavedDeedMeta,
   readSavedDeedMetaCache,
-  writeSavedDeedMetaCache,
   syncSavedDeedMetaCache,
   READING_PROGRESS_KEY,
   FIRED_ALERTS_KEY,
@@ -1534,6 +1584,11 @@ export {
   isSwControlledPage,
   getDetailCacheHandle,
   resetDetailCacheHandle,
+  matchInDetailCache,
+  putInDetailCache,
+  isViewportMinWidth,
+  buildTasbihLaunchButtonsHtml,
+  runSafe,
   createCachedIdbOpener,
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
@@ -1560,6 +1615,7 @@ export {
   MAFATIH_CATALOG_IDB_WARM_FULL_KEY,
   MAFATIH_DETAIL_IDB_WARM_KEY,
   CANONICAL_SHELF_ORDER,
+  getFastingDayRuling,
   isObligatoryFastingHijriDate,
   notifyBackupDataChanged,
   readExcusedPauseActive,
@@ -1578,7 +1634,6 @@ export {
   READING_PROGRESS_MAX_ITEMS,
   READING_PROGRESS_DEBOUNCE_MS,
   FAVORITES_TAG,
-  UNSET_LOCATION,
   LOCATION_STORAGE_KEY,
   LOCATION_SETTINGS_KEY,
   IP_GEOLOCATION_ENDPOINT,
@@ -1621,9 +1676,7 @@ export {
   runAbortablePool,
   getCitationChunkManifestKey,
   formatArCount,
-  isArabicDiacriticCode,
   stripArabicTashkeel,
-  foldArabicCharCode,
   normAr,
   normalizeUiDigits,
   isolateLtr,
@@ -1637,15 +1690,12 @@ export {
   QADA_CATEGORY_SET,
   QADA_RECENT_LOG_MAX,
   QADA_MAX_RECONCILED_DATES,
-  QADA_DAILY_PACE_MIN,
-  QADA_DAILY_PACE_MAX,
   QADA_MAX_COUNT,
   QADA_AUTO_ACCRUAL_MAX_DAYS,
   isSafeQadaInt,
   isValidQadaPace,
   clampQadaInt,
   cloneQadaMap,
-  createDefaultQadaLedger,
   isQadaValidHijriKey,
   sanitizeQadaLogEntry,
   normalizeQadaLedger,

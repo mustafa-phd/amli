@@ -12,9 +12,9 @@ import {
   getCitationChunkManifestKey,
   normalizeUiDigits,
   indexSourcesCatalog,
-  hasDetailCachesApi,
   isSwControlledPage,
-  getDetailCacheHandle
+  matchInDetailCache,
+  putInDetailCache
 } from "./state.js";
 
 function formatCitationVolumePage(citation) {
@@ -563,30 +563,6 @@ async function ensureSourcesCatalogLoaded(options = {}) {
   return req;
 }
 
-async function matchCitationInDetailCache(relUrl) {
-  if (!hasDetailCachesApi()) return null;
-  try {
-    const cache = await getDetailCacheHandle();
-    if (!cache) return null;
-    const res = await cache.match(relUrl);
-    return res && res.ok ? res : null;
-  } catch {
-    return null;
-  }
-}
-
-async function putCitationInDetailCache(relUrl, res) {
-  if (!res || !res.ok || !hasDetailCachesApi()) return false;
-  try {
-    const cache = await getDetailCacheHandle();
-    if (!cache) return false;
-    await cache.put(relUrl, res.clone());
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 function storeParsedCitationChunk(bucket, chunkKey, parsed) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   citationChunkCache.set(bucket, parsed);
@@ -598,6 +574,20 @@ function storeParsedCitationChunk(bucket, chunkKey, parsed) {
     coreHooks.recordManifestFileHash(chunkKey);
   }
   return parsed;
+}
+
+async function readCachedCitationChunk(bucket, chunkKey, relUrl, cacheOnly = false) {
+  const cachedRes = await matchInDetailCache(relUrl);
+  if (!cachedRes) return null;
+  if (cacheOnly) {
+    coreHooks.recordManifestFileHash?.(chunkKey);
+    return true;
+  }
+  try {
+    return storeParsedCitationChunk(bucket, chunkKey, await cachedRes.json());
+  } catch {
+    return null;
+  }
 }
 
 async function loadCitationChunk(bucket, options = {}) {
@@ -617,38 +607,17 @@ async function loadCitationChunk(bucket, options = {}) {
     return existing.promise;
   }
   const relUrl = `./data/citations/chunk_${bucket}.json`;
+  const tryFallback = () => (forceRefresh && !cacheOnly && !swControlled)
+    ? readCachedCitationChunk(bucket, chunkKey, relUrl)
+    : Promise.resolve(null);
   const promise = (async () => {
     if (!forceRefresh && !swControlled && !skipCacheMatch) {
-      const cachedRes = await matchCitationInDetailCache(relUrl);
-      if (cachedRes) {
-        if (cacheOnly) {
-          if (typeof coreHooks.recordManifestFileHash === "function") {
-            coreHooks.recordManifestFileHash(chunkKey);
-          }
-          return true;
-        }
-        try {
-          const parsedCached = await cachedRes.json();
-          const stored = storeParsedCitationChunk(bucket, chunkKey, parsedCached);
-          if (stored) return stored;
-        } catch {}
-      }
+      const cached = await readCachedCitationChunk(bucket, chunkKey, relUrl, cacheOnly);
+      if (cached) return cached;
     }
     try {
       const res = await fetchProvJson(relUrl, { forceRefresh, signal });
-      if (!res || !res.ok) {
-        if (forceRefresh && !cacheOnly && !swControlled) {
-          const fallbackRes = await matchCitationInDetailCache(relUrl);
-          if (fallbackRes) {
-            try {
-              const parsedFallback = await fallbackRes.json();
-              const stored = storeParsedCitationChunk(bucket, chunkKey, parsedFallback);
-              if (stored) return stored;
-            } catch {}
-          }
-        }
-        return null;
-      }
+      if (!res || !res.ok) return tryFallback();
       if (swControlled) {
         if (cacheOnly) {
           try {
@@ -656,41 +625,20 @@ async function loadCitationChunk(bucket, options = {}) {
               await res.body.cancel().catch(() => {});
             }
           } catch {}
-          if (typeof coreHooks.recordManifestFileHash === "function") {
-            coreHooks.recordManifestFileHash(chunkKey);
-          }
+          coreHooks.recordManifestFileHash?.(chunkKey);
           return true;
         }
-        const parsed = await res.json();
-        return storeParsedCitationChunk(bucket, chunkKey, parsed);
+        return storeParsedCitationChunk(bucket, chunkKey, await res.json());
       }
-      const cachePutPromise = putCitationInDetailCache(relUrl, res);
-      if (cacheOnly) {
-        const storedInCache = await cachePutPromise;
-        if (storedInCache) {
-          if (typeof coreHooks.recordManifestFileHash === "function") {
-            coreHooks.recordManifestFileHash(chunkKey);
-          }
-          return true;
-        }
+      const cachePutPromise = putInDetailCache(relUrl, res);
+      if (cacheOnly && await cachePutPromise) {
+        coreHooks.recordManifestFileHash?.(chunkKey);
+        return true;
       }
-      const parsed = await res.json();
-      return storeParsedCitationChunk(bucket, chunkKey, parsed);
+      return storeParsedCitationChunk(bucket, chunkKey, await res.json());
     } catch (err) {
-      if (isAbortErr(err, signal)) {
-        throw err;
-      }
-      if (forceRefresh && !cacheOnly && !swControlled) {
-        const fallbackRes = await matchCitationInDetailCache(relUrl);
-        if (fallbackRes) {
-          try {
-            const parsedFallback = await fallbackRes.json();
-            const stored = storeParsedCitationChunk(bucket, chunkKey, parsedFallback);
-            if (stored) return stored;
-          } catch {}
-        }
-      }
-      return null;
+      if (isAbortErr(err, signal)) throw err;
+      return tryFallback();
     }
   })().finally(() => {
     if (!cacheOnly && citationChunkInflight.get(bucket)?.promise === promise) {

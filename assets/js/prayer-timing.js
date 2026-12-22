@@ -10,11 +10,6 @@ function resolveEngine(engineLib) {
   return lib;
 }
 
-function shiftCalendarDate(date, deltaDays, timeZone = "") {
-  const base = TzDate.isValidDateObj(date) ? date : new Date();
-  return TzDate.shiftCalendarDate(base, deltaDays, timeZone);
-}
-
 function resolveCoordinates(c) {
   let lat, lng;
   if (c && typeof c.latitude === "number" && typeof c.longitude === "number") {
@@ -83,7 +78,7 @@ function getPrayerPeriodBucket(now, baseTimes, options = {}) {
 
 const PrayerTiming = {
   DEFAULT_TIMING_SETTINGS: DEFAULT_CALC_SETTINGS,
-  shiftCalendarDate,
+  shiftCalendarDate: TzDate.shiftCalendarDate,
   buildCalcParameters,
   computeNightBoundaries,
   computePrayerTimes,

@@ -406,6 +406,24 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const allowNetwork = opts.allowNetwork !== false;
   const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
 
+  const startAudio = async (srcUrl, blobUrl) => {
+    const audio = new AudioCtor(srcUrl);
+    activeAdhanAudio = audio;
+    activeAdhanBlobUrl = blobUrl;
+    const cleanupOnDone = () => {
+      if (activeAdhanAudio === audio) stopAdhanPlayback();
+    };
+    audio.onended = cleanupOnDone;
+    audio.onerror = cleanupOnDone;
+    showAdhanBanner(label, { needsGesture: false, clipId, stationName });
+    try {
+      await Promise.resolve(typeof audio.play === "function" ? audio.play() : null);
+    } catch (err) {
+      if (err && typeof err === "object") err._audio = audio;
+      throw err;
+    }
+  };
+
   if (allowNetwork) {
     const resolvedUrl = resolveAdhanClipUrl(clipId);
     if (!resolvedUrl) {
@@ -417,22 +435,12 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       return { played: false, cached, reason: "no-audio-api" };
     }
 
-    let audio = null;
     try {
-      audio = new AudioCtor(resolvedUrl);
-      activeAdhanAudio = audio;
-      activeAdhanBlobUrl = null;
-      const cleanupOnDone = () => {
-        if (activeAdhanAudio === audio) stopAdhanPlayback();
-      };
-      audio.onended = cleanupOnDone;
-      audio.onerror = cleanupOnDone;
-      showAdhanBanner(label, { needsGesture: false, clipId, stationName });
-      const playResult = typeof audio.play === "function" ? audio.play() : null;
-      await Promise.resolve(playResult);
+      await startAudio(resolvedUrl, null);
       const cached = await cacheAdhanClip(clipId).catch(() => false);
       return { played: true, cached };
     } catch (err) {
+      const audio = err && err._audio;
       if (isAutoplayBlockedError(err)) {
         if (audio && activeAdhanAudio === audio) {
           activeAdhanAudio = null;
@@ -459,17 +467,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   }
 
   try {
-    const audio = new AudioCtor(url);
-    activeAdhanAudio = audio;
-    activeAdhanBlobUrl = isBlob ? url : null;
-    const cleanupOnDone = () => {
-      if (activeAdhanAudio === audio) stopAdhanPlayback();
-    };
-    audio.onended = cleanupOnDone;
-    audio.onerror = cleanupOnDone;
-    showAdhanBanner(label, { needsGesture: false, clipId, stationName });
-    const playResult = typeof audio.play === "function" ? audio.play() : null;
-    await Promise.resolve(playResult);
+    await startAudio(url, isBlob ? url : null);
     return { played: true, cached };
   } catch {
     showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });

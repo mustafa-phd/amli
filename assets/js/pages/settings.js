@@ -173,7 +173,7 @@ function clearFontRangePreview() {
   }
 }
 
-function cancelPendingFontRangeWork() {
+function clearPendingFontRangeTimers() {
   if (fontRangeRafId !== null && typeof cancelAnimationFrame === "function") {
     cancelAnimationFrame(fontRangeRafId);
   }
@@ -182,20 +182,17 @@ function cancelPendingFontRangeWork() {
     clearTimeout(fontRangePersistTimerId);
     fontRangePersistTimerId = null;
   }
+}
+
+function cancelPendingFontRangeWork() {
+  clearPendingFontRangeTimers();
   pendingFontRangeSize = null;
   fontRangeDirty = false;
   clearFontRangePreview();
 }
 
 function flushFontRangePersist(explicitSize = null) {
-  if (fontRangeRafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(fontRangeRafId);
-  }
-  fontRangeRafId = null;
-  if (fontRangePersistTimerId !== null) {
-    clearTimeout(fontRangePersistTimerId);
-    fontRangePersistTimerId = null;
-  }
+  clearPendingFontRangeTimers();
   const hadPending = fontRangeDirty || pendingFontRangeSize !== null;
   const rangeEl = $("#settingsFontRange");
   const targetSize = explicitSize !== null

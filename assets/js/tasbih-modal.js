@@ -706,26 +706,29 @@ function commitCustomPresetChange(toastMsg, announceMsg = toastMsg) {
   toast(toastMsg, announceMsg !== toastMsg ? { announceText: announceMsg } : undefined);
 }
 
+function buildCustomPresetEntry(id, { label, target, stages }, fallback = {}) {
+  const cleanLabel = sanitizeTasbihCustomLabel(label !== undefined ? String(label) : fallback.label);
+  if (!cleanLabel) {
+    toast("يرجى كتابة اسم الذكر قبل الحفظ", { variant: "warn" });
+    return null;
+  }
+  const cleanStages = normalizeCustomPresetStagesInput(stages !== undefined ? stages : fallback.stages);
+  const parsedTarget = cleanStages
+    ? null
+    : parseOptionalTasbihTarget(target !== undefined ? target : fallback.target);
+  return cleanStages
+    ? { id, label: cleanLabel, target: null, stages: cleanStages }
+    : { id, label: cleanLabel, target: parsedTarget };
+}
+
 function updateTasbihCustomPreset(presetId, { label, target, stages } = {}) {
   if (typeof presetId !== "string" || !presetId) return { ok: false, reason: "invalid_id" };
   const { customPresets } = getMergedTasbihStorageBase();
   const list = customPresets.slice();
   const idx = list.findIndex(p => p && p.id === presetId);
   if (idx < 0) return { ok: false, reason: "not_found" };
-  const cleanLabel = sanitizeTasbihCustomLabel(label !== undefined ? String(label) : list[idx].label);
-  if (!cleanLabel) {
-    toast("يرجى كتابة اسم الذكر قبل الحفظ", { variant: "warn" });
-    return { ok: false, reason: "empty_label" };
-  }
-  const cleanStages = stages !== undefined
-    ? normalizeCustomPresetStagesInput(stages)
-    : normalizeCustomPresetStagesInput(list[idx].stages);
-  const parsedTarget = cleanStages
-    ? null
-    : parseOptionalTasbihTarget(target !== undefined ? target : list[idx].target);
-  const updated = cleanStages
-    ? { id: presetId, label: cleanLabel, target: null, stages: cleanStages }
-    : { id: presetId, label: cleanLabel, target: parsedTarget };
+  const updated = buildCustomPresetEntry(presetId, { label, target, stages }, list[idx]);
+  if (!updated) return { ok: false, reason: "empty_label" };
   list[idx] = updated;
   state.tasbih.customPresets = list;
   const progressMap = ensureTasbihPresetProgressMap(state.tasbih);
@@ -742,7 +745,7 @@ function updateTasbihCustomPreset(presetId, { label, target, stages } = {}) {
   }
   editingCustomPresetId = null;
   markTasbihDirtyFields("customPresets");
-  commitCustomPresetChange(`تم تحديث الذكر: ${cleanLabel}`, `تم تحديث الذكر ${cleanLabel}`);
+  commitCustomPresetChange(`تم تحديث الذكر: ${updated.label}`, `تم تحديث الذكر ${updated.label}`);
   return { ok: true, preset: updated };
 }
 
@@ -763,27 +766,25 @@ function saveTasbihCustomPreset({ label, target, stages } = {}) {
       presetProgress: baseProgress
     };
   }
-  const cleanLabel = sanitizeTasbihCustomLabel(label !== undefined ? String(label) : state.tasbih.customLabel);
-  if (!cleanLabel) {
-    toast("يرجى كتابة اسم الذكر قبل الحفظ", { variant: "warn" });
-    return { ok: false, reason: "empty_label" };
-  }
   const list = customPresets.slice();
   if (list.length >= TASBIH_CUSTOM_PRESETS_MAX) {
+    const cleanLabel = sanitizeTasbihCustomLabel(label !== undefined ? String(label) : state.tasbih.customLabel);
+    if (!cleanLabel) {
+      toast("يرجى كتابة اسم الذكر قبل الحفظ", { variant: "warn" });
+      return { ok: false, reason: "empty_label" };
+    }
     toast(`وصلت للحد الأقصى للأذكار المحفوظة (${TASBIH_CUSTOM_PRESETS_MAX})`, { variant: "warn" });
     return { ok: false, reason: "limit_reached" };
   }
-  const cleanStages = normalizeCustomPresetStagesInput(stages);
-  const parsedTarget = cleanStages
-    ? null
-    : parseOptionalTasbihTarget(target !== undefined ? target : state.tasbih.customTarget);
   let id = `custom:dhikr_${Date.now().toString(36)}`;
   while (list.some(p => p.id === id)) {
     id = `custom:dhikr_${Date.now().toString(36)}_${Math.floor(Math.random() * 1000)}`;
   }
-  const entry = cleanStages
-    ? { id, label: cleanLabel, target: null, stages: cleanStages }
-    : { id, label: cleanLabel, target: parsedTarget };
+  const entry = buildCustomPresetEntry(id, { label, target, stages }, {
+    label: state.tasbih.customLabel,
+    target: state.tasbih.customTarget
+  });
+  if (!entry) return { ok: false, reason: "empty_label" };
   list.unshift(entry);
   baseProgress[id] = { stage: 0, count: 0, completed: false };
   state.tasbih.customPresets = list;
@@ -793,7 +794,7 @@ function saveTasbihCustomPreset({ label, target, stages } = {}) {
   state.tasbih.completed = false;
   state.tasbih.presetProgress = normalizeTasbihPresetProgress(baseProgress, state.tasbih.customTarget, list);
   markTasbihDirtyFields("customPresets", "counter");
-  commitCustomPresetChange(`تم حفظ الذكر: ${cleanLabel}`, `تم حفظ الذكر ${cleanLabel}`);
+  commitCustomPresetChange(`تم حفظ الذكر: ${entry.label}`, `تم حفظ الذكر ${entry.label}`);
   return { ok: true, preset: entry };
 }
 

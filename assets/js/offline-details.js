@@ -15,36 +15,14 @@ import {
   hasDetailCachesApi,
   isSwControlledPage,
   getDetailCacheHandle,
-  resetDetailCacheHandle
+  resetDetailCacheHandle,
+  matchInDetailCache,
+  putInDetailCache
 } from "./state.js";
 
 const DETAIL_CACHE_NAME = "amli-details-v2";
 const detailChunkCache = new Map();
 const detailChunkInflight = new Map();
-
-async function matchInDetailCache(relUrl) {
-  if (!hasDetailCachesApi()) return null;
-  try {
-    const cache = await getDetailCacheHandle();
-    if (!cache) return null;
-    const res = await cache.match(relUrl);
-    return res && res.ok ? res : null;
-  } catch {
-    return null;
-  }
-}
-
-async function putInDetailCache(relUrl, res) {
-  if (!res || !res.ok || !hasDetailCachesApi()) return false;
-  try {
-    const cache = await getDetailCacheHandle();
-    if (!cache) return false;
-    await cache.put(relUrl, res.clone());
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 function invalidateDetailChunk(bucket) {
   detailChunkCache.delete(bucket);

@@ -9,7 +9,8 @@ import {
   ic,
   setSvgIcon,
   normalizeUiDigits,
-  isolateLtr
+  isolateLtr,
+  buildTasbihLaunchButtonsHtml as buildTasbihButtonsHtml
 } from "./state.js";
 import { renderDataPending, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./shared-shell.js";
 import {
@@ -48,15 +49,10 @@ const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
 });
 
 function buildTasbihLaunchButtonsHtml(stationId) {
-  const presetIds = typeof stationId === "string" && Object.hasOwn(STATION_TASBIH_LAUNCH_PRESETS, stationId)
-    ? STATION_TASBIH_LAUNCH_PRESETS[stationId]
-    : null;
-  if (!presetIds || !presetIds.length) return "";
-  return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
+  return buildTasbihButtonsHtml(stationId, STATION_TASBIH_LAUNCH_PRESETS, pid => {
     const label = STATION_TASBIH_LAUNCH_LABELS[pid];
-    if (!label) return "";
-    return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${pid}" aria-label="${label}">${ic("tasbih", "s16")}<span>${label}</span></button>`;
-  }).join("") + `</div>`;
+    return label ? { id: pid, label } : null;
+  });
 }
 
 function announceCompletionToggle(title, done) {
