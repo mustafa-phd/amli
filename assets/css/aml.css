@@ -64,6 +64,7 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 
 /* Reader On-Demand Bottom Sheets (Guide & Collections) */
 .reader-sheet-root{position:fixed;inset:0;z-index:80;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:inherit;overflow:visible;overscroll-behavior:contain;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.reader-sheet-root:not([open]){display:none}
 .reader-sheet-root::backdrop{background:var(--scrim);animation:reader-scrim-in .2s var(--m-emph-dec)}
 @keyframes reader-scrim-in{from{opacity:0}}
 .reader-sheet{position:relative;z-index:1;width:100%;max-width:560px;max-height:82dvh;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,transparent);box-shadow:var(--e3);overflow:hidden}

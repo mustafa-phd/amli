@@ -1,5 +1,5 @@
 if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
-const CACHE_NAME = 'amli-v21';
+const CACHE_NAME = 'amli-v22';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -37,17 +37,17 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=21',
+  './assets/icons/sprite.svg?v=22',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=21',
-  './assets/css/base.min.css?v=21',
-  './assets/css/skeleton.min.css?v=21',
+  './assets/js/skeleton-boot.min.js?v=22',
+  './assets/css/base.min.css?v=22',
+  './assets/css/skeleton.min.css?v=22',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
   './assets/js/shared-shell.min.js',
   './assets/js/tz-date.min.js',
-  './assets/css/times.min.css?v=21',
-  './assets/js/pages/times.min.js?v=21',
+  './assets/css/times.min.css?v=22',
+  './assets/js/pages/times.min.js?v=22',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
   './assets/js/worship-schedule.min.js',

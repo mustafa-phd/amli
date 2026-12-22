@@ -651,6 +651,22 @@ export async function validateStaticAssets() {
   }
 
   // 5. Cache-bust lockstep, security headers + inline styles, and minified asset freshness
+  const overlaysCss = readText("assets/css/overlays.css");
+  assert(
+    /\.modal-root:not\(\[open\]\)\s*\{[^}]*display\s*:\s*none\b/.test(overlaysCss) ||
+    /\.modal-root\[open\]\s*\{[^}]*display\s*:\s*flex\b/.test(overlaysCss),
+    "assets/css/overlays.css must hide closed .modal-root dialogs via .modal-root:not([open]){display:none} or scope display:flex to [open]"
+  );
+  const amlCss = readText("assets/css/aml.css");
+  assert(
+    /\.reader-sheet-root:not\(\[open\]\)\s*\{[^}]*display\s*:\s*none\b/.test(amlCss) ||
+    /\.reader-sheet-root\[open\]\s*\{[^}]*display\s*:\s*flex\b/.test(amlCss),
+    "assets/css/aml.css must hide closed .reader-sheet-root dialogs via .reader-sheet-root:not([open]){display:none} or scope display:flex to [open]"
+  );
+  assert(
+    !/style\s*:\s*\{\s*minWidth\b/.test(timesJs),
+    "assets/js/pages/times.js must not emit inline style: { minWidth: ... } in card markup (breaks style-src 'self' on skeleton snapshot restore)"
+  );
   const cacheBust = checkCacheBust(errors, assert, sw, coreJs);
   const cacheBustSummary = typeof cacheBust === "string" ? cacheBust : cacheBust.summary;
   const expectedQuery = typeof cacheBust === "string" ? "" : cacheBust.expectedQuery;

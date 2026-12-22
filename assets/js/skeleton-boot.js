@@ -115,7 +115,15 @@
   const saveSnaps = () => {
     for (const el of snaps) {
       if (isPlaceholder(el) || el.hasAttribute("aria-busy") || el.querySelector(".worship-boot-skeleton, .worship-location-empty, .sk-host")) continue;
-      const h = el.innerHTML;
+      let h;
+      if (el.querySelector(".md-ink,[style]")) {
+        const tmp = el.cloneNode(true);
+        tmp.querySelectorAll(".md-ink").forEach(n => n.remove());
+        tmp.querySelectorAll("[style]").forEach(n => n.removeAttribute("style"));
+        h = tmp.innerHTML;
+      } else {
+        h = el.innerHTML;
+      }
       if (h.length > 400000) continue;
       store.set(SNAP_KEY + el.getAttribute("data-snap"), JSON.stringify({ h, t: Date.now(), s: signature(el) }));
     }
