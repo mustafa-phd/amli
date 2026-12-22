@@ -475,11 +475,40 @@ export function validateWcagA11yV245() {
     "imsakiyah-modal.js must use transitionContainerSafely and location-ip.js must announce detection failures via announceStatus"
   );
 
+  // 9. Hide #dailyUntimedWrap in unresolved location state while preserving index.html static shell (SC 4.1.2 / G108)
+  const renderWorshipTimesMatch = timesJs.match(/function renderWorshipTimes\(\) \{[\s\S]*?\n\}/);
+  const renderWorshipTimesSrc = renderWorshipTimesMatch ? renderWorshipTimesMatch[0] : "";
+  const unresolvedBlockMatch = renderWorshipTimesSrc.match(/if\s*\(!hasResolvedLocation\(\)\)\s*\{([\s\S]*?)\n\s*return;\n\s*\}/);
+  const unresolvedBlockSrc = unresolvedBlockMatch ? unresolvedBlockMatch[1] : "";
+  assert(
+    Boolean(unresolvedBlockSrc) &&
+    unresolvedBlockSrc.includes('$("#dailyUntimedWrap")') &&
+    /if\s*\(state\.locationStatus\s*===\s*"resolving"\)[\s\S]*?untimedWrap\.hidden\s*=\s*false/.test(unresolvedBlockSrc) &&
+    /\}\s*else\s*\{[\s\S]*?untimedWrap\.hidden\s*=\s*true[\s\S]*?renderWorshipLocationEmpty\(container\)/.test(unresolvedBlockSrc) &&
+    !unresolvedBlockSrc.includes("untimedWrap.innerHTML"),
+    "assets/js/pages/times.js renderWorshipTimes() must unhide #dailyUntimedWrap when resolving and hide it (without clearing innerHTML) in the unresolved else branch"
+  );
+  const renderLocEmptyMatch = timesInteractionsJs.match(/export function renderWorshipLocationEmpty\([\s\S]*?\n\}/);
+  const renderLocEmptySrc = renderLocEmptyMatch ? renderLocEmptyMatch[0] : "";
+  assert(
+    Boolean(renderLocEmptySrc) &&
+    renderLocEmptySrc.includes('$("#dailyUntimedWrap")') &&
+    renderLocEmptySrc.includes("untimedWrap.hidden = true") &&
+    !renderLocEmptySrc.includes("untimedWrap.innerHTML"),
+    "assets/js/pages/times-interactions.js renderWorshipLocationEmpty() must hide #dailyUntimedWrap without clearing its static shell innerHTML"
+  );
+  assert(
+    indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap">') &&
+    !indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden') &&
+    indexHtml.includes('data-static-shell="1"'),
+    "index.html must keep #dailyUntimedWrap pre-rendered without hidden and with data-static-shell='1' (check-perf-batch-4a.mjs contract)"
+  );
+
   return {
     name: "wcag-a11y-v245",
     ok: errors.length === 0,
     errors,
-    summary: `WCAG 2.2 v245 verified across ${scannedHtml} HTML pages & ${jsFiles.length} JS modules (forced-colors SC 1.4.11, stepper/reader focus SC 2.4.3, Label-in-Name SC 2.5.3, mobile popover SC 2.5.8, focusin dismissal SC 2.4.11, disclosure ARIA & 0 generic-div/dangling-controls SC 4.1.2, sources loading/retry SC 4.1.3)`
+    summary: `WCAG 2.2 v245 verified across ${scannedHtml} HTML pages & ${jsFiles.length} JS modules (forced-colors SC 1.4.11, stepper/reader focus SC 2.4.3, Label-in-Name SC 2.5.3, mobile popover SC 2.5.8, focusin dismissal SC 2.4.11, disclosure ARIA & unresolved-location #dailyUntimedWrap guard & 0 generic-div/dangling-controls SC 4.1.2, sources loading/retry SC 4.1.3)`
   };
 }
 
