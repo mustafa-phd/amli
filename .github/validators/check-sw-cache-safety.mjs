@@ -1008,10 +1008,60 @@ export async function validateSwCacheSafety() {
             headers: { "content-type": "application/json; charset=utf-8" }
           });
         }
+        if (urlStr.endsWith("/data/deeds/190.json")) {
+          return new Response(JSON.stringify({
+            id: 190,
+            title: "دعاء يوم عرفة",
+            arabic_text: "الحمد لله الذي ليس لقضائه دافع",
+            subtemporal: "يوم عرفة • التاسع من ذي الحجة",
+            execution_window: {
+              recurrence: "hijri_date",
+              label_ar: "سنوي • يوم عرفة من الزوال حتى الغروب"
+            },
+            verification_status: "verified",
+            verification_tier: "source_linked",
+            citations: [
+              {
+                source_id: "iqbal_al_amal",
+                source_tier: "primary",
+                primary_book: "إقبال الأعمال",
+                narrator: "بشر وبشير"
+              }
+            ]
+          }), {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8" }
+          });
+        }
+        if (urlStr.endsWith("/data/deeds/191.json")) {
+          return new Response(JSON.stringify({
+            id: 191,
+            title: updatedIndexTitle,
+            arabic_text: "نص عمل ١٩١ الكامل من الشبكة",
+            subtemporal: "أعمال ذي الحجة",
+            execution_window: {
+              recurrence: "hijri_date",
+              label_ar: "سنوي • عشر ذي الحجة"
+            },
+            verification_status: "verified",
+            verification_tier: "source_linked",
+            citations: [
+              {
+                source_id: "iqbal_al_amal",
+                source_tier: "primary",
+                primary_book: "إقبال الأعمال"
+              }
+            ]
+          }), {
+            status: 200,
+            headers: { "content-type": "application/json; charset=utf-8" }
+          });
+        }
         if (urlStr.endsWith("/data/mafatih_index.json")) {
           return new Response(JSON.stringify([
             { id: 190, title: "دعاء يوم عرفة", book: "الباب الثاني" },
             { id: 191, title: updatedIndexTitle, book: "الباب الثاني" },
+            { id: 192, title: updatedIndexTitle, book: "الباب الثاني" },
             { id: 20, title: "صلاة جعفر الطيار", canonical_id: 35 }
           ]), {
             status: 200,
@@ -1060,7 +1110,8 @@ export async function validateSwCacheSafety() {
     const favOfflineRes = await dispatchDeedFetch(faviconUrl);
     assert(favOfflineRes.status === 200, `favicon.svg must be served from amli-static-v2 offline (got ${favOfflineRes.status})`);
 
-    // 5b. /data/deeds/58.json routes to DETAIL_CACHE_NAME and survives CACHE_NAME release upgrade
+    // 5b. /data/deeds/58.json routes to DETAIL_CACHE_NAME, survives CACHE_NAME release upgrade,
+    //     while legacy poisoned /data/deeds/*.json entries without x-amli-deed-source: network are evicted on activate
     deedOffline = false;
     const deed58Url = `${ORIGIN}/data/deeds/58.json`;
     const deed58Res = await dispatchDeedFetch(deed58Url);
@@ -1069,6 +1120,23 @@ export async function validateSwCacheSafety() {
     assert(
       Boolean(await detailCache.match(deed58Url)) && !(await releaseCache.match(deed58Url)),
       `/data/deeds/58.json must be stored in ${DETAIL_CACHE_NAME} and not in ${cacheName}`
+    );
+
+    const poisonedDeedUrl = `${ORIGIN}/data/deeds/10.json`;
+    await detailCache.put(
+      poisonedDeedUrl,
+      new Response(JSON.stringify({ id: 10, title: "دعاء يوم الأحد", verification_status: "pending_review", citations: [] }), {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" }
+      })
+    );
+    const preservedChunkUrl = `${ORIGIN}/data/details/chunk_1.json`;
+    await detailCache.put(
+      preservedChunkUrl,
+      new Response(JSON.stringify({ "58": { arabic_text: "اللهم إني أسألك" } }), {
+        status: 200,
+        headers: { "content-type": "application/json; charset=utf-8" }
+      })
     );
 
     const upgradedSwSrc = swSrc.replace(`const CACHE_NAME = '${cacheName}';`, `const CACHE_NAME = 'amli-v${cacheVer + 1}';`);
@@ -1087,16 +1155,27 @@ export async function validateSwCacheSafety() {
       !remainingCaches.includes(cacheName) && remainingCaches.includes(DETAIL_CACHE_NAME),
       `Release upgrade activate must delete ${cacheName} while preserving ${DETAIL_CACHE_NAME} (remaining: ${remainingCaches.join(", ")})`
     );
-    const persistedDeed58 = await (await deedSandbox.store.caches.open(DETAIL_CACHE_NAME)).match(deed58Url);
+    const upgradedDetailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
+    const persistedDeed58 = await upgradedDetailCache.match(deed58Url);
     assert(Boolean(persistedDeed58), "/data/deeds/58.json must survive release upgrade in DETAIL_CACHE_NAME");
+    assert(
+      !(await upgradedDetailCache.match(poisonedDeedUrl)),
+      "Legacy poisoned /data/deeds/10.json without x-amli-deed-source: network must be evicted on activate"
+    );
+    assert(
+      Boolean(await upgradedDetailCache.match(preservedChunkUrl)),
+      "Offline detail chunks in DETAIL_CACHE_NAME must survive activate eviction of poisoned /data/deeds/ entries"
+    );
 
-    // 5c. Offline synthesis from cached chunks + memoized index + citation enrichment + canonical_id + 503 fallback + memo invalidation
+    // 5c. Online network-first deed fetch, non-cached offline synthesis (+ optional timing_windows),
+    //     post-reconnect canonical recovery, canonical_id preservation, 503 fallback, and memo invalidation
     const synthReleaseCache = await deedSandbox.store.caches.open(cacheName);
     await synthReleaseCache.put(
       `${ORIGIN}/data/mafatih_index.json`,
       new Response(JSON.stringify([
         { id: 190, title: "دعاء يوم عرفة", type: "أدعية", book: "الباب الثاني", about: "ملخص" },
         { id: 191, title: "دعاء قديم", type: "أدعية", book: "الباب الثاني" },
+        { id: 192, title: "دعاء قديم ١٩٢", type: "أدعية", book: "الباب الثاني" },
         { id: 20, title: "صلاة جعفر الطيار", canonical_id: 35, book: "الباب الأول" }
       ]), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
     );
@@ -1112,6 +1191,15 @@ export async function validateSwCacheSafety() {
         }
       ]), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
     );
+    await synthReleaseCache.put(
+      `${ORIGIN}/data/timing_windows.json`,
+      new Response(JSON.stringify({
+        "191": {
+          recurrence: "hijri_date",
+          label_ar: "سنوي • عشر ذي الحجة"
+        }
+      }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
+    );
     await detailCache.put(
       `${ORIGIN}/data/details/chunk_3.json`,
       new Response(JSON.stringify({
@@ -1125,6 +1213,12 @@ export async function validateSwCacheSafety() {
         },
         "191": {
           arabic_text: "نص عمل ١٩١",
+          about: "وصف تفصيلي ١٩١",
+          book: "الباب الثاني",
+          part: "ذي الحجة"
+        },
+        "192": {
+          arabic_text: "نص عمل ١٩٢",
           book: "الباب الثاني",
           part: "ذي الحجة"
         }
@@ -1133,7 +1227,7 @@ export async function validateSwCacheSafety() {
     await detailCache.put(
       `${ORIGIN}/data/citations/chunk_3.json`,
       new Response(JSON.stringify({
-        "190": {
+        "191": {
           verification_status: "verified",
           citations: [
             {
@@ -1159,41 +1253,71 @@ export async function validateSwCacheSafety() {
       }), { status: 200, headers: { "content-type": "application/json; charset=utf-8" } })
     );
 
-    deedOffline = true;
-    const netBeforeSynth = deedNetCalls;
+    // Online cache miss with cached detail chunk MUST fetch canonical /data/deeds/190.json from network and cache it
+    deedOffline = false;
+    const netBeforeOnlineDeed = deedNetCalls;
     const deed190Url = `${ORIGIN}/data/deeds/190.json`;
-    const synth190Res = await dispatchDeedFetch(deed190Url);
+    const online190Res = await dispatchDeedFetch(deed190Url);
     assert(
-      synth190Res.status === 200 && deedNetCalls === netBeforeSynth,
-      `Offline /data/deeds/190.json must synthesize HTTP 200 with 0 network calls (status=${synth190Res.status}, netDelta=${deedNetCalls - netBeforeSynth})`
+      online190Res.status === 200 &&
+      deedNetCalls === netBeforeOnlineDeed + 1 &&
+      online190Res.headers.get("x-amli-synthesized") === null,
+      `Online /data/deeds/190.json cache miss must fetch from network instead of synthesizing (status=${online190Res.status}, netDelta=${deedNetCalls - netBeforeOnlineDeed}, synthHeader=${online190Res.headers.get("x-amli-synthesized")})`
     );
-    const synth190 = await synth190Res.json();
+    const online190 = await online190Res.json();
     assert(
-      synth190.id === 190 &&
-      synth190.title === "دعاء يوم عرفة" &&
-      synth190.arabic_text === "الحمد لله الذي ليس لقضائه دافع" &&
-      synth190.about === "وصف تفصيلي" &&
-      synth190.guide === "يُقرأ يوم عرفة" &&
-      synth190.fadila === "فضل عظيم" &&
-      synth190.book === "الباب الثاني" &&
-      synth190.part === "ذي الحجة" &&
-      synth190.verification_status === "verified" &&
-      Array.isArray(synth190.citations) &&
-      synth190.citations.length === 1 &&
-      synth190.citations[0].primary_book === "إقبال الأعمال" &&
-      synth190.citations[0].source_tier === "primary",
-      `Synthesized /data/deeds/190.json must match per-deed bundle schema with enriched citations (got ${JSON.stringify(synth190)})`
+      online190.id === 190 &&
+      online190.subtemporal === "يوم عرفة • التاسع من ذي الحجة" &&
+      online190.execution_window?.label_ar === "سنوي • يوم عرفة من الزوال حتى الغروب" &&
+      online190.verification_tier === "source_linked" &&
+      online190.verification_status === "verified" &&
+      Array.isArray(online190.citations) &&
+      online190.citations.length === 1 &&
+      online190.citations[0].primary_book === "إقبال الأعمال",
+      `Online /data/deeds/190.json must return canonical execution_window, subtemporal, verification_tier, and citations (got ${JSON.stringify(online190)})`
+    );
+    const cached190Res = await detailCache.match(deed190Url);
+    assert(
+      Boolean(cached190Res) && cached190Res.headers.get("x-amli-deed-source") === "network",
+      "Online canonical /data/deeds/190.json must be cached in DETAIL_CACHE_NAME with x-amli-deed-source: network"
+    );
+
+    // Offline cache miss with cached detail chunk + index synthesizes HTTP 200 with x-amli-synthesized: 1 and does NOT cache it
+    deedOffline = true;
+    const deed191Url = `${ORIGIN}/data/deeds/191.json`;
+    const synth191OfflineRes = await dispatchDeedFetch(deed191Url);
+    assert(
+      synth191OfflineRes.status === 200 && synth191OfflineRes.headers.get("x-amli-synthesized") === "1",
+      `Offline /data/deeds/191.json must synthesize HTTP 200 with x-amli-synthesized: 1 (status=${synth191OfflineRes.status}, header=${synth191OfflineRes.headers.get("x-amli-synthesized")})`
+    );
+    const synth191Offline = await synth191OfflineRes.json();
+    assert(
+      synth191Offline.id === 191 &&
+      synth191Offline.title === "دعاء قديم" &&
+      synth191Offline.arabic_text === "نص عمل ١٩١" &&
+      synth191Offline.about === "وصف تفصيلي ١٩١" &&
+      synth191Offline.execution_window?.label_ar === "سنوي • عشر ذي الحجة" &&
+      synth191Offline.verification_status === "verified" &&
+      Array.isArray(synth191Offline.citations) &&
+      synth191Offline.citations.length === 1 &&
+      synth191Offline.citations[0].primary_book === "إقبال الأعمال" &&
+      synth191Offline.citations[0].source_tier === "primary",
+      `Offline synthesized /data/deeds/191.json must enrich citations and cached timing_windows execution_window (got ${JSON.stringify(synth191Offline)})`
     );
     assert(
-      Boolean(await detailCache.match(deed190Url)),
-      "Synthesized /data/deeds/190.json must be cached into DETAIL_CACHE_NAME via e.waitUntil"
+      !(await detailCache.match(deed191Url)),
+      "Synthesized offline /data/deeds/191.json must NOT be written into DETAIL_CACHE_NAME"
     );
 
     const synth20Res = await dispatchDeedFetch(`${ORIGIN}/data/deeds/20.json`);
     const synth20 = synth20Res.status === 200 ? await synth20Res.json() : null;
     assert(
-      synth20 && synth20.id === 20 && synth20.canonical_id === 35,
-      `Synthesized canonical deed must preserve canonical_id (got ${JSON.stringify(synth20)})`
+      synth20 && synth20.id === 20 && synth20.canonical_id === 35 && synth20Res.headers.get("x-amli-synthesized") === "1",
+      `Synthesized canonical deed must preserve canonical_id and x-amli-synthesized header (got ${JSON.stringify(synth20)})`
+    );
+    assert(
+      !(await detailCache.match(`${ORIGIN}/data/deeds/20.json`)),
+      "Synthesized offline /data/deeds/20.json must NOT be written into DETAIL_CACHE_NAME"
     );
 
     const missingDeedRes = await dispatchDeedFetch(`${ORIGIN}/data/deeds/400.json`);
@@ -1202,18 +1326,37 @@ export async function validateSwCacheSafety() {
       `Offline /data/deeds/400.json with uncached chunk must fall back to HTTP 503 (got ${missingDeedRes.status})`
     );
 
-    // Force-refreshing mafatih_index.json must invalidate the worker-scoped memoized index Map
+    // Post-reconnect request for /data/deeds/191.json MUST fetch and cache canonical bundle from network
     deedOffline = false;
     updatedIndexTitle = "دعاء محدث بعد التحديث";
+    const netBeforeReconnect = deedNetCalls;
+    const reconnect191Res = await dispatchDeedFetch(deed191Url);
+    assert(
+      reconnect191Res.status === 200 &&
+      deedNetCalls === netBeforeReconnect + 1 &&
+      reconnect191Res.headers.get("x-amli-synthesized") === null,
+      `Post-reconnect /data/deeds/191.json must fetch canonical bundle from network (status=${reconnect191Res.status}, netDelta=${deedNetCalls - netBeforeReconnect})`
+    );
+    const reconnect191 = await reconnect191Res.json();
+    assert(
+      reconnect191.id === 191 &&
+      reconnect191.subtemporal === "أعمال ذي الحجة" &&
+      reconnect191.verification_tier === "source_linked" &&
+      reconnect191.execution_window?.label_ar === "سنوي • عشر ذي الحجة" &&
+      Boolean(await detailCache.match(deed191Url)),
+      `Post-reconnect /data/deeds/191.json must return canonical metadata and persist in DETAIL_CACHE_NAME (got ${JSON.stringify(reconnect191)})`
+    );
+
+    // Force-refreshing mafatih_index.json must invalidate the worker-scoped memoized index Map
     const refreshIdxRes = await dispatchDeedFetch(`${ORIGIN}/data/mafatih_index.json`, "no-cache");
     assert(refreshIdxRes.status === 200, `forceRefresh mafatih_index.json must return 200 (got ${refreshIdxRes.status})`);
 
     deedOffline = true;
-    const synth191Res = await dispatchDeedFetch(`${ORIGIN}/data/deeds/191.json`);
-    const synth191 = synth191Res.status === 200 ? await synth191Res.json() : null;
+    const synth192Res = await dispatchDeedFetch(`${ORIGIN}/data/deeds/192.json`);
+    const synth192 = synth192Res.status === 200 ? await synth192Res.json() : null;
     assert(
-      synth191 && synth191.title === updatedIndexTitle,
-      `Synthesized /data/deeds/191.json after index forceRefresh must use invalidated/reloaded index metadata (got ${synth191 && synth191.title})`
+      synth192 && synth192.title === updatedIndexTitle && synth192Res.headers.get("x-amli-synthesized") === "1",
+      `Synthesized /data/deeds/192.json after index forceRefresh must use invalidated/reloaded index metadata (got ${synth192 && synth192.title})`
     );
   }
 
