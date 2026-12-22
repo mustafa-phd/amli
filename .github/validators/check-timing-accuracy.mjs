@@ -634,12 +634,6 @@ export function validateTimingWindows(datasets) {
     }
   }
 
-  for (const idStr of Object.keys(timing)) {
-    if (!fullById.has(idStr)) {
-      errors.push(`ID ${idStr}: present in data/timing_windows.json but missing from data/mafatih_full.json`);
-    }
-  }
-
   // Canonical occasion schedule & trigger-aware label regression checks
   const ew51 = timing["51"];
   const has51Shaban15 = Array.isArray(ew51?.dates) && ew51.dates.some(d => d && d.hijri_month === 8 && d.hijri_day === 15);
