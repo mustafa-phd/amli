@@ -152,6 +152,7 @@ function computeItemSearchFields(it) {
 
   const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
   const sOther = joinNonEmptySearchParts(sCal, sShelf);
+  const sCore = joinNonEmptySearchParts(joinNonEmptySearchParts(sTitle, sAbout, sShelf), sTemporal, sTags);
   const sGlobal = joinNonEmptySearchParts(sOther, sTemporal, sTags);
 
   entry = {
@@ -160,6 +161,7 @@ function computeItemSearchFields(it) {
     _sTitle: sTitle,
     _sCal: sCal,
     _sOther: sOther,
+    _sCore: sCore,
     _sGlobal: sGlobal
   };
   itemSearchFieldsCache.set(it, entry);
@@ -192,8 +194,8 @@ function precomputeSearchFields(items, startIndex = 0, endIndex) {
 }
 
 const SEARCH_QUERY_SYNONYMS = Object.freeze({
-  "اداء الدين": ["قضاء الدين", "الدين"],
-  "قضاء الدين": ["قضاء الدين", "الدين"],
+  "اداء الدين": ["قضاء الدين", "اداء الدين"],
+  "قضاء الدين": ["قضاء الدين", "اداء الدين"],
   "الامتحان": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
   "امتحان": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
   "الامتحانات": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
@@ -215,10 +217,41 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "دفع السحر": ["دفع السحر", "إبطال السحر"],
   "وقت السحر": ["وقت السحر", "أسحار رمضان"],
   "اسحار رمضان": ["أسحار رمضان", "وقت السحر"],
-  "السحور": ["وقت السحر", "أسحار رمضان", "الصيام"],
+  "السحور": ["وقت السحر", "أسحار رمضان"],
   "النوم": ["قبل النوم", "النوم", "المنام"],
   "الارق": ["قبل النوم", "النوم", "الأرق"]
 });
+
+const searchArWordRegexCache = new Map();
+
+function escapeSearchRegex(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function matchesArWord(text, term) {
+  if (!text || !term) return false;
+  let re = searchArWordRegexCache.get(term);
+  if (!re) {
+    const escaped = escapeSearchRegex(term).replace(/\s+/g, "\\s+");
+    const prefix = term.startsWith("ال") && term.length > 2
+      ? `(?:(?:و|ف|ب|ل|ك)?ال|لل)${escaped.slice(2)}`
+      : `(?:و|ف|ب|ل|ك)?(?:ال)?${escaped}`;
+    re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])${prefix}(?=$|[\\s،.:؛()«»\\-/])`);
+    searchArWordRegexCache.set(term, re);
+  }
+  return re.test(text);
+}
+
+function matchesAllArWords(text, tokens) {
+  for (let i = 0; i < tokens.length; i++) {
+    if (!matchesArWord(text, tokens[i])) return false;
+  }
+  return true;
+}
+
+function isExpandedQuerySpec(querySpec) {
+  return Boolean(querySpec && (querySpec.phraseStrings || querySpec.tokenGroups));
+}
 
 function buildExpandedQueryGroups(rawQuery) {
   const q = normArSearch(typeof rawQuery === "string" ? rawQuery : "");
@@ -269,7 +302,7 @@ function matchesExpandedQuery(text, querySpec) {
   if (!text) return false;
   if (querySpec.phraseStrings) {
     for (let i = 0; i < querySpec.phraseStrings.length; i++) {
-      if (text.includes(querySpec.phraseStrings[i])) return true;
+      if (matchesArWord(text, querySpec.phraseStrings[i])) return true;
     }
     return false;
   }
@@ -278,9 +311,10 @@ function matchesExpandedQuery(text, querySpec) {
   }
   for (let i = 0; i < querySpec.tokenGroups.length; i++) {
     const alts = querySpec.tokenGroups[i];
+    const isExpandedGroup = alts.length > 1;
     let matched = false;
     for (let j = 0; j < alts.length; j++) {
-      if (matchesAllTokens(text, alts[j])) {
+      if (isExpandedGroup ? matchesAllArWords(text, alts[j]) : matchesAllTokens(text, alts[j])) {
         matched = true;
         break;
       }
@@ -288,6 +322,21 @@ function matchesExpandedQuery(text, querySpec) {
     if (!matched) return false;
   }
   return true;
+}
+
+function matchesItemSearchQuery(searchFields, querySpec, extraCoreText = "", extraGlobalText = "") {
+  if (!querySpec) return true;
+  if (!searchFields) return false;
+  if (isExpandedQuerySpec(querySpec)) {
+    const baseCore = typeof searchFields._sCore === "string"
+      ? searchFields._sCore
+      : (typeof searchFields._sGlobal === "string" ? searchFields._sGlobal : "");
+    const coreHay = extraCoreText ? (baseCore ? `${baseCore} ${extraCoreText}` : extraCoreText) : baseCore;
+    return matchesExpandedQuery(coreHay, querySpec);
+  }
+  const baseGlobal = typeof searchFields._sGlobal === "string" ? searchFields._sGlobal : "";
+  const globalHay = extraGlobalText ? (baseGlobal ? `${baseGlobal} ${extraGlobalText}` : extraGlobalText) : baseGlobal;
+  return matchesExpandedQuery(globalHay, querySpec);
 }
 
 function titleMatchRankExpanded(titleNorm, querySpec) {
@@ -392,5 +441,8 @@ export {
   SEARCH_QUERY_SYNONYMS,
   buildExpandedQueryGroups,
   matchesExpandedQuery,
+  matchesItemSearchQuery,
+  isExpandedQuerySpec,
+  matchesArWord,
   titleMatchRankExpanded
 };

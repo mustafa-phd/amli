@@ -93,7 +93,11 @@ function getItemGlobalHaystack(it) {
 
 function matchesSearchQuerySpec(it, querySpec) {
   if (!querySpec) return true;
-  const hay = getItemGlobalHaystack(it);
+  const sf = computeItemSearchFields(it);
+  if (sf && typeof SearchHelpers.matchesItemSearchQuery === "function") {
+    return SearchHelpers.matchesItemSearchQuery(sf, querySpec);
+  }
+  const hay = sf ? sf._sGlobal : getItemGlobalHaystack(it);
   if (typeof SearchHelpers.matchesExpandedQuery === "function") {
     return SearchHelpers.matchesExpandedQuery(hay, querySpec);
   }

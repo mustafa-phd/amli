@@ -98,19 +98,26 @@ function getCollectionItemIdSet(col) {
 }
 
 function getLibrarySearchFields(it) {
-  if (!it || typeof it !== "object") return { hay: "", titleNorm: "" };
+  if (!it || typeof it !== "object") return { hay: "", coreHay: "", titleNorm: "" };
   const cached = librarySearchFieldCache.get(it);
   if (cached) return cached;
-  const sf = getItemSearchFields(it);
+  const sf = typeof SearchHelpers.computeItemSearchFields === "function"
+    ? SearchHelpers.computeItemSearchFields(it)
+    : getItemSearchFields(it);
   const precomputed = typeof sf?._sGlobal === "string"
     ? sf._sGlobal
     : (typeof sf?._sOther === "string" ? sf._sOther : "");
+  const precomputedCore = typeof sf?._sCore === "string" ? sf._sCore : "";
   const extraParts = [it.type, it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
+  const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
   let hay;
+  let coreHay;
   if (precomputed) {
-    const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
     hay = extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
+    const baseCore = precomputedCore || precomputed;
+    coreHay = extraNorm ? `${baseCore} ${extraNorm}` : baseCore;
   } else {
+    const tagsText = Array.isArray(it.tags) && it.tags.length ? it.tags.join(" ") : "";
     hay = normArSearch([
       it.title || "",
       it.about || "",
@@ -119,17 +126,24 @@ function getLibrarySearchFields(it) {
       it.subtitle || "",
       it.category || "",
       getCanonicalShelf(it) || "",
-      it.temporal || ""
+      it.temporal || "",
+      tagsText
+    ].join(" "));
+    coreHay = normArSearch([
+      it.title || "",
+      it.about || "",
+      it.type || "",
+      it.subtitle || "",
+      it.category || "",
+      getCanonicalShelf(it) || "",
+      it.temporal || "",
+      tagsText
     ].join(" "));
   }
   const titleNorm = typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "");
-  const entry = { hay, titleNorm };
+  const entry = { hay, coreHay, titleNorm };
   librarySearchFieldCache.set(it, entry);
   return entry;
-}
-
-function getItemSearchHaystack(it) {
-  return getLibrarySearchFields(it).hay;
 }
 
 function getSearchQuerySpec(rawQuery) {
@@ -140,12 +154,25 @@ function getSearchQuerySpec(rawQuery) {
   return tokens.length ? { tokens, phraseStrings: null, phraseAlts: null, tokenGroups: null } : null;
 }
 
-function matchesLibraryQuery(text, querySpec) {
+function matchesLibraryQuery(fieldsOrText, querySpec) {
   if (!querySpec) return true;
-  if (typeof SearchHelpers.matchesExpandedQuery === "function") {
-    return SearchHelpers.matchesExpandedQuery(text, querySpec);
+  if (fieldsOrText && typeof fieldsOrText === "object") {
+    if (typeof SearchHelpers.matchesItemSearchQuery === "function") {
+      return SearchHelpers.matchesItemSearchQuery(
+        { _sCore: fieldsOrText.coreHay, _sGlobal: fieldsOrText.hay },
+        querySpec
+      );
+    }
+    const text = fieldsOrText.hay || "";
+    if (typeof SearchHelpers.matchesExpandedQuery === "function") {
+      return SearchHelpers.matchesExpandedQuery(text, querySpec);
+    }
+    return matchesAllTokens(text, querySpec.tokens);
   }
-  return matchesAllTokens(text, querySpec.tokens);
+  if (typeof SearchHelpers.matchesExpandedQuery === "function") {
+    return SearchHelpers.matchesExpandedQuery(fieldsOrText, querySpec);
+  }
+  return matchesAllTokens(fieldsOrText, querySpec.tokens);
 }
 
 function rankLibraryTitle(titleNorm, querySpec) {
@@ -160,7 +187,7 @@ function filterLibraryItems(items, rawQuery) {
   if (!Array.isArray(items) || !items.length) return [];
   const querySpec = getSearchQuerySpec(rawQuery);
   if (!querySpec) return items;
-  return items.filter(it => matchesLibraryQuery(getItemSearchHaystack(it), querySpec));
+  return items.filter(it => matchesLibraryQuery(getLibrarySearchFields(it), querySpec));
 }
 
 let pickerCatalogCacheSource = null;
@@ -421,7 +448,7 @@ function renderCollectionDeedPickerList() {
     for (let i = 0; i < catalog.length; i++) {
       const it = catalog[i];
       const sf = getLibrarySearchFields(it);
-      if (!matchesLibraryQuery(sf.hay, querySpec)) continue;
+      if (!matchesLibraryQuery(sf, querySpec)) continue;
       const rank = rankLibraryTitle(sf.titleNorm, querySpec);
       if (rank === 2) rank2.push(it);
       else if (rank === 1) rank1.push(it);

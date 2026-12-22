@@ -1,11 +1,12 @@
 import { createAssert, loadCoreDatasets, readJson, readText, runCli } from "./lib/load-data.mjs";
 import { CANONICAL_SHELF_ORDER } from "../../assets/js/state.js";
 import {
+  SEARCH_QUERY_SYNONYMS,
   buildExpandedQueryGroups,
   computeItemSearchFields,
   getCanonicalShelf,
   isDiscoverableEntry,
-  matchesExpandedQuery,
+  matchesItemSearchQuery,
   normArSearch
 } from "../../assets/js/search-helpers.js";
 import {
@@ -293,6 +294,61 @@ export function validateShelfConsistency(datasets) {
     assert(Boolean(e) && !e.tags.includes(FEVER_TAG), `ID ${nonFeverId} must not carry fever tag "الحمى"`);
   }
 
+  // Independent semantic regression guards for all 5 devotional tag defect classes
+  // 1. Imam attributions & multi-Imam coverage
+  for (const nonMahdiId of [65, 336, 363]) {
+    const e = fullById.get(nonMahdiId);
+    assert(Boolean(e) && !e.tags.includes("الإمام المهدي"), `ID ${nonMahdiId} must not be tagged "الإمام المهدي"`);
+  }
+  for (const mahdiId of [73, 306, 637]) {
+    const e = fullById.get(mahdiId);
+    assert(Boolean(e) && e.tags.includes("الإمام المهدي"), `ID ${mahdiId} must be tagged "الإمام المهدي"`);
+  }
+  for (const husaynId of [254, 264, 267]) {
+    const e = fullById.get(husaynId);
+    assert(Boolean(e) && e.tags.includes("الإمام الحسين"), `ID ${husaynId} must be tagged "الإمام الحسين"`);
+  }
+  for (const kadhimaynId of [270, 277, 279]) {
+    const e = fullById.get(kadhimaynId);
+    assert(
+      Boolean(e) && e.tags.includes("الإمام الكاظم") && e.tags.includes("الإمام الجواد"),
+      `ID ${kadhimaynId} must be tagged both "الإمام الكاظم" and "الإمام الجواد"`
+    );
+  }
+  const e64 = fullById.get(64);
+  for (const reqImam of ["النبي محمد", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"]) {
+    assert(Boolean(e64) && e64.tags.includes(reqImam), `ID 64 must include Ma'sum tag ${JSON.stringify(reqImam)}`);
+  }
+
+  // 2. Night prayer word-boundary guard (#208 monthly first-night prayer)
+  const e208 = fullById.get(208);
+  for (const badNightTag of ["صلاة الليل", "التهجد", "وقت السحر"]) {
+    assert(Boolean(e208) && !e208.tags.includes(badNightTag), `ID 208 (صلاة الليلة الأولى من كل شهر) must not carry ${JSON.stringify(badNightTag)}`);
+  }
+
+  // 3. Evil eye vs. medical eye pain guard
+  for (const eyePainId of [540, 541]) {
+    const e = fullById.get(eyePainId);
+    assert(Boolean(e) && !e.tags.includes("العين"), `ID ${eyePainId} (ألم العين) must not carry evil-eye tag "العين"`);
+  }
+  const e545 = fullById.get(545);
+  assert(Boolean(e545) && e545.tags.includes("العين") && e545.tags.includes("الحسد"), `ID 545 must retain both "العين" and "الحسد"`);
+
+  // 4. Body-only الحسد scoping guard (17 unrelated entries)
+  for (const bodyOnlyHasadId of [50, 59, 111, 113, 115, 116, 179, 212, 354, 386, 416, 505, 575, 587, 602, 614, 674]) {
+    const e = fullById.get(bodyOnlyHasadId);
+    assert(Boolean(e) && !e.tags.includes("الحسد"), `ID ${bodyOnlyHasadId} must not carry body-only "الحسد" tag`);
+  }
+
+  // 5. Nominative Hijri month parity guard (ذو القعدة / ذو الحجة, zero oblique forms)
+  let dhulMonthTagCount = 0;
+  for (const it of discoverable) {
+    assert(!it.tags.includes("ذي القعدة"), `ID ${it.id}: oblique tag "ذي القعدة" is forbidden (use nominative "ذو القعدة")`);
+    assert(!it.tags.includes("ذي الحجة"), `ID ${it.id}: oblique tag "ذي الحجة" is forbidden (use nominative "ذو الحجة")`);
+    if (it.tags.includes("ذو القعدة") || it.tags.includes("ذو الحجة")) dhulMonthTagCount++;
+  }
+  assert(dhulMonthTagCount === 20, `Expected 20 discoverable entries with nominative ذو القعدة / ذو الحجة tags, got ${dhulMonthTagCount}`);
+
   // Educational prostration entries (#436, #437) present in homeIndex with home_section
   for (const eduId of [436, 437]) {
     const h = homeById.get(eduId);
@@ -312,7 +368,7 @@ export function validateShelfConsistency(datasets) {
   assert(!wsJs.includes("PURPOSE_SPECIFIC_SECTION_IDS"), "worship-schedule.js must not hardcode PURPOSE_SPECIFIC_SECTION_IDS");
   assert(!timesJs.includes("EDUCATIONAL_PROSTRATION_CARDS"), "times.js must not hardcode EDUCATIONAL_PROSTRATION_CARDS");
 
-  // Verify topical & high-intent recall via computeItemSearchFields + expanded query matching on mafatih_index.json
+  // Verify topical & high-intent recall + precision via computeItemSearchFields + matchesItemSearchQuery on mafatih_index.json
   const discIndex = index.filter(isDiscoverableEntry);
   const queryCounts = {};
   for (const q of AUDIT_TOPICAL_QUERIES) {
@@ -320,10 +376,11 @@ export function validateShelfConsistency(datasets) {
     let hits = 0;
     for (const it of discIndex) {
       const sf = computeItemSearchFields(it);
-      if (sf && matchesExpandedQuery(sf._sGlobal, querySpec)) hits++;
+      if (sf && matchesItemSearchQuery(sf, querySpec)) hits++;
     }
     queryCounts[q] = hits;
-    assert(hits >= 4, `Topical query ${JSON.stringify(q)} returned too few hits (${hits})`);
+    const minFloor = q === "الحسد" ? 3 : 4;
+    assert(hits >= minFloor, `Topical query ${JSON.stringify(q)} returned too few hits (${hits} < ${minFloor})`);
   }
   const highIntentHits = {};
   for (const [q, minHits] of HIGH_INTENT_QUERIES) {
@@ -331,7 +388,7 @@ export function validateShelfConsistency(datasets) {
     const matchedIds = [];
     for (const it of discIndex) {
       const sf = computeItemSearchFields(it);
-      if (sf && matchesExpandedQuery(sf._sGlobal, querySpec)) matchedIds.push(it.id);
+      if (sf && matchesItemSearchQuery(sf, querySpec)) matchedIds.push(it.id);
     }
     highIntentHits[q] = matchedIds;
     assert(matchedIds.length >= minHits, `High-intent query ${JSON.stringify(q)} returned too few hits (${matchedIds.length} < ${minHits})`);
@@ -341,6 +398,64 @@ export function validateShelfConsistency(datasets) {
     sorceryQueryOverlap.length === 0,
     `Queries "إبطال السحر" and "وقت السحر" must return disjoint result sets, found overlap: ${JSON.stringify(sorceryQueryOverlap)}`
   );
+
+  // Search precision regression guards (debt, Suhur, sleep/insomnia, and calendar/library parity)
+  const runSearchIds = (q) => {
+    const querySpec = buildExpandedQueryGroups(q);
+    const ids = [];
+    for (const it of discIndex) {
+      const sf = computeItemSearchFields(it);
+      if (sf && matchesItemSearchQuery(sf, querySpec)) ids.push(it.id);
+    }
+    return ids;
+  };
+
+  const expectedDebtIds = [431, 481, 581, 582, 661];
+  for (const debtQuery of ["قضاء الدين", "أداء الدين"]) {
+    const debtIds = runSearchIds(debtQuery);
+    assert(
+      debtIds.length === expectedDebtIds.length && expectedDebtIds.every(id => debtIds.includes(id)),
+      `Debt query ${JSON.stringify(debtQuery)} expected exact IDs ${JSON.stringify(expectedDebtIds)}, got ${JSON.stringify(debtIds)}`
+    );
+    for (const badParentId of [473, 672]) {
+      assert(!debtIds.includes(badParentId), `Debt query ${JSON.stringify(debtQuery)} must exclude parent entry #${badParentId}`);
+    }
+  }
+
+  const suhurIds = runSearchIds("السحور");
+  assert(suhurIds.length >= 8, `Query "السحور" returned too few pre-dawn Sahar entries (${suhurIds.length})`);
+  for (const reqSaharId of [140, 141, 142, 144, 145]) {
+    assert(suhurIds.includes(reqSaharId), `Query "السحور" must include Ramadan Sahar entry #${reqSaharId}`);
+  }
+  for (const badSuhurId of [56, 58, 135, 136, 146, 208]) {
+    assert(!suhurIds.includes(badSuhurId), `Query "السحور" must exclude non-Sahar entry #${badSuhurId}`);
+  }
+
+  for (const sleepQuery of ["النوم", "الأرق"]) {
+    const sleepIds = runSearchIds(sleepQuery);
+    assert(sleepIds.length === 10, `Sleep query ${JSON.stringify(sleepQuery)} expected 10 true sleep entries, got ${sleepIds.length} (${JSON.stringify(sleepIds)})`);
+    for (const badSleepId of [441, 442, 443, 445, 446]) {
+      assert(!sleepIds.includes(badSleepId), `Sleep query ${JSON.stringify(sleepQuery)} must exclude chapter-header bleed entry #${badSleepId}`);
+    }
+  }
+
+  // Verify calendar (_sCore/_sGlobal) and library (+ type/subtitle/category) search parity across all 26 synonym keys
+  for (const synKey of Object.keys(SEARCH_QUERY_SYNONYMS)) {
+    const querySpec = buildExpandedQueryGroups(synKey);
+    const calIds = [];
+    const libIds = [];
+    for (const it of discIndex) {
+      const sf = computeItemSearchFields(it);
+      if (sf && matchesItemSearchQuery(sf, querySpec)) calIds.push(it.id);
+      const extraParts = [it.type, it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
+      const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
+      if (sf && matchesItemSearchQuery(sf, querySpec, extraNorm, extraNorm)) libIds.push(it.id);
+    }
+    assert(
+      JSON.stringify(calIds) === JSON.stringify(libIds),
+      `Calendar vs. library search parity mismatch for synonym key ${JSON.stringify(synKey)}: calendar=${JSON.stringify(calIds)}, library=${JSON.stringify(libIds)}`
+    );
+  }
 
   return {
     name: "shelf-consistency",
