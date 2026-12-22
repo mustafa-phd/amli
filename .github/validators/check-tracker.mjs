@@ -1,6 +1,5 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
-import { withMockEnv, createMockStorage } from "./lib/mocks.mjs";
+import { createMockElement, createMockDocument, withMockEnv, createMockStorage } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import {
   coreHooks,
@@ -54,90 +53,82 @@ import {
   validateQadaLedgerImport
 } from "../../assets/js/pages/tracker.js";
 
-function createMockTrackerDom() {
-  return createMockDocument({
-    elements: [
-      ["trackerHistoryCard", "section"],
-      ["trackerHistoryGrid", "div"],
-      ["trackerHistoryRangeBtn", "button"],
-      ["trackerCurrentStreakVal", "span"],
-      ["trackerLongestStreakVal", "span"],
-      ["trackerTodayDhikrVal", "span"],
-      ["trackerChecklistCard", "section"],
-      ["trackerChecklistTitle", "h2"],
-      ["trackerChecklistTitleText", "span"],
-      ["trackerTodayObligatoryBadge", "span"],
-      ["trackerDateNav", "div"],
-      ["trackerPrevDayBtn", "button"],
-      ["trackerSelectedDateLabel", "span"],
-      ["trackerPastDayBadge", "span", { hidden: true }],
-      ["trackerNextDayBtn", "button", { disabled: true }],
-      ["trackerReturnTodayBtn", "button", { hidden: true }],
-      ["trackerObligatoryGrid", "div"],
-      ["trackerQadaCard", "section"],
-      ["qadaAccrualBanner", "div", { hidden: true }],
-      ["qadaAccrualSummary", "p"],
-      ["snack", "div"],
-      ["snackIcon", "svg"],
-      ["snackMsg", "span"],
-      ["snackActionBtn", "button"],
-      ["a11yStatus", "div"]
-    ]
-  });
-}
+const TRACKER_DOM_ELEMENTS = [
+  ["trackerHistoryCard", "section"],
+  ["trackerHistoryGrid", "div"],
+  ["trackerHistoryRangeBtn", "button"],
+  ["trackerCurrentStreakVal", "span"],
+  ["trackerLongestStreakVal", "span"],
+  ["trackerTodayDhikrVal", "span"],
+  ["trackerChecklistCard", "section"],
+  ["trackerChecklistTitle", "h2"],
+  ["trackerChecklistTitleText", "span"],
+  ["trackerTodayObligatoryBadge", "span"],
+  ["trackerDateNav", "div"],
+  ["trackerPrevDayBtn", "button"],
+  ["trackerSelectedDateLabel", "span"],
+  ["trackerPastDayBadge", "span", { hidden: true }],
+  ["trackerNextDayBtn", "button", { disabled: true }],
+  ["trackerReturnTodayBtn", "button", { hidden: true }],
+  ["trackerObligatoryGrid", "div"],
+  ["trackerQadaCard", "section"],
+  ["qadaAccrualBanner", "div", { hidden: true }],
+  ["qadaAccrualSummary", "p"],
+  ["snack", "div"],
+  ["snackIcon", "svg"],
+  ["snackMsg", "span"],
+  ["snackActionBtn", "button"],
+  ["a11yStatus", "div"]
+];
 
-function createMockQadaDom() {
-  return createMockDocument({
-    elements: [
-      ["trackerQadaCard", "section"],
-      ["qadaSummaryPill", "span"],
-      ["qadaOverviewRow", "div"],
-      ["qadaTotalRemainingVal", "span"],
-      ["qadaOverallPercentVal", "span"],
-      ["qadaAccrualBanner", "div", { hidden: true }],
-      ["qadaAccrualSummary", "p"],
-      ["qadaTabs", "div"],
-      ["qadaTabManual", "button"],
-      ["qadaTabCustom", "button"],
-      ["qadaPanelManual", "div"],
-      ["qadaPanelCustom", "div", { hidden: true }],
-      ["qadaActionsRow", "div"],
-      ["qadaLogDayBtn", "button"],
-      ["qadaUndoBtn", "button"],
-      ["qadaLedgerCategoryList", "div"],
-      ["qadaCustomTypeGroup", "div"],
-      ["qadaCustomTypePrayer", "button"],
-      ["qadaCustomTypeFasting", "button"],
-      ["qadaHijriWrap", "div", { hidden: true }],
-      ["qadaHijriGrid", "div"],
-      ["qadaCalcHijriYears", "input", { value: "0" }],
-      ["qadaCalcRamadan", "input", { value: "0" }],
-      ["qadaHijriHint", "p"],
-      ["qadaCalcDays", "input", { value: "0" }],
-      ["qadaCalcMonths", "input", { value: "0" }],
-      ["qadaCalcYears", "input", { value: "0" }],
-      ["qadaPaceWrap", "div"],
-      ["qadaPaceInput", "input", { value: "1" }],
-      ["qadaCalcError", "div", { hidden: true }],
-      ["qadaCalcSubmitBtn", "button"],
-      ["qadaCalcSubmitLabel", "span"],
-      ["qadaProjectionBox", "div"],
-      ["qadaProjectedDateVal", "span"],
-      ["qadaProjectedDaysSub", "span"],
-      ["qadaBackupRow", "div"],
-      ["qadaImportBtn", "button"],
-      ["qadaImportInput", "input"],
-      ["qadaImportConfirmBox", "div", { hidden: true }],
-      ["qadaImportError", "div", { hidden: true }],
-      ["trackerQadaResetAskBtn", "button"],
-      ["snack", "div", { hidden: true }],
-      ["snackIcon", "svg"],
-      ["snackMsg", "span"],
-      ["snackActionBtn", "button", { hidden: true }],
-      ["a11yStatus", "div"]
-    ]
-  });
-}
+const QADA_DOM_ELEMENTS = [
+  ["trackerQadaCard", "section"],
+  ["qadaSummaryPill", "span"],
+  ["qadaOverviewRow", "div"],
+  ["qadaTotalRemainingVal", "span"],
+  ["qadaOverallPercentVal", "span"],
+  ["qadaAccrualBanner", "div", { hidden: true }],
+  ["qadaAccrualSummary", "p"],
+  ["qadaTabs", "div"],
+  ["qadaTabManual", "button"],
+  ["qadaTabCustom", "button"],
+  ["qadaPanelManual", "div"],
+  ["qadaPanelCustom", "div", { hidden: true }],
+  ["qadaActionsRow", "div"],
+  ["qadaLogDayBtn", "button"],
+  ["qadaUndoBtn", "button"],
+  ["qadaLedgerCategoryList", "div"],
+  ["qadaCustomTypeGroup", "div"],
+  ["qadaCustomTypePrayer", "button"],
+  ["qadaCustomTypeFasting", "button"],
+  ["qadaHijriWrap", "div", { hidden: true }],
+  ["qadaHijriGrid", "div"],
+  ["qadaCalcHijriYears", "input", { value: "0" }],
+  ["qadaCalcRamadan", "input", { value: "0" }],
+  ["qadaHijriHint", "p"],
+  ["qadaCalcDays", "input", { value: "0" }],
+  ["qadaCalcMonths", "input", { value: "0" }],
+  ["qadaCalcYears", "input", { value: "0" }],
+  ["qadaPaceWrap", "div"],
+  ["qadaPaceInput", "input", { value: "1" }],
+  ["qadaCalcError", "div", { hidden: true }],
+  ["qadaCalcSubmitBtn", "button"],
+  ["qadaCalcSubmitLabel", "span"],
+  ["qadaProjectionBox", "div"],
+  ["qadaProjectedDateVal", "span"],
+  ["qadaProjectedDaysSub", "span"],
+  ["qadaBackupRow", "div"],
+  ["qadaImportBtn", "button"],
+  ["qadaImportInput", "input"],
+  ["qadaImportConfirmBox", "div", { hidden: true }],
+  ["qadaImportError", "div", { hidden: true }],
+  ["trackerQadaResetAskBtn", "button"],
+  ["snack", "div", { hidden: true }],
+  ["snackIcon", "svg"],
+  ["snackMsg", "span"],
+  ["snackActionBtn", "button", { hidden: true }],
+  ["a11yStatus", "div"]
+];
 
 function makeValidBackup(overrides = {}) {
   return {
@@ -161,9 +152,11 @@ function sumMap(obj) {
 export async function validateTracker() {
   const { errors, assert } = createAssert();
 
+  const ls1 = createMockStorage();
+  const { doc: trackerDoc, byId } = createMockDocument({ elements: TRACKER_DOM_ELEMENTS });
   await withMockEnv(
     {
-      globalKeys: ["document", "localStorage"],
+      globals: { document: trackerDoc, localStorage: ls1 },
       state: [
         "hijri", "hijriOffset", "worshipHistory", "stations",
         "coords", "location", "calcSettings",
@@ -179,10 +172,12 @@ export async function validateTracker() {
       }
     },
     async () => {
-    const ls = createMockStorage();
-    globalThis.localStorage = ls;
-    const { doc, byId } = createMockTrackerDom();
-    globalThis.document = doc;
+    const ls = ls1;
+    const doc = trackerDoc;
+
+    state.coords = { lat: 31.8356, lng: 47.1449 };
+    state.location = { lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad", cityAr: "العمارة", source: "default" };
+    state.hijriOffset = 0;
 
     const fixedNow = new Date();
     const todayHijri = computeAutoHijriDate(fixedNow);
@@ -192,9 +187,6 @@ export async function validateTracker() {
     const futureKey = addHijriDateKeyDays(todayKey, 3);
     const tooOldKey = addHijriDateKeyDays(minDateKey, -5);
 
-    state.coords = { lat: 31.8356, lng: 47.1449 };
-    state.location = { lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad", cityAr: "العمارة", source: "default" };
-    state.hijriOffset = 0;
     state.hijri = { ...todayHijri };
     state.viewHijri = { ...todayHijri };
     state.selectedDay = { ...todayHijri };
@@ -584,19 +576,18 @@ export async function validateTracker() {
 
   // Part 2: Qada zero-state, custom add, projections & strict JSON import
   {
+  const ls2 = createMockStorage();
+  const { byId, doc } = createMockDocument({ elements: QADA_DOM_ELEMENTS });
   await withMockEnv(
     {
-      globalKeys: ["document", "localStorage"],
+      globals: { document: doc, localStorage: ls2 },
       state: ["hijri", "worshipHistory", "qadaLedger", "location"],
       cleanup() {
         try { dismissToast(); } catch {}
       }
     },
     async () => {
-    const ls = createMockStorage();
-    globalThis.localStorage = ls;
-    const { byId, doc } = createMockQadaDom();
-    globalThis.document = doc;
+    const ls = ls2;
 
     const fixedNow = new Date("2026-12-14T08:00:00Z");
     const todayHijri = computeAutoHijriDate(fixedNow);

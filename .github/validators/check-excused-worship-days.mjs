@@ -4,8 +4,7 @@
  * Qada auto-accrual skipping, and v1 backup compatibility.
  */
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { loadSwSandbox, withMockEnv, createMockStorage } from "./lib/mocks.mjs";
-import { createMockDocument } from "./lib/mock-dom.mjs";
+import { loadSwSandbox, withMockEnv, createMockStorage, createMockDocument } from "./lib/mocks.mjs";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
@@ -81,16 +80,18 @@ export async function validateExcusedWorshipDays() {
 
   await withMockEnv(
     {
-      globalKeys: ["localStorage", "window", "Notification", "navigator", "setTimeout", "clearTimeout"],
+      globals: {
+        localStorage: storage,
+        setTimeout: () => 1,
+        clearTimeout: () => {}
+      },
+      globalKeys: ["window", "Notification", "navigator"],
       state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs", "hijriOffset", "timerFilters", "excusedPauseActive", "worshipHistory", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
       cleanup() {
         worshipCache.key = "";
       }
     },
     async ({ setGlobal }) => {
-    globalThis.localStorage = storage;
-    globalThis.setTimeout = () => 1;
-    globalThis.clearTimeout = () => {};
     const now = new Date(2026, 2, 10, 12, 0, 0);
     const todayHijri = coreHooks.resolveHijriDate(now);
     const keyOf = offset => getHijriDateKey(addHijriDays(todayHijri, offset));
@@ -467,8 +468,9 @@ export async function validateExcusedWorshipDays() {
 
       // J3: Toggling excusedPauseActive from false -> true on an already-excused day invalidates preSig on non-forced sync
       const postedMsgs = [];
-      globalThis.window = { Notification: { permission: "granted" } };
-      globalThis.Notification = globalThis.window.Notification;
+      const mockWinNotif = { permission: "granted" };
+      setGlobal("window", { Notification: mockWinNotif });
+      setGlobal("Notification", mockWinNotif);
       const fakeTarget = { postMessage(msg) { postedMsgs.push(msg); } };
       setGlobal("navigator", {
         serviceWorker: {
@@ -678,13 +680,13 @@ export async function validateExcusedWorshipDays() {
           civilDayBuildCount++;
           return origBuildCore(...args);
         };
-        const prevSetTimeout = globalThis.setTimeout;
+        const origSetTimeout = setTimeout;
         let lastScheduledCb = null;
         let timerSeq = 10;
-        globalThis.setTimeout = cb => {
+        setGlobal("setTimeout", cb => {
           lastScheduledCb = cb;
           return ++timerSeq;
-        };
+        });
 
         try {
           state.coords = baghdadCoords;
@@ -876,8 +878,6 @@ export async function validateExcusedWorshipDays() {
             const dhuhrIslamicKey = coreHooks.getIslamicDayKey(dhuhrPlus2m);
             const firedNotifs = [];
             const swMessages = [];
-            const prevNotif = globalThis.Notification;
-            const prevNav = globalThis.navigator;
 
             function MockNotification(title, options) {
               firedNotifs.push({ title, options });
@@ -888,15 +888,23 @@ export async function validateExcusedWorshipDays() {
                 swMessages.push(msg);
               }
             };
-            globalThis.Notification = MockNotification;
-            globalThis.navigator = {
-              serviceWorker: {
-                controller: swTarget,
-                ready: Promise.resolve({ active: swTarget })
-              }
-            };
 
-            try {
+            await withMockEnv(
+              {
+                globals: {
+                  Notification: MockNotification,
+                  navigator: {
+                    serviceWorker: {
+                      controller: swTarget,
+                      ready: Promise.resolve({ active: swTarget })
+                    }
+                  }
+                },
+                cleanup() {
+                  syncScheduleToServiceWorker(daytimeNow, [], true);
+                }
+              },
+              async () => {
               state.coords = baghdadCoords;
               state.cityTimeZone = "Asia/Baghdad";
               state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
@@ -985,18 +993,15 @@ export async function validateExcusedWorshipDays() {
               );
               assert(firedNotifs.length > notifsBeforeCrossTab, "Cross-tab in-place un-excuse during catch-up window must fire Dhuhr notification");
               assert(swAfterCrossTab > swBeforeCrossTab, "Cross-tab in-place un-excuse must sync updated schedule to Service Worker");
-            } finally {
-              globalThis.Notification = prevNotif;
-              globalThis.navigator = prevNav;
-              syncScheduleToServiceWorker(daytimeNow, [], true);
-            }
+              }
+            );
           }
 
           scheduleNextStationAlert(daytimeNow, [], []);
         } finally {
           storage.getItem = origGetItem;
           WorshipSchedule.buildCoreWorshipStations = origBuildCore;
-          globalThis.setTimeout = prevSetTimeout;
+          setGlobal("setTimeout", origSetTimeout);
         }
       }
     }

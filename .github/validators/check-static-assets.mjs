@@ -1,16 +1,22 @@
 import { existsSync } from "node:fs";
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { availableParallelism } from "node:os";
 import { dirname, resolve } from "node:path";
+import { promisify } from "node:util";
+import { buildMinAssets } from "./build-min-assets.mjs";
 import {
   HTML_PAGES,
   REPO_ROOT,
   createAssert,
+  parseSwCacheInfo,
   readJson,
   readText,
   repoPath,
   runCli,
   walkFiles
 } from "./lib/load-data.mjs";
+
+const execFileAsync = promisify(execFile);
 
 const FORBIDDEN_PATHS = ["src", "scripts", "tests", "package.json"];
 const REQUIRED_PATHS = [
@@ -31,23 +37,407 @@ const REQUIRED_PATHS = [
   "assets/js/pages/aml.js"
 ];
 
-export function validateStaticAssets() {
-  const { errors, assert } = createAssert();
+const EXPECTED_SW_VERSIONED_ASSETS = [
+  "./assets/icons/sprite.svg",
+  "./assets/js/theme-boot.min.js",
+  "./assets/css/base.min.css",
+  "./assets/css/times.min.css",
+  "./assets/js/pages/times.min.js"
+];
 
-  // 1. Syntax check on sw.js, assets/js/**/*.js, and .github/validators/**/*.mjs
-  const jsFiles = [
-    "sw.js",
-    ...walkFiles("assets/js").filter(p => p.endsWith(".js")),
-    ...walkFiles(".github/validators").filter(p => p.endsWith(".mjs"))
-  ];
-  for (const rel of jsFiles) {
-    try {
-      execFileSync(process.execPath, ["--check", repoPath(rel)], { stdio: "pipe" });
-    } catch (err) {
-      const detail = String(err.stderr || err.message || "").trim();
-      errors.push(`Syntax error in ${rel}${detail ? `: ${detail}` : ""}`);
+const VERSIONED_HTML_PAGES = [
+  { file: "index.html", pageCss: "./assets/css/times.min.css", pageJs: "./assets/js/pages/times.min.js", extraCss: [] },
+  { file: "calendar.html", pageCss: "./assets/css/calendar.min.css", pageJs: "./assets/js/pages/calendar.min.js", extraCss: [] },
+  { file: "library.html", pageCss: "./assets/css/library.min.css", pageJs: "./assets/js/pages/library.min.js", extraCss: [] },
+  { file: "tracker.html", pageCss: "./assets/css/tracker.min.css", pageJs: "./assets/js/pages/tracker.min.js", extraCss: [] },
+  { file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: [] },
+  { file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: ["./assets/css/deed-shared.min.css"] }
+];
+
+const REQUIRED_CACHE_CONTROL_RULES = [
+  ["/", "public, max-age=0, must-revalidate"],
+  ["/index.html", "public, max-age=0, must-revalidate"],
+  ["/calendar.html", "public, max-age=0, must-revalidate"],
+  ["/library.html", "public, max-age=0, must-revalidate"],
+  ["/tracker.html", "public, max-age=0, must-revalidate"],
+  ["/settings.html", "public, max-age=0, must-revalidate"],
+  ["/aml.html", "public, max-age=0, must-revalidate"],
+  ["/calendar", "public, max-age=0, must-revalidate"],
+  ["/library", "public, max-age=0, must-revalidate"],
+  ["/tracker", "public, max-age=0, must-revalidate"],
+  ["/settings", "public, max-age=0, must-revalidate"],
+  ["/aml", "public, max-age=0, must-revalidate"],
+  ["/sw.js", "public, max-age=0, must-revalidate"],
+  ["/manifest.json", "public, max-age=0, must-revalidate"],
+  ["/assets/css/*", "public, max-age=0, must-revalidate"],
+  ["/assets/js/*", "public, max-age=0, must-revalidate"],
+  ["/assets/fonts/*", "public, max-age=31536000, immutable"],
+  ["/assets/audio/*", "public, max-age=2592000"],
+  ["/assets/icons/*", "public, max-age=2592000"],
+  ["/data/*", "public, max-age=0, must-revalidate"]
+];
+
+const REQUIRED_PERMISSIONS_TOKENS = [
+  "geolocation=(self)",
+  "camera=()",
+  "microphone=()",
+  "payment=()",
+  "usb=()"
+];
+
+async function runSyntaxCheckPool(jsFiles, errors) {
+  const concurrency = Math.max(2, Math.min(8, typeof availableParallelism === "function" ? availableParallelism() : 4));
+  let cursor = 0;
+  const worker = async () => {
+    while (cursor < jsFiles.length) {
+      const rel = jsFiles[cursor++];
+      try {
+        await execFileAsync(process.execPath, ["--check", repoPath(rel)], { timeout: 15000 });
+      } catch (err) {
+        const detail = String(err?.stderr || err?.message || "").trim();
+        errors.push(`Syntax error in ${rel}${detail ? `: ${detail}` : ""}`);
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(concurrency, jsFiles.length) }, worker));
+}
+
+function parseDetailCacheVersion(src) {
+  const match = src.match(/const\s+DETAIL_CACHE_NAME\s*=\s*['"]amli-details-v(\d+)['"]/);
+  return match ? Number(match[1]) : null;
+}
+
+function scanVersionedQueryTags(text, expectedVer, onMismatch) {
+  const re = /(["'])([^"']+\?v=(\d+)(?:#[^"']*)?)\1/g;
+  let count = 0;
+  let m;
+  while ((m = re.exec(text)) !== null) {
+    count++;
+    const refPath = m[2];
+    const ver = Number(m[3]);
+    if (ver !== expectedVer) {
+      onMismatch(refPath, ver);
     }
   }
+  return count;
+}
+
+function checkCacheBust(errors, assert, swSrc, coreJs) {
+  const cacheInfo = parseSwCacheInfo(swSrc);
+  if (!cacheInfo) {
+    errors.push("sw.js missing valid CACHE_NAME declaration matching amli-v<N>");
+    return "cache-bust: missing CACHE_NAME";
+  }
+  const { version: cacheVer, expectedQuery } = cacheInfo;
+  assert(Number.isInteger(cacheVer) && cacheVer > 0, `sw.js CACHE_NAME version must be a positive integer (got ${cacheVer})`);
+
+  const detailCacheVer = parseDetailCacheVersion(swSrc);
+  assert(
+    Number.isInteger(detailCacheVer) && detailCacheVer > 0,
+    `sw.js missing valid DETAIL_CACHE_NAME declaration matching amli-details-v<N> (got ${detailCacheVer ?? "none"})`
+  );
+  const offlineDetailVer = parseDetailCacheVersion(readText("assets/js/offline-details.js"));
+  assert(
+    offlineDetailVer !== null && offlineDetailVer === detailCacheVer,
+    `assets/js/offline-details.js DETAIL_CACHE_NAME (amli-details-v${offlineDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`
+  );
+  const stateJs = readText("assets/js/state.js");
+  const stateDetailVer = parseDetailCacheVersion(stateJs);
+  assert(
+    stateDetailVer !== null && stateDetailVer === detailCacheVer,
+    `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`
+  );
+  assert(
+    swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"),
+    "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"
+  );
+
+  const coreAssetsMatch = swSrc.match(/const\s+CORE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
+  assert(Boolean(coreAssetsMatch), "sw.js missing CORE_ASSETS array");
+  let swVersionedCount = 0;
+  if (coreAssetsMatch) {
+    const coreAssetsBody = coreAssetsMatch[1];
+    swVersionedCount = scanVersionedQueryTags(coreAssetsBody, cacheVer, (assetPath, ver) => {
+      errors.push(`sw.js CORE_ASSETS entry "${assetPath}" has ?v=${ver}, expected ${expectedQuery}`);
+    });
+    for (const baseAsset of EXPECTED_SW_VERSIONED_ASSETS) {
+      const expectedEntry = `${baseAsset}${expectedQuery}`;
+      assert(
+        coreAssetsBody.includes(`'${expectedEntry}'`) || coreAssetsBody.includes(`"${expectedEntry}"`),
+        `sw.js CORE_ASSETS missing expected versioned entry ${expectedEntry}`
+      );
+    }
+  }
+
+  let htmlTagCount = 0;
+  for (const { file, pageCss, pageJs, extraCss } of VERSIONED_HTML_PAGES) {
+    const htmlSrc = readText(file);
+    htmlTagCount += scanVersionedQueryTags(htmlSrc, cacheVer, (refPath, ver) => {
+      errors.push(`${file} references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+    });
+    const expectedPageAssets = [
+      `./assets/js/theme-boot.min.js${expectedQuery}`,
+      `./assets/css/base.min.css${expectedQuery}`,
+      ...extraCss.map(css => `${css}${expectedQuery}`),
+      `${pageCss}${expectedQuery}`,
+      `${pageJs}${expectedQuery}`
+    ];
+    for (const asset of expectedPageAssets) {
+      assert(htmlSrc.includes(asset), `${file} missing expected versioned asset ${asset}`);
+    }
+  }
+
+  const expectedCoreCssConstants = [
+    ["OVERLAYS_CSS_HREF", `./assets/css/overlays.min.css${expectedQuery}`],
+    ["TASBIH_SHARED_CSS_HREF", `./assets/css/tasbih-shared.min.css${expectedQuery}`],
+    ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.min.css${expectedQuery}`]
+  ];
+  for (const [constName, expectedHref] of expectedCoreCssConstants) {
+    assert(
+      coreJs.includes(`const ${constName} = "${expectedHref}"`) ||
+      coreJs.includes(`const ${constName} = '${expectedHref}'`),
+      `assets/js/core-app.js ${constName} must equal "${expectedHref}"`
+    );
+  }
+  const coreTagCount = scanVersionedQueryTags(coreJs, cacheVer, (refPath, ver) => {
+    errors.push(`assets/js/core-app.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+  });
+
+  const expectedSpriteHref = `./assets/icons/sprite.svg${expectedQuery}`;
+  assert(
+    stateJs.includes(`const SVG_SPRITE_HREF = "${expectedSpriteHref}"`) ||
+    stateJs.includes(`const SVG_SPRITE_HREF = '${expectedSpriteHref}'`),
+    `assets/js/state.js SVG_SPRITE_HREF must equal "${expectedSpriteHref}"`
+  );
+  const stateTagCount = scanVersionedQueryTags(stateJs, cacheVer, (refPath, ver) => {
+    errors.push(`assets/js/state.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+  });
+
+  const totalTags = swVersionedCount + htmlTagCount + coreTagCount + stateTagCount;
+  return `amli-v${cacheVer} (${totalTags} ?v=${cacheVer} refs, amli-details-v${detailCacheVer})`;
+}
+
+function parseHeadersFile(raw) {
+  const routes = new Map();
+  const parseErrors = [];
+  const lines = raw.split(/\r?\n/);
+  let currentRoute = null;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+
+    if (/^[ \t]/.test(line)) {
+      if (!currentRoute) {
+        parseErrors.push(`_headers:${i + 1} indented header line appears before any route pattern`);
+        continue;
+      }
+      const colonIdx = trimmed.indexOf(":");
+      if (colonIdx <= 0) {
+        parseErrors.push(`_headers:${i + 1} invalid header line "${trimmed}" (expected "Name: Value")`);
+        continue;
+      }
+      const name = trimmed.slice(0, colonIdx).trim().toLowerCase();
+      const value = trimmed.slice(colonIdx + 1).trim();
+      if (!value) {
+        parseErrors.push(`_headers:${i + 1} header "${name}" has empty value`);
+        continue;
+      }
+      const headerMap = routes.get(currentRoute);
+      if (!headerMap.has(name)) headerMap.set(name, []);
+      headerMap.get(name).push(value);
+    } else {
+      currentRoute = trimmed;
+      if (!routes.has(currentRoute)) routes.set(currentRoute, new Map());
+    }
+  }
+
+  return { routes, parseErrors };
+}
+
+function parseCspDirectives(cspValue) {
+  const directives = new Map();
+  for (const part of cspValue.split(";")) {
+    const trimmed = part.trim();
+    if (!trimmed) continue;
+    const tokens = trimmed.split(/\s+/);
+    const directive = tokens[0].toLowerCase();
+    const sources = tokens.slice(1);
+    if (!directives.has(directive)) directives.set(directive, sources);
+  }
+  return directives;
+}
+
+function checkSecurityHeaders(errors, appJsFiles) {
+  if (!existsSync(repoPath("_headers"))) {
+    errors.push("Missing required _headers file at repository root");
+    return;
+  }
+  const { routes, parseErrors } = parseHeadersFile(readText("_headers"));
+  errors.push(...parseErrors);
+
+  const globalHeaders = routes.get("/*");
+  if (!globalHeaders) {
+    errors.push('_headers must define a global "/*" rule with HTTP security headers');
+  } else {
+    const cspValues = globalHeaders.get("content-security-policy");
+    if (!cspValues || cspValues.length === 0) {
+      errors.push('_headers "/*" rule is missing Content-Security-Policy');
+    } else {
+      const directives = parseCspDirectives(cspValues[0]);
+      const requireDirectiveSources = (name, expectedSources) => {
+        const sources = directives.get(name);
+        if (!sources) {
+          errors.push(`Content-Security-Policy is missing required directive "${name}"`);
+          return null;
+        }
+        for (const src of expectedSources) {
+          if (!sources.includes(src)) {
+            errors.push(`Content-Security-Policy directive "${name}" must include "${src}"`);
+          }
+        }
+        return sources;
+      };
+
+      requireDirectiveSources("default-src", ["'self'"]);
+      for (const dirName of ["script-src", "style-src"]) {
+        const srcs = requireDirectiveSources(dirName, ["'self'"]);
+        if (srcs) {
+          for (const forbidden of ["'unsafe-inline'", "'unsafe-eval'", "*"]) {
+            if (srcs.includes(forbidden)) {
+              errors.push(`Content-Security-Policy directive "${dirName}" must not allow ${forbidden}`);
+            }
+          }
+        }
+      }
+      requireDirectiveSources("img-src", ["'self'", "data:"]);
+      requireDirectiveSources("font-src", ["'self'"]);
+      requireDirectiveSources("connect-src", ["'self'", "https://nominatim.openstreetmap.org", "https://get.geojs.io"]);
+      requireDirectiveSources("media-src", ["'self'", "blob:"]);
+      requireDirectiveSources("worker-src", ["'self'"]);
+      requireDirectiveSources("manifest-src", ["'self'"]);
+      requireDirectiveSources("base-uri", ["'self'"]);
+      requireDirectiveSources("form-action", ["'self'"]);
+
+      const objectSrc = directives.get("object-src");
+      if (!objectSrc || objectSrc.length !== 1 || objectSrc[0] !== "'none'") {
+        errors.push(`Content-Security-Policy directive "object-src" must be "'none'"`);
+      }
+      const frameAncestors = directives.get("frame-ancestors");
+      if (!frameAncestors || frameAncestors.length !== 1 || frameAncestors[0] !== "'none'") {
+        errors.push(`Content-Security-Policy directive "frame-ancestors" must be "'none'"`);
+      }
+    }
+
+    const hsts = globalHeaders.get("strict-transport-security");
+    if (!hsts || hsts.length === 0) {
+      errors.push('_headers "/*" rule is missing Strict-Transport-Security');
+    } else {
+      const hstsParts = hsts[0].split(";").map(s => s.trim()).filter(Boolean);
+      const maxAgePart = hstsParts.find(p => /^max-age=\d+$/i.test(p));
+      const maxAge = maxAgePart ? Number(maxAgePart.split("=")[1]) : 0;
+      const hasIncludeSubDomains = hstsParts.some(p => p.toLowerCase() === "includesubdomains");
+      if (!maxAgePart || maxAge < 31536000) {
+        errors.push('_headers "/*" Strict-Transport-Security must include "max-age=31536000" (or higher)');
+      }
+      if (!hasIncludeSubDomains) {
+        errors.push('_headers "/*" Strict-Transport-Security must include "includeSubDomains"');
+      }
+    }
+
+    const xfo = globalHeaders.get("x-frame-options");
+    if (!xfo || !xfo.includes("DENY")) errors.push('_headers "/*" rule must set "X-Frame-Options: DENY"');
+    const xcto = globalHeaders.get("x-content-type-options");
+    if (!xcto || !xcto.includes("nosniff")) errors.push('_headers "/*" rule must set "X-Content-Type-Options: nosniff"');
+    const rp = globalHeaders.get("referrer-policy");
+    if (!rp || !rp.includes("strict-origin-when-cross-origin")) {
+      errors.push('_headers "/*" rule must set "Referrer-Policy: strict-origin-when-cross-origin"');
+    }
+    const pp = globalHeaders.get("permissions-policy");
+    if (!pp || pp.length === 0) {
+      errors.push('_headers "/*" rule is missing Permissions-Policy');
+    } else {
+      const tokens = new Set(pp[0].split(",").map(s => s.trim()).filter(Boolean));
+      for (const requiredToken of REQUIRED_PERMISSIONS_TOKENS) {
+        if (!tokens.has(requiredToken)) errors.push(`Permissions-Policy must include "${requiredToken}"`);
+      }
+    }
+  }
+
+  for (const [route, expectedCacheControl] of REQUIRED_CACHE_CONTROL_RULES) {
+    const routeHeaders = routes.get(route);
+    if (!routeHeaders) {
+      errors.push(`_headers is missing route rule "${route}"`);
+      continue;
+    }
+    const cacheValues = routeHeaders.get("cache-control") || [];
+    if (!cacheValues.includes(expectedCacheControl)) {
+      errors.push(`_headers route "${route}" must set "Cache-Control: ${expectedCacheControl}"`);
+    }
+  }
+
+  const inlineStyleAttrRe = /\bstyle\s*=\s*["']/i;
+  const cssTextRe = /\.style\.cssText\b/;
+  const setAttrStyleRe = /\bsetAttribute\s*\(\s*["']style["']/i;
+  for (const relPath of [...HTML_PAGES, ...appJsFiles]) {
+    if (!existsSync(repoPath(relPath))) continue;
+    const lines = readText(relPath).split(/\r?\n/);
+    for (let i = 0; i < lines.length; i++) {
+      const line = lines[i];
+      if (inlineStyleAttrRe.test(line)) {
+        errors.push(`${relPath}:${i + 1} contains forbidden inline style="..." attribute (blocked by style-src 'self')`);
+      }
+      if (cssTextRe.test(line)) {
+        errors.push(`${relPath}:${i + 1} contains forbidden .style.cssText assignment (use individual CSSOM properties)`);
+      }
+      if (setAttrStyleRe.test(line)) {
+        errors.push(`${relPath}:${i + 1} contains forbidden setAttribute("style", ...) call (blocked by style-src 'self')`);
+      }
+    }
+  }
+}
+
+function checkMinAssets(errors, assert, appJsFiles) {
+  const res = buildMinAssets({ checkOnly: true });
+  for (const rel of res.missing) {
+    errors.push(`Missing pre-minified sibling: ${rel} (run: node .github/validators/build-min-assets.mjs)`);
+  }
+  for (const rel of res.stale) {
+    errors.push(`Stale pre-minified sibling out of sync with readable source: ${rel} (run: node .github/validators/build-min-assets.mjs)`);
+  }
+  for (const rel of res.orphans) {
+    errors.push(`Orphan pre-minified file with no readable source sibling: ${rel}`);
+  }
+
+  const minJsFiles = appJsFiles.filter(p => p.endsWith(".min.js"));
+  const relImportRe = /(?:(?:from|import)\s+|import\(\s*)["'](\.\.?\/[^"']+)["']/g;
+  let checkedImports = 0;
+  for (const rel of minJsFiles) {
+    const txt = readText(rel);
+    for (const m of txt.matchAll(relImportRe)) {
+      const spec = m[1].split(/[?#]/)[0];
+      if (!spec.endsWith(".js")) continue;
+      checkedImports++;
+      assert(spec.endsWith(".min.js"), `${rel} imports unminified module "${m[1]}" instead of .min.js sibling`);
+    }
+  }
+  const savedKb = ((res.totalRawBytes - res.totalMinBytes) / 1024).toFixed(1);
+  return `${res.jsCount} JS + ${res.cssCount} CSS .min byte-identical (-${savedKb}KB, ${checkedImports} min imports)`;
+}
+
+export async function validateStaticAssets() {
+  const { errors, assert } = createAssert();
+
+  const appJsFiles = walkFiles("assets/js").filter(p => p.endsWith(".js"));
+  const jsFiles = [
+    "sw.js",
+    ...appJsFiles,
+    ...walkFiles(".github/validators").filter(p => p.endsWith(".mjs"))
+  ];
+
+  // 1. Bounded concurrent syntax check on sw.js, assets/js/**/*.js, and .github/validators/**/*.mjs
+  const syntaxPromise = runSyntaxCheckPool(jsFiles, errors);
 
   // 2. JSON parse check on manifest.json and all data/**/*.json
   const jsonFiles = ["manifest.json", ...walkFiles("data").filter(p => p.endsWith(".json"))];
@@ -102,9 +492,7 @@ export function validateStaticAssets() {
     assert(existsSync(repoPath(minSibling)), `Required minified sibling missing: ${minSibling}`);
   }
 
-  const ignoreLines = readText(".assetsignore")
-    .split(/\r?\n/)
-    .map(l => l.trim());
+  const ignoreLines = readText(".assetsignore").split(/\r?\n/).map(l => l.trim());
   assert(ignoreLines.includes(".github"), ".assetsignore must exclude .github");
   assert(ignoreLines.includes("assets/m3 amax.html"), ".assetsignore must exclude assets/m3 amax.html");
   assert(ignoreLines.includes("assets/js/**/*.js"), ".assetsignore must exclude unminified assets/js/**/*.js");
@@ -133,9 +521,7 @@ export function validateStaticAssets() {
   try {
     const manifest = readJson("manifest.json");
     if (manifest.start_url) checkPath("manifest.json", manifest.start_url);
-    for (const ic of manifest.icons || []) {
-      checkPath("manifest.json", ic.src);
-    }
+    for (const ic of manifest.icons || []) checkPath("manifest.json", ic.src);
   } catch {
     // Already reported in JSON parse step above.
   }
@@ -149,7 +535,6 @@ export function validateStaticAssets() {
     }
   }
 
-  const appJsFiles = walkFiles("assets/js").filter(p => p.endsWith(".js"));
   for (const p of appJsFiles) {
     const txt = readText(p);
     const baseDir = dirname(repoPath(p));
@@ -187,12 +572,19 @@ export function validateStaticAssets() {
     assert(!html.includes("hijri-tools.js"), `${htmlFile} must NOT reference deleted hijri-tools.js`);
   }
 
+  // 5. Cache-bust lockstep, security headers + inline styles, and minified asset freshness
+  const cacheBustSummary = checkCacheBust(errors, assert, sw, coreJs);
+  checkSecurityHeaders(errors, appJsFiles);
+  const minSummary = checkMinAssets(errors, assert, appJsFiles);
+
+  await syntaxPromise;
+
   return {
     name: "static-assets",
     ok: errors.length === 0,
-    summary: `Syntax (${jsFiles.length} JS/MJS), JSON (${jsonFiles.length} files), ${HTML_PAGES.length} HTML pages, wrangler, sw.js, manifest, ${cssFiles.length} CSS, ${appJsFiles.length} JS imports, and orphaned module removal verified`,
+    summary: `Syntax (${jsFiles.length} JS/MJS), JSON (${jsonFiles.length}), ${HTML_PAGES.length} HTML, wrangler, sw.js, ${cacheBustSummary}, 6 security headers + ${REQUIRED_CACHE_CONTROL_RULES.length} Cache-Control rules + 0 inline styles, and ${minSummary} verified`,
     errors
   };
 }
 
-runCli(import.meta.url, validateStaticAssets);
+await runCli(import.meta.url, validateStaticAssets);
