@@ -29,15 +29,17 @@ export function validateV281Ux(datasets) {
   const tasbihModalJs = readText("assets/js/tasbih-modal.js");
   const tasbihSharedCss = readText("assets/css/tasbih-shared.css");
 
-  // 1. Search (calendar.html) — Deeds accordion badge shows total deed count (not act-type count '13 نوع')
+  // 1. Search (calendar.html) — Deeds accordion badge shows count of deed types ('نوع' / 'أنواع')
+  const syncActsMatch = calendarJs.match(/function\s+syncSearchActTypesSelection[\s\S]*?\n\}/);
+  const syncActsSrc = syncActsMatch ? syncActsMatch[0] : "";
   assert(
-    !calendarJs.includes('one: "نوع واحد"'),
-    "assets/js/pages/calendar.js must not format #searchActsTotal as act-type count ('نوع')"
+    Boolean(syncActsSrc) && !syncActsSrc.includes('one: "عمل واحد"'),
+    "assets/js/pages/calendar.js syncSearchActTypesSelection must not format #searchActsTotal as total deed count ('عمل')"
   );
   assert(
-    /syncSearchActTypesSelection[\s\S]*?typesList\[0\]\?\.count|typesList\[0\]\s*&&\s*typeof\s+typesList\[0\]\.count/.test(calendarJs) &&
-    /syncSearchActTypesSelection[\s\S]*?one:\s*"عمل واحد"/.test(calendarJs),
-    "assets/js/pages/calendar.js syncSearchActTypesSelection must format #searchActsTotal using total deed count ('عمل')"
+    /typesList\.length\s*-\s*1/.test(syncActsSrc) &&
+    /one:\s*"نوع واحد"/.test(syncActsSrc),
+    "assets/js/pages/calendar.js syncSearchActTypesSelection must format #searchActsTotal using deed type count ('نوع')"
   );
 
   // 2. Search (calendar.html) — Categories dropdown label 'أصناف' visible on all screen sizes (v282)
@@ -209,7 +211,7 @@ export function validateV281Ux(datasets) {
   return {
     name: "v281-ux",
     ok: errors.length === 0,
-    summary: `v281 UX & Tasbih updates verified (total deed count badge, visible 'فلترة' label, in-dropdown custom dhikrs below 'الذكر الحر', ${dedicatedCount} direct-Tasbih Home deeds, immediate deed auto-hide & regular-only 'تقبل الله' toast)`,
+    summary: `v281 UX & Tasbih updates verified (deed types count badge, visible 'أصناف' label, in-dropdown custom dhikrs below 'الذكر الحر', ${dedicatedCount} direct-Tasbih Home deeds, immediate deed auto-hide & regular-only 'تقبل الله' toast)`,
     errors
   };
 }

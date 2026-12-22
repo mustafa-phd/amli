@@ -414,10 +414,10 @@ function syncSearchActTypesSelection(typesOverride = null) {
   if (actsTotal) {
     const isFiltered = activeType !== "all";
     const typesList = typesOverride || actTypesCache.list || getSearchActTypes();
-    const totalDeeds = typesList[0] && typeof typesList[0].count === "number" ? typesList[0].count : 0;
+    const typeCount = Math.max(0, typesList.length - 1);
     const summary = isFiltered
       ? ((TIME_TAG_DEFS.find(d => d.value === activeType) || {}).label || activeType)
-      : formatArCount(totalDeeds, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
+      : formatArCount(typeCount, { one: "نوع واحد", two: "نوعان", few: "أنواع", many: "نوعاً", other: "نوع" });
     if (actsTotal.textContent !== summary) actsTotal.textContent = summary;
     actsTotal.classList?.toggle("is-filtered", isFiltered);
   }
