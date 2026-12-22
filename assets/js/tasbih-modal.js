@@ -1,5 +1,5 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody, scheduleElementFocus } from "./shared-shell.js";
+import { insertBeforeAnchorOrBody, scheduleElementFocus, openNativeDialog, closeNativeDialog } from "./shared-shell.js";
 import * as TasbihStateMod from "./tasbih-state.js";
 import {
   $,
@@ -40,9 +40,8 @@ const TASBIH_CUSTOM_STAGES_MAX = typeof TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX 
   ? TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX
   : 10;
 
-const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihModalRoot" hidden>
-  <div class="m-scrim" id="tasbihModalScrim"></div>
-  <div class="dialog tasbih-dialog" id="tasbihModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDlgTitle" tabindex="-1">
+const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasbihModalRoot" aria-labelledby="tasbihDlgTitle" hidden>
+  <div class="dialog tasbih-dialog" id="tasbihModalDialog" tabindex="-1">
     <div class="dlg-head">
       <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
       <div class="dlg-actions tasbih-dlg-actions">
@@ -100,11 +99,10 @@ const TASBIH_MODAL_HTML = `<div class="modal-root tasbih-modal-root" id="tasbihM
       </div>
     </div>
   </div>
-</div>`;
+</dialog>`;
 
-const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="tasbihResetModalRoot" hidden>
-  <div class="m-scrim" id="tasbihResetModalScrim"></div>
-  <div class="dialog tasbih-submodal-dialog" id="tasbihResetModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihResetDlgTitle" tabindex="-1">
+const TASBIH_SUBMODALS_HTML = `<dialog class="modal-root tasbih-submodal-root" id="tasbihResetModalRoot" aria-labelledby="tasbihResetDlgTitle" hidden>
+  <div class="dialog tasbih-submodal-dialog" id="tasbihResetModalDialog" tabindex="-1">
     <div class="dlg-head">
       <h3 class="dlg-title" id="tasbihResetDlgTitle">تأكيد تصفير العداد</h3>
       <div class="dlg-actions">
@@ -119,10 +117,9 @@ const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="
       </div>
     </div>
   </div>
-</div>
-<div class="modal-root tasbih-submodal-root" id="tasbihCustomModalRoot" hidden>
-  <div class="m-scrim" id="tasbihCustomModalScrim"></div>
-  <div class="dialog tasbih-submodal-dialog" id="tasbihCustomModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihCustomDlgTitle" tabindex="-1">
+</dialog>
+<dialog class="modal-root tasbih-submodal-root" id="tasbihCustomModalRoot" aria-labelledby="tasbihCustomDlgTitle" hidden>
+  <div class="dialog tasbih-submodal-dialog" id="tasbihCustomModalDialog" tabindex="-1">
     <div class="dlg-head">
       <h3 class="dlg-title" id="tasbihCustomDlgTitle">إضافة ذكر مخصص</h3>
       <div class="dlg-actions">
@@ -158,10 +155,9 @@ const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="
       </div>
     </form>
   </div>
-</div>
-<div class="modal-root tasbih-submodal-root" id="tasbihDeleteModalRoot" hidden>
-  <div class="m-scrim" id="tasbihDeleteModalScrim"></div>
-  <div class="dialog tasbih-submodal-dialog" id="tasbihDeleteModalDialog" role="dialog" aria-modal="true" aria-labelledby="tasbihDeleteDlgTitle" tabindex="-1">
+</dialog>
+<dialog class="modal-root tasbih-submodal-root" id="tasbihDeleteModalRoot" aria-labelledby="tasbihDeleteDlgTitle" hidden>
+  <div class="dialog tasbih-submodal-dialog" id="tasbihDeleteModalDialog" tabindex="-1">
     <div class="dlg-head">
       <h3 class="dlg-title" id="tasbihDeleteDlgTitle">تأكيد حذف الذكر</h3>
       <div class="dlg-actions">
@@ -176,7 +172,7 @@ const TASBIH_SUBMODALS_HTML = `<div class="modal-root tasbih-submodal-root" id="
       </div>
     </div>
   </div>
-</div>`;
+</dialog>`;
 
 const dismissToast = (...args) => coreHooks.dismissToast(...args);
 const toast = (...args) => coreHooks.toast(...args);
@@ -187,8 +183,6 @@ const recordWorshipDhikr = (...args) => coreHooks.recordWorshipDhikr(...args);
 const flushWorshipHistorySave = (...args) => coreHooks.flushWorshipHistorySave?.(...args);
 const flushPendingTasbihPersistence = (...args) => coreHooks.flushPendingTasbihPersistence?.(...args);
 const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const setBackgroundInert = (...args) => coreHooks.setBackgroundInert(...args);
-const isAnyOverlayOpen = (...args) => coreHooks.isAnyOverlayOpen(...args);
 const closeModal = (...args) => coreHooks.closeModal(...args);
 
 let editingCustomPresetId = null;
@@ -354,22 +348,13 @@ function toggleTasbihDropdown(prefix) {
 }
 
 function showTasbihSubModal(root) {
-  const tasbihRoot = $("#tasbihModalRoot");
-  if (tasbihRoot && !tasbihRoot.hidden) {
-    tasbihRoot.inert = true;
-  } else {
-    setBackgroundInert(true);
-  }
-  root.hidden = false;
+  openNativeDialog(root);
 }
 
 function closeTasbihSubModal(rootSelector, triggerEl, restoreFocus) {
   const root = $(rootSelector);
   if (root && !root.hidden) {
-    root.hidden = true;
-    const tasbihRoot = $("#tasbihModalRoot");
-    if (tasbihRoot && !tasbihRoot.hidden) tasbihRoot.inert = false;
-    if (!isAnyOverlayOpen()) setBackgroundInert(false);
+    closeNativeDialog(root);
   }
   if (restoreFocus && triggerEl?.isConnected) focusEl(triggerEl, { preventScroll: true });
 }
@@ -1399,15 +1384,11 @@ function openTasbihModal({ presetId = null, triggerEl = null, autoCloseOnComplet
   if (root.hidden) {
     tasbihTriggerEl = triggerEl || getActiveHtmlEl() || $("#tasbihFab");
   }
-  setBackgroundInert(true);
-  const detailRoot = $("#modalRoot");
-  if (detailRoot && !detailRoot.hidden) detailRoot.inert = true;
   const readerView = $("#readerView");
   if (readerView && !readerView.hidden) {
     lazyHooks.pauseReaderAutoScroll?.();
-    readerView.inert = true;
   }
-  root.hidden = false;
+  openNativeDialog(root);
   syncTasbihTriggers(true);
   cancelTasbihModalFocus?.();
   cancelTasbihModalFocus = scheduleElementFocus(
@@ -1432,15 +1413,8 @@ function closeTasbihModal() {
   hideTasbihResetConfirm({ restoreFocus: false });
   const root = $("#tasbihModalRoot");
   if (!root || root.hidden) return;
-  root.hidden = true;
+  closeNativeDialog(root);
   syncTasbihTriggers(false);
-  const detailRoot = $("#modalRoot");
-  if (detailRoot) detailRoot.inert = false;
-  const readerView = $("#readerView");
-  if (readerView) readerView.inert = false;
-  if (!isAnyOverlayOpen()) {
-    setBackgroundInert(false);
-  }
   const target = tasbihTriggerEl;
   tasbihTriggerEl = null;
   if (target && target.isConnected) target.focus({ preventScroll: true });
@@ -1537,6 +1511,13 @@ function bindTasbihSubModalControls() {
   bind("#tasbihCustomDlgCloseBtn", () => closeTasbihCustomModal({ restoreFocus: true }));
   bind("#tasbihCustomCancelBtn", () => closeTasbihCustomModal({ restoreFocus: true }));
   bind("#tasbihCustomAddStageBtn", () => appendTasbihCustomStageRow({ label: "", target: "" }, { focusInput: true }));
+  const bindCancel = (sel, fn) => {
+    const dlg = $(sel);
+    if (dlg) dlg.addEventListener("cancel", e => { e.preventDefault(); fn(); });
+  };
+  bindCancel("#tasbihResetModalRoot", () => hideTasbihResetConfirm({ restoreFocus: true }));
+  bindCancel("#tasbihDeleteModalRoot", () => hideTasbihDeleteConfirm({ restoreFocus: true }));
+  bindCancel("#tasbihCustomModalRoot", () => closeTasbihCustomModal({ restoreFocus: true }));
 
   const clearErr = () => setTasbihCustomFormError("");
   const customLabelInput = $("#tasbihCustomLabelInput");
@@ -1617,6 +1598,18 @@ function bindTasbihSubModalControls() {
 
 function bindTasbihModalControls() {
   if ($("#tasbihDlgCloseBtn")) $("#tasbihDlgCloseBtn").onclick = closeTasbihModal;
+  const root = $("#tasbihModalRoot");
+  if (root) {
+    root.addEventListener("cancel", e => {
+      e.preventDefault();
+      const menu = $("#tasbihPresetMenu");
+      if (menu && !menu.hidden) {
+        closeTasbihDropdown("tasbih", { restoreFocus: true });
+      } else {
+        closeTasbihModal();
+      }
+    });
+  }
   bindTasbihSurfaceControls("tasbih");
   const dlgBody = $("#tasbihDlgBody");
   if (dlgBody && dlgBody.dataset?.fullTapBound !== "1") {

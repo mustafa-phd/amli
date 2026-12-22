@@ -58,18 +58,19 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
   .reader-header{padding:8px 24px;gap:12px}
   .reader-toolbar{gap:6px}
 }
-@media (prefers-reduced-motion:reduce){.reader-sources-chev{transition:none}}
+@media (prefers-reduced-motion:reduce){.reader-sources-chev{transition:none}.reader-sheet-root::backdrop{animation:none}}
 
 .reader-scroll-top{position:fixed;bottom:max(20px,env(safe-area-inset-bottom,20px));inset-inline-start:16px;inset-inline-end:auto;z-index:25;width:44px;height:44px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,transparent));box-shadow:var(--e2);--sl:var(--c-on-primary-container)}
 
 /* Reader On-Demand Bottom Sheets (Guide & Collections) */
-.reader-sheet-root{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
-.reader-sheet-scrim{position:absolute;inset:0;background:var(--scrim)}
+.reader-sheet-root{position:fixed;inset:0;z-index:80;width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;border:0;background:transparent;color:inherit;overflow:visible;display:flex;flex-direction:column;justify-content:flex-end;align-items:center}
+.reader-sheet-root::backdrop{background:var(--scrim);animation:reader-scrim-in .2s var(--m-emph-dec)}
+@keyframes reader-scrim-in{from{opacity:0}}
 .reader-sheet{position:relative;z-index:1;width:100%;max-width:560px;max-height:82dvh;display:flex;flex-direction:column;border-radius:22px 22px 0 0;background:var(--c-sc-high);color:var(--c-on-surface);box-shadow:var(--e3);overflow:hidden}
 .reader-sheet-handle{width:38px;height:4px;border-radius:999px;background:var(--c-outline-variant);margin:8px auto 2px;flex:none}
 .reader-sheet-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px 10px;border-bottom:var(--hc-border-w,1px) solid var(--c-outline-variant);background:var(--c-sc);flex:none}
 .reader-sheet-title{font:700 0.875rem/1.429 var(--f);color:var(--c-on-surface);display:inline-flex;align-items:center;gap:6px}
-.reader-sheet-body{padding:12px 14px 20px;overflow-y:auto;display:flex;flex-direction:column;gap:10px}
+.reader-sheet-body{padding:12px 14px 20px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:10px}
 
 @media (max-width:639px){
   .reader-header{padding:6px 8px;gap:4px}

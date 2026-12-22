@@ -2341,7 +2341,6 @@ function openQadaImportConfirmModal(incomingLedger, currentTotal, triggerEl = nu
     confirmId: "qadaImportConfirmBtn",
     confirmLabel: "تأكيد الاستيراد",
     triggerEl: triggerEl || $("#qadaImportBtn"),
-    focusCancel: true,
     announceText: "يرجى تأكيد استيراد سجل القضاء قبل استبدال السجل الحالي",
     onMissingDialog: () => commitQadaImportPayload(incomingLedger),
     onClose: () => {
@@ -2364,7 +2363,6 @@ function openQadaResetConfirmModal(triggerEl = null) {
     confirmId: "trackerQadaResetConfirmBtn",
     confirmLabel: "تأكيد التصفير",
     triggerEl: triggerEl || $("#trackerQadaResetAskBtn"),
-    focusCancel: true,
     onConfirm: () => {
       resetQadaLedger();
       renderTrackerQada();

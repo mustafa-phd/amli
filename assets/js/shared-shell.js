@@ -4,9 +4,8 @@ import { $, $$, state, ic, coreHooks, prefersReducedMotion, announceStatus, isVi
 
 const NOTIF_POPOVER_HTML = `<div class="menu status-popover notif-popover" id="notifPopover" role="region" aria-label="حالة الإشعارات" hidden><div class="pop-head"><div class="pop-head-main"><span class="pop-title">إشعارات الأوقات</span><span class="pop-badge" id="notifStateBadge">غير مفعّلة</span></div><button type="button" class="icon-btn sl pop-close-btn focus-inset" id="notifCloseBtn" aria-label="إغلاق نافذة الإشعارات" title="إغلاق">${ic("close", "s20")}</button></div><p class="pop-note" id="notifStatusText" hidden></p><div class="notif-actions-row"><a class="btn tonal sl pop-action notif-manage-link" id="notifManageSettingsLink" href="/settings#settingsAlertsCard">${ic("tune", "s16")}<span>إدارة الإشعارات</span></a><button type="button" class="btn outlined sl pop-action" id="notifDisableBtn" aria-pressed="false">${ic("notifications_off", "s16")}<span>تعطيل الإشعار</span></button></div><ol class="pop-steps" id="notifRecoverySteps" hidden></ol></div>`;
 
-const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
-  <div class="m-scrim" id="modalScrim"></div>
-  <div class="dialog" id="modalDialog" role="dialog" aria-modal="true" aria-labelledby="dlgTitle" tabindex="-1">
+const MODAL_ROOT_HTML = `<dialog class="modal-root" id="modalRoot" aria-labelledby="dlgTitle" hidden>
+  <div class="dialog" id="modalDialog" tabindex="-1">
     <div class="dlg-head">
       <h3 class="dlg-title" id="dlgTitle"></h3>
       <div class="dlg-actions">
@@ -17,7 +16,7 @@ const MODAL_ROOT_HTML = `<div class="modal-root" id="modalRoot" hidden>
     <div class="source-popover dlg-source-popover" id="dlgSourcePopover" role="region" aria-label="مصدر العمل" tabindex="0" hidden></div>
     <div class="dlg-body" id="dlgBody"></div>
   </div>
-</div>`;
+</dialog>`;
 
 export function renderDataPending(box) {
   if (!box) return;
@@ -73,6 +72,47 @@ export function ensureModalRoot() {
   return document.getElementById("modalRoot");
 }
 
+export function showTopLayerPopover(el) {
+  if (!el) return;
+  el.hidden = false;
+  if (typeof el.showPopover === "function") {
+    try {
+      if (typeof el.matches === "function" && el.matches(":popover-open")) el.hidePopover?.();
+      el.showPopover();
+    } catch {}
+  }
+}
+
+export function hideTopLayerPopover(el) {
+  if (!el) return;
+  if (typeof el.hidePopover === "function") {
+    try { el.hidePopover(); } catch {}
+  }
+  el.hidden = true;
+}
+
+export function openNativeDialog(dlg) {
+  if (!dlg) return;
+  dlg.hidden = false;
+  if (typeof dlg.showModal === "function" && !dlg.open) {
+    try { dlg.showModal(); } catch {}
+  }
+  if (typeof document !== "undefined") {
+    for (const id of ["adhanBanner", "snack"]) {
+      const pop = document.getElementById(id);
+      if (pop && !pop.hidden) showTopLayerPopover(pop);
+    }
+  }
+}
+
+export function closeNativeDialog(dlg) {
+  if (!dlg) return;
+  if (typeof dlg.close === "function" && dlg.open) {
+    try { dlg.close(); } catch {}
+  }
+  dlg.hidden = true;
+}
+
 const BOTTOM_NAV_DOCK_MAX_WIDTH = 839;
 const RAPID_KEYBOARD_NAV_MS = 250;
 const POINTER_SUPPRESS_MS = 500;
@@ -88,7 +128,7 @@ const FOCUS_NAV_KEYS = new Set([
   "PageUp",
   "PageDown"
 ]);
-const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #adhanBanner";
+const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerView, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #tasbihDeleteModalRoot, #adhanBanner";
 
 const chromeSyncState = {
   initialized: false,

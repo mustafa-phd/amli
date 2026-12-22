@@ -7,7 +7,9 @@ import {
   escapeAttrVal,
   escapeIdSelector,
   syncChecklistAccordionSteps,
-  bindChecklistAccordionToggles
+  bindChecklistAccordionToggles,
+  openNativeDialog,
+  closeNativeDialog
 } from "./shared-shell.js";
 import * as TasbihStateMod from "./tasbih-state.js";
 import {
@@ -872,13 +874,6 @@ function toggleReaderAutoScroll() {
   return startReaderAutoScroll();
 }
 
-function setReaderSiblingsInert(isInert) {
-  ["#readerHeader", "#readerScroll", "#readerTasbihFab", "#readerScrollTopBtn"].forEach(sel => {
-    const el = $(sel);
-    if (el) el.inert = Boolean(isInert);
-  });
-}
-
 function isAnyReaderSheetOpen() {
   const guide = $("#readerGuideSheet");
   const col = $("#readerCollectionSheet");
@@ -914,8 +909,7 @@ async function openReaderGuideSheet() {
   pauseReaderAutoScroll();
   readerSheetTriggerEl = $("#readerGuideBtn");
   await ensureReaderGuideBodyRendered();
-  setReaderSiblingsInert(true);
-  sheet.hidden = false;
+  openNativeDialog(sheet);
   const closeBtn = $("#readerGuideCloseBtn") || $("#readerGuideDialog");
   if (closeBtn) closeBtn.focus();
 }
@@ -924,10 +918,7 @@ function closeReaderSheet(sheetSel, fallbackBtnSel, restoreFocus = true, beforeH
   const sheet = $(sheetSel);
   if (!sheet || sheet.hidden) return;
   if (beforeHide) beforeHide();
-  sheet.hidden = true;
-  if (!isAnyReaderSheetOpen()) {
-    setReaderSiblingsInert(false);
-  }
+  closeNativeDialog(sheet);
   const target = readerSheetTriggerEl || $(fallbackBtnSel);
   readerSheetTriggerEl = null;
   if (restoreFocus && target && target.isConnected) target.focus();
@@ -1015,8 +1006,7 @@ async function openReaderCollectionSheet() {
   }
   if (!state.activeReader || !state.activeReader.item) return;
   renderReaderCollectionSheetList();
-  setReaderSiblingsInert(true);
-  sheet.hidden = false;
+  openNativeDialog(sheet);
   syncReaderSaveButton(state.activeReader.item);
   const closeBtn = $("#readerCollectionCloseBtn") || $("#readerCollectionDialog");
   if (closeBtn) closeBtn.focus();
@@ -1657,9 +1647,22 @@ bindClick("#readerGuideBtn", () => openReaderGuideSheet());
 bindClick("#readerAutoScrollBtn", () => toggleReaderAutoScroll());
 bindClick("#readerResumeDismissBtn", () => hideResumeChip([$("#readerCompleteBtn"), $("#readerBackBtn"), $("#readerView")]));
 bindClick("#readerGuideCloseBtn", () => closeReaderGuideSheet(true));
-bindClick("#readerGuideScrim", () => closeReaderGuideSheet(true));
 bindClick("#readerCollectionCloseBtn", () => closeReaderCollectionSheet(true));
-bindClick("#readerCollectionScrim", () => closeReaderCollectionSheet(true));
+{
+  const bindReaderSheetDialog = (sel, onClose) => {
+    const sheet = $(sel);
+    if (!sheet) return;
+    sheet.addEventListener("click", e => {
+      if (e.target === sheet) onClose();
+    });
+    sheet.addEventListener("cancel", e => {
+      e.preventDefault();
+      onClose();
+    });
+  };
+  bindReaderSheetDialog("#readerGuideSheet", () => closeReaderGuideSheet(true));
+  bindReaderSheetDialog("#readerCollectionSheet", () => closeReaderCollectionSheet(true));
+}
 
 const newColInput = $("#readerNewColInput");
 if (newColInput) newColInput.oninput = () => setReaderNewColError("");

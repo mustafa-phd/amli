@@ -300,6 +300,22 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     },
     blur() {},
     select() {},
+    showModal() {
+      el.open = true;
+    },
+    close() {
+      el.open = false;
+    },
+    showPopover() {
+      el._popoverOpen = true;
+    },
+    hidePopover() {
+      el._popoverOpen = false;
+    },
+    matches(sel) {
+      if (sel === ":popover-open") return Boolean(el._popoverOpen);
+      return matchNode(el, sel);
+    },
     click() {
       el.clickCalls += 1;
       if (typeof el.onclick === "function") el.onclick();
@@ -551,14 +567,14 @@ export function createTasbihMockDocument(options = {}) {
   } = options;
 
   const baseElements = [
-    ["tasbihModalRoot", "div", { hidden: modalHidden }],
+    ["tasbihModalRoot", "dialog", { hidden: modalHidden }],
     ["tasbihModalDialog", "div"],
-    ["tasbihResetModalRoot", "div", { hidden: true }],
+    ["tasbihResetModalRoot", "dialog", { hidden: true }],
     ["tasbihResetModalDialog", "div"],
     ["tasbihResetConfirmText", "p"],
     ["tasbihResetCancelBtn", "button"],
     ["tasbihResetConfirmBtn", "button"],
-    ["tasbihCustomModalRoot", "div", { hidden: true }],
+    ["tasbihCustomModalRoot", "dialog", { hidden: true }],
     ["tasbihCustomModalDialog", "div"],
     ["tasbihCustomDlgTitle", "h3"],
     ["tasbihCustomSaveLabel", "span"],

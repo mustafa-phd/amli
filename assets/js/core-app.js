@@ -8,6 +8,10 @@ const { ensureSharedShell } = SS;
 const focusElementSafely = e => (SS.focusElementSafely ? SS.focusElementSafely(e) : Boolean(e?.focus && !e.hidden && !e.disabled && (e.focus(), 1)));
 const scheduleElementFocus = (g, c) => (SS.scheduleElementFocus ? SS.scheduleElementFocus(g, c) : (focusElementSafely(typeof g === "function" ? g() : g), () => {}));
 const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
+const openNativeDialog = d => (SS.openNativeDialog ? SS.openNativeDialog(d) : (d && (d.hidden = false, typeof d.showModal === "function" && !d.open && d.showModal())));
+const closeNativeDialog = d => (SS.closeNativeDialog ? SS.closeNativeDialog(d) : (d && (typeof d.close === "function" && d.open && d.close(), d.hidden = true)));
+const showTopLayerPopover = e => (SS.showTopLayerPopover ? SS.showTopLayerPopover(e) : (e && (e.hidden = false)));
+const hideTopLayerPopover = e => (SS.hideTopLayerPopover ? SS.hideTopLayerPopover(e) : (e && (e.hidden = true)));
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, invalidateExcusedPauseActiveCache as _invEP, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, invalidateLinkedBackupActiveCache, MAFATIH_MANIFEST_HASHES_KEY,
@@ -49,7 +53,7 @@ function resetToastAction(btn) {
 }
 function dismissToast() {
   clearTimeout(toast._t); toast._t = null;
-  const el = $("#snack"); if (el) el.hidden = true;
+  const el = $("#snack"); if (el) hideTopLayerPopover(el);
   resetToastAction($("#snackActionBtn"));
 }
 
@@ -74,7 +78,7 @@ function toast(msg, variantOrOptions = "success") {
       resetToastAction(actionBtn);
     }
   }
-  snack.hidden = false;
+  showTopLayerPopover(snack);
   clearTimeout(toast._t);
   toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600));
   if (opts.announce !== false) {
@@ -1309,14 +1313,6 @@ function getItemAccordionCount(it) {
 const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), a[href], area[href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), summary:not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
 let modalTriggerEl = null;
 function syncTasbihFabVisibility() { const fab = $("#tasbihFab"); if (fab) fab.hidden = false; }
-function setBackgroundInert(isInert) {
-  const nav = $("#bottomNav"), fab = $("#tasbihFab"), bar = $("#stickyClockBar");
-  for (const el of [$("header"), $("main"), nav, $("#readerTasbihFab"), $("#readerScrollTopBtn")]) if (el) el.inert = isInert;
-  if (fab && (!nav || !nav.contains(fab))) fab.inert = isInert;
-  if (bar) bar.inert = isInert ? true : !bar.classList.contains("is-visible");
-  if (typeof document !== "undefined" && document.body) document.body.style.overflow = isInert ? "hidden" : "";
-  syncTasbihFabVisibility();
-}
 
 function getDialogFocusables(dlg) {
   if (!dlg) return [];
@@ -1336,7 +1332,7 @@ function isElVisible(sel) {
 }
 
 function isAnyOverlayOpen() {
-  return ["#modalRoot", "#tasbihModalRoot", "#tasbihResetModalRoot", "#tasbihCustomModalRoot", "#readerGuideSheet", "#readerCollectionSheet"]
+  return ["#modalRoot", "#tasbihModalRoot", "#tasbihResetModalRoot", "#tasbihCustomModalRoot", "#tasbihDeleteModalRoot", "#readerGuideSheet", "#readerCollectionSheet"]
     .some(isElVisible);
 }
 
@@ -1351,7 +1347,14 @@ function ensureModalDomReady() {
     _modalEventsBound = true;
     const c = $("#dlgCloseBtn"); if (c) c.onclick = () => closeModal({ triggerEl: c });
     const s = $("#dlgSourceBtn"); if (s) s.onclick = () => toggleDlgSourcePopover();
-    const sc = $("#modalScrim"); if (sc) sc.onclick = () => closeModal({ triggerEl: $("#dlgCloseBtn") });
+    root.addEventListener("click", e => {
+      if (e.target === root) closeModal({ triggerEl: $("#dlgCloseBtn") });
+    });
+    root.addEventListener("cancel", e => {
+      e.preventDefault();
+      if (isElVisible("#dlgSourcePopover")) closeDlgSourcePopover(true);
+      else closeModal({ fromEscape: true });
+    });
     const dlg = $("#modalDialog");
     if (dlg) dlg.addEventListener("click", e => {
       const sp = $("#dlgSourcePopover"), sb = $("#dlgSourceBtn");
@@ -1369,10 +1372,7 @@ function showModal(triggerEl, options = {}) {
   if (root) root.classList.toggle("modal-root--sheet", Boolean(options.sheet));
   if (root && root.hidden) modalTriggerEl = triggerEl || (typeof HTMLElement !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
   runWithOverlaysCss(() => {
-    const rv = $("#readerView");
-    if (rv && !rv.hidden) rv.inert = true;
-    setBackgroundInert(true);
-    if (root) root.hidden = false;
+    openNativeDialog(root);
     cancelModalFocus?.();
     cancelModalFocus = scheduleElementFocus(() => {
       const init = typeof options.initialFocusEl === "function" ? options.initialFocusEl() : options.initialFocusEl;
@@ -1419,10 +1419,7 @@ function closeModal(o) {
   resetSharedModalState("__close__");
   const root = $("#modalRoot");
   if (!root || root.hidden) return;
-  root.hidden = true;
-  const rv = $("#readerView");
-  if (rv) rv.inert = false;
-  if (!isAnyOverlayOpen()) setBackgroundInert(false);
+  closeNativeDialog(root);
   const target = modalTriggerEl;
   modalTriggerEl = null;
   if (!(o && o.restoreFocus === false) && !focusElementSafely(target) && o?.fallbackFocusTarget) {
@@ -1444,8 +1441,10 @@ function openConfirmModal(o = {}) {
   const cBtn = $(`#${cId}`), okBtn = $(`#${okId}`);
   if (cBtn) cBtn.onclick = () => closeModal();
   if (okBtn && typeof o.onConfirm === "function") okBtn.onclick = o.onConfirm;
-  showModal(o.triggerEl || null, o.onClose ? { onClose: o.onClose } : undefined);
-  if (o.focusCancel && typeof cBtn?.focus === "function") cBtn.focus();
+  const shouldFocusCancel = o.focusCancel !== false;
+  const modalOpts = { initialFocusEl: o.initialFocusEl || (shouldFocusCancel ? cBtn : null) };
+  if (o.onClose) modalOpts.onClose = o.onClose;
+  showModal(o.triggerEl || null, modalOpts);
   if (o.announceText) announceStatus(o.announceText);
   return true;
 }
@@ -2001,7 +2000,7 @@ Object.assign(coreHooks, {
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
   getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, scheduleAfterFrameIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache, fetchItemDetailFromNetwork,
   isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,
-  getAccordionItems, setBackgroundInert, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
+  getAccordionItems, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
   ensureTasbihCss, openTasbihModal, openLocationModal, ensureCitationsLoaded, dismissToast, addHijriDays,
   addHijriDateKeyDays, parseHijriDateKey, formatHijriDateAr, hijriToGregorian, isLegacyGregorianDateKey,
   isValidHijriDateKey, resolveHijriDate, buildAccessibleButtonLabel, getIslamicDayKey,
