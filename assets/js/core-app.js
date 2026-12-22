@@ -132,11 +132,11 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=15";
-const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=15";
-const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=15";
-const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=15";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=15";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.css?v=16";
+const TASBIH_SHARED_CSS_HREF = "./assets/css/tasbih-shared.css?v=16";
+const VERIFY_BADGE_CSS_HREF = "./assets/css/verify-badge.css?v=16";
+const ALERT_CARD_SHARED_CSS_HREF = "./assets/css/alert-card-shared.css?v=16";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.css?v=16";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -825,23 +825,17 @@ function loadHijriDate(now = new Date()) {
 
 function syncHijriDisplay() {
   const label = $("#hijriDateLabel");
-  const badge = $("#hijriOffsetBadge");
   const btn = $("#hijriOffsetBtn");
   const dateText = formatHijriDateAr(state.hijri);
-  if (label) label.textContent = dateText;
-  if (badge) {
-    if (state.hijriOffset !== 0) {
-      badge.textContent = formatHijriOffsetTag(state.hijriOffset);
-      badge.hidden = false;
-    } else {
-      badge.textContent = "";
-      badge.hidden = true;
+  if (label) {
+    label.textContent = dateText;
+    if (dateText) {
+      label.removeAttribute("data-sk");
+      label.removeAttribute("aria-hidden");
     }
   }
   if (btn) {
-    const visibleParts = state.hijriOffset !== 0
-      ? [dateText, formatHijriOffsetTag(state.hijriOffset)]
-      : [dateText];
+    const visibleParts = [dateText];
     const contextSuffix = state.hijriOffset !== 0
       ? `التاريخ الهجري — إزاحة ${state.hijriOffset > 0 ? "+" : "−"}${formatArCount(Math.abs(state.hijriOffset), { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })}`
       : "التاريخ الهجري — افتراضي";
@@ -1977,6 +1971,9 @@ function bootPage(pageConfig = {}) {
       || (isBrowserOrigin && allowIpGeo(page) && (isUnsetLoc() || state.location?.source === "ip") ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
     const bootCtx = { catalogTask, ipGeoTask };
     loadWorshipHistory(); loadQadaLedger();
+    if (isBrowserOrigin && !ipGeoTask && isUnsetLoc() && state.locationStatus === "resolving") {
+      state.locationStatus = "failed";
+    }
     pageConfig?.onBeforeRender?.(bootCtx);
     typeof pageConfig?.onRender === "function" ? pageConfig.onRender() : ensureTabRendered(page);
     syncLocationUI();

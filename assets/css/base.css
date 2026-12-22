@@ -101,7 +101,6 @@ input::placeholder,textarea::placeholder{color:var(--c-placeholder);opacity:1}
 .hijri-trigger{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;min-height:44px;padding-inline:12px 10px;border-radius:var(--md-sys-shape-corner-full);font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);--sl:var(--c-on-surface);white-space:nowrap;overflow:hidden}
 .hijri-trigger #hijriDateLabel{overflow:hidden;text-overflow:ellipsis;min-width:0}
 .hijri-trigger:focus-visible,.sbar input:focus-visible{outline:none;box-shadow:none}
-.hijri-offset-badge{display:inline-flex;align-items:center;justify-content:center;min-height:18px;padding:0 6px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 0.625rem/1.4 var(--f);direction:ltr;white-space:nowrap}
 
 /* Actions & Shell */
 .menu-wrap{position:relative;display:inline-flex;align-items:center}
@@ -283,7 +282,6 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .header-progress-pill{padding:0 5px;gap:2px;font-size:0.625rem}
   .header-progress-pill .ms,.hijri-trigger .ms{display:none}
   .hijri-trigger{padding-inline:5px;gap:2px;font-size:0.5938rem;line-height:1.3}
-  .hijri-offset-badge{min-height:15px;padding:0 3px;font-size:0.5625rem;line-height:1.25}
 }
 
 /* Desktop >=1024px */

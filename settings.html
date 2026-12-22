@@ -13,15 +13,16 @@
 <meta property="og:description" content="إعدادات الموقع والحساب الفلكي والتنبيهات والمظهر وإمكانية الوصول.">
 <title>مفاتيح الجنان — الإعدادات</title>
 <meta name="theme-color" content="#F5FBF8" id="themeMeta">
-<link rel="stylesheet" href="./assets/css/base.css?v=15">
-<link rel="stylesheet" href="./assets/css/typography-controls.css?v=15">
-<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=15">
-<link rel="stylesheet" href="./assets/css/settings.css?v=15">
-<link rel="stylesheet" href="./assets/css/skeleton.css?v=15">
-<link rel="stylesheet" href="./assets/css/m3-expressive.css?v=15">
-<script src="./assets/js/theme-boot.js?v=15"></script>
+<link rel="stylesheet" href="./assets/css/base.css?v=16">
+<link rel="stylesheet" href="./assets/css/typography-controls.css?v=16">
+<link rel="stylesheet" href="./assets/css/alert-card-shared.css?v=16">
+<link rel="stylesheet" href="./assets/css/settings.css?v=16">
+<link rel="stylesheet" href="./assets/css/skeleton.css?v=16">
+<link rel="stylesheet" href="./assets/css/m3-expressive.css?v=16">
+<script src="./assets/js/theme-boot.js?v=16"></script>
+<script src="./assets/js/skeleton-boot.js?v=16" defer></script>
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="modulepreload" href="./assets/js/pages/settings.js?v=15" fetchpriority="low">
+<link rel="modulepreload" href="./assets/js/pages/settings.js?v=16" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/state.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/qada-state.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/tasbih-state.js" fetchpriority="low">
@@ -108,7 +109,6 @@
     <div class="hijri-bar" title="التاريخ الهجري">
       <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot">
         <span id="hijriDateLabel" class="sk-w3" data-sk aria-hidden="true">&nbsp;</span>
-        <span class="hijri-offset-badge" id="hijriOffsetBadge" hidden></span>
         <svg class="ms s16" aria-hidden="true"><use href="#ic-calendar_month"/></svg>
       </button>
     </div>
@@ -418,6 +418,6 @@
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-<script type="module" src="./assets/js/pages/settings.js?v=15"></script>
+<script type="module" src="./assets/js/pages/settings.js?v=16"></script>
 </body>
 </html>
