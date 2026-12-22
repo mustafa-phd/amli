@@ -737,6 +737,64 @@ export function validateShelfConsistency(datasets) {
   assert(matchesArWord(normArSearch("دعاء للهم والغم"), normArSearch("الهم")), `Query "الهم" must still match "للهم"`);
   assert(matchesArWord(normArSearch("دعاء لألم العين"), normArSearch("الم")), `Query "الم" must still match "لألم"`);
 
+  // Arabic proclitic query normalization recall & root-word/protected-lexeme guards
+  const procliticRecallChecks = [
+    ["دعاء للشفاء", 30, [597]],
+    ["للشفاء", 40, [597]],
+    ["دعاء للفرج", 50, [591, 692]],
+    ["دعاء للحفظ", 20, [575, 607]],
+    ["دعاء للزواج", 1, [369]],
+    ["للزواج", 1, [369]],
+    ["الشفاء والعافية", 30, [597]],
+    ["الرزق والبركة", 8, [577, 578]],
+    ["التوبة والاستغفار", 10, [371]]
+  ];
+  for (const [q, minHits, reqIds] of procliticRecallChecks) {
+    const ids = runSearchIds(q);
+    assert(
+      ids.length >= minHits,
+      `Proclitic query ${JSON.stringify(q)} returned too few hits (${ids.length} < ${minHits})`
+    );
+    for (const reqId of reqIds) {
+      assert(
+        ids.includes(reqId),
+        `Proclitic query ${JSON.stringify(q)} must include #${reqId}, got ${JSON.stringify(ids)}`
+      );
+    }
+  }
+  assert(
+    JSON.stringify(runSearchIds("للشفاء")) === JSON.stringify(runSearchIds("الشفاء")),
+    `Proclitic "للشفاء" must match definite "الشفاء"`
+  );
+  assert(
+    JSON.stringify(runSearchIds("للزواج")) === JSON.stringify(runSearchIds("الزواج")),
+    `Proclitic "للزواج" must match definite "الزواج"`
+  );
+  assert(
+    JSON.stringify(runSearchIds("والدين")) === JSON.stringify(runSearchIds("الوالدين")),
+    `Root-initial "والدين" must resolve to "الوالدين" without stripping "وال"`
+  );
+  assert(
+    !matchesArWord(normArSearch("قضاء الدين"), normArSearch("والدين")),
+    `Root-initial "والدين" must never match "الدين"`
+  );
+  assert(
+    !matchesArWord(normArSearch("دعاء الدار"), normArSearch("والد")),
+    `Root-initial "والد" must not strip "وال"`
+  );
+  assert(
+    !matchesArWord(normArSearch("دعاء الدة"), normArSearch("والدة")) && runSearchIds("والدة").includes(294),
+    `Root-initial "والدة" must remain protected and retain #294`
+  );
+  assert(
+    !matchesArWord(normArSearch("دعاء لهم في الشدة"), normArSearch("اللهم")),
+    `Protected lexeme "اللهم" must not match stripped fragment "لهم"`
+  );
+  assert(
+    !matchesArWord(normArSearch("دعاء الغيب"), normArSearch("بالغ")),
+    `Short token "بالغ" (< 5 chars) must not strip proclitic prefix`
+  );
+
   // Distress synonym recall: كرب / الكرب -> #590, #608 and الضيق includes #590, #608, #678
   const expectedKarbIds = [590, 608];
   for (const karbQuery of ["كرب", "الكرب"]) {
@@ -866,9 +924,41 @@ export function validateShelfConsistency(datasets) {
     ["المولد", [201]],
     ["مولد", [201]],
     ["سورة ياسين", [391]],
-    ["ياسين", [391]],
+    ["ياسين", [299, 391]],
+    ["زيارة آل ياسين", [299]],
+    ["آل ياسين", [299]],
     ["سورة الملك", [395, 671]],
-    ["سورة تبارك", [395, 671]]
+    ["سورة تبارك", [395, 671]],
+    ["الإمام علي", [93, 228]],
+    ["زيارة الإمام علي", [228]],
+    ["علي بن أبي طالب", [93, 228]],
+    ["الإمام علي بن أبي طالب", [93, 228]],
+    ["أبو عبد الله", [249, 263]],
+    ["زيارة أبو عبد الله", [249, 263]],
+    ["زين العابدين", [97, 233]],
+    ["علي بن الحسين", [97, 233]],
+    ["الإمام علي بن الحسين", [97, 233]],
+    ["زيارة الإمام علي بن الحسين", [46, 233]],
+    ["صاحب الزمان", [299, 301]],
+    ["إمام العصر", [299, 301]],
+    ["الإمام الحجة", [299, 301]],
+    ["الإمام التقي", [274, 275]],
+    ["الإمام النقي", [291, 292]],
+    ["علي النقي", [291, 292]],
+    ["الإمام علي النقي", [291, 292]],
+    ["زيارة الإمام علي النقي", [47, 291, 292]],
+    ["صلاة الفجر", [8, 426, 446]],
+    ["تعقيب الفجر", [8, 426]],
+    ["نافلة الفجر", [446]],
+    ["نوافل", [439, 440, 442, 443, 446]],
+    ["النوافل", [439, 440, 442, 443, 446]],
+    ["صلاة الرغائب", [106]],
+    ["صلاة الوتيرة", [7, 443]],
+    ["الصلوات الشعبانية", [120]],
+    ["الذاكرة", [501, 700]],
+    ["ذاكرة", [501, 700]],
+    ["تقوية الذاكرة", [501, 700]],
+    ["عاشورا", [263]]
   ];
   for (const [aliasQuery, reqIds] of mafatihAliasChecks) {
     const actualIds = runSearchIds(aliasQuery);
@@ -879,6 +969,30 @@ export function validateShelfConsistency(datasets) {
       );
     }
   }
+  const imamAliZiyaraIds = runSearchIds("زيارة الإمام علي");
+  for (const bleedId of [275, 302, 382]) {
+    assert(
+      !imamAliZiyaraIds.includes(bleedId),
+      `Query "زيارة الإمام علي" must exclude unrelated bleed entry #${bleedId}`
+    );
+  }
+  assert(
+    JSON.stringify(runSearchIds("زيارة الإمام علي بن الحسين")) === JSON.stringify([46, 233]),
+    `Greedy sub-phrase match for "زيارة الإمام علي بن الحسين" must resolve to Imam Sajjad ziyarat [46, 233], got ${JSON.stringify(runSearchIds("زيارة الإمام علي بن الحسين"))}`
+  );
+  assert(
+    JSON.stringify(runSearchIds("زيارة الإمام علي النقي")) === JSON.stringify([47, 291, 292]),
+    `Greedy sub-phrase match for "زيارة الإمام علي النقي" must resolve to Imam Hadi ziyarat [47, 291, 292], got ${JSON.stringify(runSearchIds("زيارة الإمام علي النقي"))}`
+  );
+  assert(
+    JSON.stringify(runSearchIds("نوافل")) === JSON.stringify([439, 440, 442, 443, 446]) &&
+      JSON.stringify(runSearchIds("النوافل")) === JSON.stringify([439, 440, 442, 443, 446]),
+    `Queries "نوافل" and "النوافل" must return [439, 440, 442, 443, 446]`
+  );
+  assert(
+    JSON.stringify(runSearchIds("عاشورا")) === JSON.stringify(runSearchIds("عاشوراء")),
+    `Query "عاشورا" must match "عاشوراء"`
+  );
 
   // Exact Arabic title ranking guards (phraseAlts[0], للـ-prefixed, and indefinite title nouns)
   const titleRankChecks = [
@@ -896,7 +1010,14 @@ export function validateShelfConsistency(datasets) {
     ["الأمان", 547],
     ["الميت", 349],
     ["الصداع", 510],
-    ["السفر", 290]
+    ["السفر", 290],
+    ["زيارة آل ياسين", 299],
+    ["زيارة الإمام علي", 228],
+    ["زيارة الإمام علي بن الحسين", 233],
+    ["زيارة الإمام علي النقي", 291],
+    ["صلاة الفجر", 8],
+    ["صلاة الرغائب", 106],
+    ["الصلوات الشعبانية", 120]
   ];
   for (const [rankQuery, targetId] of titleRankChecks) {
     const targetItem = indexById.get(targetId);
@@ -955,6 +1076,22 @@ export function validateShelfConsistency(datasets) {
     "مولد",
     "سورة ياسين",
     "ياسين",
+    "زيارة آل ياسين",
+    "آل ياسين",
+    "زيارة الإمام علي",
+    "زيارة الإمام علي بن الحسين",
+    "زيارة الإمام علي النقي",
+    "زيارة أبو عبد الله",
+    "النوافل",
+    "ذاكرة",
+    "دعاء للشفاء",
+    "للشفاء",
+    "دعاء للزواج",
+    "للزواج",
+    "الشفاء والعافية",
+    "الرزق والبركة",
+    "التوبة والاستغفار",
+    "والدين",
     "سورة الملك",
     "سورة تبارك",
     "وداع",
