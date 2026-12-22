@@ -293,16 +293,7 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
     return null;
   }
   if (!bar) {
-    bar = document.createElement("div");
-    bar.className = extraClass ? `w-drawer-toolbar ${extraClass}` : "w-drawer-toolbar";
-    bar.innerHTML = `
-      <div class="sbar w-drawer-search">
-        ${ic("search", "s16")}
-        <input type="search" class="w-drawer-search-input" placeholder="${placeholder}" aria-label="${ariaLabel}">
-        <button type="button" class="icon-btn sl w-drawer-clear-btn" aria-label="مسح البحث" title="مسح" hidden>${ic("close", "s16")}</button>
-      </div>
-      <button type="button" class="chip sl w-drawer-filter-chip" aria-pressed="false">المتبقي فقط</button>
-    `;
+    bar = SharedShell.createDeedFilterToolbarShell({ extraClass, placeholder, ariaLabel });
     containerEl.insertBefore(bar, beforeEl);
   }
   const searchInput = bar.querySelector(".w-drawer-search-input");
@@ -318,6 +309,12 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
     bar._debouncedNotify?.cancel?.();
     if (typeof bar._onChange === "function") bar._onChange();
   };
+  let adoptedEarlyInput = false;
+  if (!bar._hydrated && searchInput && searchInput.value && !filterState.query) {
+    filterState.query = searchInput.value;
+    adoptedEarlyInput = true;
+  }
+  bar._hydrated = true;
   if (searchInput && searchInput.value !== filterState.query) {
     searchInput.value = filterState.query;
   }
@@ -357,6 +354,10 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
       filterState.remainingOnly = !filterState.remainingOnly;
       notifyImmediate();
     };
+  }
+  if (adoptedEarlyInput) {
+    loadSearchHelpersModule().catch(() => {});
+    bar._debouncedNotify();
   }
   return bar;
 }

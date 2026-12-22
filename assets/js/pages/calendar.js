@@ -1,7 +1,7 @@
 // Page entry module: Global Search (calendar.html).
 import * as SharedShell from "../shared-shell.js";
 import "../astro-engine.js";
-import { focusElementSafely, preserveFocusAcrossRender, renderDataPending } from "../shared-shell.js";
+import { appendNodesInFrames, focusElementSafely, preserveFocusAcrossRender, renderDataPending } from "../shared-shell.js";
 import {
   $,
   coreHooks,
@@ -49,6 +49,9 @@ import { isItemInAnyCollection } from "../collections-prefs.js";
 const GLOBAL_SEARCH_PAGE_SIZE = 25;
 const GLOBAL_SEARCH_MOBILE_PAGE_SIZE = 16;
 const GLOBAL_SEARCH_DESKTOP_PAGE_SIZE = 32;
+const GLOBAL_SEARCH_LOAD_MORE_SYNC_COUNT = 8;
+const GLOBAL_SEARCH_RENDER_SYNC_COUNT = 10;
+const GLOBAL_SEARCH_CHUNK_SIZE = 8;
 let globalSearchUserExpanded = false;
 
 function getInitialGlobalSearchPageSize(matchesDesktop = typeof isSearchDesktopViewport === "function" ? isSearchDesktopViewport() : false) {
@@ -781,36 +784,67 @@ function hideRecentQueriesTray() {
   if (tray) tray.hidden = true;
 }
 
-function createGlobalSearchCard(it) {
-  const wrap = document.createElement("div");
-  wrap.className = "lib-card-wrap gs-card-wrap";
+const gsCardDisplayCache = new WeakMap();
+let gsCardTemplate = null;
 
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "lib-card gs-card sl focus-inset";
-  btn.dataset.itemId = String(it.id);
-  btn.dataset.deedId = String(it.id);
-
+function getGlobalSearchCardDisplay(it) {
+  if (!it || typeof it !== "object") return { title: "", meta: "" };
+  const cached = gsCardDisplayCache.get(it);
+  if (cached) return cached;
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
   const isRedundantType = Boolean(itemType && shelf && itemType.replace(/(^|\s|و)ال/g, "$1") === shelf.replace(/(^|\s|و)ال/g, "$1"));
   const metaText = shelf
     ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
     : itemType;
+  const entry = {
+    title: normalizeUiDigits(it.title || ""),
+    meta: normalizeUiDigits(metaText)
+  };
+  gsCardDisplayCache.set(it, entry);
+  return entry;
+}
 
-  btn.innerHTML = `
-    <div class="gs-card-head">
-      <div class="lib-title">${escapeHtml(normalizeUiDigits(it.title || ""))}</div>
-    </div>
-    <div class="lib-card-foot">
-      <div class="lib-meta">${escapeHtml(normalizeUiDigits(metaText))}</div>
-    </div>
-  `;
+function getGlobalSearchCardTemplate() {
+  if (gsCardTemplate) return gsCardTemplate;
+  const wrap = document.createElement("div");
+  wrap.className = "lib-card-wrap gs-card-wrap";
+  const btn = document.createElement("button");
+  btn.type = "button";
+  btn.className = "lib-card gs-card sl focus-inset";
+  const head = document.createElement("div");
+  head.className = "gs-card-head";
+  const titleEl = document.createElement("div");
+  titleEl.className = "lib-title";
+  head.appendChild(titleEl);
+  const foot = document.createElement("div");
+  foot.className = "lib-card-foot";
+  const metaEl = document.createElement("div");
+  metaEl.className = "lib-meta";
+  foot.appendChild(metaEl);
+  btn.appendChild(head);
+  btn.appendChild(foot);
+  wrap.appendChild(btn);
+  gsCardTemplate = wrap;
+  return gsCardTemplate;
+}
+
+function createGlobalSearchCard(it) {
+  const tpl = getGlobalSearchCardTemplate();
+  const wrap = typeof tpl.cloneNode === "function" ? tpl.cloneNode(true) : (() => { gsCardTemplate = null; return getGlobalSearchCardTemplate(); })();
+  const btn = wrap.firstElementChild;
+  const titleEl = btn.firstElementChild.firstElementChild;
+  const metaEl = btn.lastElementChild.firstElementChild;
+  const display = getGlobalSearchCardDisplay(it);
+
+  btn.dataset.itemId = String(it.id);
+  btn.dataset.deedId = String(it.id);
+  titleEl.textContent = display.title;
+  metaEl.textContent = display.meta;
   btn.onclick = () => {
     if (normArSearch(state.globalSearch)) addRecentSearch(state.globalSearch);
     openItemReader(it, { dateObj: state.hijri, triggerEl: btn });
   };
-  wrap.appendChild(btn);
   return wrap;
 }
 
@@ -896,6 +930,15 @@ function resetAllGlobalSearchFilters() {
 let gsCachedCombined = null;
 let gsCachedQNorm = "";
 let gsCachedRenderedCount = 0;
+let gsCancelBatch = null;
+
+function cancelGlobalSearchBatch() {
+  if (typeof gsCancelBatch !== "function") return false;
+  const cancel = gsCancelBatch;
+  gsCancelBatch = null;
+  cancel();
+  return true;
+}
 
 function syncGlobalSearchFooterUi(countEl, loadMoreBtn, shownCount, totalCount, focusTargetOnHide = null) {
   if (countEl) {
@@ -921,7 +964,10 @@ function appendNextGlobalSearchPage() {
   if (!grid || !Array.isArray(gsCachedCombined) || !gsCachedCombined.length) return false;
   const qNorm = normArSearch(state.globalSearch);
   if (qNorm !== gsCachedQNorm) return false;
-  const currentDomCount = typeof grid.querySelectorAll === "function" ? grid.querySelectorAll(".gs-card").length : grid.childElementCount;
+  if (cancelGlobalSearchBatch()) {
+    gsCachedRenderedCount = grid.childElementCount;
+  }
+  const currentDomCount = grid.childElementCount;
   if (currentDomCount !== gsCachedRenderedCount || gsCachedRenderedCount >= gsCachedCombined.length) {
     return false;
   }
@@ -929,14 +975,20 @@ function appendNextGlobalSearchPage() {
   const slice = gsCachedCombined.slice(gsCachedRenderedCount, nextLimit);
   if (!slice.length) return false;
 
-  const frag = document.createDocumentFragment();
   let firstNewCard = null;
-  for (let i = 0; i < slice.length; i++) {
-    const card = createGlobalSearchCard(slice[i]);
-    if (!firstNewCard) firstNewCard = card;
-    frag.appendChild(card);
-  }
-  grid.appendChild(frag);
+  gsCancelBatch = appendNodesInFrames(grid, slice, {
+    initialCount: GLOBAL_SEARCH_LOAD_MORE_SYNC_COUNT,
+    chunkSize: GLOBAL_SEARCH_CHUNK_SIZE,
+    renderNode: createGlobalSearchCard,
+    onChunk: (mounted, start) => {
+      if (start === 0 && mounted.length && !firstNewCard) {
+        firstNewCard = mounted[0].firstElementChild || mounted[0];
+      }
+    },
+    onComplete: () => {
+      gsCancelBatch = null;
+    }
+  });
   gsCachedRenderedCount += slice.length;
 
   syncGlobalSearchFooterUi(countEl, loadMoreBtn, gsCachedRenderedCount, gsCachedCombined.length, firstNewCard);
@@ -952,6 +1004,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
   const countEl = $("#globalSearchCount");
   const loadMoreBtn = $("#globalSearchLoadMoreBtn");
   if (!grid) return;
+  cancelGlobalSearchBatch();
 
   const rawQuery = String(state.globalSearch || "").trim();
   const qNorm = normArSearch(state.globalSearch);
@@ -1030,16 +1083,30 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
     return;
   }
 
-  const frag = document.createDocumentFragment();
-  for (let i = 0; i < visible.length; i++) {
-    frag.appendChild(createGlobalSearchCard(visible[i]));
+  const needsSyncAllCards = focusInGrid || focusIndexOnLoadMoreEnd >= 0;
+  if (!needsSyncAllCards && visible.length > GLOBAL_SEARCH_RENDER_SYNC_COUNT) {
+    gsCancelBatch = appendNodesInFrames(grid, visible, {
+      initialCount: GLOBAL_SEARCH_RENDER_SYNC_COUNT,
+      chunkSize: GLOBAL_SEARCH_CHUNK_SIZE,
+      renderNode: createGlobalSearchCard,
+      onComplete: () => {
+        gsCancelBatch = null;
+      }
+    });
+  } else {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < visible.length; i++) {
+      frag.appendChild(createGlobalSearchCard(visible[i]));
+    }
+    grid.appendChild(frag);
   }
-  grid.appendChild(frag);
   gsCachedCombined = combined;
   gsCachedQNorm = qNorm;
   gsCachedRenderedCount = visible.length;
 
-  const nextCards = typeof grid.querySelectorAll === "function" ? Array.from(grid.querySelectorAll(".gs-card")) : [];
+  const nextCards = needsSyncAllCards && typeof grid.querySelectorAll === "function"
+    ? Array.from(grid.querySelectorAll(".gs-card"))
+    : [];
   const focusTargetOnHide = focusIndexOnLoadMoreEnd >= 0
     ? (nextCards[focusIndexOnLoadMoreEnd] || nextCards[nextCards.length - 1] || $("#globalSearchInput"))
     : $("#globalSearchInput");
@@ -1068,6 +1135,7 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
   if (!grid) return;
 
   if (!state.dataLoaded) {
+    cancelGlobalSearchBatch();
     if (countEl) countEl.textContent = "جارٍ التحميل...";
     if (loadMoreBtn) loadMoreBtn.hidden = true;
     renderDataPending(grid);
@@ -1215,9 +1283,7 @@ const clearGlobalSearchBtnEl = bindOnClick("#clearGlobalSearch", () => {
 bindOnClick("#clearAllRecentQueriesBtn", () => clearAllRecentSearches());
 bindOnClick("#globalSearchLoadMoreBtn", () => {
   const grid = $("#globalSearchGrid");
-  const prevVisibleCount = grid && typeof grid.querySelectorAll === "function"
-    ? grid.querySelectorAll(".gs-card").length
-    : getGlobalSearchLimit();
+  const prevVisibleCount = gsCachedRenderedCount || (grid ? grid.childElementCount : getGlobalSearchLimit());
   globalSearchUserExpanded = true;
   state.globalSearchLimit = (state.globalSearchLimit || GLOBAL_SEARCH_PAGE_SIZE) + GLOBAL_SEARCH_PAGE_SIZE;
   if (appendNextGlobalSearchPage()) {

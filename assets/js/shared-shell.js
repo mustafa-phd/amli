@@ -1006,6 +1006,97 @@ export function syncShelfDeedButtonsCompletion(root, dateKey, getProgressFn) {
   });
 }
 
+export function appendNodesInFrames(container, items, options = {}) {
+  const {
+    initialCount = 10,
+    chunkSize = 10,
+    renderNode = null,
+    onChunk = null,
+    onComplete = null
+  } = options || {};
+  const list = Array.isArray(items) ? items : [];
+  const total = list.length;
+  if (!container || !total) {
+    if (typeof onComplete === "function") onComplete();
+    return () => {};
+  }
+
+  const syncCount = Math.max(0, Math.min(total, Number.isFinite(initialCount) ? Math.floor(initialCount) : 10));
+  const stepSize = Math.max(1, Number.isFinite(chunkSize) ? Math.floor(chunkSize) : 10);
+  const appendSlice = (start, end) => {
+    const canFrag = typeof document !== "undefined" && typeof document.createDocumentFragment === "function";
+    const target = canFrag ? document.createDocumentFragment() : container;
+    const mounted = [];
+    for (let i = start; i < end; i++) {
+      const node = typeof renderNode === "function" ? renderNode(list[i], i) : list[i];
+      if (!node) continue;
+      target.appendChild(node);
+      mounted.push(node);
+    }
+    if (canFrag && mounted.length) {
+      container.appendChild(target);
+    }
+    if (typeof onChunk === "function") {
+      onChunk(mounted, start, end);
+    }
+  };
+
+  if (typeof requestAnimationFrame !== "function") {
+    appendSlice(0, total);
+    if (typeof onComplete === "function") onComplete();
+    return () => {};
+  }
+
+  let nextIdx = 0;
+  if (syncCount > 0) {
+    appendSlice(0, syncCount);
+    nextIdx = syncCount;
+  }
+  if (nextIdx >= total) {
+    if (typeof onComplete === "function") onComplete();
+    return () => {};
+  }
+
+  let cancelled = false;
+  let rafId = null;
+  const runNextChunk = () => {
+    rafId = null;
+    if (cancelled || container.isConnected === false) return;
+    const end = Math.min(nextIdx + stepSize, total);
+    appendSlice(nextIdx, end);
+    nextIdx = end;
+    if (nextIdx < total) {
+      rafId = requestAnimationFrame(runNextChunk);
+    } else if (typeof onComplete === "function") {
+      onComplete();
+    }
+  };
+
+  rafId = requestAnimationFrame(runNextChunk);
+
+  return () => {
+    cancelled = true;
+    if (rafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+}
+
+export function createDeedFilterToolbarShell({ extraClass = "", placeholder = "", ariaLabel = "" } = {}) {
+  const bar = document.createElement("div");
+  bar.className = extraClass ? `w-drawer-toolbar ${extraClass}` : "w-drawer-toolbar";
+  bar.innerHTML = `
+      <div class="sbar w-drawer-search">
+        ${ic("search", "s16")}
+        <input type="search" class="w-drawer-search-input" placeholder="${placeholder}" aria-label="${ariaLabel}">
+        <button type="button" class="icon-btn sl w-drawer-clear-btn" aria-label="مسح البحث" title="مسح" hidden>${ic("close", "s16")}</button>
+      </div>
+      <button type="button" class="chip sl w-drawer-filter-chip" aria-pressed="false">المتبقي فقط</button>
+    `;
+  return bar;
+}
+
 export function ensureSharedShell() {
   ensureNotifPopover();
   if (typeof document === "undefined" || document.body?.dataset?.page !== "aml") {
