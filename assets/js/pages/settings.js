@@ -354,7 +354,7 @@ bindEl("#settingsResetDisplayBtn", "onclick", () => {
 });
 const settingsOpenBackupBtnEl = bindEl("#settingsOpenBackupBtn", "onclick", () => openBackupModal(settingsOpenBackupBtnEl, { initialTab: "export" }));
 
-const DEFAULT_DETAIL_BUCKET_COUNT = 15;
+const DEFAULT_DETAIL_BUCKET_COUNT = 29;
 
 function getManifestDetailBuckets(manifest = state.catalogManifest) {
   if (!manifest?.files || typeof manifest.files !== "object") return [];
@@ -612,8 +612,7 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
       offlinePackInspectionSnapshot.buckets.every((b, i) => b === initialBuckets[i]) &&
       Array.from(offlinePackInspectionSnapshot.cachedBuckets).every(b =>
         pack.cachedBuckets?.has(b) &&
-        !coreHooks.isManifestFileStale?.(`details/chunk_${b}.json`) &&
-        !coreHooks.isManifestFileStale?.(`citations/chunk_${b}.json`)
+        !coreHooks.isManifestFileStale?.(`details/chunk_${b}.json`)
       )
     ) {
       preInspected = offlinePackInspectionSnapshot;
@@ -638,8 +637,7 @@ bindEl("#offlinePackDownloadBtn", "onclick", async () => {
         const needDelta = finalBuckets.some(b =>
           !initialSet.has(b) ||
           !pack.cachedBuckets?.has(b) ||
-          coreHooks.isManifestFileStale?.(`details/chunk_${b}.json`) ||
-          coreHooks.isManifestFileStale?.(`citations/chunk_${b}.json`)
+          coreHooks.isManifestFileStale?.(`details/chunk_${b}.json`)
         );
         if (needDelta) {
           const deltaRes = await downloadOfflineLibraryPack({

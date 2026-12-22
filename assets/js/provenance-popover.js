@@ -9,7 +9,8 @@ import {
   lazyHooks,
   isAbortErr,
   runAbortablePool,
-  getCitationChunkManifestKey,
+  DETAIL_CHUNK_STEP,
+  DETAIL_CHUNK_COUNT,
   normalizeUiDigits,
   indexSourcesCatalog,
   isSwControlledPage,
@@ -202,7 +203,10 @@ function resolveItemCitations(itemOrId, options = {}) {
   }
 
   const fallbackCitations = resolvedItem && Array.isArray(resolvedItem.citations)
-    ? resolvedItem.citations.map(c => normalizeResolvedCitation(c, null, sourcesMap))
+    ? resolvedItem.citations.map(c => {
+        const src = sourcesMap && c && typeof c.source_id === "string" ? sourcesMap.get(c.source_id) : null;
+        return normalizeResolvedCitation(c, src, sourcesMap);
+      })
     : [];
 
   const precomputedTier = resolvedItem && typeof resolvedItem.verification_tier === "string" && resolvedItem.verification_tier
@@ -471,7 +475,7 @@ let sourcesCatalogPromise = null;
 function getCitationChunkBucket(itemId) {
   const num = Number(itemId);
   if (!Number.isFinite(num) || num < 0) return null;
-  return Math.floor(num / 50);
+  return Math.floor(num / DETAIL_CHUNK_STEP);
 }
 
 function resolveActiveProvenanceItemId(options = null) {
@@ -565,15 +569,23 @@ async function ensureSourcesCatalogLoaded(options = {}) {
 
 function storeParsedCitationChunk(bucket, chunkKey, parsed) {
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  citationChunkCache.set(bucket, parsed);
+  const extracted = {};
+  for (const [idStr, rec] of Object.entries(parsed)) {
+    if (!rec || typeof rec !== "object") continue;
+    extracted[idStr] = {
+      verification_status: rec.verification_status,
+      citations: Array.isArray(rec.citations) ? rec.citations : []
+    };
+  }
+  citationChunkCache.set(bucket, extracted);
   if (!state.citationsById || typeof state.citationsById !== "object") {
     state.citationsById = {};
   }
-  Object.assign(state.citationsById, parsed);
+  Object.assign(state.citationsById, extracted);
   if (typeof coreHooks.recordManifestFileHash === "function") {
     coreHooks.recordManifestFileHash(chunkKey);
   }
-  return parsed;
+  return extracted;
 }
 
 async function readCachedCitationChunk(bucket, chunkKey, relUrl, cacheOnly = false) {
@@ -592,7 +604,7 @@ async function readCachedCitationChunk(bucket, chunkKey, relUrl, cacheOnly = fal
 
 async function loadCitationChunk(bucket, options = {}) {
   if (!Number.isInteger(bucket) || bucket < 0) return null;
-  const chunkKey = getCitationChunkManifestKey(bucket);
+  const chunkKey = `details/chunk_${bucket}.json`;
   const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkKey);
   const forceRefresh = Boolean((options && options.forceRefresh) || stale);
   const cacheOnly = Boolean(options && options.cacheOnly);
@@ -606,7 +618,7 @@ async function loadCitationChunk(bucket, options = {}) {
   if (existing && !signal && (!forceRefresh || existing.forceRefresh)) {
     return existing.promise;
   }
-  const relUrl = `./data/citations/chunk_${bucket}.json`;
+  const relUrl = `./data/details/chunk_${bucket}.json`;
   const tryFallback = () => (forceRefresh && !cacheOnly && !swControlled)
     ? readCachedCitationChunk(bucket, chunkKey, relUrl)
     : Promise.resolve(null);
@@ -698,7 +710,7 @@ async function ensureCitationsLoaded(options = {}) {
   if (loadAll) {
     const rawBuckets = options && Array.isArray(options.buckets)
       ? options.buckets
-      : Array.from({ length: 15 }, (_, i) => i);
+      : Array.from({ length: DETAIL_CHUNK_COUNT }, (_, i) => i);
     const buckets = Array.from(new Set(rawBuckets.filter(b => Number.isInteger(b) && b >= 0)));
     const failedBuckets = [];
     let aborted = Boolean(signal && signal.aborted);

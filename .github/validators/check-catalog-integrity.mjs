@@ -7,6 +7,8 @@
  */
 import { existsSync } from "node:fs";
 import {
+  DETAIL_CHUNK_STEP,
+  FULL_INDEX_FIELDS,
   HTML_PAGES,
   INDEX_FIELDS,
   INDEX_OMITTED_FIELDS,
@@ -21,13 +23,12 @@ import {
   createAssert,
   normalizeArabicCore,
   REQUIRED_DETAIL_CHUNK_FILES,
-  REQUIRED_CITATION_CHUNK_FILES,
   REQUIRED_MANIFEST_FILES
 } from "./lib/load-data.mjs";
-import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, buildDeedBundles } from "./build-timing-catalog.mjs";
+import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks } from "./build-timing-catalog.mjs";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 
-export { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_CITATION_CHUNK_FILES, REQUIRED_MANIFEST_FILES };
+export { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES };
 
 const HEX32_RE = /^[0-9a-f]{32}$/;
 
@@ -51,8 +52,7 @@ export function validateManifest(datasets) {
   }
 
   const discoveredDetailChunks = listDataShardChunks("details", { stripDataPrefix: true });
-  const discoveredCitationChunks = listDataShardChunks("citations", { stripDataPrefix: true });
-  const requiredFiles = Array.from(new Set([...REQUIRED_MANIFEST_FILES, ...discoveredDetailChunks, ...discoveredCitationChunks]));
+  const requiredFiles = Array.from(new Set([...REQUIRED_MANIFEST_FILES, ...discoveredDetailChunks]));
 
   for (const required of requiredFiles) {
     if (!(required in files)) {
@@ -110,7 +110,7 @@ function stableEq(a, b) {
 
 export function validateParity(datasets) {
   const errors = [];
-  const { full, index, schedule, timing, buckets } = datasets ?? loadCoreDatasets();
+  const { full, index, schedule, buckets } = datasets ?? loadCoreDatasets();
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
   if (!Array.isArray(full) || full.length === 0) {
@@ -170,8 +170,8 @@ export function validateParity(datasets) {
       if (!fullById.has(id)) {
         errors.push(`ID ${idStr}: present in ${rel} but missing from data/mafatih_full.json`);
       }
-      if (Math.floor(id / 50) !== num) {
-        errors.push(`ID ${idStr}: stored in ${rel} but expected in data/details/chunk_${Math.floor(id / 50)}.json`);
+      if (Math.floor(id / DETAIL_CHUNK_STEP) !== num) {
+        errors.push(`ID ${idStr}: stored in ${rel} but expected in data/details/chunk_${Math.floor(id / DETAIL_CHUNK_STEP)}.json`);
       }
       if (seenChunkIds.has(id)) {
         errors.push(`ID ${idStr}: duplicated across detail chunks`);
@@ -191,6 +191,13 @@ export function validateParity(datasets) {
       errors.push(`ID ${id}: missing from data/mafatih_index.json`);
     } else {
       for (const field of INDEX_PARITY_FIELDS) {
+        if (field === "requires_wudu") {
+          const expected = item.requires_wudu === true ? true : undefined;
+          if (idxItem.requires_wudu !== expected) {
+            errors.push(`ID ${id}: 'requires_wudu' in data/mafatih_index.json must be omitted when false and true when true (got ${JSON.stringify(idxItem.requires_wudu)})`);
+          }
+          continue;
+        }
         if (!stableEq(item[field], idxItem[field])) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_index.json`);
         }
@@ -208,8 +215,8 @@ export function validateParity(datasets) {
       }
     }
 
-    // 2. data/details/chunk_*.json parity
-    const chunkNum = Math.floor(id / 50);
+    // 2. data/details/chunk_*.json combined chunk parity
+    const chunkNum = Math.floor(id / DETAIL_CHUNK_STEP);
     const chunkRel = `data/details/chunk_${chunkNum}.json`;
     if (!chunkMap.has(chunkNum)) {
       if (!existsSync(repoPath(chunkRel))) {
@@ -222,13 +229,18 @@ export function validateParity(datasets) {
     if (!detail) {
       errors.push(`ID ${id}: missing from ${chunkRel}`);
     } else {
+      for (const field of FULL_INDEX_FIELDS) {
+        if (item[field] !== undefined && !stableEq(detail[field], item[field])) {
+          errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
+        }
+      }
       for (const field of CHUNK_STRING_FIELDS) {
         if ((detail[field] ?? "") !== (item[field] ?? "")) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
         }
       }
-      if ("citations" in detail) {
-        errors.push(`ID ${id}: duplicated 'citations' must be omitted from ${chunkRel} (stored in data/citations/chunk_${chunkNum}.json)`);
+      if (!Array.isArray(detail.citations)) {
+        errors.push(`ID ${id}: missing compact 'citations' array in ${chunkRel}`);
       }
       if (!detail.execution_window || typeof detail.execution_window !== "object" || Array.isArray(detail.execution_window)) {
         errors.push(`ID ${id}: missing or invalid 'execution_window' in ${chunkRel}`);
@@ -271,24 +283,11 @@ export function validateParity(datasets) {
     } else if (schedRules !== undefined) {
       errors.push(`ID ${id}: present in data/calendar_schedule.json but has no calendar_rules in data/mafatih_full.json`);
     }
-
-    // 4. data/timing_windows.json parity
-    const tw = timing[idStr];
-    if (!tw) {
-      errors.push(`ID ${id}: missing from data/timing_windows.json`);
-    } else if (!stableEq(item.execution_window, tw)) {
-      errors.push(`ID ${id}: execution_window diverges between data/mafatih_full.json and data/timing_windows.json`);
-    }
   }
 
   for (const idStr of Object.keys(schedule)) {
     if (!fullById.has(Number(idStr))) {
       errors.push(`ID ${idStr}: present in data/calendar_schedule.json but missing from data/mafatih_full.json`);
-    }
-  }
-  for (const idStr of Object.keys(timing)) {
-    if (!fullById.has(Number(idStr))) {
-      errors.push(`ID ${idStr}: present in data/timing_windows.json but missing from data/mafatih_full.json`);
     }
   }
 
@@ -317,6 +316,27 @@ export function validateParity(datasets) {
         }
       }
       for (const field of HOME_INDEX_FIELDS) {
+        if (field === "requires_wudu") {
+          const expected = fullItem.requires_wudu === true ? true : undefined;
+          if (item.requires_wudu !== expected) {
+            errors.push(`ID ${item.id}: 'requires_wudu' in data/mafatih_home_index.json must be omitted when false and true when true`);
+          }
+          continue;
+        }
+        if (field === "hero_eligible") {
+          const expected = fullItem.hero_eligible === true ? true : undefined;
+          if (item.hero_eligible !== expected) {
+            errors.push(`ID ${item.id}: 'hero_eligible' in data/mafatih_home_index.json must be omitted when false and true when true`);
+          }
+          continue;
+        }
+        if (field === "schedule_anchor") {
+          const expected = fullItem.schedule_anchor === null ? undefined : fullItem.schedule_anchor;
+          if (item.schedule_anchor !== expected) {
+            errors.push(`ID ${item.id}: 'schedule_anchor' in data/mafatih_home_index.json must be omitted when null`);
+          }
+          continue;
+        }
         if (!stableEq(fullItem[field], item[field])) {
           errors.push(`ID ${item.id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_home_index.json`);
         }
@@ -365,39 +385,19 @@ export function validateParity(datasets) {
     }
   }
 
-  // 6. data/deeds/*.json per-deed static bundle parity (all records)
+  // 6. Combined detail chunk exact structural parity
   const expectedDetailChunks = buildDetailChunks(full);
-  const expectedDeedBundles = buildDeedBundles(full, expectedDetailChunks);
-  const discoveredDeedFiles = walkFiles("data/deeds").filter(f => f.endsWith(".json"));
-  const expectedDeedFileSet = new Set();
-
-  for (const [id, expectedBundle] of expectedDeedBundles.entries()) {
-    const rel = `data/deeds/${id}.json`;
-    expectedDeedFileSet.add(rel);
-    if (!existsSync(repoPath(rel))) {
-      errors.push(`ID ${id}: missing per-deed bundle ${rel}`);
-      continue;
-    }
-    const actualBundle = readJson(rel);
-    if (!actualBundle || typeof actualBundle !== "object" || Array.isArray(actualBundle)) {
-      errors.push(`ID ${id}: ${rel} must be a JSON object`);
-      continue;
-    }
-    const allKeys = new Set([...Object.keys(expectedBundle), ...Object.keys(actualBundle)]);
-    for (const key of allKeys) {
-      if (!(key in actualBundle)) {
-        errors.push(`ID ${id}: missing field '${key}' in ${rel}`);
-      } else if (!(key in expectedBundle)) {
-        errors.push(`ID ${id}: unexpected extra field '${key}' in ${rel}`);
-      } else if (!stableEq(actualBundle[key], expectedBundle[key])) {
-        errors.push(`ID ${id}: '${key}' diverges between buildDeedBundles and ${rel}`);
-      }
-    }
+  if (chunkMap.size !== expectedDetailChunks.size) {
+    errors.push(`Combined detail chunk count mismatch: expected ${expectedDetailChunks.size}, got ${chunkMap.size}`);
   }
-
-  for (const rel of discoveredDeedFiles) {
-    if (!expectedDeedFileSet.has(rel)) {
-      errors.push(`Unexpected extra deed bundle file: ${rel}`);
+  for (const [chunkNum, expectedChunk] of expectedDetailChunks.entries()) {
+    const actualChunk = chunkMap.get(chunkNum);
+    if (!actualChunk) {
+      errors.push(`Missing combined detail chunk data/details/chunk_${chunkNum}.json`);
+      continue;
+    }
+    if (!stableEq(actualChunk, expectedChunk)) {
+      errors.push(`Combined detail chunk data/details/chunk_${chunkNum}.json diverges from buildDetailChunks(full)`);
     }
   }
 
@@ -405,7 +405,7 @@ export function validateParity(datasets) {
     name: "parity",
     ok: errors.length === 0,
     errors,
-    summary: `${full.length} records verified across index, home_index (${Array.isArray(homeIndex) ? homeIndex.length : 0} rows), ${chunkMap.size} chunks, ${expectedDeedBundles.size} deed bundles, ${scheduledCount} scheduled rules, and timing_windows`
+    summary: `${full.length} records verified across index, home_index (${Array.isArray(homeIndex) ? homeIndex.length : 0} rows), ${chunkMap.size} combined chunks, and ${scheduledCount} scheduled rules`
   };
 }
 
@@ -622,8 +622,7 @@ export function validateDuplicates(datasets) {
 // Canonical non-runtime source/schema files intentionally kept under data/
 // and excluded from Cloudflare Static Assets deployment via .assetsignore.
 const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
-  "data/mafatih_full.json",
-  "data/timing_windows.json"
+  "data/mafatih_full.json"
 ]);
 
 export function validateOrphans() {
@@ -650,12 +649,6 @@ export function validateOrphans() {
   const offlineDetailsText = fileTexts.get("assets/js/offline-details.js") || "";
   const runtimeLoadsDetailChunks = /data\/details\/chunk_\$\{/.test(offlineDetailsText);
 
-  const provenanceText = fileTexts.get("assets/js/provenance-popover.js") || "";
-  const runtimeLoadsShardedCitations = /data\/citations\/chunk_\$\{/.test(provenanceText);
-  const amlPageText = fileTexts.get("assets/js/pages/aml.js") || "";
-  const themeBootText = fileTexts.get("assets/js/theme-boot.js") || "";
-  const runtimeLoadsPerDeedBundles = /data\/deeds\/\$\{/.test(amlPageText) || /data\/deeds\/\$\{/.test(themeBootText);
-
   // Read .assetsignore to ensure allowlisted non-runtime source files are excluded from edge deployment
   const ignoreSet = new Set(
     readText(".assetsignore")
@@ -672,27 +665,11 @@ export function validateOrphans() {
   // 2. Walk every file under data/ and flag any unreferenced non-allowlisted file
   const allDataFiles = walkFiles("data");
   let chunkCount = 0;
-  let citationChunkCount = 0;
-  let deedBundleCount = 0;
   for (const rel of allDataFiles) {
     if (/^data\/details\/chunk_\d+\.json$/.test(rel)) {
       chunkCount++;
       if (!runtimeLoadsDetailChunks) {
         errors.push(`Orphaned detail chunk not loaded by assets/js/offline-details.js: ${rel}`);
-      }
-      continue;
-    }
-    if (/^data\/citations\/chunk_\d+\.json$/.test(rel)) {
-      citationChunkCount++;
-      if (!runtimeLoadsShardedCitations) {
-        errors.push(`Orphaned citation chunk not loaded by assets/js/provenance-popover.js: ${rel}`);
-      }
-      continue;
-    }
-    if (/^data\/deeds\/\d+\.json$/.test(rel)) {
-      deedBundleCount++;
-      if (!runtimeLoadsPerDeedBundles) {
-        errors.push(`Orphaned per-deed bundle not loaded by standalone reader: ${rel}`);
       }
       continue;
     }
@@ -708,7 +685,7 @@ export function validateOrphans() {
     name: "orphans",
     ok: errors.length === 0,
     errors,
-    summary: `${allDataFiles.length} data/ files checked (${chunkCount} detail chunks, ${citationChunkCount} citation chunks, ${deedBundleCount} deed bundles, ${ALLOWLISTED_SOURCE_DATA_FILES.size} allowlisted source files, 0 orphans)`
+    summary: `${allDataFiles.length} data/ files checked (${chunkCount} combined detail chunks, ${ALLOWLISTED_SOURCE_DATA_FILES.size} allowlisted source file, 0 orphans)`
   };
 }
 

@@ -9,8 +9,6 @@ const ALERT_SCHEDULE_CACHE = 'amli-alerts-v2';
 const AUDIO_CACHE_NAME = 'amli-audio-v2';
 const openCachePromises = new Map();
 const inflightAudioFetches = new Map();
-let cachedIndexById = null;
-let cachedSourcesById = null;
 function getCache(name) {
   let p = openCachePromises.get(name);
   if (!p) {
@@ -24,7 +22,8 @@ function getCache(name) {
 }
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
-const DEED_CACHE_MIGRATION_MARKER_KEY = './__deed_source_migration_v1__.json';
+const LEGACY_DETAIL_CLEANUP_MARKER_KEY = './__legacy_deed_citation_cleanup_v2__.json';
+const LEGACY_DEED_MIGRATION_MARKER_V1_KEY = './__deed_source_migration_v1__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 // عند استيقاظ المتصفح للـ Service Worker متأخراً (المزامنة الدورية) تُعرض التنبيهات الفائتة خلال هذه المدة بدل إسقاطها
 const BACKGROUND_LATE_ALERT_MS = 45 * 60 * 1000;
@@ -61,7 +60,7 @@ const CORE_ASSETS = [
   './data/calendar_schedule.json',
   './data/hijri_day_buckets.json',
   './data/sources_catalog.json',
-  './data/offline_fallback_cities.json'
+  './data/cities.json'
 ];
 const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(2, 15));
 const AML_ONLY_ASSETS = new Set(['./aml.html']);
@@ -103,219 +102,6 @@ function isImmutableStaticAsset(urlOrPath) {
     (urlOrPath.includes('/assets/fonts/') && urlOrPath.endsWith('.woff2')) ||
     (urlOrPath.includes('/assets/icons/') && !urlOrPath.includes('/sprite.svg') && (urlOrPath.endsWith('.png') || urlOrPath.endsWith('.svg')))
   );
-}
-
-const DEED_CHUNK_SIZE = 50;
-const CHUNK_LRU_MAX = 4;
-const detailChunkLru = new Map();
-const detailChunkInflight = new Map();
-const citationChunkLru = new Map();
-const citationChunkInflight = new Map();
-
-function clearDetailMemos() {
-  cachedIndexById = null;
-  detailChunkLru.clear();
-  detailChunkInflight.clear();
-  citationChunkLru.clear();
-  citationChunkInflight.clear();
-}
-
-function getLruChunk(lruMap, bucket) {
-  if (!lruMap.has(bucket)) return undefined;
-  const val = lruMap.get(bucket);
-  lruMap.delete(bucket);
-  lruMap.set(bucket, val);
-  return val;
-}
-
-function setLruChunk(lruMap, bucket, val) {
-  if (lruMap.has(bucket)) lruMap.delete(bucket);
-  lruMap.set(bucket, val);
-  while (lruMap.size > CHUNK_LRU_MAX) {
-    const oldestKey = lruMap.keys().next().value;
-    lruMap.delete(oldestKey);
-  }
-}
-
-function getMemoizedChunk(lruMap, inflightMap, relPath, bucket, detailCache) {
-  const cached = getLruChunk(lruMap, bucket);
-  if (cached !== undefined) return Promise.resolve(cached);
-  const existing = inflightMap.get(bucket);
-  if (existing) return existing;
-  const url = new URL(relPath, self.location.href).href;
-  const req = (async () => {
-    try {
-      const res = await detailCache.match(url);
-      if (!res || !res.ok) return null;
-      const parsed = await res.clone().json();
-      if (!parsed || typeof parsed !== 'object') return null;
-      if (inflightMap.get(bucket) === req) {
-        setLruChunk(lruMap, bucket, parsed);
-      }
-      return parsed;
-    } catch {
-      return null;
-    }
-  })().finally(() => {
-    if (inflightMap.get(bucket) === req) {
-      inflightMap.delete(bucket);
-    }
-  });
-  inflightMap.set(bucket, req);
-  return req;
-}
-
-function invalidateDataMemo(pathname) {
-  if (!pathname) return;
-  if (pathname.endsWith('/data/mafatih_index.json') || pathname.endsWith('/data/mafatih_home_index.json')) {
-    cachedIndexById = null;
-  }
-  if (pathname.endsWith('/data/sources_catalog.json')) cachedSourcesById = null;
-  const detailChunkMatch = pathname.match(/\/data\/details\/chunk_(\d+)\.json$/);
-  if (detailChunkMatch) {
-    const bucket = Number(detailChunkMatch[1]);
-    detailChunkLru.delete(bucket);
-    detailChunkInflight.delete(bucket);
-  }
-  const citChunkMatch = pathname.match(/\/data\/citations\/chunk_(\d+)\.json$/);
-  if (citChunkMatch) {
-    const bucket = Number(citChunkMatch[1]);
-    citationChunkLru.delete(bucket);
-    citationChunkInflight.delete(bucket);
-  }
-}
-
-function parseIndexListToMap(list) {
-  if (!Array.isArray(list)) return null;
-  const map = new Map();
-  for (const item of list) {
-    if (!item || typeof item !== 'object') continue;
-    const id = Number(item.id);
-    if (Number.isInteger(id) && id > 0) map.set(id, item);
-  }
-  return map;
-}
-
-async function getMemoizedIndexById() {
-  if (cachedIndexById) return cachedIndexById;
-  try {
-    const fullUrl = new URL('./data/mafatih_index.json', self.location.href).href;
-    let res = null;
-    try {
-      const detailCache = await getCache(DETAIL_CACHE_NAME);
-      res = await detailCache.match(fullUrl);
-    } catch {}
-    if (!res || !res.ok) {
-      const releaseCache = await getCache(CACHE_NAME);
-      res = await releaseCache.match(fullUrl);
-    }
-    if (res && res.ok) {
-      const map = parseIndexListToMap(await res.clone().json());
-      if (map) {
-        cachedIndexById = map;
-        return map;
-      }
-    }
-    const releaseCache = await getCache(CACHE_NAME);
-    const homeRes = await releaseCache.match(new URL('./data/mafatih_home_index.json', self.location.href).href);
-    if (homeRes && homeRes.ok) {
-      return parseIndexListToMap(await homeRes.clone().json());
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-async function getMemoizedSourcesById() {
-  if (cachedSourcesById) return cachedSourcesById;
-  try {
-    const cache = await getCache(CACHE_NAME);
-    const res = await cache.match(new URL('./data/sources_catalog.json', self.location.href).href);
-    if (!res || !res.ok) return null;
-    const list = await res.clone().json();
-    if (!Array.isArray(list)) return null;
-    const map = new Map();
-    for (const src of list) {
-      if (src && typeof src === 'object' && typeof src.source_id === 'string' && src.source_id) {
-        map.set(src.source_id, src);
-      }
-    }
-    cachedSourcesById = map;
-    return map;
-  } catch {
-    return null;
-  }
-}
-
-function expandSynthesizedCitation(citation, sourcesMap) {
-  if (!citation || typeof citation !== 'object') return null;
-  const src = sourcesMap && typeof citation.source_id === 'string' ? sourcesMap.get(citation.source_id) : null;
-  if (!src) return { ...citation };
-  const expanded = {
-    source_id: citation.source_id,
-    source_tier: src.source_tier,
-    primary_book: src.book_title,
-    author: src.author,
-    edition: src.edition,
-    narrator: citation.narrator,
-    narrator_specificity: citation.narrator_specificity,
-    section: citation.section
-  };
-  if (citation.volume !== undefined) expanded.volume = citation.volume;
-  if (citation.page !== undefined) expanded.page = citation.page;
-  expanded.volume_page = citation.volume_page;
-  expanded.note = citation.note;
-  return expanded;
-}
-
-async function synthesizeDeedResponse(deedId, detailCache) {
-  try {
-    const bucket = Math.floor(deedId / DEED_CHUNK_SIZE);
-    const [detailChunk, indexMap, citChunk, sourcesMap] = await Promise.all([
-      getMemoizedChunk(detailChunkLru, detailChunkInflight, `./data/details/chunk_${bucket}.json`, bucket, detailCache),
-      getMemoizedIndexById(),
-      getMemoizedChunk(citationChunkLru, citationChunkInflight, `./data/citations/chunk_${bucket}.json`, bucket, detailCache),
-      getMemoizedSourcesById()
-    ]);
-    const detailRecord = detailChunk && typeof detailChunk === 'object' ? detailChunk[String(deedId)] : null;
-    if (!detailRecord || typeof detailRecord !== 'object') return null;
-
-    const metaRecord = indexMap ? indexMap.get(deedId) : null;
-    if (!metaRecord || typeof metaRecord !== 'object') return null;
-
-    const citEntry = citChunk && typeof citChunk === 'object' ? (citChunk[String(deedId)] || null) : null;
-
-    let citations = [];
-    if (citEntry && Array.isArray(citEntry.citations)) {
-      citations = citEntry.citations
-        .map(c => expandSynthesizedCitation(c, sourcesMap))
-        .filter(Boolean);
-    } else if (Array.isArray(metaRecord.citations)) {
-      citations = metaRecord.citations;
-    }
-
-    const bundle = {
-      ...metaRecord,
-      ...detailRecord,
-      citations
-    };
-    if (citEntry && typeof citEntry.verification_status === 'string' && citEntry.verification_status) {
-      bundle.verification_status = citEntry.verification_status;
-    } else if (bundle.verification_status === undefined) {
-      bundle.verification_status = 'pending_review';
-    }
-
-    return new Response(JSON.stringify(bundle), {
-      status: 200,
-      headers: {
-        'content-type': 'application/json; charset=utf-8',
-        'x-amli-synthesized': '1'
-      }
-    });
-  } catch {
-    return null;
-  }
 }
 
 function selectFreshInstallAssets(clientsList) {
@@ -400,40 +186,44 @@ self.addEventListener('install', e => {
   self.skipWaiting();
 });
 
-async function cleanupLegacyDeedCache() {
+async function cleanupLegacyDetailCache() {
   try {
     const detailCache = await getCache(DETAIL_CACHE_NAME);
     if (typeof detailCache.match !== 'function' || typeof detailCache.keys !== 'function') return;
-    const marker = await detailCache.match(DEED_CACHE_MIGRATION_MARKER_KEY);
+    const marker = await detailCache.match(LEGACY_DETAIL_CLEANUP_MARKER_KEY);
     if (marker && marker.ok) return;
     const detailReqs = await detailCache.keys();
-    const deedReqs = detailReqs.filter(req => {
+    const legacyReqs = detailReqs.filter(req => {
       const reqUrl = typeof req === 'string' ? req : req?.url;
       if (!reqUrl) return false;
       try {
-        return /\/data\/deeds\/\d+\.json$/.test(new URL(reqUrl, self.location.href).pathname);
+        const pathname = new URL(reqUrl, self.location.href).pathname;
+        return (
+          pathname.includes('/data/deeds/') ||
+          pathname.includes('/data/citations/') ||
+          pathname.endsWith('/__deed_source_migration_v1__.json')
+        );
       } catch {
         return false;
       }
     });
     let nextIdx = 0;
     async function worker() {
-      while (nextIdx < deedReqs.length) {
-        const req = deedReqs[nextIdx++];
-        const cachedRes = await detailCache.match(req);
-        if (!cachedRes || cachedRes.headers?.get?.('x-amli-deed-source') !== 'network') {
-          await detailCache.delete(req);
-        }
+      while (nextIdx < legacyReqs.length) {
+        await detailCache.delete(legacyReqs[nextIdx++]);
       }
     }
-    const workerCount = Math.min(PRECACHE_CONCURRENCY, deedReqs.length);
+    const workerCount = Math.min(PRECACHE_CONCURRENCY, legacyReqs.length);
     if (workerCount > 0) {
       await Promise.all(Array.from({ length: workerCount }, worker));
     }
+    if (typeof detailCache.delete === 'function') {
+      await detailCache.delete(LEGACY_DEED_MIGRATION_MARKER_V1_KEY).catch(() => {});
+    }
     if (typeof detailCache.put === 'function') {
       await detailCache.put(
-        DEED_CACHE_MIGRATION_MARKER_KEY,
-        new Response(JSON.stringify({ v: 1 }), {
+        LEGACY_DETAIL_CLEANUP_MARKER_KEY,
+        new Response(JSON.stringify({ v: 2 }), {
           status: 200,
           headers: { 'content-type': 'application/json; charset=utf-8' }
         })
@@ -444,8 +234,6 @@ async function cleanupLegacyDeedCache() {
 
 self.addEventListener('activate', e => {
   e.waitUntil((async () => {
-    clearDetailMemos();
-    cachedSourcesById = null;
     const keys = await caches.keys();
     await Promise.all(
       keys
@@ -466,7 +254,7 @@ self.addEventListener('activate', e => {
     }
     await self.clients.claim();
     if (keys.includes(DETAIL_CACHE_NAME)) {
-      await cleanupLegacyDeedCache();
+      await cleanupLegacyDetailCache();
     }
   })());
 });
@@ -548,11 +336,8 @@ self.addEventListener('fetch', e => {
   const isDataRequest = !isStaticAsset && url.pathname.includes('/data/');
   const isDetailRequest = isDataRequest && (
     url.pathname.includes('/data/details/') ||
-    url.pathname.includes('/data/citations/') ||
-    url.pathname.includes('/data/deeds/') ||
     url.pathname.endsWith('/data/mafatih_index.json')
   );
-  const deedMatch = isDetailRequest ? url.pathname.match(/\/data\/deeds\/(\d+)\.json$/) : null;
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
   const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
 
@@ -566,27 +351,9 @@ self.addEventListener('fetch', e => {
 
   const cacheResponseIfOk = async (res, cache, cacheKey) => {
     if (res && res.ok && res.status === 200) {
-      invalidateDataMemo(url.pathname);
       const clean = await sanitizeResponse(res);
       if (!clean.redirected) {
-        if (deedMatch) {
-          const copy = clean.clone();
-          const headers = new Headers(copy.headers);
-          headers.set('x-amli-deed-source', 'network');
-          const write = Promise.resolve(cache)
-            .then(async c => {
-              const body = await copy.arrayBuffer();
-              await c.put(cacheKey, new Response(body, {
-                status: copy.status,
-                statusText: copy.statusText,
-                headers
-              }));
-            })
-            .catch(() => {});
-          if (typeof e.waitUntil === 'function') e.waitUntil(write);
-        } else {
-          scheduleCachePut(cache, cacheKey, clean);
-        }
+        scheduleCachePut(cache, cacheKey, clean);
       }
       return clean;
     }
@@ -600,24 +367,17 @@ self.addEventListener('fetch', e => {
         getCache(cacheName)
           .then(async c => {
             const cached = (await c.match(reqUrl)) || (await c.match(reqUrl, { ignoreSearch: true }));
-            if (cached) return sanitizeResponse(cached);
-            if (deedMatch) {
-              const synthesized = await synthesizeDeedResponse(Number(deedMatch[1]), c);
-              if (synthesized) return synthesized;
-            }
-            return offlineResponse();
+            return cached ? sanitizeResponse(cached) : offlineResponse();
           })
       );
 
   if (isConditional) {
-    invalidateDataMemo(url.pathname);
     e.respondWith(networkFirstWithCache(targetCacheName));
     return;
   }
 
   if (isDataRequest) {
     if (forceRefresh) {
-      invalidateDataMemo(url.pathname);
       e.respondWith(networkFirstWithCache(targetCacheName));
       return;
     }
@@ -627,13 +387,7 @@ self.addEventListener('fetch', e => {
         if (cached) return sanitizeResponse(cached);
         return fetch(e.request)
           .then(res => cacheResponseIfOk(res, cache, e.request))
-          .catch(async () => {
-            if (deedMatch) {
-              const synthesized = await synthesizeDeedResponse(Number(deedMatch[1]), cache);
-              if (synthesized) return synthesized;
-            }
-            return offlineResponse();
-          });
+          .catch(() => offlineResponse());
       })
     );
     return;
@@ -965,8 +719,6 @@ self.addEventListener('message', e => {
       await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
     });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
-  } else if (data.type === 'CLEAR_DETAIL_MEMO') {
-    clearDetailMemos();
   }
 });
 

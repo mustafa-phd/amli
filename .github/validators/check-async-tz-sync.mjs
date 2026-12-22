@@ -30,7 +30,7 @@ const COLD_BOOT_HARNESS = `
 import { readFileSync } from "node:fs";
 
 const scenario = process.argv[1];
-const fallbackCitiesFixture = JSON.parse(readFileSync("./data/offline_fallback_cities.json", "utf8"));
+const fallbackCitiesFixture = JSON.parse(readFileSync("./data/cities.json", "utf8"));
 
 const { createMockStorage } = await import("./.github/validators/lib/mocks.mjs");
 const { createMockDocument } = await import("./.github/validators/lib/mock-dom.mjs");
@@ -39,7 +39,7 @@ const { createMockDocument } = await import("./.github/validators/lib/mock-dom.m
 Object.defineProperty(process, "versions", { value: {}, configurable: true });
 const { state, coreHooks, LOCATION_STORAGE_KEY } = await import("./assets/js/state.js");
 await import("./assets/js/core-app.js");
-const { getLoadedOfflineFallbackCities } = await import("./assets/js/location-ip.js");
+const { getLoadedCitiesCatalog } = await import("./assets/js/location-ip.js");
 const { requestGPS, openLocationModal } = await import("./assets/js/location-hub.js");
 
 function fail(msg) {
@@ -62,8 +62,8 @@ function setGlobal(key, value) {
 }
 
 check(
-  getLoadedOfflineFallbackCities().length === 0,
-  "Cold boot precondition failed: getLoadedOfflineFallbackCities() must start empty"
+  getLoadedCitiesCatalog().length === 0,
+  "Cold boot precondition failed: getLoadedCitiesCatalog() must start empty"
 );
 
 const ls = createMockStorage();
@@ -106,7 +106,7 @@ if (scenario === "gps-offline-geocoding-disabled") {
     }
   });
   setGlobal("fetch", async url => {
-    if (String(url).includes("offline_fallback_cities.json")) {
+    if (String(url).includes("cities.json")) {
       fallbackFetches += 1;
       return fallbackPromise;
     }
@@ -144,7 +144,7 @@ if (scenario === "gps-offline-geocoding-disabled") {
   });
   setGlobal("fetch", async url => {
     const u = String(url);
-    if (u.includes("offline_fallback_cities.json")) {
+    if (u.includes("cities.json")) {
       fallbackFetches += 1;
       return { ok: true, json: async () => fallbackCitiesFixture };
     }
@@ -221,11 +221,10 @@ if (scenario === "gps-offline-geocoding-disabled") {
 
   setGlobal("fetch", async url => {
     const u = String(url);
-    if (u.includes("offline_fallback_cities.json")) {
+    if (u.includes("cities.json")) {
       fallbackFetches += 1;
       return fallbackPromise;
     }
-    // Keep cities.json unavailable so state.cities stays empty on cold boot
     return { ok: false, status: 503, json: async () => ([]) };
   });
 
@@ -286,7 +285,7 @@ if (scenario === "gps-offline-geocoding-disabled") {
     }
   });
   setGlobal("fetch", async url => {
-    if (String(url).includes("offline_fallback_cities.json")) {
+    if (String(url).includes("cities.json")) {
       fallbackFetches += 1;
       throw new Error("Offline network failure");
     }
@@ -424,7 +423,7 @@ export async function validateAsyncTzSync() {
 
           // Reset counters after initial synchronous applyLocationUpdate to isolate async Nominatim refinement
           const initialTz = state.location.tz;
-          assert(initialTz.startsWith("Etc/GMT"), `${c.name}: expected initial fallback Etc/GMT* tz, got ${initialTz}`);
+          assert(initialTz && initialTz !== c.expectedTz, `${c.name}: expected initial pre-refinement tz to differ from ${c.expectedTz}, got ${initialTz}`);
           invalidateCalls = 0;
           loadHijriCalls = 0;
           dayMatchClearCalls = 0;

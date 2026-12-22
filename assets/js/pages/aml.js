@@ -48,27 +48,41 @@ function renderMissingDeedState(notFound = false) {
   }
 }
 
-async function fetchPerDeedBundle(deedId) {
+const combinedChunkCache = new Map();
+
+async function fetchCombinedChunk(bucket) {
+  if (combinedChunkCache.has(bucket)) return combinedChunkCache.get(bucket);
   let prefetched = null;
-  if (typeof window !== "undefined" && window.__amlDeedPrefetch) {
-    const slot = window.__amlDeedPrefetch;
-    window.__amlDeedPrefetch = null;
-    if (Number(slot.id) === deedId && slot.promise) {
+  if (typeof window !== "undefined" && window.__amlChunkPrefetch) {
+    const slot = window.__amlChunkPrefetch;
+    window.__amlChunkPrefetch = null;
+    if (Number(slot.bucket) === bucket && slot.promise) {
       prefetched = slot.promise;
     } else {
       try { slot.controller?.abort?.(); } catch {}
     }
   }
   try {
-    const bundle = prefetched
+    const chunk = prefetched
       ? await prefetched
       : (typeof fetch === "function"
-        ? await fetch(`./data/deeds/${deedId}.json`).then(r => (r?.ok ? r.json() : null))
+        ? await fetch(`./data/details/chunk_${bucket}.json`).then(r => (r?.ok ? r.json() : null))
         : null);
-    if (bundle && typeof bundle === "object" && Number(bundle.id) === deedId) {
-      return bundle;
+    if (chunk && typeof chunk === "object" && !Array.isArray(chunk)) {
+      combinedChunkCache.set(bucket, chunk);
+      return chunk;
     }
   } catch {}
+  return null;
+}
+
+async function fetchCombinedDeedRecord(deedId) {
+  const bucket = Math.floor(deedId / 25);
+  const chunk = await fetchCombinedChunk(bucket);
+  const record = chunk && chunk[String(deedId)];
+  if (record && typeof record === "object" && Number(record.id) === deedId) {
+    return record;
+  }
   return null;
 }
 
@@ -87,7 +101,7 @@ function syncDeedUrlId(targetId, forceUpdate = false) {
   } catch {}
 }
 
-async function resolveCanonicalDeed(initialItem, fetchNext = fetchPerDeedBundle) {
+async function resolveCanonicalDeed(initialItem, fetchNext = fetchCombinedDeedRecord) {
   let current = initialItem;
   if (!current || typeof current !== "object") return current;
   const visited = new Set();
@@ -114,9 +128,9 @@ async function loadRequestedDeed() {
     return;
   }
   syncDeedUrlId(deedId, false);
-  const bundle = await fetchPerDeedBundle(deedId);
+  const bundle = await fetchCombinedDeedRecord(deedId);
   if (bundle) {
-    const resolvedBundle = await resolveCanonicalDeed(bundle, fetchPerDeedBundle);
+    const resolvedBundle = await resolveCanonicalDeed(bundle, fetchCombinedDeedRecord);
     const resolvedId = Number(resolvedBundle?.id) || deedId;
     if (resolvedId !== deedId) {
       syncDeedUrlId(resolvedId, true);
@@ -143,7 +157,7 @@ async function loadRequestedDeed() {
     return;
   }
   const resolvedItem = await resolveCanonicalDeed(item, async nextId => (
-    (await fetchPerDeedBundle(nextId)) || (await resolveDeedByIdForUrl(nextId))
+    (await fetchCombinedDeedRecord(nextId)) || (await resolveDeedByIdForUrl(nextId))
   ));
   const resolvedId = Number(resolvedItem?.id) || deedId;
   if (resolvedId !== deedId) {

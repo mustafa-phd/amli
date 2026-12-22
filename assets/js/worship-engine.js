@@ -975,7 +975,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       needsSubAnchorResolve,
       useEwWindow,
       isMonthly: Boolean(ew && ew.recurrence === "monthly"),
-      heroEligible: !classified.isTalisman && !classified.isAntiSihr && it.hero_eligible !== false && classified.heroEligible !== false,
+      heroEligible: !classified.isTalisman && !classified.isAntiSihr && it.hero_eligible === true && classified.heroEligible !== false,
       dependsOnShuruq: deps.dependsOnShuruq,
       dependsOnAsr: deps.dependsOnAsr,
       dependsOnIsha: deps.dependsOnIsha,

@@ -815,21 +815,20 @@ async function validateLocationHubPerf() {
           "ensureCitiesLoaded() must load and index cities.json cleanly when manifest hooks are absent (settings.html)"
         );
 
-        // 2b. Memoized pre-indexed offline_fallback_cities.json + unified debounced rAF search + pooled row reuse
+        // 2b. Memoized pre-indexed cities.json + unified debounced rAF search + pooled row reuse
         state.cities = [];
         state.citiesLoaded = false;
         state.citiesPromise = null;
         state.onlineGeocodingEnabled = true;
         state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
         state.coords = { lat: 32.0259, lng: 44.3462 };
-        const fallbackCitiesFixture = readJson("data/offline_fallback_cities.json");
+        const fallbackCitiesFixture = readJson("data/cities.json");
         let fallbackFetchCount = 0;
         let lastRemoteSignal = null;
         let remoteFetchCount = 0;
-        // Fail cities.json while serving SW-cached offline_fallback_cities.json so fallback catalog stays active
         globalThis.fetch = async (url, init) => {
           const u = String(url);
-          if (u.includes("offline_fallback_cities.json")) {
+          if (u.includes("cities.json")) {
             fallbackFetchCount += 1;
             return { ok: true, json: async () => fallbackCitiesFixture };
           }
@@ -861,12 +860,12 @@ async function validateLocationHubPerf() {
         openLocationModal(createMockElement("button"));
         // Drain modal open/focus rAFs
         while (rafCallbacks.size) flushNextRaf();
-        // Wait for failed cities.json + lazy offline_fallback_cities.json load to settle
+        // Wait for cities.json load to settle
         for (let i = 0; i < 8; i++) await Promise.resolve();
         while (rafCallbacks.size) flushNextRaf();
         assert(
           fallbackFetchCount === 1,
-          `Fallback cities JSON must be fetched lazily once when cities.json fails (got ${fallbackFetchCount})`
+          `Cities catalog JSON must be fetched lazily once (got ${fallbackFetchCount})`
         );
 
         const searchInput = dynamicEls.get("locSearchInput");

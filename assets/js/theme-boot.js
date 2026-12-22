@@ -59,11 +59,12 @@ if (typeof Object.hasOwn !== "function") Object.hasOwn = function (o, k) { retur
       const raw = sp.get("id") || sp.get("deed");
       const id = raw && /^\d+$/.test(raw.trim()) ? Number(raw.trim()) : null;
       if (id && id > 0) {
+        const bucket = Math.floor(id / 25);
         const ctrl = typeof AbortController === "function" ? new AbortController() : null;
-        const promise = fetch(`./data/deeds/${id}.json`, ctrl ? { signal: ctrl.signal } : undefined)
+        const promise = fetch(`./data/details/chunk_${bucket}.json`, ctrl ? { signal: ctrl.signal } : undefined)
           .then(res => (res && res.ok ? res.json() : null))
           .catch(() => null);
-        window.__amlDeedPrefetch = { id, promise, controller: ctrl };
+        window.__amlChunkPrefetch = { bucket, promise, controller: ctrl };
       }
     } else if (document.head) {
       const injectFetchPreload = href => {

@@ -1005,7 +1005,7 @@ export function validateOrthography(datasets) {
 
   // 2. Check other runtime JSON datasets
   const citations = datasets?.citations ?? loadShardedCitations();
-  walkJsonStrings("data/citations/chunk_*.json", citations, errors);
+  walkJsonStrings("data/details/chunk_*.json (citations)", citations, errors);
   for (const [idStr, entry] of Object.entries(citations || {})) {
     if (!entry || !Array.isArray(entry.citations)) continue;
     const isSurah = QURANIC_SURAH_IDS.has(Number(idStr));
@@ -1014,7 +1014,7 @@ export function validateOrthography(datasets) {
       if (!c || typeof c !== "object") continue;
       for (const field of ["narrator", "section", "volume_page", "note"]) {
         if (typeof c[field] === "string") {
-          checkArabicOrthographyField(`data/citations/chunk_*.json ID ${idStr}.citations[${i}].${field}`, c[field], errors, {
+          checkArabicOrthographyField(`data/details/chunk_*.json ID ${idStr}.citations[${i}].${field}`, c[field], errors, {
             checkStrictMafatih: true,
             isSurah
           });
@@ -1023,7 +1023,6 @@ export function validateOrthography(datasets) {
     }
   }
   walkJsonStrings("data/sources_catalog.json", sources, errors);
-  walkJsonStrings("data/timing_windows.json", timing, errors);
   walkJsonStrings("data/hijri_months.json", readJson("data/hijri_months.json"), errors);
   // City proper nouns (e.g. Dushanbe = دوشنبه) are checked for Persian Unicode chars/editorial tokens only
   walkJsonStrings("data/cities.json", readJson("data/cities.json"), errors, { skipPersianWords: true });
@@ -1059,7 +1058,7 @@ export function validateOrthography(datasets) {
     name: "orthography",
     ok: errors.length === 0,
     errors,
-    summary: `${full.length} devotional records, 6 runtime JSON groups (including data/citations/chunk_*.json), ${HTML_PAGES.length} HTML pages, and ${jsFiles.length} JS modules clean of Persian/editorial/placeholder/orthography defects`
+    summary: `${full.length} devotional records, 5 runtime JSON groups (including data/details/chunk_*.json citations), ${HTML_PAGES.length} HTML pages, and ${jsFiles.length} JS modules clean of Persian/editorial/placeholder/orthography defects`
   };
 }
 

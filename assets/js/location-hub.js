@@ -4,8 +4,8 @@ import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
 import { serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./sunset-boundary.js";
 import {
-  loadOfflineFallbackCities,
-  getLoadedOfflineFallbackCities,
+  loadCitiesCatalogData,
+  getLoadedCitiesCatalog,
   findNearestCity,
   formatCoordFallbackLabel,
   isValidIanaTimeZone,
@@ -483,15 +483,19 @@ async function loadCitiesCatalog(options = {}) {
       if (Array.isArray(prefetched)) return indexCitiesCatalog(prefetched);
     }
     const forceRefresh = Boolean(options && options.forceRefresh);
-    const res = forceRefresh
-      ? await fetch("./data/cities.json", { cache: "reload" })
-      : await fetch("./data/cities.json");
-    if (res.ok) {
-      const parsed = await res.json();
-      if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
+    if (forceRefresh) {
+      const res = await fetch("./data/cities.json", { cache: "reload" });
+      if (res.ok) {
+        const parsed = await res.json();
+        if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
+      }
+    } else {
+      const loaded = await loadCitiesCatalogData(null, { bypassCache: true });
+      if (Array.isArray(loaded) && loaded.length) return indexCitiesCatalog(loaded);
     }
   } catch {}
-  return ensureIndexedOfflineFallbackCities();
+  const fallback = getLoadedCitiesCatalog();
+  return fallback.length ? indexCitiesCatalog(fallback) : [];
 }
 
 function isLocationDialogOpen() {
@@ -739,7 +743,7 @@ function presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, t
 }
 
 function hasCityCatalogLoaded() {
-  return (Array.isArray(state.cities) && state.cities.length > 0) || getLoadedOfflineFallbackCities().length > 0;
+  return getLoadedCitiesCatalog().length > 0;
 }
 
 function announceCurrentLocationUpdated() {
@@ -794,7 +798,7 @@ function requestGPS(manual = false, options = {}) {
           state.location.lng === lng;
         if (isSameGps() && reversed && reversed.cityAr) {
           if (!hasCityCatalogLoaded()) {
-            await loadOfflineFallbackCities();
+            await loadCitiesCatalogData();
             if (!isSameGps()) return;
           }
           const prevTz = state.location.tz || "";
@@ -814,7 +818,7 @@ function requestGPS(manual = false, options = {}) {
       finishGpsFix();
       return;
     }
-    loadOfflineFallbackCities()
+    loadCitiesCatalogData()
       .catch(() => [])
       .then(() => {
         finishGpsFix();
@@ -878,31 +882,19 @@ function createLocationListItem({ active, dataset, children, onClick }) {
   return li;
 }
 
-let indexedOfflineFallbackCities = null;
-let indexedOfflineFallbackSource = null;
-
-function getIndexedOfflineFallbackCities(rawCities = null) {
-  const source = Array.isArray(rawCities) && rawCities.length ? rawCities : getLoadedOfflineFallbackCities();
-  if (!source.length) return [];
-  if (!indexedOfflineFallbackCities || indexedOfflineFallbackSource !== source) {
-    indexedOfflineFallbackSource = source;
-    indexedOfflineFallbackCities = indexCitiesCatalog(source);
-  }
-  return indexedOfflineFallbackCities;
-}
-
-async function ensureIndexedOfflineFallbackCities() {
-  if (indexedOfflineFallbackCities && indexedOfflineFallbackCities.length) {
-    return indexedOfflineFallbackCities;
-  }
-  const raw = await loadOfflineFallbackCities();
-  return getIndexedOfflineFallbackCities(raw);
-}
+let indexedCitiesSourceRef = null;
+let indexedCitiesMemo = null;
 
 function getOfflineCitiesCatalog() {
-  return Array.isArray(state.cities) && state.cities.length
-    ? state.cities
-    : getIndexedOfflineFallbackCities();
+  if (Array.isArray(state.cities) && state.cities.length) return state.cities;
+  const loaded = getLoadedCitiesCatalog();
+  if (!loaded.length) return [];
+  if (loaded === indexedCitiesSourceRef && Array.isArray(indexedCitiesMemo)) {
+    return indexedCitiesMemo;
+  }
+  indexedCitiesSourceRef = loaded;
+  indexedCitiesMemo = indexCitiesCatalog(loaded);
+  return indexedCitiesMemo;
 }
 
 function getActiveLocationSelectionKey() {
@@ -1138,8 +1130,8 @@ const locationSearchController = (() => {
 
     const catalog = getOfflineCitiesCatalog();
     if (!catalog.length) {
-      ensureIndexedOfflineFallbackCities().then(fallback => {
-        if (fallback.length && isLocationDialogOpen()) {
+      ensureCitiesLoaded().then(loaded => {
+        if (Array.isArray(loaded) && loaded.length && isLocationDialogOpen()) {
           renderImmediate();
         }
       });
@@ -1523,10 +1515,10 @@ function openLocationModal(triggerEl, options = {}) {
         return;
       }
       const customLabel = labelInput ? labelInput.value.trim() : "";
-      const commitManualCoords = (loadedFallback = null) => {
+      const commitManualCoords = (loadedCities = null) => {
         const catalog = Array.isArray(state.cities) && state.cities.length
           ? state.cities
-          : (Array.isArray(loadedFallback) && loadedFallback.length ? loadedFallback : getLoadedOfflineFallbackCities());
+          : (Array.isArray(loadedCities) && loadedCities.length ? loadedCities : getLoadedCitiesCatalog());
         let cityAr = customLabel;
         let countryAr = "";
         if (!cityAr) {
@@ -1557,8 +1549,8 @@ function openLocationModal(triggerEl, options = {}) {
         manualSaveBtn.setAttribute("aria-busy", "true");
       }
       try {
-        const fallbackCities = await loadOfflineFallbackCities();
-        commitManualCoords(fallbackCities);
+        const loadedCities = await loadCitiesCatalogData();
+        commitManualCoords(loadedCities);
       } finally {
         manualSubmitting = false;
         if (manualSaveBtn) {
