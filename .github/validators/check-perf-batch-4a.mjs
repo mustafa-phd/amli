@@ -582,9 +582,10 @@ export async function validatePerfBatch4a() {
     indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap">') &&
     !indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden') &&
     indexHtml.includes('class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"') &&
+    indexHtml.includes('<h2 class="anytime-shelf-heading">') &&
     indexHtml.includes('id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled') &&
-    indexHtml.includes('<div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>') &&
-    indexHtml.includes('<div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>') &&
+    indexHtml.includes('<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>') &&
+    indexHtml.includes('<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>') &&
     indexHtml.includes('id="anytimeShelfCount">…</span>') &&
     indexHtml.includes('<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'),
     "index.html #dailyUntimedWrap must pre-render the visible collapsed .anytime-shelf static shell with data-static-shell='1'"

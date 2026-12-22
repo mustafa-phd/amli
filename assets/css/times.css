@@ -111,12 +111,13 @@
 @media (prefers-reduced-motion:reduce){
   .header-timetable-btn{animation:none!important;transition:none!important}
 }
+.anytime-shelf-heading{margin:0;font:inherit}
 .anytime-shelf-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 14px;color:var(--c-on-surface);text-align:start;--sl:var(--c-primary)}
 .anytime-shelf-toggle-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
 .anytime-shelf-toggle-main .ms{color:var(--c-primary)}
 .anytime-shelf-text{min-width:0}
-.anytime-shelf-title{font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
-.anytime-shelf-sub{font:400 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant)}
+.anytime-shelf-title{display:block;font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
+.anytime-shelf-sub{display:block;font:400 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant)}
 .anytime-shelf-right{display:inline-flex;align-items:center;gap:6px;flex:none}
 .anytime-shelf-badge{display:inline-flex;align-items:center;justify-content:center;min-height:22px;padding:0 8px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.6563rem/1.429 var(--f);white-space:nowrap}
 .anytime-shelf-chev{color:var(--c-primary);transition:transform .2s var(--m-emph)}

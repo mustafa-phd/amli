@@ -504,6 +504,48 @@ export function validateWcagA11yV245() {
     "index.html must keep #dailyUntimedWrap pre-rendered without hidden and with data-static-shell='1' (check-perf-batch-4a.mjs contract)"
   );
 
+  // 10. Daily shelf h2/span structure (SC 1.3.1 / G141) & mismatched merged Nawafil status pills + aria-current="time" (SC 1.3.1 / SC 1.4.1)
+  assert(
+    indexHtml.includes('<h2 class="anytime-shelf-heading"><button type="button" class="anytime-shelf-toggle sl focus-inset" id="anytimeShelfToggle"') &&
+    !indexHtml.includes('<div class="anytime-shelf-title">') &&
+    !indexHtml.includes('<div class="anytime-shelf-sub">') &&
+    timesJs.includes('heading.className = "anytime-shelf-heading"') &&
+    !timesJs.includes('<div class="anytime-shelf-title">') &&
+    !timesJs.includes('<div class="anytime-shelf-sub">'),
+    "index.html and times.js must wrap #anytimeShelfToggle in h2.anytime-shelf-heading and use span elements instead of div inside the button"
+  );
+  const buildFootMatch = timesJs.match(/function buildCardFootHtml\([\s\S]*?\n\}/);
+  const buildFootSrc = buildFootMatch ? buildFootMatch[0] : "";
+  assert(
+    Boolean(buildFootSrc) &&
+    buildFootSrc.includes('stMode === "ended"') &&
+    buildFootSrc.includes('<span class="state-pill">منتهٍ</span>') &&
+    buildFootSrc.includes('stMode === "active" && sectionMode !== "active"') &&
+    buildFootSrc.includes('<span class="state-pill state-pill--active">نشط الآن</span>') &&
+    buildFootSrc.includes('stMode === "upcoming" && sectionMode !== "upcoming"') &&
+    buildFootSrc.includes('<span class="state-pill state-pill--upcoming">قادم</span>'),
+    "assets/js/pages/times.js buildCardFootHtml must emit active and upcoming .state-pill markup on mode mismatches in addition to ended"
+  );
+  assert(
+    timesJs.includes('refs.card.setAttribute("aria-current", "time")') &&
+    timesJs.includes('refs.card.removeAttribute("aria-current")') &&
+    timesJs.includes('wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode }'),
+    "assets/js/pages/times.js syncWorshipCardWrap must toggle aria-current='time' and store mode & sectionMode in wrap._meta"
+  );
+  assert(
+    timesInteractionsJs.includes('meta?.mode') &&
+    timesInteractionsJs.includes('meta?.sectionMode') &&
+    timesInteractionsJs.includes('buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)'),
+    "assets/js/pages/times-interactions.js refreshCardProgress must forward mode and sectionMode from wrap._meta to buildCardFootHtml"
+  );
+  assert(
+    baseCss.includes('.state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}') &&
+    baseCss.includes('.state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}') &&
+    /html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/.test(baseCss) &&
+    fcBlock.includes('.state-pill{border:1px solid var(--fc-track-border)}'),
+    "assets/css/base.css must style .state-pill--active/.state-pill--upcoming and border .state-pill in high-contrast and forced-colors:active"
+  );
+
   return {
     name: "wcag-a11y-v245",
     ok: errors.length === 0,
