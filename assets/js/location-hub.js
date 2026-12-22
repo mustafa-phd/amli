@@ -16,7 +16,6 @@ import {
 } from "./location-ip.js";
 import {
   $,
-  $$,
   coreHooks,
   lazyHooks,
   sharedRefs,
@@ -32,7 +31,8 @@ import {
   setFieldError,
   clearFieldError,
   hideAndMoveFocus,
-  isolateLtr
+  isolateLtr,
+  isViewportMinWidth
 } from "./state.js";
 const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS } = coreHooks;
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
@@ -638,37 +638,46 @@ function createCheckIcon() {
   return iconWrap.firstChild || iconWrap;
 }
 
+function createEl(tag, className = "", text = null, attrs = null) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  if (text !== null) el.textContent = text;
+  if (attrs) {
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+  }
+  return el;
+}
+
 function createLocationMainSpan(cityText, countryText) {
-  const mainEl = document.createElement("span");
-  mainEl.className = "loc-item-main";
-  const cityEl = document.createElement("span");
-  cityEl.className = "loc-item-city";
-  cityEl.textContent = cityText;
-  const countryEl = document.createElement("span");
-  countryEl.className = "loc-item-country";
-  countryEl.textContent = countryText;
-  mainEl.appendChild(cityEl);
-  mainEl.appendChild(countryEl);
+  const mainEl = createEl("span", "loc-item-main");
+  mainEl.appendChild(createEl("span", "loc-item-city", cityText));
+  mainEl.appendChild(createEl("span", "loc-item-country", countryText));
   return mainEl;
+}
+
+function buildCityRowItem({ active, cityText, countryText, endEl, dataset, onClick }) {
+  return createLocationListItem({
+    active,
+    dataset,
+    children: [createLocationMainSpan(cityText, countryText), endEl],
+    onClick
+  });
 }
 
 function appendCatalogCityItems(listWrap, cities) {
   const frag = document.createDocumentFragment();
   cities.forEach(city => {
     const active = isCitySelected(city);
-    const mainEl = createLocationMainSpan(city.cityAr, city.countryAr || "");
-    const endEl = document.createElement("span");
-    endEl.className = "loc-item-end";
-    if (active) {
-      endEl.appendChild(createCheckIcon());
-    }
-    const li = createLocationListItem({
+    const endEl = createEl("span", "loc-item-end");
+    if (active) endEl.appendChild(createCheckIcon());
+    frag.appendChild(buildCityRowItem({
       active,
+      cityText: city.cityAr,
+      countryText: city.countryAr || "",
+      endEl,
       dataset: { cityId: city.id },
-      children: [mainEl, endEl],
       onClick: () => selectCatalogCity(city)
-    });
-    frag.appendChild(li);
+    }));
   });
   listWrap.appendChild(frag);
 }
@@ -964,31 +973,20 @@ function renderRemoteSearchResults(results) {
   results.forEach(place => {
     const active = isCitySelected(place);
     const placeTz = resolvePlaceTimeZone(place);
-    const mainEl = createLocationMainSpan(place.cityAr, place.contextAr || place.countryAr || "");
-    const metaEl = document.createElement("span");
-    metaEl.className = "loc-remote-meta";
-    const coordsRowEl = document.createElement("span");
-    coordsRowEl.className = "loc-remote-coords-row";
-    const coordsEl = document.createElement("span");
-    coordsEl.className = "loc-coords-ltr";
-    coordsEl.setAttribute("dir", "ltr");
-    coordsEl.textContent = `${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}`;
-    coordsRowEl.appendChild(coordsEl);
-    if (active) {
-      coordsRowEl.appendChild(createCheckIcon());
-    }
-    const tzEl = document.createElement("span");
-    tzEl.className = "loc-tz-badge";
-    tzEl.textContent = placeTz;
+    const metaEl = createEl("span", "loc-remote-meta");
+    const coordsRowEl = createEl("span", "loc-remote-coords-row");
+    coordsRowEl.appendChild(createEl("span", "loc-coords-ltr", `${place.lat.toFixed(2)}, ${place.lng.toFixed(2)}`, { dir: "ltr" }));
+    if (active) coordsRowEl.appendChild(createCheckIcon());
     metaEl.appendChild(coordsRowEl);
-    metaEl.appendChild(tzEl);
-    const li = createLocationListItem({
+    metaEl.appendChild(createEl("span", "loc-tz-badge", placeTz));
+    frag.appendChild(buildCityRowItem({
       active,
+      cityText: place.cityAr,
+      countryText: place.contextAr || place.countryAr || "",
+      endEl: metaEl,
       dataset: { placeId: place.placeId, tz: placeTz },
-      children: [mainEl, metaEl],
       onClick: () => selectNominatimPlace({ ...place, tz: placeTz })
-    });
-    frag.appendChild(li);
+    }));
   });
   remoteList.appendChild(frag);
   if (resultsSection) resultsSection.hidden = false;
@@ -1077,14 +1075,9 @@ let locManualUserToggled = false;
 let locManualExpectedOpen = false;
 
 function isLocManualDefaultOpen() {
-  if (typeof coreHooks.isDesktopViewport === "function") {
-    return coreHooks.isDesktopViewport();
-  }
-  if (typeof window === "undefined") return false;
-  if (typeof window.matchMedia === "function") {
-    return window.matchMedia("(min-width: 1024px)").matches;
-  }
-  return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+  return typeof coreHooks.isDesktopViewport === "function"
+    ? coreHooks.isDesktopViewport()
+    : isViewportMinWidth(1024);
 }
 
 function bindLocManualLayoutSync() {
@@ -1330,31 +1323,38 @@ function buildSelectOptionsHtml(list, selectedId) {
   ).join("");
 }
 
+const CALC_ANGLE_FIELDS = Object.freeze([
+  { key: "fajr", id: "calcFajrAngle", labelAr: "زاوية الفجر" },
+  { key: "maghrib", id: "calcMaghribAngle", labelAr: "زاوية المغرب" },
+  { key: "isha", id: "calcIshaAngle", labelAr: "زاوية العشاء" }
+]);
+
 function openCalcSettingsModal(triggerEl) {
   resetSharedModalState("calcDialogOpen");
 
   const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
   const locText = getLocationPillText(state.location);
-
   const methodOptionsHtml = buildSelectOptionsHtml(CALC_METHODS, current.method);
   const highLatOptionsHtml = buildSelectOptionsHtml(HIGH_LATITUDE_RULES, current.highLatitudeRule);
   const madhabOptionsHtml = buildSelectOptionsHtml(ASR_MADHABS, current.madhab);
+
+  const angleFieldsHtml = CALC_ANGLE_FIELDS.map(f => `
+            <div class="calc-field">
+              <label for="${f.id}">${f.labelAr}</label>
+              <input type="number" class="calc-input" id="${f.id}" min="${CALC_ANGLE_MIN}" max="${CALC_ANGLE_MAX}" step="0.1" inputmode="decimal" value="${current.customAngles[f.key]}">
+            </div>`).join("");
 
   const offsetsHtml = PRAYER_ADJUSTMENT_FIELDS.map(f => {
     const val = current.adjustments[f.key] || 0;
     return `
       <div class="calc-offset-card">
-        <div class="calc-offset-head">
-          <label for="calcOffset_${f.key}">${f.labelAr}</label>
-          <span class="calc-offset-unit">دقيقة</span>
-        </div>
+        <div class="calc-offset-head"><label for="calcOffset_${f.key}">${f.labelAr}</label><span class="calc-offset-unit">دقيقة</span></div>
         <div class="calc-stepper">
           <button type="button" class="calc-step-btn sl" data-step-key="${f.key}" data-step-delta="-1" aria-label="إنقاص ${f.labelAr} دقيقة واحدة">−</button>
           <input type="number" class="calc-input" id="calcOffset_${f.key}" step="1" inputmode="numeric" value="${val}" aria-label="تعديل وقت ${f.labelAr} بالدقائق">
           <button type="button" class="calc-step-btn sl" data-step-key="${f.key}" data-step-delta="1" aria-label="زيادة ${f.labelAr} دقيقة واحدة">+</button>
         </div>
-      </div>
-    `;
+      </div>`;
   }).join("");
 
   $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
@@ -1377,49 +1377,27 @@ function openCalcSettingsModal(triggerEl) {
       <div class="calc-preview-card" id="calcLivePreview" aria-live="polite">
         <div class="calc-preview-head">
           <span>معاينة أوقات اليوم</span>
-          <button type="button" class="calc-preview-loc-btn sl" id="calcSwitchToLocBtn">
-            ${ic("location_on", "s14")}
-            <span class="calc-preview-loc">${escapeHtml(locText)}</span>
-            <span class="sr-only"> — تغيير الموقع الجغرافي</span>
-          </button>
+          <button type="button" class="calc-preview-loc-btn sl" id="calcSwitchToLocBtn">${ic("location_on", "s14")}<span class="calc-preview-loc">${escapeHtml(locText)}</span><span class="sr-only"> — تغيير الموقع الجغرافي</span></button>
         </div>
         <div class="calc-preview-grid" id="calcPreviewGrid"></div>
         <p class="calc-preview-status" id="calcPreviewStatus" hidden></p>
       </div>
 
       <div class="calc-section">
-        <div class="calc-sec-head">
-          <span class="calc-sec-title">طريقة الحساب</span>
-        </div>
+        <div class="calc-sec-head"><span class="calc-sec-title">طريقة الحساب</span></div>
         <div class="calc-field">
           <label for="calcMethodSelect">الهيئة أو المذهب الحسابي</label>
           <select class="calc-select" id="calcMethodSelect" aria-describedby="calcMethodAnglesHint">${methodOptionsHtml}</select>
           <span class="calc-sec-sub" id="calcMethodAnglesHint" aria-live="polite">${escapeHtml(getCalcMethodAnglesHint(current.method))}</span>
         </div>
-
         <div id="calcCustomAnglesSection"${current.method === "Other" ? "" : " hidden"}>
           <div class="calc-sec-sub calc-custom-angles-hint">أدخل زوايا الشفق بالدرجات (من 0 إلى 30 درجة؛ 0 للمغرب يعني الغروب الفلكي).</div>
-          <div class="calc-angles-grid">
-            <div class="calc-field">
-              <label for="calcFajrAngle">زاوية الفجر</label>
-              <input type="number" class="calc-input" id="calcFajrAngle" min="${CALC_ANGLE_MIN}" max="${CALC_ANGLE_MAX}" step="0.1" inputmode="decimal" value="${current.customAngles.fajr}">
-            </div>
-            <div class="calc-field">
-              <label for="calcMaghribAngle">زاوية المغرب</label>
-              <input type="number" class="calc-input" id="calcMaghribAngle" min="${CALC_ANGLE_MIN}" max="${CALC_ANGLE_MAX}" step="0.1" inputmode="decimal" value="${current.customAngles.maghrib}">
-            </div>
-            <div class="calc-field">
-              <label for="calcIshaAngle">زاوية العشاء</label>
-              <input type="number" class="calc-input" id="calcIshaAngle" min="${CALC_ANGLE_MIN}" max="${CALC_ANGLE_MAX}" step="0.1" inputmode="decimal" value="${current.customAngles.isha}">
-            </div>
-          </div>
+          <div class="calc-angles-grid">${angleFieldsHtml}</div>
         </div>
       </div>
 
       <div class="calc-section">
-        <div class="calc-sec-head">
-          <span class="calc-sec-title">خيارات فلكية وفقهية</span>
-        </div>
+        <div class="calc-sec-head"><span class="calc-sec-title">خيارات فلكية وفقهية</span></div>
         <div class="calc-field">
           <label for="calcHighLatSelect">قاعدة خطوط العرض العليا</label>
           <select class="calc-select" id="calcHighLatSelect">${highLatOptionsHtml}</select>
@@ -1433,9 +1411,7 @@ function openCalcSettingsModal(triggerEl) {
       </div>
 
       <div class="calc-section">
-        <div class="calc-sec-head">
-          <span class="calc-sec-title">التعديل اليدوي بالدقائق</span>
-        </div>
+        <div class="calc-sec-head"><span class="calc-sec-title">التعديل اليدوي بالدقائق</span></div>
         <div class="calc-offsets-grid">${offsetsHtml}</div>
       </div>
 
@@ -1453,9 +1429,6 @@ function openCalcSettingsModal(triggerEl) {
   const methodEl = $("#calcMethodSelect");
   const methodHintEl = $("#calcMethodAnglesHint");
   const customSection = $("#calcCustomAnglesSection");
-  const fajrAngleEl = $("#calcFajrAngle");
-  const maghribAngleEl = $("#calcMaghribAngle");
-  const ishaAngleEl = $("#calcIshaAngle");
   const highLatEl = $("#calcHighLatSelect");
   const madhabEl = $("#calcMadhabSelect");
   const previewGrid = $("#calcPreviewGrid");
@@ -1472,55 +1445,41 @@ function openCalcSettingsModal(triggerEl) {
   let pendingNavTarget = null;
   let dirtyReturnFocusEl = null;
 
-  const offsetInputs = PRAYER_ADJUSTMENT_FIELDS.map(f => ({
-    key: f.key,
-    labelAr: f.labelAr,
-    el: $(`#calcOffset_${f.key}`)
-  }));
+  const angleInputs = CALC_ANGLE_FIELDS.map(f => ({ ...f, el: $(`#${f.id}`) }));
+  const offsetInputs = PRAYER_ADJUSTMENT_FIELDS.map(f => ({ key: f.key, labelAr: f.labelAr, el: $(`#calcOffset_${f.key}`) }));
   const offsetInputByKey = new Map(offsetInputs.map(item => [item.key, item.el]));
-  const allValidatedInputs = [fajrAngleEl, maghribAngleEl, ishaAngleEl, ...offsetInputs.map(({ el }) => el)];
+  const allValidatedInputs = [...angleInputs.map(item => item.el), ...offsetInputs.map(item => item.el)];
 
   function readDraftFromForm(strict = false) {
     const method = methodEl ? methodEl.value : DEFAULT_CALC_SETTINGS.method;
     const highLatitudeRule = highLatEl ? highLatEl.value : DEFAULT_CALC_SETTINGS.highLatitudeRule;
     const madhab = madhabEl ? madhabEl.value : DEFAULT_CALC_SETTINGS.madhab;
 
-    if (strict && method === "Other") {
-      const checks = [
-        { el: fajrAngleEl, name: "زاوية الفجر" },
-        { el: maghribAngleEl, name: "زاوية المغرب" },
-        { el: ishaAngleEl, name: "زاوية العشاء" }
-      ];
-      for (const item of checks) {
-        const val = parseCalcNumber(item.el ? item.el.value : "");
+    const customAngles = {};
+    for (const item of angleInputs) {
+      const rawVal = item.el ? item.el.value : "";
+      if (strict && method === "Other") {
+        const val = parseCalcNumber(rawVal);
         if (!Number.isFinite(val) || val < CALC_ANGLE_MIN || val > CALC_ANGLE_MAX) {
           return {
             ok: false,
             badEl: item.el,
-            error: `يرجى إدخال قيمة صحيحة لـ${item.name} بين ${CALC_ANGLE_MIN} و${CALC_ANGLE_MAX} درجة.`
+            error: `يرجى إدخال قيمة صحيحة لـ${item.labelAr} بين ${CALC_ANGLE_MIN} و${CALC_ANGLE_MAX} درجة.`
           };
         }
       }
+      customAngles[item.key] = clampAngle(rawVal, DEFAULT_CALC_SETTINGS.customAngles[item.key]);
     }
-
-    const customAngles = {
-      fajr: clampAngle(fajrAngleEl ? fajrAngleEl.value : "", DEFAULT_CALC_SETTINGS.customAngles.fajr),
-      maghrib: clampAngle(maghribAngleEl ? maghribAngleEl.value : "", DEFAULT_CALC_SETTINGS.customAngles.maghrib),
-      isha: clampAngle(ishaAngleEl ? ishaAngleEl.value : "", DEFAULT_CALC_SETTINGS.customAngles.isha)
-    };
 
     const adjustments = {};
     for (const item of offsetInputs) {
       const rawVal = item.el ? item.el.value : "0";
-      if (strict && rawVal.trim() !== "") {
-        const parsed = parseCalcNumber(rawVal);
-        if (!Number.isFinite(parsed)) {
-          return {
-            ok: false,
-            badEl: item.el,
-            error: `يرجى إدخال قيمة رقمية صحيحة لتعديل ${item.labelAr}.`
-          };
-        }
+      if (strict && rawVal.trim() !== "" && !Number.isFinite(parseCalcNumber(rawVal))) {
+        return {
+          ok: false,
+          badEl: item.el,
+          error: `يرجى إدخال قيمة رقمية صحيحة لتعديل ${item.labelAr}.`
+        };
       }
       adjustments[item.key] = clampOffset(rawVal);
     }
@@ -1563,16 +1522,14 @@ function openCalcSettingsModal(triggerEl) {
 
   function showDirtyBanner(target, triggerEl = null) {
     pendingNavTarget = target;
-    if (!dirtyReturnFocusEl && triggerEl && triggerEl.isConnected) {
-      dirtyReturnFocusEl = triggerEl;
-    }
+    if (!dirtyReturnFocusEl && triggerEl && triggerEl.isConnected) dirtyReturnFocusEl = triggerEl;
     if (dirtyGuardEl) {
       dirtyGuardEl.hidden = false;
       const bodyEl = $("#dlgBody");
       if (bodyEl) bodyEl.scrollTop = 0;
       dirtyGuardEl.scrollIntoView({ block: "nearest" });
     }
-    if (dirtySaveBtn) dirtySaveBtn.focus();
+    dirtySaveBtn?.focus();
     announceStatus("لديك تعديلات غير محفوظة في إعدادات الحساب. يمكنك الحفظ والمتابعة أو تجاهل التعديلات أو متابعة التعديل.");
   }
 
@@ -1608,15 +1565,9 @@ function openCalcSettingsModal(triggerEl) {
   if (previewGrid) {
     const previewFrag = document.createDocumentFragment();
     PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-      const itemEl = document.createElement("div");
-      itemEl.className = "calc-preview-item";
-      const nameEl = document.createElement("span");
-      nameEl.className = "calc-preview-name";
-      nameEl.textContent = f.labelAr;
-      const timeEl = document.createElement("span");
-      timeEl.className = "calc-preview-time";
-      timeEl.id = `calcPreview_${f.key}`;
-      itemEl.appendChild(nameEl);
+      const itemEl = createEl("div", "calc-preview-item");
+      const timeEl = createEl("span", "calc-preview-time", null, { id: `calcPreview_${f.key}` });
+      itemEl.appendChild(createEl("span", "calc-preview-name", f.labelAr));
       itemEl.appendChild(timeEl);
       previewFrag.appendChild(itemEl);
       previewTimeEls.set(f.key, timeEl);
@@ -1625,12 +1576,8 @@ function openCalcSettingsModal(triggerEl) {
   }
 
   function renderPreview(force = false) {
-    if (customSection && methodEl) {
-      customSection.hidden = methodEl.value !== "Other";
-    }
-    if (methodHintEl && methodEl) {
-      methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
-    }
+    if (customSection && methodEl) customSection.hidden = methodEl.value !== "Other";
+    if (methodHintEl && methodEl) methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
     const draft = readDraftFromForm(false).settings;
     const hasCoords = Boolean(state.coords && isValidCoords(state.coords.lat, state.coords.lng));
     const tzKey = state.location?.tz || state.cityTimeZone || "";
@@ -1641,64 +1588,38 @@ function openCalcSettingsModal(triggerEl) {
       const baseTimes = getBaseTimes(new Date(), draft);
       const pt = baseTimes && baseTimes.pt ? baseTimes.pt : null;
       if (previewGrid) {
-        if (pt) {
-          PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-            const timeEl = previewTimeEls.get(f.key);
-            if (!timeEl) return;
-            timeEl.removeAttribute("data-sk");
-            timeEl.removeAttribute("aria-hidden");
-            timeEl.classList.remove("is-placeholder");
-            timeEl.textContent = fmtTime(pt[f.key]);
-          });
-          if (previewStatusEl) {
-            previewStatusEl.textContent = "";
-            previewStatusEl.hidden = true;
-          }
-        } else if (state.locationStatus === "resolving") {
-          PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-            const timeEl = previewTimeEls.get(f.key);
-            if (!timeEl) return;
+        const isResolving = !pt && state.locationStatus === "resolving";
+        const isPlaceholder = !pt && !isResolving;
+        PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+          const timeEl = previewTimeEls.get(f.key);
+          if (!timeEl) return;
+          if (isResolving) {
             timeEl.setAttribute("data-sk", "");
             timeEl.setAttribute("aria-hidden", "true");
-            timeEl.classList.remove("is-placeholder");
-            timeEl.textContent = "\u00A0";
-          });
-          if (previewStatusEl) {
-            previewStatusEl.textContent = "جارٍ تحديد الموقع لمعاينة الأوقات...";
-            previewStatusEl.hidden = false;
-          }
-        } else {
-          PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-            const timeEl = previewTimeEls.get(f.key);
-            if (!timeEl) return;
+          } else {
             timeEl.removeAttribute("data-sk");
             timeEl.removeAttribute("aria-hidden");
-            timeEl.classList.add("is-placeholder");
-            timeEl.textContent = "--:--";
-          });
-          if (previewStatusEl) {
-            previewStatusEl.textContent = "اختر مدينتك لمعاينة أوقات الصلاة اليوم.";
-            previewStatusEl.hidden = false;
           }
+          timeEl.classList.toggle("is-placeholder", isPlaceholder);
+          timeEl.textContent = pt ? fmtTime(pt[f.key]) : (isResolving ? "\u00A0" : "--:--");
+        });
+        if (previewStatusEl) {
+          const statusMsg = pt ? "" : (isResolving ? "جارٍ تحديد الموقع لمعاينة الأوقات..." : "اختر مدينتك لمعاينة أوقات الصلاة اليوم.");
+          previewStatusEl.textContent = statusMsg;
+          previewStatusEl.hidden = !statusMsg;
         }
       }
     }
-    if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) {
-      dismissDirtyBanner(false);
-    }
+    if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) dismissDirtyBanner(false);
   }
 
   function populateForm(settings) {
     const s = normalizeCalcSettings(settings);
     if (methodEl) methodEl.value = s.method;
-    if (fajrAngleEl) fajrAngleEl.value = String(s.customAngles.fajr);
-    if (maghribAngleEl) maghribAngleEl.value = String(s.customAngles.maghrib);
-    if (ishaAngleEl) ishaAngleEl.value = String(s.customAngles.isha);
+    angleInputs.forEach(({ key, el }) => { if (el) el.value = String(s.customAngles[key]); });
     if (highLatEl) highLatEl.value = s.highLatitudeRule;
     if (madhabEl) madhabEl.value = s.madhab;
-    offsetInputs.forEach(({ key, el }) => {
-      if (el) el.value = String(s.adjustments[key] || 0);
-    });
+    offsetInputs.forEach(({ key, el }) => { if (el) el.value = String(s.adjustments[key] || 0); });
     clearValidationUI();
     dismissDirtyBanner(false);
     lastPreviewKey = null;
@@ -1707,9 +1628,7 @@ function openCalcSettingsModal(triggerEl) {
 
   function syncLocation(loc, pillText) {
     const locLabelEl = $("#calcSwitchToLocBtn .calc-preview-loc") || switchToLocBtn?.querySelector?.(".calc-preview-loc");
-    if (locLabelEl) {
-      locLabelEl.textContent = pillText || getLocationPillText(loc || state.location);
-    }
+    if (locLabelEl) locLabelEl.textContent = pillText || getLocationPillText(loc || state.location);
     renderPreview(true);
   }
 
@@ -1718,7 +1637,7 @@ function openCalcSettingsModal(triggerEl) {
     isBannerVisible: () => Boolean(dirtyGuardEl && !dirtyGuardEl.hidden),
     showBanner: showDirtyBanner,
     dismissBanner: dismissDirtyBanner,
-    focusBanner: () => { if (dirtySaveBtn) dirtySaveBtn.focus(); },
+    focusBanner: () => dirtySaveBtn?.focus(),
     syncForm: populateForm,
     syncLocation
   };
@@ -1726,9 +1645,7 @@ function openCalcSettingsModal(triggerEl) {
   if (dirtySaveBtn) {
     dirtySaveBtn.onclick = () => {
       const target = pendingNavTarget || "close";
-      if (validateAndSaveDraft()) {
-        completePendingNavigation(target, { preserveToast: true });
-      }
+      if (validateAndSaveDraft()) completePendingNavigation(target, { preserveToast: true });
     };
   }
   if (dirtyDiscardBtn) {
@@ -1739,11 +1656,7 @@ function openCalcSettingsModal(triggerEl) {
       completePendingNavigation(target);
     };
   }
-  if (dirtyKeepBtn) {
-    dirtyKeepBtn.onclick = () => {
-      dismissDirtyBanner(true);
-    };
-  }
+  if (dirtyKeepBtn) dirtyKeepBtn.onclick = () => dismissDirtyBanner(true);
 
   if (formEl) {
     const onCalcFieldChange = () => {
@@ -1752,22 +1665,17 @@ function openCalcSettingsModal(triggerEl) {
     };
     formEl.addEventListener("input", onCalcFieldChange);
     formEl.addEventListener("change", onCalcFieldChange);
-    $$(".calc-step-btn", formEl).forEach(btn => {
-      btn.onclick = () => {
-        const key = btn.dataset.stepKey;
-        const delta = Number(btn.dataset.stepDelta) || 0;
-        const input = offsetInputByKey.get(key);
-        if (!input) return;
-        const nextVal = clampOffset(clampOffset(input.value) + delta);
-        input.value = String(nextVal);
-        onCalcFieldChange();
-      };
+    formEl.addEventListener("click", e => {
+      const btn = e.target?.closest?.(".calc-step-btn");
+      if (!btn || !formEl.contains(btn)) return;
+      const input = offsetInputByKey.get(btn.dataset.stepKey);
+      if (!input) return;
+      input.value = String(clampOffset(clampOffset(input.value) + (Number(btn.dataset.stepDelta) || 0)));
+      onCalcFieldChange();
     });
     formEl.onsubmit = e => {
       e.preventDefault();
-      if (validateAndSaveDraft()) {
-        closeModal({ force: true });
-      }
+      if (validateAndSaveDraft()) closeModal({ force: true });
     };
   }
 
@@ -1783,14 +1691,8 @@ function openCalcSettingsModal(triggerEl) {
       populateForm(defaults);
     };
   }
-
-  if (cancelBtn) {
-    cancelBtn.onclick = () => closeModal({ triggerEl: cancelBtn });
-  }
-
-  if (switchToLocBtn) {
-    switchToLocBtn.onclick = () => requestHubLocationSwitch(switchToLocBtn);
-  }
+  if (cancelBtn) cancelBtn.onclick = () => closeModal({ triggerEl: cancelBtn });
+  if (switchToLocBtn) switchToLocBtn.onclick = () => requestHubLocationSwitch(switchToLocBtn);
 
   renderPreview();
   showModal(triggerEl);

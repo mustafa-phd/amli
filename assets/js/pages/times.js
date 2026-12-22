@@ -16,7 +16,8 @@ import {
   ic,
   setSvgIcon,
   formatArCount,
-  notifyBackupDataChanged
+  notifyBackupDataChanged,
+  isViewportMinWidth
 } from "../state.js";
 import * as CoreAppMod from "../core-app.js";
 import {
@@ -1080,14 +1081,9 @@ function consumeDailyDeedsFocusTriggers() {
 }
 
 function isTwoColumnLayout() {
-  if (typeof SharedShell?.isDesktopViewport === "function") {
-    return SharedShell.isDesktopViewport();
-  }
-  if (typeof window === "undefined") return false;
-  if (typeof window.matchMedia === "function") {
-    return window.matchMedia("(min-width: 1024px)").matches;
-  }
-  return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+  return typeof SharedShell?.isDesktopViewport === "function"
+    ? SharedShell.isDesktopViewport()
+    : isViewportMinWidth(1024);
 }
 
 function applyAnytimeShelfOpenState(shelf, isOpen) {

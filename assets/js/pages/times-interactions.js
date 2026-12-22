@@ -47,32 +47,7 @@ const SHELF_FILTER_KEY = "__anytime_shelf__";
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
 
 export function buildEmptyStateNode(options = {}) {
-  if (typeof SharedShell.buildEmptyStateNode === "function") {
-    return SharedShell.buildEmptyStateNode(options);
-  }
-  const {
-    tag = "div",
-    className = "",
-    message = "",
-    messageTag = "span",
-    actionLabel = "",
-    actionClassName = "btn tonal sl btn-sm w-drawer-reset-btn",
-    onAction = null
-  } = options || {};
-  const wrap = document.createElement(tag);
-  if (className) wrap.className = className;
-  const msgEl = document.createElement(messageTag);
-  msgEl.textContent = message;
-  wrap.appendChild(msgEl);
-  if (actionLabel && typeof onAction === "function") {
-    const actionBtn = document.createElement("button");
-    actionBtn.type = "button";
-    if (actionClassName) actionBtn.className = actionClassName;
-    actionBtn.textContent = actionLabel;
-    actionBtn.onclick = onAction;
-    wrap.appendChild(actionBtn);
-  }
-  return wrap;
+  return SharedShell.buildEmptyStateNode(options);
 }
 
 let pendingAlertReschedule = null;
@@ -197,14 +172,14 @@ export function cloneDrawerDoneIcon() {
   return drawerDoneIconTpl.cloneNode(true);
 }
 
-export function cloneDrawerChevIcon() {
+function cloneDrawerChevIcon() {
   if (!drawerChevIconTpl) {
     drawerChevIconTpl = parseIconTemplate(ic("chevron_left", "s18 w-drawer-item-chev"));
   }
   return drawerChevIconTpl.cloneNode(true);
 }
 
-export function formatDeedDrawerMeta(deed) {
+function formatDeedDrawerMeta(deed) {
   if (!deed || typeof deed !== "object") return "";
   const tz = getActiveTimeZone();
   const timeMs = deed.time instanceof Date ? deed.time.getTime() : (deed.time ?? null);
@@ -226,30 +201,22 @@ export function formatDeedDrawerMeta(deed) {
   return meta;
 }
 
-export function getDrawerDeedSearchHay(deed) {
+function getCachedDeedSearchHay(cache, deed, extra) {
   if (!deed || typeof deed !== "object") return "";
   const name = deed.name || "";
-  const meta = formatDeedDrawerMeta(deed);
-  const cached = drawerSearchHayCache.get(deed);
-  if (cached && cached.name === name && cached.meta === meta) {
-    return cached.hay;
-  }
-  const hay = normArSearch(`${name} ${meta}`);
-  drawerSearchHayCache.set(deed, { name, meta, hay });
+  const cached = cache.get(deed);
+  if (cached && cached.name === name && cached.extra === extra) return cached.hay;
+  const hay = normArSearch(`${name} ${extra}`);
+  cache.set(deed, { name, extra, hay });
   return hay;
 }
 
+function getDrawerDeedSearchHay(deed) {
+  return getCachedDeedSearchHay(drawerSearchHayCache, deed, deed && typeof deed === "object" ? formatDeedDrawerMeta(deed) : "");
+}
+
 export function getShelfDeedSearchHay(deed) {
-  if (!deed || typeof deed !== "object") return "";
-  const name = deed.name || "";
-  const kind = deed.kind || "";
-  const cached = shelfSearchHayCache.get(deed);
-  if (cached && cached.name === name && cached.kind === kind) {
-    return cached.hay;
-  }
-  const hay = normArSearch(`${name} ${kind}`);
-  shelfSearchHayCache.set(deed, { name, kind, hay });
-  return hay;
+  return getCachedDeedSearchHay(shelfSearchHayCache, deed, (deed && deed.kind) || "");
 }
 
 export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, {
@@ -684,7 +651,7 @@ export function handleTimerFilterToggle(key, ctx = {}) {
 // ---------------------------------------------------------------------------
 // Group 3: Deep-link occasion & daily-deeds focus helpers
 // ---------------------------------------------------------------------------
-export function scrollElementIntoViewSafe(el) {
+function scrollElementIntoViewSafe(el) {
   if (!el || typeof el.scrollIntoView !== "function") return;
   try {
     el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -693,7 +660,7 @@ export function scrollElementIntoViewSafe(el) {
   }
 }
 
-export function getUntimedShelfState(ctx = {}) {
+function getUntimedShelfState(ctx = {}) {
   const { worshipRenderState } = ctx;
   const wrap = $("#dailyUntimedWrap");
   const shelf = wrap && wrap.querySelector(".anytime-shelf");
@@ -705,7 +672,7 @@ export function getUntimedShelfState(ctx = {}) {
   return { wrap, shelf, ready, hasOccasionDeeds };
 }
 
-export function expandUntimedShelf({ scroll = false } = {}, ctx = {}) {
+function expandUntimedShelf({ scroll = false } = {}, ctx = {}) {
   const { worshipRenderState, applyAnytimeShelfOpenState, syncAnytimeShelf } = ctx;
   const { wrap, shelf, ready } = getUntimedShelfState(ctx);
   if (!ready) return false;

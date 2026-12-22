@@ -36,7 +36,8 @@ import {
   matchesAllTokens,
   titleMatchRank,
   getCanonicalShelf,
-  isDiscoverableEntry
+  isDiscoverableEntry,
+  getSearchQuerySpec
 } from "../search-helpers.js";
 import { renderDataPending, createLibCard } from "../deed-modal.js";
 import * as CollectionsPrefs from "../collections-prefs.js";
@@ -144,14 +145,6 @@ function getLibrarySearchFields(it) {
   const entry = { hay, coreHay, titleNorm };
   librarySearchFieldCache.set(it, entry);
   return entry;
-}
-
-function getSearchQuerySpec(rawQuery) {
-  if (typeof SearchHelpers.buildExpandedQueryGroups === "function") {
-    return SearchHelpers.buildExpandedQueryGroups(rawQuery);
-  }
-  const tokens = getSearchTokens(rawQuery);
-  return tokens.length ? { tokens, phraseStrings: null, phraseAlts: null, tokenGroups: null } : null;
 }
 
 function matchesLibraryQuery(fieldsOrText, querySpec) {

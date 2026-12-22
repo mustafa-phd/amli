@@ -1269,14 +1269,13 @@ function renderTrackerChecklist(now) {
 
     const nextSig = `${prog.done ? 1 : 0}|${shortLabel}|${timeStr}`;
     const iconWrap = !isNewBtn ? btn.querySelector?.(".tracker-prayer-icon") : null;
-    if (isNewBtn) {
-      btn.innerHTML = `
-      <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
-      <span class="tracker-prayer-name">${shortLabel}</span>
-      ${timeStr ? `<span class="tracker-prayer-time">${timeStr}</span>` : ""}
-    `;
+    const renderFullPrayerBtn = () => {
+      btn.innerHTML = `<span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span><span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? `<span class="tracker-prayer-time">${timeStr}</span>` : ""}`;
       btn.dataset.done = String(prog.done);
       btn.dataset.renderSig = nextSig;
+    };
+    if (isNewBtn) {
+      renderFullPrayerBtn();
       obGrid.appendChild(btn);
     } else if (iconWrap) {
       const doneStr = String(prog.done);
@@ -1303,13 +1302,7 @@ function renderTrackerChecklist(now) {
       }
       btn.dataset.renderSig = nextSig;
     } else if (btn.dataset.renderSig !== nextSig) {
-      btn.innerHTML = `
-      <span class="tracker-prayer-icon">${ic(prog.done ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
-      <span class="tracker-prayer-name">${shortLabel}</span>
-      ${timeStr ? `<span class="tracker-prayer-time">${timeStr}</span>` : ""}
-    `;
-      btn.dataset.done = String(prog.done);
-      btn.dataset.renderSig = nextSig;
+      renderFullPrayerBtn();
     }
 
     btn.onclick = () => {

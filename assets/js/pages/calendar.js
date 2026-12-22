@@ -17,7 +17,8 @@ import {
   hideAndMoveFocus,
   formatArCount,
   normalizeUiDigits,
-  notifyBackupDataChanged
+  notifyBackupDataChanged,
+  isViewportMinWidth
 } from "../state.js";
 import {
   bootPage,
@@ -39,7 +40,8 @@ import {
   precomputeSearchFields,
   matchesAllTokens,
   titleMatchRank,
-  isDiscoverableEntry
+  isDiscoverableEntry,
+  getSearchQuerySpec
 } from "../search-helpers.js";
 import "../catalog-store.js";
 import { isItemInAnyCollection } from "../collections-prefs.js";
@@ -57,15 +59,6 @@ function bindOnClick(selector, handler) {
   const el = $(selector);
   if (el) el.onclick = handler;
   return el;
-}
-
-function getSearchQuerySpec(query) {
-  if (typeof SearchHelpers.buildExpandedQueryGroups === "function") {
-    return SearchHelpers.buildExpandedQueryGroups(query);
-  }
-  const q = normArSearch(query);
-  const tokens = q ? q.split(" ").filter(Boolean) : [];
-  return tokens.length ? { tokens, phraseStrings: null, phraseAlts: null, tokenGroups: null } : null;
 }
 
 function getItemGlobalHaystack(it) {
@@ -96,14 +89,9 @@ let searchAccordionLayoutSyncBound = false;
 let searchCatsDropdownGlobalBound = false;
 
 function isSearchDesktopViewport() {
-  if (typeof SharedShell !== "undefined" && typeof SharedShell.isDesktopViewport === "function") {
-    return SharedShell.isDesktopViewport();
-  }
-  if (typeof window === "undefined") return false;
-  if (typeof window.matchMedia === "function") {
-    return window.matchMedia("(min-width: 1024px)").matches;
-  }
-  return typeof window.innerWidth === "number" && window.innerWidth >= 1024;
+  if (typeof SharedShell !== "undefined" && typeof SharedShell.isDesktopViewport === "function") return SharedShell.isDesktopViewport();
+  if (typeof isViewportMinWidth === "function") return isViewportMinWidth(1024);
+  return typeof window !== "undefined" && (typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1024px)").matches : window.innerWidth >= 1024);
 }
 
 function getSearchAccordionElements(key) {

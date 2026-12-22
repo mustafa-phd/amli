@@ -44,12 +44,12 @@ const CORE_ASSETS = [
   './assets/js/skeleton-boot.min.js?v=21',
   './assets/css/base.min.css?v=21',
   './assets/css/skeleton.min.css?v=21',
-  './assets/css/times.min.css?v=21',
-  './assets/js/pages/times.min.js?v=21',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
   './assets/js/shared-shell.min.js',
   './assets/js/tz-date.min.js',
+  './assets/css/times.min.css?v=21',
+  './assets/js/pages/times.min.js?v=21',
   './assets/js/sunset-boundary.min.js',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
@@ -63,21 +63,7 @@ const CORE_ASSETS = [
   './data/sources_catalog.json',
   './data/offline_fallback_cities.json'
 ];
-const SHARED_SHELL_ASSETS = new Set([
-  './manifest.json',
-  './assets/icons/icon-192.png',
-  './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=21',
-  './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.min.js?v=21',
-  './assets/js/skeleton-boot.min.js?v=21',
-  './assets/css/base.min.css?v=21',
-  './assets/css/skeleton.min.css?v=21',
-  './assets/js/state.min.js',
-  './assets/js/core-app.min.js',
-  './assets/js/shared-shell.min.js',
-  './assets/js/tz-date.min.js'
-]);
+const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(2, 15));
 const AML_ONLY_ASSETS = new Set(['./aml.html']);
 const HTML_CLEAN_ROUTES = {
   './index.html': './',

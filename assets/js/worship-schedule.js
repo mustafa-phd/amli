@@ -2,11 +2,21 @@ import { computeNightBoundaries } from "./prayer-timing.js";
 import { isValidDateObj } from "./tz-date.js";
 import SunsetBoundary from "./sunset-boundary.js";
 import { lookupDayBucketIds } from "./day-buckets.js";
-import { coreHooks, normAr, normalizeTimerFilters, OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS } from "./state.js";
+import {
+  coreHooks,
+  normAr,
+  normalizeTimerFilters,
+  OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS,
+  getFastingDayRuling as STATE_GET_FASTING_DAY_RULING
+} from "./state.js";
 
 const OBLIGATORY_PRAYER_IDS = typeof STATE_OBLIGATORY_PRAYER_IDS !== "undefined"
   ? STATE_OBLIGATORY_PRAYER_IDS
   : ["subh", "dhuhr", "asr", "maghrib", "isha"];
+
+const getFastingDayRuling = typeof STATE_GET_FASTING_DAY_RULING === "function"
+  ? STATE_GET_FASTING_DAY_RULING
+  : () => "allowed";
 
 function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
@@ -288,213 +298,36 @@ function buildCoreWorshipStations({
     : saharStartRaw;
 
   const dayAnchorField = isValidDateObj(effectiveDayPt.dhuhr) ? { dayAnchor: effectiveDayPt.dhuhr } : {};
+  const mkStation = (id, name, kind, category, time, endTime, stepCount, extra) => ({
+    id, name, kind, category, isCore: true, time, endTime, stepCount, ...extra
+  });
+  const mkDay = (id, name, kind, category, time, endTime, stepCount, extra) =>
+    mkStation(id, name, kind, category, time, endTime, stepCount, { ...dayAnchorField, ...extra });
+  const mkNight = (id, name, kind, category, time, endTime, stepCount, extra) =>
+    mkStation(id, name, kind, category, time, endTime, stepCount, { nightStart: eveDeedsStart, ...extra });
+
+  const dhuhrEnd = endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr);
+  const maghribEnd = endBeforeNextPrayer(endOfNight, effectiveEveningPt.maghrib);
 
   return [
-    {
-      id: "fajr",
-      name: "الفجر",
-      kind: "أذكار الفجر",
-      category: "deed",
-      isCore: true,
-      time: effectiveDayPt.fajr,
-      endTime: fajrEndTime,
-      ...dayAnchorField,
-      stepCount: 2
-    },
-    {
-      id: "nafila_fajr",
-      name: "نافلة الفجر",
-      kind: "ركعتان",
-      category: "deed",
-      isCore: true,
-      time: nafilaFajrStart,
-      endTime: effectiveDayPt.sunrise,
-      ...dayAnchorField,
-      stepCount: 4
-    },
-    {
-      id: "subh",
-      name: "صلاة الصبح",
-      kind: "فريضة • ركعتان",
-      category: "prayer",
-      isCore: true,
-      time: effectiveDayPt.fajr,
-      endTime: effectiveDayPt.sunrise,
-      ...dayAnchorField,
-      stepCount: 4
-    },
-    {
-      id: "bayn",
-      name: "ما بين الطلوعين",
-      kind: "أذكار الصباح",
-      category: "deed",
-      isCore: true,
-      time: baynStart,
-      endTime: effectiveDayPt.sunrise,
-      ...dayAnchorField,
-      stepCount: 2
-    },
-    ...(showShuruq ? [{
-      id: "shuruq",
-      name: "صلاة الشروق",
-      kind: "ركعتان",
-      category: "deed",
-      isCore: true,
-      time: shuruqStart,
-      endTime: shuruqEnd,
-      ...dayAnchorField,
-      stepCount: 4
-    }] : []),
-    {
-      id: "nafila_dhuhr",
-      name: "نافلة الظهر",
-      kind: "8 ركعات",
-      category: "deed",
-      isCore: true,
-      time: effectiveDayPt.dhuhr,
-      fadilaEnd: effectiveDayPt.asr,
-      endTime: endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr),
-      ...dayAnchorField,
-      stepCount: 4
-    },
-    {
-      id: "dhuhr",
-      name: "صلاة الظهر",
-      kind: "فريضة • 4 ركعات",
-      category: "prayer",
-      isCore: true,
-      time: effectiveDayPt.dhuhr,
-      ...(showAsrFadila ? { fadilaEnd: effectiveDayPt.asr } : {}),
-      // الظهر تنتهي قبل العصر بمقدار أداء العصر، والعصر تنتهي بالغروب
-      endTime: endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr),
-      ...dayAnchorField,
-      stepCount: 6
-    },
-    {
-      id: "nafila_asr",
-      name: "نافلة العصر",
-      kind: "8 ركعات قبل العصر",
-      category: "deed",
-      isCore: true,
-      time: nafilaAsrStart,
-      fadilaEnd: effectiveDayPt.asr,
-      endTime: effectiveDayPt.sunset,
-      ...dayAnchorField,
-      stepCount: 4
-    },
-    {
-      id: "asr",
-      name: showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر",
-      kind: "فريضة • 4 ركعات",
-      category: "prayer",
-      isCore: true,
-      time: asrStart,
-      endTime: effectiveDayPt.sunset,
-      ...dayAnchorField,
-      stepCount: 6
-    },
-    {
-      id: "ghuroob",
-      name: "أذكار الغروب",
-      kind: "أذكار مسائية",
-      category: "deed",
-      isCore: true,
-      time: ghuroobStart,
-      endTime: ghuroobEnd,
-      ...dayAnchorField,
-      stepCount: 2
-    },
-    {
-      id: "eve_deeds",
-      name: "أعمال الليلة",
-      kind: "أعمال وأدعية ليلية",
-      category: "deed",
-      isCore: true,
-      heroEligible: false,
-      time: eveDeedsStart,
-      endTime: eveDeedsEnd,
-      nightStart: eveDeedsStart,
-      stepCount: 2
-    },
-    {
-      id: "maghrib",
-      name: "صلاة المغرب",
-      kind: "فريضة • 3 ركعات",
-      category: "prayer",
-      isCore: true,
-      time: effectiveEveningPt.maghrib,
-      ...(showIshaOpt ? { fadilaEnd: effectiveEveningPt.isha } : {}),
-      // المغرب تنتهي قبل العشاء بمقدار أداء العشاء، والعشاء تنتهي بمنتصف الليل
-      endTime: endBeforeNextPrayer(endOfNight, effectiveEveningPt.maghrib),
-      nightStart: eveDeedsStart,
-      stepCount: 5
-    },
-    {
-      id: "nafila_maghrib",
-      name: "نافلة المغرب",
-      kind: "4 ركعات",
-      category: "deed",
-      isCore: true,
-      time: nafilaMaghribStart,
-      endTime: effectiveEveningPt.isha,
-      nightStart: eveDeedsStart,
-      stepCount: 4
-    },
-    {
-      id: "ghufayla",
-      name: "صلاة الغفيلة",
-      kind: "ركعتان",
-      category: "deed",
-      isCore: true,
-      time: ghufaylaStart,
-      endTime: effectiveEveningPt.isha,
-      nightStart: eveDeedsStart,
-      stepCount: 3
-    },
-    {
-      id: "isha",
-      name: showIshaOpt ? "صلاة العشاء (منفصلة)" : "صلاة العشاء",
-      kind: "فريضة • 4 ركعات",
-      category: "prayer",
-      isCore: true,
-      time: ishaStart,
-      endTime: endOfNight,
-      nightStart: eveDeedsStart,
-      stepCount: 6
-    },
-    {
-      id: "watira",
-      name: "صلاة الوتيرة",
-      kind: "ركعتان من جلوس",
-      category: "deed",
-      isCore: true,
-      time: watiraStart,
-      endTime: endOfNight,
-      nightStart: eveDeedsStart,
-      stepCount: 4
-    },
-    {
-      id: "layl",
-      name: "صلاة الليل",
-      kind: "11 ركعة",
-      category: "deed",
-      isCore: true,
-      time: laylStart,
-      endTime: laylEnd,
-      nightStart: eveDeedsStart,
-      stepCount: 4
-    },
-    {
-      id: "sahar",
-      name: "أعمال السحر",
-      kind: "أسحار وأدعية",
-      category: "deed",
-      isCore: true,
-      time: saharStart,
-      endTime: saharEnd,
-      nightStart: eveDeedsStart,
-      stepCount: 2
-    }
+    mkDay("fajr", "الفجر", "أذكار الفجر", "deed", effectiveDayPt.fajr, fajrEndTime, 2),
+    mkDay("nafila_fajr", "نافلة الفجر", "ركعتان", "deed", nafilaFajrStart, effectiveDayPt.sunrise, 4),
+    mkDay("subh", "صلاة الصبح", "فريضة • ركعتان", "prayer", effectiveDayPt.fajr, effectiveDayPt.sunrise, 4),
+    mkDay("bayn", "ما بين الطلوعين", "أذكار الصباح", "deed", baynStart, effectiveDayPt.sunrise, 2),
+    ...(showShuruq ? [mkDay("shuruq", "صلاة الشروق", "ركعتان", "deed", shuruqStart, shuruqEnd, 4)] : []),
+    mkDay("nafila_dhuhr", "نافلة الظهر", "8 ركعات", "deed", effectiveDayPt.dhuhr, dhuhrEnd, 4, { fadilaEnd: effectiveDayPt.asr }),
+    mkDay("dhuhr", "صلاة الظهر", "فريضة • 4 ركعات", "prayer", effectiveDayPt.dhuhr, dhuhrEnd, 6, showAsrFadila ? { fadilaEnd: effectiveDayPt.asr } : undefined),
+    mkDay("nafila_asr", "نافلة العصر", "8 ركعات قبل العصر", "deed", nafilaAsrStart, effectiveDayPt.sunset, 4, { fadilaEnd: effectiveDayPt.asr }),
+    mkDay("asr", showAsrFadila ? "صلاة العصر (فضيلة)" : "صلاة العصر", "فريضة • 4 ركعات", "prayer", asrStart, effectiveDayPt.sunset, 6),
+    mkDay("ghuroob", "أذكار الغروب", "أذكار مسائية", "deed", ghuroobStart, ghuroobEnd, 2),
+    mkNight("eve_deeds", "أعمال الليلة", "أعمال وأدعية ليلية", "deed", eveDeedsStart, eveDeedsEnd, 2, { heroEligible: false }),
+    mkNight("maghrib", "صلاة المغرب", "فريضة • 3 ركعات", "prayer", effectiveEveningPt.maghrib, maghribEnd, 5, showIshaOpt ? { fadilaEnd: effectiveEveningPt.isha } : undefined),
+    mkNight("nafila_maghrib", "نافلة المغرب", "4 ركعات", "deed", nafilaMaghribStart, effectiveEveningPt.isha, 4),
+    mkNight("ghufayla", "صلاة الغفيلة", "ركعتان", "deed", ghufaylaStart, effectiveEveningPt.isha, 3),
+    mkNight("isha", showIshaOpt ? "صلاة العشاء (منفصلة)" : "صلاة العشاء", "فريضة • 4 ركعات", "prayer", ishaStart, endOfNight, 6),
+    mkNight("watira", "صلاة الوتيرة", "ركعتان من جلوس", "deed", watiraStart, endOfNight, 4),
+    mkNight("layl", "صلاة الليل", "11 ركعة", "deed", laylStart, laylEnd, 4),
+    mkNight("sahar", "أعمال السحر", "أسحار وأدعية", "deed", saharStart, saharEnd, 2)
   ];
 }
 
@@ -503,74 +336,55 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const isPreFajr = typeof ctx.isPreFajr === "boolean"
     ? ctx.isPreFajr
     : (!ctx.isAfterSunset && now < pt.fajr);
-  const effectiveOngoingSunnah = ctx.ongoingSunnah
-    || ctx.ongoingNight
-    || prevSunnah
+  const effectiveOngoingSunnah = ctx.ongoingSunnah || ctx.ongoingNight || prevSunnah
     || (ctx.prevSunset ? computeNightBoundaries(ctx.prevSunset, pt.fajr) : null);
   const ongoingMidnight = (isPreFajr && hasValidMidnight(effectiveOngoingSunnah))
     ? effectiveOngoingSunnah.middleOfTheNight
     : sunnah.middleOfTheNight;
   const resolveNightSpan = () => {
     if (ctx.nightStart && ctx.nightEnd) return { start: ctx.nightStart, end: ctx.nightEnd };
-    if (isPreFajr) {
-      const start = ctx.prevSunset || ctx.eveSunset || ctx.eveningSunset || addMins(pt.sunset, -1440);
-      return { start, end: pt.fajr };
-    }
-    return { start: ctx.eveSunset || ctx.eveningSunset || pt.sunset, end: nextFajr };
+    return isPreFajr
+      ? { start: ctx.prevSunset || ctx.eveSunset || ctx.eveningSunset || addMins(pt.sunset, -1440), end: pt.fajr }
+      : { start: ctx.eveSunset || ctx.eveningSunset || pt.sunset, end: nextFajr };
   };
-  if (isMatchedAsEve) {
-    return resolveNightSpan();
-  }
-  switch (anchor) {
-    case "fajr":
-      return clampWindow(addMins(pt.fajr, 14), pt.sunrise);
-    case "sunrise": {
-      const start = computeShuruqStart(pt) || addMins(pt.sunrise, 15);
+  if (isMatchedAsEve) return resolveNightSpan();
+
+  const nightEnd = isPreFajr ? pt.fajr : nextFajr;
+  const windowResolvers = {
+    fajr: () => clampWindow(addMins(pt.fajr, 14), pt.sunrise),
+    sunrise: () => {
       const rawEnd = addMins(pt.sunrise, 60);
       const end = isValidDateObj(pt.dhuhr) ? new Date(Math.min(rawEnd.getTime(), pt.dhuhr.getTime())) : rawEnd;
-      return clampWindow(start, end);
-    }
-    case "dhuhr":
-      return clampWindow(addMins(pt.dhuhr, 10), pt.sunset);
-    case "asr":
-      return clampWindow(addMins(asrStart, 10), pt.sunset);
-    case "sunset": {
+      return clampWindow(computeShuruqStart(pt) || addMins(pt.sunrise, 15), end);
+    },
+    dhuhr: () => clampWindow(addMins(pt.dhuhr, 10), pt.sunset),
+    asr: () => clampWindow(addMins(asrStart, 10), pt.sunset),
+    sunset: () => {
       const sunsetPt = (ctx.eveningPt && isValidDateObj(ctx.eveningPt.maghrib) && now <= ctx.eveningPt.maghrib)
         ? ctx.eveningPt
         : (ctx.dayPt || pt);
-      const sunsetEnd = isValidDateObj(sunsetPt.maghrib) ? sunsetPt.maghrib : pt.maghrib;
-      return clampWindow(addMins(sunsetPt.sunset || pt.sunset, -12), sunsetEnd);
-    }
-    case "maghrib":
-      return clampWindow(addMins(pt.maghrib, 10), endOfNight);
-    case "isha":
-      return clampWindow(addMins(ishaStart, 12), endOfNight);
-    case "eve_deeds": {
+      return clampWindow(addMins(sunsetPt.sunset || pt.sunset, -12), isValidDateObj(sunsetPt.maghrib) ? sunsetPt.maghrib : pt.maghrib);
+    },
+    maghrib: () => clampWindow(addMins(pt.maghrib, 10), endOfNight),
+    isha: () => clampWindow(addMins(ishaStart, 12), endOfNight),
+    eve_deeds: () => {
       const span = resolveNightSpan();
       return clampWindow(span.start, span.end);
-    }
-    case "layl": {
-      const ongoingLayl = (isPreFajr && effectiveOngoingSunnah && isValidDateObj(effectiveOngoingSunnah.nightPrayer))
-        ? effectiveOngoingSunnah.nightPrayer
-        : ongoingMidnight;
-      const eveningLayl = (sunnah && isValidDateObj(sunnah.nightPrayer))
-        ? sunnah.nightPrayer
-        : sunnah.middleOfTheNight;
-      return clampWindow(
-        isPreFajr ? ongoingLayl : eveningLayl,
-        isPreFajr ? pt.fajr : nextFajr
-      );
-    }
-    case "sahar": {
-      const sEnd = isPreFajr ? pt.fajr : nextFajr;
+    },
+    layl: () => {
+      const start = isPreFajr
+        ? (effectiveOngoingSunnah && isValidDateObj(effectiveOngoingSunnah.nightPrayer) ? effectiveOngoingSunnah.nightPrayer : ongoingMidnight)
+        : (sunnah && isValidDateObj(sunnah.nightPrayer) ? sunnah.nightPrayer : sunnah.middleOfTheNight);
+      return clampWindow(start, nightEnd);
+    },
+    sahar: () => {
       const sFloor = isPreFajr ? ongoingMidnight : sunnah.middleOfTheNight;
-      const sRaw = addMins(sEnd, -45);
+      const sRaw = addMins(nightEnd, -45);
       const sStart = (isValidDateObj(sFloor) && isValidDateObj(sRaw) && sRaw.getTime() < sFloor.getTime()) ? sFloor : sRaw;
-      return clampWindow(sStart, sEnd);
+      return clampWindow(sStart, nightEnd);
     }
-    default:
-      return null;
-  }
+  };
+  return Object.hasOwn(windowResolvers, anchor) ? windowResolvers[anchor]() : null;
 }
 
 const DYNAMIC_RESOLVED_ANCHOR_MAP = {
@@ -669,15 +483,15 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
     DYNAMIC_RESOLVED_ANCHOR_MAP[resolvedWindow.trigger]
   );
 
+  const hasSpan = (s, e) => Boolean(
+    (resolvedWindow && resolvedWindow.startAnchor === s && resolvedWindow.endAnchor === e) ||
+    (ew && ew.start_anchor === s && ew.end_anchor === e)
+  );
+  const endsAtPreMidnight = (s, e) => e === "midnight" && s !== "midnight" && s !== "last_third";
+
   let anchorToMap = effectiveAnchor;
   if (!hasDynamicTrigger && (isMatchedAsEve || (ew && ew.is_eve === true))) {
-    const isExplicitMaghribToIsha = Boolean(
-      (resolvedWindow && resolvedWindow.startAnchor === "maghrib" && resolvedWindow.endAnchor === "isha") ||
-      (ew && ew.start_anchor === "maghrib" && ew.end_anchor === "isha")
-    );
-    if (isExplicitMaghribToIsha) {
-      return "maghrib";
-    }
+    if (hasSpan("maghrib", "isha")) return "maghrib";
     if ((ew && ew.start_anchor === "last_third" && ew.end_anchor === "next_fajr") || effectiveAnchor === "sahar") {
       anchorToMap = "sahar";
     } else {
@@ -694,47 +508,30 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   }
   if (
     anchorToMap === "layl" &&
-    (
-      (resolvedWindow && resolvedWindow.endAnchor === "midnight" && resolvedWindow.startAnchor !== "midnight" && resolvedWindow.startAnchor !== "last_third") ||
-      (ew && ew.end_anchor === "midnight" && ew.start_anchor !== "midnight" && ew.start_anchor !== "last_third")
-    )
+    ((resolvedWindow && endsAtPreMidnight(resolvedWindow.startAnchor, resolvedWindow.endAnchor)) ||
+      (ew && endsAtPreMidnight(ew.start_anchor, ew.end_anchor)))
   ) {
     anchorToMap = "isha";
   }
 
   let stationId;
-  switch (anchorToMap) {
-    case "fajr": {
-      const hasFajrPrayerTrigger = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr"));
-      const isExplicitSubhPrayer =
-        hasFajrPrayerTrigger ||
-        titleNorm.includes("تعقيب صلاه الصبح");
-      if (isExplicitSubhPrayer) {
-        stationId = "subh";
-      } else if (
-        (resolvedWindow && resolvedWindow.startAnchor === "fajr" && resolvedWindow.endAnchor === "sunrise") ||
-        (ew && ew.start_anchor === "fajr" && ew.end_anchor === "sunrise") ||
-        hasArWord(titleNorm, "عهد") ||
-        hasArWord(titleNorm, "صباح") ||
-        titleNorm.includes("بين الطلوعين") ||
-        titleNorm.includes("قبل طلوع الشمس") ||
-        mainNorm.includes("بين الطلوعين")
-      ) {
-        stationId = "bayn";
-      } else {
-        stationId = "subh";
-      }
-      break;
-    }
-    case "sunrise": {
-      if (!showShuruq) {
-        stationId = "standalone_timed";
-        break;
-      }
-      const effectiveEndAnchor =
-        (resolvedWindow && typeof resolvedWindow.endAnchor === "string" && resolvedWindow.endAnchor) ||
-        (ew && typeof ew.end_anchor === "string" && ew.end_anchor) ||
-        null;
+  if (anchorToMap === "fajr") {
+    const isExplicitSubh = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr"))
+      || titleNorm.includes("تعقيب صلاه الصبح");
+    const isBayn = !isExplicitSubh && (
+      hasSpan("fajr", "sunrise") ||
+      hasArWord(titleNorm, "عهد") ||
+      hasArWord(titleNorm, "صباح") ||
+      titleNorm.includes("بين الطلوعين") ||
+      titleNorm.includes("قبل طلوع الشمس") ||
+      mainNorm.includes("بين الطلوعين")
+    );
+    stationId = isBayn ? "bayn" : "subh";
+  } else if (anchorToMap === "sunrise") {
+    if (!showShuruq) {
+      stationId = "standalone_timed";
+    } else {
+      const effectiveEndAnchor = (resolvedWindow?.endAnchor || ew?.end_anchor) || null;
       let fitsShuruqWindow = !effectiveEndAnchor || effectiveEndAnchor === "sunrise";
       if (fitsShuruqWindow && resolvedWindow && coreStations) {
         const shuruqStation = coreStations.find(st => st && st.id === "shuruq");
@@ -745,15 +542,11 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
         }
       }
       stationId = fitsShuruqWindow ? "shuruq" : "standalone_timed";
-      break;
     }
-    case "day_hour":
-      // ساعات النهار الاثنتا عشرة لكل ساعة وقت بداية ونهاية واضح فتُعرض بطاقة منفردة
-      stationId = "standalone_timed";
-      break;
-    default:
-      stationId = ANCHOR_TO_STATION_ID[anchorToMap] || "anytime_daily";
-      break;
+  } else if (anchorToMap === "day_hour") {
+    stationId = "standalone_timed";
+  } else {
+    stationId = ANCHOR_TO_STATION_ID[anchorToMap] || "anytime_daily";
   }
 
   if (resolvedWindow && coreStations && Number.isFinite(nowMs) && stationId !== "anytime_daily" && stationId !== "standalone_timed") {
@@ -994,30 +787,6 @@ const NAWAFIL_STATION_IDS = new Set([
   "watira",
   "ghufayla"
 ]);
-
-/**
- * الحكم الشرعي لصيام اليوم بحسب التاريخ الهجري (كائن أو مفتاح YYYY-MM-DD).
- * يرجع: "prohibited" (العيدان)، "discouraged" (عاشوراء)، "obligatory" (رمضان)، أو "allowed".
- */
-function getFastingDayRuling(dateKeyOrObj) {
-  let m = 0;
-  let d = 0;
-  if (typeof dateKeyOrObj === "string") {
-    const match = /^\d{4}-(\d{2})-(\d{2})$/.exec(dateKeyOrObj.trim());
-    if (match) {
-      m = Number(match[1]);
-      d = Number(match[2]);
-    }
-  } else if (dateKeyOrObj && typeof dateKeyOrObj === "object") {
-    m = Math.trunc(Number(dateKeyOrObj.month) || 0);
-    d = Math.trunc(Number(dateKeyOrObj.day) || 0);
-  }
-  if (m < 1 || m > 12 || d < 1 || d > 30) return "allowed";
-  if ((m === 10 && d === 1) || (m === 12 && d === 10)) return "prohibited";
-  if (m === 1 && d === 10) return "discouraged";
-  if (m === 9) return "obligatory";
-  return "allowed";
-}
 
 /**
  * تصنيف يوم الصيام (واجب/مستحب) بحسب التاريخ الهجري ويوم الأسبوع.

@@ -18,7 +18,8 @@ import {
   normalizeAlertPrefs,
   loadTimerFilters,
   getFreshCoreStations,
-  normalizeQadaLedger
+  normalizeQadaLedger,
+  runSafe
 } from "./state.js";
 import { loadTasbihState } from "./tasbih-state.js";
 import {
@@ -238,10 +239,6 @@ function markCrossTabViews(ctx, { times = false, tracker = false, library = fals
   if (calendar && !isCalendarPage) {
     state.dirtyTabs.calendar = true;
   }
-}
-
-function runSafe(fn) {
-  try { fn(); } catch {}
 }
 
 function applyCrossTabUiRefresh(flags) {

@@ -66,7 +66,8 @@ import {
   QADA_MAX_RECONCILED_DATES,
   cloneQadaMap,
   normalizeQadaLedger,
-  getQadaTotals
+  getQadaTotals,
+  runSafe
 } from "./state.js";
 import {
   normalizeTasbihState,
@@ -80,10 +81,6 @@ const normalizeCalcSettings = (...args) => coreHooks.normalizeCalcSettings(...ar
 const clampReaderFontSize = (...args) => coreHooks.clampReaderFontSize(...args);
 const normalizeCollectionsStore = (...args) => coreHooks.normalizeCollectionsStore(...args);
 const pruneReadingProgressMap = (...args) => coreHooks.pruneReadingProgressMap(...args);
-
-function runSafe(fn) {
-  try { fn(); } catch {}
-}
 
 /* Portable Backup & Restore Engine */
 const BACKUP_SCHEMA_VERSION = 1;
@@ -681,122 +678,80 @@ function toPositiveIntIds(arr) {
   return Array.isArray(arr) ? arr.map(Number).filter(n => Number.isInteger(n) && n > 0) : [];
 }
 
+const normObj = fn => (v, now) => {
+  const o = parsePlainObject(v);
+  return o ? fn(o, now) : undefined;
+};
+const normArr = fn => v => {
+  const a = parseJsonValueIfString(v);
+  return Array.isArray(a) ? fn(a) : undefined;
+};
+const normEnum = allowed => v => {
+  const s = String(v).trim();
+  return allowed.includes(s) ? s : undefined;
+};
+const normBoolFlag = v => {
+  const s = String(v).trim();
+  return (s === "1" || s === "0" || s === "true" || s === "false") ? (s === "1" || s === "true" ? "1" : "0") : undefined;
+};
+
+const BACKUP_KEY_NORMALIZERS = {
+  [PROGRESS_KEY]: normObj(pruneProgressStore),
+  [WORSHIP_HISTORY_KEY]: normObj((o, now) => pruneWorshipHistory(coreHooks.migrateLegacyWorshipHistoryKeys(o), now)),
+  [QADA_LEDGER_KEY]: normObj(normalizeQadaLedger),
+  [TASBIH_STATE_KEY]: v => normalizeTasbihBackupValue(v) || undefined,
+  [TIMER_FILTERS_STORAGE_KEY]: normalizeTimerFiltersBackupValue,
+  [RECENT_SEARCHES_KEY]: normArr(normalizeRecentSearchesList),
+  [HIJRI_OFFSET_KEY]: v => {
+    const num = Number(v);
+    return Number.isFinite(num) ? String(Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(num)))) : undefined;
+  },
+  [READER_FONT_SIZE_KEY]: v => {
+    const num = Number(v);
+    return Number.isFinite(num) ? String(clampReaderFontSize(num)) : undefined;
+  },
+  [READER_PREFS_KEY]: normObj(o => ({
+    fontSize: clampReaderFontSize(o.fontSize ?? 17),
+    lineHeight: coreHooks.normalizeReaderLineHeight(o.lineHeight ?? 2.15),
+    sepia: Boolean(o.sepia),
+    ...(typeof o.showTashkeel === "boolean" ? { showTashkeel: o.showTashkeel } : {})
+  })),
+  [BOOKMARKS_KEY]: normArr(arr => coreHooks.normalizeBookmarksList(arr)),
+  [COLLECTIONS_KEY]: normArr(arr => normalizeCollectionsStore(arr, [])),
+  [READING_PROGRESS_KEY]: normObj(pruneReadingProgressMap),
+  [ALERT_PREFS_KEY]: normObj(normalizeAlertPrefs),
+  [LOCATION_STORAGE_KEY]: normObj(o => {
+    const r = parseSavedLocationRecord(o, o.source);
+    return r ? { lat: r.lat, lng: r.lng, cityAr: r.cityAr, countryAr: r.countryAr, tz: r.tz, source: r.source } : undefined;
+  }),
+  [LOCATION_SETTINGS_KEY]: v => normalizeLocationSettingsBackupValue(v) || undefined,
+  [CALC_SETTINGS_KEY]: normObj(normalizeCalcSettings),
+  [THEME_KEY]: normEnum(["dark", "light"]),
+  [CONTRAST_KEY]: normEnum(["high", "normal"]),
+  [SHURUQ_TOGGLE_KEY]: normBoolFlag,
+  [ASR_FADILA_TOGGLE_KEY]: normBoolFlag,
+  [ISHA_OPT_TOGGLE_KEY]: normBoolFlag,
+  [EXCUSED_PAUSE_ACTIVE_KEY]: normBoolFlag
+};
+
 function normalizeBackupKeyValue(key, rawVal, now = new Date()) {
   if (!BACKUP_ALLOWED_KEY_SET.has(key) || rawVal === null || rawVal === undefined) return undefined;
-
-  switch (key) {
-    case PROGRESS_KEY: {
-      const obj = parsePlainObject(rawVal);
-      return obj ? pruneProgressStore(obj) : undefined;
-    }
-    case WORSHIP_HISTORY_KEY: {
-      const obj = parsePlainObject(rawVal);
-      return obj ? pruneWorshipHistory(coreHooks.migrateLegacyWorshipHistoryKeys(obj), now) : undefined;
-    }
-    case QADA_LEDGER_KEY: {
-      const obj = parsePlainObject(rawVal);
-      return obj ? normalizeQadaLedger(obj) : undefined;
-    }
-    case TASBIH_STATE_KEY:
-      return normalizeTasbihBackupValue(rawVal) || undefined;
-    case TIMER_FILTERS_STORAGE_KEY:
-      return normalizeTimerFiltersBackupValue(rawVal);
-    case RECENT_SEARCHES_KEY: {
-      const arr = parseJsonValueIfString(rawVal);
-      return Array.isArray(arr) ? normalizeRecentSearchesList(arr) : undefined;
-    }
-    case HIJRI_OFFSET_KEY: {
-      const num = Number(rawVal);
-      if (!Number.isFinite(num)) return undefined;
-      return String(Math.max(HIJRI_OFFSET_MIN, Math.min(HIJRI_OFFSET_MAX, Math.round(num))));
-    }
-    case READER_FONT_SIZE_KEY: {
-      const num = Number(rawVal);
-      return Number.isFinite(num) ? String(clampReaderFontSize(num)) : undefined;
-    }
-    case READER_PREFS_KEY: {
-      const obj = parsePlainObject(rawVal);
-      if (!obj) return undefined;
-      const out = {
-        fontSize: clampReaderFontSize(obj.fontSize ?? 17),
-        lineHeight: coreHooks.normalizeReaderLineHeight(obj.lineHeight ?? 2.15),
-        sepia: Boolean(obj.sepia)
-      };
-      if (typeof obj.showTashkeel === "boolean") out.showTashkeel = obj.showTashkeel;
-      return out;
-    }
-    case BOOKMARKS_KEY: {
-      const arr = parseJsonValueIfString(rawVal);
-      return Array.isArray(arr) ? coreHooks.normalizeBookmarksList(arr) : undefined;
-    }
-    case COLLECTIONS_KEY: {
-      const arr = parseJsonValueIfString(rawVal);
-      return Array.isArray(arr) ? normalizeCollectionsStore(arr, []) : undefined;
-    }
-    case READING_PROGRESS_KEY: {
-      const obj = parsePlainObject(rawVal);
-      return obj ? pruneReadingProgressMap(obj) : undefined;
-    }
-    case ALERT_PREFS_KEY: {
-      const obj = parsePlainObject(rawVal);
-      return obj ? normalizeAlertPrefs(obj) : undefined;
-    }
-    case LOCATION_STORAGE_KEY: {
-      const obj = parsePlainObject(rawVal);
-      const rec = obj ? parseSavedLocationRecord(obj, obj.source) : null;
-      if (!rec) return undefined;
-      return {
-        lat: rec.lat,
-        lng: rec.lng,
-        cityAr: rec.cityAr,
-        countryAr: rec.countryAr,
-        tz: rec.tz,
-        source: rec.source
-      };
-    }
-    case LOCATION_SETTINGS_KEY:
-      return normalizeLocationSettingsBackupValue(rawVal) || undefined;
-    case CALC_SETTINGS_KEY: {
-      const obj = parsePlainObject(rawVal);
-      return obj ? normalizeCalcSettings(obj) : undefined;
-    }
-    case THEME_KEY: {
-      const v = String(rawVal).trim();
-      return v === "dark" || v === "light" ? v : undefined;
-    }
-    case CONTRAST_KEY: {
-      const v = String(rawVal).trim();
-      return v === "high" || v === "normal" ? v : undefined;
-    }
-    case SHURUQ_TOGGLE_KEY:
-    case ASR_FADILA_TOGGLE_KEY:
-    case ISHA_OPT_TOGGLE_KEY:
-    case EXCUSED_PAUSE_ACTIVE_KEY: {
-      const v = String(rawVal).trim();
-      return v === "1" || v === "0" || v === "true" || v === "false" ? (v === "1" || v === "true" ? "1" : "0") : undefined;
-    }
-    default:
-      return undefined;
-  }
+  return BACKUP_KEY_NORMALIZERS[key]?.(rawVal, now);
 }
 
 function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
   if (!isPlainRecord(envelope)) {
     throw new Error("بنية النسخة الاحتياطية غير صالحة. لم يتم تعديل بياناتك.");
   }
-  let sourceEnvelope = envelope;
-  let isStandaloneQada = false;
-  if (isStandaloneQadaPayload(envelope)) {
-    isStandaloneQada = true;
-    sourceEnvelope = {
+  const isStandaloneQada = isStandaloneQadaPayload(envelope);
+  const sourceEnvelope = isStandaloneQada
+    ? {
       app: "amli",
       schemaVersion: BACKUP_SCHEMA_VERSION,
       exportedAt: typeof envelope.exportedAt === "string" ? envelope.exportedAt : null,
-      data: {
-        [QADA_LEDGER_KEY]: envelope
-      }
-    };
-  }
+      data: { [QADA_LEDGER_KEY]: envelope }
+    }
+    : envelope;
   if (sourceEnvelope.schemaVersion !== BACKUP_SCHEMA_VERSION) {
     throw new Error("إصدار النسخة الاحتياطية غير مدعوم. لم يتم تعديل بياناتك.");
   }
@@ -810,43 +765,25 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
 
   const normalizedData = {};
   for (const key of Object.keys(rawPayload)) {
-    if (!BACKUP_ALLOWED_KEY_SET.has(key)) {
-      continue;
-    }
+    if (!BACKUP_ALLOWED_KEY_SET.has(key)) continue;
     const normalizedVal = normalizeBackupKeyValue(key, rawPayload[key], now);
-    if (normalizedVal !== undefined) {
-      normalizedData[key] = normalizedVal;
-    }
+    if (normalizedVal !== undefined) normalizedData[key] = normalizedVal;
   }
 
-  const totalKeys = Object.keys(normalizedData).length;
+  const normalizedKeys = Object.keys(normalizedData);
+  const totalKeys = normalizedKeys.length;
   if (totalKeys === 0) {
     throw new Error("النسخة الاحتياطية لا تحتوي على بيانات صالحة للاستعادة. لم يتم تعديل بياناتك.");
   }
 
-  const keyCount = obj => (obj ? Object.keys(obj).length : 0);
-  const worshipDays = keyCount(normalizedData.mafatih_worship_history);
-  const qadaTotals = normalizedData[QADA_LEDGER_KEY]
-    ? getQadaTotals(normalizedData[QADA_LEDGER_KEY])
-    : null;
-  const qadaRemainingTotal = qadaTotals ? qadaTotals.grandTotal : 0;
-  const bookmarkIdSet = new Set();
-  if (Array.isArray(normalizedData.mafatih_bookmarks)) {
-    normalizedData.mafatih_bookmarks.forEach(id => bookmarkIdSet.add(Number(id)));
-  }
-  if (Array.isArray(normalizedData.mafatih_collections)) {
-    normalizedData.mafatih_collections.forEach(col => {
-      if (col && Array.isArray(col.items)) col.items.forEach(id => bookmarkIdSet.add(Number(id)));
-    });
-  }
-  const collectionsCount = Array.isArray(normalizedData.mafatih_collections)
-    ? normalizedData.mafatih_collections.length
-    : 0;
-  let settingsCount = 0;
-  for (const k of Object.keys(normalizedData)) {
-    if (BACKUP_SETTINGS_KEY_SET.has(k)) settingsCount += 1;
-  }
-
+  const worshipDays = normalizedData.mafatih_worship_history ? Object.keys(normalizedData.mafatih_worship_history).length : 0;
+  const qadaRemainingTotal = normalizedData[QADA_LEDGER_KEY] ? getQadaTotals(normalizedData[QADA_LEDGER_KEY]).grandTotal : 0;
+  const bookmarkIdSet = new Set(Array.isArray(normalizedData.mafatih_bookmarks) ? normalizedData.mafatih_bookmarks.map(Number) : []);
+  const collections = Array.isArray(normalizedData.mafatih_collections) ? normalizedData.mafatih_collections : [];
+  collections.forEach(col => {
+    if (col && Array.isArray(col.items)) col.items.forEach(id => bookmarkIdSet.add(Number(id)));
+  });
+  const settingsCount = normalizedKeys.filter(k => BACKUP_SETTINGS_KEY_SET.has(k)).length;
   const qadaExcluded = sourceEnvelope.includeQada === false && !Object.hasOwn(normalizedData, QADA_LEDGER_KEY);
 
   return {
@@ -860,7 +797,7 @@ function validateAndNormalizeBackupEnvelope(envelope, now = new Date()) {
       qadaRemainingTotal,
       qadaExcluded,
       bookmarksCount: bookmarkIdSet.size,
-      collectionsCount,
+      collectionsCount: collections.length,
       settingsCount,
       totalKeys
     }
@@ -1596,6 +1533,32 @@ function openBackupModal(triggerEl = null, options = {}) {
     ? Object.keys(currentEnv.data.mafatih_worship_history).length
     : 0;
 
+  const exportActions = [
+    {
+      downloadId: "backupDownloadBtn",
+      shareId: "backupShareBtn",
+      noun: "النسخة الاحتياطية",
+      runDownload: () => downloadBackupBlob(buildBackupEnvelope(new Date())),
+      runShare: () => shareBackupText(buildBackupEnvelope(new Date()))
+    },
+    {
+      downloadId: "backupDownloadQadaBtn",
+      shareId: "backupShareQadaBtn",
+      noun: "سجل القضاء وخطة السداد",
+      runDownload: () => downloadQadaBackupBlob(new Date()),
+      runShare: () => shareQadaBackupText(new Date())
+    }
+  ];
+
+  const restoreModesHtml = [
+    ["merge", true, "دمج مع البيانات الحالية", "يحتفظ بسجلاتك ومجموعاتك الحالية ويضيف إليها بيانات النسخة الاحتياطية."],
+    ["replace", false, "استبدال كامل", "يمسح البيانات الحالية ويستبدلها بالكامل بمحتوى النسخة الاحتياطية."]
+  ].map(([val, checked, title, sub]) => `
+            <label class="backup-mode-opt">
+              <input type="radio" name="backupRestoreMode" value="${val}"${checked ? " checked" : ""}>
+              <span class="backup-mode-copy"><span class="backup-mode-title">${title}</span><span class="backup-mode-sub">${sub}</span></span>
+            </label>`).join("");
+
   $("#dlgTitle").textContent = "النسخ الاحتياطي والاستعادة";
   $("#dlgBody").innerHTML = `
     <div class="backup-dlg-stack" id="backupDialog">
@@ -1607,68 +1570,40 @@ function openBackupModal(triggerEl = null, options = {}) {
       <div class="backup-panel" id="backupPanelExport" role="tabpanel" aria-labelledby="backupTabExport" ${initialTab === "export" ? "" : "hidden"}>
         ${hasFileHandleSync ? `
         <div class="backup-sec" id="backupLinkedFileSection">
-          <div class="backup-sec-title">
-            <span>مزامنة تلقائية مع ملف محلي مرتبط</span>
-          </div>
+          <div class="backup-sec-title"><span>مزامنة تلقائية مع ملف محلي مرتبط</span></div>
           <p class="backup-sec-note">اربط ملف نسخة احتياطية داخل مجلد متزامن (مثل iCloud أو Google Drive أو OneDrive) ليتم تحديث النسخة الاحتياطية تلقائياً عند كل تغيير في بياناتك.</p>
-          <div id="backupLinkedFileStatus" hidden>
-            <span class="backup-file-pill" id="backupLinkedFileName"></span>
-          </div>
+          <div id="backupLinkedFileStatus" hidden><span class="backup-file-pill" id="backupLinkedFileName"></span></div>
           <div class="backup-btn-row">
             <button type="button" class="btn tonal sl" id="backupLinkFileBtn">ربط ملف نسخ احتياطي</button>
             <button type="button" class="btn outlined sl" id="backupUnlinkFileBtn" hidden>إلغاء الربط</button>
           </div>
         </div>` : ""}
-
         <div class="backup-sec" id="backupFullExportSection">
-          <div class="backup-sec-title">
-            <span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span>
-          </div>
+          <div class="backup-sec-title"><span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span></div>
           <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، سجل القضاء وخطة السداد، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
           <div class="backup-btn-row">
-            <button type="button" class="btn btn-primary sl" id="backupDownloadBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "النسخة الاحتياطية الكاملة")}">
-              ${ic("download", "s16")}
-              <span>تصدير ملف</span>
-            </button>
-            <button type="button" class="btn tonal sl" id="backupShareBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "النسخة الاحتياطية الكاملة")}">
-              ${ic("share", "s16")}
-              <span>مشاركة</span>
-            </button>
+            <button type="button" class="btn btn-primary sl" id="backupDownloadBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "النسخة الاحتياطية الكاملة")}">${ic("download", "s16")}<span>تصدير ملف</span></button>
+            <button type="button" class="btn tonal sl" id="backupShareBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "النسخة الاحتياطية الكاملة")}">${ic("share", "s16")}<span>مشاركة</span></button>
           </div>
         </div>
-
         <div class="backup-sec" id="backupQadaSection">
-          <div class="backup-sec-title">
-            <span>سجل القضاء وخطة السداد</span>
-          </div>
+          <div class="backup-sec-title"><span>سجل القضاء وخطة السداد</span></div>
           <p class="backup-sec-note">تصدير أو مشاركة نسخة مستقلة لبيانات القضاء وخطة السداد فقط، علماً بأنها مشمولة تلقائياً ضمن النسخة الاحتياطية الكاملة أعلاه.</p>
           <div class="backup-btn-row">
-            <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "سجل القضاء وخطة السداد")}">
-              ${ic("download", "s16")}
-              <span>تصدير ملف</span>
-            </button>
-            <button type="button" class="btn tonal sl" id="backupShareQadaBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "سجل القضاء وخطة السداد")}">
-              ${ic("share", "s16")}
-              <span>مشاركة</span>
-            </button>
+            <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "سجل القضاء وخطة السداد")}">${ic("download", "s16")}<span>تصدير ملف</span></button>
+            <button type="button" class="btn tonal sl" id="backupShareQadaBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "سجل القضاء وخطة السداد")}">${ic("share", "s16")}<span>مشاركة</span></button>
           </div>
         </div>
-
         <div class="inline-error-box" id="backupExportError" role="alert" hidden></div>
       </div>
 
       <div class="backup-panel" id="backupPanelImport" role="tabpanel" aria-labelledby="backupTabImport" ${initialTab === "import" ? "" : "hidden"}>
         <div class="backup-sec">
-          <div class="backup-sec-title">
-            <span>استيراد من نص أو ملف نسخة احتياطية</span>
-          </div>
+          <div class="backup-sec-title"><span>استيراد من نص أو ملف نسخة احتياطية</span></div>
           <p class="backup-sec-note">اختر ملف نسخة احتياطية أو الصق رسالة النسخة الاحتياطية لمعاينة البيانات قبل الاستعادة. يدعم أيضاً ملفات سجل القضاء وخطة السداد.</p>
           <div class="backup-btn-row backup-file-picker">
             <input type="file" class="sr-only backup-file-input" id="backupImportFileInput" accept=".amli">
-            <label class="btn tonal sl backup-file-label" for="backupImportFileInput">
-              ${ic("upload", "s16")}
-              <span>استيراد ملف</span>
-            </label>
+            <label class="btn tonal sl backup-file-label" for="backupImportFileInput">${ic("upload", "s16")}<span>استيراد ملف</span></label>
           </div>
           <textarea class="backup-textarea" id="backupImportCodeInput" dir="auto" placeholder="الصق نص النسخة الاحتياطية أو محتوى ملف النسخة هنا..." aria-label="نص النسخة الاحتياطية للاستيراد"></textarea>
           <div class="backup-field" id="backupImportPassphraseWrap" hidden>
@@ -1682,21 +1617,9 @@ function openBackupModal(triggerEl = null, options = {}) {
         </div>
 
         <div class="backup-preview-box" id="backupImportPreview" hidden>
-          <div class="backup-sec-title">
-            <span>معاينة البيانات الجاهزة للاستعادة</span>
-            <span class="pop-badge" id="backupPreviewDate"></span>
-          </div>
+          <div class="backup-sec-title"><span>معاينة البيانات الجاهزة للاستعادة</span><span class="pop-badge" id="backupPreviewDate"></span></div>
           <div class="backup-preview-grid" id="backupPreviewStats"></div>
-          <div class="backup-mode-group" role="radiogroup" aria-label="وضع الاستعادة">
-            <label class="backup-mode-opt">
-              <input type="radio" name="backupRestoreMode" value="merge" checked>
-              <span class="backup-mode-copy"><span class="backup-mode-title">دمج مع البيانات الحالية</span><span class="backup-mode-sub">يحتفظ بسجلاتك ومجموعاتك الحالية ويضيف إليها بيانات النسخة الاحتياطية.</span></span>
-            </label>
-            <label class="backup-mode-opt">
-              <input type="radio" name="backupRestoreMode" value="replace">
-              <span class="backup-mode-copy"><span class="backup-mode-title">استبدال كامل</span><span class="backup-mode-sub">يمسح البيانات الحالية ويستبدلها بالكامل بمحتوى النسخة الاحتياطية.</span></span>
-            </label>
-          </div>
+          <div class="backup-mode-group" role="radiogroup" aria-label="وضع الاستعادة">${restoreModesHtml}</div>
           <button type="button" class="btn btn-primary sl" id="backupConfirmRestoreBtn">تأكيد الاستعادة</button>
         </div>
       </div>
@@ -1719,20 +1642,14 @@ function openBackupModal(triggerEl = null, options = {}) {
 
   function switchBackupTab(nextTab, { focusTab = false } = {}) {
     const isExport = nextTab !== "import";
-    if (tabExport) {
-      tabExport.setAttribute("aria-selected", String(isExport));
-      tabExport.tabIndex = isExport ? 0 : -1;
-    }
-    if (tabImport) {
-      tabImport.setAttribute("aria-selected", String(!isExport));
-      tabImport.tabIndex = !isExport ? 0 : -1;
+    for (const [tab, active] of [[tabExport, isExport], [tabImport, !isExport]]) {
+      if (!tab) continue;
+      tab.setAttribute("aria-selected", String(active));
+      tab.tabIndex = active ? 0 : -1;
     }
     if (panelExport) panelExport.hidden = !isExport;
     if (panelImport) panelImport.hidden = isExport;
-    if (focusTab) {
-      const target = isExport ? tabExport : tabImport;
-      if (target) target.focus();
-    }
+    if (focusTab) (isExport ? tabExport : tabImport)?.focus();
   }
 
   if (tabExport) tabExport.onclick = () => switchBackupTab("export");
@@ -1757,10 +1674,6 @@ function openBackupModal(triggerEl = null, options = {}) {
     setFieldError(field, importErrEl, msg, { focus: Boolean(targetInput) });
   };
 
-  const notifyAction = msg => {
-    toast(msg);
-  };
-
   const bindExportAction = (sel, actionFn, fallbackErr) => {
     const btn = $(sel);
     if (!btn) return;
@@ -1774,27 +1687,17 @@ function openBackupModal(triggerEl = null, options = {}) {
     };
   };
 
-  bindExportAction("#backupShareBtn", async () => {
-    const res = await shareBackupText(buildBackupEnvelope(new Date()));
-    if (res.method === "share") notifyAction("تمت مشاركة نص النسخة الاحتياطية");
-    else if (res.method === "copy") notifyAction("تم نسخ نص النسخة الاحتياطية إلى الحافظة");
-  }, "تعذرت مشاركة النسخة الاحتياطية.");
-
-  bindExportAction("#backupDownloadBtn", async () => {
-    await downloadBackupBlob(buildBackupEnvelope(new Date()));
-    notifyAction("تم تصدير ملف النسخة الاحتياطية");
-  }, "تعذر تصدير ملف النسخة الاحتياطية.");
-
-  bindExportAction("#backupDownloadQadaBtn", async () => {
-    await downloadQadaBackupBlob(new Date());
-    notifyAction("تم تصدير ملف سجل القضاء وخطة السداد");
-  }, "تعذر تصدير ملف سجل القضاء وخطة السداد.");
-
-  bindExportAction("#backupShareQadaBtn", async () => {
-    const res = await shareQadaBackupText(new Date());
-    if (res.method === "share") notifyAction("تمت مشاركة نص سجل القضاء وخطة السداد");
-    else if (res.method === "copy") notifyAction("تم نسخ نص سجل القضاء وخطة السداد إلى الحافظة");
-  }, "تعذرت مشاركة سجل القضاء وخطة السداد.");
+  exportActions.forEach(s => {
+    bindExportAction(`#${s.downloadId}`, async () => {
+      await s.runDownload();
+      toast(`تم تصدير ملف ${s.noun}`);
+    }, `تعذر تصدير ملف ${s.noun}.`);
+    bindExportAction(`#${s.shareId}`, async () => {
+      const res = await s.runShare();
+      if (res.method === "share") toast(`تمت مشاركة نص ${s.noun}`);
+      else if (res.method === "copy") toast(`تم نسخ نص ${s.noun} إلى الحافظة`);
+    }, `تعذرت مشاركة ${s.noun}.`);
+  });
 
   const linkedStatusWrap = $("#backupLinkedFileStatus");
   const linkBtn = $("#backupLinkFileBtn");
@@ -1912,14 +1815,16 @@ function openBackupModal(triggerEl = null, options = {}) {
       if (dateEl) dateEl.textContent = formatGregorianTimestampAr(validated.exportedAt);
       if (statsEl) {
         const c = validated.counts;
-        const qadaPreviewVal = c.qadaExcluded ? "غير مشمول" : String(c.qadaRemainingTotal);
-        statsEl.innerHTML = `
-          <div class="backup-preview-stat"><span class="backup-preview-val">${c.worshipDays}</span><span class="backup-preview-lbl">أيام سجل المتابعة</span></div>
-          <div class="backup-preview-stat"><span class="backup-preview-val">${qadaPreviewVal}</span><span class="backup-preview-lbl">متبقي سجل القضاء</span></div>
-          <div class="backup-preview-stat"><span class="backup-preview-val">${c.bookmarksCount}</span><span class="backup-preview-lbl">الأعمال المحفوظة</span></div>
-          <div class="backup-preview-stat"><span class="backup-preview-val">${c.collectionsCount}</span><span class="backup-preview-lbl">المجموعات</span></div>
-          <div class="backup-preview-stat"><span class="backup-preview-val">${c.settingsCount}</span><span class="backup-preview-lbl">الإعدادات والتفضيلات</span></div>
-        `;
+        const previewRows = [
+          [c.worshipDays, "أيام سجل المتابعة"],
+          [c.qadaExcluded ? "غير مشمول" : String(c.qadaRemainingTotal), "متبقي سجل القضاء"],
+          [c.bookmarksCount, "الأعمال المحفوظة"],
+          [c.collectionsCount, "المجموعات"],
+          [c.settingsCount, "الإعدادات والتفضيلات"]
+        ];
+        statsEl.innerHTML = previewRows.map(([val, lbl]) =>
+          `<div class="backup-preview-stat"><span class="backup-preview-val">${val}</span><span class="backup-preview-lbl">${lbl}</span></div>`
+        ).join("");
       }
       if (previewBox) previewBox.hidden = false;
       announceStatus("تمت معاينة النسخة الاحتياطية بنجاح");
