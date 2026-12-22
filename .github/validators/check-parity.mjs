@@ -8,6 +8,18 @@ const CHUNK_STRING_FIELDS = ["arabic_text", "book", "part"];
 const CHUNK_OPTIONAL_FIELDS = ["about", "guide", "fadila", "after_ziyarah", "primary_source_note"];
 
 const VALID_ENTRY_KINDS = new Set(["practice", "structural_note", "reference_note"]);
+const VALID_REFERENCE_NOTE_TYPES = new Set([
+  "فضائل وثواب وخواص",
+  "سور وآيات ومرويات ومقدمات",
+  "آداب وأحكام"
+]);
+const EXPECTED_RECLASSIFIED_REFERENCE_TYPES = new Map([
+  [129, "فضائل وثواب وخواص"],
+  [233, "سور وآيات ومرويات ومقدمات"],
+  [265, "فضائل وثواب وخواص"],
+  [327, "فضائل وثواب وخواص"],
+  [379, "آداب وأحكام"]
+]);
 
 function stableEq(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
@@ -145,6 +157,14 @@ export function validateParity(datasets) {
     if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
       errors.push(`ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
     }
+    if (item.entry_kind === "reference_note" && !VALID_REFERENCE_NOTE_TYPES.has(item.type)) {
+      errors.push(`ID ${id} (reference_note): invalid practice-only type ${JSON.stringify(item.type)}`);
+    }
+    if (EXPECTED_RECLASSIFIED_REFERENCE_TYPES.has(id) && item.type !== EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id)) {
+      errors.push(
+        `ID ${id}: expected reclassified reference_note type ${JSON.stringify(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id))}, got ${JSON.stringify(item.type)}`
+      );
+    }
 
     // 3. data/calendar_schedule.json parity (including is_eve / include_eve flags)
     const isNonPracticeNote = item.entry_kind === "structural_note" || item.entry_kind === "reference_note";
@@ -210,6 +230,13 @@ export function validateParity(datasets) {
       for (const field of HOME_INDEX_FIELDS) {
         if (!stableEq(fullItem[field], item[field])) {
           errors.push(`ID ${item.id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_home_index.json`);
+        }
+      }
+      if (item.execution_window?.recurrence === "anytime") {
+        if (item.schedule_mode === "excluded") {
+          errors.push(`ID ${item.id}: excluded anytime row must not appear in data/mafatih_home_index.json`);
+        } else if (item.home_section !== "educational_prostration") {
+          errors.push(`ID ${item.id}: dead anytime row must not appear in data/mafatih_home_index.json`);
         }
       }
     }

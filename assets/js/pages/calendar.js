@@ -95,7 +95,8 @@ function getGlobalSearchMatches(
     if (!isDiscoverableEntry(it) || !matchesSearchFacets(it, tf, typeF, catF)) continue;
     if (tokens.length) {
       const sf = computeItemSearchFields(it);
-      const hay = sf ? sf._sGlobal : normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)} ${getItemTemporalLabel(it)} ${it.temporal || ""}`);
+      const tagsText = Array.isArray(it.tags) && it.tags.length ? it.tags.join(" ") : "";
+      const hay = sf ? sf._sGlobal : normArSearch(`${it.title || ""} ${it.about || ""} ${it.main || ""} ${getCanonicalShelf(it)} ${getItemTemporalLabel(it)} ${it.temporal || ""} ${tagsText}`);
       if (!matchesAllTokens(hay, tokens)) continue;
       const titleNorm = sf ? sf._sTitle : normArSearch(it.title);
       const rank = titleMatchRank(titleNorm, tokens);

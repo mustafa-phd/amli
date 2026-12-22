@@ -1,17 +1,7 @@
 // Route-scoped ES module: Arabic search normalization, item classification, field indexing & token matching.
-import { coreHooks, CANONICAL_SHELF_ORDER, normAr, normalizeUiDigits } from "./state.js";
+import { coreHooks, CANONICAL_SHELF_ORDER, normAr } from "./state.js";
 
-const AHRAZ_MAINS = new Set([
-  "بعض الأحراز والأدعية الموجزة",
-  "الفصل التاسع: في بعض الأحراز والعوذات",
-  "بعض الأدعية الموجزة والعوذات المختصرة"
-]);
-const SURAH_MAINS = new Set([
-  "ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات",
-  "فضائل بعض السور",
-  "سور العنكبوت والروم والدخان وحديث الكساء",
-  "آيات الاسم الأعظم"
-]);
+const CANONICAL_SHELF_SET = new Set(CANONICAL_SHELF_ORDER);
 const HAWAIJ_MAINS = new Set([
   "الفصل العاشر: أدعية لحوائج الدنيا والآخرة",
   "الفصل السابع: أدعية للهم والغم والخوف وغيرها",
@@ -23,22 +13,30 @@ const HAWAIJ_MAINS = new Set([
 ]);
 
 function getCanonicalShelf(it) {
-  const book = typeof it?.book === "string" ? it.book.trim() : "";
+  const category = typeof it?.category === "string" ? it.category.trim() : "";
+  if (category && CANONICAL_SHELF_SET.has(category)) return category;
   const main = typeof it?.main === "string" ? it.main.trim() : "";
   const type = typeof it?.type === "string" ? it.type.trim() : "";
   const title = typeof it?.title === "string" ? it.title.trim() : "";
-  if (main === "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها") return "أدعية الآلام والأسقام";
-  if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
-  if (type === "مناجاة" || main.includes("المناجاة") || main.includes("مناجاة")) return "المناجاة";
-  if (type === "صلوات على المعصومين" || main === "المقام الثالث: الصلوات على الحجج الطاهرة عليهم السلام") return "الصلوات على المعصومين";
-  if (book === "الباب الثالث: الزيارات" || normalizeUiDigits(book) === "الخاتمة 1: زيارة الأنبياء والمؤمنين" || type === "زيارات وإذن دخول ووداع") return "الزيارات";
-  if (main === "الصلوات المستحبة التي لم تُذكر في مفاتيح الجنان" || type === "صلوات ركعتية") return "الصلوات المستحبة";
-  if (type === "أحراز وعوذات" || AHRAZ_MAINS.has(main)) return "الأحراز والعوذات";
+  if (type === "مناجاة") return "المناجاة";
+  if (type === "صلوات على المعصومين") return "الصلوات على المعصومين";
+  if (type === "زيارات وإذن دخول ووداع") return "الزيارات";
+  if (type === "صلوات ركعتية") return "الصلوات المستحبة";
+  if (type === "أحراز وعوذات") return "الأحراز والعوذات";
   if (type === "تعقيبات" || type === "تسبيحات وتهليلات واستغفار") return "التعقيبات والأذكار";
   if (type === "استخارة وتفاؤل") return "الاستخارة والتفاؤل";
-  if (type === "آداب وأحكام" || /^(المقدمة|مقدمة|تعليم)/.test(title)) return "تعلم";
   if (type === "أعمال ومناسك") return "أعمال ومناسك";
-  if (SURAH_MAINS.has(main) || type === "سور وآيات ومرويات ومقدمات" || type === "فضائل وثواب وخواص") return "خواص السور والآيات";
+  if (type === "آداب وأحكام") {
+    if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
+    return "تعلم";
+  }
+  if (type === "سور وآيات ومرويات ومقدمات" || type === "فضائل وثواب وخواص") {
+    if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
+    if (/^(المقدمة|مقدمة|تعليم)/.test(title)) return "تعلم";
+    return "خواص السور والآيات";
+  }
+  if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
+  if (main === "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها") return "أدعية الآلام والأسقام";
   if (HAWAIJ_MAINS.has(main)) return "أدعية الحوائج والفرج";
   return "الأدعية المأثورة";
 }
@@ -139,10 +137,11 @@ function computeItemSearchFields(it) {
   const shelf = getCanonicalShelf(it);
   const sShelf = getNormalizedShelf(shelf);
   const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${it.temporal || ""}`);
+  const sTags = Array.isArray(it.tags) && it.tags.length ? normArSearch(it.tags.join(" ")) : "";
 
   const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
   const sOther = joinNonEmptySearchParts(sCal, sShelf);
-  const sGlobal = joinNonEmptySearchParts(sOther, sTemporal);
+  const sGlobal = joinNonEmptySearchParts(sOther, sTemporal, sTags);
 
   entry = {
     _normTitle: normTitle,

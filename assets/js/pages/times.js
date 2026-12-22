@@ -58,20 +58,24 @@ const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
   429: "basmala_hawqala7",
   467: "istighfar400"
 });
-const EDUCATIONAL_PROSTRATION_CARDS = Object.freeze([
-  Object.freeze({
-    id: 436,
-    stationId: "edu-m-436",
-    title: "كيفية سجدة الشكر",
-    kind: "تعليمي • سجدة الشكر"
-  }),
-  Object.freeze({
-    id: 437,
-    stationId: "edu-m-437",
-    title: "سجدة الإمام الكاظم والإمام الرضا عليهما السلام وبعض أصحابهما",
-    kind: "تعليمي • سجدة الشكر"
-  })
-]);
+const EDUCATIONAL_PROSTRATION_KIND = "تعليمي • سجدة الشكر";
+function getEducationalProstrationCards() {
+  const items = Array.isArray(state.data) ? state.data : [];
+  const cards = [];
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    if (it && it.home_section === "educational_prostration" && Number.isInteger(it.id)) {
+      cards.push({
+        id: it.id,
+        stationId: `edu-m-${it.id}`,
+        title: typeof it.title === "string" ? it.title : "",
+        kind: EDUCATIONAL_PROSTRATION_KIND
+      });
+    }
+  }
+  cards.sort((a, b) => a.id - b.id);
+  return cards;
+}
 function getDedicatedTasbihPresetId(item) {
   if (!item || item.id == null) return null;
   const numId = Number(item.id);
@@ -1712,7 +1716,8 @@ function renderWorshipSections(now, stations) {
   }
 
   // Dedicated educational prostration cards (removed from prayer drawers, full-width cards linking to aml.html)
-  if (EDUCATIONAL_PROSTRATION_CARDS.length > 0) {
+  const educationalProstrationCards = getEducationalProstrationCards();
+  if (educationalProstrationCards.length > 0) {
     let eduHead = existingHeads.get("educational");
     if (!eduHead) {
       eduHead = document.createElement("div");
@@ -1737,8 +1742,8 @@ function renderWorshipSections(now, stations) {
       eduGrid.dataset.sectionMode = "educational";
     }
     const desiredEduCards = [];
-    for (let e = 0; e < EDUCATIONAL_PROSTRATION_CARDS.length; e++) {
-      const def = EDUCATIONAL_PROSTRATION_CARDS[e];
+    for (let e = 0; e < educationalProstrationCards.length; e++) {
+      const def = educationalProstrationCards[e];
       let wrap = existingWraps.get(def.stationId);
       if (wrap) {
         existingWraps.delete(def.stationId);
