@@ -158,6 +158,10 @@ export async function validateLibrarySearchPicker() {
   );
   assert(/\.sbar input\{[^}]*min-height:44px/.test(baseCss), "assets/css/base.css .sbar input must enforce 44px minimum touch target");
   assert(/\.icon-btn\{[^}]*width:44px[^}]*height:44px/.test(baseCss), "assets/css/base.css .icon-btn must enforce 44px minimum touch target");
+  assert(
+    /\.lib-picker-list\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/.test(libraryCss),
+    "assets/css/library.css must set flex-shrink:0 on .lib-picker-list>* so wrapped picker rows never clip vertically"
+  );
   assert(/\.lib-picker-item\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-item must enforce 44px minimum touch target");
   assert(/\.lib-picker-more-btn\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-more-btn must enforce 44px minimum touch target");
   assert(
@@ -166,8 +170,9 @@ export async function validateLibrarySearchPicker() {
     "assets/css/library.css must render .lib-grouped-grid .two-col-grid as full-width single column on all viewports"
   );
   assert(
-    /\.lib-grouped-grid\s+\.card-remove-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px/.test(libraryCss),
-    "assets/css/library.css must style .card-remove-btn as a compact 32x32 button"
+    /\.lib-grouped-grid\s+\.card-remove-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px[^}]*overflow:\s*visible/.test(libraryCss) &&
+    /\.lib-grouped-grid\s+\.card-remove-btn::after\s*\{[^}]*inset:\s*-6px/.test(libraryCss),
+    "assets/css/library.css must style .card-remove-btn as a compact 32x32 button with overflow:visible and a ::after inset:-6px 44x44 touch target"
   );
   assert(
     /\.lib-grouped-grid\s+\.lib-card-wrap\s*\{[^}]*content-visibility:\s*auto[^}]*contain-intrinsic-size:\s*auto\s+108px/.test(libraryCss),
