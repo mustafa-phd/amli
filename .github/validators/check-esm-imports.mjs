@@ -1143,17 +1143,19 @@ function validateEsmGraph(jsFiles, { isMinified }) {
       }
     }
 
-    // 4. Verify every referenced exported symbol from another module is imported or locally declared (source graph)
+    // 4. Verify every referenced exported symbol from another module and *Mod namespace alias is imported or locally declared (source graph)
     if (!isMinified) {
     const reported = new Set();
+    const modIdentRe = /^[A-Z][A-Za-z0-9]*Mod$/;
     for (let i = 0; i < tokens.length; i++) {
       if (isInRanges(i, importTokenRanges)) continue;
       const tok = tokens[i];
       if (tok.type !== "ident") continue;
       const name = tok.value;
+      const isModRef = modIdentRe.test(name);
       const exporters = allExportedSymbols.get(name);
-      if (!exporters) continue;
-      if (exporters.has(relPath)) continue;
+      if (!exporters && !isModRef) continue;
+      if (exporters?.has(relPath)) continue;
       if (importedLocals.has(name) || localDecls.has(name)) continue;
 
       const prev = tokens[i - 1];
@@ -1174,9 +1176,15 @@ function validateEsmGraph(jsFiles, { isMinified }) {
 
       if (!reported.has(name)) {
         reported.add(name);
-        errors.push(
-          `${relPath}:${tok.line} references "${name}" (exported by ${Array.from(exporters).join(", ")}) without importing or declaring it`
-        );
+        if (exporters) {
+          errors.push(
+            `${relPath}:${tok.line} references "${name}" (exported by ${Array.from(exporters).join(", ")}) without importing or declaring it`
+          );
+        } else {
+          errors.push(
+            `${relPath}:${tok.line} references unbound namespace "${name}" without importing or declaring it`
+          );
+        }
       }
     }
     }
