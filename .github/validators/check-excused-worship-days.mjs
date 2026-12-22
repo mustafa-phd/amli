@@ -27,6 +27,8 @@ import {
   setWorshipDayExcused,
   setExcusedPauseActive,
   loadWorshipHistory,
+  flushWorshipHistorySave,
+  rehydrateWorshipHistoryInPlace,
   syncStationToWorshipHistory,
   recordWorshipDhikr,
   handleCrossTabStorageEvent,
@@ -971,6 +973,7 @@ export async function validateExcusedWorshipDays() {
               // K4b: Cross-tab un-excuse via rehydrateWorshipHistoryInPlace (reconcileStorageChangesOnVisible)
               state.firedToday = {};
               setWorshipDayExcused(dhuhrIslamicKey, true, dhuhrPlus2m);
+              flushWorshipHistorySave(dhuhrPlus2m);
               const dhuhrPlus3m = new Date(dhuhrDayPt.dhuhr.getTime() + 3 * 60000);
               const reExcusedStations = runForegroundAlertCycle(dhuhrPlus3m, dhuhrCore, { syncSw: true });
               await Promise.resolve();
@@ -995,6 +998,91 @@ export async function validateExcusedWorshipDays() {
               assert(swAfterCrossTab > swBeforeCrossTab, "Cross-tab in-place un-excuse must sync updated schedule to Service Worker");
               }
             );
+          }
+
+          // K5: Pending ON/OFF excused overrides must survive concurrent WORSHIP_HISTORY_KEY rehydrate+flush,
+          // while remote EXCUSED_PAUSE_ACTIVE_KEY toggles or storage clears must supersede uncommitted local overrides.
+          {
+            const k5DayKey = coreHooks.getIslamicDayKey(daytimeNow);
+            assert(Boolean(k5DayKey), "K5 requires a valid Islamic day key");
+
+            // K5a: Pending ON toggle survives concurrent WORSHIP_HISTORY_KEY rehydration + subsequent remote edit + flush
+            storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+            storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
+              [k5DayKey]: { stations: {}, dhikrTotal: 5, tasbihSessions: 0 }
+            }));
+            loadWorshipHistory(daytimeNow);
+            setExcusedPauseActive(true, daytimeNow);
+            assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === true, "K5a: local ON toggle must mark day excused in memory");
+
+            // Remote tab writes unrelated WORSHIP_HISTORY_KEY update during 1200ms debounce window
+            storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
+              [k5DayKey]: { stations: { fajr: { done: true, steps: [0] } }, dhikrTotal: 12, tasbihSessions: 0 }
+            }));
+            rehydrateWorshipHistoryInPlace();
+            assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === true, "K5a: pending ON excused override must survive rehydrateWorshipHistoryInPlace");
+            assert(state.worshipHistory[k5DayKey]?.dhikrTotal === 12, "K5a: rehydration must still pull remote dhikrTotal");
+            assert(state.worshipHistory[k5DayKey]?.stations?.fajr?.done === true, "K5a: rehydration must still pull remote station completion");
+
+            // Second remote tab write before debounce flush must still preserve unconsumed ON override
+            storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
+              [k5DayKey]: { stations: { fajr: { done: true, steps: [0] } }, dhikrTotal: 19, tasbihSessions: 1 }
+            }));
+            assert(flushWorshipHistorySave(daytimeNow) === true, "K5a: flushWorshipHistorySave must commit pending ON override");
+            const k5aPersisted = JSON.parse(storage.map.get(WORSHIP_HISTORY_KEY) || "{}");
+            assert(k5aPersisted[k5DayKey]?.excused === true, "K5a: flushed storage must retain excused=true");
+            assert(k5aPersisted[k5DayKey]?.dhikrTotal === 19 && k5aPersisted[k5DayKey]?.tasbihSessions === 1, "K5a: flushed storage must preserve latest remote dhikr/tasbih");
+
+            // K5b: Pending OFF toggle survives concurrent WORSHIP_HISTORY_KEY rehydration (carrying stale excused=true) + flush
+            setExcusedPauseActive(false, daytimeNow);
+            assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === false, "K5b: local OFF toggle must clear excused in memory");
+
+            // Remote tab writes WORSHIP_HISTORY_KEY with stale excused=true during 1200ms debounce window
+            storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
+              [k5DayKey]: { excused: true, stations: { fajr: { done: true, steps: [0] } }, dhikrTotal: 25, tasbihSessions: 1 }
+            }));
+            rehydrateWorshipHistoryInPlace();
+            assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === false, "K5b: pending OFF excused override must survive rehydrateWorshipHistoryInPlace");
+            assert(state.worshipHistory[k5DayKey]?.dhikrTotal === 25, "K5b: rehydration must still pull remote dhikrTotal");
+
+            assert(flushWorshipHistorySave(daytimeNow) === true, "K5b: flushWorshipHistorySave must commit pending OFF override");
+            const k5bPersisted = JSON.parse(storage.map.get(WORSHIP_HISTORY_KEY) || "{}");
+            assert(!k5bPersisted[k5DayKey]?.excused, "K5b: flushed storage must not retain stale excused=true after OFF toggle");
+            assert(k5bPersisted[k5DayKey]?.dhikrTotal === 25, "K5b: flushed storage must preserve remote dhikrTotal");
+
+            // K5c: Remote EXCUSED_PAUSE_ACTIVE_KEY toggle supersedes uncommitted local excused override and cancels pending save
+            storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+            storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
+              [k5DayKey]: { stations: {}, dhikrTotal: 3, tasbihSessions: 0 }
+            }));
+            loadWorshipHistory(daytimeNow);
+            setWorshipDayExcused(k5DayKey, true, daytimeNow);
+            assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === true, "K5c: uncommitted local override should mark day excused");
+
+            // Another tab toggles EXCUSED_PAUSE_ACTIVE_KEY remotely and writes its own history snapshot
+            storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+            const remoteSupersedeRaw = JSON.stringify({
+              [k5DayKey]: { stations: {}, dhikrTotal: 7, tasbihSessions: 0 }
+            });
+            storage.map.set(WORSHIP_HISTORY_KEY, remoteSupersedeRaw);
+            rehydrateWorshipHistoryInPlace();
+            assert(state.excusedPauseActive === true, "K5c: remote EXCUSED_PAUSE_ACTIVE_KEY toggle must update state.excusedPauseActive");
+            assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === false, "K5c: remote EXCUSED_PAUSE_ACTIVE_KEY toggle must clear uncommitted local excused override");
+            assert(flushWorshipHistorySave(daytimeNow) === false, "K5c: clearing uncommitted override with no pending dhikr deltas must cancel pending save");
+            assert(storage.map.get(WORSHIP_HISTORY_KEY) === remoteSupersedeRaw, "K5c: remote history snapshot must not be overwritten after supersede");
+
+            // K5d: Remote storage clear (WORSHIP_HISTORY_KEY deleted) supersedes uncommitted local excused override
+            storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+            storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
+              [k5DayKey]: { stations: {}, dhikrTotal: 2, tasbihSessions: 0 }
+            }));
+            loadWorshipHistory(daytimeNow);
+            setWorshipDayExcused(k5DayKey, true, daytimeNow);
+            storage.map.delete(WORSHIP_HISTORY_KEY);
+            rehydrateWorshipHistoryInPlace();
+            assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === false, "K5d: storage clear must discard uncommitted local excused override");
+            assert(flushWorshipHistorySave(daytimeNow) === false, "K5d: storage clear with no pending dhikr deltas must cancel pending save");
+            assert(storage.map.get(WORSHIP_HISTORY_KEY) === undefined, "K5d: cleared storage must remain empty without stale write-back");
           }
 
           scheduleNextStationAlert(daytimeNow, [], []);
