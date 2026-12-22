@@ -342,6 +342,7 @@ function getAlertSpecialStations(now) {
     return worshipCache.alertSpecials;
   }
   const { baseTimes, nextBaseTimes, prevBaseTimes, ongoingSunnah } = getCachedBaseTimes(now);
+  if (!baseTimes) return null;
   const scheduleCtx = WorshipSchedule.resolveScheduleTimeContext({
     now,
     baseTimes,
@@ -359,7 +360,7 @@ function getAlertSpecialStations(now) {
   ) ? scheduleCtx.ongoingNight : null;
   return WorshipSchedule.buildAlertSpecialStations(
     scheduleCtx.dayPt,
-    scheduleCtx.calendarDaySunnah || baseTimes.sunnah,
+    (scheduleCtx.isBeforePrevSunset ? scheduleCtx.eveningSunnah : scheduleCtx.calendarDaySunnah) || baseTimes?.sunnah || null,
     activeMidnightSunnah,
     Boolean(activeMidnightSunnah)
   );
@@ -370,6 +371,7 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   if (prefs.enabled === false) return [];
   const excusedSig = buildExcusedStateSignature(now);
   const specials = getAlertSpecialStations(now);
+  if (!specials && (!Array.isArray(stations) || stations.length === 0)) return [];
   const cacheKey = `${worshipCache.key || ""}|${worshipCache.revision || 0}|${getHijriOffset()}|${excusedSig}|${serializeAlertPrefsForCache(prefs)}`;
   if (
     alertStationsCache.key === cacheKey &&

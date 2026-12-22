@@ -111,6 +111,7 @@ function resolveScheduleTimeContext({
   return {
     now: ref,
     isAfterSunset,
+    isBeforePrevSunset,
     isPreFajr,
     calendarDayPt,
     calendarDaySunnah,
@@ -923,7 +924,9 @@ function sortDrawerDeeds(now, deeds) {
 
 function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, isPreFajr = false) {
   const activeNightSunnah = (isPreFajr && hasValidMidnight(ongoingSunnah)) ? ongoingSunnah : eveningSunnah;
-  const midnightTime = activeNightSunnah.middleOfTheNight;
+  const midnightTime = activeNightSunnah && isValidDateObj(activeNightSunnah.middleOfTheNight)
+    ? activeNightSunnah.middleOfTheNight
+    : null;
   const midnightNightStart = activeNightSunnah && isValidDateObj(activeNightSunnah.start)
     ? activeNightSunnah.start
     : null;
@@ -1184,6 +1187,19 @@ function isTaqibatDeed(deed) {
   return result;
 }
 
+const nightPrayerDeedCache = new WeakMap();
+
+function isNightPrayerSpecificDeed(deed) {
+  if (!deed || typeof deed !== "object") return false;
+  const raw = deed.rawItem && typeof deed.rawItem === "object" ? deed.rawItem : deed;
+  const cacheKey = raw && typeof raw === "object" ? raw : deed;
+  if (nightPrayerDeedCache.has(cacheKey)) return nightPrayerDeedCache.get(cacheKey);
+  const titleNorm = raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "");
+  const result = /صلاه\s+(?:الليل|الوتر|وتر|الشفع|التهجد)|نافله\s+الليل|(?:في|بعد)\s+(?:سجده|قنوت|ركوع)\s+صلاه\s+(?:الليل|الوتر|وتر)/.test(titleNorm);
+  nightPrayerDeedCache.set(cacheKey, result);
+  return result;
+}
+
 const EMPTY_ARRAY_SENTINEL = Object.freeze([]);
 const filterWorshipScheduleCache = [];
 const FILTER_SCHEDULE_CACHE_MAX = 4;
@@ -1220,6 +1236,42 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
     });
   }
 
+  if (!f.nightPrayer && f.adhkar && coreKey !== EMPTY_ARRAY_SENTINEL) {
+    const hiddenLaylDeeds = filteredGroupedMafatih.get("layl");
+    if (Array.isArray(hiddenLaylDeeds) && hiddenLaylDeeds.length > 0) {
+      const saharStation = coreKey.find(st => st && st.id === "sahar") || null;
+      const eveDeedsStation = coreKey.find(st => st && st.id === "eve_deeds") || null;
+      const saharStartMs = saharStation ? getValidTimeMs(saharStation.time) : NaN;
+      const saharEndMs = saharStation ? getValidTimeMs(saharStation.endTime) : NaN;
+      const hasSaharWindow = Number.isFinite(saharStartMs) && Number.isFinite(saharEndMs);
+      for (let i = 0; i < hiddenLaylDeeds.length; i++) {
+        const deed = hiddenLaylDeeds[i];
+        if (!deed || isNightPrayerSpecificDeed(deed)) continue;
+        let targetStationId = null;
+        if (saharStation && hasSaharWindow) {
+          const deedStartMs = getValidTimeMs(deed.time);
+          const deedEndMs = getValidTimeMs(deed.endTime);
+          const startsInSahar = Number.isFinite(deedStartMs) && deedStartMs >= saharStartMs && deedStartMs <= saharEndMs;
+          const overlapsSahar = Number.isFinite(deedStartMs) && Number.isFinite(deedEndMs) && deedStartMs <= saharEndMs && deedEndMs >= saharStartMs;
+          if (startsInSahar || (!eveDeedsStation && overlapsSahar)) {
+            targetStationId = "sahar";
+          }
+        }
+        if (!targetStationId && eveDeedsStation) {
+          targetStationId = "eve_deeds";
+        }
+        if (!targetStationId) continue;
+        const existing = filteredGroupedMafatih.get(targetStationId);
+        if (Array.isArray(existing)) {
+          const alreadyPresent = existing.some(item => item === deed || (item && deed.id != null && item.id === deed.id));
+          if (!alreadyPresent) existing.push(deed);
+        } else {
+          filteredGroupedMafatih.set(targetStationId, [deed]);
+        }
+      }
+    }
+  }
+
   const visibleCoreStations = coreKey !== EMPTY_ARRAY_SENTINEL
     ? coreKey.filter(st => {
       if (!st) return false;
@@ -1232,6 +1284,17 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
       return Boolean(f[cat]);
     })
     : [];
+
+  const visibleCoreIds = new Set();
+  for (let i = 0; i < visibleCoreStations.length; i++) {
+    const st = visibleCoreStations[i];
+    if (st && st.id) visibleCoreIds.add(st.id);
+  }
+  for (const stationId of Array.from(filteredGroupedMafatih.keys())) {
+    if (!visibleCoreIds.has(stationId)) {
+      filteredGroupedMafatih.delete(stationId);
+    }
+  }
 
   const filteredAnytimeDeeds = anytimeKey !== EMPTY_ARRAY_SENTINEL
     ? anytimeKey.filter(d => (isTaqibatDeed(d) ? f.taqibat : f.adhkar))

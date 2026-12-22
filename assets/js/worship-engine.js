@@ -689,11 +689,13 @@ function buildWorshipStations(now = new Date()) {
   });
   const {
     isAfterSunset,
+    isBeforePrevSunset,
     isPreFajr,
     calendarDayPt,
     calendarDaySunnah,
     dayPt,
     eveningPt,
+    eveningSunnah,
     ongoingNight,
     prevSunset,
     nextFajr,
@@ -1144,7 +1146,12 @@ function buildWorshipStations(now = new Date()) {
   const activeMidnightSunnah = (hasOngoingMidnight && now.getTime() <= ongoingNight.middleOfTheNight.getTime() + ALERT_CATCHUP_MS)
     ? ongoingNight
     : null;
-  worshipCache.alertSpecials = WorshipSchedule.buildAlertSpecialStations(dayPt, calendarDaySunnah || baseTimes.sunnah, activeMidnightSunnah, Boolean(activeMidnightSunnah));
+  worshipCache.alertSpecials = WorshipSchedule.buildAlertSpecialStations(
+    dayPt,
+    (isBeforePrevSunset ? eveningSunnah : calendarDaySunnah) || baseTimes.sunnah,
+    activeMidnightSunnah,
+    Boolean(activeMidnightSunnah)
+  );
   worshipCache.groupedMafatih = groupedMafatih;
   worshipCache.anytimeDeeds = mafatihUntimed;
   return stations;

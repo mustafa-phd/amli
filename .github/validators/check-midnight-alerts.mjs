@@ -7,6 +7,7 @@ import { createMockCaches, installMockNotification } from "./lib/mock-notificati
 import { createMockStorage } from "./lib/mock-storage.mjs";
 import TzDate from "../../assets/js/tz-date.js";
 import PrayerTiming from "../../assets/js/prayer-timing.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   state,
   coreHooks,
@@ -66,7 +67,7 @@ export async function validateMidnightAlerts() {
     globalThis.clearTimeout = () => {};
 
     await import("../../assets/js/pages/times.js");
-    await import("../../assets/js/alert-sync.js");
+    const alertSyncMod = await import("../../assets/js/alert-sync.js");
     const checkFn = coreHooks.checkStationNotifications;
     const swSyncFn = coreHooks.syncScheduleToServiceWorker;
     assert(typeof checkFn === "function", "coreHooks.checkStationNotifications must be registered");
@@ -574,6 +575,86 @@ export async function validateMidnightAlerts() {
       `Reykjavik solstice scheduleNextStationAlert must schedule 2026-06-21 subh (got ${JSON.stringify(nextSolsticeAlert ? { id: nextSolsticeAlert.id, day: TzDate.getCivilDateKey(new Date(nextSolsticeAlert.time), reykjavikTz) } : null)})`
     );
     scheduleFn(reykjavikSolstice, [], []);
+
+    // 10b. Reykjavik solstice with midnight: true keeps tonight's 2026-06-20-midnight alert in foreground (warm & cold cache) and SW sync
+    state.firedToday = {};
+    ls.clear();
+    state.alertPrefs = saveAlertPrefs({
+      ...normalizeAlertPrefs({}),
+      enabled: true,
+      fajr: true,
+      dhuhr: true,
+      asr: true,
+      maghrib: true,
+      isha: true,
+      imsak: false,
+      iftar: false,
+      midnight: true,
+      preAlertMinutes: 0,
+      soundMode: "chime"
+    });
+    const expectedSolsticeMidnightMs = reykjavikPrevDay.sunnah.middleOfTheNight.getTime();
+    const expectedSolsticeNightStartMs = reykjavikPrevDay.sunnah.start.getTime();
+    worshipCache.key = "";
+    const solsticeMidnightStations = buildWorshipStations(reykjavikSolstice);
+    const warmMidnightAlerts = alertSyncMod.buildAlertStations(reykjavikSolstice, solsticeMidnightStations);
+    const warmMid = warmMidnightAlerts.find(s => s && s.id === "midnight");
+    assert(
+      Boolean(warmMid && warmMid.time && warmMid.time.getTime() === expectedSolsticeMidnightMs) &&
+      Boolean(warmMid.nightStart && warmMid.nightStart.getTime() === expectedSolsticeNightStartMs),
+      `Reykjavik solstice warm-cache foreground must include tonight's 2026-06-20 midnight (${reykjavikPrevDay.sunnah.middleOfTheNight.toISOString()}, got ${warmMid?.time?.toISOString()})`
+    );
+    worshipCache.key = "";
+    const coldMidnightAlerts = alertSyncMod.buildAlertStations(reykjavikSolstice, solsticeMidnightStations);
+    const coldMid = coldMidnightAlerts.find(s => s && s.id === "midnight");
+    assert(
+      Boolean(coldMid && coldMid.time && coldMid.time.getTime() === expectedSolsticeMidnightMs) &&
+      Boolean(coldMid.nightStart && coldMid.nightStart.getTime() === expectedSolsticeNightStartMs),
+      `Reykjavik solstice cold-cache foreground must include tonight's 2026-06-20 midnight (${reykjavikPrevDay.sunnah.middleOfTheNight.toISOString()}, got ${coldMid?.time?.toISOString()})`
+    );
+    const solsticeMidPayload = swSyncFn(reykjavikSolstice, solsticeMidnightStations, true);
+    const solsticeMidTags = (solsticeMidPayload && Array.isArray(solsticeMidPayload.stations))
+      ? solsticeMidPayload.stations.map(s => s.tag)
+      : [];
+    assert(
+      new Set(solsticeMidTags).size === solsticeMidTags.length,
+      "Reykjavik solstice midnight SW payload must not contain duplicate station tags"
+    );
+    const swMidItem = solsticeMidPayload?.stations?.find(s => s.tag === "2026-06-20-midnight");
+    assert(
+      Boolean(swMidItem && swMidItem.timeMs === expectedSolsticeMidnightMs),
+      `Reykjavik solstice SW payload must include 2026-06-20-midnight at ${reykjavikPrevDay.sunnah.middleOfTheNight.toISOString()} (got ${JSON.stringify(swMidItem || null)})`
+    );
+
+    // 11. Null guards: buildAlertSpecialStations(null, null, null, false) and alert-sync with state.coords = null must not throw
+    const nullSpecials = WorshipSchedule.buildAlertSpecialStations(null, null, null, false);
+    assert(
+      Boolean(nullSpecials && nullSpecials.midnight && nullSpecials.midnight.time === null && nullSpecials.midnight.nightStart === null && nullSpecials.shuruq && nullSpecials.shuruq.time === null),
+      `buildAlertSpecialStations(null, null, null, false) must return safe null times (got ${JSON.stringify(nullSpecials)})`
+    );
+    state.coords = null;
+    worshipCache.key = "";
+    worshipCache.alertSpecials = null;
+    assert(
+      alertSyncMod.getAlertSpecialStations(reykjavikSolstice) === null,
+      "getAlertSpecialStations must return null when state.coords is null"
+    );
+    const nullCoordEmptyAlerts = alertSyncMod.buildAlertStations(reykjavikSolstice, []);
+    assert(
+      Array.isArray(nullCoordEmptyAlerts) && nullCoordEmptyAlerts.length === 0,
+      "buildAlertStations must return [] when state.coords is null and stations is empty"
+    );
+    const nullCoordWithStation = alertSyncMod.buildAlertStations(reykjavikSolstice, [
+      { id: "dhuhr", name: "صلاة الظهر", time: new Date("2026-06-21T13:29:00Z") }
+    ]);
+    assert(
+      Array.isArray(nullCoordWithStation) && nullCoordWithStation.length === 1 && nullCoordWithStation[0].id === "dhuhr",
+      "buildAlertStations must still collect non-empty stations when specials is null"
+    );
+    assert(
+      alertSyncMod.scheduleNextStationAlert(reykjavikSolstice, []) === null,
+      "scheduleNextStationAlert must return null without throwing when state.coords is null"
+    );
     }
   );
 
