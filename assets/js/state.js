@@ -289,6 +289,10 @@ const SAVED_DEED_META_FIELDS = Object.freeze([
   "type",
   "book",
   "main",
+  "category",
+  "about",
+  "temporal",
+  "tags",
   "entry_kind",
   "requires_wudu",
   "canonical_id"
@@ -308,6 +312,26 @@ function pickSavedDeedMeta(item) {
   if (typeof item.type === "string" && item.type) out.type = item.type;
   if (typeof item.book === "string" && item.book) out.book = item.book;
   if (typeof item.main === "string" && item.main) out.main = item.main;
+  if (typeof item.category === "string") {
+    const category = item.category.trim();
+    if (category) out.category = category;
+  }
+  if (typeof item.about === "string") {
+    const about = item.about.trim();
+    if (about) out.about = about;
+  }
+  if (typeof item.temporal === "string") {
+    const temporal = item.temporal.trim();
+    if (temporal) out.temporal = temporal;
+  }
+  if (Array.isArray(item.tags)) {
+    const tags = [];
+    for (let i = 0; i < item.tags.length; i++) {
+      const tag = typeof item.tags[i] === "string" ? item.tags[i].trim() : "";
+      if (tag) tags.push(tag);
+    }
+    if (tags.length) out.tags = tags;
+  }
   if (typeof item.entry_kind === "string" && item.entry_kind) out.entry_kind = item.entry_kind;
   if (typeof item.requires_wudu === "boolean") out.requires_wudu = item.requires_wudu;
   const canonicalId = Number(item.canonical_id);
@@ -426,12 +450,23 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
   }
   const next = Object.create(null);
   for (const id of idSet) {
+    const prev = existing[String(id)] || null;
     const source = extraById.get(id)
       || (state.dataById instanceof Map ? state.dataById.get(id) : null)
-      || existing[String(id)]
+      || prev
       || null;
     const picked = pickSavedDeedMeta(source);
-    if (picked) next[String(id)] = picked;
+    if (picked) {
+      if (prev && source !== prev) {
+        if (!picked.category && prev.category) picked.category = prev.category;
+        if (!picked.about && prev.about) picked.about = prev.about;
+        if (!picked.temporal && prev.temporal) picked.temporal = prev.temporal;
+        if ((!Array.isArray(picked.tags) || !picked.tags.length) && Array.isArray(prev.tags) && prev.tags.length) {
+          picked.tags = prev.tags.slice();
+        }
+      }
+      next[String(id)] = picked;
+    }
   }
   return writeSavedDeedMetaCache(next);
 }
