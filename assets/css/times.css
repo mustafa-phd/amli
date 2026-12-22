@@ -73,7 +73,7 @@
 
 .w-drawer-panel{border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));background:var(--c-sc-lowest);color:var(--c-on-surface);padding:8px;display:flex;flex-direction:column;gap:8px}
 .w-drawer-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
-.w-drawer-search{flex:1 1 140px;min-width:0;max-width:100%;margin:0;min-height:44px}
+.w-drawer-search{flex:1 1 185px;min-width:0;max-width:100%;margin:0;min-height:44px}
 .w-drawer-filter-chip{padding:0 12px;font-size:0.6875rem}
 .w-drawer-list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;list-style:none;margin:0;padding:0;max-height:min(320px,45dvh);overflow-y:auto;overscroll-behavior:contain}
 .w-drawer-item-row{min-width:0;display:flex}
