@@ -1036,7 +1036,7 @@ export function validateOrthography(datasets) {
   }
 
   // 4. Check all runtime JS modules under assets/js/**/*.js
-  const jsFiles = walkFiles("assets/js").filter(f => f.endsWith(".js"));
+  const jsFiles = walkFiles("assets/js").filter(f => f.endsWith(".js") && !f.endsWith(".min.js"));
   // Lines that intentionally normalize Persian/Urdu characters in regex character classes (e.g., [ىی], /ک/g)
   const JS_NORMALIZER_LINE_RE = /\.replace\(\s*\/.*[\u06A9\u06CC]/;
   for (const jsRelPath of jsFiles) {

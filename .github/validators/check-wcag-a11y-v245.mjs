@@ -185,7 +185,7 @@ export function validateWcagA11yV245() {
   }
 
   // Scan all JS files for generic <div> template strings with aria-label lacking role
-  const jsFiles = walkFiles("assets/js", ".js");
+  const jsFiles = walkFiles("assets/js").filter(f => f.endsWith(".js") && !f.endsWith(".min.js"));
   for (const rel of jsFiles) {
     const src = readText(rel);
     for (const v of findGenericDivAriaLabels(src, rel)) errors.push(v);

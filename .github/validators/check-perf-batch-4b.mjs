@@ -3,20 +3,20 @@ import { posix, resolve } from "node:path";
 import { REPO_ROOT, readText, walkFiles, runCli, createAssert, assertCoreAssetBudgets, parseSwCacheInfo } from "./lib/load-data.mjs";
 
 const LAZY_ONLY_MODULES = new Set([
-  "./assets/js/location-hub.js",
-  "./assets/js/location-ip.js",
-  "./assets/js/qibla.js",
-  "./assets/js/reader.js",
-  "./assets/js/backup.js",
-  "./assets/js/hijri-modal.js",
-  "./assets/js/adhan-audio.js",
-  "./assets/js/offline-details.js",
-  "./assets/js/provenance-popover.js",
-  "./assets/js/imsakiyah-modal.js",
-  "./assets/js/alert-sync.js",
-  "./assets/js/tasbih-modal.js",
-  "./assets/js/catalog-sync.js",
-  "./assets/js/day-rule-matcher.js"
+  "./assets/js/location-hub.min.js",
+  "./assets/js/location-ip.min.js",
+  "./assets/js/qibla.min.js",
+  "./assets/js/reader.min.js",
+  "./assets/js/backup.min.js",
+  "./assets/js/hijri-modal.min.js",
+  "./assets/js/adhan-audio.min.js",
+  "./assets/js/offline-details.min.js",
+  "./assets/js/provenance-popover.min.js",
+  "./assets/js/imsakiyah-modal.min.js",
+  "./assets/js/alert-sync.min.js",
+  "./assets/js/tasbih-modal.min.js",
+  "./assets/js/catalog-sync.min.js",
+  "./assets/js/day-rule-matcher.min.js"
 ]);
 
 function extractStaticImports(relFile, readCached) {
@@ -30,14 +30,14 @@ function extractStaticImports(relFile, readCached) {
     if (!spec || !spec.endsWith(".js")) return;
     deps.add(posix.normalize(posix.join(posix.dirname(relFile), spec)));
   };
-  // 1. Side-effect imports: import "./x.js";
-  const sideEffectRe = /(?:^|[\n;])\s*import\s+["'](\.[^"']+)["']/g;
+  // 1. Side-effect imports: import "./x.js"; or import"./x.min.js";
+  const sideEffectRe = /(?:^|[\n;}])\s*import\s*["'](\.[^"']+)["']/g;
   let m;
   while ((m = sideEffectRe.exec(stripped)) !== null) {
     addSpec(m[1]);
   }
-  // 2. Named / default / namespace imports: import ... from "./x.js";
-  const fromRe = /(?:^|[\n;])\s*import\s+(?!\()[^;'"\n]*(?:\{[\s\S]*?\}[^;'"\n]*)?\bfrom\s+["'](\.[^"']+)["']/g;
+  // 2. Named / default / namespace imports: import ... from "./x.js"; (including minified import{...}from"./x.min.js")
+  const fromRe = /(?:^|[\n;}])\s*import(?:\s+|(?=[{*]))(?!\()[^;'"\n]*(?:\{[\s\S]*?\}[^;'"\n]*)?\bfrom\s*["'](\.[^"']+)["']/g;
   while ((m = fromRe.exec(stripped)) !== null) {
     addSpec(m[1]);
   }
@@ -146,27 +146,27 @@ export async function validatePerfBatch4b() {
 
   // 3. Complete per-page HTML modulepreload 1-to-1 transitive graph parity (3fa005eb)
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.js", expectedCount: 13 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.js", expectedCount: 11 },
-    { html: "library.html", entry: "assets/js/pages/library.js", expectedCount: 11 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.js", expectedCount: 11 },
-    { html: "settings.html", entry: "assets/js/pages/settings.js", expectedCount: 13 },
-    { html: "aml.html", entry: "assets/js/pages/aml.js", expectedCount: 9, allowReaderModules: true }
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 13 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 11 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 11 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 11 },
+    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 13 },
+    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 9, allowReaderModules: true }
   ];
 
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readCached(html);
-    assert(!htmlSrc.includes("overlays.css"), `${html} must not include render-blocking overlays.css link`);
+    assert(!htmlSrc.includes("overlays.css") && !htmlSrc.includes("overlays.min.css"), `${html} must not include render-blocking overlays CSS link`);
     if (html !== "aml.html") {
-      assert(!htmlSrc.includes("deed-shared.css"), `${html} must not include render-blocking deed-shared.css link`);
+      assert(!htmlSrc.includes("deed-shared.css") && !htmlSrc.includes("deed-shared.min.css"), `${html} must not include render-blocking deed-shared CSS link`);
     }
     const graph = computeTransitiveStaticGraph(entry, readCached);
     if (html === "aml.html") {
       for (const forbidden of [
-        "assets/js/astro-engine.js",
-        "assets/js/sunset-boundary.js",
-        "assets/js/deed-modal.js",
-        "assets/js/collections-prefs.js"
+        "assets/js/astro-engine.min.js",
+        "assets/js/sunset-boundary.min.js",
+        "assets/js/deed-modal.min.js",
+        "assets/js/collections-prefs.min.js"
       ]) {
         assert(!graph.has(forbidden), `aml.html cold static graph must not include ${forbidden}`);
       }
@@ -194,35 +194,35 @@ export async function validatePerfBatch4b() {
     for (const href of actualSet) {
       assert(expectedHrefs.has(href), `${html} has extra/non-static modulepreload href="${href}"`);
       const bare = href.split("?")[0];
-      const allowedOnAml = allowReaderModules && (bare === "./assets/js/reader.js" || bare === "./assets/js/provenance-popover.js");
+      const allowedOnAml = allowReaderModules && (bare === "./assets/js/reader.min.js" || bare === "./assets/js/provenance-popover.min.js");
       if (!allowedOnAml) {
         assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
       }
     }
     if (html === "calendar.html" || html === "library.html" || html === "settings.html" || html === "tracker.html") {
-      assert(!actualSet.has("./assets/js/worship-schedule.js"), `${html} must never preload worship-schedule.js`);
+      assert(!actualSet.has("./assets/js/worship-schedule.min.js"), `${html} must never preload worship-schedule.min.js`);
     }
     if (html === "aml.html") {
-      assert(!actualSet.has("./assets/js/catalog-store.js"), "aml.html must not modulepreload catalog-store.js");
+      assert(!actualSet.has("./assets/js/catalog-store.min.js"), "aml.html must not modulepreload catalog-store.min.js");
     }
     if (html === "tracker.html") {
       for (const forbidden of [
-        "./assets/js/worship-engine.js",
-        "./assets/js/day-buckets.js",
-        "./assets/js/prayer-timing.js",
-        "./assets/js/tasbih-modal.js"
+        "./assets/js/worship-engine.min.js",
+        "./assets/js/day-buckets.min.js",
+        "./assets/js/prayer-timing.min.js",
+        "./assets/js/tasbih-modal.min.js"
       ]) {
         assert(!actualSet.has(forbidden), `tracker.html must never preload ${forbidden}`);
       }
     }
     if (html === "settings.html") {
-      assert(!actualSet.has("./assets/js/tracker-tasbih.js"), "settings.html must never preload tracker-tasbih.js");
+      assert(!actualSet.has("./assets/js/tracker-tasbih.min.js"), "settings.html must never preload tracker-tasbih.min.js");
     }
   }
 
   // 4. SW immutable cache, HTTP cache reuse, clean HTML precache, bounded concurrency, deferred registration (4cfe8388)
   assert(swJs.includes("k !== STATIC_IMMUTABLE_CACHE"), "sw.js activate cleanup must whitelist STATIC_IMMUTABLE_CACHE");
-  assert(!swJs.includes("'./assets/js/theme-boot.js',"), "sw.js CORE_ASSETS must remove duplicate unversioned theme-boot.js");
+  assert(!swJs.includes("'./assets/js/theme-boot.js',") && !swJs.includes("'./assets/js/theme-boot.min.js',"), "sw.js CORE_ASSETS must remove duplicate unversioned theme-boot");
   const precacheFnMatch = swJs.match(/async function precacheAssets[\s\S]*?\n\}/);
   const precacheFn = precacheFnMatch ? precacheFnMatch[0] : "";
   assert(precacheFn.length > 0 && !precacheFn.includes("cache: 'reload'"), "sw.js precacheAssets must not use unconditional { cache: 'reload' }");

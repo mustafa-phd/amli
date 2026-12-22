@@ -96,6 +96,10 @@ export function validateStaticAssets() {
   }
   for (const required of REQUIRED_PATHS) {
     assert(existsSync(repoPath(required)), `Required path missing: ${required}`);
+    const minSibling = required.endsWith(".js")
+      ? `${required.slice(0, -3)}.min.js`
+      : `${required.slice(0, -4)}.min.css`;
+    assert(existsSync(repoPath(minSibling)), `Required minified sibling missing: ${minSibling}`);
   }
 
   const ignoreLines = readText(".assetsignore")
@@ -103,6 +107,11 @@ export function validateStaticAssets() {
     .map(l => l.trim());
   assert(ignoreLines.includes(".github"), ".assetsignore must exclude .github");
   assert(ignoreLines.includes("assets/m3 amax.html"), ".assetsignore must exclude assets/m3 amax.html");
+  assert(ignoreLines.includes("assets/js/**/*.js"), ".assetsignore must exclude unminified assets/js/**/*.js");
+  assert(ignoreLines.includes("!assets/js/**/*.min.js"), ".assetsignore must keep assets/js/**/*.min.js published");
+  assert(ignoreLines.includes("assets/css/**/*.css"), ".assetsignore must exclude unminified assets/css/**/*.css");
+  assert(ignoreLines.includes("!assets/css/**/*.min.css"), ".assetsignore must keep assets/css/**/*.min.css published");
+  assert(!ignoreLines.includes("sw.js"), ".assetsignore must keep sw.js published");
 
   for (const page of HTML_PAGES) {
     const html = readText(page);
