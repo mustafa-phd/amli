@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { runCli, readText, walkFiles } from "./lib/load-data.mjs";
-import { findMatchingDelim, tokenizeJs } from "./lib/js-lexer.mjs";
+import { findMatchingDelim, skipDefaultInitializer, tokenizeJs } from "./lib/js-lexer.mjs";
 
 function extractExports(tokens) {
   const named = new Set();
@@ -177,21 +177,7 @@ function collectPatternBindings(tokens, idx, out) {
           j++;
         }
         // Skip default initializer `= expr` until `,` or `}` at depth 0
-        if (tokens[j]?.type === "punct" && tokens[j].value === "=") {
-          j++;
-          let depth = 0;
-          while (j < tokens.length) {
-            const v = tokens[j].value;
-            if (tokens[j].type === "punct") {
-              if (v === "(" || v === "[" || v === "{") depth++;
-              else if (v === ")" || v === "]" || v === "}") {
-                if (depth === 0) break;
-                depth--;
-              } else if (v === "," && depth === 0) break;
-            }
-            j++;
-          }
-        }
+        j = skipDefaultInitializer(tokens, j);
         continue;
       }
       j++;
@@ -207,21 +193,7 @@ function collectPatternBindings(tokens, idx, out) {
       }
       if (tokens[j]?.type === "ident" || (tokens[j]?.type === "punct" && (tokens[j].value === "{" || tokens[j].value === "["))) {
         j = collectPatternBindings(tokens, j, out);
-        if (tokens[j]?.type === "punct" && tokens[j].value === "=") {
-          j++;
-          let depth = 0;
-          while (j < tokens.length) {
-            const v = tokens[j].value;
-            if (tokens[j].type === "punct") {
-              if (v === "(" || v === "[" || v === "{") depth++;
-              else if (v === ")" || v === "]" || v === "}") {
-                if (depth === 0) break;
-                depth--;
-              } else if (v === "," && depth === 0) break;
-            }
-            j++;
-          }
-        }
+        j = skipDefaultInitializer(tokens, j);
         continue;
       }
       j++;

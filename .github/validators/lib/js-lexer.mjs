@@ -417,3 +417,24 @@ export function findMatchingDelim(tokens, openIdx, openVal, closeVal) {
   }
   return -1;
 }
+
+export function skipDefaultInitializer(tokens, startIdx, endIdx = tokens.length) {
+  if (startIdx >= endIdx) return startIdx;
+  const startTok = tokens[startIdx];
+  if (!startTok || startTok.type !== "punct" || startTok.value !== "=") return startIdx;
+  let j = startIdx + 1;
+  let depth = 0;
+  while (j < endIdx) {
+    const t = tokens[j];
+    if (t.type === "punct") {
+      const v = t.value;
+      if (v === "(" || v === "[" || v === "{") depth++;
+      else if (v === ")" || v === "]" || v === "}") {
+        if (depth === 0) break;
+        depth--;
+      } else if (v === "," && depth === 0) break;
+    }
+    j++;
+  }
+  return j;
+}
