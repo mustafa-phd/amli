@@ -83,6 +83,7 @@ export async function validatePerfBudgets() {
   const timesCss = readText("assets/css/times.css");
   const indexHtml = readText("index.html");
   const calendarHtml = readText("calendar.html");
+  const trackerHtml = readText("tracker.html");
   const swJs = readText("sw.js");
 
   // 1. Worship tick memoization & schedule filters (328f89c7)
@@ -963,8 +964,12 @@ export async function validatePerfBudgets() {
   assert(/function hasUncachedSavedLibraryItems\(\)/.test(libraryJs) && /const needsCatalogIndex = hasUncachedSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*needsCatalogIndex,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(libraryJs) && /const hasMissingActiveMeta = !state\.dataLoaded && activeIds\.some\(id => !getCatalogItemById\(id\)\);[\s\S]*?if \(hasMissingActiveMeta\)[\s\S]*?loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/.test(libraryJs), "pages/library.js must gate catalogNeeds.index on hasUncachedSavedLibraryItems() while keeping the renderLibraryTab() fallback intact");
 
   assert(indexHtml.includes('<link rel="preconnect" href="https://get.geojs.io" crossorigin>'), "index.html must include <link rel=\"preconnect\" href=\"https://get.geojs.io\" crossorigin>");
+  assert(settingsHtml.includes('<link rel="preconnect" href="https://get.geojs.io" crossorigin>'), "settings.html must include <link rel=\"preconnect\" href=\"https://get.geojs.io\" crossorigin>");
+  assert(trackerHtml.includes('<link rel="preconnect" href="https://get.geojs.io" crossorigin>'), "tracker.html must include <link rel=\"preconnect\" href=\"https://get.geojs.io\" crossorigin>");
   const bootPageMatch = coreJs.match(/function bootPage\(pageConfig = \{\}\) \{[\s\S]*?const runInit = \(\) => \{/);
-  assert(Boolean(bootPageMatch) && /pageConfig\??\.parallelIpGeo/.test(bootPageMatch[0]) && bootPageMatch[0].includes("IP_GEOLOCATION_ENDPOINT") && bootPageMatch[0].includes("autoDetectLocationByIpIfUnset") && bootPageMatch[0].includes("prefetchedResponsePromise"), "core-app.js bootPage() must start IP geolocation fetch and loadLocationIpModule() in parallel before DOMContentLoaded");
+  assert(Boolean(bootPageMatch) && /pageConfig\??\.parallelIpGeo\s*===\s*true/.test(bootPageMatch[0]) && !bootPageMatch[0].includes('p !== "aml"') && bootPageMatch[0].includes("IP_GEOLOCATION_ENDPOINT") && bootPageMatch[0].includes("autoDetectLocationByIpIfUnset") && bootPageMatch[0].includes("prefetchedResponsePromise"), "core-app.js bootPage() must use strict opt-in parallelIpGeo === true (without p !== 'aml') and start IP geolocation fetch in parallel before DOMContentLoaded");
+  assert(/bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/.test(trackerJs) && /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/.test(settingsJs) && /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/.test(timesJs), "times.js, tracker.js, and settings.js must explicitly opt into parallelIpGeo: true");
+  assert(!/parallelIpGeo/.test(calendarJs) && !/parallelIpGeo/.test(libraryJs), "calendar.js and library.js must omit parallelIpGeo to stay opted out on cold boot");
   assert(/async function detectLocationByIp\(options = \{\}\)[\s\S]*?options\.prefetchedResponsePromise/.test(locationIpJs), "location-ip.js detectLocationByIp() must accept and reuse an optional prefetchedResponsePromise");
   const barrierMatch = timesJs.match(/const BOOT_IP_BARRIER_MS\s*=\s*(\d+);/);
   assert(Boolean(barrierMatch) && Number(barrierMatch[1]) <= 350, `times.js BOOT_IP_BARRIER_MS must be capped at 350ms (got ${barrierMatch ? barrierMatch[1] : "none"})`);

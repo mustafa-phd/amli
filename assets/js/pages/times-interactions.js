@@ -81,7 +81,7 @@ export function rescheduleAlertsIfChanged(changedAlert, getCoreStations) {
   const handle = { rafId: null, timerId: null };
   pendingAlertReschedule = handle;
 
-  if (typeof requestAnimationFrame === "function") {
+  if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) {
     handle.rafId = requestAnimationFrame(() => {
       if (pendingAlertReschedule !== handle) return;
       handle.rafId = null;

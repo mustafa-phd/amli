@@ -654,11 +654,12 @@ export async function validateAsyncTzSync() {
       const unsetLoc = () => ({ lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" });
       const baghdadIpPayload = { latitude: 33.3152, longitude: 44.3661, city: "Baghdad", country: "Iraq", timezone: "Asia/Baghdad" };
 
-      for (const pageId of ["tracker", "calendar", "library", "aml", "tracker-optout"]) {
+      for (const pageId of ["tracker", "calendar", "library", "aml", "tracker-omitted", "tracker-optout"]) {
         const freshLs = createMockStorage();
         const isOptOut = pageId === "tracker-optout";
-        const effectivePageId = isOptOut ? "tracker" : pageId;
-        const shouldGeo = effectivePageId !== "aml" && !isOptOut;
+        const isOmitted = pageId === "tracker-omitted";
+        const effectivePageId = (isOptOut || isOmitted) ? "tracker" : pageId;
+        const shouldGeo = pageId === "tracker";
         const { doc: subDoc, byId: subById } = createMockDocument({ page: effectivePageId, elements: ["trackerObligatoryGrid"] });
         let ipFetchCalls = 0;
         let onLocationUpdatedCalls = 0;
@@ -730,7 +731,7 @@ export async function validateAsyncTzSync() {
             let hijriBeforeGeo = null;
             bootPage({
               pageId: effectivePageId,
-              ...(isOptOut ? { parallelIpGeo: false } : {}),
+              ...(shouldGeo ? { parallelIpGeo: true } : isOptOut ? { parallelIpGeo: false } : {}),
               catalogNeeds: { index: false, schedule: false, buckets: false },
               onRender() {
                 if (effectivePageId in state.renderedTabs) state.renderedTabs[effectivePageId] = true;
@@ -752,7 +753,7 @@ export async function validateAsyncTzSync() {
             await flushMicrotasks(12);
 
             if (shouldGeo) {
-              assert(ipFetchCalls >= 1, `${pageId}: expected default bootPage IP geolocation fetch (got ${ipFetchCalls})`);
+              assert(ipFetchCalls >= 1, `${pageId}: expected opt-in bootPage IP geolocation fetch (got ${ipFetchCalls})`);
               assert(state.coords && Math.abs(state.coords.lat - 33.3152) < 0.01, `${pageId}: expected Baghdad coords persisted after IP geo`);
               assert(Boolean(freshLs.getItem(LOCATION_STORAGE_KEY)), `${pageId}: expected resolved IP location persisted to localStorage`);
               assert(onLocationUpdatedCalls >= 1, `${pageId}: expected onLocationUpdated hook invoked (got ${onLocationUpdatedCalls})`);
@@ -760,26 +761,64 @@ export async function validateAsyncTzSync() {
               assert(hijriBeforeGeo === "1448-07-12", `${pageId}: expected pre-geo post-Maghrib Hijri 1448-07-12, got ${hijriBeforeGeo}`);
               assert(getHijriDateKey(state.hijri) === "1448-07-13", `${pageId}: expected post-geo post-Maghrib Hijri 1448-07-13, got ${getHijriDateKey(state.hijri)}`);
               assert(rolloverTimerArmed === true, `${pageId}: expected sunset rollover timer scheduled after IP geo`);
-              if (effectivePageId === "tracker") {
-                state.stations = [];
-                obGrid.children.length = 0;
-                renderTrackerChecklist(new Date());
-                const afterTimeCount = (obGrid.children || []).filter(c => String(c.innerHTML || "").includes("tracker-prayer-time")).length;
-                assert(
-                  afterTimeCount === 5,
-                  `tracker: expected all 5 obligatory prayer times populated after IP geolocation (got ${afterTimeCount})`
-                );
-                assert(fajrTimerArmed === true, "tracker: expected Fajr refresh boundary available in onLocationUpdated");
-              } else if (effectivePageId === "calendar") {
-                assert(calendarRenderCalls >= 1, `calendar: expected renderCalendarPage invoked on async location update (got ${calendarRenderCalls})`);
-              } else if (effectivePageId === "library") {
-                assert(libraryRenderCalls >= 1, `library: expected renderLibraryTab invoked on async location update (got ${libraryRenderCalls})`);
-              }
+              state.stations = [];
+              obGrid.children.length = 0;
+              renderTrackerChecklist(new Date());
+              const afterTimeCount = (obGrid.children || []).filter(c => String(c.innerHTML || "").includes("tracker-prayer-time")).length;
+              assert(
+                afterTimeCount === 5,
+                `tracker: expected all 5 obligatory prayer times populated after IP geolocation (got ${afterTimeCount})`
+              );
+              assert(fajrTimerArmed === true, "tracker: expected Fajr refresh boundary available in onLocationUpdated");
             } else {
               assert(ipFetchCalls === 0, `${pageId}: expected 0 IP geolocation fetches (got ${ipFetchCalls})`);
               assert(capturedIpGeoTask === null, `${pageId}: expected ipGeoTask === null`);
               assert(state.coords === null, `${pageId}: expected state.coords to remain null`);
+              assert(state.locationStatus === "failed", `${pageId}: expected state.locationStatus === 'failed' so data-loc-resolving does not stick (got ${state.locationStatus})`);
             }
+          }
+        );
+      }
+
+      // 6b. Opening the location modal with unset location triggers autoDetectLocationByIpIfUnset when online & enabled
+      {
+        const modalLs = createMockStorage();
+        const { doc: modalDoc } = createMockDocument({ page: "calendar", elements: ["dlgTitle", "dlgBody", "modalRoot"] });
+        let modalIpFetches = 0;
+        await withMockEnv(
+          {
+            stateKeys: ["location", "coords", "locationStatus", "onlineGeocodingEnabled", "locationDialogOpen"],
+            globals: {
+              window: { location: { protocol: "https:", search: "", hash: "" }, addEventListener: () => {} },
+              localStorage: modalLs,
+              document: modalDoc,
+              navigator: { onLine: true },
+              fetch: async url => {
+                if (String(url).includes("geojs.io")) {
+                  modalIpFetches += 1;
+                  return { ok: true, json: async () => baghdadIpPayload };
+                }
+                return { ok: false, status: 404, json: async () => ({}) };
+              }
+            },
+            coreHooks: {
+              resetSharedModalState: () => {},
+              showModal: () => {},
+              syncLocationUI: () => {},
+              renderWorshipTimes: () => {},
+              triggerBackgroundAlertSync: () => {}
+            }
+          },
+          async () => {
+            state.location = unsetLoc();
+            state.coords = null;
+            state.locationStatus = "failed";
+            state.onlineGeocodingEnabled = true;
+            const { openLocationModal } = await import("../../assets/js/location-hub.js");
+            openLocationModal(null);
+            await flushMicrotasks(12);
+            assert(modalIpFetches >= 1, `openLocationModal with unset location must trigger IP geolocation (got ${modalIpFetches})`);
+            assert(state.coords && Math.abs(state.coords.lat - 33.3152) < 0.01, "openLocationModal IP geolocation must resolve coordinates");
           }
         );
       }
