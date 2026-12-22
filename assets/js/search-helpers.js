@@ -7,10 +7,13 @@ const HAWAIJ_MAINS = new Set([
   "الفصل السابع: أدعية للهم والغم والخوف وغيرها",
   "الفصل الثالث: أدعية عند الخروج من المنزل",
   "الفصل الخامس: أدعية للرزق",
-  "الفصل الثامن: أدعية للعلل والأمراض",
   "الفصل السادس: الدعاء لقضاء الدين",
   "أدعية الوسائل إلى المسائل"
 ]);
+
+const SURAH_KISA_TITLE_RE = /^(?:سورة|حديث الكساء|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
+const ILLNESS_DUA_TITLE_RE = /(?:الأمراض|الأسقام|لداء|(?:^|\s)لألم|للآلام|للمرض|لضيق النفس|لتيسير الولادة)/;
+const PROTECTION_NEEDS_DUA_TITLE_RE = /(?:دفع\s+(?:الشياطين|وسوسة|الوسوسة|الهول|الوحشة|النسيان)|للأمان\s+من|لل?خلاص من السجن|دعاء الفرج|سريع الإجابة|للخوف من الضرر|لقضاء الحوائج|رقعة الحاجة|المهموم والمبتلى|عند الخروج من المنزل|لمن يبيت وحيداً|عند الوقوع في شدة|في الأمر الشديد|عند الهم والغم|للفرج من الآفات|لحفظ الزراعة من الآفات)/;
 
 function getCanonicalShelf(it) {
   const category = typeof it?.category === "string" ? it.category.trim() : "";
@@ -28,15 +31,23 @@ function getCanonicalShelf(it) {
   if (type === "أعمال ومناسك") return "أعمال ومناسك";
   if (type === "آداب وأحكام") {
     if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
+    if (/^خطبة\s+يوم\s+عيد/.test(title)) return "أعمال ومناسك";
     return "تعلم";
   }
   if (type === "سور وآيات ومرويات ومقدمات" || type === "فضائل وثواب وخواص") {
-    if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
-    if (/^(المقدمة|مقدمة|تعليم)/.test(title)) return "تعلم";
-    return "خواص السور والآيات";
+    if (main === "في بعض آداب وأدعية الموت" || /للأموات|الأموات/.test(title)) return "آداب وأدعية الموت";
+    if (SURAH_KISA_TITLE_RE.test(title)) return "خواص السور والآيات";
+    return "تعلم";
   }
   if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
-  if (main === "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها") return "أدعية الآلام والأسقام";
+  if (PROTECTION_NEEDS_DUA_TITLE_RE.test(title)) return "أدعية الحوائج والفرج";
+  if (
+    main === "أدعية وعوذات الآلام والأسقام وعلل الأعضاء والحمى وغيرها" ||
+    main === "الفصل الثامن: أدعية للعلل والأمراض" ||
+    ILLNESS_DUA_TITLE_RE.test(title)
+  ) {
+    return "أدعية الآلام والأسقام";
+  }
   if (HAWAIJ_MAINS.has(main)) return "أدعية الحوائج والفرج";
   return "الأدعية المأثورة";
 }
@@ -180,6 +191,133 @@ function precomputeSearchFields(items, startIndex = 0, endIndex) {
   }
 }
 
+const SEARCH_QUERY_SYNONYMS = Object.freeze({
+  "اداء الدين": ["قضاء الدين", "الدين"],
+  "قضاء الدين": ["قضاء الدين", "الدين"],
+  "الامتحان": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
+  "امتحان": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
+  "الامتحانات": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
+  "الاختبار": ["الفهم", "الدراسة", "الحافظة", "النسيان", "العلم"],
+  "الدراسه": ["الدراسة", "الفهم", "الحافظة", "النسيان", "العلم"],
+  "المذاكره": ["الدراسة", "الفهم", "الحافظة", "النسيان"],
+  "الوالدين": ["الوالدين", "لوالديه"],
+  "الابوين": ["الوالدين", "لوالديه"],
+  "بر الوالدين": ["الوالدين", "لوالديه"],
+  "الزواج": ["الزواج", "الزفاف"],
+  "زواج": ["الزواج", "الزفاف"],
+  "التزويج": ["الزواج", "الزفاف"],
+  "الذريه": ["الذرية", "الولادة", "ولدها", "العقيقة"],
+  "ذريه": ["الذرية", "الولادة", "ولدها", "العقيقة"],
+  "الانجاب": ["الذرية", "الولادة", "العقيقة"],
+  "الاولاد": ["الذرية", "ولدها", "العقيقة"],
+  "دفع البلاء": ["دفع البلاء", "البلاء"],
+  "ابطال السحر": ["إبطال السحر", "دفع السحر"],
+  "دفع السحر": ["دفع السحر", "إبطال السحر"],
+  "وقت السحر": ["وقت السحر", "أسحار رمضان"],
+  "اسحار رمضان": ["أسحار رمضان", "وقت السحر"],
+  "السحور": ["وقت السحر", "أسحار رمضان", "الصيام"],
+  "النوم": ["قبل النوم", "النوم", "المنام"],
+  "الارق": ["قبل النوم", "النوم", "الأرق"]
+});
+
+function buildExpandedQueryGroups(rawQuery) {
+  const q = normArSearch(typeof rawQuery === "string" ? rawQuery : "");
+  if (!q) return null;
+  const tokens = q.split(" ").filter(Boolean);
+  if (!tokens.length) return null;
+
+  const phraseSyns = SEARCH_QUERY_SYNONYMS[q];
+  if (Array.isArray(phraseSyns) && phraseSyns.length) {
+    const seen = new Set([q]);
+    const phraseStrings = [q];
+    const phraseAlts = [tokens];
+    for (let i = 0; i < phraseSyns.length; i++) {
+      const normSyn = normArSearch(phraseSyns[i]);
+      if (!normSyn || seen.has(normSyn)) continue;
+      seen.add(normSyn);
+      phraseStrings.push(normSyn);
+      phraseAlts.push(normSyn.split(" ").filter(Boolean));
+    }
+    return { tokens, phraseStrings, phraseAlts, tokenGroups: null };
+  }
+
+  let hasExpansion = false;
+  const tokenGroups = new Array(tokens.length);
+  for (let i = 0; i < tokens.length; i++) {
+    const tok = tokens[i];
+    const syns = SEARCH_QUERY_SYNONYMS[tok];
+    if (Array.isArray(syns) && syns.length) {
+      hasExpansion = true;
+      const seen = new Set([tok]);
+      const alts = [[tok]];
+      for (let j = 0; j < syns.length; j++) {
+        const normSyn = normArSearch(syns[j]);
+        if (!normSyn || seen.has(normSyn)) continue;
+        seen.add(normSyn);
+        alts.push(normSyn.split(" ").filter(Boolean));
+      }
+      tokenGroups[i] = alts;
+    } else {
+      tokenGroups[i] = [[tok]];
+    }
+  }
+  return { tokens, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null };
+}
+
+function matchesExpandedQuery(text, querySpec) {
+  if (!querySpec) return true;
+  if (!text) return false;
+  if (querySpec.phraseStrings) {
+    for (let i = 0; i < querySpec.phraseStrings.length; i++) {
+      if (text.includes(querySpec.phraseStrings[i])) return true;
+    }
+    return false;
+  }
+  if (!querySpec.tokenGroups) {
+    return matchesAllTokens(text, querySpec.tokens);
+  }
+  for (let i = 0; i < querySpec.tokenGroups.length; i++) {
+    const alts = querySpec.tokenGroups[i];
+    let matched = false;
+    for (let j = 0; j < alts.length; j++) {
+      if (matchesAllTokens(text, alts[j])) {
+        matched = true;
+        break;
+      }
+    }
+    if (!matched) return false;
+  }
+  return true;
+}
+
+function titleMatchRankExpanded(titleNorm, querySpec) {
+  if (!querySpec || !titleNorm) return 0;
+  let best = titleMatchRank(titleNorm, querySpec.tokens);
+  if (best === 2) return 2;
+  if (querySpec.phraseAlts) {
+    for (let i = 1; i < querySpec.phraseAlts.length; i++) {
+      const r = titleMatchRank(titleNorm, querySpec.phraseAlts[i]);
+      if (r > best) best = r;
+      if (best === 2) return 2;
+    }
+    return best;
+  }
+  if (!querySpec.tokenGroups) return best;
+  let hits = 0;
+  for (let i = 0; i < querySpec.tokenGroups.length; i++) {
+    const alts = querySpec.tokenGroups[i];
+    for (let j = 0; j < alts.length; j++) {
+      if (matchesAllTokens(titleNorm, alts[j])) {
+        hits++;
+        break;
+      }
+    }
+  }
+  if (hits === querySpec.tokenGroups.length) return 2;
+  if (hits > 0 && best < 1) return 1;
+  return best;
+}
+
 function matchesAllTokens(text, tokens) {
   for (let i = 0; i < tokens.length; i++) {
     if (!text.includes(tokens[i])) return false;
@@ -250,5 +388,9 @@ export {
   precomputeSearchFields,
   createChunkedIdlePrecomputer,
   matchesAllTokens,
-  titleMatchRank
+  titleMatchRank,
+  SEARCH_QUERY_SYNONYMS,
+  buildExpandedQueryGroups,
+  matchesExpandedQuery,
+  titleMatchRankExpanded
 };
