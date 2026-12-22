@@ -85,6 +85,7 @@ export function extractStructuredHijriMonths(item) {
   }
   if (Array.isArray(item?.calendar_rules)) {
     for (const r of item.calendar_rules) {
+      if (r?.type === "solar_date") continue;
       if (Number.isInteger(r?.month)) months.add(r.month);
     }
   }
@@ -130,6 +131,13 @@ export function extractExactHijriMonthDays(item) {
   return pairs;
 }
 
+function ruleHasFriday(r) {
+  return (
+    (r?.type === "weekday" || r?.type === "hijri_month_weekday") &&
+    ((Array.isArray(r.days_of_week) && r.days_of_week.includes(5)) || r.day_of_week === 5 || r.weekday === 5)
+  );
+}
+
 /**
  * Check whether an entry is a Friday Eve entry strictly from execution_window / calendar_rules.
  */
@@ -138,9 +146,20 @@ export function isFridayEveEntry(item) {
   if (Array.isArray(ew.weekdays) && ew.weekdays.includes(5) && (ew.is_eve === true || ew.include_eve === true)) {
     return true;
   }
+  if (Array.isArray(ew.windows)) {
+    for (const w of ew.windows) {
+      if (
+        Array.isArray(w?.weekdays) &&
+        w.weekdays.includes(5) &&
+        (w.is_eve === true || w.include_eve === true || (w.is_eve !== false && (ew.is_eve === true || ew.include_eve === true)))
+      ) {
+        return true;
+      }
+    }
+  }
   if (Array.isArray(item?.calendar_rules)) {
     for (const r of item.calendar_rules) {
-      if ((r?.type === "weekday" || r?.type === "hijri_month_weekday") && r.weekday === 5 && (r.is_eve === true || r.include_eve === true)) {
+      if (ruleHasFriday(r) && (r.is_eve === true || r.include_eve === true)) {
         return true;
       }
     }
@@ -156,9 +175,16 @@ export function isFridayDayEntry(item) {
   if (Array.isArray(ew.weekdays) && ew.weekdays.includes(5) && ew.is_eve !== true) {
     return true;
   }
+  if (Array.isArray(ew.windows)) {
+    for (const w of ew.windows) {
+      if (Array.isArray(w?.weekdays) && w.weekdays.includes(5) && (w.is_eve === false || (w.is_eve !== true && ew.is_eve !== true))) {
+        return true;
+      }
+    }
+  }
   if (Array.isArray(item?.calendar_rules)) {
     for (const r of item.calendar_rules) {
-      if ((r?.type === "weekday" || r?.type === "hijri_month_weekday") && r.weekday === 5 && r.is_eve !== true) {
+      if (ruleHasFriday(r) && r.is_eve !== true) {
         return true;
       }
     }

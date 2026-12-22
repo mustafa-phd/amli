@@ -22,6 +22,7 @@ import {
   extractStructuredHijriMonths,
   isDeathTopicEntry,
   isFeverTopicEntry,
+  isFridayDayEntry,
   isFridayEveEntry
 } from "./build-devotional-tags.mjs";
 
@@ -173,12 +174,18 @@ export function validateShelfConsistency(datasets) {
         }
       }
 
-      // 3c. Friday Eve timing boundary
+      // 3c. Friday Eve & Friday daytime timing boundaries
       const fridayEve = isFridayEveEntry(it);
       if (fridayEve) {
         assert(tagSet.has("ليلة الجمعة"), `ID ${it.id}: Friday-eve entry missing canonical tag "ليلة الجمعة"`);
       } else {
         assert(!tagSet.has("ليلة الجمعة"), `ID ${it.id}: non-Friday-eve entry must not carry tag "ليلة الجمعة"`);
+      }
+      const fridayDay = isFridayDayEntry(it);
+      if (fridayDay) {
+        assert(tagSet.has("يوم الجمعة"), `ID ${it.id}: Friday-daytime entry missing canonical tag "يوم الجمعة"`);
+      } else {
+        assert(!tagSet.has("يوم الجمعة"), `ID ${it.id}: non-Friday-daytime entry must not carry tag "يوم الجمعة"`);
       }
 
       // 3d. Imam attribution parity (title + about only; excludes citations/book/main & patronymic collisions)
@@ -248,6 +255,14 @@ export function validateShelfConsistency(datasets) {
   for (const id of [596, 597, 598, 599]) {
     assert(allFullById.get(id)?.category === "أدعية الآلام والأسقام", `ID ${id}: illness chapter entry must be in أدعية الآلام والأسقام`);
   }
+  assert(
+    !(allFullById.get(210)?.tags || []).includes("ربيع الأول"),
+    `ID 210 (عيد النيروز): solar_date rule must not emit Hijri month tag "ربيع الأول"`
+  );
+  assert(
+    (allFullById.get(52)?.tags || []).includes("يوم الجمعة"),
+    `ID 52 (دعاء العشرات): structured Friday weekday rule must emit canonical tag "يوم الجمعة"`
+  );
   for (const id of [544, 546, 547, 65, 66, 71, 72, 377, 476]) {
     assert(allFullById.get(id)?.category === "أدعية الحوائج والفرج", `ID ${id}: protection/needs/relief dua must be in أدعية الحوائج والفرج`);
   }
@@ -755,6 +770,68 @@ export function validateShelfConsistency(datasets) {
     );
   }
 
+  // Five-noun case inflection, devotional alias, and participle synonym recall guards
+  const fiveNounChecks = [
+    ["أبو حمزة", [142]],
+    ["أبو ذر", [621]],
+    ["أبو الحسن", [38, 272]],
+    ["أبو طالب", [93]],
+    ["أبو القاسم", [102]]
+  ];
+  for (const [q, reqIds] of fiveNounChecks) {
+    const actualIds = runSearchIds(q);
+    for (const reqId of reqIds) {
+      assert(
+        actualIds.includes(reqId),
+        `Five-noun query ${JSON.stringify(q)} must include #${reqId}, got ${JSON.stringify(actualIds)}`
+      );
+    }
+  }
+  assert(runSearchIds("صلاة الوحشة").includes(471), `Query "صلاة الوحشة" must include #471`);
+  for (const waswasQuery of ["الوسواس", "وسواس"]) {
+    const ids = runSearchIds(waswasQuery);
+    for (const reqId of [476, 546]) {
+      assert(ids.includes(reqId), `Query ${JSON.stringify(waswasQuery)} must include #${reqId}, got ${JSON.stringify(ids)}`);
+    }
+  }
+  assert(
+    JSON.stringify(runSearchIds("وسواس")) === JSON.stringify(runSearchIds("الوسواس")),
+    `Indefinite "وسواس" and definite "الوسواس" must return identical entry IDs`
+  );
+  for (const prisonerQuery of ["السجين", "سجين", "المحبوس", "محبوس"]) {
+    const ids = runSearchIds(prisonerQuery);
+    for (const reqId of [66, 362]) {
+      assert(ids.includes(reqId), `Query ${JSON.stringify(prisonerQuery)} must include #${reqId}, got ${JSON.stringify(ids)}`);
+    }
+  }
+  const childbirthIds = runSearchIds("تسهيل الولادة");
+  for (const reqId of [524, 681]) {
+    assert(childbirthIds.includes(reqId), `Query "تسهيل الولادة" must include #${reqId}, got ${JSON.stringify(childbirthIds)}`);
+  }
+  const participleChecks = [
+    ["المسافر", "مسافر", 10, []],
+    ["المديون", "مديون", expectedDebtIds.length, expectedDebtIds],
+    ["الفقير", "فقير", 8, [577, 578]],
+    ["الحامل", "حامل", 4, [524, 681]],
+    ["المريض", "مريض", 10, [509]]
+  ];
+  for (const [defQ, indefQ, minHits, reqIds] of participleChecks) {
+    const defIds = runSearchIds(defQ);
+    const indefIds = runSearchIds(indefQ);
+    assert(defIds.length >= minHits, `Participle query ${JSON.stringify(defQ)} returned too few hits (${defIds.length} < ${minHits})`);
+    assert(
+      JSON.stringify(defIds) === JSON.stringify(indefIds),
+      `Definite/indefinite participle parity mismatch: ${JSON.stringify(defQ)}=${JSON.stringify(defIds)} vs ${JSON.stringify(indefQ)}=${JSON.stringify(indefIds)}`
+    );
+    for (const reqId of reqIds) {
+      assert(defIds.includes(reqId), `Participle query ${JSON.stringify(defQ)} must include #${reqId}`);
+    }
+  }
+  assert(
+    JSON.stringify(runSearchIds("المديون")) === JSON.stringify(expectedDebtIds),
+    `Query "المديون" expected exact debt IDs ${JSON.stringify(expectedDebtIds)}, got ${JSON.stringify(runSearchIds("المديون"))}`
+  );
+
   // Verify calendar (_sCore/_sGlobal) and library (+ type/subtitle/category) search parity across all synonym keys & non-expanded queries
   const parityQueries = [
     ...Object.keys(SEARCH_QUERY_SYNONYMS),
@@ -764,6 +841,7 @@ export function validateShelfConsistency(datasets) {
     "العوذات",
     "الخوف",
     "المريض",
+    "مريض",
     "الصداع",
     "الدين",
     "عين",
@@ -775,7 +853,21 @@ export function validateShelfConsistency(datasets) {
     "إنجاب",
     "أولاد",
     "سحور",
-    "أرق"
+    "أرق",
+    "أبو حمزة",
+    "أبو ذر",
+    "أبو الحسن",
+    "أبو طالب",
+    "أبو القاسم",
+    "صلاة الوحشة",
+    "تسهيل الولادة",
+    "وسواس",
+    "سجين",
+    "محبوس",
+    "مسافر",
+    "مديون",
+    "فقير",
+    "حامل"
   ];
   for (const q of parityQueries) {
     const querySpec = buildExpandedQueryGroups(q);
