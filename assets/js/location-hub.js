@@ -1320,6 +1320,9 @@ function openLocationModal(triggerEl, options = {}) {
 
   const loc = state.location;
   const resolved = hasResolvedLocation(loc, state.coords);
+  if (!resolved && state.onlineGeocodingEnabled !== false && !isOfflineNow()) {
+    autoDetectLocationByIpIfUnset();
+  }
   const resolving = !resolved && state.locationStatus === "resolving";
   const pillText = getLocationPillText(loc);
   const currentTitle = resolved

@@ -2500,6 +2500,7 @@ if (typeof window !== "undefined" && typeof window.addEventListener === "functio
 
 bootPage({
   pageId: "tracker",
+  parallelIpGeo: true,
   catalogNeeds: { index: false, schedule: false, buckets: false },
   onBeforeRender() {
     loadQadaLedger();

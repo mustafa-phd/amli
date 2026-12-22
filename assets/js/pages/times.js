@@ -41,7 +41,8 @@ import {
   renderTrackerChecklist,
   getItemProgress,
   normArSearch,
-  getNotifPermission
+  getNotifPermission,
+  scheduleAfterFrameIdleWork
 } from "../core-app.js";
 
 import "../catalog-store.js";
@@ -528,21 +529,6 @@ function setTextFast(el, text) {
     if (el.firstChild.nodeValue !== text) el.firstChild.nodeValue = text;
   } else if (el.textContent !== text) {
     el.textContent = text;
-  }
-}
-
-function scheduleIdleTask(fn, idleTimeout, fallbackDelay) {
-  const schedule = () => {
-    if (typeof window !== "undefined" && typeof window.requestIdleCallback === "function") {
-      window.requestIdleCallback(fn, { timeout: idleTimeout });
-    } else {
-      setTimeout(fn, fallbackDelay);
-    }
-  };
-  if (typeof requestAnimationFrame === "function") {
-    requestAnimationFrame(schedule);
-  } else {
-    schedule();
   }
 }
 
@@ -1753,7 +1739,7 @@ function scheduleDeferredAlertSync() {
         deferredAlertSyncScheduled = false;
       });
   };
-  scheduleIdleTask(run, 2000, 800);
+  scheduleAfterFrameIdleWork(run, 2000, 800);
 }
 
 function renderWorshipTimes() {

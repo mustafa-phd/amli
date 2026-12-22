@@ -1226,28 +1226,38 @@ function applyCalcSettingsUpdate(nextSettings, options = {}) {
   return normalized;
 }
 
-function scheduleIdleWork(fn, timeoutMs = 1500) {
+function scheduleIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
   if (typeof fn !== "function") return null;
-  if (typeof requestIdleCallback === "function") {
-    const id = requestIdleCallback(d => fn(d), { timeout: timeoutMs });
-    return () => { if (typeof cancelIdleCallback === "function") cancelIdleCallback(id); };
+  const useWin = typeof window !== "undefined" && typeof window.requestIdleCallback === "function";
+  if (useWin || typeof requestIdleCallback === "function") {
+    const id = useWin ? window.requestIdleCallback(d => fn(d), { timeout: timeoutMs }) : requestIdleCallback(d => fn(d), { timeout: timeoutMs });
+    return () => {
+      if (useWin && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id);
+      else if (typeof cancelIdleCallback === "function") cancelIdleCallback(id);
+    };
   }
-  const tid = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), 32);
+  const tid = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), fallbackDelayMs);
   return () => clearTimeout(tid);
+}
+function scheduleAfterFrameIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
+  if (typeof fn !== "function") return null;
+  let off = false, raf = null, stop = null;
+  const run = () => { if (!off) stop = scheduleIdleWork(fn, timeoutMs, fallbackDelayMs); };
+  if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) {
+    raf = requestAnimationFrame(() => { raf = null; run(); });
+  } else {
+    run();
+  }
+  return () => { off = true; if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf); stop?.(); };
 }
 let _paintReady = false, _paintQ = [];
 function markFirstPaintReady() { if (_paintReady) return; _paintReady = true; for (const f of _paintQ.splice(0)) f(); }
-function schedulePostPaintIdleWork(fn, timeoutMs = 1500) {
+function schedulePostPaintIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
   if (typeof fn !== "function") return null;
-  let off = false, raf = null, stop = null;
-  const go = () => {
-    if (off) return;
-    const run = () => { if (!off) stop = scheduleIdleWork(fn, timeoutMs); };
-    if (typeof requestAnimationFrame === "function") raf = requestAnimationFrame(() => { raf = null; run(); });
-    else run();
-  };
+  let off = false, stop = null;
+  const go = () => { if (!off) stop = scheduleAfterFrameIdleWork(fn, timeoutMs, fallbackDelayMs); };
   _paintReady || !activePageConfig ? go() : _paintQ.push(go);
-  return () => { off = true; if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf); stop?.(); };
+  return () => { off = true; stop?.(); };
 }
 
 const _fbNormArSearch = s => { const t = normAr(s); return t ? t.toLowerCase().replace(/\s+/g, " ").trim() : ""; };
@@ -1707,8 +1717,8 @@ function bootPage(pageConfig = {}) {
   const earlyCatalogTask = typeof document !== "undefined" ? loadCatalogInBackground(pageConfig?.catalogNeeds) : null;
   const isBrowserOrigin = Boolean(typeof process === "undefined" && typeof window !== "undefined" && window.location && /^https?:$/.test(window.location.protocol || ""));
   const isUnsetLoc = () => !hasResolvedLocation(state.location, state.coords);
-  const allowIpGeo = p => Boolean(pageConfig && p !== "aml" && pageConfig?.parallelIpGeo !== false);
-  const canIpGeo = (p = pageConfig?.pageId || getCurrentPageId()) => Boolean(allowIpGeo(p) && isBrowserOrigin && isUnsetLoc() && state.onlineGeocodingEnabled !== false && (typeof navigator === "undefined" || navigator.onLine !== false));
+  const allowIpGeo = Boolean(pageConfig?.parallelIpGeo === true);
+  const canIpGeo = () => Boolean(allowIpGeo && isBrowserOrigin && isUnsetLoc() && state.onlineGeocodingEnabled !== false && (typeof navigator === "undefined" || navigator.onLine !== false));
   const deferReflow = () => Boolean(coreHooks.isWorshipFirstPaintDone?.());
   let earlyIpGeoTask = null;
   if (typeof document !== "undefined" && canIpGeo()) {
@@ -1732,8 +1742,8 @@ function bootPage(pageConfig = {}) {
     loadReaderPrefs();
     if (page !== "aml") loadHijriDate();
     const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
-    const ipGeoTask = earlyIpGeoTask || (canIpGeo(page) ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null)
-      || (isBrowserOrigin && allowIpGeo(page) && (isUnsetLoc() || state.location?.source === "ip") ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
+    const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null)
+      || (isBrowserOrigin && allowIpGeo && (isUnsetLoc() || state.location?.source === "ip") ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
     const bootCtx = { catalogTask, ipGeoTask };
     loadWorshipHistory(); loadQadaLedger();
     if (isBrowserOrigin && !ipGeoTask && isUnsetLoc() && state.locationStatus === "resolving") {
@@ -1989,7 +1999,7 @@ Object.assign(coreHooks, {
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
   applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, openConfirmModal, closeHeaderPopovers,
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
-  getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache, fetchItemDetailFromNetwork,
+  getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, scheduleAfterFrameIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache, fetchItemDetailFromNetwork,
   isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,
   getAccordionItems, setBackgroundInert, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
   ensureTasbihCss, openTasbihModal, openLocationModal, ensureCitationsLoaded, dismissToast, addHijriDays,
@@ -2021,7 +2031,7 @@ export {
   openHijriAdjustModal, setHijriOffset, computeAutoHijriDate, getIslamicDayContext, getIslamicDayKey,
   getActiveTimeZone, syncHijriRollover, getItemProgress, toggleItemCompleteAll, renderProgressBadgeHtml,
   buildAccessibleButtonLabel, fmtTime, fmtCountdown, normAr, normArSearch,
-  getItemTemporalLabel, getItemSearchFields, scheduleIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache,
+  getItemTemporalLabel, getItemSearchFields, scheduleIdleWork, scheduleAfterFrameIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache,
   precomputeSearchFields, debounce, escapeHtml,
   isPublishablePractice, isReferenceNote, isPendingTextPractice, resolveCanonicalItem,
   setStepChecked, hasArabicText,
