@@ -731,6 +731,40 @@ export async function validateUxCore(datasets) {
   const synthStructural = { id: 99902, title: "اختبار ملاحظة", entry_kind: "structural_note", citations: [{ source_id: "mafatih", book_title: "مفاتيح الجنان", author: "الشيخ عباس القمي", attribution_type: "structural_note" }] };
   assert(!renderProvenanceHtml(synthStructural).includes("prov-pending-notice") && renderProvenanceHtml(synthStructural).includes("مقدمة تحريرية") && !renderActSourcePopoverHtml(synthStructural).includes("source-pop-pending-notice"), "Synthetic structural_note record must show editorial context without pending notice");
 
+  // Unresolved compact source_id citations with empty sourcesById must never render blank book titles or empty author rows across all 698 entries
+  const emptySourcesOpts = { sourcesById: new Map(), citationsById: {} };
+  const emptyProvBookRe = /<div class="prov-book">\s*<span>\s*<\/span>/;
+  const emptyPopBookRe = /<div class="source-pop-book">\s*<span>\s*<\/span>/;
+  const emptyAuthorRowRe = /<dt>المؤلف:<\/dt>\s*<dd>\s*<\/dd>/;
+  let blankBookCount = 0;
+  let emptyAuthorCount = 0;
+  for (const rec of datasets.full) {
+    const citEntry = datasets.citations[String(rec.id)];
+    const mergedRec = citEntry ? { ...rec, citations: citEntry.citations } : rec;
+    const provEmptyHtml = renderProvenanceHtml(mergedRec, emptySourcesOpts);
+    const popEmptyHtml = renderActSourcePopoverHtml(mergedRec, emptySourcesOpts);
+    if (emptyProvBookRe.test(provEmptyHtml) || emptyPopBookRe.test(popEmptyHtml)) blankBookCount++;
+    if (emptyAuthorRowRe.test(provEmptyHtml)) emptyAuthorCount++;
+  }
+  assert(
+    blankBookCount === 0 && emptyAuthorCount === 0,
+    `Unresolved compact citations with empty sourcesById must emit 0 blank book titles and 0 empty author rows across all ${datasets.full.length} entries (got blankBooks=${blankBookCount}, emptyAuthors=${emptyAuthorCount})`
+  );
+  const synthNoAuthor = { id: 99903, title: "اختبار بدون مؤلف", citations: [{ book_title: "كتاب اختبار", author: "" }] };
+  const synthNoAuthorProv = renderProvenanceHtml(synthNoAuthor, emptySourcesOpts);
+  assert(
+    synthNoAuthorProv.includes("<span>كتاب اختبار</span>") && !emptyAuthorRowRe.test(synthNoAuthorProv),
+    "renderProvenanceHtml must render book title and omit empty author <dl> row when author is blank"
+  );
+  const synthResolvedMap = new Map([["misbah_al_mutahajjid", { source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد", author: "الشيخ الطوسي", edition: "مؤسسة فقه الشيعة" }]]);
+  const synthCompact = { id: 99904, title: "اختبار مضغوط", citations: [{ source_id: "misbah_al_mutahajjid", page: 12 }] };
+  const synthCompactProv = renderProvenanceHtml(synthCompact, { sourcesById: synthResolvedMap, citationsById: {} });
+  assert(
+    synthCompactProv.includes("<span>مصباح المتهجد</span>") && synthCompactProv.includes("<dd>الشيخ الطوسي</dd>"),
+    "renderProvenanceHtml must expand compact source_id citations when sourcesById is populated"
+  );
+  assert(!readerJs.includes("hasFallbackCits"), "reader.js must not retain broken hasFallbackCits fallback masking citRes.complete === false");
+
   const rec305 = datasets.full.find(r => r.id === 305);
   const cit305 = datasets.citations["305"];
   const citations305 = (cit305 && Array.isArray(cit305.citations) ? cit305.citations : (rec305 && rec305.citations)) || [];
@@ -1106,6 +1140,116 @@ export async function validateUxCore(datasets) {
       globalThis.document.activeElement = inputEl;
       resetBtn.onclick();
       assert(inputBlurCalls === 1 && inputFocusCalls === 0 && inputSelectCalls === 0 && globalThis.document.activeElement !== inputEl && inputEl.value === "0" && previewBadgeEl.textContent === "افتراضي" && modalRoot.hidden === false, "Resetting uncommitted draft while input focused must blur input and keep modal open");
+    }
+  );
+
+  // =========================================================================
+  // 10. Runtime Test: Reader Compact Citation Load Failure & Retry Recovery
+  // =========================================================================
+  await withMockEnv(
+    {
+      globalKeys: ["document", "window"],
+      state: ["activeReader", "sourcesById", "citationsById", "progress"],
+      coreHooks: ["loadProvenancePopoverModule"],
+      lazyHooks: ["isCitationBucketCached", "renderProvenanceHtml"]
+    },
+    async () => {
+      const { renderReaderItemContent } = await import("../../assets/js/reader.js");
+      const provBox = createMockElement("div", "");
+      provBox.className = "prov-box";
+      let retryBtn = null;
+      provBox.querySelector = sel => {
+        if (sel === "#readerSourcesRetryBtn" && provBox.innerHTML.includes('id="readerSourcesRetryBtn"')) {
+          if (!retryBtn) retryBtn = createMockElement("button", "readerSourcesRetryBtn");
+          return retryBtn;
+        }
+        return null;
+      };
+      const summaryEl = createMockElement("summary", "");
+      const sourcesAcc = createMockElement("details", "readerSourcesAccordion");
+      sourcesAcc.open = false;
+      sourcesAcc.querySelector = sel => {
+        if (sel === ".prov-box") return provBox;
+        if (sel === "summary") return summaryEl;
+        return null;
+      };
+      const { doc, byId } = createMockDocument({
+        page: "aml",
+        elements: [
+          ["readerView", "main", { hidden: false }],
+          ["readerBody", "div"],
+          ["a11yStatus", "div"]
+        ]
+      });
+      const readerBody = byId.get("readerBody");
+      sourcesAcc.parentNode = readerBody;
+      readerBody.querySelector = sel => {
+        if (sel === "#readerSourcesAccordion") return sourcesAcc;
+        if (sel === ".prov-box") return provBox;
+        return null;
+      };
+      readerBody.querySelectorAll = () => [];
+      globalThis.document = doc;
+      globalThis.window = { location: { search: "" } };
+
+      state.sourcesById = new Map();
+      state.citationsById = {};
+      state.progress = {};
+      lazyHooks.isCitationBucketCached = () => false;
+      lazyHooks.renderProvenanceHtml = renderProvenanceHtml;
+
+      let shouldSucceed = false;
+      let ensureCalls = 0;
+      let refreshCalls = 0;
+      coreHooks.loadProvenancePopoverModule = async () => ({
+        async ensureCitationsLoaded() {
+          ensureCalls++;
+          if (!shouldSucceed) {
+            return { complete: false, sourcesLoaded: false, failedBuckets: [0], aborted: false };
+          }
+          state.sourcesById = new Map([
+            ["misbah_al_mutahajjid", { source_id: "misbah_al_mutahajjid", book_title: "مصباح المتهجد", author: "الشيخ الطوسي", edition: "مؤسسة فقه الشيعة" }]
+          ]);
+          return { complete: true, sourcesLoaded: true, failedBuckets: [], aborted: false };
+        },
+        refreshActiveProvenanceSection() {
+          refreshCalls++;
+          provBox.innerHTML = renderProvenanceHtml(state.activeReader.item);
+        }
+      });
+
+      const compactItem = {
+        id: 1,
+        title: "دعاء اختباري",
+        arabic_text: "اللهم صل على محمد وآل محمد",
+        citations: [{ source_id: "misbah_al_mutahajjid", page: 5 }]
+      };
+      renderReaderItemContent(compactItem, null, "1447-09-01");
+
+      sourcesAcc.open = true;
+      sourcesAcc.dispatchEvent({ type: "toggle" });
+      await new Promise(resolve => setTimeout(resolve, 20));
+
+      assert(
+        ensureCalls === 1 &&
+        refreshCalls === 0 &&
+        provBox.innerHTML.includes("تعذر تحميل المصادر والتخريج") &&
+        provBox.innerHTML.includes('id="readerSourcesRetryBtn"') &&
+        retryBtn && typeof retryBtn.onclick === "function",
+        "Expanding #readerSourcesAccordion with compact source_id citations and failed ensureCitationsLoaded must render error state with #readerSourcesRetryBtn"
+      );
+
+      shouldSucceed = true;
+      retryBtn.onclick();
+      await new Promise(resolve => setTimeout(resolve, 20));
+
+      assert(
+        ensureCalls === 2 &&
+        refreshCalls === 1 &&
+        provBox.innerHTML.includes("<span>مصباح المتهجد</span>") &&
+        provBox.innerHTML.includes("<dd>الشيخ الطوسي</dd>"),
+        "Clicking #readerSourcesRetryBtn after connectivity returns must load sources_catalog and render full book title and author"
+      );
     }
   );
 

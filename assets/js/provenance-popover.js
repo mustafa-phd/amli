@@ -200,12 +200,16 @@ function resolveItemCitations(itemOrId, options = {}) {
     };
   }
 
-  const fallbackCitations = resolvedItem && Array.isArray(resolvedItem.citations)
-    ? resolvedItem.citations.map(c => {
-        const src = sourcesMap && c && typeof c.source_id === "string" ? sourcesMap.get(c.source_id) : null;
-        return normalizeResolvedCitation(c, src, sourcesMap);
-      })
-    : [];
+  const fallbackCitations = [];
+  if (resolvedItem && Array.isArray(resolvedItem.citations)) {
+    for (const c of resolvedItem.citations) {
+      if (!c || typeof c !== "object") continue;
+      const src = sourcesMap && typeof c.source_id === "string" ? sourcesMap.get(c.source_id) : null;
+      const normalized = normalizeResolvedCitation(c, src, sourcesMap);
+      if (!src && !normalized.book_title.trim() && !normalized.primary_book.trim()) continue;
+      fallbackCitations.push(normalized);
+    }
+  }
 
   const precomputedTier = resolvedItem && typeof resolvedItem.verification_tier === "string" && resolvedItem.verification_tier
     ? resolvedItem.verification_tier
@@ -252,17 +256,22 @@ function renderProvenanceHtml(item, options = {}) {
     bodyHtml = `<ul class="prov-list">${citations.map(c => {
       const f = extractCitationDisplayFields(c);
       const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
+      const bookHeadHtml = f.bookTitle
+        ? `<div class="prov-book"><span>${escapeHtml(f.bookTitle)}</span>${f.tierPillHtml}</div>`
+        : "";
+      const metaRows = [
+        f.authorText ? `<div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(f.authorText)}</dd></div>` : "",
+        f.editionText ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(f.editionText)}</dd></div>` : "",
+        f.narratorText ? `<div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(f.narratorText)}</dd></div>` : "",
+        f.sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${escapeHtml(f.sectionText)}</dd></div>` : "",
+        f.vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${escapeHtml(f.vpNum)}</dd></div>` : "",
+        !f.hasStructuredLoc && f.volumePageText ? `<div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(f.volumePageText)}</dd></div>` : ""
+      ].filter(Boolean).join("");
+      const metaHtml = metaRows ? `<dl class="prov-meta">${metaRows}</dl>` : "";
       return `
       <li class="prov-item">
-        <div class="prov-book"><span>${escapeHtml(f.bookTitle)}</span>${f.tierPillHtml}</div>
-        <dl class="prov-meta">
-          <div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(f.authorText)}</dd></div>
-          ${f.editionText ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(f.editionText)}</dd></div>` : ""}
-          ${f.narratorText ? `<div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(f.narratorText)}</dd></div>` : ""}
-          ${f.sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${escapeHtml(f.sectionText)}</dd></div>` : ""}
-          ${f.vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${escapeHtml(f.vpNum)}</dd></div>` : ""}
-          ${!f.hasStructuredLoc && f.volumePageText ? `<div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(f.volumePageText)}</dd></div>` : ""}
-        </dl>
+        ${bookHeadHtml}
+        ${metaHtml}
         ${f.noteText ? `<p class="prov-note">${escapeHtml(f.noteText)}</p>` : ""}
       </li>
     `;
@@ -304,8 +313,8 @@ function hasActSourceMetadata(entry, options = {}) {
 }
 
 function extractCitationDisplayFields(c) {
-  const bookTitle = normalizeUiDigits(c.book_title || c.primary_book || "");
-  const authorText = normalizeUiDigits(c.author || "");
+  const bookTitle = normalizeUiDigits(c.book_title || c.primary_book || "").trim();
+  const authorText = normalizeUiDigits(c.author || "").trim();
   const editionText = normalizeUiDigits(c.edition || "");
   const narratorText = normalizeUiDigits(c.narrator || "");
   const sectionText = typeof c.section === "string" ? normalizeUiDigits(c.section.trim()) : "";
@@ -361,7 +370,10 @@ function renderActSourcePopoverHtml(entry, options = {}) {
         f.vpNum ? `الموضع: ${escapeHtml(f.vpNum)}` : "",
         !f.hasStructuredLoc && f.volumePageText ? `الموضع: ${escapeHtml(f.volumePageText)}` : ""
       ].filter(Boolean).join(" • ");
-      return `<li class="source-pop-item"><div class="source-pop-book"><span>${escapeHtml(f.bookTitle)}</span>${f.tierPillHtml}</div>${details ? `<div class="source-pop-meta">${details}</div>` : ""}${f.noteText ? `<div class="source-pop-note">${escapeHtml(f.noteText)}</div>` : ""}</li>`;
+      const bookHeadHtml = f.bookTitle
+        ? `<div class="source-pop-book"><span>${escapeHtml(f.bookTitle)}</span>${f.tierPillHtml}</div>`
+        : "";
+      return `<li class="source-pop-item">${bookHeadHtml}${details ? `<div class="source-pop-meta">${details}</div>` : ""}${f.noteText ? `<div class="source-pop-note">${escapeHtml(f.noteText)}</div>` : ""}</li>`;
     }).join("")}</ul>`);
     if (tierContextNoticeHtml) {
       parts.push(tierContextNoticeHtml);
