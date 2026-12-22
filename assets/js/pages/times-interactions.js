@@ -75,15 +75,52 @@ export function buildEmptyStateNode(options = {}) {
   return wrap;
 }
 
+let pendingAlertReschedule = null;
+
+function cancelPendingAlertReschedule() {
+  if (!pendingAlertReschedule) return;
+  if (pendingAlertReschedule.rafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(pendingAlertReschedule.rafId);
+  }
+  if (pendingAlertReschedule.timerId !== null) {
+    clearTimeout(pendingAlertReschedule.timerId);
+  }
+  pendingAlertReschedule = null;
+}
+
 export function rescheduleAlertsIfChanged(changedAlert, getCoreStations) {
   if (!changedAlert) return;
-  const now = new Date();
-  const coreStations = typeof getCoreStations === "function" ? getCoreStations() : [];
-  if (coreStations.length && typeof coreHooks.scheduleNextStationAlert === "function") {
-    coreHooks.scheduleNextStationAlert(now, coreStations);
-  }
-  if (typeof coreHooks.triggerBackgroundAlertSync === "function") {
-    coreHooks.triggerBackgroundAlertSync({ now, force: true });
+  cancelPendingAlertReschedule();
+
+  const run = () => {
+    pendingAlertReschedule = null;
+    const now = new Date();
+    const coreStations = typeof getCoreStations === "function" ? getCoreStations() : [];
+    if (coreStations.length && typeof coreHooks.scheduleNextStationAlert === "function") {
+      coreHooks.scheduleNextStationAlert(now, coreStations);
+    }
+    if (typeof coreHooks.triggerBackgroundAlertSync === "function") {
+      coreHooks.triggerBackgroundAlertSync({ now, force: true });
+    }
+  };
+
+  const handle = { rafId: null, timerId: null };
+  pendingAlertReschedule = handle;
+
+  if (typeof requestAnimationFrame === "function") {
+    handle.rafId = requestAnimationFrame(() => {
+      if (pendingAlertReschedule !== handle) return;
+      handle.rafId = null;
+      handle.timerId = setTimeout(() => {
+        if (pendingAlertReschedule !== handle) return;
+        run();
+      }, 0);
+    });
+  } else {
+    handle.timerId = setTimeout(() => {
+      if (pendingAlertReschedule !== handle) return;
+      run();
+    }, 0);
   }
 }
 
@@ -972,16 +1009,21 @@ export function refreshWorshipProgressUI(ctx = {}) {
     const prog = getItemProgress(dateKey, itemId);
     wrap.classList.toggle("is-done", prog.done);
     const meta = wrap._meta;
+    const refs = wrap._refs;
     if (card) {
       card.classList.toggle("is-done", prog.done);
       const foot = $(".card-prog-foot", card);
       if (foot) {
         const cardMode = meta?.mode || (wrap.classList.contains("ended-fixed") ? "ended" : wrap.classList.contains("active-now") ? "active" : "upcoming");
         const sectionMode = meta?.sectionMode || cardMode;
-        foot.innerHTML = buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog);
+        const nextFootHtml = buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog);
+        if (!refs || refs.lastFootHtml !== nextFootHtml) {
+          foot.innerHTML = nextFootHtml;
+          if (refs) refs.lastFootHtml = nextFootHtml;
+        }
       }
     }
-    const refs = wrap._refs;
+    if (refs) refs.cardSig = "";
     if (meta && Array.isArray(meta.attachedDeeds) && meta.attachedDeeds.length > 0 && refs && refs.drawerToggleBtn) {
       const completedDrawerCount = syncDrawerToggleSummary(refs, meta.st, meta.attachedDeeds, dateKey);
       const sid = meta.st ? meta.st.id : itemId;

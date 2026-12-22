@@ -144,6 +144,9 @@ const bindModalWarmup = (...args) => (
 );
 
 /* Persistent Hero Clock & In-Place Worship Rendering */
+const EMPTY_ATTACHED_DEEDS = Object.freeze([]);
+const SORTED_DRAWER_CACHE_MAX = 4;
+
 const worshipRenderState = {
   big: null,
   small: null,
@@ -151,6 +154,12 @@ const worshipRenderState = {
   smallKey: null,
   sectionsSignature: null,
   sectionsFastGuard: null,
+  combinedTimedCache: {
+    coreRef: null,
+    standaloneRef: null,
+    combined: null
+  },
+  sortedDrawerCache: [],
   filterBarSignature: null,
   toggleSummarySignature: null,
   heroRefs: null,
@@ -626,6 +635,19 @@ function renderDailySummary(stations, now = new Date()) {
 }
 
 function reconcileChildOrder(parent, desiredChildren) {
+  if (desiredChildren.length === 0) {
+    while (parent.lastElementChild) {
+      parent.lastElementChild.remove();
+    }
+    return;
+  }
+  const desiredSet = new Set(desiredChildren);
+  for (let i = parent.children.length - 1; i >= 0; i--) {
+    const ch = parent.children[i];
+    if (!desiredSet.has(ch)) {
+      ch.remove();
+    }
+  }
   for (let i = 0; i < desiredChildren.length; i++) {
     const child = desiredChildren[i];
     const current = parent.children[i] || null;
@@ -638,9 +660,6 @@ function reconcileChildOrder(parent, desiredChildren) {
       }
       parent.insertBefore(child, current);
     }
-  }
-  while (parent.children.length > desiredChildren.length) {
-    parent.lastElementChild.remove();
   }
 }
 
@@ -656,16 +675,38 @@ function buildCardFootHtml(stMode, sectionMode, dateKey, itemId, totalSteps, pro
   return `${pillHtml}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
 }
 
-function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = [], sectionMode = mode) {
+function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EMPTY_ATTACHED_DEEDS, sectionMode = mode) {
+  if (!Array.isArray(attachedDeeds) || attachedDeeds.length === 0) {
+    attachedDeeds = EMPTY_ATTACHED_DEEDS;
+  }
   const totalSteps = getStationTotalSteps(st);
   const prog = getItemProgress(dateKey, st.id);
+  const timeMs = st && st.time && typeof st.time.getTime === "function" ? st.time.getTime() : -1;
+  const dataLoaded = Boolean(state.dataLoaded);
+  const showDrawerShell = !dataLoaded && Boolean(st && st.isCore !== false && PASS1_DRAWER_STATION_IDS.has(st.id));
+  const hasDrawer = attachedDeeds.length > 0 || showDrawerShell;
+  const isDrawerOpen = hasDrawer && !showDrawerShell && worshipRenderState.openDrawers.has(st.id);
+  const progDone = Boolean(prog.done);
+  const progStepsLen = Array.isArray(prog.steps) ? prog.steps.length : 0;
+  const cardSig = `${st.id}|${st.name || ""}|${st.kind || ""}|${timeMs}|${mode}|${sectionMode}|${dateKey}|${totalSteps}|${progDone ? 1 : 0}:${progStepsLen}|${dataLoaded ? 1 : 0}|${isDrawerOpen ? 1 : 0}|${attachedDeeds.length}`;
+
+  let wrap = existingWrap;
+  if (
+    wrap &&
+    wrap._refs &&
+    wrap._refs.cardSig === cardSig &&
+    wrap._refs.lastAttachedDeeds === attachedDeeds
+  ) {
+    wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode };
+    return wrap;
+  }
+
   const isActive = mode === "active";
   const isEnded = mode === "ended";
   const showTime = mode !== "anytime" && Boolean(st.time);
   const timeStr = showTime ? fmtTimeWithSeconds(st.time) : "";
   const footHtml = buildCardFootHtml(mode, sectionMode, dateKey, st.id, totalSteps, prog);
 
-  let wrap = existingWrap;
   if (!wrap || !wrap._refs) {
     wrap = document.createElement("div");
     wrap.dataset.stationId = st.id;
@@ -716,6 +757,10 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
       timeBadgeEl: null,
       timeTextNode: null,
       footEl,
+      lastFootHtml: "",
+      cardSig: "",
+      lastAttachedDeeds: null,
+      lastIsObligatory: null,
       drawerToggleBtn: null,
       drawerCountEl: null,
       drawerPanel: null,
@@ -729,11 +774,11 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
 
   wrap.classList.toggle("active-now", isActive);
   wrap.classList.toggle("ended-fixed", isEnded);
-  wrap.classList.toggle("is-done", prog.done);
+  wrap.classList.toggle("is-done", progDone);
 
   refs.card.classList.toggle("active-now", isActive);
   refs.card.classList.toggle("ended-fixed", isEnded);
-  refs.card.classList.toggle("is-done", prog.done);
+  refs.card.classList.toggle("is-done", progDone);
   if (isActive) refs.card.setAttribute("aria-current", "time");
   else refs.card.removeAttribute("aria-current");
   refs.card.dataset.totalSteps = String(totalSteps);
@@ -761,12 +806,13 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     refs.timeTextNode = null;
   }
 
-  if (refs.footEl.innerHTML !== footHtml) refs.footEl.innerHTML = footHtml;
+  if (refs.lastFootHtml !== footHtml) {
+    refs.footEl.innerHTML = footHtml;
+    refs.lastFootHtml = footHtml;
+  }
 
   // Contextual Mafatih acts accordion for this core station (or pass-1 stable shell before hydration)
-  const showDrawerShell = !state.dataLoaded && Boolean(st && st.isCore !== false && PASS1_DRAWER_STATION_IDS.has(st.id));
-  if (attachedDeeds.length > 0 || showDrawerShell) {
-    const isDrawerOpen = !showDrawerShell && worshipRenderState.openDrawers.has(st.id);
+  if (hasDrawer) {
     if (!refs.drawerToggleBtn) {
       const toggleBtn = document.createElement("button");
       toggleBtn.type = "button";
@@ -848,6 +894,8 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = []
     refs.drawerSig = "";
   }
 
+  refs.cardSig = cardSig;
+  refs.lastAttachedDeeds = attachedDeeds;
   return wrap;
 }
 
@@ -1439,6 +1487,112 @@ function computeNextSectionBoundaryMs(nowMs, coreStations, groupedMafatih) {
   return nextBoundary;
 }
 
+function computeDrawerBoundaryWindow(nowMs, groupedMafatih) {
+  let validFromMs = -Infinity;
+  let nextBoundaryMs = Infinity;
+  const inspectBoundary = ms => {
+    if (!Number.isFinite(ms)) return;
+    if (ms <= nowMs) {
+      if (ms > validFromMs) validFromMs = ms;
+    } else if (ms < nextBoundaryMs) {
+      nextBoundaryMs = ms;
+    }
+  };
+  if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
+    groupedMafatih.forEach(list => {
+      if (!Array.isArray(list)) return;
+      for (let i = 0; i < list.length; i++) {
+        const st = list[i];
+        if (!st || st.untimed || st.scheduleMode === "anytime") continue;
+        const startMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : NaN;
+        if (!Number.isFinite(startMs)) continue;
+        inspectBoundary(startMs);
+        const endRaw = st.endTime && typeof st.endTime.getTime === "function" ? st.endTime.getTime() : NaN;
+        const endMs = Number.isFinite(endRaw) ? endRaw : startMs;
+        inspectBoundary(endMs + 1);
+      }
+    });
+  }
+  return { validFromMs, nextBoundaryMs };
+}
+
+function getMemoizedCombinedTimedStations(rawCoreStations, rawStandaloneTimed) {
+  if (!Array.isArray(rawStandaloneTimed) || rawStandaloneTimed.length === 0) {
+    return rawCoreStations;
+  }
+  const cache = worshipRenderState.combinedTimedCache;
+  if (
+    cache.coreRef === rawCoreStations &&
+    cache.standaloneRef === rawStandaloneTimed &&
+    Array.isArray(cache.combined)
+  ) {
+    return cache.combined;
+  }
+  const combined = [...rawCoreStations, ...rawStandaloneTimed];
+  cache.coreRef = rawCoreStations;
+  cache.standaloneRef = rawStandaloneTimed;
+  cache.combined = combined;
+  return combined;
+}
+
+function getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters) {
+  if (!groupedMafatih || typeof groupedMafatih.forEach !== "function") {
+    return new Map();
+  }
+  const cache = worshipRenderState.sortedDrawerCache;
+  for (let i = 0; i < cache.length; i++) {
+    const entry = cache[i];
+    if (
+      entry.groupedRef === groupedMafatih &&
+      nowMs >= entry.validFromMs &&
+      nowMs < entry.nextBoundaryMs
+    ) {
+      return entry.sortedMap;
+    }
+  }
+
+  const { validFromMs, nextBoundaryMs } = computeDrawerBoundaryWindow(nowMs, groupedMafatih);
+  const canReusePresorted = (
+    rawGroupedMafatih === worshipCache.groupedMafatih &&
+    nowMs >= worshipCache.validFromMs &&
+    nowMs < worshipCache.nextTransitionMs
+  );
+  const mayHaveRelocatedLayl = Boolean(
+    !filters.nightPrayer &&
+    filters.adhkar &&
+    rawGroupedMafatih &&
+    typeof rawGroupedMafatih.get === "function" &&
+    Array.isArray(rawGroupedMafatih.get("layl")) &&
+    rawGroupedMafatih.get("layl").length > 0
+  );
+
+  let sortedMap;
+  if (canReusePresorted) {
+    if (mayHaveRelocatedLayl && (groupedMafatih.has("sahar") || groupedMafatih.has("eve_deeds"))) {
+      sortedMap = new Map(groupedMafatih);
+      if (sortedMap.has("sahar")) {
+        sortedMap.set("sahar", WorshipSchedule.sortDrawerDeeds(now, sortedMap.get("sahar")));
+      }
+      if (sortedMap.has("eve_deeds")) {
+        sortedMap.set("eve_deeds", WorshipSchedule.sortDrawerDeeds(now, sortedMap.get("eve_deeds")));
+      }
+    } else {
+      sortedMap = groupedMafatih;
+    }
+  } else {
+    sortedMap = new Map();
+    groupedMafatih.forEach((list, stationId) => {
+      sortedMap.set(stationId, WorshipSchedule.sortDrawerDeeds(now, list));
+    });
+  }
+
+  if (cache.length >= SORTED_DRAWER_CACHE_MAX) {
+    cache.shift();
+  }
+  cache.push({ groupedRef: groupedMafatih, validFromMs, nextBoundaryMs, sortedMap });
+  return sortedMap;
+}
+
 function renderWorshipSections(now, stations) {
   const container = $("#worshipSections");
   if (!container) return;
@@ -1477,20 +1631,12 @@ function renderWorshipSections(now, stations) {
     return;
   }
 
-  const combinedTimedStations = rawStandaloneTimed.length > 0
-    ? [...rawCoreStations, ...rawStandaloneTimed]
-    : rawCoreStations;
+  const combinedTimedStations = getMemoizedCombinedTimedStations(rawCoreStations, rawStandaloneTimed);
   const filtered = WorshipSchedule.filterWorshipSchedule(combinedTimedStations, rawGroupedMafatih, rawAnytimeDeeds, filters);
 
   const coreStations = filtered.coreStations;
   const groupedMafatih = filtered.groupedMafatih;
-  const sortedGroupedMafatih = new Map();
-  if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
-    groupedMafatih.forEach((list, stationId) => {
-      const sorted = WorshipSchedule.sortDrawerDeeds(now, list);
-      sortedGroupedMafatih.set(stationId, sorted);
-    });
-  }
+  const sortedGroupedMafatih = getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, filters);
   const anytimeDeeds = getStrictUntimedDailyDeeds(filtered.anytimeDeeds, sortedGroupedMafatih, coreStations);
 
   const { activeNow, upcoming, endedFixed } = WorshipSchedule.partitionStations(now, coreStations);
@@ -1651,22 +1797,53 @@ function renderWorshipSections(now, stations) {
     syncWorshipOptionsState();
   }
 
-  const createDivider = () => {
-    const hr = document.createElement("hr");
-    hr.className = "worship-group-divider";
-    hr.setAttribute("aria-hidden", "true");
-    return hr;
+  const getBlockDividerKey = (block, idx) => {
+    if (block && block.type === "prayer-group" && block.prayer && block.prayer.id) {
+      return `prayer-group:${block.prayer.id}`;
+    }
+    const firstId = block && Array.isArray(block.items) && block.items[0] && block.items[0].id
+      ? block.items[0].id
+      : `idx-${idx}`;
+    return `block:${firstId}`;
   };
 
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
     const blocks = WorshipSchedule.groupSectionStations(g.items, { mode: g.mode });
+    const existingDividers = new Map();
+    if (!isColdAtomicSwap) {
+      for (let c = 0; c < grid.children.length; c++) {
+        const ch = grid.children[c];
+        if (ch && ch.classList && ch.classList.contains("worship-group-divider") && ch.dataset && ch.dataset.dividerKey) {
+          const dKey = ch.dataset.dividerKey;
+          if (!existingDividers.has(dKey)) {
+            existingDividers.set(dKey, ch);
+          }
+        }
+      }
+    }
+    const getOrCreateDivider = dividerKey => {
+      let hr = existingDividers.get(dividerKey);
+      if (hr) {
+        existingDividers.delete(dividerKey);
+        return hr;
+      }
+      hr = document.createElement("hr");
+      hr.className = "worship-group-divider";
+      hr.dataset.dividerKey = dividerKey;
+      hr.setAttribute("aria-hidden", "true");
+      return hr;
+    };
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
       const stMode = stationModeById.get(st.id) || g.mode;
-      const wrap = syncWorshipCardWrap(existing, st, stMode, dateKey, sortedGroupedMafatih.get(st.id) || [], g.mode);
-      wrap.classList.toggle("is-obligatory-prayer", isObligatory);
+      const wrap = syncWorshipCardWrap(existing, st, stMode, dateKey, sortedGroupedMafatih.get(st.id) || EMPTY_ATTACHED_DEEDS, g.mode);
+      const refs = wrap._refs;
+      if (!refs || refs.lastIsObligatory !== isObligatory) {
+        wrap.classList.toggle("is-obligatory-prayer", isObligatory);
+        if (refs) refs.lastIsObligatory = isObligatory;
+      }
       return wrap;
     };
 
@@ -1674,7 +1851,7 @@ function renderWorshipSections(now, stations) {
     for (let b = 0; b < blocks.length; b++) {
       const block = blocks[b];
       if (b > 0) {
-        desiredGridChildren.push(createDivider());
+        desiredGridChildren.push(getOrCreateDivider(getBlockDividerKey(block, b)));
       }
       if (block.type === "prayer-group") {
         const prayerSt = block.prayer;
