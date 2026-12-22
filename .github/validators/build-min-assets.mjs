@@ -8,6 +8,7 @@
  * Inside generated *.min.js files, all relative static `import`, `export ... from`,
  * and dynamic `import(...)` specifiers ending in `.js` are rewritten to `.min.js`.
  */
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isDirectExecution, repoPath, walkFiles } from "./lib/load-data.mjs";
 import {
@@ -1272,8 +1273,75 @@ export function minifyCss(src) {
   return out.trim();
 }
 
+export const INLINE_BOOT_SOURCE = "assets/js/theme-boot.js";
+export const INLINE_ONLY_JS = new Set([INLINE_BOOT_SOURCE]);
+export const INLINE_BOOT_HTML_PAGES = Object.freeze([
+  "index.html",
+  "calendar.html",
+  "library.html",
+  "tracker.html",
+  "settings.html",
+  "aml.html",
+  "404.html"
+]);
+
+export function buildInlineBoot() {
+  const src = readFileSync(repoPath(INLINE_BOOT_SOURCE), "utf8");
+  const code = minifyJs(src);
+  if (/<\/script/i.test(code)) {
+    throw new Error(`${INLINE_BOOT_SOURCE} minified output must not contain </script>`);
+  }
+  const digest = createHash("sha256").update(code, "utf8").digest("base64");
+  return {
+    code,
+    hash: `'sha256-${digest}'`,
+    rawBytes: Buffer.byteLength(src, "utf8"),
+    minBytes: Buffer.byteLength(code, "utf8")
+  };
+}
+
+export function extractInlineScripts(html) {
+  const scripts = [];
+  const re = /<script\b([^>]*)>([\s\S]*?)<\/script>/gi;
+  let m;
+  while ((m = re.exec(html)) !== null) {
+    if (!/\bsrc\s*=/i.test(m[1])) {
+      scripts.push({ attrs: m[1], code: m[2], index: m.index, full: m[0] });
+    }
+  }
+  return scripts;
+}
+
+export function syncInlineBootInHtml(html, expectedCode) {
+  const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+  if (!headMatch) return null;
+  const headFull = headMatch[0];
+  const headInner = headMatch[1];
+  const inlineTag = `<script>${expectedCode}</script>`;
+  const extBootRe = /<script\s+src="(?:\.\/|\/)assets\/js\/theme-boot\.min\.js(?:\?[^"]*)?"\s*><\/script>/i;
+  let nextHeadInner = null;
+  if (extBootRe.test(headInner)) {
+    nextHeadInner = headInner.replace(extBootRe, () => inlineTag);
+  } else {
+    const inlineHeadScripts = extractInlineScripts(headInner);
+    if (inlineHeadScripts.length === 1) {
+      const target = inlineHeadScripts[0];
+      nextHeadInner = headInner.slice(0, target.index) + inlineTag + headInner.slice(target.index + target.full.length);
+    }
+  }
+  if (nextHeadInner === null) return null;
+  const nextHeadFull = headFull.replace(headInner, () => nextHeadInner);
+  return html.replace(headFull, () => nextHeadFull);
+}
+
+export function syncBootHashInHeaders(headersText, expectedHash) {
+  const re = /(Content-Security-Policy:[^\r\n]*?\bscript-src\s+)([^;\r\n]+)/;
+  if (!re.test(headersText)) return null;
+  return headersText.replace(re, `$1'self' ${expectedHash}`);
+}
+
 export function listSourceAssets() {
-  const js = walkFiles("assets/js").filter(p => p.endsWith(".js") && !p.endsWith(".min.js"));
+  const js = walkFiles("assets/js").filter(p => p.endsWith(".js") && !p.endsWith(".min.js") && !INLINE_ONLY_JS.has(p));
   const css = walkFiles("assets/css").filter(p => p.endsWith(".css") && !p.endsWith(".min.css"));
   return { js, css };
 }
@@ -1292,6 +1360,9 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   const { js, css } = listSourceAssets();
   const stale = [];
   const missing = [];
+  const inlineBootMissing = [];
+  const inlineBootStale = [];
+  let headersHashStale = false;
   let written = 0;
   let totalRawBytes = 0;
   let totalMinBytes = 0;
@@ -1325,6 +1396,43 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   for (const rel of js) processFile(rel, minifyJs);
   for (const rel of css) processFile(rel, minifyCss);
 
+  // Inline boot script sync across all 7 HTML shells + SHA-256 CSP hash in _headers
+  const inlineBoot = buildInlineBoot();
+  totalRawBytes += inlineBoot.rawBytes;
+  totalMinBytes += inlineBoot.minBytes;
+
+  for (const htmlRel of INLINE_BOOT_HTML_PAGES) {
+    const htmlAbs = repoPath(htmlRel);
+    const existingHtml = readFileSync(htmlAbs, "utf8");
+    const syncedHtml = syncInlineBootInHtml(existingHtml, inlineBoot.code);
+    if (syncedHtml === null) {
+      inlineBootMissing.push(htmlRel);
+      continue;
+    }
+    if (syncedHtml !== existingHtml) {
+      inlineBootStale.push(htmlRel);
+      if (!checkOnly) {
+        writeFileSync(htmlAbs, syncedHtml, "utf8");
+        written++;
+      }
+    }
+  }
+
+  const headersAbs = repoPath("_headers");
+  if (existsSync(headersAbs)) {
+    const existingHeaders = readFileSync(headersAbs, "utf8");
+    const syncedHeaders = syncBootHashInHeaders(existingHeaders, inlineBoot.hash);
+    if (syncedHeaders === null || syncedHeaders !== existingHeaders) {
+      headersHashStale = true;
+      if (!checkOnly && syncedHeaders !== null) {
+        writeFileSync(headersAbs, syncedHeaders, "utf8");
+        written++;
+      }
+    }
+  } else {
+    headersHashStale = true;
+  }
+
   // Check for orphan .min.js / .min.css without readable source
   const expectedMinSet = new Set([...js.map(toMinSiblingPath), ...css.map(toMinSiblingPath)]);
   const actualMinFiles = [
@@ -1336,10 +1444,16 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   return {
     jsCount: js.length,
     cssCount: css.length,
+    inlineBootPages: INLINE_BOOT_HTML_PAGES.length,
+    inlineBootHash: inlineBoot.hash,
+    inlineBootBytes: inlineBoot.minBytes,
     written,
     missing,
     stale,
     orphans,
+    inlineBootMissing,
+    inlineBootStale,
+    headersHashStale,
     totalRawBytes,
     totalMinBytes
   };
@@ -1351,14 +1465,24 @@ if (isDirectExecution(import.meta.url)) {
   const saved = res.totalRawBytes - res.totalMinBytes;
   const pct = res.totalRawBytes > 0 ? ((saved / res.totalRawBytes) * 100).toFixed(1) : "0.0";
   if (checkOnly) {
-    if (res.missing.length || res.stale.length || res.orphans.length) {
+    if (
+      res.missing.length ||
+      res.stale.length ||
+      res.orphans.length ||
+      res.inlineBootMissing.length ||
+      res.inlineBootStale.length ||
+      res.headersHashStale
+    ) {
       if (res.missing.length) console.error("Missing minified siblings:", res.missing.join(", "));
       if (res.stale.length) console.error("Stale minified siblings:", res.stale.join(", "));
       if (res.orphans.length) console.error("Orphan minified siblings:", res.orphans.join(", "));
+      if (res.inlineBootMissing.length) console.error("Missing inline boot script slot in:", res.inlineBootMissing.join(", "));
+      if (res.inlineBootStale.length) console.error("Stale inline boot script in:", res.inlineBootStale.join(", "));
+      if (res.headersHashStale) console.error(`Stale CSP script-src hash in _headers (expected ${res.inlineBootHash})`);
       process.exit(1);
     }
-    console.log(`[OK] ${res.jsCount} JS + ${res.cssCount} CSS minified siblings up to date (${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);
+    console.log(`[OK] ${res.jsCount} JS + ${res.cssCount} CSS minified siblings + ${res.inlineBootPages} HTML inline boot (${res.inlineBootHash}) up to date (${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);
   } else {
-    console.log(`[OK] Generated ${res.jsCount} JS + ${res.cssCount} CSS minified siblings (${res.written} written, ${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);
+    console.log(`[OK] Generated ${res.jsCount} JS + ${res.cssCount} CSS minified siblings + ${res.inlineBootPages} HTML inline boot (${res.inlineBootHash}) (${res.written} written, ${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);
   }
 }

@@ -3,7 +3,12 @@ import { execFile } from "node:child_process";
 import { availableParallelism } from "node:os";
 import { dirname, resolve } from "node:path";
 import { promisify } from "node:util";
-import { buildMinAssets } from "./build-min-assets.mjs";
+import {
+  INLINE_BOOT_HTML_PAGES,
+  buildInlineBoot,
+  buildMinAssets,
+  extractInlineScripts
+} from "./build-min-assets.mjs";
 import {
   HTML_PAGES,
   REPO_ROOT,
@@ -39,10 +44,24 @@ const REQUIRED_PATHS = [
 
 const EXPECTED_SW_VERSIONED_ASSETS = [
   "./assets/icons/sprite.svg",
-  "./assets/js/theme-boot.min.js",
   "./assets/css/base.min.css",
   "./assets/css/times.min.css",
   "./assets/js/pages/times.min.js"
+];
+
+const PRELOAD_HEADER_ROUTES = [
+  "/",
+  "/index.html",
+  "/aml",
+  "/aml.html",
+  "/calendar",
+  "/calendar.html",
+  "/library",
+  "/library.html",
+  "/tracker",
+  "/tracker.html",
+  "/settings",
+  "/settings.html"
 ];
 
 const VERSIONED_HTML_PAGES = [
@@ -176,7 +195,7 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
       errors.push(`${file} references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
     });
     const expectedPageAssets = [
-      `./assets/js/theme-boot.min.js${expectedQuery}`,
+      `./assets/icons/sprite.svg${expectedQuery}`,
       `./assets/css/base.min.css${expectedQuery}`,
       ...extraCss.map(css => `${css}${expectedQuery}`),
       `${pageCss}${expectedQuery}`,
@@ -184,6 +203,22 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     ];
     for (const asset of expectedPageAssets) {
       assert(htmlSrc.includes(asset), `${file} missing expected versioned asset ${asset}`);
+    }
+    assert(
+      htmlSrc.includes(`<link rel="preload" as="image" type="image/svg+xml" href="./assets/icons/sprite.svg${expectedQuery}">`),
+      `${file} missing <link rel="preload" as="image" type="image/svg+xml" href="./assets/icons/sprite.svg${expectedQuery}">`
+    );
+  }
+  htmlTagCount += scanVersionedQueryTags(readText("404.html"), cacheVer, (refPath, ver) => {
+    errors.push(`404.html references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
+  });
+  const headersSrc = existsSync(repoPath("_headers")) ? readText("_headers") : "";
+  let headersTagCount = 0;
+  for (const m of headersSrc.matchAll(/<([^>]+\?v=(\d+)(?:#[^>]*)?)>/g)) {
+    headersTagCount++;
+    const ver = Number(m[2]);
+    if (ver !== cacheVer) {
+      errors.push(`_headers Link header "${m[1]}" has ?v=${ver}, expected ${expectedQuery}`);
     }
   }
 
@@ -213,8 +248,11 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     errors.push(`assets/js/state.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
   });
 
-  const totalTags = swVersionedCount + htmlTagCount + coreTagCount + stateTagCount;
-  return `amli-v${cacheVer} (${totalTags} ?v=${cacheVer} refs, amli-details-v${detailCacheVer})`;
+  const totalTags = swVersionedCount + htmlTagCount + headersTagCount + coreTagCount + stateTagCount;
+  return {
+    summary: `amli-v${cacheVer} (${totalTags} ?v=${cacheVer} refs, amli-details-v${detailCacheVer})`,
+    expectedQuery
+  };
 }
 
 function parseHeadersFile(raw) {
@@ -269,13 +307,14 @@ function parseCspDirectives(cspValue) {
   return directives;
 }
 
-function checkSecurityHeaders(errors, appJsFiles) {
+function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
   if (!existsSync(repoPath("_headers"))) {
     errors.push("Missing required _headers file at repository root");
     return;
   }
   const { routes, parseErrors } = parseHeadersFile(readText("_headers"));
   errors.push(...parseErrors);
+  const { hash: expectedBootHash } = buildInlineBoot();
 
   const globalHeaders = routes.get("/*");
   if (!globalHeaders) {
@@ -307,6 +346,11 @@ function checkSecurityHeaders(errors, appJsFiles) {
           for (const forbidden of ["'unsafe-inline'", "'unsafe-eval'", "*"]) {
             if (srcs.includes(forbidden)) {
               errors.push(`Content-Security-Policy directive "${dirName}" must not allow ${forbidden}`);
+            }
+          }
+          if (dirName === "script-src") {
+            if (!srcs.includes(expectedBootHash) || srcs.length !== 2) {
+              errors.push(`Content-Security-Policy directive "script-src" must be exactly "'self' ${expectedBootHash}" (got "${srcs.join(" ")}")`);
             }
           }
         }
@@ -377,6 +421,20 @@ function checkSecurityHeaders(errors, appJsFiles) {
     }
   }
 
+  const expectedFontLink = "</assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin";
+  const expectedSpriteLink = `</assets/icons/sprite.svg${expectedQuery}>; rel=preload; as=image; type=image/svg+xml`;
+  for (const route of PRELOAD_HEADER_ROUTES) {
+    const routeHeaders = routes.get(route);
+    if (!routeHeaders) continue;
+    const links = routeHeaders.get("link") || [];
+    if (!links.includes(expectedFontLink)) {
+      errors.push(`_headers route "${route}" must set "Link: ${expectedFontLink}"`);
+    }
+    if (!links.includes(expectedSpriteLink)) {
+      errors.push(`_headers route "${route}" must set "Link: ${expectedSpriteLink}"`);
+    }
+  }
+
   const inlineStyleAttrRe = /\bstyle\s*=\s*["']/i;
   const cssTextRe = /\.style\.cssText\b/;
   const setAttrStyleRe = /\bsetAttribute\s*\(\s*["']style["']/i;
@@ -409,6 +467,26 @@ function checkMinAssets(errors, assert, appJsFiles) {
   for (const rel of res.orphans) {
     errors.push(`Orphan pre-minified file with no readable source sibling: ${rel}`);
   }
+  for (const rel of res.inlineBootMissing) {
+    errors.push(`Missing inline boot <script> slot in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
+  }
+  for (const rel of res.inlineBootStale) {
+    errors.push(`Stale inline boot <script> out of sync with assets/js/theme-boot.js in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
+  }
+  if (res.headersHashStale) {
+    errors.push(`Stale CSP script-src hash in _headers (expected ${res.inlineBootHash}; run: node .github/validators/build-min-assets.mjs)`);
+  }
+  assert(!existsSync(repoPath("assets/js/theme-boot.min.js")), "Orphaned assets/js/theme-boot.min.js must remain deleted (inlined into HTML shells)");
+  const { code: expectedBootCode } = buildInlineBoot();
+  for (const htmlRel of INLINE_BOOT_HTML_PAGES) {
+    const html = readText(htmlRel);
+    assert(!html.includes("theme-boot.min.js"), `${htmlRel} must not reference external theme-boot.min.js`);
+    const inlineScripts = extractInlineScripts(html);
+    assert(
+      inlineScripts.length === 1 && inlineScripts[0].code === expectedBootCode,
+      `${htmlRel} must contain exactly 1 inline <script> byte-identical to minified assets/js/theme-boot.js`
+    );
+  }
 
   const minJsFiles = appJsFiles.filter(p => p.endsWith(".min.js"));
   const relImportRe = /(?:(?:from|import)\s+|import\(\s*)["'](\.\.?\/[^"']+)["']/g;
@@ -423,7 +501,7 @@ function checkMinAssets(errors, assert, appJsFiles) {
     }
   }
   const savedKb = ((res.totalRawBytes - res.totalMinBytes) / 1024).toFixed(1);
-  return `${res.jsCount} JS + ${res.cssCount} CSS .min byte-identical (-${savedKb}KB, ${checkedImports} min imports)`;
+  return `${res.jsCount} JS + ${res.cssCount} CSS .min + ${res.inlineBootPages} inline boot (${res.inlineBootHash}) byte-identical (-${savedKb}KB, ${checkedImports} min imports)`;
 }
 
 export async function validateStaticAssets() {
@@ -573,8 +651,10 @@ export async function validateStaticAssets() {
   }
 
   // 5. Cache-bust lockstep, security headers + inline styles, and minified asset freshness
-  const cacheBustSummary = checkCacheBust(errors, assert, sw, coreJs);
-  checkSecurityHeaders(errors, appJsFiles);
+  const cacheBust = checkCacheBust(errors, assert, sw, coreJs);
+  const cacheBustSummary = typeof cacheBust === "string" ? cacheBust : cacheBust.summary;
+  const expectedQuery = typeof cacheBust === "string" ? "" : cacheBust.expectedQuery;
+  checkSecurityHeaders(errors, appJsFiles, expectedQuery);
   const minSummary = checkMinAssets(errors, assert, appJsFiles);
 
   await syntaxPromise;

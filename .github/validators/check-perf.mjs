@@ -4,6 +4,7 @@
  */
 import { existsSync, statSync } from "node:fs";
 import { posix, resolve } from "node:path";
+import { INLINE_BOOT_HTML_PAGES, buildInlineBoot, extractInlineScripts } from "./build-min-assets.mjs";
 import {
   REPO_ROOT,
   runCli,
@@ -1890,10 +1891,11 @@ async function validatePerfBudgets() {
     themeBootJs.includes("./data/hijri_day_buckets.json"),
     "index.html must delegate home JSON preloads to theme-boot.js gated on mafatih_catalog_idb_warm_home_v1"
   );
+  const calendarHtmlNoInline = calendarHtml.replace(/<script>[\s\S]*?<\/script>/gi, "");
   assert(
-    !calendarHtml.includes('rel="preload" as="fetch"') &&
-    !calendarHtml.includes("calendar_schedule.json") &&
-    !calendarHtml.includes("hijri_day_buckets.json") &&
+    !calendarHtmlNoInline.includes('rel="preload" as="fetch"') &&
+    !calendarHtmlNoInline.includes("calendar_schedule.json") &&
+    !calendarHtmlNoInline.includes("hijri_day_buckets.json") &&
     themeBootJs.includes("mafatih_catalog_idb_warm_full_v1") &&
     themeBootJs.includes("./data/mafatih_index.json"),
     "calendar.html must delegate mafatih_index.json preload to theme-boot.js gated on mafatih_catalog_idb_warm_full_v1"
@@ -2095,6 +2097,28 @@ async function validatePerfBudgets() {
   assert(!baseCss.includes(".modal-root{") && overlaysCss.includes(".modal-root{"), "modal-root rules must live in overlays.css, not base.css");
   assert(coreJs.includes("function ensureOverlaysCss()"), "core-app.js must define ensureOverlaysCss()");
 
+  const { code: expectedBootCode } = buildInlineBoot();
+  const expectedBootTag = `<script>${expectedBootCode}</script>`;
+  for (const htmlFile of INLINE_BOOT_HTML_PAGES) {
+    const htmlSrc = readText(htmlFile);
+    const headMatch = htmlSrc.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
+    const headSrc = headMatch ? headMatch[1] : "";
+    const themeMetaMatch = headSrc.match(/<meta\b[^>]*\bid="themeMeta"[^>]*>/i);
+    const themeBootIdx = headSrc.indexOf(expectedBootTag);
+    const firstStylesheetMatch = headSrc.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/i);
+    const inlineScripts = extractInlineScripts(htmlSrc);
+    assert(!htmlSrc.includes("theme-boot.min.js"), `${htmlFile} must not load blocking external theme-boot.min.js`);
+    assert(
+      inlineScripts.length === 1 &&
+      inlineScripts[0].code === expectedBootCode &&
+      Boolean(themeMetaMatch) &&
+      themeBootIdx !== -1 &&
+      Boolean(firstStylesheetMatch) &&
+      themeMetaMatch.index < themeBootIdx &&
+      themeBootIdx < firstStylesheetMatch.index,
+      `${htmlFile} must inline byte-identical minified theme-boot.js after #themeMeta and before the first <link rel="stylesheet"> in <head>`
+    );
+  }
   const pageEntries = [
     { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 10 },
     { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 9 },
@@ -2105,20 +2129,6 @@ async function validatePerfBudgets() {
   ];
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readText(html);
-    const headMatch = htmlSrc.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
-    const headSrc = headMatch ? headMatch[1] : "";
-    const themeMetaMatch = headSrc.match(/<meta\b[^>]*\bid="themeMeta"[^>]*>/i);
-    const themeBootTag = `<script src="./assets/js/theme-boot.min.js${expectedQuery}"></script>`;
-    const themeBootIdx = headSrc.indexOf(themeBootTag);
-    const firstStylesheetMatch = headSrc.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/i);
-    assert(
-      Boolean(themeMetaMatch) &&
-      themeBootIdx !== -1 &&
-      Boolean(firstStylesheetMatch) &&
-      themeMetaMatch.index < themeBootIdx &&
-      themeBootIdx < firstStylesheetMatch.index,
-      `${html} must place synchronous ${themeBootTag} after #themeMeta and before the first <link rel="stylesheet"> in <head>`
-    );
     assert(!htmlSrc.includes("overlays.css") && !htmlSrc.includes("overlays.min.css"), `${html} must not include render-blocking overlays CSS link`);
     if (html !== "aml.html") assert(!htmlSrc.includes("deed-shared.css") && !htmlSrc.includes("deed-shared.min.css"), `${html} must not include render-blocking deed-shared CSS link`);
     const graph = computeTransitiveStaticGraph(entry);
@@ -2148,11 +2158,12 @@ async function validatePerfBudgets() {
     }
     if (html === "settings.html") assert(!actualSet.has("./assets/js/pages/tracker.min.js"), "settings.html must never preload pages/tracker.min.js");
     assert(htmlSrc.includes('<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>'), `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`);
+    assert(htmlSrc.includes(`<link rel="preload" as="image" type="image/svg+xml" href="./assets/icons/sprite.svg${expectedQuery}">`), `${html} must preload ./assets/icons/sprite.svg${expectedQuery}`);
     assert(!htmlSrc.includes("noto-kufi-arabic-arabic.woff2") && !htmlSrc.includes("noto-kufi-arabic-latin.woff2"), `${html} must not reference legacy font files`);
   }
 
   assert(swJs.includes("k !== STATIC_IMMUTABLE_CACHE"), "sw.js activate cleanup must whitelist STATIC_IMMUTABLE_CACHE");
-  assert(!swJs.includes("'./assets/js/theme-boot.js',") && !swJs.includes("'./assets/js/theme-boot.min.js',"), "sw.js CORE_ASSETS must remove duplicate unversioned theme-boot");
+  assert(!swJs.includes("theme-boot.js") && !swJs.includes("theme-boot.min.js"), "sw.js CORE_ASSETS must omit theme-boot since HTML shells inline it");
   const precacheFn = swJs.match(/async function precacheAssets[\s\S]*?\n\}/)?.[0] || "";
   assert(precacheFn.length > 0 && !precacheFn.includes("cache: 'reload'"), "sw.js precacheAssets must not use unconditional { cache: 'reload' }");
   assert(precacheFn.includes("cache: 'default'") && precacheFn.includes("cache: 'no-cache'"), "sw.js precacheAssets must use 'default' for versioned/immutable assets and 'no-cache' for unversioned assets");
