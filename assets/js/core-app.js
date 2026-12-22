@@ -13,7 +13,7 @@ const closeNativeDialog = d => (SS.closeNativeDialog ? SS.closeNativeDialog(d) :
 const showTopLayerPopover = e => (SS.showTopLayerPopover ? SS.showTopLayerPopover(e) : (e && (e.hidden = false)));
 const hideTopLayerPopover = e => (SS.hideTopLayerPopover ? SS.hideTopLayerPopover(e) : (e && (e.hidden = true)));
 import {
-  $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
+  $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, invalidateExcusedPauseActiveCache as _invEP, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, invalidateLinkedBackupActiveCache, MAFATIH_MANIFEST_HASHES_KEY,
   notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson,
   QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY,
@@ -1310,21 +1310,8 @@ function getItemAccordionCount(it) {
   if (shouldIncludeWuduForItem(it)) n++;
   return n;
 }
-const FOCUSABLE_SEL = 'button:not([disabled]):not([hidden]), a[href], area[href], input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), summary:not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])';
 let modalTriggerEl = null;
 function syncTasbihFabVisibility() { const fab = $("#tasbihFab"); if (fab) fab.hidden = false; }
-
-function getDialogFocusables(dlg) {
-  if (!dlg) return [];
-  return $$(FOCUSABLE_SEL, dlg).filter(el => {
-    if (el.getClientRects().length === 0 || el.closest("[hidden]")) return false;
-    const parentDetails = el.closest("details");
-    if (parentDetails && !parentDetails.open) {
-      return el.tagName === "SUMMARY" && el.parentElement === parentDetails;
-    }
-    return true;
-  });
-}
 
 function isElVisible(sel) {
   const el = $(sel);
@@ -1347,9 +1334,7 @@ function ensureModalDomReady() {
     _modalEventsBound = true;
     const c = $("#dlgCloseBtn"); if (c) c.onclick = () => closeModal({ triggerEl: c });
     const s = $("#dlgSourceBtn"); if (s) s.onclick = () => toggleDlgSourcePopover();
-    root.addEventListener("click", e => {
-      if (e.target === root) closeModal({ triggerEl: $("#dlgCloseBtn") });
-    });
+    SS.bindDialogBackdropDismiss(root, () => closeModal({ triggerEl: $("#dlgCloseBtn") }));
     root.addEventListener("cancel", e => {
       e.preventDefault();
       if (isElVisible("#dlgSourcePopover")) closeDlgSourcePopover(true);
@@ -1377,7 +1362,7 @@ function showModal(triggerEl, options = {}) {
     cancelModalFocus = scheduleElementFocus(() => {
       const init = typeof options.initialFocusEl === "function" ? options.initialFocusEl() : options.initialFocusEl;
       if (init && typeof init.focus === "function" && !(typeof Node !== "undefined" && init instanceof Node && !init.isConnected) && !init.hidden && !init.disabled && !init.inert && !init.closest?.("[hidden], [inert]")) return init;
-      return $("#dlgCloseBtn") || getDialogFocusables($("#modalDialog"))[0] || $("#modalDialog");
+      return $("#dlgCloseBtn") || $("#modalDialog");
     }, () => Boolean(root && !root.hidden));
   }, options.extraCss);
 }
@@ -1527,18 +1512,6 @@ function loadReaderPrefs() {
   }
 }
 
-function handleDialogKeydown(e, dlg, onClose) {
-  if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(); return; }
-  if (e.key !== "Tab") return;
-  const focusables = getDialogFocusables(dlg);
-  if (!focusables.length) { e.preventDefault(); dlg.focus(); return; }
-  const first = focusables[0], last = focusables[focusables.length - 1], ae = document.activeElement;
-  if (e.shiftKey ? (ae === first || !dlg.contains(ae)) : (ae === last || !dlg.contains(ae))) {
-    e.preventDefault();
-    (e.shiftKey ? last : first).focus();
-  }
-}
-
 function matchesSearchShortcut(e, letter, code) {
   const key = String(e.key || "").toLowerCase();
   return key === letter || (e.code === code && !/^[a-z]$/i.test(key));
@@ -1551,20 +1524,22 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
     openGlobalSearchModal(document.activeElement instanceof HTMLElement ? document.activeElement : null);
     return;
   }
-  if (lazyHooks.handleTasbihSubOverlayKeydown?.(e, handleDialogKeydown)) return;
-  if (isElVisible("#tasbihModalRoot")) {
-    if ((e.code === "Space" || e.key === " ") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) {
-      const ae = document.activeElement, tag = ae?.tagName ? String(ae.tagName).toUpperCase() : "";
-      if (!INTERACTIVE_TAGS.has(tag) && !(ae && (ae.isContentEditable || ae.getAttribute?.("contenteditable") != null))) {
-        e.preventDefault(); lazyHooks.tapTasbih?.(); return;
-      }
+  if (
+    isElVisible("#tasbihModalRoot") &&
+    !isElVisible("#tasbihResetModalRoot") &&
+    !isElVisible("#tasbihDeleteModalRoot") &&
+    !isElVisible("#tasbihCustomModalRoot") &&
+    (e.code === "Space" || e.key === " ") && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey
+  ) {
+    const ae = document.activeElement, tag = ae?.tagName ? String(ae.tagName).toUpperCase() : "";
+    if (!INTERACTIVE_TAGS.has(tag) && !(ae && (ae.isContentEditable || ae.getAttribute?.("contenteditable") != null))) {
+      e.preventDefault(); lazyHooks.tapTasbih?.(); return;
     }
-    return handleDialogKeydown(e, $("#tasbihModalDialog"), closeTasbihModal);
   }
-  if (isElVisible("#modalRoot")) return handleDialogKeydown(e, $("#modalDialog"), () => (isElVisible("#dlgSourcePopover") ? closeDlgSourcePopover(true) : closeModal({ fromEscape: true })));
-  if (isElVisible("#readerCollectionSheet")) return handleDialogKeydown(e, $("#readerCollectionDialog"), () => closeReaderCollectionSheet(true));
-  if (isElVisible("#readerGuideSheet")) return handleDialogKeydown(e, $("#readerGuideDialog"), () => closeReaderGuideSheet(true));
-  if (e.key === "Escape") { const trigger = closeHeaderPopovers(); if (trigger) { e.preventDefault(); trigger.focus(); } }
+  if (e.key === "Escape" && !isAnyOverlayOpen()) {
+    const trigger = closeHeaderPopovers();
+    if (trigger) { e.preventDefault(); trigger.focus(); }
+  }
 });
 
 const SETTINGS_RETURN_KEYS = new Set(["times", "calendar", "library", "tracker"]);
@@ -1896,7 +1871,7 @@ const { playAdhanClip, isAdhanClipCached, cacheAdhanClip, pruneUnusedAdhanCache,
 const { inspectCachedBuckets, getCachedDetailBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, fetchItemDetailFromNetwork, fetchItemDetail } = _bindLazy("offline-details", "inspectCachedBuckets getCachedDetailBuckets downloadOfflineLibraryPack clearOfflineLibraryPack fetchItemDetailFromNetwork fetchItemDetail");
 const { openCalcSettingsModal, ensureCitiesLoaded } = _bindLazy("location-hub", "openCalcSettingsModal ensureCitiesLoaded");
 const { openTasbihModal, openTasbihInTracker } = _bindLazy("tasbih-modal", "openTasbihModal openTasbihInTracker");
-const { stopAdhanPlayback, cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, syncReciteDockUI, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, closeTasbihModal, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("stopAdhanPlayback cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton syncReciteDockUI acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll closeTasbihModal loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
+const { stopAdhanPlayback, cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, syncReciteDockUI, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("stopAdhanPlayback cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton syncReciteDockUI acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
 const unlockAlertAudio = () => typeof lazyHooks.unlockAlertAudio === "function" ? lazyHooks.unlockAlertAudio() : (_loadLazy("adhan-audio").then(m => m.unlockAlertAudio()).catch(() => {}), true);
 const playAlertChime = (modeOverride, opts = {}) => {
   if (typeof lazyHooks.playAlertChime === "function") return lazyHooks.playAlertChime(modeOverride, opts);
@@ -1907,8 +1882,6 @@ const playAlertChime = (modeOverride, opts = {}) => {
 const handleAdhanBannerPlayClick = btn => typeof lazyHooks.handleAdhanBannerPlayClick === "function" ? lazyHooks.handleAdhanBannerPlayClick(btn) : void _loadLazy("adhan-audio").then(m => m.handleAdhanBannerPlayClick(btn)).catch(() => {});
 const renderProvenanceHtml = (it, opts = {}) => lazyHooks.renderProvenanceHtml ? lazyHooks.renderProvenanceHtml(it, opts) : "";
 const closeDlgSourcePopover = (r = false) => lazyHooks.closeDlgSourcePopover?.(r);
-const closeReaderGuideSheet = (r = true) => lazyHooks.closeReaderGuideSheet?.(r);
-const closeReaderCollectionSheet = (r = true) => lazyHooks.closeReaderCollectionSheet?.(r);
 const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), _loadLazy("deed-modal"), ensureOverlaysCss(), ensureDeedSharedCss()]).then(([m]) => m.toggleDlgSourcePopover());
 const ensureCitationsLoaded = (opts = {}) => (opts?.cacheOnly === true ? _loadProvenancePopoverCore() : loadProvenancePopoverModule()).then(m => m.ensureCitationsLoaded(opts));
 let _citiesPrefetch = null;

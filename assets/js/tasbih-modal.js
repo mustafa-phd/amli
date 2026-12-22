@@ -1645,34 +1645,10 @@ function openTasbihInTracker(presetId) {
   openTasbihModal({ presetId });
 }
 
-function handleTasbihSubOverlayKeydown(e, handleDialogKeydown) {
-  const subModals = [
-    ["#tasbihResetModalRoot", "#tasbihResetModalDialog", () => hideTasbihResetConfirm({ restoreFocus: true })],
-    ["#tasbihDeleteModalRoot", "#tasbihDeleteModalDialog", () => hideTasbihDeleteConfirm({ restoreFocus: true })],
-    ["#tasbihCustomModalRoot", "#tasbihCustomModalDialog", () => closeTasbihCustomModal({ restoreFocus: true })]
-  ];
-  for (const [rootSel, dlgSel, onClose] of subModals) {
-    const root = $(rootSel);
-    if (root && !root.hidden) {
-      handleDialogKeydown(e, $(dlgSel), onClose);
-      return true;
-    }
-  }
-  const menu = $("#tasbihPresetMenu");
-  if (e.key === "Escape" && menu && !menu.hidden) {
-    e.preventDefault();
-    e.stopPropagation();
-    closeTasbihDropdown("tasbih", { restoreFocus: true });
-    return true;
-  }
-  return false;
-}
-
 Object.assign(lazyHooks, {
   renderTasbihUI,
   tapTasbih,
-  closeTasbihModal,
-  handleTasbihSubOverlayKeydown
+  closeTasbihModal
 });
 
 export {
@@ -1691,6 +1667,5 @@ export {
   selectTasbihPreset,
   saveTasbihCustomPreset,
   updateTasbihCustomPreset,
-  deleteTasbihCustomPreset,
-  handleTasbihSubOverlayKeydown
+  deleteTasbihCustomPreset
 };
