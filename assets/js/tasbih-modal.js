@@ -818,8 +818,8 @@ function scheduleTasbihTapAnnouncement() {
 }
 
 function tapTasbih() {
-  closeTasbihDropdown();
-  hideTasbihResetConfirm();
+  if (openTasbihDropdownPrefix) closeTasbihDropdown();
+  if (tasbihResetTriggerEl) hideTasbihResetConfirm();
   const info = getTasbihStageInfo(state.tasbih);
   if (state.tasbih.completed) {
     return { event: "already_complete", ...info };
@@ -891,16 +891,17 @@ function commitTasbihCounterChange(shouldFlush) {
   markTasbihDirtyFields("counter");
   if (shouldFlush) {
     saveTasbihState();
+    renderTasbihUI();
   } else {
     scheduleTasbihStateSave();
+    renderTasbihCounterFastPath("tasbih");
   }
-  renderTasbihUI();
 }
 
 function undoTasbih() {
   cancelPendingTasbihTapAnnouncement();
-  closeTasbihDropdown();
-  hideTasbihResetConfirm();
+  if (openTasbihDropdownPrefix) closeTasbihDropdown();
+  if (tasbihResetTriggerEl) hideTasbihResetConfirm();
   const info = getTasbihStageInfo(state.tasbih);
   const wasCompleted = Boolean(state.tasbih.completed);
   let crossedStage = false;
@@ -957,12 +958,19 @@ function resetTasbih() {
   });
 }
 
+const TASBIH_RING_CIRCUMFERENCE = 534.07;
 const tasbihSurfaceRefsCache = new Map();
 
 function getTasbihSurfaceRefs(prefix) {
+  const currentDoc = typeof document !== "undefined" ? document : null;
   const cached = tasbihSurfaceRefsCache.get(prefix);
-  if (cached && cached.tapBtn && cached.tapBtn.isConnected !== false && cached.presetSelect && cached.presetSelect.isConnected !== false) {
-    return cached;
+  if (cached && cached.doc === currentDoc && cached.tapBtn && cached.presetSelect) {
+    if (
+      (cached.tapBtn.isConnected !== false && cached.presetSelect.isConnected !== false) ||
+      ($(`#${prefix}TapBtn`) === cached.tapBtn && $(`#${prefix}PresetSelect`) === cached.presetSelect)
+    ) {
+      return cached;
+    }
   }
   const id = name => $(`#${prefix}${name}`);
   const tapBtn = id("TapBtn");
@@ -970,6 +978,7 @@ function getTasbihSurfaceRefs(prefix) {
   if (!presetSelect || !tapBtn) return null;
   const totalLine = id("TotalLine");
   const refs = {
+    doc: currentDoc,
     presetSelect,
     presetLabel: id("PresetLabel"),
     presetMenu: id("PresetMenu"),
@@ -985,6 +994,11 @@ function getTasbihSurfaceRefs(prefix) {
     totalLine,
     totalBdi: totalLine && typeof totalLine.querySelector === "function" ? totalLine.querySelector("bdi") : null,
     ringFill: id("RingFill"),
+    lastRingDashOffset: null,
+    lastProgressActionsDisabled: null,
+    renderedPresetId: null,
+    renderedStageIndex: -1,
+    renderedCompleted: null,
     undoBtn: id("UndoBtn"),
     resetBtn: id("ResetBtn"),
     addCustomBtn: id("AddCustomBtn"),
@@ -993,6 +1007,88 @@ function getTasbihSurfaceRefs(prefix) {
   };
   tasbihSurfaceRefsCache.set(prefix, refs);
   return refs;
+}
+
+function syncTasbihRingFill(refs, count, target, force = false) {
+  const ringFill = refs.ringFill;
+  if (!ringFill) return;
+  const ratio = target ? Math.min(1, count / target) : 0;
+  const nextDashOffset = (TASBIH_RING_CIRCUMFERENCE * (1 - ratio)).toFixed(2);
+  if (force || refs.lastRingDashOffset !== nextDashOffset) {
+    ringFill.setAttribute("stroke-dashoffset", nextDashOffset);
+    refs.lastRingDashOffset = nextDashOffset;
+  }
+}
+
+function syncTasbihProgressActionButtons(refs, shouldDisable, force = false) {
+  if (!force && refs.lastProgressActionsDisabled === shouldDisable) return;
+  refs.lastProgressActionsDisabled = shouldDisable;
+  const { undoBtn, resetBtn, tapBtn } = refs;
+  if (undoBtn) {
+    if (shouldDisable && typeof document !== "undefined" && document.activeElement === undoBtn) {
+      focusEl(tapBtn, { preventScroll: true });
+    }
+    undoBtn.disabled = shouldDisable;
+  }
+  if (resetBtn) {
+    if (shouldDisable && typeof document !== "undefined" && document.activeElement === resetBtn) {
+      focusEl(tapBtn, { preventScroll: true });
+    }
+    resetBtn.disabled = shouldDisable;
+    resetBtn.setAttribute("aria-disabled", String(shouldDisable));
+  }
+}
+
+function renderTasbihCounterFastPath(prefix) {
+  const refs = getTasbihSurfaceRefs(prefix);
+  if (!refs) return;
+  const info = getTasbihStageInfo(state.tasbih);
+  const { preset, stageIndex, stage, target, totalTarget, totalCount } = info;
+  const completed = Boolean(state.tasbih.completed);
+  if (
+    refs.renderedPresetId !== preset.id ||
+    refs.renderedStageIndex !== stageIndex ||
+    refs.renderedCompleted !== completed
+  ) {
+    renderTasbihSurface(prefix);
+    return;
+  }
+
+  const countStr = String(state.tasbih.count);
+  const subStr = target ? `من ${target}` : "عدّ حر";
+  if (refs.countMain) refs.countMain.textContent = countStr;
+  refs.tapBtn.setAttribute("aria-label", buildAccessibleButtonLabel(
+    [countStr, subStr],
+    completed ? `اكتمل ${stage.label}` : `تسبيح ${stage.label}`
+  ));
+
+  if (preset.stages.length > 1) {
+    const activeNumEl = refs.stageNumEls?.[stageIndex];
+    if (activeNumEl) {
+      const nextStageText = `${state.tasbih.count}/${stage.target}`;
+      if (activeNumEl.textContent !== nextStageText) {
+        activeNumEl.textContent = nextStageText;
+      }
+    }
+    if (totalTarget) {
+      const bdi = refs.totalBdi && refs.totalBdi.isConnected !== false ? refs.totalBdi : null;
+      if (bdi) {
+        bdi.textContent = `${totalCount} / ${totalTarget}`;
+      } else if (refs.totalLine) {
+        refs.totalLine.textContent = `المجموع الكلي: ${totalCount} / ${totalTarget}`;
+      }
+    }
+  }
+
+  syncTasbihRingFill(refs, state.tasbih.count, target);
+
+  const shouldDisableProgressActions = totalCount === 0 && state.tasbih.stage === 0 && state.tasbih.count === 0 && !completed;
+  syncTasbihProgressActionButtons(refs, shouldDisableProgressActions);
+
+  if (refs.dailyTotalPill) {
+    const stats = getTodayWorshipDhikrStats(state.worshipHistory);
+    refs.dailyTotalPill.textContent = `تسبيح اليوم: ${stats.todayDhikrTotal}`;
+  }
 }
 
 let tasbihBucketsData = null;
@@ -1105,9 +1201,6 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     countMain,
     countSub,
     totalLine,
-    ringFill,
-    undoBtn,
-    resetBtn,
     dailyTotalPill,
     dlgBody
   } = refs;
@@ -1307,26 +1400,10 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     else totalLine.textContent = "";
   }
 
-  if (ringFill) {
-    const circumference = 534.07;
-    const ratio = target ? Math.min(1, state.tasbih.count / target) : 0;
-    ringFill.setAttribute("stroke-dashoffset", String((circumference * (1 - ratio)).toFixed(2)));
-  }
+  syncTasbihRingFill(refs, state.tasbih.count, target, forceRebuild);
 
   const shouldDisableProgressActions = totalCount === 0 && state.tasbih.stage === 0 && state.tasbih.count === 0 && !state.tasbih.completed;
-  if (undoBtn) {
-    if (shouldDisableProgressActions && typeof document !== "undefined" && document.activeElement === undoBtn) {
-      focusEl(tapBtn, { preventScroll: true });
-    }
-    undoBtn.disabled = shouldDisableProgressActions;
-  }
-  if (resetBtn) {
-    if (shouldDisableProgressActions && typeof document !== "undefined" && document.activeElement === resetBtn) {
-      focusEl(tapBtn, { preventScroll: true });
-    }
-    resetBtn.disabled = shouldDisableProgressActions;
-    resetBtn.setAttribute("aria-disabled", String(shouldDisableProgressActions));
-  }
+  syncTasbihProgressActionButtons(refs, shouldDisableProgressActions, forceRebuild);
 
   if (prefix === "tasbih" && dlgBody) {
     dlgBody.classList.toggle("is-full-tap", state.tasbih.fullAreaTap === true);
@@ -1336,6 +1413,10 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
     const stats = getTodayWorshipDhikrStats(state.worshipHistory);
     dailyTotalPill.textContent = `تسبيح اليوم: ${stats.todayDhikrTotal}`;
   }
+
+  refs.renderedPresetId = preset.id;
+  refs.renderedStageIndex = stageIndex;
+  refs.renderedCompleted = Boolean(state.tasbih.completed);
 }
 
 function renderTasbihUI(options = {}) {
