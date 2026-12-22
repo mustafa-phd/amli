@@ -60,7 +60,8 @@ const CORE_ASSETS = [
   './data/mafatih_home_index.json',
   './data/calendar_schedule.json',
   './data/hijri_day_buckets.json',
-  './data/sources_catalog.json'
+  './data/sources_catalog.json',
+  './data/offline_fallback_cities.json'
 ];
 const SHARED_SHELL_ASSETS = new Set([
   './manifest.json',

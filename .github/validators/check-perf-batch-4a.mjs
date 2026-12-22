@@ -16,6 +16,10 @@ export async function validatePerfBatch4a() {
   const alertSyncJs = readText("assets/js/alert-sync.js");
   const coreJs = readText("assets/js/core-app.js");
   const catalogStoreJs = readText("assets/js/catalog-store.js");
+  const catalogSyncJs = readText("assets/js/catalog-sync.js");
+  const worshipEngineJs = readText("assets/js/worship-engine.js");
+  const dayBucketsJs = readText("assets/js/day-buckets.js");
+  const dayRuleMatcherJs = readText("assets/js/day-rule-matcher.js");
   const provenanceJs = readText("assets/js/provenance-popover.js");
   const offlineDetailsJs = readText("assets/js/offline-details.js");
   const calendarJs = readText("assets/js/pages/calendar.js");
@@ -100,12 +104,25 @@ export async function validatePerfBatch4a() {
     "core-app.js bootPage and loadCatalogInBackground must support route-scoped catalogNeeds"
   );
   assert(
-    /async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/.test(catalogStoreJs),
-    "catalog-store.js writeCatalogToIdb must merge partial catalog updates to preserve cached calendarSchedule and hijriDayBuckets"
+    /async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/.test(catalogSyncJs),
+    "catalog-sync.js writeCatalogToIdb must merge partial catalog updates to preserve cached calendarSchedule and hijriDayBuckets"
   );
   assert(
-    !catalogStoreJs.includes("yieldToIdleSlice"),
-    "catalog-store.js must remove unused yieldToIdleSlice helper and idle yields from writeCatalogToIdb"
+    !catalogStoreJs.includes("yieldToIdleSlice") && !catalogSyncJs.includes("yieldToIdleSlice"),
+    "catalog-store.js and catalog-sync.js must remove unused yieldToIdleSlice helper and idle yields from writeCatalogToIdb"
+  );
+  assert(
+    catalogStoreJs.includes('import("./catalog-sync.js")') &&
+    !catalogStoreJs.includes("function revalidateCachedBundle") &&
+    catalogSyncJs.includes("async function revalidateCachedBundle"),
+    "catalog-store.js must dynamically import ./catalog-sync.js and keep revalidateCachedBundle in catalog-sync.js"
+  );
+  assert(
+    !worshipEngineJs.includes('from "./day-buckets.js"') &&
+    worshipEngineJs.includes('import("./day-rule-matcher.js")') &&
+    !dayBucketsJs.includes("matchOccasionsForDate") &&
+    dayRuleMatcherJs.includes("export function matchOccasionsForDate"),
+    "worship-engine.js must lazily import ./day-rule-matcher.js instead of statically importing matchOccasionsForDate from ./day-buckets.js"
   );
 
   // 2b. Atomic single-transaction IndexedDB batching regression test for writeCatalogToIdb
@@ -497,9 +514,11 @@ export async function validatePerfBatch4a() {
     "settings.js must skip eager catalog hydration and hydrate on demand when downloading offline pack"
   );
 
-  // 3. Dedicated lazy IP geolocation module (27c9f983)
+  // 3. Dedicated lazy IP geolocation module (27c9f983) & externalized offline fallback cities
   const expectedIpExports = [
-    "OFFLINE_FALLBACK_CITIES",
+    "loadOfflineFallbackCities",
+    "getLoadedOfflineFallbackCities",
+    "findNearestCity",
     "formatCoordFallbackLabel",
     "isValidIanaTimeZone",
     "resolveTimezoneForCoords",
@@ -514,6 +533,12 @@ export async function validatePerfBatch4a() {
   for (const sym of expectedIpExports) {
     assert(locationIpJs.includes(sym), `assets/js/location-ip.js must define/export ${sym}`);
   }
+  assert(
+    !locationIpJs.includes("const OFFLINE_FALLBACK_CITIES = [") &&
+    existsSync(resolve(REPO_ROOT, "data/offline_fallback_cities.json")) &&
+    swJs.includes("'./data/offline_fallback_cities.json'"),
+    "OFFLINE_FALLBACK_CITIES must be externalized to data/offline_fallback_cities.json and precached in sw.js CORE_ASSETS"
+  );
   assert(
     locationHubJs.includes('from "./location-ip.js"') && /export \{[\s\S]*?autoDetectLocationByIpIfUnset/.test(locationHubJs),
     "assets/js/location-hub.js must import from ./location-ip.js and keep autoDetectLocationByIpIfUnset exported"
