@@ -11,6 +11,7 @@ import { preserveFocusAcrossRender, syncBoundStepperFocus } from "../shared-shel
 import * as StateMod from "../state.js";
 import {
   $,
+  el,
   coreHooks,
   lazyHooks,
   WORSHIP_HISTORY_MAX_DAYS,
@@ -959,117 +960,59 @@ function renderTrackerFastingBox(dateCtx, now) {
       box.onclick = null;
     } else {
       box.removeAttribute("aria-disabled");
-      box.setAttribute(
-        "aria-label",
-        dayExcused
-          ? `${fastedCount} صيام، يوم عذر شرعي`
-          : (isFasted
-            ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`
-            : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`)
-      );
+      box.setAttribute("aria-label", dayExcused
+        ? `${fastedCount} صيام، يوم عذر شرعي`
+        : (isFasted ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء` : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`));
       box.onclick = () => {
-        if (dayExcused) {
-          toastAndAnnounce("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر");
-          return;
-        }
-        handleToggleFastingStatus(
-          "fasted",
-          fastedToastMsg,
-          "تم إلغاء تسجيل الصيام"
-        );
+        if (dayExcused) { toastAndAnnounce("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر"); return; }
+        handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
       };
     }
   }
-
   if (row) {
     row.classList.toggle("is-obligatory", isObligatory);
     row.classList.toggle("is-fasted", !dayExcused && isFasted);
     row.classList.toggle("is-excused", !isProhibited && dayExcused);
   }
-
   if (titleEl) {
-    if (isObligatory) {
-      titleEl.textContent = isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)";
-    } else {
-      titleEl.textContent = isPastDay ? "صيام يوم سابق" : "صيام اليوم";
-    }
+    titleEl.textContent = isObligatory
+      ? (isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)")
+      : (isPastDay ? "صيام يوم سابق" : "صيام اليوم");
   }
-
   if (isProhibited) {
-    if (subEl) {
-      subEl.textContent = "يوم عيد — يحرم صيامه شرعاً";
-    }
+    if (subEl) subEl.textContent = "يوم عيد — يحرم صيامه شرعاً";
     if (actionsEl) actionsEl.hidden = true;
-    if (toggleBtn) {
-      toggleBtn.hidden = true;
-      toggleBtn.onclick = null;
-    }
-    if (missedBtn) {
-      missedBtn.hidden = true;
-      missedBtn.onclick = null;
-    }
-    if (qadaBtn) {
-      qadaBtn.hidden = true;
-      qadaBtn.onclick = null;
-    }
+    for (const b of [toggleBtn, missedBtn, qadaBtn]) { if (b) { b.hidden = true; b.onclick = null; } }
     return;
   }
-
   if (dayExcused) {
-    if (subEl) {
-      subEl.textContent = isObligatory
-        ? "يوم عذر شرعي — يُقضى صيامه لاحقاً"
-        : "يوم عذر شرعي";
-    }
+    if (subEl) subEl.textContent = isObligatory ? "يوم عذر شرعي — يُقضى صيامه لاحقاً" : "يوم عذر شرعي";
     if (actionsEl) actionsEl.hidden = !isObligatory;
     if (toggleBtn) toggleBtn.hidden = true;
     if (missedBtn) missedBtn.hidden = true;
-    if (qadaBtn) {
-      qadaBtn.hidden = !isObligatory;
-      qadaBtn.onclick = handleAddFastingQada;
-    }
+    if (qadaBtn) { qadaBtn.hidden = !isObligatory; qadaBtn.onclick = handleAddFastingQada; }
     return;
   }
-
   if (actionsEl) actionsEl.hidden = false;
   if (subEl) {
-    if (isFasted) {
-      subEl.textContent = isObligatory || isDiscouraged
-        ? "تم تسجيل صيام هذا اليوم"
-        : "تم تسجيل صيام مستحب لهذا اليوم";
-    } else if (isMissed) {
-      subEl.textContent = "مسجّل كفائت — يمكنك إضافته لسجل القضاء";
-    } else if (isDiscouraged) {
-      subEl.textContent = "يوم عاشوراء — صيامه غير مستحب";
-    } else {
-      subEl.textContent = isObligatory
-        ? "صيام واجب — اضغط لتسجيل إتمامه"
-        : "صيام مستحب — اضغط لتسجيل صيامك";
-    }
+    subEl.textContent = isFasted
+      ? (isObligatory || isDiscouraged ? "تم تسجيل صيام هذا اليوم" : "تم تسجيل صيام مستحب لهذا اليوم")
+      : isMissed ? "مسجّل كفائت — يمكنك إضافته لسجل القضاء"
+        : isDiscouraged ? "يوم عاشوراء — صيامه غير مستحب"
+          : (isObligatory ? "صيام واجب — اضغط لتسجيل إتمامه" : "صيام مستحب — اضغط لتسجيل صيامك");
   }
   if (toggleBtn) {
     toggleBtn.hidden = false;
     toggleBtn.textContent = isFasted ? "تم الصيام" : (isPastDay ? "صمت هذا اليوم" : "صمت اليوم");
     toggleBtn.setAttribute("aria-pressed", String(isFasted));
-    toggleBtn.onclick = () => handleToggleFastingStatus(
-      "fasted",
-      fastedToastMsg,
-      "تم إلغاء تسجيل الصيام"
-    );
+    toggleBtn.onclick = () => handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
   }
   if (missedBtn) {
     missedBtn.hidden = !isObligatory;
     missedBtn.setAttribute("aria-pressed", String(isMissed));
-    missedBtn.onclick = () => handleToggleFastingStatus(
-      "missed",
-      "تم تسجيل عدم الصيام — يمكنك إضافته لسجل القضاء",
-      "تم إلغاء تسجيل عدم الصيام"
-    );
+    missedBtn.onclick = () => handleToggleFastingStatus("missed", "تم تسجيل عدم الصيام — يمكنك إضافته لسجل القضاء", "تم إلغاء تسجيل عدم الصيام");
   }
-  if (qadaBtn) {
-    qadaBtn.hidden = !isMissed;
-    qadaBtn.onclick = handleAddFastingQada;
-  }
+  if (qadaBtn) { qadaBtn.hidden = !isMissed; qadaBtn.onclick = handleAddFastingQada; }
 }
 
 const trackerPrayerTimesCache = {
@@ -1243,26 +1186,14 @@ function renderTrackerChecklist(now) {
 
     let btn = canReuseBtns ? existingBtns[idx] : null;
     const isNewBtn = !btn;
-    if (isNewBtn) {
-      btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "tracker-prayer-btn sl";
-      btn.dataset.stationId = pid;
-    }
+    if (isNewBtn) btn = el("button", { type: "button", className: "tracker-prayer-btn sl", dataset: { stationId: pid } });
     btn.dataset.dateKey = hijriKey;
 
-    const syncPrayerBtnAria = (done) => {
+    const syncPrayerBtnAria = done => {
       const pressedStr = String(done);
-      if (btn.getAttribute("aria-pressed") !== pressedStr) {
-        btn.setAttribute("aria-pressed", pressedStr);
-      }
-      const nextAriaLabel = buildAccessibleButtonLabel(
-        timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate],
-        done ? "إلغاء الإكمال" : "تحديد كمكتمل"
-      );
-      if (btn.getAttribute("aria-label") !== nextAriaLabel) {
-        btn.setAttribute("aria-label", nextAriaLabel);
-      }
+      if (btn.getAttribute("aria-pressed") !== pressedStr) btn.setAttribute("aria-pressed", pressedStr);
+      const nextAriaLabel = buildAccessibleButtonLabel(timeStr ? [shortLabel, timeStr] : [shortLabel, dateCtx.formattedDate], done ? "إلغاء الإكمال" : "تحديد كمكتمل");
+      if (btn.getAttribute("aria-label") !== nextAriaLabel) btn.setAttribute("aria-label", nextAriaLabel);
     };
     syncPrayerBtnAria(prog.done);
 
@@ -1283,19 +1214,13 @@ function renderTrackerChecklist(now) {
         btn.dataset.done = doneStr;
       }
       const nameEl = btn.querySelector?.(".tracker-prayer-name");
-      if (nameEl && nameEl.textContent !== shortLabel) {
-        nameEl.textContent = shortLabel;
-      }
+      if (nameEl && nameEl.textContent !== shortLabel) nameEl.textContent = shortLabel;
       const timeEl = btn.querySelector?.(".tracker-prayer-time");
       if (timeStr) {
-        if (timeEl) {
-          if (timeEl.textContent !== timeStr) timeEl.textContent = timeStr;
-        } else {
+        if (timeEl) { if (timeEl.textContent !== timeStr) timeEl.textContent = timeStr; }
+        else {
           const lastNode = btn.lastChild;
-          const hasTrailingWs = Boolean(lastNode && lastNode.nodeType === 3 && /^\s+$/.test(lastNode.nodeValue || ""));
-          if (!hasTrailingWs && typeof document.createTextNode === "function") {
-            btn.appendChild(document.createTextNode(" "));
-          }
+          if (!(lastNode && lastNode.nodeType === 3 && /^\s+$/.test(lastNode.nodeValue || "")) && typeof document.createTextNode === "function") btn.appendChild(document.createTextNode(" "));
           const span = document.createElement("span");
           span.className = "tracker-prayer-time";
           span.textContent = timeStr;
@@ -1304,8 +1229,7 @@ function renderTrackerChecklist(now) {
       } else if (timeEl && typeof timeEl.remove === "function") {
         const prevNode = timeEl.previousSibling;
         if (prevNode && prevNode.nodeType === 3 && /^\s+$/.test(prevNode.nodeValue || "")) {
-          if (typeof prevNode.remove === "function") prevNode.remove();
-          else if (typeof btn.removeChild === "function") btn.removeChild(prevNode);
+          prevNode.remove ? prevNode.remove() : btn.removeChild?.(prevNode);
         }
         timeEl.remove();
       }
@@ -1400,11 +1324,7 @@ function buildTrackerHistoryCellHtml(cell) {
 }
 
 function createTrackerHistoryCellElement(cell) {
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = cell.className;
-  btn.setAttribute("data-date-key", cell.key);
-  btn.setAttribute("aria-pressed", String(cell.isSelected));
+  const btn = el("button", { type: "button", className: cell.className, "data-date-key": cell.key, "aria-pressed": String(cell.isSelected) });
   btn.innerHTML = buildTrackerHistoryCellInnerHtml(cell);
   return btn;
 }
@@ -1491,12 +1411,7 @@ function renderTrackerHistory(now, options = {}) {
         grid.innerHTML = cells.join("");
       },
       {
-        getFocusKey: el => {
-          if (!el) return null;
-          const dk = el.getAttribute?.("data-date-key");
-          if (dk) return dk;
-          return el.dataset?.dateKey || el.id || null;
-        },
+        getFocusKey: node => (node ? (node.getAttribute?.("data-date-key") || node.dataset?.dateKey || node.id || null) : null),
         resolveTarget: (key, root) => (
           root?.querySelector?.(`button.history-cell[data-date-key="${key}"]`) || null
         ),
@@ -2121,36 +2036,23 @@ function renderTrackerQada(now = new Date()) {
     if (backupRow) backupRow.hidden = false;
     const resetAskBtn = $("#trackerQadaResetAskBtn");
     if (resetAskBtn) resetAskBtn.hidden = isEmptyLedger;
-
     const logDayBtn = $("#qadaLogDayBtn");
-    if (logDayBtn) {
-      logDayBtn.disabled = proj.maxObligatoryRemaining <= 0;
-    }
+    if (logDayBtn) logDayBtn.disabled = proj.maxObligatoryRemaining <= 0;
     const undoBtn = $("#qadaUndoBtn");
-    if (undoBtn) {
-      undoBtn.disabled = !hasUndoLog;
-    }
-
+    if (undoBtn) undoBtn.disabled = !hasUndoLog;
     const paceInput = $("#qadaPaceInput");
     const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-    if (paceInput && paceInput !== activeEl) {
-      paceInput.value = String(ledger.dailyPace || 1);
-    }
+    if (paceInput && paceInput !== activeEl) paceInput.value = String(ledger.dailyPace || 1);
 
     const list = $("#qadaLedgerCategoryList");
     if (list) {
       list.hidden = false;
-      const existingRows = typeof list.querySelectorAll === "function"
-        ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]")
-        : null;
+      const existingRows = typeof list.querySelectorAll === "function" ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]") : null;
       if (existingRows && existingRows.length === QADA_CATEGORIES.length) {
         for (let i = 0; i < QADA_CATEGORIES.length; i++) {
-          const cat = QADA_CATEGORIES[i];
-          const row = existingRows[i];
+          const cat = QADA_CATEGORIES[i], row = existingRows[i];
           if (!row || row.getAttribute("data-qada-cat") !== cat.id) continue;
-          const rem = ledger.counts[cat.id] || 0;
-          const base = ledger.baselines[cat.id] || 0;
-          const prog = computeQadaCategoryProgress(rem, base);
+          const rem = ledger.counts[cat.id] || 0, base = ledger.baselines[cat.id] || 0, prog = computeQadaCategoryProgress(rem, base);
           const metaEl = row.querySelector(".qada-row-meta");
           if (metaEl) metaEl.textContent = formatQadaCategoryMeta(base, prog);
           const decBtn = row.querySelector(".qada-step-btn.is-dec");
@@ -2158,53 +2060,34 @@ function renderTrackerQada(now = new Date()) {
           const inp = row.querySelector(".qada-count-input");
           if (inp && inp !== activeEl) inp.value = String(rem);
           const track = row.querySelector(".qada-progress-track");
-          if (track) {
-            track.setAttribute("aria-valuenow", String(prog.percent));
-            track.setAttribute("aria-valuetext", `${prog.percent}%`);
-          }
+          if (track) { track.setAttribute("aria-valuenow", String(prog.percent)); track.setAttribute("aria-valuetext", `${prog.percent}%`); }
           const fill = row.querySelector(".qada-progress-fill");
-          if (fill) {
-            fill.setAttribute("data-qada-pct", String(prog.percent));
-            setQadaProgressFill(fill, prog.percent);
-          }
+          if (fill) { fill.setAttribute("data-qada-pct", String(prog.percent)); setQadaProgressFill(fill, prog.percent); }
           const pctSpan = row.querySelector(".qada-progress-pct");
           if (pctSpan) pctSpan.textContent = `${prog.percent}%`;
         }
       } else {
         list.innerHTML = QADA_CATEGORIES.map(cat => {
-          const rem = ledger.counts[cat.id] || 0;
-          const base = ledger.baselines[cat.id] || 0;
-          const prog = computeQadaCategoryProgress(rem, base);
-          const metaText = formatQadaCategoryMeta(base, prog);
-          const decAria = escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`));
-          const incAria = escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`));
-          return `
-            <div class="qada-row" role="listitem" data-qada-cat="${cat.id}">
-              <div class="qada-row-top">
-                <div class="qada-row-info">
-                  <span class="qada-row-name">${cat.plannerLabel}</span>
-                  <span class="qada-row-meta">${metaText}</span>
-                </div>
-                <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
-                  <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${decAria}"${rem <= 0 ? " disabled" : ""}>−1</button>
-                  <input type="number" class="qada-count-input" data-qada-input="${cat.id}" min="0" max="${QADA_MAX_COUNT}" step="1" inputmode="numeric" value="${rem}" aria-label="عدد ${escapeHtml(cat.plannerLabel)} المتبقي">
-                  <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${incAria}">+1</button>
-                </div>
-              </div>
-              <div class="qada-progress-wrap">
-                <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${prog.percent}%" aria-label="تقدم ${cat.plannerLabel}">
-                  <div class="qada-progress-fill" data-qada-pct="${prog.percent}"></div>
-                </div>
-                <span class="qada-progress-pct">${prog.percent}%</span>
-              </div>
+          const rem = ledger.counts[cat.id] || 0, base = ledger.baselines[cat.id] || 0, prog = computeQadaCategoryProgress(rem, base);
+          return `<div class="qada-row" role="listitem" data-qada-cat="${cat.id}">
+          <div class="qada-row-top">
+            <div class="qada-row-info"><span class="qada-row-name">${cat.plannerLabel}</span><span class="qada-row-meta">${escapeHtml(formatQadaCategoryMeta(base, prog))}</span></div>
+            <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
+              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`))}"${rem <= 0 ? " disabled" : ""}>−1</button>
+              <input type="number" class="qada-count-input" data-qada-input="${cat.id}" min="0" max="${QADA_MAX_COUNT}" step="1" inputmode="numeric" value="${rem}" aria-label="عدد ${cat.plannerLabel} المتبقي">
+              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`))}">+1</button>
             </div>
-          `;
+          </div>
+          <div class="qada-progress-wrap">
+            <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${prog.percent}%" aria-label="تقدم ${cat.plannerLabel}"><div class="qada-progress-fill" data-qada-pct="${prog.percent}"></div></div>
+            <span class="qada-progress-pct">${prog.percent}%</span>
+          </div>
+        </div>`;
         }).join("");
         if (typeof list.querySelectorAll === "function") {
-          list.querySelectorAll(".qada-progress-fill[data-qada-pct]").forEach(fill => {
-            const pct = Number(fill.getAttribute("data-qada-pct"));
-            if (Number.isFinite(pct)) setQadaProgressFill(fill, pct);
-          });
+          for (const fill of list.querySelectorAll(".qada-progress-fill[data-qada-pct]")) {
+            setQadaProgressFill(fill, fill.getAttribute("data-qada-pct"));
+          }
         }
       }
     }

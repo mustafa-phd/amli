@@ -3,6 +3,7 @@ import * as StateMod from "../state.js";
 import {
   $,
   $$,
+  el,
   coreHooks,
   DEFAULT_COLLECTION_ID,
   state,
@@ -382,35 +383,25 @@ function renderCollectionDeedPickerList({ announce = false } = {}) {
       ? `${typeName} • ${shelfName}`
       : (typeName || shelfName || "مفاتيح الجنان");
 
-    const row = document.createElement("button");
-    row.type = "button";
-    row.className = "lib-picker-item sl" + (isSaved ? " is-selected" : "");
-    row.setAttribute("role", "checkbox");
-    row.setAttribute("aria-checked", String(isSaved));
-    row.dataset.itemId = String(itemId);
     const displayTitle = normalizeUiDigits(it.title || "");
-    row.setAttribute("aria-label", buildPickerRowAriaLabel(isSaved, displayTitle, targetCol.name));
-    row.innerHTML = `
-      <span class="lib-picker-item-check" aria-hidden="true">${ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20")}</span>
-      <span class="lib-picker-item-body">
-        <span class="lib-picker-item-title">${escapeHtml(displayTitle)}</span>
-        <span class="lib-picker-item-meta">${escapeHtml(normalizeUiDigits(metaText))}</span>
-      </span>
-    `;
-    row.onclick = () => {
-      const res = toggleItemInCollection(targetCol.id, itemId, { deferLibraryRender: true });
-      if (!res.ok) return;
-      const latestCol = resolvePickerTargetCollection({ id: targetCol.id }) || targetCol;
-      renderPickerRowCheckState(row, res.saved, it.title || "", latestCol.name);
-      if (selectedPill) {
-        const latestCount = Array.isArray(latestCol.items) ? latestCol.items.length : 0;
-        selectedPill.textContent = `في المجموعة: ${latestCount}`;
+    const checkSpan = el("span", { className: "lib-picker-item-check", "aria-hidden": "true" });
+    checkSpan.innerHTML = ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20");
+    const row = el("button", {
+      type: "button", className: "lib-picker-item sl" + (isSaved ? " is-selected" : ""),
+      role: "checkbox", "aria-checked": String(isSaved), dataset: { itemId: String(itemId) },
+      "aria-label": buildPickerRowAriaLabel(isSaved, displayTitle, targetCol.name),
+      onclick: () => {
+        const res = toggleItemInCollection(targetCol.id, itemId, { deferLibraryRender: true });
+        if (!res.ok) return;
+        const latestCol = resolvePickerTargetCollection({ id: targetCol.id }) || targetCol;
+        renderPickerRowCheckState(row, res.saved, it.title || "", latestCol.name);
+        if (selectedPill) selectedPill.textContent = `في المجموعة: ${Array.isArray(latestCol.items) ? latestCol.items.length : 0}`;
+        announceStatus(res.saved ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»` : `تمت إزالة «${it.title}» من «${latestCol.name}»`);
       }
-      const msg = res.saved
-        ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»`
-        : `تمت إزالة «${it.title}» من «${latestCol.name}»`;
-      announceStatus(msg);
-    };
+    }, checkSpan, el("span", { className: "lib-picker-item-body" },
+      el("span", { className: "lib-picker-item-title" }, displayTitle),
+      el("span", { className: "lib-picker-item-meta" }, normalizeUiDigits(metaText))
+    ));
     return row;
   };
 
@@ -1010,18 +1001,17 @@ function renderLibraryTab(options = {}) {
 
         const createCollectionChip = (colId, label, count, statusText) => {
           const isSelected = activeId === colId;
-          const chip = document.createElement("button");
-          chip.type = "button";
-          chip.className = "chip sl focus-inset" + (isSelected ? " active" : "");
-          chip.dataset.colId = colId;
-          chip.setAttribute("aria-pressed", String(isSelected));
+          const chip = el("button", {
+            type: "button", className: "chip sl focus-inset" + (isSelected ? " active" : ""),
+            dataset: { colId }, "aria-pressed": String(isSelected),
+            onclick: () => {
+              if (state.activeLibraryCollectionId === colId) return;
+              state.activeLibraryCollectionId = colId;
+              renderLibraryTab();
+              announceStatus(statusText);
+            }
+          });
           chip.innerHTML = `<span>${escapeHtml(label)}</span><span class="lib-col-chip-count">${count}</span>`;
-          chip.onclick = () => {
-            if (state.activeLibraryCollectionId === colId) return;
-            state.activeLibraryCollectionId = colId;
-            renderLibraryTab();
-            announceStatus(statusText);
-          };
           if (isSelected) activeChip = chip;
           return chip;
         };
@@ -1035,7 +1025,7 @@ function renderLibraryTab(options = {}) {
         colBar.appendChild(barFrag);
       },
       {
-        getFocusKey: el => (el && el.dataset && el.dataset.colId ? el.dataset.colId : null),
+        getFocusKey: node => (node?.dataset?.colId ? node.dataset.colId : null),
         resolveTarget: (colId, container) => (
           typeof container.querySelector === "function"
             ? container.querySelector(`.chip[data-col-id="${escapeAttrVal(colId)}"]`)
@@ -1287,15 +1277,10 @@ function renderLibraryTab(options = {}) {
       renderedCount += slice.length;
 
       if (!entry) {
-        const groupEl = document.createElement("div");
-        groupEl.className = "lib-type-group";
-        const headEl = document.createElement("div");
-        headEl.className = "lib-type-group-head";
-        headEl.innerHTML = `<h3 class="lib-type-group-title">${escapeHtml(typeName)}</h3><span class="lib-type-group-count">${groupItems.length}</span>`;
-        groupEl.appendChild(headEl);
-        const groupGrid = document.createElement("div");
-        groupGrid.className = "two-col-grid";
-        groupEl.appendChild(groupGrid);
+        const groupHead = el("div", { className: "lib-type-group-head" });
+        groupHead.innerHTML = `<h3 class="lib-type-group-title">${escapeHtml(typeName)}</h3><span class="lib-type-group-count">${groupItems.length}</span>`;
+        const groupGrid = el("div", { className: "two-col-grid" });
+        const groupEl = el("div", { className: "lib-type-group" }, groupHead, groupGrid);
         newGroupsFrag.appendChild(groupEl);
         addedNewGroup = true;
         entry = { groupEl, groupGrid, rendered: 0 };
@@ -1326,32 +1311,24 @@ function renderLibraryTab(options = {}) {
   }
 
   if (renderedCount < filteredItems.length) {
-    const moreWrap = document.createElement("div");
-    moreWrap.className = "lib-picker-footer";
-    const moreBtn = document.createElement("button");
-    moreBtn.type = "button";
-    moreBtn.id = "libraryLoadMoreBtn";
-    moreBtn.className = "btn tonal lib-picker-more-btn sl";
-    moreBtn.textContent = `عرض المزيد (${filteredItems.length - renderedCount})`;
-    moreBtn.onclick = () => {
-      const prevRendered = renderedCount;
-      libraryRenderedLimit += LIBRARY_GRID_PAGE_SIZE;
-      lastLibraryGridSliceSig = computeSliceSig(Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit));
-      const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
-      const addedCount = renderedCount - prevRendered;
-      const nextRemaining = filteredItems.length - renderedCount;
-      if (nextRemaining > 0) {
-        moreBtn.textContent = `عرض المزيد (${nextRemaining})`;
-      } else if (moreWrap.parentNode) {
-        moreWrap.parentNode.removeChild(moreWrap);
+    let moreWrap;
+    const moreBtn = el("button", {
+      type: "button", id: "libraryLoadMoreBtn", className: "btn tonal lib-picker-more-btn sl",
+      onclick: () => {
+        const prevRendered = renderedCount;
+        libraryRenderedLimit += LIBRARY_GRID_PAGE_SIZE;
+        lastLibraryGridSliceSig = computeSliceSig(Math.max(LIBRARY_GRID_PAGE_SIZE, libraryRenderedLimit));
+        const firstNewCard = appendLibrarySlice(LIBRARY_GRID_PAGE_SIZE, moreWrap);
+        const addedCount = renderedCount - prevRendered;
+        const nextRemaining = filteredItems.length - renderedCount;
+        if (nextRemaining > 0) moreBtn.textContent = `عرض المزيد (${nextRemaining})`;
+        else if (moreWrap.parentNode) moreWrap.parentNode.removeChild(moreWrap);
+        const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
+        focusElementSafely(focusTarget);
+        if (addedCount > 0) announceStatus(`تم تحميل ${formatArCount(addedCount, { one: "عمل إضافي واحد", two: "عملين إضافيين", few: "أعمال إضافية", many: "عملاً إضافياً", other: "عمل إضافي" })}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
       }
-      const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
-      focusElementSafely(focusTarget);
-      if (addedCount > 0) {
-        announceStatus(`تم تحميل ${formatArCount(addedCount, { one: "عمل إضافي واحد", two: "عملين إضافيين", few: "أعمال إضافية", many: "عملاً إضافياً", other: "عمل إضافي" })}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
-      }
-    };
-    moreWrap.appendChild(moreBtn);
+    }, `عرض المزيد (${filteredItems.length - renderedCount})`);
+    moreWrap = el("div", { className: "lib-picker-footer" }, moreBtn);
     grid.appendChild(moreWrap);
   }
   refreshOpenDeedPicker();
