@@ -483,6 +483,115 @@ export function validateA11y() {
     assert(desktopNoOverlap.bottomBound === 844, `getObstacleBounds() must not lower bottomBound on desktop when horizontally clear of #adhanBanner, got ${desktopNoOverlap.bottomBound}`);
   }
 
+  // Imsakiyah CSS Grid row containment, print restoration, explicit ARIA table roles, incremental civil dates & idle precomputation
+  assert(
+    /\.imsakiyah-table\{[^}]*display:block/.test(timesCss) &&
+    timesCss.includes(".imsakiyah-table thead,.imsakiyah-table tbody{display:block}") &&
+    /\.imsakiyah-table thead\{position:sticky;top:0;/.test(timesCss) &&
+    timesCss.includes(".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;grid-template-columns:20% 16% repeat(5,10%) 14%}") &&
+    /\.imsakiyah-table thead th:first-child\{position:sticky;inset-inline-start:0;/.test(timesCss) &&
+    timesCss.includes(".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}") &&
+    /\.imsakiyah-day-cell\{position:sticky;inset-inline-start:0;/.test(timesCss),
+    "assets/css/times.css must apply display:block to .imsakiyah-table/thead/tbody, CSS Grid columns to thead/tbody tr with content-visibility:auto, and sticky positioning on thead, thead th:first-child, and .imsakiyah-day-cell"
+  );
+  const timesPrintBlock = timesCss.match(/@media print\{([\s\S]*?)\n\}/)?.[1] || "";
+  assert(
+    Boolean(timesPrintBlock) &&
+    /\.imsakiyah-table\{[^}]*display:table!important/.test(timesPrintBlock) &&
+    timesPrintBlock.includes(".imsakiyah-table thead{display:table-header-group!important;position:static!important}") &&
+    timesPrintBlock.includes(".imsakiyah-table tbody{display:table-row-group!important}") &&
+    timesPrintBlock.includes(".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:table-row!important}") &&
+    timesPrintBlock.includes(".imsakiyah-table thead th,.imsakiyah-table tbody td{display:table-cell!important}") &&
+    /\.imsakiyah-table tbody tr\{[^}]*content-visibility:visible!important/.test(timesPrintBlock),
+    "assets/css/times.css @media print must restore table, table-header-group, table-row-group, table-row, table-cell, and content-visibility:visible for .imsakiyah-table"
+  );
+  const headerColCount = (imsakiyahJs.match(/<th scope="col" role="columnheader">/g) || []).length;
+  assert(
+    imsakiyahJs.includes('<table class="imsakiyah-table" id="imsakiyahTable" role="table"') &&
+    imsakiyahJs.includes('<thead role="rowgroup">') &&
+    imsakiyahJs.includes('<tr role="row">') &&
+    headerColCount === 8 &&
+    imsakiyahJs.includes('<tbody role="rowgroup"></tbody>') &&
+    imsakiyahJs.includes('el("td", { class: "imsakiyah-day-cell", role: "cell" }') &&
+    imsakiyahJs.includes('el("td", { role: "cell" }, vals[0])') &&
+    imsakiyahJs.includes('el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)') &&
+    /el\("tr",\s*\{\s*role:\s*"row",/.test(imsakiyahJs),
+    `assets/js/imsakiyah-modal.js must declare explicit ARIA table/rowgroup/row/columnheader/cell roles (found ${headerColCount} columnheaders)`
+  );
+  assert(
+    imsakiyahJs.includes("function nextGregorianCivilDate(") &&
+    imsakiyahJs.includes("const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);") &&
+    !imsakiyahJs.includes("TzDate.getCivilDate(dayDate, timeZone)"),
+    "assets/js/imsakiyah-modal.js computeMonthlyTimetable must derive per-day Gregorian civil dates incrementally from firstCivil instead of calling TzDate.getCivilDate per day"
+  );
+  assert(
+    imsakiyahJs.includes("function scheduleMonthlyTimetablePrecompute(") &&
+    imsakiyahJs.includes("function cancelMonthlyTimetablePrecompute(") &&
+    imsakiyahJs.includes("requestIdleCallback(runStep") &&
+    imsakiyahJs.includes("setTimeout(runStep") &&
+    imsakiyahJs.includes("cancelIdleCallback(precomputeHandle)") &&
+    imsakiyahJs.includes("clearTimeout(precomputeHandle)") &&
+    /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/.test(imsakiyahJs) &&
+    imsakiyahJs.includes("showModal(triggerEl, { sheet: true, onClose: cancelMonthlyTimetablePrecompute })"),
+    "assets/js/imsakiyah-modal.js must schedule idle adjacent-month & Ramadan cache precomputation (requestIdleCallback with setTimeout fallback) and cancel on modal close or cache clear"
+  );
+
+  const imsakiyahHelpersStart = imsakiyahJs.indexOf("let precomputeHandle = null;");
+  const imsakiyahHelpersEnd = imsakiyahJs.indexOf("function getTodayHijriForDisplay(", imsakiyahHelpersStart);
+  assert(imsakiyahHelpersStart >= 0 && imsakiyahHelpersEnd > imsakiyahHelpersStart, "assets/js/imsakiyah-modal.js must contain precompute and civil-date helpers for VM verification");
+  if (imsakiyahHelpersStart >= 0 && imsakiyahHelpersEnd > imsakiyahHelpersStart) {
+    const idleQueue = [];
+    let canceledIdleIds = [];
+    let nextIdleId = 1;
+    const warmedKeys = new Map();
+    const vmEnv = {
+      TzDate: {
+        formatCivilDateKey: (y, m, d) => `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+      },
+      state: { activeModal: { isMonthlyTimetable: true }, coords: { latitude: 31.84, longitude: 47.14 }, calcSettings: { method: "Jafari" }, hijriOffset: 0 },
+      hasResolvedLocation: () => true,
+      getActiveTimeZone: () => "Asia/Baghdad",
+      getTodayHijriForDisplay: () => ({ year: 1448, month: 6, day: 10 }),
+      monthlyTimetableCache: warmedKeys,
+      buildMonthlyCacheKey: ({ safeYear, safeMonth }) => `${safeYear}-${safeMonth}`,
+      computeMonthlyTimetable: ({ year, month }) => { warmedKeys.set(`${year}-${month}`, true); },
+      requestIdleCallback: fn => { const id = nextIdleId++; idleQueue.push({ id, fn }); return id; },
+      cancelIdleCallback: id => { canceledIdleIds.push(id); }
+    };
+    const { result: helpers } = runInVmSandbox(
+      `${imsakiyahJs.slice(imsakiyahHelpersStart, imsakiyahHelpersEnd)}\n({ nextGregorianCivilDate, scheduleMonthlyTimetablePrecompute, cancelMonthlyTimetablePrecompute });`,
+      vmEnv,
+      { filename: "assets/js/imsakiyah-modal.js#grid-idle-helpers" }
+    );
+    const feb29 = helpers.nextGregorianCivilDate({ year: 2024, month: 2, day: 28, dow: 3 });
+    const mar1Leap = helpers.nextGregorianCivilDate(feb29);
+    const mar1NonLeap = helpers.nextGregorianCivilDate({ year: 2025, month: 2, day: 28, dow: 5 });
+    const newYear = helpers.nextGregorianCivilDate({ year: 2025, month: 12, day: 31, dow: 3 });
+    assert(
+      feb29.key === "2024-02-29" && feb29.dow === 4 &&
+      mar1Leap.key === "2024-03-01" && mar1Leap.dow === 5 &&
+      mar1NonLeap.key === "2025-03-01" && mar1NonLeap.dow === 6 &&
+      newYear.key === "2026-01-01" && newYear.dow === 4,
+      "nextGregorianCivilDate must accurately advance across leap-year Feb 29, non-leap Feb 28, and Dec 31->Jan 1 boundaries"
+    );
+    helpers.scheduleMonthlyTimetablePrecompute({ year: 1448, month: 6, ramadanYear: 1448 });
+    assert(idleQueue.length === 1, "scheduleMonthlyTimetablePrecompute must queue one idle slice at a time");
+    while (idleQueue.length) idleQueue.shift().fn();
+    assert(
+      warmedKeys.has("1448-7") && warmedKeys.has("1448-5") && warmedKeys.has("1448-9") && warmedKeys.size === 3,
+      `Idle precomputation must warm month+1 (1448-7), month-1 (1448-5), and Ramadan (1448-9), got [${[...warmedKeys.keys()].join(", ")}]`
+    );
+    warmedKeys.clear();
+    helpers.scheduleMonthlyTimetablePrecompute({ year: 1448, month: 1, ramadanYear: 1448 });
+    const pendingId = idleQueue[0]?.id;
+    helpers.cancelMonthlyTimetablePrecompute();
+    while (idleQueue.length) idleQueue.shift().fn();
+    assert(
+      canceledIdleIds.includes(pendingId) && warmedKeys.size === 0,
+      "cancelMonthlyTimetablePrecompute must cancel pending idle callback and prevent warming after modal close or cache clear"
+    );
+  }
+
   return {
     name: "a11y",
     ok: errors.length === 0,
