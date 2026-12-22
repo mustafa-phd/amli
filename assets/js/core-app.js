@@ -11,7 +11,7 @@ const scheduleElementFocus = (g, c) => (SS.scheduleElementFocus ? SS.scheduleEle
 const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
 import {
   $, $$, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
-  EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, invalidateLinkedBackupActiveCache, MAFATIH_MANIFEST_HASHES_KEY,
+  EXCUSED_PAUSE_ACTIVE_KEY, invalidateExcusedPauseActiveCache as _invEP, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, invalidateLinkedBackupActiveCache, MAFATIH_MANIFEST_HASHES_KEY,
   notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson,
   QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY,
@@ -1948,24 +1948,25 @@ function handleCrossTabStorageEvent(event) {
   if (!event) return false;
   if (typeof lazyHooks.handleCrossTabStorageEvent === "function") return lazyHooks.handleCrossTabStorageEvent(event);
   try { if (event.storageArea && typeof localStorage !== "undefined" && event.storageArea !== localStorage) return false; } catch {}
-  if (event.key === null || event.key === LINKED_BACKUP_ACTIVE_KEY) invalidateLinkedBackupActiveCache();
-  if (event.key !== null && !Object.hasOwn(SYNCED_STORAGE_KEY_DOMAINS, event.key)) return false;
+  const k = event.key;
+  if (k === null || k === LINKED_BACKUP_ACTIVE_KEY) invalidateLinkedBackupActiveCache();
+  if (k === null || k === EXCUSED_PAUSE_ACTIVE_KEY) _invEP();
+  if (k !== null && !Object.hasOwn(SYNCED_STORAGE_KEY_DOMAINS, k)) return false;
   loadCrossTabSyncModule().then(m => m.handleCrossTabStorageEvent(event)).catch(() => {});
   return true;
 }
 function reconcileStorageChangesOnVisible(opts = null) {
-  invalidateLinkedBackupActiveCache();
+  invalidateLinkedBackupActiveCache(); _invEP();
   if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") return lazyHooks.reconcileStorageChangesOnVisible(opts);
   const changed = [];
   for (const k of SYNCED_STORAGE_KEYS) {
-    const prev = observedStorageRaw.has(k) ? observedStorageRaw.get(k) : null;
-    if (safeGetStorageItem(k) !== prev) {
+    if (safeGetStorageItem(k) !== (observedStorageRaw.get(k) ?? null)) {
       const d = SYNCED_STORAGE_KEY_DOMAINS[k];
       if (d && !changed.includes(d)) changed.push(d);
     }
   }
   if (changed.includes("worshipHistory")) rehydrateWorshipHistoryInPlace();
-  if (changed.length > 0) loadCrossTabSyncModule().then(m => m.reconcileStorageChangesOnVisible(opts)).catch(() => {});
+  if (changed.length) loadCrossTabSyncModule().then(m => m.reconcileStorageChangesOnVisible(opts)).catch(() => {});
   return changed;
 }
 

@@ -5,6 +5,8 @@ import {
   coreHooks,
   lazyHooks,
   QADA_LEDGER_KEY,
+  EXCUSED_PAUSE_ACTIVE_KEY,
+  invalidateExcusedPauseActiveCache,
   LINKED_BACKUP_ACTIVE_KEY,
   invalidateLinkedBackupActiveCache,
   THEME_KEY,
@@ -377,6 +379,7 @@ function handleCrossTabStorageEvent(event) {
   } catch {}
   if (event.key === null) {
     invalidateLinkedBackupActiveCache();
+    invalidateExcusedPauseActiveCache();
     captureObservedStorageSnapshot();
     for (const domain of ALL_SYNC_DOMAINS) {
       pendingSyncDomains.add(domain);
@@ -386,6 +389,9 @@ function handleCrossTabStorageEvent(event) {
   }
   if (event.key === LINKED_BACKUP_ACTIVE_KEY) {
     invalidateLinkedBackupActiveCache();
+  }
+  if (event.key === EXCUSED_PAUSE_ACTIVE_KEY) {
+    invalidateExcusedPauseActiveCache();
   }
   const domain = Object.hasOwn(SYNCED_STORAGE_KEY_DOMAINS, event.key)
     ? SYNCED_STORAGE_KEY_DOMAINS[event.key]
@@ -399,6 +405,7 @@ function handleCrossTabStorageEvent(event) {
 
 function reconcileStorageChangesOnVisible(opts = null) {
   invalidateLinkedBackupActiveCache();
+  invalidateExcusedPauseActiveCache();
   const changedDomains = new Set();
   for (const key of SYNCED_STORAGE_KEYS) {
     const prevRaw = observedStorageRaw.get(key) ?? null;
