@@ -399,7 +399,7 @@ const DYNAMIC_RESOLVED_ANCHOR_MAP = {
   last_third: "sahar"
 };
 
-function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { allowPrayer = false } = {}) {
+function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { allowPrayer = false, allowOptional = false } = {}) {
   if (!resolvedWindow || !Array.isArray(coreStations) || !Number.isFinite(nowMs)) return null;
   const winStartMs = getValidTimeMs(resolvedWindow.start);
   const winEndMs = getValidTimeMs(resolvedWindow.end);
@@ -418,6 +418,9 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { all
     const st = coreStations[i];
     if (!st || !st.id || st.id === "eve_deeds") continue;
     if (!allowPrayer && st.category === "prayer") continue;
+    const filterCat = getStationFilterCategory(st);
+    const isOptional = filterCat === "nightPrayer" || filterCat === "nawafil";
+    if (!allowOptional && isOptional) continue;
     const stStartMs = getValidTimeMs(st.time);
     const stEndMs = getValidTimeMs(st.endTime);
     if (!Number.isFinite(stStartMs) || !Number.isFinite(stEndMs)) continue;
@@ -430,8 +433,6 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { all
           activePrayerStartMs = stStartMs;
         }
       } else {
-        const filterCat = getStationFilterCategory(st);
-        const isOptional = filterCat === "nightPrayer" || filterCat === "nawafil";
         if (!isOptional) {
           if (!activeVisibleOtherId || stStartMs > activeVisibleOtherStartMs) {
             activeVisibleOtherId = st.id;
@@ -448,7 +449,7 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { all
     }
   }
 
-  return (allowPrayer ? activePrayerId : null) || activeVisibleOtherId || activeOptionalOtherId || earliestUpcomingId || null;
+  return (allowPrayer ? activePrayerId : null) || activeVisibleOtherId || (allowOptional ? activeOptionalOtherId : null) || earliestUpcomingId || null;
 }
 
 const ANCHOR_TO_STATION_ID = Object.freeze({
@@ -571,14 +572,19 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
           (ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) ||
           mappedStation.category === "prayer"
         );
-        const overlappingId = findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { allowPrayer });
+        const mappedCat = getStationFilterCategory(mappedStation);
+        const allowOptional = mappedCat === "nightPrayer" || mappedCat === "nawafil";
+        const overlappingId = findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { allowPrayer, allowOptional });
         if (overlappingId) {
           const overlappingStation = coreStations.find(st => st && st.id === overlappingId);
+          const ovCat = overlappingStation ? getStationFilterCategory(overlappingStation) : "";
+          const ovIsOptional = ovCat === "nightPrayer" || ovCat === "nawafil";
           const ovStartMs = overlappingStation ? getValidTimeMs(overlappingStation.time) : NaN;
           const ovEndMs = overlappingStation ? getValidTimeMs(overlappingStation.endTime) : NaN;
           if (
             overlappingStation &&
             (allowPrayer || overlappingStation.category !== "prayer") &&
+            (allowOptional || !ovIsOptional) &&
             Number.isFinite(ovStartMs) &&
             Number.isFinite(ovEndMs) &&
             nowMs >= ovStartMs &&
