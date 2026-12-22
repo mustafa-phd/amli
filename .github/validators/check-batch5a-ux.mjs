@@ -18,6 +18,8 @@ export async function validateBatch5aUx() {
   const sharedShellJs = readText("assets/js/shared-shell.js");
   const notifUiJs = readText("assets/js/notif-ui.js");
   const timesJs = readText("assets/js/pages/times.js");
+  const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
+  const timesAllJs = `${timesJs}\n${timesInteractionsJs}`;
   const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
   const indexHtml = readText("index.html");
   const settingsHtml = readText("settings.html");
@@ -113,24 +115,24 @@ export async function validateBatch5aUx() {
     "times.css must bound .w-drawer-list height, style accordion search toolbar, span .w-drawer-group-title and .shelf-empty across full grid, and apply HC dashed outline to both empty states"
   );
   assert(
-    timesJs.includes("w-drawer-search") &&
-    timesJs.includes("w-drawer-filter-chip") &&
-    timesJs.includes("function syncDeedFilterToolbar(") &&
-    !timesJs.includes("function syncShelfToolbar(") &&
-    (timesJs.match(/w-drawer-reset-btn/g) || []).length >= 2 &&
-    timesJs.includes('ic("check_circle-fill"') &&
-    timesJs.includes("refreshWorshipProgressUI") &&
-    !timesJs.includes("card-check-btn"),
-    "times.js must share syncDeedFilterToolbar across drawers and anytime shelf, render reset buttons in both empty states, and keep read-only completion state without .card-check-btn"
+    timesInteractionsJs.includes("w-drawer-search") &&
+    timesInteractionsJs.includes("w-drawer-filter-chip") &&
+    timesInteractionsJs.includes("function syncDeedFilterToolbar(") &&
+    !timesAllJs.includes("function syncShelfToolbar(") &&
+    (timesInteractionsJs.match(/w-drawer-reset-btn/g) || []).length >= 2 &&
+    timesInteractionsJs.includes('ic("check_circle-fill"') &&
+    timesAllJs.includes("refreshWorshipProgressUI") &&
+    !timesAllJs.includes("card-check-btn"),
+    "times.js / times-interactions.js must share syncDeedFilterToolbar across drawers and anytime shelf, render reset buttons in both empty states, and keep read-only completion state without .card-check-btn"
   );
   const worshipScheduleJs = readText("assets/js/worship-schedule.js");
   assert(
     worshipScheduleJs.includes("deedPrayerPhaseCache = new WeakMap()") &&
-    timesJs.includes("bar._debouncedNotify") &&
-    timesJs.includes("cloneDrawerDoneIcon") &&
-    timesJs.includes("cloneNode(true)") &&
-    !timesJs.includes("|${shelfQuery}|") &&
-    timesJs.includes("reconcileChildOrder(listEl,") &&
+    timesInteractionsJs.includes("bar._debouncedNotify") &&
+    timesInteractionsJs.includes("cloneDrawerDoneIcon") &&
+    timesInteractionsJs.includes("cloneNode(true)") &&
+    !timesAllJs.includes("|${shelfQuery}|") &&
+    timesInteractionsJs.includes("reconcileChildOrder(listEl,") &&
     timesJs.includes("reconcileChildOrder(refs.grid,"),
     "Times drawer/shelf search must memoize getDeedPrayerPhase via WeakMap, debounce toolbar input, omit raw shelfQuery from deedSig, reconcile DOM nodes, and clone cached SVG icon templates"
   );
@@ -172,12 +174,12 @@ export async function validateBatch5aUx() {
   // 10. Accessible locked worship filter feedback (helper text #timerFilterHint intentionally removed in v246)
   assert(!indexHtml.includes('id="timerFilterHint"'), "index.html must not include removed #timerFilterHint");
   assert(
-    timesJs.includes("aria-disabled") &&
-    timesJs.includes("obligatory") &&
-    !timesJs.includes("timerFilterHint") &&
-    !timesJs.includes("input.disabled = isLocked") &&
-    !timesJs.includes('ic("lock"'),
-    "times.js must use aria-disabled='true' with toast/announce feedback on locked filters, no #timerFilterHint, and no lock icons"
+    timesInteractionsJs.includes("aria-disabled") &&
+    timesInteractionsJs.includes("obligatory") &&
+    !timesAllJs.includes("timerFilterHint") &&
+    !timesAllJs.includes("input.disabled = isLocked") &&
+    !timesAllJs.includes('ic("lock"'),
+    "times-interactions.js must use aria-disabled='true' with toast/announce feedback on locked filters, no #timerFilterHint, and no lock icons"
   );
 
   // 11. Runtime verification for Deliverable 8 (blocked-permission recovery when enabled=false + denied)

@@ -412,6 +412,7 @@ export function validateWcagA11yV245() {
   // 8. Hero clock shimmer aria-label (SC 4.1.2 / SC 2.5.3) & shared focus/status empty-state helpers (SC 2.4.3 / SC 4.1.3)
   const indexHtml = readText("index.html");
   const timesJs = readText("assets/js/pages/times.js");
+  const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
   const skeletonBootJs = readText("assets/js/skeleton-boot.js");
   const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
   const locationIpJs = readText("assets/js/location-ip.js");
@@ -462,9 +463,11 @@ export function validateWcagA11yV245() {
   assert(
     !timesJs.includes('emptyLi.setAttribute("role", "status")') &&
     !timesJs.includes('emptyEl.setAttribute("role", "status")') &&
-    timesJs.includes("buildEmptyStateNode(") &&
+    !timesInteractionsJs.includes('emptyLi.setAttribute("role", "status")') &&
+    !timesInteractionsJs.includes('emptyEl.setAttribute("role", "status")') &&
+    timesInteractionsJs.includes("buildEmptyStateNode(") &&
     timesJs.includes("transitionContainerSafely("),
-    "assets/js/pages/times.js must use buildEmptyStateNode and transitionContainerSafely without placing role='status' on button wrappers"
+    "assets/js/pages/times.js and times-interactions.js must use buildEmptyStateNode and transitionContainerSafely without placing role='status' on button wrappers"
   );
   assert(
     imsakiyahJs.includes("transitionContainerSafely(") &&

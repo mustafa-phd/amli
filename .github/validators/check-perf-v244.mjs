@@ -10,6 +10,7 @@ export async function validatePerfV244() {
   const themeBootJs = readText("assets/js/theme-boot.js");
   const libraryJs = readText("assets/js/pages/library.js");
   const timesJs = readText("assets/js/pages/times.js");
+  const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
   const indexHtml = readText("index.html");
   const settingsHtml = readText("settings.html");
 
@@ -46,7 +47,7 @@ export async function validatePerfV244() {
   );
   assert(
     /function toggleHeaderPopover[\s\S]*?ensureAlertCardCss/.test(coreJs) &&
-    /async function openStationModal[\s\S]*?ensureVerifyBadgeCss\(\)[\s\S]*?ensureDeedSharedCss\(\)/.test(timesJs) &&
+    /async function openStationModal[\s\S]*?ensureVerifyBadgeCss\(\)[\s\S]*?ensureDeedSharedCss\(\)/.test(timesInteractionsJs) &&
     /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/.test(libraryJs),
     "toggleHeaderPopover must load alert-card-shared.css, openStationModal must load verify-badge.css + deed-shared.css, and openCollectionNameModal must load deed-shared.css"
   );

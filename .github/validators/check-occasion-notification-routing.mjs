@@ -22,6 +22,7 @@ export function validateOccasionNotificationRouting(datasets) {
   const alertSyncJs = readText("assets/js/alert-sync.js");
   const swJs = readText("sw.js");
   const timesJs = readText("assets/js/pages/times.js");
+  const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
 
   // 1. Verify MAJOR_HIJRI_OCCASION_MAP completeness (18 occasions: 5 eve + 13 day)
   assert(
@@ -61,9 +62,9 @@ export function validateOccasionNotificationRouting(datasets) {
     timesJs.includes('params.delete("phase")') &&
     timesJs.includes('e?.data?.type === "FOCUS_OCCASION"') &&
     timesJs.includes('e?.data?.type === "FOCUS_DAILY_DEEDS"') &&
-    timesJs.includes("findOccasionTimedStationWrap(") &&
-    timesJs.includes("openAndScrollStationDrawer("),
-    "assets/js/pages/times.js must consume FOCUS_OCCASION / ?focus=occasion&occ&phase, clean URL params, and route to timed stations or untimed shelf"
+    timesInteractionsJs.includes("findOccasionTimedStationWrap(") &&
+    timesInteractionsJs.includes("openAndScrollStationDrawer("),
+    "assets/js/pages/times.js and times-interactions.js must consume FOCUS_OCCASION / ?focus=occasion&occ&phase, clean URL params, and route to timed stations or untimed shelf"
   );
 
   // 3. Verify buildSwSchedulePayload preserves occasionKey, occasionPhase, and URL
