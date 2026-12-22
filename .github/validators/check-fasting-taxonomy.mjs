@@ -19,7 +19,7 @@ import {
   setWorshipDayFastingStatus
 } from "../../assets/js/worship-history.js";
 import { renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
-import { getCanonicalShelf, getItemTimeTag, TIME_TAG_DEFS } from "../../assets/js/search-helpers.js";
+import { getCanonicalShelf } from "../../assets/js/search-helpers.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   TASBIH_PRESETS,
@@ -64,16 +64,6 @@ export async function validateFastingTaxonomy(datasets) {
   // أعمال لها يوم معلوم بلا وقت محدد فيه تُعرض في «أعمال اليوم» لا في «الأعمال القادمة»
   for (const id of [209, 179]) {
     assert(byId.get(id)?.schedule_mode === "anytime", `ID ${id} (known day, any time) must be schedule_mode 'anytime'`);
-  }
-
-  // 2. وسوم الأعمال: إلى متى/كل كم يُقام العمل، مرتبة من الأضيق إلى الأوسع
-  assert(
-    TIME_TAG_DEFS.map(d => d.value).join(",") === "daily,weekly,monthly,annual,anytime",
-    "TIME_TAG_DEFS must order tags daily, weekly, monthly, annual, anytime"
-  );
-  const tagValues = new Set(TIME_TAG_DEFS.map(d => d.value));
-  for (const it of full) {
-    assert(tagValues.has(getItemTimeTag(it)), `ID ${it.id}: time tag "${getItemTimeTag(it)}" is not a defined tag`);
   }
 
   // 3. تصنيف الصيام والأحكام الشرعية الموحّدة
@@ -461,7 +451,7 @@ export async function validateFastingTaxonomy(datasets) {
     name: "fasting-taxonomy",
     ok: errors.length === 0,
     errors,
-    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), ${TIME_TAG_DEFS.length} time tags, fasting classification + imsak/iftar stations + filters, 12 day-hour deeds in morning_deeds, and نافلة الصبح attachment verified`
+    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 day-hour deeds in morning_deeds, and نافلة الصبح attachment verified`
   };
 }
 

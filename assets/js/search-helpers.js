@@ -110,23 +110,6 @@ function getItemTemporalLabel(it) {
   return RECURRENCE_AR[getItemTemporalCategory(it)] || "مطلق";
 }
 
-// وسوم الأعمال: إلى متى / كل كم يُقام العمل (مرتبة من الأضيق إلى الأوسع)
-const TIME_TAG_DEFS = Object.freeze([
-  { value: "daily", label: "يومي" },
-  { value: "weekly", label: "أسبوعي" },
-  { value: "monthly", label: "شهري" },
-  { value: "annual", label: "سنوي" },
-  { value: "anytime", label: "في أي وقت" }
-]);
-
-function getItemTimeTag(it) {
-  const rec = getItemRecurrence(it);
-  if (rec === "monthly") return "monthly";
-  const t = it && typeof it.temporal === "string" ? it.temporal : "";
-  if (!rec && t.includes("شهري")) return "monthly";
-  return getItemTemporalCategory(it);
-}
-
 function joinNonEmptySearchParts(a, b, c) {
   let out = a || "";
   if (b) out = out ? `${out} ${b}` : b;
@@ -257,8 +240,6 @@ Object.assign(coreHooks, {
 });
 
 export {
-  TIME_TAG_DEFS,
-  getItemTimeTag,
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
   isDiscoverableEntry,
