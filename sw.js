@@ -39,7 +39,6 @@ const CORE_ASSETS = [
   './assets/icons/favicon.svg',
   './assets/icons/sprite.svg?v=21',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/theme-boot.min.js?v=21',
   './assets/js/skeleton-boot.min.js?v=21',
   './assets/css/base.min.css?v=21',
   './assets/css/skeleton.min.css?v=21',
@@ -60,7 +59,7 @@ const CORE_ASSETS = [
   './data/sources_catalog.json',
   './data/cities.json'
 ];
-const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(2, 15));
+const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(2, 14));
 const AML_ONLY_ASSETS = new Set(['./aml.html']);
 const HOME_OR_AML_ASSETS = new Set(['./data/sources_catalog.json']);
 const HTML_CLEAN_ROUTES = {
