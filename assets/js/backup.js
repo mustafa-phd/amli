@@ -59,7 +59,8 @@ import {
   formatArCount,
   formatGregorianTimestampAr,
   copyTextFallback,
-  hideAndMoveFocus
+  hideAndMoveFocus,
+  createCachedIdbOpener
 } from "./state.js";
 import {
   QADA_CATEGORY_IDS,
@@ -114,7 +115,11 @@ const BACKUP_HANDLE_KEY = "linked_backup_file";
 const BACKUP_ROLLBACK_SESSION_KEY = "mafatih_backup_rollback_v1";
 const LINKED_BACKUP_UPDATED_AT_KEY = "mafatih_linked_backup_updated_at";
 const LINKED_BACKUP_AUTO_SYNC_DEBOUNCE_MS = 1500;
-let backupHandleDbPromise = null;
+const backupHandleDbOpener = createCachedIdbOpener({
+  name: BACKUP_HANDLE_DB_NAME,
+  version: 1,
+  stores: [BACKUP_HANDLE_STORE_NAME]
+});
 let lastRestoreRollbackSnapshot = null;
 let linkedBackupAutoSyncTimerId = null;
 let linkedBackupAutoSyncInFlight = false;
@@ -1391,44 +1396,9 @@ function supportsFileHandleSync() {
   return typeof window !== "undefined" && typeof window.showSaveFilePicker === "function";
 }
 
-function openBackupHandleDb() {
-  if (backupHandleDbPromise) return backupHandleDbPromise;
-  if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") {
-    return Promise.resolve(null);
-  }
-  backupHandleDbPromise = new Promise(resolve => {
-    const fail = () => {
-      backupHandleDbPromise = null;
-      resolve(null);
-    };
-    try {
-      const req = indexedDB.open(BACKUP_HANDLE_DB_NAME, 1);
-      req.onupgradeneeded = () => {
-        const db = req.result;
-        if (!db.objectStoreNames.contains(BACKUP_HANDLE_STORE_NAME)) {
-          db.createObjectStore(BACKUP_HANDLE_STORE_NAME);
-        }
-      };
-      req.onsuccess = () => {
-        const db = req.result;
-        db.onversionchange = () => {
-          try { db.close(); } catch {}
-          backupHandleDbPromise = null;
-        };
-        db.onclose = () => { backupHandleDbPromise = null; };
-        resolve(db);
-      };
-      req.onerror = req.onblocked = fail;
-    } catch {
-      fail();
-    }
-  });
-  return backupHandleDbPromise;
-}
-
 async function readStoredBackupHandle() {
   if (state.linkedBackupHandle) return state.linkedBackupHandle;
-  const db = await openBackupHandleDb();
+  const db = await backupHandleDbOpener.open();
   if (!db) return null;
   return new Promise(resolve => {
     try {
@@ -1458,14 +1428,14 @@ async function readStoredBackupHandle() {
       req.onerror = () => resolve(null);
       tx.onabort = () => resolve(null);
     } catch {
-      backupHandleDbPromise = null;
+      backupHandleDbOpener.reset();
       resolve(null);
     }
   });
 }
 
 async function mutateBackupHandleStore(op) {
-  const db = await openBackupHandleDb();
+  const db = await backupHandleDbOpener.open();
   if (!db) return;
   return new Promise(resolve => {
     try {
@@ -1475,7 +1445,7 @@ async function mutateBackupHandleStore(op) {
       tx.onerror = () => resolve();
       tx.onabort = () => resolve();
     } catch {
-      backupHandleDbPromise = null;
+      backupHandleDbOpener.reset();
       resolve();
     }
   });
