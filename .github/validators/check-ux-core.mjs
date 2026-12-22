@@ -36,6 +36,7 @@ import {
   formatArCount,
   normalizeUiDigits,
   isolateLtr,
+  stripArabicTashkeel,
   bindTablistKeyboard,
   normalizeAlertPrefs,
   saveAlertPrefs,
@@ -62,7 +63,7 @@ import {
 } from "../../assets/js/notif-ui.js";
 import { formatCoordFallbackLabel } from "../../assets/js/location-ip.js";
 import "../../assets/js/deed-modal.js";
-import { buildDeedUrl } from "../../assets/js/reader.js";
+import { buildDeedUrl, splitReaderArabicSegments, renderReaderArabicSegmentsHtml } from "../../assets/js/reader.js";
 import {
   getCitationPendingNoticeText,
   renderProvenanceHtml,
@@ -231,7 +232,7 @@ export async function validateUxCore(datasets) {
     { file: "timesCssNoPrint", mustExclude: [".snack", ".adhan-banner"] },
     { file: "baseCss", mustInclude: [".sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.62}", ".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}", "--fab-clearance:", "var(--fab-clearance)", ".sbar input:focus-visible{outline:none;box-shadow:none}", ".sbar input::-webkit-search-cancel-button", ".adhan-banner{bottom:calc(24px", ".hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color)", ".icon-btn-label{display:none}"], mustExclude: [".sw-row.is-locked .sw,.sw-row.is-disabled .sw{cursor:not-allowed;background:var(--c-surface-variant)!important", ".sw-row.is-locked .sw .thumb,.sw-row.is-disabled .sw .thumb{background:var(--c-outline)!important", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".loc-unconfirmed-banner", ".loc-banner-head", ".loc-banner-btn", ".loc-banner-text", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", "hijriBarResetBtn", ".hijri-reset-inline", ".tasbih-fab-badge", "--md-sys-typescale-title-medium", ".card-check-btn", ".card-bm-icon", ".lib-card-wrap.half-focus"], mustMatch: [/\.btn:disabled,\.btn\[aria-disabled="true"\]\{[^}]*opacity:\.45[^}]*cursor:not-allowed/, /\.sl:disabled,\.sl\[aria-disabled="true"\]\{[^}]*cursor:not-allowed/, /\.btn\.pop-action:disabled\{[^}]*cursor:wait/, /\.btn\.btn-danger\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /forced-colors:active[\s\S]*?\.sbar input:focus-visible\{outline:none/, /\.sbar input::-webkit-search-cancel-button[^{]*\{[^}]*-webkit-appearance:none;appearance:none/, /\.app-bar\{[^}]*max-width:none/, /@media \(min-width:840px\)\{[\s\S]*?\.icon-btn-label\{[^}]*display:inline/] },
     { file: "overlaysCss", mustInclude: ['.qibla-compass-wrap:not([data-mode="live"]) .qibla-metric-card.is-heading', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-shaft', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metrics-grid{grid-template-columns:1fr}', ".qibla-align-pill.is-warning", ".qibla-notice.is-warning", ".backup-mode-copy{", "var(--fab-clearance)", ".tasbih-dropdown-trigger{", ".tasbih-dropdown-custom-row{"], mustExclude: ["تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", ".reader-search-bar", "mark.reader-match", ".reader-complete-bar", ".reader-recite-dock", ".tasbih-saved-select", ".tasbih-saved-list", ".tasbih-saved-chip"], mustMatch: [/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.loc-alert\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /\.loc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/, /\.calc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/, /\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-preset-note-link\{[^}]*min-height:44px/, /\.tasbih-tap-btn\{[^}]*contain:\s*layout\s+style\s+paint/, /\.tasbih-count-main\{[^}]*font-variant-numeric:\s*tabular-nums/], mustNotMatch: [/\.tasbih-ring-fill\{[^}]*transition\s*:[^;}]*stroke-dashoffset/] },
-    { file: "deedSharedCss", mustExclude: [".timing-pill", ".card-prog-foot .verify-badge"], mustMatch: [/\.acc-check:disabled,\s*\.acc-check\[aria-disabled="true"\]\{/] },
+    { file: "deedSharedCss", mustInclude: [".arabic-seg--cont"], mustExclude: [".timing-pill", ".card-prog-foot .verify-badge"], mustMatch: [/\.acc-check:disabled,\s*\.acc-check\[aria-disabled="true"\]\{/] },
     { file: "trackerCss", mustExclude: [".tasbih-dropdown-trigger", ".tasbih-saved-select"], mustMatch: [/\.tracker-prayer-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /@media\s*\(max-width:380px\)\{\s*\.history-grid:not\(\.is-30\)\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, /\.tracker-summary-grid\{[^}]*display:grid[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)[^}]*gap:0[^}]*border-radius:14px[^}]*overflow:hidden/, /\.tracker-summary-grid\s+\.tracker-summary-cell\s*\+\s*\.tracker-summary-cell\{[^}]*border-inline-start:/], mustNotMatch: [/\.qada-count-input:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/, /\.tracker-summary-grid\s+\.tracker-summary-cell:nth-child\(n\+3\)/] },
     { file: "calendarCss", mustInclude: [".gs-search-row", ".search-cats-menu"], mustExclude: [".gs-temporal-badge"], mustMatch: [/@media\s*\(forced-colors:active\)[\s\S]*\.cat-item\[aria-pressed="true"\]/, /body\[data-page="calendar"\]\s+\.wrap\{[^}]*grid-template-columns:384px minmax\(0,1fr\)/], mustNotMatch: [/\.search-cats-trigger-label\{[^}]*display:\s*none/] },
     { file: "settingsCss", mustExclude: [".hijri-dlg-meta", ".hijri-dlg-note"] },
@@ -1257,6 +1258,60 @@ export async function validateUxCore(datasets) {
       const baseSched = AstroEngine.computeDaySchedule(loc, new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), normalizeCalcSettings({}), "Asia/Baghdad");
       const shiftedSched = AstroEngine.computeDaySchedule(loc, new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), normalizeCalcSettings({ adjustments: { nightPrayer: 25 } }), "Asia/Baghdad");
       assert(Math.round((shiftedSched.sunnah.nightPrayer.getTime() - baseSched.sunnah.nightPrayer.getTime()) / 60000) === 25, "nightPrayer adjustment must shift Salat al-Layl by +25 min");
+
+      // Reader Arabic boundary-aware fallback chunking regressions
+      const shortArabic = "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ";
+      const shortSegs = splitReaderArabicSegments(shortArabic);
+      assert(shortSegs.length === 1 && shortSegs[0].cont === false, "Short Arabic text (<= 700 chars) must stay a single non-continuation segment");
+      const shortHtml = renderReaderArabicSegmentsHtml(shortArabic);
+      assert(!shortHtml.includes("arabic-seg") && shortHtml === shortArabic, "Short single-segment Arabic text must keep raw fast path without <p class=\"arabic-seg\">");
+
+      const strongPunctLine = `${"سُبْحَانَ اللَّهِ ".repeat(34)}﴿١﴾ ${"وَالْحَمْدُ لِلَّهِ ".repeat(35)}`;
+      const strongSegs = splitReaderArabicSegments(strongPunctLine);
+      assert(strongSegs.length >= 2 && strongSegs[0].text.endsWith("﴿١﴾") && strongSegs[0].cont === false && strongSegs[1].cont === true, "Long Arabic line must prefer end-of-verse/sentence punctuation (﴾) and mark continuations");
+
+      const commaLine = `${"يَا رَبِّ ".repeat(55)}يَا كَرِيمُ، ${"ارْحَمْنِي ".repeat(55)}`;
+      const commaSegs = splitReaderArabicSegments(commaLine);
+      assert(commaSegs.length >= 2 && commaSegs[0].text.endsWith("،") && commaSegs[0].text.length <= 700, "Long Arabic line without sentence punctuation must fall back to Arabic comma (،)");
+
+      const diacriticWord = "بِسْمِ\u064E\u0651\u0670اللَّهِ";
+      const noPunctLong = `${"كَلِمَةٌ ".repeat(86)}${diacriticWord} ${"مُبَارَكَةٌ ".repeat(40)}`.trim();
+      const noPunctSegs = splitReaderArabicSegments(noPunctLong);
+      assert(noPunctSegs.length >= 2, "Long single-line Arabic string without punctuation must split into >= 2 segments");
+      for (const seg of noPunctSegs) {
+        assert(seg.text.length > 0 && seg.text.length <= 700, `Fallback chunk must be 1..700 chars (got ${seg.text.length})`);
+        assert(!/^[\u064B-\u065F\u0670]/.test(seg.text), "Fallback chunk must never start with a combining Arabic diacritic");
+      }
+      assert(noPunctSegs.some(s => s.text.includes(diacriticWord)), "Word with combining diacritics across the 700-char boundary must remain intact");
+
+      const multiParaText = `${noPunctLong}\n\nفَقْرَةٌ جَدِيدَةٌ بَعْدَ سَطْرَيْنِ`;
+      const multiParaSegs = splitReaderArabicSegments(multiParaText);
+      const multiParaHtml = renderReaderArabicSegmentsHtml(multiParaText);
+      assert(multiParaSegs[0].cont === false && multiParaSegs[1].cont === true && multiParaSegs[multiParaSegs.length - 1].cont === false, "Natural \\n\\n paragraph breaks must reset cont=false while mid-paragraph chunks keep cont=true");
+      assert(multiParaHtml.includes('class="arabic-seg"') && multiParaHtml.includes('class="arabic-seg arabic-seg--cont"'), "renderReaderArabicSegmentsHtml must apply .arabic-seg--cont to continuation chunks");
+
+      const flagshipIds = new Set([190, 51, 54, 304, 387]);
+      let flagshipChecked = 0;
+      for (const rec of fullData) {
+        const rawText = typeof rec?.arabic_text === "string" ? rec.arabic_text.trim() : "";
+        if (!rawText) continue;
+        for (const variant of [rawText, stripArabicTashkeel(rawText)]) {
+          const segs = splitReaderArabicSegments(variant);
+          if (variant.length > 700) {
+            assert(segs.length >= 2, `Deed #${rec.id} (${variant.length} chars) must split into >= 2 segments`);
+          }
+          for (const seg of segs) {
+            assert(seg.text.length <= 700, `Deed #${rec.id} produced oversized segment (${seg.text.length} chars)`);
+            assert(!/^[\u064B-\u065F\u0670]/.test(seg.text), `Deed #${rec.id} split a combining diacritic from its base letter`);
+          }
+        }
+        if (flagshipIds.has(rec.id)) {
+          flagshipChecked++;
+          const html = renderReaderArabicSegmentsHtml(rawText);
+          assert((html.match(/<p class="arabic-seg/g) || []).length >= 2, `Flagship deed #${rec.id} must render multiple <p class="arabic-seg"> elements`);
+        }
+      }
+      assert(flagshipChecked === flagshipIds.size, `Expected all ${flagshipIds.size} flagship long deeds in catalog sweep, checked ${flagshipChecked}`);
     }
   );
 
