@@ -1,6 +1,6 @@
 /* Stable Pass-1 Header & Inline SVG Dimensions */
 #dailySummaryBar{min-width:86px;justify-content:center}
-.header-timetable-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;padding:0;gap:0;border-radius:var(--md-sys-shape-corner-full);background:var(--c-sc-high);color:var(--c-primary);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));font:600 0.75rem/1.4 var(--f);white-space:nowrap;flex:none;--sl:var(--c-primary);transition:background .2s var(--m-emph),border-color .2s,border-radius .3s var(--m-spring),transform .18s var(--m-spring)}
+.header-timetable-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;padding:0;gap:0;border-radius:var(--md-sys-shape-corner-full);background:var(--c-sc-high);color:var(--c-primary);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));font:600 0.75rem/1.4 var(--f);white-space:nowrap;flex:none;--sl:var(--c-primary);transition:border-radius .3s var(--m-spring),transform .18s var(--m-spring)}
 .header-timetable-btn:active{border-radius:var(--md-sys-shape-corner-medium);transform:scale(.96)}
 .header-timetable-btn .ms{color:var(--c-primary)}
 #miniClockIcon,.hero-clock .ms.s16{width:16px;height:16px}
@@ -27,7 +27,7 @@
 .mini-clock .mc-cd{font:700 0.75rem/1.333 var(--f);font-variant-numeric:tabular-nums;direction:ltr;flex:none}
 
 /* Optional Acts & Fadila Filter (Collapsed by Default on All Devices) */
-.worship-options-disclosure{margin:0 0 16px;min-width:0;max-width:100%;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,var(--c-outline-variant)));overflow:clip;overflow-clip-margin:4px;box-shadow:var(--md-sys-elevation-level1);transition:box-shadow .22s var(--m-emph),border-color .22s var(--m-emph)}
+.worship-options-disclosure{margin:0 0 16px;min-width:0;max-width:100%;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,var(--c-outline-variant)));overflow:clip;overflow-clip-margin:4px;box-shadow:var(--md-sys-elevation-level1)}
 .worship-options-disclosure:not(.is-open){display:none}
 .worship-options-disclosure.is-open{animation:wo-panel-in .2s var(--m-emph-dec)}
 @keyframes wo-panel-in{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -42,7 +42,7 @@
 .worship-timings-row{padding-top:8px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 45%,transparent))}
 
 /* Filter Pill Button (opposite side of Active Now header in RTL, all devices) */
-.worship-filter-icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:44px;height:44px;padding:0 12px;overflow:visible;border-radius:var(--md-sys-shape-corner-full);background:var(--c-sc-high);color:var(--c-on-surface-variant);font:600 0.8125rem/1 var(--f);white-space:nowrap;border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 85%,transparent));--sl:var(--c-primary);transition:background .2s var(--m-emph),color .2s,border-color .2s,border-radius .3s var(--m-spring),transform .18s var(--m-spring),box-shadow .2s var(--m-emph)}
+.worship-filter-icon-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:44px;height:44px;padding:0 12px;overflow:visible;border-radius:var(--md-sys-shape-corner-full);background:var(--c-sc-high);color:var(--c-on-surface-variant);font:600 0.8125rem/1 var(--f);white-space:nowrap;border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 85%,transparent));--sl:var(--c-primary);transition:border-radius .3s var(--m-spring),transform .18s var(--m-spring)}
 .wo-filter-btn-label{display:inline;line-height:1}
 .worship-filter-icon-btn:active{transform:scale(.94)}
 .worship-filter-icon-btn.has-active-filters{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,transparent));--sl:var(--c-on-secondary-container)}
@@ -53,7 +53,7 @@
 .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
 #worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}
 .two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}
-.w-card-wrap{position:relative;display:flex;flex-direction:column;align-items:stretch;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));min-width:0;overflow:hidden;transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph),background .2s var(--m-emph)}
+.w-card-wrap{position:relative;display:flex;flex-direction:column;align-items:stretch;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));min-width:0;overflow:hidden}
 .w-card-wrap.drawer-open{grid-column:1 / -1}
 .w-card-main{position:relative;display:flex;align-items:flex-start;flex:1;min-width:0}
 .w-card-wrap.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary)}
@@ -150,8 +150,8 @@
 .w-card-wrap.active-now .prog-badge.partial{background:var(--c-surface);color:var(--c-on-surface)}
 
 /* Merged Full-Width Obligatory Prayer Grouping (Pre-Prayer + Prayer + Post-Prayer) */
-.prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:0;min-width:0;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 68%,transparent));overflow:hidden;box-shadow:var(--md-sys-elevation-level1);transition:box-shadow .2s var(--m-emph),border-color .2s var(--m-emph)}
-.prayer-group>.w-card-wrap.is-obligatory-prayer{width:100%;border-radius:0;border:0;border-inline-start:4px solid var(--c-primary);background:var(--c-sc-lowest);box-shadow:none;transition:background .2s var(--m-emph),border-color .2s var(--m-emph)}
+.prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:0;min-width:0;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 68%,transparent));overflow:hidden;box-shadow:var(--md-sys-elevation-level1)}
+.prayer-group>.w-card-wrap.is-obligatory-prayer{width:100%;border-radius:0;border:0;border-inline-start:4px solid var(--c-primary);background:var(--c-sc-lowest);box-shadow:none}
 .prayer-group>.w-card-wrap.is-obligatory-prayer.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .prayer-group>.w-card-wrap.is-obligatory-prayer.ended-fixed{background:var(--c-sc-lowest);border-inline-start:4px solid var(--c-outline)}
 @media (hover:hover){.w-card-wrap:hover{box-shadow:var(--md-sys-elevation-level1)}.prayer-group:hover{box-shadow:var(--md-sys-elevation-level2)}.prayer-group>.w-card-wrap.is-obligatory-prayer:hover{box-shadow:none}}
@@ -219,7 +219,7 @@
 }
 
 /* Imsakiyah Month Stepper Buttons */
-.times-date-step-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));flex:none;--sl:var(--c-primary);transition:background .15s,border-color .15s}
+.times-date-step-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));flex:none;--sl:var(--c-primary)}
 
 /* Monthly Imsakiyah Modal Sheet */
 .imsakiyah-sheet{display:flex;flex-direction:column;gap:10px;min-width:0}
