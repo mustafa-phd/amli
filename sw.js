@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v24';
+const CACHE_NAME = 'amli-v25';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -36,16 +36,16 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=24',
+  './assets/icons/sprite.svg?v=25',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=24',
-  './assets/css/base.min.css?v=24',
+  './assets/js/skeleton-boot.min.js?v=25',
+  './assets/css/base.min.css?v=25',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
   './assets/js/shared-shell.min.js',
   './assets/js/tz-date.min.js',
-  './assets/css/times.min.css?v=24',
-  './assets/js/pages/times.min.js?v=24',
+  './assets/css/times.min.css?v=25',
+  './assets/js/pages/times.min.js?v=25',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
   './assets/js/worship-schedule.min.js',
@@ -92,6 +92,27 @@ async function sanitizeResponse(res) {
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
+const offlineResponse = () => new Response('', { status: 503, statusText: 'Offline' });
+const sanitizeOrOffline = res => (res ? sanitizeResponse(res) : offlineResponse());
+
+async function runWithConcurrency(items, concurrency, task) {
+  if (!items.length) return;
+  let nextIdx = 0;
+  async function worker() {
+    while (nextIdx < items.length) await task(items[nextIdx++]);
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, items.length) }, worker));
+}
+
+function triggerWorkerUpdate() {
+  if (typeof self.registration?.update !== 'function') return Promise.resolve();
+  try {
+    return Promise.resolve(self.registration.update()).catch(() => {});
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 function isImmutableStaticAsset(urlOrPath) {
   return (
     (urlOrPath.includes('/assets/fonts/') && urlOrPath.endsWith('.woff2')) ||
@@ -122,7 +143,6 @@ function selectFreshInstallAssets(clientsList) {
 
 async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
   const immutableCache = await getCache(STATIC_IMMUTABLE_CACHE);
-  let nextIdx = 0;
 
   async function putPrecachedResponse(targetCache, url, res) {
     if (!res || !res.ok || res.status !== 200) {
@@ -154,12 +174,7 @@ async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
     await putPrecachedResponse(cache, url, await fetch(url, { cache: cacheMode }));
   }
 
-  async function worker() {
-    while (nextIdx < urls.length) await precacheOne(urls[nextIdx++]);
-  }
-
-  const workerCount = Math.min(PRECACHE_CONCURRENCY, urls.length);
-  await Promise.all(Array.from({ length: workerCount }, worker));
+  await runWithConcurrency(urls, PRECACHE_CONCURRENCY, precacheOne);
 }
 
 self.addEventListener('install', e => {
@@ -203,16 +218,7 @@ async function cleanupLegacyDetailCache() {
         return false;
       }
     });
-    let nextIdx = 0;
-    async function worker() {
-      while (nextIdx < legacyReqs.length) {
-        await detailCache.delete(legacyReqs[nextIdx++]);
-      }
-    }
-    const workerCount = Math.min(PRECACHE_CONCURRENCY, legacyReqs.length);
-    if (workerCount > 0) {
-      await Promise.all(Array.from({ length: workerCount }, worker));
-    }
+    await runWithConcurrency(legacyReqs, PRECACHE_CONCURRENCY, req => detailCache.delete(req));
     if (typeof detailCache.delete === 'function') {
       await detailCache.delete(LEGACY_DEED_MIGRATION_MARKER_V1_KEY).catch(() => {});
     }
@@ -265,7 +271,6 @@ self.addEventListener('fetch', e => {
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
   if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) return; // v2 manages itself; never cache its pages as the v1 shell
 
-  const offlineResponse = () => new Response('', { status: 503, statusText: 'Offline' });
   const isAudioPath = url.pathname.includes('/assets/audio/');
 
   if (isAudioPath) {
@@ -363,7 +368,7 @@ self.addEventListener('fetch', e => {
         getCache(cacheName)
           .then(async c => {
             const cached = (await c.match(reqUrl)) || (await c.match(reqUrl, { ignoreSearch: true }));
-            return cached ? sanitizeResponse(cached) : offlineResponse();
+            return sanitizeOrOffline(cached);
           })
       );
 
@@ -409,9 +414,7 @@ self.addEventListener('fetch', e => {
 
     if (isNewerVersionedAsset && !pendingUpgradeDetected) {
       pendingUpgradeDetected = true;
-      if (typeof self.registration?.update === 'function') {
-        try { Promise.resolve(self.registration.update()).catch(() => {}); } catch {}
-      }
+      triggerWorkerUpdate();
     }
 
     if (isUnversionedJs && pendingUpgradeDetected) {
@@ -421,7 +424,7 @@ self.addEventListener('fetch', e => {
           .catch(() =>
             getCache(staticCacheName)
               .then(cache => cache.match(cacheKey))
-              .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()))
+              .then(sanitizeOrOffline)
           )
       );
       return;
@@ -436,16 +439,14 @@ self.addEventListener('fetch', e => {
               if (isNewerVersionedAsset && res && res.ok && res.status === 200) {
                 upgradeConfirmed = true;
                 pendingUpgradeDetected = true;
-                if (typeof self.registration?.update === 'function') {
-                  try { Promise.resolve(self.registration.update()).catch(() => {}); } catch {}
-                }
+                triggerWorkerUpdate();
               }
               return cacheResponseIfOk(res, cache, cacheKey);
             })
             .catch(() => {
               if (isNewerVersionedAsset && !upgradeConfirmed) pendingUpgradeDetected = false;
               return (isStaticAsset ? cache.match(cacheKey, { ignoreSearch: true }) : Promise.resolve(null))
-                .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()));
+                .then(sanitizeOrOffline);
             });
         })
       )
@@ -463,9 +464,7 @@ self.addEventListener('fetch', e => {
       const html = await res.clone().text();
       const m = html.match(/\?v=([0-9A-Za-z._-]+)/);
       if (m && CACHE_VERSION && m[1] !== String(CACHE_VERSION)) {
-        if (typeof self.registration?.update === 'function') {
-          try { await self.registration.update(); } catch {}
-        }
+        await triggerWorkerUpdate();
         return;
       }
       const clean = res.redirected ? await sanitizeResponse(res) : res;
@@ -504,7 +503,7 @@ self.addEventListener('fetch', e => {
       });
     const offlineFallback = () => navCachePromise
       .then(cache => cache.match('./index.html'))
-      .then(fallback => (fallback ? sanitizeResponse(fallback) : offlineResponse()));
+      .then(sanitizeOrOffline);
     e.respondWith(
       navCachePromise
         .then(cache => cache.match(cacheKey))

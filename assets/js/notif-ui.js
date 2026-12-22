@@ -1,6 +1,8 @@
 // Lazy ES module: notif-ui
 import {
   $,
+  el,
+  bindHooks,
   coreHooks,
   lazyHooks,
   ADHAN_CLIPS,
@@ -39,8 +41,7 @@ const BLOCKED_NOTIF_MSG = "الإشعارات محظورة من إعدادات �
 const hasNotificationApi = () => typeof window !== "undefined" && ("Notification" in window);
 const buildStepListHtml = items => items.map(s => `<li>${s}</li>`).join("");
 const bindClick = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
-const scheduleNextStationAlert = (...args) => coreHooks.scheduleNextStationAlert?.(...args);
-const checkStationNotifications = (...args) => coreHooks.checkStationNotifications?.(...args);
+const { scheduleNextStationAlert, checkStationNotifications } = bindHooks([], ["scheduleNextStationAlert", "checkStationNotifications"]);
 
 function updateAlertCacheStatusUI(text, visible = true) {
   const el = $("#alertCacheStatus");
@@ -55,9 +56,7 @@ function ensureNotifOffsetSection() {
   if (existing) return existing;
   const soundSec = $("#notifSoundSection");
   if (!soundSec?.parentNode) return null;
-  const sec = document.createElement("div");
-  sec.className = "notif-section";
-  sec.id = "notifOffsetSection";
+  const sec = el("div", { class: "notif-section", id: "notifOffsetSection" });
   sec.innerHTML =
     '<label class="notif-section-title" for="alertPreOffsetSelect">التذكير قبل دخول الوقت</label>' +
     '<div class="notif-select-wrap">' +
@@ -76,15 +75,11 @@ function ensureNotifOffsetSection() {
 function ensureAdhanOptgroup(selectEl) {
   if (!selectEl || typeof document === "undefined") return;
   if (selectEl.querySelector?.('optgroup[data-adhan-group="1"]')) return;
-  const grp = document.createElement("optgroup");
-  grp.label = "مقاطع الأذان (محفوظة دون إنترنت)";
-  grp.setAttribute("data-adhan-group", "1");
-  for (const clip of Object.values(ADHAN_CLIPS)) {
-    const opt = document.createElement("option");
-    opt.value = clip.id;
-    opt.textContent = clip.label;
-    grp.appendChild(opt);
-  }
+  const grp = el(
+    "optgroup",
+    { label: "مقاطع الأذان (محفوظة دون إنترنت)", "data-adhan-group": "1" },
+    Object.values(ADHAN_CLIPS).map(clip => el("option", { value: clip.id }, clip.label))
+  );
   selectEl.appendChild(grp);
 }
 

@@ -6,6 +6,7 @@ import * as StateMod from "../state.js";
 import {
   $,
   $$,
+  el,
   coreHooks,
   lazyHooks,
   TIMER_FILTER_DEFS,
@@ -506,11 +507,11 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
           existingHeaders.delete(phase);
         } else {
           const phaseDef = WorshipSchedule.PRAYER_PHASES.find(p => p.key === phase);
-          headLi = document.createElement("li");
-          headLi.className = "w-drawer-group-title";
-          headLi.dataset.phase = phase;
-          headLi.setAttribute("role", "presentation");
-          headLi.textContent = phaseDef ? phaseDef.label : "";
+          headLi = el("li", {
+            class: "w-drawer-group-title",
+            dataset: { phase },
+            role: "presentation"
+          }, phaseDef ? phaseDef.label : "");
         }
         desiredChildren.push(headLi);
       }
@@ -537,30 +538,17 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
         r.doneIcon = null;
       }
     } else {
-      row = document.createElement("li");
-      row.className = "w-drawer-item-row";
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = done ? "w-drawer-item sl is-done" : "w-drawer-item sl";
-      btn.dataset.itemId = deedId;
-      const body = document.createElement("span");
-      body.className = "w-drawer-item-body";
-      const titleEl = document.createElement("span");
-      titleEl.className = "w-drawer-item-title";
-      titleEl.textContent = titleStr;
-      const metaEl = document.createElement("span");
-      metaEl.className = "w-drawer-item-meta";
-      metaEl.textContent = metaStr;
-      body.appendChild(titleEl);
-      body.appendChild(metaEl);
-      let doneIcon = null;
-      if (done) {
-        doneIcon = cloneDrawerDoneIcon();
-        btn.appendChild(doneIcon);
-      }
-      btn.appendChild(body);
-      btn.appendChild(cloneDrawerChevIcon());
+      const titleEl = el("span", { class: "w-drawer-item-title" }, titleStr);
+      const metaEl = el("span", { class: "w-drawer-item-meta" }, metaStr);
+      const body = el("span", { class: "w-drawer-item-body" }, titleEl, metaEl);
+      const doneIcon = done ? cloneDrawerDoneIcon() : null;
+      const btn = el("button", {
+        type: "button",
+        class: done ? "w-drawer-item sl is-done" : "w-drawer-item sl",
+        dataset: { itemId: deedId }
+      }, doneIcon, body, cloneDrawerChevIcon());
       SharedShell.syncDeedCompletionStatus(btn, done);
+      row = el("li", { class: "w-drawer-item-row" }, btn);
       const rowRefs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
       row._refs = rowRefs;
       btn.onclick = e => {
@@ -570,7 +558,6 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
           openTimesDeed(cur.deed.rawItem, { triggerEl: cur.triggerBtn || btn });
         }
       };
-      row.appendChild(btn);
     }
     desiredChildren.push(row);
   }
@@ -625,35 +612,21 @@ export function renderTimerFilterBar(ctx = {}) {
     bar.innerHTML = "";
     const refs = {};
     TIMER_FILTER_DEFS.forEach(def => {
-      const row = document.createElement("label");
-      row.className = "sw-row";
-
-      const labelSpan = document.createElement("span");
-      labelSpan.className = "sw-label";
-      labelSpan.textContent = def.label;
-
-      const swSpan = document.createElement("span");
-      swSpan.className = "sw";
-
-      const input = document.createElement("input");
-      input.type = "checkbox";
-      input.id = `timerFilter_${def.key}`;
-      input.setAttribute("aria-label", def.label);
-
-      const thumb = document.createElement("span");
-      thumb.className = "thumb";
-
+      const input = el("input", {
+        type: "checkbox",
+        id: `timerFilter_${def.key}`,
+        "aria-label": def.label
+      });
       input.onchange = () => {
         if (WorshipSchedule.isTimerFilterLocked(state.timerFilters, def.key)) {
           input.checked = true;
         }
         handleTimerFilterToggle(def.key, ctx);
       };
-
-      swSpan.appendChild(input);
-      swSpan.appendChild(thumb);
-      row.appendChild(labelSpan);
-      row.appendChild(swSpan);
+      const row = el("label", { class: "sw-row" },
+        el("span", { class: "sw-label" }, def.label),
+        el("span", { class: "sw" }, input, el("span", { class: "thumb" }))
+      );
       bar.appendChild(row);
       refs[def.key] = { row, input, def };
     });
@@ -1150,10 +1123,11 @@ export function renderWorshipLocationEmpty(container, ctx = {}) {
   const { transitionContainerSafely, replaceChildrenCompat, invalidateWorshipSections, renderWorshipTimes } = ctx;
   if (container.dataset) delete container.dataset.bootSkeleton;
   if (container.dataset?.locEmpty === "1" && container.querySelector(".worship-location-empty")) return;
-  const card = document.createElement("div");
-  card.className = "worship-location-empty";
-  card.setAttribute("role", "region");
-  card.setAttribute("aria-label", "تحديد الموقع الجغرافي");
+  const card = el("div", {
+    class: "worship-location-empty",
+    role: "region",
+    "aria-label": "تحديد الموقع الجغرافي"
+  });
   card.innerHTML = `
     <div class="wle-icon" aria-hidden="true">${ic("location_on", "s24")}</div>
     <h2 class="wle-title">تعذّر تحديد موقعك تلقائياً</h2>

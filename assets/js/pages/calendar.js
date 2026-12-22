@@ -4,6 +4,7 @@ import "../astro-engine.js";
 import { appendNodesInFrames, focusElementSafely, preserveFocusAcrossRender, renderDataPending } from "../shared-shell.js";
 import {
   $,
+  el,
   coreHooks,
   RECENT_SEARCHES_KEY,
   RECENT_SEARCHES_MAX_ITEMS,
@@ -301,17 +302,15 @@ function createSearchFacetController({
   }
 
   function buildButton(entry) {
-    const b = document.createElement("button");
-    b.type = "button";
-    b.className = "cat-item sl focus-inset";
-    b.dataset.value = entry.value;
     const active = isActive(entry.value);
     const isZeroDisabled = Boolean(!active && entry.value !== "all" && entry.count === 0);
-    b.setAttribute("aria-pressed", String(active));
-    if (isZeroDisabled) {
-      b.disabled = true;
-      b.classList.add("is-zero");
-    }
+    const b = el("button", {
+      type: "button",
+      class: isZeroDisabled ? "cat-item sl focus-inset is-zero" : "cat-item sl focus-inset",
+      dataset: { value: entry.value },
+      "aria-pressed": active,
+      disabled: isZeroDisabled
+    });
     b.innerHTML = `
       <span class="cat-item-label">
         ${buildIcon(entry, active)}
@@ -736,29 +735,25 @@ function renderRecentQueriesTray() {
     return;
   }
   items.forEach(q => {
-    const row = document.createElement("div");
-    row.className = "recent-query-item";
-    row.setAttribute("role", "listitem");
-
-    const chipBtn = document.createElement("button");
-    chipBtn.type = "button";
-    chipBtn.className = "recent-query-chip sl focus-inset";
+    const chipBtn = el("button", {
+      type: "button",
+      class: "recent-query-chip sl focus-inset",
+      onclick: () => runRecentGlobalSearch(q)
+    });
     chipBtn.innerHTML = `${ic("history", "s14")}<span class="recent-query-text">${escapeHtml(q)}</span>`;
-    chipBtn.onclick = () => runRecentGlobalSearch(q);
 
-    const removeBtn = document.createElement("button");
-    removeBtn.type = "button";
-    removeBtn.className = "recent-query-remove sl focus-inset";
-    removeBtn.setAttribute("aria-label", `إزالة ${q} من البحث الأخير`);
+    const removeBtn = el("button", {
+      type: "button",
+      class: "recent-query-remove sl focus-inset",
+      "aria-label": `إزالة ${q} من البحث الأخير`,
+      onclick: e => {
+        e.stopPropagation();
+        removeRecentSearch(q);
+      }
+    });
     removeBtn.innerHTML = ic("close", "s14");
-    removeBtn.onclick = e => {
-      e.stopPropagation();
-      removeRecentSearch(q);
-    };
 
-    row.appendChild(chipBtn);
-    row.appendChild(removeBtn);
-    listEl.appendChild(row);
+    listEl.appendChild(el("div", { class: "recent-query-item", role: "listitem" }, chipBtn, removeBtn));
   });
 }
 
@@ -798,25 +793,12 @@ function getGlobalSearchCardDisplay(it) {
 
 function getGlobalSearchCardTemplate() {
   if (gsCardTemplate) return gsCardTemplate;
-  const wrap = document.createElement("div");
-  wrap.className = "lib-card-wrap gs-card-wrap";
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "lib-card gs-card sl focus-inset";
-  const head = document.createElement("div");
-  head.className = "gs-card-head";
-  const titleEl = document.createElement("div");
-  titleEl.className = "lib-title";
-  head.appendChild(titleEl);
-  const foot = document.createElement("div");
-  foot.className = "lib-card-foot";
-  const metaEl = document.createElement("div");
-  metaEl.className = "lib-meta";
-  foot.appendChild(metaEl);
-  btn.appendChild(head);
-  btn.appendChild(foot);
-  wrap.appendChild(btn);
-  gsCardTemplate = wrap;
+  gsCardTemplate = el("div", { class: "lib-card-wrap gs-card-wrap" },
+    el("button", { type: "button", class: "lib-card gs-card sl focus-inset" },
+      el("div", { class: "gs-card-head" }, el("div", { class: "lib-title" })),
+      el("div", { class: "lib-card-foot" }, el("div", { class: "lib-meta" }))
+    )
+  );
   return gsCardTemplate;
 }
 
@@ -1050,18 +1032,17 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
     gsCachedCombined = null;
     gsCachedQNorm = qNorm;
     gsCachedRenderedCount = 0;
-    const emptyWrap = document.createElement("div");
-    emptyWrap.className = "gs-empty-wrap";
+    const emptyWrap = el("div", { class: "gs-empty-wrap" });
     const emptyMsg = buildEmptySearchMessage({ qNorm, rawQuery, tf, typeF, catF });
     emptyWrap.innerHTML = `<p class="gs-empty">${emptyMsg}</p>`;
     let resetBtn = null;
     if (hasAnyFilter) {
-      resetBtn = document.createElement("button");
-      resetBtn.type = "button";
-      resetBtn.className = "btn tonal sl gs-empty-reset-btn";
-      resetBtn.id = "globalSearchResetBtn";
-      resetBtn.textContent = "إعادة ضبط التصفية";
-      resetBtn.onclick = () => resetAllGlobalSearchFilters();
+      resetBtn = el("button", {
+        type: "button",
+        class: "btn tonal sl gs-empty-reset-btn",
+        id: "globalSearchResetBtn",
+        onclick: () => resetAllGlobalSearchFilters()
+      }, "إعادة ضبط التصفية");
       emptyWrap.appendChild(resetBtn);
     }
     grid.appendChild(emptyWrap);

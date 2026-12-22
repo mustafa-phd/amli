@@ -5,6 +5,7 @@ import * as StateMod from "../state.js";
 import {
   $,
   el,
+  setTextIfChanged,
   coreHooks,
   lazyHooks,
   OBLIGATORY_PRAYER_IDS,
@@ -228,11 +229,12 @@ function renderWorshipBootSkeleton(container, options = {}) {
   if (!container) return;
   if (container.dataset) delete container.dataset.locEmpty;
   if (container.dataset?.bootSkeleton === "1" && container.childElementCount > 0) return;
-  const skel = document.createElement("div");
-  skel.className = "worship-boot-skeleton";
-  skel.setAttribute("role", "status");
-  skel.setAttribute("aria-busy", "true");
-  skel.setAttribute("aria-label", "جارٍ تحديد الموقع وتحميل أوقات الصلاة وأعمال اليوم");
+  const skel = el("div", {
+    class: "worship-boot-skeleton",
+    role: "status",
+    "aria-busy": "true",
+    "aria-label": "جارٍ تحديد الموقع وتحميل أوقات الصلاة وأعمال اليوم"
+  });
   skel.innerHTML =
     '<div class="worship-boot-skel-head" aria-hidden="true"></div>' +
     '<div class="worship-boot-skel-card is-tall" aria-hidden="true"></div>' +
@@ -527,15 +529,6 @@ function getStandaloneTimedDeeds(stations = state.stations) {
   return worshipCache.standaloneTimedDeeds || (stations || []).filter(s => s && s.isStandaloneTimed);
 }
 
-function setTextFast(el, text) {
-  if (!el) return;
-  if (el.firstChild && el.firstChild.nodeType === 3) {
-    if (el.firstChild.nodeValue !== text) el.firstChild.nodeValue = text;
-  } else if (el.textContent !== text) {
-    el.textContent = text;
-  }
-}
-
 function updateHeroClock(now, stations) {
   if (!stations.length) return;
   const heroWrap = $("#heroClockWrap");
@@ -606,9 +599,9 @@ function updateHeroClock(now, stations) {
   }
 
   const bigCdText = fmtCountdown(big.diff);
-  setTextFast(refs.bigCd, bigCdText);
-  setTextFast(refs.stickyCd, bigCdText);
-  setTextFast(refs.smallCd, fmtCountdown(small.diff));
+  setTextIfChanged(refs.bigCd, bigCdText);
+  setTextIfChanged(refs.stickyCd, bigCdText);
+  setTextIfChanged(refs.smallCd, fmtCountdown(small.diff));
 }
 
 function getRawAnytimeDeeds(stations = state.stations) {
@@ -2147,23 +2140,24 @@ function ensureWorshipOptionsToggleBtn() {
     }
     return worshipOptionsToggleEl;
   }
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "worship-filter-icon-btn sl";
-  btn.id = "worshipOptionsToggle";
-  btn.setAttribute("aria-label", "فلترة الأعمال الاختيارية والفضيلة");
-  btn.title = "فلترة الأعمال الاختيارية والفضيلة";
-  btn.setAttribute("aria-expanded", "false");
-  btn.setAttribute("aria-controls", "worshipOptionsDisclosure");
+  const badgeEl = el("span", {
+    class: "wo-filter-btn-badge",
+    id: "worshipFilterBtnBadge",
+    "aria-hidden": "true",
+    hidden: true
+  }, "0");
+  const btn = el("button", {
+    type: "button",
+    class: "worship-filter-icon-btn sl",
+    id: "worshipOptionsToggle",
+    "aria-label": "فلترة الأعمال الاختيارية والفضيلة",
+    title: "فلترة الأعمال الاختيارية والفضيلة",
+    "aria-expanded": "false",
+    "aria-controls": "worshipOptionsDisclosure",
+    onclick: handleWorshipOptionsToggleClick
+  });
   btn.innerHTML = `${ic("tune", "s18")}<span class="wo-filter-btn-label">فلترة</span>`;
-  const badgeEl = document.createElement("span");
-  badgeEl.className = "wo-filter-btn-badge";
-  badgeEl.id = "worshipFilterBtnBadge";
-  badgeEl.setAttribute("aria-hidden", "true");
-  badgeEl.hidden = true;
-  badgeEl.textContent = "0";
   btn.appendChild(badgeEl);
-  btn.onclick = handleWorshipOptionsToggleClick;
   worshipOptionsToggleEl = btn;
   worshipFilterBtnBadgeEl = badgeEl;
   syncWorshipToggleSummary();

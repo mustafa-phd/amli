@@ -16,6 +16,8 @@ import * as TasbihStateMod from "./tasbih-state.js";
 import {
   $,
   $$,
+  el,
+  bindHooks,
   coreHooks,
   lazyHooks,
   sharedRefs,
@@ -30,6 +32,7 @@ import {
   ic,
   setSvgIcon,
   announceStatus,
+  setFieldError,
   hideAndMoveFocus,
   formatArCount,
   stripArabicTashkeel,
@@ -47,24 +50,54 @@ const DEED_TASBIH_PRESETS = TasbihStateMod.DEED_TASBIH_PRESETS || {};
 const TASBIH_PRESETS = TasbihStateMod.TASBIH_PRESETS || {};
 
 const { itemDetailCache } = coreHooks;
-const toast = (...args) => coreHooks.toast(...args);
-const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
-const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
-const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
-const toggleItemCompleteAll = (...args) => coreHooks.toggleItemCompleteAll(...args);
-const syncProgressViews = (...args) => coreHooks.syncProgressViews(...args);
-const isStructuralNote = (...args) => coreHooks.isStructuralNote(...args);
-const isReferenceNote = (...args) => coreHooks.isReferenceNote(...args);
-const isPendingTextPractice = (...args) => coreHooks.isPendingTextPractice(...args);
-const getCanonicalShelf = (...args) => coreHooks.getCanonicalShelf(...args);
-const hasArabicText = (...args) => coreHooks.hasArabicText(...args);
-const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const getAccordionItems = (...args) => coreHooks.getAccordionItems(...args);
-const buildAccordionHtml = (...args) => coreHooks.buildAccordionHtml(...args);
-const buildModalProgressBarHtml = (...args) => coreHooks.buildModalProgressBarHtml(...args);
-const cancelModalRequest = (...args) => coreHooks.cancelModalRequest(...args);
-const fetchItemDetail = (...args) => coreHooks.fetchItemDetail(...args);
-const renderProvenanceHtml = (...args) => coreHooks.renderProvenanceHtml(...args);
+const {
+  toast,
+  closeHeaderPopovers,
+  getHijriDateKey,
+  getItemProgress,
+  toggleItemCompleteAll,
+  syncProgressViews,
+  isStructuralNote,
+  isReferenceNote,
+  isPendingTextPractice,
+  getCanonicalShelf,
+  hasArabicText,
+  escapeHtml,
+  getAccordionItems,
+  buildAccordionHtml,
+  buildModalProgressBarHtml,
+  cancelModalRequest,
+  fetchItemDetail,
+  renderProvenanceHtml,
+  createCollection,
+  toggleItemInCollection,
+  normalizeReaderAutoScrollSpeed,
+  isWakeLockSupported,
+  openTasbihModal
+} = bindHooks([
+  "toast",
+  "closeHeaderPopovers",
+  "getHijriDateKey",
+  "getItemProgress",
+  "toggleItemCompleteAll",
+  "syncProgressViews",
+  "isStructuralNote",
+  "isReferenceNote",
+  "isPendingTextPractice",
+  "getCanonicalShelf",
+  "hasArabicText",
+  "escapeHtml",
+  "getAccordionItems",
+  "buildAccordionHtml",
+  "buildModalProgressBarHtml",
+  "cancelModalRequest",
+  "fetchItemDetail",
+  "renderProvenanceHtml",
+  "createCollection",
+  "toggleItemInCollection",
+  "normalizeReaderAutoScrollSpeed",
+  "isWakeLockSupported"
+], ["openTasbihModal"]);
 const isItemInAnyCollection = itemId => {
   if (typeof coreHooks.isItemInAnyCollection === "function") return coreHooks.isItemInAnyCollection(itemId);
   const num = Number(itemId);
@@ -74,8 +107,6 @@ const isItemInAnyCollection = itemId => {
 const hasCustomCollections = () => (typeof coreHooks.hasCustomCollections === "function"
   ? coreHooks.hasCustomCollections()
   : ensureLightCollectionsLoaded().some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID));
-const createCollection = (...args) => coreHooks.createCollection(...args);
-const toggleItemInCollection = (...args) => coreHooks.toggleItemInCollection(...args);
 const getItemReadingTextLength = it => {
   if (typeof coreHooks.getItemReadingTextLength === "function") return coreHooks.getItemReadingTextLength(it);
   if (!it) return 0;
@@ -159,9 +190,6 @@ function toggleFavoriteDirectly(item) {
   syncReaderSaveButton(item);
   return { ok: true, saved, collection: fav };
 }
-const normalizeReaderAutoScrollSpeed = (...args) => coreHooks.normalizeReaderAutoScrollSpeed(...args);
-const isWakeLockSupported = (...args) => coreHooks.isWakeLockSupported(...args);
-const openTasbihModal = (...args) => coreHooks.openTasbihModal?.(...args);
 
 function getNonGenericMain(it) {
   const main = typeof it?.main === "string" ? it.main.trim() : "";
@@ -937,11 +965,12 @@ function renderReaderCollectionSheetList() {
       list.innerHTML = "";
       state.collections.forEach(col => {
         const inCol = col.items.includes(itemId);
-        const btn = document.createElement("button");
-        btn.type = "button";
-        btn.className = "col-pick-row sl";
-        btn.dataset.colId = col.id;
-        btn.setAttribute("aria-pressed", String(inCol));
+        const btn = el("button", {
+          type: "button",
+          class: "col-pick-row sl",
+          dataset: { colId: col.id },
+          "aria-pressed": inCol
+        });
         btn.innerHTML = `
       <span class="col-pick-main">
         ${ic(inCol ? "check_circle-fill" : "radio_button_unchecked", "s18")}
@@ -975,21 +1004,7 @@ function renderReaderCollectionSheetList() {
 }
 
 function setReaderNewColError(msg = "") {
-  const errEl = $("#readerNewColError");
-  const input = $("#readerNewColInput");
-  if (errEl) {
-    errEl.textContent = msg;
-    errEl.hidden = !msg;
-  }
-  if (input) {
-    if (msg) {
-      input.setAttribute("aria-invalid", "true");
-      input.setAttribute("aria-describedby", "readerNewColError");
-    } else {
-      input.removeAttribute("aria-invalid");
-      input.removeAttribute("aria-describedby");
-    }
-  }
+  setFieldError($("#readerNewColInput"), $("#readerNewColError"), msg);
 }
 
 async function openReaderCollectionSheet() {
@@ -1689,8 +1704,6 @@ if (newColForm) {
 
 Object.assign(lazyHooks, {
   syncReaderSaveButton,
-  closeReaderGuideSheet,
-  closeReaderCollectionSheet,
   syncReciteDockUI: syncReaderAutoScrollUI,
   acquireReaderWakeLock,
   releaseReaderWakeLock,

@@ -1485,6 +1485,13 @@ function validateReaderAutoScrollPerf() {
       cancelAnimationFrame() {},
       $: (sel, root) => (root || mockDoc).querySelector(sel),
       $$: () => [],
+      el: () => ({}),
+      bindHooks: (req = [], opt = []) => {
+        const out = Object.create(null);
+        for (const n of req) out[n] = (...args) => sandbox.coreHooks[n](...args);
+        for (const n of opt) out[n] = (...args) => sandbox.coreHooks[n]?.(...args);
+        return out;
+      },
       TasbihStateMod: { DEED_TASBIH_PRESETS: {}, TASBIH_PRESETS: {} },
       coreHooks: {
         itemDetailCache: new Map(),

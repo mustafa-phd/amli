@@ -12,6 +12,11 @@ import * as StateMod from "../state.js";
 import {
   $,
   el,
+  bindHooks,
+  setTextIfChanged,
+  setHiddenIfChanged,
+  toggleClassIfChanged,
+  setAttrIfChanged,
   coreHooks,
   lazyHooks,
   WORSHIP_HISTORY_MAX_DAYS,
@@ -48,24 +53,55 @@ import {
 } from "../state.js";
 import { bootPage, MAX_TIMEOUT_MS } from "../core-app.js";
 
-const dismissToast = (...args) => coreHooks.dismissToast(...args);
-const toast = (...args) => coreHooks.toast(...args);
-const closeHeaderPopovers = (...args) => coreHooks.closeHeaderPopovers(...args);
-const addHijriDays = (...args) => coreHooks.addHijriDays(...args);
-const addHijriDateKeyDays = (...args) => coreHooks.addHijriDateKeyDays(...args);
-const parseHijriDateKey = (...args) => coreHooks.parseHijriDateKey(...args);
-const formatHijriDateAr = (...args) => coreHooks.formatHijriDateAr(...args);
-const hijriToGregorian = (...args) => coreHooks.hijriToGregorian(...args);
-const getHijriDateKey = (...args) => coreHooks.getHijriDateKey(...args);
-const isValidHijriDateKey = (...args) => coreHooks.isValidHijriDateKey(...args);
+const {
+  dismissToast,
+  toast,
+  closeHeaderPopovers,
+  addHijriDays,
+  addHijriDateKeyDays,
+  parseHijriDateKey,
+  formatHijriDateAr,
+  hijriToGregorian,
+  getHijriDateKey,
+  isValidHijriDateKey,
+  resolveHijriDate,
+  getItemProgress,
+  toggleItemCompleteAll,
+  buildAccessibleButtonLabel,
+  getIslamicDayKey,
+  getTodayWorshipDhikrStats,
+  getWorshipDayObligatoryCount,
+  computeWorshipStreaks,
+  fmtTime,
+  buildWorshipStations,
+  getStationTotalSteps,
+  escapeHtml,
+  closeModal
+} = bindHooks([
+  "dismissToast",
+  "toast",
+  "closeHeaderPopovers",
+  "addHijriDays",
+  "addHijriDateKeyDays",
+  "parseHijriDateKey",
+  "formatHijriDateAr",
+  "hijriToGregorian",
+  "getHijriDateKey",
+  "isValidHijriDateKey",
+  "resolveHijriDate",
+  "getItemProgress",
+  "toggleItemCompleteAll",
+  "buildAccessibleButtonLabel",
+  "getIslamicDayKey",
+  "getTodayWorshipDhikrStats",
+  "getWorshipDayObligatoryCount",
+  "computeWorshipStreaks",
+  "fmtTime",
+  "buildWorshipStations",
+  "getStationTotalSteps",
+  "escapeHtml"
+], ["closeModal"]);
 const { isValidDateObj } = TzDate;
-const resolveHijriDate = (...args) => coreHooks.resolveHijriDate(...args);
-const getItemProgress = (...args) => coreHooks.getItemProgress(...args);
-const toggleItemCompleteAll = (...args) => coreHooks.toggleItemCompleteAll(...args);
-const buildAccessibleButtonLabel = (...args) => coreHooks.buildAccessibleButtonLabel(...args);
-const getIslamicDayKey = (...args) => coreHooks.getIslamicDayKey(...args);
-const getTodayWorshipDhikrStats = (...args) => coreHooks.getTodayWorshipDhikrStats(...args);
-const getWorshipDayObligatoryCount = (...args) => coreHooks.getWorshipDayObligatoryCount(...args);
 const isObligatoryFastingDayKey = (...args) => Boolean(coreHooks.isObligatoryFastingDayKey?.(...args));
 const getWorshipDayFastingStatus = (...args) => (
   typeof coreHooks.getWorshipDayFastingStatus === "function" ? coreHooks.getWorshipDayFastingStatus(...args) : ""
@@ -83,7 +119,6 @@ const setWorshipDayFastingStatus = (...args) => (
 );
 const isWorshipDayExcused = (...args) => Boolean(coreHooks.isWorshipDayExcused?.(...args));
 const setExcusedPauseActive = (...args) => Boolean(coreHooks.setExcusedPauseActive?.(...args));
-const computeWorshipStreaks = (...args) => coreHooks.computeWorshipStreaks(...args);
 const getWorshipHistoryStreakRevision = () => (
   typeof coreHooks.getWorshipHistoryStreakRevision === "function"
     ? coreHooks.getWorshipHistoryStreakRevision()
@@ -137,11 +172,6 @@ function computeWorshipStreaksMemoized(history = state.worshipHistory, now) {
   return computed;
 }
 const getActiveTimeZone = () => (typeof coreHooks.getActiveTimeZone === "function" ? coreHooks.getActiveTimeZone() : "");
-const fmtTime = (...args) => coreHooks.fmtTime(...args);
-const buildWorshipStations = (...args) => coreHooks.buildWorshipStations(...args);
-const getStationTotalSteps = (...args) => coreHooks.getStationTotalSteps(...args);
-const escapeHtml = (...args) => coreHooks.escapeHtml(...args);
-const closeModal = (...args) => coreHooks.closeModal?.(...args);
 
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#trackerQadaCard) */
 const QADA_CATEGORIES = Object.freeze([
@@ -727,32 +757,6 @@ function canReuseTrackerHistoryGrid(grid, dateCtx, days) {
     grid.dataset.renderedTodayKey === (dateCtx.todayKey || "") &&
     grid.dataset.renderedDays === String(days)
   );
-}
-
-function setTextIfChanged(node, text) {
-  if (node && node.textContent !== text) node.textContent = text;
-}
-
-function setHiddenIfChanged(node, hidden) {
-  const next = Boolean(hidden);
-  if (node && node.hidden !== next) node.hidden = next;
-}
-
-function toggleClassIfChanged(node, cls, force) {
-  const next = Boolean(force);
-  if (node && node.classList && node.classList.contains(cls) !== next) {
-    node.classList.toggle(cls, next);
-  }
-}
-
-function setAttrIfChanged(node, name, value) {
-  if (!node) return;
-  if (value === null || value === undefined) {
-    if (node.getAttribute(name) !== null) node.removeAttribute(name);
-    return;
-  }
-  const str = String(value);
-  if (node.getAttribute(name) !== str) node.setAttribute(name, str);
 }
 
 function syncTrackerExcusedStateUI(card, dayExcused) {
@@ -1926,12 +1930,7 @@ function formatQadaCategoryMeta(base, prog) {
 }
 
 function showQadaBoxError(boxSel, msg) {
-  const errBox = $(boxSel);
-  if (errBox) {
-    errBox.textContent = msg;
-    errBox.hidden = false;
-  }
-  announceStatus(msg);
+  setFieldError(null, $(boxSel), msg, { announce: true });
 }
 
 function setQadaProgressFill(fill, pct) {

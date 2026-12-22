@@ -1179,6 +1179,33 @@ function validateEsmGraph(jsFiles, { isMinified }) {
         if (!assignedCoreHooks.has(propTok.value)) {
           errors.push(`${relPath}:${propTok.line} reads unassigned key "${propTok.value}" on coreHooks`);
         }
+        continue;
+      }
+
+      // 7c. bindHooks([...required], [...optional]) static hook name validation
+      if (
+        tokens[i].type === "ident" &&
+        tokens[i].value === "bindHooks" &&
+        !(tokens[i - 1]?.type === "ident" && tokens[i - 1].value === "function") &&
+        !(tokens[i - 1]?.type === "punct" && (tokens[i - 1].value === "." || tokens[i - 1].value === "?.")) &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "("
+      ) {
+        let depth = 0;
+        for (let j = i + 1; j < tokens.length; j++) {
+          const tok = tokens[j];
+          if (tok.type === "punct" && tok.value === "(") {
+            depth++;
+          } else if (tok.type === "punct" && tok.value === ")") {
+            depth--;
+            if (depth === 0) break;
+          } else if (depth === 1 && tok.type === "string") {
+            totalCheckedCoreHookReads++;
+            if (!assignedCoreHooks.has(tok.value)) {
+              errors.push(`${relPath}:${tok.line} binds unassigned key "${tok.value}" via bindHooks`);
+            }
+          }
+        }
       }
     }
   }

@@ -1,6 +1,16 @@
 // Shared state, constants, core DOM/a11y helpers, and hook registries (leaf ES module).
 export const coreHooks = Object.create(null);
 export const lazyHooks = Object.create(null);
+function bindHooks(required = [], optional = []) {
+  const out = Object.create(null);
+  for (const name of required) {
+    out[name] = (...args) => coreHooks[name](...args);
+  }
+  for (const name of optional) {
+    out[name] = (...args) => coreHooks[name]?.(...args);
+  }
+  return out;
+}
 export const sharedRefs = {
   activeCalcHubGuard: null,
   modalRequestToken: 0,
@@ -1239,9 +1249,38 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=24";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=25";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
+function setTextIfChanged(node, text) {
+  if (!node) return;
+  const next = String(text ?? "");
+  const first = node.firstChild;
+  if (first && first.nodeType === 3 && !first.nextSibling) {
+    if (first.nodeValue !== next) first.nodeValue = next;
+    return;
+  }
+  if (node.textContent !== next) node.textContent = next;
+}
+function setHiddenIfChanged(node, hidden) {
+  if (!node) return;
+  const next = Boolean(hidden);
+  if (node.hidden !== next) node.hidden = next;
+}
+function toggleClassIfChanged(node, cls, force) {
+  if (!node || !node.classList) return;
+  const next = Boolean(force);
+  if (node.classList.contains(cls) !== next) node.classList.toggle(cls, next);
+}
+function setAttrIfChanged(node, name, value) {
+  if (!node) return;
+  if (value === null || value === undefined) {
+    if (node.getAttribute(name) !== null) node.removeAttribute(name);
+    return;
+  }
+  const str = String(value);
+  if (node.getAttribute(name) !== str) node.setAttribute(name, str);
+}
 const _EL_DIRECT_PROPS = new Set(["id", "type", "name", "value", "placeholder", "title", "tabIndex", "htmlFor", "min", "max", "step", "maxLength", "rows", "cols"]);
 function _collectElChildren(items, out) {
   for (let i = 0; i < items.length; i++) {
@@ -1984,6 +2023,11 @@ export {
   $,
   $$,
   el,
+  bindHooks,
+  setTextIfChanged,
+  setHiddenIfChanged,
+  toggleClassIfChanged,
+  setAttrIfChanged,
   ic,
   setSvgIcon,
   announceStatus,
