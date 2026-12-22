@@ -1596,6 +1596,88 @@ function normAr(s) {
   return out;
 }
 
+const itemNormFieldCache = new WeakMap();
+
+function getOrComputeItemNormField(it, cacheProp, rawProp) {
+  if (!it || typeof it !== "object") return "";
+  const raw = it[rawProp];
+  if (raw == null || raw === "") return "";
+  let entry = itemNormFieldCache.get(it);
+  if (!entry) {
+    entry = Object.create(null);
+    itemNormFieldCache.set(it, entry);
+  }
+  const cached = entry[cacheProp];
+  if (cached && cached.raw === raw) return cached.norm;
+  const norm = normAr(raw);
+  entry[cacheProp] = { raw, norm };
+  return norm;
+}
+
+const FIRST_INTERACT_EVENTS = ["pointerdown", "keydown", "click"];
+const interactedDocuments = new WeakSet();
+
+function hasUserActivated() {
+  if (typeof document !== "undefined" && document !== null && interactedDocuments.has(document)) {
+    return true;
+  }
+  try {
+    return Boolean(
+      typeof navigator !== "undefined" &&
+      navigator &&
+      navigator.userActivation &&
+      navigator.userActivation.hasBeenActive
+    );
+  } catch {
+    return false;
+  }
+}
+
+function onFirstUserInteraction(callback, options = {}) {
+  if (typeof callback !== "function") return () => {};
+  if (typeof document === "undefined" || typeof document.addEventListener !== "function") {
+    return () => {};
+  }
+  const doc = document;
+  const includeVisibilityHidden = Boolean(options && options.includeVisibilityHidden);
+  let fired = false;
+
+  const cleanup = () => {
+    for (let i = 0; i < FIRST_INTERACT_EVENTS.length; i++) {
+      try { doc.removeEventListener(FIRST_INTERACT_EVENTS[i], onInteract, true); } catch {}
+    }
+    if (includeVisibilityHidden) {
+      try { doc.removeEventListener("visibilitychange", onVisChange, true); } catch {}
+    }
+  };
+
+  const trigger = ev => {
+    if (fired) return;
+    fired = true;
+    cleanup();
+    callback(ev);
+  };
+
+  const onInteract = ev => {
+    try { interactedDocuments.add(doc); } catch {}
+    trigger(ev);
+  };
+
+  const onVisChange = ev => {
+    if (doc.visibilityState === "hidden") {
+      trigger(ev);
+    }
+  };
+
+  for (let i = 0; i < FIRST_INTERACT_EVENTS.length; i++) {
+    try { doc.addEventListener(FIRST_INTERACT_EVENTS[i], onInteract, { capture: true, passive: true, once: true }); } catch {}
+  }
+  if (includeVisibilityHidden) {
+    try { doc.addEventListener("visibilitychange", onVisChange, { capture: true, passive: true }); } catch {}
+  }
+  return cleanup;
+}
+
 function normalizeUiDigits(text) {
   if (text == null) return "";
   return String(text).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => {
@@ -1879,6 +1961,9 @@ export {
   formatArCount,
   stripArabicTashkeel,
   normAr,
+  getOrComputeItemNormField,
+  hasUserActivated,
+  onFirstUserInteraction,
   normalizeUiDigits,
   isolateLtr,
   copyTextFallback,

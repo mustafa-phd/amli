@@ -1,5 +1,5 @@
 // Route-scoped ES module: Arabic search normalization, item classification, field indexing & token matching.
-import { coreHooks, CANONICAL_SHELF_ORDER, normAr } from "./state.js";
+import { coreHooks, CANONICAL_SHELF_ORDER, normAr, getOrComputeItemNormField } from "./state.js";
 
 const CANONICAL_SHELF_SET = new Set(CANONICAL_SHELF_ORDER);
 const HAWAIJ_MAINS = new Set([
@@ -160,8 +160,12 @@ function computeItemSearchFields(it) {
   if (entry && typeof entry._sGlobal === "string" && typeof entry._sTitle === "string") {
     return entry;
   }
-  const normTitle = entry && typeof entry._normTitle === "string" ? entry._normTitle : normAr(it.title);
-  const normMain = entry && typeof entry._normMain === "string" ? entry._normMain : normAr(it.main);
+  const normTitle = entry && typeof entry._normTitle === "string"
+    ? entry._normTitle
+    : getOrComputeItemNormField(it, "_normTitle", "title");
+  const normMain = entry && typeof entry._normMain === "string"
+    ? entry._normMain
+    : getOrComputeItemNormField(it, "_normMain", "main");
 
   const sTitle = finalizeArSearch(normTitle);
   const sAbout = it.about ? normArSearch(it.about) : "";
@@ -200,8 +204,8 @@ function precomputeNormFields(items) {
       entry = {};
       itemSearchFieldsCache.set(it, entry);
     }
-    if (typeof entry._normTitle !== "string") entry._normTitle = normAr(it.title);
-    if (typeof entry._normMain !== "string") entry._normMain = normAr(it.main);
+    if (typeof entry._normTitle !== "string") entry._normTitle = getOrComputeItemNormField(it, "_normTitle", "title");
+    if (typeof entry._normMain !== "string") entry._normMain = getOrComputeItemNormField(it, "_normMain", "main");
   }
 }
 

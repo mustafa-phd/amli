@@ -683,8 +683,7 @@ function classifyWorshipItem(it) {
   }
 
   const titleNorm = getItemNormField(it, "_normTitle", "title");
-  const mainNorm = getItemNormField(it, "_normMain", "main");
-  const typeNorm = normArSafe(it && it.type);
+  const typeNorm = getItemNormField(it, "_normType", "type");
   const isTalisman = typeNorm === "احراز وعوذات";
   const isAntiSihr =
     titleNorm.includes("بطلان السحر") ||
@@ -718,7 +717,9 @@ function classifyWorshipItem(it) {
       ? explicitAnchor
       : ewAnchor;
     // Evaluate structured schedule metadata before Arabic title/chapter regex rules
-    const anchor = structuredAnchor || matchWorshipSlot(titleNorm, allowSahar) || matchWorshipSlot(mainNorm, allowSahar);
+    const anchor = structuredAnchor
+      || matchWorshipSlot(titleNorm, allowSahar)
+      || matchWorshipSlot(getItemNormField(it, "_normMain", "main"), allowSahar);
     if (!anchor) {
       result = {
         mode: "anytime",
@@ -1161,6 +1162,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     }
 
     const fallbackDaily = [];
+    const islamicDayName = normArSafe(DOW_NAMES[islamicDow]);
     for (let i = 0; i < state.data.length; i++) {
       const it = state.data[i];
       if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) continue;
@@ -1189,7 +1191,6 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
         const titleNorm = getItemNormField(it, "_normTitle", "title");
         const mainNorm = getItemNormField(it, "_normMain", "main");
         const titleMainNorm = `${titleNorm} ${mainNorm}`;
-        const islamicDayName = normArSafe(DOW_NAMES[islamicDow]);
         const isEveOnlyTitle = titleMainNorm.includes(`ليله ${islamicDayName}`) && !titleMainNorm.includes(`يوم ${islamicDayName}`);
         if (isNocturnal) {
           if (titleMainNorm.includes("ليله") && titleMainNorm.includes(islamicDayName)) {
