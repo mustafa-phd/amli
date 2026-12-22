@@ -1149,7 +1149,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         ${ic("auto_awesome", "s20")}
         <span class="anytime-shelf-text">
           <div class="anytime-shelf-title">أعمال ومناسبات اليوم</div>
-          <div class="anytime-shelf-sub">أعمال يومية وأسبوعية وشهرية وسنوية بدون وقت محدد</div>
+          <div class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</div>
         </span>
       </span>
       <span class="anytime-shelf-right">
@@ -1257,7 +1257,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         const deed = visibleDeeds[i];
         const secKey = typeof WorshipSchedule.getDailyUntimedSection === "function"
           ? WorshipSchedule.getDailyUntimedSection(deed)
-          : "daily_general";
+          : "today";
         if (!bucketed.has(secKey)) bucketed.set(secKey, []);
         bucketed.get(secKey).push(deed);
       }
@@ -1298,9 +1298,9 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
           const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
           const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
           const titleStr = deed.name || "";
-          const pillStr = secDef.key === "annual"
-            ? "سنوي"
-            : (secDef.key === "monthly" ? "شهري" : (secDef.key === "weekday" ? "أسبوعي" : "يومي"));
+          const pillStr = deed.isOccasion
+            ? "مناسبة اليوم"
+            : (deed.isMonthly ? "شهري" : (deed.isWeekly ? "أسبوعي" : "يومي"));
           const kindStr = deed.kind || "";
           let btn = dId ? existingBtns.get(dId) : null;
           if (btn && btn._refs) {
@@ -1704,7 +1704,7 @@ function renderWorshipSections(now, stations) {
     reconcileChildOrder(grid, desiredGridChildren);
   }
 
-  // Dedicated educational prostration cards (removed from prayer drawers, 2 regular cards side-by-side linking to aml.html)
+  // Dedicated educational prostration cards (removed from prayer drawers, full-width cards linking to aml.html)
   if (EDUCATIONAL_PROSTRATION_CARDS.length > 0) {
     let eduHead = existingHeads.get("educational");
     if (!eduHead) {

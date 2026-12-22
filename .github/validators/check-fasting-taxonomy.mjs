@@ -404,10 +404,21 @@ export async function validateFastingTaxonomy(datasets) {
       );
       assert(!filteredOrd.coreStations.some(s => s.id === "sahar"), "Non-Ramadan ordinary day must hide empty sahar station");
       assert(!filteredOrd.coreStations.some(s => s.id === "morning_deeds"), "Ordinary day must hide empty morning_deeds container");
-      assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "annual" && s.label === "أعمال اليوم السنوية"), "DAILY_UNTIMED_SECTIONS must include أعمال اليوم السنوية");
-      assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "monthly" && s.label === "أعمال اليوم الشهرية"), "DAILY_UNTIMED_SECTIONS must include أعمال اليوم الشهرية");
-      assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "weekday" && s.label === "أعمال اليوم الأسبوعية"), "DAILY_UNTIMED_SECTIONS must include أعمال اليوم الأسبوعية");
+      assert(
+        WorshipSchedule.DAILY_UNTIMED_SECTIONS.length === 3 &&
+        WorshipSchedule.DAILY_UNTIMED_SECTIONS[0]?.key === "today" &&
+        WorshipSchedule.DAILY_UNTIMED_SECTIONS[0]?.label === "اليوم",
+        "DAILY_UNTIMED_SECTIONS must merge daily/weekly/monthly/annual into a single 'اليوم' section"
+      );
+      assert(
+        !WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => ["annual", "monthly", "weekday", "daily_general", "occasions"].includes(s.key)),
+        "DAILY_UNTIMED_SECTIONS must not include separate annual/monthly/weekly/daily_general/occasions subsections"
+      );
+      assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "purpose_specific" && s.label === "أدعية لحاجات وأغراض محددة"), "DAILY_UNTIMED_SECTIONS must include أدعية لحاجات وأغراض محددة");
       assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "bedtime" && s.label === "قبل النوم"), "DAILY_UNTIMED_SECTIONS must include قبل النوم");
+      assert(WorshipSchedule.getDailyUntimedSection({ id: "occ-1", isOccasion: true, name: "عمل مناسبة" }) === "today", "Occasion untimed deed must categorize under today section");
+      assert(WorshipSchedule.getDailyUntimedSection({ id: "wk-1", isWeekly: true, name: "عمل أسبوعي" }) === "today", "Weekly untimed deed must categorize under today section");
+      assert(WorshipSchedule.getDailyUntimedSection({ id: "mo-1", isMonthly: true, name: "عمل شهري" }) === "today", "Monthly untimed deed must categorize under today section");
       assert(WorshipSchedule.getDailyUntimedSection(byDeed.get(558)) === "bedtime", "Bedtime deed 558 must categorize under bedtime section");
       assert(WorshipSchedule.getDailyUntimedSection(byDeed.get(542)) === "purpose_specific", "Purpose-specific deed 542 must categorize under purpose_specific section");
       assert(byDeed.get(446)?.parentStationId === "nafila_fajr", `Deed 446 (نافلة صلاة الصبح) must attach to nafila_fajr (got ${JSON.stringify(byDeed.get(446)?.parentStationId)})`);
