@@ -681,6 +681,10 @@ function presentGpsUnavailableError(gpsErrorMsg, { denied, fromDialog, manual, t
   }
 }
 
+function hasCityCatalogLoaded() {
+  return (Array.isArray(state.cities) && state.cities.length > 0) || getLoadedOfflineFallbackCities().length > 0;
+}
+
 function announceCurrentLocationUpdated() {
   const msg = `تم تحديث الموقع إلى ${getLocationPillText(state.location)}`;
   toast(msg);
@@ -711,42 +715,53 @@ function requestGPS(manual = false, options = {}) {
       handleGpsUnavailableWithIpFallback(manual, fromDialog, options, msg);
       return;
     }
-    const fallbackLabel = formatCoordFallbackLabel(lat, lng);
-    const resolvedTz = resolveTimezoneForCoords(lat, lng, "");
-    state.gpsLoading = false;
-    applyLocationUpdate(
-      { lat, lng, cityAr: fallbackLabel, countryAr: "", tz: resolvedTz, source: "gps" },
-      { announce: false }
-    );
-    if (fromDialog && isLocationDialogOpen()) {
-      closeModal();
-    }
-    if (state.onlineGeocodingEnabled === false) {
-      if (manual || fromDialog) announceCurrentLocationUpdated();
+    const finishGpsFix = () => {
+      const fallbackLabel = formatCoordFallbackLabel(lat, lng);
+      const resolvedTz = resolveTimezoneForCoords(lat, lng, "");
+      state.gpsLoading = false;
+      applyLocationUpdate(
+        { lat, lng, cityAr: fallbackLabel, countryAr: "", tz: resolvedTz, source: "gps" },
+        { announce: false }
+      );
+      if (fromDialog && isLocationDialogOpen()) {
+        closeModal();
+      }
+      if (state.onlineGeocodingEnabled === false) {
+        if (manual || fromDialog) announceCurrentLocationUpdated();
+        return;
+      }
+      reverseGeocodeNominatim(lat, lng).then(async reversed => {
+        const isSameGps = () =>
+          state.location.source === "gps" &&
+          state.location.lat === lat &&
+          state.location.lng === lng;
+        if (isSameGps() && reversed && reversed.cityAr) {
+          if (!hasCityCatalogLoaded()) {
+            await loadOfflineFallbackCities();
+            if (!isSameGps()) return;
+          }
+          const prevTz = state.location.tz || "";
+          state.location.cityAr = reversed.cityAr;
+          state.location.countryAr = reversed.countryAr || "";
+          state.location.tz = resolveTimezoneForCoords(lat, lng, state.location.countryAr);
+          persistLocation(state.location);
+          syncLocationUI();
+          if (state.location.tz !== prevTz) {
+            coreHooks.syncLocationTimezoneEffects();
+          }
+        }
+        if (manual || fromDialog) announceCurrentLocationUpdated();
+      });
+    };
+    if (hasCityCatalogLoaded()) {
+      finishGpsFix();
       return;
     }
-    reverseGeocodeNominatim(lat, lng).then(async reversed => {
-      const isSameGps = () =>
-        state.location.source === "gps" &&
-        state.location.lat === lat &&
-        state.location.lng === lng;
-      if (isSameGps() && reversed && reversed.cityAr) {
-        if ((!Array.isArray(state.cities) || !state.cities.length) && !getLoadedOfflineFallbackCities().length) {
-          await loadOfflineFallbackCities();
-          if (!isSameGps()) return;
-        }
-        const prevTz = state.location.tz || "";
-        state.location.cityAr = reversed.cityAr;
-        state.location.countryAr = reversed.countryAr || "";
-        state.location.tz = resolveTimezoneForCoords(lat, lng, state.location.countryAr);
-        persistLocation(state.location);
-        syncLocationUI();
-        if (state.location.tz !== prevTz) {
-          coreHooks.syncLocationTimezoneEffects();
-        }
-      }
-      if (manual || fromDialog) announceCurrentLocationUpdated();
-    });
+    loadOfflineFallbackCities()
+      .catch(() => [])
+      .then(() => {
+        finishGpsFix();
+      });
   }, err => {
     const denied = Boolean(err && err.code === 1);
     const msg = denied
@@ -1198,6 +1213,7 @@ function openLocationModal(triggerEl, options = {}) {
   const clearBtn = $("#locSearchClear");
   const gpsBtn = $("#locGpsBtn");
   const manualForm = $("#locManualForm");
+  const manualSaveBtn = $("#locManualSaveBtn");
   const latInput = $("#locLatInput");
   const lngInput = $("#locLngInput");
   const labelInput = $("#locLabelInput");
@@ -1243,8 +1259,10 @@ function openLocationModal(triggerEl, options = {}) {
   }
 
   if (manualForm) {
-    manualForm.onsubmit = e => {
+    let manualSubmitting = false;
+    manualForm.onsubmit = async e => {
       e.preventDefault();
+      if (manualSubmitting) return;
       clearManualInvalid();
       const check = validateManualCoords(latInput ? latInput.value : "", lngInput ? lngInput.value : "");
       if (!check.ok) {
@@ -1253,23 +1271,49 @@ function openLocationModal(triggerEl, options = {}) {
         return;
       }
       const customLabel = labelInput ? labelInput.value.trim() : "";
-      let cityAr = customLabel;
-      let countryAr = "";
-      if (!cityAr) {
-        const nearest = state.cities.length ? findNearestCity(check.lat, check.lng, state.cities) : null;
-        if (nearest && nearest.city && nearest.distanceKm <= 50) {
-          cityAr = nearest.city.cityAr;
-          countryAr = nearest.city.countryAr || "";
-        } else {
-          cityAr = "موقع مخصص";
+      const commitManualCoords = (loadedFallback = null) => {
+        const catalog = Array.isArray(state.cities) && state.cities.length
+          ? state.cities
+          : (Array.isArray(loadedFallback) && loadedFallback.length ? loadedFallback : getLoadedOfflineFallbackCities());
+        let cityAr = customLabel;
+        let countryAr = "";
+        if (!cityAr) {
+          const nearest = catalog.length ? findNearestCity(check.lat, check.lng, catalog) : null;
+          if (nearest && nearest.city && nearest.distanceKm <= 50) {
+            cityAr = nearest.city.cityAr;
+            countryAr = nearest.city.countryAr || "";
+          } else {
+            cityAr = "موقع مخصص";
+          }
+        }
+        const tz = resolveTimezoneForCoords(check.lat, check.lng, countryAr, catalog);
+        applyLocationUpdate(
+          { lat: check.lat, lng: check.lng, cityAr, countryAr, tz, source: "manual" },
+          { announce: true }
+        );
+        if (isLocationDialogOpen()) {
+          closeModal();
+        }
+      };
+      if (hasCityCatalogLoaded()) {
+        commitManualCoords();
+        return;
+      }
+      manualSubmitting = true;
+      if (manualSaveBtn) {
+        manualSaveBtn.disabled = true;
+        manualSaveBtn.setAttribute("aria-busy", "true");
+      }
+      try {
+        const fallbackCities = await loadOfflineFallbackCities();
+        commitManualCoords(fallbackCities);
+      } finally {
+        manualSubmitting = false;
+        if (manualSaveBtn) {
+          manualSaveBtn.disabled = false;
+          manualSaveBtn.removeAttribute("aria-busy");
         }
       }
-      const tz = resolveTimezoneForCoords(check.lat, check.lng, countryAr);
-      applyLocationUpdate(
-        { lat: check.lat, lng: check.lng, cityAr, countryAr, tz, source: "manual" },
-        { announce: true }
-      );
-      closeModal();
     };
   }
 

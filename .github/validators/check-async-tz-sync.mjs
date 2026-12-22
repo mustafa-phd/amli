@@ -5,7 +5,12 @@
  * 3. Unchanged-timezone GPS Nominatim update is a no-op for timezone sync effects.
  * 4. migrateLegacyLocationIfNeeded on non-times pages runs full syncLocationTimezoneEffects when tz changes.
  * 5. migrateLegacyLocationIfNeeded is a no-op for timezone sync effects when tz is unchanged.
+ * 6. Subpage bootPage default IP geolocation and post-Maghrib rollover / Fajr timer arming.
+ * 7. Cold-boot browser fallback catalog loading for requestGPS and manualForm.onsubmit.
  */
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { fileURLToPath } from "node:url";
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -17,12 +22,308 @@ import { findNearestCity } from "../../assets/js/location-ip.js";
 import { renderTrackerChecklist } from "../../assets/js/tracker-tasbih.js";
 import { getSunsetBoundaries } from "../../assets/js/sunset-boundary.js";
 
+const execFileAsync = promisify(execFile);
+const REPO_ROOT = fileURLToPath(new URL("../../", import.meta.url));
+
 function flushMicrotasks(turns = 8) {
   let p = Promise.resolve();
   for (let i = 0; i < turns; i++) {
     p = p.then(() => {});
   }
   return p;
+}
+
+const COLD_BOOT_HARNESS = `
+import { readFileSync } from "node:fs";
+
+const scenario = process.argv[1];
+const fallbackCitiesFixture = JSON.parse(readFileSync("./data/offline_fallback_cities.json", "utf8"));
+
+// Simulate browser cold boot: clear process.versions before importing location-ip.js
+Object.defineProperty(process, "versions", { value: {}, configurable: true });
+
+const { createMockStorage } = await import("./.github/validators/lib/mock-storage.mjs");
+const { createMockDocument } = await import("./.github/validators/lib/mock-dom.mjs");
+const { state, coreHooks, LOCATION_STORAGE_KEY } = await import("./assets/js/state.js");
+await import("./assets/js/core-app.js");
+const { getLoadedOfflineFallbackCities } = await import("./assets/js/location-ip.js");
+const { requestGPS, openLocationModal } = await import("./assets/js/location-hub.js");
+
+function fail(msg) {
+  console.error(msg);
+  process.exit(1);
+}
+
+function check(cond, msg) {
+  if (!cond) fail(msg);
+}
+
+function flush(turns = 12) {
+  let p = Promise.resolve();
+  for (let i = 0; i < turns; i++) p = p.then(() => {});
+  return p;
+}
+
+function setGlobal(key, value) {
+  Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+}
+
+check(
+  getLoadedOfflineFallbackCities().length === 0,
+  "Cold boot precondition failed: getLoadedOfflineFallbackCities() must start empty"
+);
+
+const ls = createMockStorage();
+setGlobal("localStorage", ls);
+setGlobal("setTimeout", (fn, delay) => {
+  if (delay <= 1500 && typeof fn === "function") Promise.resolve().then(fn);
+  return 1;
+});
+setGlobal("clearTimeout", () => {});
+setGlobal("requestAnimationFrame", cb => { Promise.resolve().then(() => cb(0)); return 1; });
+setGlobal("cancelAnimationFrame", () => {});
+
+state.cities = [];
+state.citiesLoaded = false;
+state.citiesPromise = null;
+state.gpsLoading = false;
+state.location = { lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" };
+state.coords = null;
+
+coreHooks.syncLocationUI = () => {};
+coreHooks.renderWorshipTimes = () => {};
+coreHooks.triggerBackgroundAlertSync = () => {};
+coreHooks.toast = () => {};
+
+if (scenario === "gps-offline-geocoding-disabled") {
+  const { doc } = createMockDocument({ page: "settings", elements: [] });
+  setGlobal("document", doc);
+  state.onlineGeocodingEnabled = false;
+
+  let fallbackFetches = 0;
+  let resolveFallback;
+  const fallbackPromise = new Promise(resolve => { resolveFallback = resolve; });
+
+  setGlobal("navigator", {
+    onLine: true,
+    geolocation: {
+      getCurrentPosition(success) {
+        success({ coords: { latitude: 35.6892, longitude: 51.3890 } });
+      }
+    }
+  });
+  setGlobal("fetch", async url => {
+    if (String(url).includes("offline_fallback_cities.json")) {
+      fallbackFetches += 1;
+      return fallbackPromise;
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  });
+
+  requestGPS(true, { fromDialog: false });
+  await flush(4);
+  check(fallbackFetches === 1, "gps-offline-geocoding-disabled: expected 1 fallback cities fetch, got " + fallbackFetches);
+  check(state.gpsLoading === true, "gps-offline-geocoding-disabled: state.gpsLoading must remain true while awaiting fallback cities");
+
+  resolveFallback({ ok: true, json: async () => fallbackCitiesFixture });
+  await flush(12);
+
+  check(state.gpsLoading === false, "gps-offline-geocoding-disabled: state.gpsLoading must reset to false after fallback cities resolve");
+  check(state.location.tz === "Asia/Tehran", "gps-offline-geocoding-disabled: expected Asia/Tehran, got " + state.location.tz);
+  check(state.location.source === "gps", "gps-offline-geocoding-disabled: expected source=gps, got " + state.location.source);
+  const persisted = JSON.parse(ls.getItem(LOCATION_STORAGE_KEY) || "null");
+  check(persisted && persisted.tz === "Asia/Tehran", "gps-offline-geocoding-disabled: expected persisted Asia/Tehran");
+} else if (scenario === "gps-nominatim-fails") {
+  const { doc } = createMockDocument({ page: "settings", elements: [] });
+  setGlobal("document", doc);
+  state.onlineGeocodingEnabled = true;
+
+  let fallbackFetches = 0;
+  let nominatimFetches = 0;
+
+  setGlobal("navigator", {
+    onLine: true,
+    geolocation: {
+      getCurrentPosition(success) {
+        success({ coords: { latitude: 48.8566, longitude: 2.3522 } });
+      }
+    }
+  });
+  setGlobal("fetch", async url => {
+    const u = String(url);
+    if (u.includes("offline_fallback_cities.json")) {
+      fallbackFetches += 1;
+      return { ok: true, json: async () => fallbackCitiesFixture };
+    }
+    if (u.includes("nominatim")) {
+      nominatimFetches += 1;
+      throw new Error("Nominatim network failure");
+    }
+    return { ok: false, status: 404, json: async () => ({}) };
+  });
+
+  requestGPS(true, { fromDialog: false });
+  await flush(16);
+
+  check(fallbackFetches === 1, "gps-nominatim-fails: expected 1 fallback cities fetch, got " + fallbackFetches);
+  check(nominatimFetches >= 1, "gps-nominatim-fails: expected Nominatim attempt, got " + nominatimFetches);
+  check(state.gpsLoading === false, "gps-nominatim-fails: state.gpsLoading must reset to false");
+  check(state.location.tz === "Europe/Paris", "gps-nominatim-fails: expected Europe/Paris, got " + state.location.tz);
+  check(state.location.source === "gps", "gps-nominatim-fails: expected source=gps");
+} else if (scenario === "manual-form-submit" || scenario === "manual-form-closed-mid-fetch") {
+  const { doc } = createMockDocument({
+    page: "settings",
+    elements: [
+      "dlgTitle",
+      "dlgBody",
+      "locCurrentCity",
+      "locCurrentBadge",
+      "locCurrentCoords",
+      "locSearchInput",
+      "locSearchClear",
+      "locGpsBtn",
+      "locGpsLabel",
+      "locGpsError",
+      "locIpStatus",
+      "locOfflineNotice",
+      "locOfflineNoticeText",
+      "locSearchResultsSection",
+      "locSearchResultsLabel",
+      "locRemoteLoading",
+      "locCityStatus",
+      "locCityList",
+      "locRemoteList",
+      "locManualDetails",
+      "locManualForm",
+      "locLatInput",
+      "locLngInput",
+      "locLabelInput",
+      "locManualError",
+      "locManualSaveBtn"
+    ],
+    dynamicContainers: ["dlgBody"]
+  });
+  setGlobal("document", doc);
+  setGlobal("navigator", { onLine: true });
+
+  let closeModalCalls = 0;
+  let persistCalls = 0;
+  const origPersist = coreHooks.persistLocation;
+  coreHooks.persistLocation = (...args) => {
+    persistCalls += 1;
+    return origPersist(...args);
+  };
+  coreHooks.resetSharedModalState = key => {
+    state.locationDialogOpen = key === "locationDialogOpen";
+  };
+  coreHooks.showModal = () => {};
+  coreHooks.closeModal = () => {
+    closeModalCalls += 1;
+    state.locationDialogOpen = false;
+  };
+
+  let fallbackFetches = 0;
+  let resolveFallback;
+  const fallbackPromise = new Promise(resolve => { resolveFallback = resolve; });
+
+  setGlobal("fetch", async url => {
+    const u = String(url);
+    if (u.includes("offline_fallback_cities.json")) {
+      fallbackFetches += 1;
+      return fallbackPromise;
+    }
+    // Keep cities.json unavailable so state.cities stays empty on cold boot
+    return { ok: false, status: 503, json: async () => ([]) };
+  });
+
+  openLocationModal(null);
+  const manualForm = doc.querySelector("#locManualForm");
+  const manualSaveBtn = doc.querySelector("#locManualSaveBtn");
+  const latInput = doc.querySelector("#locLatInput");
+  const lngInput = doc.querySelector("#locLngInput");
+  const labelInput = doc.querySelector("#locLabelInput");
+  check(Boolean(manualForm && manualSaveBtn && latInput && lngInput && labelInput), scenario + ": manual form elements missing");
+
+  const isClosedMidFetch = scenario === "manual-form-closed-mid-fetch";
+  latInput.value = isClosedMidFetch ? "40.7128" : "19.0760";
+  lngInput.value = isClosedMidFetch ? "-74.0060" : "72.8777";
+  labelInput.value = "";
+
+  const firstSubmit = manualForm.onsubmit({ preventDefault() {} });
+  check(manualSaveBtn.disabled === true, scenario + ": #locManualSaveBtn must be disabled while awaiting fallback cities");
+  check(manualSaveBtn.getAttribute("aria-busy") === "true", scenario + ": #locManualSaveBtn must set aria-busy=true while awaiting");
+
+  // Duplicate submit while in flight must be ignored
+  const duplicateSubmit = manualForm.onsubmit({ preventDefault() {} });
+  if (isClosedMidFetch) {
+    state.locationDialogOpen = false;
+  }
+
+  resolveFallback({ ok: true, json: async () => fallbackCitiesFixture });
+  await Promise.all([firstSubmit, duplicateSubmit]);
+  await flush(8);
+
+  check(fallbackFetches === 1, scenario + ": expected 1 fallback cities fetch, got " + fallbackFetches);
+  check(persistCalls === 1, scenario + ": duplicate submit must be ignored (expected 1 persistLocation call, got " + persistCalls + ")");
+  check(manualSaveBtn.disabled === false, scenario + ": #locManualSaveBtn must re-enable after submit completes");
+  check(manualSaveBtn.getAttribute("aria-busy") === null, scenario + ": #locManualSaveBtn must clear aria-busy after submit completes");
+  check(state.location.source === "manual", scenario + ": expected source=manual, got " + state.location.source);
+
+  if (isClosedMidFetch) {
+    check(state.location.tz === "America/New_York", scenario + ": expected America/New_York, got " + state.location.tz);
+    check(state.location.cityAr === "نيويورك", scenario + ": expected nearest city نيويورك, got " + state.location.cityAr);
+    check(closeModalCalls === 0, scenario + ": must NOT call closeModal() when modal was closed mid-fetch (got " + closeModalCalls + ")");
+  } else {
+    check(state.location.tz === "Asia/Kolkata", scenario + ": expected Asia/Kolkata, got " + state.location.tz);
+    check(state.location.cityAr === "مومباي", scenario + ": expected nearest city مومباي, got " + state.location.cityAr);
+    check(closeModalCalls === 1, scenario + ": expected closeModal() called once when modal stayed open (got " + closeModalCalls + ")");
+  }
+} else if (scenario === "gps-offline-fallback-fails") {
+  const { doc } = createMockDocument({ page: "settings", elements: [] });
+  setGlobal("document", doc);
+  state.onlineGeocodingEnabled = false;
+
+  let fallbackFetches = 0;
+  setGlobal("navigator", {
+    onLine: false,
+    geolocation: {
+      getCurrentPosition(success) {
+        success({ coords: { latitude: 35.6892, longitude: 51.3890 } });
+      }
+    }
+  });
+  setGlobal("fetch", async url => {
+    if (String(url).includes("offline_fallback_cities.json")) {
+      fallbackFetches += 1;
+      throw new Error("Offline network failure");
+    }
+    return { ok: false, status: 503, json: async () => ({}) };
+  });
+
+  requestGPS(true, { fromDialog: false });
+  await flush(12);
+
+  check(fallbackFetches === 1, "gps-offline-fallback-fails: expected 1 fallback cities fetch, got " + fallbackFetches);
+  check(state.gpsLoading === false, "gps-offline-fallback-fails: state.gpsLoading must reset cleanly to false on offline fetch failure");
+  check(state.location.tz.startsWith("Etc/GMT"), "gps-offline-fallback-fails: expected graceful Etc/GMT fallback, got " + state.location.tz);
+  check(state.location.source === "gps", "gps-offline-fallback-fails: expected source=gps");
+} else {
+  fail("Unknown cold-boot scenario: " + scenario);
+}
+`;
+
+async function runColdBootScenario(scenario) {
+  try {
+    await execFileAsync(
+      process.execPath,
+      ["--input-type=module", "-e", COLD_BOOT_HARNESS, scenario],
+      { cwd: REPO_ROOT, timeout: 15000 }
+    );
+    return { ok: true, error: "" };
+  } catch (err) {
+    const detail = (err && (err.stderr || err.stdout || err.message)) || String(err);
+    return { ok: false, error: detail.trim() };
+  }
 }
 
 export async function validateAsyncTzSync() {
@@ -504,6 +805,21 @@ export async function validateAsyncTzSync() {
 
     assert(typeof coreHooks.syncLocationTimezoneEffects === "function", "coreHooks.syncLocationTimezoneEffects must be registered");
     assert(coreHooks.scheduleNextSunsetRollover === scheduleNextSunsetRollover, "coreHooks.scheduleNextSunsetRollover must be registered");
+
+    // 7. Browser cold-boot regression tests (empty fallback catalog on import)
+    const coldBootScenarios = [
+      "gps-offline-geocoding-disabled",
+      "gps-nominatim-fails",
+      "manual-form-submit",
+      "manual-form-closed-mid-fetch",
+      "gps-offline-fallback-fails"
+    ];
+    const coldBootResults = await Promise.all(
+      coldBootScenarios.map(async scenario => ({ scenario, ...(await runColdBootScenario(scenario)) }))
+    );
+    for (const res of coldBootResults) {
+      assert(res.ok, `Cold-boot scenario '${res.scenario}' failed: ${res.error}`);
+    }
     }
   );
 
@@ -511,7 +827,7 @@ export async function validateAsyncTzSync() {
     name: "async-tz-sync",
     ok: errors.length === 0,
     errors,
-    summary: "Shared syncLocationTimezoneEffects verified for GPS Nominatim refinement (Zabol/Dakhla/Laayoune), stillSameGps guard, non-times legacy migration, and unchanged-timezone no-ops"
+    summary: "Shared syncLocationTimezoneEffects and browser cold-boot fallback catalog loading verified for GPS (online off, Nominatim failure, offline fallback failure), manual coordinates submit, stillSameGps guard, non-times legacy migration, and unchanged-timezone no-ops"
   };
 }
 
