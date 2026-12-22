@@ -1,6 +1,20 @@
 import { createAssert, loadCoreDatasets, readJson, readText, runCli } from "./lib/load-data.mjs";
 import { CANONICAL_SHELF_ORDER } from "../../assets/js/state.js";
 import { computeItemSearchFields, getCanonicalShelf, isDiscoverableEntry, normArSearch } from "../../assets/js/search-helpers.js";
+import {
+  DEATH_TAG_SET,
+  FEVER_TAG,
+  HIJRI_MONTH_TAGS,
+  HIJRI_MONTH_TAG_TO_NUM,
+  IMAM_TAG_SET,
+  MAX_TAGS,
+  deriveImamTags,
+  extractExactHijriMonthDays,
+  extractStructuredHijriMonths,
+  isDeathTopicEntry,
+  isFeverTopicEntry,
+  isFridayEveEntry
+} from "./build-devotional-tags.mjs";
 
 const VALID_SHELVES = new Set(CANONICAL_SHELF_ORDER);
 const VALID_HOME_SECTIONS = new Set(["bedtime", "purpose_specific", "educational_prostration"]);
@@ -65,15 +79,101 @@ export function validateShelfConsistency(datasets) {
     }
     if (cat) shelfCounts.set(cat, (shelfCounts.get(cat) || 0) + 1);
 
-    // 3. Curated non-empty deduplicated Arabic tags
+    // 3. Curated non-empty deduplicated Arabic tags (max 10)
     assert(Array.isArray(it.tags) && it.tags.length > 0, `ID ${it.id}: discoverable entry must have non-empty tags array`);
     if (Array.isArray(it.tags)) {
+      assert(it.tags.length <= MAX_TAGS, `ID ${it.id}: tags length ${it.tags.length} exceeds cap ${MAX_TAGS}`);
       const seen = new Set();
       for (const tag of it.tags) {
         assert(typeof tag === "string" && tag.trim().length > 0, `ID ${it.id}: tag must be non-empty string`);
         const normTag = normArSearch(tag);
         assert(!seen.has(normTag), `ID ${it.id}: duplicate normalized tag ${JSON.stringify(tag)}`);
         seen.add(normTag);
+      }
+
+      const tagSet = new Set(it.tags);
+
+      // 3a. Hijri month parity against execution_window / calendar_rules (canonical retention + no collisions)
+      const expectedMonths = extractStructuredHijriMonths(it);
+      const expectedMonthSet = new Set(expectedMonths);
+      for (const m of expectedMonths) {
+        const expectedMonthTag = HIJRI_MONTH_TAGS[m];
+        if (expectedMonthTag) {
+          assert(
+            tagSet.has(expectedMonthTag),
+            `ID ${it.id}: missing canonical Hijri month tag ${JSON.stringify(expectedMonthTag)} for hijri_month=${m}`
+          );
+        }
+      }
+      for (const tag of it.tags) {
+        const tagMonth = HIJRI_MONTH_TAG_TO_NUM[tag];
+        if (tagMonth !== undefined) {
+          assert(
+            expectedMonthSet.has(tagMonth),
+            `ID ${it.id}: Hijri month tag collision ${JSON.stringify(tag)} not supported by execution_window/calendar_rules (${JSON.stringify(expectedMonths)})`
+          );
+        }
+      }
+
+      // 3b. Named Hijri occasion boundaries & canonical retention
+      const exactDays = extractExactHijriMonthDays(it);
+      const occasionChecks = [
+        ["عاشوراء", exactDays.has("1:10")],
+        ["الأربعين", exactDays.has("2:20")],
+        ["ليلة القدر", exactDays.has("9:19") || exactDays.has("9:21") || exactDays.has("9:23")],
+        ["عيد الفطر", exactDays.has("10:1")],
+        ["يوم عرفة", exactDays.has("12:9")],
+        ["عيد الأضحى", exactDays.has("12:10")],
+        ["عيد الغدير", exactDays.has("12:18")]
+      ];
+      for (const [occTag, expected] of occasionChecks) {
+        if (expected) {
+          assert(tagSet.has(occTag), `ID ${it.id}: missing canonical occasion tag ${JSON.stringify(occTag)}`);
+        } else {
+          assert(!tagSet.has(occTag), `ID ${it.id}: occasion tag collision ${JSON.stringify(occTag)} not supported by exact execution_window date`);
+        }
+      }
+
+      // 3c. Friday Eve timing boundary
+      const fridayEve = isFridayEveEntry(it);
+      if (fridayEve) {
+        assert(tagSet.has("ليلة الجمعة"), `ID ${it.id}: Friday-eve entry missing canonical tag "ليلة الجمعة"`);
+      } else {
+        assert(!tagSet.has("ليلة الجمعة"), `ID ${it.id}: non-Friday-eve entry must not carry tag "ليلة الجمعة"`);
+      }
+
+      // 3d. Imam attribution parity (title + about only; excludes citations/book/main & patronymic collisions)
+      const expectedImams = new Set(deriveImamTags(it));
+      for (const tag of it.tags) {
+        if (IMAM_TAG_SET.has(tag)) {
+          assert(
+            expectedImams.has(tag),
+            `ID ${it.id}: unsupported Imam tag ${JSON.stringify(tag)} (expected ${JSON.stringify([...expectedImams])})`
+          );
+        }
+      }
+      for (const imamTag of expectedImams) {
+        assert(
+          tagSet.has(imamTag),
+          `ID ${it.id}: missing canonical Imam tag ${JSON.stringify(imamTag)}`
+        );
+      }
+
+      // 3e. Sensitive topic bleed prevention (death/funeral and fever strictly scoped to category/title/about)
+      const allowDeath = isDeathTopicEntry(it);
+      for (const dTag of DEATH_TAG_SET) {
+        if (tagSet.has(dTag)) {
+          assert(
+            allowDeath,
+            `ID ${it.id}: sensitive death topic bleed ${JSON.stringify(dTag)} on non-death entry (category=${JSON.stringify(it.category)})`
+          );
+        }
+      }
+      if (tagSet.has(FEVER_TAG)) {
+        assert(
+          isFeverTopicEntry(it),
+          `ID ${it.id}: sensitive fever topic bleed ${JSON.stringify(FEVER_TAG)} on non-fever entry`
+        );
       }
     }
 
@@ -96,6 +196,32 @@ export function validateShelfConsistency(datasets) {
     assert((shelfCounts.get(shelf) || 0) > 0, `Canonical shelf ${JSON.stringify(shelf)} has 0 discoverable entries`);
   }
   assert(distinctTypes.size === 13, `Expected 13 distinct discoverable item.type values for #searchActsTotal, got ${distinctTypes.size}`);
+
+  // Explicit semantic regression guards (Safar, Imam patronymics/editors, topic bleed)
+  const fullById = new Map(discoverable.map(it => [it.id, it]));
+  for (const safarId of [197, 198, 199, 268]) {
+    const s = fullById.get(safarId);
+    assert(Boolean(s), `ID ${safarId}: expected Safar entry missing`);
+    if (s) {
+      assert(s.tags.includes("شهر صفر"), `ID ${safarId}: Safar entry must include "شهر صفر"`);
+      assert(!s.tags.includes("شهر محرم"), `ID ${safarId}: Safar entry must not include "شهر محرم"`);
+      assert(!s.tags.includes("عاشوراء"), `ID ${safarId}: Safar entry must not include "عاشوراء"`);
+    }
+  }
+  const e323 = fullById.get(323);
+  assert(Boolean(e323) && e323.tags.includes("الإمام الجواد") && !e323.tags.includes("الإمام الرضا"), "ID 323 must be tagged الإمام الجواد and not الإمام الرضا");
+  const e209 = fullById.get(209);
+  assert(Boolean(e209) && !e209.tags.includes("الإمام الجواد"), "ID 209 must not be tagged الإمام الجواد from citation editor name");
+  for (const nonAliId of [580, 589, 635]) {
+    const e = fullById.get(nonAliId);
+    assert(Boolean(e) && !e.tags.includes("أمير المؤمنين"), `ID ${nonAliId} must not be tagged أمير المؤمنين`);
+  }
+  const e369 = fullById.get(369);
+  assert(Boolean(e369) && !e369.tags.some(t => DEATH_TAG_SET.has(t)), "ID 369 (wedding night prayer) must not carry death/funeral tags");
+  for (const nonFeverId of [192, 514]) {
+    const e = fullById.get(nonFeverId);
+    assert(Boolean(e) && !e.tags.includes(FEVER_TAG), `ID ${nonFeverId} must not carry fever tag "الحمى"`);
+  }
 
   // Educational prostration entries (#436, #437) present in homeIndex with home_section
   for (const eduId of [436, 437]) {
