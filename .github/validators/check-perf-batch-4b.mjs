@@ -14,7 +14,9 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/provenance-popover.js",
   "./assets/js/imsakiyah-modal.js",
   "./assets/js/alert-sync.js",
-  "./assets/js/tasbih-modal.js"
+  "./assets/js/tasbih-modal.js",
+  "./assets/js/catalog-sync.js",
+  "./assets/js/day-rule-matcher.js"
 ]);
 
 function extractStaticImports(relFile, readCached) {

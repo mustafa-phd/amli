@@ -4,7 +4,6 @@ import AstroEngine from "./astro-engine.js";
 import { getSunsetBoundaries, invalidateSunsetBoundaryCache, pickValidSunset } from "./sunset-boundary.js";
 import PrayerTiming from "./prayer-timing.js";
 import WorshipSchedule from "./worship-schedule.js";
-import { matchOccasionsForDate } from "./day-buckets.js";
 import { coreHooks, state, isValidCoords, DOW_NAMES, ALERT_CATCHUP_MS } from "./state.js";
 import {
   getActiveTimeZone,
@@ -39,6 +38,35 @@ const EW_ANCHOR_TO_STATION_ANCHOR = Object.freeze({
 });
 
 const intOrZero = v => (Number.isInteger(v) ? v : 0);
+
+let dayRuleMatcherFn = null;
+let dayRuleMatcherPromise = null;
+
+function ensureDayRuleMatcherLoaded() {
+  if (dayRuleMatcherFn) return Promise.resolve(dayRuleMatcherFn);
+  if (dayRuleMatcherPromise) return dayRuleMatcherPromise;
+  dayRuleMatcherPromise = import("./day-rule-matcher.js")
+    .then(mod => {
+      dayRuleMatcherFn = typeof mod?.matchOccasionsForDate === "function" ? mod.matchOccasionsForDate : null;
+      if (dayRuleMatcherFn) {
+        invalidateWorshipCache();
+        coreHooks.renderWorshipTimes?.();
+      }
+      return dayRuleMatcherFn;
+    })
+    .catch(() => {
+      dayRuleMatcherPromise = null;
+      return null;
+    });
+  return dayRuleMatcherPromise;
+}
+
+if (typeof process !== "undefined" && process.versions?.node) {
+  const mod = await import("./day-rule-matcher.js").catch(() => null);
+  if (typeof mod?.matchOccasionsForDate === "function") {
+    dayRuleMatcherFn = mod.matchOccasionsForDate;
+  }
+}
 
 function isWeeklyPracticeItem(it, schedMap) {
   const itemEw = it.execution_window;
@@ -983,52 +1011,56 @@ function buildWorshipStations(now = new Date()) {
   } else {
     // Runtime occasion adapter fallback: surface annual and monthly Hijri occasions before daily deeds
     if (activeOccHijri) {
-      const schedMap = state.calendarSchedule !== undefined ? state.calendarSchedule : null;
-      const matched = matchOccasionsForDate(
-        state.data,
-        activeOccHijri.year,
-        activeOccHijri.month,
-        activeOccHijri.day,
-        activeMLen,
-        islamicDow,
-        cityCivil.month,
-        cityCivil.day,
-        schedMap,
-        { mode: "prayer_times", eveDow: islamicDow }
-      );
-      const occasionActiveIds = isNocturnal ? matched.occasionNightIds : matched.occasionDayIds;
-      const activeItems = (isNocturnal ? matched.nightItems : matched.dayItems).map(raw => resolveCanonicalItem(raw) || raw).filter(it => {
-        if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) return false;
-        if (occasionActiveIds && occasionActiveIds.has(it.id)) return true;
-        const ew = it.execution_window;
-        if (ew && (ew.recurrence === "daily" || ew.recurrence === "weekly")) return false;
-        if (!ew && (it.temporal === "يومي / أوقات اليوم" || it.temporal === "أسبوعي / أيام الأسبوع")) return false;
-        return true;
-      });
-      for (let i = 0; i < activeItems.length; i++) {
-        const it = activeItems[i];
-        if (seenMafatihIds.has(it.id)) continue;
-        seenMafatihIds.add(it.id);
-        const isWeeklyItem = isWeeklyPracticeItem(it, schedMap);
-        const isOccasionMatch = occasionActiveIds ? occasionActiveIds.has(it.id) : !isWeeklyItem;
-        pushMafatihEntry(it, isNocturnal, isWeeklyItem, isOccasionMatch);
-      }
-      if (inSunsetToMaghribTwilight) {
-        const prevOccHijri = addHijriDays(activeOccHijri, -1);
-        const prevDow = (islamicDow + 6) % 7;
-        const prevMatched = matchOccasionsForDate(
+      if (!dayRuleMatcherFn) {
+        ensureDayRuleMatcherLoaded();
+      } else {
+        const schedMap = state.calendarSchedule !== undefined ? state.calendarSchedule : null;
+        const matched = dayRuleMatcherFn(
           state.data,
-          prevOccHijri.year,
-          prevOccHijri.month,
-          prevOccHijri.day,
-          monthLen(prevOccHijri.year, prevOccHijri.month),
-          prevDow,
+          activeOccHijri.year,
+          activeOccHijri.month,
+          activeOccHijri.day,
+          activeMLen,
+          islamicDow,
           cityCivil.month,
           cityCivil.day,
           schedMap,
-          { mode: "prayer_times", eveDow: prevDow }
+          { mode: "prayer_times", eveDow: islamicDow }
         );
-        pushTwilightPrevItems(prevMatched.dayItems);
+        const occasionActiveIds = isNocturnal ? matched.occasionNightIds : matched.occasionDayIds;
+        const activeItems = (isNocturnal ? matched.nightItems : matched.dayItems).map(raw => resolveCanonicalItem(raw) || raw).filter(it => {
+          if (!isPublishablePractice(it) || seenMafatihIds.has(it.id)) return false;
+          if (occasionActiveIds && occasionActiveIds.has(it.id)) return true;
+          const ew = it.execution_window;
+          if (ew && (ew.recurrence === "daily" || ew.recurrence === "weekly")) return false;
+          if (!ew && (it.temporal === "يومي / أوقات اليوم" || it.temporal === "أسبوعي / أيام الأسبوع")) return false;
+          return true;
+        });
+        for (let i = 0; i < activeItems.length; i++) {
+          const it = activeItems[i];
+          if (seenMafatihIds.has(it.id)) continue;
+          seenMafatihIds.add(it.id);
+          const isWeeklyItem = isWeeklyPracticeItem(it, schedMap);
+          const isOccasionMatch = occasionActiveIds ? occasionActiveIds.has(it.id) : !isWeeklyItem;
+          pushMafatihEntry(it, isNocturnal, isWeeklyItem, isOccasionMatch);
+        }
+        if (inSunsetToMaghribTwilight) {
+          const prevOccHijri = addHijriDays(activeOccHijri, -1);
+          const prevDow = (islamicDow + 6) % 7;
+          const prevMatched = dayRuleMatcherFn(
+            state.data,
+            prevOccHijri.year,
+            prevOccHijri.month,
+            prevOccHijri.day,
+            monthLen(prevOccHijri.year, prevOccHijri.month),
+            prevDow,
+            cityCivil.month,
+            cityCivil.day,
+            schedMap,
+            { mode: "prayer_times", eveDow: prevDow }
+          );
+          pushTwilightPrevItems(prevMatched.dayItems);
+        }
       }
     }
 

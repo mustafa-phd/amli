@@ -1,4 +1,4 @@
-import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { runCli, readText, readJson, createAssert } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument } from "./lib/mock-dom.mjs";
 import { withMockEnv } from "./lib/mock-env.mjs";
 import { createMockStorage } from "./lib/mock-storage.mjs";
@@ -195,15 +195,23 @@ export async function validateLocationHubPerf() {
           "ensureCitiesLoaded() must load and index cities.json cleanly when manifest hooks are absent (settings.html)"
         );
 
-        // 2b. Memoized pre-indexed OFFLINE_FALLBACK_CITIES + rAF coalesced search + DocumentFragment batching
+        // 2b. Memoized pre-indexed offline_fallback_cities.json + rAF coalesced search + DocumentFragment batching
         state.cities = [];
         state.citiesLoaded = false;
         state.citiesPromise = null;
         state.onlineGeocodingEnabled = false;
         state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
         state.coords = { lat: 32.0259, lng: 44.3462 };
-        // Keep fetch failing so fallback catalog stays active during this sub-test
-        globalThis.fetch = async () => ({ ok: false });
+        const fallbackCitiesFixture = readJson("data/offline_fallback_cities.json");
+        let fallbackFetchCount = 0;
+        // Fail cities.json while serving SW-cached offline_fallback_cities.json so fallback catalog stays active
+        globalThis.fetch = async url => {
+          if (String(url).includes("offline_fallback_cities.json")) {
+            fallbackFetchCount += 1;
+            return { ok: true, json: async () => fallbackCitiesFixture };
+          }
+          return { ok: false };
+        };
 
         let normCalls = 0;
         coreHooks.normArSearch = (...args) => {
@@ -214,10 +222,13 @@ export async function validateLocationHubPerf() {
         openLocationModal(createMockElement("button"));
         // Drain modal open/focus rAFs
         while (rafCallbacks.size) flushNextRaf();
-        // Wait for rejected/failed ensureCitiesLoaded to settle
-        await Promise.resolve();
-        await Promise.resolve();
+        // Wait for failed cities.json + lazy offline_fallback_cities.json load to settle
+        for (let i = 0; i < 8; i++) await Promise.resolve();
         while (rafCallbacks.size) flushNextRaf();
+        assert(
+          fallbackFetchCount === 1,
+          `Fallback cities JSON must be fetched lazily once when cities.json fails (got ${fallbackFetchCount})`
+        );
 
         const searchInput = dynamicEls.get("locSearchInput");
         const clearBtn = dynamicEls.get("locSearchClear");

@@ -4,7 +4,8 @@ import AstroEngine from "./astro-engine.js";
 import PrayerTiming from "./prayer-timing.js";
 import { serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./sunset-boundary.js";
 import {
-  OFFLINE_FALLBACK_CITIES,
+  loadOfflineFallbackCities,
+  getLoadedOfflineFallbackCities,
   findNearestCity,
   formatCoordFallbackLabel,
   isValidIanaTimeZone,
@@ -488,7 +489,7 @@ async function loadCitiesCatalog(options = {}) {
       if (Array.isArray(parsed)) return indexCitiesCatalog(parsed);
     }
   } catch {}
-  return getIndexedOfflineFallbackCities();
+  return ensureIndexedOfflineFallbackCities();
 }
 
 function isLocationDialogOpen() {
@@ -724,12 +725,16 @@ function requestGPS(manual = false, options = {}) {
       if (manual || fromDialog) announceCurrentLocationUpdated();
       return;
     }
-    reverseGeocodeNominatim(lat, lng).then(reversed => {
-      const stillSameGps =
+    reverseGeocodeNominatim(lat, lng).then(async reversed => {
+      const isSameGps = () =>
         state.location.source === "gps" &&
         state.location.lat === lat &&
         state.location.lng === lng;
-      if (stillSameGps && reversed && reversed.cityAr) {
+      if (isSameGps() && reversed && reversed.cityAr) {
+        if ((!Array.isArray(state.cities) || !state.cities.length) && !getLoadedOfflineFallbackCities().length) {
+          await loadOfflineFallbackCities();
+          if (!isSameGps()) return;
+        }
         const prevTz = state.location.tz || "";
         state.location.cityAr = reversed.cityAr;
         state.location.countryAr = reversed.countryAr || "";
@@ -802,12 +807,24 @@ function createLocationListItem({ active, dataset, children, onClick }) {
 }
 
 let indexedOfflineFallbackCities = null;
+let indexedOfflineFallbackSource = null;
 
-function getIndexedOfflineFallbackCities() {
-  if (!indexedOfflineFallbackCities) {
-    indexedOfflineFallbackCities = indexCitiesCatalog(OFFLINE_FALLBACK_CITIES);
+function getIndexedOfflineFallbackCities(rawCities = null) {
+  const source = Array.isArray(rawCities) && rawCities.length ? rawCities : getLoadedOfflineFallbackCities();
+  if (!source.length) return [];
+  if (!indexedOfflineFallbackCities || indexedOfflineFallbackSource !== source) {
+    indexedOfflineFallbackSource = source;
+    indexedOfflineFallbackCities = indexCitiesCatalog(source);
   }
   return indexedOfflineFallbackCities;
+}
+
+async function ensureIndexedOfflineFallbackCities() {
+  if (indexedOfflineFallbackCities && indexedOfflineFallbackCities.length) {
+    return indexedOfflineFallbackCities;
+  }
+  const raw = await loadOfflineFallbackCities();
+  return getIndexedOfflineFallbackCities(raw);
 }
 
 function getOfflineCitiesCatalog() {
@@ -852,6 +869,13 @@ function renderLocationDialogLists() {
   }
 
   const catalog = getOfflineCitiesCatalog();
+  if (!catalog.length) {
+    ensureIndexedOfflineFallbackCities().then(fallback => {
+      if (fallback.length && isLocationDialogOpen()) {
+        renderLocationDialogLists();
+      }
+    });
+  }
   const matches = filterCities(catalog, query);
   const shown = matches.slice(0, 60);
   listWrap.innerHTML = "";

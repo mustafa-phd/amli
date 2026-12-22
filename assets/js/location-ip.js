@@ -17,58 +17,52 @@ import {
 
 const DEG2RAD = Math.PI / 180;
 
-const OFFLINE_FALLBACK_CITIES = [
-  { id: "amarah", cityAr: "العمارة", countryAr: "العراق", aliases: ["Amarah", "Al Amarah", "ميسان", "Maysan"], lat: 31.8356, lng: 47.1449, tz: "Asia/Baghdad" },
-  { id: "baghdad", cityAr: "بغداد", countryAr: "العراق", aliases: ["Baghdad"], lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad" },
-  { id: "najaf", cityAr: "النجف الأشرف", countryAr: "العراق", aliases: ["Najaf", "Al Najaf", "النجف"], lat: 32.0000, lng: 44.3360, tz: "Asia/Baghdad" },
-  { id: "karbala", cityAr: "كربلاء المقدسة", countryAr: "العراق", aliases: ["Karbala", "Kerbala", "كربلاء"], lat: 32.6160, lng: 44.0249, tz: "Asia/Baghdad" },
-  { id: "basra", cityAr: "البصرة", countryAr: "العراق", aliases: ["Basra", "Al Basra"], lat: 30.5085, lng: 47.7804, tz: "Asia/Baghdad" },
-  { id: "mosul", cityAr: "الموصل", countryAr: "العراق", aliases: ["Mosul", "نينوى"], lat: 36.3489, lng: 43.1577, tz: "Asia/Baghdad" },
-  { id: "erbil", cityAr: "أربيل", countryAr: "العراق", aliases: ["Erbil", "Arbil"], lat: 36.1911, lng: 44.0092, tz: "Asia/Baghdad" },
-  { id: "nasiriyah", cityAr: "الناصرية", countryAr: "العراق", aliases: ["Nasiriyah", "ذي قار"], lat: 31.0439, lng: 46.2573, tz: "Asia/Baghdad" },
-  { id: "hillah", cityAr: "الحلة", countryAr: "العراق", aliases: ["Hillah", "بابل"], lat: 32.4637, lng: 44.4196, tz: "Asia/Baghdad" },
-  { id: "kut", cityAr: "الكوت", countryAr: "العراق", aliases: ["Kut", "واسط"], lat: 32.5128, lng: 45.8182, tz: "Asia/Baghdad" },
-  { id: "makkah", cityAr: "مكة المكرمة", countryAr: "السعودية", aliases: ["Makkah", "Mecca", "مكة"], lat: 21.4225, lng: 39.8262, tz: "Asia/Riyadh" },
-  { id: "madinah", cityAr: "المدينة المنورة", countryAr: "السعودية", aliases: ["Madinah", "Medina", "المدينة"], lat: 24.4672, lng: 39.6112, tz: "Asia/Riyadh" },
-  { id: "riyadh", cityAr: "الرياض", countryAr: "السعودية", aliases: ["Riyadh"], lat: 24.7136, lng: 46.6753, tz: "Asia/Riyadh" },
-  { id: "jeddah", cityAr: "جدة", countryAr: "السعودية", aliases: ["Jeddah"], lat: 21.4858, lng: 39.1925, tz: "Asia/Riyadh" },
-  { id: "qatif", cityAr: "القطيف", countryAr: "السعودية", aliases: ["Qatif", "Al Qatif"], lat: 26.5654, lng: 49.9964, tz: "Asia/Riyadh" },
-  { id: "mashhad", cityAr: "مشهد", countryAr: "إيران", aliases: ["Mashhad", "مشهد المقدسة"], lat: 36.2972, lng: 59.6067, tz: "Asia/Tehran" },
-  { id: "qom", cityAr: "قم", countryAr: "إيران", aliases: ["Qom", "Qum", "قم المقدسة"], lat: 34.6416, lng: 50.8746, tz: "Asia/Tehran" },
-  { id: "tehran", cityAr: "طهران", countryAr: "إيران", aliases: ["Tehran"], lat: 35.6892, lng: 51.3890, tz: "Asia/Tehran" },
-  { id: "isfahan", cityAr: "أصفهان", countryAr: "إيران", aliases: ["Isfahan"], lat: 32.6546, lng: 51.6680, tz: "Asia/Tehran" },
-  { id: "kuwait", cityAr: "الكويت", countryAr: "الكويت", aliases: ["Kuwait", "Kuwait City"], lat: 29.3759, lng: 47.9774, tz: "Asia/Kuwait" },
-  { id: "manama", cityAr: "المنامة", countryAr: "البحرين", aliases: ["Manama", "Bahrain"], lat: 26.2285, lng: 50.5860, tz: "Asia/Bahrain" },
-  { id: "doha", cityAr: "الدوحة", countryAr: "قطر", aliases: ["Doha", "Qatar"], lat: 25.2854, lng: 51.5310, tz: "Asia/Qatar" },
-  { id: "dubai", cityAr: "دبي", countryAr: "الإمارات", aliases: ["Dubai"], lat: 25.2048, lng: 55.2708, tz: "Asia/Dubai" },
-  { id: "abudhabi", cityAr: "أبو ظبي", countryAr: "الإمارات", aliases: ["Abu Dhabi", "أبوظبي"], lat: 24.4539, lng: 54.3773, tz: "Asia/Dubai" },
-  { id: "muscat", cityAr: "مسقط", countryAr: "عُمان", aliases: ["Muscat", "Oman"], lat: 23.5880, lng: 58.3829, tz: "Asia/Muscat" },
-  { id: "sanaa", cityAr: "صنعاء", countryAr: "اليمن", aliases: ["Sanaa", "Sana'a"], lat: 15.3694, lng: 44.1910, tz: "Asia/Aden" },
-  { id: "damascus", cityAr: "دمشق", countryAr: "سوريا", aliases: ["Damascus", "الشام"], lat: 33.5138, lng: 36.2765, tz: "Asia/Damascus" },
-  { id: "beirut", cityAr: "بيروت", countryAr: "لبنان", aliases: ["Beirut", "Lebanon"], lat: 33.8938, lng: 35.5018, tz: "Asia/Beirut" },
-  { id: "amman", cityAr: "عمّان", countryAr: "الأردن", aliases: ["Amman", "عمان"], lat: 31.9454, lng: 35.9284, tz: "Asia/Amman" },
-  { id: "jerusalem", cityAr: "القدس", countryAr: "فلسطين", aliases: ["Jerusalem", "Al Quds", "القدس الشريف"], lat: 31.7683, lng: 35.2137, tz: "Asia/Jerusalem" },
-  { id: "cairo", cityAr: "القاهرة", countryAr: "مصر", aliases: ["Cairo", "Egypt"], lat: 30.0444, lng: 31.2357, tz: "Africa/Cairo" },
-  { id: "alexandria", cityAr: "الإسكندرية", countryAr: "مصر", aliases: ["Alexandria"], lat: 31.2001, lng: 29.9187, tz: "Africa/Cairo" },
-  { id: "tripoli_ly", cityAr: "طرابلس", countryAr: "ليبيا", aliases: ["Tripoli"], lat: 32.8872, lng: 13.1913, tz: "Africa/Tripoli" },
-  { id: "tunis", cityAr: "تونس", countryAr: "تونس", aliases: ["Tunis", "Tunisia"], lat: 36.8065, lng: 10.1815, tz: "Africa/Tunis" },
-  { id: "algiers", cityAr: "الجزائر", countryAr: "الجزائر", aliases: ["Algiers", "Algeria"], lat: 36.7538, lng: 3.0588, tz: "Africa/Algiers" },
-  { id: "casablanca", cityAr: "الدار البيضاء", countryAr: "المغرب", aliases: ["Casablanca"], lat: 33.5731, lng: -7.5898, tz: "Africa/Casablanca" },
-  { id: "khartoum", cityAr: "الخرطوم", countryAr: "السودان", aliases: ["Khartoum", "Sudan"], lat: 15.5007, lng: 32.5599, tz: "Africa/Khartoum" },
-  { id: "istanbul", cityAr: "إسطنبول", countryAr: "تركيا", aliases: ["Istanbul", "اسطنبول"], lat: 41.0082, lng: 28.9784, tz: "Europe/Istanbul" },
-  { id: "karachi", cityAr: "كراتشي", countryAr: "باكستان", aliases: ["Karachi"], lat: 24.8607, lng: 67.0011, tz: "Asia/Karachi" },
-  { id: "lahore", cityAr: "لاهور", countryAr: "باكستان", aliases: ["Lahore"], lat: 31.5204, lng: 74.3587, tz: "Asia/Karachi" },
-  { id: "mumbai", cityAr: "مومباي", countryAr: "الهند", aliases: ["Mumbai", "Bombay"], lat: 19.0760, lng: 72.8777, tz: "Asia/Kolkata" },
-  { id: "jakarta", cityAr: "جاكرتا", countryAr: "إندونيسيا", aliases: ["Jakarta"], lat: -6.2088, lng: 106.8456, tz: "Asia/Jakarta" },
-  { id: "kualalumpur", cityAr: "كوالالمبور", countryAr: "ماليزيا", aliases: ["Kuala Lumpur"], lat: 3.1390, lng: 101.6869, tz: "Asia/Kuala_Lumpur" },
-  { id: "london", cityAr: "لندن", countryAr: "المملكة المتحدة", aliases: ["London", "UK"], lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
-  { id: "paris", cityAr: "باريس", countryAr: "فرنسا", aliases: ["Paris", "France"], lat: 48.8566, lng: 2.3522, tz: "Europe/Paris" },
-  { id: "berlin", cityAr: "برلين", countryAr: "ألمانيا", aliases: ["Berlin", "Germany"], lat: 52.5200, lng: 13.4050, tz: "Europe/Berlin" },
-  { id: "stockholm", cityAr: "ستوكهولم", countryAr: "السويد", aliases: ["Stockholm", "Sweden"], lat: 59.3293, lng: 18.0686, tz: "Europe/Stockholm" },
-  { id: "dearborn", cityAr: "ديربورن", countryAr: "الولايات المتحدة", aliases: ["Dearborn", "Michigan"], lat: 42.3223, lng: -83.1763, tz: "America/Detroit" },
-  { id: "newyork", cityAr: "نيويورك", countryAr: "الولايات المتحدة", aliases: ["New York", "NYC"], lat: 40.7128, lng: -74.0060, tz: "America/New_York" },
-  { id: "sydney", cityAr: "سيدني", countryAr: "أستراليا", aliases: ["Sydney", "Australia"], lat: -33.8688, lng: 151.2093, tz: "Australia/Sydney" }
-];
+const OFFLINE_FALLBACK_CITIES_URL = "./data/offline_fallback_cities.json";
+let offlineFallbackCitiesCache = null;
+let offlineFallbackCitiesPromise = null;
+let nodeFallbackCities = null;
+
+if (typeof process !== "undefined" && process.versions?.node) {
+  try {
+    const { readFileSync } = await import("node:fs");
+    const parsed = JSON.parse(readFileSync(new URL("../../data/offline_fallback_cities.json", import.meta.url), "utf8"));
+    if (Array.isArray(parsed) && parsed.length) nodeFallbackCities = parsed;
+  } catch {}
+}
+
+function getLoadedOfflineFallbackCities() {
+  if (Array.isArray(offlineFallbackCitiesCache) && offlineFallbackCitiesCache.length) {
+    return offlineFallbackCitiesCache;
+  }
+  return Array.isArray(nodeFallbackCities) ? nodeFallbackCities : [];
+}
+
+async function loadOfflineFallbackCities(fetchImpl = null) {
+  if (Array.isArray(offlineFallbackCitiesCache) && offlineFallbackCitiesCache.length) {
+    return offlineFallbackCitiesCache;
+  }
+  if (offlineFallbackCitiesPromise) return offlineFallbackCitiesPromise;
+  const fetcher = typeof fetchImpl === "function"
+    ? fetchImpl
+    : (typeof fetch === "function" ? fetch : null);
+  if (!fetcher) return [];
+  offlineFallbackCitiesPromise = Promise.resolve()
+    .then(() => fetcher(OFFLINE_FALLBACK_CITIES_URL))
+    .then(res => (res && res.ok ? res.json() : null))
+    .then(parsed => {
+      if (Array.isArray(parsed) && parsed.length) {
+        offlineFallbackCitiesCache = parsed;
+        return offlineFallbackCitiesCache;
+      }
+      offlineFallbackCitiesPromise = null;
+      return [];
+    })
+    .catch(() => {
+      offlineFallbackCitiesPromise = null;
+      return [];
+    });
+  return offlineFallbackCitiesPromise;
+}
 
 function haversineKm(lat1, lng1, lat2, lng2) {
   const dLat = (lat2 - lat1) * DEG2RAD;
@@ -108,7 +102,7 @@ function isValidIanaTimeZone(tz) {
 
 function getCitiesCatalog(catalog = null) {
   if (Array.isArray(catalog) && catalog.length) return catalog;
-  return Array.isArray(state.cities) && state.cities.length ? state.cities : OFFLINE_FALLBACK_CITIES;
+  return Array.isArray(state.cities) && state.cities.length ? state.cities : getLoadedOfflineFallbackCities();
 }
 
 function resolveTimezoneForCoords(lat, lng, countryAr = "", citiesList = null) {
@@ -236,6 +230,13 @@ async function detectLocationByIp(options = {}) {
     }
     if (!res || !res.ok) return null;
     const data = await res.json();
+    const parsed = parseIpGeolocationPayload(data);
+    if (!parsed) return null;
+    const hasCallerCatalog = Array.isArray(options.catalog) && options.catalog.length > 0;
+    const hasStateCities = Array.isArray(state.cities) && state.cities.length > 0;
+    if (!hasCallerCatalog && !hasStateCities && (!parsed.city || !parsed.tz || !isValidIanaTimeZone(parsed.tz))) {
+      await loadOfflineFallbackCities();
+    }
     return resolveIpLocationToRecord(data, options.catalog || null);
   } catch {
     return null;
@@ -275,6 +276,9 @@ async function tryGrantedGpsLocation() {
     const fix = await new Promise((resolve, reject) => navigator.geolocation.getCurrentPosition(resolve, reject, { enableHighAccuracy: false, timeout: 8000, maximumAge: 600000 }));
     const lat = fix.coords.latitude, lng = fix.coords.longitude;
     if (!isValidCoords(lat, lng)) return null;
+    if (!Array.isArray(state.cities) || !state.cities.length) {
+      await loadOfflineFallbackCities();
+    }
     const nearest = findNearestCity(lat, lng, getCitiesCatalog(null));
     const named = Boolean(nearest && nearest.city && nearest.distanceKm <= 30);
     const countryAr = named ? (nearest.city.countryAr || "") : "";
@@ -370,7 +374,8 @@ function autoDetectLocationByIpIfUnset(options = {}) {
 }
 
 export {
-  OFFLINE_FALLBACK_CITIES,
+  loadOfflineFallbackCities,
+  getLoadedOfflineFallbackCities,
   findNearestCity,
   formatCoordFallbackLabel,
   isValidIanaTimeZone,
