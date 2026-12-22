@@ -122,9 +122,10 @@ export function validateOccasionNotificationRouting(datasets) {
         buildWorshipStations(now);
 
         const grouped = worshipCache.groupedMafatih || new Map();
+        const standaloneTimed = Array.isArray(worshipCache.standaloneTimedDeeds) ? worshipCache.standaloneTimedDeeds : [];
         const anytime = Array.isArray(worshipCache.anytimeDeeds) ? worshipCache.anytimeDeeds : [];
 
-        // Collect timed occasion deeds per station and verify zero duplication in anytimeDeeds
+        // Collect timed occasion deeds per station (grouped + standalone timed cards) and verify zero duplication in anytimeDeeds
         const timedIds = new Set();
         const timedOccasionStations = [];
         for (const [stationId, list] of grouped.entries()) {
@@ -137,6 +138,13 @@ export function validateOccasionNotificationRouting(datasets) {
           }
           if (hasOcc) timedOccasionStations.push(stationId);
         }
+        let hasStandaloneOcc = false;
+        for (const d of standaloneTimed) {
+          const rawId = d?.rawItem?.id != null ? Number(d.rawItem.id) : null;
+          if (rawId != null) timedIds.add(rawId);
+          if (d && d.isOccasion === true) hasStandaloneOcc = true;
+        }
+        if (hasStandaloneOcc) timedOccasionStations.push("standalone_timed");
 
         const untimedOccasionDeeds = [];
         for (const d of anytime) {

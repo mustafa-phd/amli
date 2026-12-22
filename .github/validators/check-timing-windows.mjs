@@ -927,7 +927,7 @@ export function validateTimingWindows(datasets) {
   ) {
     errors.push(`ID 427: expected daily timed all-5-prayers post-prayer schedule (got temporal=${JSON.stringify(item427?.temporal)}, mode=${JSON.stringify(item427?.schedule_mode)}, anchor=${JSON.stringify(item427?.schedule_anchor)}, ew=${JSON.stringify(ew427)})`);
   }
-  for (const fmId of ["429", "542"]) {
+  for (const fmId of ["429"]) {
     const it = fullById.get(fmId);
     const ew = timing[fmId];
     const triggers = Array.isArray(ew?.prayer_triggers) ? ew.prayer_triggers : [];
@@ -946,23 +946,20 @@ export function validateTimingWindows(datasets) {
     }
   }
 
-  // Wave 13/14: Regression guards for bedtime supplications IDs 561, 672, 674 (Isha +15m -> midnight)
-  // and excluded canonical duplicates ID 20 (-> 35) & ID 555 (-> 447)
-  for (const bedId of ["561", "672", "674"]) {
-    const bedItem = fullById.get(bedId);
-    const bedEw = timing[bedId];
+  // Purpose-specific & bedtime supplications moved out of prayer drawers into أعمال اليوم (daily anytime)
+  for (const anyId of ["542", "561", "672", "674"]) {
+    const anyItem = fullById.get(anyId);
+    const anyEw = timing[anyId];
     if (
-      !bedItem ||
-      bedItem.schedule_mode !== "timed" ||
-      bedItem.schedule_anchor !== "isha" ||
-      !bedEw ||
-      bedEw.recurrence !== "daily" ||
-      bedEw.start_anchor !== "isha" ||
-      bedEw.end_anchor !== "midnight" ||
-      bedEw.start_offset_mins !== 15
+      !anyItem ||
+      anyItem.schedule_mode !== "anytime" ||
+      anyItem.schedule_anchor !== null ||
+      !anyEw ||
+      anyEw.recurrence !== "daily" ||
+      (Array.isArray(anyEw.prayer_triggers) && anyEw.prayer_triggers.length > 0)
     ) {
       errors.push(
-        `ID ${bedId}: expected daily timed isha (+15m) -> midnight bedtime schedule (got mode=${JSON.stringify(bedItem?.schedule_mode)}, anchor=${JSON.stringify(bedItem?.schedule_anchor)}, ew=${JSON.stringify(bedEw)})`
+        `ID ${anyId}: expected daily anytime schedule in أعمال اليوم (got mode=${JSON.stringify(anyItem?.schedule_mode)}, anchor=${JSON.stringify(anyItem?.schedule_anchor)}, ew=${JSON.stringify(anyEw)})`
       );
     }
   }

@@ -104,6 +104,7 @@ const worshipCache = {
   revision: 0,
   stations: null,
   coreStations: null,
+  standaloneTimedDeeds: null,
   alertSpecials: null,
   groupedMafatih: null,
   anytimeDeeds: null
@@ -122,6 +123,7 @@ function invalidateWorshipCache() {
   worshipCache.nextTransitionMs = Infinity;
   worshipCache.stations = null;
   worshipCache.coreStations = null;
+  worshipCache.standaloneTimedDeeds = null;
   worshipCache.alertSpecials = null;
   worshipCache.groupedMafatih = null;
   worshipCache.anytimeDeeds = null;
@@ -577,13 +579,10 @@ function matchWorshipSlot(normText, allowSahar) {
   if (hasArWord(normText, "مغرب") || hasArWord(normText, "غفيله")) {
     return "maghrib";
   }
-  // Isha / bedtime
+  // Isha / Watira (bedtime duas belong in daily untimed shelf, not Isha prayer drawer)
   if (
     hasArWord(normText, "عشاء") ||
-    hasArWord(normText, "وتيره") ||
-    normText.includes("عند النوم") ||
-    normText.includes("قبل النوم") ||
-    hasArWord(normText, "نوم")
+    hasArWord(normText, "وتيره")
   ) {
     return "isha";
   }
@@ -769,6 +768,7 @@ function buildWorshipStations(now = new Date()) {
 
   const coreIdSet = new Set(base.map(s => s.id));
   const groupedMafatih = new Map();
+  const standaloneTimedDeeds = [];
   const mafatihTimed = [];
   const mafatihUntimed = [];
   const seenMafatihIds = new Set();
@@ -876,7 +876,8 @@ function buildWorshipStations(now = new Date()) {
       coreStations: base,
       now
     });
-    if (parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
+    const isStandaloneTimed = parentStationId === "standalone_timed";
+    if (!isStandaloneTimed && parentStationId !== "anytime_daily" && !coreIdSet.has(parentStationId)) {
       parentStationId = "anytime_daily";
     }
 
@@ -886,6 +887,7 @@ function buildWorshipStations(now = new Date()) {
       kind: it.type,
       category: "deed",
       isCore: false,
+      isStandaloneTimed,
       parentStationId,
       isWeekly: isWeeklyMatch,
       isOccasion: isOccasionMatch,
@@ -900,7 +902,9 @@ function buildWorshipStations(now = new Date()) {
     mafatihTimed.push(timedEntry);
     collectBoundary(timedEntry.time, 0);
     collectBoundary(timedEntry.endTime, 1);
-    if (parentStationId !== "anytime_daily") {
+    if (isStandaloneTimed) {
+      standaloneTimedDeeds.push(timedEntry);
+    } else if (parentStationId !== "anytime_daily") {
       if (!groupedMafatih.has(parentStationId)) groupedMafatih.set(parentStationId, []);
       groupedMafatih.get(parentStationId).push(timedEntry);
     }
@@ -1098,6 +1102,7 @@ function buildWorshipStations(now = new Date()) {
     groupedMafatih.set(stationId, WorshipSchedule.sortDrawerDeeds(now, deeds));
   }
   const sortedMafatihTimed = WorshipSchedule.sortDrawerDeeds(now, mafatihTimed);
+  const sortedStandaloneTimed = WorshipSchedule.sortDrawerDeeds(now, standaloneTimedDeeds);
   mafatihUntimed.sort(WorshipSchedule.compareDeedsBySpecificity);
 
   const hasOngoingMidnight = Boolean(isPreFajr && ongoingNight && TzDate.isValidDateObj(ongoingNight.middleOfTheNight));
@@ -1143,6 +1148,7 @@ function buildWorshipStations(now = new Date()) {
   worshipCache.revision = (worshipCache.revision || 0) + 1;
   worshipCache.stations = stations;
   worshipCache.coreStations = coreWithFasting;
+  worshipCache.standaloneTimedDeeds = sortedStandaloneTimed;
   const activeMidnightSunnah = (hasOngoingMidnight && now.getTime() <= ongoingNight.middleOfTheNight.getTime() + ALERT_CATCHUP_MS)
     ? ongoingNight
     : null;

@@ -318,6 +318,10 @@ html[data-contrast="high"] .imsakiyah-table thead th{box-shadow:inset 0 -1px 0 v
 }
 .w-drawer-group-title{grid-column:1 / -1;width:100%;display:flex;align-items:center;gap:8px;list-style:none;margin:10px 0 2px;padding:4px 2px 5px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));font:700 0.7188rem/1.45 var(--f);color:var(--c-primary)}
 .w-drawer-group-title:first-child{margin-top:0}
+.shelf-group-title{grid-column:1 / -1;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 2px;padding:4px 2px 5px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));font:700 0.7188rem/1.45 var(--f);color:var(--c-primary)}
+.shelf-group-title:first-child{margin-top:0}
+.shelf-group-label{min-width:0;overflow-wrap:anywhere}
+.shelf-group-count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;min-height:18px;padding:0 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:700 0.625rem/1.3 var(--f);flex:none}
 .anytime-shelf-toolbar{padding:10px 0 8px}
 .shelf-empty{grid-column:1 / -1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:14px 12px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--c-outline-variant));text-align:center;font:500 0.75rem/1.55 var(--f);color:var(--c-on-surface-variant)}
 .worship-location-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:28px 20px;margin-top:8px;border-radius:var(--md-sys-shape-corner-large);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent));text-align:center}
