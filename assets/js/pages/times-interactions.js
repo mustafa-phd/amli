@@ -233,7 +233,11 @@ function getDrawerDeedSearchHay(deed) {
 }
 
 export function getShelfDeedSearchHay(deed) {
-  return getCachedDeedSearchHay(shelfSearchHayCache, deed, (deed && deed.kind) || "");
+  return getCachedDeedSearchHay(
+    shelfSearchHayCache,
+    deed,
+    deed && typeof deed === "object" ? WorshipSchedule.formatShelfDeedSearchMeta(deed) : ""
+  );
 }
 
 export function compileHomeDeedQuery(rawQuery, onReady = null) {

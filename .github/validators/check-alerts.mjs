@@ -47,7 +47,9 @@ import {
   syncSettingsCalcSummary,
   getCalcMethodMeta,
   applyCalcSettingsUpdate,
-  DEFAULT_CALC_SETTINGS
+  DEFAULT_CALC_SETTINGS,
+  getIslamicDayKey,
+  syncHijriRollover
 } from "../../assets/js/core-app.js";
 import { syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
 import { ensureCitiesLoaded } from "../../assets/js/location-hub.js";
@@ -81,7 +83,11 @@ async function validateAlertsAudio() {
     },
     async ({ setGlobal, deleteGlobal }) => {
       const setNavigator = value => setGlobal("navigator", value);
-      const { shouldEagerLoadAlertSync, scheduleDeferredAlertSync } = await import("../../assets/js/pages/times.js");
+      const {
+        shouldEagerLoadAlertSync,
+        scheduleDeferredAlertSync,
+        clearDeferredAlertTriggers
+      } = await import("../../assets/js/pages/times.js");
 
       const dom = createNotificationMockDocument({ page: "times" });
       const ls = createMockStorage();
@@ -257,12 +263,26 @@ async function validateAlertsAudio() {
         assert(fired === 1 && shouldEagerLoadAlertSync() === true, "Local interaction via onFirstUserInteraction must activate shouldEagerLoadAlertSync when navigator.userActivation is absent");
       }
 
-      // 0c. scheduleDeferredAlertSync gates eager idle scheduling on permission/activation and defers cold active-audio visits to first user interaction
+      // 0c. scheduleDeferredAlertSync gates eager idle scheduling on permission/activation and defers cold active-audio visits to first user interaction or passive boundary arrival
       await withMockEnv(
         {
-          lazyHooks: { runForegroundAlertCycle: undefined }
+          lazyHooks: { runForegroundAlertCycle: undefined },
+          state: ["coords", "locationStatus", "stationsDayKey"]
         },
         async () => {
+          const savedCache = { ...worshipCache };
+          const resetWorshipCacheForBoot = () => {
+            worshipCache.baseKey = null;
+            worshipCache.alertSpecials = null;
+            worshipCache.baseTimes = null;
+            worshipCache.nextBaseTimes = null;
+            worshipCache.prevBaseTimes = null;
+            worshipCache.nextTransitionMs = Infinity;
+            worshipCache.validFromMs = -Infinity;
+            worshipCache.key = null;
+          };
+          try {
+          resetWorshipCacheForBoot();
           // Negative cases must NOT schedule any idle task, timer, or interaction listener
           const negativeBootCases = [
             { label: "enabled=false (granted)", permState: "granted", prefs: { ...normalizeAlertPrefs({}), enabled: false, soundMode: "adhan_najaf" } },
@@ -271,6 +291,7 @@ async function validateAlertsAudio() {
             { label: "soundMode=off (unsupported)", permState: "unsupported", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } }
           ];
           for (const nc of negativeBootCases) {
+            clearDeferredAlertTriggers();
             const idleTasks = [];
             const negDoc = createInteractDoc();
             setGlobal("document", negDoc);
@@ -284,13 +305,15 @@ async function validateAlertsAudio() {
             );
           }
 
-          // Cold ungranted visits with active audio must arm one-time interaction listeners without scheduling idle load until user engages
+          // Cold ungranted visits with active audio must arm one-time interaction listeners + 1 deduplicated boundary timer without eager idle load when next prayer is distant
           const interactionGatedCases = [
             { label: "cold default + soft", permState: "default", useRic: true, eventType: "pointerdown", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} } },
             { label: "cold denied + adhan_najaf", permState: "denied", useRic: true, eventType: "keydown", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} } },
             { label: "cold unsupported + station override", permState: "unsupported", useRic: false, eventType: "click", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { maghrib: "adhan_najaf" } } }
           ];
           for (const ic of interactionGatedCases) {
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
             lazyHooks.runForegroundAlertCycle = undefined;
             const idleTasks = [];
             const coldDoc = createInteractDoc();
@@ -302,28 +325,38 @@ async function validateAlertsAudio() {
             setPermForBootGate(ic.permState, ic.useRic ? idleTasks : null, { hasBeenActive: false });
 
             scheduleDeferredAlertSync();
-            // Repeat call while waiting for interaction must deduplicate listeners
+            // Repeat call while waiting for interaction must deduplicate both listeners and boundary timer
             scheduleDeferredAlertSync();
             assert(
-              idleTasks.length === 0 && activeTimers.size === 0,
-              `scheduleDeferredAlertSync (${ic.label}) must NOT schedule idle load before first user interaction`
+              idleTasks.length === 0,
+              `scheduleDeferredAlertSync (${ic.label}) must NOT schedule eager idle load when next prayer is distant`
+            );
+            assert(
+              activeTimers.size === 1,
+              `scheduleDeferredAlertSync (${ic.label}) must arm 1 deduplicated passive boundary timer (got ${activeTimers.size})`
+            );
+            const [boundaryTimerEntry] = Array.from(activeTimers.values());
+            assert(
+              boundaryTimerEntry.delay > 60 * 60 * 1000 && boundaryTimerEntry.delay <= 2 * 60 * 60 * 1000,
+              `scheduleDeferredAlertSync (${ic.label}) boundary timer delay must target next prayer (~2h, got ${boundaryTimerEntry.delay})`
             );
             assert(
               coldDoc.listenerCount("pointerdown") === 1 && coldDoc.listenerCount("keydown") === 1 && coldDoc.listenerCount("click") === 1,
               `scheduleDeferredAlertSync (${ic.label}) must arm exactly 1 deduplicated listener set (got ${coldDoc.listenerCount()})`
             );
 
-            // First user interaction cleans up listeners and schedules idle load
+            // First user interaction cleans up listeners and boundary timer, then schedules idle load
             coldDoc.dispatch(ic.eventType);
             assert(coldDoc.listenerCount() === 0, `scheduleDeferredAlertSync (${ic.label}) must remove all interaction listeners after ${ic.eventType}`);
 
             let idleCb = null;
             if (ic.useRic) {
+              assert(activeTimers.size === 0, `scheduleDeferredAlertSync (${ic.label}) must clear passive boundary timer after user interaction`);
               assert(idleTasks.length === 1, `scheduleDeferredAlertSync (${ic.label}) must schedule 1 requestIdleCallback after interaction (got ${idleTasks.length})`);
               assert(idleTasks[0].opts?.timeout === 2000, `scheduleDeferredAlertSync (${ic.label}) must pass timeout: 2000`);
               idleCb = idleTasks[0].cb;
             } else {
-              assert(activeTimers.size === 1, `scheduleDeferredAlertSync (${ic.label}) must schedule 1 fallback setTimeout after interaction (got ${activeTimers.size})`);
+              assert(activeTimers.size === 1, `scheduleDeferredAlertSync (${ic.label}) must replace boundary timer with 1 fallback setTimeout after interaction (got ${activeTimers.size})`);
               const [entry] = Array.from(activeTimers.values());
               assert(entry.delay === 800, `scheduleDeferredAlertSync (${ic.label}) fallback delay must be 800ms (got ${entry.delay})`);
               idleCb = entry.fn;
@@ -341,12 +374,231 @@ async function validateAlertsAudio() {
             }
           }
 
+          // 0d. Passive-tab boundary arrival, ALERT_CATCHUP_MS catchup, offsets, clamping, and tickWorshipClock rollover
+          // 0d-1. Passive tab boundary timer fires on arrival -> loads alert-sync.js without user interaction
+          {
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const idleTasks = [];
+            const passiveDoc = createInteractDoc();
+            setGlobal("document", passiveDoc);
+            activeTimers.clear();
+            const soonTime = new Date(Date.now() + 20);
+            const laterTime = new Date(Date.now() + 2 * 60 * 60 * 1000);
+            state.stations = [
+              { id: "dhuhr", name: "صلاة الظهر", time: soonTime, isCore: true },
+              { id: "maghrib", name: "صلاة المغرب", time: laterTime, isCore: true }
+            ];
+            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
+            setPermForBootGate("default", idleTasks, { hasBeenActive: false });
+
+            scheduleDeferredAlertSync();
+            assert(idleTasks.length === 0 && activeTimers.size === 1, "Passive boundary arrival test must arm 1 boundary timer without eager idle load");
+            const [entry] = Array.from(activeTimers.values());
+            activeTimers.clear();
+            await new Promise(r => origSetTimeout(r, 30));
+            entry.fn();
+            await new Promise(r => origSetTimeout(r, 30));
+            assert(
+              passiveDoc.listenerCount() === 0 && activeTimers.size > 0,
+              "Passive boundary timer arrival must clear listeners, load alert-sync.js, and schedule next station alert"
+            );
+            if (typeof coreHooks.scheduleNextStationAlert === "function") {
+              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+            }
+          }
+
+          // 0d-2. Passive tab opened during ALERT_CATCHUP_MS schedules post-paint idle run immediately
+          {
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const idleTasks = [];
+            const catchupDoc = createInteractDoc();
+            setGlobal("document", catchupDoc);
+            activeTimers.clear();
+            state.stations = [
+              { id: "dhuhr", name: "صلاة الظهر", time: new Date(Date.now() - 60 * 1000), isCore: true },
+              { id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + 2 * 60 * 60 * 1000), isCore: true }
+            ];
+            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
+            setPermForBootGate("default", idleTasks, { hasBeenActive: false });
+
+            scheduleDeferredAlertSync();
+            assert(
+              idleTasks.length === 1 && catchupDoc.listenerCount() === 0 && activeTimers.size === 0,
+              `Passive tab inside ALERT_CATCHUP_MS must schedule post-paint idle run (idle=${idleTasks.length}, listeners=${catchupDoc.listenerCount()}, timers=${activeTimers.size})`
+            );
+            idleTasks[0].cb();
+            await new Promise(r => origSetTimeout(r, 30));
+            assert(
+              activeTimers.size > 0,
+              "ALERT_CATCHUP_MS idle callback must load alert-sync.js and run foreground alert cycle"
+            );
+            if (typeof coreHooks.scheduleNextStationAlert === "function") {
+              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+            }
+          }
+
+          // 0d-3. preAlertMinutes offset, hijriOccasions anchors, nextTransitionMs fallback, and 2147483647ms clamp
+          {
+            // preAlertMinutes brings a station 14m ahead into ALERT_CATCHUP_MS when preAlertMinutes=15
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const preIdle = [];
+            const preDoc = createInteractDoc();
+            setGlobal("document", preDoc);
+            activeTimers.clear();
+            state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + 14 * 60 * 1000), isCore: true }];
+            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", preAlertMinutes: 15, stationSoundModes: {} };
+            setPermForBootGate("default", preIdle, { hasBeenActive: false });
+            scheduleDeferredAlertSync();
+            assert(preIdle.length === 1, "preAlertMinutes offset inside ALERT_CATCHUP_MS must schedule post-paint idle catchup");
+            preIdle[0].cb();
+            await new Promise(r => origSetTimeout(r, 30));
+            if (typeof coreHooks.scheduleNextStationAlert === "function") {
+              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+            }
+
+            // hijriOccasions anchors (sunrise + 30m, fajr + 60m fallback, maghrib + 15m)
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const occDoc = createInteractDoc();
+            setGlobal("document", occDoc);
+            activeTimers.clear();
+            state.stations = [];
+            worshipCache.baseTimes = {
+              pt: {
+                sunrise: new Date(Date.now() + 20 * 60 * 1000),
+                maghrib: new Date(Date.now() + 5 * 60 * 60 * 1000)
+              }
+            };
+            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", hijriOccasions: true, stationSoundModes: {} };
+            setPermForBootGate("default", [], { hasBeenActive: false });
+            scheduleDeferredAlertSync();
+            assert(activeTimers.size === 1, "hijriOccasions sunrise + 30m anchor must arm 1 boundary timer");
+            const [occTimer1] = Array.from(activeTimers.values());
+            assert(
+              occTimer1.delay >= 49 * 60 * 1000 && occTimer1.delay <= 51 * 60 * 1000,
+              `hijriOccasions sunrise + 30m delay expected ~50m, got ${occTimer1.delay}`
+            );
+
+            // fajr + 60m fallback when sunrise is absent + maghrib + 15m eve anchor
+            clearDeferredAlertTriggers();
+            activeTimers.clear();
+            worshipCache.baseTimes = {
+              pt: {
+                fajr: new Date(Date.now() + 2 * 60 * 60 * 1000),
+                maghrib: new Date(Date.now() + 30 * 60 * 1000)
+              }
+            };
+            scheduleDeferredAlertSync();
+            const [occTimer2] = Array.from(activeTimers.values());
+            assert(
+              occTimer2.delay >= 44 * 60 * 1000 && occTimer2.delay <= 46 * 60 * 1000,
+              `hijriOccasions maghrib + 15m delay expected ~45m, got ${occTimer2.delay}`
+            );
+
+            // nextTransitionMs fallback when no station remains today
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
+            activeTimers.clear();
+            state.stations = [{ id: "subh", name: "صلاة الفجر", time: new Date(Date.now() - 3 * 60 * 60 * 1000), isCore: true }];
+            worshipCache.nextTransitionMs = Date.now() + 90 * 60 * 1000;
+            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
+            scheduleDeferredAlertSync();
+            assert(activeTimers.size === 1, "nextTransitionMs fallback must arm 1 boundary timer when no station remains today");
+            const [fallbackTimer] = Array.from(activeTimers.values());
+            assert(
+              fallbackTimer.delay >= 89 * 60 * 1000 && fallbackTimer.delay <= 91 * 60 * 1000,
+              `nextTransitionMs fallback delay expected ~90m, got ${fallbackTimer.delay}`
+            );
+
+            // 32-bit setTimeout clamp (2147483647ms) and early wake re-arm
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
+            activeTimers.clear();
+            state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), isCore: true }];
+            scheduleDeferredAlertSync();
+            assert(activeTimers.size === 1, "Long delay must arm 1 clamped boundary timer");
+            const [clampedTimer] = Array.from(activeTimers.values());
+            assert(clampedTimer.delay === 2147483647, `Long boundary delay must clamp to 2147483647ms (got ${clampedTimer.delay})`);
+            activeTimers.clear();
+            clampedTimer.fn();
+            assert(
+              typeof lazyHooks.runForegroundAlertCycle !== "function" && activeTimers.size === 1,
+              "Early wake from clamped boundary timer must re-arm without loading alert-sync.js"
+            );
+
+            // Disabling alerts clears both listeners and boundary timer
+            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: false, soundMode: "soft", stationSoundModes: {} };
+            scheduleDeferredAlertSync();
+            assert(
+              activeTimers.size === 0 && occDoc.listenerCount() === 0,
+              "Disabling alerts must clear deferred interaction listeners and boundary timer"
+            );
+          }
+
+          // 0d-4. tickWorshipClock rollover loads alert-sync.js when now >= deferredAlertBoundaryMs (even if setTimeout was throttled)
+          {
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const tickDoc = createInteractDoc();
+            setGlobal("document", tickDoc);
+            activeTimers.clear();
+            state.coords = { lat: 32.0, lng: 44.33 };
+            state.location = { name: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };
+            state.locationStatus = "ready";
+            const nowRef = new Date();
+            syncHijriRollover(nowRef);
+            const builtStations = buildWorshipStations(nowRef);
+            const soonBoundary = new Date(Date.now() + 20);
+            state.stations = [
+              { id: "dhuhr", name: "صلاة الظهر", time: soonBoundary, isCore: true },
+              { id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + 2 * 60 * 60 * 1000), isCore: true },
+              ...builtStations.filter(s => s && s.id !== "dhuhr" && s.id !== "maghrib")
+            ];
+            state.stationsDayKey = getIslamicDayKey(nowRef);
+            worshipCache.validFromMs = Date.now() - 60 * 1000;
+            worshipCache.nextTransitionMs = Date.now() + 60 * 60 * 1000;
+            worshipCache.coreStations = null;
+            worshipCache.alertSpecials = null;
+            worshipCache.nextBaseTimes = null;
+            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
+            setPermForBootGate("default", [], { hasBeenActive: false });
+
+            scheduleDeferredAlertSync();
+            assert(activeTimers.size === 1, "tickWorshipClock rollover test must arm 1 boundary timer");
+            const [[boundaryTimerId]] = Array.from(activeTimers.entries());
+            await new Promise(r => origSetTimeout(r, 30));
+            // Do NOT fire the throttled setTimeout; trigger tickWorshipClock instead
+            coreHooks.tickWorshipClock?.();
+            assert(
+              !activeTimers.has(boundaryTimerId) && tickDoc.listenerCount() === 0,
+              "tickWorshipClock rollover must clear deferred boundary timer and interaction listeners synchronously"
+            );
+            await new Promise(r => origSetTimeout(r, 30));
+            assert(
+              activeTimers.size > 0,
+              "tickWorshipClock rollover must load alert-sync.js and run foreground alert cycle when boundary has arrived"
+            );
+            if (typeof coreHooks.scheduleNextStationAlert === "function") {
+              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+            }
+          }
+
           // Eager cases (granted OR already activated with active audio) schedule idle load immediately and deduplicate while pending
           const eagerBootCases = [
             { label: "granted + soundMode=off", permState: "granted", hasBeenActive: false, useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } },
             { label: "activated default + soft", permState: "default", hasBeenActive: true, useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} } }
           ];
           for (const pc of eagerBootCases) {
+            clearDeferredAlertTriggers();
+            resetWorshipCacheForBoot();
             lazyHooks.runForegroundAlertCycle = undefined;
             const idleTasks = [];
             const eagerDoc = createInteractDoc();
@@ -372,6 +624,7 @@ async function validateAlertsAudio() {
           }
 
           // Once lazyHooks.runForegroundAlertCycle is loaded, scheduleDeferredAlertSync is a no-op
+          clearDeferredAlertTriggers();
           lazyHooks.runForegroundAlertCycle = () => {};
           const alreadyLoadedIdle = [];
           const loadedDoc = createInteractDoc();
@@ -381,8 +634,12 @@ async function validateAlertsAudio() {
           state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft" };
           scheduleDeferredAlertSync();
           assert(alreadyLoadedIdle.length === 0 && activeTimers.size === 0 && loadedDoc.listenerCount() === 0, "scheduleDeferredAlertSync must no-op when runForegroundAlertCycle is already loaded");
-          // Restore notification mock document for subsequent sections
-          setGlobal("document", dom.doc);
+          } finally {
+            clearDeferredAlertTriggers();
+            Object.assign(worshipCache, savedCache);
+            // Restore notification mock document for subsequent sections
+            setGlobal("document", dom.doc);
+          }
         }
       );
 

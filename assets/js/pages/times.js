@@ -9,6 +9,7 @@ import {
   lazyHooks,
   OBLIGATORY_PRAYER_IDS,
   WORSHIP_TOGGLES,
+  ALERT_CATCHUP_MS,
   autoEnableAlertsForOptionalOptions,
   normalizeAlertPrefs,
   state,
@@ -1196,7 +1197,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     if (compiledShelfQuery && timesInteractionsMod && typeof timesInteractionsMod.matchesHomeDeedQuery === "function") {
       if (!timesInteractionsMod.matchesHomeDeedQuery(deed, compiledShelfQuery, "shelf")) return false;
     } else if (shelfFallbackTokens && shelfFallbackTokens.length) {
-      const hay = normArSearch(`${deed.name || ""} ${deed.kind || ""}`);
+      const hay = normArSearch(`${deed.name || ""} ${WorshipSchedule.formatShelfDeedSearchMeta(deed)}`);
       for (let i = 0; i < shelfFallbackTokens.length; i++) {
         if (!hay.includes(shelfFallbackTokens[i])) return false;
       }
@@ -1281,7 +1282,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         const { deed, dId } = spec;
         const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
         const titleStr = deed.name || "";
-        const pillStr = deed.isMonthly ? "شهري" : (deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي"));
+        const pillStr = WorshipSchedule.getShelfDeedRecurrencePill(deed);
         const kindStr = deed.kind || "";
         let btn = spec.existing;
         if (btn && btn._refs) {
@@ -1796,9 +1797,12 @@ function refreshWorshipProgressUI() {
   runWithTimesInteractions((mod, ctx) => mod.refreshWorshipProgressUI(ctx));
 }
 
+const MAX_DEFERRED_ALERT_TIMEOUT_MS = 2147483647;
 let deferredAlertSyncScheduled = false;
 let cancelDeferredAlertInteraction = null;
 let deferredAlertInteractionDoc = null;
+let deferredAlertBoundaryTimer = null;
+let deferredAlertBoundaryMs = Infinity;
 
 function hasActiveAlertAudio(prefs) {
   if (prefs.soundMode !== "off") return true;
@@ -1819,7 +1823,114 @@ function shouldEagerLoadAlertSync() {
   return false;
 }
 
+function clearDeferredAlertTriggers() {
+  if (cancelDeferredAlertInteraction) {
+    const cancel = cancelDeferredAlertInteraction;
+    cancelDeferredAlertInteraction = null;
+    deferredAlertInteractionDoc = null;
+    cancel();
+  }
+  if (deferredAlertBoundaryTimer !== null) {
+    clearTimeout(deferredAlertBoundaryTimer);
+    deferredAlertBoundaryTimer = null;
+  }
+  deferredAlertBoundaryMs = Infinity;
+}
+
+function computeNextPassiveAlertBoundary(now, prefs) {
+  const nowMs = now instanceof Date ? now.getTime() : Date.now();
+  if (!Number.isFinite(nowMs)) return { catchupDue: false, boundaryMs: Infinity };
+  const preMins = Number(prefs && prefs.preAlertMinutes) || 0;
+  const preOffsetMs = preMins > 0 ? preMins * 60000 : 0;
+  let catchupDue = false;
+  let nextBoundaryMs = Infinity;
+
+  const considerMs = ts => {
+    if (!Number.isFinite(ts)) return;
+    const elapsed = nowMs - ts;
+    if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS) {
+      catchupDue = true;
+    } else if (ts > nowMs && ts < nextBoundaryMs) {
+      nextBoundaryMs = ts;
+    }
+  };
+  const considerDate = (dt, includePre = true) => {
+    if (!(dt instanceof Date)) return;
+    const ts = dt.getTime();
+    if (!Number.isFinite(ts)) return;
+    considerMs(ts);
+    if (includePre && preOffsetMs > 0) considerMs(ts - preOffsetMs);
+  };
+
+  const coreStations = getCoreStations();
+  for (let i = 0; i < coreStations.length; i++) {
+    considerDate(coreStations[i]?.time, true);
+  }
+  if (worshipCache.alertSpecials && typeof worshipCache.alertSpecials === "object") {
+    for (const st of Object.values(worshipCache.alertSpecials)) {
+      considerDate(st?.time, true);
+    }
+  }
+  if (worshipCache.nextBaseTimes && typeof worshipCache.nextBaseTimes === "object") {
+    const nextPt = worshipCache.nextBaseTimes.pt;
+    if (nextPt && typeof nextPt === "object") {
+      for (const dt of Object.values(nextPt)) {
+        considerDate(dt, true);
+      }
+    }
+    const nextSunnah = worshipCache.nextBaseTimes.sunnah;
+    if (nextSunnah && typeof nextSunnah === "object") {
+      considerDate(nextSunnah.middleOfTheNight, true);
+      considerDate(nextSunnah.nightPrayer, true);
+    }
+  }
+  if (prefs && prefs.hijriOccasions === true) {
+    const ptList = [
+      worshipCache.prevBaseTimes?.pt,
+      worshipCache.baseTimes?.pt,
+      worshipCache.nextBaseTimes?.pt
+    ];
+    for (let i = 0; i < ptList.length; i++) {
+      const pt = ptList[i];
+      if (!pt || typeof pt !== "object") continue;
+      if (pt.sunrise instanceof Date && Number.isFinite(pt.sunrise.getTime())) {
+        considerMs(pt.sunrise.getTime() + 30 * 60000);
+      } else if (pt.fajr instanceof Date && Number.isFinite(pt.fajr.getTime())) {
+        considerMs(pt.fajr.getTime() + 60 * 60000);
+      }
+      if (pt.maghrib instanceof Date && Number.isFinite(pt.maghrib.getTime())) {
+        considerMs(pt.maghrib.getTime() + 15 * 60000);
+      }
+    }
+  }
+  if (!catchupDue && !Number.isFinite(nextBoundaryMs)) {
+    if (Number.isFinite(worshipCache.nextTransitionMs) && worshipCache.nextTransitionMs > nowMs) {
+      nextBoundaryMs = worshipCache.nextTransitionMs;
+    }
+  }
+  return { catchupDue, boundaryMs: nextBoundaryMs };
+}
+
+function triggerPassiveAlertBoundaryLoad() {
+  clearDeferredAlertTriggers();
+  if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
+  deferredAlertSyncScheduled = true;
+  loadAlertSyncModule()
+    .then(mod => {
+      if (!mod || typeof mod.runForegroundAlertCycle !== "function") return;
+      const coreStations = getCoreStations();
+      if (coreStations.length) {
+        mod.runForegroundAlertCycle(new Date(), coreStations, { syncSw: false });
+      }
+    })
+    .catch(() => {})
+    .finally(() => {
+      deferredAlertSyncScheduled = false;
+    });
+}
+
 function scheduleAlertSyncIdleRun() {
+  clearDeferredAlertTriggers();
   if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
   deferredAlertSyncScheduled = true;
   const run = () => {
@@ -1841,34 +1952,69 @@ function scheduleAlertSyncIdleRun() {
 }
 
 function scheduleDeferredAlertSync() {
-  if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
+  if (typeof lazyHooks.runForegroundAlertCycle === "function") {
+    clearDeferredAlertTriggers();
+    return;
+  }
+  if (deferredAlertSyncScheduled) return;
   if (shouldEagerLoadAlertSync()) {
-    if (cancelDeferredAlertInteraction) {
-      const cancel = cancelDeferredAlertInteraction;
-      cancelDeferredAlertInteraction = null;
-      deferredAlertInteractionDoc = null;
-      cancel();
-    }
     scheduleAlertSyncIdleRun();
     return;
   }
   const prefs = normalizeAlertPrefs(state.alertPrefs);
-  if (prefs.enabled === false || !hasActiveAlertAudio(prefs)) return;
-  if (typeof document === "undefined" || typeof document.addEventListener !== "function") return;
-  if (cancelDeferredAlertInteraction && deferredAlertInteractionDoc === document) return;
-  if (cancelDeferredAlertInteraction) {
-    cancelDeferredAlertInteraction();
-    cancelDeferredAlertInteraction = null;
-    deferredAlertInteractionDoc = null;
+  if (prefs.enabled === false || !hasActiveAlertAudio(prefs)) {
+    clearDeferredAlertTriggers();
+    return;
   }
-  deferredAlertInteractionDoc = document;
-  cancelDeferredAlertInteraction = onFirstUserInteraction(() => {
-    cancelDeferredAlertInteraction = null;
-    deferredAlertInteractionDoc = null;
-    if (typeof lazyHooks.runForegroundAlertCycle === "function") return;
-    if (!shouldEagerLoadAlertSync()) return;
+  const now = new Date();
+  const { catchupDue, boundaryMs } = computeNextPassiveAlertBoundary(now, prefs);
+  if (catchupDue) {
     scheduleAlertSyncIdleRun();
-  });
+    return;
+  }
+  if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
+    if (!cancelDeferredAlertInteraction || deferredAlertInteractionDoc !== document) {
+      if (cancelDeferredAlertInteraction) {
+        cancelDeferredAlertInteraction();
+        cancelDeferredAlertInteraction = null;
+        deferredAlertInteractionDoc = null;
+      }
+      deferredAlertInteractionDoc = document;
+      cancelDeferredAlertInteraction = onFirstUserInteraction(() => {
+        clearDeferredAlertTriggers();
+        if (typeof lazyHooks.runForegroundAlertCycle === "function") return;
+        if (!shouldEagerLoadAlertSync()) return;
+        scheduleAlertSyncIdleRun();
+      });
+    }
+  }
+  if (Number.isFinite(boundaryMs)) {
+    if (deferredAlertBoundaryTimer !== null && deferredAlertBoundaryMs === boundaryMs) return;
+    if (deferredAlertBoundaryTimer !== null) {
+      clearTimeout(deferredAlertBoundaryTimer);
+      deferredAlertBoundaryTimer = null;
+    }
+    deferredAlertBoundaryMs = boundaryMs;
+    const delay = Math.min(Math.max(0, boundaryMs - now.getTime()), MAX_DEFERRED_ALERT_TIMEOUT_MS);
+    deferredAlertBoundaryTimer = setTimeout(() => {
+      deferredAlertBoundaryTimer = null;
+      if (typeof lazyHooks.runForegroundAlertCycle === "function") {
+        clearDeferredAlertTriggers();
+        return;
+      }
+      if (Date.now() < deferredAlertBoundaryMs) {
+        scheduleDeferredAlertSync();
+        return;
+      }
+      triggerPassiveAlertBoundaryLoad();
+    }, delay);
+  } else {
+    if (deferredAlertBoundaryTimer !== null) {
+      clearTimeout(deferredAlertBoundaryTimer);
+      deferredAlertBoundaryTimer = null;
+    }
+    deferredAlertBoundaryMs = Infinity;
+  }
 }
 
 function renderWorshipTimes() {
@@ -1929,9 +2075,12 @@ function renderWorshipTimes() {
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
   if (typeof lazyHooks.runForegroundAlertCycle === "function") {
+    clearDeferredAlertTriggers();
     lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: true });
   } else if (worshipBootState.firstCardPaintDone && coreStations.length) {
     scheduleDeferredAlertSync();
+  } else {
+    clearDeferredAlertTriggers();
   }
   const modalRoot = $("#modalRoot");
   if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
@@ -1964,6 +2113,8 @@ function tickWorshipClock() {
   renderWorshipSections(now, state.stations);
   if (typeof lazyHooks.runForegroundAlertCycle === "function") {
     lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: false });
+  } else if (now.getTime() >= deferredAlertBoundaryMs) {
+    triggerPassiveAlertBoundaryLoad();
   }
 }
 
@@ -2280,4 +2431,4 @@ bootPage({
   }
 });
 
-export { shouldEagerLoadAlertSync, scheduleDeferredAlertSync };
+export { shouldEagerLoadAlertSync, scheduleDeferredAlertSync, clearDeferredAlertTriggers };
