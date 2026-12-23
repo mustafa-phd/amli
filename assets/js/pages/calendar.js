@@ -23,7 +23,7 @@ import {
   bootPage,
   closeHeaderPopovers,
   dismissToast,
-  scheduleIdleWork,
+  schedulePostPaintIdleWork,
   debounce,
   escapeHtml,
   openItemReader
@@ -1269,7 +1269,7 @@ Object.assign(coreHooks, {
 
 const scheduleIdleSearchPrecomputation = createChunkedIdlePrecomputer(
   (items, start, end) => precomputeSearchFields(items, start, end),
-  { scheduleFn: scheduleIdleWork }
+  { scheduleFn: schedulePostPaintIdleWork }
 );
 
 bootPage({

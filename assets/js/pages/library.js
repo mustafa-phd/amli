@@ -7,6 +7,7 @@ import {
   DEFAULT_COLLECTION_ID,
   state,
   ic,
+  setSvgIcon,
   announceStatus,
   setFieldError,
   clearFieldError,
@@ -16,7 +17,7 @@ import {
   readSavedDeedMetaCache
 } from "../state.js";
 import "../astro-engine.js";
-import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal, renderDataPending } from "../state.js";
+import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, appendNodesInFrames } from "../state.js";
 import {
   bootPage,
   toast,
@@ -35,7 +36,7 @@ import {
   loadCatalogInBackground,
   resolveCanonicalItem,
   ensureDeedSharedCss,
-  scheduleIdleWork,
+  schedulePostPaintIdleWork,
   bindModalWarmup
 } from "../core-app.js";
 import {
@@ -211,7 +212,7 @@ const runIdleLibrarySearchPrecomputation = createChunkedIdlePrecomputer(
   (items, start, end) => {
     for (let i = start; i < end; i++) getLibrarySearchFields(items[i]);
   },
-  { scheduleFn: scheduleIdleWork }
+  { scheduleFn: schedulePostPaintIdleWork }
 );
 
 function scheduleIdleLibrarySearchPrecomputation(items = state.data) {
@@ -357,18 +358,47 @@ function buildPickerRowAriaLabel(isSaved, title, colName) {
     : `إضافة «${cleanTitle}» إلى «${colName}»`;
 }
 
+let pickerRowTpl = null;
+
+function getPickerRowTemplate() {
+  if (pickerRowTpl) return pickerRowTpl;
+  if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
+  const tpl = document.createElement("template");
+  if (!tpl || !tpl.content) return null;
+  tpl.innerHTML = `<button type="button" class="lib-picker-item sl" role="checkbox" aria-checked="false"><span class="lib-picker-item-check" aria-hidden="true">${ic("radio_button_unchecked", "s20")}</span><span class="lib-picker-item-body"><span class="lib-picker-item-title"></span><span class="lib-picker-item-meta"></span></span></button>`;
+  const first = tpl.content.firstElementChild;
+  if (first && typeof first.cloneNode === "function") {
+    pickerRowTpl = first;
+    return pickerRowTpl;
+  }
+  return null;
+}
+
 function renderPickerRowCheckState(btn, isSaved, title, colName) {
   if (!btn) return;
   btn.setAttribute("aria-checked", String(isSaved));
   btn.classList.toggle("is-selected", isSaved);
   btn.setAttribute("aria-label", buildPickerRowAriaLabel(isSaved, title, colName));
+  const iconName = isSaved ? "check_circle-fill" : "radio_button_unchecked";
+  const svgEl = btn._pickerSlots?.checkSvg || (btn.querySelector ? btn.querySelector(".lib-picker-item-check svg") : null);
+  if (svgEl) {
+    setSvgIcon(svgEl, iconName);
+    return;
+  }
   const checkWrap = btn.querySelector ? btn.querySelector(".lib-picker-item-check") : null;
   if (checkWrap) {
-    checkWrap.innerHTML = ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20");
+    checkWrap.innerHTML = ic(iconName, "s20");
   }
 }
 
-function renderCollectionDeedPickerList({ announce = false } = {}) {
+function cancelActivePickerFrameBatch() {
+  if (activePickerState && typeof activePickerState.cancelFrameBatch === "function") {
+    activePickerState.cancelFrameBatch();
+    activePickerState.cancelFrameBatch = null;
+  }
+}
+
+function renderCollectionDeedPickerList({ announce = false, frameChunked = false } = {}) {
   if (!activePickerState) return;
   const listEl = $("#libPickerList");
   const footerEl = $("#libPickerFooter");
@@ -390,36 +420,62 @@ function renderCollectionDeedPickerList({ announce = false } = {}) {
   }
 
   if (!state.dataLoaded) {
+    cancelActivePickerFrameBatch();
     renderDataPending(listEl);
     if (footerEl) footerEl.hidden = true;
     return;
   }
 
+  const rowTemplate = getPickerRowTemplate();
   const buildPickerRow = it => {
     const itemId = Number(it.id);
     const isSaved = savedSet.has(itemId);
     const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
     const shelfName = getCanonicalShelf(it);
-    const metaText = formatDeedMetaSubtitle(shelfName, typeName, { fallback: "مفاتيح الجنان" });
-
+    const metaText = normalizeUiDigits(formatDeedMetaSubtitle(shelfName, typeName, { fallback: "مفاتيح الجنان" }));
     const displayTitle = normalizeUiDigits(it.title || "");
+    const ariaLabel = buildPickerRowAriaLabel(isSaved, displayTitle, targetCol.name);
+    const onRowClick = () => {
+      const res = toggleItemInCollection(targetCol.id, itemId, { deferLibraryRender: true });
+      if (!res.ok) return;
+      const latestCol = resolvePickerTargetCollection({ id: targetCol.id }) || targetCol;
+      renderPickerRowCheckState(row, res.saved, it.title || "", latestCol.name);
+      if (selectedPill) selectedPill.textContent = `في المجموعة: ${Array.isArray(latestCol.items) ? latestCol.items.length : 0}`;
+      announceStatus(res.saved ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»` : `تمت إزالة «${it.title}» من «${latestCol.name}»`);
+    };
+
+    let row;
+    if (rowTemplate) {
+      row = rowTemplate.cloneNode(true);
+      const checkWrap = row.firstElementChild;
+      const checkSvg = checkWrap ? checkWrap.firstElementChild : null;
+      const bodyEl = checkWrap ? checkWrap.nextElementSibling : null;
+      const titleEl = bodyEl ? bodyEl.firstElementChild : null;
+      const metaEl = titleEl ? titleEl.nextElementSibling : null;
+      row._pickerSlots = { checkSvg, titleEl, metaEl };
+      row.dataset.itemId = String(itemId);
+      row.setAttribute("aria-checked", String(isSaved));
+      row.setAttribute("aria-label", ariaLabel);
+      if (isSaved) {
+        row.classList.add("is-selected");
+        if (checkSvg) setSvgIcon(checkSvg, "check_circle-fill");
+      }
+      if (titleEl) titleEl.textContent = displayTitle;
+      if (metaEl) metaEl.textContent = metaText;
+      row.onclick = onRowClick;
+      return row;
+    }
+
     const checkSpan = el("span", { className: "lib-picker-item-check", "aria-hidden": "true" });
     checkSpan.innerHTML = ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20");
-    const row = el("button", {
+    row = el("button", {
       type: "button", className: "lib-picker-item sl" + (isSaved ? " is-selected" : ""),
       role: "checkbox", "aria-checked": String(isSaved), dataset: { itemId: String(itemId) },
-      "aria-label": buildPickerRowAriaLabel(isSaved, displayTitle, targetCol.name),
-      onclick: () => {
-        const res = toggleItemInCollection(targetCol.id, itemId, { deferLibraryRender: true });
-        if (!res.ok) return;
-        const latestCol = resolvePickerTargetCollection({ id: targetCol.id }) || targetCol;
-        renderPickerRowCheckState(row, res.saved, it.title || "", latestCol.name);
-        if (selectedPill) selectedPill.textContent = `في المجموعة: ${Array.isArray(latestCol.items) ? latestCol.items.length : 0}`;
-        announceStatus(res.saved ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»` : `تمت إزالة «${it.title}» من «${latestCol.name}»`);
-      }
+      "aria-label": ariaLabel,
+      onclick: onRowClick
     }, checkSpan, el("span", { className: "lib-picker-item-body" },
       el("span", { className: "lib-picker-item-title" }, displayTitle),
-      el("span", { className: "lib-picker-item-meta" }, normalizeUiDigits(metaText))
+      el("span", { className: "lib-picker-item-meta" }, metaText)
     ));
     return row;
   };
@@ -486,6 +542,7 @@ function renderCollectionDeedPickerList({ announce = false } = {}) {
     filtered = sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm);
   }
 
+  cancelActivePickerFrameBatch();
   listEl.innerHTML = "";
   const trimmedPickerQuery = activePickerState.query.trim();
   if (!filtered.length) {
@@ -494,6 +551,7 @@ function renderCollectionDeedPickerList({ announce = false } = {}) {
     activePickerState.renderedCount = 0;
     listEl.innerHTML = `<p class="lib-picker-empty">لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedPickerQuery)}».</p>`;
     if (footerEl) footerEl.hidden = true;
+    runIdleLibrarySearchPrecomputation.resume();
     if (announce) {
       announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedPickerQuery}» في قائمة الأعمال`);
     }
@@ -501,13 +559,36 @@ function renderCollectionDeedPickerList({ announce = false } = {}) {
   }
 
   const shown = filtered.slice(0, limit);
-  const frag = document.createDocumentFragment();
-  shown.forEach(it => frag.appendChild(buildPickerRow(it)));
-  listEl.appendChild(frag);
-  activePickerState.filtered = filtered;
-  activePickerState.filteredQuery = activePickerState.query;
-  activePickerState.renderedCount = shown.length;
+  const pickerStateRef = activePickerState;
+  pickerStateRef.filtered = filtered;
+  pickerStateRef.filteredQuery = pickerStateRef.query;
   syncPickerFooter(shown.length, filtered.length);
+  if (frameChunked && !querySpec && shown.length > 8 && listEl.isConnected !== false) {
+    pickerStateRef.renderedCount = 0;
+    pickerStateRef.cancelFrameBatch = appendNodesInFrames(listEl, shown, {
+      initialCount: 8,
+      chunkSize: 8,
+      renderNode: buildPickerRow,
+      onChunk(mounted) {
+        if (activePickerState === pickerStateRef) {
+          pickerStateRef.renderedCount += mounted.length;
+        }
+      },
+      onComplete() {
+        if (activePickerState === pickerStateRef) {
+          pickerStateRef.cancelFrameBatch = null;
+          pickerStateRef.renderedCount = shown.length;
+        }
+        runIdleLibrarySearchPrecomputation.resume();
+      }
+    });
+  } else {
+    const frag = document.createDocumentFragment();
+    shown.forEach(it => frag.appendChild(buildPickerRow(it)));
+    listEl.appendChild(frag);
+    pickerStateRef.renderedCount = shown.length;
+    runIdleLibrarySearchPrecomputation.resume();
+  }
   if (announce) {
     announceStatus(formatLibraryMatchAnnouncement(shown.length, filtered.length, trimmedPickerQuery, "قائمة الأعمال", true));
   }
@@ -588,6 +669,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   if (searchInput) {
     searchInput.oninput = e => {
       if (!activePickerState) return;
+      cancelActivePickerFrameBatch();
       activePickerState.query = e && e.target ? String(e.target.value || "") : "";
       activePickerState.limit = DEED_PICKER_PAGE_SIZE;
       if (clearBtn) clearBtn.hidden = !activePickerState.query.trim();
@@ -601,6 +683,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   if (clearBtn) {
     clearBtn.onclick = () => {
       if (!activePickerState) return;
+      cancelActivePickerFrameBatch();
       schedulePickerSearchRender.cancel();
       activePickerState.query = "";
       activePickerState.limit = DEED_PICKER_PAGE_SIZE;
@@ -625,8 +708,10 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   const flushPickerOnClose = () => {
     cancelRaf(pickerInitialRafId);
     pickerInitialRafId = null;
+    cancelActivePickerFrameBatch();
     schedulePickerSearchRender.cancel();
     activePickerState = null;
+    runIdleLibrarySearchPrecomputation.resume();
     if (state.dirtyTabs && state.dirtyTabs.library) {
       state.dirtyTabs.library = false;
       renderLibraryTab();
@@ -638,13 +723,16 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     };
   }
 
+  runIdleLibrarySearchPrecomputation.pause();
   if (!state.dataLoaded) {
     loadCatalogInBackground({ index: true, schedule: false, buckets: false })
       .then(() => {
         scheduleIdleLibrarySearchPrecomputation(state.data);
-        if (activePickerState === pickerState) renderCollectionDeedPickerList();
+        if (activePickerState === pickerState) renderCollectionDeedPickerList({ frameChunked: true });
       })
-      .catch(() => {});
+      .catch(() => {
+        runIdleLibrarySearchPrecomputation.resume();
+      });
   } else {
     scheduleIdleLibrarySearchPrecomputation(state.data);
   }
@@ -654,10 +742,10 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     pickerInitialRafId = requestAnimationFrame(() => {
       pickerInitialRafId = null;
       if (activePickerState !== pickerState) return;
-      renderCollectionDeedPickerList();
+      renderCollectionDeedPickerList({ frameChunked: true });
     });
   } else {
-    renderCollectionDeedPickerList();
+    renderCollectionDeedPickerList({ frameChunked: true });
   }
 }
 
