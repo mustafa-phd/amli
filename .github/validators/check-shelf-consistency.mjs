@@ -2,10 +2,12 @@ import { createAssert, loadCoreDatasets, readJson, readText, runCli } from "./li
 import { CANONICAL_SHELF_ORDER } from "../../assets/js/state.js";
 import {
   SEARCH_QUERY_SYNONYMS,
+  areDeedMetaPartsEquivalent,
   buildExpandedQueryGroups,
   computeItemSearchFields,
   formatDeedMetaSubtitle,
   getCanonicalShelf,
+  getSearchQuerySpec,
   isDiscoverableEntry,
   matchesArWord,
   matchesItemSearchQuery,
@@ -14,7 +16,7 @@ import {
   titleMatchRankExpanded,
   titleMatchTierExpanded
 } from "../../assets/js/search-helpers.js";
-import { filterLibraryItems } from "../../assets/js/pages/library.js";
+import { filterLibraryItems, matchesLibraryQuery } from "../../assets/js/pages/library.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import {
   DEATH_TAG_SET,
@@ -839,7 +841,29 @@ export function validateShelfConsistency(datasets) {
     { queries: ["المعوذتان", "معوذتان"], mustInclude: [401] },
     { queries: ["استخارة بالسبحة", "استخارة بالمسبحة"], mustInclude: [479] },
     { q: "إلهي عظم البلاء", mustInclude: [73] },
-    { q: "دعاء كميل بن زياد", mustInclude: [51] }
+    { q: "دعاء كميل بن زياد", mustInclude: [51] },
+    // Canonical ranking: title-prefix & leading devotional-type outrank embedded post-ziyarah / taqibat titles
+    { q: "زيارة الإمام الحسين", sorted: true, firstId: 258 },
+    { q: "زيارة أمير المؤمنين", sorted: true, firstId: 235 },
+    { q: "زيارة الإمام الجواد", sorted: true, firstId: 274 },
+    { q: "صلاة الوتيرة", sorted: true, firstId: 443, mustInclude: [443, 7] },
+    // 12 verified devotional aliases & numeric Qadr nights
+    { q: "الوتيرة", sorted: true, firstId: 443, mustInclude: [443, 7] },
+    { queries: ["العسكريين", "زيارة العسكريين"], sorted: true, mustInclude: [291] },
+    { q: "يوم النوروز", sorted: true, firstId: 210 },
+    { queries: ["ليلة 19", "ليلة ١٩"], sorted: true, mustInclude: [160] },
+    { queries: ["ليلة 21", "ليلة ٢١"], sorted: true, mustInclude: [161, 162, 172] },
+    { queries: ["ليلة 23", "ليلة ٢٣"], sorted: true, mustInclude: [164, 173] },
+    { q: "صلاة ليلة القدر", sorted: true, mustInclude: [159, 160, 161, 173] },
+    { q: "اللهم كن لوليك", sorted: true, mustInclude: [307, 173] },
+    { q: "دعاء صفوان", sorted: true, mustInclude: [264, 265] },
+    { q: "علقم", sorted: true, mustInclude: [264] },
+    { q: "بالسبحة", sorted: true, mustInclude: [479] },
+    // Composite ziyarah-heading bleed & broad shelf guards
+    { q: "زيارة الإمام المهدي", sorted: true, mustExclude: [303, 304, 306, 307] },
+    { q: "زيارة الإمام الكاظم", sorted: true, mustExclude: [273] },
+    { q: "صلاة الآيات", sorted: true, exactIds: [], mustExclude: [422, 487, 482, 493, 417] },
+    { q: "دعاء الفرج", sorted: true, exactCount: 5, firstId: 73, mustInclude: [73, 65, 591, 692, 363] }
   ];
 
   for (const rule of searchRules) {
@@ -878,10 +902,25 @@ export function validateShelfConsistency(datasets) {
     ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
     ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 5 }],
     ["تعقيب", "التعقيب", { exactCount: 16 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
-    ["نافلة", "النافلة", { exactCount: 1 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 105 }],
+    ["نافلة", "النافلة", { exactCount: 1 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 94 }],
     ["صلاة", "الصلاة", { exactCount: 139 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
     ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],
+    ["صلاة لقضاء الحاجة", "صلاة قضاء الحاجة", { nonEmpty: true }],
+    ["دعاء لحاجة", "دعاء حاجة", { nonEmpty: true }],
+    ["بسورة يس", "سورة يس", { nonEmpty: true }],
+    ["الشر", "شر", { nonEmpty: true }],
+    ["الرب", "رب", { nonEmpty: true }],
+    ["لقضاء", "قضاء", { nonEmpty: true }],
+    ["لحاجة", "حاجة", { nonEmpty: true }],
+    ["بآية", "آية", { nonEmpty: true }],
+    ["لدفع", "دفع", { nonEmpty: true }],
+    ["لحفظ", "حفظ", { nonEmpty: true }],
+    ["لمرض", "مرض", { nonEmpty: true }],
+    ["بدعاء", "دعاء", { nonEmpty: true }],
+    ["وصلاة", "صلاة", { nonEmpty: true }],
+    ["فدعاء", "دعاء", { nonEmpty: true }],
+    ["كصلاة", "صلاة", { nonEmpty: true }],
     ["عاشورا", "عاشوراء"], ["صلاة الصبح", "صلاة الفجر", { sorted: true }],
     ["مسافر", "المسافر", { minCount: 10 }], ["مديون", "المديون", { minCount: expectedDebtIds.length, mustInclude: expectedDebtIds }],
     ["فقير", "الفقير", { minCount: 8, mustInclude: [577, 578] }], ["حامل", "الحامل", { minCount: 2, mustInclude: [524, 681] }],
@@ -905,7 +944,10 @@ export function validateShelfConsistency(datasets) {
     ["التي", "دعاء تي فقط", false], ["اله", "دعاء له في الشدة", false], ["الي", "دعاء لي ولأهلي", false],
     ["الله", "الحمد لله رب العالمين", true], ["الهم", "دعاء للهم والغم", true], ["الم", "دعاء لألم العين", true],
     ["والدين", "قضاء الدين", false], ["والد", "دعاء الدار", false], ["والدة", "دعاء الدة", false],
-    ["اللهم", "دعاء لهم في الشدة", false], ["الهم", "دعاء لهم في الشدة", false], ["بالغ", "دعاء الغيب", false]
+    ["اللهم", "دعاء لهم في الشدة", false], ["الهم", "دعاء لهم في الشدة", false], ["بالغ", "دعاء الغيب", false],
+    ["إلهي", "هي في الدعاء", false], ["الآن", "إن الله غفور", false],
+    ["واحد", "يوم الأحد", false], ["بعيد", "عيد الفطر", false], ["كانت", "أنت ربي", false],
+    ["الشر", "دفع شر الأعداء", true], ["الرب", "يا رب العالمين", true]
   ];
   for (const [term, text, expected] of wordMatchCases) {
     assert(
@@ -949,7 +991,7 @@ export function validateShelfConsistency(datasets) {
     "زيارة الإمام علي النقي", "زيارة أبو عبد الله", "النوافل", "ذاكرة", "دعاء للشفاء", "للشفاء",
     "دعاء للزواج", "للزواج", "الشفاء والعافية", "الرزق والبركة", "التوبة والاستغفار", "والدين",
     "سورة الملك", "سورة تبارك", "وداع", "دخول", "إذن", "خواص", "سور", "آيات", "تهليلات",
-    "استغفار", "تسبيحات"
+    "استغفار", "تسبيحات", "صلاة الآيات", "صلاة لقضاء الحاجة", "دعاء لحاجة", "بسورة يس"
   ];
   for (const q of parityQueries) {
     const calIds = runSearchIds(q);
@@ -959,6 +1001,53 @@ export function validateShelfConsistency(datasets) {
       `Calendar vs. library search parity mismatch for query ${JSON.stringify(q)}: calendar=${JSON.stringify(calIds)}, library=${JSON.stringify(libIds)}`
     );
   }
+
+  // Library matchesLibraryQuery string-path expanded matching parity (phraseStrings & tokenGroups)
+  assert(
+    matchesLibraryQuery(normArSearch("دعاء بعد صلاة زيارة عاشوراء"), getSearchQuerySpec("دعاء علقمة")) === true,
+    "matchesLibraryQuery string-path must match phraseStrings synonym query 'دعاء علقمة'"
+  );
+  assert(
+    matchesLibraryQuery(normArSearch("صلاة العشاء وتعقيباتها ونافلتها"), getSearchQuerySpec("الوتيرة")) === true,
+    "matchesLibraryQuery string-path must match phraseStrings synonym query 'الوتيرة'"
+  );
+  assert(
+    matchesLibraryQuery(normArSearch("زيارة الإمام الحسين عليه السلام"), getSearchQuerySpec("زيارة أبو عبد الله")) === true,
+    "matchesLibraryQuery string-path must match tokenGroups synonym query 'زيارة أبو عبد الله'"
+  );
+  assert(
+    matchesLibraryQuery(normArSearch("دعاء كميل"), getSearchQuerySpec("دعاء علقمة")) === false,
+    "matchesLibraryQuery string-path must reject unrelated text for 'دعاء علقمة'"
+  );
+
+  // Unified deed subtitle & facet deduplication helpers
+  assert(areDeedMetaPartsEquivalent("المناجاة", "مناجاة") === true, "areDeedMetaPartsEquivalent must match المناجاة/مناجاة");
+  assert(areDeedMetaPartsEquivalent("أعمال ومناسك", "أعمال ومناسك") === true, "areDeedMetaPartsEquivalent must match identical strings");
+  assert(areDeedMetaPartsEquivalent("أدعية الحوائج والفرج", "أدعية") === false, "areDeedMetaPartsEquivalent must distinguish distinct facets");
+  assert(
+    formatDeedMetaSubtitle("الأدعية المأثورة", "أدعية", { showShelf: true, showType: false }) === "الأدعية المأثورة",
+    "formatDeedMetaSubtitle with showType:false must return only canonical shelf"
+  );
+  assert(
+    formatDeedMetaSubtitle("", "أدعية", { showShelf: true, showType: false, fallback: "مفاتيح الجنان" }) === "مفاتيح الجنان",
+    "formatDeedMetaSubtitle with showType:false and empty shelf must use fallback"
+  );
+  assert(
+    formatDeedMetaSubtitle("المناجاة", "مناجاة") === "المناجاة",
+    "formatDeedMetaSubtitle must deduplicate equivalent shelf and type"
+  );
+  const calendarJs = readText("assets/js/pages/calendar.js");
+  const libraryJs = readText("assets/js/pages/library.js");
+  assert(
+    calendarJs.includes("areDeedMetaPartsEquivalent(catF, typeF)") &&
+    calendarJs.includes("formatDeedMetaSubtitle(catF, typeF)") &&
+    !calendarJs.includes("`${typeF} • ${catF}`"),
+    "calendar.js must deduplicate equivalent type and category facet labels via shared helpers"
+  );
+  assert(
+    libraryJs.includes("showType: false") && !libraryJs.includes("Array.isArray(querySpec.groups)"),
+    "library.js must suppress redundant type labels in type-grouped cards and remove stale querySpec.groups check"
+  );
 
   // Unified deed subtitle helper: 0 tautological subtitles across all discoverable entries
   const stripAl = s => String(s || "").replace(/(^|\s|و)ال/g, "$1");

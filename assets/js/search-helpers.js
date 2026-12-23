@@ -56,18 +56,23 @@ function stripDefiniteArticle(s) {
   return s.replace(/(^|\s|و)ال/g, "$1");
 }
 
+function areDeedMetaPartsEquivalent(a, b) {
+  const left = typeof a === "string" ? a.trim() : "";
+  const right = typeof b === "string" ? b.trim() : "";
+  return Boolean(left && right && stripDefiniteArticle(left) === stripDefiniteArticle(right));
+}
+
 function formatDeedMetaSubtitle(shelf, type, options = {}) {
   const shelfName = typeof shelf === "string" ? shelf.trim() : "";
   const itemType = typeof type === "string" ? type.trim() : "";
   const showShelf = options.showShelf !== false;
+  const showType = options.showType !== false;
   const fallback = typeof options.fallback === "string" ? options.fallback : "";
-  const isRedundantType = Boolean(
-    itemType && shelfName && stripDefiniteArticle(itemType) === stripDefiniteArticle(shelfName)
-  );
+  const isRedundantType = areDeedMetaPartsEquivalent(shelfName, itemType);
   if (showShelf && shelfName) {
-    return itemType && !isRedundantType ? `${shelfName} • ${itemType}` : shelfName;
+    return showType && itemType && !isRedundantType ? `${shelfName} • ${itemType}` : shelfName;
   }
-  return itemType || shelfName || fallback;
+  return (showType ? itemType : "") || shelfName || fallback;
 }
 
 function isPublishablePractice(it) {
@@ -104,7 +109,12 @@ function normArSearch(s) {
 }
 
 function finalizeArSearch(normText) {
-  return normText ? normText.toLowerCase().replace(/\s+/g, " ").trim() : "";
+  if (!normText) return "";
+  return normText
+    .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 const normalizedShelfCache = new Map();
@@ -169,6 +179,19 @@ function isCompositeBleedMain(rawMain) {
   );
 }
 
+const ZIYARAH_MAIN_WORD_RE = /(?:^|\s)(?:ال)?زياره(?=\s|$)/g;
+const BROAD_COMPOUND_SHELVES = new Set(["خواص السور والآيات", "أدعية الحوائج والفرج"]);
+const BROAD_COMPOUND_TAGS = new Set(["السور والآيات"]);
+
+function getSafeMainSearchText(it, sMain) {
+  if (!sMain || isCompositeBleedMain(it?.main)) return "";
+  const itemType = typeof it?.type === "string" ? it.type.trim() : "";
+  if (itemType && itemType !== "زيارات وإذن دخول ووداع" && /(?:^|\s)(?:ال)?زياره(?=\s|$)/.test(sMain)) {
+    return sMain.replace(ZIYARAH_MAIN_WORD_RE, " ").replace(/\s+/g, " ").trim();
+  }
+  return sMain;
+}
+
 const itemSearchFieldsCache = new WeakMap();
 
 function getItemSearchFields(it) {
@@ -179,7 +202,7 @@ function getItemSearchFields(it) {
 function computeItemSearchFields(it) {
   if (!it || typeof it !== "object") return null;
   let entry = itemSearchFieldsCache.get(it);
-  if (entry && typeof entry._sGlobal === "string" && typeof entry._sTitle === "string") {
+  if (entry && typeof entry._sGlobal === "string" && typeof entry._sTitle === "string" && typeof entry._sSpecificGlobal === "string") {
     return entry;
   }
   const normTitle = entry && typeof entry._normTitle === "string"
@@ -194,14 +217,26 @@ function computeItemSearchFields(it) {
   const sMain = finalizeArSearch(normMain);
   const shelf = getCanonicalShelf(it);
   const sShelf = getNormalizedShelf(shelf);
+  const sShelfSpecific = BROAD_COMPOUND_SHELVES.has(shelf) ? "" : sShelf;
   const sTemporal = normArSearch(`${getItemTemporalLabel(it)} ${it.temporal || ""}`);
-  const sTags = Array.isArray(it.tags) && it.tags.length ? normArSearch(it.tags.join(" ")) : "";
+  const tagsList = Array.isArray(it.tags) && it.tags.length ? it.tags : null;
+  const sTags = tagsList ? normArSearch(tagsList.join(" ")) : "";
+  let sTagsSpecific = sTags;
+  if (tagsList && tagsList.some(t => BROAD_COMPOUND_TAGS.has(t))) {
+    const filteredTags = tagsList.filter(t => !BROAD_COMPOUND_TAGS.has(t));
+    sTagsSpecific = filteredTags.length ? normArSearch(filteredTags.join(" ")) : "";
+  }
 
-  const sSafeMain = isCompositeBleedMain(it.main) ? "" : sMain;
+  const sSafeMain = getSafeMainSearchText(it, sMain);
   const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
   const sOther = joinNonEmptySearchParts(sCal, sShelf);
   const sCore = joinNonEmptySearchParts(joinNonEmptySearchParts(sTitle, sAbout, sShelf), sTemporal, sTags);
   const sGlobal = joinNonEmptySearchParts(joinNonEmptySearchParts(sTitle, sAbout, sSafeMain), sShelf, joinNonEmptySearchParts(sTemporal, sTags));
+  const sSpecificGlobal = joinNonEmptySearchParts(
+    joinNonEmptySearchParts(sTitle, sAbout, sSafeMain),
+    sShelfSpecific,
+    joinNonEmptySearchParts(sTemporal, sTagsSpecific)
+  );
 
   entry = {
     _normTitle: normTitle,
@@ -210,7 +245,8 @@ function computeItemSearchFields(it) {
     _sCal: sCal,
     _sOther: sOther,
     _sCore: sCore,
-    _sGlobal: sGlobal
+    _sGlobal: sGlobal,
+    _sSpecificGlobal: sSpecificGlobal
   };
   itemSearchFieldsCache.set(it, entry);
   return entry;
@@ -358,7 +394,20 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "استخاره بالسبحه": ["الاستخارة بالتسبيح"],
   "استخاره بالمسبحه": ["الاستخارة بالتسبيح"],
   "الهي عظم البلاء": ["عظم البلاء"],
-  "دعاء كميل بن زياد": ["دعاء كميل"]
+  "دعاء كميل بن زياد": ["دعاء كميل"],
+  "الوتيره": ["الوتيرة", "صلاة العشاء"],
+  "العسكريين": ["الإمام الهادي والإمام العسكري"],
+  "زياره العسكريين": ["زيارة الإمام الهادي والإمام العسكري"],
+  "يوم النوروز": ["عيد النيروز", "يوم النيروز"],
+  "ليله 19": ["ليلة التاسع عشر"],
+  "ليله 21": ["ليلة الحادي والعشرين"],
+  "ليله 23": ["الليلة الثالثة والعشرين"],
+  "صلاه ليله القدر": ["الأعمال المشتركة لليالي القدر", "أعمال ليلة التاسع عشر", "أعمال ليلة الحادي والعشرين", "أعمال الليلة الثالثة والعشرين"],
+  "اللهم كن لوليك": ["دعاء لإمام الزمان", "بقية أعمال الليلة الثالثة والعشرين من رمضان"],
+  "دعاء صفوان": ["دعاء بعد صلاة زيارة عاشوراء", "خبر صفوان"],
+  "علقم": ["دعاء بعد صلاة زيارة عاشوراء"],
+  "السبحه": ["الاستخارة بالتسبيح"],
+  "دعاء الفرج": ["دعاء الفرج", "دعاء عظم البلاء"]
 });
 
 const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
@@ -367,43 +416,60 @@ const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
 );
 
 const searchArWordRegexCache = new Map();
-const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الم", "الي", "الام"]);
-const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الولاده"]);
-const ROOT_WAW_AL_LEXEMES = new Set(["والد", "والده", "والدي", "والدين", "والديه"]);
+const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الهي", "الم", "الي", "الام"]);
+const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الولاده", "الان"]);
+const PROCLITIC_CHARS = new Set(["و", "ف", "ب", "ل", "ك"]);
+const PROTECTED_PROCLITIC_LEXEMES = new Set([
+  "والد", "والده", "والدي", "والدين", "والديه",
+  "واحد", "واحده", "بعيد", "بعيده", "كانت", "كانوا", "وداع", "بالغ"
+]);
 
 function normalizeArQueryProclitic(term) {
   if (!term || term.includes(" ") || term.length < 4) return term;
-  if (PROTECTED_DEF_AL_LEXEMES.has(term) || ROOT_WAW_AL_LEXEMES.has(term)) return term;
-  if (term.startsWith("لل")) return `ال${term.slice(2)}`;
-  if (term.length < 5) return term;
-  const first = term[0];
-  if ((first === "و" || first === "ف" || first === "ب" || first === "ك") && term.startsWith("ال", 1)) {
-    return term.slice(1);
+  if (PROTECTED_DEF_AL_LEXEMES.has(term) || PROTECTED_PROCLITIC_LEXEMES.has(term) || ROOT_HAMZA_AL_LEXEMES.has(term)) {
+    return term;
   }
-  return term;
+  if (term.startsWith("لل")) return `ال${term.slice(2)}`;
+  const first = term[0];
+  if (!PROCLITIC_CHARS.has(first)) return term;
+  if (term.startsWith("ال", 1)) {
+    const tail = term.slice(1);
+    if (term.length >= 5 || ROOT_HAMZA_AL_LEXEMES.has(tail)) {
+      return tail;
+    }
+    return term;
+  }
+  return term.slice(1);
 }
 
-function lookupSearchSynonyms(normTerm) {
-  if (!normTerm) return null;
-  if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, normTerm)) {
-    return SEARCH_QUERY_SYNONYMS[normTerm];
+function lookupSynonymDirectOrDefToggle(term) {
+  if (!term) return null;
+  if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, term)) {
+    return SEARCH_QUERY_SYNONYMS[term];
   }
-  const lookupTerm = normalizeArQueryProclitic(normTerm);
-  if (lookupTerm !== normTerm && Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, lookupTerm)) {
-    return SEARCH_QUERY_SYNONYMS[lookupTerm];
-  }
-  if (!lookupTerm.includes(" ")) {
-    if (lookupTerm.startsWith("ال") && lookupTerm.length > 2) {
-      const bare = lookupTerm.slice(2);
+  if (!term.includes(" ")) {
+    if (term.startsWith("ال") && term.length > 2) {
+      const bare = term.slice(2);
       if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, bare)) {
         return SEARCH_QUERY_SYNONYMS[bare];
       }
     } else {
-      const def = `ال${lookupTerm}`;
+      const def = `ال${term}`;
       if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, def)) {
         return SEARCH_QUERY_SYNONYMS[def];
       }
     }
+  }
+  return null;
+}
+
+function lookupSearchSynonyms(normTerm) {
+  if (!normTerm) return null;
+  const direct = lookupSynonymDirectOrDefToggle(normTerm);
+  if (direct) return direct;
+  const lookupTerm = normalizeArQueryProclitic(normTerm);
+  if (lookupTerm !== normTerm) {
+    return lookupSynonymDirectOrDefToggle(lookupTerm);
   }
   return null;
 }
@@ -415,11 +481,22 @@ function escapeSearchRegex(str) {
 function buildArWordTokenPattern(rawToken) {
   const normalizedTerm = normalizeArQueryProclitic(rawToken);
   const escaped = escapeSearchRegex(normalizedTerm);
+  const isIndefiniteProcliticStrip =
+    normalizedTerm !== rawToken &&
+    !rawToken.startsWith("لل") &&
+    !rawToken.startsWith("ال", 1);
+  if (isIndefiniteProcliticStrip) {
+    const procliticEsc = escapeSearchRegex(rawToken[0]);
+    return {
+      pattern: `(?:و|ف|ب|ل|ك)?(?:ال|لل)?(?:${procliticEsc})?${escaped}`,
+      stem: normalizedTerm
+    };
+  }
   const isRootHamzaAl = ROOT_HAMZA_AL_LEXEMES.has(normalizedTerm);
   const hasDefPrefix = !isRootHamzaAl && normalizedTerm.startsWith("ال") && normalizedTerm.length > 2;
   const canStripDefinite =
     hasDefPrefix &&
-    normalizedTerm.length >= 5 &&
+    normalizedTerm.length >= 4 &&
     !PROTECTED_DEF_AL_LEXEMES.has(normalizedTerm);
   const stem = hasDefPrefix ? normalizedTerm.slice(2) : normalizedTerm;
   const bareLamAlt = stem.startsWith("ل") ? "|ل" : "";
@@ -431,8 +508,7 @@ function buildArWordTokenPattern(rawToken) {
   return { pattern, stem };
 }
 
-function matchesArWord(text, term) {
-  if (!text || !term) return false;
+function getArWordRegexEntry(term) {
   let entry = searchArWordRegexCache.get(term);
   if (!entry) {
     const rawTokens = term.split(/\s+/).filter(Boolean);
@@ -443,14 +519,21 @@ function matchesArWord(text, term) {
       patterns.push(pattern);
       if (stem) parts.push(stem);
     }
-    const re = new RegExp(`(?:^|[\\s،.:؛()«»\\-/])${patterns.join("\\s+")}(?=$|[\\s،.:؛()«»\\-/])`);
+    const body = patterns.join("\\s+");
     entry = {
-      re,
+      re: new RegExp(`(?:^|[\\s،.:؛()«»\\-/])${body}(?=$|[\\s،.:؛()«»\\-/])`),
+      prefixRe: new RegExp(`^${body}(?=$|[\\s،.:؛()«»\\-/])`),
       stem: parts.length === 1 ? parts[0] : "",
       parts
     };
     searchArWordRegexCache.set(term, entry);
   }
+  return entry;
+}
+
+function matchesArRegexEntry(text, term, usePrefix) {
+  if (!text || !term) return false;
+  const entry = getArWordRegexEntry(term);
   if (entry.stem) {
     if (!text.includes(entry.stem)) return false;
   } else if (entry.parts.length > 1) {
@@ -458,7 +541,15 @@ function matchesArWord(text, term) {
       if (!text.includes(entry.parts[i])) return false;
     }
   }
-  return entry.re.test(text);
+  return usePrefix ? entry.prefixRe.test(text) : entry.re.test(text);
+}
+
+function matchesArWord(text, term) {
+  return matchesArRegexEntry(text, term, false);
+}
+
+function matchesArPrefix(text, term) {
+  return matchesArRegexEntry(text, term, true);
 }
 
 function matchesAllArWords(text, tokens) {
@@ -600,6 +691,28 @@ function matchesExpandedQuery(text, querySpec) {
   return true;
 }
 
+const BROAD_SHELF_QUERY_TOKENS = new Set(["خواص", "السور", "سور", "الحوايج", "حوايج"]);
+const LEADING_DEVOTIONAL_TYPES = new Set([
+  "زياره", "صلاه", "دعاء", "مناجاه", "حرز", "عوذه", "تسبيح", "تعقيب", "سوره", "اعمال", "صلوات"
+]);
+
+function isLeadingDevotionalTypeToken(tok) {
+  if (!tok) return false;
+  const norm = normalizeArQueryProclitic(tok);
+  if (LEADING_DEVOTIONAL_TYPES.has(norm)) return true;
+  if (norm.startsWith("ال") && norm.length > 2 && LEADING_DEVOTIONAL_TYPES.has(norm.slice(2))) return true;
+  return false;
+}
+
+function shouldUseSpecificGlobalHaystack(querySpec) {
+  if (!querySpec || !Array.isArray(querySpec.tokens) || querySpec.tokens.length < 2) return false;
+  for (let i = 0; i < querySpec.tokens.length; i++) {
+    const norm = normalizeArQueryProclitic(querySpec.tokens[i]);
+    if (BROAD_SHELF_QUERY_TOKENS.has(norm)) return false;
+  }
+  return true;
+}
+
 function matchesItemSearchQuery(searchFields, querySpec, extraCoreText = "", extraGlobalText = "") {
   if (!querySpec) return true;
   if (!searchFields) return false;
@@ -610,7 +723,10 @@ function matchesItemSearchQuery(searchFields, querySpec, extraCoreText = "", ext
     const coreHay = extraCoreText ? (baseCore ? `${baseCore} ${extraCoreText}` : extraCoreText) : baseCore;
     return matchesExpandedQuery(coreHay, querySpec);
   }
-  const baseGlobal = typeof searchFields._sGlobal === "string" ? searchFields._sGlobal : "";
+  const useSpecific = shouldUseSpecificGlobalHaystack(querySpec) && typeof searchFields._sSpecificGlobal === "string";
+  const baseGlobal = useSpecific
+    ? searchFields._sSpecificGlobal
+    : (typeof searchFields._sGlobal === "string" ? searchFields._sGlobal : "");
   const globalHay = extraGlobalText ? (baseGlobal ? `${baseGlobal} ${extraGlobalText}` : extraGlobalText) : baseGlobal;
   return matchesExpandedQuery(globalHay, querySpec);
 }
@@ -654,13 +770,30 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
       if (titleNorm === querySpec.phraseStrings[i]) return 4;
     }
   }
-  if (queryNorm && matchesArWord(titleNorm, queryNorm)) return 3;
+  if (queryNorm && matchesArPrefix(titleNorm, queryNorm)) return 3.5;
   if (querySpec.phraseStrings) {
     for (let i = 0; i < querySpec.phraseStrings.length; i++) {
-      if (matchesArWord(titleNorm, querySpec.phraseStrings[i])) return 3;
+      if (matchesArPrefix(titleNorm, querySpec.phraseStrings[i])) return 3.5;
     }
   }
-  return titleMatchRankExpanded(titleNorm, querySpec);
+  const firstTok = Array.isArray(querySpec.tokens) && querySpec.tokens.length >= 2 ? querySpec.tokens[0] : "";
+  const hasLeadingType = isLeadingDevotionalTypeToken(firstTok);
+  const titleStartsWithLeadType = hasLeadingType && matchesArPrefix(titleNorm, firstTok);
+  const rank = titleMatchRankExpanded(titleNorm, querySpec);
+  if (titleStartsWithLeadType && rank === 2) return 3.25;
+  let hasEmbeddedPhrase = Boolean(queryNorm && matchesArWord(titleNorm, queryNorm));
+  if (!hasEmbeddedPhrase && querySpec.phraseStrings) {
+    for (let i = 0; i < querySpec.phraseStrings.length; i++) {
+      if (matchesArWord(titleNorm, querySpec.phraseStrings[i])) {
+        hasEmbeddedPhrase = true;
+        break;
+      }
+    }
+  }
+  if (hasEmbeddedPhrase) {
+    return hasLeadingType && !titleStartsWithLeadType ? 2.5 : 3;
+  }
+  return rank;
 }
 
 function sortSearchMatches(items, querySpec, getTitleNorm = null) {
@@ -815,6 +948,7 @@ Object.assign(coreHooks, {
 export {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
+  areDeedMetaPartsEquivalent,
   formatDeedMetaSubtitle,
   isDiscoverableEntry,
   normArSearch,
@@ -823,10 +957,12 @@ export {
   getItemSearchFields,
   computeItemSearchFields,
   isCompositeBleedMain,
+  getSafeMainSearchText,
   precomputeSearchFields,
   createChunkedIdlePrecomputer,
   matchesAllTokens,
   SEARCH_QUERY_SYNONYMS,
+  isExpandedQuerySpec,
   buildExpandedQueryGroups,
   getSearchQuerySpec,
   matchesExpandedQuery,
