@@ -2204,7 +2204,14 @@ async function validatePerfBudgets() {
     !existsSync(resolve(REPO_ROOT, "data/offline_fallback_cities.json")) &&
     existsSync(resolve(REPO_ROOT, "data/cities.json")) &&
     swJs.includes("'./data/cities.json'"),
-    "data/offline_fallback_cities.json must be removed and consolidated into data/cities.json precached in sw.js CORE_ASSETS"
+    "data/offline_fallback_cities.json must be removed and consolidated into data/cities.json in sw.js CORE_ASSETS (deferred on fresh install, precached on upgrade)"
+  );
+  assert(
+    ["'./index.html'", "'./calendar.html'", "'./library.html'", "'./tracker.html'", "'./settings.html'", "'./aml.html'"].every(shell => swJs.includes(shell)) &&
+    swJs.includes("navigationPreload?.disable") &&
+    !swJs.includes("navigationPreload?.enable") &&
+    !swJs.includes("e.preloadResponse"),
+    "sw.js must precache all 6 HTML shells, disable navigationPreload on activate, and serve cached HTML cache-first without preloadResponse"
   );
   assert(
     locationHubJs.includes('from "./location-ip.js"') && /export \{[\s\S]*?autoDetectLocationByIpIfUnset/.test(locationHubJs),

@@ -172,9 +172,17 @@ export async function validateSwCacheSafety() {
       `sw.js upgrade precacheAssets must fetch unversioned ${asset} with { cache: 'no-cache' } to bypass 24h HTTP cache (got ${upgradeByUrl.get(asset)})`
     );
   }
+  const allCleanHtmlRoutes = ["./", "./calendar", "./library", "./tracker", "./settings", "./aml"];
+  for (const route of allCleanHtmlRoutes) {
+    assert(
+      upgradeByUrl.get(route) === "no-cache",
+      `sw.js upgrade precacheAssets must fetch clean HTML route ${route} with { cache: 'no-cache' } (got ${upgradeByUrl.get(route)})`
+    );
+  }
   assert(
-    upgradeByUrl.get("./") === "no-cache" && upgradeByUrl.get("./aml") === "no-cache",
-    `sw.js upgrade precacheAssets must fetch clean HTML routes with { cache: 'no-cache' } (got /=${upgradeByUrl.get("./")}, /aml=${upgradeByUrl.get("./aml")})`
+    upgradeByUrl.get("./data/sources_catalog.json") === "no-cache" &&
+    upgradeByUrl.get("./data/cities.json") === "no-cache",
+    `sw.js upgrade precacheAssets must fetch ./data/sources_catalog.json and ./data/cities.json with { cache: 'no-cache' } (got sources=${upgradeByUrl.get("./data/sources_catalog.json")}, cities=${upgradeByUrl.get("./data/cities.json")})`
   );
 
   const versionedAndImmutableSamples = [
@@ -191,10 +199,16 @@ export async function validateSwCacheSafety() {
     );
   }
 
-  // 1b. Behavioral test: FRESH install on /settings (no prior amli-v* cache) -> uses force-cache and skips unrelated home/aml assets
+  // 1b. Behavioral test: FRESH install on /settings (no prior amli-v* cache) -> precaches all 6 HTML shells + shared shell with force-cache and skips unrelated home/aml/deferred JSON assets
   const { sandbox: freshSettingsSandbox, fetchCalls: freshSettingsCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/settings` }]);
   await dispatchLifecycle(freshSettingsSandbox, "install");
   const freshSettingsByUrl = new Map(freshSettingsCalls.map(c => [c.url, c.cache]));
+  for (const route of allCleanHtmlRoutes) {
+    assert(
+      freshSettingsByUrl.get(route) === "force-cache",
+      `sw.js fresh install on /settings must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshSettingsByUrl.get(route)})`
+    );
+  }
   for (const asset of ["./assets/js/shared-shell.min.js", "./assets/js/core-app.min.js", "./assets/js/state.min.js"]) {
     assert(
       freshSettingsByUrl.get(asset) === "force-cache",
@@ -207,40 +221,67 @@ export async function validateSwCacheSafety() {
       `sw.js fresh install on /settings must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${freshSettingsByUrl.get(asset)})`
     );
   }
-  for (const excluded of ["./", "./aml", `./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json"]) {
+  for (const excluded of [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json"]) {
     assert(
       !freshSettingsByUrl.has(excluded),
-      `sw.js fresh install on /settings must not precache unrelated home/aml asset ${excluded}`
+      `sw.js fresh install on /settings must not precache unrelated home/aml/deferred asset ${excluded}`
     );
   }
 
-  // 1c. Behavioral test: FRESH install with no window clients -> falls back to home shell with force-cache
+  // 1c. Behavioral test: FRESH install with no window clients -> precaches all 6 HTML shells + home shell with force-cache while deferring cities.json & sources_catalog.json
   const { sandbox: freshFallbackSandbox, fetchCalls: freshFallbackCalls } = createRecordingInstallSandbox(swSrc, []);
   await dispatchLifecycle(freshFallbackSandbox, "install");
   const freshFallbackByUrl = new Map(freshFallbackCalls.map(c => [c.url, c.cache]));
+  for (const route of allCleanHtmlRoutes) {
+    assert(
+      freshFallbackByUrl.get(route) === "force-cache",
+      `sw.js fresh install with no window clients must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshFallbackByUrl.get(route)})`
+    );
+  }
   assert(
-    freshFallbackByUrl.get("./") === "force-cache" &&
     freshFallbackByUrl.get("./data/mafatih_home_index.json") === "force-cache" &&
-    freshFallbackByUrl.get("./data/sources_catalog.json") === "force-cache" &&
-    !freshFallbackByUrl.has("./aml"),
-    "sw.js fresh install with no window clients must fall back to home shell with force-cache (including sources_catalog.json) and exclude ./aml"
+    !freshFallbackByUrl.has("./data/sources_catalog.json") &&
+    !freshFallbackByUrl.has("./data/cities.json"),
+    "sw.js fresh install with no window clients must precache home shell with force-cache while deferring sources_catalog.json and cities.json"
   );
 
-  // 1d. Behavioral test: FRESH install on /aml -> precaches ./aml and ./data/sources_catalog.json with force-cache while skipping unrelated home assets
+  // 1d. Behavioral test: FRESH install on /aml -> precaches all 6 HTML shells and ./data/sources_catalog.json with force-cache while skipping unrelated home assets and cities.json
   const { sandbox: freshAmlSandbox, fetchCalls: freshAmlCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/aml?id=1` }]);
   await dispatchLifecycle(freshAmlSandbox, "install");
   const freshAmlByUrl = new Map(freshAmlCalls.map(c => [c.url, c.cache]));
-  assert(
-    freshAmlByUrl.get("./aml") === "force-cache" &&
-    freshAmlByUrl.get("./data/sources_catalog.json") === "force-cache",
-    `sw.js fresh install on /aml must precache ./aml and ./data/sources_catalog.json with { cache: 'force-cache' } (got /aml=${freshAmlByUrl.get("./aml")}, sources_catalog=${freshAmlByUrl.get("./data/sources_catalog.json")})`
-  );
-  for (const excluded of ["./", `./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json"]) {
+  for (const route of allCleanHtmlRoutes) {
     assert(
-      !freshAmlByUrl.has(excluded),
-      `sw.js fresh install on /aml must not precache unrelated home asset ${excluded}`
+      freshAmlByUrl.get(route) === "force-cache",
+      `sw.js fresh install on /aml must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshAmlByUrl.get(route)})`
     );
   }
+  assert(
+    freshAmlByUrl.get("./data/sources_catalog.json") === "force-cache",
+    `sw.js fresh install on /aml must precache ./data/sources_catalog.json with { cache: 'force-cache' } (got sources_catalog=${freshAmlByUrl.get("./data/sources_catalog.json")})`
+  );
+  for (const excluded of [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json"]) {
+    assert(
+      !freshAmlByUrl.has(excluded),
+      `sw.js fresh install on /aml must not precache unrelated home/deferred asset ${excluded}`
+    );
+  }
+
+  // 1e. Behavioral test: FRESH install on / -> precaches all 6 HTML shells + home assets with force-cache while deferring cities.json and sources_catalog.json
+  const { sandbox: freshHomeSandbox, fetchCalls: freshHomeCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
+  await dispatchLifecycle(freshHomeSandbox, "install");
+  const freshHomeByUrl = new Map(freshHomeCalls.map(c => [c.url, c.cache]));
+  for (const route of allCleanHtmlRoutes) {
+    assert(
+      freshHomeByUrl.get(route) === "force-cache",
+      `sw.js fresh install on / must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshHomeByUrl.get(route)})`
+    );
+  }
+  assert(
+    freshHomeByUrl.get("./data/mafatih_home_index.json") === "force-cache" &&
+    !freshHomeByUrl.has("./data/cities.json") &&
+    !freshHomeByUrl.has("./data/sources_catalog.json"),
+    "sw.js fresh install on / must precache home assets while deferring cities.json and sources_catalog.json"
+  );
 
   // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online
   const oldAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${prevVer}`;
@@ -333,40 +374,35 @@ export async function validateSwCacheSafety() {
       `sw.js must fall back to cached unversioned JS when offline (status=${offlineJsRes.status}, body=${offlineJsBody})`
     );
 
-    // 2d. Online: HTML navigation (tracker.html) is stale-while-revalidate: the cached copy is served instantly and the network copy refreshes the cache in the background
+    // 2d. Online: HTML navigation (tracker.html) is cache-first: the cached copy is served instantly with 0 network fetches and 0 cache rewrites
     const navHtmlUrl = `${ORIGIN}/tracker.html`;
     await activeCache.put(
       "./tracker.html",
-      new Response("<html>stale-tracker</html>", {
+      new Response("<html>cached-tracker</html>", {
         status: 200,
         headers: { "content-type": "text/html; charset=utf-8" }
       })
     );
     forceOffline = false;
+    const hitsBeforeNav = onlineNetworkHits;
     const freshNavRes = await dispatchFetchAndWait(fetchSandbox, navHtmlUrl);
-    const freshNavBody = await freshNavRes.text();
+    const freshNavBody = await freshNavRes.clone().text();
     assert(
-      freshNavBody === "<html>stale-tracker</html>",
-      `sw.js must serve the cached page instantly on navigation (got ${freshNavBody})`
+      freshNavBody === "<html>cached-tracker</html>" && onlineNetworkHits === hitsBeforeNav,
+      `sw.js must serve cached HTML cache-first without network refetch (got ${freshNavBody}, netHits=${onlineNetworkHits - hitsBeforeNav})`
     );
-    await new Promise(resolve => setTimeout(resolve, 80));
-    const refreshedNav = await activeCache.match("./tracker.html");
-    let refreshedNavBody = "";
-    try {
-      refreshedNavBody = refreshedNav ? await refreshedNav.clone().text() : "";
-    } catch {
-      refreshedNavBody = "(stale response object: background refresh did not replace it)";
-    }
+    const stillCachedNav = await activeCache.match("./tracker.html");
+    const stillCachedNavBody = stillCachedNav ? await stillCachedNav.clone().text() : "";
     assert(
-      refreshedNavBody === `fresh:${navHtmlUrl}`,
-      `sw.js must refresh the cached HTML from the network in the background (cache has ${refreshedNavBody})`
+      stillCachedNavBody === "<html>cached-tracker</html>",
+      `sw.js must keep cached HTML intact without background overwrite (cache has ${stillCachedNavBody})`
     );
     forceOffline = true;
     const offlineNavRes = await dispatchFetchAndWait(fetchSandbox, navHtmlUrl);
-    const offlineNavBody = await offlineNavRes.text();
+    const offlineNavBody = await offlineNavRes.clone().text();
     assert(
-      offlineNavRes.status === 200 && offlineNavBody === `fresh:${navHtmlUrl}`,
-      `sw.js must fall back to cached HTML on navigation when offline (status=${offlineNavRes.status}, body=${offlineNavBody})`
+      offlineNavRes.status === 200 && offlineNavBody === "<html>cached-tracker</html>",
+      `sw.js must serve cached HTML on navigation when offline (status=${offlineNavRes.status}, body=${offlineNavBody})`
     );
 
     // 2e. Mid-upgrade mismatch guard: once a newer ?v=N+1 asset is fetched online, unversioned JS switches to network-first (bypassing stale vN cache) while still falling back offline
@@ -1283,12 +1319,14 @@ export async function validateSwCacheSafety() {
   }
 
   // 6. Behavioral test: Unrecognized nested navigations pass through to 404 without calling respondWith,
-  //    while known routes keep stale-while-revalidate and offline fallback.
+  //    while known routes serve cached HTML cache-first with zero network refetches/rewrites and preserve offline fallback.
   {
     let nav404Offline = false;
+    let nav404NetworkCalls = 0;
     const nav404Sandbox = loadSwSandbox(swSrc, {
       origin: ORIGIN,
       fetchImpl: async input => {
+        nav404NetworkCalls++;
         if (nav404Offline) throw new Error("Network offline");
         const urlStr = typeof input === "string" ? input : input.url;
         return new Response(`<html>net:${urlStr}</html>`, {
@@ -1310,6 +1348,12 @@ export async function validateSwCacheSafety() {
       status: 200,
       headers: { "content-type": "text/html; charset=utf-8" }
     }));
+    let nav404CachePutCalls = 0;
+    const origNav404Put = nav404Cache.put.bind(nav404Cache);
+    nav404Cache.put = async (...args) => {
+      nav404CachePutCalls++;
+      return origNav404Put(...args);
+    };
     const dispatchNavigate = async url => {
       const { responsePromise, waitUntilPromise, respondWithCalled, waitUntilCalled } = dispatchFetchEvent(nav404Sandbox, url, {
         mode: "navigate",
@@ -1334,27 +1378,42 @@ export async function validateSwCacheSafety() {
       `Unknown navigations must not overwrite cached ./index.html (got ${indexAfterUnknownBody})`
     );
 
-    // Known routes still use stale-while-revalidate and offline fallback
+    // Known cached routes serve cache-first with 0 network HTML requests and 0 cache.put rewrites
     for (const [knownPath, expectedCached] of [
       ["/", "<html>cached-index</html>"],
       ["/calendar", "<html>cached-calendar</html>"],
       ["/aml?id=10", "<html>cached-aml</html>"]
     ]) {
       nav404Offline = false;
+      nav404NetworkCalls = 0;
+      nav404CachePutCalls = 0;
       const onlineKnown = await dispatchNavigate(`${ORIGIN}${knownPath}`);
-      const onlineBody = onlineKnown.res ? await onlineKnown.res.text() : "";
+      const onlineBody = onlineKnown.res ? await onlineKnown.res.clone().text() : "";
       assert(
-        onlineKnown.respondWithCalled && onlineKnown.res?.status === 200 && onlineBody === expectedCached,
-        `Known navigation ${knownPath} must serve cached page via SWR (respondWith=${onlineKnown.respondWithCalled}, status=${onlineKnown.res?.status}, body=${onlineBody})`
+        onlineKnown.respondWithCalled &&
+        onlineKnown.res?.status === 200 &&
+        onlineBody === expectedCached &&
+        nav404NetworkCalls === 0 &&
+        nav404CachePutCalls === 0,
+        `Known cached navigation ${knownPath} must serve cache-first with 0 network fetches and 0 cache.put rewrites (status=${onlineKnown.res?.status}, body=${onlineBody}, net=${nav404NetworkCalls}, puts=${nav404CachePutCalls})`
       );
       nav404Offline = true;
       const offlineKnown = await dispatchNavigate(`${ORIGIN}${knownPath}`);
-      const offlineBody = offlineKnown.res ? await offlineKnown.res.text() : "";
+      const offlineBody = offlineKnown.res ? await offlineKnown.res.clone().text() : "";
       assert(
-        offlineKnown.respondWithCalled && offlineKnown.res?.status === 200 && offlineBody.includes(`net:${ORIGIN}${knownPath}`),
-        `Known navigation ${knownPath} must serve refreshed cached page offline (status=${offlineKnown.res?.status}, body=${offlineBody})`
+        offlineKnown.respondWithCalled && offlineKnown.res?.status === 200 && offlineBody === expectedCached,
+        `Known cached navigation ${knownPath} must serve cached page offline (status=${offlineKnown.res?.status}, body=${offlineBody})`
       );
     }
+
+    // Uncached known route when offline falls back to cached ./index.html
+    nav404Offline = true;
+    const offlineMiss = await dispatchNavigate(`${ORIGIN}/tracker`);
+    const offlineMissBody = offlineMiss.res ? await offlineMiss.res.clone().text() : "";
+    assert(
+      offlineMiss.respondWithCalled && offlineMiss.res?.status === 200 && offlineMissBody === "<html>cached-index</html>",
+      `Offline cache miss on known route /tracker must fall back to ./index.html (status=${offlineMiss.res?.status}, body=${offlineMissBody})`
+    );
   }
 
   // 7. Static & behavioral verification: sw.js has removed deed synthesis, LRU memoization, and CLEAR_DETAIL_MEMO,
@@ -1449,6 +1508,7 @@ export async function validateSwCacheSafety() {
     };
 
     cleanupSandbox.context.self.registration.navigationPreload = {
+      async disable() { orderEvents.push("navigationPreload.disable"); },
       async enable() { orderEvents.push("navigationPreload.enable"); }
     };
     cleanupSandbox.context.self.clients.claim = async () => {
@@ -1482,11 +1542,12 @@ export async function validateSwCacheSafety() {
     // 8a. First upgrade: claim before cleanup, concurrency <= 4, all legacy deeds/citations/v1 marker evicted, chunk preserved, v2 marker written
     await dispatchLifecycle(cleanupSandbox, "activate");
     const claimIdx = orderEvents.indexOf("clients.claim");
-    const preloadIdx = orderEvents.indexOf("navigationPreload.enable");
+    const preloadDisableIdx = orderEvents.indexOf("navigationPreload.disable");
+    const preloadEnableIdx = orderEvents.indexOf("navigationPreload.enable");
     const keysIdx = orderEvents.indexOf("detailCache.keys");
     assert(
-      preloadIdx !== -1 && claimIdx !== -1 && keysIdx !== -1 && preloadIdx < keysIdx && claimIdx < keysIdx,
-      `navigationPreload.enable and clients.claim must run before detailCache.keys (order: ${orderEvents.slice(0, 6).join(" -> ")})`
+      preloadEnableIdx === -1 && preloadDisableIdx !== -1 && claimIdx !== -1 && keysIdx !== -1 && preloadDisableIdx < keysIdx && claimIdx < keysIdx,
+      `navigationPreload.disable and clients.claim must run before detailCache.keys without enabling navigationPreload (order: ${orderEvents.slice(0, 6).join(" -> ")})`
     );
     assert(
       peakDeleteConcurrency >= 2 && peakDeleteConcurrency <= 4,
