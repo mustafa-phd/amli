@@ -1033,6 +1033,7 @@ function getStationFilterCategory(st) {
 }
 
 const TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS = new Set(["fajr", "subh", "dhuhr", "asr", "maghrib", "isha"]);
+const TAQIBAT_SOLAR_ANCHORS = new Set(["sunrise", "sunset", "shuruq", "ghuroob", "midnight"]);
 const taqibatDeedCache = new WeakMap();
 
 function isTaqibatDeed(deed) {
@@ -1051,6 +1052,13 @@ function isTaqibatDeed(deed) {
     } else if (pos === "after") {
       result = Array.isArray(ew.prayer_triggers)
         && ew.prayer_triggers.some(p => TAQIBAT_OBLIGATORY_PRAYER_TRIGGERS.has(String(p || "").trim().toLowerCase()));
+    } else if (
+      ew &&
+      (!Array.isArray(ew.prayer_triggers) || ew.prayer_triggers.length === 0) &&
+      (TAQIBAT_SOLAR_ANCHORS.has(String(ew.start_anchor || "").trim().toLowerCase()) ||
+        TAQIBAT_SOLAR_ANCHORS.has(String(ew.end_anchor || "").trim().toLowerCase()))
+    ) {
+      result = false;
     } else {
       result = (raw.type ? getItemNormField(raw, "_normType", "type") : normArSafe(deed.kind || "")).includes("تعقيب")
         || (raw.title ? getItemNormField(raw, "_normTitle", "title") : normArSafe(deed.name || "")).includes("تعقيب");

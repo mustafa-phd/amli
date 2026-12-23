@@ -74,7 +74,7 @@ const HIGH_INTENT_QUERIES = [
   ["وقت السحر", 8]
 ];
 
-const SURAH_KISA_TITLE_RE = /^(?:سورة|حديث الكساء|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
+const SURAH_KISA_TITLE_RE = /^(?:سورة|حديث الكساء|(?:ذكر\s+خمس\s+|خمس\s+)?آيات\s+(?:من\s+)?الاسم\s+الأعظم|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
 
 export function validateShelfConsistency(datasets) {
   const { errors, assert } = createAssert();
@@ -85,7 +85,7 @@ export function validateShelfConsistency(datasets) {
   const homeById = new Map(homeIndex.map(it => [it.id, it]));
 
   const discoverable = full.filter(isDiscoverableEntry);
-  assert(discoverable.length === 685, `Expected 685 discoverable entries, got ${discoverable.length}`);
+  assert(discoverable.length === 692, `Expected 692 discoverable entries, got ${discoverable.length}`);
 
   const shelfCounts = new Map();
   const distinctTypes = new Set();
@@ -248,7 +248,7 @@ export function validateShelfConsistency(datasets) {
   assert(distinctTypes.size === 13, `Expected 13 distinct discoverable item.type values for #searchActsTotal, got ${distinctTypes.size}`);
 
   // Semantic shelf purity & reclassified entry guards
-  assert(khawasItems.length === 26, `Expected exactly 26 pure Surah/Ayah/Kisa entries in خواص السور والآيات, got ${khawasItems.length}`);
+  assert(khawasItems.length === 28, `Expected exactly 28 pure Surah/Ayah/Kisa entries in خواص السور والآيات, got ${khawasItems.length}`);
   for (const k of khawasItems) {
     assert(SURAH_KISA_TITLE_RE.test(k.title || ""), `ID ${k.id}: non-Surah/Ayah/Kisa entry in خواص السور والآيات (${JSON.stringify(k.title)})`);
   }
@@ -292,8 +292,8 @@ export function validateShelfConsistency(datasets) {
     );
   }
 
-  // Unreviewed practice entries must not land in تعلم (only 13 reviewed educational/etiquette guides allowed)
-  const REVIEWED_TAALUM_PRACTICE_IDS = new Set([70, 211, 212, 213, 226, 405, 406, 407, 444, 478, 683, 684, 693]);
+  // Unreviewed practice entries must not land in تعلم (only 12 reviewed educational/etiquette guides allowed)
+  const REVIEWED_TAALUM_PRACTICE_IDS = new Set([70, 211, 212, 213, 226, 405, 406, 407, 444, 683, 684, 693]);
   for (const it of discoverable) {
     if (it.category === "تعلم" && it.entry_kind === "practice") {
       assert(
@@ -301,6 +301,47 @@ export function validateShelfConsistency(datasets) {
         `ID ${it.id}: unreviewed entry_kind='practice' entry in تعلم (${JSON.stringify(it.title)})`
       );
     }
+  }
+
+  // 19 remediated taxonomy, shelf, and about-prefix records
+  const expectedRemediatedTypeShelf = [
+    [76, "صلوات ركعتية", "الصلوات المستحبة"],
+    [683, "آداب وأحكام", "تعلم"],
+    [478, "استخارة وتفاؤل", "الاستخارة والتفاؤل"],
+    [61, "سور وآيات ومرويات ومقدمات", "خواص السور والآيات"],
+    [62, "سور وآيات ومرويات ومقدمات", "خواص السور والآيات"],
+    [9, "تعقيبات", "التعقيبات والأذكار"],
+    [573, "تعقيبات", "التعقيبات والأذكار"]
+  ];
+  for (const [id, expType, expCat] of expectedRemediatedTypeShelf) {
+    const e = allFullById.get(id);
+    assert(
+      Boolean(e) && e.type === expType && e.category === expCat,
+      `Remediated ID ${id}: expected type=${JSON.stringify(expType)} and category=${JSON.stringify(expCat)}, got type=${JSON.stringify(e?.type)} category=${JSON.stringify(e?.category)}`
+    );
+  }
+  for (const id of [73, 197, 252, 366, 464, 465, 676]) {
+    const e = allFullById.get(id);
+    assert(
+      Boolean(e) && e.category === "أدعية الحوائج والفرج",
+      `Remediated protection/relief/study dua #${id} must be in أدعية الحوائج والفرج, got ${JSON.stringify(e?.category)}`
+    );
+  }
+  const expectedAboutPrefixes = [
+    [129, "بيان الفضائل والثواب المأثور:"],
+    [265, "بيان الفضائل والثواب المأثور:"],
+    [327, "بيان الفضائل والثواب المأثور:"],
+    [233, "تلاوة ومروية مأثورة من مفاتيح الجنان:"],
+    [379, "آداب وأحكام عبادية مأثورة:"],
+    [683, "آداب وأحكام عبادية مأثورة:"],
+    [76, "صلاة مستحبة مأثورة"]
+  ];
+  for (const [id, prefix] of expectedAboutPrefixes) {
+    const e = allFullById.get(id);
+    assert(
+      Boolean(e) && typeof e.about === "string" && e.about.startsWith(prefix),
+      `Remediated ID ${id}: about must start with ${JSON.stringify(prefix)}, got ${JSON.stringify(e?.about)}`
+    );
   }
 
   // Topical tag regression guards for witr (#364), istikharah (#477, #478, #643), and study (#676)
@@ -418,14 +459,14 @@ export function validateShelfConsistency(datasets) {
   // 6. Boilerplate `about` prefix bleed guard (التسبيح, القرآن / السور والآيات)
   const tasbihTaggedIds = discoverable.filter(it => it.tags.includes("التسبيح")).map(it => it.id);
   assert(
-    tasbihTaggedIds.length === 10,
-    `Expected exactly 10 genuine التسبيح entries after tightening bare ذكر rules, got ${tasbihTaggedIds.length}`
+    tasbihTaggedIds.length === 9,
+    `Expected exactly 9 genuine التسبيح entries after tightening bare ذكر rules, got ${tasbihTaggedIds.length}`
   );
   for (const nonTasbihId of [72, 132, 176, 226, 234, 247, 371, 428, 505]) {
     const e = fullById.get(nonTasbihId);
     assert(Boolean(e) && !e.tags.includes("التسبيح"), `ID ${nonTasbihId} must not inherit false "التسبيح" tag`);
   }
-  for (const trueTasbihId of [62, 145, 147, 184, 188, 413, 479, 492]) {
+  for (const trueTasbihId of [145, 147, 184, 188, 413, 479, 492]) {
     const e = fullById.get(trueTasbihId);
     assert(Boolean(e) && e.tags.includes("التسبيح"), `ID ${trueTasbihId} must retain genuine "التسبيح" tag`);
   }
@@ -757,9 +798,9 @@ export function validateShelfConsistency(datasets) {
     ["سجدة", "السجدة", 7],
     ["وفاة", "الوفاة", 2],
     ["نافلة", "النافلة", 1],
-    ["دعاء", "الدعاء", 317],
-    ["زيارة", "الزيارة", 109],
-    ["صلاة", "الصلاة", 131]
+    ["دعاء", "الدعاء", 316],
+    ["زيارة", "الزيارة", 105],
+    ["صلاة", "الصلاة", 139]
   ];
   for (const [indef, def, expectedCount] of definiteParityCases) {
     const indefIds = runSearchIds(indef);
@@ -1149,8 +1190,8 @@ export function validateShelfConsistency(datasets) {
   // Devotional aliases & Imam al-Rida / Imam al-Kazim disambiguation
   assert(runSortedSearchIds("سيد الشهداء").includes(249), `Query "سيد الشهداء" must include Imam Husayn entries`);
   assert(
-    JSON.stringify(runSortedSearchIds("سلمان الفارسي")) === JSON.stringify([283, 284]),
-    `Query "سلمان الفارسي" expected [283, 284], got ${JSON.stringify(runSortedSearchIds("سلمان الفارسي"))}`
+    JSON.stringify(runSortedSearchIds("سلمان الفارسي")) === JSON.stringify([284, 283]),
+    `Query "سلمان الفارسي" expected [284, 283] (practice before reference_note), got ${JSON.stringify(runSortedSearchIds("سلمان الفارسي"))}`
   );
   assert(runSortedSearchIds("نافلة الليل").length >= 8, `Query "نافلة الليل" must return night-prayer entries`);
   assert(
@@ -1180,6 +1221,45 @@ export function validateShelfConsistency(datasets) {
   for (const bleedId of [427, 428, 429, 432, 433, 435, 436, 437, 438]) {
     assert(!subhIds.includes(bleedId), `Query "صلاة الصبح" must exclude composite-header bleed #${bleedId}`);
   }
+
+  // Arabic search ranking, synonym suppression, and metadata bleed regression guards
+  for (const ashuraQ of ["زيارة عاشوراء", "زيارة عاشورا"]) {
+    const ashuraIds = runSortedSearchIds(ashuraQ);
+    assert(
+      ashuraIds.length === 5 && ashuraIds[0] === 263,
+      `Query ${JSON.stringify(ashuraQ)} must rank #263 first of 5, got ${JSON.stringify(ashuraIds)}`
+    );
+  }
+  const ahdIds = runSortedSearchIds("دعاء العهد");
+  assert(
+    ahdIds.length === 3 && ahdIds[0] === 306,
+    `Query "دعاء العهد" must rank #306 first of 3, got ${JSON.stringify(ahdIds)}`
+  );
+  for (const examQ of ["دعاء الامتحان", "دعاء امتحان", "دعاء للامتحان"]) {
+    const examIds = runSortedSearchIds(examQ);
+    assert(
+      !examIds.includes(695),
+      `Multi-word exam query ${JSON.stringify(examQ)} must exclude #695, got ${JSON.stringify(examIds)}`
+    );
+  }
+  assert(runSortedSearchIds("امتحان الشيعة").includes(695), `Literal query "امتحان الشيعة" must retain #695`);
+  for (const abbasQ of ["العباس", "عباس", "زيارة العباس"]) {
+    const ids = runSortedSearchIds(abbasQ);
+    assert(
+      !ids.includes(197) && !ids.includes(331),
+      `Query ${JSON.stringify(abbasQ)} must exclude compiler-attribution bleed (#197, #331), got ${JSON.stringify(ids)}`
+    );
+  }
+  const ridaZiyaraIds = runSortedSearchIds("زيارة الإمام الرضا");
+  assert(
+    !ridaZiyaraIds.includes(289) && !ridaZiyaraIds.includes(290),
+    `Query "زيارة الإمام الرضا" must exclude composite-header bleed (#289, #290), got ${JSON.stringify(ridaZiyaraIds)}`
+  );
+  const gravesIds = runSortedSearchIds("القبور");
+  assert(
+    !gravesIds.includes(332) && !gravesIds.includes(333),
+    `Query "القبور" must exclude composite-header bleed (#332, #333), got ${JSON.stringify(gravesIds)}`
+  );
 
   // Verify calendar (_sCore/_sGlobal) and library (filterLibraryItems) search parity across synonym keys, non-expanded queries & composite-type tokens
   const parityQueries = [
@@ -1273,7 +1353,7 @@ export function validateShelfConsistency(datasets) {
     name: "shelf-consistency",
     ok: errors.length === 0,
     errors,
-    summary: `685 discoverable entries verified across 14 shelves & 13 types (0 mismatches, 100% tagged, home_section parity OK, topical recall: الشفاء=${queryCounts["الشفاء"]}, التحصين=${queryCounts["التحصين"]}, صلاة الليل=${queryCounts["صلاة الليل"]})`
+    summary: `692 discoverable entries verified across 14 shelves & 13 types (0 mismatches, 100% tagged, home_section parity OK, topical recall: الشفاء=${queryCounts["الشفاء"]}, التحصين=${queryCounts["التحصين"]}, صلاة الليل=${queryCounts["صلاة الليل"]})`
   };
 }
 

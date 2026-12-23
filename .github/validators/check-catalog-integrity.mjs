@@ -416,7 +416,7 @@ const COMPOSITE_CHILD_CONTAINMENT_THRESHOLD = 0.90;
 const COMPOSITE_MIN_CHILDREN = 3;
 
 // Explicitly reviewed multi-part anthologies that intentionally contain standalone child practices
-const REVIEWED_ANTHOLOGY_IDS = new Set([77]);
+const REVIEWED_ANTHOLOGY_IDS = new Set([77, 505]);
 
 // Explicitly reviewed distinct practice pairs that share an embedded formula or opening
 // without being canonical duplicates (keyed as "<minId>-<maxId>").

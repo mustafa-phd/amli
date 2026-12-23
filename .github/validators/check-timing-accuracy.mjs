@@ -992,6 +992,35 @@ export function validateTimingWindows(datasets) {
       errors.push(`ID ${offId}: must stay off the times page (recurrence='anytime' with no schedule_mode)`);
     }
   }
+  // صلوات أيام الأسبوع المفردة (704-710): كل صلاة في يومها المحدد ضمن buckets.weekday و mafatih_home_index
+  const weekdayPrayerExpectations = [
+    ["704", 6], // السبت
+    ["705", 0], // الأحد
+    ["706", 1], // الاثنين
+    ["707", 2], // الثلاثاء
+    ["708", 3], // الأربعاء
+    ["709", 4], // الخميس
+    ["710", 5]  // الجمعة
+  ];
+  const weekdayBuckets = datasets?.buckets?.weekday ?? readJson("data/calendar_schedule.json")?.buckets?.weekday ?? {};
+  for (const [wpId, expectedDow] of weekdayPrayerExpectations) {
+    const wpItem = fullById.get(wpId);
+    const wpEw = timing[wpId];
+    const bucket = Array.isArray(weekdayBuckets[String(expectedDow)]?.daytime) ? weekdayBuckets[String(expectedDow)].daytime : [];
+    if (
+      !wpItem ||
+      wpItem.schedule_mode !== "anytime" ||
+      wpItem.schedule_anchor !== null ||
+      !wpEw ||
+      wpEw.recurrence !== "weekly" ||
+      !Array.isArray(wpEw.weekdays) ||
+      wpEw.weekdays.length !== 1 ||
+      wpEw.weekdays[0] !== expectedDow ||
+      !bucket.includes(Number(wpId))
+    ) {
+      errors.push(`ID ${wpId}: expected weekly weekday=${expectedDow} prayer in schedule and buckets.weekday[${expectedDow}]`);
+    }
+  }
   for (const [dupId, canonId] of [["20", "35"]]) {
     const dupItem = fullById.get(dupId);
     const dupEw = timing[dupId];
@@ -2010,7 +2039,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
   {
     const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
     const homeById = new Map(homeIndex.map(it => [it.id, it]));
-    const expectedNonTaqibatIds = [9, 424, 431, 432, 542, 439, 440, 442, 443, 365];
+    const expectedNonTaqibatIds = [9, 573, 424, 431, 432, 542, 439, 440, 442, 443, 365];
     const expectedTaqibatIds = [104, 150, 305, 503, 413, 427];
 
     for (const id of expectedNonTaqibatIds) {
@@ -2049,7 +2078,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     ];
     const groupedFixture = new Map([
       ["subh", [wrapDeed(305), wrapDeed(413), wrapDeed(427), wrapDeed(104)]],
-      ["dhuhr", [wrapDeed(439)]],
+      ["dhuhr", [wrapDeed(439), wrapDeed(573)]],
       ["asr", [wrapDeed(440)]],
       ["maghrib", [wrapDeed(150), wrapDeed(503), wrapDeed(442)]],
       ["isha", [wrapDeed(443)]],
