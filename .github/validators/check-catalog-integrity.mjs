@@ -7,8 +7,9 @@
  */
 import { existsSync } from "node:fs";
 import {
+  DETAIL_CHUNK_FIELDS,
+  DETAIL_CHUNK_OMITTED_FIELDS,
   DETAIL_CHUNK_STEP,
-  FULL_INDEX_FIELDS,
   HTML_PAGES,
   INDEX_FIELDS,
   INDEX_OMITTED_FIELDS,
@@ -229,7 +230,33 @@ export function validateParity(datasets) {
     if (!detail) {
       errors.push(`ID ${id}: missing from ${chunkRel}`);
     } else {
-      for (const field of FULL_INDEX_FIELDS) {
+      for (const omittedField of DETAIL_CHUNK_OMITTED_FIELDS) {
+        if (omittedField in detail) {
+          errors.push(`ID ${id}: omitted field '${omittedField}' must not appear in ${chunkRel}`);
+        }
+      }
+      for (const field of DETAIL_CHUNK_FIELDS) {
+        if (field === "requires_wudu") {
+          const expected = item.requires_wudu === true ? true : undefined;
+          if (detail.requires_wudu !== expected || (expected === undefined && "requires_wudu" in detail)) {
+            errors.push(`ID ${id}: 'requires_wudu' in ${chunkRel} must be omitted when false and true when true`);
+          }
+          continue;
+        }
+        if (field === "hero_eligible") {
+          const expected = item.hero_eligible === true ? true : undefined;
+          if (detail.hero_eligible !== expected || (expected === undefined && "hero_eligible" in detail)) {
+            errors.push(`ID ${id}: 'hero_eligible' in ${chunkRel} must be omitted when false and true when true`);
+          }
+          continue;
+        }
+        if (field === "schedule_anchor") {
+          const expected = item.schedule_anchor === null ? undefined : item.schedule_anchor;
+          if (detail.schedule_anchor !== expected || (expected === undefined && "schedule_anchor" in detail)) {
+            errors.push(`ID ${id}: 'schedule_anchor' in ${chunkRel} must be omitted when null`);
+          }
+          continue;
+        }
         if (item[field] !== undefined && !stableEq(detail[field], item[field])) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
         }

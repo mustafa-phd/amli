@@ -1,5 +1,5 @@
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { DETAIL_CHUNK_STEP, FULL_INDEX_FIELDS, INDEX_FIELDS, isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
+import { DETAIL_CHUNK_FIELDS, DETAIL_CHUNK_STEP, INDEX_FIELDS, isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath, walkFiles } from "./lib/load-data.mjs";
 import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES } from "./lib/load-data.mjs";
 import { projectCompactCitation } from "./sync-citations.mjs";
@@ -625,10 +625,13 @@ export function buildDetailChunks(fullItems) {
       chunkMap.set(chunkNum, {});
     }
     const record = {};
-    for (const field of FULL_INDEX_FIELDS) {
-      if (item[field] !== undefined) {
-        record[field] = item[field];
-      }
+    for (const field of DETAIL_CHUNK_FIELDS) {
+      const val = item[field];
+      if (val === undefined) continue;
+      if (field === "requires_wudu" && val === false) continue;
+      if (field === "hero_eligible" && val === false) continue;
+      if (field === "schedule_anchor" && val === null) continue;
+      record[field] = val;
     }
     record.arabic_text = item.arabic_text ?? "";
     if (item.about !== undefined) record.about = item.about;

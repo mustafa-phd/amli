@@ -1,5 +1,5 @@
 /*
-  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-6NODmNighc89JQvN6gLBZg1j5Hy6RsDnUWaJmOv82UI='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org https://get.geojs.io; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'sha256-NhaNEy/fflo4x57LhjmQVTBwfHelTQMNRc02yGYOAV0='; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://nominatim.openstreetmap.org https://get.geojs.io; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
   Strict-Transport-Security: max-age=31536000; includeSubDomains
   X-Frame-Options: DENY
   X-Content-Type-Options: nosniff
@@ -12,51 +12,51 @@
 /
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /aml
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /aml.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /calendar
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /calendar.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /library
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /library.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /tracker
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /tracker.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /settings
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /settings.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=31>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
 /404.html
   Cache-Control: public, max-age=0, must-revalidate
 /sw.js
