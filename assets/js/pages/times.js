@@ -21,7 +21,8 @@ import {
   notifyBackupDataChanged,
   isViewportMinWidth,
   hasUserActivated,
-  onFirstUserInteraction
+  onFirstUserInteraction,
+  cancelRaf
 } from "../state.js";
 import * as CoreAppMod from "../core-app.js";
 import {
@@ -165,24 +166,15 @@ function warmTimesInteractions() {
   loadTimesInteractionsModule().catch(() => {});
 }
 
-function bindTimesInteractionsWarmup(targetEl) {
-  if (!targetEl || typeof targetEl.addEventListener !== "function" || targetEl.dataset?.interactionsWarmupBound) return;
-  if (targetEl.dataset) targetEl.dataset.interactionsWarmupBound = "1";
-  let done = false;
-  const run = () => {
-    if (done || (typeof navigator !== "undefined" && navigator.connection?.saveData)) return;
-    done = true;
-    targetEl.removeEventListener("pointerdown", run);
-    targetEl.removeEventListener("focusin", run);
-    warmTimesInteractions();
-  };
-  targetEl.addEventListener("pointerdown", run, { passive: true, once: true });
-  targetEl.addEventListener("focusin", run, { passive: true, once: true });
-}
-
 const bindModalWarmup = (...args) => (
   typeof CoreAppMod.bindModalWarmup === "function" ? CoreAppMod.bindModalWarmup(...args) : undefined
 );
+
+function setDrawerOpenState(wrap, toggleBtn, panel, isOpen) {
+  wrap.classList.toggle("drawer-open", isOpen);
+  toggleBtn.setAttribute("aria-expanded", String(isOpen));
+  panel.hidden = !isOpen;
+}
 
 /* Persistent Hero Clock & In-Place Worship Rendering */
 const EMPTY_ATTACHED_DEEDS = Object.freeze([]);
@@ -886,9 +878,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
           const willOpen = !worshipRenderState.openDrawers.has(sid);
           if (!willOpen) {
             worshipRenderState.openDrawers.delete(sid);
-            wrap.classList.remove("drawer-open");
-            toggleBtn.setAttribute("aria-expanded", "false");
-            panel.hidden = true;
+            setDrawerOpenState(wrap, toggleBtn, panel, false);
             return;
           }
           worshipRenderState.openDrawers.add(sid);
@@ -896,9 +886,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
             if (wrap._meta) {
               timesInteractionsMod.populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid }, getTimesInteractionsCtx());
             }
-            wrap.classList.add("drawer-open");
-            toggleBtn.setAttribute("aria-expanded", "true");
-            panel.hidden = false;
+            setDrawerOpenState(wrap, toggleBtn, panel, true);
             return;
           }
           loadTimesInteractionsModule()
@@ -907,20 +895,16 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
               if (wrap._meta) {
                 mod.populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid }, getTimesInteractionsCtx());
               }
-              wrap.classList.add("drawer-open");
-              toggleBtn.setAttribute("aria-expanded", "true");
-              panel.hidden = false;
+              setDrawerOpenState(wrap, toggleBtn, panel, true);
             })
             .catch(() => {
               worshipRenderState.openDrawers.delete(sid);
-              wrap.classList.remove("drawer-open");
-              toggleBtn.setAttribute("aria-expanded", "false");
-              panel.hidden = true;
+              setDrawerOpenState(wrap, toggleBtn, panel, false);
             });
         }
       });
       toggleBtn.innerHTML = `<span class="w-drawer-toggle-main">${ic("menu_book", "s16")}<span class="w-drawer-toggle-label">أعمال مفاتيح</span><span class="w-drawer-count"></span></span><span class="sr-only w-drawer-toggle-sr"></span>${ic("keyboard_arrow_down", "s18 w-drawer-chev")}`;
-      bindTimesInteractionsWarmup(toggleBtn);
+      bindModalWarmup(toggleBtn, warmTimesInteractions);
       wrap.appendChild(toggleBtn);
       wrap.appendChild(panel);
       Object.assign(refs, { drawerToggleBtn: toggleBtn, drawerCountEl: $(".w-drawer-count", toggleBtn), drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn), drawerPanel: panel, drawerList: list, drawerSig: "" });
@@ -930,9 +914,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
     refs.drawerToggleBtn.disabled = isLoadingShell;
     refs.drawerToggleBtn.classList.toggle("is-loading", isLoadingShell);
     const completedDrawerCount = syncDrawerToggleSummary(refs, st, attachedDeeds, dateKey, isLoadingShell);
-    wrap.classList.toggle("drawer-open", isDrawerOpen);
-    refs.drawerToggleBtn.setAttribute("aria-expanded", String(isDrawerOpen));
-    refs.drawerPanel.hidden = !isDrawerOpen;
+    setDrawerOpenState(wrap, refs.drawerToggleBtn, refs.drawerPanel, isDrawerOpen);
 
     if (!isLoadingShell) {
       const drawerSig = buildDrawerSig(dateKey, completedDrawerCount, attachedDeeds);
@@ -1638,25 +1620,38 @@ function getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, 
   return sortedMap;
 }
 
+function isSectionsFastGuardValid(fastGuard, nowMs, dataLoadedFlag, checkStateRefs = false) {
+  if (
+    !fastGuard ||
+    worshipRenderState.sectionsSignature === null ||
+    fastGuard.worshipKey !== worshipCache.key ||
+    fastGuard.worshipRevision !== worshipCache.revision ||
+    fastGuard.dataLoaded !== dataLoadedFlag ||
+    nowMs < fastGuard.lastNowMs ||
+    nowMs >= fastGuard.nextBoundaryMs
+  ) {
+    return false;
+  }
+  if (checkStateRefs && (
+    fastGuard.timerFilters !== state.timerFilters ||
+    fastGuard.hijriRef !== state.hijri ||
+    fastGuard.hijriOffset !== state.hijriOffset
+  )) {
+    return false;
+  }
+  return true;
+}
+
 function renderWorshipSections(now, stations) {
   const nowMs = now && typeof now.getTime === "function" ? now.getTime() : Date.now();
   const dataLoadedFlag = Boolean(state.dataLoaded);
   const fastGuard = worshipRenderState.sectionsFastGuard;
   if (
-    fastGuard &&
-    worshipRenderState.sectionsSignature !== null &&
+    isSectionsFastGuardValid(fastGuard, nowMs, dataLoadedFlag, true) &&
     fastGuard.container &&
     fastGuard.container.isConnected !== false &&
     fastGuard.container.childElementCount > 0 &&
-    fastGuard.stationsRef === stations &&
-    fastGuard.worshipKey === worshipCache.key &&
-    fastGuard.worshipRevision === worshipCache.revision &&
-    fastGuard.timerFilters === state.timerFilters &&
-    fastGuard.hijriRef === state.hijri &&
-    fastGuard.hijriOffset === state.hijriOffset &&
-    fastGuard.dataLoaded === dataLoadedFlag &&
-    nowMs >= fastGuard.lastNowMs &&
-    nowMs < fastGuard.nextBoundaryMs
+    fastGuard.stationsRef === stations
   ) {
     fastGuard.lastNowMs = nowMs;
     if (pendingOccasionFocus) focusDailyDeedsShelfIfReady();
@@ -1678,20 +1673,14 @@ function renderWorshipSections(now, stations) {
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(now);
 
   if (
-    fastGuard &&
-    worshipRenderState.sectionsSignature !== null &&
+    isSectionsFastGuardValid(fastGuard, nowMs, dataLoadedFlag) &&
     container.childElementCount > 0 &&
-    fastGuard.worshipKey === worshipCache.key &&
-    fastGuard.worshipRevision === worshipCache.revision &&
     fastGuard.filterSig === filterSig &&
     fastGuard.dateKey === dateKey &&
-    fastGuard.dataLoaded === dataLoadedFlag &&
     fastGuard.coreRef === rawCoreStations &&
     fastGuard.standaloneRef === rawStandaloneTimed &&
     fastGuard.groupedRef === rawGroupedMafatih &&
-    fastGuard.anytimeRef === rawAnytimeDeeds &&
-    nowMs >= fastGuard.lastNowMs &&
-    nowMs < fastGuard.nextBoundaryMs
+    fastGuard.anytimeRef === rawAnytimeDeeds
   ) {
     fastGuard.container = container;
     fastGuard.stationsRef = stations;
@@ -2187,6 +2176,21 @@ function scheduleDeferredAlertSync() {
   }
 }
 
+function dispatchForegroundAlertCycle(now, coreStations, { syncSw = false, passiveNowMs = null, clearOnEmpty = false } = {}) {
+  if (typeof lazyHooks.runForegroundAlertCycle === "function") {
+    if (syncSw) clearDeferredAlertTriggers();
+    lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw });
+  } else if (syncSw) {
+    if (worshipBootState.firstCardPaintDone && coreStations.length) {
+      scheduleDeferredAlertSync();
+    } else if (clearOnEmpty) {
+      clearDeferredAlertTriggers();
+    }
+  } else if (passiveNowMs !== null && passiveNowMs >= deferredAlertBoundaryMs) {
+    triggerPassiveAlertBoundaryLoad();
+  }
+}
+
 function renderWorshipTimes() {
   const skipAlertSync = Boolean(arguments[0] && arguments[0].skipAlertSync);
   if (!hasResolvedLocation()) {
@@ -2247,14 +2251,7 @@ function renderWorshipTimes() {
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
   if (!skipAlertSync) {
-    if (typeof lazyHooks.runForegroundAlertCycle === "function") {
-      clearDeferredAlertTriggers();
-      lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: true });
-    } else if (worshipBootState.firstCardPaintDone && coreStations.length) {
-      scheduleDeferredAlertSync();
-    } else {
-      clearDeferredAlertTriggers();
-    }
+    dispatchForegroundAlertCycle(now, coreStations, { syncSw: true, clearOnEmpty: true });
   }
   const modalRoot = $("#modalRoot");
   if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
@@ -2279,33 +2276,20 @@ function tickWorshipClock() {
   const nowMs = now.getTime();
   const fastGuard = worshipRenderState.sectionsFastGuard;
   if (
-    fastGuard &&
-    worshipRenderState.sectionsSignature !== null &&
+    isSectionsFastGuardValid(fastGuard, nowMs, Boolean(state.dataLoaded), true) &&
     state.stations.length > 0 &&
     worshipCache.stations === state.stations &&
     Number.isFinite(worshipCache.validFromMs) &&
     Number.isFinite(worshipCache.nextTransitionMs) &&
     nowMs >= worshipCache.validFromMs &&
     nowMs < worshipCache.nextTransitionMs &&
-    fastGuard.worshipKey === worshipCache.key &&
-    fastGuard.worshipRevision === worshipCache.revision &&
-    fastGuard.timerFilters === state.timerFilters &&
-    fastGuard.dataLoaded === Boolean(state.dataLoaded) &&
-    fastGuard.hijriRef === state.hijri &&
-    fastGuard.hijriOffset === state.hijriOffset &&
     fastGuard.coordsRef === state.coords &&
-    nowMs >= fastGuard.lastNowMs &&
-    nowMs < fastGuard.nextBoundaryMs &&
     !pendingOccasionFocus
   ) {
     fastGuard.lastNowMs = nowMs;
     const coreStations = getCoreStations();
     updateHeroClock(now, coreStations);
-    if (typeof lazyHooks.runForegroundAlertCycle === "function") {
-      lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: false });
-    } else if (nowMs >= deferredAlertBoundaryMs) {
-      triggerPassiveAlertBoundaryLoad();
-    }
+    dispatchForegroundAlertCycle(now, coreStations, { syncSw: false, passiveNowMs: nowMs });
     return;
   }
   const hijriRolled = syncHijriRollover(now);
@@ -2317,11 +2301,7 @@ function tickWorshipClock() {
   const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
   renderWorshipSections(now, state.stations);
-  if (typeof lazyHooks.runForegroundAlertCycle === "function") {
-    lazyHooks.runForegroundAlertCycle(now, coreStations, { syncSw: false });
-  } else if (nowMs >= deferredAlertBoundaryMs) {
-    triggerPassiveAlertBoundaryLoad();
-  }
+  dispatchForegroundAlertCycle(now, coreStations, { syncSw: false, passiveNowMs: nowMs });
 }
 
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
@@ -2351,7 +2331,7 @@ function ensureWorshipOptionsToggleBtn() {
     if (typeof worshipOptionsToggleEl.onclick !== "function") {
       worshipOptionsToggleEl.onclick = handleWorshipOptionsToggleClick;
     }
-    bindTimesInteractionsWarmup(worshipOptionsToggleEl);
+    bindModalWarmup(worshipOptionsToggleEl, warmTimesInteractions);
     return worshipOptionsToggleEl;
   }
   const badgeEl = el("span", {
@@ -2372,7 +2352,7 @@ function ensureWorshipOptionsToggleBtn() {
   });
   btn.innerHTML = `${ic("tune", "s18")}<span class="wo-filter-btn-label">فلترة</span>`;
   btn.appendChild(badgeEl);
-  bindTimesInteractionsWarmup(btn);
+  bindModalWarmup(btn, warmTimesInteractions);
   worshipOptionsToggleEl = btn;
   worshipFilterBtnBadgeEl = badgeEl;
   syncWorshipToggleSummary();
@@ -2446,9 +2426,7 @@ const pendingToggleAlertKeys = new Map();
 
 function cancelPendingToggleRender() {
   if (!pendingToggleRender) return;
-  if (pendingToggleRender.rafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(pendingToggleRender.rafId);
-  }
+  cancelRaf(pendingToggleRender.rafId);
   if (pendingToggleRender.timerId !== null) {
     clearTimeout(pendingToggleRender.timerId);
   }
@@ -2490,13 +2468,7 @@ function flushWorshipToggleRender() {
       if (changedAlert) {
         mod.rescheduleAlertsIfChanged(true, getCoreStations);
       } else if (fullRender) {
-        const coreStations = getCoreStations();
-        if (typeof lazyHooks.runForegroundAlertCycle === "function") {
-          clearDeferredAlertTriggers();
-          lazyHooks.runForegroundAlertCycle(new Date(), coreStations, { syncSw: true });
-        } else if (worshipBootState.firstCardPaintDone && coreStations.length) {
-          scheduleDeferredAlertSync();
-        }
+        dispatchForegroundAlertCycle(new Date(), getCoreStations(), { syncSw: true });
       }
     };
     if (timesInteractionsMod) applyAlerts(timesInteractionsMod);

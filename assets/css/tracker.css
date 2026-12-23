@@ -165,3 +165,10 @@
 html[data-contrast="high"] :where(.tracker-summary-grid,.tracker-date-nav,.tracker-date-step-btn:not(:disabled):not([aria-disabled="true"]),.tracker-prayer-btn,.history-cell:not(.is-excused),.qada-count-input,.qada-est-field input,.qada-accrual-banner,.tracker-fasting-row,.tracker-excused-row,.tracker-excused-guidance,.tracker-excused-link):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] :where(.qada-overview-row,.qada-tabs,.qada-list,.qada-step-btn:not(:disabled):not([aria-disabled="true"]),.qada-type-btn,.qada-projection-box):not(:focus-visible){box-shadow:inset 0 0 0 2px var(--hc-border-c)}
 html[data-contrast="high"] :where(.history-cell.is-excused,.tracker-excused-banner):not(:focus-visible){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
+@media (forced-colors:active){
+  .history-dot{forced-color-adjust:none;background:Canvas;border:1px solid var(--fc-track-border)}
+  .history-dot.on,.history-cell.is-complete .history-dot.on{forced-color-adjust:none;background:var(--fc-active-bg);border:1px solid var(--fc-active-bg)}
+  .history-cell.is-complete{border:2px solid var(--fc-active-bg)}
+  .history-cell[aria-pressed="true"] .history-dot{background:transparent;border-color:var(--fc-active-fg)}
+  .history-cell[aria-pressed="true"] .history-dot.on,.history-cell.is-complete[aria-pressed="true"] .history-dot.on{background:var(--fc-active-fg);border-color:var(--fc-active-fg)}
+}

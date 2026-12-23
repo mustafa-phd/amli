@@ -380,22 +380,6 @@ function parseWorshipHistoryRaw(raw) {
   }
 }
 
-function ensureLatestWorshipHistoryForMutation() {
-  const currentRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
-  const hist = ensureWorshipHistoryObject();
-  if (currentRaw !== lastWrittenWorshipHistoryRaw) {
-    const latest = parseWorshipHistoryRaw(currentRaw);
-    applyPendingWorshipHistoryMutations(latest, { consume: true });
-    syncObjectInPlace(hist, latest);
-    lastWrittenWorshipHistoryRaw = currentRaw;
-    bumpWorshipHistoryRevision();
-    bumpWorshipHistoryStreakRevision();
-  } else {
-    clearPendingWorshipHistoryMutations();
-  }
-  return hist;
-}
-
 function syncObjectInPlace(target, source) {
   for (const key of Object.keys(target)) {
     if (!Object.hasOwn(source, key)) {

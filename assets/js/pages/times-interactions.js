@@ -7,14 +7,14 @@ import {
   $$,
   el,
   coreHooks,
-  lazyHooks,
   TIMER_FILTER_DEFS,
   autoEnableAlertsForOptionalOptions,
   saveTimerFilters,
   state,
   hasResolvedLocation,
   ic,
-  normalizeUiDigits
+  normalizeUiDigits,
+  cancelRaf
 } from "../state.js";
 import {
   toast,
@@ -40,7 +40,6 @@ import {
 } from "../core-app.js";
 import { worshipCache, getStationTotalSteps } from "../worship-engine.js";
 
-const FALLBACK_AUTO_SYNC_ALERT_SET = new Set(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
 const DEED_SEARCH_DEBOUNCE_MS = 80;
 const SHELF_FILTER_KEY = "__anytime_shelf__";
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
@@ -53,9 +52,7 @@ let pendingAlertReschedule = null;
 
 function cancelPendingAlertReschedule() {
   if (!pendingAlertReschedule) return;
-  if (pendingAlertReschedule.rafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(pendingAlertReschedule.rafId);
-  }
+  cancelRaf(pendingAlertReschedule.rafId);
   if (pendingAlertReschedule.timerId !== null) {
     clearTimeout(pendingAlertReschedule.timerId);
   }
@@ -568,27 +565,9 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
 // Group 2: Timer filter bar, toggle handler, and optional alert disable
 // ---------------------------------------------------------------------------
 export function autoDisableAlertsForOptionalOptions(alertKeys) {
-  if (typeof StateMod.autoDisableAlertsForOptionalOptions === "function") {
-    return StateMod.autoDisableAlertsForOptionalOptions(alertKeys);
-  }
-  const keys = Array.isArray(alertKeys) ? alertKeys : [alertKeys];
-  const normalize = typeof StateMod.normalizeAlertPrefs === "function" ? StateMod.normalizeAlertPrefs : (v => ({ ...(v || {}) }));
-  const save = typeof StateMod.saveAlertPrefs === "function" ? StateMod.saveAlertPrefs : (v => v);
-  const autoSet = StateMod.AUTO_SYNC_ALERT_SET || FALLBACK_AUTO_SYNC_ALERT_SET;
-  const curAlerts = normalize(state.alertPrefs);
-  let changed = false;
-  const next = { ...curAlerts };
-  for (const key of keys) {
-    if (!key || !autoSet.has(key)) continue;
-    if (next[key]) {
-      next[key] = false;
-      changed = true;
-    }
-  }
-  if (!changed) return false;
-  state.alertPrefs = save(next);
-  if (typeof lazyHooks.syncAlertPrefsUI === "function") lazyHooks.syncAlertPrefsUI();
-  return true;
+  return typeof StateMod.autoDisableAlertsForOptionalOptions === "function"
+    ? StateMod.autoDisableAlertsForOptionalOptions(alertKeys)
+    : false;
 }
 
 export function renderTimerFilterBar(ctx = {}) {

@@ -12,7 +12,8 @@ import {
   setFieldError,
   clearFieldError,
   formatArCount,
-  normalizeUiDigits
+  normalizeUiDigits,
+  cancelRaf
 } from "../state.js";
 import "../astro-engine.js";
 import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal } from "../state.js";
@@ -568,10 +569,8 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   let pickerInitialRafId = null;
   const pickerState = activePickerState;
   const flushPickerOnClose = () => {
-    if (pickerInitialRafId !== null && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(pickerInitialRafId);
-      pickerInitialRafId = null;
-    }
+    cancelRaf(pickerInitialRafId);
+    pickerInitialRafId = null;
     schedulePickerSearchRender.cancel();
     activePickerState = null;
     if (state.dirtyTabs && state.dirtyTabs.library) {

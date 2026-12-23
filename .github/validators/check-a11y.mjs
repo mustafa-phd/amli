@@ -233,6 +233,11 @@ export function validateA11y() {
   assert(sharedShellJs.includes("export function syncBoundStepperFocus("), "shared-shell.js must export syncBoundStepperFocus");
   assert(collectionsJs.includes("syncBoundStepperFocus(") && collectionsJs.includes("fallbackEl: range"), "collections-prefs.js must adopt syncBoundStepperFocus with #settingsFontRange fallback");
   assert(hijriJs.includes("syncBoundStepperFocus("), "hijri-modal.js must adopt syncBoundStepperFocus");
+  assert(
+    hijriJs.includes("focusElementSafely") &&
+    /if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/.test(hijriJs),
+    "hijri-modal.js must move focus via focusElementSafely before disabling #hijriDlgResetBtn"
+  );
   assert(trackerJs.includes("syncBoundStepperFocus("), "tracker-tasbih.js must adopt syncBoundStepperFocus");
   assert(readerJs.includes("function refreshActiveReaderOnVisible(") && amlJs.includes("refreshActiveReaderOnVisible("), "reader.js must export refreshActiveReaderOnVisible and pages/aml.js must call it in onVisible()");
 
@@ -371,6 +376,46 @@ export function validateA11y() {
     ".qibla-align-pill.is-aligned{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}"
   ]) {
     assert(overlaysFcBlock.includes(token), `assets/css/overlays.css @media (forced-colors:active) missing Qibla a11y rule: ${token}`);
+  }
+  const timesHcIdx = timesCss.lastIndexOf('html[data-contrast="high"]');
+  const timesFcIdx = timesCss.indexOf("@media (forced-colors:active)");
+  const timesFcBlock = timesCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/)?.[1] || "";
+  assert(
+    timesHcIdx !== -1 && timesFcIdx > timesHcIdx && Boolean(timesFcBlock),
+    'assets/css/times.css must define @media (forced-colors:active) after html[data-contrast="high"] rules'
+  );
+  for (const token of [
+    ".imsakiyah-legend-swatch.is-obligatory,html[data-theme=\"dark\"] .imsakiyah-legend-swatch.is-obligatory{forced-color-adjust:none;background:var(--fc-active-bg);border:1px solid var(--fc-track-border);box-shadow:none}",
+    ".imsakiyah-legend-swatch.is-recommended,html[data-theme=\"dark\"] .imsakiyah-legend-swatch.is-recommended{forced-color-adjust:none;background:Canvas;border:1px dashed var(--fc-track-border);border-inline-start:4px double var(--fc-track-border);box-shadow:none}",
+    "tr.is-fasting-obligatory td.imsakiyah-day-cell",
+    "border-inline-start:4px solid var(--fc-active-bg)",
+    "tr.is-fasting-recommended td.imsakiyah-day-cell",
+    "border-inline-start:4px double var(--fc-track-border)",
+    "tr.is-today,html[data-theme=\"dark\"] .imsakiyah-table tbody tr.is-today{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg)}",
+    ".imsakiyah-today-badge{forced-color-adjust:none;background:var(--fc-active-fg);color:var(--fc-active-bg)",
+    ".imsakiyah-fast-cue{color:var(--fc-active-fg)}"
+  ]) {
+    assert(timesFcBlock.includes(token), `assets/css/times.css @media (forced-colors:active) missing Imsakiyah rule: ${token}`);
+  }
+  assert(
+    timesFcBlock.indexOf("tr.is-today") > timesFcBlock.lastIndexOf("tr.is-fasting-recommended"),
+    "assets/css/times.css @media (forced-colors:active) must place tr.is-today rules after fasting row rules"
+  );
+  const trackerHcIdx = trackerCss.lastIndexOf('html[data-contrast="high"]');
+  const trackerFcIdx = trackerCss.indexOf("@media (forced-colors:active)");
+  const trackerFcBlock = trackerCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/)?.[1] || "";
+  assert(
+    trackerHcIdx !== -1 && trackerFcIdx > trackerHcIdx && Boolean(trackerFcBlock),
+    'assets/css/tracker.css must define @media (forced-colors:active) after html[data-contrast="high"] rules'
+  );
+  for (const token of [
+    ".history-dot{forced-color-adjust:none;background:Canvas;border:1px solid var(--fc-track-border)}",
+    "forced-color-adjust:none;background:var(--fc-active-bg);border:1px solid var(--fc-active-bg)",
+    ".history-cell.is-complete{border:2px solid var(--fc-active-bg)}",
+    '.history-cell[aria-pressed="true"] .history-dot{background:transparent;border-color:var(--fc-active-fg)}',
+    '.history-cell[aria-pressed="true"] .history-dot.on'
+  ]) {
+    assert(trackerFcBlock.includes(token), `assets/css/tracker.css @media (forced-colors:active) missing Tracker rule: ${token}`);
   }
   assert(
     tasbihJs.includes('"aria-current": isActive ? "step" : null') &&

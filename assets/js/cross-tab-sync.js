@@ -19,7 +19,8 @@ import {
   loadTimerFilters,
   getFreshCoreStations,
   normalizeQadaLedger,
-  runSafe
+  runSafe,
+  cancelRaf
 } from "./state.js";
 import { loadTasbihState } from "./tasbih-state.js";
 import {
@@ -299,12 +300,8 @@ function applyCrossTabUiRefresh(flags) {
 }
 
 function flushCrossTabSyncDomains() {
-  if (crossTabSyncRafId !== null) {
-    if (typeof cancelAnimationFrame === "function") {
-      try { cancelAnimationFrame(crossTabSyncRafId); } catch {}
-    }
-    crossTabSyncRafId = null;
-  }
+  cancelRaf(crossTabSyncRafId);
+  crossTabSyncRafId = null;
   if (crossTabSyncTimerId !== null) {
     clearTimeout(crossTabSyncTimerId);
     crossTabSyncTimerId = null;

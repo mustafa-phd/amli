@@ -16,7 +16,8 @@ import {
   formatArCount,
   isolateLtr,
   prefersReducedMotion,
-  normalizeQadaLedger
+  normalizeQadaLedger,
+  cancelRaf
 } from "../state.js";
 import "../astro-engine.js";
 import {
@@ -192,9 +193,7 @@ function clearTypographyPreview() {
 }
 
 function clearPendingTypographyTimers() {
-  if (typoPreviewRafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(typoPreviewRafId);
-  }
+  cancelRaf(typoPreviewRafId);
   typoPreviewRafId = null;
   if (typoPersistTimerId !== null) {
     clearTimeout(typoPersistTimerId);

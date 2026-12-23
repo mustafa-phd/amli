@@ -228,7 +228,7 @@ export async function validateUxCore(datasets) {
     { file: "swJs", mustExclude: ["'./assets/js/hijri-tools.js'"] },
 
     // CSS contracts
-    { file: "timesCss", mustInclude: ['.two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}', ".two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}", "max-height:min(320px,45dvh)", ".w-drawer-toolbar", ".w-drawer-search", ".w-drawer-filter-chip", ".w-drawer-item.is-done", ":where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}", ".imsakiyah-fast-legend", ".imsakiyah-table tbody tr.is-fasting-obligatory{background:color-mix(", ".imsakiyah-table tbody tr.is-fasting-recommended{background:color-mix(", ".imsakiyah-legend-swatch.is-obligatory{", ".imsakiyah-legend-swatch.is-recommended{", "box-shadow:inset -4px 0 0 #b45309", "box-shadow:inset -4px 0 0 #0f766e", ".imsakiyah-scroll-shell", '[data-overflow-end="true"]::after', ".imsakiyah-scroll-hint", ".imsakiyah-action-btn", "white-space:nowrap", 'html[data-theme="dark"] .imsakiyah-table tbody tr.is-today', ".imsakiyah-today-badge", ".imsakiyah-fast-meta", ".imsakiyah-table thead th{position:sticky;top:0", "td.imsakiyah-day-cell", ".wo-filter-btn-label{display:inline"], mustExclude: [".hero-live-clock", ".card-check-btn", ".loc-unconfirmed-banner", "@supports selector(:has(*))", ".hijri-bar:has(:focus-visible)", "forced-colors:active", ".prayer-group-pre", ".prayer-group-post"], mustMatch: [/\.w-drawer-group-title\{[^}]*grid-column:1 \/ -1/, /\.shelf-empty\{[^}]*grid-column:1 \/ -1/, /@media print\{[\s\S]*position:static/, /\.w-time-badge\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.imsakiyah-time-cell\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.header-timetable-btn\{[^}]*width:44px[^}]*min-width:44px[^}]*height:44px[^}]*padding:0/, /@media \(min-width:840px\)\{[\s\S]*?\.header-timetable-btn\{[^}]*width:auto[^}]*padding:0 12px/], mustNotMatch: [/\.wo-filter-btn-label\{[^}]*display:\s*none/, /@media \(max-width:420px\)\{[\s\S]*?\.header-timetable-btn/] },
+    { file: "timesCss", mustInclude: ['.two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}', ".two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}", "max-height:min(320px,45dvh)", ".w-drawer-toolbar", ".w-drawer-search", ".w-drawer-filter-chip", ".w-drawer-item.is-done", ":where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}", ".imsakiyah-fast-legend", ".imsakiyah-table tbody tr.is-fasting-obligatory{background:color-mix(", ".imsakiyah-table tbody tr.is-fasting-recommended{background:color-mix(", ".imsakiyah-legend-swatch.is-obligatory{", ".imsakiyah-legend-swatch.is-recommended{", "box-shadow:inset -4px 0 0 #b45309", "box-shadow:inset -4px 0 0 #0f766e", ".imsakiyah-scroll-shell", '[data-overflow-end="true"]::after', ".imsakiyah-scroll-hint", ".imsakiyah-action-btn", "white-space:nowrap", 'html[data-theme="dark"] .imsakiyah-table tbody tr.is-today', ".imsakiyah-today-badge", ".imsakiyah-fast-meta", ".imsakiyah-table thead th{position:sticky;top:0", "td.imsakiyah-day-cell", ".wo-filter-btn-label{display:inline"], mustExclude: [".hero-live-clock", ".card-check-btn", ".loc-unconfirmed-banner", "@supports selector(:has(*))", ".hijri-bar:has(:focus-visible)", ".prayer-group-pre", ".prayer-group-post"], mustMatch: [/\.w-drawer-group-title\{[^}]*grid-column:1 \/ -1/, /\.shelf-empty\{[^}]*grid-column:1 \/ -1/, /@media print\{[\s\S]*position:static/, /\.w-time-badge\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.imsakiyah-time-cell\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.header-timetable-btn\{[^}]*width:44px[^}]*min-width:44px[^}]*height:44px[^}]*padding:0/, /@media \(min-width:840px\)\{[\s\S]*?\.header-timetable-btn\{[^}]*width:auto[^}]*padding:0 12px/], mustNotMatch: [/\.wo-filter-btn-label\{[^}]*display:\s*none/, /@media \(max-width:420px\)\{[\s\S]*?\.header-timetable-btn/] },
     { file: "timesCssNoPrint", mustExclude: [".snack", ".adhan-banner"] },
     { file: "baseCss", mustInclude: [".sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.62}", ".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}", "--fab-clearance:", "var(--fab-clearance)", ".sbar input:focus-visible{outline:none;box-shadow:none}", ".sbar input::-webkit-search-cancel-button", ".adhan-banner{bottom:calc(24px", ".hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color)", ".icon-btn-label{display:none}"], mustExclude: [".sw-row.is-locked .sw,.sw-row.is-disabled .sw{cursor:not-allowed;background:var(--c-surface-variant)!important", ".sw-row.is-locked .sw .thumb,.sw-row.is-disabled .sw .thumb{background:var(--c-outline)!important", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".loc-unconfirmed-banner", ".loc-banner-head", ".loc-banner-btn", ".loc-banner-text", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", "hijriBarResetBtn", ".hijri-reset-inline", ".tasbih-fab-badge", "--md-sys-typescale-title-medium", ".card-check-btn", ".card-bm-icon", ".lib-card-wrap.half-focus"], mustMatch: [/\.btn:disabled,\.btn\[aria-disabled="true"\]\{[^}]*opacity:\.45[^}]*cursor:not-allowed/, /\.sl:disabled,\.sl\[aria-disabled="true"\]\{[^}]*cursor:not-allowed/, /\.btn\.pop-action:disabled\{[^}]*cursor:wait/, /\.btn\.btn-danger\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /forced-colors:active[\s\S]*?\.sbar input:focus-visible\{outline:none/, /\.sbar input::-webkit-search-cancel-button[^{]*\{[^}]*-webkit-appearance:none;appearance:none/, /\.app-bar\{[^}]*max-width:none/, /@media \(min-width:840px\)\{[\s\S]*?\.icon-btn-label\{[^}]*display:inline/] },
     { file: "overlaysCss", mustInclude: ['.qibla-compass-wrap:not([data-mode="live"]) .qibla-metric-card.is-heading', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-shaft', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metrics-grid{grid-template-columns:1fr}', ".qibla-align-pill.is-warning", ".qibla-notice.is-warning", ".backup-mode-copy{", "var(--fab-clearance)", ".tasbih-dropdown-trigger{", ".tasbih-dropdown-custom-row{"], mustExclude: ["تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", ".reader-search-bar", "mark.reader-match", ".reader-complete-bar", ".reader-recite-dock", ".tasbih-saved-select", ".tasbih-saved-list", ".tasbih-saved-chip"], mustMatch: [/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.loc-alert\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /\.loc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/, /\.calc-input\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/, /\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-preset-note-link\{[^}]*min-height:44px/, /\.tasbih-tap-btn\{[^}]*contain:\s*layout\s+style\s+paint/, /\.tasbih-count-main\{[^}]*font-variant-numeric:\s*tabular-nums/], mustNotMatch: [/\.tasbih-ring-fill\{[^}]*transition\s*:[^;}]*stroke-dashoffset/] },
@@ -894,7 +894,7 @@ export async function validateUxCore(datasets) {
       const mockLS = createMockStorage();
       const { doc, byId, bySelector: elMap } = createMockDocument({
         elements: [
-          ["dlgTitle", "h2"], ["dlgBody", "div"], ["modalRoot", "div"],
+          ["dlgTitle", "h2"], ["dlgBody", "div"], ["modalRoot", "div"], ["dlgCloseBtn", "button"],
           ["snack", "div"], ["snackMsg", "span"], ["snackIcon", "svg"], ["snackActionBtn", "button"], ["a11yStatus", "div"],
           ["hijriOffsetBtn", "button"], ["hijriDateLabel", "span"], ["hijriOffsetBadge", "span"],
           ["hijriDlgPreviewDate", "div"], ["hijriDlgPreviewGreg", "div"], ["hijriDlgPreviewBadge", "span"],
@@ -910,7 +910,9 @@ export async function validateUxCore(datasets) {
       const modalRoot = byId.get("modalRoot");
       const previewDateEl = byId.get("hijriDlgPreviewDate");
       const previewBadgeEl = byId.get("hijriDlgPreviewBadge");
+      const dlgCloseBtn = byId.get("dlgCloseBtn");
       const decBtn = byId.get("hijriCustomDecBtn");
+      const incBtn = byId.get("hijriCustomIncBtn");
       const inputEl = byId.get("hijriCustomOffsetInput");
       const resetBtn = byId.get("hijriDlgResetBtn");
       const applyBtn = byId.get("hijriDlgApplyBtn");
@@ -945,11 +947,31 @@ export async function validateUxCore(datasets) {
         if (doc.activeElement === inputEl) doc.activeElement = null;
         if (typeof inputEl.onblur === "function") inputEl.onblur();
       };
+      for (const btn of [applyBtn, incBtn, decBtn, resetBtn, dlgCloseBtn]) {
+        btn.focus = () => { doc.activeElement = btn; };
+      }
       await openHijriAdjustModal(elMap.get("#hijriOffsetBtn"));
       assert(modalRoot.hidden === false && dlgBody.innerHTML.includes('id="hijriAdjustDialog"') && inputEl.value === "14" && previewBadgeEl.textContent === "+14 يوماً", "Re-opened Hijri modal must reflect +14");
       doc.activeElement = resetBtn;
       resetBtn.onclick();
-      assert(state.hijriOffset === 0 && mockLS.getItem(HIJRI_OFFSET_KEY) === "0" && inputEl.value === "0" && previewBadgeEl.textContent === "افتراضي" && resetBtn.disabled === true && modalRoot.hidden === false && inputFocusCalls === 0 && inputSelectCalls === 0, "Resetting Hijri offset must reset in place without closing modal or focusing input");
+      assert(state.hijriOffset === 0 && mockLS.getItem(HIJRI_OFFSET_KEY) === "0" && inputEl.value === "0" && previewBadgeEl.textContent === "افتراضي" && resetBtn.disabled === true && modalRoot.hidden === false && doc.activeElement === applyBtn && inputFocusCalls === 0 && inputSelectCalls === 0, "Resetting Hijri offset must move focus to #hijriDlgApplyBtn in place without closing modal or focusing input");
+
+      // Fallback focus handoff: applyBtn disabled -> incBtn; applyBtn & incBtn disabled -> #dlgCloseBtn
+      incBtn.onclick();
+      assert(inputEl.value === "1" && resetBtn.disabled === false, "Stepping to +1 must re-enable resetBtn");
+      applyBtn.disabled = true;
+      doc.activeElement = resetBtn;
+      resetBtn.onclick();
+      assert(resetBtn.disabled === true && doc.activeElement === incBtn && modalRoot.hidden === false && inputFocusCalls === 0, "Resetting with #hijriDlgApplyBtn disabled must fall back focus to #hijriCustomIncBtn");
+
+      decBtn.onclick();
+      assert(inputEl.value === "-1" && resetBtn.disabled === false, "Stepping to -1 must re-enable resetBtn");
+      incBtn.hidden = true;
+      doc.activeElement = resetBtn;
+      resetBtn.onclick();
+      assert(resetBtn.disabled === true && doc.activeElement === dlgCloseBtn && modalRoot.hidden === false && inputFocusCalls === 0, "Resetting with #hijriDlgApplyBtn disabled and #hijriCustomIncBtn hidden must fall back focus to #dlgCloseBtn");
+      applyBtn.disabled = false;
+      incBtn.hidden = false;
 
       for (let i = 0; i < 3; i++) decBtn.onclick();
       assert(inputEl.value === "-3" && previewBadgeEl.textContent === "−3 أيام", "Stepping draft to -3 must update input and preview");

@@ -1292,7 +1292,7 @@ function validateReaderAutoScrollPerf() {
     "state.js must resolve const appBar = $('#appBar') once and skip registering the scroll listener when #appBar is absent"
   );
 
-  // 2. Runtime: prefersReducedMotion() MediaQueryList caching, change listener, legacy addListener, and matchMedia swap guard
+  // 2. Runtime: prefersReducedMotion() MediaQueryList caching, change listener, matchMedia swap guard, and listener-less mocks
   withMockEnv({ globalKeys: ["window", "matchMedia"] }, ({ setGlobal }) => {
     let calls1 = 0;
     let listener1 = null;
@@ -1327,15 +1327,18 @@ function validateReaderAutoScrollPerf() {
     listener1({ matches: false });
     assert(prefersReducedMotion() === false && calls1 === 1, "prefersReducedMotion() must reflect reduced-motion toggle back to false without re-calling matchMedia");
 
-    // Replacing window.matchMedia (e.g., between test runs) must invalidate cache, detach previous listener, and support legacy addListener
+    // Replacing window.matchMedia (e.g., between test runs) must invalidate cache, detach previous listener, and attach standard change listener
     let calls2 = 0;
-    let legacyListener = null;
+    let listener2 = null;
+    let removed2 = false;
     const mql2 = {
       matches: true,
-      addListener(fn) {
-        legacyListener = fn;
+      addEventListener(ev, fn) {
+        if (ev === "change") listener2 = fn;
       },
-      removeListener() {}
+      removeEventListener(ev, fn) {
+        if (ev === "change" && fn === listener2) removed2 = true;
+      }
     };
     const mockMatchMedia2 = () => {
       calls2++;
@@ -1346,11 +1349,21 @@ function validateReaderAutoScrollPerf() {
 
     assert(prefersReducedMotion() === true, "prefersReducedMotion() must detect replaced window.matchMedia function reference");
     assert(removed1 === true, "prefersReducedMotion() must detach listener from previous MediaQueryList when matchMedia is replaced");
-    assert(calls2 === 1 && typeof legacyListener === "function", "prefersReducedMotion() must support legacy mql.addListener fallback");
+    assert(calls2 === 1 && typeof listener2 === "function", "prefersReducedMotion() must attach a 'change' listener to replacement MediaQueryList");
 
     mql2.matches = false;
-    legacyListener({ matches: false });
-    assert(prefersReducedMotion() === false && calls2 === 1, "prefersReducedMotion() must update via legacy addListener without extra matchMedia calls");
+    listener2({ matches: false });
+    assert(prefersReducedMotion() === false && calls2 === 1, "prefersReducedMotion() must update via standard change listener without extra matchMedia calls");
+
+    // Listener-less mock object must return Boolean(mql.matches) safely without throwing
+    let calls3 = 0;
+    const mockMatchMedia3 = () => {
+      calls3++;
+      return { matches: true };
+    };
+    setGlobal("window", { matchMedia: mockMatchMedia3 });
+    setGlobal("matchMedia", mockMatchMedia3);
+    assert(prefersReducedMotion() === true && removed2 === true && calls3 === 1, "prefersReducedMotion() must detach previous listener and handle listener-less MediaQueryList mocks without throwing");
   });
 
   // 3. Runtime: #appBar scroll listener registration skipped when absent (/aml) and bound once when present
@@ -1538,7 +1551,13 @@ function validateReaderAutoScrollPerf() {
       bindChecklistAccordionToggles: () => {},
       openNativeDialog: () => {},
       closeNativeDialog: () => {},
-      bindDialogBackdropDismiss: () => {}
+      bindDialogBackdropDismiss: () => {},
+      cancelRaf: id => {
+        if (id != null && typeof sandbox.cancelAnimationFrame === "function") {
+          sandbox.cancelAnimationFrame(id);
+        }
+        return null;
+      }
     };
     sandbox.globalThis = sandbox;
 
@@ -2713,13 +2732,14 @@ async function validatePerfBudgets() {
   assert(
     timesJs.includes("schedulePostPaintIdleWork") &&
     /onAfterBoot\(\)\s*\{[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?warmTimesInteractions/.test(timesJs) &&
-    /function bindTimesInteractionsWarmup\([\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/.test(timesJs) &&
-    /bindTimesInteractionsWarmup\(toggleBtn\)/.test(timesJs) &&
-    /bindTimesInteractionsWarmup\(btn\)/.test(timesJs),
+    /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/.test(coreJs) &&
+    /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/.test(timesJs) &&
+    /bindModalWarmup\(btn,\s*warmTimesInteractions\)/.test(timesJs),
     "times.js must schedule post-paint idle warmup (respecting saveData) and bind passive pointerdown/focusin warmup on drawer and filter toggles"
   );
   assert(
-    /if \(timesInteractionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?wrap\.classList\.add\("drawer-open"\)[\s\S]*?panel\.hidden = false;[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?panel\.hidden = false;[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/.test(timesJs),
+    /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/.test(timesJs) &&
+    /if \(timesInteractionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/.test(timesJs),
     "times.js drawer onclick must populate synchronously when warm, reveal cold drawers atomically after import, guard against double-tap close, and revert state on import failure"
   );
 
@@ -2733,8 +2753,9 @@ async function validatePerfBudgets() {
     /heroFastGuard:\s*null/.test(timesJs) &&
     /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/.test(timesJs) &&
     /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/.test(timesJs) &&
-    /function tickWorshipClock\(\)\s*\{[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs &&[\s\S]*?nowMs >= fastGuard\.lastNowMs &&[\s\S]*?nowMs < fastGuard\.nextBoundaryMs/.test(timesJs) &&
-    /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?fastGuard\.timerFilters === state\.timerFilters[\s\S]*?const container = \$\("#worshipSections"\);/.test(timesJs),
+    /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/.test(timesJs) &&
+    /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/.test(timesJs) &&
+    /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/.test(timesJs),
     "times.js must gate updateHeroClock, tickWorshipClock, and renderWorshipSections on prayer/section boundaries and filter equality before DOM queries"
   );
   // Runtime check: setHeroShimmer idempotency (0 DOM queries/writes on repeated active=false)
