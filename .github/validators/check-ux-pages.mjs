@@ -763,7 +763,8 @@ export async function validateLibrarySearchPicker() {
         ["verify-badge", "assets/js/pages/library.js must not load verify-badge styles when library cards omit verification badges"]
       ],
       mustMatch: [
-        [/renderLibraryTab\(\);\s*closeModal\(\{\s*fallbackFocusTarget:\s*\(\)\s*=>\s*\$\("#libraryRenameColBtn"\)\s*\|\|\s*\$\("#libraryQuickAddBtn"\)\s*\}\);/, "assets/js/pages/library.js openCollectionNameModal must call renderLibraryTab() before closeModal({ fallbackFocusTarget })"],
+        [/renderLibraryTab\(\);\s*closeModal\(\);/, "assets/js/pages/library.js openCollectionNameModal must call renderLibraryTab() before closeModal()"],
+        [/showModal\(triggerEl,\s*\{[\s\S]*?initialFocusEl:\s*input,[\s\S]*?fallbackFocusTarget:\s*\(\)\s*=>\s*\$\("#libraryRenameColBtn"\)\s*\|\|\s*\$\("#libraryQuickAddBtn"\)[\s\S]*?\}\);/, "assets/js/pages/library.js openCollectionNameModal must register open-time fallbackFocusTarget in showModal"],
         [/<div class="sbar lib-picker-search-wrap"[^>]*role="search"/, "assets/js/pages/library.js must reuse shared .sbar (.sbar.lib-picker-search-wrap) for the picker search bar"]
       ],
       mustNotMatch: forbiddenRecent

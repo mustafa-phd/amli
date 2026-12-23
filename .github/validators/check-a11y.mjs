@@ -142,11 +142,11 @@ export function validateA11y() {
     { file: "assets/js/hijri-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/] },
     { file: "assets/js/notif-ui.js", mustInclude: ["syncDisclosureTrigger", 'Notification.permission === "granted"'], mustExclude: ['if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'] },
     { file: "assets/js/tasbih-modal.js", mustInclude: ["syncDisclosureTrigger", '"#tasbihFab", "#readerTasbihFab"', "function syncTasbihSubModalTrigger(", 'id="tasbihPresetMenu" role="region" aria-label="صيغ التسبيح"', 'aria-current="true"', 'e.key === "ArrowLeft" || e.key === "ArrowRight"', 'document.addEventListener("focusin",', '"aria-current": isActive ? "step" : null', 'pill.setAttribute("aria-current", "step")', 'pill.removeAttribute("aria-current")'], mustExclude: ['id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot"', 'id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot"', 'role="listbox"', 'aria-haspopup="listbox"', 'role="option"'], mustNotMatch: [/else if\s*\(e\.key\s*===\s*["']Tab["']\)/] },
-    { file: "assets/js/pages/library.js", mustInclude: ["function restoreLibraryFocusAfterRemoval(", 'firstNewCard.querySelector("button.lib-card")'] },
+    { file: "assets/js/pages/library.js", mustInclude: ["function restoreLibraryFocusAfterRemoval(", 'firstNewCard.querySelector("button.lib-card")', 'fallbackFocusTarget: () => $("#libraryQuickAddBtn") || $("#librarySearchInput")', 'fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")', 'fallbackFocusTarget: () => $("#libraryCollectionBar")?.querySelector?.(\'.chip[data-col-id="all"]\') || null'] },
     { file: "assets/js/pages/calendar.js", mustMatch: [/document\.addEventListener\("focusin",\s*e\s*=>\s*\{[\s\S]*?getSearchAccordionElements\("cats"\)[\s\S]*?setSearchCatsDropdownOpen\(false\)/] },
-    { file: "assets/js/pages/tracker.js", mustInclude: ["syncBoundStepperFocus(", 'aria-valuetext="${prog.percent}%"', 'track.setAttribute("aria-valuetext", `${prog.percent}%`)', "`${fastedCount} صيام، يوم عذر شرعي`", "`${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`", "`${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`", '<span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? ` <span class="tracker-prayer-time">${timeStr}</span>` : ""}'], mustMatch: [/btn\.lastChild[\s\S]{0,400}document\.createTextNode\(\s*["'] ["']\s*\)[\s\S]{0,400}span\.className\s*=\s*["']tracker-prayer-time["']/, /timeEl\.previousSibling[\s\S]{0,400}timeEl\.remove\(\)/] },
+    { file: "assets/js/pages/tracker.js", mustInclude: ["syncBoundStepperFocus(", 'aria-valuetext="${prog.percent}%"', 'track.setAttribute("aria-valuetext", `${prog.percent}%`)', "`${fastedCount} صيام، يوم عذر شرعي`", "`${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`", "`${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`", '<span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? ` <span class="tracker-prayer-time">${timeStr}</span>` : ""}', 'fallbackFocusTarget: () => $("#qadaImportBtn")', 'return (undoBtn && !undoBtn.disabled ? undoBtn : null) || $("#qadaTabManual") || $("#trackerQadaResetAskBtn");'], mustMatch: [/btn\.lastChild[\s\S]{0,400}document\.createTextNode\(\s*["'] ["']\s*\)[\s\S]{0,400}span\.className\s*=\s*["']tracker-prayer-time["']/, /timeEl\.previousSibling[\s\S]{0,400}timeEl\.remove\(\)/] },
     { file: "assets/js/pages/aml.js", mustInclude: ["function refreshActiveReaderOnVisible(", "refreshActiveReaderOnVisible(", "syncDisclosureTrigger", 'provBox.setAttribute("aria-busy", "true")', 'role="status" aria-live="polite"', "جارٍ تحميل المصادر والتخريج...", 'announceStatus("تم تحميل المصادر والتخريج")', 'role="alert"', 'id="readerSourcesRetryBtn"', "إعادة المحاولة", 'const guideBtnAriaLabel = "الإرشادات، التحضير والأداء";', 'guideBtn.setAttribute("aria-label", guideBtnAriaLabel);'], mustExclude: ["loadProvenancePopoverModule()\n            .then("], mustNotMatch: [/loadProvenancePopoverModule\(\)[\s\S]{0,400}\.catch\(\(\)\s*=>\s*\{\}\)/] },
-    { file: "assets/js/pages/settings.js", mustInclude: ["const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;", 'applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);', 'applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);'] },
+    { file: "assets/js/pages/settings.js", mustInclude: ["const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;", 'applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);', 'applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);', 'fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard")'] },
     { file: "assets/js/pages/times.js", mustInclude: ['refs.bigCard.setAttribute("aria-label",', 'refs.bigCard.setAttribute("data-sk-label", "1")', 'refs.bigCard.removeAttribute("aria-label")', 'refs.bigCard.removeAttribute("data-sk-label")', 'refs.miniBtn.setAttribute("aria-label",', 'refs.miniBtn.setAttribute("data-sk-label", "1")', 'refs.miniBtn.removeAttribute("aria-label")', 'refs.miniBtn.removeAttribute("data-sk-label")', "transitionContainerSafely(", 'heading.className = "anytime-shelf-heading"', 'refs.card.setAttribute("aria-current", "time")', 'refs.card.removeAttribute("aria-current")', "wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode }", "StateMod.syncDeedCompletionStatus(", '<span class="sr-only w-drawer-toggle-sr"></span>', 'drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn)'], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/, /"aria-label"\s*:\s*dDone\s*\?/] },
     { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "StateMod.syncDeedCompletionStatus("], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
     { file: "assets/js/skeleton-boot.js", mustInclude: ['closest?.("button[data-sk-label]")', 'btn.querySelector("[data-sk]")', 'btn.removeAttribute("aria-label")', 'btn.removeAttribute("data-sk-label")'] },
@@ -424,6 +424,134 @@ export function validateA11y() {
       canceledIdleIds.includes(pendingId) && warmedKeys.size === 0,
       "cancelMonthlyTimetablePrecompute must cancel pending idle callback and prevent warming after modal close or cache clear"
     );
+  }
+
+  // Modal focus restoration contract (WCAG 2.2 SC 2.4.3)
+  const modalStart = coreJs.indexOf("let modalTriggerEl = null;");
+  const modalEnd = coreJs.indexOf('if ($("#modalRoot")) ensureModalDomReady();', modalStart);
+  assert(modalStart >= 0 && modalEnd > modalStart, "assets/js/core-app.js must contain modal lifecycle block for VM focus restoration verification");
+  if (modalStart >= 0 && modalEnd > modalStart) {
+    let activeEl = null;
+    const mkBtn = (id, { connected = true, hidden = false, disabled = false } = {}) => {
+      const btn = {
+        id,
+        isConnected: connected,
+        hidden,
+        disabled,
+        inert: false,
+        classList: { toggle() {}, remove() {}, add() {} },
+        addEventListener() {},
+        focus() { activeEl = btn; }
+      };
+      return btn;
+    };
+    const modalRoot = {
+      id: "modalRoot",
+      hidden: true,
+      classList: { toggle() {}, remove() {}, add() {} },
+      addEventListener() {}
+    };
+    const dlgTitle = { textContent: "" };
+    const dlgBody = { innerHTML: "", classList: { remove() {} }, querySelector: () => null };
+    const mainContent = mkBtn("mainContent");
+    const byId = new Map();
+    const selectors = new Map([
+      ["#modalRoot", modalRoot],
+      ["#dlgTitle", dlgTitle],
+      ["#dlgBody", dlgBody],
+      ["#mainContent", mainContent]
+    ]);
+    const modalVm = runInVmSandbox(
+      `${coreJs.slice(modalStart, modalEnd)}\n({ showModal, closeModal, openConfirmModal });`,
+      {
+        document: {
+          get activeElement() { return activeEl; },
+          getElementById: id => byId.get(id) || null
+        },
+        $: sel => selectors.get(sel) || null,
+        state: { activeModal: null, calcDialogOpen: false },
+        sharedRefs: { modalRequestToken: 0, modalAbortController: null },
+        lazyHooks: {},
+        closeHeaderPopovers() {},
+        dismissToast() {},
+        ensureModalRoot: () => modalRoot,
+        bindDialogBackdropDismiss() {},
+        toggleDlgSourcePopover() {},
+        closeDlgSourcePopover() {},
+        runWithOverlaysCss: fn => fn(),
+        openNativeDialog: r => { if (r) r.hidden = false; },
+        closeNativeDialog: r => { if (r) r.hidden = true; },
+        scheduleElementFocus: () => () => {},
+        cancelPendingNominatimSearch() {},
+        resetCalcHubGuard() {},
+        clearCalcSettingsDraft() {},
+        stopQiblaCompass() {},
+        escapeHtml: s => String(s ?? ""),
+        announceStatus() {},
+        focusElementSafely: el => {
+          if (!el || el.isConnected === false || el.hidden || el.disabled || el.inert || typeof el.focus !== "function") return false;
+          el.focus();
+          return true;
+        }
+      },
+      { filename: "assets/js/core-app.js#modal-focus-restoration" }
+    ).result;
+
+    // 1. Detached trigger re-resolves by ID
+    const staleEmptyBtn = mkBtn("libraryEmptyAddDeedsBtn");
+    const rerenderedEmptyBtn = mkBtn("libraryEmptyAddDeedsBtn");
+    byId.set("libraryEmptyAddDeedsBtn", rerenderedEmptyBtn);
+    activeEl = null;
+    modalVm.showModal(staleEmptyBtn);
+    staleEmptyBtn.isConnected = false;
+    modalVm.closeModal({ fromEscape: true });
+    assert(activeEl === rerenderedEmptyBtn, "closeModal() must re-resolve detached trigger by ID when a replacement node with the same id is connected");
+
+    // 2. Open-time fallbackFocusTarget runs after onClose when trigger and ID are gone
+    const quickAddBtn = mkBtn("libraryQuickAddBtn", { hidden: true });
+    const ephemeralTrigger = mkBtn("librarySearchPickerBtn");
+    byId.set("librarySearchPickerBtn", ephemeralTrigger);
+    activeEl = null;
+    modalVm.showModal(ephemeralTrigger, {
+      onClose: () => {
+        ephemeralTrigger.isConnected = false;
+        byId.delete("librarySearchPickerBtn");
+        quickAddBtn.hidden = false;
+      },
+      fallbackFocusTarget: () => quickAddBtn
+    });
+    modalVm.closeModal({ fromEscape: true });
+    assert(activeEl === quickAddBtn, "closeModal() must invoke open-time fallbackFocusTarget after onClose when trigger and its ID are absent");
+
+    // 3. openConfirmModal forwards fallbackFocusTarget and close-time override takes precedence
+    const confirmTrigger = mkBtn("offlinePackClearBtn");
+    const openFallbackBtn = mkBtn("offlinePackDownloadBtn");
+    const closeOverrideBtn = mkBtn("customCloseTarget");
+    activeEl = null;
+    modalVm.openConfirmModal({ triggerEl: confirmTrigger, fallbackFocusTarget: () => openFallbackBtn });
+    confirmTrigger.isConnected = false;
+    modalVm.closeModal({ fallbackFocusTarget: () => closeOverrideBtn });
+    assert(activeEl === closeOverrideBtn, "closeModal() close-time fallbackFocusTarget override must take precedence over open-time fallback");
+
+    activeEl = null;
+    modalVm.openConfirmModal({ triggerEl: confirmTrigger, fallbackFocusTarget: () => openFallbackBtn });
+    modalVm.closeModal();
+    assert(activeEl === openFallbackBtn, "openConfirmModal() must forward open-time fallbackFocusTarget to showModal() for Escape/Cancel/Confirm dismissals");
+
+    // 4. Main landmark fallback & no state leak from previous modal
+    const vanishedTrigger = mkBtn("vanishedBtn");
+    activeEl = null;
+    modalVm.showModal(vanishedTrigger);
+    vanishedTrigger.isConnected = false;
+    modalVm.closeModal();
+    assert(activeEl === mainContent, "closeModal() must fall back to #mainContent (and not leak prior modal fallbacks) when trigger and custom fallbacks are absent");
+
+    // 5. restoreFocus: false skips focus restoration
+    const intactTrigger = mkBtn("intactBtn");
+    activeEl = null;
+    modalVm.showModal(intactTrigger, { fallbackFocusTarget: () => quickAddBtn });
+    modalVm.closeModal({ restoreFocus: false });
+    assert(activeEl === null, "closeModal({ restoreFocus: false }) must skip focus restoration");
   }
 
   return {

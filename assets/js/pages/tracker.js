@@ -2253,7 +2253,7 @@ function commitQadaImportPayload(rawOrLedger) {
   }
   if (errBox) errBox.hidden = true;
   pendingQadaImportPayload = null;
-  closeModal({ fallbackFocusTarget: () => $("#qadaImportBtn") });
+  closeModal();
   renderTrackerQada();
   toast("تم استيراد سجل القضاء بنجاح");
   announceStatus("تم استعادة سجل القضاء من النسخة الاحتياطية بنجاح");
@@ -2273,6 +2273,7 @@ function openQadaImportConfirmModal(incomingLedger, currentTotal, triggerEl = nu
     confirmId: "qadaImportConfirmBtn",
     confirmLabel: "تأكيد الاستيراد",
     triggerEl: triggerEl || $("#qadaImportBtn"),
+    fallbackFocusTarget: () => $("#qadaImportBtn"),
     announceText: "يرجى تأكيد استيراد سجل القضاء قبل استبدال السجل الحالي",
     onMissingDialog: () => commitQadaImportPayload(incomingLedger),
     onClose: () => {
@@ -2295,15 +2296,14 @@ function openQadaResetConfirmModal(triggerEl = null) {
     confirmId: "trackerQadaResetConfirmBtn",
     confirmLabel: "تأكيد التصفير",
     triggerEl: triggerEl || $("#trackerQadaResetAskBtn"),
+    fallbackFocusTarget: () => {
+      const undoBtn = $("#qadaUndoBtn");
+      return (undoBtn && !undoBtn.disabled ? undoBtn : null) || $("#qadaTabManual") || $("#trackerQadaResetAskBtn");
+    },
     onConfirm: () => {
       resetQadaLedger();
       renderTrackerQada();
-      closeModal({
-        fallbackFocusTarget: () => {
-          const undoBtn = $("#qadaUndoBtn");
-          return (undoBtn && !undoBtn.disabled ? undoBtn : null) || $("#qadaTabManual") || $("#trackerQadaResetAskBtn");
-        }
-      });
+      closeModal();
       toast("تم تصفير سجل القضاء");
       announceStatus("تم تصفير سجل قضاء الصلوات والصيام");
     }

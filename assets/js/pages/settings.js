@@ -741,15 +741,14 @@ function openOfflinePackClearModal(triggerEl = null) {
     confirmId: "offlinePackClearConfirmBtn",
     confirmLabel: "تأكيد المسح",
     triggerEl,
+    fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard"),
     onConfirm: async () => {
       offlinePackInspectionSnapshot = null;
       state.offlinePack.cancelled = false;
       state.offlinePack.error = false;
       await clearOfflineLibraryPack();
       renderOfflineLibraryCard();
-      closeModal({
-        fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard")
-      });
+      closeModal();
       toast("تم مسح الذاكرة المؤقتة للمكتبة");
       announceStatus("تم مسح الذاكرة المؤقتة لحزم القراءة دون إنترنت");
     }
