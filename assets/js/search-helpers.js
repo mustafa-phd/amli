@@ -708,33 +708,96 @@ function titleMatchRank(titleNorm, tokens) {
   return 0;
 }
 
-function createChunkedIdlePrecomputer(onChunk, { chunkSize = 100, timeoutMs = 1500, scheduleFn = null } = {}) {
+function createChunkedIdlePrecomputer(
+  onChunk,
+  {
+    chunkSize = 100,
+    microBatchSize = 6,
+    maxSliceMs = 12,
+    minTimeRemainingMs = 4,
+    timeoutMs = 1500,
+    scheduleFn = null
+  } = {}
+) {
   let cancelActive = null;
   let activeItems = null;
+  let offset = 0;
+  let paused = false;
+  const maxChunk = Math.max(1, Math.floor(Number(chunkSize) || 100));
+  const batchSize = Math.max(1, Math.min(maxChunk, Math.floor(Number(microBatchSize) || 6)));
+  const sliceCapMs = Math.max(1, Number(maxSliceMs) || 12);
+  const reserveMs = Math.max(0, Number(minTimeRemainingMs) || 0);
+  const getNow = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
   const schedule = (fn, ms) => {
     const scheduler = typeof scheduleFn === "function" ? scheduleFn : coreHooks.scheduleIdleWork;
     return typeof scheduler === "function" ? scheduler(fn, ms) : null;
   };
-  return function schedulePrecomputation(items) {
+  const clearScheduled = () => {
     if (typeof cancelActive === "function") {
       cancelActive();
       cancelActive = null;
     }
-    activeItems = items;
-    if (!Array.isArray(items) || !items.length || typeof onChunk !== "function") return;
-    let offset = 0;
-    const step = () => {
-      cancelActive = null;
-      if (items !== activeItems || offset >= items.length) return;
-      const nextEnd = Math.min(items.length, offset + chunkSize);
+  };
+  const step = deadline => {
+    cancelActive = null;
+    const items = activeItems;
+    if (paused || !items || offset >= items.length) return;
+    const startMs = getNow();
+    const maxEnd = Math.min(items.length, offset + maxChunk);
+    const hasIdleBudget = Boolean(
+      deadline &&
+      typeof deadline.timeRemaining === "function" &&
+      !deadline.didTimeout &&
+      deadline.timeRemaining() > 0
+    );
+    if (!hasIdleBudget) {
+      const nextEnd = Math.min(maxEnd, offset + batchSize);
       onChunk(items, offset, nextEnd);
       offset = nextEnd;
-      if (offset < items.length) {
-        cancelActive = schedule(step, timeoutMs);
-      }
-    };
+    } else {
+      do {
+        const nextEnd = Math.min(maxEnd, offset + batchSize);
+        onChunk(items, offset, nextEnd);
+        offset = nextEnd;
+      } while (
+        !paused &&
+        items === activeItems &&
+        offset < maxEnd &&
+        deadline.timeRemaining() > reserveMs &&
+        (getNow() - startMs) < sliceCapMs
+      );
+    }
+    if (!paused && items === activeItems && offset < items.length) {
+      cancelActive = schedule(step, timeoutMs);
+    }
+  };
+  const scheduleNext = () => {
+    if (paused || cancelActive || !activeItems || offset >= activeItems.length) return;
     cancelActive = schedule(step, timeoutMs);
   };
+  function schedulePrecomputation(items) {
+    clearScheduled();
+    activeItems = items;
+    offset = 0;
+    if (!Array.isArray(items) || !items.length || typeof onChunk !== "function") return;
+    scheduleNext();
+  }
+  schedulePrecomputation.pause = () => {
+    paused = true;
+    clearScheduled();
+  };
+  schedulePrecomputation.resume = () => {
+    if (!paused) return;
+    paused = false;
+    scheduleNext();
+  };
+  schedulePrecomputation.cancel = () => {
+    paused = false;
+    activeItems = null;
+    offset = 0;
+    clearScheduled();
+  };
+  return schedulePrecomputation;
 }
 
 Object.assign(coreHooks, {

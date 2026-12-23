@@ -555,6 +555,28 @@ export async function validateCalendarUx() {
             `Ramadan obligatory row must preserve weekday name (got "${r.dayLabel}")`
           );
         }
+
+        // 10f. Lazy-mounted Imsakiyah row DOM: regular rows omit hidden badge placeholders and patchMonthlyTimetableRows mounts/removes badges cleanly across months
+        const domTbody = createMockElement("tbody");
+        sheetMap.set("#imsakiyahTable tbody", domTbody);
+        state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 }; // Rajab
+        lazyHooks.renderMonthlyTimetableBody();
+        assert(domTbody.children.length >= 29, `DOM Rajab tbody must mount >=29 rows (got ${domTbody.children.length})`);
+        const domRegularRow = domTbody.children.find(tr => !tr.getAttribute("data-fasting") && !tr.classList.contains("is-today"));
+        assert(
+          Boolean(domRegularRow && domRegularRow._imsakiyahSlots && !domRegularRow._imsakiyahSlots.cueEl && !domRegularRow._imsakiyahSlots.todayBadgeEl && !domRegularRow._imsakiyahSlots.fastMetaEl),
+          "Regular Imsakiyah rows must lazy-mount optional badges (no eager cueEl/todayBadgeEl/fastMetaEl placeholders)"
+        );
+        const domOccasionRow = domTbody.children.find(tr => tr._imsakiyahSlots?.fastMetaEl);
+        assert(Boolean(domOccasionRow), "Rajab DOM rows must mount fastMetaEl on occasion days");
+        // Switch to Ramadan (obligatory only, no occasion or weekly-only cue badges)
+        state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
+        lazyHooks.renderMonthlyTimetableBody();
+        assert(
+          domTbody.children.every(tr => tr._imsakiyahSlots && !tr._imsakiyahSlots.cueEl && !tr._imsakiyahSlots.fastMetaEl),
+          "Switching to Ramadan must unmount Rajab weekly cues and occasion badges in place"
+        );
+        sheetMap.set("#imsakiyahTable tbody", tbodyEl);
         }
       );
     }
@@ -754,8 +776,9 @@ export async function validateLibrarySearchPicker() {
         [".lib-col-add-btn", "assets/css/library.css must remove unused .lib-col-add-btn"]
       ],
       mustMatch: [
+        [/\.lib-picker-list\{[^}]*contain:\s*layout style\b/, "assets/css/library.css must set contain:layout style on .lib-picker-list"],
         [/\.lib-picker-list\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/, "assets/css/library.css must set flex-shrink:0 on .lib-picker-list>* so wrapped picker rows never clip vertically"],
-        [/\.lib-picker-item\{[^}]*min-height:44px/, ".lib-picker-item must enforce 44px minimum touch target"],
+        [/\.lib-picker-item\{[^}]*min-height:44px[^}]*contain:\s*layout style[^}]*content-visibility:\s*auto/, ".lib-picker-item must enforce 44px minimum touch target with contain:layout style and content-visibility:auto"],
         [/\.lib-picker-more-btn\{[^}]*min-height:44px/, ".lib-picker-more-btn must enforce 44px minimum touch target"],
         [/\.lib-grouped-grid\s+\.two-col-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, "assets/css/library.css must render .lib-grouped-grid .two-col-grid as full-width single column on all viewports"],
         [/\.lib-grouped-grid\s+\.card-remove-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px[^}]*overflow:\s*visible/, "assets/css/library.css must style .card-remove-btn as 32x32 with overflow:visible"],

@@ -49,7 +49,7 @@ import {
   flushPendingTasbihPersistence,
   resetWorshipHistory
 } from "../../assets/js/core-app.js";
-import { isCompositeBleedMain } from "../../assets/js/search-helpers.js";
+import { isCompositeBleedMain, createChunkedIdlePrecomputer } from "../../assets/js/search-helpers.js";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
@@ -613,17 +613,70 @@ function validateTasbihTapPerf() {
     }
 
     // 7. Static check that core-app.js hooks pagehide & visibilitychange to flushPendingTasbihPersistence
-    runSourceChecks((ok, msg) => { if (!ok) errors.push(msg); }, [{
-      file: "assets/js/core-app.js",
-      mustInclude: [
-        ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"],
-        ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"]
-      ]
-    }]);
+    runSourceChecks((ok, msg) => { if (!ok) errors.push(msg); }, [
+      {
+        file: "assets/js/core-app.js",
+        mustInclude: [
+          ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"],
+          ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"]
+        ]
+      },
+      {
+        file: "assets/js/tasbih-modal.js",
+        mustMatch: [
+          [/function scheduleTasbihTapAnnouncement\(\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?announceStatus\(formatTasbihCountAnnouncement\(\)\)/, "tasbih-modal.js must defer formatTasbihCountAnnouncement() into the debounce timer"],
+          [/commitTasbihCounterChange\(shouldFlush,\s*\{\s*info:\s*nextInfo,\s*todayDhikrTotal\s*\}\)/, "tasbih-modal.js must pass cached info and todayDhikrTotal to commitTasbihCounterChange"]
+        ]
+      }
+    ]);
 
     resetWorshipHistory();
     }
   );
+
+  // 8. Verify createChunkedIdlePrecomputer respects IdleDeadline budgets, didTimeout micro-batches, pause/resume, and full 705-item coverage
+  {
+    const items = Array.from({ length: 705 }, (_, i) => i);
+    const seen = [];
+    const queue = [];
+    const runPrecomp = createChunkedIdlePrecomputer(
+      (arr, start, end) => {
+        for (let i = start; i < end; i++) seen.push(arr[i]);
+      },
+      {
+        chunkSize: 100,
+        microBatchSize: 6,
+        maxSliceMs: 12,
+        minTimeRemainingMs: 4,
+        scheduleFn: fn => {
+          const entry = { fn, cancelled: false };
+          queue.push(entry);
+          return () => { entry.cancelled = true; };
+        }
+      }
+    );
+    runPrecomp(items);
+    if (queue.length !== 1) errors.push(`Expected 1 initial idle task, got ${queue.length}`);
+    // didTimeout: true must run at most 1 micro-batch (6 items) instead of 100
+    queue.shift().fn({ didTimeout: true, timeRemaining: () => 0 });
+    if (seen.length !== 6) errors.push(`didTimeout idle callback must process 1 micro-batch (6 items), got ${seen.length}`);
+    // Budgeted deadline that drops below 4ms after 2 micro-batches (12 items) must yield
+    let rem = 10;
+    queue.shift().fn({ didTimeout: false, timeRemaining: () => { const cur = rem; rem -= 4; return cur; } });
+    if (seen.length !== 18) errors.push(`IdleDeadline budget must yield once timeRemaining <= 4ms (expected 18 total, got ${seen.length})`);
+    // pause() must cancel pending callback and resume() must continue without skipping
+    runPrecomp.pause();
+    const pausedTail = queue.splice(0);
+    if (!pausedTail.every(e => e.cancelled)) errors.push("createChunkedIdlePrecomputer.pause() must cancel pending idle callback");
+    runPrecomp.resume();
+    while (queue.length) {
+      const next = queue.shift();
+      if (!next.cancelled) next.fn({ didTimeout: false, timeRemaining: () => 20 });
+    }
+    if (seen.length !== 705 || seen[0] !== 0 || seen[704] !== 704) {
+      errors.push(`createChunkedIdlePrecomputer must process all 705 items in order (got ${seen.length})`);
+    }
+  }
 
   return {
     name: "tasbih-tap-perf",

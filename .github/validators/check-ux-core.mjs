@@ -202,6 +202,21 @@ export async function validateUxCore(datasets) {
   const obDarkBarLine = overlaysCssLines.find(l => l.startsWith('html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-obligatory td.imsakiyah-day-cell{')) || "";
   const recDarkBarLine = overlaysCssLines.find(l => l.startsWith('html[data-theme="dark"] .imsakiyah-table tbody tr.is-fasting-recommended td.imsakiyah-day-cell{')) || "";
   assert(obRowLine && recRowLine && obRowLine !== recRowLine && obBarLine.includes("inset -4px 0 0 #b45309") && recBarLine.includes("inset -4px 0 0 #0f766e") && obDarkBarLine.includes("inset -4px 0 0 #fbbf24") && recDarkBarLine.includes("inset -4px 0 0 #2dd4bf"), "overlays.css must style obligatory (amber) and recommended (teal) Imsakiyah rows with distinct colors and 4px inline-start accent lines in both light and dark modes");
+  assert(
+    /\.tasbih-dialog\s+\.dlg-head\{[^}]*contain:\s*layout style\b/.test(overlaysCss) &&
+    /\.tasbih-stages\{[^}]*contain:\s*layout style\b/.test(overlaysCss) &&
+    /\.tasbih-stage-pill\{[^}]*contain:\s*layout style\b/.test(overlaysCss) &&
+    /\.tasbih-total-line\{[^}]*width:\s*100%[^}]*contain:\s*layout style\b/.test(overlaysCss) &&
+    /\.tasbih-stage-num\{[^}]*font-variant-numeric:\s*tabular-nums\b/.test(overlaysCss) &&
+    /\.tasbih-dialog\s+\.tasbih-header-daily\{[^}]*font-variant-numeric:\s*tabular-nums\b/.test(overlaysCss),
+    "overlays.css must apply contain:layout style and tabular-nums to Tasbih counter containers"
+  );
+  assert(
+    /\.imsakiyah-scroll-shell\{[^}]*contain:\s*layout style\b/.test(overlaysCss) &&
+    /\.imsakiyah-table\s+tbody\{[^}]*contain:\s*layout style\b/.test(overlaysCss) &&
+    /@media print\{[\s\S]*?\.imsakiyah-table\s+tbody\{[^}]*contain:\s*none!important/.test(overlaysCss),
+    "overlays.css must apply contain:layout style to .imsakiyah-scroll-shell and .imsakiyah-table tbody and reset contain:none!important in @media print"
+  );
 
   for (const rel of HTML_PAGES) {
     const html = readText(rel);
