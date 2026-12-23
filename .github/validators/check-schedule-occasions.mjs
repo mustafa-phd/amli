@@ -248,8 +248,8 @@ export function validateScheduleBuckets(datasets) {
   if (schedule["143"] !== undefined || hasInBucket("hijri_month", "9", "eve_after_sunset", 143)) {
     errors.push("ID 143 (duplicate Dua Abi Hamzah): must not be scheduled in calendar_schedule.json or hijri_month['9'].eve_after_sunset");
   }
-  if (schedule["95"] !== undefined || actualBucketIds.has(95)) {
-    errors.push("ID 95 (Rajab virtue reference_note): must be excluded from calendar_schedule.json and hijri_day_buckets.json");
+  if (!Array.isArray(schedule["95"]) || !hasInBucket("hijri_month", "7", "daytime", 95) || hasInBucket("hijri_month", "7", "eve_after_sunset", 95)) {
+    errors.push("ID 95 (Rajab daily tasbih practice): must be indexed in calendar_schedule.json and hijri_month['7'].daytime only");
   }
   if (!hasInBucket("hijri", "10-1", "daytime", 702)) {
     errors.push("ID 702 (أعمال يوم عيد الفطر): must be indexed in hijri['10-1'].daytime");
@@ -1859,7 +1859,7 @@ function validateDynamicStationAttachment(datasets) {
           rules: [{ ids: [413, 424, 436, 437], parent: "asr" }, { absent: [438] }],
           check: () => {
             const grouped = worshipCache.groupedMafatih || new Map();
-            const everyPrayerIds = [408, 571, 572, 577, 3, 413, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 427, 436, 437, 574, 575];
+            const everyPrayerIds = [408, 571, 572, 577, 3, 413, 415, 416, 417, 418, 419, 420, 421, 423, 424, 427, 436, 437, 574, 575];
             for (const prayerId of ["subh", "dhuhr", "asr", "maghrib", "isha"]) {
               const drawerIds = new Set((grouped.get(prayerId) || []).map(d => d?.rawItem?.id));
               for (const reqId of everyPrayerIds) {
@@ -1870,7 +1870,12 @@ function validateDynamicStationAttachment(datasets) {
             }
             const standalone503 = (worshipCache.standaloneTimedDeeds || []).find(d => d?.id === "m-503");
             assert(Boolean(standalone503), "ID 503 (صلاة الوصية) must be extracted as a standalone timed station");
+            assert(WorshipSchedule.getStationFilterCategory(standalone503) === "nawafil", `m-503 must be classified as 'nawafil', got ${JSON.stringify(WorshipSchedule.getStationFilterCategory(standalone503))}`);
             const combined = [...(worshipCache.coreStations || []), ...(worshipCache.standaloneTimedDeeds || [])];
+            const filteredDefault = WorshipSchedule.filterWorshipSchedule(combined, grouped, worshipCache.anytimeDeeds || [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: false, adhkar: true });
+            assert(!filteredDefault.coreStations.some(s => s?.id === "m-503"), "m-503 must be hidden under default filters (nawafil: false, adhkar: true)");
+            const filteredNawafilOnly = WorshipSchedule.filterWorshipSchedule(combined, grouped, worshipCache.anytimeDeeds || [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true, adhkar: false });
+            assert(filteredNawafilOnly.coreStations.some(s => s?.id === "m-503"), "m-503 must be visible under nawafil-only filters (nawafil: true, adhkar: false)");
             const filtered = WorshipSchedule.filterWorshipSchedule(combined, grouped, worshipCache.anytimeDeeds || [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true });
             const part = WorshipSchedule.partitionStations(new Date(ctx1400.baseTimes.pt.isha.getTime() + 20 * 60000), filtered.coreStations);
             const merged = WorshipSchedule.mergeNawafilIntoPrayerSections(part);

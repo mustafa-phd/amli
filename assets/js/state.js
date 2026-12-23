@@ -671,7 +671,7 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
 const ADHAN_AUDIO_CACHE = "amli-audio-v2";
-const DETAIL_CACHE_NAME = "amli-details-v6";
+const DETAIL_CACHE_NAME = "amli-details-v7";
 let detailCachePromise = null;
 let detailCacheOwner = null;
 
@@ -1478,7 +1478,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=43";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=44";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {

@@ -198,32 +198,67 @@ export function isFridayDayEntry(item) {
  */
 export function deriveCalendarTags(item) {
   const canonical = [];
+  const addUnique = (tag) => {
+    if (tag && !canonical.includes(tag)) canonical.push(tag);
+  };
   const months = extractStructuredHijriMonths(item);
   const exactDays = extractExactHijriMonthDays(item);
 
   for (const m of months) {
     const tag = HIJRI_MONTH_TAGS[m];
-    if (tag) canonical.push(tag);
+    if (tag) addUnique(tag);
   }
 
   // Named annual occasions strictly from exact (month, day) metadata
-  if (exactDays.has("1:10")) canonical.push("عاشوراء");
-  if (exactDays.has("2:20")) canonical.push("الأربعين");
-  if (exactDays.has("7:27")) canonical.push("يوم المبعث");
-  if (exactDays.has("8:15")) canonical.push("النصف من شعبان");
+  if (exactDays.has("1:10")) addUnique("عاشوراء");
+  if (exactDays.has("2:20")) addUnique("الأربعين");
+  if (exactDays.has("7:27")) addUnique("يوم المبعث");
+  if (exactDays.has("8:15")) addUnique("النصف من شعبان");
   if (exactDays.has("9:19") || exactDays.has("9:21") || exactDays.has("9:23")) {
-    canonical.push("ليلة القدر");
+    addUnique("ليلة القدر");
   }
-  if (exactDays.has("10:1")) canonical.push("عيد الفطر");
-  if (exactDays.has("11:25")) canonical.push("دحو الأرض");
-  if (exactDays.has("12:9")) canonical.push("يوم عرفة");
-  if (exactDays.has("12:10")) canonical.push("عيد الأضحى");
-  if (exactDays.has("12:18")) canonical.push("عيد الغدير");
-  if (exactDays.has("12:24")) canonical.push("يوم المباهلة");
+  if (exactDays.has("10:1")) addUnique("عيد الفطر");
+  if (exactDays.has("11:25")) addUnique("دحو الأرض");
+  if (exactDays.has("12:9")) addUnique("يوم عرفة");
+  if (exactDays.has("12:10")) addUnique("عيد الأضحى");
+  if (exactDays.has("12:18")) addUnique("عيد الغدير");
+  if (exactDays.has("12:24")) addUnique("يوم المباهلة");
 
   // Weekday / Eve tags strictly from structured weekday rules
-  if (isFridayEveEntry(item)) canonical.push("ليلة الجمعة");
-  if (isFridayDayEntry(item)) canonical.push("يوم الجمعة");
+  if (isFridayEveEntry(item)) addUnique("ليلة الجمعة");
+  if (isFridayDayEntry(item)) addUnique("يوم الجمعة");
+
+  // Explicit title-based months/occasions/Friday on anytime or reference_note entries (never solar_date)
+  const hasSolarRule = Array.isArray(item?.calendar_rules) && item.calendar_rules.some(r => r?.type === "solar_date");
+  const isUntimedOrRef = item?.entry_kind === "reference_note" || item?.execution_window?.recurrence === "anytime";
+  const titleNorm = normArSearch(item?.title || "");
+  if (!hasSolarRule && titleNorm) {
+    if (isUntimedOrRef) {
+      if (/شهر محرم/.test(titleNorm)) addUnique("شهر محرم");
+      if (/شهر صفر/.test(titleNorm)) addUnique("شهر صفر");
+      if (/ربيع الاول/.test(titleNorm)) addUnique("ربيع الأول");
+      if (/ربيع الاخر/.test(titleNorm)) addUnique("ربيع الآخر");
+      if (/جمادي الاولي/.test(titleNorm)) addUnique("جمادى الأولى");
+      if (/جمادي الاخره/.test(titleNorm)) addUnique("جمادى الآخرة");
+      if (/شهر رجب/.test(titleNorm)) addUnique("شهر رجب");
+      if (/شهر شعبان/.test(titleNorm)) addUnique("شهر شعبان");
+      if (/شهر رمضان/.test(titleNorm)) addUnique("شهر رمضان");
+      if (/شهر شوال/.test(titleNorm)) addUnique("شوال");
+      if (/ذ[يو] القعده/.test(titleNorm)) addUnique("ذو القعدة");
+      if (/ذ[يو] الحجه/.test(titleNorm)) addUnique("ذو الحجة");
+      if (/عاشوراء/.test(titleNorm)) addUnique("عاشوراء");
+      if (/ليله ويوم الجمعه/.test(titleNorm)) {
+        addUnique("ليلة الجمعة");
+        addUnique("يوم الجمعة");
+      } else {
+        if (/ليله الجمعه/.test(titleNorm)) addUnique("ليلة الجمعة");
+        if (/يوم الجمعه/.test(titleNorm)) addUnique("يوم الجمعة");
+      }
+    }
+    if (months.includes(12) && /يوم عرفه/.test(titleNorm)) {
+      addUnique("يوم عرفة");
+    }
+  }
 
   return canonical;
 }
@@ -483,6 +518,11 @@ export function deriveImamTags(item) {
     }
   }
 
+  if (normArSearch(item?.main || "") === "المناجاه الخمس عشره" && !matchedSet.has("الإمام السجاد")) {
+    matchedSet.add("الإمام السجاد");
+    matched.push("الإمام السجاد");
+  }
+
   return matched;
 }
 
@@ -578,6 +618,8 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
     )
   ) {
     tags.push("الشفاء", "المرض", "العافية");
+  } else if (/التربه المقدسه/.test(titleAbout)) {
+    tags.push("الشفاء");
   }
 
   // Protection / Amulets / Magic (Sorcery) / Envy / Evil Eye
@@ -644,8 +686,9 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
     tags.push("السفر", "الحفظ");
   }
 
-  // Sleep / Bedtime (single canonical tag per concept)
-  if (item?.home_section === "bedtime" || hasArWord(titleAbout, "النوم|المنام|الارق")) {
+  // Sleep / Bedtime (single canonical tag per concept; exclude waking-up duas)
+  const isWakingUpEntry = hasArWord(titleAbout, "استيقاظ|الاستيقاظ");
+  if (!isWakingUpEntry && (item?.home_section === "bedtime" || hasArWord(titleAbout, "النوم|المنام|الارق"))) {
     tags.push("قبل النوم");
   }
 
@@ -686,16 +729,19 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
     tags.push("سجدة الشكر");
   }
 
-  // Salawat on the Prophet
-  if (cat === "الصلوات على المعصومين" || /(?:فضيله صلوات|الصلاه علي النبي|اللهم صل)/.test(titleAbout)) {
+  // Salawat on the Prophet (explicit Prophet salawat only; not Imam salawat)
+  if (/(?:فضيله صلوات|(?:ال)?صل(?:اه|وات) علي النبي|اللهم صل)/.test(titleAbout)) {
     tags.push("الصلاة على النبي");
   }
 
-  // Tasbih / Dhikr / Taqibat
+  // Tasbih / Dhikr / Taqibat (exclude Istikhara shelf such as bead Istikhara #479)
   if (
-    hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|اذكار|الاذكار") ||
-    (cat === "التعقيبات والأذكار" && hasArWord(titleAbout, "ذكر|الذكر")) ||
-    /بذكر الحوقله|ذكر الله/.test(titleAbout)
+    cat !== "الاستخارة والتفاؤل" &&
+    (
+      hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|اذكار|الاذكار") ||
+      (cat === "التعقيبات والأذكار" && hasArWord(titleAbout, "ذكر|الذكر")) ||
+      /بذكر الحوقله|ذكر الله/.test(titleAbout)
+    )
   ) {
     tags.push("التسبيح", "الأذكار");
   }
@@ -711,9 +757,13 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   // Mosques & Shrine Cities (shrine-city tags strictly scoped to Ziyarah shelf)
   if (/مسجد الكوفه/.test(topicalText)) tags.push("مسجد الكوفة");
   if (/مسجد السهله/.test(titleAbout)) tags.push("مسجد السهلة");
+  const titleNorm = normArSearch(item?.title || "");
   if (cat === "الزيارات") {
     const imamSet = new Set(Array.isArray(imamTags) ? imamTags : []);
-    if (imamSet.has("الإمام الحسين") || imamSet.has("أبو الفضل العباس")) {
+    if (
+      (imamSet.has("الإمام الحسين") || imamSet.has("أبو الفضل العباس")) &&
+      !/عند قبر امير المومنين/.test(titleAbout)
+    ) {
       tags.push("كربلاء");
     }
     if (imamSet.has("أمير المؤمنين")) {
@@ -740,16 +790,19 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
       imamSet.has("الإمام السجاد") ||
       imamSet.has("الإمام الباقر") ||
       imamSet.has("الإمام الصادق") ||
-      /البقيع/.test(titleAbout)
+      /البقيع|ابراهيم بن رسول الله|فاطمه بنت اسد/.test(titleAbout)
     ) {
       tags.push("البقيع", "المدينة المنورة");
     }
     if (
       imamSet.has("فاطمة الزهراء") ||
-      (imamSet.has("النبي محمد") && !/ولاده النبي|الزياره الجامعه/.test(titleAbout))
+      (imamSet.has("النبي محمد") && !/ولاده النبي|الزياره الجامعه/.test(titleAbout)) ||
+      /السيد حمزه|شهداء احد/.test(titleAbout)
     ) {
       tags.push("المدينة المنورة");
     }
+  } else if (/المدينه المنوره/.test(titleNorm)) {
+    tags.push("المدينة المنورة");
   }
 
   // Prayer / Topical Wudu & Purity (strictly topical — never from requires_wudu prerequisite)
@@ -768,7 +821,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
   if (hasArWord(titleAbout, "وضوء|الوضوء")) {
     tags.push("الوضوء", "الطهارة");
-  } else if (hasArWord(titleAbout, "طهاره|الطهاره") || (hasArWord(titleAbout, "غسل|الغسل") && !isDeathTopicEntry(item))) {
+  } else if (hasArWord(titleAbout, "طهاره|الطهاره") || (hasArWord(titleNorm, "غسل|الغسل") && !isDeathTopicEntry(item))) {
     tags.push("الطهارة");
   }
 

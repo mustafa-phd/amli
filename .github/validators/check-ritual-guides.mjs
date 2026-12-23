@@ -13,11 +13,11 @@ const REQUIRED_WUDU_PRACTICE_IDS = [
 // Entries that mention rak'ahs only descriptively (virtues/merits, burial rulings, or overview of Istikharah types)
 const RAKAH_MENTION_ONLY_IDS = new Set([239, 266, 348, 379, 665]);
 
-// Wave 8, Wave 10, Wave 14 & Wave 18 audited classification regression locks
-const AUDITED_PRACTICE_IDS = [95, 211, 226, 248, 269, 282, 419, 420, 427, 429, 445, 466, 468, 671, 683, 702];
+// Wave 8, Wave 10, Wave 14, Wave 18 & Round 31 audited classification regression locks
+const AUDITED_PRACTICE_IDS = [95, 211, 248, 269, 282, 419, 420, 427, 429, 445, 466, 468, 683, 702];
 const AUDITED_REFERENCE_NOTE_IDS = [
-  221, 233, 290, 310, 327, 332, 333, 334, 337, 340,
-  341, 346, 348, 379, 409, 411, 494, 679, 690
+  70, 221, 226, 233, 290, 310, 327, 332, 333, 334, 337, 340,
+  341, 346, 348, 379, 409, 411, 422, 478, 494, 671, 679, 690
 ];
 const AUDITED_REFERENCE_NOTE_SET = new Set(AUDITED_REFERENCE_NOTE_IDS);
 const DUPLICATE_FATIHA_RE = /بعد\s+الفاتحة\s+سورة\s+الفاتحة/;
