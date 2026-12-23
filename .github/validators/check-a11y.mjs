@@ -349,6 +349,29 @@ export function validateA11y() {
   ]) {
     assert(overlaysFcBlock.includes(token), `assets/css/overlays.css @media (forced-colors:active) missing Tasbih a11y rule: ${token}`);
   }
+  const qiblaBearingRayRule = overlaysCss.match(/\.qibla-bearing-ray\{([^}]*)\}/)?.[1] || "";
+  const qiblaRingOuterRule = overlaysCss.match(/\.qibla-ring-outer\{([^}]*)\}/)?.[1] || "";
+  const qiblaTickMedRule = overlaysCss.match(/\.qibla-tick-med\{([^}]*)\}/)?.[1] || "";
+  const qiblaHeadingTailRule = overlaysCss.match(/\.qibla-heading-tail\{([^}]*)\}/)?.[1] || "";
+  assert(
+    qiblaBearingRayRule.includes("stroke:var(--c-primary)") && !qiblaBearingRayRule.includes("color-mix("),
+    "assets/css/overlays.css .qibla-bearing-ray must use solid stroke:var(--c-primary) without translucent color-mix [WCAG 2.2 SC 1.4.11]"
+  );
+  assert(
+    qiblaRingOuterRule.includes("stroke:var(--c-outline)") &&
+    qiblaTickMedRule.includes("stroke:var(--c-outline)") &&
+    qiblaHeadingTailRule.includes("stroke:var(--c-outline)"),
+    "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"
+  );
+  for (const token of [
+    ".qibla-compass-svg{forced-color-adjust:none}",
+    ".qibla-ring-outer{fill:Canvas;stroke:var(--fc-track-border)}",
+    ".qibla-bearing-ray{stroke:var(--fc-active-bg)}",
+    ".qibla-align-pill{background:Canvas;color:CanvasText;border:1px solid var(--fc-track-border)}",
+    ".qibla-align-pill.is-aligned{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}"
+  ]) {
+    assert(overlaysFcBlock.includes(token), `assets/css/overlays.css @media (forced-colors:active) missing Qibla a11y rule: ${token}`);
+  }
   assert(
     tasbihJs.includes('"aria-current": isActive ? "step" : null') &&
     tasbihJs.includes('pill.setAttribute("aria-current", "step")') &&
