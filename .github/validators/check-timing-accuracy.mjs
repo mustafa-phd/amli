@@ -2039,8 +2039,8 @@ export async function validateDevotionalTimingAccuracy(datasets) {
   {
     const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
     const homeById = new Map(homeIndex.map(it => [it.id, it]));
-    const expectedNonTaqibatIds = [9, 573, 424, 431, 432, 542, 439, 440, 442, 443, 365];
-    const expectedTaqibatIds = [104, 150, 305, 503, 413, 427];
+    const expectedNonTaqibatIds = [9, 573, 424, 431, 432, 542, 439, 440, 442, 443, 365, 503];
+    const expectedTaqibatIds = [104, 150, 305, 413, 427];
 
     for (const id of expectedNonTaqibatIds) {
       const item = homeById.get(id);

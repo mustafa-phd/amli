@@ -32,6 +32,7 @@ import {
   openItemReader,
   closeDlgSourcePopover
 } from "./core-app.js";
+import { formatDeedMetaSubtitle } from "./search-helpers.js";
 
 function announceCompletionToggle(title, done) {
   const msg = done ? `تم إتمام «${title}»` : `تم إلغاء إتمام «${title}»`;
@@ -49,10 +50,7 @@ function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null
 
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
-  const isRedundantType = Boolean(itemType && shelf && itemType.replace(/(^|\s|و)ال/g, "$1") === shelf.replace(/(^|\s|و)ال/g, "$1"));
-  const metaText = showShelf && shelf
-    ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
-    : (itemType || shelf || "");
+  const metaText = formatDeedMetaSubtitle(shelf, itemType, { showShelf });
   const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
   const progFootHtml = progBadgeHtml ? `<div class="card-prog-foot">${progBadgeHtml}</div>` : "";
   const btn = el("button", {

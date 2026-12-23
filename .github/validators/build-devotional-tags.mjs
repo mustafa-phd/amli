@@ -612,7 +612,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   if (hasArWord(topicalText, "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه")) {
     tags.push("الرزق", "البركة");
   }
-  if (hasArWord(topicalText, "هم|الهم|غم|الغم|كرب|الكرب|كربه|الكربه|حزن|الحزن|ضيق|الضيق|شدايد|الشدايد|بلاء|البلاء|فرج|الفرج")) {
+  if (hasArWord(topicalText, "هم|الهم|غم|الغم|كرب|الكرب|كربه|الكربه|حزن|الحزن|ضيق|الضيق|شدايد|الشدايد|شده|الشده|عسره|العسره|ظلم|الظلم|بلاء|البلاء|فرج|الفرج")) {
     tags.push("الهم والغم", "الفرج");
   }
   if (cat === "أدعية الحوائج والفرج" || hasArWord(topicalText, "حوايج|الحوايج|حاجه|الحاجه|مهمات|المهمات|تيسير|الاستجابه")) {
@@ -753,12 +753,15 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
 
   // Prayer / Topical Wudu & Purity (strictly topical — never from requires_wudu prerequisite)
+  const prayerTitleAbout = normArSearch(
+    `${item?.title || ""} ${strippedAbout.replace(/مأخوذ\s+من\s+[^،.\n]+/g, " ")}`
+  );
   if (
     cat !== "الصلوات على المعصومين" &&
     (
       cat === "الصلوات المستحبة" ||
-      hasArWord(titleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") ||
-      (cat === "أعمال ومناسك" && hasArWord(titleAbout, "يوم") && /صلاه العيد/.test(fullText))
+      hasArWord(prayerTitleAbout, "صلاه|الصلاه|صلوات|الصلوات|ركعه|ركعات|نافله|النوافل") ||
+      (cat === "أعمال ومناسك" && hasArWord(prayerTitleAbout, "يوم") && /صلاه العيد/.test(fullText))
     )
   ) {
     tags.push("الصلاة");
