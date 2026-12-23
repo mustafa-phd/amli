@@ -1247,7 +1247,7 @@ async function validateLocationHubPerf() {
 // === PART 4: Reader Auto-Scroll & Reduced-Motion / AppBar Caching ===
 function validateReaderAutoScrollPerf() {
   const { errors, assert } = createAssert();
-  const readerJs = readText("assets/js/reader.js");
+  const readerJs = readText("assets/js/pages/aml.js");
   const stateJs = readText("assets/js/state.js");
 
   // 1. Static contracts in reader.js and state.js
@@ -1545,7 +1545,7 @@ function validateReaderAutoScrollPerf() {
     const { result: api } = runInVmSandbox(
       `${strippedReader}\n;({ startReaderAutoScroll, stopReaderAutoScroll, isRunning: () => readerAutoScrollRunning });`,
       sandbox,
-      { filename: "assets/js/reader.js#autoscroll" }
+      { filename: "assets/js/pages/aml.js#autoscroll" }
     );
 
     const started = api.startReaderAutoScroll();
@@ -1617,7 +1617,6 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/location-hub.min.js",
   "./assets/js/location-ip.min.js",
   "./assets/js/qibla.min.js",
-  "./assets/js/reader.min.js",
   "./assets/js/backup.min.js",
   "./assets/js/hijri-modal.min.js",
   "./assets/js/adhan-audio.min.js",
@@ -2485,12 +2484,12 @@ async function validatePerfBudgets() {
     );
   }
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 10 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 9 },
-    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 9 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 7 },
-    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 10 },
-    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 8, allowReaderModules: true }
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 8 },
+    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 7 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 7 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 5 },
+    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 8 },
+    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 5, allowReaderModules: true }
   ];
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readText(html);
@@ -2511,7 +2510,7 @@ async function validatePerfBudgets() {
     for (const href of actualSet) {
       assert(expectedHrefs.has(href), `${html} has extra/non-static modulepreload href="${href}"`);
       const bare = href.split("?")[0];
-      const allowedOnAml = allowReaderModules && (bare === "./assets/js/reader.min.js" || bare === "./assets/js/provenance-popover.min.js");
+      const allowedOnAml = allowReaderModules && bare === "./assets/js/provenance-popover.min.js";
       if (!allowedOnAml) assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
     }
     if (html === "calendar.html" || html === "library.html" || html === "settings.html" || html === "tracker.html") assert(!actualSet.has("./assets/js/worship-schedule.min.js"), `${html} must never preload worship-schedule.min.js`);

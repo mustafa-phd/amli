@@ -1,6 +1,6 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument, withMockEnv, createMockStorage } from "./lib/mocks.mjs";
-import TzDate from "../../assets/js/tz-date.js";
+import TzDate from "../../assets/js/state.js";
 import {
   coreHooks,
   state,

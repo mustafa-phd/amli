@@ -1,8 +1,8 @@
 // Lazy ES module: Monthly Imsakiyah modal & optimized 32-pass timetable computation (extracted from pages/times.js).
-import TzDate from "./tz-date.js";
+import TzDate from "./state.js";
 import AstroEngine from "./astro-engine.js";
 import WorshipSchedule from "./worship-schedule.js";
-import { preserveFocusAcrossRender, transitionContainerSafely } from "./shared-shell.js";
+import { preserveFocusAcrossRender, transitionContainerSafely } from "./state.js";
 import {
   $,
   el,

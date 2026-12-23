@@ -2,7 +2,7 @@ import { runCli } from "./lib/load-data.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 const PrayerTiming = AstroEngine;
 const SunsetBoundary = AstroEngine;
-import TzDate from "../../assets/js/tz-date.js";
+import TzDate from "../../assets/js/state.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 
 const MS_MIN = 60000;

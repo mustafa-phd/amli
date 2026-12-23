@@ -26,7 +26,7 @@ import {
   syncSavedDeedMetaCache,
   stripArabicTashkeel
 } from "./state.js";
-import * as SharedShell from "./shared-shell.js";
+import * as SharedShell from "./state.js";
 import {
   clampReaderFontSize,
   computeUiFontScale,

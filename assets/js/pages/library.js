@@ -15,7 +15,7 @@ import {
   normalizeUiDigits
 } from "../state.js";
 import "../astro-engine.js";
-import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal } from "../shared-shell.js";
+import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal } from "../state.js";
 import {
   bootPage,
   toast,

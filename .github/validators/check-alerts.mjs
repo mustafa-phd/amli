@@ -13,7 +13,7 @@ import {
   installMockNotification,
   runInVmSandbox
 } from "./lib/mocks.mjs";
-import TzDate from "../../assets/js/tz-date.js";
+import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
@@ -834,7 +834,7 @@ async function validateAlertsAudio() {
     }
 
     // 6. Static checks: restored #notifPopover without verbose audio note, settings.html clean notification UI, core-app toggle/offset handlers, no new localStorage keys, cache bust
-    const sharedShellSrc = readText("assets/js/shared-shell.js");
+    const sharedShellSrc = readText("assets/js/state.js");
     assert(
       sharedShellSrc.includes('id="notifPopover"') && !sharedShellSrc.includes('id="notifAudioNote"'),
       "shared-shell.js must inject #notifPopover without verbose #notifAudioNote"
@@ -2274,7 +2274,7 @@ async function validateAlertsSchedule() {
   );
 
   // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
-  const sharedShell = readText("assets/js/shared-shell.js");
+  const sharedShell = readText("assets/js/state.js");
   assert(sharedShell.includes('id="notifPopover"'), "shared-shell.js must include #notifPopover");
   assert(!sharedShell.includes('id="notifDefaultLocWarn"'), "shared-shell.js must NOT include removed #notifDefaultLocWarn");
   assert(sharedShell.includes('id="notifManageSettingsLink"') && sharedShell.includes('id="notifDisableBtn"') && !sharedShell.includes('id="notifEnableBtn"'), "shared-shell.js #notifPopover must include #notifManageSettingsLink and #notifDisableBtn without #notifEnableBtn");

@@ -1,7 +1,7 @@
 // Lazy ES module: location-hub
 
 import AstroEngine from "./astro-engine.js";
-import { serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./tz-date.js";
+import { serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./state.js";
 import {
   loadCitiesCatalogData,
   getLoadedCitiesCatalog,

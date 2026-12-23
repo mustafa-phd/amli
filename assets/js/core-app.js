@@ -1,18 +1,9 @@
 import TzDate, {
   isValidDateObj, CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings,
-  serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext
-} from "./tz-date.js";
-import * as SS from "./shared-shell.js";
-const { ensureSharedShell } = SS;
-const focusElementSafely = e => (SS.focusElementSafely ? SS.focusElementSafely(e) : Boolean(e?.focus && !e.hidden && !e.disabled && (e.focus(), 1)));
-const scheduleElementFocus = (g, c) => (SS.scheduleElementFocus ? SS.scheduleElementFocus(g, c) : (focusElementSafely(typeof g === "function" ? g() : g), () => {}));
-const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
-const openNativeDialog = d => (SS.openNativeDialog ? SS.openNativeDialog(d) : (d && (d.hidden = false, typeof d.showModal === "function" && !d.open && d.showModal())));
-const closeNativeDialog = d => (SS.closeNativeDialog ? SS.closeNativeDialog(d) : (d && (d.hidden = true, typeof d.close === "function" && d.open && d.close())));
-const showTopLayerPopover = (e, o) => (SS.showTopLayerPopover ? SS.showTopLayerPopover(e, o) : (e && (e.hidden = false)));
-const hideTopLayerPopover = e => (SS.hideTopLayerPopover ? SS.hideTopLayerPopover(e) : (e && (e.hidden = true)));
-import {
+  serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext,
+  ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus,
+  syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover,
   $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, invalidateExcusedPauseActiveCache as _invEP, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, invalidateLinkedBackupActiveCache, MAFATIH_MANIFEST_HASHES_KEY,
   notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson,
@@ -146,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=29";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=29";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=30";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=30";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1345,12 +1336,12 @@ let pendingReaderPrefetchController = null;
 
 let _modalEventsBound = false;
 function ensureModalDomReady() {
-  const root = SS.ensureModalRoot?.() || $("#modalRoot");
+  const root = ensureModalRoot() || $("#modalRoot");
   if (root && !_modalEventsBound) {
     _modalEventsBound = true;
     const c = $("#dlgCloseBtn"); if (c) c.onclick = () => closeModal({ triggerEl: c });
     const s = $("#dlgSourceBtn"); if (s) s.onclick = () => toggleDlgSourcePopover();
-    SS.bindDialogBackdropDismiss(root, () => closeModal({ triggerEl: $("#dlgCloseBtn") }));
+    bindDialogBackdropDismiss(root, () => closeModal({ triggerEl: $("#dlgCloseBtn") }));
     root.addEventListener("cancel", e => {
       e.preventDefault();
       if (isElVisible("#dlgSourcePopover")) closeDlgSourcePopover(true);
@@ -1818,7 +1809,7 @@ const LAZY_REGISTRY = {
   "location-hub": { fns: [() => import("./location-hub.js"), () => import("./astro-engine.js"), () => import("./location-ip.js")], overlay: 1 },
   "location-ip": { fns: [() => import("./location-ip.js")] },
   "qibla": { fns: [() => import("./qibla.js")], overlay: 1 },
-  "reader": { fns: [() => import("./reader.js"), () => import("./tasbih-state.js")], overlay: 1 },
+  "reader": { fns: [() => import("./tasbih-state.js")], overlay: 1 },
   "tasbih-modal": { fns: [() => import("./tasbih-modal.js"), () => import("./tasbih-state.js"), () => _loadLazy("worship-history")], overlay: 1 },
   "backup": { fns: [() => import("./backup.js"), () => import("./tasbih-state.js")], overlay: 1 },
   "hijri-modal": { fns: [() => import("./hijri-modal.js"), () => _loadLazy("worship-history")], overlay: 1 },
@@ -1853,7 +1844,10 @@ function _loadLazy(key) {
 const loadAlertSyncModule = () => _loadLazy("alert-sync");
 const loadDeedModalModule = () => _loadLazy("deed-modal");
 const loadCollectionsPrefsModule = () => _loadLazy("collections-prefs");
-const loadReaderModule = () => _loadLazy("reader");
+const loadReaderModule = () => _loadLazy("reader").then(() => ({
+  openItemReader: lazyHooks.openItemReader,
+  renderReaderItemContent: lazyHooks.renderReaderItemContent
+}));
 const loadProvenancePopoverModule = () => { ensureDeedSharedCss(); return Promise.all([_loadLazy("provenance-popover"), _loadLazy("deed-modal")]).then(([m]) => m); };
 
 function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {

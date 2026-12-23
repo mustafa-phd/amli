@@ -1753,7 +1753,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
 
   // 11. Active reader dateKey refreshes on foreground rollover, setHijriOffset, cross-tab HIJRI_OFFSET_KEY, live #readerCompleteBtn.onclick, and mid-fetch openItemReader rollover
   {
-    const { openItemReader, refreshActiveReaderOnVisible } = await import("../../assets/js/reader.js");
+    const { openItemReader, refreshActiveReaderOnVisible } = await import("../../assets/js/pages/aml.js");
     const ls = createMockStorage();
     const { doc, byId } = createMockDocument({
       page: "aml",

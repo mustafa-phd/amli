@@ -1,7 +1,7 @@
 // Page entry module: Global Search (calendar.html).
-import * as SharedShell from "../shared-shell.js";
+import * as SharedShell from "../state.js";
 import "../astro-engine.js";
-import { appendNodesInFrames, focusElementSafely, preserveFocusAcrossRender, renderDataPending } from "../shared-shell.js";
+import { appendNodesInFrames, focusElementSafely, preserveFocusAcrossRender, renderDataPending } from "../state.js";
 import {
   $,
   el,

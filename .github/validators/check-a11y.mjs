@@ -201,13 +201,13 @@ export function validateA11y() {
   assert(baseHcDisabledIdx !== -1 && baseForcedColorsIdx > baseHcDisabledIdx && /@media\s*\(forced-colors:active\)[\s\S]*:is\(\.btn,\.typo-step-btn,\.icon-btn,\.acc-check,\.tracker-date-step-btn,\.qada-step-btn,\.tracker-fasting-box\):is\(:disabled,\[aria-disabled="true"\]\)\{[^}]*opacity:\s*1[^}]*color:\s*GrayText[^}]*border-color:\s*GrayText[^}]*box-shadow:\s*none[\s\S]*:is\(\.btn,\.typo-step-btn,\.icon-btn,\.acc-check,\.tracker-date-step-btn,\.qada-step-btn,\.tracker-fasting-box\):is\(:disabled,\[aria-disabled="true"\]\):not\(:focus-visible\)\{[^}]*outline:\s*none/.test(baseCss), "assets/css/base.css must place @media (forced-colors:active) disabled overrides (opacity:1, GrayText, box-shadow:none, outline:none) after html[data-contrast=\"high\"] rules");
 
   // === PART 3: WCAG 2.2 v245 Structural, Focus, ARIA & Popover Checks ===
-  const sharedShellJs = readText("assets/js/shared-shell.js");
+  const sharedShellJs = readText("assets/js/state.js");
   const notifUiJs = readText("assets/js/notif-ui.js");
   const tasbihJs = readText("assets/js/tasbih-modal.js");
   const collectionsJs = readText("assets/js/collections-prefs.js");
   const hijriJs = readText("assets/js/hijri-modal.js");
   const trackerJs = readText("assets/js/pages/tracker.js");
-  const readerJs = readText("assets/js/reader.js");
+  const readerJs = readText("assets/js/pages/aml.js");
   const amlJs = readText("assets/js/pages/aml.js");
   const settingsJs = readText("assets/js/pages/settings.js");
   const libraryJs = readText("assets/js/pages/library.js");
@@ -422,15 +422,15 @@ export function validateA11y() {
     "assets/js/shared-shell.js syncShelfDeedButtonsCompletion must delegate to syncDeedCompletionStatus without setting aria-label"
   );
   assert(
-    timesJs.includes("SharedShell.syncDeedCompletionStatus(") &&
+    timesJs.includes("StateMod.syncDeedCompletionStatus(") &&
     !/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/.test(timesJs) &&
     !/"aria-label"\s*:\s*dDone\s*\?/.test(timesJs),
-    "assets/js/pages/times.js must use SharedShell.syncDeedCompletionStatus and never set aria-label completion overrides on .shelf-deed-btn"
+    "assets/js/pages/times.js must use StateMod.syncDeedCompletionStatus and never set aria-label completion overrides on .shelf-deed-btn"
   );
   assert(
-    timesInteractionsJs.includes("SharedShell.syncDeedCompletionStatus(") &&
+    timesInteractionsJs.includes("StateMod.syncDeedCompletionStatus(") &&
     !/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/.test(timesInteractionsJs),
-    "assets/js/pages/times-interactions.js must use SharedShell.syncDeedCompletionStatus and never set aria-label completion overrides on .w-drawer-item"
+    "assets/js/pages/times-interactions.js must use StateMod.syncDeedCompletionStatus and never set aria-label completion overrides on .w-drawer-item"
   );
   const syncDrawerFnSrc = timesJs.match(/function syncDrawerToggleSummary\([\s\S]*?\n\}/)?.[0] || "";
   assert(
@@ -491,7 +491,7 @@ export function validateA11y() {
     const { result: getBounds } = runInVmSandbox(
       `${sharedShellJs.slice(obsConstStart, obsConstEnd)}\n${sharedShellJs.slice(obsHelpersStart, obsHelpersEnd)}\n${sharedShellJs.slice(obsFnStart, obsFnEnd)}\ngetObstacleBounds;`,
       { window: vmWindow, document: vmDoc, isNodeInsideContainer: (container, node) => container === node },
-      { filename: "assets/js/shared-shell.js#obstacle-bounds" }
+      { filename: "assets/js/state.js#obstacle-bounds" }
     );
     const mobileVisible = getBounds({ top: 700, bottom: 744, left: 20, right: 370 });
     assert(mobileVisible.bottomBound === 680, `getObstacleBounds() must lower bottomBound to #adhanBanner top (680) when visible on mobile, got ${mobileVisible.bottomBound}`);

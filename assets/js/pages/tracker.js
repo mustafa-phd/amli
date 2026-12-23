@@ -4,10 +4,10 @@ import TzDate, {
   DEFAULT_CALC_SETTINGS,
   normalizeCalcSettings,
   serializeCalcSettingsKey
-} from "../tz-date.js";
+} from "../state.js";
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
-import { preserveFocusAcrossRender, syncBoundStepperFocus } from "../shared-shell.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus } from "../state.js";
 import * as StateMod from "../state.js";
 import {
   $,

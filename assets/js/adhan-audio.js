@@ -1,7 +1,7 @@
 // Lazy ES module: adhan-audio
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
-import { showTopLayerPopover, hideTopLayerPopover } from "./shared-shell.js";
+import { showTopLayerPopover, hideTopLayerPopover } from "./state.js";
 import {
   $,
   el,

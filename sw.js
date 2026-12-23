@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v29';
+const CACHE_NAME = 'amli-v30';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -40,16 +40,14 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=29',
+  './assets/icons/sprite.svg?v=30',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=29',
-  './assets/css/base.min.css?v=29',
+  './assets/js/skeleton-boot.min.js?v=30',
+  './assets/css/base.min.css?v=30',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
-  './assets/js/shared-shell.min.js',
-  './assets/js/tz-date.min.js',
-  './assets/css/times.min.css?v=29',
-  './assets/js/pages/times.min.js?v=29',
+  './assets/css/times.min.css?v=30',
+  './assets/js/pages/times.min.js?v=30',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
   './assets/js/worship-schedule.min.js',
@@ -60,7 +58,7 @@ const CORE_ASSETS = [
   './data/sources_catalog.json',
   './data/cities.json'
 ];
-const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(0, 17));
+const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(0, 15));
 const AML_ONLY_ASSETS = new Set(['./data/sources_catalog.json']);
 const DEFERRED_FRESH_ASSETS = new Set(['./data/cities.json']);
 const HTML_CLEAN_ROUTES = {

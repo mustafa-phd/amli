@@ -30,7 +30,7 @@ import {
   DEFAULT_COLLECTION_ID
 } from "../../assets/js/state.js";
 import { setTasbihHaptic, loadTasbihState } from "../../assets/js/tasbih-state.js";
-import { showTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shared-shell.js";
+import { showTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/state.js";
 import {
   bootPage,
   hasActivePageConfig,

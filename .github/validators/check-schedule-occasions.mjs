@@ -9,7 +9,7 @@
 import { runCli, loadCoreDatasets, readJson, readText, createAssert } from "./lib/load-data.mjs";
 import { VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
 import { createMockDocument, withMockEnv, withWorshipEnv, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
-import TzDate from "../../assets/js/tz-date.js";
+import TzDate from "../../assets/js/state.js";
 import AstroEngine from "../../assets/js/astro-engine.js";
 const PrayerTiming = AstroEngine;
 import WorshipSchedule from "../../assets/js/worship-schedule.js";

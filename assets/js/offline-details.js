@@ -387,14 +387,17 @@ function refreshActiveReaderWithDetail(itemId, detail) {
   if (!rv || rv.hidden) return;
   const baseItem = (state.dataById && state.dataById.get(numId)) || state.activeReader.item;
   const dateKey = state.activeReader.dateKey || coreHooks.getHijriDateKey(state.hijri);
-  if (typeof coreHooks.loadReaderModule === "function") {
+  if (typeof lazyHooks.renderReaderItemContent === "function") {
+    lazyHooks.renderReaderItemContent(baseItem, detail, dateKey);
+  } else if (typeof coreHooks.loadReaderModule === "function") {
     coreHooks.loadReaderModule()
       .then(mod => {
-        if (!mod || typeof mod.renderReaderItemContent !== "function") return;
+        const renderFn = mod?.renderReaderItemContent || lazyHooks.renderReaderItemContent;
+        if (typeof renderFn !== "function") return;
         if (!state.activeReader || !state.activeReader.item || Number(state.activeReader.item.id) !== numId) return;
         const currentRv = $("#readerView");
         if (!currentRv || currentRv.hidden) return;
-        mod.renderReaderItemContent(baseItem, detail, dateKey);
+        renderFn(baseItem, detail, dateKey);
       })
       .catch(() => {});
   }

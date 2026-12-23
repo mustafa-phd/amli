@@ -1,5 +1,5 @@
 import { computeNightBoundaries } from "./astro-engine.js";
-import { isValidDateObj, pickValidSunset, resolveIslamicDayContext as tzResolveIslamicDayContext } from "./tz-date.js";
+import { isValidDateObj, pickValidSunset, resolveIslamicDayContext as tzResolveIslamicDayContext } from "./state.js";
 import { lookupDayBucketIds } from "./day-buckets.js";
 import {
   coreHooks,

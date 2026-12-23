@@ -1,5 +1,5 @@
 // Lazy ES module: location-ip (IP geolocation and shared location helpers)
-import TzDate from "./tz-date.js";
+import TzDate from "./state.js";
 import {
   coreHooks,
   lazyHooks,

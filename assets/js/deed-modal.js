@@ -13,7 +13,7 @@ import {
   isolateLtr,
   buildTasbihLaunchButtonsHtml as buildTasbihButtonsHtml
 } from "./state.js";
-import { renderDataPending, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./shared-shell.js";
+import { renderDataPending, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./state.js";
 import {
   toast,
   escapeHtml,
