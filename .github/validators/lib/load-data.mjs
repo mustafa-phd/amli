@@ -84,6 +84,34 @@ export const INDEX_OMITTED_FIELDS = Object.freeze([
   "execution_window"
 ]);
 
+export const DETAIL_CHUNK_FIELDS = Object.freeze([
+  "id",
+  "title",
+  "type",
+  "category",
+  "temporal",
+  "subtemporal",
+  "book",
+  "main",
+  "about",
+  "execution_window",
+  "schedule_anchor",
+  "hero_eligible",
+  "verification_status",
+  "verification_tier",
+  "entry_kind",
+  "content_status",
+  "requires_wudu",
+  "canonical_id"
+]);
+
+export const DETAIL_CHUNK_OMITTED_FIELDS = Object.freeze([
+  "tags",
+  "calendar_rules",
+  "schedule_mode",
+  "home_section"
+]);
+
 const ASSET_SIZE_BUDGETS = Object.freeze({
   coreAppBytes: 115000,
   baseCssBytes: 45000,
