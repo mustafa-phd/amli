@@ -1042,7 +1042,9 @@ function isTaqibatDeed(deed) {
   const cacheKey = raw && typeof raw === "object" ? raw : deed;
   if (taqibatDeedCache.has(cacheKey)) return taqibatDeedCache.get(cacheKey);
   let result;
-  if (getDailyUntimedSection(raw) === "purpose_specific") {
+  if (typeof raw?.type === "string" && raw.type.trim() === "صلوات ركعتية") {
+    result = false;
+  } else if (getDailyUntimedSection(raw) === "purpose_specific") {
     result = false;
   } else {
     const ew = raw && raw.execution_window && typeof raw.execution_window === "object" ? raw.execution_window : null;

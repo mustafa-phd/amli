@@ -52,6 +52,24 @@ function getCanonicalShelf(it) {
   return "الأدعية المأثورة";
 }
 
+function stripDefiniteArticle(s) {
+  return s.replace(/(^|\s|و)ال/g, "$1");
+}
+
+function formatDeedMetaSubtitle(shelf, type, options = {}) {
+  const shelfName = typeof shelf === "string" ? shelf.trim() : "";
+  const itemType = typeof type === "string" ? type.trim() : "";
+  const showShelf = options.showShelf !== false;
+  const fallback = typeof options.fallback === "string" ? options.fallback : "";
+  const isRedundantType = Boolean(
+    itemType && shelfName && stripDefiniteArticle(itemType) === stripDefiniteArticle(shelfName)
+  );
+  if (showShelf && shelfName) {
+    return itemType && !isRedundantType ? `${shelfName} • ${itemType}` : shelfName;
+  }
+  return itemType || shelfName || fallback;
+}
+
 function isPublishablePractice(it) {
   return Boolean(
     it &&
@@ -329,7 +347,17 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "علي بن موسي": ["الإمام الرضا"],
   "الامام علي بن موسي": ["الإمام الرضا"],
   "موسي بن جعفر": ["الإمام الكاظم"],
-  "الامام موسي بن جعفر": ["الإمام الكاظم"]
+  "الامام موسي بن جعفر": ["الإمام الكاظم"],
+  "سجود الشكر": ["سجدة الشكر"],
+  "صلاه ليله الرغايب": ["ليلة الرغائب"],
+  "الخروج من البيت": ["الخروج من المنزل"],
+  "دعاء الافطار": ["الإفطار"],
+  "عند الافطار": ["الإفطار"],
+  "المعوذتان": ["المعوذتين"],
+  "استخاره بالسبحه": ["الاستخارة بالتسبيح"],
+  "استخاره بالمسبحه": ["الاستخارة بالتسبيح"],
+  "الهي عظم البلاء": ["عظم البلاء"],
+  "دعاء كميل بن زياد": ["دعاء كميل"]
 });
 
 const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
@@ -343,9 +371,10 @@ const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", 
 const ROOT_WAW_AL_LEXEMES = new Set(["والد", "والده", "والدي", "والدين", "والديه"]);
 
 function normalizeArQueryProclitic(term) {
-  if (!term || term.includes(" ") || term.length < 5) return term;
+  if (!term || term.includes(" ") || term.length < 4) return term;
   if (PROTECTED_DEF_AL_LEXEMES.has(term) || ROOT_WAW_AL_LEXEMES.has(term)) return term;
   if (term.startsWith("لل")) return `ال${term.slice(2)}`;
+  if (term.length < 5) return term;
   const first = term[0];
   if ((first === "و" || first === "ف" || first === "ب" || first === "ك") && term.startsWith("ال", 1)) {
     return term.slice(1);
@@ -391,12 +420,13 @@ function buildArWordTokenPattern(rawToken) {
     hasDefPrefix &&
     normalizedTerm.length >= 5 &&
     !PROTECTED_DEF_AL_LEXEMES.has(normalizedTerm);
+  const stem = hasDefPrefix ? normalizedTerm.slice(2) : normalizedTerm;
+  const bareLamAlt = stem.startsWith("ل") ? "|ل" : "";
   const pattern = canStripDefinite
     ? `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped.slice(2)}`
     : hasDefPrefix
-      ? `(?:(?:و|ف|ب|ل|ك)?ال|لل|ل)${escaped.slice(2)}`
+      ? `(?:(?:و|ف|ب|ل|ك)?ال|لل${bareLamAlt})${escaped.slice(2)}`
       : `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped}`;
-  const stem = hasDefPrefix ? normalizedTerm.slice(2) : normalizedTerm;
   return { pattern, stem };
 }
 
@@ -721,6 +751,7 @@ Object.assign(coreHooks, {
 export {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
+  formatDeedMetaSubtitle,
   isDiscoverableEntry,
   normArSearch,
   getItemTemporalCategory,

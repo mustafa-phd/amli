@@ -39,6 +39,7 @@ import {
   matchesAllTokens,
   sortSearchMatches,
   getCanonicalShelf,
+  formatDeedMetaSubtitle,
   isDiscoverableEntry,
   getSearchQuerySpec
 } from "../search-helpers.js";
@@ -344,9 +345,7 @@ function renderCollectionDeedPickerList({ announce = false } = {}) {
     const isSaved = savedSet.has(itemId);
     const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
     const shelfName = getCanonicalShelf(it);
-    const metaText = typeName && shelfName && typeName !== shelfName
-      ? `${typeName} • ${shelfName}`
-      : (typeName || shelfName || "مفاتيح الجنان");
+    const metaText = formatDeedMetaSubtitle(shelfName, typeName, { fallback: "مفاتيح الجنان" });
 
     const displayTitle = normalizeUiDigits(it.title || "");
     const checkSpan = el("span", { className: "lib-picker-item-check", "aria-hidden": "true" });

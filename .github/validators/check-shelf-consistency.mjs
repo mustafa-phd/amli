@@ -4,6 +4,7 @@ import {
   SEARCH_QUERY_SYNONYMS,
   buildExpandedQueryGroups,
   computeItemSearchFields,
+  formatDeedMetaSubtitle,
   getCanonicalShelf,
   isDiscoverableEntry,
   matchesArWord,
@@ -14,6 +15,7 @@ import {
   titleMatchTierExpanded
 } from "../../assets/js/search-helpers.js";
 import { filterLibraryItems } from "../../assets/js/pages/library.js";
+import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import {
   DEATH_TAG_SET,
   FEVER_TAG,
@@ -790,7 +792,17 @@ export function validateShelfConsistency(datasets) {
     { queries: ["دعاء الامتحان", "دعاء امتحان", "دعاء للامتحان"], sorted: true, mustExclude: [695] },
     { queries: ["العباس", "عباس", "زيارة العباس"], sorted: true, mustExclude: [197, 331] },
     { q: "زيارة الإمام الرضا", sorted: true, mustExclude: [289, 290] },
-    { q: "القبور", sorted: true, mustExclude: [332, 333] }
+    { q: "القبور", sorted: true, mustExclude: [332, 333] },
+    // Proclitic bare-lam exclusion (#331) & 10 devotional phrase aliases
+    { queries: ["الهم", "الحزن"], mustExclude: [331] },
+    { q: "سجود الشكر", mustInclude: [9, 435, 436, 438] },
+    { q: "صلاة ليلة الرغائب", mustInclude: [106] },
+    { q: "الخروج من البيت", mustInclude: [368] },
+    { queries: ["دعاء الإفطار", "عند الإفطار"], mustInclude: [135] },
+    { queries: ["المعوذتان", "معوذتان"], mustInclude: [401] },
+    { queries: ["استخارة بالسبحة", "استخارة بالمسبحة"], mustInclude: [479] },
+    { q: "إلهي عظم البلاء", mustInclude: [73] },
+    { q: "دعاء كميل بن زياد", mustInclude: [51] }
   ];
 
   for (const rule of searchRules) {
@@ -832,6 +844,7 @@ export function validateShelfConsistency(datasets) {
     ["نافلة", "النافلة", { exactCount: 1 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 105 }],
     ["صلاة", "الصلاة", { exactCount: 139 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
+    ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],
     ["عاشورا", "عاشوراء"], ["صلاة الصبح", "صلاة الفجر", { sorted: true }],
     ["مسافر", "المسافر", { minCount: 10 }], ["مديون", "المديون", { minCount: expectedDebtIds.length, mustInclude: expectedDebtIds }],
     ["فقير", "الفقير", { minCount: 8, mustInclude: [577, 578] }], ["حامل", "الحامل", { minCount: 2, mustInclude: [524, 681] }],
@@ -855,7 +868,7 @@ export function validateShelfConsistency(datasets) {
     ["التي", "دعاء تي فقط", false], ["اله", "دعاء له في الشدة", false], ["الي", "دعاء لي ولأهلي", false],
     ["الله", "الحمد لله رب العالمين", true], ["الهم", "دعاء للهم والغم", true], ["الم", "دعاء لألم العين", true],
     ["والدين", "قضاء الدين", false], ["والد", "دعاء الدار", false], ["والدة", "دعاء الدة", false],
-    ["اللهم", "دعاء لهم في الشدة", false], ["بالغ", "دعاء الغيب", false]
+    ["اللهم", "دعاء لهم في الشدة", false], ["الهم", "دعاء لهم في الشدة", false], ["بالغ", "دعاء الغيب", false]
   ];
   for (const [term, text, expected] of wordMatchCases) {
     assert(
@@ -907,6 +920,40 @@ export function validateShelfConsistency(datasets) {
     assert(
       JSON.stringify(calIds) === JSON.stringify(libIds),
       `Calendar vs. library search parity mismatch for query ${JSON.stringify(q)}: calendar=${JSON.stringify(calIds)}, library=${JSON.stringify(libIds)}`
+    );
+  }
+
+  // Unified deed subtitle helper: 0 tautological subtitles across all discoverable entries
+  const stripAl = s => String(s || "").replace(/(^|\s|و)ال/g, "$1");
+  for (const it of discIndex) {
+    const shelf = getCanonicalShelf(it);
+    const type = typeof it.type === "string" ? it.type.trim() : "";
+    const sub = formatDeedMetaSubtitle(shelf, type, { fallback: "مفاتيح الجنان" });
+    assert(Boolean(sub), `formatDeedMetaSubtitle returned empty subtitle for #${it.id}`);
+    if (sub.includes(" • ")) {
+      const [left, right] = sub.split(" • ");
+      assert(left === shelf, `formatDeedMetaSubtitle for #${it.id} must place shelf first (${shelf}), got ${sub}`);
+      assert(stripAl(left) !== stripAl(right), `formatDeedMetaSubtitle produced tautological subtitle for #${it.id}: ${sub}`);
+    }
+  }
+
+  // Taqibat guard: rak'ah prayers (صلوات ركعتية) including #503 must never be classified as taqibat
+  const deed503 = fullById.get(503);
+  assert(Boolean(deed503) && WorshipSchedule.isTaqibatDeed(deed503) === false, "isTaqibatDeed must return false for rak'ah prayer #503");
+  for (const it of full) {
+    if (typeof it?.type === "string" && it.type.trim() === "صلوات ركعتية") {
+      assert(WorshipSchedule.isTaqibatDeed(it) === false, `isTaqibatDeed must return false for صلوات ركعتية entry #${it.id}`);
+    }
+  }
+
+  // Tagger rules: #703 omits false الصلاة tag; #484 & #650 include الهم والغم and الفرج
+  const tags703 = indexById.get(703)?.tags || [];
+  assert(!tags703.includes("الصلاة"), `#703 must omit false "الصلاة" tag, got ${JSON.stringify(tags703)}`);
+  for (const distressId of [484, 650]) {
+    const dTags = indexById.get(distressId)?.tags || [];
+    assert(
+      dTags.includes("الهم والغم") && dTags.includes("الفرج"),
+      `#${distressId} must include "الهم والغم" and "الفرج" tags, got ${JSON.stringify(dTags)}`
     );
   }
 

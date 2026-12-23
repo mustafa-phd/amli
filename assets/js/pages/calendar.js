@@ -34,6 +34,7 @@ import * as SearchHelpers from "../search-helpers.js";
 import {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
+  formatDeedMetaSubtitle,
   normArSearch,
   getItemTemporalCategory,
   getItemTemporalLabel,
@@ -779,10 +780,7 @@ function getGlobalSearchCardDisplay(it) {
   if (cached) return cached;
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
-  const isRedundantType = Boolean(itemType && shelf && itemType.replace(/(^|\s|و)ال/g, "$1") === shelf.replace(/(^|\s|و)ال/g, "$1"));
-  const metaText = shelf
-    ? (itemType && !isRedundantType ? `${shelf} • ${itemType}` : shelf)
-    : itemType;
+  const metaText = formatDeedMetaSubtitle(shelf, itemType);
   const entry = {
     title: normalizeUiDigits(it.title || ""),
     meta: normalizeUiDigits(metaText)
