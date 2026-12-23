@@ -1,5 +1,5 @@
-import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { withMockEnv, createMockStorage, createMockDocument, createMockIndexedDB } from "./lib/mocks.mjs";
+import { runCli, readText, createAssert, runSourceChecks } from "./lib/load-data.mjs";
+import { withMockEnv, createMockStorage, createMockDocument, createMockIndexedDB, BAGHDAD_LOCATION, createEmptyQadaLedger } from "./lib/mocks.mjs";
 import {
   state,
   coreHooks,
@@ -348,12 +348,7 @@ export async function validateBackupUnified() {
       app: "amli",
       schemaVersion: 1,
       data: {
-        [QADA_LEDGER_KEY]: {
-          counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-          baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-          dailyPace: 1,
-          reconciledDates: ["1448-07-02"]
-        }
+        [QADA_LEDGER_KEY]: createEmptyQadaLedger({ reconciledDates: ["1448-07-02"] })
       }
     });
     applyBackupRestore(emptyQadaBackup, "merge");
@@ -366,12 +361,12 @@ export async function validateBackupUnified() {
       app: "amli",
       schemaVersion: 1,
       data: {
-        [QADA_LEDGER_KEY]: {
-          counts: { subh: 5, dhuhr: 5, asr: 5, maghrib: 5, isha: 5, ayat: 0, fasting: 2 },
-          baselines: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, ayat: 0, fasting: 5 },
+        [QADA_LEDGER_KEY]: createEmptyQadaLedger({
+          counts: { subh: 5, dhuhr: 5, asr: 5, maghrib: 5, isha: 5, fasting: 2 },
+          baselines: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, fasting: 5 },
           dailyPace: 3,
           reconciledDates: ["1448-07-03"]
-        },
+        }),
         [RECENT_SEARCHES_KEY]: ["دعاء الجوشن", "دعاء الندبة", "زيارة آل ياسين", "دعاء العهد", "دعاء الصباح", "دعاء التوسل", "دعاء كميل"]
       }
     });
@@ -384,11 +379,7 @@ export async function validateBackupUnified() {
     // 4b. Location & calculation settings merge reconciliation, rollback, and post-import invalidations
     const existingUnifiedLocCalc = {
       version: 1,
-      lat: 33.3152,
-      lng: 44.3661,
-      cityAr: "بغداد",
-      countryAr: "العراق",
-      tz: "Asia/Baghdad",
+      ...BAGHDAD_LOCATION,
       source: "catalog",
       onlineGeocodingEnabled: false,
       method: "Tehran",
@@ -398,9 +389,7 @@ export async function validateBackupUnified() {
       adjustments: { fajr: 0, sunrise: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, nightPrayer: 0 }
     };
     ls.setItem(LOCATION_SETTINGS_KEY, JSON.stringify(existingUnifiedLocCalc));
-    ls.setItem(LOCATION_STORAGE_KEY, JSON.stringify({
-      lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog"
-    }));
+    ls.setItem(LOCATION_STORAGE_KEY, JSON.stringify({ ...BAGHDAD_LOCATION, source: "catalog" }));
     ls.setItem(CALC_SETTINGS_KEY, JSON.stringify({
       version: 1,
       method: "Tehran",
@@ -556,7 +545,7 @@ export async function validateBackupUnified() {
       `Replace-mode unified-only restore must rehydrate active location/calcSettings (got ${state.location?.cityAr}/${state.calcSettings?.method})`);
 
     // Replace-mode restore omitting all LOCATION_CALC_GROUP_KEYS leaves all three keys + legacy coord keys cleared (null)
-    const seededLegacyCoords = JSON.stringify({ lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" });
+    const seededLegacyCoords = JSON.stringify(BAGHDAD_LOCATION);
     ls.setItem(LEGACY_COORDS_KEY, seededLegacyCoords);
     ls.setItem(LEGACY_COORDS_SOURCE_KEY, "manual");
     const noLocCalcReplaceBackup = validateAndNormalizeBackupEnvelope({
@@ -591,13 +580,7 @@ export async function validateBackupUnified() {
     const standaloneQadaReplace = validateAndNormalizeBackupEnvelope({
       version: 1,
       exportedAt: new Date().toISOString(),
-      counts: { subh: 2, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      baselines: { subh: 2, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      dailyPace: 1,
-      recentLog: [],
-      autoAccrualEnabled: false,
-      lastReconciledDate: "",
-      reconciledDates: []
+      ...createEmptyQadaLedger({ counts: { subh: 2 }, sameBaselines: true })
     });
     applyBackupRestore(standaloneQadaReplace, "replace");
     assert(
@@ -690,13 +673,11 @@ export async function validateBackupUnified() {
     const standaloneJson = JSON.stringify({
       version: 1,
       exportedAt: new Date().toISOString(),
-      counts: { subh: 12, dhuhr: 12, asr: 12, maghrib: 12, isha: 12, ayat: 3, fasting: 7 },
-      baselines: { subh: 15, dhuhr: 15, asr: 15, maghrib: 15, isha: 15, ayat: 3, fasting: 10 },
-      dailyPace: 2,
-      recentLog: [],
-      autoAccrualEnabled: false,
-      lastReconciledDate: "",
-      reconciledDates: []
+      ...createEmptyQadaLedger({
+        counts: { subh: 12, dhuhr: 12, asr: 12, maghrib: 12, isha: 12, ayat: 3, fasting: 7 },
+        baselines: { subh: 15, dhuhr: 15, asr: 15, maghrib: 15, isha: 15, ayat: 3, fasting: 10 },
+        dailyPace: 2
+      })
     }, null, 2);
     const adapted = validateAndNormalizeBackupEnvelope(JSON.parse(standaloneJson));
     assert(adapted.isStandaloneQada === true, "Standalone Qada JSON must be detected");
@@ -1153,15 +1134,8 @@ export async function validateBackupUnified() {
     // 10. Static checks on assets/js/backup.js and settings.html
     const backupSrc = readText("assets/js/backup.js");
     const settingsHtml = readText("settings.html");
-    assert(!backupSrc.includes("pages/tracker.js"), "assets/js/backup.js must not import pages/tracker.js");
-    assert(!backupSrc.includes("text/plain"), "assets/js/backup.js must never use text/plain MIME (prevents browsers saving .txt)");
-    assert(backupSrc.includes('BACKUP_FILE_MIME = "application/x-amli"'), "assets/js/backup.js must use application/x-amli MIME for .amli downloads and showSaveFilePicker");
     const modalIdx = backupSrc.indexOf("function openBackupModal(");
     const modalSrc = modalIdx >= 0 ? backupSrc.slice(modalIdx) : backupSrc;
-    assert(modalSrc.includes('for="backupImportFileInput"') && modalSrc.includes('ic("upload", "s16")'), "Import file picker button must use #ic-upload");
-    assert(modalSrc.includes('id="backupImportFileInput" accept=".amli"'), "Import file picker must strictly accept .amli only (no .json, no .txt)");
-    assert(!modalSrc.includes('id="backupIncludeQadaToggle"'), "Backup modal must remove optional Qada toggle #backupIncludeQadaToggle");
-    assert(modalSrc.includes('id="backupDownloadQadaBtn"') && modalSrc.includes("سجل القضاء وخطة السداد"), "Backup modal must include dedicated standalone Qada .amli export button #backupDownloadQadaBtn");
     const idxPanelExport = modalSrc.indexOf('id="backupPanelExport"');
     const idxLinkedSec = modalSrc.indexOf('id="backupLinkedFileSection"');
     const idxFullSec = modalSrc.indexOf('id="backupFullExportSection"');
@@ -1170,51 +1144,46 @@ export async function validateBackupUnified() {
     const idxQadaBtn = modalSrc.indexOf('id="backupDownloadQadaBtn"');
     const idxPanelImport = modalSrc.indexOf('id="backupPanelImport"');
     assert(
-      idxPanelExport >= 0 &&
-      idxLinkedSec > idxPanelExport &&
-      idxFullSec > idxLinkedSec &&
-      idxFullTitle > idxFullSec &&
-      idxQadaSec > idxFullTitle &&
-      idxQadaBtn > idxQadaSec &&
-      idxPanelImport > idxQadaBtn,
-      "Backup modal must order sections: linked file auto-sync first -> full backup (without #backupDownloadQadaBtn) -> dedicated Qada section (with #backupDownloadQadaBtn) -> import/restore"
+      idxPanelExport >= 0 && idxLinkedSec > idxPanelExport && idxFullSec > idxLinkedSec &&
+      idxFullTitle > idxFullSec && idxQadaSec > idxFullTitle && idxQadaBtn > idxQadaSec && idxPanelImport > idxQadaBtn,
+      "Backup modal must order sections: linked file auto-sync first -> full backup -> dedicated Qada section -> import/restore"
     );
-    const fullSecHtml = idxFullSec >= 0 && idxQadaSec > idxFullSec ? modalSrc.slice(idxFullSec, idxQadaSec) : "";
-    assert(!fullSecHtml.includes('id="backupDownloadQadaBtn"'), "Full backup section must not contain #backupDownloadQadaBtn");
-    const qadaSecHtml = idxQadaSec >= 0 && idxPanelImport > idxQadaSec ? modalSrc.slice(idxQadaSec, idxPanelImport) : "";
-    assert(
-      qadaSecHtml.includes("سجل القضاء وخطة السداد") &&
-      qadaSecHtml.includes('id="backupDownloadQadaBtn"') &&
-      qadaSecHtml.includes('id="backupShareQadaBtn"') &&
-      qadaSecHtml.includes("<span>مشاركة</span>"),
-      "Dedicated Qada section must contain heading 'سجل القضاء وخطة السداد', #backupDownloadQadaBtn, and #backupShareQadaBtn ('مشاركة')"
-    );
-    assert(!modalSrc.includes('id="backupUpdateLinkedBtn"'), "Backup modal must remove manual #backupUpdateLinkedBtn button");
-    assert(modalSrc.includes("تلقائياً"), "Linked backup file section must explain automatic updates");
-    const exportPanelHtml = idxPanelExport >= 0 && idxPanelImport > idxPanelExport ? modalSrc.slice(idxPanelExport, idxPanelImport) : "";
-    assert(!backupSrc.includes('id="backupExportPassphrase"') && !exportPanelHtml.includes('type="password"'), "Backup export UI must NOT contain #backupExportPassphrase or any password input");
-    const importPanelHtml = idxPanelImport >= 0 ? modalSrc.slice(idxPanelImport) : "";
-    assert(importPanelHtml.includes('id="backupImportPassphrase"'), "Backup import UI must retain #backupImportPassphrase for backward-compatible AMLI1:ENC: decryption");
-    assert(modalSrc.includes('id="backupShareBtn"') && modalSrc.includes("<span>مشاركة</span>"), "Backup modal must include Share button labeled 'مشاركة'");
-    assert(modalSrc.includes('id="backupDownloadBtn"') && modalSrc.includes("<span>تصدير ملف</span>"), "Backup modal must include export button labeled 'تصدير ملف'");
-    assert(modalSrc.includes('id="backupDownloadQadaBtn"') && qadaSecHtml.includes("<span>تصدير ملف</span>"), "Backup modal Qada section must label #backupDownloadQadaBtn as 'تصدير ملف'");
-    assert(importPanelHtml.includes("<span>استيراد ملف</span>"), "Backup modal import button must be labeled 'استيراد ملف'");
-    const modalVisibleText = modalSrc.replace(/accept="\.amli"/g, "");
-    assert(!/\.amli/i.test(modalVisibleText), "Backup modal UI copy and toasts must not contain visible .amli text");
-    assert(!modalSrc.includes("AES-GCM"), "Backup modal copy must not contain AES-GCM jargon");
-    assert(!modalSrc.includes("AMLI1:..."), "Backup modal copy must not contain AMLI1:... jargon");
-    assert(!backupSrc.includes("ملف JSON"), "backup.js must not contain JSON jargon in user-facing copy or errors");
-    assert(!modalSrc.includes("JSON") && !modalSrc.includes(".json"), "Backup modal must not contain JSON or .json anywhere");
-    assert(!modalSrc.includes("رمز النسخ الاحتياطي المحمول"), "Backup modal must remove 'رمز النسخ الاحتياطي المحمول' section");
-    assert(!modalSrc.includes("backupGenerateCodeBtn") && !modalSrc.includes("backupCopyCodeBtn") && !modalSrc.includes("backupCodeOutput"), "Backup modal must remove portable code generator UI");
-    assert(!modalSrc.includes("عنصران"), "Backup modal must remove 'عنصران' item-count badge from export section");
-    const settingsBody = settingsHtml.slice(settingsHtml.indexOf("<body"));
-    assert(!settingsBody.includes("JSON") && !settingsBody.includes(".json"), "settings.html must not contain JSON or .json in backup UI");
-    assert(!/\.amli/i.test(settingsBody), "settings.html must not contain visible .amli text");
-    assert(backupSrc.includes("function canShareBackupText("), "backup.js must define canShareBackupText() for text sharing");
-    assert(backupSrc.includes("async function shareBackupText("), "backup.js must define shareBackupText() for text sharing with clipboard fallback");
-    assert(!backupSrc.includes("function canShareBackupFile("), "backup.js must remove file-based canShareBackupFile()");
-    assert(!modalSrc.includes("مشاركة / تنزيل النسخة الاحتياطية"), "openBackupModal must remove ambiguous 'مشاركة / تنزيل النسخة الاحتياطية' heading");
+    const sourcesMap = {
+      backup: backupSrc,
+      modal: modalSrc,
+      modalVisible: modalSrc.replace(/accept="\.amli"/g, ""),
+      fullSec: idxFullSec >= 0 && idxQadaSec > idxFullSec ? modalSrc.slice(idxFullSec, idxQadaSec) : "",
+      qadaSec: idxQadaSec >= 0 && idxPanelImport > idxQadaSec ? modalSrc.slice(idxQadaSec, idxPanelImport) : "",
+      exportPanel: idxPanelExport >= 0 && idxPanelImport > idxPanelExport ? modalSrc.slice(idxPanelExport, idxPanelImport) : "",
+      importPanel: idxPanelImport >= 0 ? modalSrc.slice(idxPanelImport) : "",
+      settingsBody: settingsHtml.slice(settingsHtml.indexOf("<body"))
+    };
+    runSourceChecks(assert, sourcesMap, [
+      {
+        file: "backup",
+        mustInclude: ['BACKUP_FILE_MIME = "application/x-amli"', "function canShareBackupText(", "async function shareBackupText("],
+        mustExclude: ["pages/tracker.js", "text/plain", 'id="backupExportPassphrase"', "ملف JSON", "function canShareBackupFile("]
+      },
+      {
+        file: "modal",
+        mustInclude: [
+          'for="backupImportFileInput"', 'ic("upload", "s16")', 'id="backupImportFileInput" accept=".amli"',
+          'id="backupDownloadQadaBtn"', "سجل القضاء وخطة السداد", "تلقائياً",
+          'id="backupShareBtn"', "<span>مشاركة</span>", 'id="backupDownloadBtn"', "<span>تصدير ملف</span>"
+        ],
+        mustExclude: [
+          'id="backupIncludeQadaToggle"', 'id="backupUpdateLinkedBtn"', "AES-GCM", "AMLI1:...",
+          "JSON", ".json", "رمز النسخ الاحتياطي المحمول", "backupGenerateCodeBtn",
+          "backupCopyCodeBtn", "backupCodeOutput", "عنصران", "مشاركة / تنزيل النسخة الاحتياطية"
+        ]
+      },
+      { file: "modalVisible", mustNotMatch: [[/\.amli/i, "Backup modal UI copy and toasts must not contain visible .amli text"]] },
+      { file: "fullSec", mustExclude: [['id="backupDownloadQadaBtn"', "Full backup section must not contain #backupDownloadQadaBtn"]] },
+      { file: "qadaSec", mustInclude: ["سجل القضاء وخطة السداد", 'id="backupDownloadQadaBtn"', 'id="backupShareQadaBtn"', "<span>مشاركة</span>", "<span>تصدير ملف</span>"] },
+      { file: "exportPanel", mustExclude: ['type="password"'] },
+      { file: "importPanel", mustInclude: ['id="backupImportPassphrase"', "<span>استيراد ملف</span>"] },
+      { file: "settingsBody", mustExclude: ["JSON", ".json"], mustNotMatch: [[/\.amli/i, "settings.html must not contain visible .amli text"]] }
+    ]);
     }
   );
 

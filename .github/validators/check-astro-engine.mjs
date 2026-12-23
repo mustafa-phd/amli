@@ -1,4 +1,5 @@
 import { runCli } from "./lib/load-data.mjs";
+import { BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 const PrayerTiming = AstroEngine;
 const SunsetBoundary = AstroEngine;
@@ -652,7 +653,7 @@ export function validateAstroEngine() {
 
   // 20. SeventhOfTheNight mid-latitude parity & smooth polar Asr / TwilightAngle Maghrib transitions (v179)
   for (const midCity of [
-    { name: "Baghdad", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad" },
+    { name: "Baghdad", ...BAGHDAD_COORDS, tz: BAGHDAD_TZ },
     { name: "NewYork", lat: 40.7128, lng: -74.006, tz: "America/New_York" }
   ]) {
     checks++;
@@ -843,7 +844,7 @@ export function validateAstroEngine() {
   // 18. Negative manual Maghrib offsets honored with Asr floor while preserving sea-level sunset & interval Isha shifts
   {
     const testDate = { year: 2026, month: 3, day: 15 };
-    const baghdad = { lat: 33.3152, lng: 44.3661 };
+    const baghdad = { ...BAGHDAD_COORDS };
     const tzOpt = { timeZone: "Asia/Baghdad" };
     const zeroAnglePresets = ["MuslimWorldLeague", "Egyptian", "Karachi", "UmmAlQura", "Qatar", "Singapore", "NorthAmerica", "Kuwait"];
     const posOffsetPresets = ["Dubai", "MoonsightingCommittee", "Turkey"];

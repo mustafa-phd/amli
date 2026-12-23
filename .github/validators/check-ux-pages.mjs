@@ -99,33 +99,21 @@ export async function validateCalendarUx() {
     async ({ setGlobal }) => {
     await import("../../assets/js/pages/times.js");
     await import("../../assets/js/imsakiyah-modal.js");
-    setGlobal("setTimeout", () => {
-      const id = nextTimerId++;
-      activeTimers.add(id);
-      return id;
-    });
-    setGlobal("clearTimeout", id => {
-      if (activeTimers.has(id)) activeTimers.delete(id);
-      else origClearTimeout(id);
-    });
-    setGlobal("setInterval", () => {
-      const id = nextTimerId++;
-      activeTimers.add(id);
-      return id;
-    });
-    setGlobal("clearInterval", id => {
-      if (activeTimers.has(id)) activeTimers.delete(id);
-      else origClearInterval(id);
-    });
+    const origClear = { t: clearTimeout, i: clearInterval };
+    const mkTimer = () => () => { const id = nextTimerId++; activeTimers.add(id); return id; };
+    const mkClear = orig => id => { if (activeTimers.has(id)) activeTimers.delete(id); else orig(id); };
+    setGlobal("setTimeout", mkTimer());
+    setGlobal("clearTimeout", mkClear(origClear.t));
+    setGlobal("setInterval", mkTimer());
+    setGlobal("clearInterval", mkClear(origClear.i));
     const ls = createMockStorage();
     setGlobal("localStorage", ls);
     const { doc, byId, make } = createMockDocument({
         page: "times",
+        presets: ["modal", "snack", "hijri"],
         elements: [
           ["appBar", "header"],
           ["monthlyTimetableBtn", "button"],
-          ["hijriDateLabel", "span"],
-          ["hijriOffsetBadge", "span"],
           ["dailySummaryBar", "div"],
           ["dailyProgressCount", "span"],
           ["stickyClockBar", "div"],
@@ -139,18 +127,7 @@ export async function validateCalendarUx() {
           ["worshipOptionsDisclosure", "div"],
           ["worshipOptionsPanel", "div"],
           ["timerFilterBar", "div"],
-          ["worshipSections", "div"],
-          ["modalRoot", "div", { hidden: true }],
-          ["modalDialog", "div"],
-          ["dlgTitle", "h3"],
-          ["dlgBody", "div"],
-          ["dlgCloseBtn", "button"],
-          ["dlgSourceBtn", "button"],
-          ["snack", "div"],
-          ["snackIcon", "svg"],
-          ["snackMsg", "span"],
-          ["snackActionBtn", "button"],
-          ["a11yStatus", "div"]
+          ["worshipSections", "div"]
         ]
       });
     
@@ -375,29 +352,15 @@ export async function validateCalendarUx() {
       let activeEl = null;
       const bodyEl = { tagName: "BODY", id: "" };
       const makeBtn = id => {
-        const b = {
-          id,
-          isConnected: true,
-          parentNode: null,
-          focusCalls: [],
-          focus(opts) {
-            b.focusCalls.push(opts || null);
-            activeEl = b;
-          }
-        };
+        const b = { id, isConnected: true, parentNode: null, focusCalls: [], focus(opts) { b.focusCalls.push(opts || null); activeEl = b; } };
         return b;
       };
       let currentBtn = makeBtn("imsakiyahNextMonthBtn");
       const fallbackBtn = makeBtn("dlgCloseBtn");
       const outsideBtn = makeBtn("outsideControl");
       const container = {
-        contains(node) {
-          return node === container || node === currentBtn;
-        },
-        querySelector(sel) {
-          if (currentBtn && sel === `#${currentBtn.id}`) return currentBtn;
-          return null;
-        }
+        contains: node => node === container || node === currentBtn,
+        querySelector: sel => (currentBtn && sel === `#${currentBtn.id}` ? currentBtn : null)
       };
       withMockEnv(
         {
@@ -406,64 +369,25 @@ export async function validateCalendarUx() {
               body: bodyEl,
               documentElement: { tagName: "HTML" },
               get activeElement() { return activeEl; },
-              getElementById(id) {
-                if (currentBtn && currentBtn.id === id) return currentBtn;
-                if (id === "dlgCloseBtn") return fallbackBtn;
-                return null;
-              }
+              getElementById: id => (currentBtn && currentBtn.id === id ? currentBtn : id === "dlgCloseBtn" ? fallbackBtn : null)
             }
           }
         },
         () => {
+          const runFocusCase = (startEl, rebuild) => {
+            activeEl = startEl;
+            preserveFocusAcrossRender(container, rebuild, { getFallbackTarget: () => fallbackBtn });
+          };
           // Case A: focused inside container -> replacement with same ID gets focus({ preventScroll: true })
-          activeEl = currentBtn;
-          preserveFocusAcrossRender(
-            container,
-            () => {
-              currentBtn.isConnected = false;
-              activeEl = bodyEl;
-              currentBtn = makeBtn("imsakiyahNextMonthBtn");
-            },
-            { getFallbackTarget: () => fallbackBtn }
-          );
-          assert(
-            activeEl === currentBtn && activeEl.id === "imsakiyahNextMonthBtn",
-            "preserveFocusAcrossRender must restore focus to replacement #imsakiyahNextMonthBtn after innerHTML rebuild"
-          );
-          assert(
-            currentBtn.focusCalls.length === 1 && currentBtn.focusCalls[0]?.preventScroll === true,
-            "preserveFocusAcrossRender must call focus({ preventScroll: true })"
-          );
-
+          runFocusCase(currentBtn, () => { currentBtn.isConnected = false; activeEl = bodyEl; currentBtn = makeBtn("imsakiyahNextMonthBtn"); });
+          assert(activeEl === currentBtn && activeEl.id === "imsakiyahNextMonthBtn", "preserveFocusAcrossRender must restore focus to replacement #imsakiyahNextMonthBtn after innerHTML rebuild");
+          assert(currentBtn.focusCalls.length === 1 && currentBtn.focusCalls[0]?.preventScroll === true, "preserveFocusAcrossRender must call focus({ preventScroll: true })");
           // Case B: focused key removed -> fallback target receives focus
-          activeEl = currentBtn;
-          preserveFocusAcrossRender(
-            container,
-            () => {
-              currentBtn.isConnected = false;
-              activeEl = bodyEl;
-              currentBtn = makeBtn("otherBtn");
-            },
-            { getFallbackTarget: () => fallbackBtn }
-          );
-          assert(
-            activeEl === fallbackBtn,
-            "preserveFocusAcrossRender must fall back to #dlgCloseBtn when focused key disappears"
-          );
-
+          runFocusCase(currentBtn, () => { currentBtn.isConnected = false; activeEl = bodyEl; currentBtn = makeBtn("otherBtn"); });
+          assert(activeEl === fallbackBtn, "preserveFocusAcrossRender must fall back to #dlgCloseBtn when focused key disappears");
           // Case C: focus outside container -> must NOT steal focus
-          activeEl = outsideBtn;
-          preserveFocusAcrossRender(
-            container,
-            () => {
-              currentBtn = makeBtn("imsakiyahNextMonthBtn");
-            },
-            { getFallbackTarget: () => fallbackBtn }
-          );
-          assert(
-            activeEl === outsideBtn,
-            "preserveFocusAcrossRender must never steal focus when activeElement is outside container"
-          );
+          runFocusCase(outsideBtn, () => { currentBtn = makeBtn("imsakiyahNextMonthBtn"); });
+          assert(activeEl === outsideBtn, "preserveFocusAcrossRender must never steal focus when activeElement is outside container");
         }
       );
     }
@@ -473,42 +397,24 @@ export async function validateCalendarUx() {
       const { lazyHooks, DOW_NAMES } = await import("../../assets/js/state.js");
       const imsakiyahMod = await import("../../assets/js/imsakiyah-modal.js");
       const dlgBody = byId.get("dlgBody");
-      const makeSheetEl = (id, tag = "div") => {
-        const attrs = new Map();
-        return {
-          id,
-          tagName: tag.toUpperCase(),
-          innerHTML: "",
-          textContent: "",
-          hidden: false,
-          onclick: null,
-          children: [],
-          setAttribute(k, v) { attrs.set(k, String(v)); },
-          getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
-          querySelector() { return null; }
-        };
-      };
-      const metaEl = makeSheetEl("imsakiyahMeta", "div");
-      const monthLabelEl = makeSheetEl("imsakiyahMonthLabel", "h4");
-      const ramadanSpanEl = makeSheetEl("", "span");
-      const ramadanBtnEl = makeSheetEl("imsakiyahRamadanBtn", "button");
+      const sheetIds = [
+        ["#imsakiyahMeta", "imsakiyahMeta", "div"],
+        ["#imsakiyahMonthLabel", "imsakiyahMonthLabel", "h4"],
+        ["#imsakiyahRamadanBtn", "imsakiyahRamadanBtn", "button"],
+        ["#imsakiyahFastLegend", "imsakiyahFastLegend", "div"],
+        ["#imsakiyahMinaNote", "imsakiyahMinaNote", "p"],
+        ["#imsakiyahTableWrap", "imsakiyahTableWrap", "div"],
+        ["#imsakiyahTable", "imsakiyahTable", "table"],
+        ["#imsakiyahTable tbody", "", "tbody"]
+      ];
+      const sheetMap = new Map(sheetIds.map(([sel, id, tag]) => [sel, createMockElement(tag, id)]));
+      const metaEl = sheetMap.get("#imsakiyahMeta");
+      const ramadanSpanEl = createMockElement("span");
+      const ramadanBtnEl = sheetMap.get("#imsakiyahRamadanBtn");
       ramadanBtnEl.querySelector = sel => (sel === "span" ? ramadanSpanEl : null);
-      const legendEl = makeSheetEl("imsakiyahFastLegend", "div");
-      const minaNoteEl = makeSheetEl("imsakiyahMinaNote", "p");
-      const tableWrapEl = makeSheetEl("imsakiyahTableWrap", "div");
-      const tableEl = makeSheetEl("imsakiyahTable", "table");
-      const tbodyEl = makeSheetEl("", "tbody");
-      const sheetEl = makeSheetEl("imsakiyahSheet", "div");
-      const sheetMap = new Map([
-        ["#imsakiyahMeta", metaEl],
-        ["#imsakiyahMonthLabel", monthLabelEl],
-        ["#imsakiyahRamadanBtn", ramadanBtnEl],
-        ["#imsakiyahFastLegend", legendEl],
-        ["#imsakiyahMinaNote", minaNoteEl],
-        ["#imsakiyahTableWrap", tableWrapEl],
-        ["#imsakiyahTable", tableEl],
-        ["#imsakiyahTable tbody", tbodyEl]
-      ]);
+      const tbodyEl = { innerHTML: "" };
+      sheetMap.set("#imsakiyahTable tbody", tbodyEl);
+      const sheetEl = createMockElement("div", "imsakiyahSheet");
       sheetEl.querySelector = sel => sheetMap.get(sel) || null;
       const origDlgQs = dlgBody.querySelector.bind(dlgBody);
       withMockEnv(
@@ -662,162 +568,122 @@ export async function validateCalendarUx() {
   const calendarCss = readText("assets/css/calendar.css");
   const calendarJs = readText("assets/js/pages/calendar.js");
 
-  // 1. Strict user preferences on calendar.html
+  // 1–4. Strict user preferences, removed widgets, DOM order & CSS rules
   assert(!existsSync(repoPath("search.html")), "Must NOT split out a separate search.html page");
-  assert(
-    calendarHtml.includes("<title>مفاتيح الجنان — بحث</title>"),
-    "calendar.html must keep title 'مفاتيح الجنان — بحث'"
-  );
-  assert(
-    /id="nav-calendar"[^>]*href="\/calendar"[\s\S]*?<span class="bottom-nav-label">بحث<\/span>/.test(calendarHtml),
-    "#nav-calendar must keep href='/calendar' and label 'بحث'"
-  );
-
-  const headerMatch = calendarHtml.match(/<header[^>]*id="appBar"[\s\S]*?<\/header>/);
-  const headerHtml = headerMatch ? headerMatch[0] : "";
-  assert(!/ic-search|globalSearchBtn|headerSearch/i.test(headerHtml), "Top header must NOT add a Search button");
-  assert(
-    !/class="[^"]*chip-bar[^"]*"|id="searchChipBar"|id="topFilterChips"/i.test(calendarHtml),
-    "calendar.html must NOT add a top multi-chip filter bar"
-  );
-  assert(calendarHtml.includes('id="searchAllActsLabel">جميع الأعمال</span>'), "calendar.html must keep 'جميع الأعمال' section heading");
-
-  // 2. Complete absence of removed controls & sections
   const removedIds = [
-    "openCatsBtn",
-    "catModalRoot",
-    "catModalDialog",
-    "filterTypeList",
-    "mobileCatList",
-    "filterResetBtn",
-    "filterApplyBtn",
-    "bodySearchToggle",
-    "bodySearchStatus",
-    "hijriConverterCard",
-    "upcomingOccasionsCard",
-    "upcomingOccExportIcsBtn",
-    "tab-calendar",
-    "calGrid",
-    "dayOccList",
-    "calendarJumpBtn",
-    "calendarBackToSearchBtn"
+    "openCatsBtn", "catModalRoot", "catModalDialog", "filterTypeList", "mobileCatList",
+    "filterResetBtn", "filterApplyBtn", "bodySearchToggle", "bodySearchStatus",
+    "hijriConverterCard", "upcomingOccasionsCard", "upcomingOccExportIcsBtn",
+    "tab-calendar", "calGrid", "dayOccList", "calendarJumpBtn", "calendarBackToSearchBtn"
   ];
-  for (const id of removedIds) {
-    assert(!calendarHtml.includes(`id="${id}"`), `calendar.html must NOT include removed #${id}`);
-  }
-  assert(!calendarHtml.includes("البحث في النصوص المحفوظة"), "calendar.html must NOT render 'البحث في النصوص المحفوظة'");
-  assert(!calendarHtml.includes("محوّل التاريخ الهجري والميلادي"), "calendar.html must NOT render Hijri-Gregorian converter");
-  assert(!calendarHtml.includes("المناسبات القادمة"), "calendar.html must NOT render 'المناسبات القادمة'");
-  assert(!calendarJs.includes("renderCalendar(") && !calendarJs.includes("openCatModal(") && !calendarJs.includes("toggleBodyTextSearch("), "calendar.js must remove dead calendar, filter modal, and body-search toggle handlers");
+  runSourceChecks(assert, [
+    {
+      file: "calendar.html",
+      mustInclude: [
+        ["<title>مفاتيح الجنان — بحث</title>", "calendar.html must keep title 'مفاتيح الجنان — بحث'"],
+        ['id="searchAllActsLabel">جميع الأعمال</span>', "calendar.html must keep 'جميع الأعمال' section heading"],
+        ['id="searchActsToggle"', "calendar.html must render accessible 'الأعمال' accordion toggle and panel"],
+        ['aria-controls="searchActsPanel"', "calendar.html must render accessible 'الأعمال' accordion toggle and panel"],
+        ['<span class="sidebar-cats-title">الأعمال</span>', "calendar.html must render accessible 'الأعمال' accordion toggle and panel"],
+        ['id="searchCatsToggle"', "calendar.html must render accessible 'أصناف' dropdown trigger and panel beside #globalSearchInput"],
+        ['aria-controls="searchCatsPanel"', "calendar.html must render accessible 'أصناف' dropdown trigger and panel beside #globalSearchInput"],
+        ['class="search-cats-dropdown"', "calendar.html must render accessible 'أصناف' dropdown trigger and panel beside #globalSearchInput"],
+        ["أصناف", "calendar.html must render accessible 'أصناف' dropdown trigger and panel beside #globalSearchInput"]
+      ],
+      mustExclude: [
+        ...removedIds.map(id => [`id="${id}"`, `calendar.html must NOT include removed #${id}`]),
+        ["البحث في النصوص المحفوظة", "calendar.html must NOT render 'البحث في النصوص المحفوظة'"],
+        ["محوّل التاريخ الهجري والميلادي", "calendar.html must NOT render Hijri-Gregorian converter"],
+        ["المناسبات القادمة", "calendar.html must NOT render 'المناسبات القادمة'"],
+        ["search-page-title", "calendar.html must remove the 'بحث' heading/icon above #globalSearchInput"]
+      ],
+      mustMatch: [[/id="nav-calendar"[^>]*href="\/calendar"[\s\S]*?<span class="bottom-nav-label">بحث<\/span>/, "#nav-calendar must keep href='/calendar' and label 'بحث'"]],
+      mustNotMatch: [[/class="[^"]*chip-bar[^"]*"|id="searchChipBar"|id="topFilterChips"/i, "calendar.html must NOT add a top multi-chip filter bar"]]
+    },
+    {
+      file: "assets/js/pages/calendar.js",
+      mustExclude: [
+        ["renderCalendar(", "calendar.js must remove dead calendar, filter modal, and body-search toggle handlers"],
+        ["openCatModal(", "calendar.js must remove dead calendar, filter modal, and body-search toggle handlers"],
+        ["toggleBodyTextSearch(", "calendar.js must remove dead calendar, filter modal, and body-search toggle handlers"]
+      ]
+    },
+    {
+      file: "assets/css/calendar.css",
+      mustMatch: [
+        [/body\[data-page="calendar"\]\s+\.shell-sidebar\{[^}]*order:0/, "calendar.css must keep controls stack at the top on mobile (natural DOM order)"],
+        [/body\[data-page="calendar"\]\s+\.shell-main\{[^}]*order:0/, "calendar.css must keep controls stack at the top on mobile (natural DOM order)"],
+        [/\.search-accordion-toggle\{[^}]*min-height:48px/, "calendar.css .search-accordion-toggle must enforce >=44px touch target"]
+      ]
+    }
+  ]);
 
-  // 3. Exact DOM order: Search input + تصنيفات dropdown -> الأعمال accordion (nested inside #searchInputSection) -> results (جميع الأعمال)
-  assert(!calendarHtml.includes("search-page-title"), "calendar.html must remove the 'بحث' heading/icon above #globalSearchInput");
-  const searchCardStartIdx = calendarHtml.indexOf('id="searchInputSection"');
-  const searchInputIdx = calendarHtml.indexOf('id="globalSearchInput"');
-  const catsIdx = calendarHtml.indexOf('id="searchCatsSection"');
-  const actsIdx = calendarHtml.indexOf('id="searchActsSection"');
-  const resultsIdx = calendarHtml.indexOf('id="globalSearchGrid"');
-  const sidebarCloseIdx = calendarHtml.indexOf("</aside>");
-  assert(searchCardStartIdx !== -1 && searchInputIdx !== -1, "calendar.html must include #searchInputSection and #globalSearchInput");
-  assert(catsIdx !== -1, "calendar.html must include #searchCatsSection (تصنيفات dropdown)");
-  assert(actsIdx !== -1, "calendar.html must include #searchActsSection (الأعمال)");
-  assert(resultsIdx !== -1, "calendar.html must include #globalSearchGrid");
+  const headerHtml = calendarHtml.match(/<header[^>]*id="appBar"[\s\S]*?<\/header>/)?.[0] || "";
+  assert(!/ic-search|globalSearchBtn|headerSearch/i.test(headerHtml), "Top header must NOT add a Search button");
+
+  const [searchCardStartIdx, searchInputIdx, catsIdx, actsIdx, sidebarCloseIdx, resultsIdx] = [
+    'id="searchInputSection"', 'id="globalSearchInput"', 'id="searchCatsSection"',
+    'id="searchActsSection"', "</aside>", 'id="globalSearchGrid"'
+  ].map(s => calendarHtml.indexOf(s));
   assert(
-    searchCardStartIdx < searchInputIdx && searchInputIdx < catsIdx && catsIdx < actsIdx && actsIdx < sidebarCloseIdx && sidebarCloseIdx < resultsIdx,
+    searchCardStartIdx !== -1 && searchCardStartIdx < searchInputIdx && searchInputIdx < catsIdx && catsIdx < actsIdx && actsIdx < sidebarCloseIdx && sidebarCloseIdx < resultsIdx,
     "calendar.html DOM order must be: Search card (#globalSearchInput + تصنيفات dropdown -> الأعمال) -> results"
   );
   const searchCardSlice = calendarHtml.slice(searchCardStartIdx, sidebarCloseIdx);
   const catsInSlice = searchCardSlice.indexOf('id="searchCatsSection"');
   const actsInSlice = searchCardSlice.indexOf('id="searchActsSection"');
-  const closeBeforeActs = searchCardSlice.slice(0, actsInSlice).includes("</section>");
   assert(
-    !closeBeforeActs && catsInSlice > 0 && actsInSlice > catsInSlice,
+    !searchCardSlice.slice(0, actsInSlice).includes("</section>") && catsInSlice > 0 && actsInSlice > catsInSlice,
     "calendar.html must nest #searchCatsSection (dropdown) and #searchActsSection INSIDE #searchInputSection"
   );
-  assert(
-    calendarHtml.includes('id="searchActsToggle"') &&
-    calendarHtml.includes('aria-controls="searchActsPanel"') &&
-    calendarHtml.includes('<span class="sidebar-cats-title">الأعمال</span>'),
-    "calendar.html must render accessible 'الأعمال' accordion toggle and panel"
-  );
-  assert(
-    calendarHtml.includes('id="searchCatsToggle"') &&
-    calendarHtml.includes('aria-controls="searchCatsPanel"') &&
-    calendarHtml.includes('class="search-cats-dropdown"') &&
-    calendarHtml.includes('أصناف'),
-    "calendar.html must render accessible 'أصناف' dropdown trigger and panel beside #globalSearchInput"
-  );
 
-  // 4. CSS checks: mobile controls stack at top, 44px+ touch targets, desktop 2-column grid
-  assert(
-    /body\[data-page="calendar"\]\s+\.shell-sidebar\{[^}]*order:0/.test(calendarCss) &&
-    /body\[data-page="calendar"\]\s+\.shell-main\{[^}]*order:0/.test(calendarCss),
-    "calendar.css must keep controls stack at the top on mobile (natural DOM order)"
-  );
-  assert(
-    /\.search-accordion-toggle\{[^}]*min-height:48px/.test(calendarCss),
-    "calendar.css .search-accordion-toggle must enforce >=44px touch target"
-  );
   const desktopMediaIdx = calendarCss.indexOf("@media (min-width:1024px)");
   assert(desktopMediaIdx !== -1, "assets/css/calendar.css must have @media (min-width:1024px) block");
   const desktopCss = desktopMediaIdx !== -1 ? calendarCss.slice(desktopMediaIdx) : "";
-  assert(
-    /\.search-facet-panel\s+\.cat-list\{[^}]*max-height:none[^}]*overflow-y:visible/.test(desktopCss),
-    "calendar.css desktop (>=1024px) .search-facet-panel .cat-list must expand in-flow with max-height:none and overflow-y:visible"
-  );
-  assert(
-    /\.gs-card\{[^}]*min-height:\s*(?:9[2-9]|1\d\d)px/.test(desktopCss),
-    "calendar.css desktop (>=1024px) .gs-card must be taller/roomier (>=92px) to balance column height with the sidebar"
-  );
+  assert(/\.search-facet-panel\s+\.cat-list\{[^}]*max-height:none[^}]*overflow-y:visible/.test(desktopCss), "calendar.css desktop (>=1024px) .search-facet-panel .cat-list must expand in-flow with max-height:none and overflow-y:visible");
+  assert(/\.gs-card\{[^}]*min-height:\s*(?:9[2-9]|1\d\d)px/.test(desktopCss), "calendar.css desktop (>=1024px) .gs-card must be taller/roomier (>=92px) to balance column height with the sidebar");
   const desktopPageSizeMatch = calendarJs.match(/const\s+GLOBAL_SEARCH_DESKTOP_PAGE_SIZE\s*=\s*(\d+)/);
-  assert(
-    Boolean(desktopPageSizeMatch) && Number(desktopPageSizeMatch[1]) >= 32,
-    "calendar.js must define GLOBAL_SEARCH_DESKTOP_PAGE_SIZE >= 32 for desktop جميع الأعمال"
-  );
+  assert(Boolean(desktopPageSizeMatch) && Number(desktopPageSizeMatch[1]) >= 32, "calendar.js must define GLOBAL_SEARCH_DESKTOP_PAGE_SIZE >= 32 for desktop جميع الأعمال");
 
   // 5. Runtime accordion & categories dropdown checks
   const buildAccordionDoc = () => createMockDocument({
     elements: [
-      ["searchActsSection", "section"],
-      ["searchActsToggle", "button"],
-      ["searchActsPanel", "div"],
-      ["searchCatsSection", "div"],
-      ["searchCatsToggle", "button"],
-      ["searchCatsPanel", "div"]
+      ["searchActsSection", "section"], ["searchActsToggle", "button"], ["searchActsPanel", "div"],
+      ["searchCatsSection", "div"], ["searchCatsToggle", "button"], ["searchCatsPanel", "div"]
     ]
   });
+  const expectAccState = (byId, prefix, open, msg) => {
+    assert(byId.get(`${prefix}Toggle`).getAttribute("aria-expanded") === String(open) && byId.get(`${prefix}Panel`).hidden === !open, msg);
+  };
 
   // 5a. Mobile initial (< 1024px): الأعمال closed, تصنيفات dropdown closed; live resize to >= 1024px opens الأعمال while keeping تصنيفات dropdown closed
   {
     const { byId, bySelector } = buildAccordionDoc();
     const harness = loadAccordionHelpers(calendarJs, { queryMap: bySelector, initialDesktop: false });
     harness.initSearchAccordions();
-    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchActsPanel").hidden === true, "Mobile (<1024px): 'الأعمال' must be collapsed by default");
-    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Mobile (<1024px): 'تصنيفات' dropdown must be closed by default");
+    expectAccState(byId, "searchActs", false, "Mobile (<1024px): 'الأعمال' must be collapsed by default");
+    expectAccState(byId, "searchCats", false, "Mobile (<1024px): 'تصنيفات' dropdown must be closed by default");
     assert(harness.listenerCount() === 1, "initSearchAccordions must register a matchMedia(min-width: 1024px) change listener");
 
-    // User clicks 'تصنيفات' dropdown trigger -> opens; clicking again closes
     const catsClick = byId.get("searchCatsToggle").listeners.get("click")?.[0];
     assert(typeof catsClick === "function", "#searchCatsToggle must bind a click handler");
     catsClick({ stopPropagation() {} });
-    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchCatsPanel").hidden === false, "Clicking #searchCatsToggle must open 'تصنيفات' dropdown");
+    expectAccState(byId, "searchCats", true, "Clicking #searchCatsToggle must open 'تصنيفات' dropdown");
     catsClick({ stopPropagation() {} });
-    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Clicking #searchCatsToggle again must close 'تصنيفات' dropdown");
+    expectAccState(byId, "searchCats", false, "Clicking #searchCatsToggle again must close 'تصنيفات' dropdown");
 
-    // Resize to desktop -> untoggled 'الأعمال' auto-opens; resize back to mobile -> auto-closes
     harness.fireViewportChange(true);
-    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Resize to >=1024px must auto-open untoggled 'الأعمال'");
+    expectAccState(byId, "searchActs", true, "Resize to >=1024px must auto-open untoggled 'الأعمال'");
     harness.fireViewportChange(false);
-    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchActsPanel").hidden === true, "Resize to <1024px must auto-close untoggled 'الأعمال'");
+    expectAccState(byId, "searchActs", false, "Resize to <1024px must auto-close untoggled 'الأعمال'");
 
-    // User manually opens 'الأعمال', resize preserves manual toggle
     const actsClick = byId.get("searchActsToggle").listeners.get("click")?.[0];
     assert(typeof actsClick === "function", "#searchActsToggle must bind a click handler");
     actsClick();
-    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Clicking #searchActsToggle must expand 'الأعمال'");
+    expectAccState(byId, "searchActs", true, "Clicking #searchActsToggle must expand 'الأعمال'");
     harness.fireViewportChange(true);
     harness.fireViewportChange(false);
-    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Manual toggle on 'الأعمال' must be preserved across viewport resize");
+    expectAccState(byId, "searchActs", true, "Manual toggle on 'الأعمال' must be preserved across viewport resize");
   }
 
   // 5b. Desktop initial (>= 1024px): 'الأعمال' open by default, 'تصنيفات' dropdown closed by default
@@ -825,8 +691,8 @@ export async function validateCalendarUx() {
     const { byId, bySelector } = buildAccordionDoc();
     const harness = loadAccordionHelpers(calendarJs, { queryMap: bySelector, initialDesktop: true });
     harness.initSearchAccordions();
-    assert(byId.get("searchActsToggle").getAttribute("aria-expanded") === "true" && byId.get("searchActsPanel").hidden === false, "Desktop (>=1024px): 'الأعمال' must be open by default");
-    assert(byId.get("searchCatsToggle").getAttribute("aria-expanded") === "false" && byId.get("searchCatsPanel").hidden === true, "Desktop (>=1024px): 'تصنيفات' dropdown must start closed by default");
+    expectAccState(byId, "searchActs", true, "Desktop (>=1024px): 'الأعمال' must be open by default");
+    expectAccState(byId, "searchCats", false, "Desktop (>=1024px): 'تصنيفات' dropdown must start closed by default");
   }
   }
 
@@ -934,6 +800,7 @@ export async function validateLibrarySearchPicker() {
     const ls = createMockStorage();
     const { byId, dynamicEls, doc } = createMockDocument({
     page: "library",
+    presets: ["modal", "notif", "snack"],
     elements: [
       ["libraryQuickAddBtn", "button"],
       ["libraryNewColBtn", "button"],
@@ -942,79 +809,36 @@ export async function validateLibrarySearchPicker() {
       ["librarySearchInput", "input"],
       ["librarySearchClearBtn", "button", { hidden: true }],
       ["libraryCollectionGrid", "div"],
-      ["modalRoot", "div", { hidden: true }],
-      ["modalDialog", "div"],
-      ["dlgTitle", "h3"],
-      ["dlgBody", "div"],
-      ["dlgCloseBtn", "button"],
-      ["dlgSourceBtn", "button", { hidden: true }],
-      ["dlgSourcePopover", "div", { hidden: true }],
-      ["notifPopover", "div", { hidden: true }],
-      ["notifBtn", "button"],
-      ["readerView", "div", { hidden: true }],
-      ["snack", "div", { hidden: true }],
-      ["snackIcon", "svg"],
-      ["snackMsg", "span"],
-      ["snackActionBtn", "button", { hidden: true }],
-      ["a11yStatus", "div"]
+      ["readerView", "div", { hidden: true }]
     ],
     treeRoots: ["libraryCollectionBar"],
     dynamicIds: [
-      "libPickerSearchInput",
-      "libPickerSearchClearBtn",
-      "libPickerSelectedCount",
-      "libPickerList",
-      "libPickerFooter",
-      "libPickerCount",
-      "libPickerMoreBtn",
-      "libPickerDoneBtn",
-      "libraryRenameColBtn",
-      "libraryDeleteColBtn",
-      "libraryEmptyAddDeedsBtn",
-      "libraryEmptyShowAllBtn",
-      "libraryEmptyNewColBtn",
-      "librarySearchResetBtn",
-      "librarySearchPickerBtn"
+      "libPickerSearchInput", "libPickerSearchClearBtn", "libPickerSelectedCount",
+      "libPickerList", "libPickerFooter", "libPickerCount", "libPickerMoreBtn", "libPickerDoneBtn",
+      "libraryRenameColBtn", "libraryDeleteColBtn", "libraryEmptyAddDeedsBtn",
+      "libraryEmptyShowAllBtn", "libraryEmptyNewColBtn", "librarySearchResetBtn", "librarySearchPickerBtn"
     ],
     dynamicContainers: ["dlgBody", "libraryCollectionManage", "libraryCollectionGrid"],
     elementOptions: {
-      querySelector(_el, sel) {
-        if (sel === ".lib-picker-item-check") return createMockElement("span");
-        return undefined;
-      }
+      querySelector: (_el, sel) => (sel === ".lib-picker-item-check" ? createMockElement("span") : undefined)
     }
   });
     const frames = createFakeFrameScheduler();
     const resizeObservers = [];
     class MockResizeObserver {
-      constructor(cb) {
-        this.cb = cb;
-        this.observed = [];
-        this.disconnected = false;
-        resizeObservers.push(this);
-      }
-      observe(el) {
-        this.observed.push(el);
-      }
-      disconnect() {
-        this.disconnected = true;
-      }
-      trigger() {
-        if (!this.disconnected) this.cb();
-      }
+      constructor(cb) { this.cb = cb; this.observed = []; this.disconnected = false; resizeObservers.push(this); }
+      observe(el) { this.observed.push(el); }
+      disconnect() { this.disconnected = true; }
+      trigger() { if (!this.disconnected) this.cb(); }
     }
     const windowListeners = new Map();
+    const mkWin = map => ({ addEventListener(type, fn, opts) { if (!map.has(type)) map.set(type, []); map.get(type).push({ fn, opts }); } });
     setGlobal("localStorage", ls);
     setGlobal("document", doc);
     setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
     setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
     setGlobal("ResizeObserver", MockResizeObserver);
-    setGlobal("window", {
-      addEventListener(type, fn, opts) {
-        if (!windowListeners.has(type)) windowListeners.set(type, []);
-        windowListeners.get(type).push({ fn, opts });
-      }
-    });
+    setGlobal("window", mkWin(windowListeners));
 
     // Build 20 publishable catalog items so picker pagination (15/page) is exercised
     const sampleItems = [
@@ -1073,27 +897,15 @@ export async function validateLibrarySearchPicker() {
     );
 
     // 2a-perf. Verify DOM writes complete before rAF geometry reads and bursts coalesce per frame
-    let geomScrollW = 520;
-    let geomClientW = 280;
-    let geomScrollL = 0;
+    const geom = { scrollWidth: 520, clientWidth: 280, scrollLeft: 0 };
     let geomReadCount = 0;
-    Object.defineProperties(colBar, {
-      scrollWidth: {
+    for (const prop of Object.keys(geom)) {
+      Object.defineProperty(colBar, prop, {
         configurable: true,
-        get() { geomReadCount += 1; return geomScrollW; },
-        set(v) { geomScrollW = v; }
-      },
-      clientWidth: {
-        configurable: true,
-        get() { geomReadCount += 1; return geomClientW; },
-        set(v) { geomClientW = v; }
-      },
-      scrollLeft: {
-        configurable: true,
-        get() { geomReadCount += 1; return geomScrollL; },
-        set(v) { geomScrollL = v; }
-      }
-    });
+        get() { geomReadCount += 1; return geom[prop]; },
+        set(v) { geom[prop] = v; }
+      });
+    }
 
     geomReadCount = 0;
     renderLibraryTab();
@@ -1729,26 +1541,16 @@ export async function validateHomeDeedSearch(datasets) {
 
     // 4e. Runtime check: pre-mounted synchronous toolbar hydrates in place without duplicating node & preserves early input
     await withMockEnv({ globals: { document: mockDoc } }, () => {
-      const panel = mockDoc.createElement("div");
-      const grid = mockDoc.createElement("div");
+      const panel = mockDoc.createElement("div"), grid = mockDoc.createElement("div");
       panel.appendChild(grid);
-      const preBar = createDeedFilterToolbarShell({
-        extraClass: "anytime-shelf-toolbar",
-        placeholder: "بحث في اليوم...",
-        ariaLabel: "البحث في أعمال ومناسبات اليوم"
-      });
+      const toolbarCfg = { extraClass: "anytime-shelf-toolbar", placeholder: "بحث في اليوم...", ariaLabel: "البحث في أعمال ومناسبات اليوم" };
+      const preBar = createDeedFilterToolbarShell(toolbarCfg);
       panel.insertBefore(preBar, grid);
       const earlyInput = preBar.querySelector(".w-drawer-search-input");
       if (earlyInput) earlyInput.value = "عهد";
       const shelfFilter = { query: "", remainingOnly: false };
       let changeCalls = 0;
-      const hydratedBar = syncDeedFilterToolbar(panel, grid, true, shelfFilter, {
-        toolbar: preBar,
-        extraClass: "anytime-shelf-toolbar",
-        placeholder: "بحث في اليوم...",
-        ariaLabel: "البحث في أعمال ومناسبات اليوم",
-        onChange: () => { changeCalls++; }
-      });
+      const hydratedBar = syncDeedFilterToolbar(panel, grid, true, shelfFilter, { ...toolbarCfg, toolbar: preBar, onChange: () => { changeCalls++; } });
       assert(hydratedBar === preBar, "syncDeedFilterToolbar must hydrate pre-mounted .anytime-shelf-toolbar in place");
       assert(panel.children.length === 2 && panel.children[0] === preBar && panel.children[1] === grid, "In-place toolbar hydration must not insert duplicate toolbar elements");
       assert(shelfFilter.query === "عهد", "In-place toolbar hydration must preserve early user input typed before times-interactions.js resolved");
@@ -1759,29 +1561,15 @@ export async function validateHomeDeedSearch(datasets) {
     // 4f. Runtime check: appendNodesInFrames synchronous initial slice, rAF chunks, and clean cancellation
     {
       const chunkFrames = createFakeFrameScheduler();
+      const renderIdxNode = n => { const node = mockDoc.createElement("div"); node.dataset.idx = String(n); return node; };
       await withMockEnv(
-        {
-          globals: {
-            document: mockDoc,
-            requestAnimationFrame: chunkFrames.requestAnimationFrame,
-            cancelAnimationFrame: chunkFrames.cancelAnimationFrame
-          }
-        },
+        { globals: { document: mockDoc, requestAnimationFrame: chunkFrames.requestAnimationFrame, cancelAnimationFrame: chunkFrames.cancelAnimationFrame } },
         () => {
           const container = mockDoc.createElement("div");
           mockDoc.body.appendChild(container);
           const items = Array.from({ length: 10 }, (_, idx) => idx);
           let completed = 0;
-          const cancel = appendNodesInFrames(container, items, {
-            initialCount: 4,
-            chunkSize: 3,
-            renderNode: n => {
-              const node = mockDoc.createElement("div");
-              node.dataset.idx = String(n);
-              return node;
-            },
-            onComplete: () => { completed++; }
-          });
+          const cancel = appendNodesInFrames(container, items, { initialCount: 4, chunkSize: 3, renderNode: renderIdxNode, onComplete: () => { completed++; } });
           assert(container.children.length === 4, `appendNodesInFrames must insert initialCount (4) synchronously (got ${container.children.length})`);
           assert(completed === 0, "onComplete must not fire before remaining chunks finish");
           assert(chunkFrames.flushNext(), "First rAF chunk must be scheduled");
@@ -1792,20 +1580,10 @@ export async function validateHomeDeedSearch(datasets) {
           assert(mountedOrder.join(",") === "0,1,2,3,4,5,6,7,8,9", `Mounted order must have 0 duplicates or gaps (got ${mountedOrder.join(",")})`);
           cancel();
 
-          // Cancellation mid-flight must stop pending frames cleanly
           const container2 = mockDoc.createElement("div");
           mockDoc.body.appendChild(container2);
           let completed2 = 0;
-          const cancel2 = appendNodesInFrames(container2, items, {
-            initialCount: 3,
-            chunkSize: 3,
-            renderNode: n => {
-              const node = mockDoc.createElement("div");
-              node.dataset.idx = String(n);
-              return node;
-            },
-            onComplete: () => { completed2++; }
-          });
+          const cancel2 = appendNodesInFrames(container2, items, { initialCount: 3, chunkSize: 3, renderNode: renderIdxNode, onComplete: () => { completed2++; } });
           assert(container2.children.length === 3, "Initial slice of cancelled batch must mount 3 nodes");
           cancel2();
           assert(chunkFrames.getPendingCount() === 0, "cancel() must remove scheduled rAF frame via cancelAnimationFrame");

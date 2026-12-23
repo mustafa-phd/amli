@@ -2,6 +2,26 @@ import { posix } from "node:path";
 import { runCli, readText, walkFiles } from "./lib/load-data.mjs";
 import { findMatchingDelim, skipDefaultInitializer, tokenizeJs } from "./lib/js-lexer.mjs";
 
+function createRelativeResolver(relPath) {
+  const dir = posix.dirname(relPath);
+  return (spec) => {
+    const clean = spec.split(/[?#]/)[0];
+    if (!clean.startsWith(".")) return null;
+    return posix.normalize(posix.join(dir, clean));
+  };
+}
+
+export function extractRelativeStaticImports(relFile) {
+  const tokens = tokenizeJs(readText(relFile), { unquoteStrings: true });
+  const resolveTarget = createRelativeResolver(relFile);
+  const deps = new Set();
+  for (const { specifier } of extractImports(tokens).importedSpecs) {
+    const target = resolveTarget(specifier);
+    if (target && target.endsWith(".js")) deps.add(target);
+  }
+  return Array.from(deps);
+}
+
 function extractExports(tokens) {
   const named = new Set();
   let hasDefault = false;
@@ -744,11 +764,7 @@ function validateEsmGraph(jsFiles, { isMinified }) {
       allExportedSymbols.get(name).add(relPath);
     }
 
-    const resolveRelativeTarget = (spec) => {
-      const clean = spec.split(/[?#]/)[0];
-      if (!clean.startsWith(".")) return null;
-      return posix.normalize(posix.join(posix.dirname(relPath), clean));
-    };
+    const resolveRelativeTarget = createRelativeResolver(relPath);
     for (const [loaderName, target] of extractDynamicLoaders(tokens, resolveRelativeTarget).entries()) {
       dynamicLoaders.set(loaderName, target);
     }
@@ -779,11 +795,7 @@ function validateEsmGraph(jsFiles, { isMinified }) {
     } = extractImports(tokens);
     const localDecls = extractLocalDeclarations(tokens);
 
-    const resolveRelativeTarget = (spec) => {
-      const clean = spec.split(/[?#]/)[0];
-      if (!clean.startsWith(".")) return null;
-      return posix.normalize(posix.join(posix.dirname(relPath), clean));
-    };
+    const resolveRelativeTarget = createRelativeResolver(relPath);
 
     // 1. Verify every relative static import resolves to an existing module in the same graph
     const missingSpecReported = new Set();
