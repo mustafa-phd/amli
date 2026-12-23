@@ -1,6 +1,5 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
-import WorshipSchedule from "../worship-schedule.js";
 import * as StateMod from "../state.js";
 import {
   $,
@@ -41,7 +40,7 @@ import {
   debounce,
   getActiveTimeZone
 } from "../core-app.js";
-import { worshipCache, getStationTotalSteps } from "../worship-engine.js";
+import WorshipSchedule, { worshipCache, getStationTotalSteps } from "../worship-engine.js";
 
 const DEED_SEARCH_DEBOUNCE_MS = 80;
 const SHELF_TOOLBAR_MIN_DEEDS = 6;

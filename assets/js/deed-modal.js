@@ -2,96 +2,32 @@
 import {
   $,
   $$,
-  el,
   coreHooks,
   lazyHooks,
   WUDU_STEPS,
   state,
   ic,
   setSvgIcon,
-  normalizeUiDigits,
   isolateLtr,
-  buildTasbihLaunchButtonsHtml
+  buildTasbihLaunchButtonsHtml,
+  syncChecklistAccordionSteps,
+  bindChecklistAccordionToggles
 } from "./state.js";
-import { renderDataPending, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./state.js";
 import {
   toast,
   escapeHtml,
-  getHijriDateKey,
-  getItemProgress,
   setStepChecked,
   toggleItemCompleteAll,
-  renderProgressBadgeHtml,
-  getCanonicalShelf,
-  isStructuralNote,
-  isReferenceNote,
   getAccordionItems,
-  getItemAccordionCount,
   syncProgressViews,
   openTasbihInTracker,
   openItemReader,
   closeDlgSourcePopover
 } from "./core-app.js";
-import { formatDeedMetaSubtitle } from "./search-helpers.js";
 
 function announceCompletionToggle(title, done) {
   const msg = done ? `تم إتمام «${title}»` : `تم إلغاء إتمام «${title}»`;
   toast(msg);
-}
-
-function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null, _showTemporalBadge = false, options = null) {
-  const itemId = "m-" + it.id;
-  const resolveDateObj = () => dateObj || state.hijri;
-  const dateKey = getHijriDateKey(resolveDateObj());
-  const nonActionable = isStructuralNote(it) || isReferenceNote(it);
-  const totalSteps = nonActionable ? 0 : getItemAccordionCount(it);
-  const prog = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
-  const cardMods = prog.done ? " is-done" : "";
-
-  const shelf = getCanonicalShelf(it);
-  const itemType = typeof it.type === "string" ? it.type.trim() : "";
-  const metaText = formatDeedMetaSubtitle(shelf, itemType, { showShelf });
-  const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
-  const progFootHtml = progBadgeHtml ? `<div class="card-prog-foot">${progBadgeHtml}</div>` : "";
-  const btn = el("button", {
-    type: "button",
-    class: "lib-card sl focus-inset" + cardMods
-  });
-  btn.innerHTML = `
-    <div class="lib-card-body">
-      <div class="lib-title">${normalizeUiDigits(it.title)}</div>
-      <div class="lib-card-foot">
-        <div class="lib-meta">${normalizeUiDigits(metaText)}</div>
-      </div>
-    </div>
-    ${progFootHtml}
-  `;
-  btn.onclick = () => openItemModal(it, { dateObj: resolveDateObj(), triggerEl: btn });
-
-  return el("div", { class: "lib-card-wrap" + cardMods },
-    btn,
-    options && typeof options.onRemove === "function"
-      ? el("div", { class: "lib-card-actions" }, createCardRemoveButton(it, options))
-      : null
-  );
-}
-
-function createCardRemoveButton(it, options) {
-  const removeLabel = typeof options.removeLabel === "string" && options.removeLabel.trim()
-    ? options.removeLabel.trim()
-    : `إزالة «${it.title}» من المحفوظات`;
-  const removeBtn = el("button", {
-    type: "button",
-    class: "card-remove-btn sl",
-    "aria-label": removeLabel,
-    title: removeLabel
-  });
-  removeBtn.innerHTML = ic("close", options.compactRemove ? "s16" : "s18");
-  removeBtn.onclick = e => {
-    e?.stopPropagation?.();
-    options.onRemove(it, removeBtn);
-  };
-  return removeBtn;
 }
 
 function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts = {}) {
@@ -393,8 +329,6 @@ Object.assign(coreHooks, {
 });
 
 export {
-  renderDataPending,
-  createLibCard,
   buildAccordionHtml,
   buildModalProgressBarHtml,
   bindModalChecklistHandlers,

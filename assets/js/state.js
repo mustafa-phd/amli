@@ -235,6 +235,63 @@ function getFastingDayRuling(dateKeyOrObj) {
   return "allowed";
 }
 
+/**
+ * تصنيف يوم الصيام (واجب/مستحب) بحسب التاريخ الهجري ويوم الأسبوع.
+ * مصدر واحد تستخدمه الصفحة الرئيسية والتنبيهات والإمساكية.
+ */
+function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
+  const m = Math.trunc(Number(month) || 0);
+  const d = Math.trunc(Number(day) || 0);
+  if (m < 1 || m > 12 || d < 1 || d > 30) return null;
+
+  // أيام لا يُعدّ صيامها: 1 شوال (عيد الفطر)، 10 ذي الحجة (عيد الأضحى)، 10 محرم (عاشوراء).
+  const ruling = getFastingDayRuling({ month: m, day: d });
+  if (ruling === "prohibited" || ruling === "discouraged") return null;
+
+  if (ruling === "obligatory") {
+    return { type: "obligatory", occasion: "", reason: "شهر رمضان", reasons: ["شهر رمضان"] };
+  }
+
+  const distinctiveReasons = [];
+  const addReason = txt => {
+    if (txt && !distinctiveReasons.includes(txt)) distinctiveReasons.push(txt);
+  };
+
+  if (m === 1 && d >= 1 && d <= 9) {
+    addReason("أول تسعة من محرم");
+  } else if (m === 3) {
+    if (d === 1) addReason("أول ربيع الأول");
+    else if (d === 17) addReason("المولد النبوي");
+  } else if (m === 7) {
+    if (d === 1) addReason("أول رجب");
+    else if (d === 27) addReason("يوم المبعث");
+    else if (daysInMonth >= 29 && d === daysInMonth) addReason("آخر يوم من رجب");
+  } else if (m === 8) {
+    if (d === 1) addReason("أول شعبان");
+    else if (daysInMonth >= 29 && d >= daysInMonth - 2) addReason("أواخر شعبان");
+  } else if (m === 11 && d === 25) {
+    addReason("دحو الأرض");
+  } else if (m === 12) {
+    if (d === 9) addReason("يوم عرفة");
+    else if (d >= 1 && d <= 8) addReason("العشر من ذي الحجة");
+    else if (d === 18) addReason("عيد الغدير");
+    else if (d === 24) addReason("يوم المباهلة");
+  }
+
+  if (d === 13 || d === 14 || d === 15) addReason("الأيام البيض");
+
+  const isWeekly = dow === 1 || dow === 4;
+  if (!distinctiveReasons.length && !isWeekly) return null;
+
+  return {
+    type: "recommended",
+    occasion: distinctiveReasons[0] || "",
+    reason: distinctiveReasons[0] || "",
+    reasons: distinctiveReasons,
+    isWeekly
+  };
+}
+
 function isObligatoryFastingHijriDate(dateKeyOrObj) {
   if (!dateKeyOrObj) return false;
   if (typeof dateKeyOrObj === "string") {
@@ -1288,7 +1345,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=39";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=40";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -1971,6 +2028,7 @@ export {
   MAFATIH_DETAIL_IDB_WARM_KEY,
   CANONICAL_SHELF_ORDER,
   getFastingDayRuling,
+  getFastingDayInfo,
   isObligatoryFastingHijriDate,
   notifyBackupDataChanged,
   readExcusedPauseActive,

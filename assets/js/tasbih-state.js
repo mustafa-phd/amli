@@ -13,7 +13,6 @@ import {
   buildTasbihLaunchButtonsHtml,
   clearTimer
 } from "./state.js";
-import { lookupDayBucketIds } from "./day-buckets.js";
 
 const TASBIH_PRESETS = {
   custom: {
@@ -516,41 +515,6 @@ function getTasbihPresetGuide(presetId) {
   return typeof presetId === "string" && Object.hasOwn(TASBIH_PRESET_GUIDE, presetId) ? TASBIH_PRESET_GUIDE[presetId] : null;
 }
 
-/**
- * تسبيحات هذا الوقت: المسبحات المرتبطة بأعمال اليوم أو الليلة الحالية (ليلة عرفة، يوم عرفة، أيام رمضان…)
- * ctx = ناتج getIslamicDayContext (hijriDate, shiftedGreg, islamicDow, solarPhase)
- */
-function getContextualTasbihPresetIds(buckets, ctx, monthLength = 30) {
-  if (!buckets || !ctx || !ctx.hijriDate) return [];
-  const h = ctx.hijriDate;
-  const g = ctx.shiftedGreg instanceof Date ? ctx.shiftedGreg : null;
-  const dow = Number.isInteger(ctx.islamicDow) ? ctx.islamicDow : null;
-  const looked = lookupDayBucketIds(
-    buckets,
-    h.month,
-    h.day,
-    monthLength,
-    dow,
-    g ? g.getUTCMonth() + 1 : null,
-    g ? g.getUTCDate() : null,
-    { eveDow: dow }
-  );
-  const ids = ctx.solarPhase === "night" ? looked.eveIds : looked.dayIds;
-  const out = [];
-  const seen = new Set();
-  for (const id of ids || []) {
-    const list = DEED_TASBIH_PRESETS[id];
-    if (!Array.isArray(list)) continue;
-    for (const pid of list) {
-      if (!seen.has(pid) && Object.hasOwn(TASBIH_PRESETS, pid)) {
-        seen.add(pid);
-        out.push(pid);
-      }
-    }
-  }
-  return out;
-}
-
 function getDedicatedTasbihPresetId(item) {
   if (!item || item.id == null) return null;
   const numId = Number(item.id);
@@ -978,7 +942,6 @@ export {
   TASBIH_PRESET_GROUPS,
   TASBIH_PRESET_GUIDE,
   getTasbihPresetGuide,
-  getContextualTasbihPresetIds,
   DEDICATED_TASBIH_DEED_IDS,
   getDedicatedTasbihPresetId,
   sanitizeTasbihCustomLabel,

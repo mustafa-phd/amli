@@ -22,7 +22,7 @@ import {
   runThemeBootSandbox
 } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
-import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import WorshipSchedule from "../../assets/js/worship-engine.js";
 import { normalizeCalcSettings } from "../../assets/js/state.js";
 import {
   state,
@@ -123,7 +123,7 @@ export async function validateUxCore(datasets) {
     timesJs: readText("assets/js/pages/times.js"),
     timesInteractionsJs: readText("assets/js/pages/times-interactions.js"),
     imsakiyahJs: readText("assets/js/imsakiyah-modal.js"),
-    worshipScheduleJs: readText("assets/js/worship-schedule.js"),
+    worshipScheduleJs: readText("assets/js/worship-engine.js"),
     worshipHistoryJs: readText("assets/js/worship-history.js"),
     catalogStoreJs: readText("assets/js/catalog-store.js"),
     calendarJs: readText("assets/js/pages/calendar.js"),
@@ -396,7 +396,7 @@ export async function validateUxCore(datasets) {
 
   const baseStateFilters = normalizeStateTimerFilters(null);
   const baseSchedFilters = WorshipSchedule.normalizeTimerFilters(null);
-  for (const [label, f] of [["state.js", baseStateFilters], ["worship-schedule.js", baseSchedFilters], ["DEFAULT_TIMER_FILTERS", WorshipSchedule.DEFAULT_TIMER_FILTERS]]) {
+  for (const [label, f] of [["state.js", baseStateFilters], ["worship-engine.js", baseSchedFilters], ["DEFAULT_TIMER_FILTERS", WorshipSchedule.DEFAULT_TIMER_FILTERS]]) {
     assert(f.obligatory === true && f.nawafil === false && f.nightPrayer === false && f.taqibat === true && f.adhkar === true && f.nightPrayerBeforeNawafil === false, `${label} base timer filters must have nawafil=false, nightPrayer=false, obligatory=true, taqibat=true, adhkar=true`);
   }
   const toggledLaylOn = WorshipSchedule.toggleTimerFilterState(baseSchedFilters, "nightPrayer");

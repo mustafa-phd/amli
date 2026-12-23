@@ -3,7 +3,7 @@ import { runCli, loadCoreDatasets, readJson, readText, createAssert, stripArabic
 import { createMockDocument, withMockEnv, withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification, createMockStorage } from "./lib/mocks.mjs";
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-timing-catalog.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
-import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import WorshipSchedule from "../../assets/js/worship-engine.js";
 import {
   state,
   coreHooks,

@@ -15,7 +15,7 @@ import {
   titleMatchTierExpanded
 } from "../../assets/js/search-helpers.js";
 import { filterLibraryItems } from "../../assets/js/pages/library.js";
-import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import WorshipSchedule from "../../assets/js/worship-engine.js";
 import {
   DEATH_TAG_SET,
   FEVER_TAG,
@@ -640,10 +640,10 @@ export function validateShelfConsistency(datasets) {
   }
 
   // Verify hardcoded ID sets removed from runtime JS
-  const wsJs = readText("assets/js/worship-schedule.js");
+  const wsJs = readText("assets/js/worship-engine.js");
   const timesJs = readText("assets/js/pages/times.js");
-  assert(!wsJs.includes("BEDTIME_SECTION_IDS"), "worship-schedule.js must not hardcode BEDTIME_SECTION_IDS");
-  assert(!wsJs.includes("PURPOSE_SPECIFIC_SECTION_IDS"), "worship-schedule.js must not hardcode PURPOSE_SPECIFIC_SECTION_IDS");
+  assert(!wsJs.includes("BEDTIME_SECTION_IDS"), "worship-engine.js must not hardcode BEDTIME_SECTION_IDS");
+  assert(!wsJs.includes("PURPOSE_SPECIFIC_SECTION_IDS"), "worship-engine.js must not hardcode PURPOSE_SPECIFIC_SECTION_IDS");
   assert(!timesJs.includes("EDUCATIONAL_PROSTRATION_CARDS"), "times.js must not hardcode EDUCATIONAL_PROSTRATION_CARDS");
 
   // Verify topical & high-intent recall + precision via computeItemSearchFields + matchesItemSearchQuery on mafatih_index.json
