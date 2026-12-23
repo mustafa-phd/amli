@@ -1,6 +1,5 @@
 // Lazy ES module: tasbih-modal
 import { insertBeforeAnchorOrBody, scheduleElementFocus, openNativeDialog, closeNativeDialog } from "./state.js";
-import * as TasbihStateMod from "./tasbih-state.js";
 import {
   $,
   $$,
@@ -14,12 +13,14 @@ import {
   setFieldError,
   clearFieldError,
   isSafeObjectKey,
-  formatArCount
+  formatArCount,
+  clearTimer
 } from "./state.js";
 import {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,
   TASBIH_CUSTOM_PRESETS_MAX,
+  TASBIH_CUSTOM_STAGES_MAX,
   sanitizeTasbihCustomLabel,
   normalizeTasbihPresetEntry,
   normalizeTasbihPresetProgress,
@@ -38,10 +39,6 @@ import {
   getContextualTasbihPresetIds
 } from "./tasbih-state.js";
 import { getIslamicDayContext, monthLen } from "./core-app.js";
-
-const TASBIH_CUSTOM_STAGES_MAX = typeof TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX === "number"
-  ? TasbihStateMod.TASBIH_CUSTOM_STAGES_MAX
-  : 10;
 
 const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasbihModalRoot" aria-labelledby="tasbihDlgTitle" hidden>
   <div class="dialog tasbih-dialog" id="tasbihModalDialog" tabindex="-1">
@@ -781,10 +778,7 @@ const TASBIH_TAP_ANNOUNCE_DEBOUNCE_MS = 150;
 let tasbihTapAnnounceTimer = null;
 
 function cancelPendingTasbihTapAnnouncement() {
-  if (tasbihTapAnnounceTimer) {
-    clearTimeout(tasbihTapAnnounceTimer);
-    tasbihTapAnnounceTimer = null;
-  }
+  tasbihTapAnnounceTimer = clearTimer(tasbihTapAnnounceTimer);
 }
 
 function formatTasbihCountAnnouncement(info = getTasbihStageInfo(state.tasbih)) {
@@ -1248,27 +1242,6 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
         if (itemsHtml) builtInOpts += groupHeadingHtml(groupDef.label) + itemsHtml;
       }
       presetMenu.innerHTML = freeOptHtml + customOpts + builtInOpts;
-      $$(".tasbih-dropdown-item", presetMenu).forEach(optBtn => {
-        optBtn.onclick = () => {
-          const pid = optBtn.dataset.presetId;
-          closeTasbihDropdown(prefix, { restoreFocus: true });
-          selectTasbihPreset(pid, { forceReset: false });
-        };
-      });
-      $$(".tasbih-saved-edit", presetMenu).forEach(btn => {
-        btn.onclick = e => {
-          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
-          closeTasbihDropdown(prefix, { restoreFocus: false });
-          beginEditTasbihCustomPreset(btn.dataset.tasbihCustomEdit, $("#tasbihPresetSelect"));
-        };
-      });
-      $$(".tasbih-saved-del", presetMenu).forEach(btn => {
-        btn.onclick = e => {
-          if (e && typeof e.stopPropagation === "function") e.stopPropagation();
-          closeTasbihDropdown(prefix, { restoreFocus: false });
-          openTasbihDeleteConfirm(btn.dataset.tasbihCustomDel, $("#tasbihPresetSelect"));
-        };
-      });
       if (presetMenu.dataset) {
         presetMenu.dataset.tasbihPresetsReady = "1";
         presetMenu.dataset.optionsSig = optionsSig;
@@ -1506,6 +1479,30 @@ function bindTasbihSurfaceControls(prefix) {
     };
   }
   if (presetMenu) {
+    presetMenu.onclick = e => {
+      const target = e?.target;
+      if (!target || typeof target.closest !== "function") return;
+      const editBtn = target.closest(".tasbih-saved-edit");
+      if (editBtn && presetMenu.contains(editBtn)) {
+        if (typeof e.stopPropagation === "function") e.stopPropagation();
+        closeTasbihDropdown(prefix, { restoreFocus: false });
+        beginEditTasbihCustomPreset(editBtn.dataset.tasbihCustomEdit, $("#tasbihPresetSelect"));
+        return;
+      }
+      const delBtn = target.closest(".tasbih-saved-del");
+      if (delBtn && presetMenu.contains(delBtn)) {
+        if (typeof e.stopPropagation === "function") e.stopPropagation();
+        closeTasbihDropdown(prefix, { restoreFocus: false });
+        openTasbihDeleteConfirm(delBtn.dataset.tasbihCustomDel, $("#tasbihPresetSelect"));
+        return;
+      }
+      const optBtn = target.closest(".tasbih-dropdown-item");
+      if (optBtn && presetMenu.contains(optBtn)) {
+        const pid = optBtn.dataset.presetId;
+        closeTasbihDropdown(prefix, { restoreFocus: true });
+        selectTasbihPreset(pid, { forceReset: false });
+      }
+    };
     presetMenu.onkeydown = e => {
       const items = $$(".tasbih-dropdown-item", presetMenu);
       if (!items.length) return;

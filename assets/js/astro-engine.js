@@ -6,7 +6,8 @@ import TzDate, {
   DEFAULT_CALC_SETTINGS,
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
-  pickValidSunset
+  pickValidSunset,
+  DAY_MS
 } from "./state.js";
 import { coreHooks } from "./state.js";
 
@@ -187,7 +188,7 @@ function solveAsrUtcHours(year, month, day, lat, lng, shadowFactor, transitHours
 }
 
 function moonsightingSeasonalMins(lat, year, month, day, isFajr) {
-  const doy = Math.floor((Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / 86400000) + 1;
+  const doy = Math.floor((Date.UTC(year, month - 1, day) - Date.UTC(year, 0, 1)) / DAY_MS) + 1;
   const dyy = lat >= 0 ? (doy >= 355 ? doy - 355 : doy + 10) : (doy >= 172 ? doy - 172 : doy + 193);
   const absLat = Math.min(55, Math.abs(lat));
   const a = isFajr ? 75 + (28.65 / 55) * absLat : 75 + (25.6 / 55) * absLat;

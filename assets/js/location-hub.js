@@ -8,7 +8,8 @@ import {
   DEFAULT_CALC_SETTINGS,
   serializeCalcSettingsKey,
   HIGH_LATITUDE_RULE_IDS,
-  ASR_MADHAB_IDS
+  ASR_MADHAB_IDS,
+  clearTimer
 } from "./state.js";
 import { CALC_METHODS } from "./core-app.js";
 import {
@@ -371,7 +372,7 @@ function waitWithSignal(ms, signal) {
       return;
     }
     const onAbort = () => {
-      clearTimeout(timer);
+      clearTimer(timer);
       reject(createAbortError());
     };
     const timer = setTimeout(() => {
@@ -407,7 +408,7 @@ async function scheduleNominatimFetch(url, signal) {
     }
     return await res.json();
   } finally {
-    clearTimeout(timeoutId);
+    clearTimer(timeoutId);
     if (signal) signal.removeEventListener("abort", onCallerAbort);
   }
 }
@@ -932,19 +933,13 @@ const locationSearchController = (() => {
   const renderedLocalCitiesById = new Map();
 
   function cancelLocal() {
-    if (localDebounceTimer !== null) {
-      clearTimeout(localDebounceTimer);
-      localDebounceTimer = null;
-    }
+    localDebounceTimer = clearTimer(localDebounceTimer);
     cancelRaf(localRenderRafId);
     localRenderRafId = null;
   }
 
   function cancelRemote() {
-    if (remoteDebounceTimer !== null) {
-      clearTimeout(remoteDebounceTimer);
-      remoteDebounceTimer = null;
-    }
+    remoteDebounceTimer = clearTimer(remoteDebounceTimer);
     if (remoteAbortController) {
       remoteAbortController.abort();
       remoteAbortController = null;

@@ -3,7 +3,10 @@
 import TzDate, {
   DEFAULT_CALC_SETTINGS,
   normalizeCalcSettings,
-  serializeCalcSettingsKey
+  serializeCalcSettingsKey,
+  AR_DAY_FORMS,
+  MAX_TIMEOUT_MS,
+  clearTimer
 } from "../state.js";
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
@@ -52,7 +55,7 @@ import {
   getQadaTotalCount,
   cancelRaf
 } from "../state.js";
-import { bootPage, MAX_TIMEOUT_MS } from "../core-app.js";
+import { bootPage } from "../core-app.js";
 
 const {
   dismissToast,
@@ -200,7 +203,7 @@ const QADA_ALLOWED_BACKUP_KEYS = new Set([
   "reconciledDates"
 ]);
 
-const QADA_DAY_FORMS = Object.freeze({ one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" });
+const QADA_DAY_FORMS = AR_DAY_FORMS.oblique;
 const QADA_REMAINING_FORMS = Object.freeze({ one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" });
 const QADA_PACE_DAY_FORMS = Object.freeze({ one: "يوم قضاء واحد", two: "يومي قضاء", few: "أيام قضاء", many: "يوم قضاء", other: "يوم قضاء" });
 const QADA_PRAYER_FORMS = Object.freeze({ one: "صلاة واحدة", two: "صلاتان", few: "صلوات", many: "صلاة", other: "صلاة" });
@@ -1475,8 +1478,8 @@ function cancelScheduledExcusedAlertSync() {
   if (pendingExcusedAlertSyncTaskId !== null) {
     if (pendingExcusedAlertSyncTaskIsIdle && typeof cancelIdleCallback === "function") {
       cancelIdleCallback(pendingExcusedAlertSyncTaskId);
-    } else if (typeof clearTimeout === "function") {
-      clearTimeout(pendingExcusedAlertSyncTaskId);
+    } else {
+      clearTimer(pendingExcusedAlertSyncTaskId);
     }
   }
   pendingExcusedAlertSyncTaskId = null;
@@ -2364,10 +2367,7 @@ Object.assign(lazyHooks, {
 let fajrRefreshTimerId = null;
 
 function clearFajrRefreshTimer() {
-  if (fajrRefreshTimerId !== null) {
-    clearTimeout(fajrRefreshTimerId);
-    fajrRefreshTimerId = null;
-  }
+  fajrRefreshTimerId = clearTimer(fajrRefreshTimerId);
 }
 
 function getNextFajrBoundary(now = new Date()) {

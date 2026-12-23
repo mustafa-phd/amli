@@ -14,7 +14,10 @@ import {
   hasResolvedLocation,
   ic,
   normalizeUiDigits,
-  cancelRaf
+  cancelRaf,
+  clearTimer,
+  SHELF_FILTER_KEY,
+  buildEmptyStateNode
 } from "../state.js";
 import {
   toast,
@@ -41,21 +44,16 @@ import {
 import { worshipCache, getStationTotalSteps } from "../worship-engine.js";
 
 const DEED_SEARCH_DEBOUNCE_MS = 80;
-const SHELF_FILTER_KEY = "__anytime_shelf__";
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
 
-export function buildEmptyStateNode(options = {}) {
-  return StateMod.buildEmptyStateNode(options);
-}
+export { buildEmptyStateNode };
 
 let pendingAlertReschedule = null;
 
 function cancelPendingAlertReschedule() {
   if (!pendingAlertReschedule) return;
   cancelRaf(pendingAlertReschedule.rafId);
-  if (pendingAlertReschedule.timerId !== null) {
-    clearTimeout(pendingAlertReschedule.timerId);
-  }
+  pendingAlertReschedule.timerId = clearTimer(pendingAlertReschedule.timerId);
   pendingAlertReschedule = null;
 }
 

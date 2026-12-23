@@ -1,5 +1,4 @@
 // Page entry module: My Library & Custom Collections (library.html).
-import * as StateMod from "../state.js";
 import {
   $,
   $$,
@@ -13,7 +12,8 @@ import {
   clearFieldError,
   formatArCount,
   normalizeUiDigits,
-  cancelRaf
+  cancelRaf,
+  readSavedDeedMetaCache
 } from "../state.js";
 import "../astro-engine.js";
 import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal } from "../state.js";
@@ -32,11 +32,13 @@ import {
   scheduleIdleWork,
   bindModalWarmup
 } from "../core-app.js";
-import * as SearchHelpers from "../search-helpers.js";
 import {
   normArSearch,
-  getItemSearchFields,
+  computeItemSearchFields,
+  matchesItemSearchQuery,
+  matchesExpandedQuery,
   matchesAllTokens,
+  createChunkedIdlePrecomputer,
   sortSearchMatches,
   getCanonicalShelf,
   formatDeedMetaSubtitle,
@@ -101,9 +103,7 @@ function getLibrarySearchFields(it) {
   if (!it || typeof it !== "object") return { hay: "", coreHay: "", titleNorm: "" };
   const cached = librarySearchFieldCache.get(it);
   if (cached) return cached;
-  const sf = typeof SearchHelpers.computeItemSearchFields === "function"
-    ? SearchHelpers.computeItemSearchFields(it)
-    : getItemSearchFields(it);
+  const sf = computeItemSearchFields(it);
   const precomputed = typeof sf?._sGlobal === "string"
     ? sf._sGlobal
     : (typeof sf?._sOther === "string" ? sf._sOther : "");
@@ -128,13 +128,12 @@ function getLibrarySearchFields(it) {
 
 function matchesLibraryQuery(fieldsOrText, querySpec) {
   if (!querySpec) return true;
-  if (fieldsOrText && typeof fieldsOrText === "object" && typeof SearchHelpers.matchesItemSearchQuery === "function") {
-    return SearchHelpers.matchesItemSearchQuery({ _sCore: fieldsOrText.coreHay, _sGlobal: fieldsOrText.hay }, querySpec);
+  if (fieldsOrText && typeof fieldsOrText === "object") {
+    return matchesItemSearchQuery({ _sCore: fieldsOrText.coreHay, _sGlobal: fieldsOrText.hay }, querySpec);
   }
-  const text = (fieldsOrText && typeof fieldsOrText === "object") ? (fieldsOrText.hay || "") : fieldsOrText;
-  return typeof SearchHelpers.matchesExpandedQuery === "function"
-    ? SearchHelpers.matchesExpandedQuery(text, querySpec)
-    : matchesAllTokens(text, querySpec.tokens);
+  return Array.isArray(querySpec.groups)
+    ? matchesExpandedQuery(fieldsOrText, querySpec)
+    : matchesAllTokens(fieldsOrText, querySpec.tokens);
 }
 
 function filterLibraryItems(items, rawQuery) {
@@ -148,16 +147,12 @@ let pickerCatalogCacheSource = null;
 let pickerCatalogCacheItems = [];
 let lastIdleLibrarySearchData = null;
 
-const runIdleLibrarySearchPrecomputation = typeof SearchHelpers.createChunkedIdlePrecomputer === "function"
-  ? SearchHelpers.createChunkedIdlePrecomputer(
-      (items, start, end) => {
-        for (let i = start; i < end; i++) getLibrarySearchFields(items[i]);
-      },
-      { scheduleFn: scheduleIdleWork }
-    )
-  : items => {
-      for (let i = 0; i < items.length; i++) getLibrarySearchFields(items[i]);
-    };
+const runIdleLibrarySearchPrecomputation = createChunkedIdlePrecomputer(
+  (items, start, end) => {
+    for (let i = start; i < end; i++) getLibrarySearchFields(items[i]);
+  },
+  { scheduleFn: scheduleIdleWork }
+);
 
 function scheduleIdleLibrarySearchPrecomputation(items = state.data) {
   if (!Array.isArray(items) || !items.length) return;
@@ -613,7 +608,7 @@ function getCatalogItemById(id) {
     || (Array.isArray(state.data) && state.data.find(it => it && Number(it.id) === num))
     || null;
   if (raw) return resolveCanonicalItem(raw);
-  const metaCache = typeof StateMod.readSavedDeedMetaCache === "function" ? StateMod.readSavedDeedMetaCache() : null;
+  const metaCache = readSavedDeedMetaCache();
   const cached = (metaCache && metaCache[String(num)]) || null;
   if (!cached) return null;
   if (Number.isInteger(cached.canonical_id) && cached.canonical_id > 0 && cached.canonical_id !== num) {
@@ -1330,7 +1325,7 @@ function hasSavedItemSearchMeta(entry) {
 function hasUncachedSavedLibraryItems() {
   const ids = getSavedLibraryItemIds();
   if (!ids.length) return false;
-  const metaCache = typeof StateMod.readSavedDeedMetaCache === "function" ? StateMod.readSavedDeedMetaCache() : null;
+  const metaCache = readSavedDeedMetaCache();
   if (!metaCache) return true;
   return ids.some(id => !hasSavedItemSearchMeta(metaCache[String(id)]));
 }

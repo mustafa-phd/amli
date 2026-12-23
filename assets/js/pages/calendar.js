@@ -1,7 +1,6 @@
 // Page entry module: Global Search (calendar.html).
-import * as SharedShell from "../state.js";
 import "../astro-engine.js";
-import { appendNodesInFrames, focusElementSafely, preserveFocusAcrossRender, renderDataPending } from "../state.js";
+import { appendNodesInFrames, focusElementSafely, preserveFocusAcrossRender, renderDataPending, isDesktopViewport, subscribeDesktopViewport } from "../state.js";
 import {
   $,
   el,
@@ -18,8 +17,7 @@ import {
   hideAndMoveFocus,
   formatArCount,
   normalizeUiDigits,
-  notifyBackupDataChanged,
-  isViewportMinWidth
+  notifyBackupDataChanged
 } from "../state.js";
 import {
   bootPage,
@@ -30,7 +28,6 @@ import {
   escapeHtml,
   openItemReader
 } from "../core-app.js";
-import * as SearchHelpers from "../search-helpers.js";
 import {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
@@ -40,7 +37,9 @@ import {
   getItemTemporalLabel,
   computeItemSearchFields,
   precomputeSearchFields,
-  matchesAllTokens,
+  matchesItemSearchQuery,
+  matchesExpandedQuery,
+  createChunkedIdlePrecomputer,
   sortSearchMatches,
   isDiscoverableEntry,
   getSearchQuerySpec
@@ -76,14 +75,8 @@ function getItemGlobalHaystack(it) {
 function matchesSearchQuerySpec(it, querySpec) {
   if (!querySpec) return true;
   const sf = computeItemSearchFields(it);
-  if (sf && typeof SearchHelpers.matchesItemSearchQuery === "function") {
-    return SearchHelpers.matchesItemSearchQuery(sf, querySpec);
-  }
-  const hay = sf ? sf._sGlobal : getItemGlobalHaystack(it);
-  if (typeof SearchHelpers.matchesExpandedQuery === "function") {
-    return SearchHelpers.matchesExpandedQuery(hay, querySpec);
-  }
-  return matchesAllTokens(hay, querySpec.tokens);
+  if (sf) return matchesItemSearchQuery(sf, querySpec);
+  return matchesExpandedQuery(getItemGlobalHaystack(it), querySpec);
 }
 
 /* Search Accordions ("الأعمال") & Categories Dropdown ("تصنيفات") */
@@ -94,8 +87,7 @@ let searchAccordionLayoutSyncBound = false;
 let searchCatsDropdownGlobalBound = false;
 
 function isSearchDesktopViewport() {
-  if (typeof SharedShell !== "undefined" && typeof SharedShell.isDesktopViewport === "function") return SharedShell.isDesktopViewport();
-  if (typeof isViewportMinWidth === "function") return isViewportMinWidth(1024);
+  if (typeof isDesktopViewport === "function") return isDesktopViewport();
   return typeof window !== "undefined" && (typeof window.matchMedia === "function" ? window.matchMedia("(min-width: 1024px)").matches : window.innerWidth >= 1024);
 }
 
@@ -225,8 +217,8 @@ function initSearchAccordions() {
   setSearchCatsDropdownOpen(false);
   syncSearchAccordionsToViewport();
   if (!searchAccordionLayoutSyncBound) {
-    if (typeof SharedShell !== "undefined" && typeof SharedShell.subscribeDesktopViewport === "function") {
-      if (SharedShell.subscribeDesktopViewport(matches => syncSearchAccordionsToViewport(matches))) {
+    if (typeof subscribeDesktopViewport === "function") {
+      if (subscribeDesktopViewport(matches => syncSearchAccordionsToViewport(matches))) {
         searchAccordionLayoutSyncBound = true;
       }
     } else if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
@@ -1275,14 +1267,10 @@ Object.assign(coreHooks, {
   renderGlobalSearchResults
 });
 
-const scheduleIdleSearchPrecomputation = typeof SearchHelpers.createChunkedIdlePrecomputer === "function"
-  ? SearchHelpers.createChunkedIdlePrecomputer(
-      (items, start, end) => precomputeSearchFields(items, start, end),
-      { scheduleFn: scheduleIdleWork }
-    )
-  : items => {
-      if (Array.isArray(items) && items.length) precomputeSearchFields(items, 0, items.length);
-    };
+const scheduleIdleSearchPrecomputation = createChunkedIdlePrecomputer(
+  (items, start, end) => precomputeSearchFields(items, start, end),
+  { scheduleFn: scheduleIdleWork }
+);
 
 bootPage({
   pageId: "calendar",

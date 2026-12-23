@@ -13,7 +13,8 @@ import {
   safeRemoveStorageItem,
   indexSourcesCatalog,
   syncSavedDeedMetaCache,
-  onFirstUserInteraction
+  onFirstUserInteraction,
+  clearTimer
 } from "./state.js";
 
 const MAFATIH_IDB_CATALOG_KEY = "bundle_v1";
@@ -105,25 +106,12 @@ async function writeCatalogToIdb(bundle) {
   return mod.writeCatalogToIdb(bundle);
 }
 
-async function readDetailFromIdb(itemId) {
-  const mod = await loadCatalogSyncModule();
-  return mod.readDetailFromIdb(itemId);
-}
+const forwardCatalogSync = method => async (...args) => (await loadCatalogSyncModule())[method](...args);
 
-async function writeChunkToIdb(chunkObj) {
-  const mod = await loadCatalogSyncModule();
-  return mod.writeChunkToIdb(chunkObj);
-}
-
-async function deleteDetailKeysFromIdb(itemIds) {
-  const mod = await loadCatalogSyncModule();
-  return mod.deleteDetailKeysFromIdb(itemIds);
-}
-
-async function readCachedDetailKeysFromIdb() {
-  const mod = await loadCatalogSyncModule();
-  return mod.readCachedDetailKeysFromIdb();
-}
+const readDetailFromIdb = forwardCatalogSync("readDetailFromIdb");
+const writeChunkToIdb = forwardCatalogSync("writeChunkToIdb");
+const deleteDetailKeysFromIdb = forwardCatalogSync("deleteDetailKeysFromIdb");
+const readCachedDetailKeysFromIdb = forwardCatalogSync("readCachedDetailKeysFromIdb");
 
 async function resolveDeedByIdForUrl(deedId) {
   if (state.dataById instanceof Map && state.dataById.has(deedId)) {
@@ -246,10 +234,7 @@ let manifestHashesDirty = false;
 let manifestHashesFlushTimer = null;
 
 function flushManifestHashes() {
-  if (manifestHashesFlushTimer !== null) {
-    clearTimeout(manifestHashesFlushTimer);
-    manifestHashesFlushTimer = null;
-  }
+  manifestHashesFlushTimer = clearTimer(manifestHashesFlushTimer);
   if (!manifestHashesDirty) return;
   manifestHashesDirty = false;
   if (state.manifestHashes && typeof state.manifestHashes === "object") {

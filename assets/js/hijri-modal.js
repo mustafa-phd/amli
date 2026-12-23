@@ -10,7 +10,8 @@ import {
   HIJRI_OFFSET_MIN,
   HIJRI_OFFSET_MAX,
   formatGregorianDateAr,
-  formatArCount
+  formatArCount,
+  AR_DAY_FORMS
 } from "./state.js";
 
 function openHijriAdjustModal(triggerEl = null) {
@@ -82,13 +83,7 @@ function openHijriAdjustModal(triggerEl = null) {
         prevBadgeEl.textContent = "افتراضي";
       } else {
         const sign = draftOffset > 0 ? "+" : "−";
-        const daysLabel = formatArCount(Math.abs(draftOffset), {
-          one: "يوم واحد",
-          two: "يومين",
-          few: "أيام",
-          many: "يوماً",
-          other: "يوم"
-        });
+        const daysLabel = formatArCount(Math.abs(draftOffset), AR_DAY_FORMS.oblique);
         prevBadgeEl.textContent = `${sign}${daysLabel}`;
       }
     }

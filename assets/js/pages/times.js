@@ -22,7 +22,12 @@ import {
   isViewportMinWidth,
   hasUserActivated,
   onFirstUserInteraction,
-  cancelRaf
+  cancelRaf,
+  clearTimer,
+  onChromeHeightChange,
+  DAY_MS,
+  MAX_TIMEOUT_MS,
+  SHELF_FILTER_KEY
 } from "../state.js";
 import * as CoreAppMod from "../core-app.js";
 import {
@@ -37,6 +42,9 @@ import {
   buildAccessibleButtonLabel,
   getAccordionItems,
   openItemModal,
+  openTasbihModal,
+  toggleItemCompleteAll,
+  syncProgressViews,
   openLocationModal,
   openQiblaDialog,
   openMonthlyTimetableModal,
@@ -80,33 +88,20 @@ function getDedicatedTasbihPresetId(item) {
 function openTimesDeed(rawItem, { triggerEl = null } = {}) {
   if (!rawItem) return;
   const tasbihPresetId = getDedicatedTasbihPresetId(rawItem);
-  const openTasbih = typeof CoreAppMod.openTasbihModal === "function"
-    ? CoreAppMod.openTasbihModal
-    : coreHooks.openTasbihModal;
-  if (tasbihPresetId && typeof openTasbih === "function") {
+  if (tasbihPresetId) {
     const dateKey = getHijriDateKey(state.hijri);
     const itemId = "m-" + rawItem.id;
     const rawSteps = Array.isArray(rawItem.steps) ? rawItem.steps : [];
     const totalSteps = getAccordionItems(rawSteps, { includeWudu: true, wuduFirst: true }).length;
-    openTasbih({
+    openTasbihModal({
       presetId: tasbihPresetId,
       triggerEl,
       autoCloseOnComplete: true,
       onComplete: () => {
         if (!getItemProgress(dateKey, itemId).done) {
-          const toggleComplete = typeof CoreAppMod.toggleItemCompleteAll === "function"
-            ? CoreAppMod.toggleItemCompleteAll
-            : coreHooks.toggleItemCompleteAll;
-          if (typeof toggleComplete === "function") {
-            toggleComplete(dateKey, itemId, totalSteps);
-          }
+          toggleItemCompleteAll(dateKey, itemId, totalSteps);
         }
-        const syncViews = typeof CoreAppMod.syncProgressViews === "function"
-          ? CoreAppMod.syncProgressViews
-          : coreHooks.syncProgressViews;
-        if (typeof syncViews === "function") {
-          syncViews(dateKey);
-        }
+        syncProgressViews(dateKey);
       }
     });
     return;
@@ -491,13 +486,11 @@ function initStickyClockObserver() {
       syncStickyClockVisibility();
     };
     window.addEventListener("resize", onResize, { passive: true });
-    if (typeof StateMod.onChromeHeightChange === "function") {
-      StateMod.onChromeHeightChange(({ appBarH: nextAppBarH } = {}) => {
-        if (nextAppBarH && nextAppBarH !== stickyClockState.appBarH) {
-          initStickyClockObserver();
-        }
-      });
-    }
+    onChromeHeightChange(({ appBarH: nextAppBarH } = {}) => {
+      if (nextAppBarH && nextAppBarH !== stickyClockState.appBarH) {
+        initStickyClockObserver();
+      }
+    });
   }
 
   if (typeof IntersectionObserver === "function") {
@@ -588,8 +581,8 @@ function updateHeroClock(now, stations) {
     heroGuard.lastNowMs = nowMs;
     const bigTimeMs = heroGuard.bigItem.time.getTime();
     const smallTimeMs = heroGuard.smallItem.time.getTime();
-    const bigDiff = bigTimeMs > nowMs ? bigTimeMs - nowMs : bigTimeMs - nowMs + 86400000;
-    const smallDiff = smallTimeMs > nowMs ? smallTimeMs - nowMs : smallTimeMs - nowMs + 86400000;
+    const bigDiff = bigTimeMs > nowMs ? bigTimeMs - nowMs : bigTimeMs - nowMs + DAY_MS;
+    const smallDiff = smallTimeMs > nowMs ? smallTimeMs - nowMs : smallTimeMs - nowMs + DAY_MS;
     const bigCdText = fmtCountdown(bigDiff);
     setTextIfChanged(cachedRefs.bigCd, bigCdText);
     setTextIfChanged(cachedRefs.stickyCd, bigCdText);
@@ -635,7 +628,7 @@ function updateHeroClock(now, stations) {
   nextPrayer = nextPrayer || firstPrayer;
   if (!nextDeed || !nextPrayer) return;
 
-  const diffFromNow = time => (time > now ? time - now : time - now + 86400000);
+  const diffFromNow = time => (time > now ? time - now : time - now + DAY_MS);
   const pair = [
     { item: nextDeed, diff: diffFromNow(nextDeed.time), icon: "auto_awesome" },
     { item: nextPrayer, diff: diffFromNow(nextPrayer.time), icon: "mosque" }
@@ -1202,7 +1195,6 @@ function bindAnytimeShelfLayoutSync() {
   mq.addEventListener("change", e => onChange(Boolean(e.matches)));
 }
 
-const SHELF_FILTER_KEY = "__anytime_shelf__";
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
 const SHELF_MOBILE_INITIAL_BATCH_SIZE = 48;
 const SHELF_DESKTOP_INITIAL_BATCH_SIZE = 60;
@@ -1403,9 +1395,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       }
       for (let i = 0; i < visibleDeeds.length; i++) {
         const deed = visibleDeeds[i];
-        const secKey = typeof WorshipSchedule.getDailyUntimedSection === "function"
-          ? WorshipSchedule.getDailyUntimedSection(deed)
-          : "today";
+        const secKey = WorshipSchedule.getDailyUntimedSection(deed);
         if (!bucketed.has(secKey)) bucketed.set(secKey, []);
         bucketed.get(secKey).push(deed);
       }
@@ -1822,9 +1812,7 @@ function renderWorshipSections(now, stations) {
     }
   }
 
-  const mergedSections = typeof WorshipSchedule.mergeNawafilIntoPrayerSections === "function"
-    ? WorshipSchedule.mergeNawafilIntoPrayerSections({ activeNow, upcoming, endedFixed })
-    : { activeNow, upcoming, endedFixed, stationModeById: new Map() };
+  const mergedSections = WorshipSchedule.mergeNawafilIntoPrayerSections({ activeNow, upcoming, endedFixed });
   const stationModeById = mergedSections.stationModeById || new Map();
   const ensureSectionHead = (mode, icon, title) => {
     const headRow = existingHeads.get(mode) || el("div", { className: "sec-title-row", dataset: { sectionHead: mode } });
@@ -1980,12 +1968,15 @@ function refreshWorshipProgressUI() {
   runWithTimesInteractions((mod, ctx) => mod.refreshWorshipProgressUI(ctx));
 }
 
-const MAX_DEFERRED_ALERT_TIMEOUT_MS = 2147483647;
 let deferredAlertSyncScheduled = false;
 let cancelDeferredAlertInteraction = null;
 let deferredAlertInteractionDoc = null;
 let deferredAlertBoundaryTimer = null;
 let deferredAlertBoundaryMs = Infinity;
+
+function clearDeferredAlertBoundaryTimer() {
+  deferredAlertBoundaryTimer = clearTimer(deferredAlertBoundaryTimer);
+}
 
 function hasActiveAlertAudio(prefs) {
   if (prefs.soundMode !== "off") return true;
@@ -2013,10 +2004,7 @@ function clearDeferredAlertTriggers() {
     deferredAlertInteractionDoc = null;
     cancel();
   }
-  if (deferredAlertBoundaryTimer !== null) {
-    clearTimeout(deferredAlertBoundaryTimer);
-    deferredAlertBoundaryTimer = null;
-  }
+  clearDeferredAlertBoundaryTimer();
   deferredAlertBoundaryMs = Infinity;
 }
 
@@ -2094,25 +2082,7 @@ function computeNextPassiveAlertBoundary(now, prefs) {
   return { catchupDue, boundaryMs: nextBoundaryMs };
 }
 
-function triggerPassiveAlertBoundaryLoad() {
-  clearDeferredAlertTriggers();
-  if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
-  deferredAlertSyncScheduled = true;
-  loadAlertSyncModule()
-    .then(mod => {
-      if (!mod || typeof mod.runForegroundAlertCycle !== "function") return;
-      const coreStations = getCoreStations();
-      if (coreStations.length) {
-        mod.runForegroundAlertCycle(new Date(), coreStations, { syncSw: false });
-      }
-    })
-    .catch(() => {})
-    .finally(() => {
-      deferredAlertSyncScheduled = false;
-    });
-}
-
-function scheduleAlertSyncIdleRun() {
+function runDeferredAlertSyncLoad({ syncSw, idle = false }) {
   clearDeferredAlertTriggers();
   if (deferredAlertSyncScheduled || typeof lazyHooks.runForegroundAlertCycle === "function") return;
   deferredAlertSyncScheduled = true;
@@ -2120,10 +2090,9 @@ function scheduleAlertSyncIdleRun() {
     loadAlertSyncModule()
       .then(mod => {
         if (!mod || typeof mod.runForegroundAlertCycle !== "function") return;
-        const now = new Date();
         const coreStations = getCoreStations();
         if (coreStations.length) {
-          mod.runForegroundAlertCycle(now, coreStations, { syncSw: true });
+          mod.runForegroundAlertCycle(new Date(), coreStations, { syncSw });
         }
       })
       .catch(() => {})
@@ -2131,7 +2100,16 @@ function scheduleAlertSyncIdleRun() {
         deferredAlertSyncScheduled = false;
       });
   };
-  scheduleAfterFrameIdleWork(run, 2000, 800);
+  if (idle) scheduleAfterFrameIdleWork(run, 2000, 800);
+  else run();
+}
+
+function triggerPassiveAlertBoundaryLoad() {
+  runDeferredAlertSyncLoad({ syncSw: false });
+}
+
+function scheduleAlertSyncIdleRun() {
+  runDeferredAlertSyncLoad({ syncSw: true, idle: true });
 }
 
 function scheduleDeferredAlertSync() {
@@ -2173,12 +2151,9 @@ function scheduleDeferredAlertSync() {
   }
   if (Number.isFinite(boundaryMs)) {
     if (deferredAlertBoundaryTimer !== null && deferredAlertBoundaryMs === boundaryMs) return;
-    if (deferredAlertBoundaryTimer !== null) {
-      clearTimeout(deferredAlertBoundaryTimer);
-      deferredAlertBoundaryTimer = null;
-    }
+    clearDeferredAlertBoundaryTimer();
     deferredAlertBoundaryMs = boundaryMs;
-    const delay = Math.min(Math.max(0, boundaryMs - now.getTime()), MAX_DEFERRED_ALERT_TIMEOUT_MS);
+    const delay = Math.min(Math.max(0, boundaryMs - now.getTime()), MAX_TIMEOUT_MS);
     deferredAlertBoundaryTimer = setTimeout(() => {
       deferredAlertBoundaryTimer = null;
       if (typeof lazyHooks.runForegroundAlertCycle === "function") {
@@ -2192,10 +2167,7 @@ function scheduleDeferredAlertSync() {
       triggerPassiveAlertBoundaryLoad();
     }, delay);
   } else {
-    if (deferredAlertBoundaryTimer !== null) {
-      clearTimeout(deferredAlertBoundaryTimer);
-      deferredAlertBoundaryTimer = null;
-    }
+    clearDeferredAlertBoundaryTimer();
     deferredAlertBoundaryMs = Infinity;
   }
 }
@@ -2452,9 +2424,7 @@ const pendingToggleAlertKeys = new Map();
 function cancelPendingToggleRender() {
   if (!pendingToggleRender) return;
   cancelRaf(pendingToggleRender.rafId);
-  if (pendingToggleRender.timerId !== null) {
-    clearTimeout(pendingToggleRender.timerId);
-  }
+  pendingToggleRender.timerId = clearTimer(pendingToggleRender.timerId);
   pendingToggleRender = null;
 }
 
@@ -2663,7 +2633,7 @@ function armWorshipBootBarrier(bootCtx) {
       const done = () => {
         if (settled) return;
         settled = true;
-        clearTimeout(timerId);
+        clearTimer(timerId);
         resolve();
       };
       const timerId = setTimeout(done, ms);

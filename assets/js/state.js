@@ -680,6 +680,14 @@ const STATION_TASBIH_PRESETS = Object.freeze({
   layl: Object.freeze(["istighfar70", "afw300", "zahra"])
 });
 
+const DAY_MS = 86400000;
+const MAX_TIMEOUT_MS = 2147483647;
+const SHELF_FILTER_KEY = "__anytime_shelf__";
+const AR_DAY_FORMS = Object.freeze({
+  oblique: Object.freeze({ one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" }),
+  nominative: Object.freeze({ one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })
+});
+
 function isViewportMinWidth(minPx = 1024) {
   if (typeof window === "undefined") return false;
   if (typeof window.matchMedia === "function") {
@@ -687,6 +695,8 @@ function isViewportMinWidth(minPx = 1024) {
   }
   return typeof window.innerWidth === "number" && window.innerWidth >= minPx;
 }
+
+const isDesktopViewport = () => isViewportMinWidth(1024);
 
 const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
   zahra: "بدء تسبيح الزهراء",
@@ -721,6 +731,13 @@ function buildTasbihLaunchButtonsHtml(stationId, presetsMapOrResolver, resolveIt
 function cancelRaf(id) {
   if (id != null && typeof cancelAnimationFrame === "function") {
     try { cancelAnimationFrame(id); } catch {}
+  }
+  return null;
+}
+
+function clearTimer(id) {
+  if (id != null && typeof clearTimeout === "function") {
+    try { clearTimeout(id); } catch {}
   }
   return null;
 }
@@ -1271,7 +1288,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=38";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=39";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -1380,37 +1397,22 @@ function announceStatus(text, options = {}) {
   const assertive = Boolean(options && options.politeness === "assertive");
   const el = assertive ? ($("#a11yAlert") || $("#a11yStatus")) : $("#a11yStatus");
   if (!el) return;
-  clearTimeout(announceStatus._t);
+  announceStatus._t = clearTimer(announceStatus._t);
   el.textContent = "";
   announceStatus._t = setTimeout(() => { el.textContent = msg; }, 20);
 }
 
-function isElementFocusableForRelocation(el) {
-  if (!el || typeof el.focus !== "function") return false;
-  if (el.isConnected === false) return false;
-  if (el.disabled === true || el.hidden === true) return false;
-  if (typeof el.closest === "function" && el.closest("[hidden]")) return false;
-  return true;
-}
-
 function resolveRelocationFocusTarget(target) {
+  const isFocusable = node => Boolean(node && typeof node.focus === "function" && !isElementHiddenOrDisabled(node));
   const raw = typeof target === "function" ? target() : target;
   if (Array.isArray(raw)) {
     for (const item of raw) {
       const candidate = typeof item === "function" ? item() : item;
-      if (isElementFocusableForRelocation(candidate)) return candidate;
+      if (isFocusable(candidate)) return candidate;
     }
     return null;
   }
-  return isElementFocusableForRelocation(raw) ? raw : null;
-}
-
-function focusWithPreventScroll(el, preventScroll = true) {
-  try {
-    el.focus({ preventScroll });
-  } catch {
-    el.focus();
-  }
+  return isFocusable(raw) ? raw : null;
 }
 
 function relocateFocusBeforeStateChange(control, target, options = {}) {
@@ -1424,8 +1426,7 @@ function relocateFocusBeforeStateChange(control, target, options = {}) {
   if (!hasFocus && !force) return false;
   const next = resolveRelocationFocusTarget(target);
   if (!next) return false;
-  focusWithPreventScroll(next, preventScroll);
-  return true;
+  return focusElementSafely(next, { preventScroll });
 }
 
 function normalizeFieldInputs(inputs) {
@@ -1932,10 +1933,16 @@ export {
   resetDetailCacheHandle,
   putInDetailCache,
   fetchCachedDetailChunk,
+  DAY_MS,
+  MAX_TIMEOUT_MS,
+  SHELF_FILTER_KEY,
+  AR_DAY_FORMS,
   STATION_TASBIH_PRESETS,
   isViewportMinWidth,
+  isDesktopViewport,
   buildTasbihLaunchButtonsHtml,
   cancelRaf,
+  clearTimer,
   runSafe,
   createCachedIdbOpener,
   ALERT_CATCHUP_MS,
@@ -2554,7 +2561,7 @@ export function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt =
   let nightStart = null;
   let nightEnd = null;
   if (isPreFajr) {
-    nightStart = prevBoundary || (boundary ? new Date(boundary.getTime() - 86400000) : null);
+    nightStart = prevBoundary || (boundary ? new Date(boundary.getTime() - DAY_MS) : null);
     nightEnd = hasFajr ? pt.fajr : null;
   } else if (isBeforePrevSunset) {
     nightStart = prevBoundary;
@@ -2563,7 +2570,7 @@ export function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt =
     nightStart = boundary;
     nightEnd = (nextPt && isValidDateObj(nextPt.fajr))
       ? nextPt.fajr
-      : (hasFajr ? new Date(pt.fajr.getTime() + 86400000) : null);
+      : (hasFajr ? new Date(pt.fajr.getTime() + DAY_MS) : null);
   }
 
   const solarPhase = (isPreFajr || (sunsetRolled && (!nightEnd || ref < nightEnd))) ? "night" : "day";
@@ -2885,10 +2892,6 @@ function notifyChromeHeightSubscribers() {
 }
 
 const DESKTOP_LAYOUT_MQ = "(min-width: 1024px)";
-
-export function isDesktopViewport() {
-  return isViewportMinWidth(1024);
-}
 
 export function subscribeDesktopViewport(onChange) {
   if (typeof onChange !== "function" || typeof window === "undefined" || typeof window.matchMedia !== "function") {
@@ -3372,10 +3375,10 @@ function isElementHiddenOrDisabled(el) {
   return false;
 }
 
-export function focusElementSafely(el) {
+export function focusElementSafely(el, { preventScroll = true } = {}) {
   if (!el || isElementHiddenOrDisabled(el) || typeof el.focus !== "function") return false;
   try {
-    el.focus({ preventScroll: true });
+    el.focus({ preventScroll });
   } catch {
     el.focus();
   }
