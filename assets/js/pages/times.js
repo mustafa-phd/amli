@@ -53,8 +53,7 @@ import {
   getItemProgress,
   normArSearch,
   getNotifPermission,
-  scheduleAfterFrameIdleWork,
-  schedulePostPaintIdleWork
+  scheduleAfterFrameIdleWork
 } from "../core-app.js";
 
 import "../catalog-store.js";
@@ -750,6 +749,7 @@ function bindWorshipCardClick(wrap, card) {
     if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card });
     else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
   };
+  bindModalWarmup(card, warmTimesInteractions);
 }
 
 function bindWorshipDrawerToggle(wrap, toggleBtn, panel, list) {
@@ -1260,6 +1260,7 @@ function bindAnytimeShelfToggle(shelf, toggleBtn) {
       syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
     }
   };
+  bindModalWarmup(toggleBtn, warmTimesInteractions);
 }
 
 function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false } = {}) {
@@ -2610,13 +2611,16 @@ Object.assign(coreHooks, {
 });
 
 function armWorshipBootBarrier(bootCtx) {
+  const blockingIpGeoTask = !hasResolvedLocation(state.location, state.coords) && bootCtx && bootCtx.ipGeoTask
+    ? bootCtx.ipGeoTask
+    : null;
   const canUseBarrier = Boolean(
     typeof process === "undefined" &&
     typeof window !== "undefined" &&
     window.location &&
     /^https?:$/.test(window.location.protocol || "") &&
     typeof fetch === "function" &&
-    (!state.dataLoaded || (bootCtx && bootCtx.ipGeoTask))
+    (!state.dataLoaded || blockingIpGeoTask)
   );
   if (!canUseBarrier) {
     worshipBootState.barrierActive = false;
@@ -2642,7 +2646,7 @@ function armWorshipBootBarrier(bootCtx) {
   const catalogWait = state.dataLoaded
     ? Promise.resolve()
     : boundedWait(bootCtx && bootCtx.catalogTask, BOOT_CATALOG_BARRIER_MS);
-  const ipWait = boundedWait(bootCtx && bootCtx.ipGeoTask, BOOT_IP_BARRIER_MS);
+  const ipWait = boundedWait(blockingIpGeoTask, BOOT_IP_BARRIER_MS);
   Promise.all([catalogWait, ipWait]).then(() => {
     if (!worshipBootState.barrierActive) return;
     worshipBootState.barrierActive = false;
@@ -2671,11 +2675,6 @@ bootPage({
   onAfterBoot() {
     bindAnytimeShelfLayoutSync();
     startWorshipClockInterval();
-    if (typeof navigator === "undefined" || !navigator.connection?.saveData) {
-      schedulePostPaintIdleWork(() => {
-        warmTimesInteractions();
-      }, 2000, 120);
-    }
   },
   onVisible({ persisted } = {}) {
     if (worshipBootState.pendingDeferredLocationReflow) {

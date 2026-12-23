@@ -1435,6 +1435,101 @@ async function runAsyncTzSyncChecks(assert) {
         );
       }
 
+      // 6a-warm. Returning warm IP visits keep bootCtx.ipGeoTask === null and defer granted-GPS upgrade to post-paint idle work
+      for (const warmCase of [
+        { label: "prompt permission", permState: "prompt", expectGpsUpgrade: false, switchManualBeforeIdle: false },
+        { label: "granted permission", permState: "granted", expectGpsUpgrade: true, switchManualBeforeIdle: false },
+        { label: "granted permission + manual override before idle", permState: "granted", expectGpsUpgrade: false, switchManualBeforeIdle: true }
+      ]) {
+        const warmLs = createMockStorage();
+        const { doc: warmDoc } = createMockDocument({ page: "tracker" });
+        let warmIpFetches = 0;
+        let warmGpsCalls = 0;
+        let warmCapturedTask = "unset";
+        const idleQueue = [];
+        await withMockEnv(
+          {
+            stateKeys: ["location", "coords", "locationStatus", "onlineGeocodingEnabled", "dataLoaded", "activeTab", "renderedTabs", "cities", "citiesLoaded"],
+            globals: {
+              process: undefined,
+              window: {
+                location: { protocol: "https:", search: "", hash: "" },
+                addEventListener: () => {},
+                requestIdleCallback: cb => { idleQueue.push(cb); return idleQueue.length; },
+                cancelIdleCallback: () => {}
+              },
+              requestAnimationFrame: cb => { cb(); return 1; },
+              cancelAnimationFrame: () => {},
+              localStorage: warmLs,
+              document: warmDoc,
+              navigator: {
+                onLine: true,
+                permissions: { query: async () => ({ state: warmCase.permState }) },
+                geolocation: {
+                  getCurrentPosition: ok => {
+                    warmGpsCalls += 1;
+                    ok({ coords: { latitude: 31.996, longitude: 44.314 } });
+                  }
+                }
+              },
+              fetch: async url => {
+                if (String(url).includes("geojs.io")) {
+                  warmIpFetches += 1;
+                  return { ok: true, json: async () => baghdadIpPayload };
+                }
+                return { ok: false, status: 404, json: async () => ({}) };
+              }
+            },
+            coreHooks: {
+              renderWorshipTimes: () => {},
+              syncLocationUI: () => {},
+              syncTasbihFabVisibility: () => {},
+              scheduleNextSunsetRollover: () => {}
+            }
+          },
+          async () => {
+            state.location = { cityAr: "بغداد", countryAr: "العراق", lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng, tz: "Asia/Baghdad", source: "ip" };
+            state.coords = { lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng };
+            state.locationStatus = "ready";
+            state.onlineGeocodingEnabled = true;
+            state.dataLoaded = true;
+            state.cities = [{ cityAr: "النجف", countryAr: "العراق", lat: 31.996, lng: 44.314, tz: "Asia/Baghdad" }];
+            state.citiesLoaded = true;
+
+            bootPage({
+              pageId: "tracker",
+              parallelIpGeo: true,
+              catalogNeeds: { index: false, schedule: false, buckets: false },
+              onRender() {},
+              onAfterBoot(ctx) {
+                warmCapturedTask = ctx?.ipGeoTask ?? null;
+              }
+            });
+
+            assert(warmCapturedTask === null, `warm IP (${warmCase.label}): bootCtx.ipGeoTask must be null`);
+            assert(warmIpFetches === 0, `warm IP (${warmCase.label}): must not fetch IP endpoint at boot (got ${warmIpFetches})`);
+            assert(warmGpsCalls === 0, `warm IP (${warmCase.label}): must not call geolocation before post-paint idle work (got ${warmGpsCalls})`);
+
+            if (warmCase.switchManualBeforeIdle) {
+              state.location = { cityAr: "كربلاء", countryAr: "العراق", lat: 32.616, lng: 44.024, tz: "Asia/Baghdad", source: "manual" };
+              state.coords = { lat: 32.616, lng: 44.024 };
+            }
+
+            while (idleQueue.length) idleQueue.shift()({ didTimeout: false, timeRemaining: () => 50 });
+            await flushMicrotasks(20);
+
+            if (warmCase.expectGpsUpgrade) {
+              assert(warmGpsCalls === 1, `warm IP (${warmCase.label}): expected 1 post-paint granted GPS call (got ${warmGpsCalls})`);
+              assert(state.location?.source === "gps", `warm IP (${warmCase.label}): expected location upgraded to gps (got ${state.location?.source})`);
+            } else {
+              assert(warmGpsCalls === 0, `warm IP (${warmCase.label}): expected 0 GPS calls (got ${warmGpsCalls})`);
+              const expectedSource = warmCase.switchManualBeforeIdle ? "manual" : "ip";
+              assert(state.location?.source === expectedSource, `warm IP (${warmCase.label}): expected location source ${expectedSource} (got ${state.location?.source})`);
+            }
+          }
+        );
+      }
+
       // 6b. Opening the location modal with unset location triggers autoDetectLocationByIpIfUnset when online & enabled
       {
         const modalLs = createMockStorage();

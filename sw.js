@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v40';
+const CACHE_NAME = 'amli-v41';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -28,6 +28,7 @@ const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
 const BACKGROUND_LATE_ALERT_MS = 45 * 60 * 1000;
 const PERIODIC_SYNC_TAG = 'prayer-alerts-sync';
 const PRECACHE_CONCURRENCY = 4;
+const SECONDARY_WARM_CONCURRENCY = 2;
 const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
 const EXCUSED_MUTE_STATION_IDS = new Set([...OBLIGATORY_ADHAN_STATION_IDS, 'imsak', 'iftar']);
 const CORE_ASSETS = [
@@ -40,14 +41,14 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=40',
+  './assets/icons/sprite.svg?v=41',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=40',
-  './assets/css/base.min.css?v=40',
+  './assets/js/skeleton-boot.min.js?v=41',
+  './assets/css/base.min.css?v=41',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
-  './assets/css/times.min.css?v=40',
-  './assets/js/pages/times.min.js?v=40',
+  './assets/css/times.min.css?v=41',
+  './assets/js/pages/times.min.js?v=41',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
   './assets/js/worship-engine.min.js',
@@ -57,7 +58,7 @@ const CORE_ASSETS = [
   './data/sources_catalog.json',
   './data/cities.json'
 ];
-const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(0, 15));
+const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(6, 15));
 const AML_ONLY_ASSETS = new Set(['./data/sources_catalog.json']);
 const DEFERRED_FRESH_ASSETS = new Set(['./data/cities.json']);
 const HTML_CLEAN_ROUTES = {
@@ -126,22 +127,50 @@ function selectFreshInstallAssets(clientsList) {
   if (list.length === 0) {
     return CORE_ASSETS.filter(url => !AML_ONLY_ASSETS.has(url) && !DEFERRED_FRESH_ASSETS.has(url));
   }
+  const activeHtmlPages = new Set();
   let needsHome = false;
   let needsAml = false;
   for (const client of list) {
     if (!client?.url) continue;
     try {
       const key = HTML_PATH_TO_KEY.get(new URL(client.url).pathname);
+      if (key) activeHtmlPages.add(key);
       if (key === './index.html') needsHome = true;
       else if (key === './aml.html') needsAml = true;
     } catch {}
   }
+  if (activeHtmlPages.size === 0) {
+    activeHtmlPages.add('./index.html');
+    needsHome = true;
+  }
   return CORE_ASSETS.filter(url => {
     if (DEFERRED_FRESH_ASSETS.has(url)) return false;
+    if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) return activeHtmlPages.has(url);
     if (SHARED_SHELL_ASSETS.has(url)) return true;
     if (AML_ONLY_ASSETS.has(url)) return needsAml;
     return needsHome;
   });
+}
+
+async function warmSecondaryRoutes() {
+  try {
+    const cache = await getCache(CACHE_NAME);
+    const missing = [];
+    for (const htmlKey of HTML_PAGES) {
+      const existing = await cache.match(htmlKey);
+      if (!existing || !existing.ok) missing.push(htmlKey);
+    }
+    if (!missing.length) return;
+    await runWithConcurrency(missing, SECONDARY_WARM_CONCURRENCY, async htmlKey => {
+      try {
+        let res = await fetch(HTML_CLEAN_ROUTES[htmlKey], { cache: 'force-cache' });
+        if (!res || res.status === 404) res = await fetch(htmlKey, { cache: 'force-cache' });
+        if (!res || !res.ok || res.status !== 200) return;
+        const clean = await sanitizeResponse(res);
+        if (!clean.redirected) await cache.put(htmlKey, clean);
+      } catch {}
+    });
+  } catch {}
 }
 
 async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
@@ -715,6 +744,9 @@ self.addEventListener('message', e => {
       for (const t of incomingTags) fired[t] = true;
       await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
     });
+    if (typeof e.waitUntil === 'function') e.waitUntil(work);
+  } else if (data.type === 'WARM_SECONDARY_ROUTES') {
+    const work = warmSecondaryRoutes();
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   }
 });
