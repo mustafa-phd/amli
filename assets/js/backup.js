@@ -6,6 +6,8 @@ import {
   bindHooks,
   coreHooks,
   lazyHooks,
+  AR_DAY_FORMS,
+  clearTimer,
   PROGRESS_KEY,
   WORSHIP_HISTORY_KEY,
   EXCUSED_PAUSE_ACTIVE_KEY,
@@ -1403,10 +1405,7 @@ async function syncLinkedBackupFileSilently(now = new Date()) {
 }
 
 function cancelLinkedBackupAutoSync() {
-  if (linkedBackupAutoSyncTimerId !== null) {
-    clearTimeout(linkedBackupAutoSyncTimerId);
-    linkedBackupAutoSyncTimerId = null;
-  }
+  linkedBackupAutoSyncTimerId = clearTimer(linkedBackupAutoSyncTimerId);
   linkedBackupAutoSyncPending = false;
 }
 
@@ -1415,10 +1414,7 @@ function scheduleLinkedBackupAutoSync(delayMs = LINKED_BACKUP_AUTO_SYNC_DEBOUNCE
     linkedBackupAutoSyncPending = true;
     return;
   }
-  if (linkedBackupAutoSyncTimerId !== null) {
-    clearTimeout(linkedBackupAutoSyncTimerId);
-    linkedBackupAutoSyncTimerId = null;
-  }
+  linkedBackupAutoSyncTimerId = clearTimer(linkedBackupAutoSyncTimerId);
   const wait = Number.isFinite(delayMs) && delayMs >= 0 ? delayMs : LINKED_BACKUP_AUTO_SYNC_DEBOUNCE_MS;
   linkedBackupAutoSyncTimerId = setTimeout(async () => {
     linkedBackupAutoSyncTimerId = null;
@@ -1484,7 +1480,7 @@ function openBackupModal(triggerEl = null, options = {}) {
         </div>` : ""}
         <div class="backup-sec" id="backupFullExportSection">
           <div class="backup-sec-title"><span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span></div>
-          <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, { one: "يوم واحد", two: "يومان", few: "أيام", many: "يوماً", other: "يوم" })})، سجل القضاء وخطة السداد، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
+          <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, AR_DAY_FORMS.nominative)})، سجل القضاء وخطة السداد، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
           <div class="backup-btn-row">
             <button type="button" class="btn btn-primary sl" id="backupDownloadBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "النسخة الاحتياطية الكاملة")}">${ic("download", "s16")}<span>تصدير ملف</span></button>
             <button type="button" class="btn tonal sl" id="backupShareBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "النسخة الاحتياطية الكاملة")}">${ic("share", "s16")}<span>مشاركة</span></button>

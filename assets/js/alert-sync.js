@@ -15,7 +15,9 @@ import {
   resolveStationSoundMode,
   isExcusedPauseActiveCached,
   OBLIGATORY_ALERT_SOUND_KEYS,
-  normalizeTimerFilters
+  normalizeTimerFilters,
+  MAX_TIMEOUT_MS,
+  clearTimer
 } from "./state.js";
 import {
   getActiveTimeZone,
@@ -366,13 +368,8 @@ function getStationAlertPrefKey(stationId) {
   return EXTRA_ALERT_STATION_IDS.has(stationId) ? "extraStations" : null;
 }
 
-function getAlertSpecialStations(now) {
-  if (worshipCache && worshipCache.alertSpecials && isWorshipCacheValid(now)) {
-    return worshipCache.alertSpecials;
-  }
-  const { baseTimes, nextBaseTimes, prevBaseTimes, ongoingSunnah } = getCachedBaseTimes(now);
-  if (!baseTimes) return null;
-  const scheduleCtx = WorshipSchedule.resolveScheduleTimeContext({
+function resolveAlertScheduleContext(now, { baseTimes, nextBaseTimes, prevBaseTimes, ongoingSunnah }) {
+  return WorshipSchedule.resolveScheduleTimeContext({
     now,
     baseTimes,
     prevBaseTimes,
@@ -381,6 +378,16 @@ function getAlertSpecialStations(now) {
     showAsrFadila: state.showAsrFadila,
     showIshaOpt: state.showIshaOpt
   });
+}
+
+function getAlertSpecialStations(now) {
+  if (worshipCache && worshipCache.alertSpecials && isWorshipCacheValid(now)) {
+    return worshipCache.alertSpecials;
+  }
+  const cachedBase = getCachedBaseTimes(now);
+  const { baseTimes } = cachedBase;
+  if (!baseTimes) return null;
+  const scheduleCtx = resolveAlertScheduleContext(now, cachedBase);
   const ongoingMidnight = scheduleCtx.ongoingNight?.middleOfTheNight;
   const activeMidnightSunnah = (
     scheduleCtx.isPreFajr &&
@@ -686,7 +693,6 @@ function syncAlertScheduleFromState({ now = new Date(), force = false } = {}) {
 }
 
 const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
-const MAX_STATION_TIMEOUT_MS = 2147483647;
 let nextStationAlertTimer = null;
 let nextStationAlertTargetMs = null;
 let nextStationScheduleMemo = null;
@@ -696,6 +702,10 @@ let firedAlertsHydratedDayKey = null;
 function clearNextStationScheduleMemo() {
   nextStationScheduleMemo = null;
   foregroundCycleGuard = null;
+}
+
+function saveNextStationScheduleMemo(key, alertStationsRef, computedAtMs, validUntilMs, station) {
+  nextStationScheduleMemo = { key, alertStationsRef, computedAtMs, validUntilMs, station };
 }
 
 function pruneFiredAlertsMap(rawMap, validDayKeys) {
@@ -794,7 +804,7 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
     if (!memo.station) {
       if (nextStationAlertTimer === null) return null;
     } else if (nextStationAlertTimer !== null && nextStationAlertTargetMs === memo.station.time) {
-      const delay = Math.min(Math.max(0, memo.station.time - nowMs), MAX_STATION_TIMEOUT_MS);
+      const delay = Math.min(Math.max(0, memo.station.time - nowMs), MAX_TIMEOUT_MS);
       return { id: memo.station.id, time: memo.station.time, delay };
     }
   }
@@ -827,8 +837,7 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
 
   if (!nextStation) {
     if (nextStationAlertTimer !== null) {
-      clearTimeout(nextStationAlertTimer);
-      nextStationAlertTimer = null;
+      nextStationAlertTimer = clearTimer(nextStationAlertTimer);
       nextStationAlertTargetMs = null;
       clearNextStationScheduleMemo();
     }
@@ -848,19 +857,14 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
 
   const targetMs = nextStation.time.getTime();
   const validUntilMs = Math.min(targetMs, preFajrCapMs);
-  const delay = Math.min(Math.max(0, targetMs - nowMs), MAX_STATION_TIMEOUT_MS);
+  const delay = Math.min(Math.max(0, targetMs - nowMs), MAX_TIMEOUT_MS);
+  const stationInfo = { id: nextStation.id, time: targetMs };
   if (nextStationAlertTimer !== null && nextStationAlertTargetMs === targetMs) {
-    nextStationScheduleMemo = {
-      key: memoKey,
-      alertStationsRef: alertStations,
-      computedAtMs: nowMs,
-      validUntilMs,
-      station: { id: nextStation.id, time: targetMs }
-    };
+    saveNextStationScheduleMemo(memoKey, alertStations, nowMs, validUntilMs, stationInfo);
     return { id: nextStation.id, time: targetMs, delay };
   }
   if (nextStationAlertTimer !== null) {
-    clearTimeout(nextStationAlertTimer);
+    nextStationAlertTimer = clearTimer(nextStationAlertTimer);
     clearNextStationScheduleMemo();
   }
   nextStationAlertTargetMs = targetMs;
@@ -870,13 +874,7 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
     clearNextStationScheduleMemo();
     coreHooks.tickWorshipClock?.();
   }, delay);
-  nextStationScheduleMemo = {
-    key: memoKey,
-    alertStationsRef: alertStations,
-    computedAtMs: nowMs,
-    validUntilMs,
-    station: { id: nextStation.id, time: targetMs }
-  };
+  saveNextStationScheduleMemo(memoKey, alertStations, nowMs, validUntilMs, stationInfo);
   return { id: nextStation.id, time: targetMs, delay };
 }
 

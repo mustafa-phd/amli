@@ -17,7 +17,8 @@ import {
   isolateLtr,
   prefersReducedMotion,
   normalizeQadaLedger,
-  cancelRaf
+  cancelRaf,
+  clearTimer
 } from "../state.js";
 import "../astro-engine.js";
 import {
@@ -50,25 +51,15 @@ import {
   SETTINGS_RETURN_STORAGE_KEY
 } from "../core-app.js";
 import { syncNotifBtn } from "../notif-ui.js";
-import * as CollectionsPrefs from "../collections-prefs.js";
-
-const {
+import {
   syncTypographyControlsUI,
+  syncFontSizeControlsUI,
+  syncLineHeightControlsUI,
   applyReaderFontSize,
   applyReaderLineHeight,
   applyReaderSepia,
   applyReaderTashkeel
-} = CollectionsPrefs;
-const syncFontSizeControlsUI = size => (
-  typeof CollectionsPrefs.syncFontSizeControlsUI === "function"
-    ? CollectionsPrefs.syncFontSizeControlsUI(size)
-    : syncTypographyControlsUI()
-);
-const syncLineHeightControlsUI = lh => (
-  typeof CollectionsPrefs.syncLineHeightControlsUI === "function"
-    ? CollectionsPrefs.syncLineHeightControlsUI(lh)
-    : syncTypographyControlsUI()
-);
+} from "../collections-prefs.js";
 
 function bindEl(selector, prop, handler) {
   const el = $(selector);
@@ -112,8 +103,7 @@ function focusSettingsCard(selector, hash, statusMessage, { updateHash = false }
   }
   card.scrollIntoView?.({ behavior: prefersReducedMotion() ? "auto" : "smooth", block: "start" });
   card.classList.remove("is-highlighted");
-  const prevTimer = cardHighlightTimers.get(selector);
-  if (prevTimer) clearTimeout(prevTimer);
+  clearTimer(cardHighlightTimers.get(selector));
   void card.offsetWidth;
   card.classList.add("is-highlighted");
   try { card.focus?.({ preventScroll: true }); } catch {}
@@ -193,12 +183,8 @@ function clearTypographyPreview() {
 }
 
 function clearPendingTypographyTimers() {
-  cancelRaf(typoPreviewRafId);
-  typoPreviewRafId = null;
-  if (typoPersistTimerId !== null) {
-    clearTimeout(typoPersistTimerId);
-    typoPersistTimerId = null;
-  }
+  typoPreviewRafId = cancelRaf(typoPreviewRafId);
+  typoPersistTimerId = clearTimer(typoPersistTimerId);
 }
 
 function cancelPendingTypographyWork() {
@@ -221,9 +207,7 @@ function scheduleTypographyPreviewAndCommit() {
   } else {
     applyTypographyPreview();
   }
-  if (typoPersistTimerId !== null) {
-    clearTimeout(typoPersistTimerId);
-  }
+  typoPersistTimerId = clearTimer(typoPersistTimerId);
   typoPersistTimerId = setTimeout(() => {
     typoPersistTimerId = null;
     if (hasPendingTypography()) flushTypographyCommit();

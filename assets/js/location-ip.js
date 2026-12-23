@@ -12,7 +12,8 @@ import {
   readSavedLocationRecord,
   state,
   isolateLtr,
-  announceStatus
+  announceStatus,
+  clearTimer
 } from "./state.js";
 
 const DEG2RAD = Math.PI / 180;
@@ -254,7 +255,7 @@ async function detectLocationByIp(options = {}) {
   } catch {
     return null;
   } finally {
-    if (timerId !== null) clearTimeout(timerId);
+    timerId = clearTimer(timerId);
   }
 }
 

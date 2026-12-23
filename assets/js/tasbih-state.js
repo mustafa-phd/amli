@@ -10,7 +10,8 @@ import {
   safeGetStorageItem,
   safeSetStorageItem,
   notifyBackupDataChanged,
-  buildTasbihLaunchButtonsHtml
+  buildTasbihLaunchButtonsHtml,
+  clearTimer
 } from "./state.js";
 import { lookupDayBucketIds } from "./day-buckets.js";
 
@@ -732,10 +733,7 @@ let lastWrittenTasbihStateRaw = null;
 const tasbihLocalDirtyFields = new Set();
 
 function clearTasbihSaveTimer() {
-  if (tasbihStateSaveTimerId !== null) {
-    clearTimeout(tasbihStateSaveTimerId);
-    tasbihStateSaveTimerId = null;
-  }
+  tasbihStateSaveTimerId = clearTimer(tasbihStateSaveTimerId);
 }
 
 function parseTasbihStateRaw(raw) {

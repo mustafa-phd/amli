@@ -24,9 +24,9 @@ import {
   state,
   notifyBackupDataChanged,
   syncSavedDeedMetaCache,
-  stripArabicTashkeel
+  stripArabicTashkeel,
+  syncBoundStepperFocus
 } from "./state.js";
-import * as SharedShell from "./state.js";
 import {
   clampReaderFontSize,
   computeUiFontScale,
@@ -42,18 +42,13 @@ function syncFontSizeControlsUI(size = state.readerFontSize || READER_FONT_DEFAU
   const range = $("#settingsFontRange");
   const val = $("#settingsFontSizeVal");
   const controlsWrap = dec?.closest?.(".typo-size-controls") || inc?.closest?.(".typo-size-controls") || range?.closest?.(".typo-size-controls") || null;
-  if (typeof SharedShell.syncBoundStepperFocus === "function") {
-    SharedShell.syncBoundStepperFocus(controlsWrap, {
-      decBtn: dec,
-      incBtn: inc,
-      decDisabled: size <= READER_FONT_MIN,
-      incDisabled: size >= READER_FONT_MAX,
-      fallbackEl: range
-    });
-  } else {
-    if (dec) dec.disabled = size <= READER_FONT_MIN;
-    if (inc) inc.disabled = size >= READER_FONT_MAX;
-  }
+  syncBoundStepperFocus(controlsWrap, {
+    decBtn: dec,
+    incBtn: inc,
+    decDisabled: size <= READER_FONT_MIN,
+    incDisabled: size >= READER_FONT_MAX,
+    fallbackEl: range
+  });
   const sizeStr = String(size);
   if (range && range.value !== sizeStr) range.value = sizeStr;
   const labelText = `${size}px`;

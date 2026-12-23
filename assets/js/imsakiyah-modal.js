@@ -751,6 +751,16 @@ function renderMonthlyTimetableBody(options = {}) {
 
   const existingSheet = $("#imsakiyahSheet", dlgBody);
   const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
+  const precomputeAdjacentMonths = () => scheduleMonthlyTimetablePrecompute({
+    year,
+    month,
+    ramadanYear,
+    coords: state.coords,
+    calcSettings: state.calcSettings,
+    timeZone: tz,
+    todayHijri
+  });
+
   if (existingSheet && existingTbody) {
     const refs = getImsakiyahSheetRefs(existingSheet);
     if (refs.metaCityEl && refs.metaMethodEl && refs.metaTzEl) {
@@ -793,15 +803,7 @@ function renderMonthlyTimetableBody(options = {}) {
     if (!state.activeModal._imsakiyahRo) {
       state.activeModal._scheduleImsakiyahScrollCue?.();
     }
-    scheduleMonthlyTimetablePrecompute({
-      year,
-      month,
-      ramadanYear,
-      coords: state.coords,
-      calcSettings: state.calcSettings,
-      timeZone: tz,
-      todayHijri
-    });
+    precomputeAdjacentMonths();
     return;
   }
 
@@ -883,15 +885,7 @@ function renderMonthlyTimetableBody(options = {}) {
   if (options.announce !== false && (prevState === "loading" || prevState === "missing")) {
     announceStatus(`تم تحميل الإمساكية الشهرية لشهر ${tableData.monthName} ${tableData.year} هـ`);
   }
-  scheduleMonthlyTimetablePrecompute({
-    year,
-    month,
-    ramadanYear,
-    coords: state.coords,
-    calcSettings: state.calcSettings,
-    timeZone: tz,
-    todayHijri
-  });
+  precomputeAdjacentMonths();
 }
 
 function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null } = {}) {

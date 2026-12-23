@@ -9,7 +9,8 @@ import {
   ic,
   announceStatus,
   isIosDevice,
-  isIosSafariBrowser
+  isIosSafariBrowser,
+  clearTimer
 } from "./state.js";
 
 /* World Magnetic Model WMM2025 (NOAA/NCEI + BGS), epoch 2025.0, valid 2025–2030. */
@@ -282,10 +283,7 @@ function stopQiblaCompass() {
     cancelAnimationFrame(qiblaRuntime.rafId);
     qiblaRuntime.rafId = null;
   }
-  if (qiblaRuntime.sensorTimeoutId !== null) {
-    clearTimeout(qiblaRuntime.sensorTimeoutId);
-    qiblaRuntime.sensorTimeoutId = null;
-  }
+  qiblaRuntime.sensorTimeoutId = clearTimer(qiblaRuntime.sensorTimeoutId);
   if (qiblaRuntime.onAbsolute) {
     window.removeEventListener("deviceorientationabsolute", qiblaRuntime.onAbsolute);
     qiblaRuntime.onAbsolute = null;
@@ -525,10 +523,7 @@ function handleQiblaOrientationEvent(event, isAbsoluteStream) {
   const calChanged = calWarning !== qiblaRuntime.calibrationWarning;
   qiblaRuntime.calibrationWarning = calWarning;
 
-  if (qiblaRuntime.sensorTimeoutId !== null) {
-    clearTimeout(qiblaRuntime.sensorTimeoutId);
-    qiblaRuntime.sensorTimeoutId = null;
-  }
+  qiblaRuntime.sensorTimeoutId = clearTimer(qiblaRuntime.sensorTimeoutId);
   // Phones report MAGNETIC heading; qibla bearing is relative to TRUE north.
   qiblaRuntime.targetHeading = normalizeAngle(heading + (qiblaRuntime.declination || 0));
   if (qiblaRuntime.mode !== "live") {

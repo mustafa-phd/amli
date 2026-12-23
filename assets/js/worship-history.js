@@ -1,5 +1,4 @@
 // Route-scoped ES module: Worship history, progress persistence, excused days & streak calculations.
-import * as StateMod from "./state.js";
 import {
   coreHooks,
   bindHooks,
@@ -20,6 +19,8 @@ import {
   isSafeObjectKey,
   toPlainObject,
   normalizeQadaLedger,
+  clearTimer,
+  isObligatoryFastingHijriDate,
   getFastingDayRuling as stateGetFastingDayRuling
 } from "./state.js";
 
@@ -28,18 +29,6 @@ function getFastingDayRuling(dateKeyOrObj) {
     ? coreHooks.getFastingDayRuling(dateKeyOrObj)
     : stateGetFastingDayRuling(dateKeyOrObj);
 }
-
-const isObligatoryFastingHijriDate = dateKeyOrObj => {
-  if (typeof StateMod.isObligatoryFastingHijriDate === "function") {
-    return StateMod.isObligatoryFastingHijriDate(dateKeyOrObj);
-  }
-  if (!dateKeyOrObj) return false;
-  if (typeof dateKeyOrObj === "string") {
-    const m = /^\d{4}-(\d{2})-\d{2}$/.exec(dateKeyOrObj.trim());
-    return Boolean(m && Number(m[1]) === 9);
-  }
-  return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
-};
 
 const {
   addHijriDays,
@@ -395,10 +384,7 @@ function syncObjectInPlace(target, source) {
 }
 
 function clearWorshipHistorySaveTimer() {
-  if (worshipHistorySaveTimerId !== null) {
-    clearTimeout(worshipHistorySaveTimerId);
-    worshipHistorySaveTimerId = null;
-  }
+  worshipHistorySaveTimerId = clearTimer(worshipHistorySaveTimerId);
 }
 
 function applyPendingWorshipDhikrDeltas(targetHistory, { consume = false } = {}) {

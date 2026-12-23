@@ -12,7 +12,8 @@ import {
   safeSetStorageItem,
   safeRemoveStorageItem,
   createCachedIdbOpener,
-  DETAIL_CHUNK_STEP
+  DETAIL_CHUNK_STEP,
+  clearTimer
 } from "./state.js";
 import {
   MAFATIH_IDB_CATALOG_KEY,
@@ -195,26 +196,32 @@ async function readCatalogFromIdb(key = MAFATIH_IDB_CATALOG_KEY, timeoutMs = IDB
   try {
     return await Promise.race([readPromise, timeoutPromise]);
   } finally {
-    if (timerId !== null) clearTimeout(timerId);
+    timerId = clearTimer(timerId);
   }
 }
 
-function putCatalogEntryTx(db, entries, deleteKeys = []) {
+function runIdbReadWriteTx(db, storeName, onStore) {
   return new Promise(resolve => {
     try {
-      const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readwrite");
-      const store = tx.objectStore(MAFATIH_IDB_CATALOG_STORE);
-      for (let i = 0; i < entries.length; i++) {
-        store.put(entries[i][1], entries[i][0]);
-      }
-      for (let i = 0; i < deleteKeys.length; i++) {
-        if (typeof store.delete === "function") store.delete(deleteKeys[i]);
-      }
+      const tx = db.transaction(storeName, "readwrite");
+      const store = tx.objectStore(storeName);
+      onStore(store);
       tx.oncomplete = () => resolve(true);
       tx.onerror = () => resolve(false);
       tx.onabort = () => resolve(false);
     } catch {
       resolve(false);
+    }
+  });
+}
+
+function putCatalogEntryTx(db, entries, deleteKeys = []) {
+  return runIdbReadWriteTx(db, MAFATIH_IDB_CATALOG_STORE, store => {
+    for (let i = 0; i < entries.length; i++) {
+      store.put(entries[i][1], entries[i][0]);
+    }
+    for (let i = 0; i < deleteKeys.length; i++) {
+      if (typeof store.delete === "function") store.delete(deleteKeys[i]);
     }
   });
 }
@@ -332,18 +339,7 @@ let cachedIdbDetailKeys = null;
 async function runDetailsReadWriteTx(onStore) {
   const db = await libraryDbOpener.open();
   if (!db) return false;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readwrite");
-      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
-      onStore(store);
-      tx.oncomplete = () => resolve(true);
-      tx.onerror = () => resolve(false);
-      tx.onabort = () => resolve(false);
-    } catch {
-      resolve(false);
-    }
-  });
+  return runIdbReadWriteTx(db, MAFATIH_IDB_DETAILS_STORE, onStore);
 }
 
 function invalidateDetailCaches() {

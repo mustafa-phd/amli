@@ -20,7 +20,8 @@ import {
   getFreshCoreStations,
   normalizeQadaLedger,
   runSafe,
-  cancelRaf
+  cancelRaf,
+  clearTimer
 } from "./state.js";
 import { loadTasbihState } from "./tasbih-state.js";
 import {
@@ -150,21 +151,12 @@ function rehydrateCrossTabDomain(domain, ctx) {
       rehydrateReaderPrefsFromStorage();
       break;
     }
-    case "location": {
-      hydrateSavedLocationState();
-      state.calcSettings = readCalcSettings();
-      invalidateWorshipCache();
-      lazyHooks.clearMonthlyTimetableCache?.();
-      flags.needLocationUI = true;
-      flags.needQiblaUI = true;
-      flags.needMonthlyTimetable = true;
-      flags.needAlertResync = true;
-      if (isTimesPage) flags.needWorshipTimes = true;
-      if (isTrackerPage) flags.needTrackerTab = true;
-      syncCrossTabRollover();
-      break;
-    }
+    case "location":
     case "calcSettings": {
+      if (domain === "location") {
+        hydrateSavedLocationState();
+        flags.needQiblaUI = true;
+      }
       state.calcSettings = readCalcSettings();
       invalidateWorshipCache();
       lazyHooks.clearMonthlyTimetableCache?.();
@@ -300,12 +292,8 @@ function applyCrossTabUiRefresh(flags) {
 }
 
 function flushCrossTabSyncDomains() {
-  cancelRaf(crossTabSyncRafId);
-  crossTabSyncRafId = null;
-  if (crossTabSyncTimerId !== null) {
-    clearTimeout(crossTabSyncTimerId);
-    crossTabSyncTimerId = null;
-  }
+  crossTabSyncRafId = cancelRaf(crossTabSyncRafId);
+  crossTabSyncTimerId = clearTimer(crossTabSyncTimerId);
   if (!pendingSyncDomains.size) return [];
   const domains = Array.from(pendingSyncDomains);
   pendingSyncDomains.clear();

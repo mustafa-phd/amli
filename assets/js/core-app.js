@@ -15,12 +15,12 @@ import TzDate, {
   READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS,
   READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY,
   IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS,
-  TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf,
+  TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer,
+  DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS,
   isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, normalizeUiDigits,
   isolateLtr, isIosDevice, isIosSafariBrowser, getRequiredDetailBuckets
 } from "./state.js";
 
-const DAY_MS = 86400000;
 const _false = () => false;
 const dayMatchCache = new Map();
 
@@ -48,7 +48,7 @@ function cancelPendingToastPopover() {
 }
 function dismissToast() {
   cancelPendingToastPopover();
-  clearTimeout(toast._t); toast._t = null;
+  toast._t = clearTimer(toast._t);
   const el = $("#snack"); if (el) hideTopLayerPopover(el);
   resetToastAction($("#snackActionBtn"));
 }
@@ -85,7 +85,7 @@ function toast(msg, variantOrOptions = "success") {
       if (!snack.hidden) showTopLayerPopover(snack);
     });
   }
-  clearTimeout(toast._t);
+  toast._t = clearTimer(toast._t);
   toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600));
   if (opts.announce !== false) {
     const announceMsg = typeof opts.announceText === "string" ? opts.announceText : msg;
@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=38";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=38";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=39";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=39";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -857,7 +857,7 @@ function syncHijriDisplay() {
   if (btn) {
     const visibleParts = [dateText];
     const contextSuffix = state.hijriOffset !== 0
-      ? `التاريخ الهجري — إزاحة ${state.hijriOffset > 0 ? "+" : "−"}${formatArCount(Math.abs(state.hijriOffset), { one: "يوم واحد", two: "يومين", few: "أيام", many: "يوماً", other: "يوم" })}`
+      ? `التاريخ الهجري — إزاحة ${state.hijriOffset > 0 ? "+" : "−"}${formatArCount(Math.abs(state.hijriOffset), AR_DAY_FORMS.oblique)}`
       : "التاريخ الهجري — افتراضي";
     btn.setAttribute("aria-label", buildAccessibleButtonLabel(visibleParts, contextSuffix));
   }
@@ -1243,7 +1243,7 @@ function scheduleIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
     };
   }
   const tid = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), fallbackDelayMs);
-  return () => clearTimeout(tid);
+  return () => clearTimer(tid);
 }
 function scheduleAfterFrameIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
   if (typeof fn !== "function") return null;
@@ -1276,8 +1276,8 @@ const { isPublishablePractice, isPendingTextPractice, getCanonicalShelf, normArS
 
 function debounce(fn, ms) {
   let t = null;
-  const d = (...a) => { clearTimeout(t); t = setTimeout(() => { t = null; fn(...a); }, ms); };
-  d.cancel = () => { clearTimeout(t); t = null; };
+  const d = (...a) => { t = clearTimer(t); t = setTimeout(() => { t = null; fn(...a); }, ms); };
+  d.cancel = () => { t = clearTimer(t); };
   return d;
 }
 const itemDetailCache = new Map();
@@ -1627,9 +1627,8 @@ const rehydrateManifestHashesFromStorage = () => typeof coreHooks.rehydrateManif
 
 let activePageConfig = null;
 let sunsetRolloverTimerId = null;
-const MAX_TIMEOUT_MS = 2147483647;
 
-function clearSunsetRolloverTimer() { if (sunsetRolloverTimerId !== null) { clearTimeout(sunsetRolloverTimerId); sunsetRolloverTimerId = null; } }
+function clearSunsetRolloverTimer() { sunsetRolloverTimerId = clearTimer(sunsetRolloverTimerId); }
 function scheduleNextSunsetRollover(now = new Date()) {
   clearSunsetRolloverTimer();
   if (typeof setTimeout !== "function") return null;
@@ -1705,7 +1704,7 @@ function bootPage(pageConfig = {}) {
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, IP_GEOLOCATION_TIMEOUT_MS) : null;
       prefetchedResponsePromise = fetch(IP_GEOLOCATION_ENDPOINT, ctrl ? { headers: { Accept: "application/json" }, signal: ctrl.signal } : { headers: { Accept: "application/json" } })
-        .finally(() => { if (tid !== null) clearTimeout(tid); });
+        .finally(() => { clearTimer(tid); });
       prefetchedResponsePromise.catch(() => {});
     }
     earlyIpGeoTask = autoDetectLocationByIpIfUnset({ prefetchedResponsePromise, shouldDeferWorshipReflow: deferReflow });
@@ -1982,7 +1981,7 @@ Object.assign(coreHooks, {
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
   applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, openConfirmModal, closeHeaderPopovers,
   getHijriDateKey, gregorianKeyToHijriKey, resolveCanonicalItemId, getCurrentPageId,
-  getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, scheduleAfterFrameIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, getNotifPermission, setNotifPermissionCache, fetchItemDetailFromNetwork,
+  getActivePageConfig, ensureTabRendered, maybeOpenDeedFromUrl, scheduleIdleWork, schedulePostPaintIdleWork, markFirstPaintReady, fetchItemDetailFromNetwork,
   isStructuralNote, isReferenceNote, resolveCanonicalItem, hasArabicText,
   getAccordionItems, isAnyOverlayOpen, cancelModalRequest, fetchItemDetail, renderProvenanceHtml,
   openTasbihModal, openLocationModal, ensureCitationsLoaded, dismissToast, addHijriDays,
@@ -2027,7 +2026,7 @@ export {
   loadDeedModalModule, toggleHeaderPopover, unlockAlertAudio, isAdhanClipCached, cacheAdhanClip,
   pruneUnusedAdhanCache, clampReaderFontSize, computeUiFontScale, normalizeReaderLineHeight,
   saveReaderPrefsToStorage, isStructuralNote,
-  openTasbihInTracker, ensureCitationsLoaded, SYNCED_STORAGE_KEY_DOMAINS,
+  openTasbihModal, openTasbihInTracker, ensureCitationsLoaded, SYNCED_STORAGE_KEY_DOMAINS,
   SYNCED_STORAGE_KEYS, ALL_SYNC_DOMAINS, observedStorageRaw, safeGetStorageItem, rehydrateReaderPrefsFromStorage,
   hasActivePageConfig, rehydrateWorshipHistoryInPlace, rehydrateManifestHashesFromStorage, invalidateWorshipCache,
   readCalcSettings, readHijriOffset, renderWorshipTimes, refreshWorshipProgressUI, syncHijriDisplay,

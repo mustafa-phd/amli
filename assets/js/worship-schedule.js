@@ -4,27 +4,12 @@ import { lookupDayBucketIds } from "./day-buckets.js";
 import {
   coreHooks,
   normAr,
-  getOrComputeItemNormField as STATE_GET_OR_COMPUTE_ITEM_NORM_FIELD,
+  getOrComputeItemNormField,
   normalizeTimerFilters,
-  OBLIGATORY_PRAYER_IDS as STATE_OBLIGATORY_PRAYER_IDS,
-  getFastingDayRuling as STATE_GET_FASTING_DAY_RULING,
-  normalizeUiDigits as STATE_NORMALIZE_UI_DIGITS
+  OBLIGATORY_PRAYER_IDS,
+  getFastingDayRuling,
+  normalizeUiDigits
 } from "./state.js";
-
-const OBLIGATORY_PRAYER_IDS = typeof STATE_OBLIGATORY_PRAYER_IDS !== "undefined"
-  ? STATE_OBLIGATORY_PRAYER_IDS
-  : ["subh", "dhuhr", "asr", "maghrib", "isha"];
-
-const getFastingDayRuling = typeof STATE_GET_FASTING_DAY_RULING === "function"
-  ? STATE_GET_FASTING_DAY_RULING
-  : () => "allowed";
-
-const normalizeUiDigits = typeof STATE_NORMALIZE_UI_DIGITS === "function"
-  ? STATE_NORMALIZE_UI_DIGITS
-  : text => (text == null ? "" : String(text).replace(/[\u0660-\u0669\u06F0-\u06F9]/g, ch => {
-    const code = ch.charCodeAt(0);
-    return String(code >= 0x06F0 ? code - 0x06F0 : code - 0x0660);
-  }));
 
 function addMins(d, m) {
   return new Date(d.getTime() + m * 60000);
@@ -177,9 +162,9 @@ function getItemNormField(it, cacheProp, rawProp) {
     ? coreHooks.getItemSearchFields(it)
     : null;
   if (sf && typeof sf[cacheProp] === "string") return sf[cacheProp];
-  return typeof STATE_GET_OR_COMPUTE_ITEM_NORM_FIELD === "function"
-    ? STATE_GET_OR_COMPUTE_ITEM_NORM_FIELD(it, cacheProp, rawProp)
-    : normArSafe(it[rawProp]);
+  return typeof getOrComputeItemNormField === "function"
+    ? getOrComputeItemNormField(it, cacheProp, rawProp)
+    : normAr(it[rawProp]);
 }
 
 const arWordRegexCache = new Map();
@@ -1331,7 +1316,7 @@ const WorshipSchedule = {
   DYNAMIC_RESOLVED_ANCHOR_MAP,
   getDeedSpecificityTier,
   compareDeedsBySpecificity,
-  OBLIGATORY_PRAYER_IDS,
+  OBLIGATORY_PRAYER_IDS: typeof OBLIGATORY_PRAYER_IDS !== "undefined" ? OBLIGATORY_PRAYER_IDS : ["subh", "dhuhr", "asr", "maghrib", "isha"],
   PRAYER_ASSOCIATED_STATION_MAP,
   PRE_PRAYER_STATION_IDS,
   NAWAFIL_STATION_IDS,
@@ -1342,7 +1327,7 @@ const WorshipSchedule = {
   getStationFilterCategory,
   isTaqibatDeed,
   filterWorshipSchedule,
-  getFastingDayRuling,
+  getFastingDayRuling: typeof getFastingDayRuling === "function" ? getFastingDayRuling : () => "allowed",
   getFastingDayInfo,
   buildFastingStations,
   getDeedPrayerPhase,
