@@ -2697,6 +2697,57 @@ async function validateAlertsSchedule() {
         worshipCache.key = "";
         const nextPostExcuse = scheduleNextStationAlert(postSunsetNow, eveCore);
         assert(nextPostExcuse && (nextPostExcuse.id === "maghrib" || nextPostExcuse.id === "iftar"), "scheduleNextStationAlert must fall back to next-day post-excuse Maghrib/Iftar");
+
+        // J4b: Pre-Fajr excused day with midnight enabled must evaluate pre-Fajr same-day alerts so foreground matches SW (maghrib < midnight)
+        const tehranCoords = { lat: 35.6892, lng: 51.389 };
+        const preFajrTehran = new Date("2026-06-15T01:30:00+03:30");
+        state.coords = tehranCoords;
+        state.location = { lat: 35.6892, lng: 51.389, cityAr: "طهران", countryAr: "إيران", tz: "Asia/Tehran", source: "manual" };
+        state.cityTimeZone = "Asia/Tehran";
+        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+        state.hijriOffset = 0;
+        state.showShuruq = false; state.showAsrFadila = true; state.showIshaOpt = true;
+        state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, midnight: true, nightPrayer: false, extraStations: false, hijriOccasions: false };
+        setExcusedPauseActive(false, preFajrTehran);
+        worshipCache.key = "";
+        const preFajrExcusedKey = coreHooks.getIslamicDayKey(preFajrTehran);
+        state.worshipHistory = { [preFajrExcusedKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        worshipCache.key = "";
+        const preFajrCore = buildWorshipStations(preFajrTehran).filter(s => s?.isCore);
+        const preFajrAlerts = buildAlertStations(preFajrTehran, preFajrCore);
+        assert(preFajrAlerts.some(s => s.id === "midnight" && s.time.getTime() > preFajrTehran.getTime()), "Pre-Fajr excused-day alertStations must contain tonight's future midnight");
+        const preFajrSwPayload = buildSwSchedulePayload(preFajrTehran, preFajrCore, preFajrAlerts);
+        const earliestSwFuture = preFajrSwPayload.stations.find(s => s.timeMs > preFajrTehran.getTime());
+        const preFajrNext = scheduleNextStationAlert(preFajrTehran, preFajrCore, preFajrAlerts);
+        assert(
+          Boolean(preFajrNext) && Boolean(earliestSwFuture) &&
+          preFajrNext.id === "maghrib" &&
+          earliestSwFuture.id === "maghrib" &&
+          preFajrNext.time === earliestSwFuture.timeMs,
+          `Pre-Fajr excused-day + midnight must schedule maghrib matching SW payload (fg=${JSON.stringify(preFajrNext)}, sw=${JSON.stringify(earliestSwFuture)})`
+        );
+        // Steady-state 1 Hz ticks on pre-Fajr excused day + midnight must hit scheduler memo with 0 civil-day rebuilds
+        {
+          const origBuildCoreCheck = WorshipSchedule.buildCoreWorshipStations;
+          let preFajrRebuilds = 0;
+          WorshipSchedule.buildCoreWorshipStations = (...args) => { preFajrRebuilds++; return origBuildCoreCheck(...args); };
+          try {
+            for (let sec = 1; sec <= 3; sec++) {
+              const tickNext = scheduleNextStationAlert(new Date(preFajrTehran.getTime() + sec * 1000), preFajrCore, preFajrAlerts);
+              assert(tickNext && tickNext.id === "maghrib" && tickNext.time === earliestSwFuture.timeMs, "Pre-Fajr steady-state memo tick must preserve maghrib target");
+            }
+            assert(preFajrRebuilds === 0, `Pre-Fajr excused-day + midnight 1 Hz ticks must perform 0 civil-day rebuilds (got ${preFajrRebuilds})`);
+          } finally {
+            WorshipSchedule.buildCoreWorshipStations = origBuildCoreCheck;
+          }
+        }
+        state.coords = baghdadCoords;
+        state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+        state.cityTimeZone = "Asia/Baghdad";
+        state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        state.alertPrefs.midnight = false;
+        worshipCache.key = "";
+
         assert(scheduleNextStationAlert(postSunsetNow, []) === null, "scheduleNextStationAlert(now, []) must return null");
         state.alertPrefs.enabled = false;
         assert(scheduleNextStationAlert(postSunsetNow, eveCore) === null, "scheduleNextStationAlert with enabled=false must return null");

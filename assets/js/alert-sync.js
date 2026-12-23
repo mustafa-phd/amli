@@ -502,6 +502,20 @@ function buildPreFajrSameDayAlertStations(now, prefs, tz) {
   });
 }
 
+function collectUpcomingAlertStations(
+  now,
+  prefs,
+  timezone,
+  currentAlerts,
+  { includeNextDay = false, excusedMuted = isExcusedModeActiveForToday(now) } = {}
+) {
+  const included = shouldIncludeUpcomingAlerts(prefs, currentAlerts, excusedMuted);
+  if (!included) return { included: false, sameDayAlerts: [], nextDayAlerts: [] };
+  const sameDayAlerts = buildPreFajrSameDayAlertStations(now, prefs, timezone);
+  const nextDayAlerts = includeNextDay ? buildNextDayAlertStations(now, prefs) : [];
+  return { included: true, sameDayAlerts, nextDayAlerts };
+}
+
 function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
@@ -510,9 +524,10 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const excusedPauseActive = isExcusedPause();
   const excusedMuted = isExcusedModeActiveForToday(now);
   const currentAlerts = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
-  const shouldIncludeUpcoming = shouldIncludeUpcomingAlerts(prefs, currentAlerts, excusedMuted);
-  const sameDayAlerts = shouldIncludeUpcoming ? buildPreFajrSameDayAlertStations(now, prefs, timezone) : [];
-  const nextDayAlerts = shouldIncludeUpcoming ? buildNextDayAlertStations(now, prefs) : [];
+  const { sameDayAlerts, nextDayAlerts } = collectUpcomingAlertStations(now, prefs, timezone, currentAlerts, {
+    includeNextDay: true,
+    excusedMuted
+  });
   const combinedAlerts = (sameDayAlerts.length || nextDayAlerts.length)
     ? [...currentAlerts, ...sameDayAlerts, ...nextDayAlerts]
     : currentAlerts;
@@ -794,11 +809,15 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   };
   considerList(alertStations);
 
-  if (!nextStation && hasStations) {
-    const excusedMuted = isExcusedModeActiveForToday(now);
-    if (shouldIncludeUpcomingAlerts(prefs, alertStations, excusedMuted)) {
-      considerList(buildPreFajrSameDayAlertStations(now, prefs, timezone));
-      considerList(buildNextDayAlertStations(now, prefs));
+  if (hasStations) {
+    const { included, sameDayAlerts } = collectUpcomingAlertStations(now, prefs, timezone, alertStations, {
+      includeNextDay: false
+    });
+    if (included) {
+      considerList(sameDayAlerts);
+      if (!nextStation) {
+        considerList(buildNextDayAlertStations(now, prefs));
+      }
     }
   }
 

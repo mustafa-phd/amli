@@ -51,6 +51,13 @@ import {
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
 import {
+  loadProgressStore,
+  getFastingDayRuling,
+  setWorshipDayFastingStatus,
+  setWorshipDayExcused
+} from "../../assets/js/worship-history.js";
+import { applyBackupRestore } from "../../assets/js/backup.js";
+import {
   toggleItemInCollection,
   createCollection
 } from "../../assets/js/collections-prefs.js";
@@ -756,6 +763,80 @@ async function runCrossTabSyncChecks(assert) {
       ls.getWriteCount(WORSHIP_HISTORY_KEY) === 1,
       `Expected 1 ${WORSHIP_HISTORY_KEY} write on flush after 5-prayer burst, got ${ls.getWriteCount(WORSHIP_HISTORY_KEY)}`
     );
+
+    // 6b1. Immediate loadWorshipHistory / loadProgressStore flushes pending debounced toggles, merges cross-tab edits, and stays zero-write when clean
+    {
+      ls.clear();
+      resetWorshipHistory();
+      loadWorshipHistory();
+      ls.resetCounters();
+
+      // Debounced station, fasting, excused-day, and dhikr toggles survive immediate loadWorshipHistory & loadProgressStore
+      const dhikrDayKey = getIslamicDayKey() || todayKey;
+      const prevDayKey = addHijriDateKeyDays(todayKey, -1);
+      const fastDayKey = getFastingDayRuling(prevDayKey) === "prohibited"
+        ? addHijriDateKeyDays(todayKey, -2)
+        : prevDayKey;
+      syncStationToWorshipHistory(todayKey, "dhuhr", { done: true, steps: [] });
+      setWorshipDayFastingStatus(fastDayKey, "fasted");
+      setWorshipDayExcused(todayKey, true);
+      recordWorshipDhikr(7, false);
+      assert(ls.getWriteCount(WORSHIP_HISTORY_KEY) === 0, "Pending toggles must remain debounced before reload");
+
+      loadWorshipHistory();
+      const afterLoadHist = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
+      assert(
+        state.worshipHistory[todayKey]?.stations?.dhuhr?.done === true &&
+        afterLoadHist[todayKey]?.stations?.dhuhr?.done === true &&
+        state.worshipHistory[fastDayKey]?.fasting === "fasted" &&
+        afterLoadHist[fastDayKey]?.fasting === "fasted" &&
+        state.worshipHistory[todayKey]?.excused === true &&
+        afterLoadHist[todayKey]?.excused === true &&
+        state.worshipHistory[dhikrDayKey]?.dhikrTotal === 7 &&
+        afterLoadHist[dhikrDayKey]?.dhikrTotal === 7,
+        "loadWorshipHistory must flush pending station, fasting, excused-day, and dhikr toggles before reloading"
+      );
+
+      // Clean reload with no pending mutations performs zero writes
+      ls.resetCounters();
+      loadWorshipHistory();
+      loadProgressStore();
+      assert(ls.getWriteCount(WORSHIP_HISTORY_KEY) === 0, `Clean reload must perform 0 writes, got ${ls.getWriteCount(WORSHIP_HISTORY_KEY)}`);
+
+      // Debounced toggle + concurrent cross-tab write in localStorage merges cleanly on immediate loadProgressStore
+      const remoteHistory = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
+      remoteHistory[todayKey].stations.asr = { done: true, steps: [] };
+      ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify(remoteHistory));
+      syncStationToWorshipHistory(todayKey, "maghrib", { done: true, steps: [] });
+      loadProgressStore();
+      const afterCrossTabReload = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
+      assert(
+        state.worshipHistory[todayKey]?.stations?.asr?.done === true &&
+        state.worshipHistory[todayKey]?.stations?.maghrib?.done === true &&
+        afterCrossTabReload[todayKey]?.stations?.asr?.done === true &&
+        afterCrossTabReload[todayKey]?.stations?.maghrib?.done === true,
+        "Immediate loadProgressStore must merge pending local toggle with concurrent cross-tab write"
+      );
+
+      // applyBackupRestore('replace') flushes pending pre-restore mutations before wiping so they cannot replay on reload
+      syncStationToWorshipHistory(todayKey, "isha", { done: true, steps: [] });
+      applyBackupRestore({
+        data: {
+          [WORSHIP_HISTORY_KEY]: {
+            [todayKey]: { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 0, tasbihSessions: 0 }
+          }
+        }
+      }, "replace");
+      loadProgressStore();
+      loadWorshipHistory();
+      const afterReplace = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
+      assert(
+        afterReplace[todayKey]?.stations?.subh?.done === true &&
+        !afterReplace[todayKey]?.stations?.isha &&
+        !state.worshipHistory[todayKey]?.stations?.isha,
+        "applyBackupRestore('replace') must flush pending mutations before wiping so stale pre-restore toggles cannot replay"
+      );
+    }
 
     // 6b2. Shared-shell popover reuse & native dialog transition ordering
     {

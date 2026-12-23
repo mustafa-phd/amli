@@ -12,51 +12,51 @@
 /
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /aml
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /aml.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /calendar
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /calendar.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /library
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /library.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /tracker
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /tracker.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /settings
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /settings.html
   Cache-Control: public, max-age=0, must-revalidate
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
-  Link: </assets/icons/sprite.svg?v=32>; rel=preload; as=image; type=image/svg+xml
+  Link: </assets/icons/sprite.svg?v=33>; rel=preload; as=image; type=image/svg+xml
 /404.html
   Cache-Control: public, max-age=0, must-revalidate
 /sw.js

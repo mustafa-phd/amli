@@ -1271,7 +1271,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=32";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=33";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -2546,7 +2546,6 @@ export function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt =
   const rollover = sunsetRolled ? 1 : (isBeforePrevSunset ? -1 : 0);
   const hasFajr = Boolean(pt && isValidDateObj(pt.fajr));
   const isPreFajr = !sunsetRolled && !isBeforePrevSunset && hasFajr && ref < pt.fajr;
-  const solarPhase = (sunsetRolled || isPreFajr) ? "night" : "day";
   const civilDate = getCivilDate(ref, timeZone);
   const shiftedCivilDate = shiftCivilDate(civilDate, rollover);
   const shiftedGreg = civilDateToUtcNoon(shiftedCivilDate);
@@ -2566,6 +2565,8 @@ export function resolveIslamicDayContext({ now = new Date(), pt = null, prevPt =
       ? nextPt.fajr
       : (hasFajr ? new Date(pt.fajr.getTime() + 86400000) : null);
   }
+
+  const solarPhase = (isPreFajr || (sunsetRolled && (!nightEnd || ref < nightEnd))) ? "night" : "day";
 
   return {
     islamicDow,
