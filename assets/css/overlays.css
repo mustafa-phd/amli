@@ -147,16 +147,16 @@
 .qibla-compass-wrap.is-aligned{border:2px solid var(--c-primary);background:color-mix(in srgb,var(--c-primary-container) 40%,var(--c-sc-low));box-shadow:0 0 0 3px color-mix(in srgb,var(--c-primary) 18%,transparent)}
 .qibla-svg-stage{position:relative;width:min(264px,76vw);aspect-ratio:1/1;display:flex;align-items:center;justify-content:center}
 .qibla-compass-svg{width:100%;height:100%;display:block;overflow:visible}
-.qibla-ring-outer{fill:var(--c-sc-lowest);stroke:var(--c-outline-variant);stroke-width:2.2;transition:stroke .2s,stroke-width .2s}
+.qibla-ring-outer{fill:var(--c-sc-lowest);stroke:var(--c-outline);stroke-width:2.2;transition:stroke .2s,stroke-width .2s}
 .qibla-compass-wrap.is-aligned .qibla-ring-outer{stroke:var(--c-primary);stroke-width:3}
 .qibla-ring-inner{fill:none;stroke:color-mix(in srgb,var(--c-outline-variant) 55%,transparent);stroke-width:1;stroke-dasharray:3 4}
 .qibla-tick{stroke:color-mix(in srgb,var(--c-outline-variant) 75%,transparent);stroke-width:1.1;stroke-linecap:round}
-.qibla-tick-med{stroke:var(--c-outline-variant);stroke-width:1.6}
+.qibla-tick-med{stroke:var(--c-outline);stroke-width:1.6}
 .qibla-tick-major{stroke:var(--c-on-surface-variant);stroke-width:2.4}
 .qibla-cardinal{font:700 0.7188rem/1 var(--f);fill:var(--c-on-surface-variant);text-anchor:middle;dominant-baseline:central}
 .qibla-cardinal-n{fill:var(--c-primary)}
-.qibla-bearing-ray{stroke:color-mix(in srgb,var(--c-primary) 55%,transparent);stroke-width:2;stroke-linecap:round;stroke-dasharray:4 4}
-.qibla-compass-wrap.is-aligned .qibla-bearing-ray{stroke:var(--c-primary);stroke-dasharray:none}
+.qibla-bearing-ray{stroke:var(--c-primary);stroke-width:2;stroke-linecap:round;stroke-dasharray:4 4}
+.qibla-compass-wrap.is-aligned .qibla-bearing-ray{stroke-dasharray:none}
 .qibla-kaaba-halo{fill:var(--c-sc-lowest);stroke:var(--c-primary);stroke-width:2;transition:fill .2s,stroke-width .2s}
 .qibla-compass-wrap.is-aligned .qibla-kaaba-halo{fill:var(--c-primary-container);stroke-width:2.6}
 .qibla-kaaba-badge{fill:#1C1B1F;stroke:#D4AF37;stroke-width:1.3}
@@ -166,7 +166,7 @@
 .qibla-kaaba-deg{font:700 0.5938rem/1 var(--f);fill:var(--c-on-primary);text-anchor:middle;dominant-baseline:central;direction:ltr;unicode-bidi:isolate}
 .qibla-top-marker{fill:var(--c-on-surface-variant);transition:fill .2s}
 .qibla-heading-shaft{stroke:var(--c-on-surface);stroke-width:3.2;stroke-linecap:round;transition:stroke .2s}
-.qibla-heading-tail{stroke:var(--c-outline-variant);stroke-width:2;stroke-linecap:round}
+.qibla-heading-tail{stroke:var(--c-outline);stroke-width:2;stroke-linecap:round}
 .qibla-heading-head{fill:var(--c-on-surface);transition:fill .2s}
 .qibla-compass-wrap.is-aligned .qibla-top-marker,.qibla-compass-wrap.is-aligned .qibla-heading-head{fill:var(--c-primary)}
 .qibla-compass-wrap.is-aligned .qibla-heading-shaft{stroke:var(--c-primary)}
@@ -381,4 +381,28 @@ html[data-contrast="high"] .dlg-head{box-shadow:inset 0 -1px 0 var(--hc-border-c
   .tasbih-stage-pill.done{border:2px solid var(--fc-track-border)}
   .tasbih-stage-pill.done .tasbih-stage-num::before{content:"✓ " / ""}
   .tasbih-stage-pill[aria-current="step"]{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border);font-weight:700}
+  .qibla-compass-wrap.is-aligned{border-color:var(--fc-active-bg);box-shadow:none}
+  .qibla-compass-svg{forced-color-adjust:none}
+  .qibla-ring-outer{fill:Canvas;stroke:var(--fc-track-border)}
+  .qibla-compass-wrap.is-aligned .qibla-ring-outer{stroke:var(--fc-active-bg)}
+  .qibla-ring-inner,.qibla-tick,.qibla-tick-med,.qibla-tick-major{stroke:var(--fc-track-border)}
+  .qibla-cardinal{fill:CanvasText}
+  .qibla-cardinal-n{fill:var(--fc-active-bg)}
+  .qibla-bearing-ray{stroke:var(--fc-active-bg)}
+  .qibla-kaaba-halo{fill:Canvas;stroke:var(--fc-active-bg)}
+  .qibla-compass-wrap.is-aligned .qibla-kaaba-halo{fill:var(--fc-active-bg);stroke:var(--fc-active-border)}
+  .qibla-kaaba-badge{fill:CanvasText;stroke:var(--fc-active-bg)}
+  .qibla-kaaba-band,.qibla-kaaba-door{fill:Canvas}
+  .qibla-kaaba-pill{fill:var(--fc-active-bg);stroke:var(--fc-active-border)}
+  .qibla-kaaba-deg{fill:var(--fc-active-fg)}
+  .qibla-top-marker,.qibla-heading-head{fill:CanvasText}
+  .qibla-heading-shaft,.qibla-heading-tail{stroke:CanvasText}
+  .qibla-compass-wrap.is-aligned .qibla-top-marker,.qibla-compass-wrap.is-aligned .qibla-heading-head{fill:var(--fc-active-bg)}
+  .qibla-compass-wrap.is-aligned .qibla-heading-shaft{stroke:var(--fc-active-bg)}
+  .qibla-hub{fill:Canvas;stroke:CanvasText}
+  .qibla-hub-core{fill:var(--fc-active-bg)}
+  .qibla-compass-wrap.is-aligned .qibla-hub{fill:var(--fc-active-bg);stroke:var(--fc-active-border)}
+  .qibla-compass-wrap.is-aligned .qibla-hub-core{fill:var(--fc-active-fg)}
+  .qibla-align-pill{background:Canvas;color:CanvasText;border:1px solid var(--fc-track-border)}
+  .qibla-align-pill.is-aligned{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}
 }

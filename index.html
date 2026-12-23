@@ -14,11 +14,11 @@
 <title>مفاتيح الجنان — أوقات</title>
 <meta name="theme-color" content="#F5FBF8" id="themeMeta">
 <script>(()=>{const r=typeof document!=="undefined"&&document.documentElement;if(!r)return;let h=null,k="light",t=17,u=2.15,l=false,c="";try{c=typeof location!=="undefined"&&location.pathname?location.pathname:""}catch{}const g=c.endsWith("/aml")||c.endsWith("/aml.html")||c.endsWith("/aml/");let f=null;try{h=localStorage;if(h.getItem("mafatih_theme")==="dark")k="dark";f=h.getItem("mafatih_contrast")}catch{}if(f==="high"||f==="normal")r.setAttribute("data-contrast",f);else if(typeof window!=="undefined"&&window.matchMedia?.("(prefers-contrast: more)")?.matches)r.setAttribute("data-contrast","high");else r.removeAttribute("data-contrast");r.setAttribute("data-theme",k);const j=v=>{const n=Number(v);return Number.isFinite(n)?Math.max(14,Math.min(30,Math.round(n))):17};try{const c=h&&h.getItem("mafatih_reader_prefs");if(c){const p=JSON.parse(c);if(p&&typeof p==="object"){if(p.fontSize!=null)t=j(p.fontSize);const n=Number(p.lineHeight);if(p.lineHeight!=null&&Number.isFinite(n))u=[1.8,2.15,2.5].reduce((a,b)=>Math.abs(b-n)<Math.abs(a-n)?b:a);if(p.sepia===true)l=true}}else if(h){const a=h.getItem("mafatih_reader_font_size");if(a!==null&&a!=="")t=j(a)}}catch{}const d=g&&l;if(d)r.setAttribute("data-reader-surface","sepia");else r.removeAttribute("data-reader-surface");const m=document.getElementById("themeMeta");if(m)m.content=k==="dark"?(d?"#211B14":"#0F1512"):(d?"#F6EFE0":"#F5FBF8");const s=r.style;const q=Math.max(12,Math.min(16,Math.round((13+(t-17)*0.25)*10)/10));const o=Math.round((q/13)*10000)/10000;s.setProperty("--reader-font-size",`${t}px`);s.setProperty("--ui-font-scale",String(o));s.setProperty("--reader-line-height",String(u));r.setAttribute("data-booting","");if(typeof setTimeout==="function"){setTimeout(()=>{r.removeAttribute("data-booting")},400)}try{if(g&&typeof fetch==="function"&&typeof URLSearchParams==="function"){const c=new URLSearchParams(location.search);const a=c.get("id")||c.get("deed");const b=a&&/^\d+$/.test(a.trim())?Number(a.trim()):null;if(b&&b>0){const a=Math.floor(b/50);const c=typeof AbortController==="function"?new AbortController():null;const d=fetch(`./data/details/chunk_${a}.json`,c?{signal:c.signal}:undefined).then(a=>(a&&a.ok?a.json():null)).catch(()=>null);window.__amlChunkPrefetch={bucket:a,promise:d,controller:c}}}else if(document.head){const a=b=>{const a=document.createElement("link");a.rel="preload";a.as="fetch";a.crossOrigin="anonymous";if(typeof a.setAttribute==="function")a.setAttribute("fetchpriority","low");else a.fetchPriority="low";a.href=b;document.head.appendChild(a)};const f=c==="/"||c===""||c.endsWith("/index.html")||c.endsWith("/index")||c.endsWith("/index/");const b=c.endsWith("/calendar")||c.endsWith("/calendar.html")||c.endsWith("/calendar/");const d=c.endsWith("/library")||c.endsWith("/library.html")||c.endsWith("/library/");if(f){const b=Boolean(h&&h.getItem("mafatih_catalog_idb_warm_home_v1")==="1");if(!b){a("./data/mafatih_home_index.json");a("./data/calendar_schedule.json")}}else if(b){const b=Boolean(h&&h.getItem("mafatih_catalog_idb_warm_full_v1")==="1");if(!b){a("./data/mafatih_index.json")}}else if(d&&h){const b=new Set();const c=a=>{if(!Array.isArray(a))return;for(let i=0;i<a.length;i++){const n=Number(a[i]);if(Number.isInteger(n)&&n>0)b.add(n)}};try{const a=h.getItem("mafatih_collections");if(a){const b=JSON.parse(a);if(Array.isArray(b)){for(let i=0;i<b.length;i++){const e=b[i];if(!e||typeof e!=="object")continue;const a=e.id==="favorites"||Boolean(e.isDefault);if(!a&&!(typeof e.name==="string"&&e.name.trim()))continue;c(e.items)}}}}catch{}try{const a=h.getItem("mafatih_bookmarks");if(a)c(JSON.parse(a))}catch{}if(b.size>0){let d=null;try{const a=h.getItem("mafatih_saved_deed_meta_v1");if(a){const b=JSON.parse(a);if(b&&typeof b==="object"&&!Array.isArray(b))d=b}}catch{}let c=!d;if(!c){for(const e of b){const a=d[String(e)];if(!a||typeof a!=="object"||typeof a.title!=="string"||!a.title.trim()){c=true;break}}}if(c){const b=document.createElement("link");b.rel="modulepreload";if(typeof b.setAttribute==="function")b.setAttribute("fetchpriority","low");else b.fetchPriority="low";b.href="./assets/js/catalog-store.min.js";document.head.appendChild(b);const c=h.getItem("mafatih_catalog_idb_warm_full_v1")==="1"||h.getItem("mafatih_catalog_idb_warm_v1")==="1";if(!c){a("./data/mafatih_index.json")}}}}}}catch{}})();</script>
-<link rel="stylesheet" href="./assets/css/base.min.css?v=26">
-<link rel="stylesheet" href="./assets/css/times.min.css?v=26">
+<link rel="stylesheet" href="./assets/css/base.min.css?v=27">
+<link rel="stylesheet" href="./assets/css/times.min.css?v=27">
 <link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" as="image" type="image/svg+xml" href="./assets/icons/sprite.svg?v=26">
-<link rel="modulepreload" href="./assets/js/pages/times.min.js?v=26" fetchpriority="low">
+<link rel="preload" as="image" type="image/svg+xml" href="./assets/icons/sprite.svg?v=27">
+<link rel="modulepreload" href="./assets/js/pages/times.min.js?v=27" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/state.min.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/core-app.min.js" fetchpriority="low">
 <link rel="modulepreload" href="./assets/js/shared-shell.min.js" fetchpriority="low">
@@ -42,11 +42,11 @@
     <div class="hijri-bar" title="التاريخ الهجري">
       <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot">
         <span id="hijriDateLabel" class="sk-w3" data-sk data-sk-cache="30" aria-hidden="true">&nbsp;</span>
-        <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-calendar_month"/></svg>
+        <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-calendar_month"/></svg>
       </button>
     </div>
     <div class="header-progress-pill" id="dailySummaryBar" role="status" aria-live="polite" aria-label="إنجاز أعمال اليوم">
-      <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-task_alt"/></svg>
+      <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-task_alt"/></svg>
       <span class="hp-label">إنجاز</span>
       <span class="hp-count sk-w1" id="dailyProgressCount" data-sk aria-hidden="true">&nbsp;</span>
     </div>
@@ -54,13 +54,13 @@
 
   <div class="bar-actions">
     <button type="button" class="header-timetable-btn sl" id="monthlyTimetableBtn" aria-label="إمساكية" aria-haspopup="dialog" aria-controls="modalRoot" title="إمساكية">
-      <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-calendar_month"/></svg>
+      <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-calendar_month"/></svg>
       <span class="icon-btn-label">إمساكية</span>
     </button>
     <div class="menu-wrap" id="notifMenuWrap">
-      <button type="button" class="icon-btn sl focus-inset" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-notifications"/></svg><span class="icon-btn-label">الإشعارات</span></button>
+      <button type="button" class="icon-btn sl focus-inset" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات"><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-notifications"/></svg><span class="icon-btn-label">الإشعارات</span></button>
     </div>
-    <a class="icon-btn sl focus-inset" id="settingsBtn" href="/settings?from=times" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>
+    <a class="icon-btn sl focus-inset" id="settingsBtn" href="/settings?from=times" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>
   </div>
 </header>
 
@@ -68,7 +68,7 @@
   <div class="sticky-clock-inner">
     <button type="button" class="sticky-clock-card sl" id="stickyClockMainBtn" tabindex="-1">
       <span class="sticky-clock-lead">
-        <span class="sticky-clock-ic" aria-hidden="true"><svg class="ms s16" id="stickyClockIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-auto_awesome"/></svg></span>
+        <span class="sticky-clock-ic" aria-hidden="true"><svg class="ms s16" id="stickyClockIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-auto_awesome"/></svg></span>
         <span class="sticky-clock-info">
           <span class="sticky-clock-name" id="stickyClockName"></span>
         </span>
@@ -85,26 +85,26 @@
         <div class="hero-meta-row">
           <div class="hero-meta-pills">
             <button type="button" class="loc-pill sl" id="locationPillBtn" aria-haspopup="dialog" aria-controls="modalRoot">
-              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-location_on"/></svg>
+              <svg class="ms s16" width="16" height="16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-location_on"/></svg>
               <span class="loc-pill-text sk-w2" id="locationPillText" data-sk data-sk-cache aria-hidden="true">&nbsp;</span>
-              <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-keyboard_arrow_down"/></svg>
+              <svg class="ms s16 loc-pill-chev" width="16" height="16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-keyboard_arrow_down"/></svg>
             </button>
           </div>
           <div class="hero-meta-actions">
             <button type="button" class="icon-btn hero-qibla-btn sl" id="qiblaBtn" aria-label="بوصلة اتجاه القبلة" title="اتجاه القبلة" aria-haspopup="dialog" aria-controls="modalRoot">
-              <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-explore"/></svg>
+              <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-explore"/></svg>
             </button>
           </div>
         </div>
         <button type="button" class="hc-top sl" id="bigClockCard" aria-label="جارٍ تحميل الوقت القادم، اضغط لاختيار المدينة يدوياً" data-sk-label="1">
           <div class="hc-name-wrap">
-            <svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="./assets/icons/sprite.svg?v=26#ic-auto_awesome"/></svg>
+            <svg class="ms s16" width="16" height="16" aria-hidden="true" id="bigClockIcon"><use href="./assets/icons/sprite.svg?v=27#ic-auto_awesome"/></svg>
             <div class="hc-name sk-w4" id="bigClockName" data-sk data-sk-cache="30" data-sk-group="big" aria-hidden="true">&nbsp;</div>
           </div>
           <div class="hc-cd sk-w3" id="bigClockCd" data-sk data-sk-cd data-sk-group="big" aria-hidden="true">&nbsp;</div>
         </button>
         <button type="button" class="mini-clock sl" id="miniClockBtn" aria-label="جارٍ تحميل الصلاة أو العمل التالي، اضغط لاختيار المدينة يدوياً" data-sk-label="1">
-          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="./assets/icons/sprite.svg?v=26#ic-mosque"/></svg><span id="miniClockText" class="sk-w4" data-sk data-sk-cache="30" data-sk-group="mini" aria-hidden="true">&nbsp;</span></span>
+          <span class="mc-l"><svg class="ms s16" width="16" height="16" aria-hidden="true" id="miniClockIcon"><use href="./assets/icons/sprite.svg?v=27#ic-mosque"/></svg><span id="miniClockText" class="sk-w4" data-sk data-sk-cache="30" data-sk-group="mini" aria-hidden="true">&nbsp;</span></span>
           <span class="mc-cd sk-w2" id="miniClockCd" data-sk data-sk-cd data-sk-group="mini" aria-hidden="true">&nbsp;</span>
         </button>
       </div>
@@ -113,7 +113,7 @@
       <section class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1" aria-label="أعمال ومناسبات اليوم بدون وقت محدد">
         <h2 class="anytime-shelf-heading"><button type="button" class="anytime-shelf-toggle sl focus-inset" id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled>
           <span class="anytime-shelf-toggle-main">
-            <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-auto_awesome"/></svg>
+            <svg class="ms s20" width="20" height="20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-auto_awesome"/></svg>
             <span class="anytime-shelf-text">
               <span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>
               <span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>
@@ -121,7 +121,7 @@
           </span>
           <span class="anytime-shelf-right">
             <span class="anytime-shelf-badge" id="anytimeShelfCount">…</span>
-            <svg class="ms s20 anytime-shelf-chev" width="20" height="20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-keyboard_arrow_down"/></svg>
+            <svg class="ms s20 anytime-shelf-chev" width="20" height="20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-keyboard_arrow_down"/></svg>
           </span>
         </button></h2>
         <div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>
@@ -135,15 +135,15 @@
     <section aria-label="أوقات الصلاة وأعمال اليوم">
       <div class="worship-options-disclosure" id="worshipOptionsDisclosure" role="region" aria-label="أعمال اختيارية وفضيلة" hidden>
         <div class="worship-options-header">
-          <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
+          <span class="wo-summary-main"><svg class="ms s18" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-tune"/></svg><span class="wo-qibla-label">أعمال اختيارية وفضيلة</span></span>
           <span class="wo-summary-meta"><span class="wo-toggle-badge" id="worshipToggleCountBadge">مفعّل (1)</span></span>
         </div>
         <div class="worship-options-panel" id="worshipOptionsPanel" hidden>
           <div id="timerFilterBar" class="worship-options-row" role="group" aria-label="تصفية أعمال اليوم"></div>
           <div class="worship-options-row worship-timings-row" role="group" aria-label="أوقات وفضيلة إضافية">
-            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label>
-            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label>
-            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label>
+            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-wb_sunny"/></svg>صلاة الشروق</span><span class="sw"><input type="checkbox" id="toggleShuruq"><span class="thumb"></span></span></label>
+            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-wb_twilight"/></svg>فضيلة العصر</span><span class="sw"><input type="checkbox" id="toggleAsrFadila"><span class="thumb"></span></span></label>
+            <label class="sw-row"><span class="sw-label"><svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-nights_stay"/></svg>عشاء منفصل</span><span class="sw"><input type="checkbox" id="toggleIshaOpt"><span class="thumb"></span></span></label>
           </div>
         </div>
       </div>
@@ -154,7 +154,7 @@
 
 <!-- FLOATING TASBIH ACTION BUTTON -->
 <button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog">
-  <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-tasbih"/></svg>
+  <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-tasbih"/></svg>
   <span class="tasbih-fab-label">مسبحة</span>
 </button>
 
@@ -162,33 +162,33 @@
 <nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
   <div class="bottom-nav-inner">
     <a class="bottom-nav-link sl focus-inset active" id="nav-times" href="/" aria-current="page">
-      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="./assets/icons/sprite.svg?v=26#ic-schedule"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=26#ic-schedule-fill"/></svg></span>
+      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="./assets/icons/sprite.svg?v=27#ic-schedule"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=27#ic-schedule-fill"/></svg></span>
       <span class="bottom-nav-label">أوقات</span>
     </a>
     <a class="bottom-nav-link sl focus-inset" id="nav-calendar" href="/calendar">
-      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="./assets/icons/sprite.svg?v=26#ic-search"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=26#ic-search"/></svg></span>
+      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="./assets/icons/sprite.svg?v=27#ic-search"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=27#ic-search"/></svg></span>
       <span class="bottom-nav-label">بحث</span>
     </a>
     <a class="bottom-nav-link sl focus-inset" id="nav-library" href="/library">
-      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="./assets/icons/sprite.svg?v=26#ic-collections_bookmark"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=26#ic-collections_bookmark-fill"/></svg></span>
+      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="./assets/icons/sprite.svg?v=27#ic-collections_bookmark"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=27#ic-collections_bookmark-fill"/></svg></span>
       <span class="bottom-nav-label">محفوظاتي</span>
     </a>
     <a class="bottom-nav-link sl focus-inset" id="nav-tracker" href="/tracker">
-      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="./assets/icons/sprite.svg?v=26#ic-task_alt"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=26#ic-task_alt"/></svg></span>
+      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true"><use class="ic-out" href="./assets/icons/sprite.svg?v=27#ic-task_alt"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=27#ic-task_alt"/></svg></span>
       <span class="bottom-nav-label">عملي</span>
     </a>
   </div>
 </nav>
 
 <div class="snack" id="snack" popover="manual" hidden>
-  <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=26#ic-check_circle"/></svg>
+  <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=27#ic-check_circle"/></svg>
   <span id="snackMsg"></span>
   <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>
 </div>
 <div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
 <div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>
 
-<script src="./assets/js/skeleton-boot.min.js?v=26"></script>
-<script type="module" src="./assets/js/pages/times.min.js?v=26"></script>
+<script src="./assets/js/skeleton-boot.min.js?v=27"></script>
+<script type="module" src="./assets/js/pages/times.min.js?v=27"></script>
 </body>
 </html>
