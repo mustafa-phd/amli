@@ -578,6 +578,7 @@ function importLegacyCompletionMapIntoHistory(targetHistory, rawStore) {
 }
 
 function loadWorshipHistory(now) {
+  flushWorshipHistorySave(now);
   let parsed = {};
   const initialRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
   try {

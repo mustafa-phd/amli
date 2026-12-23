@@ -462,6 +462,50 @@ export function validateAstroEngine() {
     errors.push(`Reykjavik after post-midnight sunset: expected night/isPreFajr=true/rollover=0, got ${JSON.stringify({ solarPhase: ctxAfterSunset.solarPhase, isPreFajr: ctxAfterSunset.isPreFajr, rollover: ctxAfterSunset.rollover })}`);
   }
 
+  // 13b. High-latitude summer solstice with uncapped negative manual Fajr offset placing nextPt.fajr before civil midnight
+  checks++;
+  const londonCoords = { lat: 51.5074, lng: -0.1278 };
+  const londonNegFajrSettings = { method: "Jafari", adjustments: { fajr: -180 } };
+  const londonJune20 = AstroEngine.computeDaySchedule(londonCoords, { year: 2026, month: 6, day: 20 }, londonNegFajrSettings, { timeZone: "Europe/London" });
+  const londonJune21 = AstroEngine.computeDaySchedule(londonCoords, { year: 2026, month: 6, day: 21 }, londonNegFajrSettings, { timeZone: "Europe/London" });
+  const londonMidnight = new Date("2026-06-21T00:00:00+01:00");
+  if (!(londonJune21.pt.fajr > londonJune20.pt.sunset && londonJune21.pt.fajr < londonMidnight)) {
+    errors.push(`London solstice -180m Fajr setup expected nextPt.fajr between sunset and civil midnight, got sunset=${londonJune20.pt.sunset?.toISOString()} nextFajr=${londonJune21.pt.fajr?.toISOString()}`);
+  }
+  const londonMidNight = new Date(Math.floor((londonJune20.pt.sunset.getTime() + londonJune21.pt.fajr.getTime()) / 2));
+  const ctxLondonNight = WorshipSchedule.resolveIslamicDayContext({
+    now: londonMidNight,
+    pt: londonJune20.pt,
+    nextPt: londonJune21.pt,
+    timeZone: "Europe/London"
+  });
+  if (ctxLondonNight.solarPhase !== "night" || ctxLondonNight.sunsetRolled !== true || ctxLondonNight.rollover !== 1) {
+    errors.push(`London solstice between sunset and nightEnd: expected solarPhase=night/sunsetRolled=true/rollover=1, got ${JSON.stringify({ solarPhase: ctxLondonNight.solarPhase, sunsetRolled: ctxLondonNight.sunsetRolled, rollover: ctxLondonNight.rollover })}`);
+  }
+  for (const [label, probe] of [
+    ["at nightEnd", londonJune21.pt.fajr],
+    ["after nightEnd before midnight", new Date(Math.min(londonJune21.pt.fajr.getTime() + 5 * 60000, londonMidnight.getTime() - 60000))]
+  ]) {
+    const ctxLondonDay = WorshipSchedule.resolveIslamicDayContext({
+      now: probe,
+      pt: londonJune20.pt,
+      nextPt: londonJune21.pt,
+      timeZone: "Europe/London"
+    });
+    if (ctxLondonDay.solarPhase !== "day" || ctxLondonDay.sunsetRolled !== true || ctxLondonDay.isAfterSunset !== true || ctxLondonDay.rollover !== 1) {
+      errors.push(`London solstice ${label}: expected solarPhase=day/sunsetRolled=true/rollover=1, got ${JSON.stringify({ solarPhase: ctxLondonDay.solarPhase, sunsetRolled: ctxLondonDay.sunsetRolled, rollover: ctxLondonDay.rollover })}`);
+    }
+  }
+  const ctxMissingNightEnd = WorshipSchedule.resolveIslamicDayContext({
+    now: new Date(londonJune20.pt.sunset.getTime() + 60000),
+    pt: { sunset: londonJune20.pt.sunset },
+    nextPt: null,
+    timeZone: "Europe/London"
+  });
+  if (ctxMissingNightEnd.solarPhase !== "night" || ctxMissingNightEnd.nightEnd !== null || ctxMissingNightEnd.sunsetRolled !== true) {
+    errors.push(`Post-sunset with missing nightEnd fallback: expected solarPhase=night/nightEnd=null/sunsetRolled=true, got ${JSON.stringify({ solarPhase: ctxMissingNightEnd.solarPhase, nightEnd: ctxMissingNightEnd.nightEnd, sunsetRolled: ctxMissingNightEnd.sunsetRolled })}`);
+  }
+
   // 14. Omitted timeZone parity with runtime local timezone in AstroEngine.computeDaySchedule
   checks++;
   const runtimeTz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";

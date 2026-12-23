@@ -1091,6 +1091,7 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
   const restoreMode = mode === "replace" ? "replace" : "merge";
   const incoming = validated.data;
 
+  coreHooks.flushPendingTasbihPersistence?.(now);
   capturePreRestoreSnapshot(now);
 
   const qadaExcluded = Boolean(validated.qadaExcluded);
