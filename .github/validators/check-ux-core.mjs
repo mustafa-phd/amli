@@ -297,10 +297,9 @@ export async function validateUxCore(datasets) {
   }
   const schedProgMatch = readerJs.match(/function scheduleReaderProgressUI\(\)\s*\{[\s\S]*?\n\}/);
   assert(Boolean(schedProgMatch) && !/requestAnimationFrame\(\s*updateReaderProgressUI\s*\)/.test(schedProgMatch[0]) && /requestAnimationFrame\(\s*\(\)\s*=>\s*updateReaderProgressUI\(\)\s*\)/.test(schedProgMatch[0]), "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback");
-  const eduLoopMatch = timesJs.match(/for\s*\([^)]*educationalProstrationCards\.length[\s\S]*?desiredEduCards\.push\(wrap\);/);
-  assert(Boolean(eduLoopMatch) && eduLoopMatch[0].includes("link.href = `/aml?id=${encodeURIComponent(String(def.id))}`;") && !eduLoopMatch[0].includes("from=times"), "times.js educationalProstrationCards links must omit from=times");
-  const renderItemMatch = readerJs.match(/function renderReaderItemContent\([\s\S]*?const timingHtml = renderTimingSummaryHtml/);
-  assert(Boolean(renderItemMatch) && renderItemMatch[0].includes("SAJDA_SHUKR_EDUCATIONAL_IDS") && /allowComplete\s*=.*!/.test(renderItemMatch[0]), "reader.js renderReaderItemContent must disable allowComplete for SAJDA_SHUKR_EDUCATIONAL_IDS");
+  assert(!timesJs.includes("getEducationalProstrationCards") && !timesJs.includes("EDUCATIONAL_PROSTRATION_KIND") && !timesJs.includes("سجدة الشكر (تعليمية)") && !timesJs.includes("is-educational-card"), "times.js must not render removed educational prostration section");
+  assert(!timesCss.includes(".w-card-link-cue"), "times.css must not keep dead .w-card-link-cue rule");
+  assert(readerJs.includes("const SAJDA_SHUKR_JUMP_IDS = new Set([435, 436, 437]);") && readerJs.includes("const SAJDA_SHUKR_DUAS_ID = 438;"), "reader.js must keep Sajdah al-Shukr jump link for #435/#436/#437 -> #438");
 
   for (const [label, src] of [["times.js", timesJs], ["calendar.js", calendarJs], ["pages/tracker.js", trackerJs], ["core-app.js", coreJs], ["backup.js", sources.backupJs]]) {
     assert(!src.includes("QADA_GREGORIAN_MONTHS_AR"), `${label} must not define duplicate QADA_GREGORIAN_MONTHS_AR`);

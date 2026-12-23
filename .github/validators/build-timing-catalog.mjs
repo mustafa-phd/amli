@@ -90,8 +90,7 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
     const hasScheduleMode = Boolean(item.schedule_mode) && item.schedule_mode !== "unscheduled";
     const hasCalendarRules = Array.isArray(item.calendar_rules) && item.calendar_rules.length > 0;
     const isInBuckets = bucketIds.has(item.id);
-    const isEducationalProstration = item.home_section === "educational_prostration";
-    if (isNonAnytime || isDailyOrWeekly || hasScheduleMode || hasCalendarRules || isInBuckets || isEducationalProstration) {
+    if (isNonAnytime || isDailyOrWeekly || hasScheduleMode || hasCalendarRules || isInBuckets) {
       includedIds.add(item.id);
     }
   }

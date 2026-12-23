@@ -682,7 +682,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
 
   // Prostration of gratitude
-  if (item?.home_section === "educational_prostration" || /سجده الشكر|سجود الشكر/.test(titleAbout)) {
+  if (/سجده الشكر|سجود الشكر/.test(titleAbout) || /سجدة الشكر|سجود الشكر/.test(item?.execution_window?.label_ar || "")) {
     tags.push("سجدة الشكر");
   }
 

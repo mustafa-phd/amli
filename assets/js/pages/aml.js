@@ -1201,11 +1201,11 @@ function renderDeedTasbihLaunchHtml(item) {
   return `<div class="reader-tasbih-launch-bar" id="readerTasbihLaunchBar" role="region" aria-label="تسبيح العمل">${btnsHtml}</div>`;
 }
 
-const SAJDA_SHUKR_EDUCATIONAL_IDS = new Set([435, 436, 437]);
+const SAJDA_SHUKR_JUMP_IDS = new Set([435, 436, 437]);
 const SAJDA_SHUKR_DUAS_ID = 438;
 
 function renderSajdaDuasLinkHtml(item) {
-  if (!item || !SAJDA_SHUKR_EDUCATIONAL_IDS.has(Number(item.id))) return "";
+  if (!item || !SAJDA_SHUKR_JUMP_IDS.has(Number(item.id))) return "";
   const fromParam = isOpenedFromTimesPage() ? "&from=times" : "";
   const href = `/aml?id=${SAJDA_SHUKR_DUAS_ID}${fromParam}`;
   return `
@@ -1247,8 +1247,7 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const steps = nonActionable ? [] : getItemSteps(merged);
   const rawPrepItems = nonActionable ? [] : getAccordionItems(steps, { includeWudu: true, wuduFirst: true });
   const totalSteps = rawPrepItems.length;
-  const isEducationalProstration = SAJDA_SHUKR_EDUCATIONAL_IDS.has(Number(it.id));
-  const allowComplete = isOpenedFromTimesPage() && !isEducationalProstration;
+  const allowComplete = isOpenedFromTimesPage();
   const progress = nonActionable ? { done: false, steps: [] } : getItemProgress(dateKey, itemId);
   const timingHtml = renderTimingSummaryHtml(merged, { nonActionable, progress, allowComplete });
   const arabicText = hasArabicText(merged) ? merged.arabic_text.trim() : "";

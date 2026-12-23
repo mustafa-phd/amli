@@ -1353,8 +1353,28 @@ function buildWorshipStations(now = new Date()) {
     if (timedEntry.isStandaloneTimed) {
       standaloneTimedDeeds.push(timedEntry);
     } else if (timedEntry.parentStationId !== "anytime_daily") {
-      if (!groupedMafatih.has(timedEntry.parentStationId)) groupedMafatih.set(timedEntry.parentStationId, []);
-      groupedMafatih.get(timedEntry.parentStationId).push(timedEntry);
+      const prayerTriggers = Array.isArray(ew && ew.prayer_triggers) ? ew.prayer_triggers : null;
+      if (prayerTriggers && prayerTriggers.length > 1) {
+        const attachedStations = new Set();
+        for (let t = 0; t < prayerTriggers.length; t++) {
+          const trig = prayerTriggers[t];
+          const targetStationId = trig === "fajr" ? "subh" : trig;
+          if (!coreIdSet.has(targetStationId) || attachedStations.has(targetStationId)) continue;
+          attachedStations.add(targetStationId);
+          const entryForStation = targetStationId === timedEntry.parentStationId
+            ? timedEntry
+            : { ...timedEntry, parentStationId: targetStationId };
+          if (!groupedMafatih.has(targetStationId)) groupedMafatih.set(targetStationId, []);
+          groupedMafatih.get(targetStationId).push(entryForStation);
+        }
+        if (!attachedStations.has(timedEntry.parentStationId)) {
+          if (!groupedMafatih.has(timedEntry.parentStationId)) groupedMafatih.set(timedEntry.parentStationId, []);
+          groupedMafatih.get(timedEntry.parentStationId).push(timedEntry);
+        }
+      } else {
+        if (!groupedMafatih.has(timedEntry.parentStationId)) groupedMafatih.set(timedEntry.parentStationId, []);
+        groupedMafatih.get(timedEntry.parentStationId).push(timedEntry);
+      }
     }
   }
 
