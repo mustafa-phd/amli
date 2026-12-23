@@ -271,6 +271,8 @@ export async function validateSwCacheSafety() {
     {
       label: "on /settings",
       clients: [{ url: `${ORIGIN}/settings` }],
+      expectedHtmlRoutes: ["./settings"],
+      excludedHtmlRoutes: ["./", "./calendar", "./library", "./tracker", "./aml"],
       forceCache: ["./assets/js/core-app.min.js", "./assets/js/state.min.js"],
       defaultCache: [`./assets/css/base.min.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"],
       excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json"]
@@ -278,18 +280,24 @@ export async function validateSwCacheSafety() {
     {
       label: "with no window clients",
       clients: [],
+      expectedHtmlRoutes: allCleanHtmlRoutes,
+      excludedHtmlRoutes: [],
       forceCache: ["./data/mafatih_home_index.json"],
       excluded: ["./data/sources_catalog.json", "./data/cities.json"]
     },
     {
       label: "on /aml",
       clients: [{ url: `${ORIGIN}/aml?id=1` }],
+      expectedHtmlRoutes: ["./aml"],
+      excludedHtmlRoutes: ["./", "./calendar", "./library", "./tracker", "./settings"],
       forceCache: ["./data/sources_catalog.json"],
       excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json"]
     },
     {
       label: "on /",
       clients: [{ url: `${ORIGIN}/` }],
+      expectedHtmlRoutes: ["./"],
+      excludedHtmlRoutes: ["./calendar", "./library", "./tracker", "./settings", "./aml"],
       forceCache: ["./data/mafatih_home_index.json"],
       excluded: ["./data/cities.json", "./data/sources_catalog.json"]
     }
@@ -298,8 +306,11 @@ export async function validateSwCacheSafety() {
     const { sandbox, fetchCalls } = createRecordingInstallSandbox(swSrc, fc.clients);
     await dispatchLifecycle(sandbox, "install");
     const byUrl = new Map(fetchCalls.map(c => [c.url, c.cache]));
-    for (const route of allCleanHtmlRoutes) {
-      assert(byUrl.get(route) === "force-cache", `sw.js fresh install ${fc.label} must precache HTML shell ${route} with { cache: 'force-cache' } (got ${byUrl.get(route)})`);
+    for (const route of fc.expectedHtmlRoutes) {
+      assert(byUrl.get(route) === "force-cache", `sw.js fresh install ${fc.label} must precache active HTML shell ${route} with { cache: 'force-cache' } (got ${byUrl.get(route)})`);
+    }
+    for (const route of fc.excludedHtmlRoutes) {
+      assert(!byUrl.has(route), `sw.js fresh install ${fc.label} must exclude unvisited HTML route ${route}`);
     }
     for (const asset of fc.forceCache || []) {
       assert(byUrl.get(asset) === "force-cache", `sw.js fresh install ${fc.label} must fetch ${asset} with { cache: 'force-cache' } (got ${byUrl.get(asset)})`);
@@ -310,6 +321,45 @@ export async function validateSwCacheSafety() {
     for (const asset of fc.excluded || []) {
       assert(!byUrl.has(asset), `sw.js fresh install ${fc.label} must not precache unrelated/deferred asset ${asset}`);
     }
+  }
+
+  // 1f. Behavioral test: WARM_SECONDARY_ROUTES populates only missing HTML routes with force-cache, is idempotent, and tolerates network failures
+  {
+    const { sandbox: warmSandbox, fetchCalls: warmFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
+    await dispatchLifecycle(warmSandbox, "install");
+    const msgHandlers = warmSandbox.listeners.get("message") || [];
+    assert(msgHandlers.length === 1, "sw.js must register a message listener");
+    const dispatchMsg = async data => {
+      let waitP = Promise.resolve();
+      msgHandlers[0]({ data, waitUntil(p) { waitP = Promise.resolve(p); } });
+      await waitP;
+    };
+    const beforeWarmCount = warmFetchCalls.length;
+    await dispatchMsg({ type: "WARM_SECONDARY_ROUTES" });
+    const warmedCalls = warmFetchCalls.slice(beforeWarmCount);
+    const warmedByUrl = new Map(warmedCalls.map(c => [c.url, c.cache]));
+    assert(!warmedByUrl.has("./"), "WARM_SECONDARY_ROUTES must skip already-cached active route ./");
+    for (const route of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
+      assert(warmedByUrl.get(route) === "force-cache", `WARM_SECONDARY_ROUTES must fetch missing route ${route} with { cache: 'force-cache' } (got ${warmedByUrl.get(route)})`);
+    }
+    const warmCache = await warmSandbox.store.caches.open(cacheName);
+    for (const key of ["./index.html", "./calendar.html", "./library.html", "./tracker.html", "./settings.html", "./aml.html"]) {
+      const hit = await warmCache.match(key);
+      assert(Boolean(hit && hit.ok), `WARM_SECONDARY_ROUTES must populate ${key} in ${cacheName}`);
+    }
+    const afterFirstWarmCount = warmFetchCalls.length;
+    await dispatchMsg({ type: "WARM_SECONDARY_ROUTES" });
+    assert(warmFetchCalls.length === afterFirstWarmCount, `Second WARM_SECONDARY_ROUTES must issue 0 fetches when all 6 routes are cached (got ${warmFetchCalls.length - afterFirstWarmCount})`);
+
+    // Network failure tolerance
+    const failSandbox = loadSwSandbox(swSrc, {
+      origin: ORIGIN,
+      fetchImpl: async () => { throw new Error("Simulated offline"); }
+    });
+    const failMsg = (failSandbox.listeners.get("message") || [])[0];
+    let failWait = Promise.resolve();
+    failMsg({ data: { type: "WARM_SECONDARY_ROUTES" }, waitUntil(p) { failWait = Promise.resolve(p); } });
+    await failWait;
   }
 
   // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online

@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=40";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=40";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=41";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=41";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -172,25 +172,46 @@ function runWithOverlaysCss(fn) {
   else ensureOverlaysCss().then(fn);
 }
 
-if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    const registerSw = () => {
-      navigator.serviceWorker.register("sw.js").catch(() => {});
-    };
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(registerSw, { timeout: 2000 });
-    } else {
-      setTimeout(registerSw, 2000);
+const SW_REGISTER_FALLBACK_MS = 4000;
+function scheduleSecondaryRouteWarmup(reg) {
+  if (typeof navigator === "undefined" || navigator.connection?.saveData) return;
+  const postWarm = sw => {
+    if (!sw || typeof sw.postMessage !== "function" || navigator.connection?.saveData) return;
+    try { sw.postMessage({ type: "WARM_SECONDARY_ROUTES" }); } catch {}
+  };
+  const runWarm = () => {
+    if (navigator.connection?.saveData) return;
+    const active = reg?.active || navigator.serviceWorker?.controller;
+    if (active) { postWarm(active); return; }
+    const pending = reg?.installing || reg?.waiting;
+    if (pending && typeof pending.addEventListener === "function") {
+      const onState = () => {
+        if (pending.state === "activated") {
+          pending.removeEventListener("statechange", onState);
+          schedulePostPaintIdleWork(() => postWarm(reg.active || navigator.serviceWorker?.controller), 2500, 500);
+        }
+      };
+      pending.addEventListener("statechange", onState);
+    } else if (navigator.serviceWorker?.ready) {
+      navigator.serviceWorker.ready.then(r => postWarm(r?.active || navigator.serviceWorker?.controller)).catch(() => {});
     }
-  });
+  };
+  schedulePostPaintIdleWork(runWarm, 2500, 500);
 }
-if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+if (typeof window !== "undefined" && typeof window.addEventListener === "function" && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
-    scheduleIdleWork(() => {
-      if (typeof navigator !== "undefined" && navigator.connection?.saveData) return;
-      ensureOverlaysCss();
-    }, 2000, 2000);
-  });
+    let registered = false, cancelPostPaint = null, fallbackTid = null;
+    const registerSw = () => {
+      if (registered) return;
+      registered = true;
+      fallbackTid = clearTimer(fallbackTid);
+      cancelPostPaint?.();
+      cancelPostPaint = null;
+      navigator.serviceWorker.register("sw.js").then(scheduleSecondaryRouteWarmup).catch(() => {});
+    };
+    cancelPostPaint = schedulePostPaintIdleWork(registerSw, 2000, 120);
+    fallbackTid = setTimeout(registerSw, SW_REGISTER_FALLBACK_MS);
+  }, { once: true });
 }
 
 const HEADER_POPOVERS = [{ wrap: "#notifMenuWrap", trigger: "#notifBtn", panel: "#notifPopover" }];
@@ -1720,7 +1741,7 @@ function bootPage(pageConfig = {}) {
     if (page !== "aml") loadHijriDate();
     const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
     const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null)
-      || (isBrowserOrigin && allowIpGeo && (isUnsetLoc() || state.location?.source === "ip") ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
+      || (isBrowserOrigin && allowIpGeo && isUnsetLoc() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
     const bootCtx = { catalogTask, ipGeoTask };
     loadWorshipHistory(); loadQadaLedger();
     if (isBrowserOrigin && !ipGeoTask && isUnsetLoc() && state.locationStatus === "resolving") {
@@ -1733,6 +1754,16 @@ function bootPage(pageConfig = {}) {
     syncTasbihFabVisibility();
     if (state.locationNeedsMigration) ensureCitiesLoaded();
     pageConfig.onAfterBoot?.(bootCtx);
+    if (isBrowserOrigin && allowIpGeo && !isUnsetLoc() && state.location?.source === "ip") {
+      schedulePostPaintIdleWork(() => {
+        if (state.location?.source !== "ip" || typeof navigator === "undefined" || !navigator.geolocation || typeof navigator.permissions?.query !== "function") return;
+        navigator.permissions.query({ name: "geolocation" }).then(perm => {
+          if (perm?.state === "granted" && state.location?.source === "ip") {
+            autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow });
+          }
+        }).catch(() => {});
+      }, 2000, 120);
+    }
     captureObservedStorageSnapshot();
     const hasWinEvents = typeof window !== "undefined" && typeof window.addEventListener === "function";
     if (hasWinEvents && !deedPopstateListenerBound) {
