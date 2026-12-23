@@ -42,7 +42,7 @@ function restoreHooks(target, saved) {
 
 export const BAGHDAD_COORDS = Object.freeze({ lat: 33.3152, lng: 44.3661 });
 export const BAGHDAD_TZ = "Asia/Baghdad";
-const BAGHDAD_LOCATION = Object.freeze({
+export const BAGHDAD_LOCATION = Object.freeze({
   lat: BAGHDAD_COORDS.lat,
   lng: BAGHDAD_COORDS.lng,
   cityAr: "بغداد",
@@ -50,6 +50,79 @@ const BAGHDAD_LOCATION = Object.freeze({
   tz: BAGHDAD_TZ,
   source: "manual"
 });
+
+export const NOOP_IDB_DETAIL_HOOKS = Object.freeze({
+  readCachedDetailKeysFromIdb: async () => [],
+  deleteDetailKeysFromIdb: async () => {}
+});
+
+export function createMockServiceWorker(options = {}) {
+  const { reg, target, onPostMessage, controller, includeGetRegistration = Boolean(reg) } = options;
+  const worker = target ?? (typeof onPostMessage === "function" ? { postMessage: onPostMessage } : { postMessage() {} });
+  if (reg) {
+    const sw = {
+      controller: controller !== undefined ? controller : reg.active,
+      ready: Promise.resolve(reg)
+    };
+    if (includeGetRegistration) sw.getRegistration = () => Promise.resolve(reg);
+    return sw;
+  }
+  const sw = {
+    controller: controller !== undefined ? controller : worker,
+    ready: Promise.resolve({ active: worker })
+  };
+  if (includeGetRegistration) sw.getRegistration = () => Promise.resolve({ active: worker });
+  return sw;
+}
+
+const EMPTY_QADA_COUNTS = Object.freeze({
+  subh: 0,
+  dhuhr: 0,
+  asr: 0,
+  maghrib: 0,
+  isha: 0,
+  ayat: 0,
+  fasting: 0
+});
+
+export function createEmptyQadaLedger(overrides = {}) {
+  const { counts, baselines, sameBaselines = false, ...rest } = overrides || {};
+  const mergedCounts = { ...EMPTY_QADA_COUNTS, ...(counts || {}) };
+  const mergedBaselines = baselines
+    ? { ...EMPTY_QADA_COUNTS, ...baselines }
+    : (sameBaselines ? { ...mergedCounts } : { ...EMPTY_QADA_COUNTS });
+  return {
+    counts: mergedCounts,
+    baselines: mergedBaselines,
+    dailyPace: 1,
+    autoAccrualEnabled: false,
+    lastReconciledDate: "",
+    reconciledDates: [],
+    recentLog: [],
+    ...rest
+  };
+}
+
+export function withFullCatalogWorshipEnv(options = {}, fn) {
+  const { full, datasets, includeDailyItems = true, ...rest } = options;
+  const ds = datasets || (full ? { full } : null);
+  const items = ds?.full ?? options.data;
+  const dailyItems = rest.dailyItems !== undefined
+    ? rest.dailyItems
+    : (includeDailyItems && Array.isArray(items)
+      ? items.filter(it => it.execution_window?.recurrence === "daily")
+      : []);
+  return withWorshipEnv(
+    {
+      ...(ds?.buckets !== undefined ? { hijriDayBuckets: ds.buckets } : {}),
+      ...(ds?.schedule !== undefined ? { calendarSchedule: ds.schedule } : {}),
+      ...rest,
+      ...(items !== undefined ? { data: items } : {}),
+      dailyItems
+    },
+    fn
+  );
+}
 
 export function withWorshipEnv(options = {}, fn) {
   const {
@@ -1124,10 +1197,73 @@ function findInSubtree(root, id) {
   return null;
 }
 
+export const SHARED_CHROME_PRESETS = Object.freeze({
+  snack: Object.freeze([
+    ["snack", "div", { hidden: true }],
+    ["snackIcon", "svg"],
+    ["snackMsg", "span"],
+    ["snackActionBtn", "button", { hidden: true }],
+    ["a11yStatus", "div"]
+  ]),
+  modal: Object.freeze([
+    ["modalRoot", "dialog", { hidden: true }],
+    ["modalDialog", "div"],
+    ["dlgTitle", "h3"],
+    ["dlgBody", "div"],
+    ["dlgCloseBtn", "button"],
+    ["dlgSourceBtn", "button", { hidden: true }],
+    ["dlgSourcePopover", "div", { hidden: true }]
+  ]),
+  hijri: Object.freeze([
+    ["hijriOffsetBtn", "button"],
+    ["hijriDateLabel", "span"],
+    ["hijriOffsetBadge", "span"],
+    ["hijriDlgPreviewDate", "div"],
+    ["hijriDlgPreviewGreg", "div"],
+    ["hijriDlgPreviewBadge", "span"],
+    ["hijriCustomDecBtn", "button"],
+    ["hijriCustomIncBtn", "button"],
+    ["hijriCustomOffsetInput", "input"],
+    ["hijriDlgResetBtn", "button"],
+    ["hijriDlgApplyBtn", "button"]
+  ]),
+  notif: Object.freeze([
+    ["notifBtn", "button"],
+    ["notifBtnLabel", "span"],
+    ["notifBtnDot", "span"],
+    ["notifIcon", "svg"],
+    ["notifStateBadge", "span"],
+    ["notifStatusText", "p"],
+    ["notifRecoverySteps", "ol", { hidden: true }],
+    ["notifDefaultLocWarn", "div", { hidden: true }],
+    ["notifEnableBtn", "button", { hidden: true }],
+    ["notifDisableBtn", "button"],
+    ["adhanBanner", "div", { hidden: true }],
+    ["adhanBannerText", "span"],
+    ["adhanBannerPlayBtn", "button", { hidden: true }],
+    ["adhanStopBtn", "button"],
+    ["adhanBannerCloseBtn", "button"]
+  ]),
+  tracker: Object.freeze([
+    ["trackerChecklistCard", "section"],
+    ["trackerChecklistTitleText", "span"],
+    ["trackerSelectedDateLabel", "span"],
+    ["trackerPastDayBadge", "span", { hidden: true }],
+    ["trackerPrevDayBtn", "button"],
+    ["trackerNextDayBtn", "button"],
+    ["trackerReturnTodayBtn", "button", { hidden: true }],
+    ["trackerExcusedBanner", "div", { hidden: true }],
+    ["trackerObligatoryGrid", "div"],
+    ["trackerTodayObligatoryBadge", "span"],
+    ["qadaLedgerCategoryList", "div"]
+  ])
+});
+
 export function createMockDocument(options = {}) {
   const byId = new Map();
   const bySelector = new Map();
   const dynamicEls = new Map();
+  const listeners = new Map();
   const baseElOpts = options.elementOptions || {};
 
   const make = (tagName = "div", id = "", elOpts = {}) => {
@@ -1140,8 +1276,9 @@ export function createMockDocument(options = {}) {
     return el;
   };
 
-  if (Array.isArray(options.elements)) {
-    for (const spec of options.elements) {
+  const addSpecs = (specs) => {
+    if (!Array.isArray(specs)) return;
+    for (const spec of specs) {
       if (typeof spec === "string") {
         make("div", spec);
       } else if (Array.isArray(spec)) {
@@ -1149,7 +1286,15 @@ export function createMockDocument(options = {}) {
         make(tag, id, props ? { props } : {});
       }
     }
+  };
+
+  const presetList = typeof options.presets === "string"
+    ? [options.presets]
+    : (Array.isArray(options.presets) ? options.presets : []);
+  for (const presetName of presetList) {
+    if (SHARED_CHROME_PRESETS[presetName]) addSpecs(SHARED_CHROME_PRESETS[presetName]);
   }
+  addSpecs(options.elements);
 
   const docEl = options.documentElement || createMockElement("html", "html", baseElOpts);
   const body = options.body || createMockElement("body", "body", baseElOpts);
@@ -1183,7 +1328,9 @@ export function createMockDocument(options = {}) {
   };
 
   const doc = {
-    hidden: false,
+    hidden: Boolean(options.hidden),
+    visibilityState: options.visibilityState ?? (options.hidden ? "hidden" : "visible"),
+    ...(options.readyState !== undefined ? { readyState: options.readyState } : {}),
     activeElement: null,
     documentElement: docEl,
     body,
@@ -1231,8 +1378,31 @@ export function createMockDocument(options = {}) {
     createDocumentFragment() {
       return createDocumentFragment();
     },
-    addEventListener() {},
-    removeEventListener() {}
+    addEventListener(type, fn, opts) {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push({ fn, opts });
+    },
+    removeEventListener(type, fn) {
+      const list = listeners.get(type);
+      if (!list) return;
+      const idx = list.findIndex(entry => entry.fn === fn);
+      if (idx >= 0) list.splice(idx, 1);
+    },
+    dispatch(type, ev = {}) {
+      const list = [...(listeners.get(type) || [])];
+      for (const entry of list) {
+        if (entry.opts && entry.opts.once) {
+          this.removeEventListener(type, entry.fn);
+        }
+        entry.fn(ev);
+      }
+    },
+    listenerCount(type) {
+      if (type) return (listeners.get(type) || []).length;
+      let total = 0;
+      for (const list of listeners.values()) total += list.length;
+      return total;
+    }
   };
 
   return { doc, byId, bySelector, docEl, body, dynamicEls, make };
@@ -1242,37 +1412,15 @@ export function createNotificationMockDocument(options = {}) {
   const {
     page = "times",
     extraElements = [],
-    readyState,
     ...rest
   } = options;
 
-  const baseElements = [
-    ["notifBtn", "button"],
-    ["notifIcon", "svg"],
-    ["notifStateBadge", "span"],
-    ["notifStatusText", "p"],
-    ["notifRecoverySteps", "ol", { hidden: true }],
-    ["notifDefaultLocWarn", "div", { hidden: true }],
-    ["notifEnableBtn", "button", { hidden: true }],
-    ["notifDisableBtn", "button"],
-    ["adhanBanner", "div", { hidden: true }],
-    ["adhanBannerText", "span"],
-    ["adhanBannerPlayBtn", "button", { hidden: true }],
-    ["adhanStopBtn", "button"],
-    ["adhanBannerCloseBtn", "button"]
-  ];
-
-  const dom = createMockDocument({
+  return createMockDocument({
     ...rest,
     page,
-    elements: [...baseElements, ...extraElements]
+    presets: ["notif"],
+    elements: extraElements
   });
-
-  if (readyState !== undefined) {
-    dom.doc.readyState = readyState;
-  }
-
-  return dom;
 }
 
 export function createTasbihMockDocument(options = {}) {

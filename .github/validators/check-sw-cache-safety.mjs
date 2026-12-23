@@ -12,12 +12,51 @@
  *     module-link SyntaxError if an older cached shared-shell.js was served mid-upgrade.
  */
 import { runCli, readText, createAssert, parseSwCacheInfo, runSourceChecks } from "./lib/load-data.mjs";
-import { withMockEnv, loadSwSandbox, createMockCaches } from "./lib/mocks.mjs";
+import { withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, NOOP_IDB_DETAIL_HOOKS } from "./lib/mocks.mjs";
 import { state, DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/state.js";
 import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/offline-details.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
+const jsonRes = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
+const htmlRes = (body, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
+const jsRes = (body, status = 200) => new Response(body, { status, headers: { "content-type": "text/javascript; charset=utf-8" } });
+const mp3Res = (body, status = 200, extra = {}) => new Response(body, { status, headers: { "content-type": "audio/mpeg", ...extra } });
+const bumpSwCacheName = (src, fromName, toName) => src.replace(`const CACHE_NAME = '${fromName}';`, `const CACHE_NAME = '${toName}';`);
+
+async function withOfflinePackEnv({ caches, navigator = {}, fetch, location, coreHooks: hookOverrides = {}, data, sourcesById = new Map() }, fn) {
+  const saved = { data: state.data, offlinePack: state.offlinePack, sourcesById: state.sourcesById, citationsById: state.citationsById, citationsLoaded: state.citationsLoaded };
+  try {
+    if (data !== undefined) state.data = data;
+    state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), probed: false, downloading: false, error: false, abortController: null };
+    state.sourcesById = sourcesById;
+    state.citationsById = null;
+    state.citationsLoaded = false;
+    const globals = { caches, navigator };
+    if (fetch) globals.fetch = fetch;
+    if (location) globals.location = location;
+    await withMockEnv(
+      {
+        globals,
+        coreHooks: {
+          ensureCitationsLoaded,
+          isManifestFileStale: () => false,
+          recordManifestFileHash: () => {},
+          flushManifestHashes: () => {},
+          ...NOOP_IDB_DETAIL_HOOKS,
+          ...hookOverrides
+        }
+      },
+      async () => {
+        resetDetailCacheHandle();
+        await fn();
+      }
+    );
+  } finally {
+    resetDetailCacheHandle();
+    Object.assign(state, saved);
+  }
+}
 
 async function dispatchLifecycle(sandbox, eventName) {
   const handlers = sandbox.listeners.get(eventName) || [];
@@ -95,21 +134,50 @@ export async function validateSwCacheSafety() {
   const { errors, assert } = createAssert();
 
   const swSrc = readText("sw.js");
-  const timesJs = readText("assets/js/pages/times.js");
 
   // 0. Static deployment safety: sw.js must never reference .assetsignore-excluded files
   //    (such as data/timing_windows.json), and must keep data/mafatih_index.json out of CORE_ASSETS.
-  assert(
-    !swSrc.includes("timing_windows.json"),
-    "sw.js must contain zero runtime references to undeployed data/timing_windows.json"
-  );
+  runSourceChecks(assert, [
+    {
+      file: "sw.js",
+      mustInclude: [["isUnversionedJs ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request)", "sw.js static-asset fetch handler must fetch unversioned JS with { cache: 'no-cache' } to bypass 24h HTTP cache"]],
+      mustExclude: [
+        ["timing_windows.json", "sw.js must contain zero runtime references to undeployed data/timing_windows.json"],
+        ...["synthesizeDeedResponse", "expandSynthesizedCitation", "getMemoizedIndexById", "getMemoizedSourcesById", "x-amli-deed-source", "CLEAR_DETAIL_MEMO"]
+          .map(sym => [sym, `sw.js must not retain removed ${sym}`])
+      ]
+    },
+    {
+      file: "assets/js/pages/times.js",
+      mustInclude: ["getCachedChromeHeights", "syncChromeHeights"],
+      mustNotMatch: [
+        [/import\s*\{[^}]*\bgetCachedChromeHeights\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/, "assets/js/pages/times.js must not statically import getCachedChromeHeights by name from ../state.js"],
+        [/import\s*\{[^}]*\bautoDisableAlertsForOptionalOptions\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/, "assets/js/pages/times.js must not statically import autoDisableAlertsForOptionalOptions by name from ../state.js"],
+        [/import\s*\{[^}]*\bbindModalWarmup\b[^}]*\}\s*from\s*["']\.\.\/core-app\.js["']/, "assets/js/pages/times.js must not statically import bindModalWarmup by name from ../core-app.js"]
+      ]
+    },
+    {
+      file: "assets/js/pages/library.js",
+      mustNotMatch: [[/import\s*\{[^}]*\bsetItemMembershipInCollections\b[^}]*\}\s*from\s*["']\.\.\/collections-prefs\.js["']/, "assets/js/pages/library.js must not statically import setItemMembershipInCollections by name from ../collections-prefs.js"]]
+    },
+    {
+      file: "assets/js/core-app.js",
+      mustMatch: [
+        [/function _loadProvenancePopoverCore\(\)\s*\{[^}]*import\("\.\/provenance-popover\.js"\)/, "core-app.js _loadProvenancePopoverCore() must import only ./provenance-popover.js without deed-modal.js"],
+        [/const ensureCitationsLoaded\s*=\s*\(opts\s*=\s*\{\}\)\s*=>\s*\(opts\?\.cacheOnly\s*===\s*true\s*\?\s*_loadProvenancePopoverCore\(\)\s*:\s*loadProvenancePopoverModule\(\)\)\.then\(/, "core-app.js ensureCitationsLoaded must use _loadProvenancePopoverCore() when opts?.cacheOnly === true without importing deed-modal.js"]
+      ],
+      mustNotMatch: [[/function _loadProvenancePopoverCore\(\)\s*\{[^}]*deed-modal/, "core-app.js _loadProvenancePopoverCore() must not import deed-modal.js"]]
+    },
+    {
+      file: "assets/js/pages/settings.js",
+      mustInclude: ["inspectCachedBuckets(buckets)", "preInspected", "if (!res.aborted && !controller.signal.aborted)"],
+      mustMatch: [[/Promise\.all\(\[\s*loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\),\s*downloadOfflineLibraryPack\(\{/, "settings.js must run loadCatalogInBackground and downloadOfflineLibraryPack concurrently via Promise.all"]]
+    }
+  ]);
   const coreAssetsMatch = swSrc.match(/const\s+CORE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
   assert(Boolean(coreAssetsMatch), "sw.js must declare CORE_ASSETS array");
   if (coreAssetsMatch) {
-    assert(
-      !coreAssetsMatch[1].includes("mafatih_index.json"),
-      "sw.js CORE_ASSETS must keep data/mafatih_index.json out of cold-boot precache"
-    );
+    assert(!coreAssetsMatch[1].includes("mafatih_index.json"), "sw.js CORE_ASSETS must keep data/mafatih_index.json out of cold-boot precache");
   }
   const assetsIgnoreRules = readText(".assetsignore")
     .split(/\r?\n/)
@@ -572,414 +640,198 @@ export async function validateSwCacheSafety() {
       if (typeof audioFetchListener === "function") {
         // 2g-i. 200 OK audio miss is cached in amli-audio-v2 and warm hit skips network
         const najafUrl = `${ORIGIN}/assets/audio/adhan-najaf.mp3`;
-        audioFetchHandler = async () => new Response("mp3-najaf", {
-          status: 200,
-          headers: { "content-type": "audio/mpeg" }
-        });
-        const missAudioEv = dispatchFetchEvent(audioSandbox, najafUrl, { mode: "no-cors" });
-        const missAudioRes = await missAudioEv.responsePromise;
-        await missAudioEv.waitUntilPromise;
+        audioFetchHandler = async () => mp3Res("mp3-najaf");
+        const missAudioRes = await dispatchFetchAndWait(audioSandbox, najafUrl, { mode: "no-cors" });
         const missAudioBody = await missAudioRes.text();
         const cachedAudioHit = await audioCache.match(najafUrl);
         const cachedAudioBody = cachedAudioHit ? await cachedAudioHit.clone().text() : "";
-        assert(
-          missAudioRes.status === 200 && missAudioBody === "mp3-najaf" &&
-          audioFetchCalls === 1 && cachedAudioBody === "mp3-najaf",
-          `sw.js must cache 200 OK /assets/audio/ miss into amli-audio-v2 (status=${missAudioRes.status}, fetchCalls=${audioFetchCalls}, cachedBody=${cachedAudioBody})`
-        );
+        assert(missAudioRes.status === 200 && missAudioBody === "mp3-najaf" && audioFetchCalls === 1 && cachedAudioBody === "mp3-najaf", `sw.js must cache 200 OK /assets/audio/ miss into amli-audio-v2 (status=${missAudioRes.status}, fetchCalls=${audioFetchCalls}, cachedBody=${cachedAudioBody})`);
 
-        const warmAudioEv = dispatchFetchEvent(audioSandbox, najafUrl, { mode: "no-cors" });
-        const warmAudioRes = await warmAudioEv.responsePromise;
-        await warmAudioEv.waitUntilPromise;
-        const warmAudioBody = await warmAudioRes.clone().text();
-        assert(
-          warmAudioRes.status === 200 && warmAudioBody === "mp3-najaf" && audioFetchCalls === 1,
-          `sw.js must serve cached /assets/audio/ warm hit with 0 network fetches (fetchCalls=${audioFetchCalls}, body=${warmAudioBody})`
-        );
+        const warmAudioRes = await dispatchFetchAndWait(audioSandbox, najafUrl, { mode: "no-cors" });
+        assert(warmAudioRes.status === 200 && (await warmAudioRes.clone().text()) === "mp3-najaf" && audioFetchCalls === 1, `sw.js must serve cached /assets/audio/ warm hit with 0 network fetches (fetchCalls=${audioFetchCalls})`);
 
         // 2g-ii. Redirected 200 OK audio response is sanitized before caching
         const hijazUrl = `${ORIGIN}/assets/audio/adhan-hijaz.mp3`;
         audioFetchHandler = async () => {
-          const r = new Response("mp3-hijaz", {
-            status: 200,
-            headers: { "content-type": "audio/mpeg" }
-          });
+          const r = mp3Res("mp3-hijaz");
           Object.defineProperty(r, "redirected", { value: true, configurable: true });
           return r;
         };
-        const redirAudioEv = dispatchFetchEvent(audioSandbox, hijazUrl, { mode: "no-cors" });
-        const redirAudioRes = await redirAudioEv.responsePromise;
-        await redirAudioEv.waitUntilPromise;
+        const redirAudioRes = await dispatchFetchAndWait(audioSandbox, hijazUrl, { mode: "no-cors" });
         const cachedHijaz = await audioCache.match(hijazUrl);
-        assert(
-          redirAudioRes.status === 200 && !redirAudioRes.redirected &&
-          Boolean(cachedHijaz) && !cachedHijaz.redirected,
-          `sw.js must sanitize redirected 200 OK audio responses before caching (resRedirected=${redirAudioRes.redirected}, cached=${Boolean(cachedHijaz)})`
-        );
+        assert(redirAudioRes.status === 200 && !redirAudioRes.redirected && Boolean(cachedHijaz) && !cachedHijaz.redirected, `sw.js must sanitize redirected 200 OK audio responses before caching (resRedirected=${redirAudioRes.redirected}, cached=${Boolean(cachedHijaz)})`);
 
         // 2g-iii. 206 Partial Content and non-200 audio responses must NOT be cached
-        const mashhadUrl = `${ORIGIN}/assets/audio/adhan-mashhad.mp3`;
-        audioFetchHandler = async () => new Response("partial-bytes", {
-          status: 206,
-          headers: { "content-type": "audio/mpeg", "content-range": "bytes 0-12/87684" }
-        });
-        const partialEv = dispatchFetchEvent(audioSandbox, mashhadUrl, { mode: "no-cors", headers: { range: "bytes=0-12" } });
-        const partialRes = await partialEv.responsePromise;
-        await partialEv.waitUntilPromise;
-        const cachedPartial = await audioCache.match(mashhadUrl);
-        assert(
-          partialRes.status === 206 && (await partialRes.text()) === "partial-bytes" && !cachedPartial,
-          `sw.js must pass through 206 Partial Content audio responses without calling cache.put() (status=${partialRes.status}, cached=${Boolean(cachedPartial)})`
-        );
-
-        const errAudioUrl = `${ORIGIN}/assets/audio/adhan-missing.mp3`;
-        audioFetchHandler = async () => new Response("Server Error", { status: 500 });
-        const errAudioEv = dispatchFetchEvent(audioSandbox, errAudioUrl, { mode: "no-cors" });
-        const errAudioRes = await errAudioEv.responsePromise;
-        await errAudioEv.waitUntilPromise;
-        const cachedErrAudio = await audioCache.match(errAudioUrl);
-        assert(
-          errAudioRes.status === 500 && !cachedErrAudio,
-          `sw.js must not cache non-200 audio responses (status=${errAudioRes.status}, cached=${Boolean(cachedErrAudio)})`
-        );
+        for (const [label, url, handler, opts, expectedStatus, expectedBody] of [
+          ["206 Partial Content", `${ORIGIN}/assets/audio/adhan-mashhad.mp3`, async () => mp3Res("partial-bytes", 206, { "content-range": "bytes 0-12/87684" }), { mode: "no-cors", headers: { range: "bytes=0-12" } }, 206, "partial-bytes"],
+          ["non-200", `${ORIGIN}/assets/audio/adhan-missing.mp3`, async () => new Response("Server Error", { status: 500 }), { mode: "no-cors" }, 500, null]
+        ]) {
+          audioFetchHandler = handler;
+          const res = await dispatchFetchAndWait(audioSandbox, url, opts);
+          const cached = await audioCache.match(url);
+          assert(res.status === expectedStatus && (expectedBody === null || (await res.text()) === expectedBody) && !cached, `sw.js must not cache ${label} audio responses (status=${res.status}, cached=${Boolean(cached)})`);
+        }
 
         // 2g-iv. Concurrent uncached requests for the same /assets/audio/ URL coalesce into 1 network fetch
         const coalesceUrl = `${ORIGIN}/assets/audio/adhan-coalesce.mp3`;
         const coalesceDeferred = createDeferred();
         const fetchesBeforeCoalesce = audioFetchCalls;
-        audioFetchHandler = async () => {
-          await coalesceDeferred.promise;
-          return new Response("mp3-coalesced", {
-            status: 200,
-            headers: { "content-type": "audio/mpeg" }
-          });
-        };
-        const concurrentEv1 = dispatchFetchEvent(audioSandbox, coalesceUrl, { mode: "no-cors" });
-        const concurrentEv2 = dispatchFetchEvent(audioSandbox, coalesceUrl, { mode: "no-cors" });
+        audioFetchHandler = async () => { await coalesceDeferred.promise; return mp3Res("mp3-coalesced"); };
+        const [concurrentEv1, concurrentEv2] = [dispatchFetchEvent(audioSandbox, coalesceUrl, { mode: "no-cors" }), dispatchFetchEvent(audioSandbox, coalesceUrl, { mode: "no-cors" })];
         await new Promise(resolve => setTimeout(resolve, 10));
         coalesceDeferred.resolve();
-        const [concurrentRes1, concurrentRes2] = await Promise.all([
-          concurrentEv1.responsePromise,
-          concurrentEv2.responsePromise
-        ]);
+        const [concurrentRes1, concurrentRes2] = await Promise.all([concurrentEv1.responsePromise, concurrentEv2.responsePromise]);
         await Promise.all([concurrentEv1.waitUntilPromise, concurrentEv2.waitUntilPromise]);
-        const [concurrentBody1, concurrentBody2] = await Promise.all([
-          concurrentRes1.text(),
-          concurrentRes2.clone().text()
-        ]);
+        const [concurrentBody1, concurrentBody2] = await Promise.all([concurrentRes1.text(), concurrentRes2.clone().text()]);
         const cachedCoalesced = await audioCache.match(coalesceUrl);
         assert(
-          audioFetchCalls === fetchesBeforeCoalesce + 1 &&
-          concurrentRes1.status === 200 && concurrentRes2.status === 200 &&
-          concurrentBody1 === "mp3-coalesced" && concurrentBody2 === "mp3-coalesced" &&
-          Boolean(cachedCoalesced),
-          `sw.js must coalesce concurrent uncached /assets/audio/ fetches into 1 network fetch (deltaFetches=${audioFetchCalls - fetchesBeforeCoalesce}, bodies=[${concurrentBody1}, ${concurrentBody2}], cached=${Boolean(cachedCoalesced)})`
+          audioFetchCalls === fetchesBeforeCoalesce + 1 && concurrentRes1.status === 200 && concurrentRes2.status === 200 &&
+          concurrentBody1 === "mp3-coalesced" && concurrentBody2 === "mp3-coalesced" && Boolean(cachedCoalesced),
+          `sw.js must coalesce concurrent uncached /assets/audio/ fetches into 1 network fetch (deltaFetches=${audioFetchCalls - fetchesBeforeCoalesce}, cached=${Boolean(cachedCoalesced)})`
         );
 
         // 2g-v. Cache Storage quota error inside e.waitUntil must not interrupt 200 OK playback
         let quotaPutAttempts = 0;
-        const quotaStore = {
-          caches: {
-            async open() {
-              return {
-                async match() { return undefined; },
-                async put() {
-                  quotaPutAttempts++;
-                  throw new Error("QuotaExceededError");
-                },
-                async delete() { return false; }
-              };
-            },
-            async keys() { return []; },
-            async delete() { return false; }
-          }
-        };
         const quotaSandbox = loadSwSandbox(swSrc, {
           origin: ORIGIN,
-          store: quotaStore,
-          fetchImpl: async () => new Response("mp3-quota", {
-            status: 200,
-            headers: { "content-type": "audio/mpeg" }
-          })
+          store: {
+            caches: {
+              async open() { return { async match() { return undefined; }, async put() { quotaPutAttempts++; throw new Error("QuotaExceededError"); }, async delete() { return false; } }; },
+              async keys() { return []; },
+              async delete() { return false; }
+            }
+          },
+          fetchImpl: async () => mp3Res("mp3-quota")
         });
         const quotaRes = await dispatchFetchAndWait(quotaSandbox, `${ORIGIN}/assets/audio/adhan-quota.mp3`, { mode: "no-cors" });
         const quotaBody = await quotaRes.text();
-        assert(
-          quotaRes.status === 200 && quotaBody === "mp3-quota" && quotaPutAttempts === 1,
-          `sw.js must catch Cache Storage quota errors in e.waitUntil without interrupting audio playback (status=${quotaRes.status}, body=${quotaBody}, putAttempts=${quotaPutAttempts})`
-        );
+        assert(quotaRes.status === 200 && quotaBody === "mp3-quota" && quotaPutAttempts === 1, `sw.js must catch Cache Storage quota errors in e.waitUntil without interrupting audio playback (status=${quotaRes.status}, body=${quotaBody}, putAttempts=${quotaPutAttempts})`);
       }
     }
   }
 
-  // 3. Resilient cross-module imports in pages/times.js and pages/library.js
-  assert(
-    !/import\s*\{[^}]*\bgetCachedChromeHeights\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/.test(timesJs),
-    "assets/js/pages/times.js must not statically import getCachedChromeHeights by name from ../state.js (guard via namespace import with syncChromeHeights fallback)"
-  );
-  assert(
-    timesJs.includes("getCachedChromeHeights") && timesJs.includes("syncChromeHeights"),
-    "assets/js/pages/times.js must use getCachedChromeHeights with a syncChromeHeights fallback"
-  );
-  assert(
-    !/import\s*\{[^}]*\bautoDisableAlertsForOptionalOptions\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/.test(timesJs),
-    "assets/js/pages/times.js must not statically import autoDisableAlertsForOptionalOptions by name from ../state.js (guard via namespace import with inline fallback)"
-  );
-  assert(
-    !/import\s*\{[^}]*\bbindModalWarmup\b[^}]*\}\s*from\s*["']\.\.\/core-app\.js["']/.test(timesJs),
-    "assets/js/pages/times.js must not statically import bindModalWarmup by name from ../core-app.js"
-  );
-  const libraryJs = readText("assets/js/pages/library.js");
-  assert(
-    !/import\s*\{[^}]*\bsetItemMembershipInCollections\b[^}]*\}\s*from\s*["']\.\.\/collections-prefs\.js["']/.test(libraryJs),
-    "assets/js/pages/library.js must not statically import setItemMembershipInCollections by name from ../collections-prefs.js (guard via namespace import with toggleItemInCollection fallback)"
-  );
-  assert(
-    swSrc.includes("isUnversionedJs ? fetch(e.request, { cache: 'no-cache' }) : fetch(e.request)"),
-    "sw.js static-asset fetch handler must fetch unversioned JS with { cache: 'no-cache' } to bypass 24h HTTP cache"
-  );
-
   // 4. Detail cache ownership delegation: controlled pages delegate to sw.js (0 page cache.put / cache.match),
   // uncontrolled pages use 1 memoized caches.open + skipCacheMatch, and clearOfflineLibraryPack resets the handle.
   {
-    const prevData = state.data;
-    const prevOfflinePack = state.offlinePack;
-    const prevSourcesById = state.sourcesById;
-    const prevCitationsById = state.citationsById;
-    const prevCitationsLoaded = state.citationsLoaded;
-    try {
-      state.data = [{ id: 0 }, { id: 50 }, { id: 100 }];
-      state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), probed: false, downloading: false, error: false, abortController: null };
-      state.sourcesById = new Map([["s1", { id: "s1", title: "Source 1" }]]);
+    const sampleData = [{ id: 0 }, { id: 50 }, { id: 100 }];
+    const sampleSources = new Map([["s1", { id: "s1", title: "Source 1" }]]);
+    const samplePayloadFor = url => String(url).includes("mafatih_index") ? [{ id: 0, title: "عمل" }] : { "0": { arabic_text: "ok", citations: [{ source_id: "s1" }] } };
+    const makeMockResponse = (payload, onCancel = null) => ({
+      ok: true,
+      status: 200,
+      body: { cancel: async () => { if (typeof onCancel === "function") onCancel(); } },
+      clone() { return makeMockResponse(payload); },
+      async json() { return payload; }
+    });
 
-      const makeMockResponse = (payload, onCancel = null) => ({
-        ok: true,
-        status: 200,
-        body: {
-          cancel: async () => {
-            if (typeof onCancel === "function") onCancel();
+    // 4a. Controlled page: sw.js owns all 4 combined chunk + index cache.put calls; page does 0 put, 0 match, <=1 open
+    const controlled = createMockCaches({ stateful: true });
+    let swPutCount = 0;
+    let bodyCancelCount = 0;
+    const recordedHashes = new Set();
+    await withOfflinePackEnv(
+      {
+        data: sampleData,
+        sourcesById: sampleSources,
+        caches: controlled.cacheApi,
+        navigator: { serviceWorker: createMockServiceWorker() },
+        fetch: async url => {
+          const s = String(url);
+          const res = makeMockResponse(samplePayloadFor(s), () => { bodyCancelCount += 1; });
+          if (s.includes("/data/details/") || s.includes("/data/mafatih_index.json")) {
+            swPutCount += 1;
+            if (!controlled.store.has(DETAIL_CACHE_NAME)) controlled.store.set(DETAIL_CACHE_NAME, new Map());
+            controlled.store.get(DETAIL_CACHE_NAME).set(s, res.clone());
           }
+          return res;
         },
-        clone() {
-          return makeMockResponse(payload);
+        coreHooks: { recordManifestFileHash: key => recordedHashes.add(key) }
+      },
+      async () => {
+        const packRes = await downloadOfflineLibraryPack();
+        assert(packRes.complete === true, `Controlled downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
+        assert(swPutCount === 4 && controlled.stats.put === 0 && controlled.stats.match === 0 && controlled.stats.open <= 1, `Controlled page cache stats mismatch (swPut=${swPutCount}, put=${controlled.stats.put}, match=${controlled.stats.match}, open=${controlled.stats.open})`);
+        assert(bodyCancelCount === 4 && recordedHashes.size === 4 && recordedHashes.has("mafatih_index.json"), `Controlled cacheOnly loads expected 4 body cancels & 4 manifest hashes (cancels=${bodyCancelCount}, hashes=${recordedHashes.size})`);
+      }
+    );
+
+    // 4b. Uncontrolled page: 1 memoized caches.open, 0 pre-fetch cache.match, 4 page cache.put (incl. mafatih_index.json), and clear resets handle
+    const uncontrolled = createMockCaches({ stateful: true });
+    await withOfflinePackEnv(
+      {
+        data: sampleData,
+        sourcesById: sampleSources,
+        caches: uncontrolled.cacheApi,
+        fetch: async url => jsonRes(samplePayloadFor(url))
+      },
+      async () => {
+        const packRes1 = await downloadOfflineLibraryPack();
+        assert(packRes1.complete === true && uncontrolled.stats.open === 1 && uncontrolled.stats.match === 0 && uncontrolled.stats.put === 4, `Uncontrolled download mismatch (complete=${packRes1.complete}, open=${uncontrolled.stats.open}, match=${uncontrolled.stats.match}, put=${uncontrolled.stats.put})`);
+        assert(uncontrolled.store.get(DETAIL_CACHE_NAME)?.has("./data/mafatih_index.json"), "Uncontrolled downloadOfflineLibraryPack must store ./data/mafatih_index.json in DETAIL_CACHE_NAME");
+
+        await clearOfflineLibraryPack();
+        assert(uncontrolled.stats.delete === 1, `clearOfflineLibraryPack expected 1 caches.delete call, got ${uncontrolled.stats.delete}`);
+        uncontrolled.stats.open = 0;
+        uncontrolled.stats.put = 0;
+        const packRes2 = await downloadOfflineLibraryPack();
+        assert(packRes2.complete === true && uncontrolled.stats.open === 1 && uncontrolled.stats.put === 4, `Post-clear download mismatch (complete=${packRes2.complete}, open=${uncontrolled.stats.open}, put=${uncontrolled.stats.put})`);
+      }
+    );
+
+    // 4c. preInspected reuse skips duplicate inspectCachedBuckets scan (0 caches.has, 0 IDB key reads),
+    // and stale bucket or stale mafatih_index.json discovered during overlapping catalog hydration is downloaded in a delta pass.
+    const pipelined = createMockCaches({ stateful: true });
+    let idbKeyReads = 0;
+    const staleBucketSet = new Set();
+    const fetchedUrls = [];
+    const fetchedOpts = [];
+    await withOfflinePackEnv(
+      {
+        data: sampleData,
+        sourcesById: sampleSources,
+        caches: pipelined.cacheApi,
+        fetch: async (url, opts = {}) => {
+          const s = String(url);
+          fetchedUrls.push(s);
+          fetchedOpts.push({ url: s, cache: opts?.cache || "default" });
+          return jsonRes(samplePayloadFor(s));
         },
-        async json() {
-          return payload;
+        coreHooks: {
+          isManifestFileStale: key => staleBucketSet.has(key),
+          recordManifestFileHash: key => staleBucketSet.delete(key),
+          readCachedDetailKeysFromIdb: async () => { idbKeyReads += 1; return []; }
         }
-      });
+      },
+      async () => {
+        const buckets = [0, 1, 2];
+        const preInspected = await inspectCachedBuckets(buckets);
+        assert(idbKeyReads === 1 && preInspected.indexCached === false, `Initial inspectCachedBuckets mismatch (idbReads=${idbKeyReads}, indexCached=${preInspected.indexCached})`);
+        pipelined.stats.has = 0;
+        idbKeyReads = 0;
+        fetchedUrls.length = 0;
+        fetchedOpts.length = 0;
 
-      // 4a. Controlled page: sw.js owns all 4 combined chunk + index cache.put calls; page does 0 put, 0 match, <=1 open
-      const controlled = createMockCaches({ stateful: true });
-      let swPutCount = 0;
-      let bodyCancelCount = 0;
-      const recordedHashes = new Set();
-      await withMockEnv(
-        {
-          globals: {
-            caches: controlled.cacheApi,
-            navigator: { serviceWorker: { controller: {} } },
-            fetch: async url => {
-              const s = String(url);
-              const payload = s.includes("mafatih_index")
-                ? [{ id: 0, title: "عمل" }]
-                : { "0": { arabic_text: "ok", citations: [{ source_id: "s1" }] } };
-              const res = makeMockResponse(payload, () => { bodyCancelCount += 1; });
-              if (s.includes("/data/details/") || s.includes("/data/mafatih_index.json")) {
-                swPutCount += 1;
-                if (!controlled.store.has(DETAIL_CACHE_NAME)) controlled.store.set(DETAIL_CACHE_NAME, new Map());
-                controlled.store.get(DETAIL_CACHE_NAME).set(s, res.clone());
-              }
-              return res;
-            }
-          },
-          coreHooks: {
-            ensureCitationsLoaded,
-            isManifestFileStale: () => false,
-            recordManifestFileHash: key => recordedHashes.add(key),
-            flushManifestHashes: () => {},
-            readCachedDetailKeysFromIdb: async () => [],
-            deleteDetailKeysFromIdb: async () => {}
-          }
-        },
-        async () => {
-          resetDetailCacheHandle();
-          const packRes = await downloadOfflineLibraryPack();
-          assert(packRes.complete === true, `Controlled downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
-          assert(swPutCount === 4, `Controlled page expected 4 SW cache.put calls (3 combined chunks + 1 index), got ${swPutCount}`);
-          assert(controlled.stats.put === 0, `Controlled page must perform 0 page cache.put calls, got ${controlled.stats.put}`);
-          assert(controlled.stats.match === 0, `Controlled page must perform 0 page cache.match calls, got ${controlled.stats.match}`);
-          assert(controlled.stats.open <= 1, `Controlled page expected <=1 page caches.open call, got ${controlled.stats.open}`);
-          assert(bodyCancelCount === 4, `Controlled cacheOnly loads expected 4 body cancels, got ${bodyCancelCount}`);
-          assert(
-            recordedHashes.size === 4 && recordedHashes.has("mafatih_index.json"),
-            `Controlled cacheOnly loads expected 4 manifest hashes incl. mafatih_index.json, got ${recordedHashes.size}`
-          );
-        }
-      );
+        const firstPass = await downloadOfflineLibraryPack({ buckets, preInspected });
+        assert(firstPass.complete === true && pipelined.stats.has === 0 && idbKeyReads === 0, `Pipelined pass mismatch (complete=${firstPass.complete}, has=${pipelined.stats.has}, idb=${idbKeyReads})`);
+        assert(fetchedUrls.filter(u => u.includes("/data/details/")).length === 3 && fetchedUrls.some(u => u.includes("/data/mafatih_index.json")), `Initial offline pack download must fetch 3 combined chunks + mafatih_index.json`);
+        assert((await inspectCachedBuckets(buckets)).indexCached === true, "inspectCachedBuckets must report indexCached=true after download");
 
-      // 4b. Uncontrolled page: 1 memoized caches.open, 0 pre-fetch cache.match, 4 page cache.put (incl. mafatih_index.json), and clear resets handle
-      const uncontrolled = createMockCaches({ stateful: true });
-      await withMockEnv(
-        {
-          globals: {
-            caches: uncontrolled.cacheApi,
-            navigator: {},
-            fetch: async url => {
-              const s = String(url);
-              const payload = s.includes("mafatih_index")
-                ? [{ id: 0, title: "عمل" }]
-                : { "0": { arabic_text: "ok", citations: [{ source_id: "s1" }] } };
-              return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
-            }
-          },
-          coreHooks: {
-            ensureCitationsLoaded,
-            isManifestFileStale: () => false,
-            recordManifestFileHash: () => {},
-            flushManifestHashes: () => {},
-            readCachedDetailKeysFromIdb: async () => [],
-            deleteDetailKeysFromIdb: async () => {}
-          }
-        },
-        async () => {
-          resetDetailCacheHandle();
-          const packRes1 = await downloadOfflineLibraryPack();
-          assert(packRes1.complete === true, `Uncontrolled downloadOfflineLibraryPack failed: ${JSON.stringify(packRes1)}`);
-          assert(uncontrolled.stats.open === 1, `Uncontrolled download expected 1 memoized caches.open call, got ${uncontrolled.stats.open}`);
-          assert(uncontrolled.stats.match === 0, `Uncontrolled download expected 0 pre-fetch cache.match calls, got ${uncontrolled.stats.match}`);
-          assert(uncontrolled.stats.put === 4, `Uncontrolled download expected 4 page cache.put calls (incl. mafatih_index.json), got ${uncontrolled.stats.put}`);
-          assert(
-            uncontrolled.store.get(DETAIL_CACHE_NAME)?.has("./data/mafatih_index.json"),
-            "Uncontrolled downloadOfflineLibraryPack must store ./data/mafatih_index.json in DETAIL_CACHE_NAME"
-          );
+        staleBucketSet.add("details/chunk_1.json");
+        state.offlinePack.cachedBuckets.delete(1);
+        fetchedUrls.length = 0;
+        fetchedOpts.length = 0;
+        const deltaPass = await downloadOfflineLibraryPack({ buckets });
+        assert(deltaPass.complete === true && fetchedUrls.some(u => u.includes("details/chunk_1.json")) && !fetchedUrls.some(u => u.includes("details/chunk_0.json")) && !fetchedUrls.some(u => u.includes("mafatih_index.json")), `Delta pass must fetch only newly stale bucket 1 detail chunk (fetched: ${fetchedUrls.join(", ")})`);
 
-          await clearOfflineLibraryPack();
-          assert(uncontrolled.stats.delete === 1, `clearOfflineLibraryPack expected 1 caches.delete call, got ${uncontrolled.stats.delete}`);
-          uncontrolled.stats.open = 0;
-          uncontrolled.stats.put = 0;
-          const packRes2 = await downloadOfflineLibraryPack();
-          assert(packRes2.complete === true, `Post-clear downloadOfflineLibraryPack failed: ${JSON.stringify(packRes2)}`);
-          assert(uncontrolled.stats.open === 1, `Post-clear download expected 1 fresh caches.open after handle reset, got ${uncontrolled.stats.open}`);
-          assert(uncontrolled.stats.put === 4, `Post-clear download expected 4 page cache.put calls, got ${uncontrolled.stats.put}`);
-        }
-      );
-
-      // 4c. preInspected reuse skips duplicate inspectCachedBuckets scan (0 caches.has, 0 IDB key reads),
-      // and stale bucket or stale mafatih_index.json discovered during overlapping catalog hydration is downloaded in a delta pass.
-      const pipelined = createMockCaches({ stateful: true });
-      let idbKeyReads = 0;
-      let staleBucketSet = new Set();
-      const fetchedUrls = [];
-      const fetchedOpts = [];
-      await withMockEnv(
-        {
-          globals: {
-            caches: pipelined.cacheApi,
-            navigator: {},
-            fetch: async (url, opts = {}) => {
-              const s = String(url);
-              fetchedUrls.push(s);
-              fetchedOpts.push({ url: s, cache: opts?.cache || "default" });
-              const payload = s.includes("mafatih_index")
-                ? [{ id: 0, title: "عمل" }]
-                : { "0": { arabic_text: "ok", citations: [{ source_id: "s1" }] } };
-              return new Response(JSON.stringify(payload), { status: 200, headers: { "content-type": "application/json" } });
-            }
-          },
-          coreHooks: {
-            ensureCitationsLoaded,
-            isManifestFileStale: key => staleBucketSet.has(key),
-            recordManifestFileHash: key => staleBucketSet.delete(key),
-            flushManifestHashes: () => {},
-            readCachedDetailKeysFromIdb: async () => {
-              idbKeyReads += 1;
-              return [];
-            },
-            deleteDetailKeysFromIdb: async () => {}
-          }
-        },
-        async () => {
-          resetDetailCacheHandle();
-          const buckets = [0, 1, 2];
-          const preInspected = await inspectCachedBuckets(buckets);
-          assert(idbKeyReads === 1, `Initial inspectCachedBuckets expected 1 IDB read, got ${idbKeyReads}`);
-          assert(preInspected.indexCached === false, "Initial inspectCachedBuckets must report indexCached=false before download");
-          pipelined.stats.has = 0;
-          idbKeyReads = 0;
-          fetchedUrls.length = 0;
-          fetchedOpts.length = 0;
-
-          const firstPass = await downloadOfflineLibraryPack({ buckets, preInspected });
-          const firstChunkFetches = fetchedUrls.filter(u => u.includes("/data/details/"));
-          assert(firstPass.complete === true, `Pipelined downloadOfflineLibraryPack failed: ${JSON.stringify(firstPass)}`);
-          assert(pipelined.stats.has === 0, `Valid preInspected must skip caches.has scan (got ${pipelined.stats.has})`);
-          assert(idbKeyReads === 0, `Valid preInspected must skip IDB key scan (got ${idbKeyReads})`);
-          assert(firstChunkFetches.length === 3, `Expected 3 combined chunk fetches on initial pass, got ${firstChunkFetches.length}`);
-          assert(
-            fetchedUrls.some(u => u.includes("/data/mafatih_index.json")),
-            "Initial offline pack download must fetch data/mafatih_index.json"
-          );
-
-          const postFirstInspect = await inspectCachedBuckets(buckets);
-          assert(postFirstInspect.indexCached === true, "inspectCachedBuckets must report indexCached=true after download");
-
-          // Simulate overlapping catalog hydration marking bucket 1 detail chunk stale
-          staleBucketSet.add("details/chunk_1.json");
-          state.offlinePack.cachedBuckets.delete(1);
-          fetchedUrls.length = 0;
-          fetchedOpts.length = 0;
-
-          const deltaPass = await downloadOfflineLibraryPack({ buckets });
-          assert(deltaPass.complete === true, `Stale-bucket delta pass failed: ${JSON.stringify(deltaPass)}`);
-          assert(
-            fetchedUrls.some(u => u.includes("details/chunk_1.json")) &&
-            !fetchedUrls.some(u => u.includes("details/chunk_0.json")) &&
-            !fetchedUrls.some(u => u.includes("mafatih_index.json")),
-            `Delta pass must fetch only newly stale bucket 1 detail chunk (fetched: ${fetchedUrls.join(", ")})`
-          );
-
-          // Simulate manifest marking mafatih_index.json stale -> inspectCachedBuckets detects staleness and delta pass reloads it
-          staleBucketSet.add("mafatih_index.json");
-          const staleIdxInspect = await inspectCachedBuckets(buckets);
-          assert(staleIdxInspect.indexCached === false, "inspectCachedBuckets must report indexCached=false when mafatih_index.json is stale");
-          fetchedUrls.length = 0;
-          fetchedOpts.length = 0;
-
-          const indexDeltaPass = await downloadOfflineLibraryPack({ buckets });
-          assert(indexDeltaPass.complete === true, `Stale mafatih_index.json delta pass failed: ${JSON.stringify(indexDeltaPass)}`);
-          const indexReloadCall = fetchedOpts.find(c => c.url.includes("mafatih_index.json"));
-          assert(
-            Boolean(indexReloadCall) && indexReloadCall.cache === "reload",
-            `Stale mafatih_index.json must be re-fetched with cache: 'reload' (got ${JSON.stringify(indexReloadCall)})`
-          );
-        }
-      );
-
-      // 4d. core-app.js ensureCitationsLoaded({ all: true, cacheOnly: true }) skips deed-modal.js import,
-      // and settings.js pipelines loadCatalogInBackground with downloadOfflineLibraryPack + delta pass.
-      runSourceChecks(assert, [
-        {
-          file: "assets/js/core-app.js",
-          mustMatch: [
-            [/function _loadProvenancePopoverCore\(\)\s*\{[^}]*import\("\.\/provenance-popover\.js"\)/, "core-app.js _loadProvenancePopoverCore() must import only ./provenance-popover.js without deed-modal.js"],
-            [/const ensureCitationsLoaded\s*=\s*\(opts\s*=\s*\{\}\)\s*=>\s*\(opts\?\.cacheOnly\s*===\s*true\s*\?\s*_loadProvenancePopoverCore\(\)\s*:\s*loadProvenancePopoverModule\(\)\)\.then\(/, "core-app.js ensureCitationsLoaded must use _loadProvenancePopoverCore() when opts?.cacheOnly === true without importing deed-modal.js"]
-          ],
-          mustNotMatch: [[/function _loadProvenancePopoverCore\(\)\s*\{[^}]*deed-modal/, "core-app.js _loadProvenancePopoverCore() must not import deed-modal.js"]]
-        },
-        {
-          file: "assets/js/pages/settings.js",
-          mustInclude: ["inspectCachedBuckets(buckets)", "preInspected", "if (!res.aborted && !controller.signal.aborted)"],
-          mustMatch: [[/Promise\.all\(\[\s*loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\),\s*downloadOfflineLibraryPack\(\{/, "settings.js must run loadCatalogInBackground and downloadOfflineLibraryPack concurrently via Promise.all"]]
-        }
-      ]);
-    } finally {
-      resetDetailCacheHandle();
-      state.data = prevData;
-      state.offlinePack = prevOfflinePack;
-      state.sourcesById = prevSourcesById;
-      state.citationsById = prevCitationsById;
-      state.citationsLoaded = prevCitationsLoaded;
-    }
+        staleBucketSet.add("mafatih_index.json");
+        assert((await inspectCachedBuckets(buckets)).indexCached === false, "inspectCachedBuckets must report indexCached=false when mafatih_index.json is stale");
+        fetchedUrls.length = 0;
+        fetchedOpts.length = 0;
+        const indexDeltaPass = await downloadOfflineLibraryPack({ buckets });
+        const indexReloadCall = fetchedOpts.find(c => c.url.includes("mafatih_index.json"));
+        assert(indexDeltaPass.complete === true && Boolean(indexReloadCall) && indexReloadCall.cache === "reload", `Stale mafatih_index.json must be re-fetched with cache: 'reload' (got ${JSON.stringify(indexReloadCall)})`);
+      }
+    );
   }
 
   // 5. Behavioral tests: favicon.svg immutable caching, /data/details/ combined chunk routing to DETAIL_CACHE_NAME,
@@ -1122,24 +974,10 @@ export async function validateSwCacheSafety() {
     const e2eOriginFetch = async input => {
       const urlStr = typeof input === "string" ? input : input.url;
       if (e2eOffline) throw new Error("Network offline");
-      if (urlStr.includes("timing_windows.json") || urlStr.includes("offline_fallback_cities.json")) {
-        return new Response("Not Found", { status: 404 });
-      }
-      if (urlStr.endsWith("/data/mafatih_index.json") || urlStr.endsWith("./data/mafatih_index.json")) {
-        return new Response(JSON.stringify(fullIndexRows), {
-          status: 200, headers: { "content-type": "application/json; charset=utf-8" }
-        });
-      }
-      if (urlStr.endsWith("/data/sources_catalog.json") || urlStr.endsWith("./data/sources_catalog.json")) {
-        return new Response(JSON.stringify(sourcesRows), {
-          status: 200, headers: { "content-type": "application/json; charset=utf-8" }
-        });
-      }
-      if (urlStr.endsWith("/data/details/chunk_3.json") || urlStr.endsWith("./data/details/chunk_3.json")) {
-        return new Response(JSON.stringify(combinedChunk7), {
-          status: 200, headers: { "content-type": "application/json; charset=utf-8" }
-        });
-      }
+      if (urlStr.includes("timing_windows.json") || urlStr.includes("offline_fallback_cities.json")) return new Response("Not Found", { status: 404 });
+      if (urlStr.endsWith("mafatih_index.json")) return jsonRes(fullIndexRows);
+      if (urlStr.endsWith("sources_catalog.json")) return jsonRes(sourcesRows);
+      if (urlStr.endsWith("details/chunk_3.json")) return jsonRes(combinedChunk7);
       return new Response("ok", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
     };
 
@@ -1147,54 +985,23 @@ export async function validateSwCacheSafety() {
     await dispatchLifecycle(e2eSandbox, "install");
     await dispatchLifecycle(e2eSandbox, "activate");
 
-    const prevData = state.data;
-    const prevOfflinePack = state.offlinePack;
-    const prevSourcesById = state.sourcesById;
-    const prevCitationsById = state.citationsById;
-    const prevCitationsLoaded = state.citationsLoaded;
-    try {
-      state.data = [{ id: 190 }, { id: 191 }];
-      state.offlinePack = { totalBuckets: 0, cachedBuckets: new Set(), probed: false, downloading: false, error: false, abortController: null };
-      state.sourcesById = new Map();
-      state.citationsById = null;
-      state.citationsLoaded = false;
-
-      await withMockEnv(
-        {
-          globals: {
-            caches: e2eSandbox.store.caches,
-            location: { href: `${ORIGIN}/settings` },
-            navigator: { serviceWorker: { controller: {} } },
-            fetch: async (input, opts = {}) => {
-              const absUrl = new URL(String(input), `${ORIGIN}/`).href;
-              const swRes = await dispatchFetchAndWait(e2eSandbox, absUrl, { cache: opts?.cache || "default" });
-              const body = await swRes.clone().arrayBuffer();
-              return new Response(body, { status: swRes.status, statusText: swRes.statusText, headers: swRes.headers });
-            }
-          },
-          coreHooks: {
-            ensureCitationsLoaded,
-            isManifestFileStale: () => false,
-            recordManifestFileHash: () => {},
-            flushManifestHashes: () => {},
-            readCachedDetailKeysFromIdb: async () => [],
-            deleteDetailKeysFromIdb: async () => {}
-          }
-        },
-        async () => {
-          resetDetailCacheHandle();
-          const packRes = await downloadOfflineLibraryPack({ buckets: [3] });
-          assert(packRes.complete === true, `E2E downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
+    await withOfflinePackEnv(
+      {
+        data: [{ id: 190 }, { id: 191 }],
+        caches: e2eSandbox.store.caches,
+        location: { href: `${ORIGIN}/settings` },
+        navigator: { serviceWorker: createMockServiceWorker() },
+        fetch: async (input, opts = {}) => {
+          const absUrl = new URL(String(input), `${ORIGIN}/`).href;
+          const swRes = await dispatchFetchAndWait(e2eSandbox, absUrl, { cache: opts?.cache || "default" });
+          return new Response(await swRes.clone().arrayBuffer(), { status: swRes.status, statusText: swRes.statusText, headers: swRes.headers });
         }
-      );
-    } finally {
-      resetDetailCacheHandle();
-      state.data = prevData;
-      state.offlinePack = prevOfflinePack;
-      state.sourcesById = prevSourcesById;
-      state.citationsById = prevCitationsById;
-      state.citationsLoaded = prevCitationsLoaded;
-    }
+      },
+      async () => {
+        const packRes = await downloadOfflineLibraryPack({ buckets: [3] });
+        assert(packRes.complete === true, `E2E downloadOfflineLibraryPack failed: ${JSON.stringify(packRes)}`);
+      }
+    );
 
     const e2eDetailCache = await e2eSandbox.store.caches.open(DETAIL_CACHE_NAME);
     const e2eReleaseCache = await e2eSandbox.store.caches.open(cacheName);
@@ -1207,29 +1014,17 @@ export async function validateSwCacheSafety() {
 
     // Simulate SW release upgrade and verify combined chunk 7 remains readable offline
     const nextCacheName = `amli-v${cacheVer + 1}`;
-    const e2eUpgradedSwSrc = swSrc.replace(`const CACHE_NAME = '${cacheName}';`, `const CACHE_NAME = '${nextCacheName}';`);
-    const e2eUpgradedSandbox = loadSwSandbox(e2eUpgradedSwSrc, {
-      origin: ORIGIN,
-      store: e2eSandbox.store,
-      fetchImpl: e2eOriginFetch
-    });
+    const e2eUpgradedSandbox = loadSwSandbox(bumpSwCacheName(swSrc, cacheName, nextCacheName), { origin: ORIGIN, store: e2eSandbox.store, fetchImpl: e2eOriginFetch });
     await dispatchLifecycle(e2eUpgradedSandbox, "install");
     await dispatchLifecycle(e2eUpgradedSandbox, "activate");
     const postUpgradeKeys = await e2eSandbox.store.caches.keys();
-    assert(
-      !postUpgradeKeys.includes(cacheName) && postUpgradeKeys.includes(nextCacheName) && postUpgradeKeys.includes(DETAIL_CACHE_NAME),
-      `Upgraded SW must delete ${cacheName} and preserve ${nextCacheName} + ${DETAIL_CACHE_NAME} (got ${postUpgradeKeys.join(", ")})`
-    );
+    assert(!postUpgradeKeys.includes(cacheName) && postUpgradeKeys.includes(nextCacheName) && postUpgradeKeys.includes(DETAIL_CACHE_NAME), `Upgraded SW must delete ${cacheName} and preserve ${nextCacheName} + ${DETAIL_CACHE_NAME} (got ${postUpgradeKeys.join(", ")})`);
 
     e2eOffline = true;
     const offlineChunk3Res = await dispatchFetchAndWait(e2eUpgradedSandbox, `${ORIGIN}/data/details/chunk_3.json`);
     assert(offlineChunk3Res.status === 200, `Post-upgrade offline /data/details/chunk_3.json must return 200 (got ${offlineChunk3Res.status})`);
     const offlineChunk3 = await offlineChunk3Res.json();
-    assert(
-      offlineChunk3["191"]?.title === "دعاء غير موجود في الرئيسية" &&
-      offlineChunk3["191"]?.citations?.[0]?.source_id === "iqbal_al_amal",
-      `Post-upgrade offline combined chunk_3.json missing expected deed 191 payload: ${JSON.stringify(offlineChunk3["191"])}`
-    );
+    assert(offlineChunk3["191"]?.title === "دعاء غير موجود في الرئيسية" && offlineChunk3["191"]?.citations?.[0]?.source_id === "iqbal_al_amal", `Post-upgrade offline combined chunk_3.json missing expected deed 191 payload`);
   }
 
   // 6. Behavioral test: Unrecognized nested navigations pass through to 404 without calling respondWith,
@@ -1242,37 +1037,18 @@ export async function validateSwCacheSafety() {
       fetchImpl: async input => {
         nav404NetworkCalls++;
         if (nav404Offline) throw new Error("Network offline");
-        const urlStr = typeof input === "string" ? input : input.url;
-        return new Response(`<html>net:${urlStr}</html>`, {
-          status: 200,
-          headers: { "content-type": "text/html; charset=utf-8" }
-        });
+        return htmlRes(`<html>net:${typeof input === "string" ? input : input.url}</html>`);
       }
     });
     const nav404Cache = await nav404Sandbox.store.caches.open(cacheName);
-    await nav404Cache.put("./index.html", new Response("<html>cached-index</html>", {
-      status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" }
-    }));
-    await nav404Cache.put("./calendar.html", new Response("<html>cached-calendar</html>", {
-      status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" }
-    }));
-    await nav404Cache.put("./aml.html", new Response("<html>cached-aml</html>", {
-      status: 200,
-      headers: { "content-type": "text/html; charset=utf-8" }
-    }));
+    for (const [k, body] of [["./index.html", "<html>cached-index</html>"], ["./calendar.html", "<html>cached-calendar</html>"], ["./aml.html", "<html>cached-aml</html>"]]) {
+      await nav404Cache.put(k, htmlRes(body));
+    }
     let nav404CachePutCalls = 0;
     const origNav404Put = nav404Cache.put.bind(nav404Cache);
-    nav404Cache.put = async (...args) => {
-      nav404CachePutCalls++;
-      return origNav404Put(...args);
-    };
+    nav404Cache.put = async (...args) => { nav404CachePutCalls++; return origNav404Put(...args); };
     const dispatchNavigate = async url => {
-      const { responsePromise, waitUntilPromise, respondWithCalled, waitUntilCalled } = dispatchFetchEvent(nav404Sandbox, url, {
-        mode: "navigate",
-        preloadResponse: Promise.resolve(undefined)
-      });
+      const { responsePromise, waitUntilPromise, respondWithCalled, waitUntilCalled } = dispatchFetchEvent(nav404Sandbox, url, { mode: "navigate", preloadResponse: Promise.resolve(undefined) });
       const res = responsePromise ? await responsePromise : null;
       await waitUntilPromise;
       return { respondWithCalled, waitUntilCalled, res };
@@ -1280,95 +1056,43 @@ export async function validateSwCacheSafety() {
 
     for (const unknownPath of ["/foo/bar", "/nonexistent/path"]) {
       const result = await dispatchNavigate(`${ORIGIN}${unknownPath}`);
-      assert(
-        !result.respondWithCalled && !result.waitUntilCalled,
-        `Unknown navigation ${unknownPath} must pass through without respondWith/waitUntil (respondWith=${result.respondWithCalled}, waitUntil=${result.waitUntilCalled})`
-      );
+      assert(!result.respondWithCalled && !result.waitUntilCalled, `Unknown navigation ${unknownPath} must pass through without respondWith/waitUntil`);
     }
     const indexAfterUnknown = await nav404Cache.match("./index.html");
-    const indexAfterUnknownBody = indexAfterUnknown ? await indexAfterUnknown.clone().text() : "";
-    assert(
-      indexAfterUnknownBody === "<html>cached-index</html>",
-      `Unknown navigations must not overwrite cached ./index.html (got ${indexAfterUnknownBody})`
-    );
+    assert((indexAfterUnknown ? await indexAfterUnknown.clone().text() : "") === "<html>cached-index</html>", "Unknown navigations must not overwrite cached ./index.html");
 
-    // Known cached routes serve cache-first with 0 network HTML requests and 0 cache.put rewrites
-    for (const [knownPath, expectedCached] of [
-      ["/", "<html>cached-index</html>"],
-      ["/calendar", "<html>cached-calendar</html>"],
-      ["/aml?id=10", "<html>cached-aml</html>"]
-    ]) {
-      nav404Offline = false;
-      nav404NetworkCalls = 0;
-      nav404CachePutCalls = 0;
+    for (const [knownPath, expectedCached] of [["/", "<html>cached-index</html>"], ["/calendar", "<html>cached-calendar</html>"], ["/aml?id=10", "<html>cached-aml</html>"]]) {
+      nav404Offline = false; nav404NetworkCalls = 0; nav404CachePutCalls = 0;
       const onlineKnown = await dispatchNavigate(`${ORIGIN}${knownPath}`);
       const onlineBody = onlineKnown.res ? await onlineKnown.res.clone().text() : "";
-      assert(
-        onlineKnown.respondWithCalled &&
-        onlineKnown.res?.status === 200 &&
-        onlineBody === expectedCached &&
-        nav404NetworkCalls === 0 &&
-        nav404CachePutCalls === 0,
-        `Known cached navigation ${knownPath} must serve cache-first with 0 network fetches and 0 cache.put rewrites (status=${onlineKnown.res?.status}, body=${onlineBody}, net=${nav404NetworkCalls}, puts=${nav404CachePutCalls})`
-      );
+      assert(onlineKnown.respondWithCalled && onlineKnown.res?.status === 200 && onlineBody === expectedCached && nav404NetworkCalls === 0 && nav404CachePutCalls === 0, `Known cached navigation ${knownPath} must serve cache-first with 0 network fetches and 0 cache.put rewrites`);
       nav404Offline = true;
       const offlineKnown = await dispatchNavigate(`${ORIGIN}${knownPath}`);
       const offlineBody = offlineKnown.res ? await offlineKnown.res.clone().text() : "";
-      assert(
-        offlineKnown.respondWithCalled && offlineKnown.res?.status === 200 && offlineBody === expectedCached,
-        `Known cached navigation ${knownPath} must serve cached page offline (status=${offlineKnown.res?.status}, body=${offlineBody})`
-      );
+      assert(offlineKnown.respondWithCalled && offlineKnown.res?.status === 200 && offlineBody === expectedCached, `Known cached navigation ${knownPath} must serve cached page offline`);
     }
 
-    // Uncached known route when offline falls back to cached ./index.html
     nav404Offline = true;
     const offlineMiss = await dispatchNavigate(`${ORIGIN}/tracker`);
     const offlineMissBody = offlineMiss.res ? await offlineMiss.res.clone().text() : "";
-    assert(
-      offlineMiss.respondWithCalled && offlineMiss.res?.status === 200 && offlineMissBody === "<html>cached-index</html>",
-      `Offline cache miss on known route /tracker must fall back to ./index.html (status=${offlineMiss.res?.status}, body=${offlineMissBody})`
-    );
+    assert(offlineMiss.respondWithCalled && offlineMiss.res?.status === 200 && offlineMissBody === "<html>cached-index</html>", "Offline cache miss on known route /tracker must fall back to ./index.html");
   }
 
-  // 7. Static & behavioral verification: sw.js has removed deed synthesis, LRU memoization, and CLEAR_DETAIL_MEMO,
-  //    and clearOfflineLibraryPack() deletes DETAIL_CACHE_NAME cleanly without posting CLEAR_DETAIL_MEMO.
+  // 7. Behavioral verification: clearOfflineLibraryPack() deletes DETAIL_CACHE_NAME cleanly without posting CLEAR_DETAIL_MEMO.
   {
-    assert(
-      !swSrc.includes("synthesizeDeedResponse") &&
-      !swSrc.includes("expandSynthesizedCitation") &&
-      !swSrc.includes("getMemoizedIndexById") &&
-      !swSrc.includes("getMemoizedSourcesById") &&
-      !swSrc.includes("x-amli-deed-source") &&
-      !swSrc.includes("CLEAR_DETAIL_MEMO"),
-      "sw.js must not retain removed deed synthesis, memoization helpers, x-amli-deed-source, or CLEAR_DETAIL_MEMO"
-    );
     const postedSwMessages = [];
     let deletedCacheName = null;
     await withMockEnv(
       {
         globals: {
           caches: { delete: async name => { deletedCacheName = name; return true; } },
-          navigator: {
-            serviceWorker: {
-              controller: {
-                postMessage(msg) { postedSwMessages.push(msg); }
-              }
-            }
-          }
+          navigator: { serviceWorker: createMockServiceWorker({ onPostMessage: msg => postedSwMessages.push(msg) }) }
         },
-        coreHooks: {
-          readCachedDetailKeysFromIdb: async () => [],
-          deleteDetailKeysFromIdb: async () => {}
-        }
+        coreHooks: { ...NOOP_IDB_DETAIL_HOOKS }
       },
-      async () => {
-        await clearOfflineLibraryPack();
-      }
+      async () => { await clearOfflineLibraryPack(); }
     );
-    assert(
-      deletedCacheName === DETAIL_CACHE_NAME && postedSwMessages.length === 0,
-      `clearOfflineLibraryPack() must delete ${DETAIL_CACHE_NAME} without posting CLEAR_DETAIL_MEMO (deleted=${deletedCacheName}, msgs=${JSON.stringify(postedSwMessages)})`
-    );
+    assert(deletedCacheName === DETAIL_CACHE_NAME && postedSwMessages.length === 0, `clearOfflineLibraryPack() must delete ${DETAIL_CACHE_NAME} without posting CLEAR_DETAIL_MEMO (deleted=${deletedCacheName}, msgs=${JSON.stringify(postedSwMessages)})`);
   }
 
   // 8. Behavioral test: Post-claim bounded legacy deed/citation cache cleanup (concurrency <= 4),

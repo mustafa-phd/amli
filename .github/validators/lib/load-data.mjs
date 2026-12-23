@@ -32,31 +32,6 @@ export const REQUIRED_MANIFEST_FILES = [
   ...REQUIRED_DETAIL_CHUNK_FILES
 ];
 
-export const FULL_INDEX_FIELDS = Object.freeze([
-  "id",
-  "title",
-  "type",
-  "category",
-  "tags",
-  "home_section",
-  "temporal",
-  "subtemporal",
-  "book",
-  "main",
-  "about",
-  "calendar_rules",
-  "execution_window",
-  "schedule_mode",
-  "schedule_anchor",
-  "hero_eligible",
-  "verification_status",
-  "verification_tier",
-  "entry_kind",
-  "content_status",
-  "requires_wudu",
-  "canonical_id"
-]);
-
 export const INDEX_FIELDS = Object.freeze([
   "id",
   "title",

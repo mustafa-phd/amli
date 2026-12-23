@@ -3,7 +3,8 @@
  * Merges check-perf-runtime.mjs and check-perf-budgets.mjs.
  */
 import { existsSync, statSync } from "node:fs";
-import { posix, resolve } from "node:path";
+import { resolve } from "node:path";
+import { extractRelativeStaticImports } from "./check-esm-imports.mjs";
 import {
   REPO_ROOT,
   runCli,
@@ -23,7 +24,8 @@ import {
   createMockStorage,
   createMockIndexedDB,
   runInVmSandbox,
-  runThemeBootSandbox
+  runThemeBootSandbox,
+  BAGHDAD_COORDS
 } from "./lib/mocks.mjs";
 import {
   state,
@@ -611,10 +613,13 @@ function validateTasbihTapPerf() {
     }
 
     // 7. Static check that core-app.js hooks pagehide & visibilitychange to flushPendingTasbihPersistence
-    const coreSrc = readText("assets/js/core-app.js");
-    if (!coreSrc.includes('addEventListener("pagehide"') || !coreSrc.includes("flushPendingTasbihPersistence()")) {
-      errors.push("assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange");
-    }
+    runSourceChecks((ok, msg) => { if (!ok) errors.push(msg); }, [{
+      file: "assets/js/core-app.js",
+      mustInclude: [
+        ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"],
+        ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"]
+      ]
+    }]);
 
     resetWorshipHistory();
     }
@@ -632,92 +637,36 @@ function validateTasbihTapPerf() {
 function createLocationHubMockDom() {
   const dom = createMockDocument({
     page: "settings",
-    elements: [
-      ["modalRoot", "div", { hidden: true }],
-      ["modalDialog", "div"],
-      ["dlgTitle", "h3"],
-      ["dlgBody", "div"],
-      ["dlgCloseBtn", "button"],
-      ["dlgSourceBtn", "button", { hidden: true }],
-      ["dlgSourcePopover", "div", { hidden: true }],
-      ["notifPopover", "div", { hidden: true }],
-      ["notifBtn", "button"],
-      ["snack", "div", { hidden: true }],
-      ["snackIcon", "svg"],
-      ["snackMsg", "span"],
-      ["snackActionBtn", "button", { hidden: true }],
-      ["a11yStatus", "div"]
-    ],
+    presets: ["modal", "notif", "snack"],
     treeRoots: ["dlgBody"],
     dynamicIds: [
-      "locCurrentCard",
-      "locCurrentCity",
-      "locCurrentBadge",
-      "locCurrentCoords",
-      "locSearchInput",
-      "locSearchClear",
-      "locGpsBtn",
-      "locGpsLabel",
-      "locGpsError",
-      "locIpStatus",
-      "locOfflineNotice",
-      "locOfflineNoticeText",
-      "locSearchResultsSection",
-      "locSearchResultsLabel",
-      "locRemoteLoading",
-      "locCityStatus",
-      "locCityList",
-      "locRemoteList",
-      "locManualDetails",
-      "locManualForm",
-      "locLatInput",
-      "locLngInput",
-      "locLabelInput",
-      "locManualError",
-      "locManualSaveBtn",
-      "calcDirtyGuard",
-      "calcDirtySaveBtn",
-      "calcDirtyDiscardBtn",
-      "calcDirtyKeepBtn",
-      "calcSettingsForm",
-      "calcLivePreview",
-      "calcSwitchToLocBtn",
-      "calcPreviewGrid",
-      "calcPreviewStatus",
-      "calcMethodSelect",
-      "calcMethodAnglesHint",
-      "calcCustomAnglesSection",
-      "calcFajrAngle",
-      "calcMaghribAngle",
-      "calcIshaAngle",
-      "calcHighLatSelect",
-      "calcMadhabSelect",
-      "calcValidationError",
-      "calcSaveBtn",
-      "calcResetBtn",
-      "calcCancelBtn",
-      "calcOffset_fajr",
-      "calcOffset_sunrise",
-      "calcOffset_dhuhr",
-      "calcOffset_asr",
-      "calcOffset_maghrib",
-      "calcOffset_isha",
-      "calcOffset_nightPrayer"
+      "locCurrentCard", "locCurrentCity", "locCurrentBadge", "locCurrentCoords",
+      "locSearchInput", "locSearchClear", "locGpsBtn", "locGpsLabel", "locGpsError",
+      "locIpStatus", "locOfflineNotice", "locOfflineNoticeText", "locSearchResultsSection",
+      "locSearchResultsLabel", "locRemoteLoading", "locCityStatus", "locCityList", "locRemoteList",
+      "locManualDetails", "locManualForm", "locLatInput", "locLngInput", "locLabelInput", "locManualError", "locManualSaveBtn",
+      "calcDirtyGuard", "calcDirtySaveBtn", "calcDirtyDiscardBtn", "calcDirtyKeepBtn",
+      "calcSettingsForm", "calcLivePreview", "calcSwitchToLocBtn", "calcPreviewGrid", "calcPreviewStatus",
+      "calcMethodSelect", "calcMethodAnglesHint", "calcCustomAnglesSection",
+      "calcFajrAngle", "calcMaghribAngle", "calcIshaAngle", "calcHighLatSelect", "calcMadhabSelect",
+      "calcValidationError", "calcSaveBtn", "calcResetBtn", "calcCancelBtn",
+      "calcOffset_fajr", "calcOffset_sunrise", "calcOffset_dhuhr", "calcOffset_asr",
+      "calcOffset_maghrib", "calcOffset_isha", "calcOffset_nightPrayer"
     ],
     dynamicContainers: ["dlgBody"]
   });
 
-  // Wire dynamic elements so form controls have sensible defaults
+  const defaults = {
+    "#calcMethodSelect": "Jafari", "#calcHighLatSelect": "recommended", "#calcMadhabSelect": "Shafi",
+    "#calcFajrAngle": "16", "#calcMaghribAngle": "4.5", "#calcIshaAngle": "14"
+  };
   const origQuerySelector = dom.doc.querySelector.bind(dom.doc);
   dom.doc.querySelector = sel => {
     const found = origQuerySelector(sel);
-    if (found && sel === "#calcMethodSelect" && !found.value) found.value = "Jafari";
-    if (found && sel === "#calcHighLatSelect" && !found.value) found.value = "recommended";
-    if (found && sel === "#calcMadhabSelect" && !found.value) found.value = "Shafi";
-    if (found && sel === "#calcFajrAngle" && !found.value) found.value = "16";
-    if (found && sel === "#calcMaghribAngle" && !found.value) found.value = "4.5";
-    if (found && sel === "#calcIshaAngle" && !found.value) found.value = "14";
-    if (found && sel.startsWith("#calcOffset_") && !found.value) found.value = "0";
+    if (found && !found.value) {
+      if (sel in defaults) found.value = defaults[sel];
+      else if (sel.startsWith("#calcOffset_")) found.value = "0";
+    }
     return found;
   };
   return dom;
@@ -728,47 +677,36 @@ async function validateLocationHubPerf() {
 
   // 1. Static source & architecture contract checks
   const src = readText("assets/js/location-hub.js");
-  const overlaysCss = readText("assets/css/overlays.css");
+  runSourceChecks(assert, [
+    {
+      file: "assets/js/location-hub.js",
+      mustExclude: [["المدن الشائعة", "location-hub.js must keep Popular Cities (المدن الشائعة) absent"]],
+      mustMatch: [
+        [/function appendCatalogCityItems[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?listWrap\.appendChild\(frag\)/, "appendCatalogCityItems must batch items in a single DocumentFragment before appending to #locCityList"],
+        [/function renderRemoteSearchResults[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?remoteList\.appendChild\(frag\)/, "renderRemoteSearchResults must batch items in a single DocumentFragment before appending to #locRemoteList"],
+        [/const locationSearchController\s*=/, "location-hub.js must unify local and remote modal search under locationSearchController"],
+        [/cityList\.addEventListener\("click"/, "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick"],
+        [/typeof coreHooks\.isManifestFileStale === "function"/, "location-hub.js must guard coreHooks.isManifestFileStale with typeof function check"],
+        [/typeof coreHooks\.recordManifestFileHash === "function"/, "location-hub.js must guard coreHooks.recordManifestFileHash with typeof function check"]
+      ],
+      mustNotMatch: [
+        [/btn\.innerHTML\s*=/, "assets/js/location-hub.js must build location list items with DOM nodes and textContent instead of btn.innerHTML"],
+        [/function scheduleLocationSearchRender\b/, "location-hub.js must not keep separate scheduleLocationSearchRender entry point"],
+        [/function triggerRemoteLocationSearch\b/, "location-hub.js must not keep separate triggerRemoteLocationSearch entry point"],
+        [/previewGrid\.innerHTML\s*=/, "openCalcSettingsModal must reuse .calc-preview-item rows and update #calcPreview_<key> via textContent instead of previewGrid.innerHTML"]
+      ]
+    },
+    {
+      file: "assets/css/overlays.css",
+      mustMatch: [
+        [/\.loc-search-results\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-search-results"],
+        [/\.loc-list\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-list"]
+      ]
+    }
+  ]);
   assert(
-    !/btn\.innerHTML\s*=/.test(src),
-    "assets/js/location-hub.js must build location list items with DOM nodes and textContent instead of btn.innerHTML"
-  );
-  assert(
-    /function appendCatalogCityItems[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?listWrap\.appendChild\(frag\)/.test(src),
-    "appendCatalogCityItems must batch items in a single DocumentFragment before appending to #locCityList"
-  );
-  assert(
-    /function renderRemoteSearchResults[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?remoteList\.appendChild\(frag\)/.test(src),
-    "renderRemoteSearchResults must batch items in a single DocumentFragment before appending to #locRemoteList"
-  );
-  assert(
-    !/function scheduleLocationSearchRender\b/.test(src) &&
-    !/function triggerRemoteLocationSearch\b/.test(src) &&
-    /const locationSearchController\s*=/.test(src),
-    "location-hub.js must unify local and remote modal search under locationSearchController instead of separate scheduleLocationSearchRender/triggerRemoteLocationSearch entry points"
-  );
-  assert(
-    /cityList\.addEventListener\("click"/.test(src) &&
     !/function createCatalogCityRow\([^)]*\)\s*\{[\s\S]*?\n\}/.exec(src)?.[0]?.includes("btn.onclick"),
     "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick"
-  );
-  assert(
-    /\.loc-search-results\{[^}]*contain:layout style/.test(overlaysCss) &&
-    /\.loc-list\{[^}]*contain:layout style/.test(overlaysCss),
-    "assets/css/overlays.css must declare contain:layout style on .loc-search-results and .loc-list"
-  );
-  assert(
-    /typeof coreHooks\.isManifestFileStale === "function"/.test(src) &&
-    /typeof coreHooks\.recordManifestFileHash === "function"/.test(src),
-    "location-hub.js must guard coreHooks.isManifestFileStale and coreHooks.recordManifestFileHash with typeof function checks"
-  );
-  assert(
-    !src.includes("المدن الشائعة"),
-    "location-hub.js must keep Popular Cities (المدن الشائعة) absent"
-  );
-  assert(
-    !/previewGrid\.innerHTML\s*=/.test(src),
-    "openCalcSettingsModal must reuse .calc-preview-item rows and update #calcPreview_<key> via textContent instead of previewGrid.innerHTML"
   );
 
   // 2. Runtime behavior checks
@@ -873,8 +811,8 @@ async function validateLocationHubPerf() {
               json: async () => ([
                 {
                   place_id: "remote-1",
-                  lat: "33.3152",
-                  lon: "44.3661",
+                  lat: String(BAGHDAD_COORDS.lat),
+                  lon: String(BAGHDAD_COORDS.lng),
                   display_name: "بغداد، العراق",
                   address: { city: "بغداد", country: "العراق" }
                 }
@@ -1276,76 +1214,42 @@ function validateReaderAutoScrollPerf() {
 
   // 2. Runtime: prefersReducedMotion() MediaQueryList caching, change listener, matchMedia swap guard, and listener-less mocks
   withMockEnv({ globalKeys: ["window", "matchMedia"] }, ({ setGlobal }) => {
-    let calls1 = 0;
-    let listener1 = null;
-    let removed1 = false;
-    const mql1 = {
-      matches: false,
-      addEventListener(ev, fn) {
-        if (ev === "change") listener1 = fn;
-      },
-      removeEventListener(ev, fn) {
-        if (ev === "change" && fn === listener1) removed1 = true;
-      }
+    const installMql = initialMatches => {
+      const s = { calls: 0, listener: null, removed: false, mql: { matches: initialMatches } };
+      s.mql.addEventListener = (ev, fn) => { if (ev === "change") s.listener = fn; };
+      s.mql.removeEventListener = (ev, fn) => { if (ev === "change" && fn === s.listener) s.removed = true; };
+      const mm = () => { s.calls++; return s.mql; };
+      setGlobal("window", { matchMedia: mm });
+      setGlobal("matchMedia", mm);
+      return s;
     };
-    const mockMatchMedia1 = () => {
-      calls1++;
-      return mql1;
-    };
-    setGlobal("window", { matchMedia: mockMatchMedia1 });
-    setGlobal("matchMedia", mockMatchMedia1);
 
+    const m1 = installMql(false);
     for (let i = 0; i < 10; i++) {
       assert(prefersReducedMotion() === false, "prefersReducedMotion() must return false when initial MQL matches is false");
     }
-    assert(calls1 === 1, `prefersReducedMotion() must cache MediaQueryList across repeated calls (got ${calls1} matchMedia calls)`);
-    assert(typeof listener1 === "function", "prefersReducedMotion() must attach a 'change' listener to the cached MediaQueryList");
+    assert(m1.calls === 1, `prefersReducedMotion() must cache MediaQueryList across repeated calls (got ${m1.calls} matchMedia calls)`);
+    assert(typeof m1.listener === "function", "prefersReducedMotion() must attach a 'change' listener to the cached MediaQueryList");
 
-    mql1.matches = true;
-    listener1({ matches: true });
-    assert(prefersReducedMotion() === true && calls1 === 1, "prefersReducedMotion() must update cached boolean on MediaQueryList change without re-calling matchMedia");
+    for (const val of [true, false]) {
+      m1.mql.matches = val;
+      m1.listener({ matches: val });
+      assert(prefersReducedMotion() === val && m1.calls === 1, `prefersReducedMotion() must update cached boolean to ${val} without re-calling matchMedia`);
+    }
 
-    mql1.matches = false;
-    listener1({ matches: false });
-    assert(prefersReducedMotion() === false && calls1 === 1, "prefersReducedMotion() must reflect reduced-motion toggle back to false without re-calling matchMedia");
-
-    // Replacing window.matchMedia (e.g., between test runs) must invalidate cache, detach previous listener, and attach standard change listener
-    let calls2 = 0;
-    let listener2 = null;
-    let removed2 = false;
-    const mql2 = {
-      matches: true,
-      addEventListener(ev, fn) {
-        if (ev === "change") listener2 = fn;
-      },
-      removeEventListener(ev, fn) {
-        if (ev === "change" && fn === listener2) removed2 = true;
-      }
-    };
-    const mockMatchMedia2 = () => {
-      calls2++;
-      return mql2;
-    };
-    setGlobal("window", { matchMedia: mockMatchMedia2 });
-    setGlobal("matchMedia", mockMatchMedia2);
-
+    const m2 = installMql(true);
     assert(prefersReducedMotion() === true, "prefersReducedMotion() must detect replaced window.matchMedia function reference");
-    assert(removed1 === true, "prefersReducedMotion() must detach listener from previous MediaQueryList when matchMedia is replaced");
-    assert(calls2 === 1 && typeof listener2 === "function", "prefersReducedMotion() must attach a 'change' listener to replacement MediaQueryList");
+    assert(m1.removed === true, "prefersReducedMotion() must detach listener from previous MediaQueryList when matchMedia is replaced");
+    assert(m2.calls === 1 && typeof m2.listener === "function", "prefersReducedMotion() must attach a 'change' listener to replacement MediaQueryList");
+    m2.mql.matches = false;
+    m2.listener({ matches: false });
+    assert(prefersReducedMotion() === false && m2.calls === 1, "prefersReducedMotion() must update via standard change listener without extra matchMedia calls");
 
-    mql2.matches = false;
-    listener2({ matches: false });
-    assert(prefersReducedMotion() === false && calls2 === 1, "prefersReducedMotion() must update via standard change listener without extra matchMedia calls");
-
-    // Listener-less mock object must return Boolean(mql.matches) safely without throwing
     let calls3 = 0;
-    const mockMatchMedia3 = () => {
-      calls3++;
-      return { matches: true };
-    };
+    const mockMatchMedia3 = () => { calls3++; return { matches: true }; };
     setGlobal("window", { matchMedia: mockMatchMedia3 });
     setGlobal("matchMedia", mockMatchMedia3);
-    assert(prefersReducedMotion() === true && removed2 === true && calls3 === 1, "prefersReducedMotion() must detach previous listener and handle listener-less MediaQueryList mocks without throwing");
+    assert(prefersReducedMotion() === true && m2.removed === true && calls3 === 1, "prefersReducedMotion() must detach previous listener and handle listener-less MediaQueryList mocks without throwing");
   });
 
   // 3. Runtime: #appBar scroll listener registration skipped when absent (/aml) and bound once when present
@@ -1451,35 +1355,14 @@ function validateReaderAutoScrollPerf() {
       querySelectorAll: () => []
     };
 
-    let cachedMqlInit = false;
-    let cachedReduced = false;
+    let cachedMqlInit = false, cachedReduced = false;
+    const noop = () => {}, idFn = s => s;
     const sandbox = {
-      window: mockWin,
-      document: mockDoc,
-      navigator: {},
-      URL,
-      URLSearchParams,
-      Map,
-      Set,
-      Date,
-      Math,
-      Number,
-      String,
-      Array,
-      Object,
-      Boolean,
-      console,
-      setTimeout: () => 1,
-      clearTimeout() {},
-      requestAnimationFrame(cb) {
-        const id = nextRafId++;
-        rafQueue.push({ id, cb });
-        return id;
-      },
-      cancelAnimationFrame() {},
-      $: (sel, root) => (root || mockDoc).querySelector(sel),
-      $$: () => [],
-      el: () => ({}),
+      window: mockWin, document: mockDoc, navigator: {},
+      URL, URLSearchParams, Map, Set, Date, Math, Number, String, Array, Object, Boolean, console,
+      setTimeout: () => 1, clearTimeout: noop, cancelAnimationFrame: noop,
+      requestAnimationFrame(cb) { const id = nextRafId++; rafQueue.push({ id, cb }); return id; },
+      $: (sel, root) => (root || mockDoc).querySelector(sel), $$: () => [], el: () => ({}),
       bindHooks: (req = [], opt = []) => {
         const out = Object.create(null);
         for (const n of req) out[n] = (...args) => sandbox.coreHooks[n](...args);
@@ -1487,29 +1370,14 @@ function validateReaderAutoScrollPerf() {
         return out;
       },
       TasbihStateMod: { DEED_TASBIH_PRESETS: {}, TASBIH_PRESETS: {} },
-      coreHooks: {
-        itemDetailCache: new Map(),
-        normalizeReaderAutoScrollSpeed: () => 60,
-        isWakeLockSupported: () => false,
-        toast: () => {}
-      },
-      lazyHooks: {},
-      sharedRefs: {},
-      BOOKMARKS_KEY: "b",
-      COLLECTIONS_KEY: "c",
-      READING_PROGRESS_KEY: "r",
-      DEFAULT_COLLECTION_ID: "favorites",
-      FAVORITES_TAG: "fav",
-      READING_PROGRESS_MIN_CHARS: 400,
-      READING_PROGRESS_DEBOUNCE_MS: 250,
+      coreHooks: { itemDetailCache: new Map(), normalizeReaderAutoScrollSpeed: () => 60, isWakeLockSupported: () => false, toast: noop },
+      lazyHooks: {}, sharedRefs: {},
+      BOOKMARKS_KEY: "b", COLLECTIONS_KEY: "c", READING_PROGRESS_KEY: "r",
+      DEFAULT_COLLECTION_ID: "favorites", FAVORITES_TAG: "fav",
+      READING_PROGRESS_MIN_CHARS: 400, READING_PROGRESS_DEBOUNCE_MS: 250,
       state: { readerAutoScrollSpeed: 60, activeReader: null },
-      ic: () => "",
-      setSvgIcon: () => {},
-      announceStatus: () => {},
-      hideAndMoveFocus: () => {},
-      formatArCount: String,
-      stripArabicTashkeel: s => s,
-      normalizeUiDigits: s => s,
+      ic: () => "", setSvgIcon: noop, announceStatus: noop, hideAndMoveFocus: noop,
+      formatArCount: String, stripArabicTashkeel: idFn, normalizeUiDigits: idFn,
       copyTextFallback: async () => false,
       prefersReducedMotion: () => {
         if (!cachedMqlInit) {
@@ -1520,26 +1388,12 @@ function validateReaderAutoScrollPerf() {
         }
         return cachedReduced;
       },
-      readLocalStorageJson: () => null,
-      writeLocalStorageJson: () => {},
-      notifyBackupDataChanged: () => {},
-      syncSavedDeedMetaCache: () => {},
-      focusElementSafely: () => {},
-      syncDisclosureTrigger: () => {},
-      preserveFocusAcrossRender: () => {},
-      escapeAttrVal: s => s,
-      escapeIdSelector: s => s,
-      syncChecklistAccordionSteps: () => {},
-      bindChecklistAccordionToggles: () => {},
-      openNativeDialog: () => {},
-      closeNativeDialog: () => {},
-      bindDialogBackdropDismiss: () => {},
-      cancelRaf: id => {
-        if (id != null && typeof sandbox.cancelAnimationFrame === "function") {
-          sandbox.cancelAnimationFrame(id);
-        }
-        return null;
-      }
+      readLocalStorageJson: () => null, writeLocalStorageJson: noop, notifyBackupDataChanged: noop,
+      syncSavedDeedMetaCache: noop, focusElementSafely: noop, syncDisclosureTrigger: noop,
+      preserveFocusAcrossRender: noop, escapeAttrVal: idFn, escapeIdSelector: idFn,
+      syncChecklistAccordionSteps: noop, bindChecklistAccordionToggles: noop,
+      openNativeDialog: noop, closeNativeDialog: noop, bindDialogBackdropDismiss: noop,
+      cancelRaf: id => { if (id != null && typeof sandbox.cancelAnimationFrame === "function") sandbox.cancelAnimationFrame(id); return null; }
     };
     sandbox.globalThis = sandbox;
 
@@ -1631,19 +1485,6 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/day-rule-matcher.min.js"
 ]);
 
-function extractStaticImports(relFile) {
-  const stripped = readText(relFile)
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/(^|[^:\\])\/\/[^\n]*/g, "$1");
-  const deps = new Set();
-  const addSpec = spec => {
-    if (spec && spec.endsWith(".js")) deps.add(posix.normalize(posix.join(posix.dirname(relFile), spec)));
-  };
-  for (const m of stripped.matchAll(/(?:^|[\n;}])\s*import\s*["'](\.[^"']+)["']/g)) addSpec(m[1]);
-  for (const m of stripped.matchAll(/(?:^|[\n;}])\s*import(?:\s+|(?=[{*]))(?!\()[^;'"\n]*(?:\{[\s\S]*?\}[^;'"\n]*)?\bfrom\s*["'](\.[^"']+)["']/g)) addSpec(m[1]);
-  return Array.from(deps);
-}
-
 function computeTransitiveStaticGraph(entryRelFile) {
   const visited = new Set();
   const stack = [entryRelFile];
@@ -1651,7 +1492,7 @@ function computeTransitiveStaticGraph(entryRelFile) {
     const cur = stack.pop();
     if (visited.has(cur)) continue;
     visited.add(cur);
-    for (const dep of extractStaticImports(cur)) {
+    for (const dep of extractRelativeStaticImports(cur)) {
       if (!visited.has(dep)) stack.push(dep);
     }
   }
@@ -2006,7 +1847,6 @@ async function validatePerfBudgets() {
     }
     if (html === "settings.html") assert(!actualSet.has("./assets/js/pages/tracker.min.js"), "settings.html must never preload pages/tracker.min.js");
     assert(htmlSrc.includes('<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>'), `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`);
-    assert(!/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i.test(htmlSrc) && !/<link\b[^>]*sprite\.svg[^>]*\brel=["']preload["']/i.test(htmlSrc), `${html} must not preload sprite.svg (SVG <use> fetches with initiatorType "other")`);
     assert(!htmlSrc.includes("noto-kufi-arabic-arabic.woff2") && !htmlSrc.includes("noto-kufi-arabic-latin.woff2"), `${html} must not reference legacy font files`);
   }
 
@@ -2065,45 +1905,33 @@ async function validatePerfBudgets() {
   }
 
   // 7. Regression guards for Rank-1 perf improvements (warm snapshot hydration, tracker skeleton heights, no sprite preload headers, no root/modal :has())
-  {
-    const skeletonBootJs = readText("assets/js/skeleton-boot.js");
-    const trackerCss = readText("assets/css/tracker.css");
-    const stateJs = readText("assets/js/state.js");
-    const qiblaJs = readText("assets/js/qibla.js");
-    const coreAppJs = readText("assets/js/core-app.js");
-    const headersTxt = readText("_headers");
-
-    // 7a. Warm Home worship snapshot hydration in place
-    assert(skeletonBootJs.includes('el.removeAttribute("data-boot-skeleton")') || skeletonBootJs.includes("delete el.dataset.bootSkeleton"), "skeleton-boot.js must clear data-boot-skeleton on snapshot restore");
-    assert(skeletonBootJs.includes('el.dataset.snapRestored === "1"'), "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots");
-    assert(timesJs.includes("function hydrateWorshipCardRefs(wrap)") && timesJs.includes("function bindWorshipCardClick(") && timesJs.includes("function bindWorshipDrawerToggle("), "times.js must define hydrateWorshipCardRefs, bindWorshipCardClick, and bindWorshipDrawerToggle");
-    assert(timesJs.includes("hydrateWorshipCardRefs(wrap)"), "times.js syncWorshipCardWrap must hydrate restored card wrappers in place");
-    assert(!timesJs.includes('hasAttribute?.("data-snap-restored")\n  ? null'), "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it");
-    assert(timesJs.includes("if (container.dataset) delete container.dataset.snapRestored;"), "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders");
-
-    // 7b. Tracker skeleton heights match rendered grid sizes & dead #trackerSummaryGrid removed
-    assert(trackerCss.includes(".tracker-prayer-grid{") && trackerCss.includes("--sk-h:76px") && trackerCss.includes("--sk-h:72px") && trackerCss.includes("--sk-h:145px"), "tracker.css must set responsive --sk-h on .tracker-prayer-grid");
-    assert(trackerCss.includes(".history-grid{") && trackerCss.includes("--sk-h:74px") && trackerCss.includes("--sk-h:68px") && trackerCss.includes("--sk-h:137px"), "tracker.css must set responsive --sk-h on .history-grid");
-    assert(!baseCss.includes("#trackerSummaryGrid"), "base.css must not contain dead #trackerSummaryGrid skeleton rule");
-    assert(!skeletonBootJs.includes('"trackerSummaryGrid"'), "skeleton-boot.js must not include dead trackerSummaryGrid host entry");
-
-    // 7c. No sprite.svg preload Link headers in _headers
-    assert(!/Link:\s*<[^>]*sprite\.svg[^>]*>;\s*rel=preload/i.test(headersTxt), "_headers must not emit sprite.svg preload Link headers");
-
-    // 7d. Root & modal :has() replaced with explicit state attributes
-    assert(!/html:has\(/i.test(baseCss), "base.css must contain zero html:has(...) selectors");
-    assert(baseCss.includes('html[data-modal-open="true"]{overflow:hidden}'), 'base.css must lock scroll via html[data-modal-open="true"]{overflow:hidden}');
-    assert(stateJs.includes("function syncModalScrollLock()") && stateJs.includes('document.documentElement.dataset.modalOpen = "true"'), "state.js must manage document.documentElement.dataset.modalOpen via syncModalScrollLock()");
-    assert(!/\.dlg-body:has\(/i.test(overlaysCss), "overlays.css must contain zero .dlg-body:has(...) selectors");
-    assert(overlaysCss.includes(".dlg-body.dlg-body--flush-bottom{padding-bottom:0}"), "overlays.css must scope flush-bottom modal body padding via .dlg-body.dlg-body--flush-bottom");
-    assert(qiblaJs.includes("dlg-body--flush-bottom"), "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode");
-    assert(coreAppJs.includes('classList.remove("dlg-body--flush-bottom")'), "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState");
-
-    // 7e. Imsakiyah modal CSS split from times.css to overlays.css
-    const timesCssSrc = readText("assets/css/times.css");
-    assert(!timesCssSrc.includes(".imsakiyah-") && !timesCssSrc.includes("modal-root--timetable"), "assets/css/times.css must not contain .imsakiyah-* or modal-root--timetable rules");
-    assert(overlaysCss.includes(".imsakiyah-table{") && overlaysCss.includes("modal-root--timetable"), "assets/css/overlays.css must own .imsakiyah-table and modal-root--timetable rules");
-  }
+  runSourceChecks(assert, [
+    {
+      file: "assets/js/skeleton-boot.js",
+      mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"]],
+      mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"]],
+      mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]]
+    },
+    {
+      file: "assets/js/pages/times.js",
+      mustInclude: [
+        ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"],
+        ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"],
+        ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"],
+        ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"],
+        ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]
+      ],
+      mustExclude: [['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"]]
+    },
+    { file: "assets/css/tracker.css", mustInclude: [".tracker-prayer-grid{", "--sk-h:76px", "--sk-h:72px", "--sk-h:145px", ".history-grid{", "--sk-h:74px", "--sk-h:68px", "--sk-h:137px"] },
+    { file: "assets/css/base.css", mustInclude: [['html[data-modal-open="true"]{overflow:hidden}', 'base.css must lock scroll via html[data-modal-open="true"]{overflow:hidden}']], mustExclude: [["#trackerSummaryGrid", "base.css must not contain dead #trackerSummaryGrid skeleton rule"]], mustNotMatch: [[/html:has\(/i, "base.css must contain zero html:has(...) selectors"]] },
+    { file: "_headers", mustNotMatch: [[/Link:\s*<[^>]*sprite\.svg[^>]*>;\s*rel=preload/i, "_headers must not emit sprite.svg preload Link headers"]] },
+    { file: "assets/js/state.js", mustInclude: ["function syncModalScrollLock()", 'document.documentElement.dataset.modalOpen = "true"'] },
+    { file: "assets/css/overlays.css", mustInclude: [".dlg-body.dlg-body--flush-bottom{padding-bottom:0}", ".imsakiyah-table{", "modal-root--timetable"], mustNotMatch: [[/\.dlg-body:has\(/i, "overlays.css must contain zero .dlg-body:has(...) selectors"]] },
+    { file: "assets/js/qibla.js", mustInclude: [["dlg-body--flush-bottom", "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode"]] },
+    { file: "assets/js/core-app.js", mustInclude: [['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"]] },
+    { file: "assets/css/times.css", mustExclude: [".imsakiyah-", "modal-root--timetable"] }
+  ]);
 
   return {
     name: "perf-budgets",
@@ -2112,8 +1940,6 @@ async function validatePerfBudgets() {
     summary: `Perf budgets & preloads verified (core-app ${(coreBytes / 1024).toFixed(1)}KB, base.css ${(baseCssBytes / 1024).toFixed(1)}KB/${(baseCssGzip / 1024).toFixed(1)}KB gz, 6-page modulepreload parity, WOFF2 ${(coreFontBytes / 1024).toFixed(1)}KB, tick guards, scoped CSS & IP prefetch)`
   };
 }
-
-
 
 export async function validatePerf(datasets) {
   const runtimeRes = await validatePerfRuntime(datasets);

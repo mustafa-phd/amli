@@ -5,6 +5,8 @@
 import { runCli, readText, repoPath, createAssert, runSourceChecks } from "./lib/load-data.mjs";
 import {
   withMockEnv,
+  createMockDocument,
+  createMockServiceWorker,
   createMockStorage,
   createMockAudioClass,
   createMockAudioContextClass,
@@ -13,7 +15,10 @@ import {
   createNotificationMockDocument,
   installMockNotification,
   loadSwSandbox,
-  runInVmSandbox
+  runInVmSandbox,
+  BAGHDAD_COORDS,
+  BAGHDAD_LOCATION,
+  BAGHDAD_TZ
 } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
@@ -96,6 +101,13 @@ async function validateAlertsAudio() {
     },
     async ({ setGlobal, deleteGlobal }) => {
       const setNavigator = value => setGlobal("navigator", value);
+      const sleep = ms => new Promise(r => origSetTimeout(r, ms));
+      const clearScheduledAlert = () => {
+        if (typeof coreHooks.scheduleNextStationAlert === "function") {
+          coreHooks.scheduleNextStationAlert(new Date(), [], []);
+        }
+      };
+      const mkPrefs = (overrides = {}) => ({ ...normalizeAlertPrefs({}), ...overrides });
       const {
         shouldEagerLoadAlertSync,
         scheduleDeferredAlertSync,
@@ -144,131 +156,53 @@ async function validateAlertsAudio() {
         }
       };
 
-      const createInteractDoc = ({ hidden = false, visibilityState = "visible" } = {}) => {
-        const listeners = new Map();
-        return {
-          hidden,
-          visibilityState,
-          querySelector() { return null; },
-          addEventListener(type, fn, opts) {
-            if (!listeners.has(type)) listeners.set(type, []);
-            listeners.get(type).push({ fn, opts });
-          },
-          removeEventListener(type, fn) {
-            const list = listeners.get(type);
-            if (!list) return;
-            const idx = list.findIndex(entry => entry.fn === fn);
-            if (idx >= 0) list.splice(idx, 1);
-          },
-          dispatch(type, ev = {}) {
-            const list = [...(listeners.get(type) || [])];
-            for (const entry of list) {
-              if (entry.opts && entry.opts.once) {
-                this.removeEventListener(type, entry.fn);
-              }
-              entry.fn(ev);
-            }
-          },
-          listenerCount(type) {
-            if (type) return (listeners.get(type) || []).length;
-            let total = 0;
-            for (const list of listeners.values()) total += list.length;
-            return total;
-          }
-        };
-      };
-
       const bootPermStates = ["default", "denied", "granted", "unsupported"];
 
-      // 0a. Cold unactivated visit: missing state.alertPrefs (defaults enabled: true, soundMode: "soft") -> true ONLY when granted
+      // 0a & 0a2. Missing state.alertPrefs: cold unactivated -> true ONLY when granted; activated -> true across all states
       for (const permState of bootPermStates) {
-        setGlobal("document", createInteractDoc());
-        setPermForBootGate(permState, null, { hasBeenActive: false });
-        state.alertPrefs = undefined;
-        const expectedCold = permState === "granted";
-        assert(
-          shouldEagerLoadAlertSync() === expectedCold,
-          `[${permState}] cold unactivated shouldEagerLoadAlertSync with missing alertPrefs expected ${expectedCold}, got ${shouldEagerLoadAlertSync()}`
-        );
-      }
-
-      // 0a2. Activated visit: missing state.alertPrefs -> true across all permission states
-      for (const permState of bootPermStates) {
-        setGlobal("document", createInteractDoc());
-        setPermForBootGate(permState, null, { hasBeenActive: true });
-        state.alertPrefs = undefined;
-        assert(
-          shouldEagerLoadAlertSync() === true,
-          `[${permState}] activated shouldEagerLoadAlertSync with missing alertPrefs must return true`
-        );
+        for (const hasBeenActive of [false, true]) {
+          setGlobal("document", createMockDocument().doc);
+          setPermForBootGate(permState, null, { hasBeenActive });
+          state.alertPrefs = undefined;
+          const expected = hasBeenActive || permState === "granted";
+          assert(
+            shouldEagerLoadAlertSync() === expected,
+            `[${permState}] ${hasBeenActive ? "activated" : "cold unactivated"} shouldEagerLoadAlertSync with missing alertPrefs expected ${expected}, got ${shouldEagerLoadAlertSync()}`
+          );
+        }
       }
 
       // 0b. Matrix across default/denied/granted/unsupported for cold (unactivated) vs activated visits
+      const COLD_GRANTED_ONLY = { default: false, denied: false, granted: true, unsupported: false };
+      const ALL_TRUE = { default: true, denied: true, granted: true, unsupported: true };
+      const ALL_FALSE = { default: false, denied: false, granted: false, unsupported: false };
       const bootCases = [
-        {
-          label: "default soft chime",
-          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} },
-          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
-          activeExpected: { default: true, denied: true, granted: true, unsupported: true }
-        },
-        {
-          label: "global adhan_najaf",
-          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} },
-          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
-          activeExpected: { default: true, denied: true, granted: true, unsupported: true }
-        },
-        {
-          label: "soundMode=off without station overrides",
-          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} },
-          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
-          activeExpected: { default: false, denied: false, granted: true, unsupported: false }
-        },
-        {
-          label: "soundMode=off with all-off station overrides",
-          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { fajr: "off", dhuhr: "off" } },
-          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
-          activeExpected: { default: false, denied: false, granted: true, unsupported: false }
-        },
-        {
-          label: "soundMode=off with per-station adhan override",
-          prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { fajr: "adhan_najaf" } },
-          coldExpected: { default: false, denied: false, granted: true, unsupported: false },
-          activeExpected: { default: true, denied: true, granted: true, unsupported: true }
-        },
-        {
-          label: "enabled=false overrides granted permission and active sound modes",
-          prefs: { ...normalizeAlertPrefs({}), enabled: false, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_najaf" } },
-          coldExpected: { default: false, denied: false, granted: false, unsupported: false },
-          activeExpected: { default: false, denied: false, granted: false, unsupported: false }
-        }
+        { label: "default soft chime", prefs: mkPrefs({ enabled: true, soundMode: "soft", stationSoundModes: {} }), coldExpected: COLD_GRANTED_ONLY, activeExpected: ALL_TRUE },
+        { label: "global adhan_najaf", prefs: mkPrefs({ enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} }), coldExpected: COLD_GRANTED_ONLY, activeExpected: ALL_TRUE },
+        { label: "soundMode=off without station overrides", prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: {} }), coldExpected: COLD_GRANTED_ONLY, activeExpected: COLD_GRANTED_ONLY },
+        { label: "soundMode=off with all-off station overrides", prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: { fajr: "off", dhuhr: "off" } }), coldExpected: COLD_GRANTED_ONLY, activeExpected: COLD_GRANTED_ONLY },
+        { label: "soundMode=off with per-station adhan override", prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: { fajr: "adhan_najaf" } }), coldExpected: COLD_GRANTED_ONLY, activeExpected: ALL_TRUE },
+        { label: "enabled=false overrides granted permission and active sound modes", prefs: mkPrefs({ enabled: false, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_najaf" } }), coldExpected: ALL_FALSE, activeExpected: ALL_FALSE }
       ];
 
       for (const tc of bootCases) {
         for (const permState of bootPermStates) {
-          setGlobal("document", createInteractDoc());
-          setPermForBootGate(permState, null, { hasBeenActive: false });
+          setGlobal("document", createMockDocument().doc);
           state.alertPrefs = tc.prefs;
-          const actualCold = shouldEagerLoadAlertSync();
-          assert(
-            actualCold === tc.coldExpected[permState],
-            `[${permState}] cold shouldEagerLoadAlertSync (${tc.label}) expected ${tc.coldExpected[permState]}, got ${actualCold}`
-          );
-
-          setPermForBootGate(permState, null, { hasBeenActive: true });
-          const actualActive = shouldEagerLoadAlertSync();
-          assert(
-            actualActive === tc.activeExpected[permState],
-            `[${permState}] activated shouldEagerLoadAlertSync (${tc.label}) expected ${tc.activeExpected[permState]}, got ${actualActive}`
-          );
+          for (const [hasBeenActive, tag, expectedMap] of [[false, "cold", tc.coldExpected], [true, "activated", tc.activeExpected]]) {
+            setPermForBootGate(permState, null, { hasBeenActive });
+            const actual = shouldEagerLoadAlertSync();
+            assert(actual === expectedMap[permState], `[${permState}] ${tag} shouldEagerLoadAlertSync (${tc.label}) expected ${expectedMap[permState]}, got ${actual}`);
+          }
         }
       }
 
       // 0b2. Browser omitting navigator.userActivation falls back to local interaction tracking via onFirstUserInteraction
       {
-        const noApiDoc = createInteractDoc();
+        const noApiDoc = createMockDocument().doc;
         setGlobal("document", noApiDoc);
         setPermForBootGate("default", null, { omitUserActivation: true });
-        state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
+        state.alertPrefs = mkPrefs({ enabled: true, soundMode: "soft", stationSoundModes: {} });
         assert(shouldEagerLoadAlertSync() === false, "Missing navigator.userActivation must default to unactivated (false)");
         let fired = 0;
         onFirstUserInteraction(() => { fired++; });
@@ -285,372 +219,210 @@ async function validateAlertsAudio() {
         async () => {
           const savedCache = { ...worshipCache };
           const resetWorshipCacheForBoot = () => {
-            worshipCache.baseKey = null;
-            worshipCache.alertSpecials = null;
-            worshipCache.baseTimes = null;
-            worshipCache.nextBaseTimes = null;
-            worshipCache.prevBaseTimes = null;
-            worshipCache.nextTransitionMs = Infinity;
-            worshipCache.validFromMs = -Infinity;
-            worshipCache.key = null;
+            Object.assign(worshipCache, {
+              baseKey: null, alertSpecials: null, baseTimes: null, nextBaseTimes: null,
+              prevBaseTimes: null, nextTransitionMs: Infinity, validFromMs: -Infinity, key: null
+            });
           };
+          const prepBoot = ({ permState = "default", hasBeenActive = false, useRic = true, stations, prefs, resetCache = true } = {}) => {
+            clearDeferredAlertTriggers();
+            if (resetCache) resetWorshipCacheForBoot();
+            lazyHooks.runForegroundAlertCycle = undefined;
+            const idleTasks = [];
+            const doc = createMockDocument().doc;
+            setGlobal("document", doc);
+            activeTimers.clear();
+            if (stations !== undefined) state.stations = stations;
+            if (prefs !== undefined) state.alertPrefs = prefs;
+            setPermForBootGate(permState, useRic ? idleTasks : null, { hasBeenActive });
+            return { idleTasks, doc };
+          };
+          const SOFT_PREFS = mkPrefs({ enabled: true, soundMode: "soft", stationSoundModes: {} });
+          const futureMaghrib = (msOffset = 2 * 60 * 60 * 1000) => ({ id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + msOffset), isCore: true });
           try {
-          resetWorshipCacheForBoot();
-          // Negative cases must NOT schedule any idle task, timer, or interaction listener
-          const negativeBootCases = [
-            { label: "enabled=false (granted)", permState: "granted", prefs: { ...normalizeAlertPrefs({}), enabled: false, soundMode: "adhan_najaf" } },
-            { label: "soundMode=off (default)", permState: "default", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } },
-            { label: "soundMode=off (denied)", permState: "denied", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } },
-            { label: "soundMode=off (unsupported)", permState: "unsupported", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } }
-          ];
-          for (const nc of negativeBootCases) {
-            clearDeferredAlertTriggers();
-            const idleTasks = [];
-            const negDoc = createInteractDoc();
-            setGlobal("document", negDoc);
-            activeTimers.clear();
-            setPermForBootGate(nc.permState, idleTasks, { hasBeenActive: false });
-            state.alertPrefs = nc.prefs;
-            scheduleDeferredAlertSync();
-            assert(
-              idleTasks.length === 0 && activeTimers.size === 0 && negDoc.listenerCount() === 0,
-              `scheduleDeferredAlertSync must not schedule idle load or listeners for ${nc.label}`
-            );
-          }
-
-          // Cold ungranted visits with active audio must arm one-time interaction listeners + 1 deduplicated boundary timer without eager idle load when next prayer is distant
-          const interactionGatedCases = [
-            { label: "cold default + soft", permState: "default", useRic: true, eventType: "pointerdown", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} } },
-            { label: "cold denied + adhan_najaf", permState: "denied", useRic: true, eventType: "keydown", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} } },
-            { label: "cold unsupported + station override", permState: "unsupported", useRic: false, eventType: "click", prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: { maghrib: "adhan_najaf" } } }
-          ];
-          for (const ic of interactionGatedCases) {
-            clearDeferredAlertTriggers();
             resetWorshipCacheForBoot();
-            lazyHooks.runForegroundAlertCycle = undefined;
-            const idleTasks = [];
-            const coldDoc = createInteractDoc();
-            setGlobal("document", coldDoc);
-            activeTimers.clear();
-            const futureStationTime = new Date(Date.now() + 2 * 60 * 60 * 1000);
-            state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: futureStationTime, isCore: true }];
-            state.alertPrefs = ic.prefs;
-            setPermForBootGate(ic.permState, ic.useRic ? idleTasks : null, { hasBeenActive: false });
+            // Negative cases must NOT schedule any idle task, timer, or interaction listener
+            for (const nc of [
+              { label: "enabled=false (granted)", permState: "granted", prefs: mkPrefs({ enabled: false, soundMode: "adhan_najaf" }) },
+              { label: "soundMode=off (default)", permState: "default", prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: {} }) },
+              { label: "soundMode=off (denied)", permState: "denied", prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: {} }) },
+              { label: "soundMode=off (unsupported)", permState: "unsupported", prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: {} }) }
+            ]) {
+              const { idleTasks, doc } = prepBoot({ permState: nc.permState, prefs: nc.prefs, resetCache: false });
+              scheduleDeferredAlertSync();
+              assert(idleTasks.length === 0 && activeTimers.size === 0 && doc.listenerCount() === 0, `scheduleDeferredAlertSync must not schedule idle load or listeners for ${nc.label}`);
+            }
 
-            scheduleDeferredAlertSync();
-            // Repeat call while waiting for interaction must deduplicate both listeners and boundary timer
-            scheduleDeferredAlertSync();
-            assert(
-              idleTasks.length === 0,
-              `scheduleDeferredAlertSync (${ic.label}) must NOT schedule eager idle load when next prayer is distant`
-            );
-            assert(
-              activeTimers.size === 1,
-              `scheduleDeferredAlertSync (${ic.label}) must arm 1 deduplicated passive boundary timer (got ${activeTimers.size})`
-            );
-            const [boundaryTimerEntry] = Array.from(activeTimers.values());
-            assert(
-              boundaryTimerEntry.delay > 60 * 60 * 1000 && boundaryTimerEntry.delay <= 2 * 60 * 60 * 1000,
-              `scheduleDeferredAlertSync (${ic.label}) boundary timer delay must target next prayer (~2h, got ${boundaryTimerEntry.delay})`
-            );
-            assert(
-              coldDoc.listenerCount("pointerdown") === 1 && coldDoc.listenerCount("keydown") === 1 && coldDoc.listenerCount("click") === 1,
-              `scheduleDeferredAlertSync (${ic.label}) must arm exactly 1 deduplicated listener set (got ${coldDoc.listenerCount()})`
-            );
+            // Cold ungranted visits with active audio must arm one-time interaction listeners + 1 deduplicated boundary timer without eager idle load when next prayer is distant
+            for (const ic of [
+              { label: "cold default + soft", permState: "default", useRic: true, eventType: "pointerdown", prefs: SOFT_PREFS },
+              { label: "cold denied + adhan_najaf", permState: "denied", useRic: true, eventType: "keydown", prefs: mkPrefs({ enabled: true, soundMode: "adhan_najaf", stationSoundModes: {} }) },
+              { label: "cold unsupported + station override", permState: "unsupported", useRic: false, eventType: "click", prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: { maghrib: "adhan_najaf" } }) }
+            ]) {
+              const { idleTasks, doc: coldDoc } = prepBoot({ permState: ic.permState, useRic: ic.useRic, stations: [futureMaghrib()], prefs: ic.prefs });
+              scheduleDeferredAlertSync();
+              scheduleDeferredAlertSync();
+              assert(idleTasks.length === 0, `scheduleDeferredAlertSync (${ic.label}) must NOT schedule eager idle load when next prayer is distant`);
+              assert(activeTimers.size === 1, `scheduleDeferredAlertSync (${ic.label}) must arm 1 deduplicated passive boundary timer (got ${activeTimers.size})`);
+              const [boundaryTimerEntry] = Array.from(activeTimers.values());
+              assert(boundaryTimerEntry.delay > 60 * 60 * 1000 && boundaryTimerEntry.delay <= 2 * 60 * 60 * 1000, `scheduleDeferredAlertSync (${ic.label}) boundary timer delay must target next prayer (~2h, got ${boundaryTimerEntry.delay})`);
+              assert(coldDoc.listenerCount("pointerdown") === 1 && coldDoc.listenerCount("keydown") === 1 && coldDoc.listenerCount("click") === 1, `scheduleDeferredAlertSync (${ic.label}) must arm exactly 1 deduplicated listener set (got ${coldDoc.listenerCount()})`);
 
-            // First user interaction cleans up listeners and boundary timer, then schedules idle load
-            coldDoc.dispatch(ic.eventType);
-            assert(coldDoc.listenerCount() === 0, `scheduleDeferredAlertSync (${ic.label}) must remove all interaction listeners after ${ic.eventType}`);
+              coldDoc.dispatch(ic.eventType);
+              assert(coldDoc.listenerCount() === 0, `scheduleDeferredAlertSync (${ic.label}) must remove all interaction listeners after ${ic.eventType}`);
 
-            let idleCb = null;
-            if (ic.useRic) {
-              assert(activeTimers.size === 0, `scheduleDeferredAlertSync (${ic.label}) must clear passive boundary timer after user interaction`);
-              assert(idleTasks.length === 1, `scheduleDeferredAlertSync (${ic.label}) must schedule 1 requestIdleCallback after interaction (got ${idleTasks.length})`);
-              assert(idleTasks[0].opts?.timeout === 2000, `scheduleDeferredAlertSync (${ic.label}) must pass timeout: 2000`);
-              idleCb = idleTasks[0].cb;
-            } else {
-              assert(activeTimers.size === 1, `scheduleDeferredAlertSync (${ic.label}) must replace boundary timer with 1 fallback setTimeout after interaction (got ${activeTimers.size})`);
+              let idleCb = null;
+              if (ic.useRic) {
+                assert(activeTimers.size === 0, `scheduleDeferredAlertSync (${ic.label}) must clear passive boundary timer after user interaction`);
+                assert(idleTasks.length === 1, `scheduleDeferredAlertSync (${ic.label}) must schedule 1 requestIdleCallback after interaction (got ${idleTasks.length})`);
+                assert(idleTasks[0].opts?.timeout === 2000, `scheduleDeferredAlertSync (${ic.label}) must pass timeout: 2000`);
+                idleCb = idleTasks[0].cb;
+              } else {
+                assert(activeTimers.size === 1, `scheduleDeferredAlertSync (${ic.label}) must replace boundary timer with 1 fallback setTimeout after interaction (got ${activeTimers.size})`);
+                const [entry] = Array.from(activeTimers.values());
+                assert(entry.delay === 800, `scheduleDeferredAlertSync (${ic.label}) fallback delay must be 800ms (got ${entry.delay})`);
+                idleCb = entry.fn;
+                activeTimers.clear();
+              }
+
+              idleCb();
+              await sleep(30);
+              assert(activeTimers.size > 0, `scheduleDeferredAlertSync (${ic.label}) idle callback must load alert-sync.js and run foreground alert cycle`);
+              clearScheduledAlert();
+            }
+
+            // 0d-1. Passive tab boundary timer fires on arrival -> loads alert-sync.js without user interaction
+            {
+              const { idleTasks, doc: passiveDoc } = prepBoot({
+                stations: [{ id: "dhuhr", name: "صلاة الظهر", time: new Date(Date.now() + 20), isCore: true }, futureMaghrib()],
+                prefs: SOFT_PREFS
+              });
+              scheduleDeferredAlertSync();
+              assert(idleTasks.length === 0 && activeTimers.size === 1, "Passive boundary arrival test must arm 1 boundary timer without eager idle load");
               const [entry] = Array.from(activeTimers.values());
-              assert(entry.delay === 800, `scheduleDeferredAlertSync (${ic.label}) fallback delay must be 800ms (got ${entry.delay})`);
-              idleCb = entry.fn;
               activeTimers.clear();
+              await sleep(30);
+              entry.fn();
+              await sleep(30);
+              assert(passiveDoc.listenerCount() === 0 && activeTimers.size > 0, "Passive boundary timer arrival must clear listeners, load alert-sync.js, and schedule next station alert");
+              clearScheduledAlert();
             }
 
-            idleCb();
-            await new Promise(r => origSetTimeout(r, 30));
-            assert(
-              activeTimers.size > 0,
-              `scheduleDeferredAlertSync (${ic.label}) idle callback must load alert-sync.js and run foreground alert cycle`
-            );
-            if (typeof coreHooks.scheduleNextStationAlert === "function") {
-              coreHooks.scheduleNextStationAlert(new Date(), [], []);
-            }
-          }
-
-          // 0d. Passive-tab boundary arrival, ALERT_CATCHUP_MS catchup, offsets, clamping, and tickWorshipClock rollover
-          // 0d-1. Passive tab boundary timer fires on arrival -> loads alert-sync.js without user interaction
-          {
-            clearDeferredAlertTriggers();
-            resetWorshipCacheForBoot();
-            lazyHooks.runForegroundAlertCycle = undefined;
-            const idleTasks = [];
-            const passiveDoc = createInteractDoc();
-            setGlobal("document", passiveDoc);
-            activeTimers.clear();
-            const soonTime = new Date(Date.now() + 20);
-            const laterTime = new Date(Date.now() + 2 * 60 * 60 * 1000);
-            state.stations = [
-              { id: "dhuhr", name: "صلاة الظهر", time: soonTime, isCore: true },
-              { id: "maghrib", name: "صلاة المغرب", time: laterTime, isCore: true }
-            ];
-            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
-            setPermForBootGate("default", idleTasks, { hasBeenActive: false });
-
-            scheduleDeferredAlertSync();
-            assert(idleTasks.length === 0 && activeTimers.size === 1, "Passive boundary arrival test must arm 1 boundary timer without eager idle load");
-            const [entry] = Array.from(activeTimers.values());
-            activeTimers.clear();
-            await new Promise(r => origSetTimeout(r, 30));
-            entry.fn();
-            await new Promise(r => origSetTimeout(r, 30));
-            assert(
-              passiveDoc.listenerCount() === 0 && activeTimers.size > 0,
-              "Passive boundary timer arrival must clear listeners, load alert-sync.js, and schedule next station alert"
-            );
-            if (typeof coreHooks.scheduleNextStationAlert === "function") {
-              coreHooks.scheduleNextStationAlert(new Date(), [], []);
-            }
-          }
-
-          // 0d-2. Passive tab opened during ALERT_CATCHUP_MS schedules post-paint idle run immediately
-          {
-            clearDeferredAlertTriggers();
-            resetWorshipCacheForBoot();
-            lazyHooks.runForegroundAlertCycle = undefined;
-            const idleTasks = [];
-            const catchupDoc = createInteractDoc();
-            setGlobal("document", catchupDoc);
-            activeTimers.clear();
-            state.stations = [
-              { id: "dhuhr", name: "صلاة الظهر", time: new Date(Date.now() - 60 * 1000), isCore: true },
-              { id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + 2 * 60 * 60 * 1000), isCore: true }
-            ];
-            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
-            setPermForBootGate("default", idleTasks, { hasBeenActive: false });
-
-            scheduleDeferredAlertSync();
-            assert(
-              idleTasks.length === 1 && catchupDoc.listenerCount() === 0 && activeTimers.size === 0,
-              `Passive tab inside ALERT_CATCHUP_MS must schedule post-paint idle run (idle=${idleTasks.length}, listeners=${catchupDoc.listenerCount()}, timers=${activeTimers.size})`
-            );
-            idleTasks[0].cb();
-            await new Promise(r => origSetTimeout(r, 30));
-            assert(
-              activeTimers.size > 0,
-              "ALERT_CATCHUP_MS idle callback must load alert-sync.js and run foreground alert cycle"
-            );
-            if (typeof coreHooks.scheduleNextStationAlert === "function") {
-              coreHooks.scheduleNextStationAlert(new Date(), [], []);
-            }
-          }
-
-          // 0d-3. preAlertMinutes offset, hijriOccasions anchors, nextTransitionMs fallback, and 2147483647ms clamp
-          {
-            // preAlertMinutes brings a station 14m ahead into ALERT_CATCHUP_MS when preAlertMinutes=15
-            clearDeferredAlertTriggers();
-            resetWorshipCacheForBoot();
-            lazyHooks.runForegroundAlertCycle = undefined;
-            const preIdle = [];
-            const preDoc = createInteractDoc();
-            setGlobal("document", preDoc);
-            activeTimers.clear();
-            state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + 14 * 60 * 1000), isCore: true }];
-            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", preAlertMinutes: 15, stationSoundModes: {} };
-            setPermForBootGate("default", preIdle, { hasBeenActive: false });
-            scheduleDeferredAlertSync();
-            assert(preIdle.length === 1, "preAlertMinutes offset inside ALERT_CATCHUP_MS must schedule post-paint idle catchup");
-            preIdle[0].cb();
-            await new Promise(r => origSetTimeout(r, 30));
-            if (typeof coreHooks.scheduleNextStationAlert === "function") {
-              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+            // 0d-2. Passive tab opened during ALERT_CATCHUP_MS schedules post-paint idle run immediately
+            {
+              const { idleTasks, doc: catchupDoc } = prepBoot({
+                stations: [{ id: "dhuhr", name: "صلاة الظهر", time: new Date(Date.now() - 60 * 1000), isCore: true }, futureMaghrib()],
+                prefs: SOFT_PREFS
+              });
+              scheduleDeferredAlertSync();
+              assert(idleTasks.length === 1 && catchupDoc.listenerCount() === 0 && activeTimers.size === 0, `Passive tab inside ALERT_CATCHUP_MS must schedule post-paint idle run (idle=${idleTasks.length}, listeners=${catchupDoc.listenerCount()}, timers=${activeTimers.size})`);
+              idleTasks[0].cb();
+              await sleep(30);
+              assert(activeTimers.size > 0, "ALERT_CATCHUP_MS idle callback must load alert-sync.js and run foreground alert cycle");
+              clearScheduledAlert();
             }
 
-            // hijriOccasions anchors (sunrise + 30m, fajr + 60m fallback, maghrib + 15m)
-            clearDeferredAlertTriggers();
-            resetWorshipCacheForBoot();
-            lazyHooks.runForegroundAlertCycle = undefined;
-            const occDoc = createInteractDoc();
-            setGlobal("document", occDoc);
-            activeTimers.clear();
-            state.stations = [];
-            worshipCache.baseTimes = {
-              pt: {
-                sunrise: new Date(Date.now() + 20 * 60 * 1000),
-                maghrib: new Date(Date.now() + 5 * 60 * 60 * 1000)
+            // 0d-3. preAlertMinutes offset, hijriOccasions anchors, nextTransitionMs fallback, and 2147483647ms clamp
+            {
+              const { idleTasks: preIdle } = prepBoot({
+                stations: [futureMaghrib(14 * 60 * 1000)],
+                prefs: mkPrefs({ enabled: true, soundMode: "soft", preAlertMinutes: 15, stationSoundModes: {} })
+              });
+              scheduleDeferredAlertSync();
+              assert(preIdle.length === 1, "preAlertMinutes offset inside ALERT_CATCHUP_MS must schedule post-paint idle catchup");
+              preIdle[0].cb();
+              await sleep(30);
+              clearScheduledAlert();
+
+              // hijriOccasions anchors (sunrise + 30m, fajr + 60m fallback, maghrib + 15m) & nextTransitionMs fallback
+              const { doc: occDoc } = prepBoot({
+                stations: [],
+                prefs: mkPrefs({ enabled: true, soundMode: "soft", hijriOccasions: true, stationSoundModes: {} })
+              });
+              for (const [label, setup, minM, maxM] of [
+                ["hijriOccasions sunrise + 30m", () => { worshipCache.baseTimes = { pt: { sunrise: new Date(Date.now() + 20 * 60 * 1000), maghrib: new Date(Date.now() + 5 * 60 * 60 * 1000) } }; }, 49, 51],
+                ["hijriOccasions maghrib + 15m", () => { worshipCache.baseTimes = { pt: { fajr: new Date(Date.now() + 2 * 60 * 60 * 1000), maghrib: new Date(Date.now() + 30 * 60 * 1000) } }; }, 44, 46],
+                ["nextTransitionMs fallback", () => { resetWorshipCacheForBoot(); state.stations = [{ id: "subh", name: "صلاة الفجر", time: new Date(Date.now() - 3 * 60 * 60 * 1000), isCore: true }]; worshipCache.nextTransitionMs = Date.now() + 90 * 60 * 1000; state.alertPrefs = SOFT_PREFS; }, 89, 91]
+              ]) {
+                clearDeferredAlertTriggers();
+                activeTimers.clear();
+                setup();
+                scheduleDeferredAlertSync();
+                assert(activeTimers.size === 1, `${label} must arm 1 boundary timer`);
+                const [t] = Array.from(activeTimers.values());
+                assert(t.delay >= minM * 60 * 1000 && t.delay <= maxM * 60 * 1000, `${label} delay expected ${minM}-${maxM}m, got ${t.delay}`);
               }
-            };
-            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", hijriOccasions: true, stationSoundModes: {} };
-            setPermForBootGate("default", [], { hasBeenActive: false });
-            scheduleDeferredAlertSync();
-            assert(activeTimers.size === 1, "hijriOccasions sunrise + 30m anchor must arm 1 boundary timer");
-            const [occTimer1] = Array.from(activeTimers.values());
-            assert(
-              occTimer1.delay >= 49 * 60 * 1000 && occTimer1.delay <= 51 * 60 * 1000,
-              `hijriOccasions sunrise + 30m delay expected ~50m, got ${occTimer1.delay}`
-            );
 
-            // fajr + 60m fallback when sunrise is absent + maghrib + 15m eve anchor
-            clearDeferredAlertTriggers();
-            activeTimers.clear();
-            worshipCache.baseTimes = {
-              pt: {
-                fajr: new Date(Date.now() + 2 * 60 * 60 * 1000),
-                maghrib: new Date(Date.now() + 30 * 60 * 1000)
-              }
-            };
-            scheduleDeferredAlertSync();
-            const [occTimer2] = Array.from(activeTimers.values());
-            assert(
-              occTimer2.delay >= 44 * 60 * 1000 && occTimer2.delay <= 46 * 60 * 1000,
-              `hijriOccasions maghrib + 15m delay expected ~45m, got ${occTimer2.delay}`
-            );
+              // 32-bit setTimeout clamp (2147483647ms) and early wake re-arm
+              clearDeferredAlertTriggers();
+              resetWorshipCacheForBoot();
+              activeTimers.clear();
+              state.stations = [futureMaghrib(30 * 24 * 60 * 60 * 1000)];
+              scheduleDeferredAlertSync();
+              assert(activeTimers.size === 1, "Long delay must arm 1 clamped boundary timer");
+              const [clampedTimer] = Array.from(activeTimers.values());
+              assert(clampedTimer.delay === 2147483647, `Long boundary delay must clamp to 2147483647ms (got ${clampedTimer.delay})`);
+              activeTimers.clear();
+              clampedTimer.fn();
+              assert(typeof lazyHooks.runForegroundAlertCycle !== "function" && activeTimers.size === 1, "Early wake from clamped boundary timer must re-arm without loading alert-sync.js");
 
-            // nextTransitionMs fallback when no station remains today
-            clearDeferredAlertTriggers();
-            resetWorshipCacheForBoot();
-            activeTimers.clear();
-            state.stations = [{ id: "subh", name: "صلاة الفجر", time: new Date(Date.now() - 3 * 60 * 60 * 1000), isCore: true }];
-            worshipCache.nextTransitionMs = Date.now() + 90 * 60 * 1000;
-            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
-            scheduleDeferredAlertSync();
-            assert(activeTimers.size === 1, "nextTransitionMs fallback must arm 1 boundary timer when no station remains today");
-            const [fallbackTimer] = Array.from(activeTimers.values());
-            assert(
-              fallbackTimer.delay >= 89 * 60 * 1000 && fallbackTimer.delay <= 91 * 60 * 1000,
-              `nextTransitionMs fallback delay expected ~90m, got ${fallbackTimer.delay}`
-            );
-
-            // 32-bit setTimeout clamp (2147483647ms) and early wake re-arm
-            clearDeferredAlertTriggers();
-            resetWorshipCacheForBoot();
-            activeTimers.clear();
-            state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000), isCore: true }];
-            scheduleDeferredAlertSync();
-            assert(activeTimers.size === 1, "Long delay must arm 1 clamped boundary timer");
-            const [clampedTimer] = Array.from(activeTimers.values());
-            assert(clampedTimer.delay === 2147483647, `Long boundary delay must clamp to 2147483647ms (got ${clampedTimer.delay})`);
-            activeTimers.clear();
-            clampedTimer.fn();
-            assert(
-              typeof lazyHooks.runForegroundAlertCycle !== "function" && activeTimers.size === 1,
-              "Early wake from clamped boundary timer must re-arm without loading alert-sync.js"
-            );
-
-            // Disabling alerts clears both listeners and boundary timer
-            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: false, soundMode: "soft", stationSoundModes: {} };
-            scheduleDeferredAlertSync();
-            assert(
-              activeTimers.size === 0 && occDoc.listenerCount() === 0,
-              "Disabling alerts must clear deferred interaction listeners and boundary timer"
-            );
-          }
-
-          // 0d-4. tickWorshipClock rollover loads alert-sync.js when now >= deferredAlertBoundaryMs (even if setTimeout was throttled)
-          {
-            clearDeferredAlertTriggers();
-            resetWorshipCacheForBoot();
-            lazyHooks.runForegroundAlertCycle = undefined;
-            const tickDoc = createInteractDoc();
-            setGlobal("document", tickDoc);
-            activeTimers.clear();
-            state.coords = { lat: 32.0, lng: 44.33 };
-            state.location = { name: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };
-            state.locationStatus = "ready";
-            const nowRef = new Date();
-            syncHijriRollover(nowRef);
-            const builtStations = buildWorshipStations(nowRef);
-            const soonBoundary = new Date(Date.now() + 20);
-            state.stations = [
-              { id: "dhuhr", name: "صلاة الظهر", time: soonBoundary, isCore: true },
-              { id: "maghrib", name: "صلاة المغرب", time: new Date(Date.now() + 2 * 60 * 60 * 1000), isCore: true },
-              ...builtStations.filter(s => s && s.id !== "dhuhr" && s.id !== "maghrib")
-            ];
-            state.stationsDayKey = getIslamicDayKey(nowRef);
-            worshipCache.validFromMs = Date.now() - 60 * 1000;
-            worshipCache.nextTransitionMs = Date.now() + 60 * 60 * 1000;
-            worshipCache.coreStations = null;
-            worshipCache.alertSpecials = null;
-            worshipCache.nextBaseTimes = null;
-            state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} };
-            setPermForBootGate("default", [], { hasBeenActive: false });
-
-            scheduleDeferredAlertSync();
-            assert(activeTimers.size === 1, "tickWorshipClock rollover test must arm 1 boundary timer");
-            const [[boundaryTimerId]] = Array.from(activeTimers.entries());
-            await new Promise(r => origSetTimeout(r, 30));
-            // Do NOT fire the throttled setTimeout; trigger tickWorshipClock instead
-            coreHooks.tickWorshipClock?.();
-            assert(
-              !activeTimers.has(boundaryTimerId) && tickDoc.listenerCount() === 0,
-              "tickWorshipClock rollover must clear deferred boundary timer and interaction listeners synchronously"
-            );
-            await new Promise(r => origSetTimeout(r, 30));
-            assert(
-              activeTimers.size > 0,
-              "tickWorshipClock rollover must load alert-sync.js and run foreground alert cycle when boundary has arrived"
-            );
-            if (typeof coreHooks.scheduleNextStationAlert === "function") {
-              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+              // Disabling alerts clears both listeners and boundary timer
+              state.alertPrefs = mkPrefs({ enabled: false, soundMode: "soft", stationSoundModes: {} });
+              scheduleDeferredAlertSync();
+              assert(activeTimers.size === 0 && occDoc.listenerCount() === 0, "Disabling alerts must clear deferred interaction listeners and boundary timer");
             }
-          }
 
-          // Eager cases (granted OR already activated with active audio) schedule idle load immediately and deduplicate while pending
-          const eagerBootCases = [
-            { label: "granted + soundMode=off", permState: "granted", hasBeenActive: false, useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "off", stationSoundModes: {} } },
-            { label: "activated default + soft", permState: "default", hasBeenActive: true, useRic: true, prefs: { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft", stationSoundModes: {} } }
-          ];
-          for (const pc of eagerBootCases) {
-            clearDeferredAlertTriggers();
-            resetWorshipCacheForBoot();
-            lazyHooks.runForegroundAlertCycle = undefined;
-            const idleTasks = [];
-            const eagerDoc = createInteractDoc();
-            setGlobal("document", eagerDoc);
-            activeTimers.clear();
-            const futureStationTime = new Date(Date.now() + 2 * 60 * 60 * 1000);
-            state.stations = [{ id: "maghrib", name: "صلاة المغرب", time: futureStationTime, isCore: true }];
-            state.alertPrefs = pc.prefs;
-            setPermForBootGate(pc.permState, pc.useRic ? idleTasks : null, { hasBeenActive: pc.hasBeenActive });
+            // 0d-4. tickWorshipClock rollover loads alert-sync.js when now >= deferredAlertBoundaryMs (even if setTimeout was throttled)
+            {
+              const { doc: tickDoc } = prepBoot({ prefs: SOFT_PREFS });
+              state.coords = { lat: 32.0, lng: 44.33 };
+              state.location = { name: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };
+              state.locationStatus = "ready";
+              const nowRef = new Date();
+              syncHijriRollover(nowRef);
+              const builtStations = buildWorshipStations(nowRef);
+              state.stations = [
+                { id: "dhuhr", name: "صلاة الظهر", time: new Date(Date.now() + 20), isCore: true },
+                futureMaghrib(),
+                ...builtStations.filter(s => s && s.id !== "dhuhr" && s.id !== "maghrib")
+              ];
+              state.stationsDayKey = getIslamicDayKey(nowRef);
+              Object.assign(worshipCache, { validFromMs: Date.now() - 60 * 1000, nextTransitionMs: Date.now() + 60 * 60 * 1000, coreStations: null, alertSpecials: null, nextBaseTimes: null });
 
-            scheduleDeferredAlertSync();
-            scheduleDeferredAlertSync();
-            assert(idleTasks.length === 1 && eagerDoc.listenerCount() === 0, `scheduleDeferredAlertSync (${pc.label}) must schedule 1 eager idle callback without interaction listeners`);
-            idleTasks[0].cb();
-            await new Promise(r => origSetTimeout(r, 30));
-            assert(
-              activeTimers.size > 0,
-              `scheduleDeferredAlertSync (${pc.label}) idle callback must load alert-sync.js and run foreground alert cycle`
-            );
-            if (typeof coreHooks.scheduleNextStationAlert === "function") {
-              coreHooks.scheduleNextStationAlert(new Date(), [], []);
+              scheduleDeferredAlertSync();
+              assert(activeTimers.size === 1, "tickWorshipClock rollover test must arm 1 boundary timer");
+              const [[boundaryTimerId]] = Array.from(activeTimers.entries());
+              await sleep(30);
+              coreHooks.tickWorshipClock?.();
+              assert(!activeTimers.has(boundaryTimerId) && tickDoc.listenerCount() === 0, "tickWorshipClock rollover must clear deferred boundary timer and interaction listeners synchronously");
+              await sleep(30);
+              assert(activeTimers.size > 0, "tickWorshipClock rollover must load alert-sync.js and run foreground alert cycle when boundary has arrived");
+              clearScheduledAlert();
             }
-          }
 
-          // Once lazyHooks.runForegroundAlertCycle is loaded, scheduleDeferredAlertSync is a no-op
-          clearDeferredAlertTriggers();
-          lazyHooks.runForegroundAlertCycle = () => {};
-          const alreadyLoadedIdle = [];
-          const loadedDoc = createInteractDoc();
-          setGlobal("document", loadedDoc);
-          activeTimers.clear();
-          setPermForBootGate("default", alreadyLoadedIdle, { hasBeenActive: false });
-          state.alertPrefs = { ...normalizeAlertPrefs({}), enabled: true, soundMode: "soft" };
-          scheduleDeferredAlertSync();
-          assert(alreadyLoadedIdle.length === 0 && activeTimers.size === 0 && loadedDoc.listenerCount() === 0, "scheduleDeferredAlertSync must no-op when runForegroundAlertCycle is already loaded");
+            // Eager cases (granted OR already activated with active audio) schedule idle load immediately and deduplicate while pending
+            for (const pc of [
+              { label: "granted + soundMode=off", permState: "granted", hasBeenActive: false, prefs: mkPrefs({ enabled: true, soundMode: "off", stationSoundModes: {} }) },
+              { label: "activated default + soft", permState: "default", hasBeenActive: true, prefs: SOFT_PREFS }
+            ]) {
+              const { idleTasks, doc: eagerDoc } = prepBoot({ permState: pc.permState, hasBeenActive: pc.hasBeenActive, stations: [futureMaghrib()], prefs: pc.prefs });
+              scheduleDeferredAlertSync();
+              scheduleDeferredAlertSync();
+              assert(idleTasks.length === 1 && eagerDoc.listenerCount() === 0, `scheduleDeferredAlertSync (${pc.label}) must schedule 1 eager idle callback without interaction listeners`);
+              idleTasks[0].cb();
+              await sleep(30);
+              assert(activeTimers.size > 0, `scheduleDeferredAlertSync (${pc.label}) idle callback must load alert-sync.js and run foreground alert cycle`);
+              clearScheduledAlert();
+            }
+
+            // Once lazyHooks.runForegroundAlertCycle is loaded, scheduleDeferredAlertSync is a no-op
+            const { idleTasks: alreadyLoadedIdle, doc: loadedDoc } = prepBoot({ prefs: mkPrefs({ enabled: true, soundMode: "soft" }), resetCache: false });
+            lazyHooks.runForegroundAlertCycle = () => {};
+            scheduleDeferredAlertSync();
+            assert(alreadyLoadedIdle.length === 0 && activeTimers.size === 0 && loadedDoc.listenerCount() === 0, "scheduleDeferredAlertSync must no-op when runForegroundAlertCycle is already loaded");
           } finally {
             clearDeferredAlertTriggers();
             Object.assign(worshipCache, savedCache);
-            // Restore notification mock document for subsequent sections
             setGlobal("document", dom.doc);
           }
         }
@@ -713,11 +485,7 @@ async function validateAlertsAudio() {
       };
       setNavigator({
         userAgent: "Mozilla/5.0 (Linux; Android 14)",
-        serviceWorker: {
-          controller: swReg.active,
-          ready: Promise.resolve(swReg),
-          getRegistration: () => Promise.resolve(swReg)
-        }
+        serviceWorker: createMockServiceWorker({ reg: swReg })
       });
 
       // Schedule next future station (asr)
@@ -1273,36 +1041,7 @@ async function validateAlertsAudio() {
           coreHooks.schedulePostPaintIdleWork = (fn, timeoutMs) => {
             scheduledIdleFns.push({ fn, timeoutMs });
           };
-          const makeColdDoc = () => {
-            const listeners = new Map();
-            return {
-              visibilityState: "visible",
-              querySelector() { return null; },
-              addEventListener(type, fn, opts) {
-                if (!listeners.has(type)) listeners.set(type, []);
-                listeners.get(type).push({ fn, opts });
-              },
-              removeEventListener(type, fn) {
-                const list = listeners.get(type);
-                if (!list) return;
-                const idx = list.findIndex(e => e.fn === fn);
-                if (idx >= 0) list.splice(idx, 1);
-              },
-              dispatch(type, ev = {}) {
-                const list = [...(listeners.get(type) || [])];
-                for (const entry of list) {
-                  if (entry.opts && entry.opts.once) this.removeEventListener(type, entry.fn);
-                  entry.fn(ev);
-                }
-              },
-              listenerCount(type) {
-                if (type) return (listeners.get(type) || []).length;
-                let total = 0;
-                for (const list of listeners.values()) total += list.length;
-                return total;
-              }
-            };
-          };
+          const makeColdDoc = () => createMockDocument().doc;
           try {
             // Cold visit with document.addEventListener defers idle persist until tab hide or user interaction
             const docVis = makeColdDoc();
@@ -1354,7 +1093,7 @@ async function validateAlertsAudio() {
         };
         setGlobal("navigator", {
           userAgent: "Mozilla/5.0 (Linux; Android 14)",
-          serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) },
+          serviceWorker: createMockServiceWorker({ reg: swReg }),
           permissions: {
             query: async ({ setGlobal, deleteGlobal }) => {
               permStatusObj = { state: "prompt", onchange: null };
@@ -1552,46 +1291,60 @@ async function validateAlertsSchedule() {
     setGlobal("caches", createMockCaches(true));
     setNavigator({
       userAgent: "Mozilla/5.0 (Linux; Android 14)",
-      serviceWorker: {
-        controller: swReg.active,
-        ready: Promise.resolve(swReg),
-        getRegistration: () => Promise.resolve(swReg)
-      }
+      serviceWorker: createMockServiceWorker({ reg: swReg })
     });
+
+    const setCity = (coords, cityAr, countryAr, tz) => {
+      state.coords = coords;
+      state.location = { ...coords, cityAr, countryAr, tz, source: "manual" };
+    };
+    const buildAndSync = (now) => {
+      worshipCache.key = "";
+      const st = buildWorshipStations(now);
+      return { stations: st, payload: swSyncFn(now, st, true) };
+    };
+    const verifyTwoWindowDistinctAlerts = async ({ label, t1, t2, tag1, tag2, expectedPerWindow = 1, firedTags = [tag1, tag2] }) => {
+      osNotifCalls = 0;
+      const w1 = buildAndSync(t1);
+      assert(
+        Boolean(w1.payload && w1.payload.stations.some(s => s.tag === tag1) && w1.payload.stations.some(s => s.tag === tag2)),
+        `${label} SW payload must retain distinct ${tag1} and ${tag2} tags`
+      );
+      checkFn(t1, w1.stations);
+      await new Promise(r => origSetTimeout(r, 10));
+      assert(osNotifCalls === expectedPerWindow, `${label} Window 1: expected ${expectedPerWindow} notification(s), got ${osNotifCalls}`);
+      const w2 = buildAndSync(t2);
+      checkFn(t2, w2.stations);
+      await new Promise(r => origSetTimeout(r, 10));
+      assert(osNotifCalls === expectedPerWindow * 2, `${label} Window 2 must NOT be dropped (expected total ${expectedPerWindow * 2} notifications, got ${osNotifCalls})`);
+      for (const ft of firedTags) {
+        assert(state.firedToday[ft] === true, `${label}: ${ft} must be recorded in firedToday`);
+      }
+    };
 
     // 1. Post-midnight legal midnight alert catch-up grace in America/New_York on 2026-03-09 (DST)
     state.previewDate = null;
     state.mafatih = [];
     state.hijriDayBuckets = null;
-    state.coords = { lat: 40.7128, lng: -74.006 };
-    state.location = { lat: 40.7128, lng: -74.006, cityAr: "نيويورك", countryAr: "الولايات المتحدة", tz: "America/New_York", source: "manual" };
+    setCity({ lat: 40.7128, lng: -74.006 }, "نيويورك", "الولايات المتحدة", "America/New_York");
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      midnight: true,
-      soundMode: "chime"
-    });
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), midnight: true, soundMode: "chime" });
 
     const nyRef = new Date("2026-03-09T04:00:00Z");
-    const nyPrevDay = PrayerTiming.shiftCalendarDate(nyRef, -1, "America/New_York");
-    const nyPrevTimes = PrayerTiming.computePrayerTimes(state.coords, nyPrevDay, state.calcSettings, { timeZone: "America/New_York" });
+    const nyPrevTimes = PrayerTiming.computePrayerTimes(state.coords, PrayerTiming.shiftCalendarDate(nyRef, -1, "America/New_York"), state.calcSettings, { timeZone: "America/New_York" });
     const midDate = nyPrevTimes.sunnah.middleOfTheNight;
     const midMs = midDate.getTime();
-    const midDayKey = TzDate.getCivilDateKey(midDate, "America/New_York");
-    assert(midDayKey === "2026-03-09", `Expected NY DST legal midnight on 2026-03-09, got ${midDayKey}`);
+    assert(TzDate.getCivilDateKey(midDate, "America/New_York") === "2026-03-09", `Expected NY DST legal midnight on 2026-03-09, got ${TzDate.getCivilDateKey(midDate, "America/New_York")}`);
 
     // At mid + 1s: activeMidnightSunnah must keep 2026-03-09 midnight and fire once
     const tMidPlus1s = new Date(midMs + 1000);
-    worshipCache.key = "";
-    const stations1 = buildWorshipStations(tMidPlus1s);
-    const payload1 = swSyncFn(tMidPlus1s, stations1, true);
-    const swMid1 = payload1 && payload1.stations.find(s => s.id === "midnight");
+    const { stations: stations1, payload: payload1 } = buildAndSync(tMidPlus1s);
+    const swMid1 = payload1?.stations.find(s => s.id === "midnight");
     assert(Boolean(swMid1), "NY DST mid+1s: SW payload must include midnight station");
     assert(swMid1 && swMid1.timeMs === midMs, `NY DST mid+1s: midnight time must remain ${midDate.toISOString()}, got ${swMid1 ? new Date(swMid1.timeMs).toISOString() : "null"}`);
     assert(swMid1 && swMid1.tag === "2026-03-08-midnight", `NY DST mid+1s: expected sunset-anchored tag 2026-03-08-midnight, got ${swMid1?.tag}`);
-
     osNotifCalls = 0;
     checkFn(tMidPlus1s, stations1);
     await new Promise(r => origSetTimeout(r, 10));
@@ -1600,102 +1353,56 @@ async function validateAlertsSchedule() {
 
     // At mid + 4m59s: still inside grace window, must stay on 2026-03-08 night and NOT double-fire
     const tMidPlus4m59s = new Date(midMs + ALERT_CATCHUP_MS - 1000);
-    worshipCache.key = "";
-    const stations2 = buildWorshipStations(tMidPlus4m59s);
-    const payload2 = swSyncFn(tMidPlus4m59s, stations2, true);
-    const swMid2 = payload2 && payload2.stations.find(s => s.id === "midnight");
+    const { stations: stations2, payload: payload2 } = buildAndSync(tMidPlus4m59s);
+    const swMid2 = payload2?.stations.find(s => s.id === "midnight");
     assert(swMid2 && swMid2.timeMs === midMs, `NY DST mid+4m59s: midnight must stay at ${midDate.toISOString()}`);
     checkFn(tMidPlus4m59s, stations2);
     await new Promise(r => origSetTimeout(r, 10));
     assert(osNotifCalls === 1, `NY DST mid+4m59s: midnight must not double-fire (got ${osNotifCalls})`);
 
     // At mid + 5m01s: past grace window, midnight advances to 2026-03-09 night
-    const tMidPlus5m01s = new Date(midMs + ALERT_CATCHUP_MS + 1000);
-    worshipCache.key = "";
-    const stations3 = buildWorshipStations(tMidPlus5m01s);
-    const payload3 = swSyncFn(tMidPlus5m01s, stations3, true);
-    const swMid3 = payload3 && payload3.stations.find(s => s.id === "midnight");
+    const { payload: payload3 } = buildAndSync(new Date(midMs + ALERT_CATCHUP_MS + 1000));
+    const swMid3 = payload3?.stations.find(s => s.id === "midnight");
     assert(swMid3 && swMid3.tag === "2026-03-09-midnight", `NY DST mid+5m01s: midnight must advance to 2026-03-09-midnight, got ${swMid3?.tag}`);
 
     // 2. Late-night 23:56 alert cross-midnight deduplication (no duplicate at 00:00:05)
     ls.clear();
     state.firedToday = {};
-    state.coords = { lat: 59.9139, lng: 10.7522 };
-    state.location = { lat: 59.9139, lng: 10.7522, cityAr: "أوسلو", countryAr: "النرويج", tz: "Europe/Oslo", source: "manual" };
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      isha: true,
-      soundMode: "adhan_najaf"
-    });
-    const lateIshaTime = new Date("2026-06-21T21:56:00Z"); // 23:56 CEST in Europe/Oslo
-    const fakeStations = [{
-      id: "isha",
-      name: "صلاة العشاء",
-      time: lateIshaTime,
-      endTime: new Date("2026-06-21T23:30:00Z")
-    }];
+    setCity({ lat: 59.9139, lng: 10.7522 }, "أوسلو", "النرويج", "Europe/Oslo");
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), isha: true, soundMode: "adhan_najaf" });
+    const fakeStations = [{ id: "isha", name: "صلاة العشاء", time: new Date("2026-06-21T21:56:00Z"), endTime: new Date("2026-06-21T23:30:00Z") }];
     osNotifCalls = 0;
     audioPlayCalls = 0;
-    const t2356 = new Date("2026-06-21T21:56:15Z"); // 23:56:15 CEST (2026-06-21)
-    checkFn(t2356, fakeStations);
+    checkFn(new Date("2026-06-21T21:56:15Z"), fakeStations);
     await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 1, `23:56 alert: expected 1 notification, got ${osNotifCalls}`);
-    assert(audioPlayCalls === 1, `23:56 alert: expected 1 audio call, got ${audioPlayCalls}`);
-    assert(state.firedToday["2026-06-21-isha"] === true, "23:56 alert: must record station civil date 2026-06-21-isha");
-
-    const t000005 = new Date("2026-06-21T22:00:05Z"); // 00:00:05 CEST (2026-06-22, still within 5m catchup)
-    checkFn(t000005, fakeStations);
+    assert(osNotifCalls === 1 && audioPlayCalls === 1 && state.firedToday["2026-06-21-isha"] === true, `23:56 alert: expected 1 notif/audio and 2026-06-21-isha (notif=${osNotifCalls}, audio=${audioPlayCalls})`);
+    checkFn(new Date("2026-06-21T22:00:05Z"), fakeStations);
     await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 1, `00:00:05 cross-midnight check: expected 0 duplicate notifications (total=${osNotifCalls})`);
-    assert(audioPlayCalls === 1, `00:00:05 cross-midnight check: expected 0 duplicate audio calls (total=${audioPlayCalls})`);
-    const persistedAfterMidnight = JSON.parse(ls.getItem(FIRED_ALERTS_KEY) || "{}");
-    assert(persistedAfterMidnight["2026-06-21-isha"] === true, "00:00:05 cross-midnight check: 3-day window must retain 2026-06-21-isha");
+    assert(osNotifCalls === 1 && audioPlayCalls === 1, `00:00:05 cross-midnight check: expected 0 duplicates (notif=${osNotifCalls}, audio=${audioPlayCalls})`);
+    assert(JSON.parse(ls.getItem(FIRED_ALERTS_KEY) || "{}")["2026-06-21-isha"] === true, "00:00:05 cross-midnight check: 3-day window must retain 2026-06-21-isha");
 
     // 3. Post-sunset SW payload tag parity (tomorrow's prayers carry tomorrow's civil date)
-    // محطتا الإمساك والإفطار لا تظهران إلا في يوم صيام، فنفعّل الفلترين (21-22 يونيو 2026 ≈ 6-7 محرم، من أول تسعة محرم المستحبة)
     state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: true, fastRecommended: true, nightPrayerBeforeNawafil: false };
-    state.coords = { lat: 33.3152, lng: 44.3661 };
-    state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      imsak: true,
-      subh: true,
-      dhuhr: true,
-      asr: true,
-      maghrib: true,
-      isha: true,
-      midnight: true
-    });
-    const baghdadEvening = new Date("2026-06-21T17:30:00Z"); // 20:30+03:00 (after sunset on 2026-06-21)
-    worshipCache.key = "";
-    const eveningStations = buildWorshipStations(baghdadEvening);
-    const eveningPayload = swSyncFn(baghdadEvening, eveningStations, true);
+    state.coords = { ...BAGHDAD_COORDS };
+    state.location = { ...BAGHDAD_LOCATION };
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), imsak: true, subh: true, dhuhr: true, asr: true, maghrib: true, isha: true, midnight: true });
+    const baghdadEvening = new Date("2026-06-21T17:30:00Z");
+    const { payload: eveningPayload } = buildAndSync(baghdadEvening);
     assert(eveningPayload && eveningPayload.dayKey === "2026-06-21", `Expected Baghdad evening dayKey=2026-06-21, got ${eveningPayload?.dayKey}`);
     for (const id of ["imsak", "subh", "dhuhr", "asr"]) {
-      const item = eveningPayload && eveningPayload.stations.find(s => s.id === id && !s.isPreAlert);
+      const item = eveningPayload?.stations.find(s => s.id === id && !s.isPreAlert);
       assert(Boolean(item), `Post-sunset SW payload missing station '${id}'`);
       if (item) {
         const expectedDay = TzDate.getCivilDateKey(new Date(item.timeMs), "Asia/Baghdad");
-        assert(expectedDay === "2026-06-22", `Post-sunset station '${id}' should be on 2026-06-22, got ${expectedDay}`);
-        assert(item.tag === `2026-06-22-${id}`, `Post-sunset station '${id}' tag should be 2026-06-22-${id}, got ${item.tag}`);
+        assert(expectedDay === "2026-06-22" && item.tag === `2026-06-22-${id}`, `Post-sunset station '${id}' should be 2026-06-22-${id}, got ${expectedDay} / ${item.tag}`);
       }
     }
 
     // 4. sw.js pruneFiredMap 3-day civil-date window
     const swSrcText = readText("sw.js");
     const { pruneFiredMap } = extractSwPruneHelpers(swSrcText);
-    const pruned = pruneFiredMap({
-      "2026-06-19-subh": true,
-      "2026-06-20-isha": true,
-      "2026-06-21-dhuhr": true,
-      "2026-06-22-subh": true,
-      "2026-06-23-subh": true
-    }, "2026-06-21");
-    assert(!pruned["2026-06-19-subh"], "sw.js pruneFiredMap should drop 2-day-old tag 2026-06-19-subh");
-    assert(pruned["2026-06-20-isha"] === true, "sw.js pruneFiredMap must preserve yesterday tag 2026-06-20-isha");
-    assert(pruned["2026-06-21-dhuhr"] === true, "sw.js pruneFiredMap must preserve today tag 2026-06-21-dhuhr");
-    assert(pruned["2026-06-22-subh"] === true, "sw.js pruneFiredMap must preserve tomorrow tag 2026-06-22-subh");
-    assert(!pruned["2026-06-23-subh"], "sw.js pruneFiredMap should drop +2-day tag 2026-06-23-subh");
+    const pruned = pruneFiredMap({ "2026-06-19-subh": true, "2026-06-20-isha": true, "2026-06-21-dhuhr": true, "2026-06-22-subh": true, "2026-06-23-subh": true }, "2026-06-21");
+    assert(!pruned["2026-06-19-subh"] && pruned["2026-06-20-isha"] === true && pruned["2026-06-21-dhuhr"] === true && pruned["2026-06-22-subh"] === true && !pruned["2026-06-23-subh"], "sw.js pruneFiredMap must preserve only the 3-day civil-date window around 2026-06-21");
 
     // 5. Lazy alert-sync.js background sync from empty state.stations, disable fast-path, and sw.js firedCacheQueue
     const { syncAlertScheduleFromState } = await import(repoPath("assets/js/alert-sync.js"));
@@ -1709,377 +1416,136 @@ async function validateAlertsSchedule() {
     const disabledPayload = triggerBackgroundAlertSync({ now: baghdadEvening, force: true });
     coreHooks.syncScheduleToServiceWorker = prevSyncHook;
     assert(disabledPayload && Array.isArray(disabledPayload.stations) && disabledPayload.stations.length === 0, "triggerBackgroundAlertSync must fast-path empty stations: [] when alerts are disabled");
-    assert(swSrcText.includes("let firedCacheQueue = Promise.resolve()") && swSrcText.includes("enqueueFiredCacheOp") && swSrcText.includes("Array.isArray(data.tags)"), "sw.js must serialize ALERT_FIRED_KEY updates via firedCacheQueue and accept data.tags array");
 
     // 6. Pre-sunset SW payload includes tomorrow's Imsak & Fajr, stale state.stations refreshes, and core-app.js re-syncs on sunset rollover
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      enabled: true,
-      imsak: true,
-      fajr: true,
-      dhuhr: true,
-      asr: true,
-      maghrib: true,
-      isha: true,
-      midnight: true
-    });
-    const baghdadNoon = new Date("2026-06-21T10:00:00Z"); // 13:00+03:00 (before sunset on 2026-06-21)
-    worshipCache.key = "";
-    const noonStations = buildWorshipStations(baghdadNoon);
-    const noonPayload = swSyncFn(baghdadNoon, noonStations, true);
-    const nextDaySubh = noonPayload && noonPayload.stations.find(s => s.tag === "2026-06-22-subh");
-    const nextDayImsak = noonPayload && noonPayload.stations.find(s => s.tag === "2026-06-22-imsak");
-    assert(Boolean(nextDaySubh && nextDayImsak), "Pre-sunset SW payload must include tomorrow's 2026-06-22-subh and 2026-06-22-imsak");
-    const nextDayIftar = noonPayload && noonPayload.stations.find(s => s.tag === "2026-06-22-iftar");
-    assert(Boolean(nextDayIftar), "Pre-sunset SW payload must include tomorrow's 2026-06-22-iftar on a fasting day");
-    // الفلاتر تتحكم بالتنبيهين: إيقاف الصيام الواجب والمستحب يزيل الإمساك والإفطار من الحمولة
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, imsak: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, midnight: true });
+    const baghdadNoon = new Date("2026-06-21T10:00:00Z");
+    const { stations: noonStations, payload: noonPayload } = buildAndSync(baghdadNoon);
+    for (const tag of ["2026-06-22-subh", "2026-06-22-imsak", "2026-06-22-iftar"]) {
+      assert(Boolean(noonPayload?.stations.some(s => s.tag === tag)), `Pre-sunset SW payload must include tomorrow's ${tag}`);
+    }
     const filtersBeforeFastOff = state.timerFilters;
     state.timerFilters = { ...filtersBeforeFastOff, fastObligatory: false, fastRecommended: false };
-    worshipCache.key = "";
-    const noFastPayload = swSyncFn(baghdadNoon, buildWorshipStations(baghdadNoon), true);
-    assert(
-      Boolean(noFastPayload) && !noFastPayload.stations.some(s => /-(imsak|iftar)(-pre-\d+)?$/.test(s.tag)),
-      "Fasting filters OFF must remove imsak/iftar (and their pre-alerts) from the SW payload"
-    );
+    const { payload: noFastPayload } = buildAndSync(baghdadNoon);
+    assert(Boolean(noFastPayload) && !noFastPayload.stations.some(s => /-(imsak|iftar)(-pre-\d+)?$/.test(s.tag)), "Fasting filters OFF must remove imsak/iftar (and their pre-alerts) from the SW payload");
     state.timerFilters = filtersBeforeFastOff;
     worshipCache.key = "";
 
-    // Stale stations from noon must be refreshed when syncing at evening
     state.stations = noonStations;
     const staleRefreshPayload = syncAlertScheduleFromState({ now: baghdadEvening, force: true });
-    assert(
-      Boolean(staleRefreshPayload && staleRefreshPayload.stations.some(s => s.tag === "2026-06-22-subh") && staleRefreshPayload.dayKey === "2026-06-21"),
-      "syncAlertScheduleFromState must refresh stale stations when worshipCache is invalid"
-    );
-
-    const coreAppText = readText("assets/js/core-app.js");
-    assert(
-      coreAppText.includes("triggerBackgroundAlertSync({ now: rollNow, force: true })") &&
-      coreAppText.includes("coreHooks.isWorshipCacheValid"),
-      "core-app.js must re-sync background alerts on sunset rollover and validate worshipCache freshness"
-    );
+    assert(Boolean(staleRefreshPayload && staleRefreshPayload.stations.some(s => s.tag === "2026-06-22-subh") && staleRefreshPayload.dayKey === "2026-06-21"), "syncAlertScheduleFromState must refresh stale stations when worshipCache is invalid");
 
     // 7. Pre-Fajr alert sync includes same-day Maghrib, Isha, and their pre-alerts in both times.js and alert-sync.js (v179)
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      enabled: true,
-      fajr: true,
-      dhuhr: true,
-      asr: true,
-      maghrib: true,
-      isha: true,
-      preAlertMinutes: 10
-    });
-    const baghdadPreFajr = new Date("2026-06-21T00:15:00Z"); // 03:15+03:00 (between midnight and Fajr on 2026-06-21)
-    worshipCache.key = "";
-    const preFajrStations = buildWorshipStations(baghdadPreFajr);
-    const preFajrTimesPayload = swSyncFn(baghdadPreFajr, preFajrStations, true);
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, preAlertMinutes: 10 });
+    const baghdadPreFajr = new Date("2026-06-21T00:15:00Z");
+    const { stations: preFajrStations, payload: preFajrTimesPayload } = buildAndSync(baghdadPreFajr);
     state.stations = preFajrStations;
     const preFajrLazyPayload = syncAlertScheduleFromState({ now: baghdadPreFajr, force: true });
     for (const [label, pl] of [["pages/times.js", preFajrTimesPayload], ["alert-sync.js", preFajrLazyPayload]]) {
-      for (const expectedTag of [
-        "2026-06-21-subh",
-        "2026-06-21-maghrib",
-        "2026-06-21-maghrib-pre-10",
-        "2026-06-21-isha",
-        "2026-06-21-isha-pre-10",
-        "2026-06-22-subh"
-      ]) {
-        assert(
-          Boolean(pl && pl.stations.some(s => s.tag === expectedTag)),
-          `Pre-Fajr ${label} SW payload must include ${expectedTag}`
-        );
+      for (const expectedTag of ["2026-06-21-subh", "2026-06-21-maghrib", "2026-06-21-maghrib-pre-10", "2026-06-21-isha", "2026-06-21-isha-pre-10", "2026-06-22-subh"]) {
+        assert(Boolean(pl && pl.stations.some(s => s.tag === expectedTag)), `Pre-Fajr ${label} SW payload must include ${expectedTag}`);
       }
     }
-    const alertSyncSrcText = readText("assets/js/alert-sync.js");
-    assert(
-      alertSyncSrcText.includes("worshipCache.alertSpecials && isWorshipCacheValid(now)"),
-      "alert-sync.js getAlertSpecialStations must validate isWorshipCacheValid(now) before returning cached alertSpecials"
-    );
+    runSourceChecks(assert, [
+      { file: "sw.js", mustInclude: ["let firedCacheQueue = Promise.resolve()", "enqueueFiredCacheOp", "Array.isArray(data.tags)"] },
+      { file: "assets/js/core-app.js", mustInclude: ["triggerBackgroundAlertSync({ now: rollNow, force: true })", "coreHooks.isWorshipCacheValid"] },
+      { file: "assets/js/alert-sync.js", mustInclude: [["worshipCache.alertSpecials && isWorshipCacheValid(now)", "alert-sync.js getAlertSpecialStations must validate isWorshipCacheValid(now) before returning cached alertSpecials"]] }
+    ]);
 
     // 8. DST fall-back / two consecutive Islamic nights' nocturnal alerts on the same civil date (v186)
-    state.coords = { lat: 39.7684, lng: -86.1581 };
-    state.location = { lat: 39.7684, lng: -86.1581, cityAr: "إنديانابوليس", countryAr: "الولايات المتحدة", tz: "America/Indiana/Indianapolis", source: "manual" };
+    setCity({ lat: 39.7684, lng: -86.1581 }, "إنديانابوليس", "الولايات المتحدة", "America/Indiana/Indianapolis");
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      enabled: true,
-      midnight: true,
-      nightPrayer: true,
-      extraStations: true,
-      soundMode: "chime"
-    });
-    const oct31Times = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-10-31T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" });
-    const nov01Times = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-11-01T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" });
-    const night1Mid = oct31Times.sunnah.middleOfTheNight; // 2026-11-01 ~00:50 EDT
-    const night2Mid = nov01Times.sunnah.middleOfTheNight; // 2026-11-01 ~23:50 EST
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, midnight: true, nightPrayer: true, extraStations: true, soundMode: "chime" });
+    const night1Mid = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-10-31T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.middleOfTheNight;
+    const night2Mid = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-11-01T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.middleOfTheNight;
     assert(
       TzDate.getCivilDateKey(night1Mid, "America/Indiana/Indianapolis") === "2026-11-01" &&
       TzDate.getCivilDateKey(night2Mid, "America/Indiana/Indianapolis") === "2026-11-01",
-      `Indianapolis DST fall-back test requires both Oct 31 and Nov 1 legal midnights on civil date 2026-11-01 (got ${TzDate.getCivilDateKey(night1Mid, "America/Indiana/Indianapolis")} & ${TzDate.getCivilDateKey(night2Mid, "America/Indiana/Indianapolis")})`
+      "Indianapolis DST fall-back test requires both Oct 31 and Nov 1 legal midnights on civil date 2026-11-01"
     );
-    osNotifCalls = 0;
-    const tNight1 = new Date(night1Mid.getTime() + 1000);
-    worshipCache.key = "";
-    const stNight1 = buildWorshipStations(tNight1);
-    const plNight1 = swSyncFn(tNight1, stNight1, true);
-    assert(
-      Boolean(plNight1 && plNight1.stations.some(s => s.tag === "2026-10-31-midnight") && plNight1.stations.some(s => s.tag === "2026-11-01-midnight")),
-      "DST fall-back SW payload must retain distinct 2026-10-31-midnight and 2026-11-01-midnight tags on same civil date"
-    );
-    checkFn(tNight1, stNight1);
-    await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 2, `DST fall-back Night 1 (midnight + layl): expected 2 notifications, got ${osNotifCalls}`);
-    const tNight2 = new Date(night2Mid.getTime() + 1000);
-    worshipCache.key = "";
-    const stNight2 = buildWorshipStations(tNight2);
-    checkFn(tNight2, stNight2);
-    await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 4, `DST fall-back Night 2 (midnight + layl) must NOT be dropped (expected total 4 notifications, got ${osNotifCalls})`);
-    assert(
-      state.firedToday["2026-10-31-midnight"] === true &&
-      state.firedToday["2026-11-01-midnight"] === true &&
-      state.firedToday["2026-10-31-layl"] === true &&
-      state.firedToday["2026-11-01-layl"] === true,
-      "Both 2026-10-31 and 2026-11-01 midnight & layl tags must be recorded in firedToday"
-    );
+    await verifyTwoWindowDistinctAlerts({
+      label: "DST fall-back",
+      t1: new Date(night1Mid.getTime() + 1000),
+      t2: new Date(night2Mid.getTime() + 1000),
+      tag1: "2026-10-31-midnight",
+      tag2: "2026-11-01-midnight",
+      expectedPerWindow: 2,
+      firedTags: ["2026-10-31-midnight", "2026-11-01-midnight", "2026-10-31-layl", "2026-11-01-layl"]
+    });
 
     // 9. High-latitude Tromso morning alerts crossing local midnight retain distinct solar-day tags (v215)
     const tromsoCoords = { lat: 69.6492, lng: 18.9553 };
     const tromsoTz = "Europe/Oslo";
-    state.coords = tromsoCoords;
-    state.location = { lat: tromsoCoords.lat, lng: tromsoCoords.lng, cityAr: "ترومسو", countryAr: "النرويج", tz: tromsoTz, source: "manual" };
+    setCity(tromsoCoords, "ترومسو", "النرويج", tromsoTz);
+    const ALL_ALERTS_OFF = { enabled: true, fajr: false, shuruq: false, dhuhr: false, asr: false, maghrib: false, isha: false, imsak: false, midnight: false, extraStations: false, preAlertMinutes: 0, soundMode: "chime" };
 
-    // 9a. MuslimWorldLeague imsak-pre-15 on 2026-03-20 and 2026-03-21 (Day 2 pre-alert crosses before midnight onto 2026-03-20)
+    // 9a. MuslimWorldLeague imsak-pre-15 on 2026-03-20 and 2026-03-21
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "MuslimWorldLeague", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -78 } };
     state.firedToday = {};
     ls.clear();
-    // الإمساك لا يظهر إلا في يوم صيام: نزيح التاريخ الهجري ليكون 20-21 مارس هما 13-14 شوال (الأيام البيض المستحبة)
     const prevHijriOffsetForImsak = state.hijriOffset;
     const prevHijriForImsak = state.hijri;
     state.hijriOffset = 12;
     state.hijri = { year: 1447, month: 10, day: 13 };
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      enabled: true,
-      fajr: false,
-      shuruq: false,
-      dhuhr: false,
-      asr: false,
-      maghrib: false,
-      isha: false,
-      imsak: true,
-      midnight: false,
-      extraStations: false,
-      preAlertMinutes: 15,
-      soundMode: "chime"
-    });
-    const mwlDay1 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
-    const mwlDay2 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
-    const imsakPre1 = new Date(mwlDay1.pt.fajr.getTime() - 25 * 60000);
-    const imsakPre2 = new Date(mwlDay2.pt.fajr.getTime() - 25 * 60000);
-    assert(
-      TzDate.getCivilDateKey(imsakPre1, tromsoTz) === "2026-03-20" &&
-      TzDate.getCivilDateKey(imsakPre2, tromsoTz) === "2026-03-20",
-      `Tromso MWL test requires both Day 1 & Day 2 imsak-pre-15 on civil date 2026-03-20 (got ${TzDate.getCivilDateKey(imsakPre1, tromsoTz)} & ${TzDate.getCivilDateKey(imsakPre2, tromsoTz)})`
-    );
-    osNotifCalls = 0;
-    const tImsak1 = new Date(imsakPre1.getTime() + 1000);
-    worshipCache.key = "";
-    const stImsak1 = buildWorshipStations(tImsak1);
-    const plImsak1 = swSyncFn(tImsak1, stImsak1, true);
-    assert(
-      Boolean(
-        plImsak1 &&
-        plImsak1.stations.some(s => s.tag === "2026-03-20-imsak-pre-15") &&
-        plImsak1.stations.some(s => s.tag === "2026-03-21-imsak-pre-15")
-      ),
-      "Tromso MWL SW payload must retain distinct 2026-03-20-imsak-pre-15 and 2026-03-21-imsak-pre-15 tags"
-    );
-    checkFn(tImsak1, stImsak1);
-    await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 1, `Tromso MWL Day 1 imsak-pre-15: expected 1 notification, got ${osNotifCalls}`);
-    const tImsak2 = new Date(imsakPre2.getTime() + 1000);
-    worshipCache.key = "";
-    const stImsak2 = buildWorshipStations(tImsak2);
-    checkFn(tImsak2, stImsak2);
-    await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 2, `Tromso MWL Day 2 imsak-pre-15 must NOT be dropped (expected total 2 notifications, got ${osNotifCalls})`);
-    assert(
-      state.firedToday["2026-03-20-imsak-pre-15"] === true &&
-      state.firedToday["2026-03-21-imsak-pre-15"] === true,
-      "Both 2026-03-20-imsak-pre-15 and 2026-03-21-imsak-pre-15 must be recorded in firedToday"
-    );
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), ...ALL_ALERTS_OFF, imsak: true, preAlertMinutes: 15 });
+    const imsakPre1 = new Date(PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz }).pt.fajr.getTime() - 25 * 60000);
+    const imsakPre2 = new Date(PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz }).pt.fajr.getTime() - 25 * 60000);
+    assert(TzDate.getCivilDateKey(imsakPre1, tromsoTz) === "2026-03-20" && TzDate.getCivilDateKey(imsakPre2, tromsoTz) === "2026-03-20", "Tromso MWL test requires both Day 1 & Day 2 imsak-pre-15 on civil date 2026-03-20");
+    await verifyTwoWindowDistinctAlerts({ label: "Tromso MWL", t1: new Date(imsakPre1.getTime() + 1000), t2: new Date(imsakPre2.getTime() + 1000), tag1: "2026-03-20-imsak-pre-15", tag2: "2026-03-21-imsak-pre-15" });
     state.hijriOffset = prevHijriOffsetForImsak;
     state.hijri = prevHijriForImsak;
 
-    // 9b. Tehran subh on 2026-03-20 and 2026-03-21 (Day 2 Fajr crosses before midnight onto 2026-03-20)
+    // 9b. Tehran subh on 2026-03-20 and 2026-03-21
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, method: "Tehran", adjustments: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments, fajr: -108 } };
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      enabled: true,
-      fajr: true,
-      shuruq: false,
-      dhuhr: false,
-      asr: false,
-      maghrib: false,
-      isha: false,
-      imsak: false,
-      midnight: false,
-      extraStations: false,
-      preAlertMinutes: 0,
-      soundMode: "chime"
-    });
+    state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), ...ALL_ALERTS_OFF, fajr: true });
     const tehDay1 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-20T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
     const tehDay2 = PrayerTiming.computePrayerTimes(tromsoCoords, new Date("2026-03-21T12:00:00Z"), state.calcSettings, { timeZone: tromsoTz });
-    assert(
-      TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz) === "2026-03-20" &&
-      TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz) === "2026-03-20",
-      `Tromso Tehran test requires both Day 1 & Day 2 subh on civil date 2026-03-20 (got ${TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz)} & ${TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz)})`
-    );
-    osNotifCalls = 0;
-    const tSubh1 = new Date(tehDay1.pt.fajr.getTime() + 1000);
-    worshipCache.key = "";
-    const stSubh1 = buildWorshipStations(tSubh1);
-    const plSubh1 = swSyncFn(tSubh1, stSubh1, true);
-    assert(
-      Boolean(
-        plSubh1 &&
-        plSubh1.stations.some(s => s.tag === "2026-03-20-subh") &&
-        plSubh1.stations.some(s => s.tag === "2026-03-21-subh")
-      ),
-      "Tromso Tehran SW payload must retain distinct 2026-03-20-subh and 2026-03-21-subh tags"
-    );
-    checkFn(tSubh1, stSubh1);
-    await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 1, `Tromso Tehran Day 1 subh: expected 1 notification, got ${osNotifCalls}`);
-    const tSubh2 = new Date(tehDay2.pt.fajr.getTime() + 1000);
-    worshipCache.key = "";
-    const stSubh2 = buildWorshipStations(tSubh2);
-    checkFn(tSubh2, stSubh2);
-    await new Promise(r => origSetTimeout(r, 10));
-    assert(osNotifCalls === 2, `Tromso Tehran Day 2 subh must NOT be dropped (expected total 2 notifications, got ${osNotifCalls})`);
-    assert(
-      state.firedToday["2026-03-20-subh"] === true &&
-      state.firedToday["2026-03-21-subh"] === true,
-      "Both 2026-03-20-subh and 2026-03-21-subh must be recorded in firedToday"
-    );
+    assert(TzDate.getCivilDateKey(tehDay1.pt.fajr, tromsoTz) === "2026-03-20" && TzDate.getCivilDateKey(tehDay2.pt.fajr, tromsoTz) === "2026-03-20", "Tromso Tehran test requires both Day 1 & Day 2 subh on civil date 2026-03-20");
+    await verifyTwoWindowDistinctAlerts({ label: "Tromso Tehran", t1: new Date(tehDay1.pt.fajr.getTime() + 1000), t2: new Date(tehDay2.pt.fajr.getTime() + 1000), tag1: "2026-03-20-subh", tag2: "2026-03-21-subh" });
 
     // 10. High-latitude Reykjavik summer solstice (prevSunset after civil midnight) includes all 5 obligatory prayers for today
     const reykjavikCoords = { lat: 64.1466, lng: -21.9426 };
     const reykjavikTz = "Atlantic/Reykjavik";
-    state.coords = reykjavikCoords;
-    state.location = { lat: reykjavikCoords.lat, lng: reykjavikCoords.lng, cityAr: "ريكيافيك", countryAr: "آيسلندا", tz: reykjavikTz, source: "manual" };
+    setCity(reykjavikCoords, "ريكيافيك", "آيسلندا", reykjavikTz);
     state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      enabled: true,
-      fajr: true,
-      dhuhr: true,
-      asr: true,
-      maghrib: true,
-      isha: true,
-      imsak: false,
-      iftar: false,
-      preAlertMinutes: 0,
-      soundMode: "chime"
-    });
+    const REYKJAVIK_BASE_PREFS = { ...normalizeAlertPrefs({}), enabled: true, fajr: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, preAlertMinutes: 0, soundMode: "chime" };
+    state.alertPrefs = saveAlertPrefs(REYKJAVIK_BASE_PREFS);
     const reykjavikSolstice = new Date("2026-06-21T00:01:00Z");
     const reykjavikPrevDay = PrayerTiming.computePrayerTimes(reykjavikCoords, { year: 2026, month: 6, day: 20 }, state.calcSettings, { timeZone: reykjavikTz });
-    assert(
-      reykjavikPrevDay.pt.sunset > reykjavikSolstice,
-      `Reykjavik solstice test requires prevSunset after 2026-06-21T00:01:00Z (got ${reykjavikPrevDay.pt.sunset.toISOString()})`
-    );
-    worshipCache.key = "";
-    const solsticeStations = buildWorshipStations(reykjavikSolstice);
-    const solsticePayload = swSyncFn(reykjavikSolstice, solsticeStations, true);
-    const solsticeTags = (solsticePayload && Array.isArray(solsticePayload.stations))
-      ? solsticePayload.stations.map(s => s.tag)
-      : [];
-    assert(
-      new Set(solsticeTags).size === solsticeTags.length,
-      "Reykjavik solstice SW payload must not contain duplicate station tags"
-    );
-    for (const expectedTag of [
-      "2026-06-21-subh",
-      "2026-06-21-dhuhr",
-      "2026-06-21-asr",
-      "2026-06-21-maghrib",
-      "2026-06-21-isha"
-    ]) {
-      assert(
-        solsticeTags.includes(expectedTag),
-        `Reykjavik solstice SW payload must include today's obligatory prayer ${expectedTag}`
-      );
+    assert(reykjavikPrevDay.pt.sunset > reykjavikSolstice, `Reykjavik solstice test requires prevSunset after 2026-06-21T00:01:00Z (got ${reykjavikPrevDay.pt.sunset.toISOString()})`);
+    const { stations: solsticeStations, payload: solsticePayload } = buildAndSync(reykjavikSolstice);
+    const solsticeTags = Array.isArray(solsticePayload?.stations) ? solsticePayload.stations.map(s => s.tag) : [];
+    assert(new Set(solsticeTags).size === solsticeTags.length, "Reykjavik solstice SW payload must not contain duplicate station tags");
+    for (const expectedTag of ["2026-06-21-subh", "2026-06-21-dhuhr", "2026-06-21-asr", "2026-06-21-maghrib", "2026-06-21-isha"]) {
+      assert(solsticeTags.includes(expectedTag), `Reykjavik solstice SW payload must include today's obligatory prayer ${expectedTag}`);
     }
 
-    // Foreground fallback scheduleNextStationAlert must schedule today's 2026-06-21 subh rather than jumping to 2026-06-22
     const scheduleFn = coreHooks.scheduleNextStationAlert;
     assert(typeof scheduleFn === "function", "coreHooks.scheduleNextStationAlert must be registered");
-    const pastSolsticeStations = solsticeStations.filter(s => s && s.time && s.time <= reykjavikSolstice);
-    const nextSolsticeAlert = scheduleFn(reykjavikSolstice, pastSolsticeStations);
-    assert(
-      Boolean(nextSolsticeAlert) &&
-      nextSolsticeAlert.id === "subh" &&
-      TzDate.getCivilDateKey(new Date(nextSolsticeAlert.time), reykjavikTz) === "2026-06-21",
-      `Reykjavik solstice scheduleNextStationAlert must schedule 2026-06-21 subh (got ${JSON.stringify(nextSolsticeAlert ? { id: nextSolsticeAlert.id, day: TzDate.getCivilDateKey(new Date(nextSolsticeAlert.time), reykjavikTz) } : null)})`
-    );
+    const nextSolsticeAlert = scheduleFn(reykjavikSolstice, solsticeStations.filter(s => s?.time && s.time <= reykjavikSolstice));
+    assert(Boolean(nextSolsticeAlert) && nextSolsticeAlert.id === "subh" && TzDate.getCivilDateKey(new Date(nextSolsticeAlert.time), reykjavikTz) === "2026-06-21", "Reykjavik solstice scheduleNextStationAlert must schedule 2026-06-21 subh");
     scheduleFn(reykjavikSolstice, [], []);
 
     // 10b. Reykjavik solstice with midnight: true keeps tonight's 2026-06-20-midnight alert in foreground (warm & cold cache) and SW sync
     state.firedToday = {};
     ls.clear();
-    state.alertPrefs = saveAlertPrefs({
-      ...normalizeAlertPrefs({}),
-      enabled: true,
-      fajr: true,
-      dhuhr: true,
-      asr: true,
-      maghrib: true,
-      isha: true,
-      imsak: false,
-      iftar: false,
-      midnight: true,
-      preAlertMinutes: 0,
-      soundMode: "chime"
-    });
+    state.alertPrefs = saveAlertPrefs({ ...REYKJAVIK_BASE_PREFS, midnight: true });
     const expectedSolsticeMidnightMs = reykjavikPrevDay.sunnah.middleOfTheNight.getTime();
     const expectedSolsticeNightStartMs = reykjavikPrevDay.sunnah.start.getTime();
-    worshipCache.key = "";
-    const solsticeMidnightStations = buildWorshipStations(reykjavikSolstice);
-    const warmMidnightAlerts = alertSyncMod.buildAlertStations(reykjavikSolstice, solsticeMidnightStations);
-    const warmMid = warmMidnightAlerts.find(s => s && s.id === "midnight");
-    assert(
-      Boolean(warmMid && warmMid.time && warmMid.time.getTime() === expectedSolsticeMidnightMs) &&
-      Boolean(warmMid.nightStart && warmMid.nightStart.getTime() === expectedSolsticeNightStartMs),
-      `Reykjavik solstice warm-cache foreground must include tonight's 2026-06-20 midnight (${reykjavikPrevDay.sunnah.middleOfTheNight.toISOString()}, got ${warmMid?.time?.toISOString()})`
-    );
-    worshipCache.key = "";
-    const coldMidnightAlerts = alertSyncMod.buildAlertStations(reykjavikSolstice, solsticeMidnightStations);
-    const coldMid = coldMidnightAlerts.find(s => s && s.id === "midnight");
-    assert(
-      Boolean(coldMid && coldMid.time && coldMid.time.getTime() === expectedSolsticeMidnightMs) &&
-      Boolean(coldMid.nightStart && coldMid.nightStart.getTime() === expectedSolsticeNightStartMs),
-      `Reykjavik solstice cold-cache foreground must include tonight's 2026-06-20 midnight (${reykjavikPrevDay.sunnah.middleOfTheNight.toISOString()}, got ${coldMid?.time?.toISOString()})`
-    );
-    const solsticeMidPayload = swSyncFn(reykjavikSolstice, solsticeMidnightStations, true);
-    const solsticeMidTags = (solsticeMidPayload && Array.isArray(solsticeMidPayload.stations))
-      ? solsticeMidPayload.stations.map(s => s.tag)
-      : [];
-    assert(
-      new Set(solsticeMidTags).size === solsticeMidTags.length,
-      "Reykjavik solstice midnight SW payload must not contain duplicate station tags"
-    );
+    const { stations: solsticeMidnightStations, payload: solsticeMidPayload } = buildAndSync(reykjavikSolstice);
+    for (const [cacheLabel, clearCache] of [["warm-cache", false], ["cold-cache", true]]) {
+      if (clearCache) worshipCache.key = "";
+      const mid = alertSyncMod.buildAlertStations(reykjavikSolstice, solsticeMidnightStations).find(s => s?.id === "midnight");
+      assert(Boolean(mid?.time?.getTime() === expectedSolsticeMidnightMs && mid?.nightStart?.getTime() === expectedSolsticeNightStartMs), `Reykjavik solstice ${cacheLabel} foreground must include tonight's 2026-06-20 midnight`);
+    }
+    const solsticeMidTags = Array.isArray(solsticeMidPayload?.stations) ? solsticeMidPayload.stations.map(s => s.tag) : [];
     const swMidItem = solsticeMidPayload?.stations?.find(s => s.tag === "2026-06-20-midnight");
-    assert(
-      Boolean(swMidItem && swMidItem.timeMs === expectedSolsticeMidnightMs),
-      `Reykjavik solstice SW payload must include 2026-06-20-midnight at ${reykjavikPrevDay.sunnah.middleOfTheNight.toISOString()} (got ${JSON.stringify(swMidItem || null)})`
-    );
+    assert(new Set(solsticeMidTags).size === solsticeMidTags.length && Boolean(swMidItem && swMidItem.timeMs === expectedSolsticeMidnightMs), "Reykjavik solstice SW payload must include unique 2026-06-20-midnight");
 
     // 11. Null guards: buildAlertSpecialStations(null, null, null, false) and alert-sync with state.coords = null must not throw
     const nullSpecials = WorshipSchedule.buildAlertSpecialStations(null, null, null, false);
@@ -2234,28 +1700,11 @@ async function validateAlertsSchedule() {
     // 3a. applyCalcSettingsUpdate live-updates #settingsCalcMethodSummary without reload
     state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Jafari" };
     syncSettingsCalcSummary();
-    assert(
-      dom.byId.get("settingsCalcMethodSummary").textContent === getCalcMethodMeta("Jafari").labelAr,
-      "Initial #settingsCalcMethodSummary must display Jafari label"
-    );
-
-    applyCalcSettingsUpdate({ ...DEFAULT_CALC_SETTINGS, method: "Tehran" });
-    assert(
-      dom.byId.get("settingsCalcMethodSummary").textContent === getCalcMethodMeta("Tehran").labelAr,
-      "applyCalcSettingsUpdate('Tehran') must immediately update #settingsCalcMethodSummary"
-    );
-
-    applyCalcSettingsUpdate({ ...DEFAULT_CALC_SETTINGS, method: "UmmAlQura" });
-    assert(
-      dom.byId.get("settingsCalcMethodSummary").textContent === getCalcMethodMeta("UmmAlQura").labelAr,
-      "applyCalcSettingsUpdate('UmmAlQura') must immediately update #settingsCalcMethodSummary"
-    );
-
-    applyCalcSettingsUpdate({ ...DEFAULT_CALC_SETTINGS });
-    assert(
-      dom.byId.get("settingsCalcMethodSummary").textContent === getCalcMethodMeta("Jafari").labelAr,
-      "Resetting via applyCalcSettingsUpdate must restore default method label"
-    );
+    assert(dom.byId.get("settingsCalcMethodSummary").textContent === getCalcMethodMeta("Jafari").labelAr, "Initial #settingsCalcMethodSummary must display Jafari label");
+    for (const method of ["Tehran", "UmmAlQura", "Jafari"]) {
+      applyCalcSettingsUpdate({ ...DEFAULT_CALC_SETTINGS, method });
+      assert(dom.byId.get("settingsCalcMethodSummary").textContent === getCalcMethodMeta(method).labelAr, `applyCalcSettingsUpdate('${method}') must immediately update #settingsCalcMethodSummary`);
+    }
 
     // 3b. syncAlertPrefsUI updates toggles, pre-alert offset, and Adhan clip optgroup inside #settingsAlertsCard
     const defaultAlerts = normalizeAlertPrefs({});
@@ -2538,10 +1987,10 @@ async function validateAlertsSchedule() {
         assert(trackerActions.length === 0 && homeActions.includes("focus") && homeActions.includes("msg:FOCUS_DAILY_DEEDS"), "Warm tap with /tracker and / open must prefer / and post FOCUS_DAILY_DEEDS");
 
         // Per-station sunset-anchored excused filtering, SW delivery, preSig invalidation, and 1 Hz caching
-        const baghdadCoords = { lat: 33.3152, lng: 44.3661 };
+        const baghdadCoords = { ...BAGHDAD_COORDS };
         state.coords = baghdadCoords;
-        state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
-        state.cityTimeZone = "Asia/Baghdad";
+        state.location = { ...BAGHDAD_LOCATION };
+        state.cityTimeZone = BAGHDAD_TZ;
         state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
         state.hijriOffset = 0;
         state.showAsrFadila = true;
@@ -2596,7 +2045,7 @@ async function validateAlertsSchedule() {
         const postedMsgs = [];
         installMockNotification({ permission: "granted" });
         const fakeTarget = { postMessage(msg) { postedMsgs.push(msg); } };
-        setGlobal("navigator", { serviceWorker: { controller: fakeTarget, ready: Promise.resolve({ active: fakeTarget }) } });
+        setGlobal("navigator", { serviceWorker: createMockServiceWorker({ target: fakeTarget }) });
         state.worshipHistory = { [dayDKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
         setExcusedPauseActive(false, daytimeNow);
         worshipCache.key = "";
@@ -2610,8 +2059,8 @@ async function validateAlertsSchedule() {
         for (const [label, refNow] of [["daytime", daytimeNow], ["pre-Fajr", new Date("2026-12-17T01:00:00Z")]]) {
           const winKey = coreHooks.getIslamicDayKey(refNow);
           state.coords = baghdadCoords;
-          state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
-          state.cityTimeZone = "Asia/Baghdad";
+          state.location = { ...BAGHDAD_LOCATION };
+          state.cityTimeZone = BAGHDAD_TZ;
           state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, adjustments: { ...(PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments || {}) } };
           state.hijriOffset = 0; state.showShuruq = false; state.showAsrFadila = true; state.showIshaOpt = true;
           state.alertPrefs = { enabled: true, preAlertMinutes: 10, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: false };
@@ -2623,58 +2072,32 @@ async function validateAlertsSchedule() {
           await Promise.resolve();
           assert(basePayload && basePayload.stations.length > 0, `J3b (${label}): baseline forced sync must produce upcoming stations`);
 
-          let postsBefore = postedMsgs.length;
-          state.alertPrefs = { ...state.alertPrefs, enabled: false };
-          const disabledPayload = syncScheduleToServiceWorker(refNow, winCore, false);
-          await Promise.resolve();
-          assert(postedMsgs.length === postsBefore + 1 && disabledPayload.stations.length === 0, `J3b (${label}): preSig must invalidate on alertPrefs.enabled=false`);
+          const runPreSigStep = async (stepLabel, mutate, checkFnStep, clearCache = false) => {
+            const postsBefore = postedMsgs.length;
+            if (clearCache) worshipCache.key = "";
+            mutate();
+            const pl = syncScheduleToServiceWorker(refNow, winCore, false);
+            await Promise.resolve();
+            assert(postedMsgs.length === postsBefore + 1 && checkFnStep(pl), `J3b (${label}): preSig must invalidate on ${stepLabel}`);
+            return pl;
+          };
+          await runPreSigStep("alertPrefs.enabled=false", () => { state.alertPrefs = { ...state.alertPrefs, enabled: false }; }, pl => pl.stations.length === 0);
+          await runPreSigStep("alertPrefs.enabled=true", () => { state.alertPrefs = { ...state.alertPrefs, enabled: true }; }, pl => pl.stations.length > 0);
+          await runPreSigStep("alertPrefs.isha=false", () => { state.alertPrefs = { ...state.alertPrefs, isha: false }; }, pl => !pl.stations.some(s => s.id === "isha"));
+          const withIshaPayload = await runPreSigStep("alertPrefs.isha=true", () => { state.alertPrefs = { ...state.alertPrefs, isha: true }; }, pl => pl.stations.some(s => s.id === "isha"));
 
-          postsBefore = postedMsgs.length;
-          state.alertPrefs = { ...state.alertPrefs, enabled: true };
-          const reenabledPayload = syncScheduleToServiceWorker(refNow, winCore, false);
-          await Promise.resolve();
-          assert(postedMsgs.length === postsBefore + 1 && reenabledPayload.stations.length > 0, `J3b (${label}): preSig must invalidate on alertPrefs.enabled=true`);
-
-          postsBefore = postedMsgs.length;
-          state.alertPrefs = { ...state.alertPrefs, isha: false };
-          const noIshaPayload = syncScheduleToServiceWorker(refNow, winCore, false);
-          await Promise.resolve();
-          assert(postedMsgs.length === postsBefore + 1 && !noIshaPayload.stations.some(s => s.id === "isha"), `J3b (${label}): preSig must invalidate on alertPrefs.isha=false`);
-
-          postsBefore = postedMsgs.length;
-          state.alertPrefs = { ...state.alertPrefs, isha: true };
-          const withIshaPayload = syncScheduleToServiceWorker(refNow, winCore, false);
-          await Promise.resolve();
-          assert(postedMsgs.length === postsBefore + 1 && withIshaPayload.stations.some(s => s.id === "isha"), `J3b (${label}): preSig must invalidate on alertPrefs.isha=true`);
-
-          const prevSubh = withIshaPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
-          postsBefore = postedMsgs.length; worshipCache.key = "";
-          state.calcSettings = { ...state.calcSettings, adjustments: { ...(state.calcSettings.adjustments || {}), fajr: 7 } };
-          const adjFajrPayload = syncScheduleToServiceWorker(refNow, winCore, false);
-          await Promise.resolve();
-          const nextSubh = adjFajrPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
-          assert(postedMsgs.length === postsBefore + 1 && prevSubh && nextSubh && nextSubh.timeMs === prevSubh.timeMs + 7 * 60 * 1000, `J3b (${label}): preSig must invalidate on calcSettings.adjustments.fajr`);
-
-          postsBefore = postedMsgs.length; worshipCache.key = "";
-          state.coords = { lat: 31.9996, lng: 44.3148 };
-          state.location = { lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
-          const najafPayload = syncScheduleToServiceWorker(refNow, winCore, false);
-          await Promise.resolve();
-          const najafSubh = najafPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
-          assert(postedMsgs.length === postsBefore + 1 && najafSubh && najafSubh.timeMs !== nextSubh.timeMs, `J3b (${label}): preSig must invalidate on same-timezone coord change`);
-
-          const prevAsr = najafPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "asr");
-          postsBefore = postedMsgs.length; worshipCache.key = "";
-          state.showAsrFadila = false;
-          const asrTogglePayload = syncScheduleToServiceWorker(refNow, winCore, false);
-          await Promise.resolve();
-          const nextAsr = asrTogglePayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "asr");
-          assert(postedMsgs.length === postsBefore + 1 && prevAsr && nextAsr && nextAsr.timeMs !== prevAsr.timeMs, `J3b (${label}): preSig must invalidate on showAsrFadila toggle`);
+          const findNextDay = (pl, id) => pl.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === id);
+          const prevSubh = findNextDay(withIshaPayload, "subh");
+          const adjFajrPayload = await runPreSigStep("calcSettings.adjustments.fajr", () => { state.calcSettings = { ...state.calcSettings, adjustments: { ...(state.calcSettings.adjustments || {}), fajr: 7 } }; }, pl => { const ns = findNextDay(pl, "subh"); return Boolean(prevSubh && ns && ns.timeMs === prevSubh.timeMs + 7 * 60 * 1000); }, true);
+          const nextSubh = findNextDay(adjFajrPayload, "subh");
+          const najafPayload = await runPreSigStep("same-timezone coord change", () => { state.coords = { lat: 31.9996, lng: 44.3148 }; state.location = { lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }; }, pl => { const ns = findNextDay(pl, "subh"); return Boolean(ns && ns.timeMs !== nextSubh.timeMs); }, true);
+          const prevAsr = findNextDay(najafPayload, "asr");
+          await runPreSigStep("showAsrFadila toggle", () => { state.showAsrFadila = false; }, pl => { const na = findNextDay(pl, "asr"); return Boolean(prevAsr && na && na.timeMs !== prevAsr.timeMs); }, true);
         }
 
         // J4: scheduleNextStationAlert next-day fallback parity
         state.coords = baghdadCoords;
-        state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+        state.location = { ...BAGHDAD_LOCATION };
         state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
         state.showAsrFadila = true; state.showIshaOpt = true; state.showShuruq = false; worshipCache.key = "";
         state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: true };
@@ -2742,8 +2165,8 @@ async function validateAlertsSchedule() {
           }
         }
         state.coords = baghdadCoords;
-        state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
-        state.cityTimeZone = "Asia/Baghdad";
+        state.location = { ...BAGHDAD_LOCATION };
+        state.cityTimeZone = BAGHDAD_TZ;
         state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
         state.alertPrefs.midnight = false;
         worshipCache.key = "";
@@ -2872,7 +2295,7 @@ async function validateAlertsSchedule() {
             },
             async ({ setGlobal: setInnerGlobal }) => {
               installMockNotification({ permission: "granted", onConstruct: (title, options) => firedNotifs.push({ title, options }) });
-              setInnerGlobal("navigator", { serviceWorker: { controller: swTarget, ready: Promise.resolve({ active: swTarget }) } });
+              setInnerGlobal("navigator", { serviceWorker: createMockServiceWorker({ target: swTarget }) });
               state.coords = baghdadCoords;
               state.cityTimeZone = "Asia/Baghdad";
               state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
@@ -2888,17 +2311,20 @@ async function validateAlertsSchedule() {
               await Promise.resolve();
               assert(!excusedStations.some(s => s.id === "dhuhr"), "Excused day must mute Dhuhr in initial foregroundCycleGuard seed");
 
-              const histRefBeforeSameTab = state.worshipHistory;
-              const notifsBeforeSameTab = firedNotifs.length;
-              const swBeforeSameTab = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
-              setWorshipDayExcused(dhuhrIslamicKey, false, dhuhrPlus2m);
-              assert(state.worshipHistory === histRefBeforeSameTab, "setWorshipDayExcused must mutate state.worshipHistory in place");
-              const afterSameTab = runForegroundAlertCycle(new Date(dhuhrPlus2m.getTime() + 1000), dhuhrCore, { syncSw: true });
-              await Promise.resolve();
-              assert(afterSameTab.some(s => s.id === "dhuhr"), "Same-tab in-place un-excuse must invalidate foregroundCycleGuard and restore Dhuhr");
-              assert(firedNotifs.length > notifsBeforeSameTab, `Same-tab in-place un-excuse must fire Dhuhr notification (fired=${firedNotifs.length})`);
-              assert(swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length > swBeforeSameTab, "Same-tab in-place un-excuse must sync SW");
-
+              const verifyInPlaceUnexcuse = async (label, atTime, unexcuseFn) => {
+                const histRefBefore = state.worshipHistory;
+                const notifsBefore = firedNotifs.length;
+                const swBefore = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
+                unexcuseFn();
+                assert(state.worshipHistory === histRefBefore, `${label} must mutate state.worshipHistory in place`);
+                const afterStations = runForegroundAlertCycle(new Date(atTime.getTime() + 1000), dhuhrCore, { syncSw: true });
+                await Promise.resolve();
+                assert(afterStations.some(s => s.id === "dhuhr"), `${label} must invalidate foregroundCycleGuard and restore Dhuhr`);
+                assert(firedNotifs.length > notifsBefore, `${label} must fire Dhuhr notification (fired=${firedNotifs.length})`);
+                assert(swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length > swBefore, `${label} must sync SW`);
+                return afterStations;
+              };
+              const afterSameTab = await verifyInPlaceUnexcuse("Same-tab in-place un-excuse", dhuhrPlus2m, () => setWorshipDayExcused(dhuhrIslamicKey, false, dhuhrPlus2m));
               recordWorshipDhikr(1, false, dhuhrPlus2m);
               storageGetCount = 0; civilDayBuildCount = 0;
               for (let sec = 2; sec <= 4; sec++) {
@@ -2913,17 +2339,10 @@ async function validateAlertsSchedule() {
               const reExcusedStations = runForegroundAlertCycle(dhuhrPlus3m, dhuhrCore, { syncSw: true });
               await Promise.resolve();
               assert(!reExcusedStations.some(s => s.id === "dhuhr"), "Re-excusing day must mute Dhuhr before cross-tab test");
-              const histRefBeforeCrossTab = state.worshipHistory;
-              const notifsBeforeCrossTab = firedNotifs.length;
-              const swBeforeCrossTab = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
-              storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [dhuhrIslamicKey]: { excused: false, stations: {}, dhikrTotal: 0, tasbihSessions: 0 } }));
-              crossTabMod.reconcileStorageChangesOnVisible({ immediate: true });
-              assert(state.worshipHistory === histRefBeforeCrossTab, "Cross-tab rehydrateWorshipHistoryInPlace must mutate state.worshipHistory in place");
-              const afterCrossTab = runForegroundAlertCycle(new Date(dhuhrPlus3m.getTime() + 1000), dhuhrCore, { syncSw: true });
-              await Promise.resolve();
-              assert(afterCrossTab.some(s => s.id === "dhuhr"), "Cross-tab in-place un-excuse must invalidate foregroundCycleGuard and restore Dhuhr");
-              assert(firedNotifs.length > notifsBeforeCrossTab, `Cross-tab in-place un-excuse must fire Dhuhr notification (fired=${firedNotifs.length})`);
-              assert(swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length > swBeforeCrossTab, "Cross-tab in-place un-excuse must sync SW");
+              await verifyInPlaceUnexcuse("Cross-tab in-place un-excuse", dhuhrPlus3m, () => {
+                storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [dhuhrIslamicKey]: { excused: false, stations: {}, dhikrTotal: 0, tasbihSessions: 0 } }));
+                crossTabMod.reconcileStorageChangesOnVisible({ immediate: true });
+              });
             }
           );
           scheduleNextStationAlert(daytimeNow, [], []);

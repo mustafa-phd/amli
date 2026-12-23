@@ -1,6 +1,6 @@
 // Consolidated timing-windows + devotional-timing-accuracy validator
 import { runCli, loadCoreDatasets, readJson, readText, createAssert, stripArabicDiacritics } from "./lib/load-data.mjs";
-import { createMockDocument, withMockEnv, withWorshipEnv, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification, createMockStorage } from "./lib/mocks.mjs";
+import { createMockDocument, withMockEnv, withWorshipEnv, withFullCatalogWorshipEnv, createMockServiceWorker, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification, createMockStorage } from "./lib/mocks.mjs";
 import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-timing-catalog.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
@@ -1112,12 +1112,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           document: doc,
           localStorage: ls,
           Notification: { permission: "granted" },
-          navigator: {
-            serviceWorker: {
-              controller: { postMessage: msg => swMessages.push(msg) },
-              ready: Promise.resolve({ active: { postMessage: msg => swMessages.push(msg) } })
-            }
-          },
+          navigator: { serviceWorker: createMockServiceWorker({ onPostMessage: msg => swMessages.push(msg) }) },
           requestAnimationFrame: cb => { rafQueue.push(cb); return rafQueue.length; },
           cancelAnimationFrame: () => {}
         },
@@ -1156,7 +1151,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
   }
 
   // 2. invalidateWorshipCache clears state.stations so tracker/alerts never reuse stale stations
-  withWorshipEnv(
+  withFullCatalogWorshipEnv(
     {
       calcSettings: { ...DEFAULT_CALC_SETTINGS },
       data: full,
@@ -1427,7 +1422,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       AstroEngine.HighLatitudeRule.recommended({ latitude: 51.5074 }) === AstroEngine.HighLatitudeRule.TwilightAngle &&
       AstroEngine.HighLatitudeRule.recommended(59.9139) === AstroEngine.HighLatitudeRule.TwilightAngle &&
       AstroEngine.HighLatitudeRule.recommended({ latitude: 48.0 }) === AstroEngine.HighLatitudeRule.MiddleOfTheNight &&
-      AstroEngine.HighLatitudeRule.recommended(33.3152) === AstroEngine.HighLatitudeRule.MiddleOfTheNight,
+      AstroEngine.HighLatitudeRule.recommended(BAGHDAD_COORDS.lat) === AstroEngine.HighLatitudeRule.MiddleOfTheNight,
       "Fix 5: HighLatitudeRule.recommended must return TwilightAngle above 48° and MiddleOfTheNight at <= 48°"
     );
 
@@ -1644,9 +1639,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         setGlobal("document", doc);
         setGlobal("localStorage", ls);
         installMockNotification({ permission: "granted", href: "https://amli.local/" });
-        setGlobal("navigator", {
-          serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) }
-        });
+        setGlobal("navigator", { serviceWorker: createMockServiceWorker({ reg: swReg }) });
         await withMockEnv(
           {
             lazyHooks: {
@@ -1710,9 +1703,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         setGlobal("document", doc);
         setGlobal("localStorage", ls);
         installMockNotification({ permission: "granted", href: "https://amli.local/settings.html" });
-        setGlobal("navigator", {
-          serviceWorker: { controller: swReg.active, ready: Promise.resolve(swReg), getRegistration: () => Promise.resolve(swReg) }
-        });
+        setGlobal("navigator", { serviceWorker: createMockServiceWorker({ reg: swReg }) });
         await withMockEnv(
           {
             coreHooks: { renderWorshipTimes: undefined }

@@ -1,154 +1,68 @@
 import { runCli, readText, createAssert, runSourceChecks } from "./lib/load-data.mjs";
-import { createMockElement, createMockDocument, withMockEnv, createMockStorage } from "./lib/mocks.mjs";
+import { createMockElement, createMockDocument, withMockEnv, createMockStorage, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ, createEmptyQadaLedger } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import {
-  coreHooks,
-  state,
-  WORSHIP_HISTORY_KEY,
-  WORSHIP_HISTORY_MAX_DAYS,
-  OBLIGATORY_PRAYER_IDS,
-  EXCUSED_PAUSE_ACTIVE_KEY,
-  QADA_LEDGER_KEY,
-  QADA_CATEGORY_IDS,
-  normalizeQadaLedger,
-  getQadaTotalCount
+  coreHooks, state, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS,
+  EXCUSED_PAUSE_ACTIVE_KEY, QADA_LEDGER_KEY, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount
 } from "../../assets/js/state.js";
 import {
-  addHijriDays,
-  addHijriDateKeyDays,
-  computeAutoHijriDate,
-  computeWorshipStreaks,
-  dismissToast,
-  fmtTime,
-  getHijriDateKey,
-  formatHijriDateAr,
-  isWorshipDayExcused,
-  setWorshipDayExcused,
-  setExcusedPauseActive,
-  loadWorshipHistory,
-  rehydrateWorshipHistoryInPlace,
-  syncStationToWorshipHistory,
-  recordWorshipDhikr,
-  resetWorshipHistory,
-  setHijriOffset,
-  saveWorshipHistory,
-  flushWorshipHistorySave
+  addHijriDays, addHijriDateKeyDays, computeAutoHijriDate, computeWorshipStreaks, dismissToast,
+  fmtTime, getHijriDateKey, formatHijriDateAr, isWorshipDayExcused, setWorshipDayExcused,
+  setExcusedPauseActive, loadWorshipHistory, rehydrateWorshipHistoryInPlace, syncStationToWorshipHistory,
+  recordWorshipDhikr, resetWorshipHistory, setHijriOffset, saveWorshipHistory, flushWorshipHistorySave
 } from "../../assets/js/core-app.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import { isWorshipCacheValid, worshipCache } from "../../assets/js/worship-engine.js";
 import {
-  isTrackerPrayerTimesFresh,
-  loadQadaLedger,
-  renderTrackerChecklist,
-  renderTrackerHistory,
-  renderTrackerQada,
-  getPendingQadaAccrual,
-  selectTrackerDate,
-  stepTrackerDate,
-  bindTrackerDateNavHandlers,
-  QADA_HIJRI_YEAR_DAYS,
-  QADA_RAMADAN_DAYS,
-  computeQadaCustomAddInput,
-  computeQadaProjection,
-  computeQadaCategoryProgress,
-  openQadaModal,
-  resetQadaLedger,
-  undoQadaAction,
-  adjustQadaCategory,
-  applyQadaDurationCalculation,
-  setQadaDailyPace,
-  switchQadaTab,
-  importQadaLedgerJson
+  isTrackerPrayerTimesFresh, loadQadaLedger, renderTrackerChecklist, renderTrackerHistory,
+  renderTrackerQada, getPendingQadaAccrual, selectTrackerDate, stepTrackerDate, bindTrackerDateNavHandlers,
+  QADA_HIJRI_YEAR_DAYS, QADA_RAMADAN_DAYS, computeQadaCustomAddInput, computeQadaProjection,
+  computeQadaCategoryProgress, openQadaModal, resetQadaLedger, undoQadaAction, adjustQadaCategory,
+  applyQadaDurationCalculation, setQadaDailyPace, switchQadaTab, importQadaLedgerJson
 } from "../../assets/js/pages/tracker.js";
 
+const QADA_SHARED_ELEMENTS = [
+  ["trackerQadaCard", "section"], ["qadaAccrualBanner", "div", { hidden: true }], ["qadaAccrualSummary", "p"]
+];
+
 const TRACKER_DOM_ELEMENTS = [
-  ["trackerHistoryCard", "section"],
-  ["trackerHistoryGrid", "div"],
-  ["trackerHistoryRangeBtn", "button"],
-  ["trackerCurrentStreakVal", "span"],
-  ["trackerLongestStreakVal", "span"],
-  ["trackerTodayDhikrVal", "span"],
-  ["trackerChecklistCard", "section"],
-  ["trackerChecklistTitle", "h2"],
-  ["trackerChecklistTitleText", "span"],
-  ["trackerTodayObligatoryBadge", "span"],
-  ["trackerDateNav", "div"],
-  ["trackerPrevDayBtn", "button"],
-  ["trackerSelectedDateLabel", "span"],
-  ["trackerPastDayBadge", "span", { hidden: true }],
-  ["trackerNextDayBtn", "button", { disabled: true }],
-  ["trackerReturnTodayBtn", "button", { hidden: true }],
-  ["trackerObligatoryGrid", "div"],
-  ["trackerQadaCard", "section"],
-  ["qadaAccrualBanner", "div", { hidden: true }],
-  ["qadaAccrualSummary", "p"],
-  ["snack", "div"],
-  ["snackIcon", "svg"],
-  ["snackMsg", "span"],
-  ["snackActionBtn", "button"],
-  ["a11yStatus", "div"]
+  ...QADA_SHARED_ELEMENTS,
+  ["trackerHistoryCard", "section"], ["trackerHistoryGrid", "div"], ["trackerHistoryRangeBtn", "button"],
+  ["trackerCurrentStreakVal", "span"], ["trackerLongestStreakVal", "span"], ["trackerTodayDhikrVal", "span"],
+  ["trackerChecklistTitle", "h2"], ["trackerChecklistTitleText", "span"], ["trackerDateNav", "div"],
+  ["trackerPrevDayBtn", "button"], ["trackerSelectedDateLabel", "span"], ["trackerNextDayBtn", "button", { disabled: true }]
 ];
 
 const QADA_DOM_ELEMENTS = [
-  ["trackerQadaCard", "section"],
-  ["qadaSummaryPill", "span"],
-  ["qadaOverviewRow", "div"],
-  ["qadaTotalRemainingVal", "span"],
-  ["qadaOverallPercentVal", "span"],
-  ["qadaAccrualBanner", "div", { hidden: true }],
-  ["qadaAccrualSummary", "p"],
-  ["qadaTabs", "div"],
-  ["qadaTabManual", "button"],
-  ["qadaTabCustom", "button"],
-  ["qadaPanelManual", "div"],
-  ["qadaPanelCustom", "div", { hidden: true }],
-  ["qadaActionsRow", "div"],
-  ["qadaLogDayBtn", "button"],
-  ["qadaUndoBtn", "button"],
-  ["qadaLedgerCategoryList", "div"],
-  ["qadaCustomTypeGroup", "div"],
-  ["qadaCustomTypePrayer", "button"],
-  ["qadaCustomTypeFasting", "button"],
-  ["qadaHijriWrap", "div", { hidden: true }],
-  ["qadaHijriGrid", "div"],
-  ["qadaCalcHijriYears", "input", { value: "0" }],
-  ["qadaCalcRamadan", "input", { value: "0" }],
-  ["qadaHijriHint", "p"],
-  ["qadaCalcDays", "input", { value: "0" }],
-  ["qadaCalcMonths", "input", { value: "0" }],
-  ["qadaCalcYears", "input", { value: "0" }],
-  ["qadaPaceWrap", "div"],
-  ["qadaPaceInput", "input", { value: "1" }],
-  ["qadaCalcError", "div", { hidden: true }],
-  ["qadaCalcSubmitBtn", "button"],
-  ["qadaCalcSubmitLabel", "span"],
-  ["qadaProjectionBox", "div"],
-  ["qadaProjectedDateVal", "span"],
-  ["qadaProjectedDaysSub", "span"],
-  ["qadaBackupRow", "div"],
-  ["qadaImportBtn", "button"],
-  ["qadaImportInput", "input"],
-  ["qadaImportConfirmBox", "div", { hidden: true }],
-  ["qadaImportError", "div", { hidden: true }],
-  ["trackerQadaResetAskBtn", "button"],
-  ["snack", "div", { hidden: true }],
-  ["snackIcon", "svg"],
-  ["snackMsg", "span"],
-  ["snackActionBtn", "button", { hidden: true }],
-  ["a11yStatus", "div"]
+  ...QADA_SHARED_ELEMENTS,
+  ["qadaSummaryPill", "span"], ["qadaOverviewRow", "div"],
+  ["qadaTotalRemainingVal", "span"], ["qadaOverallPercentVal", "span"],
+  ["qadaTabs", "div"], ["qadaTabManual", "button"], ["qadaTabCustom", "button"],
+  ["qadaPanelManual", "div"], ["qadaPanelCustom", "div", { hidden: true }],
+  ["qadaActionsRow", "div"], ["qadaLogDayBtn", "button"], ["qadaUndoBtn", "button"],
+  ["qadaLedgerCategoryList", "div"], ["qadaCustomTypeGroup", "div"],
+  ["qadaCustomTypePrayer", "button"], ["qadaCustomTypeFasting", "button"],
+  ["qadaHijriWrap", "div", { hidden: true }], ["qadaHijriGrid", "div"],
+  ["qadaCalcHijriYears", "input", { value: "0" }], ["qadaCalcRamadan", "input", { value: "0" }],
+  ["qadaHijriHint", "p"], ["qadaCalcDays", "input", { value: "0" }],
+  ["qadaCalcMonths", "input", { value: "0" }], ["qadaCalcYears", "input", { value: "0" }],
+  ["qadaPaceWrap", "div"], ["qadaPaceInput", "input", { value: "1" }],
+  ["qadaCalcError", "div", { hidden: true }], ["qadaCalcSubmitBtn", "button"],
+  ["qadaCalcSubmitLabel", "span"], ["qadaProjectionBox", "div"],
+  ["qadaProjectedDateVal", "span"], ["qadaProjectedDaysSub", "span"],
+  ["qadaBackupRow", "div"], ["qadaImportBtn", "button"], ["qadaImportInput", "input"],
+  ["qadaImportConfirmBox", "div", { hidden: true }], ["qadaImportError", "div", { hidden: true }],
+  ["trackerQadaResetAskBtn", "button"]
 ];
 
 function makeValidBackup(overrides = {}) {
   return {
     version: 1,
     exportedAt: "2026-12-14T00:00:00.000Z",
-    counts: { subh: 2, dhuhr: 2, asr: 2, maghrib: 2, isha: 2, ayat: 0, fasting: 1 },
-    baselines: { subh: 2, dhuhr: 2, asr: 2, maghrib: 2, isha: 2, ayat: 0, fasting: 1 },
-    dailyPace: 1,
-    recentLog: [],
-    autoAccrualEnabled: false,
-    lastReconciledDate: "",
-    reconciledDates: [],
+    ...createEmptyQadaLedger({
+      counts: { subh: 2, dhuhr: 2, asr: 2, maghrib: 2, isha: 2, fasting: 1 },
+      sameBaselines: true
+    }),
     ...overrides
   };
 }
@@ -161,7 +75,7 @@ export async function validateTracker() {
   const { errors, assert } = createAssert();
 
   const ls1 = createMockStorage();
-  const { doc: trackerDoc, byId } = createMockDocument({ elements: TRACKER_DOM_ELEMENTS });
+  const { doc: trackerDoc, byId } = createMockDocument({ presets: ["snack", "tracker"], elements: TRACKER_DOM_ELEMENTS });
   await withMockEnv(
     {
       globals: { document: trackerDoc, localStorage: ls1 },
@@ -235,15 +149,7 @@ export async function validateTracker() {
     saveWorshipHistory(fixedNow);
 
     // Enable Qada auto-accrual so yesterday's missing Isha triggers #qadaAccrualBanner
-    ls.setItem(QADA_LEDGER_KEY, JSON.stringify({
-      counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      dailyPace: 1,
-      recentLog: [],
-      autoAccrualEnabled: true,
-      lastReconciledDate: "",
-      reconciledDates: []
-    }));
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(createEmptyQadaLedger({ autoAccrualEnabled: true })));
     loadQadaLedger();
 
     // 1. Initial render on today
@@ -453,25 +359,22 @@ export async function validateTracker() {
     assert(state.trackerSelectedDateKey === null, "setHijriOffset must reset trackerSelectedDateKey to null");
     setHijriOffset(0);
 
-    // 7. Static checks: tracker.html card order and v131 cache bust consistency
+    // 7–8. Static checks: tracker.html card order & Fajr boundary refresh wiring in pages/tracker.js (v215)
     const trackerHtml = readText("tracker.html");
     const idxHistory = trackerHtml.indexOf('id="trackerHistoryCard"');
     const idxChecklist = trackerHtml.indexOf('id="trackerChecklistCard"');
     const idxQada = trackerHtml.indexOf('id="trackerQadaCard"');
-    assert(!trackerHtml.includes('id="trackerTasbihCard"'), "tracker.html must not render inline #trackerTasbihCard");
     assert(idxHistory > 0 && idxHistory < idxChecklist && idxChecklist < idxQada, "tracker.html must preserve card order with #trackerHistoryCard first");
-
-    // 8. Fajr boundary refresh wiring in pages/tracker.js and post-Fajr Maghrib/Isha update in #trackerObligatoryGrid (v215)
-    const trackerPageJs = readText("assets/js/pages/tracker.js");
-    assert(
-      trackerPageJs.includes("onVisible()") &&
-      trackerPageJs.includes("onHidden()") &&
-      trackerPageJs.includes('addEventListener("pagehide"') &&
-      trackerPageJs.includes("isTrackerPrayerTimesFresh") &&
-      trackerPageJs.includes("getSunsetBoundaries") &&
-      trackerPageJs.includes("renderTrackerChecklist"),
-      "assets/js/pages/tracker.js must register onVisible, onHidden, and pagehide hooks with Fajr boundary refresh"
-    );
+    runSourceChecks(assert, [
+      { file: "tracker.html", mustExclude: [['id="trackerTasbihCard"', "tracker.html must not render inline #trackerTasbihCard"]] },
+      {
+        file: "assets/js/pages/tracker.js",
+        mustInclude: [
+          "onVisible()", "onHidden()", 'addEventListener("pagehide"',
+          "isTrackerPrayerTimesFresh", "getSunsetBoundaries", "renderTrackerChecklist"
+        ]
+      }
+    ]);
 
     // Runtime check: London 2026-03-21 pre-Fajr -> post-Fajr shifts Maghrib & Isha in #trackerObligatoryGrid
     withMockEnv({ stateKeys: ["showIshaOpt"] }, () => {
@@ -586,7 +489,7 @@ export async function validateTracker() {
   // Part 2: Qada zero-state, custom add, projections & strict JSON import
   {
   const ls2 = createMockStorage();
-  const { byId, doc } = createMockDocument({ elements: QADA_DOM_ELEMENTS });
+  const { byId, doc } = createMockDocument({ presets: ["snack", "tracker"], elements: QADA_DOM_ELEMENTS });
   await withMockEnv(
     {
       globals: { document: doc, localStorage: ls2 },
@@ -717,15 +620,7 @@ export async function validateTracker() {
     assert(!byId.get("trackerQadaCard").classList.contains("is-qada-zero-state"), "Non-empty imported ledger must exit zero-state");
 
     // 4f. Pending auto-accruals exit zero-state automatically
-    ls.setItem(QADA_LEDGER_KEY, JSON.stringify({
-      counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      dailyPace: 1,
-      recentLog: [],
-      autoAccrualEnabled: true,
-      lastReconciledDate: "",
-      reconciledDates: []
-    }));
+    ls.setItem(QADA_LEDGER_KEY, JSON.stringify(createEmptyQadaLedger({ autoAccrualEnabled: true })));
     state.worshipHistory = {
       [yesterdayKey]: {
         stations: Object.fromEntries(OBLIGATORY_PRAYER_IDS.slice(0, 4).map(id => [id, { done: true, steps: [] }])),
@@ -741,16 +636,11 @@ export async function validateTracker() {
 
     // 4g. coreHooks.getActiveTimeZone is registered and computeQadaProjection honors state.location.tz (v215)
     assert(typeof coreHooks.getActiveTimeZone === "function", "coreHooks.getActiveTimeZone must be registered as a function");
-    state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
-    const baghdadLedger = {
-      counts: { subh: 1, dhuhr: 1, asr: 1, maghrib: 1, isha: 1, ayat: 0, fasting: 0 },
-      baselines: { subh: 1, dhuhr: 1, asr: 1, maghrib: 1, isha: 1, ayat: 0, fasting: 0 },
-      dailyPace: 1,
-      recentLog: [],
-      autoAccrualEnabled: false,
-      lastReconciledDate: "",
-      reconciledDates: []
-    };
+    state.location = { ...BAGHDAD_LOCATION };
+    const baghdadLedger = createEmptyQadaLedger({
+      counts: { subh: 1, dhuhr: 1, asr: 1, maghrib: 1, isha: 1 },
+      sameBaselines: true
+    });
     const baghdadNow = new Date("2026-12-16T22:00:00Z"); // 2026-12-17 01:00 in Asia/Baghdad (+03:00)
     const baghdadProj = computeQadaProjection(baghdadLedger, baghdadNow);
     const projectedKey = baghdadProj.projectedDate
@@ -771,15 +661,14 @@ export async function validateTracker() {
   withMockEnv({ globals: { localStorage: ls } }, () => {
 
     // 1. Resetting a populated ledger clears both counts and baselines, records undo snapshot, and preserves settings
-    const populated = {
-      counts: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, ayat: 0, fasting: 5 },
-      baselines: { subh: 12, dhuhr: 12, asr: 12, maghrib: 12, isha: 12, ayat: 0, fasting: 5 },
+    const populated = createEmptyQadaLedger({
+      counts: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, fasting: 5 },
+      baselines: { subh: 12, dhuhr: 12, asr: 12, maghrib: 12, isha: 12, fasting: 5 },
       dailyPace: 3,
-      recentLog: [],
       autoAccrualEnabled: true,
       lastReconciledDate: "1448-07-01",
       reconciledDates: ["1448-06-29", "1448-07-01"]
-    };
+    });
     ls.setItem(QADA_LEDGER_KEY, JSON.stringify(populated));
     loadQadaLedger();
 
@@ -807,15 +696,10 @@ export async function validateTracker() {
     assert(state.qadaLedger.recentLog.length === 0, "Undo must pop reset snapshot from recentLog");
 
     // 3. Resetting a genuinely completed ledger (zero counts, non-zero baselines) clears baselines and supports undo
-    const completed = {
-      counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      baselines: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, ayat: 0, fasting: 5 },
-      dailyPace: 2,
-      recentLog: [],
-      autoAccrualEnabled: false,
-      lastReconciledDate: "",
-      reconciledDates: []
-    };
+    const completed = createEmptyQadaLedger({
+      baselines: { subh: 10, dhuhr: 10, asr: 10, maghrib: 10, isha: 10, fasting: 5 },
+      dailyPace: 2
+    });
     ls.setItem(QADA_LEDGER_KEY, JSON.stringify(completed));
     loadQadaLedger();
 
@@ -837,15 +721,7 @@ export async function validateTracker() {
     assert(projCompletedRestored.overallPercent === 100 && projCompletedRestored.projectedDateLabel === "مكتمل", "Undo of completed reset must restore 100% / مكتمل");
 
     // 4. Resetting an already empty ledger is a no-op with no redundant undo entry
-    const empty = {
-      counts: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      baselines: { subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 },
-      dailyPace: 1,
-      recentLog: [],
-      autoAccrualEnabled: false,
-      lastReconciledDate: "",
-      reconciledDates: []
-    };
+    const empty = createEmptyQadaLedger();
     ls.setItem(QADA_LEDGER_KEY, JSON.stringify(empty));
     loadQadaLedger();
 
@@ -967,15 +843,7 @@ export async function validateTracker() {
           [keyOf(-1)]: { stations: {}, dhikrTotal: 0, tasbihSessions: 0, excused: true }
         };
         state.trackerSelectedDateKey = null;
-        const { byId: excById, doc: excDoc } = createMockDocument({
-          elements: [
-            ["trackerChecklistCard", "section"], ["trackerChecklistTitleText", "span"],
-            ["trackerSelectedDateLabel", "span"], ["trackerPastDayBadge", "span", { hidden: true }],
-            ["trackerPrevDayBtn", "button"], ["trackerNextDayBtn", "button"],
-            ["trackerReturnTodayBtn", "button", { hidden: true }], ["trackerExcusedBanner", "div", { hidden: true }],
-            ["trackerObligatoryGrid", "div"], ["trackerTodayObligatoryBadge", "span"]
-          ]
-        });
+        const { byId: excById, doc: excDoc } = createMockDocument({ presets: ["tracker"] });
         withMockEnv({ globals: { document: excDoc } }, () => {
           setExcusedPauseActive(true, now);
           renderTrackerChecklist(now);
@@ -1012,8 +880,8 @@ export async function validateTracker() {
         assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "recordWorshipDhikr(0) cleanup must preserve excused flag");
 
         // Scenario K5: Pending ON/OFF excused overrides vs concurrent WORSHIP_HISTORY_KEY rehydration / remote supersede / clear
-        state.coords = { lat: 33.3152, lng: 44.3661 };
-        state.cityTimeZone = "Asia/Baghdad";
+        state.coords = { ...BAGHDAD_COORDS };
+        state.cityTimeZone = BAGHDAD_TZ;
         state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
         state.hijriOffset = 0;
         const daytimeNow = new Date("2026-12-17T09:00:00Z");

@@ -18,6 +18,7 @@ import {
   readText,
   repoPath,
   runCli,
+  runSourceChecks,
   walkFiles
 } from "./lib/load-data.mjs";
 
@@ -25,45 +26,13 @@ const execFileAsync = promisify(execFile);
 
 const FORBIDDEN_PATHS = ["src", "scripts", "tests", "package.json"];
 const REQUIRED_PATHS = [
-  "assets/css/base.css",
-  "assets/css/times.css",
-  "assets/css/calendar.css",
-  "assets/css/library.css",
-  "assets/css/tracker.css",
-  "assets/css/settings.css",
-  "assets/css/aml.css",
+  ...["base", "times", "calendar", "library", "tracker", "settings", "aml"].map(n => `assets/css/${n}.css`),
   "assets/js/core-app.js",
   "assets/js/worship-engine.js",
-  "assets/js/pages/times.js",
-  "assets/js/pages/calendar.js",
-  "assets/js/pages/library.js",
-  "assets/js/pages/tracker.js",
-  "assets/js/pages/settings.js",
-  "assets/js/pages/aml.js"
+  ...["times", "calendar", "library", "tracker", "settings", "aml"].map(n => `assets/js/pages/${n}.js`)
 ];
-
-const EXPECTED_SW_VERSIONED_ASSETS = [
-  "./assets/icons/sprite.svg",
-  "./assets/css/base.min.css",
-  "./assets/css/times.min.css",
-  "./assets/js/pages/times.min.js"
-];
-
-const PRELOAD_HEADER_ROUTES = [
-  "/",
-  "/index.html",
-  "/aml",
-  "/aml.html",
-  "/calendar",
-  "/calendar.html",
-  "/library",
-  "/library.html",
-  "/tracker",
-  "/tracker.html",
-  "/settings",
-  "/settings.html"
-];
-
+const EXPECTED_SW_VERSIONED_ASSETS = ["./assets/icons/sprite.svg", "./assets/css/base.min.css", "./assets/css/times.min.css", "./assets/js/pages/times.min.js"];
+const PRELOAD_HEADER_ROUTES = ["/", "/index.html", "/aml", "/aml.html", "/calendar", "/calendar.html", "/library", "/library.html", "/tracker", "/tracker.html", "/settings", "/settings.html"];
 const VERSIONED_HTML_PAGES = [
   { file: "index.html", pageCss: "./assets/css/times.min.css", pageJs: "./assets/js/pages/times.min.js", extraCss: [] },
   { file: "calendar.html", pageCss: "./assets/css/calendar.min.css", pageJs: "./assets/js/pages/calendar.min.js", extraCss: [] },
@@ -72,37 +41,14 @@ const VERSIONED_HTML_PAGES = [
   { file: "settings.html", pageCss: "./assets/css/settings.min.css", pageJs: "./assets/js/pages/settings.min.js", extraCss: [] },
   { file: "aml.html", pageCss: "./assets/css/aml.min.css", pageJs: "./assets/js/pages/aml.min.js", extraCss: ["./assets/css/deed-shared.min.css"] }
 ];
-
+const NO_CACHE = "public, max-age=0, must-revalidate";
 const REQUIRED_CACHE_CONTROL_RULES = [
-  ["/", "public, max-age=0, must-revalidate"],
-  ["/index.html", "public, max-age=0, must-revalidate"],
-  ["/calendar.html", "public, max-age=0, must-revalidate"],
-  ["/library.html", "public, max-age=0, must-revalidate"],
-  ["/tracker.html", "public, max-age=0, must-revalidate"],
-  ["/settings.html", "public, max-age=0, must-revalidate"],
-  ["/aml.html", "public, max-age=0, must-revalidate"],
-  ["/calendar", "public, max-age=0, must-revalidate"],
-  ["/library", "public, max-age=0, must-revalidate"],
-  ["/tracker", "public, max-age=0, must-revalidate"],
-  ["/settings", "public, max-age=0, must-revalidate"],
-  ["/aml", "public, max-age=0, must-revalidate"],
-  ["/sw.js", "public, max-age=0, must-revalidate"],
-  ["/manifest.json", "public, max-age=0, must-revalidate"],
-  ["/assets/css/*", "public, max-age=0, must-revalidate"],
-  ["/assets/js/*", "public, max-age=0, must-revalidate"],
+  ...["/", "/index.html", "/calendar.html", "/library.html", "/tracker.html", "/settings.html", "/aml.html", "/calendar", "/library", "/tracker", "/settings", "/aml", "/sw.js", "/manifest.json", "/assets/css/*", "/assets/js/*", "/data/*"].map(p => [p, NO_CACHE]),
   ["/assets/fonts/*", "public, max-age=31536000, immutable"],
   ["/assets/audio/*", "public, max-age=2592000"],
-  ["/assets/icons/*", "public, max-age=2592000"],
-  ["/data/*", "public, max-age=0, must-revalidate"]
+  ["/assets/icons/*", "public, max-age=2592000"]
 ];
-
-const REQUIRED_PERMISSIONS_TOKENS = [
-  "geolocation=(self)",
-  "camera=()",
-  "microphone=()",
-  "payment=()",
-  "usb=()"
-];
+const REQUIRED_PERMISSIONS_TOKENS = ["geolocation=(self)", "camera=()", "microphone=()", "payment=()", "usb=()"];
 
 async function runSyntaxCheckPool(jsFiles, errors) {
   const concurrency = Math.max(2, Math.min(8, typeof availableParallelism === "function" ? availableParallelism() : 4));
@@ -569,15 +515,11 @@ export async function validateStaticAssets() {
     assert(existsSync(repoPath(minSibling)), `Required minified sibling missing: ${minSibling}`);
   }
 
-  const ignoreLines = readText(".assetsignore").split(/\r?\n/).map(l => l.trim());
-  assert(ignoreLines.includes(".github"), ".assetsignore must exclude .github");
-  assert(ignoreLines.includes("assets/m3 amax.html"), ".assetsignore must exclude assets/m3 amax.html");
-  assert(ignoreLines.includes("مصادر.txt"), ".assetsignore must exclude مصادر.txt");
-  assert(ignoreLines.includes("assets/js/**/*.js"), ".assetsignore must exclude unminified assets/js/**/*.js");
-  assert(ignoreLines.includes("!assets/js/**/*.min.js"), ".assetsignore must keep assets/js/**/*.min.js published");
-  assert(ignoreLines.includes("assets/css/**/*.css"), ".assetsignore must exclude unminified assets/css/**/*.css");
-  assert(ignoreLines.includes("!assets/css/**/*.min.css"), ".assetsignore must keep assets/css/**/*.min.css published");
-  assert(!ignoreLines.includes("sw.js"), ".assetsignore must keep sw.js published");
+  const ignoreLines = new Set(readText(".assetsignore").split(/\r?\n/).map(l => l.trim()));
+  for (const rule of [".github", "assets/m3 amax.html", "مصادر.txt", "assets/js/**/*.js", "!assets/js/**/*.min.js", "assets/css/**/*.css", "!assets/css/**/*.min.css"]) {
+    assert(ignoreLines.has(rule), `.assetsignore must contain ${rule}`);
+  }
+  assert(!ignoreLines.has("sw.js"), ".assetsignore must keep sw.js published");
 
   for (const page of HTML_PAGES) {
     const html = readText(page);
@@ -624,49 +566,20 @@ export async function validateStaticAssets() {
     }
   }
 
-  // 4. Orphaned module removal (timetable-export.js & hijri-tools.js)
+  // 4 & 5. Orphaned module removal, dialog display guards, cache-bust lockstep, security headers & minified asset freshness
   assert(!existsSync(repoPath("assets/js/timetable-export.js")), "Orphaned assets/js/timetable-export.js must remain deleted");
   assert(!existsSync(repoPath("assets/js/hijri-tools.js")), "Orphaned assets/js/hijri-tools.js must remain deleted");
-  assert(!sw.includes("timetable-export.js"), "sw.js must not reference deleted timetable-export.js");
-  assert(!sw.includes("hijri-tools.js"), "sw.js must not reference deleted hijri-tools.js");
   const coreJs = readText("assets/js/core-app.js");
-  const timesJs = readText("assets/js/pages/times.js");
-  const calendarJs = readText("assets/js/pages/calendar.js");
-  const calendarHtml = readText("calendar.html");
-  assert(!coreJs.includes("loadTimetableExportModule"), "core-app.js must not export unused loadTimetableExportModule");
-  assert(!coreJs.includes("timetable-export.js"), "core-app.js must not import deleted timetable-export.js");
-  assert(!coreJs.includes("getDateCompletedCount"), "core-app.js must not retain unused getDateCompletedCount");
-  assert(
-    !timesJs.includes("imsakiyahIcsBtn") &&
-    !timesJs.includes("imsakiyahCsvBtn") &&
-    !timesJs.includes("imsakiyahShareBtn") &&
-    !timesJs.includes("loadTimetableExportModule"),
-    "times.js must NOT render or wire removed Imsakiyah export buttons"
-  );
-  assert(!calendarHtml.includes('id="upcomingOccExportIcsBtn"') && !calendarJs.includes("upcomingOccExportIcsBtn"), "calendar.html & calendar.js must NOT render removed #upcomingOccExportIcsBtn");
-  for (const htmlFile of HTML_PAGES) {
-    const html = readText(htmlFile);
-    assert(!html.includes("timetable-export.js"), `${htmlFile} must NOT reference deleted timetable-export.js`);
-    assert(!html.includes("hijri-tools.js"), `${htmlFile} must NOT reference deleted hijri-tools.js`);
-  }
-
-  // 5. Cache-bust lockstep, security headers + inline styles, and minified asset freshness
-  const overlaysCss = readText("assets/css/overlays.css");
-  assert(
-    /\.modal-root:not\(\[open\]\)\s*\{[^}]*display\s*:\s*none\b/.test(overlaysCss) ||
-    /\.modal-root\[open\]\s*\{[^}]*display\s*:\s*flex\b/.test(overlaysCss),
-    "assets/css/overlays.css must hide closed .modal-root dialogs via .modal-root:not([open]){display:none} or scope display:flex to [open]"
-  );
-  const amlCss = readText("assets/css/aml.css");
-  assert(
-    /\.reader-sheet-root:not\(\[open\]\)\s*\{[^}]*display\s*:\s*none\b/.test(amlCss) ||
-    /\.reader-sheet-root\[open\]\s*\{[^}]*display\s*:\s*flex\b/.test(amlCss),
-    "assets/css/aml.css must hide closed .reader-sheet-root dialogs via .reader-sheet-root:not([open]){display:none} or scope display:flex to [open]"
-  );
-  assert(
-    !/style\s*:\s*\{\s*minWidth\b/.test(timesJs),
-    "assets/js/pages/times.js must not emit inline style: { minWidth: ... } in card markup (breaks style-src 'self' on skeleton snapshot restore)"
-  );
+  runSourceChecks(assert, [
+    { file: "sw.js", mustExclude: ["timetable-export.js", "hijri-tools.js"] },
+    { file: "assets/js/core-app.js", mustExclude: ["loadTimetableExportModule", "timetable-export.js", "getDateCompletedCount"] },
+    { file: "assets/js/pages/times.js", mustExclude: ["imsakiyahIcsBtn", "imsakiyahCsvBtn", "imsakiyahShareBtn", "loadTimetableExportModule"], mustNotMatch: [[/style\s*:\s*\{\s*minWidth\b/, "assets/js/pages/times.js must not emit inline style: { minWidth: ... } in card markup"]] },
+    { file: "calendar.html", mustExclude: ['id="upcomingOccExportIcsBtn"'] },
+    { file: "assets/js/pages/calendar.js", mustExclude: ["upcomingOccExportIcsBtn"] },
+    ...HTML_PAGES.map(file => ({ file, mustExclude: ["timetable-export.js", "hijri-tools.js"] })),
+    { file: "assets/css/overlays.css", mustMatch: [[/\.modal-root(?::not\(\[open\]\)\s*\{[^}]*display\s*:\s*none|\[open\]\s*\{[^}]*display\s*:\s*flex)\b/, "assets/css/overlays.css must hide closed .modal-root dialogs"]] },
+    { file: "assets/css/aml.css", mustMatch: [[/\.reader-sheet-root(?::not\(\[open\]\)\s*\{[^}]*display\s*:\s*none|\[open\]\s*\{[^}]*display\s*:\s*flex)\b/, "assets/css/aml.css must hide closed .reader-sheet-root dialogs"]] }
+  ]);
   const cacheBust = checkCacheBust(errors, assert, sw, coreJs);
   const cacheBustSummary = typeof cacheBust === "string" ? cacheBust : cacheBust.summary;
   const expectedQuery = typeof cacheBust === "string" ? "" : cacheBust.expectedQuery;

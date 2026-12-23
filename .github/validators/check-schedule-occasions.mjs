@@ -8,7 +8,7 @@
  */
 import { runCli, loadCoreDatasets, readJson, readText, createAssert } from "./lib/load-data.mjs";
 import { VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
-import { createMockDocument, withMockEnv, withWorshipEnv, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
+import { createMockDocument, withMockEnv, withWorshipEnv, withFullCatalogWorshipEnv, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import AstroEngine from "../../assets/js/astro-engine.js";
 const PrayerTiming = AstroEngine;
@@ -316,11 +316,11 @@ export function validateScheduleOrdering(datasets) {
   const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
   const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
 
-  withWorshipEnv(
+  withFullCatalogWorshipEnv(
     {
       calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
       data: full,
-      dailyItems: [],
+      includeDailyItems: false,
       hijriDayBuckets: buckets,
       calendarSchedule: schedule,
       stateOverrides: {
@@ -815,11 +815,11 @@ export function validateOccasionNotificationRouting(datasets) {
   const sampleFire = new Date("2026-07-01T04:00:00Z");
   const sampleNow = new Date("2026-07-01T03:00:00Z");
   let payloadChecked = false;
-  withWorshipEnv(
+  withFullCatalogWorshipEnv(
     {
       calcSettings: { ...PrayerTiming.DEFAULT_TIMING_SETTINGS },
       data: full,
-      dailyItems: [],
+      includeDailyItems: false,
       hijriDayBuckets: buckets,
       calendarSchedule: schedule,
       stateOverrides: {
@@ -1267,12 +1267,11 @@ export async function validateFastingTaxonomy(datasets) {
   assert(getContextualTasbihPresetIds(buckets, ctx(4, 10, 2, "day"), 30).length === 0, "An ordinary day must not surface any contextual tasbih");
 
   const settings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
-  withWorshipEnv(
+  withFullCatalogWorshipEnv(
     {
       calcSettings: settings,
       data: full,
       dataById: byId,
-      dailyItems: full.filter(it => it.execution_window?.recurrence === "daily"),
       hijriDayBuckets: buckets,
       calendarSchedule: schedule,
       stateOverrides: {
@@ -1621,11 +1620,10 @@ function validateDynamicStationAttachment(datasets) {
     assert(getWorshipCacheKey(beforeDate) !== getWorshipCacheKey(afterDate), `${label}: transition did not invalidate getWorshipCacheKey`);
   };
 
-  withWorshipEnv(
+  withFullCatalogWorshipEnv(
     {
       data: full,
       dataById: byId,
-      dailyItems: full.filter(it => it.execution_window && it.execution_window.recurrence === "daily"),
       hijriDayBuckets: buckets,
       stateOverrides: { showShuruq: false, showAsrFadila: false, showIshaOpt: false },
       stateKeys: ["hijri"]
