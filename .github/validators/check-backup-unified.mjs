@@ -4,6 +4,7 @@ import {
   state,
   coreHooks,
   QADA_LEDGER_KEY,
+  WORSHIP_HISTORY_KEY,
   TIMER_FILTERS_STORAGE_KEY,
   RECENT_SEARCHES_KEY,
   LOCATION_STORAGE_KEY,
@@ -16,12 +17,24 @@ import {
   getQadaTotalCount
 } from "../../assets/js/state.js";
 import {
+  TASBIH_STATE_KEY,
   readTasbihStateFromStorage,
+  markTasbihDirtyFields,
+  scheduleTasbihStateSave,
   loadTasbihState,
   getTasbihStageInfo,
   buildTasbihLaunchButtonsHtml
 } from "../../assets/js/tasbih-state.js";
-import { readCalcSettings } from "../../assets/js/core-app.js";
+import { readCalcSettings, getIslamicDayKey } from "../../assets/js/core-app.js";
+import {
+  loadWorshipHistory,
+  syncStationToWorshipHistory,
+  setWorshipDayFastingStatus,
+  setWorshipDayExcused,
+  recordWorshipDhikr,
+  getFastingDayRuling,
+  flushPendingTasbihPersistence
+} from "../../assets/js/worship-history.js";
 import {
   BACKUP_ALLOWED_KEYS,
   BACKUP_FILE_MIME,
@@ -197,6 +210,138 @@ export async function validateBackupUnified() {
     assert(state.timerFilters.adhkar === false, "Rollback undo should restore timerFilters.adhkar === false");
     assert(state.recentSearches.length === 3, `Rollback undo should restore 3 unique recent searches, got ${state.recentSearches.length}`);
     assert(ss.getItem(BACKUP_ROLLBACK_SESSION_KEY) === null, "Rollback snapshot should clear after undo");
+
+    // 3b. Rollback undo must flush and discard pending debounced worship-history and tasbih writes
+    {
+      const testDayKey = getIslamicDayKey();
+      const fastingTargetStatus = getFastingDayRuling(testDayKey) === "prohibited" ? "not_fasted" : "fasted";
+      const seededHistory = {
+        [testDayKey]: {
+          stations: { subh: { done: true, steps: ["subh"] } },
+          dhikrTotal: 0,
+          tasbihSessions: 0,
+          fasting: "",
+          excused: false
+        }
+      };
+      const seededTasbih = {
+        presetId: "zahra",
+        stage: 1,
+        count: 12,
+        completed: false,
+        customTarget: 33,
+        haptic: true,
+        sound: false,
+        fullAreaTap: false,
+        presetProgress: { zahra: { stage: 1, count: 12, completed: false } },
+        customPresets: []
+      };
+
+      ls.setItem(WORSHIP_HISTORY_KEY, JSON.stringify(seededHistory));
+      ls.setItem(TASBIH_STATE_KEY, JSON.stringify(seededTasbih));
+      loadWorshipHistory();
+      loadTasbihState();
+
+      const preRestoreHistoryRaw = ls.getItem(WORSHIP_HISTORY_KEY);
+      const preRestoreTasbihRaw = ls.getItem(TASBIH_STATE_KEY);
+
+      const pendingTimers = new Map();
+      let nextTimerId = 1;
+      const mockSetTimeout = (fn, ms) => {
+        const id = nextTimerId++;
+        pendingTimers.set(id, { fn, ms });
+        return id;
+      };
+      const mockClearTimeout = id => {
+        pendingTimers.delete(id);
+      };
+
+      withMockEnv(
+        {
+          globals: {
+            setTimeout: mockSetTimeout,
+            clearTimeout: mockClearTimeout
+          },
+          coreHooks: {
+            scheduleNextSunsetRollover: () => {}
+          },
+          lazyHooks: {
+            scheduleLinkedBackupAutoSync: () => {}
+          }
+        },
+        () => {
+          applyBackupRestore(minimalBackup, "replace");
+          rehydrateAppStateAfterImport();
+
+          // Queue debounced post-restore mutations across all worship-history queues and tasbih state
+          syncStationToWorshipHistory(testDayKey, "dhuhr", { done: true, steps: ["dhuhr"] });
+          setWorshipDayFastingStatus(testDayKey, fastingTargetStatus);
+          setWorshipDayExcused(testDayKey, true);
+          recordWorshipDhikr(5, false);
+          state.tasbih.presetId = "salawat";
+          state.tasbih.stage = 0;
+          state.tasbih.count = 27;
+          markTasbihDirtyFields("presetId", "stage", "count");
+          scheduleTasbihStateSave();
+
+          assert(pendingTimers.size >= 2, `Expected pending debounce timers for worship-history and tasbih before rollback, got ${pendingTimers.size}`);
+
+          const rollbackWithPending = restorePreRestoreSnapshot();
+          assert(rollbackWithPending === true, "restorePreRestoreSnapshot with pending debounced writes should return true");
+          assert(pendingTimers.size === 0, `Rollback must clear all pending debounce timers, still active: ${pendingTimers.size}`);
+
+          const restoredHistoryRaw = ls.getItem(WORSHIP_HISTORY_KEY);
+          const restoredTasbihRaw = ls.getItem(TASBIH_STATE_KEY);
+          assert(restoredHistoryRaw === preRestoreHistoryRaw, `Rollback localStorage worshipHistory must match pre-restore snapshot (got ${restoredHistoryRaw})`);
+          assert(restoredTasbihRaw === preRestoreTasbihRaw, `Rollback localStorage tasbihState must match pre-restore snapshot (got ${restoredTasbihRaw})`);
+
+          const restoredDay = state.worshipHistory?.[testDayKey];
+          assert(restoredDay?.stations?.subh?.done === true, "Rollback state.worshipHistory must preserve pre-restore subh completion");
+          assert(!restoredDay?.stations?.dhuhr, "Rollback state.worshipHistory must not replay post-restore dhuhr edit");
+          assert((restoredDay?.fasting || "") === "", `Rollback state.worshipHistory must not replay post-restore fasting edit (got "${restoredDay?.fasting}")`);
+          assert(restoredDay?.excused !== true, "Rollback state.worshipHistory must not replay post-restore excused edit");
+          assert((Number(restoredDay?.dhikrTotal) || 0) === 0, `Rollback state.worshipHistory must not replay post-restore dhikr edit (got ${restoredDay?.dhikrTotal})`);
+          assert(state.tasbih?.presetId === "zahra" && state.tasbih?.stage === 1 && state.tasbih?.count === 12,
+            `Rollback state.tasbih must match pre-restore snapshot (got ${state.tasbih?.presetId}/${state.tasbih?.stage}/${state.tasbih?.count})`);
+
+          // Missing snapshot must return false without flushing pending debounced mutations
+          syncStationToWorshipHistory(testDayKey, "asr", { done: true, steps: ["asr"] });
+          assert(pendingTimers.size === 1, "Expected pending worship-history timer before missing-snapshot rollback");
+          assert(restorePreRestoreSnapshot() === false, "restorePreRestoreSnapshot with no snapshot must return false");
+          assert(pendingTimers.size === 1, "Missing-snapshot rollback must not flush pending debounce timer");
+          assert(!JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}")?.[testDayKey]?.stations?.asr, "Missing-snapshot rollback must not flush queued edits to localStorage");
+          flushPendingTasbihPersistence();
+
+          // Fallback when coreHooks.flushPendingTasbihPersistence is unavailable still flushes tasbih timers
+          ls.setItem(WORSHIP_HISTORY_KEY, preRestoreHistoryRaw);
+          ls.setItem(TASBIH_STATE_KEY, preRestoreTasbihRaw);
+          loadWorshipHistory();
+          loadTasbihState();
+          withMockEnv(
+            { coreHooks: { flushPendingTasbihPersistence: undefined } },
+            () => {
+              applyBackupRestore(minimalBackup, "replace");
+              rehydrateAppStateAfterImport();
+              state.tasbih.presetId = "salawat";
+              state.tasbih.count = 19;
+              markTasbihDirtyFields("presetId", "count");
+              scheduleTasbihStateSave();
+              assert(pendingTimers.size === 1, "Expected pending tasbih timer before fallback rollback");
+              assert(restorePreRestoreSnapshot() === true, "Fallback rollback without flushPendingTasbihPersistence should return true");
+              assert(pendingTimers.size === 0, "Fallback rollback must still clear pending tasbih timer via flushTasbihStateSave");
+              assert(ls.getItem(TASBIH_STATE_KEY) === preRestoreTasbihRaw && state.tasbih?.presetId === "zahra" && state.tasbih?.count === 12,
+                "Fallback rollback must restore exact pre-restore tasbih state");
+            }
+          );
+        }
+      );
+
+      // Clean up seeded worship/tasbih keys so downstream assertions start from original state
+      ls.removeItem(WORSHIP_HISTORY_KEY);
+      ls.removeItem(TASBIH_STATE_KEY);
+      loadWorshipHistory();
+      loadTasbihState();
+    }
 
     // 4. Merge mode safety: empty incoming Qada preserves local non-empty balances
     const emptyQadaBackup = validateAndNormalizeBackupEnvelope({
