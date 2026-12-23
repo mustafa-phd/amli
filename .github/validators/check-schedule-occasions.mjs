@@ -685,6 +685,33 @@ export function validateOccasionFallback(datasets) {
       assert(noSchedIds.has(304), `${check.label} null-schedule fallback must include ID 304 (Dua al-Nudbah)`);
     }
 
+    // Per-weekday prayers (IDs 704-710) surface in buckets.weekday["0"]-["6"] and on Home times view for each matching weekday
+    const weekdayPrayerDates = [
+      { id: 705, dow: 0, label: "Sunday", now: new Date("2026-07-19T07:00:00Z") },
+      { id: 706, dow: 1, label: "Monday", now: new Date("2026-07-20T07:00:00Z") },
+      { id: 707, dow: 2, label: "Tuesday", now: new Date("2026-07-21T07:00:00Z") },
+      { id: 708, dow: 3, label: "Wednesday", now: new Date("2026-07-22T07:00:00Z") },
+      { id: 709, dow: 4, label: "Thursday", now: new Date("2026-07-23T07:00:00Z") },
+      { id: 710, dow: 5, label: "Friday", now: new Date("2026-07-24T07:00:00Z") },
+      { id: 704, dow: 6, label: "Saturday", now: new Date("2026-07-25T07:00:00Z") }
+    ];
+    for (const wp of weekdayPrayerDates) {
+      const dowBucket = Array.isArray(buckets.weekday?.[String(wp.dow)]?.daytime) ? buckets.weekday[String(wp.dow)].daytime : [];
+      assert(dowBucket.includes(wp.id), `buckets.weekday["${wp.dow}"] (${wp.label}) must include weekday prayer ID ${wp.id}`);
+      state.hijri = { year: 1448, month: 2, day: 5 + wp.dow };
+      state.hijriDayBuckets = buckets;
+      state.calendarSchedule = schedule;
+      worshipCache.key = "";
+      const dayIds = collectMafatihIds(buildWorshipStations(wp.now), worshipCache.anytimeDeeds);
+      assert(dayIds.has(wp.id), `Home times view on ${wp.label} must include weekday prayer ID ${wp.id}`);
+      assert(!dayIds.has(505), `Home times view on ${wp.label} must not duplicate combined anthology ID 505`);
+      for (const other of weekdayPrayerDates) {
+        if (other.id !== wp.id) {
+          assert(!dayIds.has(other.id), `Home times view on ${wp.label} must not include ${other.label} prayer ID ${other.id}`);
+        }
+      }
+    }
+
     // Cache key invalidation when state.calendarSchedule loads while state.hijriDayBuckets is null
     const cacheNow = new Date("2026-06-25T07:00:00Z");
     state.hijri = { year: 1448, month: 1, day: 10 };
