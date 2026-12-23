@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=45";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=45";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=46";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=46";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1334,6 +1334,8 @@ function getItemAccordionCount(it) {
   return n;
 }
 let modalTriggerEl = null;
+let modalTriggerId = "";
+let modalFallbackFocusTarget = null;
 function syncTasbihFabVisibility() { const fab = $("#tasbihFab"); if (fab) fab.hidden = false; }
 
 function isElVisible(sel) {
@@ -1376,9 +1378,13 @@ function showModal(triggerEl, options = {}) {
   closeHeaderPopovers();
   if (!options.preserveToast) dismissToast();
   modalOnClose = typeof options.onClose === "function" ? options.onClose : null;
+  modalFallbackFocusTarget = options.fallbackFocusTarget || null;
   const root = ensureModalDomReady();
   if (root) root.classList.toggle("modal-root--sheet", Boolean(options.sheet));
-  if (root && root.hidden) modalTriggerEl = triggerEl || (typeof HTMLElement !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  if (root && root.hidden) {
+    modalTriggerEl = triggerEl || (typeof HTMLElement !== "undefined" && document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    modalTriggerId = modalTriggerEl && typeof modalTriggerEl.id === "string" && modalTriggerEl.id.trim() ? modalTriggerEl.id.trim() : "";
+  }
   runWithOverlaysCss(() => {
     openNativeDialog(root);
     cancelModalFocus?.();
@@ -1429,13 +1435,20 @@ function closeModal(o) {
   const root = $("#modalRoot");
   const wasOpen = Boolean(root && !root.hidden);
   if (wasOpen) closeNativeDialog(root);
-  resetSharedModalState("__close__");
-  if (!wasOpen) return;
-  const target = modalTriggerEl;
+  const triggerEl = modalTriggerEl;
+  const triggerId = modalTriggerId;
+  const openFallback = modalFallbackFocusTarget;
   modalTriggerEl = null;
-  if (!(o && o.restoreFocus === false) && !focusElementSafely(target) && o?.fallbackFocusTarget) {
-    focusElementSafely(typeof o.fallbackFocusTarget === "function" ? o.fallbackFocusTarget() : o.fallbackFocusTarget);
-  }
+  modalTriggerId = "";
+  modalFallbackFocusTarget = null;
+  resetSharedModalState("__close__");
+  if (!wasOpen || (o && o.restoreFocus === false)) return;
+  const resolveTarget = t => (typeof t === "function" ? t() : t);
+  if (focusElementSafely(triggerEl)) return;
+  if (triggerId && typeof document !== "undefined" && typeof document.getElementById === "function" && focusElementSafely(document.getElementById(triggerId))) return;
+  if (o?.fallbackFocusTarget && focusElementSafely(resolveTarget(o.fallbackFocusTarget))) return;
+  if (openFallback && focusElementSafely(resolveTarget(openFallback))) return;
+  focusElementSafely($("#mainContent") || $("main[tabindex='-1']"));
 }
 function openConfirmModal(o = {}) {
   resetSharedModalState();
@@ -1455,6 +1468,7 @@ function openConfirmModal(o = {}) {
   const shouldFocusCancel = o.focusCancel !== false;
   const modalOpts = { initialFocusEl: o.initialFocusEl || (shouldFocusCancel ? cBtn : null) };
   if (o.onClose) modalOpts.onClose = o.onClose;
+  if (o.fallbackFocusTarget) modalOpts.fallbackFocusTarget = o.fallbackFocusTarget;
   showModal(o.triggerEl || null, modalOpts);
   if (o.announceText) announceStatus(o.announceText);
   return true;

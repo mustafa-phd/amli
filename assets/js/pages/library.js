@@ -750,7 +750,12 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     scheduleIdleLibrarySearchPrecomputation(state.data);
   }
 
-  showModal(triggerEl, { sheet: true, onClose: flushPickerOnClose, initialFocusEl: searchInput });
+  showModal(triggerEl, {
+    sheet: true,
+    onClose: flushPickerOnClose,
+    initialFocusEl: searchInput,
+    fallbackFocusTarget: () => $("#libraryQuickAddBtn") || $("#librarySearchInput")
+  });
   if (typeof requestAnimationFrame === "function") {
     pickerInitialRafId = requestAnimationFrame(() => {
       pickerInitialRafId = null;
@@ -833,7 +838,7 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
         setLibrarySearchQuery("");
       }
       renderLibraryTab();
-      closeModal({ fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn") });
+      closeModal();
       notifyLibraryStatus(cfg.successMsg(res.collection.name));
     };
   }
@@ -841,7 +846,11 @@ function openCollectionNameModal({ mode = "create", col = null, triggerEl = null
   if (input && isRename && typeof input.addEventListener === "function") {
     input.addEventListener("focus", () => { if (typeof input.select === "function") input.select(); }, { once: true });
   }
-  showModal(triggerEl, { extraCss: ensureDeedSharedCss, initialFocusEl: input });
+  showModal(triggerEl, {
+    extraCss: ensureDeedSharedCss,
+    initialFocusEl: input,
+    fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")
+  });
 }
 
 function openCreateCollectionModal(triggerEl = null) {
@@ -863,14 +872,13 @@ function openDeleteCollectionModal(col, triggerEl = null) {
     confirmId: "libColDeleteConfirmBtn",
     confirmHtml: `${ic("delete", "s16")}<span>حذف المجموعة</span>`,
     triggerEl,
+    fallbackFocusTarget: () => $("#libraryCollectionBar")?.querySelector?.('.chip[data-col-id="all"]') || null,
     onConfirm: () => {
       const colName = col.name;
       const res = deleteCollection(col.id);
       if (res.ok) {
         renderLibraryTab();
-        closeModal({
-          fallbackFocusTarget: () => $("#libraryCollectionBar")?.querySelector?.('.chip[data-col-id="all"]') || null
-        });
+        closeModal();
         notifyLibraryStatus(`تم حذف مجموعة «${colName}»`);
       } else {
         closeModal();
