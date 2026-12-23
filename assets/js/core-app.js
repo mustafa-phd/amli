@@ -5,7 +5,7 @@ import TzDate, {
   ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus,
   syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover,
   $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
-  EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, invalidateExcusedPauseActiveCache as _invEP, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, invalidateLinkedBackupActiveCache, MAFATIH_MANIFEST_HASHES_KEY,
+  EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY,
   notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson,
   QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY,
   HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY,
@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=42";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=42";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=43";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=43";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -939,7 +939,7 @@ function setHijriOffset(offset) {
       saveWorshipHistory(undefined, { forcePrune: true });
     }
     try {
-      const parsedQada = readLocalStorageJson(QADA_LEDGER_KEY, null, { plainObject: true });
+      const parsedQada = readLocalStorageJson(QADA_LEDGER_KEY, null, { plainObject: true, fresh: true });
       const normQada = coreHooks.normalizeQadaLedger;
       const sourceLedger = typeof normQada === "function"
         ? (parsedQada ? normQada(parsedQada) : (state.qadaLedger ? normQada(state.qadaLedger) : null))
@@ -1508,13 +1508,27 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   return next;
 }
 
-function rehydrateReaderPrefsFromStorage() {
+let _hydratedReaderStorage = null;
+let _hydratedReaderPrefsRaw;
+let _hydratedReaderFontRaw;
+
+function rehydrateReaderPrefsFromStorage({ skipIfUnchanged = false } = {}) {
+  const curStorage = typeof localStorage !== "undefined" ? localStorage : null;
+  const rawPrefs = safeGetStorageItem(READER_PREFS_KEY);
+  const rawFont = rawPrefs ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
+  if (
+    skipIfUnchanged &&
+    _hydratedReaderStorage === curStorage &&
+    _hydratedReaderPrefsRaw === rawPrefs &&
+    _hydratedReaderFontRaw === rawFont
+  ) {
+    return;
+  }
   const next = { fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true, keepAwake: READER_KEEP_AWAKE_DEFAULT, autoScrollSpeed: READER_AUTO_SCROLL_SPEED_DEFAULT };
   try {
-    const rawPrefs = safeGetStorageItem(READER_PREFS_KEY);
     if (rawPrefs) {
-      const p = JSON.parse(rawPrefs);
-      if (p && typeof p === "object") {
+      const p = readLocalStorageJson(READER_PREFS_KEY, null, { plainObject: true });
+      if (p) {
         if (p.fontSize != null) next.fontSize = clampReaderFontSize(p.fontSize);
         if (p.lineHeight != null) next.lineHeight = normalizeReaderLineHeight(p.lineHeight);
         if (typeof p.sepia === "boolean") next.sepia = p.sepia;
@@ -1522,18 +1536,20 @@ function rehydrateReaderPrefsFromStorage() {
         if (typeof p.keepAwake === "boolean") next.keepAwake = p.keepAwake;
         if (p.autoScrollSpeed != null) next.autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed);
       }
-    } else {
-      const rawFont = safeGetStorageItem(READER_FONT_SIZE_KEY);
-      if (rawFont !== null && rawFont !== "") next.fontSize = clampReaderFontSize(Number(rawFont));
+    } else if (rawFont !== null && rawFont !== "") {
+      next.fontSize = clampReaderFontSize(Number(rawFont));
     }
   } catch {}
   applyReaderPrefs(next, false);
+  _hydratedReaderStorage = curStorage;
+  _hydratedReaderPrefsRaw = rawPrefs;
+  _hydratedReaderFontRaw = rawFont;
 }
 
-function loadReaderPrefs() {
-  rehydrateReaderPrefsFromStorage();
+function loadReaderPrefs({ force = false } = {}) {
+  rehydrateReaderPrefsFromStorage({ skipIfUnchanged: !force });
   if (typeof lazyHooks.reloadCollectionsFromStorage === "function") {
-    lazyHooks.reloadCollectionsFromStorage({ force: true });
+    lazyHooks.reloadCollectionsFromStorage({ force });
   }
 }
 
@@ -1688,18 +1704,18 @@ function handleCrossTabStorageEvent(event) {
   if (typeof lazyHooks.handleCrossTabStorageEvent === "function") return lazyHooks.handleCrossTabStorageEvent(event);
   try { if (event.storageArea && typeof localStorage !== "undefined" && event.storageArea !== localStorage) return false; } catch {}
   const k = event.key;
-  if (k === null || k === LINKED_BACKUP_ACTIVE_KEY) invalidateLinkedBackupActiveCache();
-  if (k === null || k === EXCUSED_PAUSE_ACTIVE_KEY) _invEP();
+  if (k === null) clearStorageCache();
+  else invalidateStorageCacheKey(k);
   if (k !== null && !Object.hasOwn(SYNCED_STORAGE_KEY_DOMAINS, k)) return false;
   _loadLazy("cross-tab-sync").then(m => m.handleCrossTabStorageEvent(event)).catch(() => {});
   return true;
 }
 function reconcileStorageChangesOnVisible(opts = null) {
-  invalidateLinkedBackupActiveCache(); _invEP();
+  clearStorageCache();
   if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") return lazyHooks.reconcileStorageChangesOnVisible(opts);
   const changed = [];
   for (const k of SYNCED_STORAGE_KEYS) {
-    if (safeGetStorageItem(k) !== (observedStorageRaw.get(k) ?? null)) {
+    if (safeGetStorageItem(k, { fresh: true }) !== (observedStorageRaw.get(k) ?? null)) {
       const d = SYNCED_STORAGE_KEY_DOMAINS[k];
       if (d && !changed.includes(d)) changed.push(d);
     }
@@ -1811,7 +1827,7 @@ function bootPage(pageConfig = {}) {
       });
       window.addEventListener("pageshow", event => {
         const persisted = Boolean(event?.persisted);
-        reconcileStorageChangesOnVisible(persisted ? { immediate: true } : undefined);
+        if (persisted) reconcileStorageChangesOnVisible({ immediate: true });
         if (page !== "aml") {
           syncHijriRollover();
           if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover();

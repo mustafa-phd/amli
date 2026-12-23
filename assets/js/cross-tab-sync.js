@@ -5,11 +5,9 @@ import {
   coreHooks,
   lazyHooks,
   QADA_LEDGER_KEY,
-  EXCUSED_PAUSE_ACTIVE_KEY,
   isExcusedPauseActiveCached,
-  invalidateExcusedPauseActiveCache,
-  LINKED_BACKUP_ACTIVE_KEY,
-  invalidateLinkedBackupActiveCache,
+  invalidateStorageCacheKey,
+  clearStorageCache,
   THEME_KEY,
   CONTRAST_KEY,
   WORSHIP_TOGGLES,
@@ -364,8 +362,7 @@ function handleCrossTabStorageEvent(event) {
     }
   } catch {}
   if (event.key === null) {
-    invalidateLinkedBackupActiveCache();
-    invalidateExcusedPauseActiveCache();
+    clearStorageCache();
     captureObservedStorageSnapshot();
     for (const domain of ALL_SYNC_DOMAINS) {
       pendingSyncDomains.add(domain);
@@ -373,12 +370,7 @@ function handleCrossTabStorageEvent(event) {
     scheduleCrossTabSyncFlush();
     return true;
   }
-  if (event.key === LINKED_BACKUP_ACTIVE_KEY) {
-    invalidateLinkedBackupActiveCache();
-  }
-  if (event.key === EXCUSED_PAUSE_ACTIVE_KEY) {
-    invalidateExcusedPauseActiveCache();
-  }
+  invalidateStorageCacheKey(event.key);
   const domain = Object.hasOwn(SYNCED_STORAGE_KEY_DOMAINS, event.key)
     ? SYNCED_STORAGE_KEY_DOMAINS[event.key]
     : null;
@@ -390,12 +382,11 @@ function handleCrossTabStorageEvent(event) {
 }
 
 function reconcileStorageChangesOnVisible(opts = null) {
-  invalidateLinkedBackupActiveCache();
-  invalidateExcusedPauseActiveCache();
+  clearStorageCache();
   const changedDomains = new Set();
   for (const key of SYNCED_STORAGE_KEYS) {
     const prevRaw = observedStorageRaw.get(key) ?? null;
-    const nextRaw = safeGetStorageItem(key);
+    const nextRaw = safeGetStorageItem(key, { fresh: true });
     if (nextRaw !== prevRaw) {
       observedStorageRaw.set(key, nextRaw);
       const domain = SYNCED_STORAGE_KEY_DOMAINS[key];

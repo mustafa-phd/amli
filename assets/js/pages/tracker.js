@@ -244,7 +244,7 @@ function ensureQadaLedger() {
 }
 
 function reloadQadaLedgerFromStorage() {
-  const parsed = readLocalStorageJson(QADA_LEDGER_KEY, undefined);
+  const parsed = readLocalStorageJson(QADA_LEDGER_KEY, undefined, { fresh: true });
   if (parsed !== undefined) {
     state.qadaLedger = normalizeQadaLedger(parsed);
     return state.qadaLedger;

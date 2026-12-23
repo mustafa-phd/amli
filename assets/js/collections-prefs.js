@@ -255,29 +255,26 @@ function syncBookmarksFromCollections(persist = true) {
   }
 }
 
-function readCollectionsFromStorage() {
+function readCollectionsFromStorage({ fresh = false } = {}) {
   let legacyBookmarks = [];
   let savedCollections = null;
   let hasStored = false;
   let rawBm;
   let rawCols;
   if (typeof localStorage !== "undefined") {
-    rawBm = safeGetStorageItem(BOOKMARKS_KEY);
+    rawBm = safeGetStorageItem(BOOKMARKS_KEY, { fresh });
     if (rawBm !== null) {
       hasStored = true;
-      try {
-        if (rawBm) legacyBookmarks = normalizeBookmarksList(JSON.parse(rawBm));
-      } catch {
-        legacyBookmarks = [];
+      if (rawBm) {
+        const parsedBm = readLocalStorageJson(BOOKMARKS_KEY, null);
+        if (parsedBm !== null) legacyBookmarks = normalizeBookmarksList(parsedBm);
       }
     }
-    rawCols = safeGetStorageItem(COLLECTIONS_KEY);
+    rawCols = safeGetStorageItem(COLLECTIONS_KEY, { fresh });
     if (rawCols !== null) {
       hasStored = true;
-      try {
-        if (rawCols) savedCollections = JSON.parse(rawCols);
-      } catch {
-        savedCollections = null;
+      if (rawCols) {
+        savedCollections = readLocalStorageJson(COLLECTIONS_KEY, null);
       }
     }
     cachedBookmarksRaw = rawBm;
@@ -327,7 +324,7 @@ function getCollectedItemIdsSet() {
   return set;
 }
 
-function reloadCollectionsFromStorage({ force = false } = {}) {
+function reloadCollectionsFromStorage({ force = false, fresh = false } = {}) {
   if (
     !force &&
     Array.isArray(state.collections) &&
@@ -336,13 +333,13 @@ function reloadCollectionsFromStorage({ force = false } = {}) {
     cachedBookmarksRaw !== undefined &&
     typeof localStorage !== "undefined"
   ) {
-    const rawCols = safeGetStorageItem(COLLECTIONS_KEY);
-    const rawBm = safeGetStorageItem(BOOKMARKS_KEY);
+    const rawCols = safeGetStorageItem(COLLECTIONS_KEY, { fresh });
+    const rawBm = safeGetStorageItem(BOOKMARKS_KEY, { fresh });
     if (rawCols === cachedCollectionsRaw && rawBm === cachedBookmarksRaw) {
       return state.collections;
     }
   }
-  const { hasStored, collections } = readCollectionsFromStorage();
+  const { hasStored, collections } = readCollectionsFromStorage({ fresh });
   if (hasStored || force || !Array.isArray(state.collections) || !state.collections.length) {
     state.collections = collections;
     invalidateCollectedIdsCache();
@@ -390,7 +387,7 @@ function hasCustomCollections() {
 function createCollection(rawName) {
   const name = sanitizeCollectionName(rawName);
   if (!name) return { ok: false, reason: "empty" };
-  reloadCollectionsFromStorage();
+  reloadCollectionsFromStorage({ fresh: true });
   if (state.collections.some(c => c.name.trim() === name)) return { ok: false, reason: "duplicate" };
   const col = {
     id: `col-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -405,7 +402,7 @@ function createCollection(rawName) {
 }
 
 function renameCollection(colId, rawName) {
-  reloadCollectionsFromStorage();
+  reloadCollectionsFromStorage({ fresh: true });
   const col = state.collections.find(c => c.id === colId);
   if (!col) return { ok: false, reason: "not_found" };
   if (col.isDefault || col.id === DEFAULT_COLLECTION_ID) return { ok: false, reason: "default" };
@@ -419,7 +416,7 @@ function renameCollection(colId, rawName) {
 }
 
 function deleteCollection(colId) {
-  reloadCollectionsFromStorage();
+  reloadCollectionsFromStorage({ fresh: true });
   const idx = state.collections.findIndex(c => c.id === colId);
   if (idx === -1) return { ok: false, reason: "not_found" };
   const col = state.collections[idx];
@@ -455,7 +452,7 @@ function removeSortedIndices(arr, indices) {
 }
 
 function toggleItemInCollection(colId, itemId, options = {}) {
-  reloadCollectionsFromStorage();
+  reloadCollectionsFromStorage({ fresh: true });
   const col = state.collections.find(c => c.id === colId);
   const num = resolveCanonicalNumericId(itemId);
   if (!col || num === null) return { ok: false, saved: false };
@@ -479,7 +476,7 @@ function setItemMembershipInCollections(colIds, itemId, present, options = {}) {
   if (!Array.isArray(colIds) || !colIds.length || num === null) {
     return { ok: false, changed: false, updatedCount: 0 };
   }
-  reloadCollectionsFromStorage();
+  reloadCollectionsFromStorage({ fresh: true });
   const targetIdSet = new Set(colIds);
   const wantPresent = Boolean(present);
   let updatedCount = 0;
@@ -551,8 +548,8 @@ function pruneReadingProgressMap(map, maxItems = READING_PROGRESS_MAX_ITEMS) {
   return toPlainObject(pruned);
 }
 
-function readReadingProgressFromStorage() {
-  const parsed = readLocalStorageJson(READING_PROGRESS_KEY, null);
+function readReadingProgressFromStorage({ fresh = false } = {}) {
+  const parsed = readLocalStorageJson(READING_PROGRESS_KEY, null, { fresh });
   return parsed ? pruneReadingProgressMap(parsed) : {};
 }
 
@@ -568,7 +565,7 @@ function recordReadingProgress(itemId, ratio, textLength, nowMs = Date.now()) {
   if (Number(textLength) <= READING_PROGRESS_MIN_CHARS) return false;
   const clamped = Math.max(0, Math.min(1, Number(ratio)));
   if (!Number.isFinite(clamped)) return false;
-  state.readingProgress = readReadingProgressFromStorage();
+  state.readingProgress = readReadingProgressFromStorage({ fresh: true });
   const key = String(num);
   if (clamped < 0.02) {
     if (state.readingProgress[key]) {

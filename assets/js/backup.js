@@ -51,6 +51,7 @@ import {
   safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,
+  clearStorageCache,
   WORSHIP_TOGGLES,
   state,
   ic,
@@ -998,7 +999,7 @@ function mergeRecentSearchesLists(existing, incoming) {
 function capturePreRestoreSnapshot(now = new Date()) {
   const entries = {};
   if (typeof localStorage !== "undefined") {
-    for (const key of BACKUP_SNAPSHOT_KEYS) entries[key] = safeGetStorageItem(key);
+    for (const key of BACKUP_SNAPSHOT_KEYS) entries[key] = safeGetStorageItem(key, { fresh: true });
   }
   const snapshot = { savedAt: normalizeBackupDate(now).toISOString(), entries };
   lastRestoreRollbackSnapshot = snapshot;
@@ -1031,6 +1032,7 @@ function restorePreRestoreSnapshot(now) {
   if (typeof sessionStorage !== "undefined") {
     try { sessionStorage.removeItem(BACKUP_ROLLBACK_SESSION_KEY); } catch {}
   }
+  clearStorageCache();
   rehydrateAppStateAfterImport();
   notifyBackupDataChanged();
   return true;
@@ -1069,9 +1071,9 @@ function mergeLocationAndCalcSettingsGroup(incoming) {
   const incomingUnified = pickIncoming(LOCATION_SETTINGS_KEY);
   const incomingLegacyLoc = pickIncoming(LOCATION_STORAGE_KEY);
   const incomingLegacyCalc = pickIncoming(CALC_SETTINGS_KEY);
-  const existingUnified = readLocalStorageJson(LOCATION_SETTINGS_KEY, null, { plainObject: true });
-  const existingLegacyLoc = readLocalStorageJson(LOCATION_STORAGE_KEY, null, { plainObject: true });
-  const existingLegacyCalc = readLocalStorageJson(CALC_SETTINGS_KEY, null, { plainObject: true });
+  const existingUnified = readLocalStorageJson(LOCATION_SETTINGS_KEY, null, { plainObject: true, fresh: true });
+  const existingLegacyLoc = readLocalStorageJson(LOCATION_STORAGE_KEY, null, { plainObject: true, fresh: true });
+  const existingLegacyCalc = readLocalStorageJson(CALC_SETTINGS_KEY, null, { plainObject: true, fresh: true });
 
   const resolvedLoc = [incomingUnified, incomingLegacyLoc, existingUnified, existingLegacyLoc]
     .reduce((acc, rec) => acc || (rec ? toCleanLocationObject(parseSavedLocationRecord(rec, rec.source)) : null), null);
@@ -1124,7 +1126,7 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
     try {
       const handler = Object.hasOwn(BACKUP_MERGE_HANDLERS, key) ? BACKUP_MERGE_HANDLERS[key] : null;
       if (handler) {
-        const existing = readLocalStorageJson(key, handler.fallback);
+        const existing = readLocalStorageJson(key, handler.fallback, { fresh: true });
         writeLocalStorageJson(key, handler.merge(existing, incoming[key], now));
       } else {
         writeBackupEntry(key, incoming[key]);
@@ -1135,6 +1137,7 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
     try { mergeLocationAndCalcSettingsGroup(incoming); } catch {}
   }
 
+  clearStorageCache();
   notifyBackupDataChanged();
   return { mode: restoreMode, restoredKeys: Object.keys(incoming).length };
 }
@@ -1149,6 +1152,7 @@ const REHYDRATE_CORE_UI_HOOKS = [
 ];
 
 function rehydrateAppStateAfterImport() {
+  clearStorageCache();
   runSafe(() => coreHooks.applyTheme(safeGetStorageItem(THEME_KEY) || "light", false));
   runSafe(() => coreHooks.applyContrast(safeGetStorageItem(CONTRAST_KEY), false));
   runSafe(() => WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
@@ -1164,7 +1168,7 @@ function rehydrateAppStateAfterImport() {
   state.recentSearches = normalizeRecentSearchesList(readLocalStorageJson(RECENT_SEARCHES_KEY, []));
   if (typeof lazyHooks.loadQadaLedger === "function") lazyHooks.loadQadaLedger();
   else state.qadaLedger = normalizeQadaLedger(readLocalStorageJson(QADA_LEDGER_KEY, null));
-  coreHooks.loadReaderPrefs();
+  coreHooks.loadReaderPrefs({ force: true });
   runSafe(() => coreHooks.invalidateWorshipCache?.());
   runSafe(() => coreHooks.dayMatchCache?.clear?.());
   runSafe(() => lazyHooks.clearMonthlyTimetableCache?.());

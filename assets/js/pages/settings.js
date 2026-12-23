@@ -339,8 +339,8 @@ bindEl("#settingsTasbihSoundToggle", "onchange", e => {
 bindEl("#settingsTasbihFullTapToggle", "onchange", e => {
   setTasbihFullAreaTap(e.target.checked);
 });
-function readNormalizedQadaLedger() {
-  const raw = readLocalStorageJson(QADA_LEDGER_KEY, null);
+function readNormalizedQadaLedger({ fresh = false } = {}) {
+  const raw = readLocalStorageJson(QADA_LEDGER_KEY, null, { fresh });
   return normalizeQadaLedger(raw ?? state.qadaLedger);
 }
 function syncSettingsQadaControls() {
@@ -351,7 +351,7 @@ function syncSettingsQadaControls() {
   }
 }
 bindEl("#qadaAutoAccrualToggle", "onchange", e => {
-  const ledger = readNormalizedQadaLedger();
+  const ledger = readNormalizedQadaLedger({ fresh: true });
   ledger.autoAccrualEnabled = Boolean(e.target.checked);
   state.qadaLedger = ledger;
   writeLocalStorageJson(QADA_LEDGER_KEY, ledger);

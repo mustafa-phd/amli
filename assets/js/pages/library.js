@@ -5,6 +5,9 @@ import {
   el,
   coreHooks,
   DEFAULT_COLLECTION_ID,
+  BOOKMARKS_KEY,
+  COLLECTIONS_KEY,
+  readLocalStorageJson,
   state,
   ic,
   setSvgIcon,
@@ -1438,25 +1441,18 @@ function getSavedLibraryItemIds() {
       if (Number.isInteger(n) && n > 0) seen.add(n);
     }
   };
-  try {
-    const rawCols = localStorage.getItem("mafatih_collections");
-    if (rawCols) {
-      const cols = JSON.parse(rawCols);
-      if (Array.isArray(cols)) {
-        for (let i = 0; i < cols.length; i++) {
-          const entry = cols[i];
-          if (!entry || typeof entry !== "object") continue;
-          const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
-          if (!isDef && !(typeof entry.name === "string" && entry.name.trim())) continue;
-          collect(entry.items);
-        }
-      }
+  const cols = readLocalStorageJson(COLLECTIONS_KEY, null);
+  if (Array.isArray(cols)) {
+    for (let i = 0; i < cols.length; i++) {
+      const entry = cols[i];
+      if (!entry || typeof entry !== "object") continue;
+      const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
+      if (!isDef && !(typeof entry.name === "string" && entry.name.trim())) continue;
+      collect(entry.items);
     }
-  } catch {}
-  try {
-    const rawBm = localStorage.getItem("mafatih_bookmarks");
-    if (rawBm) collect(JSON.parse(rawBm));
-  } catch {}
+  }
+  const bm = readLocalStorageJson(BOOKMARKS_KEY, null);
+  if (Array.isArray(bm)) collect(bm);
   return Array.from(seen);
 }
 

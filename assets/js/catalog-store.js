@@ -168,7 +168,9 @@ function hydrateCatalogState(bundle) {
   state.catalogScope = bundle.catalogScope || (state.data.length >= 600 ? "full" : "home");
   state.dataLoaded = true;
   state.dataError = null;
-  syncSavedDeedMetaCache();
+  if (state.catalogScope === "full") {
+    syncSavedDeedMetaCache();
+  }
   coreHooks.dayMatchCache?.clear();
   coreHooks.invalidateWorshipCache?.();
   const activePageConfig = typeof coreHooks.getActivePageConfig === "function" ? coreHooks.getActivePageConfig() : null;

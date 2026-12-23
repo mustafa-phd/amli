@@ -146,49 +146,116 @@ function isPlainRecord(val) {
   return Boolean(val && typeof val === "object" && !Array.isArray(val));
 }
 
-function safeGetStorageItem(key) {
+let storageCacheOwner = null;
+const storageRawCache = new Map();
+const storageJsonCache = new Map();
+
+function getStorageOwner() {
   try {
-    return typeof localStorage === "undefined" ? null : localStorage.getItem(key);
+    if (typeof localStorage === "undefined" || !localStorage) {
+      if (storageCacheOwner !== null) {
+        storageCacheOwner = null;
+        clearStorageCache();
+      }
+      return null;
+    }
+    if (storageCacheOwner !== localStorage) {
+      storageCacheOwner = localStorage;
+      clearStorageCache();
+    }
+    return localStorage;
   } catch {
     return null;
   }
 }
 
-let linkedBackupActiveCache = null;
+function cloneJsonValue(val) {
+  if (val === null || typeof val !== "object") return val;
+  if (Array.isArray(val)) {
+    const len = val.length;
+    const out = new Array(len);
+    for (let i = 0; i < len; i++) out[i] = cloneJsonValue(val[i]);
+    return out;
+  }
+  const out = {};
+  for (const key in val) {
+    if (!Object.hasOwn(val, key)) continue;
+    const cloned = cloneJsonValue(val[key]);
+    if (key === "__proto__") {
+      Object.defineProperty(out, key, { value: cloned, enumerable: true, writable: true, configurable: true });
+    } else {
+      out[key] = cloned;
+    }
+  }
+  return out;
+}
+
+function invalidateStorageCacheKey(key) {
+  if (key === null || key === undefined) {
+    clearStorageCache();
+    return;
+  }
+  const k = String(key);
+  storageRawCache.delete(k);
+  storageJsonCache.delete(k);
+  if (k === SAVED_DEED_META_KEY) {
+    _savedDeedMetaRaw = null;
+    _savedDeedMetaParsed = null;
+  }
+}
+
+function clearStorageCache() {
+  storageRawCache.clear();
+  storageJsonCache.clear();
+  _savedDeedMetaRaw = null;
+  _savedDeedMetaParsed = null;
+}
+
+function safeGetStorageItem(key, { fresh = false } = {}) {
+  const storage = getStorageOwner();
+  if (!storage) return null;
+  const k = String(key);
+  if (!fresh && storageRawCache.has(k)) {
+    return storageRawCache.get(k);
+  }
+  try {
+    const val = storage.getItem(k);
+    const normalized = val === undefined ? null : val;
+    storageRawCache.set(k, normalized);
+    const cachedJson = storageJsonCache.get(k);
+    if (cachedJson && cachedJson.raw !== normalized) {
+      storageJsonCache.delete(k);
+    }
+    return normalized;
+  } catch {
+    return null;
+  }
+}
 
 function isLinkedBackupActiveCached() {
-  if (linkedBackupActiveCache === null) {
-    linkedBackupActiveCache = safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1";
-  }
-  return linkedBackupActiveCache;
+  return safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1";
 }
-
-function invalidateLinkedBackupActiveCache() {
-  linkedBackupActiveCache = null;
-}
-
-let excusedPauseActiveCache = null;
 
 function isExcusedPauseActiveCached() {
-  if (excusedPauseActiveCache === null) {
-    const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
-    excusedPauseActiveCache = raw === "1" || raw === "true";
-  }
-  return excusedPauseActiveCache;
-}
-
-function invalidateExcusedPauseActiveCache() {
-  excusedPauseActiveCache = null;
+  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
+  return raw === "1" || raw === "true";
 }
 
 function safeSetStorageItem(key, value) {
+  const storage = getStorageOwner();
+  if (!storage) return false;
+  const k = String(key);
+  const str = String(value);
   try {
-    if (typeof localStorage === "undefined") return false;
-    localStorage.setItem(key, value);
-    if (key === LINKED_BACKUP_ACTIVE_KEY) linkedBackupActiveCache = String(value) === "1";
-    else if (key === EXCUSED_PAUSE_ACTIVE_KEY) {
-      const s = String(value);
-      excusedPauseActiveCache = s === "1" || s === "true";
+    storage.setItem(k, str);
+    storageRawCache.set(k, str);
+    const cachedJson = storageJsonCache.get(k);
+    if (cachedJson && cachedJson.raw !== str) {
+      storageJsonCache.delete(k);
+    }
+    if (k === SAVED_DEED_META_KEY && _savedDeedMetaRaw !== str) {
+      _savedDeedMetaRaw = null;
+      _savedDeedMetaParsed = null;
     }
     return true;
   } catch {
@@ -197,11 +264,17 @@ function safeSetStorageItem(key, value) {
 }
 
 function safeRemoveStorageItem(key) {
+  const storage = getStorageOwner();
+  if (!storage) return false;
+  const k = String(key);
   try {
-    if (typeof localStorage === "undefined") return false;
-    localStorage.removeItem(key);
-    if (key === LINKED_BACKUP_ACTIVE_KEY) linkedBackupActiveCache = false;
-    else if (key === EXCUSED_PAUSE_ACTIVE_KEY) excusedPauseActiveCache = false;
+    storage.removeItem(k);
+    storageRawCache.set(k, null);
+    storageJsonCache.delete(k);
+    if (k === SAVED_DEED_META_KEY) {
+      _savedDeedMetaRaw = null;
+      _savedDeedMetaParsed = null;
+    }
     return true;
   } catch {
     return false;
@@ -313,9 +386,8 @@ function notifyBackupDataChanged() {
 }
 
 function readExcusedPauseActive() {
-  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
-  excusedPauseActiveCache = raw === "1" || raw === "true";
-  return excusedPauseActiveCache;
+  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY, { fresh: true });
+  return raw === "1" || raw === "true";
 }
 
 function saveExcusedPauseActive(active) {
@@ -474,6 +546,56 @@ function writeSavedDeedMetaCache(mapObj) {
   return ok;
 }
 
+function mergeSavedDeedMeta(picked, prev) {
+  if (!picked || !prev || picked === prev) return picked;
+  const merged = { ...picked };
+  if (!merged.type && prev.type) merged.type = prev.type;
+  if (!merged.book && prev.book) merged.book = prev.book;
+  if (!merged.main && prev.main) merged.main = prev.main;
+  if (!merged.category && prev.category) merged.category = prev.category;
+  if (!merged.about && prev.about) merged.about = prev.about;
+  if (!merged.temporal && prev.temporal) merged.temporal = prev.temporal;
+  if ((!Array.isArray(merged.tags) || !merged.tags.length) && Array.isArray(prev.tags) && prev.tags.length) {
+    merged.tags = prev.tags.slice();
+  }
+  if (!merged.entry_kind && prev.entry_kind) merged.entry_kind = prev.entry_kind;
+  if (typeof merged.requires_wudu !== "boolean" && typeof prev.requires_wudu === "boolean") {
+    merged.requires_wudu = prev.requires_wudu;
+  }
+  if (!merged.canonical_id && prev.canonical_id) merged.canonical_id = prev.canonical_id;
+  return pickSavedDeedMeta(merged);
+}
+
+function isSavedDeedMetaEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  if (
+    a.id !== b.id ||
+    a.title !== b.title ||
+    a.type !== b.type ||
+    a.book !== b.book ||
+    a.main !== b.main ||
+    a.category !== b.category ||
+    a.about !== b.about ||
+    a.temporal !== b.temporal ||
+    a.entry_kind !== b.entry_kind ||
+    a.requires_wudu !== b.requires_wudu ||
+    a.canonical_id !== b.canonical_id
+  ) {
+    return false;
+  }
+  const tagsA = Array.isArray(a.tags) ? a.tags : null;
+  const tagsB = Array.isArray(b.tags) ? b.tags : null;
+  if (Boolean(tagsA) !== Boolean(tagsB)) return false;
+  if (tagsA && tagsB) {
+    if (tagsA.length !== tagsB.length) return false;
+    for (let i = 0; i < tagsA.length; i++) {
+      if (tagsA[i] !== tagsB[i]) return false;
+    }
+  }
+  return true;
+}
+
 function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
   const idSet = new Set();
   const addId = val => {
@@ -522,24 +644,27 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
     }
   }
   const next = Object.create(null);
+  let nextCount = 0;
+  let allUnchanged = true;
   for (const id of idSet) {
-    const prev = existing[String(id)] || null;
+    const key = String(id);
+    const prev = existing[key] || null;
     const source = extraById.get(id)
       || (state.dataById instanceof Map ? state.dataById.get(id) : null)
       || prev
       || null;
-    const picked = pickSavedDeedMeta(source);
-    if (picked) {
-      if (prev && source !== prev) {
-        if (!picked.category && prev.category) picked.category = prev.category;
-        if (!picked.about && prev.about) picked.about = prev.about;
-        if (!picked.temporal && prev.temporal) picked.temporal = prev.temporal;
-        if ((!Array.isArray(picked.tags) || !picked.tags.length) && Array.isArray(prev.tags) && prev.tags.length) {
-          picked.tags = prev.tags.slice();
-        }
+    const rawPicked = pickSavedDeedMeta(source);
+    if (rawPicked) {
+      const picked = prev && source !== prev ? mergeSavedDeedMeta(rawPicked, prev) : rawPicked;
+      next[key] = picked;
+      nextCount++;
+      if (allUnchanged && !isSavedDeedMetaEqual(prev, picked)) {
+        allUnchanged = false;
       }
-      next[String(id)] = picked;
     }
+  }
+  if (allUnchanged && Object.keys(existing).length === nextCount) {
+    return false;
   }
   return writeSavedDeedMetaCache(next);
 }
@@ -1075,15 +1200,23 @@ const IP_GEOLOCATION_ENDPOINT = "https://get.geojs.io/v1/ip/geo.json";
 const IP_GEOLOCATION_TIMEOUT_MS = 4000;
 const IP_GEOLOCATION_NEAREST_KM = 120;
 
-function readLocalStorageJson(key, fallback = null, { plainObject = false } = {}) {
-  const raw = safeGetStorageItem(key);
+function readLocalStorageJson(key, fallback = null, { plainObject = false, fresh = false } = {}) {
+  const raw = safeGetStorageItem(key, { fresh });
   if (!raw) return fallback;
-  try {
-    const parsed = JSON.parse(raw);
-    return plainObject && !isPlainRecord(parsed) ? fallback : parsed;
-  } catch {
-    return fallback;
+  const k = String(key);
+  let entry = storageJsonCache.get(k);
+  if (!entry || entry.raw !== raw) {
+    try {
+      const parsed = JSON.parse(raw);
+      entry = { raw, value: parsed, invalid: false };
+    } catch {
+      entry = { raw, value: null, invalid: true };
+    }
+    storageJsonCache.set(k, entry);
   }
+  if (entry.invalid) return fallback;
+  if (plainObject && !isPlainRecord(entry.value)) return fallback;
+  return cloneJsonValue(entry.value);
 }
 
 function writeLocalStorageJson(key, value) {
@@ -1345,7 +1478,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=42";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=43";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -2017,10 +2150,10 @@ export {
   autoDisableAlertsForOptionalOptions,
   EXCUSED_PAUSE_ACTIVE_KEY,
   isExcusedPauseActiveCached,
-  invalidateExcusedPauseActiveCache,
   LINKED_BACKUP_ACTIVE_KEY,
   isLinkedBackupActiveCached,
-  invalidateLinkedBackupActiveCache,
+  invalidateStorageCacheKey,
+  clearStorageCache,
   MAFATIH_MANIFEST_HASHES_KEY,
   MAFATIH_CATALOG_IDB_WARM_KEY,
   MAFATIH_CATALOG_IDB_WARM_HOME_KEY,

@@ -730,7 +730,7 @@ function writeTasbihStateNow() {
     if (tasbihLocalDirtyFields.has("customPresets") || tasbihLocalDirtyFields.has("customTarget")) {
       needsFullProgressNorm = true;
     }
-    const currentRaw = safeGetStorageItem(TASBIH_STATE_KEY);
+    const currentRaw = safeGetStorageItem(TASBIH_STATE_KEY, { fresh: true });
     if (currentRaw !== lastWrittenTasbihStateRaw) {
       const latest = parseTasbihStateRaw(currentRaw);
       if (latest) {
@@ -893,7 +893,7 @@ function playTasbihSound(kind = "tap") {
 
 function updateTasbihPref(field, enabled, afterUpdate = null) {
   if (!tasbihStateDirty) {
-    const currentRaw = safeGetStorageItem(TASBIH_STATE_KEY);
+    const currentRaw = safeGetStorageItem(TASBIH_STATE_KEY, { fresh: true });
     if (currentRaw !== lastWrittenTasbihStateRaw) {
       const latest = parseTasbihStateRaw(currentRaw);
       if (latest) state.tasbih = latest;
