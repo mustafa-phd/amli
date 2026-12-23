@@ -1,5 +1,5 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody, scheduleElementFocus, openNativeDialog, closeNativeDialog } from "./shared-shell.js";
+import { insertBeforeAnchorOrBody, scheduleElementFocus, openNativeDialog, closeNativeDialog } from "./state.js";
 import * as TasbihStateMod from "./tasbih-state.js";
 import {
   $,

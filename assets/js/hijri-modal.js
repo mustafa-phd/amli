@@ -1,7 +1,7 @@
 // Lazy ES module: hijri-modal
 // On-demand Hijri Date Adjustment Modal (extracted from core-app.js)
 
-import { syncBoundStepperFocus } from "./shared-shell.js";
+import { syncBoundStepperFocus } from "./state.js";
 import {
   $,
   state,

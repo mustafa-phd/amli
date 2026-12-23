@@ -1,6 +1,5 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
 import WorshipSchedule from "../worship-schedule.js";
-import * as SharedShell from "../shared-shell.js";
 import * as StateMod from "../state.js";
 import {
   $,
@@ -226,8 +225,8 @@ const BIG_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الوقت القادم، �
 const MINI_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الصلاة أو العمل التالي، اضغط لاختيار المدينة يدوياً";
 
 function transitionContainerSafely(container, renderFn, options = {}) {
-  if (typeof SharedShell.transitionContainerSafely === "function") {
-    return SharedShell.transitionContainerSafely(container, renderFn, options);
+  if (typeof StateMod.transitionContainerSafely === "function") {
+    return StateMod.transitionContainerSafely(container, renderFn, options);
   }
   if (typeof renderFn === "function") renderFn();
   if (options && options.statusMessage && typeof StateMod.announceStatus === "function") {
@@ -486,7 +485,7 @@ function syncStickyClockVisibility() {
     else bar.setAttribute("inert", "");
     const btn = $("#stickyClockMainBtn", bar);
     if (btn) btn.tabIndex = shouldShow ? 0 : -1;
-    SharedShell.scheduleChromeHeightSync();
+    StateMod.scheduleChromeHeightSync();
   }
 }
 
@@ -495,9 +494,9 @@ function initStickyClockObserver() {
   const heroWrap = $("#heroClockWrap");
   if (!bar || !heroWrap) return;
 
-  const { appBarH } = typeof SharedShell.getCachedChromeHeights === "function"
-    ? SharedShell.getCachedChromeHeights()
-    : SharedShell.syncChromeHeights();
+  const { appBarH } = typeof StateMod.getCachedChromeHeights === "function"
+    ? StateMod.getCachedChromeHeights()
+    : StateMod.syncChromeHeights();
   stickyClockState.appBarH = appBarH;
   stickyClockState.lastVisible = null;
 
@@ -514,12 +513,12 @@ function initStickyClockObserver() {
   if (!stickyClockState.initialized && typeof window !== "undefined") {
     stickyClockState.initialized = true;
     const onResize = () => {
-      SharedShell.scheduleChromeHeightSync();
+      StateMod.scheduleChromeHeightSync();
       syncStickyClockVisibility();
     };
     window.addEventListener("resize", onResize, { passive: true });
-    if (typeof SharedShell.onChromeHeightChange === "function") {
-      SharedShell.onChromeHeightChange(({ appBarH: nextAppBarH } = {}) => {
+    if (typeof StateMod.onChromeHeightChange === "function") {
+      StateMod.onChromeHeightChange(({ appBarH: nextAppBarH } = {}) => {
         if (nextAppBarH && nextAppBarH !== stickyClockState.appBarH) {
           initStickyClockObserver();
         }
@@ -1120,8 +1119,8 @@ function consumeDailyDeedsFocusTriggers() {
 }
 
 function isTwoColumnLayout() {
-  return typeof SharedShell?.isDesktopViewport === "function"
-    ? SharedShell.isDesktopViewport()
+  return typeof StateMod?.isDesktopViewport === "function"
+    ? StateMod.isDesktopViewport()
     : isViewportMinWidth(1024);
 }
 
@@ -1161,8 +1160,8 @@ function bindAnytimeShelfLayoutSync() {
       syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
     }
   };
-  if (typeof SharedShell?.subscribeDesktopViewport === "function") {
-    if (SharedShell.subscribeDesktopViewport(onChange)) {
+  if (typeof StateMod?.subscribeDesktopViewport === "function") {
+    if (StateMod.subscribeDesktopViewport(onChange)) {
       anytimeShelfLayoutSyncBound = true;
     }
     return;
@@ -1200,8 +1199,8 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
   if (refs.panel.hidden) return;
   if (!refs.toolbar) {
     let bar = refs.panel.querySelector?.(".anytime-shelf-toolbar") || null;
-    if (!bar && typeof SharedShell?.createDeedFilterToolbarShell === "function") {
-      bar = SharedShell.createDeedFilterToolbarShell({
+    if (!bar && typeof StateMod?.createDeedFilterToolbarShell === "function") {
+      bar = StateMod.createDeedFilterToolbarShell({
         extraClass: "anytime-shelf-toolbar",
         placeholder: "بحث في اليوم...",
         ariaLabel: "البحث في أعمال ومناسبات اليوم"
@@ -1424,7 +1423,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
           const b = btn._refs;
           b.deed = deed;
           btn.classList.toggle("is-done", dDone);
-          SharedShell.syncDeedCompletionStatus(btn, dDone);
+          StateMod.syncDeedCompletionStatus(btn, dDone);
           if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
           if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
           if (kindStr) {
@@ -1441,15 +1440,15 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
             dataset: dId ? { itemId: dId } : undefined,
             onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
           }, titleEl, metaEl);
-          SharedShell.syncDeedCompletionStatus(btn, dDone);
+          StateMod.syncDeedCompletionStatus(btn, dDone);
           btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
         }
         return btn;
       };
       const initialBatchSize = isTwoColumnLayout() ? SHELF_DESKTOP_INITIAL_BATCH_SIZE : SHELF_MOBILE_INITIAL_BATCH_SIZE;
-      const canBatch = typeof SharedShell?.appendNodesInFrames === "function" && desiredSpecs.length > initialBatchSize;
+      const canBatch = typeof StateMod?.appendNodesInFrames === "function" && desiredSpecs.length > initialBatchSize;
       if (canBatch && refs.grid.children.length === 0) {
-        refs.cancelBatch = SharedShell.appendNodesInFrames(refs.grid, desiredSpecs, {
+        refs.cancelBatch = StateMod.appendNodesInFrames(refs.grid, desiredSpecs, {
           initialCount: initialBatchSize,
           chunkSize: SHELF_CHUNK_SIZE,
           renderNode: materializeShelfNode,
@@ -1458,7 +1457,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       } else if (canBatch) {
         const initialNodes = desiredSpecs.slice(0, initialBatchSize).map(materializeShelfNode);
         reconcileChildOrder(refs.grid, initialNodes);
-        refs.cancelBatch = SharedShell.appendNodesInFrames(refs.grid, desiredSpecs.slice(initialBatchSize), {
+        refs.cancelBatch = StateMod.appendNodesInFrames(refs.grid, desiredSpecs.slice(initialBatchSize), {
           initialCount: 0,
           chunkSize: SHELF_CHUNK_SIZE,
           renderNode: materializeShelfNode,
@@ -1476,7 +1475,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     }
     refs.deedSig = deedSig;
   } else if (!isLoadingShell && refs.grid) {
-    SharedShell.syncShelfDeedButtonsCompletion(refs.grid, dateKey, getItemProgress);
+    StateMod.syncShelfDeedButtonsCompletion(refs.grid, dateKey, getItemProgress);
   }
 
   return shelf;

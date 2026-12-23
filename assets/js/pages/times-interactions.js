@@ -1,7 +1,6 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
 import WorshipSchedule from "../worship-schedule.js";
-import * as SharedShell from "../shared-shell.js";
 import * as StateMod from "../state.js";
 import {
   $,
@@ -47,7 +46,7 @@ const SHELF_FILTER_KEY = "__anytime_shelf__";
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
 
 export function buildEmptyStateNode(options = {}) {
-  return SharedShell.buildEmptyStateNode(options);
+  return StateMod.buildEmptyStateNode(options);
 }
 
 let pendingAlertReschedule = null;
@@ -298,7 +297,7 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
     return null;
   }
   if (!bar) {
-    bar = SharedShell.createDeedFilterToolbarShell({ extraClass, placeholder, ariaLabel });
+    bar = StateMod.createDeedFilterToolbarShell({ extraClass, placeholder, ariaLabel });
     containerEl.insertBefore(bar, beforeEl);
   }
   const searchInput = bar.querySelector(".w-drawer-search-input");
@@ -527,7 +526,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       r.deed = deed;
       r.triggerBtn = triggerBtn;
       r.btn.classList.toggle("is-done", done);
-      SharedShell.syncDeedCompletionStatus(r.btn, done);
+      StateMod.syncDeedCompletionStatus(r.btn, done);
       if (r.titleEl.textContent !== titleStr) r.titleEl.textContent = titleStr;
       if (r.metaEl.textContent !== metaStr) r.metaEl.textContent = metaStr;
       if (done && !r.doneIcon) {
@@ -547,7 +546,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
         class: done ? "w-drawer-item sl is-done" : "w-drawer-item sl",
         dataset: { itemId: deedId }
       }, doneIcon, body, cloneDrawerChevIcon());
-      SharedShell.syncDeedCompletionStatus(btn, done);
+      StateMod.syncDeedCompletionStatus(btn, done);
       row = el("li", { class: "w-drawer-item-row" }, btn);
       const rowRefs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
       row._refs = rowRefs;
@@ -1243,7 +1242,7 @@ export function refreshWorshipProgressUI(ctx = {}) {
             const dId = btn.dataset.itemId;
             const dDone = dId ? getItemProgress(dateKey, dId).done : false;
             btn.classList.toggle("is-done", dDone);
-            SharedShell.syncDeedCompletionStatus(btn, dDone);
+            StateMod.syncDeedCompletionStatus(btn, dDone);
             const existingIc = btn.querySelector(".w-drawer-item-done-ic");
             const rowRefs = btn.parentElement && btn.parentElement._refs;
             if (dDone && !existingIc) {
@@ -1262,5 +1261,5 @@ export function refreshWorshipProgressUI(ctx = {}) {
       refs.drawerSig = buildDrawerSig(dateKey, completedDrawerCount, meta.attachedDeeds);
     }
   });
-  SharedShell.syncShelfDeedButtonsCompletion($("#dailyUntimedWrap"), dateKey, getItemProgress);
+  StateMod.syncShelfDeedButtonsCompletion($("#dailyUntimedWrap"), dateKey, getItemProgress);
 }

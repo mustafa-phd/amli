@@ -6,11 +6,11 @@ import { existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { runCli, readJson, readText, repoPath, createAssert } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument, withMockEnv, createMockStorage, runInVmSandbox } from "./lib/mocks.mjs";
-import TzDate from "../../assets/js/tz-date.js";
+import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
 import { state, coreHooks, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY } from "../../assets/js/state.js";
-import { appendNodesInFrames, createDeedFilterToolbarShell, preserveFocusAcrossRender } from "../../assets/js/shared-shell.js";
+import { appendNodesInFrames, createDeedFilterToolbarShell, preserveFocusAcrossRender } from "../../assets/js/state.js";
 import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS, precomputeSearchFields, handleCrossTabStorageEvent } from "../../assets/js/core-app.js";
 import "../../assets/js/cross-tab-sync.js";
 import {
@@ -1790,11 +1790,11 @@ export async function validateHomeDeedSearch(datasets) {
       `times.js shelf single-pass batch thresholds must be >=48 mobile / >=60 desktop / >=24 chunk so typical 25-node shelves commit in one pass (got ${mobileBatchSize}/${desktopBatchSize}/${shelfChunkSize})`
     );
     assert(
-      timesJs.includes("SharedShell.createDeedFilterToolbarShell") &&
-      timesJs.includes("SharedShell.appendNodesInFrames") &&
+      timesJs.includes("StateMod.createDeedFilterToolbarShell") &&
+      timesJs.includes("StateMod.appendNodesInFrames") &&
       timesJs.includes("cancelAnytimeShelfBatch(") &&
       /refs\.grid\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?refs\.grid\.appendChild\(frag\)/.test(timesJs),
-      "times.js must synchronously mount .anytime-shelf-toolbar, commit single-pass empty-grid shelves via DocumentFragment, and keep cancellable SharedShell.appendNodesInFrames intact"
+      "times.js must synchronously mount .anytime-shelf-toolbar, commit single-pass empty-grid shelves via DocumentFragment, and keep cancellable StateMod.appendNodesInFrames intact"
     );
 
     // 4e. Runtime check: pre-mounted synchronous toolbar hydrates in place without duplicating node & preserves early input

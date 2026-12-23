@@ -1,5 +1,5 @@
 // Prayer timing & worship schedule calculation engine (loaded only on times & tracker pages).
-import TzDate, { pickValidSunset } from "./tz-date.js";
+import TzDate, { pickValidSunset } from "./state.js";
 import AstroEngine, { getSunsetBoundaries, invalidateSunsetBoundaryCache } from "./astro-engine.js";
 import WorshipSchedule from "./worship-schedule.js";
 import { coreHooks, state, isValidCoords, DOW_NAMES, ALERT_CATCHUP_MS } from "./state.js";

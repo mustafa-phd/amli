@@ -22,7 +22,7 @@ import {
 } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
-import { normalizeCalcSettings } from "../../assets/js/tz-date.js";
+import { normalizeCalcSettings } from "../../assets/js/state.js";
 import {
   state,
   coreHooks,
@@ -63,7 +63,7 @@ import {
 } from "../../assets/js/notif-ui.js";
 import { formatCoordFallbackLabel } from "../../assets/js/location-ip.js";
 import "../../assets/js/deed-modal.js";
-import { buildDeedUrl, splitReaderArabicSegments, renderReaderArabicSegmentsHtml } from "../../assets/js/reader.js";
+import { buildDeedUrl, splitReaderArabicSegments, renderReaderArabicSegmentsHtml } from "../../assets/js/pages/aml.js";
 import {
   getCitationPendingNoticeText,
   renderProvenanceHtml,
@@ -137,7 +137,7 @@ export async function validateUxCore(datasets) {
     swJs: readText("sw.js"),
     coreJs: readText("assets/js/core-app.js"),
     stateJs: readText("assets/js/state.js"),
-    sharedShellJs: readText("assets/js/shared-shell.js"),
+    sharedShellJs: readText("assets/js/state.js"),
     notifUiJs: readText("assets/js/notif-ui.js"),
     hijriModalJs: readText("assets/js/hijri-modal.js"),
     qiblaJs: readText("assets/js/qibla.js"),
@@ -157,7 +157,7 @@ export async function validateUxCore(datasets) {
     tasbihModalJs: readText("assets/js/tasbih-modal.js"),
     tasbihStateJs: readText("assets/js/tasbih-state.js"),
     deedModalJs: readText("assets/js/deed-modal.js"),
-    readerJs: readText("assets/js/reader.js"),
+    readerJs: readText("assets/js/pages/aml.js"),
     backupJs: readText("assets/js/backup.js"),
     crossTabJs: readText("assets/js/cross-tab-sync.js"),
     offlineDetailsJs: readText("assets/js/offline-details.js"),
@@ -970,7 +970,7 @@ export async function validateUxCore(datasets) {
       lazyHooks: ["isCitationBucketCached", "renderProvenanceHtml"]
     },
     async ({ setGlobal }) => {
-      const { renderReaderItemContent } = await import("../../assets/js/reader.js");
+      const { renderReaderItemContent } = await import("../../assets/js/pages/aml.js");
       const provBox = createMockElement("div", "");
       provBox.className = "prov-box";
       let retryBtn = null;

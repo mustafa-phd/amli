@@ -160,7 +160,6 @@ export async function validateSwCacheSafety() {
 
   const upgradeByUrl = new Map(upgradeFetchCalls.map(c => [c.url, c.cache]));
   const unversionedJsSamples = [
-    "./assets/js/shared-shell.min.js",
     "./assets/js/core-app.min.js",
     "./assets/js/state.min.js",
     "./assets/js/worship-engine.min.js",
@@ -209,7 +208,7 @@ export async function validateSwCacheSafety() {
       `sw.js fresh install on /settings must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshSettingsByUrl.get(route)})`
     );
   }
-  for (const asset of ["./assets/js/shared-shell.min.js", "./assets/js/core-app.min.js", "./assets/js/state.min.js"]) {
+  for (const asset of ["./assets/js/core-app.min.js", "./assets/js/state.min.js"]) {
     assert(
       freshSettingsByUrl.get(asset) === "force-cache",
       `sw.js fresh install on /settings must fetch unversioned shared ${asset} with { cache: 'force-cache' } (got ${freshSettingsByUrl.get(asset)})`
@@ -751,10 +750,10 @@ export async function validateSwCacheSafety() {
     }
   }
 
-  // 3. Resilient cross-module imports in pages/times.js, pages/library.js, and pages/aml.js
+  // 3. Resilient cross-module imports in pages/times.js and pages/library.js
   assert(
-    !/import\s*\{[^}]*\bgetCachedChromeHeights\b[^}]*\}\s*from\s*["']\.\.\/shared-shell\.js["']/.test(timesJs),
-    "assets/js/pages/times.js must not statically import getCachedChromeHeights by name from ../shared-shell.js (guard via namespace import with syncChromeHeights fallback)"
+    !/import\s*\{[^}]*\bgetCachedChromeHeights\b[^}]*\}\s*from\s*["']\.\.\/state\.js["']/.test(timesJs),
+    "assets/js/pages/times.js must not statically import getCachedChromeHeights by name from ../state.js (guard via namespace import with syncChromeHeights fallback)"
   );
   assert(
     timesJs.includes("getCachedChromeHeights") && timesJs.includes("syncChromeHeights"),
@@ -767,11 +766,6 @@ export async function validateSwCacheSafety() {
   assert(
     !/import\s*\{[^}]*\bbindModalWarmup\b[^}]*\}\s*from\s*["']\.\.\/core-app\.js["']/.test(timesJs),
     "assets/js/pages/times.js must not statically import bindModalWarmup by name from ../core-app.js"
-  );
-  const amlJs = readText("assets/js/pages/aml.js");
-  assert(
-    !/import\s*\{[^}]*\brefreshActiveReaderOnVisible\b[^}]*\}\s*from\s*["']\.\.\/reader\.js["']/.test(amlJs),
-    "assets/js/pages/aml.js must not statically import refreshActiveReaderOnVisible by name from ../reader.js"
   );
   const libraryJs = readText("assets/js/pages/library.js");
   assert(
@@ -1611,7 +1605,7 @@ export async function validateSwCacheSafety() {
     name: "sw-cache-safety",
     ok: errors.length === 0,
     errors,
-    summary: `SW precache no-cache revalidation (${unversionedJsSamples.length} unversioned + ${versionedAndImmutableSamples.length} versioned/immutable), online/offline ignoreSearch isolation, and resilient times.js shared-shell import verified`
+    summary: `SW precache no-cache revalidation (${unversionedJsSamples.length} unversioned + ${versionedAndImmutableSamples.length} versioned/immutable), online/offline ignoreSearch isolation, and resilient times.js state.js import verified`
   };
 }
 

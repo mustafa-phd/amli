@@ -1,5 +1,5 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
-import TzDate from "./tz-date.js";
+import TzDate from "./state.js";
 import WorshipSchedule from "./worship-schedule.js";
 import {
   state,

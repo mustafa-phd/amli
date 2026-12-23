@@ -7,7 +7,7 @@ import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
   pickValidSunset
-} from "./tz-date.js";
+} from "./state.js";
 import { coreHooks } from "./state.js";
 
 const D2R = Math.PI / 180;
