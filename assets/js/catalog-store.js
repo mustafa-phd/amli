@@ -147,8 +147,8 @@ function hydrateCatalogState(bundle) {
   state.dataById = new Map(state.data.map(it => [it.id, it]));
   state.dailyItems = state.data.filter(it => {
     if (!it || it.schedule_mode === "excluded") return false;
-    const rec = it.recurrence || (it.execution_window && it.execution_window.recurrence);
-    return rec ? rec === "daily" : it.temporal === "يومي / أوقات اليوم";
+    const rec = it.recurrence || (it.execution_window && it.execution_window.recurrence) || (it.temporal === "يومي / أوقات اليوم" ? "daily" : "anytime");
+    return rec === "daily";
   });
   if (isPlainRecord(bundle.calendarSchedule)) {
     state.calendarSchedule = bundle.calendarSchedule;

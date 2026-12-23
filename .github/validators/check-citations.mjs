@@ -567,7 +567,7 @@ export function validateCitations(datasets) {
       const forbiddenDivs = SOURCE_FORBIDDEN_DIVISION_RULES.get(cc.source_id);
       if (forbiddenDivs) {
         for (const divRule of forbiddenDivs) {
-          if (divRule.re.test(cc.section || "") || divRule.re.test(cc.volume_page || "")) {
+          if (divRule.re.test(cc.section || "") || divRule.re.test(fc.volume_page || "")) {
             errors.push(`ID ${idStr} citation[${i}]: ${cc.source_id} uses non-existent division matching ${divRule.re} (expected ${divRule.expected})`);
           }
         }
@@ -578,7 +578,7 @@ export function validateCitations(datasets) {
         const volRule = BIHAR_VOLUME_DIVISION_RULES.find(r => cc.volume >= r.minVol && cc.volume <= r.maxVol);
         if (volRule) {
           const sec = cc.section || "";
-          const vp = cc.volume_page || "";
+          const vp = fc.volume_page || "";
           if (!volRule.expectedRe.test(sec) || !volRule.expectedRe.test(vp)) {
             errors.push(
               `ID ${idStr} citation[${i}]: bihar_al_anwar vol. ${cc.volume} must reference ${volRule.expectedLabel} (got section=${JSON.stringify(sec)})`
@@ -591,7 +591,7 @@ export function validateCitations(datasets) {
       if (i > 0 && byIdCits[0] && typeof byIdCits[0].note === "string") {
         for (const probe of NOTE_EXPLICIT_DIVISION_PROBES) {
           if (cc.source_id === probe.sourceId && probe.noteRe.test(byIdCits[0].note)) {
-            if (!probe.expectedSectionRe.test(cc.section || "") || !probe.expectedSectionRe.test(cc.volume_page || "")) {
+            if (!probe.expectedSectionRe.test(cc.section || "") || !probe.expectedSectionRe.test(fc.volume_page || "")) {
               errors.push(
                 `ID ${idStr} citation[${i}]: ${cc.source_id} section contradicts citations[0].note (${probe.label})`
               );
@@ -651,7 +651,10 @@ export function validateCitations(datasets) {
         }
       }
 
-      for (const field of ["narrator", "narrator_specificity", "section", "volume_page", "note"]) {
+      if ("volume_page" in cc) {
+        errors.push(`ID ${idStr} citation[${i}]: redundant 'volume_page' must be omitted from ${chunkPath}`);
+      }
+      for (const field of ["narrator", "narrator_specificity", "section", "note"]) {
         if ((cc[field] ?? "") !== (fc[field] ?? "")) {
           errors.push(`ID ${idStr} citation[${i}]: '${field}' diverges between ${chunkPath} and mafatih_full.json`);
         }
@@ -694,7 +697,9 @@ export function validateCitations(datasets) {
     const chunkObj = shardedChunks.get(chunkNum);
     if (!chunkObj) continue;
     const expectedCompact = {
-      verification_status: item.verification_status,
+      ...(item.verification_status && item.verification_status !== "verified"
+        ? { verification_status: item.verification_status }
+        : {}),
       citations: (Array.isArray(item.citations) ? item.citations : []).map(projectCompactCitation)
     };
     if (!(idStr in chunkObj)) {
@@ -702,7 +707,7 @@ export function validateCitations(datasets) {
     } else {
       const rec = chunkObj[idStr] || {};
       const actualCompact = {
-        verification_status: rec.verification_status,
+        ...("verification_status" in rec ? { verification_status: rec.verification_status } : {}),
         citations: rec.citations
       };
       if (JSON.stringify(actualCompact) !== JSON.stringify(expectedCompact)) {

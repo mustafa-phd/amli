@@ -73,27 +73,28 @@ function formatDeedMetaSubtitle(shelf, type, options = {}) {
 function isPublishablePractice(it) {
   return Boolean(
     it &&
-    it.entry_kind === "practice" &&
-    it.content_status === "complete" &&
+    (!it.entry_kind || it.entry_kind === "practice") &&
+    (!it.content_status || it.content_status === "complete") &&
     it.schedule_mode !== "excluded" &&
     it.canonical_id == null
   );
 }
 
 function isPendingTextPractice(it) {
-  return Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text");
+  return Boolean(it && (!it.entry_kind || it.entry_kind === "practice") && it.content_status === "pending_text");
 }
 
 function isDiscoverableEntry(it) {
   return Boolean(
     isPublishablePractice(it) ||
-    (it && it.entry_kind === "reference_note" && it.content_status === "complete" && it.canonical_id == null)
+    (it && it.entry_kind === "reference_note" && (!it.content_status || it.content_status === "complete") && it.canonical_id == null)
   );
 }
 
 function getItemRecurrence(it) {
   const rec = it && (it.recurrence || (it.execution_window && it.execution_window.recurrence));
-  return typeof rec === "string" ? rec.trim().toLowerCase() : "";
+  if (typeof rec === "string" && rec.trim()) return rec.trim().toLowerCase();
+  return it ? "anytime" : "";
 }
 
 const RECURRENCE_AR = { daily: "يومي", weekly: "أسبوعي", monthly: "شهري", annual: "سنوي" };

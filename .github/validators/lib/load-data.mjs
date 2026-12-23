@@ -333,7 +333,7 @@ export function loadShardedCitations() {
     for (const [idStr, rec] of Object.entries(chunk || {})) {
       if (!rec || typeof rec !== "object") continue;
       merged[idStr] = {
-        verification_status: rec.verification_status,
+        verification_status: rec.verification_status || "verified",
         citations: Array.isArray(rec.citations) ? rec.citations : []
       };
     }
