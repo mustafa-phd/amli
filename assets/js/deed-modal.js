@@ -281,9 +281,11 @@ function renderVerificationBadgeHtml(statusOrResolved, options = {}) {
   let tier = "pending_review";
   const isObj = Boolean(statusOrResolved && typeof statusOrResolved === "object");
   if (isObj) {
+    const resolvedStatus = statusOrResolved.verification_status
+      || (Array.isArray(statusOrResolved.citations) ? "verified" : undefined);
     tier = VALID_VERIFY_TIERS.has(statusOrResolved.verification_tier)
       ? statusOrResolved.verification_tier
-      : getVerificationTier(statusOrResolved.verification_status, statusOrResolved.citations, Boolean(statusOrResolved.is_structural_note));
+      : getVerificationTier(resolvedStatus, statusOrResolved.citations, Boolean(statusOrResolved.is_structural_note));
   } else if (typeof statusOrResolved === "string") {
     if (VALID_VERIFY_TIERS.has(statusOrResolved)) tier = statusOrResolved;
     else if (statusOrResolved === "verified") tier = "source_linked";

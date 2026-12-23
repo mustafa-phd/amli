@@ -52,5 +52,11 @@
 .lib-grouped-grid .lib-card-actions{padding-block:6px;padding-inline:4px 10px;align-self:center}
 .lib-grouped-grid .card-remove-btn{position:relative;width:32px;height:32px;overflow:visible}
 .lib-grouped-grid .card-remove-btn::after{content:"";position:absolute;inset:-6px;border-radius:50%}
+.fav-empty{grid-column:1/-1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:22px 16px;border-radius:14px;background:var(--c-sc-low);border:var(--hc-border-w,1px) dashed var(--hc-border-c,var(--c-outline-variant));text-align:center;color:var(--c-on-surface-variant);font:500 0.75rem/1.667 var(--f)}
+.fav-empty>.ms{color:var(--c-primary)}
+.fav-empty p{max-width:36ch}
+.fav-empty-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;margin-top:4px;width:100%}
+.fav-empty-actions .btn{min-height:44px}
+#libraryCollectionGrid{--sk-h:320px}
 html[data-contrast="high"] :where(.lib-col-manage,.lib-picker-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .lib-picker-empty{outline:2px dashed var(--hc-border-c);outline-offset:-2px}

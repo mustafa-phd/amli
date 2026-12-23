@@ -352,17 +352,20 @@ export async function validateCalendarUx() {
         mustInclude: [
           ["@media print", "assets/css/times.css missing @media print rules"],
           ["#stickyClockBar", "base.css/times.css print rules must hide #appBar, #bottomNav, and #stickyClockBar"]
-        ],
+        ]
+      },
+      {
+        file: "assets/css/overlays.css",
         mustMatch: [
-          [/\.imsakiyah-table\{[^}]*table-layout\s*:\s*fixed\b/, "assets/css/times.css .imsakiyah-table must keep table-layout:fixed with a rem-based min-width"],
-          [/\.imsakiyah-table\{[^}]*min-width\s*:\s*\d+(?:\.\d+)?rem\b/, "assets/css/times.css .imsakiyah-table must keep table-layout:fixed with a rem-based min-width"],
-          [/\.imsakiyah-fast-badge\{[^}]*max-width\s*:\s*100%/, "assets/css/times.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
-          [/\.imsakiyah-fast-badge\{[^}]*white-space\s*:\s*normal\b/, "assets/css/times.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
-          [/\.modal-root\.modal-root--sheet\.modal-root--timetable\s+\.dialog\{[^}]*max-width\s*:[^;}]*\d+(?:\.\d+)?rem/, "assets/css/times.css must scope desktop timetable dialog with .modal-root.modal-root--sheet.modal-root--timetable .dialog and a rem-based max-width"]
+          [/\.imsakiyah-table\{[^}]*table-layout\s*:\s*fixed\b/, "assets/css/overlays.css .imsakiyah-table must keep table-layout:fixed with a rem-based min-width"],
+          [/\.imsakiyah-table\{[^}]*min-width\s*:\s*\d+(?:\.\d+)?rem\b/, "assets/css/overlays.css .imsakiyah-table must keep table-layout:fixed with a rem-based min-width"],
+          [/\.imsakiyah-fast-badge\{[^}]*max-width\s*:\s*100%/, "assets/css/overlays.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
+          [/\.imsakiyah-fast-badge\{[^}]*white-space\s*:\s*normal\b/, "assets/css/overlays.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
+          [/\.modal-root\.modal-root--sheet\.modal-root--timetable\s+\.dialog\{[^}]*max-width\s*:[^;}]*\d+(?:\.\d+)?rem/, "assets/css/overlays.css must scope desktop timetable dialog with .modal-root.modal-root--sheet.modal-root--timetable .dialog and a rem-based max-width"]
         ],
         mustNotMatch: [
-          [/\.imsakiyah-table-wrap:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/, "times.css must not suppress .imsakiyah-table-wrap focus outline"],
-          [/\.imsakiyah-fast-badge\{[^}]*white-space\s*:\s*nowrap\b/, "assets/css/times.css .imsakiyah-fast-badge must not set white-space:nowrap"]
+          [/\.imsakiyah-table-wrap:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/, "overlays.css must not suppress .imsakiyah-table-wrap focus outline"],
+          [/\.imsakiyah-fast-badge\{[^}]*white-space\s*:\s*nowrap\b/, "assets/css/overlays.css .imsakiyah-fast-badge must not set white-space:nowrap"]
         ]
       }
     ]);

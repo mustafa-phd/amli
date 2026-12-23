@@ -77,6 +77,40 @@ const DAILY_OR_WEEKLY_TEMPORALS = new Set([
   "أسبوعي / أيام الأسبوع"
 ]);
 
+const NOCTURNAL_ANCHORS = new Set(["sunset", "maghrib", "last_third", "midnight"]);
+
+export function compactExecutionWindow(ew) {
+  if (!ew || typeof ew !== "object") return ew;
+  const out = {};
+  const needsExplicitZeroStartOffset =
+    Array.isArray(ew.prayer_triggers) &&
+    ew.prayer_triggers.length > 0 &&
+    ew.trigger_position !== "during";
+  const needsExplicitFalseIsEve = NOCTURNAL_ANCHORS.has(ew.start_anchor);
+  for (const [k, v] of Object.entries(ew)) {
+    if (k === "start_offset_mins" && v === 0 && !needsExplicitZeroStartOffset) continue;
+    if (k === "end_offset_mins" && v === 0) continue;
+    if (k === "is_eve" && v === false && !needsExplicitFalseIsEve) continue;
+    if (k === "windows" && Array.isArray(v)) {
+      out.windows = v.map(sub => {
+        if (!sub || typeof sub !== "object") return sub;
+        const subOut = {};
+        const subNeedsFalseIsEve = NOCTURNAL_ANCHORS.has(sub.start_anchor);
+        for (const [sk, sv] of Object.entries(sub)) {
+          if (sk === "start_offset_mins" && sv === 0) continue;
+          if (sk === "end_offset_mins" && sv === 0) continue;
+          if (sk === "is_eve" && sv === false && !subNeedsFalseIsEve) continue;
+          subOut[sk] = sv;
+        }
+        return subOut;
+      });
+      continue;
+    }
+    out[k] = v;
+  }
+  return out;
+}
+
 export function buildHomeIndex(fullItems, hijriDayBuckets) {
   const bucketIds = collectBucketIds(hijriDayBuckets);
   const fullById = new Map(fullItems.map(item => [item.id, item]));
@@ -118,7 +152,9 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
       if (field === "requires_wudu" && val === false) continue;
       if (field === "hero_eligible" && val === false) continue;
       if (field === "schedule_anchor" && val === null) continue;
-      homeRecord[field] = val;
+      if (field === "content_status" && val === "complete") continue;
+      if (field === "entry_kind" && val === "practice") continue;
+      homeRecord[field] = field === "execution_window" ? compactExecutionWindow(val) : val;
     }
     mafatihHomeIndex.push(homeRecord);
   }
@@ -564,9 +600,15 @@ function buildDerivedArtifacts(fullItems) {
       const val = item[field];
       if (val === undefined) continue;
       if (field === "requires_wudu" && val === false) continue;
+      if (field === "content_status" && val === "complete") continue;
+      if (field === "entry_kind" && val === "practice") continue;
       idxRecord[field] = val;
     }
-    if (typeof item.execution_window?.recurrence === "string" && item.execution_window.recurrence) {
+    if (
+      typeof item.execution_window?.recurrence === "string" &&
+      item.execution_window.recurrence &&
+      item.execution_window.recurrence !== "anytime"
+    ) {
       idxRecord.recurrence = item.execution_window.recurrence;
     }
     mafatihIndex.push(idxRecord);
@@ -630,7 +672,10 @@ export function buildDetailChunks(fullItems) {
       if (field === "requires_wudu" && val === false) continue;
       if (field === "hero_eligible" && val === false) continue;
       if (field === "schedule_anchor" && val === null) continue;
-      record[field] = val;
+      if (field === "content_status" && val === "complete") continue;
+      if (field === "entry_kind" && val === "practice") continue;
+      if (field === "verification_status" && val === "verified") continue;
+      record[field] = field === "execution_window" ? compactExecutionWindow(val) : val;
     }
     record.arabic_text = item.arabic_text ?? "";
     if (item.about !== undefined) record.about = item.about;
@@ -646,7 +691,7 @@ export function buildDetailChunks(fullItems) {
       record.subtemporal = item.subtemporal;
     }
     if (item.execution_window !== undefined) {
-      record.execution_window = item.execution_window;
+      record.execution_window = compactExecutionWindow(item.execution_window);
     }
     record.citations = Array.isArray(item.citations)
       ? item.citations.map(projectCompactCitation)

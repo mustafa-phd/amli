@@ -100,7 +100,6 @@ export function projectCompactCitation(citation) {
   if (citation.page !== undefined) {
     compact.page = citation.page;
   }
-  compact.volume_page = citation.volume_page;
   compact.note = citation.note;
   return compact;
 }
@@ -161,14 +160,20 @@ function syncCitations() {
       throw new Error(`ID ${idStr}: missing from data/details/chunk_${chunkNum}.json`);
     }
     const detail = chunkEntry.data[idStr];
+    const expectedDetailStatus = item.verification_status === "verified" ? undefined : item.verification_status;
     const nextCompactJson = JSON.stringify(compactCitations);
     const prevDetailCitationsJson = JSON.stringify(detail.citations ?? null);
     if (
-      detail.verification_status !== item.verification_status ||
+      detail.verification_status !== expectedDetailStatus ||
+      (expectedDetailStatus === undefined && "verification_status" in detail) ||
       detail.verification_tier !== computedTier ||
       prevDetailCitationsJson !== nextCompactJson
     ) {
-      detail.verification_status = item.verification_status;
+      if (expectedDetailStatus === undefined) {
+        delete detail.verification_status;
+      } else {
+        detail.verification_status = expectedDetailStatus;
+      }
       detail.verification_tier = computedTier;
       detail.citations = compactCitations;
       dirtyChunks.add(chunkNum);

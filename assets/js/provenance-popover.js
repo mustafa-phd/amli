@@ -180,9 +180,13 @@ function resolveItemCitations(itemOrId, options = {}) {
   const resolvedItem = item || catalogItem;
   const isStructuralIntro = Boolean(resolvedItem && resolvedItem.entry_kind === "structural_note");
 
+  const hasDetailStatus = Boolean(
+    entry ||
+    (resolvedItem && (Array.isArray(resolvedItem.citations) || typeof resolvedItem.arabic_text === "string"))
+  );
   const status = (entry && typeof entry.verification_status === "string" && entry.verification_status)
     || (resolvedItem && typeof resolvedItem.verification_status === "string" && resolvedItem.verification_status)
-    || "pending_review";
+    || (hasDetailStatus ? "verified" : "pending_review");
 
   if (entry && Array.isArray(entry.citations) && sourcesMap && sourcesMap.size > 0) {
     const resolved = [];
@@ -583,7 +587,7 @@ function storeParsedCitationChunk(bucket, parsed) {
   for (const [idStr, rec] of Object.entries(parsed)) {
     if (!rec || typeof rec !== "object") continue;
     extracted[idStr] = {
-      verification_status: rec.verification_status,
+      verification_status: rec.verification_status || "verified",
       citations: Array.isArray(rec.citations) ? rec.citations : []
     };
   }

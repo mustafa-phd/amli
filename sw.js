@@ -1,9 +1,9 @@
-const CACHE_NAME = 'amli-v37';
+const CACHE_NAME = 'amli-v38';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
 const STATIC_IMMUTABLE_CACHE = 'amli-static-v2';
-const DETAIL_CACHE_NAME = 'amli-details-v5';
+const DETAIL_CACHE_NAME = 'amli-details-v6';
 const ALERT_SCHEDULE_CACHE = 'amli-alerts-v2';
 const AUDIO_CACHE_NAME = 'amli-audio-v2';
 const openCachePromises = new Map();
@@ -40,14 +40,14 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=37',
+  './assets/icons/sprite.svg?v=38',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=37',
-  './assets/css/base.min.css?v=37',
+  './assets/js/skeleton-boot.min.js?v=38',
+  './assets/css/base.min.css?v=38',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
-  './assets/css/times.min.css?v=37',
-  './assets/js/pages/times.min.js?v=37',
+  './assets/css/times.min.css?v=38',
+  './assets/js/pages/times.min.js?v=38',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
   './assets/js/worship-schedule.min.js',

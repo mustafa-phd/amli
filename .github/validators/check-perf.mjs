@@ -2085,6 +2085,11 @@ async function validatePerfBudgets() {
     assert(overlaysCss.includes(".dlg-body.dlg-body--flush-bottom{padding-bottom:0}"), "overlays.css must scope flush-bottom modal body padding via .dlg-body.dlg-body--flush-bottom");
     assert(qiblaJs.includes("dlg-body--flush-bottom"), "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode");
     assert(coreAppJs.includes('classList.remove("dlg-body--flush-bottom")'), "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState");
+
+    // 7e. Imsakiyah modal CSS split from times.css to overlays.css
+    const timesCssSrc = readText("assets/css/times.css");
+    assert(!timesCssSrc.includes(".imsakiyah-") && !timesCssSrc.includes("modal-root--timetable"), "assets/css/times.css must not contain .imsakiyah-* or modal-root--timetable rules");
+    assert(overlaysCss.includes(".imsakiyah-table{") && overlaysCss.includes("modal-root--timetable"), "assets/css/overlays.css must own .imsakiyah-table and modal-root--timetable rules");
   }
 
   return {

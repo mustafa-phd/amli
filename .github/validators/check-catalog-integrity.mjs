@@ -26,7 +26,7 @@ import {
   REQUIRED_DETAIL_CHUNK_FILES,
   REQUIRED_MANIFEST_FILES
 } from "./lib/load-data.mjs";
-import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks } from "./build-timing-catalog.mjs";
+import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, compactExecutionWindow } from "./build-timing-catalog.mjs";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 
 export { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES };
@@ -199,14 +199,29 @@ export function validateParity(datasets) {
           }
           continue;
         }
+        if (field === "content_status") {
+          const expected = item.content_status && item.content_status !== "complete" ? item.content_status : undefined;
+          if (idxItem.content_status !== expected || (expected === undefined && "content_status" in idxItem)) {
+            errors.push(`ID ${id}: 'content_status' in data/mafatih_index.json must be omitted when "complete" (got ${JSON.stringify(idxItem.content_status)})`);
+          }
+          continue;
+        }
+        if (field === "entry_kind") {
+          const expected = item.entry_kind && item.entry_kind !== "practice" ? item.entry_kind : undefined;
+          if (idxItem.entry_kind !== expected || (expected === undefined && "entry_kind" in idxItem)) {
+            errors.push(`ID ${id}: 'entry_kind' in data/mafatih_index.json must be omitted when "practice" (got ${JSON.stringify(idxItem.entry_kind)})`);
+          }
+          continue;
+        }
         if (!stableEq(item[field], idxItem[field])) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_index.json`);
         }
       }
-      const expectedRecurrence = typeof item.execution_window?.recurrence === "string" && item.execution_window.recurrence
+      const rawRecurrence = typeof item.execution_window?.recurrence === "string" && item.execution_window.recurrence
         ? item.execution_window.recurrence
         : undefined;
-      if (idxItem.recurrence !== expectedRecurrence) {
+      const expectedRecurrence = rawRecurrence && rawRecurrence !== "anytime" ? rawRecurrence : undefined;
+      if (idxItem.recurrence !== expectedRecurrence || (expectedRecurrence === undefined && "recurrence" in idxItem)) {
         errors.push(`ID ${id}: hoisted 'recurrence' diverges between data/mafatih_full.json (${JSON.stringify(expectedRecurrence)}) and data/mafatih_index.json (${JSON.stringify(idxItem.recurrence)})`);
       }
       for (const omittedField of INDEX_OMITTED_FIELDS) {
@@ -257,6 +272,33 @@ export function validateParity(datasets) {
           }
           continue;
         }
+        if (field === "content_status") {
+          const expected = item.content_status && item.content_status !== "complete" ? item.content_status : undefined;
+          if (detail.content_status !== expected || (expected === undefined && "content_status" in detail)) {
+            errors.push(`ID ${id}: 'content_status' in ${chunkRel} must be omitted when "complete"`);
+          }
+          continue;
+        }
+        if (field === "entry_kind") {
+          const expected = item.entry_kind && item.entry_kind !== "practice" ? item.entry_kind : undefined;
+          if (detail.entry_kind !== expected || (expected === undefined && "entry_kind" in detail)) {
+            errors.push(`ID ${id}: 'entry_kind' in ${chunkRel} must be omitted when "practice"`);
+          }
+          continue;
+        }
+        if (field === "verification_status") {
+          const expected = item.verification_status && item.verification_status !== "verified" ? item.verification_status : undefined;
+          if (detail.verification_status !== expected || (expected === undefined && "verification_status" in detail)) {
+            errors.push(`ID ${id}: 'verification_status' in ${chunkRel} must be omitted when "verified"`);
+          }
+          continue;
+        }
+        if (field === "execution_window") {
+          if (!stableEq(detail.execution_window, compactExecutionWindow(item.execution_window))) {
+            errors.push(`ID ${id}: 'execution_window' diverges between data/mafatih_full.json and ${chunkRel}`);
+          }
+          continue;
+        }
         if (item[field] !== undefined && !stableEq(detail[field], item[field])) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
         }
@@ -276,7 +318,8 @@ export function validateParity(datasets) {
         errors.push(`ID ${id}: missing 'subtemporal' in ${chunkRel}`);
       }
       for (const field of CHUNK_OPTIONAL_FIELDS) {
-        if (!stableEq(detail[field], item[field])) {
+        const expectedVal = field === "execution_window" ? compactExecutionWindow(item[field]) : item[field];
+        if (!stableEq(detail[field], expectedVal)) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
         }
       }
@@ -361,6 +404,26 @@ export function validateParity(datasets) {
           const expected = fullItem.schedule_anchor === null ? undefined : fullItem.schedule_anchor;
           if (item.schedule_anchor !== expected) {
             errors.push(`ID ${item.id}: 'schedule_anchor' in data/mafatih_home_index.json must be omitted when null`);
+          }
+          continue;
+        }
+        if (field === "content_status") {
+          const expected = fullItem.content_status && fullItem.content_status !== "complete" ? fullItem.content_status : undefined;
+          if (item.content_status !== expected || (expected === undefined && "content_status" in item)) {
+            errors.push(`ID ${item.id}: 'content_status' in data/mafatih_home_index.json must be omitted when "complete"`);
+          }
+          continue;
+        }
+        if (field === "entry_kind") {
+          const expected = fullItem.entry_kind && fullItem.entry_kind !== "practice" ? fullItem.entry_kind : undefined;
+          if (item.entry_kind !== expected || (expected === undefined && "entry_kind" in item)) {
+            errors.push(`ID ${item.id}: 'entry_kind' in data/mafatih_home_index.json must be omitted when "practice"`);
+          }
+          continue;
+        }
+        if (field === "execution_window") {
+          if (!stableEq(compactExecutionWindow(fullItem.execution_window), item.execution_window)) {
+            errors.push(`ID ${item.id}: 'execution_window' diverges between data/mafatih_full.json and data/mafatih_home_index.json`);
           }
           continue;
         }

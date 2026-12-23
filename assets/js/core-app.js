@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=37";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=37";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=38";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=38";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1155,7 +1155,7 @@ function persistCalcSettings(settings) {
 }
 const getCalcMethodMeta = id => CALC_METHODS.find(m => m.id === id) || CALC_METHODS[0];
 const getCalcSettingsKey = serializeCalcSettingsKey;
-const _fbPendingPractice = it => Boolean(it && it.entry_kind === "practice" && it.content_status === "pending_text");
+const _fbPendingPractice = it => Boolean(it && (!it.entry_kind || it.entry_kind === "practice") && it.content_status === "pending_text");
 const _fbCanonicalShelf = it => it?.main?.trim() || it?.type?.trim() || "الأدعية المأثورة";
 const isStructuralNote = it => Boolean(it && it.entry_kind === "structural_note");
 const isReferenceNote = it => Boolean(it && it.entry_kind === "reference_note");
@@ -1269,7 +1269,7 @@ function schedulePostPaintIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
 const _fbNormArSearch = s => { const t = normAr(s); return t ? t.toLowerCase().replace(/\s+/g, " ").trim() : ""; };
 const _fbMatchesAllTokens = (t, toks) => toks.every(x => t.includes(x));
 const { isPublishablePractice, isPendingTextPractice, getCanonicalShelf, normArSearch, getItemTemporalLabel, getItemSearchFields } = _bindChf({
-  isPublishablePractice: it => Boolean(it && it.entry_kind === "practice" && it.content_status === "complete" && it.schedule_mode !== "excluded" && it.canonical_id == null),
+  isPublishablePractice: it => Boolean(it && (!it.entry_kind || it.entry_kind === "practice") && (!it.content_status || it.content_status === "complete") && it.schedule_mode !== "excluded" && it.canonical_id == null),
   isPendingTextPractice: _fbPendingPractice, getCanonicalShelf: _fbCanonicalShelf,
   normArSearch: _fbNormArSearch, getItemTemporalLabel: () => "مطلق", getItemSearchFields: () => null
 });

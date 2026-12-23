@@ -171,4 +171,5 @@ html[data-contrast="high"] :where(.history-cell.is-excused,.tracker-excused-bann
   .history-cell.is-complete{border:2px solid var(--fc-active-bg)}
   .history-cell[aria-pressed="true"] .history-dot{background:transparent;border-color:var(--fc-active-fg)}
   .history-cell[aria-pressed="true"] .history-dot.on,.history-cell.is-complete[aria-pressed="true"] .history-dot.on{background:var(--fc-active-fg);border-color:var(--fc-active-fg)}
+  .qada-progress-fill{forced-color-adjust:none;background:var(--fc-active-bg)!important}
 }
