@@ -510,40 +510,35 @@ function isWhitespaceAt(str, idx) {
   return code === 160 || /\s/.test(str[idx]);
 }
 
+function isSafeArabicPunctEnd(line, idx, len) {
+  const end = idx + 1;
+  return end >= len || (!isArabicCombiningMark(line.charCodeAt(end)) && (line[idx] === "﴾" || isWhitespaceAt(line, end)));
+}
+
 function findArabicSplitIndex(line, start, limit, maxChars) {
   const len = line.length;
   const minPunct = start + Math.floor(maxChars * READER_SEG_MIN_BREAK_RATIO);
 
   for (let i = limit - 1; i >= minPunct; i--) {
-    const ch = line[i];
-    if (!READER_SEG_STRONG_PUNCT.includes(ch)) continue;
-    const end = i + 1;
-    if (end >= len || (!isArabicCombiningMark(line.charCodeAt(end)) && (ch === "﴾" || isWhitespaceAt(line, end)))) {
-      return end;
+    if (READER_SEG_STRONG_PUNCT.includes(line[i]) && isSafeArabicPunctEnd(line, i, len)) {
+      return i + 1;
     }
   }
 
   for (let i = limit - 1; i >= minPunct; i--) {
-    if (line[i] !== "،") continue;
-    const end = i + 1;
-    if (end >= len || (!isArabicCombiningMark(line.charCodeAt(end)) && isWhitespaceAt(line, end))) {
-      return end;
+    if (line[i] === "،" && isSafeArabicPunctEnd(line, i, len)) {
+      return i + 1;
     }
   }
 
-  for (let i = limit; i > start; i--) {
-    if (!isWhitespaceAt(line, i)) continue;
-    if (i + 1 < len && isArabicCombiningMark(line.charCodeAt(i + 1))) continue;
-    let end = i;
-    while (end > start && isWhitespaceAt(line, end - 1)) end--;
-    if (end > start && !isArabicCombiningMark(line.charCodeAt(end))) {
-      return end;
+  for (let i = limit; i < len; i++) {
+    const ch = line[i];
+    if ((ch === "،" || READER_SEG_STRONG_PUNCT.includes(ch)) && isSafeArabicPunctEnd(line, i, len)) {
+      return i + 1;
     }
   }
 
-  let end = limit;
-  while (end < len && !isWhitespaceAt(line, end)) end++;
-  return end;
+  return len;
 }
 
 function splitLongArabicLine(line, maxChars) {
