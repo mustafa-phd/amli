@@ -1271,7 +1271,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=34";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=35";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -2687,6 +2687,16 @@ function removeDialogFromStack(dlg) {
   return true;
 }
 
+function syncModalScrollLock() {
+  if (typeof document === "undefined" || !document.documentElement) return;
+  pruneModalDialogStack();
+  if (openModalDialogStack.length > 0) {
+    document.documentElement.dataset.modalOpen = "true";
+  } else {
+    delete document.documentElement.dataset.modalOpen;
+  }
+}
+
 function syncHostedOverlays(targetHost = getOverlayHost()) {
   if (typeof document === "undefined" || !targetHost || typeof targetHost.appendChild !== "function") return;
   for (const id of HOSTED_LIVE_REGION_IDS) {
@@ -2745,6 +2755,7 @@ export function openNativeDialog(dlg) {
     boundDialogCloseSafeguard.add(dlg);
     dlg.addEventListener("close", () => {
       if (removeDialogFromStack(dlg)) syncHostedOverlays();
+      syncModalScrollLock();
     });
   }
   dlg.hidden = false;
@@ -2752,6 +2763,7 @@ export function openNativeDialog(dlg) {
   if (typeof dlg.showModal === "function" && !dlg.open) {
     try { dlg.showModal(); } catch {}
   }
+  syncModalScrollLock();
 }
 
 export function closeNativeDialog(dlg) {
@@ -2762,6 +2774,7 @@ export function closeNativeDialog(dlg) {
     try { dlg.close(); } catch {}
   }
   syncHostedOverlays();
+  syncModalScrollLock();
 }
 
 export function bindDialogBackdropDismiss(dialog, onClose) {

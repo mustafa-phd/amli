@@ -488,14 +488,17 @@ function setQiblaSensorMode(mode, noticeText = "", { warning = false } = {}) {
     if (mode !== "live") compassWrap.classList.remove("is-aligned");
   }
   const ctaBar = $("#qiblaCtaBar");
+  const dlgBody = $("#dlgBody");
+  const showPermissionCta = Boolean(ctaBar && (mode === "ios-permission" || mode === "ios-denied"));
   if (ctaBar) {
-    if (mode === "ios-permission" || mode === "ios-denied") {
+    if (showPermissionCta) {
       renderQiblaPermissionFallback(ctaBar, mode === "ios-denied");
     } else {
       ctaBar.innerHTML = "";
       ctaBar.hidden = true;
     }
   }
+  if (dlgBody) dlgBody.classList.toggle("dlg-body--flush-bottom", showPermissionCta);
   syncQiblaModePill(modePill, { mode, warning, aligned: false });
   syncQiblaNoticeBox(noticeText, warning || mode === "ios-denied");
   updateQiblaCompassVisuals();

@@ -205,8 +205,9 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
       assert(htmlSrc.includes(asset), `${file} missing expected versioned asset ${asset}`);
     }
     assert(
-      htmlSrc.includes(`<link rel="preload" as="image" type="image/svg+xml" href="./assets/icons/sprite.svg${expectedQuery}">`),
-      `${file} missing <link rel="preload" as="image" type="image/svg+xml" href="./assets/icons/sprite.svg${expectedQuery}">`
+      !/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i.test(htmlSrc) &&
+      !/<link\b[^>]*sprite\.svg[^>]*\brel=["']preload["']/i.test(htmlSrc),
+      `${file} must not declare a rel="preload" link for sprite.svg (SVG <use> fetches as initiatorType "other", causing duplicate fetches)`
     );
   }
   htmlTagCount += scanVersionedQueryTags(readText("404.html"), cacheVer, (refPath, ver) => {
@@ -421,7 +422,6 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
   }
 
   const expectedFontLink = "</assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin";
-  const expectedSpriteLink = `</assets/icons/sprite.svg${expectedQuery}>; rel=preload; as=image; type=image/svg+xml`;
   for (const route of PRELOAD_HEADER_ROUTES) {
     const routeHeaders = routes.get(route);
     if (!routeHeaders) continue;
@@ -429,8 +429,8 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
     if (!links.includes(expectedFontLink)) {
       errors.push(`_headers route "${route}" must set "Link: ${expectedFontLink}"`);
     }
-    if (!links.includes(expectedSpriteLink)) {
-      errors.push(`_headers route "${route}" must set "Link: ${expectedSpriteLink}"`);
+    if (links.some(link => /sprite\.svg/i.test(link) && /rel=preload/i.test(link))) {
+      errors.push(`_headers route "${route}" must not preload sprite.svg via Link header`);
     }
   }
 

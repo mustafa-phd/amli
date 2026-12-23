@@ -245,7 +245,7 @@ function invalidateWorshipSections() {
 function renderWorshipBootSkeleton(container, options = {}) {
   if (!container) return;
   if (container.dataset) delete container.dataset.locEmpty;
-  if (container.dataset?.bootSkeleton === "1" && container.childElementCount > 0) return;
+  if ((container.dataset?.bootSkeleton === "1" || container.dataset?.snapRestored === "1") && container.childElementCount > 0) return;
   const skel = el("div", {
     class: "worship-boot-skeleton",
     role: "status",
@@ -769,6 +769,103 @@ function buildCardFootHtml(stMode, sectionMode, dateKey, itemId, totalSteps, pro
   return `${pillHtml}${renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)}`;
 }
 
+function bindWorshipCardClick(wrap, card) {
+  card.onclick = () => {
+    const meta = wrap._meta;
+    if (!meta?.st) return;
+    if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card });
+    else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
+  };
+}
+
+function bindWorshipDrawerToggle(wrap, toggleBtn, panel, list) {
+  toggleBtn.onclick = e => {
+    if (e) e.stopPropagation();
+    if (toggleBtn.disabled) return;
+    const sid = toggleBtn.dataset.drawerStation;
+    const willOpen = !worshipRenderState.openDrawers.has(sid);
+    if (!willOpen) {
+      worshipRenderState.openDrawers.delete(sid);
+      setDrawerOpenState(wrap, toggleBtn, panel, false);
+      return;
+    }
+    worshipRenderState.openDrawers.add(sid);
+    if (timesInteractionsMod) {
+      if (wrap._meta) {
+        timesInteractionsMod.populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid }, getTimesInteractionsCtx());
+      }
+      setDrawerOpenState(wrap, toggleBtn, panel, true);
+      return;
+    }
+    loadTimesInteractionsModule()
+      .then(mod => {
+        if (!mod || !worshipRenderState.openDrawers.has(sid)) return;
+        if (wrap._meta) {
+          mod.populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid }, getTimesInteractionsCtx());
+        }
+        setDrawerOpenState(wrap, toggleBtn, panel, true);
+      })
+      .catch(() => {
+        worshipRenderState.openDrawers.delete(sid);
+        setDrawerOpenState(wrap, toggleBtn, panel, false);
+      });
+  };
+  bindModalWarmup(toggleBtn, warmTimesInteractions);
+}
+
+function hydrateWorshipCardRefs(wrap) {
+  if (!wrap) return null;
+  const mainRow = wrap.querySelector(".w-card-main");
+  const card = mainRow ? mainRow.querySelector("button.w-card") : null;
+  const topEl = card ? card.querySelector(".w-card-top") : null;
+  const nameEl = topEl ? topEl.querySelector(".w-name") : null;
+  const kindEl = topEl ? topEl.querySelector(".w-kind") : null;
+  const footEl = card ? card.querySelector(".card-prog-foot") : null;
+  if (!mainRow || !card || !topEl || !nameEl || !kindEl || !footEl) return null;
+
+  const timeBadgeEl = topEl.querySelector(".w-time-badge");
+  let timeTextNode = null;
+  if (timeBadgeEl) {
+    const nodes = timeBadgeEl.childNodes || [];
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      if (nodes[i] && nodes[i].nodeType === 3) {
+        timeTextNode = nodes[i];
+        break;
+      }
+    }
+    if (!timeTextNode) {
+      timeTextNode = document.createTextNode("");
+      timeBadgeEl.appendChild(timeTextNode);
+    }
+  }
+
+  let drawerToggleBtn = wrap.querySelector(".w-drawer-toggle");
+  let drawerPanel = wrap.querySelector(".w-drawer-panel");
+  let drawerList = drawerPanel ? drawerPanel.querySelector(".w-drawer-list") : null;
+  let drawerCountEl = drawerToggleBtn ? drawerToggleBtn.querySelector(".w-drawer-count") : null;
+  let drawerSrEl = drawerToggleBtn ? drawerToggleBtn.querySelector(".w-drawer-toggle-sr") : null;
+  if (drawerToggleBtn && drawerPanel && drawerList && drawerCountEl && drawerSrEl) {
+    bindWorshipDrawerToggle(wrap, drawerToggleBtn, drawerPanel, drawerList);
+  } else {
+    if (drawerToggleBtn) drawerToggleBtn.remove();
+    if (drawerPanel) drawerPanel.remove();
+    drawerToggleBtn = null;
+    drawerPanel = null;
+    drawerList = null;
+    drawerCountEl = null;
+    drawerSrEl = null;
+  }
+
+  bindWorshipCardClick(wrap, card);
+  wrap._refs = {
+    mainRow, card, topEl, nameEl, kindEl, timeBadgeEl, timeTextNode, footEl,
+    lastFootHtml: footEl.innerHTML, cardSig: "", lastAttachedDeeds: null,
+    lastIsObligatory: wrap.classList.contains("is-obligatory-prayer"),
+    drawerToggleBtn, drawerCountEl, drawerSrEl, drawerPanel, drawerList, drawerSig: ""
+  };
+  return wrap._refs;
+}
+
 function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EMPTY_ATTACHED_DEEDS, sectionMode = mode) {
   if (!Array.isArray(attachedDeeds) || attachedDeeds.length === 0) {
     attachedDeeds = EMPTY_ATTACHED_DEEDS;
@@ -801,22 +898,21 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   const timeStr = showTime ? fmtTimeWithSeconds(st.time) : "";
   const footHtml = buildCardFootHtml(mode, sectionMode, dateKey, st.id, totalSteps, prog);
 
+  if (wrap && !wrap._refs) {
+    if (!hydrateWorshipCardRefs(wrap)) wrap = null;
+  }
+
   if (!wrap || !wrap._refs) {
     const nameEl = el("div", { className: "w-name" });
     const kindEl = el("div", { className: "w-kind" });
     const topEl = el("div", { className: "w-card-top" }, el("div", null, nameEl, kindEl));
     const footEl = el("div", { className: "card-prog-foot" });
     const card = el("button", {
-      type: "button", className: "w-card sl focus-inset", dataset: { stationId: st.id, itemId: st.id },
-      onclick: () => {
-        const meta = wrap._meta;
-        if (!meta?.st) return;
-        if (meta.st.rawItem) openTimesDeed(meta.st.rawItem, { triggerEl: card });
-        else openStationModal(meta.st, { dateObj: state.hijri, triggerEl: card });
-      }
+      type: "button", className: "w-card sl focus-inset", dataset: { stationId: st.id, itemId: st.id }
     }, topEl, footEl);
     const mainRow = el("div", { className: "w-card-main" }, card);
     wrap = el("div", { className: "w-card-wrap", dataset: { stationId: st.id, itemId: st.id } }, mainRow);
+    bindWorshipCardClick(wrap, card);
     wrap._refs = {
       mainRow, card, topEl, nameEl, kindEl, timeBadgeEl: null, timeTextNode: null, footEl,
       lastFootHtml: "", cardSig: "", lastAttachedDeeds: null, lastIsObligatory: null,
@@ -870,41 +966,10 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
       const panel = el("div", { className: "w-drawer-panel", id: `drawer-${st.id}` }, list);
       const toggleBtn = el("button", {
         type: "button", className: "w-drawer-toggle sl focus-inset",
-        dataset: { drawerStation: st.id }, "aria-controls": `drawer-${st.id}`,
-        onclick: e => {
-          if (e) e.stopPropagation();
-          if (toggleBtn.disabled) return;
-          const sid = toggleBtn.dataset.drawerStation;
-          const willOpen = !worshipRenderState.openDrawers.has(sid);
-          if (!willOpen) {
-            worshipRenderState.openDrawers.delete(sid);
-            setDrawerOpenState(wrap, toggleBtn, panel, false);
-            return;
-          }
-          worshipRenderState.openDrawers.add(sid);
-          if (timesInteractionsMod) {
-            if (wrap._meta) {
-              timesInteractionsMod.populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid }, getTimesInteractionsCtx());
-            }
-            setDrawerOpenState(wrap, toggleBtn, panel, true);
-            return;
-          }
-          loadTimesInteractionsModule()
-            .then(mod => {
-              if (!mod || !worshipRenderState.openDrawers.has(sid)) return;
-              if (wrap._meta) {
-                mod.populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid }, getTimesInteractionsCtx());
-              }
-              setDrawerOpenState(wrap, toggleBtn, panel, true);
-            })
-            .catch(() => {
-              worshipRenderState.openDrawers.delete(sid);
-              setDrawerOpenState(wrap, toggleBtn, panel, false);
-            });
-        }
+        dataset: { drawerStation: st.id }, "aria-controls": `drawer-${st.id}`
       });
       toggleBtn.innerHTML = `<span class="w-drawer-toggle-main">${ic("menu_book", "s16")}<span class="w-drawer-toggle-label">أعمال مفاتيح</span><span class="w-drawer-count"></span></span><span class="sr-only w-drawer-toggle-sr"></span>${ic("keyboard_arrow_down", "s18 w-drawer-chev")}`;
-      bindModalWarmup(toggleBtn, warmTimesInteractions);
+      bindWorshipDrawerToggle(wrap, toggleBtn, panel, list);
       wrap.appendChild(toggleBtn);
       wrap.appendChild(panel);
       Object.assign(refs, { drawerToggleBtn: toggleBtn, drawerCountEl: $(".w-drawer-count", toggleBtn), drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn), drawerPanel: panel, drawerList: list, drawerSig: "" });
@@ -1924,9 +1989,10 @@ function renderWorshipSections(now, stations) {
     const frag = document.createDocumentFragment();
     for (let i = 0; i < desiredTopLevel.length; i++) frag.appendChild(desiredTopLevel[i]);
     replaceChildrenCompat(container, frag);
-    if (container.dataset) { delete container.dataset.bootSkeleton; delete container.dataset.locEmpty; delete container.dataset.snapRestored; }
+    if (container.dataset) { delete container.dataset.bootSkeleton; delete container.dataset.locEmpty; }
     syncWorshipOptionsState();
   }
+  if (container.dataset) delete container.dataset.snapRestored;
 
   // Remove any stale wraps and prayer groups no longer present
   existingWraps.forEach(node => node.remove());
@@ -2306,9 +2372,7 @@ function tickWorshipClock() {
 
 const worshipOptionsDisclosureEl = $("#worshipOptionsDisclosure");
 const worshipOptionsPanelEl = $("#worshipOptionsPanel");
-let worshipOptionsToggleEl = $("#worshipSections")?.hasAttribute?.("data-snap-restored")
-  ? null
-  : $("#worshipOptionsToggle");
+let worshipOptionsToggleEl = $("#worshipOptionsToggle");
 let worshipFilterBtnBadgeEl = worshipOptionsToggleEl?.querySelector?.("#worshipFilterBtnBadge") || $("#worshipFilterBtnBadge");
 let worshipOptionsOpen = false;
 
@@ -2328,6 +2392,9 @@ function getFilterAnchorHead(container) {
 
 function ensureWorshipOptionsToggleBtn() {
   if (worshipOptionsToggleEl) {
+    if (!worshipFilterBtnBadgeEl) {
+      worshipFilterBtnBadgeEl = worshipOptionsToggleEl.querySelector?.("#worshipFilterBtnBadge") || null;
+    }
     if (typeof worshipOptionsToggleEl.onclick !== "function") {
       worshipOptionsToggleEl.onclick = handleWorshipOptionsToggleClick;
     }
