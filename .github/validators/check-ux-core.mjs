@@ -1259,7 +1259,7 @@ export async function validateUxCore(datasets) {
       const shiftedSched = AstroEngine.computeDaySchedule(loc, new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), normalizeCalcSettings({ adjustments: { nightPrayer: 25 } }), "Asia/Baghdad");
       assert(Math.round((shiftedSched.sunnah.nightPrayer.getTime() - baseSched.sunnah.nightPrayer.getTime()) / 60000) === 25, "nightPrayer adjustment must shift Salat al-Layl by +25 min");
 
-      // Reader Arabic boundary-aware fallback chunking regressions
+      // Reader Arabic punctuation-only chunking regressions
       const shortArabic = "بِسْمِ اللَّهِ الرَّحْمَنِ الرَّحِيمِ اللَّهُمَّ صَلِّ عَلَى مُحَمَّدٍ وَآلِ مُحَمَّدٍ";
       const shortSegs = splitReaderArabicSegments(shortArabic);
       assert(shortSegs.length === 1 && shortSegs[0].cont === false, "Short Arabic text (<= 700 chars) must stay a single non-continuation segment");
@@ -1274,44 +1274,66 @@ export async function validateUxCore(datasets) {
       const commaSegs = splitReaderArabicSegments(commaLine);
       assert(commaSegs.length >= 2 && commaSegs[0].text.endsWith("،") && commaSegs[0].text.length <= 700, "Long Arabic line without sentence punctuation must fall back to Arabic comma (،)");
 
+      const forwardPunctLine = `${"كَلِمَةٌ ".repeat(92)}مُبَارَكَةٌ. ${"وَالْحَمْدُ لِلَّهِ ".repeat(20)}`.trim();
+      const forwardPunctSegs = splitReaderArabicSegments(forwardPunctLine);
+      assert(forwardPunctSegs.length === 2 && forwardPunctSegs[0].text.endsWith(".") && forwardPunctSegs[1].cont === true, "Long Arabic line with punctuation after 700 chars must scan forward to that punctuation boundary");
+
       const diacriticWord = "بِسْمِ\u064E\u0651\u0670اللَّهِ";
       const noPunctLong = `${"كَلِمَةٌ ".repeat(86)}${diacriticWord} ${"مُبَارَكَةٌ ".repeat(40)}`.trim();
       const noPunctSegs = splitReaderArabicSegments(noPunctLong);
-      assert(noPunctSegs.length >= 2, "Long single-line Arabic string without punctuation must split into >= 2 segments");
-      for (const seg of noPunctSegs) {
-        assert(seg.text.length > 0 && seg.text.length <= 700, `Fallback chunk must be 1..700 chars (got ${seg.text.length})`);
-        assert(!/^[\u064B-\u065F\u0670]/.test(seg.text), "Fallback chunk must never start with a combining Arabic diacritic");
-      }
-      assert(noPunctSegs.some(s => s.text.includes(diacriticWord)), "Word with combining diacritics across the 700-char boundary must remain intact");
+      assert(noPunctSegs.length === 1 && noPunctSegs[0].cont === false && noPunctSegs[0].text === noPunctLong, "Long single-line Arabic string without punctuation must stay intact without arbitrary whitespace splits");
 
-      const multiParaText = `${noPunctLong}\n\nفَقْرَةٌ جَدِيدَةٌ بَعْدَ سَطْرَيْنِ`;
+      const multiParaText = `${strongPunctLine}\n\nفَقْرَةٌ جَدِيدَةٌ بَعْدَ سَطْرَيْنِ`;
       const multiParaSegs = splitReaderArabicSegments(multiParaText);
       const multiParaHtml = renderReaderArabicSegmentsHtml(multiParaText);
       assert(multiParaSegs[0].cont === false && multiParaSegs[1].cont === true && multiParaSegs[multiParaSegs.length - 1].cont === false, "Natural \\n\\n paragraph breaks must reset cont=false while mid-paragraph chunks keep cont=true");
       assert(multiParaHtml.includes('class="arabic-seg"') && multiParaHtml.includes('class="arabic-seg arabic-seg--cont"'), "renderReaderArabicSegmentsHtml must apply .arabic-seg--cont to continuation chunks");
 
-      const flagshipIds = new Set([190, 51, 54, 304, 387]);
+      const safePunctEndRe = /[﴾.؟!؛:،]$/;
+      const unpunctuatedCheckIds = new Set([6, 7, 8, 54]);
+      const flagshipPunctuatedIds = new Set([58, 190, 51, 304, 387]);
+      let unpunctuatedChecked = 0;
       let flagshipChecked = 0;
       for (const rec of fullData) {
         const rawText = typeof rec?.arabic_text === "string" ? rec.arabic_text.trim() : "";
         if (!rawText) continue;
         for (const variant of [rawText, stripArabicTashkeel(rawText)]) {
           const segs = splitReaderArabicSegments(variant);
-          if (variant.length > 700) {
-            assert(segs.length >= 2, `Deed #${rec.id} (${variant.length} chars) must split into >= 2 segments`);
-          }
-          for (const seg of segs) {
-            assert(seg.text.length <= 700, `Deed #${rec.id} produced oversized segment (${seg.text.length} chars)`);
+          for (let i = 0; i < segs.length; i++) {
+            const seg = segs[i];
+            assert(seg.text.length > 0, `Deed #${rec.id} produced empty segment`);
             assert(!/^[\u064B-\u065F\u0670]/.test(seg.text), `Deed #${rec.id} split a combining diacritic from its base letter`);
           }
+          // Verify no single long line ever splits at arbitrary whitespace
+          for (const para of variant.split(/\n{2,}/)) {
+            if (!para) continue;
+            for (const line of para.split("\n")) {
+              if (line.length <= 700) continue;
+              const lineSegs = splitReaderArabicSegments(line);
+              for (let i = 0; i < lineSegs.length - 1; i++) {
+                assert(safePunctEndRe.test(lineSegs[i].text), `Deed #${rec.id} split long line at non-punctuation boundary: "...${lineSegs[i].text.slice(-24)}"`);
+              }
+            }
+          }
         }
-        if (flagshipIds.has(rec.id)) {
+        if (unpunctuatedCheckIds.has(rec.id)) {
+          unpunctuatedChecked++;
+          const segs = splitReaderArabicSegments(rawText);
+          for (let i = 0; i < segs.length - 1; i++) {
+            assert(safePunctEndRe.test(segs[i].text), `Unpunctuated/taqibat deed #${rec.id} must never split at arbitrary whitespace`);
+          }
+          if (rec.id === 7 || rec.id === 8 || rec.id === 54) {
+            assert(segs.length === 1, `Deed #${rec.id} without punctuation in split window must stay a single segment (got ${segs.length})`);
+          }
+        }
+        if (flagshipPunctuatedIds.has(rec.id)) {
           flagshipChecked++;
           const html = renderReaderArabicSegmentsHtml(rawText);
-          assert((html.match(/<p class="arabic-seg/g) || []).length >= 2, `Flagship deed #${rec.id} must render multiple <p class="arabic-seg"> elements`);
+          assert((html.match(/<p class="arabic-seg/g) || []).length >= 2, `Flagship punctuated deed #${rec.id} must render multiple <p class="arabic-seg"> elements`);
         }
       }
-      assert(flagshipChecked === flagshipIds.size, `Expected all ${flagshipIds.size} flagship long deeds in catalog sweep, checked ${flagshipChecked}`);
+      assert(unpunctuatedChecked === unpunctuatedCheckIds.size, `Expected all ${unpunctuatedCheckIds.size} unpunctuated/taqibat deeds in catalog sweep, checked ${unpunctuatedChecked}`);
+      assert(flagshipChecked === flagshipPunctuatedIds.size, `Expected all ${flagshipPunctuatedIds.size} flagship punctuated deeds in catalog sweep, checked ${flagshipChecked}`);
     }
   );
 
