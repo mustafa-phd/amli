@@ -683,460 +683,6 @@ export function validateShelfConsistency(datasets) {
   };
 
   const expectedDebtIds = [431, 481, 581, 582, 661];
-  for (const debtQuery of ["قضاء الدين", "أداء الدين"]) {
-    const debtIds = runSearchIds(debtQuery);
-    assert(
-      debtIds.length === expectedDebtIds.length && expectedDebtIds.every(id => debtIds.includes(id)),
-      `Debt query ${JSON.stringify(debtQuery)} expected exact IDs ${JSON.stringify(expectedDebtIds)}, got ${JSON.stringify(debtIds)}`
-    );
-    for (const badParentId of [473, 672]) {
-      assert(!debtIds.includes(badParentId), `Debt query ${JSON.stringify(debtQuery)} must exclude parent entry #${badParentId}`);
-    }
-  }
-
-  const suhurIds = runSearchIds("السحور");
-  assert(suhurIds.length >= 8, `Query "السحور" returned too few pre-dawn Sahar entries (${suhurIds.length})`);
-  for (const reqSaharId of [140, 141, 142, 144, 145]) {
-    assert(suhurIds.includes(reqSaharId), `Query "السحور" must include Ramadan Sahar entry #${reqSaharId}`);
-  }
-  for (const badSuhurId of [56, 58, 135, 136, 146, 208]) {
-    assert(!suhurIds.includes(badSuhurId), `Query "السحور" must exclude non-Sahar entry #${badSuhurId}`);
-  }
-
-  for (const sleepQuery of ["النوم", "نوم", "الأرق", "أرق"]) {
-    const sleepIds = runSearchIds(sleepQuery);
-    assert(sleepIds.length === 10, `Sleep query ${JSON.stringify(sleepQuery)} expected 10 true sleep entries, got ${sleepIds.length} (${JSON.stringify(sleepIds)})`);
-    for (const badSleepId of [441, 442, 443, 445, 446]) {
-      assert(!sleepIds.includes(badSleepId), `Sleep query ${JSON.stringify(sleepQuery)} must exclude chapter-header bleed entry #${badSleepId}`);
-    }
-  }
-  assert(
-    JSON.stringify(runSearchIds("نوم")) === JSON.stringify(runSearchIds("النوم")),
-    `Indefinite "نوم" and definite "النوم" must return identical entry IDs`
-  );
-
-  // Composite chapter-header bleed guards (الحمى, العوذات, الخوف)
-  const expectedFeverIds = [525, 526, 527, 528, 529, 530, 531, 532];
-  const feverIds = runSearchIds("الحمى");
-  assert(
-    JSON.stringify(feverIds) === JSON.stringify(expectedFeverIds),
-    `Query "الحمى" expected exact 8 fever entries ${JSON.stringify(expectedFeverIds)}, got ${JSON.stringify(feverIds)}`
-  );
-  const awdhatIds = runSearchIds("العوذات");
-  for (const badAwdhatId of [351, 352, 353, 354, 355, 356, 357, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 600, 601, 605]) {
-    assert(!awdhatIds.includes(badAwdhatId), `Query "العوذات" must exclude composite-header bleed entry #${badAwdhatId}`);
-  }
-  const expectedFearIds = [72, 500, 583, 586, 587, 589, 590];
-  const fearIds = runSearchIds("الخوف");
-  assert(
-    JSON.stringify(fearIds) === JSON.stringify(expectedFearIds),
-    `Query "الخوف" expected ${JSON.stringify(expectedFearIds)}, got ${JSON.stringify(fearIds)}`
-  );
-
-  // Definite/indefinite symmetry + امتحان disambiguation
-  const indefDefPairs = [
-    ["امتحانات", "الامتحانات"],
-    ["اختبار", "الاختبار"],
-    ["مذاكرة", "المذاكرة"],
-    ["أبوين", "الأبوين"],
-    ["تزويج", "التزويج"],
-    ["إنجاب", "الإنجاب"],
-    ["أولاد", "الأولاد"],
-    ["سحور", "السحور"],
-    ["أرق", "الأرق"],
-    ["امتحان", "الامتحان"]
-  ];
-  for (const [indef, def] of indefDefPairs) {
-    const indefIds = runSearchIds(indef);
-    const defIds = runSearchIds(def);
-    assert(indefIds.length > 0, `Indefinite query ${JSON.stringify(indef)} must return non-empty results`);
-    assert(
-      JSON.stringify(indefIds) === JSON.stringify(defIds),
-      `Definite/indefinite mismatch: ${JSON.stringify(indef)}=${JSON.stringify(indefIds)} vs ${JSON.stringify(def)}=${JSON.stringify(defIds)}`
-    );
-  }
-  assert(!runSearchIds("امتحان").includes(695), `Query "امتحان" must exclude unrelated entry #695`);
-
-  // Prefixed Arabic recall & devotional intent recall guards
-  assert(runSearchIds("المريض").includes(509), `Query "المريض" must include #509 (للمريض)`);
-  assert(runSearchIds("الصداع").includes(510), `Query "الصداع" must include #510 (لصداع)`);
-  assert(runSearchIds("الضيق").includes(678), `Query "الضيق" must include #678 (لضيق النفس)`);
-  assert(
-    JSON.stringify(runSearchIds("الديون")) === JSON.stringify(expectedDebtIds),
-    `Query "الديون" expected exact debt IDs ${JSON.stringify(expectedDebtIds)}, got ${JSON.stringify(runSearchIds("الديون"))}`
-  );
-  for (const rizqQuery of ["الفقر", "الغنى"]) {
-    const ids = runSearchIds(rizqQuery);
-    assert(ids.length >= 8 && ids.includes(577) && ids.includes(578), `Intent query ${JSON.stringify(rizqQuery)} returned unexpected IDs: ${JSON.stringify(ids)}`);
-  }
-  const griefIds = runSearchIds("الحزن");
-  assert(griefIds.length >= 10 && griefIds.includes(365), `Intent query "الحزن" must return distress/grief entries including #365`);
-
-  // Short-root Arabic word-boundary guards (الدين, عين)
-  const bareDebtIds = runSearchIds("الدين");
-  assert(
-    JSON.stringify(bareDebtIds) === JSON.stringify(expectedDebtIds),
-    `Query "الدين" expected ${JSON.stringify(expectedDebtIds)}, got ${JSON.stringify(bareDebtIds)}`
-  );
-  for (const badParentId of [473, 672]) {
-    assert(!bareDebtIds.includes(badParentId), `Query "الدين" must exclude parent entry #${badParentId}`);
-  }
-  const aynIds = runSearchIds("عين");
-  for (const badAynId of [84, 198, 268, 345, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 703]) {
-    assert(!aynIds.includes(badAynId), `Query "عين" must exclude substring false positive #${badAynId}`);
-  }
-  for (const reqAynId of [540, 541, 545]) {
-    assert(aynIds.includes(reqAynId), `Query "عين" must retain true eye entry #${reqAynId}`);
-  }
-
-  // Definite/indefinite devotional query parity (single-word ال stripping with >=3-char stem)
-  const definiteParityCases = [
-    ["حرز", "الحرز", 33],
-    ["عوذة", "العوذة", 33],
-    ["تعويذة", "التعويذة", 5],
-    ["تعقيب", "التعقيب", 16],
-    ["سجدة", "السجدة", 7],
-    ["وفاة", "الوفاة", 2],
-    ["نافلة", "النافلة", 1],
-    ["دعاء", "الدعاء", 316],
-    ["زيارة", "الزيارة", 105],
-    ["صلاة", "الصلاة", 139]
-  ];
-  for (const [indef, def, expectedCount] of definiteParityCases) {
-    const indefIds = runSearchIds(indef);
-    const defIds = runSearchIds(def);
-    assert(
-      defIds.length === expectedCount,
-      `Definite query ${JSON.stringify(def)} expected ${expectedCount} hits, got ${defIds.length}`
-    );
-    assert(
-      JSON.stringify(indefIds) === JSON.stringify(defIds),
-      `Definite/indefinite parity mismatch for ${JSON.stringify(def)} (${defIds.length}) vs ${JSON.stringify(indef)} (${indefIds.length})`
-    );
-  }
-
-  // Root-initial ال protection: must not match bare stripped fragments
-  const rootAlFragmentGuards = [
-    ["الذي", "دعاء ذي الحاجة"],
-    ["الله", "دعاء له في اليوم"],
-    ["الم", "دعاء م قصير"],
-    ["الم", "دعاء لم يذكر"],
-    ["الهم", "دعاء هم وغم"],
-    ["الذين", "دعاء ذين الاثنين"],
-    ["التي", "دعاء تي فقط"],
-    ["اله", "دعاء له في الشدة"],
-    ["الي", "دعاء لي ولأهلي"]
-  ];
-  for (const [term, text] of rootAlFragmentGuards) {
-    const normTerm = normArSearch(term);
-    const normText = normArSearch(text);
-    assert(
-      !matchesArWord(normText, normTerm),
-      `Root-initial ال term ${JSON.stringify(term)} must not match stripped fragment in ${JSON.stringify(text)}`
-    );
-  }
-  assert(matchesArWord(normArSearch("الحمد لله رب العالمين"), normArSearch("الله")), `Query "الله" must still match "لله"`);
-  assert(matchesArWord(normArSearch("دعاء للهم والغم"), normArSearch("الهم")), `Query "الهم" must still match "للهم"`);
-  assert(matchesArWord(normArSearch("دعاء لألم العين"), normArSearch("الم")), `Query "الم" must still match "لألم"`);
-
-  // Arabic proclitic query normalization recall & root-word/protected-lexeme guards
-  const procliticRecallChecks = [
-    ["دعاء للشفاء", 30, [597]],
-    ["للشفاء", 40, [597]],
-    ["دعاء للفرج", 50, [591, 692]],
-    ["دعاء للحفظ", 20, [575, 607]],
-    ["دعاء للزواج", 1, [369]],
-    ["للزواج", 1, [369]],
-    ["الشفاء والعافية", 30, [597]],
-    ["الرزق والبركة", 8, [577, 578]],
-    ["التوبة والاستغفار", 10, [371]]
-  ];
-  for (const [q, minHits, reqIds] of procliticRecallChecks) {
-    const ids = runSearchIds(q);
-    assert(
-      ids.length >= minHits,
-      `Proclitic query ${JSON.stringify(q)} returned too few hits (${ids.length} < ${minHits})`
-    );
-    for (const reqId of reqIds) {
-      assert(
-        ids.includes(reqId),
-        `Proclitic query ${JSON.stringify(q)} must include #${reqId}, got ${JSON.stringify(ids)}`
-      );
-    }
-  }
-  assert(
-    JSON.stringify(runSearchIds("للشفاء")) === JSON.stringify(runSearchIds("الشفاء")),
-    `Proclitic "للشفاء" must match definite "الشفاء"`
-  );
-  assert(
-    JSON.stringify(runSearchIds("للزواج")) === JSON.stringify(runSearchIds("الزواج")),
-    `Proclitic "للزواج" must match definite "الزواج"`
-  );
-  assert(
-    JSON.stringify(runSearchIds("والدين")) === JSON.stringify(runSearchIds("الوالدين")),
-    `Root-initial "والدين" must resolve to "الوالدين" without stripping "وال"`
-  );
-  assert(
-    !matchesArWord(normArSearch("قضاء الدين"), normArSearch("والدين")),
-    `Root-initial "والدين" must never match "الدين"`
-  );
-  assert(
-    !matchesArWord(normArSearch("دعاء الدار"), normArSearch("والد")),
-    `Root-initial "والد" must not strip "وال"`
-  );
-  assert(
-    !matchesArWord(normArSearch("دعاء الدة"), normArSearch("والدة")) && runSearchIds("والدة").includes(294),
-    `Root-initial "والدة" must remain protected and retain #294`
-  );
-  assert(
-    !matchesArWord(normArSearch("دعاء لهم في الشدة"), normArSearch("اللهم")),
-    `Protected lexeme "اللهم" must not match stripped fragment "لهم"`
-  );
-  assert(
-    !matchesArWord(normArSearch("دعاء الغيب"), normArSearch("بالغ")),
-    `Short token "بالغ" (< 5 chars) must not strip proclitic prefix`
-  );
-
-  // Distress synonym recall: كرب / الكرب -> #590, #608 and الضيق includes #590, #608, #678
-  const expectedKarbIds = [590, 608];
-  for (const karbQuery of ["كرب", "الكرب"]) {
-    const karbIds = runSearchIds(karbQuery);
-    assert(
-      JSON.stringify(karbIds) === JSON.stringify(expectedKarbIds),
-      `Query ${JSON.stringify(karbQuery)} expected exact IDs ${JSON.stringify(expectedKarbIds)}, got ${JSON.stringify(karbIds)}`
-    );
-  }
-  const diqIds = runSearchIds("الضيق");
-  for (const reqDiqId of [590, 608, 678]) {
-    assert(diqIds.includes(reqDiqId), `Query "الضيق" must include #${reqDiqId}`);
-  }
-
-  // Zero composite chapter-header bleed across all 8 newly filtered multi-topic headers
-  for (const nonSurahId of [669, 672, 673, 674, 675]) {
-    assert(!runSearchIds("السور").includes(nonSurahId), `Query "السور" must exclude composite-header bleed #${nonSurahId}`);
-    assert(!runSearchIds("الآيات").includes(nonSurahId), `Query "الآيات" must exclude composite-header bleed #${nonSurahId}`);
-  }
-  const abbasIds = runSearchIds("العباس");
-  assert(abbasIds.includes(256), `Query "العباس" must include #256 (زيارة أبي الفضل العباس)`);
-  for (const nonAbbasId of [253, 254, 255]) {
-    assert(!abbasIds.includes(nonAbbasId), `Query "العباس" must exclude composite-header bleed #${nonAbbasId}`);
-  }
-  const exactCompositeChecks = [
-    ["حديث الكساء", [390]],
-    ["مسلم", [243]],
-    ["هانئ", [244]],
-    ["براثا", [281]],
-    ["النواب الأربعة", [282]],
-    ["جمادى الأولى", []],
-    ["الاستيقاظ", [561, 562]],
-    ["قبل الصلاة", [408, 561]]
-  ];
-  for (const [q, expectedIds] of exactCompositeChecks) {
-    const actualIds = runSearchIds(q);
-    assert(
-      JSON.stringify(actualIds) === JSON.stringify(expectedIds),
-      `Composite-bleed guard for ${JSON.stringify(q)} expected ${JSON.stringify(expectedIds)}, got ${JSON.stringify(actualIds)}`
-    );
-  }
-
-  // Single-topic / shrine chapter queries retain full recall
-  const shrineRecallChecks = [
-    ["سامراء", 11],
-    ["بغداد", 3],
-    ["الكاظمين", 9]
-  ];
-  for (const [q, expectedCount] of shrineRecallChecks) {
-    const actualIds = runSearchIds(q);
-    assert(
-      actualIds.length === expectedCount,
-      `Shrine query ${JSON.stringify(q)} expected ${expectedCount} hits, got ${actualIds.length} (${JSON.stringify(actualIds)})`
-    );
-  }
-
-  // Five-noun case inflection, devotional alias, and participle synonym recall guards
-  const fiveNounChecks = [
-    ["أبو حمزة", [142]],
-    ["أبو ذر", [621]],
-    ["أبو الحسن", [38, 272]],
-    ["أبو طالب", [93]],
-    ["أبو القاسم", [102]]
-  ];
-  for (const [q, reqIds] of fiveNounChecks) {
-    const actualIds = runSearchIds(q);
-    for (const reqId of reqIds) {
-      assert(
-        actualIds.includes(reqId),
-        `Five-noun query ${JSON.stringify(q)} must include #${reqId}, got ${JSON.stringify(actualIds)}`
-      );
-    }
-  }
-  assert(runSearchIds("صلاة الوحشة").includes(471), `Query "صلاة الوحشة" must include #471`);
-  for (const waswasQuery of ["الوسواس", "وسواس"]) {
-    const ids = runSearchIds(waswasQuery);
-    for (const reqId of [476, 546]) {
-      assert(ids.includes(reqId), `Query ${JSON.stringify(waswasQuery)} must include #${reqId}, got ${JSON.stringify(ids)}`);
-    }
-  }
-  assert(
-    JSON.stringify(runSearchIds("وسواس")) === JSON.stringify(runSearchIds("الوسواس")),
-    `Indefinite "وسواس" and definite "الوسواس" must return identical entry IDs`
-  );
-  for (const prisonerQuery of ["السجين", "سجين", "المحبوس", "محبوس"]) {
-    const ids = runSearchIds(prisonerQuery);
-    for (const reqId of [66, 362]) {
-      assert(ids.includes(reqId), `Query ${JSON.stringify(prisonerQuery)} must include #${reqId}, got ${JSON.stringify(ids)}`);
-    }
-  }
-  const childbirthIds = runSearchIds("تسهيل الولادة");
-  for (const reqId of [524, 681]) {
-    assert(childbirthIds.includes(reqId), `Query "تسهيل الولادة" must include #${reqId}, got ${JSON.stringify(childbirthIds)}`);
-  }
-  const participleChecks = [
-    ["المسافر", "مسافر", 10, []],
-    ["المديون", "مديون", expectedDebtIds.length, expectedDebtIds],
-    ["الفقير", "فقير", 8, [577, 578]],
-    ["الحامل", "حامل", 2, [524, 681]],
-    ["المريض", "مريض", 10, [509]]
-  ];
-  for (const [defQ, indefQ, minHits, reqIds] of participleChecks) {
-    const defIds = runSearchIds(defQ);
-    const indefIds = runSearchIds(indefQ);
-    assert(defIds.length >= minHits, `Participle query ${JSON.stringify(defQ)} returned too few hits (${defIds.length} < ${minHits})`);
-    assert(
-      JSON.stringify(defIds) === JSON.stringify(indefIds),
-      `Definite/indefinite participle parity mismatch: ${JSON.stringify(defQ)}=${JSON.stringify(defIds)} vs ${JSON.stringify(indefQ)}=${JSON.stringify(indefIds)}`
-    );
-    for (const reqId of reqIds) {
-      assert(defIds.includes(reqId), `Participle query ${JSON.stringify(defQ)} must include #${reqId}`);
-    }
-  }
-  assert(
-    JSON.stringify(runSearchIds("المديون")) === JSON.stringify(expectedDebtIds),
-    `Query "المديون" expected exact debt IDs ${JSON.stringify(expectedDebtIds)}, got ${JSON.stringify(runSearchIds("المديون"))}`
-  );
-  const hamilIds = runSearchIds("الحامل");
-  for (const birthdayId of [124, 201, 205, 236]) {
-    assert(!hamilIds.includes(birthdayId), `Query "الحامل" must exclude Ma'sum birthday false positive #${birthdayId}`);
-  }
-
-  // Famous Mafatih devotional alias recall guards
-  const mafatihAliasChecks = [
-    ["علقمة", [264]],
-    ["دعاء علقمة", [264]],
-    ["البهاء", [141]],
-    ["دعاء البهاء", [141]],
-    ["المولد النبوي", [201]],
-    ["مولد النبي", [201]],
-    ["المولد", [201]],
-    ["مولد", [201]],
-    ["سورة ياسين", [391]],
-    ["ياسين", [299, 391]],
-    ["زيارة آل ياسين", [299]],
-    ["آل ياسين", [299]],
-    ["سورة الملك", [395, 671]],
-    ["سورة تبارك", [395, 671]],
-    ["الإمام علي", [93, 228]],
-    ["زيارة الإمام علي", [228]],
-    ["علي بن أبي طالب", [93, 228]],
-    ["الإمام علي بن أبي طالب", [93, 228]],
-    ["أبو عبد الله", [249, 263]],
-    ["زيارة أبو عبد الله", [249, 263]],
-    ["زين العابدين", [97, 233]],
-    ["علي بن الحسين", [97, 233]],
-    ["الإمام علي بن الحسين", [97, 233]],
-    ["زيارة الإمام علي بن الحسين", [46, 233]],
-    ["صاحب الزمان", [299, 301]],
-    ["إمام العصر", [299, 301]],
-    ["الإمام الحجة", [299, 301]],
-    ["الإمام التقي", [274, 275]],
-    ["الإمام النقي", [291, 292]],
-    ["علي النقي", [291, 292]],
-    ["الإمام علي النقي", [291, 292]],
-    ["زيارة الإمام علي النقي", [47, 291, 292]],
-    ["صلاة الفجر", [8, 426, 446]],
-    ["تعقيب الفجر", [8, 426]],
-    ["نافلة الفجر", [446]],
-    ["نوافل", [439, 440, 442, 443, 446]],
-    ["النوافل", [439, 440, 442, 443, 446]],
-    ["صلاة الرغائب", [106]],
-    ["صلاة الوتيرة", [7, 443]],
-    ["الصلوات الشعبانية", [120]],
-    ["الذاكرة", [501, 700]],
-    ["ذاكرة", [501, 700]],
-    ["تقوية الذاكرة", [501, 700]],
-    ["عاشورا", [263]]
-  ];
-  for (const [aliasQuery, reqIds] of mafatihAliasChecks) {
-    const actualIds = runSearchIds(aliasQuery);
-    for (const reqId of reqIds) {
-      assert(
-        actualIds.includes(reqId),
-        `Mafatih alias query ${JSON.stringify(aliasQuery)} must include #${reqId}, got ${JSON.stringify(actualIds)}`
-      );
-    }
-  }
-  const imamAliZiyaraIds = runSearchIds("زيارة الإمام علي");
-  for (const bleedId of [275, 302, 382]) {
-    assert(
-      !imamAliZiyaraIds.includes(bleedId),
-      `Query "زيارة الإمام علي" must exclude unrelated bleed entry #${bleedId}`
-    );
-  }
-  assert(
-    JSON.stringify(runSearchIds("زيارة الإمام علي بن الحسين")) === JSON.stringify([46, 233]),
-    `Greedy sub-phrase match for "زيارة الإمام علي بن الحسين" must resolve to Imam Sajjad ziyarat [46, 233], got ${JSON.stringify(runSearchIds("زيارة الإمام علي بن الحسين"))}`
-  );
-  assert(
-    JSON.stringify(runSearchIds("زيارة الإمام علي النقي")) === JSON.stringify([47, 291, 292]),
-    `Greedy sub-phrase match for "زيارة الإمام علي النقي" must resolve to Imam Hadi ziyarat [47, 291, 292], got ${JSON.stringify(runSearchIds("زيارة الإمام علي النقي"))}`
-  );
-  assert(
-    JSON.stringify(runSearchIds("نوافل")) === JSON.stringify([439, 440, 442, 443, 446]) &&
-      JSON.stringify(runSearchIds("النوافل")) === JSON.stringify([439, 440, 442, 443, 446]),
-    `Queries "نوافل" and "النوافل" must return [439, 440, 442, 443, 446]`
-  );
-  assert(
-    JSON.stringify(runSearchIds("عاشورا")) === JSON.stringify(runSearchIds("عاشوراء")),
-    `Query "عاشورا" must match "عاشوراء"`
-  );
-
-  // Exact Arabic title ranking guards (phraseAlts[0], للـ-prefixed, and indefinite title nouns)
-  const titleRankChecks = [
-    ["الامتحان", 366],
-    ["أداء الدين", 581],
-    ["الفقر", 576],
-    ["الفقر", 485],
-    ["الفرج", 591],
-    ["الفرج", 692],
-    ["الهم", 584],
-    ["المرض", 508],
-    ["المرض", 597],
-    ["الحفظ", 575],
-    ["الحفظ", 607],
-    ["الأمان", 547],
-    ["الميت", 349],
-    ["الصداع", 510],
-    ["السفر", 290],
-    ["زيارة آل ياسين", 299],
-    ["زيارة الإمام علي", 228],
-    ["زيارة الإمام علي بن الحسين", 233],
-    ["زيارة الإمام علي النقي", 291],
-    ["صلاة الفجر", 8],
-    ["صلاة الرغائب", 106],
-    ["الصلوات الشعبانية", 120]
-  ];
-  for (const [rankQuery, targetId] of titleRankChecks) {
-    const targetItem = indexById.get(targetId);
-    const sf = targetItem ? computeItemSearchFields(targetItem) : null;
-    const querySpec = buildExpandedQueryGroups(rankQuery);
-    const rank = sf ? titleMatchRankExpanded(sf._sTitle, querySpec) : -1;
-    assert(
-      rank === 2,
-      `Title ranking for query ${JSON.stringify(rankQuery)} on #${targetId} (${targetItem?.title}) expected rank 2, got ${rank}`
-    );
-  }
-
-  // 5-tier shared ranking & additive synonym expansion regression guards
   const runSortedSearchIds = (q) => {
     const querySpec = buildExpandedQueryGroups(q);
     const matched = [];
@@ -1147,201 +693,216 @@ export function validateShelfConsistency(datasets) {
     return sortSearchMatches(matched, querySpec, it => computeItemSearchFields(it)._sTitle).map(it => it.id);
   };
 
-  // All 685/685 discoverable entries must rank #1 for their own exact title
+  // Declarative search precision, recall, bleed-exclusion, and ranking table
+  const searchRules = [
+    // Debt, Suhur, sleep/insomnia, fever, awdhat, fear, short-root, proclitics, distress
+    { queries: ["قضاء الدين", "أداء الدين", "الديون", "الدين", "المديون"], exactIds: expectedDebtIds, mustExclude: [473, 672] },
+    { q: "السحور", minCount: 8, mustInclude: [140, 141, 142, 144, 145], mustExclude: [56, 58, 135, 136, 146, 208] },
+    { queries: ["النوم", "نوم", "الأرق", "أرق"], exactCount: 10, mustExclude: [441, 442, 443, 445, 446] },
+    { q: "الحمى", exactIds: [525, 526, 527, 528, 529, 530, 531, 532] },
+    { q: "العوذات", mustExclude: [351, 352, 353, 354, 355, 356, 357, 359, 360, 361, 362, 363, 364, 365, 366, 367, 368, 369, 370, 600, 601, 605] },
+    { q: "الخوف", exactIds: [72, 500, 583, 586, 587, 589, 590] },
+    { q: "امتحان", mustExclude: [695] },
+    { q: "المريض", mustInclude: [509] },
+    { q: "الصداع", mustInclude: [510] },
+    { q: "الضيق", mustInclude: [590, 608, 678] },
+    { queries: ["الفقر", "الغنى"], minCount: 8, mustInclude: [577, 578] },
+    { q: "الحزن", minCount: 10, mustInclude: [365] },
+    { q: "عين", mustInclude: [540, 541, 545], mustExclude: [84, 198, 268, 345, 403, 404, 405, 406, 407, 408, 409, 410, 411, 412, 703] },
+    { q: "دعاء للشفاء", minCount: 30, mustInclude: [597] },
+    { q: "للشفاء", minCount: 40, mustInclude: [597] },
+    { q: "دعاء للفرج", minCount: 50, mustInclude: [591, 692] },
+    { q: "دعاء للحفظ", minCount: 20, mustInclude: [575, 607] },
+    { queries: ["دعاء للزواج", "للزواج"], minCount: 1, mustInclude: [369] },
+    { q: "الشفاء والعافية", minCount: 30, mustInclude: [597] },
+    { q: "الرزق والبركة", minCount: 8, mustInclude: [577, 578] },
+    { q: "التوبة والاستغفار", minCount: 10, mustInclude: [371] },
+    { q: "والدة", mustInclude: [294] },
+    { queries: ["كرب", "الكرب"], exactIds: [590, 608] },
+    // Composite chapter-header bleed & shrine recall
+    { queries: ["السور", "الآيات"], mustExclude: [669, 672, 673, 674, 675] },
+    { q: "العباس", mustInclude: [256], mustExclude: [253, 254, 255] },
+    { q: "حديث الكساء", exactIds: [390] },
+    { q: "مسلم", exactIds: [243] },
+    { q: "هانئ", exactIds: [244] },
+    { q: "براثا", exactIds: [281] },
+    { q: "النواب الأربعة", exactIds: [282] },
+    { q: "جمادى الأولى", exactIds: [] },
+    { q: "الاستيقاظ", exactIds: [561, 562] },
+    { q: "قبل الصلاة", exactIds: [408, 561] },
+    { q: "سامراء", exactCount: 11 },
+    { q: "بغداد", exactCount: 3 },
+    { q: "الكاظمين", exactCount: 9 },
+    // Five-noun inflection, devotional aliases & participles
+    { q: "أبو حمزة", mustInclude: [142] },
+    { q: "أبو ذر", mustInclude: [621] },
+    { q: "أبو الحسن", mustInclude: [38, 272] },
+    { q: "أبو طالب", mustInclude: [93] },
+    { q: "أبو القاسم", mustInclude: [102] },
+    { q: "صلاة الوحشة", mustInclude: [471] },
+    { queries: ["الوسواس", "وسواس"], mustInclude: [476, 546] },
+    { queries: ["السجين", "سجين", "المحبوس", "محبوس"], mustInclude: [66, 362] },
+    { q: "تسهيل الولادة", mustInclude: [524, 681] },
+    { q: "الحامل", mustExclude: [124, 201, 205, 236] },
+    // Famous Mafatih devotional aliases
+    { queries: ["علقمة", "دعاء علقمة"], mustInclude: [264] },
+    { queries: ["البهاء", "دعاء البهاء"], mustInclude: [141] },
+    { queries: ["المولد النبوي", "مولد النبي", "المولد", "مولد"], mustInclude: [201] },
+    { q: "سورة ياسين", mustInclude: [391] },
+    { q: "ياسين", mustInclude: [299, 391] },
+    { queries: ["زيارة آل ياسين", "آل ياسين"], mustInclude: [299] },
+    { queries: ["سورة الملك", "سورة تبارك"], mustInclude: [395, 671] },
+    { queries: ["الإمام علي", "علي بن أبي طالب", "الإمام علي بن أبي طالب"], mustInclude: [93, 228] },
+    { q: "زيارة الإمام علي", mustInclude: [228], mustExclude: [275, 302, 382] },
+    { queries: ["أبو عبد الله", "زيارة أبو عبد الله"], mustInclude: [249, 263] },
+    { queries: ["زين العابدين", "علي بن الحسين", "الإمام علي بن الحسين"], mustInclude: [97, 233] },
+    { q: "زيارة الإمام علي بن الحسين", exactIds: [46, 233] },
+    { queries: ["صاحب الزمان", "إمام العصر", "الإمام الحجة"], mustInclude: [299, 301] },
+    { q: "الإمام التقي", mustInclude: [274, 275] },
+    { queries: ["الإمام النقي", "علي النقي", "الإمام علي النقي"], mustInclude: [291, 292] },
+    { q: "زيارة الإمام علي النقي", exactIds: [47, 291, 292] },
+    { q: "صلاة الفجر", mustInclude: [8, 426, 446] },
+    { q: "تعقيب الفجر", mustInclude: [8, 426] },
+    { q: "نافلة الفجر", mustInclude: [446] },
+    { queries: ["نوافل", "النوافل"], exactIds: [439, 440, 442, 443, 446] },
+    { q: "صلاة الرغائب", mustInclude: [106] },
+    { q: "صلاة الوتيرة", mustInclude: [7, 443] },
+    { q: "الصلوات الشعبانية", mustInclude: [120] },
+    { queries: ["الذاكرة", "ذاكرة", "تقوية الذاكرة"], mustInclude: [501, 700] },
+    { q: "عاشورا", mustInclude: [263] },
+    // Sorted ranking, surah, pain, Imam disambiguation & bleed guards
+    { q: "والدة صاحب الزمان", sorted: true, mustInclude: [294] },
+    { q: "امتحان الشيعة", sorted: true, mustInclude: [695] },
+    { queries: ["سورة الفلق", "سورة الناس", "سورة التكاثر", "سورة الحمد"], sorted: true, mustInclude: [668] },
+    { q: "سورة الكافرون", sorted: true, mustInclude: [401, 665] },
+    { q: "سورة النصر", sorted: true, mustInclude: [401] },
+    { q: "سورة الإخلاص", sorted: true, exactCount: 8 },
+    { queries: ["وجع الأسنان", "وجع الظهر", "وجع البطن", "وجع العين", "وجع الرأس", "وجع"], sorted: true, minCount: 1 },
+    { q: "سيد الشهداء", sorted: true, mustInclude: [249] },
+    { q: "سلمان الفارسي", sorted: true, exactIds: [284, 283] },
+    { q: "نافلة الليل", sorted: true, minCount: 8 },
+    { q: "المناجاة الخمس عشر", sorted: true, exactIds: [77] },
+    { q: "علي بن موسى", sorted: true, mustInclude: [322, 286], mustExclude: [273, 321], firstHasTag: "الإمام الرضا" },
+    { q: "موسى بن جعفر", sorted: true, exactCount: 17 },
+    { q: "صلاة الصبح", sorted: true, exactCount: 8, mustExclude: [427, 428, 429, 432, 433, 435, 436, 437, 438] },
+    { queries: ["زيارة عاشوراء", "زيارة عاشورا"], sorted: true, exactCount: 5, firstId: 263 },
+    { q: "دعاء العهد", sorted: true, exactCount: 3, firstId: 306 },
+    { queries: ["دعاء الامتحان", "دعاء امتحان", "دعاء للامتحان"], sorted: true, mustExclude: [695] },
+    { queries: ["العباس", "عباس", "زيارة العباس"], sorted: true, mustExclude: [197, 331] },
+    { q: "زيارة الإمام الرضا", sorted: true, mustExclude: [289, 290] },
+    { q: "القبور", sorted: true, mustExclude: [332, 333] }
+  ];
+
+  for (const rule of searchRules) {
+    const queries = rule.queries || [rule.q];
+    for (const q of queries) {
+      const ids = rule.sorted ? runSortedSearchIds(q) : runSearchIds(q);
+      if (rule.exactIds !== undefined) {
+        assert(JSON.stringify(ids) === JSON.stringify(rule.exactIds), `Query ${JSON.stringify(q)} expected exact IDs ${JSON.stringify(rule.exactIds)}, got ${JSON.stringify(ids)}`);
+      }
+      if (rule.exactCount !== undefined) {
+        assert(ids.length === rule.exactCount, `Query ${JSON.stringify(q)} expected ${rule.exactCount} hits, got ${ids.length} (${JSON.stringify(ids)})`);
+      }
+      if (rule.minCount !== undefined) {
+        assert(ids.length >= rule.minCount, `Query ${JSON.stringify(q)} returned too few hits (${ids.length} < ${rule.minCount})`);
+      }
+      for (const reqId of rule.mustInclude || []) {
+        assert(ids.includes(reqId), `Query ${JSON.stringify(q)} must include #${reqId}, got ${JSON.stringify(ids)}`);
+      }
+      for (const badId of rule.mustExclude || []) {
+        assert(!ids.includes(badId), `Query ${JSON.stringify(q)} must exclude #${badId}`);
+      }
+      if (rule.firstId !== undefined) {
+        assert(ids[0] === rule.firstId, `Query ${JSON.stringify(q)} must rank #${rule.firstId} first, got ${JSON.stringify(ids)}`);
+      }
+      if (rule.firstHasTag !== undefined) {
+        assert((indexById.get(ids[0])?.tags || []).includes(rule.firstHasTag), `Query ${JSON.stringify(q)} must rank an entry tagged ${JSON.stringify(rule.firstHasTag)} first, got #${ids[0]}`);
+      }
+    }
+  }
+
+  // Definite/indefinite, proclitic, participle & alias parity pairs
+  const parityPairs = [
+    ["نوم", "النوم"], ["امتحانات", "الامتحانات", { nonEmpty: true }], ["اختبار", "الاختبار", { nonEmpty: true }],
+    ["مذاكرة", "المذاكرة", { nonEmpty: true }], ["أبوين", "الأبوين", { nonEmpty: true }], ["تزويج", "التزويج", { nonEmpty: true }],
+    ["إنجاب", "الإنجاب", { nonEmpty: true }], ["أولاد", "الأولاد", { nonEmpty: true }], ["سحور", "السحور", { nonEmpty: true }],
+    ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
+    ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 5 }],
+    ["تعقيب", "التعقيب", { exactCount: 16 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
+    ["نافلة", "النافلة", { exactCount: 1 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 105 }],
+    ["صلاة", "الصلاة", { exactCount: 139 }],
+    ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
+    ["عاشورا", "عاشوراء"], ["صلاة الصبح", "صلاة الفجر", { sorted: true }],
+    ["مسافر", "المسافر", { minCount: 10 }], ["مديون", "المديون", { minCount: expectedDebtIds.length, mustInclude: expectedDebtIds }],
+    ["فقير", "الفقير", { minCount: 8, mustInclude: [577, 578] }], ["حامل", "الحامل", { minCount: 2, mustInclude: [524, 681] }],
+    ["مريض", "المريض", { minCount: 10, mustInclude: [509] }]
+  ];
+  for (const [a, b, opts = {}] of parityPairs) {
+    const fn = opts.sorted ? runSortedSearchIds : runSearchIds;
+    const aIds = fn(a);
+    const bIds = fn(b);
+    if (opts.nonEmpty) assert(aIds.length > 0, `Query ${JSON.stringify(a)} must return non-empty results`);
+    if (opts.exactCount !== undefined) assert(bIds.length === opts.exactCount, `Query ${JSON.stringify(b)} expected ${opts.exactCount} hits, got ${bIds.length}`);
+    if (opts.minCount !== undefined) assert(bIds.length >= opts.minCount, `Query ${JSON.stringify(b)} returned too few hits (${bIds.length} < ${opts.minCount})`);
+    for (const reqId of opts.mustInclude || []) assert(bIds.includes(reqId), `Query ${JSON.stringify(b)} must include #${reqId}`);
+    assert(JSON.stringify(aIds) === JSON.stringify(bIds), `Query parity mismatch: ${JSON.stringify(a)} (${aIds.length}) vs ${JSON.stringify(b)} (${bIds.length})`);
+  }
+
+  // Root-initial ال & proclitic word-boundary guards
+  const wordMatchCases = [
+    ["الذي", "دعاء ذي الحاجة", false], ["الله", "دعاء له في اليوم", false], ["الم", "دعاء م قصير", false],
+    ["الم", "دعاء لم يذكر", false], ["الهم", "دعاء هم وغم", false], ["الذين", "دعاء ذين الاثنين", false],
+    ["التي", "دعاء تي فقط", false], ["اله", "دعاء له في الشدة", false], ["الي", "دعاء لي ولأهلي", false],
+    ["الله", "الحمد لله رب العالمين", true], ["الهم", "دعاء للهم والغم", true], ["الم", "دعاء لألم العين", true],
+    ["والدين", "قضاء الدين", false], ["والد", "دعاء الدار", false], ["والدة", "دعاء الدة", false],
+    ["اللهم", "دعاء لهم في الشدة", false], ["بالغ", "دعاء الغيب", false]
+  ];
+  for (const [term, text, expected] of wordMatchCases) {
+    assert(
+      matchesArWord(normArSearch(text), normArSearch(term)) === expected,
+      `matchesArWord(${JSON.stringify(text)}, ${JSON.stringify(term)}) expected ${expected}`
+    );
+  }
+
+  // Exact Arabic title ranking guards (phraseAlts[0], للـ-prefixed, and indefinite title nouns)
+  const titleRankChecks = [
+    ["الامتحان", 366], ["أداء الدين", 581], ["الفقر", 576], ["الفقر", 485], ["الفرج", 591], ["الفرج", 692],
+    ["الهم", 584], ["المرض", 508], ["المرض", 597], ["الحفظ", 575], ["الحفظ", 607], ["الأمان", 547],
+    ["الميت", 349], ["الصداع", 510], ["السفر", 290], ["زيارة آل ياسين", 299], ["زيارة الإمام علي", 228],
+    ["زيارة الإمام علي بن الحسين", 233], ["زيارة الإمام علي النقي", 291], ["صلاة الفجر", 8],
+    ["صلاة الرغائب", 106], ["الصلوات الشعبانية", 120]
+  ];
+  for (const [rankQuery, targetId] of titleRankChecks) {
+    const targetItem = indexById.get(targetId);
+    const sf = targetItem ? computeItemSearchFields(targetItem) : null;
+    const rank = sf ? titleMatchRankExpanded(sf._sTitle, buildExpandedQueryGroups(rankQuery)) : -1;
+    assert(rank === 2, `Title ranking for query ${JSON.stringify(rankQuery)} on #${targetId} (${targetItem?.title}) expected rank 2, got ${rank}`);
+  }
+
+  // All discoverable entries must rank #1 with tier 4 for their own exact title
   for (const it of discIndex) {
     const sortedIds = runSortedSearchIds(it.title);
-    assert(
-      sortedIds.length > 0 && sortedIds[0] === it.id,
-      `Exact-title self-search for #${it.id} (${it.title}) must rank #${it.id} first, got ${JSON.stringify(sortedIds.slice(0, 3))}`
-    );
-    const sf = computeItemSearchFields(it);
-    const tier = titleMatchTierExpanded(sf._sTitle, buildExpandedQueryGroups(it.title));
+    assert(sortedIds.length > 0 && sortedIds[0] === it.id, `Exact-title self-search for #${it.id} (${it.title}) must rank #${it.id} first, got ${JSON.stringify(sortedIds.slice(0, 3))}`);
+    const tier = titleMatchTierExpanded(computeItemSearchFields(it)._sTitle, buildExpandedQueryGroups(it.title));
     assert(tier === 4, `Exact-title tier for #${it.id} must be 4, got ${tier}`);
   }
 
-  // Additive literal preservation: والدة صاحب الزمان (#294) & امتحان الشيعة (#695)
-  assert(runSortedSearchIds("والدة صاحب الزمان").includes(294), `Query "والدة صاحب الزمان" must include #294`);
-  assert(runSortedSearchIds("امتحان الشيعة").includes(695), `Query "امتحان الشيعة" must include #695`);
-
-  // Surah singular/plural & Ikhlas/Tawhid recall
-  const surahChecks = [
-    ["سورة الفلق", [668]],
-    ["سورة الناس", [668]],
-    ["سورة التكاثر", [668]],
-    ["سورة الكافرون", [401, 665]],
-    ["سورة النصر", [401]],
-    ["سورة الحمد", [668]]
-  ];
-  for (const [surahQ, reqIds] of surahChecks) {
-    const ids = runSortedSearchIds(surahQ);
-    for (const reqId of reqIds) {
-      assert(ids.includes(reqId), `Surah query ${JSON.stringify(surahQ)} must include #${reqId}, got ${JSON.stringify(ids)}`);
-    }
-  }
-  const ikhlasIds = runSortedSearchIds("سورة الإخلاص");
-  assert(ikhlasIds.length === 8, `Query "سورة الإخلاص" expected 8 Ikhlas/Tawhid entries, got ${ikhlasIds.length} (${JSON.stringify(ikhlasIds)})`);
-
-  // وجع -> ألم / الآلام symptom recall
-  for (const painQ of ["وجع الأسنان", "وجع الظهر", "وجع البطن", "وجع العين", "وجع الرأس", "وجع"]) {
-    const ids = runSortedSearchIds(painQ);
-    assert(ids.length > 0, `Pain query ${JSON.stringify(painQ)} must return non-empty results`);
-  }
-
-  // Devotional aliases & Imam al-Rida / Imam al-Kazim disambiguation
-  assert(runSortedSearchIds("سيد الشهداء").includes(249), `Query "سيد الشهداء" must include Imam Husayn entries`);
-  assert(
-    JSON.stringify(runSortedSearchIds("سلمان الفارسي")) === JSON.stringify([284, 283]),
-    `Query "سلمان الفارسي" expected [284, 283] (practice before reference_note), got ${JSON.stringify(runSortedSearchIds("سلمان الفارسي"))}`
-  );
-  assert(runSortedSearchIds("نافلة الليل").length >= 8, `Query "نافلة الليل" must return night-prayer entries`);
-  assert(
-    JSON.stringify(runSortedSearchIds("المناجاة الخمس عشر")) === JSON.stringify([77]),
-    `Query "المناجاة الخمس عشر" expected [77], got ${JSON.stringify(runSortedSearchIds("المناجاة الخمس عشر"))}`
-  );
-  const aliBinMusaIds = runSortedSearchIds("علي بن موسى");
-  assert(aliBinMusaIds.includes(322) && aliBinMusaIds.includes(286), `Query "علي بن موسى" must include Imam al-Rida entries (#322, #286)`);
-  assert(!aliBinMusaIds.includes(273) && !aliBinMusaIds.includes(321), `Query "علي بن موسى" must exclude Imam al-Kazim bleed (#273, #321)`);
-  assert(
-    (indexById.get(aliBinMusaIds[0])?.tags || []).includes("الإمام الرضا"),
-    `Query "علي بن موسى" must rank an Imam al-Rida entry first, got #${aliBinMusaIds[0]}`
-  );
-  const musaBinJafarIds = runSortedSearchIds("موسى بن جعفر");
-  assert(
-    musaBinJafarIds.length === 17,
-    `Query "موسى بن جعفر" expected 17 Imam al-Kazim entries, got ${musaBinJafarIds.length}`
-  );
-
-  // Morning-prayer composite-header bleed removal: صلاة الصبح matches صلاة الفجر (8 focused entries)
-  const subhIds = runSortedSearchIds("صلاة الصبح");
-  const fajrIds = runSortedSearchIds("صلاة الفجر");
-  assert(
-    subhIds.length === 8 && JSON.stringify(subhIds) === JSON.stringify(fajrIds),
-    `Query "صلاة الصبح" expected same 8 entries as "صلاة الفجر" (${JSON.stringify(fajrIds)}), got ${JSON.stringify(subhIds)}`
-  );
-  for (const bleedId of [427, 428, 429, 432, 433, 435, 436, 437, 438]) {
-    assert(!subhIds.includes(bleedId), `Query "صلاة الصبح" must exclude composite-header bleed #${bleedId}`);
-  }
-
-  // Arabic search ranking, synonym suppression, and metadata bleed regression guards
-  for (const ashuraQ of ["زيارة عاشوراء", "زيارة عاشورا"]) {
-    const ashuraIds = runSortedSearchIds(ashuraQ);
-    assert(
-      ashuraIds.length === 5 && ashuraIds[0] === 263,
-      `Query ${JSON.stringify(ashuraQ)} must rank #263 first of 5, got ${JSON.stringify(ashuraIds)}`
-    );
-  }
-  const ahdIds = runSortedSearchIds("دعاء العهد");
-  assert(
-    ahdIds.length === 3 && ahdIds[0] === 306,
-    `Query "دعاء العهد" must rank #306 first of 3, got ${JSON.stringify(ahdIds)}`
-  );
-  for (const examQ of ["دعاء الامتحان", "دعاء امتحان", "دعاء للامتحان"]) {
-    const examIds = runSortedSearchIds(examQ);
-    assert(
-      !examIds.includes(695),
-      `Multi-word exam query ${JSON.stringify(examQ)} must exclude #695, got ${JSON.stringify(examIds)}`
-    );
-  }
-  assert(runSortedSearchIds("امتحان الشيعة").includes(695), `Literal query "امتحان الشيعة" must retain #695`);
-  for (const abbasQ of ["العباس", "عباس", "زيارة العباس"]) {
-    const ids = runSortedSearchIds(abbasQ);
-    assert(
-      !ids.includes(197) && !ids.includes(331),
-      `Query ${JSON.stringify(abbasQ)} must exclude compiler-attribution bleed (#197, #331), got ${JSON.stringify(ids)}`
-    );
-  }
-  const ridaZiyaraIds = runSortedSearchIds("زيارة الإمام الرضا");
-  assert(
-    !ridaZiyaraIds.includes(289) && !ridaZiyaraIds.includes(290),
-    `Query "زيارة الإمام الرضا" must exclude composite-header bleed (#289, #290), got ${JSON.stringify(ridaZiyaraIds)}`
-  );
-  const gravesIds = runSortedSearchIds("القبور");
-  assert(
-    !gravesIds.includes(332) && !gravesIds.includes(333),
-    `Query "القبور" must exclude composite-header bleed (#332, #333), got ${JSON.stringify(gravesIds)}`
-  );
-
-  // Verify calendar (_sCore/_sGlobal) and library (filterLibraryItems) search parity across synonym keys, non-expanded queries & composite-type tokens
+  // Calendar (_sCore/_sGlobal) vs library (filterLibraryItems) search parity
   const parityQueries = [
     ...Object.keys(SEARCH_QUERY_SYNONYMS),
-    "كرب",
-    "الحمى",
-    "نوم",
-    "العوذات",
-    "الخوف",
-    "المريض",
-    "مريض",
-    "الصداع",
-    "الدين",
-    "عين",
-    "امتحانات",
-    "اختبار",
-    "مذاكرة",
-    "أبوين",
-    "تزويج",
-    "إنجاب",
-    "أولاد",
-    "سحور",
-    "أرق",
-    "أبو حمزة",
-    "أبو ذر",
-    "أبو الحسن",
-    "أبو طالب",
-    "أبو القاسم",
-    "صلاة الوحشة",
-    "تسهيل الولادة",
-    "وسواس",
-    "سجين",
-    "محبوس",
-    "مسافر",
-    "مديون",
-    "فقير",
-    "حامل",
-    "علقمة",
-    "دعاء علقمة",
-    "البهاء",
-    "دعاء البهاء",
-    "المولد النبوي",
-    "مولد النبي",
-    "المولد",
-    "مولد",
-    "سورة ياسين",
-    "ياسين",
-    "زيارة آل ياسين",
-    "آل ياسين",
-    "زيارة الإمام علي",
-    "زيارة الإمام علي بن الحسين",
-    "زيارة الإمام علي النقي",
-    "زيارة أبو عبد الله",
-    "النوافل",
-    "ذاكرة",
-    "دعاء للشفاء",
-    "للشفاء",
-    "دعاء للزواج",
-    "للزواج",
-    "الشفاء والعافية",
-    "الرزق والبركة",
-    "التوبة والاستغفار",
-    "والدين",
-    "سورة الملك",
-    "سورة تبارك",
-    "وداع",
-    "دخول",
-    "إذن",
-    "خواص",
-    "سور",
-    "آيات",
-    "تهليلات",
-    "استغفار",
-    "تسبيحات"
+    "كرب", "الحمى", "نوم", "العوذات", "الخوف", "المريض", "مريض", "الصداع", "الدين", "عين",
+    "امتحانات", "اختبار", "مذاكرة", "أبوين", "تزويج", "إنجاب", "أولاد", "سحور", "أرق",
+    "أبو حمزة", "أبو ذر", "أبو الحسن", "أبو طالب", "أبو القاسم", "صلاة الوحشة", "تسهيل الولادة",
+    "وسواس", "سجين", "محبوس", "مسافر", "مديون", "فقير", "حامل", "علقمة", "دعاء علقمة",
+    "البهاء", "دعاء البهاء", "المولد النبوي", "مولد النبي", "المولد", "مولد", "سورة ياسين",
+    "ياسين", "زيارة آل ياسين", "آل ياسين", "زيارة الإمام علي", "زيارة الإمام علي بن الحسين",
+    "زيارة الإمام علي النقي", "زيارة أبو عبد الله", "النوافل", "ذاكرة", "دعاء للشفاء", "للشفاء",
+    "دعاء للزواج", "للزواج", "الشفاء والعافية", "الرزق والبركة", "التوبة والاستغفار", "والدين",
+    "سورة الملك", "سورة تبارك", "وداع", "دخول", "إذن", "خواص", "سور", "آيات", "تهليلات",
+    "استغفار", "تسبيحات"
   ];
   for (const q of parityQueries) {
-    const querySpec = buildExpandedQueryGroups(q);
-    const calIds = [];
-    for (const it of discIndex) {
-      const sf = computeItemSearchFields(it);
-      if (sf && matchesItemSearchQuery(sf, querySpec)) calIds.push(it.id);
-    }
+    const calIds = runSearchIds(q);
     const libIds = filterLibraryItems(discIndex, q).map(it => it.id);
     assert(
       JSON.stringify(calIds) === JSON.stringify(libIds),

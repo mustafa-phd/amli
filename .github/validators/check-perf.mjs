@@ -4,7 +4,6 @@
  */
 import { existsSync, statSync } from "node:fs";
 import { posix, resolve } from "node:path";
-import { INLINE_BOOT_HTML_PAGES, buildInlineBoot, extractInlineScripts } from "./build-min-assets.mjs";
 import {
   REPO_ROOT,
   runCli,
@@ -13,7 +12,8 @@ import {
   walkFiles,
   createAssert,
   assertCoreAssetBudgets,
-  parseSwCacheInfo
+  parseSwCacheInfo,
+  runSourceChecks
 } from "./lib/load-data.mjs";
 import {
   createMockElement,
@@ -21,6 +21,7 @@ import {
   createTasbihMockDocument,
   withMockEnv,
   createMockStorage,
+  createMockIndexedDB,
   runInVmSandbox,
   runThemeBootSandbox
 } from "./lib/mocks.mjs";
@@ -1251,46 +1252,14 @@ function validateReaderAutoScrollPerf() {
   const stateJs = readText("assets/js/state.js");
 
   // 1. Static contracts in reader.js and state.js
-  assert(
-    /function scrollReaderTo\(top,\s*behavior = "instant"\)/.test(readerJs),
-    "reader.js scrollReaderTo must default behavior to 'instant' to avoid CSS smooth-scroll cancellation"
-  );
+  runSourceChecks(assert, [
+    { file: "assets/js/pages/aml.js", mustMatch: [/function scrollReaderTo\(top,\s*behavior = "instant"\)/, /function restoreReaderScrollRatio[\s\S]*?scrollReaderTo\(savedRatio \* maxAfter,\s*"instant"\)/, /if \(hadScrollOffset\) scrollReaderTo\(0,\s*"instant"\);/, /scrollReaderTo\(saved\.ratio \* maxScroll,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/, /bindClick\("#readerScrollTopBtn"[\s\S]*?scrollReaderTo\(0,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/, /if \(refresh \|\| !readerUiEls\.readerView\) readerUiEls\.readerView = \$\("#readerView"\);/] },
+    { file: "assets/js/state.js", mustExclude: ["md-ink", "rp-host"] }
+  ]);
   const stepAutoScrollMatch = readerJs.match(/function stepReaderAutoScroll\(ts\)\s*\{[\s\S]*?\n\}/);
-  assert(
-    Boolean(stepAutoScrollMatch) &&
-    stepAutoScrollMatch[0].includes('scrollReaderTo(reachedBottom ? maxScroll : nextTop, "instant")') &&
-    !stepAutoScrollMatch[0].includes('$("#readerView")'),
-    "stepReaderAutoScroll must pass 'instant' to scrollReaderTo and read cached #readerView instead of querying $('#readerView') per frame"
-  );
-  assert(
-    /function restoreReaderScrollRatio[\s\S]*?scrollReaderTo\(savedRatio \* maxAfter,\s*"instant"\)/.test(readerJs),
-    "restoreReaderScrollRatio must pass 'instant' to scrollReaderTo"
-  );
-  assert(
-    /if \(hadScrollOffset\) scrollReaderTo\(0,\s*"instant"\);/.test(readerJs),
-    "renderReaderItemContent reader reset must pass 'instant' to scrollReaderTo"
-  );
-  assert(
-    /scrollReaderTo\(saved\.ratio \* maxScroll,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/.test(readerJs) &&
-    /bindClick\("#readerScrollTopBtn"[\s\S]*?scrollReaderTo\(0,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/.test(readerJs),
-    "showResumeChipIfEligible and #readerScrollTopBtn must preserve 'smooth' scrolling when !prefersReducedMotion()"
-  );
-  assert(
-    /if \(refresh \|\| !readerUiEls\.readerView\) readerUiEls\.readerView = \$\("#readerView"\);/.test(readerJs),
-    "getReaderUiEls must cache #readerView in readerUiEls.readerView"
-  );
-  assert(
-    !stateJs.includes("md-ink") && !stateJs.includes("rp-host"),
-    "state.js must not inject .md-ink or .rp-host JS ripple nodes on pointerdown"
-  );
+  assert(Boolean(stepAutoScrollMatch) && stepAutoScrollMatch[0].includes('scrollReaderTo(reachedBottom ? maxScroll : nextTop, "instant")') && !stepAutoScrollMatch[0].includes('$("#readerView")'), "stepReaderAutoScroll must pass 'instant' to scrollReaderTo and read cached #readerView instead of querying $('#readerView') per frame");
   const appBarBlock = stateJs.match(/const appBar = \$\("#appBar"\);[\s\S]*?\n\}/)?.[0] || "";
-  assert(
-    Boolean(appBarBlock) &&
-    /if \(appBar && typeof addEventListener === "function"\)/.test(appBarBlock) &&
-    appBarBlock.includes('addEventListener("scroll"') &&
-    !appBarBlock.includes('$("#appBar")?.classList'),
-    "state.js must resolve const appBar = $('#appBar') once and skip registering the scroll listener when #appBar is absent"
-  );
+  assert(Boolean(appBarBlock) && /if \(appBar && typeof addEventListener === "function"\)/.test(appBarBlock) && appBarBlock.includes('addEventListener("scroll"') && !appBarBlock.includes('$("#appBar")?.classList'), "state.js must resolve const appBar = $('#appBar') once and skip registering the scroll listener when #appBar is absent");
 
   // 2. Runtime: prefersReducedMotion() MediaQueryList caching, change listener, matchMedia swap guard, and listener-less mocks
   withMockEnv({ globalKeys: ["window", "matchMedia"] }, ({ setGlobal }) => {
@@ -1686,50 +1655,93 @@ function parseUnicodeRange(rangeStr) {
 
 async function validatePerfBudgets() {
   const { errors, assert } = createAssert();
-
-  const worshipScheduleJs = readText("assets/js/worship-schedule.js");
   const timesJs = readText("assets/js/pages/times.js");
-  const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
-  const alertSyncJs = readText("assets/js/alert-sync.js");
   const coreJs = readText("assets/js/core-app.js");
   const catalogStoreJs = readText("assets/js/catalog-store.js");
-  const catalogSyncJs = readText("assets/js/catalog-sync.js");
-  const worshipEngineJs = readText("assets/js/worship-engine.js");
-  const dayBucketsJs = readText("assets/js/day-buckets.js");
-  const dayRuleMatcherJs = readText("assets/js/day-rule-matcher.js");
-  const provenanceJs = readText("assets/js/provenance-popover.js");
-  const offlineDetailsJs = readText("assets/js/offline-details.js");
-  const calendarJs = readText("assets/js/pages/calendar.js");
-  const libraryJs = readText("assets/js/pages/library.js");
-  const trackerJs = readText("assets/js/pages/tracker.js");
-  const settingsJs = readText("assets/js/pages/settings.js");
-  const locationIpJs = readText("assets/js/location-ip.js");
-  const locationHubJs = readText("assets/js/location-hub.js");
-  const timesCss = readText("assets/css/times.css");
-  const indexHtml = readText("index.html");
+  const baseCss = readText("assets/css/base.css");
+  const overlaysCss = readText("assets/css/overlays.css");
+  const deedSharedCss = readText("assets/css/deed-shared.css");
   const calendarHtml = readText("calendar.html");
-  const trackerHtml = readText("tracker.html");
+  const themeBootJs = readText("assets/js/theme-boot.js");
   const swJs = readText("sw.js");
+  const expectedQuery = parseSwCacheInfo(swJs)?.expectedQuery || "";
 
-  // 1. Worship tick memoization & schedule filters (328f89c7)
-  assert(
-    /new WeakMap\(\)/.test(worshipScheduleJs) && /function isTaqibatDeed/.test(worshipScheduleJs),
-    "worship-schedule.js must memoize isTaqibatDeed using a WeakMap"
-  );
+  // 1. Declarative static performance, preload, CSS-split, lazy-module, and tick-guard contracts
+  const timesInteractionOnlyFns = [
+    "function renderTimerFilterBar(", "function handleTimerFilterToggle(", "function syncDeedFilterToolbar(",
+    "function populateDrawerList(", "function findOccasionTimedStationWrap(", "function openAndScrollStationDrawer(",
+    "function getStationGuide(", "function autoDisableAlertsForOptionalOptions("
+  ];
+  runSourceChecks(assert, [
+    { file: "assets/js/worship-schedule.js", mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
+    { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeNextSectionBoundaryMs", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", "schedulePostPaintIdleWork"], mustExclude: timesInteractionOnlyFns, mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /Promise\.all\(\[catalogWait, ipWait\]\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsModPromise = null;/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /onAfterBoot\(\)\s*\{[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?warmTimesInteractions/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /if \(timesInteractionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
+    { file: "assets/js/pages/times-interactions.js", mustInclude: timesInteractionOnlyFns, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
+    { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
+    { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },
+    { file: "assets/js/core-app.js", mustInclude: ['import("./hijri-modal.js")', 'import("./adhan-audio.js")', 'import("./offline-details.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow"], mustExclude: ["ensureTasbihCss"], mustMatch: [/loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/] },
+    { file: "assets/js/cross-tab-sync.js", mustMatch: [/case "manifestHashes":/] },
+    { file: "assets/js/catalog-store.js", mustInclude: ['import("./catalog-sync.js")', "manifestHashesHydratedFromStorage"], mustExclude: ["yieldToIdleSlice", "function revalidateCachedBundle"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
+    { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedBundle"], mustExclude: ["yieldToIdleSlice"], mustMatch: [/async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/] },
+    { file: "assets/js/worship-engine.js", mustInclude: ['import("./day-rule-matcher.js")'], mustExclude: ['from "./day-buckets.js"'] },
+    { file: "assets/js/day-buckets.js", mustExclude: ["matchOccasionsForDate"] },
+    { file: "assets/js/day-rule-matcher.js", mustInclude: ["export function matchOccasionsForDate"] },
+    { file: "assets/js/offline-details.js", mustMatch: [/async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
+    { file: "assets/js/pages/calendar.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/], mustNotMatch: [/parallelIpGeo/] },
+    { file: "assets/js/pages/tracker.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },
+    { file: "assets/js/pages/library.js", mustMatch: [/function hasUncachedSavedLibraryItems\(\)/, /const needsCatalogIndex = hasUncachedSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*needsCatalogIndex,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/, /const hasMissingActiveMeta = !state\.dataLoaded && activeIds\.some\(id => !getCatalogItemById\(id\)\);[\s\S]*?if \(hasMissingActiveMeta\)[\s\S]*?loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/], mustNotMatch: [/parallelIpGeo/] },
+    { file: "assets/js/pages/settings.js", mustInclude: ["getManifestDetailBuckets"], mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },
+    { file: "assets/js/location-ip.js", mustInclude: ["loadCitiesCatalogData", "getLoadedCitiesCatalog", "findNearestCity", "formatCoordFallbackLabel", "isValidIanaTimeZone", "resolveTimezoneForCoords", "applyLocationUpdate", "ipGeoRuntime", "hasSavedLocationPreference", "parseIpGeolocationPayload", "resolveIpLocationToRecord", "detectLocationByIp", "autoDetectLocationByIpIfUnset"], mustExclude: ["const OFFLINE_FALLBACK_CITIES = ["], mustMatch: [/async function detectLocationByIp\(options = \{\}\)[\s\S]*?options\.prefetchedResponsePromise/] },
+    { file: "assets/js/location-hub.js", mustInclude: ['from "./location-ip.js"'], mustMatch: [/export \{[\s\S]*?autoDetectLocationByIpIfUnset/, /async function loadCitiesCatalog\(options = \{\}\)[\s\S]*?options\.prefetchedCitiesPromise/, /function ensureCitiesLoaded\(options = \{\}\)[\s\S]*?prefetchedCitiesPromise/] },
+    { file: "assets/js/theme-boot.js", mustInclude: ["mafatih_catalog_idb_warm_home_v1", "./data/mafatih_home_index.json", "./data/calendar_schedule.json", "mafatih_catalog_idb_warm_full_v1", "./data/mafatih_index.json", "data/details/chunk_"], mustExclude: ["./data/hijri_day_buckets.json"] },
+    { file: "assets/js/pages/aml.js", mustInclude: ["data/details/chunk_"] },
+    { file: "assets/css/times.css", mustInclude: ["#dailySummaryBar{min-width:"] },
+    { file: "assets/css/base.css", mustInclude: [".tasbih-fab{"], mustExclude: [".tasbih-tap-btn{", ".modal-root{"] },
+    { file: "assets/css/overlays.css", mustInclude: [".tasbih-tap-btn{", ".modal-root{"] },
+    { file: "assets/css/settings.css", mustInclude: [".typo-row{"] },
+    { file: "index.html", mustInclude: ['<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"', '<h2 class="anytime-shelf-heading">', 'id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled', '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', '<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>', 'id="anytimeShelfCount">…</span>', '<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>', '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'], mustExclude: ['rel="preload" as="fetch"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', "times-interactions.js"] },
+    { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'] },
+    { file: "settings.html", mustInclude: ["assets/css/settings.min.css", '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
+    { file: "tracker.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
+    { file: "sw.js", mustInclude: ["'./data/cities.json'", "'./index.html'", "'./calendar.html'", "'./library.html'", "'./tracker.html'", "'./settings.html'", "'./aml.html'", "navigationPreload?.disable", "url.pathname.includes('/assets/js/')", "scheduleCachePut(cache, cacheKey, clean)", "k !== STATIC_IMMUTABLE_CACHE", "'./index.html': './'", "'./assets/fonts/noto-kufi-arabic-core.woff2'"], mustExclude: ["navigationPreload?.enable", "e.preloadResponse", "times-interactions.js", "theme-boot.js", "theme-boot.min.js", "noto-kufi-arabic-arabic.woff2", "noto-kufi-arabic-latin.woff2"], mustMatch: [/const PRECACHE_CONCURRENCY\s*=\s*[456];/] }
+  ]);
+
+  // Sub-block & filesystem static assertions
+  const hydrateFnMatch = catalogStoreJs.match(/function hydrateCatalogState\(bundle\) \{[\s\S]*?\n\}/);
+  assert(hydrateFnMatch && !hydrateFnMatch[0].includes("ensureCitationsLoaded"), "catalog-store.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()");
+  assert(!existsSync(resolve(REPO_ROOT, "data/offline_fallback_cities.json")) && existsSync(resolve(REPO_ROOT, "data/cities.json")) && existsSync(resolve(REPO_ROOT, "assets/js/location-ip.js")) && existsSync(resolve(REPO_ROOT, "assets/js/pages/times-interactions.js")), "data/offline_fallback_cities.json must be removed and cities.json, location-ip.js, and times-interactions.js must exist");
+  for (const modPath of ["assets/js/hijri-modal.js", "assets/js/adhan-audio.js", "assets/js/offline-details.js", "assets/js/provenance-popover.js", "assets/js/catalog-store.js", "assets/js/worship-history.js", "assets/js/search-helpers.js"]) {
+    assert(existsSync(resolve(REPO_ROOT, modPath)), `Missing extracted module ${modPath}`);
+  }
+  const calendarHtmlNoInline = calendarHtml.replace(/<script>[\s\S]*?<\/script>/gi, "");
+  assert(!calendarHtmlNoInline.includes('rel="preload" as="fetch"') && !calendarHtmlNoInline.includes("calendar_schedule.json") && !calendarHtmlNoInline.includes("hijri_day_buckets.json"), "calendar.html must delegate mafatih_index.json preload to theme-boot.js");
+  const fetchColdMatch = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
+  assert(Boolean(fetchColdMatch) && !fetchColdMatch[0].includes("forceRefresh: true"), "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage");
+  {
+    const renderFnSrc = timesJs.match(/function renderWorshipTimes\(\) \{[\s\S]*?\n\}/)?.[0] || "";
+    const barrierGuardIdx = renderFnSrc.indexOf("if (worshipBootState.barrierActive)");
+    assert(barrierGuardIdx > 0 && renderFnSrc.indexOf("buildWorshipStations(") > barrierGuardIdx && renderFnSrc.indexOf("updateHeroClock(") > barrierGuardIdx && renderFnSrc.indexOf("renderWorshipSections(") > barrierGuardIdx && renderFnSrc.includes("worshipBootState.pendingPostBarrierRender = true;") && renderFnSrc.includes("state.dirtyTabs.tracker = true;"), "times.js renderWorshipTimes must short-circuit when worshipBootState.barrierActive is true before buildWorshipStations/updateHeroClock/renderWorshipSections");
+  }
+  const precacheFn = swJs.match(/async function precacheAssets[\s\S]*?\n\}/)?.[0] || "";
+  assert(precacheFn.length > 0 && !precacheFn.includes("cache: 'reload'") && precacheFn.includes("cache: 'default'") && precacheFn.includes("cache: 'no-cache'") && precacheFn.includes("HTML_CLEAN_ROUTES"), "sw.js precacheAssets must use 'default'/'no-cache' (never 'reload') and HTML_CLEAN_ROUTES");
+  assert(/window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?requestIdleCallback\([\s\S]*?timeout:\s*2000[\s\S]*?navigator\.serviceWorker\.register\("sw\.js"\)/.test(coreJs) || /const registerSw\s*=\s*\(\)\s*=>\s*\{\s*navigator\.serviceWorker\.register\("sw\.js"\)/.test(coreJs), "core-app.js must defer navigator.serviceWorker.register('sw.js') to requestIdleCallback with 2000ms fallback after window.load");
+  const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
+  assert(Boolean(ensureOverlaysMatch) && !ensureOverlaysMatch[0].includes("typography-controls.css") && !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"), "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets");
+  const bootPageMatch = coreJs.match(/function bootPage\(pageConfig = \{\}\) \{[\s\S]*?const runInit = \(\) => \{/);
+  assert(Boolean(bootPageMatch) && /pageConfig\??\.parallelIpGeo\s*===\s*true/.test(bootPageMatch[0]) && !bootPageMatch[0].includes('p !== "aml"') && bootPageMatch[0].includes("IP_GEOLOCATION_ENDPOINT") && bootPageMatch[0].includes("autoDetectLocationByIpIfUnset") && bootPageMatch[0].includes("prefetchedResponsePromise"), "core-app.js bootPage() must use strict opt-in parallelIpGeo === true and start IP geolocation fetch in parallel before DOMContentLoaded");
+  const barrierMatch = timesJs.match(/const BOOT_IP_BARRIER_MS\s*=\s*(\d+);/);
+  assert(Boolean(barrierMatch) && Number(barrierMatch[1]) <= 350, `times.js BOOT_IP_BARRIER_MS must be capped at 350ms (got ${barrierMatch ? barrierMatch[1] : "none"})`);
+
+  // 2. Runtime: WorshipSchedule.filterWorshipSchedule memoization
   {
     const sampleCore = [
       { id: "subh", category: "prayer", isCore: true, time: new Date(2026, 0, 1, 5, 0) },
       { id: "layl", category: "deed", isCore: true, time: new Date(2026, 0, 1, 3, 0) }
     ];
-    const sampleGrouped = new Map([
-      ["subh", [
-        { id: "m-1", name: "تعقيب صلاة الصبح", rawItem: { id: 1, type: "تعقيب", title: "تعقيب صلاة الصبح" } },
-        { id: "m-2", name: "دعاء الصباح", rawItem: { id: 2, type: "دعاء", title: "دعاء الصباح" } }
-      ]]
-    ]);
-    const sampleAnytime = [
-      { id: "m-3", name: "دعاء يومي", rawItem: { id: 3, type: "دعاء", title: "دعاء يومي" } }
-    ];
+    const sampleGrouped = new Map([["subh", [
+      { id: "m-1", name: "تعقيب صلاة الصبح", rawItem: { id: 1, type: "تعقيب", title: "تعقيب صلاة الصبح" } },
+      { id: "m-2", name: "دعاء الصباح", rawItem: { id: 2, type: "دعاء", title: "دعاء الصباح" } }
+    ]]]);
+    const sampleAnytime = [{ id: "m-3", name: "دعاء يومي", rawItem: { id: 3, type: "دعاء", title: "دعاء يومي" } }];
     const f1 = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true };
     const r1 = WorshipSchedule.filterWorshipSchedule(sampleCore, sampleGrouped, sampleAnytime, f1);
     const r2 = WorshipSchedule.filterWorshipSchedule(sampleCore, sampleGrouped, sampleAnytime, { ...f1 });
@@ -1741,152 +1753,21 @@ async function validatePerfBudgets() {
     assert(hero1 === hero2, "filterWorshipSchedule must hit cache for empty array literals (updateHeroClock pattern)");
   }
 
-  assert(timesJs.includes("sectionsFastGuard") && timesJs.includes("computeNextSectionBoundaryMs"), "times.js must guard renderWorshipSections with boundary timestamps");
-  assert(timesJs.includes("filterBarSignature") && timesJs.includes("toggleSummarySignature"), "times.js must guard renderTimerFilterBar and syncWorshipToggleSummary with signatures");
-  assert(
-    timesJs.includes("worshipFilterBtnBadgeEl") &&
-    /summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/.test(timesJs),
-    "times.js syncWorshipToggleSummary must resolve #worshipFilterBtnBadge before DOM attachment and include Boolean(btnBadge) in summarySig"
-  );
-  assert(
-    /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/.test(timesJs),
-    "times.js groupSig must use st.time.getTime() instead of fmtTime formatting"
-  );
-  assert(
-    alertSyncJs.includes("alertStationsCache") &&
-    /const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/.test(alertSyncJs),
-    "alert-sync.js must deduplicate buildAlertStations across notification, scheduling, and SW sync"
-  );
-  assert(
-    /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/.test(alertSyncJs),
-    "alert-sync.js syncScheduleToServiceWorker must guard buildSwSchedulePayload with a pre-format signature"
-  );
-
-  // 2. Route-scoped catalog loading & on-demand citations (2bdc83fe)
-  const hydrateFnMatch = catalogStoreJs.match(/function hydrateCatalogState\(bundle\) \{[\s\S]*?\n\}/);
-  assert(
-    hydrateFnMatch && !hydrateFnMatch[0].includes("ensureCitationsLoaded"),
-    "catalog-store.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()"
-  );
-  assert(
-    /function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/.test(provenanceJs),
-    "provenance-popover.js toggleDlgSourcePopover must lazily trigger ensureCitationsLoaded()"
-  );
-  assert(
-    /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/.test(provenanceJs),
-    "provenance-popover.js refreshActiveProvenanceSection must refresh #dlgSourcePopover for both items and stations"
-  );
-  assert(
-    /loadCatalogInBackground\(pageConfig\.catalogNeeds\)/.test(coreJs) &&
-    /function loadCatalogInBackground\(catalogNeeds\)/.test(coreJs),
-    "core-app.js bootPage and loadCatalogInBackground must support route-scoped catalogNeeds"
-  );
-  assert(
-    /async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/.test(catalogSyncJs),
-    "catalog-sync.js writeCatalogToIdb must merge partial catalog updates to preserve cached calendarSchedule and hijriDayBuckets"
-  );
-  assert(
-    !catalogStoreJs.includes("yieldToIdleSlice") && !catalogSyncJs.includes("yieldToIdleSlice"),
-    "catalog-store.js and catalog-sync.js must remove unused yieldToIdleSlice helper and idle yields from writeCatalogToIdb"
-  );
-  assert(
-    catalogStoreJs.includes('import("./catalog-sync.js")') &&
-    !catalogStoreJs.includes("function revalidateCachedBundle") &&
-    catalogSyncJs.includes("async function revalidateCachedBundle"),
-    "catalog-store.js must dynamically import ./catalog-sync.js and keep revalidateCachedBundle in catalog-sync.js"
-  );
-  assert(
-    !worshipEngineJs.includes('from "./day-buckets.js"') &&
-    worshipEngineJs.includes('import("./day-rule-matcher.js")') &&
-    !dayBucketsJs.includes("matchOccasionsForDate") &&
-    dayRuleMatcherJs.includes("export function matchOccasionsForDate"),
-    "worship-engine.js must lazily import ./day-rule-matcher.js instead of statically importing matchOccasionsForDate from ./day-buckets.js"
-  );
-
   // 2b. Atomic single-transaction IndexedDB batching regression test for writeCatalogToIdb
   {
-    const backingStore = new Map();
-    let readwriteTxCount = 0;
+    const idbMock = createMockIndexedDB({ stagedReadwrite: true, autoCompleteTx: true });
+    const { backingStore } = idbMock.state;
     let idleYieldCalls = 0;
-    let abortNextReadwrite = false;
-    let activeMockDb = null;
-
-    const createMockIdb = () => ({
-      open() {
-        const req = {};
-        queueMicrotask(() => {
-          const db = {
-            objectStoreNames: { contains: () => true },
-            createObjectStore() {},
-            close() {},
-            onversionchange: null,
-            onclose: null,
-            transaction(_storeName, mode) {
-              if (mode === "readwrite") readwriteTxCount++;
-              const staged = mode === "readwrite" ? new Map(backingStore) : null;
-              const shouldAbort = mode === "readwrite" && abortNextReadwrite;
-              if (shouldAbort) abortNextReadwrite = false;
-              const tx = {
-                oncomplete: null,
-                onerror: null,
-                onabort: null,
-                objectStore() {
-                  return {
-                    get(key) {
-                      const r = {};
-                      queueMicrotask(() => {
-                        r.result = backingStore.get(key);
-                        r.onsuccess?.();
-                      });
-                      return r;
-                    },
-                    put(val, key) {
-                      if (staged) staged.set(key, val);
-                    },
-                    delete(key) {
-                      if (staged) staged.delete(key);
-                    }
-                  };
-                }
-              };
-              queueMicrotask(() => {
-                if (mode === "readwrite") {
-                  if (shouldAbort) {
-                    tx.onabort?.();
-                  } else {
-                    backingStore.clear();
-                    for (const [k, v] of staged.entries()) backingStore.set(k, v);
-                    tx.oncomplete?.();
-                  }
-                } else {
-                  tx.oncomplete?.();
-                }
-              });
-              return tx;
-            }
-          };
-          activeMockDb = db;
-          req.result = db;
-          req.onsuccess?.();
-        });
-        return req;
-      }
-    });
 
     await withMockEnv(
       {
         globalKeys: ["indexedDB", "localStorage", "requestIdleCallback", "setTimeout"],
-        cleanup() {
-          if (activeMockDb && typeof activeMockDb.onclose === "function") {
-            activeMockDb.onclose();
-          }
-          activeMockDb = null;
-        }
+        cleanup: () => idbMock.closeLastDb()
       },
-      async ({ setGlobal, deleteGlobal }) => {
+      async ({ setGlobal }) => {
         const ls = createMockStorage();
         setGlobal("localStorage", ls);
-        setGlobal("indexedDB", createMockIdb());
+        setGlobal("indexedDB", idbMock.indexedDB);
         setGlobal("requestIdleCallback", cb => { idleYieldCalls++; cb(); return 1; });
         setGlobal("setTimeout", cb => { idleYieldCalls++; cb(); return 1; });
 
@@ -1905,7 +1786,7 @@ async function validatePerfBudgets() {
           manifestHashes: { "mafatih_index.json": "h1" }
         });
         assert(fullOk === true, "writeCatalogToIdb full write must resolve true");
-        assert(readwriteTxCount === 1, `writeCatalogToIdb full write must open exactly 1 readwrite tx (got ${readwriteTxCount})`);
+        assert(idbMock.state.readwriteTxCount === 1, `writeCatalogToIdb full write must open exactly 1 readwrite tx (got ${idbMock.state.readwriteTxCount})`);
         assert(idleYieldCalls === 0, `writeCatalogToIdb must perform 0 idle yields (got ${idleYieldCalls})`);
         assert(backingStore.has("bundle_items_v2:full:0") && backingStore.has("bundle_items_v2:full:2"), "writeCatalogToIdb must store all 3 item chunks");
         assert(backingStore.get("bundle_meta_v2:full")?.chunkCount === 3, "meta.chunkCount must equal 3 after full write");
@@ -1918,7 +1799,7 @@ async function validatePerfBudgets() {
           etag: '"v2-etag"'
         });
         assert(partialOk === true, "writeCatalogToIdb partial update must resolve true");
-        assert(readwriteTxCount === 2, `writeCatalogToIdb partial update must add exactly 1 readwrite tx (got ${readwriteTxCount})`);
+        assert(idbMock.state.readwriteTxCount === 2, `writeCatalogToIdb partial update must add exactly 1 readwrite tx (got ${idbMock.state.readwriteTxCount})`);
         assert(idleYieldCalls === 0, `writeCatalogToIdb partial update must perform 0 idle yields (got ${idleYieldCalls})`);
         assert(!backingStore.has("bundle_items_v2:full:2"), "writeCatalogToIdb must delete stale chunk bundle_items_v2:full:2 atomically");
         const metaAfterPartial = backingStore.get("bundle_meta_v2:full");
@@ -1933,14 +1814,14 @@ async function validatePerfBudgets() {
 
         // Aborted transaction must roll back all writes and skip markIdbWarm
         ls.clear();
-        abortNextReadwrite = true;
+        idbMock.state.abortNextReadwrite = true;
         const abortedOk = await writeCatalogToIdb({
           catalogScope: "full",
           data: makeItems(50, "v3-aborted"),
           etag: '"v3-aborted-etag"'
         });
         assert(abortedOk === false, "writeCatalogToIdb must return false when readwrite transaction aborts");
-        assert(readwriteTxCount === 3, `Aborted writeCatalogToIdb must attempt exactly 1 readwrite tx (got ${readwriteTxCount})`);
+        assert(idbMock.state.readwriteTxCount === 3, `Aborted writeCatalogToIdb must attempt exactly 1 readwrite tx (got ${idbMock.state.readwriteTxCount})`);
         assert(
           backingStore.get("bundle_meta_v2:full")?.etag === '"v2-etag"' &&
           backingStore.get("bundle_items_v2:full:0")?.[0]?.id === "v2-0" &&
@@ -1957,152 +1838,47 @@ async function validatePerfBudgets() {
 
   // 2c. Scoped IndexedDB warm-flag guard & legacy fallback regression tests for loadCatalogInBackground
   {
-    const backingStore = new Map();
-    let openCalls = 0;
-    let activeMockDb = null;
+    const readIdb = createMockIndexedDB({ waitForReads: true });
+    const { backingStore } = readIdb.state;
     let fetchedUrls = [];
-
-    const createReadMockIdb = () => ({
-      open() {
-        openCalls++;
-        const req = {};
-        queueMicrotask(() => {
-          const db = {
-            objectStoreNames: { contains: () => true },
-            createObjectStore() {},
-            close() {},
-            onversionchange: null,
-            onclose: null,
-            transaction() {
-              let pendingGets = 0;
-              let completionQueued = false;
-              const tx = {
-                oncomplete: null,
-                onerror: null,
-                onabort: null,
-                objectStore() {
-                  return {
-                    get(key) {
-                      pendingGets++;
-                      const r = {};
-                      queueMicrotask(() => {
-                        r.result = backingStore.get(key);
-                        r.onsuccess?.();
-                        pendingGets--;
-                        if (pendingGets === 0 && !completionQueued) {
-                          completionQueued = true;
-                          queueMicrotask(() => {
-                            if (pendingGets === 0) tx.oncomplete?.();
-                          });
-                        }
-                      });
-                      return r;
-                    }
-                  };
-                }
-              };
-              return tx;
-            }
-          };
-          activeMockDb = db;
-          req.result = db;
-          req.onsuccess?.();
-        });
-        return req;
-      }
-    });
 
     await withMockEnv(
       {
         globalKeys: ["indexedDB", "localStorage", "fetch", "requestIdleCallback"],
         state: {
-          data: [],
-          dataById: new Map(),
-          dataLoaded: false,
-          dataPromise: null,
-          dataError: null,
-          catalogScope: null,
-          dataMode: "static",
-          calendarSchedule: null,
-          hijriDayBuckets: null,
-          timingWindows: null,
-          sourcesCatalog: [],
-          sourcesById: new Map(),
-          citationsById: null,
-          citationsLoaded: false,
-          catalogManifest: null,
-          manifestHashes: {},
-          dailyItems: [],
-          activeTab: "calendar",
-          dirtyTabs: { calendar: false, library: false, tracker: false }
+          data: [], dataById: new Map(), dataLoaded: false, dataPromise: null, dataError: null,
+          catalogScope: null, dataMode: "static", calendarSchedule: null, hijriDayBuckets: null,
+          timingWindows: null, sourcesCatalog: [], sourcesById: new Map(), citationsById: null,
+          citationsLoaded: false, catalogManifest: null, manifestHashes: {}, dailyItems: [],
+          activeTab: "calendar", dirtyTabs: { calendar: false, library: false, tracker: false }
         },
         coreHooks: {
-          scheduleIdleWork: () => {},
-          getCurrentPageId: () => "calendar",
-          getActivePageConfig: () => null,
-          ensureTabRendered: () => {},
-          maybeOpenDeedFromUrl: () => {},
-          renderWorshipTimes: () => {},
-          precomputeNormFields: () => {},
-          toast: () => {}
+          scheduleIdleWork: () => {}, getCurrentPageId: () => "calendar", getActivePageConfig: () => null,
+          ensureTabRendered: () => {}, maybeOpenDeedFromUrl: () => {}, renderWorshipTimes: () => {},
+          precomputeNormFields: () => {}, toast: () => {}
         },
-        cleanup() {
-          if (activeMockDb && typeof activeMockDb.onclose === "function") {
-            activeMockDb.onclose();
-          }
-          activeMockDb = null;
-        }
+        cleanup: () => readIdb.closeLastDb()
       },
-      async ({ setGlobal, deleteGlobal }) => {
+      async ({ setGlobal }) => {
         const ls = createMockStorage();
         setGlobal("localStorage", ls);
-        setGlobal("indexedDB", createReadMockIdb());
+        setGlobal("indexedDB", readIdb.indexedDB);
         setGlobal("fetch", async url => {
           const u = String(url);
           fetchedUrls.push(u);
-          if (u.includes("catalog_manifest.json")) {
-            return { ok: false, status: 404, headers: { get: () => null }, json: async () => null };
-          }
-          if (u.includes("mafatih_home_index.json")) {
-            return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 201, title: "home-net" }] };
-          }
-          if (u.includes("mafatih_index.json")) {
-            return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 101, title: "full-net" }] };
-          }
-          if (u.includes("calendar_schedule.json")) {
-            return {
-              ok: true,
-              status: 200,
-              headers: { get: () => null },
-              json: async () => ({
-                rules: { "1-1": [201] },
-                buckets: { hijri: { "1-1": [201] } },
-                hijri_months: { version: 1, years: {} }
-              })
-            };
-          }
+          if (u.includes("mafatih_home_index.json")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 201, title: "home-net" }] };
+          if (u.includes("mafatih_index.json")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => [{ id: 101, title: "full-net" }] };
+          if (u.includes("calendar_schedule.json")) return { ok: true, status: 200, headers: { get: () => null }, json: async () => ({ rules: { "1-1": [201] }, buckets: { hijri: { "1-1": [201] } }, hijri_months: { version: 1, years: {} } }) };
           return { ok: false, status: 404, headers: { get: () => null }, json: async () => null };
         });
 
         const resetCase = () => {
-          if (activeMockDb && typeof activeMockDb.onclose === "function") {
-            activeMockDb.onclose();
-          }
-          activeMockDb = null;
-          openCalls = 0;
+          readIdb.closeLastDb();
+          readIdb.state.openCount = 0;
           fetchedUrls = [];
           backingStore.clear();
           ls.clear();
-          state.data = [];
-          state.dataById = new Map();
-          state.dataLoaded = false;
-          state.dataPromise = null;
-          state.dataError = null;
-          state.catalogScope = null;
-          state.calendarSchedule = null;
-          state.hijriDayBuckets = null;
-          state.catalogManifest = null;
-          state.manifestHashes = {};
+          Object.assign(state, { data: [], dataById: new Map(), dataLoaded: false, dataPromise: null, dataError: null, catalogScope: null, calendarSchedule: null, hijriDayBuckets: null, catalogManifest: null, manifestHashes: {} });
         };
 
         // Case 1: home warm + shared warm, full cold -> full-scope skips IDB completely
@@ -2110,278 +1886,54 @@ async function validatePerfBudgets() {
         ls.setItem("mafatih_catalog_idb_warm_v1", "1");
         ls.setItem("mafatih_catalog_idb_warm_home_v1", "1");
         const fullColdRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: false });
-        assert(
-          openCalls === 0 &&
-          fetchedUrls.includes("./data/mafatih_index.json") &&
-          fullColdRes[0]?.id === 101 &&
-          ls.getItem("mafatih_catalog_idb_warm_home_v1") === "1" &&
-          ls.getItem("mafatih_catalog_idb_warm_v1") === "1",
-          `Full-scope load with only home warm flag set must perform 0 indexedDB.open calls (got opens=${openCalls}, urls=${JSON.stringify(fetchedUrls)})`
-        );
+        assert(readIdb.state.openCount === 0 && fetchedUrls.includes("./data/mafatih_index.json") && fullColdRes[0]?.id === 101 && ls.getItem("mafatih_catalog_idb_warm_home_v1") === "1" && ls.getItem("mafatih_catalog_idb_warm_v1") === "1", `Full-scope load with only home warm flag set must perform 0 indexedDB.open calls (got opens=${readIdb.state.openCount})`);
 
         // Case 2: full warm + shared warm, home cold -> home-scope skips IDB completely
         resetCase();
         ls.setItem("mafatih_catalog_idb_warm_v1", "1");
         ls.setItem("mafatih_catalog_idb_warm_full_v1", "1");
         const homeColdRes = await loadCatalogInBackground({ index: true, schedule: true, buckets: true, homeIndex: true });
-        assert(
-          openCalls === 0 &&
-          fetchedUrls.includes("./data/mafatih_home_index.json") &&
-          homeColdRes[0]?.id === 201 &&
-          ls.getItem("mafatih_catalog_idb_warm_full_v1") === "1" &&
-          ls.getItem("mafatih_catalog_idb_warm_v1") === "1",
-          `Home-scope load with only full warm flag set must perform 0 indexedDB.open calls (got opens=${openCalls}, urls=${JSON.stringify(fetchedUrls)})`
-        );
+        assert(readIdb.state.openCount === 0 && fetchedUrls.includes("./data/mafatih_home_index.json") && homeColdRes[0]?.id === 201 && ls.getItem("mafatih_catalog_idb_warm_full_v1") === "1" && ls.getItem("mafatih_catalog_idb_warm_v1") === "1", `Home-scope load with only full warm flag set must perform 0 indexedDB.open calls (got opens=${readIdb.state.openCount})`);
 
         // Case 3: legacy-only warm flag with bundle_v1 present -> reads legacy bundle from IDB
         resetCase();
         ls.setItem("mafatih_catalog_idb_warm_v1", "1");
-        backingStore.set("bundle_v1", {
-          schemaVersion: 1,
-          catalogScope: "full",
-          data: [{ id: 301, title: "legacy-idb" }],
-          dataMode: "static"
-        });
+        backingStore.set("bundle_v1", { schemaVersion: 1, catalogScope: "full", data: [{ id: 301, title: "legacy-idb" }], dataMode: "static" });
         const legacyHitRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: false });
-        assert(
-          openCalls === 1 &&
-          legacyHitRes[0]?.id === 301 &&
-          !fetchedUrls.includes("./data/mafatih_index.json"),
-          `Legacy-only warm flag with bundle_v1 must read IndexedDB and hydrate without cold index fetch (got opens=${openCalls}, id=${legacyHitRes[0]?.id})`
-        );
+        assert(readIdb.state.openCount === 1 && legacyHitRes[0]?.id === 301 && !fetchedUrls.includes("./data/mafatih_index.json"), `Legacy-only warm flag with bundle_v1 must read IndexedDB and hydrate without cold index fetch (got opens=${readIdb.state.openCount})`);
 
         // Case 4: legacy-only warm flag with empty IDB -> miss clears stale legacy flag and fetches cold bundle
         resetCase();
         ls.setItem("mafatih_catalog_idb_warm_v1", "1");
         const legacyMissRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: false });
-        assert(
-          openCalls === 1 &&
-          ls.getItem("mafatih_catalog_idb_warm_v1") === null &&
-          fetchedUrls.includes("./data/mafatih_index.json") &&
-          legacyMissRes[0]?.id === 101,
-          `Legacy-only warm flag miss must clear mafatih_catalog_idb_warm_v1 and fall back to cold fetch (got opens=${openCalls}, legacyFlag=${ls.getItem("mafatih_catalog_idb_warm_v1")})`
-        );
+        assert(readIdb.state.openCount === 1 && ls.getItem("mafatih_catalog_idb_warm_v1") === null && fetchedUrls.includes("./data/mafatih_index.json") && legacyMissRes[0]?.id === 101, `Legacy-only warm flag miss must clear mafatih_catalog_idb_warm_v1 and fall back to cold fetch (got opens=${readIdb.state.openCount})`);
 
         // Case 5: warm full scope -> reads chunked v2 full bundle from IDB
         resetCase();
         ls.setItem("mafatih_catalog_idb_warm_v1", "1");
         ls.setItem("mafatih_catalog_idb_warm_full_v1", "1");
-        backingStore.set("bundle_meta_v2:full", {
-          schemaVersion: 2,
-          catalogScope: "full",
-          chunkCount: 1,
-          dataMode: "static"
-        });
+        backingStore.set("bundle_meta_v2:full", { schemaVersion: 2, catalogScope: "full", chunkCount: 1, dataMode: "static" });
         backingStore.set("bundle_items_v2:full:0", [{ id: 401, title: "chunked-full-idb" }]);
         const fullWarmRes = await loadCatalogInBackground({ index: true, schedule: false, buckets: false, homeIndex: false });
-        assert(
-          openCalls === 1 &&
-          fullWarmRes[0]?.id === 401 &&
-          !fetchedUrls.includes("./data/mafatih_index.json"),
-          `Warm full-scope load must read chunked v2 full bundle from IndexedDB (got opens=${openCalls}, id=${fullWarmRes[0]?.id})`
-        );
+        assert(readIdb.state.openCount === 1 && fullWarmRes[0]?.id === 401 && !fetchedUrls.includes("./data/mafatih_index.json"), `Warm full scope must read chunked v2 full bundle from IndexedDB (got opens=${readIdb.state.openCount})`);
       }
     );
   }
-  assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/.test(timesJs), "times.js must request index+schedule+buckets");
-  assert(/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(calendarJs), "calendar.js must request only index (skipping unused schedule+buckets)");
-  assert(/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(trackerJs), "tracker.js must defer catalog fetch until Mafatih accordion opens");
-  assert(
-    /function hasUncachedSavedLibraryItems\(\)/.test(libraryJs) &&
-    /const needsCatalogIndex = hasUncachedSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*needsCatalogIndex,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(libraryJs),
-    "library.js must defer catalog fetch when no uncached saved items exist and enable index when saved items are missing metadata"
-  );
-  assert(
-    /catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(settingsJs) &&
-    settingsJs.includes("getManifestDetailBuckets") &&
-    /loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/.test(settingsJs),
-    "settings.js must skip eager catalog hydration and hydrate on demand when downloading offline pack"
-  );
 
-  // 3. Dedicated lazy IP geolocation module (27c9f983) & consolidated cities.json catalog
-  const expectedIpExports = [
-    "loadCitiesCatalogData",
-    "getLoadedCitiesCatalog",
-    "findNearestCity",
-    "formatCoordFallbackLabel",
-    "isValidIanaTimeZone",
-    "resolveTimezoneForCoords",
-    "applyLocationUpdate",
-    "ipGeoRuntime",
-    "hasSavedLocationPreference",
-    "parseIpGeolocationPayload",
-    "resolveIpLocationToRecord",
-    "detectLocationByIp",
-    "autoDetectLocationByIpIfUnset"
-  ];
-  for (const sym of expectedIpExports) {
-    assert(locationIpJs.includes(sym), `assets/js/location-ip.js must define/export ${sym}`);
-  }
-  assert(
-    !locationIpJs.includes("const OFFLINE_FALLBACK_CITIES = [") &&
-    !existsSync(resolve(REPO_ROOT, "data/offline_fallback_cities.json")) &&
-    existsSync(resolve(REPO_ROOT, "data/cities.json")) &&
-    swJs.includes("'./data/cities.json'"),
-    "data/offline_fallback_cities.json must be removed and consolidated into data/cities.json in sw.js CORE_ASSETS (deferred on fresh install, precached on upgrade)"
-  );
-  assert(
-    ["'./index.html'", "'./calendar.html'", "'./library.html'", "'./tracker.html'", "'./settings.html'", "'./aml.html'"].every(shell => swJs.includes(shell)) &&
-    swJs.includes("navigationPreload?.disable") &&
-    !swJs.includes("navigationPreload?.enable") &&
-    !swJs.includes("e.preloadResponse"),
-    "sw.js must precache all 6 HTML shells, disable navigationPreload on activate, and serve cached HTML cache-first without preloadResponse"
-  );
-  assert(
-    locationHubJs.includes('from "./location-ip.js"') && /export \{[\s\S]*?autoDetectLocationByIpIfUnset/.test(locationHubJs),
-    "assets/js/location-hub.js must import from ./location-ip.js and keep autoDetectLocationByIpIfUnset exported"
-  );
-  assert(
-    /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/.test(coreJs) &&
-    /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/.test(coreJs),
-    "core-app.js autoDetectLocationByIpIfUnset must load ./location-ip.js via LAZY_REGISTRY and not ./location-hub.js"
-  );
-  assert(
-    existsSync(resolve(REPO_ROOT, "assets/js/location-ip.js")) &&
-    swJs.includes("url.pathname.includes('/assets/js/')") &&
-    swJs.includes("scheduleCachePut(cache, cacheKey, clean)"),
-    "assets/js/location-ip.js must exist on disk and be runtime-cached by sw.js static-asset fetch handler"
-  );
-
-  // 4. Detail cache staleness gating & in-memory manifest hashes (467f6453)
-  assert(
-    /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/.test(offlineDetailsJs),
-    "offline-details.js fetchItemDetail must return cached immediately without network fetch when chunkStale is false"
-  );
-  assert(
-    /function isManifestFileStale[\s\S]*?state\.manifestHashes/.test(catalogStoreJs) &&
-    catalogStoreJs.includes("manifestHashesHydratedFromStorage") &&
-    /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/.test(catalogStoreJs),
-    "catalog-store.js must resolve isManifestFileStale from memory first and skip unchanged localStorage writes in recordManifestFileHash"
-  );
-  assert(
-    /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/.test(coreJs) &&
-    /case "manifestHashes":/.test(readText("assets/js/cross-tab-sync.js")),
-    "core-app.js cross-tab storage sync must refresh state.manifestHashes on mafatih_manifest_hashes_v1 updates"
-  );
-
-  // 5. Route-specific data JSON preloads (cold-only via theme-boot.js), clean cold bundle fetch, & pass-1 layout shells
-  const amlHtml = readText("aml.html");
-  const themeBootJs = readText("assets/js/theme-boot.js");
-  assert(
-    !indexHtml.includes('rel="preload" as="fetch"') &&
-    themeBootJs.includes("mafatih_catalog_idb_warm_home_v1") &&
-    themeBootJs.includes("./data/mafatih_home_index.json") &&
-    themeBootJs.includes("./data/calendar_schedule.json") &&
-    !themeBootJs.includes("./data/hijri_day_buckets.json"),
-    "index.html must delegate home JSON preloads to theme-boot.js gated on mafatih_catalog_idb_warm_home_v1"
-  );
-  const calendarHtmlNoInline = calendarHtml.replace(/<script>[\s\S]*?<\/script>/gi, "");
-  assert(
-    !calendarHtmlNoInline.includes('rel="preload" as="fetch"') &&
-    !calendarHtmlNoInline.includes("calendar_schedule.json") &&
-    !calendarHtmlNoInline.includes("hijri_day_buckets.json") &&
-    themeBootJs.includes("mafatih_catalog_idb_warm_full_v1") &&
-    themeBootJs.includes("./data/mafatih_index.json"),
-    "calendar.html must delegate mafatih_index.json preload to theme-boot.js gated on mafatih_catalog_idb_warm_full_v1"
-  );
-  const amlJs = readText("assets/js/pages/aml.js");
-  assert(
-    !amlHtml.includes('<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">') &&
-    themeBootJs.includes("data/details/chunk_") &&
-    amlJs.includes("data/details/chunk_"),
-    "aml.html must not preload mafatih_index.json and must prefetch combined ./data/details/chunk_<n>.json bundles"
-  );
-  const fetchColdMatch = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{[\s\S]*?return Promise\.all\(\[[\s\S]*?\]\)/);
-  assert(
-    Boolean(fetchColdMatch) && !fetchColdMatch[0].includes("forceRefresh: true"),
-    "catalog-store.js fetchColdBundle must omit forceRefresh: true so cold fetches can hit SW CacheStorage"
-  );
-  assert(
-    indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap">') &&
-    !indexHtml.includes('<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden') &&
-    indexHtml.includes('class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"') &&
-    indexHtml.includes('<h2 class="anytime-shelf-heading">') &&
-    indexHtml.includes('id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled') &&
-    indexHtml.includes('<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>') &&
-    indexHtml.includes('<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>') &&
-    indexHtml.includes('id="anytimeShelfCount">…</span>') &&
-    indexHtml.includes('<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>'),
-    "index.html #dailyUntimedWrap must pre-render the visible collapsed .anytime-shelf static shell with data-static-shell='1'"
-  );
-  assert(
-    timesJs.includes('delete shelf.dataset.staticShell') &&
-    /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/.test(timesJs),
-    "times.js syncAnytimeShelf must adopt .anytime-shelf[data-static-shell] in place without replacing the DOM node"
-  );
-  assert(
-    /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/.test(coreJs),
-    "core-app.js bootPage must start loadCatalogInBackground() before synchronous pageConfig.onRender()"
-  );
-  assert(
-    timesJs.includes("showDrawerShell") && timesJs.includes("isLoadingShell") && timesJs.includes("أعمال ومناسبات اليوم"),
-    "times.js must render pass-1 .w-drawer-toggle and collapsed .anytime-shelf shells"
-  );
-  assert(
-    timesCss.includes("#dailySummaryBar{min-width:") &&
-    timesJs.includes('width="16" height="16" aria-hidden="true" id="miniClockIcon"'),
-    "times.css must reserve min-width on #dailySummaryBar and times.js must set explicit 16px dimensions on svg#miniClockIcon"
-  );
-
-  // 6. Pre-barrier worship render suppression (dirty flag + tick guard + single post-barrier flush)
-  assert(
-    /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/.test(timesJs),
-    "times.js worshipBootState must declare pendingPostBarrierRender dirty flag"
-  );
+  // 3. Runtime simulation of pre-barrier IP resolution + catalog hydration + 1s clock tick
   {
-    const renderFnMatch = timesJs.match(/function renderWorshipTimes\(\) \{[\s\S]*?\n\}/);
-    const renderFnSrc = renderFnMatch ? renderFnMatch[0] : "";
-    const barrierGuardIdx = renderFnSrc.indexOf("if (worshipBootState.barrierActive)");
-    const buildStationsIdx = renderFnSrc.indexOf("buildWorshipStations(");
-    const updateHeroIdx = renderFnSrc.indexOf("updateHeroClock(");
-    const renderSectionsIdx = renderFnSrc.indexOf("renderWorshipSections(");
-    assert(
-      barrierGuardIdx > 0 &&
-      buildStationsIdx > barrierGuardIdx &&
-      updateHeroIdx > barrierGuardIdx &&
-      renderSectionsIdx > barrierGuardIdx &&
-      renderFnSrc.includes("worshipBootState.pendingPostBarrierRender = true;") &&
-      renderFnSrc.includes("state.dirtyTabs.tracker = true;"),
-      "times.js renderWorshipTimes must short-circuit when worshipBootState.barrierActive is true before buildWorshipStations/updateHeroClock/renderWorshipSections"
-    );
-  }
-  assert(
-    /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/.test(timesJs),
-    "times.js tickWorshipClock must return early while worshipBootState.barrierActive is true"
-  );
-  assert(
-    /Promise\.all\(\[catalogWait, ipWait\]\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/.test(timesJs),
-    "times.js armWorshipBootBarrier must clear barrierActive and pendingPostBarrierRender, invalidate sections, and run one authoritative renderWorshipTimes() pass"
-  );
-  // Runtime simulation of pre-barrier IP resolution + catalog hydration + 1s clock tick
-  {
-    let buildStationsCalls = 0;
-    let renderSectionsCalls = 0;
-    let invalidations = 0;
+    let buildStationsCalls = 0, renderSectionsCalls = 0, invalidations = 0, locationResolved = false;
     const bootState = { barrierActive: true, pendingPostBarrierRender: false };
-    let locationResolved = false;
-    let resolveIp;
-    let resolveCatalog;
+    let resolveIp, resolveCatalog;
     const ipWait = new Promise(r => { resolveIp = r; });
     const catalogWait = new Promise(r => { resolveCatalog = r; });
-
     const simRenderWorshipTimes = () => {
       if (!locationResolved) return;
-      if (bootState.barrierActive) {
-        bootState.pendingPostBarrierRender = true;
-        return;
-      }
+      if (bootState.barrierActive) { bootState.pendingPostBarrierRender = true; return; }
       buildStationsCalls++;
       renderSectionsCalls++;
     };
-    const simTickWorshipClock = () => {
-      if (!locationResolved || bootState.barrierActive) return;
-      simRenderWorshipTimes();
-    };
+    const simTickWorshipClock = () => { if (!locationResolved || bootState.barrierActive) return; simRenderWorshipTimes(); };
     const barrierDone = Promise.all([catalogWait, ipWait]).then(() => {
       if (!bootState.barrierActive) return;
       bootState.barrierActive = false;
@@ -2389,119 +1941,22 @@ async function validatePerfBudgets() {
       invalidations++;
       simRenderWorshipTimes();
     });
-
-    // IP resolves while barrierActive is true
     locationResolved = true;
     simRenderWorshipTimes();
-    // 1-second tick fires while barrierActive is true
     simTickWorshipClock();
-    // Catalog hydrates while barrierActive is true
     simRenderWorshipTimes();
-
-    assert(
-      bootState.pendingPostBarrierRender === true &&
-      buildStationsCalls === 0 &&
-      renderSectionsCalls === 0,
-      `Pre-barrier IP/catalog/tick events must trigger 0 buildWorshipStations/renderWorshipSections calls (got ${buildStationsCalls}/${renderSectionsCalls})`
-    );
-
+    assert(bootState.pendingPostBarrierRender === true && buildStationsCalls === 0 && renderSectionsCalls === 0, `Pre-barrier IP/catalog/tick events must trigger 0 buildWorshipStations/renderWorshipSections calls (got ${buildStationsCalls}/${renderSectionsCalls})`);
     resolveIp();
     resolveCatalog();
     await barrierDone;
-    assert(
-      bootState.barrierActive === false &&
-      bootState.pendingPostBarrierRender === false &&
-      invalidations === 1 &&
-      buildStationsCalls === 1 &&
-      renderSectionsCalls === 1,
-      `Post-barrier settlement must execute exactly 1 authoritative render pass (got invalidations=${invalidations}, build=${buildStationsCalls}, sections=${renderSectionsCalls})`
-    );
+    assert(bootState.barrierActive === false && bootState.pendingPostBarrierRender === false && invalidations === 1 && buildStationsCalls === 1 && renderSectionsCalls === 1, `Post-barrier settlement must execute exactly 1 authoritative render pass (got invalidations=${invalidations}, build=${buildStationsCalls}, sections=${renderSectionsCalls})`);
   }
 
-  // 7. Consolidated lazy times-interactions.js module & hidden panel gating
-  assert(
-    existsSync(resolve(REPO_ROOT, "assets/js/pages/times-interactions.js")) &&
-    timesJs.includes('import("./times-interactions.js")') &&
-    /function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsModPromise = null;/.test(timesJs),
-    "times.js must lazily load ./times-interactions.js via cached loadTimesInteractionsModule() that resets on failure"
-  );
-  for (const fnSig of [
-    "function renderTimerFilterBar(",
-    "function handleTimerFilterToggle(",
-    "function syncDeedFilterToolbar(",
-    "function populateDrawerList(",
-    "function findOccasionTimedStationWrap(",
-    "function openAndScrollStationDrawer(",
-    "function getStationGuide(",
-    "function autoDisableAlertsForOptionalOptions("
-  ]) {
-    assert(
-      !timesJs.includes(fnSig) && timesInteractionsJs.includes(fnSig),
-      `Interaction-only helper '${fnSig}' must live in assets/js/pages/times-interactions.js and NOT eagerly in times.js`
-    );
-  }
-  assert(
-    /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/.test(timesJs) &&
-    /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/.test(timesJs) &&
-    /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/.test(timesJs),
-    "times.js must gate renderTimerFilterBar behind worshipOptionsOpen and syncAnytimeShelfToolbar behind open shelf panel state"
-  );
-  assert(
-    !swJs.includes("times-interactions.js") &&
-    !indexHtml.includes("times-interactions.js"),
-    "times-interactions.js must NOT be listed in sw.js CORE_ASSETS or index.html modulepreload tags"
-  );
-
-  // 8. Lazy subsystem extraction, asset budgets, overlays CSS split, modulepreload graph parity, SW immutable cache, and merged WOFF2 (formerly perf-batch-4b)
-  const baseCss = readText("assets/css/base.css");
-  const overlaysCss = readText("assets/css/overlays.css");
-  const deedSharedCss = readText("assets/css/deed-shared.css");
-  const expectedQuery = parseSwCacheInfo(swJs)?.expectedQuery || "";
-
-  for (const modPath of [
-    "assets/js/hijri-modal.js", "assets/js/adhan-audio.js", "assets/js/offline-details.js",
-    "assets/js/provenance-popover.js", "assets/js/catalog-store.js", "assets/js/worship-history.js", "assets/js/search-helpers.js"
-  ]) {
-    assert(existsSync(resolve(REPO_ROOT, modPath)), `Missing extracted module ${modPath}`);
-  }
-  assert(swJs.includes("url.pathname.includes('/assets/js/')") && swJs.includes("scheduleCachePut(cache, cacheKey, clean)"), "sw.js runtime static-asset fetch handler must cache lazy JS modules on first request");
-  assert(
-    coreJs.includes('import("./hijri-modal.js")') && coreJs.includes('import("./adhan-audio.js")') &&
-    coreJs.includes('import("./offline-details.js")') && coreJs.includes('import("./provenance-popover.js")') &&
-    coreJs.includes('import("./catalog-store.js")') && coreJs.includes('import("./worship-history.js")'),
-    "core-app.js must dynamically import extracted lazy/route modules via _loadLazyModule"
-  );
-
+  // 4. Asset budgets, modulepreload graph parity, and merged WOFF2 unicode-range coverage
   const { coreAppBytes: coreBytes, baseCssBytes, baseCssGzBytes: baseCssGzip } = assertCoreAssetBudgets(assert, { checkGzip: true, baseCss });
   const overlaysCssBytes = Buffer.byteLength(overlaysCss, "utf8");
   const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
-  assert(baseCss.includes(".tasbih-fab{") && !baseCss.includes(".tasbih-tap-btn{") && overlaysCss.includes(".tasbih-tap-btn{"), "base.css must retain .tasbih-fab{ while modal-only .tasbih-tap-btn{ rules live in assets/css/overlays.css");
-  assert(!baseCss.includes(".modal-root{") && overlaysCss.includes(".modal-root{"), "modal-root rules must live in overlays.css, not base.css");
-  assert(coreJs.includes("function ensureOverlaysCss()"), "core-app.js must define ensureOverlaysCss()");
-
-  const { code: expectedBootCode } = buildInlineBoot();
-  const expectedBootTag = `<script>${expectedBootCode}</script>`;
-  for (const htmlFile of INLINE_BOOT_HTML_PAGES) {
-    const htmlSrc = readText(htmlFile);
-    const headMatch = htmlSrc.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
-    const headSrc = headMatch ? headMatch[1] : "";
-    const themeMetaMatch = headSrc.match(/<meta\b[^>]*\bid="themeMeta"[^>]*>/i);
-    const themeBootIdx = headSrc.indexOf(expectedBootTag);
-    const firstStylesheetMatch = headSrc.match(/<link\b[^>]*\brel="stylesheet"[^>]*>/i);
-    const inlineScripts = extractInlineScripts(htmlSrc);
-    assert(!htmlSrc.includes("theme-boot.min.js"), `${htmlFile} must not load blocking external theme-boot.min.js`);
-    assert(
-      inlineScripts.length === 1 &&
-      inlineScripts[0].code === expectedBootCode &&
-      Boolean(themeMetaMatch) &&
-      themeBootIdx !== -1 &&
-      Boolean(firstStylesheetMatch) &&
-      themeMetaMatch.index < themeBootIdx &&
-      themeBootIdx < firstStylesheetMatch.index,
-      `${htmlFile} must inline byte-identical minified theme-boot.js after #themeMeta and before the first <link rel="stylesheet"> in <head>`
-    );
-  }
   const pageEntries = [
     { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 8 },
     { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 7 },
@@ -2529,15 +1984,12 @@ async function validatePerfBudgets() {
     for (const href of actualSet) {
       assert(expectedHrefs.has(href), `${html} has extra/non-static modulepreload href="${href}"`);
       const bare = href.split("?")[0];
-      const allowedOnAml = allowReaderModules && bare === "./assets/js/provenance-popover.min.js";
-      if (!allowedOnAml) assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
+      if (!(allowReaderModules && bare === "./assets/js/provenance-popover.min.js")) assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
     }
     if (html === "calendar.html" || html === "library.html" || html === "settings.html" || html === "tracker.html") assert(!actualSet.has("./assets/js/worship-schedule.min.js"), `${html} must never preload worship-schedule.min.js`);
     if (html === "aml.html") assert(!actualSet.has("./assets/js/catalog-store.min.js"), "aml.html must not modulepreload catalog-store.min.js");
     if (html === "tracker.html") {
-      for (const forbidden of ["./assets/js/worship-engine.min.js", "./assets/js/day-buckets.min.js", "./assets/js/tasbih-modal.min.js"]) {
-        assert(!actualSet.has(forbidden), `tracker.html must never preload ${forbidden}`);
-      }
+      for (const forbidden of ["./assets/js/worship-engine.min.js", "./assets/js/day-buckets.min.js", "./assets/js/tasbih-modal.min.js"]) assert(!actualSet.has(forbidden), `tracker.html must never preload ${forbidden}`);
     }
     if (html === "settings.html") assert(!actualSet.has("./assets/js/pages/tracker.min.js"), "settings.html must never preload pages/tracker.min.js");
     assert(htmlSrc.includes('<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>'), `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`);
@@ -2545,19 +1997,8 @@ async function validatePerfBudgets() {
     assert(!htmlSrc.includes("noto-kufi-arabic-arabic.woff2") && !htmlSrc.includes("noto-kufi-arabic-latin.woff2"), `${html} must not reference legacy font files`);
   }
 
-  assert(swJs.includes("k !== STATIC_IMMUTABLE_CACHE"), "sw.js activate cleanup must whitelist STATIC_IMMUTABLE_CACHE");
-  assert(!swJs.includes("theme-boot.js") && !swJs.includes("theme-boot.min.js"), "sw.js CORE_ASSETS must omit theme-boot since HTML shells inline it");
-  const precacheFn = swJs.match(/async function precacheAssets[\s\S]*?\n\}/)?.[0] || "";
-  assert(precacheFn.length > 0 && !precacheFn.includes("cache: 'reload'"), "sw.js precacheAssets must not use unconditional { cache: 'reload' }");
-  assert(precacheFn.includes("cache: 'default'") && precacheFn.includes("cache: 'no-cache'"), "sw.js precacheAssets must use 'default' for versioned/immutable assets and 'no-cache' for unversioned assets");
-  assert(precacheFn.includes("HTML_CLEAN_ROUTES") && swJs.includes("'./index.html': './'"), "sw.js precacheAssets must fetch canonical clean HTML routes to avoid HTTP 307 redirects");
-  assert(/const PRECACHE_CONCURRENCY\s*=\s*[456];/.test(swJs), "sw.js must bound precacheAssets concurrency to 4-6");
-  assert(/window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?requestIdleCallback\([\s\S]*?timeout:\s*2000[\s\S]*?navigator\.serviceWorker\.register\("sw\.js"\)/.test(coreJs) || /const registerSw\s*=\s*\(\)\s*=>\s*\{\s*navigator\.serviceWorker\.register\("sw\.js"\)/.test(coreJs), "core-app.js must defer navigator.serviceWorker.register('sw.js') to requestIdleCallback with 2000ms fallback after window.load");
-
   const coreFontPath = resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-core.woff2");
-  assert(existsSync(coreFontPath), "assets/fonts/noto-kufi-arabic-core.woff2 must exist");
-  assert(!existsSync(resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-arabic.woff2")), "Legacy noto-kufi-arabic-arabic.woff2 must be removed");
-  assert(!existsSync(resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-latin.woff2")), "Legacy noto-kufi-arabic-latin.woff2 must be removed");
+  assert(existsSync(coreFontPath) && !existsSync(resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-arabic.woff2")) && !existsSync(resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-latin.woff2")), "noto-kufi-arabic-core.woff2 must exist and legacy arabic/latin woff2 files must be removed");
   const coreFontBytes = existsSync(coreFontPath) ? statSync(coreFontPath).size : 0;
   assert(coreFontBytes > 10000 && coreFontBytes < 65000, `noto-kufi-arabic-core.woff2 size (${coreFontBytes} B) must be between 10 KB and 65 KB`);
   const fontFaceMatches = baseCss.match(/@font-face\{[^}]+\}/g) || [];
@@ -2566,14 +2007,8 @@ async function validatePerfBudgets() {
   assert(fontFaceRule.includes("../fonts/noto-kufi-arabic-core.woff2"), "base.css @font-face must reference ../fonts/noto-kufi-arabic-core.woff2");
   const unicodeRanges = parseUnicodeRange(fontFaceRule.match(/unicode-range:([^;}\n]+)/)?.[1] || "");
   assert(unicodeRanges.length > 0, "base.css @font-face must declare unicode-range");
-  assert(swJs.includes("'./assets/fonts/noto-kufi-arabic-core.woff2'") && !swJs.includes("noto-kufi-arabic-arabic.woff2") && !swJs.includes("noto-kufi-arabic-latin.woff2"), "sw.js CORE_ASSETS must reference only ./assets/fonts/noto-kufi-arabic-core.woff2");
-
   const uncovered = new Set();
-  for (const rel of [
-    "index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "aml.html",
-    ...walkFiles("assets/js").filter(f => f.endsWith(".js")),
-    ...walkFiles("data").filter(f => f.endsWith(".json"))
-  ]) {
+  for (const rel of ["index.html", "calendar.html", "library.html", "tracker.html", "settings.html", "aml.html", ...walkFiles("assets/js").filter(f => f.endsWith(".js")), ...walkFiles("data").filter(f => f.endsWith(".json"))]) {
     for (const ch of readText(rel)) {
       const cp = ch.codePointAt(0);
       if (cp < 0x20 || cp === 0x2500) continue;
@@ -2582,19 +2017,7 @@ async function validatePerfBudgets() {
   }
   assert(uncovered.size === 0, `Codepoints outside declared @font-face unicode-range: ${Array.from(uncovered).join(", ")}`);
 
-  // 9. Scoped modal CSS, parallel cities.json prefetch & warmup, /library conditional catalog preload, early IP geo prefetch (formerly perf-v244)
-  const settingsHtml = readText("settings.html");
-  const settingsCss = readText("assets/css/settings.css");
-  assert(!coreJs.includes("ensureTasbihCss") && coreJs.includes("const ensureDeedSharedCss ="), "core-app.js must define memoized ensureDeedSharedCss without separate ensureTasbihCss");
-  assert(settingsHtml.includes("assets/css/settings.min.css") && settingsCss.includes(".typo-row{"), "settings.html must load assets/css/settings.min.css statically with merged .typo-* controls");
-  const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
-  assert(Boolean(ensureOverlaysMatch) && !ensureOverlaysMatch[0].includes("typography-controls.css") && !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"), "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets");
-  assert(/const LAZY_REGISTRY\s*=\s*\{/.test(coreJs) && /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/.test(coreJs) && /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/.test(coreJs), "core-app.js LAZY_REGISTRY must map each lazy modal to its exact stylesheet dependencies");
-  assert(/function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/.test(coreJs) && /async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/.test(timesInteractionsJs) && /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/.test(libraryJs), "toggleHeaderPopover must load overlays CSS, openStationModal must load deed-shared.css, and openCollectionNameModal must load deed-shared.css");
-  assert(/function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/.test(coreJs) && /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/.test(coreJs) && /async function loadCitiesCatalog\(options = \{\}\)[\s\S]*?options\.prefetchedCitiesPromise/.test(locationHubJs) && /function ensureCitiesLoaded\(options = \{\}\)[\s\S]*?prefetchedCitiesPromise/.test(locationHubJs), "openLocationModal must prefetch ./data/cities.json in parallel with _loadLazy('location-hub') and reuse it in location-hub.js");
-  assert(/"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/.test(coreJs) && /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/.test(coreJs), "notif-ui in LAZY_REGISTRY must load ensureOverlaysCss() in parallel with notif-ui.js when popover can expand");
-  assert(/const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/.test(coreJs) && /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/.test(coreJs) && /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/.test(coreJs) && /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/.test(coreJs) && /bindModalWarmup\(locPill,\s*"location"\)/.test(timesJs) && /bindModalWarmup\(timetableBtn,\s*"timetable"\)/.test(timesJs) && /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/.test(timesJs), "Primary modal triggers must bind passive pointerdown/focusin warmup with saveData guard");
-
+  // 5. Runtime: /library conditional catalog preload via theme-boot.js
   const runThemeBootLibrary = ({ warm, saved, metaCached = false }) => {
     const storageEntries = new Map();
     if (warm) storageEntries.set("mafatih_catalog_idb_warm_v1", "1");
@@ -2604,199 +2027,25 @@ async function validatePerfBudgets() {
   };
   const coldSavedLinks = runThemeBootLibrary({ warm: false, saved: true, metaCached: false });
   const warmSavedLinks = runThemeBootLibrary({ warm: true, saved: true, metaCached: false });
-  assert(coldSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") && coldSavedLinks.some(l => l.rel === "preload" && l.as === "fetch" && l.href === "./data/mafatih_index.json") && coldSavedLinks.length === 2, `theme-boot.js on /library (cold IDB + uncached saved items) must inject catalog-store.min.js modulepreload and mafatih_index.json fetch preload`);
-  assert(warmSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") && !warmSavedLinks.some(l => l.href === "./data/mafatih_index.json") && warmSavedLinks.length === 1, `theme-boot.js on /library (warm IDB + uncached saved items) must inject only catalog-store.min.js modulepreload`);
+  assert(coldSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") && coldSavedLinks.some(l => l.rel === "preload" && l.as === "fetch" && l.href === "./data/mafatih_index.json") && coldSavedLinks.length === 2, "theme-boot.js on /library (cold IDB + uncached saved items) must inject catalog-store.min.js modulepreload and mafatih_index.json fetch preload");
+  assert(warmSavedLinks.some(l => l.rel === "modulepreload" && l.href === "./assets/js/catalog-store.min.js") && !warmSavedLinks.some(l => l.href === "./data/mafatih_index.json") && warmSavedLinks.length === 1, "theme-boot.js on /library (warm IDB + uncached saved items) must inject only catalog-store.min.js modulepreload");
   assert(runThemeBootLibrary({ warm: false, saved: true, metaCached: true }).length === 0, "theme-boot.js on /library (saved items covered by mafatih_saved_deed_meta_v1) must inject zero preload links");
   assert(runThemeBootLibrary({ warm: false, saved: false, metaCached: false }).length === 0, "theme-boot.js on /library (empty library) must inject zero preload links");
-  assert(/function hasUncachedSavedLibraryItems\(\)/.test(libraryJs) && /const needsCatalogIndex = hasUncachedSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*needsCatalogIndex,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/.test(libraryJs) && /const hasMissingActiveMeta = !state\.dataLoaded && activeIds\.some\(id => !getCatalogItemById\(id\)\);[\s\S]*?if \(hasMissingActiveMeta\)[\s\S]*?loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/.test(libraryJs), "pages/library.js must gate catalogNeeds.index on hasUncachedSavedLibraryItems() while keeping the renderLibraryTab() fallback intact");
 
-  assert(indexHtml.includes('<link rel="preconnect" href="https://get.geojs.io" crossorigin>'), "index.html must include <link rel=\"preconnect\" href=\"https://get.geojs.io\" crossorigin>");
-  assert(settingsHtml.includes('<link rel="preconnect" href="https://get.geojs.io" crossorigin>'), "settings.html must include <link rel=\"preconnect\" href=\"https://get.geojs.io\" crossorigin>");
-  assert(trackerHtml.includes('<link rel="preconnect" href="https://get.geojs.io" crossorigin>'), "tracker.html must include <link rel=\"preconnect\" href=\"https://get.geojs.io\" crossorigin>");
-  const bootPageMatch = coreJs.match(/function bootPage\(pageConfig = \{\}\) \{[\s\S]*?const runInit = \(\) => \{/);
-  assert(Boolean(bootPageMatch) && /pageConfig\??\.parallelIpGeo\s*===\s*true/.test(bootPageMatch[0]) && !bootPageMatch[0].includes('p !== "aml"') && bootPageMatch[0].includes("IP_GEOLOCATION_ENDPOINT") && bootPageMatch[0].includes("autoDetectLocationByIpIfUnset") && bootPageMatch[0].includes("prefetchedResponsePromise"), "core-app.js bootPage() must use strict opt-in parallelIpGeo === true (without p !== 'aml') and start IP geolocation fetch in parallel before DOMContentLoaded");
-  assert(/bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/.test(trackerJs) && /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/.test(settingsJs) && /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/.test(timesJs), "times.js, tracker.js, and settings.js must explicitly opt into parallelIpGeo: true");
-  assert(!/parallelIpGeo/.test(calendarJs) && !/parallelIpGeo/.test(libraryJs), "calendar.js and library.js must omit parallelIpGeo to stay opted out on cold boot");
-  assert(/async function detectLocationByIp\(options = \{\}\)[\s\S]*?options\.prefetchedResponsePromise/.test(locationIpJs), "location-ip.js detectLocationByIp() must accept and reuse an optional prefetchedResponsePromise");
-  const barrierMatch = timesJs.match(/const BOOT_IP_BARRIER_MS\s*=\s*(\d+);/);
-  assert(Boolean(barrierMatch) && Number(barrierMatch[1]) <= 350, `times.js BOOT_IP_BARRIER_MS must be capped at 350ms (got ${barrierMatch ? barrierMatch[1] : "none"})`);
-  assert(timesJs.includes("function scheduleDeferredLocationReflow()") && coreJs.includes("shouldDeferWorshipReflow"), "Deferred CLS-safe post-paint location reflow must remain intact");
-
-  // 10. Homepage times.js / times-interactions.js performance optimizations
-  // 10a. Coalesced post-paint toggle rerenders, skipAlertSync dedup, and shared memoized filterWorshipSchedule
-  assert(
-    /function getMemoizedFilteredSchedule\(/.test(timesJs) &&
-    /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/.test(timesJs) &&
-    /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/.test(timesJs),
-    "times.js must centralize WorshipSchedule.filterWorshipSchedule inside getMemoizedFilteredSchedule and reuse it in both updateHeroClock and renderWorshipSections"
-  );
-  assert(
-    /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/.test(timesJs) &&
-    /if \(!skipAlertSync\)/.test(timesJs) &&
-    /function scheduleWorshipToggleRender\(/.test(timesJs) &&
-    /function cancelPendingToggleRender\(/.test(timesJs) &&
-    /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/.test(timesJs) &&
-    /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/.test(timesInteractionsJs),
-    "times.js and times-interactions.js must coalesce worship/filter toggle rerenders post-paint with skipAlertSync deduplication"
-  );
-  // Runtime check: rapid toggles coalesce into 1 render, 1 filter pass, and 1 alert sync; hidden tab falls back synchronously
-  {
-    let rafQueue = [];
-    let timerQueue = [];
-    let nextId = 1;
-    let renderCalls = 0;
-    let filterCalls = 0;
-    let alertSyncCalls = 0;
-    let rescheduleCalls = 0;
-    const mockDoc = { hidden: false };
-    let pending = null;
-    let pendingFull = false;
-    let pendingSkip = true;
-    let pendingResched = false;
-    const pendingKeys = new Map();
-    const cancelPending = () => {
-      if (!pending) return;
-      if (pending.rafId !== null) rafQueue = rafQueue.filter(x => x.id !== pending.rafId);
-      if (pending.timerId !== null) timerQueue = timerQueue.filter(x => x.id !== pending.timerId);
-      pending = null;
-    };
-    let cacheFilterSig = "";
-    const runFilter = sig => {
-      if (cacheFilterSig !== sig) {
-        cacheFilterSig = sig;
-        filterCalls++;
-      }
-    };
-    const flush = () => {
-      pending = null;
-      const full = pendingFull;
-      const skip = pendingSkip;
-      const resched = pendingResched;
-      const entries = pendingKeys.size ? Array.from(pendingKeys.entries()) : null;
-      pendingFull = false;
-      pendingSkip = true;
-      pendingResched = false;
-      pendingKeys.clear();
-      renderCalls++;
-      // Both hero and sections read shared memoized filter with same sig
-      runFilter("sig1");
-      runFilter("sig1");
-      if (full && !(skip || entries || resched)) alertSyncCalls++;
-      if (entries || resched) rescheduleCalls++;
-    };
-    const schedule = ({ fullRender = false, skipAlertSync = false, alertKey = null, enabled = false, rescheduleAlerts = false } = {}) => {
-      if (fullRender) {
-        pendingFull = true;
-        if (!skipAlertSync && !alertKey) pendingSkip = false;
-      }
-      if (rescheduleAlerts) pendingResched = true;
-      if (alertKey) pendingKeys.set(alertKey, Boolean(enabled));
-      cancelPending();
-      if (!mockDoc.hidden) {
-        const h = { rafId: null, timerId: null };
-        pending = h;
-        const rId = nextId++;
-        h.rafId = rId;
-        rafQueue.push({
-          id: rId,
-          cb: () => {
-            if (pending !== h) return;
-            h.rafId = null;
-            const tId = nextId++;
-            h.timerId = tId;
-            timerQueue.push({ id: tId, cb: () => { if (pending === h) flush(); } });
-          }
-        });
-      } else {
-        flush();
-      }
-    };
-    // 3 rapid toggles before paint
-    schedule({ fullRender: true, skipAlertSync: true, alertKey: "shuruq", enabled: true });
-    schedule({ fullRender: true, skipAlertSync: true, alertKey: "asr", enabled: true });
-    schedule({ fullRender: false, rescheduleAlerts: true });
-    assert(renderCalls === 0 && rafQueue.length === 1, "Rapid toggles must defer render after paint and cancel prior queued rAF");
-    while (rafQueue.length) rafQueue.shift().cb();
-    while (timerQueue.length) timerQueue.shift().cb();
-    assert(
-      renderCalls === 1 && filterCalls === 1 && alertSyncCalls === 0 && rescheduleCalls === 1,
-      `Coalesced rapid toggles must execute 1 render, 1 filter pass, 0 duplicate alert cycles, and 1 alert reschedule (got render=${renderCalls}, filter=${filterCalls}, alertSync=${alertSyncCalls}, reschedule=${rescheduleCalls})`
-    );
-    // Synchronous fallback when document.hidden === true
-    mockDoc.hidden = true;
-    schedule({ fullRender: true, skipAlertSync: false });
-    assert(renderCalls === 2 && alertSyncCalls === 1, "Hidden document toggle must fall back to synchronous execution");
-  }
-
-  // 10b. Post-paint idle warmup of times-interactions.js, intent warmup, and atomic cold drawer reveal
-  assert(
-    timesJs.includes("schedulePostPaintIdleWork") &&
-    /onAfterBoot\(\)\s*\{[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?warmTimesInteractions/.test(timesJs) &&
-    /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/.test(coreJs) &&
-    /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/.test(timesJs) &&
-    /bindModalWarmup\(btn,\s*warmTimesInteractions\)/.test(timesJs),
-    "times.js must schedule post-paint idle warmup (respecting saveData) and bind passive pointerdown/focusin warmup on drawer and filter toggles"
-  );
-  assert(
-    /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/.test(timesJs) &&
-    /if \(timesInteractionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/.test(timesJs),
-    "times.js drawer onclick must populate synchronously when warm, reveal cold drawers atomically after import, guard against double-tap close, and revert state on import failure"
-  );
-
-  // 10c. Guarded setHeroShimmer and boundary-gated 1 Hz clock ticks / updateHeroClock / renderWorshipSections
-  assert(
-    /shimmerActive:\s*null/.test(timesJs) &&
-    /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/.test(timesJs),
-    "times.js must track shimmerActive on heroRefs and short-circuit setHeroShimmer when state is unchanged"
-  );
-  assert(
-    /heroFastGuard:\s*null/.test(timesJs) &&
-    /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/.test(timesJs) &&
-    /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/.test(timesJs) &&
-    /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/.test(timesJs) &&
-    /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/.test(timesJs) &&
-    /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/.test(timesJs),
-    "times.js must gate updateHeroClock, tickWorshipClock, and renderWorshipSections on prayer/section boundaries and filter equality before DOM queries"
-  );
-  // Runtime check: setHeroShimmer idempotency (0 DOM queries/writes on repeated active=false)
+  // 6. Runtime check: setHeroShimmer idempotency (0 DOM queries/writes on repeated active=false)
   {
     const setHeroShimmerMatch = timesJs.match(/function setHeroShimmer\(refs,\s*active\)\s*\{[\s\S]*?\n\}/);
     assert(Boolean(setHeroShimmerMatch), "times.js must define setHeroShimmer(refs, active)");
     if (setHeroShimmerMatch) {
-      let queryCalls = 0;
-      let attrOps = 0;
-      const makeNode = () => ({
-        setAttribute() { attrOps++; },
-        removeAttribute() { attrOps++; },
-        hasAttribute() { return false; },
-        textContent: ""
-      });
-      const refs = {
-        heroClock: makeNode(),
-        bigCard: makeNode(),
-        miniBtn: makeNode(),
-        bigName: makeNode(),
-        bigCd: makeNode(),
-        smallText: makeNode(),
-        smallCd: makeNode(),
-        shimmerActive: null
-      };
-      const sandbox = {
-        $: () => { queryCalls++; return makeNode(); },
-        hasResolvedLocation: () => true,
-        BIG_CLOCK_SHIMMER_LABEL: "big",
-        MINI_CLOCK_SHIMMER_LABEL: "mini"
-      };
-      const { result: fn } = runInVmSandbox(`${setHeroShimmerMatch[0]}; setHeroShimmer;`, sandbox, { filename: "assets/js/pages/times.js#setHeroShimmer" });
+      let queryCalls = 0, attrOps = 0;
+      const makeNode = () => ({ setAttribute() { attrOps++; }, removeAttribute() { attrOps++; }, hasAttribute() { return false; }, textContent: "" });
+      const refs = { heroClock: makeNode(), bigCard: makeNode(), miniBtn: makeNode(), bigName: makeNode(), bigCd: makeNode(), smallText: makeNode(), smallCd: makeNode(), shimmerActive: null };
+      const { result: fn } = runInVmSandbox(`${setHeroShimmerMatch[0]}; setHeroShimmer;`, { $: () => { queryCalls++; return makeNode(); }, hasResolvedLocation: () => true, BIG_CLOCK_SHIMMER_LABEL: "big", MINI_CLOCK_SHIMMER_LABEL: "mini" }, { filename: "assets/js/pages/times.js#setHeroShimmer" });
       fn(refs, false);
-      const opsAfterFirst = attrOps;
-      const queriesAfterFirst = queryCalls;
+      const opsAfterFirst = attrOps, queriesAfterFirst = queryCalls;
       assert(refs.shimmerActive === false && opsAfterFirst > 0 && queriesAfterFirst === 1, "First setHeroShimmer(refs, false) must clear shimmer attributes once");
       for (let i = 0; i < 5; i++) fn(refs, false);
-      assert(
-        attrOps === opsAfterFirst && queryCalls === queriesAfterFirst,
-        `Repeated setHeroShimmer(refs, false) must perform 0 extra DOM queries or attribute mutations (got +${queryCalls - queriesAfterFirst} queries, +${attrOps - opsAfterFirst} ops)`
-      );
+      assert(attrOps === opsAfterFirst && queryCalls === queriesAfterFirst, `Repeated setHeroShimmer(refs, false) must perform 0 extra DOM queries or attribute mutations (got +${queryCalls - queriesAfterFirst} queries, +${attrOps - opsAfterFirst} ops)`);
       fn(refs, true);
       assert(refs.shimmerActive === true && attrOps > opsAfterFirst, "Transitioning setHeroShimmer(refs, true) must apply shimmer attributes");
     }

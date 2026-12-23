@@ -11,8 +11,8 @@
  *  3. pages/times.js statically imported getCachedChromeHeights by name, causing a fatal
  *     module-link SyntaxError if an older cached shared-shell.js was served mid-upgrade.
  */
-import { runCli, readText, createAssert, parseSwCacheInfo } from "./lib/load-data.mjs";
-import { withMockEnv, loadSwSandbox } from "./lib/mocks.mjs";
+import { runCli, readText, createAssert, parseSwCacheInfo, runSourceChecks } from "./lib/load-data.mjs";
+import { withMockEnv, loadSwSandbox, createMockCaches } from "./lib/mocks.mjs";
 import { state, DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/state.js";
 import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/offline-details.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
@@ -198,89 +198,51 @@ export async function validateSwCacheSafety() {
     );
   }
 
-  // 1b. Behavioral test: FRESH install on /settings (no prior amli-v* cache) -> precaches all 6 HTML shells + shared shell with force-cache and skips unrelated home/aml/deferred JSON assets
-  const { sandbox: freshSettingsSandbox, fetchCalls: freshSettingsCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/settings` }]);
-  await dispatchLifecycle(freshSettingsSandbox, "install");
-  const freshSettingsByUrl = new Map(freshSettingsCalls.map(c => [c.url, c.cache]));
-  for (const route of allCleanHtmlRoutes) {
-    assert(
-      freshSettingsByUrl.get(route) === "force-cache",
-      `sw.js fresh install on /settings must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshSettingsByUrl.get(route)})`
-    );
+  // 1b–1e. Behavioral tests: FRESH installs across /settings, no clients, /aml, and /
+  const freshInstallCases = [
+    {
+      label: "on /settings",
+      clients: [{ url: `${ORIGIN}/settings` }],
+      forceCache: ["./assets/js/core-app.min.js", "./assets/js/state.min.js"],
+      defaultCache: [`./assets/css/base.min.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"],
+      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json"]
+    },
+    {
+      label: "with no window clients",
+      clients: [],
+      forceCache: ["./data/mafatih_home_index.json"],
+      excluded: ["./data/sources_catalog.json", "./data/cities.json"]
+    },
+    {
+      label: "on /aml",
+      clients: [{ url: `${ORIGIN}/aml?id=1` }],
+      forceCache: ["./data/sources_catalog.json"],
+      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json"]
+    },
+    {
+      label: "on /",
+      clients: [{ url: `${ORIGIN}/` }],
+      forceCache: ["./data/mafatih_home_index.json"],
+      excluded: ["./data/cities.json", "./data/sources_catalog.json"]
+    }
+  ];
+  for (const fc of freshInstallCases) {
+    const { sandbox, fetchCalls } = createRecordingInstallSandbox(swSrc, fc.clients);
+    await dispatchLifecycle(sandbox, "install");
+    const byUrl = new Map(fetchCalls.map(c => [c.url, c.cache]));
+    for (const route of allCleanHtmlRoutes) {
+      assert(byUrl.get(route) === "force-cache", `sw.js fresh install ${fc.label} must precache HTML shell ${route} with { cache: 'force-cache' } (got ${byUrl.get(route)})`);
+    }
+    for (const asset of fc.forceCache || []) {
+      assert(byUrl.get(asset) === "force-cache", `sw.js fresh install ${fc.label} must fetch ${asset} with { cache: 'force-cache' } (got ${byUrl.get(asset)})`);
+    }
+    for (const asset of fc.defaultCache || []) {
+      assert(byUrl.get(asset) === "default", `sw.js fresh install ${fc.label} must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${byUrl.get(asset)})`);
+    }
+    for (const asset of fc.excluded || []) {
+      assert(!byUrl.has(asset), `sw.js fresh install ${fc.label} must not precache unrelated/deferred asset ${asset}`);
+    }
   }
-  for (const asset of ["./assets/js/core-app.min.js", "./assets/js/state.min.js"]) {
-    assert(
-      freshSettingsByUrl.get(asset) === "force-cache",
-      `sw.js fresh install on /settings must fetch unversioned shared ${asset} with { cache: 'force-cache' } (got ${freshSettingsByUrl.get(asset)})`
-    );
-  }
-  for (const asset of [`./assets/css/base.min.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"]) {
-    assert(
-      freshSettingsByUrl.get(asset) === "default",
-      `sw.js fresh install on /settings must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${freshSettingsByUrl.get(asset)})`
-    );
-  }
-  for (const excluded of [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json"]) {
-    assert(
-      !freshSettingsByUrl.has(excluded),
-      `sw.js fresh install on /settings must not precache unrelated home/aml/deferred asset ${excluded}`
-    );
-  }
-
-  // 1c. Behavioral test: FRESH install with no window clients -> precaches all 6 HTML shells + home shell with force-cache while deferring cities.json & sources_catalog.json
-  const { sandbox: freshFallbackSandbox, fetchCalls: freshFallbackCalls } = createRecordingInstallSandbox(swSrc, []);
-  await dispatchLifecycle(freshFallbackSandbox, "install");
-  const freshFallbackByUrl = new Map(freshFallbackCalls.map(c => [c.url, c.cache]));
-  for (const route of allCleanHtmlRoutes) {
-    assert(
-      freshFallbackByUrl.get(route) === "force-cache",
-      `sw.js fresh install with no window clients must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshFallbackByUrl.get(route)})`
-    );
-  }
-  assert(
-    freshFallbackByUrl.get("./data/mafatih_home_index.json") === "force-cache" &&
-    !freshFallbackByUrl.has("./data/sources_catalog.json") &&
-    !freshFallbackByUrl.has("./data/cities.json"),
-    "sw.js fresh install with no window clients must precache home shell with force-cache while deferring sources_catalog.json and cities.json"
-  );
-
-  // 1d. Behavioral test: FRESH install on /aml -> precaches all 6 HTML shells and ./data/sources_catalog.json with force-cache while skipping unrelated home assets and cities.json
-  const { sandbox: freshAmlSandbox, fetchCalls: freshAmlCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/aml?id=1` }]);
-  await dispatchLifecycle(freshAmlSandbox, "install");
-  const freshAmlByUrl = new Map(freshAmlCalls.map(c => [c.url, c.cache]));
-  for (const route of allCleanHtmlRoutes) {
-    assert(
-      freshAmlByUrl.get(route) === "force-cache",
-      `sw.js fresh install on /aml must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshAmlByUrl.get(route)})`
-    );
-  }
-  assert(
-    freshAmlByUrl.get("./data/sources_catalog.json") === "force-cache",
-    `sw.js fresh install on /aml must precache ./data/sources_catalog.json with { cache: 'force-cache' } (got sources_catalog=${freshAmlByUrl.get("./data/sources_catalog.json")})`
-  );
-  for (const excluded of [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json"]) {
-    assert(
-      !freshAmlByUrl.has(excluded),
-      `sw.js fresh install on /aml must not precache unrelated home/deferred asset ${excluded}`
-    );
-  }
-
-  // 1e. Behavioral test: FRESH install on / -> precaches all 6 HTML shells + home assets with force-cache while deferring cities.json and sources_catalog.json
-  const { sandbox: freshHomeSandbox, fetchCalls: freshHomeCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
-  await dispatchLifecycle(freshHomeSandbox, "install");
-  const freshHomeByUrl = new Map(freshHomeCalls.map(c => [c.url, c.cache]));
-  for (const route of allCleanHtmlRoutes) {
-    assert(
-      freshHomeByUrl.get(route) === "force-cache",
-      `sw.js fresh install on / must precache HTML shell ${route} with { cache: 'force-cache' } (got ${freshHomeByUrl.get(route)})`
-    );
-  }
-  assert(
-    freshHomeByUrl.get("./data/mafatih_home_index.json") === "force-cache" &&
-    !freshHomeByUrl.has("./data/cities.json") &&
-    !freshHomeByUrl.has("./data/sources_catalog.json"),
-    "sw.js fresh install on / must precache home assets while deferring cities.json and sources_catalog.json"
-  );
 
   // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online
   const oldAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${prevVer}`;
@@ -780,42 +742,6 @@ export async function validateSwCacheSafety() {
   // 4. Detail cache ownership delegation: controlled pages delegate to sw.js (0 page cache.put / cache.match),
   // uncontrolled pages use 1 memoized caches.open + skipCacheMatch, and clearOfflineLibraryPack resets the handle.
   {
-    const makeMockCaches = () => {
-      const store = new Map();
-      const stats = { has: 0, open: 0, match: 0, put: 0, delete: 0 };
-      const cacheApi = {
-        async has(name) {
-          stats.has += 1;
-          return store.has(name);
-        },
-        async open(name) {
-          stats.open += 1;
-          if (!store.has(name)) store.set(name, new Map());
-          const entries = store.get(name);
-          return {
-            async keys() {
-              return Array.from(entries.keys(), url => ({ url }));
-            },
-            async match(req) {
-              stats.match += 1;
-              const url = typeof req === "string" ? req : req?.url;
-              return entries.get(url) || undefined;
-            },
-            async put(req, res) {
-              stats.put += 1;
-              const url = typeof req === "string" ? req : req?.url;
-              entries.set(url, res);
-            }
-          };
-        },
-        async delete(name) {
-          stats.delete += 1;
-          return store.delete(name);
-        }
-      };
-      return { cacheApi, store, stats };
-    };
-
     const prevData = state.data;
     const prevOfflinePack = state.offlinePack;
     const prevSourcesById = state.sourcesById;
@@ -843,7 +769,7 @@ export async function validateSwCacheSafety() {
       });
 
       // 4a. Controlled page: sw.js owns all 4 combined chunk + index cache.put calls; page does 0 put, 0 match, <=1 open
-      const controlled = makeMockCaches();
+      const controlled = createMockCaches({ stateful: true });
       let swPutCount = 0;
       let bodyCancelCount = 0;
       const recordedHashes = new Set();
@@ -892,7 +818,7 @@ export async function validateSwCacheSafety() {
       );
 
       // 4b. Uncontrolled page: 1 memoized caches.open, 0 pre-fetch cache.match, 4 page cache.put (incl. mafatih_index.json), and clear resets handle
-      const uncontrolled = makeMockCaches();
+      const uncontrolled = createMockCaches({ stateful: true });
       await withMockEnv(
         {
           globals: {
@@ -940,7 +866,7 @@ export async function validateSwCacheSafety() {
 
       // 4c. preInspected reuse skips duplicate inspectCachedBuckets scan (0 caches.has, 0 IDB key reads),
       // and stale bucket or stale mafatih_index.json discovered during overlapping catalog hydration is downloaded in a delta pass.
-      const pipelined = makeMockCaches();
+      const pipelined = createMockCaches({ stateful: true });
       let idbKeyReads = 0;
       let staleBucketSet = new Set();
       const fetchedUrls = [];
@@ -1031,27 +957,21 @@ export async function validateSwCacheSafety() {
 
       // 4d. core-app.js ensureCitationsLoaded({ all: true, cacheOnly: true }) skips deed-modal.js import,
       // and settings.js pipelines loadCatalogInBackground with downloadOfflineLibraryPack + delta pass.
-      const coreAppJs = readText("assets/js/core-app.js");
-      const settingsJs = readText("assets/js/pages/settings.js");
-      assert(
-        /function _loadProvenancePopoverCore\(\)\s*\{[^}]*import\("\.\/provenance-popover\.js"\)/.test(coreAppJs) &&
-        !/function _loadProvenancePopoverCore\(\)\s*\{[^}]*deed-modal/.test(coreAppJs),
-        "core-app.js _loadProvenancePopoverCore() must import only ./provenance-popover.js without deed-modal.js"
-      );
-      assert(
-        /const ensureCitationsLoaded\s*=\s*\(opts\s*=\s*\{\}\)\s*=>\s*\(opts\?\.cacheOnly\s*===\s*true\s*\?\s*_loadProvenancePopoverCore\(\)\s*:\s*loadProvenancePopoverModule\(\)\)\.then\(/.test(coreAppJs),
-        "core-app.js ensureCitationsLoaded must use _loadProvenancePopoverCore() when opts?.cacheOnly === true without importing deed-modal.js"
-      );
-      assert(
-        /Promise\.all\(\[\s*loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\),\s*downloadOfflineLibraryPack\(\{/.test(settingsJs),
-        "settings.js must run loadCatalogInBackground and downloadOfflineLibraryPack concurrently via Promise.all"
-      );
-      assert(
-        settingsJs.includes("inspectCachedBuckets(buckets)") &&
-        settingsJs.includes("preInspected") &&
-        settingsJs.includes("if (!res.aborted && !controller.signal.aborted)"),
-        "settings.js must store inspectCachedBuckets snapshot, pass preInspected, and guard delta pass against abort"
-      );
+      runSourceChecks(assert, [
+        {
+          file: "assets/js/core-app.js",
+          mustMatch: [
+            [/function _loadProvenancePopoverCore\(\)\s*\{[^}]*import\("\.\/provenance-popover\.js"\)/, "core-app.js _loadProvenancePopoverCore() must import only ./provenance-popover.js without deed-modal.js"],
+            [/const ensureCitationsLoaded\s*=\s*\(opts\s*=\s*\{\}\)\s*=>\s*\(opts\?\.cacheOnly\s*===\s*true\s*\?\s*_loadProvenancePopoverCore\(\)\s*:\s*loadProvenancePopoverModule\(\)\)\.then\(/, "core-app.js ensureCitationsLoaded must use _loadProvenancePopoverCore() when opts?.cacheOnly === true without importing deed-modal.js"]
+          ],
+          mustNotMatch: [[/function _loadProvenancePopoverCore\(\)\s*\{[^}]*deed-modal/, "core-app.js _loadProvenancePopoverCore() must not import deed-modal.js"]]
+        },
+        {
+          file: "assets/js/pages/settings.js",
+          mustInclude: ["inspectCachedBuckets(buckets)", "preInspected", "if (!res.aborted && !controller.signal.aborted)"],
+          mustMatch: [[/Promise\.all\(\[\s*loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\),\s*downloadOfflineLibraryPack\(\{/, "settings.js must run loadCatalogInBackground and downloadOfflineLibraryPack concurrently via Promise.all"]]
+        }
+      ]);
     } finally {
       resetDetailCacheHandle();
       state.data = prevData;

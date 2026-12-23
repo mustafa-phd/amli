@@ -17,8 +17,6 @@ import { validateTracker } from "./check-tracker.mjs";
 import { validateUxCore } from "./check-ux-core.mjs";
 import { validateUxPages } from "./check-ux-pages.mjs";
 import { validateA11y } from "./check-a11y.mjs";
-import { validateQiblaTargets } from "./check-qibla-targets.mjs";
-import { validateExcusedWorshipDays } from "./check-excused-worship-days.mjs";
 import { validateSwCacheSafety } from "./check-sw-cache-safety.mjs";
 import { validateShelfConsistency } from "./check-shelf-consistency.mjs";
 
@@ -40,8 +38,6 @@ const VALIDATORS = [
   { id: "ux-core", fn: validateUxCore },
   { id: "ux-pages", fn: validateUxPages },
   { id: "a11y", fn: validateA11y },
-  { id: "qibla-targets", fn: validateQiblaTargets },
-  { id: "excused-worship-days", fn: validateExcusedWorshipDays },
   { id: "sw-cache-safety", fn: validateSwCacheSafety },
   { id: "shelf-consistency", fn: validateShelfConsistency }
 ];

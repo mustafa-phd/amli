@@ -320,6 +320,45 @@ export function installMockNotification({
 }
 
 export function createMockCaches(options = {}) {
+  if (options && typeof options === "object" && options.stateful) {
+    const store = new Map();
+    const stats = { has: 0, open: 0, match: 0, put: 0, delete: 0 };
+    const cacheApi = {
+      async has(name) {
+        stats.has += 1;
+        return store.has(name);
+      },
+      async open(name) {
+        stats.open += 1;
+        if (!store.has(name)) store.set(name, new Map());
+        const entries = store.get(name);
+        return {
+          async keys() { return Array.from(entries.keys(), url => ({ url })); },
+          async match(req) {
+            stats.match += 1;
+            const url = typeof req === "string" ? req : req?.url;
+            return entries.get(url) || undefined;
+          },
+          async put(req, res) {
+            stats.put += 1;
+            const url = typeof req === "string" ? req : req?.url;
+            entries.set(url, res);
+          },
+          async delete(req) {
+            stats.delete += 1;
+            const url = typeof req === "string" ? req : req?.url;
+            return entries.delete(url);
+          }
+        };
+      },
+      async keys() { return Array.from(store.keys()); },
+      async delete(name) {
+        stats.delete += 1;
+        return store.delete(name);
+      }
+    };
+    return { cacheApi, store, stats };
+  }
   const hitUrl = typeof options === "boolean" ? options : (options.hitUrl !== false);
   const fakeCache = {
     async match() { return hitUrl ? { ok: true, status: 200 } : undefined; },
@@ -328,6 +367,193 @@ export function createMockCaches(options = {}) {
     async delete() { return true; }
   };
   return { async open() { return fakeCache; } };
+}
+
+// --- IndexedDB & Animation Frame mocks ---
+
+export function createMockIndexedDB(options = {}) {
+  const {
+    backingStore = new Map(),
+    stagedReadwrite = false,
+    trackStores = false,
+    autoCompleteTx = false,
+    waitForReads = false
+  } = options;
+  const createdStores = [];
+  const stateObj = {
+    openMode: options.openMode || "ok",
+    abortNextReadwrite: false,
+    throwOnNextTransaction: false,
+    openCount: 0,
+    closeCount: 0,
+    putCount: 0,
+    deleteCount: 0,
+    readwriteTxCount: 0,
+    lastDb: null,
+    createdStores,
+    backingStore
+  };
+
+  const indexedDB = {
+    open() {
+      stateObj.openCount += 1;
+      if (stateObj.openMode === "throw") {
+        throw new Error("sync open failure");
+      }
+      const req = {};
+      queueMicrotask(() => {
+        if (stateObj.openMode === "error") {
+          req.onerror?.();
+          return;
+        }
+        if (stateObj.openMode === "blocked") {
+          req.onblocked?.();
+          return;
+        }
+        const storeSet = new Set(createdStores);
+        const db = {
+          objectStoreNames: { contains: name => (trackStores ? storeSet.has(name) : true) },
+          createObjectStore(name) {
+            storeSet.add(name);
+            createdStores.push(name);
+          },
+          close() {
+            stateObj.closeCount += 1;
+          },
+          onversionchange: null,
+          onclose: null,
+          transaction(_storeName, mode) {
+            if (stateObj.throwOnNextTransaction) {
+              stateObj.throwOnNextTransaction = false;
+              throw new Error("InvalidStateError: database connection is closing");
+            }
+            if (mode === "readwrite") stateObj.readwriteTxCount += 1;
+            const staged = stagedReadwrite && mode === "readwrite" ? new Map(backingStore) : null;
+            const shouldAbort = mode === "readwrite" && stateObj.abortNextReadwrite;
+            if (shouldAbort) stateObj.abortNextReadwrite = false;
+            let pendingGets = 0;
+            let completionQueued = false;
+            const tx = { oncomplete: null, onerror: null, onabort: null };
+            const store = {
+              get(key) {
+                if (waitForReads) pendingGets += 1;
+                const r = {};
+                queueMicrotask(() => {
+                  r.result = backingStore.has(key) ? backingStore.get(key) : undefined;
+                  r.onsuccess?.();
+                  if (waitForReads) {
+                    pendingGets -= 1;
+                    if (pendingGets === 0 && !completionQueued) {
+                      completionQueued = true;
+                      queueMicrotask(() => {
+                        if (pendingGets === 0) tx.oncomplete?.();
+                      });
+                    }
+                  }
+                });
+                return r;
+              },
+              put(val, key) {
+                stateObj.putCount += 1;
+                if (staged) {
+                  staged.set(key, val);
+                } else {
+                  backingStore.set(key, val);
+                  if (!autoCompleteTx) queueMicrotask(() => tx.oncomplete?.());
+                }
+              },
+              delete(key) {
+                stateObj.deleteCount += 1;
+                if (staged) {
+                  staged.delete(key);
+                } else {
+                  backingStore.delete(key);
+                  if (!autoCompleteTx) queueMicrotask(() => tx.oncomplete?.());
+                }
+              }
+            };
+            tx.objectStore = () => store;
+            if (autoCompleteTx) {
+              queueMicrotask(() => {
+                if (mode === "readwrite") {
+                  if (shouldAbort) {
+                    tx.onabort?.();
+                  } else {
+                    if (staged) {
+                      backingStore.clear();
+                      for (const [k, v] of staged.entries()) backingStore.set(k, v);
+                    }
+                    tx.oncomplete?.();
+                  }
+                } else {
+                  tx.oncomplete?.();
+                }
+              });
+            }
+            return tx;
+          }
+        };
+        stateObj.lastDb = db;
+        req.result = db;
+        if (trackStores) req.onupgradeneeded?.();
+        req.onsuccess?.();
+      });
+      return req;
+    }
+  };
+
+  const closeLastDb = () => {
+    if (stateObj.lastDb && typeof stateObj.lastDb.onclose === "function") {
+      stateObj.lastDb.onclose();
+    }
+    stateObj.lastDb = null;
+  };
+
+  return { indexedDB, state: stateObj, closeLastDb };
+}
+
+export function createFakeFrameScheduler({ maxIterations = 50 } = {}) {
+  const queue = [];
+  let nextId = 1;
+  let scheduledCount = 0;
+
+  const requestAnimationFrame = cb => {
+    const id = nextId++;
+    scheduledCount += 1;
+    queue.push({ id, cb });
+    return id;
+  };
+
+  const cancelAnimationFrame = id => {
+    const idx = queue.findIndex(item => item.id === id);
+    if (idx !== -1) queue.splice(idx, 1);
+  };
+
+  const flush = () => {
+    let guard = 0;
+    while (queue.length > 0 && guard++ < maxIterations) {
+      const batch = queue.splice(0, queue.length);
+      for (const entry of batch) entry.cb();
+    }
+  };
+
+  const flushNext = (ts = 16) => {
+    if (queue.length === 0) return false;
+    const entry = queue.shift();
+    entry.cb(ts);
+    return true;
+  };
+
+  return {
+    queue,
+    requestAnimationFrame,
+    cancelAnimationFrame,
+    flush,
+    flushNext,
+    getScheduledCount: () => scheduledCount,
+    resetScheduledCount: () => { scheduledCount = 0; },
+    getPendingCount: () => queue.length
+  };
 }
 
 // --- Unified VM Sandbox helpers (from mock-vm.mjs + custom VM loaders) ---

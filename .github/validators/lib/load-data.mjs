@@ -166,6 +166,42 @@ export function readText(relPath) {
   return text;
 }
 
+/**
+ * Declarative static-source assertion runner.
+ * Supports either `runSourceChecks(assert, sourcesMap, rules)` or `runSourceChecks(assert, rules)`
+ * (where `rule.file` is a repo-relative path loaded via memoized `readText`).
+ * Each entry in `mustInclude`/`mustExclude`/`mustMatch`/`mustNotMatch` may be a string/RegExp
+ * or a `[pattern, customMsg]` tuple.
+ */
+export function runSourceChecks(assert, sourcesOrRules, maybeRules) {
+  const hasSourcesMap = !Array.isArray(sourcesOrRules);
+  const sources = hasSourcesMap ? sourcesOrRules : null;
+  const rules = hasSourcesMap ? maybeRules : sourcesOrRules;
+  for (const rule of rules) {
+    const src = sources
+      ? (Object.hasOwn(sources, rule.file) ? sources[rule.file] : null)
+      : readText(rule.file);
+    assert(typeof src === "string", `Unknown source key "${rule.file}" in static source rule`);
+    if (typeof src !== "string") continue;
+    for (const entry of rule.mustInclude || []) {
+      const [needle, msg] = Array.isArray(entry) ? entry : [entry, rule.msg];
+      assert(src.includes(needle), msg || `${rule.file} must include ${JSON.stringify(needle)}`);
+    }
+    for (const entry of rule.mustExclude || []) {
+      const [needle, msg] = Array.isArray(entry) ? entry : [entry, rule.msg];
+      assert(!src.includes(needle), msg || `${rule.file} must exclude ${JSON.stringify(needle)}`);
+    }
+    for (const entry of rule.mustMatch || []) {
+      const [re, msg] = Array.isArray(entry) ? entry : [entry, rule.msg];
+      assert(re.test(src), msg || `${rule.file} must match ${re}`);
+    }
+    for (const entry of rule.mustNotMatch || []) {
+      const [re, msg] = Array.isArray(entry) ? entry : [entry, rule.msg];
+      assert(!re.test(src), msg || `${rule.file} must not match ${re}`);
+    }
+  }
+}
+
 const ARABIC_DIACRITICS_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED]/g;
 const ARABIC_DIACRITICS_AND_TATWEEL_RE = /[\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g;
 

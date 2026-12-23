@@ -1,4 +1,4 @@
-import { runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { runCli, readText, createAssert, runSourceChecks } from "./lib/load-data.mjs";
 import { createMockElement, createMockDocument, withMockEnv, createMockStorage } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import {
@@ -7,18 +7,28 @@ import {
   WORSHIP_HISTORY_KEY,
   WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
+  EXCUSED_PAUSE_ACTIVE_KEY,
   QADA_LEDGER_KEY,
   QADA_CATEGORY_IDS,
+  normalizeQadaLedger,
   getQadaTotalCount
 } from "../../assets/js/state.js";
 import {
   addHijriDays,
   addHijriDateKeyDays,
   computeAutoHijriDate,
+  computeWorshipStreaks,
   dismissToast,
   fmtTime,
   getHijriDateKey,
   formatHijriDateAr,
+  isWorshipDayExcused,
+  setWorshipDayExcused,
+  setExcusedPauseActive,
+  loadWorshipHistory,
+  rehydrateWorshipHistoryInPlace,
+  syncStationToWorshipHistory,
+  recordWorshipDhikr,
   resetWorshipHistory,
   setHijriOffset,
   saveWorshipHistory,
@@ -859,11 +869,210 @@ export async function validateTracker() {
 
   }
 
+  // Part 4: Excused-day worship pause, streak bridging, Qada accrual skipping & pending override resilience
+  {
+    runSourceChecks(assert, [
+      {
+        file: "tracker.html",
+        mustInclude: [
+          ['id="trackerExcusedPauseToggle"', "tracker.html must include #trackerExcusedPauseToggle"],
+          ['id="trackerExcusedBanner"', "tracker.html must include #trackerExcusedBanner"],
+          ["صيام", "tracker.html excused banner must explain Ja'fari fasting Qada rule"],
+          ["يدوياً", "tracker.html excused banner must explain Ja'fari fasting Qada rule"]
+        ],
+        mustExclude: [
+          ['id="trackerDayExcusedBtn"', "tracker.html must not render duplicate #trackerDayExcusedBtn inside #trackerChecklistCard"],
+          ['id="trackerDayExcusedBar"', "tracker.html must not render duplicate #trackerDayExcusedBtn inside #trackerChecklistCard"],
+          ['id="trackerNawafilDetails"', "tracker.html #trackerChecklistCard must not render Nawafil or Mafatih subsections"],
+          ['id="trackerMafatihDetails"', "tracker.html #trackerChecklistCard must not render Nawafil or Mafatih subsections"],
+          ["النوافل والأعمال اليومية", "tracker.html #trackerChecklistCard must not render Nawafil or Mafatih subsections"],
+          ["أعمال مفاتيح الجنان", "tracker.html #trackerChecklistCard must not render Nawafil or Mafatih subsections"]
+        ]
+      },
+      {
+        file: "assets/css/tracker.css",
+        mustInclude: [[".history-cell.is-excused", "tracker.css must style .history-cell.is-excused"]]
+      },
+      {
+        file: "assets/js/backup.js",
+        mustInclude: [
+          ["BACKUP_SCHEMA_VERSION = 1", "Backup schema version must remain 1"],
+          [`"${EXCUSED_PAUSE_ACTIVE_KEY}"`, "backup.js must allow mafatih_excused_pause_active"]
+        ]
+      }
+    ]);
+
+    const fullDayEntry = () => {
+      const stations = {};
+      for (const pid of OBLIGATORY_PRAYER_IDS) stations[pid] = { done: true, steps: {} };
+      return { stations, dhikrCount: 0, tasbihSessions: 0, fasting: "fasted" };
+    };
+    const excStorage = createMockStorage();
+    withMockEnv(
+      {
+        globals: { localStorage: excStorage, setTimeout: () => 1, clearTimeout: () => {} },
+        state: ["coords", "location", "cityTimeZone", "calcSettings", "hijriOffset", "excusedPauseActive", "worshipHistory", "hijri", "trackerSelectedDateKey"],
+        cleanup() { worshipCache.key = ""; }
+      },
+      () => {
+        const now = new Date(2026, 2, 10, 12, 0, 0);
+        const todayHijri = coreHooks.resolveHijriDate(now);
+        const keyOf = offset => getHijriDateKey(addHijriDays(todayHijri, offset));
+        const todayKey = keyOf(0);
+
+        // Scenarios A/B/C: streak bridging, 0 inflation, unexcused gap
+        const hist = {
+          [keyOf(-4)]: fullDayEntry(),
+          [keyOf(-3)]: fullDayEntry(),
+          [keyOf(-2)]: { stations: {}, dhikrCount: 0, tasbihSessions: 0, excused: true },
+          [keyOf(-1)]: { stations: {}, dhikrCount: 0, tasbihSessions: 0, excused: true },
+          [todayKey]: fullDayEntry()
+        };
+        const sA = computeWorshipStreaks(hist, now);
+        assert(sA.currentStreak === 3 && sA.longestStreak === 3, `Expected bridged streaks 3/3, got ${sA.currentStreak}/${sA.longestStreak}`);
+        const sB = computeWorshipStreaks({
+          [keyOf(-2)]: { stations: {}, dhikrCount: 0, tasbihSessions: 0, excused: true },
+          [keyOf(-1)]: { stations: {}, dhikrCount: 0, tasbihSessions: 0, excused: true },
+          [todayKey]: { stations: {}, dhikrCount: 0, tasbihSessions: 0, excused: true }
+        }, now);
+        assert(sB.currentStreak === 0 && sB.longestStreak === 0, `Excused-only days must not inflate streaks (got ${sB.currentStreak}/${sB.longestStreak})`);
+        const sC = computeWorshipStreaks({
+          [keyOf(-3)]: fullDayEntry(),
+          [keyOf(-2)]: { stations: {}, dhikrCount: 0, tasbihSessions: 0 },
+          [keyOf(-1)]: { stations: {}, dhikrCount: 0, tasbihSessions: 0, excused: true },
+          [todayKey]: fullDayEntry()
+        }, now);
+        assert(sC.currentStreak === 1, `Unexcused gap must break currentStreak to 1, got ${sC.currentStreak}`);
+
+        // Scenario D: getPendingQadaAccrual skips excused days
+        const ledger = normalizeQadaLedger({ autoAccrualEnabled: true });
+        const pending = getPendingQadaAccrual(hist, ledger, now);
+        assert(!pending.dateKeys.includes(keyOf(-1)) && !pending.dateKeys.includes(keyOf(-2)), "getPendingQadaAccrual must skip excused days");
+
+        // Scenarios E & E2: setWorshipDayExcused, setExcusedPauseActive, #trackerExcusedBanner toggle
+        state.worshipHistory = {};
+        state.hijri = todayHijri;
+        setWorshipDayExcused(todayKey, true);
+        assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "setWorshipDayExcused(today, true) must mark day excused");
+        setWorshipDayExcused(todayKey, false);
+        assert(isWorshipDayExcused(state.worshipHistory, todayKey) === false, "setWorshipDayExcused(today, false) must unmark day");
+
+        setExcusedPauseActive(true, now);
+        assert(state.excusedPauseActive === true && excStorage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === "1" && isWorshipDayExcused(state.worshipHistory, todayKey) === true, "setExcusedPauseActive(true) must persist '1' and mark today excused");
+        setExcusedPauseActive(false, now);
+        assert(state.excusedPauseActive === false && excStorage.getItem(EXCUSED_PAUSE_ACTIVE_KEY) === null && isWorshipDayExcused(state.worshipHistory, todayKey) === false, "setExcusedPauseActive(false) must clear storage key and today's excused mark");
+
+        state.worshipHistory = {
+          [keyOf(-2)]: fullDayEntry(),
+          [keyOf(-1)]: { stations: {}, dhikrTotal: 0, tasbihSessions: 0, excused: true }
+        };
+        state.trackerSelectedDateKey = null;
+        const { byId: excById, doc: excDoc } = createMockDocument({
+          elements: [
+            ["trackerChecklistCard", "section"], ["trackerChecklistTitleText", "span"],
+            ["trackerSelectedDateLabel", "span"], ["trackerPastDayBadge", "span", { hidden: true }],
+            ["trackerPrevDayBtn", "button"], ["trackerNextDayBtn", "button"],
+            ["trackerReturnTodayBtn", "button", { hidden: true }], ["trackerExcusedBanner", "div", { hidden: true }],
+            ["trackerObligatoryGrid", "div"], ["trackerTodayObligatoryBadge", "span"]
+          ]
+        });
+        withMockEnv({ globals: { document: excDoc } }, () => {
+          setExcusedPauseActive(true, now);
+          renderTrackerChecklist(now);
+          assert(excById.get("trackerExcusedBanner").hidden === false, "Enabling excused pause must show #trackerExcusedBanner");
+          setExcusedPauseActive(false, now);
+          renderTrackerChecklist(now);
+          assert(excById.get("trackerExcusedBanner").hidden === true, "Disabling excused pause must immediately hide #trackerExcusedBanner");
+          assert(isWorshipDayExcused(state.worshipHistory, todayKey) === false && isWorshipDayExcused(state.worshipHistory, keyOf(-1)) === true, "Disabling pause must unmark today while preserving historical excused days");
+          assert(computeWorshipStreaks(state.worshipHistory, now).currentStreak === 1, "Historical excused day must still bridge streak=1 after disabling pause");
+        });
+
+        // Scenario F & G: loadWorshipHistory backfill + preserve fasting; syncStation/recordDhikr preserve excused
+        excStorage.clear();
+        excStorage.setItem(WORSHIP_HISTORY_KEY, JSON.stringify({
+          [keyOf(-4)]: fullDayEntry(),
+          [keyOf(-3)]: { stations: {}, dhikrTotal: 0, tasbihSessions: 0, excused: true },
+          [keyOf(-2)]: { stations: {}, dhikrTotal: 0, tasbihSessions: 0, fasting: "fasted" }
+        }));
+        excStorage.setItem(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+        state.worshipHistory = {};
+        loadWorshipHistory(now);
+        for (const off of [-3, -2, -1, 0]) {
+          assert(isWorshipDayExcused(state.worshipHistory, keyOf(off)) === true, `loadWorshipHistory must backfill skipped paused day offset ${off} as excused`);
+        }
+        assert(state.worshipHistory[keyOf(-2)]?.fasting === "fasted", "loadWorshipHistory excused backfill must preserve existing.fasting");
+        assert(computeWorshipStreaks(state.worshipHistory, now).currentStreak === 1, "Backfilled skipped excused days must preserve streak=1");
+        const pendingAfterSkip = getPendingQadaAccrual(state.worshipHistory, ledger, now);
+        assert(!pendingAfterSkip.dateKeys.includes(keyOf(-2)) && !pendingAfterSkip.dateKeys.includes(keyOf(-1)), "Backfilled skipped excused days must not accrue false Qada");
+
+        syncStationToWorshipHistory(todayKey, "subh", { done: true, steps: [] }, now);
+        syncStationToWorshipHistory(todayKey, "subh", null, now);
+        assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "syncStationToWorshipHistory clearing last station must preserve excused flag");
+        recordWorshipDhikr(0, false, now, { flush: true });
+        assert(isWorshipDayExcused(state.worshipHistory, todayKey) === true, "recordWorshipDhikr(0) cleanup must preserve excused flag");
+
+        // Scenario K5: Pending ON/OFF excused overrides vs concurrent WORSHIP_HISTORY_KEY rehydration / remote supersede / clear
+        state.coords = { lat: 33.3152, lng: 44.3661 };
+        state.cityTimeZone = "Asia/Baghdad";
+        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+        state.hijriOffset = 0;
+        const daytimeNow = new Date("2026-12-17T09:00:00Z");
+        const k5DayKey = coreHooks.getIslamicDayKey(daytimeNow);
+        assert(Boolean(k5DayKey), "K5 requires a valid Islamic day key");
+
+        // K5a: Pending ON toggle survives concurrent WORSHIP_HISTORY_KEY rehydration + flush
+        excStorage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+        excStorage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [k5DayKey]: { stations: {}, dhikrTotal: 5, tasbihSessions: 0 } }));
+        loadWorshipHistory(daytimeNow);
+        setExcusedPauseActive(true, daytimeNow);
+        assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === true, "K5a: local ON toggle must mark day excused in memory");
+        excStorage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [k5DayKey]: { stations: { fajr: { done: true, steps: [0] } }, dhikrTotal: 12, tasbihSessions: 0 } }));
+        rehydrateWorshipHistoryInPlace();
+        assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === true && state.worshipHistory[k5DayKey]?.dhikrTotal === 12 && state.worshipHistory[k5DayKey]?.stations?.fajr?.done === true, "K5a: pending ON excused override must survive rehydrateWorshipHistoryInPlace while pulling remote fields");
+        excStorage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [k5DayKey]: { stations: { fajr: { done: true, steps: [0] } }, dhikrTotal: 19, tasbihSessions: 1 } }));
+        assert(flushWorshipHistorySave(daytimeNow) === true, "K5a: flushWorshipHistorySave must commit pending ON override");
+        const k5aPersisted = JSON.parse(excStorage.map.get(WORSHIP_HISTORY_KEY) || "{}");
+        assert(k5aPersisted[k5DayKey]?.excused === true && k5aPersisted[k5DayKey]?.dhikrTotal === 19 && k5aPersisted[k5DayKey]?.tasbihSessions === 1, "K5a: flushed storage must retain excused=true and latest remote dhikr/tasbih");
+
+        // K5b: Pending OFF toggle survives concurrent WORSHIP_HISTORY_KEY rehydration + flush
+        setExcusedPauseActive(false, daytimeNow);
+        assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === false, "K5b: local OFF toggle must clear excused in memory");
+        excStorage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [k5DayKey]: { excused: true, stations: { fajr: { done: true, steps: [0] } }, dhikrTotal: 25, tasbihSessions: 1 } }));
+        rehydrateWorshipHistoryInPlace();
+        assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === false && state.worshipHistory[k5DayKey]?.dhikrTotal === 25, "K5b: pending OFF excused override must survive rehydrateWorshipHistoryInPlace");
+        assert(flushWorshipHistorySave(daytimeNow) === true, "K5b: flushWorshipHistorySave must commit pending OFF override");
+        const k5bPersisted = JSON.parse(excStorage.map.get(WORSHIP_HISTORY_KEY) || "{}");
+        assert(!k5bPersisted[k5DayKey]?.excused && k5bPersisted[k5DayKey]?.dhikrTotal === 25, "K5b: flushed storage must clear stale excused=true and preserve remote dhikrTotal");
+
+        // K5c: Remote EXCUSED_PAUSE_ACTIVE_KEY toggle supersedes uncommitted local override
+        excStorage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+        excStorage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [k5DayKey]: { stations: {}, dhikrTotal: 3, tasbihSessions: 0 } }));
+        loadWorshipHistory(daytimeNow);
+        setWorshipDayExcused(k5DayKey, true, daytimeNow);
+        excStorage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+        const remoteSupersedeRaw = JSON.stringify({ [k5DayKey]: { stations: {}, dhikrTotal: 7, tasbihSessions: 0 } });
+        excStorage.map.set(WORSHIP_HISTORY_KEY, remoteSupersedeRaw);
+        rehydrateWorshipHistoryInPlace();
+        assert(state.excusedPauseActive === true && isWorshipDayExcused(state.worshipHistory, k5DayKey) === false, "K5c: remote EXCUSED_PAUSE_ACTIVE_KEY toggle must supersede uncommitted local override");
+        assert(flushWorshipHistorySave(daytimeNow) === false && excStorage.map.get(WORSHIP_HISTORY_KEY) === remoteSupersedeRaw, "K5c: clearing uncommitted override must cancel pending save without overwriting remote snapshot");
+
+        // K5d: Remote storage clear supersedes uncommitted local override
+        excStorage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+        excStorage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [k5DayKey]: { stations: {}, dhikrTotal: 2, tasbihSessions: 0 } }));
+        loadWorshipHistory(daytimeNow);
+        setWorshipDayExcused(k5DayKey, true, daytimeNow);
+        excStorage.map.delete(WORSHIP_HISTORY_KEY);
+        rehydrateWorshipHistoryInPlace();
+        assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === false && flushWorshipHistorySave(daytimeNow) === false && excStorage.map.get(WORSHIP_HISTORY_KEY) === undefined, "K5d: storage clear must discard uncommitted local override and cancel pending save");
+      }
+    );
+  }
+
   return {
     name: "tracker",
     ok: errors.length === 0,
     errors,
-    summary: "Tracker past-day navigation, prayer-time freshness, Qada zero-state/projections/strict import, and Qada reset/undo verified"
+    summary: "Tracker past-day navigation, prayer-time freshness, Qada zero-state/projections/strict import, Qada reset/undo, and excused-day pause/streak/accrual verified"
   };
 }
 

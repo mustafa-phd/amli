@@ -9,7 +9,7 @@
  *    Notification popover/direct-enable/disable/recovery, Hijri modal in-place reset,
  *    Reader compact citation retry, theme-boot sepia hydration, Tasbih preset catalog & runtime CRUD.
  */
-import { HTML_PAGES, runCli, readText, createAssert } from "./lib/load-data.mjs";
+import { HTML_PAGES, runCli, readText, createAssert, runSourceChecks } from "./lib/load-data.mjs";
 import {
   createMockElement,
   createMockDocument,
@@ -18,6 +18,7 @@ import {
   withMockEnv,
   createMockStorage,
   installMockNotification,
+  createFakeFrameScheduler,
   runThemeBootSandbox
 } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
@@ -97,30 +98,6 @@ import {
   updateTasbihCustomPreset,
   deleteTasbihCustomPreset
 } from "../../assets/js/tasbih-modal.js";
-
-/**
- * Declarative static-source assertion runner.
- * Each rule: { file, mustInclude?, mustExclude?, mustMatch?, mustNotMatch?, msg? }
- */
-function runSourceChecks(assert, sources, rules) {
-  for (const rule of rules) {
-    const src = sources[rule.file];
-    assert(typeof src === "string", `Unknown source key "${rule.file}" in UX static rule`);
-    if (typeof src !== "string") continue;
-    for (const needle of rule.mustInclude || []) {
-      assert(src.includes(needle), rule.msg || `${rule.file} must include ${JSON.stringify(needle)}`);
-    }
-    for (const needle of rule.mustExclude || []) {
-      assert(!src.includes(needle), rule.msg || `${rule.file} must exclude ${JSON.stringify(needle)}`);
-    }
-    for (const re of rule.mustMatch || []) {
-      assert(re.test(src), rule.msg || `${rule.file} must match ${re}`);
-    }
-    for (const re of rule.mustNotMatch || []) {
-      assert(!re.test(src), rule.msg || `${rule.file} must not match ${re}`);
-    }
-  }
-}
 
 function runThemeBoot({ pathname, theme = "light", sepia = false }) {
   const storageEntries = new Map();
@@ -462,20 +439,13 @@ export async function validateUxCore(datasets) {
         ["testCancelBtn", "button"], ["testConfirmBtn", "button"]
       ]
     });
-    const rafQueue = [];
-    const flushRaf = () => {
-      let guard = 0;
-      while (rafQueue.length > 0 && guard++ < 10) {
-        const batch = rafQueue.splice(0, rafQueue.length);
-        for (const fn of batch) fn();
-      }
-    };
+    const frames = createFakeFrameScheduler({ maxIterations: 10 });
     withMockEnv(
       {
         globals: {
           document: confirmDoc,
-          requestAnimationFrame: fn => { rafQueue.push(fn); return rafQueue.length; },
-          cancelAnimationFrame: () => {}
+          requestAnimationFrame: frames.requestAnimationFrame,
+          cancelAnimationFrame: frames.cancelAnimationFrame
         }
       },
       () => {
@@ -488,14 +458,14 @@ export async function validateUxCore(datasets) {
 
         coreHooks.openConfirmModal({ title: "تأكيد اختباري", messageText: "رسالة اختبارية", cancelId: "testCancelBtn", confirmId: "testConfirmBtn" });
         assert(cancelBtn.focusCalls === 0, "openConfirmModal must not synchronously call cBtn.focus() before rAF");
-        flushRaf();
+        frames.flush();
         assert(cancelBtn.focusCalls === 1 && closeBtn.focusCalls === 0, `openConfirmModal must land deferred focus on cancel button by default (cancel=${cancelBtn.focusCalls}, close=${closeBtn.focusCalls})`);
         coreHooks.closeModal({ restoreFocus: false });
 
         cancelBtn.focusCalls = 0;
         closeBtn.focusCalls = 0;
         coreHooks.openConfirmModal({ title: "تأكيد اختباري 2", messageText: "رسالة اختبارية", cancelId: "testCancelBtn", confirmId: "testConfirmBtn", focusCancel: false });
-        flushRaf();
+        frames.flush();
         assert(cancelBtn.focusCalls === 0 && closeBtn.focusCalls === 1, `openConfirmModal with focusCancel: false must fall back to #dlgCloseBtn (cancel=${cancelBtn.focusCalls}, close=${closeBtn.focusCalls})`);
         coreHooks.closeModal({ restoreFocus: false });
       }
@@ -700,6 +670,203 @@ export async function validateUxCore(datasets) {
       await Promise.resolve(); await Promise.resolve();
       assert(nonIosReqCalls === 0 && byId.get("qiblaCompassWrap").dataset.mode !== "ios-denied" && byId.get("qiblaCtaBar").hidden === true, "Non-iOS Chromium must skip iOS permission flow and keep #qiblaCtaBar hidden");
       lazyHooks.stopQiblaCompass?.();
+
+      // 5d2. Kaaba-only Qibla static guards, bearing parity, 3D tilt-compensated compass heading,
+      // absolute-only gating, 0°/360° smoothing, and unresolved location states (folded from check-qibla-targets)
+      runSourceChecks(assert, [
+        {
+          file: "assets/js/qibla.js",
+          mustInclude: [
+            ['"وجّه السهم نحو الكعبة"', "qibla.js must preserve exact Kaaba live prompt copy"],
+            ['"أنت متجه نحو القبلة"', "qibla.js must preserve exact Kaaba aligned copy"]
+          ],
+          mustExclude: [
+            ["QIBLA_TARGETS", "qibla.js must NOT define QIBLA_TARGETS shrine selector"],
+            ["qiblaTargetBar", "qibla.js must NOT render #qiblaTargetBar"],
+            ["selectQiblaTarget", "qibla.js must NOT define selectQiblaTarget"],
+            ["qiblaDistanceVal", "qibla.js must NOT render #qiblaDistanceVal"],
+            ["qiblaLocPill", "qibla.js must NOT render bottom-left #qiblaLocPill badge"],
+            ["qibla-loc-pill", "qibla.js must NOT render bottom-left #qiblaLocPill badge"],
+            ["describeQiblaPosition", "qibla.js must NOT define dead describeQiblaPosition helper"],
+            ["بوصلة حية", "qibla.js must NOT include 'بوصلة حية' prefix"],
+            ["window.orientation", "qibla.js must NOT use deprecated window.orientation"],
+            ["orientationchange", "qibla.js must NOT attach deprecated window orientationchange listener"]
+          ]
+        },
+        {
+          file: "assets/css/overlays.css",
+          mustInclude: [
+            ['.qibla-compass-wrap:not([data-mode="live"])', "overlays.css must keep non-live compass rules intact"],
+            ['.qibla-compass-wrap[data-has-bearing="false"] .qibla-pointer-group{display:none}', "overlays.css must hide .qibla-pointer-group when data-has-bearing is false"]
+          ],
+          mustExclude: [
+            [".qibla-loc-pill", "overlays.css must NOT contain dead .qibla-loc-pill styles"],
+            [".qibla-target-bar", "overlays.css must NOT contain shrine target selector styles"],
+            [".qibla-target-chip", "overlays.css must NOT contain shrine target selector styles"]
+          ]
+        }
+      ]);
+      const angleError = (a, b) => Math.abs((((b - a) % 360) + 540) % 360 - 180);
+      const amaraLat = 31.8359;
+      const amaraLng = 47.1448;
+      const qiblaDeg = AstroEngine.computeQibla(amaraLat, amaraLng);
+      const bearingDeg = qiblaMod.computeQiblaBearing(amaraLat, amaraLng);
+      assert(Math.abs(qiblaDeg - bearingDeg) < 0.001, `Kaaba bearing (${bearingDeg}) must match computeQibla (${qiblaDeg})`);
+      assert(angleError(qiblaMod.extractCompassHeading({ webkitCompassHeading: 214.5 }, 90), 214.5) < 0.01, "webkitCompassHeading must NOT double-apply screenAngle");
+      assert(qiblaMod.extractCompassHeading({ webkitCompassHeading: -1 }, 0) === null, "Negative webkitCompassHeading (-1 uncalibrated sentinel) must return null");
+      for (const [ev, isAbs, exp, msg] of [
+        [{ webkitCompassHeading: 120 }, false, true, "Valid webkitCompassHeading must be treated as absolute"],
+        [{ webkitCompassHeading: -1 }, false, false, "Negative webkitCompassHeading must NOT be treated as absolute"],
+        [{ absolute: true, alpha: 146 }, false, true, "deviceorientation with absolute===true must be accepted"],
+        [{ absolute: true, alpha: 146 }, true, true, "deviceorientationabsolute with absolute===true must be accepted"],
+        [{ absolute: false, alpha: 146 }, true, false, "deviceorientationabsolute with absolute===false must be rejected"],
+        [{ absolute: false, alpha: 146 }, false, false, "Relative deviceorientation (absolute===false) must be rejected"],
+        [{ alpha: 146 }, false, false, "Relative deviceorientation without absolute===true must be rejected"]
+      ]) {
+        assert(qiblaMod.isAbsoluteOrientationEvent(ev, isAbs) === exp, msg);
+      }
+      for (const [name, ev, s, exp] of [
+        ["flat portrait North", { alpha: 0, beta: 0, gamma: 0 }, 0, 0],
+        ["flat portrait East", { alpha: 270, beta: 0, gamma: 0 }, 0, 90],
+        ["flat portrait South", { alpha: 180, beta: 0, gamma: 0 }, 0, 180],
+        ["flat portrait West", { alpha: 90, beta: 0, gamma: 0 }, 0, 270],
+        ["tilted 45° + rolled 25° portrait (Qibla 214°)", { alpha: 146, beta: 45, gamma: 25 }, 0, 214],
+        ["upright 90° portrait (Qibla 214°)", { alpha: 146, beta: 90, gamma: 0 }, 0, 214],
+        ["tilted past vertical 100° portrait (Qibla 214°)", { alpha: 146, beta: 100, gamma: 0 }, 0, 214],
+        ["flat landscape-primary (90°) North", { alpha: 90, beta: 0, gamma: 0 }, 90, 0],
+        ["flat landscape-secondary (270°) North", { alpha: 270, beta: 0, gamma: 0 }, 270, 0],
+        ["tilted 45° landscape-primary (90°) North", { alpha: 90, beta: 0, gamma: -45 }, 90, 0],
+        ["upright 90° landscape-primary (90°) North", { alpha: 90, beta: 0, gamma: -90 }, 90, 0]
+      ]) {
+        const got = qiblaMod.extractCompassHeading(ev, s);
+        assert(got !== null && angleError(got, exp) < 0.05, `extractCompassHeading(${name}) expected ${exp}°, got ${got}`);
+      }
+      const wrapUp = qiblaMod.smoothHeadingAngle(358, 2, 0.5);
+      const wrapDown = qiblaMod.smoothHeadingAngle(2, 358, 0.5);
+      assert(angleError(wrapUp, 0) < 0.01, `smoothHeadingAngle(358 -> 2, 0.5) must cross 0° (got ${wrapUp})`);
+      assert(angleError(wrapDown, 0) < 0.01, `smoothHeadingAngle(2 -> 358, 0.5) must cross 0° (got ${wrapDown})`);
+      assert(qiblaMod.isQiblaAligned(359, 1, 5) === true, "isQiblaAligned must wrap across 0°/360°");
+      assert(qiblaMod.isQiblaAligned(180, 0, 5) === false, "isQiblaAligned must reject opposite direction");
+      assert(qiblaMod.isQiblaAligned(0, null, 5) === false, "isQiblaAligned(0, null, 5) must return false (must not coerce null to 0)");
+      assert(qiblaMod.isQiblaAligned(0, undefined, 5) === false, "isQiblaAligned(0, undefined, 5) must return false");
+      assert(qiblaMod.isQiblaAligned(0, Number.NaN, 5) === false, "isQiblaAligned(0, NaN, 5) must return false");
+
+      // Runtime Qibla relative-vs-absolute gating, screen.orientation API, and unresolved location states
+      {
+        const qFrames = createFakeFrameScheduler();
+        const { doc: qDoc, byId: qById } = createMockDocument({
+          page: "times",
+          elements: [
+            "modalRoot", "dlgTitle", "dlgBody", "qiblaCompassWrap", "qiblaDialGroup",
+            "qiblaPointerGroup", "qiblaKaabaMarker", "qiblaKaabaDegLabel", "qiblaHeadingCard",
+            "qiblaHeadingVal", "qiblaHeadingCardinal", "qiblaModePill", "qiblaNoticeBox",
+            "qiblaNoticeText", "qiblaCtaBar", "qiblaDegreeVal", "qiblaCardinalVal",
+            "qiblaCompassSvg", "qiblaPickLocBtn", "a11yStatus"
+          ]
+        });
+        qById.get("modalRoot").hidden = false;
+        const qListeners = new Map();
+        const screenListeners = new Set();
+        let mockScreenAngle = 0;
+        let screenAngleReads = 0;
+        withMockEnv(
+          {
+            globals: {
+              document: qDoc,
+              setTimeout: () => 1,
+              clearTimeout: () => {},
+              requestAnimationFrame: qFrames.requestAnimationFrame,
+              cancelAnimationFrame: qFrames.cancelAnimationFrame,
+              DeviceOrientationEvent: function DeviceOrientationEvent() {},
+              window: {
+                addEventListener(type, fn) { if (!qListeners.has(type)) qListeners.set(type, new Set()); qListeners.get(type).add(fn); },
+                removeEventListener(type, fn) { qListeners.get(type)?.delete(fn); }
+              },
+              screen: {
+                orientation: {
+                  get angle() { screenAngleReads++; return mockScreenAngle; },
+                  addEventListener(type, fn) { if (type === "change") screenListeners.add(fn); },
+                  removeEventListener(type, fn) { if (type === "change") screenListeners.delete(fn); }
+                }
+              }
+            },
+            state: ["coords", "locationStatus", "qiblaDialogOpen"],
+            coreHooks: ["showModal", "resetSharedModalState", "openLocationModal"],
+            cleanup() { lazyHooks.stopQiblaCompass?.(); }
+          },
+          () => {
+            coreHooks.resetSharedModalState = key => { state.qiblaDialogOpen = key === "qiblaDialogOpen"; };
+            coreHooks.showModal = () => { qById.get("modalRoot").hidden = false; };
+            state.coords = { lat: amaraLat, lng: amaraLng };
+            qiblaMod.openQiblaDialog();
+            assert(!qById.get("dlgBody").innerHTML.includes("qiblaTargetBar"), "Rendered Qibla dialog must NOT include #qiblaTargetBar");
+            assert(!qById.get("dlgBody").innerHTML.includes("qiblaLocPill") && !qById.get("dlgBody").innerHTML.includes("qibla-loc-pill"), "Rendered Qibla dialog must NOT include bottom-left #qiblaLocPill badge");
+            assert(!qListeners.has("orientationchange"), "openQiblaDialog must NOT register deprecated window orientationchange listener");
+            assert(screenListeners.size === 1, "openQiblaDialog must register exactly one screen.orientation change listener");
+
+            const onRel = Array.from(qListeners.get("deviceorientation"))[0];
+            onRel({ absolute: false, alpha: 30, beta: 0, gamma: 0 });
+            assert(qById.get("qiblaCompassWrap").dataset.mode === "waiting", `Relative deviceorientation must NOT hijack compass into live mode (got ${qById.get("qiblaCompassWrap").dataset.mode})`);
+
+            const onAbs = Array.from(qListeners.get("deviceorientationabsolute"))[0];
+            onAbs({ absolute: true, alpha: 146, beta: 45, gamma: 20 });
+            assert(qById.get("qiblaCompassWrap").dataset.mode === "live", `Absolute orientation event must enter live mode (got ${qById.get("qiblaCompassWrap").dataset.mode})`);
+            assert(qById.get("qiblaModePill").textContent === "أنت متجه نحو القبلة", `Tilted absolute heading facing Kaaba must align (got '${qById.get("qiblaModePill").textContent}')`);
+
+            onRel({ absolute: false, alpha: 326, beta: 0, gamma: 0 });
+            assert(qById.get("qiblaHeadingVal").textContent === "214.0°", `Subsequent relative event must NOT alter heading (got '${qById.get("qiblaHeadingVal").textContent}')`);
+
+            const readsBeforeChange = screenAngleReads;
+            mockScreenAngle = 90;
+            for (const fn of screenListeners) fn();
+            assert(screenAngleReads > readsBeforeChange, "screen.orientation change event must read updated screen.orientation.angle");
+            onAbs({ absolute: true, alpha: 90, beta: 0, gamma: 0 });
+            qFrames.flush();
+            assert(qById.get("qiblaHeadingVal").textContent !== "214.0°", `screen.orientation change event must update compass heading (still '${qById.get("qiblaHeadingVal").textContent}')`);
+            lazyHooks.stopQiblaCompass?.();
+            assert(screenListeners.size === 0, "stopQiblaCompass must remove screen.orientation change listener");
+
+            let openedLocationWith = null;
+            coreHooks.openLocationModal = trigger => { openedLocationWith = trigger; };
+            state.coords = null;
+            state.locationStatus = "resolving";
+            qById.get("a11yStatus").textContent = "";
+            qiblaMod.openQiblaDialog();
+            assert(qById.get("qiblaCompassWrap").dataset.hasBearing === "false", `Resolving state must set data-has-bearing='false' (got '${qById.get("qiblaCompassWrap").dataset.hasBearing}')`);
+            assert(qById.get("qiblaPointerGroup").hidden === true && qById.get("qiblaPointerGroup").dataset.bearing === "" && qById.get("qiblaKaabaDegLabel").textContent === "" && qById.get("qiblaPickLocBtn").hidden === true, "Resolving state must hide pointer/picker and clear bearing labels");
+            assert(qById.get("qiblaModePill").textContent === "جارٍ تحديد الموقع...", `Resolving state mode pill mismatch (got '${qById.get("qiblaModePill").textContent}')`);
+            Array.from(qListeners.get("deviceorientationabsolute"))[0]({ absolute: true, alpha: 0, beta: 0, gamma: 0 });
+            assert(!qById.get("qiblaCompassWrap").classList.contains("is-aligned") && qById.get("a11yStatus").textContent !== "أنت متجه نحو القبلة" && qById.get("qiblaModePill").textContent === "جارٍ تحديد الموقع...", "Resolving state must NOT trigger alignment on 0° heading");
+            lazyHooks.stopQiblaCompass?.();
+
+            state.coords = null;
+            state.locationStatus = "unset";
+            qById.get("a11yStatus").textContent = "";
+            qiblaMod.openQiblaDialog();
+            assert(qById.get("qiblaCompassWrap").dataset.hasBearing === "false" && qById.get("qiblaPointerGroup").hidden === true && qById.get("qiblaPickLocBtn").hidden === false, "Unset state must hide pointer and show #qiblaPickLocBtn");
+            assert(qById.get("qiblaModePill").textContent === "بانتظار تحديد الموقع لحساب القبلة", `Unset state mode pill mismatch (got '${qById.get("qiblaModePill").textContent}')`);
+            Array.from(qListeners.get("deviceorientationabsolute"))[0]({ absolute: true, alpha: 0, beta: 0, gamma: 0 });
+            assert(!qById.get("qiblaCompassWrap").classList.contains("is-aligned") && qById.get("a11yStatus").textContent !== "أنت متجه نحو القبلة", "Unset state must NOT trigger alignment on 0° heading");
+            qById.get("qiblaPickLocBtn").onclick?.();
+            assert(openedLocationWith === qById.get("qiblaPickLocBtn"), "#qiblaPickLocBtn click must delegate to coreHooks.openLocationModal(btn)");
+
+            state.coords = { lat: amaraLat, lng: amaraLng };
+            state.locationStatus = "resolved";
+            lazyHooks.refreshQiblaLocationUI?.();
+            assert(
+              qById.get("qiblaCompassWrap").dataset.hasBearing === "true" &&
+              qById.get("qiblaPointerGroup").hidden === false &&
+              qById.get("qiblaPointerGroup").dataset.bearing === bearingDeg.toFixed(1) &&
+              qById.get("qiblaKaabaDegLabel").textContent === `${bearingDeg.toFixed(1)}°` &&
+              qById.get("qiblaPickLocBtn").hidden === true &&
+              qById.get("qiblaModePill").textContent !== "بانتظار تحديد الموقع لحساب القبلة" &&
+              qById.get("qiblaModePill").textContent !== "جارٍ تحديد الموقع...",
+              "Resolved coordinates must restore pointer, bearing label, mode pill, and hide #qiblaPickLocBtn"
+            );
+            lazyHooks.stopQiblaCompass?.();
+          }
+        );
+      }
 
       // 5e. Exact GPS coordinates preserved end-to-end
       const EXACT_LAT = 31.891234;

@@ -1,5 +1,5 @@
 import { runCli, readText, createAssert } from "./lib/load-data.mjs";
-import { withMockEnv, createMockStorage, createMockDocument } from "./lib/mocks.mjs";
+import { withMockEnv, createMockStorage, createMockDocument, createMockIndexedDB } from "./lib/mocks.mjs";
 import {
   state,
   coreHooks,
@@ -838,71 +838,13 @@ export async function validateBackupUnified() {
     );
 
     // 9d. Silent linked backup file auto-sync checks queryPermission once without prompting, skips IDB puts, and reuses cached IDB connection
-    const idbRecords = new Map();
-    let idbOpenCount = 0;
-    let idbPutCount = 0;
-    let idbDeleteCount = 0;
-    let idbCloseCount = 0;
-    let lastMockDb = null;
-    let throwOnNextTransaction = false;
-    const mockIndexedDB = {
-      open() {
-        idbOpenCount += 1;
-        const req = {};
-        const db = {
-          objectStoreNames: { contains: () => true },
-          onversionchange: null,
-          onclose: null,
-          close() {
-            idbCloseCount += 1;
-          },
-          transaction(_storeName, _mode) {
-            if (throwOnNextTransaction) {
-              throwOnNextTransaction = false;
-              throw new Error("InvalidStateError: database connection is closing");
-            }
-            const tx = { oncomplete: null, onerror: null, onabort: null };
-            const store = {
-              get(key) {
-                const getReq = {};
-                queueMicrotask(() => {
-                  getReq.result = idbRecords.has(key) ? idbRecords.get(key) : undefined;
-                  if (typeof getReq.onsuccess === "function") getReq.onsuccess();
-                });
-                return getReq;
-              },
-              put(val, key) {
-                idbPutCount += 1;
-                idbRecords.set(key, val);
-                queueMicrotask(() => {
-                  if (typeof tx.oncomplete === "function") tx.oncomplete();
-                });
-              },
-              delete(key) {
-                idbDeleteCount += 1;
-                idbRecords.delete(key);
-                queueMicrotask(() => {
-                  if (typeof tx.oncomplete === "function") tx.oncomplete();
-                });
-              }
-            };
-            tx.objectStore = () => store;
-            return tx;
-          }
-        };
-        lastMockDb = db;
-        queueMicrotask(() => {
-          req.result = db;
-          if (typeof req.onsuccess === "function") req.onsuccess();
-        });
-        return req;
-      }
-    };
+    const idbMock = createMockIndexedDB();
+    const idb = idbMock.state;
 
     await withMockEnv(
       {
         globals: {
-          indexedDB: mockIndexedDB
+          indexedDB: idbMock.indexedDB
         }
       },
       async () => {
@@ -921,8 +863,8 @@ export async function validateBackupUnified() {
 
         // Initial link stores handle once in IDB
         await storeBackupHandle(grantedHandle, "2026-12-16T12:00:00.000Z");
-        assert(idbOpenCount === 1, `Expected 1 indexedDB.open on initial storeBackupHandle, got ${idbOpenCount}`);
-        assert(idbPutCount === 1, `Expected 1 store.put on initial storeBackupHandle, got ${idbPutCount}`);
+        assert(idb.openCount === 1, `Expected 1 indexedDB.open on initial storeBackupHandle, got ${idb.openCount}`);
+        assert(idb.putCount === 1, `Expected 1 store.put on initial storeBackupHandle, got ${idb.putCount}`);
 
         // Multiple silent syncs must check queryPermission once per sync and perform 0 store.put / 0 extra indexedDB.open
         const syncTimestamps = [
@@ -936,8 +878,8 @@ export async function validateBackupUnified() {
         }
         assert(requestPermCalled === false, "syncLinkedBackupFileSilently must never prompt via requestPermission");
         assert(queryPermCount === syncTimestamps.length, `Expected exactly 1 queryPermission call per silent sync (${syncTimestamps.length}), got ${queryPermCount}`);
-        assert(idbPutCount === 1, `Expected 0 store.put calls during silent syncs (total still 1), got ${idbPutCount}`);
-        assert(idbOpenCount === 1, `Expected cached indexedDB.open reuse during silent syncs (total still 1), got ${idbOpenCount}`);
+        assert(idb.putCount === 1, `Expected 0 store.put calls during silent syncs (total still 1), got ${idb.putCount}`);
+        assert(idb.openCount === 1, `Expected cached indexedDB.open reuse during silent syncs (total still 1), got ${idb.openCount}`);
         assert(ls.getItem(LINKED_BACKUP_UPDATED_AT_KEY) === "2026-12-16T12:32:00.000Z", "Silent sync must persist latest updatedAt in LINKED_BACKUP_UPDATED_AT_KEY");
 
         // Reloading handle from IDB reuses cached connection and prefers newer LINKED_BACKUP_UPDATED_AT_KEY timestamp
@@ -945,7 +887,7 @@ export async function validateBackupUnified() {
         state.linkedBackupUpdatedAt = null;
         const reloadedHandle = await readStoredBackupHandle();
         assert(reloadedHandle === grantedHandle, "readStoredBackupHandle must return stored handle");
-        assert(idbOpenCount === 1, `readStoredBackupHandle must reuse cached IDB connection, got ${idbOpenCount} opens`);
+        assert(idb.openCount === 1, `readStoredBackupHandle must reuse cached IDB connection, got ${idb.openCount} opens`);
         assert(state.linkedBackupUpdatedAt === "2026-12-16T12:32:00.000Z", `readStoredBackupHandle must prefer newer LINKED_BACKUP_UPDATED_AT_KEY timestamp, got ${state.linkedBackupUpdatedAt}`);
 
         // Removing LINKED_BACKUP_UPDATED_AT_KEY falls back to rec.updatedAt from IDB
@@ -954,36 +896,36 @@ export async function validateBackupUnified() {
         state.linkedBackupUpdatedAt = null;
         await readStoredBackupHandle();
         assert(state.linkedBackupUpdatedAt === "2026-12-16T12:00:00.000Z", `readStoredBackupHandle must fall back to rec.updatedAt when localStorage timestamp is absent, got ${state.linkedBackupUpdatedAt}`);
-        assert(idbOpenCount === 1, `Fallback readStoredBackupHandle must reuse cached IDB connection, got ${idbOpenCount} opens`);
+        assert(idb.openCount === 1, `Fallback readStoredBackupHandle must reuse cached IDB connection, got ${idb.openCount} opens`);
 
         // db.onversionchange closes db and clears cached promise so next call reopens
-        assert(typeof lastMockDb.onversionchange === "function", "openBackupHandleDb must attach db.onversionchange handler");
-        lastMockDb.onversionchange();
-        assert(idbCloseCount === 1, `db.onversionchange must close db, got ${idbCloseCount} closes`);
+        assert(typeof idb.lastDb.onversionchange === "function", "openBackupHandleDb must attach db.onversionchange handler");
+        idb.lastDb.onversionchange();
+        assert(idb.closeCount === 1, `db.onversionchange must close db, got ${idb.closeCount} closes`);
         state.linkedBackupHandle = null;
         await readStoredBackupHandle();
-        assert(idbOpenCount === 2, `Expected fresh indexedDB.open after onversionchange, got ${idbOpenCount}`);
+        assert(idb.openCount === 2, `Expected fresh indexedDB.open after onversionchange, got ${idb.openCount}`);
 
         // db.onclose clears cached promise so next call reopens
-        assert(typeof lastMockDb.onclose === "function", "openBackupHandleDb must attach db.onclose handler");
-        lastMockDb.onclose();
+        assert(typeof idb.lastDb.onclose === "function", "openBackupHandleDb must attach db.onclose handler");
+        idb.lastDb.onclose();
         state.linkedBackupHandle = null;
         await readStoredBackupHandle();
-        assert(idbOpenCount === 3, `Expected fresh indexedDB.open after onclose, got ${idbOpenCount}`);
+        assert(idb.openCount === 3, `Expected fresh indexedDB.open after onclose, got ${idb.openCount}`);
 
         // Throwing db.transaction on a closing handle resets cache so subsequent call recovers
-        throwOnNextTransaction = true;
+        idb.throwOnNextTransaction = true;
         state.linkedBackupHandle = null;
         const failedRead = await readStoredBackupHandle();
         assert(failedRead === null, "readStoredBackupHandle must resolve null when db.transaction throws");
         const recoveredRead = await readStoredBackupHandle();
-        assert(recoveredRead === grantedHandle && idbOpenCount === 4, `Expected cache reset and fresh open after db.transaction throw, got ${idbOpenCount} opens`);
+        assert(recoveredRead === grantedHandle && idb.openCount === 4, `Expected cache reset and fresh open after db.transaction throw, got ${idb.openCount} opens`);
 
         // clearStoredBackupHandle removes LINKED_BACKUP_UPDATED_AT_KEY and deletes record from IDB
         ls.setItem(LINKED_BACKUP_UPDATED_AT_KEY, "2026-12-16T12:32:00.000Z");
         await clearStoredBackupHandle();
         assert(ls.getItem(LINKED_BACKUP_UPDATED_AT_KEY) === null, "clearStoredBackupHandle must remove LINKED_BACKUP_UPDATED_AT_KEY");
-        assert(idbDeleteCount === 1, `clearStoredBackupHandle must delete stored handle record, got ${idbDeleteCount}`);
+        assert(idb.deleteCount === 1, `clearStoredBackupHandle must delete stored handle record, got ${idb.deleteCount}`);
 
         // Denied permission still skips without prompting
         state.linkedBackupHandle = {
@@ -996,7 +938,7 @@ export async function validateBackupUnified() {
         assert(deniedSyncRes.ok === false && deniedSyncRes.reason === "permission-required" && requestPermCalled === false, "syncLinkedBackupFileSilently must silently skip when permission is not granted");
 
         // Reset cached IDB promise before exiting mock environment
-        if (lastMockDb && typeof lastMockDb.onclose === "function") lastMockDb.onclose();
+        idbMock.closeLastDb();
         state.linkedBackupHandle = null;
         state.linkedBackupUpdatedAt = null;
         cancelLinkedBackupAutoSync();
@@ -1014,46 +956,10 @@ export async function validateBackupUnified() {
       }
     );
     {
-      let openMode = "throw";
-      let openCalls = 0;
-      let closeCalls = 0;
-      const createdStores = [];
-      let latestDb = null;
-      const unitMockIdb = {
-        open: () => {
-          openCalls += 1;
-          if (openMode === "throw") {
-            throw new Error("sync open failure");
-          }
-          const req = {};
-          queueMicrotask(() => {
-            if (openMode === "error") {
-              if (typeof req.onerror === "function") req.onerror();
-              return;
-            }
-            if (openMode === "blocked") {
-              if (typeof req.onblocked === "function") req.onblocked();
-              return;
-            }
-            const storeSet = new Set(createdStores);
-            const db = {
-              objectStoreNames: { contains: name => storeSet.has(name) },
-              createObjectStore: name => {
-                storeSet.add(name);
-                createdStores.push(name);
-              },
-              close: () => { closeCalls += 1; }
-            };
-            latestDb = db;
-            req.result = db;
-            if (typeof req.onupgradeneeded === "function") req.onupgradeneeded();
-            if (typeof req.onsuccess === "function") req.onsuccess();
-          });
-          return req;
-        }
-      };
+      const unitIdb = createMockIndexedDB({ openMode: "throw", trackStores: true });
+      const u = unitIdb.state;
       await withMockEnv(
-        { globals: { indexedDB: unitMockIdb } },
+        { globals: { indexedDB: unitIdb.indexedDB } },
         async () => {
           const opener = createCachedIdbOpener({ name: "unit_shared_idb", version: 2, stores: ["catalog", "details"] });
 
@@ -1062,33 +968,33 @@ export async function validateBackupUnified() {
           assert(opener.hasCached() === false, "createCachedIdbOpener must not cache a promise after synchronous throw");
 
           // Async onerror and onblocked must resolve null and clear cache
-          openMode = "error";
+          u.openMode = "error";
           assert(await opener.open() === null, "createCachedIdbOpener.open() must resolve null on req.onerror");
           assert(opener.hasCached() === false, "createCachedIdbOpener must clear cache on req.onerror");
 
-          openMode = "blocked";
+          u.openMode = "blocked";
           assert(await opener.open() === null, "createCachedIdbOpener.open() must resolve null on req.onblocked");
           assert(opener.hasCached() === false, "createCachedIdbOpener must clear cache on req.onblocked");
 
           // Successful open creates missing stores, caches promise, and reuses connection
-          openMode = "ok";
+          u.openMode = "ok";
           const db1 = await opener.open();
-          assert(db1 === latestDb, "createCachedIdbOpener.open() must resolve db on success");
+          assert(db1 === u.lastDb, "createCachedIdbOpener.open() must resolve db on success");
           assert(opener.hasCached() === true, "createCachedIdbOpener.hasCached() must be true after successful open");
-          assert(createdStores.includes("catalog") && createdStores.includes("details"), "createCachedIdbOpener must create all configured stores in onupgradeneeded");
-          const callsBeforeReuse = openCalls;
+          assert(u.createdStores.includes("catalog") && u.createdStores.includes("details"), "createCachedIdbOpener must create all configured stores in onupgradeneeded");
+          const callsBeforeReuse = u.openCount;
           const db2 = await opener.open();
-          assert(db2 === db1 && openCalls === callsBeforeReuse, "createCachedIdbOpener.open() must reuse cached connection");
+          assert(db2 === db1 && u.openCount === callsBeforeReuse, "createCachedIdbOpener.open() must reuse cached connection");
 
           // Explicit reset() invalidates cache
           opener.reset();
           assert(opener.hasCached() === false, "createCachedIdbOpener.reset() must clear cached promise");
           const db3 = await opener.open();
-          assert(db3 === latestDb && openCalls === callsBeforeReuse + 1, "createCachedIdbOpener.open() must reopen after reset()");
+          assert(db3 === u.lastDb && u.openCount === callsBeforeReuse + 1, "createCachedIdbOpener.open() must reopen after reset()");
 
           // onversionchange closes db and clears cache
           db3.onversionchange();
-          assert(closeCalls === 1 && opener.hasCached() === false, "createCachedIdbOpener db.onversionchange must close db and clear cache");
+          assert(u.closeCount === 1 && opener.hasCached() === false, "createCachedIdbOpener db.onversionchange must close db and clear cache");
 
           // onclose clears cache
           const db4 = await opener.open();
