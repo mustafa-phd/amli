@@ -33,7 +33,7 @@ import {
 } from "./build-devotional-tags.mjs";
 
 const VALID_SHELVES = new Set(CANONICAL_SHELF_ORDER);
-const VALID_HOME_SECTIONS = new Set(["bedtime", "purpose_specific", "educational_prostration"]);
+const VALID_HOME_SECTIONS = new Set(["bedtime", "purpose_specific"]);
 
 const ALLOWED_SHELVES_BY_TYPE = Object.freeze({
   "زيارات وإذن دخول ووداع": new Set(["الزيارات"]),
@@ -623,11 +623,15 @@ export function validateShelfConsistency(datasets) {
     );
   }
 
-  // Educational prostration entries (#436, #437) present in homeIndex with home_section
-  for (const eduId of [436, 437]) {
-    const h = homeById.get(eduId);
-    assert(h?.home_section === "educational_prostration", `ID ${eduId}: must have home_section='educational_prostration' in mafatih_home_index.json`);
+  // Sajdah al-Shukr entries (#436, #437) present in homeIndex as all-5-prayer post-prayer deeds; #438 omitted from homeIndex
+  for (const sajdaId of [436, 437]) {
+    const h = homeById.get(sajdaId);
+    assert(
+      Boolean(h) && !h.home_section && h.execution_window?.trigger_position === "after" && Array.isArray(h.execution_window?.prayer_triggers) && h.execution_window.prayer_triggers.length === 5,
+      `ID ${sajdaId}: must be an all-5-prayer post-prayer deed in mafatih_home_index.json without home_section`
+    );
   }
+  assert(!homeById.has(438), "ID 438 (أدعية سجدة الشكر): must be omitted from mafatih_home_index.json (reachable via end-of-reading link on #435/#436/#437)");
 
   // Home index must stay lean (no category, no tags)
   for (const h of homeIndex) {

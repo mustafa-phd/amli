@@ -1437,7 +1437,7 @@ export async function validateFastingTaxonomy(datasets) {
       const phaseOf = id => WorshipSchedule.getDeedPrayerPhase(byId.get(id));
       for (const id of [36, 408, 571, 572]) assert(phaseOf(id) === "before", `Deed ${id} must be a before-prayer deed (got ${phaseOf(id)})`);
       for (const id of [364, 439, 440, 442, 443, 446, 577, 578]) assert(phaseOf(id) === "during", `Deed ${id} must be a during-prayer deed (got ${phaseOf(id)})`);
-      for (const id of [3, 8, 365, 413, 438]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
+      for (const id of [3, 8, 365, 413, 424, 436, 437]) assert(phaseOf(id) === "after", `Deed ${id} must be an after-prayer deed (got ${phaseOf(id)})`);
       for (const id of [444, 558, 559, 560, 561, 562, 672, 674, 675, 696]) assert(phaseOf(id) === "general", `Bedtime/wake-up deed ${id} must default to the general phase (got ${phaseOf(id)})`);
     }
   );
@@ -1450,8 +1450,8 @@ export async function validateFastingTaxonomy(datasets) {
   };
 }
 
-const POST_PRAYER_IDS = [413, 438, 131, 132, 133];
-const DAILY_POST_PRAYER_IDS = [413, 438];
+const POST_PRAYER_IDS = [413, 424, 436, 437, 131, 132, 133];
+const DAILY_POST_PRAYER_IDS = [413, 424, 436, 437];
 const DAILY_PRE_PRAYER_IDS = [408];
 const BEDTIME_ISHA_IDS = [444, 558, 559, 560, 675, 696];
 const DAYTIME_DUAL_PHASE_IDS = [191, 192, 195, 196, 238];
@@ -1858,12 +1858,35 @@ function validateDynamicStationAttachment(datasets) {
         {
           label: "Shared post-prayer Asr+20m (showAsrFadila=true)",
           now: new Date(ctx1400.baseTimes.pt.asr.getTime() + 20 * 60000), hijri: { year: 1447, month: 9, day: 10 }, showAsrFadila: true, showIshaOpt: true,
-          rules: [{ ids: [413, 438], parent: "asr" }, { absent: [436, 437] }]
+          rules: [{ ids: [413, 424, 436, 437], parent: "asr" }, { absent: [438] }],
+          check: () => {
+            const grouped = worshipCache.groupedMafatih || new Map();
+            const everyPrayerIds = [408, 571, 572, 577, 3, 413, 415, 416, 417, 418, 419, 420, 421, 422, 423, 424, 427, 436, 437, 574, 575];
+            for (const prayerId of ["subh", "dhuhr", "asr", "maghrib", "isha"]) {
+              const drawerIds = new Set((grouped.get(prayerId) || []).map(d => d?.rawItem?.id));
+              for (const reqId of everyPrayerIds) {
+                assert(drawerIds.has(reqId), `Every-prayer deed #${reqId} must be attached to ${prayerId} drawer`);
+              }
+              assert(!drawerIds.has(438), `ID 438 must be absent from ${prayerId} drawer`);
+              assert(!drawerIds.has(503), `ID 503 (صلاة الوصية) must be absent from ${prayerId} drawer`);
+            }
+            const standalone503 = (worshipCache.standaloneTimedDeeds || []).find(d => d?.id === "m-503");
+            assert(Boolean(standalone503), "ID 503 (صلاة الوصية) must be extracted as a standalone timed station");
+            const combined = [...(worshipCache.coreStations || []), ...(worshipCache.standaloneTimedDeeds || [])];
+            const filtered = WorshipSchedule.filterWorshipSchedule(combined, grouped, worshipCache.anytimeDeeds || [], { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true });
+            const part = WorshipSchedule.partitionStations(new Date(ctx1400.baseTimes.pt.isha.getTime() + 20 * 60000), filtered.coreStations);
+            const merged = WorshipSchedule.mergeNawafilIntoPrayerSections(part);
+            assert(merged.stationModeById.get("m-503") === "ended", "After Isha, m-503 must preserve individual 'ended' timing state");
+            const activeBlocks = WorshipSchedule.groupSectionStations(merged.activeNow);
+            const maghribBlock = activeBlocks.find(b => b.type === "prayer-group" && b.prayer?.id === "maghrib");
+            const postIds = (maghribBlock?.postAssociated || []).map(s => s.id);
+            assert(postIds.includes("nafila_maghrib") && postIds.includes("m-503") && postIds.indexOf("m-503") > postIds.indexOf("nafila_maghrib"), `m-503 must appear inside maghrib prayer-group after nafila_maghrib (got ${JSON.stringify(postIds)})`);
+          }
         },
         {
           label: "Shared post-prayer Isha+20m (showIshaOpt=true)",
           now: new Date(ctx1400.baseTimes.pt.isha.getTime() + 20 * 60000), hijri: { year: 1447, month: 9, day: 10 }, showAsrFadila: true, showIshaOpt: true,
-          rules: [{ ids: [413, 438], parent: "isha" }]
+          rules: [{ ids: [413, 424, 436, 437], parent: "isha" }, { absent: [438] }]
         },
         {
           label: "Friday sunset-10m Dua al-Asharat (ID 52)",

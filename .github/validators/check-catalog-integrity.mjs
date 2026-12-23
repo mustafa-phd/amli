@@ -370,7 +370,7 @@ export function validateParity(datasets) {
       }
       if (item.schedule_mode === "excluded") {
         errors.push(`ID ${item.id}: excluded row must not appear in data/mafatih_home_index.json`);
-      } else if (item.execution_window?.recurrence === "anytime" && item.home_section !== "educational_prostration") {
+      } else if (item.execution_window?.recurrence === "anytime") {
         errors.push(`ID ${item.id}: dead anytime row must not appear in data/mafatih_home_index.json`);
       }
     }

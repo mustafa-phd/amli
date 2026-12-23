@@ -20,7 +20,7 @@ import {
   fetchCachedDetailChunk
 } from "./state.js";
 
-const DETAIL_CACHE_NAME = "amli-details-v4";
+const DETAIL_CACHE_NAME = "amli-details-v5";
 const FULL_INDEX_MANIFEST_KEY = "mafatih_index.json";
 const FULL_INDEX_REL_URL = "./data/mafatih_index.json";
 const detailChunkCache = new Map();

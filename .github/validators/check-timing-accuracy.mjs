@@ -1280,10 +1280,10 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           assert(st && st.parentStationId === expected, `Fix 6 (${label}): ID ${id} expected '${expected}', got ${JSON.stringify(st?.parentStationId)}`);
         }
       };
-      checkParentAt(new Date(sumBase.pt.dhuhr.getTime() + 20 * 60000), [3, 413, 438], "dhuhr", "dhuhr+20m");
-      checkParentAt(new Date(sumBase.pt.asr.getTime() + 20 * 60000), [3, 413, 438], "asr", "asr+20m");
-      checkParentAt(new Date(sumBase.pt.maghrib.getTime() + 20 * 60000), [3, 413, 438], "maghrib", "maghrib+20m");
-      checkParentAt(new Date(sumBase.pt.isha.getTime() + 20 * 60000), [3, 413, 438], "isha", "isha+20m");
+      checkParentAt(new Date(sumBase.pt.dhuhr.getTime() + 20 * 60000), [3, 413, 424, 436, 437], "dhuhr", "dhuhr+20m");
+      checkParentAt(new Date(sumBase.pt.asr.getTime() + 20 * 60000), [3, 413, 424, 436, 437], "asr", "asr+20m");
+      checkParentAt(new Date(sumBase.pt.maghrib.getTime() + 20 * 60000), [3, 413, 424, 436, 437], "maghrib", "maghrib+20m");
+      checkParentAt(new Date(sumBase.pt.isha.getTime() + 20 * 60000), [3, 413, 424, 436, 437], "isha", "isha+20m");
       checkParentAt(new Date(sumBase.pt.asr.getTime() - 2 * 60000), [408, 571, 572], "asr", "asr-2m pre-prayer");
       checkParentAt(new Date(sumBase.pt.isha.getTime() - 2 * 60000), [408, 571, 572], "isha", "isha-2m pre-prayer");
 
@@ -2039,8 +2039,8 @@ export async function validateDevotionalTimingAccuracy(datasets) {
   {
     const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
     const homeById = new Map(homeIndex.map(it => [it.id, it]));
-    const expectedNonTaqibatIds = [9, 573, 424, 431, 432, 542, 439, 440, 442, 443, 365, 503];
-    const expectedTaqibatIds = [104, 150, 305, 413, 427];
+    const expectedNonTaqibatIds = [9, 573, 431, 432, 542, 439, 440, 442, 443, 365, 503];
+    const expectedTaqibatIds = [104, 150, 305, 413, 424, 427, 436, 437];
 
     for (const id of expectedNonTaqibatIds) {
       const item = homeById.get(id);
@@ -2077,14 +2077,14 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       wrapDeed(9, { isStandaloneTimed: true, parentStationId: "standalone_timed" })
     ];
     const groupedFixture = new Map([
-      ["subh", [wrapDeed(305), wrapDeed(413), wrapDeed(427), wrapDeed(104)]],
+      ["subh", [wrapDeed(305), wrapDeed(413), wrapDeed(424), wrapDeed(427), wrapDeed(436), wrapDeed(437), wrapDeed(104)]],
       ["dhuhr", [wrapDeed(439), wrapDeed(573)]],
       ["asr", [wrapDeed(440)]],
       ["maghrib", [wrapDeed(150), wrapDeed(503), wrapDeed(442)]],
       ["isha", [wrapDeed(443)]],
       ["layl", [wrapDeed(365)]]
     ]);
-    const anytimeFixture = [424, 431, 432, 542].map(id => wrapDeed(id));
+    const anytimeFixture = [431, 432, 542].map(id => wrapDeed(id));
 
     const collectVisibleIds = res => {
       const ids = new Set();

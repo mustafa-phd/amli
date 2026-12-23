@@ -69,24 +69,6 @@ const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
   429: "basmala_hawqala7",
   467: "istighfar400"
 });
-const EDUCATIONAL_PROSTRATION_KIND = "تعليمي • سجدة الشكر";
-function getEducationalProstrationCards() {
-  const items = Array.isArray(state.data) ? state.data : [];
-  const cards = [];
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (it && it.home_section === "educational_prostration" && Number.isInteger(it.id)) {
-      cards.push({
-        id: it.id,
-        stationId: `edu-m-${it.id}`,
-        title: typeof it.title === "string" ? it.title : "",
-        kind: EDUCATIONAL_PROSTRATION_KIND
-      });
-    }
-  }
-  cards.sort((a, b) => a.id - b.id);
-  return cards;
-}
 function getDedicatedTasbihPresetId(item) {
   if (!item || item.id == null) return null;
   const numId = Number(item.id);
@@ -1959,30 +1941,6 @@ function renderWorshipSections(now, stations) {
       }
     }
     reconcileChildOrder(grid, desiredGridChildren);
-  }
-
-  // Dedicated educational prostration cards (removed from prayer drawers, full-width cards linking to aml.html)
-  const educationalProstrationCards = getEducationalProstrationCards();
-  if (educationalProstrationCards.length > 0) {
-    const eduHead = ensureSectionHead("educational", "menu_book", "سجدة الشكر (تعليمية)");
-    const eduGrid = ensureSectionGrid("educational");
-    const desiredEduCards = [];
-    for (let i = 0; i < educationalProstrationCards.length; i++) {
-      const def = educationalProstrationCards[i];
-      let wrap = existingWraps.get(def.stationId);
-      if (wrap) {
-        existingWraps.delete(def.stationId);
-      } else {
-        const link = el("a", { className: "w-card sl focus-inset", dataset: { stationId: def.stationId, itemId: `m-${def.id}` } });
-        link.href = `/aml?id=${encodeURIComponent(String(def.id))}`;
-        link.innerHTML = `<div class="w-card-top"><div><div class="w-name">${escapeHtml(def.title)}</div><div class="w-kind">${escapeHtml(def.kind)}</div></div></div><div class="card-prog-foot"><span class="w-card-link-cue">اقرأ العمل ${ic("chevron_left", "s16")}</span></div>`;
-        wrap = el("div", { className: "w-card-wrap is-educational-card", dataset: { stationId: def.stationId, itemId: `m-${def.id}` } }, el("div", { className: "w-card-main" }, link));
-      }
-      desiredEduCards.push(wrap);
-    }
-    reconcileChildOrder(eduGrid, desiredEduCards);
-    desiredTopLevel.push(eduHead, eduGrid);
-    if (!isColdAtomicSwap) reconcileChildOrder(container, desiredTopLevel);
   }
 
   if (isColdAtomicSwap) {

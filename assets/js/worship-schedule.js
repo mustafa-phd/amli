@@ -482,6 +482,8 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   const titleNorm = getItemNormField(it, "_normTitle", "title");
   // نافلة الصبح تتبع محطة «نافلة الفجر» لا محطة صلاة الصبح
   if (titleNorm.includes("نافله صلاه الصبح") || titleNorm.includes("نافله الصبح")) return "nafila_fajr";
+  // صلاة الوصية تُستخرج كبطاقة مستقلة ضمن مجموعة صلاة المغرب (تحت صلاة المغرب ونافلتها)
+  if (titleNorm === "صلاه الوصيه") return "standalone_timed";
   const ew = it && it.execution_window;
   const opts = options && typeof options === "object" ? options : null;
   const resolvedWindow = opts && opts.resolvedWindow && typeof opts.resolvedWindow === "object" ? opts.resolvedWindow : null;
@@ -635,6 +637,7 @@ const CORE_STATION_ORDER = Object.freeze({
   maghrib: 13,
   nafila_maghrib: 14,
   ghufayla: 15,
+  "m-503": 15.5,
   isha: 16,
   watira: 17,
   layl: 18,
@@ -784,6 +787,7 @@ const PRAYER_ASSOCIATED_STATION_MAP = {
   ghuroob: "maghrib",
   nafila_maghrib: "maghrib",
   ghufayla: "maghrib",
+  "m-503": "maghrib",
   watira: "isha"
 };
 
@@ -802,6 +806,11 @@ const NAWAFIL_STATION_IDS = new Set([
   "nafila_maghrib",
   "watira",
   "ghufayla"
+]);
+
+const PRAYER_GROUP_MERGED_STATION_IDS = new Set([
+  ...NAWAFIL_STATION_IDS,
+  "m-503"
 ]);
 
 /**
@@ -1223,7 +1232,7 @@ function mergeNawafilIntoPrayerSections({ activeNow = [], upcoming = [], endedFi
     for (let i = 0; i < list.length; i++) {
       const st = list[i];
       if (!st) continue;
-      if (NAWAFIL_STATION_IDS.has(st.id)) {
+      if (PRAYER_GROUP_MERGED_STATION_IDS.has(st.id)) {
         const parentPrayerId = PRAYER_ASSOCIATED_STATION_MAP[st.id];
         const targetMode = parentPrayerId ? prayerSectionById.get(parentPrayerId) : null;
         if (targetMode && targetMode !== mode) {
