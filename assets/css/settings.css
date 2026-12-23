@@ -3,7 +3,7 @@
 .settings-page-head,.settings-card-head,.offline-pack-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .settings-page-title{display:inline-flex;align-items:center;gap:6px;font:700 1rem/1.375 var(--f);color:var(--c-on-surface)}
 .settings-page-title .ms{color:var(--c-primary)}
-.settings-card{display:flex;flex-direction:column;gap:10px;content-visibility:auto;contain-intrinsic-size:auto 260px}
+.settings-card{display:flex;flex-direction:column;gap:10px;contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 260px}
 .settings-card[aria-labelledby="settingsFontTitle"]{content-visibility:visible;contain-intrinsic-size:none}
 .settings-card-title{display:inline-flex;align-items:center;gap:6px;font:700 0.8125rem/1.538 var(--f);color:var(--c-primary)}
 .settings-row,.settings-action-row{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:8px 10px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
@@ -18,8 +18,10 @@ html[data-theme="dark"] .settings-font-preview.arabic-box[data-reader-surface="s
 html[data-contrast="high"] .settings-font-preview.arabic-box[data-reader-surface="sepia"]{color:#000000;border-color:#2E2418;--hc-border-c:#2E2418}
 html[data-theme="dark"][data-contrast="high"] .settings-font-preview.arabic-box[data-reader-surface="sepia"]{color:#FFFFFF;border-color:#EBE0CE;--hc-border-c:#EBE0CE}
 .settings-ui-preview{display:flex;flex-direction:column;gap:2px;padding:10px 12px;border-radius:12px;background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant))}
-.settings-ui-preview-title{font:700 0.8125rem/1.462 var(--f);font-size:calc(13px * var(--preview-ui-font-scale,var(--ui-font-scale,1)));color:var(--c-on-surface)}
-.settings-ui-preview-sub{font:400 0.7188rem/1.478 var(--f);font-size:calc(11.5px * var(--preview-ui-font-scale,var(--ui-font-scale,1)));color:var(--c-on-surface-variant)}
+.settings-ui-preview-title{font:700 0.8125rem/1.462 var(--f);color:var(--c-on-surface)}
+.settings-ui-preview-sub{font:400 0.7188rem/1.478 var(--f);color:var(--c-on-surface-variant)}
+.settings-ui-preview[style*="--preview-ui-font-scale"] .settings-ui-preview-title{font-size:calc(13px * var(--preview-ui-font-scale))}
+.settings-ui-preview[style*="--preview-ui-font-scale"] .settings-ui-preview-sub{font-size:calc(11.5px * var(--preview-ui-font-scale))}
 .typo-row{display:flex;flex-direction:column;gap:6px}
 .typo-row-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface)}
 .typo-val{font:700 0.6875rem/1.455 var(--f);color:var(--c-primary);direction:ltr;unicode-bidi:isolate}
@@ -31,7 +33,7 @@ html[data-theme="dark"][data-contrast="high"] .settings-font-preview.arabic-box[
 .typo-seg-btn{min-height:44px;padding:0 6px;border-radius:10px;background:var(--c-sc-low);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--c-outline-variant);font:600 0.6875rem/1.455 var(--f);--sl:var(--c-on-surface)}
 .typo-seg-btn[aria-pressed="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary);--sl:var(--c-on-primary-container)}
 
-.offline-pack-card{display:flex;flex-direction:column;gap:8px;padding:12px 14px;scroll-margin-top:calc(var(--app-bar-h, 56px) + 16px);content-visibility:auto;contain-intrinsic-size:auto 140px}
+.offline-pack-card{display:flex;flex-direction:column;gap:8px;padding:12px 14px;scroll-margin-top:calc(var(--app-bar-h, 56px) + 16px);contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 140px}
 .offline-pack-card.is-highlighted,.settings-alerts-card.is-highlighted{border-color:var(--c-primary);box-shadow:0 0 0 3px color-mix(in srgb,var(--c-primary) 28%,transparent);transition:box-shadow .3s ease,border-color .3s ease}
 .offline-pack-actions,.settings-alerts-card .notif-sound-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .offline-pack-badge{display:inline-flex;align-items:center;gap:4px;min-height:26px;padding:0 10px;border-radius:999px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,transparent));font:700 0.6875rem/1.455 var(--f);white-space:nowrap}

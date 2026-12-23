@@ -800,10 +800,10 @@ function isCitySelected(city) {
 }
 
 function commitSelectedLocation(payload) {
-  applyLocationUpdate(payload, { announce: true });
   if (isLocationDialogOpen()) {
     closeModal();
   }
+  applyLocationUpdate(payload, { announce: true });
 }
 
 function selectCatalogCity(city) {
@@ -1542,20 +1542,39 @@ const CALC_INPUT_GROUPS = Object.freeze([
 
 function openCalcSettingsModal(triggerEl) {
   resetSharedModalState("calcDialogOpen");
+  const modalToken = sharedRefs.modalRequestToken;
+  const dlgTitle = $("#dlgTitle");
+  const dlgBody = $("#dlgBody");
+  if (dlgTitle) dlgTitle.textContent = "إعدادات حساب أوقات الصلاة";
+  if (dlgBody) dlgBody.innerHTML = "";
 
-  const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
-  const locText = getLocationPillText(state.location);
-  const methodOptionsHtml = buildSelectOptionsHtml(CALC_METHODS, current.method);
-  const highLatOptionsHtml = buildSelectOptionsHtml(HIGH_LATITUDE_RULES, current.highLatitudeRule);
-  const madhabOptionsHtml = buildSelectOptionsHtml(ASR_MADHABS, current.madhab);
+  let calcRenderRafId = null;
+  const cancelPendingCalcRender = () => {
+    if (calcRenderRafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(calcRenderRafId);
+    }
+    calcRenderRafId = null;
+  };
 
-  const angleFieldsHtml = CALC_ANGLE_FIELDS.map(f => `
+  const renderCalcModalBody = () => {
+    calcRenderRafId = null;
+    if (sharedRefs.modalRequestToken !== modalToken || !state.calcDialogOpen) return;
+    const bodyEl = $("#dlgBody");
+    if (!bodyEl) return;
+
+    const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
+    const locText = getLocationPillText(state.location);
+    const methodOptionsHtml = buildSelectOptionsHtml(CALC_METHODS, current.method);
+    const highLatOptionsHtml = buildSelectOptionsHtml(HIGH_LATITUDE_RULES, current.highLatitudeRule);
+    const madhabOptionsHtml = buildSelectOptionsHtml(ASR_MADHABS, current.madhab);
+
+    const angleFieldsHtml = CALC_ANGLE_FIELDS.map(f => `
             <div class="calc-field">
               <label for="${f.id}">${f.labelAr}</label>
               <input type="number" class="calc-input" id="${f.id}" min="${CALC_ANGLE_MIN}" max="${CALC_ANGLE_MAX}" step="0.1" inputmode="decimal" value="${current.customAngles[f.key]}">
             </div>`).join("");
 
-  const offsetsHtml = PRAYER_ADJUSTMENT_FIELDS.map(f => `
+    const offsetsHtml = PRAYER_ADJUSTMENT_FIELDS.map(f => `
       <div class="calc-offset-card">
         <div class="calc-offset-head"><label for="calcOffset_${f.key}">${f.labelAr}</label><span class="calc-offset-unit">دقيقة</span></div>
         <div class="calc-stepper">
@@ -1565,8 +1584,7 @@ function openCalcSettingsModal(triggerEl) {
         </div>
       </div>`).join("");
 
-  $("#dlgTitle").textContent = "إعدادات حساب أوقات الصلاة";
-  $("#dlgBody").innerHTML = `
+    bodyEl.innerHTML = `
     <div class="calc-dirty-guard" id="calcDirtyGuard" role="alert" hidden>
       <div class="calc-dirty-guard-head">
         ${ic("info", "s18")}
@@ -1633,221 +1651,228 @@ function openCalcSettingsModal(triggerEl) {
     </form>
   `;
 
-  const formEl = $("#calcSettingsForm");
-  const methodHintEl = $("#calcMethodAnglesHint");
-  const customSection = $("#calcCustomAnglesSection");
-  const previewGrid = $("#calcPreviewGrid");
-  const previewStatusEl = $("#calcPreviewStatus");
-  const switchToLocBtn = $("#calcSwitchToLocBtn");
-  const errEl = $("#calcValidationError");
-  const dirtyGuardEl = $("#calcDirtyGuard");
-  const dirtySaveBtn = $("#calcDirtySaveBtn");
+    const formEl = $("#calcSettingsForm");
+    const methodHintEl = $("#calcMethodAnglesHint");
+    const customSection = $("#calcCustomAnglesSection");
+    const previewGrid = $("#calcPreviewGrid");
+    const previewStatusEl = $("#calcPreviewStatus");
+    const switchToLocBtn = $("#calcSwitchToLocBtn");
+    const errEl = $("#calcValidationError");
+    const dirtyGuardEl = $("#calcDirtyGuard");
+    const dirtySaveBtn = $("#calcDirtySaveBtn");
 
-  let pendingNavTarget = null;
-  let dirtyReturnFocusEl = null;
+    let pendingNavTarget = null;
+    let dirtyReturnFocusEl = null;
 
-  const selectInputs = CALC_SELECT_FIELDS.map(f => ({ ...f, el: $(`#${f.id}`) }));
-  const methodEl = selectInputs[0].el;
-  const numericGroups = CALC_INPUT_GROUPS.map(g => ({
-    ...g,
-    items: g.fields.map(f => ({ ...f, el: $(`#${f.id}`) }))
-  }));
-  const offsetInputByKey = new Map(numericGroups[1].items.map(item => [item.key, item.el]));
-  const allValidatedInputs = numericGroups.flatMap(g => g.items.map(item => item.el));
+    const selectInputs = CALC_SELECT_FIELDS.map(f => ({ ...f, el: $(`#${f.id}`) }));
+    const methodEl = selectInputs[0].el;
+    const numericGroups = CALC_INPUT_GROUPS.map(g => ({
+      ...g,
+      items: g.fields.map(f => ({ ...f, el: $(`#${f.id}`) }))
+    }));
+    const offsetInputByKey = new Map(numericGroups[1].items.map(item => [item.key, item.el]));
+    const allValidatedInputs = numericGroups.flatMap(g => g.items.map(item => item.el));
 
-  function readDraftFromForm(strict = false) {
-    const rawSettings = { version: CALC_SETTINGS_VERSION };
-    for (const { key, el: selectEl } of selectInputs) {
-      rawSettings[key] = selectEl ? selectEl.value : DEFAULT_CALC_SETTINGS[key];
-    }
-    for (const grp of numericGroups) {
-      const groupValues = {};
-      for (const item of grp.items) {
-        const rawVal = item.el ? item.el.value : grp.emptyFallback;
-        if (strict) {
-          const error = grp.validate(rawVal, item, rawSettings.method);
-          if (error) return { ok: false, badEl: item.el, error };
-        }
-        groupValues[item.key] = grp.clamp(rawVal, item);
+    function readDraftFromForm(strict = false) {
+      const rawSettings = { version: CALC_SETTINGS_VERSION };
+      for (const { key, el: selectEl } of selectInputs) {
+        rawSettings[key] = selectEl ? selectEl.value : DEFAULT_CALC_SETTINGS[key];
       }
-      rawSettings[grp.group] = groupValues;
-    }
-    return { ok: true, settings: normalizeCalcSettings(rawSettings) };
-  }
-
-  const isCalcFormDirty = () => {
-    const strictCheck = readDraftFromForm(true);
-    return !strictCheck.ok || isCalcDraftDirty(strictCheck.settings, state.calcSettings);
-  };
-  const clearValidationUI = () => clearFieldError(allValidatedInputs, errEl);
-
-  function dismissDirtyBanner(restoreFocus = false) {
-    pendingNavTarget = null;
-    if (dirtyGuardEl) dirtyGuardEl.hidden = true;
-    const targetFocus = dirtyReturnFocusEl;
-    dirtyReturnFocusEl = null;
-    if (restoreFocus) {
-      if (targetFocus && targetFocus.isConnected && targetFocus !== document.body && !targetFocus.closest("#calcDirtyGuard")) {
-        targetFocus.focus();
-      } else if (methodEl) {
-        methodEl.focus();
-      }
-    }
-  }
-
-  function showDirtyBanner(target, triggerEl = null) {
-    pendingNavTarget = target;
-    if (!dirtyReturnFocusEl && triggerEl && triggerEl.isConnected) dirtyReturnFocusEl = triggerEl;
-    if (dirtyGuardEl) {
-      dirtyGuardEl.hidden = false;
-      const bodyEl = $("#dlgBody");
-      if (bodyEl) bodyEl.scrollTop = 0;
-      dirtyGuardEl.scrollIntoView({ block: "nearest" });
-    }
-    dirtySaveBtn?.focus();
-    announceStatus("لديك تعديلات غير محفوظة في إعدادات الحساب. يمكنك الحفظ والمتابعة أو تجاهل التعديلات أو متابعة التعديل.");
-  }
-
-  function completePendingNavigation(target, navOptions = {}) {
-    dismissDirtyBanner(false);
-    if (target === "location") {
-      openLocationModal(null, { preserveToast: Boolean(navOptions.preserveToast) });
-    } else {
-      closeModal({ force: true });
-    }
-  }
-
-  function validateAndSaveDraft() {
-    clearValidationUI();
-    const check = readDraftFromForm(true);
-    if (!check.ok) {
-      dismissDirtyBanner(false);
-      setFieldError(check.badEl, errEl, check.error, { focus: true, announce: true });
-      return false;
-    }
-    const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
-    const meta = getCalcMethodMeta(check.settings.method);
-    clearCalcSettingsDraft();
-    applyCalcSettingsUpdate(check.settings, {
-      message: `تم حفظ إعدادات الحساب (${meta.shortAr})`,
-      undoSnapshot: previousCalcSettings
-    });
-    return true;
-  }
-
-  let lastPreviewKey = null;
-  const previewTimeEls = new Map();
-  if (previewGrid) {
-    const previewFrag = document.createDocumentFragment();
-    PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-      const timeEl = el("span", { class: "calc-preview-time", id: `calcPreview_${f.key}` });
-      previewFrag.appendChild(el("div", { class: "calc-preview-item" }, el("span", { class: "calc-preview-name" }, f.labelAr), timeEl));
-      previewTimeEls.set(f.key, timeEl);
-    });
-    previewGrid.appendChild(previewFrag);
-  }
-
-  function renderPreview(force = false) {
-    if (customSection && methodEl) customSection.hidden = methodEl.value !== "Other";
-    if (methodHintEl && methodEl) methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
-    const draft = readDraftFromForm(false).settings;
-    const hasCoords = Boolean(state.coords && isValidCoords(state.coords.lat, state.coords.lng));
-    const tzKey = state.location?.tz || state.cityTimeZone || "";
-    const locKey = `${hasCoords ? `${state.coords.lat},${state.coords.lng}` : "none"}|${tzKey}|${state.locationStatus || ""}`;
-    const nextPreviewKey = `${serializeCalcSettingsKey(draft)}|${locKey}`;
-    if (force || nextPreviewKey !== lastPreviewKey) {
-      lastPreviewKey = nextPreviewKey;
-      const pt = getBaseTimes(new Date(), draft)?.pt || null;
-      if (previewGrid) {
-        const isResolving = !pt && state.locationStatus === "resolving";
-        const isPlaceholder = !pt && !isResolving;
-        PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-          const timeEl = previewTimeEls.get(f.key);
-          if (!timeEl) return;
-          if (isResolving) {
-            timeEl.setAttribute("data-sk", "");
-            timeEl.setAttribute("aria-hidden", "true");
-          } else {
-            timeEl.removeAttribute("data-sk");
-            timeEl.removeAttribute("aria-hidden");
+      for (const grp of numericGroups) {
+        const groupValues = {};
+        for (const item of grp.items) {
+          const rawVal = item.el ? item.el.value : grp.emptyFallback;
+          if (strict) {
+            const error = grp.validate(rawVal, item, rawSettings.method);
+            if (error) return { ok: false, badEl: item.el, error };
           }
-          timeEl.classList.toggle("is-placeholder", isPlaceholder);
-          timeEl.textContent = pt ? fmtTime(pt[f.key]) : (isResolving ? "\u00A0" : "--:--");
-        });
-        if (previewStatusEl) {
-          const statusMsg = pt ? "" : (isResolving ? "جارٍ تحديد الموقع لمعاينة الأوقات..." : "اختر مدينتك لمعاينة أوقات الصلاة اليوم.");
-          previewStatusEl.textContent = statusMsg;
-          previewStatusEl.hidden = !statusMsg;
+          groupValues[item.key] = grp.clamp(rawVal, item);
+        }
+        rawSettings[grp.group] = groupValues;
+      }
+      return { ok: true, settings: normalizeCalcSettings(rawSettings) };
+    }
+
+    const isCalcFormDirty = () => {
+      const strictCheck = readDraftFromForm(true);
+      return !strictCheck.ok || isCalcDraftDirty(strictCheck.settings, state.calcSettings);
+    };
+    const clearValidationUI = () => clearFieldError(allValidatedInputs, errEl);
+
+    function dismissDirtyBanner(restoreFocus = false) {
+      pendingNavTarget = null;
+      if (dirtyGuardEl) dirtyGuardEl.hidden = true;
+      const targetFocus = dirtyReturnFocusEl;
+      dirtyReturnFocusEl = null;
+      if (restoreFocus) {
+        if (targetFocus && targetFocus.isConnected && targetFocus !== document.body && !targetFocus.closest("#calcDirtyGuard")) {
+          targetFocus.focus();
+        } else if (methodEl) {
+          methodEl.focus();
         }
       }
     }
-    if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) dismissDirtyBanner(false);
-  }
 
-  function populateForm(settings) {
-    const s = normalizeCalcSettings(settings);
-    selectInputs.forEach(({ key, el: selectEl }) => { if (selectEl) selectEl.value = s[key]; });
-    numericGroups.forEach(grp => grp.items.forEach(item => { if (item.el) item.el.value = grp.formatValue(s, item); }));
-    clearValidationUI();
-    dismissDirtyBanner(false);
-    lastPreviewKey = null;
-    renderPreview(true);
-  }
+    function showDirtyBanner(target, triggerEl = null) {
+      pendingNavTarget = target;
+      if (!dirtyReturnFocusEl && triggerEl && triggerEl.isConnected) dirtyReturnFocusEl = triggerEl;
+      if (dirtyGuardEl) {
+        dirtyGuardEl.hidden = false;
+        const dlgBodyEl = $("#dlgBody");
+        if (dlgBodyEl) dlgBodyEl.scrollTop = 0;
+        dirtyGuardEl.scrollIntoView({ block: "nearest" });
+      }
+      dirtySaveBtn?.focus();
+      announceStatus("لديك تعديلات غير محفوظة في إعدادات الحساب. يمكنك الحفظ والمتابعة أو تجاهل التعديلات أو متابعة التعديل.");
+    }
 
-  function syncLocation(loc, pillText) {
-    const locLabelEl = $("#calcSwitchToLocBtn .calc-preview-loc") || switchToLocBtn?.querySelector?.(".calc-preview-loc");
-    if (locLabelEl) locLabelEl.textContent = pillText || getLocationPillText(loc || state.location);
-    renderPreview(true);
-  }
+    function completePendingNavigation(target, navOptions = {}) {
+      dismissDirtyBanner(false);
+      if (target === "location") {
+        openLocationModal(null, { preserveToast: Boolean(navOptions.preserveToast) });
+      } else {
+        closeModal({ force: true });
+      }
+    }
 
-  sharedRefs.activeCalcHubGuard = {
-    isDirty: isCalcFormDirty,
-    isBannerVisible: () => Boolean(dirtyGuardEl && !dirtyGuardEl.hidden),
-    showBanner: showDirtyBanner,
-    dismissBanner: dismissDirtyBanner,
-    focusBanner: () => dirtySaveBtn?.focus(),
-    syncForm: populateForm,
-    syncLocation
+    function validateAndSaveDraft() {
+      clearValidationUI();
+      const check = readDraftFromForm(true);
+      if (!check.ok) {
+        dismissDirtyBanner(false);
+        setFieldError(check.badEl, errEl, check.error, { focus: true, announce: true });
+        return false;
+      }
+      const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
+      const meta = getCalcMethodMeta(check.settings.method);
+      clearCalcSettingsDraft();
+      applyCalcSettingsUpdate(check.settings, {
+        message: `تم حفظ إعدادات الحساب (${meta.shortAr})`,
+        undoSnapshot: previousCalcSettings
+      });
+      return true;
+    }
+
+    let lastPreviewKey = null;
+    const previewTimeEls = new Map();
+    if (previewGrid) {
+      const previewFrag = document.createDocumentFragment();
+      PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+        const timeEl = el("span", { class: "calc-preview-time", id: `calcPreview_${f.key}` });
+        previewFrag.appendChild(el("div", { class: "calc-preview-item" }, el("span", { class: "calc-preview-name" }, f.labelAr), timeEl));
+        previewTimeEls.set(f.key, timeEl);
+      });
+      previewGrid.appendChild(previewFrag);
+    }
+
+    function renderPreview(force = false) {
+      if (customSection && methodEl) customSection.hidden = methodEl.value !== "Other";
+      if (methodHintEl && methodEl) methodHintEl.textContent = getCalcMethodAnglesHint(methodEl.value);
+      const draft = readDraftFromForm(false).settings;
+      const hasCoords = Boolean(state.coords && isValidCoords(state.coords.lat, state.coords.lng));
+      const tzKey = state.location?.tz || state.cityTimeZone || "";
+      const locKey = `${hasCoords ? `${state.coords.lat},${state.coords.lng}` : "none"}|${tzKey}|${state.locationStatus || ""}`;
+      const nextPreviewKey = `${serializeCalcSettingsKey(draft)}|${locKey}`;
+      if (force || nextPreviewKey !== lastPreviewKey) {
+        lastPreviewKey = nextPreviewKey;
+        const pt = getBaseTimes(new Date(), draft)?.pt || null;
+        if (previewGrid) {
+          const isResolving = !pt && state.locationStatus === "resolving";
+          const isPlaceholder = !pt && !isResolving;
+          PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+            const timeEl = previewTimeEls.get(f.key);
+            if (!timeEl) return;
+            if (isResolving) {
+              timeEl.setAttribute("data-sk", "");
+              timeEl.setAttribute("aria-hidden", "true");
+            } else {
+              timeEl.removeAttribute("data-sk");
+              timeEl.removeAttribute("aria-hidden");
+            }
+            timeEl.classList.toggle("is-placeholder", isPlaceholder);
+            timeEl.textContent = pt ? fmtTime(pt[f.key]) : (isResolving ? "\u00A0" : "--:--");
+          });
+          if (previewStatusEl) {
+            const statusMsg = pt ? "" : (isResolving ? "جارٍ تحديد الموقع لمعاينة الأوقات..." : "اختر مدينتك لمعاينة أوقات الصلاة اليوم.");
+            previewStatusEl.textContent = statusMsg;
+            previewStatusEl.hidden = !statusMsg;
+          }
+        }
+      }
+      if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) dismissDirtyBanner(false);
+    }
+
+    function populateForm(settings) {
+      const s = normalizeCalcSettings(settings);
+      selectInputs.forEach(({ key, el: selectEl }) => { if (selectEl) selectEl.value = s[key]; });
+      numericGroups.forEach(grp => grp.items.forEach(item => { if (item.el) item.el.value = grp.formatValue(s, item); }));
+      clearValidationUI();
+      dismissDirtyBanner(false);
+      lastPreviewKey = null;
+      renderPreview(true);
+    }
+
+    function syncLocation(loc, pillText) {
+      const locLabelEl = $("#calcSwitchToLocBtn .calc-preview-loc") || switchToLocBtn?.querySelector?.(".calc-preview-loc");
+      if (locLabelEl) locLabelEl.textContent = pillText || getLocationPillText(loc || state.location);
+      renderPreview(true);
+    }
+
+    sharedRefs.activeCalcHubGuard = {
+      isDirty: isCalcFormDirty,
+      isBannerVisible: () => Boolean(dirtyGuardEl && !dirtyGuardEl.hidden),
+      showBanner: showDirtyBanner,
+      dismissBanner: dismissDirtyBanner,
+      focusBanner: () => dirtySaveBtn?.focus(),
+      syncForm: populateForm,
+      syncLocation
+    };
+
+    for (const [sel, handler] of [
+      ["#calcDirtySaveBtn", () => { if (validateAndSaveDraft()) completePendingNavigation(pendingNavTarget || "close", { preserveToast: true }); }],
+      ["#calcDirtyDiscardBtn", () => { const target = pendingNavTarget || "close"; clearCalcSettingsDraft(); populateForm(state.calcSettings); completePendingNavigation(target); }],
+      ["#calcDirtyKeepBtn", () => dismissDirtyBanner(true)],
+      ["#calcResetBtn", () => {
+        const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
+        const defaults = cloneDefaultCalcSettings();
+        state.calcSettingsDraft = null;
+        applyCalcSettingsUpdate(defaults, { message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)", undoSnapshot: previousCalcSettings });
+        populateForm(defaults);
+      }],
+      ["#calcCancelBtn", btn => closeModal({ triggerEl: btn })],
+      ["#calcSwitchToLocBtn", btn => requestHubLocationSwitch(btn)]
+    ]) {
+      const btn = $(sel);
+      if (btn) btn.onclick = () => handler(btn);
+    }
+
+    if (formEl) {
+      const onCalcFieldChange = () => { clearValidationUI(); renderPreview(); };
+      formEl.addEventListener("input", onCalcFieldChange);
+      formEl.addEventListener("change", onCalcFieldChange);
+      formEl.addEventListener("click", e => {
+        const btn = e.target?.closest?.(".calc-step-btn");
+        if (!btn || !formEl.contains(btn)) return;
+        const input = offsetInputByKey.get(btn.dataset.stepKey);
+        if (!input) return;
+        input.value = String(clampOffset(clampOffset(input.value) + (Number(btn.dataset.stepDelta) || 0)));
+        onCalcFieldChange();
+      });
+      formEl.onsubmit = e => {
+        e.preventDefault();
+        if (validateAndSaveDraft()) closeModal({ force: true });
+      };
+    }
+
+    renderPreview();
   };
 
-  for (const [sel, handler] of [
-    ["#calcDirtySaveBtn", () => { if (validateAndSaveDraft()) completePendingNavigation(pendingNavTarget || "close", { preserveToast: true }); }],
-    ["#calcDirtyDiscardBtn", () => { const target = pendingNavTarget || "close"; clearCalcSettingsDraft(); populateForm(state.calcSettings); completePendingNavigation(target); }],
-    ["#calcDirtyKeepBtn", () => dismissDirtyBanner(true)],
-    ["#calcResetBtn", () => {
-      const previousCalcSettings = normalizeCalcSettings(state.calcSettings);
-      const defaults = cloneDefaultCalcSettings();
-      state.calcSettingsDraft = null;
-      applyCalcSettingsUpdate(defaults, { message: "تمت إعادة إعدادات الحساب إلى الافتراضي (الجعفري)", undoSnapshot: previousCalcSettings });
-      populateForm(defaults);
-    }],
-    ["#calcCancelBtn", btn => closeModal({ triggerEl: btn })],
-    ["#calcSwitchToLocBtn", btn => requestHubLocationSwitch(btn)]
-  ]) {
-    const btn = $(sel);
-    if (btn) btn.onclick = () => handler(btn);
+  showModal(triggerEl, { onClose: cancelPendingCalcRender });
+  if (typeof requestAnimationFrame === "function") {
+    calcRenderRafId = requestAnimationFrame(renderCalcModalBody);
+  } else {
+    renderCalcModalBody();
   }
-
-  if (formEl) {
-    const onCalcFieldChange = () => { clearValidationUI(); renderPreview(); };
-    formEl.addEventListener("input", onCalcFieldChange);
-    formEl.addEventListener("change", onCalcFieldChange);
-    formEl.addEventListener("click", e => {
-      const btn = e.target?.closest?.(".calc-step-btn");
-      if (!btn || !formEl.contains(btn)) return;
-      const input = offsetInputByKey.get(btn.dataset.stepKey);
-      if (!input) return;
-      input.value = String(clampOffset(clampOffset(input.value) + (Number(btn.dataset.stepDelta) || 0)));
-      onCalcFieldChange();
-    });
-    formEl.onsubmit = e => {
-      e.preventDefault();
-      if (validateAndSaveDraft()) closeModal({ force: true });
-    };
-  }
-
-  renderPreview();
-  showModal(triggerEl);
 }
 
 function syncLocationDialogUI(loc, pillText) {

@@ -112,20 +112,30 @@ function syncHostedOverlays(targetHost = getOverlayHost()) {
     const pop = document.getElementById(id);
     if (!pop) continue;
     if (pop.parentNode !== targetHost) targetHost.appendChild(pop);
-    if (!pop.hidden) showTopLayerPopover(pop);
+    if (!pop.hidden) showTopLayerPopover(pop, { forcePromote: true });
   }
 }
 
-export function showTopLayerPopover(el) {
+export function showTopLayerPopover(el, { forcePromote = false } = {}) {
   if (!el) return;
   const host = getOverlayHost();
+  let hostChanged = false;
   if (host && el.parentNode !== host && typeof host.appendChild === "function") {
     host.appendChild(el);
+    hostChanged = true;
+  }
+  if (el.id === "adhanBanner" && chromeSyncState.lastBottomNavH !== null && el.style) {
+    const defaults = getCssDefaultChromeHeights();
+    if (chromeSyncState.lastBottomNavH !== defaults.bottomNavH || el.style.getPropertyValue("--bottom-nav-h")) {
+      el.style.setProperty("--bottom-nav-h", `${chromeSyncState.lastBottomNavH}px`);
+    }
   }
   el.hidden = false;
   if (typeof el.showPopover === "function") {
     try {
-      if (typeof el.matches === "function" && el.matches(":popover-open")) el.hidePopover?.();
+      const isOpen = typeof el.matches === "function" && el.matches(":popover-open");
+      if (isOpen && !hostChanged && !forcePromote) return;
+      if (isOpen) el.hidePopover?.();
       el.showPopover();
     } catch {}
   }
@@ -153,19 +163,19 @@ export function openNativeDialog(dlg) {
     });
   }
   dlg.hidden = false;
+  syncHostedOverlays(dlg);
   if (typeof dlg.showModal === "function" && !dlg.open) {
     try { dlg.showModal(); } catch {}
   }
-  syncHostedOverlays(dlg);
 }
 
 export function closeNativeDialog(dlg) {
   if (!dlg) return;
   removeDialogFromStack(dlg);
+  dlg.hidden = true;
   if (typeof dlg.close === "function" && dlg.open) {
     try { dlg.close(); } catch {}
   }
-  dlg.hidden = true;
   syncHostedOverlays();
 }
 
@@ -210,6 +220,8 @@ const chromeSyncState = {
   resizeObserver: null,
   mutationObserver: null,
   rafId: null,
+  resizeRafId: null,
+  pendingResize: null,
   lastAppBarH: null,
   lastStickyClockH: null,
   lastBottomNavH: null
@@ -314,12 +326,91 @@ function getCssDefaultChromeHeights() {
   return { appBarH, stickyClockH: 0, bottomNavH };
 }
 
-function applyChromeHeightVar(root, varName, stateKey, value, defaultValue) {
-  if (chromeSyncState[stateKey] === value) return false;
-  chromeSyncState[stateKey] = value;
-  if (value === defaultValue && !root.style.getPropertyValue(varName)) return true;
-  root.style.setProperty(varName, `${value}px`);
-  return true;
+function setScopedChromeVar(targets, varName, pxValue, isDefault) {
+  for (let i = 0; i < targets.length; i++) {
+    const el = targets[i];
+    if (!el || !el.style) continue;
+    if (isDefault && !el.style.getPropertyValue(varName)) continue;
+    el.style.setProperty(varName, pxValue);
+  }
+}
+
+function getAppBarConsumers() {
+  if (typeof document === "undefined") return [];
+  const list = [];
+  const stickyClockBar = document.getElementById("stickyClockBar");
+  if (stickyClockBar) list.push(stickyClockBar);
+  if (typeof document.querySelectorAll === "function") {
+    const cards = document.querySelectorAll(".offline-pack-card, .settings-alerts-card, .search-page-section");
+    for (let i = 0; i < cards.length; i++) list.push(cards[i]);
+  }
+  return list;
+}
+
+function getBottomNavConsumers() {
+  if (typeof document === "undefined") return [];
+  const list = [];
+  const wrap = typeof document.querySelector === "function" ? document.querySelector(".wrap") : null;
+  if (wrap) list.push(wrap);
+  const snack = document.getElementById("snack");
+  if (snack) list.push(snack);
+  const adhanBanner = document.getElementById("adhanBanner");
+  if (adhanBanner) list.push(adhanBanner);
+  return list;
+}
+
+function applyRootScrollPadding(root, appBarH, stickyClockH, bottomNavH, defaults, topChanged, bottomChanged) {
+  if (!root || !root.style) return;
+  if (topChanged) {
+    const isTopDefault = appBarH === defaults.appBarH && stickyClockH === defaults.stickyClockH;
+    if (!isTopDefault || root.style.scrollPaddingTop) {
+      root.style.scrollPaddingTop = `calc(${appBarH}px + ${stickyClockH}px + var(--focus-safe-gap))`;
+    }
+  }
+  if (bottomChanged) {
+    const isBottomDefault = bottomNavH === defaults.bottomNavH;
+    if (!isBottomDefault || root.style.scrollPaddingBottom) {
+      root.style.scrollPaddingBottom = `calc(${bottomNavH}px + var(--fab-clearance) + var(--adhan-banner-clearance) + var(--focus-safe-gap) + env(safe-area-inset-bottom, 0px))`;
+    }
+  }
+}
+
+function commitChromeHeightValues(root, { appBarH, stickyClockH, bottomNavH }, defaults) {
+  const appBarChanged = appBarH !== undefined && chromeSyncState.lastAppBarH !== appBarH;
+  const stickyChanged = stickyClockH !== undefined && chromeSyncState.lastStickyClockH !== stickyClockH;
+  const bottomChanged = bottomNavH !== undefined && chromeSyncState.lastBottomNavH !== bottomNavH;
+
+  if (appBarChanged) {
+    chromeSyncState.lastAppBarH = appBarH;
+    setScopedChromeVar(getAppBarConsumers(), "--app-bar-h", `${appBarH}px`, appBarH === defaults.appBarH);
+  }
+  if (stickyChanged) {
+    chromeSyncState.lastStickyClockH = stickyClockH;
+    const searchSection = typeof document !== "undefined" && typeof document.querySelector === "function"
+      ? document.querySelector(".search-page-section")
+      : null;
+    if (searchSection) {
+      setScopedChromeVar([searchSection], "--sticky-clock-h", `${stickyClockH}px`, stickyClockH === defaults.stickyClockH);
+    }
+  }
+  if (bottomChanged) {
+    chromeSyncState.lastBottomNavH = bottomNavH;
+    setScopedChromeVar(getBottomNavConsumers(), "--bottom-nav-h", `${bottomNavH}px`, bottomNavH === defaults.bottomNavH);
+  }
+
+  if (appBarChanged || stickyChanged || bottomChanged) {
+    applyRootScrollPadding(
+      root,
+      chromeSyncState.lastAppBarH ?? defaults.appBarH,
+      chromeSyncState.lastStickyClockH ?? defaults.stickyClockH,
+      chromeSyncState.lastBottomNavH ?? defaults.bottomNavH,
+      defaults,
+      appBarChanged || stickyChanged,
+      bottomChanged
+    );
+  }
+  if (appBarChanged) notifyChromeHeightSubscribers();
+  return appBarChanged;
 }
 
 function readEntryBorderBoxHeight(entry) {
@@ -374,10 +465,7 @@ export function syncChromeHeights() {
     bottomNavH = Math.max(0, measureRenderedHeight(bottomNav, defaults.bottomNavH));
   }
 
-  const appBarChanged = applyChromeHeightVar(root, "--app-bar-h", "lastAppBarH", appBarH, defaults.appBarH);
-  applyChromeHeightVar(root, "--sticky-clock-h", "lastStickyClockH", stickyClockH, defaults.stickyClockH);
-  applyChromeHeightVar(root, "--bottom-nav-h", "lastBottomNavH", bottomNavH, defaults.bottomNavH);
-  if (appBarChanged) notifyChromeHeightSubscribers();
+  commitChromeHeightValues(root, { appBarH, stickyClockH, bottomNavH }, defaults);
 
   return { appBarH, stickyClockH, bottomNavH };
 }
@@ -407,35 +495,44 @@ function initChromeHeightSync() {
   const bottomNav = document.getElementById("bottomNav");
 
   if (typeof ResizeObserver === "function") {
+    const flushPendingResize = () => {
+      chromeSyncState.resizeRafId = null;
+      const pending = chromeSyncState.pendingResize;
+      chromeSyncState.pendingResize = null;
+      if (!pending || !root) return;
+      const defaults = getCssDefaultChromeHeights();
+      if (!appBar) chromeSyncState.lastAppBarH ??= defaults.appBarH;
+      if (!stickyClockBar) chromeSyncState.lastStickyClockH ??= 0;
+      if (!bottomNav) chromeSyncState.lastBottomNavH ??= 0;
+      commitChromeHeightValues(root, pending, defaults);
+    };
     chromeSyncState.resizeObserver = new ResizeObserver(entries => {
       if (!root) return;
       const defaults = getCssDefaultChromeHeights();
       const isNarrow = typeof window.matchMedia === "function"
         ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
         : window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
-      let appBarChanged = false;
+      const pending = chromeSyncState.pendingResize || (chromeSyncState.pendingResize = {});
       for (let i = 0; i < entries.length; i++) {
         const entry = entries[i];
         const target = entry && entry.target;
         if (!target) continue;
         const h = readEntryBorderBoxHeight(entry);
         if (target === appBar) {
-          const nextAppBarH = h > 0 ? Math.max(48, h) : defaults.appBarH;
-          if (applyChromeHeightVar(root, "--app-bar-h", "lastAppBarH", nextAppBarH, defaults.appBarH)) {
-            appBarChanged = true;
-          }
+          pending.appBarH = h > 0 ? Math.max(48, h) : defaults.appBarH;
         } else if (target === stickyClockBar) {
-          const nextStickyH = stickyClockBar.classList.contains("is-visible") ? Math.max(0, h) : 0;
-          applyChromeHeightVar(root, "--sticky-clock-h", "lastStickyClockH", nextStickyH, defaults.stickyClockH);
+          pending.stickyClockH = stickyClockBar.classList.contains("is-visible") ? Math.max(0, h) : 0;
         } else if (target === bottomNav) {
-          const nextBottomH = isNarrow ? Math.max(0, h) : 0;
-          applyChromeHeightVar(root, "--bottom-nav-h", "lastBottomNavH", nextBottomH, defaults.bottomNavH);
+          pending.bottomNavH = isNarrow ? Math.max(0, h) : 0;
         }
       }
-      if (!appBar) chromeSyncState.lastAppBarH ??= defaults.appBarH;
-      if (!stickyClockBar) chromeSyncState.lastStickyClockH ??= 0;
-      if (!bottomNav) chromeSyncState.lastBottomNavH ??= 0;
-      if (appBarChanged) notifyChromeHeightSubscribers();
+      if (typeof requestAnimationFrame === "function") {
+        if (chromeSyncState.resizeRafId === null) {
+          chromeSyncState.resizeRafId = requestAnimationFrame(flushPendingResize);
+        }
+      } else {
+        flushPendingResize();
+      }
     });
     const observeTarget = el => {
       if (!el) return;

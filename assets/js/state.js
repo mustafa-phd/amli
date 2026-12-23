@@ -1513,41 +1513,6 @@ function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
   }
 }
 
-/* Ripple feedback */
-if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
-  document.addEventListener("pointerdown", e => {
-    if (prefersReducedMotion() || e.button !== 0 || !e.isPrimary) return;
-    const target = e.target && typeof e.target.closest === "function" ? e.target.closest(".sl") : null;
-    if (!target || target.disabled || target.getAttribute?.("aria-disabled") === "true") return;
-    const rect = target.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-    const d = Math.hypot(Math.max(x, rect.width - x), Math.max(y, rect.height - y)) * 2;
-    const ink = document.createElement("span");
-    ink.className = "md-ink";
-    ink.setAttribute("aria-hidden", "true");
-    ink.style.setProperty("--d", `${d}px`);
-    ink.style.setProperty("--x", `${x}px`);
-    ink.style.setProperty("--y", `${y}px`);
-    const cs = typeof getComputedStyle === "function" ? getComputedStyle(target) : null;
-    if (cs && (cs.overflowX === "visible" || cs.overflowY === "visible")) {
-      const host = document.createElement("span");
-      host.className = "rp-host";
-      host.setAttribute("aria-hidden", "true");
-      const removeHost = () => host.remove();
-      ink.addEventListener("animationend", removeHost, { once: true });
-      ink.addEventListener("animationcancel", removeHost, { once: true });
-      host.appendChild(ink);
-      target.appendChild(host);
-    } else {
-      const removeInk = () => ink.remove();
-      ink.addEventListener("animationend", removeInk, { once: true });
-      ink.addEventListener("animationcancel", removeInk, { once: true });
-      target.appendChild(ink);
-    }
-  }, { passive: true });
-}
-
 const appBar = $("#appBar");
 if (appBar && typeof addEventListener === "function") {
   addEventListener("scroll", () => appBar.classList.toggle("scrolled", scrollY > 4), { passive: true });
