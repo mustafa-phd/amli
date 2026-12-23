@@ -49,7 +49,7 @@ import {
   flushPendingTasbihPersistence,
   resetWorshipHistory
 } from "../../assets/js/core-app.js";
-import { isCompositeBleedMain, createChunkedIdlePrecomputer } from "../../assets/js/search-helpers.js";
+import { getSafeMainSearchText, createChunkedIdlePrecomputer } from "../../assets/js/search-helpers.js";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
@@ -151,19 +151,19 @@ function validateHydrationPerf(datasets) {
     const expOther = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
     const expTemporal = `${getItemTemporalLabel(raw)} ${raw.temporal || ""}`;
     const expTags = Array.isArray(raw.tags) && raw.tags.length ? raw.tags.join(" ") : "";
-    const expSafeMain = isCompositeBleedMain(raw.main) ? "" : (raw.main || "");
+    const expSafeMain = getSafeMainSearchText(raw, normArSearch(raw.main));
     const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${expSafeMain} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
 
     const sf = getItemSearchFields(h);
     if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {
       if (errors.length < 25) errors.push(`item ${raw.id}: _normTitle/_normMain mismatch`);
     }
-    if (!sf || sf._sTitle !== expTitle || sf._sCal !== expCal || sf._sOther !== expOther || sf._sGlobal !== expGlobal) {
+    if (!sf || sf._sTitle !== expTitle || sf._sCal !== expCal || sf._sOther !== expOther || sf._sGlobal !== expGlobal || typeof sf._sSpecificGlobal !== "string") {
       if (errors.length < 25) {
-        errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sCal/_sOther/_sGlobal)`);
+        errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sCal/_sOther/_sGlobal/_sSpecificGlobal)`);
       }
     }
-    if ("_sTitle" in h || "_sCal" in h || "_sOther" in h || "_sGlobal" in h || "_normTitle" in h || "_normMain" in h) {
+    if ("_sTitle" in h || "_sCal" in h || "_sOther" in h || "_sGlobal" in h || "_sSpecificGlobal" in h || "_normTitle" in h || "_normMain" in h) {
       if (errors.length < 25) {
         errors.push(`item ${raw.id}: derived search fields must stay in WeakMap instead of mutating raw item`);
       }

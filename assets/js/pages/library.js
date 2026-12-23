@@ -53,6 +53,7 @@ import {
   getCanonicalShelf,
   formatDeedMetaSubtitle,
   isDiscoverableEntry,
+  isExpandedQuerySpec,
   getSearchQuerySpec
 } from "../search-helpers.js";
 import * as CollectionsPrefs from "../collections-prefs.js";
@@ -68,7 +69,8 @@ function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null
 
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
-  const metaText = formatDeedMetaSubtitle(shelf, itemType, { showShelf });
+  const showType = options?.showType !== false;
+  const metaText = formatDeedMetaSubtitle(shelf, itemType, { showShelf, showType, fallback: "مفاتيح الجنان" });
   const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
   const progFootHtml = progBadgeHtml ? `<div class="card-prog-foot">${progBadgeHtml}</div>` : "";
   const btn = el("button", {
@@ -164,7 +166,7 @@ function getCollectionItemIdSet(col) {
 }
 
 function getLibrarySearchFields(it) {
-  if (!it || typeof it !== "object") return { hay: "", coreHay: "", titleNorm: "" };
+  if (!it || typeof it !== "object") return { hay: "", coreHay: "", specificHay: "", titleNorm: "" };
   const cached = librarySearchFieldCache.get(it);
   if (cached) return cached;
   const sf = computeItemSearchFields(it);
@@ -172,20 +174,25 @@ function getLibrarySearchFields(it) {
     ? sf._sGlobal
     : (typeof sf?._sOther === "string" ? sf._sOther : "");
   const precomputedCore = typeof sf?._sCore === "string" ? sf._sCore : "";
+  const precomputedSpecific = typeof sf?._sSpecificGlobal === "string" ? sf._sSpecificGlobal : "";
   const extraParts = [it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
   const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
-  let hay, coreHay;
+  const subtitleNorm = typeof it.subtitle === "string" && it.subtitle.trim() ? normArSearch(it.subtitle) : "";
+  let hay, coreHay, specificHay;
   if (precomputed) {
     hay = extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
     const baseCore = precomputedCore || precomputed;
     coreHay = extraNorm ? `${baseCore} ${extraNorm}` : baseCore;
+    const baseSpecific = precomputedSpecific || precomputed;
+    specificHay = subtitleNorm ? `${baseSpecific} ${subtitleNorm}` : baseSpecific;
   } else {
     const tagsText = Array.isArray(it.tags) && it.tags.length ? it.tags.join(" ") : "";
     const coreParts = [it.title || "", it.about || "", it.subtitle || "", it.category || "", getCanonicalShelf(it) || "", it.temporal || "", tagsText];
     coreHay = normArSearch(coreParts.join(" "));
     hay = normArSearch([it.main || "", ...coreParts].join(" "));
+    specificHay = hay;
   }
-  const entry = { hay, coreHay, titleNorm: typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "") };
+  const entry = { hay, coreHay, specificHay, titleNorm: typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "") };
   librarySearchFieldCache.set(it, entry);
   return entry;
 }
@@ -193,9 +200,12 @@ function getLibrarySearchFields(it) {
 function matchesLibraryQuery(fieldsOrText, querySpec) {
   if (!querySpec) return true;
   if (fieldsOrText && typeof fieldsOrText === "object") {
-    return matchesItemSearchQuery({ _sCore: fieldsOrText.coreHay, _sGlobal: fieldsOrText.hay }, querySpec);
+    return matchesItemSearchQuery(
+      { _sCore: fieldsOrText.coreHay, _sGlobal: fieldsOrText.hay, _sSpecificGlobal: fieldsOrText.specificHay },
+      querySpec
+    );
   }
-  return Array.isArray(querySpec.groups)
+  return isExpandedQuerySpec(querySpec)
     ? matchesExpandedQuery(fieldsOrText, querySpec)
     : matchesAllTokens(fieldsOrText, querySpec.tokens);
 }
@@ -1335,6 +1345,7 @@ function renderLibraryTab(options = {}) {
       showCompleteBtn: false,
       showBookmarkIcon: false,
       showVerifyBadge: false,
+      showType: false,
       compactRemove: true
     });
     libraryCardCache.set(it.id, card);
@@ -1424,6 +1435,7 @@ export {
   openCollectionDeedPickerModal,
   setLibrarySearchQuery,
   getLibrarySearchQuery,
+  matchesLibraryQuery,
   filterLibraryItems
 };
 

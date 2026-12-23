@@ -31,6 +31,7 @@ import {
 import {
   CANONICAL_SHELF_ORDER,
   getCanonicalShelf,
+  areDeedMetaPartsEquivalent,
   formatDeedMetaSubtitle,
   normArSearch,
   getItemTemporalCategory,
@@ -825,6 +826,7 @@ function buildEmptySearchMessage({ qNorm, rawQuery, tf, typeF, catF }) {
   const hasQuery = Boolean(qNorm);
   const hasType = typeF !== "all";
   const hasCat = catF !== "all" && catF !== "الكل";
+  const hasDistinctType = hasType && (!hasCat || !areDeedMetaPartsEquivalent(catF, typeF));
   const safeQuery = escapeHtml(rawQuery);
   const safeType = escapeHtml(typeF);
   const safeCat = escapeHtml(catF);
@@ -846,24 +848,24 @@ function buildEmptySearchMessage({ qNorm, rawQuery, tf, typeF, catF }) {
   }
 
   if (!hasQuery && (hasType || hasCat)) {
-    if (hasType && hasCat) {
+    if (hasDistinctType && hasCat) {
       return `لا توجد أعمال مطابقة لتصفية «${safeType}» ضمن تصنيف «${safeCat}».`;
     }
-    if (hasType) {
-      return `لا توجد أعمال مطابقة لنوع العمل «${safeType}».`;
+    if (hasCat) {
+      return `لا توجد أعمال مطابقة لتصنيف «${safeCat}».`;
     }
-    return `لا توجد أعمال مطابقة لتصنيف «${safeCat}».`;
+    return `لا توجد أعمال مطابقة لنوع العمل «${safeType}».`;
   }
 
   if (hasQuery) {
-    if (hasType && hasCat) {
+    if (hasDistinctType && hasCat) {
       return `لا توجد نتائج مطابقة للبحث «${safeQuery}» ضمن «${safeType}» و«${safeCat}».`;
-    }
-    if (hasType) {
-      return `لا توجد نتائج مطابقة للبحث «${safeQuery}» ضمن «${safeType}».`;
     }
     if (hasCat) {
       return `لا توجد نتائج مطابقة للبحث «${safeQuery}» ضمن تصنيف «${safeCat}».`;
+    }
+    if (hasType) {
+      return `لا توجد نتائج مطابقة للبحث «${safeQuery}» ضمن «${safeType}».`;
     }
     return `لا توجد نتائج مطابقة للبحث «${safeQuery}».`;
   }
@@ -984,7 +986,7 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
     } else if (tf === "saved") {
       allActsLabel.textContent = hasType ? `${typeF} • محفوظاتي` : "محفوظاتي";
     } else if (hasType && hasCat) {
-      allActsLabel.textContent = `${typeF} • ${catF}`;
+      allActsLabel.textContent = formatDeedMetaSubtitle(catF, typeF);
     } else if (hasCat) {
       allActsLabel.textContent = catF;
     } else if (hasType) {
