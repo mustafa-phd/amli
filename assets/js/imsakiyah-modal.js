@@ -1,8 +1,7 @@
 // Lazy ES module: Monthly Imsakiyah modal & optimized 32-pass timetable computation (extracted from pages/times.js).
 import TzDate from "./state.js";
 import AstroEngine from "./astro-engine.js";
-import WorshipSchedule from "./worship-schedule.js";
-import { preserveFocusAcrossRender, transitionContainerSafely } from "./state.js";
+import { preserveFocusAcrossRender, transitionContainerSafely, getFastingDayInfo } from "./state.js";
 import {
   $,
   el,
@@ -185,10 +184,6 @@ function getRamadanTargetYear(todayHijri) {
 function getCalcMethodLabelAr(methodId) {
   const found = Array.isArray(CALC_METHODS) ? CALC_METHODS.find(m => m.id === methodId) : null;
   return found ? found.labelAr : (methodId || "الجعفري");
-}
-
-function getFastingDayInfo(opts) {
-  return WorshipSchedule.getFastingDayInfo(opts);
 }
 
 function buildMonthlyCacheKey({ safeYear, safeMonth, coords, calcSettings, timeZone, todayHijri, hijriOffset }) {

@@ -8,7 +8,7 @@ import { runCli, readJson, readText, repoPath, createAssert, runSourceChecks } f
 import { createMockElement, createMockDocument, withMockEnv, createMockStorage, createFakeFrameScheduler, runInVmSandbox } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
-import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import WorshipSchedule from "../../assets/js/worship-engine.js";
 import { state, coreHooks, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY } from "../../assets/js/state.js";
 import { appendNodesInFrames, createDeedFilterToolbarShell, preserveFocusAcrossRender } from "../../assets/js/state.js";
 import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS, precomputeSearchFields, handleCrossTabStorageEvent } from "../../assets/js/core-app.js";
@@ -909,7 +909,7 @@ export async function validateLibrarySearchPicker() {
         [/\.icon-btn\{[^}]*width:44px[^}]*height:44px/, "assets/css/base.css .icon-btn must enforce 44px minimum touch target"]
       ]
     },
-    { file: "assets/js/deed-modal.js", mustInclude: [["renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)", "assets/js/deed-modal.js must pass prog as progOverride to renderProgressBadgeHtml"]] },
+    { file: "assets/js/pages/library.js", mustInclude: [["renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)", "assets/js/pages/library.js must pass prog as progOverride to renderProgressBadgeHtml"]] },
     {
       file: "assets/css/calendar.css",
       mustExclude: [[".lib-grouped-grid", "assets/css/calendar.css must NOT contain orphaned .lib-grouped-grid selector"]],

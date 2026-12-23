@@ -17,7 +17,7 @@ import {
 } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
-import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import {
   state,

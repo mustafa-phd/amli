@@ -12,7 +12,7 @@ import { createMockDocument, withMockEnv, withWorshipEnv, createMockStorage, run
 import TzDate from "../../assets/js/state.js";
 import AstroEngine from "../../assets/js/astro-engine.js";
 const PrayerTiming = AstroEngine;
-import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import WorshipSchedule from "../../assets/js/worship-engine.js";
 import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
 import {
   state,
@@ -47,9 +47,9 @@ import {
   TASBIH_GROUP_DEFS,
   DEED_TASBIH_PRESETS,
   TASBIH_PRESET_GUIDE,
-  getTasbihPresetGuide,
-  getContextualTasbihPresetIds
+  getTasbihPresetGuide
 } from "../../assets/js/tasbih-state.js";
+import { getContextualTasbihPresetIds } from "../../assets/js/tasbih-modal.js";
 
 function normBucket(b) {
   if (!b || typeof b !== "object") return null;
@@ -2313,13 +2313,12 @@ function validateNormArMemoization(datasets) {
   );
 
   // 4. Static regression checks for deferred mainNorm, _normType caching, and hoisted islamicDayName
-  const wsJs = readText("assets/js/worship-schedule.js");
   const weJs = readText("assets/js/worship-engine.js");
   const shJs = readText("assets/js/search-helpers.js");
-  assert(wsJs.includes("getOrComputeItemNormField"), "worship-schedule.js must fall back to shared getOrComputeItemNormField");
-  assert(wsJs.includes('getItemNormField(raw, "_normType", "type")'), "worship-schedule.js isTaqibatDeed must cache type via _normType");
+  assert(weJs.includes("getOrComputeItemNormField"), "worship-engine.js must fall back to shared getOrComputeItemNormField");
+  assert(weJs.includes('getItemNormField(raw, "_normType", "type")'), "worship-engine.js isTaqibatDeed must cache type via _normType");
   assert(weJs.includes('getItemNormField(it, "_normType", "type")'), "worship-engine.js classifyWorshipItem must cache type via _normType");
-  const resolveParentBody = wsJs.slice(wsJs.indexOf("function resolveParentStationId"), wsJs.indexOf("function getValidTimeMs"));
+  const resolveParentBody = weJs.slice(weJs.indexOf("function resolveParentStationId"), weJs.indexOf("function getValidTimeMs"));
   const classifyBody = weJs.slice(weJs.indexOf("function classifyWorshipItem"), weJs.indexOf("function analyzeTimedSpecToggleDeps"));
   assert(Boolean(resolveParentBody) && !resolveParentBody.includes("const mainNorm = getItemNormField"), "resolveParentStationId must defer mainNorm until anchorToMap === 'fajr'");
   assert(Boolean(classifyBody) && !classifyBody.includes("const mainNorm = getItemNormField"), "classifyWorshipItem must defer mainNorm until structuredAnchor and title match fail");

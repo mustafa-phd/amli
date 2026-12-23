@@ -50,7 +50,7 @@ import {
 import { isCompositeBleedMain } from "../../assets/js/search-helpers.js";
 import { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
-import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import WorshipSchedule from "../../assets/js/worship-engine.js";
 import { TASBIH_PRESET_ORDER, saveTasbihState, loadTasbihState } from "../../assets/js/tasbih-state.js";
 import { renderTrackerHistory } from "../../assets/js/pages/tracker.js";
 import {
@@ -70,7 +70,9 @@ import { writeCatalogToIdb, loadCatalogInBackground } from "../../assets/js/cata
 
 // === PART 1: Hydration & Classifier Memoization ===
 function loadWorshipScheduleInVm() {
-  const src = readText("assets/js/worship-schedule.js")
+  const fullSrc = readText("assets/js/worship-engine.js");
+  const scheduleSliceEnd = fullSrc.indexOf("\nconst EW_ANCHOR_TO_STATION_ANCHOR");
+  const src = (scheduleSliceEnd > 0 ? fullSrc.slice(0, scheduleSliceEnd) : fullSrc)
     .replace(/^\s*import\s+[\s\S]*?from\s+["'][^"']+["'];?\s*$/gm, "")
     .replace(/^\s*export\s+(?:default\s+WorshipSchedule|\{[^}]*\});?\s*$/gm, "");
 
@@ -87,6 +89,7 @@ function loadWorshipScheduleInVm() {
     RegExp: TrackedRegExp,
     Map,
     Set,
+    WeakMap,
     Date,
     Math,
     Number,
@@ -98,6 +101,16 @@ function loadWorshipScheduleInVm() {
     console,
     TzDate: null,
     SunsetBoundary: null,
+    coreHooks: {},
+    isValidDateObj: d => d instanceof Date && !Number.isNaN(d.getTime()),
+    pickValidSunset: () => null,
+    tzResolveIslamicDayContext: () => null,
+    computeNightBoundaries: () => null,
+    getOrComputeItemNormField: (it, _key, field) => normAr(it?.[field] || ""),
+    OBLIGATORY_PRAYER_IDS: ["subh", "dhuhr", "asr", "maghrib", "isha"],
+    getFastingDayRuling: () => "allowed",
+    getFastingDayInfo: () => null,
+    normalizeUiDigits: s => String(s ?? ""),
     lookupDayBucketIds,
     normAr,
     normalizeTimerFilters
@@ -105,7 +118,7 @@ function loadWorshipScheduleInVm() {
   sandbox.globalThis = sandbox;
   sandbox.window = sandbox;
 
-  const { result: exportsObj } = runInVmSandbox(`${src}\n;WorshipSchedule;`, sandbox, { filename: "assets/js/worship-schedule.js" });
+  const { result: exportsObj } = runInVmSandbox(`${src}\n;WorshipSchedule;`, sandbox, { filename: "assets/js/worship-engine.js" });
   return { WorshipScheduleVm: exportsObj, compiledPatterns };
 }
 
@@ -1613,6 +1626,7 @@ const LAZY_ONLY_MODULES = new Set([
   "./assets/js/imsakiyah-modal.min.js",
   "./assets/js/alert-sync.min.js",
   "./assets/js/tasbih-modal.min.js",
+  "./assets/js/deed-modal.min.js",
   "./assets/js/catalog-sync.min.js",
   "./assets/js/day-rule-matcher.min.js"
 ]);
@@ -1673,7 +1687,6 @@ async function validatePerfBudgets() {
     "function getStationGuide(", "function autoDisableAlertsForOptionalOptions("
   ];
   runSourceChecks(assert, [
-    { file: "assets/js/worship-schedule.js", mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
     { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeNextSectionBoundaryMs", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", "schedulePostPaintIdleWork"], mustExclude: timesInteractionOnlyFns, mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /Promise\.all\(\[catalogWait, ipWait\]\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsModPromise = null;/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /onAfterBoot\(\)\s*\{[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?warmTimesInteractions/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /if \(timesInteractionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
     { file: "assets/js/pages/times-interactions.js", mustInclude: timesInteractionOnlyFns, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
     { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
@@ -1682,7 +1695,7 @@ async function validatePerfBudgets() {
     { file: "assets/js/cross-tab-sync.js", mustMatch: [/case "manifestHashes":/] },
     { file: "assets/js/catalog-store.js", mustInclude: ['import("./catalog-sync.js")', "manifestHashesHydratedFromStorage"], mustExclude: ["yieldToIdleSlice", "function revalidateCachedBundle"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
     { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedBundle"], mustExclude: ["yieldToIdleSlice"], mustMatch: [/async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/] },
-    { file: "assets/js/worship-engine.js", mustInclude: ['import("./day-rule-matcher.js")'], mustExclude: ['from "./day-buckets.js"'] },
+    { file: "assets/js/worship-engine.js", mustInclude: ['import("./day-rule-matcher.js")'], mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
     { file: "assets/js/day-buckets.js", mustExclude: ["matchOccasionsForDate"] },
     { file: "assets/js/day-rule-matcher.js", mustInclude: ["export function matchOccasionsForDate"] },
     { file: "assets/js/offline-details.js", mustMatch: [/async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
@@ -1958,12 +1971,12 @@ async function validatePerfBudgets() {
   const deedSharedCssBytes = Buffer.byteLength(deedSharedCss, "utf8");
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
   const pageEntries = [
-    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 8 },
+    { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 7 },
     { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 7 },
-    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 7 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 6 },
     { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 5 },
-    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 8 },
-    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 5, allowReaderModules: true }
+    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 7 },
+    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 4, allowReaderModules: true }
   ];
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readText(html);
@@ -1986,7 +1999,7 @@ async function validatePerfBudgets() {
       const bare = href.split("?")[0];
       if (!(allowReaderModules && bare === "./assets/js/provenance-popover.min.js")) assert(!LAZY_ONLY_MODULES.has(bare), `${html} must not modulepreload lazy module ${bare}`);
     }
-    if (html === "calendar.html" || html === "library.html" || html === "settings.html" || html === "tracker.html") assert(!actualSet.has("./assets/js/worship-schedule.min.js"), `${html} must never preload worship-schedule.min.js`);
+    assert(!actualSet.has("./assets/js/worship-schedule.min.js"), `${html} must never preload deleted worship-schedule.min.js`);
     if (html === "aml.html") assert(!actualSet.has("./assets/js/catalog-store.min.js"), "aml.html must not modulepreload catalog-store.min.js");
     if (html === "tracker.html") {
       for (const forbidden of ["./assets/js/worship-engine.min.js", "./assets/js/day-buckets.min.js", "./assets/js/tasbih-modal.min.js"]) assert(!actualSet.has(forbidden), `tracker.html must never preload ${forbidden}`);

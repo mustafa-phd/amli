@@ -1,5 +1,5 @@
 import { runCli, loadCoreDatasets, stripArabicDiacritics } from "./lib/load-data.mjs";
-import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import WorshipSchedule from "../../assets/js/worship-engine.js";
 import * as WorshipStationGuides from "../../assets/js/pages/times-interactions.js";
 
 // Audited prayer/wudu-prescribing practices that must require wudu
@@ -708,7 +708,7 @@ export function validateRitualGuides(datasets) {
   // 7. Verify Salat al-Watirah seated posture & lazy station guides contract
   const STANDING_PHRASE_RE = /الوقوف|واقفاً|القيام/;
   if (typeof WorshipSchedule.buildPrayerSteps2Rak !== "undefined" || typeof WorshipSchedule.buildPrayerSteps4Rak !== "undefined") {
-    errors.push("worship-schedule.js must not export buildPrayerSteps2Rak or buildPrayerSteps4Rak after extraction to pages/times-interactions.js");
+    errors.push("worship-engine.js must not export buildPrayerSteps2Rak or buildPrayerSteps4Rak after extraction to pages/times-interactions.js");
   }
   const seatedSteps = WorshipStationGuides.buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true);
   for (const step of seatedSteps) {
@@ -748,10 +748,10 @@ export function validateRitualGuides(datasets) {
   const fastingRec = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 7, day: 13 }, 1, 30);
   for (const st of [...coreStations, ...fastingOblig, ...fastingRec]) {
     if (st.steps !== undefined || st.desc !== undefined) {
-      errors.push(`Station '${st.id}' in worship-schedule.js must omit inline steps and desc`);
+      errors.push(`Station '${st.id}' in worship-engine.js must omit inline steps and desc`);
     }
     if (!Number.isInteger(st.stepCount) || st.stepCount <= 0) {
-      errors.push(`Station '${st.id}' in worship-schedule.js must declare positive integer stepCount`);
+      errors.push(`Station '${st.id}' in worship-engine.js must declare positive integer stepCount`);
     }
     const guide = WorshipStationGuides.getStationGuide(st);
     if (!guide || typeof guide.desc !== "string" || !guide.desc.trim()) {

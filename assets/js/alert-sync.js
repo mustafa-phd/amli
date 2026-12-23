@@ -1,6 +1,5 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
-import WorshipSchedule from "./worship-schedule.js";
 import {
   state,
   coreHooks,
@@ -32,7 +31,7 @@ import {
   monthLen,
   getNotifPermission
 } from "./core-app.js";
-import { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, buildWorshipStations } from "./worship-engine.js";
+import WorshipSchedule, { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, buildWorshipStations } from "./worship-engine.js";
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;

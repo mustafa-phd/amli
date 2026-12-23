@@ -1,5 +1,4 @@
 // Page entry module: Prayer Times & Today's Worship Schedule (index.html).
-import WorshipSchedule from "../worship-schedule.js";
 import * as StateMod from "../state.js";
 import {
   $,
@@ -59,7 +58,7 @@ import {
 } from "../core-app.js";
 
 import "../catalog-store.js";
-import {
+import WorshipSchedule, {
   worshipCache,
   isWorshipCacheValid,
   buildWorshipStations,

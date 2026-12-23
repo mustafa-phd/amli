@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=39";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=39";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=40";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=40";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1813,7 +1813,7 @@ const LAZY_REGISTRY = {
   "offline-details": { fns: [() => import("./offline-details.js"), () => _loadLazy("catalog-store")] },
   "provenance-popover": { fns: [_loadProvenancePopoverCore] },
   "imsakiyah-modal": { fns: [() => import("./imsakiyah-modal.js"), () => import("./astro-engine.js")], overlay: 1 },
-  "alert-sync": { fns: [() => import("./alert-sync.js"), () => import("./worship-schedule.js"), () => import("./worship-engine.js"), () => import("./astro-engine.js"), () => import("./day-buckets.js")] },
+  "alert-sync": { fns: [() => import("./alert-sync.js"), () => import("./worship-engine.js"), () => import("./astro-engine.js"), () => import("./day-buckets.js")] },
   "cross-tab-sync": { fns: [() => import("./cross-tab-sync.js"), () => import("./tasbih-state.js"), () => _loadLazy("worship-history")] },
   "notif-ui": { fns: [() => import("./notif-ui.js")], overlayIf: canExpandNotifPopover },
   "deed-modal": { fns: [() => import("./deed-modal.js")] },
