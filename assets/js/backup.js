@@ -204,10 +204,15 @@ function formatBackupFilename(prefix, now = new Date()) {
   return `${prefix}-${yyyy}-${mm}-${dd}.amli`;
 }
 
-function buildFullBackupEnvelopeData(d) {
+function flushPendingBackupPersistence(now) {
   if (typeof coreHooks.flushPendingTasbihPersistence === "function") {
-    coreHooks.flushPendingTasbihPersistence(d);
+    return coreHooks.flushPendingTasbihPersistence(now);
   }
+  return Boolean(coreHooks.flushTasbihStateSave?.());
+}
+
+function buildFullBackupEnvelopeData(d) {
+  flushPendingBackupPersistence(d);
   const data = {};
   if (typeof localStorage !== "undefined") {
     for (const key of BACKUP_ALLOWED_KEYS) {
@@ -1011,9 +1016,10 @@ function readPreRestoreSnapshot() {
   return lastRestoreRollbackSnapshot;
 }
 
-function restorePreRestoreSnapshot() {
+function restorePreRestoreSnapshot(now) {
   const snapshot = readPreRestoreSnapshot();
   if (!snapshot || !snapshot.entries || typeof localStorage === "undefined") return false;
+  flushPendingBackupPersistence(now);
   for (const key of BACKUP_SNAPSHOT_KEYS) {
     const prevVal = Object.hasOwn(snapshot.entries, key) ? snapshot.entries[key] : null;
     if (prevVal === null || prevVal === undefined) safeRemoveStorageItem(key);
@@ -1091,7 +1097,7 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
   const restoreMode = mode === "replace" ? "replace" : "merge";
   const incoming = validated.data;
 
-  coreHooks.flushPendingTasbihPersistence?.(now);
+  flushPendingBackupPersistence(now);
   capturePreRestoreSnapshot(now);
 
   const qadaExcluded = Boolean(validated.qadaExcluded);
