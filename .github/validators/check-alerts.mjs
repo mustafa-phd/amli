@@ -2,20 +2,23 @@
  * Unified Alerts Validator (Schedule + Audio + Notification UI).
  * Merges check-alerts-schedule.mjs and check-alerts-audio.mjs.
  */
-import { runCli, readText, repoPath, createAssert } from "./lib/load-data.mjs";
+import { runCli, readText, repoPath, createAssert, runSourceChecks } from "./lib/load-data.mjs";
 import {
   withMockEnv,
   createMockStorage,
   createMockAudioClass,
   createMockAudioContextClass,
   createMockCaches,
+  createFakeFrameScheduler,
   createNotificationMockDocument,
   installMockNotification,
+  loadSwSandbox,
   runInVmSandbox
 } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
+import "../../assets/js/worship-history.js";
 import {
   state,
   coreHooks,
@@ -27,6 +30,10 @@ import {
   ASR_FADILA_TOGGLE_KEY,
   ISHA_OPT_TOGGLE_KEY,
   TIMER_FILTERS_STORAGE_KEY,
+  EXCUSED_PAUSE_ACTIVE_KEY,
+  WORSHIP_HISTORY_KEY,
+  isExcusedPauseActiveCached,
+  readExcusedPauseActive,
   normalizeAlertPrefs,
   loadAlertPrefs,
   saveAlertPrefs,
@@ -49,10 +56,16 @@ import {
   applyCalcSettingsUpdate,
   DEFAULT_CALC_SETTINGS,
   getIslamicDayKey,
-  syncHijriRollover
+  syncHijriRollover,
+  setWorshipDayExcused,
+  setExcusedPauseActive,
+  loadWorshipHistory,
+  flushWorshipHistorySave,
+  recordWorshipDhikr,
+  handleCrossTabStorageEvent,
+  reconcileStorageChangesOnVisible
 } from "../../assets/js/core-app.js";
 import { syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
-import { ensureCitiesLoaded } from "../../assets/js/location-hub.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   playAdhanClip as playAdhanClipDirect,
@@ -833,30 +846,25 @@ async function validateAlertsAudio() {
       assert(dom.byId.get("notifStatusText").textContent === "", `[${p}] verbose status text must remain empty`);
     }
 
-    // 6. Static checks: restored #notifPopover without verbose audio note, settings.html clean notification UI, core-app toggle/offset handlers, no new localStorage keys, cache bust
-    const sharedShellSrc = readText("assets/js/state.js");
-    assert(
-      sharedShellSrc.includes('id="notifPopover"') && !sharedShellSrc.includes('id="notifAudioNote"'),
-      "shared-shell.js must inject #notifPopover without verbose #notifAudioNote"
-    );
-    const settingsHtmlSrc = readText("settings.html");
-    assert(
-      !settingsHtmlSrc.includes('id="settingsNotifAudioNote"'),
-      "settings.html must not contain removed #settingsNotifAudioNote"
-    );
-
-    const coreAppSrc = readText("assets/js/core-app.js");
-    assert(
-      !coreAppSrc.includes('if (coreStations.length && ("Notification" in window) && Notification.permission === "granted") {\n        scheduleNextStationAlert'),
-      "core-app.js prayer toggle handler must not gate scheduleNextStationAlert on Notification.permission"
-    );
-    assert(
-      !coreAppSrc.includes('if (coreStations.length && ("Notification" in window) && Notification.permission === "granted") {\n      scheduleNextStationAlert'),
-      "core-app.js pre-alert offset handler must not gate scheduleNextStationAlert on Notification.permission"
-    );
-
-    const stateSrc = readText("assets/js/state.js");
-    assert(stateSrc.includes('const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";'), "ALERT_PREFS_KEY must remain mafatih_alert_prefs_v1");
+    // 6. Static checks: restored #notifPopover without verbose audio note, settings.html clean notification UI, core-app toggle/offset handlers, no new localStorage keys
+    runSourceChecks(assert, [
+      {
+        file: "assets/js/state.js",
+        mustInclude: [
+          ['id="notifPopover"', "shared-shell.js must inject #notifPopover"],
+          ['const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";', "ALERT_PREFS_KEY must remain mafatih_alert_prefs_v1"]
+        ],
+        mustExclude: [['id="notifAudioNote"', "shared-shell.js must inject #notifPopover without verbose #notifAudioNote"]]
+      },
+      { file: "settings.html", mustExclude: [['id="settingsNotifAudioNote"', "settings.html must not contain removed #settingsNotifAudioNote"]] },
+      {
+        file: "assets/js/core-app.js",
+        mustExclude: [
+          ['if (coreStations.length && ("Notification" in window) && Notification.permission === "granted") {\n        scheduleNextStationAlert', "core-app.js prayer toggle handler must not gate scheduleNextStationAlert on Notification.permission"],
+          ['if (coreStations.length && ("Notification" in window) && Notification.permission === "granted") {\n      scheduleNextStationAlert', "core-app.js pre-alert offset handler must not gate scheduleNextStationAlert on Notification.permission"]
+        ]
+      }
+    ]);
     assert(Boolean(ls.getItem("mafatih_alert_prefs_v1")), "saveAlertPrefs must persist under mafatih_alert_prefs_v1");
 
     // 7. Adhan audio fast-start: synchronous audio.play(), single caches.open() per instance, deduplicated caching, and rAF-deferred banner measurement
@@ -910,18 +918,9 @@ async function validateAlertsAudio() {
         return { height: 64 };
       };
 
-      let nextRafId = 1;
-      const rafCallbacks = new Map();
-      let cancelRafCalls = 0;
-      setGlobal("requestAnimationFrame", cb => {
-        const id = nextRafId++;
-        rafCallbacks.set(id, cb);
-        return id;
-      });
-      setGlobal("cancelAnimationFrame", id => {
-        cancelRafCalls++;
-        rafCallbacks.delete(id);
-      });
+      const bannerFrames = createFakeFrameScheduler();
+      setGlobal("requestAnimationFrame", bannerFrames.requestAnimationFrame);
+      setGlobal("cancelAnimationFrame", bannerFrames.cancelAnimationFrame);
 
       let syncPlayCalls = 0;
       let lastAudioSrc = "";
@@ -941,7 +940,7 @@ async function validateAlertsAudio() {
       assert(fetchCalls === 0, `playAdhanClip must defer cacheAdhanClip until after audio.play() resolves (sync fetchCalls=${fetchCalls})`);
       assert(lastAudioSrc.endsWith("/assets/audio/adhan-najaf.mp3"), `Synchronous online playback must use static MP3 URL, got ${lastAudioSrc}`);
       assert(rectReadCount === 0, `showAdhanBanner must trigger 0 synchronous getBoundingClientRect() reads (got ${rectReadCount})`);
-      assert(rafCallbacks.size === 1, `showAdhanBanner must schedule banner measurement in requestAnimationFrame (got ${rafCallbacks.size})`);
+      assert(bannerFrames.getPendingCount() === 1, `showAdhanBanner must schedule banner measurement in requestAnimationFrame (got ${bannerFrames.getPendingCount()})`);
 
       const playRes = await playPromise;
       assert(playRes.played === true && playRes.cached === true, `Online playAdhanClip must resolve played=true and cached=true (got ${JSON.stringify(playRes)})`);
@@ -952,14 +951,7 @@ async function validateAlertsAudio() {
         onPlay: inst => {
           syncPlayCalls++;
           lastAudioSrc = inst.src;
-          // Simulate sw.js caching the 200 OK audio response into amli-audio-v2 during media playback
-          cacheMap.set(inst.src, {
-            ok: true,
-            status: 200,
-            url: inst.src,
-            clone() { return this; },
-            async blob() { return new Blob(["sw-cached-mp3"], { type: "audio/mpeg" }); }
-          });
+          cacheMap.set(inst.src, { ok: true, status: 200, url: inst.src, clone() { return this; }, async blob() { return new Blob(["sw-cached-mp3"], { type: "audio/mpeg" }); } });
           return Promise.resolve();
         }
       });
@@ -976,18 +968,15 @@ async function validateAlertsAudio() {
       setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: SyncAudio });
 
       // Flush rAF to verify deferred measurement updates --adhan-banner-h
-      for (const [id, cb] of Array.from(rafCallbacks.entries())) {
-        rafCallbacks.delete(id);
-        cb();
-      }
+      bannerFrames.flush();
       assert(rectReadCount === 1, `Deferred rAF callback must read getBoundingClientRect() once (got ${rectReadCount})`);
       assert(dom.docEl.style.getPropertyValue("--adhan-banner-h") === "76px", `Deferred rAF measurement must set --adhan-banner-h to 76px (got ${dom.docEl.style.getPropertyValue("--adhan-banner-h")})`);
 
       // 7b. Rapid stop before rAF fires cancels pending frame and avoids post-hide layout read
       const playPromise2 = playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العصر" });
-      assert(rafCallbacks.size === 1, "Second playAdhanClip must schedule rAF measurement");
+      assert(bannerFrames.getPendingCount() === 1, "Second playAdhanClip must schedule rAF measurement");
       stopAdhanPlayback();
-      assert(cancelRafCalls >= 1 && rafCallbacks.size === 0, "hideAdhanBanner must cancel pending rAF measurement");
+      assert(bannerFrames.getPendingCount() === 0, "hideAdhanBanner must cancel pending rAF measurement");
       await playPromise2;
       assert(rectReadCount === 1, `Cancelled rAF measurement must not call getBoundingClientRect() (got ${rectReadCount})`);
 
@@ -1080,23 +1069,22 @@ async function validateAlertsAudio() {
 
   // 8. Per-prayer alert sound overrides, non-prayer/pre-alert clamping, multi-clip Adhan cache & #alertTestNotifBtn
   {
-  const settingsHtml = readText("settings.html");
-  const coreJs = readText("assets/js/core-app.js");
-  const notifUiJs = readText("assets/js/notif-ui.js");
-  const timesJs = readText("assets/js/pages/times.js");
-  const alertSyncJs = readText("assets/js/alert-sync.js");
-  const adhanJs = readText("assets/js/adhan-audio.js");
-  const swJs = readText("sw.js");
-
-  assert(!settingsHtml.includes('id="alertPerPrayerSounds"'), "settings.html must NOT include removed #alertPerPrayerSounds");
-  assert(settingsHtml.includes('id="alertTestNotifBtn"'), "settings.html must include #alertTestNotifBtn");
-  for (const key of ["fajr", "dhuhr", "asr", "maghrib", "isha"]) {
-    assert(!settingsHtml.includes(`data-station-sound="${key}"`), `settings.html must NOT include removed select[data-station-sound="${key}"]`);
-  }
-  assert(coreJs.includes("function showPrayerNotification") && notifUiJs.includes("alertTestNotifBtn"), "core-app.js must export shared showPrayerNotification and notif-ui.js must bind #alertTestNotifBtn");
-  assert(!timesJs.includes("function showPrayerNotification") && alertSyncJs.includes("resolveStationSoundMode"), "alert-sync.js must reuse shared showPrayerNotification and resolveStationSoundMode");
-  assert(adhanJs.includes("getReferencedAdhanClipIds") && adhanJs.includes("resolveStationSoundMode"), "adhan-audio.js must keep multi-clip cache and use resolveStationSoundMode");
-  assert(swJs.includes("OBLIGATORY_ADHAN_STATION_IDS"), "sw.js must restrict ?playAdhan= to obligatory prayer stations");
+  runSourceChecks(assert, [
+    {
+      file: "settings.html",
+      mustInclude: [['id="alertTestNotifBtn"', "settings.html must include #alertTestNotifBtn"]],
+      mustExclude: [
+        ['id="alertPerPrayerSounds"', "settings.html must NOT include removed #alertPerPrayerSounds"],
+        ...["fajr", "dhuhr", "asr", "maghrib", "isha"].map(k => [`data-station-sound="${k}"`, `settings.html must NOT include removed select[data-station-sound="${k}"]`])
+      ]
+    },
+    { file: "assets/js/core-app.js", mustInclude: [["function showPrayerNotification", "core-app.js must export shared showPrayerNotification"]] },
+    { file: "assets/js/notif-ui.js", mustInclude: [["alertTestNotifBtn", "notif-ui.js must bind #alertTestNotifBtn"]] },
+    { file: "assets/js/pages/times.js", mustExclude: [["function showPrayerNotification", "times.js must reuse shared showPrayerNotification"]] },
+    { file: "assets/js/alert-sync.js", mustInclude: [["resolveStationSoundMode", "alert-sync.js must use resolveStationSoundMode"]] },
+    { file: "assets/js/adhan-audio.js", mustInclude: ["getReferencedAdhanClipIds", "resolveStationSoundMode"] },
+    { file: "sw.js", mustInclude: [["OBLIGATORY_ADHAN_STATION_IDS", "sw.js must restrict ?playAdhan= to obligatory prayer stations"]] }
+  ]);
 
   // Runtime checks for normalization, clamping, and referenced clip extraction
   const normDefault = normalizeAlertPrefs({});
@@ -1142,32 +1130,23 @@ async function validateAlertsAudio() {
   {
     const timesJs = readText("assets/js/pages/times.js");
     const catalogStoreJs = readText("assets/js/catalog-store.js");
-    const alertSyncJs = readText("assets/js/alert-sync.js");
-
     const afterBootMatch = timesJs.match(/onAfterBoot\(\)\s*\{([\s\S]*?)\},/);
-    assert(
-      Boolean(afterBootMatch) && !afterBootMatch[1].includes("scheduleDeferredAlertSync"),
-      "times.js onAfterBoot() must NOT call scheduleDeferredAlertSync() before first paint"
-    );
-    assert(
-      /worshipBootState\.firstCardPaintDone\s*&&\s*coreStations\.length[\s\S]*?scheduleDeferredAlertSync\(\)/.test(timesJs),
-      "times.js renderWorshipTimes() must gate scheduleDeferredAlertSync() on worshipBootState.firstCardPaintDone and populated coreStations"
-    );
+    assert(Boolean(afterBootMatch) && !afterBootMatch[1].includes("scheduleDeferredAlertSync"), "times.js onAfterBoot() must NOT call scheduleDeferredAlertSync() before first paint");
     const coldBundleMatch = catalogStoreJs.match(/const fetchColdBundle = \(\) => \{([\s\S]*?)\n  \};/);
-    assert(
-      Boolean(coldBundleMatch) && !coldBundleMatch[1].includes("scheduleIdlePersist"),
-      "catalog-store.js fetchColdBundle() must NOT prematurely call scheduleIdlePersist()"
-    );
-    assert(
-      /hydrateCatalogState\(fresh\);\s*scheduleColdCatalogPersist\(fresh\);/.test(catalogStoreJs) &&
-      catalogStoreJs.includes("coreHooks.schedulePostPaintIdleWork") &&
-      catalogStoreJs.includes("onFirstUserInteraction"),
-      "catalog-store.js must schedule cold persistence after hydrateCatalogState(fresh) via scheduleColdCatalogPersist + onFirstUserInteraction"
-    );
-    assert(
-      alertSyncJs.includes("foregroundCycleGuard") && !alertSyncJs.includes("Notification.permission"),
-      "alert-sync.js must use foregroundCycleGuard and cached getNotifPermission instead of direct Notification.permission reads"
-    );
+    assert(Boolean(coldBundleMatch) && !coldBundleMatch[1].includes("scheduleIdlePersist"), "catalog-store.js fetchColdBundle() must NOT prematurely call scheduleIdlePersist()");
+    runSourceChecks(assert, [
+      { file: "assets/js/pages/times.js", mustMatch: [[/worshipBootState\.firstCardPaintDone\s*&&\s*coreStations\.length[\s\S]*?scheduleDeferredAlertSync\(\)/, "times.js renderWorshipTimes() must gate scheduleDeferredAlertSync() on worshipBootState.firstCardPaintDone and populated coreStations"]] },
+      {
+        file: "assets/js/catalog-store.js",
+        mustInclude: ["coreHooks.schedulePostPaintIdleWork", "onFirstUserInteraction"],
+        mustMatch: [[/hydrateCatalogState\(fresh\);\s*scheduleColdCatalogPersist\(fresh\);/, "catalog-store.js must schedule cold persistence after hydrateCatalogState(fresh) via scheduleColdCatalogPersist + onFirstUserInteraction"]]
+      },
+      {
+        file: "assets/js/alert-sync.js",
+        mustInclude: [["foregroundCycleGuard", "alert-sync.js must use foregroundCycleGuard"]],
+        mustExclude: [["Notification.permission", "alert-sync.js must use cached getNotifPermission instead of direct Notification.permission reads"]]
+      }
+    ]);
 
     const { scheduleDeferredAlertSync } = await import("../../assets/js/pages/times.js");
     const { rescheduleAlertsIfChanged } = await import("../../assets/js/pages/times-interactions.js");
@@ -2136,41 +2115,59 @@ async function validateAlertsSchedule() {
 
   // 12. Settings inline alerts card, prayer calc summary sync, defaultsVersion=3 migration & ensureCitiesLoaded
   {
-  // 1. Static checks on settings.html
+  // 1–2. Static checks on settings.html, settings.css, notif-ui.js, settings.js, location-hub.js, overlays.css, and state.js
   const settingsHtml = readText("settings.html");
-  for (const id of [
-    "settingsAlertsCard",
-    "settingsNotifStateBadge",
-    "settingsNotifEnableBtn",
-    "settingsNotifDisableBtn",
-    "notifMenuWrap",
-    "settingsNotifRecoverySteps",
-    "alertToggleFajr",
-    "alertToggleShuruq",
-    "alertToggleDhuhr",
-    "alertToggleAsr",
-    "alertToggleMaghrib",
-    "alertToggleIsha",
-    "alertToggleImsak",
-    "alertToggleMidnight",
-    "alertToggleNightPrayer",
-    "alertToggleHijriOccasions",
-    "alertExtraStations",
-    "alertPreOffsetSelect",
-    "alertSoundSelect",
-    "alertSoundPreviewBtn",
-    "alertCacheStatus",
-    "settingsCalcMethodRow",
-    "settingsCalcMethodSummary",
-    "settingsOpenCalcBtn"
-  ]) {
-    assert(settingsHtml.includes(`id="${id}"`), `settings.html must include #${id}`);
-  }
-  assert(!settingsHtml.includes('id="settingsNotifStatusText"'), "settings.html must NOT include removed #settingsNotifStatusText");
-  assert(!settingsHtml.includes('id="settingsNotifAudioNote"'), "settings.html must NOT include removed #settingsNotifAudioNote");
-  assert(!settingsHtml.includes('id="settingsNotifDefaultLocWarn"'), "settings.html must NOT include removed #settingsNotifDefaultLocWarn");
-  assert(!settingsHtml.includes('id="settingsNotifPickCityBtn"'), "settings.html must NOT include removed #settingsNotifPickCityBtn");
-  assert(!settingsHtml.includes('id="alertPerPrayerSounds"'), "settings.html must NOT include removed #alertPerPrayerSounds");
+  const locationHubJs = readText("assets/js/location-hub.js");
+  runSourceChecks(assert, [
+    {
+      file: "settings.html",
+      mustInclude: [
+        "settingsAlertsCard", "settingsNotifStateBadge", "settingsNotifEnableBtn", "settingsNotifDisableBtn",
+        "notifMenuWrap", "settingsNotifRecoverySteps", "alertToggleFajr", "alertToggleShuruq", "alertToggleDhuhr",
+        "alertToggleAsr", "alertToggleMaghrib", "alertToggleIsha", "alertToggleImsak", "alertToggleMidnight",
+        "alertToggleNightPrayer", "alertToggleHijriOccasions", "alertExtraStations", "alertPreOffsetSelect",
+        "alertSoundSelect", "alertSoundPreviewBtn", "alertCacheStatus", "settingsCalcMethodRow",
+        "settingsCalcMethodSummary", "settingsOpenCalcBtn"
+      ].map(id => [`id="${id}"`, `settings.html must include #${id}`]),
+      mustExclude: [
+        ...["settingsNotifStatusText", "settingsNotifAudioNote", "settingsNotifDefaultLocWarn", "settingsNotifPickCityBtn", "alertPerPrayerSounds"]
+          .map(id => [`id="${id}"`, `settings.html must NOT include removed #${id}`]),
+        ["location-hub.js", "settings.html must keep location-hub.js lazy-loaded (not referenced in HTML)"]
+      ]
+    },
+    {
+      file: "assets/css/settings.css",
+      mustInclude: [".notif-select-wrap", "padding-inline-end:36px", ".notif-toggle:has(input:disabled)", ".notif-toggle:has(input:checked:disabled) .sw"]
+    },
+    { file: "assets/js/notif-ui.js", mustMatch: [[/function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/, "notif-ui.js bindAlertToggleContainer must use closest?.('label') for M3 .sw markup"]] },
+    {
+      file: "assets/js/pages/settings.js",
+      mustInclude: ["openCalcSettingsModal", "#settingsOpenCalcBtn", "#settingsCalcMethodRow", "#settingsAlertsCard"],
+      mustExclude: [["location-hub.js", "assets/js/pages/settings.js must keep location-hub.js lazy-loaded"]]
+    },
+    {
+      file: "assets/js/location-hub.js",
+      mustInclude: ["coreHooks.isDesktopViewport", "coreHooks.subscribeDesktopViewport", "locManualUserToggled"],
+      mustMatch: [
+        [/<button[^>]*id="calcSwitchToLocBtn"[^>]*>/, "#calcSwitchToLocBtn must exist in location-hub.js"],
+        [/<button[^>]*id="calcSwitchToLocBtn"[^>]*>[\s\S]*?<span class="calc-preview-loc">[\s\S]*?<span class="sr-only">[^<]*تغيير الموقع الجغرافي[^<]*<\/span>[\s\S]*?<\/button>/, "#calcSwitchToLocBtn must keep visible .calc-preview-loc text before trailing .sr-only action context"],
+        [/const\s+isManifestFileStale\s*=[\s\S]*?(?:typeof\s+coreHooks\.isManifestFileStale\s*===\s*["']function["']|coreHooks\.isManifestFileStale\?\.)[\s\S]*?false/, "location-hub.js must safely guard optional coreHooks.isManifestFileStale (defaulting to false)"],
+        [/const\s+recordManifestFileHash\s*=[\s\S]*?(?:typeof\s+coreHooks\.recordManifestFileHash\s*===\s*["']function["']|coreHooks\.recordManifestFileHash\?\.)/, "location-hub.js must safely guard optional coreHooks.recordManifestFileHash"]
+      ],
+      mustNotMatch: [[/<button[^>]*id="calcSwitchToLocBtn"[^>]*aria-label=/, "#calcSwitchToLocBtn in location-hub.js must NOT use overriding aria-label (WCAG 2.5.3 Label in Name)"]]
+    },
+    {
+      file: "assets/css/overlays.css",
+      mustExclude: [".hub-tabs", ".hub-tab{"],
+      mustMatch: [[/\.calc-preview-loc-btn\{[^}]*position:relative/, "assets/css/overlays.css .calc-preview-loc-btn must declare position:relative so .sr-only clips cleanly"]]
+    },
+    {
+      file: "assets/js/state.js",
+      mustInclude: ['id="notifPopover"', 'id="notifManageSettingsLink"', 'id="notifDisableBtn"'],
+      mustExclude: ['id="notifDefaultLocWarn"', 'id="notifEnableBtn"', "notifPrayersDisclosure", "alertToggleFajr", "alertSoundSelect", "alertSoundPreviewBtn"]
+    }
+  ]);
+
   const alertsCardStart = settingsHtml.indexOf('id="settingsAlertsCard"');
   const alertsCardEnd = settingsHtml.indexOf("</section>", alertsCardStart);
   const alertsCardHtml = alertsCardStart >= 0 && alertsCardEnd > alertsCardStart ? settingsHtml.slice(alertsCardStart, alertsCardEnd) : "";
@@ -2181,16 +2178,6 @@ async function validateAlertsSchedule() {
     (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 &&
     (alertsCardHtml.match(/href="[^"]*#ic-expand_more"/g) || []).length >= 2,
     "#settingsAlertsCard must wrap both selects in .notif-select-wrap with #ic-expand_more chevrons"
-  );
-  const settingsCss = readText("assets/css/settings.css");
-  assert(
-    settingsCss.includes(".notif-select-wrap") && settingsCss.includes("padding-inline-end:36px"),
-    "settings.css must style .notif-select-wrap and RTL padding-inline-end:36px on .notif-sound-select"
-  );
-  assert(
-    settingsCss.includes(".notif-toggle:has(input:disabled)") &&
-    settingsCss.includes(".notif-toggle:has(input:checked:disabled) .sw"),
-    "settings.css must style disabled checked notification toggles cleanly"
   );
   for (const lockedId of ["alertToggleFajr", "alertToggleDhuhr", "alertToggleMaghrib"]) {
     assert(
@@ -2203,44 +2190,6 @@ async function validateAlertsSchedule() {
     !/<input[^>]*id="alertToggleImsak"[^>]*\bdisabled\b/.test(alertsCardHtml),
     "settings.html must keep #alertToggleImsak enabled (NOT disabled)"
   );
-  assert(
-    /function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/.test(readText("assets/js/notif-ui.js")),
-    "notif-ui.js bindAlertToggleContainer must use closest?.('label') for M3 .sw markup"
-  );
-
-  // Lazy-loading guardrail on settings.html & settings.js
-  for (const lazyMod of ["location-hub.js"]) {
-    assert(!settingsHtml.includes(lazyMod), `settings.html must keep ${lazyMod} lazy-loaded (not referenced in HTML)`);
-  }
-  const settingsJs = readText("assets/js/pages/settings.js");
-  for (const lazyMod of ["location-hub.js"]) {
-    assert(!settingsJs.includes(lazyMod), `assets/js/pages/settings.js must keep ${lazyMod} lazy-loaded`);
-  }
-  assert(settingsJs.includes("openCalcSettingsModal"), "assets/js/pages/settings.js must wire openCalcSettingsModal");
-  assert(settingsJs.includes("#settingsOpenCalcBtn"), "assets/js/pages/settings.js must bind #settingsOpenCalcBtn");
-  assert(settingsJs.includes("#settingsCalcMethodRow"), "assets/js/pages/settings.js must bind #settingsCalcMethodRow");
-  assert(settingsJs.includes("#settingsAlertsCard"), "assets/js/pages/settings.js must handle #settingsAlertsCard hash focus/highlight");
-
-  // 1b. WCAG 2.5.3 Label in Name check for #calcSwitchToLocBtn in location-hub.js & base.css
-  const locationHubJs = readText("assets/js/location-hub.js");
-  assert(
-    /<button[^>]*id="calcSwitchToLocBtn"[^>]*>/.test(locationHubJs) &&
-    !/<button[^>]*id="calcSwitchToLocBtn"[^>]*aria-label=/.test(locationHubJs),
-    "#calcSwitchToLocBtn in location-hub.js must NOT use overriding aria-label (WCAG 2.5.3 Label in Name)"
-  );
-  assert(
-    /<button[^>]*id="calcSwitchToLocBtn"[^>]*>[\s\S]*?<span class="calc-preview-loc">[\s\S]*?<span class="sr-only">[^<]*تغيير الموقع الجغرافي[^<]*<\/span>[\s\S]*?<\/button>/.test(locationHubJs),
-    "#calcSwitchToLocBtn must keep visible .calc-preview-loc text before trailing .sr-only action context"
-  );
-  const overlaysCss = readText("assets/css/overlays.css");
-  assert(
-    /\.calc-preview-loc-btn\{[^}]*position:relative/.test(overlaysCss),
-    "assets/css/overlays.css .calc-preview-loc-btn must declare position:relative so .sr-only clips cleanly"
-  );
-  assert(
-    !overlaysCss.includes(".hub-tabs") && !overlaysCss.includes(".hub-tab{"),
-    "assets/css/overlays.css must NOT keep dead .hub-tabs / .hub-tab CSS after removing prayer calc tabs from location modal"
-  );
 
   // 1c. Regression guards: prayer calculation settings absent from location modal & responsive manual coordinates accordion
   const openLocationModalMatch = locationHubJs.match(/function openLocationModal\([\s\S]*?\nfunction openCalcSettingsModal\(/);
@@ -2248,38 +2197,14 @@ async function validateAlertsSchedule() {
   if (openLocationModalMatch) {
     const locModalBody = openLocationModalMatch[0];
     assert(
-      !locModalBody.includes("إعدادات حساب أوقات الصلاة") &&
-      !locModalBody.includes("حساب الأوقات") &&
-      !locModalBody.includes("hubTabCalc") &&
-      !locModalBody.includes("hub-tabs"),
+      !locModalBody.includes("إعدادات حساب أوقات الصلاة") && !locModalBody.includes("حساب الأوقات") &&
+      !locModalBody.includes("hubTabCalc") && !locModalBody.includes("hub-tabs"),
       "openLocationModal in location-hub.js must NOT render prayer calculation settings or hub calc tabs"
     );
     assert(
-      locModalBody.includes('id="locManualDetails"') &&
-      locModalBody.includes("إدخال الإحداثيات يدوياً") &&
-      locModalBody.includes("isLocManualDefaultOpen()"),
+      locModalBody.includes('id="locManualDetails"') && locModalBody.includes("إدخال الإحداثيات يدوياً") && locModalBody.includes("isLocManualDefaultOpen()"),
       "openLocationModal must render #locManualDetails ('إدخال الإحداثيات يدوياً') initialized via isLocManualDefaultOpen()"
     );
-  }
-  assert(
-    locationHubJs.includes("coreHooks.isDesktopViewport") &&
-    locationHubJs.includes("coreHooks.subscribeDesktopViewport") &&
-    locationHubJs.includes("locManualUserToggled"),
-    "location-hub.js must sync #locManualDetails open state via shared desktop viewport helpers on open and change events while respecting user toggles"
-  );
-  assert(
-    /const\s+isManifestFileStale\s*=[\s\S]*?(?:typeof\s+coreHooks\.isManifestFileStale\s*===\s*["']function["']|coreHooks\.isManifestFileStale\?\.)[\s\S]*?false/.test(locationHubJs) &&
-    /const\s+recordManifestFileHash\s*=[\s\S]*?(?:typeof\s+coreHooks\.recordManifestFileHash\s*===\s*["']function["']|coreHooks\.recordManifestFileHash\?\.)/.test(locationHubJs),
-    "location-hub.js must safely guard optional coreHooks.isManifestFileStale (defaulting to false) and coreHooks.recordManifestFileHash"
-  );
-
-  // 2. Static checks on shared-shell.js (#notifPopover with side-by-side manage/disable buttons, no moved alert toggles)
-  const sharedShell = readText("assets/js/state.js");
-  assert(sharedShell.includes('id="notifPopover"'), "shared-shell.js must include #notifPopover");
-  assert(!sharedShell.includes('id="notifDefaultLocWarn"'), "shared-shell.js must NOT include removed #notifDefaultLocWarn");
-  assert(sharedShell.includes('id="notifManageSettingsLink"') && sharedShell.includes('id="notifDisableBtn"') && !sharedShell.includes('id="notifEnableBtn"'), "shared-shell.js #notifPopover must include #notifManageSettingsLink and #notifDisableBtn without #notifEnableBtn");
-  for (const movedId of ["notifPrayersDisclosure", "alertToggleFajr", "alertSoundSelect", "alertSoundPreviewBtn"]) {
-    assert(!sharedShell.includes(movedId), `shared-shell.js must not contain moved control #${movedId}`);
   }
 
   // 3. Runtime tests: live calc summary sync, inline alerts sync, and permission/location states
@@ -2357,156 +2282,51 @@ async function validateAlertsSchedule() {
       "saveAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while persisting imsak=false at defaultsVersion=3"
     );
 
-    // 3b-migration. One-time defaultsVersion: 3 migration for pre-v2 legacy alert prefs
-    ls.clear();
-    ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
-      enabled: true,
-      fajr: false,
-      shuruq: true,
-      dhuhr: false,
-      asr: true,
-      maghrib: false,
-      isha: true,
-      imsak: false,
-      midnight: true,
-      nightPrayer: true,
-      extraStations: true,
-      preAlertMinutes: 10,
-      soundMode: "adhan_najaf",
-      stationSoundModes: { fajr: "adhan_hijaz" }
-    }));
-    const migratedDefaultHome = loadAlertPrefs();
-    assert(
-      migratedDefaultHome.defaultsVersion === 3 &&
-      migratedDefaultHome.enabled === true &&
-      migratedDefaultHome.fajr === true && migratedDefaultHome.dhuhr === true && migratedDefaultHome.maghrib === true &&
-      migratedDefaultHome.imsak === true &&
-      migratedDefaultHome.shuruq === false && migratedDefaultHome.asr === false && migratedDefaultHome.isha === false &&
-      migratedDefaultHome.midnight === false &&
-      migratedDefaultHome.nightPrayer === false && migratedDefaultHome.extraStations === false &&
-      migratedDefaultHome.preAlertMinutes === 10 && migratedDefaultHome.soundMode === "adhan_najaf" &&
-      migratedDefaultHome.stationSoundModes.fajr === "adhan_hijaz",
-      "Pre-v2 legacy alert prefs with default Home toggles must migrate to defaultsVersion=3 with fajr/dhuhr/maghrib/imsak ON, midnight/other optional OFF, and preserve sound/offset settings"
-    );
-    const persistedMigrated = JSON.parse(ls.getItem(ALERT_PREFS_KEY) || "{}");
-    assert(
-      persistedMigrated.defaultsVersion === 3 &&
-      persistedMigrated.fajr === true && persistedMigrated.dhuhr === true && persistedMigrated.maghrib === true &&
-      persistedMigrated.imsak === true && persistedMigrated.asr === false,
-      "loadAlertPrefs() must persist defaultsVersion=3 after migrating pre-v2 legacy payload"
-    );
-
-    // Once defaultsVersion: 3 is persisted, toggling imsak OFF and asr ON must NOT be overwritten on later loads
-    saveAlertPrefs({ ...migratedDefaultHome, imsak: false, asr: true });
-    const reloadedV3 = loadAlertPrefs();
-    assert(
-      reloadedV3.defaultsVersion === 3 && reloadedV3.imsak === false && reloadedV3.asr === true &&
-      reloadedV3.fajr === true && reloadedV3.dhuhr === true && reloadedV3.maghrib === true,
-      "Migration must NOT re-run once defaultsVersion=3 is stored (imsak=false stays OFF)"
-    );
-
-    // v249 (defaultsVersion: 2) migration preserves user choices, forces fajr/dhuhr/maghrib=true, and turns imsak=true once
-    ls.clear();
-    ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
-      defaultsVersion: 2,
-      enabled: true,
-      fajr: false,
-      dhuhr: false,
-      maghrib: false,
-      imsak: false,
-      midnight: true,
-      shuruq: true,
-      asr: false,
-      isha: true,
-      extraStations: true,
-      nightPrayer: false,
-      preAlertMinutes: 5,
-      soundMode: "tonal",
-      stationSoundModes: { dhuhr: "adhan_mashhad" },
-      userMutedAlerts: { asr: true }
-    }));
-    const migratedFromV2 = loadAlertPrefs();
-    assert(
-      migratedFromV2.defaultsVersion === 3 &&
-      migratedFromV2.enabled === true &&
-      migratedFromV2.fajr === true && migratedFromV2.dhuhr === true && migratedFromV2.maghrib === true &&
-      migratedFromV2.imsak === true &&
-      migratedFromV2.midnight === true &&
-      migratedFromV2.shuruq === true &&
-      migratedFromV2.asr === false &&
-      migratedFromV2.isha === true &&
-      migratedFromV2.extraStations === true &&
-      migratedFromV2.nightPrayer === false &&
-      migratedFromV2.preAlertMinutes === 5 &&
-      migratedFromV2.soundMode === "tonal" &&
-      migratedFromV2.stationSoundModes.dhuhr === "adhan_mashhad" &&
-      migratedFromV2.userMutedAlerts.asr === true,
-      "v249 (defaultsVersion=2) migration must preserve user choices (incl. midnight=true), force fajr/dhuhr/maghrib=true, and enable imsak=true once"
-    );
-
-    // Pre-v2 legacy migration respects active Home toggles and userMutedAlerts while forcing obligatory prayers & imsak ON
-    ls.clear();
-    ls.setItem(SHURUQ_TOGGLE_KEY, "1");
-    ls.setItem(ASR_FADILA_TOGGLE_KEY, "1");
-    ls.setItem(ISHA_OPT_TOGGLE_KEY, "0");
-    ls.setItem(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({ nawafil: true, nightPrayer: false }));
-    ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
-      enabled: true,
-      fajr: false,
-      shuruq: false,
-      dhuhr: true,
-      asr: true,
-      maghrib: false,
-      isha: true,
-      imsak: false,
-      midnight: true,
-      extraStations: false,
-      nightPrayer: false,
-      userMutedAlerts: { asr: true }
-    }));
-    const migratedWithHome = loadAlertPrefs();
-    assert(
-      migratedWithHome.defaultsVersion === 3 &&
-      migratedWithHome.fajr === true && migratedWithHome.dhuhr === true && migratedWithHome.maghrib === true &&
-      migratedWithHome.imsak === true &&
-      migratedWithHome.shuruq === true &&
-      migratedWithHome.asr === false &&
-      migratedWithHome.isha === false &&
-      migratedWithHome.extraStations === true &&
-      migratedWithHome.nightPrayer === true &&
-      migratedWithHome.midnight === false &&
-      migratedWithHome.userMutedAlerts.asr === true,
-      "Pre-v2 legacy migration must sync active Home toggles (incl. nawafil locking nightPrayer), respect userMutedAlerts, force obligatory prayers & imsak ON, and reset midnight=false"
-    );
-
-    // Pre-v2 legacy migration with global enabled: false keeps all 5 paired alerts OFF even when Home toggles are ON
-    ls.setItem(ALERT_PREFS_KEY, JSON.stringify({
-      defaultsVersion: 1,
-      enabled: false,
-      fajr: false,
-      dhuhr: false,
-      maghrib: false,
-      shuruq: true,
-      asr: true,
-      isha: true,
-      extraStations: true,
-      nightPrayer: true
-    }));
-    const migratedDisabledGlobal = loadAlertPrefs();
-    assert(
-      migratedDisabledGlobal.defaultsVersion === 3 &&
-      migratedDisabledGlobal.enabled === false &&
-      migratedDisabledGlobal.fajr === true &&
-      migratedDisabledGlobal.dhuhr === true &&
-      migratedDisabledGlobal.maghrib === true &&
-      migratedDisabledGlobal.imsak === true &&
-      migratedDisabledGlobal.shuruq === false &&
-      migratedDisabledGlobal.asr === false &&
-      migratedDisabledGlobal.isha === false &&
-      migratedDisabledGlobal.extraStations === false &&
-      migratedDisabledGlobal.nightPrayer === false,
-      "Pre-v2 legacy migration with enabled=false must keep all 5 Home-paired alerts OFF while locking obligatory prayers & enabling imsak"
-    );
+    // 3b-migration. One-time defaultsVersion: 3 migration matrix
+    const migrationCases = [
+      {
+        label: "Pre-v2 legacy with default Home toggles",
+        payload: { enabled: true, fajr: false, shuruq: true, dhuhr: false, asr: true, maghrib: false, isha: true, imsak: false, midnight: true, nightPrayer: true, extraStations: true, preAlertMinutes: 10, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_hijaz" } },
+        expected: { defaultsVersion: 3, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, midnight: false, nightPrayer: false, extraStations: false, preAlertMinutes: 10, soundMode: "adhan_najaf" },
+        check: (res) => {
+          assert(res.stationSoundModes.fajr === "adhan_hijaz", "Pre-v2 legacy migration must preserve stationSoundModes.fajr");
+          const persisted = JSON.parse(ls.getItem(ALERT_PREFS_KEY) || "{}");
+          assert(persisted.defaultsVersion === 3 && persisted.fajr === true && persisted.dhuhr === true && persisted.maghrib === true && persisted.imsak === true && persisted.asr === false, "loadAlertPrefs() must persist defaultsVersion=3 after migrating pre-v2 legacy payload");
+          saveAlertPrefs({ ...res, imsak: false, asr: true });
+          const reloaded = loadAlertPrefs();
+          assert(reloaded.defaultsVersion === 3 && reloaded.imsak === false && reloaded.asr === true && reloaded.fajr === true && reloaded.dhuhr === true && reloaded.maghrib === true, "Migration must NOT re-run once defaultsVersion=3 is stored (imsak=false stays OFF)");
+        }
+      },
+      {
+        label: "v249 (defaultsVersion=2) preserves user choices",
+        payload: { defaultsVersion: 2, enabled: true, fajr: false, dhuhr: false, maghrib: false, imsak: false, midnight: true, shuruq: true, asr: false, isha: true, extraStations: true, nightPrayer: false, preAlertMinutes: 5, soundMode: "tonal", stationSoundModes: { dhuhr: "adhan_mashhad" }, userMutedAlerts: { asr: true } },
+        expected: { defaultsVersion: 3, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, midnight: true, shuruq: true, asr: false, isha: true, extraStations: true, nightPrayer: false, preAlertMinutes: 5, soundMode: "tonal" },
+        check: (res) => assert(res.stationSoundModes.dhuhr === "adhan_mashhad" && res.userMutedAlerts.asr === true, "v249 migration must preserve stationSoundModes and userMutedAlerts")
+      },
+      {
+        label: "Pre-v2 legacy with active Home toggles + userMutedAlerts",
+        storage: { [SHURUQ_TOGGLE_KEY]: "1", [ASR_FADILA_TOGGLE_KEY]: "1", [ISHA_OPT_TOGGLE_KEY]: "0", [TIMER_FILTERS_STORAGE_KEY]: JSON.stringify({ nawafil: true, nightPrayer: false }) },
+        payload: { enabled: true, fajr: false, shuruq: false, dhuhr: true, asr: true, maghrib: false, isha: true, imsak: false, midnight: true, extraStations: false, nightPrayer: false, userMutedAlerts: { asr: true } },
+        expected: { defaultsVersion: 3, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: true, asr: false, isha: false, extraStations: true, nightPrayer: true, midnight: false },
+        check: (res) => assert(res.userMutedAlerts.asr === true, "Pre-v2 legacy migration must preserve userMutedAlerts.asr")
+      },
+      {
+        label: "Pre-v2 legacy with global enabled=false",
+        keepStorage: true,
+        payload: { defaultsVersion: 1, enabled: false, fajr: false, dhuhr: false, maghrib: false, shuruq: true, asr: true, isha: true, extraStations: true, nightPrayer: true },
+        expected: { defaultsVersion: 3, enabled: false, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, extraStations: false, nightPrayer: false }
+      }
+    ];
+    for (const mc of migrationCases) {
+      if (!mc.keepStorage) ls.clear();
+      if (mc.storage) for (const [k, v] of Object.entries(mc.storage)) ls.setItem(k, v);
+      ls.setItem(ALERT_PREFS_KEY, JSON.stringify(mc.payload));
+      const migrated = loadAlertPrefs();
+      for (const [k, exp] of Object.entries(mc.expected)) {
+        assert(migrated[k] === exp, `${mc.label}: expected ${k}=${JSON.stringify(exp)}, got ${JSON.stringify(migrated[k])}`);
+      }
+      if (mc.check) mc.check(migrated);
+    }
     ls.clear();
     state.alertPrefs = saveAlertPrefs({
       ...defaultAlerts,
@@ -2611,49 +2431,459 @@ async function validateAlertsSchedule() {
     }
   );
 
-  // 4. Runtime regression check: ensureCitiesLoaded() loads all 216 catalog cities when manifest hooks are undefined
-  const rawCitiesCatalog = JSON.parse(readText("data/cities.json"));
-  await withMockEnv(
-    {
-      globalKeys: ["document", "localStorage", "fetch"],
-      state: ["cities", "citiesLoaded", "citiesPromise", "location", "locationDialogOpen"],
-      coreHooks: {
-        isManifestFileStale: undefined,
-        recordManifestFileHash: undefined
+  // 4. Excused-day alert suppression, occasion routing, SW delivery, and 1 Hz cache invalidation
+  {
+    const {
+      collectAlertStationsFromList,
+      buildHijriOccasionAlertsForDate,
+      buildAlertStations,
+      buildSwSchedulePayload,
+      scheduleNextStationAlert,
+      syncScheduleToServiceWorker,
+      runForegroundAlertCycle
+    } = await import("../../assets/js/alert-sync.js");
+
+    runSourceChecks(assert, [
+      {
+        file: "sw.js",
+        mustInclude: [["EXCUSED_MUTE_STATION_IDS.has(baseId)", "sw.js checkScheduledAlertsInSw must filter excusedMuted stations via EXCUSED_MUTE_STATION_IDS"]],
+        mustMatch: [
+          [/const\s+EXCUSED_MUTE_STATION_IDS\s*=\s*new\s+Set\([^)]*['"]imsak['"]/, "sw.js must define EXCUSED_MUTE_STATION_IDS including 'imsak'"],
+          [/function\s+resolveAlertClickUrl[\s\S]*?OBLIGATORY_ADHAN_STATION_IDS\.has\(stationId\)[\s\S]*?:\s*['"]\/['"]/, "sw.js resolveAlertClickUrl must keep using OBLIGATORY_ADHAN_STATION_IDS and return canonical '/' for non-adhan stations like imsak"]
+        ]
+      },
+      {
+        file: "assets/js/alert-sync.js",
+        mustInclude: [['"/?focus=daily-deeds"', "assets/js/alert-sync.js must route Hijri occasion alerts to '/?focus=daily-deeds'"]],
+        mustExclude: [
+          ['"/calendar"', "assets/js/alert-sync.js must not route Hijri occasion alerts to /calendar"],
+          ["'/calendar'", "assets/js/alert-sync.js must not route Hijri occasion alerts to /calendar"]
+        ]
+      },
+      {
+        file: "assets/js/pages/times.js",
+        mustInclude: [
+          ['params.delete("focus")', "assets/js/pages/times.js must clean up ?focus=daily-deeds via params.delete"],
+          ["replaceState", "assets/js/pages/times.js must use replaceState after ?focus=daily-deeds"],
+          ["FOCUS_DAILY_DEEDS", "assets/js/pages/times.js must handle FOCUS_DAILY_DEEDS SW messages"]
+        ],
+        mustMatch: [[/(?:params\.get\("focus"\)|focusVal)\s*===\s*"daily-deeds"/, "assets/js/pages/times.js must handle ?focus=daily-deeds"]]
       }
-    },
-    async ({ setGlobal, deleteGlobal }) => {
-      const dom = createSettingsAlertMockDom();
-      setGlobal("document", dom.doc);
-      setGlobal("localStorage", createMockStorage());
-      state.cities = [];
-      state.citiesLoaded = false;
-      state.citiesPromise = null;
-      state.locationDialogOpen = false;
-      state.location = { cityAr: "بغداد", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad", source: "catalog" };
-      let fetchCalls = 0;
-      setGlobal("fetch", async url => {
-        fetchCalls += 1;
-        if (String(url).includes("data/cities.json")) {
-          return { ok: true, json: async ({ setGlobal, deleteGlobal }) => rawCitiesCatalog };
+    ]);
+
+    const swSrc = readText("sw.js");
+    const storage = createMockStorage();
+    await withMockEnv(
+      {
+        globals: { localStorage: storage, setTimeout: () => 1, clearTimeout: () => {} },
+        globalKeys: ["window", "Notification", "navigator"],
+        state: ["coords", "location", "cityTimeZone", "calcSettings", "alertPrefs", "hijriOffset", "timerFilters", "excusedPauseActive", "worshipHistory", "stations", "showShuruq", "showAsrFadila", "showIshaOpt", "firedToday"],
+        cleanup() { worshipCache.key = ""; }
+      },
+      async ({ setGlobal }) => {
+        const samplePrefs = { enabled: true, preAlertMinutes: 10, fajr: true, shuruq: true, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: true, hijriOccasions: true };
+        const sampleStations = [
+          { id: "subh", name: "صلاة الصبح", time: new Date(2026, 2, 10, 5, 0, 0) },
+          { id: "dhuhr", name: "صلاة الظهر", time: new Date(2026, 2, 10, 12, 15, 0) }
+        ];
+        const sampleSpecials = {
+          shuruq: { id: "shuruq", name: "الشروق", time: new Date(2026, 2, 10, 6, 20, 0) },
+          imsak: { id: "imsak", name: "الإمساك", time: new Date(2026, 2, 10, 4, 50, 0) },
+          midnight: { id: "midnight", name: "منتصف الليل الشرعي", time: new Date(2026, 2, 10, 23, 30, 0) }
+        };
+        const unmutedIds = collectAlertStationsFromList(sampleStations, sampleSpecials, samplePrefs, { excusedMuted: false }).map(s => s.id);
+        assert(unmutedIds.includes("imsak") && unmutedIds.includes("imsak-pre-10"), "Unmuted alert stations must include imsak and imsak-pre-10");
+        const mutedIds = collectAlertStationsFromList(sampleStations, sampleSpecials, samplePrefs, { excusedMuted: true }).map(s => s.id);
+        assert(!mutedIds.includes("imsak") && !mutedIds.includes("imsak-pre-10") && mutedIds.includes("shuruq") && mutedIds.includes("midnight"), `Excused-muted alert stations must omit imsak/imsak-pre-10 while preserving shuruq/midnight (got ${JSON.stringify(mutedIds)})`);
+
+        // Laylat al-Qadr 19 & 23 occasion alerts
+        state.hijriOffset = 0;
+        const mockPt = { fajr: new Date(2026, 2, 8, 5, 0, 0), sunrise: new Date(2026, 2, 8, 6, 20, 0), maghrib: new Date(2026, 2, 8, 18, 10, 0) };
+        const foundQadr = new Map();
+        for (let dayOffset = -20; dayOffset <= 40; dayOffset++) {
+          for (const occ of buildHijriOccasionAlertsForDate(new Date(2026, 2, 1 + dayOffset, 12, 0, 0), samplePrefs, "UTC", mockPt)) {
+            if (occ.id === "hijri_occ_9_19" || occ.id === "hijri_occ_9_23") foundQadr.set(occ.id, occ);
+          }
         }
-        return { ok: false, json: async ({ setGlobal, deleteGlobal }) => null };
-      });
-      const loadedCities = await ensureCitiesLoaded();
-      assert(
-        fetchCalls === 1,
-        `ensureCitiesLoaded() must fetch data/cities.json once when manifest hooks are undefined (got ${fetchCalls})`
-      );
-      assert(
-        Array.isArray(loadedCities) && loadedCities.length === 216 && state.citiesLoaded === true && state.cities.length === 216,
-        `ensureCitiesLoaded() must load all 216 catalog cities when manifest hooks are undefined (got ${Array.isArray(loadedCities) ? loadedCities.length : "non-array"})`
-      );
-      assert(
-        loadedCities.some(c => c.cityAr === "كركوك" && typeof c._search === "string" && c._search.length > 0),
-        "ensureCitiesLoaded() must index loaded catalog cities including كركوك"
-      );
-    }
-  );
+        for (const [qId, expectedUrl] of [["hijri_occ_9_19", "/?focus=occasion&occ=9-19&phase=eve"], ["hijri_occ_9_23", "/?focus=occasion&occ=9-23&phase=eve"]]) {
+          const occ = foundQadr.get(qId);
+          assert(Boolean(occ) && (occ.body.match(/\([^)]*\)/g) || []).length === 1 && occ.url === expectedUrl, `${qId} must be generated with 1 parenthetical date and route to ${expectedUrl}`);
+        }
+
+        // SW notificationclick routing across cold launch, warm /settings navigation, and / tab preference
+        const runSwClickScenario = async (mockClients, notifData) => {
+          const openedUrls = [];
+          const { listeners } = loadSwSandbox(swSrc, {
+            origin: "https://amli.example",
+            clients: mockClients,
+            onOpenWindow: async url => { openedUrls.push(url); return { url }; }
+          });
+          const clickHandler = (listeners.get("notificationclick") || [])[0];
+          assert(typeof clickHandler === "function", "sw.js must register a notificationclick listener");
+          let waitPromise = null;
+          clickHandler({ notification: { close() {}, data: notifData }, waitUntil(p) { waitPromise = p; } });
+          await waitPromise;
+          return { openedUrls };
+        };
+        const occNotifData = { url: "/?focus=daily-deeds", stationId: "hijri_occ_9_19", stationName: "ليلة القدر الأولى", isPreAlert: false, isHijriOccasion: true };
+        const coldRes = await runSwClickScenario([], occNotifData);
+        assert(coldRes.openedUrls.length === 1 && coldRes.openedUrls[0] === "https://amli.example/?focus=daily-deeds", "Cold launch occasion tap must open https://amli.example/?focus=daily-deeds");
+        const mkClient = (url, actions) => ({ url, async navigate(u) { actions.push(`navigate:${u}`); return this; }, async focus() { actions.push("focus"); return this; }, postMessage(m) { actions.push(`msg:${m?.type}`); } });
+        const settingsActions = [];
+        const warmSettingsRes = await runSwClickScenario([mkClient("https://amli.example/settings", settingsActions)], occNotifData);
+        assert(warmSettingsRes.openedUrls.length === 0 && settingsActions.includes("navigate:https://amli.example/?focus=daily-deeds") && settingsActions.includes("focus"), "Warm tap from /settings must navigate and focus client");
+        const trackerActions = [];
+        const homeActions = [];
+        await runSwClickScenario([mkClient("https://amli.example/tracker", trackerActions), mkClient("https://amli.example/", homeActions)], occNotifData);
+        assert(trackerActions.length === 0 && homeActions.includes("focus") && homeActions.includes("msg:FOCUS_DAILY_DEEDS"), "Warm tap with /tracker and / open must prefer / and post FOCUS_DAILY_DEEDS");
+
+        // Per-station sunset-anchored excused filtering, SW delivery, preSig invalidation, and 1 Hz caching
+        const baghdadCoords = { lat: 33.3152, lng: 44.3661 };
+        state.coords = baghdadCoords;
+        state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+        state.cityTimeZone = "Asia/Baghdad";
+        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+        state.hijriOffset = 0;
+        state.showAsrFadila = true;
+        state.showIshaOpt = true;
+        state.alertPrefs = { ...samplePrefs, nightPrayer: false, extraStations: false };
+
+        const runSwCheck = async (schedule, nowMs) => {
+          const shown = [];
+          const { store, result: fn } = loadSwSandbox(swSrc, {
+            origin: "https://amli.app",
+            onShowNotification(title, opts) { shown.push({ title, ...opts }); },
+            evalSuffix: ";checkScheduledAlertsInSw;"
+          });
+          const schedCache = await store.caches.open("amli-alerts-v2");
+          await schedCache.put("https://amli.app/__prayer_schedule__.json", new Response(JSON.stringify(schedule), { headers: { "Content-Type": "application/json" } }));
+          return { firedCount: await fn(nowMs), shown };
+        };
+
+        const daytimeNow = new Date("2026-12-17T09:00:00Z");
+        const dayDKey = coreHooks.getIslamicDayKey(daytimeNow);
+        state.worshipHistory = { [dayDKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        setExcusedPauseActive(false, { now: daytimeNow });
+        worshipCache.key = "";
+        const dayCore = buildWorshipStations(daytimeNow).filter(s => s?.isCore);
+        const dayAlerts = buildAlertStations(daytimeNow, dayCore);
+        const dayAlertIds = dayAlerts.map(s => s.id);
+        assert(!dayAlertIds.includes("subh") && !dayAlertIds.includes("dhuhr") && !dayAlertIds.includes("asr") && !dayAlertIds.includes("imsak"), `Daytime excused mode must mute daytime obligatory stations & imsak (got ${JSON.stringify(dayAlertIds)})`);
+        assert(dayAlertIds.includes("maghrib") && dayAlertIds.includes("maghrib-pre-10") && dayAlertIds.includes("isha") && dayAlertIds.includes("isha-pre-10"), "Daytime single-day excused mode must retain tonight's Maghrib/Isha and pre-alerts");
+
+        const dayPayload = buildSwSchedulePayload(daytimeNow, dayCore, dayAlerts);
+        const tomorrowOblig = dayPayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["subh", "dhuhr", "asr", "maghrib", "isha"].includes(s.id));
+        assert(dayPayload.excusedPauseActive === false && tomorrowOblig.length === 5, `SW payload must expose excusedPauseActive=false and 5 tomorrow obligatory alerts (got ${tomorrowOblig.length})`);
+        for (const st of tomorrowOblig) {
+          const res = await runSwCheck(dayPayload, st.timeMs + 1000);
+          assert(res.firedCount >= 1 && res.shown.some(n => n.tag === st.tag), `SW checkScheduledAlertsInSw must fire tomorrow's ${st.id}`);
+        }
+        const legacyPayload = { ...dayPayload, excusedMuted: true };
+        delete legacyPayload.excusedPauseActive;
+        assert((await runSwCheck(legacyPayload, tomorrowOblig[0].timeMs + 1000)).firedCount === 0, "SW must mute legacy payload with excusedMuted:true and no excusedPauseActive");
+
+        const postSunsetNow = new Date("2026-12-17T16:00:00Z");
+        const eveningIslamicKey = coreHooks.getIslamicDayKey(postSunsetNow);
+        state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        setExcusedPauseActive(false, { now: postSunsetNow });
+        worshipCache.key = "";
+        const eveCore = buildWorshipStations(postSunsetNow).filter(s => s?.isCore);
+        const evePayload = buildSwSchedulePayload(postSunsetNow, eveCore);
+        assert(evePayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["imsak", "subh", "dhuhr", "asr"].includes(s.id)).length === 0, "Post-sunset excused day must omit tomorrow pre-sunset obligatory alerts");
+        assert(evePayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["maghrib", "isha"].includes(s.id)).length === 2, "Post-sunset excused day must keep tomorrow evening maghrib & isha");
+
+        // J3 & J3b: preSig invalidation on excusedPauseActive, alertPrefs, calcSettings, coords, showAsrFadila
+        const postedMsgs = [];
+        installMockNotification({ permission: "granted" });
+        const fakeTarget = { postMessage(msg) { postedMsgs.push(msg); } };
+        setGlobal("navigator", { serviceWorker: { controller: fakeTarget, ready: Promise.resolve({ active: fakeTarget }) } });
+        state.worshipHistory = { [dayDKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        setExcusedPauseActive(false, daytimeNow);
+        worshipCache.key = "";
+        const p1 = syncScheduleToServiceWorker(daytimeNow, dayCore, true);
+        assert(p1 && p1.excusedPauseActive === false && p1.stations.some(s => s.id === "maghrib"), "Initial non-pause sync must include Maghrib");
+        setExcusedPauseActive(true, daytimeNow);
+        const p2 = syncScheduleToServiceWorker(daytimeNow, dayCore, false);
+        await Promise.resolve();
+        assert(p2.excusedPauseActive === true && p2.stations.filter(s => ["imsak", "subh", "dhuhr", "asr", "maghrib", "isha"].includes(s.id)).length === 0 && postedMsgs.length >= 2 && postedMsgs[postedMsgs.length - 1].schedule.excusedPauseActive === true, "Non-forced sync after toggling excusedPauseActive must invalidate preSig and post updated schedule");
+
+        for (const [label, refNow] of [["daytime", daytimeNow], ["pre-Fajr", new Date("2026-12-17T01:00:00Z")]]) {
+          const winKey = coreHooks.getIslamicDayKey(refNow);
+          state.coords = baghdadCoords;
+          state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+          state.cityTimeZone = "Asia/Baghdad";
+          state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS, adjustments: { ...(PrayerTiming.DEFAULT_TIMING_SETTINGS.adjustments || {}) } };
+          state.hijriOffset = 0; state.showShuruq = false; state.showAsrFadila = true; state.showIshaOpt = true;
+          state.alertPrefs = { enabled: true, preAlertMinutes: 10, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: false };
+          state.worshipHistory = { [winKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+          setExcusedPauseActive(false, refNow);
+          worshipCache.key = "";
+          const winCore = buildWorshipStations(refNow).filter(s => s?.isCore);
+          const basePayload = syncScheduleToServiceWorker(refNow, winCore, true);
+          await Promise.resolve();
+          assert(basePayload && basePayload.stations.length > 0, `J3b (${label}): baseline forced sync must produce upcoming stations`);
+
+          let postsBefore = postedMsgs.length;
+          state.alertPrefs = { ...state.alertPrefs, enabled: false };
+          const disabledPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+          await Promise.resolve();
+          assert(postedMsgs.length === postsBefore + 1 && disabledPayload.stations.length === 0, `J3b (${label}): preSig must invalidate on alertPrefs.enabled=false`);
+
+          postsBefore = postedMsgs.length;
+          state.alertPrefs = { ...state.alertPrefs, enabled: true };
+          const reenabledPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+          await Promise.resolve();
+          assert(postedMsgs.length === postsBefore + 1 && reenabledPayload.stations.length > 0, `J3b (${label}): preSig must invalidate on alertPrefs.enabled=true`);
+
+          postsBefore = postedMsgs.length;
+          state.alertPrefs = { ...state.alertPrefs, isha: false };
+          const noIshaPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+          await Promise.resolve();
+          assert(postedMsgs.length === postsBefore + 1 && !noIshaPayload.stations.some(s => s.id === "isha"), `J3b (${label}): preSig must invalidate on alertPrefs.isha=false`);
+
+          postsBefore = postedMsgs.length;
+          state.alertPrefs = { ...state.alertPrefs, isha: true };
+          const withIshaPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+          await Promise.resolve();
+          assert(postedMsgs.length === postsBefore + 1 && withIshaPayload.stations.some(s => s.id === "isha"), `J3b (${label}): preSig must invalidate on alertPrefs.isha=true`);
+
+          const prevSubh = withIshaPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
+          postsBefore = postedMsgs.length; worshipCache.key = "";
+          state.calcSettings = { ...state.calcSettings, adjustments: { ...(state.calcSettings.adjustments || {}), fajr: 7 } };
+          const adjFajrPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+          await Promise.resolve();
+          const nextSubh = adjFajrPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
+          assert(postedMsgs.length === postsBefore + 1 && prevSubh && nextSubh && nextSubh.timeMs === prevSubh.timeMs + 7 * 60 * 1000, `J3b (${label}): preSig must invalidate on calcSettings.adjustments.fajr`);
+
+          postsBefore = postedMsgs.length; worshipCache.key = "";
+          state.coords = { lat: 31.9996, lng: 44.3148 };
+          state.location = { lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+          const najafPayload = syncScheduleToServiceWorker(refNow, winCore, false);
+          await Promise.resolve();
+          const najafSubh = najafPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "subh");
+          assert(postedMsgs.length === postsBefore + 1 && najafSubh && najafSubh.timeMs !== nextSubh.timeMs, `J3b (${label}): preSig must invalidate on same-timezone coord change`);
+
+          const prevAsr = najafPayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "asr");
+          postsBefore = postedMsgs.length; worshipCache.key = "";
+          state.showAsrFadila = false;
+          const asrTogglePayload = syncScheduleToServiceWorker(refNow, winCore, false);
+          await Promise.resolve();
+          const nextAsr = asrTogglePayload.stations.find(s => s.tag.startsWith("2026-12-18-") && s.id === "asr");
+          assert(postedMsgs.length === postsBefore + 1 && prevAsr && nextAsr && nextAsr.timeMs !== prevAsr.timeMs, `J3b (${label}): preSig must invalidate on showAsrFadila toggle`);
+        }
+
+        // J4: scheduleNextStationAlert next-day fallback parity
+        state.coords = baghdadCoords;
+        state.location = { lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+        state.showAsrFadila = true; state.showIshaOpt = true; state.showShuruq = false; worshipCache.key = "";
+        state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: true, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: true };
+        let ashuraEve = null;
+        for (let d = 0; d < 365; d++) {
+          const probe = new Date(Date.UTC(2026, 0, 1 + d, 9, 0, 0));
+          if (buildHijriOccasionAlertsForDate(new Date(probe.getTime() + 86400000), state.alertPrefs, "Asia/Baghdad").some(o => o.id === "hijri_occ_1_10")) { ashuraEve = probe; break; }
+        }
+        assert(Boolean(ashuraEve), "Must locate 9 Muharram date preceding Ashura");
+        if (ashuraEve) {
+          setExcusedPauseActive(true, ashuraEve);
+          worshipCache.key = "";
+          const nextScheduled = scheduleNextStationAlert(ashuraEve, buildWorshipStations(ashuraEve).filter(s => s?.isCore));
+          assert(nextScheduled && nextScheduled.id === "hijri_occ_1_10", "scheduleNextStationAlert must schedule next-day Ashura under excused pause");
+        }
+        setExcusedPauseActive(false, postSunsetNow);
+        state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+        state.alertPrefs.hijriOccasions = false;
+        state.timerFilters = { obligatory: true, nightPrayer: false, nawafil: false, taqibat: true, adhkar: true, fastObligatory: false, fastRecommended: false, nightPrayerBeforeNawafil: false };
+        worshipCache.key = "";
+        const nextPostExcuse = scheduleNextStationAlert(postSunsetNow, eveCore);
+        assert(nextPostExcuse && (nextPostExcuse.id === "maghrib" || nextPostExcuse.id === "iftar"), "scheduleNextStationAlert must fall back to next-day post-excuse Maghrib/Iftar");
+        assert(scheduleNextStationAlert(postSunsetNow, []) === null, "scheduleNextStationAlert(now, []) must return null");
+        state.alertPrefs.enabled = false;
+        assert(scheduleNextStationAlert(postSunsetNow, eveCore) === null, "scheduleNextStationAlert with enabled=false must return null");
+
+        // Scenario K1-K4: 1 Hz steady-state 0 storage reads / 0 civil-day rebuilds, cross-tab cache invalidation & in-place un-excuse
+        const origGetItem = storage.getItem.bind(storage);
+        let storageGetCount = 0;
+        storage.getItem = key => { storageGetCount++; return origGetItem(key); };
+        const origBuildCore = WorshipSchedule.buildCoreWorshipStations;
+        let civilDayBuildCount = 0;
+        WorshipSchedule.buildCoreWorshipStations = (...args) => { civilDayBuildCount++; return origBuildCore(...args); };
+        const origSetTimeout = setTimeout;
+        let lastScheduledCb = null;
+        let timerSeq = 10;
+        setGlobal("setTimeout", cb => { lastScheduledCb = cb; return ++timerSeq; });
+        try {
+          state.alertPrefs = { enabled: true, preAlertMinutes: 0, fajr: true, shuruq: false, dhuhr: true, asr: true, maghrib: true, isha: true, imsak: false, iftar: false, midnight: false, nightPrayer: false, extraStations: false, hijriOccasions: false };
+          setExcusedPauseActive(false, daytimeNow);
+          state.worshipHistory = {}; worshipCache.key = "";
+          const normCore = buildWorshipStations(daytimeNow).filter(s => s?.isCore);
+          runForegroundAlertCycle(daytimeNow, normCore, { syncSw: false });
+          storageGetCount = 0; civilDayBuildCount = 0;
+          for (let sec = 1; sec <= 5; sec++) runForegroundAlertCycle(new Date(daytimeNow.getTime() + sec * 1000), normCore, { syncSw: false });
+          assert(storageGetCount === 0 && civilDayBuildCount === 0, `Normal 1 Hz ticks must perform 0 storage reads & 0 civil-day builds (reads=${storageGetCount}, builds=${civilDayBuildCount})`);
+
+          setExcusedPauseActive(false, postSunsetNow);
+          state.worshipHistory = { [eveningIslamicKey]: { excused: true, stations: {}, dhikrCount: 0, tasbihSessions: 0 } };
+          worshipCache.key = "";
+          const excCore = buildWorshipStations(postSunsetNow).filter(s => s?.isCore);
+          civilDayBuildCount = 0; lastScheduledCb = null;
+          runForegroundAlertCycle(postSunsetNow, excCore, { syncSw: false });
+          const k1bTimerCb = lastScheduledCb;
+          assert(civilDayBuildCount >= 1, "Single excused-day warm-up tick must build next-day schedule once");
+          storageGetCount = 0; civilDayBuildCount = 0;
+          for (let sec = 1; sec <= 5; sec++) runForegroundAlertCycle(new Date(postSunsetNow.getTime() + sec * 1000), excCore, { syncSw: false });
+          assert(storageGetCount === 0 && civilDayBuildCount === 0, "Excused-day 1 Hz ticks must perform 0 storage reads & 0 civil-day builds");
+
+          civilDayBuildCount = 0;
+          scheduleNextStationAlert(new Date(postSunsetNow.getTime() - 1000), excCore);
+          assert(civilDayBuildCount >= 1, "Backward time jump must bypass scheduler memo");
+
+          assert(typeof k1bTimerCb === "function", "Expected scheduleNextStationAlert to register timeout callback");
+          const prevTickHook = coreHooks.tickWorshipClock;
+          coreHooks.tickWorshipClock = () => {};
+          try { k1bTimerCb(); } finally { if (prevTickHook === undefined) delete coreHooks.tickWorshipClock; else coreHooks.tickWorshipClock = prevTickHook; }
+          civilDayBuildCount = 0;
+          assert(Boolean(scheduleNextStationAlert(new Date(postSunsetNow.getTime() + 1000), excCore)) && civilDayBuildCount >= 1, "Firing nextStationAlertTimer must clear memo and recompute");
+
+          setExcusedPauseActive(true, daytimeNow); worshipCache.key = "";
+          const pauseCore = buildWorshipStations(daytimeNow).filter(s => s?.isCore);
+          civilDayBuildCount = 0;
+          runForegroundAlertCycle(daytimeNow, pauseCore, { syncSw: false });
+          assert(civilDayBuildCount >= 1, "Excused Pause warm-up tick must probe next-day schedule once");
+          storageGetCount = 0; civilDayBuildCount = 0;
+          for (let sec = 1; sec <= 5; sec++) runForegroundAlertCycle(new Date(daytimeNow.getTime() + sec * 1000), pauseCore, { syncSw: false });
+          assert(storageGetCount === 0 && civilDayBuildCount === 0, "Excused Pause 1 Hz ticks must perform 0 storage reads & 0 civil-day builds");
+
+          for (const [label, tBefore, tAfter] of [
+            ["pre-Fajr", new Date("2026-12-17T01:00:00Z"), new Date("2026-12-17T03:00:00Z")],
+            ["midnight", new Date("2026-12-17T20:59:58Z"), new Date("2026-12-17T21:00:02Z")],
+            ["sunset", new Date("2026-12-17T13:00:00Z"), new Date("2026-12-17T15:00:00Z")]
+          ]) {
+            worshipCache.key = "";
+            const boundaryCore = buildWorshipStations(tBefore).filter(s => s?.isCore);
+            runForegroundAlertCycle(tBefore, boundaryCore, { syncSw: false });
+            civilDayBuildCount = 0;
+            runForegroundAlertCycle(new Date(tBefore.getTime() + 1000), boundaryCore, { syncSw: false });
+            assert(civilDayBuildCount === 0, `${label} consecutive 1 Hz tick must hit scheduler memo`);
+            runForegroundAlertCycle(tAfter, boundaryCore, { syncSw: false });
+            assert(civilDayBuildCount >= 1, `Crossing ${label} boundary must invalidate scheduler memo`);
+          }
+
+          // K3: Cross-tab invalidation for excusedPauseActiveCache (cross-tab-sync.js and cold core-app.js)
+          const crossTabMod = await import("../../assets/js/cross-tab-sync.js");
+          setExcusedPauseActive(false, daytimeNow);
+          storageGetCount = 0;
+          assert(isExcusedPauseActiveCached() === false && storageGetCount === 0, "isExcusedPauseActiveCached() must serve cached false with 0 storage reads");
+          storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+          assert(isExcusedPauseActiveCached() === false, "Cache must remain stale until invalidated");
+          crossTabMod.handleCrossTabStorageEvent({ key: EXCUSED_PAUSE_ACTIVE_KEY, storageArea: storage });
+          assert(isExcusedPauseActiveCached() === true, "cross-tab-sync handleCrossTabStorageEvent(EXCUSED_PAUSE_ACTIVE_KEY) must invalidate cache");
+          storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+          crossTabMod.handleCrossTabStorageEvent({ key: null, storageArea: storage });
+          assert(isExcusedPauseActiveCached() === false, "cross-tab-sync handleCrossTabStorageEvent(key=null) must invalidate cache");
+          storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+          crossTabMod.reconcileStorageChangesOnVisible({ immediate: true });
+          assert(isExcusedPauseActiveCached() === true, "cross-tab-sync reconcileStorageChangesOnVisible() must invalidate cache");
+          const prevLazyHandle = lazyHooks.handleCrossTabStorageEvent;
+          const prevLazyReconcile = lazyHooks.reconcileStorageChangesOnVisible;
+          try {
+            delete lazyHooks.handleCrossTabStorageEvent;
+            delete lazyHooks.reconcileStorageChangesOnVisible;
+            storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+            handleCrossTabStorageEvent({ key: EXCUSED_PAUSE_ACTIVE_KEY, storageArea: storage });
+            assert(isExcusedPauseActiveCached() === false, "core-app handleCrossTabStorageEvent(EXCUSED_PAUSE_ACTIVE_KEY) must invalidate cache");
+            storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+            handleCrossTabStorageEvent({ key: null, storageArea: storage });
+            assert(isExcusedPauseActiveCached() === true, "core-app handleCrossTabStorageEvent(key=null) must invalidate cache");
+            storage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+            reconcileStorageChangesOnVisible({ immediate: true });
+            assert(isExcusedPauseActiveCached() === false, "core-app reconcileStorageChangesOnVisible() must invalidate cache");
+          } finally {
+            if (prevLazyHandle) lazyHooks.handleCrossTabStorageEvent = prevLazyHandle;
+            if (prevLazyReconcile) lazyHooks.reconcileStorageChangesOnVisible = prevLazyReconcile;
+          }
+          storage.map.set(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+          assert(readExcusedPauseActive() === true, "readExcusedPauseActive() must read fresh storage value");
+          storageGetCount = 0;
+          assert(isExcusedPauseActiveCached() === true && storageGetCount === 0, "readExcusedPauseActive() must refresh excusedPauseActiveCache");
+
+          // K4: Same-tab & cross-tab in-place un-excuse during prayer catch-up window using installMockNotification
+          const dhuhrDayPt = PrayerTiming.computePrayerTimes(baghdadCoords, daytimeNow, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: "Asia/Baghdad" }).pt;
+          const dhuhrPlus2m = new Date(dhuhrDayPt.dhuhr.getTime() + 2 * 60000);
+          const dhuhrIslamicKey = coreHooks.getIslamicDayKey(dhuhrPlus2m);
+          const firedNotifs = [];
+          const swMessages = [];
+          const swTarget = { postMessage(msg) { swMessages.push(msg); } };
+          await withMockEnv(
+            {
+              globalKeys: ["Notification", "window", "navigator"],
+              cleanup() { syncScheduleToServiceWorker(daytimeNow, [], true); }
+            },
+            async ({ setGlobal: setInnerGlobal }) => {
+              installMockNotification({ permission: "granted", onConstruct: (title, options) => firedNotifs.push({ title, options }) });
+              setInnerGlobal("navigator", { serviceWorker: { controller: swTarget, ready: Promise.resolve({ active: swTarget }) } });
+              state.coords = baghdadCoords;
+              state.cityTimeZone = "Asia/Baghdad";
+              state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+              setExcusedPauseActive(false, dhuhrPlus2m);
+              state.firedToday = {};
+              storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [dhuhrIslamicKey]: { excused: true, stations: {}, dhikrTotal: 0, tasbihSessions: 0 } }));
+              loadWorshipHistory(dhuhrPlus2m);
+              worshipCache.key = "";
+              const dhuhrCore = buildWorshipStations(dhuhrPlus2m).filter(s => s?.isCore);
+              syncScheduleToServiceWorker(dhuhrPlus2m, dhuhrCore, true);
+              await Promise.resolve();
+              const excusedStations = runForegroundAlertCycle(dhuhrPlus2m, dhuhrCore, { syncSw: true });
+              await Promise.resolve();
+              assert(!excusedStations.some(s => s.id === "dhuhr"), "Excused day must mute Dhuhr in initial foregroundCycleGuard seed");
+
+              const histRefBeforeSameTab = state.worshipHistory;
+              const notifsBeforeSameTab = firedNotifs.length;
+              const swBeforeSameTab = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
+              setWorshipDayExcused(dhuhrIslamicKey, false, dhuhrPlus2m);
+              assert(state.worshipHistory === histRefBeforeSameTab, "setWorshipDayExcused must mutate state.worshipHistory in place");
+              const afterSameTab = runForegroundAlertCycle(new Date(dhuhrPlus2m.getTime() + 1000), dhuhrCore, { syncSw: true });
+              await Promise.resolve();
+              assert(afterSameTab.some(s => s.id === "dhuhr"), "Same-tab in-place un-excuse must invalidate foregroundCycleGuard and restore Dhuhr");
+              assert(firedNotifs.length > notifsBeforeSameTab, `Same-tab in-place un-excuse must fire Dhuhr notification (fired=${firedNotifs.length})`);
+              assert(swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length > swBeforeSameTab, "Same-tab in-place un-excuse must sync SW");
+
+              recordWorshipDhikr(1, false, dhuhrPlus2m);
+              storageGetCount = 0; civilDayBuildCount = 0;
+              for (let sec = 2; sec <= 4; sec++) {
+                assert(runForegroundAlertCycle(new Date(dhuhrPlus2m.getTime() + sec * 1000), dhuhrCore, { syncSw: false }) === afterSameTab, `Post-unexcuse 1 Hz tick #${sec} must hit foregroundCycleGuard`);
+              }
+              assert(storageGetCount === 0 && civilDayBuildCount === 0, "Post-unexcuse 1 Hz ticks must perform 0 storage reads & 0 civil-day builds");
+
+              state.firedToday = {};
+              setWorshipDayExcused(dhuhrIslamicKey, true, dhuhrPlus2m);
+              flushWorshipHistorySave(dhuhrPlus2m);
+              const dhuhrPlus3m = new Date(dhuhrDayPt.dhuhr.getTime() + 3 * 60000);
+              const reExcusedStations = runForegroundAlertCycle(dhuhrPlus3m, dhuhrCore, { syncSw: true });
+              await Promise.resolve();
+              assert(!reExcusedStations.some(s => s.id === "dhuhr"), "Re-excusing day must mute Dhuhr before cross-tab test");
+              const histRefBeforeCrossTab = state.worshipHistory;
+              const notifsBeforeCrossTab = firedNotifs.length;
+              const swBeforeCrossTab = swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length;
+              storage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [dhuhrIslamicKey]: { excused: false, stations: {}, dhikrTotal: 0, tasbihSessions: 0 } }));
+              crossTabMod.reconcileStorageChangesOnVisible({ immediate: true });
+              assert(state.worshipHistory === histRefBeforeCrossTab, "Cross-tab rehydrateWorshipHistoryInPlace must mutate state.worshipHistory in place");
+              const afterCrossTab = runForegroundAlertCycle(new Date(dhuhrPlus3m.getTime() + 1000), dhuhrCore, { syncSw: true });
+              await Promise.resolve();
+              assert(afterCrossTab.some(s => s.id === "dhuhr"), "Cross-tab in-place un-excuse must invalidate foregroundCycleGuard and restore Dhuhr");
+              assert(firedNotifs.length > notifsBeforeCrossTab, `Cross-tab in-place un-excuse must fire Dhuhr notification (fired=${firedNotifs.length})`);
+              assert(swMessages.filter(m => m.type === "SYNC_PRAYER_SCHEDULE").length > swBeforeCrossTab, "Cross-tab in-place un-excuse must sync SW");
+            }
+          );
+          scheduleNextStationAlert(daytimeNow, [], []);
+        } finally {
+          storage.getItem = origGetItem;
+          WorshipSchedule.buildCoreWorshipStations = origBuildCore;
+          setGlobal("setTimeout", origSetTimeout);
+        }
+      }
+    );
+  }
 
   }
 

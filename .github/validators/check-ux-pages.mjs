@@ -4,8 +4,8 @@
  */
 import { existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
-import { runCli, readJson, readText, repoPath, createAssert } from "./lib/load-data.mjs";
-import { createMockElement, createMockDocument, withMockEnv, createMockStorage, runInVmSandbox } from "./lib/mocks.mjs";
+import { runCli, readJson, readText, repoPath, createAssert, runSourceChecks } from "./lib/load-data.mjs";
+import { createMockElement, createMockDocument, withMockEnv, createMockStorage, createFakeFrameScheduler, runInVmSandbox } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-schedule.js";
@@ -326,43 +326,46 @@ export async function validateCalendarUx() {
     assert(fajrDeltaMin === 7, `Expected +7m fajr shift after calcSettings adjustment, got ${fajrDeltaMin}m`);
 
     // 9. Static checks: index.html (calendar stepper removed from home), times.css @media print, Imsakiyah focusability & focus preservation
-    const indexHtml = readText("index.html");
-    assert(!indexHtml.includes('id="timesDateNav"'), "index.html must not contain removed #timesDateNav calendar section");
-    const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
-    assert(
-      imsakiyahJs.includes("preserveFocusAcrossRender") && /preserveFocusAcrossRender\(\s*dlgBody\b/.test(imsakiyahJs),
-      "assets/js/imsakiyah-modal.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"
-    );
-    assert(
-      /<div\s+class="imsakiyah-table-wrap"\s+tabindex="0"\s+role="region"\s+aria-label="/.test(imsakiyahJs),
-      "assets/js/imsakiyah-modal.js .imsakiyah-table-wrap must have tabindex=\"0\", role=\"region\", and localized aria-label"
-    );
-    const baseCss = readText("assets/css/base.css");
-    const timesCss = readText("assets/css/times.css");
-    assert(timesCss.includes("@media print"), "assets/css/times.css missing @media print rules");
-    assert(baseCss.includes("#appBar") && baseCss.includes("#bottomNav") && timesCss.includes("#stickyClockBar"), "base.css/times.css print rules must hide #appBar, #bottomNav, and #stickyClockBar");
-    assert(
-      /:focus-visible\{[^}]*--focus-ring-width[^}]*--focus-ring-color[^}]*--focus-ring-offset[^}]*--focus-ring-inner/.test(baseCss) &&
-      !/\.imsakiyah-table-wrap:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/.test(timesCss),
-      "base.css must define global :focus-visible using shared --focus-ring-* tokens and times.css must not suppress .imsakiyah-table-wrap focus outline"
-    );
-    const imsakiyahTableRule = timesCss.match(/\.imsakiyah-table\{([^}]+)\}/)?.[1] || "";
-    assert(
-      /table-layout\s*:\s*fixed\b/.test(imsakiyahTableRule) &&
-      /min-width\s*:\s*\d+(?:\.\d+)?rem\b/.test(imsakiyahTableRule),
-      "assets/css/times.css .imsakiyah-table must keep table-layout:fixed with a rem-based min-width"
-    );
-    const imsakiyahFastBadgeRule = timesCss.match(/\.imsakiyah-fast-badge\{([^}]+)\}/)?.[1] || "";
-    assert(
-      /max-width\s*:\s*100%/.test(imsakiyahFastBadgeRule) &&
-      /white-space\s*:\s*normal\b/.test(imsakiyahFastBadgeRule) &&
-      !/white-space\s*:\s*nowrap\b/.test(imsakiyahFastBadgeRule),
-      "assets/css/times.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"
-    );
-    assert(
-      /\.modal-root\.modal-root--sheet\.modal-root--timetable\s+\.dialog\{[^}]*max-width\s*:[^;}]*\d+(?:\.\d+)?rem/.test(timesCss),
-      "assets/css/times.css must scope desktop timetable dialog with .modal-root.modal-root--sheet.modal-root--timetable .dialog and a rem-based max-width"
-    );
+    runSourceChecks(assert, [
+      { file: "index.html", mustExclude: [['id="timesDateNav"', "index.html must not contain removed #timesDateNav calendar section"]] },
+      {
+        file: "assets/js/imsakiyah-modal.js",
+        mustInclude: [
+          ["preserveFocusAcrossRender", "assets/js/imsakiyah-modal.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"],
+          ["getRamadanTargetYear(getTodayHijriForDisplay(new Date()))", "ramadanBtn.onclick must dynamically recompute getRamadanTargetYear(getTodayHijriForDisplay(new Date()))"]
+        ],
+        mustMatch: [
+          [/preserveFocusAcrossRender\(\s*dlgBody\b/, "assets/js/imsakiyah-modal.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"],
+          [/<div\s+class="imsakiyah-table-wrap"\s+tabindex="0"\s+role="region"\s+aria-label="/, 'assets/js/imsakiyah-modal.js .imsakiyah-table-wrap must have tabindex="0", role="region", and localized aria-label']
+        ]
+      },
+      {
+        file: "assets/css/base.css",
+        mustInclude: [
+          ["#appBar", "base.css/times.css print rules must hide #appBar, #bottomNav, and #stickyClockBar"],
+          ["#bottomNav", "base.css/times.css print rules must hide #appBar, #bottomNav, and #stickyClockBar"]
+        ],
+        mustMatch: [[/:focus-visible\{[^}]*--focus-ring-width[^}]*--focus-ring-color[^}]*--focus-ring-offset[^}]*--focus-ring-inner/, "base.css must define global :focus-visible using shared --focus-ring-* tokens"]]
+      },
+      {
+        file: "assets/css/times.css",
+        mustInclude: [
+          ["@media print", "assets/css/times.css missing @media print rules"],
+          ["#stickyClockBar", "base.css/times.css print rules must hide #appBar, #bottomNav, and #stickyClockBar"]
+        ],
+        mustMatch: [
+          [/\.imsakiyah-table\{[^}]*table-layout\s*:\s*fixed\b/, "assets/css/times.css .imsakiyah-table must keep table-layout:fixed with a rem-based min-width"],
+          [/\.imsakiyah-table\{[^}]*min-width\s*:\s*\d+(?:\.\d+)?rem\b/, "assets/css/times.css .imsakiyah-table must keep table-layout:fixed with a rem-based min-width"],
+          [/\.imsakiyah-fast-badge\{[^}]*max-width\s*:\s*100%/, "assets/css/times.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
+          [/\.imsakiyah-fast-badge\{[^}]*white-space\s*:\s*normal\b/, "assets/css/times.css .imsakiyah-fast-badge must set max-width:100% and white-space:normal to prevent horizontal protrusion"],
+          [/\.modal-root\.modal-root--sheet\.modal-root--timetable\s+\.dialog\{[^}]*max-width\s*:[^;}]*\d+(?:\.\d+)?rem/, "assets/css/times.css must scope desktop timetable dialog with .modal-root.modal-root--sheet.modal-root--timetable .dialog and a rem-based max-width"]
+        ],
+        mustNotMatch: [
+          [/\.imsakiyah-table-wrap:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/, "times.css must not suppress .imsakiyah-table-wrap focus outline"],
+          [/\.imsakiyah-fast-badge\{[^}]*white-space\s*:\s*nowrap\b/, "assets/css/times.css .imsakiyah-fast-badge must not set white-space:nowrap"]
+        ]
+      }
+    ]);
 
     // 10b. Runtime focus-preservation check for preserveFocusAcrossRender (same-id retention, fallback, and no focus stealing)
     {
@@ -543,10 +546,6 @@ export async function validateCalendarUx() {
         assert(
           ramadanSpanEl.textContent.includes(String(expectedRamadanYear)),
           `Incremental Imsakiyah refresh must update #imsakiyahRamadanBtn label to ${expectedRamadanYear} (got ${ramadanSpanEl.textContent})`
-        );
-        assert(
-          imsakiyahJs.includes("getRamadanTargetYear(getTodayHijriForDisplay(new Date()))"),
-          "ramadanBtn.onclick must dynamically recompute getRamadanTargetYear(getTodayHijriForDisplay(new Date()))"
         );
 
         // 10d. Imsakiyah DST timezone header label reflects viewed month dates (winter, summer, DST-transition)
@@ -841,126 +840,80 @@ export async function validateLibrarySearchPicker() {
   const { errors, assert } = createAssert();
 
   // 1. Static preference & constraint checks
-  const libraryHtml = readText("library.html");
-  const libraryJs = readText("assets/js/pages/library.js");
-  const libraryCss = readText("assets/css/library.css");
-
-  assert(libraryHtml.includes("<title>مفاتيح الجنان — محفوظاتي</title>"), "library.html must remain named 'محفوظاتي'");
-  assert(libraryHtml.includes('aria-label="محفوظاتي"'), "library.html #tab-library must keep aria-label='محفوظاتي'");
-
   // Strict preference: NO "قرئ مؤخراً" / Recently Read / Continue Reading shelf
-  const forbiddenPatterns = [
-    /قرئ\s*مؤخراً/,
-    /أكمل\s*القراءة/,
-    /recent-?reads/i,
-    /recentReads/,
-    /continue-?reading/i
-  ];
-  for (const re of forbiddenPatterns) {
-    assert(!re.test(libraryHtml), `library.html must NOT re-add Recently Read / Continue Reading shelf (matched ${re})`);
-    assert(!re.test(libraryJs), `assets/js/pages/library.js must NOT re-add Recently Read / Continue Reading shelf (matched ${re})`);
-  }
-
-  // Top-left #libraryTotalCount counter pill must be removed (user preference)
-  assert(!libraryHtml.includes('id="libraryTotalCount"'), "library.html must NOT include top-left #libraryTotalCount counter pill");
-  assert(!libraryCss.includes(".lib-counter-pill"), "assets/css/library.css must NOT include unused .lib-counter-pill rule");
-
-  // Inline search bar & clear button markup
-  assert(libraryHtml.includes('id="librarySearchInput"') && /<input[^>]*type="search"[^>]*id="librarySearchInput"/.test(libraryHtml), "library.html must include RTL type='search' #librarySearchInput");
-  assert(libraryHtml.includes('id="librarySearchClearBtn"'), "library.html must include #librarySearchClearBtn");
-  assert(libraryHtml.includes('id="libraryQuickAddBtn"'), "library.html must include #libraryQuickAddBtn");
-  assert(
-    /<div class="lib-head-actions">[\s\S]*?id="libraryNewColBtn"[\s\S]*?<\/div>/.test(libraryHtml),
-    "library.html must place static #libraryNewColBtn inside .lib-head-actions"
-  );
-  assert(
-    !libraryJs.includes('addBtn.id = "libraryNewColBtn"'),
-    "assets/js/pages/library.js must bind static #libraryNewColBtn instead of appending it inside #libraryCollectionBar"
-  );
-  assert(
-    libraryCss.includes(".lib-col-bar.is-overflow-start") &&
-    libraryCss.includes(".lib-col-bar.is-overflow-end") &&
-    libraryCss.includes("mask-image:") &&
-    !libraryCss.includes(".lib-col-add-btn"),
-    "assets/css/library.css must define RTL mask-image overflow fades on .lib-col-bar and remove unused .lib-col-add-btn"
-  );
-
-  // Wiring checks in library.js
-  for (const sym of ["normArSearch", "matchesAllTokens", "showModal", "resetSharedModalState", "toggleItemInCollection"]) {
-    assert(libraryJs.includes(sym), `assets/js/pages/library.js must wire ${sym}`);
-  }
-  const coreAppJs = readText("assets/js/core-app.js");
-  assert(
-    coreAppJs.includes("options.initialFocusEl"),
-    "assets/js/core-app.js showModal() must support options.initialFocusEl"
-  );
-  assert(
-    /renderLibraryTab\(\);\s*closeModal\(\{\s*fallbackFocusTarget:\s*\(\)\s*=>\s*\$\("#libraryRenameColBtn"\)\s*\|\|\s*\$\("#libraryQuickAddBtn"\)\s*\}\);/.test(libraryJs),
-    "assets/js/pages/library.js openCollectionNameModal must call renderLibraryTab() before closeModal({ fallbackFocusTarget })"
-  );
-  assert(
-    libraryJs.includes("initialFocusEl: input") && libraryJs.includes("initialFocusEl: searchInput"),
-    "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionNameModal and openCollectionDeedPickerModal"
-  );
-
-  // 44px touch targets & shared .sbar reuse in base.css / library.css
-  const baseCss = readText("assets/css/base.css");
-  assert(
-    /<div class="sbar lib-sbar"[^>]*role="search"/.test(libraryHtml),
-    "library.html must reuse shared .sbar (.sbar.lib-sbar) for the main search bar"
-  );
-  assert(
-    /<div class="sbar lib-picker-search-wrap"[^>]*role="search"/.test(libraryJs),
-    "assets/js/pages/library.js must reuse shared .sbar (.sbar.lib-picker-search-wrap) for the picker search bar"
-  );
-  assert(
-    !/\.lib-search-/.test(libraryCss),
-    "assets/css/library.css must not duplicate .lib-search-* rules"
-  );
-  assert(/\.sbar input\{[^}]*min-height:44px/.test(baseCss), "assets/css/base.css .sbar input must enforce 44px minimum touch target");
-  assert(/\.icon-btn\{[^}]*width:44px[^}]*height:44px/.test(baseCss), "assets/css/base.css .icon-btn must enforce 44px minimum touch target");
-  assert(
-    /\.lib-picker-list\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/.test(libraryCss),
-    "assets/css/library.css must set flex-shrink:0 on .lib-picker-list>* so wrapped picker rows never clip vertically"
-  );
-  assert(/\.lib-picker-item\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-item must enforce 44px minimum touch target");
-  assert(/\.lib-picker-more-btn\{[^}]*min-height:44px/.test(libraryCss), ".lib-picker-more-btn must enforce 44px minimum touch target");
-  assert(
-    /\.lib-grouped-grid\s+\.two-col-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/.test(libraryCss) &&
-    !/media\s*\(max-width:\s*519px\)\s*\{[^}]*\.lib-grouped-grid\s+\.two-col-grid/.test(libraryCss),
-    "assets/css/library.css must render .lib-grouped-grid .two-col-grid as full-width single column on all viewports"
-  );
-  assert(
-    /\.lib-grouped-grid\s+\.card-remove-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px[^}]*overflow:\s*visible/.test(libraryCss) &&
-    /\.lib-grouped-grid\s+\.card-remove-btn::after\s*\{[^}]*inset:\s*-6px/.test(libraryCss),
-    "assets/css/library.css must style .card-remove-btn as a compact 32x32 button with overflow:visible and a ::after inset:-6px 44x44 touch target"
-  );
-  assert(
-    /\.lib-grouped-grid\s+\.lib-card-wrap\s*\{[^}]*content-visibility:\s*auto[^}]*contain-intrinsic-size:\s*auto\s+108px/.test(libraryCss),
-    "assets/css/library.css must set content-visibility:auto and contain-intrinsic-size:auto 108px on .lib-grouped-grid .lib-card-wrap"
-  );
-  assert(
-    LIBRARY_GRID_PAGE_SIZE === 16,
-    `LIBRARY_GRID_PAGE_SIZE must be 16 (got ${LIBRARY_GRID_PAGE_SIZE})`
-  );
-  const deedModalJs = readText("assets/js/deed-modal.js");
-  assert(
-    deedModalJs.includes("renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)"),
-    "assets/js/deed-modal.js must pass prog as progOverride to renderProgressBadgeHtml"
-  );
-  assert(
-    !libraryJs.includes("verify-badge"),
-    "assets/js/pages/library.js must not load verify-badge styles when library cards omit verification badges"
-  );
-  const calendarCss = readText("assets/css/calendar.css");
-  assert(
-    !calendarCss.includes(".lib-grouped-grid"),
-    "assets/css/calendar.css must NOT contain orphaned .lib-grouped-grid selector"
-  );
-  assert(
-    /@media\s*\(max-width:\s*520px\)\s*\{[^}]*\.gs-grid\s*\{\s*grid-template-columns:\s*1fr\s*\}/.test(calendarCss),
-    "assets/css/calendar.css must retain .gs-grid{grid-template-columns:1fr} inside @media (max-width:520px)"
-  );
+  const forbiddenRecent = [/قرئ\s*مؤخراً/, /أكمل\s*القراءة/, /recent-?reads/i, /recentReads/, /continue-?reading/i];
+  runSourceChecks(assert, [
+    {
+      file: "library.html",
+      mustInclude: [
+        ["<title>مفاتيح الجنان — محفوظاتي</title>", "library.html must remain named 'محفوظاتي'"],
+        ['aria-label="محفوظاتي"', "library.html #tab-library must keep aria-label='محفوظاتي'"],
+        ['id="librarySearchInput"', "library.html must include RTL type='search' #librarySearchInput"],
+        ['id="librarySearchClearBtn"', "library.html must include #librarySearchClearBtn"],
+        ['id="libraryQuickAddBtn"', "library.html must include #libraryQuickAddBtn"]
+      ],
+      mustExclude: [['id="libraryTotalCount"', "library.html must NOT include top-left #libraryTotalCount counter pill"]],
+      mustMatch: [
+        [/<input[^>]*type="search"[^>]*id="librarySearchInput"/, "library.html must include RTL type='search' #librarySearchInput"],
+        [/<div class="lib-head-actions">[\s\S]*?id="libraryNewColBtn"[\s\S]*?<\/div>/, "library.html must place static #libraryNewColBtn inside .lib-head-actions"],
+        [/<div class="sbar lib-sbar"[^>]*role="search"/, "library.html must reuse shared .sbar (.sbar.lib-sbar) for the main search bar"]
+      ],
+      mustNotMatch: forbiddenRecent
+    },
+    {
+      file: "assets/js/pages/library.js",
+      mustInclude: [
+        "normArSearch", "matchesAllTokens", "showModal", "resetSharedModalState", "toggleItemInCollection",
+        ["initialFocusEl: input", "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionNameModal"],
+        ["initialFocusEl: searchInput", "assets/js/pages/library.js must pass initialFocusEl to showModal in openCollectionDeedPickerModal"]
+      ],
+      mustExclude: [
+        ['addBtn.id = "libraryNewColBtn"', "assets/js/pages/library.js must bind static #libraryNewColBtn instead of appending it inside #libraryCollectionBar"],
+        ["verify-badge", "assets/js/pages/library.js must not load verify-badge styles when library cards omit verification badges"]
+      ],
+      mustMatch: [
+        [/renderLibraryTab\(\);\s*closeModal\(\{\s*fallbackFocusTarget:\s*\(\)\s*=>\s*\$\("#libraryRenameColBtn"\)\s*\|\|\s*\$\("#libraryQuickAddBtn"\)\s*\}\);/, "assets/js/pages/library.js openCollectionNameModal must call renderLibraryTab() before closeModal({ fallbackFocusTarget })"],
+        [/<div class="sbar lib-picker-search-wrap"[^>]*role="search"/, "assets/js/pages/library.js must reuse shared .sbar (.sbar.lib-picker-search-wrap) for the picker search bar"]
+      ],
+      mustNotMatch: forbiddenRecent
+    },
+    {
+      file: "assets/css/library.css",
+      mustInclude: [".lib-col-bar.is-overflow-start", ".lib-col-bar.is-overflow-end", "mask-image:"],
+      mustExclude: [
+        [".lib-counter-pill", "assets/css/library.css must NOT include unused .lib-counter-pill rule"],
+        [".lib-col-add-btn", "assets/css/library.css must remove unused .lib-col-add-btn"]
+      ],
+      mustMatch: [
+        [/\.lib-picker-list\s*>\s*\*\s*\{[^}]*flex-shrink:\s*0/, "assets/css/library.css must set flex-shrink:0 on .lib-picker-list>* so wrapped picker rows never clip vertically"],
+        [/\.lib-picker-item\{[^}]*min-height:44px/, ".lib-picker-item must enforce 44px minimum touch target"],
+        [/\.lib-picker-more-btn\{[^}]*min-height:44px/, ".lib-picker-more-btn must enforce 44px minimum touch target"],
+        [/\.lib-grouped-grid\s+\.two-col-grid\s*\{[^}]*grid-template-columns:\s*minmax\(0,\s*1fr\)/, "assets/css/library.css must render .lib-grouped-grid .two-col-grid as full-width single column on all viewports"],
+        [/\.lib-grouped-grid\s+\.card-remove-btn\s*\{[^}]*width:\s*32px[^}]*height:\s*32px[^}]*overflow:\s*visible/, "assets/css/library.css must style .card-remove-btn as 32x32 with overflow:visible"],
+        [/\.lib-grouped-grid\s+\.card-remove-btn::after\s*\{[^}]*inset:\s*-6px/, "assets/css/library.css must style .card-remove-btn::after with inset:-6px 44x44 touch target"],
+        [/\.lib-grouped-grid\s+\.lib-card-wrap\s*\{[^}]*content-visibility:\s*auto[^}]*contain-intrinsic-size:\s*auto\s+108px/, "assets/css/library.css must set content-visibility:auto and contain-intrinsic-size:auto 108px on .lib-grouped-grid .lib-card-wrap"]
+      ],
+      mustNotMatch: [
+        [/\.lib-search-/, "assets/css/library.css must not duplicate .lib-search-* rules"],
+        [/media\s*\(max-width:\s*519px\)\s*\{[^}]*\.lib-grouped-grid\s+\.two-col-grid/, "assets/css/library.css must render .lib-grouped-grid .two-col-grid as full-width single column on all viewports"]
+      ]
+    },
+    { file: "assets/js/core-app.js", mustInclude: [["options.initialFocusEl", "assets/js/core-app.js showModal() must support options.initialFocusEl"]] },
+    {
+      file: "assets/css/base.css",
+      mustMatch: [
+        [/\.sbar input\{[^}]*min-height:44px/, "assets/css/base.css .sbar input must enforce 44px minimum touch target"],
+        [/\.icon-btn\{[^}]*width:44px[^}]*height:44px/, "assets/css/base.css .icon-btn must enforce 44px minimum touch target"]
+      ]
+    },
+    { file: "assets/js/deed-modal.js", mustInclude: [["renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog)", "assets/js/deed-modal.js must pass prog as progOverride to renderProgressBadgeHtml"]] },
+    {
+      file: "assets/css/calendar.css",
+      mustExclude: [[".lib-grouped-grid", "assets/css/calendar.css must NOT contain orphaned .lib-grouped-grid selector"]],
+      mustMatch: [[/@media\s*\(max-width:\s*520px\)\s*\{[^}]*\.gs-grid\s*\{\s*grid-template-columns:\s*1fr\s*\}/, "assets/css/calendar.css must retain .gs-grid{grid-template-columns:1fr} inside @media (max-width:520px)"]]
+    }
+  ]);
+  assert(LIBRARY_GRID_PAGE_SIZE === 16, `LIBRARY_GRID_PAGE_SIZE must be 16 (got ${LIBRARY_GRID_PAGE_SIZE})`);
 
   // 2. Runtime behavior checks
   withMockEnv(
@@ -1028,10 +981,7 @@ export async function validateLibrarySearchPicker() {
       }
     }
   });
-    const rafQueue = [];
-    const flushRaf = () => {
-      while (rafQueue.length) rafQueue.shift()();
-    };
+    const frames = createFakeFrameScheduler();
     const resizeObservers = [];
     class MockResizeObserver {
       constructor(cb) {
@@ -1053,8 +1003,8 @@ export async function validateLibrarySearchPicker() {
     const windowListeners = new Map();
     setGlobal("localStorage", ls);
     setGlobal("document", doc);
-    const rafImpl = cb => { rafQueue.push(cb); return rafQueue.length; };
-    setGlobal("requestAnimationFrame", rafImpl);
+    setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
+    setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
     setGlobal("ResizeObserver", MockResizeObserver);
     setGlobal("window", {
       addEventListener(type, fn, opts) {
@@ -1098,7 +1048,7 @@ export async function validateLibrarySearchPicker() {
 
     // 2a. Initial render groups saved items by act type (3 distinct types)
     renderLibraryTab();
-    flushRaf();
+    frames.flush();
     const grid = byId.get("libraryCollectionGrid");
     const colBar = byId.get("libraryCollectionBar");
     const newColBtn = byId.get("libraryNewColBtn");
@@ -1145,15 +1095,15 @@ export async function validateLibrarySearchPicker() {
     geomReadCount = 0;
     renderLibraryTab();
     assert(
-      geomReadCount === 0 && rafQueue.length === 1,
-      `renderLibraryTab must finish all DOM writes before reading colBar geometry (reads=${geomReadCount}, raf=${rafQueue.length})`
+      geomReadCount === 0 && frames.queue.length === 1,
+      `renderLibraryTab must finish all DOM writes before reading colBar geometry (reads=${geomReadCount}, raf=${frames.queue.length})`
     );
     const activeChipAfterRender = colBar.children.find(c => c.classList.contains("active"));
     assert(
       activeChipAfterRender && activeChipAfterRender.scrollIntoViewCalls === 0,
       "renderLibraryTab must defer activeChip.scrollIntoView until the post-render rAF callback"
     );
-    flushRaf();
+    frames.flush();
     assert(
       geomReadCount === 3 && activeChipAfterRender.scrollIntoViewCalls === 1,
       `Post-render rAF must perform 3 geometry reads and 1 scrollIntoView (reads=${geomReadCount}, scrollIntoView=${activeChipAfterRender?.scrollIntoViewCalls})`
@@ -1170,10 +1120,10 @@ export async function validateLibrarySearchPicker() {
       for (const fn of (colBar.listeners.get("scroll") || [])) fn();
     }
     assert(
-      geomReadCount === 0 && rafQueue.length === 1,
-      `Scroll burst must coalesce to 1 rAF with 0 synchronous geometry reads (reads=${geomReadCount}, raf=${rafQueue.length})`
+      geomReadCount === 0 && frames.queue.length === 1,
+      `Scroll burst must coalesce to 1 rAF with 0 synchronous geometry reads (reads=${geomReadCount}, raf=${frames.queue.length})`
     );
-    flushRaf();
+    frames.flush();
     assert(
       geomReadCount === 3,
       `Coalesced scroll burst must execute 1 updateCollectionBarOverflow pass (3 reads, got ${geomReadCount})`
@@ -1190,10 +1140,10 @@ export async function validateLibrarySearchPicker() {
       resizeObservers[0].trigger();
     }
     assert(
-      geomReadCount === 0 && rafQueue.length === 1,
-      `ResizeObserver burst must coalesce to 1 rAF (reads=${geomReadCount}, raf=${rafQueue.length})`
+      geomReadCount === 0 && frames.queue.length === 1,
+      `ResizeObserver burst must coalesce to 1 rAF (reads=${geomReadCount}, raf=${frames.queue.length})`
     );
-    flushRaf();
+    frames.flush();
     assert(
       geomReadCount === 3 && colBar.classList.contains("is-overflow-start") && !colBar.classList.contains("is-overflow-end"),
       "#libraryCollectionBar must toggle only .is-overflow-start when scrolled to the trailing edge in RTL"
@@ -1202,7 +1152,7 @@ export async function validateLibrarySearchPicker() {
     // Threshold check (offset <= 2 does not set is-overflow-start)
     colBar.scrollLeft = -2;
     resizeObservers[0].trigger();
-    flushRaf();
+    frames.flush();
     assert(
       !colBar.classList.contains("is-overflow-start") && colBar.classList.contains("is-overflow-end"),
       "#libraryCollectionBar must keep RTL 2px overflow threshold intact"
@@ -1212,7 +1162,7 @@ export async function validateLibrarySearchPicker() {
     renderLibraryTab();
     const staleChip = colBar.children.find(c => c.classList.contains("active"));
     staleChip.remove();
-    flushRaf();
+    frames.flush();
     assert(
       staleChip.scrollIntoViewCalls === 0,
       "Disconnected activeChip (isConnected === false) must not call scrollIntoView in rAF flush"
@@ -1261,7 +1211,7 @@ export async function validateLibrarySearchPicker() {
     // 2e. Custom collection manage bar omits duplicate #libraryAddDeedsBtn and keeps rename/delete
     state.activeLibraryCollectionId = "col-friday";
     renderLibraryTab();
-    flushRaf();
+    frames.flush();
     assert(byId.get("libraryCollectionManage").hidden === false, "Custom collection must show #libraryCollectionManage");
     assert(!byId.get("libraryCollectionManage").innerHTML.includes('id="libraryAddDeedsBtn"'), "Custom collection manage bar must NOT include duplicate #libraryAddDeedsBtn");
     assert(byId.get("libraryCollectionManage").innerHTML.includes('id="libraryRenameColBtn"'), "Custom collection manage bar must keep #libraryRenameColBtn");
@@ -1299,16 +1249,16 @@ export async function validateLibrarySearchPicker() {
     state.collections.pop();
     state.activeLibraryCollectionId = "col-friday";
     setGlobal("window", undefined);
-    setGlobal("requestAnimationFrame", rafImpl);
+    setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
     setGlobal("ResizeObserver", MockResizeObserver);
     renderLibraryTab();
-    flushRaf();
+    frames.flush();
 
     // 2f. Inline Collection Deed Picker modal: pagination (15/page + عرض المزيد), search, and toggleItemInCollection
     const dlgCloseFocusBefore = byId.get("dlgCloseBtn").focusCalls;
     openCollectionDeedPickerModal(state.collections[1], byId.get("libraryQuickAddBtn"));
     assert(byId.get("modalRoot").hidden === false, "openCollectionDeedPickerModal must open shared modal via showModal");
-    while (rafQueue.length) rafQueue.shift()();
+    frames.flush();
     const pickerSearchInitial = dynamicEls.get("libPickerSearchInput");
     assert(
       pickerSearchInitial.focusCalls > 0 && byId.get("dlgCloseBtn").focusCalls === dlgCloseFocusBefore,
@@ -1345,7 +1295,7 @@ export async function validateLibrarySearchPicker() {
       { id: "col-friday", name: "ليلة الجمعة", isDefault: false, items: [51, 52, 53] }
     ]));
     handleCrossTabStorageEvent({ key: COLLECTIONS_KEY, storageArea: ls });
-    while (rafQueue.length) rafQueue.shift()();
+    frames.flush();
     assert(ls.getWriteCount() === 0, `Cross-tab storage sync must not write back (writes=${ls.getWriteCount()})`);
     assert(colBar.children[2].innerHTML.includes(">3<"), "Cross-tab storage sync must re-render active collection chip count to 3");
     }
@@ -1389,58 +1339,47 @@ export async function validateHomeDeedSearch(datasets) {
 
   // 1. Static architecture & lazy-loading guardrails
   const timesJs = readText("assets/js/pages/times.js");
-  const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
-  const timesInteractionsMinJs = readText("assets/js/pages/times-interactions.min.js");
-
-  assert(
-    !/import\s+[\s\S]*?search-helpers\.js/.test(timesJs) &&
-    !timesJs.includes("search-helpers.js"),
-    "times.js must NOT import search-helpers.js directly"
-  );
-  assert(
-    !/^\s*import\s+[^(\n]*search-helpers\.js/m.test(timesInteractionsJs),
-    "times-interactions.js must NOT statically import search-helpers.js"
-  );
-  assert(
-    timesInteractionsJs.includes('import("../search-helpers.js")') &&
-    /export function loadSearchHelpersModule\(\)[\s\S]*?searchHelpersModPromise = null;/.test(timesInteractionsJs),
-    "times-interactions.js must lazily load ../search-helpers.js via cached loadSearchHelpersModule() that resets on rejection"
-  );
-  assert(
-    /searchInput\.onfocus\s*=\s*\(\)\s*=>\s*\{[\s\S]*?loadSearchHelpersModule\(\)/.test(timesInteractionsJs) &&
-    /searchInput\.oninput\s*=\s*e\s*=>\s*\{[\s\S]*?loadSearchHelpersModule\(\)/.test(timesInteractionsJs),
-    "syncDeedFilterToolbar() must warm loadSearchHelpersModule() on both search input focus and input events"
-  );
-  assert(
-    timesInteractionsMinJs.includes('import("../search-helpers.min.js")') &&
-    !timesInteractionsMinJs.includes('import("../search-helpers.js")'),
-    "times-interactions.min.js must rewrite dynamic import('../search-helpers.js') to import('../search-helpers.min.js')"
-  );
-  assert(
-    timesJs.includes("timesInteractionsMod.compileHomeDeedQuery") &&
-    timesJs.includes("timesInteractionsMod.matchesHomeDeedQuery"),
-    "syncAnytimeShelf() in times.js must delegate shelf query matching to timesInteractionsMod.compileHomeDeedQuery / matchesHomeDeedQuery"
-  );
-  assert(
-    !timesInteractionsJs.includes("getDrawerDeedSearchHay(deed).includes(") &&
-    !timesJs.includes("!hay.includes(shelfQuery)"),
-    "Home drawer and daily shelf search must not fall back to literal contiguous .includes(query)"
-  );
+  runSourceChecks(assert, [
+    {
+      file: "assets/js/pages/times.js",
+      mustInclude: [
+        "timesInteractionsMod.compileHomeDeedQuery",
+        "timesInteractionsMod.matchesHomeDeedQuery",
+        "WorshipSchedule.formatShelfDeedSearchMeta(deed)",
+        "WorshipSchedule.getShelfDeedRecurrencePill(deed)"
+      ],
+      mustExclude: [
+        ["search-helpers.js", "times.js must NOT import search-helpers.js directly"],
+        ["!hay.includes(shelfQuery)", "Home daily shelf search must not fall back to literal contiguous .includes(query)"],
+        ['deed.isMonthly ? "شهري"', "times.js must delegate recurrence pills to WorshipSchedule helpers"]
+      ],
+      mustNotMatch: [[/import\s+[\s\S]*?search-helpers\.js/, "times.js must NOT import search-helpers.js directly"]]
+    },
+    {
+      file: "assets/js/pages/times-interactions.js",
+      mustInclude: [
+        'import("../search-helpers.js")',
+        "WorshipSchedule.formatShelfDeedSearchMeta(deed)"
+      ],
+      mustExclude: [["getDrawerDeedSearchHay(deed).includes(", "Home drawer search must not fall back to literal contiguous .includes(query)"]],
+      mustMatch: [
+        [/export function loadSearchHelpersModule\(\)[\s\S]*?searchHelpersModPromise = null;/, "times-interactions.js must lazily load ../search-helpers.js via cached loadSearchHelpersModule() that resets on rejection"],
+        [/searchInput\.onfocus\s*=\s*\(\)\s*=>\s*\{[\s\S]*?loadSearchHelpersModule\(\)/, "syncDeedFilterToolbar() must warm loadSearchHelpersModule() on search input focus"],
+        [/searchInput\.oninput\s*=\s*e\s*=>\s*\{[\s\S]*?loadSearchHelpersModule\(\)/, "syncDeedFilterToolbar() must warm loadSearchHelpersModule() on search input events"]
+      ],
+      mustNotMatch: [[/^\s*import\s+[^(\n]*search-helpers\.js/m, "times-interactions.js must NOT statically import search-helpers.js"]]
+    },
+    {
+      file: "assets/js/pages/times-interactions.min.js",
+      mustInclude: [['import("../search-helpers.min.js")', "times-interactions.min.js must rewrite dynamic import('../search-helpers.js') to import('../search-helpers.min.js')"]],
+      mustExclude: [['import("../search-helpers.js")', "times-interactions.min.js must rewrite dynamic import('../search-helpers.js') to import('../search-helpers.min.js')"]]
+    }
+  ]);
   assert(
     typeof WorshipSchedule.getDailyUntimedSectionLabel === "function" &&
     typeof WorshipSchedule.getShelfDeedRecurrencePill === "function" &&
     typeof WorshipSchedule.formatShelfDeedSearchMeta === "function",
     "WorshipSchedule must export getDailyUntimedSectionLabel, getShelfDeedRecurrencePill, and formatShelfDeedSearchMeta"
-  );
-  assert(
-    timesJs.includes("WorshipSchedule.formatShelfDeedSearchMeta(deed)") &&
-    timesJs.includes("WorshipSchedule.getShelfDeedRecurrencePill(deed)") &&
-    !timesJs.includes('deed.isMonthly ? "شهري"'),
-    "times.js must delegate pre-lazy shelf search metadata and recurrence pills to WorshipSchedule helpers"
-  );
-  assert(
-    timesInteractionsJs.includes("WorshipSchedule.formatShelfDeedSearchMeta(deed)"),
-    "times-interactions.js getShelfDeedSearchHay() must delegate metadata formatting to WorshipSchedule.formatShelfDeedSearchMeta(deed)"
   );
 
   // 2. Lazy-load fallback-to-upgrade path (must run BEFORE loadSearchHelpersModule() resolves)
@@ -1729,72 +1668,60 @@ export async function validateHomeDeedSearch(datasets) {
 
   // 4. Grid containment, template cloning, synchronous shelf toolbar, and cancellable frame batching
   {
-    const timesCss = readText("assets/css/times.css");
-    const calendarCss = readText("assets/css/calendar.css");
     const calendarJs = readText("assets/js/pages/calendar.js");
+    // 4a–4d. CSS containment, template cloning, Load More O(1), and shelf toolbar/batching
+    runSourceChecks(assert, [
+      {
+        file: "assets/css/times.css",
+        mustMatch: [
+          [/\.anytime-shelf-panel\{[^}]*contain\s*:\s*layout style\b/, "times.css must apply contain:layout style to .anytime-shelf-panel"],
+          [/\.anytime-shelf-grid\{[^}]*contain\s*:\s*layout style\b/, "times.css must apply contain:layout style to .anytime-shelf-grid"],
+          [/\.shelf-deed-btn\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 64px/, "times.css must preserve content-visibility:auto on .shelf-deed-btn"]
+        ]
+      },
+      {
+        file: "assets/css/calendar.css",
+        mustMatch: [
+          [/\.gs-grid\{[^}]*contain\s*:\s*layout style\b/, "calendar.css must apply contain:layout style to .gs-grid"],
+          [/\.gs-card-wrap\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 84px/, "calendar.css must apply content-visibility:auto (84px mobile) to .gs-card-wrap"],
+          [/@media \(min-width:1024px\)\{[\s\S]*?\.gs-card-wrap\{[^}]*contain-intrinsic-size\s*:\s*auto 98px/, "calendar.css must apply contain-intrinsic-size:auto 98px on desktop"],
+          [/@media print\{[\s\S]*?\.gs-card-wrap\{[^}]*content-visibility\s*:\s*visible!important[^}]*contain-intrinsic-size\s*:\s*auto!important/, "calendar.css must override content-visibility in @media print"]
+        ]
+      },
+      {
+        file: "assets/js/pages/calendar.js",
+        mustInclude: ["const gsCardDisplayCache = new WeakMap()", "getGlobalSearchCardDisplay("]
+      },
+      {
+        file: "assets/js/pages/times.js",
+        mustInclude: ["StateMod.createDeedFilterToolbarShell", "StateMod.appendNodesInFrames", "cancelAnytimeShelfBatch("],
+        mustMatch: [[/refs\.grid\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?refs\.grid\.appendChild\(frag\)/, "times.js must commit single-pass empty-grid shelves via DocumentFragment"]]
+      }
+    ]);
 
-    // 4a. CSS containment & content-visibility on Home shelf and Calendar grid (+ print overrides)
-    assert(
-      /\.anytime-shelf-panel\{[^}]*contain\s*:\s*layout style\b/.test(timesCss) &&
-      /\.anytime-shelf-grid\{[^}]*contain\s*:\s*layout style\b/.test(timesCss) &&
-      /\.shelf-deed-btn\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 64px/.test(timesCss),
-      "times.css must apply contain:layout style to .anytime-shelf-panel/.anytime-shelf-grid and preserve content-visibility:auto on .shelf-deed-btn"
-    );
-    assert(
-      /\.gs-grid\{[^}]*contain\s*:\s*layout style\b/.test(calendarCss) &&
-      /\.gs-card-wrap\{[^}]*content-visibility\s*:\s*auto[^}]*contain-intrinsic-size\s*:\s*auto 84px/.test(calendarCss) &&
-      /@media \(min-width:1024px\)\{[\s\S]*?\.gs-card-wrap\{[^}]*contain-intrinsic-size\s*:\s*auto 98px/.test(calendarCss) &&
-      /@media print\{[\s\S]*?\.gs-card-wrap\{[^}]*content-visibility\s*:\s*visible!important[^}]*contain-intrinsic-size\s*:\s*auto!important/.test(calendarCss),
-      "calendar.css must apply contain:layout style to .gs-grid, content-visibility:auto (84px mobile / 98px desktop) to .gs-card-wrap, and @media print override"
-    );
-
-    // 4b. Calendar createGlobalSearchCard uses cached template cloning + WeakMap display cache (no btn.innerHTML)
     const cardFnMatch = calendarJs.match(/function createGlobalSearchCard\(it\)\s*\{[\s\S]*?\n\}/);
     assert(Boolean(cardFnMatch), "calendar.js must define createGlobalSearchCard(it)");
     if (cardFnMatch) {
-      const cardFnBody = cardFnMatch[0];
-      assert(!cardFnBody.includes(".innerHTML"), "createGlobalSearchCard must NOT use btn.innerHTML");
-      assert(cardFnBody.includes("cloneNode(true)"), "createGlobalSearchCard must clone a cached DOM template");
-      assert(cardFnBody.includes(".textContent"), "createGlobalSearchCard must set textContent on .lib-title and .lib-meta");
+      assert(!cardFnMatch[0].includes(".innerHTML"), "createGlobalSearchCard must NOT use btn.innerHTML");
+      assert(cardFnMatch[0].includes("cloneNode(true)"), "createGlobalSearchCard must clone a cached DOM template");
+      assert(cardFnMatch[0].includes(".textContent"), "createGlobalSearchCard must set textContent on .lib-title and .lib-meta");
     }
-    assert(
-      calendarJs.includes("const gsCardDisplayCache = new WeakMap()") &&
-      calendarJs.includes("getGlobalSearchCardDisplay("),
-      "calendar.js must cache normalized card title and canonical shelf/type metadata in a WeakMap"
-    );
-
-    // 4c. Calendar Load More uses O(1) childElementCount / gsCachedRenderedCount and appendNodesInFrames
     const appendFnMatch = calendarJs.match(/function appendNextGlobalSearchPage\(\)\s*\{[\s\S]*?\n\}/);
     assert(Boolean(appendFnMatch), "calendar.js must define appendNextGlobalSearchPage()");
     if (appendFnMatch) {
-      const appendBody = appendFnMatch[0];
-      assert(!appendBody.includes('querySelectorAll(".gs-card")'), "appendNextGlobalSearchPage must NOT scan grid.querySelectorAll('.gs-card')");
-      assert(appendBody.includes("grid.childElementCount"), "appendNextGlobalSearchPage must use grid.childElementCount");
-      assert(appendBody.includes("appendNodesInFrames("), "appendNextGlobalSearchPage must use shared appendNodesInFrames helper");
+      assert(!appendFnMatch[0].includes('querySelectorAll(".gs-card")'), "appendNextGlobalSearchPage must NOT scan grid.querySelectorAll('.gs-card')");
+      assert(appendFnMatch[0].includes("grid.childElementCount"), "appendNextGlobalSearchPage must use grid.childElementCount");
+      assert(appendFnMatch[0].includes("appendNodesInFrames("), "appendNextGlobalSearchPage must use shared appendNodesInFrames helper");
     }
     const loadMoreBindMatch = calendarJs.match(/bindOnClick\("#globalSearchLoadMoreBtn"[\s\S]*?\n\}\);/);
-    assert(
-      Boolean(loadMoreBindMatch) && !loadMoreBindMatch[0].includes('querySelectorAll(".gs-card")'),
-      "#globalSearchLoadMoreBtn handler must NOT scan grid.querySelectorAll('.gs-card')"
-    );
+    assert(Boolean(loadMoreBindMatch) && !loadMoreBindMatch[0].includes('querySelectorAll(".gs-card")'), "#globalSearchLoadMoreBtn handler must NOT scan grid.querySelectorAll('.gs-card')");
 
-    // 4d. Home shelf mounts .anytime-shelf-toolbar synchronously, commits typical <=48/60 lists in one pass via DocumentFragment, and preserves cancellable chunked insertion for oversized lists
-    const mobileBatchMatch = timesJs.match(/const SHELF_MOBILE_INITIAL_BATCH_SIZE\s*=\s*(\d+);/);
-    const desktopBatchMatch = timesJs.match(/const SHELF_DESKTOP_INITIAL_BATCH_SIZE\s*=\s*(\d+);/);
-    const chunkSizeMatch = timesJs.match(/const SHELF_CHUNK_SIZE\s*=\s*(\d+);/);
-    const mobileBatchSize = mobileBatchMatch ? Number(mobileBatchMatch[1]) : 0;
-    const desktopBatchSize = desktopBatchMatch ? Number(desktopBatchMatch[1]) : 0;
-    const shelfChunkSize = chunkSizeMatch ? Number(chunkSizeMatch[1]) : 0;
+    const mobileBatchSize = Number(timesJs.match(/const SHELF_MOBILE_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
+    const desktopBatchSize = Number(timesJs.match(/const SHELF_DESKTOP_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
+    const shelfChunkSize = Number(timesJs.match(/const SHELF_CHUNK_SIZE\s*=\s*(\d+);/)?.[1] || 0);
     assert(
       mobileBatchSize >= 48 && desktopBatchSize >= 60 && shelfChunkSize >= 24,
       `times.js shelf single-pass batch thresholds must be >=48 mobile / >=60 desktop / >=24 chunk so typical 25-node shelves commit in one pass (got ${mobileBatchSize}/${desktopBatchSize}/${shelfChunkSize})`
-    );
-    assert(
-      timesJs.includes("StateMod.createDeedFilterToolbarShell") &&
-      timesJs.includes("StateMod.appendNodesInFrames") &&
-      timesJs.includes("cancelAnytimeShelfBatch(") &&
-      /refs\.grid\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?refs\.grid\.appendChild\(frag\)/.test(timesJs),
-      "times.js must synchronously mount .anytime-shelf-toolbar, commit single-pass empty-grid shelves via DocumentFragment, and keep cancellable StateMod.appendNodesInFrames intact"
     );
 
     // 4e. Runtime check: pre-mounted synchronous toolbar hydrates in place without duplicating node & preserves early input
@@ -1828,28 +1755,13 @@ export async function validateHomeDeedSearch(datasets) {
 
     // 4f. Runtime check: appendNodesInFrames synchronous initial slice, rAF chunks, and clean cancellation
     {
-      let nextRafId = 1;
-      const rafQueue = new Map();
-      const flushNextFrame = () => {
-        const entry = rafQueue.entries().next().value;
-        if (!entry) return false;
-        const [id, cb] = entry;
-        rafQueue.delete(id);
-        cb(16);
-        return true;
-      };
+      const chunkFrames = createFakeFrameScheduler();
       await withMockEnv(
         {
           globals: {
             document: mockDoc,
-            requestAnimationFrame: cb => {
-              const id = nextRafId++;
-              rafQueue.set(id, cb);
-              return id;
-            },
-            cancelAnimationFrame: id => {
-              rafQueue.delete(id);
-            }
+            requestAnimationFrame: chunkFrames.requestAnimationFrame,
+            cancelAnimationFrame: chunkFrames.cancelAnimationFrame
           }
         },
         () => {
@@ -1869,9 +1781,9 @@ export async function validateHomeDeedSearch(datasets) {
           });
           assert(container.children.length === 4, `appendNodesInFrames must insert initialCount (4) synchronously (got ${container.children.length})`);
           assert(completed === 0, "onComplete must not fire before remaining chunks finish");
-          assert(flushNextFrame(), "First rAF chunk must be scheduled");
+          assert(chunkFrames.flushNext(), "First rAF chunk must be scheduled");
           assert(container.children.length === 7, `First rAF chunk must append chunkSize (3) nodes (got ${container.children.length})`);
-          assert(flushNextFrame(), "Second rAF chunk must be scheduled");
+          assert(chunkFrames.flushNext(), "Second rAF chunk must be scheduled");
           assert(container.children.length === 10 && completed === 1, "Final rAF chunk must complete all 10 nodes and fire onComplete once");
           const mountedOrder = container.children.map(c => Number(c.dataset.idx));
           assert(mountedOrder.join(",") === "0,1,2,3,4,5,6,7,8,9", `Mounted order must have 0 duplicates or gaps (got ${mountedOrder.join(",")})`);
@@ -1893,8 +1805,8 @@ export async function validateHomeDeedSearch(datasets) {
           });
           assert(container2.children.length === 3, "Initial slice of cancelled batch must mount 3 nodes");
           cancel2();
-          assert(rafQueue.size === 0, "cancel() must remove scheduled rAF frame via cancelAnimationFrame");
-          while (flushNextFrame()) {}
+          assert(chunkFrames.getPendingCount() === 0, "cancel() must remove scheduled rAF frame via cancelAnimationFrame");
+          while (chunkFrames.flushNext()) {}
           assert(container2.children.length === 3 && completed2 === 0, "Cancelled batch must not append any further nodes or fire onComplete");
         }
       );

@@ -3,12 +3,12 @@
  * used by `.github/validators/build-min-assets.mjs` and `.github/validators/check-esm-imports.mjs`.
  */
 
-export const REGEX_PRECEDING_KEYWORDS = new Set([
+const REGEX_PRECEDING_KEYWORDS = new Set([
   "return", "case", "throw", "delete", "void", "typeof", "in", "instanceof",
   "of", "new", "yield", "await", "else", "do"
 ]);
 
-export const REGEX_PRECEDING_PUNCTS = new Set([
+const REGEX_PRECEDING_PUNCTS = new Set([
   "(", "[", "{", ",", ";", ":", "?", "=", "=>", "!", "~", "+", "-", "*", "/",
   "%", "&", "|", "^", "<", ">", "&&", "||", "??", "==", "!=", "===", "!==",
   "<=", ">=", "+=", "-=", "*=", "/=", "%=", "&&=", "||=", "??=", "**", "**=",
@@ -29,7 +29,7 @@ export const EXPR_PRECEDING_KEYWORDS = new Set([
 
 export const CONTROL_PAREN_KEYWORDS = new Set(["if", "while", "for", "with"]);
 
-export function isIdentStart(ch) {
+function isIdentStart(ch) {
   if (!ch) return false;
   const c = ch.charCodeAt(0);
   return (
@@ -41,7 +41,7 @@ export function isIdentStart(ch) {
   );
 }
 
-export function isIdentPart(ch) {
+function isIdentPart(ch) {
   if (!ch) return false;
   const c = ch.charCodeAt(0);
   return isIdentStart(ch) || (c >= 48 && c <= 57);
@@ -55,7 +55,7 @@ function isWs(ch) {
   return ch === " " || ch === "\t" || ch === "\f" || ch === "\v" || ch === "\u00a0" || ch === "\ufeff";
 }
 
-export function canStartRegex(tokens) {
+function canStartRegex(tokens) {
   const prev = tokens[tokens.length - 1];
   if (!prev) return true;
   if (prev.type === "template_head" || prev.type === "template_middle") return true;

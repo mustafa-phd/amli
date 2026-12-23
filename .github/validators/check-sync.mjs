@@ -9,7 +9,7 @@
  */
 import { registerHooks } from "node:module";
 import { runCli, readJson, readText, createAssert } from "./lib/load-data.mjs";
-import { withMockEnv, createMockStorage, createMockDocument } from "./lib/mocks.mjs";
+import { withMockEnv, createMockStorage, createMockDocument, createFakeFrameScheduler } from "./lib/mocks.mjs";
 import {
   state,
   coreHooks,
@@ -558,19 +558,15 @@ async function runCrossTabSyncChecks(assert) {
     ]
   });
   const ls = createMockStorage();
-  const rafQueue = [];
-  let rafScheduledCount = 0;
+  const frames = createFakeFrameScheduler();
 
   withMockEnv(
     {
       globals: {
         document: doc,
         localStorage: ls,
-        requestAnimationFrame: cb => {
-          rafScheduledCount += 1;
-          rafQueue.push(cb);
-          return rafScheduledCount;
-        }
+        requestAnimationFrame: frames.requestAnimationFrame,
+        cancelAnimationFrame: frames.cancelAnimationFrame
       },
       coreHooks: {
         renderWorshipTimes: () => {},
@@ -585,13 +581,6 @@ async function runCrossTabSyncChecks(assert) {
       }
     },
     () => {
-      const flushRaf = () => {
-        while (rafQueue.length > 0) {
-          const cb = rafQueue.shift();
-          cb();
-        }
-      };
-
     state.hijri = { year: 1448, month: 7, day: 1 };
     state.activeTab = "tracker";
     state.renderedTabs.tracker = true;
@@ -609,11 +598,11 @@ async function runCrossTabSyncChecks(assert) {
     // 1. Cross-tab theme & contrast sync with ZERO write-backs
     ls.map.set("mafatih_theme", "dark");
     ls.map.set("mafatih_contrast", "high");
-    rafScheduledCount = 0;
+    frames.resetScheduledCount();
     handleCrossTabStorageEvent({ key: "mafatih_theme", storageArea: ls });
     handleCrossTabStorageEvent({ key: "mafatih_contrast", storageArea: ls });
-    assert(rafScheduledCount === 1, `Expected rapid theme+contrast events to coalesce into 1 rAF, got ${rafScheduledCount}`);
-    flushRaf();
+    assert(frames.getScheduledCount() === 1, `Expected rapid theme+contrast events to coalesce into 1 rAF, got ${frames.getScheduledCount()}`);
+    frames.flush();
     assert(docEl.getAttribute("data-theme") === "dark", `Expected data-theme=dark, got ${docEl.getAttribute("data-theme")}`);
     assert(docEl.getAttribute("data-contrast") === "high", `Expected data-contrast=high, got ${docEl.getAttribute("data-contrast")}`);
     assert(byId.get("settingsThemeToggle").checked === true, "Expected settingsThemeToggle.checked=true");
@@ -649,7 +638,7 @@ async function runCrossTabSyncChecks(assert) {
     ls.map.set(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({ nightPrayer: false, nawafil: true, taqibat: true, adhkar: false }));
     ls.map.set("mafatih_shuruq", "1");
 
-    rafScheduledCount = 0;
+    frames.resetScheduledCount();
     handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
     handleCrossTabStorageEvent({ key: QADA_LEDGER_KEY, storageArea: ls });
     handleCrossTabStorageEvent({ key: TASBIH_STATE_KEY, storageArea: ls });
@@ -657,8 +646,8 @@ async function runCrossTabSyncChecks(assert) {
     handleCrossTabStorageEvent({ key: COLLECTIONS_KEY, storageArea: ls });
     handleCrossTabStorageEvent({ key: TIMER_FILTERS_STORAGE_KEY, storageArea: ls });
     handleCrossTabStorageEvent({ key: "mafatih_shuruq", storageArea: ls });
-    assert(rafScheduledCount === 1, `Expected 7 rapid storage events to coalesce into 1 rAF, got ${rafScheduledCount}`);
-    flushRaf();
+    assert(frames.getScheduledCount() === 1, `Expected 7 rapid storage events to coalesce into 1 rAF, got ${frames.getScheduledCount()}`);
+    frames.flush();
 
     assert(state.worshipHistory[todayKey]?.stations?.subh?.done === true, "Expected worshipHistory.subh to rehydrate");
     assert(state.qadaLedger.counts.subh === 7 && state.qadaLedger.counts.dhuhr === 2, "Expected qadaLedger to rehydrate");
@@ -672,7 +661,7 @@ async function runCrossTabSyncChecks(assert) {
     // 3. event.key === null (localStorage.clear()) resets all watched keys to defaults without write-back
     ls.clear();
     handleCrossTabStorageEvent({ key: null, storageArea: ls });
-    flushRaf();
+    frames.flush();
     assert(docEl.getAttribute("data-theme") === "light", `Expected theme reset to light after clear, got ${docEl.getAttribute("data-theme")}`);
     assert(docEl.getAttribute("data-contrast") === null, "Expected contrast attribute removed after clear");
     assert(Object.keys(state.worshipHistory).length === 0, "Expected worshipHistory cleared after event.key===null");
@@ -687,13 +676,13 @@ async function runCrossTabSyncChecks(assert) {
     handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
     handleCrossTabStorageEvent({ key: QADA_LEDGER_KEY, storageArea: ls });
     handleCrossTabStorageEvent({ key: TASBIH_STATE_KEY, storageArea: ls });
-    flushRaf();
+    frames.flush();
     assert(typeof state.worshipHistory === "object" && state.worshipHistory !== null, "Malformed worshipHistory JSON should fallback cleanly");
 
     ls.setThrowOnGet(true);
     handleCrossTabStorageEvent({ key: "mafatih_theme", storageArea: ls });
     reconcileStorageChangesOnVisible();
-    flushRaf();
+    frames.flush();
     ls.setThrowOnGet(false);
 
     // 5. visibilitychange catch-up sync detects background changes
@@ -711,7 +700,7 @@ async function runCrossTabSyncChecks(assert) {
       reconciledDates: []
     }));
     const changed = reconcileStorageChangesOnVisible();
-    flushRaf();
+    frames.flush();
     assert(changed.includes("theme") && changed.includes("qadaLedger"), `Expected visibility sync to detect theme & qadaLedger, got ${changed.join(",")}`);
     assert(docEl.getAttribute("data-theme") === "dark", "Expected visibility sync to apply dark theme");
     assert(state.qadaLedger.counts.subh === 3, "Expected visibility sync to rehydrate qadaLedger");
@@ -833,7 +822,7 @@ async function runCrossTabSyncChecks(assert) {
     assert(isLinkedBackupActiveCached() === false, "Expected reconcileStorageChangesOnVisible() to invalidate linkedBackupActiveCache");
     ls.map.set(LINKED_BACKUP_ACTIVE_KEY, "1");
     handleCrossTabStorageEvent({ key: null, storageArea: ls });
-    flushRaf();
+    frames.flush();
     assert(isLinkedBackupActiveCached() === true, "Expected storage event with key===null to invalidate linkedBackupActiveCache");
     ls.map.delete(LINKED_BACKUP_ACTIVE_KEY);
     reconcileStorageChangesOnVisible();
@@ -1007,7 +996,7 @@ async function runCrossTabSyncChecks(assert) {
       const writesBeforeLoc = ls.getWriteCount();
       ls.map.set("mafatih_location", JSON.stringify({ lat: 33.3152, lng: 44.3661, cityAr: "بغداد", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
       handleCrossTabStorageEvent({ key: "mafatih_location", newValue: ls.map.get("mafatih_location") });
-      flushRaf();
+      frames.flush();
       assert(ls.getWriteCount() === writesBeforeLoc, `Cross-tab location sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeLoc})`);
       assert(state.hijri.year !== 1440, "Cross-tab location sync must recompute stale state.hijri");
       assert(state.selectedDay.year === 1448 && state.selectedDay.day === 10, "Cross-tab location sync must preserve user-selected non-today selectedDay");
@@ -1019,7 +1008,7 @@ async function runCrossTabSyncChecks(assert) {
       state.selectedDay = { year: 1440, month: 1, day: 1 };
       ls.map.set("mafatih_calc_settings", JSON.stringify({ method: "Jafari", highLatitudeRule: "recommended", madhab: "Shafi" }));
       handleCrossTabStorageEvent({ key: "mafatih_calc_settings", newValue: ls.map.get("mafatih_calc_settings") });
-      flushRaf();
+      frames.flush();
       assert(ls.getWriteCount() === writesBeforeCalc, `Cross-tab calcSettings sync must perform 0 storage write-backs (got ${ls.getWriteCount() - writesBeforeCalc})`);
       assert(state.hijri.year !== 1440 && state.selectedDay.year === state.hijri.year, "Cross-tab calcSettings sync must update state.hijri and today-matched selectedDay");
       assert(rolloverScheduledDelays.length === 1, `Cross-tab calcSettings sync must reschedule sunset rollover timer once when page config is active (got ${rolloverScheduledDelays.length})`);
@@ -1031,7 +1020,7 @@ async function runCrossTabSyncChecks(assert) {
       const writesNoConfig = ls.getWriteCount();
       ls.map.set("mafatih_location", JSON.stringify({ lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
       handleCrossTabStorageEvent({ key: "mafatih_location", newValue: ls.map.get("mafatih_location") });
-      flushRaf();
+      frames.flush();
       assert(ls.getWriteCount() === writesNoConfig, "Cross-tab location sync with no active page config must perform 0 write-backs");
       assert(rolloverScheduledDelays.length === 0, `Cross-tab location sync must skip sunset rollover timer when no page config is active (got ${rolloverScheduledDelays.length})`);
 
@@ -1043,7 +1032,7 @@ async function runCrossTabSyncChecks(assert) {
       const writesBeforeClear = ls.getWriteCount();
       ls.clear();
       handleCrossTabStorageEvent({ key: null, storageArea: ls });
-      flushRaf();
+      frames.flush();
       assert(state.coords === null && state.locationStatus === "failed", `Cross-tab storage clear must set locationStatus='failed' (got ${state.locationStatus})`);
       assert(docEl.dataset.locResolving === undefined, `Cross-tab storage clear must clear dataset.locResolving (got ${docEl.dataset.locResolving})`);
       assert(!summaryEl.hasAttribute("data-sk"), "Cross-tab storage clear must remove data-sk from #settingsLocationSummary");
@@ -1052,7 +1041,7 @@ async function runCrossTabSyncChecks(assert) {
       // Cross-tab valid coordinates must restore locationStatus="resolved"
       ls.map.set(LOCATION_STORAGE_KEY, JSON.stringify({ lat: 31.9996, lng: 44.3148, cityAr: "النجف", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" }));
       handleCrossTabStorageEvent({ key: LOCATION_STORAGE_KEY, storageArea: ls });
-      flushRaf();
+      frames.flush();
       assert(state.locationStatus === "resolved" && state.coords?.lat === 31.9996, `Cross-tab valid location sync must preserve locationStatus='resolved' (got ${state.locationStatus})`);
       }
     );
@@ -1081,7 +1070,7 @@ async function runCrossTabSyncChecks(assert) {
 
           ls.map.set("mafatih_asr_fadila", "1");
           handleCrossTabStorageEvent({ key: "mafatih_asr_fadila", storageArea: ls });
-          flushRaf();
+          frames.flush();
 
           assert(state.showAsrFadila === true, "Cross-tab worshipToggles must update state.showAsrFadila");
           assert(state.stations.length === 0, "Cross-tab worshipToggles must invalidate worship cache (state.stations cleared)");
@@ -1100,7 +1089,7 @@ async function runCrossTabSyncChecks(assert) {
 
           ls.map.set("mafatih_isha_opt", "1");
           handleCrossTabStorageEvent({ key: "mafatih_isha_opt", storageArea: ls });
-          flushRaf();
+          frames.flush();
 
           assert(state.showIshaOpt === true, "Cross-tab worshipToggles must update state.showIshaOpt");
           assert(state.stations.length === 0, "Cross-tab worshipToggles on inactive tracker must still invalidate worship cache");
@@ -1154,7 +1143,7 @@ async function runCrossTabSyncChecks(assert) {
           ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({}));
           // Establish baseline excused signature in cross-tab-sync
           handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
-          flushRaf();
+          frames.flush();
           alertScheduleCalls.length = 0;
           swSyncCalls.length = 0;
 
@@ -1164,7 +1153,7 @@ async function runCrossTabSyncChecks(assert) {
             const prevWrites = ls.getWriteCount();
             ls.map.set(key, value);
             handleCrossTabStorageEvent({ key, storageArea: ls });
-            flushRaf();
+            frames.flush();
             assert(alertScheduleCalls.length === prevSched + 1, `Cross-tab ${label} on non-times page must reschedule in-page alert (got +${alertScheduleCalls.length - prevSched})`);
             assert(swSyncCalls.length === prevSw + 1 && swSyncCalls[swSyncCalls.length - 1].force === true, `Cross-tab ${label} on non-times page must force-sync SW schedule (got +${swSyncCalls.length - prevSw})`);
             assert(ls.getWriteCount() === prevWrites, `Cross-tab ${label} resync must perform 0 storage write-backs`);
@@ -1190,7 +1179,7 @@ async function runCrossTabSyncChecks(assert) {
             JSON.stringify({ [todayKey]: { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 5, tasbihSessions: 0, excused: true } })
           );
           handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
-          flushRaf();
+          frames.flush();
           assert(alertScheduleCalls.length === schedBeforeNonExcused && swSyncCalls.length === swBeforeNonExcused,
             "Cross-tab non-excused worshipHistory update must not trigger redundant alert/SW resync");
 
@@ -1207,7 +1196,7 @@ async function runCrossTabSyncChecks(assert) {
           const swBeforeFallback = swSyncCalls.length;
           ls.map.set("mafatih_shuruq", "0");
           handleCrossTabStorageEvent({ key: "mafatih_shuruq", storageArea: ls });
-          flushRaf();
+          frames.flush();
           assert(swSyncCalls.length === swBeforeFallback + 1 && swSyncCalls[swSyncCalls.length - 1].force === true,
             "Cross-tab resync without scheduleNextStationAlert must not throw and must still trigger SW sync");
         }
@@ -1284,7 +1273,7 @@ async function runCrossTabSyncChecks(assert) {
             adjustments: { fajr: 2 }
           }));
           handleCrossTabStorageEvent({ key: LOCATION_SETTINGS_KEY, storageArea: ls });
-          flushRaf();
+          frames.flush();
           assert(state.location.cityAr === "النجف", `Unified LOCATION_SETTINGS_KEY storage event must update location (got ${state.location?.cityAr})`);
           assert(state.calcSettings.method === "Tehran" && state.calcSettings.adjustments?.fajr === 2, `Unified LOCATION_SETTINGS_KEY storage event must reload state.calcSettings (got ${state.calcSettings?.method}, fajr=${state.calcSettings?.adjustments?.fajr})`);
           assert(schedMethods[schedMethods.length - 1] === "Tehran", `Foreground alert resync must see updated Tehran calcSettings (got ${schedMethods[schedMethods.length - 1]})`);
@@ -1306,7 +1295,7 @@ async function runCrossTabSyncChecks(assert) {
             adjustments: { maghrib: -3 }
           }));
           const visChanged = reconcileStorageChangesOnVisible();
-          flushRaf();
+          frames.flush();
           assert(visChanged.includes("location"), `Visibility sync must detect unified LOCATION_SETTINGS_KEY change (got ${visChanged.join(",")})`);
           assert(state.location.cityAr === "كربلاء", `Unified LOCATION_SETTINGS_KEY visibility sync must update location (got ${state.location?.cityAr})`);
           assert(state.calcSettings.method === "Karachi" && state.calcSettings.adjustments?.maghrib === -3, `Unified LOCATION_SETTINGS_KEY visibility sync must reload state.calcSettings (got ${state.calcSettings?.method}, maghrib=${state.calcSettings?.adjustments?.maghrib})`);
