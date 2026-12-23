@@ -37,7 +37,15 @@ import {
   LOCATION_SETTINGS_KEY,
   LOCATION_STORAGE_KEY,
   CALC_SETTINGS_KEY,
-  DEFAULT_COLLECTION_ID
+  DEFAULT_COLLECTION_ID,
+  safeGetStorageItem,
+  safeSetStorageItem,
+  safeRemoveStorageItem,
+  readLocalStorageJson,
+  invalidateStorageCacheKey,
+  clearStorageCache,
+  readSavedDeedMetaCache,
+  syncSavedDeedMetaCache
 } from "../../assets/js/state.js";
 import { setTasbihHaptic, loadTasbihState } from "../../assets/js/tasbih-state.js";
 import { showTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/state.js";
@@ -759,6 +767,134 @@ async function runCrossTabSyncChecks(assert) {
     assert(isLinkedBackupActiveCached() === true, "Expected storage event with key===null to invalidate linkedBackupActiveCache");
     ls.map.delete(LINKED_BACKUP_ACTIVE_KEY);
     reconcileStorageChangesOnVisible();
+
+    // 6d. Unified owner-scoped read-through raw/JSON cache, defensive copy isolation, fresh:true, & syncSavedDeedMetaCache guard
+    {
+      const testKey = "mafatih_test_cache_v43";
+      ls.clear();
+      ls.map.set(testKey, JSON.stringify({ nested: { list: [1, 2], flag: true } }));
+      ls.resetCounters();
+
+      // Raw read-through cache hit (1 getItem across multiple reads)
+      const r1 = safeGetStorageItem(testKey);
+      const r2 = safeGetStorageItem(testKey);
+      assert(r1 === r2 && ls.getReadCount(testKey) === 1, `Expected 1 localStorage.getItem for cached raw reads, got ${ls.getReadCount(testKey)}`);
+
+      // JSON read-through cache hit (0 extra getItem, 1 JSON.parse across multiple reads) + defensive copy isolation
+      const origParse = JSON.parse;
+      let parseCount = 0;
+      JSON.parse = (...args) => { parseCount++; return origParse(...args); };
+      try {
+        const j1 = readLocalStorageJson(testKey, null, { plainObject: true });
+        assert(j1 && j1.nested.list.length === 2, "Expected parsed nested JSON from readLocalStorageJson");
+        j1.nested.list.push(999);
+        j1.nested.flag = false;
+        const j2 = readLocalStorageJson(testKey, null, { plainObject: true });
+        assert(parseCount === 1, `Expected 1 JSON.parse for cached JSON reads, got ${parseCount}`);
+        assert(ls.getReadCount(testKey) === 1, `Expected 0 extra getItem calls on cached JSON read, got ${ls.getReadCount(testKey)}`);
+        assert(j2.nested.list.length === 2 && j2.nested.flag === true, "Mutating returned JSON object must not corrupt cached entry");
+      } finally {
+        JSON.parse = origParse;
+      }
+
+      // fresh: true bypasses cache and refreshes cached entry
+      ls.map.set(testKey, JSON.stringify({ nested: { list: [7], flag: false } }));
+      assert(readLocalStorageJson(testKey, null).nested.list[0] === 1, "Expected stale cached JSON before fresh:true read");
+      const jFresh = readLocalStorageJson(testKey, null, { fresh: true });
+      assert(jFresh.nested.list.length === 1 && jFresh.nested.list[0] === 7, "Expected fresh:true read to bypass cache");
+      const readsAfterFresh = ls.getReadCount(testKey);
+      const jAfterFresh = readLocalStorageJson(testKey, null);
+      assert(jAfterFresh.nested.list[0] === 7 && ls.getReadCount(testKey) === readsAfterFresh, "Expected fresh:true read to refresh cache");
+
+      // invalidateStorageCacheKey & clearStorageCache perform zero writes
+      ls.resetWriteCount();
+      ls.map.set(testKey, JSON.stringify({ v: 2 }));
+      invalidateStorageCacheKey(testKey);
+      assert(readLocalStorageJson(testKey, null)?.v === 2, "invalidateStorageCacheKey must evict key");
+      ls.map.set(testKey, JSON.stringify({ v: 3 }));
+      clearStorageCache();
+      assert(readLocalStorageJson(testKey, null)?.v === 3, "clearStorageCache must evict all keys");
+      assert(ls.getWriteCount() === 0, `Cache invalidation must perform 0 writes, got ${ls.getWriteCount()}`);
+
+      // Owner-swap auto-invalidation when globalThis.localStorage reference changes
+      const altLs = createMockStorage({ initial: { [testKey]: JSON.stringify({ owner: "alt" }) } });
+      const prevLs = globalThis.localStorage;
+      try {
+        globalThis.localStorage = altLs;
+        assert(readLocalStorageJson(testKey, null)?.owner === "alt", "Swapping globalThis.localStorage owner must auto-invalidate cache");
+        assert(altLs.getReadCount(testKey) === 1, `Expected 1 read on new owner, got ${altLs.getReadCount(testKey)}`);
+      } finally {
+        globalThis.localStorage = prevLs;
+      }
+      assert(readLocalStorageJson(testKey, null)?.v === 3, "Restoring original localStorage owner must auto-invalidate cache");
+
+      // Write/remove keep cache coherent
+      safeSetStorageItem(testKey, JSON.stringify({ v: 4 }));
+      const readsBeforePostWrite = ls.getReadCount(testKey);
+      assert(readLocalStorageJson(testKey, null)?.v === 4 && ls.getReadCount(testKey) === readsBeforePostWrite, "safeSetStorageItem must update cache without extra getItem");
+      safeRemoveStorageItem(testKey);
+      assert(safeGetStorageItem(testKey) === null && ls.getReadCount(testKey) === readsBeforePostWrite, "safeRemoveStorageItem must cache null without extra getItem");
+
+      // syncSavedDeedMetaCache partial-catalog degradation guard & zero-write no-op when unchanged
+      const prevDataById = state.dataById;
+      const prevCatalogScope = state.catalogScope;
+      try {
+        const fullDeed = {
+          id: 3,
+          title: "التعقيبات المشتركة",
+          type: "تعقيبات",
+          book: "الباب الأول: الأدعية والتعقيبات",
+          main: "في التعقيبات المشتركة",
+          category: "التعقيبات والأذكار",
+          about: "تعقيب وذكر مأثور بعد الصلاة.",
+          temporal: "يومي / أوقات اليوم",
+          tags: ["التعقيبات", "الأذكار", "أعمال يومية"],
+          entry_kind: "practice",
+          requires_wudu: false,
+          canonical_id: 3
+        };
+        const partialHomeDeed = {
+          id: 3,
+          title: "التعقيبات المشتركة",
+          type: "تعقيبات",
+          main: "في التعقيبات المشتركة",
+          temporal: "يومي / أوقات اليوم"
+        };
+        state.catalogScope = "full";
+        state.dataById = new Map([[3, fullDeed]]);
+        syncSavedDeedMetaCache({ savedIds: [3] });
+        ls.resetCounters();
+
+        // Partial home catalog must NOT degrade richer cached metadata and must perform 0 writes
+        state.catalogScope = "home";
+        state.dataById = new Map([[3, partialHomeDeed]]);
+        const partialWrite = syncSavedDeedMetaCache({ savedIds: [3] });
+        assert(partialWrite === false, "Partial home syncSavedDeedMetaCache must return false when existing metadata is richer/unchanged");
+        assert(ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0, `Partial home syncSavedDeedMetaCache must perform 0 writes, got ${ls.getWriteCount("mafatih_saved_deed_meta_v1")}`);
+        const preserved = readSavedDeedMetaCache()["3"];
+        assert(
+          preserved &&
+          preserved.book === fullDeed.book &&
+          preserved.category === fullDeed.category &&
+          preserved.about === fullDeed.about &&
+          Array.isArray(preserved.tags) && preserved.tags.length === 3 &&
+          preserved.entry_kind === "practice" &&
+          preserved.requires_wudu === false &&
+          preserved.canonical_id === 3,
+          "Partial home catalog must preserve all richer cached metadata fields"
+        );
+
+        // Full catalog re-sync when unchanged must also perform 0 writes
+        state.catalogScope = "full";
+        state.dataById = new Map([[3, fullDeed]]);
+        const unchangedWrite = syncSavedDeedMetaCache({ savedIds: [3] });
+        assert(unchangedWrite === false && ls.getWriteCount("mafatih_saved_deed_meta_v1") === 0, "Full catalog syncSavedDeedMetaCache must skip writing when metadata is unchanged");
+      } finally {
+        state.dataById = prevDataById;
+        state.catalogScope = prevCatalogScope;
+        safeRemoveStorageItem("mafatih_saved_deed_meta_v1");
+      }
+    }
 
     // 7. Read-modify-write debounced dhikr taps + concurrent prayer completion
     ls.clear();

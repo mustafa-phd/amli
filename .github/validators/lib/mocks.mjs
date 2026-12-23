@@ -3,7 +3,7 @@
  * and VM sandbox helpers for `.github/validators/*.mjs`.
  */
 import vm from "node:vm";
-import { state as defaultState, coreHooks as defaultCoreHooks, lazyHooks as defaultLazyHooks } from "../../../assets/js/state.js";
+import { state as defaultState, coreHooks as defaultCoreHooks, lazyHooks as defaultLazyHooks, invalidateStorageCacheKey, clearStorageCache } from "../../../assets/js/state.js";
 import { readText } from "./load-data.mjs";
 
 // --- Environment & Worship state snapshotting (from mock-env.mjs) ---
@@ -287,7 +287,7 @@ export function createMockStorage(options = {}) {
     writeCounts.clear();
   };
 
-  return {
+  const storage = {
     map,
     setThrowOnGet(flag) { throwOnGet = Boolean(flag); },
     resetCounters,
@@ -310,18 +310,22 @@ export function createMockStorage(options = {}) {
       map.set(key, String(value));
       writeCount += 1;
       writeCounts.set(key, (writeCounts.get(key) || 0) + 1);
+      if (globalThis.localStorage === storage) invalidateStorageCacheKey(key);
     },
     removeItem(key) {
       map.delete(key);
       removeCount += 1;
+      if (globalThis.localStorage === storage) invalidateStorageCacheKey(key);
     },
     clear() {
       map.clear();
       writeCounts.clear();
+      if (globalThis.localStorage === storage) clearStorageCache();
     },
     get length() { return map.size; },
     key(index) { return Array.from(map.keys())[index] ?? null; }
   };
+  return storage;
 }
 
 // --- Web Audio & HTMLAudioElement mocks (from mock-audio.mjs) ---

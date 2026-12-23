@@ -474,7 +474,7 @@ function writeWorshipHistoryNow({ skipStorageReadCheck = false } = {}) {
   try {
     const serialized = JSON.stringify(state.worshipHistory);
     if (serialized === lastWrittenWorshipHistoryRaw) return;
-    if (!skipStorageReadCheck && safeGetStorageItem(WORSHIP_HISTORY_KEY) === serialized) {
+    if (!skipStorageReadCheck && safeGetStorageItem(WORSHIP_HISTORY_KEY, { fresh: true }) === serialized) {
       lastWrittenWorshipHistoryRaw = serialized;
       return;
     }
@@ -520,7 +520,7 @@ function flushWorshipHistorySave(now) {
   worshipHistoryPendingNow = undefined;
   let verifiedStorage = false;
   if (hasPending) {
-    const currentRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
+    const currentRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY, { fresh: true });
     verifiedStorage = true;
     if (currentRaw !== lastWrittenWorshipHistoryRaw) {
       const latest = parseWorshipHistoryRaw(currentRaw);
@@ -846,7 +846,7 @@ function rehydrateWorshipHistoryInPlace() {
   const prevExcusedPauseActive = state.excusedPauseActive;
   const nextExcusedPauseActive = readExcusedPauseActive();
   state.excusedPauseActive = nextExcusedPauseActive;
-  const currentRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
+  const currentRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY, { fresh: true });
   const fresh = parseWorshipHistoryRaw(currentRaw);
   const excusedPauseChangedRemotely = (
     typeof prevExcusedPauseActive === "boolean" &&
