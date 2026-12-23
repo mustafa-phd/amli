@@ -868,18 +868,26 @@ export function validateTimingWindows(datasets) {
     );
   }
 
-  // Wave 10/14/18 regression guards: ID 95 (Rajab tasbih practice, anytime), IDs 419 & 420 post-prayer, ID 577 in-prayer ('during')
+  // Wave 10/14/18/31 regression guards: ID 95 (Rajab daily tasbih practice, all-month Rajab anytime), IDs 419 & 420 post-prayer, ID 577 in-prayer ('during')
   const item95 = fullById.get("95");
   const ew95 = timing["95"];
+  const hasRajabMonthRule95 = Array.isArray(item95?.calendar_rules) && item95.calendar_rules.some(r => r?.type === "hijri_month" && r.month === 7);
   if (
     !item95 ||
     item95.entry_kind !== "practice" ||
-    item95.temporal !== "بدون تاريخ أو وقت محدد" ||
-    item95.calendar_rules !== undefined ||
+    item95.temporal !== "سنوي / أشهر محددة" ||
+    item95.subtemporal !== "رجب" ||
+    item95.schedule_mode !== "anytime" ||
+    !hasRajabMonthRule95 ||
     !ew95 ||
-    ew95.recurrence !== "anytime"
+    ew95.recurrence !== "annual" ||
+    ew95.hijri_month !== 7 ||
+    ew95.all_month !== true ||
+    ew95.is_eve !== false ||
+    ew95.start_anchor !== "sunrise" ||
+    ew95.end_anchor !== "sunset"
   ) {
-    errors.push(`ID 95 (Rajab tasbih practice): expected practice with recurrence='anytime' and no calendar_rules (got kind=${JSON.stringify(item95?.entry_kind)}, ew=${JSON.stringify(ew95)})`);
+    errors.push(`ID 95 (Rajab daily tasbih practice): expected all-month Rajab anytime practice (got kind=${JSON.stringify(item95?.entry_kind)}, mode=${JSON.stringify(item95?.schedule_mode)}, rules=${JSON.stringify(item95?.calendar_rules)}, ew=${JSON.stringify(ew95)})`);
   }
   for (const postId of ["419", "420"]) {
     const it = fullById.get(postId);

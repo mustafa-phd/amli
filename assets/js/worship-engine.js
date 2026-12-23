@@ -818,11 +818,7 @@ const NAWAFIL_STATION_IDS = new Set([
   "nafila_asr",
   "nafila_maghrib",
   "watira",
-  "ghufayla"
-]);
-
-const PRAYER_GROUP_MERGED_STATION_IDS = new Set([
-  ...NAWAFIL_STATION_IDS,
+  "ghufayla",
   "m-503"
 ]);
 
@@ -986,6 +982,7 @@ function formatShelfDeedSearchMeta(deed) {
 
 function getStationFilterCategory(st) {
   if (!st || typeof st !== "object") return "adhkar";
+  if (NAWAFIL_STATION_IDS.has(st.id)) return "nawafil";
   if (st.isStandaloneTimed || st.parentStationId === "standalone_timed") {
     return isTaqibatDeed(st) ? "taqibat" : "adhkar";
   }
@@ -994,7 +991,6 @@ function getStationFilterCategory(st) {
   if (st.id === "shuruq") return "optIn";
   if (st.id === "layl") return "nightPrayer";
   if (st.id === "eve_deeds") return "adhkar";
-  if (NAWAFIL_STATION_IDS.has(st.id)) return "nawafil";
   return "adhkar";
 }
 
@@ -1189,7 +1185,7 @@ function mergeNawafilIntoPrayerSections({ activeNow = [], upcoming = [], endedFi
     for (let i = 0; i < list.length; i++) {
       const st = list[i];
       if (!st) continue;
-      if (PRAYER_GROUP_MERGED_STATION_IDS.has(st.id)) {
+      if (NAWAFIL_STATION_IDS.has(st.id)) {
         const parentPrayerId = PRAYER_ASSOCIATED_STATION_MAP[st.id];
         const targetMode = parentPrayerId ? prayerSectionById.get(parentPrayerId) : null;
         if (targetMode && targetMode !== mode) {
