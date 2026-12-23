@@ -49,7 +49,8 @@ import {
   isQadaValidHijriKey,
   sanitizeQadaLogEntry,
   normalizeQadaLedger,
-  getQadaTotalCount
+  getQadaTotalCount,
+  cancelRaf
 } from "../state.js";
 import { bootPage, MAX_TIMEOUT_MS } from "../core-app.js";
 
@@ -75,6 +76,7 @@ const {
   fmtTime,
   buildWorshipStations,
   getStationTotalSteps,
+  getActiveTimeZone,
   escapeHtml,
   closeModal
 } = bindHooks([
@@ -99,6 +101,7 @@ const {
   "fmtTime",
   "buildWorshipStations",
   "getStationTotalSteps",
+  "getActiveTimeZone",
   "escapeHtml"
 ], ["closeModal"]);
 const { isValidDateObj } = TzDate;
@@ -171,7 +174,6 @@ function computeWorshipStreaksMemoized(history = state.worshipHistory, now) {
   trackerStreaksMemo.value = computed;
   return computed;
 }
-const getActiveTimeZone = () => (typeof coreHooks.getActiveTimeZone === "function" ? coreHooks.getActiveTimeZone() : "");
 
 /* Qada Prayer & Fasting Ledger + Opt-in Auto-Accrual (#trackerQadaCard) */
 const QADA_CATEGORIES = Object.freeze([
@@ -215,10 +217,6 @@ const QADA_CALC_FIELDS = Object.freeze([
 ]);
 const QADA_CALC_DURATION_FIELDS = Object.freeze(QADA_CALC_FIELDS.filter(f => f.isDuration));
 const QADA_CALC_LIMITS = Object.freeze(Object.fromEntries(QADA_CALC_FIELDS.map(f => [f.key, f.max])));
-
-function toastAndAnnounce(msg) {
-  toast(msg);
-}
 
 function resolveDate(now) {
   return isValidDateObj(now) ? now : new Date();
@@ -673,7 +671,7 @@ for (const [sel, action, getMsg] of [
       const res = reconcilePendingQadaAccrual(action, state.worshipHistory, new Date());
       hideAndMoveFocus($("#qadaAccrualBanner"), $("#qadaLogDayBtn"));
       renderTrackerQada();
-      toastAndAnnounce(getMsg(res));
+      toast(getMsg(res));
     };
   }
 }
@@ -799,6 +797,19 @@ function formatTrackerDaySrContext(formattedDate, count, target, isExcused) {
     : `${formattedDate}، ${count} من ${target} فرائض`;
 }
 
+function computeTrackerHistoryDayState(dateKey) {
+  const target = getWorshipDayObligatoryTarget(dateKey);
+  const count = getWorshipDayObligatoryTotalDone(state.worshipHistory, dateKey);
+  const isExcused = isWorshipDayExcused(state.worshipHistory, dateKey);
+  const isComplete = !isExcused && count >= target;
+  const isPartial = !isExcused && count > 0 && count < target;
+  const stations = state.worshipHistory[dateKey]?.stations;
+  const prayerDone = OBLIGATORY_PRAYER_IDS.map(pid => Boolean(stations?.[pid]?.done));
+  const hasFastingDot = target > OBLIGATORY_PRAYER_IDS.length;
+  const fastOn = hasFastingDot && getWorshipDayFastingStatus(state.worshipHistory, dateKey) === "fasted";
+  return { target, count, isExcused, isComplete, isPartial, prayerDone, hasFastingDot, fastOn };
+}
+
 function patchTrackerHistoryCellInPlace(dateKey, now, precomputedDateCtx = null) {
   const grid = $("#trackerHistoryGrid");
   if (!grid) return true;
@@ -812,23 +823,17 @@ function patchTrackerHistoryCellInPlace(dateKey, now, precomputedDateCtx = null)
 
   const cell = grid.querySelector(`.history-cell[data-date-key="${dateKey}"]`);
   if (cell) {
-    const target = getWorshipDayObligatoryTarget(dateKey);
-    const count = getWorshipDayObligatoryTotalDone(state.worshipHistory, dateKey);
-    const isExcused = isWorshipDayExcused(state.worshipHistory, dateKey);
-    const isComplete = !isExcused && count >= target;
-    const isPartial = !isExcused && count > 0 && count < target;
+    const { target, count, isExcused, isComplete, isPartial, prayerDone, hasFastingDot, fastOn } = computeTrackerHistoryDayState(dateKey);
     toggleClassIfChanged(cell, "is-excused", isExcused);
     toggleClassIfChanged(cell, "is-complete", isComplete);
     toggleClassIfChanged(cell, "is-partial", isPartial);
 
     const dots = typeof cell.querySelectorAll === "function" ? cell.querySelectorAll(".history-dot") : [];
-    for (let k = 0; k < OBLIGATORY_PRAYER_IDS.length && k < dots.length; k++) {
-      const on = Boolean(state.worshipHistory[dateKey]?.stations?.[OBLIGATORY_PRAYER_IDS[k]]?.done);
-      toggleClassIfChanged(dots[k], "on", on);
+    for (let k = 0; k < prayerDone.length && k < dots.length; k++) {
+      toggleClassIfChanged(dots[k], "on", prayerDone[k]);
     }
-    if (target > OBLIGATORY_PRAYER_IDS.length && dots.length > OBLIGATORY_PRAYER_IDS.length) {
-      const fastOn = getWorshipDayFastingStatus(state.worshipHistory, dateKey) === "fasted";
-      toggleClassIfChanged(dots[OBLIGATORY_PRAYER_IDS.length], "on", fastOn);
+    if (hasFastingDot && dots.length > prayerDone.length) {
+      toggleClassIfChanged(dots[prayerDone.length], "on", fastOn);
     }
 
     setTextIfChanged(cell.querySelector?.(".history-count-lbl"), isExcused ? "عذر" : `${count}/${target}`);
@@ -939,7 +944,7 @@ function renderTrackerFastingBox(dateCtx, now) {
   const handleAddFastingQada = () => {
     if (adjustQadaCategory("fasting", 1, now)) {
       renderTrackerQada(now);
-      toastAndAnnounce("تمت إضافة يوم صيام واحد إلى سجل القضاء");
+      toast("تمت إضافة يوم صيام واحد إلى سجل القضاء");
     }
   };
 
@@ -950,7 +955,7 @@ function renderTrackerFastingBox(dateCtx, now) {
     if (!patchTrackerHistoryCellInPlace(hijriKey, now)) {
       renderTrackerHistory(now);
     }
-    toastAndAnnounce(nextStatus === targetStatus ? enabledMsg : clearedMsg);
+    toast(nextStatus === targetStatus ? enabledMsg : clearedMsg);
   };
 
   for (const node of [box, row]) {
@@ -968,7 +973,7 @@ function renderTrackerFastingBox(dateCtx, now) {
         ? `${fastedCount} صيام، يوم عذر شرعي`
         : (isFasted ? `${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء` : `${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`));
     box.onclick = isProhibited ? null : () => {
-      if (dayExcused) { toastAndAnnounce("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر"); return; }
+      if (dayExcused) { toast("يوم عذر شرعي — لا يُسجَّل الصيام في أيام العذر"); return; }
       handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
     };
   }
@@ -1250,7 +1255,7 @@ function renderTrackerChecklist(now) {
         coreHooks.refreshWorshipProgressUI?.();
       }
       const label = st ? st.name : OBLIGATORY_SHORT_LABELS[pid];
-      toastAndAnnounce(isDone ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`);
+      toast(isDone ? `تم إتمام «${label}»` : `تم إلغاء إتمام «${label}»`);
     };
   });
 
@@ -1282,20 +1287,13 @@ function buildTrackerHistoryCellData(todayHijri, offsetDays, todayKey, activeDat
   const h = addHijriDays(todayHijri, -offsetDays);
   const key = getHijriDateKey(h);
   const { dowLabel, dayNum, formattedDate } = getTrackerHistoryDateMeta(h, key, todayKey, hijriOffsetKey, refNow);
-  const target = getWorshipDayObligatoryTarget(key);
-  const count = getWorshipDayObligatoryTotalDone(state.worshipHistory, key);
-  const isExcused = isWorshipDayExcused(state.worshipHistory, key);
-  const isComplete = !isExcused && count >= target;
-  const isPartial = !isExcused && count > 0 && count < target;
+  const { target, count, isExcused, isComplete, isPartial, prayerDone, hasFastingDot, fastOn } = computeTrackerHistoryDayState(key);
   const isToday = key === todayKey;
   const isSelected = key === activeDateKey;
   const srContext = formatTrackerDaySrContext(formattedDate, count, target, isExcused);
-  const prayerDotsHtml = OBLIGATORY_PRAYER_IDS.map(pid => {
-    const on = Boolean(state.worshipHistory[key]?.stations?.[pid]?.done);
-    return `<span class="history-dot${on ? " on" : ""}"></span>`;
-  }).join("");
-  const fastingDotHtml = target > OBLIGATORY_PRAYER_IDS.length
-    ? `<span class="history-dot is-fasting${getWorshipDayFastingStatus(state.worshipHistory, key) === "fasted" ? " on" : ""}"></span>`
+  const prayerDotsHtml = prayerDone.map(on => `<span class="history-dot${on ? " on" : ""}"></span>`).join("");
+  const fastingDotHtml = hasFastingDot
+    ? `<span class="history-dot is-fasting${fastOn ? " on" : ""}"></span>`
     : "";
   const dotsHtml = prayerDotsHtml + fastingDotHtml;
   const className = `history-cell sl${isToday ? " is-today" : ""}${isExcused ? " is-excused" : (isComplete ? " is-complete" : (isPartial ? " is-partial" : ""))}${isSelected ? " is-selected" : ""}`;
@@ -1473,10 +1471,7 @@ function runExcusedAlertSync() {
 }
 
 function cancelScheduledExcusedAlertSync() {
-  if (pendingExcusedAlertSyncRafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(pendingExcusedAlertSyncRafId);
-  }
-  pendingExcusedAlertSyncRafId = null;
+  pendingExcusedAlertSyncRafId = cancelRaf(pendingExcusedAlertSyncRafId);
   if (pendingExcusedAlertSyncTaskId !== null) {
     if (pendingExcusedAlertSyncTaskIsIdle && typeof cancelIdleCallback === "function") {
       cancelIdleCallback(pendingExcusedAlertSyncTaskId);
@@ -1547,7 +1542,7 @@ if (trackerExcusedPauseToggle) {
     const active = setExcusedPauseActive(e.target.checked, syncNow);
     applyExcusedPauseToggleUI(syncNow);
     schedulePostPaintExcusedAlertSync();
-    toastAndAnnounce(
+    toast(
       active
         ? "تم تفعيل الإيقاف المؤقت للعذر الشرعي وحفظ السلسلة وكتم تنبيهات الأذان"
         : "تم إيقاف وضع العذر الشرعي"
@@ -2079,7 +2074,7 @@ function commitUnifiedQadaCalc() {
   clearQadaCalcError();
   resetQadaCalcInputs();
   renderTrackerQada();
-  toastAndAnnounce(`تمت ${formatQadaCalcSummary(res.calc)}`);
+  toast(`تمت ${formatQadaCalcSummary(res.calc)}`);
   return true;
 }
 
@@ -2155,7 +2150,7 @@ function bindQadaTabAndFormHandlers() {
   bindClickOnce("#qadaUndoBtn", () => {
     if (undoQadaAction()) {
       renderTrackerQada();
-      toastAndAnnounce("تم التراجع عن آخر تعديل في سجل القضاء");
+      toast("تم التراجع عن آخر تعديل في سجل القضاء");
     }
   });
 }
@@ -2470,14 +2465,11 @@ bootPage({
 });
 
 export {
-  QADA_IMPORT_MAX_BYTES,
   QADA_HIJRI_YEAR_DAYS,
   QADA_RAMADAN_DAYS,
   computeQadaCustomAddInput,
   isTrackerPrayerTimesFresh,
   loadQadaLedger,
-  validateQadaCategoryMapStrict,
-  validateQadaLedgerImport,
   importQadaLedgerJson,
   undoQadaAction,
   resetQadaLedger,

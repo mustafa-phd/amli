@@ -1,5 +1,5 @@
 import TzDate, {
-  isValidDateObj, CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
+  isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings,
   serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext,
   ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus,
@@ -15,7 +15,7 @@ import TzDate, {
   READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS,
   READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY,
   IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS,
-  TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus,
+  TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf,
   isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, normalizeUiDigits,
   isolateLtr, isIosDevice, isIosSafariBrowser, getRequiredDetailBuckets
 } from "./state.js";
@@ -43,7 +43,7 @@ function resetToastAction(btn) {
   btn.hidden = true; btn.textContent = ""; btn.onclick = null;
 }
 function cancelPendingToastPopover() {
-  if (toast._raf != null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(toast._raf);
+  cancelRaf(toast._raf);
   toast._raf = null;
 }
 function dismissToast() {
@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=30";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=30";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=31";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=31";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -186,15 +186,10 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
   window.addEventListener("load", () => {
-    const preloadOverlays = () => {
+    scheduleIdleWork(() => {
       if (typeof navigator !== "undefined" && navigator.connection?.saveData) return;
       ensureOverlaysCss();
-    };
-    if (typeof requestIdleCallback === "function") {
-      requestIdleCallback(preloadOverlays, { timeout: 2000 });
-    } else {
-      setTimeout(preloadOverlays, 2000);
-    }
+    }, 2000, 2000);
   });
 }
 
@@ -1259,7 +1254,7 @@ function scheduleAfterFrameIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) 
   } else {
     run();
   }
-  return () => { off = true; if (raf !== null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf); stop?.(); };
+  return () => { off = true; cancelRaf(raf); stop?.(); };
 }
 let _paintReady = false, _paintQ = [];
 function markFirstPaintReady() { if (_paintReady) return; _paintReady = true; for (const f of _paintQ.splice(0)) f(); }
@@ -1901,14 +1896,19 @@ function prefetchCitiesJson() {
 }
 const WARMUP_KEY_MAP = { notif: "notif-ui", location: "location-hub", calc: "location-hub", tasbih: "tasbih-modal", timetable: "imsakiyah-modal", qibla: "qibla", hijri: "hijri-modal", guide: "deed-modal" };
 function bindModalWarmup(el, kind) {
-  if (!el || typeof el.addEventListener !== "function" || el.dataset?.warmupBound) return;
-  if (el.dataset) el.dataset.warmupBound = "1";
+  const boundKey = typeof kind === "function" ? "interactionsWarmupBound" : "warmupBound";
+  if (!el || typeof el.addEventListener !== "function" || el.dataset?.[boundKey]) return;
+  if (el.dataset) el.dataset[boundKey] = "1";
   let done = false;
   const run = () => {
     if (done || (typeof navigator !== "undefined" && navigator.connection?.saveData)) return;
     done = true;
     el.removeEventListener("pointerdown", run);
     el.removeEventListener("focusin", run);
+    if (typeof kind === "function") {
+      kind();
+      return;
+    }
     ensureOverlaysCss();
     if (kind === "location") prefetchCitiesJson();
     const key = WARMUP_KEY_MAP[kind];
@@ -1990,8 +1990,7 @@ Object.assign(coreHooks, {
   normalizeReaderLineHeight, loadReaderPrefs, dayMatchCache, itemDetailCache, renderTasbihUI, renderTrackerTab,
   normalizeReaderAutoScrollSpeed, isWakeLockSupported, getIslamicDayContext, computeAutoHijriDate, setHijriOffset,
   getEffectiveAlertPrefs, loadReaderModule, loadProvenancePopoverModule, syncDisclosureTrigger,
-  scheduleNextSunsetRollover, loadDeedModalModule, loadCollectionsPrefsModule,
-  CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS
+  scheduleNextSunsetRollover, loadDeedModalModule, loadCollectionsPrefsModule
 });
 
 const _extractedCoreDefaults = { getItemProgress: _fallbackGetItemProgress, setStepChecked: _fallbackSetStepChecked, toggleItemCompleteAll: _fallbackToggleItemCompleteAll, getCanonicalShelf: _fbCanonicalShelf, isPendingTextPractice: _fbPendingPractice, normArSearch: _fbNormArSearch, matchesAllTokens: _fbMatchesAllTokens };
@@ -2024,7 +2023,7 @@ export {
   autoDetectLocationByIpIfUnset, syncLocationUI, syncSettingsCalcSummary, getCalcMethodMeta, applyCalcSettingsUpdate,
   getEffectiveAlertPrefs, triggerBackgroundAlertSync, openMonthlyTimetableModal, loadAlertSyncModule,
   loadDeedModalModule, toggleHeaderPopover, unlockAlertAudio, isAdhanClipCached, cacheAdhanClip,
-  pruneUnusedAdhanCache, clampReaderFontSize, computeAppFontSizePx, computeUiFontScale, normalizeReaderLineHeight,
+  pruneUnusedAdhanCache, clampReaderFontSize, computeUiFontScale, normalizeReaderLineHeight,
   saveReaderPrefsToStorage, isStructuralNote,
   openTasbihInTracker, ensureCitationsLoaded, SYNCED_STORAGE_KEY_DOMAINS,
   SYNCED_STORAGE_KEYS, ALL_SYNC_DOMAINS, observedStorageRaw, safeGetStorageItem, rehydrateReaderPrefsFromStorage,

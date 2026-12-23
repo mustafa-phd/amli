@@ -11,7 +11,7 @@ import {
   setSvgIcon,
   normalizeUiDigits,
   isolateLtr,
-  buildTasbihLaunchButtonsHtml as buildTasbihButtonsHtml
+  buildTasbihLaunchButtonsHtml
 } from "./state.js";
 import { renderDataPending, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./state.js";
 import {
@@ -32,19 +32,6 @@ import {
   openItemReader,
   closeDlgSourcePopover
 } from "./core-app.js";
-
-const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
-  zahra: "بدء تسبيح الزهراء",
-  istighfar70: "بدء الاستغفار 70 مرة",
-  afw300: "بدء «العفو» 300 مرة"
-});
-
-function buildTasbihLaunchButtonsHtml(stationId) {
-  return buildTasbihButtonsHtml(stationId, pid => {
-    const label = STATION_TASBIH_LAUNCH_LABELS[pid];
-    return label ? { id: pid, label } : null;
-  });
-}
 
 function announceCompletionToggle(title, done) {
   const msg = done ? `تم إتمام «${title}»` : `تم إلغاء إتمام «${title}»`;

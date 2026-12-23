@@ -10,7 +10,7 @@ import {
   safeGetStorageItem,
   safeSetStorageItem,
   notifyBackupDataChanged,
-  buildTasbihLaunchButtonsHtml as buildTasbihButtonsHtml
+  buildTasbihLaunchButtonsHtml
 } from "./state.js";
 import { lookupDayBucketIds } from "./day-buckets.js";
 
@@ -961,13 +961,6 @@ function setTasbihHaptic(enabled) {
 function setTasbihFullAreaTap(enabled) {
   return updateTasbihPref("fullAreaTap", enabled, on => {
     announceStatus(on ? "تم تفعيل التسبيح بلمس كامل النافذة" : "تم إيقاف التسبيح بلمس كامل النافذة");
-  });
-}
-
-function buildTasbihLaunchButtonsHtml(stationId) {
-  return buildTasbihButtonsHtml(stationId, pid => {
-    const p = typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid) ? TASBIH_PRESETS[pid] : null;
-    return p ? { id: p.id, label: p.launchLabel } : null;
   });
 }
 

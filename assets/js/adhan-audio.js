@@ -12,7 +12,8 @@ import {
   ic,
   isAdhanClipMode,
   resolveStationSoundMode,
-  getReferencedAdhanClipIds
+  getReferencedAdhanClipIds,
+  cancelRaf
 } from "./state.js";
 
 const TONAL_NOTES = [
@@ -326,12 +327,8 @@ function ensureAdhanBanner() {
 }
 
 function cancelAdhanBannerMeasure() {
-  if (adhanBannerMeasureRafId !== null) {
-    if (typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(adhanBannerMeasureRafId);
-    }
-    adhanBannerMeasureRafId = null;
-  }
+  cancelRaf(adhanBannerMeasureRafId);
+  adhanBannerMeasureRafId = null;
 }
 
 function showAdhanBanner(text, opts = {}) {

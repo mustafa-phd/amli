@@ -1,7 +1,16 @@
 // Lazy ES module: location-hub
 
 import AstroEngine from "./astro-engine.js";
-import { serializeCalcSettingsKey, HIGH_LATITUDE_RULE_IDS, ASR_MADHAB_IDS } from "./state.js";
+import {
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  DEFAULT_CALC_SETTINGS,
+  serializeCalcSettingsKey,
+  HIGH_LATITUDE_RULE_IDS,
+  ASR_MADHAB_IDS
+} from "./state.js";
+import { CALC_METHODS } from "./core-app.js";
 import {
   loadCitiesCatalogData,
   getLoadedCitiesCatalog,
@@ -35,9 +44,9 @@ import {
   clearFieldError,
   hideAndMoveFocus,
   isolateLtr,
-  isViewportMinWidth
+  isViewportMinWidth,
+  cancelRaf
 } from "./state.js";
-const { CALC_SETTINGS_VERSION, CALC_ANGLE_MIN, CALC_ANGLE_MAX, CALC_METHODS, DEFAULT_CALC_SETTINGS } = coreHooks;
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
   Jafari: `الفجر ${isolateLtr("16°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
   Tehran: `الفجر ${isolateLtr("17.7°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
@@ -83,6 +92,7 @@ const {
   matchesAllTokens,
   getLocationPillText,
   getLocationSourceLabel,
+  formatApproxCoords,
   persistLocation,
   syncLocationUI,
   migrateLegacyLocationIfNeeded,
@@ -104,6 +114,7 @@ const {
   "matchesAllTokens",
   "getLocationPillText",
   "getLocationSourceLabel",
+  "formatApproxCoords",
   "persistLocation",
   "syncLocationUI",
   "migrateLegacyLocationIfNeeded",
@@ -121,12 +132,6 @@ const {
   "resetSharedModalState",
   "closeModal"
 ]);
-const formatApproxCoords = (lat, lng) => {
-  if (typeof coreHooks.formatApproxCoords === "function") return coreHooks.formatApproxCoords(lat, lng);
-  const la = Number(lat);
-  const ln = Number(lng);
-  return Number.isFinite(la) && Number.isFinite(ln) ? `${la.toFixed(2)}°, ${ln.toFixed(2)}°` : "";
-};
 function isCalcDraftDirty(draft, saved) {
   return serializeCalcSettingsKey(normalizeCalcSettings(draft)) !== serializeCalcSettingsKey(normalizeCalcSettings(saved));
 }
@@ -931,12 +936,8 @@ const locationSearchController = (() => {
       clearTimeout(localDebounceTimer);
       localDebounceTimer = null;
     }
-    if (localRenderRafId !== null) {
-      if (typeof cancelAnimationFrame === "function") {
-        cancelAnimationFrame(localRenderRafId);
-      }
-      localRenderRafId = null;
-    }
+    cancelRaf(localRenderRafId);
+    localRenderRafId = null;
   }
 
   function cancelRemote() {
@@ -1550,9 +1551,7 @@ function openCalcSettingsModal(triggerEl) {
 
   let calcRenderRafId = null;
   const cancelPendingCalcRender = () => {
-    if (calcRenderRafId !== null && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(calcRenderRafId);
-    }
+    cancelRaf(calcRenderRafId);
     calcRenderRafId = null;
   };
 

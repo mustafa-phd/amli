@@ -731,7 +731,6 @@ export {
   precomputeSearchFields,
   createChunkedIdlePrecomputer,
   matchesAllTokens,
-  titleMatchRank,
   SEARCH_QUERY_SYNONYMS,
   buildExpandedQueryGroups,
   getSearchQuerySpec,

@@ -688,19 +688,41 @@ function isViewportMinWidth(minPx = 1024) {
   return typeof window.innerWidth === "number" && window.innerWidth >= minPx;
 }
 
+const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
+  zahra: "بدء تسبيح الزهراء",
+  istighfar70: "بدء الاستغفار 70 مرة",
+  afw300: "بدء «العفو» 300 مرة"
+});
+
+function defaultTasbihLaunchResolver(pid) {
+  const label = typeof pid === "string" && Object.hasOwn(STATION_TASBIH_LAUNCH_LABELS, pid)
+    ? STATION_TASBIH_LAUNCH_LABELS[pid]
+    : "";
+  return label ? { id: pid, label } : null;
+}
+
 function buildTasbihLaunchButtonsHtml(stationId, presetsMapOrResolver, resolveItem) {
-  const isDefaultMap = typeof presetsMapOrResolver === "function";
-  const presetsMap = isDefaultMap ? STATION_TASBIH_PRESETS : (presetsMapOrResolver || STATION_TASBIH_PRESETS);
-  const resolver = isDefaultMap ? presetsMapOrResolver : resolveItem;
+  const isDefaultMap = typeof presetsMapOrResolver === "function" || presetsMapOrResolver == null;
+  const presetsMap = isDefaultMap ? STATION_TASBIH_PRESETS : presetsMapOrResolver;
+  const resolver = typeof presetsMapOrResolver === "function"
+    ? presetsMapOrResolver
+    : (typeof resolveItem === "function" ? resolveItem : defaultTasbihLaunchResolver);
   const presetIds = typeof stationId === "string" && presetsMap && Object.hasOwn(presetsMap, stationId)
     ? presetsMap[stationId]
     : null;
-  if (!presetIds || !presetIds.length || typeof resolver !== "function") return "";
+  if (!presetIds || !presetIds.length) return "";
   return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
     const item = resolver(pid);
     if (!item || !item.label) return "";
     return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${item.id}" aria-label="${item.label}">${ic("tasbih", "s16")}<span>${item.label}</span></button>`;
   }).join("") + `</div>`;
+}
+
+function cancelRaf(id) {
+  if (id != null && typeof cancelAnimationFrame === "function") {
+    try { cancelAnimationFrame(id); } catch {}
+  }
+  return null;
 }
 
 function runSafe(fn) {
@@ -1249,7 +1271,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=30";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=31";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -1738,8 +1760,6 @@ function detachReducedMotionListener() {
   try {
     if (typeof cachedReducedMotionMql.removeEventListener === "function") {
       cachedReducedMotionMql.removeEventListener("change", cachedReducedMotionChangeHandler);
-    } else if (typeof cachedReducedMotionMql.removeListener === "function") {
-      cachedReducedMotionMql.removeListener(cachedReducedMotionChangeHandler);
     }
   } catch {}
   cachedReducedMotionChangeHandler = null;
@@ -1773,8 +1793,6 @@ function prefersReducedMotion() {
         cachedReducedMotionChangeHandler = onChange;
         if (typeof mql.addEventListener === "function") {
           mql.addEventListener("change", onChange);
-        } else if (typeof mql.addListener === "function") {
-          mql.addListener(onChange);
         }
       }
     }
@@ -1912,12 +1930,12 @@ export {
   isSwControlledPage,
   getDetailCacheHandle,
   resetDetailCacheHandle,
-  matchInDetailCache,
   putInDetailCache,
   fetchCachedDetailChunk,
   STATION_TASBIH_PRESETS,
   isViewportMinWidth,
   buildTasbihLaunchButtonsHtml,
+  cancelRaf,
   runSafe,
   createCachedIdbOpener,
   ALERT_CATCHUP_MS,
@@ -3371,10 +3389,8 @@ export function scheduleElementFocus(getTarget, isStillOpen = null) {
   });
   return () => {
     cancelled = true;
-    if (typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(rafId1);
-      if (rafId2 !== null) cancelAnimationFrame(rafId2);
-    }
+    cancelRaf(rafId1);
+    cancelRaf(rafId2);
   };
 }
 
@@ -3739,10 +3755,8 @@ export function appendNodesInFrames(container, items, options = {}) {
 
   return () => {
     cancelled = true;
-    if (rafId !== null && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(rafId);
-      rafId = null;
-    }
+    cancelRaf(rafId);
+    rafId = null;
   };
 }
 

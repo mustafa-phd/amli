@@ -26,6 +26,7 @@ import {
   normalizeUiDigits,
   copyTextFallback,
   prefersReducedMotion,
+  cancelRaf,
   readLocalStorageJson,
   writeLocalStorageJson,
   notifyBackupDataChanged,
@@ -615,13 +616,6 @@ function renderReaderArabicSegmentsHtml(text) {
   return html;
 }
 
-function cancelRaf(id) {
-  if (id !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(id);
-  }
-  return null;
-}
-
 function resetReaderProgressUI() {
   readerProgressRafId = cancelRaf(readerProgressRafId);
   readerScrollRafId = cancelRaf(readerScrollRafId);
@@ -1022,9 +1016,7 @@ async function openReaderGuideSheet() {
     ensureReaderGuideBodyRendered().catch(() => {});
   };
   if (typeof requestAnimationFrame === "function") {
-    if (readerGuideRenderRafId !== null && typeof cancelAnimationFrame === "function") {
-      cancelAnimationFrame(readerGuideRenderRafId);
-    }
+    readerGuideRenderRafId = cancelRaf(readerGuideRenderRafId);
     readerGuideRenderRafId = requestAnimationFrame(renderBody);
   } else {
     await ensureReaderGuideBodyRendered();
@@ -1042,10 +1034,7 @@ function closeReaderSheet(sheetSel, fallbackBtnSel, restoreFocus = true, beforeH
 }
 
 function closeReaderGuideSheet(restoreFocus = true) {
-  if (readerGuideRenderRafId !== null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(readerGuideRenderRafId);
-  }
-  readerGuideRenderRafId = null;
+  readerGuideRenderRafId = cancelRaf(readerGuideRenderRafId);
   closeReaderSheet("#readerGuideSheet", "#readerGuideBtn", restoreFocus);
 }
 

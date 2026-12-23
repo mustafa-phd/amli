@@ -16,7 +16,8 @@ import {
   announceStatus,
   formatArCount,
   normalizeUiDigits,
-  lazyHooks
+  lazyHooks,
+  cancelRaf
 } from "./state.js";
 import {
   fmtTime,
@@ -811,10 +812,8 @@ function renderMonthlyTimetableBody(options = {}) {
     try { state.activeModal._imsakiyahRo.disconnect(); } catch {}
     state.activeModal._imsakiyahRo = null;
   }
-  if (state.activeModal._imsakiyahRafId != null && typeof cancelAnimationFrame === "function") {
-    cancelAnimationFrame(state.activeModal._imsakiyahRafId);
-    state.activeModal._imsakiyahRafId = null;
-  }
+  cancelRaf(state.activeModal._imsakiyahRafId);
+  state.activeModal._imsakiyahRafId = null;
 
   preserveFocusAcrossRender(
     dlgBody,
