@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v25';
+const CACHE_NAME = 'amli-v26';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -32,20 +32,24 @@ const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'm
 const EXCUSED_MUTE_STATION_IDS = new Set([...OBLIGATORY_ADHAN_STATION_IDS, 'imsak', 'iftar']);
 const CORE_ASSETS = [
   './index.html',
+  './calendar.html',
+  './library.html',
+  './tracker.html',
+  './settings.html',
   './aml.html',
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=25',
+  './assets/icons/sprite.svg?v=26',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=25',
-  './assets/css/base.min.css?v=25',
+  './assets/js/skeleton-boot.min.js?v=26',
+  './assets/css/base.min.css?v=26',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
   './assets/js/shared-shell.min.js',
   './assets/js/tz-date.min.js',
-  './assets/css/times.min.css?v=25',
-  './assets/js/pages/times.min.js?v=25',
+  './assets/css/times.min.css?v=26',
+  './assets/js/pages/times.min.js?v=26',
   './assets/js/astro-engine.min.js',
   './assets/js/day-buckets.min.js',
   './assets/js/worship-schedule.min.js',
@@ -56,9 +60,9 @@ const CORE_ASSETS = [
   './data/sources_catalog.json',
   './data/cities.json'
 ];
-const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(2, 13));
-const AML_ONLY_ASSETS = new Set(['./aml.html']);
-const HOME_OR_AML_ASSETS = new Set(['./data/sources_catalog.json']);
+const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(0, 17));
+const AML_ONLY_ASSETS = new Set(['./data/sources_catalog.json']);
+const DEFERRED_FRESH_ASSETS = new Set(['./data/cities.json']);
 const HTML_CLEAN_ROUTES = {
   './index.html': './',
   './calendar.html': './calendar',
@@ -122,7 +126,9 @@ function isImmutableStaticAsset(urlOrPath) {
 
 function selectFreshInstallAssets(clientsList) {
   const list = Array.isArray(clientsList) ? clientsList : [];
-  if (list.length === 0) return CORE_ASSETS.filter(url => !AML_ONLY_ASSETS.has(url));
+  if (list.length === 0) {
+    return CORE_ASSETS.filter(url => !AML_ONLY_ASSETS.has(url) && !DEFERRED_FRESH_ASSETS.has(url));
+  }
   let needsHome = false;
   let needsAml = false;
   for (const client of list) {
@@ -134,9 +140,9 @@ function selectFreshInstallAssets(clientsList) {
     } catch {}
   }
   return CORE_ASSETS.filter(url => {
+    if (DEFERRED_FRESH_ASSETS.has(url)) return false;
     if (SHARED_SHELL_ASSETS.has(url)) return true;
     if (AML_ONLY_ASSETS.has(url)) return needsAml;
-    if (HOME_OR_AML_ASSETS.has(url)) return needsHome || needsAml;
     return needsHome;
   });
 }
@@ -251,8 +257,8 @@ self.addEventListener('activate', e => {
           return caches.delete(k);
         })
     );
-    if (typeof self.registration?.navigationPreload?.enable === 'function') {
-      try { await self.registration.navigationPreload.enable(); } catch {}
+    if (typeof self.registration?.navigationPreload?.disable === 'function') {
+      try { await self.registration.navigationPreload.disable(); } catch {}
     }
     await self.clients.claim();
     if (keys.includes(DETAIL_CACHE_NAME)) {
@@ -476,17 +482,19 @@ self.addEventListener('fetch', e => {
   };
 
   if (isNavDoc) {
-    // Stale-while-revalidate: the cached page is shown instantly, the network refreshes it in the background.
-    // On cache misses, resolve e.respondWith() as soon as headers arrive and run version inspection/caching in e.waitUntil().
+    // Cache-first for versioned HTML shells: serve cached pages immediately without
+    // speculative network refetches, HTML decoding, or CacheStorage rewrites on hits.
+    // On cache misses, stream the network response immediately and verify/cache it in e.waitUntil().
     let bgCachePromise = Promise.resolve();
     const scheduleNavCache = res => {
       try {
         bgCachePromise = cacheNavigationIfSameVersion(res.clone(), navCachePromise, cacheKey);
       } catch {}
     };
-    const navNetworkPromise = Promise.resolve(e.preloadResponse)
-      .then(preloaded => preloaded || fetch(e.request, { cache: 'no-cache' }))
-      .catch(() => fetch(e.request, { cache: 'no-cache' }))
+    const offlineFallback = () => navCachePromise
+      .then(cache => cache.match('./index.html'))
+      .then(sanitizeOrOffline);
+    const fetchMissAndCache = () => fetch(e.request, { cache: 'no-cache' })
       .then(res => {
         if (res && res.redirected) {
           return sanitizeResponse(res).then(clean => {
@@ -500,22 +508,19 @@ self.addEventListener('fetch', e => {
           scheduleNavCache(res);
         }
         return res;
-      });
-    const offlineFallback = () => navCachePromise
-      .then(cache => cache.match('./index.html'))
-      .then(sanitizeOrOffline);
-    e.respondWith(
-      navCachePromise
-        .then(cache => cache.match(cacheKey))
-        .then(cached => (cached ? (cached.redirected ? sanitizeResponse(cached) : cached) : navNetworkPromise))
-        .catch(() => navNetworkPromise.catch(offlineFallback))
-        .then(res => res || offlineFallback())
-    );
-    e.waitUntil(
-      navNetworkPromise
-        .then(() => bgCachePromise)
-        .catch(() => {})
-    );
+      })
+      .catch(offlineFallback);
+
+    const navResponsePromise = navCachePromise
+      .then(cache => cache.match(cacheKey))
+      .then(cached => (cached ? (cached.redirected ? sanitizeResponse(cached) : cached) : fetchMissAndCache()))
+      .catch(fetchMissAndCache)
+      .then(res => res || offlineFallback());
+
+    e.respondWith(navResponsePromise);
+    if (typeof e.waitUntil === 'function') {
+      e.waitUntil(navResponsePromise.then(() => bgCachePromise).catch(() => {}));
+    }
     return;
   }
 
