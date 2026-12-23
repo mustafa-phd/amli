@@ -30,6 +30,7 @@ import {
   DEFAULT_COLLECTION_ID
 } from "../../assets/js/state.js";
 import { setTasbihHaptic, loadTasbihState } from "../../assets/js/tasbih-state.js";
+import { showTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/shared-shell.js";
 import {
   bootPage,
   hasActivePageConfig,
@@ -724,33 +725,100 @@ async function runCrossTabSyncChecks(assert) {
     ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
       [todayKey]: { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 0, tasbihSessions: 0 }
     }));
-    // Stale Tab B marks Dhuhr complete
+    // Stale Tab B marks Dhuhr complete (debounced until flush)
+    ls.resetCounters();
     syncStationToWorshipHistory(todayKey, "dhuhr", { done: true, steps: [] });
+    assert(ls.getWriteCount() === 0, `Debounced syncStationToWorshipHistory must do 0 sync writes before flush, got ${ls.getWriteCount()}`);
+    flushWorshipHistorySave();
     const afterConcurrentPrayers = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
     assert(afterConcurrentPrayers[todayKey]?.stations?.subh?.done === true, "Concurrent Dhuhr write erased Tab A's Fajr completion");
     assert(afterConcurrentPrayers[todayKey]?.stations?.dhuhr?.done === true, "Concurrent Dhuhr write failed to save Dhuhr");
 
     // Unchecking Fajr in Tab B removes only Fajr and keeps Dhuhr intact
     syncStationToWorshipHistory(todayKey, "subh", null);
+    flushWorshipHistorySave();
     const afterUncheckFajr = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
     assert(!afterUncheckFajr[todayKey]?.stations?.subh, "Unchecking Fajr did not remove Fajr");
     assert(afterUncheckFajr[todayKey]?.stations?.dhuhr?.done === true, "Unchecking Fajr erased Dhuhr");
 
-    // 6b. Single-tab prayer toggle performs at most 1 localStorage.getItem read total (no duplicate history or linkedBackup reads)
+    // 6b. 5-prayer toggle burst performs 0 sync localStorage writes/reads before flush, and 1 read + 1 write on flush
     ls.resetCounters();
-    syncStationToWorshipHistory(todayKey, "asr", { done: true, steps: [] });
+    for (const pid of ["subh", "dhuhr", "asr", "maghrib", "isha"]) {
+      syncStationToWorshipHistory(todayKey, pid, { done: true, steps: [] });
+    }
+    assert(
+      ls.getWriteCount() === 0,
+      `Expected 0 localStorage.setItem writes during 5-prayer burst before flush, got ${ls.getWriteCount()}`
+    );
+    assert(
+      ls.getReadCount() === 0,
+      `Expected 0 localStorage.getItem reads during 5-prayer burst before flush, got ${ls.getReadCount()}`
+    );
+    flushWorshipHistorySave();
     assert(
       ls.getReadCount(WORSHIP_HISTORY_KEY) === 1,
-      `Expected 1 ${WORSHIP_HISTORY_KEY} read on single-tab prayer toggle, got ${ls.getReadCount(WORSHIP_HISTORY_KEY)}`
+      `Expected 1 ${WORSHIP_HISTORY_KEY} read on flush after 5-prayer burst, got ${ls.getReadCount(WORSHIP_HISTORY_KEY)}`
     );
     assert(
       ls.getReadCount(LINKED_BACKUP_ACTIVE_KEY) === 0,
       `Expected 0 ${LINKED_BACKUP_ACTIVE_KEY} reads once cached, got ${ls.getReadCount(LINKED_BACKUP_ACTIVE_KEY)}`
     );
     assert(
-      ls.getReadCount() === 1,
-      `Expected 1 total localStorage.getItem read on single-tab prayer toggle, got ${ls.getReadCount()}`
+      ls.getWriteCount(WORSHIP_HISTORY_KEY) === 1,
+      `Expected 1 ${WORSHIP_HISTORY_KEY} write on flush after 5-prayer burst, got ${ls.getWriteCount(WORSHIP_HISTORY_KEY)}`
     );
+
+    // 6b2. Shared-shell popover reuse & native dialog transition ordering
+    {
+      let popOpen = false, hideCalls = 0, showCalls = 0;
+      const bodyHost = {
+        children: [],
+        appendChild(node) { node.parentNode = this; if (!this.children.includes(node)) this.children.push(node); return node; }
+      };
+      const prevBody = document.body;
+      document.body = bodyHost;
+      try {
+        const fakePop = {
+          id: "snack",
+          hidden: true,
+          parentNode: bodyHost,
+          matches(sel) { return sel === ":popover-open" && popOpen; },
+          showPopover() { showCalls++; popOpen = true; },
+          hidePopover() { hideCalls++; popOpen = false; }
+        };
+        showTopLayerPopover(fakePop);
+        assert(showCalls === 1 && hideCalls === 0, `First showTopLayerPopover should call showPopover once (show=${showCalls}, hide=${hideCalls})`);
+        showTopLayerPopover(fakePop);
+        assert(showCalls === 1 && hideCalls === 0, `Repeated showTopLayerPopover in same host must reuse open popover without hide/show thrash (show=${showCalls}, hide=${hideCalls})`);
+        showTopLayerPopover(fakePop, { forcePromote: true });
+        assert(showCalls === 2 && hideCalls === 1, `forcePromote must re-promote open popover (show=${showCalls}, hide=${hideCalls})`);
+
+        const dialogEvents = [];
+        let dlgHidden = true, dlgOpen = false;
+        const fakeDlg = {
+          isConnected: true,
+          get hidden() { return dlgHidden; },
+          set hidden(v) { dlgHidden = v; dialogEvents.push(`hidden=${v}`); },
+          get open() { return dlgOpen; },
+          appendChild(node) { node.parentNode = this; dialogEvents.push(`append:${node.id}`); return node; },
+          showModal() { dlgOpen = true; dialogEvents.push("showModal"); },
+          close() { dlgOpen = false; dialogEvents.push(`close(hidden=${dlgHidden})`); }
+        };
+        openNativeDialog(fakeDlg);
+        assert(
+          dialogEvents.indexOf("hidden=false") !== -1 &&
+          dialogEvents.indexOf("hidden=false") < dialogEvents.indexOf("showModal"),
+          `openNativeDialog must unhide before showModal (${dialogEvents.join(",")})`
+        );
+        closeNativeDialog(fakeDlg);
+        assert(
+          dialogEvents.includes("close(hidden=true)"),
+          `closeNativeDialog must set dlg.hidden = true before calling dlg.close() (${dialogEvents.join(",")})`
+        );
+      } finally {
+        document.body = prevBody;
+      }
+    }
 
     // 6c. linkedBackupActiveCache invalidates on cross-tab storage event (key or null) and visibility sync
     ls.map.delete(LINKED_BACKUP_ACTIVE_KEY);

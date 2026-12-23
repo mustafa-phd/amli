@@ -1010,16 +1010,32 @@ async function ensureReaderGuideBodyRendered() {
   ctx.guideRendered = true;
 }
 
+let readerGuideRenderRafId = null;
+
 async function openReaderGuideSheet() {
   const sheet = $("#readerGuideSheet");
   if (!sheet) return;
   closeReaderCollectionSheet(false);
   pauseReaderAutoScroll();
   readerSheetTriggerEl = $("#readerGuideBtn");
-  await ensureReaderGuideBodyRendered();
+  const ctx = state.activeReader;
   openNativeDialog(sheet);
   const closeBtn = $("#readerGuideCloseBtn") || $("#readerGuideDialog");
   if (closeBtn) closeBtn.focus();
+  if (!ctx || ctx.guideRendered) return;
+  const renderBody = () => {
+    readerGuideRenderRafId = null;
+    if (sheet.hidden || state.activeReader !== ctx) return;
+    ensureReaderGuideBodyRendered().catch(() => {});
+  };
+  if (typeof requestAnimationFrame === "function") {
+    if (readerGuideRenderRafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(readerGuideRenderRafId);
+    }
+    readerGuideRenderRafId = requestAnimationFrame(renderBody);
+  } else {
+    await ensureReaderGuideBodyRendered();
+  }
 }
 
 function closeReaderSheet(sheetSel, fallbackBtnSel, restoreFocus = true, beforeHide = null) {
@@ -1033,6 +1049,10 @@ function closeReaderSheet(sheetSel, fallbackBtnSel, restoreFocus = true, beforeH
 }
 
 function closeReaderGuideSheet(restoreFocus = true) {
+  if (readerGuideRenderRafId !== null && typeof cancelAnimationFrame === "function") {
+    cancelAnimationFrame(readerGuideRenderRafId);
+  }
+  readerGuideRenderRafId = null;
   closeReaderSheet("#readerGuideSheet", "#readerGuideBtn", restoreFocus);
 }
 
@@ -1738,6 +1758,7 @@ bindClick("#readerBackBtn", () => closeReader());
 bindClick("#readerSaveBtn", () => handleReaderSaveClick());
 bindClick("#readerShareBtn", () => shareActiveItem());
 bindClick("#readerGuideBtn", () => openReaderGuideSheet());
+coreHooks.bindModalWarmup?.($("#readerGuideBtn"), "guide");
 bindClick("#readerAutoScrollBtn", () => toggleReaderAutoScroll());
 bindClick("#readerResumeDismissBtn", () => hideResumeChip([$("#readerCompleteBtn"), $("#readerBackBtn"), $("#readerView")]));
 bindClick("#readerGuideCloseBtn", () => closeReaderGuideSheet(true));

@@ -233,6 +233,7 @@ function scheduleTypographyPreviewAndCommit() {
 
 function previewFontSize(size, { announce = false } = {}) {
   const clamped = clampReaderFontSize(size);
+  if (pendingFontSize === clamped && !announce) return clamped;
   pendingFontSize = clamped;
   syncFontSizeControlsUI(clamped);
   if (announce) announceStatus(`حجم الخط ${clamped}`);
@@ -242,6 +243,7 @@ function previewFontSize(size, { announce = false } = {}) {
 
 function previewLineHeight(lh, { announce = false } = {}) {
   const normalized = normalizeReaderLineHeight(lh);
+  if (pendingLineHeight === normalized && !announce) return normalized;
   pendingLineHeight = normalized;
   syncLineHeightControlsUI(normalized);
   if (announce) announceStatus(`تباعد الأسطر ${normalized}`);
@@ -292,18 +294,19 @@ const settingsFontRangeEl = bindEl("#settingsFontRange", "oninput", e => {
   previewFontSize(nextSize);
 });
 if (settingsFontRangeEl) {
-  settingsFontRangeEl.onchange = e => {
-    const nextSize = Number(e.target.value);
+  const commitRangeValue = rawVal => {
+    const nextSize = Number(rawVal);
     if (Number.isFinite(nextSize)) {
-      pendingFontSize = clampReaderFontSize(nextSize);
+      const clamped = clampReaderFontSize(nextSize);
+      if (clamped === state.readerFontSize && !hasPendingTypography()) return;
+      pendingFontSize = clamped;
     }
-    flushTypographyCommit();
+    if (hasPendingTypography()) flushTypographyCommit();
   };
+  settingsFontRangeEl.onchange = e => commitRangeValue(e.target.value);
   if (typeof settingsFontRangeEl.addEventListener === "function") {
     const commitDrag = () => {
-      if (hasPendingTypography()) {
-        flushTypographyCommit();
-      }
+      if (hasPendingTypography()) flushTypographyCommit();
     };
     settingsFontRangeEl.addEventListener("pointerup", commitDrag, { passive: true });
     settingsFontRangeEl.addEventListener("touchend", commitDrag, { passive: true });

@@ -29,7 +29,6 @@ import {
 import * as SharedShell from "./shared-shell.js";
 import {
   clampReaderFontSize,
-  computeAppFontSizePx,
   computeUiFontScale,
   normalizeReaderLineHeight,
   saveReaderPrefsToStorage,
@@ -131,13 +130,9 @@ function applyReaderFontSize(size, persist = false, options = null) {
   const docStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
   if (docStyle) {
     const readerPx = `${clamped}px`;
-    const appPx = `${computeAppFontSizePx(clamped)}px`;
     const uiScale = String(computeUiFontScale(clamped));
     if (changed || docStyle.getPropertyValue("--reader-font-size") !== readerPx) {
       docStyle.setProperty("--reader-font-size", readerPx);
-    }
-    if (changed || docStyle.getPropertyValue("--app-font-size") !== appPx) {
-      docStyle.setProperty("--app-font-size", appPx);
     }
     if (changed || docStyle.getPropertyValue("--ui-font-scale") !== uiScale) {
       docStyle.setProperty("--ui-font-scale", uiScale);

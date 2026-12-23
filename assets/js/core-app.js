@@ -9,8 +9,8 @@ const focusElementSafely = e => (SS.focusElementSafely ? SS.focusElementSafely(e
 const scheduleElementFocus = (g, c) => (SS.scheduleElementFocus ? SS.scheduleElementFocus(g, c) : (focusElementSafely(typeof g === "function" ? g() : g), () => {}));
 const syncDisclosureTrigger = (e, o) => (SS.syncDisclosureTrigger ? SS.syncDisclosureTrigger(e, o) : false);
 const openNativeDialog = d => (SS.openNativeDialog ? SS.openNativeDialog(d) : (d && (d.hidden = false, typeof d.showModal === "function" && !d.open && d.showModal())));
-const closeNativeDialog = d => (SS.closeNativeDialog ? SS.closeNativeDialog(d) : (d && (typeof d.close === "function" && d.open && d.close(), d.hidden = true)));
-const showTopLayerPopover = e => (SS.showTopLayerPopover ? SS.showTopLayerPopover(e) : (e && (e.hidden = false)));
+const closeNativeDialog = d => (SS.closeNativeDialog ? SS.closeNativeDialog(d) : (d && (d.hidden = true, typeof d.close === "function" && d.open && d.close())));
+const showTopLayerPopover = (e, o) => (SS.showTopLayerPopover ? SS.showTopLayerPopover(e, o) : (e && (e.hidden = false)));
 const hideTopLayerPopover = e => (SS.hideTopLayerPopover ? SS.hideTopLayerPopover(e) : (e && (e.hidden = true)));
 import {
   $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
@@ -51,7 +51,12 @@ function resetToastAction(btn) {
   if (!btn) return;
   btn.hidden = true; btn.textContent = ""; btn.onclick = null;
 }
+function cancelPendingToastPopover() {
+  if (toast._raf != null && typeof cancelAnimationFrame === "function") cancelAnimationFrame(toast._raf);
+  toast._raf = null;
+}
 function dismissToast() {
+  cancelPendingToastPopover();
   clearTimeout(toast._t); toast._t = null;
   const el = $("#snack"); if (el) hideTopLayerPopover(el);
   resetToastAction($("#snackActionBtn"));
@@ -78,7 +83,17 @@ function toast(msg, variantOrOptions = "success") {
       resetToastAction(actionBtn);
     }
   }
-  showTopLayerPopover(snack);
+  cancelPendingToastPopover();
+  const isOpen = typeof snack.matches === "function" && snack.matches(":popover-open");
+  if (isOpen || typeof requestAnimationFrame !== "function") {
+    showTopLayerPopover(snack);
+  } else {
+    snack.hidden = false;
+    toast._raf = requestAnimationFrame(() => {
+      toast._raf = null;
+      if (!snack.hidden) showTopLayerPopover(snack);
+    });
+  }
   clearTimeout(toast._t);
   toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600));
   if (opts.announce !== false) {
@@ -175,6 +190,19 @@ if (typeof navigator !== "undefined" && "serviceWorker" in navigator) {
       requestIdleCallback(registerSw, { timeout: 2000 });
     } else {
       setTimeout(registerSw, 2000);
+    }
+  });
+}
+if (typeof window !== "undefined" && typeof window.addEventListener === "function") {
+  window.addEventListener("load", () => {
+    const preloadOverlays = () => {
+      if (typeof navigator !== "undefined" && navigator.connection?.saveData) return;
+      ensureOverlaysCss();
+    };
+    if (typeof requestIdleCallback === "function") {
+      requestIdleCallback(preloadOverlays, { timeout: 2000 });
+    } else {
+      setTimeout(preloadOverlays, 2000);
     }
   });
 }
@@ -1389,10 +1417,11 @@ function closeModal(o) {
   if (!(o && o.force === true) && state.calcDialogOpen && lazyHooks.handleCalcDirtyCloseAttempt?.(o)) return;
   cancelModalFocus?.();
   cancelModalFocus = null;
-  resetSharedModalState("__close__");
   const root = $("#modalRoot");
-  if (!root || root.hidden) return;
-  closeNativeDialog(root);
+  const wasOpen = Boolean(root && !root.hidden);
+  if (wasOpen) closeNativeDialog(root);
+  resetSharedModalState("__close__");
+  if (!wasOpen) return;
   const target = modalTriggerEl;
   modalTriggerEl = null;
   if (!(o && o.restoreFocus === false) && !focusElementSafely(target) && o?.fallbackFocusTarget) {
@@ -1460,7 +1489,6 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   const rootStyle = typeof document !== "undefined" ? document.documentElement?.style : null;
   if (rootStyle) {
     rootStyle.setProperty("--reader-font-size", `${fontSize}px`);
-    rootStyle.setProperty("--app-font-size", `${computeAppFontSizePx(fontSize)}px`);
     rootStyle.setProperty("--ui-font-scale", String(computeUiFontScale(fontSize)));
     rootStyle.setProperty("--reader-line-height", String(lineHeight));
   }
@@ -1877,7 +1905,7 @@ function prefetchCitiesJson() {
   if (_citiesPrefetch) return _citiesPrefetch;
   return (_citiesPrefetch = (stale ? fetch("./data/cities.json", { cache: "reload" }) : fetch("./data/cities.json")).then(r => (r && r.ok ? r.json() : null)).catch(() => null));
 }
-const WARMUP_KEY_MAP = { notif: "notif-ui", location: "location-hub", calc: "location-hub", tasbih: "tasbih-modal", timetable: "imsakiyah-modal", qibla: "qibla", hijri: "hijri-modal" };
+const WARMUP_KEY_MAP = { notif: "notif-ui", location: "location-hub", calc: "location-hub", tasbih: "tasbih-modal", timetable: "imsakiyah-modal", qibla: "qibla", hijri: "hijri-modal", guide: "deed-modal" };
 function bindModalWarmup(el, kind) {
   if (!el || typeof el.addEventListener !== "function" || el.dataset?.warmupBound) return;
   if (el.dataset) el.dataset.warmupBound = "1";
@@ -1887,6 +1915,7 @@ function bindModalWarmup(el, kind) {
     done = true;
     el.removeEventListener("pointerdown", run);
     el.removeEventListener("focusin", run);
+    ensureOverlaysCss();
     if (kind === "location") prefetchCitiesJson();
     const key = WARMUP_KEY_MAP[kind];
     if (key) _loadLazy(key).catch(_noop);
@@ -1952,7 +1981,7 @@ const scheduleLinkedBackupAutoSyncBridge = () => {
 
 Object.assign(coreHooks, {
   scheduleLinkedBackupAutoSync: scheduleLinkedBackupAutoSyncBridge, decodeBackupCode: decodeBackupCodeBridge,
-  toast, ensureOverlaysCss, loadHijriDate, applyHijriMonthsFromSchedule, getLocationPillText, getLocationSourceLabel, getActiveTimeZone,
+  toast, ensureOverlaysCss, bindModalWarmup, loadHijriDate, applyHijriMonthsFromSchedule, getLocationPillText, getLocationSourceLabel, getActiveTimeZone,
   formatApproxCoords, persistLocation, syncLocationUI, syncLocationTimezoneEffects, migrateLegacyLocationIfNeeded, autoDetectLocationByIpIfUnset, fmtTime,
   cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, getCalcMethodMeta,
   applyCalcSettingsUpdate, escapeHtml, showModal, resetSharedModalState, closeModal, openConfirmModal, closeHeaderPopovers,

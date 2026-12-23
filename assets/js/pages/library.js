@@ -28,7 +28,8 @@ import {
   loadCatalogInBackground,
   resolveCanonicalItem,
   ensureDeedSharedCss,
-  scheduleIdleWork
+  scheduleIdleWork,
+  bindModalWarmup
 } from "../core-app.js";
 import * as SearchHelpers from "../search-helpers.js";
 import {
@@ -564,7 +565,13 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
       renderCollectionDeedPickerList();
     };
   }
+  let pickerInitialRafId = null;
+  const pickerState = activePickerState;
   const flushPickerOnClose = () => {
+    if (pickerInitialRafId !== null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(pickerInitialRafId);
+      pickerInitialRafId = null;
+    }
     schedulePickerSearchRender.cancel();
     activePickerState = null;
     if (state.dirtyTabs && state.dirtyTabs.library) {
@@ -582,15 +589,23 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     loadCatalogInBackground({ index: true, schedule: false, buckets: false })
       .then(() => {
         scheduleIdleLibrarySearchPrecomputation(state.data);
-        if (activePickerState) renderCollectionDeedPickerList();
+        if (activePickerState === pickerState) renderCollectionDeedPickerList();
       })
       .catch(() => {});
   } else {
     scheduleIdleLibrarySearchPrecomputation(state.data);
   }
 
-  renderCollectionDeedPickerList();
   showModal(triggerEl, { sheet: true, onClose: flushPickerOnClose, initialFocusEl: searchInput });
+  if (typeof requestAnimationFrame === "function") {
+    pickerInitialRafId = requestAnimationFrame(() => {
+      pickerInitialRafId = null;
+      if (activePickerState !== pickerState) return;
+      renderCollectionDeedPickerList();
+    });
+  } else {
+    renderCollectionDeedPickerList();
+  }
 }
 
 function getCatalogItemById(id) {
@@ -955,6 +970,7 @@ function renderLibraryTab(options = {}) {
     quickAddBtn.setAttribute("aria-label", `إضافة أعمال إلى ${targetName}`);
     quickAddBtn.onclick = () => openCollectionDeedPickerModal(pickerTargetCol, quickAddBtn);
     quickAddBtn.hidden = false;
+    bindModalWarmup(quickAddBtn, "picker");
   }
 
   let pendingCollectionBarSync = false;

@@ -1279,10 +1279,9 @@ function validateReaderAutoScrollPerf() {
     /if \(refresh \|\| !readerUiEls\.readerView\) readerUiEls\.readerView = \$\("#readerView"\);/.test(readerJs),
     "getReaderUiEls must cache #readerView in readerUiEls.readerView"
   );
-  const rippleBlock = stateJs.match(/\/\* Ripple feedback \*\/[\s\S]*?\n\}/)?.[0] || "";
   assert(
-    rippleBlock.includes("prefersReducedMotion()") && !rippleBlock.includes("matchMedia("),
-    "state.js ripple handler must reuse prefersReducedMotion() instead of allocating a duplicate MediaQueryList"
+    !stateJs.includes("md-ink") && !stateJs.includes("rp-host"),
+    "state.js must not inject .md-ink or .rp-host JS ripple nodes on pointerdown"
   );
   const appBarBlock = stateJs.match(/const appBar = \$\("#appBar"\);[\s\S]*?\n\}/)?.[0] || "";
   assert(

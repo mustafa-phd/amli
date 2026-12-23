@@ -21,7 +21,8 @@ import {
   formatHijriDateAr,
   resetWorshipHistory,
   setHijriOffset,
-  saveWorshipHistory
+  saveWorshipHistory,
+  flushWorshipHistorySave
 } from "../../assets/js/core-app.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import { isWorshipCacheValid, worshipCache } from "../../assets/js/worship-engine.js";
@@ -345,6 +346,7 @@ export async function validateTracker() {
 
     // 3. Toggle yesterday's Isha -> live sync streaks, history dots, Qada accrual without altering todayDhikrTotal
     ishaBtn.onclick();
+    flushWorshipHistorySave();
     const persisted = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
     assert(persisted[yesterdayKey]?.stations?.isha?.done === true, "Toggling yesterday's Isha must persist under yesterdayKey in mafatih_worship_history");
     assert(byId.get("trackerCurrentStreakVal").textContent === "2", `Expected commitmentDays 2 after backfilling yesterday's Isha, got ${byId.get("trackerCurrentStreakVal").textContent}`);

@@ -333,6 +333,24 @@ let worshipHistoryRevision = 0;
 let worshipHistoryStreakRevision = 0;
 const pendingWorshipDhikrDeltas = new Map();
 const pendingWorshipExcusedOverrides = new Map();
+const pendingWorshipStationOverrides = new Map();
+const pendingWorshipFastingOverrides = new Map();
+
+function hasPendingWorshipHistoryMutations() {
+  return (
+    pendingWorshipDhikrDeltas.size > 0 ||
+    pendingWorshipExcusedOverrides.size > 0 ||
+    pendingWorshipStationOverrides.size > 0 ||
+    pendingWorshipFastingOverrides.size > 0
+  );
+}
+
+function clearPendingWorshipHistoryMutations() {
+  pendingWorshipDhikrDeltas.clear();
+  pendingWorshipExcusedOverrides.clear();
+  pendingWorshipStationOverrides.clear();
+  pendingWorshipFastingOverrides.clear();
+}
 
 function bumpWorshipHistoryRevision() {
   worshipHistoryRevision += 1;
@@ -373,8 +391,7 @@ function ensureLatestWorshipHistoryForMutation() {
     bumpWorshipHistoryRevision();
     bumpWorshipHistoryStreakRevision();
   } else {
-    if (pendingWorshipDhikrDeltas.size > 0) pendingWorshipDhikrDeltas.clear();
-    if (pendingWorshipExcusedOverrides.size > 0) pendingWorshipExcusedOverrides.clear();
+    clearPendingWorshipHistoryMutations();
   }
   return hist;
 }
@@ -433,10 +450,54 @@ function applyPendingWorshipExcusedOverrides(targetHistory, { consume = false } 
   return true;
 }
 
+function applyStationMutation(targetHistory, dateKey, stationId, recordOrNull) {
+  if (!dateKey || !stationId || !isSafeObjectKey(dateKey) || !isSafeObjectKey(stationId)) return;
+  if (!recordOrNull) {
+    if (targetHistory[dateKey]?.stations) {
+      delete targetHistory[dateKey].stations[stationId];
+      if (isEmptyWorshipDay(targetHistory[dateKey])) {
+        delete targetHistory[dateKey];
+      }
+    }
+    return;
+  }
+  if (!targetHistory[dateKey]) {
+    targetHistory[dateKey] = createEmptyWorshipDay();
+  }
+  targetHistory[dateKey].stations[stationId] = {
+    done: Boolean(recordOrNull.done),
+    steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : []
+  };
+}
+
+function applyPendingWorshipStationOverrides(targetHistory, { consume = false } = {}) {
+  if (!pendingWorshipStationOverrides.size) return false;
+  for (const [dateKey, stationMap] of pendingWorshipStationOverrides.entries()) {
+    if (!dateKey || !stationMap) continue;
+    for (const [stationId, recordOrNull] of stationMap.entries()) {
+      applyStationMutation(targetHistory, dateKey, stationId, recordOrNull);
+    }
+  }
+  if (consume) pendingWorshipStationOverrides.clear();
+  return true;
+}
+
+function applyPendingWorshipFastingOverrides(targetHistory, { consume = false } = {}) {
+  if (!pendingWorshipFastingOverrides.size) return false;
+  for (const [dateKey, fasting] of pendingWorshipFastingOverrides.entries()) {
+    if (!dateKey || !isSafeObjectKey(dateKey)) continue;
+    updateWorshipDayEntry(targetHistory, dateKey, { fasting });
+  }
+  if (consume) pendingWorshipFastingOverrides.clear();
+  return true;
+}
+
 function applyPendingWorshipHistoryMutations(targetHistory, { consume = false } = {}) {
   const appliedDhikr = applyPendingWorshipDhikrDeltas(targetHistory, { consume });
   const appliedExcused = applyPendingWorshipExcusedOverrides(targetHistory, { consume });
-  return appliedDhikr || appliedExcused;
+  const appliedStations = applyPendingWorshipStationOverrides(targetHistory, { consume });
+  const appliedFasting = applyPendingWorshipFastingOverrides(targetHistory, { consume });
+  return appliedDhikr || appliedExcused || appliedStations || appliedFasting;
 }
 
 function writeWorshipHistoryNow({ skipStorageReadCheck = false } = {}) {
@@ -458,7 +519,7 @@ function saveWorshipHistory(now, { forcePrune = false, skipStorageReadCheck = fa
   clearWorshipHistorySaveTimer();
   worshipHistoryDirty = false;
   worshipHistoryPendingNow = undefined;
-  pendingWorshipExcusedOverrides.clear();
+  clearPendingWorshipHistoryMutations();
   ensureWorshipHistoryObject();
   const todayKey = getIslamicDayKey(now);
   if (forcePrune || !lastWorshipHistoryPruneDayKey || (todayKey && todayKey !== lastWorshipHistoryPruneDayKey)) {
@@ -482,12 +543,13 @@ function scheduleWorshipHistorySave(now) {
 
 function flushWorshipHistorySave(now) {
   clearWorshipHistorySaveTimer();
-  if (!worshipHistoryDirty && pendingWorshipDhikrDeltas.size === 0 && pendingWorshipExcusedOverrides.size === 0) return false;
+  const hasPending = hasPendingWorshipHistoryMutations();
+  if (!worshipHistoryDirty && !hasPending) return false;
   const targetNow = now !== undefined ? now : worshipHistoryPendingNow;
   worshipHistoryDirty = false;
   worshipHistoryPendingNow = undefined;
   let verifiedStorage = false;
-  if (pendingWorshipDhikrDeltas.size > 0 || pendingWorshipExcusedOverrides.size > 0) {
+  if (hasPending) {
     const currentRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
     verifiedStorage = true;
     if (currentRaw !== lastWrittenWorshipHistoryRaw) {
@@ -498,8 +560,7 @@ function flushWorshipHistorySave(now) {
       bumpWorshipHistoryRevision();
       bumpWorshipHistoryStreakRevision();
     } else {
-      pendingWorshipDhikrDeltas.clear();
-      pendingWorshipExcusedOverrides.clear();
+      clearPendingWorshipHistoryMutations();
     }
   }
   saveWorshipHistory(targetNow, { skipStorageReadCheck: verifiedStorage });
@@ -592,27 +653,21 @@ function loadWorshipHistory(now) {
 }
 
 function syncStationToWorshipHistory(dateKey, stationId, recordOrNull, now) {
-  if (!dateKey || !stationId) return;
-  const target = ensureLatestWorshipHistoryForMutation();
-  if (!recordOrNull) {
-    if (target[dateKey]?.stations) {
-      delete target[dateKey].stations[stationId];
-      if (isEmptyWorshipDay(target[dateKey])) {
-        delete target[dateKey];
-      }
-    }
-  } else {
-    if (!target[dateKey]) {
-      target[dateKey] = createEmptyWorshipDay();
-    }
-    target[dateKey].stations[stationId] = {
-      done: Boolean(recordOrNull.done),
-      steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : []
-    };
+  if (!dateKey || !stationId || !isSafeObjectKey(dateKey) || !isSafeObjectKey(stationId)) return;
+  const hist = ensureWorshipHistoryObject();
+  const cloned = recordOrNull
+    ? { done: Boolean(recordOrNull.done), steps: Array.isArray(recordOrNull.steps) ? recordOrNull.steps.slice() : [] }
+    : null;
+  applyStationMutation(hist, dateKey, stationId, cloned);
+  let dayMap = pendingWorshipStationOverrides.get(dateKey);
+  if (!dayMap) {
+    dayMap = new Map();
+    pendingWorshipStationOverrides.set(dateKey, dayMap);
   }
+  dayMap.set(stationId, cloned);
   bumpWorshipHistoryRevision();
   bumpWorshipHistoryStreakRevision();
-  saveWorshipHistory(now, { skipStorageReadCheck: true });
+  scheduleWorshipHistorySave(now);
 }
 
 function getTodayWorshipDhikrStats(history = state.worshipHistory, now) {
@@ -702,11 +757,12 @@ function setWorshipDayFastingStatus(dateKey, status, now) {
   if (normStatus === "fasted" && getFastingDayRuling(dateKey) === "prohibited") {
     return "";
   }
-  const target = ensureLatestWorshipHistoryForMutation();
-  updateWorshipDayEntry(target, dateKey, { fasting: normStatus });
+  const hist = ensureWorshipHistoryObject();
+  updateWorshipDayEntry(hist, dateKey, { fasting: normStatus });
+  pendingWorshipFastingOverrides.set(dateKey, normStatus);
   bumpWorshipHistoryRevision();
   bumpWorshipHistoryStreakRevision();
-  saveWorshipHistory(now, { skipStorageReadCheck: true });
+  scheduleWorshipHistorySave(now);
   return normStatus;
 }
 
@@ -802,8 +858,7 @@ function resetWorshipHistory() {
   worshipHistoryPendingNow = undefined;
   lastWorshipHistoryPruneDayKey = "";
   lastWrittenWorshipHistoryRaw = null;
-  pendingWorshipDhikrDeltas.clear();
-  pendingWorshipExcusedOverrides.clear();
+  clearPendingWorshipHistoryMutations();
   state.worshipHistory = {};
   bumpWorshipHistoryRevision();
   bumpWorshipHistoryStreakRevision();
@@ -828,9 +883,14 @@ function rehydrateWorshipHistoryInPlace() {
   );
   const storageCleared = currentRaw === null && lastWrittenWorshipHistoryRaw !== null;
   lastWrittenWorshipHistoryRaw = currentRaw;
-  if (excusedPauseChangedRemotely || storageCleared) {
+  if (storageCleared) {
+    clearPendingWorshipHistoryMutations();
+    clearWorshipHistorySaveTimer();
+    worshipHistoryDirty = false;
+    worshipHistoryPendingNow = undefined;
+  } else if (excusedPauseChangedRemotely) {
     pendingWorshipExcusedOverrides.clear();
-    if (pendingWorshipDhikrDeltas.size === 0) {
+    if (!hasPendingWorshipHistoryMutations()) {
       clearWorshipHistorySaveTimer();
       worshipHistoryDirty = false;
       worshipHistoryPendingNow = undefined;
