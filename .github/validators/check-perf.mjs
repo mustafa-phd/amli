@@ -1993,7 +1993,7 @@ async function validatePerfBudgets() {
     }
     if (html === "settings.html") assert(!actualSet.has("./assets/js/pages/tracker.min.js"), "settings.html must never preload pages/tracker.min.js");
     assert(htmlSrc.includes('<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>'), `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`);
-    assert(htmlSrc.includes(`<link rel="preload" as="image" type="image/svg+xml" href="./assets/icons/sprite.svg${expectedQuery}">`), `${html} must preload ./assets/icons/sprite.svg${expectedQuery}`);
+    assert(!/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i.test(htmlSrc) && !/<link\b[^>]*sprite\.svg[^>]*\brel=["']preload["']/i.test(htmlSrc), `${html} must not preload sprite.svg (SVG <use> fetches with initiatorType "other")`);
     assert(!htmlSrc.includes("noto-kufi-arabic-arabic.woff2") && !htmlSrc.includes("noto-kufi-arabic-latin.woff2"), `${html} must not reference legacy font files`);
   }
 
@@ -2049,6 +2049,42 @@ async function validatePerfBudgets() {
       fn(refs, true);
       assert(refs.shimmerActive === true && attrOps > opsAfterFirst, "Transitioning setHeroShimmer(refs, true) must apply shimmer attributes");
     }
+  }
+
+  // 7. Regression guards for Rank-1 perf improvements (warm snapshot hydration, tracker skeleton heights, no sprite preload headers, no root/modal :has())
+  {
+    const skeletonBootJs = readText("assets/js/skeleton-boot.js");
+    const trackerCss = readText("assets/css/tracker.css");
+    const stateJs = readText("assets/js/state.js");
+    const qiblaJs = readText("assets/js/qibla.js");
+    const coreAppJs = readText("assets/js/core-app.js");
+    const headersTxt = readText("_headers");
+
+    // 7a. Warm Home worship snapshot hydration in place
+    assert(skeletonBootJs.includes('el.removeAttribute("data-boot-skeleton")') || skeletonBootJs.includes("delete el.dataset.bootSkeleton"), "skeleton-boot.js must clear data-boot-skeleton on snapshot restore");
+    assert(skeletonBootJs.includes('el.dataset.snapRestored === "1"'), "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots");
+    assert(timesJs.includes("function hydrateWorshipCardRefs(wrap)") && timesJs.includes("function bindWorshipCardClick(") && timesJs.includes("function bindWorshipDrawerToggle("), "times.js must define hydrateWorshipCardRefs, bindWorshipCardClick, and bindWorshipDrawerToggle");
+    assert(timesJs.includes("hydrateWorshipCardRefs(wrap)"), "times.js syncWorshipCardWrap must hydrate restored card wrappers in place");
+    assert(!timesJs.includes('hasAttribute?.("data-snap-restored")\n  ? null'), "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it");
+    assert(timesJs.includes("if (container.dataset) delete container.dataset.snapRestored;"), "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders");
+
+    // 7b. Tracker skeleton heights match rendered grid sizes & dead #trackerSummaryGrid removed
+    assert(trackerCss.includes(".tracker-prayer-grid{") && trackerCss.includes("--sk-h:76px") && trackerCss.includes("--sk-h:72px") && trackerCss.includes("--sk-h:145px"), "tracker.css must set responsive --sk-h on .tracker-prayer-grid");
+    assert(trackerCss.includes(".history-grid{") && trackerCss.includes("--sk-h:74px") && trackerCss.includes("--sk-h:68px") && trackerCss.includes("--sk-h:137px"), "tracker.css must set responsive --sk-h on .history-grid");
+    assert(!baseCss.includes("#trackerSummaryGrid"), "base.css must not contain dead #trackerSummaryGrid skeleton rule");
+    assert(!skeletonBootJs.includes('"trackerSummaryGrid"'), "skeleton-boot.js must not include dead trackerSummaryGrid host entry");
+
+    // 7c. No sprite.svg preload Link headers in _headers
+    assert(!/Link:\s*<[^>]*sprite\.svg[^>]*>;\s*rel=preload/i.test(headersTxt), "_headers must not emit sprite.svg preload Link headers");
+
+    // 7d. Root & modal :has() replaced with explicit state attributes
+    assert(!/html:has\(/i.test(baseCss), "base.css must contain zero html:has(...) selectors");
+    assert(baseCss.includes('html[data-modal-open="true"]{overflow:hidden}'), 'base.css must lock scroll via html[data-modal-open="true"]{overflow:hidden}');
+    assert(stateJs.includes("function syncModalScrollLock()") && stateJs.includes('document.documentElement.dataset.modalOpen = "true"'), "state.js must manage document.documentElement.dataset.modalOpen via syncModalScrollLock()");
+    assert(!/\.dlg-body:has\(/i.test(overlaysCss), "overlays.css must contain zero .dlg-body:has(...) selectors");
+    assert(overlaysCss.includes(".dlg-body.dlg-body--flush-bottom{padding-bottom:0}"), "overlays.css must scope flush-bottom modal body padding via .dlg-body.dlg-body--flush-bottom");
+    assert(qiblaJs.includes("dlg-body--flush-bottom"), "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode");
+    assert(coreAppJs.includes('classList.remove("dlg-body--flush-bottom")'), "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState");
   }
 
   return {

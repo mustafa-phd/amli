@@ -196,7 +196,7 @@
 .qibla-notice.is-warning .ms{color:var(--c-error)}
 .qibla-cta-bar{position:sticky;bottom:0;z-index:2;margin-inline:-12px;padding:8px 12px 12px;background:var(--c-sc-high);border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 68%,transparent));box-shadow:0 -2px 8px rgb(0 0 0/.08)}
 .qibla-cta-bar:empty{display:none}
-.dlg-body:has(.qibla-cta-bar:not([hidden]):not(:empty)){padding-bottom:0}
+.dlg-body.dlg-body--flush-bottom{padding-bottom:0}
 .qibla-sensor-btn{width:100%}
 @media (max-height:700px){
   .qibla-shell{gap:8px}

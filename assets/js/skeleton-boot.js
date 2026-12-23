@@ -108,13 +108,14 @@
     const ttl = (parseFloat(el.getAttribute("data-snap-ttl")) || 15) * 60000;
     if (rec && typeof rec.h === "string" && rec.s === signature(el) && now - rec.t < ttl && isPlaceholder(el)) {
       el.innerHTML = rec.h;
+      el.removeAttribute("data-boot-skeleton");
       el.setAttribute("data-snap-restored", "1");
       el.removeAttribute("aria-busy");
     }
   }
   const saveSnaps = () => {
     for (const el of snaps) {
-      if (isPlaceholder(el) || el.hasAttribute("aria-busy") || el.querySelector(".worship-boot-skeleton, .worship-location-empty, .sk-host")) continue;
+      if (el.dataset.snapRestored === "1" || isPlaceholder(el) || el.hasAttribute("aria-busy") || el.querySelector(".worship-boot-skeleton, .worship-location-empty, .sk-host")) continue;
       let h;
       if (el.querySelector(".md-ink,[style]")) {
         const tmp = el.cloneNode(true);
@@ -132,7 +133,7 @@
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { saveSnaps(); flushText(); } });
 
   /* ---- 3) list hosts ---- */
-  for (const id of ["globalSearchGrid", "libraryCollectionGrid", "trackerSummaryGrid", "trackerHistoryGrid", "trackerObligatoryGrid", "readerCollectionList"]) {
+  for (const id of ["globalSearchGrid", "libraryCollectionGrid", "trackerHistoryGrid", "trackerObligatoryGrid", "readerCollectionList"]) {
     const el = document.getElementById(id);
     if (!el || el.childElementCount) continue;
     el.classList.add("sk-host"); el.setAttribute("aria-busy", "true");

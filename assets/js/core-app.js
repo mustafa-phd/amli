@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=34";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=34";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=35";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=35";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1385,8 +1385,10 @@ function resetSharedModalState(flag = null) {
   for (const k of ["locationDialogOpen", "calcDialogOpen", "qiblaDialogOpen", "backupDialogOpen"]) state[k] = flag === k;
   closeDlgSourcePopover(false);
   const root = flag === "__close__" ? $("#modalRoot") : ensureModalDomReady();
+  const body = $("#dlgBody");
   const srcBtn = $("#dlgSourceBtn");
   if (srcBtn) srcBtn.hidden = true;
+  if (body) body.classList.remove("dlg-body--flush-bottom");
   if (root) root.classList.remove("modal-root--sheet", "modal-root--timetable");
   if (typeof prevOnClose === "function") { try { prevOnClose(); } catch {} }
 }
