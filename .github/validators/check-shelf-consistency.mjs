@@ -323,20 +323,6 @@ export function validateShelfConsistency(datasets) {
     );
   }
 
-  // Topical tag regression guards for witr (#364), istikharah (#477, #478, #643), and study (#676)
-  const e364 = allFullById.get(364);
-  for (const reqTag of ["صلاة الليل", "التهجد", "وقت السحر"]) {
-    assert(Boolean(e364) && Array.isArray(e364.tags) && e364.tags.includes(reqTag), `ID 364 (دعاء صلاة وتر) must include tag ${JSON.stringify(reqTag)}`);
-  }
-  for (const istId of [477, 478, 643]) {
-    const e = allFullById.get(istId);
-    assert(Boolean(e) && Array.isArray(e.tags) && e.tags.includes("الاستخارة"), `ID ${istId} must include topical tag "الاستخارة"`);
-  }
-  const e676 = allFullById.get(676);
-  for (const reqTag of ["الدراسة", "الفهم"]) {
-    assert(Boolean(e676) && Array.isArray(e676.tags) && e676.tags.includes(reqTag), `ID 676 (دعاء قبل المطالعة) must include tag ${JSON.stringify(reqTag)}`);
-  }
-
   // Tag cleanliness guards: topical Wudu/Tahara & disjoint sorcery vs pre-dawn
   assert(
     wuduTagIds.length === 1 && wuduTagIds[0] === 406,
@@ -354,79 +340,120 @@ export function validateShelfConsistency(datasets) {
   const saharOverlap = sorceryTagIds.filter(id => predawnTagIds.includes(id));
   assert(saharOverlap.length === 0, `Sorcery and pre-dawn tags must be disjoint, found overlap: ${JSON.stringify(saharOverlap)}`);
 
-  // Explicit semantic regression guards (Safar, Imam patronymics/editors, topic bleed)
+  // Declarative per-ID tag & metadata regression table (Safar, Imam attributions, bleed guards, PR #608, Round 31)
   const fullById = new Map(discoverable.map(it => [it.id, it]));
-  for (const safarId of [197, 198, 199, 268]) {
-    const s = fullById.get(safarId);
-    assert(Boolean(s), `ID ${safarId}: expected Safar entry missing`);
-    if (s) {
-      assert(s.tags.includes("شهر صفر"), `ID ${safarId}: Safar entry must include "شهر صفر"`);
-      assert(!s.tags.includes("شهر محرم"), `ID ${safarId}: Safar entry must not include "شهر محرم"`);
-      assert(!s.tags.includes("عاشوراء"), `ID ${safarId}: Safar entry must not include "عاشوراء"`);
+  const tagRuleSources = { full: fullById, allFull: allFullById, index: indexById };
+  const TAG_REGRESSION_RULES = [
+    // Witr, istikharah, study (allFull)
+    { ids: [364], source: "allFull", mustInclude: ["صلاة الليل", "التهجد", "وقت السحر"], ctx: "دعاء صلاة وتر" },
+    { ids: [477, 478, 643], source: "allFull", mustInclude: ["الاستخارة"] },
+    { ids: [676], source: "allFull", mustInclude: ["الدراسة", "الفهم"], ctx: "دعاء قبل المطالعة" },
+    // Safar, Imam patronymics/editors, topic bleed
+    { ids: [197, 198, 199, 268], mustInclude: ["شهر صفر"], mustExclude: ["شهر محرم", "عاشوراء"], ctx: "Safar entry" },
+    { ids: [323], mustInclude: ["الإمام الجواد"], mustExclude: ["الإمام الرضا"] },
+    { ids: [209], mustExclude: ["الإمام الجواد"], ctx: "citation editor name" },
+    { ids: [580, 589, 635], mustExclude: ["أمير المؤمنين"] },
+    { ids: [369], forbidTagSet: DEATH_TAG_SET, forbidLabel: "death/funeral tags", ctx: "wedding night prayer" },
+    { ids: [192, 514], mustExclude: [FEVER_TAG], ctx: "fever tag guard" },
+    // 1. Imam attributions & multi-Imam coverage
+    { ids: [65, 336, 363], mustExclude: ["الإمام المهدي"] },
+    { ids: [73, 306, 637], mustInclude: ["الإمام المهدي"] },
+    { ids: [254, 264, 267, 268], mustInclude: ["الإمام الحسين"] },
+    { ids: [270, 277, 279], mustInclude: ["الإمام الكاظم", "الإمام الجواد"] },
+    { ids: [64], mustInclude: ["النبي محمد", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"] },
+    // 2. Night prayer word-boundary, 3. Evil eye vs eye pain, 4. Body-only الحسد
+    { ids: [208], mustExclude: ["صلاة الليل", "التهجد", "وقت السحر"], ctx: "صلاة الليلة الأولى من كل شهر" },
+    { ids: [540, 541], mustExclude: ["العين"], ctx: "ألم العين" },
+    { ids: [545], mustInclude: ["العين", "الحسد"] },
+    { ids: [50, 59, 111, 113, 115, 116, 179, 212, 354, 386, 416, 505, 575, 587, 602, 614, 674], mustExclude: ["الحسد"], ctx: "body-only الحسد guard" },
+    // 6. Boilerplate `about` prefix bleed (التسبيح, القرآن / السور والآيات)
+    { ids: [72, 132, 176, 226, 234, 247, 371, 428, 479, 505], mustExclude: ["التسبيح"] },
+    { ids: [145, 147, 184, 188, 413, 492], mustInclude: ["التسبيح"] },
+    { ids: [19, 39, 70, 221, 237, 248, 255, 280, 290, 310, 332, 333, 345, 463, 494, 675, 683, 690, 691], mustExclude: ["القرآن", "السور والآيات"] },
+    // 7. صلوات homonym guard & 8. Composite مسجد السهلة bleed
+    { ids: [132, 176, 505], mustExclude: ["الصلاة على النبي"], ctx: "ritual prayers" },
+    { ids: [132, 176, 434, 505, 191], mustInclude: ["الصلاة"], ctx: "genuine ritual prayer" },
+    { ids: [247, 248], mustExclude: ["مسجد السهلة"] },
+    // 9. Normalized ئ and Arabic للـ contraction topical guards
+    { ids: [78], mustInclude: ["الاستغفار", "التوبة"], ctx: "مناجاة التائبين" },
+    { ids: [652], mustInclude: ["قضاء الحوائج", "الفرج"], ctx: "مناجاة طلب الحوائج" },
+    { ids: [72, 607, 618, 639, 669, 694], mustInclude: ["التحصين", "الحفظ", "الأمان"], ctx: "للـ protection entry" },
+    { ids: [428], mustInclude: ["الشفاء", "العافية"], ctx: "للعافية" },
+    { ids: [577, 578], mustInclude: ["الرزق", "البركة"], ctx: "للرزق" },
+    { ids: [692], mustInclude: ["الهم والغم", "الفرج"], ctx: "للفرج" },
+    // 10. Ma'sum attribution & non-Ma'sum exclusion
+    { ids: [70, 221], mustInclude: ["النبي محمد"] },
+    { ids: [237], mustInclude: ["أمير المؤمنين", "النبي محمد"], ctx: "اتحاد النبي وعلي" },
+    { ids: [602], mustInclude: ["الإمام الحسن", "الإمام الحسين", "النبي محمد"], ctx: "تعويذ رسول الله للحسنين" },
+    { ids: [222, 294], forbidTagSet: IMAM_TAG_SET, forbidLabel: "any Ma'sum tag", ctx: "non-Ma'sum ziyarah" },
+    // 11. PR #608 & 12. Round 31 false-positive guards, derived calendar tags & metadata locks
+    { ids: [331, 332, 333], mustExclude: ["الهم والغم", "الفرج"] },
+    { ids: [290], mustExclude: ["السفر", "الحفظ"], ctx: "سفر الإمام الرضا" },
+    { ids: [561, 562], mustExclude: ["قبل النوم"], ctx: "waking-up dua" },
+    { ids: [38, 120, 148, 314, 434], mustInclude: ["الصلاة على النبي"], ctx: "Prophet salawat" },
+    { ids: [189, 251, 273, 275, 276, 303, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326], mustExclude: ["الصلاة على النبي"], ctx: "Imam salawat/ziyarah" },
+    { ids: [583, 585, 586, 587, 588, 592, 595], mustExclude: ["الهم والغم"], ctx: "composite chapter heading bleed" },
+    { ids: [414, 427, 435], mustExclude: ["التعقيبات"] },
+    { ids: [427, 435, 479], mustExclude: ["الأذكار"] },
+    { ids: [241, 242, 243, 244], mustInclude: ["مسجد الكوفة"] },
+    { ids: [231], mustInclude: ["النجف"], mustExclude: ["كربلاء"], ctx: "Najaf shrine ziyarah" },
+    { ids: [702], mustExclude: ["الطهارة"], ctx: "body/about ghusl mention" },
+    { ids: [95], mustInclude: ["شهر رجب", "مناسبات سنوية"], ctx: "derived calendar tag" },
+    { ids: [118], mustInclude: ["شهر شعبان"], ctx: "derived calendar tag" },
+    { ids: [129], mustInclude: ["شهر رمضان"], ctx: "derived calendar tag" },
+    { ids: [17], mustInclude: ["ليلة الجمعة", "يوم الجمعة"], ctx: "derived calendar tag" },
+    { ids: [265, 266], mustInclude: ["عاشوراء"], ctx: "derived calendar tag" },
+    { ids: [182], mustInclude: ["يوم عرفة"], ctx: "derived calendar tag" },
+    { ids: Array.from({ length: 16 }, (_, i) => 77 + i), mustInclude: ["الإمام السجاد"], ctx: "المناجاة الخمس عشرة" },
+    { ids: [222, 223], mustInclude: ["البقيع", "المدينة المنورة"] },
+    { ids: [224, 225, 226], mustInclude: ["المدينة المنورة"] },
+    { ids: [269], mustInclude: ["الشفاء"], ctx: "التربة المقدسة" },
+    { ids: [70, 226, 422, 478, 671], source: "allFull", entryKind: "reference_note" },
+    { ids: [422], source: "allFull", type: "فضائل وثواب وخواص", category: "خواص السور والآيات", recurrence: "anytime" },
+    { ids: [677], source: "allFull", category: "أدعية الحوائج والفرج", ctx: "excluded canonical #661 parity" },
+    { ids: [236, 311], mustExclude: ["المدينة المنورة"] },
+    { ids: [46], mustInclude: ["البقيع", "المدينة المنورة"], maxTags: MAX_TAGS },
+    { ids: [47], mustInclude: ["سامراء"], maxTags: MAX_TAGS },
+    { ids: [703], source: "index", mustExclude: ["الصلاة"] },
+    { ids: [484, 650], source: "index", mustInclude: ["الهم والغم", "الفرج"] }
+  ];
+
+  for (const rule of TAG_REGRESSION_RULES) {
+    const map = tagRuleSources[rule.source || "full"];
+    const suffix = rule.ctx ? ` (${rule.ctx})` : "";
+    for (const id of rule.ids) {
+      const e = map.get(id);
+      assert(Boolean(e), `ID ${id}${suffix}: expected entry missing from ${rule.source || "full"}`);
+      if (!e) continue;
+      const tags = Array.isArray(e.tags) ? e.tags : [];
+      for (const t of rule.mustInclude || []) {
+        assert(tags.includes(t), `ID ${id}${suffix} must include tag ${JSON.stringify(t)} (got ${JSON.stringify(tags)})`);
+      }
+      for (const t of rule.mustExclude || []) {
+        assert(!tags.includes(t), `ID ${id}${suffix} must not carry tag ${JSON.stringify(t)} (got ${JSON.stringify(tags)})`);
+      }
+      if (rule.forbidTagSet) {
+        assert(!tags.some(t => rule.forbidTagSet.has(t)), `ID ${id}${suffix} must not carry ${rule.forbidLabel} (got ${JSON.stringify(tags)})`);
+      }
+      if (rule.maxTags !== undefined) {
+        assert(tags.length <= rule.maxTags, `ID ${id}${suffix} must stay within MAX_TAGS=${rule.maxTags} (got ${tags.length})`);
+      }
+      if (rule.entryKind !== undefined) {
+        assert(e.entry_kind === rule.entryKind, `ID ${id}${suffix} must have entry_kind=${JSON.stringify(rule.entryKind)} (got ${JSON.stringify(e.entry_kind)})`);
+      }
+      if (rule.type !== undefined) {
+        assert(e.type === rule.type, `ID ${id}${suffix} must have type=${JSON.stringify(rule.type)} (got ${JSON.stringify(e.type)})`);
+      }
+      if (rule.category !== undefined) {
+        assert(e.category === rule.category, `ID ${id}${suffix} must have category=${JSON.stringify(rule.category)} (got ${JSON.stringify(e.category)})`);
+      }
+      if (rule.recurrence !== undefined) {
+        assert(e.execution_window?.recurrence === rule.recurrence, `ID ${id}${suffix} must have recurrence=${JSON.stringify(rule.recurrence)} (got ${JSON.stringify(e.execution_window?.recurrence)})`);
+      }
     }
   }
-  const e323 = fullById.get(323);
-  assert(Boolean(e323) && e323.tags.includes("الإمام الجواد") && !e323.tags.includes("الإمام الرضا"), "ID 323 must be tagged الإمام الجواد and not الإمام الرضا");
-  const e209 = fullById.get(209);
-  assert(Boolean(e209) && !e209.tags.includes("الإمام الجواد"), "ID 209 must not be tagged الإمام الجواد from citation editor name");
-  for (const nonAliId of [580, 589, 635]) {
-    const e = fullById.get(nonAliId);
-    assert(Boolean(e) && !e.tags.includes("أمير المؤمنين"), `ID ${nonAliId} must not be tagged أمير المؤمنين`);
-  }
-  const e369 = fullById.get(369);
-  assert(Boolean(e369) && !e369.tags.some(t => DEATH_TAG_SET.has(t)), "ID 369 (wedding night prayer) must not carry death/funeral tags");
-  for (const nonFeverId of [192, 514]) {
-    const e = fullById.get(nonFeverId);
-    assert(Boolean(e) && !e.tags.includes(FEVER_TAG), `ID ${nonFeverId} must not carry fever tag "الحمى"`);
-  }
 
-  // Independent semantic regression guards for all 5 devotional tag defect classes
-  // 1. Imam attributions & multi-Imam coverage
-  for (const nonMahdiId of [65, 336, 363]) {
-    const e = fullById.get(nonMahdiId);
-    assert(Boolean(e) && !e.tags.includes("الإمام المهدي"), `ID ${nonMahdiId} must not be tagged "الإمام المهدي"`);
-  }
-  for (const mahdiId of [73, 306, 637]) {
-    const e = fullById.get(mahdiId);
-    assert(Boolean(e) && e.tags.includes("الإمام المهدي"), `ID ${mahdiId} must be tagged "الإمام المهدي"`);
-  }
-  for (const husaynId of [254, 264, 267]) {
-    const e = fullById.get(husaynId);
-    assert(Boolean(e) && e.tags.includes("الإمام الحسين"), `ID ${husaynId} must be tagged "الإمام الحسين"`);
-  }
-  for (const kadhimaynId of [270, 277, 279]) {
-    const e = fullById.get(kadhimaynId);
-    assert(
-      Boolean(e) && e.tags.includes("الإمام الكاظم") && e.tags.includes("الإمام الجواد"),
-      `ID ${kadhimaynId} must be tagged both "الإمام الكاظم" and "الإمام الجواد"`
-    );
-  }
-  const e64 = fullById.get(64);
-  for (const reqImam of ["النبي محمد", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"]) {
-    assert(Boolean(e64) && e64.tags.includes(reqImam), `ID 64 must include Ma'sum tag ${JSON.stringify(reqImam)}`);
-  }
-
-  // 2. Night prayer word-boundary guard (#208 monthly first-night prayer)
-  const e208 = fullById.get(208);
-  for (const badNightTag of ["صلاة الليل", "التهجد", "وقت السحر"]) {
-    assert(Boolean(e208) && !e208.tags.includes(badNightTag), `ID 208 (صلاة الليلة الأولى من كل شهر) must not carry ${JSON.stringify(badNightTag)}`);
-  }
-
-  // 3. Evil eye vs. medical eye pain guard
-  for (const eyePainId of [540, 541]) {
-    const e = fullById.get(eyePainId);
-    assert(Boolean(e) && !e.tags.includes("العين"), `ID ${eyePainId} (ألم العين) must not carry evil-eye tag "العين"`);
-  }
-  const e545 = fullById.get(545);
-  assert(Boolean(e545) && e545.tags.includes("العين") && e545.tags.includes("الحسد"), `ID 545 must retain both "العين" and "الحسد"`);
-
-  // 4. Body-only الحسد scoping guard (17 unrelated entries)
-  for (const bodyOnlyHasadId of [50, 59, 111, 113, 115, 116, 179, 212, 354, 386, 416, 505, 575, 587, 602, 614, 674]) {
-    const e = fullById.get(bodyOnlyHasadId);
-    assert(Boolean(e) && !e.tags.includes("الحسد"), `ID ${bodyOnlyHasadId} must not carry body-only "الحسد" tag`);
-  }
-
-  // 5. Nominative Hijri month parity guard (ذو القعدة / ذو الحجة, zero oblique forms)
+  // Category-wide & aggregate tag invariants (nominative Hijri months, exact counts, salawat shelf, shrine-city scoping)
   let dhulMonthTagCount = 0;
   for (const it of discoverable) {
     assert(!it.tags.includes("ذي القعدة"), `ID ${it.id}: oblique tag "ذي القعدة" is forbidden (use nominative "ذو القعدة")`);
@@ -435,244 +462,32 @@ export function validateShelfConsistency(datasets) {
   }
   assert(dhulMonthTagCount === 20, `Expected 20 discoverable entries with nominative ذو القعدة / ذو الحجة tags, got ${dhulMonthTagCount}`);
 
-  // 6. Boilerplate `about` prefix bleed guard (التسبيح, القرآن / السور والآيات)
   const tasbihTaggedIds = discoverable.filter(it => it.tags.includes("التسبيح")).map(it => it.id);
-  assert(
-    tasbihTaggedIds.length === 8,
-    `Expected exactly 8 genuine التسبيح entries after excluding Istikhara shelf (#479), got ${tasbihTaggedIds.length}`
-  );
-  for (const nonTasbihId of [72, 132, 176, 226, 234, 247, 371, 428, 479, 505]) {
-    const e = fullById.get(nonTasbihId);
-    assert(Boolean(e) && !e.tags.includes("التسبيح"), `ID ${nonTasbihId} must not inherit false "التسبيح" tag`);
-  }
-  for (const trueTasbihId of [145, 147, 184, 188, 413, 492]) {
-    const e = fullById.get(trueTasbihId);
-    assert(Boolean(e) && e.tags.includes("التسبيح"), `ID ${trueTasbihId} must retain genuine "التسبيح" tag`);
-  }
+  assert(tasbihTaggedIds.length === 8, `Expected exactly 8 genuine التسبيح entries after excluding Istikhara shelf (#479), got ${tasbihTaggedIds.length}`);
   const quranTaggedIds = discoverable.filter(it => it.tags.includes("القرآن")).map(it => it.id);
-  assert(
-    quranTaggedIds.length === 37,
-    `Expected exactly 37 genuine القرآن entries (26 khawas + 11 topical), got ${quranTaggedIds.length}`
-  );
-  for (const nonQuranId of [19, 39, 70, 221, 237, 248, 255, 280, 290, 310, 332, 333, 345, 463, 494, 675, 683, 690, 691]) {
-    const e = fullById.get(nonQuranId);
-    assert(
-      Boolean(e) && !e.tags.includes("القرآن") && !e.tags.includes("السور والآيات"),
-      `ID ${nonQuranId} must not inherit boilerplate "القرآن" / "السور والآيات" tags`
-    );
-  }
+  assert(quranTaggedIds.length === 37, `Expected exactly 37 genuine القرآن entries (26 khawas + 11 topical), got ${quranTaggedIds.length}`);
 
-  // 7. صلوات homonym guard (ritual prayers vs. Salawat on the Prophet)
-  for (const ritualPrayerId of [132, 176, 505]) {
-    const e = fullById.get(ritualPrayerId);
-    assert(Boolean(e) && !e.tags.includes("الصلاة على النبي"), `ID ${ritualPrayerId} (ritual prayers) must not carry "الصلاة على النبي"`);
-  }
-  const e434 = fullById.get(434);
-  assert(Boolean(e434) && e434.tags.includes("الصلاة على النبي"), `ID 434 (فضيلة صلوات بعد صلاة الصبح) must retain "الصلاة على النبي"`);
   const salawatShelfEntries = discoverable.filter(it => it.category === "الصلوات على المعصومين");
-  assert(
-    salawatShelfEntries.length === 21,
-    `Expected 21 الصلوات على المعصومين entries, got ${salawatShelfEntries.length}`
-  );
+  assert(salawatShelfEntries.length === 21, `Expected 21 الصلوات على المعصومين entries, got ${salawatShelfEntries.length}`);
   for (const sEntry of salawatShelfEntries) {
-    assert(
-      !sEntry.tags.includes("الصلاة"),
-      `ID ${sEntry.id} (الصلوات على المعصومين) must not carry ritual "الصلاة" tag (got ${JSON.stringify(sEntry.tags)})`
-    );
-  }
-  for (const ritualId of [132, 176, 434, 505]) {
-    const e = fullById.get(ritualId);
-    assert(Boolean(e) && e.tags.includes("الصلاة"), `ID ${ritualId} (genuine ritual prayer) must retain "الصلاة" tag`);
+    assert(!sEntry.tags.includes("الصلاة"), `ID ${sEntry.id} (الصلوات على المعصومين) must not carry ritual "الصلاة" tag (got ${JSON.stringify(sEntry.tags)})`);
   }
   for (const recPrayer of discoverable.filter(it => it.category === "الصلوات المستحبة")) {
-    assert(
-      recPrayer.tags.includes("الصلاة"),
-      `ID ${recPrayer.id} (الصلوات المستحبة) must retain "الصلاة" tag`
-    );
+    assert(recPrayer.tags.includes("الصلاة"), `ID ${recPrayer.id} (الصلوات المستحبة) must retain "الصلاة" tag`);
   }
 
-  // 8. Composite مسجد السهلة bleed guard (#247 مسجد زيد, #248 مسجد صعصعة)
-  for (const nonSahlaId of [247, 248]) {
-    const e = fullById.get(nonSahlaId);
-    assert(Boolean(e) && !e.tags.includes("مسجد السهلة"), `ID ${nonSahlaId} must not inherit composite "مسجد السهلة" tag`);
-  }
-
-  // 9. Normalized ئ and Arabic للـ contraction topical tag guards
-  const e78 = fullById.get(78);
-  assert(Boolean(e78) && e78.tags.includes("الاستغفار") && e78.tags.includes("التوبة"), `ID 78 (مناجاة التائبين) must carry "الاستغفار" and "التوبة"`);
-  const e652 = fullById.get(652);
-  assert(Boolean(e652) && e652.tags.includes("قضاء الحوائج") && e652.tags.includes("الفرج"), `ID 652 (مناجاة طلب الحوائج) must carry "قضاء الحوائج" and "الفرج"`);
-  for (const protId of [72, 607, 618, 639, 669, 694]) {
-    const e = fullById.get(protId);
-    assert(
-      Boolean(e) && e.tags.includes("التحصين") && e.tags.includes("الحفظ") && e.tags.includes("الأمان"),
-      `ID ${protId} (للـ protection entry) must carry "التحصين", "الحفظ", and "الأمان"`
-    );
-  }
-  const e428 = fullById.get(428);
-  assert(Boolean(e428) && e428.tags.includes("الشفاء") && e428.tags.includes("العافية"), `ID 428 (للعافية) must carry "الشفاء" and "العافية"`);
-  for (const rizqId of [577, 578]) {
-    const e = fullById.get(rizqId);
-    assert(Boolean(e) && e.tags.includes("الرزق") && e.tags.includes("البركة"), `ID ${rizqId} (للرزق) must carry "الرزق" and "البركة"`);
-  }
-  const e692 = fullById.get(692);
-  assert(Boolean(e692) && e692.tags.includes("الهم والغم") && e692.tags.includes("الفرج"), `ID 692 (للفرج) must carry "الهم والغم" and "الفرج"`);
-
-  // 10. Ma'sum attribution & non-Ma'sum exclusion guards
-  const e70 = fullById.get(70);
-  assert(Boolean(e70) && e70.tags.includes("النبي محمد"), `ID 70 (خبر جبرئيل للنبي صلى الله عليه وآله) must carry "النبي محمد"`);
-  const e221 = fullById.get(221);
-  assert(Boolean(e221) && e221.tags.includes("النبي محمد"), `ID 221 (في مدح النبي) must carry "النبي محمد"`);
-  const e237 = fullById.get(237);
-  assert(
-    Boolean(e237) && e237.tags.includes("أمير المؤمنين") && e237.tags.includes("النبي محمد"),
-    `ID 237 (اتحاد النبي وعلي) must carry both "أمير المؤمنين" and "النبي محمد"`
-  );
-  const e268 = fullById.get(268);
-  assert(Boolean(e268) && e268.tags.includes("الإمام الحسين"), `ID 268 (زيارة الأربعين) must carry "الإمام الحسين"`);
-  const e602 = fullById.get(602);
-  assert(
-    Boolean(e602) && e602.tags.includes("الإمام الحسن") && e602.tags.includes("الإمام الحسين") && e602.tags.includes("النبي محمد"),
-    `ID 602 (تعويذ رسول الله للحسنين) must carry "الإمام الحسن", "الإمام الحسين", and "النبي محمد"`
-  );
-  for (const nonMasumId of [222, 294]) {
-    const e = fullById.get(nonMasumId);
-    assert(
-      Boolean(e) && !e.tags.some(t => IMAM_TAG_SET.has(t)),
-      `ID ${nonMasumId} (non-Ma'sum ziyarah) must not carry any Ma'sum tag (got ${JSON.stringify(e?.tags)})`
-    );
-  }
-
-  // 11. PR #608 tag-accuracy & shrine-city Ziyarah regression guards
-  assert(
-    (fullById.get(191)?.tags || []).includes("الصلاة"),
-    `ID 191 (أعمال ليلة ويوم عيد الأضحى) must carry "الصلاة" tag`
-  );
-  for (const deathId of [331, 332, 333]) {
-    const e = fullById.get(deathId);
-    assert(
-      Boolean(e) && !e.tags.includes("الهم والغم") && !e.tags.includes("الفرج"),
-      `ID ${deathId} must not carry "الهم والغم" or "الفرج" (got ${JSON.stringify(e?.tags)})`
-    );
-  }
-  const e290 = fullById.get(290);
-  assert(
-    Boolean(e290) && !e290.tags.includes("السفر") && !e290.tags.includes("الحفظ"),
-    `ID 290 (سفر الإمام الرضا) must not carry "السفر" or "الحفظ" (got ${JSON.stringify(e290?.tags)})`
-  );
-  const shrineCityTagChecks = [
-    ["كربلاء", 254],
-    ["النجف", 229],
-    ["الكاظمية", 271],
-    ["مشهد", 286],
-    ["قم", 329],
-    ["فاطمة المعصومة", 329],
-    ["سامراء", 291],
-    ["البقيع", 220],
-    ["المدينة المنورة", 217]
-  ];
-  for (const [shrineTag, sampleId] of shrineCityTagChecks) {
+  for (const [shrineTag, sampleId] of [
+    ["كربلاء", 254], ["النجف", 229], ["الكاظمية", 271], ["مشهد", 286], ["قم", 329],
+    ["فاطمة المعصومة", 329], ["سامراء", 291], ["البقيع", 220], ["المدينة المنورة", 217]
+  ]) {
     const sample = fullById.get(sampleId);
-    assert(
-      Boolean(sample) && sample.tags.includes(shrineTag),
-      `ID ${sampleId} (الزيارات) must carry shrine-city tag ${JSON.stringify(shrineTag)}`
-    );
+    assert(Boolean(sample) && sample.tags.includes(shrineTag), `ID ${sampleId} (الزيارات) must carry shrine-city tag ${JSON.stringify(shrineTag)}`);
     const nonZiyarahLeaks = discoverable
       .filter(it => it.category !== "الزيارات" && !(shrineTag === "المدينة المنورة" && it.id === 226) && it.tags.includes(shrineTag))
       .map(it => it.id);
     assert(
       nonZiyarahLeaks.length === 0,
       `Shrine-city tag ${JSON.stringify(shrineTag)} must stay scoped to الزيارات (plus #226 for المدينة المنورة), found on ${JSON.stringify(nonZiyarahLeaks)}`
-    );
-  }
-
-  // 12. Round 31 devotional tagger false-positive guards, missing derivations & metadata fixes
-  for (const wakeId of [561, 562]) {
-    const e = fullById.get(wakeId);
-    assert(Boolean(e) && !e.tags.includes("قبل النوم"), `ID ${wakeId} (waking-up dua) must not carry "قبل النوم" tag`);
-  }
-  for (const prophetSalawatId of [38, 120, 148, 314, 434]) {
-    const e = fullById.get(prophetSalawatId);
-    assert(Boolean(e) && e.tags.includes("الصلاة على النبي"), `ID ${prophetSalawatId} (Prophet salawat) must carry "الصلاة على النبي"`);
-  }
-  for (const imamSalawatId of [189, 251, 273, 275, 276, 303, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326]) {
-    const e = fullById.get(imamSalawatId);
-    assert(Boolean(e) && !e.tags.includes("الصلاة على النبي"), `ID ${imamSalawatId} (Imam salawat/ziyarah) must not carry "الصلاة على النبي"`);
-  }
-  for (const worryBleedId of [583, 585, 586, 587, 588, 592, 595]) {
-    const e = fullById.get(worryBleedId);
-    assert(Boolean(e) && !e.tags.includes("الهم والغم"), `ID ${worryBleedId} must not carry leaked "الهم والغم" tag from composite chapter heading`);
-  }
-  for (const taqibBleedId of [414, 427, 435]) {
-    const e = fullById.get(taqibBleedId);
-    assert(Boolean(e) && !e.tags.includes("التعقيبات"), `ID ${taqibBleedId} must not carry leaked "التعقيبات" tag`);
-  }
-  for (const dhikrBleedId of [427, 435]) {
-    const e = fullById.get(dhikrBleedId);
-    assert(Boolean(e) && !e.tags.includes("الأذكار"), `ID ${dhikrBleedId} must not carry leaked "الأذكار" tag`);
-  }
-  for (const kufaId of [241, 242, 243, 244]) {
-    const e = fullById.get(kufaId);
-    assert(Boolean(e) && e.tags.includes("مسجد الكوفة"), `ID ${kufaId} must retain "مسجد الكوفة" tag`);
-  }
-  const e479 = fullById.get(479);
-  assert(Boolean(e479) && !e479.tags.includes("التسبيح") && !e479.tags.includes("الأذكار"), `ID 479 (bead Istikhara) must not carry "التسبيح" or "الأذكار"`);
-  const e231 = fullById.get(231);
-  assert(Boolean(e231) && e231.tags.includes("النجف") && !e231.tags.includes("كربلاء"), `ID 231 (Najaf shrine ziyarah) must carry "النجف" without "كربلاء"`);
-  const e702 = fullById.get(702);
-  assert(Boolean(e702) && !e702.tags.includes("الطهارة"), `ID 702 must not carry "الطهارة" from body/about ghusl mention`);
-  const expectedDerivedCalTags = [
-    [95, ["شهر رجب", "مناسبات سنوية"]],
-    [118, ["شهر شعبان"]],
-    [129, ["شهر رمضان"]],
-    [17, ["ليلة الجمعة", "يوم الجمعة"]],
-    [265, ["عاشوراء"]],
-    [266, ["عاشوراء"]],
-    [182, ["يوم عرفة"]]
-  ];
-  for (const [id, reqTags] of expectedDerivedCalTags) {
-    const e = fullById.get(id);
-    for (const reqTag of reqTags) {
-      assert(Boolean(e) && e.tags.includes(reqTag), `ID ${id} must carry derived calendar tag ${JSON.stringify(reqTag)}`);
-    }
-  }
-  for (let munajatId = 77; munajatId <= 92; munajatId++) {
-    const e = fullById.get(munajatId);
-    assert(Boolean(e) && e.tags.includes("الإمام السجاد"), `ID ${munajatId} (المناجاة الخمس عشرة) must carry "الإمام السجاد"`);
-  }
-  for (const baqiId of [222, 223]) {
-    const e = fullById.get(baqiId);
-    assert(Boolean(e) && e.tags.includes("البقيع") && e.tags.includes("المدينة المنورة"), `ID ${baqiId} must carry "البقيع" and "المدينة المنورة"`);
-  }
-  for (const madinahId of [224, 225, 226]) {
-    const e = fullById.get(madinahId);
-    assert(Boolean(e) && e.tags.includes("المدينة المنورة"), `ID ${madinahId} must carry "المدينة المنورة"`);
-  }
-  const e269 = fullById.get(269);
-  assert(Boolean(e269) && e269.tags.includes("الشفاء"), `ID 269 (التربة المقدسة) must carry "الشفاء"`);
-  for (const refId of [70, 226, 422, 478, 671]) {
-    const e = allFullById.get(refId);
-    assert(Boolean(e) && e.entry_kind === "reference_note", `ID ${refId} must have entry_kind='reference_note'`);
-  }
-  const e422 = allFullById.get(422);
-  assert(
-    Boolean(e422) && e422.type === "فضائل وثواب وخواص" && e422.category === "خواص السور والآيات" && e422.execution_window?.recurrence === "anytime",
-    `ID 422 must be reference_note in خواص السور والآيات with anytime recurrence`
-  );
-  const e677 = allFullById.get(677);
-  assert(Boolean(e677) && e677.category === "أدعية الحوائج والفرج", `Excluded ID 677 must match canonical #661 category "أدعية الحوائج والفرج"`);
-  for (const nonMedinaId of [236, 311]) {
-    const e = fullById.get(nonMedinaId);
-    assert(
-      Boolean(e) && !e.tags.includes("المدينة المنورة"),
-      `ID ${nonMedinaId} must not carry "المدينة المنورة" tag (got ${JSON.stringify(e?.tags)})`
-    );
-  }
-  for (const [multiImamId, reqTag] of [[46, "البقيع"], [46, "المدينة المنورة"], [47, "سامراء"]]) {
-    const e = fullById.get(multiImamId);
-    assert(
-      Boolean(e) && e.tags.includes(reqTag) && e.tags.length <= MAX_TAGS,
-      `ID ${multiImamId} must include ${JSON.stringify(reqTag)} within MAX_TAGS=${MAX_TAGS} (got ${JSON.stringify(e?.tags)})`
     );
   }
 
@@ -1103,17 +918,6 @@ export function validateShelfConsistency(datasets) {
     if (typeof it?.type === "string" && it.type.trim() === "صلوات ركعتية") {
       assert(WorshipSchedule.isTaqibatDeed(it) === false, `isTaqibatDeed must return false for صلوات ركعتية entry #${it.id}`);
     }
-  }
-
-  // Tagger rules: #703 omits false الصلاة tag; #484 & #650 include الهم والغم and الفرج
-  const tags703 = indexById.get(703)?.tags || [];
-  assert(!tags703.includes("الصلاة"), `#703 must omit false "الصلاة" tag, got ${JSON.stringify(tags703)}`);
-  for (const distressId of [484, 650]) {
-    const dTags = indexById.get(distressId)?.tags || [];
-    assert(
-      dTags.includes("الهم والغم") && dTags.includes("الفرج"),
-      `#${distressId} must include "الهم والغم" and "الفرج" tags, got ${JSON.stringify(dTags)}`
-    );
   }
 
   return {

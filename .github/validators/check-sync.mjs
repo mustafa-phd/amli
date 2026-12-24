@@ -473,13 +473,13 @@ async function runCrossTabSyncChecks(assert) {
     loadTasbihState();
     captureObservedStorageSnapshot();
     ls.resetCounters();
+    const emitStorage = (...keys) => { for (const key of keys) handleCrossTabStorageEvent({ key, storageArea: ls }); };
 
     // 1. Cross-tab theme & contrast sync with ZERO write-backs
     ls.map.set("mafatih_theme", "dark");
     ls.map.set("mafatih_contrast", "high");
     frames.resetScheduledCount();
-    handleCrossTabStorageEvent({ key: "mafatih_theme", storageArea: ls });
-    handleCrossTabStorageEvent({ key: "mafatih_contrast", storageArea: ls });
+    emitStorage("mafatih_theme", "mafatih_contrast");
     assert(frames.getScheduledCount() === 1, `Expected rapid theme+contrast events to coalesce into 1 rAF, got ${frames.getScheduledCount()}`);
     frames.flush();
     assert(docEl.getAttribute("data-theme") === "dark", `Expected data-theme=dark, got ${docEl.getAttribute("data-theme")}`);
@@ -489,38 +489,19 @@ async function runCrossTabSyncChecks(assert) {
     assert(ls.getWriteCount() === 0 && ls.getRemoveCount() === 0, `Theme/contrast storage sync must not write back (writes=${ls.getWriteCount()}, removes=${ls.getRemoveCount()})`);
 
     // 2. Multi-key backup restore coalescing (worshipHistory, qadaLedger, tasbih, readerPrefs, collections, toggles)
-    ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({
-      [todayKey]: { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 12, tasbihSessions: 0 }
-    }));
-    ls.map.set(QADA_LEDGER_KEY, JSON.stringify(createEmptyQadaLedger({
-      counts: { subh: 7, dhuhr: 2, fasting: 1 },
-      sameBaselines: true,
-      dailyPace: 2
-    })));
-    ls.map.set(TASBIH_STATE_KEY, JSON.stringify({
-      presetId: "zahra",
-      stage: 0,
-      count: 15,
-      completed: false,
-      customTarget: 50,
-      haptic: false
-    }));
-    ls.map.set(READER_PREFS_KEY, JSON.stringify({ fontSize: 24, lineHeight: 2.1, sepia: true }));
-    ls.map.set(COLLECTIONS_KEY, JSON.stringify([
-      { id: DEFAULT_COLLECTION_ID, name: "المفضلة", isDefault: true, items: [10, 20] },
-      { id: "col-other", name: "أدعية الصباح", isDefault: false, items: [30] }
-    ]));
-    ls.map.set(TIMER_FILTERS_STORAGE_KEY, JSON.stringify({ nightPrayer: false, nawafil: true, taqibat: true, adhkar: false }));
-    ls.map.set("mafatih_shuruq", "1");
+    const multiEntries = [
+      [WORSHIP_HISTORY_KEY, JSON.stringify({ [todayKey]: { stations: { subh: { done: true, steps: [] } }, dhikrTotal: 12, tasbihSessions: 0 } })],
+      [QADA_LEDGER_KEY, JSON.stringify(createEmptyQadaLedger({ counts: { subh: 7, dhuhr: 2, fasting: 1 }, sameBaselines: true, dailyPace: 2 }))],
+      [TASBIH_STATE_KEY, JSON.stringify({ presetId: "zahra", stage: 0, count: 15, completed: false, customTarget: 50, haptic: false })],
+      [READER_PREFS_KEY, JSON.stringify({ fontSize: 24, lineHeight: 2.1, sepia: true })],
+      [COLLECTIONS_KEY, JSON.stringify([{ id: DEFAULT_COLLECTION_ID, name: "المفضلة", isDefault: true, items: [10, 20] }, { id: "col-other", name: "أدعية الصباح", isDefault: false, items: [30] }])],
+      [TIMER_FILTERS_STORAGE_KEY, JSON.stringify({ nightPrayer: false, nawafil: true, taqibat: true, adhkar: false })],
+      ["mafatih_shuruq", "1"]
+    ];
+    for (const [k, v] of multiEntries) ls.map.set(k, v);
 
     frames.resetScheduledCount();
-    handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
-    handleCrossTabStorageEvent({ key: QADA_LEDGER_KEY, storageArea: ls });
-    handleCrossTabStorageEvent({ key: TASBIH_STATE_KEY, storageArea: ls });
-    handleCrossTabStorageEvent({ key: READER_PREFS_KEY, storageArea: ls });
-    handleCrossTabStorageEvent({ key: COLLECTIONS_KEY, storageArea: ls });
-    handleCrossTabStorageEvent({ key: TIMER_FILTERS_STORAGE_KEY, storageArea: ls });
-    handleCrossTabStorageEvent({ key: "mafatih_shuruq", storageArea: ls });
+    emitStorage(...multiEntries.map(([k]) => k));
     assert(frames.getScheduledCount() === 1, `Expected 7 rapid storage events to coalesce into 1 rAF, got ${frames.getScheduledCount()}`);
     frames.flush();
 
@@ -535,7 +516,7 @@ async function runCrossTabSyncChecks(assert) {
 
     // 3. event.key === null (localStorage.clear()) resets all watched keys to defaults without write-back
     ls.clear();
-    handleCrossTabStorageEvent({ key: null, storageArea: ls });
+    emitStorage(null);
     frames.flush();
     assert(docEl.getAttribute("data-theme") === "light", `Expected theme reset to light after clear, got ${docEl.getAttribute("data-theme")}`);
     assert(docEl.getAttribute("data-contrast") === null, "Expected contrast attribute removed after clear");
@@ -548,14 +529,12 @@ async function runCrossTabSyncChecks(assert) {
     ls.map.set(WORSHIP_HISTORY_KEY, "{broken json");
     ls.map.set(QADA_LEDGER_KEY, "[not valid");
     ls.map.set(TASBIH_STATE_KEY, "<<<");
-    handleCrossTabStorageEvent({ key: WORSHIP_HISTORY_KEY, storageArea: ls });
-    handleCrossTabStorageEvent({ key: QADA_LEDGER_KEY, storageArea: ls });
-    handleCrossTabStorageEvent({ key: TASBIH_STATE_KEY, storageArea: ls });
+    emitStorage(WORSHIP_HISTORY_KEY, QADA_LEDGER_KEY, TASBIH_STATE_KEY);
     frames.flush();
     assert(typeof state.worshipHistory === "object" && state.worshipHistory !== null, "Malformed worshipHistory JSON should fallback cleanly");
 
     ls.setThrowOnGet(true);
-    handleCrossTabStorageEvent({ key: "mafatih_theme", storageArea: ls });
+    emitStorage("mafatih_theme");
     reconcileStorageChangesOnVisible();
     frames.flush();
     ls.setThrowOnGet(false);
@@ -1445,59 +1424,69 @@ async function runAsyncTzSyncChecks(assert) {
       const unsetLoc = () => ({ lat: null, lng: null, cityAr: "", countryAr: "", tz: "", source: "unset" });
       const baghdadIpPayload = { latitude: BAGHDAD_COORDS.lat, longitude: BAGHDAD_COORDS.lng, city: "Baghdad", country: "Iraq", timezone: BAGHDAD_TZ };
 
-      for (const pageId of ["tracker", "calendar", "library", "aml", "tracker-omitted", "tracker-optout"]) {
-        const freshLs = createMockStorage();
-        const isOptOut = pageId === "tracker-optout";
-        const isOmitted = pageId === "tracker-omitted";
-        const effectivePageId = (isOptOut || isOmitted) ? "tracker" : pageId;
-        const shouldGeo = pageId === "tracker";
-        const { doc: subDoc, byId: subById } = createMockDocument({ page: effectivePageId, elements: ["trackerObligatoryGrid"] });
+      const withIpGeoEnv = ({ page, elements, stateKeys, globals = {}, coreHooks: extraCore = {}, lazyHooks: extraLazy }, fn) => {
+        const mockLs = createMockStorage();
+        const { doc, byId } = createMockDocument({ page, ...(elements ? { elements } : {}) });
         let ipFetchCalls = 0;
-        let onLocationUpdatedCalls = 0;
-        let fajrTimerArmed = false;
-        let rolloverTimerArmed = false;
-        let calendarRenderCalls = 0;
-        let libraryRenderCalls = 0;
-        let clearMonthlyCalls = 0;
-        let capturedIpGeoTask = null;
-
-        await withMockEnv(
+        return withMockEnv(
           {
-            stateKeys: ["location", "coords", "locationStatus", "hijri", "hijriOffset", "viewHijri", "selectedDay", "activeTab", "renderedTabs", "dirtyTabs", "onlineGeocodingEnabled", "dataLoaded"],
+            stateKeys,
             globals: {
-              Date: FixedPostMaghribDate,
-              process: undefined,
               window: { location: { protocol: "https:", search: "", hash: "" }, addEventListener: () => {} },
-              localStorage: freshLs,
-              document: subDoc,
+              localStorage: mockLs,
+              document: doc,
               navigator: { onLine: true },
-              setTimeout: (fn, delay) => {
-                const src = typeof fn === "function" ? fn.toString() : "";
-                if (src.includes("syncHijriRollover")) rolloverTimerArmed = true;
-                return 1;
-              },
-              clearTimeout: () => {},
               fetch: async url => {
                 if (String(url).includes("geojs.io")) {
                   ipFetchCalls += 1;
                   return { ok: true, json: async () => baghdadIpPayload };
                 }
                 return { ok: false, status: 404, json: async () => ({}) };
-              }
+              },
+              ...globals
             },
             coreHooks: {
               renderWorshipTimes: () => {},
+              syncLocationUI: () => {},
+              triggerBackgroundAlertSync: () => {},
+              ...extraCore
+            },
+            ...(extraLazy ? { lazyHooks: extraLazy } : {})
+          },
+          () => fn({ ls: mockLs, doc, byId, getIpFetchCalls: () => ipFetchCalls })
+        );
+      };
+
+      for (const pageId of ["tracker", "calendar", "library", "aml", "tracker-omitted", "tracker-optout"]) {
+        const isOptOut = pageId === "tracker-optout";
+        const isOmitted = pageId === "tracker-omitted";
+        const effectivePageId = (isOptOut || isOmitted) ? "tracker" : pageId;
+        const shouldGeo = pageId === "tracker";
+        let onLocationUpdatedCalls = 0, fajrTimerArmed = false, rolloverTimerArmed = false;
+        let calendarRenderCalls = 0, libraryRenderCalls = 0, clearMonthlyCalls = 0, capturedIpGeoTask = null;
+
+        await withIpGeoEnv(
+          {
+            page: effectivePageId,
+            elements: ["trackerObligatoryGrid"],
+            stateKeys: ["location", "coords", "locationStatus", "hijri", "hijriOffset", "viewHijri", "selectedDay", "activeTab", "renderedTabs", "dirtyTabs", "onlineGeocodingEnabled", "dataLoaded"],
+            globals: {
+              Date: FixedPostMaghribDate,
+              process: undefined,
+              setTimeout: fn => {
+                if (typeof fn === "function" && fn.toString().includes("syncHijriRollover")) rolloverTimerArmed = true;
+                return 1;
+              },
+              clearTimeout: () => {}
+            },
+            coreHooks: {
               renderTrackerTab: () => {},
               renderCalendarPage: () => { calendarRenderCalls += 1; },
-              renderLibraryTab: () => { libraryRenderCalls += 1; },
-              triggerBackgroundAlertSync: () => {},
-              syncLocationUI: () => {}
+              renderLibraryTab: () => { libraryRenderCalls += 1; }
             },
-            lazyHooks: {
-              clearMonthlyTimetableCache: () => { clearMonthlyCalls += 1; }
-            }
+            lazyHooks: { clearMonthlyTimetableCache: () => { clearMonthlyCalls += 1; } }
           },
-          async () => {
+          async ({ ls: freshLs, byId: subById, getIpFetchCalls }) => {
             state.location = unsetLoc();
             state.coords = null;
             state.locationStatus = "resolving";
@@ -1542,6 +1531,7 @@ async function runAsyncTzSyncChecks(assert) {
 
             if (capturedIpGeoTask) await capturedIpGeoTask;
             await flushMicrotasks(12);
+            const ipFetchCalls = getIpFetchCalls();
 
             if (shouldGeo) {
               assert(ipFetchCalls >= 1, `${pageId}: expected opt-in bootPage IP geolocation fetch (got ${ipFetchCalls})`);
@@ -1577,14 +1567,11 @@ async function runAsyncTzSyncChecks(assert) {
         { label: "granted permission", permState: "granted", expectGpsUpgrade: true, switchManualBeforeIdle: false },
         { label: "granted permission + manual override before idle", permState: "granted", expectGpsUpgrade: false, switchManualBeforeIdle: true }
       ]) {
-        const warmLs = createMockStorage();
-        const { doc: warmDoc } = createMockDocument({ page: "tracker" });
-        let warmIpFetches = 0;
-        let warmGpsCalls = 0;
-        let warmCapturedTask = "unset";
+        let warmGpsCalls = 0, warmCapturedTask = "unset";
         const idleQueue = [];
-        await withMockEnv(
+        await withIpGeoEnv(
           {
+            page: "tracker",
             stateKeys: ["location", "coords", "locationStatus", "onlineGeocodingEnabled", "dataLoaded", "activeTab", "renderedTabs", "cities", "citiesLoaded"],
             globals: {
               process: undefined,
@@ -1596,34 +1583,17 @@ async function runAsyncTzSyncChecks(assert) {
               },
               requestAnimationFrame: cb => { cb(); return 1; },
               cancelAnimationFrame: () => {},
-              localStorage: warmLs,
-              document: warmDoc,
               navigator: {
                 onLine: true,
                 permissions: { query: async () => ({ state: warmCase.permState }) },
                 geolocation: {
-                  getCurrentPosition: ok => {
-                    warmGpsCalls += 1;
-                    ok({ coords: { latitude: 31.996, longitude: 44.314 } });
-                  }
+                  getCurrentPosition: ok => { warmGpsCalls += 1; ok({ coords: { latitude: 31.996, longitude: 44.314 } }); }
                 }
-              },
-              fetch: async url => {
-                if (String(url).includes("geojs.io")) {
-                  warmIpFetches += 1;
-                  return { ok: true, json: async () => baghdadIpPayload };
-                }
-                return { ok: false, status: 404, json: async () => ({}) };
               }
             },
-            coreHooks: {
-              renderWorshipTimes: () => {},
-              syncLocationUI: () => {},
-              syncTasbihFabVisibility: () => {},
-              scheduleNextSunsetRollover: () => {}
-            }
+            coreHooks: { syncTasbihFabVisibility: () => {}, scheduleNextSunsetRollover: () => {} }
           },
-          async () => {
+          async ({ getIpFetchCalls }) => {
             state.location = { cityAr: "بغداد", countryAr: "العراق", lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng, tz: "Asia/Baghdad", source: "ip" };
             state.coords = { lat: BAGHDAD_COORDS.lat, lng: BAGHDAD_COORDS.lng };
             state.locationStatus = "ready";
@@ -1637,13 +1607,11 @@ async function runAsyncTzSyncChecks(assert) {
               parallelIpGeo: true,
               catalogNeeds: { index: false, schedule: false, buckets: false },
               onRender() {},
-              onAfterBoot(ctx) {
-                warmCapturedTask = ctx?.ipGeoTask ?? null;
-              }
+              onAfterBoot(ctx) { warmCapturedTask = ctx?.ipGeoTask ?? null; }
             });
 
             assert(warmCapturedTask === null, `warm IP (${warmCase.label}): bootCtx.ipGeoTask must be null`);
-            assert(warmIpFetches === 0, `warm IP (${warmCase.label}): must not fetch IP endpoint at boot (got ${warmIpFetches})`);
+            assert(getIpFetchCalls() === 0, `warm IP (${warmCase.label}): must not fetch IP endpoint at boot (got ${getIpFetchCalls()})`);
             assert(warmGpsCalls === 0, `warm IP (${warmCase.label}): must not call geolocation before post-paint idle work (got ${warmGpsCalls})`);
 
             if (warmCase.switchManualBeforeIdle) {
@@ -1667,47 +1635,25 @@ async function runAsyncTzSyncChecks(assert) {
       }
 
       // 6b. Opening the location modal with unset location triggers autoDetectLocationByIpIfUnset when online & enabled
-      {
-        const modalLs = createMockStorage();
-        const { doc: modalDoc } = createMockDocument({ page: "calendar", elements: ["dlgTitle", "dlgBody", "modalRoot"] });
-        let modalIpFetches = 0;
-        await withMockEnv(
-          {
-            stateKeys: ["location", "coords", "locationStatus", "onlineGeocodingEnabled", "locationDialogOpen"],
-            globals: {
-              window: { location: { protocol: "https:", search: "", hash: "" }, addEventListener: () => {} },
-              localStorage: modalLs,
-              document: modalDoc,
-              navigator: { onLine: true },
-              fetch: async url => {
-                if (String(url).includes("geojs.io")) {
-                  modalIpFetches += 1;
-                  return { ok: true, json: async () => baghdadIpPayload };
-                }
-                return { ok: false, status: 404, json: async () => ({}) };
-              }
-            },
-            coreHooks: {
-              resetSharedModalState: () => {},
-              showModal: () => {},
-              syncLocationUI: () => {},
-              renderWorshipTimes: () => {},
-              triggerBackgroundAlertSync: () => {}
-            }
-          },
-          async () => {
-            state.location = unsetLoc();
-            state.coords = null;
-            state.locationStatus = "failed";
-            state.onlineGeocodingEnabled = true;
-            const { openLocationModal } = await import("../../assets/js/location-hub.js");
-            openLocationModal(null);
-            await flushMicrotasks(12);
-            assert(modalIpFetches >= 1, `openLocationModal with unset location must trigger IP geolocation (got ${modalIpFetches})`);
-            assert(state.coords && Math.abs(state.coords.lat - BAGHDAD_COORDS.lat) < 0.01, "openLocationModal IP geolocation must resolve coordinates");
-          }
-        );
-      }
+      await withIpGeoEnv(
+        {
+          page: "calendar",
+          elements: ["dlgTitle", "dlgBody", "modalRoot"],
+          stateKeys: ["location", "coords", "locationStatus", "onlineGeocodingEnabled", "locationDialogOpen"],
+          coreHooks: { resetSharedModalState: () => {}, showModal: () => {} }
+        },
+        async ({ getIpFetchCalls }) => {
+          state.location = unsetLoc();
+          state.coords = null;
+          state.locationStatus = "failed";
+          state.onlineGeocodingEnabled = true;
+          const { openLocationModal } = await import("../../assets/js/location-hub.js");
+          openLocationModal(null);
+          await flushMicrotasks(12);
+          assert(getIpFetchCalls() >= 1, `openLocationModal with unset location must trigger IP geolocation (got ${getIpFetchCalls()})`);
+          assert(state.coords && Math.abs(state.coords.lat - BAGHDAD_COORDS.lat) < 0.01, "openLocationModal IP geolocation must resolve coordinates");
+        }
+      );
     }
 
     assert(typeof coreHooks.syncLocationTimezoneEffects === "function", "coreHooks.syncLocationTimezoneEffects must be registered");

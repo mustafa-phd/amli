@@ -601,6 +601,7 @@ export function createMockIndexedDB(options = {}) {
 
 export function createFakeFrameScheduler({ maxIterations = 50 } = {}) {
   const queue = [];
+  const canceledIds = [];
   let nextId = 1;
   let scheduledCount = 0;
 
@@ -612,6 +613,7 @@ export function createFakeFrameScheduler({ maxIterations = 50 } = {}) {
   };
 
   const cancelAnimationFrame = id => {
+    canceledIds.push(id);
     const idx = queue.findIndex(item => item.id === id);
     if (idx !== -1) queue.splice(idx, 1);
   };
@@ -633,10 +635,12 @@ export function createFakeFrameScheduler({ maxIterations = 50 } = {}) {
 
   return {
     queue,
+    canceledIds,
     requestAnimationFrame,
     cancelAnimationFrame,
     flush,
     flushNext,
+    clear: () => { queue.length = 0; },
     getScheduledCount: () => scheduledCount,
     resetScheduledCount: () => { scheduledCount = 0; },
     getPendingCount: () => queue.length
@@ -1664,4 +1668,62 @@ export function createTasbihMockDocument(options = {}) {
     page,
     elements: [...baseElements, ...extraElements]
   });
+}
+
+export function withAlertEnv(options = {}, fn) {
+  const {
+    storage = createMockStorage(),
+    dom: domOpts = null,
+    timers: useTimers = false,
+    frames: useFrames = false,
+    notification = null,
+    serviceWorker = null,
+    globals = {},
+    globalKeys = [],
+    cleanup: userCleanup = null,
+    ...rest
+  } = options;
+
+  const dom = domOpts && typeof domOpts === "object" && "doc" in domOpts
+    ? domOpts
+    : (domOpts ? createMockDocument(domOpts) : null);
+  const timers = useTimers ? createFakeTimerScheduler(typeof useTimers === "object" ? useTimers : {}) : null;
+  const frames = useFrames ? createFakeFrameScheduler(typeof useFrames === "object" ? useFrames : {}) : null;
+
+  const mergedGlobals = {
+    localStorage: storage,
+    ...(dom ? { document: dom.doc } : {}),
+    ...(timers ? {
+      setTimeout: timers.setTimeout,
+      clearTimeout: timers.clearTimeout,
+      setInterval: timers.setInterval,
+      clearInterval: timers.clearInterval
+    } : {}),
+    ...(frames ? {
+      requestAnimationFrame: frames.requestAnimationFrame,
+      cancelAnimationFrame: frames.cancelAnimationFrame
+    } : {}),
+    ...(serviceWorker ? { navigator: { serviceWorker } } : {}),
+    ...globals
+  };
+
+  const mergedGlobalKeys = [...globalKeys];
+  if (notification && !mergedGlobalKeys.includes("Notification")) {
+    mergedGlobalKeys.push("Notification");
+  }
+
+  return withMockEnv(
+    {
+      ...rest,
+      globals: mergedGlobals,
+      globalKeys: mergedGlobalKeys,
+      cleanup() {
+        if (typeof userCleanup === "function") userCleanup();
+      }
+    },
+    ctx => {
+      const notif = notification ? installMockNotification(notification) : null;
+      return fn({ ...ctx, storage, dom, timers, frames, notif });
+    }
+  );
 }
