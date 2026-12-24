@@ -801,11 +801,6 @@ async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
   return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, indexCached };
 }
 
-async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
-  const { cachedBuckets } = await inspectCachedBuckets(buckets);
-  return cachedBuckets;
-}
-
 function matchesPreInspected(preInspected, buckets) {
   if (!preInspected || typeof preInspected !== "object") return false;
   if (
@@ -1057,7 +1052,6 @@ export {
   resolveDeedByIdForUrl,
   revalidateCachedBundle,
   inspectCachedBuckets,
-  getCachedDetailBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,
   fetchItemDetailFromNetwork,
