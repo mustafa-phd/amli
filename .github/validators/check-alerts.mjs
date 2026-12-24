@@ -12,6 +12,7 @@ import {
   createMockAudioContextClass,
   createMockCaches,
   createFakeFrameScheduler,
+  createFakeTimerScheduler,
   createNotificationMockDocument,
   installMockNotification,
   loadSwSandbox,
@@ -122,16 +123,10 @@ async function validateAlertsAudio() {
       state.location = { name: "النجف", lat: 32.0, lon: 44.33, tz: "Asia/Baghdad", source: "city" };
 
       // Capture scheduled timers without leaving open Node handles
-      let nextTimerId = 1;
-      const activeTimers = new Map();
-      setGlobal("setTimeout", (fn, delay) => {
-        const id = nextTimerId++;
-        activeTimers.set(id, { fn, delay });
-        return id;
-      });
-      setGlobal("clearTimeout", id => {
-        activeTimers.delete(id);
-      });
+      const timerScheduler = createFakeTimerScheduler();
+      const activeTimers = timerScheduler.timers;
+      setGlobal("setTimeout", timerScheduler.setTimeout);
+      setGlobal("clearTimeout", timerScheduler.clearTimeout);
 
       // 0. Home page boot gate: shouldEagerLoadAlertSync & scheduleDeferredAlertSync (before manual alert-sync.js import)
       assert(typeof shouldEagerLoadAlertSync === "function", "times.js must export shouldEagerLoadAlertSync");
@@ -933,20 +928,20 @@ async function validateAlertsAudio() {
       },
       async ({ setGlobal, deleteGlobal }) => {
         // 9a. Post-paint rAF -> rIC gating & document.hidden bypass for schedulePostPaintIdleWork, scheduleDeferredAlertSync, and rescheduleAlertsIfChanged
-        const rafQueue = [];
+        const frames = createFakeFrameScheduler();
         const ricQueue = [];
-        setGlobal("requestAnimationFrame", cb => { rafQueue.push(cb); return rafQueue.length; });
-        setGlobal("cancelAnimationFrame", () => {});
+        setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
+        setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
         setGlobal("requestIdleCallback", (cb, opts) => { ricQueue.push({ cb, opts }); return ricQueue.length; });
         setGlobal("cancelIdleCallback", () => {});
 
         let postPaintRan = 0;
         schedulePostPaintIdleWork(() => { postPaintRan++; }, 2000);
-        assert(rafQueue.length === 0 && ricQueue.length === 0 && postPaintRan === 0, "schedulePostPaintIdleWork must wait for markFirstPaintReady() before queuing rAF or rIC");
+        assert(frames.getPendingCount() === 0 && ricQueue.length === 0 && postPaintRan === 0, "schedulePostPaintIdleWork must wait for markFirstPaintReady() before queuing rAF or rIC");
         markFirstPaintReady();
         assert(ricQueue.length === 0 && postPaintRan === 0, "schedulePostPaintIdleWork must NOT schedule requestIdleCallback before requestAnimationFrame commits");
-        assert(rafQueue.length === 1, `schedulePostPaintIdleWork must queue 1 rAF after markFirstPaintReady (got ${rafQueue.length})`);
-        rafQueue.shift()();
+        assert(frames.getPendingCount() === 1, `schedulePostPaintIdleWork must queue 1 rAF after markFirstPaintReady (got ${frames.getPendingCount()})`);
+        frames.flushNext();
         assert(ricQueue.length === 1 && ricQueue[0].opts?.timeout === 2000, "schedulePostPaintIdleWork must schedule requestIdleCallback after rAF commits");
         ricQueue.shift().cb({ didTimeout: false, timeRemaining: () => 50 });
         assert(postPaintRan === 1, "schedulePostPaintIdleWork callback must execute on idle slice");
@@ -955,8 +950,8 @@ async function validateAlertsAudio() {
         setGlobal("document", { hidden: false });
         let visiblePostPaintRan = 0;
         schedulePostPaintIdleWork(() => { visiblePostPaintRan++; }, 1800);
-        assert(rafQueue.length === 1 && ricQueue.length === 0, "Visible tab: schedulePostPaintIdleWork must wait for rAF before rIC");
-        rafQueue.shift()();
+        assert(frames.getPendingCount() === 1 && ricQueue.length === 0, "Visible tab: schedulePostPaintIdleWork must wait for rAF before rIC");
+        frames.flushNext();
         assert(ricQueue.length === 1 && ricQueue[0].opts?.timeout === 1800, "Visible tab: schedulePostPaintIdleWork must queue rIC after rAF");
         ricQueue.shift().cb({ didTimeout: false, timeRemaining: () => 50 });
         assert(visiblePostPaintRan === 1, "Visible tab: schedulePostPaintIdleWork callback must execute");
@@ -965,7 +960,7 @@ async function validateAlertsAudio() {
         setGlobal("document", { hidden: true });
         let hiddenPostPaintRan = 0;
         schedulePostPaintIdleWork(() => { hiddenPostPaintRan++; }, 1800);
-        assert(rafQueue.length === 0, `Hidden tab: schedulePostPaintIdleWork must skip rAF (got ${rafQueue.length} queued)`);
+        assert(frames.getPendingCount() === 0, `Hidden tab: schedulePostPaintIdleWork must skip rAF (got ${frames.getPendingCount()} queued)`);
         assert(ricQueue.length === 1 && ricQueue[0].opts?.timeout === 1800, "Hidden tab: schedulePostPaintIdleWork must queue rIC directly");
         ricQueue.shift().cb({ didTimeout: false, timeRemaining: () => 50 });
         assert(hiddenPostPaintRan === 1, "Hidden tab: schedulePostPaintIdleWork callback must execute without rAF");
@@ -981,8 +976,8 @@ async function validateAlertsAudio() {
 
         setGlobal("document", { hidden: false });
         scheduleDeferredAlertSync();
-        assert(winIdle.length === 0 && rafQueue.length === 1, "Visible tab: scheduleDeferredAlertSync must wait for rAF before scheduling requestIdleCallback");
-        rafQueue.shift()();
+        assert(winIdle.length === 0 && frames.getPendingCount() === 1, "Visible tab: scheduleDeferredAlertSync must wait for rAF before scheduling requestIdleCallback");
+        frames.flushNext();
         assert(winIdle.length === 1 && winIdle[0].opts?.timeout === 2000, "Visible tab: scheduleDeferredAlertSync must schedule requestIdleCallback({ timeout: 2000 }) after rAF");
         // Drain the visible-tab callback so deferredAlertSyncScheduled resets before the hidden-tab test
         winIdle.shift().cb();
@@ -991,7 +986,7 @@ async function validateAlertsAudio() {
 
         setGlobal("document", { hidden: true });
         scheduleDeferredAlertSync();
-        assert(rafQueue.length === 0, `Hidden tab: scheduleDeferredAlertSync must skip rAF (got ${rafQueue.length} queued)`);
+        assert(frames.getPendingCount() === 0, `Hidden tab: scheduleDeferredAlertSync must skip rAF (got ${frames.getPendingCount()} queued)`);
         assert(winIdle.length === 1 && winIdle[0].opts?.timeout === 2000, "Hidden tab: scheduleDeferredAlertSync must schedule requestIdleCallback({ timeout: 2000 }) directly without rAF");
         winIdle.shift().cb();
         await new Promise(r => origSetTimeout(r, 20));
@@ -1013,15 +1008,15 @@ async function validateAlertsAudio() {
 
           setGlobal("document", { hidden: false });
           rescheduleAlertsIfChanged(true, fakeCoreStations);
-          assert(rafQueue.length === 1 && rescheduleTimers.length === 0, "Visible tab: rescheduleAlertsIfChanged must wait for rAF before setTimeout");
-          rafQueue.shift()();
+          assert(frames.getPendingCount() === 1 && rescheduleTimers.length === 0, "Visible tab: rescheduleAlertsIfChanged must wait for rAF before setTimeout");
+          frames.flushNext();
           assert(rescheduleTimers.length === 1 && rescheduleTimers[0].delay === 0, "Visible tab: rescheduleAlertsIfChanged must queue setTimeout(..., 0) after rAF");
           rescheduleTimers.shift().fn();
           assert(schedAlertCalls === 1 && bgSyncCalls === 1, "Visible tab: rescheduleAlertsIfChanged must run alert reschedule after rAF + timer");
 
           setGlobal("document", { hidden: true });
           rescheduleAlertsIfChanged(true, fakeCoreStations);
-          assert(rafQueue.length === 0, `Hidden tab: rescheduleAlertsIfChanged must skip rAF (got ${rafQueue.length} queued)`);
+          assert(frames.getPendingCount() === 0, `Hidden tab: rescheduleAlertsIfChanged must skip rAF (got ${frames.getPendingCount()} queued)`);
           assert(rescheduleTimers.length === 1 && rescheduleTimers[0].delay === 0, "Hidden tab: rescheduleAlertsIfChanged must fall back directly to setTimeout(..., 0)");
           rescheduleTimers.shift().fn();
           assert(schedAlertCalls === 2 && bgSyncCalls === 2, "Hidden tab: rescheduleAlertsIfChanged must execute alert reschedule without rAF");

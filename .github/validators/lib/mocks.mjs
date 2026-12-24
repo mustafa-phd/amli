@@ -398,8 +398,13 @@ export function installMockNotification({
 
 export function createMockCaches(options = {}) {
   if (options && typeof options === "object" && options.stateful) {
+    const { origin = null } = options;
     const store = new Map();
     const stats = { has: 0, open: 0, match: 0, put: 0, delete: 0 };
+    const normalizeKey = reqOrUrl => {
+      const raw = typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl?.url;
+      return origin ? new URL(raw, `${origin}/sw.js`).href : raw;
+    };
     const cacheApi = {
       async has(name) {
         stats.has += 1;
@@ -411,20 +416,25 @@ export function createMockCaches(options = {}) {
         const entries = store.get(name);
         return {
           async keys() { return Array.from(entries.keys(), url => ({ url })); },
-          async match(req) {
+          async match(req, opts = {}) {
             stats.match += 1;
-            const url = typeof req === "string" ? req : req?.url;
-            return entries.get(url) || undefined;
+            const key = normalizeKey(req);
+            if (entries.has(key)) return entries.get(key);
+            if (origin && opts && opts.ignoreSearch) {
+              const targetPath = new URL(key).pathname;
+              for (const [k, v] of entries.entries()) {
+                if (new URL(k).pathname === targetPath) return v;
+              }
+            }
+            return undefined;
           },
           async put(req, res) {
             stats.put += 1;
-            const url = typeof req === "string" ? req : req?.url;
-            entries.set(url, res);
+            entries.set(normalizeKey(req), res);
           },
           async delete(req) {
             stats.delete += 1;
-            const url = typeof req === "string" ? req : req?.url;
-            return entries.delete(url);
+            return entries.delete(normalizeKey(req));
           }
         };
       },
@@ -434,7 +444,7 @@ export function createMockCaches(options = {}) {
         return store.delete(name);
       }
     };
-    return { cacheApi, store, stats };
+    return { cacheApi, caches: cacheApi, store, buckets: store, stats };
   }
   const hitUrl = typeof options === "boolean" ? options : (options.hitUrl !== false);
   const fakeCache = {
@@ -633,6 +643,59 @@ export function createFakeFrameScheduler({ maxIterations = 50 } = {}) {
   };
 }
 
+export function createFakeTimerScheduler({ fallbackClearTimeout = null, fallbackClearInterval = null } = {}) {
+  const timers = new Map();
+  const canceledIds = [];
+  let nextId = 1;
+
+  const schedule = (fn, ms = 0, interval = false) => {
+    const id = nextId++;
+    timers.set(id, { fn, ms, delay: ms, interval });
+    return id;
+  };
+
+  const cancel = (id, fallback) => {
+    if (timers.delete(id)) {
+      canceledIds.push(id);
+    } else if (typeof fallback === "function") {
+      fallback(id);
+    }
+  };
+
+  const setTimeout = (fn, ms = 0) => schedule(fn, ms, false);
+  const clearTimeout = id => cancel(id, fallbackClearTimeout);
+  const setInterval = (fn, ms = 0) => schedule(fn, ms, true);
+  const clearInterval = id => cancel(id, fallbackClearInterval);
+
+  const flushUpTo = maxMs => {
+    const due = Array.from(timers.entries()).filter(([, t]) => t.ms <= maxMs);
+    for (const [id, t] of due) {
+      if (!t.interval) timers.delete(id);
+    }
+    for (const [, t] of due) t.fn();
+    return due.length;
+  };
+
+  const flushAll = () => {
+    const pending = Array.from(timers.entries());
+    timers.clear();
+    for (const [, t] of pending) t.fn();
+    return pending.length;
+  };
+
+  return {
+    timers,
+    canceledIds,
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    flushUpTo,
+    flushAll,
+    clear: () => timers.clear()
+  };
+}
+
 // --- Unified VM Sandbox helpers (from mock-vm.mjs + custom VM loaders) ---
 
 const STANDARD_VM_GLOBALS = {
@@ -666,44 +729,6 @@ export function runInVmSandbox(code, sandbox = {}, { filename, bare = false } = 
   return { result, context: ctx, sandbox: ctxObj };
 }
 
-function createMockCacheStore({ origin = "https://amli.mustafa-phd.workers.dev" } = {}) {
-  const buckets = new Map();
-  const getBucket = name => {
-    if (!buckets.has(name)) buckets.set(name, new Map());
-    return buckets.get(name);
-  };
-  const normalizeKey = reqOrUrl => new URL(typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl.url, `${origin}/sw.js`).href;
-
-  function makeCache(name) {
-    const map = getBucket(name);
-    return {
-      async put(reqOrUrl, response) { map.set(normalizeKey(reqOrUrl), response); },
-      async match(reqOrUrl, opts = {}) {
-        const key = normalizeKey(reqOrUrl);
-        if (map.has(key)) return map.get(key);
-        if (opts && opts.ignoreSearch) {
-          const targetPath = new URL(key).pathname;
-          for (const [k, v] of map.entries()) {
-            if (new URL(k).pathname === targetPath) return v;
-          }
-        }
-        return undefined;
-      },
-      async delete(reqOrUrl) { return map.delete(normalizeKey(reqOrUrl)); },
-      async keys() { return Array.from(map.keys()).map(url => ({ url })); }
-    };
-  }
-
-  return {
-    buckets,
-    caches: {
-      async open(name) { return makeCache(name); },
-      async keys() { return Array.from(buckets.keys()); },
-      async delete(name) { return buckets.delete(name); }
-    }
-  };
-}
-
 export function loadSwSandbox(
   swSrc,
   {
@@ -718,7 +743,7 @@ export function loadSwSandbox(
   } = {}
 ) {
   const listeners = new Map();
-  const cacheStore = store || createMockCacheStore({ origin });
+  const cacheStore = store || createMockCaches({ stateful: true, origin });
   const selfObj = {
     location: new URL(`${origin}/sw.js`),
     addEventListener(type, fn) {
@@ -1033,10 +1058,7 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     oninput: null,
     innerHTMLWrites: 0,
     focusCalls: 0,
-    focusArgs: [],
     scrollIntoViewCalls: 0,
-    scrollIntoViewArgs: [],
-    clickCalls: 0,
     classList: {
       add(...names) {
         for (const n of names) {
@@ -1231,9 +1253,8 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
         ? el.parentNode.closest(selector)
         : null;
     },
-    focus(opts) {
+    focus() {
       el.focusCalls += 1;
-      el.focusArgs.push(opts);
     },
     blur() {},
     select() {},
@@ -1254,12 +1275,10 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       return matchNode(el, sel);
     },
     click() {
-      el.clickCalls += 1;
       if (typeof el.onclick === "function") el.onclick();
     },
-    scrollIntoView(opts) {
+    scrollIntoView() {
       el.scrollIntoViewCalls += 1;
-      el.scrollIntoViewArgs.push(opts);
     },
     querySelector(sel) {
       if (typeof options.querySelector === "function") {
@@ -1369,7 +1388,7 @@ function findInSubtree(root, id) {
   return null;
 }
 
-export const SHARED_CHROME_PRESETS = Object.freeze({
+const SHARED_CHROME_PRESETS = Object.freeze({
   snack: Object.freeze([
     ["snack", "div", { hidden: true }],
     ["snackIcon", "svg"],

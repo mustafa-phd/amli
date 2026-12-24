@@ -5,7 +5,7 @@
 import { existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { runCli, readJson, readText, repoPath, createAssert, runSourceChecks } from "./lib/load-data.mjs";
-import { createMockElement, createMockDocument, withMockEnv, createMockStorage, createFakeFrameScheduler, runInVmSandbox } from "./lib/mocks.mjs";
+import { createMockElement, createMockDocument, withMockEnv, createMockStorage, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
@@ -85,11 +85,7 @@ function loadAccordionHelpers(calendarJsSource, { queryMap, initialDesktop }) {
 export async function validateCalendarUx() {
   const { errors, assert } = createAssert();
 
-  const origClearTimeout = clearTimeout;
-  const origClearInterval = clearInterval;
   let fetchCalls = 0;
-  let nextTimerId = 1;
-  const activeTimers = new Set();
   await withMockEnv(
     {
       globalKeys: [
@@ -101,13 +97,14 @@ export async function validateCalendarUx() {
     async ({ setGlobal }) => {
     await import("../../assets/js/pages/times.js");
     await import("../../assets/js/imsakiyah-modal.js");
-    const origClear = { t: clearTimeout, i: clearInterval };
-    const mkTimer = () => () => { const id = nextTimerId++; activeTimers.add(id); return id; };
-    const mkClear = orig => id => { if (activeTimers.has(id)) activeTimers.delete(id); else orig(id); };
-    setGlobal("setTimeout", mkTimer());
-    setGlobal("clearTimeout", mkClear(origClear.t));
-    setGlobal("setInterval", mkTimer());
-    setGlobal("clearInterval", mkClear(origClear.i));
+    const timerScheduler = createFakeTimerScheduler({
+      fallbackClearTimeout: clearTimeout,
+      fallbackClearInterval: clearInterval
+    });
+    setGlobal("setTimeout", timerScheduler.setTimeout);
+    setGlobal("clearTimeout", timerScheduler.clearTimeout);
+    setGlobal("setInterval", timerScheduler.setInterval);
+    setGlobal("clearInterval", timerScheduler.clearInterval);
     const ls = createMockStorage();
     setGlobal("localStorage", ls);
     const { doc, byId, make } = createMockDocument({

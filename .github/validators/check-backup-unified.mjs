@@ -1,5 +1,5 @@
 import { runCli, readText, createAssert, runSourceChecks } from "./lib/load-data.mjs";
-import { withMockEnv, createMockStorage, createMockDocument, createMockIndexedDB, BAGHDAD_LOCATION, createEmptyQadaLedger } from "./lib/mocks.mjs";
+import { withMockEnv, createMockStorage, createMockDocument, createMockIndexedDB, createFakeTimerScheduler, BAGHDAD_LOCATION, createEmptyQadaLedger } from "./lib/mocks.mjs";
 import {
   state,
   coreHooks,
@@ -245,22 +245,14 @@ export async function validateBackupUnified() {
       const preRestoreHistoryRaw = ls.getItem(WORSHIP_HISTORY_KEY);
       const preRestoreTasbihRaw = ls.getItem(TASBIH_STATE_KEY);
 
-      const pendingTimers = new Map();
-      let nextTimerId = 1;
-      const mockSetTimeout = (fn, ms) => {
-        const id = nextTimerId++;
-        pendingTimers.set(id, { fn, ms });
-        return id;
-      };
-      const mockClearTimeout = id => {
-        pendingTimers.delete(id);
-      };
+      const timerScheduler = createFakeTimerScheduler();
+      const pendingTimers = timerScheduler.timers;
 
       withMockEnv(
         {
           globals: {
-            setTimeout: mockSetTimeout,
-            clearTimeout: mockClearTimeout
+            setTimeout: timerScheduler.setTimeout,
+            clearTimeout: timerScheduler.clearTimeout
           },
           coreHooks: {
             scheduleNextSunsetRollover: () => {}

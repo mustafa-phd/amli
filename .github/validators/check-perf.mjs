@@ -23,6 +23,8 @@ import {
   withMockEnv,
   createMockStorage,
   createMockIndexedDB,
+  createFakeFrameScheduler,
+  createFakeTimerScheduler,
   runInVmSandbox,
   runThemeBootSandbox,
   BAGHDAD_COORDS
@@ -379,8 +381,8 @@ function validateTasbihTapPerf() {
   const origComputeStreaks = coreHooks.computeWorshipStreaks;
   const { doc, byId } = buildMockDom();
   const mockStorage = createMockStorage();
-  const timers = new Map();
-  let nextTimerId = 1;
+  const timerScheduler = createFakeTimerScheduler();
+  const timers = timerScheduler.timers;
   let streakScanCalls = 0;
 
   withMockEnv(
@@ -388,14 +390,8 @@ function validateTasbihTapPerf() {
       globals: {
         document: doc,
         localStorage: mockStorage,
-        setTimeout: (fn, ms) => {
-          const id = nextTimerId++;
-          timers.set(id, { fn, ms });
-          return id;
-        },
-        clearTimeout: id => {
-          timers.delete(id);
-        }
+        setTimeout: timerScheduler.setTimeout,
+        clearTimeout: timerScheduler.clearTimeout
       },
       coreHooks: ["computeWorshipStreaks"]
     },
@@ -779,9 +775,8 @@ async function validateLocationHubPerf() {
       const rafCallbacks = new Map();
       let nextRafId = 1;
       const canceledRafIds = [];
-      const timers = new Map();
-      let nextTimerId = 1;
-      const canceledTimerIds = [];
+      const timerScheduler = createFakeTimerScheduler();
+      const { timers, canceledIds: canceledTimerIds, flushUpTo: flushTimersUpTo } = timerScheduler;
 
       setGlobal("localStorage", ls);
       setGlobal("document", doc);
@@ -794,24 +789,12 @@ async function validateLocationHubPerf() {
         canceledRafIds.push(id);
         rafCallbacks.delete(id);
       });
-      setGlobal("setTimeout", (fn, ms = 0) => {
-        const id = nextTimerId++;
-        timers.set(id, { fn, ms });
-        return id;
-      });
-      setGlobal("clearTimeout", id => {
-        if (timers.delete(id)) canceledTimerIds.push(id);
-      });
+      setGlobal("setTimeout", timerScheduler.setTimeout);
+      setGlobal("clearTimeout", timerScheduler.clearTimeout);
       const flushNextRaf = () => {
         const entries = Array.from(rafCallbacks.entries());
         rafCallbacks.clear();
         for (const [, cb] of entries) cb();
-      };
-      const flushTimersUpTo = maxMs => {
-        const due = Array.from(timers.entries()).filter(([, t]) => t.ms <= maxMs);
-        for (const [id] of due) timers.delete(id);
-        for (const [, t] of due) t.fn();
-        return due.length;
       };
 
       const origIsStale = coreHooks.isManifestFileStale;
@@ -1366,8 +1349,7 @@ function validateReaderAutoScrollPerf() {
     let matchMediaCalls = 0;
     let mqlChangeCb = null;
     const scrollCalls = [];
-    const rafQueue = [];
-    let nextRafId = 1;
+    const frames = createFakeFrameScheduler();
     let scrollYVal = 0;
 
     const readerViewEl = createMockElement("div", "readerView");
@@ -1413,8 +1395,8 @@ function validateReaderAutoScrollPerf() {
     const sandbox = {
       window: mockWin, document: mockDoc, navigator: {},
       URL, URLSearchParams, Map, Set, Date, Math, Number, String, Array, Object, Boolean, console,
-      setTimeout: () => 1, clearTimeout: noop, cancelAnimationFrame: noop,
-      requestAnimationFrame(cb) { const id = nextRafId++; rafQueue.push({ id, cb }); return id; },
+      setTimeout: () => 1, clearTimeout: noop, cancelAnimationFrame: frames.cancelAnimationFrame,
+      requestAnimationFrame: frames.requestAnimationFrame,
       $: (sel, root) => (root || mockDoc).querySelector(sel), $$: () => [], el: () => ({}),
       bindHooks: (req = [], opt = []) => {
         const out = Object.create(null);
@@ -1464,9 +1446,7 @@ function validateReaderAutoScrollPerf() {
     // Run 30 frames (500 ms at ~16.67 ms/frame, speed 60 px/s -> ~30 px)
     let ts = 1000;
     for (let f = 0; f < 30; f++) {
-      const next = rafQueue.shift();
-      if (!next) break;
-      next.cb(ts);
+      if (!frames.flushNext(ts)) break;
       ts += 16.67;
     }
 
@@ -1490,8 +1470,7 @@ function validateReaderAutoScrollPerf() {
     // Toggling reduced-motion mid-scroll stops on the next frame
     mql.matches = true;
     mqlChangeCb?.({ matches: true });
-    const nextAfterToggle = rafQueue.shift();
-    if (nextAfterToggle) nextAfterToggle.cb(ts + 16.67);
+    frames.flushNext(ts + 16.67);
     assert(api.isRunning() === false, "Auto-scroll must stop on the next frame when prefers-reduced-motion changes to reduce");
   }
 

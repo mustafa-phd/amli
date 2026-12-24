@@ -29,6 +29,17 @@ export const EXPR_PRECEDING_KEYWORDS = new Set([
 
 export const CONTROL_PAREN_KEYWORDS = new Set(["if", "while", "for", "with"]);
 
+export function isExprPrecedingToken(tok) {
+  return Boolean(
+    tok && (
+      tok.type === "template_head" ||
+      tok.type === "template_middle" ||
+      (tok.type === "punct" && EXPR_PRECEDING_PUNCTS.has(tok.value)) ||
+      (tok.type === "ident" && EXPR_PRECEDING_KEYWORDS.has(tok.value))
+    )
+  );
+}
+
 function isIdentStart(ch) {
   if (!ch) return false;
   const c = ch.charCodeAt(0);
@@ -284,14 +295,7 @@ export function tokenizeJs(src, { unquoteStrings = false } = {}) {
     // Track template literal `${...}` closing brace
     if (ch === "{") {
       const prev = tokens[tokens.length - 1];
-      const isBlock = !(
-        prev && (
-          prev.type === "template_head" ||
-          prev.type === "template_middle" ||
-          (prev.type === "punct" && EXPR_PRECEDING_PUNCTS.has(prev.value)) ||
-          (prev.type === "ident" && EXPR_PRECEDING_KEYWORDS.has(prev.value))
-        )
-      );
+      const isBlock = !isExprPrecedingToken(prev);
       if (templateBraceDepths.length > 0) {
         templateBraceDepths[templateBraceDepths.length - 1]++;
       }
@@ -418,11 +422,8 @@ export function findMatchingDelim(tokens, openIdx, openVal, closeVal) {
   return -1;
 }
 
-export function skipDefaultInitializer(tokens, startIdx, endIdx = tokens.length) {
-  if (startIdx >= endIdx) return startIdx;
-  const startTok = tokens[startIdx];
-  if (!startTok || startTok.type !== "punct" || startTok.value !== "=") return startIdx;
-  let j = startIdx + 1;
+export function skipDeclaratorInit(tokens, startIdx, endIdx = tokens.length, { stopOnInOf = false, stopOnSemi = true } = {}) {
+  let j = startIdx;
   let depth = 0;
   while (j < endIdx) {
     const t = tokens[j];
@@ -432,9 +433,20 @@ export function skipDefaultInitializer(tokens, startIdx, endIdx = tokens.length)
       else if (v === ")" || v === "]" || v === "}") {
         if (depth === 0) break;
         depth--;
-      } else if (v === "," && depth === 0) break;
+      } else if (depth === 0 && (v === "," || (stopOnSemi && v === ";"))) {
+        break;
+      }
+    } else if (stopOnInOf && depth === 0 && t.type === "ident" && (t.value === "in" || t.value === "of")) {
+      break;
     }
     j++;
   }
   return j;
+}
+
+export function skipDefaultInitializer(tokens, startIdx, endIdx = tokens.length) {
+  if (startIdx >= endIdx) return startIdx;
+  const startTok = tokens[startIdx];
+  if (!startTok || startTok.type !== "punct" || startTok.value !== "=") return startIdx;
+  return skipDeclaratorInit(tokens, startIdx + 1, endIdx, { stopOnSemi: false });
 }
