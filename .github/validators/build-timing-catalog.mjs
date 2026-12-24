@@ -560,6 +560,15 @@ function syncRuleEveFlags(rule, ew) {
   return out;
 }
 
+function compactCalendarRule(rule) {
+  const out = {};
+  for (const [k, v] of Object.entries(rule)) {
+    if (k === "is_eve" && v === false) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 function compareCompositeKeys(a, b) {
   const pa = a.split(/[-.]+/).map(Number);
   const pb = b.split(/[-.]+/).map(Number);
@@ -572,13 +581,26 @@ function compareCompositeKeys(a, b) {
   return a.localeCompare(b);
 }
 
+function compactPhaseBucket(bucket) {
+  if (!bucket || typeof bucket !== "object") return null;
+  const eve = Array.isArray(bucket.eve_after_sunset) && bucket.eve_after_sunset.length > 0
+    ? [...bucket.eve_after_sunset].sort((a, b) => a - b)
+    : null;
+  const day = Array.isArray(bucket.daytime) && bucket.daytime.length > 0
+    ? [...bucket.daytime].sort((a, b) => a - b)
+    : null;
+  if (!eve && !day) return null;
+  const out = {};
+  if (eve) out.eve_after_sunset = eve;
+  if (day) out.daytime = day;
+  return out;
+}
+
 function sortBucketMap(map) {
   const sorted = {};
   for (const key of Object.keys(map).sort(compareCompositeKeys)) {
-    sorted[key] = {
-      eve_after_sunset: [...map[key].eve_after_sunset].sort((a, b) => a - b),
-      daytime: [...map[key].daytime].sort((a, b) => a - b)
-    };
+    const entry = compactPhaseBucket(map[key]);
+    if (entry) sorted[key] = entry;
   }
   return sorted;
 }
@@ -680,7 +702,7 @@ function buildDerivedArtifacts(fullItems) {
 
     if (!isNonPracticeNote && Array.isArray(item.calendar_rules)) {
       item.calendar_rules = item.calendar_rules.map(rule => syncRuleEveFlags(rule, ew));
-      calendarSchedule[idStr] = item.calendar_rules;
+      calendarSchedule[idStr] = item.calendar_rules.map(compactCalendarRule);
     }
 
     const idxRecord = {};
@@ -709,23 +731,25 @@ function buildDerivedArtifacts(fullItems) {
     indexRulesIntoBuckets(rawBuckets, id, item.calendar_rules);
   }
 
-  const hijriDayBuckets = {
-    version: 1,
-    hijri: sortBucketMap(rawBuckets.hijri),
-    hijri_month: sortBucketMap(rawBuckets.hijri_month),
-    hijri_last_day: sortBucketMap(rawBuckets.hijri_last_day),
-    monthly_day: sortBucketMap(rawBuckets.monthly_day),
-    monthly_last_day: {
-      eve_after_sunset: [...rawBuckets.monthly_last_day.eve_after_sunset].sort((a, b) => a - b),
-      daytime: [...rawBuckets.monthly_last_day.daytime].sort((a, b) => a - b)
-    },
-    weekday: sortBucketMap(rawBuckets.weekday),
-    hijri_month_weekday: sortBucketMap(rawBuckets.hijri_month_weekday),
-    hijri_month_weekday_occ: sortBucketMap(rawBuckets.hijri_month_weekday_occ),
-    solar_date: sortBucketMap(rawBuckets.solar_date),
-    solar_month: sortBucketMap(rawBuckets.solar_month),
-    solar_range: sortBucketMap(rawBuckets.solar_range)
-  };
+  const hijriDayBuckets = { version: 1 };
+  const bucketSections = [
+    ["hijri", sortBucketMap(rawBuckets.hijri)],
+    ["hijri_month", sortBucketMap(rawBuckets.hijri_month)],
+    ["hijri_last_day", sortBucketMap(rawBuckets.hijri_last_day)],
+    ["monthly_day", sortBucketMap(rawBuckets.monthly_day)],
+    ["monthly_last_day", compactPhaseBucket(rawBuckets.monthly_last_day)],
+    ["weekday", sortBucketMap(rawBuckets.weekday)],
+    ["hijri_month_weekday", sortBucketMap(rawBuckets.hijri_month_weekday)],
+    ["hijri_month_weekday_occ", sortBucketMap(rawBuckets.hijri_month_weekday_occ)],
+    ["solar_date", sortBucketMap(rawBuckets.solar_date)],
+    ["solar_month", sortBucketMap(rawBuckets.solar_month)],
+    ["solar_range", sortBucketMap(rawBuckets.solar_range)]
+  ];
+  for (const [sectionKey, sectionVal] of bucketSections) {
+    if (sectionVal && Object.keys(sectionVal).length > 0) {
+      hijriDayBuckets[sectionKey] = sectionVal;
+    }
+  }
 
   const mafatihHomeIndex = buildHomeIndex(fullItems, hijriDayBuckets);
 
@@ -755,15 +779,18 @@ export function buildDetailChunks(fullItems) {
     }
     const record = {};
     for (const field of DETAIL_CHUNK_FIELDS) {
+      if (field === "timing_label") {
+        const label = typeof item.execution_window?.label_ar === "string" ? item.execution_window.label_ar.trim() : "";
+        if (label) record.timing_label = label;
+        continue;
+      }
       const val = item[field];
       if (val === undefined) continue;
       if (field === "requires_wudu" && val === false) continue;
-      if (field === "hero_eligible" && val === false) continue;
-      if (field === "schedule_anchor" && val === null) continue;
       if (field === "content_status" && val === "complete") continue;
       if (field === "entry_kind" && val === "practice") continue;
       if (field === "verification_status" && val === "verified") continue;
-      record[field] = field === "execution_window" ? compactExecutionWindow(val) : val;
+      record[field] = val;
     }
     record.arabic_text = item.arabic_text ?? "";
     if (item.about !== undefined) record.about = item.about;
@@ -777,9 +804,6 @@ export function buildDetailChunks(fullItems) {
     }
     if (item.subtemporal !== undefined) {
       record.subtemporal = item.subtemporal;
-    }
-    if (item.execution_window !== undefined) {
-      record.execution_window = compactExecutionWindow(item.execution_window);
     }
     record.citations = Array.isArray(item.citations)
       ? item.citations.map(projectCompactCitation)

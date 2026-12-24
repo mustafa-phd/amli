@@ -1,5 +1,6 @@
-// Lazy ES module: IndexedDB catalog/detail persistence, warm-cache readers, URL fallback lookup, and manifest revalidation.
+// Lazy ES module: IndexedDB catalog/detail persistence, warm-cache readers, URL fallback lookup, manifest revalidation, and offline library pack downloader.
 import {
+  $,
   coreHooks,
   lazyHooks,
   state,
@@ -13,7 +14,16 @@ import {
   safeRemoveStorageItem,
   createCachedIdbOpener,
   DETAIL_CHUNK_STEP,
-  clearTimer
+  clearTimer,
+  isAbortErr,
+  runAbortablePool,
+  getRequiredDetailBuckets,
+  hasDetailCachesApi,
+  isSwControlledPage,
+  getDetailCacheHandle,
+  resetDetailCacheHandle,
+  putInDetailCache,
+  fetchCachedDetailChunk
 } from "./state.js";
 import {
   MAFATIH_IDB_CATALOG_KEY,
@@ -595,6 +605,447 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
   };
 }
 
+const DETAIL_CACHE_NAME = "amli-details-v8";
+const FULL_INDEX_MANIFEST_KEY = "mafatih_index.json";
+const FULL_INDEX_REL_URL = "./data/mafatih_index.json";
+const detailChunkCache = new Map();
+const detailChunkInflight = new Map();
+
+function invalidateDetailChunk(bucket) {
+  detailChunkCache.delete(bucket);
+  detailChunkInflight.delete(bucket);
+}
+
+function throwIfAborted(signal) {
+  if (!signal?.aborted) return;
+  const abortErr = new Error("Aborted");
+  abortErr.name = "AbortError";
+  throw abortErr;
+}
+
+function getDetailChunkManifestKey(bucket) {
+  return `details/chunk_${bucket}.json`;
+}
+
+async function cacheOfflineFullIndex({ signal, forceRefresh = false } = {}) {
+  throwIfAborted(signal);
+  const stale = typeof coreHooks.isManifestFileStale === "function" &&
+    coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
+  const shouldReload = Boolean(forceRefresh || stale);
+  const swControlled = isSwControlledPage();
+  const fetchOpts = {};
+  if (shouldReload) fetchOpts.cache = "reload";
+  if (signal) fetchOpts.signal = signal;
+  const res = Object.keys(fetchOpts).length > 0
+    ? await fetch(FULL_INDEX_REL_URL, fetchOpts)
+    : await fetch(FULL_INDEX_REL_URL);
+  if (!res || !res.ok) throw new Error(`HTTP ${res ? res.status : 0}`);
+  if (swControlled) {
+    try {
+      if (res.body && typeof res.body.cancel === "function") {
+        await res.body.cancel().catch(() => {});
+      }
+    } catch {}
+    coreHooks.recordManifestFileHash?.(FULL_INDEX_MANIFEST_KEY);
+    return true;
+  }
+  const stored = await putInDetailCache(FULL_INDEX_REL_URL, res);
+  if (stored) {
+    coreHooks.recordManifestFileHash?.(FULL_INDEX_MANIFEST_KEY);
+    return true;
+  }
+  throw new Error("Failed to cache mafatih_index.json");
+}
+
+function loadDetailChunk(bucket, options = {}) {
+  return fetchCachedDetailChunk(bucket, {
+    cache: detailChunkCache,
+    inflight: detailChunkInflight,
+    forceRefresh: Boolean(options && options.forceRefresh),
+    cacheOnly: Boolean(options && options.cacheOnly),
+    skipCacheMatch: Boolean(options && options.skipCacheMatch),
+    signal: options && options.signal,
+    dedupeWithSignal: true,
+    throwOnError: true,
+    onCachePutFailed: async (chunk, chunkFile, { cacheOnly }) => {
+      const writeFn = typeof coreHooks.writeChunkToIdb === "function"
+        ? coreHooks.writeChunkToIdb
+        : writeChunkToIdb;
+      const persistPromise = writeFn(chunk)
+        .then(written => {
+          if (written && typeof coreHooks.recordManifestFileHash === "function") {
+            coreHooks.recordManifestFileHash(chunkFile);
+          }
+          return written;
+        })
+        .catch(() => false);
+      if (cacheOnly || (options && options.awaitPersistence)) {
+        await persistPromise;
+      }
+    }
+  });
+}
+
+async function probeDetailCachePathnames() {
+  if (!hasDetailCachesApi()) return null;
+  try {
+    const hasDetailCache = typeof caches.has === "function"
+      ? await caches.has(DETAIL_CACHE_NAME)
+      : true;
+    if (!hasDetailCache) return null;
+    const cache = await getDetailCacheHandle();
+    const reqs = cache && typeof cache.keys === "function" ? await cache.keys() : [];
+    const cachedPathnames = new Set();
+    const baseHref = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
+    for (let i = 0; i < reqs.length; i++) {
+      const rawUrl = reqs[i]?.url;
+      if (typeof rawUrl !== "string" || !rawUrl) continue;
+      try {
+        const pathname = new URL(rawUrl, baseHref).pathname;
+        if (pathname) cachedPathnames.add(pathname);
+      } catch {
+        cachedPathnames.add(rawUrl.split("?")[0]);
+      }
+    }
+    return cachedPathnames;
+  } catch {
+    return null;
+  }
+}
+
+async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
+  const cachedBuckets = new Set();
+  const missingDetailBuckets = [];
+  if (!Array.isArray(buckets) || !buckets.length) {
+    return { buckets: [], cachedBuckets, missingDetailBuckets, indexCached: false };
+  }
+
+  const bucketItems = new Map();
+  if (Array.isArray(state.data)) {
+    for (const it of state.data) {
+      if (!it || typeof it !== "object") continue;
+      const id = Number(it.id);
+      if (!Number.isFinite(id) || id < 0) continue;
+      const b = Math.floor(id / DETAIL_CHUNK_STEP);
+      if (!bucketItems.has(b)) bucketItems.set(b, []);
+      bucketItems.get(b).push(String(id));
+    }
+  }
+
+  const probeIdbKeys = async () => {
+    const readKeysFn = typeof coreHooks.readCachedDetailKeysFromIdb === "function"
+      ? coreHooks.readCachedDetailKeysFromIdb
+      : readCachedDetailKeysFromIdb;
+    try {
+      const keys = await readKeysFn();
+      return Array.isArray(keys) && keys.length ? keys : null;
+    } catch {
+      return null;
+    }
+  };
+
+  const [rawIdbKeys, cachedPathnames] = await Promise.all([
+    probeIdbKeys(),
+    probeDetailCachePathnames()
+  ]);
+
+  let idbKeySet = null;
+  let idbBucketCounts = null;
+  if (rawIdbKeys) {
+    idbKeySet = new Set(rawIdbKeys.map(String));
+    if (bucketItems.size === 0) {
+      idbBucketCounts = new Map();
+      for (const k of idbKeySet) {
+        const num = Number(k);
+        if (!Number.isFinite(num) || num < 0) continue;
+        const b = Math.floor(num / DETAIL_CHUNK_STEP);
+        idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1);
+      }
+    }
+  }
+
+  const isPathInDetailCache = suffix => {
+    if (!cachedPathnames || cachedPathnames.size === 0) return false;
+    if (cachedPathnames.has(suffix)) return true;
+    for (const p of cachedPathnames) {
+      if (p.endsWith(suffix)) return true;
+    }
+    return false;
+  };
+
+  for (let i = 0; i < buckets.length; i++) {
+    const bucket = buckets[i];
+    const detailStale = typeof coreHooks.isManifestFileStale === "function" &&
+      coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket));
+
+    let detailCached = !detailStale && detailChunkCache.has(bucket);
+    if (!detailStale && !detailCached && idbKeySet) {
+      const expectedIds = bucketItems.get(bucket);
+      if ((expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) ||
+          (idbBucketCounts && (idbBucketCounts.get(bucket) || 0) > 0)) {
+        detailCached = true;
+      }
+    }
+    if (!detailStale && !detailCached) {
+      detailCached = isPathInDetailCache(`/data/details/chunk_${bucket}.json`);
+    }
+
+    if (!detailCached) missingDetailBuckets.push(bucket);
+    else cachedBuckets.add(bucket);
+  }
+
+  const indexStale = typeof coreHooks.isManifestFileStale === "function" &&
+    coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
+  const indexCached = !indexStale && isPathInDetailCache("/data/mafatih_index.json");
+
+  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, indexCached };
+}
+
+async function getCachedDetailBuckets(buckets = getRequiredDetailBuckets()) {
+  const { cachedBuckets } = await inspectCachedBuckets(buckets);
+  return cachedBuckets;
+}
+
+function matchesPreInspected(preInspected, buckets) {
+  if (!preInspected || typeof preInspected !== "object") return false;
+  if (
+    !(preInspected.cachedBuckets instanceof Set) ||
+    !Array.isArray(preInspected.missingDetailBuckets)
+  ) {
+    return false;
+  }
+  if (!Array.isArray(preInspected.buckets) || preInspected.buckets.length !== buckets.length) {
+    return false;
+  }
+  for (let i = 0; i < buckets.length; i++) {
+    if (preInspected.buckets[i] !== buckets[i]) return false;
+  }
+  return true;
+}
+
+async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInspected } = {}) {
+  const targetBuckets = Array.isArray(buckets) ? buckets : getRequiredDetailBuckets();
+  const total = targetBuckets.length;
+  const inspected = matchesPreInspected(preInspected, targetBuckets)
+    ? {
+        cachedBuckets: new Set(preInspected.cachedBuckets),
+        missingDetailBuckets: [...preInspected.missingDetailBuckets],
+        indexCached: preInspected.indexCached === true
+      }
+    : await inspectCachedBuckets(targetBuckets);
+  const { cachedBuckets: cachedSet, missingDetailBuckets } = inspected;
+  const indexStale = typeof coreHooks.isManifestFileStale === "function" &&
+    coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
+  const needIndex = !inspected.indexCached || indexStale;
+
+  if (state.offlinePack) {
+    state.offlinePack.totalBuckets = total;
+    state.offlinePack.cachedBuckets = new Set(cachedSet);
+    state.offlinePack.probed = true;
+  }
+
+  if (!total) {
+    if (typeof onProgress === "function") {
+      onProgress({ completed: 0, total: 0, downloaded: 0, failed: 0, bucket: null });
+    }
+    return { total: 0, completed: 0, downloaded: 0, failed: [], aborted: false, complete: true };
+  }
+
+  let downloaded = 0;
+  const failed = [];
+  let aborted = false;
+
+  if (typeof onProgress === "function") {
+    onProgress({ completed: cachedSet.size, total, downloaded, failed: 0, bucket: null });
+  }
+
+  const runSourcesLoad = async () => {
+    if (typeof coreHooks.ensureCitationsLoaded !== "function") return true;
+    try {
+      const citRes = await coreHooks.ensureCitationsLoaded({
+        all: true,
+        buckets: [],
+        cacheOnly: true,
+        skipCacheMatch: true,
+        signal
+      });
+      if (!citRes || typeof citRes !== "object") return true;
+      if (citRes.aborted) {
+        aborted = true;
+        return false;
+      }
+      if (citRes.sourcesLoaded === false) failed.push("sources_catalog");
+      return citRes.sourcesLoaded !== false;
+    } catch (err) {
+      if (isAbortErr(err, signal)) aborted = true;
+      else failed.push("sources_catalog");
+      return false;
+    }
+  };
+
+  const runIndexLoad = async () => {
+    if (!needIndex) return true;
+    try {
+      return await cacheOfflineFullIndex({ signal, forceRefresh: indexStale });
+    } catch (err) {
+      if (isAbortErr(err, signal)) aborted = true;
+      else failed.push("mafatih_index");
+      return false;
+    }
+  };
+
+  let sourcesComplete;
+  let indexComplete;
+  if (missingDetailBuckets.length) {
+    let poolRes;
+    [poolRes, sourcesComplete, indexComplete] = await Promise.all([
+      runAbortablePool(missingDetailBuckets, async bucket => {
+        try {
+          await loadDetailChunk(bucket, { signal, cacheOnly: true, skipCacheMatch: true });
+          cachedSet.add(bucket);
+          downloaded++;
+          state.offlinePack?.cachedBuckets.add(bucket);
+        } catch (err) {
+          if (isAbortErr(err, signal)) throw err;
+          failed.push(bucket);
+        }
+        if (typeof onProgress === "function") {
+          onProgress({ completed: cachedSet.size, total, downloaded, failed: failed.length, bucket });
+        }
+      }, { concurrency: 3, signal }),
+      runSourcesLoad(),
+      runIndexLoad()
+    ]);
+    if (poolRes.aborted) aborted = true;
+  } else {
+    [sourcesComplete, indexComplete] = await Promise.all([
+      runSourcesLoad(),
+      runIndexLoad()
+    ]);
+  }
+
+  coreHooks.flushManifestHashes?.();
+  const complete = !aborted && failed.length === 0 && cachedSet.size === total && sourcesComplete && indexComplete;
+  return { total, completed: cachedSet.size, downloaded, failed, aborted, complete };
+}
+
+async function clearOfflineLibraryPack() {
+  if (state.offlinePack && state.offlinePack.abortController) {
+    try { state.offlinePack.abortController.abort(); } catch {}
+    state.offlinePack.abortController = null;
+  }
+  detailChunkCache.clear();
+  detailChunkInflight.clear();
+  lazyHooks.invalidateCitationChunks?.();
+  state.citationsLoaded = false;
+  state.citationsById = null;
+  coreHooks.itemDetailCache?.clear?.();
+  let idbDeleted = 0;
+  const readKeysFn = typeof coreHooks.readCachedDetailKeysFromIdb === "function"
+    ? coreHooks.readCachedDetailKeysFromIdb
+    : readCachedDetailKeysFromIdb;
+  const deleteKeysFn = typeof coreHooks.deleteDetailKeysFromIdb === "function"
+    ? coreHooks.deleteDetailKeysFromIdb
+    : deleteDetailKeysFromIdb;
+  try {
+    const keys = await readKeysFn();
+    if (Array.isArray(keys) && keys.length > 0) {
+      idbDeleted = keys.length;
+      await deleteKeysFn(keys);
+    }
+  } catch {}
+  if (typeof caches !== "undefined" && caches && typeof caches.delete === "function") {
+    try {
+      await caches.delete(DETAIL_CACHE_NAME);
+    } catch {}
+  }
+  resetDetailCacheHandle();
+  if (state.offlinePack) {
+    state.offlinePack.downloading = false;
+    state.offlinePack.error = false;
+    state.offlinePack.cachedBuckets = new Set();
+    state.offlinePack.probed = true;
+  }
+  return { cleared: true, idbDeleted };
+}
+
+function refreshActiveReaderWithDetail(itemId, detail) {
+  if (!detail || !state.activeReader || !state.activeReader.item) return;
+  const numId = Number(itemId);
+  if (Number(state.activeReader.item.id) !== numId) return;
+  const rv = $("#readerView");
+  if (!rv || rv.hidden) return;
+  const baseItem = (state.dataById && state.dataById.get(numId)) || state.activeReader.item;
+  const dateKey = state.activeReader.dateKey || coreHooks.getHijriDateKey(state.hijri);
+  if (typeof lazyHooks.renderReaderItemContent === "function") {
+    lazyHooks.renderReaderItemContent(baseItem, detail, dateKey);
+  } else if (typeof coreHooks.loadReaderModule === "function") {
+    coreHooks.loadReaderModule()
+      .then(mod => {
+        const renderFn = mod?.renderReaderItemContent || lazyHooks.renderReaderItemContent;
+        if (typeof renderFn !== "function") return;
+        if (!state.activeReader || !state.activeReader.item || Number(state.activeReader.item.id) !== numId) return;
+        const currentRv = $("#readerView");
+        if (!currentRv || currentRv.hidden) return;
+        renderFn(baseItem, detail, dateKey);
+      })
+      .catch(() => {});
+  }
+}
+
+async function fetchItemDetailFromNetwork(itemId, signal, options = {}) {
+  throwIfAborted(signal);
+  const bucket = Math.floor(itemId / DETAIL_CHUNK_STEP);
+  const chunk = await loadDetailChunk(bucket, options);
+  const detail = chunk && chunk[String(itemId)];
+  if (!detail) throw new Error("Detail not found");
+  return detail;
+}
+
+async function fetchItemDetail(itemId, signal) {
+  throwIfAborted(signal);
+  const bucket = Math.floor(itemId / DETAIL_CHUNK_STEP);
+  const chunkStale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket));
+  const netOpts = chunkStale ? { forceRefresh: true } : undefined;
+  let skipColdIdbRead = false;
+  try {
+    if (typeof localStorage !== "undefined") {
+      skipColdIdbRead = safeGetStorageItem(MAFATIH_DETAIL_IDB_WARM_KEY) !== "1";
+    }
+  } catch {}
+  const readDetailFn = typeof coreHooks.readDetailFromIdb === "function"
+    ? coreHooks.readDetailFromIdb
+    : readDetailFromIdb;
+  const cached = skipColdIdbRead ? null : await readDetailFn(itemId);
+  if (cached) {
+    if (chunkStale) {
+      fetchItemDetailFromNetwork(itemId, undefined, { forceRefresh: true })
+        .then(fresh => {
+          if (!fresh) return;
+          coreHooks.itemDetailCache?.set(itemId, fresh);
+          if (JSON.stringify(fresh) !== JSON.stringify(cached)) {
+            refreshActiveReaderWithDetail(itemId, fresh);
+          }
+        })
+        .catch(() => {});
+    }
+    return cached;
+  }
+  return fetchItemDetailFromNetwork(itemId, signal, netOpts);
+}
+
+Object.assign(coreHooks, {
+  readDetailFromIdb,
+  writeChunkToIdb,
+  deleteDetailKeysFromIdb,
+  readCachedDetailKeysFromIdb
+});
+
+Object.assign(lazyHooks, {
+  invalidateDetailChunk,
+  refreshActiveReaderWithDetail
+});
+
 export {
   hasCachedLibraryDb,
   readCatalogFromIdb,
@@ -604,5 +1055,11 @@ export {
   deleteDetailKeysFromIdb,
   readCachedDetailKeysFromIdb,
   resolveDeedByIdForUrl,
-  revalidateCachedBundle
+  revalidateCachedBundle,
+  inspectCachedBuckets,
+  getCachedDetailBuckets,
+  downloadOfflineLibraryPack,
+  clearOfflineLibraryPack,
+  fetchItemDetailFromNetwork,
+  fetchItemDetail
 };

@@ -101,10 +101,10 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     Number.isInteger(detailCacheVer) && detailCacheVer > 0,
     `sw.js missing valid DETAIL_CACHE_NAME declaration matching amli-details-v<N> (got ${detailCacheVer ?? "none"})`
   );
-  const offlineDetailVer = parseDetailCacheVersion(readText("assets/js/offline-details.js"));
+  const catalogSyncDetailVer = parseDetailCacheVersion(readText("assets/js/catalog-sync.js"));
   assert(
-    offlineDetailVer !== null && offlineDetailVer === detailCacheVer,
-    `assets/js/offline-details.js DETAIL_CACHE_NAME (amli-details-v${offlineDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`
+    catalogSyncDetailVer !== null && catalogSyncDetailVer === detailCacheVer,
+    `assets/js/catalog-sync.js DETAIL_CACHE_NAME (amli-details-v${catalogSyncDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`
   );
   const stateJs = readText("assets/js/state.js");
   const stateDetailVer = parseDetailCacheVersion(stateJs);

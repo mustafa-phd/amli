@@ -21,7 +21,7 @@ import AstroEngine, {
   getSunsetBoundaries,
   invalidateSunsetBoundaryCache
 } from "./astro-engine.js";
-import { lookupDayBucketIds } from "./day-buckets.js";
+import { lookupDayBucketIds } from "./state.js";
 import {
   getActiveTimeZone,
   getIslamicDayContext,

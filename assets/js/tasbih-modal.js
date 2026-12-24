@@ -38,7 +38,7 @@ import {
   DEED_TASBIH_PRESETS,
   getTasbihPresetGuide
 } from "./tasbih-state.js";
-import { lookupDayBucketIds } from "./day-buckets.js";
+import { lookupDayBucketIds } from "./state.js";
 import { getIslamicDayContext, monthLen } from "./core-app.js";
 
 const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasbihModalRoot" aria-labelledby="tasbihDlgTitle" hidden>

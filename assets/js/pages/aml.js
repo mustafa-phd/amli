@@ -379,7 +379,8 @@ function renderTimingSummaryHtml(item, { nonActionable = true, progress = { done
     : null;
   const ew = (item && item.execution_window) || sidecarEw || null;
   const mainLabel = normalizeUiDigits(
-    (ew && ew.label_ar && ew.label_ar.trim())
+    (typeof item?.timing_label === "string" && item.timing_label.trim())
+      || (ew && ew.label_ar && ew.label_ar.trim())
       || [item.temporal, item.subtemporal].filter(Boolean).join(" • ")
       || "في أي وقت"
   );
@@ -1239,7 +1240,12 @@ function renderReaderItemContent(it, detail, dateKey, { preservePosition = false
   const hadScrollOffset = !preservePosition && getReaderScrollTop() > 0;
   if (!preservePosition) readerPrepCheckedSteps.clear();
   const merged = detail
-    ? { ...it, ...detail, execution_window: it.execution_window || detail.execution_window }
+    ? {
+        ...it,
+        ...detail,
+        timing_label: detail.timing_label || it.timing_label,
+        execution_window: it.execution_window || detail.execution_window
+      }
     : it;
   const itemId = "m-" + it.id;
   const desc = normalizeUiDigits(getItemDesc(merged));

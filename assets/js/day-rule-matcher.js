@@ -1,5 +1,5 @@
 // Lazy ES module: runtime calendar rule matcher fallback when precomputed hijri_day_buckets.json is unavailable.
-import { hasSolarRangeBounds, isInSolarRange } from "./day-buckets.js";
+import { hasSolarRangeBounds, isInSolarRange } from "./state.js";
 
 function resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options = {}) {
   const dayCtx = { month: m, day: d, mLen, dow, gMonth, gDay };
