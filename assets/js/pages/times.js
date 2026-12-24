@@ -210,12 +210,12 @@ function renderWorshipBootSkeleton(container, options = {}) {
     "aria-label": "جارٍ تحديد الموقع وتحميل أوقات الصلاة وأعمال اليوم"
   });
   skel.innerHTML =
-    '<div class="worship-boot-skel-head" aria-hidden="true"></div>' +
-    '<div class="worship-boot-skel-card is-tall" aria-hidden="true"></div>' +
-    '<div class="worship-boot-skel-head" aria-hidden="true"></div>' +
-    '<div class="worship-boot-skel-card" aria-hidden="true"></div>' +
-    '<div class="worship-boot-skel-card" aria-hidden="true"></div>' +
-    '<div class="worship-boot-skel-card" aria-hidden="true"></div>';
+    '<div class="sk worship-boot-skel-head" aria-hidden="true"></div>' +
+    '<div class="sk worship-boot-skel-card is-tall" aria-hidden="true"></div>' +
+    '<div class="sk worship-boot-skel-head" aria-hidden="true"></div>' +
+    '<div class="sk worship-boot-skel-card" aria-hidden="true"></div>' +
+    '<div class="sk worship-boot-skel-card" aria-hidden="true"></div>' +
+    '<div class="sk worship-boot-skel-card" aria-hidden="true"></div>';
   transitionContainerSafely(
     container,
     () => {

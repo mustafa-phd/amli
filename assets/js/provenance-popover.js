@@ -29,8 +29,7 @@ import {
   toggleItemCompleteAll,
   getAccordionItems,
   syncProgressViews,
-  openTasbihInTracker,
-  openItemReader
+  openTasbihInTracker
 } from "./core-app.js";
 
 function formatCitationVolumePage(citation) {
@@ -1027,10 +1026,6 @@ function bindOptionalWuduHandlers(container = $("#dlgBody")) {
   });
 }
 
-async function openItemModal(it, { dateObj = state.hijri, triggerEl = null } = {}) {
-  return openItemReader(it, { dateObj, triggerEl });
-}
-
 Object.assign(coreHooks, {
   buildAccordionHtml,
   buildModalProgressBarHtml,
@@ -1062,6 +1057,5 @@ export {
   renderOptionalWuduHtml,
   bindOptionalWuduHandlers,
   getVerificationTier,
-  syncDlgSourceButton,
-  openItemModal
+  syncDlgSourceButton
 };

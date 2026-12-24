@@ -25,15 +25,12 @@ import {
   createAssert,
   normalizeArabicCore,
   stripArabicDiacritics,
-  REQUIRED_DETAIL_CHUNK_FILES,
   REQUIRED_MANIFEST_FILES
 } from "./lib/load-data.mjs";
 import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, compactExecutionWindow, computeVerificationTier, projectCompactCitation } from "./build-timing-catalog.mjs";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { getVerificationTier } from "../../assets/js/provenance-popover.js";
 import * as WorshipStationGuides from "../../assets/js/pages/times-interactions.js";
-
-export { REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES };
 
 const HEX32_RE = /^[0-9a-f]{32}$/;
 

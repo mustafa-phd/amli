@@ -923,7 +923,7 @@ function walkJsonStrings(location, value, errors, options = {}) {
 
 export function validateOrthography(datasets) {
   const errors = [];
-  const { full, sources, timing } = datasets ?? loadCoreDatasets();
+  const { full, sources } = datasets ?? loadCoreDatasets();
 
   // 1. Check mafatih_full.json (including PR #198 placeholder-entry & editorial guards)
   for (const item of full) {
