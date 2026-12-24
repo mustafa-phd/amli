@@ -310,8 +310,7 @@ function renderWorshipLocationEmpty(container) {
 
 let cancelDeferredLocationListeners = null;
 
-function flushDeferredLocationReflow() {
-  if (!worshipBootState.pendingDeferredLocationReflow) return;
+function clearDeferredLocationReflowState() {
   worshipBootState.pendingDeferredLocationReflow = false;
   worshipBootState.deferredListenersBound = false;
   if (cancelDeferredLocationListeners) {
@@ -319,12 +318,25 @@ function flushDeferredLocationReflow() {
     cancelDeferredLocationListeners = null;
     cancel();
   }
+}
+
+function flushDeferredLocationReflow() {
+  if (!worshipBootState.pendingDeferredLocationReflow) return;
+  clearDeferredLocationReflowState();
   invalidateWorshipSections();
   renderWorshipTimes();
 }
 
 function scheduleDeferredLocationReflow() {
   worshipBootState.pendingDeferredLocationReflow = true;
+  if (hasResolvedLocation() && !worshipBootState.barrierActive) {
+    const now = new Date();
+    state.stationsDayKey = getIslamicDayKey(now);
+    state.stations = buildWorshipStations(now);
+    const coreStations = getCoreStations();
+    updateHeroClock(now, coreStations);
+    dispatchForegroundAlertCycle(now, coreStations, { syncSw: true, clearOnEmpty: true });
+  }
   if (worshipBootState.deferredListenersBound || typeof document === "undefined") return;
   worshipBootState.deferredListenersBound = true;
   cancelDeferredLocationListeners = onFirstUserInteraction(() => {
@@ -2240,6 +2252,7 @@ function renderWorshipTimes() {
     }
     return;
   }
+  clearDeferredLocationReflowState();
   const now = new Date();
   state.stationsDayKey = getIslamicDayKey(now);
   state.stations = buildWorshipStations(now);
@@ -2263,13 +2276,19 @@ function renderWorshipTimes() {
 function tickWorshipClock() {
   if (!hasResolvedLocation() || worshipBootState.barrierActive) return;
   const now = new Date();
+  const nowMs = now.getTime();
   if (worshipBootState.pendingDeferredLocationReflow) {
-    const freshStations = buildWorshipStations(now);
-    const freshCore = getCoreStations(freshStations);
-    updateHeroClock(now, freshCore);
+    const hijriRolled = syncHijriRollover(now);
+    const dayKey = getIslamicDayKey(now);
+    if (hijriRolled || !state.stations.length || state.stationsDayKey !== dayKey || !isWorshipCacheValid(now)) {
+      state.stationsDayKey = dayKey;
+      state.stations = buildWorshipStations(now);
+    }
+    const coreStations = getCoreStations();
+    updateHeroClock(now, coreStations);
+    dispatchForegroundAlertCycle(now, coreStations, { syncSw: false, passiveNowMs: nowMs });
     return;
   }
-  const nowMs = now.getTime();
   const fastGuard = worshipRenderState.sectionsFastGuard;
   if (
     isSectionsFastGuardValid(fastGuard, nowMs, Boolean(state.dataLoaded), true) &&

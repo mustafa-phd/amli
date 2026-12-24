@@ -2355,6 +2355,122 @@ async function validateAlertsSchedule() {
     );
   }
 
+  // 14. Deferred IP-to-GPS reflow preserves stations/alerts passively & renderWorshipTimes clears deferred state
+  {
+    const { applyLocationUpdate } = await import("../../assets/js/location-ip.js");
+    const storage = createMockStorage();
+    const { doc, byId } = createMockDocument({
+      elements: [
+        ["worshipSections", "div"],
+        ["dailyUntimedWrap", "div"],
+        ["modalRoot", "dialog", { hidden: true }]
+      ]
+    });
+    const baghdadIp = { ...BAGHDAD_LOCATION, source: "ip" };
+    const londonGps = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "gps" };
+    const baseLondonNoon = new Date("2026-06-15T11:30:00Z");
+    const londonPt = PrayerTiming.computePrayerTimes({ lat: londonGps.lat, lng: londonGps.lng }, baseLondonNoon, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: londonGps.tz }).pt;
+    const baghdadPt = PrayerTiming.computePrayerTimes({ lat: baghdadIp.lat, lng: baghdadIp.lng }, baseLondonNoon, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: baghdadIp.tz }).pt;
+    assert(Math.abs(londonPt.dhuhr.getTime() - baghdadPt.dhuhr.getTime()) > 60 * 60000, "Test fixture requires distinct London vs Baghdad Dhuhr times");
+
+    const RealDate = globalThis.Date;
+    let fakeNowMs = londonPt.dhuhr.getTime() - 10 * 60000;
+    class ControlledDate extends RealDate {
+      constructor(...args) {
+        super(...(args.length ? args : [fakeNowMs]));
+      }
+      static now() { return fakeNowMs; }
+    }
+
+    const alertCalls = [];
+    const origBuildCore = WorshipSchedule.buildCoreWorshipStations;
+    let coreBuildCount = 0;
+
+    await withMockEnv(
+      {
+        globals: { localStorage: storage, document: doc, Date: ControlledDate },
+        state: ["activeTab", "coords", "location", "locationStatus", "cityTimeZone", "calcSettings", "stations", "stationsDayKey", "hijri", "hijriOffset", "alertPrefs", "renderedTabs", "dirtyTabs"],
+        lazyHooks: {
+          runForegroundAlertCycle: (now, coreStations, opts) => {
+            alertCalls.push({ nowMs: now.getTime(), coreStations, opts });
+          }
+        },
+        cleanup() {
+          WorshipSchedule.buildCoreWorshipStations = origBuildCore;
+          worshipCache.key = "";
+        }
+      },
+      async () => {
+        WorshipSchedule.buildCoreWorshipStations = function (...args) {
+          coreBuildCount++;
+          return origBuildCore.apply(this, args);
+        };
+        const sectionsEl = byId.get("worshipSections");
+        const snapshotTree = node => {
+          if (!node) return "";
+          const kids = Array.isArray(node.children) ? node.children.map(snapshotTree).join(",") : "";
+          return `${node.tagName || ""}:${node.nodeValue || ""}:${node.textContent || ""}:${node.innerHTML || ""}[${kids}]`;
+        };
+
+        state.activeTab = "times";
+        state.calcSettings = { ...PrayerTiming.DEFAULT_TIMING_SETTINGS };
+        state.hijriOffset = 0;
+        state.locationStatus = "ready";
+        state.location = { ...baghdadIp };
+        state.coords = { lat: baghdadIp.lat, lng: baghdadIp.lng };
+        state.cityTimeZone = baghdadIp.tz;
+        state.renderedTabs = { times: true, tracker: false };
+        state.dirtyTabs = {};
+
+        // Initial post-paint render with IP location
+        coreHooks.renderWorshipTimes();
+        assert(state.stations.length > 0, "Initial IP render must populate state.stations");
+        const sectionsSnapAfterIpPaint = snapshotTree(sectionsEl);
+        alertCalls.length = 0;
+
+        // Post-paint IP-to-GPS refinement with deferWorshipReflow: true
+        applyLocationUpdate(londonGps, { announce: false, deferWorshipReflow: true });
+        assert(state.stations.length > 0, "Deferred GPS refinement must keep state.stations populated");
+        const refinedDhuhr = state.stations.find(s => s?.id === "dhuhr");
+        assert(refinedDhuhr && Math.abs(refinedDhuhr.time.getTime() - londonPt.dhuhr.getTime()) < 60000, "Deferred GPS refinement must rebuild state.stations for refined London GPS coordinates");
+        assert(snapshotTree(sectionsEl) === sectionsSnapAfterIpPaint, "Deferred GPS refinement must NOT mutate #worshipSections before user interaction");
+        assert(alertCalls.length === 1 && alertCalls[0].opts?.syncSw === true, `Deferred GPS refinement must immediately dispatch foreground alert cycle with syncSw:true (calls=${alertCalls.length})`);
+
+        // Passive tick crossing refined GPS prayer boundary with zero user interaction
+        fakeNowMs = londonPt.dhuhr.getTime() + 1000;
+        coreHooks.tickWorshipClock();
+        assert(snapshotTree(sectionsEl) === sectionsSnapAfterIpPaint, "Deferred boundary tickWorshipClock must NOT mutate #worshipSections before user interaction");
+        assert(alertCalls.length === 2 && alertCalls[1].opts?.syncSw === false, `Passive deferred boundary tick must dispatch foreground alert cycle with zero user interaction (calls=${alertCalls.length})`);
+
+        // Subsequent 1s steady-state deferred ticks must reuse state.stations without rebuilding every 1s
+        const refinedStationsAfterBoundary = state.stations;
+        coreBuildCount = 0;
+        fakeNowMs = londonPt.dhuhr.getTime() + 2000;
+        coreHooks.tickWorshipClock();
+        fakeNowMs = londonPt.dhuhr.getTime() + 3000;
+        coreHooks.tickWorshipClock();
+        assert(state.stations === refinedStationsAfterBoundary && coreBuildCount === 0, `Deferred tickWorshipClock must reuse state.stations without rebuilding every 1s (rebuilds=${coreBuildCount})`);
+        assert(snapshotTree(sectionsEl) === sectionsSnapAfterIpPaint, "Steady-state deferred tickWorshipClock must NOT mutate #worshipSections before user interaction");
+        assert(alertCalls.length === 4 && alertCalls[2].opts?.syncSw === false && alertCalls[3].opts?.syncSw === false, `Steady-state passive deferred ticks must continue dispatching foreground alert cycles (calls=${alertCalls.length})`);
+
+        // Full renderWorshipTimes clears pendingDeferredLocationReflow and cancels deferred interaction listeners
+        assert(doc.listenerCount("pointerdown") > 0, "Deferred GPS refinement must bind interaction listeners before flush");
+        coreHooks.renderWorshipTimes();
+        assert(doc.listenerCount("pointerdown") === 0, "Full renderWorshipTimes must remove pending deferred interaction listeners");
+        assert(snapshotTree(sectionsEl) !== sectionsSnapAfterIpPaint, "Full renderWorshipTimes must update #worshipSections to refined GPS schedule");
+        const sectionsSnapAfterFullRender = snapshotTree(sectionsEl);
+        const callsAfterFullRender = alertCalls.length;
+        doc.dispatch("pointerdown");
+        assert(snapshotTree(sectionsEl) === sectionsSnapAfterFullRender && alertCalls.length === callsAfterFullRender, "renderWorshipTimes must cancel deferred interaction listeners so later pointerdown does not flush again");
+
+        // Subsequent tick runs normal path and continues firing foreground alerts
+        fakeNowMs = londonPt.dhuhr.getTime() + 4000;
+        coreHooks.tickWorshipClock();
+        assert(alertCalls.length === callsAfterFullRender + 1 && alertCalls[alertCalls.length - 1].opts?.syncSw === false, "Normal tickWorshipClock after renderWorshipTimes must continue dispatching foreground alert cycles");
+      }
+    );
+  }
+
   }
 
   return {
