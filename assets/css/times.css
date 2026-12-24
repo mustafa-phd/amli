@@ -107,9 +107,6 @@
 @media (min-width:640px){
   .daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:420px}
 }
-@media (prefers-reduced-motion:reduce){
-  .header-timetable-btn{animation:none!important;transition:none!important}
-}
 .anytime-shelf-heading{margin:0;font:inherit}
 .anytime-shelf-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:10px 14px;color:var(--c-on-surface);text-align:start;--sl:var(--c-primary)}
 .anytime-shelf-toggle-main{display:flex;align-items:center;gap:8px;min-width:0;flex:1}
@@ -176,29 +173,6 @@
 .sticky-clock-cd{display:inline-flex;align-items:center;justify-content:center;flex:none;padding:4px 10px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 0.8125rem/1.385 var(--f);font-variant-numeric:tabular-nums;direction:ltr;white-space:nowrap}
 
 /* Responsive Times Page Overrides */
-@media (max-width:639px){
-  #dailySummaryBar{min-width:56px}
-  .hero-clock{border-radius:18px;margin-bottom:16px}
-  .worship-options-disclosure{margin-bottom:14px}
-  .sec-title,.sec-title-row{margin:20px 0 12px}
-  .w-card-main .w-card{padding:12px}
-  .w-card-top{gap:6px 8px}
-}
-@media (max-width:400px){
-  .worship-options-header{padding:8px 12px;gap:6px}
-  .wo-toggle-badge{padding:0 7px;font-size:0.6563rem}
-  .sticky-clock-inner{padding:4px 6px 0}
-  .sticky-clock-card{padding:5px 8px;gap:6px;border-radius:var(--md-sys-shape-corner-medium)}
-  .sticky-clock-ic{width:24px;height:24px}
-  .sticky-clock-name{font-size:0.7188rem;line-height:1.304}
-  .sticky-clock-cd{padding:3px 8px;font-size:0.75rem;line-height:1.333}
-}
-@media (max-width:360px){
-  #dailySummaryBar{min-width:0}
-  .mini-clock{padding:6px 8px;gap:6px;min-height:44px}
-  .mini-clock .mc-l{white-space:normal;overflow:visible}
-  #miniClockText{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
-}
 @media (min-width:840px){
   .header-timetable-btn{width:auto;padding:0 12px;gap:6px}
   .worship-options-disclosure{margin:0 0 20px}
@@ -216,9 +190,6 @@
   .prayer-group-acts{gap:12px;padding:14px}
   .sticky-clock-bar{display:none!important}
 }
-
-/* Imsakiyah Month Stepper Buttons */
-.times-date-step-btn{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:12px;background:var(--c-sc-lowest);color:var(--c-on-surface);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 80%,transparent));flex:none;--sl:var(--c-primary)}
 
 /* Home Header Progress Pill, Filter Switches, Section Headings & State Pills */
 .header-progress-pill{display:inline-flex;align-items:center;gap:5px;min-height:40px;padding:0 12px;border-radius:var(--md-sys-shape-corner-full);background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 24%,transparent));font:600 0.75rem/1.5 var(--f);white-space:nowrap;flex:0 0 auto}
@@ -243,6 +214,12 @@ html[dir="ltr"] .worship-boot-skel-head::after,html[dir="ltr"] .worship-boot-ske
 .worship-boot-skeleton>:nth-child(2){--sk-i:1}.worship-boot-skeleton>:nth-child(3){--sk-i:2}.worship-boot-skeleton>:nth-child(4){--sk-i:3}.worship-boot-skeleton>:nth-child(5){--sk-i:4}.worship-boot-skeleton>:nth-child(6){--sk-i:5}
 .hero-clock .hc-top [data-sk]{--sk-hi:color-mix(in srgb,var(--c-on-primary-container) 16%,transparent);--sk-lo:color-mix(in srgb,var(--c-on-primary-container) 34%,transparent)}
 @media (max-width:639px){
+  #dailySummaryBar{min-width:56px}
+  .hero-clock{border-radius:18px;margin-bottom:16px}
+  .worship-options-disclosure{margin-bottom:14px}
+  .sec-title,.sec-title-row{margin:20px 0 12px}
+  .w-card-main .w-card{padding:12px}
+  .w-card-top{gap:6px 8px}
   .header-progress-pill{min-height:38px;padding:0 10px;gap:4px;font-size:0.7188rem}
   .header-progress-pill .hp-label{display:none}
 }
@@ -251,19 +228,35 @@ html[dir="ltr"] .worship-boot-skel-head::after,html[dir="ltr"] .worship-boot-ske
   .sw-label{font:600 0.7188rem/1.391 var(--f)}
 }
 /* Zero-Shift High-Contrast Boundaries (Home) */
-html[data-contrast="high"] :where(.header-timetable-btn,.hero-qibla-btn,.loc-pill,.mini-clock,.worship-filter-icon-btn,.w-drawer-item,.anytime-shelf,.shelf-deed-btn,.times-date-step-btn,.header-progress-pill,.sw-row,.w-card-wrap,.prayer-group,.state-pill):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
+html[data-contrast="high"] :where(.header-timetable-btn,.hero-qibla-btn,.loc-pill,.mini-clock,.worship-filter-icon-btn,.w-drawer-item,.anytime-shelf,.shelf-deed-btn,.header-progress-pill,.sw-row,.w-card-wrap,.prayer-group,.state-pill):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .sw-row.is-locked,html[data-contrast="high"] .sw-row.is-disabled{opacity:1;border-style:dashed;box-shadow:none;outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 html[data-contrast="high"] :where(.worship-options-disclosure,.daily-untimed-shelf):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level1)}
 html[data-contrast="high"] .sticky-clock-card:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--md-sys-elevation-level2)}
 html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
+@media (prefers-reduced-motion:reduce){
+  .header-timetable-btn,.sw-row,.w-card-wrap,.sticky-clock-bar{animation:none!important;transition:none!important}
+  .sticky-clock-bar{transform:none!important}
+  .worship-boot-skel-head::after,.worship-boot-skel-card::after{animation:none;display:none}
+}
 
 @media (max-width:420px){
   .header-progress-pill{min-height:36px;padding:0 8px;font-size:0.6875rem}
 }
 @media (max-width:400px){
+  .worship-options-header{padding:8px 12px;gap:6px}
+  .wo-toggle-badge{padding:0 7px;font-size:0.6563rem}
+  .sticky-clock-inner{padding:4px 6px 0}
+  .sticky-clock-card{padding:5px 8px;gap:6px;border-radius:var(--md-sys-shape-corner-medium)}
+  .sticky-clock-ic{width:24px;height:24px}
+  .sticky-clock-name{font-size:0.7188rem;line-height:1.304}
+  .sticky-clock-cd{padding:3px 8px;font-size:0.75rem;line-height:1.333}
   .header-progress-pill{padding:0 7px;gap:3px;font-size:0.6563rem}
 }
 @media (max-width:360px){
+  #dailySummaryBar{min-width:0}
+  .mini-clock{padding:6px 8px;gap:6px;min-height:44px}
+  .mini-clock .mc-l{white-space:normal;overflow:visible}
+  #miniClockText{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
   .header-progress-pill{padding:0 5px;gap:2px;font-size:0.625rem}
   .header-progress-pill .ms{display:none}
 }
@@ -284,11 +277,6 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
 .wle-actions .btn{display:inline-flex;align-items:center;gap:6px;min-height:44px}
 @media (forced-colors:active){
   .state-pill{border:1px solid var(--fc-track-border)}
-  .worship-boot-skel-head::after,.worship-boot-skel-card::after{animation:none;display:none}
-}
-@media (prefers-reduced-motion:reduce){
-  .sw-row,.w-card-wrap,.sticky-clock-bar{animation:none!important;transition:none!important}
-  .sticky-clock-bar{transform:none!important}
   .worship-boot-skel-head::after,.worship-boot-skel-card::after{animation:none;display:none}
 }
 @media print{

@@ -69,9 +69,7 @@ export const DETAIL_CHUNK_FIELDS = Object.freeze([
   "book",
   "main",
   "about",
-  "execution_window",
-  "schedule_anchor",
-  "hero_eligible",
+  "timing_label",
   "verification_status",
   "verification_tier",
   "entry_kind",
@@ -84,7 +82,10 @@ export const DETAIL_CHUNK_OMITTED_FIELDS = Object.freeze([
   "tags",
   "calendar_rules",
   "schedule_mode",
-  "home_section"
+  "home_section",
+  "execution_window",
+  "schedule_anchor",
+  "hero_eligible"
 ]);
 
 const ASSET_SIZE_BUDGETS = Object.freeze({

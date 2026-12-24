@@ -14,7 +14,7 @@
 import { runCli, readText, createAssert, parseSwCacheInfo, runSourceChecks } from "./lib/load-data.mjs";
 import { withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, NOOP_IDB_DETAIL_HOOKS } from "./lib/mocks.mjs";
 import { state, DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/state.js";
-import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/offline-details.js";
+import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
@@ -163,10 +163,10 @@ export async function validateSwCacheSafety() {
     {
       file: "assets/js/core-app.js",
       mustMatch: [
-        [/function _loadProvenancePopoverCore\(\)\s*\{[^}]*import\("\.\/provenance-popover\.js"\)/, "core-app.js _loadProvenancePopoverCore() must import only ./provenance-popover.js without deed-modal.js"],
-        [/const ensureCitationsLoaded\s*=\s*\(opts\s*=\s*\{\}\)\s*=>\s*\(opts\?\.cacheOnly\s*===\s*true\s*\?\s*_loadProvenancePopoverCore\(\)\s*:\s*loadProvenancePopoverModule\(\)\)\.then\(/, "core-app.js ensureCitationsLoaded must use _loadProvenancePopoverCore() when opts?.cacheOnly === true without importing deed-modal.js"]
+        [/"provenance-popover":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/provenance-popover\.js"\)\]\s*\}/, "core-app.js LAZY_REGISTRY must map provenance-popover to unified ./provenance-popover.js"],
+        [/const ensureCitationsLoaded\s*=\s*\(opts\s*=\s*\{\}\)\s*=>\s*\(opts\?\.cacheOnly\s*===\s*true\s*\?\s*_loadLazy\("provenance-popover"\)\s*:\s*loadProvenancePopoverModule\(\)\)\.then\(/, "core-app.js ensureCitationsLoaded must use _loadLazy('provenance-popover') when opts?.cacheOnly === true without loading deed-shared.css"]
       ],
-      mustNotMatch: [[/function _loadProvenancePopoverCore\(\)\s*\{[^}]*deed-modal/, "core-app.js _loadProvenancePopoverCore() must not import deed-modal.js"]]
+      mustNotMatch: [[/import\("\.\/deed-modal\.js"\)/, "core-app.js must not import deleted deed-modal.js"]]
     },
     {
       file: "assets/js/pages/settings.js",

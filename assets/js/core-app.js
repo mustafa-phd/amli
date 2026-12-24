@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=48";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=48";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=49";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=49";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1861,7 +1861,6 @@ function bootPage(pageConfig = {}) {
 }
 
 const _lazyCache = Object.create(null);
-function _loadProvenancePopoverCore() { return import("./provenance-popover.js"); }
 const LAZY_REGISTRY = {
   "location-hub": { fns: [() => import("./location-hub.js"), () => import("./astro-engine.js"), () => import("./location-ip.js")], overlay: 1 },
   "location-ip": { fns: [() => import("./location-ip.js")] },
@@ -1869,15 +1868,13 @@ const LAZY_REGISTRY = {
   "reader": { fns: [() => import("./tasbih-state.js")], overlay: 1 },
   "tasbih-modal": { fns: [() => import("./tasbih-modal.js"), () => import("./tasbih-state.js"), () => _loadLazy("worship-history")], overlay: 1 },
   "backup": { fns: [() => import("./backup.js"), () => import("./tasbih-state.js")], overlay: 1 },
-  "hijri-modal": { fns: [() => import("./hijri-modal.js"), () => _loadLazy("worship-history")], overlay: 1 },
   "adhan-audio": { fns: [() => import("./adhan-audio.js")], overlay: 1 },
-  "offline-details": { fns: [() => import("./offline-details.js"), () => _loadLazy("catalog-store")] },
-  "provenance-popover": { fns: [_loadProvenancePopoverCore] },
-  "imsakiyah-modal": { fns: [() => import("./imsakiyah-modal.js"), () => import("./astro-engine.js")], overlay: 1 },
-  "alert-sync": { fns: [() => import("./alert-sync.js"), () => import("./worship-engine.js"), () => import("./astro-engine.js"), () => import("./day-buckets.js")] },
+  "catalog-sync": { fns: [() => import("./catalog-sync.js"), () => _loadLazy("catalog-store")] },
+  "provenance-popover": { fns: [() => import("./provenance-popover.js")] },
+  "imsakiyah-modal": { fns: [() => import("./imsakiyah-modal.js"), () => import("./astro-engine.js"), () => _loadLazy("worship-history")], overlay: 1 },
+  "alert-sync": { fns: [() => import("./alert-sync.js"), () => import("./worship-engine.js"), () => import("./astro-engine.js")] },
   "cross-tab-sync": { fns: [() => import("./cross-tab-sync.js"), () => import("./tasbih-state.js"), () => _loadLazy("worship-history")] },
   "notif-ui": { fns: [() => import("./notif-ui.js")], overlayIf: canExpandNotifPopover },
-  "deed-modal": { fns: [() => import("./deed-modal.js")] },
   "collections-prefs": { fns: [() => import("./collections-prefs.js")] },
   "catalog-store": { fns: [() => import("./catalog-store.js")] },
   "worship-history": { fns: [() => import("./worship-history.js")] }
@@ -1899,13 +1896,13 @@ function _loadLazy(key) {
   return _lazyCache[key];
 }
 const loadAlertSyncModule = () => _loadLazy("alert-sync");
-const loadDeedModalModule = () => _loadLazy("deed-modal");
+const loadDeedModalModule = () => _loadLazy("provenance-popover");
 const loadCollectionsPrefsModule = () => _loadLazy("collections-prefs");
 const loadReaderModule = () => _loadLazy("reader").then(() => ({
   openItemReader: lazyHooks.openItemReader,
   renderReaderItemContent: lazyHooks.renderReaderItemContent
 }));
-const loadProvenancePopoverModule = () => { ensureDeedSharedCss(); return Promise.all([_loadLazy("provenance-popover"), _loadLazy("deed-modal")]).then(([m]) => m); };
+const loadProvenancePopoverModule = () => { ensureDeedSharedCss(); return _loadLazy("provenance-popover"); };
 
 function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
   const sw = typeof navigator !== "undefined" && navigator.serviceWorker;
@@ -1929,11 +1926,11 @@ function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
 
 const _lazyCall = (k, fn) => (...a) => _loadLazy(k).then(m => m[fn](...a));
 const _bindLazy = (k, ks) => Object.fromEntries(ks.split(" ").map(fn => [fn, _lazyCall(k, fn)]));
-const openHijriAdjustModal = _lazyCall("hijri-modal", "openHijriAdjustModal");
+const openHijriAdjustModal = _lazyCall("imsakiyah-modal", "openHijriAdjustModal");
 const openMonthlyTimetableModal = _lazyCall("imsakiyah-modal", "openMonthlyTimetableModal");
 const decodeBackupCodeBridge = _lazyCall("backup", "decodePortableBackupCode");
 const { playAdhanClip, isAdhanClipCached, cacheAdhanClip, pruneUnusedAdhanCache, handlePlayAdhanTrigger } = _bindLazy("adhan-audio", "playAdhanClip isAdhanClipCached cacheAdhanClip pruneUnusedAdhanCache handlePlayAdhanTrigger");
-const { inspectCachedBuckets, getCachedDetailBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, fetchItemDetailFromNetwork, fetchItemDetail } = _bindLazy("offline-details", "inspectCachedBuckets getCachedDetailBuckets downloadOfflineLibraryPack clearOfflineLibraryPack fetchItemDetailFromNetwork fetchItemDetail");
+const { inspectCachedBuckets, getCachedDetailBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, fetchItemDetailFromNetwork, fetchItemDetail } = _bindLazy("catalog-sync", "inspectCachedBuckets getCachedDetailBuckets downloadOfflineLibraryPack clearOfflineLibraryPack fetchItemDetailFromNetwork fetchItemDetail");
 const { openCalcSettingsModal, ensureCitiesLoaded } = _bindLazy("location-hub", "openCalcSettingsModal ensureCitiesLoaded");
 const { openTasbihModal, openTasbihInTracker } = _bindLazy("tasbih-modal", "openTasbihModal openTasbihInTracker");
 const { stopAdhanPlayback, cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, syncReciteDockUI, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("stopAdhanPlayback cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton syncReciteDockUI acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
@@ -1947,8 +1944,8 @@ const playAlertChime = (modeOverride, opts = {}) => {
 const handleAdhanBannerPlayClick = btn => typeof lazyHooks.handleAdhanBannerPlayClick === "function" ? lazyHooks.handleAdhanBannerPlayClick(btn) : void _loadLazy("adhan-audio").then(m => m.handleAdhanBannerPlayClick(btn)).catch(() => {});
 const renderProvenanceHtml = (it, opts = {}) => lazyHooks.renderProvenanceHtml ? lazyHooks.renderProvenanceHtml(it, opts) : "";
 const closeDlgSourcePopover = (r = false) => lazyHooks.closeDlgSourcePopover?.(r);
-const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), _loadLazy("deed-modal"), ensureOverlaysCss(), ensureDeedSharedCss()]).then(([m]) => m.toggleDlgSourcePopover());
-const ensureCitationsLoaded = (opts = {}) => (opts?.cacheOnly === true ? _loadProvenancePopoverCore() : loadProvenancePopoverModule()).then(m => m.ensureCitationsLoaded(opts));
+const toggleDlgSourcePopover = () => Promise.all([loadProvenancePopoverModule(), ensureOverlaysCss(), ensureDeedSharedCss()]).then(([m]) => m.toggleDlgSourcePopover());
+const ensureCitationsLoaded = (opts = {}) => (opts?.cacheOnly === true ? _loadLazy("provenance-popover") : loadProvenancePopoverModule()).then(m => m.ensureCitationsLoaded(opts));
 let _citiesPrefetch = null;
 function prefetchCitiesJson() {
   const stale = Boolean(coreHooks.isManifestFileStale?.("cities.json"));
@@ -1956,7 +1953,7 @@ function prefetchCitiesJson() {
   if (_citiesPrefetch) return _citiesPrefetch;
   return (_citiesPrefetch = (stale ? fetch("./data/cities.json", { cache: "reload" }) : fetch("./data/cities.json")).then(r => (r && r.ok ? r.json() : null)).catch(() => null));
 }
-const WARMUP_KEY_MAP = { notif: "notif-ui", location: "location-hub", calc: "location-hub", tasbih: "tasbih-modal", timetable: "imsakiyah-modal", qibla: "qibla", hijri: "hijri-modal", guide: "deed-modal" };
+const WARMUP_KEY_MAP = { notif: "notif-ui", location: "location-hub", calc: "location-hub", tasbih: "tasbih-modal", timetable: "imsakiyah-modal", qibla: "qibla", hijri: "imsakiyah-modal", guide: "provenance-popover" };
 function bindModalWarmup(el, kind) {
   const boundKey = typeof kind === "function" ? "interactionsWarmupBound" : "warmupBound";
   if (!el || typeof el.addEventListener !== "function" || el.dataset?.[boundKey]) return;

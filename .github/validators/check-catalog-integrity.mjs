@@ -89,7 +89,7 @@ export function validateManifest(datasets) {
 const INDEX_PARITY_FIELDS = INDEX_FIELDS.filter(field => field !== "id");
 
 const CHUNK_STRING_FIELDS = ["arabic_text", "book", "part"];
-const CHUNK_OPTIONAL_FIELDS = ["about", "guide", "fadila", "after_ziyarah", "primary_source_note", "subtemporal", "execution_window"];
+const CHUNK_OPTIONAL_FIELDS = ["about", "guide", "fadila", "after_ziyarah", "primary_source_note", "subtemporal"];
 
 const VALID_ENTRY_KINDS = new Set(["practice", "structural_note", "reference_note"]);
 const VALID_REFERENCE_NOTE_TYPES = new Set([
@@ -258,20 +258,6 @@ export function validateParity(datasets) {
           }
           continue;
         }
-        if (field === "hero_eligible") {
-          const expected = item.hero_eligible === true ? true : undefined;
-          if (detail.hero_eligible !== expected || (expected === undefined && "hero_eligible" in detail)) {
-            errors.push(`ID ${id}: 'hero_eligible' in ${chunkRel} must be omitted when false and true when true`);
-          }
-          continue;
-        }
-        if (field === "schedule_anchor") {
-          const expected = item.schedule_anchor === null ? undefined : item.schedule_anchor;
-          if (detail.schedule_anchor !== expected || (expected === undefined && "schedule_anchor" in detail)) {
-            errors.push(`ID ${id}: 'schedule_anchor' in ${chunkRel} must be omitted when null`);
-          }
-          continue;
-        }
         if (field === "content_status") {
           const expected = item.content_status && item.content_status !== "complete" ? item.content_status : undefined;
           if (detail.content_status !== expected || (expected === undefined && "content_status" in detail)) {
@@ -293,9 +279,12 @@ export function validateParity(datasets) {
           }
           continue;
         }
-        if (field === "execution_window") {
-          if (!stableEq(detail.execution_window, compactExecutionWindow(item.execution_window))) {
-            errors.push(`ID ${id}: 'execution_window' diverges between data/mafatih_full.json and ${chunkRel}`);
+        if (field === "timing_label") {
+          const expected = typeof item.execution_window?.label_ar === "string" && item.execution_window.label_ar.trim()
+            ? item.execution_window.label_ar.trim()
+            : undefined;
+          if (detail.timing_label !== expected || (expected === undefined && "timing_label" in detail)) {
+            errors.push(`ID ${id}: 'timing_label' diverges between data/mafatih_full.json and ${chunkRel}`);
           }
           continue;
         }
@@ -311,15 +300,11 @@ export function validateParity(datasets) {
       if (!Array.isArray(detail.citations)) {
         errors.push(`ID ${id}: missing compact 'citations' array in ${chunkRel}`);
       }
-      if (!detail.execution_window || typeof detail.execution_window !== "object" || Array.isArray(detail.execution_window)) {
-        errors.push(`ID ${id}: missing or invalid 'execution_window' in ${chunkRel}`);
-      }
       if (!("subtemporal" in detail)) {
         errors.push(`ID ${id}: missing 'subtemporal' in ${chunkRel}`);
       }
       for (const field of CHUNK_OPTIONAL_FIELDS) {
-        const expectedVal = field === "execution_window" ? compactExecutionWindow(item[field]) : item[field];
-        if (!stableEq(detail[field], expectedVal)) {
+        if (!stableEq(detail[field], item[field])) {
           errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
         }
       }
@@ -347,7 +332,11 @@ export function validateParity(datasets) {
       scheduledCount++;
       if (!schedRules) {
         errors.push(`ID ${id}: has calendar_rules in data/mafatih_full.json but missing from data/calendar_schedule.json`);
-      } else if (!stableEq(item.calendar_rules, schedRules)) {
+      } else if (!stableEq(item.calendar_rules.map(r => {
+        if (!r || typeof r !== "object" || r.is_eve !== false) return r;
+        const { is_eve: _omit, ...rest } = r;
+        return rest;
+      }), schedRules)) {
         errors.push(`ID ${id}: calendar_rules (including is_eve/include_eve) diverges between data/mafatih_full.json and data/calendar_schedule.json`);
       }
     } else if (schedRules !== undefined) {
@@ -358,6 +347,36 @@ export function validateParity(datasets) {
   for (const idStr of Object.keys(schedule)) {
     if (!fullById.has(Number(idStr))) {
       errors.push(`ID ${idStr}: present in data/calendar_schedule.json but missing from data/mafatih_full.json`);
+    }
+    const rules = schedule[idStr];
+    if (Array.isArray(rules)) {
+      for (const r of rules) {
+        if (r && typeof r === "object" && "is_eve" in r && r.is_eve === false) {
+          errors.push(`ID ${idStr}: calendar_schedule.json rule must omit redundant is_eve: false`);
+        }
+      }
+    }
+  }
+  if (buckets && typeof buckets === "object") {
+    for (const [sec, val] of Object.entries(buckets)) {
+      if (sec === "version") continue;
+      if (!val || typeof val !== "object" || Object.keys(val).length === 0) {
+        errors.push(`data/calendar_schedule.json buckets.${sec} must be omitted when empty`);
+        continue;
+      }
+      const entries = sec === "monthly_last_day" ? [[sec, val]] : Object.entries(val);
+      for (const [k, b] of entries) {
+        if (!b || typeof b !== "object" || Object.keys(b).length === 0) {
+          errors.push(`data/calendar_schedule.json buckets.${sec}["${k}"] must be omitted when empty`);
+          continue;
+        }
+        if (Array.isArray(b.eve_after_sunset) && b.eve_after_sunset.length === 0) {
+          errors.push(`data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty eve_after_sunset array`);
+        }
+        if (Array.isArray(b.daytime) && b.daytime.length === 0) {
+          errors.push(`data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty daytime array`);
+        }
+      }
     }
   }
 
@@ -736,8 +755,8 @@ export function validateOrphans() {
     }
   }
 
-  const offlineDetailsText = fileTexts.get("assets/js/offline-details.js") || "";
-  const runtimeLoadsDetailChunks = /data\/details\/chunk_\$\{/.test(offlineDetailsText);
+  const catalogSyncText = fileTexts.get("assets/js/catalog-sync.js") || "";
+  const runtimeLoadsDetailChunks = /data\/details\/chunk_\$\{/.test(catalogSyncText);
 
   // Read .assetsignore to ensure allowlisted non-runtime source files are excluded from edge deployment
   const ignoreSet = new Set(
@@ -759,7 +778,7 @@ export function validateOrphans() {
     if (/^data\/details\/chunk_\d+\.json$/.test(rel)) {
       chunkCount++;
       if (!runtimeLoadsDetailChunks) {
-        errors.push(`Orphaned detail chunk not loaded by assets/js/offline-details.js: ${rel}`);
+        errors.push(`Orphaned detail chunk not loaded by assets/js/catalog-sync.js: ${rel}`);
       }
       continue;
     }

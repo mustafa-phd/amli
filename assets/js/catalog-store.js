@@ -106,13 +106,6 @@ async function writeCatalogToIdb(bundle) {
   return mod.writeCatalogToIdb(bundle);
 }
 
-const forwardCatalogSync = method => async (...args) => (await loadCatalogSyncModule())[method](...args);
-
-const readDetailFromIdb = forwardCatalogSync("readDetailFromIdb");
-const writeChunkToIdb = forwardCatalogSync("writeChunkToIdb");
-const deleteDetailKeysFromIdb = forwardCatalogSync("deleteDetailKeysFromIdb");
-const readCachedDetailKeysFromIdb = forwardCatalogSync("readCachedDetailKeysFromIdb");
-
 async function resolveDeedByIdForUrl(deedId) {
   if (state.dataById instanceof Map && state.dataById.has(deedId)) {
     return state.dataById.get(deedId);
@@ -590,10 +583,6 @@ Object.assign(coreHooks, {
   recordManifestFileHash,
   flushManifestHashes,
   rehydrateManifestHashesFromStorage,
-  writeChunkToIdb,
-  readCachedDetailKeysFromIdb,
-  readDetailFromIdb,
-  deleteDetailKeysFromIdb,
   retryLoadCatalog
 });
 
@@ -603,10 +592,6 @@ export {
   MAFATIH_IDB_HOME_CATALOG_KEY,
   IDB_READ_TIMEOUT_MS,
   writeCatalogToIdb,
-  readDetailFromIdb,
-  writeChunkToIdb,
-  deleteDetailKeysFromIdb,
-  readCachedDetailKeysFromIdb,
   hydrateCatalogState,
   resolveDeedByIdForUrl,
   getManifestFileHash,

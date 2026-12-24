@@ -1,6 +1,6 @@
 import { runCli, loadCoreDatasets, readJson, normalizeArabicCore, stripArabicDiacritics, DETAIL_CHUNK_STEP, DETAIL_CHUNK_COUNT } from "./lib/load-data.mjs";
 import { computeVerificationTier, projectCompactCitation } from "./build-timing-catalog.mjs";
-import { getVerificationTier } from "../../assets/js/deed-modal.js";
+import { getVerificationTier } from "../../assets/js/provenance-popover.js";
 
 const VALID_VERIFICATION_STATUSES = new Set([
   "verified",

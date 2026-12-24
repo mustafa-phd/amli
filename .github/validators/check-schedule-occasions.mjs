@@ -13,7 +13,7 @@ import TzDate from "../../assets/js/state.js";
 import AstroEngine from "../../assets/js/astro-engine.js";
 const PrayerTiming = AstroEngine;
 import WorshipSchedule from "../../assets/js/worship-engine.js";
-import { lookupDayBucketIds } from "../../assets/js/day-buckets.js";
+import { lookupDayBucketIds } from "../../assets/js/state.js";
 import {
   state,
   coreHooks,
@@ -52,9 +52,9 @@ import {
 import { getContextualTasbihPresetIds } from "../../assets/js/tasbih-modal.js";
 
 function normBucket(b) {
-  if (!b || typeof b !== "object") return null;
-  const eve = Array.isArray(b.eve_after_sunset) ? [...b.eve_after_sunset].sort((a, c) => a - c) : null;
-  const day = Array.isArray(b.daytime) ? [...b.daytime].sort((a, c) => a - c) : null;
+  if (!b || typeof b !== "object") return { eve: [], day: [] };
+  const eve = Array.isArray(b.eve_after_sunset) ? [...b.eve_after_sunset].sort((a, c) => a - c) : [];
+  const day = Array.isArray(b.daytime) ? [...b.daytime].sort((a, c) => a - c) : [];
   return { eve, day };
 }
 
@@ -159,17 +159,44 @@ export function validateScheduleBuckets(datasets) {
       if (JSON.stringify(expNorm) !== JSON.stringify(actNorm)) {
         errors.push(`hijri_day_buckets.monthly_last_day mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
       }
+      if (buckets.monthly_last_day !== undefined) {
+        if (Array.isArray(buckets.monthly_last_day.eve_after_sunset) && buckets.monthly_last_day.eve_after_sunset.length === 0) {
+          errors.push("hijri_day_buckets.monthly_last_day must omit empty eve_after_sunset array");
+        }
+        if (Array.isArray(buckets.monthly_last_day.daytime) && buckets.monthly_last_day.daytime.length === 0) {
+          errors.push("hijri_day_buckets.monthly_last_day must omit empty daytime array");
+        }
+        if (expNorm.eve.length === 0 && expNorm.day.length === 0) {
+          errors.push("hijri_day_buckets.monthly_last_day must be omitted when empty");
+        }
+      }
       continue;
     }
+    const expectedKeys = Object.keys(expected[section]);
     const actualSection = buckets[section];
+    if (expectedKeys.length === 0) {
+      if (actualSection !== undefined) {
+        errors.push(`data/calendar_schedule.json buckets.${section} must be omitted when empty`);
+      }
+      continue;
+    }
     if (!actualSection || typeof actualSection !== "object" || Array.isArray(actualSection)) {
       errors.push(`data/hijri_day_buckets.json missing section '${section}'`);
       continue;
     }
-    const allKeys = new Set([...Object.keys(expected[section]), ...Object.keys(actualSection)]);
+    const allKeys = new Set([...expectedKeys, ...Object.keys(actualSection)]);
     for (const k of allKeys) {
       const expNorm = normBucket(expected[section][k]);
-      const actNorm = normBucket(actualSection[k]);
+      const actRaw = actualSection[k];
+      if (actRaw && typeof actRaw === "object") {
+        if (Array.isArray(actRaw.eve_after_sunset) && actRaw.eve_after_sunset.length === 0) {
+          errors.push(`hijri_day_buckets.${section}["${k}"] must omit empty eve_after_sunset array`);
+        }
+        if (Array.isArray(actRaw.daytime) && actRaw.daytime.length === 0) {
+          errors.push(`hijri_day_buckets.${section}["${k}"] must omit empty daytime array`);
+        }
+      }
+      const actNorm = normBucket(actRaw);
       if (JSON.stringify(expNorm) !== JSON.stringify(actNorm)) {
         errors.push(`hijri_day_buckets.${section}["${k}"] mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
       }
