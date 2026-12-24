@@ -591,11 +591,29 @@ export function validateShelfConsistency(datasets) {
     const e = fullById.get(wakeId);
     assert(Boolean(e) && !e.tags.includes("قبل النوم"), `ID ${wakeId} (waking-up dua) must not carry "قبل النوم" tag`);
   }
-  const e314 = fullById.get(314);
-  assert(Boolean(e314) && e314.tags.includes("الصلاة على النبي"), `ID 314 (صلوات على النبي) must carry "الصلاة على النبي"`);
-  for (const imamSalawatId of [38, 120, 148, 189, 251, 273, 276, 303, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326]) {
+  for (const prophetSalawatId of [38, 120, 148, 314, 434]) {
+    const e = fullById.get(prophetSalawatId);
+    assert(Boolean(e) && e.tags.includes("الصلاة على النبي"), `ID ${prophetSalawatId} (Prophet salawat) must carry "الصلاة على النبي"`);
+  }
+  for (const imamSalawatId of [189, 251, 273, 275, 276, 303, 315, 316, 317, 318, 319, 320, 321, 322, 323, 324, 325, 326]) {
     const e = fullById.get(imamSalawatId);
-    assert(Boolean(e) && !e.tags.includes("الصلاة على النبي"), `ID ${imamSalawatId} (Imam salawat) must not carry "الصلاة على النبي"`);
+    assert(Boolean(e) && !e.tags.includes("الصلاة على النبي"), `ID ${imamSalawatId} (Imam salawat/ziyarah) must not carry "الصلاة على النبي"`);
+  }
+  for (const worryBleedId of [583, 585, 586, 587, 588, 592, 595]) {
+    const e = fullById.get(worryBleedId);
+    assert(Boolean(e) && !e.tags.includes("الهم والغم"), `ID ${worryBleedId} must not carry leaked "الهم والغم" tag from composite chapter heading`);
+  }
+  for (const taqibBleedId of [414, 427, 435]) {
+    const e = fullById.get(taqibBleedId);
+    assert(Boolean(e) && !e.tags.includes("التعقيبات"), `ID ${taqibBleedId} must not carry leaked "التعقيبات" tag`);
+  }
+  for (const dhikrBleedId of [427, 435]) {
+    const e = fullById.get(dhikrBleedId);
+    assert(Boolean(e) && !e.tags.includes("الأذكار"), `ID ${dhikrBleedId} must not carry leaked "الأذكار" tag`);
+  }
+  for (const kufaId of [241, 242, 243, 244]) {
+    const e = fullById.get(kufaId);
+    assert(Boolean(e) && e.tags.includes("مسجد الكوفة"), `ID ${kufaId} must retain "مسجد الكوفة" tag`);
   }
   const e479 = fullById.get(479);
   assert(Boolean(e479) && !e479.tags.includes("التسبيح") && !e479.tags.includes("الأذكار"), `ID 479 (bead Istikhara) must not carry "التسبيح" or "الأذكار"`);
@@ -795,7 +813,8 @@ export function validateShelfConsistency(datasets) {
     { queries: ["سورة الملك", "سورة تبارك"], mustInclude: [395, 671] },
     { queries: ["الإمام علي", "علي بن أبي طالب", "الإمام علي بن أبي طالب"], mustInclude: [93, 228] },
     { q: "زيارة الإمام علي", mustInclude: [228], mustExclude: [275, 302, 382] },
-    { queries: ["أبو عبد الله", "زيارة أبو عبد الله"], mustInclude: [249, 263] },
+    { queries: ["أبو عبد الله", "أبي عبد الله", "أبا عبد الله"], mustInclude: [249, 252, 263] },
+    { q: "زيارة أبو عبد الله", mustInclude: [249, 263] },
     { queries: ["زين العابدين", "علي بن الحسين", "الإمام علي بن الحسين"], mustInclude: [97, 233] },
     { q: "زيارة الإمام علي بن الحسين", exactIds: [46, 233] },
     { queries: ["صاحب الزمان", "إمام العصر", "الإمام الحجة"], mustInclude: [299, 301] },
@@ -819,10 +838,10 @@ export function validateShelfConsistency(datasets) {
     { q: "سورة النصر", sorted: true, mustInclude: [401] },
     { q: "سورة الإخلاص", sorted: true, exactCount: 8 },
     { queries: ["وجع الأسنان", "وجع الظهر", "وجع البطن", "وجع العين", "وجع الرأس", "وجع"], sorted: true, minCount: 1 },
-    { q: "سيد الشهداء", sorted: true, mustInclude: [249] },
+    { q: "سيد الشهداء", sorted: true, mustInclude: [249, 252] },
     { q: "سلمان الفارسي", sorted: true, exactIds: [284, 283] },
     { q: "نافلة الليل", sorted: true, minCount: 8 },
-    { q: "المناجاة الخمس عشر", sorted: true, exactIds: [77] },
+    { q: "المناجاة الخمس عشر", sorted: true, exactCount: 16, firstId: 77, mustInclude: [77, 78, 79, 80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92] },
     { q: "علي بن موسى", sorted: true, mustInclude: [322, 286], mustExclude: [273, 321], firstHasTag: "الإمام الرضا" },
     { q: "موسى بن جعفر", sorted: true, exactCount: 17 },
     { q: "صلاة الصبح", sorted: true, exactCount: 8, mustExclude: [427, 428, 429, 432, 433, 435, 436, 437, 438] },
@@ -842,10 +861,16 @@ export function validateShelfConsistency(datasets) {
     { queries: ["استخارة بالسبحة", "استخارة بالمسبحة"], mustInclude: [479] },
     { q: "إلهي عظم البلاء", mustInclude: [73] },
     { q: "دعاء كميل بن زياد", mustInclude: [51] },
-    // Canonical ranking: title-prefix & leading devotional-type outrank embedded post-ziyarah / taqibat titles
-    { q: "زيارة الإمام الحسين", sorted: true, firstId: 258 },
-    { q: "زيارة أمير المؤمنين", sorted: true, firstId: 235 },
+    // Canonical ranking: absolute ziyarat & actionable practices outrank date-specific ziyarat and reference notes
+    { q: "زيارة الإمام الحسين", sorted: true, firstId: 253 },
+    { q: "زيارة أمير المؤمنين", sorted: true, firstId: 229 },
     { q: "زيارة الإمام الجواد", sorted: true, firstId: 274 },
+    { q: "زيارة النبي", sorted: true, firstId: 217 },
+    { queries: ["السفر", "المسافر"], sorted: true, firstId: 212, mustInclude: [212, 645] },
+    { q: "كميل", sorted: true, exactIds: [51], mustExclude: [690] },
+    { q: "كبير", sorted: true, exactIds: [58], mustExclude: [585] },
+    { q: "لحفظ", minCount: 1 },
+    { q: "لمرض", minCount: 1 },
     { q: "صلاة الوتيرة", sorted: true, firstId: 443, mustInclude: [443, 7] },
     // 12 verified devotional aliases & numeric Qadr nights
     { q: "الوتيرة", sorted: true, firstId: 443, mustInclude: [443, 7] },
@@ -855,7 +880,7 @@ export function validateShelfConsistency(datasets) {
     { queries: ["ليلة 21", "ليلة ٢١"], sorted: true, mustInclude: [161, 162, 172] },
     { queries: ["ليلة 23", "ليلة ٢٣"], sorted: true, mustInclude: [164, 173] },
     { q: "صلاة ليلة القدر", sorted: true, mustInclude: [159, 160, 161, 173] },
-    { q: "اللهم كن لوليك", sorted: true, mustInclude: [307, 173] },
+    { q: "اللهم كن لوليك", sorted: true, firstId: 307, mustInclude: [307, 173] },
     { q: "دعاء صفوان", sorted: true, mustInclude: [264, 265] },
     { q: "علقم", sorted: true, mustInclude: [264] },
     { q: "بالسبحة", sorted: true, mustInclude: [479] },
@@ -903,7 +928,7 @@ export function validateShelfConsistency(datasets) {
     ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 5 }],
     ["تعقيب", "التعقيب", { exactCount: 16 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
     ["نافلة", "النافلة", { exactCount: 1 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 94 }],
-    ["صلاة", "الصلاة", { exactCount: 139 }],
+    ["صلاة", "الصلاة", { exactCount: 138 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
     ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],
     ["صلاة لقضاء الحاجة", "صلاة قضاء الحاجة", { nonEmpty: true }],
@@ -915,12 +940,17 @@ export function validateShelfConsistency(datasets) {
     ["لحاجة", "حاجة", { nonEmpty: true }],
     ["بآية", "آية", { nonEmpty: true }],
     ["لدفع", "دفع", { nonEmpty: true }],
-    ["لحفظ", "حفظ", { nonEmpty: true }],
-    ["لمرض", "مرض", { nonEmpty: true }],
+    ["للحفظ", "الحفظ", { nonEmpty: true }],
+    ["للمرض", "المرض", { nonEmpty: true }],
     ["بدعاء", "دعاء", { nonEmpty: true }],
     ["وصلاة", "صلاة", { nonEmpty: true }],
     ["فدعاء", "دعاء", { nonEmpty: true }],
     ["كصلاة", "صلاة", { nonEmpty: true }],
+    ["وللدعاء", "دعاء", { nonEmpty: true }],
+    ["وبالدعاء", "دعاء", { nonEmpty: true }],
+    ["فبالصلاة", "صلاة", { nonEmpty: true }],
+    ["وكالشمس", "الشمس", { nonEmpty: true }],
+    ["وللرزق", "الرزق", { nonEmpty: true }],
     ["عاشورا", "عاشوراء"], ["صلاة الصبح", "صلاة الفجر", { sorted: true }],
     ["مسافر", "المسافر", { minCount: 10 }], ["مديون", "المديون", { minCount: expectedDebtIds.length, mustInclude: expectedDebtIds }],
     ["فقير", "الفقير", { minCount: 8, mustInclude: [577, 578] }], ["حامل", "الحامل", { minCount: 2, mustInclude: [524, 681] }],
@@ -979,7 +1009,7 @@ export function validateShelfConsistency(datasets) {
     assert(tier === 4, `Exact-title tier for #${it.id} must be 4, got ${tier}`);
   }
 
-  // Calendar (_sCore/_sGlobal) vs library (filterLibraryItems) search parity
+  // Calendar (_sGlobal/_sSpecificGlobal) vs library (filterLibraryItems) search parity
   const parityQueries = [
     ...Object.keys(SEARCH_QUERY_SYNONYMS),
     "كرب", "الحمى", "نوم", "العوذات", "الخوف", "المريض", "مريض", "الصداع", "الدين", "عين",
@@ -1038,6 +1068,9 @@ export function validateShelfConsistency(datasets) {
   );
   const calendarJs = readText("assets/js/pages/calendar.js");
   const libraryJs = readText("assets/js/pages/library.js");
+  const searchHelpersJs = readText("assets/js/search-helpers.js");
+  assert(!searchHelpersJs.includes("_sCore"), "search-helpers.js must not retain redundant _sCore field");
+  assert(!libraryJs.includes("coreHay"), "library.js must not retain redundant coreHay field");
   assert(
     calendarJs.includes("areDeedMetaPartsEquivalent(catF, typeF)") &&
     calendarJs.includes("formatDeedMetaSubtitle(catF, typeF)") &&

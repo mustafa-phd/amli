@@ -175,7 +175,8 @@ function isCompositeBleedMain(rawMain) {
     rawMain.includes("الفصل الرابع: أدعية قبل الصلاة وبعدها") ||
     rawMain.includes("فضيلة وذكر التعقيبات المختصة بصلاة الصبح") ||
     rawMain.includes("فضيلة وكيفية زيارة الإمام الرضا عليه السلام") ||
-    rawMain.includes("المطلب الثالث: زيارة قبور المؤمنين وإهداء الثواب لهم")
+    rawMain.includes("المطلب الثالث: زيارة قبور المؤمنين وإهداء الثواب لهم") ||
+    rawMain.includes("أدعية الصباح والمساء")
   );
 }
 
@@ -230,7 +231,6 @@ function computeItemSearchFields(it) {
   const sSafeMain = getSafeMainSearchText(it, sMain);
   const sCal = joinNonEmptySearchParts(sTitle, sAbout, sMain);
   const sOther = joinNonEmptySearchParts(sCal, sShelf);
-  const sCore = joinNonEmptySearchParts(joinNonEmptySearchParts(sTitle, sAbout, sShelf), sTemporal, sTags);
   const sGlobal = joinNonEmptySearchParts(joinNonEmptySearchParts(sTitle, sAbout, sSafeMain), sShelf, joinNonEmptySearchParts(sTemporal, sTags));
   const sSpecificGlobal = joinNonEmptySearchParts(
     joinNonEmptySearchParts(sTitle, sAbout, sSafeMain),
@@ -244,7 +244,6 @@ function computeItemSearchFields(it) {
     _sTitle: sTitle,
     _sCal: sCal,
     _sOther: sOther,
-    _sCore: sCore,
     _sGlobal: sGlobal,
     _sSpecificGlobal: sSpecificGlobal
   };
@@ -337,6 +336,7 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "المولد النبوي": ["ولادة رسول الله"],
   "مولد النبي": ["ولادة رسول الله"],
   "المولد": ["ولادة رسول الله"],
+  "زياره النبي": ["زيارة رسول الله", "زيارة النبي"],
   "سوره ياسين": ["سورة يس"],
   "ياسين": ["يس"],
   "سوره الملك": ["سورة الملك", "سورة تبارك"],
@@ -403,7 +403,7 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "ليله 21": ["ليلة الحادي والعشرين"],
   "ليله 23": ["الليلة الثالثة والعشرين"],
   "صلاه ليله القدر": ["الأعمال المشتركة لليالي القدر", "أعمال ليلة التاسع عشر", "أعمال ليلة الحادي والعشرين", "أعمال الليلة الثالثة والعشرين"],
-  "اللهم كن لوليك": ["دعاء لإمام الزمان", "بقية أعمال الليلة الثالثة والعشرين من رمضان"],
+  "اللهم كن لوليك": ["دعاء لإمام الزمان عجّل الله تعالى فرجه", "بقية أعمال الليلة الثالثة والعشرين"],
   "دعاء صفوان": ["دعاء بعد صلاة زيارة عاشوراء", "خبر صفوان"],
   "علقم": ["دعاء بعد صلاة زيارة عاشوراء"],
   "السبحه": ["الاستخارة بالتسبيح"],
@@ -432,6 +432,18 @@ function normalizeArQueryProclitic(term) {
   if (term.startsWith("لل")) return `ال${term.slice(2)}`;
   const first = term[0];
   if (!PROCLITIC_CHARS.has(first)) return term;
+  if (first === "و" || first === "ف") {
+    if (term.startsWith("لل", 1) && term.length >= 5) {
+      return `ال${term.slice(3)}`;
+    }
+    if (PROCLITIC_CHARS.has(term[1]) && term.startsWith("ال", 2)) {
+      const tail = term.slice(2);
+      if (term.length >= 6 || ROOT_HAMZA_AL_LEXEMES.has(tail)) {
+        return tail;
+      }
+      return term;
+    }
+  }
   if (term.startsWith("ال", 1)) {
     const tail = term.slice(1);
     if (term.length >= 5 || ROOT_HAMZA_AL_LEXEMES.has(tail)) {
@@ -483,12 +495,19 @@ function buildArWordTokenPattern(rawToken) {
   const escaped = escapeSearchRegex(normalizedTerm);
   const isIndefiniteProcliticStrip =
     normalizedTerm !== rawToken &&
-    !rawToken.startsWith("لل") &&
+    normalizedTerm === rawToken.slice(1) &&
     !rawToken.startsWith("ال", 1);
   if (isIndefiniteProcliticStrip) {
-    const procliticEsc = escapeSearchRegex(rawToken[0]);
+    if (normalizedTerm.length >= 4) {
+      const procliticEsc = escapeSearchRegex(rawToken[0]);
+      return {
+        pattern: `(?:و|ف|ب|ل|ك)?(?:ال|لل)?(?:${procliticEsc})?${escaped}`,
+        stem: normalizedTerm
+      };
+    }
+    const rawEsc = escapeSearchRegex(rawToken);
     return {
-      pattern: `(?:و|ف|ب|ل|ك)?(?:ال|لل)?(?:${procliticEsc})?${escaped}`,
+      pattern: `(?:(?:و|ف|ب|ل|ك)?(?:ال|لل)?${rawEsc}|(?:و|ف|ب|ل|ك)?${escaped})`,
       stem: normalizedTerm
     };
   }
@@ -713,16 +732,9 @@ function shouldUseSpecificGlobalHaystack(querySpec) {
   return true;
 }
 
-function matchesItemSearchQuery(searchFields, querySpec, extraCoreText = "", extraGlobalText = "") {
+function matchesItemSearchQuery(searchFields, querySpec, extraGlobalText = "") {
   if (!querySpec) return true;
   if (!searchFields) return false;
-  if (isExpandedQuerySpec(querySpec)) {
-    const baseCore = typeof searchFields._sCore === "string"
-      ? searchFields._sCore
-      : (typeof searchFields._sGlobal === "string" ? searchFields._sGlobal : "");
-    const coreHay = extraCoreText ? (baseCore ? `${baseCore} ${extraCoreText}` : extraCoreText) : baseCore;
-    return matchesExpandedQuery(coreHay, querySpec);
-  }
   const useSpecific = shouldUseSpecificGlobalHaystack(querySpec) && typeof searchFields._sSpecificGlobal === "string";
   const baseGlobal = useSpecific
     ? searchFields._sSpecificGlobal
@@ -780,7 +792,9 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
   const hasLeadingType = isLeadingDevotionalTypeToken(firstTok);
   const titleStartsWithLeadType = hasLeadingType && matchesArPrefix(titleNorm, firstTok);
   const rank = titleMatchRankExpanded(titleNorm, querySpec);
-  if (titleStartsWithLeadType && rank === 2) return 3.25;
+  if (titleStartsWithLeadType && rank === 2) {
+    return titleNorm.startsWith("الزياره المطلقه ") ? 3.75 : 3.25;
+  }
   let hasEmbeddedPhrase = Boolean(queryNorm && matchesArWord(titleNorm, queryNorm));
   if (!hasEmbeddedPhrase && querySpec.phraseStrings) {
     for (let i = 0; i < querySpec.phraseStrings.length; i++) {
@@ -808,15 +822,19 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     const titleNorm = resolveTitle(it) || "";
+    const tier = titleMatchTierExpanded(titleNorm, querySpec);
+    const kindRank = it && it.entry_kind === "reference_note" ? 1 : 0;
+    const bucket = tier === 4 ? 3 : (tier > 0 ? (kindRank === 0 ? 2 : 1) : 0);
     scored[i] = {
       item: it,
-      tier: titleMatchTierExpanded(titleNorm, querySpec),
-      kindRank: it && it.entry_kind === "reference_note" ? 1 : 0,
+      bucket,
+      tier,
+      kindRank,
       titleLen: titleNorm.length,
       index: i
     };
   }
-  scored.sort((a, b) => (b.tier - a.tier) || (a.kindRank - b.kindRank) || (a.titleLen - b.titleLen) || (a.index - b.index));
+  scored.sort((a, b) => (b.bucket - a.bucket) || (b.tier - a.tier) || (a.kindRank - b.kindRank) || (a.titleLen - b.titleLen) || (a.index - b.index));
   const out = new Array(scored.length);
   for (let i = 0; i < scored.length; i++) {
     out[i] = scored[i].item;

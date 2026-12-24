@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
 import { isDirectExecution, readJson, repoPath } from "./lib/load-data.mjs";
-import { getCanonicalShelf, normArSearch } from "../../assets/js/search-helpers.js";
+import { getCanonicalShelf, isCompositeBleedMain, normArSearch } from "../../assets/js/search-helpers.js";
 
 export const MAX_TAGS = 10;
 
@@ -584,11 +584,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
 
   // Exclude broad/composite main titles that cause topic bleed
   const rawMain = typeof item?.main === "string" ? item.main.trim() : "";
-  const isCompositeBleedMain =
-    rawMain.includes("والحمى") ||
-    rawMain.includes("الموت والعوذات") ||
-    rawMain.includes("مسجد السهلة وزيد وصعصعة");
-  const safeMain = isCompositeBleedMain ? "" : normArSearch(rawMain);
+  const safeMain = isCompositeBleedMain(rawMain) ? "" : normArSearch(rawMain);
   const topicalText = safeMain ? `${titleAbout} ${safeMain}` : titleAbout;
 
   // Sensitive topic: Death / Funeral / Deceased (strictly category + title + about)
@@ -730,7 +726,12 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
 
   // Salawat on the Prophet (explicit Prophet salawat only; not Imam salawat)
-  if (/(?:فضيله صلوات|(?:ال)?صل(?:اه|وات) علي النبي|اللهم صل)/.test(titleAbout)) {
+  const openingText = normArSearch((item?.arabic_text || "").slice(0, 220));
+  const isProphetSalawatInCat =
+    cat === "الصلوات على المعصومين" &&
+    (!Array.isArray(imamTags) || imamTags.length === 0) &&
+    /(?:اللهم صل علي محمد(?! بن علي)|يصلون علي النبي)/.test(openingText);
+  if (/(?:فضيله صلوات|(?:ال)?صل(?:اه|وات) علي النبي)/.test(titleAbout) || isProphetSalawatInCat) {
     tags.push("الصلاة على النبي");
   }
 
@@ -745,7 +746,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   ) {
     tags.push("التسبيح", "الأذكار");
   }
-  if (cat === "التعقيبات والأذكار" || hasArWord(topicalText, "تعقيب|التعقيب|تعقيبات|التعقيبات") || /بعد كل صلاه|بعد الفريضه|عقب الصلوات/.test(topicalText)) {
+  if (cat === "التعقيبات والأذكار" || hasArWord(titleAbout, "تعقيب|التعقيب|تعقيبات|التعقيبات") || /بعد كل صلاه|بعد الفريضه|عقب الصلوات/.test(titleAbout)) {
     tags.push("التعقيبات", "الأذكار");
   }
 
@@ -755,7 +756,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
 
   // Mosques & Shrine Cities (shrine-city tags strictly scoped to Ziyarah shelf)
-  if (/مسجد الكوفه/.test(topicalText)) tags.push("مسجد الكوفة");
+  if (/مسجد الكوفه/.test(topicalText) || rawMain.includes("مسجد الكوفة")) tags.push("مسجد الكوفة");
   if (/مسجد السهله/.test(titleAbout)) tags.push("مسجد السهلة");
   const titleNorm = normArSearch(item?.title || "");
   if (cat === "الزيارات") {
