@@ -13,9 +13,9 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isDirectExecution, repoPath, walkFiles } from "./lib/load-data.mjs";
 import {
   CONTROL_PAREN_KEYWORDS,
-  EXPR_PRECEDING_KEYWORDS,
-  EXPR_PRECEDING_PUNCTS,
   findMatchingDelim,
+  isExprPrecedingToken,
+  skipDeclaratorInit,
   skipDefaultInitializer,
   tokenizeJs
 } from "./lib/js-lexer.mjs";
@@ -491,18 +491,7 @@ function mangleJsTokens(tokens) {
             };
             j = collectExportIds(j);
             for (const n of tmp) exportedNames.add(n);
-            let d = 0;
-            while (j <= end) {
-              const v = tokens[j].value;
-              if (tokens[j].type === "punct") {
-                if (v === "(" || v === "[" || v === "{") d++;
-                else if (v === ")" || v === "]" || v === "}") {
-                  if (d === 0) break;
-                  d--;
-                } else if ((v === ";" || v === ",") && d === 0) break;
-              }
-              j++;
-            }
+            j = skipDeclaratorInit(tokens, j, end + 1);
             if (tokens[j]?.type === "punct" && tokens[j].value === ",") { j++; continue; }
             break;
           }
@@ -526,13 +515,7 @@ function mangleJsTokens(tokens) {
             const bodyClose = findMatchingDelim(tokens, bodyOpen, "{", "}");
             if (bodyClose !== -1) {
               // Determine if function declaration (bound in outer scope) or expression
-              const isFnExpr = Boolean(
-                prev && (
-                  prev.type === "template_head" || prev.type === "template_middle" ||
-                  (prev.type === "punct" && EXPR_PRECEDING_PUNCTS.has(prev.value)) ||
-                  (prev.type === "ident" && EXPR_PRECEDING_KEYWORDS.has(prev.value))
-                )
-              );
+              const isFnExpr = isExprPrecedingToken(prev);
               const fnScope = makeScope("function", j, bodyClose, scope);
               scope.children.push(fnScope);
               scopeByStart.set(j, fnScope);
@@ -573,20 +556,7 @@ function mangleJsTokens(tokens) {
           j = parseBindingPattern(j, scope, declKind, isPinned);
           // Skip initializer expression (outer loop will still walk it? No, we advance i only past `const`, NOT past initializer!)
           // So we just scan to find additional `, declarator` in the same declaration!
-          let d = 0;
-          while (j <= end) {
-            const v = tokens[j].value;
-            if (tokens[j].type === "punct") {
-              if (v === "(" || v === "[" || v === "{") d++;
-              else if (v === ")" || v === "]" || v === "}") {
-                if (d === 0) break;
-                d--;
-              } else if ((v === ";" || v === ",") && d === 0) break;
-            } else if (d === 0 && tokens[j].type === "ident" && (v === "in" || v === "of")) {
-              break;
-            }
-            j++;
-          }
+          j = skipDeclaratorInit(tokens, j, end + 1, { stopOnInOf: true });
           if (tokens[j]?.type === "punct" && tokens[j].value === ",") {
             j++;
             continue;
@@ -645,58 +615,33 @@ function mangleJsTokens(tokens) {
       }
 
       // 8. Arrow functions: `x => ...` or `(a, b) => ...`
+      const walkArrowFunction = (scopeStart, bodyStart, bindParams) => {
+        const isBlock = tokens[bodyStart]?.type === "punct" && tokens[bodyStart].value === "{";
+        const bodyEnd = isBlock
+          ? findMatchingDelim(tokens, bodyStart, "{", "}")
+          : Math.min(end, findArrowExprEnd(bodyStart));
+        if (bodyEnd === -1) return -1;
+        const fnScope = makeScope("function", scopeStart, bodyEnd, scope);
+        scope.children.push(fnScope);
+        scopeByStart.set(scopeStart, fnScope);
+        bindParams(fnScope);
+        walkRange(isBlock ? bodyStart + 1 : bodyStart, isBlock ? bodyEnd - 1 : bodyEnd, fnScope);
+        return bodyEnd;
+      };
+
       if (t.type === "ident" && !isProp && tokens[i + 1]?.type === "punct" && tokens[i + 1].value === "=>") {
-        const bodyStart = i + 2;
-        if (tokens[bodyStart]?.type === "punct" && tokens[bodyStart].value === "{") {
-          const bodyClose = findMatchingDelim(tokens, bodyStart, "{", "}");
-          if (bodyClose !== -1) {
-            const fnScope = makeScope("function", i, bodyClose, scope);
-            scope.children.push(fnScope);
-            scopeByStart.set(i, fnScope);
-            declareBinding(fnScope, t.value, "param", i);
-            walkRange(bodyStart + 1, bodyClose - 1, fnScope);
-            i = bodyClose;
-            continue;
-          }
-        } else {
-          const exprEnd = Math.min(end, findArrowExprEnd(bodyStart));
-          const fnScope = makeScope("function", i, exprEnd, scope);
-          scope.children.push(fnScope);
-          scopeByStart.set(i, fnScope);
-          declareBinding(fnScope, t.value, "param", i);
-          walkRange(bodyStart, exprEnd, fnScope);
-          i = exprEnd;
-          continue;
-        }
+        const nextI = walkArrowFunction(i, i + 2, fnScope => declareBinding(fnScope, t.value, "param", i));
+        if (nextI !== -1) { i = nextI; continue; }
       }
 
       if (t.type === "punct" && t.value === "(") {
         const parenClose = findMatchingDelim(tokens, i, "(", ")");
         if (parenClose !== -1 && tokens[parenClose + 1]?.type === "punct" && tokens[parenClose + 1].value === "=>") {
-          const bodyStart = parenClose + 2;
-          if (tokens[bodyStart]?.type === "punct" && tokens[bodyStart].value === "{") {
-            const bodyClose = findMatchingDelim(tokens, bodyStart, "{", "}");
-            if (bodyClose !== -1) {
-              const fnScope = makeScope("function", i, bodyClose, scope);
-              scope.children.push(fnScope);
-              scopeByStart.set(i, fnScope);
-              parseParamList(i, parenClose, fnScope);
-              walkRange(i + 1, parenClose - 1, fnScope);
-              walkRange(bodyStart + 1, bodyClose - 1, fnScope);
-              i = bodyClose;
-              continue;
-            }
-          } else {
-            const exprEnd = Math.min(end, findArrowExprEnd(bodyStart));
-            const fnScope = makeScope("function", i, exprEnd, scope);
-            scope.children.push(fnScope);
-            scopeByStart.set(i, fnScope);
+          const nextI = walkArrowFunction(i, parenClose + 2, fnScope => {
             parseParamList(i, parenClose, fnScope);
             walkRange(i + 1, parenClose - 1, fnScope);
-            walkRange(bodyStart, exprEnd, fnScope);
-            i = exprEnd;
-            continue;
-          }
+          });
+          if (nextI !== -1) { i = nextI; continue; }
         }
       }
 
@@ -738,13 +683,7 @@ function mangleJsTokens(tokens) {
       if (t.type === "punct" && t.value === "{") {
         const close = findMatchingDelim(tokens, i, "{", "}");
         if (close !== -1) {
-          const isObj = Boolean(
-            prev && (
-              prev.type === "template_head" || prev.type === "template_middle" ||
-              (prev.type === "punct" && EXPR_PRECEDING_PUNCTS.has(prev.value)) ||
-              (prev.type === "ident" && EXPR_PRECEDING_KEYWORDS.has(prev.value))
-            )
-          );
+          const isObj = isExprPrecedingToken(prev);
           if (isObj) {
             objectLiteralBraces.add(i);
             // Mark non-shorthand keys and shorthand properties at depth 0 of this object literal
@@ -1071,7 +1010,7 @@ function serializeJsTokens(tokens) {
   return out;
 }
 
-export function minifyJs(src) {
+function minifyJs(src) {
   const tokens = tokenizeJs(src);
   rewriteModuleSpecifiers(tokens);
   const mangled = mangleJsTokens(tokens);
@@ -1084,7 +1023,7 @@ export function minifyJs(src) {
  * math expressions inside calc()/min()/max()/clamp(), media/supports logical
  * operators (`and (`, `not (`, `or (`), and descendant combinators.
  */
-export function minifyCss(src) {
+function minifyCss(src) {
   const len = src.length;
   let i = 0;
   let out = "";
@@ -1238,8 +1177,8 @@ export function minifyCss(src) {
   return out.trim();
 }
 
-export const INLINE_BOOT_SOURCE = "assets/js/theme-boot.js";
-export const INLINE_ONLY_JS = new Set([INLINE_BOOT_SOURCE]);
+const INLINE_BOOT_SOURCE = "assets/js/theme-boot.js";
+const INLINE_ONLY_JS = new Set([INLINE_BOOT_SOURCE]);
 export const INLINE_BOOT_HTML_PAGES = Object.freeze([
   "index.html",
   "calendar.html",
@@ -1277,7 +1216,7 @@ export function extractInlineScripts(html) {
   return scripts;
 }
 
-export function syncInlineBootInHtml(html, expectedCode) {
+function syncInlineBootInHtml(html, expectedCode) {
   const headMatch = html.match(/<head\b[^>]*>([\s\S]*?)<\/head>/i);
   if (!headMatch) return null;
   const headFull = headMatch[0];
@@ -1299,19 +1238,19 @@ export function syncInlineBootInHtml(html, expectedCode) {
   return html.replace(headFull, () => nextHeadFull);
 }
 
-export function syncBootHashInHeaders(headersText, expectedHash) {
+function syncBootHashInHeaders(headersText, expectedHash) {
   const re = /(Content-Security-Policy:[^\r\n]*?\bscript-src\s+)([^;\r\n]+)/;
   if (!re.test(headersText)) return null;
   return headersText.replace(re, `$1'self' ${expectedHash}`);
 }
 
-export function listSourceAssets() {
+function listSourceAssets() {
   const js = walkFiles("assets/js").filter(p => p.endsWith(".js") && !p.endsWith(".min.js") && !INLINE_ONLY_JS.has(p));
   const css = walkFiles("assets/css").filter(p => p.endsWith(".css") && !p.endsWith(".min.css"));
   return { js, css };
 }
 
-export function toMinSiblingPath(relPath) {
+function toMinSiblingPath(relPath) {
   if (relPath.endsWith(".js") && !relPath.endsWith(".min.js")) {
     return `${relPath.slice(0, -3)}.min.js`;
   }

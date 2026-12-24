@@ -1,6 +1,6 @@
 import { posix } from "node:path";
 import { runCli, readText, walkFiles } from "./lib/load-data.mjs";
-import { findMatchingDelim, skipDefaultInitializer, tokenizeJs } from "./lib/js-lexer.mjs";
+import { findMatchingDelim, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs } from "./lib/js-lexer.mjs";
 
 function createRelativeResolver(relPath) {
   const dir = posix.dirname(relPath);
@@ -247,16 +247,8 @@ function extractLocalDeclarations(tokens) {
           while (p < closeP) {
             if (tokens[p].type === "punct" && tokens[p].value === "...") p++;
             p = collectPatternBindings(tokens, p, decls);
-            let depth = 0;
-            while (p < closeP) {
-              const cur = tokens[p];
-              if (cur.type === "punct") {
-                if (cur.value === "(" || cur.value === "[" || cur.value === "{") depth++;
-                else if (cur.value === ")" || cur.value === "]" || cur.value === "}") depth--;
-                else if (cur.value === "," && depth === 0) { p++; break; }
-              }
-              p++;
-            }
+            p = skipDeclaratorInit(tokens, p, closeP, { stopOnSemi: false });
+            if (p < closeP && tokens[p]?.type === "punct" && tokens[p].value === ",") p++;
           }
         }
       }
@@ -273,26 +265,7 @@ function extractLocalDeclarations(tokens) {
       while (j < tokens.length) {
         j = collectPatternBindings(tokens, j, decls);
         // Skip initializer up to `,` or `;` at depth 0
-        let depth = 0;
-        while (j < tokens.length) {
-          const cur = tokens[j];
-          if (cur.type === "punct") {
-            if (cur.value === "(" || cur.value === "[" || cur.value === "{") depth++;
-            else if (cur.value === ")" || cur.value === "]" || cur.value === "}") {
-              if (depth === 0) break;
-              depth--;
-            } else if ((cur.value === ";" || cur.value === ",") && depth === 0) {
-              break;
-            }
-          } else if (
-            depth === 0 &&
-            cur.type === "ident" &&
-            (cur.value === "in" || cur.value === "of")
-          ) {
-            break;
-          }
-          j++;
-        }
+        j = skipDeclaratorInit(tokens, j, tokens.length, { stopOnInOf: true });
         if (tokens[j]?.type === "punct" && tokens[j].value === ",") {
           j++;
           continue;
@@ -384,19 +357,7 @@ function parseObjectDestructureKeys(tokens, openBraceIdx) {
         }
       }
       // Skip default initializer `= expr` until `,` at depth 0
-      if (tokens[i]?.type === "punct" && tokens[i].value === "=") {
-        i++;
-        let depth = 0;
-        while (i < closeIdx) {
-          const v = tokens[i].value;
-          if (tokens[i].type === "punct") {
-            if (v === "(" || v === "[" || v === "{") depth++;
-            else if (v === ")" || v === "]" || v === "}") depth--;
-            else if (v === "," && depth === 0) break;
-          }
-          i++;
-        }
-      }
+      i = skipDefaultInitializer(tokens, i, closeIdx);
       continue;
     }
     i++;
@@ -436,19 +397,7 @@ function parseArrayDestructureBindings(tokens, openBracketIdx) {
       continue;
     }
     // Skip default initializer until `,` at depth 0
-    if (tokens[i]?.type === "punct" && tokens[i].value === "=") {
-      i++;
-      let depth = 0;
-      while (i < closeIdx) {
-        const v = tokens[i].value;
-        if (tokens[i].type === "punct") {
-          if (v === "(" || v === "[" || v === "{") depth++;
-          else if (v === ")" || v === "]" || v === "}") depth--;
-          else if (v === "," && depth === 0) break;
-        }
-        i++;
-      }
-    }
+    i = skipDefaultInitializer(tokens, i, closeIdx);
   }
   return { bindings, closeIdx };
 }

@@ -6,8 +6,7 @@
  * 4. Major Hijri occasion notification routing & focus URLs (check-occasion-notification-routing)
  * 5. Fasting taxonomy, canonical shelves, deed canonical_id resolution & contextual tasbih (check-fasting-taxonomy)
  */
-import { runCli, loadCoreDatasets, readJson, readText, createAssert } from "./lib/load-data.mjs";
-import { VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
+import { runCli, loadCoreDatasets, readJson, readText, createAssert, VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/load-data.mjs";
 import { createMockDocument, withMockEnv, withWorshipEnv, withFullCatalogWorshipEnv, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import AstroEngine from "../../assets/js/astro-engine.js";

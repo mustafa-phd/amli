@@ -1,23 +1,18 @@
 import { performance } from "node:perf_hooks";
 import { loadCoreDatasets } from "./lib/load-data.mjs";
-import { validateCatalogIntegrity } from "./check-catalog-integrity.mjs";
+import { validateCatalogIntegrity, validateCitations, validateRitualGuides } from "./check-catalog-integrity.mjs";
 import { validateScheduleOccasions } from "./check-schedule-occasions.mjs";
-import { validateCitations } from "./check-citations.mjs";
-import { validateTimingAccuracy } from "./check-timing-accuracy.mjs";
+import { validateAstroEngine, validateTimingAccuracy } from "./check-timing-accuracy.mjs";
 import { validateOrthography } from "./check-orthography.mjs";
-import { validateRitualGuides } from "./check-ritual-guides.mjs";
 import { validateEsmImports } from "./check-esm-imports.mjs";
-import { validateStaticAssets } from "./check-static-assets.mjs";
-import { validateAstroEngine } from "./check-astro-engine.mjs";
+import { validateStaticAssets, validateSwCacheSafety } from "./check-static-assets.mjs";
 import { validatePerf } from "./check-perf.mjs";
 import { validateBackupUnified } from "./check-backup-unified.mjs";
 import { validateSync } from "./check-sync.mjs";
 import { validateAlerts } from "./check-alerts.mjs";
 import { validateTracker } from "./check-tracker.mjs";
-import { validateUxCore } from "./check-ux-core.mjs";
+import { validateA11y, validateUxCore } from "./check-ux-core.mjs";
 import { validateUxPages } from "./check-ux-pages.mjs";
-import { validateA11y } from "./check-a11y.mjs";
-import { validateSwCacheSafety } from "./check-sw-cache-safety.mjs";
 import { validateShelfConsistency } from "./check-shelf-consistency.mjs";
 
 const VALIDATORS = [

@@ -19,10 +19,6 @@ export const HIJRI_MONTH_TAGS = Object.freeze({
   12: "ذو الحجة"
 });
 
-export const HIJRI_MONTH_TAG_TO_NUM = Object.freeze(
-  Object.fromEntries(Object.entries(HIJRI_MONTH_TAGS).map(([num, tag]) => [tag, Number(num)]))
-);
-
 export const IMAM_TAGS = Object.freeze([
   "النبي محمد",
   "فاطمة الزهراء",

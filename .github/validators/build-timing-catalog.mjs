@@ -1,6 +1,5 @@
 import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
-import { DETAIL_CHUNK_FIELDS, DETAIL_CHUNK_STEP, INDEX_FIELDS, isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath, REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES, walkFiles } from "./lib/load-data.mjs";
-import { collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/schedule-buckets.mjs";
+import { collectBucketIds, createEmptyBuckets, DETAIL_CHUNK_FIELDS, DETAIL_CHUNK_STEP, INDEX_FIELDS, indexRulesIntoBuckets, isDirectExecution, listDataShardChunks, readJson, rebuildCatalogManifest, repoPath, REQUIRED_DETAIL_CHUNK_FILES, REQUIRED_MANIFEST_FILES, walkFiles } from "./lib/load-data.mjs";
 
 const SECONDARY_SOURCE_IDS = new Set([
   "bihar_al_anwar",
