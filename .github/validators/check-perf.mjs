@@ -608,24 +608,7 @@ function validateTasbihTapPerf() {
       errors.push(`Single-tab Tasbih flush read ${TASBIH_STATE_KEY} ${mockStorage.getReadCount(TASBIH_STATE_KEY)} times (expected <= 1)`);
     }
 
-    // 7. Static check that core-app.js hooks pagehide & visibilitychange to flushPendingTasbihPersistence
-    runSourceChecks((ok, msg) => { if (!ok) errors.push(msg); }, [
-      {
-        file: "assets/js/core-app.js",
-        mustInclude: [
-          ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"],
-          ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"]
-        ]
-      },
-      {
-        file: "assets/js/tasbih-modal.js",
-        mustMatch: [
-          [/function scheduleTasbihTapAnnouncement\(\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?announceStatus\(formatTasbihCountAnnouncement\(\)\)/, "tasbih-modal.js must defer formatTasbihCountAnnouncement() into the debounce timer"],
-          [/commitTasbihCounterChange\(shouldFlush,\s*\{\s*info:\s*nextInfo,\s*todayDhikrTotal\s*\}\)/, "tasbih-modal.js must pass cached info and todayDhikrTotal to commitTasbihCounterChange"]
-        ]
-      }
-    ]);
-
+    // 7. Static pagehide/visibilitychange & tasbih-modal checks are verified in PERF_SOURCE_CHECKS
     resetWorshipHistory();
     }
   );
@@ -724,35 +707,8 @@ function createLocationHubMockDom() {
 async function validateLocationHubPerf() {
   const { errors, assert } = createAssert();
 
-  // 1. Static source & architecture contract checks
+  // 1. Sub-block check on createCatalogCityRow (other static checks in PERF_SOURCE_CHECKS)
   const src = readText("assets/js/location-hub.js");
-  runSourceChecks(assert, [
-    {
-      file: "assets/js/location-hub.js",
-      mustExclude: [["المدن الشائعة", "location-hub.js must keep Popular Cities (المدن الشائعة) absent"]],
-      mustMatch: [
-        [/function appendCatalogCityItems[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?listWrap\.appendChild\(frag\)/, "appendCatalogCityItems must batch items in a single DocumentFragment before appending to #locCityList"],
-        [/function renderRemoteSearchResults[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?remoteList\.appendChild\(frag\)/, "renderRemoteSearchResults must batch items in a single DocumentFragment before appending to #locRemoteList"],
-        [/const locationSearchController\s*=/, "location-hub.js must unify local and remote modal search under locationSearchController"],
-        [/cityList\.addEventListener\("click"/, "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick"],
-        [/typeof coreHooks\.isManifestFileStale === "function"/, "location-hub.js must guard coreHooks.isManifestFileStale with typeof function check"],
-        [/typeof coreHooks\.recordManifestFileHash === "function"/, "location-hub.js must guard coreHooks.recordManifestFileHash with typeof function check"]
-      ],
-      mustNotMatch: [
-        [/btn\.innerHTML\s*=/, "assets/js/location-hub.js must build location list items with DOM nodes and textContent instead of btn.innerHTML"],
-        [/function scheduleLocationSearchRender\b/, "location-hub.js must not keep separate scheduleLocationSearchRender entry point"],
-        [/function triggerRemoteLocationSearch\b/, "location-hub.js must not keep separate triggerRemoteLocationSearch entry point"],
-        [/previewGrid\.innerHTML\s*=/, "openCalcSettingsModal must reuse .calc-preview-item rows and update #calcPreview_<key> via textContent instead of previewGrid.innerHTML"]
-      ]
-    },
-    {
-      file: "assets/css/overlays.css",
-      mustMatch: [
-        [/\.loc-search-results\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-search-results"],
-        [/\.loc-list\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-list"]
-      ]
-    }
-  ]);
   assert(
     !/function createCatalogCityRow\([^)]*\)\s*\{[\s\S]*?\n\}/.exec(src)?.[0]?.includes("btn.onclick"),
     "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick"
@@ -772,30 +728,20 @@ async function validateLocationHubPerf() {
     async ({ setGlobal, deleteGlobal }) => {
       const ls = createMockStorage();
       const { byId, dynamicEls, doc } = createLocationHubMockDom();
-      const rafCallbacks = new Map();
-      let nextRafId = 1;
-      const canceledRafIds = [];
+      const frameScheduler = createFakeFrameScheduler();
+      const { canceledIds: canceledRafIds, flush: flushRafs } = frameScheduler;
+      const flushNextRaf = () => {
+        for (const entry of frameScheduler.queue.splice(0, frameScheduler.queue.length)) entry.cb();
+      };
       const timerScheduler = createFakeTimerScheduler();
       const { timers, canceledIds: canceledTimerIds, flushUpTo: flushTimersUpTo } = timerScheduler;
 
       setGlobal("localStorage", ls);
       setGlobal("document", doc);
-      setGlobal("requestAnimationFrame", cb => {
-        const id = nextRafId++;
-        rafCallbacks.set(id, cb);
-        return id;
-      });
-      setGlobal("cancelAnimationFrame", id => {
-        canceledRafIds.push(id);
-        rafCallbacks.delete(id);
-      });
+      setGlobal("requestAnimationFrame", frameScheduler.requestAnimationFrame);
+      setGlobal("cancelAnimationFrame", frameScheduler.cancelAnimationFrame);
       setGlobal("setTimeout", timerScheduler.setTimeout);
       setGlobal("clearTimeout", timerScheduler.clearTimeout);
-      const flushNextRaf = () => {
-        const entries = Array.from(rafCallbacks.entries());
-        rafCallbacks.clear();
-        for (const [, cb] of entries) cb();
-      };
 
       const origIsStale = coreHooks.isManifestFileStale;
       const origRecordHash = coreHooks.recordManifestFileHash;
@@ -866,10 +812,10 @@ async function validateLocationHubPerf() {
 
         openLocationModal(createMockElement("button"));
         // Drain modal open/focus rAFs
-        while (rafCallbacks.size) flushNextRaf();
+        flushRafs();
         // Wait for cities.json load to settle
         for (let i = 0; i < 8; i++) await Promise.resolve();
-        while (rafCallbacks.size) flushNextRaf();
+        flushRafs();
         assert(
           fallbackFetchCount === 1,
           `Cities catalog JSON must be fetched lazily once (got ${fallbackFetchCount})`
@@ -913,8 +859,8 @@ async function validateLocationHubPerf() {
           remoteList.hidden === true &&
           offlineNotice.hidden === true &&
           resultsSection.hidden === true &&
-          rafCallbacks.size === 0,
-          `Rapid typing must produce 0 synchronous mutations to local/remote DOM and defer to debounce timers (appends=${listAppendCalls}, remoteLoading.hidden=${remoteLoading.hidden}, resultsSection.hidden=${resultsSection.hidden}, rafs=${rafCallbacks.size})`
+          frameScheduler.getPendingCount() === 0,
+          `Rapid typing must produce 0 synchronous mutations to local/remote DOM and defer to debounce timers (appends=${listAppendCalls}, remoteLoading.hidden=${remoteLoading.hidden}, resultsSection.hidden=${resultsSection.hidden}, rafs=${frameScheduler.getPendingCount()})`
         );
         const pendingLocalTimers = Array.from(timers.values()).filter(t => t.ms >= 60 && t.ms <= 80);
         const pendingRemoteTimers = Array.from(timers.values()).filter(t => t.ms === 400);
@@ -927,8 +873,8 @@ async function validateLocationHubPerf() {
         normCalls = 0;
         flushTimersUpTo(100);
         assert(
-          rafCallbacks.size === 1 && listAppendCalls === 0,
-          `Local debounce firing must schedule 1 rAF before DOM commit (rafs=${rafCallbacks.size}, appends=${listAppendCalls})`
+          frameScheduler.getPendingCount() === 1 && listAppendCalls === 0,
+          `Local debounce firing must schedule 1 rAF before DOM commit (rafs=${frameScheduler.getPendingCount()}, appends=${listAppendCalls})`
         );
         flushNextRaf();
         assert(
@@ -1032,7 +978,7 @@ async function validateLocationHubPerf() {
         // Re-open modal to test cancellation on clear and modal close (clear any toast snackbar timers first)
         timers.clear();
         openLocationModal(createMockElement("button"));
-        while (rafCallbacks.size) flushNextRaf();
+        flushRafs();
 
         // Clear button cancels pending local debounce timer + remote debounce timer
         searchInput.value = "النجف";
@@ -1041,7 +987,7 @@ async function validateLocationHubPerf() {
         clearBtn.onclick();
         assert(
           timers.size === 0 &&
-          rafCallbacks.size === 0 &&
+          frameScheduler.getPendingCount() === 0 &&
           canceledTimerIds.length > prevCanceledTimers &&
           cityList.hidden === true &&
           resultsSection.hidden === true,
@@ -1052,11 +998,11 @@ async function validateLocationHubPerf() {
         searchInput.value = "النجف";
         searchInput.oninput();
         flushTimersUpTo(100);
-        assert(rafCallbacks.size === 1, "Expected pending search rAF after local debounce");
+        assert(frameScheduler.getPendingCount() === 1, "Expected pending search rAF after local debounce");
         const prevCanceledRafs = canceledRafIds.length;
         clearBtn.onclick();
         assert(
-          rafCallbacks.size === 0 && canceledRafIds.length > prevCanceledRafs && cityList.hidden === true,
+          frameScheduler.getPendingCount() === 0 && canceledRafIds.length > prevCanceledRafs && cityList.hidden === true,
           "#locSearchClear must cancel pending search rAF and clear results immediately"
         );
 
@@ -1073,7 +1019,7 @@ async function validateLocationHubPerf() {
           cityList.hidden === true &&
           resultsSection.hidden === true &&
           timers.size === 0 &&
-          rafCallbacks.size === 0,
+          frameScheduler.getPendingCount() === 0,
           "Empty-query oninput must clear results immediately with 0 pending timers/rAFs"
         );
 
@@ -1108,7 +1054,7 @@ async function validateLocationHubPerf() {
         lazyHooks.cancelPendingNominatimSearch();
         for (let i = 0; i < 4; i++) await Promise.resolve();
         assert(
-          rafCallbacks.size === 0 &&
+          frameScheduler.getPendingCount() === 0 &&
           timers.size === 0 &&
           canceledRafIds.length > prevCanceledBeforeClose &&
           Boolean(lastRemoteSignal && lastRemoteSignal.aborted),
@@ -1238,11 +1184,7 @@ function validateReaderAutoScrollPerf() {
   const readerJs = readText("assets/js/pages/aml.js");
   const stateJs = readText("assets/js/state.js");
 
-  // 1. Static contracts in reader.js and state.js
-  runSourceChecks(assert, [
-    { file: "assets/js/pages/aml.js", mustMatch: [/function scrollReaderTo\(top,\s*behavior = "instant"\)/, /function restoreReaderScrollRatio[\s\S]*?scrollReaderTo\(savedRatio \* maxAfter,\s*"instant"\)/, /if \(hadScrollOffset\) scrollReaderTo\(0,\s*"instant"\);/, /scrollReaderTo\(saved\.ratio \* maxScroll,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/, /bindClick\("#readerScrollTopBtn"[\s\S]*?scrollReaderTo\(0,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/, /if \(refresh \|\| !readerUiEls\.readerView\) readerUiEls\.readerView = \$\("#readerView"\);/] },
-    { file: "assets/js/state.js", mustExclude: ["md-ink", "rp-host"] }
-  ]);
+  // 1. Sub-block checks in reader.js and state.js (other static checks in PERF_SOURCE_CHECKS)
   const stepAutoScrollMatch = readerJs.match(/function stepReaderAutoScroll\(ts\)\s*\{[\s\S]*?\n\}/);
   assert(Boolean(stepAutoScrollMatch) && stepAutoScrollMatch[0].includes('scrollReaderTo(reachedBottom ? maxScroll : nextTop, "instant")') && !stepAutoScrollMatch[0].includes('$("#readerView")'), "stepReaderAutoScroll must pass 'instant' to scrollReaderTo and read cached #readerView instead of querying $('#readerView') per frame");
   const appBarBlock = stateJs.match(/const appBar = \$\("#appBar"\);[\s\S]*?\n\}/)?.[0] || "";
@@ -1550,44 +1492,7 @@ async function validatePerfBudgets() {
   const swJs = readText("sw.js");
   const expectedQuery = parseSwCacheInfo(swJs)?.expectedQuery || "";
 
-  // 1. Declarative static performance, preload, CSS-split, lazy-module, and tick-guard contracts
-  const timesInteractionOnlyFns = [
-    "function renderTimerFilterBar(", "function handleTimerFilterToggle(", "function syncDeedFilterToolbar(",
-    "function populateDrawerList(", "function findOccasionTimedStationWrap(", "function openAndScrollStationDrawer(",
-    "function getStationGuide(", "function autoDisableAlertsForOptionalOptions("
-  ];
-  runSourceChecks(assert, [
-    { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeNextSectionBoundaryMs", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()"], mustExclude: timesInteractionOnlyFns, mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask/, /Promise\.all\(\[catalogWait, ipWait\]\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsModPromise = null;/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /function bindAnytimeShelfToggle\(shelf,\s*toggleBtn\)[\s\S]*?bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /if \(timesInteractionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
-    { file: "assets/js/pages/times-interactions.js", mustInclude: timesInteractionOnlyFns, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
-    { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
-    { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },
-    { file: "assets/js/core-app.js", mustInclude: ['import("./imsakiyah-modal.js")', 'import("./adhan-audio.js")', 'import("./catalog-sync.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow", "WARM_SECONDARY_ROUTES"], mustExclude: ["ensureTasbihCss"], mustNotMatch: [/window\.addEventListener\("load"[\s\S]{0,240}ensureOverlaysCss\(\)/], mustMatch: [/loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/, /isBrowserOrigin && allowIpGeo && isUnsetLoc\(\)/, /isBrowserOrigin && allowIpGeo && !isUnsetLoc\(\) && state\.location\?\.source === "ip"[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?navigator\.permissions\?\.query[\s\S]*?perm\?\.state === "granted"/] },
-    { file: "assets/js/cross-tab-sync.js", mustMatch: [/case "manifestHashes":/] },
-    { file: "assets/js/catalog-store.js", mustInclude: ['import("./catalog-sync.js")', "manifestHashesHydratedFromStorage"], mustExclude: ["yieldToIdleSlice", "function revalidateCachedBundle", "forwardCatalogSync"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
-    { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedBundle"], mustExclude: ["yieldToIdleSlice"], mustMatch: [/async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/, /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
-    { file: "assets/js/worship-engine.js", mustInclude: ['import("./day-rule-matcher.js")'], mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
-    { file: "assets/js/state.js", mustExclude: ["matchOccasionsForDate"] },
-    { file: "assets/js/day-rule-matcher.js", mustInclude: ["export function matchOccasionsForDate"] },
-    { file: "assets/js/pages/calendar.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/], mustNotMatch: [/parallelIpGeo/] },
-    { file: "assets/js/pages/tracker.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },
-    { file: "assets/js/pages/library.js", mustMatch: [/function hasUncachedSavedLibraryItems\(\)/, /const needsCatalogIndex = hasUncachedSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*needsCatalogIndex,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/, /const hasMissingActiveMeta = !state\.dataLoaded && activeIds\.some\(id => !getCatalogItemById\(id\)\);[\s\S]*?if \(hasMissingActiveMeta\)[\s\S]*?loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/], mustNotMatch: [/parallelIpGeo/] },
-    { file: "assets/js/pages/settings.js", mustInclude: ["getManifestDetailBuckets"], mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },
-    { file: "assets/js/location-ip.js", mustInclude: ["loadCitiesCatalogData", "getLoadedCitiesCatalog", "findNearestCity", "formatCoordFallbackLabel", "isValidIanaTimeZone", "resolveTimezoneForCoords", "applyLocationUpdate", "ipGeoRuntime", "hasSavedLocationPreference", "parseIpGeolocationPayload", "resolveIpLocationToRecord", "detectLocationByIp", "autoDetectLocationByIpIfUnset"], mustExclude: ["const OFFLINE_FALLBACK_CITIES = ["], mustMatch: [/async function detectLocationByIp\(options = \{\}\)[\s\S]*?options\.prefetchedResponsePromise/] },
-    { file: "assets/js/location-hub.js", mustInclude: ['from "./location-ip.js"'], mustMatch: [/export \{[\s\S]*?autoDetectLocationByIpIfUnset/, /async function loadCitiesCatalog\(options = \{\}\)[\s\S]*?options\.prefetchedCitiesPromise/, /function ensureCitiesLoaded\(options = \{\}\)[\s\S]*?prefetchedCitiesPromise/] },
-    { file: "assets/js/theme-boot.js", mustInclude: ["mafatih_catalog_idb_warm_home_v1", "./data/mafatih_home_index.json", "./data/calendar_schedule.json", "mafatih_catalog_idb_warm_full_v1", "./data/mafatih_index.json", "data/details/chunk_"], mustExclude: ["./data/hijri_day_buckets.json"] },
-    { file: "assets/js/pages/aml.js", mustInclude: ["data/details/chunk_"] },
-    { file: "assets/css/times.css", mustInclude: ["#dailySummaryBar{min-width:"] },
-    { file: "assets/css/base.css", mustInclude: [".tasbih-fab{"], mustExclude: [".tasbih-tap-btn{", ".modal-root{"] },
-    { file: "assets/css/overlays.css", mustInclude: [".tasbih-tap-btn{", ".modal-root{"] },
-    { file: "assets/css/settings.css", mustInclude: [".typo-row{"] },
-    { file: "index.html", mustInclude: ['<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"', '<h2 class="anytime-shelf-heading">', 'id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled', '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', '<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>', 'id="anytimeShelfCount">…</span>', '<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>', '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'], mustExclude: ['rel="preload" as="fetch"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', "times-interactions.js"] },
-    { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'] },
-    { file: "settings.html", mustInclude: ["assets/css/settings.min.css", '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
-    { file: "tracker.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
-    { file: "sw.js", mustInclude: ["'./data/cities.json'", "'./index.html'", "'./calendar.html'", "'./library.html'", "'./tracker.html'", "'./settings.html'", "'./aml.html'", "navigationPreload?.disable", "url.pathname.includes('/assets/js/')", "scheduleCachePut(cache, cacheKey, clean)", "k !== STATIC_IMMUTABLE_CACHE", "'./index.html': './'", "'./assets/fonts/noto-kufi-arabic-core.woff2'"], mustExclude: ["navigationPreload?.enable", "e.preloadResponse", "times-interactions.js", "theme-boot.js", "theme-boot.min.js", "noto-kufi-arabic-arabic.woff2", "noto-kufi-arabic-latin.woff2"], mustMatch: [/const PRECACHE_CONCURRENCY\s*=\s*[456];/] }
-  ]);
-
-  // Sub-block & filesystem static assertions
+  // 1. Sub-block & filesystem static assertions (other static checks in PERF_SOURCE_CHECKS)
   const hydrateFnMatch = catalogStoreJs.match(/function hydrateCatalogState\(bundle\) \{[\s\S]*?\n\}/);
   assert(hydrateFnMatch && !hydrateFnMatch[0].includes("ensureCitationsLoaded"), "catalog-store.js hydrateCatalogState must NOT unconditionally call ensureCitationsLoaded()");
   assert(!existsSync(resolve(REPO_ROOT, "data/offline_fallback_cities.json")) && existsSync(resolve(REPO_ROOT, "data/cities.json")) && existsSync(resolve(REPO_ROOT, "assets/js/location-ip.js")) && existsSync(resolve(REPO_ROOT, "assets/js/pages/times-interactions.js")), "data/offline_fallback_cities.json must be removed and cities.json, location-ip.js, and times-interactions.js must exist");
@@ -1932,35 +1837,6 @@ async function validatePerfBudgets() {
     }
   }
 
-  // 7. Regression guards for Rank-1 perf improvements (warm snapshot hydration, tracker skeleton heights, no sprite preload headers, no root/modal :has())
-  runSourceChecks(assert, [
-    {
-      file: "assets/js/skeleton-boot.js",
-      mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"]],
-      mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"]],
-      mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]]
-    },
-    {
-      file: "assets/js/pages/times.js",
-      mustInclude: [
-        ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"],
-        ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"],
-        ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"],
-        ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"],
-        ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]
-      ],
-      mustExclude: [['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"]]
-    },
-    { file: "assets/css/tracker.css", mustInclude: [".tracker-prayer-grid{", "--sk-h:76px", "--sk-h:72px", "--sk-h:145px", ".history-grid{", "--sk-h:74px", "--sk-h:68px", "--sk-h:137px"] },
-    { file: "assets/css/base.css", mustInclude: [['html[data-modal-open="true"]{overflow:hidden}', 'base.css must lock scroll via html[data-modal-open="true"]{overflow:hidden}']], mustExclude: [["#trackerSummaryGrid", "base.css must not contain dead #trackerSummaryGrid skeleton rule"]], mustNotMatch: [[/html:has\(/i, "base.css must contain zero html:has(...) selectors"]] },
-    { file: "_headers", mustNotMatch: [[/Link:\s*<[^>]*sprite\.svg[^>]*>;\s*rel=preload/i, "_headers must not emit sprite.svg preload Link headers"]] },
-    { file: "assets/js/state.js", mustInclude: ["function syncModalScrollLock()", 'document.documentElement.dataset.modalOpen = "true"'] },
-    { file: "assets/css/overlays.css", mustInclude: [".dlg-body.dlg-body--flush-bottom{padding-bottom:0}", ".imsakiyah-table{", "modal-root--timetable"], mustNotMatch: [[/\.dlg-body:has\(/i, "overlays.css must contain zero .dlg-body:has(...) selectors"]] },
-    { file: "assets/js/qibla.js", mustInclude: [["dlg-body--flush-bottom", "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode"]] },
-    { file: "assets/js/core-app.js", mustInclude: [['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"]] },
-    { file: "assets/css/times.css", mustExclude: [".imsakiyah-", "modal-root--timetable"] }
-  ]);
-
   return {
     name: "perf-budgets",
     ok: errors.length === 0,
@@ -1969,10 +1845,54 @@ async function validatePerfBudgets() {
   };
 }
 
+const TIMES_INTERACTION_ONLY_FNS = [
+  "function renderTimerFilterBar(", "function handleTimerFilterToggle(", "function syncDeedFilterToolbar(",
+  "function populateDrawerList(", "function findOccasionTimedStationWrap(", "function openAndScrollStationDrawer(",
+  "function getStationGuide(", "function autoDisableAlertsForOptionalOptions("
+];
+
+const PERF_SOURCE_CHECKS = [
+  { file: "assets/js/tasbih-modal.js", mustMatch: [[/function scheduleTasbihTapAnnouncement\(\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?announceStatus\(formatTasbihCountAnnouncement\(\)\)/, "tasbih-modal.js must defer formatTasbihCountAnnouncement() into the debounce timer"], [/commitTasbihCounterChange\(shouldFlush,\s*\{\s*info:\s*nextInfo,\s*todayDhikrTotal\s*\}\)/, "tasbih-modal.js must pass cached info and todayDhikrTotal to commitTasbihCounterChange"]] },
+  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeNextSectionBoundaryMs", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"], ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"], ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"], ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"], ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask/, /Promise\.all\(\[catalogWait, ipWait\]\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsModPromise = null;/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /function bindAnytimeShelfToggle\(shelf,\s*toggleBtn\)[\s\S]*?bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /if \(timesInteractionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
+  { file: "assets/js/pages/times-interactions.js", mustInclude: TIMES_INTERACTION_ONLY_FNS, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
+  { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
+  { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },
+  { file: "assets/js/core-app.js", mustInclude: ['import("./imsakiyah-modal.js")', 'import("./adhan-audio.js")', 'import("./catalog-sync.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow", "WARM_SECONDARY_ROUTES", ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"]], mustExclude: ["ensureTasbihCss"], mustNotMatch: [/window\.addEventListener\("load"[\s\S]{0,240}ensureOverlaysCss\(\)/], mustMatch: [/loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/, /isBrowserOrigin && allowIpGeo && isUnsetLoc\(\)/, /isBrowserOrigin && allowIpGeo && !isUnsetLoc\(\) && state\.location\?\.source === "ip"[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?navigator\.permissions\?\.query[\s\S]*?perm\?\.state === "granted"/] },
+  { file: "assets/js/cross-tab-sync.js", mustMatch: [/case "manifestHashes":/] },
+  { file: "assets/js/catalog-store.js", mustInclude: ['import("./catalog-sync.js")', "manifestHashesHydratedFromStorage"], mustExclude: ["yieldToIdleSlice", "function revalidateCachedBundle", "forwardCatalogSync"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
+  { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedBundle"], mustExclude: ["yieldToIdleSlice"], mustMatch: [/async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/, /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
+  { file: "assets/js/worship-engine.js", mustInclude: ['import("./day-rule-matcher.js")'], mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
+  { file: "assets/js/state.js", mustInclude: ["function syncModalScrollLock()", 'document.documentElement.dataset.modalOpen = "true"'], mustExclude: ["matchOccasionsForDate", "md-ink", "rp-host"] },
+  { file: "assets/js/day-rule-matcher.js", mustInclude: ["export function matchOccasionsForDate"] },
+  { file: "assets/js/skeleton-boot.js", mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"]], mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"]], mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]] },
+  { file: "assets/js/qibla.js", mustInclude: [["dlg-body--flush-bottom", "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode"]] },
+  { file: "assets/js/pages/calendar.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/], mustNotMatch: [/parallelIpGeo/] },
+  { file: "assets/js/pages/tracker.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },
+  { file: "assets/js/pages/library.js", mustMatch: [/function hasUncachedSavedLibraryItems\(\)/, /const needsCatalogIndex = hasUncachedSavedLibraryItems\(\);[\s\S]*?catalogNeeds:\s*\{\s*index:\s*needsCatalogIndex,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /function openCollectionNameModal[\s\S]*?ensureDeedSharedCss\(\)/, /const hasMissingActiveMeta = !state\.dataLoaded && activeIds\.some\(id => !getCatalogItemById\(id\)\);[\s\S]*?if \(hasMissingActiveMeta\)[\s\S]*?loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/], mustNotMatch: [/parallelIpGeo/] },
+  { file: "assets/js/pages/settings.js", mustInclude: ["getManifestDetailBuckets"], mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },
+  { file: "assets/js/location-ip.js", mustInclude: ["loadCitiesCatalogData", "getLoadedCitiesCatalog", "findNearestCity", "formatCoordFallbackLabel", "isValidIanaTimeZone", "resolveTimezoneForCoords", "applyLocationUpdate", "ipGeoRuntime", "hasSavedLocationPreference", "parseIpGeolocationPayload", "resolveIpLocationToRecord", "detectLocationByIp", "autoDetectLocationByIpIfUnset"], mustExclude: ["const OFFLINE_FALLBACK_CITIES = ["], mustMatch: [/async function detectLocationByIp\(options = \{\}\)[\s\S]*?options\.prefetchedResponsePromise/] },
+  { file: "assets/js/location-hub.js", mustInclude: ['from "./location-ip.js"'], mustExclude: [["المدن الشائعة", "location-hub.js must keep Popular Cities (المدن الشائعة) absent"]], mustMatch: [/export \{[\s\S]*?autoDetectLocationByIpIfUnset/, /async function loadCitiesCatalog\(options = \{\}\)[\s\S]*?options\.prefetchedCitiesPromise/, /function ensureCitiesLoaded\(options = \{\}\)[\s\S]*?prefetchedCitiesPromise/, [/function appendCatalogCityItems[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?listWrap\.appendChild\(frag\)/, "appendCatalogCityItems must batch items in a single DocumentFragment before appending to #locCityList"], [/function renderRemoteSearchResults[\s\S]*?document\.createDocumentFragment\(\)[\s\S]*?remoteList\.appendChild\(frag\)/, "renderRemoteSearchResults must batch items in a single DocumentFragment before appending to #locRemoteList"], [/const locationSearchController\s*=/, "location-hub.js must unify local and remote modal search under locationSearchController"], [/cityList\.addEventListener\("click"/, "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick"], [/typeof coreHooks\.isManifestFileStale === "function"/, "location-hub.js must guard coreHooks.isManifestFileStale with typeof function check"], [/typeof coreHooks\.recordManifestFileHash === "function"/, "location-hub.js must guard coreHooks.recordManifestFileHash with typeof function check"]], mustNotMatch: [[/btn\.innerHTML\s*=/, "assets/js/location-hub.js must build location list items with DOM nodes and textContent instead of btn.innerHTML"], [/function scheduleLocationSearchRender\b/, "location-hub.js must not keep separate scheduleLocationSearchRender entry point"], [/function triggerRemoteLocationSearch\b/, "location-hub.js must not keep separate triggerRemoteLocationSearch entry point"], [/previewGrid\.innerHTML\s*=/, "openCalcSettingsModal must reuse .calc-preview-item rows and update #calcPreview_<key> via textContent instead of previewGrid.innerHTML"]] },
+  { file: "assets/js/theme-boot.js", mustInclude: ["mafatih_catalog_idb_warm_home_v1", "./data/mafatih_home_index.json", "./data/calendar_schedule.json", "mafatih_catalog_idb_warm_full_v1", "./data/mafatih_index.json", "data/details/chunk_"], mustExclude: ["./data/hijri_day_buckets.json"] },
+  { file: "assets/js/pages/aml.js", mustInclude: ["data/details/chunk_"], mustMatch: [/function scrollReaderTo\(top,\s*behavior = "instant"\)/, /function restoreReaderScrollRatio[\s\S]*?scrollReaderTo\(savedRatio \* maxAfter,\s*"instant"\)/, /if \(hadScrollOffset\) scrollReaderTo\(0,\s*"instant"\);/, /scrollReaderTo\(saved\.ratio \* maxScroll,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/, /bindClick\("#readerScrollTopBtn"[\s\S]*?scrollReaderTo\(0,\s*prefersReducedMotion\(\)\s*\?\s*"(?:instant|auto)"\s*:\s*"smooth"\)/, /if \(refresh \|\| !readerUiEls\.readerView\) readerUiEls\.readerView = \$\("#readerView"\);/] },
+  { file: "assets/css/times.css", mustInclude: ["#dailySummaryBar{min-width:"], mustExclude: [".imsakiyah-", "modal-root--timetable"] },
+  { file: "assets/css/tracker.css", mustInclude: [".tracker-prayer-grid{", "--sk-h:76px", "--sk-h:72px", "--sk-h:145px", ".history-grid{", "--sk-h:74px", "--sk-h:68px", "--sk-h:137px"] },
+  { file: "assets/css/base.css", mustInclude: [".tasbih-fab{", ['html[data-modal-open="true"]{overflow:hidden}', 'base.css must lock scroll via html[data-modal-open="true"]{overflow:hidden}']], mustExclude: [".tasbih-tap-btn{", ".modal-root{", ["#trackerSummaryGrid", "base.css must not contain dead #trackerSummaryGrid skeleton rule"]], mustNotMatch: [[/html:has\(/i, "base.css must contain zero html:has(...) selectors"]] },
+  { file: "assets/css/overlays.css", mustInclude: [".tasbih-tap-btn{", ".modal-root{", ".dlg-body.dlg-body--flush-bottom{padding-bottom:0}", ".imsakiyah-table{", "modal-root--timetable"], mustMatch: [[/\.loc-search-results\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-search-results"], [/\.loc-list\{[^}]*contain:layout style/, "assets/css/overlays.css must declare contain:layout style on .loc-list"]], mustNotMatch: [[/\.dlg-body:has\(/i, "overlays.css must contain zero .dlg-body:has(...) selectors"]] },
+  { file: "assets/css/settings.css", mustInclude: [".typo-row{"] },
+  { file: "_headers", mustNotMatch: [[/Link:\s*<[^>]*sprite\.svg[^>]*>;\s*rel=preload/i, "_headers must not emit sprite.svg preload Link headers"]] },
+  { file: "index.html", mustInclude: ['<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'class="anytime-shelf daily-untimed-shelf is-loading" data-section-mode="anytime" data-static-shell="1"', '<h2 class="anytime-shelf-heading">', 'id="anytimeShelfToggle" aria-controls="anytimeShelfPanel" aria-expanded="false" disabled', '<span class="anytime-shelf-title">أعمال ومناسبات اليوم</span>', '<span class="anytime-shelf-sub">أعمال يومية ومناسبات بدون وقت محدد</span>', 'id="anytimeShelfCount">…</span>', '<div class="anytime-shelf-panel" id="anytimeShelfPanel" hidden>', '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'], mustExclude: ['rel="preload" as="fetch"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', "times-interactions.js"] },
+  { file: "aml.html", mustExclude: ['<link rel="preload" as="fetch" crossorigin="anonymous" href="./data/mafatih_index.json">'] },
+  { file: "settings.html", mustInclude: ["assets/css/settings.min.css", '<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
+  { file: "tracker.html", mustInclude: ['<link rel="preconnect" href="https://get.geojs.io" crossorigin>'] },
+  { file: "sw.js", mustInclude: ["'./data/cities.json'", "'./index.html'", "'./calendar.html'", "'./library.html'", "'./tracker.html'", "'./settings.html'", "'./aml.html'", "navigationPreload?.disable", "url.pathname.includes('/assets/js/')", "scheduleCachePut(cache, cacheKey, clean)", "k !== STATIC_IMMUTABLE_CACHE", "'./index.html': './'", "'./assets/fonts/noto-kufi-arabic-core.woff2'"], mustExclude: ["navigationPreload?.enable", "e.preloadResponse", "times-interactions.js", "theme-boot.js", "theme-boot.min.js", "noto-kufi-arabic-arabic.woff2", "noto-kufi-arabic-latin.woff2"], mustMatch: [/const PRECACHE_CONCURRENCY\s*=\s*[456];/] }
+];
+
 export async function validatePerf(datasets) {
+  const { errors: srcErrors, assert: srcAssert } = createAssert();
+  runSourceChecks(srcAssert, PERF_SOURCE_CHECKS);
   const runtimeRes = await validatePerfRuntime(datasets);
   const budgetsRes = await validatePerfBudgets();
-  const errors = [...runtimeRes.errors, ...budgetsRes.errors];
+  const errors = [...srcErrors, ...runtimeRes.errors, ...budgetsRes.errors];
   return {
     name: "perf",
     ok: errors.length === 0,
