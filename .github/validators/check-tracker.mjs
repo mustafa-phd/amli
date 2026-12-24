@@ -3,7 +3,8 @@ import { createMockElement, createMockDocument, withMockEnv, createMockStorage, 
 import TzDate from "../../assets/js/state.js";
 import {
   coreHooks, state, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS,
-  EXCUSED_PAUSE_ACTIVE_KEY, QADA_LEDGER_KEY, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount
+  EXCUSED_PAUSE_ACTIVE_KEY, QADA_LEDGER_KEY, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount,
+  safeGetStorageItem
 } from "../../assets/js/state.js";
 import {
   addHijriDays, addHijriDateKeyDays, computeAutoHijriDate, computeWorshipStreaks, dismissToast,
@@ -932,6 +933,15 @@ export async function validateTracker() {
         excStorage.map.delete(WORSHIP_HISTORY_KEY);
         rehydrateWorshipHistoryInPlace();
         assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === false && flushWorshipHistorySave(daytimeNow) === false && excStorage.map.get(WORSHIP_HISTORY_KEY) === undefined, "K5d: storage clear must discard uncommitted local override and cancel pending save");
+
+        // K5e: loadWorshipHistory bypasses stale storageRawCache after direct storage writes
+        excStorage.map.delete(EXCUSED_PAUSE_ACTIVE_KEY);
+        excStorage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({}));
+        safeGetStorageItem(WORSHIP_HISTORY_KEY);
+        excStorage.map.set(WORSHIP_HISTORY_KEY, JSON.stringify({ [k5DayKey]: { excused: true, stations: {}, dhikrTotal: 0, tasbihSessions: 0 } }));
+        state.worshipHistory = {};
+        loadWorshipHistory(daytimeNow);
+        assert(isWorshipDayExcused(state.worshipHistory, k5DayKey) === true, "K5e: loadWorshipHistory must bypass stale storageRawCache and load fresh excused day");
       }
     );
   }

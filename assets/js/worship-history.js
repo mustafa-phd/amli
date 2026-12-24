@@ -566,7 +566,7 @@ function importLegacyCompletionMapIntoHistory(targetHistory, rawStore) {
 function loadWorshipHistory(now) {
   flushWorshipHistorySave(now);
   let parsed = {};
-  const initialRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY);
+  const initialRaw = safeGetStorageItem(WORSHIP_HISTORY_KEY, { fresh: true });
   try {
     parsed = initialRaw ? JSON.parse(initialRaw) : {};
     if (!isPlainRecord(parsed)) parsed = {};
@@ -578,7 +578,7 @@ function loadWorshipHistory(now) {
   const keysToRemove = [];
   for (const storageKey of LEGACY_PROGRESS_STORAGE_KEYS) {
     try {
-      const raw = safeGetStorageItem(storageKey);
+      const raw = safeGetStorageItem(storageKey, { fresh: true });
       if (raw == null) continue;
       keysToRemove.push(storageKey);
       importLegacyCompletionMapIntoHistory(merged, JSON.parse(raw));
