@@ -130,70 +130,42 @@ let linkedBackupAutoSyncTimerId = null;
 let linkedBackupAutoSyncInFlight = false;
 let linkedBackupAutoSyncPending = false;
 
-const BACKUP_ALLOWED_KEYS = Object.freeze([
-  PROGRESS_KEY,
-  WORSHIP_HISTORY_KEY,
-  EXCUSED_PAUSE_ACTIVE_KEY, // "mafatih_excused_pause_active"
-  QADA_LEDGER_KEY,
-  TASBIH_STATE_KEY,
-  TIMER_FILTERS_STORAGE_KEY,
-  RECENT_SEARCHES_KEY,
-  HIJRI_OFFSET_KEY,
-  READER_FONT_SIZE_KEY,
-  READER_PREFS_KEY,
-  BOOKMARKS_KEY,
-  COLLECTIONS_KEY,
-  READING_PROGRESS_KEY,
-  ALERT_PREFS_KEY,
-  LOCATION_STORAGE_KEY,
-  LOCATION_SETTINGS_KEY,
-  CALC_SETTINGS_KEY,
-  THEME_KEY,
-  CONTRAST_KEY,
-  SHURUQ_TOGGLE_KEY,
-  ASR_FADILA_TOGGLE_KEY,
-  ISHA_OPT_TOGGLE_KEY
+const BACKUP_KEY_SPECS = Object.freeze([
+  { key: PROGRESS_KEY, json: true },
+  { key: WORSHIP_HISTORY_KEY, json: true },
+  { key: EXCUSED_PAUSE_ACTIVE_KEY }, // "mafatih_excused_pause_active"
+  { key: QADA_LEDGER_KEY, json: true },
+  { key: TASBIH_STATE_KEY, json: true },
+  { key: TIMER_FILTERS_STORAGE_KEY, json: true, settings: true },
+  { key: RECENT_SEARCHES_KEY, json: true },
+  { key: HIJRI_OFFSET_KEY, settings: true },
+  { key: READER_FONT_SIZE_KEY, settings: true },
+  { key: READER_PREFS_KEY, json: true, settings: true },
+  { key: BOOKMARKS_KEY, json: true },
+  { key: COLLECTIONS_KEY, json: true },
+  { key: READING_PROGRESS_KEY, json: true },
+  { key: ALERT_PREFS_KEY, json: true, settings: true },
+  { key: LOCATION_STORAGE_KEY, json: true, settings: true },
+  { key: LOCATION_SETTINGS_KEY, json: true, settings: true },
+  { key: CALC_SETTINGS_KEY, json: true, settings: true },
+  { key: THEME_KEY, settings: true },
+  { key: CONTRAST_KEY, settings: true },
+  { key: SHURUQ_TOGGLE_KEY, settings: true },
+  { key: ASR_FADILA_TOGGLE_KEY, settings: true },
+  { key: ISHA_OPT_TOGGLE_KEY, settings: true }
 ]);
 
-const BACKUP_SNAPSHOT_KEYS = Object.freeze([
+export const BACKUP_ALLOWED_KEYS = Object.freeze(BACKUP_KEY_SPECS.map(spec => spec.key));
+
+export const BACKUP_SNAPSHOT_KEYS = Object.freeze([
   ...BACKUP_ALLOWED_KEYS,
   LEGACY_COORDS_KEY,
   LEGACY_COORDS_SOURCE_KEY
 ]);
 
-const BACKUP_ALLOWED_KEY_SET = new Set(BACKUP_ALLOWED_KEYS);
-const BACKUP_JSON_KEY_SET = new Set([
-  PROGRESS_KEY,
-  WORSHIP_HISTORY_KEY,
-  QADA_LEDGER_KEY,
-  TASBIH_STATE_KEY,
-  TIMER_FILTERS_STORAGE_KEY,
-  RECENT_SEARCHES_KEY,
-  READER_PREFS_KEY,
-  BOOKMARKS_KEY,
-  COLLECTIONS_KEY,
-  READING_PROGRESS_KEY,
-  ALERT_PREFS_KEY,
-  LOCATION_STORAGE_KEY,
-  LOCATION_SETTINGS_KEY,
-  CALC_SETTINGS_KEY
-]);
-
-const BACKUP_SETTINGS_KEY_SET = new Set([
-  TIMER_FILTERS_STORAGE_KEY,
-  HIJRI_OFFSET_KEY,
-  READER_FONT_SIZE_KEY,
-  READER_PREFS_KEY,
-  ALERT_PREFS_KEY,
-  LOCATION_STORAGE_KEY,
-  LOCATION_SETTINGS_KEY,
-  CALC_SETTINGS_KEY,
-  THEME_KEY,
-  CONTRAST_KEY,
-  SHURUQ_TOGGLE_KEY,
-  ASR_FADILA_TOGGLE_KEY,
-  ISHA_OPT_TOGGLE_KEY
-]);
+export const BACKUP_ALLOWED_KEY_SET = new Set(BACKUP_ALLOWED_KEYS);
+export const BACKUP_JSON_KEY_SET = new Set(BACKUP_KEY_SPECS.filter(spec => spec.json).map(spec => spec.key));
+export const BACKUP_SETTINGS_KEY_SET = new Set(BACKUP_KEY_SPECS.filter(spec => spec.settings).map(spec => spec.key));
 
 function normalizeBackupDate(now = new Date()) {
   return now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();
@@ -1778,7 +1750,6 @@ function openBackupModal(triggerEl = null, options = {}) {
 /* End Portable Backup & Restore Engine */
 
 export {
-  BACKUP_ALLOWED_KEYS,
   BACKUP_FILE_MIME,
   BACKUP_SHARE_HEADER,
   QADA_BACKUP_SHARE_HEADER,

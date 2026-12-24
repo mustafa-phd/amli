@@ -373,78 +373,6 @@ function formatImsakiyahTimezoneAr(tz, dateOrDates = null) {
 
 let imsakiyahCueIconTpl = null;
 
-function cloneImsakiyahCueIcon() {
-  if (typeof document !== "undefined" && typeof document.createElement === "function") {
-    if (!imsakiyahCueIconTpl) {
-      const tpl = document.createElement("template");
-      if (tpl && tpl.content) {
-        tpl.innerHTML = ic("dark_mode", "s14").trim();
-        const first = tpl.content.firstElementChild;
-        if (first && typeof first.cloneNode === "function") {
-          imsakiyahCueIconTpl = first;
-        }
-      }
-    }
-    if (imsakiyahCueIconTpl) return imsakiyahCueIconTpl.cloneNode(true);
-  }
-  return null;
-}
-
-function createTextNodeOrNull(text) {
-  if (typeof document !== "undefined" && typeof document.createTextNode === "function") {
-    return document.createTextNode(text);
-  }
-  return null;
-}
-
-function setSlotText(elNode, textNode, nextText) {
-  if (textNode && "nodeValue" in textNode) {
-    if (textNode.nodeValue !== nextText) textNode.nodeValue = nextText;
-    return;
-  }
-  setTextIfChanged(elNode, nextText);
-}
-
-function createImsakiyahCueNodes() {
-  const cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" });
-  const clonedIcon = cloneImsakiyahCueIcon();
-  if (clonedIcon) {
-    cueEl.appendChild(clonedIcon);
-  } else {
-    cueEl.innerHTML = ic("dark_mode", "s14");
-  }
-  const srFastEl = el("span", { class: "sr-only" }, "يوم صيام");
-  return { cueEl, srFastEl };
-}
-
-function createImsakiyahTodayBadge() {
-  return el("span", { class: "imsakiyah-today-badge" }, "اليوم");
-}
-
-function createImsakiyahFastMeta(occasionText) {
-  const fastBadgeText = createTextNodeOrNull(occasionText);
-  const fastBadgeEl = el("span", {
-    class: "imsakiyah-fast-badge is-recommended",
-    title: occasionText || undefined
-  });
-  if (fastBadgeText) {
-    fastBadgeEl.appendChild(fastBadgeText);
-  } else {
-    fastBadgeEl.textContent = occasionText;
-  }
-  const fastMetaEl = el("div", { class: "imsakiyah-fast-meta" }, fastBadgeEl);
-  return { fastMetaEl, fastBadgeEl, fastBadgeText };
-}
-
-function removeNodeSafely(node) {
-  if (!node) return;
-  if (typeof node.remove === "function") {
-    node.remove();
-  } else if (node.parentNode && typeof node.parentNode.removeChild === "function") {
-    node.parentNode.removeChild(node);
-  }
-}
-
 function buildMonthlyTimetableDayCellParts(row) {
   const hasOccasionBadge = Boolean(row.fasting && row.fasting.type === "recommended" && row.fasting.occasion);
   const dowShort = DOW_NAMES[row.civil.dow] || "";
@@ -470,8 +398,8 @@ function getMonthlyRowCellTexts(row) {
 
 function buildMonthlyTimetableRowEl(row) {
   const dayParts = buildMonthlyTimetableDayCellParts(row);
-  const dayLabelText = createTextNodeOrNull(dayParts.dayLabel);
-  const dayLabelEl = dayLabelText ? el("span", {}, dayLabelText) : el("span", dayParts.dayLabel);
+  const dayLabelText = document.createTextNode(dayParts.dayLabel);
+  const dayLabelEl = el("span", {}, dayLabelText);
   let cueEl = null;
   let srFastEl = null;
   let todayBadgeEl = null;
@@ -481,18 +409,29 @@ function buildMonthlyTimetableRowEl(row) {
 
   const dayMainEl = el("div", { class: "imsakiyah-day-main" }, dayLabelEl);
   if (dayParts.isWeeklyOnlyFast) {
-    ({ cueEl, srFastEl } = createImsakiyahCueNodes());
+    if (!imsakiyahCueIconTpl) {
+      const tpl = document.createElement("template");
+      tpl.innerHTML = ic("dark_mode", "s14").trim();
+      imsakiyahCueIconTpl = tpl.content.firstElementChild;
+    }
+    cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" }, imsakiyahCueIconTpl.cloneNode(true));
+    srFastEl = el("span", { class: "sr-only" }, "يوم صيام");
     dayMainEl.appendChild(cueEl);
     dayMainEl.appendChild(srFastEl);
   }
   if (row.isToday) {
-    todayBadgeEl = createImsakiyahTodayBadge();
+    todayBadgeEl = el("span", { class: "imsakiyah-today-badge" }, "اليوم");
     dayMainEl.appendChild(todayBadgeEl);
   }
 
   const dayCell = el("td", { class: "imsakiyah-day-cell", role: "cell" }, dayMainEl);
   if (dayParts.hasOccasionBadge) {
-    ({ fastMetaEl, fastBadgeEl, fastBadgeText } = createImsakiyahFastMeta(dayParts.occasionText));
+    fastBadgeText = document.createTextNode(dayParts.occasionText);
+    fastBadgeEl = el("span", {
+      class: "imsakiyah-fast-badge is-recommended",
+      title: dayParts.occasionText || undefined
+    }, fastBadgeText);
+    fastMetaEl = el("div", { class: "imsakiyah-fast-meta" }, fastBadgeEl);
     dayCell.appendChild(fastMetaEl);
   }
 
@@ -586,14 +525,20 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
 
     const slots = tr._imsakiyahSlots;
     const dayParts = buildMonthlyTimetableDayCellParts(row);
-    setSlotText(slots.dayLabelEl, slots.dayLabelText, dayParts.dayLabel);
+    if (slots.dayLabelText.nodeValue !== dayParts.dayLabel) {
+      slots.dayLabelText.nodeValue = dayParts.dayLabel;
+    }
 
     if (dayParts.isWeeklyOnlyFast) {
       if (!slots.cueEl) {
-        const created = createImsakiyahCueNodes();
-        slots.cueEl = created.cueEl;
-        slots.srFastEl = created.srFastEl;
-        if (slots.todayBadgeEl && typeof slots.dayMainEl.insertBefore === "function") {
+        if (!imsakiyahCueIconTpl) {
+          const tpl = document.createElement("template");
+          tpl.innerHTML = ic("dark_mode", "s14").trim();
+          imsakiyahCueIconTpl = tpl.content.firstElementChild;
+        }
+        slots.cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" }, imsakiyahCueIconTpl.cloneNode(true));
+        slots.srFastEl = el("span", { class: "sr-only" }, "يوم صيام");
+        if (slots.todayBadgeEl) {
           slots.dayMainEl.insertBefore(slots.cueEl, slots.todayBadgeEl);
           slots.dayMainEl.insertBefore(slots.srFastEl, slots.todayBadgeEl);
         } else {
@@ -602,35 +547,39 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
         }
       }
     } else if (slots.cueEl) {
-      removeNodeSafely(slots.cueEl);
-      removeNodeSafely(slots.srFastEl);
+      slots.cueEl.remove();
+      slots.srFastEl.remove();
       slots.cueEl = null;
       slots.srFastEl = null;
     }
 
     if (row.isToday) {
       if (!slots.todayBadgeEl) {
-        slots.todayBadgeEl = createImsakiyahTodayBadge();
+        slots.todayBadgeEl = el("span", { class: "imsakiyah-today-badge" }, "اليوم");
         slots.dayMainEl.appendChild(slots.todayBadgeEl);
       }
     } else if (slots.todayBadgeEl) {
-      removeNodeSafely(slots.todayBadgeEl);
+      slots.todayBadgeEl.remove();
       slots.todayBadgeEl = null;
     }
 
     if (dayParts.hasOccasionBadge) {
       if (!slots.fastMetaEl) {
-        const created = createImsakiyahFastMeta(dayParts.occasionText);
-        slots.fastMetaEl = created.fastMetaEl;
-        slots.fastBadgeEl = created.fastBadgeEl;
-        slots.fastBadgeText = created.fastBadgeText;
+        slots.fastBadgeText = document.createTextNode(dayParts.occasionText);
+        slots.fastBadgeEl = el("span", {
+          class: "imsakiyah-fast-badge is-recommended",
+          title: dayParts.occasionText || undefined
+        }, slots.fastBadgeText);
+        slots.fastMetaEl = el("div", { class: "imsakiyah-fast-meta" }, slots.fastBadgeEl);
         slots.dayCell.appendChild(slots.fastMetaEl);
       } else {
-        setSlotText(slots.fastBadgeEl, slots.fastBadgeText, dayParts.occasionText);
+        if (slots.fastBadgeText.nodeValue !== dayParts.occasionText) {
+          slots.fastBadgeText.nodeValue = dayParts.occasionText;
+        }
         if (slots.fastBadgeEl.title !== dayParts.occasionText) slots.fastBadgeEl.title = dayParts.occasionText;
       }
     } else if (slots.fastMetaEl) {
-      removeNodeSafely(slots.fastMetaEl);
+      slots.fastMetaEl.remove();
       slots.fastMetaEl = null;
       slots.fastBadgeEl = null;
       slots.fastBadgeText = null;
@@ -638,12 +587,17 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
 
     const vals = getMonthlyRowCellTexts(row);
     for (let c = 0; c < vals.length; c++) {
-      setSlotText(slots.valueCells[c], slots.valueCellTexts?.[c], vals[c]);
+      const txt = slots.valueCellTexts?.[c];
+      if (txt) {
+        if (txt.nodeValue !== vals[c]) txt.nodeValue = vals[c];
+      } else {
+        setTextIfChanged(slots.valueCells[c], vals[c]);
+      }
     }
   }
 
   while (existingTbody.children.length > rows.length) {
-    removeNodeSafely(existingTbody.lastElementChild || existingTbody.children[existingTbody.children.length - 1]);
+    existingTbody.lastElementChild.remove();
   }
 }
 
