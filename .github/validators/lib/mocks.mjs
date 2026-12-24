@@ -863,23 +863,115 @@ function defaultMatchSelector(el, selector) {
   return matchedAny;
 }
 
+function createMockTextNode(txt) {
+  const node = {
+    nodeType: 3,
+    nodeValue: String(txt ?? ""),
+    parentNode: null,
+    remove() {
+      if (node.parentNode && Array.isArray(node.parentNode.children)) {
+        const idx = node.parentNode.children.indexOf(node);
+        if (idx !== -1) node.parentNode.children.splice(idx, 1);
+      }
+      node.parentNode = null;
+    },
+    cloneNode() {
+      return createMockTextNode(node.nodeValue);
+    }
+  };
+  return node;
+}
+
+const VOID_HTML_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
+
+function parseMockHtmlFragment(html, baseOptions = {}) {
+  const frag = createDocumentFragment();
+  const str = String(html || "");
+  if (!str) return frag;
+  const stack = [frag];
+  const tokenRe = /<!--[\s\S]*?-->|<\/([a-zA-Z][a-zA-Z0-9:-]*)\s*>|<([a-zA-Z][a-zA-Z0-9:-]*)((?:\s+[^>"'/=]+(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+))?)*)\s*(\/?)>|([^<]+)/g;
+  const attrRe = /([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/g;
+  let m;
+  while ((m = tokenRe.exec(str)) !== null) {
+    const parent = stack[stack.length - 1];
+    if (m[1]) {
+      const closing = m[1].toUpperCase();
+      for (let i = stack.length - 1; i >= 1; i--) {
+        if (stack[i].tagName === closing) {
+          stack.length = i;
+          break;
+        }
+      }
+    } else if (m[2]) {
+      const tag = m[2];
+      const attrStr = m[3] || "";
+      const selfClosing = Boolean(m[4]) || VOID_HTML_TAGS.has(tag.toLowerCase());
+      const node = createMockElement(tag, "", baseOptions);
+      if (attrStr) {
+        attrRe.lastIndex = 0;
+        let am;
+        while ((am = attrRe.exec(attrStr)) !== null) {
+          const attrName = am[1];
+          const attrVal = am[2] ?? am[3] ?? am[4] ?? "";
+          node.setAttribute(attrName, attrVal);
+        }
+      }
+      parent.appendChild(node);
+      if (!selfClosing) stack.push(node);
+    } else if (m[5]) {
+      if (parent.nodeType === 1) {
+        parent.textContent = (parent.textContent || "") + m[5];
+      } else {
+        parent.appendChild(createMockTextNode(m[5]));
+      }
+    }
+  }
+  return frag;
+}
+
 function createDocumentFragment() {
   const children = [];
-  return {
+  const frag = {
     nodeType: 11,
     __isFragment: true,
     children,
     appendChild(child) {
       if (!child) return child;
       if (child.__isFragment || child.nodeType === 11) {
-        for (const c of child.children) children.push(c);
+        for (const c of [...child.children]) {
+          children.push(c);
+          if (c && typeof c === "object") c.parentNode = frag;
+        }
         child.children.length = 0;
       } else {
+        if (child.parentNode && child.parentNode !== frag && typeof child.remove === "function") {
+          child.remove();
+        }
         children.push(child);
+        if (typeof child === "object") child.parentNode = frag;
       }
       return child;
+    },
+    get firstElementChild() {
+      return children.find(c => c && c.nodeType === 1) || null;
+    },
+    get lastElementChild() {
+      for (let i = children.length - 1; i >= 0; i--) {
+        if (children[i] && children[i].nodeType === 1) return children[i];
+      }
+      return null;
+    },
+    cloneNode(deep = false) {
+      const copy = createDocumentFragment();
+      if (deep) {
+        for (const ch of children) {
+          if (ch && typeof ch.cloneNode === "function") copy.appendChild(ch.cloneNode(true));
+        }
+      }
+      return copy;
     }
   };
+  return frag;
 }
 
 export function createMockElement(tagName = "div", id = "", options = {}) {
@@ -914,8 +1006,11 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     }
   };
 
+  const upperTag = String(tagName || "div").toUpperCase();
+  const isTemplate = upperTag === "TEMPLATE";
+
   const el = {
-    tagName: String(tagName || "div").toUpperCase(),
+    tagName: upperTag,
     nodeType: 1,
     id: String(id || ""),
     type: "",
@@ -927,7 +1022,7 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     tabIndex: 0,
     value: "",
     title: "",
-    content: "",
+    content: isTemplate ? createDocumentFragment() : "",
     dataset: {},
     style,
     children,
@@ -1020,12 +1115,13 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     },
     appendChild(child) {
       if (!child) return child;
+      const list = el.children;
       if (child.__isFragment || child.nodeType === 11) {
-        for (const c of child.children) {
-          if (c && c.parentNode && c.parentNode !== el && typeof c.remove === "function") {
+        for (const c of [...child.children]) {
+          if (c && c.parentNode && c.parentNode !== el && c.parentNode !== child && typeof c.remove === "function") {
             c.remove();
           }
-          children.push(c);
+          list.push(c);
           if (c && typeof c === "object") c.parentNode = el;
         }
         child.children.length = 0;
@@ -1034,16 +1130,63 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       if (child.parentNode && child.parentNode !== el && typeof child.remove === "function") {
         child.remove();
       }
-      children.push(child);
+      list.push(child);
       if (typeof child === "object") child.parentNode = el;
       return child;
     },
+    replaceChildren(...nodes) {
+      const list = el.children;
+      for (const ch of list) {
+        if (ch && typeof ch === "object") ch.parentNode = null;
+      }
+      list.length = 0;
+      for (const node of nodes) {
+        if (node === null || node === undefined) continue;
+        if (typeof node === "string") {
+          el.appendChild(createMockTextNode(node));
+        } else {
+          el.appendChild(node);
+        }
+      }
+    },
+    cloneNode(deep = false) {
+      const clone = createMockElement(el.tagName, el.id, options);
+      clone.type = el.type;
+      clone.hidden = el.hidden;
+      clone.disabled = el.disabled;
+      clone.inert = el.inert;
+      clone.open = el.open;
+      clone.checked = el.checked;
+      clone.tabIndex = el.tabIndex;
+      clone.value = el.value;
+      clone.title = el.title;
+      for (const [k, v] of attrs.entries()) clone.setAttribute(k, v);
+      for (const c of classes) clone.classList.add(c);
+      for (const [k, v] of styles.entries()) clone.style.setProperty(k, v);
+      for (const [k, v] of Object.entries(el.dataset)) clone.dataset[k] = v;
+      if (_textContent) clone.textContent = _textContent;
+      if (isTemplate && el.content && deep) {
+        for (const ch of el.content.children) {
+          if (ch && typeof ch.cloneNode === "function") clone.content.appendChild(ch.cloneNode(true));
+        }
+      } else if (deep) {
+        for (const ch of el.children) {
+          if (ch && typeof ch.cloneNode === "function") {
+            clone.appendChild(ch.cloneNode(true));
+          } else if (ch && ch.nodeType === 3) {
+            clone.appendChild(createMockTextNode(ch.nodeValue));
+          }
+        }
+      }
+      return clone;
+    },
     insertBefore(child, ref) {
       if (!child) return child;
+      const list = el.children;
       if (child.parentNode && typeof child.remove === "function") child.remove();
-      const idx = ref ? children.indexOf(ref) : -1;
-      if (idx === -1) children.push(child);
-      else children.splice(idx, 0, child);
+      const idx = ref ? list.indexOf(ref) : -1;
+      if (idx === -1) list.push(child);
+      else list.splice(idx, 0, child);
       if (typeof child === "object") child.parentNode = el;
       return child;
     },
@@ -1139,18 +1282,38 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       return out;
     },
     get childElementCount() {
-      return children.length;
+      return el.children.length;
+    },
+    get firstElementChild() {
+      return el.children.find(c => c && c.nodeType === 1) || null;
     },
     get lastElementChild() {
-      return children[children.length - 1] || null;
+      for (let i = el.children.length - 1; i >= 0; i--) {
+        if (el.children[i] && el.children[i].nodeType === 1) return el.children[i];
+      }
+      return null;
     },
     get firstChild() {
-      return children[0] || null;
+      return el.children[0] || null;
     },
     get previousElementSibling() {
       if (!el.parentNode || !Array.isArray(el.parentNode.children)) return null;
       const idx = el.parentNode.children.indexOf(el);
-      return idx > 0 ? el.parentNode.children[idx - 1] : null;
+      for (let i = idx - 1; i >= 0; i--) {
+        const sib = el.parentNode.children[i];
+        if (sib && sib.nodeType === 1) return sib;
+      }
+      return null;
+    },
+    get nextElementSibling() {
+      if (!el.parentNode || !Array.isArray(el.parentNode.children)) return null;
+      const idx = el.parentNode.children.indexOf(el);
+      if (idx === -1) return null;
+      for (let i = idx + 1; i < el.parentNode.children.length; i++) {
+        const sib = el.parentNode.children[i];
+        if (sib && sib.nodeType === 1) return sib;
+      }
+      return null;
     },
     get isConnected() {
       return Boolean(el.parentNode);
@@ -1162,6 +1325,11 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       el.innerHTMLWrites += 1;
       _innerHTML = String(val ?? "");
       children.length = 0;
+      if (isTemplate && el.content && Array.isArray(el.content.children) && typeof el.content.appendChild === "function") {
+        el.content.children.length = 0;
+        const parsed = parseMockHtmlFragment(_innerHTML, options);
+        el.content.appendChild(parsed);
+      }
       if (typeof options.onInnerHTML === "function") {
         options.onInnerHTML(el, _innerHTML);
       }
@@ -1377,7 +1545,7 @@ export function createMockDocument(options = {}) {
       return createMockElement(tag, "", baseElOpts);
     },
     createTextNode(txt) {
-      return { nodeType: 3, nodeValue: String(txt ?? "") };
+      return createMockTextNode(txt);
     },
     createDocumentFragment() {
       return createDocumentFragment();

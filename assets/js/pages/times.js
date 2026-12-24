@@ -23,6 +23,7 @@ import {
   onFirstUserInteraction,
   cancelRaf,
   clearTimer,
+  transitionContainerSafely,
   onChromeHeightChange,
   DAY_MS,
   MAX_TIMEOUT_MS,
@@ -191,25 +192,6 @@ const worshipBootState = {
 const BIG_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الوقت القادم، اضغط لاختيار المدينة يدوياً";
 const MINI_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الصلاة أو العمل التالي، اضغط لاختيار المدينة يدوياً";
 
-function transitionContainerSafely(container, renderFn, options = {}) {
-  if (typeof StateMod.transitionContainerSafely === "function") {
-    return StateMod.transitionContainerSafely(container, renderFn, options);
-  }
-  if (typeof renderFn === "function") renderFn();
-  if (options && options.statusMessage && typeof StateMod.announceStatus === "function") {
-    StateMod.announceStatus(options.statusMessage, options.statusOptions || {});
-  }
-}
-
-function replaceChildrenCompat(parent, node) {
-  if (typeof parent.replaceChildren === "function") {
-    parent.replaceChildren(node);
-  } else {
-    parent.innerHTML = "";
-    parent.appendChild(node);
-  }
-}
-
 function invalidateWorshipSections() {
   worshipRenderState.sectionsSignature = null;
   worshipRenderState.sectionsFastGuard = null;
@@ -237,7 +219,7 @@ function renderWorshipBootSkeleton(container, options = {}) {
   transitionContainerSafely(
     container,
     () => {
-      replaceChildrenCompat(container, skel);
+      container.replaceChildren(skel);
       if (container.dataset) container.dataset.bootSkeleton = "1";
     },
     {
@@ -1946,7 +1928,7 @@ function renderWorshipSections(now, stations) {
   if (isColdAtomicSwap) {
     const frag = document.createDocumentFragment();
     for (let i = 0; i < desiredTopLevel.length; i++) frag.appendChild(desiredTopLevel[i]);
-    replaceChildrenCompat(container, frag);
+    container.replaceChildren(frag);
     if (container.dataset) { delete container.dataset.bootSkeleton; delete container.dataset.locEmpty; }
     syncWorshipOptionsState();
   }
@@ -2568,7 +2550,6 @@ function getTimesInteractionsCtx() {
     syncDrawerToggleSummary,
     buildDrawerSig,
     transitionContainerSafely,
-    replaceChildrenCompat,
     reconcileChildOrder,
     openTimesDeed,
     applyAnytimeShelfOpenState,

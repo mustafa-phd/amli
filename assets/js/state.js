@@ -199,16 +199,14 @@ function invalidateStorageCacheKey(key) {
   storageRawCache.delete(k);
   storageJsonCache.delete(k);
   if (k === SAVED_DEED_META_KEY) {
-    _savedDeedMetaRaw = null;
-    _savedDeedMetaParsed = null;
+    resetSavedDeedMetaCache();
   }
 }
 
 function clearStorageCache() {
   storageRawCache.clear();
   storageJsonCache.clear();
-  _savedDeedMetaRaw = null;
-  _savedDeedMetaParsed = null;
+  resetSavedDeedMetaCache();
 }
 
 function safeGetStorageItem(key, { fresh = false } = {}) {
@@ -254,8 +252,7 @@ function safeSetStorageItem(key, value) {
       storageJsonCache.delete(k);
     }
     if (k === SAVED_DEED_META_KEY && _savedDeedMetaRaw !== str) {
-      _savedDeedMetaRaw = null;
-      _savedDeedMetaParsed = null;
+      resetSavedDeedMetaCache();
     }
     return true;
   } catch {
@@ -272,8 +269,7 @@ function safeRemoveStorageItem(key) {
     storageRawCache.set(k, null);
     storageJsonCache.delete(k);
     if (k === SAVED_DEED_META_KEY) {
-      _savedDeedMetaRaw = null;
-      _savedDeedMetaParsed = null;
+      resetSavedDeedMetaCache();
     }
     return true;
   } catch {
@@ -447,40 +443,74 @@ const READING_PROGRESS_KEY = "mafatih_reading_progress";
 let _savedDeedMetaRaw = null;
 let _savedDeedMetaParsed = null;
 
+function resetSavedDeedMetaCache() {
+  _savedDeedMetaRaw = null;
+  _savedDeedMetaParsed = null;
+}
+
+function commitSavedDeedMetaCache(raw, clean) {
+  _savedDeedMetaRaw = raw;
+  const nextCache = Object.create(null);
+  if (clean) Object.assign(nextCache, clean);
+  _savedDeedMetaParsed = nextCache;
+}
+
+const SAVED_DEED_META_FIELDS = Object.freeze([
+  { key: "id", kind: "positiveInt", required: true },
+  { key: "title", kind: "trimString", required: true },
+  { key: "type", kind: "rawString" },
+  { key: "book", kind: "rawString" },
+  { key: "main", kind: "rawString" },
+  { key: "category", kind: "trimString" },
+  { key: "about", kind: "trimString" },
+  { key: "temporal", kind: "trimString" },
+  { key: "tags", kind: "stringArray" },
+  { key: "entry_kind", kind: "rawString" },
+  { key: "requires_wudu", kind: "boolean" },
+  { key: "canonical_id", kind: "positiveInt" }
+]);
+
+function normalizeSavedDeedMetaField(kind, raw) {
+  switch (kind) {
+    case "positiveInt": {
+      const n = Number(raw);
+      return Number.isInteger(n) && n > 0 ? n : undefined;
+    }
+    case "rawString":
+      return typeof raw === "string" && raw ? raw : undefined;
+    case "trimString": {
+      if (typeof raw !== "string") return undefined;
+      const trimmed = raw.trim();
+      return trimmed || undefined;
+    }
+    case "stringArray": {
+      if (!Array.isArray(raw)) return undefined;
+      const out = [];
+      for (let i = 0; i < raw.length; i++) {
+        const val = typeof raw[i] === "string" ? raw[i].trim() : "";
+        if (val) out.push(val);
+      }
+      return out.length ? out : undefined;
+    }
+    case "boolean":
+      return typeof raw === "boolean" ? raw : undefined;
+    default:
+      return undefined;
+  }
+}
+
 function pickSavedDeedMeta(item) {
   if (!item || typeof item !== "object") return null;
-  const id = Number(item.id);
-  if (!Number.isInteger(id) || id <= 0) return null;
-  const title = typeof item.title === "string" ? item.title.trim() : "";
-  if (!title) return null;
-  const out = { id, title };
-  if (typeof item.type === "string" && item.type) out.type = item.type;
-  if (typeof item.book === "string" && item.book) out.book = item.book;
-  if (typeof item.main === "string" && item.main) out.main = item.main;
-  if (typeof item.category === "string") {
-    const category = item.category.trim();
-    if (category) out.category = category;
-  }
-  if (typeof item.about === "string") {
-    const about = item.about.trim();
-    if (about) out.about = about;
-  }
-  if (typeof item.temporal === "string") {
-    const temporal = item.temporal.trim();
-    if (temporal) out.temporal = temporal;
-  }
-  if (Array.isArray(item.tags)) {
-    const tags = [];
-    for (let i = 0; i < item.tags.length; i++) {
-      const tag = typeof item.tags[i] === "string" ? item.tags[i].trim() : "";
-      if (tag) tags.push(tag);
+  const out = {};
+  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
+    const { key, kind, required } = SAVED_DEED_META_FIELDS[i];
+    const val = normalizeSavedDeedMetaField(kind, item[key]);
+    if (val === undefined) {
+      if (required) return null;
+      continue;
     }
-    if (tags.length) out.tags = tags;
+    out[key] = val;
   }
-  if (typeof item.entry_kind === "string" && item.entry_kind) out.entry_kind = item.entry_kind;
-  if (typeof item.requires_wudu === "boolean") out.requires_wudu = item.requires_wudu;
-  const canonicalId = Number(item.canonical_id);
-  if (Number.isInteger(canonicalId) && canonicalId > 0) out.canonical_id = canonicalId;
   return out;
 }
 
@@ -525,23 +555,16 @@ function writeSavedDeedMetaCache(mapObj) {
     if (safeGetStorageItem(SAVED_DEED_META_KEY) !== null) {
       safeRemoveStorageItem(SAVED_DEED_META_KEY);
     }
-    _savedDeedMetaRaw = null;
-    _savedDeedMetaParsed = Object.create(null);
+    commitSavedDeedMetaCache(null, null);
     return true;
   }
   if (safeGetStorageItem(SAVED_DEED_META_KEY) === serialized) {
-    _savedDeedMetaRaw = serialized;
-    const nextCache = Object.create(null);
-    Object.assign(nextCache, clean);
-    _savedDeedMetaParsed = nextCache;
+    commitSavedDeedMetaCache(serialized, clean);
     return false;
   }
   const ok = safeSetStorageItem(SAVED_DEED_META_KEY, serialized);
   if (ok) {
-    _savedDeedMetaRaw = serialized;
-    const nextCache = Object.create(null);
-    Object.assign(nextCache, clean);
-    _savedDeedMetaParsed = nextCache;
+    commitSavedDeedMetaCache(serialized, clean);
   }
   return ok;
 }
@@ -549,48 +572,41 @@ function writeSavedDeedMetaCache(mapObj) {
 function mergeSavedDeedMeta(picked, prev) {
   if (!picked || !prev || picked === prev) return picked;
   const merged = { ...picked };
-  if (!merged.type && prev.type) merged.type = prev.type;
-  if (!merged.book && prev.book) merged.book = prev.book;
-  if (!merged.main && prev.main) merged.main = prev.main;
-  if (!merged.category && prev.category) merged.category = prev.category;
-  if (!merged.about && prev.about) merged.about = prev.about;
-  if (!merged.temporal && prev.temporal) merged.temporal = prev.temporal;
-  if ((!Array.isArray(merged.tags) || !merged.tags.length) && Array.isArray(prev.tags) && prev.tags.length) {
-    merged.tags = prev.tags.slice();
+  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
+    const { key, kind, required } = SAVED_DEED_META_FIELDS[i];
+    if (required) continue;
+    if (kind === "stringArray") {
+      if ((!Array.isArray(merged[key]) || !merged[key].length) && Array.isArray(prev[key]) && prev[key].length) {
+        merged[key] = prev[key].slice();
+      }
+    } else if (kind === "boolean") {
+      if (typeof merged[key] !== "boolean" && typeof prev[key] === "boolean") {
+        merged[key] = prev[key];
+      }
+    } else if (!merged[key] && prev[key]) {
+      merged[key] = prev[key];
+    }
   }
-  if (!merged.entry_kind && prev.entry_kind) merged.entry_kind = prev.entry_kind;
-  if (typeof merged.requires_wudu !== "boolean" && typeof prev.requires_wudu === "boolean") {
-    merged.requires_wudu = prev.requires_wudu;
-  }
-  if (!merged.canonical_id && prev.canonical_id) merged.canonical_id = prev.canonical_id;
   return pickSavedDeedMeta(merged);
 }
 
 function isSavedDeedMetaEqual(a, b) {
   if (a === b) return true;
   if (!a || !b) return false;
-  if (
-    a.id !== b.id ||
-    a.title !== b.title ||
-    a.type !== b.type ||
-    a.book !== b.book ||
-    a.main !== b.main ||
-    a.category !== b.category ||
-    a.about !== b.about ||
-    a.temporal !== b.temporal ||
-    a.entry_kind !== b.entry_kind ||
-    a.requires_wudu !== b.requires_wudu ||
-    a.canonical_id !== b.canonical_id
-  ) {
-    return false;
-  }
-  const tagsA = Array.isArray(a.tags) ? a.tags : null;
-  const tagsB = Array.isArray(b.tags) ? b.tags : null;
-  if (Boolean(tagsA) !== Boolean(tagsB)) return false;
-  if (tagsA && tagsB) {
-    if (tagsA.length !== tagsB.length) return false;
-    for (let i = 0; i < tagsA.length; i++) {
-      if (tagsA[i] !== tagsB[i]) return false;
+  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
+    const { key, kind } = SAVED_DEED_META_FIELDS[i];
+    if (kind === "stringArray") {
+      const arrA = Array.isArray(a[key]) ? a[key] : null;
+      const arrB = Array.isArray(b[key]) ? b[key] : null;
+      if (Boolean(arrA) !== Boolean(arrB)) return false;
+      if (arrA && arrB) {
+        if (arrA.length !== arrB.length) return false;
+        for (let j = 0; j < arrA.length; j++) {
+          if (arrA[j] !== arrB[j]) return false;
+        }
+      }
+    } else if (a[key] !== b[key]) {
+      return false;
     }
   }
   return true;
@@ -1478,7 +1494,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=49";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=50";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {

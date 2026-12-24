@@ -370,17 +370,12 @@ function buildPickerRowAriaLabel(isSaved, title, colName) {
 let pickerRowTpl = null;
 
 function getPickerRowTemplate() {
-  if (pickerRowTpl) return pickerRowTpl;
-  if (typeof document === "undefined" || typeof document.createElement !== "function") return null;
-  const tpl = document.createElement("template");
-  if (!tpl || !tpl.content) return null;
-  tpl.innerHTML = `<button type="button" class="lib-picker-item sl" role="checkbox" aria-checked="false"><span class="lib-picker-item-check" aria-hidden="true">${ic("radio_button_unchecked", "s20")}</span><span class="lib-picker-item-body"><span class="lib-picker-item-title"></span><span class="lib-picker-item-meta"></span></span></button>`;
-  const first = tpl.content.firstElementChild;
-  if (first && typeof first.cloneNode === "function") {
-    pickerRowTpl = first;
-    return pickerRowTpl;
+  if (!pickerRowTpl) {
+    const tpl = document.createElement("template");
+    tpl.innerHTML = `<button type="button" class="lib-picker-item sl" role="checkbox" aria-checked="false"><span class="lib-picker-item-check" aria-hidden="true">${ic("radio_button_unchecked", "s20")}</span><span class="lib-picker-item-body"><span class="lib-picker-item-title"></span><span class="lib-picker-item-meta"></span></span></button>`;
+    pickerRowTpl = tpl.content.firstElementChild;
   }
-  return null;
+  return pickerRowTpl;
 }
 
 function renderPickerRowCheckState(btn, isSaved, title, colName) {
@@ -453,39 +448,23 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
       announceStatus(res.saved ? `تمت إضافة «${it.title}» إلى «${latestCol.name}»` : `تمت إزالة «${it.title}» من «${latestCol.name}»`);
     };
 
-    let row;
-    if (rowTemplate) {
-      row = rowTemplate.cloneNode(true);
-      const checkWrap = row.firstElementChild;
-      const checkSvg = checkWrap ? checkWrap.firstElementChild : null;
-      const bodyEl = checkWrap ? checkWrap.nextElementSibling : null;
-      const titleEl = bodyEl ? bodyEl.firstElementChild : null;
-      const metaEl = titleEl ? titleEl.nextElementSibling : null;
-      row._pickerSlots = { checkSvg, titleEl, metaEl };
-      row.dataset.itemId = String(itemId);
-      row.setAttribute("aria-checked", String(isSaved));
-      row.setAttribute("aria-label", ariaLabel);
-      if (isSaved) {
-        row.classList.add("is-selected");
-        if (checkSvg) setSvgIcon(checkSvg, "check_circle-fill");
-      }
-      if (titleEl) titleEl.textContent = displayTitle;
-      if (metaEl) metaEl.textContent = metaText;
-      row.onclick = onRowClick;
-      return row;
+    const row = rowTemplate.cloneNode(true);
+    const checkWrap = row.firstElementChild;
+    const checkSvg = checkWrap ? checkWrap.firstElementChild : null;
+    const bodyEl = checkWrap ? checkWrap.nextElementSibling : null;
+    const titleEl = bodyEl ? bodyEl.firstElementChild : null;
+    const metaEl = titleEl ? titleEl.nextElementSibling : null;
+    row._pickerSlots = { checkSvg, titleEl, metaEl };
+    row.dataset.itemId = String(itemId);
+    row.setAttribute("aria-checked", String(isSaved));
+    row.setAttribute("aria-label", ariaLabel);
+    if (isSaved) {
+      row.classList.add("is-selected");
+      if (checkSvg) setSvgIcon(checkSvg, "check_circle-fill");
     }
-
-    const checkSpan = el("span", { className: "lib-picker-item-check", "aria-hidden": "true" });
-    checkSpan.innerHTML = ic(isSaved ? "check_circle-fill" : "radio_button_unchecked", "s20");
-    row = el("button", {
-      type: "button", className: "lib-picker-item sl" + (isSaved ? " is-selected" : ""),
-      role: "checkbox", "aria-checked": String(isSaved), dataset: { itemId: String(itemId) },
-      "aria-label": ariaLabel,
-      onclick: onRowClick
-    }, checkSpan, el("span", { className: "lib-picker-item-body" },
-      el("span", { className: "lib-picker-item-title" }, displayTitle),
-      el("span", { className: "lib-picker-item-meta" }, metaText)
-    ));
+    if (titleEl) titleEl.textContent = displayTitle;
+    if (metaEl) metaEl.textContent = metaText;
+    row.onclick = onRowClick;
     return row;
   };
 

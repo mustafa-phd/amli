@@ -1118,7 +1118,7 @@ export function renderWorshipLocationEmpty(container, ctx = {}) {
   if (hasResolvedLocation() || state.locationStatus === "resolving") return;
   const untimedWrap = $("#dailyUntimedWrap");
   if (untimedWrap) untimedWrap.hidden = true;
-  const { transitionContainerSafely, replaceChildrenCompat, invalidateWorshipSections, renderWorshipTimes } = ctx;
+  const { transitionContainerSafely, invalidateWorshipSections, renderWorshipTimes } = ctx;
   if (container.dataset) delete container.dataset.bootSkeleton;
   if (container.dataset?.locEmpty === "1" && container.querySelector(".worship-location-empty")) return;
   const card = el("div", {
@@ -1138,7 +1138,7 @@ export function renderWorshipLocationEmpty(container, ctx = {}) {
   transitionContainerSafely(
     container,
     () => {
-      replaceChildrenCompat(container, card);
+      container.replaceChildren(card);
       if (container.dataset) {
         container.dataset.locEmpty = "1";
         delete container.dataset.snapRestored;

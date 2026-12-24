@@ -166,10 +166,6 @@ function resolveScheduleTimeContext({
   };
 }
 
-function resolveIslamicDayContext(options = {}) {
-  return tzResolveIslamicDayContext(options);
-}
-
 function spanOffset(startDate, startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) {
   return spanMs > minSpanMins * 60000
     ? addMins(startDate, offsetMins)
@@ -190,9 +186,7 @@ function getItemNormField(it, cacheProp, rawProp) {
     ? coreHooks.getItemSearchFields(it)
     : null;
   if (sf && typeof sf[cacheProp] === "string") return sf[cacheProp];
-  return typeof getOrComputeItemNormField === "function"
-    ? getOrComputeItemNormField(it, cacheProp, rawProp)
-    : normAr(it[rawProp]);
+  return getOrComputeItemNormField(it, cacheProp, rawProp);
 }
 
 const arWordRegexCache = new Map();
@@ -1269,7 +1263,7 @@ function groupSectionStations(items = [], options = {}) {
 
 const WorshipSchedule = {
   addMins,
-  resolveIslamicDayContext,
+  resolveIslamicDayContext: tzResolveIslamicDayContext,
   resolveScheduleTimeContext,
   normArSafe,
   getItemNormField,
@@ -1284,7 +1278,7 @@ const WorshipSchedule = {
   DYNAMIC_RESOLVED_ANCHOR_MAP,
   getDeedSpecificityTier,
   compareDeedsBySpecificity,
-  OBLIGATORY_PRAYER_IDS: typeof OBLIGATORY_PRAYER_IDS !== "undefined" ? OBLIGATORY_PRAYER_IDS : ["subh", "dhuhr", "asr", "maghrib", "isha"],
+  OBLIGATORY_PRAYER_IDS,
   PRAYER_ASSOCIATED_STATION_MAP,
   PRE_PRAYER_STATION_IDS,
   NAWAFIL_STATION_IDS,
@@ -1295,7 +1289,7 @@ const WorshipSchedule = {
   getStationFilterCategory,
   isTaqibatDeed,
   filterWorshipSchedule,
-  getFastingDayRuling: typeof getFastingDayRuling === "function" ? getFastingDayRuling : () => "allowed",
+  getFastingDayRuling,
   getFastingDayInfo,
   buildFastingStations,
   getDeedPrayerPhase,

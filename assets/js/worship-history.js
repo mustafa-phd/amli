@@ -21,14 +21,8 @@ import {
   normalizeQadaLedger,
   clearTimer,
   isObligatoryFastingHijriDate,
-  getFastingDayRuling as stateGetFastingDayRuling
+  getFastingDayRuling
 } from "./state.js";
-
-function getFastingDayRuling(dateKeyOrObj) {
-  return typeof coreHooks.getFastingDayRuling === "function"
-    ? coreHooks.getFastingDayRuling(dateKeyOrObj)
-    : stateGetFastingDayRuling(dateKeyOrObj);
-}
 
 const {
   addHijriDays,
