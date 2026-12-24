@@ -166,33 +166,29 @@ function getCollectionItemIdSet(col) {
 }
 
 function getLibrarySearchFields(it) {
-  if (!it || typeof it !== "object") return { hay: "", coreHay: "", specificHay: "", titleNorm: "" };
+  if (!it || typeof it !== "object") return { hay: "", specificHay: "", titleNorm: "" };
   const cached = librarySearchFieldCache.get(it);
   if (cached) return cached;
   const sf = computeItemSearchFields(it);
   const precomputed = typeof sf?._sGlobal === "string"
     ? sf._sGlobal
     : (typeof sf?._sOther === "string" ? sf._sOther : "");
-  const precomputedCore = typeof sf?._sCore === "string" ? sf._sCore : "";
   const precomputedSpecific = typeof sf?._sSpecificGlobal === "string" ? sf._sSpecificGlobal : "";
   const extraParts = [it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
   const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
   const subtitleNorm = typeof it.subtitle === "string" && it.subtitle.trim() ? normArSearch(it.subtitle) : "";
-  let hay, coreHay, specificHay;
+  let hay, specificHay;
   if (precomputed) {
     hay = extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
-    const baseCore = precomputedCore || precomputed;
-    coreHay = extraNorm ? `${baseCore} ${extraNorm}` : baseCore;
     const baseSpecific = precomputedSpecific || precomputed;
     specificHay = subtitleNorm ? `${baseSpecific} ${subtitleNorm}` : baseSpecific;
   } else {
     const tagsText = Array.isArray(it.tags) && it.tags.length ? it.tags.join(" ") : "";
-    const coreParts = [it.title || "", it.about || "", it.subtitle || "", it.category || "", getCanonicalShelf(it) || "", it.temporal || "", tagsText];
-    coreHay = normArSearch(coreParts.join(" "));
-    hay = normArSearch([it.main || "", ...coreParts].join(" "));
+    const baseParts = [it.main || "", it.title || "", it.about || "", it.subtitle || "", it.category || "", getCanonicalShelf(it) || "", it.temporal || "", tagsText];
+    hay = normArSearch(baseParts.join(" "));
     specificHay = hay;
   }
-  const entry = { hay, coreHay, specificHay, titleNorm: typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "") };
+  const entry = { hay, specificHay, titleNorm: typeof sf?._sTitle === "string" ? sf._sTitle : normArSearch(it.title || "") };
   librarySearchFieldCache.set(it, entry);
   return entry;
 }
@@ -201,7 +197,7 @@ function matchesLibraryQuery(fieldsOrText, querySpec) {
   if (!querySpec) return true;
   if (fieldsOrText && typeof fieldsOrText === "object") {
     return matchesItemSearchQuery(
-      { _sCore: fieldsOrText.coreHay, _sGlobal: fieldsOrText.hay, _sSpecificGlobal: fieldsOrText.specificHay },
+      { _sGlobal: fieldsOrText.hay, _sSpecificGlobal: fieldsOrText.specificHay },
       querySpec
     );
   }

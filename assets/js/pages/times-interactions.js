@@ -215,10 +215,24 @@ function formatDeedDrawerMeta(deed) {
 function getCachedDeedSearchHay(cache, deed, extra) {
   if (!deed || typeof deed !== "object") return "";
   const name = deed.name || "";
+  const enriched = Boolean(searchHelpersMod);
   const cached = cache.get(deed);
-  if (cached && cached.name === name && cached.extra === extra) return cached.hay;
-  const hay = normArSearch(`${name} ${extra}`);
-  cache.set(deed, { name, extra, hay });
+  if (cached && cached.name === name && cached.extra === extra && cached.enriched === enriched) return cached.hay;
+  let hay = normArSearch(`${name} ${extra}`);
+  if (enriched && deed.rawItem && typeof deed.rawItem === "object") {
+    const rawItem = deed.rawItem;
+    const mainNorm = typeof rawItem.main === "string" && rawItem.main ? normArSearch(rawItem.main) : "";
+    const safeMain = mainNorm && typeof searchHelpersMod.getSafeMainSearchText === "function"
+      ? searchHelpersMod.getSafeMainSearchText(rawItem, mainNorm)
+      : "";
+    const shelf = typeof searchHelpersMod.getCanonicalShelf === "function"
+      ? normArSearch(searchHelpersMod.getCanonicalShelf(rawItem) || "")
+      : "";
+    const temporal = typeof rawItem.temporal === "string" && rawItem.temporal ? normArSearch(rawItem.temporal) : "";
+    const parts = [hay, safeMain, shelf, temporal].filter(Boolean);
+    hay = parts.join(" ");
+  }
+  cache.set(deed, { name, extra, enriched, hay });
   return hay;
 }
 

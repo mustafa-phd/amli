@@ -23,6 +23,8 @@ import {
   filterLibraryItems
 } from "../../assets/js/pages/library.js";
 import {
+  getCanonicalShelf,
+  getSafeMainSearchText,
   getSearchQuerySpec,
   matchesExpandedQuery,
   normArSearch
@@ -1163,7 +1165,14 @@ function getExpectedDrawerHay(deed) {
   if (deed.kind) parts.push(deed.kind);
   const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
   if (label) parts.push(String(label).replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x0660)));
-  return normArSearch(`${deed.name || ""} ${parts.join(" • ")}`);
+  const base = normArSearch(`${deed.name || ""} ${parts.join(" • ")}`);
+  if (!deed.rawItem || typeof deed.rawItem !== "object") return base;
+  const rawItem = deed.rawItem;
+  const mainNorm = typeof rawItem.main === "string" && rawItem.main ? normArSearch(rawItem.main) : "";
+  const safeMain = mainNorm ? getSafeMainSearchText(rawItem, mainNorm) : "";
+  const shelf = normArSearch(getCanonicalShelf(rawItem) || "");
+  const temporal = typeof rawItem.temporal === "string" && rawItem.temporal ? normArSearch(rawItem.temporal) : "";
+  return [base, safeMain, shelf, temporal].filter(Boolean).join(" ");
 }
 
 function reconcileChildOrder(parent, desiredChildren) {
@@ -1378,7 +1387,12 @@ export async function validateHomeDeedSearch(datasets) {
     { q: "الحزن", expectMin: 2, label: "synonym grief -> الحزين + الهم" },
     { q: "الهم", expectMin: 1, label: "synonym worry" },
     { q: "المرض", expectMin: 1, label: "synonym illness" },
-    { q: "قضاء الدين", expectMin: 1, label: "synonym debt -> أداء الدين" }
+    { q: "قضاء الدين", expectMin: 1, label: "synonym debt -> أداء الدين" },
+    // Shared search-helpers metadata recall (safe main, canonical shelf, temporal)
+    { q: "الرزق", expectMin: 2, label: "shared metadata recall: sustenance" },
+    { q: "القدر", expectMin: 12, label: "shared metadata recall: Qadr nights" },
+    { q: "الفرج", expectMin: 5, label: "shared metadata recall: relief shelf" },
+    { q: "صاحب الأمر", expectMin: 3, label: "shared metadata recall: Sahib al-Amr" }
   ];
 
   let totalCheckedPairs = 0;
@@ -1421,6 +1435,25 @@ export async function validateHomeDeedSearch(datasets) {
   // Empty / whitespace queries must return null and match all deeds
   assert(compileHomeDeedQuery("") === null && compileHomeDeedQuery("   ") === null, "Empty/whitespace queries must compile to null");
   assert(matchesHomeDeedQuery(ahdDeed, null, "drawer") === true && matchesHomeDeedQuery(ahdDeed, null, "shelf") === true, "Null compiled query must match all deeds");
+
+  // Morning/evening composite chapter bleed guard on #549, #550, #551, #553
+  {
+    const homeDeedById = new Map(allDeeds.map(d => [d.rawItem.id, d]));
+    const morningQuery = compileHomeDeedQuery("الصباح");
+    const eveningQuery = compileHomeDeedQuery("المساء");
+    for (const surface of ["drawer", "shelf"]) {
+      for (const morningId of [549, 551, 553]) {
+        const d = homeDeedById.get(morningId);
+        assert(Boolean(d), `Fixture homeIndex must contain morning deed #${morningId}`);
+        assert(matchesHomeDeedQuery(d, morningQuery, surface) === true, `Home ${surface} query "الصباح" must match morning deed #${morningId}`);
+        assert(matchesHomeDeedQuery(d, eveningQuery, surface) === false, `Home ${surface} query "المساء" must NOT cross-bleed onto morning deed #${morningId}`);
+      }
+      const d550 = homeDeedById.get(550);
+      assert(Boolean(d550), "Fixture homeIndex must contain evening deed #550");
+      assert(matchesHomeDeedQuery(d550, eveningQuery, surface) === true, `Home ${surface} query "المساء" must match evening deed #550`);
+      assert(matchesHomeDeedQuery(d550, morningQuery, surface) === false, `Home ${surface} query "الصباح" must NOT cross-bleed onto evening deed #550`);
+    }
+  }
 
   // 3b. Unified Home shelf search metadata: Hijri months, bedtime, recurrence pills, subsection headings, and missing-rawItem safety
   {
