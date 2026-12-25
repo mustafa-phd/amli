@@ -27,6 +27,7 @@ import {
 import {
   CATCHUP_GRACE_SEC,
   MAX_WAIT_MS,
+  TEMP_TEST_PUSH_TAG,
   dispatchDueSchedules,
   persistBucketSchedules,
   replenishAndCleanupSchedules
@@ -148,6 +149,14 @@ function createMockD1() {
       const [bucketId] = params;
       const b = buckets.get(bucketId);
       return { results: b ? [{ ...b }] : [], meta: { changes: 0 } };
+    }
+
+    // TEMPORARY: Supports one-off test push active bucket lookup.
+    if (q.startsWith("SELECT bucket_id FROM push_buckets WHERE subscriber_count > 0")) {
+      const matched = Array.from(buckets.values())
+        .filter(b => b.subscriber_count > 0)
+        .map(b => ({ bucket_id: b.bucket_id }));
+      return { results: matched, meta: { changes: 0 } };
     }
 
     if (q.startsWith("INSERT INTO push_buckets")) {
@@ -474,6 +483,113 @@ export async function validateWebPush() {
   });
   assert(rerunRes.queried === 0 && rerunRes.sent === 0, `Duplicate Cron run must send 0 rows, got ${JSON.stringify(rerunRes)}`);
 
+  // 4b. TEMPORARY: One-off background test push schedules once, fires on target minute, never duplicates
+  const testPushDb = createMockD1();
+  testPushDb.buckets.set(baghdadBucketId, {
+    bucket_id: baghdadBucketId,
+    lat: baghdadIn.lat,
+    lng: baghdadIn.lng,
+    timezone: baghdadIn.timezone,
+    city_label: "بغداد",
+    calc_settings_json: JSON.stringify(baghdadIn.calcSettings),
+    pre_offsets_json: "[]",
+    subscriber_count: 1,
+    schedule_through_utc: "2027-01-15",
+    created_at_utc: baseMinSec - 3600,
+    updated_at_utc: baseMinSec - 3600,
+    last_active_utc: baseMinSec
+  });
+  testPushDb.buckets.set(londonBucketId, {
+    bucket_id: londonBucketId,
+    lat: londonIn.lat,
+    lng: londonIn.lng,
+    timezone: londonIn.timezone,
+    city_label: "لندن",
+    calc_settings_json: JSON.stringify(londonIn.calcSettings),
+    pre_offsets_json: "[]",
+    subscriber_count: 0,
+    schedule_through_utc: "2027-01-15",
+    created_at_utc: baseMinSec - 3600,
+    updated_at_utc: baseMinSec - 3600,
+    last_active_utc: baseMinSec
+  });
+
+  const testPushSent = [];
+  const testPushFetch = async (url, opts) => {
+    if (String(url).includes("messages:send")) {
+      testPushSent.push(JSON.parse(opts.body));
+      return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+    }
+    return mockOAuthFetch(url, opts);
+  };
+  const testPushEnv = { DB: testPushDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson };
+
+  // Minute T: seeds one row for active bucket (not inactive), fires 0 immediately (scheduled at T+120s)
+  const testRun0 = await dispatchDueSchedules(testPushEnv, {
+    scheduledTimeMs: baseMinSec * 1000,
+    nowFn: () => baseMinSec * 1000,
+    sleepFn: async () => {},
+    fetchImpl: testPushFetch
+  });
+  assert(
+    testRun0.sent === 0 && testPushDb.schedules.size === 1,
+    `Temporary test push must seed exactly 1 row for active bucket on first Cron run (got size=${testPushDb.schedules.size}, sent=${testRun0.sent})`
+  );
+  const seededTestRow = Array.from(testPushDb.schedules.values())[0];
+  assert(
+    seededTestRow.topic === `amli_${baghdadBucketId}_subh` &&
+      seededTestRow.station_id === "test" &&
+      seededTestRow.tag === TEMP_TEST_PUSH_TAG &&
+      seededTestRow.fire_at_utc === baseMinSec + 120,
+    `Unexpected seeded temporary test push row: ${JSON.stringify(seededTestRow)}`
+  );
+
+  // Minute T+1: must not duplicate or fire early
+  const testRun1 = await dispatchDueSchedules(testPushEnv, {
+    scheduledTimeMs: (baseMinSec + 60) * 1000,
+    nowFn: () => (baseMinSec + 60) * 1000,
+    sleepFn: async () => {},
+    fetchImpl: testPushFetch
+  });
+  assert(
+    testRun1.sent === 0 && testPushDb.schedules.size === 1,
+    `Temporary test push must not fire early or duplicate at T+1m (got size=${testPushDb.schedules.size}, sent=${testRun1.sent})`
+  );
+
+  // Minute T+2: fires strictly once with custom Arabic payload and url "/"
+  const testRun2 = await dispatchDueSchedules(testPushEnv, {
+    scheduledTimeMs: (baseMinSec + 120) * 1000,
+    nowFn: () => (baseMinSec + 120) * 1000,
+    sleepFn: async () => {},
+    fetchImpl: testPushFetch
+  });
+  assert(
+    testRun2.sent === 1 && testPushSent.length === 1 && testPushDb.schedules.size === 1,
+    `Temporary test push must fire once at T+2m (got ${JSON.stringify(testRun2)}, sentCount=${testPushSent.length})`
+  );
+  const testPushData = testPushSent[0]?.message?.data || {};
+  assert(
+    testPushSent[0]?.message?.topic === `amli_${baghdadBucketId}_subh` &&
+      testPushData.title === "مفاتيح الجنان — اختبار الإشعارات" &&
+      testPushData.body === "تم تفعيل إشعارات الخلفية السحابية بنجاح — تصلك التنبيهات حتى عند إغلاق التطبيق." &&
+      testPushData.url === "/" &&
+      testPushData.stationId === "test" &&
+      testPushData.tag === TEMP_TEST_PUSH_TAG,
+    `Unexpected temporary test push FCM payload: ${JSON.stringify(testPushSent[0])}`
+  );
+
+  // Minute T+3 & T+4: UNIQUE(topic, tag) prevents re-insertion and sends 0 duplicates
+  const testRun3 = await dispatchDueSchedules(testPushEnv, {
+    scheduledTimeMs: (baseMinSec + 180) * 1000,
+    nowFn: () => (baseMinSec + 180) * 1000,
+    sleepFn: async () => {},
+    fetchImpl: testPushFetch
+  });
+  assert(
+    testRun3.queried === 0 && testRun3.sent === 0 && testPushDb.schedules.size === 1,
+    `Subsequent Cron runs must not duplicate temporary test push (got ${JSON.stringify(testRun3)}, size=${testPushDb.schedules.size})`
+  );
+
   // 5. Daily replenishment & cleanup Cron
   db.buckets.set(baghdadBucketId, {
     bucket_id: baghdadBucketId,
@@ -568,6 +684,16 @@ export async function validateWebPush() {
     stationName: "صلاة الصبح"
   });
   assert(shownNotifs.length === 1, "SW push handler must respect excusedPauseActive for obligatory prayers");
+
+  // TEMPORARY: Test push (stationId === "test") must display cleanly even during excusedPauseActive
+  await dispatchPush(testPushData);
+  assert(
+    shownNotifs.length === 2 &&
+      shownNotifs[1].title === "مفاتيح الجنان — اختبار الإشعارات" &&
+      shownNotifs[1].opts.tag === TEMP_TEST_PUSH_TAG &&
+      shownNotifs[1].opts.data.url === "/",
+    `SW push handler must display temporary test push cleanly (got ${JSON.stringify(shownNotifs[1])})`
+  );
 
   // /api/push/config must NOT be intercepted by SW fetch handler
   const fetchHandler = swSandbox.listeners.get("fetch")?.[0];

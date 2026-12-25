@@ -26,7 +26,8 @@ import {
   formatUtcIsoDate,
   normalizePreOffsetsList,
   precomputeBucketSchedules,
-  buildPushNotificationPayload
+  buildPushNotificationPayload,
+  buildTopicName
 } from "./schedule.js";
 
 const CATCHUP_GRACE_SEC = 15;
@@ -35,8 +36,48 @@ const MAX_WAIT_MS = 58_000;
 const MAX_STALE_SEC = 180;
 const MAX_DUE_ROWS_PER_RUN = 100;
 const D1_INSERT_BATCH_SIZE = 50;
+// TEMPORARY: Fixed tag for the one-off background Web Push verification trigger.
+const TEMP_TEST_PUSH_TAG = "temp-push-test-20261225";
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// TEMPORARY: Schedules a single one-off test push (~2 minutes from first Cron run)
+// for each active bucket. Relies on UNIQUE(topic, tag) via INSERT OR IGNORE so it
+// fires strictly once and never duplicates on subsequent per-minute Cron runs.
+async function scheduleOneOffTestPush(db, nowSec) {
+  const activeRes = await db.prepare(
+    `SELECT bucket_id FROM push_buckets WHERE subscriber_count > 0`
+  ).all();
+  const buckets = Array.isArray(activeRes?.results) ? activeRes.results : [];
+  if (!buckets.length) return 0;
+
+  const insertSql = `
+    INSERT OR IGNORE INTO push_schedules (
+      bucket_id, topic, station_id, station_name,
+      is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+  `;
+  const fireAtUtc = nowSec + 120;
+
+  for (let i = 0; i < buckets.length; i += D1_INSERT_BATCH_SIZE) {
+    const slice = buckets.slice(i, i + D1_INSERT_BATCH_SIZE);
+    const stmts = slice.map(b =>
+      db.prepare(insertSql).bind(
+        b.bucket_id,
+        buildTopicName(b.bucket_id, "subh", 0),
+        "test",
+        "اختبار الإشعارات",
+        0,
+        0,
+        "",
+        TEMP_TEST_PUSH_TAG,
+        fireAtUtc
+      )
+    );
+    await db.batch(stmts);
+  }
+  return buckets.length;
+}
 
 /**
  * Upserts precomputed schedule rows into D1 in bounded batches using INSERT OR IGNORE
@@ -160,6 +201,9 @@ async function dispatchDueSchedules(env, {
   const windowStartSec = minuteStartSec - CATCHUP_GRACE_SEC;
   const windowEndSec = minuteStartSec + MINUTE_WINDOW_SEC;
   const nowSec = Math.floor(nowFn() / 1000);
+
+  // TEMPORARY: Seed one-off test push for active buckets (idempotent via UNIQUE(topic, tag)).
+  await scheduleOneOffTestPush(db, nowSec);
 
   const claimed = await claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec });
   if (!claimed.length) {
@@ -327,6 +371,8 @@ export {
   MINUTE_WINDOW_SEC,
   MAX_WAIT_MS,
   MAX_STALE_SEC,
+  TEMP_TEST_PUSH_TAG,
+  scheduleOneOffTestPush,
   persistBucketSchedules,
   claimDueSchedules,
   groupSchedulesBySecond,
