@@ -781,7 +781,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=77";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=78";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1321,23 +1321,27 @@ function getCivilDate(date = new Date(), timeZone = "") {
   const cached = CIVIL_DATE_MINUTE_CACHE.get(minuteKey);
   if (cached) return cached;
   let result = null;
-  try {
-    const fmt = getPartsFormatter(tz, false);
-    const parts = fmt.formatToParts(d);
-    let year = NaN;
-    let month = NaN;
-    let day = NaN;
-    for (let i = 0; i < parts.length; i++) {
-      const p = parts[i];
-      if (p.type === "year") year = Number(p.value);
-      else if (p.type === "month") month = Number(p.value);
-      else if (p.type === "day") day = Number(p.value);
+  if (!tz) {
+    result = buildCivilDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
+  } else {
+    try {
+      const fmt = getPartsFormatter(tz, false);
+      const parts = fmt.formatToParts(d);
+      let year = NaN;
+      let month = NaN;
+      let day = NaN;
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (p.type === "year") year = Number(p.value);
+        else if (p.type === "month") month = Number(p.value);
+        else if (p.type === "day") day = Number(p.value);
+      }
+      if (Number.isInteger(year) && Number.isInteger(month) && Number.isInteger(day)) {
+        result = buildCivilDate(year, month, day);
+      }
+    } catch {
+      // Fall through to browser-local Date accessors.
     }
-    if (Number.isInteger(year) && Number.isInteger(month) && Number.isInteger(day)) {
-      result = buildCivilDate(year, month, day);
-    }
-  } catch {
-    // Fall through to browser-local Date accessors.
   }
   if (!result) {
     result = buildCivilDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
@@ -1372,9 +1376,13 @@ function civilDateToZonedNoon(civilOrDate, timeZone = "") {
   const civil = isCivilDateTuple(civilOrDate)
     ? civilOrDate
     : getCivilDate(civilOrDate, timeZone);
+  const tz = normalizeTimeZone(timeZone);
+  if (!tz) {
+    return new Date(civil.year, civil.month - 1, civil.day, 12, 0, 0);
+  }
   const guessMs = Date.UTC(civil.year, civil.month - 1, civil.day, 12, 0, 0);
   try {
-    const parts = getPartsFormatter(timeZone, true).formatToParts(new Date(guessMs));
+    const parts = getPartsFormatter(tz, true).formatToParts(new Date(guessMs));
     let y = NaN, m = NaN, d = NaN, h = NaN, min = NaN;
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
@@ -2122,6 +2130,14 @@ function initChromeHeightSync() {
     observeTarget(bottomNav);
   } else {
     scheduleChromeHeightSync();
+    const bindFontsReady = () => {
+      document.fonts?.ready?.then?.(() => scheduleChromeHeightSync()).catch(() => {});
+    };
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(bindFontsReady);
+    } else {
+      bindFontsReady();
+    }
   }
 
   if (stickyClockBar && typeof MutationObserver === "function") {
@@ -2132,15 +2148,6 @@ function initChromeHeightSync() {
       attributes: true,
       attributeFilter: ["class"]
     });
-  }
-
-  const bindFontsReady = () => {
-    document.fonts?.ready?.then?.(() => scheduleChromeHeightSync()).catch(() => {});
-  };
-  if (typeof requestAnimationFrame === "function") {
-    requestAnimationFrame(bindFontsReady);
-  } else {
-    bindFontsReady();
   }
 }
 

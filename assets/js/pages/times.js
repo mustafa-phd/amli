@@ -190,6 +190,7 @@ const BOOT_IP_BARRIER_MS = 350;
 const BOOT_CATALOG_BARRIER_MS = 1200;
 const worshipBootState = {
   barrierActive: false,
+  catalogBarrierActive: false,
   pendingPostBarrierRender: false,
   firstCardPaintDone: false,
   pendingDeferredLocationReflow: false,
@@ -1948,8 +1949,7 @@ function renderWorshipSections(now, stations) {
     syncWorshipOptionsState();
   }
 
-  for (let i = 0; i < activeGroupEntries.length; i++) {
-    const { g, grid } = activeGroupEntries[i];
+  const populateSectionGrid = ({ g, grid }) => {
     const blocks = WorshipSchedule.groupSectionStations(g.items);
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
@@ -1996,6 +1996,17 @@ function renderWorshipSections(now, stations) {
       }
     }
     reconcileChildOrder(grid, desiredGridChildren);
+  };
+
+  const deferredEndedEntries = [];
+  const shouldDeferEnded = Boolean(isColdAtomicSwap && canDeferSecondaryRender() && activeGroupEntries.length > 1);
+  for (let i = 0; i < activeGroupEntries.length; i++) {
+    const entry = activeGroupEntries[i];
+    if (shouldDeferEnded && entry.g.mode === "ended") {
+      deferredEndedEntries.push(entry);
+    } else {
+      populateSectionGrid(entry);
+    }
   }
 
   if (isColdAtomicSwap) {
@@ -2004,6 +2015,15 @@ function renderWorshipSections(now, stations) {
     container.replaceChildren(frag);
     if (container.dataset) { delete container.dataset.bootSkeleton; delete container.dataset.locEmpty; }
     syncWorshipOptionsState();
+  }
+  if (deferredEndedEntries.length) {
+    const sigAtSchedule = nextSignature;
+    setTimeout(() => {
+      if (worshipRenderState.sectionsSignature !== sigAtSchedule) return;
+      for (let i = 0; i < deferredEndedEntries.length; i++) {
+        populateSectionGrid(deferredEndedEntries[i]);
+      }
+    }, 0);
   }
   if (container.dataset) delete container.dataset.snapRestored;
 
@@ -2345,11 +2365,14 @@ function renderWorshipTimes() {
   state.stations = buildWorshipStations(now);
   const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
-  const wasFirstPaint = worshipBootState.firstCardPaintDone;
-  renderWorshipSections(now, state.stations);
-  if (!state.renderedTabs.tracker) {
-    state.dirtyTabs.tracker = true;
+  if (worshipBootState.catalogBarrierActive && !state.dataLoaded) {
+    const container = $("#worshipSections");
+    if (container && !worshipBootState.firstCardPaintDone) renderWorshipBootSkeleton(container);
+    syncLocationUI();
+    return;
   }
+  const wasFirstPaint = worshipBootState.firstCardPaintDone;
+  const yieldSections = Boolean(arguments[0] && arguments[0].yieldSections);
   const runPostRenderSecondary = () => {
     if (worshipBootState.pendingSecondaryWork) {
       const secondaryWork = worshipBootState.pendingSecondaryWork;
@@ -2367,6 +2390,25 @@ function renderWorshipTimes() {
       renderTrackerChecklist(now);
     }
   };
+  if ((!wasFirstPaint || yieldSections) && canDeferSecondaryRender()) {
+    deferredPostBarrierTimerId = setTimeout(() => {
+      deferredPostBarrierTimerId = null;
+      if (worshipBootState.barrierActive || !hasResolvedLocation()) return;
+      renderWorshipSections(now, state.stations);
+      if (!state.renderedTabs.tracker) {
+        state.dirtyTabs.tracker = true;
+      }
+      deferredSecondaryPassTimerId = setTimeout(() => {
+        deferredSecondaryPassTimerId = null;
+        runPostRenderSecondary();
+      }, 0);
+    }, 0);
+    return;
+  }
+  renderWorshipSections(now, state.stations);
+  if (!state.renderedTabs.tracker) {
+    state.dirtyTabs.tracker = true;
+  }
   if (!wasFirstPaint && canDeferSecondaryRender()) {
     deferredSecondaryPassTimerId = setTimeout(() => {
       deferredSecondaryPassTimerId = null;
@@ -2750,21 +2792,19 @@ function armWorshipBootBarrier(bootCtx) {
   const blockingIpGeoTask = !hasResolvedLocation(state.location, state.coords) && bootCtx && bootCtx.ipGeoTask
     ? bootCtx.ipGeoTask
     : null;
-  const canUseBarrier = Boolean(
+  const isBrowser = Boolean(
     typeof process === "undefined" &&
     typeof window !== "undefined" &&
     window.location &&
     /^https?:$/.test(window.location.protocol || "") &&
-    typeof fetch === "function" &&
-    (!state.dataLoaded || blockingIpGeoTask)
+    typeof fetch === "function"
   );
-  if (!canUseBarrier) {
-    worshipBootState.barrierActive = false;
-    worshipBootState.pendingPostBarrierRender = false;
-    return;
-  }
-  worshipBootState.barrierActive = true;
+  const canUseIpBarrier = Boolean(isBrowser && blockingIpGeoTask);
+  const canUseCatalogBarrier = Boolean(isBrowser && !state.dataLoaded && bootCtx && bootCtx.catalogTask);
+  worshipBootState.barrierActive = canUseIpBarrier;
+  worshipBootState.catalogBarrierActive = canUseCatalogBarrier;
   worshipBootState.pendingPostBarrierRender = false;
+  if (!canUseIpBarrier && !canUseCatalogBarrier) return;
   const boundedWait = (task, ms) => {
     if (!task || typeof task.then !== "function") return Promise.resolve();
     return new Promise(resolve => {
@@ -2779,17 +2819,25 @@ function armWorshipBootBarrier(bootCtx) {
       task.then(done, done);
     });
   };
-  const catalogWait = state.dataLoaded
-    ? Promise.resolve()
-    : boundedWait(bootCtx && bootCtx.catalogTask, BOOT_CATALOG_BARRIER_MS);
-  const ipWait = boundedWait(blockingIpGeoTask, BOOT_IP_BARRIER_MS);
-  Promise.all([catalogWait, ipWait]).then(() => {
-    if (!worshipBootState.barrierActive) return;
-    worshipBootState.barrierActive = false;
-    worshipBootState.pendingPostBarrierRender = false;
-    invalidateWorshipSections();
-    renderWorshipTimes();
-  });
+  if (canUseIpBarrier) {
+    boundedWait(blockingIpGeoTask, BOOT_IP_BARRIER_MS).then(() => {
+      if (!worshipBootState.barrierActive) return;
+      worshipBootState.barrierActive = false;
+      worshipBootState.pendingPostBarrierRender = false;
+      invalidateWorshipSections();
+      renderWorshipTimes();
+    });
+  }
+  if (canUseCatalogBarrier) {
+    boundedWait(bootCtx.catalogTask, BOOT_CATALOG_BARRIER_MS).then(() => {
+      if (!worshipBootState.catalogBarrierActive) return;
+      worshipBootState.catalogBarrierActive = false;
+      if (!worshipBootState.barrierActive && hasResolvedLocation()) {
+        invalidateWorshipSections();
+        renderWorshipTimes({ yieldSections: true });
+      }
+    });
+  }
 }
 
 bootPage({
@@ -2805,8 +2853,9 @@ bootPage({
     state.renderedTabs.times = true;
   },
   onCatalogHydrated() {
+    worshipBootState.catalogBarrierActive = false;
     invalidateWorshipSections();
-    renderWorshipTimes();
+    renderWorshipTimes({ yieldSections: true });
   },
   onAfterBoot() {
     bindAnytimeShelfLayoutSync();

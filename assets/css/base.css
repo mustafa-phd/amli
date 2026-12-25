@@ -110,8 +110,9 @@ hr{width:100%;height:1px;margin:0;border:0;background:var(--c-outline-variant)}
 .icon-btn[aria-pressed="true"]{--r:12px;color:var(--c-primary)}
 #settingsBtn.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--r:12px;--sl:var(--c-on-secondary-container)}
 .hijri-bar{display:inline-flex;align-items:center;flex:0 1 auto;background:var(--c-sc-high);border-radius:var(--shape-full);min-height:44px;white-space:nowrap;min-width:0;max-width:100%;overflow:hidden}
-.hijri-trigger{display:inline-flex;align-items:center;gap:6px;min-width:0;max-width:100%;min-height:44px;padding-inline:14px 12px;border-radius:var(--shape-full);font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);--sl:var(--c-on-surface);white-space:nowrap;overflow:hidden}
-.hijri-trigger #hijriDateLabel{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.hijri-trigger{display:inline-flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;max-width:100%;min-height:44px;padding-inline:14px 12px;border-radius:var(--shape-full);font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);--sl:var(--c-on-surface);white-space:nowrap;overflow:hidden}
+.hijri-trigger #hijriDateLabel{overflow:hidden;text-overflow:ellipsis;min-width:14ch;text-align:start}
+.hijri-trigger #hijriDateLabel[data-sk]{--sk-w:14ch}
 .hijri-trigger:focus-visible,.sbar input:focus-visible{outline:none;box-shadow:none;animation:none}
 
 /* Actions & Shell */
@@ -265,6 +266,8 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .app-bar{padding:6px 8px;gap:4px}
   .bar-start{gap:5px}
   .hijri-trigger{padding-inline:8px 6px;font-size:0.6875rem;line-height:1.364}
+  .hijri-trigger #hijriDateLabel{min-width:12ch}
+  .hijri-trigger #hijriDateLabel[data-sk]{--sk-w:12ch}
 }
 @media (max-width:400px){
   :root{--app-bar-h:59px;--bottom-nav-h:57px}
@@ -285,6 +288,8 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
   .bar-start{gap:2px}
   .hijri-trigger .ms{display:none}
   .hijri-trigger{padding-inline:5px;gap:2px;font-size:0.5938rem;line-height:1.3}
+  .hijri-trigger #hijriDateLabel{min-width:10ch}
+  .hijri-trigger #hijriDateLabel[data-sk]{--sk-w:10ch}
 }
 
 /* Desktop >=1024px */
