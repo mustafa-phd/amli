@@ -34,7 +34,6 @@ const IMSAKIYAH_TIME_COLUMNS = Object.freeze({
   midnight: Object.freeze({ key: "midnight", label: "منتصف الليل", textKey: "midnightText", dateKey: "midnight", colClass: "imsakiyah-col-midnight" }),
   imsak: Object.freeze({ key: "imsak", label: "الإمساك", textKey: "imsakText", dateKey: "imsak", colClass: "imsakiyah-col-time" }),
   fajr: Object.freeze({ key: "fajr", label: "الفجر", textKey: "fajrText", dateKey: "fajr", colClass: "imsakiyah-col-time" }),
-  sunrise: Object.freeze({ key: "sunrise", label: "الشروق", textKey: "sunriseText", dateKey: "sunrise", colClass: "imsakiyah-col-time" }),
   shuruq: Object.freeze({ key: "shuruq", label: "صلاة الشروق", textKey: "shuruqText", dateKey: "shuruq", colClass: "imsakiyah-col-midnight" }),
   dhuhr: Object.freeze({ key: "dhuhr", label: "الظهر", textKey: "dhuhrText", dateKey: "dhuhr", colClass: "imsakiyah-col-time" }),
   asr: Object.freeze({ key: "asr", label: "العصر", textKey: "asrText", dateKey: "asr", colClass: "imsakiyah-col-time" })
@@ -43,11 +42,10 @@ const IMSAKIYAH_TIME_COLUMNS = Object.freeze({
 function getActiveImsakiyahTimeColumns(opts = state) {
   const cols = [IMSAKIYAH_TIME_COLUMNS.maghrib];
   if (opts && opts.showIshaOpt) cols.push(IMSAKIYAH_TIME_COLUMNS.isha);
+  if (opts && opts.timerFilters && opts.timerFilters.nightPrayer) cols.push(IMSAKIYAH_TIME_COLUMNS.midnight);
   cols.push(
-    IMSAKIYAH_TIME_COLUMNS.midnight,
     IMSAKIYAH_TIME_COLUMNS.imsak,
-    IMSAKIYAH_TIME_COLUMNS.fajr,
-    IMSAKIYAH_TIME_COLUMNS.sunrise
+    IMSAKIYAH_TIME_COLUMNS.fajr
   );
   if (opts && opts.showShuruq) cols.push(IMSAKIYAH_TIME_COLUMNS.shuruq);
   cols.push(IMSAKIYAH_TIME_COLUMNS.dhuhr);
@@ -60,7 +58,7 @@ function buildMonthlyTimetableColgroupInnerHtml(timeCols) {
 }
 
 function buildMonthlyTimetableHeadRowHtml(timeCols) {
-  return `<tr role="row"><th scope="col" role="columnheader">اليوم والتاريخ</th>${timeCols.map(c => `<th scope="col" role="columnheader">${escapeHtml(c.label)}</th>`).join("")}</tr>`;
+  return `<tr role="row"><th scope="col" role="columnheader">التاريخ</th>${timeCols.map(c => `<th scope="col" role="columnheader">${escapeHtml(c.label)}</th>`).join("")}</tr>`;
 }
 
 function shiftHijriMonth(year, month, delta) {
@@ -381,7 +379,7 @@ function getMonthlyRowTimeTexts(row, timeCols = getActiveImsakiyahTimeColumns())
   return timeCols.map(col => row[col.textKey] ?? (row[col.dateKey] ? fmtTime(row[col.dateKey]) : ""));
 }
 
-function createMonthlyTimetableRowSkeleton(timeColCount = 6) {
+function createMonthlyTimetableRowSkeleton(timeColCount = 4) {
   const dayLabelText = document.createTextNode("");
   const dayLabelEl = el("span", { class: "imsakiyah-day-name" }, dayLabelText);
   const hijriDateText = document.createTextNode("");
@@ -446,13 +444,8 @@ function syncMonthlyTimetableRow(tr, row, timeCols = getActiveImsakiyahTimeColum
       }
       slots.cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" }, imsakiyahCueIconTpl.cloneNode(true));
       slots.srFastEl = el("span", { class: "sr-only" }, "يوم صيام");
-      if (slots.todayBadgeEl) {
-        slots.dayMainEl.insertBefore(slots.cueEl, slots.todayBadgeEl);
-        slots.dayMainEl.insertBefore(slots.srFastEl, slots.todayBadgeEl);
-      } else {
-        slots.dayMainEl.appendChild(slots.cueEl);
-        slots.dayMainEl.appendChild(slots.srFastEl);
-      }
+      slots.hijriDateEl.appendChild(slots.cueEl);
+      slots.hijriDateEl.appendChild(slots.srFastEl);
     }
   } else if (slots.cueEl) {
     slots.cueEl.remove();
@@ -530,7 +523,7 @@ function serializeMonthlyRowFallbackHtml(row, timeCols = getActiveImsakiyahTimeC
   const fast = p.hasOccasionBadge ? `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(p.occasionText)}">${escapeHtml(p.occasionText)}</span></div>` : "";
   const dateTexts = getMonthlyRowDateTexts(row);
   const timeVals = getMonthlyRowTimeTexts(row, timeCols);
-  return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-date-cell" role="cell"><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">${escapeHtml(p.dayLabel)}</span><span class="imsakiyah-date-hijri">${escapeHtml(dateTexts.hijriText)}</span>${cue}${today}</div><div class="imsakiyah-date-greg">${escapeHtml(dateTexts.gregText)}</div>${fast}</td>${timeVals.map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
+  return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-date-cell" role="cell"><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">${escapeHtml(p.dayLabel)}</span><span class="imsakiyah-date-hijri">${escapeHtml(dateTexts.hijriText)}${cue}</span>${today}</div><div class="imsakiyah-date-greg">${escapeHtml(dateTexts.gregText)}</div>${fast}</td>${timeVals.map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
 }
 
 function cleanupMonthlyTimetableModal() {
@@ -861,6 +854,7 @@ function renderMonthlyTimetableBody(options = {}) {
         </button>
       </div>
       <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">${legendItemsHtml}</div>
+      <p class="imsakiyah-filter-note" id="imsakiyahFilterNote" role="note">${ic("info", "s14")}<span>ملاحظة: لإظهار أعمدة صلاة الشروق، العصر، العشاء، ومنتصف الليل، فعّلها من زر «فلترة».</span></p>
       <p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note"${month === 12 ? "" : " hidden"}>${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>
       <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
         <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(wrapAriaLabel)}" id="imsakiyahTableWrap">

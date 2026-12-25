@@ -1534,7 +1534,7 @@ export function validateA11y() {
     { file: "assets/css/settings.css", mustMatch: [/\.settings-alerts-card \.notif-sound-select\{[^}]*--c-control-border/] },
     { file: "assets/css/times.css", mustInclude: [".state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}", ".state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}", "#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:nowrap}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top > :first-child{flex:1 1 auto;min-width:0}"], mustMatch: [/html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/] },
     { file: "assets/css/calendar.css", mustInclude: [".cat-item:not(.is-zero):not(:disabled)"], mustMatch: [/html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/, /html\[data-contrast="high"\]\s+:where\(\.cat-item\.is-zero\s*,\s*\.cat-item:disabled\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/, /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s+\.cat-count\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\s+\.cat-count\{[^}]*background:\s*var\(--c-sc-lowest\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--hc-border-c\)/] },
-    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today td.imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;grid-template-columns:minmax(9.75rem,1.95fr) repeat(6,minmax(4.75rem,1fr))}", '.imsakiyah-table[data-cols="8"] thead tr,.imsakiyah-table[data-cols="8"] tbody tr{grid-template-columns:minmax(9.75rem,1.9fr) repeat(7,minmax(4.75rem,1fr))}', '.imsakiyah-table[data-cols="9"] thead tr,.imsakiyah-table[data-cols="9"] tbody tr{grid-template-columns:minmax(9.5rem,1.85fr) repeat(8,minmax(4.75rem,1fr))}', '.imsakiyah-table[data-cols="10"] thead tr,.imsakiyah-table[data-cols="10"] tbody tr{grid-template-columns:minmax(9.5rem,1.8fr) repeat(9,minmax(4.75rem,1fr))}'], mustMatch: [/\.imsakiyah-table\{[^}]*display:block/, /\.imsakiyah-table thead\{position:sticky;top:0;/, /\.imsakiyah-table thead th:first-child\{position:sticky;inset-inline-start:0;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day"] },
+    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today td.imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;grid-template-columns:minmax(9.75rem,1.95fr) repeat(4,minmax(4.75rem,1fr))}", '.imsakiyah-table[data-cols="6"] thead tr,.imsakiyah-table[data-cols="6"] tbody tr{grid-template-columns:minmax(9.75rem,1.95fr) repeat(5,minmax(4.75rem,1fr))}', '.imsakiyah-table[data-cols="7"] thead tr,.imsakiyah-table[data-cols="7"] tbody tr{grid-template-columns:minmax(9.75rem,1.95fr) repeat(6,minmax(4.75rem,1fr))}', '.imsakiyah-table[data-cols="8"] thead tr,.imsakiyah-table[data-cols="8"] tbody tr{grid-template-columns:minmax(9.75rem,1.9fr) repeat(7,minmax(4.75rem,1fr))}', '.imsakiyah-table[data-cols="9"] thead tr,.imsakiyah-table[data-cols="9"] tbody tr{grid-template-columns:minmax(9.5rem,1.85fr) repeat(8,minmax(4.75rem,1fr))}'], mustMatch: [/\.imsakiyah-table\{[^}]*display:block/, /\.imsakiyah-table thead\{position:sticky;top:0;/, /\.imsakiyah-table thead th:first-child\{position:sticky;inset-inline-start:0;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day"] },
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,", "function syncNotifBtnVisibility(btn, isHidden)", "btn.hidden = isHidden;", "if (wrap) wrap.hidden = isHidden;", "focusElementSafely"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
@@ -1789,7 +1789,7 @@ export function validateA11y() {
 
   const overlaysPrintBlock = overlaysCss.match(/@media print\{([\s\S]*?)\n\}/)?.[1] || "";
   assert(Boolean(overlaysPrintBlock) && /\.imsakiyah-table\{[^}]*display:table!important/.test(overlaysPrintBlock) && overlaysPrintBlock.includes(".imsakiyah-table thead{display:table-header-group!important;position:static!important}") && /\.imsakiyah-table tbody\{[^}]*display:table-row-group!important/.test(overlaysPrintBlock) && overlaysPrintBlock.includes(".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:table-row!important}") && overlaysPrintBlock.includes(".imsakiyah-table thead th,.imsakiyah-table tbody td{display:table-cell!important}") && /\.imsakiyah-table tbody tr\{[^}]*content-visibility:visible!important/.test(overlaysPrintBlock), "assets/css/overlays.css @media print must restore table, table-header-group, table-row-group, table-row, table-cell, and content-visibility:visible for .imsakiyah-table");
-  assert(imsakiyahJs.includes('buildMonthlyTimetableHeadRowHtml(timeCols)') && imsakiyahJs.includes('<th scope="col" role="columnheader">اليوم والتاريخ</th>') && imsakiyahJs.includes('<th scope="col" role="columnheader">${escapeHtml(c.label)}</th>'), "assets/js/imsakiyah-modal.js must dynamically render merged Date+Weekday columnheader plus active time columnheaders");
+  assert(imsakiyahJs.includes('buildMonthlyTimetableHeadRowHtml(timeCols)') && imsakiyahJs.includes('<th scope="col" role="columnheader">التاريخ</th>') && imsakiyahJs.includes('<th scope="col" role="columnheader">${escapeHtml(c.label)}</th>') && imsakiyahJs.includes('id="imsakiyahFilterNote"'), "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote");
 
   const imsakiyahHelpersStart = imsakiyahJs.indexOf("let precomputeHandle = null;");
   const imsakiyahHelpersEnd = imsakiyahJs.indexOf("function getTodayHijriForDisplay(", imsakiyahHelpersStart);
@@ -2450,19 +2450,20 @@ export async function validateCalendarUx() {
         lazyHooks.renderMonthlyTimetableBody();
         assert(tbodyEl.innerHTML !== amarahRows, "Incremental Imsakiyah refresh must update tbody rows when location/method changes");
 
-        // 10e. Merged Date+Weekday column first (weekday + Hijri primary, MM/DD numeric Gregorian underneath), crescent cue on ALL fasting days
+        // 10e. Merged Date+Weekday column first (weekday + Hijri primary with crescent beside Hijri date, MM/DD numeric Gregorian underneath), crescent cue on ALL fasting days
         const parseRowDayLabels = html => {
           const rows = [];
-          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-date-cell"[^>]*><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">([^<]+)<\/span><span class="imsakiyah-date-hijri">([^<]+)<\/span>([\s\S]*?)<\/div><div class="imsakiyah-date-greg">([^<]+)<\/div>([\s\S]*?)<\/td>/g;
+          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-date-cell"[^>]*><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">([^<]+)<\/span><span class="imsakiyah-date-hijri">([^<]+)([\s\S]*?)<\/span>([\s\S]*?)<\/div><div class="imsakiyah-date-greg">([^<]+)<\/div>([\s\S]*?)<\/td>/g;
           let m;
           while ((m = trRe.exec(html)) !== null) {
             rows.push({
               trAttrs: m[1],
               dayLabel: m[2].trim(),
               hijriText: m[3].trim(),
-              dayMainRest: m[4],
-              gregText: m[5].trim(),
-              fastingHtml: m[6]
+              hijriCueHtml: m[4],
+              dayMainRest: m[5],
+              gregText: m[6].trim(),
+              fastingHtml: m[7]
             });
           }
           return rows;
@@ -2492,19 +2493,19 @@ export async function validateCalendarUx() {
           assert(/^(?:0[1-9]|1[0-2])\/(?:0[1-9]|[12]\d|3[01])$/.test(r.gregText), `Date column must show MM/DD numeric-only Gregorian date underneath without month names (got "${r.gregText}")`);
         }
         for (const r of fastingRows) {
-          assert(r.dayMainRest.includes("imsakiyah-fast-cue"), `Every Rajab fasting row (including occasion rows) must render crescent cue (day ${r.hijriText})`);
+          assert(r.hijriCueHtml.includes("imsakiyah-fast-cue"), `Every Rajab fasting row (including occasion rows) must render crescent cue directly beside Hijri date (day ${r.hijriText})`);
         }
         for (const r of regularRows) {
-          assert(!r.dayMainRest.includes("imsakiyah-fast-cue"), `Regular non-fasting Rajab row must not render crescent cue (day ${r.hijriText})`);
+          assert(!r.hijriCueHtml.includes("imsakiyah-fast-cue") && !r.dayMainRest.includes("imsakiyah-fast-cue"), `Regular non-fasting Rajab row must not render crescent cue (day ${r.hijriText})`);
         }
 
-        // Ramadan 1448 AH: all rows are obligatory fasting and must keep weekday names + crescent cue
+        // Ramadan 1448 AH: all rows are obligatory fasting and must keep weekday names + crescent cue beside Hijri date
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
         lazyHooks.renderMonthlyTimetableBody();
         const ramadanRows = parseRowDayLabels(tbodyEl.innerHTML);
         assert(ramadanRows.length >= 29, `Ramadan 1448 AH must render >=29 rows (got ${ramadanRows.length})`);
         for (const r of ramadanRows) {
-          assert(r.trAttrs.includes("is-fasting-obligatory") && r.dayMainRest.includes("imsakiyah-fast-cue") && hasDowName(r.dayLabel) && /^\d+\s+رمضان$/.test(r.hijriText) && /^(?:0[1-9]|1[0-2])\/(?:0[1-9]|[12]\d|3[01])$/.test(r.gregText), `Ramadan obligatory row must preserve weekday name, crescent cue, and Hijri/MM-DD Gregorian date cell (got "${r.dayLabel}", "${r.hijriText}", "${r.gregText}")`);
+          assert(r.trAttrs.includes("is-fasting-obligatory") && r.hijriCueHtml.includes("imsakiyah-fast-cue") && hasDowName(r.dayLabel) && /^\d+\s+رمضان$/.test(r.hijriText) && /^(?:0[1-9]|1[0-2])\/(?:0[1-9]|[12]\d|3[01])$/.test(r.gregText), `Ramadan obligatory row must preserve weekday name, crescent cue beside Hijri date, and MM-DD Gregorian date cell (got "${r.dayLabel}", "${r.hijriText}", "${r.gregText}")`);
         }
 
         // 10f. Lazy-mounted Imsakiyah row DOM: regular rows omit hidden badge placeholders and patchMonthlyTimetableRows mounts/removes badges cleanly across months
@@ -2516,16 +2517,16 @@ export async function validateCalendarUx() {
         const domRegularRow = domTbody.children.find(tr => !tr.getAttribute("data-fasting") && !tr.classList.contains("is-today"));
         assert(Boolean(domRegularRow && domRegularRow._imsakiyahSlots && !domRegularRow._imsakiyahSlots.cueEl && !domRegularRow._imsakiyahSlots.todayBadgeEl && !domRegularRow._imsakiyahSlots.fastMetaEl), "Regular Imsakiyah rows must lazy-mount optional badges (no eager cueEl/todayBadgeEl/fastMetaEl placeholders)");
         const domOccasionRow = domTbody.children.find(tr => tr._imsakiyahSlots?.fastMetaEl);
-        assert(Boolean(domOccasionRow && domOccasionRow._imsakiyahSlots.cueEl), "Rajab DOM occasion rows must mount both fastMetaEl and crescent cueEl");
+        assert(Boolean(domOccasionRow && domOccasionRow._imsakiyahSlots.cueEl && domOccasionRow._imsakiyahSlots.cueEl.parentNode === domOccasionRow._imsakiyahSlots.hijriDateEl), "Rajab DOM occasion rows must mount fastMetaEl and crescent cueEl directly inside hijriDateEl");
         // Switch to Ramadan (obligatory fasting: crescent cue mounted on all rows, occasion badges unmounted)
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(domTbody.children.every(tr => tr._imsakiyahSlots && Boolean(tr._imsakiyahSlots.cueEl) && !tr._imsakiyahSlots.fastMetaEl), "Switching to Ramadan must mount crescent cueEl on all obligatory rows and unmount Rajab occasion badges in place");
-        // 10g. Dynamic Imsakiyah columns: Isha, Shuruq Prayer, and Asr added in chronological order when enabled
-        const baseCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: false, showShuruq: false, showAsrFadila: false }).map(c => c.key);
-        assert(JSON.stringify(baseCols) === JSON.stringify(["maghrib", "midnight", "imsak", "fajr", "sunrise", "dhuhr"]), `Base Imsakiyah time columns mismatch (got ${JSON.stringify(baseCols)})`);
-        const allExtraCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: true, showShuruq: true, showAsrFadila: true }).map(c => c.key);
-        assert(JSON.stringify(allExtraCols) === JSON.stringify(["maghrib", "isha", "midnight", "imsak", "fajr", "sunrise", "shuruq", "dhuhr", "asr"]), `All-extra Imsakiyah time columns must be in Islamic-day chronological order (got ${JSON.stringify(allExtraCols)})`);
+        assert(domTbody.children.every(tr => tr._imsakiyahSlots && Boolean(tr._imsakiyahSlots.cueEl) && tr._imsakiyahSlots.cueEl.parentNode === tr._imsakiyahSlots.hijriDateEl && !tr._imsakiyahSlots.fastMetaEl), "Switching to Ramadan must mount crescent cueEl inside hijriDateEl on all obligatory rows and unmount Rajab occasion badges in place");
+        // 10g. Dynamic Imsakiyah columns: Sunrise removed; Isha, Midnight (Night Prayer), Shuruq Prayer, and Asr added in chronological order when enabled
+        const baseCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: false, showShuruq: false, showAsrFadila: false, timerFilters: { nightPrayer: false } }).map(c => c.key);
+        assert(JSON.stringify(baseCols) === JSON.stringify(["maghrib", "imsak", "fajr", "dhuhr"]), `Base Imsakiyah time columns mismatch (got ${JSON.stringify(baseCols)})`);
+        const allExtraCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: true, showShuruq: true, showAsrFadila: true, timerFilters: { nightPrayer: true } }).map(c => c.key);
+        assert(JSON.stringify(allExtraCols) === JSON.stringify(["maghrib", "isha", "midnight", "imsak", "fajr", "shuruq", "dhuhr", "asr"]), `All-extra Imsakiyah time columns must be in Islamic-day chronological order without regular sunrise (got ${JSON.stringify(allExtraCols)})`);
         const mockColgroup = { innerHTML: "" };
         const mockThead = { innerHTML: "" };
         const tableElMock = sheetMap.get("#imsakiyahTable");
@@ -2533,15 +2534,18 @@ export async function validateCalendarUx() {
         state.showIshaOpt = true;
         state.showShuruq = true;
         state.showAsrFadila = true;
+        state.timerFilters = { ...(state.timerFilters || {}), nightPrayer: true };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(tableElMock.getAttribute("data-cols") === "10", `Enabling all 3 extra columns must set data-cols="10" (got ${tableElMock.getAttribute("data-cols")})`);
-        assert(mockThead.innerHTML.includes("العشاء") && mockThead.innerHTML.includes("صلاة الشروق") && mockThead.innerHTML.includes("العصر"), "Enabling all 3 toggles must render العشاء, صلاة الشروق, and العصر headers");
-        assert(domTbody.children[0]._imsakiyahSlots.timeCells.length === 9, `Enabling all 3 toggles must rebuild DOM rows with 9 time cells (got ${domTbody.children[0]._imsakiyahSlots.timeCells.length})`);
+        assert(tableElMock.getAttribute("data-cols") === "9", `Enabling all 4 extra columns must set data-cols="9" (got ${tableElMock.getAttribute("data-cols")})`);
+        assert(mockThead.innerHTML.includes(">التاريخ<") && !mockThead.innerHTML.includes("اليوم والتاريخ") && !mockThead.innerHTML.includes(">الشروق<"), "Imsakiyah header must use التاريخ only and omit regular الشروق");
+        assert(mockThead.innerHTML.includes("العشاء") && mockThead.innerHTML.includes("منتصف الليل") && mockThead.innerHTML.includes("صلاة الشروق") && mockThead.innerHTML.includes("العصر"), "Enabling all 4 toggles must render العشاء, منتصف الليل, صلاة الشروق, and العصر headers");
+        assert(domTbody.children[0]._imsakiyahSlots.timeCells.length === 8, `Enabling all 4 toggles must rebuild DOM rows with 8 time cells (got ${domTbody.children[0]._imsakiyahSlots.timeCells.length})`);
         state.showIshaOpt = false;
         state.showShuruq = false;
         state.showAsrFadila = false;
+        state.timerFilters = { ...(state.timerFilters || {}), nightPrayer: false };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(tableElMock.getAttribute("data-cols") === "7" && domTbody.children[0]._imsakiyahSlots.timeCells.length === 6, "Disabling extra toggles must restore 7-column layout (6 time cells + 1 merged date/day cell)");
+        assert(tableElMock.getAttribute("data-cols") === "5" && domTbody.children[0]._imsakiyahSlots.timeCells.length === 4, "Disabling extra toggles must restore 5-column layout (4 time cells + 1 merged date cell)");
         sheetMap.set("#imsakiyahTable tbody", tbodyEl);
         }
       );
