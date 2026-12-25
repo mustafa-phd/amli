@@ -134,7 +134,7 @@ export async function validateUxCore(datasets) {
     { file: "worshipScheduleJs", mustInclude: ["deedPrayerPhaseCache = new WeakMap()"] },
     { file: "worshipHistoryJs", mustInclude: ["function countFastedDays(", "fastedDays: countFastedDays("] },
     { file: "catalogStoreJs", mustInclude: ["IDB_READ_TIMEOUT_MS"], mustExclude: ["const manifest = await manifestPromise;"] },
-    { file: "imsakiyahJs", mustInclude: ['ic("print", "s18")', "imsakiyahScrollHint", "ResizeObserver", "overflowEnd", "\\u00A0هـ", "formatImsakiyahTimezoneAr", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"'] },
+    { file: "imsakiyahJs", mustInclude: ['ic("print", "s18")', "imsakiyahScrollHint", "ResizeObserver", "overflowEnd", "formatImsakiyahTimezoneAr", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"', "imsakiyahRamadanBtn"] },
     { file: "sharedShellJs", mustInclude: ["ensureNotifPopover()"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", 'id="notifAudioNote"', 'id="tasbihResetConfirmBox"', 'id="tasbihCustomRow"', "اضغط للتسبيح", 'id="tasbihFullTapToggle"', 'id="tasbihHapticToggle"', 'id="tasbihSoundToggle"', 'id="ic-content_copy"'] },
     { file: "notifUiJs", mustInclude: ['toggleHeaderPopover("notifPopover", "notifBtn")', "/settings?from=", "الإشعارات محظورة"], mustMatch: [/function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/, /#settingsAlertsCard/] },
     { file: "qiblaJs", mustInclude: ['id="qiblaHeadingCard"', "headingCard.hidden = !isLive", "vibrateQiblaAligned", "QIBLA_HAPTIC_COOLDOWN_MS", "getQiblaCalibrationWarning", "QIBLA_ACCURACY_WARN_DEG", '"ios-denied"', "QIBLA_IOS_DENIED_RECOVERY_MSG", '"وجّه السهم نحو الكعبة"', '"أنت متجه نحو القبلة"'], mustExclude: ["qiblaEnableSensorBtn", "تفعيل البوصلة الحية", 'type="range"', "manualRotation", "qiblaCoords", "qiblaLocationBox", "QIBLA_TARGETS", "qiblaTargetBar", "selectQiblaTarget", "qiblaDistanceVal", "qiblaLocPill", "qibla-loc-pill", "describeQiblaPosition", "بوصلة حية", "window.orientation", "orientationchange"] },
@@ -165,7 +165,7 @@ export async function validateUxCore(datasets) {
     { file: "settingsHtml", mustInclude: ['id="settingsNotifDisableBtn"', "تعطيل الإشعارات", 'id="settingsTasbihHapticToggle"', 'id="settingsTasbihSoundToggle"', 'id="settingsTasbihFullTapToggle"', 'id="settingsTasbihCard"', 'id="settingsTashkeelToggle"', 'id="offlinePackCancelBtn"', 'id="offlinePackReverifyBtn"', 'id="offlinePackClearBtn"', 'id="offlineLibraryCard" aria-label="القراءة دون إنترنت" tabindex="-1"'], mustExclude: ['id="settingsNotifStatusText"', 'id="settingsNotifAudioNote"', "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", "الموقع التقريبي", "التاريخ الافتراضي", "ضبط سريع لرؤية الهلال", "إزاحة مخصصة بالأيام", "إعادة ضبط سريع"] },
     { file: "calendarHtml", mustInclude: ['class="gs-search-row"'], mustExclude: ['id="hijriConverterCard"', 'id="upcomingOccasionsCard"', 'id="bodySearchToggle"', 'id="bodySearchStatus"'], mustMatch: [/<button[^>]*id="searchCatsToggle"[^>]*>[\s\S]*?<span[^>]*id="desktopCatsTotal"[^>]*>أصناف<\/span>/] },
     { file: "libraryHtml", mustExclude: ["تصفح الأعمال", "تصفح أعمال"], mustMatch: [/<button[^>]*id="libraryQuickAddBtn"(?![^>]*\bhidden\b)[^>]*>[\s\S]*?إضافة أعمال/] },
-    { file: "trackerHtml", mustInclude: ['id="tasbihFab"', 'aria-haspopup="dialog"', 'id="trackerFastingRow"', 'id="trackerFastingToggleBtn"'], mustExclude: ['id="qadaCalcAyatCount"', 'id="qadaCalcFastingDays"', "tracker-page-head", "tracker-page-title", 'id="trackerTasbihResetConfirmBox"', 'id="trackerTasbihCustomRow"', "اضغط للتسبيح", ">مسبحة الذكر والتسبيح<", "tracker-tasbih-workspace", "tasbih-shared.css"], mustMatch: [/<h1[^>]*class="sr-only"[^>]*>[\s\S]*?عملي/] },
+    { file: "trackerHtml", mustInclude: ['id="tasbihFab"', 'aria-haspopup="dialog"', 'id="trackerFastingToggleBtn"', 'class="tracker-checklist-head-start"'], mustExclude: ['id="trackerFastingRow"', 'id="qadaCalcAyatCount"', 'id="qadaCalcFastingDays"', "tracker-page-head", "tracker-page-title", 'id="trackerTasbihResetConfirmBox"', 'id="trackerTasbihCustomRow"', "اضغط للتسبيح", ">مسبحة الذكر والتسبيح<", "tracker-tasbih-workspace", "tasbih-shared.css"], mustMatch: [/<h1[^>]*class="sr-only"[^>]*>[\s\S]*?عملي/] },
     { file: "amlHtml", mustInclude: ['id="readerProgressBar"', 'id="readerProgressPct"', 'id="readerBackBtn"', 'id="readerTitle"', 'id="readerSaveBtn"', 'id="readerShareBtn"', 'id="readerGuideBtn"', 'id="readerAutoScrollBtn"', 'id="readerTasbihFab"', 'id="readerScrollTopBtn"', "إرشادات التحضير والأداء", "#ic-menu_book"], mustExclude: ["readerCopyBtn", "#ic-water_drop", 'id="readerSearchBtn"', 'id="readerSearchBar"', 'id="readerTypoBtn"', 'id="readerTypoPopover"', 'id="readerSourceBtn"', 'id="readerSourcePopover"', 'id="readerReciteDock"', 'id="readerReciteDockBtn"', 'id="readerCounterBtn"', 'id="readerCounterStrip"', 'id="readerPrepDisclosure"', 'id="readerCompleteBar"'] }
   ]);
 
@@ -1816,15 +1816,15 @@ export function validateA11y() {
       newYear.key === "2026-01-01" && newYear.dow === 4,
       "nextGregorianCivilDate must accurately advance across leap-year Feb 29, non-leap Feb 28, and Dec 31->Jan 1 boundaries"
     );
-    helpers.scheduleMonthlyTimetablePrecompute({ year: 1448, month: 6, ramadanYear: 1448 });
+    helpers.scheduleMonthlyTimetablePrecompute({ year: 1448, month: 6 });
     assert(idleQueue.length === 1, "scheduleMonthlyTimetablePrecompute must queue one idle slice at a time");
     while (idleQueue.length) idleQueue.shift().fn();
     assert(
-      warmedKeys.has("1448-7") && warmedKeys.has("1448-5") && warmedKeys.has("1448-9") && warmedKeys.size === 3,
-      `Idle precomputation must warm month+1 (1448-7), month-1 (1448-5), and Ramadan (1448-9), got [${[...warmedKeys.keys()].join(", ")}]`
+      warmedKeys.has("1448-7") && warmedKeys.has("1448-5") && warmedKeys.size === 2,
+      `Idle precomputation must warm month+1 (1448-7) and month-1 (1448-5), got [${[...warmedKeys.keys()].join(", ")}]`
     );
     warmedKeys.clear();
-    helpers.scheduleMonthlyTimetablePrecompute({ year: 1448, month: 1, ramadanYear: 1448 });
+    helpers.scheduleMonthlyTimetablePrecompute({ year: 1448, month: 1 });
     const pendingId = idleQueue[0]?.id;
     helpers.cancelMonthlyTimetablePrecompute();
     while (idleQueue.length) idleQueue.shift().fn();

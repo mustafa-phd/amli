@@ -380,7 +380,6 @@
 .imsakiyah-month-title{flex:1 1 auto;text-align:center;font:700 0.9375rem/1.4 var(--f);color:var(--c-on-surface)}
 .imsakiyah-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .imsakiyah-action-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:6px 14px;border-radius:var(--shape-full);font:600 0.75rem/1.4 var(--f);flex:1 1 9.5rem;white-space:nowrap;text-align:center}
-.imsakiyah-action-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary)}
 .imsakiyah-fast-legend{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;font:500 0.6875rem/1.5 var(--f)}
 .imsakiyah-mina-note{display:flex;align-items:flex-start;gap:6px;font:500 0.6875rem/1.55 var(--f)}
 .imsakiyah-mina-note svg{flex-shrink:0;margin-top:2px;color:var(--c-primary)}

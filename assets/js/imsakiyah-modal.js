@@ -101,7 +101,6 @@ function cancelMonthlyTimetablePrecompute() {
 function scheduleMonthlyTimetablePrecompute({
   year,
   month,
-  ramadanYear,
   coords = state.coords,
   calcSettings = state.calcSettings,
   timeZone = getActiveTimeZone(),
@@ -111,8 +110,7 @@ function scheduleMonthlyTimetablePrecompute({
   cancelMonthlyTimetablePrecompute();
   const candidates = [
     shiftHijriMonth(year, month, 1),
-    shiftHijriMonth(year, month, -1),
-    { year: ramadanYear, month: 9 }
+    shiftHijriMonth(year, month, -1)
   ];
   const seen = new Set([`${year}-${month}`]);
   const targets = [];
@@ -183,13 +181,6 @@ function getTodayHijriForDisplay(now = new Date()) {
   const tz = getActiveTimeZone();
   const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
   return addHijriDays(computeAutoHijriDate(now, null, tz), offset);
-}
-
-function getRamadanTargetYear(todayHijri) {
-  const h = todayHijri && todayHijri.year && todayHijri.month
-    ? todayHijri
-    : getTodayHijriForDisplay(new Date());
-  return h.month <= 9 ? h.year : h.year + 1;
 }
 
 function getCalcMethodLabelAr(methodId) {
@@ -744,7 +735,6 @@ function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fast
 function bindMonthlyTimetableHandlers(dlgBody) {
   const prevBtn = $("#imsakiyahPrevMonthBtn", dlgBody);
   const nextBtn = $("#imsakiyahNextMonthBtn", dlgBody);
-  const ramadanBtn = $("#imsakiyahRamadanBtn", dlgBody);
   const printBtn = $("#imsakiyahPrintBtn", dlgBody);
   const scrollShell = $("#imsakiyahScrollShell", dlgBody);
   const tableWrap = $("#imsakiyahTableWrap", dlgBody);
@@ -830,15 +820,6 @@ function bindMonthlyTimetableHandlers(dlgBody) {
 
   if (prevBtn) prevBtn.onclick = () => shiftMonth(-1);
   if (nextBtn) nextBtn.onclick = () => shiftMonth(1);
-  if (ramadanBtn) {
-    ramadanBtn.onclick = () => {
-      const targetRamadanYear = getRamadanTargetYear(getTodayHijriForDisplay(new Date()));
-      state.activeModal.year = targetRamadanYear;
-      state.activeModal.month = 9;
-      renderMonthlyTimetableBody();
-      announceStatus(`عرض إمساكية رمضان ${targetRamadanYear} هـ`);
-    };
-  }
   if (printBtn) {
     printBtn.onclick = () => {
       flushPendingImsakiyahRows();
@@ -869,15 +850,12 @@ function getImsakiyahSheetRefs(sheet) {
   if (sheet._imsakiyahSheetRefs) return sheet._imsakiyahSheetRefs;
   const metaEl = $("#imsakiyahMeta", sheet);
   const legendEl = $("#imsakiyahFastLegend", sheet);
-  const ramadanBtnEl = $("#imsakiyahRamadanBtn", sheet);
   const refs = {
     metaEl,
     metaCityEl: metaEl ? $("#imsakiyahMetaCity", metaEl) : null,
     metaMethodEl: metaEl ? $("#imsakiyahMetaMethod", metaEl) : null,
     metaTzEl: metaEl ? $("#imsakiyahMetaTz", metaEl) : null,
     monthLabelEl: $("#imsakiyahMonthLabel", sheet),
-    ramadanBtnEl,
-    ramadanLabelEl: ramadanBtnEl ? $("span", ramadanBtnEl) : null,
     legendEl,
     legendObligatoryEl: legendEl ? $("#imsakiyahLegendObligatory", legendEl) : null,
     legendRecommendedEl: legendEl ? $("#imsakiyahLegendRecommended", legendEl) : null,
@@ -942,8 +920,6 @@ function renderMonthlyTimetableBody(options = {}) {
     ? `${state.location.cityAr}، ${state.location.countryAr}`
     : cityBase;
   const methodLabel = getCalcMethodLabelAr(state.calcSettings && state.calcSettings.method);
-  const ramadanYear = getRamadanTargetYear(todayHijri);
-  const isRamadanView = month === 9 && year === ramadanYear;
 
   const tableData = computeMonthlyTimetable({
     year,
@@ -982,14 +958,12 @@ function renderMonthlyTimetableBody(options = {}) {
   const monthTitleText = `${tableData.monthName} ${tableData.year} هـ`;
   const wrapAriaLabel = `جدول الإمساكية لشهر ${tableData.monthName} ${tableData.year} هـ`;
   const tableAriaLabel = `جدول أوقات الصلاة لشهر ${tableData.monthName} ${tableData.year} هـ`;
-  const ramadanBtnText = `إمساكية رمضان ${ramadanYear}\u00A0هـ`;
 
   const existingSheet = $("#imsakiyahSheet", dlgBody);
   const existingTbody = existingSheet ? $("#imsakiyahTable tbody", existingSheet) : null;
   const precomputeAdjacentMonths = () => scheduleMonthlyTimetablePrecompute({
     year,
     month,
-    ramadanYear,
     coords: state.coords,
     calcSettings: state.calcSettings,
     timeZone: tz,
@@ -1007,13 +981,6 @@ function renderMonthlyTimetableBody(options = {}) {
       if (refs.metaEl.innerHTML !== metaHtml) refs.metaEl.innerHTML = metaHtml;
     }
     setTextIfChanged(refs.monthLabelEl, monthTitleText);
-    if (refs.ramadanBtnEl) {
-      const nextPressed = String(isRamadanView);
-      if (refs.ramadanBtnEl.getAttribute("aria-pressed") !== nextPressed) {
-        refs.ramadanBtnEl.setAttribute("aria-pressed", nextPressed);
-      }
-      setTextIfChanged(refs.ramadanLabelEl, ramadanBtnText);
-    }
     if (refs.legendObligatoryEl && refs.legendRecommendedEl && refs.fastCountEl) {
       const hideObligatory = obligatoryCount <= 0;
       const hideRecommended = recommendedCount <= 0;
@@ -1068,10 +1035,6 @@ function renderMonthlyTimetableBody(options = {}) {
         </button>
       </div>
       <div class="imsakiyah-actions">
-        <button type="button" class="btn tonal sl imsakiyah-action-btn" id="imsakiyahRamadanBtn" aria-pressed="${String(isRamadanView)}">
-          ${ic("nights_stay", "s18")}
-          <span>${ramadanBtnText}</span>
-        </button>
         <button type="button" class="btn outlined sl imsakiyah-action-btn" id="imsakiyahPrintBtn">
           ${ic("print", "s18")}
           <span>طباعة الإمساكية</span>
@@ -1299,12 +1262,10 @@ Object.assign(lazyHooks, {
   renderMonthlyTimetableBody,
   getFastingDayInfo,
   computeMonthlyTimetable,
-  clearMonthlyTimetableCache,
-  getRamadanTargetYear
+  clearMonthlyTimetableCache
 });
 
 export {
-  getRamadanTargetYear,
   getFastingDayInfo,
   computeMonthlyTimetable,
   clearMonthlyTimetableCache,
