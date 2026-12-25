@@ -1,6 +1,6 @@
 {
-  "name": "مفاتيح الجنان",
-  "short_name": "مفاتيح الجنان",
+  "name": "إعمالي",
+  "short_name": "إعمالي",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#F5FBF8",
@@ -28,7 +28,7 @@
     }
   ],
   "id": "/",
-  "description": "أوقات الصلاة وأعمال اليوم ومفاتيح الجنان بلا إنترنت",
+  "description": "تطبيق إعمالي لأوقات الصلاة وأعمال اليوم والأدعية والزيارات بلا إنترنت",
   "categories": [
     "lifestyle",
     "books",

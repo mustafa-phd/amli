@@ -2582,7 +2582,7 @@ export async function validateCalendarUx() {
     {
       file: "calendar.html",
       mustInclude: [
-        ["<title>مفاتيح الجنان — بحث</title>", "calendar.html must keep title 'مفاتيح الجنان — بحث'"],
+        ["<title>إعمالي — بحث</title>", "calendar.html must keep title 'إعمالي — بحث'"],
         ['id="searchAllActsLabel">جميع الأعمال</span>', "calendar.html must keep 'جميع الأعمال' section heading"],
         ['id="searchActsToggle"', "calendar.html must render accessible 'الأعمال' accordion toggle and panel"],
         ['aria-controls="searchActsPanel"', "calendar.html must render accessible 'الأعمال' accordion toggle and panel"],
@@ -2711,7 +2711,7 @@ export async function validateLibrarySearchPicker() {
     {
       file: "library.html",
       mustInclude: [
-        ["<title>مفاتيح الجنان — محفوظاتي</title>", "library.html must remain named 'محفوظاتي'"],
+        ["<title>إعمالي — محفوظاتي</title>", "library.html must remain named 'محفوظاتي'"],
         ['aria-label="محفوظاتي"', "library.html #tab-library must keep aria-label='محفوظاتي'"],
         ['id="librarySearchInput"', "library.html must include RTL type='search' #librarySearchInput"],
         ['id="librarySearchClearBtn"', "library.html must include #librarySearchClearBtn"],

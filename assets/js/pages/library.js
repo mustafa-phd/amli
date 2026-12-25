@@ -54,7 +54,7 @@ function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null
   const shelf = getCanonicalShelf(it);
   const itemType = typeof it.type === "string" ? it.type.trim() : "";
   const showType = options?.showType !== false;
-  const metaText = formatDeedMetaSubtitle(shelf, itemType, { showShelf, showType, fallback: "مفاتيح الجنان" });
+  const metaText = formatDeedMetaSubtitle(shelf, itemType, { showShelf, showType, fallback: "إعمالي" });
   const progBadgeHtml = nonActionable ? "" : renderProgressBadgeHtml(dateKey, itemId, totalSteps, prog);
   const progFootHtml = progBadgeHtml ? `<div class="card-prog-foot">${progBadgeHtml}</div>` : "";
   const btn = el("button", {
@@ -427,7 +427,7 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
     const isSaved = savedSet.has(itemId);
     const typeName = typeof it.type === "string" && it.type.trim() ? it.type.trim() : "";
     const shelfName = getCanonicalShelf(it);
-    const metaText = normalizeUiDigits(formatDeedMetaSubtitle(shelfName, typeName, { fallback: "مفاتيح الجنان" }));
+    const metaText = normalizeUiDigits(formatDeedMetaSubtitle(shelfName, typeName, { fallback: "إعمالي" }));
     const displayTitle = normalizeUiDigits(it.title || "");
     const ariaLabel = buildPickerRowAriaLabel(isSaved, displayTitle, targetCol.name);
     const onRowClick = () => {
@@ -623,17 +623,17 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
   dlgBody.innerHTML = `
     <div class="lib-picker-wrap">
-      <div class="sbar lib-picker-search-wrap" role="search" aria-label="البحث في جميع أعمال مفاتيح الجنان">
-        <label class="sr-only" for="libPickerSearchInput">ابحث في جميع أعمال مفاتيح الجنان</label>
+      <div class="sbar lib-picker-search-wrap" role="search" aria-label="البحث في جميع أعمال إعمالي">
+        <label class="sr-only" for="libPickerSearchInput">ابحث في جميع أعمال إعمالي</label>
         ${ic("search", "s18")}
-        <input type="search" id="libPickerSearchInput" placeholder="ابحث في جميع الأعمال (مثال: دعاء كميل)..." autocomplete="off" dir="rtl" value="${escapeHtml(cleanInitial)}" aria-label="ابحث في جميع أعمال مفاتيح الجنان">
+        <input type="search" id="libPickerSearchInput" placeholder="ابحث في جميع الأعمال (مثال: دعاء كميل)..." autocomplete="off" dir="rtl" value="${escapeHtml(cleanInitial)}" aria-label="ابحث في جميع أعمال إعمالي">
         <button type="button" class="icon-btn sl" id="libPickerSearchClearBtn" aria-label="مسح البحث" title="مسح البحث" ${cleanInitial.trim() ? "" : "hidden"}>${ic("close", "s18")}</button>
       </div>
       <div class="lib-picker-meta">
         <span>اختر الأعمال لإضافتها أو إزالتها مباشرةً</span>
         <span class="lib-picker-selected-pill" id="libPickerSelectedCount">في المجموعة: ${Array.isArray(targetCol.items) ? targetCol.items.length : 0}</span>
       </div>
-      <div class="lib-picker-list" id="libPickerList" role="group" aria-label="قائمة أعمال مفاتيح الجنان"></div>
+      <div class="lib-picker-list" id="libPickerList" role="group" aria-label="قائمة أعمال إعمالي"></div>
       <div class="lib-picker-footer" id="libPickerFooter" hidden>
         <span class="lib-picker-count" id="libPickerCount"></span>
         <button type="button" class="btn tonal sl lib-picker-more-btn" id="libPickerMoreBtn">عرض المزيد</button>

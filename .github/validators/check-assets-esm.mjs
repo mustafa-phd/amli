@@ -1707,6 +1707,8 @@ export async function validateStaticAssets() {
 
   try {
     const manifest = readJson("manifest.json");
+    if (manifest.name !== "إعمالي") errors.push(`manifest.json: name must be "إعمالي" (found ${JSON.stringify(manifest.name)})`);
+    if (manifest.short_name !== "إعمالي") errors.push(`manifest.json: short_name must be "إعمالي" (found ${JSON.stringify(manifest.short_name)})`);
     if (manifest.start_url) checkPath("manifest.json", manifest.start_url);
     for (const ic of manifest.icons || []) checkPath("manifest.json", ic.src);
   } catch {

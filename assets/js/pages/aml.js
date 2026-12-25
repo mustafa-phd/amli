@@ -1490,7 +1490,7 @@ async function openItemReader(
   const titleEl = $("#readerTitle");
   if (titleEl) titleEl.textContent = normalizeUiDigits(it.title);
   if (typeof document !== "undefined" && it.title) {
-    document.title = `${normalizeUiDigits(it.title)} — مفاتيح الجنان`;
+    document.title = `${normalizeUiDigits(it.title)} — إعمالي`;
   }
   state.activeReader = { dateKey, itemId: "m-" + it.id, title: normalizeUiDigits(it.title), item: it, totalSteps: 0, textLength: getItemReadingTextLength(it) };
   syncReaderSaveButton(it);
@@ -1780,7 +1780,7 @@ function setPageTitle(title) {
 }
 
 function setDeedDocumentTitle(item) {
-  if (item?.title) setPageTitle(`${normalizeUiDigits(item.title)} — مفاتيح الجنان`);
+  if (item?.title) setPageTitle(`${normalizeUiDigits(item.title)} — إعمالي`);
 }
 
 function renderMissingDeedState(notFound = false) {
@@ -1789,7 +1789,7 @@ function renderMissingDeedState(notFound = false) {
   if (titleEl) {
     titleEl.textContent = notFound ? "العمل غير موجود" : "اختر عملاً للقراءة";
   }
-  setPageTitle(notFound ? "مفاتيح الجنان — العمل غير موجود" : "مفاتيح الجنان — قراءة العمل");
+  setPageTitle(notFound ? "إعمالي — العمل غير موجود" : "إعمالي — قراءة العمل");
   for (const id of ["#readerSaveBtn", "#readerShareBtn", "#readerGuideBtn", "#readerAutoScrollBtn"]) {
     const btn = $(id);
     if (btn) btn.hidden = true;
@@ -1798,7 +1798,7 @@ function renderMissingDeedState(notFound = false) {
     bodyEl.innerHTML = `
       <div class="dlg-state" role="status" aria-live="polite">
         ${ic("menu_book", "s20")}
-        <p class="dlg-state-text">${notFound ? "تعذر العثور على هذا العمل في فهرس مفاتيح الجنان." : "لم يُحدَّد رقم عمل لعرضه في هذه الصفحة."}</p>
+        <p class="dlg-state-text">${notFound ? "تعذر العثور على هذا العمل في فهرس إعمالي." : "لم يُحدَّد رقم عمل لعرضه في هذه الصفحة."}</p>
         <div class="aml-empty-actions">
           <a class="btn tonal sl" href="/calendar">تصفح جميع الأعمال</a>
           <a class="btn outlined sl" href="/">العودة إلى أوقات</a>

@@ -22,7 +22,7 @@ const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
 const SW_PERIODIC_SYNC_TAG = "prayer-alerts-sync";
 const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * MIN_MS;
-const HIJRI_OCCASION_TITLE = "مفاتيح الجنان — تذكير بمناسبة هجرية";
+const HIJRI_OCCASION_TITLE = "إعمالي — تذكير بمناسبة هجرية";
 
 const EXTRA_ALERT_STATION_IDS = new Set([
   "nafila_fajr", "nafila_dhuhr", "nafila_asr",
