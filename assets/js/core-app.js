@@ -122,8 +122,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=73";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=73";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=74";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=74";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -227,11 +227,8 @@ function getNotifPermission(force = false) {
   return _npVal;
 }
 function setNotifPermissionCache(perm) { const N = _getNotifCtor(); _npRef = N; return (_npVal = N ? (perm || N.permission || "") : ""); }
-const canExpandNotifPopover = () => {
-  const perm = getNotifPermission();
-  return perm === "denied" || (normalizeAlertPrefs(state.alertPrefs).enabled !== false && perm === "granted");
-};
-const canExpandPopover = id => id !== "notifPopover" || (normalizeAlertPrefs(state.alertPrefs).enabled !== false && getNotifPermission() === "granted");
+const canExpandNotifPopover = () => getNotifPermission() === "denied";
+const canExpandPopover = id => id !== "notifPopover" || canExpandNotifPopover();
 const syncPopBtn = (t, targetId, expanded, canExpand = canExpandPopover(targetId)) => syncDisclosureTrigger(t, { targetId, expanded, canExpand });
 function closeHeaderPopovers(exceptPanelId = null) {
   let closedTrigger = null;
@@ -279,20 +276,35 @@ function showPrayerNotification(title, options) {
   try { new Notification(title, options); return true; } catch { return false; }
 }
 const syncAlertPrefsUI = () => lazyHooks.syncAlertPrefsUI?.();
+function syncNotifBtnVisibility(btn, isHidden) {
+  if (!btn) return;
+  const wrap = $("#notifMenuWrap");
+  if (isHidden) {
+    closeHeaderPopovers();
+    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+    if (activeEl && (activeEl === btn || wrap?.contains?.(activeEl))) {
+      const target = $("#settingsBtn") || $("#monthlyTimetableBtn") || $("#hijriOffsetBtn") || $("main");
+      if (target) focusElementSafely(target);
+      else activeEl.blur?.();
+    }
+  }
+  btn.hidden = isHidden;
+  if (wrap) wrap.hidden = isHidden;
+}
 function syncNotifBtn() {
   if (typeof lazyHooks.syncNotifBtnFull === "function") return lazyHooks.syncNotifBtnFull();
   const btn = $("#notifBtn"), icon = $("#notifIcon");
   if (!btn) return;
-  btn.hidden = false;
   const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
   const perm = getNotifPermission();
   const active = alertsEnabled && perm === "granted";
+  syncNotifBtnVisibility(btn, active);
   let label = "تفعيل الإشعارات", title = label;
   if (perm === "denied") { label = "الإشعارات محظورة — عرض خطوات التفعيل"; title = "الإشعارات محظورة"; }
   else if (active) { label = title = "الإشعارات مفعّلة"; }
   else if (alertsEnabled && !perm) { label = title = "إشعارات النظام غير مدعومة"; }
   if (icon) setSvgIcon(icon, active ? "notifications_active" : "notifications");
-  const canExpand = active || perm === "denied", panel = $("#notifPopover");
+  const canExpand = perm === "denied", panel = $("#notifPopover");
   btn.classList.toggle("is-active", active);
   btn.setAttribute("aria-label", label);
   btn.title = title;

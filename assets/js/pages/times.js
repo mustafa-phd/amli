@@ -2632,6 +2632,9 @@ WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey, alertKey }) => {
     StateMod.safeSetStorageItem(storageKey, state[stateKey] ? "1" : "0");
     notifyBackupDataChanged();
     syncWorshipToggleSummary();
+    if (state.activeModal?.isMonthlyTimetable) {
+      lazyHooks.renderMonthlyTimetableBody?.();
+    }
     scheduleWorshipToggleRender({
       fullRender: true,
       skipAlertSync: Boolean(alertKey),

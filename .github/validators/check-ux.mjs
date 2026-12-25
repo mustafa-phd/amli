@@ -886,7 +886,9 @@ export async function validateUxCore(datasets) {
       const dom = createNotificationMockDocument({
         page: "settings",
         extraElements: [
+          ["notifMenuWrap", "div", { hidden: false }],
           ["notifPopover", "div", { hidden: true }],
+          ["settingsBtn", "a"],
           ["modalRoot", "div", { hidden: false }],
           "locCurrentCity", "locCurrentBadge", "locCurrentCoords",
           ["settingsAlertsCard", "section"],
@@ -916,23 +918,26 @@ export async function validateUxCore(datasets) {
       state.stations = [];
       state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, dhuhr: true, maghrib: true });
 
+      let settingsFocused = false;
+      byId.get("settingsBtn").focus = () => { settingsFocused = true; dom.doc.activeElement = byId.get("settingsBtn"); };
       syncNotifBtn();
+      assert(byId.get("notifBtn").hidden === false && byId.get("notifMenuWrap").hidden === false, "Default permission must keep #notifBtn and #notifMenuWrap visible");
+      dom.doc.activeElement = byId.get("notifBtn");
       await handleNotifBtnClick({ stopPropagation() {} });
       assert(permRequestCount === 1 && byId.get("notifPopover").hidden === true, "Clicking #notifBtn while permission==='default' must enable directly without opening popover");
-      assert(byId.get("notifBtn").getAttribute("aria-label") === "الإشعارات مفعّلة" && byId.get("notifBtn").classList.contains("is-active"), "Enabled #notifBtn must have active label and class");
-
-      await handleNotifBtnClick({ stopPropagation() {} });
-      assert(byId.get("notifPopover").hidden === false && byId.get("notifBtn").getAttribute("aria-expanded") === "true" && byId.get("notifStateBadge").textContent === "مفعّلة" && byId.get("notifStatusText").textContent === "", "Clicking #notifBtn while enabled must open #notifPopover cleanly");
+      assert(byId.get("notifBtn").hidden === true && byId.get("notifMenuWrap").hidden === true && settingsFocused === true, "Enabling notifications must hide #notifBtn and #notifMenuWrap and safely transfer focus away from #notifBtn");
+      assert(byId.get("notifBtn").getAttribute("aria-label") === "الإشعارات مفعّلة" && byId.get("notifBtn").classList.contains("is-active"), "Enabled #notifBtn must retain active label and class");
 
       handleNotifDisableClick({ preventDefault() {}, stopPropagation() {} });
       assert(state.alertPrefs.enabled === false && byId.get("notifPopover").hidden === true, "handleNotifDisableClick must disable and immediately close #notifPopover");
+      assert(byId.get("notifBtn").hidden === false && byId.get("notifMenuWrap").hidden === false, "Disabling notifications must restore #notifBtn and #notifMenuWrap");
       assert(byId.get("notifBtn").getAttribute("aria-expanded") === null && byId.get("notifBtn").getAttribute("aria-controls") === null && byId.get("notifBtn").getAttribute("aria-label") === "تفعيل الإشعارات" && !byId.get("notifBtn").classList.contains("is-active"), "Disabled #notifBtn must revert ARIA and active class");
       assert(byId.get("notifDisableBtn").getAttribute("aria-pressed") === "true" && byId.get("settingsNotifDisableBtn").getAttribute("aria-pressed") === "true", "Disable buttons must reflect aria-pressed='true'");
       assert(JSON.parse(mockStorage.getItem("mafatih_alert_prefs_v1")).enabled === false, "handleNotifDisableClick must persist enabled: false");
       assert(coreHooks.scheduleNextStationAlert(new Date("2026-06-15T09:00:00Z"), [{ id: "dhuhr", name: "صلاة الظهر", time: new Date("2026-06-15T10:00:00Z"), isCore: true }]) === null, "scheduleNextStationAlert must schedule nothing when alertPrefs.enabled === false");
 
       await handleNotifBtnClick({ stopPropagation() {} });
-      assert(state.alertPrefs.enabled === true && byId.get("notifPopover").hidden === true && byId.get("notifBtn").classList.contains("is-active"), "Clicking #notifBtn while disabled must directly re-enable without opening popover");
+      assert(state.alertPrefs.enabled === true && byId.get("notifPopover").hidden === true && byId.get("notifBtn").hidden === true && byId.get("notifMenuWrap").hidden === true && byId.get("notifBtn").classList.contains("is-active"), "Clicking #notifBtn while disabled must directly re-enable and hide #notifBtn without opening popover");
 
       assert(formatApproxCoords(24.7136, 46.6753) === "24.71°, 46.68°" && formatApproxCoords(31.891234, 47.213456) === "31.89°, 47.21°", "formatApproxCoords must round to 2 decimals");
       state.location = { lat: 24.713649, lng: 46.675296, cityAr: "الرياض", countryAr: "السعودية", tz: "Asia/Riyadh", source: "gps" };
@@ -1529,7 +1534,7 @@ export function validateA11y() {
     { file: "assets/css/settings.css", mustMatch: [/\.settings-alerts-card \.notif-sound-select\{[^}]*--c-control-border/] },
     { file: "assets/css/times.css", mustInclude: [".state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}", ".state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}", "#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:nowrap}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top > :first-child{flex:1 1 auto;min-width:0}"], mustMatch: [/html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/] },
     { file: "assets/css/calendar.css", mustInclude: [".cat-item:not(.is-zero):not(:disabled)"], mustMatch: [/html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/, /html\[data-contrast="high"\]\s+:where\(\.cat-item\.is-zero\s*,\s*\.cat-item:disabled\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/, /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s+\.cat-count\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\s+\.cat-count\{[^}]*background:\s*var\(--c-sc-lowest\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--hc-border-c\)/] },
-    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today td.imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;grid-template-columns:16% 18% 10.5% 13.5% repeat(4,10.5%)}"], mustMatch: [/\.imsakiyah-table\{[^}]*display:block/, /\.imsakiyah-table thead\{position:sticky;top:0;/, /\.imsakiyah-table thead th:first-child\{position:sticky;inset-inline-start:0;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}"] },
+    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today td.imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;grid-template-columns:minmax(9.75rem,1.95fr) repeat(6,minmax(4.75rem,1fr))}", '.imsakiyah-table[data-cols="8"] thead tr,.imsakiyah-table[data-cols="8"] tbody tr{grid-template-columns:minmax(9.75rem,1.9fr) repeat(7,minmax(4.75rem,1fr))}', '.imsakiyah-table[data-cols="9"] thead tr,.imsakiyah-table[data-cols="9"] tbody tr{grid-template-columns:minmax(9.5rem,1.85fr) repeat(8,minmax(4.75rem,1fr))}', '.imsakiyah-table[data-cols="10"] thead tr,.imsakiyah-table[data-cols="10"] tbody tr{grid-template-columns:minmax(9.5rem,1.8fr) repeat(9,minmax(4.75rem,1fr))}'], mustMatch: [/\.imsakiyah-table\{[^}]*display:block/, /\.imsakiyah-table thead\{position:sticky;top:0;/, /\.imsakiyah-table thead th:first-child\{position:sticky;inset-inline-start:0;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day"] },
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
@@ -1537,7 +1542,7 @@ export function validateA11y() {
     { file: "assets/js/ui-helpers.js", mustInclude: ["export function syncBoundStepperFocus(", "export function buildEmptyStateNode("] },
     { file: "assets/js/collections-prefs.js", mustInclude: ["syncBoundStepperFocus(", "fallbackEl: range"] },
     { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/] },
-    { file: "assets/js/notif-ui.js", mustInclude: ["syncDisclosureTrigger", 'Notification.permission === "granted"'], mustExclude: ['if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'] },
+    { file: "assets/js/notif-ui.js", mustInclude: ["btn.hidden = isEnabledActive;", "if (wrap) wrap.hidden = isEnabledActive;", "focusElementSafely(fallback)", "const canExpand = isPermissionDenied;", 'notifPerm === "granted"'], mustExclude: ['if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'] },
     { file: "assets/js/tasbih-modal.js", mustInclude: ["syncDisclosureTrigger", '"#tasbihFab", "#readerTasbihFab"', "function syncTasbihSubModalTrigger(", 'id="tasbihPresetMenu" role="region" aria-label="صيغ التسبيح"', 'aria-current="true"', 'e.key === "ArrowLeft" || e.key === "ArrowRight"', 'document.addEventListener("focusin",', '"aria-current": isActive ? "step" : null', 'pill.setAttribute("aria-current", "step")', 'pill.removeAttribute("aria-current")'], mustExclude: ['id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot"', 'id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot"', 'role="listbox"', 'aria-haspopup="listbox"', 'role="option"'], mustNotMatch: [/else if\s*\(e\.key\s*===\s*["']Tab["']\)/] },
     { file: "assets/js/pages/library.js", mustInclude: ["function restoreLibraryFocusAfterRemoval(", 'firstNewCard.querySelector("button.lib-card")', 'fallbackFocusTarget: () => $("#libraryQuickAddBtn") || $("#librarySearchInput")', 'fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")', 'fallbackFocusTarget: () => $("#libraryCollectionBar")?.querySelector?.(\'.chip[data-col-id="all"]\') || null'] },
     { file: "assets/js/pages/calendar.js", mustMatch: [/document\.addEventListener\("focusin",\s*e\s*=>\s*\{[\s\S]*?getSearchAccordionElements\("cats"\)[\s\S]*?setSearchCatsDropdownOpen\(false\)/] },
@@ -1548,7 +1553,7 @@ export function validateA11y() {
     { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "StateMod.syncDeedCompletionStatus("], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
     { file: "assets/js/skeleton-boot.js", mustInclude: ['closest?.("button[data-sk-label]")', 'btn.querySelector("[data-sk]")', 'btn.removeAttribute("aria-label")', 'btn.removeAttribute("data-sk-label")'] },
     { file: "assets/js/location-ip.js", mustInclude: ["announceStatus("] },
-    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("td", { class: "imsakiyah-day-cell", role: "cell" }', 'el("td", { class: "imsakiyah-date-cell", role: "cell" }, hijriDateEl, gregDateEl)', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })"], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows"], mustMatch: [/el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/] },
+    { file: "assets/js/imsakiyah-modal.js", mustInclude: ["transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("td", { class: "imsakiyah-date-cell", role: "cell" }, dayMainEl, gregDateEl)', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })"], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "imsakiyah-day-cell"], mustMatch: [/el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/] },
     { file: "settings.html", mustInclude: ['class="settings-font-preview arabic-box" role="region"', 'class="settings-ui-preview" role="region"'], mustMatch: [/id="settingsBtn"[^>]*aria-label="الإعدادات،\s*العودة إلى أوقات"/] },
     { file: "tracker.html", mustInclude: ['id="trackerHistoryGrid" role="group"'], mustMatch: [/id="trackerFastingBox"[^>]*aria-label="0 صيام،\s*اضغط لتسجيل صيام هذا اليوم"/] },
     { file: "aml.html", mustMatch: [/id="readerGuideBtn"[^>]*aria-label="الإرشادات،\s*التحضير والأداء"/] },
@@ -1784,8 +1789,7 @@ export function validateA11y() {
 
   const overlaysPrintBlock = overlaysCss.match(/@media print\{([\s\S]*?)\n\}/)?.[1] || "";
   assert(Boolean(overlaysPrintBlock) && /\.imsakiyah-table\{[^}]*display:table!important/.test(overlaysPrintBlock) && overlaysPrintBlock.includes(".imsakiyah-table thead{display:table-header-group!important;position:static!important}") && /\.imsakiyah-table tbody\{[^}]*display:table-row-group!important/.test(overlaysPrintBlock) && overlaysPrintBlock.includes(".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:table-row!important}") && overlaysPrintBlock.includes(".imsakiyah-table thead th,.imsakiyah-table tbody td{display:table-cell!important}") && /\.imsakiyah-table tbody tr\{[^}]*content-visibility:visible!important/.test(overlaysPrintBlock), "assets/css/overlays.css @media print must restore table, table-header-group, table-row-group, table-row, table-cell, and content-visibility:visible for .imsakiyah-table");
-  const headerColCount = (imsakiyahJs.match(/<th scope="col" role="columnheader">/g) || []).length;
-  assert(headerColCount === 8, `assets/js/imsakiyah-modal.js must declare 8 columnheader cells (found ${headerColCount})`);
+  assert(imsakiyahJs.includes('buildMonthlyTimetableHeadRowHtml(timeCols)') && imsakiyahJs.includes('<th scope="col" role="columnheader">اليوم والتاريخ</th>') && imsakiyahJs.includes('<th scope="col" role="columnheader">${escapeHtml(c.label)}</th>'), "assets/js/imsakiyah-modal.js must dynamically render merged Date+Weekday columnheader plus active time columnheaders");
 
   const imsakiyahHelpersStart = imsakiyahJs.indexOf("let precomputeHandle = null;");
   const imsakiyahHelpersEnd = imsakiyahJs.indexOf("function getTodayHijriForDisplay(", imsakiyahHelpersStart);
@@ -2422,7 +2426,7 @@ export async function validateCalendarUx() {
       const origDlgQs = dlgBody.querySelector.bind(dlgBody);
       withMockEnv(
         {
-          stateKeys: ["activeModal", "hijriOffset", "coords", "location", "calcSettings", "cityTimeZone"],
+          stateKeys: ["activeModal", "hijriOffset", "coords", "location", "calcSettings", "cityTimeZone", "showIshaOpt", "showShuruq", "showAsrFadila"],
           cleanup() {
             dlgBody.querySelector = origDlgQs;
           }
@@ -2446,18 +2450,18 @@ export async function validateCalendarUx() {
         lazyHooks.renderMonthlyTimetableBody();
         assert(tbodyEl.innerHTML !== amarahRows, "Incremental Imsakiyah refresh must update tbody rows when location/method changes");
 
-        // 10e. Date column first (Hijri primary + MM/DD numeric Gregorian), Day column second (weekday preserved), crescent cue on ALL fasting days
+        // 10e. Merged Date+Weekday column first (weekday + Hijri primary, MM/DD numeric Gregorian underneath), crescent cue on ALL fasting days
         const parseRowDayLabels = html => {
           const rows = [];
-          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-date-cell"[^>]*><div class="imsakiyah-date-hijri">([^<]+)<\/div><div class="imsakiyah-date-greg">([^<]+)<\/div><\/td><td class="imsakiyah-day-cell"[^>]*><div class="imsakiyah-day-main"><span>([^<]+)<\/span>([\s\S]*?)<\/div>([\s\S]*?)<\/td>/g;
+          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-date-cell"[^>]*><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">([^<]+)<\/span><span class="imsakiyah-date-hijri">([^<]+)<\/span>([\s\S]*?)<\/div><div class="imsakiyah-date-greg">([^<]+)<\/div>([\s\S]*?)<\/td>/g;
           let m;
           while ((m = trRe.exec(html)) !== null) {
             rows.push({
               trAttrs: m[1],
-              hijriText: m[2].trim(),
-              gregText: m[3].trim(),
-              dayLabel: m[4].trim(),
-              dayMainRest: m[5],
+              dayLabel: m[2].trim(),
+              hijriText: m[3].trim(),
+              dayMainRest: m[4],
+              gregText: m[5].trim(),
               fastingHtml: m[6]
             });
           }
@@ -2517,6 +2521,27 @@ export async function validateCalendarUx() {
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
         lazyHooks.renderMonthlyTimetableBody();
         assert(domTbody.children.every(tr => tr._imsakiyahSlots && Boolean(tr._imsakiyahSlots.cueEl) && !tr._imsakiyahSlots.fastMetaEl), "Switching to Ramadan must mount crescent cueEl on all obligatory rows and unmount Rajab occasion badges in place");
+        // 10g. Dynamic Imsakiyah columns: Isha, Shuruq Prayer, and Asr added in chronological order when enabled
+        const baseCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: false, showShuruq: false, showAsrFadila: false }).map(c => c.key);
+        assert(JSON.stringify(baseCols) === JSON.stringify(["maghrib", "midnight", "imsak", "fajr", "sunrise", "dhuhr"]), `Base Imsakiyah time columns mismatch (got ${JSON.stringify(baseCols)})`);
+        const allExtraCols = imsakiyahMod.getActiveImsakiyahTimeColumns({ showIshaOpt: true, showShuruq: true, showAsrFadila: true }).map(c => c.key);
+        assert(JSON.stringify(allExtraCols) === JSON.stringify(["maghrib", "isha", "midnight", "imsak", "fajr", "sunrise", "shuruq", "dhuhr", "asr"]), `All-extra Imsakiyah time columns must be in Islamic-day chronological order (got ${JSON.stringify(allExtraCols)})`);
+        const mockColgroup = { innerHTML: "" };
+        const mockThead = { innerHTML: "" };
+        const tableElMock = sheetMap.get("#imsakiyahTable");
+        tableElMock.querySelector = sel => (sel === "colgroup" ? mockColgroup : sel === "thead" ? mockThead : null);
+        state.showIshaOpt = true;
+        state.showShuruq = true;
+        state.showAsrFadila = true;
+        lazyHooks.renderMonthlyTimetableBody();
+        assert(tableElMock.getAttribute("data-cols") === "10", `Enabling all 3 extra columns must set data-cols="10" (got ${tableElMock.getAttribute("data-cols")})`);
+        assert(mockThead.innerHTML.includes("العشاء") && mockThead.innerHTML.includes("صلاة الشروق") && mockThead.innerHTML.includes("العصر"), "Enabling all 3 toggles must render العشاء, صلاة الشروق, and العصر headers");
+        assert(domTbody.children[0]._imsakiyahSlots.timeCells.length === 9, `Enabling all 3 toggles must rebuild DOM rows with 9 time cells (got ${domTbody.children[0]._imsakiyahSlots.timeCells.length})`);
+        state.showIshaOpt = false;
+        state.showShuruq = false;
+        state.showAsrFadila = false;
+        lazyHooks.renderMonthlyTimetableBody();
+        assert(tableElMock.getAttribute("data-cols") === "7" && domTbody.children[0]._imsakiyahSlots.timeCells.length === 6, "Disabling extra toggles must restore 7-column layout (6 time cells + 1 merged date/day cell)");
         sheetMap.set("#imsakiyahTable tbody", tbodyEl);
         }
       );

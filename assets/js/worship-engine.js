@@ -2193,7 +2193,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
   }
   if (activeOccHijri && isAfterSunset) {
     const offset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0;
-    const rolledHijri = addHijriDays(computeAutoHijriDate(now, 1), offset);
+    const rolledHijri = addHijriDays(computeAutoHijriDate(now, 1, activeTz), offset);
     const alreadyRolledOver = Boolean(
       rolledHijri &&
       activeOccHijri.year === rolledHijri.year &&

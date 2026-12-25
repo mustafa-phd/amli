@@ -1,5 +1,5 @@
 // Lazy ES module: notif-ui
-import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, ic, setSvgIcon, announceStatus } from "./state.js";
+import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, ic, setSvgIcon, announceStatus, focusElementSafely } from "./state.js";
 import { bindHooks, getFreshCoreStations } from "./ui-helpers.js";
 import { ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./alert-prefs.js";
 import {
@@ -140,13 +140,9 @@ function applyNotifStatusToTarget(target, info) {
   }
 }
 
-function isNotificationsEnabledForPopover() {
-  if (normalizeAlertPrefs(state.alertPrefs).enabled === false) return false;
-  return hasNotificationApi() && (typeof getNotifPermission === "function" ? getNotifPermission() === "granted" : Notification.permission === "granted");
-}
-
 function syncNotifBtn() {
   const btn = $("#notifBtn");
+  const wrap = $("#notifMenuWrap");
   const icon = $("#notifIcon");
   const popoverTarget = {
     badge: $("#notifStateBadge"),
@@ -163,7 +159,6 @@ function syncNotifBtn() {
   const hasPopoverTarget = Boolean(popoverTarget.badge || popoverTarget.status || popoverTarget.steps || popoverTarget.disableBtn);
   const hasSettingsTarget = Boolean(settingsTarget.badge || settingsTarget.steps || settingsTarget.disableBtn);
   if (!btn && !hasPopoverTarget && !hasSettingsTarget) return;
-  if (btn) btn.hidden = false;
   syncAlertPrefsUI();
 
   const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
@@ -216,11 +211,22 @@ function syncNotifBtn() {
 
   const isEnabledActive = alertsEnabled && notifApiAvailable && notifPerm === "granted";
   if (btn) {
+    if (isEnabledActive) {
+      closeHeaderPopovers();
+      const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+      if (activeEl && (activeEl === btn || wrap?.contains?.(activeEl))) {
+        const fallback = $("#settingsBtn") || $("#monthlyTimetableBtn") || $("#hijriOffsetBtn") || $("main");
+        if (fallback) focusElementSafely(fallback);
+        else activeEl.blur?.();
+      }
+    }
+    btn.hidden = isEnabledActive;
+    if (wrap) wrap.hidden = isEnabledActive;
     setSvgIcon(icon, iconName);
     btn.setAttribute("aria-label", btnAriaLabel);
     btn.title = btnTitle;
     btn.classList?.toggle("is-active", isEnabledActive);
-    const canExpand = isEnabledActive || isPermissionDenied;
+    const canExpand = isPermissionDenied;
     const popover = $("#notifPopover");
     coreHooks.syncDisclosureTrigger?.(btn, {
       targetId: "notifPopover",
@@ -493,13 +499,8 @@ async function handleNotifBtnClick(e) {
     }
     return;
   }
-  if (!isNotificationsEnabledForPopover()) {
-    closeHeaderPopovers();
-    await handleNotifEnableClick(e);
-    return;
-  }
-  syncNotifBtn();
-  toggleHeaderPopover("notifPopover", "notifBtn");
+  closeHeaderPopovers();
+  await handleNotifEnableClick(e);
 }
 
 Object.assign(lazyHooks, {
