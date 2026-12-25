@@ -15,33 +15,23 @@ This guide explains the one-time setup required to enable background Adhan Web P
 
 ## One-Time Setup Steps
 
-You can complete setup entirely in the **Cloudflare Dashboard (No CLI)** without committing `database_id` to GitHub, or optionally use the **Wrangler CLI**.
+The D1 database binding (`DB` -> `amli-push-db`) is declared in `wrangler.jsonc` (`d1_databases`), so Cloudflare Workers Builds (`wrangler deploy`) automatically preserves the `DB` binding on every deployment instead of wiping Dashboard-only bindings. The 4 sensitive credentials (`FIREBASE_SERVICE_ACCOUNT_JSON`, `VAPID_PUBLIC_KEY`, `FIREBASE_WEB_API_KEY`, `FIREBASE_APP_ID`) remain configured as Cloudflare Dashboard Secrets (or via Wrangler CLI).
 
 ---
 
-### Option A: Cloudflare Dashboard-Only (No CLI, Recommended)
-
-`wrangler.jsonc` intentionally omits `d1_databases` so Cloudflare Workers Builds deploys `worker/index.js` cleanly out of the box without requiring a committed `database_id`.
+### Option A: Cloudflare Dashboard (No CLI, Recommended)
 
 #### 1. Deploy the Worker via Cloudflare Workers Builds
 
-Ensure your latest `main` branch has deployed via Cloudflare Workers Builds so `worker/index.js` is live (not static-assets-only). Once `worker/index.js` is deployed, Cloudflare Dashboard unlocks **Bindings** and **Variables and Secrets** on the Worker.
+Ensure your latest `main` branch has deployed via Cloudflare Workers Builds so `worker/index.js` is live (not static-assets-only). Because `wrangler.jsonc` already declares `d1_databases` with `"binding": "DB"` (`amli-push-db`), Workers Builds automatically binds `DB` on every deploy. Once `worker/index.js` is deployed, Cloudflare Dashboard unlocks **Variables and Secrets** on the Worker.
 
-#### 2. Create the D1 Database & Run the SQL Migration
+#### 2. Verify the D1 Database & Run the SQL Migration
 
-1. In the **Cloudflare Dashboard**, go to **Storage & Databases -> D1 SQL Database -> Create**.
-2. Name the database (e.g. `amli-push-db`) and click **Create**.
-3. Open the newly created database and switch to the **Console** tab.
-4. Copy the full contents of [`migrations/0001_push_schedules.sql`](../migrations/0001_push_schedules.sql), paste it into the D1 **Console**, and click **Execute** to create the `push_buckets` and `push_schedules` tables and indexes.
+1. In the **Cloudflare Dashboard**, go to **Storage & Databases -> D1 SQL Database** and open `amli-push-db` (or create it and update `database_id` in `wrangler.jsonc` if deploying to a separate Cloudflare account).
+2. Switch to the **Console** tab.
+3. Copy the full contents of [`migrations/0001_push_schedules.sql`](../migrations/0001_push_schedules.sql), paste it into the D1 **Console**, and click **Execute** to create the `push_buckets` and `push_schedules` tables and indexes.
 
-#### 3. Bind the D1 Database to Your Worker
-
-1. Open your Worker in **Workers & Pages -> `amli` -> Settings -> Bindings**.
-2. Click **Add -> D1 database**.
-3. Set **Variable name** to `DB` (exact uppercase name required by `worker/index.js`).
-4. Select your `amli-push-db` database and save/deploy.
-
-#### 4. Configure Firebase Cloud Messaging (FCM)
+#### 3. Configure Firebase Cloud Messaging (FCM)
 
 1. In the [Firebase Console](https://console.firebase.google.com/), create or select a project.
 2. Enable **Firebase Cloud Messaging API (V1)** and **Firebase Installations API** in Google Cloud Console for that project.
@@ -55,9 +45,9 @@ Ensure your latest `main` branch has deployed via Cloudflare Workers Builds so `
    - Go to **Project Settings -> Service accounts -> Generate new private key**.
    - Download the JSON file (contains `project_id`, `client_email`, `private_key`).
 
-#### 5. Add the 4 Worker Secrets in Cloudflare Dashboard
+#### 4. Add the 4 Worker Secrets in Cloudflare Dashboard
 
-Once `worker/index.js` is deployed, go to **Workers & Pages -> `amli` -> Settings -> Variables and Secrets -> Add** and add each of the following with type **Secret**:
+Once `worker/index.js` is deployed, go to **Workers & Pages -> `amli` -> Settings -> Variables and Secrets -> Add** and add each of the following with type **Secret** (unlike `DB`, these 4 sensitive secrets are not stored in `wrangler.jsonc` and remain Dashboard Secrets):
 
 | Secret Name | Value |
 | --- | --- |
@@ -68,7 +58,7 @@ Once `worker/index.js` is deployed, go to **Workers & Pages -> `amli` -> Setting
 
 Click **Deploy** to apply the new secrets.
 
-#### 6. Verify Configuration
+#### 5. Verify Configuration
 
 Visit `https://<your-domain>/api/push/config` and confirm it returns:
 ```json
@@ -81,13 +71,13 @@ Visit `https://<your-domain>/api/push/config` and confirm it returns:
 
 If you prefer managing Cloudflare resources locally with Wrangler CLI:
 
-#### 1. Create the D1 Database & Optionally Configure `wrangler.jsonc`
+#### 1. Verify or Create the D1 Database in `wrangler.jsonc`
+
+`wrangler.jsonc` already configures the `DB` binding for `amli-push-db`. If you are deploying to a new Cloudflare account, create a D1 database and update `database_id` in `wrangler.jsonc` (avoid committing placeholders, as Workers Builds will fail on an invalid `database_id`):
 
 ```bash
 npx wrangler d1 create amli-push-db
 ```
-
-If you want Wrangler CLI deployments to bind D1 from config instead of the Cloudflare Dashboard, add `d1_databases` to `wrangler.jsonc` with your real `database_id` (avoid committing placeholders, as Workers Builds will fail on an invalid `database_id`):
 
 ```jsonc
 "d1_databases": [
@@ -110,7 +100,7 @@ npx wrangler d1 migrations apply amli-push-db --remote
 
 #### 3. Set Cloudflare Worker Secrets
 
-Complete **Step 4 (Configure Firebase Cloud Messaging)** above, then set the 4 required secrets on your Worker:
+Complete **Step 3 (Configure Firebase Cloud Messaging)** above, then set the 4 required secrets on your Worker:
 
 ```bash
 # Paste the full Service Account JSON (single line or from file)
