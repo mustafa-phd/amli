@@ -961,6 +961,7 @@ function getTasbihSurfaceRefs(prefix) {
   const presetSelect = id("PresetSelect");
   if (!presetSelect || !tapBtn) return null;
   const totalLine = id("TotalLine");
+  const dailyTotalPill = id("DailyTotal");
   const refs = {
     doc: currentDoc,
     presetSelect,
@@ -986,11 +987,8 @@ function getTasbihSurfaceRefs(prefix) {
     undoBtn: id("UndoBtn"),
     resetBtn: id("ResetBtn"),
     addCustomBtn: id("AddCustomBtn"),
-    dailyTotalPill: id("DailyTotal"),
-    dailyTotalBdi: (() => {
-      const pill = id("DailyTotal");
-      return pill && typeof pill.querySelector === "function" ? pill.querySelector("bdi") : null;
-    })(),
+    dailyTotalPill,
+    dailyTotalBdi: dailyTotalPill && typeof dailyTotalPill.querySelector === "function" ? dailyTotalPill.querySelector("bdi") : null,
     dlgBody: prefix === "tasbih" ? $("#tasbihDlgBody") : null
   };
   tasbihSurfaceRefsCache.set(prefix, refs);
@@ -1019,6 +1017,18 @@ function syncTasbihProgressActionButtons(refs, shouldDisable, force = false) {
     btn.disabled = shouldDisable;
   }
   if (resetBtn) resetBtn.setAttribute("aria-disabled", String(shouldDisable));
+}
+
+function syncTasbihDailyTotal(refs, total) {
+  const dailyTotalPill = refs.dailyTotalPill;
+  if (!dailyTotalPill) return;
+  const dailyBdi = refs.dailyTotalBdi && refs.dailyTotalBdi.isConnected !== false ? refs.dailyTotalBdi : null;
+  if (dailyBdi) {
+    const nextDailyStr = String(total);
+    if (dailyBdi.textContent !== nextDailyStr) dailyBdi.textContent = nextDailyStr;
+  } else {
+    dailyTotalPill.textContent = `تسبيح اليوم: ${total}`;
+  }
 }
 
 function renderTasbihCounterFastPath(prefix, opts = null) {
@@ -1071,13 +1081,7 @@ function renderTasbihCounterFastPath(prefix, opts = null) {
     const todayDhikrTotal = opts && Number.isFinite(opts.todayDhikrTotal)
       ? opts.todayDhikrTotal
       : getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
-    const dailyBdi = refs.dailyTotalBdi && refs.dailyTotalBdi.isConnected !== false ? refs.dailyTotalBdi : null;
-    if (dailyBdi) {
-      const nextDailyStr = String(todayDhikrTotal);
-      if (dailyBdi.textContent !== nextDailyStr) dailyBdi.textContent = nextDailyStr;
-    } else {
-      refs.dailyTotalPill.textContent = `تسبيح اليوم: ${todayDhikrTotal}`;
-    }
+    syncTasbihDailyTotal(refs, todayDhikrTotal);
   }
 }
 
@@ -1417,14 +1421,7 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
   }
 
   if (dailyTotalPill) {
-    const stats = getTodayWorshipDhikrStats(state.worshipHistory);
-    const dailyBdi = refs.dailyTotalBdi && refs.dailyTotalBdi.isConnected !== false ? refs.dailyTotalBdi : null;
-    if (dailyBdi) {
-      const nextDailyStr = String(stats.todayDhikrTotal);
-      if (dailyBdi.textContent !== nextDailyStr) dailyBdi.textContent = nextDailyStr;
-    } else {
-      dailyTotalPill.textContent = `تسبيح اليوم: ${stats.todayDhikrTotal}`;
-    }
+    syncTasbihDailyTotal(refs, getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal);
   }
 
   refs.renderedPresetId = preset.id;
