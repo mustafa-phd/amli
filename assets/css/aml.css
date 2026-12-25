@@ -60,7 +60,6 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
   .reader-toolbar{gap:6px}
   .reader-header .icon-btn:has(.icon-btn-label){width:auto;min-width:44px;padding:0 14px;gap:6px;font:600 0.75rem/1.4 var(--f);white-space:nowrap}
 }
-@media (prefers-reduced-motion:reduce){.reader-sources-chev,.reader-complete-btn,.reader-scroll-top{transition:none}.reader-sheet-root::backdrop{animation:none}}
 
 /* M3 Opus Small FAB (components/fab.html) */
 .reader-scroll-top{position:fixed;bottom:max(20px,env(safe-area-inset-bottom,20px));inset-inline-start:16px;inset-inline-end:auto;z-index:25;width:44px;height:44px;border-radius:var(--shape-md);display:inline-flex;align-items:center;justify-content:center;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 35%,transparent));box-shadow:var(--e3);--sl:var(--c-on-primary-container);transition:border-radius var(--spring-fast),box-shadow var(--fx)}

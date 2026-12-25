@@ -76,11 +76,6 @@ function resolveGregorianWithMonth(dateOrCivil, opts = {}) {
   return { ...parts, monthName: GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month) };
 }
 
-function formatGregorianShortAr(dateOrCivil, opts = {}) {
-  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
-  return parts ? `${parts.day} ${parts.monthName}` : "";
-}
-
 function formatGregorianDateAr(dateOrCivil, opts = {}) {
   const parts = resolveGregorianWithMonth(dateOrCivil, opts);
   if (!parts) return "";
@@ -1494,7 +1489,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=59";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=60";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -2095,7 +2090,6 @@ export {
   HIJRI_MONTHS,
   DOW_NAMES,
   GREGORIAN_MONTHS_AR,
-  formatGregorianShortAr,
   formatGregorianDateAr,
   formatGregorianTimestampAr,
   WUDU_STEPS,
