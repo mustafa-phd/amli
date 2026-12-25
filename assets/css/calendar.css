@@ -9,7 +9,7 @@ body[data-page="calendar"] .shell-main{order:0}
 .gs-search-row{display:flex;align-items:stretch;gap:8px;position:relative;min-width:0}
 .gs-sbar{margin:0;flex:1 1 0;min-width:0}
 .search-cats-dropdown{position:relative;flex:none;display:flex}
-.search-cats-trigger{--r:24px;--pr:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;min-width:48px;max-width:156px;padding:0 14px;border-radius:var(--r);background:var(--c-sc-high);color:var(--c-on-surface);border:var(--hc-border-w,0px) solid var(--hc-border-c,transparent);font:600 0.75rem/1.4 var(--f);white-space:nowrap;--sl:var(--c-primary);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
+.search-cats-trigger{--r:24px;--pr:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:48px;min-width:48px;max-width:156px;padding:0 14px;border-radius:var(--r);background:var(--c-sc-high);color:var(--c-on-surface);font:600 0.75rem/1.4 var(--f);white-space:nowrap;--sl:var(--c-primary);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
 .search-cats-trigger:active{border-radius:var(--pr)}
 .search-cats-trigger .search-cats-ic{color:var(--c-primary);flex:none}
 .search-cats-trigger-label{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -17,13 +17,13 @@ body[data-page="calendar"] .shell-main{order:0}
 .search-cats-trigger[aria-expanded="true"] .search-accordion-chev{transform:rotate(180deg)}
 .search-cats-trigger.is-filtered{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container)}
 .search-cats-trigger.is-filtered .search-cats-ic,.search-cats-trigger.is-filtered .search-accordion-chev{color:var(--c-on-primary-container)}
-.search-cats-menu{position:absolute;top:calc(100% + 4px);inset-inline-end:0;width:min(320px,calc(100vw - 32px));max-height:min(380px,55dvh);overflow-y:auto;overscroll-behavior:contain;z-index:70;padding:4px;border-radius:var(--shape-lg);background:var(--c-sc-low);border:var(--hc-border-w,0px) solid var(--hc-border-c,transparent);box-shadow:var(--e2)}
+.search-cats-menu{position:absolute;top:calc(100% + 4px);inset-inline-end:0;width:min(320px,calc(100vw - 32px));max-height:min(380px,55dvh);overflow-y:auto;overscroll-behavior:contain;z-index:70;padding:4px;border-radius:var(--shape-lg);background:var(--c-sc-low);box-shadow:var(--e2)}
 .search-cats-menu .cat-list{display:flex;flex-direction:column;gap:2px}
 .search-cats-menu .cat-item{min-height:44px;padding:8px 12px}
 .search-facets-stack{display:flex;flex-direction:column;gap:10px;padding-top:2px}
 
 /* Recent Queries Tray (M3 Opus Input Chips) */
-.recent-queries-tray{padding:10px 12px;border-radius:var(--shape-lg);background:var(--c-sc);border:var(--hc-border-w,0px) solid var(--hc-border-c,transparent)}
+.recent-queries-tray{padding:10px 12px;border-radius:var(--shape-lg);background:var(--c-sc)}
 .recent-queries-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px}
 .recent-queries-title{display:inline-flex;align-items:center;gap:5px;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
 .recent-clear-all-btn{min-height:44px;padding:0 12px;border-radius:var(--shape-full);font:600 0.6875rem/1.455 var(--f);color:var(--c-primary);--sl:var(--c-primary)}
@@ -34,7 +34,7 @@ body[data-page="calendar"] .shell-main{order:0}
 .recent-query-remove{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;min-width:44px;color:var(--c-on-surface-variant);border-inline-start:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));--sl:var(--c-on-surface)}
 
 /* M3 Opus Accordion (components/accordion.html) & Segmented List (components/lists.html) */
-.search-facet-panel{display:flex;flex-direction:column;border-radius:var(--shape-lg);background:var(--c-sc);border:var(--hc-border-w,0px) solid var(--hc-border-c,transparent);box-shadow:none;overflow:hidden;transition:border-radius var(--spring-fast),background-color var(--fx)}
+.search-facet-panel{display:flex;flex-direction:column;border-radius:var(--shape-lg);background:var(--c-sc);box-shadow:none;overflow:hidden;transition:border-radius var(--spring-fast),background-color var(--fx)}
 .search-facet-panel.is-open{background:var(--c-sc-high)}
 .search-accordion-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:12px 14px;color:var(--c-on-surface);text-align:start;--sl:var(--c-primary)}
 .search-accordion-head-main{display:flex;align-items:center;gap:10px;min-width:0;flex:1}
@@ -50,7 +50,7 @@ body[data-page="calendar"] .shell-main{order:0}
 .search-accordion-toggle[aria-expanded="true"] .search-accordion-chev{transform:rotate(180deg)}
 .search-accordion-panel{padding:0 10px 12px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent))}
 .search-facet-panel .cat-list{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;padding-top:10px;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
-.cat-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 12px;border-radius:var(--shape-xs);border:var(--hc-border-w,0px) solid var(--hc-border-c,transparent);background:var(--c-sc-lowest);color:var(--c-on-surface);font:600 0.7813rem/1.45 var(--f);text-align:start;min-width:0;--sl:var(--c-on-surface);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
+.cat-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:10px 12px;border-radius:var(--shape-xs);background:var(--c-sc-lowest);color:var(--c-on-surface);font:600 0.7813rem/1.45 var(--f);text-align:start;min-width:0;--sl:var(--c-on-surface);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
 .cat-list .cat-item:first-child{border-start-start-radius:var(--shape-md);border-start-end-radius:var(--shape-md)}
 .cat-list .cat-item:last-child{border-end-start-radius:var(--shape-md);border-end-end-radius:var(--shape-md)}
 @media (hover:hover){.cat-item:not(:disabled):hover{border-radius:var(--shape-md);background:var(--c-sc-low)}}
