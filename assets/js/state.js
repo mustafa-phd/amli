@@ -372,7 +372,7 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
   extraStations: false,
   hijriOccasions: false,
   preAlertMinutes: 0,
-  soundMode: "soft",
+  soundMode: "adhan_najaf",
   stationSoundModes: Object.freeze({}),
   userMutedAlerts: Object.freeze({})
 });
@@ -781,7 +781,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=92";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=93";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;

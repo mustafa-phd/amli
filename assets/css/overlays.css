@@ -63,7 +63,8 @@
 .adhan-banner-info{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
 .adhan-banner-text{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 .adhan-banner-actions{display:flex;align-items:center;gap:6px;flex:none}
-.adhan-banner-btn{padding:0 12px;font-size:0.6875rem}
+.adhan-banner-btn{padding:0 12px;font-size:0.6875rem;min-height:36px}
+.adhan-banner-stop{background:var(--c-error-container);color:var(--c-on-error-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-error) 35%,transparent))}
 .adhan-banner-close{color:var(--c-on-primary-container)}
 
 /* Location Picker Dialog (M3 Opus Segmented List) */

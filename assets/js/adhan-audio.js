@@ -17,6 +17,33 @@ const CHIME_NOTES = [
   { freq: 659.25, start: 0.22, dur: 0.46, gain: 0.11, type: "sine" },
   { freq: 783.99, start: 0.46, dur: 0.62, gain: 0.10, type: "triangle" }
 ];
+// تنبيه مختلف للصلاة (تذكير قبل الصلاة ومحطات الصلاة غير الأذان): إيقاع صاعد واضح ومميز
+const PRAYER_ALERT_NOTES = Object.freeze([
+  Object.freeze({ freq: 659.25, start: 0.0, dur: 0.24, gain: 0.13, type: "triangle" }),
+  Object.freeze({ freq: 880.0, start: 0.20, dur: 0.28, gain: 0.14, type: "triangle" }),
+  Object.freeze({ freq: 783.99, start: 0.52, dur: 0.24, gain: 0.12, type: "sine" }),
+  Object.freeze({ freq: 987.77, start: 0.72, dur: 0.48, gain: 0.13, type: "triangle" })
+]);
+// تنبيه للدعاء والمناسبات والأعمال المستحبة: نغمة دافئة هادئة وتأملية
+const DUA_ALERT_NOTES = Object.freeze([
+  Object.freeze({ freq: 392.0, start: 0.0, dur: 0.55, gain: 0.11, type: "sine" }),
+  Object.freeze({ freq: 493.88, start: 0.26, dur: 0.60, gain: 0.10, type: "sine" }),
+  Object.freeze({ freq: 587.33, start: 0.54, dur: 0.70, gain: 0.09, type: "triangle" }),
+  Object.freeze({ freq: 493.88, start: 0.92, dur: 0.85, gain: 0.08, type: "sine" })
+]);
+const ALERT_TONE_PATTERNS = Object.freeze({
+  soft: CHIME_NOTES,
+  tonal: TONAL_NOTES,
+  prayer: PRAYER_ALERT_NOTES,
+  dua: DUA_ALERT_NOTES
+});
+
+function getAlertToneNotes(mode, alertKind = "") {
+  if (mode === "dua" || alertKind === "dua") return DUA_ALERT_NOTES;
+  if (mode === "prayer") return PRAYER_ALERT_NOTES;
+  if (mode === "tonal") return TONAL_NOTES;
+  return CHIME_NOTES;
+}
 
 function revokeBlobUrl(url) {
   if (url && typeof URL !== "undefined" && typeof URL.revokeObjectURL === "function") {
@@ -37,7 +64,7 @@ function getOrCreateAlertAudioContext() {
     const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
       || (typeof globalThis !== "undefined" && globalThis.AudioContext);
     if (!AudioCtx) return null;
-    if (!alertAudioCtx || alertAudioCtx.state === "closed") {
+    if (!alertAudioCtx || alertAudioCtx.state === "closed" || !(alertAudioCtx instanceof AudioCtx)) {
       alertAudioCtx = new AudioCtx();
     }
     return alertAudioCtx;
@@ -70,7 +97,8 @@ function playAlertChime(modeOverride, opts = {}) {
       if (opts && opts.fromUserGesture && typeof ctx.resume === "function") {
         Promise.resolve(ctx.resume()).catch(() => {});
       } else {
-        const label = opts && opts.stationName ? `تنبيه ${opts.stationName}` : "تنبيه وقت الصلاة";
+        const defaultLabel = (mode === "dua" || opts?.alertKind === "dua") ? "تنبيه الدعاء" : "تنبيه وقت الصلاة";
+        const label = opts && opts.stationName ? `تنبيه ${opts.stationName}` : defaultLabel;
         showAdhanBanner(`اضغط لتشغيل ${label}`, {
           needsGesture: true,
           clipId: mode,
@@ -80,7 +108,7 @@ function playAlertChime(modeOverride, opts = {}) {
       }
     }
     const baseTime = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
-    const notes = mode === "tonal" ? TONAL_NOTES : CHIME_NOTES;
+    const notes = getAlertToneNotes(mode, opts?.alertKind || "");
     notes.forEach(n => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -301,8 +329,8 @@ function ensureAdhanBanner() {
       '<span class="adhan-banner-text" id="adhanBannerText">الأذان</span>' +
     '</div>' +
     '<div class="adhan-banner-actions">' +
-      `<button type="button" class="btn sl adhan-banner-btn" id="adhanBannerPlayBtn" hidden>${ic("play_circle", "s16")}<span>تشغيل</span></button>` +
-      `<button type="button" class="btn tonal sl adhan-banner-btn" id="adhanStopBtn">${ic("notifications_off", "s16")}<span>إيقاف</span></button>` +
+      `<button type="button" class="btn sl adhan-banner-btn" id="adhanBannerPlayBtn" hidden>${ic("play_circle", "s16")}<span>تشغيل الأذان</span></button>` +
+      `<button type="button" class="btn tonal sl adhan-banner-btn adhan-banner-stop" id="adhanStopBtn" aria-label="إيقاف الأذان">${ic("notifications_off", "s16")}<span>إيقاف الأذان</span></button>` +
       `<button type="button" class="icon-btn sl adhan-banner-close" id="adhanBannerCloseBtn" aria-label="إغلاق شريط الأذان">${ic("close", "s16")}</button>` +
     '</div>';
   document.body.appendChild(banner);
@@ -359,6 +387,10 @@ function hideAdhanBanner() {
     delete docEl.dataset.adhanBanner;
     docEl.style?.removeProperty?.("--adhan-banner-h");
   }
+}
+
+function isAdhanPlaying() {
+  return Boolean(activeAdhanAudio && !activeAdhanAudio.paused);
 }
 
 function stopAdhanPlayback() {
@@ -477,15 +509,22 @@ const ADHAN_STATION_LABELS = Object.freeze({
   midnight: "منتصف الليل الشرعي"
 });
 
-async function handlePlayAdhanTrigger(prayerId, stationNameOverride) {
+async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) {
   const prefs = coreHooks.getEffectiveAlertPrefs();
-  const resolvedMode = resolveStationSoundMode(prayerId, prefs);
+  const triggerOpts = {
+    fastingType: typeof opts?.fastingType === "string" ? opts.fastingType : "",
+    alertKind: typeof opts?.alertKind === "string" ? opts.alertKind : ""
+  };
+  const resolvedMode = resolveStationSoundMode(prayerId, prefs, triggerOpts);
   if (resolvedMode === "off") return { played: false, reason: "muted" };
-  const stationName = stationNameOverride || (typeof prayerId === "string" && Object.hasOwn(ADHAN_STATION_LABELS, prayerId) ? ADHAN_STATION_LABELS[prayerId] : "");
+  const defaultLabel = prayerId === "imsak" && triggerOpts.fastingType === "obligatory"
+    ? "إمساك الصيام الواجب"
+    : (typeof prayerId === "string" && Object.hasOwn(ADHAN_STATION_LABELS, prayerId) ? ADHAN_STATION_LABELS[prayerId] : "");
+  const stationName = stationNameOverride || defaultLabel;
   if (isAdhanClipMode(resolvedMode)) {
     return playAdhanClip(resolvedMode, { fromUserGesture: true, stationId: prayerId, stationName });
   }
-  const played = playAlertChime(resolvedMode, { fromUserGesture: true, stationName });
+  const played = playAlertChime(resolvedMode, { fromUserGesture: true, stationName, alertKind: triggerOpts.alertKind });
   return { played, reason: played ? "chime" : "blocked" };
 }
 
@@ -497,12 +536,15 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  ALERT_TONE_PATTERNS,
+  getAlertToneNotes,
   unlockAlertAudio,
   playAlertChime,
   isAdhanClipCached,
   pruneUnusedAdhanCache,
   cacheAdhanClip,
   handleAdhanBannerPlayClick,
+  isAdhanPlaying,
   stopAdhanPlayback,
   playAdhanClip,
   handlePlayAdhanTrigger

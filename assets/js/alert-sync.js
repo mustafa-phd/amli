@@ -1,7 +1,7 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
 import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer } from "./state.js";
-import { DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveStationSoundMode } from "./alert-prefs.js";
+import { DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./alert-prefs.js";
 import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
@@ -562,6 +562,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         baseStationId: st.baseStationId || st.id,
         isPreAlert: true,
         preAlertMinutes: st.preAlertMinutes,
+        alertKind: "prayer",
         title: copy.title,
         body: copy.body,
         formattedTime: targetFmt
@@ -572,6 +573,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
       items.push({
         ...baseItem,
         isHijriOccasion: true,
+        alertKind: "dua",
         occasionKey,
         occasionPhase,
         title: st.title || HIJRI_OCCASION_TITLE,
@@ -580,7 +582,14 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         formattedTime: fmtTime(st.time)
       });
     } else {
-      items.push({ ...baseItem, formattedTime: fmtTime(st.time) });
+      const fastingType = typeof st.fastingType === "string" ? st.fastingType : "";
+      const alertKind = resolveAlertKind(st.id, { fastingType });
+      items.push({
+        ...baseItem,
+        ...(fastingType ? { fastingType } : {}),
+        alertKind,
+        formattedTime: fmtTime(st.time)
+      });
     }
   }
   items.sort((a, b) => a.timeMs - b.timeMs);
@@ -638,7 +647,7 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
   const displaySig = `${state.showShuruq ? 1 : 0}${state.showAsrFadila ? 1 : 0}${state.showIshaOpt ? 1 : 0}`;
   const preSig = `${dayKey}|${timezone}|${coordsSig}|${calcSig}|${displaySig}|${getHijriOffset()}|${excusedSig}|${serializeAlertPrefsForCache(prefs)}|${alertStations.map(st => {
     const t = typeof st?.time?.getTime === "function" ? st.time.getTime() : NaN;
-    return `${st.id}:${t}:${st.name}:${st.isPreAlert ? 1 : 0}`;
+    return `${st.id}:${t}:${st.name}:${st.isPreAlert ? 1 : 0}:${st.fastingType || ""}`;
   }).join(",")}`;
   if (!force && preSig === lastSwScheduleSig && lastSwSchedulePayload) {
     return lastSwSchedulePayload;
@@ -755,7 +764,7 @@ function getAlertSoundPriorityRank(mode) {
 function getAlertStationPriorityRank(station) {
   const id = String(getBaseAlertStationId(station)).trim().toLowerCase();
   if (PRIMARY_ALERT_STATION_IDS.has(id)) return 2;
-  if (SECONDARY_ALERT_STATION_IDS.has(id)) return 1;
+  if (SECONDARY_ALERT_STATION_IDS.has(id) || (id === "imsak" && station?.fastingType === "obligatory")) return 1;
   return 0;
 }
 
@@ -766,7 +775,11 @@ function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {})
   let bestMode = "off";
   for (const st of candidates) {
     if (!st) continue;
-    const mode = resolveStationSoundMode(st.id, prefs, { isPreAlert });
+    const mode = resolveStationSoundMode(st.id, prefs, {
+      isPreAlert,
+      isHijriOccasion: Boolean(st.isHijriOccasion),
+      fastingType: st.fastingType || ""
+    });
     const soundRank = getAlertSoundPriorityRank(mode);
     const stationRank = getAlertStationPriorityRank(st);
     if (
@@ -921,7 +934,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       showPrayerNotification(copy.title, {
         ...baseNotifOpts,
         body: copy.body,
-        data: { url: copy.url, stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
+        data: { url: copy.url, stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true, alertKind: "prayer" }
       });
     } else if (st.isHijriOccasion) {
       firedMainStations.push(st);
@@ -936,22 +949,27 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
           stationName: st.name,
           isPreAlert: false,
           isHijriOccasion: true,
+          alertKind: "dua",
           occasionKey,
           occasionPhase
         }
       });
     } else {
       firedMainStations.push(st);
+      const fastingType = typeof st.fastingType === "string" ? st.fastingType : "";
       const copy = buildStationNotificationCopy({
         stationId: st.id,
         stationName: st.name,
         formattedTime: fmtTime(st.time),
-        isPreAlert: false
+        isPreAlert: false,
+        fastingType
       });
+      const isAdhan = copy.alertKind === "adhan";
       showPrayerNotification(copy.title, {
         ...baseNotifOpts,
         body: copy.body,
-        data: { url: copy.url, stationId: st.id, stationName: st.name, isPreAlert: false }
+        ...(isAdhan ? { actions: [{ action: "play", title: "تشغيل الأذان" }, { action: "stop", title: "إيقاف الأذان" }] } : {}),
+        data: { url: copy.url, stationId: st.id, stationName: st.name, isPreAlert: false, alertKind: copy.alertKind, ...(fastingType ? { fastingType } : {}) }
       });
     }
   }
@@ -963,18 +981,29 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
     ? pickWinningAlertStation(firedMainStations, prefs, { isPreAlert: false })
     : pickWinningAlertStation(firedPreAlertStations, prefs, { isPreAlert: true });
   if (resolvedMode !== "off") {
+    const targetKind = targetStation
+      ? resolveAlertKind(targetStation.id, {
+          isPreAlert: !hasMain,
+          isHijriOccasion: Boolean(targetStation.isHijriOccasion),
+          fastingType: targetStation.fastingType || ""
+        })
+      : "prayer";
     if (hasMain && targetStation && isAdhanClipMode(resolvedMode)) {
+      const stationLabel = targetStation.id === "imsak" && targetStation.fastingType === "obligatory"
+        ? "إمساك الصيام الواجب"
+        : targetStation.name;
       Promise.resolve(
         playAdhanClip(resolvedMode, {
           fromUserGesture: false,
           stationId: targetStation.id,
-          stationName: targetStation.name
+          stationName: stationLabel
         })
       ).catch(() => {});
     } else {
       playAlertChime(resolvedMode, {
         fromUserGesture: false,
-        stationName: targetStation ? targetStation.name : ""
+        stationName: targetStation ? targetStation.name : "",
+        alertKind: targetKind
       });
     }
   }

@@ -1227,9 +1227,77 @@ export async function validateWebPush() {
     tag: "2026-12-25-maghrib",
     stationId: "maghrib",
     stationName: "صلاة المغرب",
+    alertKind: "adhan",
     url: "/?playAdhan=maghrib"
   });
-  assert(shownNotifs.length === 1 && shownNotifs[0].opts.tag === "2026-12-25-maghrib", "SW push handler must show notification for incoming push");
+  assert(
+    shownNotifs.length === 1 &&
+      shownNotifs[0].opts.tag === "2026-12-25-maghrib" &&
+      shownNotifs[0].opts.data?.alertKind === "adhan" &&
+      Array.isArray(shownNotifs[0].opts.actions) &&
+      shownNotifs[0].opts.actions.some(a => a.action === "play") &&
+      shownNotifs[0].opts.actions.some(a => a.action === "stop"),
+    "SW push handler must show Adhan notification with alertKind='adhan' and play/stop actions"
+  );
+
+  // Worker push payload must emit alertKind='adhan' for obligatory prayers and 'prayer' for pre-alerts/non-obligatory stations
+  const maghribPushPayload = buildPushNotificationPayload({
+    station_id: "maghrib",
+    station_name: "صلاة المغرب",
+    is_pre_alert: 0,
+    pre_alert_minutes: 0,
+    formatted_time: "05:05 م",
+    tag: "2026-12-25-maghrib",
+    fire_at_utc: 1766671500
+  });
+  const prePushPayload = buildPushNotificationPayload({
+    station_id: "maghrib",
+    station_name: "صلاة المغرب",
+    is_pre_alert: 1,
+    pre_alert_minutes: 10,
+    formatted_time: "05:05 م",
+    tag: "2026-12-25-maghrib-pre-10",
+    fire_at_utc: 1766670900
+  });
+  const obligImsakPushPayload = buildPushNotificationPayload({
+    station_id: "imsak",
+    station_name: "الإمساك",
+    is_pre_alert: 0,
+    pre_alert_minutes: 0,
+    fasting_type: "obligatory",
+    formatted_time: "04:40 ص",
+    tag: "2026-03-01-imsak",
+    fire_at_utc: 1772329200
+  });
+  assert(
+    maghribPushPayload.alertKind === "adhan" &&
+      prePushPayload.alertKind === "prayer" &&
+      obligImsakPushPayload.alertKind === "adhan" &&
+      obligImsakPushPayload.url === "/?playAdhan=imsak&fastingType=obligatory",
+    `Worker buildPushNotificationPayload must classify alertKind properly (maghrib=${maghribPushPayload.alertKind}, pre=${prePushPayload.alertKind}, obligImsak=${obligImsakPushPayload.alertKind})`
+  );
+
+  // SW notificationclick 'stop' action must post STOP_ADHAN to open clients without opening a new window
+  const stopPosted = [];
+  let stopOpenedWindows = 0;
+  const clickSandbox = loadSwSandbox(readText("sw.js"), {
+    origin: "https://example.com",
+    clients: [{ url: "https://example.com/", postMessage: m => stopPosted.push(m), focus: async () => {} }],
+    onOpenWindow: () => { stopOpenedWindows++; }
+  });
+  const clickHandler = clickSandbox.listeners.get("notificationclick")?.[0];
+  assert(typeof clickHandler === "function", "sw.js must register a 'notificationclick' event listener");
+  let clickWait = null;
+  clickHandler({
+    action: "stop",
+    notification: { close() {}, data: { stationId: "maghrib", stationName: "صلاة المغرب", alertKind: "adhan" } },
+    waitUntil: p => { clickWait = p; }
+  });
+  if (clickWait) await clickWait;
+  assert(
+    stopPosted.length === 1 && stopPosted[0]?.type === "STOP_ADHAN" && stopOpenedWindows === 0,
+    `SW notificationclick action='stop' must post STOP_ADHAN without opening a window (posted=${JSON.stringify(stopPosted)}, opened=${stopOpenedWindows})`
+  );
 
   // Duplicate tag must be suppressed
   await dispatchPush({
