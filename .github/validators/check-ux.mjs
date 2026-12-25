@@ -160,7 +160,7 @@ export async function validateUxCore(datasets) {
     { file: "worshipScheduleJs", mustInclude: ["deedPrayerPhaseCache = new WeakMap()"] },
     { file: "worshipHistoryJs", mustInclude: ["function countFastedDays(", "fastedDays: countFastedDays("] },
     { file: "catalogStoreJs", mustInclude: ["IDB_READ_TIMEOUT_MS"], mustExclude: ["const manifest = await manifestPromise;"] },
-    { file: "imsakiyahJs", mustInclude: ['ic("print", "s18")', "imsakiyahScrollHint", "ResizeObserver", "overflowEnd", "formatImsakiyahTimezoneAr", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"', "imsakiyahRamadanBtn"] },
+    { file: "imsakiyahJs", mustInclude: ['ic("print", "s18")', "ResizeObserver", "overflowEnd", "formatImsakiyahTimezoneAr", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"', "imsakiyahRamadanBtn", "imsakiyahMeta", "imsakiyahScrollHint", "مرّر أفقياً"] },
     { file: "sharedShellJs", mustInclude: ["ensureNotifPopover()"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", 'id="notifAudioNote"', 'id="tasbihResetConfirmBox"', 'id="tasbihCustomRow"', "اضغط للتسبيح", 'id="tasbihFullTapToggle"', 'id="tasbihHapticToggle"', 'id="tasbihSoundToggle"', 'id="ic-content_copy"'] },
     { file: "notifUiJs", mustInclude: ['toggleHeaderPopover("notifPopover", "notifBtn")', "/settings?from=", "الإشعارات محظورة"], mustMatch: [/function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/, /#settingsAlertsCard/] },
     { file: "qiblaJs", mustInclude: ['id="qiblaHeadingCard"', "headingCard.hidden = !isLive", "vibrateQiblaAligned", "QIBLA_HAPTIC_COOLDOWN_MS", "getQiblaCalibrationWarning", "QIBLA_ACCURACY_WARN_DEG", '"ios-denied"', "QIBLA_IOS_DENIED_RECOVERY_MSG", '"وجّه السهم نحو الكعبة"', '"أنت متجه نحو القبلة"'], mustExclude: ["qiblaEnableSensorBtn", "تفعيل البوصلة الحية", 'type="range"', "manualRotation", "qiblaCoords", "qiblaLocationBox", "QIBLA_TARGETS", "qiblaTargetBar", "selectQiblaTarget", "qiblaDistanceVal", "qiblaLocPill", "qibla-loc-pill", "describeQiblaPosition", "بوصلة حية", "window.orientation", "orientationchange"] },
@@ -178,7 +178,7 @@ export async function validateUxCore(datasets) {
     { file: "timesCss", mustInclude: [".sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.62}", '.two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}', ".two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}", "max-height:min(320px,45dvh)", ".w-drawer-toolbar", ".w-drawer-search", ".w-drawer-filter-chip", ".w-drawer-item.is-done", ":where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}", ".wo-filter-btn-label{display:inline"], mustExclude: [".hero-live-clock", ".card-check-btn", ".loc-unconfirmed-banner", "@supports selector(:has(*))", ".hijri-bar:has(:focus-visible)", ".prayer-group-pre", ".prayer-group-post", ".imsakiyah-", "modal-root--timetable", ".w-card-link-cue"], mustMatch: [/\.w-drawer-group-title\{[^}]*grid-column:1 \/ -1/, /\.shelf-empty\{[^}]*grid-column:1 \/ -1/, /\.w-time-badge\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.header-timetable-btn\{[^}]*width:44px[^}]*min-width:44px[^}]*height:44px[^}]*padding:0/, /@media \(min-width:840px\)\{[\s\S]*?\.header-timetable-btn\{[^}]*width:auto[^}]*padding:0 12px/], mustNotMatch: [/\.wo-filter-btn-label\{[^}]*display:\s*none/, /@media \(max-width:420px\)\{[\s\S]*?\.header-timetable-btn/] },
     { file: "timesCssNoPrint", mustExclude: [".snack", ".adhan-banner"] },
     { file: "baseCss", mustInclude: [".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}", "--fab-clearance:", "var(--fab-clearance)", ".sbar input:focus-visible{outline:none;box-shadow:none}", ".sbar input::-webkit-search-cancel-button", ".adhan-banner{bottom:calc(24px", ".hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color)", ".icon-btn-label{display:none}"], mustExclude: [".sw-row.is-locked .sw,.sw-row.is-disabled .sw{cursor:not-allowed;background:var(--c-surface-variant)!important", ".sw-row.is-locked .sw .thumb,.sw-row.is-disabled .sw .thumb{background:var(--c-outline)!important", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".loc-unconfirmed-banner", ".loc-banner-head", ".loc-banner-btn", ".loc-banner-text", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", "hijriBarResetBtn", ".hijri-reset-inline", ".tasbih-fab-badge", "--md-sys-typescale-title-medium", "--md-sys-color-", ".card-check-btn", ".card-bm-icon", ".lib-card-wrap.half-focus"], mustMatch: [/\.btn:disabled,\.btn\[aria-disabled="true"\]\{[^}]*opacity:\.45[^}]*cursor:not-allowed/, /\.sl:disabled,\.sl\[aria-disabled="true"\]\{[^}]*cursor:not-allowed/, /\.btn\.pop-action:disabled\{[^}]*cursor:wait/, /\.btn\.btn-danger\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /:is\(input,select,textarea\)\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/, /forced-colors:active[\s\S]*?\.sbar input:focus-visible\{outline:none/, /\.sbar input::-webkit-search-cancel-button[^{]*\{[^}]*-webkit-appearance:none;appearance:none/, /\.app-bar\{[^}]*max-width:none/, /@media \(min-width:840px\)\{[\s\S]*?\.icon-btn-label\{[^}]*display:inline/] },
-    { file: "overlaysCss", mustInclude: ['.qibla-compass-wrap:not([data-mode="live"])', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metric-card.is-heading', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-shaft', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metrics-grid{grid-template-columns:1fr}', '.qibla-compass-wrap[data-has-bearing="false"] .qibla-pointer-group{display:none}', ".qibla-align-pill.is-warning", ".qibla-notice.is-warning", ".backup-mode-copy{", "var(--fab-clearance)", ".tasbih-dropdown-trigger{", ".tasbih-dropdown-custom-row{", ".imsakiyah-fast-legend", ".imsakiyah-table tbody tr.is-fasting-obligatory{--fast-bg:color-mix(", ".imsakiyah-table tbody tr.is-fasting-recommended{--fast-bg:color-mix(", ".imsakiyah-legend-swatch.is-obligatory{", ".imsakiyah-legend-swatch.is-recommended{", "box-shadow:inset -4px 0 0 #b45309", "box-shadow:inset -4px 0 0 #0f766e", ".imsakiyah-scroll-shell", '[data-overflow-end="true"]::after', ".imsakiyah-scroll-hint", ".imsakiyah-action-btn", "white-space:nowrap", ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-today-badge", ".imsakiyah-fast-meta", ".imsakiyah-table thead th{position:sticky;top:0", "td.imsakiyah-day-cell"], mustExclude: ["تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", ".reader-search-bar", "mark.reader-match", ".reader-complete-bar", ".reader-recite-dock", ".tasbih-saved-select", ".tasbih-saved-list", ".tasbih-saved-chip", ".qibla-loc-pill", ".qibla-target-bar", ".qibla-target-chip"], mustMatch: [/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.loc-alert\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-preset-note-link\{[^}]*min-height:44px/, /\.tasbih-tap-btn\{[^}]*contain:\s*layout\s+style\s+paint/, /\.tasbih-count-main\{[^}]*font-variant-numeric:\s*tabular-nums/, /@media print\{[\s\S]*position:static/, /\.imsakiyah-time-cell\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-dialog\s+\.dlg-head\{[^}]*contain:\s*layout style\b/, /\.tasbih-stages\{[^}]*contain:\s*layout style\b/, /\.tasbih-stage-pill\{[^}]*contain:\s*layout style\b/, /\.tasbih-total-line\{[^}]*width:\s*100%[^}]*contain:\s*layout style\b/, /\.tasbih-stage-num\{[^}]*font-variant-numeric:\s*tabular-nums\b/, /\.tasbih-dialog\s+\.tasbih-header-daily\{[^}]*font-variant-numeric:\s*tabular-nums\b/, /\.imsakiyah-scroll-shell\{[^}]*contain:\s*layout style\b/, /\.imsakiyah-table\s+tbody\{[^}]*contain:\s*layout style\b/, /@media print\{[\s\S]*?\.imsakiyah-table\s+tbody\{[^}]*contain:\s*none!important/], mustNotMatch: [/\.tasbih-ring-fill\{[^}]*transition\s*:[^;}]*stroke-dashoffset/] },
+    { file: "overlaysCss", mustInclude: ['.qibla-compass-wrap:not([data-mode="live"])', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metric-card.is-heading', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-shaft', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metrics-grid{grid-template-columns:1fr}', '.qibla-compass-wrap[data-has-bearing="false"] .qibla-pointer-group{display:none}', ".qibla-align-pill.is-warning", ".qibla-notice.is-warning", ".backup-mode-copy{", "var(--fab-clearance)", ".tasbih-dropdown-trigger{", ".tasbih-dropdown-custom-row{", ".imsakiyah-fast-legend", ".imsakiyah-table tbody tr.is-fasting-obligatory{--fast-bg:color-mix(", ".imsakiyah-table tbody tr.is-fasting-recommended{--fast-bg:color-mix(", ".imsakiyah-legend-swatch.is-obligatory{", ".imsakiyah-legend-swatch.is-recommended{", "box-shadow:inset -4px 0 0 #b45309", "box-shadow:inset -4px 0 0 #0f766e", ".imsakiyah-scroll-shell", '[data-overflow-end="true"]::after', ".imsakiyah-action-btn", "white-space:nowrap", ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-today-badge", ".imsakiyah-fast-meta", ".imsakiyah-table thead th{position:sticky;top:0", "td.imsakiyah-date-cell"], mustExclude: ["تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", ".reader-search-bar", "mark.reader-match", ".reader-complete-bar", ".reader-recite-dock", ".tasbih-saved-select", ".tasbih-saved-list", ".tasbih-saved-chip", ".qibla-loc-pill", ".qibla-target-bar", ".qibla-target-chip", ".imsakiyah-meta", ".imsakiyah-scroll-hint"], mustMatch: [/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.loc-alert\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-preset-note-link\{[^}]*min-height:44px/, /\.tasbih-tap-btn\{[^}]*contain:\s*layout\s+style\s+paint/, /\.tasbih-count-main\{[^}]*font-variant-numeric:\s*tabular-nums/, /@media print\{[\s\S]*position:static/, /\.imsakiyah-time-cell\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-dialog\s+\.dlg-head\{[^}]*contain:\s*layout style\b/, /\.tasbih-stages\{[^}]*contain:\s*layout style\b/, /\.tasbih-stage-pill\{[^}]*contain:\s*layout style\b/, /\.tasbih-total-line\{[^}]*width:\s*100%[^}]*contain:\s*layout style\b/, /\.tasbih-stage-num\{[^}]*font-variant-numeric:\s*tabular-nums\b/, /\.tasbih-dialog\s+\.tasbih-header-daily\{[^}]*font-variant-numeric:\s*tabular-nums\b/, /\.imsakiyah-scroll-shell\{[^}]*contain:\s*layout style\b/, /\.imsakiyah-table\s+tbody\{[^}]*contain:\s*layout style\b/, /@media print\{[\s\S]*?\.imsakiyah-table\s+tbody\{[^}]*contain:\s*none!important/], mustNotMatch: [/\.tasbih-ring-fill\{[^}]*transition\s*:[^;}]*stroke-dashoffset/] },
     { file: "deedSharedCss", mustInclude: [".arabic-seg--cont"], mustExclude: [".timing-pill", ".card-prog-foot .verify-badge"], mustMatch: [/\.acc-check:disabled,\s*\.acc-check\[aria-disabled="true"\]\{/] },
     { file: "trackerCss", mustExclude: [".tasbih-dropdown-trigger", ".tasbih-saved-select"], mustMatch: [/\.tracker-prayer-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /@media\s*\(max-width:380px\)\{\s*\.history-grid:not\(\.is-30\)\{grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/, /\.tracker-summary-grid\{[^}]*display:grid[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)[^}]*gap:0[^}]*border-radius:14px[^}]*overflow:hidden/, /\.tracker-summary-grid\s+\.tracker-summary-cell\s*\+\s*\.tracker-summary-cell\{[^}]*border-inline-start:/], mustNotMatch: [/\.qada-count-input:focus(?:-visible)?\s*\{[^}]*outline\s*:\s*(?:none|0)\b/, /\.tracker-summary-grid\s+\.tracker-summary-cell:nth-child\(n\+3\)/] },
     { file: "calendarCss", mustInclude: [".gs-search-row", ".search-cats-menu"], mustExclude: [".gs-temporal-badge"], mustMatch: [/@media\s*\(forced-colors:active\)[\s\S]*\.cat-item\[aria-pressed="true"\]/, /body\[data-page="calendar"\]\s+\.wrap\{[^}]*grid-template-columns:384px minmax\(0,1fr\)/], mustNotMatch: [/\.search-cats-trigger-label\{[^}]*display:\s*none/] },
@@ -224,8 +224,8 @@ export async function validateUxCore(datasets) {
   const recRowLine = overlaysCssLines.find(l => l.startsWith(".imsakiyah-table tbody tr.is-fasting-recommended{")) || "";
   const obDarkRowLine = overlaysCssLines.find(l => l.startsWith(':where(html[data-theme="dark"]) .imsakiyah-table tbody tr.is-fasting-obligatory{')) || "";
   const recDarkRowLine = overlaysCssLines.find(l => l.startsWith(':where(html[data-theme="dark"]) .imsakiyah-table tbody tr.is-fasting-recommended{')) || "";
-  const fastDayCellLine = overlaysCssLines.find(l => l.startsWith(".imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended) td.imsakiyah-day-cell{")) || "";
-  assert(obRowLine && recRowLine && obRowLine !== recRowLine && obRowLine.includes("--fast-accent:#b45309") && recRowLine.includes("--fast-accent:#0f766e") && obDarkRowLine.includes("--fast-accent:#fbbf24") && recDarkRowLine.includes("--fast-accent:#2dd4bf") && fastDayCellLine.includes("inset -4px 0 0 var(--fast-accent)"), "overlays.css must style obligatory (amber) and recommended (teal) Imsakiyah rows with distinct colors and 4px inline-start accent lines in both light and dark modes");
+  const fastDateCellLine = overlaysCssLines.find(l => l.startsWith(".imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended) td.imsakiyah-date-cell{")) || "";
+  assert(obRowLine && recRowLine && obRowLine !== recRowLine && obRowLine.includes("--fast-accent:#b45309") && recRowLine.includes("--fast-accent:#0f766e") && obDarkRowLine.includes("--fast-accent:#fbbf24") && recDarkRowLine.includes("--fast-accent:#2dd4bf") && fastDateCellLine.includes("inset -4px 0 0 var(--fast-accent)"), "overlays.css must style obligatory (amber) and recommended (teal) Imsakiyah rows with distinct colors and 4px inline-start accent lines in both light and dark modes");
 
   runSourceChecks(assert, HTML_PAGES.map(rel => ({
     file: rel,
@@ -1534,7 +1534,7 @@ export function validateA11y() {
     { file: "assets/css/settings.css", mustMatch: [/\.settings-alerts-card \.notif-sound-select\{[^}]*--c-control-border/] },
     { file: "assets/css/times.css", mustInclude: [".state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}", ".state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}", "#worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top{flex-wrap:nowrap}", "#worshipSections .two-col-grid[data-section-mode] > .w-card-wrap .w-card-top > :first-child{flex:1 1 auto;min-width:0}"], mustMatch: [/html\[data-contrast="high"\]\s*:where\([^)]*\.state-pill[^)]*\)/] },
     { file: "assets/css/calendar.css", mustInclude: [".cat-item:not(.is-zero):not(:disabled)"], mustMatch: [/html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\{[^}]*opacity:\s*1[^}]*background:\s*var\(--c-sc-high\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*border-color:\s*transparent[^}]*box-shadow:\s*none/, /html\[data-contrast="high"\]\s+:where\(\.cat-item\.is-zero\s*,\s*\.cat-item:disabled\):not\(:focus-visible\)\{[^}]*outline:\s*2px\s+dashed\s+var\(--hc-border-c\)[^}]*outline-offset:\s*-2px/, /html\[data-contrast="high"\]\s+\.cat-item\.is-zero\s+\.cat-count\s*,\s*html\[data-contrast="high"\]\s+\.cat-item:disabled\s+\.cat-count\{[^}]*background:\s*var\(--c-sc-lowest\)[^}]*color:\s*var\(--c-on-surface-variant\)[^}]*box-shadow:\s*inset\s+0\s+0\s+0\s+1px\s+var\(--hc-border-c\)/] },
-    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today td.imsakiyah-day-cell{background:var(--c-primary-container);", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;grid-template-columns:18% 16% repeat(4,10.5%) 13.5% 10.5%}"], mustMatch: [/\.imsakiyah-table\{[^}]*display:block/, /\.imsakiyah-table thead\{position:sticky;top:0;/, /\.imsakiyah-table thead th:first-child\{position:sticky;inset-inline-start:0;/, /\.imsakiyah-day-cell\{position:sticky;inset-inline-start:0;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}"] },
+    { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today td.imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;grid-template-columns:16% 18% 10.5% 13.5% repeat(4,10.5%)}"], mustMatch: [/\.imsakiyah-table\{[^}]*display:block/, /\.imsakiyah-table thead\{position:sticky;top:0;/, /\.imsakiyah-table thead th:first-child\{position:sticky;inset-inline-start:0;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}"] },
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
@@ -1706,8 +1706,8 @@ export function validateA11y() {
     ".qibla-align-pill.is-aligned{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}",
     ".imsakiyah-legend-swatch.is-obligatory{forced-color-adjust:none;background:var(--fc-active-bg);border:1px solid var(--fc-track-border);box-shadow:none}",
     ".imsakiyah-legend-swatch.is-recommended{forced-color-adjust:none;background:Canvas;border:1px dashed var(--fc-track-border);border-inline-start:4px double var(--fc-track-border);box-shadow:none}",
-    "tr.is-fasting-obligatory td.imsakiyah-day-cell", "border-inline-start:4px solid var(--fc-active-bg)",
-    "tr.is-fasting-recommended td.imsakiyah-day-cell", "border-inline-start:4px double var(--fc-track-border)",
+    "tr.is-fasting-obligatory td.imsakiyah-date-cell", "border-inline-start:4px solid var(--fc-active-bg)",
+    "tr.is-fasting-recommended td.imsakiyah-date-cell", "border-inline-start:4px double var(--fc-track-border)",
     "tr.is-today{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg)}",
     ".imsakiyah-today-badge{forced-color-adjust:none;background:var(--fc-active-fg);color:var(--fc-active-bg)", ".imsakiyah-fast-cue{color:var(--fc-active-fg)}"
   ]) {
@@ -2401,13 +2401,12 @@ export async function validateCalendarUx() {
       );
     }
 
-    // 10c. Incremental Imsakiyah modal refresh updates #imsakiyahMeta and rows
+    // 10c. Incremental Imsakiyah modal refresh updates rows on location/method switch (without removed #imsakiyahMeta)
     {
       const { lazyHooks, DOW_NAMES } = await import("../../assets/js/state.js");
       const imsakiyahMod = await import("../../assets/js/imsakiyah-modal.js");
       const dlgBody = byId.get("dlgBody");
       const sheetIds = [
-        ["#imsakiyahMeta", "imsakiyahMeta", "div"],
         ["#imsakiyahMonthLabel", "imsakiyahMonthLabel", "h4"],
         ["#imsakiyahFastLegend", "imsakiyahFastLegend", "div"],
         ["#imsakiyahMinaNote", "imsakiyahMinaNote", "p"],
@@ -2416,7 +2415,6 @@ export async function validateCalendarUx() {
         ["#imsakiyahTable tbody", "", "tbody"]
       ];
       const sheetMap = new Map(sheetIds.map(([sel, id, tag]) => [sel, createMockElement(tag, id)]));
-      const metaEl = sheetMap.get("#imsakiyahMeta");
       const tbodyEl = { innerHTML: "" };
       sheetMap.set("#imsakiyahTable tbody", tbodyEl);
       const sheetEl = createMockElement("div", "imsakiyahSheet");
@@ -2438,9 +2436,7 @@ export async function validateCalendarUx() {
         state.hijriOffset = 0;
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 8 };
         lazyHooks.renderMonthlyTimetableBody();
-        const amarahMeta = metaEl.innerHTML;
         const amarahRows = tbodyEl.innerHTML;
-        assert(amarahMeta.includes("العمارة"), "Incremental Imsakiyah refresh must render Amarah in #imsakiyahMeta");
 
         // Switch location, method, and timezone while modal stays open
         state.coords = { lat: 51.5074, lng: -0.1278 };
@@ -2448,10 +2444,9 @@ export async function validateCalendarUx() {
         state.cityTimeZone = "Europe/London";
         state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Tehran" };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(metaEl.innerHTML.includes("لندن") && !metaEl.innerHTML.includes("العمارة"), "Incremental Imsakiyah refresh must update #imsakiyahMeta to London");
-        assert(metaEl.innerHTML !== amarahMeta && tbodyEl.innerHTML !== amarahRows, "Incremental Imsakiyah refresh must update both #imsakiyahMeta and tbody rows");
+        assert(tbodyEl.innerHTML !== amarahRows, "Incremental Imsakiyah refresh must update tbody rows when location/method changes");
 
-        // 10d. Imsakiyah DST timezone header label reflects viewed month dates (winter, summer, DST-transition)
+        // 10d. formatImsakiyahTimezoneAr backward compatibility (winter, summer, DST-transition)
         const { formatImsakiyahTimezoneAr } = imsakiyahMod;
         assert(typeof formatImsakiyahTimezoneAr("Europe/London") === "string" && formatImsakiyahTimezoneAr("Europe/London").length > 0, "Single-argument formatImsakiyahTimezoneAr(tz) must remain backward-compatible");
         for (const tzCase of [
@@ -2466,37 +2461,19 @@ export async function validateCalendarUx() {
           assert(tLabel === `${wLabel} / ${sLabel}`, `${tzCase.tz} DST transition month must join both labels with ' / ' (got '${tLabel}')`);
         }
 
-        // Verify #imsakiyahMeta updates timezone label when switching between winter and summer Hijri months in London
-        state.coords = { lat: 51.5074, lng: -0.1278 };
-        state.location = { lat: 51.5074, lng: -0.1278, cityAr: "لندن", countryAr: "المملكة المتحدة", tz: "Europe/London", source: "manual" };
-        state.cityTimeZone = "Europe/London";
-        state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Jafari" };
-        state.activeModal = { isMonthlyTimetable: true, year: 1447, month: 7 }; // Rajab 1447 (Dec 2025 / Jan 2026 — GMT)
-        lazyHooks.renderMonthlyTimetableBody();
-        const winterMetaHtml = metaEl.innerHTML;
-        const londonWinterLabel = formatImsakiyahTimezoneAr("Europe/London", new Date("2026-01-10T12:00:00Z"));
-        assert(winterMetaHtml.includes(londonWinterLabel), `London winter #imsakiyahMeta must show ${londonWinterLabel}`);
-
-        state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 1 }; // Muharram 1448 (Jun/Jul 2026 — BST)
-        lazyHooks.renderMonthlyTimetableBody();
-        const summerMetaHtml = metaEl.innerHTML;
-        const londonSummerLabel = formatImsakiyahTimezoneAr("Europe/London", new Date("2026-07-01T12:00:00Z"));
-        assert(summerMetaHtml.includes(londonSummerLabel) && summerMetaHtml !== winterMetaHtml,
-          `London summer #imsakiyahMeta must update to ${londonSummerLabel}`);
-
-        // 10e. All rows (including White Days / occasion rows, Ramadan obligatory, weekly-only, and regular) preserve weekday names and render Hijri primary + numeric-only Gregorian underneath
+        // 10e. Date column first (Hijri primary + MM/DD numeric Gregorian), Day column second (weekday preserved), crescent cue on ALL fasting days
         const parseRowDayLabels = html => {
           const rows = [];
-          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-day-cell"[^>]*><div class="imsakiyah-day-main"><span>([^<]+)<\/span>([\s\S]*?)<\/div>([\s\S]*?)<\/td><td class="imsakiyah-date-cell"[^>]*><div class="imsakiyah-date-hijri">([^<]+)<\/div><div class="imsakiyah-date-greg">([^<]+)<\/div><\/td>/g;
+          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-date-cell"[^>]*><div class="imsakiyah-date-hijri">([^<]+)<\/div><div class="imsakiyah-date-greg">([^<]+)<\/div><\/td><td class="imsakiyah-day-cell"[^>]*><div class="imsakiyah-day-main"><span>([^<]+)<\/span>([\s\S]*?)<\/div>([\s\S]*?)<\/td>/g;
           let m;
           while ((m = trRe.exec(html)) !== null) {
             rows.push({
               trAttrs: m[1],
-              dayLabel: m[2].trim(),
-              dayMainRest: m[3],
-              fastingHtml: m[4],
-              hijriText: m[5].trim(),
-              gregText: m[6].trim()
+              hijriText: m[2].trim(),
+              gregText: m[3].trim(),
+              dayLabel: m[4].trim(),
+              dayMainRest: m[5],
+              fastingHtml: m[6]
             });
           }
           return rows;
@@ -2504,34 +2481,41 @@ export async function validateCalendarUx() {
         const hasDowName = label => DOW_NAMES.some(d => d && label.includes(d));
 
         // Rajab 1448 AH: has distinctive recommended fasting occasions (including White Days 13-15), weekly-only fasts, and regular days
+        state.coords = { lat: 31.8358, lng: 47.1448 };
+        state.location = { lat: 31.8358, lng: 47.1448, cityAr: "العمارة", countryAr: "العراق", tz: "Asia/Baghdad", source: "manual" };
+        state.cityTimeZone = "Asia/Baghdad";
+        state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Jafari" };
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 };
         lazyHooks.renderMonthlyTimetableBody();
         const rajabRows = parseRowDayLabels(tbodyEl.innerHTML);
         assert(rajabRows.length >= 29, `Rajab 1448 AH must render >=29 rows (got ${rajabRows.length})`);
         const occasionRows = rajabRows.filter(r => r.fastingHtml.includes("imsakiyah-fast-badge"));
         const whiteDayRows = rajabRows.filter(r => r.fastingHtml.includes("الأيام البيض"));
-        const weeklyOnlyRows = rajabRows.filter(r => r.dayMainRest.includes("imsakiyah-fast-cue"));
+        const fastingRows = rajabRows.filter(r => r.trAttrs.includes("is-fasting-"));
         const regularRows = rajabRows.filter(r => !r.trAttrs.includes("is-fasting-"));
         assert(occasionRows.length >= 5, `Rajab 1448 AH must include >=5 fasting occasion rows (got ${occasionRows.length})`);
         assert(whiteDayRows.length === 3, `Rajab 1448 AH must include 3 White Days rows (got ${whiteDayRows.length})`);
-        assert(weeklyOnlyRows.length >= 1, `Rajab 1448 AH must include weekly-only fasting rows (got ${weeklyOnlyRows.length})`);
+        assert(fastingRows.length > occasionRows.length, `Rajab 1448 AH must include both occasion and weekly fasting rows`);
         assert(regularRows.length >= 10, `Rajab 1448 AH must include regular rows (got ${regularRows.length})`);
         for (const r of rajabRows) {
           assert(hasDowName(r.dayLabel), `Every Rajab row (including White Days and occasion rows) must display Arabic weekday name (got "${r.dayLabel}")`);
           assert(/^\d+\s+رجب$/.test(r.hijriText), `Date column must show Hijri date as primary (got "${r.hijriText}")`);
-          assert(/^\d{2}\/\d{2}$/.test(r.gregText), `Date column must show numeric-only Gregorian date underneath without month names (got "${r.gregText}")`);
+          assert(/^(?:0[1-9]|1[0-2])\/(?:0[1-9]|[12]\d|3[01])$/.test(r.gregText), `Date column must show MM/DD numeric-only Gregorian date underneath without month names (got "${r.gregText}")`);
         }
-        for (const r of occasionRows) {
-          assert(!r.dayMainRest.includes("imsakiyah-fast-cue"), `Rajab occasion row must not render weekly-only crescent cue alongside occasion badge (day ${r.hijriText})`);
+        for (const r of fastingRows) {
+          assert(r.dayMainRest.includes("imsakiyah-fast-cue"), `Every Rajab fasting row (including occasion rows) must render crescent cue (day ${r.hijriText})`);
+        }
+        for (const r of regularRows) {
+          assert(!r.dayMainRest.includes("imsakiyah-fast-cue"), `Regular non-fasting Rajab row must not render crescent cue (day ${r.hijriText})`);
         }
 
-        // Ramadan 1448 AH: all rows are obligatory fasting and must keep weekday names
+        // Ramadan 1448 AH: all rows are obligatory fasting and must keep weekday names + crescent cue
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
         lazyHooks.renderMonthlyTimetableBody();
         const ramadanRows = parseRowDayLabels(tbodyEl.innerHTML);
         assert(ramadanRows.length >= 29, `Ramadan 1448 AH must render >=29 rows (got ${ramadanRows.length})`);
         for (const r of ramadanRows) {
-          assert(r.trAttrs.includes("is-fasting-obligatory") && hasDowName(r.dayLabel) && /^\d+\s+رمضان$/.test(r.hijriText) && /^\d{2}\/\d{2}$/.test(r.gregText), `Ramadan obligatory row must preserve weekday name and Hijri/numeric-Gregorian date cell (got "${r.dayLabel}", "${r.hijriText}", "${r.gregText}")`);
+          assert(r.trAttrs.includes("is-fasting-obligatory") && r.dayMainRest.includes("imsakiyah-fast-cue") && hasDowName(r.dayLabel) && /^\d+\s+رمضان$/.test(r.hijriText) && /^(?:0[1-9]|1[0-2])\/(?:0[1-9]|[12]\d|3[01])$/.test(r.gregText), `Ramadan obligatory row must preserve weekday name, crescent cue, and Hijri/MM-DD Gregorian date cell (got "${r.dayLabel}", "${r.hijriText}", "${r.gregText}")`);
         }
 
         // 10f. Lazy-mounted Imsakiyah row DOM: regular rows omit hidden badge placeholders and patchMonthlyTimetableRows mounts/removes badges cleanly across months
@@ -2543,11 +2527,11 @@ export async function validateCalendarUx() {
         const domRegularRow = domTbody.children.find(tr => !tr.getAttribute("data-fasting") && !tr.classList.contains("is-today"));
         assert(Boolean(domRegularRow && domRegularRow._imsakiyahSlots && !domRegularRow._imsakiyahSlots.cueEl && !domRegularRow._imsakiyahSlots.todayBadgeEl && !domRegularRow._imsakiyahSlots.fastMetaEl), "Regular Imsakiyah rows must lazy-mount optional badges (no eager cueEl/todayBadgeEl/fastMetaEl placeholders)");
         const domOccasionRow = domTbody.children.find(tr => tr._imsakiyahSlots?.fastMetaEl);
-        assert(Boolean(domOccasionRow), "Rajab DOM rows must mount fastMetaEl on occasion days");
-        // Switch to Ramadan (obligatory only, no occasion or weekly-only cue badges)
+        assert(Boolean(domOccasionRow && domOccasionRow._imsakiyahSlots.cueEl), "Rajab DOM occasion rows must mount both fastMetaEl and crescent cueEl");
+        // Switch to Ramadan (obligatory fasting: crescent cue mounted on all rows, occasion badges unmounted)
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 9 };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(domTbody.children.every(tr => tr._imsakiyahSlots && !tr._imsakiyahSlots.cueEl && !tr._imsakiyahSlots.fastMetaEl), "Switching to Ramadan must unmount Rajab weekly cues and occasion badges in place");
+        assert(domTbody.children.every(tr => tr._imsakiyahSlots && Boolean(tr._imsakiyahSlots.cueEl) && !tr._imsakiyahSlots.fastMetaEl), "Switching to Ramadan must mount crescent cueEl on all obligatory rows and unmount Rajab occasion badges in place");
         sheetMap.set("#imsakiyahTable tbody", tbodyEl);
         }
       );
