@@ -340,8 +340,7 @@ function computeMonthlyTimetable({
       asrText,
       maghribText,
       ishaText,
-      midnightText,
-      timeTexts: [maghribText, midnightText, imsakText, fajrText, sunriseText, dhuhrText]
+      midnightText
     };
   }
 

@@ -122,8 +122,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=74";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=74";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=75";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=75";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -2104,7 +2104,7 @@ if (typeof coreHooks.openGlobalSearchModal !== "function") coreHooks.openGlobalS
 
 export {
   bootPage, dayMatchCache, itemDetailCache, toast, dismissToast, applyTheme, applyContrast,
-  closeHeaderPopovers, syncNotifBtn, handleNotifBtnClick, formatApproxCoords, syncAlertPrefsUI, monthLen,
+  closeHeaderPopovers, syncNotifBtnVisibility, syncNotifBtn, handleNotifBtnClick, formatApproxCoords, syncAlertPrefsUI, monthLen,
   addHijriDays, addHijriDateKeyDays, formatHijriDateAr, hijriToGregorian, getHijriDateKey, normalizeHijriOffset,
   openHijriAdjustModal, setHijriOffset, computeAutoHijriDate, getIslamicDayContext, getIslamicDayKey,
   getActiveTimeZone, syncHijriRollover, getItemProgress, toggleItemCompleteAll, renderProgressBadgeHtml,
