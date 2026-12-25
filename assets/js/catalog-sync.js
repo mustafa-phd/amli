@@ -582,7 +582,7 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
   };
 }
 
-const DETAIL_CACHE_NAME = "amli-details-v9";
+const DETAIL_CACHE_NAME = "amli-details-v10";
 const FULL_INDEX_MANIFEST_KEY = "mafatih_index.json";
 const FULL_INDEX_REL_URL = "./data/mafatih_index.json";
 const detailChunkCache = new Map();

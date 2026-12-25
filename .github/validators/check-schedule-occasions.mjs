@@ -1970,7 +1970,7 @@ function validateDynamicStationAttachment(datasets) {
 }
 
 
-function validateNormArMemoization(datasets) {
+async function validateNormArMemoization(datasets) {
   const { errors, assert } = createAssert();
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
   const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
@@ -2061,6 +2061,90 @@ function validateNormArMemoization(datasets) {
   assert(Boolean(resolveParentBody) && !resolveParentBody.includes("const mainNorm = getItemNormField"), "resolveParentStationId must defer mainNorm until anchorToMap === 'fajr'");
   assert(Boolean(classifyBody) && !classifyBody.includes("const mainNorm = getItemNormField"), "classifyWorshipItem must defer mainNorm until structuredAnchor and title match fail");
 
+  // 5. Regression: refreshWorshipProgressUI shares getMemoizedFilteredSchedule so standalone timed deeds stay counted in renderDailySummary
+  {
+    const timesJs = readText("assets/js/pages/times.js");
+    const tiJs = readText("assets/js/pages/times-interactions.js");
+    const ctxStart = timesJs.indexOf("function getTimesInteractionsCtx()");
+    const ctxEnd = timesJs.indexOf("function openStationModal(", ctxStart);
+    const ctxBody = ctxStart >= 0 && ctxEnd > ctxStart ? timesJs.slice(ctxStart, ctxEnd) : "";
+    assert(ctxBody.includes("getMemoizedFilteredSchedule"), "getTimesInteractionsCtx must expose getMemoizedFilteredSchedule");
+    assert(!ctxBody.includes("getRawAnytimeDeeds"), "getTimesInteractionsCtx must remove unused getRawAnytimeDeeds");
+    assert(ctxBody.includes("getCoreStations"), "getTimesInteractionsCtx must keep getCoreStations for hero clock and alert rescheduling");
+    const refreshStart = tiJs.indexOf("export function refreshWorshipProgressUI(");
+    const refreshEnd = tiJs.indexOf("const stationMap = new Map(", refreshStart);
+    const refreshBody = refreshStart >= 0 && refreshEnd > refreshStart ? tiJs.slice(refreshStart, refreshEnd) : "";
+    assert(refreshBody.includes("getMemoizedFilteredSchedule().filtered.coreStations"), "refreshWorshipProgressUI must read activeCoreStations from getMemoizedFilteredSchedule().filtered.coreStations");
+    assert(refreshBody.includes("worshipCache.standaloneTimedDeeds"), "refreshWorshipProgressUI fallback must combine worshipCache.standaloneTimedDeeds");
+
+    const { refreshWorshipProgressUI } = await import("../../assets/js/pages/times-interactions.js");
+    const fridayDate = new Date("2026-12-25T09:00:00Z");
+    const runFridayProgressParity = (filters) => {
+      let summaryViaMemo = null;
+      let summaryViaFallback = null;
+      let expectedCombined = null;
+      withWorshipEnv(
+        {
+          coords: BAGHDAD_COORDS,
+          cityTimeZone: BAGHDAD_TZ,
+          data: homeIndex,
+          calendarSchedule: schedule,
+          hijriDayBuckets: buckets,
+          stateOverrides: {
+            timerFilters: filters,
+            hijri: { year: 1448, month: 7, day: 15 }
+          },
+          globals: {
+            document: {
+              querySelectorAll: () => [],
+              querySelector: () => null,
+              getElementById: () => null
+            }
+          }
+        },
+        () => {
+          buildWorshipStations(fridayDate);
+          const core = worshipCache.coreStations || [];
+          const standalone = worshipCache.standaloneTimedDeeds || [];
+          const combined = [...core, ...standalone];
+          const normFilters = WorshipSchedule.normalizeTimerFilters(filters);
+          expectedCombined = WorshipSchedule.filterWorshipSchedule(combined, worshipCache.groupedMafatih, worshipCache.anytimeDeeds, normFilters).coreStations;
+          refreshWorshipProgressUI({
+            worshipRenderState: { openDrawers: new Set() },
+            getCoreStations: () => core,
+            getMemoizedFilteredSchedule: () => ({ filtered: { coreStations: expectedCombined } }),
+            renderDailySummary: list => { summaryViaMemo = list; },
+            buildCardFootHtml: () => "",
+            syncDrawerToggleSummary: () => {},
+            getDrawerFilterState: () => ({ query: "", remainingOnly: false }),
+            buildDrawerSig: () => ""
+          });
+          refreshWorshipProgressUI({
+            worshipRenderState: { openDrawers: new Set() },
+            getCoreStations: () => core,
+            renderDailySummary: list => { summaryViaFallback = list; },
+            buildCardFootHtml: () => "",
+            syncDrawerToggleSummary: () => {},
+            getDrawerFilterState: () => ({ query: "", remainingOnly: false }),
+            buildDrawerSig: () => ""
+          });
+        }
+      );
+      return { expectedCombined, summaryViaMemo, summaryViaFallback };
+    };
+
+    const defRes = runFridayProgressParity(WorshipSchedule.DEFAULT_TIMER_FILTERS);
+    const defIds = (defRes.summaryViaMemo || []).map(s => s.id);
+    const defFbIds = (defRes.summaryViaFallback || []).map(s => s.id);
+    assert(defIds.length === defRes.expectedCombined.length && defIds.join(",") === defRes.expectedCombined.map(s => s.id).join(","), `Friday default refreshWorshipProgressUI must pass all ${defRes.expectedCombined.length} combined timed stations to renderDailySummary (got ${defIds.length})`);
+    assert(defFbIds.join(",") === defIds.join(","), "Friday default refreshWorshipProgressUI fallback must match memoized combined timed stations");
+    assert(defIds.includes("m-449") && defIds.includes("m-460") && defIds.includes("m-304"), `Friday default refreshWorshipProgressUI must retain standalone timed deeds m-449..m-460 and m-304 (got ${JSON.stringify(defIds)})`);
+
+    const nawafilRes = runFridayProgressParity({ ...WorshipSchedule.DEFAULT_TIMER_FILTERS, nawafil: true });
+    const nawafilIds = (nawafilRes.summaryViaMemo || []).map(s => s.id);
+    assert(nawafilIds.includes("m-503") && nawafilIds.length === nawafilRes.expectedCombined.length, `Friday nawafil=true refreshWorshipProgressUI must retain standalone timed deed m-503 (got ${JSON.stringify(nawafilIds)})`);
+  }
+
   return {
     name: "normar-memoization",
     ok: errors.length === 0,
@@ -2078,7 +2162,7 @@ export async function validateScheduleOccasions(datasets) {
     validateOccasionNotificationRouting(ds),
     await validateFastingTaxonomy(ds),
     validateDynamicStationAttachment(ds),
-    validateNormArMemoization(ds)
+    await validateNormArMemoization(ds)
   ];
   const errors = parts.flatMap(p => p.errors || []);
   return {

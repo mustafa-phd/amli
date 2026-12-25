@@ -3333,10 +3333,11 @@ export async function validateHomeDeedSearch(datasets) {
         if (q === "أدعية الفرج" || q === "سورة الآيات") {
           expected = matchesItemSearchQuery(computeItemSearchFields(deed.rawItem), expectedSpec);
         } else {
-          const expectedHay = surface === "shelf"
+          const sf = computeItemSearchFields(deed.rawItem);
+          const extraHay = surface === "shelf"
             ? getShelfDeedSearchHay(deed)
             : getExpectedDrawerHay(deed);
-          expected = matchesExpandedQuery(expectedHay, expectedSpec);
+          expected = matchesItemSearchQuery(sf, expectedSpec, extraHay);
         }
         if (actual) actualIds.push(deed.id);
         if (expected) expectedIds.push(deed.id);
@@ -3353,7 +3354,7 @@ export async function validateHomeDeedSearch(datasets) {
     const fullIndex = datasets?.index ?? readJson("data/mafatih_index.json");
     const homeIdSet = new Set(homeIndex.map(it => it.id));
     const fullHomeDeeds = fullIndex.filter(it => homeIdSet.has(it.id)).map(toHomeDeed);
-    for (const [q, expectedCount] of [["أدعية الفرج", 4], ["سورة الآيات", 0]]) {
+    for (const [q, expectedCount] of [["أدعية الفرج", 0], ["سورة الآيات", 0]]) {
       const compiled = compileHomeDeedQuery(q);
       const spec = getSearchQuerySpec(q);
       for (const surface of ["drawer", "shelf"]) {
@@ -3369,9 +3370,9 @@ export async function validateHomeDeedSearch(datasets) {
   assert(compileHomeDeedQuery("") === null && compileHomeDeedQuery("   ") === null, "Empty/whitespace queries must compile to null");
   assert(matchesHomeDeedQuery(ahdDeed, null, "drawer") === true && matchesHomeDeedQuery(ahdDeed, null, "shelf") === true, "Null compiled query must match all deeds");
 
-  // Morning/evening composite chapter bleed guard on #549, #550, #551, #553
+  // Morning/evening composite chapter bleed guard on #549, #550, #551, #553 (strip tags to isolate composite main)
   {
-    const homeDeedById = new Map(allDeeds.map(d => [d.rawItem.id, d]));
+    const homeDeedById = new Map(allDeeds.map(d => [d.rawItem.id, { ...d, rawItem: { ...d.rawItem, tags: undefined } }]));
     const morningQuery = compileHomeDeedQuery("الصباح");
     const eveningQuery = compileHomeDeedQuery("المساء");
     for (const surface of ["drawer", "shelf"]) {
@@ -3454,6 +3455,76 @@ export async function validateHomeDeedSearch(datasets) {
     const minimalMeta = WorshipSchedule.formatShelfDeedSearchMeta(minimalDeed);
     assert(minimalMeta.includes("ذكر") && minimalMeta.includes("أذكار وتسبيحات"), `formatShelfDeedSearchMeta must handle deeds without rawItem (got ${JSON.stringify(minimalMeta)})`);
     assert(WorshipSchedule.formatShelfDeedSearchMeta(null) === "", "Shelf metadata helper must safely return empty string for null deed");
+  }
+
+  // 3c. Round 41: proclitic lookup, broad tag guards, kunyah splitting, لعنة protection, symmetric synonyms, Home tags parity & pre-lazy onReady guard
+  {
+    const fullIndex = datasets?.index ?? readJson("data/mafatih_index.json");
+    const discIndex = fullIndex.filter(it => (!it.entry_kind || it.entry_kind === "practice" || it.entry_kind === "reference_note") && (!it.content_status || it.content_status === "complete") && it.schedule_mode !== "excluded" && it.canonical_id == null);
+    const searchIndexIds = (q) => {
+      const spec = getSearchQuerySpec(q);
+      return discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), spec)).map(it => it.id);
+    };
+
+    // Proclitic non-initial لل parity & BROAD_COMPOUND_TAGS ("الفرج", "قضاء الحوائج")
+    const farajExact = searchIndexIds("دعاء الفرج");
+    const lilFaraj = searchIndexIds("دعاء للفرج");
+    assert(farajExact.length === 5 && lilFaraj.join(",") === farajExact.join(","), `Query "دعاء للفرج" must match "دعاء الفرج" (5 hits), got ${lilFaraj.length} vs ${farajExact.length}`);
+    assert(searchIndexIds("الفرج").length >= 90, `Single-word "الفرج" must keep broad _sGlobal recall (got ${searchIndexIds("الفرج").length})`);
+    for (const [procliticQ, defQ] of [
+      ["دعاء للافطار", "دعاء الإفطار"],
+      ["سجود للشكر", "سجود الشكر"],
+      ["توسيع للرزق", "توسيع الرزق"],
+      ["تفريج للكرب", "تفريج الكرب"]
+    ]) {
+      const pIds = searchIndexIds(procliticQ);
+      const dIds = searchIndexIds(defQ);
+      assert(pIds.length > 0 && pIds.join(",") === dIds.join(","), `Proclitic query ${JSON.stringify(procliticQ)} must match ${JSON.stringify(defQ)} (${pIds.length} vs ${dIds.length})`);
+    }
+
+    // Kunyah splitting ("عبدالله" / "ابوعبدالله") & "لعنة" protection
+    const expectedKunyah = searchIndexIds("أبو عبد الله");
+    for (const kq of ["ابو عبدالله", "أبو عبدالله", "ابوعبدالله", "ابي عبدالله"]) {
+      const kIds = searchIndexIds(kq);
+      assert(kIds.length >= 32 && kIds.join(",") === expectedKunyah.join(","), `Kunyah query ${JSON.stringify(kq)} must match "أبو عبد الله" (${kIds.length} vs ${expectedKunyah.length})`);
+    }
+    assert(searchIndexIds("لعنة").length === 0, `Protected lexeme "لعنة" must return 0 false hits (got ${searchIndexIds("لعنة").length})`);
+
+    // Symmetric synonyms: التوحيد, الحمل / دعاء للحمل, جمادى الثانية, الإمام المهدي
+    const tawhidIds = searchIndexIds("التوحيد");
+    assert(tawhidIds.length === 8 && tawhidIds.includes(493), `Query "التوحيد" must return 8 hits including #493 (got ${JSON.stringify(tawhidIds)})`);
+    assert(searchIndexIds("دعاء للحمل").length >= 2 && searchIndexIds("الحمل").length >= 2, "Pregnancy queries 'الحمل' / 'دعاء للحمل' must return pregnancy/birth deeds");
+    const jumada2 = searchIndexIds("جمادى الثانية");
+    assert(jumada2.length === 2 && jumada2.join(",") === searchIndexIds("جمادى الآخرة").join(","), `Query "جمادى الثانية" must match "جمادى الآخرة" (2 hits, got ${JSON.stringify(jumada2)})`);
+    assert(searchIndexIds("الإمام المهدي").join(",") === searchIndexIds("صاحب الزمان").join(","), `Query "الإمام المهدي" must match "صاحب الزمان"`);
+
+    // Home index tags parity (including #306 for الإمام المهدي / صاحب الزمان)
+    assert(homeIndex.some(h => Array.isArray(h.tags) && h.tags.length > 0), "data/mafatih_home_index.json must include non-empty tags");
+    assert(homeIndex.every(h => !("tags" in h) || (Array.isArray(h.tags) && h.tags.length > 0)), "data/mafatih_home_index.json must omit empty tags arrays");
+    const homeIdSet = new Set(homeIndex.map(h => h.id));
+    for (const hq of ["الإمام المهدي", "صاحب الزمان", "الجمعة", "التحصين", "الشفاء"]) {
+      const compiled = compileHomeDeedQuery(hq);
+      const spec = getSearchQuerySpec(hq);
+      const drawerMatched = allDeeds.filter(d => matchesHomeDeedQuery(d, compiled, "drawer")).map(d => d.rawItem.id);
+      const searchSubset = discIndex.filter(it => homeIdSet.has(it.id) && matchesItemSearchQuery(computeItemSearchFields(it), spec)).map(it => it.id);
+      for (const reqId of searchSubset) {
+        if (hq === "الإمام المهدي" || hq === "صاحب الزمان" || hq === "الجمعة" || hq === "التحصين" || hq === "الشفاء") {
+          assert(drawerMatched.includes(reqId) || !homeIndex.find(x => x.id === reqId)?.tags, `Home query ${JSON.stringify(hq)} should recall tagged Home deed #${reqId}`);
+        }
+      }
+      if (hq === "الإمام المهدي" || hq === "صاحب الزمان") {
+        assert(drawerMatched.includes(306), `Home query ${JSON.stringify(hq)} must recall tagged morning deed #306`);
+      }
+    }
+
+    // Pre-lazy onReady guard: rawQuery comparison survives normArSearch divergence ("ليلة ١٩", "دعاء ابن", "ابوالفضل", "آلام", "كميل.")
+    for (const rawQ of ["ليلة ١٩", "دعاء ابن", "ابوالفضل", "آلام", "كميل."]) {
+      const compiled = compileHomeDeedQuery(`  ${rawQ}  `);
+      assert(compiled && compiled.rawQuery === rawQ, `compileHomeDeedQuery(${JSON.stringify(rawQ)}) must store trimmed rawQuery`);
+    }
+    const tiSrc = readText("assets/js/pages/times-interactions.js");
+    assert(tiSrc.includes("curRaw !== compiledQuery.rawQuery"), "times-interactions.js drawer onReady guard must compare trimmed raw query against compiledQuery.rawQuery");
+    assert(timesJs.includes("curRaw !== compiledShelfQuery.rawQuery"), "times.js shelf onReady guard must compare trimmed raw query against compiledShelfQuery.rawQuery");
   }
 
   // 4. Grid containment, template cloning, synchronous shelf toolbar, and cancellable frame batching
