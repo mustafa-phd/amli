@@ -211,6 +211,22 @@ function precomputeBucketSchedules({
 }
 
 function buildPushNotificationPayload(row) {
+  // TEMPORARY: Custom notification copy for the one-off background push test.
+  if (row.station_id === "test") {
+    return {
+      title: "مفاتيح الجنان — اختبار الإشعارات",
+      body: "تم تفعيل إشعارات الخلفية السحابية بنجاح — تصلك التنبيهات حتى عند إغلاق التطبيق.",
+      tag: row.tag,
+      stationId: row.station_id,
+      stationName: row.station_name,
+      isPreAlert: "0",
+      preAlertMinutes: "0",
+      formattedTime: row.formatted_time || "",
+      fireAtUtc: String(row.fire_at_utc),
+      url: "/"
+    };
+  }
+
   const isPreAlert = Boolean(row.is_pre_alert);
   const preMins = Number(row.pre_alert_minutes) || 0;
   const stationMeta = PUSH_STATION_BY_ID.get(row.station_id);
