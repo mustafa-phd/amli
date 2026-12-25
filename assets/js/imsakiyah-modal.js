@@ -17,7 +17,6 @@ import {
   ic,
   announceStatus,
   formatArCount,
-  normalizeUiDigits,
   coreHooks,
   lazyHooks,
   cancelRaf
@@ -37,11 +36,6 @@ import {
   closeDlgSourcePopover
 } from "./core-app.js";
 
-const tzLabelCache = new Map();
-const tzDateLabelCache = new Map();
-const MAX_TZ_DATE_LABEL_CACHE = 64;
-const tzFmtLongCache = new Map();
-const tzFmtOffsetCache = new Map();
 const monthlyTimetableCache = new Map();
 const MAX_MONTHLY_CACHE_ENTRIES = 12;
 let precomputeHandle = null;
@@ -333,56 +327,6 @@ function computeMonthlyTimetable({
   }
   monthlyTimetableCache.set(cacheKey, result);
   return result;
-}
-
-function formatTzNamePart(cache, tz, timeZoneName, date = new Date()) {
-  try {
-    let fmt = cache.get(tz);
-    if (!fmt) {
-      fmt = new Intl.DateTimeFormat("ar", { timeZone: tz, timeZoneName, numberingSystem: "latn" });
-      cache.set(tz, fmt);
-    }
-    const safeDate = TzDate.isValidDateObj(date) ? date : new Date();
-    const parts = fmt.formatToParts(safeDate);
-    return normalizeUiDigits(parts.find(p => p.type === "timeZoneName")?.value?.trim() || "");
-  } catch {
-    return "";
-  }
-}
-
-function formatImsakiyahTimezoneAr(tz, dateOrDates = null) {
-  if (!tz) return "التوقيت المحلي";
-  const rawDates = Array.isArray(dateOrDates) ? dateOrDates : [dateOrDates];
-  const dates = rawDates.map(d => (TzDate.isValidDateObj(d) ? d : new Date()));
-  if (!dates.length) dates.push(new Date());
-  const labels = [];
-  for (const dt of dates) {
-    const isoDay = dt.toISOString().slice(0, 10);
-    const dateCacheKey = `${tz}|${isoDay}`;
-    let label = tzDateLabelCache.get(dateCacheKey);
-    if (!label) {
-      const offPart = formatTzNamePart(tzFmtOffsetCache, tz, "shortOffset", dt);
-      const cacheKey = `${tz}|${offPart || isoDay}`;
-      label = tzLabelCache.get(cacheKey);
-      if (!label) {
-        const longPart = formatTzNamePart(tzFmtLongCache, tz, "long", dt);
-        label = "التوقيت المحلي";
-        if (longPart && /[\u0600-\u06FF]/.test(longPart) && !/[A-Za-z]+\/[A-Za-z_]+/.test(longPart)) {
-          label = longPart;
-        } else if (offPart) {
-          label = offPart;
-        }
-        tzLabelCache.set(cacheKey, label);
-      }
-      if (tzDateLabelCache.size >= MAX_TZ_DATE_LABEL_CACHE) {
-        const oldestKey = tzDateLabelCache.keys().next().value;
-        if (oldestKey !== undefined) tzDateLabelCache.delete(oldestKey);
-      }
-      tzDateLabelCache.set(dateCacheKey, label);
-    }
-    if (label && !labels.includes(label)) labels.push(label);
-  }
-  return labels.length ? labels.join(" / ") : "التوقيت المحلي";
 }
 
 let imsakiyahCueIconTpl = null;
@@ -1108,7 +1052,6 @@ export {
   getFastingDayInfo,
   computeMonthlyTimetable,
   clearMonthlyTimetableCache,
-  formatImsakiyahTimezoneAr,
   renderMonthlyTimetableBody,
   openMonthlyTimetableModal,
   openHijriAdjustModal
