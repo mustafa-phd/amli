@@ -1240,7 +1240,7 @@ function mergeNawafilIntoPrayerSections({ activeNow = [], upcoming = [], endedFi
   };
 }
 
-function groupSectionStations(items = [], options = {}) {
+function groupSectionStations(items = []) {
   if (!Array.isArray(items) || !items.length) return [];
   const obligatoryPresent = new Set();
   for (let i = 0; i < items.length; i++) {
@@ -1285,8 +1285,7 @@ function groupSectionStations(items = [], options = {}) {
         type: "prayer-group",
         prayer: st,
         preAssociated,
-        postAssociated,
-        associated: [...preAssociated, ...postAssociated]
+        postAssociated
       });
     } else {
       standaloneBuf.push(st);
@@ -1297,11 +1296,9 @@ function groupSectionStations(items = [], options = {}) {
 }
 
 const WorshipSchedule = {
-  addMins,
   resolveIslamicDayContext: tzResolveIslamicDayContext,
   resolveScheduleTimeContext,
   normArSafe,
-  getItemNormField,
   hasArWord,
   buildCoreWorshipStations,
   buildAlertSpecialStations,
@@ -1310,13 +1307,8 @@ const WorshipSchedule = {
   partitionStations,
   sortDrawerDeeds,
   CORE_STATION_ORDER,
-  DYNAMIC_RESOLVED_ANCHOR_MAP,
   getDeedSpecificityTier,
   compareDeedsBySpecificity,
-  OBLIGATORY_PRAYER_IDS,
-  PRAYER_ASSOCIATED_STATION_MAP,
-  PRE_PRAYER_STATION_IDS,
-  NAWAFIL_STATION_IDS,
   DEFAULT_TIMER_FILTERS,
   normalizeTimerFilters,
   isTimerFilterLocked,
@@ -1681,7 +1673,6 @@ function buildDeedEntry(it, isWeekly, isOccasion, extra) {
     kind: it.type,
     category: "deed",
     isCore: false,
-    isMonthly: Boolean(it && it.execution_window && it.execution_window.recurrence === "monthly"),
     isWeekly,
     isOccasion,
     rawItem: it,
@@ -2258,7 +2249,6 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       baseEffectiveAnchor: routing.baseEffectiveAnchor,
       needsSubAnchorResolve: routing.needsSubAnchorResolve,
       useEwWindow: routing.useEwWindow,
-      isMonthly: Boolean(it.execution_window && it.execution_window.recurrence === "monthly"),
       heroEligible: !classified.isTalisman && !classified.isAntiSihr && it.hero_eligible === true && classified.heroEligible !== false,
       ...deps,
       cachedWindow: null,
@@ -2485,7 +2475,6 @@ function buildTimedDeedEntry(spec, effectiveAnchor, resolvedWindow, parentStatio
   return buildDeedEntry(spec.it, spec.isWeeklyMatch, spec.isOccasionMatch, {
     isStandaloneTimed,
     parentStationId,
-    isMonthly: spec.isMonthly,
     scheduleMode: "timed",
     scheduleAnchor: effectiveAnchor,
     heroEligible: spec.heroEligible,

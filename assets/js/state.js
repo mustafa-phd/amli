@@ -118,7 +118,6 @@ const MAFATIH_MANIFEST_HASHES_KEY = "mafatih_manifest_hashes_v1";
 const MAFATIH_CATALOG_IDB_WARM_KEY = "mafatih_catalog_idb_warm_v1";
 const MAFATIH_CATALOG_IDB_WARM_HOME_KEY = "mafatih_catalog_idb_warm_home_v1";
 const MAFATIH_CATALOG_IDB_WARM_FULL_KEY = "mafatih_catalog_idb_warm_full_v1";
-const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 const CANONICAL_SHELF_ORDER = [
   "التعقيبات والأذكار",
   "الأدعية المأثورة",
@@ -1006,7 +1005,6 @@ const ADHAN_CLIPS = Object.freeze({
 const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
 const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const LOCKED_OBLIGATORY_ALERT_KEYS = Object.freeze(["fajr", "dhuhr", "maghrib"]);
-const LOCKED_OBLIGATORY_ALERT_SET = new Set(LOCKED_OBLIGATORY_ALERT_KEYS);
 const ALERT_PREFS_DEFAULTS_VERSION = 3;
 const DEFAULT_ALERT_PREFS = Object.freeze({
   defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION,
@@ -1073,7 +1071,6 @@ function getReferencedAdhanClipIds(prefs) {
 
 const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "midnight", "nightPrayer", "extraStations", "hijriOccasions"];
 const AUTO_SYNC_ALERT_KEYS = Object.freeze(["shuruq", "asr", "isha", "nightPrayer", "extraStations"]);
-const AUTO_SYNC_ALERT_SET = new Set(AUTO_SYNC_ALERT_KEYS);
 
 function normalizeUserMutedAlerts(raw) {
   const out = {};
@@ -1092,7 +1089,7 @@ function normalizeAlertPrefs(raw) {
     defaultsVersion: (Number.isInteger(rawVer) && rawVer > 0) ? rawVer : ALERT_PREFS_DEFAULTS_VERSION
   };
   for (const key of ALERT_BOOL_KEYS) {
-    out[key] = LOCKED_OBLIGATORY_ALERT_SET.has(key)
+    out[key] = LOCKED_OBLIGATORY_ALERT_KEYS.includes(key)
       ? true
       : (typeof src[key] === "boolean" ? src[key] : DEFAULT_ALERT_PREFS[key]);
   }
@@ -1145,16 +1142,6 @@ function loadAlertPrefs({ persistMigration = true } = {}) {
   return normalizeAlertPrefs(raw);
 }
 
-function saveAlertPrefs(prefs) {
-  const normalized = normalizeAlertPrefs({
-    ...(isPlainRecord(prefs) ? prefs : {}),
-    defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION
-  });
-  writeLocalStorageJson(ALERT_PREFS_KEY, normalized);
-  notifyBackupDataChanged();
-  return normalized;
-}
-
 function setAutoSyncedOptionalAlerts(alertKeys, enable) {
   const keys = Array.isArray(alertKeys) ? alertKeys : [alertKeys];
   const curAlerts = normalizeAlertPrefs(state.alertPrefs);
@@ -1162,7 +1149,7 @@ function setAutoSyncedOptionalAlerts(alertKeys, enable) {
   let changed = false;
   const next = { ...curAlerts };
   for (const key of keys) {
-    if (!key || !AUTO_SYNC_ALERT_SET.has(key)) continue;
+    if (!key || !AUTO_SYNC_ALERT_KEYS.includes(key)) continue;
     if (enable && curAlerts.userMutedAlerts[key] === true) continue;
     if (Boolean(next[key]) !== enable) {
       next[key] = enable;
@@ -1170,7 +1157,10 @@ function setAutoSyncedOptionalAlerts(alertKeys, enable) {
     }
   }
   if (!changed) return false;
-  state.alertPrefs = saveAlertPrefs(next);
+  const normalized = normalizeAlertPrefs({ ...next, defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION });
+  writeLocalStorageJson(ALERT_PREFS_KEY, normalized);
+  notifyBackupDataChanged();
+  state.alertPrefs = normalized;
   lazyHooks.syncAlertPrefsUI?.();
   return true;
 }
@@ -1332,15 +1322,6 @@ function hydrateSavedLocationState(loc = readSavedLocation(), { unresolvedStatus
 
 const INITIAL_LOCATION = readSavedLocation();
 const TIMER_FILTERS_STORAGE_KEY = "mafatih_timer_filters_v1";
-const TIMER_FILTER_DEFS = [
-  { key: "obligatory", label: "صلوات الفريضة", lockedAlways: true },
-  { key: "fastObligatory", label: "الصيام الواجب", lockedAlways: true },
-  { key: "nightPrayer", label: "صلاة الليل", lockedAlways: false },
-  { key: "nawafil", label: "نوافل", lockedAlways: false },
-  { key: "taqibat", label: "تعقيبات", lockedAlways: false },
-  { key: "adhkar", label: "أذكار وأدعية", lockedAlways: false },
-  { key: "fastRecommended", label: "الصيام المستحب", lockedAlways: false }
-];
 
 function normalizeTimerFilters(raw) {
   const src = isPlainRecord(raw) ? raw : {};
@@ -1362,24 +1343,27 @@ function loadTimerFilters() {
   return normalizeTimerFilters(readLocalStorageJson(TIMER_FILTERS_STORAGE_KEY, null));
 }
 
-function saveTimerFilters(filters) {
-  writeLocalStorageJson(TIMER_FILTERS_STORAGE_KEY, {
-    nightPrayer: Boolean(filters.nightPrayer),
-    nawafil: Boolean(filters.nawafil),
-    taqibat: Boolean(filters.taqibat),
-    adhkar: Boolean(filters.adhkar),
-    fastObligatory: Boolean(filters.fastObligatory),
-    fastRecommended: Boolean(filters.fastRecommended),
-    nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
-  });
-  notifyBackupDataChanged();
-}
-
 const WORSHIP_TOGGLES = [
   { selector: "#toggleShuruq", stateKey: "showShuruq", storageKey: SHURUQ_TOGGLE_KEY, alertKey: "shuruq" },
   { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: ASR_FADILA_TOGGLE_KEY, alertKey: "asr" },
   { selector: "#toggleIshaOpt", stateKey: "showIshaOpt", storageKey: ISHA_OPT_TOGGLE_KEY, alertKey: "isha" }
 ];
+function createDefaultTasbihState() {
+  return {
+    presetId: "custom",
+    stage: 0,
+    count: 0,
+    completed: false,
+    customTarget: null,
+    haptic: true,
+    sound: false,
+    fullAreaTap: false,
+    customLabel: "",
+    customPresets: [],
+    presetProgress: {}
+  };
+}
+
 const state = {
   data: [],
   dataById: new Map(),
@@ -1472,25 +1456,13 @@ const state = {
   },
   historyRangeDays: 7,
   trackerSelectedDateKey: null,
-  tasbih: {
-    presetId: "custom",
-    stage: 0,
-    count: 0,
-    completed: false,
-    customTarget: null,
-    haptic: true,
-    sound: false,
-    fullAreaTap: false,
-    customLabel: "",
-    customPresets: [],
-    presetProgress: {}
-  },
+  tasbih: createDefaultTasbihState(),
   stations: [],
   stationsDayKey: "",
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=63";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=64";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -2138,7 +2110,6 @@ export {
   MAX_TIMEOUT_MS,
   SHELF_FILTER_KEY,
   AR_DAY_FORMS,
-  STATION_TASBIH_PRESETS,
   isViewportMinWidth,
   isDesktopViewport,
   buildTasbihLaunchButtonsHtml,
@@ -2149,14 +2120,14 @@ export {
   ALERT_CATCHUP_MS,
   ADHAN_CLIPS,
   OBLIGATORY_ALERT_SOUND_KEYS,
-  LOCKED_OBLIGATORY_ALERT_SET,
-  AUTO_SYNC_ALERT_SET,
+  ALERT_PREFS_DEFAULTS_VERSION,
+  LOCKED_OBLIGATORY_ALERT_KEYS,
+  AUTO_SYNC_ALERT_KEYS,
   isAdhanClipMode,
   resolveStationSoundMode,
   getReferencedAdhanClipIds,
   normalizeAlertPrefs,
   loadAlertPrefs,
-  saveAlertPrefs,
   autoEnableAlertsForOptionalOptions,
   autoDisableAlertsForOptionalOptions,
   EXCUSED_PAUSE_ACTIVE_KEY,
@@ -2169,7 +2140,6 @@ export {
   MAFATIH_CATALOG_IDB_WARM_KEY,
   MAFATIH_CATALOG_IDB_WARM_HOME_KEY,
   MAFATIH_CATALOG_IDB_WARM_FULL_KEY,
-  MAFATIH_DETAIL_IDB_WARM_KEY,
   CANONICAL_SHELF_ORDER,
   getFastingDayRuling,
   getFastingDayInfo,
@@ -2206,10 +2176,9 @@ export {
   hydrateSavedLocationState,
   WORSHIP_TOGGLES,
   TIMER_FILTERS_STORAGE_KEY,
-  TIMER_FILTER_DEFS,
   normalizeTimerFilters,
   loadTimerFilters,
-  saveTimerFilters,
+  createDefaultTasbihState,
   state,
   SVG_SPRITE_HREF,
   $,
@@ -3977,6 +3946,91 @@ export function appendNodesInFrames(container, items, options = {}) {
     cancelRaf(rafId);
     rafId = null;
   };
+}
+
+export function cancelNodeBatch(target, prop = "_cancelBatch") {
+  if (!target || typeof target[prop] !== "function") return false;
+  const cancel = target[prop];
+  target[prop] = null;
+  cancel();
+  return true;
+}
+
+export function reconcileNodesInFrames(container, specs, options = {}) {
+  const {
+    initialCount = 10,
+    chunkSize = 10,
+    renderNode = null,
+    reconcile = null,
+    cancelTarget = container,
+    cancelProp = "_cancelBatch",
+    useFragmentWhenEmpty = false,
+    onCancel = null,
+    onComplete = null
+  } = options || {};
+  const list = Array.isArray(specs) ? specs : [];
+  const materialize = typeof renderNode === "function" ? renderNode : (node => node);
+  if (!container) return;
+
+  if (list.length > initialCount) {
+    let batchDone = false;
+    let stopFrames = null;
+    const clearHandle = () => {
+      if (cancelTarget && cancelTarget[cancelProp] === cancelCurrentBatch) {
+        cancelTarget[cancelProp] = null;
+      }
+    };
+    const handleComplete = () => {
+      batchDone = true;
+      clearHandle();
+      if (typeof onComplete === "function") onComplete();
+    };
+    const cancelCurrentBatch = () => {
+      if (stopFrames) stopFrames();
+      if (!batchDone && typeof onCancel === "function") onCancel();
+    };
+    if (cancelTarget) cancelTarget[cancelProp] = cancelCurrentBatch;
+    if (container.children.length === 0) {
+      stopFrames = appendNodesInFrames(container, list, {
+        initialCount,
+        chunkSize,
+        renderNode: materialize,
+        onComplete: handleComplete
+      });
+    } else {
+      const initialNodes = list.slice(0, initialCount).map(materialize);
+      if (typeof reconcile === "function") reconcile(container, initialNodes);
+      stopFrames = appendNodesInFrames(container, list.slice(initialCount), {
+        initialCount: 0,
+        chunkSize,
+        renderNode: materialize,
+        onComplete: handleComplete
+      });
+    }
+    if (batchDone) clearHandle();
+    return;
+  }
+
+  if (
+    useFragmentWhenEmpty &&
+    container.children.length === 0 &&
+    typeof document !== "undefined" &&
+    typeof document.createDocumentFragment === "function"
+  ) {
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < list.length; i++) {
+      const node = materialize(list[i], i);
+      if (node) frag.appendChild(node);
+    }
+    container.appendChild(frag);
+    if (typeof onComplete === "function") onComplete();
+    return;
+  }
+
+  if (typeof reconcile === "function") {
+    reconcile(container, list.map(materialize));
+  }
+  if (typeof onComplete === "function") onComplete();
 }
 
 export function createDeedFilterToolbarShell({ extraClass = "", placeholder = "", ariaLabel = "" } = {}) {

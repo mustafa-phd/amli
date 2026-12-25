@@ -146,18 +146,10 @@ const bindModalWarmup = (...args) => (
   typeof CoreAppMod.bindModalWarmup === "function" ? CoreAppMod.bindModalWarmup(...args) : undefined
 );
 
-function cancelDrawerListBatch(list) {
-  if (!list || typeof list._cancelBatch !== "function") return false;
-  const cancel = list._cancelBatch;
-  list._cancelBatch = null;
-  cancel();
-  return true;
-}
-
 function setDrawerOpenState(wrap, toggleBtn, panel, isOpen) {
   if (!isOpen) {
     const list = wrap?._refs?.drawerList || panel?.querySelector?.(".w-drawer-list");
-    if (cancelDrawerListBatch(list) && wrap?._refs) {
+    if (StateMod.cancelNodeBatch?.(list) && wrap?._refs) {
       wrap._refs.drawerSig = "";
     }
   }
@@ -978,7 +970,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
       }
     }
   } else if (refs.drawerToggleBtn) {
-    cancelDrawerListBatch(refs.drawerList);
+    StateMod.cancelNodeBatch?.(refs.drawerList);
     wrap.classList.remove("drawer-open");
     refs.drawerToggleBtn.remove();
     refs.drawerPanel?.remove();
@@ -1160,11 +1152,9 @@ function isTwoColumnLayout() {
 }
 
 function cancelAnytimeShelfBatch(refs, { resetSig = false } = {}) {
-  if (!refs || typeof refs.cancelBatch !== "function") return;
-  const cancel = refs.cancelBatch;
-  refs.cancelBatch = null;
-  cancel();
-  if (resetSig) refs.deedSig = null;
+  if (StateMod.cancelNodeBatch?.(refs, "cancelBatch") && resetSig) {
+    refs.deedSig = null;
+  }
 }
 
 function applyAnytimeShelfOpenState(shelf, isOpen) {
@@ -1482,29 +1472,16 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         return btn;
       };
       const initialBatchSize = isTwoColumnLayout() ? SHELF_DESKTOP_INITIAL_BATCH_SIZE : SHELF_MOBILE_INITIAL_BATCH_SIZE;
-      const canBatch = typeof StateMod?.appendNodesInFrames === "function" && desiredSpecs.length > initialBatchSize;
-      if (canBatch && refs.grid.children.length === 0) {
-        refs.cancelBatch = StateMod.appendNodesInFrames(refs.grid, desiredSpecs, {
+      if (typeof StateMod?.reconcileNodesInFrames === "function") {
+        StateMod.reconcileNodesInFrames(refs.grid, desiredSpecs, {
           initialCount: initialBatchSize,
           chunkSize: SHELF_CHUNK_SIZE,
           renderNode: materializeShelfNode,
-          onComplete: () => { refs.cancelBatch = null; }
+          reconcile: reconcileChildOrder,
+          cancelTarget: refs,
+          cancelProp: "cancelBatch",
+          useFragmentWhenEmpty: true
         });
-      } else if (canBatch) {
-        const initialNodes = desiredSpecs.slice(0, initialBatchSize).map(materializeShelfNode);
-        reconcileChildOrder(refs.grid, initialNodes);
-        refs.cancelBatch = StateMod.appendNodesInFrames(refs.grid, desiredSpecs.slice(initialBatchSize), {
-          initialCount: 0,
-          chunkSize: SHELF_CHUNK_SIZE,
-          renderNode: materializeShelfNode,
-          onComplete: () => { refs.cancelBatch = null; }
-        });
-      } else if (refs.grid.children.length === 0 && typeof document !== "undefined" && typeof document.createDocumentFragment === "function") {
-        const frag = document.createDocumentFragment();
-        for (let i = 0; i < desiredSpecs.length; i++) {
-          frag.appendChild(materializeShelfNode(desiredSpecs[i]));
-        }
-        refs.grid.appendChild(frag);
       } else {
         reconcileChildOrder(refs.grid, desiredSpecs.map(materializeShelfNode));
       }
@@ -1891,7 +1868,7 @@ function renderWorshipSections(now, stations) {
 
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
-    const blocks = WorshipSchedule.groupSectionStations(g.items, { mode: g.mode });
+    const blocks = WorshipSchedule.groupSectionStations(g.items);
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
@@ -1914,7 +1891,7 @@ function renderWorshipSections(now, stations) {
         else groupEl = el("div", { className: "prayer-group", dataset: { prayerGroup: prayerSt.id } });
         groupEl.dataset.sectionMode = g.mode;
         const preList = Array.isArray(block.preAssociated) ? block.preAssociated : [];
-        const postList = Array.isArray(block.postAssociated) ? block.postAssociated : (Array.isArray(block.associated) && !Array.isArray(block.preAssociated) ? block.associated : []);
+        const postList = Array.isArray(block.postAssociated) ? block.postAssociated : [];
         const buildAssocSlot = (slotName, list) => {
           const actsGrid = groupEl.querySelector(`:scope > .prayer-group-acts[data-slot="${slotName}"]`) || el("div", { className: `prayer-group-acts prayer-group-${slotName}`, dataset: { slot: slotName } });
           reconcileChildOrder(actsGrid, list.map(assocSt => takeAndSyncCard(assocSt, false)));

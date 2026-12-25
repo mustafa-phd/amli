@@ -3,6 +3,7 @@ import {
   coreHooks,
   lazyHooks,
   state,
+  createDefaultTasbihState,
   TASBIH_STATE_KEY,
   announceStatus,
   isPlainRecord,
@@ -525,22 +526,6 @@ function getDedicatedTasbihPresetId(item) {
   if (!Array.isArray(presetIds) || presetIds.length !== 1) return null;
   const pid = presetIds[0];
   return typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid) ? pid : null;
-}
-
-function createDefaultTasbihState() {
-  return {
-    presetId: "custom",
-    stage: 0,
-    count: 0,
-    completed: false,
-    customTarget: null,
-    haptic: true,
-    sound: false,
-    fullAreaTap: false,
-    customLabel: "",
-    customPresets: [],
-    presetProgress: {}
-  };
 }
 
 function sanitizeTasbihCustomLabel(raw) {

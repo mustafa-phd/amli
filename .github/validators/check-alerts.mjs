@@ -42,7 +42,6 @@ import {
   readExcusedPauseActive,
   normalizeAlertPrefs,
   loadAlertPrefs,
-  saveAlertPrefs,
   resolveStationSoundMode,
   getReferencedAdhanClipIds,
   onFirstUserInteraction
@@ -71,7 +70,7 @@ import {
   handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible
 } from "../../assets/js/core-app.js";
-import { syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
+import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   playAdhanClip as playAdhanClipDirect,

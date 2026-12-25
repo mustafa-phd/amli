@@ -10,7 +10,7 @@ import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import { state, coreHooks, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY } from "../../assets/js/state.js";
-import { appendNodesInFrames, createDeedFilterToolbarShell, preserveFocusAcrossRender } from "../../assets/js/state.js";
+import { appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, createDeedFilterToolbarShell, preserveFocusAcrossRender } from "../../assets/js/state.js";
 import { computeAutoHijriDate, DEFAULT_CALC_SETTINGS, precomputeSearchFields, handleCrossTabStorageEvent } from "../../assets/js/core-app.js";
 import "../../assets/js/cross-tab-sync.js";
 import {
@@ -1596,8 +1596,12 @@ export async function validateHomeDeedSearch(datasets) {
       },
       {
         file: "assets/js/pages/times.js",
-        mustInclude: ["StateMod.createDeedFilterToolbarShell", "StateMod.appendNodesInFrames", "cancelAnytimeShelfBatch("],
-        mustMatch: [[/refs\.grid\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?refs\.grid\.appendChild\(frag\)/, "times.js must commit single-pass empty-grid shelves via DocumentFragment"]]
+        mustInclude: ["StateMod.createDeedFilterToolbarShell", "StateMod.reconcileNodesInFrames", "cancelAnytimeShelfBatch("]
+      },
+      {
+        file: "assets/js/state.js",
+        mustInclude: ["export function cancelNodeBatch(", "export function reconcileNodesInFrames("],
+        mustMatch: [[/useFragmentWhenEmpty[\s\S]*?container\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?container\.appendChild\(frag\)/, "state.js reconcileNodesInFrames must commit single-pass empty containers via DocumentFragment"]]
       }
     ]);
 
@@ -1676,6 +1680,50 @@ export async function validateHomeDeedSearch(datasets) {
           assert(chunkFrames.getPendingCount() === 0, "cancel() must remove scheduled rAF frame via cancelAnimationFrame");
           while (chunkFrames.flushNext()) {}
           assert(container2.children.length === 3 && completed2 === 0, "Cancelled batch must not append any further nodes or fire onComplete");
+
+          // 4g. Runtime check: cancelNodeBatch & reconcileNodesInFrames (empty, populated, mid-batch cancel, fragment fallback)
+          const c3 = mockDoc.createElement("div");
+          mockDoc.body.appendChild(c3);
+          let c3Cancelled = 0;
+          reconcileNodesInFrames(c3, items, {
+            initialCount: 4,
+            chunkSize: 3,
+            renderNode: renderIdxNode,
+            onCancel: () => { c3Cancelled++; }
+          });
+          assert(c3.children.length === 4 && typeof c3._cancelBatch === "function", "reconcileNodesInFrames must mount initial slice and attach cancel handle");
+          assert(cancelNodeBatch(c3) === true && c3._cancelBatch === null && c3Cancelled === 1, "cancelNodeBatch must clear handle, run onCancel mid-batch, and return true");
+          assert(cancelNodeBatch(c3) === false, "cancelNodeBatch must return false when no batch is active");
+          while (chunkFrames.flushNext()) {}
+          assert(c3.children.length === 4, "Cancelled reconcileNodesInFrames batch must not append further nodes");
+
+          const c4 = mockDoc.createElement("div");
+          mockDoc.body.appendChild(c4);
+          c4.appendChild(renderIdxNode(99));
+          let reconcileCalls = 0;
+          const fakeReconcile = (el, nodes) => {
+            reconcileCalls++;
+            el.children.length = 0;
+            for (const n of nodes) el.appendChild(n);
+          };
+          reconcileNodesInFrames(c4, items.slice(0, 7), {
+            initialCount: 3,
+            chunkSize: 2,
+            renderNode: renderIdxNode,
+            reconcile: fakeReconcile
+          });
+          assert(reconcileCalls === 1 && c4.children.length === 3, "Populated container must reconcile initial slice before streaming tail");
+          while (chunkFrames.flushNext()) {}
+          assert(c4.children.length === 7 && c4._cancelBatch === null, "Populated container must stream remaining tail items and clear cancel handle");
+
+          const c5 = mockDoc.createElement("div");
+          mockDoc.body.appendChild(c5);
+          reconcileNodesInFrames(c5, items.slice(0, 3), {
+            initialCount: 5,
+            renderNode: renderIdxNode,
+            useFragmentWhenEmpty: true
+          });
+          assert(c5.children.length === 3, "Empty container below initialCount with useFragmentWhenEmpty must commit via DocumentFragment");
         }
       );
     }
