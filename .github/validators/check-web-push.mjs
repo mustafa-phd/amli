@@ -931,8 +931,8 @@ export async function validateWebPush() {
   const testPushEnv = { DB: testPushDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson };
 
   assert(
-    TEMP_TEST_PUSH_TAG === "temp-push-test-20261225-v2",
-    `Expected TEMP_TEST_PUSH_TAG to be 'temp-push-test-20261225-v2', got '${TEMP_TEST_PUSH_TAG}'`
+    TEMP_TEST_PUSH_TAG === "temp-push-test-20261225-v3",
+    `Expected TEMP_TEST_PUSH_TAG to be 'temp-push-test-20261225-v3', got '${TEMP_TEST_PUSH_TAG}'`
   );
 
   // Minute T: seeds one row for active bucket (not inactive), fires 0 immediately (scheduled at T+65s)

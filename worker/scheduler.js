@@ -48,7 +48,7 @@ const LOCAL_TIME_FMT_CACHE_MAX = 64;
 const CIVIL_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 // TEMPORARY: Fixed tag for the one-off background Web Push verification trigger.
-const TEMP_TEST_PUSH_TAG = "temp-push-test-20261225-v2";
+const TEMP_TEST_PUSH_TAG = "temp-push-test-20261225-v3";
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const defaultFetch = (...args) => globalThis.fetch(...args);
