@@ -100,11 +100,14 @@ function toast(msg, variantOrOptions = "success") {
 /* Theme & High-Contrast Mode */
 function applyTheme(t, persist = true) {
   const mode = t === "dark" ? "dark" : "light";
-  document.documentElement.setAttribute("data-theme", mode);
+  if (document.documentElement.getAttribute("data-theme") !== mode) {
+    document.documentElement.setAttribute("data-theme", mode);
+  }
   const themeMeta = $("#themeMeta");
   if (themeMeta) {
     const sepia = document.documentElement.getAttribute("data-reader-surface") === "sepia";
-    themeMeta.content = mode === "dark" ? (sepia ? "#211B14" : "#0F1512") : (sepia ? "#F6EFE0" : "#F5FBF8");
+    const nextColor = mode === "dark" ? (sepia ? "#211B14" : "#0F1512") : (sepia ? "#F6EFE0" : "#F5FBF8");
+    if (themeMeta.content !== nextColor) themeMeta.content = nextColor;
   }
   const settingsToggle = $("#settingsThemeToggle");
   if (settingsToggle) settingsToggle.checked = mode === "dark";
@@ -121,7 +124,10 @@ function syncContrastBtn() {
 }
 function applyContrast(mode, persist = true) {
   const explicit = mode === "high" || mode === "normal", eff = explicit ? mode : contrastMQ?.matches ? "high" : "";
-  eff ? document.documentElement.setAttribute("data-contrast", eff) : document.documentElement.removeAttribute("data-contrast");
+  const cur = document.documentElement.getAttribute("data-contrast") || "";
+  if (eff !== cur) {
+    eff ? document.documentElement.setAttribute("data-contrast", eff) : document.documentElement.removeAttribute("data-contrast");
+  }
   if (persist) {
     explicit ? safeSetStorageItem(CONTRAST_KEY, mode) : safeRemoveStorageItem(CONTRAST_KEY);
     notifyBackupDataChanged();
@@ -137,8 +143,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=66";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=66";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=67";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=67";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1116,12 +1122,16 @@ function migrateLegacyLocationIfNeeded() {
   return true;
 }
 
-const TIME_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", hour12: true }), TIME_FMT_CACHE = new Map();
-const TIME_SEC_FMT = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }), TIME_SEC_FMT_CACHE = new Map();
+let _timeFmt = null, _timeSecFmt = null;
+const TIME_FMT_CACHE = new Map(), TIME_SEC_FMT_CACHE = new Map();
+function getDefaultClockFormatter(withSeconds) {
+  if (withSeconds) return _timeSecFmt || (_timeSecFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }));
+  return _timeFmt || (_timeFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", hour12: true }));
+}
 function getClockFormatter(timeZone, withSeconds = false) {
-  const fallback = withSeconds ? TIME_SEC_FMT : TIME_FMT, cache = withSeconds ? TIME_SEC_FMT_CACHE : TIME_FMT_CACHE;
+  const cache = withSeconds ? TIME_SEC_FMT_CACHE : TIME_FMT_CACHE;
   const tz = typeof timeZone === "string" ? timeZone.trim() : "";
-  if (!tz) return fallback;
+  if (!tz) return getDefaultClockFormatter(withSeconds);
   if (cache.has(tz)) return cache.get(tz);
   try {
     const opts = { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: tz };
@@ -1129,7 +1139,7 @@ function getClockFormatter(timeZone, withSeconds = false) {
     const fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", opts);
     cache.set(tz, fmt);
     return fmt;
-  } catch { cache.set(tz, fallback); return fallback; }
+  } catch { const fb = getDefaultClockFormatter(withSeconds); cache.set(tz, fb); return fb; }
 }
 function formatClockTime(d, tzOverride, withSeconds = false) {
   if (!d || isNaN(d.getTime())) return withSeconds ? "--:--:--" : "--:--";
@@ -1725,8 +1735,12 @@ const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
 const SYNCED_STORAGE_KEYS = Object.freeze(Object.keys(SYNCED_STORAGE_KEY_DOMAINS));
 const ALL_SYNC_DOMAINS = Object.freeze(Array.from(new Set(Object.values(SYNCED_STORAGE_KEY_DOMAINS))));
 const observedStorageRaw = new Map();
+let observedStorageCaptured = false;
 let crossTabStorageListenerBound = false;
-function captureObservedStorageSnapshot(keys = SYNCED_STORAGE_KEYS) { for (const k of keys) observedStorageRaw.set(k, safeGetStorageItem(k)); }
+function captureObservedStorageSnapshot(keys = SYNCED_STORAGE_KEYS) {
+  for (const k of keys) observedStorageRaw.set(k, safeGetStorageItem(k));
+  if (keys === SYNCED_STORAGE_KEYS) observedStorageCaptured = true;
+}
 function hasActivePageConfig() { return Boolean(activePageConfig); }
 function getActivePageConfig() { return activePageConfig; }
 function handleCrossTabStorageEvent(event) {
@@ -1742,6 +1756,10 @@ function handleCrossTabStorageEvent(event) {
 }
 function reconcileStorageChangesOnVisible(opts = null) {
   clearStorageCache();
+  if (!observedStorageCaptured && observedStorageRaw.size === 0) {
+    captureObservedStorageSnapshot();
+    return [];
+  }
   if (typeof lazyHooks.reconcileStorageChangesOnVisible === "function") return lazyHooks.reconcileStorageChangesOnVisible(opts);
   const changed = [];
   for (const k of SYNCED_STORAGE_KEYS) {
@@ -1767,7 +1785,11 @@ function bootPage(pageConfig = {}) {
   let earlyIpGeoTask = null;
   if (typeof document !== "undefined" && canIpGeo()) {
     let prefetchedResponsePromise = null;
-    if (typeof fetch === "function") {
+    const headPrefetch = typeof window !== "undefined" ? window.__ipGeoPrefetch : null;
+    if (headPrefetch && headPrefetch.promise) {
+      prefetchedResponsePromise = headPrefetch.promise;
+      try { delete window.__ipGeoPrefetch; } catch { window.__ipGeoPrefetch = null; }
+    } else if (typeof fetch === "function") {
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, IP_GEOLOCATION_TIMEOUT_MS) : null;
       prefetchedResponsePromise = fetch(IP_GEOLOCATION_ENDPOINT, ctrl ? { headers: { Accept: "application/json" }, signal: ctrl.signal } : { headers: { Accept: "application/json" } })
@@ -1810,7 +1832,12 @@ function bootPage(pageConfig = {}) {
         }).catch(() => {});
       }, 2000, 120);
     }
-    captureObservedStorageSnapshot();
+    const runPostBootDeferred = () => {
+      captureObservedStorageSnapshot();
+      if (page !== "aml") scheduleNextSunsetRollover();
+    };
+    if (isBrowserOrigin) schedulePostPaintIdleWork(runPostBootDeferred, 1500, 80);
+    else runPostBootDeferred();
     const hasWinEvents = typeof window !== "undefined" && typeof window.addEventListener === "function";
     if (hasWinEvents && !deedPopstateListenerBound) {
       deedPopstateListenerBound = true;
@@ -1825,7 +1852,6 @@ function bootPage(pageConfig = {}) {
       crossTabStorageListenerBound = true;
       window.addEventListener("storage", handleCrossTabStorageEvent);
     }
-    if (page !== "aml") scheduleNextSunsetRollover();
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         const hadNp = _npRef !== null, prevNp = _npVal;
@@ -1872,7 +1898,11 @@ function bootPage(pageConfig = {}) {
     if (qBtn) { qBtn.onclick = () => openQiblaDialog({ triggerEl: qBtn }); bindModalWarmup(qBtn, "qibla"); }
     const tFab = $("#tasbihFab");
     if (tFab) { tFab.onclick = () => openTasbihModal({ triggerEl: tFab }); bindModalWarmup(tFab, "tasbih"); }
-    document.readyState === "loading" ? document.addEventListener("DOMContentLoaded", runInit, { once: true }) : runInit();
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", runInit, { once: true });
+    } else {
+      runInit();
+    }
   }
 }
 
