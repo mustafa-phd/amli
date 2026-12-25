@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v51';
+const CACHE_NAME = 'amli-v52';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -41,14 +41,14 @@ const CORE_ASSETS = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=51',
+  './assets/icons/sprite.svg?v=52',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=51',
-  './assets/css/base.min.css?v=51',
+  './assets/js/skeleton-boot.min.js?v=52',
+  './assets/css/base.min.css?v=52',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js',
-  './assets/css/times.min.css?v=51',
-  './assets/js/pages/times.min.js?v=51',
+  './assets/css/times.min.css?v=52',
+  './assets/js/pages/times.min.js?v=52',
   './assets/js/astro-engine.min.js',
   './assets/js/worship-engine.min.js',
   './assets/js/catalog-store.min.js',

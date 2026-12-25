@@ -2326,6 +2326,18 @@ function ensureWorshipOptionsToggleBtn() {
     if (!worshipFilterBtnBadgeEl) {
       worshipFilterBtnBadgeEl = worshipOptionsToggleEl.querySelector?.("#worshipFilterBtnBadge") || null;
     }
+    if (
+      worshipFilterBtnBadgeEl &&
+      worshipFilterBtnBadgeEl.parentNode === worshipOptionsToggleEl &&
+      typeof worshipOptionsToggleEl.insertBefore === "function" &&
+      typeof document !== "undefined" &&
+      typeof document.createTextNode === "function"
+    ) {
+      const prev = worshipFilterBtnBadgeEl.previousSibling;
+      if (!prev || prev.nodeType !== 3 || !/\s/.test(prev.nodeValue || "")) {
+        worshipOptionsToggleEl.insertBefore(document.createTextNode(" "), worshipFilterBtnBadgeEl);
+      }
+    }
     if (typeof worshipOptionsToggleEl.onclick !== "function") {
       worshipOptionsToggleEl.onclick = handleWorshipOptionsToggleClick;
     }
@@ -2348,7 +2360,7 @@ function ensureWorshipOptionsToggleBtn() {
     "aria-controls": "worshipOptionsDisclosure",
     onclick: handleWorshipOptionsToggleClick
   });
-  btn.innerHTML = `${ic("tune", "s18")}<span class="wo-filter-btn-label">فلترة</span>`;
+  btn.innerHTML = `${ic("tune", "s18")}<span class="wo-filter-btn-label">فلترة</span> `;
   btn.appendChild(badgeEl);
   bindModalWarmup(btn, warmTimesInteractions);
   worshipOptionsToggleEl = btn;
