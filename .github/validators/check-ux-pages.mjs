@@ -1467,6 +1467,28 @@ export async function validateHomeDeedSearch(datasets) {
       assert(matchesHomeDeedQuery(d550, eveningQuery, surface) === true, `Home ${surface} query "المساء" must match evening deed #550`);
       assert(matchesHomeDeedQuery(d550, morningQuery, surface) === false, `Home ${surface} query "الصباح" must NOT cross-bleed onto evening deed #550`);
     }
+
+    // Occasion shelf search: "مناسبة" and "مناسبة اليوم" match occasion deeds via formatShelfDeedSearchMeta
+    const sampleOccasion = { ...allDeeds[0], isOccasion: true };
+    const sampleNonOccasion = { ...allDeeds[0], isOccasion: false };
+    assert(
+      WorshipSchedule.formatShelfDeedSearchMeta(sampleOccasion).includes("مناسبة اليوم"),
+      "formatShelfDeedSearchMeta must include 'مناسبة اليوم' when deed.isOccasion === true"
+    );
+    assert(
+      !WorshipSchedule.formatShelfDeedSearchMeta(sampleNonOccasion).includes("مناسبة اليوم"),
+      "formatShelfDeedSearchMeta must omit 'مناسبة اليوم' when deed.isOccasion !== true"
+    );
+    for (const occQueryText of ["مناسبة", "مناسبة اليوم"]) {
+      const occQuery = compileHomeDeedQuery(occQueryText);
+      assert(matchesHomeDeedQuery(sampleOccasion, occQuery, "shelf") === true, `Home shelf query ${JSON.stringify(occQueryText)} must match occasion deeds`);
+      assert(matchesHomeDeedQuery(sampleNonOccasion, occQuery, "shelf") === false, `Home shelf query ${JSON.stringify(occQueryText)} must not match non-occasion deeds`);
+    }
+    assert(
+      WorshipSchedule.formatShelfDeedSearchMeta({ id: "occ-bare", isOccasion: true }).includes("مناسبة اليوم") &&
+      WorshipSchedule.formatShelfDeedSearchMeta(null) === "",
+      "formatShelfDeedSearchMeta must stay null-safe for occasion deeds without rawItem or execution_window"
+    );
   }
 
   // 3b. Unified Home shelf search metadata: Hijri months, bedtime, recurrence pills, subsection headings, and missing-rawItem safety

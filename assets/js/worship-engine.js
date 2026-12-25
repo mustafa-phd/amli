@@ -553,9 +553,14 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       let fitsShuruqWindow = !effectiveEndAnchor || effectiveEndAnchor === "sunrise";
       if (fitsShuruqWindow && resolvedWindow && coreStations) {
         const shuruqStation = coreStations.find(st => st && st.id === "shuruq");
+        const shuruqStartMs = shuruqStation ? getValidTimeMs(shuruqStation.time) : NaN;
         const shuruqEndMs = shuruqStation ? getValidTimeMs(shuruqStation.endTime) : NaN;
+        const winStartMs = getValidTimeMs(resolvedWindow.start);
         const winEndMs = getValidTimeMs(resolvedWindow.end);
-        if (Number.isFinite(shuruqEndMs) && Number.isFinite(winEndMs) && winEndMs > shuruqEndMs) {
+        if (
+          (Number.isFinite(shuruqStartMs) && Number.isFinite(winStartMs) && winStartMs < shuruqStartMs) ||
+          (Number.isFinite(shuruqEndMs) && Number.isFinite(winEndMs) && winEndMs > shuruqEndMs)
+        ) {
           fitsShuruqWindow = false;
         }
       }
@@ -750,11 +755,20 @@ function partitionStations(now, stations) {
       }
     }
   });
+  const getActivePriorityTier = st => {
+    if (st && (st.category === "prayer" || (typeof OBLIGATORY_PRAYER_IDS !== "undefined" && OBLIGATORY_PRAYER_IDS.includes(st.id)))) return 0;
+    if (st && st.isStandaloneTimed) return 2;
+    return 1;
+  };
   const makeTimeComparator = dir => (a, b) => {
     const diff = (getValidTimeMs(a.time) - getValidTimeMs(b.time)) * dir;
     return (Number.isFinite(diff) && diff !== 0) ? diff : compareStationTieBreak(a, b);
   };
-  activeNow.sort(makeTimeComparator(-1));
+  const compareTimeDesc = makeTimeComparator(-1);
+  activeNow.sort((a, b) => {
+    const tierDiff = getActivePriorityTier(a) - getActivePriorityTier(b);
+    return tierDiff !== 0 ? tierDiff : compareTimeDesc(a, b);
+  });
   const compareTimeAsc = makeTimeComparator(1);
   upcoming.sort(compareTimeAsc);
   endedFixed.sort(compareTimeAsc);
@@ -991,6 +1005,7 @@ function formatShelfDeedSearchMeta(deed) {
   if (label) parts.push(normalizeUiDigits(label));
   const sectionLabel = getDailyUntimedSectionLabel(deed);
   if (sectionLabel) parts.push(sectionLabel);
+  if (deed.isOccasion === true) parts.push("مناسبة اليوم");
   return parts.join(" ");
 }
 
