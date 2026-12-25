@@ -1,7 +1,7 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
 import * as StateMod from "../state.js";
-import { $, el, coreHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
+import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
 import { $$, buildEmptyStateNode } from "../ui-helpers.js";
 import {
   toast,
@@ -748,6 +748,9 @@ export function handleTimerFilterToggle(key, ctx = {}) {
   const enabledAlert = enabledKeys.length > 0 && autoEnableAlertsForOptionalOptions(enabledKeys);
   const disabledAlert = disabledKeys.length > 0 && autoDisableAlertsForOptionalOptions(disabledKeys);
   renderTimerFilterBar(ctx);
+  if (state.activeModal?.isMonthlyTimetable && prev.nightPrayer !== next.nightPrayer) {
+    lazyHooks.renderMonthlyTimetableBody?.();
+  }
   const shouldReschedule = Boolean(enabledAlert || disabledAlert || key === "fastObligatory" || key === "fastRecommended");
   if (typeof scheduleWorshipToggleRender === "function") {
     scheduleWorshipToggleRender({

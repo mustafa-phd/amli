@@ -175,6 +175,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
     }
     case "timerFilters": {
       state.timerFilters = loadTimerFilters();
+      flags.needMonthlyTimetable = true;
       if (isTimesPage) flags.needWorshipTimes = true;
       break;
     }

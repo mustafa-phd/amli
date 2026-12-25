@@ -231,12 +231,19 @@ function renderWorshipBootSkeleton(container, options = {}) {
     "aria-label": "جارٍ تحديد الموقع وتحميل أوقات الصلاة وأعمال اليوم"
   });
   skel.innerHTML =
-    '<div class="sk worship-boot-skel-head" aria-hidden="true"></div>' +
+    `<div class="sec-title-row sec-title-has-filter" data-section-head="active"><h2 class="sec-title"><span class="sec-title-main">${ic("play_circle", "s18")}الأعمال النشطة</span></h2></div>` +
     '<div class="sk worship-boot-skel-card is-tall" aria-hidden="true"></div>' +
-    '<div class="sk worship-boot-skel-head" aria-hidden="true"></div>' +
+    `<div class="sec-title-row" data-section-head="upcoming"><h2 class="sec-title"><span class="sec-title-main">${ic("upcoming", "s18")}الأعمال القادمة</span></h2></div>` +
+    '<div class="sk worship-boot-skel-card" aria-hidden="true"></div>' +
+    '<div class="sk worship-boot-skel-card" aria-hidden="true"></div>' +
+    `<div class="sec-title-row" data-section-head="ended"><h2 class="sec-title"><span class="sec-title-main">${ic("history", "s18")}الأعمال المنتهية</span></h2></div>` +
     '<div class="sk worship-boot-skel-card" aria-hidden="true"></div>' +
     '<div class="sk worship-boot-skel-card" aria-hidden="true"></div>' +
     '<div class="sk worship-boot-skel-card" aria-hidden="true"></div>';
+  const activeHead = skel.querySelector?.('[data-section-head="active"]');
+  if (activeHead && worshipOptionsDisclosureEl) {
+    activeHead.appendChild(ensureWorshipOptionsToggleBtn());
+  }
   transitionContainerSafely(
     container,
     () => {
