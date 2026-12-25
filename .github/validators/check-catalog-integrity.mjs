@@ -2016,7 +2016,7 @@ export function validateRitualGuides(datasets) {
     now: baseDate,
     showShuruq: true
   });
-  assert(coreStations.length === 16, `buildCoreWorshipStations(showShuruq:true) expected 16 stations, got ${coreStations.length}`);
+  assert(coreStations.length === 17, `buildCoreWorshipStations(showShuruq:true) expected 17 stations, got ${coreStations.length}`);
   assert(!coreStations.some(s => s.id === "fajr"), "buildCoreWorshipStations must omit standalone fajr station (covered by subh)");
   const fastingOblig = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 9, day: 10 }, 2, 30);
   const fastingRec = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 7, day: 13 }, 1, 30);

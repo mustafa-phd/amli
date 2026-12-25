@@ -253,6 +253,14 @@ function buildCoreWorshipStations({
   const nafilaFajrStart = spanOffset(effectiveDayPt.fajr, fajrMs, sunriseMs, fajrToSunriseMs, 2, 2, 0.1);
   const shuruqStart = computeShuruqStart(effectiveDayPt);
   const shuruqEnd = new Date(Math.min(addMins(effectiveDayPt.sunrise, 60).getTime(), effectiveDayPt.dhuhr.getTime()));
+  const morningDeedsStart = effectiveDayPt.fajr;
+  const morningDeedsEndRaw = isValidDateObj(effectiveDayPt.sunrise) ? addMins(effectiveDayPt.sunrise, 35) : effectiveDayPt.dhuhr;
+  const morningDeedsEndCapped = (isValidDateObj(morningDeedsEndRaw) && isValidDateObj(effectiveDayPt.dhuhr))
+    ? new Date(Math.min(morningDeedsEndRaw.getTime(), effectiveDayPt.dhuhr.getTime()))
+    : morningDeedsEndRaw;
+  const morningDeedsEnd = (isValidDateObj(morningDeedsStart) && isValidDateObj(morningDeedsEndCapped) && morningDeedsEndCapped.getTime() < morningDeedsStart.getTime())
+    ? morningDeedsStart
+    : morningDeedsEndCapped;
 
   const maghribMs = effectiveEveningPt.maghrib.getTime();
   const ishaMs = effectiveEveningPt.isha.getTime();
@@ -328,6 +336,7 @@ function buildCoreWorshipStations({
   return [
     mkDay("nafila_fajr", "نافلة الفجر", "ركعتان", "deed", nafilaFajrStart, effectiveDayPt.sunrise, 4),
     mkDay("subh", "صلاة الصبح", "فريضة • ركعتان", "prayer", effectiveDayPt.fajr, effectiveDayPt.sunrise, 4),
+    mkDay("morning_deeds", "أعمال الصباح", "أعمال وأدعية صباحية", "deed", morningDeedsStart, morningDeedsEnd, 2, { heroEligible: false }),
     ...(showShuruq ? [mkDay("shuruq", "صلاة الشروق", "ركعتان", "deed", shuruqStart, shuruqEnd, 4)] : []),
     mkDay("nafila_dhuhr", "نافلة الظهر", "8 ركعات", "deed", effectiveDayPt.dhuhr, dhuhrEnd, 4, { fadilaEnd: effectiveDayPt.asr }),
     mkDay("dhuhr", "صلاة الظهر", "فريضة • 4 ركعات", "prayer", effectiveDayPt.dhuhr, dhuhrEnd, 6, showAsrFadila ? { fadilaEnd: effectiveDayPt.asr } : undefined),
@@ -366,6 +375,11 @@ function resolveClassifiedWindow(anchor, ctx, isMatchedAsEve = false) {
   const nightEnd = isPreFajr ? pt.fajr : nextFajr;
   const windowResolvers = {
     fajr: () => clampWindow(addMins(pt.fajr, 14), pt.sunrise),
+    morning_deeds: () => {
+      const rawEnd = addMins(pt.sunrise, 35);
+      const end = isValidDateObj(pt.dhuhr) ? new Date(Math.min(rawEnd.getTime(), pt.dhuhr.getTime())) : rawEnd;
+      return clampWindow(pt.fajr, end);
+    },
     sunrise: () => {
       const rawEnd = addMins(pt.sunrise, 60);
       const end = isValidDateObj(pt.dhuhr) ? new Date(Math.min(rawEnd.getTime(), pt.dhuhr.getTime())) : rawEnd;
@@ -430,7 +444,7 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { all
 
   for (let i = 0; i < coreStations.length; i++) {
     const st = coreStations[i];
-    if (!st || !st.id || st.id === "eve_deeds") continue;
+    if (!st || !st.id || st.id === "eve_deeds" || st.id === "morning_deeds") continue;
     if (!allowPrayer && st.category === "prayer") continue;
     const filterCat = getStationFilterCategory(st);
     const isOptional = filterCat === "nightPrayer" || filterCat === "nawafil";
@@ -467,6 +481,7 @@ function findOverlappingCoreStationId(resolvedWindow, coreStations, nowMs, { all
 }
 
 const ANCHOR_TO_STATION_ID = Object.freeze({
+  morning_deeds: "morning_deeds",
   dhuhr: "dhuhr",
   asr: "asr",
   sunset: "ghuroob",
@@ -534,7 +549,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   if (anchorToMap === "fajr") {
     const isExplicitSubh = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr"))
       || titleNorm.includes("تعقيب صلاه الصبح");
-    const isMorningStandalone = !isExplicitSubh && (
+    const isMorningDeed = !isExplicitSubh && (
       hasSpan("fajr", "sunrise") ||
       hasArWord(titleNorm, "عهد") ||
       hasArWord(titleNorm, "صباح") ||
@@ -542,13 +557,17 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       titleNorm.includes("قبل طلوع الشمس") ||
       getItemNormField(it, "_normMain", "main").includes("بين الطلوعين")
     );
-    stationId = isMorningStandalone ? "standalone_timed" : "subh";
+    stationId = isMorningDeed ? "morning_deeds" : "subh";
   } else if (anchorToMap === "sunrise") {
+    const effectiveEndAnchor = (resolvedWindow?.endAnchor || ew?.end_anchor) || null;
+    const isSunriseMorningWindow = !effectiveEndAnchor || effectiveEndAnchor === "sunrise";
     if (!showShuruq) {
-      stationId = "standalone_timed";
+      stationId = isSunriseMorningWindow ? "morning_deeds" : "standalone_timed";
     } else {
-      const effectiveEndAnchor = (resolvedWindow?.endAnchor || ew?.end_anchor) || null;
-      let fitsShuruqWindow = !effectiveEndAnchor || effectiveEndAnchor === "sunrise";
+      let fitsShuruqWindow = isSunriseMorningWindow;
+      if (fitsShuruqWindow && ew && ew.start_anchor === "sunrise" && ew.end_anchor === "sunrise" && (ew.start_offset_mins || 0) < 15) {
+        fitsShuruqWindow = false;
+      }
       if (fitsShuruqWindow && resolvedWindow && coreStations) {
         const shuruqStation = coreStations.find(st => st && st.id === "shuruq");
         const shuruqStartMs = shuruqStation ? getValidTimeMs(shuruqStation.time) : NaN;
@@ -562,7 +581,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
           fitsShuruqWindow = false;
         }
       }
-      stationId = fitsShuruqWindow ? "shuruq" : "standalone_timed";
+      stationId = fitsShuruqWindow ? "shuruq" : (isSunriseMorningWindow ? "morning_deeds" : "standalone_timed");
     }
   } else if (anchorToMap === "day_hour") {
     stationId = "standalone_timed";
@@ -632,6 +651,7 @@ const CORE_STATION_ORDER = Object.freeze({
   imsak: 0,
   nafila_fajr: 2,
   subh: 3,
+  morning_deeds: 4,
   shuruq: 6,
   nafila_dhuhr: 7,
   dhuhr: 8,
@@ -1014,7 +1034,7 @@ function getStationFilterCategory(st) {
   if (st.category === "prayer" || OBLIGATORY_PRAYER_IDS.includes(st.id)) return "obligatory";
   if (st.id === "shuruq") return "optIn";
   if (st.id === "layl") return "nightPrayer";
-  if (st.id === "eve_deeds") return "adhkar";
+  if (st.id === "eve_deeds" || st.id === "morning_deeds") return "adhkar";
   return "adhkar";
 }
 
@@ -1144,7 +1164,7 @@ function filterWorshipSchedule(coreStations = [], groupedMafatih = null, anytime
   const visibleCoreStations = coreKey !== EMPTY_ARRAY_SENTINEL
     ? coreKey.filter(st => {
       if (!st) return false;
-      if (st.id === "eve_deeds" || st.id === "sahar") {
+      if (st.id === "morning_deeds" || st.id === "eve_deeds" || st.id === "sahar") {
         const attachedItems = filteredGroupedMafatih.get(st.id);
         if (!Array.isArray(attachedItems) || attachedItems.length === 0) return false;
       }
