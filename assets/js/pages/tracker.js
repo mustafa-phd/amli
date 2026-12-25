@@ -1428,6 +1428,13 @@ function renderTrackerTab() {
   bindTrackerDateNavHandlers();
   renderTrackerChecklist(now);
   renderTrackerHistory(now);
+  if (!state.renderedTabs.tracker && typeof process === "undefined" && typeof setTimeout === "function") {
+    setTimeout(() => {
+      renderTrackerQada(now);
+      lazyHooks.renderTasbihUI?.();
+    }, 0);
+    return;
+  }
   renderTrackerQada(now);
   lazyHooks.renderTasbihUI?.();
 }

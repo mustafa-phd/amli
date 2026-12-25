@@ -238,6 +238,8 @@ async function detectLocationByIp(options = {}) {
         try { controller.abort(); } catch {}
       }, timeoutMs);
       res = await fetchImpl(endpoint, {
+        mode: "cors",
+        credentials: "omit",
         headers: { Accept: "application/json" },
         signal: controller.signal
       });

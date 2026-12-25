@@ -68,8 +68,8 @@
       };
       if (route === "index") {
         if (get("mafatih_catalog_idb_warm_home_v1") !== "1") {
-          addLink("preload", "./data/mafatih_home_index.json", 1, false);
-          addLink("preload", "./data/calendar_schedule.json", 1, false);
+          addLink("preload", "./data/mafatih_home_index.json", 1, true);
+          addLink("preload", "./data/calendar_schedule.json", 1, true);
         }
       } else if (route === "calendar") {
         if (get("mafatih_catalog_idb_warm_full_v1") !== "1") addLink("preload", "./data/mafatih_index.json", 1);
@@ -118,6 +118,8 @@
           const ctrl = typeof AbortController === "function" ? new AbortController() : null;
           const tid = ctrl && typeof setTimeout === "function" ? setTimeout(() => ctrl.abort(), 6000) : null;
           const promise = fetch("https://get.geojs.io/v1/ip/geo.json", {
+            mode: "cors",
+            credentials: "omit",
             headers: { Accept: "application/json" },
             ...(ctrl ? { signal: ctrl.signal } : {})
           }).finally(() => {

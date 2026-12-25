@@ -122,8 +122,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=77";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=77";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=78";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=78";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -853,14 +853,14 @@ function migrateLegacyHijriOverride(now = new Date()) {
   return migrated;
 }
 
-function loadHijriDate(now = new Date()) {
+function loadHijriDate(now = new Date(), { deferRollover = false } = {}) {
   migrateLegacyHijriOverride(now);
   state.hijriOffset = readHijriOffset();
   state.hijri = addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   syncHijriDisplay();
-  if (activePageConfig) {
+  if (activePageConfig && !deferRollover) {
     scheduleNextSunsetRollover(now);
   }
 }
@@ -1783,7 +1783,7 @@ function bootPage(pageConfig = {}) {
     } else if (typeof fetch === "function") {
       const ctrl = typeof AbortController === "function" ? new AbortController() : null;
       const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch {} }, IP_GEOLOCATION_TIMEOUT_MS) : null;
-      prefetchedResponsePromise = fetch(IP_GEOLOCATION_ENDPOINT, ctrl ? { headers: { Accept: "application/json" }, signal: ctrl.signal } : { headers: { Accept: "application/json" } })
+      prefetchedResponsePromise = fetch(IP_GEOLOCATION_ENDPOINT, ctrl ? { mode: "cors", credentials: "omit", headers: { Accept: "application/json" }, signal: ctrl.signal } : { mode: "cors", credentials: "omit", headers: { Accept: "application/json" } })
         .finally(() => { clearTimer(tid); });
       prefetchedResponsePromise.catch(() => {});
     }
@@ -1797,7 +1797,7 @@ function bootPage(pageConfig = {}) {
     else if (page !== "aml") recordSettingsReturnOrigin(page);
     state.calcSettings = readCalcSettings();
     loadReaderPrefs();
-    if (page !== "aml") loadHijriDate();
+    if (page !== "aml") loadHijriDate(undefined, { deferRollover: isBrowserOrigin });
     const catalogTask = earlyCatalogTask || loadCatalogInBackground(pageConfig.catalogNeeds);
     const ipGeoTask = earlyIpGeoTask || (canIpGeo() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null)
       || (isBrowserOrigin && allowIpGeo && isUnsetLoc() ? autoDetectLocationByIpIfUnset({ shouldDeferWorshipReflow: deferReflow }) : null);
