@@ -964,7 +964,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
   // Contextual Mafatih acts accordion for this core station (or pass-1 stable shell before hydration)
   if (hasDrawer) {
     if (!refs.drawerToggleBtn) {
-      const list = el("ul", { className: "w-drawer-list", role: "list" });
+      const list = el("ul", { className: "w-drawer-list seg-list", role: "list" });
       const panel = el("div", { className: "w-drawer-panel", id: `drawer-${st.id}` }, list);
       const toggleBtn = el("button", {
         type: "button", className: "w-drawer-toggle sl focus-inset",
@@ -1459,45 +1459,35 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
       );
       reconcileChildOrder(refs.grid, [emptyEl]);
     } else {
-      const existingBtns = new Map();
-      const existingHeaders = new Map();
-      for (let i = 0; i < refs.grid.children.length; i++) {
-        const child = refs.grid.children[i];
-        if (child.classList.contains("shelf-deed-btn") && child.dataset.itemId) {
-          existingBtns.set(child.dataset.itemId, child);
-        } else if (child.classList.contains("shelf-group-title") && child.dataset.shelfSection) {
-          existingHeaders.set(child.dataset.shelfSection, child);
-        }
-      }
       const sectionDefs = WorshipSchedule.DAILY_UNTIMED_SECTIONS || [];
-      const bucketed = new Map();
-      for (let i = 0; i < sectionDefs.length; i++) {
-        bucketed.set(sectionDefs[i].key, []);
-      }
-      for (let i = 0; i < visibleDeeds.length; i++) {
-        const deed = visibleDeeds[i];
-        const secKey = WorshipSchedule.getDailyUntimedSection(deed);
-        if (!bucketed.has(secKey)) bucketed.set(secKey, []);
-        bucketed.get(secKey).push(deed);
-      }
-      const desiredSpecs = [];
-      for (let s = 0; s < sectionDefs.length; s++) {
-        const secDef = sectionDefs[s];
-        const secDeeds = bucketed.get(secDef.key) || [];
-        if (!secDeeds.length) continue;
-        const headEl = existingHeaders.get(secDef.key) || null;
-        if (headEl) existingHeaders.delete(secDef.key);
-        desiredSpecs.push({ type: "header", secDef, countLabel: String(secDeeds.length), existing: headEl });
-        for (let i = 0; i < secDeeds.length; i++) {
-          const deed = secDeeds[i];
-          const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
-          const btn = dId ? (existingBtns.get(dId) || null) : null;
-          if (btn) existingBtns.delete(dId);
-          desiredSpecs.push({ type: "deed", deed, dId, existing: btn });
-        }
-      }
-      const materializeShelfNode = spec => {
-        if (spec.type === "header") {
+      const initialBatchSize = isTwoColumnLayout() ? SHELF_DESKTOP_INITIAL_BATCH_SIZE : SHELF_MOBILE_INITIAL_BATCH_SIZE;
+      StateMod.reconcileDeedRowList(refs.grid, visibleDeeds, {
+        getExistingItemKey: child => (child.classList.contains("shelf-deed-btn") && child.dataset.itemId) || "",
+        getExistingHeaderKey: child => (child.classList.contains("shelf-group-title") && child.dataset.shelfSection) || "",
+        buildSpecs: (deeds, { takeExistingHeader, takeExistingItem }) => {
+          const bucketed = new Map();
+          for (let i = 0; i < sectionDefs.length; i++) bucketed.set(sectionDefs[i].key, []);
+          for (let i = 0; i < deeds.length; i++) {
+            const deed = deeds[i];
+            const secKey = WorshipSchedule.getDailyUntimedSection(deed);
+            if (!bucketed.has(secKey)) bucketed.set(secKey, []);
+            bucketed.get(secKey).push(deed);
+          }
+          const specs = [];
+          for (let s = 0; s < sectionDefs.length; s++) {
+            const secDef = sectionDefs[s];
+            const secDeeds = bucketed.get(secDef.key) || [];
+            if (!secDeeds.length) continue;
+            specs.push({ type: "header", secDef, countLabel: String(secDeeds.length), existing: takeExistingHeader(secDef.key) });
+            for (let i = 0; i < secDeeds.length; i++) {
+              const deed = secDeeds[i];
+              const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
+              specs.push({ type: "deed", deed, dId, existing: takeExistingItem(dId) });
+            }
+          }
+          return specs;
+        },
+        renderHeader: spec => {
           let headEl = spec.existing;
           if (!headEl) {
             headEl = el("div", { className: "shelf-group-title", dataset: { shelfSection: spec.secDef.key }, role: "heading", "aria-level": "3" });
@@ -1512,57 +1502,51 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
           if (headEl._refs.labelSpan.textContent !== spec.secDef.label) headEl._refs.labelSpan.textContent = spec.secDef.label;
           if (headEl._refs.countSpan.textContent !== spec.countLabel) headEl._refs.countSpan.textContent = spec.countLabel;
           return headEl;
-        }
-        const { deed, dId } = spec;
-        const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
-        const titleStr = deed.name || "";
-        const kindStr = deed.kind || "";
-        let btn = spec.existing;
-        if (btn && btn._refs) {
-          const b = btn._refs;
-          b.deed = deed;
-          btn.classList.toggle("is-done", dDone);
-          StateMod.syncDeedCompletionStatus(btn, dDone);
-          if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
-          if (kindStr) {
-            if (!b.metaEl) {
-              b.metaEl = el("span", { className: "shelf-deed-meta" }, kindStr);
-              btn.appendChild(b.metaEl);
-            } else if (b.metaEl.textContent !== kindStr) {
-              b.metaEl.textContent = kindStr;
+        },
+        renderItem: spec => {
+          const { deed, dId } = spec;
+          const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
+          const titleStr = deed.name || "";
+          const kindStr = deed.kind || "";
+          let btn = spec.existing;
+          if (btn && btn._refs) {
+            const b = btn._refs;
+            b.deed = deed;
+            btn.classList.toggle("is-done", dDone);
+            StateMod.syncDeedCompletionStatus(btn, dDone);
+            if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
+            if (kindStr) {
+              if (!b.metaEl) {
+                b.metaEl = el("span", { className: "shelf-deed-meta" }, kindStr);
+                btn.appendChild(b.metaEl);
+              } else if (b.metaEl.textContent !== kindStr) {
+                b.metaEl.textContent = kindStr;
+              }
+            } else if (b.metaEl) {
+              b.metaEl.remove();
+              b.metaEl = null;
             }
-          } else if (b.metaEl) {
-            b.metaEl.remove();
-            b.metaEl = null;
+          } else {
+            const titleEl = el("span", { className: "shelf-deed-title" }, titleStr);
+            const metaEl = kindStr ? el("span", { className: "shelf-deed-meta" }, kindStr) : null;
+            btn = el("button", {
+              type: "button", className: "shelf-deed-btn sl" + (dDone ? " is-done" : ""),
+              dataset: dId ? { itemId: dId } : undefined,
+              onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
+            }, titleEl, metaEl);
+            StateMod.syncDeedCompletionStatus(btn, dDone);
+            btn._refs = { titleEl, metaEl, deed };
           }
-        } else {
-          const titleEl = el("span", { className: "shelf-deed-title" }, titleStr);
-          const metaEl = kindStr ? el("span", { className: "shelf-deed-meta" }, kindStr) : null;
-          btn = el("button", {
-            type: "button", className: "shelf-deed-btn sl" + (dDone ? " is-done" : ""),
-            dataset: dId ? { itemId: dId } : undefined,
-            onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
-          }, titleEl, metaEl);
-          StateMod.syncDeedCompletionStatus(btn, dDone);
-          btn._refs = { titleEl, metaEl, deed };
-        }
-        return btn;
-      };
-      const initialBatchSize = isTwoColumnLayout() ? SHELF_DESKTOP_INITIAL_BATCH_SIZE : SHELF_MOBILE_INITIAL_BATCH_SIZE;
-      if (typeof StateMod?.reconcileNodesInFrames === "function") {
-        StateMod.reconcileNodesInFrames(refs.grid, desiredSpecs, {
-          initialCount: initialBatchSize,
-          chunkSize: SHELF_CHUNK_SIZE,
-          frameBudgetMs: SHELF_FRAME_BUDGET_MS,
-          renderNode: materializeShelfNode,
-          reconcile: reconcileChildOrder,
-          cancelTarget: refs,
-          cancelProp: "cancelBatch",
-          useFragmentWhenEmpty: true
-        });
-      } else {
-        reconcileChildOrder(refs.grid, desiredSpecs.map(materializeShelfNode));
-      }
+          return btn;
+        },
+        initialCount: initialBatchSize,
+        chunkSize: SHELF_CHUNK_SIZE,
+        frameBudgetMs: SHELF_FRAME_BUDGET_MS,
+        reconcile: reconcileChildOrder,
+        cancelTarget: refs,
+        cancelProp: "cancelBatch",
+        useFragmentWhenEmpty: true
+      });
     }
     refs.deedSig = deedSig;
   } else if (!isLoadingShell && refs.grid) {

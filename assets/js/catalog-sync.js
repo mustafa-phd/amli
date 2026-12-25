@@ -1,6 +1,6 @@
 // Lazy ES module: IndexedDB catalog/detail persistence, warm-cache readers, URL fallback lookup, manifest revalidation, and offline library pack downloader.
-import { $, coreHooks, lazyHooks, state, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer } from "./state.js";
-import { createCachedIdbOpener, isAbortErr, runAbortablePool, getRequiredDetailBuckets, hasDetailCachesApi, isSwControlledPage, getDetailCacheHandle, resetDetailCacheHandle, putInDetailCache, fetchCachedDetailChunk } from "./detail-cache.js";
+import { $, coreHooks, lazyHooks, state, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer, getRequiredDetailBuckets } from "./state.js";
+import { createCachedIdbOpener, isAbortErr, runAbortablePool, hasDetailCachesApi, isSwControlledPage, getDetailCacheHandle, resetDetailCacheHandle, putInDetailCache, fetchCachedDetailChunk } from "./detail-cache.js";
 import {
   MAFATIH_IDB_CATALOG_KEY,
   MAFATIH_IDB_HOME_CATALOG_KEY,

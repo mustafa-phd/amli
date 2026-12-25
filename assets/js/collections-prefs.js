@@ -1,7 +1,6 @@
 // Lazy/secondary ES module: collections-prefs
-import { $, coreHooks, lazyHooks, BOOKMARKS_KEY, COLLECTIONS_KEY, FAVORITES_TAG, READING_PROGRESS_KEY, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_MAX_ITEMS, DEFAULT_COLLECTION_ID, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHT_DEFAULT, safeGetStorageItem, safeSetStorageItem, readLocalStorageJson, writeLocalStorageJson, state, notifyBackupDataChanged } from "./state.js";
+import { $, coreHooks, lazyHooks, BOOKMARKS_KEY, COLLECTIONS_KEY, FAVORITES_TAG, READING_PROGRESS_KEY, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_MAX_ITEMS, DEFAULT_COLLECTION_ID, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHT_DEFAULT, safeGetStorageItem, safeSetStorageItem, readLocalStorageJson, writeLocalStorageJson, state, notifyBackupDataChanged, syncSavedDeedMetaCache } from "./state.js";
 import { $$, isSafeObjectKey, toPlainObject, stripArabicTashkeel, syncBoundStepperFocus } from "./ui-helpers.js";
-import { syncSavedDeedMetaCache } from "./saved-deed-meta.js";
 import {
   clampReaderFontSize,
   computeUiFontScale,

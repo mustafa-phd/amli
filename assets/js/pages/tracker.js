@@ -10,9 +10,8 @@ import TzDate, {
 } from "../state.js";
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
-import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, cancelRaf } from "../state.js";
+import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, cancelRaf, QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../state.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
-import { QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../qada-schema.js";
 import { bootPage } from "../core-app.js";
 
 const {

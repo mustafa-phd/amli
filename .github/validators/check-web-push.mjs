@@ -13,7 +13,7 @@
 import { createAssert, readText, runCli } from "./lib/load-data.mjs";
 import { createMockServiceWorker, createMockStorage, loadSwSandbox, withMockEnv, withWorshipEnv } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
-import { buildStationNotificationCopy } from "../../assets/js/alert-prefs.js";
+import { buildStationNotificationCopy } from "../../assets/js/state.js";
 import {
   buildFcmTopicMessageBody,
   getFcmAccessToken,

@@ -10,7 +10,7 @@ import {
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import TzDate, {
-  state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, normalizeAlertPrefs, parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings, normalizeTimerFilters as normalizeStateTimerFilters, appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, createDeedFilterToolbarShell } from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, normalizeAlertPrefs, parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings, normalizeTimerFilters as normalizeStateTimerFilters, appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, reconcileDeedRowList, createDeedFilterToolbarShell } from "../../assets/js/state.js";
 import { GREGORIAN_MONTHS_AR, formatGregorianDateAr, formatGregorianTimestampAr, stripArabicTashkeel, bindTablistKeyboard, preserveFocusAcrossRender } from "../../assets/js/ui-helpers.js";
 import {
   fmtTimeWithSeconds, formatApproxCoords, syncLocationUI, normalizeHijriOffset,
@@ -147,7 +147,7 @@ export async function validateUxCore(datasets) {
     { file: "hijriModalJs", mustInclude: ["formatArCount(", '$("#dlgTitle").textContent = "التاريخ الهجري";', '<label for="hijriCustomOffsetInput">تعديل التاريخ بالأيام</label>', 'id="hijriCustomOffsetInput"', 'id="hijriDlgResetBtn"'], mustExclude: ["${coreHooks.formatHijriOffsetTag(draftOffset)} يوم", "تعديل التاريخ الهجري (رؤية الهلال)", "التاريخ الافتراضي", "بدون إزاحة", "الإزاحة المفعّلة حالياً", "hijriDlgAutoDate", "hijriDlgCurrentOffset", "hijri-dlg-meta", "ضبط سريع لرؤية الهلال", "hijri-preset-grid", "hijri-preset-btn", "data-hijri-preset", "إزاحة مخصصة بالأيام", "hijri-dlg-note", "hijri-custom-hint", "إعادة ضبط سريع", "إعادة الضبط للافتراضي"], mustMatch: [/id="hijriDlgResetBtn"[\s\S]{0,160}<span>إعادة ضبط<\/span>/], mustNotMatch: [/id="hijriCustomOffsetInput"[^>]*\b(?:min|max)=/] },
     { file: "calendarJs", mustInclude: ["normalizeUiDigits(", "formatArCount(", "#searchActsList", "#desktopCatList", "function removeRecentSearch("], mustExclude: ["${publishableCount} نصاً", "${progress.total} نصاً", "gs-temporal-badge"], mustMatch: [/syncSearchCategoriesSelection[\s\S]*?summary\s*=\s*"أصناف"/] },
     { file: "settingsJs", mustInclude: ["formatArCount(", "#prayerAlerts", "setTasbihSound", "setTasbihFullAreaTap", "applyReaderTashkeel", "focusOfflineLibraryCard", "clearOfflineLibraryPack"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", "الموقع التقريبي", "التاريخ الافتراضي", "ضبط سريع لرؤية الهلال", "إزاحة مخصصة بالأيام", "إعادة ضبط سريع", "focusCancel: true"] },
-    { file: "trackerJs", mustInclude: ["formatArCount(", "function setQadaCategoryCount(", 'class="qada-count-input"', "ledger.counts.ayat = safeAyat"], mustExclude: ["(${nextStage.target} مرة)", "focusCancel: true"], mustNotMatch: [/import\s*\{[^}]*\bisValidQadaPace\b[^}]*\}\s*from\s*["']\.\.?\/state\.js["']/] },
+    { file: "trackerJs", mustInclude: ["formatArCount(", "function setQadaCategoryCount(", 'class="qada-count-input"', "ledger.counts.ayat = safeAyat"], mustExclude: ["(${nextStage.target} مرة)", "focusCancel: true"], mustNotMatch: [/from\s*["']\.\.?\/qada-schema\.js["']/] },
     { file: "backupJs", mustInclude: ["formatArCount(", "async function shareQadaBackupText(", 'id="backupShareBtn"', 'id="backupDownloadBtn"', 'id="backupDownloadQadaBtn"', 'id="backupShareQadaBtn"', 'class="backup-mode-copy"', "customPresets", "customLabel"], mustExclude: ['id="backupExportPassphrase"', 'id="backupIncludeQadaToggle"', 'id="backupUpdateLinkedBtn"', "refreshCalendarTools"] },
     { file: "locationIpJs", mustInclude: ["isolateLtr"], mustExclude: ["refreshCalendarTools"], mustMatch: [/formatCoordFallbackLabel[\s\S]*isolateLtr\(/] },
     { file: "locationHubJs", mustInclude: ["isolateLtr", 'isolateLtr("-90")', 'isolateLtr("-180")', "enableHighAccuracy: true", "const hasExactSavedCoords = Boolean(", '(state.location.source === "gps" || state.location.source === "manual")', "preserveGpsError", "loc-gps-steps", "locGpsRetryBtn", 'id="locGpsBtn"', "detectLocationByIp", "handleGpsUnavailableWithIpFallback", "formatApproxCoords(loc.lat, loc.lng)", "requestHubLocationSwitch", 'key: "nightPrayer"'], mustExclude: ["lat: nearest.city.lat", "renderHubTabsHtml", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", "من −60 إلى +60 دقيقة"] },
@@ -170,7 +170,7 @@ export async function validateUxCore(datasets) {
     { file: "swJs", mustExclude: ["'./assets/js/hijri-tools.js'"] },
 
     // CSS contracts
-    { file: "timesCss", mustInclude: [".sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.62}", '.two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}', ".two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}", "max-height:min(320px,45dvh)", ".w-drawer-toolbar", ".w-drawer-search", ".w-drawer-filter-chip", ".w-drawer-item.is-done", ":where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}", ".wo-filter-btn-label{display:inline"], mustExclude: [".hero-live-clock", ".card-check-btn", ".loc-unconfirmed-banner", "@supports selector(:has(*))", ".hijri-bar:has(:focus-visible)", ".prayer-group-pre", ".prayer-group-post", ".imsakiyah-", "modal-root--timetable", ".w-card-link-cue"], mustMatch: [/\.w-drawer-group-title\{[^}]*grid-column:1 \/ -1/, /\.shelf-empty\{[^}]*grid-column:1 \/ -1/, /\.w-time-badge\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.header-timetable-btn\{[^}]*width:44px[^}]*min-width:44px[^}]*height:44px[^}]*padding:0/, /@media \(min-width:840px\)\{[\s\S]*?\.header-timetable-btn\{[^}]*width:auto[^}]*padding:0 12px/], mustNotMatch: [/\.wo-filter-btn-label\{[^}]*display:\s*none/, /@media \(max-width:420px\)\{[\s\S]*?\.header-timetable-btn/] },
+    { file: "timesCss", mustInclude: [".sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.62}", '.two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}', ".two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}", "max-height:min(320px,45dvh)", ".w-drawer-toolbar", ".w-drawer-search", ".w-drawer-filter-chip", ".w-drawer-item.is-done", ":where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}", ".wo-filter-btn-label{display:inline"], mustExclude: [".hero-live-clock", ".card-check-btn", ".loc-unconfirmed-banner", "@supports selector(:has(*))", ".hijri-bar:has(:focus-visible)", ".prayer-group-pre", ".prayer-group-post", ".imsakiyah-", "modal-root--timetable", ".w-card-link-cue"], mustMatch: [/\.w-drawer-group-title,\s*\.shelf-group-title\{[^}]*grid-column:1 \/ -1/, /\.w-drawer-empty,\s*\.shelf-empty\{[^}]*grid-column:1 \/ -1/, /\.w-time-badge\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.header-timetable-btn\{[^}]*width:44px[^}]*min-width:44px[^}]*height:44px[^}]*padding:0/, /@media \(min-width:840px\)\{[\s\S]*?\.header-timetable-btn\{[^}]*width:auto[^}]*padding:0 12px/], mustNotMatch: [/\.wo-filter-btn-label\{[^}]*display:\s*none/, /@media \(max-width:420px\)\{[\s\S]*?\.header-timetable-btn/] },
     { file: "timesCssNoPrint", mustExclude: [".snack", ".adhan-banner"] },
     { file: "baseCss", mustInclude: [".notif-actions-row{display:flex;flex-wrap:nowrap;align-items:center;gap:8px;width:100%}", "--fab-clearance:", "var(--fab-clearance)", ".sbar input:focus-visible{outline:none;box-shadow:none}", ".sbar input::-webkit-search-cancel-button", ".adhan-banner{bottom:calc(24px", ".hijri-bar:has(:focus-visible),.sbar:has(:focus-visible),.sw:has(input:focus-visible){outline:var(--focus-ring-width) solid var(--focus-ring-color)", ".icon-btn-label{display:none}"], mustExclude: [".sw-row.is-locked .sw,.sw-row.is-disabled .sw{cursor:not-allowed;background:var(--c-surface-variant)!important", ".sw-row.is-locked .sw .thumb,.sw-row.is-disabled .sw .thumb{background:var(--c-outline)!important", "تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".loc-unconfirmed-banner", ".loc-banner-head", ".loc-banner-btn", ".loc-banner-text", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", "hijriBarResetBtn", ".hijri-reset-inline", ".tasbih-fab-badge", "--md-sys-typescale-title-medium", "--md-sys-color-", ".card-check-btn", ".card-bm-icon", ".lib-card-wrap.half-focus"], mustMatch: [/\.btn:disabled,\.btn\[aria-disabled="true"\]\{[^}]*opacity:\.45[^}]*cursor:not-allowed/, /\.sl:disabled,\.sl\[aria-disabled="true"\]\{[^}]*cursor:not-allowed/, /\.btn\.pop-action:disabled\{[^}]*cursor:wait/, /\.btn\.btn-danger\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /:is\(input,select,textarea\)\[aria-invalid="true"\]\{[^}]*var\(--c-error\)/, /forced-colors:active[\s\S]*?\.sbar input:focus-visible\{outline:none/, /\.sbar input::-webkit-search-cancel-button[^{]*\{[^}]*-webkit-appearance:none;appearance:none/, /\.app-bar\{[^}]*max-width:none/, /@media \(min-width:840px\)\{[\s\S]*?\.icon-btn-label\{[^}]*display:inline/] },
     { file: "overlaysCss", mustInclude: ['.qibla-compass-wrap:not([data-mode="live"])', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metric-card.is-heading', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-heading-shaft', '.qibla-compass-wrap:not([data-mode="live"]) .qibla-metrics-grid{grid-template-columns:1fr}', '.qibla-compass-wrap[data-has-bearing="false"] .qibla-pointer-group{display:none}', ".qibla-align-pill.is-warning", ".qibla-notice.is-warning", ".backup-mode-copy{", "var(--fab-clearance)", ".tasbih-dropdown-trigger{", ".tasbih-dropdown-custom-row{", ".imsakiyah-fast-legend", ".imsakiyah-table tbody tr.is-fasting-obligatory{--fast-bg:color-mix(", ".imsakiyah-table tbody tr.is-fasting-recommended{--fast-bg:color-mix(", ".imsakiyah-legend-swatch.is-obligatory{", ".imsakiyah-legend-swatch.is-recommended{", "box-shadow:inset -4px 0 0 #b45309", "box-shadow:inset -4px 0 0 #0f766e", ".imsakiyah-scroll-shell", '[data-overflow-end="true"]::after', ".imsakiyah-action-btn", "white-space:nowrap", ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-today-badge", ".imsakiyah-date-sub", ".imsakiyah-table thead th{position:sticky;top:0", ".imsakiyah-table tbody :is(th,td)"], mustExclude: ["تفاصيل الموقع والخصوصية", "locDetailsDisclosure", "locPrivacyNotice", "locOnlineGeocodeToggle", ".loc-privacy-notice", ".loc-details-body", ".hijri-dlg-meta", ".hijri-dlg-row", ".hijri-dlg-sec-title", ".hijri-preset-grid", ".hijri-preset-btn", ".hijri-preset-tag", ".hijri-preset-lbl", ".hijri-dlg-note", ".hijri-custom-hint", ".reader-search-bar", "mark.reader-match", ".reader-complete-bar", ".reader-recite-dock", ".tasbih-saved-select", ".tasbih-saved-list", ".tasbih-saved-chip", ".qibla-loc-pill", ".qibla-target-bar", ".qibla-target-chip", ".imsakiyah-meta", ".imsakiyah-scroll-hint"], mustMatch: [/\.calc-preview-time\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.loc-alert\{[^}]*var\(--c-error-container\)[^}]*var\(--c-error\)/, /\.tasbih-count-sub\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-preset-note-link\{[^}]*min-height:44px/, /\.tasbih-tap-btn\{[^}]*contain:\s*layout\s+style\s+paint/, /\.tasbih-count-main\{[^}]*font-variant-numeric:\s*tabular-nums/, /@media print\{[\s\S]*position:static/, /\.imsakiyah-time-cell\{[^}]*direction:rtl;unicode-bidi:isolate/, /\.tasbih-dialog\s+\.dlg-head\{[^}]*contain:\s*layout style\b/, /\.tasbih-stages\{[^}]*contain:\s*layout style\b/, /\.tasbih-stage-pill\{[^}]*contain:\s*layout style\b/, /\.tasbih-total-line\{[^}]*width:\s*100%[^}]*contain:\s*layout style\b/, /\.tasbih-stage-num\{[^}]*font-variant-numeric:\s*tabular-nums\b/, /\.tasbih-dialog\s+\.tasbih-header-daily\{[^}]*font-variant-numeric:\s*tabular-nums\b/, /\.imsakiyah-scroll-shell\{[^}]*contain:\s*layout style\b/, /\.imsakiyah-table\s+tbody\{[^}]*contain:\s*layout style\b/, /@media print\{[\s\S]*?\.imsakiyah-table\s+tbody\{[^}]*contain:\s*none!important/], mustNotMatch: [/\.tasbih-ring-fill\{[^}]*transition\s*:[^;}]*stroke-dashoffset/, /td\.imsakiyah-date-cell/] },
@@ -276,6 +276,43 @@ export async function validateUxCore(datasets) {
   }
   assert(/html,body\{[^}]*background:#fff!important[^}]*color:#000!important[^}]*padding:0!important/.test(basePrint), "assets/css/base.css @media print must reset html/body to white background, black text, and zero padding");
   assert(basePrint.includes('html[data-theme="dark"]') && basePrint.includes("main.wrap") && basePrint.includes(".shell-sidebar") && basePrint.includes("break-inside:avoid"), "assets/css/base.css @media print must reset dark theme tokens, collapse main.wrap/.shell-sidebar, and set break-inside:avoid on cards");
+  {
+    const darkBlock = baseCss.match(/html\[data-theme="dark"\]\{([^}]*)\}/)?.[1] || "";
+    const darkHcBlock = baseCss.match(/html\[data-theme="dark"\]\[data-contrast="high"\]\{([^}]*)\}/)?.[1] || "";
+    const printTokenBlock = basePrint.match(/:root,html,html\[data-theme="dark"\][^{]*\{([^}]*)\}/)?.[1] || "";
+    const parseColorTokens = src => {
+      const map = new Map();
+      for (const m of src.matchAll(/(--(?:c|hero-clock)-[a-z0-9-]+)\s*:\s*([^;}\s]+)/gi)) {
+        map.set(m[1], m[2]);
+      }
+      return map;
+    };
+    const darkTokens = new Map([...parseColorTokens(darkBlock), ...parseColorTokens(darkHcBlock)]);
+    const printTokens = parseColorTokens(printTokenBlock);
+    assert(darkTokens.size >= 25, `Expected >=25 dark-mode color tokens in base.css (got ${darkTokens.size})`);
+    const missingPrintTokens = [...darkTokens.keys()].filter(tok => !printTokens.has(tok));
+    assert(missingPrintTokens.length === 0, `assets/css/base.css @media print must reset 100% of dark-mode --c-* and --hero-clock-* tokens (missing: ${missingPrintTokens.join(", ")})`);
+    const printPairs = [
+      ["--c-on-surface", "--c-surface"],
+      ["--c-on-surface-variant", "--c-surface-variant"],
+      ["--c-on-surface", "--c-sc-highest"],
+      ["--c-secondary", "--c-surface"],
+      ["--c-on-primary-container", "--c-primary-container"],
+      ["--c-on-secondary-container", "--c-secondary-container"],
+      ["--c-on-tertiary-container", "--c-tertiary-container"],
+      ["--c-error", "--c-surface"],
+      ["--c-on-error-container", "--c-error-container"],
+      ["--c-inverse-on-surface", "--c-inverse-surface"],
+      ["--c-inverse-primary", "--c-inverse-surface"],
+      ["--hero-clock-fg", "--hero-clock-bg"],
+      ["--hero-clock-accent", "--hero-clock-bg"]
+    ];
+    for (const [fgTok, bgTok] of printPairs) {
+      const fg = printTokens.get(fgTok), bg = printTokens.get(bgTok);
+      const ratio = fg && bg ? contrastRatio(fg, bg) : 0;
+      assert(ratio >= 4.5, `assets/css/base.css @media print token pair ${fgTok} (${fg}) on ${bgTok} (${bg}) must meet >=4.5:1 contrast (got ${ratio.toFixed(2)}:1)`);
+    }
+  }
 
   const timesPrint = timesCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
   assert(Boolean(timesPrint), "assets/css/times.css must keep @media print at the end of the file");
@@ -1435,6 +1472,9 @@ const EAGER_SHELL_IDS = new Set(["notifPopover", "modalRoot"]);
 function contrastRatio(hexA, hexB) {
   const parse = hex => {
     const c = hex.trim().replace(/^#/, "");
+    if (/^[0-9a-fA-F]{3}$/.test(c)) {
+      return [parseInt(c[0] + c[0], 16), parseInt(c[1] + c[1], 16), parseInt(c[2] + c[2], 16)];
+    }
     return /^[0-9a-fA-F]{6}$/.test(c) ? [parseInt(c.slice(0, 2), 16), parseInt(c.slice(2, 4), 16), parseInt(c.slice(4, 6), 16)] : null;
   };
   const lum = ([r, g, b]) => {
@@ -3555,11 +3595,15 @@ export async function validateHomeDeedSearch(datasets) {
       },
       {
         file: "assets/js/pages/times.js",
-        mustInclude: ["StateMod.createDeedFilterToolbarShell", "StateMod.reconcileNodesInFrames", "cancelAnytimeShelfBatch("]
+        mustInclude: ["StateMod.createDeedFilterToolbarShell", "StateMod.reconcileDeedRowList", "cancelAnytimeShelfBatch("]
+      },
+      {
+        file: "assets/js/pages/times-interactions.js",
+        mustInclude: ["StateMod.reconcileDeedRowList"]
       },
       {
         file: "assets/js/state.js",
-        mustInclude: ["export function cancelNodeBatch(", "export function reconcileNodesInFrames("],
+        mustInclude: ["export function cancelNodeBatch(", "export function reconcileNodesInFrames(", "export function reconcileDeedRowList("],
         mustMatch: [[/useFragmentWhenEmpty[\s\S]*?container\.children\.length === 0[\s\S]*?createDocumentFragment\(\)[\s\S]*?container\.appendChild\(frag\)/, "state.js reconcileNodesInFrames must commit single-pass empty containers via DocumentFragment"]]
       }
     ]);
@@ -3680,6 +3724,58 @@ export async function validateHomeDeedSearch(datasets) {
             useFragmentWhenEmpty: true
           });
           assert(c5.children.length === 3, "Empty container below initialCount with useFragmentWhenEmpty must commit via DocumentFragment");
+
+          // 4h. Runtime check: reconcileDeedRowList reuses existing header & item nodes, streams chunks, and cancels cleanly
+          const c6 = mockDoc.createElement("div");
+          mockDoc.body.appendChild(c6);
+          const reusedHeader = mockDoc.createElement("div");
+          reusedHeader.dataset.group = "g1";
+          const reusedRow = mockDoc.createElement("div");
+          reusedRow.dataset.itemId = "i1";
+          c6.appendChild(reusedHeader);
+          c6.appendChild(reusedRow);
+          const deedItems = [
+            { id: "i1", group: "g1" },
+            { id: "i2", group: "g1" },
+            { id: "i3", group: "g2" },
+            { id: "i4", group: "g2" }
+          ];
+          let c6Done = 0;
+          reconcileDeedRowList(c6, deedItems, {
+            getExistingHeaderKey: child => child.dataset?.group || "",
+            getExistingItemKey: child => child.dataset?.itemId || "",
+            buildSpecs: (list, { takeExistingHeader, takeExistingItem }) => {
+              let lastG = null;
+              const specs = [];
+              for (const it of list) {
+                if (it.group !== lastG) {
+                  lastG = it.group;
+                  specs.push({ type: "header", group: it.group, existing: takeExistingHeader(it.group) });
+                }
+                specs.push({ type: "item", item: it, existing: takeExistingItem(it.id) });
+              }
+              return specs;
+            },
+            renderHeader: spec => {
+              if (spec.existing) return spec.existing;
+              const h = mockDoc.createElement("div");
+              h.dataset.group = spec.group;
+              return h;
+            },
+            renderItem: spec => {
+              if (spec.existing) return spec.existing;
+              const r = mockDoc.createElement("div");
+              r.dataset.itemId = spec.item.id;
+              return r;
+            },
+            initialCount: 3,
+            chunkSize: 2,
+            reconcile: fakeReconcile,
+            onComplete: () => { c6Done++; }
+          });
+          assert(c6.children.length === 3 && c6.children[0] === reusedHeader && c6.children[1] === reusedRow, "reconcileDeedRowList must reuse existing header and row nodes in initial slice");
+          while (chunkFrames.flushNext()) {}
+          assert(c6.children.length === 6 && c6Done === 1 && c6._cancelBatch === null, "reconcileDeedRowList must stream remaining grouped specs and fire onComplete");
         }
       );
     }

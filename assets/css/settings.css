@@ -76,7 +76,6 @@ html[data-contrast="high"] .settings-alerts-card .notif-toggle:has(input:disable
 html[data-contrast="high"] .settings-alerts-card .notif-toggle:has(input:checked:disabled) .sw{background:var(--c-primary);border-color:var(--hc-border-c)}
 @media (forced-colors:active){
   .typo-step-btn,.settings-row,.settings-action-row,.notif-toggle{border:1px solid ButtonBorder}
-  .offline-pack-bar{forced-color-adjust:none;background:var(--fc-active-bg)!important}
 }
 @media print{
   .settings-card,.offline-pack-card{content-visibility:visible!important;contain-intrinsic-size:auto!important}
