@@ -43,12 +43,8 @@ const CATCHUP_GRACE_SEC = MAX_STALE_SEC;
 const SENDING_LEASE_SEC = 90;
 const MAX_DUE_ROWS_PER_RUN = 45;
 const D1_MULTI_INSERT_ROWS = 11; // 11 rows * 9 bound params = 99 <= D1's 100-param limit
-const D1_TEST_INSERT_BATCH_SIZE = 50;
 const LOCAL_TIME_FMT_CACHE_MAX = 64;
 const CIVIL_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
-
-// TEMPORARY: Fixed tag for the one-off background Web Push verification trigger.
-const TEMP_TEST_PUSH_TAG = "temp-push-test-20261225-v3";
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const defaultFetch = (...args) => globalThis.fetch(...args);
@@ -282,22 +278,6 @@ function precomputeBucketSchedules({
 }
 
 function buildPushNotificationPayload(row) {
-  // TEMPORARY: Custom notification copy for the one-off background push test.
-  if (row.station_id === "test") {
-    return {
-      title: "مفاتيح الجنان — اختبار الإشعارات",
-      body: "تم تفعيل إشعارات الخلفية السحابية بنجاح — تصلك التنبيهات حتى عند إغلاق التطبيق.",
-      tag: row.tag,
-      stationId: row.station_id,
-      stationName: row.station_name,
-      isPreAlert: "0",
-      preAlertMinutes: "0",
-      formattedTime: row.formatted_time || "",
-      fireAtUtc: String(row.fire_at_utc),
-      url: "/"
-    };
-  }
-
   const isPreAlert = Boolean(row.is_pre_alert);
   const preMins = Number(row.pre_alert_minutes) || 0;
   const { title, body, url } = buildStationNotificationCopy({
@@ -320,44 +300,6 @@ function buildPushNotificationPayload(row) {
     fireAtUtc: String(row.fire_at_utc),
     url
   };
-}
-
-// TEMPORARY: Schedules a single one-off test push (~1 minute from first Cron run)
-// for each active bucket. Relies on UNIQUE(topic, tag) via INSERT OR IGNORE so it
-// fires strictly once and never duplicates on subsequent per-minute Cron runs.
-async function scheduleOneOffTestPush(db, nowSec) {
-  const activeRes = await db.prepare(
-    `SELECT bucket_id FROM push_buckets WHERE subscriber_count > 0`
-  ).all();
-  const buckets = Array.isArray(activeRes?.results) ? activeRes.results : [];
-  if (!buckets.length) return 0;
-
-  const insertSql = `
-    INSERT OR IGNORE INTO push_schedules (
-      bucket_id, topic, station_id, station_name,
-      is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
-  `;
-  const fireAtUtc = nowSec + 65;
-
-  for (let i = 0; i < buckets.length; i += D1_TEST_INSERT_BATCH_SIZE) {
-    const slice = buckets.slice(i, i + D1_TEST_INSERT_BATCH_SIZE);
-    const stmts = slice.map(b =>
-      db.prepare(insertSql).bind(
-        b.bucket_id,
-        buildTopicName(b.bucket_id, "subh", 0),
-        "test",
-        "اختبار الإشعارات",
-        0,
-        0,
-        "",
-        TEMP_TEST_PUSH_TAG,
-        fireAtUtc
-      )
-    );
-    await db.batch(stmts);
-  }
-  return buckets.length;
 }
 
 const SCHEDULE_INSERT_PREFIX =
@@ -522,9 +464,6 @@ async function dispatchDueSchedules(env, {
   const windowStartSec = minuteStartSec - CATCHUP_GRACE_SEC;
   const windowEndSec = minuteStartSec + MINUTE_WINDOW_SEC;
   const nowSec = Math.floor(nowFn() / 1000);
-
-  // TEMPORARY: Seed one-off test push for active buckets (idempotent via UNIQUE(topic, tag)).
-  await scheduleOneOffTestPush(db, nowSec);
 
   const claimed = await claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec });
   if (!claimed.length) {
@@ -729,7 +668,6 @@ export {
   MAX_STALE_SEC,
   SENDING_LEASE_SEC,
   MAX_DUE_ROWS_PER_RUN,
-  TEMP_TEST_PUSH_TAG,
   PUSH_STATIONS,
   PUSH_STATION_BY_ID,
   normalizeBucketInput,
@@ -742,7 +680,6 @@ export {
   computeIncrementalStartDayOffset,
   precomputeBucketSchedules,
   buildPushNotificationPayload,
-  scheduleOneOffTestPush,
   persistBucketSchedules,
   precomputeAndPersistBucket,
   claimDueSchedules,
