@@ -1,21 +1,6 @@
 // Lazy ES module: tasbih-modal
-import { insertBeforeAnchorOrBody, scheduleElementFocus, openNativeDialog, closeNativeDialog } from "./state.js";
-import {
-  $,
-  $$,
-  el,
-  bindHooks,
-  coreHooks,
-  lazyHooks,
-  state,
-  ic,
-  announceStatus,
-  setFieldError,
-  clearFieldError,
-  isSafeObjectKey,
-  formatArCount,
-  clearTimer
-} from "./state.js";
+import { insertBeforeAnchorOrBody, scheduleElementFocus, openNativeDialog, closeNativeDialog, $, el, coreHooks, lazyHooks, state, ic, announceStatus, formatArCount, clearTimer } from "./state.js";
+import { $$, bindHooks, setFieldError, clearFieldError, isSafeObjectKey } from "./ui-helpers.js";
 import {
   TASBIH_PRESETS,
   TASBIH_PRESET_ORDER,

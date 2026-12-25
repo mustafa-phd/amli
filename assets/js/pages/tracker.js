@@ -10,51 +10,9 @@ import TzDate, {
 } from "../state.js";
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
-import { preserveFocusAcrossRender, syncBoundStepperFocus } from "../state.js";
-import * as StateMod from "../state.js";
-import {
-  $,
-  el,
-  bindHooks,
-  setTextIfChanged,
-  setHiddenIfChanged,
-  toggleClassIfChanged,
-  setAttrIfChanged,
-  coreHooks,
-  lazyHooks,
-  WORSHIP_HISTORY_MAX_DAYS,
-  OBLIGATORY_PRAYER_IDS,
-  QADA_LEDGER_KEY,
-  notifyBackupDataChanged,
-  isPlainRecord,
-  isValidCoords,
-  readLocalStorageJson,
-  writeLocalStorageJson,
-  state,
-  ic,
-  bindTablistKeyboard,
-  announceStatus,
-  setFieldError,
-  clearFieldError,
-  hideAndMoveFocus,
-  formatArCount,
-  formatGregorianDateAr,
-  isolateLtr,
-  QADA_CATEGORY_IDS,
-  QADA_CATEGORY_SET,
-  QADA_RECENT_LOG_MAX,
-  QADA_MAX_RECONCILED_DATES,
-  QADA_MAX_COUNT,
-  QADA_AUTO_ACCRUAL_MAX_DAYS,
-  isSafeQadaInt,
-  clampQadaInt,
-  cloneQadaMap,
-  isQadaValidHijriKey,
-  sanitizeQadaLogEntry,
-  normalizeQadaLedger,
-  getQadaTotalCount,
-  cancelRaf
-} from "../state.js";
+import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, cancelRaf } from "../state.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
+import { QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../qada-schema.js";
 import { bootPage } from "../core-app.js";
 
 const {
@@ -224,12 +182,6 @@ const QADA_CALC_LIMITS = Object.freeze(Object.fromEntries(QADA_CALC_FIELDS.map(f
 function resolveDate(now) {
   return isValidDateObj(now) ? now : new Date();
 }
-
-const isValidQadaPace = val => (
-  typeof StateMod.isValidQadaPace === "function"
-    ? StateMod.isValidQadaPace(val)
-    : Number.isInteger(val) && val >= 1 && val <= 5
-);
 
 function setQadaCountAndRaiseBaseline(ledger, id, nextVal) {
   ledger.counts[id] = nextVal;

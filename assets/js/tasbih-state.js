@@ -1,19 +1,6 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
-import {
-  coreHooks,
-  lazyHooks,
-  state,
-  createDefaultTasbihState,
-  TASBIH_STATE_KEY,
-  announceStatus,
-  isPlainRecord,
-  isSafeObjectKey,
-  safeGetStorageItem,
-  safeSetStorageItem,
-  notifyBackupDataChanged,
-  buildTasbihLaunchButtonsHtml,
-  clearTimer
-} from "./state.js";
+import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, announceStatus, isPlainRecord, safeGetStorageItem, safeSetStorageItem, notifyBackupDataChanged, clearTimer } from "./state.js";
+import { createDefaultTasbihState, isSafeObjectKey, buildTasbihLaunchButtonsHtml } from "./ui-helpers.js";
 
 const TASBIH_PRESETS = {
   custom: {

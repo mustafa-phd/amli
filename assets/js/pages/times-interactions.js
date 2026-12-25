@@ -1,24 +1,8 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
 import * as StateMod from "../state.js";
-import {
-  $,
-  $$,
-  el,
-  coreHooks,
-  TIMER_FILTERS_STORAGE_KEY,
-  writeLocalStorageJson,
-  notifyBackupDataChanged,
-  autoEnableAlertsForOptionalOptions,
-  state,
-  hasResolvedLocation,
-  ic,
-  normalizeUiDigits,
-  cancelRaf,
-  clearTimer,
-  SHELF_FILTER_KEY,
-  buildEmptyStateNode
-} from "../state.js";
+import { $, el, coreHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
+import { $$, buildEmptyStateNode } from "../ui-helpers.js";
 import {
   toast,
   fmtTime,
@@ -214,33 +198,29 @@ function cloneDrawerChevIcon() {
 
 function formatDeedDrawerMeta(deed, { includeKind = true } = {}) {
   if (!deed || typeof deed !== "object") return "";
+  let tz = "";
+  let timeMs = null;
+  let endMs = null;
   if (includeKind) {
-    const tz = getActiveTimeZone();
-    const timeMs = deed.time instanceof Date ? deed.time.getTime() : (deed.time ?? null);
-    const endMs = deed.endTime instanceof Date ? deed.endTime.getTime() : (deed.endTime ?? null);
+    tz = getActiveTimeZone();
+    timeMs = deed.time instanceof Date ? deed.time.getTime() : (deed.time ?? null);
+    endMs = deed.endTime instanceof Date ? deed.endTime.getTime() : (deed.endTime ?? null);
     const cached = deedDrawerMetaCache.get(deed);
     if (cached && cached.tz === tz && cached.timeMs === timeMs && cached.endMs === endMs) {
       return cached.meta;
     }
-    const parts = [];
-    if (deed.kind) parts.push(deed.kind);
-    const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
-    if (label) parts.push(normalizeUiDigits(label));
-    else if (deed.isWeekly) parts.push("عمل أسبوعي");
-    // أعمال ساعات النهار: يظهر وقت كل ساعة بجانب عملها
-    const anchor = deed.scheduleAnchor || (deed.rawItem && deed.rawItem.schedule_anchor);
-    if (anchor === "day_hour" && deed.time && deed.endTime) parts.push(`${fmtTime(deed.time)} – ${fmtTime(deed.endTime)}`);
-    const meta = parts.join(" • ");
-    deedDrawerMetaCache.set(deed, { tz, timeMs, endMs, meta });
-    return meta;
   }
   const parts = [];
+  if (includeKind && deed.kind) parts.push(deed.kind);
   const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
   if (label) parts.push(normalizeUiDigits(label));
   else if (deed.isWeekly) parts.push("عمل أسبوعي");
+  // أعمال ساعات النهار: يظهر وقت كل ساعة بجانب عملها
   const anchor = deed.scheduleAnchor || (deed.rawItem && deed.rawItem.schedule_anchor);
   if (anchor === "day_hour" && deed.time && deed.endTime) parts.push(`${fmtTime(deed.time)} – ${fmtTime(deed.endTime)}`);
-  return parts.join(" • ");
+  const meta = parts.join(" • ");
+  if (includeKind) deedDrawerMetaCache.set(deed, { tz, timeMs, endMs, meta });
+  return meta;
 }
 
 function getHomeDeedExtraSearchText(deed, surface, useSpecific) {

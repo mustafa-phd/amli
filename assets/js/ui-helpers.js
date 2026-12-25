@@ -1,0 +1,875 @@
+import {
+  coreHooks,
+  state,
+  DOW_NAMES,
+  EXCUSED_PAUSE_ACTIVE_KEY,
+  $,
+  ic,
+  announceStatus,
+  safeGetStorageItem,
+  safeSetStorageItem,
+  safeRemoveStorageItem,
+  notifyBackupDataChanged,
+  focusElementSafely,
+  isNodeInsideContainer,
+  isElementHiddenOrDisabled,
+  BOTTOM_NAV_DOCK_MAX_WIDTH,
+  getNowMs,
+  getComputedStyleSafe,
+  isElementRendered,
+  isBottomNavDocked
+} from "./state.js";
+
+const GREGORIAN_MONTHS_AR = Object.freeze([
+  "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
+  "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"
+]);
+
+function resolveGregorianParts(dateOrCivil, { utc = false } = {}) {
+  if (!dateOrCivil) return null;
+  if (dateOrCivil instanceof Date) {
+    if (Number.isNaN(dateOrCivil.getTime())) return null;
+    return utc
+      ? {
+          year: dateOrCivil.getUTCFullYear(),
+          month: dateOrCivil.getUTCMonth() + 1,
+          day: dateOrCivil.getUTCDate(),
+          dow: dateOrCivil.getUTCDay()
+        }
+      : {
+          year: dateOrCivil.getFullYear(),
+          month: dateOrCivil.getMonth() + 1,
+          day: dateOrCivil.getDate(),
+          dow: dateOrCivil.getDay()
+        };
+  }
+  if (typeof dateOrCivil === "object") {
+    const year = Number(dateOrCivil.year);
+    const month = Number(dateOrCivil.month);
+    const day = Number(dateOrCivil.day);
+    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
+    const dow = Number.isInteger(dateOrCivil.dow) ? dateOrCivil.dow : null;
+    return { year, month, day, dow };
+  }
+  return null;
+}
+
+function resolveGregorianWithMonth(dateOrCivil, opts = {}) {
+  const parts = resolveGregorianParts(dateOrCivil, opts);
+  if (!parts) return null;
+  return { ...parts, monthName: GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month) };
+}
+
+function formatGregorianDateAr(dateOrCivil, opts = {}) {
+  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
+  if (!parts) return "";
+  const base = `${parts.day} ${parts.monthName} ${parts.year}`;
+  if (opts?.weekday && Number.isInteger(parts.dow) && DOW_NAMES[parts.dow]) {
+    return `${DOW_NAMES[parts.dow]}، ${base}`;
+  }
+  return base;
+}
+
+function formatGregorianTimestampAr(dateOrIso) {
+  if (!dateOrIso) return "غير محدد";
+  const d = dateOrIso instanceof Date ? dateOrIso : new Date(dateOrIso);
+  if (Number.isNaN(d.getTime())) return "غير محدد";
+  const datePart = formatGregorianDateAr(d);
+  const hours24 = d.getHours();
+  const period = hours24 >= 12 ? "م" : "ص";
+  const hours12 = hours24 % 12 || 12;
+  const mins = String(d.getMinutes()).padStart(2, "0");
+  return `${datePart}، ${String(hours12).padStart(2, "0")}:${mins} ${period}`;
+}
+
+function bindHooks(required = [], optional = []) {
+  const out = {};
+  for (const k of required) out[k] = (...a) => coreHooks[k](...a);
+  for (const k of optional) out[k] = (...a) => coreHooks[k]?.(...a);
+  return out;
+}
+
+const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
+
+function setHiddenIfChanged(node, hidden) {
+  if (!node) return;
+  const next = Boolean(hidden);
+  if (node.hidden !== next) node.hidden = next;
+}
+
+function toggleClassIfChanged(node, cls, force) {
+  if (!node || !node.classList) return;
+  const next = Boolean(force);
+  if (node.classList.contains(cls) !== next) node.classList.toggle(cls, next);
+}
+
+function setAttrIfChanged(node, name, value) {
+  if (!node) return;
+  if (value === null || value === undefined) {
+    if (node.getAttribute(name) !== null) node.removeAttribute(name);
+    return;
+  }
+  const str = String(value);
+  if (node.getAttribute(name) !== str) node.setAttribute(name, str);
+}
+
+function runSafe(fn) {
+  try { fn(); } catch {}
+}
+
+function isOfflineNow() {
+  return typeof navigator !== "undefined" && navigator.onLine === false;
+}
+
+const RAMADAN_DATE_KEY_RE = /^\d{4}-(\d{2})-\d{2}$/;
+
+function isObligatoryFastingHijriDate(dateKeyOrObj) {
+  if (!dateKeyOrObj) return false;
+  if (typeof dateKeyOrObj === "string") {
+    const m = RAMADAN_DATE_KEY_RE.exec(dateKeyOrObj.trim());
+    return Boolean(m && Number(m[1]) === 9);
+  }
+  return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
+}
+
+function isExcusedPauseActiveCached() {
+  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
+  return raw === "1" || raw === "true";
+}
+
+function saveExcusedPauseActive(active) {
+  const on = Boolean(active);
+  if (on) {
+    safeSetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY, "1");
+  } else {
+    safeRemoveStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
+  }
+  notifyBackupDataChanged();
+  return on;
+}
+
+const RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
+const RECENT_SEARCHES_MAX_ITEMS = 8;
+
+function normalizeRecentSearchesList(rawArr, normFn = null) {
+  if (!Array.isArray(rawArr)) return [];
+  const normalize = typeof normFn === "function"
+    ? normFn
+    : (typeof coreHooks.normArSearch === "function"
+        ? coreHooks.normArSearch
+        : s => String(s || "").trim().toLowerCase());
+  const seen = new Set();
+  const out = [];
+  for (let i = 0; i < rawArr.length; i++) {
+    const q = typeof rawArr[i] === "string" ? rawArr[i].trim() : "";
+    const norm = normalize(q);
+    if (!q || !norm || seen.has(norm)) continue;
+    seen.add(norm);
+    out.push(q);
+    if (out.length >= RECENT_SEARCHES_MAX_ITEMS) break;
+  }
+  return out;
+}
+
+const STATION_TASBIH_PRESETS = Object.freeze({
+  subh: Object.freeze(["zahra"]),
+  dhuhr: Object.freeze(["zahra"]),
+  asr: Object.freeze(["zahra"]),
+  maghrib: Object.freeze(["zahra"]),
+  isha: Object.freeze(["zahra"]),
+  nafila_asr: Object.freeze(["istighfar70"]),
+  layl: Object.freeze(["istighfar70", "afw300", "zahra"])
+});
+
+const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
+  zahra: "بدء تسبيح الزهراء",
+  istighfar70: "بدء الاستغفار 70 مرة",
+  afw300: "بدء «العفو» 300 مرة"
+});
+
+function defaultTasbihLaunchResolver(pid) {
+  const label = typeof pid === "string" && Object.hasOwn(STATION_TASBIH_LAUNCH_LABELS, pid)
+    ? STATION_TASBIH_LAUNCH_LABELS[pid]
+    : "";
+  return label ? { id: pid, label } : null;
+}
+
+function buildTasbihLaunchButtonsHtml(stationId, presetsMapOrResolver, resolveItem) {
+  const isDefaultMap = typeof presetsMapOrResolver === "function" || presetsMapOrResolver == null;
+  const presetsMap = isDefaultMap ? STATION_TASBIH_PRESETS : presetsMapOrResolver;
+  const resolver = typeof presetsMapOrResolver === "function"
+    ? presetsMapOrResolver
+    : (typeof resolveItem === "function" ? resolveItem : defaultTasbihLaunchResolver);
+  const presetIds = typeof stationId === "string" && presetsMap && Object.hasOwn(presetsMap, stationId)
+    ? presetsMap[stationId]
+    : null;
+  if (!presetIds || !presetIds.length) return "";
+  return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
+    const item = resolver(pid);
+    if (!item || !item.label) return "";
+    return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${item.id}" aria-label="${item.label}">${ic("tasbih", "s16")}<span>${item.label}</span></button>`;
+  }).join("") + `</div>`;
+}
+
+function createDefaultTasbihState() {
+  return {
+    presetId: "custom",
+    stage: 0,
+    count: 0,
+    completed: false,
+    customTarget: null,
+    haptic: true,
+    sound: false,
+    fullAreaTap: false,
+    customLabel: "",
+    customPresets: [],
+    presetProgress: {}
+  };
+}
+
+const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeObjectKey(key) {
+  return typeof key === "string" && key.length > 0 && !DANGEROUS_OBJECT_KEYS.has(key);
+}
+
+function toPlainObject(map) {
+  const out = {};
+  if (!map || typeof map !== "object") return out;
+  for (const [k, v] of Object.entries(map)) {
+    if (isSafeObjectKey(k)) out[k] = v;
+  }
+  return out;
+}
+
+function stripArabicTashkeel(text) {
+  return String(text || "").replace(/[\u064B-\u065F\u0670]/g, "");
+}
+
+async function copyTextFallback(text) {
+  if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+    await navigator.clipboard.writeText(text);
+    return true;
+  }
+  return false;
+}
+
+const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
+let cachedMatchMediaFn = null;
+let cachedReducedMotionMql = null;
+let cachedReducedMotion = false;
+let cachedReducedMotionChangeHandler = null;
+
+function detachReducedMotionListener() {
+  if (!cachedReducedMotionMql || !cachedReducedMotionChangeHandler) return;
+  try {
+    if (typeof cachedReducedMotionMql.removeEventListener === "function") {
+      cachedReducedMotionMql.removeEventListener("change", cachedReducedMotionChangeHandler);
+    }
+  } catch {}
+  cachedReducedMotionChangeHandler = null;
+}
+
+function prefersReducedMotion() {
+  try {
+    const hasWindowMatchMedia = typeof window !== "undefined" && typeof window.matchMedia === "function";
+    const matchMediaFn = hasWindowMatchMedia
+      ? window.matchMedia
+      : (typeof matchMedia === "function" ? matchMedia : null);
+    if (!matchMediaFn) {
+      detachReducedMotionListener();
+      cachedMatchMediaFn = null;
+      cachedReducedMotionMql = null;
+      cachedReducedMotion = false;
+      return false;
+    }
+    if (matchMediaFn !== cachedMatchMediaFn || !cachedReducedMotionMql) {
+      detachReducedMotionListener();
+      cachedMatchMediaFn = matchMediaFn;
+      const mql = hasWindowMatchMedia
+        ? window.matchMedia(REDUCED_MOTION_QUERY)
+        : matchMediaFn(REDUCED_MOTION_QUERY);
+      cachedReducedMotionMql = mql || null;
+      cachedReducedMotion = Boolean(mql && mql.matches);
+      if (mql) {
+        const onChange = e => {
+          cachedReducedMotion = Boolean(e && typeof e.matches === "boolean" ? e.matches : mql.matches);
+        };
+        cachedReducedMotionChangeHandler = onChange;
+        if (typeof mql.addEventListener === "function") {
+          mql.addEventListener("change", onChange);
+        }
+      }
+    }
+    return cachedReducedMotion;
+  } catch {
+    return false;
+  }
+}
+
+function getFreshCoreStations(now = new Date()) {
+  const hasValidator = typeof coreHooks.isWorshipCacheValid === "function";
+  let stations = hasValidator && coreHooks.isWorshipCacheValid(now) ? (state.stations || []) : [];
+  if (!stations.length && typeof coreHooks.buildWorshipStations === "function") {
+    stations = coreHooks.buildWorshipStations(now) || [];
+  }
+  if (!stations.length && !hasValidator) {
+    stations = state.stations || [];
+  }
+  return stations.filter(s => s && s.isCore);
+}
+
+function resolveRelocationFocusTarget(target) {
+  const isFocusable = node => Boolean(node && typeof node.focus === "function" && !isElementHiddenOrDisabled(node));
+  const raw = typeof target === "function" ? target() : target;
+  if (Array.isArray(raw)) {
+    for (const item of raw) {
+      const candidate = typeof item === "function" ? item() : item;
+      if (isFocusable(candidate)) return candidate;
+    }
+    return null;
+  }
+  return isFocusable(raw) ? raw : null;
+}
+
+function relocateFocusBeforeStateChange(control, target, options = {}) {
+  if (!control) return false;
+  const force = typeof options === "boolean" ? options : Boolean(options?.force);
+  const preventScroll = typeof options === "object" && options !== null && "preventScroll" in options
+    ? Boolean(options.preventScroll)
+    : true;
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  const hasFocus = Boolean(active) && (active === control || (typeof control.contains === "function" && control.contains(active)));
+  if (!hasFocus && !force) return false;
+  const next = resolveRelocationFocusTarget(target);
+  if (!next) return false;
+  return focusElementSafely(next, { preventScroll });
+}
+
+function normalizeFieldInputs(inputs) {
+  if (!inputs) return [];
+  return (Array.isArray(inputs) ? inputs : [inputs]).filter(Boolean);
+}
+
+function updateDescribedByToken(el, token, add) {
+  if (!el || !token || typeof el.getAttribute !== "function" || typeof el.setAttribute !== "function") return;
+  const raw = el.getAttribute("aria-describedby");
+  if (!add && !raw) return;
+  const tokens = String(raw || "").split(/\s+/).filter(t => t && (add || t !== token));
+  if (add && !tokens.includes(token)) tokens.push(token);
+  if (tokens.length) {
+    el.setAttribute("aria-describedby", tokens.join(" "));
+  } else if (typeof el.removeAttribute === "function") {
+    el.removeAttribute("aria-describedby");
+  }
+}
+
+function setFieldError(inputs, errorEl, message, options = {}) {
+  const msg = message == null ? "" : String(message);
+  if (!msg) {
+    clearFieldError(inputs, errorEl);
+    return;
+  }
+  const list = normalizeFieldInputs(inputs);
+  const errorId = errorEl?.id ? String(errorEl.id) : "";
+  if (errorEl) {
+    errorEl.textContent = msg;
+    errorEl.hidden = false;
+  }
+  let firstFocusable = null;
+  for (const input of list) {
+    if (typeof input.setAttribute === "function") {
+      input.setAttribute("aria-invalid", "true");
+    }
+    if (errorId) updateDescribedByToken(input, errorId, true);
+    if (!firstFocusable && typeof input.focus === "function" && !isElementHiddenOrDisabled(input)) {
+      firstFocusable = input;
+    }
+  }
+  if (options?.focus && firstFocusable) {
+    focusElementSafely(firstFocusable, { preventScroll: Boolean(options.preventScroll) });
+  }
+  if (options?.announce) {
+    announceStatus(msg);
+  }
+}
+
+function clearFieldError(inputs, errorEl) {
+  const list = normalizeFieldInputs(inputs);
+  const errorId = errorEl?.id ? String(errorEl.id) : "";
+  if (errorEl) {
+    errorEl.textContent = "";
+    errorEl.hidden = true;
+  }
+  for (const input of list) {
+    if (typeof input.removeAttribute === "function") {
+      input.removeAttribute("aria-invalid");
+    }
+    if (errorId) updateDescribedByToken(input, errorId, false);
+  }
+}
+
+function hideAndMoveFocus(control, target, forceOrOptions = false) {
+  if (!control) return;
+  const opts = typeof forceOrOptions === "boolean"
+    ? { force: forceOrOptions, preventScroll: true }
+    : (forceOrOptions || {});
+  relocateFocusBeforeStateChange(control, target, opts);
+  control.hidden = true;
+}
+
+function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
+  if (!tablistEl || typeof onActivate !== "function") return;
+  const handler = e => {
+    const key = e?.key;
+    if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
+    const rawTabs = typeof tabsOrGetter === "function" ? tabsOrGetter() : tabsOrGetter;
+    const tabs = Array.isArray(rawTabs) ? rawTabs.filter(Boolean) : [];
+    if (tabs.length < 2) return;
+    const currentIdx = Math.max(
+      0,
+      tabs.findIndex(t => t === document.activeElement || t.getAttribute?.("aria-selected") === "true")
+    );
+    const isRtl =
+      (typeof document !== "undefined" && document.documentElement?.dir === "rtl") ||
+      tablistEl.dir === "rtl";
+    let nextIdx;
+    if (key === "Home") {
+      nextIdx = 0;
+    } else if (key === "End") {
+      nextIdx = tabs.length - 1;
+    } else {
+      const step = key === "ArrowLeft" ? (isRtl ? 1 : -1) : (isRtl ? -1 : 1);
+      nextIdx = (currentIdx + step + tabs.length) % tabs.length;
+    }
+    if (typeof e.preventDefault === "function") e.preventDefault();
+    const nextTab = tabs[nextIdx];
+    if (nextTab) onActivate(nextTab, nextIdx);
+  };
+  if (typeof tablistEl.addEventListener === "function") {
+    tablistEl.addEventListener("keydown", handler);
+  } else {
+    tablistEl.onkeydown = handler;
+  }
+}
+
+export function renderDataPending(box) {
+  if (!box) return;
+  box.innerHTML = "";
+  const wrap = document.createElement("div");
+  wrap.className = "data-status-card" + (state.dataError ? " is-error" : "");
+  wrap.setAttribute("role", state.dataError ? "alert" : "status");
+  const p = document.createElement("p");
+  p.className = "data-status-text";
+  if (state.dataError) {
+    p.innerHTML = `${ic("refresh", "s18")}<span>تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.</span>`;
+    wrap.appendChild(p);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn tonal sl";
+    btn.textContent = "إعادة المحاولة";
+    btn.onclick = () => coreHooks.retryLoadCatalog?.();
+    wrap.appendChild(btn);
+  } else {
+    p.innerHTML = `${ic("schedule", "s18")}<span>جارٍ تحميل الأعمال والمناسبات...</span>`;
+    wrap.appendChild(p);
+  }
+  box.appendChild(wrap);
+}
+
+const RAPID_KEYBOARD_NAV_MS = 250;
+const POINTER_SUPPRESS_MS = 500;
+const FLOATING_OBSTACLE_IDS = ["tasbihFab", "readerTasbihFab", "readerScrollTopBtn", "adhanBanner"];
+const FOCUS_NAV_KEYS = new Set([
+  "Tab",
+  "ArrowUp",
+  "ArrowDown",
+  "ArrowLeft",
+  "ArrowRight",
+  "Home",
+  "End",
+  "PageUp",
+  "PageDown"
+]);
+const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerHeader, #readerGuideSheet, #readerCollectionSheet, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #tasbihDeleteModalRoot, #adhanBanner";
+
+const focusGuardState = {
+  initialized: false,
+  lastInputWasKeyboard: false,
+  lastKeyboardEventAt: 0,
+  lastPointerEventAt: 0,
+  isRapidKeyboardNav: false
+};
+
+function matchesFocusVisible(el) {
+  if (!el || typeof el.matches !== "function") return false;
+  try {
+    return el.matches(":focus-visible");
+  } catch {
+    return false;
+  }
+}
+
+function readFocusSafeGap() {
+  const style = typeof document !== "undefined" ? getComputedStyleSafe(document.documentElement) : null;
+  if (!style) return 16;
+  const parsed = Number.parseFloat(style.getPropertyValue("--focus-safe-gap"));
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 16;
+}
+
+function getFocusedTargetBounds(target) {
+  const rect = target.getBoundingClientRect();
+  if (rect.width === 0 && rect.height === 0) return null;
+  let top = rect.top;
+  let bottom = rect.bottom;
+  let left = rect.left;
+  let right = rect.right;
+  const swWrap = typeof target.closest === "function" ? target.closest(".sw") : null;
+  if (swWrap) {
+    const swRect = swWrap.getBoundingClientRect();
+    if (swRect.width > 0 || swRect.height > 0) {
+      top = Math.min(top, swRect.top);
+      bottom = Math.max(bottom, swRect.bottom);
+      left = Math.min(left, swRect.left);
+      right = Math.max(right, swRect.right);
+    }
+  }
+  return { top, bottom, left, right, height: bottom - top };
+}
+
+function isFloatingObstacleVisible(el) {
+  if (!el || el.hidden) return false;
+  const style = getComputedStyleSafe(el);
+  if (!style || style.display === "none" || style.visibility === "hidden" || style.pointerEvents === "none") return false;
+  const opacity = Number.parseFloat(style.opacity);
+  return !(Number.isFinite(opacity) && opacity <= 0.01);
+}
+
+function getObstacleBounds(targetBounds = null, targetEl = null) {
+  const viewportHeight = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
+  let topBound = 0;
+
+  const appBar = document.getElementById("appBar") || document.getElementById("readerHeader");
+  let appBarBottom = 0;
+  if (appBar && isElementRendered(appBar)) {
+    const r = appBar.getBoundingClientRect();
+    if (r.height > 0) {
+      appBarBottom = Math.max(0, r.bottom);
+      topBound = Math.max(topBound, appBarBottom);
+    }
+  }
+
+  const stickyClockBar = document.getElementById("stickyClockBar");
+  if (stickyClockBar && stickyClockBar.classList.contains("is-visible") && isElementRendered(stickyClockBar)) {
+    const r = stickyClockBar.getBoundingClientRect();
+    const h = stickyClockBar.offsetHeight || r.height || 0;
+    if (h > 0) {
+      topBound = Math.max(topBound, r.bottom, appBarBottom + h);
+    }
+  }
+
+  let bottomBound = viewportHeight;
+  const bottomNav = document.getElementById("bottomNav");
+  if (isBottomNavDocked(bottomNav)) {
+    const r = bottomNav.getBoundingClientRect();
+    if (r.height > 0 && r.top > 0 && r.top < viewportHeight) {
+      bottomBound = Math.min(bottomBound, r.top);
+    }
+  }
+
+  const isNarrowViewport = typeof window !== "undefined" && window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
+  for (const id of FLOATING_OBSTACLE_IDS) {
+    const fab = document.getElementById(id);
+    if (!fab || fab === targetEl || (targetEl && isNodeInsideContainer(fab, targetEl))) continue;
+    if (!isFloatingObstacleVisible(fab)) continue;
+    const r = fab.getBoundingClientRect();
+    if (r.height <= 0 || r.width <= 0 || r.top <= 0 || r.top >= viewportHeight) continue;
+    const overlapsHorizontally = !targetBounds || (targetBounds.left < r.right + 8 && targetBounds.right > r.left - 8);
+    if (isNarrowViewport || overlapsHorizontally) {
+      bottomBound = Math.min(bottomBound, r.top);
+    }
+  }
+
+  return { topBound, bottomBound };
+}
+
+function scrollWindowVertical(deltaY, useInstant) {
+  if (typeof window === "undefined" || typeof window.scrollBy !== "function") return;
+  if (useInstant) {
+    const root = document.documentElement;
+    const prevScrollBehavior = root ? root.style.scrollBehavior : "";
+    if (root) root.style.scrollBehavior = "auto";
+    try {
+      window.scrollBy({ top: deltaY, behavior: "auto" });
+    } finally {
+      if (root) root.style.scrollBehavior = prevScrollBehavior;
+    }
+    return;
+  }
+  window.scrollBy({ top: deltaY, behavior: "smooth" });
+}
+
+function ensureFocusedElementClear(target) {
+  if (!target || typeof Element === "undefined" || !(target instanceof Element)) return;
+  if (target.closest(IGNORED_FOCUS_CONTAINERS)) return;
+  if (!target.closest("main.wrap, main.reader-scroll")) return;
+
+  const bounds = getFocusedTargetBounds(target);
+  if (!bounds) return;
+
+  const { topBound, bottomBound } = getObstacleBounds(bounds, target);
+  const safeGap = readFocusSafeGap();
+  const safeTop = topBound + safeGap;
+  const safeBottom = bottomBound - safeGap;
+  if (safeBottom <= safeTop) return;
+
+  let deltaY = 0;
+  if (bounds.top < safeTop) {
+    deltaY = bounds.top - safeTop;
+  } else if (bounds.bottom > safeBottom) {
+    deltaY = bounds.bottom - safeBottom;
+  }
+
+  if (Math.abs(deltaY) <= 1) return;
+
+  const useInstant = prefersReducedMotion() || focusGuardState.isRapidKeyboardNav;
+  scrollWindowVertical(deltaY, useInstant);
+}
+
+export function initFocusScrollGuard(initialKeyEvent = null) {
+  if (typeof document === "undefined" || typeof window === "undefined") return;
+  if (focusGuardState.initialized) return;
+  focusGuardState.initialized = true;
+
+  const markPointerInput = () => {
+    focusGuardState.lastInputWasKeyboard = false;
+    focusGuardState.isRapidKeyboardNav = false;
+    focusGuardState.lastPointerEventAt = getNowMs();
+  };
+
+  for (const evt of ["pointerdown", "mousedown", "touchstart"]) {
+    document.addEventListener(evt, markPointerInput, { capture: true, passive: true });
+  }
+
+  const handleNavKey = e => {
+    if (!e || !FOCUS_NAV_KEYS.has(e.key)) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const now = getNowMs();
+    focusGuardState.isRapidKeyboardNav =
+      focusGuardState.lastKeyboardEventAt > 0 && now - focusGuardState.lastKeyboardEventAt < RAPID_KEYBOARD_NAV_MS;
+    focusGuardState.lastKeyboardEventAt = now;
+    focusGuardState.lastInputWasKeyboard = true;
+  };
+
+  document.addEventListener("keydown", handleNavKey, true);
+  if (initialKeyEvent) handleNavKey(initialKeyEvent);
+
+  document.addEventListener("focusin", e => {
+    const target = e && e.target;
+    if (!target || typeof Element === "undefined" || !(target instanceof Element)) return;
+    const now = getNowMs();
+    const isRecentPointer =
+      !focusGuardState.lastInputWasKeyboard &&
+      focusGuardState.lastPointerEventAt > 0 &&
+      now - focusGuardState.lastPointerEventAt < POINTER_SUPPRESS_MS;
+    if (isRecentPointer) return;
+    if (!focusGuardState.lastInputWasKeyboard && !matchesFocusVisible(target)) return;
+    ensureFocusedElementClear(target);
+  }, true);
+}
+
+export function escapeAttrVal(val) {
+  const s = String(val);
+  return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(s)
+    : s.replace(/["\\]/g, "\\$&");
+}
+
+export function escapeIdSelector(val) {
+  const s = String(val);
+  return typeof CSS !== "undefined" && typeof CSS.escape === "function"
+    ? CSS.escape(s)
+    : s.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
+}
+
+export function preserveFocusAcrossRender(container, renderFn, options = {}) {
+  if (typeof renderFn !== "function") return;
+  if (!container || typeof document === "undefined") {
+    renderFn();
+    return;
+  }
+
+  const prevActive = document.activeElement;
+  const wasInside =
+    Boolean(prevActive) &&
+    prevActive !== document.body &&
+    prevActive !== document.documentElement &&
+    isNodeInsideContainer(container, prevActive);
+
+  if (!wasInside) {
+    renderFn();
+    return;
+  }
+
+  const { getFocusKey, resolveTarget, getFallbackTarget } = options || {};
+  const focusKey = typeof getFocusKey === "function"
+    ? getFocusKey(prevActive)
+    : (prevActive.id || null);
+
+  renderFn();
+
+  const curActive = document.activeElement;
+  const isDisconnected = prevActive.isConnected === false;
+  const prevUnusable = isElementHiddenOrDisabled(prevActive);
+  const focusDropped =
+    !curActive ||
+    curActive === document.body ||
+    curActive === document.documentElement ||
+    !isNodeInsideContainer(container, curActive) ||
+    isElementHiddenOrDisabled(curActive);
+
+  if (!isDisconnected && !prevUnusable && !focusDropped) return;
+
+  let nextTarget = null;
+  if (focusKey != null && focusKey !== "") {
+    if (typeof resolveTarget === "function") {
+      nextTarget = resolveTarget(focusKey, container);
+    } else if (typeof document.getElementById === "function") {
+      const byId = document.getElementById(focusKey);
+      if (byId && isNodeInsideContainer(container, byId)) {
+        nextTarget = byId;
+      }
+    }
+    if (!nextTarget && typeof container.querySelector === "function") {
+      try {
+        nextTarget = container.querySelector(`#${escapeIdSelector(focusKey)}`);
+      } catch {}
+    }
+  }
+
+  if (nextTarget && isElementHiddenOrDisabled(nextTarget)) {
+    nextTarget = null;
+  }
+
+  if (!nextTarget && typeof getFallbackTarget === "function") {
+    const fallback = getFallbackTarget(container, { focusKey, prevActive });
+    if (fallback && !isElementHiddenOrDisabled(fallback)) {
+      nextTarget = fallback;
+    }
+  }
+
+  focusElementSafely(nextTarget);
+}
+
+export function buildEmptyStateNode(options = {}) {
+  const {
+    tag = "div",
+    className = "",
+    message = "",
+    messageTag = "span",
+    actionLabel = "",
+    actionClassName = "btn tonal sl btn-sm w-drawer-reset-btn",
+    onAction = null
+  } = options || {};
+
+  const wrap = document.createElement(tag);
+  if (className) wrap.className = className;
+
+  const msgEl = document.createElement(messageTag);
+  msgEl.textContent = message;
+  wrap.appendChild(msgEl);
+
+  if (actionLabel && typeof onAction === "function") {
+    const actionBtn = document.createElement("button");
+    actionBtn.type = "button";
+    if (actionClassName) actionBtn.className = actionClassName;
+    actionBtn.textContent = actionLabel;
+    actionBtn.onclick = onAction;
+    wrap.appendChild(actionBtn);
+  }
+
+  return wrap;
+}
+
+export function syncBoundStepperFocus(container, options = {}) {
+  const { decBtn = null, incBtn = null, decDisabled = false, incDisabled = false, fallbackEl = null, onUpdate = null } = options || {};
+  const apply = () => {
+    if (decBtn) decBtn.disabled = Boolean(decDisabled);
+    if (incBtn) incBtn.disabled = Boolean(incDisabled);
+    if (typeof onUpdate === "function") onUpdate();
+  };
+  const pickFallback = () => {
+    if (decBtn && !isElementHiddenOrDisabled(decBtn)) return decBtn;
+    if (incBtn && !isElementHiddenOrDisabled(incBtn)) return incBtn;
+    if (fallbackEl && !isElementHiddenOrDisabled(fallbackEl)) return fallbackEl;
+    return null;
+  };
+  if (container && typeof document !== "undefined") {
+    preserveFocusAcrossRender(container, apply, { getFallbackTarget: pickFallback });
+    return;
+  }
+  const prevActive = typeof document !== "undefined" ? document.activeElement : null;
+  const wasOnStepper = Boolean(prevActive && (prevActive === decBtn || prevActive === incBtn));
+  apply();
+  if (wasOnStepper && isElementHiddenOrDisabled(prevActive)) {
+    focusElementSafely(pickFallback());
+  }
+}
+
+export function syncChecklistAccordionSteps(container, isStepChecked) {
+  if (!container || typeof isStepChecked !== "function") return;
+  $$(".acc-item[data-step-index]", container).forEach(item => {
+    const idx = parseInt(item.dataset.stepIndex, 10);
+    const checked = Boolean(isStepChecked(idx));
+    item.classList.toggle("step-done", checked);
+    const chk = $(".acc-check", item);
+    if (chk) {
+      chk.setAttribute("aria-checked", String(checked));
+      const box = $(".step-box", chk);
+      if (box) box.innerHTML = checked ? ic("check", "s16") : "";
+    }
+  });
+}
+
+export function bindChecklistAccordionToggles(container) {
+  if (!container) return;
+  $$(".acc-toggle", container).forEach(btn => {
+    btn.onclick = () => {
+      const item = btn.closest(".acc-item");
+      if (!item) return;
+      const isOpen = item.classList.toggle("open");
+      btn.setAttribute("aria-expanded", String(isOpen));
+    };
+  });
+}
+
+export {
+  GREGORIAN_MONTHS_AR,
+  formatGregorianDateAr,
+  formatGregorianTimestampAr,
+  bindHooks,
+  $$,
+  setHiddenIfChanged,
+  toggleClassIfChanged,
+  setAttrIfChanged,
+  runSafe,
+  isOfflineNow,
+  isObligatoryFastingHijriDate,
+  isExcusedPauseActiveCached,
+  saveExcusedPauseActive,
+  RECENT_SEARCHES_KEY,
+  RECENT_SEARCHES_MAX_ITEMS,
+  normalizeRecentSearchesList,
+  buildTasbihLaunchButtonsHtml,
+  createDefaultTasbihState,
+  isSafeObjectKey,
+  toPlainObject,
+  stripArabicTashkeel,
+  copyTextFallback,
+  prefersReducedMotion,
+  getFreshCoreStations,
+  setFieldError,
+  clearFieldError,
+  hideAndMoveFocus,
+  bindTablistKeyboard
+};

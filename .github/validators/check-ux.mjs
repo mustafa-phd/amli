@@ -5,20 +5,13 @@ import { existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, extractCssRules, runSourceChecks } from "./lib/load-data.mjs";
 import {
-  createMockElement, createMockDocument, createNotificationMockDocument, createTasbihMockDocument,
-  withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
+  createMockElement, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
 } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import TzDate, {
-  state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, GREGORIAN_MONTHS_AR,
-  DEFAULT_COLLECTION_ID, COLLECTIONS_KEY,
-  formatGregorianDateAr, formatGregorianTimestampAr, formatArCount,
-  normalizeUiDigits, isolateLtr, stripArabicTashkeel, bindTablistKeyboard, normalizeAlertPrefs,
-  parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings,
-  normalizeTimerFilters as normalizeStateTimerFilters,
-  appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, createDeedFilterToolbarShell, preserveFocusAcrossRender
-} from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, DEFAULT_COLLECTION_ID, COLLECTIONS_KEY, formatArCount, normalizeUiDigits, isolateLtr, normalizeAlertPrefs, parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings, normalizeTimerFilters as normalizeStateTimerFilters, appendNodesInFrames, cancelNodeBatch, reconcileNodesInFrames, createDeedFilterToolbarShell } from "../../assets/js/state.js";
+import { GREGORIAN_MONTHS_AR, formatGregorianDateAr, formatGregorianTimestampAr, stripArabicTashkeel, bindTablistKeyboard, preserveFocusAcrossRender } from "../../assets/js/ui-helpers.js";
 import {
   fmtTimeWithSeconds, formatApproxCoords, syncLocationUI, normalizeHijriOffset,
   openHijriAdjustModal, getAccordionItems, toast, dismissToast,
@@ -200,7 +193,7 @@ export async function validateUxCore(datasets) {
   // Additional structural / regex / multi-page static checks
   assert((sources.timesInteractionsJs.match(/w-drawer-reset-btn/g) || []).length >= 2, "times-interactions.js must render reset buttons in both drawer and shelf empty states");
   assert(settingsJs.includes('$("#settingsTasbihHapticToggle")') || settingsJs.includes('getElementById("settingsTasbihHapticToggle")'), "settings.js must bind #settingsTasbihHapticToggle");
-  assert((/prefers-reduced-motion:\s*reduce/.test(readerJs) || (/prefers-reduced-motion:\s*reduce/.test(stateJs) && /prefersReducedMotion\(\)/.test(readerJs))), "reader.js must honor prefers-reduced-motion for smooth scrolling");
+  assert((/prefers-reduced-motion:\s*reduce/.test(readerJs) || (/prefers-reduced-motion:\s*reduce/.test(readText("assets/js/ui-helpers.js")) && /prefersReducedMotion\(\)/.test(readerJs))), "reader.js must honor prefers-reduced-motion for smooth scrolling");
 
   const anglesHintMatch = locationHubJs.match(/const\s+CALC_METHOD_ANGLES_HINT\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\);/);
   assert(Boolean(anglesHintMatch), "assets/js/location-hub.js must define CALC_METHOD_ANGLES_HINT");
@@ -1540,7 +1533,8 @@ export function validateA11y() {
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
     { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
-    { file: "assets/js/state.js", mustInclude: ["export function syncBoundStepperFocus(", "export function syncDisclosureTrigger(", '$("#a11yAlert") || $("#a11yStatus")', "export function transitionContainerSafely(", "export function buildEmptyStateNode(", "export function syncDeedCompletionStatus(", 'btn.removeAttribute("aria-label")', "sr-only deed-done-sr", '" — مكتمل"'] },
+    { file: "assets/js/state.js", mustInclude: ["export function syncDisclosureTrigger(", '$("#a11yAlert") || $("#a11yStatus")', "export function transitionContainerSafely(", "export function syncDeedCompletionStatus(", 'btn.removeAttribute("aria-label")', "sr-only deed-done-sr", '" — مكتمل"'] },
+    { file: "assets/js/ui-helpers.js", mustInclude: ["export function syncBoundStepperFocus(", "export function buildEmptyStateNode("] },
     { file: "assets/js/collections-prefs.js", mustInclude: ["syncBoundStepperFocus(", "fallbackEl: range"] },
     { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/] },
     { file: "assets/js/notif-ui.js", mustInclude: ["syncDisclosureTrigger", 'Notification.permission === "granted"'], mustExclude: ['if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'] },
@@ -1755,25 +1749,29 @@ export function validateA11y() {
   const syncDrawerFnSrc = timesJs.match(/function syncDrawerToggleSummary\([\s\S]*?\n\}/)?.[0] || "";
   assert(Boolean(syncDrawerFnSrc) && syncDrawerFnSrc.includes('removeAttribute("aria-label")') && syncDrawerFnSrc.includes("refs.drawerSrEl.textContent") && !syncDrawerFnSrc.includes('setAttribute("aria-label"') && !syncDrawerFnSrc.includes("من ${attachedDeeds.length} مكتمل"), "assets/js/pages/times.js syncDrawerToggleSummary must update refs.drawerSrEl.textContent without aria-label overrides");
 
-  const floatingIdsMatch = sharedShellJs.match(/const FLOATING_OBSTACLE_IDS\s*=\s*\[([^\]]+)\]/);
-  const ignoredContainersMatch = sharedShellJs.match(/const IGNORED_FOCUS_CONTAINERS\s*=\s*["']([^"']+)["']/);
-  assert(Boolean(floatingIdsMatch && floatingIdsMatch[1].includes('"adhanBanner"')) && Boolean(ignoredContainersMatch && ignoredContainersMatch[1].includes("#adhanBanner")), "assets/js/shared-shell.js must register adhanBanner in FLOATING_OBSTACLE_IDS and #adhanBanner in IGNORED_FOCUS_CONTAINERS");
+  const uiHelpersJs = readText("assets/js/ui-helpers.js");
+  const floatingIdsMatch = uiHelpersJs.match(/const FLOATING_OBSTACLE_IDS\s*=\s*\[([^\]]+)\]/);
+  const ignoredContainersMatch = uiHelpersJs.match(/const IGNORED_FOCUS_CONTAINERS\s*=\s*["']([^"']+)["']/);
+  assert(Boolean(floatingIdsMatch && floatingIdsMatch[1].includes('"adhanBanner"')) && Boolean(ignoredContainersMatch && ignoredContainersMatch[1].includes("#adhanBanner")), "assets/js/ui-helpers.js must register adhanBanner in FLOATING_OBSTACLE_IDS and #adhanBanner in IGNORED_FOCUS_CONTAINERS");
 
-  const obsConstStart = sharedShellJs.indexOf("const BOTTOM_NAV_DOCK_MAX_WIDTH =");
-  const obsConstEnd = sharedShellJs.indexOf("const FOCUS_NAV_KEYS =", obsConstStart);
+  const obsDockConstStart = sharedShellJs.indexOf("const BOTTOM_NAV_DOCK_MAX_WIDTH =");
+  const obsDockConstEnd = sharedShellJs.indexOf("\n", obsDockConstStart);
+  const obsConstStart = uiHelpersJs.indexOf("const FLOATING_OBSTACLE_IDS =");
+  const obsConstEnd = uiHelpersJs.indexOf("const FOCUS_NAV_KEYS =", obsConstStart);
   const obsHelpersStart = sharedShellJs.indexOf("function getComputedStyleSafe(");
   const obsHelpersEnd = sharedShellJs.indexOf("function measureRenderedHeight(", obsHelpersStart);
-  const obsFnStart = sharedShellJs.indexOf("function isFloatingObstacleVisible(");
-  const obsFnEnd = sharedShellJs.indexOf("function scrollWindowVertical(", obsFnStart);
-  assert(obsConstStart >= 0 && obsConstEnd > obsConstStart && obsHelpersStart >= 0 && obsHelpersEnd > obsHelpersStart && obsFnStart >= 0 && obsFnEnd > obsFnStart, "assets/js/shared-shell.js must contain obstacle bounds helpers for VM verification");
-  if (obsConstStart >= 0 && obsConstEnd > obsConstStart && obsHelpersStart >= 0 && obsHelpersEnd > obsHelpersStart && obsFnStart >= 0 && obsFnEnd > obsFnStart) {
+  const obsFnStart = uiHelpersJs.indexOf("function isFloatingObstacleVisible(");
+  const obsFnEnd = uiHelpersJs.indexOf("function scrollWindowVertical(", obsFnStart);
+  assert(obsDockConstStart >= 0 && obsDockConstEnd > obsDockConstStart && obsConstStart >= 0 && obsConstEnd > obsConstStart && obsHelpersStart >= 0 && obsHelpersEnd > obsHelpersStart && obsFnStart >= 0 && obsFnEnd > obsFnStart, "assets/js/state.js + ui-helpers.js must contain obstacle bounds helpers for VM verification");
+  if (obsDockConstStart >= 0 && obsDockConstEnd > obsDockConstStart && obsConstStart >= 0 && obsConstEnd > obsConstStart && obsHelpersStart >= 0 && obsHelpersEnd > obsHelpersStart && obsFnStart >= 0 && obsFnEnd > obsFnStart) {
     const adhanBannerEl = { id: "adhanBanner", hidden: false, getBoundingClientRect: () => ({ top: 680, bottom: 750, left: 12, right: 378, width: 366, height: 70 }) };
     const bottomNavEl = { id: "bottomNav", hidden: false, getBoundingClientRect: () => ({ top: 780, bottom: 844, left: 0, right: 390, width: 390, height: 64 }) };
     const vmWindow = { innerWidth: 390, innerHeight: 844, visualViewport: { height: 844 }, getComputedStyle: el => (el && !el.hidden ? { display: "flex", visibility: "visible", pointerEvents: "auto", opacity: "1" } : { display: "none", visibility: "hidden", pointerEvents: "none", opacity: "0" }) };
+    const stripExports = s => s.replace(/^export\s+/gm, "");
     const { result: getBounds } = runInVmSandbox(
-      `${sharedShellJs.slice(obsConstStart, obsConstEnd)}\n${sharedShellJs.slice(obsHelpersStart, obsHelpersEnd)}\n${sharedShellJs.slice(obsFnStart, obsFnEnd)}\ngetObstacleBounds;`,
+      `${stripExports(sharedShellJs.slice(obsDockConstStart, obsDockConstEnd))}\n${uiHelpersJs.slice(obsConstStart, obsConstEnd)}\n${stripExports(sharedShellJs.slice(obsHelpersStart, obsHelpersEnd))}\n${uiHelpersJs.slice(obsFnStart, obsFnEnd)}\ngetObstacleBounds;`,
       { window: vmWindow, document: { getElementById: id => (id === "adhanBanner" ? adhanBannerEl : id === "bottomNav" ? bottomNavEl : null) }, isNodeInsideContainer: (container, node) => container === node },
-      { filename: "assets/js/state.js#obstacle-bounds" }
+      { filename: "assets/js/ui-helpers.js#obstacle-bounds" }
     );
     assert(getBounds({ top: 700, bottom: 744, left: 20, right: 370 }).bottomBound === 680, "getObstacleBounds() must lower bottomBound to #adhanBanner top (680) when visible on mobile");
     adhanBannerEl.hidden = true;
