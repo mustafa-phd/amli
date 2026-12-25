@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v89';
+const CACHE_NAME = 'amli-v90';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -8,6 +8,8 @@ const ALERT_SCHEDULE_CACHE = 'amli-alerts-v2';
 const AUDIO_CACHE_NAME = 'amli-audio-v2';
 const openCachePromises = new Map();
 const inflightAudioFetches = new Map();
+let secondaryWarmPromise = null;
+let secondaryWarmCompleted = false;
 function getCache(name) {
   let p = openCachePromises.get(name);
   if (!p) {
@@ -44,17 +46,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=89',
+  './assets/icons/sprite.svg?v=90',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=89',
-  './assets/css/base.min.css?v=89',
+  './assets/js/skeleton-boot.min.js?v=90',
+  './assets/css/base.min.css?v=90',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=89',
-    './assets/js/pages/times.min.js?v=89',
+    './assets/css/times.min.css?v=90',
+    './assets/js/pages/times.min.js?v=90',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -62,8 +64,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=89',
-    './assets/js/pages/calendar.min.js?v=89',
+    './assets/css/calendar.min.css?v=90',
+    './assets/js/pages/calendar.min.js?v=90',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -72,8 +74,8 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=89',
-    './assets/js/pages/library.min.js?v=89',
+    './assets/css/library.min.css?v=90',
+    './assets/js/pages/library.min.js?v=90',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/saved-deed-meta.min.js',
@@ -81,16 +83,16 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=89',
-    './assets/js/pages/tracker.min.js?v=89',
+    './assets/css/tracker.min.css?v=90',
+    './assets/js/pages/tracker.min.js?v=90',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/qada-schema.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=89',
-    './assets/js/pages/settings.min.js?v=89',
+    './assets/css/settings.min.css?v=90',
+    './assets/js/pages/settings.min.js?v=90',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -102,9 +104,9 @@ const ROUTE_ASSETS = {
     './assets/js/saved-deed-meta.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=89',
-    './assets/css/aml.min.css?v=89',
-    './assets/js/pages/aml.min.js?v=89',
+    './assets/css/deed-shared.min.css?v=90',
+    './assets/css/aml.min.css?v=90',
+    './assets/js/pages/aml.min.js?v=90',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/saved-deed-meta.min.js',
@@ -112,7 +114,7 @@ const ROUTE_ASSETS = {
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=89',
+  './assets/css/overlays.min.css?v=90',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -211,43 +213,71 @@ function selectFreshInstallAssets(clientsList) {
   return Array.from(selected);
 }
 
-async function warmSecondaryRoutes() {
-  try {
-    const cache = await getCache(CACHE_NAME);
-    const candidates = new Set(HTML_PAGES);
-    for (const htmlKey of HTML_PAGES) {
-      const routeList = ROUTE_ASSETS[htmlKey] || [];
-      for (const url of routeList) {
-        if (url.includes('/assets/css/') || url.includes('/assets/js/')) {
-          candidates.add(url);
+function warmSecondaryRoutes() {
+  if (secondaryWarmCompleted) return Promise.resolve(true);
+  if (secondaryWarmPromise) return secondaryWarmPromise;
+  secondaryWarmPromise = (async () => {
+    try {
+      const cache = await getCache(CACHE_NAME);
+      const candidates = new Set(HTML_PAGES);
+      for (const htmlKey of HTML_PAGES) {
+        const routeList = ROUTE_ASSETS[htmlKey] || [];
+        for (const url of routeList) {
+          if (url.includes('/assets/css/') || url.includes('/assets/js/')) {
+            candidates.add(url);
+          }
         }
       }
-    }
-    for (const url of OVERLAY_WARMUP_ASSETS) {
-      candidates.add(url);
-    }
-    const missing = [];
-    for (const url of candidates) {
-      const existing = await cache.match(url);
-      if (!existing || !existing.ok) missing.push(url);
-    }
-    if (!missing.length) return;
-    await runWithConcurrency(missing, SECONDARY_WARM_CONCURRENCY, async url => {
-      try {
-        let res;
-        if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
-          res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'force-cache' });
-          if (!res || res.status === 404) res = await fetch(url, { cache: 'force-cache' });
-        } else {
-          const cacheMode = url.includes('?v=') ? 'default' : 'no-cache';
-          res = await fetch(url, { cache: cacheMode });
+      for (const url of OVERLAY_WARMUP_ASSETS) {
+        candidates.add(url);
+      }
+      const cachedKeys = await cache.keys();
+      const cachedHrefSet = new Set();
+      for (const req of cachedKeys) {
+        if (req && typeof req.url === 'string') cachedHrefSet.add(req.url);
+      }
+      const baseHref = self.location?.href || 'https://amli.local/';
+      const missing = [];
+      for (const url of candidates) {
+        if (!cachedHrefSet.has(new URL(url, baseHref).href)) missing.push(url);
+      }
+      if (!missing.length) {
+        secondaryWarmCompleted = true;
+        return true;
+      }
+      let allSucceeded = true;
+      await runWithConcurrency(missing, SECONDARY_WARM_CONCURRENCY, async url => {
+        try {
+          let res;
+          if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
+            res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'force-cache' });
+            if (!res || res.status === 404) res = await fetch(url, { cache: 'force-cache' });
+          } else {
+            res = await fetch(url, { cache: 'default' });
+          }
+          if (!res || !res.ok || res.status !== 200) {
+            allSucceeded = false;
+            return;
+          }
+          const clean = await sanitizeResponse(res);
+          if (clean.redirected) {
+            allSucceeded = false;
+            return;
+          }
+          await cache.put(url, clean);
+        } catch {
+          allSucceeded = false;
         }
-        if (!res || !res.ok || res.status !== 200) return;
-        const clean = await sanitizeResponse(res);
-        if (!clean.redirected) await cache.put(url, clean);
-      } catch {}
-    });
-  } catch {}
+      });
+      if (allSucceeded) secondaryWarmCompleted = true;
+      return allSucceeded;
+    } catch {
+      return false;
+    } finally {
+      secondaryWarmPromise = null;
+    }
+  })();
+  return secondaryWarmPromise;
 }
 
 async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
@@ -862,7 +892,10 @@ self.addEventListener('message', e => {
     });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   } else if (data.type === 'WARM_SECONDARY_ROUTES') {
-    const work = warmSecondaryRoutes();
+    const replyPort = e.ports?.[0];
+    const work = warmSecondaryRoutes().then(() => {
+      try { replyPort?.postMessage({ ok: secondaryWarmCompleted }); } catch {}
+    });
     if (typeof e.waitUntil === 'function') e.waitUntil(work);
   }
 });

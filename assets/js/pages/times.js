@@ -2416,6 +2416,15 @@ function tickWorshipClock() {
   if (!hasResolvedLocation() || worshipBootState.barrierActive) return;
   const now = new Date();
   const nowMs = now.getTime();
+  if ((worshipBootState.catalogBarrierActive && !state.dataLoaded) || deferredPostBarrierTimerId !== null) {
+    const dayKey = getIslamicDayKey(now);
+    if (!state.stations.length || state.stationsDayKey !== dayKey) {
+      state.stationsDayKey = dayKey;
+      state.stations = buildWorshipStations(now);
+    }
+    updateHeroClock(now, getCoreStations());
+    return;
+  }
   if (worshipBootState.pendingDeferredLocationReflow) {
     const hijriRolled = syncHijriRollover(now);
     const dayKey = getIslamicDayKey(now);

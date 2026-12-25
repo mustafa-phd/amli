@@ -1364,7 +1364,7 @@ function ensureDayRuleMatcherLoaded() {
   dayRuleMatcherPromise = import("./day-rule-matcher.js")
     .then(mod => {
       dayRuleMatcherFn = typeof mod?.matchOccasionsForDate === "function" ? mod.matchOccasionsForDate : null;
-      if (dayRuleMatcherFn) {
+      if (dayRuleMatcherFn && !state.hijriDayBuckets) {
         invalidateWorshipCache();
         coreHooks.renderWorshipTimes?.();
       }
@@ -2330,7 +2330,9 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     // Runtime occasion adapter fallback: surface annual and monthly Hijri occasions before daily deeds
     if (activeOccHijri) {
       if (!dayRuleMatcherFn) {
-        ensureDayRuleMatcherLoaded();
+        if (state.dataLoaded && !state.dataPromise) {
+          ensureDayRuleMatcherLoaded();
+        }
       } else {
         const schedMap = state.calendarSchedule !== undefined ? state.calendarSchedule : null;
         const matched = dayRuleMatcherFn(

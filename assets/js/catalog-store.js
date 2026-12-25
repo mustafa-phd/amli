@@ -9,6 +9,7 @@ const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
 let catalogSyncMod = null;
 let catalogSyncModPromise = null;
 let pendingColdPersistBundle = null;
+let pendingColdManifestPromise = null;
 let cancelColdPersistListener = null;
 let coldPersistListenerDoc = null;
 
@@ -86,8 +87,40 @@ function scheduleIdlePersist(fn, timeoutMs = 2000) {
 
 async function writeCatalogToIdb(bundle) {
   if (!bundle || !Array.isArray(bundle.data) || !bundle.data.length) return false;
+  if (pendingColdManifestPromise) await pendingColdManifestPromise;
   const mod = await loadCatalogSyncModule();
   return mod.writeCatalogToIdb(bundle);
+}
+
+function hydrateColdManifestHashesAsync(bundle, { needsIndex, indexFilename, needsCalendarBundle }) {
+  const task = loadCatalogManifest()
+    .then(manifest => {
+      if (!manifest) return null;
+      state.catalogManifest = manifest;
+      const manifestHashes = {};
+      const hIndex = needsIndex && Array.isArray(bundle.data) && bundle.data.length > 0
+        ? getManifestFileHash(manifest, indexFilename)
+        : null;
+      const hSchedule = needsCalendarBundle && (bundle.calendarSchedule || bundle.hijriDayBuckets)
+        ? getManifestFileHash(manifest, "calendar_schedule.json")
+        : null;
+      if (hIndex) manifestHashes[indexFilename] = hIndex;
+      if (hSchedule) manifestHashes["calendar_schedule.json"] = hSchedule;
+      if (Object.keys(manifestHashes).length > 0) {
+        state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
+        bundle.manifestHashes = {
+          ...(isPlainRecord(bundle.manifestHashes) ? bundle.manifestHashes : {}),
+          ...manifestHashes
+        };
+      }
+      return manifestHashes;
+    })
+    .catch(() => null)
+    .finally(() => {
+      if (pendingColdManifestPromise === task) pendingColdManifestPromise = null;
+    });
+  pendingColdManifestPromise = task;
+  return task;
 }
 
 async function resolveDeedByIdForUrl(deedId) {
@@ -439,9 +472,8 @@ function loadCatalogInBackground(catalogNeeds) {
         : Promise.resolve({ notModified: true, data: state.data || [], etag: null, lastModified: null, dataMode: state.dataMode || "static" }),
       needsCalendarBundle
         ? loadCalendarSchedule({ withMeta: true })
-        : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null }),
-      loadCatalogManifest().catch(() => null)
-    ]).then(([indexRes, scheduleRes, manifest]) => {
+        : Promise.resolve({ notModified: true, data: null, etag: null, lastModified: null })
+    ]).then(([indexRes, scheduleRes]) => {
       const indexMeta = normalizeIndexMeta(indexRes, state.dataMode || "static");
       const scheduleMeta = normalizeScheduleMeta(scheduleRes);
       const data = Array.isArray(indexMeta.data) ? indexMeta.data : [];
@@ -449,19 +481,6 @@ function loadCatalogInBackground(catalogNeeds) {
       const calendarSchedule = extracted.rules;
       const hijriDayBuckets = extracted.buckets;
       const hijriMonths = extracted.hijriMonths;
-      const manifestHashes = {};
-      if (manifest) {
-        state.catalogManifest = manifest;
-        const hIndex = needs.index && data.length > 0 ? getManifestFileHash(manifest, indexFilename) : null;
-        const hSchedule = needsCalendarBundle && (calendarSchedule || hijriDayBuckets)
-          ? getManifestFileHash(manifest, "calendar_schedule.json")
-          : null;
-        if (hIndex) manifestHashes[indexFilename] = hIndex;
-        if (hSchedule) manifestHashes["calendar_schedule.json"] = hSchedule;
-        if (Object.keys(manifestHashes).length > 0) {
-          state.manifestHashes = { ...(state.manifestHashes || {}), ...manifestHashes };
-        }
-      }
       const bundle = {
         notModified: false,
         catalogScope,
@@ -477,7 +496,7 @@ function loadCatalogInBackground(catalogNeeds) {
         lastModified: indexMeta.lastModified || null,
         scheduleEtag: scheduleMeta.etag || null,
         scheduleLastModified: scheduleMeta.lastModified || null,
-        manifestHashes: Object.keys(manifestHashes).length ? manifestHashes : null
+        manifestHashes: null
       };
       return bundle;
     });
@@ -537,6 +556,7 @@ function loadCatalogInBackground(catalogNeeds) {
       return fetchColdBundle().then(fresh => {
         hydrateCatalogState(fresh);
         scheduleColdCatalogPersist(fresh);
+        hydrateColdManifestHashesAsync(fresh, { needsIndex: needs.index, indexFilename, needsCalendarBundle });
         state.dataPromise = null;
         return state.data;
       });

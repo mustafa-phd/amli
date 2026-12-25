@@ -1887,10 +1887,10 @@ export async function validateSwCacheSafety() {
     const res = await dispatchFetchAndWait(sandbox, url, options);
     return { res, body: await res.clone().text() };
   };
-  const dispatchSwMessage = async (sandbox, data) => {
+  const dispatchSwMessage = async (sandbox, data, ports = []) => {
     const handlers = sandbox.listeners.get("message") || [];
     let waitP = Promise.resolve();
-    handlers[0]({ data, waitUntil(p) { waitP = Promise.resolve(p); } });
+    handlers[0]({ data, ports, waitUntil(p) { waitP = Promise.resolve(p); } });
     await waitP;
   };
 
@@ -2108,13 +2108,19 @@ export async function validateSwCacheSafety() {
     }
   }
 
-  // 1f. Behavioral test: WARM_SECONDARY_ROUTES populates only missing HTML routes with force-cache, is idempotent, and tolerates network failures
+  // 1f. Behavioral test: WARM_SECONDARY_ROUTES uses single cache.keys(), cache:'default' for unversioned JS, deduplicates concurrent calls, retries partial failures, and performs zero I/O on repeat
   {
     const { sandbox: warmSandbox, fetchCalls: warmFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
     await dispatchLifecycle(warmSandbox, "install");
     assert((warmSandbox.listeners.get("message") || []).length === 1, "sw.js must register a message listener");
     const beforeWarmCount = warmFetchCalls.length;
-    await dispatchSwMessage(warmSandbox, { type: "WARM_SECONDARY_ROUTES" });
+    const keysBefore = warmSandbox.store.stats.keys;
+    const matchBefore = warmSandbox.store.stats.match;
+    const replies = [];
+    await dispatchSwMessage(warmSandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { replies.push(m); } }]);
+    assert(warmSandbox.store.stats.keys - keysBefore === 1, `WARM_SECONDARY_ROUTES must perform exactly 1 cache.keys() call (got ${warmSandbox.store.stats.keys - keysBefore})`);
+    assert(warmSandbox.store.stats.match - matchBefore === 0, `WARM_SECONDARY_ROUTES must perform 0 cache.match() calls (got ${warmSandbox.store.stats.match - matchBefore})`);
+    assert(replies.length === 1 && replies[0]?.ok === true, `WARM_SECONDARY_ROUTES must reply { ok: true } on completion (got ${JSON.stringify(replies)})`);
     const warmedByUrl = new Map(warmFetchCalls.slice(beforeWarmCount).map(c => [c.url, c.cache]));
     assert(!warmedByUrl.has("./"), "WARM_SECONDARY_ROUTES must skip already-cached active route ./");
     for (const route of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
@@ -2124,7 +2130,7 @@ export async function validateSwCacheSafety() {
       assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch versioned secondary/overlay asset ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
     }
     for (const asset of [...secondaryUnversionedJs, ...overlayWarmupUnversionedJs]) {
-      assert(warmedByUrl.get(asset) === "no-cache", `WARM_SECONDARY_ROUTES must fetch unversioned secondary/overlay JS ${asset} with { cache: 'no-cache' } (got ${warmedByUrl.get(asset)})`);
+      assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch unversioned secondary/overlay JS ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
     }
     const warmCache = await warmSandbox.store.caches.open(cacheName);
     for (const key of ["./index.html", "./calendar.html", "./library.html", "./tracker.html", "./settings.html", "./aml.html", ...secondaryVersionedAssets, ...secondaryUnversionedJs, ...overlayWarmupAll]) {
@@ -2132,12 +2138,57 @@ export async function validateSwCacheSafety() {
       assert(Boolean(hit && hit.ok), `WARM_SECONDARY_ROUTES must populate ${key} in ${cacheName}`);
     }
     const afterFirstWarmCount = warmFetchCalls.length;
-    await dispatchSwMessage(warmSandbox, { type: "WARM_SECONDARY_ROUTES" });
-    assert(warmFetchCalls.length === afterFirstWarmCount, `Second WARM_SECONDARY_ROUTES must issue 0 fetches when all 6 routes are cached (got ${warmFetchCalls.length - afterFirstWarmCount})`);
+    const keysBeforeRepeat = warmSandbox.store.stats.keys;
+    const matchBeforeRepeat = warmSandbox.store.stats.match;
+    const repeatReplies = [];
+    await dispatchSwMessage(warmSandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { repeatReplies.push(m); } }]);
+    assert(warmFetchCalls.length === afterFirstWarmCount, `Second WARM_SECONDARY_ROUTES must issue 0 fetches when completed (got ${warmFetchCalls.length - afterFirstWarmCount})`);
+    assert(warmSandbox.store.stats.keys === keysBeforeRepeat && warmSandbox.store.stats.match === matchBeforeRepeat, `Second WARM_SECONDARY_ROUTES must perform 0 cache.keys()/match() calls after completion`);
+    assert(repeatReplies.length === 1 && repeatReplies[0]?.ok === true, "Repeat WARM_SECONDARY_ROUTES must still reply { ok: true }");
 
-    // Network failure tolerance
-    const failSandbox = loadSwSandbox(swSrc, { origin: ORIGIN, fetchImpl: async () => { throw new Error("Simulated offline"); } });
-    await dispatchSwMessage(failSandbox, { type: "WARM_SECONDARY_ROUTES" });
+    // Concurrent WARM_SECONDARY_ROUTES deduplication (2 messages in flight -> 1 scan, 0 duplicate fetches)
+    const concFetches = [];
+    const concSandbox = loadSwSandbox(swSrc, {
+      origin: ORIGIN,
+      fetchImpl: async (input, init = {}) => {
+        const urlStr = typeof input === "string" ? input : input.url;
+        concFetches.push(urlStr);
+        await new Promise(r => setTimeout(r, 2));
+        return mkRes(`ok:${urlStr}`, "text/plain; charset=utf-8");
+      }
+    });
+    const concReplies = [];
+    await Promise.all([
+      dispatchSwMessage(concSandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { concReplies.push(m); } }]),
+      dispatchSwMessage(concSandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { concReplies.push(m); } }])
+    ]);
+    assert(concSandbox.store.stats.keys === 1, `Concurrent WARM_SECONDARY_ROUTES must perform exactly 1 cache.keys() scan (got ${concSandbox.store.stats.keys})`);
+    assert(new Set(concFetches).size === concFetches.length, `Concurrent WARM_SECONDARY_ROUTES must issue 0 duplicate fetches (total=${concFetches.length}, unique=${new Set(concFetches).size})`);
+    assert(concReplies.length === 2 && concReplies.every(r => r?.ok === true), "Both concurrent WARM_SECONDARY_ROUTES callers must receive { ok: true }");
+
+    // Partial failure tolerance & retry: failing 1 asset keeps secondaryWarmCompleted=false and retries only missing asset
+    let failOnceDone = false;
+    const retryFetches = [];
+    const retrySandbox = loadSwSandbox(swSrc, {
+      origin: ORIGIN,
+      fetchImpl: async input => {
+        const urlStr = typeof input === "string" ? input : input.url;
+        retryFetches.push(urlStr);
+        if (!failOnceDone && urlStr === "./assets/js/qibla.min.js") {
+          failOnceDone = true;
+          throw new Error("Transient offline");
+        }
+        return mkRes(`ok:${urlStr}`, "text/plain; charset=utf-8");
+      }
+    });
+    const partialReplies = [];
+    await dispatchSwMessage(retrySandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { partialReplies.push(m); } }]);
+    assert(partialReplies.length === 1 && partialReplies[0]?.ok === false, "Partial WARM_SECONDARY_ROUTES failure must reply { ok: false }");
+    const retryBefore = retryFetches.length;
+    const retryReplies = [];
+    await dispatchSwMessage(retrySandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { retryReplies.push(m); } }]);
+    const retried = retryFetches.slice(retryBefore);
+    assert(retried.length === 1 && retried[0] === "./assets/js/qibla.min.js" && retryReplies[0]?.ok === true, `Retry after partial failure must fetch only missing ./assets/js/qibla.min.js and reply { ok: true } (got ${JSON.stringify(retried)})`);
   }
 
   // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online
