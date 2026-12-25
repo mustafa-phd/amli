@@ -2007,7 +2007,7 @@ function renderTrackerQada(now = new Date()) {
             <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
               <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`))}"${rem <= 0 ? " disabled" : ""}><span dir="ltr">−1</span></button>
               <input type="number" class="qada-count-input" data-qada-input="${cat.id}" min="0" max="${QADA_MAX_COUNT}" step="1" inputmode="numeric" value="${rem}" aria-label="عدد ${cat.plannerLabel} المتبقي">
-              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`))}" ><span dir="ltr">+1</span></button>
+              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`))}"><span dir="ltr">+1</span></button>
             </div>
           </div>
           <div class="qada-progress-wrap">
