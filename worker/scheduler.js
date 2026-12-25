@@ -30,6 +30,7 @@ import {
   sendFcmTopicMessage
 } from "./fcm.js";
 
+const DAILY_REPLENISH_CRON = "15 2 * * *";
 const PRECOMPUTE_HORIZON_DAYS = 21;
 const REPLENISH_THRESHOLD_DAYS = 14;
 const CLEANUP_RETENTION_SEC = 3 * 24 * 3600;
@@ -47,7 +48,7 @@ const LOCAL_TIME_FMT_CACHE_MAX = 64;
 const CIVIL_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 // TEMPORARY: Fixed tag for the one-off background Web Push verification trigger.
-const TEMP_TEST_PUSH_TAG = "temp-push-test-20261225";
+const TEMP_TEST_PUSH_TAG = "temp-push-test-20261225-v2";
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const defaultFetch = (...args) => globalThis.fetch(...args);
@@ -321,7 +322,7 @@ function buildPushNotificationPayload(row) {
   };
 }
 
-// TEMPORARY: Schedules a single one-off test push (~2 minutes from first Cron run)
+// TEMPORARY: Schedules a single one-off test push (~1 minute from first Cron run)
 // for each active bucket. Relies on UNIQUE(topic, tag) via INSERT OR IGNORE so it
 // fires strictly once and never duplicates on subsequent per-minute Cron runs.
 async function scheduleOneOffTestPush(db, nowSec) {
@@ -337,7 +338,7 @@ async function scheduleOneOffTestPush(db, nowSec) {
       is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, status
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')
   `;
-  const fireAtUtc = nowSec + 120;
+  const fireAtUtc = nowSec + 65;
 
   for (let i = 0; i < buckets.length; i += D1_TEST_INSERT_BATCH_SIZE) {
     const slice = buckets.slice(i, i + D1_TEST_INSERT_BATCH_SIZE);
@@ -721,6 +722,7 @@ async function replenishAndCleanupSchedules(env, { now = new Date() } = {}) {
 }
 
 export {
+  DAILY_REPLENISH_CRON,
   PRECOMPUTE_HORIZON_DAYS,
   CATCHUP_GRACE_SEC,
   MAX_WAIT_MS,

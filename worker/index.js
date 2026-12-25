@@ -22,6 +22,7 @@ import {
   updateFcmTopicSubscriptions
 } from "./fcm.js";
 import {
+  DAILY_REPLENISH_CRON,
   PRECOMPUTE_HORIZON_DAYS,
   computeBucketId,
   computeIncrementalStartDayOffset,
@@ -35,7 +36,6 @@ import {
   resolveSubscribedTopics
 } from "./scheduler.js";
 
-const DAILY_REPLENISH_CRON = "15 2 * * *";
 const defaultFetch = (...args) => globalThis.fetch(...args);
 
 function jsonResponse(body, status = 200) {
@@ -360,5 +360,4 @@ const workerHandler = {
   }
 };
 
-export { DAILY_REPLENISH_CRON };
 export default workerHandler;

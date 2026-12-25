@@ -11,7 +11,7 @@
  * 7. Client `push-client.js` graceful degradation when backend is unconfigured/404.
  */
 import { createAssert, readText, runCli } from "./lib/load-data.mjs";
-import { loadSwSandbox, withMockEnv } from "./lib/mocks.mjs";
+import { createMockServiceWorker, createMockStorage, loadSwSandbox, withMockEnv, withWorshipEnv } from "./lib/mocks.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import { buildStationNotificationCopy } from "../../assets/js/alert-prefs.js";
 import {
@@ -22,6 +22,7 @@ import {
 } from "../../worker/fcm.js";
 import {
   CATCHUP_GRACE_SEC,
+  DAILY_REPLENISH_CRON,
   MAX_DUE_ROWS_PER_RUN,
   MAX_STALE_SEC,
   MAX_WAIT_MS,
@@ -40,12 +41,13 @@ import {
   replenishAndCleanupSchedules,
   resolveSubscribedTopics
 } from "../../worker/scheduler.js";
-import workerHandler, {
-  DAILY_REPLENISH_CRON
-} from "../../worker/index.js";
+import * as workerEntryModule from "../../worker/index.js";
+const workerHandler = workerEntryModule.default;
 import {
   fetchPushConfig,
   resetPushClientSessionCache,
+  syncWebPushSubscription,
+  unsubscribeWebPush,
   urlBase64ToUint8Array
 } from "../../assets/js/push-client.js";
 
@@ -563,7 +565,7 @@ export async function validateWebPush() {
   const t2 = await getFcmAccessToken(saParsed, { fetchImpl: mockOAuthFetch, nowMs: 1_030_000 });
   assert(t1 === "ya29.test-token" && t2 === "ya29.test-token" && oauthFetchCalls === 1, "OAuth2 access token must be cached across warm invocations");
 
-  // 3. FCM HTTP v1 high-priority payload structure
+  // 3. FCM HTTP v1 high-priority payload structure & fcm_options.link https:// guard
   const fcmBody = buildFcmTopicMessageBody(`amli_${baghdadBucketId}_maghrib`, {
     title: "مفاتيح الجنان — صلاة المغرب",
     body: "حان الآن وقت صلاة المغرب (05:05 م)",
@@ -573,6 +575,40 @@ export async function validateWebPush() {
   assert(fcmBody.message.webpush.headers.Urgency === "high", "FCM webpush Urgency header must be 'high'");
   assert(fcmBody.message.android.priority === "HIGH", "FCM android.priority must be 'HIGH'");
   assert(fcmBody.message.apns.headers["apns-priority"] === "10", "FCM apns-priority header must be '10'");
+  assert(
+    fcmBody.message.webpush.fcm_options === undefined && fcmBody.message.data.url === "/?playAdhan=maghrib",
+    "FCM webpush.fcm_options must be omitted for relative URL '/?playAdhan=maghrib' while preserving data.url"
+  );
+
+  const fcmRootBody = buildFcmTopicMessageBody(`amli_${baghdadBucketId}_subh`, {
+    title: "اختبار",
+    body: "نص",
+    url: "/"
+  });
+  assert(
+    fcmRootBody.message.webpush.fcm_options === undefined && fcmRootBody.message.data.url === "/",
+    "FCM webpush.fcm_options must be omitted for relative URL '/'"
+  );
+
+  const fcmSubhRelBody = buildFcmTopicMessageBody(`amli_${baghdadBucketId}_subh`, {
+    title: "صلاة الصبح",
+    body: "حان الآن وقت صلاة الصبح",
+    url: "/?playAdhan=subh"
+  });
+  assert(
+    fcmSubhRelBody.message.webpush.fcm_options === undefined && fcmSubhRelBody.message.data.url === "/?playAdhan=subh",
+    "FCM webpush.fcm_options must be omitted for relative URL '/?playAdhan=subh'"
+  );
+
+  const fcmHttpsBody = buildFcmTopicMessageBody(`amli_${baghdadBucketId}_subh`, {
+    title: "صلاة الصبح",
+    body: "حان الآن وقت صلاة الصبح",
+    url: "https://amli.example/?playAdhan=subh"
+  });
+  assert(
+    fcmHttpsBody.message.webpush.fcm_options?.link === "https://amli.example/?playAdhan=subh",
+    "FCM webpush.fcm_options.link must be included for valid https:// URLs"
+  );
 
   // 4. Second-level precision Cron scheduler + late catch-up + idempotent claim
   const db = createMockD1();
@@ -891,7 +927,12 @@ export async function validateWebPush() {
   };
   const testPushEnv = { DB: testPushDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson };
 
-  // Minute T: seeds one row for active bucket (not inactive), fires 0 immediately (scheduled at T+120s)
+  assert(
+    TEMP_TEST_PUSH_TAG === "temp-push-test-20261225-v2",
+    `Expected TEMP_TEST_PUSH_TAG to be 'temp-push-test-20261225-v2', got '${TEMP_TEST_PUSH_TAG}'`
+  );
+
+  // Minute T: seeds one row for active bucket (not inactive), fires 0 immediately (scheduled at T+65s)
   const testRun0 = await dispatchDueSchedules(testPushEnv, {
     scheduledTimeMs: baseMinSec * 1000,
     nowFn: () => baseMinSec * 1000,
@@ -907,11 +948,11 @@ export async function validateWebPush() {
     seededTestRow.topic === `amli_${baghdadBucketId}_subh` &&
       seededTestRow.station_id === "test" &&
       seededTestRow.tag === TEMP_TEST_PUSH_TAG &&
-      seededTestRow.fire_at_utc === baseMinSec + 120,
+      seededTestRow.fire_at_utc === baseMinSec + 65,
     `Unexpected seeded temporary test push row: ${JSON.stringify(seededTestRow)}`
   );
 
-  // Minute T+1: must not duplicate or fire early
+  // Minute T+1: fires strictly once with custom Arabic payload, url "/", and no webpush.fcm_options
   const testRun1 = await dispatchDueSchedules(testPushEnv, {
     scheduledTimeMs: (baseMinSec + 60) * 1000,
     nowFn: () => (baseMinSec + 60) * 1000,
@@ -919,24 +960,13 @@ export async function validateWebPush() {
     fetchImpl: testPushFetch
   });
   assert(
-    testRun1.sent === 0 && testPushDb.schedules.size === 1,
-    `Temporary test push must not fire early or duplicate at T+1m (got size=${testPushDb.schedules.size}, sent=${testRun1.sent})`
-  );
-
-  // Minute T+2: fires strictly once with custom Arabic payload and url "/"
-  const testRun2 = await dispatchDueSchedules(testPushEnv, {
-    scheduledTimeMs: (baseMinSec + 120) * 1000,
-    nowFn: () => (baseMinSec + 120) * 1000,
-    sleepFn: async () => {},
-    fetchImpl: testPushFetch
-  });
-  assert(
-    testRun2.sent === 1 && testPushSent.length === 1 && testPushDb.schedules.size === 1,
-    `Temporary test push must fire once at T+2m (got ${JSON.stringify(testRun2)}, sentCount=${testPushSent.length})`
+    testRun1.sent === 1 && testPushSent.length === 1 && testPushDb.schedules.size === 1,
+    `Temporary test push must fire once at T+1m (got ${JSON.stringify(testRun1)}, sentCount=${testPushSent.length})`
   );
   const testPushData = testPushSent[0]?.message?.data || {};
   assert(
     testPushSent[0]?.message?.topic === `amli_${baghdadBucketId}_subh` &&
+      testPushSent[0]?.message?.webpush?.fcm_options === undefined &&
       testPushData.title === "مفاتيح الجنان — اختبار الإشعارات" &&
       testPushData.body === "تم تفعيل إشعارات الخلفية السحابية بنجاح — تصلك التنبيهات حتى عند إغلاق التطبيق." &&
       testPushData.url === "/" &&
@@ -945,16 +975,16 @@ export async function validateWebPush() {
     `Unexpected temporary test push FCM payload: ${JSON.stringify(testPushSent[0])}`
   );
 
-  // Minute T+3 & T+4: UNIQUE(topic, tag) prevents re-insertion and sends 0 duplicates
-  const testRun3 = await dispatchDueSchedules(testPushEnv, {
-    scheduledTimeMs: (baseMinSec + 180) * 1000,
-    nowFn: () => (baseMinSec + 180) * 1000,
+  // Minute T+2: UNIQUE(topic, tag) prevents re-insertion and sends 0 duplicates
+  const testRun2 = await dispatchDueSchedules(testPushEnv, {
+    scheduledTimeMs: (baseMinSec + 120) * 1000,
+    nowFn: () => (baseMinSec + 120) * 1000,
     sleepFn: async () => {},
     fetchImpl: testPushFetch
   });
   assert(
-    testRun3.queried === 0 && testRun3.sent === 0 && testPushDb.schedules.size === 1,
-    `Subsequent Cron runs must not duplicate temporary test push (got ${JSON.stringify(testRun3)}, size=${testPushDb.schedules.size})`
+    testRun2.queried === 0 && testRun2.sent === 0 && testPushDb.schedules.size === 1,
+    `Subsequent Cron runs must not duplicate temporary test push (got ${JSON.stringify(testRun2)}, size=${testPushDb.schedules.size})`
   );
 
   // 5. Daily replenishment & cleanup Cron (incremental delta + single-batch 11-row persistence + tz parity)
@@ -1055,6 +1085,14 @@ export async function validateWebPush() {
     }
   }
   assert(DAILY_REPLENISH_CRON === "15 2 * * *", "DAILY_REPLENISH_CRON must match wrangler.jsonc");
+  const invalidWorkerExports = Object.entries(workerEntryModule).filter(([key, val]) => {
+    if (key === "default") return !val || typeof val !== "object";
+    return typeof val !== "function" && (typeof val !== "object" || val === null);
+  });
+  assert(
+    invalidWorkerExports.length === 0,
+    `worker/index.js must only export default handler or function/ExportedHandler named exports for workerd (found: ${invalidWorkerExports.map(([k]) => k).join(", ")})`
+  );
 
   // 6. Worker HTTP API graceful degradation when unconfigured
   const unconfRes = await workerHandler.fetch(new Request("https://amli.example/api/push/config"), {});
@@ -1328,7 +1366,7 @@ export async function validateWebPush() {
   });
   assert(!apiIntercepted, "sw.js fetch handler must bypass /api/* requests");
 
-  // 8. Client push-client.js graceful degradation & base64url helper
+  // 8. Client push-client.js graceful degradation, base64url helper & strict Window.fetch binding
   await withMockEnv({}, async () => {
     resetPushClientSessionCache();
     const cfg404 = await fetchPushConfig({
@@ -1340,6 +1378,87 @@ export async function validateWebPush() {
     const decoded = urlBase64ToUint8Array("SGVsbG8");
     assert(decoded instanceof Uint8Array && decoded.length === 5, "urlBase64ToUint8Array must decode VAPID base64url strings");
   });
+
+  // 8b. push-client.js defaultFetch must preserve `this === globalThis` (Safari/iOS & Firefox strict Window.fetch binding)
+  const fakePushSub = {
+    toJSON: () => ({
+      endpoint: "https://fcm.googleapis.com/fcm/send/strict-client-check",
+      keys: {
+        p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk=",
+        auth: "tBHItJI5svbpez7KI4CCXg=="
+      }
+    }),
+    unsubscribe: async () => true
+  };
+  const mockReg = {
+    active: { postMessage() {} },
+    pushManager: {
+      getSubscription: async () => fakePushSub,
+      subscribe: async () => fakePushSub
+    }
+  };
+  const strictClientUrls = [];
+  await withWorshipEnv(
+    {
+      globals: {
+        window: { PushManager: function PushManager() {}, Notification: { permission: "granted" } },
+        Notification: { permission: "granted" },
+        localStorage: createMockStorage(),
+        navigator: { onLine: true, serviceWorker: createMockServiceWorker({ reg: mockReg, includeGetRegistration: true }) },
+        fetch: function strictBrowserFetch(url) {
+          if (this !== globalThis) {
+            throw new TypeError("Illegal invocation");
+          }
+          const u = String(url);
+          strictClientUrls.push(u);
+          if (u === "/api/push/config") {
+            return Promise.resolve(new Response(JSON.stringify({
+              configured: true,
+              vapidPublicKey: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk"
+            }), { status: 200, headers: { "content-type": "application/json" } }));
+          }
+          if (u === "/api/push/subscribe") {
+            return Promise.resolve(new Response(JSON.stringify({
+              ok: true,
+              fcmToken: "fcm-strict-client-token",
+              bucketId: baghdadBucketId,
+              topics: [`amli_${baghdadBucketId}_subh`]
+            }), { status: 200, headers: { "content-type": "application/json" } }));
+          }
+          if (u === "/api/push/unsubscribe") {
+            return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
+              status: 200,
+              headers: { "content-type": "application/json" }
+            }));
+          }
+          return Promise.resolve(new Response("Not Found", { status: 404 }));
+        }
+      }
+    },
+    async () => {
+      resetPushClientSessionCache();
+      const strictCfg = await fetchPushConfig({ force: true });
+      assert(
+        strictCfg.configured === true && Boolean(strictCfg.vapidPublicKey),
+        `push-client fetchPushConfig must work under strict globalThis.fetch binding (got ${JSON.stringify(strictCfg)})`
+      );
+
+      const strictSync = await syncWebPushSubscription({ force: true });
+      assert(
+        strictSync.ok === true && strictSync.active === true && strictSync.topics.length === 1,
+        `push-client syncWebPushSubscription must work under strict globalThis.fetch binding (got ${JSON.stringify(strictSync)})`
+      );
+
+      const strictUnsub = await unsubscribeWebPush();
+      assert(
+        strictUnsub.ok === true &&
+          strictClientUrls.includes("/api/push/config") &&
+          strictClientUrls.includes("/api/push/subscribe") &&
+          strictClientUrls.includes("/api/push/unsubscribe"),
+        `push-client unsubscribeWebPush must work under strict globalThis.fetch binding (urls=${JSON.stringify(strictClientUrls)})`
+      );
+    }
+  );
 
   return {
     name: "web-push",

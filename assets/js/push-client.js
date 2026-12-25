@@ -21,6 +21,10 @@ const PUSH_CONFIG_ENDPOINT = "/api/push/config";
 const PUSH_SUBSCRIBE_ENDPOINT = "/api/push/subscribe";
 const PUSH_UNSUBSCRIBE_ENDPOINT = "/api/push/unsubscribe";
 
+// Always invoke globalThis.fetch with globalThis as receiver to avoid
+// `TypeError: Illegal invocation` in Safari/iOS and Firefox.
+const defaultFetch = (...args) => globalThis.fetch(...args);
+
 let sessionConfigPromise = null;
 let sessionConfigResult = null;
 let inflightSyncPromise = null;
@@ -87,7 +91,7 @@ function buildPushSyncSignature(coords, timezone, calcSettings, prefs) {
   return `${qLat},${qLng}|${timezone}|${calcKey}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
 
-async function fetchPushConfig({ force = false, fetchImpl = globalThis.fetch } = {}) {
+async function fetchPushConfig({ force = false, fetchImpl = defaultFetch } = {}) {
   if (!force && sessionConfigResult) return sessionConfigResult;
   if (!force && sessionConfigPromise) return sessionConfigPromise;
   if (typeof fetchImpl !== "function" || (typeof navigator !== "undefined" && navigator.onLine === false)) {
@@ -140,7 +144,7 @@ async function ensureBrowserPushSubscription(vapidPublicKey) {
   return sub ? sub.toJSON() : null;
 }
 
-async function syncWebPushSubscription({ force = false, fetchImpl = globalThis.fetch } = {}) {
+async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch } = {}) {
   if (!isWebPushSupported()) {
     return { ok: false, configured: false, active: false, reason: "unsupported" };
   }
@@ -247,7 +251,7 @@ async function syncWebPushSubscription({ force = false, fetchImpl = globalThis.f
   }
 }
 
-async function unsubscribeWebPush({ fetchImpl = globalThis.fetch } = {}) {
+async function unsubscribeWebPush({ fetchImpl = defaultFetch } = {}) {
   const stored = getStoredWebPushState();
   saveStoredWebPushState(null);
 
