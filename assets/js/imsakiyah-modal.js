@@ -269,9 +269,10 @@ function computeMonthlyTimetable({
     dayCivils[i] = civil;
     dayDates[i] = TzDate.civilDateToZonedNoon(civil, timeZone);
   }
+  const prevZonedNoon = TzDate.shiftCalendarDate(firstZonedNoon, -1, timeZone);
   const schedules = AstroEngine.computeMonthSchedules(
     coords,
-    dayDates,
+    [prevZonedNoon, ...dayDates],
     params,
     timeZone ? { timeZone } : undefined
   );
@@ -281,9 +282,11 @@ function computeMonthlyTimetable({
   for (let i = 0; i < daysCount; i++) {
     const d = i + 1;
     const dayDate = dayDates[i];
-    const schedule = schedules[i];
+    const prevSchedule = schedules[i];
+    const schedule = schedules[i + 1];
     const pt = schedule.pt;
-    const sunnah = schedule.sunnah;
+    const prevPt = prevSchedule.pt;
+    const midnight = schedule.ongoingNight.middleOfTheNight;
     const imsak = new Date(pt.fajr.getTime() - 10 * 60000);
     const shuruq = pt.sunrise
       ? new Date(Math.min(pt.sunrise.getTime() + 15 * 60000, pt.dhuhr ? pt.dhuhr.getTime() : Infinity))
@@ -308,9 +311,9 @@ function computeMonthlyTimetable({
     const shuruqText = shuruq ? fmtTime(shuruq, timeZone) : "";
     const dhuhrText = fmtTime(pt.dhuhr, timeZone);
     const asrText = pt.asr ? fmtTime(pt.asr, timeZone) : "";
-    const maghribText = fmtTime(pt.maghrib, timeZone);
-    const ishaText = pt.isha ? fmtTime(pt.isha, timeZone) : "";
-    const midnightText = fmtTime(sunnah.middleOfTheNight, timeZone);
+    const maghribText = fmtTime(prevPt.maghrib, timeZone);
+    const ishaText = prevPt.isha ? fmtTime(prevPt.isha, timeZone) : "";
+    const midnightText = fmtTime(midnight, timeZone);
     rows[i] = {
       hijriDay: d,
       hijriDate: { year: safeYear, month: safeMonth, day: d },
@@ -324,9 +327,9 @@ function computeMonthlyTimetable({
       shuruq,
       dhuhr: pt.dhuhr,
       asr: pt.asr,
-      maghrib: pt.maghrib,
-      isha: pt.isha,
-      midnight: sunnah.middleOfTheNight,
+      maghrib: prevPt.maghrib,
+      isha: prevPt.isha,
+      midnight,
       hijriText,
       gregText,
       imsakText,
@@ -386,7 +389,7 @@ function createMonthlyTimetableRowSkeleton(timeColCount = 4) {
   const gregDateText = document.createTextNode("");
   const gregDateEl = el("span", { class: "imsakiyah-date-greg" }, gregDateText);
   const dateSubEl = el("div", { class: "imsakiyah-date-sub" }, gregDateEl);
-  const dateCell = el("td", { class: "imsakiyah-date-cell", role: "cell" }, dayMainEl, dateSubEl);
+  const dateCell = el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl);
 
   const timeCellTexts = Array.from({ length: timeColCount }, () => document.createTextNode(""));
   const timeCells = timeCellTexts.map(v => el("td", { class: "imsakiyah-time-cell", role: "cell" }, v));
@@ -520,7 +523,7 @@ function serializeMonthlyRowFallbackHtml(row, timeCols = getActiveImsakiyahTimeC
   const fast = p.hasOccasionBadge ? `<span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(p.occasionText)}">${escapeHtml(p.occasionText)}</span>` : "";
   const dateTexts = getMonthlyRowDateTexts(row);
   const timeVals = getMonthlyRowTimeTexts(row, timeCols);
-  return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-date-cell" role="cell"><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">${escapeHtml(p.dayLabel)}</span><span class="imsakiyah-date-hijri">${escapeHtml(dateTexts.hijriText)}${cue}</span>${today}</div><div class="imsakiyah-date-sub"><span class="imsakiyah-date-greg">${escapeHtml(dateTexts.gregText)}</span>${fast}</div></td>${timeVals.map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
+  return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><th scope="row" class="imsakiyah-date-cell" role="rowheader"><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">${escapeHtml(p.dayLabel)}</span><span class="imsakiyah-date-hijri">${escapeHtml(dateTexts.hijriText)}${cue}</span>${today}</div><div class="imsakiyah-date-sub"><span class="imsakiyah-date-greg">${escapeHtml(dateTexts.gregText)}</span>${fast}</div></th>${timeVals.map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
 }
 
 function cleanupMonthlyTimetableModal() {

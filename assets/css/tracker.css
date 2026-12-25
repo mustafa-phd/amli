@@ -158,13 +158,13 @@
   .tracker-prayer-name{font-size:0.625rem;white-space:normal;overflow-wrap:anywhere}
   .history-grid{gap:3px;overflow-x:auto;padding:5px;min-height:78px;--sk-h:68px}
   .history-grid.is-30{grid-template-columns:repeat(5,minmax(0,1fr))}
-  .history-cell{min-height:54px;min-width:0;padding:4px 1px}
+  .history-cell{min-height:54px;padding:4px 1px}
   .tracker-today-btn{width:100%;justify-content:center}
   .qada-hijri-grid,.qada-est-grid{gap:6px}
   .qada-stepper{flex-wrap:wrap;justify-content:flex-end}
   .tracker-excused-toggle-label{flex-wrap:wrap}
 }
-@media (max-width:380px){
+@media (max-width:416px){
   .history-grid:not(.is-30){grid-template-columns:repeat(4,minmax(0,1fr));overflow-x:visible;min-height:147px;--sk-h:137px}
 }
 @media (max-width:360px){
@@ -184,5 +184,6 @@ html[data-contrast="high"] .history-cell.is-future :is(.history-day-lbl,.history
   .history-cell.is-future{border-style:dashed;color:GrayText;opacity:1}
   .history-cell[aria-pressed="true"] .history-dot{background:transparent;border-color:var(--fc-active-fg)}
   .history-cell[aria-pressed="true"] .history-dot.on,.history-cell.is-complete[aria-pressed="true"] .history-dot.on{background:var(--fc-active-fg);border-color:var(--fc-active-fg)}
+  .qada-step-btn,.qada-tab,.qada-type-btn{border:1px solid var(--fc-track-border)}
   .qada-progress-fill{forced-color-adjust:none;background:var(--fc-active-bg)!important}
 }
