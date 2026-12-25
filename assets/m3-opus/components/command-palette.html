@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Command palette – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Command palette</h1><p>Every action in the app behind one shortcut. Press Ctrl+K, or ⌘K on a Mac, type a few letters and hit Enter.</p></header>
+
+<!-- Command palette CSS -->
+<style>
+.palette{width:min(560px,calc(100vw - 32px));border-radius:28px;background:var(--surface-container-high);overflow:hidden}
+dialog.palette{margin-block-start:min(16dvh,120px)}
+.palette .q{display:flex;align-items:center;gap:16px;height:64px;padding-inline:20px;border-bottom:1px solid var(--outline-variant);color:var(--on-surface-variant)}
+.palette input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:var(--on-surface);font:var(--body-lg);letter-spacing:.5px}
+.palette input::placeholder{color:var(--on-surface-variant);opacity:1}
+.palette .res{height:min(360px,60dvh);overflow:auto;padding:8px;scroll-padding:40px 8px}
+.palette h3{padding:12px 12px 8px;color:var(--on-surface-variant);font:var(--title-sm);letter-spacing:.1px}
+.palette .item{min-height:48px;padding-inline:12px;border-radius:12px}
+.palette .item.on{background:var(--secondary-container);color:var(--on-secondary-container)}.palette .item.on .icon{color:inherit}
+.palette kbd{min-width:24px;padding:2px 6px;border-radius:4px;background:var(--surface-container-lowest);color:var(--on-surface-variant);font:var(--label-md);text-align:center}
+.palette .none{padding:32px 16px;color:var(--on-surface-variant);font:var(--body-lg);text-align:center}
+.palette footer{display:flex;gap:16px;padding:12px 20px;border-top:1px solid var(--outline-variant);color:var(--on-surface-variant);font:var(--label-md)}
+</style>
+
+<section><h2>Palette</h2><div class="stage" id="spec" style="justify-content:center"></div></section>
+<section><h2>Try it</h2><div class="stage"><button class="btn tonal" id="open"><i class="icon">keyboard_command_key</i>Open the palette</button><span class="body-md" id="log" role="status"></span></div></section>
+<dialog class="palette" id="cp" aria-label="Command palette"></dialog>
+
+<!-- Command palette JS -->
+<script>{
+const {$,$$}=M3,CMD=[['Go to','home','Home','G H'],['Go to','folder','Projects','G P'],['Go to','settings','Settings','G S'],['Create','note_add','New document','N'],['Create','create_new_folder','New folder','Shift N'],['Create','person_add','Invite people',''],['Appearance','contrast','Switch light and dark','',()=>M3.apply({theme:M3.state.theme==='dark'?'light':'dark'},true)],['Appearance','format_textdirection_r_to_l','Switch reading direction','',()=>M3.apply({dir:M3.state.dir==='rtl'?'ltr':'rtl'},true)],['Account','logout','Sign out','']];
+const score=(t,q)=>{t=t.toLowerCase();if(t.includes(q))return 2;let i=0;for(const c of t)if(c===q[i])i++;return i===q.length?1:0};
+const make=(root,live)=>{
+  root.innerHTML='<div class="q"><i class="icon">search</i><input placeholder="Type a command" aria-label="Command" role="combobox" aria-expanded="true" autocomplete="off"><kbd>Esc</kbd></div><div class="res" role="listbox"></div><footer><span>↑↓ to move</span><span>Enter to run</span></footer>';
+  const q=$('input',root),r=$('.res',root);let at=0;
+  const mark=()=>$$('.item',r).forEach((x,i)=>{x.classList.toggle('on',i===at);x.setAttribute('aria-selected',i===at);if(i===at&&live)x.scrollIntoView({block:'nearest'})});
+  const draw=()=>{const v=q.value.trim().toLowerCase(),hits=CMD.filter(c=>!v||score(c[2]+' '+c[0],v)).sort((a,b)=>v?score(b[2],v)-score(a[2],v):0);let g='';r.innerHTML=hits.map(c=>{const h=!v&&c[0]!==g?`<h3>${g=c[0]}</h3>`:'';return`${h}<div class="item" role="option" data-i="${CMD.indexOf(c)}"><i class="icon">${c[1]}</i><span>${c[2]}</span>${c[3]?c[3].split(' ').map(k=>`<kbd>${k}</kbd>`).join(''):''}</div>`}).join('')||'<p class="none">No command matches that.</p>';at=0;mark()};
+  const run=x=>{if(!x)return;const c=CMD[x.dataset.i];if(live)root.close();$('#log').textContent=`Ran: ${c[2]}`;c[4]?.()};
+  q.oninput=draw;r.onclick=e=>run(e.target.closest('.item'));r.onpointermove=e=>{const x=e.target.closest('.item');if(x){const i=$$('.item',r).indexOf(x);if(i!==at){at=i;$$('.item',r).forEach((y,k)=>y.classList.toggle('on',k===at))}}};
+  q.onkeydown=e=>{const n=$$('.item',r),d={ArrowDown:1,ArrowUp:-1}[e.key];if(d&&n.length){e.preventDefault();at=(at+d+n.length)%n.length;mark()}if(e.key==='Enter'){e.preventDefault();run(n[at])}};
+  draw();return()=>{q.value='';draw();root.showModal();q.focus()};
+};
+const spec=document.createElement('div');spec.className='palette';$('#spec').append(spec);make(spec);const open=make($('#cp'),true);
+$('#open').onclick=open;addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();$('#cp').open?$('#cp').close():open()}});
+}</script>
+</main>
+</body>
+</html>

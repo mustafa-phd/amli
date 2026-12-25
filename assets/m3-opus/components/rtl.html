@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>RTL and LTR – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>RTL and LTR</h1><p>Set dir on the page or on any element. Every component uses logical properties, so one stylesheet serves both directions.</p></header>
+
+<!-- Direction CSS: note the logical properties, there is no left or right anywhere -->
+<style>
+.panel{flex:1 1 280px;max-width:360px;overflow:hidden;border-radius:28px;background:var(--surface-container-low)}
+.panel .top{display:flex;align-items:center;height:64px;padding-inline:8px}
+.panel .top b{flex:1;padding-inline:8px;font:var(--title-lg)}
+.panel .item>small{align-self:start;font:var(--label-sm)}
+.panel .body{display:grid;gap:16px;padding:8px 16px}
+.track{height:4px;border-radius:2px;background:linear-gradient(var(--primary) 0 0) no-repeat 0 0/60% 100% var(--secondary-container)}
+.track:dir(rtl){background-position:100% 0}
+.panel .foot{display:flex;justify-content:space-between;padding:8px 16px 16px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px}
+.two>div{padding:24px;border-radius:12px;background:var(--surface-container-low)}
+.two b{font:var(--title-md)}.two li{margin-top:8px;color:var(--on-surface-variant);font:var(--body-lg)}
+</style>
+
+<section><h2>Same markup, three languages</h2><div class="stage top" id="panels"></div></section>
+
+<section><h2>What mirrors</h2><div class="two">
+<div><b>Mirrors</b><ul><li>Reading order, alignment and spacing</li><li>Back, next and send icons (add .flip)</li><li>Progress bars, sliders and steppers</li><li>Swipe and arrow-key direction</li></ul></div>
+<div><b>Stays the same</b><ul><li>Numbers and phone numbers</li><li>Play, pause and other media controls</li><li>Clocks, check marks and logos</li><li>Code blocks</li></ul></div>
+</div></section>
+
+<!-- Direction JS -->
+<script>{
+const P=[['ltr','en','Inbox','Search messages','Laila Haddad','I\'ll be there at ten','9:41','Omar Khatib','Sent you the contract','8:05','60% uploaded','Back','Next'],
+['rtl','ar','البريد الوارد','البحث في الرسائل','ليلى حداد','سأصل في العاشرة صباحًا','٩:٤١','عمر الخطيب','أرسلت لك نسخة العقد','٨:٠٥','تم رفع ٦٠٪','رجوع','التالي'],
+['rtl','he','דואר נכנס','חיפוש בהודעות','נועה לוי','אגיע בעשר בבוקר','9:41','איתן כהן','שלחתי לך את החוזה','8:05','60% הועלו','הקודם','הבא']];
+M3.$('#panels').innerHTML=P.map(([d,l,t,s,a,am,at,b,bm,bt,u,back,next])=>`<div class="panel" dir="${d}" lang="${l}"><div class="top"><button class="icon-btn" aria-label="${back}"><i class="icon flip">arrow_back</i></button><b>${t}</b><button class="icon-btn" aria-label="⋮"><i class="icon">more_vert</i></button></div>
+<div class="body"><label class="field outlined wide" style="--field-bg:var(--surface-container-low)"><i class="icon">search</i><input placeholder=" "><span>${s}</span></label></div>
+<div class="item"><span class="avatar">${a[0]}</span><span>${a}<small>${am}</small></span><small>${at}</small></div><div class="item"><span class="avatar" style="background:var(--tertiary-container);color:var(--on-tertiary-container)">${b[0]}</span><span>${b}<small>${bm}</small></span><small>${bt}</small></div>
+<div class="body"><div class="track"></div><span class="cap">${u}</span></div><div class="foot"><button class="btn text">${back}</button><button class="btn filled">${next}<i class="icon flip">arrow_forward</i></button></div></div>`).join('');
+}</script>
+</main>
+</body>
+</html>

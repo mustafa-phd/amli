@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Chips and chip fields – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Chips and chip fields</h1><p>Assist, filter, input and suggestion chips, plus a text field that turns what you type into removable chips.</p></header>
+
+<!-- Chips CSS -->
+<style>
+.chip{display:inline-flex;align-items:center;gap:8px;height:32px;padding-inline:16px;border:1px solid var(--outline-variant);border-radius:8px;color:var(--on-surface);font:var(--label-lg);letter-spacing:.1px;white-space:nowrap;transition:background-color var(--fx),box-shadow var(--fx),color var(--fx)}
+.chip>.icon{font-size:18px;color:var(--primary)}
+.chip:has(>.icon:first-child){padding-inline-start:8px}
+.chip:is(.filter,.input,.suggest){color:var(--on-surface-variant)}
+.chip.elevated{border-color:transparent;background:var(--surface-container-low);box-shadow:var(--e1)}.chip.elevated:hover{box-shadow:var(--e2)}
+.chip:is(:disabled,[aria-disabled=true]){border-color:var(--off-bg);color:var(--off-fg)}.chip:is(:disabled,[aria-disabled=true])>.icon{color:inherit}
+/* Filter: the check mark makes room for itself */
+.chip.filter>.check{width:0;margin-inline-end:-8px;color:inherit;opacity:0;transition:width var(--spring-fast),margin var(--spring-fast),opacity var(--fx)}
+.chip.filter:has(>.check){padding-inline-start:16px}
+.chip.filter:is([aria-pressed=true],:has(:checked)){border-color:transparent;background:var(--secondary-container);color:var(--on-secondary-container)}
+.chip.filter:has(:checked)>.check{width:18px;margin:0 0 0 -8px;margin-inline:-8px 0;opacity:1}
+.chip.filter .icon:last-of-type:not(.check){color:inherit;margin-inline-end:-8px}
+/* Input chips */
+.chip.input{padding-inline:12px 8px}.chip.input>.icon:first-child{margin-inline-start:-4px}
+.chip.input .avatar{width:24px;height:24px;margin-inline-start:-8px;font:var(--label-md)}.chip.input:has(.avatar){border-radius:16px}
+.chip.input button{display:grid;place-items:center;width:18px;height:18px;border-radius:9px;color:inherit}.chip.input button .icon{font-size:18px}
+.chip.input button:focus-visible{outline:3px solid var(--secondary)}
+/* Chip field */
+.chipfield{position:relative;display:flex;flex-wrap:wrap;align-items:center;gap:8px;width:100%;max-width:560px;min-height:56px;padding:11px 12px;border-radius:4px;box-shadow:inset 0 0 0 1px var(--outline);cursor:text;transition:box-shadow var(--fx-fast)}
+.chipfield:hover{box-shadow:inset 0 0 0 1px var(--on-surface)}.chipfield:focus-within{box-shadow:inset 0 0 0 3px var(--primary)}
+.chipfield>input{flex:1;min-width:120px;height:32px;padding-inline:4px;border:0;outline:0;background:none;font:var(--body-lg);letter-spacing:.5px;caret-color:var(--primary)}
+.chipfield>span.label{position:absolute;inset-block-start:-8px;inset-inline-start:12px;padding-inline:4px;background:var(--surface);color:var(--on-surface-variant);font:var(--body-sm)}.chipfield:focus-within>span.label{color:var(--primary)}
+.sup{padding:4px 16px;color:var(--on-surface-variant);font:var(--body-sm)}
+</style>
+
+<section><h2>Types</h2><div class="stage"><button class="chip"><i class="icon">event</i>Add to calendar</button><label class="chip filter"><input class="sr" type="checkbox" checked><i class="icon check">check</i>Open now</label><span class="chip input"><span class="avatar">M</span>Mara Lind<button aria-label="Remove Mara Lind"><i class="icon">close</i></button></span><button class="chip suggest">Sounds good</button></div></section>
+
+<section><h2>Assist</h2><div class="stage"><button class="chip">Plain</button><button class="chip"><i class="icon">directions</i>Directions</button><button class="chip elevated"><i class="icon">call</i>Call</button><button class="chip" disabled><i class="icon">share</i>Share</button></div></section>
+
+<section><h2>Filter</h2><div class="stage" role="group" aria-label="Filters"><label class="chip filter"><input class="sr" type="checkbox" checked><i class="icon check">check</i>Breakfast</label><label class="chip filter"><input class="sr" type="checkbox"><i class="icon check">check</i>Outdoor seats</label><label class="chip filter"><input class="sr" type="checkbox"><i class="icon check">check</i>Step-free</label><button class="chip filter" popovertarget="p" data-manual><span id="pt">Price</span><i class="icon">arrow_drop_down</i></button><div class="menu" id="p" popover role="menu"><button class="item" role="menuitemradio" aria-checked="false"><span>Any price</span></button><button class="item" role="menuitemradio" aria-checked="false"><span>Under $15</span></button><button class="item" role="menuitemradio" aria-checked="false"><span>Under $30</span></button></div></div></section>
+
+<section><h2>Chip field</h2><div class="stage"><div style="width:100%;max-width:560px"><div class="chipfield" id="cf"><span class="label" id="cl">To</span><input aria-labelledby="cl" placeholder="Add a name or email"></div><p class="sup">Press Enter or comma to add. Backspace removes the last one.</p></div></div></section>
+
+<!-- Chips JS -->
+<script>{
+const {$,$$}=M3,f=$('#cf'),q=$('input',f);
+document.addEventListener('click',e=>{const b=e.target.closest('.chip.input button');if(!b)return;const c=b.closest('.chip');c.animate({opacity:0,scale:.8},{duration:120}).onfinish=()=>c.remove();if(f.contains(c))q.focus()});
+$('#p').onclick=e=>{const i=e.target.closest('.item');if(!i)return;$$('.item',$('#p')).forEach(x=>x.setAttribute('aria-checked',x===i));const any=i.textContent==='Any price';$('#pt').textContent=any?'Price':i.textContent;$('[popovertarget=p]').setAttribute('aria-pressed',!any)};
+const add=t=>{t=t.trim().replace(/,$/,'');if(!t||$$('.chip b',f).some(b=>b.textContent===t))return;const c=document.createElement('span');c.className='chip input';c.innerHTML='<span class="avatar"></span><b style="font:inherit"></b><button><i class="icon">close</i></button>';$('.avatar',c).textContent=t[0].toUpperCase();$('b',c).textContent=t;$('button',c).setAttribute('aria-label','Remove '+t);q.before(c);c.animate([{scale:.8,opacity:0},{}],{duration:250,easing:'cubic-bezier(.05,.7,.1,1)'})};
+['Mara Lind','dev@example.com'].forEach(add);f.addEventListener('click',e=>{if(e.target===f)q.focus()});
+q.onkeydown=e=>{if(e.key==='Enter'||e.key===','){e.preventDefault();add(q.value);q.value=''}else if(e.key==='Backspace'&&!q.value)$$('.chip',f).pop()?.remove()};q.onblur=()=>{add(q.value);q.value=''};
+}</script>
+</main>
+</body>
+</html>

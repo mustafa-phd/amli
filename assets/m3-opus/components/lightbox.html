@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lightbox – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Lightbox</h1><p>Opens photos over the page. Arrow keys and swipes move, a click zooms, Escape closes.</p></header>
+
+<!-- Lightbox CSS -->
+<style>
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));grid-auto-rows:140px;gap:8px;width:100%}
+.gallery button{overflow:hidden;border-radius:12px;transition:border-radius var(--spring-fast)}.gallery button:hover{border-radius:28px}
+.gallery button:first-child{grid-area:span 2/span 2}
+.gallery img{width:100%;height:100%;object-fit:cover}
+.box{width:100vw;height:100dvh;max-width:none;max-height:none;border-radius:0;background:#000;color:#fff;translate:0;overflow:hidden}
+.box[open]{display:grid;grid-template-rows:64px minmax(0,1fr) auto;translate:0}
+.box header{display:flex;align-items:center;gap:8px;padding-inline:16px 12px}.box header p{flex:1;font:var(--title-md)}.box .icon-btn{color:#fff}
+.box .view{position:relative;display:grid;place-items:center;min-height:0;overflow:hidden;touch-action:pan-y}
+.box .view img{max-width:100%;max-height:100%;object-fit:contain;cursor:zoom-in;transition:scale var(--emph),translate 200ms;user-select:none}
+.box .view img.zoom{scale:2.2;cursor:zoom-out}
+.box .view .icon-btn{position:absolute;inset-block-start:calc(50% - 24px);width:48px;height:48px;--r:24px;background:rgb(0 0 0/.5)}
+.box .prev{inset-inline-start:12px}.box .next{inset-inline-end:12px}
+.strip{display:flex;justify-content:center;gap:8px;padding:16px;overflow-x:auto}
+.strip button{flex:none;width:64px;height:44px;overflow:hidden;border-radius:8px;opacity:.55;transition:opacity var(--fx),border-radius var(--spring-fast)}
+.strip button[aria-current]{border-radius:16px;opacity:1;box-shadow:0 0 0 2px #000,0 0 0 4px #fff}.strip img{width:100%;height:100%;object-fit:cover}
+@media(max-width:600px){.strip{justify-content:flex-start}.box .view .icon-btn{display:none}}
+</style>
+
+<section><h2>Gallery</h2><div class="stage"><div class="gallery" id="gal"></div></div></section>
+<dialog class="box" id="box" aria-label="Photo viewer"><header><p id="cap" aria-live="polite"></p><button class="icon-btn" id="zoom" aria-label="Zoom"><i class="icon">zoom_in</i></button><button class="icon-btn" data-close aria-label="Close" autofocus><i class="icon">close</i></button></header>
+<div class="view"><img alt="" draggable="false"><button class="icon-btn prev" aria-label="Previous"><i class="icon flip">chevron_left</i></button><button class="icon-btn next" aria-label="Next"><i class="icon flip">chevron_right</i></button></div><div class="strip"></div></dialog>
+
+<!-- Lightbox JS -->
+<script>{
+const {$,$$}=M3,P=['Hintersee in autumn','Mount Hasan at dusk','Banff at sunset','Borçka lake','Painted hills','Blue Ridge trees','Pink hour'],d=$('#box'),img=$('.view img',d),strip=$('.strip',d);let i=0;
+$('#gal').innerHTML=P.map((p,n)=>`<button class="ring" data-n="${n}" aria-label="Open ${p}"><img data-photo="${n}" alt="${p}"></button>`).join('');
+strip.innerHTML=P.map((p,n)=>`<button class="ring" data-n="${n}" aria-label="${p}"><img src="${M3.photo(n,160,110)}" alt="" loading="lazy"></button>`).join('');
+const zoom=o=>{img.classList.toggle('zoom',o);$('#zoom .icon').textContent=o?'zoom_out':'zoom_in'};
+const show=(n,dir=0)=>{i=(n+P.length)%P.length;zoom(false);img.src=M3.photo(i,1800,1200);img.alt=P[i];$('#cap').textContent=`${P[i]} (${i+1} of ${P.length})`;$$('button',strip).forEach((b,k)=>{k===i?b.setAttribute('aria-current','true'):b.removeAttribute('aria-current')});if(dir)img.animate([{opacity:0,transform:`translateX(${dir*48*(M3.rtl()?-1:1)}px)`},{opacity:1,transform:'none'}],{duration:400,easing:'cubic-bezier(.05,.7,.1,1)'})};
+$('#gal').onclick=e=>{const b=e.target.closest('button');if(b){show(+b.dataset.n);d.showModal()}};
+strip.onclick=e=>{const b=e.target.closest('button');if(b)show(+b.dataset.n,Math.sign(b.dataset.n-i))};
+$('.prev',d).onclick=()=>show(i-1,-1);$('.next',d).onclick=()=>show(i+1,1);$('#zoom').onclick=()=>zoom(!img.classList.contains('zoom'));
+d.onkeydown=e=>{const f=M3.rtl()?-1:1,s={ArrowRight:f,ArrowLeft:-f}[e.key];if(s)show(i+s,s)};
+let moved=0;M3.drag(img,(k,e,s)=>{const x=e.clientX-s.x;if(k==='start')moved=0;else if(k==='move'){moved=x;if(!img.classList.contains('zoom'))img.style.translate=x+'px'}else{img.style.translate='';if(Math.abs(moved)>60&&!img.classList.contains('zoom')){const n=(moved<0?1:-1)*(M3.rtl()?-1:1);show(i+n,n)}else if(Math.abs(moved)<6)zoom(!img.classList.contains('zoom'))}});
+}</script>
+</main>
+</body>
+</html>

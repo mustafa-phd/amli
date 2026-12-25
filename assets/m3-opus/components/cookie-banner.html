@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cookie banner – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Cookie banner</h1><p>Refusing is as easy as accepting, and the choices open in place. The answer is remembered on this device.</p></header>
+
+<!-- Cookie banner CSS -->
+<style>
+.cookies{width:min(640px,100%);padding:24px;border-radius:28px;background:var(--surface-container-high);color:var(--on-surface);box-shadow:var(--e3)}
+.cookies h3{font:var(--headline-sm);letter-spacing:0}
+.cookies p{margin-top:8px;color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.cookies .more{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--emph),visibility 500ms}
+.cookies.open .more{grid-template-rows:1fr;visibility:visible}
+.cookies .more>div{min-height:0;overflow:hidden}
+.cookies label.item{padding-inline:0;margin-top:8px;border-radius:12px}
+.cookies footer{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}
+.cookies footer .btn:first-child{margin-inline-end:auto}
+#live{position:fixed;inset-block-end:16px;inset-inline:16px;z-index:60;margin-inline:auto;transition:translate var(--emph),opacity var(--fx),visibility 500ms}
+#live.gone{translate:0 120%;opacity:0;pointer-events:none;visibility:hidden}
+</style>
+
+<section><h2>Banner</h2><div class="stage" id="spec" style="justify-content:center"></div></section>
+<section><h2>Live</h2><div class="stage"><button class="btn filled" id="show">Show the banner</button><span class="body-md" id="saved" role="status"></span></div></section>
+
+<!-- Cookie banner JS -->
+<script>{
+const {$,$$}=M3,KEY='m3-cookies';
+const html=`<h3>Cookies on this site</h3><p>Some keep the site working. With your permission, others count visits and remember your settings.</p>
+<div class="more"><div><label class="item state"><span>Necessary<small>Sign-in, cart and security</small></span><input class="checkbox" type="checkbox" checked disabled></label><label class="item state"><span>Statistics<small>Which pages are visited, without your name</small></span><input class="checkbox" type="checkbox" name="stats"></label><label class="item state"><span>Preferences<small>Language and layout</small></span><input class="checkbox" type="checkbox" name="prefs"></label></div></div>
+<footer><button class="btn text" data-c="open" aria-expanded="false">Choose</button><button class="btn tonal" data-c="none">Only necessary</button><button class="btn filled" data-c="all">Accept all</button></footer>`;
+$('#spec').innerHTML=`<section class="cookies" aria-label="Cookie choices, example">${html}</section>`;
+const live=document.createElement('section');live.id='live';live.className='cookies gone';live.setAttribute('aria-label','Cookie choices');live.innerHTML=html;document.body.append(live);
+const tell=v=>$('#saved').textContent=v?`Saved choice: ${v}`:'No choice saved yet';let old='';try{old=localStorage[KEY]||''}catch{}tell(old);
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-c]');if(!b)return;const box=b.closest('.cookies'),k=b.dataset.c;
+  if(k==='open'){const o=box.classList.toggle('open');b.setAttribute('aria-expanded',o);$('[data-c=none]',box).textContent=o?'Save choices':'Only necessary';return}
+  const v=k==='all'?'all':['necessary',...$$('input[name]:checked',box).map(i=>i.name)].join(', ');
+  if(box===live){try{localStorage[KEY]=v}catch{}live.classList.add('gone')}tell(v);
+});
+$('#show').onclick=()=>{live.classList.remove('gone');$('[data-c=all]',live).focus({preventScroll:true})};
+}</script>
+</main>
+</body>
+</html>

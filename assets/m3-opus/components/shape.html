@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shape – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Shape</h1><p>A ten-step corner scale for containers, and a library of expressive shapes that morph into each other.</p></header>
+
+<!-- Shape CSS -->
+<style>
+.morph{display:grid;grid-template-columns:minmax(0,280px) minmax(0,1fr);gap:32px;align-items:center;width:100%}
+.morph>svg{width:100%;aspect-ratio:1;overflow:visible}
+.lib{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.lib button{display:grid;justify-items:center;gap:8px;padding:12px 4px;border-radius:16px;font:var(--label-md);letter-spacing:.5px;text-align:center}
+.lib svg{width:44px;height:44px;fill:var(--on-surface-variant)}
+.lib [aria-checked=true]{background:var(--secondary-container);color:var(--on-secondary-container)}
+.lib [aria-checked=true] svg{fill:currentColor}
+.corner{display:grid;gap:8px;font:var(--label-lg)}
+.corner i{display:block;width:120px;height:96px;background:var(--primary-container)}
+.corner small{color:var(--on-surface-variant);font:var(--body-sm)}
+@media(max-width:720px){.morph{grid-template-columns:1fr}.morph>svg{max-width:200px;margin:auto}}
+</style>
+
+<section><h2>Shape library</h2><div class="stage"><div class="morph">
+<svg viewBox="0 0 100 100" aria-hidden="true"><path id="big" data-shape="cookie9" fill="var(--primary)"/></svg>
+<div class="lib" id="lib" role="radiogroup" aria-label="Shape"></div></div></div></section>
+
+<section><h2>Corner radius scale</h2><div class="stage top" id="corners"></div></section>
+
+<!-- Shape JS -->
+<script>{
+const {$,$$}=M3,big=$('#big');big.setAttribute('d',M3.path('cookie9'));
+$('#lib').innerHTML=Object.keys(M3.shapes).map(k=>`<button class="state" role="radio" aria-checked="${k==='cookie9'}" data-k="${k}"><svg viewBox="0 0 100 100"><path d="${M3.path(k)}"/></svg>${k[0].toUpperCase()+k.slice(1).replace('-',' ')}</button>`).join('');
+$('#lib').onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('button',$('#lib')).forEach(x=>x.setAttribute('aria-checked',x===b));M3.morph(big,b.dataset.k)};
+$('#corners').innerHTML=[['None',0],['Extra small',4],['Small',8],['Medium',12],['Large',16],['Large increased',20],['Extra large',28],['Extra large increased',32],['Extra extra large',48],['Full',9999]].map(([n,r])=>`<div class="corner"><i style="border-radius:${r}px"></i><span>${n}<br><small>${r>99?'Half the height':r+'px'}</small></span></div>`).join('');
+}</script>
+</main>
+</body>
+</html>

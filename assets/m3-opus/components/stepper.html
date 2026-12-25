@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stepper – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Stepper</h1><p>Breaks a longer task into named steps, in a row or a column, with done, current and problem states.</p></header>
+
+<!-- Stepper CSS -->
+<style>
+.steps{display:flex;width:100%}
+.steps li{position:relative;flex:1;display:grid;justify-items:center;align-content:start;gap:8px;padding-inline:4px;color:var(--on-surface-variant);font:var(--label-lg);letter-spacing:.1px;text-align:center}
+.steps li+li::before{content:"";position:absolute;inset-block-start:15px;inset-inline:calc(-50% + 24px) calc(50% + 24px);height:2px;border-radius:1px;background:linear-gradient(var(--primary) 0 0) no-repeat 0 0/var(--fill,0%) 100% var(--outline-variant);transition:background-size var(--emph)}
+.steps:dir(rtl) li+li::before{background-position:100% 0}
+.steps .on::before,.steps .done::before{--fill:100%}
+.num{display:grid;place-items:center;width:32px;height:32px;border-radius:16px;background:var(--surface-container-highest);color:var(--on-surface-variant);font:var(--label-lg);transition:background-color var(--fx),border-radius var(--spring-fast)}
+.num .icon{font-size:20px}
+.on>.num,.on .head>.num{border-radius:10px;background:var(--primary);color:var(--on-primary)}
+.done>.num,.done .head>.num{background:var(--primary-container);color:var(--on-primary-container)}
+.bad>.num{background:var(--error)!important;color:var(--on-error)!important}.steps .bad{color:var(--error)}
+.steps .on{color:var(--on-surface)}
+.steps small{font:var(--body-sm);letter-spacing:.4px}
+/* Vertical */
+.vsteps li{position:relative;padding-bottom:8px}
+.vsteps li:not(:last-child)::before{content:"";position:absolute;inset-block:44px 4px;inset-inline-start:23px;width:2px;border-radius:1px;background:var(--outline-variant)}
+.vsteps .done:not(:last-child)::before{background:var(--primary)}
+.vsteps .head{display:flex;align-items:center;gap:16px;width:100%;min-height:48px;padding-inline:8px;border-radius:12px;font:var(--title-md);letter-spacing:.15px}
+.vsteps .body{display:grid;grid-template-rows:0fr;visibility:hidden;margin-inline-start:56px;transition:grid-template-rows var(--emph),visibility 500ms}
+.vsteps .on .body{grid-template-rows:1fr;visibility:visible}
+.vsteps .body>div{min-height:0;overflow:hidden}.vsteps .in{display:grid;justify-items:start;gap:16px;padding-block:8px 16px;color:var(--on-surface-variant);font:var(--body-md)}
+</style>
+
+<section><h2>Horizontal</h2><div class="stage col"><ol class="steps" id="h"></ol><div class="row" style="justify-content:space-between;margin-top:16px"><button class="btn text" id="back">Back</button><span class="body-lg" id="say" aria-live="polite"></span><button class="btn filled" id="next">Next</button></div></div></section>
+<section><h2>States</h2><div class="stage"><ol class="steps"><li class="done"><span class="num"><i class="icon">check</i></span>Account</li><li class="done bad"><span class="num"><i class="icon">priority_high</i></span>Payment<small>Card declined</small></li><li class="on" aria-current="step"><span class="num">3</span>Review</li><li><span class="num">4</span>Extras<small>Optional</small></li></ol></div></section>
+<section><h2>Vertical</h2><div class="stage col"><ol class="vsteps" id="v"></ol></div></section>
+
+<!-- Stepper JS -->
+<script>{
+const {$,$$}=M3,S=['Cart','Delivery','Payment','Review'];let i=1;
+const h=()=>{const l=$('#h');if(!l.children.length)l.innerHTML=S.map(()=>'<li><span class="num"></span><span></span></li>').join('');[...l.children].forEach((x,n)=>{x.className=n<i?'done':n===i?'on':'';n===i?x.setAttribute('aria-current','step'):x.removeAttribute('aria-current');x.firstChild.innerHTML=n<i?'<i class="icon">check</i>':n+1;x.lastChild.textContent=S[n]});$('#back').disabled=!i;$('#next').textContent=i>=S.length-1?(i===S.length?'Start over':'Place order'):'Next';$('#say').textContent=i<S.length?`Step ${i+1} of ${S.length}`:'Order placed'};h();
+$('#next').onclick=()=>{i=i>=S.length?0:i+1;h()};$('#back').onclick=()=>{i--;h()};
+const V=[['Connect the lamp','Plug it in and wait for the light to pulse blue.'],['Join your Wi-Fi','Use the 2.4 GHz network. The lamp can\'t see 5 GHz.'],['Name the room','The name is what you\'ll say to the assistant.']];let k=0;
+$('#v').innerHTML=V.map(([t,p],n)=>`<li><button class="head state"><span class="num">${n+1}</span>${t}</button><div class="body"><div><div class="in"><p>${p}</p><button class="btn tonal">${n===2?'Finish':'Continue'}</button></div></div></div></li>`).join('');
+const v=()=>[...$('#v').children].forEach((x,n)=>{x.className=n<k?'done':n===k?'on':'';$('.head',x).setAttribute('aria-expanded',n===k);$('.num',x).innerHTML=n<k?'<i class="icon">check</i>':n+1});v();
+$('#v').onclick=e=>{const li=e.target.closest('li'),n=[...$('#v').children].indexOf(li);if(e.target.closest('.head'))k=n;else if(e.target.closest('.btn'))k=n+1;v()};
+}</script>
+</main>
+</body>
+</html>

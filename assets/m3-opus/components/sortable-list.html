@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sortable list – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Sortable list</h1><p>Drag by the handle to reorder. On a keyboard, press Space on a handle, move with the arrow keys, then Space again to drop.</p></header>
+
+<!-- Sortable list CSS -->
+<style>
+.sort{position:relative;display:grid;gap:2px;width:400px;max-width:100%}
+.sort li{display:flex;align-items:center;gap:12px;min-height:64px;padding-inline:4px 16px;border-radius:4px;background:var(--surface-container-low);transition:translate var(--spring-fast),border-radius var(--spring-fast),box-shadow var(--fx),background-color var(--fx)}
+.sort li:first-child{border-start-start-radius:16px;border-start-end-radius:16px}.sort li:last-child{border-end-start-radius:16px;border-end-end-radius:16px}
+.sort li.held{z-index:2;border-radius:16px;background:var(--surface-container-high);box-shadow:var(--e4)}
+.sort li.follow{transition:border-radius var(--spring-fast),box-shadow var(--fx)}
+.sort .grip{touch-action:none;cursor:grab}.sort .held .grip{cursor:grabbing;color:var(--primary)}
+.sort span{flex:1;min-width:0;font:var(--body-lg)}.sort small{display:block;color:var(--on-surface-variant);font:var(--body-md)}
+.sort .n{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:14px;background:var(--secondary-container);color:var(--on-secondary-container);font:var(--label-lg)}
+.sort img{width:56px;height:40px;border-radius:8px;object-fit:cover}
+</style>
+
+<section><h2>Priorities</h2><div class="stage" style="gap:40px;align-items:flex-start"><ol class="sort" id="a" aria-label="Priorities"></ol><ol class="sort" id="b" aria-label="Playlist"></ol></div><p class="body-lg" id="out" style="margin-top:16px"></p></section>
+
+<!-- Sortable list JS -->
+<script>
+M3.sortable=(ul,on)=>{
+  const {$,$$}=M3,items=()=>[...ul.children],name=li=>$('span',li).firstChild.textContent,clear=()=>items().forEach(x=>x.style.translate='');
+  const commit=(li,to)=>{const l=items(),from=l.indexOf(li),a=l.map(x=>x.getBoundingClientRect().top);l.forEach(x=>{x.style.transition='none';x.style.translate=''});if(to!==from)to>from?l[to].after(li):l[to].before(li);l.forEach((x,i)=>{const d=a[i]-x.getBoundingClientRect().top;if(d)x.style.translate=`0 ${d}px`});void ul.offsetHeight;l.forEach(x=>{x.style.transition='';x.style.translate=''});on?.(items().map(name))};
+  items().forEach(li=>{
+    const g=$('.grip',li);let boxes,from,to,held=false;g.setAttribute('aria-label',`Reorder ${name(li)}`);
+    M3.drag(g,(k,e,s)=>{
+      const l=items();
+      if(k==='start'){boxes=l.map(x=>{const r=x.getBoundingClientRect();return r.top+r.height/2});from=to=l.indexOf(li);li.classList.add('held','follow')}
+      else if(k==='move'){const dy=M3.clamp(e.clientY-s.y,boxes[0]-boxes[from]-12,boxes.at(-1)-boxes[from]+12),c=boxes[from]+dy;li.style.translate=`0 ${dy}px`;to=boxes.reduce((b,y,i)=>Math.abs(y-c)<Math.abs(boxes[b]-c)?i:b,from);const h=li.offsetHeight+2;l.forEach((x,i)=>{if(x!==li)x.style.translate=i>from&&i<=to?`0 ${-h}px`:i<from&&i>=to?`0 ${h}px`:''})}
+      else{li.classList.remove('held','follow');commit(li,to);M3.say(`${name(li)}, position ${to+1} of ${l.length}`)}
+    });
+    g.addEventListener('keydown',e=>{
+      const l=items(),i=l.indexOf(li);
+      if(e.key===' '||e.key==='Enter'){e.preventDefault();held=!held;li.classList.toggle('held',held);g.setAttribute('aria-pressed',held);M3.say(held?`${name(li)} picked up. Use the arrow keys to move it.`:`Dropped at position ${i+1}`)}
+      else if(held&&(e.key==='ArrowUp'||e.key==='ArrowDown')){e.preventDefault();const t=i+(e.key==='ArrowUp'?-1:1);if(l[t]){commit(li,t);g.focus();M3.say(`Position ${t+1} of ${l.length}`)}}
+      else if(e.key==='Escape'&&held){held=false;li.classList.remove('held')}
+    });
+    g.addEventListener('blur',()=>setTimeout(()=>{if(document.activeElement!==g){held=false;li.classList.remove('held');g.removeAttribute('aria-pressed')}}));
+  });
+  on?.(items().map(name));
+};
+{
+const {$,$$}=M3,grip='<button class="icon-btn grip" data-manual><i class="icon">drag_indicator</i></button>';
+$('#a').innerHTML=[['Fix the date bug','Due today'],['Ship the new ticket layout','Due Thursday'],['Write the release notes','Due Friday'],['Review Omar\'s sketch','No date'],['Clean up old branches','No date']].map(([t,s])=>`<li>${grip}<span>${t}<small>${s}</small></span><b class="n"></b></li>`).join('');
+$('#b').innerHTML=[['Hintersee','Four minutes'],['Mount Hasan','Two minutes'],['Banff','Three minutes'],['Pink hour','Six minutes']].map(([t,s],i)=>`<li>${grip}<img data-photo="${[0,1,2,6][i]}" alt=""><span>${t}<small>${s}</small></span></li>`).join('');
+M3.sortable($('#a'),o=>{$$('#a .n').forEach((n,i)=>n.textContent=i+1);$('#out').textContent='First up: '+o[0]});M3.sortable($('#b'));
+}
+</script>
+</main>
+</body>
+</html>

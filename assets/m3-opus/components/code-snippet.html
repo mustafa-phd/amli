@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code snippet – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Code snippet</h1><p>Highlighted in the theme's own colors, with tabs, line numbers and a copy button. The highlighter is about ten lines and needs no library.</p></header>
+
+<!-- Code snippet CSS -->
+<style>
+.code{width:100%;border-radius:16px;overflow:hidden;background:var(--surface-container)}
+.code header{display:flex;align-items:center;gap:4px;min-height:48px;padding-inline:8px 4px;border-bottom:1px solid var(--outline-variant)}
+.code header b{padding-inline:8px;font:500 13px/20px var(--mono)}.code header .end{margin-inline-start:auto;display:flex}
+.code [role=tab]{height:32px;padding-inline:12px;border-radius:8px;color:var(--on-surface-variant);font:var(--label-lg)}.code [role=tab][aria-selected=true]{background:var(--secondary-container);color:var(--on-secondary-container)}
+.code pre{overflow:auto;padding-block:12px;direction:ltr;text-align:left;font:13px/22px var(--mono);letter-spacing:0;tab-size:2;outline-offset:-3px}
+.code ol{min-width:max-content;counter-reset:l}.code li{padding-inline:0 20px;counter-increment:l;white-space:pre}
+.code li::before{content:counter(l);position:sticky;left:0;display:inline-block;width:48px;margin-inline-end:12px;padding-inline-end:12px;background:var(--surface-container);color:var(--on-surface-variant);opacity:.7;text-align:end;user-select:none}
+.code li.hl{background:color-mix(in srgb,var(--primary) 12%,transparent);box-shadow:inset 3px 0 var(--primary)}.code li.hl::before{background:none}
+.code li.add{background:color-mix(in srgb,var(--success) 14%,transparent)}.code li.del{background:color-mix(in srgb,var(--error) 12%,transparent)}.code li.add::before{content:"+";color:var(--success);opacity:1;background:none}.code li.del::before{content:"−";color:var(--error);opacity:1;background:none}
+.code.wrap ol{min-width:0}.code.wrap li{white-space:pre-wrap;overflow-wrap:anywhere}
+.t0{color:var(--on-surface-variant);font-style:italic}.t1{color:var(--tertiary)}.t2{color:var(--primary);font-weight:500}.t3{color:var(--error)}.t4{color:var(--secondary);font-weight:500}
+.inline{display:inline-flex;align-items:center;gap:8px;height:48px;padding-inline:20px 4px;border-radius:24px;background:var(--surface-container-high);font:14px/20px var(--mono);letter-spacing:0;direction:ltr}
+</style>
+
+<section><h2>With tabs</h2><div class="code" id="c1"><header><div role="tablist" class="row" style="gap:4px"></div><span class="end"><button class="icon-btn" data-wrap aria-pressed="false" aria-label="Wrap long lines"><i class="icon">wrap_text</i></button><button class="icon-btn" data-copy aria-label="Copy"><i class="icon">content_copy</i></button></span></header><pre tabindex="0"><ol></ol></pre></div></section>
+<section><h2>Changes, and a one-liner</h2><div class="stage col"><div class="code" id="c2"><header><b>theme.css</b></header><pre tabindex="0"><ol></ol></pre></div><div><span class="inline"><span>npx serve .</span><button class="icon-btn" id="one" aria-label="Copy command"><i class="icon">content_copy</i></button></span></div></div></section>
+
+<!-- Code snippet JS -->
+<script>
+/* Groups: 0 comment, 1 string, 2 keyword or tag, 3 number, 4 function, attribute or property */
+M3.paint=(src,lang)=>{
+  const RX={js:/(\/\/.*)|(`[^`]*`|'[^']*'|"[^"]*")|\b(const|let|return|if|else|for|of|new|await|async|import|from|export|function|true|false|null)\b|\b(\d[\d.]*)\b|([\w$]+)(?=\()/g,css:/(\/\*.*?\*\/)|("[^"]*"|'[^']*'|#[\da-f]{3,8}\b)|([.:#]?[\w-]+(?=[^{};\n]*\{))|(\b\d[\d.]*(?:px|r?em|%|m?s|fr)?\b)|(-{0,2}[\w-]+)(?=\s*:)/gi,html:/(<!--.*?-->)|("[^"]*")|(<\/?[\w-]+|\/?>)|(\b\d+\b)|([\w-]+)(?==")/g},esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;');
+  let o='',i=0;for(const m of src.matchAll(RX[lang])){o+=esc(src.slice(i,m.index))+`<span class="t${m.slice(1).findIndex(x=>x!=null)}">${esc(m[0])}</span>`;i=m.index+m[0].length}return o+esc(src.slice(i));
+};
+{
+const {$,$$}=M3,lines=(s,l,cls={})=>M3.paint(s,l).split('\n').map((x,i)=>`<li class="${cls[i+1]||''}">${x||' '}</li>`).join('');
+const F={HTML:['html','<!-- One label wraps the whole field -->\n<label class="field outlined">\n  <i class="icon">mail</i>\n  <input type="email" placeholder=" ">\n  <span>Email</span>\n  <small>We only write about your booking</small>\n</label>',{2:'hl'}],CSS:['css','/* Corners tighten while pressed */\n.btn {\n  height: 40px;\n  border-radius: 20px;\n  background: var(--primary);\n  transition: border-radius 350ms;\n}\n.btn:active {\n  border-radius: 8px;\n}'],JS:['js','// Rebuild the theme from one color\nconst seed = \'0b57d0\';\nM3.apply({ seed, theme: \'dark\' });\n\n// Read any role back\nconst primary = M3.css(\'primary\');\nif (M3.rtl()) console.log(`Right to left, primary is ${primary}`);']};let now;
+const box=$('#c1'),tabs=$('[role=tablist]',box),show=k=>{now=k;$$('[role=tab]',tabs).forEach(t=>{const s=t.textContent===k;t.setAttribute('aria-selected',s);t.tabIndex=s?0:-1});const[l,s,h]=F[k];$('ol',box).innerHTML=lines(s,l,h)};
+tabs.innerHTML=Object.keys(F).map(k=>`<button class="state" role="tab">${k}</button>`).join('');tabs.onclick=e=>{const t=e.target.closest('[role=tab]');if(t)show(t.textContent)};
+tabs.onkeydown=e=>{const t=$$('[role=tab]',tabs),r=M3.rtl(tabs)?-1:1,d={ArrowRight:r,ArrowLeft:-r}[e.key];if(d){const n=t[(t.indexOf(document.activeElement)+d+t.length)%t.length];show(n.textContent);n.focus()}};show('HTML');
+const done=b=>{const i=$('.icon',b);i.textContent='check';setTimeout(()=>i.textContent='content_copy',1500)};
+$('[data-copy]').onclick=e=>{M3.copy(F[now][1]);done(e.currentTarget)};$('#one').onclick=e=>{M3.copy('npx serve .');done(e.currentTarget)};$('[data-wrap]').onclick=e=>box.classList.toggle('wrap',e.currentTarget.getAttribute('aria-pressed')!=='true');
+$('#c2 ol').innerHTML=lines(':root {\n  --md-sys-color-primary: #6750a4;\n  --md-sys-color-primary: #0b57d0;\n  --font: Roboto, sans-serif;\n}','css',{2:'del',3:'add'});
+}
+</script>
+</main>
+</body>
+</html>

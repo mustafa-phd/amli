@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Placeholders – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Placeholders</h1><p>Skeletons hold the layout while content loads, so nothing jumps when it arrives.</p></header>
+
+<!-- Placeholders CSS -->
+<style>
+.ph{display:block;height:14px;border-radius:7px;background:linear-gradient(100deg,var(--surface-container-highest) 40%,var(--surface-container-low) 50%,var(--surface-container-highest) 60%) 100% 0/300% 100%;animation:shimmer 1.6s linear infinite}
+.ph:dir(rtl){animation-direction:reverse}
+.ph.circle{width:40px;height:40px;border-radius:50%}.ph.block{height:140px;border-radius:12px}.ph.btnish{width:96px;height:40px;border-radius:20px}
+@keyframes shimmer{to{background-position:0 0}}
+.card{width:300px;border-radius:12px;overflow:hidden;background:var(--surface-container-low)}
+.card .pad{display:grid;gap:12px;padding:16px}
+.card img{width:100%;height:140px;object-fit:cover}
+.swap{animation:fade-in 300ms}@keyframes fade-in{0%{opacity:0}}
+</style>
+
+<section><h2>Card and list</h2><div class="stage top" style="gap:32px">
+<div class="card" aria-hidden="true"><span class="ph block" style="border-radius:0"></span><div class="pad"><span class="ph" style="width:60%;height:20px"></span><span class="ph"></span><span class="ph" style="width:80%"></span><span class="ph btnish"></span></div></div>
+<div style="flex:1;min-width:260px" aria-hidden="true"><div class="item"><span class="ph circle"></span><span><span class="ph" style="width:50%"></span><span class="ph" style="width:80%;margin-top:8px"></span></span></div><div class="item"><span class="ph circle"></span><span><span class="ph" style="width:40%"></span><span class="ph" style="width:70%;margin-top:8px"></span></span></div><div class="item"><span class="ph circle"></span><span><span class="ph" style="width:55%"></span><span class="ph" style="width:60%;margin-top:8px"></span></span></div></div></div></section>
+
+<section><h2>Loading to loaded</h2><div class="stage top"><div class="card" id="demo" aria-live="polite"></div><button class="btn tonal" id="again"><i class="icon">refresh</i>Load again</button></div></section>
+
+<!-- Placeholders JS -->
+<script>{
+const {$}=M3,d=$('#demo');
+const load=()=>{d.setAttribute('aria-busy','true');d.innerHTML='<span class="ph block" style="border-radius:0"></span><div class="pad"><span class="ph" style="width:60%;height:24px"></span><span class="ph" style="height:20px"></span></div>';setTimeout(()=>{d.setAttribute('aria-busy','false');d.innerHTML='<div class="swap"><img data-photo="6" alt="Mountains under a pink sky"><div class="pad"><b class="title-lg">Pink hour</b><p style="color:var(--on-surface-variant)">Twenty minutes after sunset, facing east.</p></div></div>'},1800)};
+$('#again').onclick=load;load();
+}</script>
+</main>
+</body>
+</html>

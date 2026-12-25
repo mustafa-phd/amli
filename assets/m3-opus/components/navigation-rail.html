@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navigation rail – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Navigation rail</h1><p>A 96px column for medium and large windows that expands to show full labels. The expanded rail takes over from the navigation drawer.</p></header>
+
+<!-- Navigation rail CSS -->
+<style>
+.rail{display:flex;flex-direction:column;align-items:center;gap:4px;flex:none;width:96px;height:100%;padding-block:44px 16px;background:var(--surface);overflow:hidden;transition:width var(--spring)}
+.rail .menu-btn{width:48px;height:48px;--r:24px}
+.rail .fab{display:flex;align-items:center;justify-content:center;gap:8px;height:56px;min-width:56px;margin-block:4px 32px;padding-inline:16px;border-radius:16px;background:var(--primary-container);color:var(--on-primary-container);font:var(--title-md);white-space:nowrap}
+.rail .fab b{display:none;font:inherit}
+.rail a{position:relative;display:grid;justify-items:center;gap:4px;width:100%;min-height:64px;padding-block:6px;outline:0;color:var(--on-surface-variant);font:var(--label-md);letter-spacing:.5px;cursor:pointer}
+.rail a>.icon{position:relative;display:grid;place-items:center;width:56px;height:32px;border-radius:16px}
+.rail a::before{content:"";position:absolute;inset-block-start:6px;inset-inline-start:calc(50% - 28px);width:56px;height:32px;border-radius:16px;transition:background-color var(--fx-fast)}
+.rail a:is(:hover,:focus-visible)::before{background:var(--hover-bg)}
+.rail a[aria-current]{color:var(--secondary)}
+.rail a[aria-current]>.icon{color:var(--on-secondary-container)}
+.rail a[aria-current]::before{background:var(--secondary-container)!important}
+.rail a:focus-visible::before{outline:3px solid var(--secondary);outline-offset:2px}
+.rail .badge{position:absolute;inset-block-start:8px;inset-inline-start:calc(50% + 4px);min-width:16px;height:16px;padding-inline:4px;border-radius:8px;background:var(--error);color:var(--on-error);font:var(--label-sm);text-align:center}
+/* Expanded: 220 to 360px, labels beside icons */
+.rail.open{width:240px;align-items:flex-start}
+.rail.open .menu-btn,.rail.open .fab{margin-inline-start:20px}
+.rail.open .fab b{display:block}
+.rail.open a{display:flex;align-items:center;gap:8px;width:auto;min-height:56px;margin-inline:20px;padding:0 16px;font:var(--label-lg);letter-spacing:.1px}
+.rail.open a>.icon{width:24px;height:24px}.rail.open a>span{position:relative}
+.rail.open a::before{inset:0;width:auto;height:auto;border-radius:28px}
+.rail.open a[aria-current]{color:var(--on-secondary-container)}
+.rail.open .badge{position:static;margin-inline-start:8px}
+.app{display:flex;width:100%;height:560px;border-radius:28px;overflow:hidden;box-shadow:0 0 0 1px var(--outline-variant)}
+.app>div{flex:1;min-width:0;margin-block:12px;margin-inline-end:12px;padding:24px;border-radius:16px;background:var(--surface-container-low)}
+</style>
+
+<section><h2>Collapsed and expanded</h2><p class="note">The menu button switches between the two.</p><div class="stage"><div class="app">
+<nav class="rail" id="rail" aria-label="Main"><button class="icon-btn menu-btn" aria-label="Expand navigation" aria-expanded="false"><i class="icon">menu</i></button><button class="fab" aria-label="Compose"><i class="icon">edit</i><b>Compose</b></button>
+<a tabindex="0" aria-current="page"><i class="icon">inbox</i><span>Inbox</span></a><a tabindex="0"><i class="icon">send</i><span>Sent</span></a><a tabindex="0"><i class="icon">chat_bubble</i><span>Chat</span><span class="badge">4</span></a><a tabindex="0"><i class="icon">groups</i><span>Spaces</span></a></nav><div><p class="headline-sm" id="where">Inbox</p></div></div></div></section>
+
+<section><h2>Side by side</h2><div class="stage top"><div class="app" style="width:auto;height:480px"><nav class="rail" aria-label="Collapsed example"><button class="icon-btn menu-btn" aria-label="Menu"><i class="icon">menu</i></button><a tabindex="0" aria-current="page" style="margin-top:32px"><i class="icon">home</i><span>Home</span></a><a tabindex="0"><i class="icon">folder</i><span>Files</span></a><a tabindex="0"><i class="icon">star</i><span>Starred</span></a></nav></div>
+<div class="app" style="width:auto;height:480px"><nav class="rail open" aria-label="Expanded example"><button class="icon-btn menu-btn" aria-label="Menu"><i class="icon">menu_open</i></button><button class="fab" style="margin-bottom:16px"><i class="icon">add</i><b>New file</b></button><a tabindex="0" aria-current="page"><i class="icon">home</i><span>Home</span></a><a tabindex="0"><i class="icon">folder</i><span>Files</span><span class="badge">12</span></a><a tabindex="0"><i class="icon">star</i><span>Starred</span></a></nav></div></div></section>
+
+<!-- Navigation rail JS -->
+<script>{
+const {$,$$}=M3;
+$$('.rail').forEach(r=>{
+  const m=$('.menu-btn',r);
+  if(m)m.onclick=()=>{const o=r.classList.toggle('open');m.setAttribute('aria-expanded',o);m.setAttribute('aria-label',o?'Collapse navigation':'Expand navigation');$('.icon',m).textContent=o?'menu_open':'menu'};
+  const pick=a=>{$$('[aria-current]',r).forEach(x=>x.removeAttribute('aria-current'));a.setAttribute('aria-current','page');if(r.id==='rail')$('#where').textContent=$('span',a).textContent};
+  $$('a',r).forEach(a=>{a.setAttribute('role','link');a.onclick=()=>pick(a);a.onkeydown=e=>{if(e.key==='Enter')pick(a)}});
+});
+}</script>
+</main>
+</body>
+</html>

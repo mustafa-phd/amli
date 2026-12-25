@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sliders – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Sliders</h1><p>A tall handle, a 6px gap on each side and a stop at the end of the track. Five sizes, stops, centered and vertical versions.</p></header>
+
+<!-- Sliders CSS: logical sizes throughout, so RTL and vertical need no extra rules -->
+<style>
+.slider{--p:0;--h:16px;--hh:44px;--r:8px;--x:calc(2px + (100% - 4px)*var(--p));position:relative;display:block;flex:none;inline-size:100%;block-size:var(--hh);min-inline-size:0;color:var(--on-surface)}
+.slider>span,.slider>output{position:absolute;pointer-events:none}
+.slider>.act,.slider>.ina{inset-block:calc((var(--hh) - var(--h))/2)}
+.slider>.act{inset-inline-start:0;inline-size:max(0px,calc(var(--x) - 8px));border-radius:2px;border-start-start-radius:var(--r);border-end-start-radius:var(--r);background:var(--primary)}
+.slider>.ina{inset-inline:calc(var(--x) + 8px) 0;border-radius:2px;border-start-end-radius:var(--r);border-end-end-radius:var(--r);background:var(--secondary-container)}
+.slider>.ina.pre{display:none}
+.slider>.thumb{inset-block:0;inset-inline-start:var(--x);inline-size:4px;margin-inline-start:-2px;border-radius:2px;background:var(--primary);transition:inline-size var(--fx-fast),margin var(--fx-fast)}
+.slider>input:is(:active,:focus-visible)~.thumb{inline-size:2px;margin-inline-start:-1px}
+.slider>input:focus-visible~.thumb{outline:3px solid var(--secondary);outline-offset:2px}
+.slider>.stop{inset-block-start:calc(50% - 2px);inset-inline-start:calc(4px + (100% - 12px)*var(--f));inline-size:4px;block-size:4px;border-radius:2px;background:var(--on-secondary-container)}
+.slider>.stop.in{background:var(--on-primary)}.slider>.stop.off{opacity:0}
+.slider>output{inset-block-end:calc(100% + 4px);inset-inline-start:var(--x);display:grid;place-items:center;min-width:48px;height:44px;padding-inline:12px;border-radius:22px;background:var(--inverse-surface);color:var(--inverse-on-surface);font:var(--label-lg);letter-spacing:.1px;translate:-50% 0;scale:0;transform-origin:50% 100%;transition:scale var(--spring-fast);z-index:1}
+.slider:dir(rtl)>output{translate:50% 0}
+.slider>input:is(:active,:focus-visible)~output{scale:1}
+.slider>input{appearance:none;position:absolute;inset:0;inline-size:100%;block-size:100%;margin:0;opacity:0;cursor:pointer;touch-action:pan-y}
+.slider>input::-webkit-slider-thumb{appearance:none;width:4px;height:var(--hh)}.slider>input::-moz-range-thumb{width:4px;height:var(--hh);border:0}
+.slider>.icon{position:absolute;inset-block-start:calc(50% - 12px);inset-inline-start:12px;color:var(--on-primary);pointer-events:none;transition:color var(--fx)}.slider.low>.icon{inset-inline-start:calc(var(--x) + 16px);color:var(--on-secondary-container)}
+/* Sizes */
+.slider.s{--h:24px}.slider.m{--h:40px;--hh:52px;--r:12px}.slider.l{--h:56px;--hh:68px;--r:16px}.slider.xl{--h:96px;--hh:108px;--r:28px}.slider.xl>.icon{font-size:32px;inset-block-start:calc(50% - 16px)}
+/* Centered: the active part grows from the middle */
+.slider.mid>.ina.pre{display:block;inset-inline:0 auto;inline-size:calc(min(50%,var(--x) - 6px) - 2px);border-radius:2px;border-start-start-radius:var(--r);border-end-start-radius:var(--r)}
+.slider.mid>.ina:not(.pre){inset-inline-start:calc(max(50%,var(--x) + 6px) + 2px)}
+.slider.mid>.act{inset-inline-start:min(50%,var(--x) + 8px);inline-size:max(0px,calc(max(50% - var(--x),var(--x) - 50%) - 8px));border-radius:2px}
+/* Vertical */
+.slider.vertical{flex:none;writing-mode:vertical-lr;direction:rtl;inline-size:240px;block-size:var(--hh)}
+.slider.vertical>input{writing-mode:vertical-lr;direction:rtl;touch-action:pan-x}.slider.vertical>input::-webkit-slider-thumb{width:var(--hh);height:4px}
+.slider.vertical>output{writing-mode:horizontal-tb;direction:ltr;inset:auto;left:calc(100% + 4px);bottom:var(--x);translate:0 50%;transform-origin:0 50%}
+.slider:has(:disabled){pointer-events:none}.slider:has(:disabled)>:is(.act,.thumb){background:var(--off-fg)}.slider:has(:disabled)>.ina{background:color-mix(in srgb,var(--on-surface) 12%,transparent)}.slider:has(:disabled)>.stop{background:var(--off-fg)}
+</style>
+
+<section><h2>Continuous, with stops and centered</h2><div class="stage col" style="gap:24px"><label class="slider"><input type="range" value="60" aria-label="Volume"></label><label class="slider" data-stops><input type="range" min="0" max="10" value="4" aria-label="Comfort"></label><label class="slider mid"><input type="range" min="-50" max="50" value="20" aria-label="Balance"></label><label class="slider"><input type="range" value="40" disabled aria-label="Disabled"></label></div></section>
+
+<section><h2>Sizes</h2><p class="note">Track heights of 16, 24, 40, 56 and 96px.</p><div class="stage col" style="gap:20px"><label class="slider"><input type="range" value="50" aria-label="Extra small"></label><label class="slider s"><input type="range" value="50" aria-label="Small"></label><label class="slider m"><input type="range" value="50" aria-label="Medium"><i class="icon">volume_up</i></label><label class="slider l"><input type="range" value="50" aria-label="Large"><i class="icon">light_mode</i></label><label class="slider xl"><input type="range" value="50" aria-label="Extra large"><i class="icon">light_mode</i></label></div></section>
+
+<section><h2>Vertical</h2><div class="stage" style="gap:40px;padding-inline-end:80px"><label class="slider vertical"><input type="range" value="70" aria-label="Bass"></label><label class="slider vertical m"><input type="range" value="45" aria-label="Mids"></label><label class="slider vertical l" data-stops><input type="range" min="0" max="5" value="2" aria-label="Treble"></label></div></section>
+
+<!-- Sliders JS -->
+<script>
+M3.$$('.slider').forEach(s=>{
+  const i=s.querySelector('input'),min=+i.min||0,max=i.max===''?100:+i.max,n='stops'in s.dataset?(max-min)/(+i.step||1):0;
+  i.insertAdjacentHTML('afterend','<span class="act"></span><span class="ina pre"></span><span class="ina"></span>'+(n?Array.from({length:n+1},(_,k)=>`<span class="stop" style="--f:${k/n}"></span>`).join(''):s.matches('.mid')?'<span class="stop" style="--f:0"></span><span class="stop" style="--f:1"></span>':'<span class="stop" style="--f:1"></span>')+'<span class="thumb"></span><output></output>');
+  const set=()=>{const p=(i.value-min)/(max-min);s.style.setProperty('--p',p);s.querySelector('output').textContent=i.value;s.classList.toggle('low',p<.12);const w=Math.max(s.offsetWidth,s.offsetHeight)||300;
+    s.querySelectorAll('.stop').forEach(t=>{const f=+t.style.getPropertyValue('--f'),a=s.matches('.mid')?p<.5?f>p&&f<.5:f<p&&f>.5:f<p;t.classList.toggle('in',a);t.classList.toggle('off',Math.abs(f-p)*w<12)})};
+  i.addEventListener('input',set);set();
+});
+</script>
+</main>
+</body>
+</html>

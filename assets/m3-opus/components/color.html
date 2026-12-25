@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Color – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Color</h1><p>Every component reads its colors from these roles. Pick a source color and the whole scheme follows, in light and dark.</p></header>
+
+<!-- Color CSS -->
+<style>
+.roles{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.roles.accent{grid-auto-flow:column;grid-template-rows:repeat(4,auto)}
+.roles.three{grid-template-columns:repeat(3,1fr)}
+.roles.five{grid-template-columns:repeat(5,1fr)}
+.role{display:flex;flex-direction:column;justify-content:space-between;gap:16px;min-height:80px;padding:12px 16px;border-radius:4px;font:var(--label-lg);letter-spacing:.1px}
+.role code{font:400 12px/16px var(--mono);letter-spacing:0}
+.stack{display:grid;gap:4px;border-radius:28px;overflow:hidden}
+.stack+.stack{margin-top:16px}
+.tones{display:grid;grid-template-columns:120px repeat(13,1fr);gap:2px;align-items:center}
+.tones b{font:var(--label-lg)}
+.tones i{display:grid;place-items:center;height:48px;font:500 11px/16px var(--font);font-style:normal}
+.tones i:nth-child(14n+2){border-start-start-radius:12px;border-end-start-radius:12px}
+.tones i:nth-child(14n){border-start-end-radius:12px;border-end-end-radius:12px}
+.seed{width:56px;height:56px;border-radius:28px;transition:border-radius var(--spring)}
+.seed[aria-checked=true]{border-radius:16px;box-shadow:0 0 0 3px var(--surface),0 0 0 6px var(--primary)}
+.own{display:flex;align-items:center;gap:12px;font:var(--label-lg)}
+.own input{width:56px;height:56px;padding:0;border:0;border-radius:16px;background:none;cursor:pointer}
+@media(max-width:720px){.roles.accent{grid-auto-flow:row;grid-template:none/1fr 1fr}.roles.five,.roles.three{grid-template-columns:1fr 1fr}.tones{grid-template-columns:repeat(13,1fr)}.tones b{grid-column:1/-1;margin-top:12px}.tones i{height:32px;font-size:9px}}
+</style>
+
+<section><h2>Roles</h2><p class="note">Select a role to copy its CSS variable.</p>
+<div class="stack"><div class="roles accent" id="accent"></div><div class="roles three" id="surf"></div><div class="roles five" id="cont"></div><div class="roles" id="on"></div></div></section>
+
+<section><h2>Source color</h2><div class="stage"><div class="row" id="seeds" role="radiogroup" aria-label="Source color"></div><label class="own"><input type="color" value="#6750a4">Custom</label></div></section>
+
+<section><h2>Fixed and inverse roles</h2><div class="stack"><div class="roles accent" style="grid-template-columns:repeat(3,1fr)" id="fixed"></div><div class="roles three" id="inv"></div></div></section>
+
+<section><h2>Tonal palettes</h2><div class="tones" id="tones"></div></section>
+
+<!-- Color JS -->
+<script>{
+const {$,$$}=M3,cap=s=>(s=s.replace(/-/g,' '),s[0].toUpperCase()+s.slice(1));
+const cell=(bg,fg)=>`<button class="role state" style="background:var(--md-sys-color-${bg});color:var(--md-sys-color-${fg})" data-t="${bg}"><span>${cap(bg)}</span><code></code></button>`;
+$('#accent').innerHTML=['primary','secondary','tertiary','error'].map(f=>cell(f,'on-'+f)+cell('on-'+f,f)+cell(f+'-container',`on-${f}-container`)+cell(`on-${f}-container`,f+'-container')).join('');
+$('#surf').innerHTML=['surface-dim','surface','surface-bright'].map(s=>cell(s,'on-surface')).join('');
+$('#cont').innerHTML=['lowest','low','','high','highest'].map(s=>cell('surface-container'+(s&&'-'+s),'on-surface')).join('');
+$('#on').innerHTML=cell('on-surface','surface')+cell('on-surface-variant','surface')+cell('outline','surface')+cell('outline-variant','on-surface');
+$('#fixed').innerHTML=['primary','secondary','tertiary'].map(f=>cell(f+'-fixed',`on-${f}-fixed`)+cell(f+'-fixed-dim',`on-${f}-fixed`)+cell(`on-${f}-fixed`,f+'-fixed')+cell(`on-${f}-fixed-variant`,f+'-fixed')).join('');
+$('#inv').innerHTML=cell('inverse-surface','inverse-on-surface')+cell('inverse-on-surface','inverse-surface')+cell('inverse-primary','inverse-surface');
+const SEEDS=['','0b57d0','006a6a','386a20','825500','b3261e','b90063'];
+$('#seeds').innerHTML=SEEDS.map(s=>`<button class="seed state" role="radio" data-s="${s}" style="background:#${s||'6750a4'}" aria-label="${s?'#'+s:'Baseline purple'}"></button>`).join('');
+const paint=()=>{
+  $$('.role').forEach(r=>$('code',r).textContent='#'+getComputedStyle(r).backgroundColor.match(/\d+/g).slice(0,3).map(v=>(+v).toString(16).padStart(2,'0')).join('').toUpperCase());
+  $$('.seed').forEach(b=>b.setAttribute('aria-checked',b.dataset.s===M3.state.seed));
+  const P=M3.palettes(M3.state.seed||'6750a4'),names={primary:'Primary',secondary:'Secondary',tertiary:'Tertiary',error:'Error',n:'Neutral',v:'Neutral variant'};
+  $('#tones').innerHTML=Object.entries(P).map(([k,[h,c]])=>`<b>${names[k]}</b>`+[0,10,20,30,40,50,60,70,80,90,95,99,100].map(t=>`<i style="background:${M3.tone(h,c,t)};color:${t<55?'#fff':'#000'}">${t}</i>`).join('')).join('');
+};
+addEventListener('m3change',()=>requestAnimationFrame(paint));paint();
+$('#seeds').onclick=e=>{const b=e.target.closest('.seed');if(b)M3.apply({seed:b.dataset.s},true)};
+$('.own input').oninput=e=>M3.apply({seed:e.target.value.slice(1)},true);
+$('.page').addEventListener('click',e=>{const r=e.target.closest('.role');if(!r)return;M3.copy(`var(--md-sys-color-${r.dataset.t})`);const c=$('code',r),o=c.textContent;c.textContent='Copied';setTimeout(()=>c.textContent=o,900)});
+}</script>
+</main>
+</body>
+</html>

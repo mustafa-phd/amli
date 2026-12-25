@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rating – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Rating</h1><p>Radio buttons dressed as stars, so a rating submits with the form. The read-only version shows fractions.</p></header>
+
+<!-- Rating CSS -->
+<style>
+.rating{display:inline-flex;--sz:24px}
+.rating label{display:grid;place-items:center;width:calc(var(--sz) + 16px);height:calc(var(--sz) + 16px);border-radius:50%;color:var(--on-surface-variant);transition:color var(--fx-fast)}
+.rating .icon{font-size:var(--sz);transition:font-variation-settings var(--fx),scale var(--spring-fast)}
+.rating label:is(:has(:checked),:has(~label :checked)){color:var(--primary)}
+.rating label:is(:has(:checked),:has(~label :checked)) .icon{font-variation-settings:"FILL" 1}
+/* Preview on hover */
+@media(hover:hover){
+.rating:hover label{color:var(--on-surface-variant)!important}.rating:hover label .icon{font-variation-settings:"FILL" 0}
+.rating:hover label:is(:hover,:has(~label:hover)){color:var(--primary)!important}.rating:hover label:is(:hover,:has(~label:hover)) .icon{font-variation-settings:"FILL" 1}
+}
+.rating label:active .icon{scale:1.25}
+.rating.lg{--sz:40px}
+.stars{position:relative;display:inline-block;direction:inherit;color:var(--outline-variant);font-size:0;white-space:nowrap}
+.stars .icon{font-size:var(--sz,20px)}
+.stars>span{position:absolute;inset-block:0;inset-inline-start:0;width:calc(var(--v)/5*100%);overflow:hidden;color:var(--primary)}
+.score{display:grid;grid-template-columns:auto 1fr;gap:8px 32px;align-items:center;width:100%;max-width:480px}
+.score .big{grid-row:span 5;display:grid;justify-items:center;gap:4px}.score .big b{font:var(--display-lg)}
+.score .bar{display:flex;align-items:center;gap:12px;font:var(--label-lg)}.score .bar i{flex:1;height:8px;border-radius:4px;background:linear-gradient(var(--primary) 0 0) no-repeat 0 0/var(--w) 100% var(--secondary-container)}.score .bar i:dir(rtl){background-position:100% 0}
+</style>
+
+<section><h2>Give a rating</h2><div class="stage" style="gap:24px"><fieldset class="rating lg" id="r1"><legend class="sr">Your rating</legend></fieldset><p class="title-md" id="say" role="status"></p></div></section>
+<section><h2>Other symbols</h2><div class="stage" style="gap:32px"><fieldset class="rating" id="r2" data-icon="favorite" data-v="3"><legend class="sr">How much do you like it?</legend></fieldset><fieldset class="rating" id="r3" data-icon="local_fire_department" data-v="2"><legend class="sr">How spicy is it?</legend></fieldset></div></section>
+<section><h2>Read-only and summary</h2><div class="stage"><div class="score"><div class="big"><b>4.6</b><span class="stars" role="img" aria-label="4.6 out of 5" style="--v:4.6"></span><small class="body-sm">218 reviews</small></div><div class="bar">5<i style="--w:72%"></i></div><div class="bar">4<i style="--w:18%"></i></div><div class="bar">3<i style="--w:6%"></i></div><div class="bar">2<i style="--w:3%"></i></div><div class="bar">1<i style="--w:1%"></i></div></div></div></section>
+
+<!-- Rating JS: only builds the markup and the caption -->
+<script>{
+const {$,$$}=M3,W=['','Poor','Fair','Good','Very good','Excellent'];
+$$('.rating').forEach(r=>{const ic=r.dataset.icon||'star',v=r.dataset.v||4;r.insertAdjacentHTML('beforeend',[1,2,3,4,5].map(n=>`<label class="state"><input class="sr" type="radio" name="${r.id}" value="${n}" aria-label="${n} of 5" ${+v===n?'checked':''}><i class="icon">${ic}</i></label>`).join(''))});
+const s='<i class="icon fill">star</i>'.repeat(5);$$('.stars').forEach(x=>x.innerHTML=s+`<span>${s}</span>`);
+const say=()=>$('#say').textContent=W[$('#r1 :checked').value];$('#r1').onchange=say;say();
+}</script>
+</main>
+</body>
+</html>

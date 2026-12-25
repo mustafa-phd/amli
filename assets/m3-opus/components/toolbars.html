@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Toolbars – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Toolbars</h1><p>Frequent actions for the current page, docked to an edge or floating above the content, in a standard or vibrant color.</p></header>
+
+<!-- Toolbars CSS -->
+<style>
+.toolbar{display:inline-flex;align-items:center;gap:4px;height:64px;padding:8px;border-radius:32px;background:var(--surface-container);color:var(--on-surface-variant);box-shadow:var(--e3)}
+.toolbar .icon-btn{width:48px;height:48px;--r:24px;--pr:12px;color:inherit}
+.toolbar .icon-btn[aria-pressed=true]{--r:12px;background:var(--secondary-container);color:var(--on-secondary-container)}
+.toolbar .main{background:var(--primary);color:var(--on-primary);width:64px}
+.toolbar.vertical{flex-direction:column;width:64px;height:auto}
+.toolbar.docked{display:flex;justify-content:space-between;width:100%;padding-inline:16px;border-radius:0;box-shadow:none}
+.toolbar.vibrant{background:var(--primary-container);color:var(--on-primary-container)}
+.toolbar.vibrant .icon-btn[aria-pressed=true]{background:var(--surface-container);color:var(--on-surface)}
+.toolbar.vibrant .main{background:var(--primary);color:var(--on-primary)}
+.with-fab{display:inline-flex;align-items:center;gap:8px}
+.with-fab .fab{display:grid;place-items:center;width:56px;height:56px;border-radius:16px;background:var(--secondary-container);color:var(--on-secondary-container);box-shadow:var(--e2)}
+.with-fab .vibrant+.fab{background:var(--tertiary-container);color:var(--on-tertiary-container)}
+.doc{flex:1;overflow:auto;padding:24px 24px 104px;font:var(--body-lg);outline:0}
+.phone .with-fab{position:absolute;inset-block-end:16px;inset-inline:0;justify-content:center;transition:translate var(--emph)}
+.phone .with-fab.away{translate:0 calc(100% + 24px)}
+</style>
+
+<section><h2>Floating</h2><div class="stage" style="gap:32px">
+<div class="toolbar" role="toolbar" aria-label="Formatting"><button class="icon-btn" aria-pressed="true" aria-label="Bold"><i class="icon">format_bold</i></button><button class="icon-btn" aria-pressed="false" aria-label="Italic"><i class="icon">format_italic</i></button><button class="icon-btn" aria-pressed="false" aria-label="Underline"><i class="icon">format_underlined</i></button><button class="icon-btn" aria-pressed="false" aria-label="Color"><i class="icon">format_color_text</i></button></div>
+<div class="toolbar vibrant" role="toolbar" aria-label="Photo"><button class="icon-btn" aria-label="Undo"><i class="icon flip">undo</i></button><button class="icon-btn" aria-label="Crop"><i class="icon">crop</i></button><button class="icon-btn main" aria-label="Save"><i class="icon">check</i></button><button class="icon-btn" aria-label="Adjust"><i class="icon">tune</i></button><button class="icon-btn" aria-label="More"><i class="icon">more_vert</i></button></div></div></section>
+
+<section><h2>With FAB and vertical</h2><div class="stage" style="gap:48px">
+<div class="with-fab"><div class="toolbar" role="toolbar" aria-label="Page"><button class="icon-btn" aria-label="Archive"><i class="icon">archive</i></button><button class="icon-btn" aria-label="Snooze"><i class="icon">schedule</i></button><button class="icon-btn" aria-label="Delete"><i class="icon">delete</i></button></div><button class="fab" aria-label="Reply"><i class="icon flip">reply</i></button></div>
+<div class="toolbar vertical" role="toolbar" aria-orientation="vertical" aria-label="Draw"><button class="icon-btn" aria-pressed="true" aria-label="Pen"><i class="icon">edit</i></button><button class="icon-btn" aria-pressed="false" aria-label="Marker"><i class="icon">ink_highlighter</i></button><button class="icon-btn" aria-pressed="false" aria-label="Shapes"><i class="icon">category</i></button></div>
+<div class="toolbar vertical vibrant" role="toolbar" aria-orientation="vertical" aria-label="Map"><button class="icon-btn" aria-label="Zoom in"><i class="icon">add</i></button><button class="icon-btn" aria-label="Zoom out"><i class="icon">remove</i></button><button class="icon-btn" aria-label="Locate"><i class="icon">my_location</i></button></div></div></section>
+
+<section><h2>Docked</h2><div class="stage"><div style="width:min(412px,100%);border-radius:16px;overflow:hidden"><div class="toolbar docked" role="toolbar" aria-label="Browser"><button class="icon-btn" aria-label="Back"><i class="icon flip">arrow_back</i></button><button class="icon-btn" aria-label="Forward"><i class="icon flip">arrow_forward</i></button><button class="icon-btn main" aria-label="New tab"><i class="icon">add</i></button><button class="icon-btn" aria-label="Tabs"><i class="icon">filter_none</i></button><button class="icon-btn" aria-label="More"><i class="icon">more_vert</i></button></div></div></div></section>
+
+<section><h2>Over content</h2><p class="note">Scroll down and it moves out of the way.</p><div class="stage"><div class="phone"><div class="doc" id="doc" tabindex="0"></div><div class="with-fab" id="ft"><div class="toolbar vibrant" role="toolbar" aria-label="Article"><button class="icon-btn" aria-pressed="false" aria-label="Like"><i class="icon">thumb_up</i></button><button class="icon-btn" aria-pressed="false" aria-label="Save"><i class="icon">bookmark</i></button><button class="icon-btn" aria-label="Share"><i class="icon">share</i></button></div><button class="fab" aria-label="Comment"><i class="icon">add_comment</i></button></div></div></div></section>
+
+<!-- Toolbars JS: arrow keys inside, hide on scroll -->
+<script>{
+const {$,$$}=M3;
+$$('[role=toolbar]').forEach(t=>t.onkeydown=e=>{const b=$$('button',t),f=M3.rtl(t)?-1:1,d={ArrowRight:f,ArrowLeft:-f,ArrowDown:1,ArrowUp:-1}[e.key];if(d){e.preventDefault();b[(b.indexOf(document.activeElement)+d+b.length)%b.length].focus()}});
+const d=$('#doc');let y=0;d.innerHTML='<p class="headline-sm">How fog forms on a lake</p>'+['On clear nights the ground loses heat fast, and the air just above the water cools with it.','Once that air reaches its dew point, vapor condenses into droplets small enough to hang in place.','The lake itself stays warmer than the air for weeks, so it keeps feeding moisture upward.','By mid-morning the sun warms the layer from above, and the fog lifts in sheets before it disappears.','Still evenings, clear skies and a warm week beforehand give the best chance of seeing it.'].map(p=>`<p style="margin-top:16px">${p}</p>`).join('');
+d.onscroll=()=>{const k=d.scrollTop-y;if(Math.abs(k)>6){$('#ft').classList.toggle('away',k>0);y=d.scrollTop}};
+}</script>
+</main>
+</body>
+</html>

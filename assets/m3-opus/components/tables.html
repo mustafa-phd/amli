@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tables – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Tables</h1><p>Plain HTML tables with 56px headers and 52px rows. Numbers line up at the end, text at the start. For sorting and paging, see Data grid.</p></header>
+
+<!-- Tables CSS -->
+<style>
+.tbl{width:100%;overflow:auto;border:1px solid var(--outline-variant);border-radius:12px}
+.tbl table{width:100%;font:var(--body-md);letter-spacing:.25px}
+.tbl caption{padding:16px;text-align:start;font:var(--title-md)}
+.tbl :is(th,td){height:52px;padding:8px 16px;border-bottom:1px solid var(--outline-variant);text-align:start;white-space:nowrap}
+.tbl thead th{height:56px;font:var(--title-sm);letter-spacing:.1px;background:var(--surface)}
+.tbl tbody th{font:inherit;font-weight:500}
+.tbl tbody tr:last-child>*{border-bottom:0}
+.tbl .n{text-align:end;font-variant-numeric:tabular-nums}
+.tbl tbody tr{transition:background-color var(--fx-fast)}
+.tbl tbody tr:hover{background:var(--hover-bg)}
+.tbl tr.sel{background:var(--secondary-container)!important}
+.tbl tfoot :is(th,td){height:56px;border-top:1px solid var(--outline-variant);border-bottom:0;font:var(--title-sm)}
+.tbl.dense :is(th,td){height:36px;padding-block:4px}
+.tbl.striped tbody tr:nth-child(even){background:var(--surface-container-low)}
+.tbl.sticky{max-height:280px}.tbl.sticky thead th{position:sticky;top:0;z-index:1;background:var(--surface-container)}
+.st{display:inline-flex;align-items:center;gap:6px;height:24px;padding-inline:8px;border-radius:8px;font:var(--label-md)}
+.st.paid{background:var(--success-container);color:var(--on-success-container)}.st.due{background:var(--warning-container);color:var(--on-warning-container)}.st.late{background:var(--error-container);color:var(--on-error-container)}
+/* Rows become cards on small screens */
+@media(max-width:560px){.tbl.stack{border:0}.tbl.stack thead{display:none}.tbl.stack tr{display:grid;margin-bottom:8px;padding:8px 0;border-radius:12px;background:var(--surface-container-low)}.tbl.stack :is(th,td){display:flex;justify-content:space-between;align-items:center;height:auto;min-height:36px;border:0;text-align:end}.tbl.stack :is(th,td)::before{content:attr(data-l);color:var(--on-surface-variant);font:var(--body-sm)}}
+</style>
+
+<section><h2>Basic</h2><div class="tbl stack"><table><caption>Invoices, July</caption><thead><tr><th scope="col">Client</th><th scope="col">Invoice</th><th scope="col">Sent</th><th scope="col">Status</th><th scope="col" class="n">Amount</th></tr></thead><tbody id="b"></tbody></table></div></section>
+<section><h2>Dense, striped, with a total</h2><div class="tbl dense striped"><table><thead><tr><th scope="col">Item</th><th scope="col" class="n">Hours</th><th scope="col" class="n">Rate</th><th scope="col" class="n">Total</th></tr></thead><tbody><tr><th scope="row">Site survey</th><td class="n">6</td><td class="n">$90</td><td class="n">$540</td></tr><tr><th scope="row">Floor plans</th><td class="n">22</td><td class="n">$90</td><td class="n">$1,980</td></tr><tr><th scope="row">Lighting plan</th><td class="n">9</td><td class="n">$110</td><td class="n">$990</td></tr><tr><th scope="row">Permit drawings</th><td class="n">14</td><td class="n">$110</td><td class="n">$1,540</td></tr></tbody><tfoot><tr><th scope="row">Total</th><td class="n">51</td><td></td><td class="n">$5,050</td></tr></tfoot></table></div></section>
+<section><h2>Sticky header</h2><div class="tbl sticky" tabindex="0" role="region" aria-label="Ferry departures"><table><thead><tr><th scope="col">Departs</th><th scope="col">To</th><th scope="col">Pier</th><th scope="col" class="n">Free seats</th></tr></thead><tbody id="s"></tbody></table></div></section>
+
+<!-- Tables JS: fills the examples -->
+<script>{
+const {$}=M3;
+$('#b').innerHTML=[['Harbor House','HH-0418','1 Jul','paid','$2,400.00'],['Lind Studio','LS-0102','4 Jul','due','$860.00'],['Varga & Co','VC-0077','9 Jul','late','$1,125.50'],['North Pier','NP-0031','16 Jul','due','$5,050.00']].map(([c,i,d,s,a])=>`<tr><th scope="row" data-l="Client">${c}</th><td data-l="Invoice">${i}</td><td data-l="Sent">${d}</td><td data-l="Status"><span class="st ${s}">${{paid:'Paid',due:'Due soon',late:'Overdue'}[s]}</span></td><td class="n" data-l="Amount">${a}</td></tr>`).join('');
+$('#s').innerHTML=Array.from({length:14},(_,i)=>`<tr><td>${String(6+Math.floor(i*.75)).padStart(2,'0')}:${['10','55','40','25'][i%4]}</td><td>${['Old Town','Lighthouse','West Bank'][i%3]}</td><td>${1+i%4}</td><td class="n">${(i*37+18)%120}</td></tr>`).join('');
+}</script>
+</main>
+</body>
+</html>

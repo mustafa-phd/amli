@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Selectable cards – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Selectable cards</h1><p>Cards wrapped around native radio buttons and checkboxes. They submit with the form and need no script to select.</p></header>
+
+<!-- Selectable cards CSS -->
+<style>
+.picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;width:100%}
+.pick{display:flex;flex-direction:column;gap:4px;padding:16px;border-radius:12px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--outline-variant);transition:background-color var(--fx),box-shadow var(--fx),border-radius var(--spring-fast)}
+.pick:has(:checked){border-radius:28px;background:var(--secondary-container);color:var(--on-secondary-container);box-shadow:inset 0 0 0 2px var(--primary)}
+.pick .top{display:flex;justify-content:space-between;margin-bottom:8px}
+.pick b{font:var(--title-md);letter-spacing:.15px}
+.pick small{color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.pick:has(:checked) small{color:inherit}
+.pick .mark{display:grid;place-items:center;width:24px;height:24px;border-radius:12px;box-shadow:inset 0 0 0 2px var(--on-surface-variant);transition:background-color var(--fx),box-shadow var(--fx)}
+.pick .mark .icon{font-size:18px;color:var(--on-primary);scale:0;transition:scale var(--spring-fast)}
+.pick:has(:checked) .mark{background:var(--primary);box-shadow:none}.pick:has(:checked) .mark .icon{scale:1}
+.pick.multi .mark{border-radius:6px}
+.pick:has(:disabled){color:var(--off-fg);pointer-events:none}.pick:has(:disabled) *{color:inherit}
+.pick img{width:calc(100% + 32px);max-width:none;height:120px;margin:-16px -16px 12px;object-fit:cover}
+.pick.media{overflow:hidden}.pick.media .mark{position:absolute;inset-block-start:12px;inset-inline-end:12px;background:var(--surface-container-high)}
+</style>
+
+<section><h2>One choice</h2><div class="stage"><div class="picks" role="radiogroup" aria-label="Plan">
+<label class="pick state"><input class="sr" type="radio" name="plan"><span class="top"><i class="icon">person</i><span class="mark"><i class="icon">check</i></span></span><b>Solo</b><small>One person, 5 GB</small><b class="title-lg" style="margin-top:12px">Free</b></label>
+<label class="pick state"><input class="sr" type="radio" name="plan" checked><span class="top"><i class="icon">group</i><span class="mark"><i class="icon">check</i></span></span><b>Team</b><small>Up to 10 people, 1 TB</small><b class="title-lg" style="margin-top:12px">$12 a month</b></label>
+<label class="pick state"><input class="sr" type="radio" name="plan"><span class="top"><i class="icon">apartment</i><span class="mark"><i class="icon">check</i></span></span><b>Company</b><small>No limits, single sign-on</small><b class="title-lg" style="margin-top:12px">$40 a month</b></label></div></div></section>
+
+<section><h2>Several choices</h2><div class="stage col"><div class="picks" role="group" aria-label="Topics" id="multi">
+<label class="pick media multi state"><input class="sr" type="checkbox" checked><img data-photo="2" alt=""><span class="mark"><i class="icon">check</i></span><b>Mountains</b><small>214 routes</small></label>
+<label class="pick media multi state"><input class="sr" type="checkbox"><img data-photo="0" alt=""><span class="mark"><i class="icon">check</i></span><b>Lakes</b><small>98 routes</small></label>
+<label class="pick media multi state"><input class="sr" type="checkbox"><img data-photo="5" alt=""><span class="mark"><i class="icon">check</i></span><b>Forests</b><small>160 routes</small></label></div><p class="body-md" id="count" role="status"></p></div></section>
+
+<section><h2>Disabled</h2><div class="stage"><div class="picks" style="max-width:420px"><label class="pick state"><input class="sr" type="radio" disabled><span class="top"><i class="icon">local_shipping</i></span><b>Same-day delivery</b><small>Not available at this address</small></label></div></div></section>
+
+<!-- Selectable cards JS -->
+<script>{
+const {$,$$}=M3,g=$('#multi'),say=()=>{const n=$$(':checked',g).length;$('#count').textContent=n?`${n} selected`:'Nothing selected'};g.onchange=say;say();
+}</script>
+</main>
+</body>
+</html>

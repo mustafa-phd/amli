@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tabs – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Tabs</h1><p>Primary tabs switch the main content, secondary tabs divide it further. Arrow keys move and the indicator follows.</p></header>
+
+<!-- Tabs CSS -->
+<style>
+.tabs{position:relative;display:flex;width:100%;border-bottom:1px solid var(--outline-variant);background:var(--surface);overflow-x:auto;scrollbar-width:none}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:90px;height:48px;padding-inline:16px;color:var(--on-surface-variant);font:var(--title-sm);letter-spacing:.1px;white-space:nowrap;transition:color var(--fx)}
+.tab:has(.icon){height:64px}
+.tab .in{display:inline-flex;align-items:center;gap:4px}
+.tab[aria-selected=true]{color:var(--primary)}
+.tab[aria-selected=true] .icon{font-variation-settings:"FILL" 1}
+.tabs .ind{position:absolute;inset-block-end:0;inset-inline-start:var(--x,0);width:var(--w,0);height:3px;border-radius:3px 3px 0 0;background:var(--primary);transition:inset-inline-start var(--emph),width var(--emph)}
+.tabs.secondary .tab{flex-direction:row;gap:8px;height:48px}
+.tabs.secondary .tab[aria-selected=true]{color:var(--on-surface)}
+.tabs.secondary .ind{height:2px;border-radius:0}
+.tabs.scrolls .tab{flex:none}
+.tab .n{min-width:16px;height:16px;padding-inline:4px;border-radius:8px;background:var(--error);color:var(--on-error);font:var(--label-sm);text-align:center}
+.wrap{width:100%;overflow:hidden;border-radius:16px;box-shadow:0 0 0 1px var(--outline-variant)}
+[role=tabpanel]{padding:24px;font:var(--body-lg)}
+</style>
+
+<section><h2>Primary</h2><div class="stage col"><div class="wrap"><div class="tabs" role="tablist" aria-label="Media"><button class="tab" role="tab"><i class="icon">videocam</i>Video</button><button class="tab" role="tab"><i class="icon">photo</i>Photos</button><button class="tab" role="tab"><i class="icon">audiotrack</i>Audio</button></div><div role="tabpanel">Four clips from the ferry crossing.</div><div role="tabpanel">Thirty-two photos, sorted by date.</div><div role="tabpanel">Two field recordings and a voice memo.</div></div>
+<div class="wrap"><div class="tabs" role="tablist" aria-label="Trip"><button class="tab" role="tab"><span class="in">Flights</span></button><button class="tab" role="tab"><span class="in">Trips <span class="n">3</span></span></button><button class="tab" role="tab"><span class="in">Explore</span></button></div><div role="tabpanel">Nothing booked yet.</div><div role="tabpanel">Three trips need a confirmation.</div><div role="tabpanel">Places near your saved list.</div></div></div></section>
+
+<section><h2>Secondary</h2><div class="stage"><div class="wrap"><div class="tabs secondary" role="tablist" aria-label="Details"><button class="tab" role="tab">Overview</button><button class="tab" role="tab">Specifications</button><button class="tab" role="tab">Reviews</button></div><div role="tabpanel">A light tent for two people.</div><div role="tabpanel">1.4 kg, 210 by 130 cm, 3-season.</div><div role="tabpanel">Rated 4.6 by 218 people.</div></div></div></section>
+
+<section><h2>Scrollable</h2><div class="stage"><div class="tabs scrolls" role="tablist" aria-label="Categories" id="many"></div></div></section>
+
+<!-- Tabs JS -->
+<script>{
+const {$,$$}=M3;let n=0;
+$('#many').innerHTML=['For you','Local','World','Business','Technology','Entertainment','Sport','Science','Health','Food','Travel'].map(t=>`<button class="tab" role="tab">${t}</button>`).join('');
+$$('.tabs').forEach(l=>{
+  const t=$$('.tab',l),p=[...l.parentElement.children].filter(x=>x.matches('[role=tabpanel]')),ind=document.createElement('span');ind.className='ind';l.append(ind);let at=0;
+  t.forEach((b,i)=>{b.id=`tab${n}-${i}`;if(p[i]){p[i].id=`panel${n}-${i}`;b.setAttribute('aria-controls',p[i].id);p[i].setAttribute('aria-labelledby',b.id);p[i].tabIndex=0}});n++;
+  const line=()=>{const b=t[at],r=b.getBoundingClientRect(),L=l.getBoundingClientRect(),rt=M3.rtl(l);let w=r.width,x=rt?L.right-r.right-l.scrollLeft:r.left-L.left+l.scrollLeft;
+    if(!l.matches('.secondary')){const g=document.createRange(),R=[...($('.in',b)||b).childNodes].filter(n=>!n.classList?.contains('ripple')).map(n=>{g.selectNode(n);return g.getBoundingClientRect()}).filter(k=>k.width),c=Math.max(24,Math.min(w-32,Math.max(...R.map(k=>k.right))-Math.min(...R.map(k=>k.left))));x+=(w-c)/2;w=c}
+    l.style.setProperty('--x',x+'px');l.style.setProperty('--w',w+'px');return{r,L}};
+  const pick=(i,f)=>{at=i;t.forEach((b,k)=>{b.setAttribute('aria-selected',k===i);b.tabIndex=k===i?0:-1});p.forEach((x,k)=>x.hidden=k!==i);const{r,L}=line();if(f){t[i].focus({preventScroll:true});l.scrollBy({left:r.left-L.left-(L.width-r.width)/2,behavior:'smooth'})}};
+  l.onclick=e=>{const b=e.target.closest('.tab');if(b)pick(t.indexOf(b),true)};
+  l.onkeydown=e=>{const f=M3.rtl(l)?-1:1,k={ArrowRight:at+f,ArrowLeft:at-f,Home:0,End:t.length-1}[e.key];if(k!=null){e.preventDefault();pick((k+t.length)%t.length,true)}};
+  pick(0);new ResizeObserver(line).observe(l);addEventListener('m3change',()=>requestAnimationFrame(line));document.fonts?.ready.then(line);
+});
+}</script>
+</main>
+</body>
+</html>

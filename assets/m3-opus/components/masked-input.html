@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Masked input – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Masked input</h1><p>Adds the spaces, slashes and brackets for you. The caret stays put when you edit in the middle.</p></header>
+
+<!-- Masked input CSS -->
+<style>
+.masked .ghost{grid-area:1/2;align-self:start;padding:16px;overflow:hidden;color:var(--on-surface-variant);opacity:0;white-space:pre;pointer-events:none;direction:ltr;transition:opacity var(--fx-fast)}
+.masked:not(.outlined) .ghost{padding:24px 16px 8px}
+.masked .ghost b{color:transparent;font:inherit}
+.masked:has(>input:focus) .ghost{opacity:.6}
+.masked>input{direction:ltr;font-variant-numeric:tabular-nums}.masked .ghost{font-variant-numeric:tabular-nums}
+.masked:dir(rtl)>input{text-align:end}.masked:dir(rtl) .ghost{text-align:end}
+</style>
+
+<section><h2>Common formats</h2><div class="stage top" style="gap:24px">
+<label class="field outlined masked"><i class="icon">call</i><input placeholder=" " inputmode="tel" data-mask="(###) ###-####" data-hint="(000) 000-0000" value="(415) 555-0132"><span>Phone</span><small></small></label>
+<label class="field outlined masked"><i class="icon">credit_card</i><input placeholder=" " inputmode="numeric" data-mask="#### #### #### ####" data-hint="0000 0000 0000 0000"><span>Card number</span><small></small></label>
+<label class="field outlined masked"><i class="icon">calendar_today</i><input placeholder=" " inputmode="numeric" data-mask="##/##/####" data-hint="MM/DD/YYYY"><span>Date of birth</span><small></small></label>
+<label class="field masked"><input placeholder=" " inputmode="numeric" data-mask="##:##" data-hint="HH:MM"><span>Start time</span><small></small></label>
+<label class="field masked"><input placeholder=" " data-mask="AAA-####" data-hint="ABC-1234" autocapitalize="characters"><span>License plate</span><small></small></label>
+<label class="field masked"><input placeholder=" " data-mask="AA## #### #### #### ####" data-hint="BE68 5390 0754 7034 0000"><span>IBAN</span><small></small></label></div></section>
+
+<section><h2>Money</h2><p class="note">Groups thousands as you type and keeps two decimals.</p><div class="stage"><label class="field outlined"><i class="icon">payments</i><input placeholder=" " inputmode="decimal" data-money value="1250"><span>Budget</span><small id="cents"></small></label></div></section>
+
+<!-- Masked input JS: # is a digit, A a letter, * either; anything else is filled in -->
+<script>
+M3.mask=(i,mask,hint='')=>{
+  const ok={'#':/\d/,A:/[a-z]/i,'*':/[a-z\d]/i},slots=[...mask].filter(c=>ok[c]).length,small=i.parentElement.querySelector('small');let g;
+  if(hint){g=document.createElement('div');g.className='ghost';g.setAttribute('aria-hidden','true');g.innerHTML='<b></b><span></span>';i.before(g)}
+  const fmt=v=>{const raw=v.replace(/[^a-z\d]/gi,'');let o='',k=0;for(const c of mask){if(k>=raw.length)break;if(ok[c]){while(k<raw.length&&!ok[c].test(raw[k]))k++;if(k<raw.length)o+=c==='A'?raw[k++].toUpperCase():raw[k++]}else o+=c}return o};
+  const set=()=>{
+    const at=i.selectionStart,end=at===i.value.length,before=i.value.slice(0,at).replace(/[^a-z\d]/gi,'').length;i.value=fmt(i.value);
+    if(!end&&document.activeElement===i){let n=before,p=0;while(n&&p<i.value.length)if(/[a-z\d]/i.test(i.value[p++]))n--;i.setSelectionRange(p,p)}
+    if(g){g.firstChild.textContent=i.value;g.lastChild.textContent=hint.slice(i.value.length)}
+    i.dispatchEvent(new CustomEvent('mask',{detail:{raw:i.value.replace(/[^a-z\d]/gi,''),complete:i.value.length===mask.length}}));
+  };
+  i.addEventListener('input',set);
+  i.addEventListener('blur',()=>{const n=i.value.replace(/[^a-z\d]/gi,'').length,bad=n>0&&n<slots;i.parentElement.classList.toggle('error',bad);if(small)small.textContent=bad?`${slots-n} more to go`:''});set();
+};
+{
+const {$,$$}=M3;$$('[data-mask]').forEach(i=>M3.mask(i,i.dataset.mask,i.dataset.hint));
+const m=$('[data-money]'),f=()=>{const at=m.value.length-m.selectionEnd;let[a,...d]=m.value.replace(/[^\d.]/g,'').split('.');a=a.replace(/^0+(?=\d)/,'').replace(/\B(?=(\d{3})+$)/g,',');m.value=a+(d.length?'.'+d.join('').slice(0,2):'');if(document.activeElement===m)m.setSelectionRange(m.value.length-at,m.value.length-at);$('#cents').textContent='Sent to the server as '+(Math.round((+m.value.replace(/,/g,'')||0)*100))+' cents'};m.oninput=f;f();
+}
+</script>
+</main>
+</body>
+</html>

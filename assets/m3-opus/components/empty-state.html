@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Empty state – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Empty state</h1><p>Says why there's nothing here and what to do about it, in one short line and one button.</p></header>
+
+<!-- Empty state CSS -->
+<style>
+.empty{display:grid;justify-items:center;gap:8px;flex:1 1 260px;padding:32px 16px;text-align:center}
+.empty .art{position:relative;display:grid;place-items:center;width:128px;height:128px;margin-bottom:8px;color:var(--fg,var(--on-primary-container))}
+.empty .art svg{position:absolute;inset:0;overflow:visible;fill:var(--bg,var(--primary-container))}
+.empty .art .icon{position:relative;font-size:48px}
+.empty h3{font:var(--headline-sm)}.empty p{max-width:32ch;color:var(--on-surface-variant);font:var(--body-lg);text-wrap:balance}
+.empty .btn{margin-top:8px}
+</style>
+
+<section><h2>Three reasons</h2><div class="stage top">
+<div class="empty"><div class="art"><svg viewBox="0 0 100 100"><path data-shape="cookie9"/></svg><i class="icon">photo_library</i></div><h3>No albums yet</h3><p>Group photos from a trip and share them with one link.</p><button class="btn filled"><i class="icon">add</i>New album</button></div>
+<div class="empty" style="--bg:var(--tertiary-container);--fg:var(--on-tertiary-container)"><div class="art"><svg viewBox="0 0 100 100"><path data-shape="clover4"/></svg><i class="icon">search_off</i></div><h3>Nothing for “ferrry”</h3><p>Check the spelling or search in all folders.</p><button class="btn tonal">Search everywhere</button></div>
+<div class="empty" style="--bg:var(--error-container);--fg:var(--on-error-container)"><div class="art"><svg viewBox="0 0 100 100"><path data-shape="soft-burst"/></svg><i class="icon">cloud_off</i></div><h3>Can't load your trips</h3><p>The connection dropped. Saved trips still open.</p><button class="btn outlined"><i class="icon">refresh</i>Try again</button></div></div></section>
+
+<!-- Empty state JS: the shape morphs once when the button gets attention -->
+<script>M3.$$('.empty').forEach(e=>{const p=M3.$('path',e),s=p.dataset.shape,b=M3.$('.btn',e);p.setAttribute('d',M3.path(s));b.onpointerenter=b.onfocus=()=>M3.morph(p,'circle');b.onpointerleave=b.onblur=()=>M3.morph(p,s)})</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Profile completion – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Profile completion</h1><p>Shows how far along someone is and what's left, with the next step always one tap away.</p></header>
+
+<!-- Profile completion CSS -->
+<style>
+.pc{display:grid;gap:16px;width:400px;max-width:100%;padding:24px;border-radius:28px;background:var(--surface-container-low)}
+.pc .hd{display:flex;align-items:center;gap:20px}
+.ring-p{position:relative;flex:none;width:96px;height:96px}
+.ring-p svg{position:absolute;inset:0;rotate:-90deg;fill:none;stroke-width:6;stroke-linecap:round}.ring-p:dir(rtl) svg{scale:1 -1}
+.ring-p .t{stroke:var(--secondary-container);transition:stroke-dasharray var(--emph)}.ring-p .a{stroke:var(--primary);transition:stroke-dasharray var(--emph)}
+.ring-p .avatar{position:absolute;inset:12px;width:72px;height:72px}
+.ring-p .pct{position:absolute;inset-block-end:-6px;inset-inline:0;width:max-content;margin-inline:auto;padding:2px 8px;border-radius:10px;background:var(--primary);color:var(--on-primary);font:var(--label-md);box-shadow:0 0 0 3px var(--surface-container-low)}
+.pc h3{font:var(--title-lg)}.pc .hd p{color:var(--on-surface-variant);font:var(--body-md)}
+.pc ul{display:grid;gap:2px}.pc li button{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding-inline:12px;border-radius:12px;font:var(--body-lg);transition:color var(--fx)}
+.pc li .icon{color:var(--outline)}.pc li small{margin-inline-start:auto;color:var(--primary);font:var(--label-lg)}
+.pc li.ok button{color:var(--on-surface-variant)}.pc li.ok .icon{color:var(--primary)}.pc li.ok small{color:var(--on-surface-variant);font:var(--label-md)}
+.pbar{display:grid;gap:8px;flex:1 1 280px;padding:16px;border-radius:16px;background:var(--surface-container-low)}.pbar .seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:4px}.pbar i{height:8px;border-radius:4px;background:var(--secondary-container);transition:background-color var(--fx-slow)}.pbar i.on{background:var(--primary)}
+</style>
+
+<section><h2>Ring with checklist</h2><div class="stage" style="gap:32px;justify-content:center"><div class="pc"><div class="hd"><div class="ring-p" role="progressbar" aria-label="Profile completion"><svg viewBox="0 0 96 96"><circle class="t" cx="48" cy="48" r="45"/><circle class="a" cx="48" cy="48" r="45"/></svg><span class="avatar"><img data-photo="p0" alt=""></span><span class="pct"></span></div><div><h3 id="t"></h3><p id="s" role="status"></p></div></div><ul id="l"></ul></div></div></section>
+<section><h2>As a bar</h2><p class="note">Follows the checklist above.</p><div class="stage"><div class="pbar"><b class="title-sm" id="bt"></b><div class="seg" id="seg"></div></div></div></section>
+
+<!-- Profile completion JS -->
+<script>{
+const {$,$$}=M3,S=[['Add a photo',20,1],['Confirm your email',20,1],['Write a short bio',20,0],['Add your city',15,0],['Link a calendar',25,0]],C=2*Math.PI*45;
+$('#l').innerHTML=S.map(([n,p])=>`<li><button class="state"><i class="icon"></i><span>${n}</span><small></small></button></li>`).join('');$('#seg').innerHTML=S.map(()=>'<i></i>').join('');
+const draw=()=>{
+  const p=S.reduce((a,s)=>a+s[1]*s[2],0),left=S.filter(s=>!s[2]).length,a=C*p/100,g=p>0&&p<100?12:0;$('.a').style.strokeDasharray=`${Math.max(.1,a-g/2)} ${C}`;$('.a').style.opacity=p?1:0;$('.t').style.strokeDasharray=p>=100?`0 ${C}`:`0 ${a+g/2} ${Math.max(0,C-a-g*1.5)} ${C}`;$('.t').style.opacity=p>=100?0:1;
+  $('.pct').textContent=p+'%';$('.ring-p').setAttribute('aria-valuenow',p);$('#t').textContent=p<100?'Almost there, Mara':'All set, Mara';$('#s').textContent=left?`${left} ${left===1?'thing':'things'} left. Teams reply sooner to full profiles.`:'Your profile is complete.';$('#bt').textContent=`Profile ${p}% complete`;
+  $$('#l li').forEach((l,i)=>{const ok=S[i][2];l.className=ok?'ok':'';$('.icon',l).textContent=ok?'check_circle':'radio_button_unchecked';$('.icon',l).classList.toggle('fill',!!ok);$('small',l).textContent=ok?'Done':`+${S[i][1]}%`;$$('#seg i')[i].classList.toggle('on',!!ok)});
+};
+$('#l').onclick=e=>{const l=e.target.closest('li');if(l){const s=S[$$('#l li').indexOf(l)];s[2]=s[2]?0:1;draw()}};draw();
+}</script>
+</main>
+</body>
+</html>

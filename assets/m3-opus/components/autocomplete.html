@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autocomplete – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Autocomplete</h1><p>Suggests while you type but accepts anything. Results can come from a server, and Tab takes the grey completion.</p></header>
+
+<!-- Autocomplete CSS -->
+<style>
+.auto{position:relative;width:360px;max-width:100%}.auto .field{width:100%}
+.auto .ghost{grid-area:1/2;align-self:start;padding:16px;overflow:hidden;color:var(--on-surface-variant);opacity:.6;white-space:pre;pointer-events:none;text-align:start}
+.auto .ghost b{color:transparent;font:inherit}
+.menu .item mark{background:none;color:inherit;font-weight:700}
+.menu .item.on::before{opacity:.1}
+.menu .item small{font:var(--body-sm)}
+.menu .msg{display:flex;align-items:center;gap:12px;padding:12px 16px;color:var(--on-surface-variant);font:var(--body-md)}
+.spin{width:20px;height:20px;border:2.5px solid var(--primary);border-inline-end-color:transparent;border-radius:50%;animation:spin .9s linear infinite}@keyframes spin{to{rotate:1turn}}
+</style>
+
+<section><h2>From a server</h2><p class="note">Try "am" or "por". The delay is simulated.</p><div class="stage" style="min-height:320px;align-items:flex-start"><div class="auto" data-remote><label class="field outlined"><i class="icon">flight_takeoff</i><input placeholder=" " autocomplete="off"><span>From</span><small>City or airport code</small></label></div></div></section>
+<section><h2>With inline completion</h2><div class="stage"><div class="auto" data-ghost><label class="field outlined"><input placeholder=" " autocomplete="off" type="email"><span class="lab">Email</span><small>Press Tab to complete the domain</small></label></div></div></section>
+
+<!-- Autocomplete JS -->
+<script>{
+const {$,$$}=M3,DB=[['Amsterdam','Schiphol','AMS'],['Ankara','Esenboğa','ESB'],['Athens','Eleftherios Venizelos','ATH'],['Barcelona','El Prat','BCN'],['Belgrade','Nikola Tesla','BEG'],['Copenhagen','Kastrup','CPH'],['Istanbul','Istanbul Airport','IST'],['Lisbon','Humberto Delgado','LIS'],['Porto','Francisco Sá Carneiro','OPO'],['Portland','Portland International','PDX'],['Prague','Václav Havel','PRG'],['Zagreb','Franjo Tuđman','ZAG']];
+const fetchCities=q=>new Promise(r=>setTimeout(()=>r(DB.filter(c=>c.join(' ').toLowerCase().includes(q))),450));
+$$('[data-remote]').forEach(a=>{
+  const f=$('.field',a),i=$('input',a),m=document.createElement('div');m.className='menu';m.id='auto-list';m.popover='manual';m.dataset.free=m.dataset.match='';m.setAttribute('role','listbox');a.append(m);i.setAttribute('role','combobox');i.setAttribute('aria-controls',m.id);i.setAttribute('aria-expanded','false');let at=-1,run=0,t;
+  const bold=(s,q)=>{const k=s.toLowerCase().indexOf(q);return k<0?s:`${s.slice(0,k)}<mark>${s.slice(k,k+q.length)}</mark>${s.slice(k+q.length)}`};
+  const show=h=>{m.innerHTML=h;if(!m.matches(':popover-open'))m.showPopover();M3.place(m,f);i.setAttribute('aria-expanded','true')},hide=()=>{run++;clearTimeout(t);if(m.matches(':popover-open'))m.hidePopover();i.setAttribute('aria-expanded','false');at=-1};
+  const pick=o=>{if(!o)return;i.value=o.dataset.v;hide()};
+  i.oninput=()=>{const q=i.value.trim().toLowerCase();at=-1;clearTimeout(t);if(!q)return hide();const me=++run;t=setTimeout(async()=>{show('<div class="msg"><span class="spin"></span>Looking for airports</div>');const r=await fetchCities(q);if(me!==run)return;show(r.map(([c,n,k],x)=>`<div class="item" role="option" id="ac${x}" data-v="${c} (${k})"><i class="icon">location_on</i><span>${bold(c,q)}<small>${bold(n,q)}</small></span><kbd>${bold(k,q)}</kbd></div>`).join('')||`<div class="msg">No airport found. We'll use “${i.value.replace(/</g,'&lt;')}” as you typed it.</div>`)},180)};
+  i.onkeydown=e=>{const o=$$('.item',m),d={ArrowDown:1,ArrowUp:-1}[e.key];if(d&&o.length&&m.matches(':popover-open')){e.preventDefault();at=(at+d+o.length)%o.length;o.forEach((x,k)=>{x.classList.toggle('on',k===at);x.setAttribute('aria-selected',false)});i.setAttribute('aria-activedescendant',o[at].id);o[at].scrollIntoView({block:'nearest'})}if(e.key==='Enter'&&at>=0){e.preventDefault();pick(o[at])}if(e.key==='Escape')hide()};
+  m.onpointerdown=e=>e.preventDefault();m.onclick=e=>pick(e.target.closest('.item'));i.onblur=hide;
+});
+$$('[data-ghost]').forEach(a=>{
+  const i=$('input',a),g=document.createElement('div'),D=['gmail.com','outlook.com','icloud.com','proton.me','example.com'];g.className='ghost';g.setAttribute('aria-hidden','true');i.before(g);let rest='';
+  i.oninput=()=>{const[u,d]=i.value.split('@'),m=u&&d!=null&&D.find(x=>x.startsWith(d)&&x!==d);rest=m?m.slice(d.length):'';g.innerHTML='<b></b><span></span>';g.firstChild.textContent=i.value;g.lastChild.textContent=rest};
+  i.onkeydown=e=>{const end=i.selectionStart==null||i.selectionStart===i.value.length;if(rest&&end&&(e.key==='Tab'&&!e.shiftKey||e.key==='ArrowRight')){e.preventDefault();i.value+=rest;i.oninput()}};
+});
+}</script>
+</main>
+</body>
+</html>

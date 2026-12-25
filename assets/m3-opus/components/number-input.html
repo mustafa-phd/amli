@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Number input – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Number input</h1><p>Plus and minus buttons around a field you can also type in. Hold a button to count faster.</p></header>
+
+<!-- Number input CSS -->
+<style>
+.num{display:inline-flex;align-items:center;gap:2px}
+.num button{display:grid;place-items:center;width:48px;height:40px;border-radius:4px;background:var(--secondary-container);color:var(--on-secondary-container);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx);touch-action:manipulation}
+.num button:first-child{border-start-start-radius:20px;border-end-start-radius:20px}.num button:last-child{border-start-end-radius:20px;border-end-end-radius:20px}
+.num button:active{border-radius:12px}
+.num button:disabled{background:var(--off-bg);color:var(--off-fg)}
+.num button .icon{font-size:20px}
+.num input{width:64px;height:40px;border:0;border-radius:4px;outline:0;background:var(--surface-container-high);font:var(--title-md);text-align:center;font-variant-numeric:tabular-nums}
+.num input:focus-visible{box-shadow:inset 0 0 0 2px var(--primary)}
+.num.plain{gap:0;border:1px solid var(--outline);border-radius:4px}.num.plain button{width:40px;height:54px;background:none;color:var(--on-surface-variant);border-radius:4px}.num.plain input{height:54px;background:none;font:var(--body-lg)}.num.plain:focus-within{outline:2px solid var(--primary);outline-offset:-1px}.num.plain input:focus-visible{box-shadow:none}
+.lineitem{display:flex;align-items:center;justify-content:space-between;gap:16px;width:360px;max-width:100%;padding:12px 16px;border-radius:12px;background:var(--surface-container-low);font:var(--body-lg)}.lineitem small{display:block;color:var(--on-surface-variant);font:var(--body-md)}
+</style>
+
+<section><h2>Styles</h2><div class="stage" style="gap:32px"><div class="num" data-min="0" data-max="10" data-label="Guests"><input value="2"></div><div class="num plain" data-min="0" data-max="100" data-step="5" data-label="Percent"><input value="25"></div><div class="num" data-min="0" data-max="1" data-step="0.1" data-label="Opacity"><input value="0.8"></div></div></section>
+<section><h2>In a list</h2><div class="stage col" id="guests"><div class="lineitem"><span>Adults<small>13 or older</small></span><div class="num" data-min="1" data-max="8" data-label="Adults"><input value="2"></div></div><div class="lineitem"><span>Children<small>2 to 12</small></span><div class="num" data-min="0" data-max="6" data-label="Children"><input value="0"></div></div><p class="body-lg" id="sum" role="status"></p></div></section>
+
+<!-- Number input JS -->
+<script>
+M3.$$('.num').forEach(n=>{
+  const i=n.querySelector('input'),d=n.dataset,min=+(d.min??-Infinity),max=+(d.max??Infinity),step=+(d.step||1),dec=(String(step).split('.')[1]||'').length;
+  i.insertAdjacentHTML('beforebegin',`<button type="button" class="state" tabindex="-1" aria-label="Less, ${d.label}"><i class="icon">remove</i></button>`);i.insertAdjacentHTML('afterend',`<button type="button" class="state" tabindex="-1" aria-label="More, ${d.label}"><i class="icon">add</i></button>`);
+  const[a,b]=n.querySelectorAll('button');Object.entries({role:'spinbutton',inputmode:'decimal','aria-label':d.label,'aria-valuemin':min,'aria-valuemax':max}).forEach(([k,v])=>i.setAttribute(k,v));
+  const set=v=>{v=M3.clamp(isNaN(v)?min:v,min,max).toFixed(dec);i.value=v;i.setAttribute('aria-valuenow',v);a.disabled=+v<=min;b.disabled=+v>=max;n.dispatchEvent(new CustomEvent('value',{detail:+v,bubbles:true}))},by=k=>set(+i.value+k*step);
+  [[a,-1],[b,1]].forEach(([x,k])=>{let t;const stop=()=>clearTimeout(t),go=ms=>{by(k);if(!x.disabled)t=setTimeout(go,ms,Math.max(40,ms*.85))};x.onpointerdown=e=>{if(!e.button){by(k);t=setTimeout(go,450,160)}};x.onpointerup=x.onpointerleave=x.onpointercancel=stop;x.onclick=e=>{if(!e.detail)by(k)}});
+  i.onkeydown=e=>{const k={ArrowUp:1,ArrowDown:-1,PageUp:10,PageDown:-10}[e.key];if(k){e.preventDefault();by(k)}};i.onchange=()=>set(parseFloat(i.value.replace(',','.')));set(+i.value);
+});
+{const g=M3.$('#guests'),f=()=>{const[a,c]=M3.$$('.num input',g).map(i=>+i.value);M3.$('#sum').textContent=`${a+c} guest${a+c===1?'':'s'}`};g.addEventListener('value',f);f()}
+</script>
+</main>
+</body>
+</html>

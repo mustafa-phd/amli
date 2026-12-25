@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Wheel picker – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Wheel picker</h1><p>Columns that spin and snap, built on native scrolling. Works with touch, wheel, arrow keys or a click on any row.</p></header>
+
+<!-- Wheel picker CSS -->
+<style>
+.wheels{position:relative;display:inline-flex;direction:ltr;padding-inline:16px;border-radius:28px;background:var(--surface-container-high)}
+.wheels::before{content:"";position:absolute;inset-inline:16px;top:calc(50% - 24px);height:48px;border-radius:16px;background:var(--secondary-container)}
+.wheel{position:relative;width:88px;height:240px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;overscroll-behavior:contain;outline:0;perspective:600px;mask:linear-gradient(transparent,#000 35%,#000 65%,transparent)}
+.wheel::-webkit-scrollbar{display:none}
+.wheel::before,.wheel::after{content:"";display:block;height:96px}
+.wheel div{display:grid;place-items:center;height:48px;scroll-snap-align:center;color:var(--on-surface-variant);font:var(--title-lg);cursor:pointer;user-select:none}
+.wheel div[aria-selected=true]{color:var(--on-secondary-container)}
+.wheel.wide{width:140px}
+.wheels:has(.wheel:focus-visible)::before{outline:3px solid var(--secondary);outline-offset:2px}
+</style>
+
+<section><h2>Time and date</h2><div class="stage" style="gap:32px;justify-content:center"><div class="wheels" id="time"></div><div class="wheels" id="date"></div></div><p class="body-lg" id="out" role="status" style="margin-top:16px;text-align:center"></p></section>
+
+<!-- Wheel picker JS -->
+<script>{
+const {$,$$,clamp}=M3,H=48;
+const wheel=(box,label,items,at,wide)=>{
+  const w=document.createElement('div');w.className='wheel'+(wide?' wide':'');w.tabIndex=0;w.setAttribute('role','listbox');w.setAttribute('aria-label',label);box.append(w);let i=at,raf=0;
+  const fill=l=>{items=l;w.innerHTML=l.map((t,k)=>`<div role="option" id="${box.id}${label}${k}">${t}</div>`).join('');i=Math.min(i,l.length-1)};
+  const paint=()=>{raf=0;const p=w.scrollTop/H;[...w.children].forEach((d,k)=>{const x=clamp(k-p,-3,3);d.style.transform=`rotateX(${x*-20}deg) scale(${1-Math.abs(x)*.06})`});const n=clamp(Math.round(p),0,items.length-1);if(n!==i||!$('[aria-selected=true]',w)){i=n;[...w.children].forEach((d,k)=>d.setAttribute('aria-selected',k===i));w.setAttribute('aria-activedescendant',w.children[i].id);box.dispatchEvent(new Event('change'))}};
+  const to=(n,s)=>w.scrollTo({top:clamp(n,0,items.length-1)*H,behavior:s?'smooth':'auto'});
+  fill(items);w.onscroll=()=>{raf||=requestAnimationFrame(paint)};w.onclick=e=>{const d=e.target.closest('[role=option]');if(d)to([...w.children].indexOf(d),true)};
+  w.onkeydown=e=>{const n={ArrowDown:i+1,ArrowUp:i-1,PageDown:i+5,PageUp:i-5,Home:0,End:items.length-1}[e.key];if(n!=null){e.preventDefault();to(n,true)}};
+  to(at);paint();
+  return{get v(){return items[i]},get i(){return i},fill:l=>{if(l.length===items.length)return;const k=i;fill(l);to(k);paint()}};
+};
+const two=n=>String(n).padStart(2,'0'),seq=(n,f)=>Array.from({length:n},(_,i)=>f(i)),now=new Date();
+const T=$('#time'),h=wheel(T,'Hour',seq(12,i=>i+1),8),m=wheel(T,'Minute',seq(60,two),30),ap=wheel(T,'Period',['AM','PM'],0);
+const D=$('#date'),mo=wheel(D,'Month',seq(12,i=>new Intl.DateTimeFormat('en',{month:'long'}).format(new Date(2024,i,1))),now.getMonth(),true),d=wheel(D,'Day',seq(31,i=>i+1),now.getDate()-1),y=wheel(D,'Year',seq(41,i=>now.getFullYear()-20+i),20);
+const say=()=>{d.fill(seq(new Date(y.v,mo.i+1,0).getDate(),i=>i+1));$('#out').textContent=`${mo.v} ${d.v}, ${y.v} at ${h.v}:${m.v} ${ap.v}`};T.addEventListener('change',say);D.addEventListener('change',say);say();
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Charts and graphs – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Charts and graphs</h1><p>Line, bar, stacked and donut charts drawn as SVG in the theme's own colors. Point at them or use the arrow keys to read values.</p></header>
+
+<!-- Charts CSS -->
+<style>
+.chart{position:relative;flex:1 1 380px;min-width:0;padding:20px;border-radius:16px;background:var(--surface-container-low);outline-offset:2px}
+.chart h3{font:var(--title-md)}.chart h3+p{color:var(--on-surface-variant);font:var(--body-md)}
+.chart svg{width:100%;margin-top:16px;overflow:visible;direction:ltr}
+.chart text{fill:var(--on-surface-variant);font:var(--label-md)}
+.chart .gl{stroke:var(--outline-variant)}
+.chart .bar{transition:opacity var(--fx)}.chart .bars:hover .bar:not(.hot){opacity:.45}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;margin-top:12px;font:var(--label-md);color:var(--on-surface-variant)}
+.legend i{display:inline-block;width:12px;height:12px;margin-inline-end:8px;border-radius:4px;vertical-align:-2px}
+.ctip{position:absolute;left:0;top:0;padding:8px 12px;border-radius:8px;background:var(--inverse-surface);color:var(--inverse-on-surface);font:var(--body-sm);white-space:nowrap;pointer-events:none;opacity:0;transition:opacity var(--fx),transform var(--fx-fast);z-index:2}.ctip b{display:block;font:var(--label-lg)}
+.donut{display:flex;align-items:center;gap:24px;flex-wrap:wrap}.donut svg{width:176px;margin:16px 0 0}.donut .arc{fill:none;stroke-width:24;stroke-linecap:round;transition:stroke-width var(--spring-fast),opacity var(--fx);cursor:pointer}.donut .arc.hot{stroke-width:30}
+.donut ul{display:grid;gap:12px;font:var(--body-md)}.donut li b{margin-inline-start:8px;font:var(--label-lg)}
+.sparks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;width:100%}.spark{padding:16px;border-radius:16px;background:var(--surface-container-low)}.spark b{display:block;font:var(--headline-md)}.spark small{color:var(--on-surface-variant);font:var(--body-md)}.spark svg{height:40px;margin-top:8px;overflow:visible}
+</style>
+
+<section><h2>Line and bars</h2><div class="stage top"><div class="chart ring" id="line" tabindex="0" role="img"></div><div class="chart ring" id="bars" tabindex="0" role="img"></div></div></section>
+<section><h2>Stacked and donut</h2><div class="stage top"><div class="chart ring" id="stack" tabindex="0" role="img"></div><div class="chart" id="donut"></div></div></section>
+<section><h2>Sparklines</h2><div class="stage"><div class="sparks" id="sparks"></div></div></section>
+
+<!-- Charts JS -->
+<script>{
+const {$,$$}=M3,W=440,H=220,L=36,B=24,C=['primary','tertiary','secondary-container'],col=i=>`var(--${C[i]})`,nice=m=>{const p=10**Math.floor(Math.log10(m));return[1,2,2.5,5,10].map(k=>k*p).find(k=>k>=m)};
+const frame=(el,t,s,series,labels)=>{el.innerHTML=`<h3>${t}</h3><p>${s}</p><svg viewBox="0 0 ${W} ${H}"></svg>${series.length>1?`<div class="legend">${series.map((x,i)=>`<span><i style="background:${col(i)}"></i>${x.name}</span>`).join('')}</div>`:''}<div class="ctip"></div>`;el.setAttribute('aria-label',`${t}. `+series.map(x=>`${x.name}: ${labels.map((l,i)=>`${l} ${x.data[i]}`).join(', ')}`).join('. '));return $('svg',el)};
+const axis=(max,labels,x)=>[0,.25,.5,.75,1].map(k=>{const y=(H-B)*(1-k)+.5;return`<line class="gl" x1="${L}" x2="${W}" y1="${y}" y2="${y}"/><text x="${L-8}" y="${y+4}" text-anchor="end">${+(max*k).toFixed(1)}</text>`}).join('')+labels.map((l,i)=>`<text x="${x(i)}" y="${H-4}" text-anchor="middle">${l}</text>`).join('');
+const point=(el,n,x,y,html,paint)=>{let at=-1;const tip=$('.ctip',el),svg=$('svg',el),go=i=>{at=i;paint(i);if(i<0){tip.style.opacity=0;return}const r=svg.getBoundingClientRect(),o=el.getBoundingClientRect(),k=r.width/W;tip.innerHTML=html(i);const w=tip.offsetWidth;tip.style.opacity=1;tip.style.transform=`translate(${M3.clamp(r.left-o.left+x(i)*k-w/2,8,o.width-w-8)}px,${r.top-o.top+y(i)*k-tip.offsetHeight-12}px)`};
+  svg.onpointermove=e=>{const r=svg.getBoundingClientRect(),p=(e.clientX-r.left)/r.width*W;let b=0;for(let i=1;i<n;i++)if(Math.abs(x(i)-p)<Math.abs(x(b)-p))b=i;if(b!==at)go(b)};svg.onpointerleave=el.onblur=()=>go(-1);el.onkeydown=e=>{const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(d){e.preventDefault();go(M3.clamp(at+d,0,n-1))}}};
+const lineChart=(el,t,s,labels,series)=>{
+  const svg=frame(el,t,s,series,labels),max=nice(Math.max(...series.flatMap(x=>x.data))),n=labels.length,x=i=>L+16+i*(W-L-32)/(n-1),y=v=>(H-B)*(1-v/max);
+  /* Smooth through every point without overshooting */
+  const curve=d=>d.map((v,i)=>{if(!i)return`M${x(0)} ${y(v)}`;const c=(x(i)-x(i-1))/2;return`C${x(i-1)+c} ${y(d[i-1])} ${x(i)-c} ${y(v)} ${x(i)} ${y(v)}`}).join('');
+  svg.innerHTML=axis(max,labels,x)+`<path d="${curve(series[0].data)}L${x(n-1)} ${H-B}L${x(0)} ${H-B}Z" fill="${col(0)}" opacity=".12"/>`+series.map((s,i)=>`<path class="ln" d="${curve(s.data)}" fill="none" stroke="${col(i)}" stroke-width="3" stroke-linecap="round" pathLength="1" ${i?'':'stroke-dasharray="1"'}/>`).join('')+`<line class="cur" y1="0" y2="${H-B}" stroke="var(--on-surface-variant)" stroke-dasharray="4 4" opacity="0"/>`+series.map((_,i)=>`<circle class="pt" r="6" fill="${col(i)}" stroke="var(--surface-container-low)" stroke-width="3" opacity="0"/>`).join('')+`<rect x="${L}" width="${W-L}" height="${H-B}" fill="transparent"/>`;
+  $('.ln',svg).animate([{strokeDashoffset:1},{strokeDashoffset:0}],{duration:900,easing:'cubic-bezier(.2,0,0,1)'});
+  point(el,n,x,i=>y(Math.max(...series.map(s=>s.data[i]))),i=>`<b>${labels[i]}</b>${series.map(s=>`${s.name}: ${s.data[i]}`).join('<br>')}`,i=>{const c=$('.cur',svg);c.setAttribute('opacity',i<0?0:1);if(i>=0){c.setAttribute('x1',x(i));c.setAttribute('x2',x(i))}$$('.pt',svg).forEach((p,k)=>{p.setAttribute('opacity',i<0?0:1);if(i>=0){p.setAttribute('cx',x(i));p.setAttribute('cy',y(series[k].data[i]))}})});
+};
+const barChart=(el,t,s,labels,series,stacked)=>{
+  const svg=frame(el,t,s,series,labels),n=labels.length,sum=i=>series.reduce((a,x)=>a+x.data[i],0),max=nice(Math.max(...labels.map((_,i)=>stacked?sum(i):Math.max(...series.map(x=>x.data[i]))))),step=(W-L)/n,x=i=>L+step*(i+.5),h=v=>(H-B)*v/max,k=stacked?1:series.length,bw=Math.min(28,step*.7/k);
+  svg.innerHTML=axis(max,labels,x)+`<g class="bars">${labels.map((_,i)=>{let base=H-B;return`<g class="bar">${series.map((s,j)=>{const v=h(s.data[i]),X=stacked?x(i)-bw/2:x(i)-(bw*k+2*(k-1))/2+j*(bw+2),g=stacked&&j?2:0;base=stacked?base-v:H-B-v;const last=!stacked||j===series.length-1,r=last?Math.min(8,v/2):2;return`<path d="M${X} ${base+v-g}V${base+r}q0 ${-r} ${r} ${-r}h${bw-2*r}q${r} 0 ${r} ${r}V${base+v-g}Z" fill="${col(j)}"/>`}).join('')}</g>`}).join('')}<rect x="${L}" width="${W-L}" height="${H-B}" fill="transparent"/></g>`;
+  $$('.bar',svg).forEach((b,i)=>{b.style.transformOrigin=`0 ${H-B}px`;b.animate([{transform:'scaleY(0)'},{transform:'none'}],{duration:500,delay:i*40,easing:'cubic-bezier(.38,1.21,.22,1)',fill:'backwards'})});
+  point(el,n,x,i=>H-B-h(stacked?sum(i):Math.max(...series.map(s=>s.data[i]))),i=>`<b>${labels[i]}</b>${series.map(s=>`${s.name}: ${s.data[i]}`).join('<br>')}`,i=>$$('.bar',svg).forEach((b,k)=>b.classList.toggle('hot',k===i)));
+};
+lineChart($('#line'),'Visitors','Thousands a week',['May','Jun','Jul','Aug','Sep','Oct','Nov'],[{name:'This year',data:[22,31,48,56,44,63,38]},{name:'Last year',data:[18,24,39,51,35,47,30]}]);
+barChart($('#bars'),'Bookings','By weekday',['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],[{name:'Online',data:[24,28,31,36,58,74,62]},{name:'By phone',data:[12,14,11,16,22,28,19]}]);
+barChart($('#stack'),'Energy use','kWh a day',['Mon','Tue','Wed','Thu','Fri','Sat','Sun'],[{name:'Heating',data:[8,9,7,8,6,10,11]},{name:'Lights',data:[3,3,4,3,4,5,5]},{name:'Other',data:[5,4,5,6,5,7,6]}],true);
+const D=[['Direct',42,'primary'],['Search',31,'tertiary'],['Social',17,'secondary'],['Email',10,'primary-container']],R=70,U=2*Math.PI*R;let off=0;
+$('#donut').innerHTML=`<h3>Where visitors come from</h3><p>Last 30 days</p><div class="donut"><svg viewBox="0 0 176 176" role="img" aria-label="${D.map(d=>`${d[0]} ${d[1]}%`).join(', ')}">${D.map(([n,v,c],i)=>{const len=U*v/100-30,s=`<circle class="arc" data-i="${i}" cx="88" cy="88" r="${R}" stroke="var(--${c})" stroke-dasharray="${Math.max(.1,len)} ${U}" transform="rotate(${off/100*360-90+15/U*360} 88 88)"/>`;off+=v;return s}).join('')}<text id="dv" x="88" y="90" text-anchor="middle" style="font:var(--headline-md);fill:var(--on-surface)"></text><text id="dn" x="88" y="110" text-anchor="middle"></text></svg><ul class="legend" style="display:grid">${D.map(([n,v,c])=>`<li><i style="background:var(--${c})"></i>${n}<b>${v}%</b></li>`).join('')}</ul></div>`;
+const pick=i=>{$$('.arc').forEach((a,k)=>a.classList.toggle('hot',k===i));$('#dv').textContent=D[i][1]+'%';$('#dn').textContent=D[i][0]};pick(0);$$('.arc').forEach((a,i)=>a.onpointerenter=()=>pick(i));$$('#donut li').forEach((a,i)=>a.onpointerenter=()=>pick(i));
+$('#sparks').innerHTML=[['1,284','Orders today',[4,6,5,8,7,9,12]],['3.2%','Refund rate',[6,5,6,4,5,3,3]],['4 min','Reply time',[9,7,8,5,6,5,4]]].map(([v,l,d])=>{const m=Math.max(...d),p=d.map((k,i)=>`${i*100/6} ${36-k/m*32}`);return`<div class="spark"><small>${l}</small><b>${v}</b><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path d="M${p.join('L')}L100 40L0 40Z" fill="var(--primary)" opacity=".12"/><path d="M${p.join('L')}" fill="none" stroke="var(--primary)" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg></div>`}).join('');
+}</script>
+</main>
+</body>
+</html>

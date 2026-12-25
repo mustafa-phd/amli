@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cards – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Cards</h1><p>Elevated, filled and outlined containers for content and actions about one subject.</p></header>
+
+<!-- Cards CSS -->
+<style>
+.card{display:flex;flex-direction:column;width:300px;max-width:100%;border-radius:12px;overflow:hidden;color:var(--on-surface);text-align:start;transition:box-shadow var(--fx),border-radius var(--spring-fast)}
+.card.elevated{background:var(--surface-container-low);box-shadow:var(--e1)}
+.card.filled{background:var(--surface-container-highest)}
+.card.outlined{background:var(--surface);box-shadow:inset 0 0 0 1px var(--outline-variant)}
+@media(hover:hover){.card.state.elevated:hover{box-shadow:var(--e2)}.card.state.filled:hover{box-shadow:var(--e1)}.card.state.outlined:hover{box-shadow:inset 0 0 0 1px var(--outline-variant),var(--e1)}}
+.card.dragged{box-shadow:var(--e4);rotate:2deg}
+.card>img{width:100%;height:172px;object-fit:cover}
+.card .pad{display:flex;flex-direction:column;flex:1;gap:4px;padding:16px}
+.card .pad b{font:var(--title-lg)}
+.card .pad small{color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.card .pad p{margin-top:12px;color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.card footer{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.card .head{display:flex;align-items:center;gap:16px;padding:12px 4px 12px 16px;padding-inline:16px 4px}
+.card .head span:nth-child(2){flex:1;min-width:0;font:var(--title-md)}
+.card.row-card{flex-direction:row;width:360px;height:96px}.card.row-card img{width:96px;height:100%;order:1}.card.row-card .pad{justify-content:center;padding-block:0}
+</style>
+
+<section><h2>Types</h2><div class="stage top">
+<article class="card elevated"><img data-photo="1" alt="Purple dusk over a mountain lake"><div class="pad"><b>Mount Hasan</b><small>Elevated</small><p>Best from the north shore, half an hour after sunset.</p><footer><button class="btn outlined">Map</button><button class="btn filled">Plan trip</button></footer></div></article>
+<article class="card filled"><img data-photo="4" alt="Striped mountains above a calm lake"><div class="pad"><b>Painted hills</b><small>Filled</small><p>Iron, clay and salt give each layer its color.</p><footer><button class="btn text">Map</button><button class="btn text">Plan trip</button></footer></div></article>
+<article class="card outlined"><img data-photo="5" alt="Red and gold trees along the water"><div class="pad"><b>Blue Ridge</b><small>Outlined</small><p>The color peaks in the last week of October.</p><footer><button class="btn outlined">Map</button><button class="btn tonal">Plan trip</button></footer></div></article></div></section>
+
+<section><h2>With header and menu</h2><div class="stage top">
+<article class="card outlined" style="width:360px"><div class="head"><span class="avatar">M</span><span>Mara Lind<small style="display:block">2 hours ago</small></span><button class="icon-btn" popovertarget="cm" aria-label="More options"><i class="icon">more_vert</i></button><div class="menu" id="cm" popover data-align="end" role="menu"><button class="item" role="menuitem"><i class="icon">bookmark</i><span>Save</span></button><button class="item" role="menuitem"><i class="icon">flag</i><span>Report</span></button></div></div><img data-photo="0" alt="Autumn at Hintersee"><div class="pad"><b>First frost at Hintersee</b><p style="margin-top:4px">We had the boardwalk to ourselves until nine.</p><footer style="justify-content:flex-start;margin-inline-start:-8px"><button class="icon-btn" aria-pressed="false" aria-label="Like"><i class="icon">favorite</i></button><button class="icon-btn" aria-label="Share"><i class="icon">share</i></button></footer></div></article></div></section>
+
+<section><h2>Actionable</h2><p class="note">The whole card is one button. Drag state shown last.</p><div class="stage">
+<button class="card elevated state row-card"><img data-photo="3" alt=""><span class="pad"><b class="title-md">Borçka</b><small>3 hours by car</small></span></button><button class="card filled state row-card"><img data-photo="2" alt=""><span class="pad"><b class="title-md">Banff</b><small>9 hours by plane</small></span></button><div class="card elevated row-card dragged"><img data-photo="6" alt=""><span class="pad"><b class="title-md">Pink hour</b><small>Being moved</small></span></div></div></section>
+</main>
+</body>
+</html>

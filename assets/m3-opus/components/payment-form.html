@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Payment form – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Payment form</h1><p>Recognizes the card brand, checks the number before sending, and mirrors everything on a card. This is a demo; nothing is charged.</p></header>
+
+<!-- Payment form CSS -->
+<style>
+.pay{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:40px;align-items:start;width:100%}
+.pay form{display:grid;grid-template-columns:1fr 1fr;gap:16px}.pay form .field{width:100%}.pay .full{grid-column:1/-1}
+.cc{perspective:1200px;direction:ltr}
+.cc>div{position:relative;aspect-ratio:1.586;transform-style:preserve-3d;transition:transform 700ms cubic-bezier(.2,0,0,1)}.cc.back>div{transform:rotateY(180deg)}
+.side{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;padding:24px;border-radius:20px;overflow:hidden;background:var(--primary);color:var(--on-primary);backface-visibility:hidden}
+.side svg.deco{position:absolute;width:240px;height:240px;right:-70px;top:-60px;fill:var(--on-primary);opacity:.12}
+.side.rear{transform:rotateY(180deg);background:var(--primary)}.side.rear::before{content:"";position:absolute;inset:28px 0 auto;height:44px;background:var(--on-primary);opacity:.85}
+.side .cvc{margin-top:72px;align-self:flex-end;padding:8px 16px;border-radius:8px;background:var(--on-primary);color:var(--primary);font:500 16px/24px var(--mono)}
+.cc .row{justify-content:space-between;flex-wrap:nowrap}.cc .chip-i{width:40px;height:30px;border-radius:8px;background:var(--primary-container)}
+.cc .no{font:500 20px/28px var(--mono);letter-spacing:.5px;white-space:nowrap}.cc small{display:block;font:var(--label-sm);opacity:.8}.cc .nm{overflow:hidden;font:var(--title-md);text-overflow:ellipsis;white-space:nowrap}
+.brand{font:700 16px/20px var(--font);font-style:italic}
+.field>.brand{grid-area:1/3;align-self:center;margin-inline-end:16px;color:var(--primary)}
+.pay .btn.filled{height:56px;--r:28px;--pr:12px;font:var(--title-md)}
+.total{display:flex;justify-content:space-between;font:var(--title-lg)}
+@media(max-width:760px){.pay{grid-template-columns:1fr;gap:24px}.cc{max-width:340px;width:100%;margin-inline:auto}}
+@media(max-width:380px){.cc .no{font-size:16px}}
+</style>
+
+<section><h2>Card payment</h2><div class="stage"><div class="pay"><div class="cc" id="cc" aria-hidden="true"><div><div class="side"><svg class="deco" viewBox="0 0 100 100"><path id="deco"/></svg><div class="row"><span class="chip-i"></span><span class="brand" id="b1"></span></div><p class="no" id="no"></p><div class="row"><div style="min-width:0"><small>Name</small><p class="nm" id="nm"></p></div><div><small>Expires</small><p class="nm" id="ex"></p></div></div></div><div class="side rear"><span class="cvc" id="cv"></span></div></div></div>
+<form id="f" novalidate><div class="total full"><span>Total</span><span>$148.20</span></div>
+<label class="field outlined full"><i class="icon">credit_card</i><input name="number" placeholder=" " inputmode="numeric" autocomplete="cc-number"><span>Card number</span><b class="brand" id="b2"></b><small></small></label>
+<label class="field outlined full"><input name="name" placeholder=" " autocomplete="cc-name"><span>Name on card</span><small></small></label>
+<label class="field outlined"><input name="exp" placeholder="MM/YY" inputmode="numeric" autocomplete="cc-exp" maxlength="5"><span>Expires</span><small></small></label>
+<label class="field outlined"><input name="cvc" placeholder=" " inputmode="numeric" autocomplete="cc-csc" maxlength="4"><span>Security code</span><small></small></label>
+<label class="full row" style="gap:0;margin-inline-start:-11px;font:var(--body-lg)"><input class="checkbox" type="checkbox">Remember this card</label>
+<button class="btn filled full"><i class="icon">lock</i><span>Pay $148.20</span></button><p class="body-md full" id="msg" role="status"></p></form></div></div></section>
+
+<!-- Payment form JS -->
+<script>{
+const {$,$$}=M3,f=$('#f'),B=[['Visa',/^4/,[4,4,4,4],3],['Mastercard',/^(5[1-5]|2[2-7])/,[4,4,4,4],3],['Amex',/^3[47]/,[4,6,5],4],['Discover',/^6(011|5)/,[4,4,4,4],3]],P=['',/^/,[4,4,4,4],3],dig=s=>s.replace(/\D/g,''),brand=()=>B.find(b=>b[1].test(dig(f.number.value)))||P;$('#deco').setAttribute('d',M3.path('cookie9'));
+const luhn=n=>[...n].reverse().reduce((s,d,i)=>{d=+d;if(i%2)d=d>4?d*2-9:d*2;return s+d},0)%10===0,group=(n,g)=>{let i=0;return g.map(k=>n.slice(i,i+=k)).filter(Boolean).join(' ')};
+const keep=(i,v)=>{const end=i.selectionStart===i.value.length,p=i.selectionStart;i.value=v;if(!end)i.setSelectionRange(p,p)};
+const show=()=>{const b=brand(),len=b[2].reduce((a,c)=>a+c),n=dig(f.number.value);$('#b1').textContent=$('#b2').textContent=b[0];$('#no').textContent=group(n.padEnd(len,'•'),b[2]);$('#nm').textContent=f.name.value||'Your name';$('#ex').textContent=f.exp.value||'MM/YY';$('#cv').textContent=f.cvc.value.padEnd(b[3],'•')};
+const why={number:v=>{const n=dig(v),b=brand();return!n?'Enter the card number':n.length<b[2].reduce((a,c)=>a+c)?'The number is too short':luhn(n)?'':'Check the number, one digit looks off'},name:v=>v.trim()?'':'Enter the name on the card',exp:v=>{const[m,y]=v.split('/').map(Number),d=new Date();return!v?'Enter the date':!(m>0&&m<13)||!y?'Use MM/YY':new Date(2000+y,m)<=d?'This card has expired':''},cvc:v=>v.length===brand()[3]?'':`Enter ${brand()[3]} digits`};
+const test=i=>{const m=why[i.name](i.value),w=i.parentElement;w.classList.toggle('error',!!m);i.setAttribute('aria-invalid',!!m);$('small',w).textContent=m;return!m},I=['number','name','exp','cvc'].map(n=>f.elements[n]);
+I.forEach(i=>{i.addEventListener('input',()=>{const b=brand();if(i.name==='number')keep(i,group(dig(i.value),b[2]));if(i.name==='exp'){let d=dig(i.value);if(+d[0]>1)d='0'+d;keep(i,d.length>2?d.slice(0,2)+'/'+d.slice(2,4):d)}if(i.name==='cvc')keep(i,dig(i.value).slice(0,b[3]));show();if(i.parentElement.classList.contains('error'))test(i)});i.addEventListener('blur',()=>{if(i.value)test(i);$('#cc').classList.remove('back')});if(i.name==='cvc')i.addEventListener('focus',()=>$('#cc').classList.add('back'))});
+f.onsubmit=e=>{e.preventDefault();const bad=I.filter(i=>!test(i));if(bad.length)return bad[0].focus();const b=$('.btn',f),t=$('span',b);b.disabled=true;t.textContent='Paying';setTimeout(()=>{t.textContent='Paid';$('.icon',b).textContent='check';$('#msg').textContent='Payment received. Your receipt is on its way.'},1400)};
+f.elements.number.value='4242 4242 4242 4242';show();
+}</script>
+</main>
+</body>
+</html>

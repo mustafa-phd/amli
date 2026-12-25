@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Time pickers – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Time pickers</h1><p>Set the hour on the dial and it moves on to minutes by itself. The keyboard button switches to typing.</p></header>
+
+<!-- Time pickers CSS -->
+<style>
+.tp{width:328px;max-width:100%;padding:24px;border-radius:28px;background:var(--surface-container-high);color:var(--on-surface)}
+.tp>small{display:block;margin-bottom:20px;color:var(--on-surface-variant);font:var(--label-md);letter-spacing:.5px}
+.tp .time{display:flex;direction:ltr;align-items:flex-start}
+.tp .time>button,.tp .time>input{width:96px;height:80px;border:0;border-radius:8px;outline:0;background:var(--surface-container-highest);color:var(--on-surface);font:var(--display-lg);letter-spacing:-.25px;text-align:center}
+.tp .time>button[aria-pressed=true]{background:var(--primary-container);color:var(--on-primary-container)}
+.tp .time>input{height:72px;font:var(--display-md)}.tp .time>input:focus{background:var(--primary-container);color:var(--on-primary-container);box-shadow:inset 0 0 0 2px var(--primary)}
+.tp .time>button:focus-visible{outline:3px solid var(--secondary);outline-offset:2px}
+.tp .time>b{width:24px;height:80px;font:var(--display-lg);text-align:center}.tp.typing .time>b{height:72px;line-height:64px}
+.tp .ap{display:grid;width:52px;height:80px;margin-inline-start:12px;border:1px solid var(--outline);border-radius:8px;overflow:hidden}.tp.typing .ap{height:72px}
+.tp .ap button{color:var(--on-surface-variant);font:var(--title-md);text-align:center}.tp .ap button+button{border-top:1px solid var(--outline)}
+.tp .ap [aria-checked=true]{background:var(--tertiary-container);color:var(--on-tertiary-container)}
+.tp .lab{display:flex;gap:24px;direction:ltr;margin-top:7px;color:var(--on-surface-variant);font:var(--body-sm)}.tp .lab span{width:96px}
+.dial{position:relative;width:256px;height:256px;margin:36px auto 0;border-radius:50%;background:var(--surface-container-highest);touch-action:none;cursor:pointer;outline-offset:4px;user-select:none}
+.dial b{position:absolute;left:calc(50% - 24px + var(--dx)*1px);top:calc(50% - 24px + var(--dy)*1px);display:grid;place-items:center;width:48px;height:48px;font:var(--body-lg);letter-spacing:.5px;pointer-events:none;transition:color var(--fx-fast)}
+.dial b.on{color:var(--on-primary)}
+.dial .hand{position:absolute;left:calc(50% - 1px);bottom:50%;width:2px;height:calc(var(--len,104px) - 24px);background:var(--primary);transform-origin:50% 100%;rotate:var(--a,0deg);pointer-events:none}
+.dial .hand::before{content:"";position:absolute;left:-23px;top:-48px;width:48px;height:48px;border-radius:50%;background:var(--primary)}
+.dial .hand::after{content:"";position:absolute;left:-1px;top:-26px;width:4px;height:4px;border-radius:50%;background:var(--on-primary);opacity:var(--mid,0)}
+.dial .pin{position:absolute;left:calc(50% - 4px);top:calc(50% - 4px);width:8px;height:8px;border-radius:50%;background:var(--primary)}
+.dial.easing .hand{transition:rotate var(--emph-in),height var(--emph-in)}
+.tp footer{display:flex;align-items:center;gap:8px;margin:24px -12px -12px -8px}.tp footer .icon-btn{margin-inline-end:auto}
+</style>
+
+<section><h2>Dial and input</h2><div class="stage top" style="justify-content:center;gap:32px"><div class="tp" id="t1"></div><div class="tp" id="t2"></div></div></section>
+<section><h2>24-hour</h2><div class="stage top" style="justify-content:center"><div class="tp" id="t3"></div></div></section>
+<section><h2>In a dialog</h2><div class="stage"><button class="btn filled" data-open="dlg"><i class="icon">schedule</i>Pick a time</button><span class="body-lg" id="out" role="status"></span></div></section>
+<dialog id="dlg" aria-label="Select time"><div class="tp" id="t4"></div></dialog>
+
+<!-- Time pickers JS -->
+<script>
+M3.timePicker=(el,{h=7,m=0,full=false,typing=false}={})=>{
+  const {$,$$}=M3,two=n=>String(n).padStart(2,'0');let part='h';
+  const hour=()=>full?two(h):two(h%12||12),text=()=>full?`${two(h)}:${two(m)}`:`${h%12||12}:${two(m)} ${h<12?'AM':'PM'}`;
+  const draw=()=>{
+    el.classList.toggle('typing',typing);
+    el.innerHTML=`<small>${typing?'Enter time':'Select time'}</small><div class="time">${typing?`<input inputmode="numeric" maxlength="2" aria-label="Hour" value="${hour()}"><b>:</b><input inputmode="numeric" maxlength="2" aria-label="Minute" value="${two(m)}">`:`<button type="button" class="state" data-part="h" data-manual aria-label="Hour"></button><b>:</b><button type="button" class="state" data-part="m" data-manual aria-label="Minute"></button>`}${full?'':`<div class="ap" role="radiogroup" aria-label="AM or PM"><button type="button" class="state" role="radio" data-ap="0">AM</button><button type="button" class="state" role="radio" data-ap="1">PM</button></div>`}</div>${typing?'<div class="lab"><span>Hour</span><span>Minute</span></div>':'<div class="dial ring" role="slider" tabindex="0"></div>'}<footer><button type="button" class="icon-btn" data-kb aria-label="${typing?'Use the dial':'Type a time'}"><i class="icon">${typing?'schedule':'keyboard'}</i></button><button type="button" class="btn text" data-no>Cancel</button><button type="button" class="btn text" data-ok>OK</button></footer>`;
+    if(!typing)face();sync();
+  };
+  const face=()=>{const d=$('.dial',el),put=(t,i,n,r)=>{const a=i/n*2*Math.PI;return`<b data-v="${t}" style="--dx:${(Math.sin(a)*r).toFixed(1)};--dy:${(-Math.cos(a)*r).toFixed(1)}">${part==='m'||(full&&!+t)?two(t):t}</b>`};d.innerHTML='<span class="hand"></span><span class="pin"></span>'+(part==='m'?[...Array(12)].map((_,i)=>put(i*5,i,12,104)).join(''):full?[...Array(12)].map((_,i)=>put(i||12,i,12,104)+put(i?i+12:0,i,12,68)).join(''):[...Array(12)].map((_,i)=>put(i||12,i,12,104)).join(''))};
+  const sync=()=>{
+    $$('[data-part]',el).forEach(b=>{b.setAttribute('aria-pressed',b.dataset.part===part);b.textContent=b.dataset.part==='h'?hour():two(m)});$$('[data-ap]',el).forEach(b=>b.setAttribute('aria-checked',+b.dataset.ap===(h<12?0:1)));
+    const d=$('.dial',el);if(!d)return;const v=part==='h'?full?h:h%12||12:m,inner=full&&part==='h'&&(h===0||h>12);
+    let a=part==='h'?h%12*30:m*6;const old=d._a??a;while(a-old>180)a-=360;while(a-old<-180)a+=360;d._a=a;d.style.setProperty('--a',a+'deg');d.style.setProperty('--len',inner?'68px':'104px');d.style.setProperty('--mid',part==='m'&&m%5?1:0);
+    $$('b',d).forEach(b=>b.classList.toggle('on',+b.dataset.v===v));d.setAttribute('aria-label',part==='h'?'Hour':'Minute');d.setAttribute('aria-valuenow',v);d.setAttribute('aria-valuemin',part==='h'&&!full?1:0);d.setAttribute('aria-valuemax',part==='m'?59:full?23:12);d.setAttribute('aria-valuetext',text());
+  };
+  const go=p=>{part=p;const d=$('.dial',el);d.classList.add('easing');face();sync();setTimeout(()=>d.classList.remove('easing'),400)};
+  const point=e=>{const r=$('.dial',el).getBoundingClientRect(),x=e.clientX-r.left-128,y=e.clientY-r.top-128,t=(Math.atan2(x,-y)/2/Math.PI+1)%1;if(part==='m')m=Math.round(t*60)%60;else{const k=Math.round(t*12)%12;h=full?Math.hypot(x,y)<88?k?k+12:0:k||12:k+(h<12?0:12)}sync()};
+  el.addEventListener('pointerdown',e=>{const d=e.target.closest('.dial');if(!d)return;d.setPointerCapture(e.pointerId);point(e);const mv=e=>point(e),up=()=>{d.removeEventListener('pointermove',mv);if(part==='h')setTimeout(()=>go('m'),150)};d.addEventListener('pointermove',mv);d.addEventListener('pointerup',up,{once:true})});
+  el.addEventListener('keydown',e=>{if(!e.target.matches('.dial'))return;const s={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(s){e.preventDefault();if(part==='m')m=(m+s+60)%60;else h=full?(h+s+24)%24:(h%12+s+12)%12+(h<12?0:12);sync()}if(e.key==='Enter'){e.preventDefault();go(part==='h'?'m':'h')}});
+  el.addEventListener('input',e=>{const i=e.target;i.value=i.value.replace(/\D/g,'');const n=+i.value;if(i===$('input',el)){if(full?n<24:n>0&&n<13){h=full?n:n%12+(h<12?0:12);if(i.value.length===2)$$('input',el)[1].select()}}else if(n<60)m=n});
+  el.addEventListener('focusout',e=>{if(e.target.matches('input')){const[a,b]=$$('input',el);a.value=hour();b.value=two(m)}});
+  el.addEventListener('click',e=>{const t=s=>e.target.closest(s);let x;if(x=t('[data-part]'))go(x.dataset.part);else if(x=t('[data-ap]')){h=h%12+12*x.dataset.ap;sync()}else if(t('[data-kb]')){typing=!typing;part='h';draw();$(typing?'input':'.dial',el).focus()}else if(t('[data-ok]'))el.dispatchEvent(new CustomEvent('pick',{detail:text()}));else if(t('[data-no]'))el.dispatchEvent(new CustomEvent('cancel'))});
+  draw();
+};
+{
+const {$}=M3;M3.timePicker($('#t1'),{h:7,m:15});M3.timePicker($('#t2'),{h:20,m:0,typing:true});M3.timePicker($('#t3'),{h:16,m:30,full:true});M3.timePicker($('#t4'),{h:9,m:30});
+$('#t4').addEventListener('pick',e=>{$('#out').textContent='Picked '+e.detail;$('#dlg').close()});$('#t4').addEventListener('cancel',()=>$('#dlg').close());
+}
+</script>
+</main>
+</body>
+</html>

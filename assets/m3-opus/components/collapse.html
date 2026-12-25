@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Collapse – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Collapse</h1><p>Shows and hides any block at its natural size, vertically or horizontally. Put data-collapse with the target's id on a button.</p></header>
+
+<!-- Collapse CSS -->
+<style>
+.collapse{display:grid;grid-template-rows:0fr;visibility:hidden;opacity:0;transition:grid-template-rows var(--emph),grid-template-columns var(--emph),opacity var(--fx-slow),visibility 500ms}
+.collapse>*{min-width:0;min-height:0;overflow:hidden}
+.collapse.x{grid-template:1fr/0fr}
+.collapse.open{grid-template-rows:1fr;visibility:visible;opacity:1}
+.collapse.x.open{grid-template-columns:1fr}
+[data-collapse]>span+.icon{transition:rotate var(--spring-fast)}
+[data-collapse][aria-expanded=true]>span+.icon{rotate:180deg}
+.sum{width:min(400px,100%);padding:16px;border-radius:12px;background:var(--surface-container-low)}
+.line{display:flex;justify-content:space-between;padding-block:6px;font:var(--body-lg)}
+</style>
+
+<section><h2>Vertical</h2><div class="stage"><div class="sum"><div class="line title-md"><span>Total</span><span>$148.20</span></div>
+<div class="collapse open" id="c1"><div><hr style="margin-block:8px"><div class="line"><span>Two tickets</span><span>$120.00</span></div><div class="line"><span>Seat choice</span><span>$16.00</span></div><div class="line"><span>Taxes</span><span>$12.20</span></div></div></div>
+<button class="btn text" data-collapse="c1" style="margin:8px -12px -8px"><span>Hide details</span><i class="icon">keyboard_arrow_down</i></button></div></div></section>
+
+<section><h2>Horizontal</h2><div class="stage"><button class="icon-btn" data-collapse="c2" aria-label="Search"><i class="icon">search</i></button><div class="collapse x" id="c2"><div><input type="search" aria-label="Search" placeholder="Search files" style="width:280px;height:40px;padding-inline:16px;border:0;border-radius:20px;background:var(--surface-container-high);outline-offset:-3px" class="ring"></div></div></div></section>
+
+<section><h2>Several targets</h2><div class="stage col"><div class="row"><button class="btn tonal" data-collapse="c3">First</button><button class="btn tonal" data-collapse="c4">Second</button><button class="btn filled" data-collapse="c3 c4">Both</button></div>
+<div class="collapse" id="c3"><div><p class="sum">This block belongs to the first button.</p></div></div><div class="collapse" id="c4"><div><p class="sum">This one belongs to the second.</p></div></div></div></section>
+
+<!-- Collapse JS -->
+<script>{
+const {$,$$}=M3,btns=$$('[data-collapse]'),ids=b=>b.dataset.collapse.split(' ').map(i=>$('#'+i));
+const sync=()=>btns.forEach(b=>{const o=ids(b).every(t=>t.classList.contains('open')),s=$('span:not(.ripple,.ripple *)',b);b.setAttribute('aria-expanded',o);b.setAttribute('aria-controls',b.dataset.collapse);if(s)s.textContent=o?'Hide details':'Show details'});sync();
+btns.forEach(b=>b.onclick=()=>{const t=ids(b),o=!t.every(x=>x.classList.contains('open'));t.forEach(x=>x.classList.toggle('open',o));sync();if(o)$('input',t[0])?.focus()});
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Context menu – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Context menu</h1><p>Opens at the pointer on right-click or long press, and at the focused item with the Menu key or Shift+F10.</p></header>
+
+<!-- Context menu CSS -->
+<style>
+.files{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:8px;width:100%}
+.file{display:grid;justify-items:center;gap:12px;padding:24px 8px 16px;border-radius:12px;background:var(--surface-container-low);font:var(--label-lg);letter-spacing:.1px;text-align:center;-webkit-touch-callout:none}
+.file .icon{font-size:40px;color:var(--on-surface-variant)}
+.file.target{background:var(--secondary-container)}
+.menu .item.danger,.menu .item.danger .icon{color:var(--error)}
+</style>
+
+<section><h2>Files</h2><p class="note">Right-click or long-press a file.</p><div class="stage"><div class="files" id="files"></div></div><p class="body-md" id="log" role="status" style="margin-top:12px;min-height:20px"></p></section>
+<div class="menu" id="ctx" popover data-free role="menu" aria-label="File actions"><button class="item" role="menuitem"><i class="icon">open_in_new</i><span>Open</span></button><button class="item" role="menuitem"><i class="icon">edit</i><span>Rename</span><kbd>F2</kbd></button><button class="item" role="menuitem"><i class="icon">content_copy</i><span>Duplicate</span></button><button class="item" role="menuitem"><i class="icon">share</i><span>Share</span></button><hr><button class="item danger" role="menuitem"><i class="icon">delete</i><span>Delete</span><kbd>Del</kbd></button></div>
+
+<!-- Context menu JS -->
+<script>{
+const {$,clamp}=M3,box=$('#files'),m=$('#ctx');let el;
+box.innerHTML=[['description','Contract'],['image','Harbor'],['picture_as_pdf','Invoice'],['folder','Receipts'],['movie','Ferry clip'],['table','Budget']].map(([i,n])=>`<button class="file state" data-n="${n}"><i class="icon">${i}</i>${n}</button>`).join('');
+const name=()=>el.dataset.n,open=(f,x,y)=>{
+  if(m.matches(':popover-open'))m.hidePopover();el=f;f.classList.add('target');m.showPopover();
+  if(x==null){const r=f.getBoundingClientRect();x=r.left+r.width/2;y=r.top+r.height/2}
+  const w=m.offsetWidth,h=m.offsetHeight;if(M3.rtl(f))x-=w;m.style.left=clamp(x,8,innerWidth-w-8)+'px';m.style.top=(y+h>innerHeight-8?Math.max(8,y-h):y)+'px';m.style.transformOrigin=y+h>innerHeight-8?'bottom':'top';$('.item',m).focus();
+};
+box.addEventListener('contextmenu',e=>{const f=e.target.closest('.file');if(!f)return;e.preventDefault();e.clientX||e.clientY?open(f,e.clientX,e.clientY):open(f)});
+let t;box.addEventListener('pointerdown',e=>{const f=e.target.closest('.file');if(f&&e.pointerType==='touch')t=setTimeout(()=>{if(!m.matches(':popover-open'))open(f,e.clientX,e.clientY)},550)});
+for(const k of['pointerup','pointermove','pointercancel'])box.addEventListener(k,e=>{if(k!=='pointermove'||Math.hypot(e.movementX,e.movementY)>4)clearTimeout(t)});
+m.addEventListener('toggle',e=>{if(e.newState==='closed'&&el){el.classList.remove('target');if(document.activeElement===document.body||m.contains(document.activeElement))el.focus()}});
+m.onclick=e=>{const i=e.target.closest('.item');if(i)$('#log').textContent=`${$('span',i).textContent}: ${name()}`};
+}</script>
+</main>
+</body>
+</html>

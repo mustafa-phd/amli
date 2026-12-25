@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ripple and state layers – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Ripple and state layers</h1><p>A translucent layer in the content color shows hover, focus, press and drag. The ripple starts where you touch.</p></header>
+
+<!-- State layer CSS: the live behavior is in m3.css and m3.js, these classes only freeze a state for the table -->
+<style>
+.is-hover::before{opacity:.08!important}
+.is-focus::before,.is-press::before{opacity:.1!important}
+.is-drag::before{opacity:.16!important}
+.states{display:grid;grid-template-columns:auto repeat(5,1fr);gap:16px;align-items:center;justify-items:center;width:100%;overflow-x:auto}
+.states b{justify-self:start;font:var(--label-lg)}
+.pad{display:grid;place-items:center;height:160px;flex:1;min-width:220px;border-radius:28px;font:var(--title-md)}
+</style>
+
+<section><h2>Press anywhere</h2><div class="stage">
+<button class="pad state" style="background:var(--primary);color:var(--on-primary)">Bounded</button>
+<button class="pad state" style="background:var(--secondary-container);color:var(--on-secondary-container)">On a container</button>
+<button class="pad state" style="border:1px solid var(--outline-variant)">On surface</button>
+<button class="state" style="display:grid;place-items:center;width:48px;height:48px;border-radius:24px" aria-label="Unbounded ripple"><i class="icon">favorite</i></button>
+</div></section>
+
+<section><h2>State layer opacity</h2><div class="stage"><div class="states" id="states"></div></div></section>
+
+<!-- State table JS -->
+<script>{
+const S=[['Enabled','0'],['Hover','8%','is-hover'],['Focus','10%','is-focus'],['Pressed','10%','is-press'],['Dragged','16%','is-drag']];
+M3.$('#states').innerHTML='<span></span>'+S.map(s=>`<span class="cap">${s[0]} ${s[1]}</span>`).join('')+[['Filled','filled'],['Tonal','tonal'],['Outlined','outlined'],['Text','text']].map(([n,c])=>`<b>${n}</b>`+S.map(s=>`<span class="btn ${c} ${s[2]||''}">Label</span>`).join('')).join('');
+}</script>
+</main>
+</body>
+</html>

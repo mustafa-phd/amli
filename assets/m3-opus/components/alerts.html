@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Alerts – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Alerts</h1><p>Messages that sit in the page next to what they describe. The icon and wording carry the meaning, not color alone.</p></header>
+
+<!-- Alerts CSS -->
+<style>
+.alert{display:grid;grid-template-columns:auto 1fr auto;gap:0 16px;align-items:start;width:100%;padding:16px;border-radius:16px;background:var(--bg,var(--secondary-container));color:var(--fg,var(--on-secondary-container));overflow:hidden}
+.alert b{display:block;font:var(--title-md);letter-spacing:.15px}
+.alert p{font:var(--body-md);letter-spacing:.25px}
+.alert .icon-btn{margin:-8px;color:inherit}
+.alert footer{grid-column:2/-1;margin:8px -12px -8px}
+.alert .btn{color:inherit}
+.alert.success{--bg:var(--success-container);--fg:var(--on-success-container)}
+.alert.warning{--bg:var(--warning-container);--fg:var(--on-warning-container)}
+.alert.error{--bg:var(--error-container);--fg:var(--on-error-container)}
+.alert.outlined{background:none;color:var(--on-surface);box-shadow:inset 0 0 0 1px var(--outline-variant)}
+.alert.outlined>.icon{color:var(--fg,var(--primary))}
+</style>
+
+<section><h2>Tones</h2><div class="stage col">
+<div class="alert" role="note"><i class="icon fill">info</i><div><b>Scheduled maintenance</b><p>Exports pause on Sunday from 02:00 to 04:00 UTC.</p></div></div>
+<div class="alert success" role="status"><i class="icon fill">check_circle</i><div><b>Payment received</b><p>Your receipt is on its way to ada@example.com.</p></div></div>
+<div class="alert warning" role="note"><i class="icon fill">warning</i><div><b>Your trial ends in 3 days</b><p>Add a card to keep your projects editable.</p></div></div>
+<div class="alert error" role="alert"><i class="icon fill">error</i><div><b>We couldn't save your changes</b><p>The connection dropped. Your edits are still on this page.</p></div></div></div></section>
+
+<section><h2>With actions</h2><div class="stage col" id="acts">
+<div class="alert error" role="alert"><i class="icon fill">error</i><div><b>Two files failed to upload</b><p>report.pdf and notes.docx are over the 25 MB limit.</p></div><button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button><footer><button class="btn text">Review files</button><button class="btn text">Skip them</button></footer></div>
+<div class="alert outlined" role="note"><i class="icon">lightbulb</i><div><b>Work faster with shortcuts</b><p>Press ? on any page to see the list.</p></div><button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button></div></div>
+<button class="btn text" id="reset" style="margin-top:8px" hidden>Bring them back</button></section>
+
+<!-- Alerts JS -->
+<script>{
+const {$,$$}=M3,box=$('#acts'),html=box.innerHTML;
+box.onclick=e=>{const b=e.target.closest('.icon-btn');if(!b)return;const a=b.closest('.alert'),h=a.offsetHeight;a.animate([{height:h+'px',opacity:1},{height:h+'px',opacity:0,offset:.4},{height:0,opacity:0,paddingBlock:0,marginBottom:'-16px'}],{duration:350,easing:'cubic-bezier(.2,0,0,1)'}).onfinish=()=>{a.remove();$('#reset').hidden=false}};
+$('#reset').onclick=e=>{box.innerHTML=html;e.currentTarget.hidden=true};
+}</script>
+</main>
+</body>
+</html>

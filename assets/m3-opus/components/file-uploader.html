@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>File uploader – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>File uploader</h1><p>Pick files, watch each one upload, and cancel or retry them on their own. The upload here is simulated and nothing leaves your device.</p></header>
+
+<!-- File uploader CSS -->
+<style>
+.up{display:grid;gap:16px;width:100%;max-width:560px}
+.up .headline{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}.up .headline small{color:var(--on-surface-variant);font:var(--body-md)}
+.up .btn:has(input:focus-visible){outline:3px solid var(--secondary);outline-offset:2px}
+.files{display:grid;gap:2px}
+.file{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:4px 16px;min-height:72px;padding:12px 8px 12px 16px;padding-inline:16px 8px;border-radius:4px;background:var(--surface-container-low)}
+.file:first-child{border-start-start-radius:16px;border-start-end-radius:16px}.file:last-child{border-end-start-radius:16px;border-end-end-radius:16px}
+.file .kind{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--secondary-container);color:var(--on-secondary-container)}
+.file b{display:block;overflow:hidden;font:var(--body-lg);text-overflow:ellipsis;white-space:nowrap}
+.file small{color:var(--on-surface-variant);font:var(--body-sm)}
+.file .track{grid-column:2;height:4px;border-radius:2px;background:linear-gradient(var(--primary) 0 0) no-repeat 0 0/calc(var(--p)*1%) 100% var(--secondary-container);transition:background-size 200ms linear}.file .track:dir(rtl){background-position:100% 0}
+.file.done .track,.file.fail .track{display:none}
+.file.done .kind{background:var(--success-container);color:var(--on-success-container)}
+.file.fail .kind{background:var(--error-container);color:var(--on-error-container)}.file.fail small{color:var(--error)}
+</style>
+
+<section><h2>Uploader</h2><div class="stage" style="justify-content:center"><div class="up"><div class="headline"><label class="btn filled"><input class="sr" type="file" multiple id="pick"><i class="icon">upload</i>Choose files</label><small>PDF, images or documents, 25 MB each</small></div><div class="files" id="list" aria-live="polite"></div><div class="row" style="justify-content:space-between"><span class="body-md" id="sum"></span><button class="btn text" id="demo">Add sample files</button></div></div></div></section>
+
+<!-- File uploader JS: swap send() for your own request and report progress from it -->
+<script>{
+const {$,$$}=M3,list=$('#list'),MAX=25e6;
+const size=b=>b<1e6?Math.max(1,Math.round(b/1e3))+' KB':(b/1e6).toFixed(1)+' MB',icon=n=>({pdf:'picture_as_pdf',jpg:'image',jpeg:'image',png:'image',webp:'image',mp4:'movie',mp3:'audio_file',zip:'folder_zip',csv:'table',xlsx:'table'}[n.split('.').pop().toLowerCase()]||'description');
+const send=(f,on)=>{let p=0,t=setInterval(()=>{p+=4+Math.random()*14*(4e6/(f.size+2e6)+.4);if(f.flaky&&p>55){clearInterval(t);f.flaky=false;return on('fail')}if(p>=100){clearInterval(t);return on('done')}on('progress',p)},200);return()=>clearInterval(t)};
+const total=()=>{const n=$$('.file',list),d=$$('.done',list).length;$('#sum').textContent=n.length?`${d} of ${n.length} uploaded`:'No files yet'};
+const add=f=>{
+  const e=document.createElement('div');e.className='file';e.innerHTML=`<span class="kind"><i class="icon">${icon(f.name)}</i></span><div><b></b><small></small></div><button class="icon-btn"><i class="icon">close</i></button><span class="track" role="progressbar"></span>`;$('b',e).textContent=f.name;list.append(e);let stop=()=>{};
+  const say=t=>$('small',e).textContent=t,act=(i,l,fn)=>{const b=$('.icon-btn',e);$('.icon',b).textContent=i;b.setAttribute('aria-label',`${l} ${f.name}`);b.onclick=fn},gone=()=>{stop();e.animate({opacity:0,scale:.96},{duration:150}).onfinish=()=>{e.remove();total()}};
+  const start=()=>{e.className='file';e.style.setProperty('--p',0);act('close','Cancel',gone);stop=send(f,(k,p)=>{if(k==='progress'){e.style.setProperty('--p',p);$('.track',e).setAttribute('aria-valuenow',Math.round(p));say(`${size(f.size*p/100)} of ${size(f.size)}`)}else if(k==='done'){e.classList.add('done');$('.kind .icon',e).textContent='check';say(size(f.size));act('delete','Remove',gone);total()}else{e.classList.add('fail');say('Connection lost. Try again.');act('refresh','Retry',start)}});total()};
+  if(f.size>MAX){e.classList.add('fail');say(`${size(f.size)} is over the 25 MB limit`);act('close','Remove',gone);total()}else start();
+};
+$('#pick').onchange=e=>{[...e.target.files].forEach(add);e.target.value=''};
+const demo=()=>[{name:'Floor plans, final.pdf',size:8.4e6},{name:'Harbor view.jpg',size:3.1e6},{name:'Budget 2026.xlsx',size:4.2e5,flaky:true},{name:'Walkthrough.mp4',size:4.8e7}].forEach(add);$('#demo').onclick=demo;demo();
+}</script>
+</main>
+</body>
+</html>

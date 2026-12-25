@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Text fields – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Text fields</h1><p>Filled and outlined, 56px tall, with a label that floats on focus. One label element wraps everything, so no ids are needed.</p></header>
+
+<!-- Text fields CSS: container, label, icons, supporting text, error and disabled are in m3.css -->
+<style>
+/* Prefix and suffix appear once the label has moved up */
+.field>.pre,.field>.suf{grid-row:1;align-self:start;padding-block:24px 8px;color:var(--on-surface-variant);font:var(--body-lg);letter-spacing:.5px;opacity:0;transition:opacity var(--fx-fast)}
+.field.outlined>.pre,.field.outlined>.suf{padding-block:16px}
+.field>.pre{grid-column:1;padding-inline-start:16px}.field>.suf{grid-column:3;padding-inline-end:16px}
+.field:has(>.pre)>input{padding-inline-start:4px}.field:has(>.suf)>input{padding-inline-end:4px}
+.field:has(>.pre)>span{grid-column:1/-1}
+.field:is(.float,:where(:has(>input:focus),:has(>input:not(:placeholder-shown))))>:is(.pre,.suf){opacity:1}
+.field.end>input{text-align:end}
+/* Clear button: hidden while empty */
+.field:has(>input:placeholder-shown)>.clear{visibility:hidden}
+</style>
+
+<section><h2>Filled and outlined</h2><div class="stage top" style="gap:24px"><label class="field"><input placeholder=" "><span>Label</span><small>Supporting text</small></label><label class="field"><i class="icon">search</i><input placeholder=" " value="Input"><span>Label</span><button type="button" class="icon-btn clear" aria-label="Clear"><i class="icon">cancel</i></button><small>Supporting text</small></label><label class="field outlined"><input placeholder=" "><span>Label</span><small>Supporting text</small></label><label class="field outlined"><i class="icon">search</i><input placeholder=" " value="Input"><span>Label</span><button type="button" class="icon-btn clear" aria-label="Clear"><i class="icon">cancel</i></button><small>Supporting text</small></label></div></section>
+
+<section><h2>Prefix, suffix, counter and password</h2><div class="stage top" style="gap:24px"><label class="field"><b class="pre">$</b><input placeholder=" " value="240.00" inputmode="decimal"><span>Price</span></label><label class="field outlined end"><input placeholder=" " value="72" inputmode="decimal"><span>Weight</span><b class="suf">kg</b></label><label class="field"><input placeholder=" " maxlength="30" data-count><span>Display name</span><small><span>Shown to your team</span><span></span></small></label><label class="field outlined"><input placeholder=" " type="password" value="harbor-light"><span>Password</span><button type="button" class="icon-btn" data-eye aria-label="Show password"><i class="icon">visibility</i></button></label></div></section>
+
+<section><h2>Error and disabled</h2><div class="stage top" style="gap:24px"><label class="field error"><input placeholder=" " value="ada@example" aria-invalid="true"><span>Email</span><i class="icon fill">error</i><small>Add the part after the dot, like .com</small></label><label class="field outlined error"><input placeholder=" " value="ada@example" aria-invalid="true"><span>Email</span><i class="icon fill">error</i><small>Add the part after the dot, like .com</small></label><label class="field"><input placeholder=" " value="Can't change" disabled><span>Account ID</span><small>Set by your admin</small></label><label class="field outlined"><input placeholder=" " value="Can't change" disabled><span>Account ID</span><small>Set by your admin</small></label></div></section>
+
+<section><h2>No label, and full width</h2><div class="stage col"><label class="field wide"><i class="icon">link</i><input placeholder="Paste a link" aria-label="Link"></label><label class="field outlined wide"><i class="icon">mail</i><input type="email" placeholder="name@example.com"><span>Work email</span></label></div></section>
+
+<!-- Text fields JS -->
+<script>{
+const {$,$$}=M3;
+$$('.clear').forEach(b=>b.onclick=()=>{const i=$('input',b.parentElement);i.value='';i.focus()});
+$$('[data-eye]').forEach(b=>b.onclick=()=>{const i=$('input',b.parentElement),s=i.type==='password';i.type=s?'text':'password';$('.icon',b).textContent=s?'visibility_off':'visibility';b.setAttribute('aria-label',s?'Hide password':'Show password')});
+$$('[data-count]').forEach(i=>{const o=$('small span:last-child',i.parentElement),f=()=>o.textContent=`${i.value.length}/${i.maxLength}`;i.oninput=f;f()});
+}</script>
+</main>
+</body>
+</html>

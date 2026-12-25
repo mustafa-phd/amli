@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Snackbars – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Snackbars</h1><p>Brief feedback at the bottom of the screen. They queue, so only one shows at a time, and wait while you point at them.</p></header>
+
+<!-- Snackbars CSS -->
+<style>
+.snackbar{display:flex;flex-wrap:wrap;align-items:center;min-width:min(344px,100%);max-width:min(600px,100%);width:max-content;min-height:48px;padding-inline:16px 8px;border-radius:4px;background:var(--inverse-surface);color:var(--inverse-on-surface);box-shadow:var(--e3)}
+.snackbar p{flex:1 1 0;min-width:180px;padding-block:14px;padding-inline-end:8px;font:var(--body-md);letter-spacing:.25px}
+.snackbar .btn{color:var(--inverse-primary)}
+.snackbar .icon-btn{color:var(--inverse-on-surface)}
+.snackbar.live{position:fixed;inset-block-end:16px;inset-inline:16px;z-index:60;margin-inline:auto;max-width:min(600px,calc(100vw - 32px))}
+</style>
+
+<section><h2>Layouts</h2><div class="stage col" style="align-items:center">
+<div class="snackbar"><p>Photo saved to your library</p></div>
+<div class="snackbar"><p>Message archived</p><button class="btn text">Undo</button></div>
+<div class="snackbar"><p>No connection</p><button class="btn text">Retry</button><button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button></div>
+<div class="snackbar" style="width:344px"><p>The file is larger than 25 MB, so it was shared as a link instead</p><button class="btn text">View</button></div></div></section>
+
+<section><h2>Show one</h2><div class="stage"><button class="btn filled" data-s="0">Single line</button><button class="btn tonal" data-s="1">With action</button><button class="btn outlined" data-s="2">Stays until closed</button></div></section>
+
+<!-- Snackbars JS -->
+<script>
+M3.snackbar=(()=>{
+  const queue=[];let el=null;
+  const next=()=>{
+    if(el||!queue.length)return;
+    const{text,action,onAction,close,ms=4000}=queue.shift();el=document.createElement('div');el.className='snackbar live';el.setAttribute('role',action?'alert':'status');
+    el.innerHTML=`<p></p>${action?'<button class="btn text"></button>':''}${close?'<button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button>':''}`;
+    el.querySelector('p').textContent=text;document.body.append(el);
+    el.animate([{opacity:0,translate:'0 24px',scale:'1 .8'},{opacity:1,translate:0,scale:1}],{duration:400,easing:'cubic-bezier(.05,.7,.1,1)'});
+    let id;const hide=()=>{clearTimeout(id);const e=el;if(!e)return;e.animate({opacity:0},{duration:150,fill:'forwards'}).onfinish=()=>{e.remove();el=null;next()}},wait=()=>{if(ms)id=setTimeout(hide,ms)};wait();
+    el.onpointerenter=()=>clearTimeout(id);el.onpointerleave=wait;
+    const a=el.querySelector('.btn');if(a){a.textContent=action;a.onclick=()=>{onAction?.();hide()}}
+    const c=el.querySelector('.icon-btn');if(c)c.onclick=hide;
+  };
+  return o=>{queue.push(typeof o==='string'?{text:o}:o);next()};
+})();
+{
+const O=[{text:'Photo saved to your library'},{text:'Message archived',action:'Undo',onAction:()=>M3.snackbar('Message restored')},{text:'No connection',action:'Retry',close:true,ms:0}];
+M3.$$('[data-s]').forEach(b=>b.onclick=()=>M3.snackbar(O[b.dataset.s]));
+}
+</script>
+</main>
+</body>
+</html>

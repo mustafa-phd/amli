@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Menus and dropdowns – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Menus and dropdowns</h1><p>Built on the popover attribute, so they open above everything and close on Escape or an outside click. Arrow keys and first letters move the focus.</p></header>
+
+<!-- Menus CSS: the surface and items are in m3.css -->
+<style>
+/* Groups: separate surfaces 2px apart */
+.menu.groups{padding:0;background:none;box-shadow:none}
+.menu .grp{padding:4px;border-radius:8px;background:var(--surface-container-low);box-shadow:var(--e2)}
+.menu .grp+.grp{margin-top:2px}
+.menu .grp:first-child{border-start-start-radius:16px;border-start-end-radius:16px}
+.menu .grp:last-child{border-end-start-radius:16px;border-end-end-radius:16px}
+/* Vibrant */
+.menu.vibrant{background:var(--tertiary-container);color:var(--on-tertiary-container)}
+.menu.vibrant .item,.menu.vibrant .item>.icon{color:inherit}
+.menu.vibrant .item[aria-checked=true]{background:var(--tertiary);color:var(--on-tertiary)}
+.menu .head{padding:8px 12px;color:var(--on-surface-variant);font:var(--label-lg);letter-spacing:.1px}
+/* Baseline: 4px corners, 48px rows */
+.menu.baseline{padding:8px 0;border-radius:4px;background:var(--surface-container)}
+.menu.baseline .item{min-height:48px;margin:0;padding-inline:12px;border-radius:0!important}
+.menu.baseline .item>.icon{font-size:24px}.menu.baseline hr{margin:8px 0}
+.btn .icon.caret{margin-inline-end:-4px;transition:rotate var(--spring-fast)}[aria-expanded=true]>.caret{rotate:180deg}
+</style>
+
+<section><h2>Styles</h2><div class="stage top" style="gap:32px">
+<div class="menu" role="menu"><button class="item" role="menuitem"><i class="icon">content_cut</i><span>Cut</span><kbd>Ctrl+X</kbd></button><button class="item" role="menuitem"><i class="icon">content_copy</i><span>Copy</span><kbd>Ctrl+C</kbd></button><button class="item" role="menuitem" aria-disabled="true"><i class="icon">content_paste</i><span>Paste</span><kbd>Ctrl+V</kbd></button></div>
+<div class="menu groups" role="menu"><div class="grp"><button class="item" role="menuitemradio" aria-checked="true"><i class="icon">check</i><span>Newest first</span></button><button class="item" role="menuitemradio" aria-checked="false"><i class="icon"></i><span>Oldest first</span></button></div><div class="grp"><button class="item" role="menuitem"><i class="icon">archive</i><span>Archive all</span></button></div></div>
+<div class="menu vibrant" role="menu"><button class="item" role="menuitemradio" aria-checked="false"><i class="icon">visibility</i><span>View</span></button><button class="item" role="menuitemradio" aria-checked="true"><i class="icon">edit</i><span>Edit</span></button><button class="item" role="menuitemradio" aria-checked="false"><i class="icon">chat</i><span>Suggest</span></button></div>
+<div class="menu baseline" role="menu"><button class="item" role="menuitem"><i class="icon">undo</i><span>Undo</span></button><button class="item" role="menuitem"><i class="icon">redo</i><span>Redo</span></button><hr><button class="item" role="menuitem"><i class="icon">settings</i><span>Settings</span></button></div></div></section>
+
+<section><h2>Dropdowns</h2><div class="stage">
+<button class="btn filled" popovertarget="m1" aria-haspopup="menu">File<i class="icon caret">arrow_drop_down</i></button>
+<div class="menu" id="m1" popover role="menu"><button class="item" role="menuitem"><i class="icon">add</i><span>New</span><kbd>Ctrl+N</kbd></button><button class="item" role="menuitem"><i class="icon">folder_open</i><span>Open</span><kbd>Ctrl+O</kbd></button><button class="item" role="menuitem" data-sub="m1s" aria-haspopup="menu" data-keep><i class="icon">ios_share</i><span>Export as</span><i class="icon flip">arrow_right</i></button><div class="menu" id="m1s" popover data-free role="menu"><button class="item" role="menuitem"><span>PDF</span></button><button class="item" role="menuitem"><span>Word document</span></button><button class="item" role="menuitem"><span>Plain text</span></button></div><hr><button class="item" role="menuitem"><i class="icon">print</i><span>Print</span><kbd>Ctrl+P</kbd></button></div>
+<button class="btn outlined" popovertarget="m2" aria-haspopup="menu"><i class="icon">sort</i><span id="sort">Name</span><i class="icon caret">arrow_drop_down</i></button>
+<div class="menu" id="m2" popover role="menu"><p class="head">Sort by</p><button class="item" role="menuitemradio" aria-checked="true"><span>Name</span></button><button class="item" role="menuitemradio" aria-checked="false"><span>Date modified</span></button><button class="item" role="menuitemradio" aria-checked="false"><span>Size</span></button></div>
+<button class="icon-btn" popovertarget="m3" aria-haspopup="menu" aria-label="More options"><i class="icon">more_vert</i></button>
+<div class="menu" id="m3" popover data-align="end" role="menu"><button class="item" role="menuitemcheckbox" aria-checked="true" data-keep><i class="icon">grid_on</i><span>Show grid</span></button><button class="item" role="menuitemcheckbox" aria-checked="false" data-keep><i class="icon">straighten</i><span>Show ruler</span></button></div>
+<span class="body-md" id="out" role="status"></span></div></section>
+
+<!-- Menus JS: placement, focus and closing are handled by m3.js; this adds submenus and selection -->
+<script>{
+const {$,$$}=M3;
+$$('[data-sub]').forEach(b=>{
+  const s=$('#'+b.dataset.sub);let id;
+  const open=f=>{clearTimeout(id);if(!s.matches(':popover-open')){s.showPopover();const r=b.getBoundingClientRect(),w=s.offsetWidth,rt=M3.rtl(b),x=rt?r.left-w:r.right;s.style.left=(x+w>innerWidth-8?r.left-w:x<8?r.right:x)+'px';s.style.top=Math.min(r.top-4,innerHeight-s.offsetHeight-8)+'px'}if(f)$('.item',s).focus()},shut=()=>{id=setTimeout(()=>s.matches(':popover-open')&&s.hidePopover(),250)};
+  b.onclick=()=>open(true);b.onpointerenter=()=>open();b.onpointerleave=shut;s.onpointerenter=()=>clearTimeout(id);s.onpointerleave=shut;
+  b.addEventListener('keydown',e=>{if(e.key===(M3.rtl(b)?'ArrowLeft':'ArrowRight')){e.preventDefault();open(true)}});
+  s.addEventListener('keydown',e=>{if(e.key===(M3.rtl(b)?'ArrowRight':'ArrowLeft')){e.preventDefault();s.hidePopover();b.focus()}});
+});
+document.addEventListener('click',e=>{
+  const i=e.target.closest('.menu .item');if(!i||i.dataset.sub)return;const m=i.closest('.menu');
+  if(i.matches('[role=menuitemradio]')){$$('[role=menuitemradio]',m).forEach(x=>x.setAttribute('aria-checked',x===i));if(m.id==='m2')$('#sort').textContent=i.textContent}
+  if(i.matches('[role=menuitemcheckbox]'))i.setAttribute('aria-checked',i.getAttribute('aria-checked')!=='true');
+  if(m.closest('[popover]'))$('#out').textContent=$('span',i).textContent;
+});
+}</script>
+</main>
+</body>
+</html>

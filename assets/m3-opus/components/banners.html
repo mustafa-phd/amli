@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Banners – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Banners</h1><p>One important message under the app bar, with one or two actions. It pushes content down and stays until someone responds.</p></header>
+
+<!-- Banners CSS -->
+<style>
+.banner{display:grid;grid-template-rows:1fr;transition:grid-template-rows var(--emph),visibility 500ms}
+.banner.closed{grid-template-rows:0fr;visibility:hidden}
+.banner>div{min-height:0;overflow:hidden;background:var(--surface-container-low)}
+.banner .in{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:16px 8px 8px 16px;padding-inline:16px 8px;border-bottom:1px solid var(--outline-variant)}
+.banner .avatar{background:var(--primary);color:var(--on-primary)}
+.banner p{flex:1 1 220px;padding-bottom:8px;font:var(--body-md);letter-spacing:.25px}
+.banner footer{display:flex;gap:8px;margin-inline-start:auto}
+.app{width:100%;border-radius:28px;overflow:hidden;box-shadow:0 0 0 1px var(--outline-variant)}
+.app>header{display:flex;align-items:center;gap:8px;height:64px;padding-inline:8px 16px;font:var(--title-lg)}
+</style>
+
+<section><h2>Under an app bar</h2><div class="stage"><div class="app">
+<header><button class="icon-btn" aria-label="Menu"><i class="icon">menu</i></button>Trips</header>
+<div class="banner" id="b1" role="region" aria-label="Offline notice"><div><div class="in"><span class="avatar"><i class="icon">wifi_off</i></span><p>You're offline. Trips saved on this device still open, and changes sync when you reconnect.</p><footer><button class="btn text" data-x>Dismiss</button><button class="btn text">Turn on Wi-Fi</button></footer></div></div></div>
+<div class="item"><i class="icon">flight</i><span>Lisbon<small>12 to 18 May</small></span></div><div class="item"><i class="icon">train</i><span>Ghent<small>2 to 4 June</small></span></div></div></div>
+<button class="btn text" id="again" style="margin-top:8px">Show the banner</button></section>
+
+<section><h2>Text only</h2><div class="stage"><div class="app"><div class="banner"><div><div class="in"><p>Your password was changed on another device.</p><footer><button class="btn text" data-x>This was me</button><button class="btn text">Secure account</button></footer></div></div></div></div></div></section>
+
+<!-- Banners JS -->
+<script>{
+const {$,$$}=M3;
+$$('[data-x]').forEach(b=>b.onclick=()=>b.closest('.banner').classList.add('closed'));
+$('#again').onclick=()=>$('#b1').classList.remove('closed');
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tooltips – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Tooltips</h1><p>Plain tooltips name a control. Rich tooltips explain it and can hold a link or two.</p></header>
+
+<!-- Tooltips CSS -->
+<style>
+.tip{width:max-content;max-width:200px;min-height:24px;padding:4px 8px;border:0;border-radius:4px;background:var(--inverse-surface);color:var(--inverse-on-surface);font:var(--body-sm);letter-spacing:.4px}
+.tip.rich{max-width:320px;padding:12px 16px 8px;border-radius:12px;background:var(--surface-container);color:var(--on-surface-variant);box-shadow:var(--e2);font:var(--body-md);letter-spacing:.25px}
+.tip.rich b{display:block;margin-bottom:4px;font:var(--title-sm);letter-spacing:.1px}
+.tip.rich footer{display:flex;gap:8px;margin:8px -12px 0}
+.tip[popover]{position:fixed;inset:auto;margin:0;opacity:0;scale:.8;transition:opacity var(--fx-fast),scale var(--spring-fast),display 150ms allow-discrete,overlay 150ms allow-discrete}
+.tip:popover-open{opacity:1;scale:1}
+@starting-style{.tip:popover-open{opacity:0;scale:.8}}
+</style>
+
+<section><h2>Plain and rich</h2><div class="stage" style="gap:40px"><div class="tip">Add to favorites</div>
+<div class="tip rich"><b>Grant value</b>Grants are priced on the day they vest, using the closing price. Only the vested part is shown in your total.<footer><button class="btn text">Learn more</button></footer></div></div></section>
+
+<section><h2>Hover or focus</h2><div class="stage"><button class="icon-btn" data-tip="Bold (Ctrl+B)" aria-label="Bold"><i class="icon">format_bold</i></button><button class="icon-btn" data-tip="Italic (Ctrl+I)" aria-label="Italic"><i class="icon">format_italic</i></button><button class="icon-btn" data-tip="Insert link" aria-label="Insert link"><i class="icon">link</i></button><button class="btn tonal" data-tip="Saves a copy to this device">Download</button><button class="btn outlined" data-rich="rich1"><i class="icon">info</i>Vested value</button></div></section>
+<div class="tip rich" id="rich1" popover="manual" role="tooltip"><b>Vested value</b>The part of your grant you can sell today. It updates after each vesting date.<footer><button class="btn text">Learn more</button><button class="btn text">See dates</button></footer></div>
+
+<!-- Tooltips JS: add data-tip="text" for plain, data-rich="id" for rich -->
+<script>{
+const {$,$$,clamp}=M3,plain=document.createElement('div');plain.className='tip';plain.id='tip-plain';plain.popover='manual';plain.setAttribute('role','tooltip');document.body.append(plain);
+let on=null,id;
+const hide=()=>{clearTimeout(id);on?.tip.hidePopover();on=null};
+const show=a=>{
+  if(on?.a===a){clearTimeout(id);return}hide();const tip=a.dataset.tip?plain:$('#'+a.dataset.rich);if(a.dataset.tip)plain.textContent=a.dataset.tip;a.setAttribute('aria-describedby',tip.id);
+  tip.showPopover();on={a,tip};const r=a.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight,up=r.top-h-4>8,rich=tip!==plain,end=M3.rtl(a)?r.right-w:r.left;
+  tip.style.left=clamp(rich?end:r.left+(r.width-w)/2,8,innerWidth-w-8)+'px';tip.style.top=(up?r.top-h-4:r.bottom+4)+'px';tip.style.transformOrigin=up?'bottom':'top';
+};
+const later=(f,ms)=>{clearTimeout(id);id=setTimeout(f,ms)};
+$$('[data-tip],[data-rich]').forEach(a=>{
+  a.addEventListener('pointerenter',e=>{if(e.pointerType==='mouse')later(()=>show(a),on?0:400)});a.addEventListener('pointerleave',()=>later(hide,a.dataset.rich?600:100));
+  a.addEventListener('focus',()=>{if(a.matches(':focus-visible'))show(a)});a.addEventListener('blur',()=>later(hide,100));a.addEventListener('click',()=>a.dataset.rich?show(a):hide());
+});
+$$('.tip[popover]').forEach(t=>{t.addEventListener('pointerenter',()=>clearTimeout(id));t.addEventListener('pointerleave',()=>later(hide,300));t.addEventListener('focusin',()=>clearTimeout(id))});
+addEventListener('keydown',e=>e.key==='Escape'&&hide());addEventListener('scroll',hide,true);
+}</script>
+</main>
+</body>
+</html>

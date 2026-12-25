@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sheets – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Sheets</h1><p>Surfaces anchored to an edge: bottom for phones, side for wider windows, top for quick settings. Drag the handle to dismiss.</p></header>
+
+<!-- Sheets CSS -->
+<style>
+.sheet{background:var(--surface-container-low);color:var(--on-surface);box-shadow:var(--e1)}
+.grip{display:grid;place-items:center;width:100%;height:48px;touch-action:none;cursor:grab}
+.grip::after{content:"";width:32px;height:4px;border-radius:2px;background:var(--on-surface-variant);opacity:.4}
+.sheet.bottom{border-radius:28px 28px 0 0}
+.sheet.top{border-radius:0 0 28px 28px}
+.sheet.side{display:flex;flex-direction:column;border-start-start-radius:16px;border-end-start-radius:16px}
+.sheet.side header{display:flex;align-items:center;gap:12px;padding:12px 12px 12px 24px;padding-inline:24px 12px}.sheet.side header b{flex:1;font:var(--title-lg);color:var(--on-surface-variant)}
+.sheet.side .body{flex:1;overflow:auto;padding:8px 24px}
+.sheet.side footer{display:flex;gap:8px;padding:16px 24px 24px;border-top:1px solid var(--outline-variant)}
+/* Modal versions */
+dialog.sheet{max-width:none;max-height:none;transition:opacity 0s,translate var(--emph),display 500ms allow-discrete,overlay 500ms allow-discrete;opacity:1}
+dialog.sheet.bottom{width:min(640px,100vw);max-height:calc(100dvh - 72px);margin:auto auto 0;translate:0 100%}
+dialog.sheet.top{width:min(640px,100vw);margin:0 auto auto;translate:0 -100%}
+dialog.sheet.side{width:min(400px,calc(100vw - 56px));height:100dvh;margin-block:0;margin-inline:auto 0;translate:100% 0}
+dialog.sheet.side:not([open]){display:none}
+dialog.sheet.side:dir(rtl){translate:-100% 0}
+dialog.sheet[open]{translate:0}
+@starting-style{dialog.sheet.bottom[open]{translate:0 100%}dialog.sheet.top[open]{translate:0 -100%}dialog.sheet.side[open]{translate:100% 0}dialog.sheet.side[open]:dir(rtl){translate:-100% 0}}
+.quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:0 16px 16px}
+.quick button{display:grid;justify-items:center;gap:8px;padding:16px 4px;border-radius:16px;font:var(--label-md);text-align:center}
+.quick button[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+.phone .sheet{position:absolute}.phone::before{content:"";position:absolute;inset:0;background:rgb(0 0 0/.32)}
+</style>
+
+<section><h2>Anatomy</h2><div class="stage top">
+<div class="phone" style="width:264px;height:400px"><div class="sheet bottom" style="inset:auto 0 0"><div class="grip"></div><div class="item"><i class="icon">share</i><span>Share</span></div><div class="item"><i class="icon">link</i><span>Copy link</span></div><div class="item"><i class="icon">delete</i><span>Delete</span></div></div></div>
+<div class="phone" style="width:264px;height:400px"><div class="sheet side" style="inset-block:0;inset-inline-end:0;width:216px"><header><b>Filters</b><i class="icon">close</i></header><div class="body"><label class="row" style="gap:4px;margin-inline-start:-11px"><input class="checkbox" type="checkbox" checked>Open now</label><label class="row" style="gap:4px;margin-inline-start:-11px"><input class="checkbox" type="checkbox">Free entry</label></div><footer><button class="btn filled">Apply</button></footer></div></div>
+<div class="phone" style="width:264px;height:400px"><div class="sheet top" style="inset:0 0 auto;padding-top:16px"><div class="quick" style="grid-template-columns:repeat(3,1fr);padding-bottom:0"><button aria-pressed="true" data-manual><i class="icon">wifi</i>Wi-Fi</button><button><i class="icon">bluetooth</i>Pair</button><button><i class="icon">flashlight_on</i>Torch</button></div><div class="grip"></div></div></div></div></section>
+
+<section><h2>Modal sheets</h2><div class="stage"><button class="btn filled" data-open="sb">Bottom sheet</button><button class="btn tonal" data-open="ss">Side sheet</button><button class="btn outlined" data-open="st">Top sheet</button></div></section>
+
+<dialog class="sheet bottom" id="sb" aria-label="Photo options"><div class="grip"></div><button class="item" data-close><i class="icon">share</i><span>Share</span></button><button class="item" data-close><i class="icon">link</i><span>Copy link</span></button><button class="item" data-close><i class="icon">playlist_add</i><span>Add to album</span></button><button class="item" data-close><i class="icon">download</i><span>Save to device</span></button><button class="item" data-close style="margin-bottom:16px"><i class="icon">delete</i><span>Delete</span></button></dialog>
+<dialog class="sheet side" id="ss" aria-labelledby="sst"><header><b id="sst">Filters</b><button class="icon-btn" data-close aria-label="Close"><i class="icon">close</i></button></header><div class="body"><p class="title-sm" style="margin-block:8px">Show</p><label class="row" style="gap:4px;margin-inline-start:-11px"><input class="checkbox" type="checkbox" checked>Open now</label><label class="row" style="gap:4px;margin-inline-start:-11px"><input class="checkbox" type="checkbox">Free entry</label><label class="row" style="gap:4px;margin-inline-start:-11px"><input class="checkbox" type="checkbox" checked>Step-free access</label></div><footer><button class="btn filled" data-close>Apply</button><button class="btn outlined" data-close>Cancel</button></footer></dialog>
+<dialog class="sheet top" id="st" aria-label="Quick settings"><div class="quick" style="padding-top:24px;padding-bottom:0"><button class="state" aria-pressed="true"><i class="icon">wifi</i>Wi-Fi</button><button class="state" aria-pressed="false"><i class="icon">bluetooth</i>Bluetooth</button><button class="state" aria-pressed="false"><i class="icon">flashlight_on</i>Torch</button><button class="state" aria-pressed="true"><i class="icon">do_not_disturb_on</i>Quiet</button></div><div class="grip"></div></dialog>
+
+<!-- Sheets JS: drag the handle past a third of the sheet, or flick it, to close -->
+<script>{
+M3.$$('dialog .grip').forEach(g=>{
+  const d=g.closest('dialog'),up=d.matches('.top');let t0=0;
+  M3.drag(g,(k,e,s)=>{
+    const y=up?Math.min(0,e.clientY-s.y):Math.max(0,e.clientY-s.y);
+    if(k==='start'){t0=e.timeStamp;d.style.transition='none'}
+    else if(k==='move')d.style.translate=`0 ${y}px`;
+    else{d.style.transition='';void d.offsetHeight;const fast=Math.abs(y)/(e.timeStamp-t0)>.5;if(Math.abs(y)>d.offsetHeight/3||(fast&&Math.abs(y)>24))d.close();d.style.translate=''}
+  });
+});
+}</script>
+</main>
+</body>
+</html>

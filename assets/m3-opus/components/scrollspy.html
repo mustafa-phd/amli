@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scrollspy – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Scrollspy</h1><p>A table of contents that keeps up with the page. The marker slides to the section you're reading.</p></header>
+
+<!-- Scrollspy CSS -->
+<style>
+.spy{display:grid;grid-template-columns:200px minmax(0,1fr);gap:32px;width:100%;height:440px}
+.spy nav{position:relative;align-self:start;border-inline-start:2px solid var(--outline-variant)}
+.spy nav a{display:flex;align-items:center;min-height:40px;padding-inline:16px;border-start-end-radius:8px;border-end-end-radius:8px;color:var(--on-surface-variant);font:var(--label-lg);letter-spacing:.1px;transition:color var(--fx)}
+.spy nav a[aria-current]{color:var(--primary)}
+.spy nav a.sub{padding-inline-start:32px}
+.spy nav .mark{position:absolute;inset-inline-start:-3px;top:var(--y,0);width:4px;height:var(--h,40px);border-radius:2px;background:var(--primary);transition:top var(--spring-fast),height var(--spring-fast)}
+.spy .doc{overflow:auto;padding-inline-end:16px;outline-offset:4px;border-radius:12px}
+.spy .doc h3{padding-block:8px;font:var(--headline-sm);scroll-margin-top:8px}.spy .doc h3:not(:first-child){margin-top:32px}
+.spy .doc p{margin-bottom:12px;color:var(--on-surface-variant);font:var(--body-lg)}
+@media(max-width:640px){.spy{grid-template-columns:1fr;height:auto}.spy .doc{height:360px}.spy nav{display:none}}
+</style>
+
+<section><h2>Contents</h2><div class="stage"><div class="spy" id="spy"><nav aria-label="On this page"></nav><div class="doc ring" tabindex="0"></div></div></div></section>
+
+<!-- Scrollspy JS -->
+<script>{
+const {$,$$}=M3,doc=$('.doc'),nav=$('#spy nav'),T=[['Before you go','Check the weather the evening before. Below four degrees, the boardwalk can be icy until ten.'],['Getting there','The first bus leaves the station at 6:40. By car, the last six kilometers are a single lane.'],['Parking','Forty spaces, four euros a day, coins only. After nine it\'s usually full.',1],['The loop','Seven kilometers and almost flat. Walk it clockwise to keep the sun behind you.'],['Viewpoints','Stop at the second jetty for the reflection, and at the chapel for the whole valley.',1],['Where to eat','The hut at the north end serves soup from eleven. Bring cash.'],['Getting back','The last bus is at 18:10. If you miss it, the hotel can call a taxi.']];
+doc.innerHTML=T.map(([t,p],i)=>`<h3 id="sec${i}">${t}</h3><p>${p}</p><p>Allow a little more time than the map suggests. Most people stop often, and the light changes quickly in this valley.</p>`).join('');
+nav.innerHTML='<span class="mark"></span>'+T.map(([t,,s],i)=>`<a class="state ${s?'sub':''}" href="#sec${i}">${t}</a>`).join('');
+const H=$$('h3',doc),A=$$('a',nav);let lock=0;
+const mark=i=>{A.forEach((a,k)=>k===i?a.setAttribute('aria-current','true'):a.removeAttribute('aria-current'));nav.style.setProperty('--y',A[i].offsetTop+'px');nav.style.setProperty('--h',A[i].offsetHeight+'px')};
+const spy=()=>{if(performance.now()<lock)return;const top=doc.scrollTop,end=top+doc.clientHeight>=doc.scrollHeight-2;let i=0;H.forEach((h,k)=>{if(h.offsetTop-doc.offsetTop<=top+80)i=k});mark(end?H.length-1:i)};
+doc.onscroll=spy;spy();
+nav.onclick=e=>{const a=e.target.closest('a');if(!a)return;e.preventDefault();const i=A.indexOf(a);mark(i);lock=performance.now()+700;doc.scrollTo({top:H[i].offsetTop-doc.offsetTop,behavior:'smooth'});doc.focus({preventScroll:true})};
+}</script>
+</main>
+</body>
+</html>

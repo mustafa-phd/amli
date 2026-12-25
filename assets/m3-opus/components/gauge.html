@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gauge meter – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Gauge meter</h1><p>One reading against its range. Set the value and the thresholds, and the color follows.</p></header>
+
+<!-- Gauge CSS -->
+<style>
+.gauge{position:relative;width:200px;direction:ltr;text-align:center}
+.gauge svg{width:100%;overflow:visible;fill:none;stroke-linecap:round}
+.gauge .tr{stroke:var(--surface-container-highest)}
+.gauge .va{stroke:var(--tone,var(--primary));transition:stroke-dasharray var(--emph),stroke var(--fx-slow)}
+.gauge .ze{stroke-linecap:butt;opacity:.9}
+.gauge .nd{transition:rotate var(--spring);transform-origin:100px 100px}
+.gauge .out{position:absolute;inset:0;display:grid;place-content:center}
+.gauge .out b{font:var(--display-sm)}.gauge .out small{color:var(--on-surface-variant);font:var(--body-md)}
+.gauge.half .out{inset:auto 0 0;place-content:end center;padding-bottom:4px}
+.gauge.needle .out{position:static;margin-top:8px}
+.gauge[data-level=ok]{--tone:var(--success)}.gauge[data-level=warn]{--tone:var(--warning)}.gauge[data-level=bad]{--tone:var(--error)}
+</style>
+
+<section><h2>Shapes</h2><div class="stage" style="gap:40px;justify-content:center"><div class="gauge" data-v="72" data-unit="%" data-label="Battery"></div><div class="gauge half" data-v="64" data-max="120" data-unit=" km/h" data-label="Speed"></div><div class="gauge half needle" data-v="38" data-label="Air quality" data-zones="50,80"></div></div></section>
+<section><h2>Live, with thresholds</h2><div class="stage" style="gap:40px"><div class="gauge" id="live" data-v="45" data-unit="%" data-label="CPU load" data-warn="60" data-bad="85"></div><div style="flex:1;min-width:220px"><label class="title-sm" for="r">Load</label><input type="range" id="r" value="45" style="display:block;width:100%;height:48px;accent-color:var(--primary)"><button class="btn tonal" id="sim" aria-pressed="false" data-manual>Simulate</button></div></div></section>
+
+<!-- Gauge JS -->
+<script>
+M3.gauge=g=>{
+  const d=g.dataset,min=+(d.min||0),max=+(d.max||100),half=g.matches('.half'),needle=g.matches('.needle'),span=half?180:270,R=84,P=2*Math.PI*R,A=span/360*P,rot=half?180:135,cir=(c,a,b='')=>`<circle class="${c}" cx="100" cy="100" r="${R}" stroke-width="16" stroke-dasharray="${a} ${P}" transform="rotate(${rot} 100 100)" ${b}/>`;
+  const z=(d.zones||'').split(',').filter(Boolean).map(Number),tones=['success','warning','error'];
+  g.innerHTML=`<svg viewBox="0 0 200 ${half?needle?112:110:176}">${needle?[...z,max].map((e,i,a)=>{const s=i?a[i-1]:min,f=(s-min)/(max-min),l=(e-s)/(max-min)*A-3;return`<circle class="ze" cx="100" cy="100" r="${R}" stroke-width="16" stroke="var(--${tones[i]})" stroke-dasharray="${l} ${P}" transform="rotate(${rot+f*span} 100 100)"/>`}).join('')+'<g class="nd"><path d="M100 100V34" stroke="var(--on-surface)" stroke-width="4"/></g><circle cx="100" cy="100" r="8" fill="var(--on-surface)"/>':cir('tr',A)+cir('va',0)}</svg><div class="out"><b></b><small>${d.label}</small></div>`;
+  g.setAttribute('role','meter');g.setAttribute('aria-label',d.label);g.setAttribute('aria-valuemin',min);g.setAttribute('aria-valuemax',max);
+  const set=v=>{const f=M3.clamp((v-min)/(max-min),0,1);if(needle)g.querySelector('.nd').style.rotate=f*180-90+'deg';else g.querySelector('.va').style.strokeDasharray=`${Math.max(.1,f*A)} ${P}`;g.querySelector('b').textContent=Math.round(v)+(d.unit||'');g.setAttribute('aria-valuenow',Math.round(v));if(d.warn)d.level=v>=+d.bad?'bad':v>=+d.warn?'warn':'ok'};
+  requestAnimationFrame(()=>requestAnimationFrame(()=>set(+d.v)));return set;
+};
+{
+const {$,$$}=M3;$$('.gauge:not(#live)').forEach(M3.gauge);const set=M3.gauge($('#live')),r=$('#r');r.oninput=()=>set(+r.value);let id;
+$('#sim').onclick=e=>{const b=e.currentTarget,on=b.getAttribute('aria-pressed')!=='true';b.setAttribute('aria-pressed',on);b.textContent=on?'Stop':'Simulate';clearInterval(id);if(on)id=setInterval(()=>{r.value=M3.clamp(+r.value+(Math.random()-.45)*30,5,98);set(+r.value)},900)};
+}
+</script>
+</main>
+</body>
+</html>

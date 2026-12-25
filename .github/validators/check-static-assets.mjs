@@ -544,7 +544,7 @@ export async function validateStaticAssets() {
   }
 
   const ignoreLines = new Set(readText(".assetsignore").split(/\r?\n/).map(l => l.trim()));
-  for (const rule of [".github", "assets/m3 amax.html", "مصادر.txt", "assets/js/**/*.js", "!assets/js/**/*.min.js", "assets/css/**/*.css", "!assets/css/**/*.min.css"]) {
+  for (const rule of [".github", "assets/m3-opus", "مصادر.txt", "assets/js/**/*.js", "!assets/js/**/*.min.js", "assets/css/**/*.css", "!assets/css/**/*.min.css"]) {
     assert(ignoreLines.has(rule), `.assetsignore must contain ${rule}`);
   }
   assert(!ignoreLines.has("sw.js"), ".assetsignore must keep sw.js published");

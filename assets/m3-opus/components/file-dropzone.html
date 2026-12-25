@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>File dropzone – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>File dropzone</h1><p>Drop, paste or browse for images and see them right away. The area reacts before you let go, and says so if a file can't be used.</p></header>
+
+<!-- File dropzone CSS -->
+<style>
+.drop{position:relative;display:grid;justify-items:center;align-content:center;gap:8px;width:100%;min-height:240px;padding:24px;border-radius:28px;background:var(--surface-container-low);color:var(--on-surface-variant);text-align:center;cursor:pointer;transition:background-color var(--fx),color var(--fx)}
+.drop>svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.drop>svg rect{fill:none;stroke:var(--outline);stroke-width:2;stroke-dasharray:8 8;transition:stroke var(--fx)}
+.drop .shape{position:relative;display:grid;place-items:center;width:72px;height:72px;margin-bottom:8px;color:var(--on-secondary-container);transition:scale var(--spring-fast)}
+.drop .shape svg{position:absolute;inset:0;fill:var(--secondary-container);transition:fill var(--fx)}.drop .shape .icon{position:relative;font-size:32px}
+.drop b{color:var(--on-surface);font:var(--title-lg)}.drop u{color:var(--primary);text-underline-offset:3px}
+.drop.over{background:var(--primary-container);color:var(--on-primary-container)}.drop.over b{color:inherit}.drop.over .shape{scale:1.2;color:var(--on-primary)}.drop.over .shape svg{fill:var(--primary)}
+.drop.over>svg rect{stroke:var(--primary);animation:march .6s linear infinite}@keyframes march{to{stroke-dashoffset:-16}}
+.drop.no{background:var(--error-container);color:var(--on-error-container)}.drop.no>svg rect{stroke:var(--error)}
+.drop:has(:focus-visible){outline:3px solid var(--secondary);outline-offset:2px}
+.shots{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px;width:100%}
+.shot{position:relative;aspect-ratio:1;border-radius:16px;overflow:hidden;background:var(--surface-container-highest);animation:pop 350ms cubic-bezier(.42,1.67,.21,.9)}@keyframes pop{0%{scale:.8;opacity:0}}
+.shot img{width:100%;height:100%;object-fit:cover}.shot .icon-btn{position:absolute;inset-block-start:4px;inset-inline-end:4px;width:32px;height:32px;--r:16px;background:rgb(0 0 0/.55);color:#fff}.shot .icon-btn .icon{font-size:18px}
+</style>
+
+<section><h2>Images</h2><div class="stage col"><label class="drop" id="drop"><svg aria-hidden="true"><rect x="1" y="1" rx="27"/></svg><input class="sr" type="file" accept="image/*" multiple><span class="shape"><svg viewBox="0 0 100 100"><path/></svg><i class="icon">add_photo_alternate</i></span><b id="t">Drop photos here</b><span id="s">or <u>browse your device</u>. PNG, JPG or WebP, up to 8.</span></label><div class="shots" id="shots" aria-live="polite"></div></div></section>
+
+<!-- File dropzone JS -->
+<script>{
+const {$,$$}=M3,d=$('#drop'),box=$('#shots'),p=$('.shape path',d),T=$('#t').textContent,S=$('#s').innerHTML,MAX=8;p.setAttribute('d',M3.path('cookie4'));p.dataset.shape='cookie4';
+/* The dashed outline is drawn at the real size so the dashes never stretch */
+new ResizeObserver(()=>{const r=$('rect',d);r.setAttribute('width',d.offsetWidth-2);r.setAttribute('height',d.offsetHeight-2)}).observe(d);
+const say=(c,t,s)=>{d.classList.toggle('over',c==='over');d.classList.toggle('no',c==='no');$('#t').textContent=t||T;$('#s').innerHTML=s||S};
+const show=(src,n)=>{const e=document.createElement('div');e.className='shot';e.innerHTML='<img><button class="icon-btn"><i class="icon">close</i></button>';$('img',e).src=src;$('img',e).alt=n;const b=$('button',e);b.setAttribute('aria-label','Remove '+n);b.onclick=()=>{URL.revokeObjectURL(src);e.remove()};box.append(e)};
+const take=l=>{const f=[...l],ok=f.filter(x=>x.type.startsWith('image/')),room=MAX-$$('.shot',box).length;ok.slice(0,room).forEach(x=>show(URL.createObjectURL(x),x.name));if(ok.length<f.length||ok.length>room){say('no',ok.length>room?'That\'s more than 8 photos':'Some files aren\'t images',ok.length>room?'Remove a few to make room.':'We kept the ones we can use.');setTimeout(()=>say(),2600)}else say()};
+let depth=0;
+d.addEventListener('dragenter',e=>{e.preventDefault();if(!depth++){M3.morph(p,'sunny');const n=e.dataTransfer.items?.length||0;say('over',n>1?`Let go to add ${n} files`:'Let go to add it')}});d.addEventListener('dragover',e=>e.preventDefault());
+const out=()=>{depth=0;M3.morph(p,'cookie4')};d.addEventListener('dragleave',()=>{if(!--depth){out();say()}});d.addEventListener('drop',e=>{e.preventDefault();out();take(e.dataTransfer.files)});
+$('input',d).onchange=e=>{take(e.target.files);e.target.value=''};addEventListener('paste',e=>{if(e.clipboardData?.files.length)take(e.clipboardData.files)});
+[0,3].forEach(i=>show(M3.photo(i,300,300),'Sample photo '+(i?2:1)));
+}</script>
+</main>
+</body>
+</html>

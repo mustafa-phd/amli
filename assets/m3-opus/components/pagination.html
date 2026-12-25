@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pagination – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Pagination</h1><p>Steps through long results. The current page turns square, the way a selected toggle does.</p></header>
+
+<!-- Pagination CSS -->
+<style>
+.pages{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+.pages button:not(.icon-btn),.pages span{display:grid;place-items:center;min-width:40px;height:40px;padding-inline:8px;border-radius:20px;color:var(--on-surface-variant);font:var(--label-lg);letter-spacing:.1px;transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
+.pages [aria-current]{border-radius:12px!important;background:var(--primary);color:var(--on-primary)!important}
+.pages.outlined button:not(.icon-btn){border:1px solid var(--outline-variant)}.pages.outlined [aria-current]{border-color:transparent!important;background:var(--inverse-surface);color:var(--inverse-on-surface)!important}
+.rows{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 24px;width:100%;color:var(--on-surface-variant)}
+</style>
+
+<section><h2>Numbered</h2><div class="stage col" style="align-items:center"><nav class="pages" data-total="12" data-at="4" aria-label="Pages"></nav><nav class="pages outlined" data-total="5" data-at="1" aria-label="Pages, outlined"></nav></div></section>
+<section><h2>Compact, for tables</h2><div class="stage"><div class="rows"><span>Rows per page</span><button class="btn outlined" popovertarget="rpp"><span id="r">10</span><i class="icon">arrow_drop_down</i></button><div class="menu" id="rpp" popover role="menu"><button class="item" role="menuitemradio" aria-checked="true"><span>10</span></button><button class="item" role="menuitemradio" aria-checked="false"><span>25</span></button><button class="item" role="menuitemradio" aria-checked="false"><span>50</span></button></div><span id="range" aria-live="polite"></span><div class="row" style="gap:0"><button class="icon-btn" data-g="first" aria-label="First page"><i class="icon flip">first_page</i></button><button class="icon-btn" data-g="prev" aria-label="Previous page"><i class="icon flip">chevron_left</i></button><button class="icon-btn" data-g="next" aria-label="Next page"><i class="icon flip">chevron_right</i></button><button class="icon-btn" data-g="last" aria-label="Last page"><i class="icon flip">last_page</i></button></div></div></div></section>
+
+<!-- Pagination JS -->
+<script>{
+const {$,$$,clamp}=M3;
+/* First, last, and one page on each side of the current one */
+const list=(c,n)=>{const s=[...new Set([1,c-1,c,c+1,n,c<4?3:0,c<4?4:0,c>n-3?n-2:0,c>n-3?n-3:0])].filter(p=>p>0&&p<=n).sort((a,b)=>a-b);return s.flatMap((p,i)=>i&&p-s[i-1]>1?(p-s[i-1]===2?[p-1,p]:['…',p]):[p])};
+$$('.pages').forEach(p=>{
+  const n=+p.dataset.total,draw=c=>{p.dataset.at=c;p.innerHTML=`<button class="icon-btn" data-p="${c-1}" ${c===1?'disabled':''} aria-label="Previous page"><i class="icon flip">chevron_left</i></button>${list(c,n).map(x=>x==='…'?'<span>…</span>':`<button class="state" data-p="${x}" ${x===c?'aria-current="page"':''} aria-label="Page ${x}">${x}</button>`).join('')}<button class="icon-btn" data-p="${c+1}" ${c===n?'disabled':''} aria-label="Next page"><i class="icon flip">chevron_right</i></button>`};
+  p.onclick=e=>{const b=e.target.closest('[data-p]');if(b){draw(+b.dataset.p);$('[aria-current]',p).focus({preventScroll:true})}};draw(+p.dataset.at);
+});
+let at=1,rows=10;const total=248,max=()=>Math.ceil(total/rows),sync=()=>{at=clamp(at,1,max());$('#range').textContent=`${(at-1)*rows+1} to ${Math.min(total,at*rows)} of ${total}`;$$('[data-g]').forEach(b=>b.disabled=/first|prev/.test(b.dataset.g)?at===1:at===max())};sync();
+$$('[data-g]').forEach(b=>b.onclick=()=>{at={first:1,prev:at-1,next:at+1,last:max()}[b.dataset.g];sync()});
+$('#rpp').onclick=e=>{const i=e.target.closest('.item');if(!i)return;$$('.item',$('#rpp')).forEach(x=>x.setAttribute('aria-checked',x===i));rows=+i.textContent;$('#r').textContent=rows;at=1;sync()};
+}</script>
+</main>
+</body>
+</html>

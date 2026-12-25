@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radio button – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Radio button</h1><p>One answer from a short list that's worth showing in full. Native inputs, so arrow keys work without script.</p></header>
+
+<!-- Radio CSS -->
+<style>
+.radio{appearance:none;position:relative;flex:none;display:grid;place-items:center;width:20px;height:20px;margin:10px;border:2px solid var(--on-surface-variant);border-radius:50%;outline:0;cursor:pointer;transition:border-color var(--fx-fast)}
+.radio{--st:var(--on-surface);--so:0%}
+.radio::before{content:"";position:absolute;inset:-12px;border-radius:50%;background:color-mix(in srgb,var(--st) var(--so),transparent);transition:background-color var(--fx-fast)}
+.radio:hover{--so:8%}.radio:focus-visible{--so:10%}.radio:active{--so:12%}
+.radio:focus-visible::before{outline:3px solid var(--secondary);outline-offset:-1px}
+.radio::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--primary);scale:0;transition:scale 300ms cubic-bezier(.05,.7,.1,1)}
+.radio:checked{--st:var(--primary);border-color:var(--primary)}.radio:checked::after{scale:1}
+.radio:disabled{--so:0%;border-color:var(--off-fg);cursor:default}.radio:disabled::after{background:var(--off-fg)}
+.radio.error{border-color:var(--error)}.radio.error::after{background:var(--error)}
+.opt{display:flex;align-items:center;min-height:48px;padding-inline-end:16px;font:var(--body-lg);letter-spacing:.5px;cursor:pointer}
+.opt:has(:disabled){color:var(--off-fg);cursor:default}
+.opt small{display:block;color:var(--on-surface-variant);font:var(--body-md)}
+.list{width:320px;max-width:100%;padding-block:8px;border-radius:12px;background:var(--surface-container-low)}
+.list .item:has(:checked){color:var(--on-surface)}.list .radio{margin-inline-end:-2px}
+</style>
+
+<section><h2>States</h2><div class="stage" style="gap:24px"><input class="radio" type="radio" name="a" aria-label="Off"><input class="radio" type="radio" name="a" checked aria-label="On"><input class="radio error" type="radio" name="b" checked aria-label="Error"><input class="radio" type="radio" disabled aria-label="Disabled"><input class="radio" type="radio" checked disabled aria-label="Disabled, on"></div></section>
+
+<section><h2>Group</h2><div class="stage top" style="gap:48px"><fieldset><legend class="title-md" style="margin-bottom:8px">Delivery</legend><label class="opt"><input class="radio" type="radio" name="d" checked><span>Standard<small>3 to 5 days, free</small></span></label><label class="opt"><input class="radio" type="radio" name="d"><span>Express<small>Tomorrow, $9</small></span></label><label class="opt"><input class="radio" type="radio" name="d" disabled><span>Same day<small>Not available here</small></span></label></fieldset>
+<fieldset><legend class="title-md" style="margin-bottom:8px">In a list</legend><div class="list"><label class="item state"><i class="icon">light_mode</i><span>Light</span><input class="radio" type="radio" name="t"></label><label class="item state"><i class="icon">dark_mode</i><span>Dark</span><input class="radio" type="radio" name="t"></label><label class="item state"><i class="icon">settings_brightness</i><span>Match system</span><input class="radio" type="radio" name="t" checked></label></div></fieldset></div></section>
+</main>
+</body>
+</html>

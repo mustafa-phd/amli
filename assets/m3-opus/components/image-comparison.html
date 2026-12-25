@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Image comparison – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Image comparison</h1><p>Two versions of a photo with a movable edge. A native range input sits on top, so it works by touch and by keyboard.</p></header>
+
+<!-- Image comparison CSS -->
+<style>
+.compare{--p:50%;position:relative;width:100%;max-width:760px;aspect-ratio:1200/627;overflow:hidden;border-radius:28px;background:var(--surface-container-highest)}
+.compare img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.compare .after{clip-path:inset(0 0 0 var(--p))}
+.compare:dir(rtl) .after{clip-path:inset(0 var(--p) 0 0)}
+.compare input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:ew-resize}
+.compare .edge{position:absolute;inset-block:0;inset-inline-start:var(--p);width:4px;margin-inline-start:-2px;background:var(--primary-container);pointer-events:none}
+.compare .edge::after{content:"";position:absolute;inset-block-start:calc(50% - 26px);inset-inline-start:-10px;width:24px;height:52px;border-radius:12px;background:var(--primary-container) linear-gradient(var(--on-primary-container) 0 0) center/4px 24px no-repeat;box-shadow:var(--e2);transition:scale var(--spring-fast)}
+.compare input:active~.edge::after{scale:1.15}
+.compare input:focus-visible~.edge::after{outline:3px solid var(--secondary);outline-offset:2px}
+.compare .tag{position:absolute;inset-block-start:16px;padding:6px 12px;border-radius:8px;background:rgb(0 0 0/.6);color:#fff;font:var(--label-lg);pointer-events:none;transition:opacity var(--fx)}
+.compare .tag.a{inset-inline-start:16px}.compare .tag.b{inset-inline-end:16px}
+</style>
+
+<section><h2>Before and after</h2><div class="stage" style="justify-content:center"><div class="compare"><img data-photo="2" alt="Unedited photo of Banff at sunset" style="filter:grayscale(1) contrast(.9)"><img class="after" data-photo="2" alt="The same photo with its final color"><input type="range" min="0" max="100" value="50" step=".5" aria-label="Position of the edge"><span class="edge"></span><span class="tag a">Before</span><span class="tag b">After</span></div></div></section>
+
+<!-- Image comparison JS -->
+<script>{
+const {$,$$}=M3;
+$$('.compare').forEach(c=>{const i=$('input',c),set=()=>{c.style.setProperty('--p',i.value+'%');i.setAttribute('aria-valuetext',`${Math.round(i.value)}% before`);$('.a',c).style.opacity=i.value<14?0:1;$('.b',c).style.opacity=i.value>86?0:1};i.oninput=set;set()});
+}</script>
+</main>
+</body>
+</html>
