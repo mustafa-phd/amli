@@ -22,12 +22,15 @@ import {
 } from "../../worker/fcm.js";
 import {
   CATCHUP_GRACE_SEC,
+  D1_REPLENISH_BATCH_STMTS,
   DAILY_REPLENISH_CRON,
   MAX_DUE_ROWS_PER_RUN,
   MAX_STALE_SEC,
   MAX_WAIT_MS,
   PRECOMPUTE_HORIZON_DAYS,
+  REPLENISH_BUCKET_LIMIT,
   SENDING_LEASE_SEC,
+  buildBucketScheduleStatements,
   buildPushNotificationPayload,
   claimDueSchedules,
   computeBucketId,
@@ -65,7 +68,9 @@ function createMockD1() {
     batchCalls: 0,
     directCalls: 0,
     maxParamsPerStmt: 0,
-    lastBatchSize: 0
+    lastBatchSize: 0,
+    batchSizes: [],
+    batchSqls: []
   };
 
   function execStatement(sql, params) {
@@ -195,11 +200,18 @@ function createMockD1() {
     }
 
     if (q.startsWith("SELECT bucket_id, lat, lng, timezone, calc_settings_json")) {
-      const [thresholdIso] = params;
-      const matched = Array.from(buckets.values())
-        .filter(b => b.subscriber_count > 0 && ((b.schedule_through_utc || "") < thresholdIso))
-        .slice(0, 200)
-        .map(b => ({ ...b }));
+      const [thresholdIso, rawLimit] = params;
+      const limit = rawLimit !== undefined ? Number(rawLimit) : 200;
+      let matched = Array.from(buckets.values())
+        .filter(b => b.subscriber_count > 0 && ((b.schedule_through_utc || "") < thresholdIso));
+      if (q.includes("ORDER BY COALESCE(schedule_through_utc, '') ASC")) {
+        matched.sort((a, b) => {
+          const av = a.schedule_through_utc || "";
+          const bv = b.schedule_through_utc || "";
+          return av < bv ? -1 : av > bv ? 1 : 0;
+        });
+      }
+      matched = matched.slice(0, limit).map(b => ({ ...b }));
       return { results: matched, meta: { changes: 0 } };
     }
 
@@ -210,7 +222,20 @@ function createMockD1() {
     }
 
     if (q.startsWith("INSERT INTO push_buckets")) {
-      const [bucket_id, lat, lng, timezone, city_label, calc_settings_json, pre_offsets_json, created_at_utc, updated_at_utc, last_active_utc] = params;
+      const hasUpsert = q.includes("ON CONFLICT(bucket_id) DO UPDATE");
+      const [bucket_id, lat, lng, timezone, city_label, calc_settings_json, pre_offsets_json, created_at_utc, updated_at_utc, last_active_utc, inc] = params;
+      const existing = buckets.get(bucket_id);
+      if (existing && hasUpsert) {
+        if (city_label) existing.city_label = city_label;
+        existing.pre_offsets_json = pre_offsets_json;
+        existing.subscriber_count += Number(inc || 0);
+        existing.updated_at_utc = updated_at_utc;
+        existing.last_active_utc = last_active_utc;
+        return { results: [], meta: { changes: 1 } };
+      }
+      if (existing && !hasUpsert) {
+        throw new Error(`UNIQUE constraint failed: push_buckets.bucket_id (${bucket_id})`);
+      }
       buckets.set(bucket_id, {
         bucket_id,
         lat,
@@ -291,6 +316,7 @@ function createMockD1() {
           stats.directCalls++;
           return execStatement(sql, bound);
         },
+        _sql: sql.replace(/\s+/g, " ").trim(),
         _execInBatch() {
           return execStatement(sql, bound);
         }
@@ -300,6 +326,8 @@ function createMockD1() {
     async batch(stmts) {
       stats.batchCalls++;
       stats.lastBatchSize = stmts.length;
+      stats.batchSizes.push(stmts.length);
+      stats.batchSqls.push(stmts.map(s => s._sql));
       const out = [];
       for (const s of stmts) out.push(s._execInBatch());
       return out;
@@ -514,6 +542,98 @@ export async function validateWebPush() {
     );
   }
 
+  // 1f. computeMonthSchedules single-call reuse & exact parity across DST, high-latitude/polar, date-line & adjustments
+  {
+    const origComputeMonth = AstroEngine.computeMonthSchedules;
+    const origComputeDay = AstroEngine.computePrayerTimes;
+    let monthCalls = 0;
+    let singleDayCalls = 0;
+    AstroEngine.computeMonthSchedules = function spyMonth(...args) {
+      monthCalls++;
+      return origComputeMonth.apply(this, args);
+    };
+    AstroEngine.computePrayerTimes = function spyDay(...args) {
+      singleDayCalls++;
+      return origComputeDay.apply(this, args);
+    };
+    try {
+      const spyRes = precomputeBucketSchedules({
+        bucketId: baghdadBucketId,
+        ...baghdadIn,
+        preOffsets: [5, 10],
+        startDate,
+        horizonDays: 21
+      });
+      assert(
+        monthCalls === 1 && singleDayCalls === 0 && spyRes.rows.length > 0,
+        `precomputeBucketSchedules must call computeMonthSchedules once and never loop computePrayerTimes (monthCalls=${monthCalls}, dayCalls=${singleDayCalls})`
+      );
+
+      const emptyRes = precomputeBucketSchedules({
+        bucketId: baghdadBucketId,
+        ...baghdadIn,
+        preOffsets: [5],
+        startDate,
+        startDayOffset: 21,
+        horizonDays: 21
+      });
+      assert(
+        monthCalls === 1 && emptyRes.rows.length === 0,
+        `Empty horizon range must skip computeMonthSchedules and return 0 rows (monthCalls=${monthCalls}, rows=${emptyRes.rows.length})`
+      );
+    } finally {
+      AstroEngine.computeMonthSchedules = origComputeMonth;
+      AstroEngine.computePrayerTimes = origComputeDay;
+    }
+
+    // Exact row parity vs single-day computePrayerTimes across DST, high-lat/polar, date-line & custom adjustments
+    const parityCases = [
+      { name: "New York DST spring", lat: 40.71, lng: -74.01, timezone: "America/New_York", calcSettings: { method: "Jafari" }, startDate: new Date("2026-03-07T05:00:00Z"), horizonDays: 4 },
+      { name: "London DST autumn", lat: 51.51, lng: -0.13, timezone: "Europe/London", calcSettings: { method: "MuslimWorldLeague", adjustments: { maghrib: 3 } }, startDate: new Date("2026-10-24T05:00:00Z"), horizonDays: 4 },
+      { name: "Stockholm polar summer", lat: 59.33, lng: 18.07, timezone: "Europe/Stockholm", calcSettings: { method: "Jafari", adjustments: { nightPrayer: -10 } }, startDate: new Date("2026-06-20T00:05:00+02:00"), horizonDays: 4 },
+      { name: "Auckland date-line", lat: -36.85, lng: 174.76, timezone: "Pacific/Auckland", calcSettings: { method: "Jafari" }, startDate: new Date("2026-12-25T00:00:00Z"), horizonDays: 3 },
+      { name: "Honolulu date-line", lat: 21.31, lng: -157.86, timezone: "Pacific/Honolulu", calcSettings: { method: "Jafari" }, startDate: new Date("2026-12-25T00:00:00Z"), horizonDays: 3 },
+      { name: "Kiritimati UTC+14", lat: 1.87, lng: -157.4, timezone: "Pacific/Kiritimati", calcSettings: { method: "Jafari" }, startDate: new Date("2026-12-25T00:00:00Z"), horizonDays: 3 }
+    ];
+    for (const tc of parityCases) {
+      const res = precomputeBucketSchedules({
+        bucketId: "00000000000000bb",
+        lat: tc.lat,
+        lng: tc.lng,
+        timezone: tc.timezone,
+        calcSettings: tc.calcSettings,
+        preOffsets: [10],
+        startDate: tc.startDate,
+        horizonDays: tc.horizonDays
+      });
+      const byTag = new Map(res.rows.map(r => [r.tag, r]));
+      let mismatches = 0;
+      const minFireSec = Math.floor(tc.startDate.getTime() / 1000) - 60;
+      for (let off = -1; off < tc.horizonDays; off++) {
+        const dayDate = new Date(tc.startDate.getTime() + off * 86_400_000);
+        const single = AstroEngine.computePrayerTimes(
+          { lat: tc.lat, lng: tc.lng },
+          dayDate,
+          tc.calcSettings,
+          { timeZone: tc.timezone }
+        );
+        if (!single?.pt) continue;
+        const exactDhuhr = Math.round(single.pt.dhuhr.getTime() / 1000);
+        const exactLayl = Math.round(single.sunnah.nightPrayer.getTime() / 1000);
+        if (exactDhuhr >= minFireSec && !res.rows.some(r => r.station_id === "dhuhr" && r.is_pre_alert === 0 && r.fire_at_utc === exactDhuhr)) {
+          mismatches++;
+        }
+        if (exactLayl >= minFireSec && !res.rows.some(r => r.station_id === "layl" && r.is_pre_alert === 0 && r.fire_at_utc === exactLayl)) {
+          mismatches++;
+        }
+      }
+      assert(
+        mismatches === 0 && byTag.size === res.rows.length && res.rows.length > 0,
+        `computeMonthSchedules parity mismatch for ${tc.name} (mismatches=${mismatches}, rows=${res.rows.length})`
+      );
+    }
+  }
+
   // 2. Web Crypto RS256 JWT signing, verification & OAuth2 token caching
   resetFcmTokenCache();
   const { publicKey, serviceAccountObj, serviceAccountJson } = await generateTestServiceAccount();
@@ -558,6 +678,34 @@ export async function validateWebPush() {
   const t1 = await getFcmAccessToken(saParsed, { fetchImpl: mockOAuthFetch, nowMs: 1_000_000 });
   const t2 = await getFcmAccessToken(saParsed, { fetchImpl: mockOAuthFetch, nowMs: 1_030_000 });
   assert(t1 === "ya29.test-token" && t2 === "ya29.test-token" && oauthFetchCalls === 1, "OAuth2 access token must be cached across warm invocations");
+
+  // 2b. RS256 CryptoKey caching across JWT signings + resetFcmTokenCache invalidation
+  {
+    resetFcmTokenCache();
+    let importKeyCalls = 0;
+    const spyCrypto = {
+      subtle: {
+        importKey: (...args) => {
+          importKeyCalls++;
+          return globalThis.crypto.subtle.importKey(...args);
+        },
+        sign: (...args) => globalThis.crypto.subtle.sign(...args)
+      }
+    };
+    await signGoogleServiceAccountJwt(saParsed, { nowSec: 1766620800, cryptoImpl: spyCrypto });
+    await signGoogleServiceAccountJwt(saParsed, { nowSec: 1766624400, cryptoImpl: spyCrypto });
+    assert(
+      importKeyCalls === 1,
+      `Repeated signGoogleServiceAccountJwt with same PEM must invoke crypto.subtle.importKey only once (got ${importKeyCalls})`
+    );
+    resetFcmTokenCache();
+    await signGoogleServiceAccountJwt(saParsed, { nowSec: 1766628000, cryptoImpl: spyCrypto });
+    assert(
+      importKeyCalls === 2,
+      `resetFcmTokenCache() must clear cached RS256 CryptoKey (expected 2 importKey calls, got ${importKeyCalls})`
+    );
+    resetFcmTokenCache();
+  }
 
   // 3. FCM HTTP v1 high-priority payload structure & fcm_options.link https:// guard
   const fcmBody = buildFcmTopicMessageBody(`amli_${baghdadBucketId}_maghrib`, {
@@ -878,6 +1026,139 @@ export async function validateWebPush() {
       leaseDb.stats.batchCalls - claimBatchesBefore === 1 && leaseDb.stats.directCalls === claimDirectBefore,
       "claimDueSchedules must execute in exactly 1 D1 batch round-trip"
     );
+
+    // 4b. Coalesced post-loop D1 outcome batching across multiple distinct second-groups + try/finally flush
+    {
+      const coalDb = createMockD1();
+      const coalMinSec = burstMinSec + 7200;
+      await persistBucketSchedules(
+        coalDb,
+        baghdadBucketId,
+        [
+          {
+            bucket_id: baghdadBucketId,
+            topic: `amli_${baghdadBucketId}_subh`,
+            station_id: "subh",
+            station_name: "صلاة الصبح",
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: "05:00 ص",
+            tag: "coal-exp",
+            fire_at_utc: coalMinSec - 175
+          },
+          ...Array.from({ length: 5 }, (_, idx) => ({
+            bucket_id: baghdadBucketId,
+            topic: `amli_${baghdadBucketId}_dhuhr`,
+            station_id: "dhuhr",
+            station_name: "صلاة الظهر",
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: "12:00 م",
+            tag: `coal-sec-${idx}`,
+            fire_at_utc: coalMinSec + 10 + idx * 5
+          }))
+        ],
+        "2027-01-15",
+        coalMinSec
+      );
+
+      let coalNowMs = (coalMinSec + 10) * 1000; // coal-exp is 185s stale (>180s), coal-sec-0..4 are active
+      const batchesBeforeCoal = coalDb.stats.batchCalls;
+      const batchesObservedBetweenGroups = [];
+      let fcmCallsSeen = 0;
+      const coalRes = await dispatchDueSchedules(
+        { DB: coalDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
+        {
+          scheduledTimeMs: coalMinSec * 1000,
+          nowFn: () => coalNowMs,
+          sleepFn: async ms => {
+            batchesObservedBetweenGroups.push(coalDb.stats.batchCalls - batchesBeforeCoal);
+            coalNowMs += ms;
+          },
+          fetchImpl: async (url) => {
+            if (String(url).includes("oauth2.googleapis.com")) {
+              return new Response(JSON.stringify({ access_token: "ya29.coal", expires_in: 3600 }), {
+                status: 200,
+                headers: { "content-type": "application/json" }
+              });
+            }
+            fcmCallsSeen++;
+            return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+        }
+      );
+      assert(
+        coalRes.sent === 5 && coalRes.expired === 1 && fcmCallsSeen === 5,
+        `Multi-second coalesced dispatch must send 5 active and expire 1 stale (got ${JSON.stringify(coalRes)})`
+      );
+      assert(
+        coalDb.stats.batchCalls - batchesBeforeCoal === 2,
+        `Multi-second dispatch must execute exactly 2 D1 db.batch() calls (1 claim + 1 coalesced outcomes), got ${coalDb.stats.batchCalls - batchesBeforeCoal}`
+      );
+      assert(
+        batchesObservedBetweenGroups.every(n => n === 1),
+        `Zero outcome D1 batches may run between second-groups (observed batch deltas during loop: ${JSON.stringify(batchesObservedBetweenGroups)})`
+      );
+
+      // Mid-loop exception must still flush prior outcomes via try/finally
+      const errDb = createMockD1();
+      const errMinSec = coalMinSec + 3600;
+      await persistBucketSchedules(
+        errDb,
+        baghdadBucketId,
+        [
+          {
+            bucket_id: baghdadBucketId,
+            topic: `amli_${baghdadBucketId}_dhuhr`,
+            station_id: "dhuhr",
+            station_name: "صلاة الظهر",
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: "12:00 م",
+            tag: "err-g1",
+            fire_at_utc: errMinSec + 5
+          },
+          {
+            bucket_id: baghdadBucketId,
+            topic: `amli_${baghdadBucketId}_asr`,
+            station_id: "asr",
+            station_name: "صلاة العصر",
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: "03:00 م",
+            tag: "err-g2",
+            fire_at_utc: errMinSec + 20
+          }
+        ],
+        "2027-01-15",
+        errMinSec
+      );
+      let errNowMs = (errMinSec + 5) * 1000;
+      let errCaught = false;
+      try {
+        await dispatchDueSchedules(
+          { DB: errDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
+          {
+            scheduledTimeMs: errMinSec * 1000,
+            nowFn: () => errNowMs,
+            sleepFn: async () => { throw new Error("Simulated mid-loop abort"); },
+            fetchImpl: async (url) => {
+              if (String(url).includes("oauth2.googleapis.com")) {
+                return new Response(JSON.stringify({ access_token: "ya29.coal", expires_in: 3600 }), { status: 200, headers: { "content-type": "application/json" } });
+              }
+              return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+            }
+          }
+        );
+      } catch (e) {
+        errCaught = String(e.message).includes("Simulated mid-loop abort");
+      }
+      const g1Row = Array.from(errDb.schedules.values()).find(r => r.tag === "err-g1");
+      assert(
+        errCaught && g1Row?.status === "sent",
+        `Mid-loop dispatch error must still flush prior group outcomes in finally (caught=${errCaught}, g1Status=${g1Row?.status})`
+      );
+    }
   }
 
   // 5. Daily replenishment & cleanup Cron (incremental delta + single-batch 11-row persistence + tz parity)
@@ -900,23 +1181,27 @@ export async function validateWebPush() {
       last_active_utc: seedSec
     });
 
-    // Initial full 21-day seed with all preOffsets [5, 10, 15] -> 1 batch call, <= 99 params/stmt
+    // Initial full 21-day seed with all preOffsets [5, 10, 15] -> 2 batch calls (1 preamble + 1 write), 0 direct calls, <= 99 params/stmt
     const initBatchesBefore = incDb.stats.batchCalls;
+    const initDirectBefore = incDb.stats.directCalls;
     const initRes = await replenishAndCleanupSchedules({ DB: incDb }, { now: seedNow });
     assert(
       initRes.replenishedBuckets === 1 && initRes.insertedRows >= 21 * 8 * 4 - 8,
       `Initial replenishment must seed 21 days (got ${JSON.stringify(initRes)})`
     );
     assert(
-      incDb.stats.batchCalls - initBatchesBefore === 1 && incDb.stats.maxParamsPerStmt <= 99,
-      `Initial 21-day persistence must use 1 db.batch() with <= 99 params/stmt (got batches=${incDb.stats.batchCalls - initBatchesBefore}, maxParams=${incDb.stats.maxParamsPerStmt})`
+      incDb.stats.batchCalls - initBatchesBefore === 2 &&
+        incDb.stats.directCalls === initDirectBefore &&
+        incDb.stats.maxParamsPerStmt <= 99,
+      `Initial 21-day replenishment must use 2 db.batch() calls (1 preamble + 1 write) and 0 direct calls with <= 99 params/stmt (got batches=${incDb.stats.batchCalls - initBatchesBefore}, direct=${incDb.stats.directCalls - initDirectBefore}, maxParams=${incDb.stats.maxParamsPerStmt})`
     );
 
-    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days = 224 rows in 1 batch (22 stmts)
+    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days = 224 rows in 2 batches (1 preamble + 1 write of 22 stmts)
     const rolloverNow = new Date("2027-01-01T02:15:00Z");
     const expectedOffset = computeIncrementalStartDayOffset(incDb.buckets.get(baghdadBucketId).schedule_through_utc, rolloverNow, baghdadIn.timezone);
     assert(expectedOffset === 14, `Expected incremental startDayOffset=14 after 7-day rollover, got ${expectedOffset}`);
     const rolloverBatchesBefore = incDb.stats.batchCalls;
+    const rolloverDirectBefore = incDb.stats.directCalls;
     const sizeBeforeRollover = incDb.schedules.size;
     const rolloverRes = await replenishAndCleanupSchedules({ DB: incDb }, { now: rolloverNow });
     const netInserted = (incDb.schedules.size - sizeBeforeRollover) + rolloverRes.prunedRows;
@@ -925,9 +1210,69 @@ export async function validateWebPush() {
       `7-day rollover must insert exactly 224 new rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`
     );
     assert(
-      incDb.stats.batchCalls - rolloverBatchesBefore === 1 && incDb.stats.lastBatchSize === 22,
-      `7-day rollover must commit in 1 db.batch() of 22 statements (21 multi-row inserts + 1 update), got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, stmts=${incDb.stats.lastBatchSize}`
+      incDb.stats.batchCalls - rolloverBatchesBefore === 2 &&
+        incDb.stats.directCalls === rolloverDirectBefore &&
+        incDb.stats.lastBatchSize === 22,
+      `7-day rollover must commit in 2 db.batch() calls (1 preamble + 1 write of 22 stmts) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, stmts=${incDb.stats.lastBatchSize}`
     );
+
+    // 5b. Stalest-first ordering (>200 due buckets) + chunked multi-bucket D1 batching (no split buckets, <= 99 params/stmt)
+    {
+      assert(REPLENISH_BUCKET_LIMIT === 200, `REPLENISH_BUCKET_LIMIT must be 200 (got ${REPLENISH_BUCKET_LIMIT})`);
+      assert(
+        D1_REPLENISH_BATCH_STMTS >= 50 && D1_REPLENISH_BATCH_STMTS <= 100,
+        `D1_REPLENISH_BATCH_STMTS must be between 50 and 100 (got ${D1_REPLENISH_BATCH_STMTS})`
+      );
+      const scaleDb = createMockD1();
+      const scaleNow = new Date("2027-01-01T02:15:00Z");
+      const scaleSec = Math.floor(scaleNow.getTime() / 1000);
+      // Seed 210 due buckets: first 10 have fresher schedule_through_utc (2027-01-14),
+      // next 200 have older dates (2027-01-05..2027-01-13) or null -> those 200 stalest MUST replenish first.
+      for (let i = 0; i < 210; i++) {
+        const bid = i.toString(16).padStart(16, "0");
+        const isFresherTen = i < 10;
+        const through = isFresherTen
+          ? "2027-01-14"
+          : (i === 209 ? null : "2027-01-13");
+        scaleDb.buckets.set(bid, {
+          bucket_id: bid,
+          lat: 33.32,
+          lng: 44.37,
+          timezone: "Asia/Baghdad",
+          city_label: `City-${i}`,
+          calc_settings_json: JSON.stringify(baghdadIn.calcSettings),
+          pre_offsets_json: "[]",
+          subscriber_count: 1,
+          schedule_through_utc: through,
+          created_at_utc: scaleSec - 86400,
+          updated_at_utc: scaleSec - 86400,
+          last_active_utc: scaleSec
+        });
+      }
+      const scaleRes = await replenishAndCleanupSchedules({ DB: scaleDb }, { now: scaleNow });
+      assert(
+        scaleRes.replenishedBuckets === 200 &&
+          scaleDb.stats.directCalls === 0 &&
+          scaleDb.stats.batchCalls <= 29 &&
+          scaleDb.stats.maxParamsPerStmt <= 99,
+        `200-bucket replenishment must use 0 direct calls, <= 29 chunked batches, and <= 99 params/stmt (got res=${JSON.stringify(scaleRes)}, batches=${scaleDb.stats.batchCalls}, direct=${scaleDb.stats.directCalls}, maxParams=${scaleDb.stats.maxParamsPerStmt})`
+      );
+      // Verify the 10 fresher buckets were skipped in favor of the 200 stalest (including the null bucket)
+      const nullBucketUpdated = scaleDb.buckets.get((209).toString(16).padStart(16, "0"))?.schedule_through_utc;
+      const fresherStillOld = Array.from({ length: 10 }, (_, idx) => scaleDb.buckets.get(idx.toString(16).padStart(16, "0"))?.schedule_through_utc)
+        .every(v => v === "2027-01-14");
+      assert(
+        nullBucketUpdated && nullBucketUpdated >= "2027-01-21" && fresherStillOld,
+        `Due-bucket replenishment must prioritize stalest/null schedule_through_utc first (nullBucket=${nullBucketUpdated}, fresherStillOld=${fresherStillOld})`
+      );
+      // Verify no bucket's inserts and trailing UPDATE were split across two write batches
+      const writeBatches = scaleDb.stats.batchSqls.slice(1);
+      const atomicBucketsOk = writeBatches.every(sqlList =>
+        sqlList.length > 0 && sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?")
+      );
+      assert(atomicBucketsOk, "Every replenishment write batch must end with a bucket's schedule_through_utc UPDATE (never splitting a bucket across batches)");
+      assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/scheduler.js");
+    }
 
     // Timezone boundary parity: incremental replenishment matches full 21-day recomputation with 0 dropped subh/shuruq
     for (const [tz, lat, lng] of [
@@ -1198,6 +1543,207 @@ export async function validateWebPush() {
   } finally {
     globalThis.fetch = origGlobalFetch;
     resetFcmTokenCache();
+  }
+
+  // 6c. Subscribe Wave 1 I/O overlap, ctx.waitUntil immediate-3d + tail deferral, 502 0-write guard, and concurrent upsert safety
+  {
+    const subEvents = [];
+    const waitUntilDb = createMockD1();
+    const origPrepare = waitUntilDb.prepare.bind(waitUntilDb);
+    waitUntilDb.prepare = function trackedPrepare(sql) {
+      const stmt = origPrepare(sql);
+      const origFirst = stmt.first.bind(stmt);
+      stmt.first = async () => {
+        subEvents.push("d1:select:start");
+        await new Promise(r => setTimeout(r, 15));
+        subEvents.push("d1:select:end");
+        return origFirst();
+      };
+      return stmt;
+    };
+    const origBatch = waitUntilDb.batch.bind(waitUntilDb);
+    waitUntilDb.batch = async stmts => {
+      subEvents.push(`d1:batch:${stmts.length}`);
+      return origBatch(stmts);
+    };
+
+    const waitUntilEnv = { ...workerdEnv, DB: waitUntilDb };
+    const prevFetch = globalThis.fetch;
+    globalThis.fetch = async function trackedSubFetch(url) {
+      if (this !== globalThis) throw new TypeError("Illegal invocation");
+      const u = String(url);
+      if (u.includes("firebaseinstallations.googleapis.com")) {
+        subEvents.push("fis:start");
+        await new Promise(r => setTimeout(r, 15));
+        subEvents.push("fis:end");
+        return new Response(JSON.stringify({ authToken: { token: "fis-overlap" } }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (u.includes("fcmregistrations.googleapis.com")) {
+        subEvents.push("fcmreg:start");
+        await new Promise(r => setTimeout(r, 5));
+        subEvents.push("fcmreg:end");
+        return new Response(JSON.stringify({ token: "fcm-token-overlap" }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (u.includes("oauth2.googleapis.com")) {
+        subEvents.push("oauth:start");
+        await new Promise(r => setTimeout(r, 15));
+        subEvents.push("oauth:end");
+        return new Response(JSON.stringify({ access_token: "ya29.overlap", expires_in: 3600 }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
+        subEvents.push("iid:add");
+        return new Response(JSON.stringify({ results: [{}] }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+      return new Response("Not Found", { status: 404 });
+    };
+
+    try {
+      resetFcmTokenCache();
+      const tailPromises = [];
+      let syncSnapshot = null;
+      const mockCtx = {
+        waitUntil(p) {
+          if (!syncSnapshot) {
+            syncSnapshot = {
+              batchCalls: waitUntilDb.stats.batchCalls,
+              lastBatchSize: waitUntilDb.stats.lastBatchSize,
+              schedulesSize: waitUntilDb.schedules.size,
+              throughs: Array.from(waitUntilDb.buckets.values()).map(b => b.schedule_through_utc)
+            };
+          }
+          tailPromises.push(p);
+        }
+      };
+      const coldRes = await workerHandler.fetch(
+        new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            coords: { lat: 33.32, lng: 44.37 },
+            timezone: "Asia/Baghdad",
+            subscription: {
+              endpoint: "https://fcm.googleapis.com/fcm/send/overlap-check",
+              keys: {
+                p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk=",
+                auth: "tBHItJI5svbpez7KI4CCXg=="
+              }
+            }
+          })
+        }),
+        waitUntilEnv,
+        mockCtx
+      );
+      const coldJson = await coldRes.json();
+      const fisStartIdx = subEvents.indexOf("fis:start");
+      const oauthStartIdx = subEvents.indexOf("oauth:start");
+      const d1SelStartIdx = subEvents.indexOf("d1:select:start");
+      const firstEndIdx = Math.min(subEvents.indexOf("fis:end"), subEvents.indexOf("oauth:end"), subEvents.indexOf("d1:select:end"));
+      assert(
+        coldRes.status === 200 &&
+          coldJson.ok === true &&
+          fisStartIdx >= 0 && oauthStartIdx >= 0 && d1SelStartIdx >= 0 &&
+          Math.max(fisStartIdx, oauthStartIdx, d1SelStartIdx) < firstEndIdx,
+        `Cold subscribe Wave 1 must start FIS, OAuth2, and D1 SELECT concurrently (events=${JSON.stringify(subEvents)})`
+      );
+      const syncScheduleCount = syncSnapshot?.schedulesSize ?? 0;
+      const syncThrough = syncSnapshot?.throughs?.[0] ?? null;
+      assert(
+        tailPromises.length === 1 &&
+          syncSnapshot?.batchCalls === 1 &&
+          syncSnapshot?.lastBatchSize <= 5 &&
+          syncScheduleCount >= 12 && syncScheduleCount <= 24 &&
+          coldJson.precomputedRows === syncScheduleCount,
+        `Cold subscribe with ctx.waitUntil must commit immediate 3-day window in 1 small batch before HTTP 200 (snapshot=${JSON.stringify(syncSnapshot)}, precomputedRows=${coldJson.precomputedRows}, tails=${tailPromises.length})`
+      );
+      await Promise.all(tailPromises);
+      const fullScheduleCount = waitUntilDb.schedules.size;
+      const fullThrough = waitUntilDb.buckets.get(coldJson.bucketId)?.schedule_through_utc;
+      assert(
+        waitUntilDb.stats.batchCalls === 2 &&
+          fullScheduleCount >= 20 * 8 &&
+          fullThrough > syncThrough,
+        `Deferred ctx.waitUntil tail must populate full 21-day horizon (batches=${waitUntilDb.stats.batchCalls}, sync=${syncScheduleCount}/${syncThrough}, full=${fullScheduleCount}/${fullThrough})`
+      );
+
+      // Warm existing-bucket subscribe must overlap IID topic sync with D1 SELECT and finish in 1 write batch
+      subEvents.length = 0;
+      const batchesBeforeWarm = waitUntilDb.stats.batchCalls;
+      const warmRes = await workerHandler.fetch(
+        new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            coords: { lat: 33.32, lng: 44.37 },
+            timezone: "Asia/Baghdad",
+            fcmToken: "fcm-token-overlap",
+            previousTopics: []
+          })
+        }),
+        waitUntilEnv,
+        mockCtx
+      );
+      const warmJson = await warmRes.json();
+      assert(
+        warmRes.status === 200 &&
+          warmJson.ok === true &&
+          subEvents.indexOf("iid:add") < subEvents.indexOf("d1:select:end") &&
+          waitUntilDb.stats.batchCalls - batchesBeforeWarm === 1 &&
+          waitUntilDb.buckets.get(coldJson.bucketId)?.subscriber_count === 2,
+        `Warm existing-bucket subscribe must overlap topic sync with D1 SELECT and commit in 1 batch (events=${JSON.stringify(subEvents)}, count=${waitUntilDb.buckets.get(coldJson.bucketId)?.subscriber_count})`
+      );
+
+      // Concurrent cold subscribes for the same new bucket must both succeed via ON CONFLICT(bucket_id) DO UPDATE
+      const concDb = createMockD1();
+      const concEnv = { ...workerdEnv, DB: concDb };
+      const concBody = JSON.stringify({
+        coords: { lat: 35.68, lng: 139.65 },
+        timezone: "Asia/Tokyo",
+        fcmToken: "fcm-token-conc"
+      });
+      const [c1, c2] = await Promise.all([
+        workerHandler.fetch(new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: concBody }), concEnv),
+        workerHandler.fetch(new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: concBody }), concEnv)
+      ]);
+      const cj1 = await c1.json();
+      const cj2 = await c2.json();
+      assert(
+        c1.status === 200 && c2.status === 200 && cj1.bucketId === cj2.bucketId && concDb.buckets.get(cj1.bucketId)?.subscriber_count === 2,
+        `Concurrent cold subscribes must both succeed with subscriber_count=2 (s1=${c1.status}, s2=${c2.status}, count=${concDb.buckets.get(cj1.bucketId)?.subscriber_count})`
+      );
+
+      // Failed FCM registration must return 502 and execute 0 D1 writes
+      const failDb = createMockD1();
+      globalThis.fetch = async function failingFcmFetch(url) {
+        if (this !== globalThis) throw new TypeError("Illegal invocation");
+        if (String(url).includes("firebaseinstallations.googleapis.com")) {
+          return new Response("upstream error", { status: 500 });
+        }
+        return new Response(JSON.stringify({ access_token: "ya29.fail", expires_in: 3600 }), { status: 200, headers: { "content-type": "application/json" } });
+      };
+      const failRes = await workerHandler.fetch(
+        new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            coords: { lat: 33.32, lng: 44.37 },
+            timezone: "Asia/Baghdad",
+            subscription: {
+              endpoint: "https://fcm.googleapis.com/fcm/send/fail-check",
+              keys: { p256dh: "k1", auth: "a1" }
+            }
+          })
+        }),
+        { ...workerdEnv, DB: failDb },
+        mockCtx
+      );
+      assert(
+        failRes.status === 502 && failDb.stats.batchCalls === 0 && failDb.buckets.size === 0 && failDb.schedules.size === 0,
+        `Failed FCM registration must return 502 and execute 0 D1 writes (status=${failRes.status}, batches=${failDb.stats.batchCalls}, buckets=${failDb.buckets.size})`
+      );
+    } finally {
+      globalThis.fetch = prevFetch;
+      resetFcmTokenCache();
+    }
   }
 
   // 7. Service Worker push handler (display, dedup, excused mute, /api/ fetch bypass)
