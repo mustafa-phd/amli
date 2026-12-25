@@ -34,7 +34,7 @@ const IMSAKIYAH_TIME_COLUMNS = Object.freeze({
   midnight: Object.freeze({ key: "midnight", label: "منتصف الليل", textKey: "midnightText", dateKey: "midnight", colClass: "imsakiyah-col-midnight" }),
   imsak: Object.freeze({ key: "imsak", label: "الإمساك", textKey: "imsakText", dateKey: "imsak", colClass: "imsakiyah-col-time" }),
   fajr: Object.freeze({ key: "fajr", label: "الفجر", textKey: "fajrText", dateKey: "fajr", colClass: "imsakiyah-col-time" }),
-  shuruq: Object.freeze({ key: "shuruq", label: "صلاة الشروق", textKey: "shuruqText", dateKey: "shuruq", colClass: "imsakiyah-col-midnight" }),
+  shuruq: Object.freeze({ key: "shuruq", label: "الشروق", textKey: "shuruqText", dateKey: "shuruq", colClass: "imsakiyah-col-time" }),
   dhuhr: Object.freeze({ key: "dhuhr", label: "الظهر", textKey: "dhuhrText", dateKey: "dhuhr", colClass: "imsakiyah-col-time" }),
   asr: Object.freeze({ key: "asr", label: "العصر", textKey: "asrText", dateKey: "asr", colClass: "imsakiyah-col-time" })
 });
@@ -867,7 +867,7 @@ function renderMonthlyTimetableBody(options = {}) {
           <span>طباعة الإمساكية</span>
         </button>
       </div>
-      <p class="imsakiyah-filter-note" id="imsakiyahFilterNote" role="note">${ic("info", "s14")}<span>تنبيه: لإظهار الأعمدة الاختيارية الأخرى (صلاة الشروق، العصر، العشاء، ومنتصف الليل)، يمكنك تفعيلها من زر «فلترة».</span></p>
+      <p class="imsakiyah-filter-note" id="imsakiyahFilterNote" role="note">${ic("info", "s14")}<span>تنبيه: لإظهار الأعمدة الاختيارية الأخرى (الشروق، العصر، العشاء، ومنتصف الليل)، يمكنك تفعيلها من زر «فلترة».</span></p>
     </div>
   `;
       const tbody = $("#imsakiyahTable tbody", dlgBody);
