@@ -5,7 +5,7 @@
  *   --sync-citations   : syncs verification_tier & compact citations across mafatih_full.json, detail chunks, and catalog_manifest.json
  *   --tags             : rebuilds deterministic devotional tags in data/mafatih_full.json
  */
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import {
   collectBucketIds,
   createEmptyBuckets,
@@ -16,13 +16,42 @@ import {
   isDirectExecution,
   listDataShardChunks,
   readJson,
-  rebuildCatalogManifest,
   repoPath,
   REQUIRED_DETAIL_CHUNK_FILES,
   REQUIRED_MANIFEST_FILES,
+  sha256Prefix32,
   walkFiles
 } from "./lib/load-data.mjs";
 import { getCanonicalShelf, isCompositeBleedMain, normArSearch } from "../../assets/js/search-helpers.js";
+
+function rebuildCatalogManifest({
+  manifest,
+  requiredFiles = [],
+  discoveredChunks = [],
+  writeIfChanged = false
+}) {
+  const manifestFileList = Array.from(new Set([...requiredFiles, ...discoveredChunks]));
+  const nextFiles = {};
+  for (const fname of manifestFileList) {
+    nextFiles[fname] = sha256Prefix32(repoPath("data", fname));
+  }
+  const nextManifest = {
+    version: manifest.version,
+    files: nextFiles
+  };
+  const nextManifestRaw = JSON.stringify(nextManifest);
+  const manifestPath = repoPath("data/catalog_manifest.json");
+  if (writeIfChanged) {
+    const prevManifestRaw = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : "";
+    const updated = nextManifestRaw !== prevManifestRaw;
+    if (updated) {
+      writeFileSync(manifestPath, nextManifestRaw, "utf8");
+    }
+    return { manifest: nextManifest, fileCount: manifestFileList.length, updated };
+  }
+  writeFileSync(manifestPath, nextManifestRaw, "utf8");
+  return { manifest: nextManifest, fileCount: manifestFileList.length, updated: true };
+}
 
 // --- Timing Catalog & Citation Sync ---
 
@@ -789,8 +818,6 @@ function buildDerivedArtifacts(fullItems) {
   };
 }
 
-export const CHUNK_SIZE = DETAIL_CHUNK_STEP;
-
 export function buildDetailChunks(fullItems) {
   const chunkMap = new Map();
   for (let i = 0; i < REQUIRED_DETAIL_CHUNK_FILES.length; i++) {
@@ -798,7 +825,7 @@ export function buildDetailChunks(fullItems) {
   }
   const sortedItems = [...fullItems].sort((a, b) => a.id - b.id);
   for (const item of sortedItems) {
-    const chunkNum = Math.floor(item.id / CHUNK_SIZE);
+    const chunkNum = Math.floor(item.id / DETAIL_CHUNK_STEP);
     if (!chunkMap.has(chunkNum)) {
       chunkMap.set(chunkNum, {});
     }
@@ -917,7 +944,7 @@ function runBuild() {
   };
 }
 
-export function syncCitations() {
+function syncCitations() {
   const sources = readJson("data/sources_catalog.json");
   const full = readJson("data/mafatih_full.json");
   const manifest = readJson("data/catalog_manifest.json");
@@ -1010,7 +1037,7 @@ export const HIJRI_MONTH_TAGS = Object.freeze({
   12: "ذو الحجة"
 });
 
-export const IMAM_TAGS = Object.freeze([
+const IMAM_TAGS = Object.freeze([
   "النبي محمد",
   "فاطمة الزهراء",
   "أمير المؤمنين",
@@ -1029,7 +1056,7 @@ export const IMAM_TAGS = Object.freeze([
 ]);
 
 export const IMAM_TAG_SET = new Set(IMAM_TAGS);
-export const DEATH_TAGS = Object.freeze(["الموت", "الجنازة", "الأموات"]);
+const DEATH_TAGS = Object.freeze(["الموت", "الجنازة", "الأموات"]);
 export const DEATH_TAG_SET = new Set(DEATH_TAGS);
 export const FEVER_TAG = "الحمى";
 
@@ -1060,7 +1087,7 @@ const RECURRENCE_TAGS = Object.freeze({
 /**
  * Extract all Hijri months explicitly referenced by execution_window and calendar_rules.
  */
-export function extractStructuredHijriMonths(item) {
+function extractStructuredHijriMonths(item) {
   const months = new Set();
   const ew = item?.execution_window || {};
   if (Number.isInteger(ew.hijri_month)) months.add(ew.hijri_month);
@@ -1084,7 +1111,7 @@ export function extractStructuredHijriMonths(item) {
  * Excludes broad day ranges (hijri_day_range / start_day..end_day) so e.g. 1-9 Dhul Hijjah
  * does not trigger single-day occasion tags like يوم عرفة.
  */
-export function extractExactHijriMonthDays(item) {
+function extractExactHijriMonthDays(item) {
   const pairs = new Set();
   const addPair = (m, d) => {
     if (Number.isInteger(m) && Number.isInteger(d)) {
@@ -1128,7 +1155,7 @@ function ruleHasFriday(r) {
 /**
  * Check whether an entry is a Friday Eve entry strictly from execution_window / calendar_rules.
  */
-export function isFridayEveEntry(item) {
+function isFridayEveEntry(item) {
   const ew = item?.execution_window || {};
   if (Array.isArray(ew.weekdays) && ew.weekdays.includes(5) && (ew.is_eve === true || ew.include_eve === true)) {
     return true;
@@ -1157,7 +1184,7 @@ export function isFridayEveEntry(item) {
 /**
  * Check whether an entry is a Friday daytime entry strictly from execution_window / calendar_rules.
  */
-export function isFridayDayEntry(item) {
+function isFridayDayEntry(item) {
   const ew = item?.execution_window || {};
   if (Array.isArray(ew.weekdays) && ew.weekdays.includes(5) && ew.is_eve !== true) {
     return true;
@@ -1572,7 +1599,7 @@ function hasArWord(text, alternation) {
  * Sensitive topics (`الموت`, `الجنازة`, `الأموات`, `الحمى`) are strictly scoped to
  * `category`, `title`, and `about`.
  */
-export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
+function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   const tags = [];
   const cat = getCanonicalShelf(item);
   const rawAbout = typeof item?.about === "string" ? item.about.trim() : "";
@@ -1851,7 +1878,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
  *   3. Canonical shelf category tags (from category)
  *   4. Secondary topical tags (with strict scoping for sensitive topics)
  */
-export function buildTagsForItem(item) {
+function buildTagsForItem(item) {
   const calendarTags = deriveCalendarTags(item);
   const imamTags = deriveImamTags(item);
   const shelf = getCanonicalShelf(item);
@@ -1882,7 +1909,7 @@ export function buildTagsForItem(item) {
   return result;
 }
 
-export function runTagBuild() {
+function runTagBuild() {
   const full = readJson("data/mafatih_full.json");
   let changed = 0;
   for (const item of full) {

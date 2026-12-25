@@ -1,8 +1,7 @@
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { gzipSync } from "node:zlib";
 
 export const REPO_ROOT = resolve(import.meta.dirname, "..", "..", "..");
 
@@ -88,41 +87,16 @@ export const DETAIL_CHUNK_OMITTED_FIELDS = Object.freeze([
   "hero_eligible"
 ]);
 
-const ASSET_SIZE_BUDGETS = Object.freeze({
-  coreAppBytes: 115000,
-  baseCssBytes: 45000,
-  baseCssGzBytes: 9500
-});
-
-export function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = null } = {}) {
-  const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
-  const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
-  assert(
-    coreAppBytes < ASSET_SIZE_BUDGETS.coreAppBytes,
-    `assets/js/core-app.js exceeds 115,000 B budget: ${coreAppBytes}`
-  );
-  assert(
-    baseCssBytes < ASSET_SIZE_BUDGETS.baseCssBytes,
-    `assets/css/base.css exceeds 45,000 B raw budget: ${baseCssBytes}`
-  );
-  let baseCssGzBytes = null;
-  if (checkGzip) {
-    const cssText = typeof baseCss === "string" ? baseCss : readText("assets/css/base.css");
-    baseCssGzBytes = gzipSync(Buffer.from(cssText, "utf8"), { level: 9 }).length;
-    assert(
-      baseCssGzBytes < ASSET_SIZE_BUDGETS.baseCssGzBytes,
-      `assets/css/base.css exceeds ${ASSET_SIZE_BUDGETS.baseCssGzBytes.toLocaleString()} B gz9 budget: ${baseCssGzBytes}`
-    );
-  }
-  return { coreAppBytes, baseCssBytes, baseCssGzBytes };
-}
-
 export function createAssert() {
   const errors = [];
   const assert = (cond, msg) => {
     if (!cond) errors.push(msg);
   };
-  return { errors, assert };
+  const check = (cond, msg) => {
+    if (!cond) errors.push(msg);
+    return Boolean(cond);
+  };
+  return { errors, assert, check };
 }
 
 export function repoPath(...segments) {
@@ -195,53 +169,6 @@ export function normalizeArabicCore(str) {
     .replace(/ة/g, "ه");
 }
 
-export function extractCssRules(css, { skipMedia } = {}) {
-  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const rules = [];
-  let i = 0;
-  const len = clean.length;
-
-  function scanBlock(endIdx) {
-    while (i < endIdx) {
-      while (i < endIdx && /\s/.test(clean[i])) i++;
-      if (i >= endIdx) break;
-      const start = i;
-      while (i < endIdx && clean[i] !== "{" && clean[i] !== "}") i++;
-      if (i >= endIdx || clean[i] === "}") {
-        i++;
-        continue;
-      }
-      const selector = clean.slice(start, i).trim();
-      i++;
-      let depth = 1;
-      const bodyStart = i;
-      while (i < endIdx && depth > 0) {
-        if (clean[i] === "{") depth++;
-        else if (clean[i] === "}") depth--;
-        i++;
-      }
-      const bodyEnd = i - 1;
-      if (/^@media\b/i.test(selector)) {
-        if (typeof skipMedia === "function" && skipMedia(selector)) continue;
-        const saved = i;
-        i = bodyStart;
-        scanBlock(bodyEnd);
-        i = saved;
-      } else if (/^@supports\b/i.test(selector)) {
-        const saved = i;
-        i = bodyStart;
-        scanBlock(bodyEnd);
-        i = saved;
-      } else if (!selector.startsWith("@")) {
-        rules.push({ selector, body: clean.slice(bodyStart, bodyEnd) });
-      }
-    }
-  }
-
-  scanBlock(len);
-  return rules;
-}
-
 export function parseSwCacheInfo(swSrc) {
   if (typeof swSrc !== "string") return null;
   const match = swSrc.match(/const\s+CACHE_NAME\s*=\s*['"](amli-v(\d+))['"]/);
@@ -301,7 +228,7 @@ export function listDataShardChunks(subdir, { stripDataPrefix = false } = {}) {
   return chunks.map(entry => entry.path);
 }
 
-export function loadShardedCitations() {
+function loadShardedCitations() {
   const chunkFiles = listDataShardChunks("details");
   const merged = {};
   for (const rel of chunkFiles) {
@@ -328,35 +255,6 @@ export function loadCoreDatasets() {
   const citations = loadShardedCitations();
   const manifest = readJson("data/catalog_manifest.json");
   return { full, index, schedule, buckets, hijriMonths, sources, citations, manifest };
-}
-
-export function rebuildCatalogManifest({
-  manifest,
-  requiredFiles = [],
-  discoveredChunks = [],
-  writeIfChanged = false
-}) {
-  const manifestFileList = Array.from(new Set([...requiredFiles, ...discoveredChunks]));
-  const nextFiles = {};
-  for (const fname of manifestFileList) {
-    nextFiles[fname] = sha256Prefix32(repoPath("data", fname));
-  }
-  const nextManifest = {
-    version: manifest.version,
-    files: nextFiles
-  };
-  const nextManifestRaw = JSON.stringify(nextManifest);
-  const manifestPath = repoPath("data/catalog_manifest.json");
-  if (writeIfChanged) {
-    const prevManifestRaw = existsSync(manifestPath) ? readFileSync(manifestPath, "utf8") : "";
-    const updated = nextManifestRaw !== prevManifestRaw;
-    if (updated) {
-      writeFileSync(manifestPath, nextManifestRaw, "utf8");
-    }
-    return { manifest: nextManifest, fileCount: manifestFileList.length, updated };
-  }
-  writeFileSync(manifestPath, nextManifestRaw, "utf8");
-  return { manifest: nextManifest, fileCount: manifestFileList.length, updated: true };
 }
 
 export function isDirectExecution(metaUrl) {
@@ -428,6 +326,11 @@ function addToBucket(map, key, id, isEve, includeEve) {
 export function indexRulesIntoBuckets(buckets, id, rules, { errors } = {}) {
   if (!Array.isArray(rules)) return;
   const validate = Array.isArray(errors);
+  const inRange = (val, lo, hi) => Number.isInteger(val) && val >= lo && val <= hi;
+  const checkRule = (i, cond, msg) => {
+    if (!cond && validate) errors.push(`ID ${id} rule[${i}]: ${msg}`);
+    return cond || !validate;
+  };
 
   for (let i = 0; i < rules.length; i++) {
     const r = rules[i];
@@ -436,10 +339,7 @@ export function indexRulesIntoBuckets(buckets, id, rules, { errors } = {}) {
     const incEve = r.include_eve === true;
 
     if (r.type === "hijri_date") {
-      if (validate && (!Number.isInteger(r.month) || r.month < 1 || r.month > 12)) {
-        errors.push(`ID ${id} rule[${i}]: hijri_date invalid month ${JSON.stringify(r.month)}`);
-        continue;
-      }
+      if (!checkRule(i, inRange(r.month, 1, 12), `hijri_date invalid month ${JSON.stringify(r.month)}`)) continue;
       let days = [];
       if (Array.isArray(r.days) && r.days.length > 0) {
         days = r.days;
@@ -450,107 +350,55 @@ export function indexRulesIntoBuckets(buckets, id, rules, { errors } = {}) {
         continue;
       }
       for (const d of days) {
-        if (validate && (!Number.isInteger(d) || d < 1 || d > 30)) {
-          errors.push(`ID ${id} rule[${i}]: hijri_date invalid day ${JSON.stringify(d)}`);
-          continue;
-        }
+        if (!checkRule(i, inRange(d, 1, 30), `hijri_date invalid day ${JSON.stringify(d)}`)) continue;
         addToBucket(buckets.hijri, `${r.month}-${d}`, id, isEve, incEve);
       }
     } else if (r.type === "hijri_month") {
-      if (validate && (!Number.isInteger(r.month) || r.month < 1 || r.month > 12)) {
-        errors.push(`ID ${id} rule[${i}]: hijri_month invalid month ${JSON.stringify(r.month)}`);
-        continue;
-      }
+      if (!checkRule(i, inRange(r.month, 1, 12), `hijri_month invalid month ${JSON.stringify(r.month)}`)) continue;
       addToBucket(buckets.hijri_month, String(r.month), id, isEve, incEve);
     } else if (r.type === "hijri_last_day") {
-      if (validate && (!Number.isInteger(r.month) || r.month < 1 || r.month > 12)) {
-        errors.push(`ID ${id} rule[${i}]: hijri_last_day invalid month ${JSON.stringify(r.month)}`);
-        continue;
-      }
+      if (!checkRule(i, inRange(r.month, 1, 12), `hijri_last_day invalid month ${JSON.stringify(r.month)}`)) continue;
       addToBucket(buckets.hijri_last_day, String(r.month), id, isEve, incEve);
     } else if (r.type === "hijri_monthly") {
       if (Array.isArray(r.days)) {
         for (const d of r.days) {
-          if (validate && (!Number.isInteger(d) || d < 1 || d > 30)) {
-            errors.push(`ID ${id} rule[${i}]: hijri_monthly invalid day ${JSON.stringify(d)}`);
-            continue;
-          }
+          if (!checkRule(i, inRange(d, 1, 30), `hijri_monthly invalid day ${JSON.stringify(d)}`)) continue;
           addToBucket(buckets.monthly_day, String(d), id, isEve, incEve);
         }
       }
-      if (r.last_day === true) {
-        addToPhaseBucket(buckets.monthly_last_day, id, isEve, incEve);
-      }
+      if (r.last_day === true) addToPhaseBucket(buckets.monthly_last_day, id, isEve, incEve);
     } else if (r.type === "weekday") {
       if (!Array.isArray(r.days_of_week) || r.days_of_week.length === 0) {
-        if (validate) {
-          errors.push(`ID ${id} rule[${i}]: weekday requires non-empty days_of_week[]`);
-        }
+        if (validate) errors.push(`ID ${id} rule[${i}]: weekday requires non-empty days_of_week[]`);
         continue;
       }
       for (const dow of r.days_of_week) {
-        if (validate && (!Number.isInteger(dow) || dow < 0 || dow > 6)) {
-          errors.push(`ID ${id} rule[${i}]: weekday invalid day_of_week ${JSON.stringify(dow)}`);
-          continue;
-        }
+        if (!checkRule(i, inRange(dow, 0, 6), `weekday invalid day_of_week ${JSON.stringify(dow)}`)) continue;
         addToBucket(buckets.weekday, String(dow), id, isEve, incEve);
       }
     } else if (r.type === "hijri_month_weekday") {
-      if (validate && (!Number.isInteger(r.month) || r.month < 1 || r.month > 12)) {
-        errors.push(`ID ${id} rule[${i}]: hijri_month_weekday invalid month ${JSON.stringify(r.month)}`);
-        continue;
-      }
-      if (validate && (!Number.isInteger(r.day_of_week) || r.day_of_week < 0 || r.day_of_week > 6)) {
-        errors.push(`ID ${id} rule[${i}]: hijri_month_weekday invalid day_of_week ${JSON.stringify(r.day_of_week)}`);
-        continue;
-      }
+      if (!checkRule(i, inRange(r.month, 1, 12), `hijri_month_weekday invalid month ${JSON.stringify(r.month)}`)) continue;
+      if (!checkRule(i, inRange(r.day_of_week, 0, 6), `hijri_month_weekday invalid day_of_week ${JSON.stringify(r.day_of_week)}`)) continue;
       if (r.occurrence != null) {
-        if (validate && (!Number.isInteger(r.occurrence) || r.occurrence < 1 || r.occurrence > 5)) {
-          errors.push(`ID ${id} rule[${i}]: hijri_month_weekday invalid occurrence ${JSON.stringify(r.occurrence)}`);
-          continue;
-        }
+        if (!checkRule(i, inRange(r.occurrence, 1, 5), `hijri_month_weekday invalid occurrence ${JSON.stringify(r.occurrence)}`)) continue;
         addToBucket(buckets.hijri_month_weekday_occ, `${r.month}-${r.day_of_week}-${r.occurrence}`, id, isEve, incEve);
       } else {
         addToBucket(buckets.hijri_month_weekday, `${r.month}-${r.day_of_week}`, id, isEve, incEve);
       }
     } else if (r.type === "solar_date") {
-      const hasRangeFields =
-        r.start_month !== undefined ||
-        r.start_day !== undefined ||
-        r.end_month !== undefined ||
-        r.end_day !== undefined;
+      const hasRangeFields = r.start_month !== undefined || r.start_day !== undefined || r.end_month !== undefined || r.end_day !== undefined;
       if (hasRangeFields) {
-        const validRange =
-          Number.isInteger(r.start_month) && r.start_month >= 1 && r.start_month <= 12 &&
-          Number.isInteger(r.start_day) && r.start_day >= 1 && r.start_day <= 31 &&
-          Number.isInteger(r.end_month) && r.end_month >= 1 && r.end_month <= 12 &&
-          Number.isInteger(r.end_day) && r.end_day >= 1 && r.end_day <= 31;
+        const validRange = inRange(r.start_month, 1, 12) && inRange(r.start_day, 1, 31) && inRange(r.end_month, 1, 12) && inRange(r.end_day, 1, 31);
         if (!validRange) {
-          if (validate) {
-            errors.push(
-              `ID ${id} rule[${i}]: solar_date range requires valid integer start_month/end_month (1..12) and start_day/end_day (1..31)`
-            );
-          }
+          if (validate) errors.push(`ID ${id} rule[${i}]: solar_date range requires valid integer start_month/end_month (1..12) and start_day/end_day (1..31)`);
           continue;
         }
-        addToBucket(
-          buckets.solar_range,
-          `${r.start_month}-${r.start_day}..${r.end_month}-${r.end_day}`,
-          id,
-          isEve,
-          incEve
-        );
+        addToBucket(buckets.solar_range, `${r.start_month}-${r.start_day}..${r.end_month}-${r.end_day}`, id, isEve, incEve);
         continue;
       }
-      if (validate && (!Number.isInteger(r.month) || r.month < 1 || r.month > 12)) {
-        errors.push(`ID ${id} rule[${i}]: solar_date invalid month ${JSON.stringify(r.month)}`);
-        continue;
-      }
+      if (!checkRule(i, inRange(r.month, 1, 12), `solar_date invalid month ${JSON.stringify(r.month)}`)) continue;
       if (r.day != null) {
-        if (validate && (!Number.isInteger(r.day) || r.day < 1 || r.day > 31)) {
-          errors.push(`ID ${id} rule[${i}]: solar_date invalid day ${JSON.stringify(r.day)}`);
-          continue;
-        }
+        if (!checkRule(i, inRange(r.day, 1, 31), `solar_date invalid day ${JSON.stringify(r.day)}`)) continue;
         addToBucket(buckets.solar_date, `${r.month}-${r.day}`, id, isEve, incEve);
       } else {
         addToBucket(buckets.solar_month, String(r.month), id, isEve, incEve);

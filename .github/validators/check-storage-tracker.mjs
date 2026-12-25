@@ -4,8 +4,28 @@
 import { registerHooks } from "node:module";
 import { runCli, readJson, readText, createAssert, runSourceChecks } from "./lib/load-data.mjs";
 import {
-  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, createMockServiceWorker, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ, createEmptyQadaLedger
+  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, createMockServiceWorker, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/mocks.mjs";
+
+const EMPTY_QADA_COUNTS = Object.freeze({ subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 });
+
+function createEmptyQadaLedger(overrides = {}) {
+  const { counts, baselines, sameBaselines = false, ...rest } = overrides || {};
+  const mergedCounts = { ...EMPTY_QADA_COUNTS, ...(counts || {}) };
+  const mergedBaselines = baselines
+    ? { ...EMPTY_QADA_COUNTS, ...baselines }
+    : (sameBaselines ? { ...mergedCounts } : { ...EMPTY_QADA_COUNTS });
+  return {
+    counts: mergedCounts,
+    baselines: mergedBaselines,
+    dailyPace: 1,
+    autoAccrualEnabled: false,
+    lastReconciledDate: "",
+    reconciledDates: [],
+    recentLog: [],
+    ...rest
+  };
+}
 import TzDate, {
   coreHooks, state, lazyHooks, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, QADA_LEDGER_KEY, COLLECTIONS_KEY, READER_PREFS_KEY, TIMER_FILTERS_STORAGE_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, CALC_SETTINGS_KEY, DEFAULT_COLLECTION_ID, hydrateSavedLocationState, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, readLocalStorageJson, invalidateStorageCacheKey, clearStorageCache, showTopLayerPopover, openNativeDialog, closeNativeDialog, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount, readSavedDeedMetaCache, syncSavedDeedMetaCache } from "../../assets/js/state.js";
 import { isExcusedPauseActiveCached, RECENT_SEARCHES_KEY } from "../../assets/js/ui-helpers.js";
@@ -882,7 +902,8 @@ export async function validateTracker() {
     const excStorage = createMockStorage();
     withMockEnv(
       {
-        globals: { localStorage: excStorage, setTimeout: () => 1, clearTimeout: () => {} },
+        storage: excStorage,
+        globals: { setTimeout: () => 1, clearTimeout: () => {} },
         state: ["coords", "location", "cityTimeZone", "calcSettings", "hijriOffset", "excusedPauseActive", "worshipHistory", "hijri", "trackerSelectedDateKey"],
         cleanup() { worshipCache.key = ""; }
       },
@@ -940,7 +961,7 @@ export async function validateTracker() {
         };
         state.trackerSelectedDateKey = null;
         const { byId: excById, doc: excDoc } = createMockDocument({ presets: ["tracker"] });
-        withMockEnv({ globals: { document: excDoc } }, () => {
+        withMockEnv({ dom: { doc: excDoc } }, () => {
           setExcusedPauseActive(true, now);
           renderTrackerChecklist(now);
           assert(excById.get("trackerExcusedBanner").hidden === false, "Enabling excused pause must show #trackerExcusedBanner");
@@ -1059,10 +1080,8 @@ export async function validateBackupUnified() {
 
   await withMockEnv(
     {
-      globals: {
-        localStorage: ls,
-        sessionStorage: ss
-      }
+      storage: ls,
+      globals: { sessionStorage: ss }
     },
     async () => {
 
@@ -1558,7 +1577,7 @@ export async function validateBackupUnified() {
       summaryEl.setAttribute("data-sk", "");
       withMockEnv(
         {
-          globals: { document: locDoc },
+          dom: { doc: locDoc },
           stateKeys: ["location", "coords", "locationStatus"]
         },
         () => {
@@ -2266,8 +2285,8 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
 
   await withMockEnv(
     {
+      storage: ls,
       globals: {
-        localStorage: ls,
         setTimeout: (fn, delay) => {
           if (delay <= 1500 && typeof fn === "function") Promise.resolve().then(fn);
           return 1;
@@ -2353,14 +2372,8 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
       } else if (scenario === "manual-form-submit" || scenario === "manual-form-closed-mid-fetch") {
         const { doc } = createMockDocument({
           page: "settings",
-          elements: [
-            "dlgTitle", "dlgBody", "locCurrentCity", "locCurrentBadge", "locCurrentCoords",
-            "locSearchInput", "locSearchClear", "locGpsBtn", "locGpsLabel", "locGpsError",
-            "locIpStatus", "locOfflineNotice", "locOfflineNoticeText", "locSearchResultsSection",
-            "locSearchResultsLabel", "locRemoteLoading", "locCityStatus", "locCityList",
-            "locRemoteList", "locManualDetails", "locManualForm", "locLatInput", "locLngInput",
-            "locLabelInput", "locManualError", "locManualSaveBtn"
-          ],
+          presets: ["locationHub"],
+          elements: ["dlgTitle", "dlgBody"],
           dynamicContainers: ["dlgBody"]
         });
         setGlobal("document", doc);
@@ -3059,7 +3072,8 @@ async function runCrossTabSyncChecks(assert) {
       const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
       withMockEnv(
         {
-          globals: { Notification: { permission: "granted" }, navigator: { serviceWorker: createMockServiceWorker() } },
+          serviceWorker: createMockServiceWorker(),
+        globals: { Notification: { permission: "granted" } },
           state: ["activeTab", "renderedTabs", "dirtyTabs", "alertPrefs", "excusedPauseActive", "worshipHistory", "hijriOffset", "hijri", "viewHijri", "selectedDay", "coords", "location", "cityTimeZone", "calcSettings", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
           coreHooks: {
             isWorshipCacheValid: () => false,

@@ -51,11 +51,6 @@ export const BAGHDAD_LOCATION = Object.freeze({
   source: "manual"
 });
 
-export const NOOP_IDB_DETAIL_HOOKS = Object.freeze({
-  readCachedDetailKeysFromIdb: async () => [],
-  deleteDetailKeysFromIdb: async () => {}
-});
-
 export function createMockServiceWorker(options = {}) {
   const { reg, target, onPostMessage, controller, includeGetRegistration = Boolean(reg) } = options;
   const worker = target ?? (typeof onPostMessage === "function" ? { postMessage: onPostMessage } : { postMessage() {} });
@@ -73,34 +68,6 @@ export function createMockServiceWorker(options = {}) {
   };
   if (includeGetRegistration) sw.getRegistration = () => Promise.resolve({ active: worker });
   return sw;
-}
-
-const EMPTY_QADA_COUNTS = Object.freeze({
-  subh: 0,
-  dhuhr: 0,
-  asr: 0,
-  maghrib: 0,
-  isha: 0,
-  ayat: 0,
-  fasting: 0
-});
-
-export function createEmptyQadaLedger(overrides = {}) {
-  const { counts, baselines, sameBaselines = false, ...rest } = overrides || {};
-  const mergedCounts = { ...EMPTY_QADA_COUNTS, ...(counts || {}) };
-  const mergedBaselines = baselines
-    ? { ...EMPTY_QADA_COUNTS, ...baselines }
-    : (sameBaselines ? { ...mergedCounts } : { ...EMPTY_QADA_COUNTS });
-  return {
-    counts: mergedCounts,
-    baselines: mergedBaselines,
-    dailyPace: 1,
-    autoAccrualEnabled: false,
-    lastReconciledDate: "",
-    reconciledDates: [],
-    recentLog: [],
-    ...rest
-  };
 }
 
 export function withFullCatalogWorshipEnv(options = {}, fn) {
@@ -201,12 +168,49 @@ export function withMockEnv(config = {}, fn) {
     delete globalThis[key];
   };
 
+  const storage = config.storage
+    ? (typeof config.storage === "object" && typeof config.storage.getItem === "function"
+      ? config.storage
+      : createMockStorage(typeof config.storage === "object" ? config.storage : {}))
+    : null;
+  const dom = config.dom
+    ? (typeof config.dom === "object" && "doc" in config.dom
+      ? config.dom
+      : createMockDocument(typeof config.dom === "object" ? config.dom : {}))
+    : null;
+  const timers = config.timers
+    ? createFakeTimerScheduler(typeof config.timers === "object" ? config.timers : {})
+    : null;
+  const frames = config.frames
+    ? createFakeFrameScheduler(typeof config.frames === "object" ? config.frames : {})
+    : null;
+
   if (Array.isArray(config.globalKeys)) {
     for (const key of config.globalKeys) snapshotGlobal(key);
   }
+  if (config.notification) {
+    snapshotGlobal("Notification");
+    snapshotGlobal("window");
+  }
+  if (storage) setGlobal("localStorage", storage);
+  if (dom) setGlobal("document", dom.doc);
+  if (timers) {
+    setGlobal("setTimeout", timers.setTimeout);
+    setGlobal("clearTimeout", timers.clearTimeout);
+    setGlobal("setInterval", timers.setInterval);
+    setGlobal("clearInterval", timers.clearInterval);
+  }
+  if (frames) {
+    setGlobal("requestAnimationFrame", frames.requestAnimationFrame);
+    setGlobal("cancelAnimationFrame", frames.cancelAnimationFrame);
+  }
+  if (config.serviceWorker) setGlobal("navigator", { serviceWorker: config.serviceWorker });
   if (config.globals && typeof config.globals === "object") {
     for (const [key, val] of Object.entries(config.globals)) setGlobal(key, val);
   }
+  const notif = config.notification
+    ? installMockNotification(typeof config.notification === "object" ? config.notification : {})
+    : null;
 
   const stateObj = config.stateTarget || defaultState;
   const savedState = new Map();
@@ -249,7 +253,7 @@ export function withMockEnv(config = {}, fn) {
   };
 
   try {
-    const res = fn({ setGlobal, deleteGlobal });
+    const res = fn({ setGlobal, deleteGlobal, storage, dom, timers, frames, notif });
     if (res && typeof res.then === "function") return res.finally(restore);
     restore();
     return res;
@@ -326,48 +330,6 @@ export function createMockStorage(options = {}) {
     key(index) { return Array.from(map.keys())[index] ?? null; }
   };
   return storage;
-}
-
-// --- Web Audio & HTMLAudioElement mocks (from mock-audio.mjs) ---
-
-export function createMockAudioClass(options = {}) {
-  const { onPlay, onPause } = options;
-  return class MockAudio {
-    constructor(url) { this.src = url; }
-    play() { return typeof onPlay === "function" ? onPlay(this) : Promise.resolve(); }
-    pause() { if (typeof onPause === "function") onPause(this); }
-  };
-}
-
-export function createMockAudioContextClass(options = {}) {
-  const { initialState, onResume, onOscillatorStart } = options;
-  return class MockAudioContext {
-    constructor() {
-      if (initialState !== undefined) this.state = initialState;
-      this.currentTime = 0;
-      this.destination = {};
-    }
-    resume() {
-      if (typeof onResume === "function") onResume(this);
-      if (this.state === "suspended") this.state = "running";
-      return Promise.resolve();
-    }
-    createOscillator() {
-      return {
-        type: "sine",
-        frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
-        connect() {},
-        start() { if (typeof onOscillatorStart === "function") onOscillatorStart(); },
-        stop() {}
-      };
-    }
-    createGain() {
-      return {
-        gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
-        connect() {}
-      };
-    }
-  };
 }
 
 // --- Notification & Cache API mocks (from mock-notifications.mjs) ---
@@ -744,6 +706,78 @@ export function loadSwSandbox(
   const code = evalSuffix ? `${swSrc}\n${evalSuffix}` : swSrc;
   const { result, context } = runInVmSandbox(code, sandbox, { filename: "sw.js" });
   return { listeners, store: cacheStore, context, result };
+}
+
+export async function dispatchSwLifecycle(sandbox, eventName) {
+  const handlers = sandbox.listeners.get(eventName) || [];
+  if (handlers.length > 0) {
+    let waitPromise = Promise.resolve();
+    handlers[0]({
+      waitUntil(p) {
+        waitPromise = Promise.resolve(p);
+      }
+    });
+    await waitPromise;
+  }
+}
+
+export function createRecordingInstallSandbox(swSrc, options = {}) {
+  const { origin = "https://amli.mustafa-phd.workers.dev", clients = [] } = Array.isArray(options) ? { clients: options } : options;
+  const fetchCalls = [];
+  const sandbox = loadSwSandbox(swSrc, {
+    origin,
+    clients,
+    fetchImpl: async (input, init = {}) => {
+      const urlStr = typeof input === "string" ? input : input.url;
+      fetchCalls.push({ url: urlStr, cache: init.cache || "default" });
+      return new Response(`body:${urlStr}`, {
+        status: 200,
+        headers: { "content-type": "text/javascript; charset=utf-8" }
+      });
+    }
+  });
+  return { sandbox, fetchCalls };
+}
+
+export function dispatchSwFetch(sandbox, url, { mode = "cors", cache = "default", headers, preloadResponse } = {}) {
+  const fetchListener = (sandbox.listeners.get("fetch") || [])[0];
+  let respondWithCalled = false;
+  let waitUntilCalled = false;
+  let responsePromise = null;
+  const waitPromises = [];
+  const event = {
+    request: { url, method: "GET", mode, cache, headers: new Headers(headers) },
+    respondWith(p) {
+      respondWithCalled = true;
+      responsePromise = Promise.resolve(p);
+    },
+    waitUntil(p) {
+      waitUntilCalled = true;
+      waitPromises.push(Promise.resolve(p));
+    }
+  };
+  if (preloadResponse !== undefined) event.preloadResponse = preloadResponse;
+  fetchListener(event);
+  return {
+    responsePromise,
+    waitUntilPromise: Promise.all(waitPromises),
+    respondWithCalled,
+    waitUntilCalled
+  };
+}
+
+export async function dispatchSwFetchAndWait(sandbox, url, options = {}) {
+  const { responsePromise, waitUntilPromise } = dispatchSwFetch(sandbox, url, options);
+  const res = responsePromise ? await responsePromise : null;
+  await waitUntilPromise;
+  return res;
+}
+
+export async function dispatchSwMessage(sandbox, data, ports = []) {
+  const handlers = sandbox.listeners.get("message") || [];
+  let waitP = Promise.resolve();
+  handlers[0]({ data, ports, waitUntil(p) { waitP = Promise.resolve(p); } });
+  await waitP;
 }
 
 export function runThemeBootSandbox({
@@ -1246,7 +1280,7 @@ function findInSubtree(root, id) {
   return null;
 }
 
-const SHARED_CHROME_PRESETS = Object.freeze({
+export const SHARED_CHROME_PRESETS = Object.freeze({
   snack: Object.freeze([
     ["snack", "div", { hidden: true }],
     ["snackIcon", "svg"],
@@ -1305,6 +1339,13 @@ const SHARED_CHROME_PRESETS = Object.freeze({
     ["trackerObligatoryGrid", "div"],
     ["trackerTodayObligatoryBadge", "span"],
     ["qadaLedgerCategoryList", "div"]
+  ]),
+  locationHub: Object.freeze([
+    "locCurrentCard", "locCurrentCity", "locCurrentBadge", "locCurrentCoords",
+    "locSearchInput", "locSearchClear", "locGpsBtn", "locGpsLabel", "locGpsError",
+    "locIpStatus", "locOfflineNotice", "locOfflineNoticeText", "locSearchResultsSection",
+    "locSearchResultsLabel", "locRemoteLoading", "locCityStatus", "locCityList", "locRemoteList",
+    "locManualDetails", "locManualForm", "locLatInput", "locLngInput", "locLabelInput", "locManualError", "locManualSaveBtn"
   ])
 });
 
@@ -1504,62 +1545,4 @@ export function createTasbihMockDocument(options = {}) {
     page,
     elements: [...baseElements, ...extraElements]
   });
-}
-
-export function withAlertEnv(options = {}, fn) {
-  const {
-    storage = createMockStorage(),
-    dom: domOpts = null,
-    timers: useTimers = false,
-    frames: useFrames = false,
-    notification = null,
-    serviceWorker = null,
-    globals = {},
-    globalKeys = [],
-    cleanup: userCleanup = null,
-    ...rest
-  } = options;
-
-  const dom = domOpts && typeof domOpts === "object" && "doc" in domOpts
-    ? domOpts
-    : (domOpts ? createMockDocument(domOpts) : null);
-  const timers = useTimers ? createFakeTimerScheduler(typeof useTimers === "object" ? useTimers : {}) : null;
-  const frames = useFrames ? createFakeFrameScheduler(typeof useFrames === "object" ? useFrames : {}) : null;
-
-  const mergedGlobals = {
-    localStorage: storage,
-    ...(dom ? { document: dom.doc } : {}),
-    ...(timers ? {
-      setTimeout: timers.setTimeout,
-      clearTimeout: timers.clearTimeout,
-      setInterval: timers.setInterval,
-      clearInterval: timers.clearInterval
-    } : {}),
-    ...(frames ? {
-      requestAnimationFrame: frames.requestAnimationFrame,
-      cancelAnimationFrame: frames.cancelAnimationFrame
-    } : {}),
-    ...(serviceWorker ? { navigator: { serviceWorker } } : {}),
-    ...globals
-  };
-
-  const mergedGlobalKeys = [...globalKeys];
-  if (notification && !mergedGlobalKeys.includes("Notification")) {
-    mergedGlobalKeys.push("Notification");
-  }
-
-  return withMockEnv(
-    {
-      ...rest,
-      globals: mergedGlobals,
-      globalKeys: mergedGlobalKeys,
-      cleanup() {
-        if (typeof userCleanup === "function") userCleanup();
-      }
-    },
-    ctx => {
-      const notif = notification ? installMockNotification(notification) : null;
-      return fn({ ...ctx, storage, dom, timers, frames, notif });
-    }
-  );
 }

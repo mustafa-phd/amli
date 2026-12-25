@@ -5,7 +5,6 @@ import {
   HTML_PAGES,
   createAssert,
   loadCoreDatasets,
-  loadShardedCitations,
   readJson,
   readText,
   runCli,
@@ -563,14 +562,10 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
     if (!tok) continue;
     const clean = stripArabicDiacritics(tok);
 
-    if (clean.indexOf("آ") > 0 && !ALLOWED_MID_WORD_MADDA.has(clean)) {
-      errors.push(`${location}: contains non-allowlisted mid-word Alif Madda '${tok}'`);
-    }
+    if (clean.indexOf("آ") > 0 && !ALLOWED_MID_WORD_MADDA.has(clean)) errors.push(`${location}: contains non-allowlisted mid-word Alif Madda '${tok}'`);
     for (const r of TOKEN_REGEX_RULES) {
       if (r.strict && !strictNonSurah) continue;
-      if (r.re.test(r.target === "clean" ? clean : tok) && (!r.guard || r.guard(tok, clean))) {
-        errors.push(`${location}: ${typeof r.msg === "function" ? r.msg(tok) : `${r.msg} '${tok}'`}`);
-      }
+      if (r.re.test(r.target === "clean" ? clean : tok) && (!r.guard || r.guard(tok, clean))) errors.push(`${location}: ${typeof r.msg === "function" ? r.msg(tok) : `${r.msg} '${tok}'`}`);
     }
     if (!strictNonSurah) continue;
 
@@ -590,9 +585,7 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       const [, pre = "", , vowel, rest] = voweledBareM;
       const stemClean = stripArabicDiacritics("ا" + rest);
       if (vowel === "\u064E") {
-        if (!(!pre && DEFINITE_ARTICLE_FATHA_RE.test("ا" + vowel + rest) && !DEFINITE_ARTICLE_FATHA_BYPASS_DENYLIST.has(stemClean))) {
-          errors.push(`${location}: contains omitted hamzat al-qat' on fatha bare alif '${tok}'`);
-        }
+        if (!(!pre && DEFINITE_ARTICLE_FATHA_RE.test("ا" + vowel + rest) && !DEFINITE_ARTICLE_FATHA_BYPASS_DENYLIST.has(stemClean))) errors.push(`${location}: contains omitted hamzat al-qat' on fatha bare alif '${tok}'`);
       } else if (vowel === "\u064F" && !ALLOWED_WASL_DAMMA_STEMS.has(stemClean)) {
         errors.push(`${location}: contains omitted hamzat al-qat' on damma bare alif '${tok}'`);
       } else if (vowel === "\u0650" && !ALLOWED_WASL_KASRA_STEMS.has(stemClean)) {
@@ -605,16 +598,12 @@ function checkArabicOrthographyField(location, text, errors, { checkRawSeparator
       const isWaslForm =
         !HAMZAT_QAT_WASL_LOOKALIKES.has(defStem) &&
         (/^است/.test(defStem) || /^ان[\u0621-\u064A]{2,}/.test(defStem) || /^ا[\u0621-\u064A]ت/.test(defStem));
-      if (!isWaslForm && !ALLOWED_DEFINITE_WASL_NOUNS.has(defStem)) {
-        errors.push(`${location}: contains omitted hamzat al-qat' / madda after definite article ال in '${tok}'`);
-      }
+      if (!isWaslForm && !ALLOWED_DEFINITE_WASL_NOUNS.has(defStem)) errors.push(`${location}: contains omitted hamzat al-qat' / madda after definite article ال in '${tok}'`);
     }
     if (IMPERATIVE_HAMZA_IRHAM_TYPO_RE.test(tok) && !/أ[\u064B-\u065F]*ر\u0652?ح[\u064B-\u065F]*م\u064E/.test(tok)) {
       const idxTok = text.indexOf(tok);
       const afterTok = idxTok >= 0 ? stripArabicDiacritics(text.slice(idxTok + tok.length, idxTok + tok.length + 20)).trim() : "";
-      if (!afterTok.startsWith("الراحمين")) {
-        errors.push(`${location}: contains imperative hamza typo '${tok}' (expected ارْحَمْ / وَارْحَمْ)`);
-      }
+      if (!afterTok.startsWith("الراحمين")) errors.push(`${location}: contains imperative hamza typo '${tok}' (expected ارْحَمْ / وَارْحَمْ)`);
     }
   }
 }
@@ -623,9 +612,7 @@ function checkQuranicSurahIntegrity(id, text, errors) {
   const location = `data/mafatih_full.json ID ${id}.arabic_text`;
   const trimmed = text.trim();
   const firstLine = trimmed.split(/\r?\n/)[0].trim();
-  if (stripArabicDiacritics(firstLine) !== "بسم الله الرحمن الرحيم") {
-    errors.push(`${location}: Quranic Surah must open with Basmalah (got '${firstLine.slice(0, 40)}')`);
-  }
+  if (stripArabicDiacritics(firstLine) !== "بسم الله الرحمن الرحيم") errors.push(`${location}: Quranic Surah must open with Basmalah (got '${firstLine.slice(0, 40)}')`);
 
   const expectedCount = QURANIC_SURAH_VERSE_COUNTS.get(id);
   const markers = [...trimmed.matchAll(/﴿(\d+)﴾/g)].map(m => Number(m[1]));
@@ -639,25 +626,17 @@ function checkQuranicSurahIntegrity(id, text, errors) {
           break;
         }
       }
-      if (!trimmed.endsWith(`﴿${expectedCount}﴾`)) {
-        errors.push(`${location}: Quranic Surah must end with ﴿${expectedCount}﴾`);
-      }
+      if (!trimmed.endsWith(`﴿${expectedCount}﴾`)) errors.push(`${location}: Quranic Surah must end with ﴿${expectedCount}﴾`);
     }
   }
 
-  if (trimmed.includes("۝")) {
-    errors.push(`${location}: Quranic Surah contains legacy unnumbered verse marker '۝' (expected ﴿N﴾)`);
-  }
+  if (trimmed.includes("۝")) errors.push(`${location}: Quranic Surah contains legacy unnumbered verse marker '۝' (expected ﴿N﴾)`);
 
   const muqMatch = trimmed.match(QURANIC_CORRUPTED_MUQATTAAT_RE);
-  if (muqMatch) {
-    errors.push(`${location}: Quranic Surah contains corrupted Muqatta'at '${muqMatch[0]}'`);
-  }
+  if (muqMatch) errors.push(`${location}: Quranic Surah contains corrupted Muqatta'at '${muqMatch[0]}'`);
 
   const strippedMatch = trimmed.match(QURANIC_STRIPPED_HAMZA_OR_MADDA_RE);
-  if (strippedMatch) {
-    errors.push(`${location}: Quranic Surah contains stripped hamza or missing madda '${strippedMatch[0].trim()}'`);
-  }
+  if (strippedMatch) errors.push(`${location}: Quranic Surah contains stripped hamza or missing madda '${strippedMatch[0].trim()}'`);
 }
 
 function checkCompletePracticeArabicText(id, text, errors) {
@@ -665,34 +644,24 @@ function checkCompletePracticeArabicText(id, text, errors) {
 
   // 1. Truncation markers
   const truncMatch = text.match(TRUNCATION_MARKER_RE);
-  if (truncMatch) {
-    errors.push(`${location}: contains truncation marker '${truncMatch[0].trim()}'`);
-  }
+  if (truncMatch) errors.push(`${location}: contains truncation marker '${truncMatch[0].trim()}'`);
 
   // 1b. Dangling recitation prompt endings
   const trimmedText = text.trim();
   const danglingMatch = trimmedText.match(DANGLING_PROMPT_ENDING_RE);
-  if (danglingMatch) {
-    errors.push(`${location}: ends with dangling recitation prompt '${danglingMatch[0].trim()}'`);
-  }
+  if (danglingMatch) errors.push(`${location}: ends with dangling recitation prompt '${danglingMatch[0].trim()}'`);
 
   // 1c. Broken Persian-stripping remnants
   const remnantMatch = text.match(PERSIAN_STRIPPING_REMNANT_RE);
-  if (remnantMatch) {
-    errors.push(`${location}: contains broken Persian-stripping fragment '${remnantMatch[0].replace(/\n/g, "\\n")}'`);
-  }
+  if (remnantMatch) errors.push(`${location}: contains broken Persian-stripping fragment '${remnantMatch[0].replace(/\n/g, "\\n")}'`);
 
   // 1d. Canonical long-form minimum-length baseline
   const minLen = CANONICAL_MIN_TEXT_LENGTH.get(id);
-  if (minLen !== undefined && trimmedText.length < minLen) {
-    errors.push(`${location}: canonical text truncated (${trimmedText.length} < ${minLen} chars)`);
-  }
+  if (minLen !== undefined && trimmedText.length < minLen) errors.push(`${location}: canonical text truncated (${trimmedText.length} < ${minLen} chars)`);
 
   // 2. Split final hamzas
   const hamzaMatch = text.match(SPLIT_FINAL_HAMZA_RE);
-  if (hamzaMatch) {
-    errors.push(`${location}: contains split final hamza '${hamzaMatch[0]}'`);
-  }
+  if (hamzaMatch) errors.push(`${location}: contains split final hamza '${hamzaMatch[0]}'`);
 
   // 3. Token-level fused negation (و)?لا and fused الله checks
   for (const rawTok of text.split(/[\s«»"'()\[\]{}،.؛:؟!*\-–—]+/)) {
@@ -701,9 +670,7 @@ function checkCompletePracticeArabicText(id, text, errors) {
     if (!tok) continue;
     const clean = stripArabicDiacritics(tok);
 
-    if (/^و?لا.+/.test(clean) && !VALID_LA_PREFIX_WORDS.has(clean)) {
-      errors.push(`${location}: contains unallowlisted fused negation token '${tok}'`);
-    }
+    if (/^و?لا.+/.test(clean) && !VALID_LA_PREFIX_WORDS.has(clean)) errors.push(`${location}: contains unallowlisted fused negation token '${tok}'`);
 
     if (
       clean.includes("الله") &&
@@ -730,42 +697,26 @@ const FULL_TEXT_FIELDS = [
 function checkString(location, text, errors, options = {}) {
   if (typeof text !== "string" || !text) return;
   const charMatch = text.match(PERSIAN_CHAR_RE);
-  if (charMatch) {
-    errors.push(`${location}: contains Persian/Urdu character '${charMatch[0]}' (U+${charMatch[0].codePointAt(0).toString(16).toUpperCase()})`);
-  }
+  if (charMatch) errors.push(`${location}: contains Persian/Urdu character '${charMatch[0]}' (U+${charMatch[0].codePointAt(0).toString(16).toUpperCase()})`);
   if (!options.skipPersianWords) {
     const wordMatch = text.match(PERSIAN_WORD_RE);
-    if (wordMatch) {
-      errors.push(`${location}: contains Persian term '${wordMatch[0]}'`);
-    }
+    if (wordMatch) errors.push(`${location}: contains Persian term '${wordMatch[0]}'`);
     for (const token of BROKEN_PHRASING_TOKENS) {
-      if (text.includes(token)) {
-        errors.push(`${location}: contains broken phrasing token '${token}'`);
-      }
+      if (text.includes(token)) errors.push(`${location}: contains broken phrasing token '${token}'`);
     }
     const doublePrepMatch = text.match(DOUBLE_PREPOSITION_GUILLEMET_RE);
-    if (doublePrepMatch) {
-      errors.push(`${location}: contains double-preposition guillemet splice '${doublePrepMatch[0].trim()}'`);
-    }
+    if (doublePrepMatch) errors.push(`${location}: contains double-preposition guillemet splice '${doublePrepMatch[0].trim()}'`);
     const verbGenderMatch = text.match(MASC_VERB_FEMININE_TITLE_RE);
-    if (verbGenderMatch) {
-      errors.push(`${location}: contains masculine verb before feminine/plural title '${verbGenderMatch[0].trim()}' (use تُؤدّى)`);
-    }
+    if (verbGenderMatch) errors.push(`${location}: contains masculine verb before feminine/plural title '${verbGenderMatch[0].trim()}' (use تُؤدّى)`);
     const splicedNiyyahMatch = text.match(SPLICED_NIYYAH_GUILLEMET_RE);
-    if (splicedNiyyahMatch) {
-      errors.push(`${location}: contains spliced title guillemet in niyyah '${splicedNiyyahMatch[0].trim()}'`);
-    }
+    if (splicedNiyyahMatch) errors.push(`${location}: contains spliced title guillemet in niyyah '${splicedNiyyahMatch[0].trim()}'`);
   }
   for (const token of EDITORIAL_TOKENS) {
-    if (text.includes(token)) {
-      errors.push(`${location}: contains raw editorial markup '${token}'`);
-    }
+    if (text.includes(token)) errors.push(`${location}: contains raw editorial markup '${token}'`);
   }
   if (!options.skipEasternDigits) {
     const digitMatch = text.match(EASTERN_ARABIC_DIGIT_RE);
-    if (digitMatch) {
-      errors.push(`${location}: contains Eastern Arabic/Persian digit '${digitMatch[0]}' (use Western 0-9)`);
-    }
+    if (digitMatch) errors.push(`${location}: contains Eastern Arabic/Persian digit '${digitMatch[0]}' (use Western 0-9)`);
   }
 }
 
@@ -854,7 +805,7 @@ export function validateOrthography(datasets) {
   }
 
   // 2. Check other runtime JSON datasets
-  const citations = datasets?.citations ?? loadShardedCitations();
+  const citations = datasets?.citations ?? loadCoreDatasets().citations;
   walkJsonStrings("data/details/chunk_*.json (citations)", citations, errors);
   for (const [idStr, entry] of Object.entries(citations || {})) {
     if (!entry || !Array.isArray(entry.citations)) continue;

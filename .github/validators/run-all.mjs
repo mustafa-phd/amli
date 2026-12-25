@@ -7,8 +7,7 @@ import { validateOrthography, validateShelfConsistency } from "./check-content-q
 import { validateEsmImports, validateStaticAssets, validateSwCacheSafety } from "./check-assets-esm.mjs";
 import { validatePerf } from "./check-perf.mjs";
 import { validateTracker, validateBackupUnified, validateSync } from "./check-storage-tracker.mjs";
-import { validateAlerts } from "./check-alerts.mjs";
-import { validateWebPush } from "./check-web-push.mjs";
+import { validateAlerts, validateWebPush } from "./check-alerts.mjs";
 import { validateA11y, validateUxCore, validateUxPages } from "./check-ux.mjs";
 
 const VALIDATORS = [

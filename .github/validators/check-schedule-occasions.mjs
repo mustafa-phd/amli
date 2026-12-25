@@ -115,18 +115,12 @@ function assertCacheEdge(assert, label, beforeDate, afterDate, opts = {}) {
   assert(getWorshipCacheKey(beforeDate) !== getWorshipCacheKey(afterDate), `${label}: transition did not invalidate getWorshipCacheKey`);
 }
 
-export function validateScheduleBuckets(datasets) {
-  const { errors, assert } = createAssert();
+function validateScheduleBuckets(datasets) {
+  const { errors, assert, check } = createAssert();
   const { full, schedule, buckets } = datasets ?? loadCoreDatasets();
 
-  if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) {
-    errors.push("data/calendar_schedule.json must be a JSON object");
-    return { name: "schedule-buckets", ok: false, errors, summary: "invalid schedule" };
-  }
-  if (!buckets || typeof buckets !== "object" || Array.isArray(buckets)) {
-    errors.push("data/hijri_day_buckets.json must be a JSON object");
-    return { name: "schedule-buckets", ok: false, errors, summary: "invalid buckets" };
-  }
+  if (!check(!(!schedule || typeof schedule !== "object" || Array.isArray(schedule)), "data/calendar_schedule.json must be a JSON object")) return { name: "schedule-buckets", ok: false, errors, summary: "invalid schedule" };
+  if (!check(!(!buckets || typeof buckets !== "object" || Array.isArray(buckets)), "data/hijri_day_buckets.json must be a JSON object")) return { name: "schedule-buckets", ok: false, errors, summary: "invalid buckets" };
 
   const fullById = new Map(full.map(item => [String(item.id), item]));
   const expected = createEmptyBuckets();
@@ -139,28 +133,16 @@ export function validateScheduleBuckets(datasets) {
 
   for (const [idStr, rules] of Object.entries(schedule)) {
     const id = Number(idStr);
-    if (!Number.isInteger(id)) {
-      errors.push(`calendar_schedule.json has non-integer ID key: ${idStr}`);
-      continue;
-    }
-    if (!Array.isArray(rules) || rules.length === 0) {
-      errors.push(`ID ${id}: calendar_schedule.json entry must be a non-empty array of rules`);
-      continue;
-    }
+    if (!check(Number.isInteger(id), `calendar_schedule.json has non-integer ID key: ${idStr}`)) continue;
+    if (!check(!(!Array.isArray(rules) || rules.length === 0), `ID ${id}: calendar_schedule.json entry must be a non-empty array of rules`)) continue;
 
     const item = fullById.get(idStr);
-    if (!item) {
-      errors.push(`ID ${id}: scheduled in calendar_schedule.json but missing from mafatih_full.json`);
-      continue;
-    }
+    if (!check(item, `ID ${id}: scheduled in calendar_schedule.json but missing from mafatih_full.json`)) continue;
 
     // Validate every rule schema regardless of entry_kind
     for (let i = 0; i < rules.length; i++) {
       const r = rules[i];
-      if (!r || typeof r !== "object" || !VALID_RULE_TYPES.has(r.type)) {
-        errors.push(`ID ${id} rule[${i}]: invalid or unknown rule type ${JSON.stringify(r?.type)}`);
-        continue;
-      }
+      if (!check(!(!r || typeof r !== "object" || !VALID_RULE_TYPES.has(r.type)), `ID ${id} rule[${i}]: invalid or unknown rule type ${JSON.stringify(r?.type)}`)) continue;
       assert(!(r.is_eve !== undefined && typeof r.is_eve !== "boolean"), `ID ${id} rule[${i}]: is_eve must be boolean`);
       assert(!(r.include_eve !== undefined && typeof r.include_eve !== "boolean"), `ID ${id} rule[${i}]: include_eve must be boolean`);
       assert(!(r.is_eve === true && r.include_eve === true), `ID ${id} rule[${i}]: cannot set both is_eve=true and include_eve=true`);
@@ -217,10 +199,7 @@ export function validateScheduleBuckets(datasets) {
       assert(actualSection === undefined, `data/calendar_schedule.json buckets.${section} must be omitted when empty`);
       continue;
     }
-    if (!actualSection || typeof actualSection !== "object" || Array.isArray(actualSection)) {
-      errors.push(`data/hijri_day_buckets.json missing section '${section}'`);
-      continue;
-    }
+    if (!check(!(!actualSection || typeof actualSection !== "object" || Array.isArray(actualSection)), `data/hijri_day_buckets.json missing section '${section}'`)) continue;
     const allKeys = new Set([...expectedKeys, ...Object.keys(actualSection)]);
     for (const k of allKeys) {
       const expNorm = normBucket(expected[section][k]);
@@ -308,7 +287,7 @@ function indexOfId(list, id) {
   return list.findIndex(st => st && st.id === id);
 }
 
-export function validateScheduleOrdering(datasets) {
+function validateScheduleOrdering(datasets) {
   const { errors, assert } = createAssert();
 
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
@@ -472,7 +451,7 @@ function diffSets(expected, actual) {
   return { missing, extra };
 }
 
-export function validateOccasionFallback(datasets) {
+function validateOccasionFallback(datasets) {
   const { errors, assert } = createAssert();
 
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
@@ -662,7 +641,7 @@ const DUAL_PHASE_ALL_DAY_CASES = [
   { id: 372, hijri: { year: 1448, month: 9, day: 29 } }
 ];
 
-export function validateOccasionNotificationRouting(datasets) {
+function validateOccasionNotificationRouting(datasets) {
   const { errors, assert } = createAssert();
 
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
@@ -827,7 +806,7 @@ export function validateOccasionNotificationRouting(datasets) {
 const TAQIB_IDS = [131, 132, 133, 134, 416, 418, 419, 420, 421, 423, 424, 429, 430, 431, 432, 433, 434, 574, 575];
 const OFF_TIMES_PAGE_IDS = [405, 406, 407, 480, 505];
 
-export async function validateFastingTaxonomy(datasets) {
+async function validateFastingTaxonomy(datasets) {
   const { errors, assert } = createAssert();
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
   const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
@@ -882,18 +861,9 @@ export async function validateFastingTaxonomy(datasets) {
     const storage = createMockStorage();
     const toasts = [];
     const { byId: trackerEls, doc: trackerDoc } = createMockDocument({
+      presets: ["tracker"],
       elements: [
-        ["trackerChecklistCard", "section"],
-        ["trackerChecklistTitleText", "span"],
-        ["trackerSelectedDateLabel", "span"],
-        ["trackerPastDayBadge", "span", { hidden: true }],
-        ["trackerPrevDayBtn", "button"],
-        ["trackerNextDayBtn", "button"],
-        ["trackerReturnTodayBtn", "button", { hidden: true }],
-        ["trackerExcusedBanner", "div", { hidden: true }],
         ["trackerExcusedGuidance", "div", { hidden: true }],
-        ["trackerObligatoryGrid", "div"],
-        ["trackerTodayObligatoryBadge", "span"],
         ["trackerFastingBox", "button"],
         ["trackerFastingCountVal", "span"],
         ["trackerFastingRow", "div"],
@@ -907,12 +877,9 @@ export async function validateFastingTaxonomy(datasets) {
     });
     withMockEnv(
       {
-        globals: {
-          localStorage: storage,
-          document: trackerDoc,
-          setTimeout: () => 1,
-          clearTimeout: () => {}
-        },
+        storage,
+        dom: { doc: trackerDoc },
+        globals: { setTimeout: () => 1, clearTimeout: () => {} },
         state: {
           worshipHistory: {},
           trackerSelectedDateKey: null,
@@ -1320,14 +1287,11 @@ function getStationById(coreStations, id) {
 }
 
 function validateDynamicStationAttachment(datasets) {
-  const { errors, assert } = createAssert();
+  const { errors, assert, check } = createAssert();
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
   const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
 
-  if (!Array.isArray(full) || full.length === 0) {
-    errors.push("data/mafatih_full.json must be a non-empty array");
-    return { name: "dynamic-station-attachment", ok: false, errors, summary: "empty dataset" };
-  }
+  if (!check(!(!Array.isArray(full) || full.length === 0), "data/mafatih_full.json must be a non-empty array")) return { name: "dynamic-station-attachment", ok: false, errors, summary: "empty dataset" };
 
   const byId = new Map(full.map(it => [it.id, it]));
   const allTargetIds = new Set([

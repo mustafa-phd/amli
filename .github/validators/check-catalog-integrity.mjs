@@ -34,22 +34,16 @@ import * as WorshipStationGuides from "../../assets/js/pages/times-interactions.
 
 const HEX32_RE = /^[0-9a-f]{32}$/;
 
-export function validateManifest(datasets) {
-  const { errors, assert } = createAssert();
+function validateManifest(datasets) {
+  const { errors, assert, check } = createAssert();
   const manifest = datasets?.manifest ?? readJson("data/catalog_manifest.json");
 
-  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
-    errors.push("data/catalog_manifest.json must be a JSON object");
-    return { name: "manifest", ok: false, errors, summary: "invalid manifest root" };
-  }
+  if (!check(!(!manifest || typeof manifest !== "object" || Array.isArray(manifest)), "data/catalog_manifest.json must be a JSON object")) return { name: "manifest", ok: false, errors, summary: "invalid manifest root" };
 
   assert(!(!Number.isInteger(manifest.version) || manifest.version < 1), `data/catalog_manifest.json invalid version: ${JSON.stringify(manifest.version)}`);
 
   const files = manifest.files;
-  if (!files || typeof files !== "object" || Array.isArray(files)) {
-    errors.push("data/catalog_manifest.json missing 'files' object");
-    return { name: "manifest", ok: false, errors, summary: "missing files object" };
-  }
+  if (!check(!(!files || typeof files !== "object" || Array.isArray(files)), "data/catalog_manifest.json missing 'files' object")) return { name: "manifest", ok: false, errors, summary: "missing files object" };
 
   const discoveredDetailChunks = listDataShardChunks("details", { stripDataPrefix: true });
   const requiredFiles = Array.from(new Set([...REQUIRED_MANIFEST_FILES, ...discoveredDetailChunks]));
@@ -60,15 +54,9 @@ export function validateManifest(datasets) {
 
   const entries = Object.entries(files);
   for (const [fname, expectedHash] of entries) {
-    if (typeof expectedHash !== "string" || !HEX32_RE.test(expectedHash)) {
-      errors.push(`data/catalog_manifest.json invalid 32-char lowercase hex hash for ${fname}: ${JSON.stringify(expectedHash)}`);
-      continue;
-    }
+    if (!check(!(typeof expectedHash !== "string" || !HEX32_RE.test(expectedHash)), `data/catalog_manifest.json invalid 32-char lowercase hex hash for ${fname}: ${JSON.stringify(expectedHash)}`)) continue;
     const targetPath = repoPath("data", fname);
-    if (!existsSync(targetPath)) {
-      errors.push(`data/catalog_manifest.json references missing file: data/${fname}`);
-      continue;
-    }
+    if (!check(existsSync(targetPath), `data/catalog_manifest.json references missing file: data/${fname}`)) continue;
     const actualHash = sha256Prefix32(targetPath);
     assert(actualHash === expectedHash, `data/catalog_manifest.json hash mismatch for data/${fname}: expected ${expectedHash}, got ${actualHash}`);
   }
@@ -104,36 +92,24 @@ function stableEq(a, b) {
   return JSON.stringify(a) === JSON.stringify(b);
 }
 
-export function validateParity(datasets) {
-  const { errors, assert } = createAssert();
+function validateParity(datasets) {
+  const { errors, assert, check } = createAssert();
   const { full, index, schedule, buckets } = datasets ?? loadCoreDatasets();
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
-  if (!Array.isArray(full) || full.length === 0) {
-    errors.push("data/mafatih_full.json must be a non-empty array");
-    return { name: "parity", ok: false, errors, summary: "invalid mafatih_full.json" };
-  }
-  if (!Array.isArray(index)) {
-    errors.push("data/mafatih_index.json must be an array");
-    return { name: "parity", ok: false, errors, summary: "invalid mafatih_index.json" };
-  }
+  if (!check(!(!Array.isArray(full) || full.length === 0), "data/mafatih_full.json must be a non-empty array")) return { name: "parity", ok: false, errors, summary: "invalid mafatih_full.json" };
+  if (!check(Array.isArray(index), "data/mafatih_index.json must be an array")) return { name: "parity", ok: false, errors, summary: "invalid mafatih_index.json" };
 
   const fullById = new Map();
   for (const item of full) {
-    if (!Number.isInteger(item?.id)) {
-      errors.push(`mafatih_full.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
-      continue;
-    }
+    if (!check(Number.isInteger(item?.id), `mafatih_full.json contains item with non-integer id: ${JSON.stringify(item?.id)}`)) continue;
     assert(!(fullById.has(item.id)), `mafatih_full.json duplicate ID ${item.id}`);
     fullById.set(item.id, item);
   }
 
   const indexById = new Map();
   for (const item of index) {
-    if (!Number.isInteger(item?.id)) {
-      errors.push(`mafatih_index.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
-      continue;
-    }
+    if (!check(Number.isInteger(item?.id), `mafatih_index.json contains item with non-integer id: ${JSON.stringify(item?.id)}`)) continue;
     assert(!(indexById.has(item.id)), `mafatih_index.json duplicate ID ${item.id}`);
     indexById.set(item.id, item);
   }
@@ -239,11 +215,7 @@ export function validateParity(datasets) {
 
     assert(VALID_ENTRY_KINDS.has(item.entry_kind), `ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
     assert(!(item.entry_kind === "reference_note" && !VALID_REFERENCE_NOTE_TYPES.has(item.type)), `ID ${id} (reference_note): invalid practice-only type ${JSON.stringify(item.type)}`);
-    if (EXPECTED_RECLASSIFIED_REFERENCE_TYPES.has(id) && item.type !== EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id)) {
-      errors.push(
-        `ID ${id}: expected reclassified reference_note type ${JSON.stringify(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id))}, got ${JSON.stringify(item.type)}`
-      );
-    }
+    assert(!(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.has(id) && item.type !== EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id)),  `ID ${id}: expected reclassified reference_note type ${JSON.stringify(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id))}, got ${JSON.stringify(item.type)}` );
 
     // 3. data/calendar_schedule.json parity (including is_eve / include_eve flags)
     const isNonPracticeNote = item.entry_kind === "structural_note" || item.entry_kind === "reference_note";
@@ -285,10 +257,7 @@ export function validateParity(datasets) {
       }
       const entries = sec === "monthly_last_day" ? [[sec, val]] : Object.entries(val);
       for (const [k, b] of entries) {
-        if (!b || typeof b !== "object" || Object.keys(b).length === 0) {
-          errors.push(`data/calendar_schedule.json buckets.${sec}["${k}"] must be omitted when empty`);
-          continue;
-        }
+        if (!check(!(!b || typeof b !== "object" || Object.keys(b).length === 0), `data/calendar_schedule.json buckets.${sec}["${k}"] must be omitted when empty`)) continue;
         assert(!(Array.isArray(b.eve_after_sunset) && b.eve_after_sunset.length === 0), `data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty eve_after_sunset array`);
         assert(!(Array.isArray(b.daytime) && b.daytime.length === 0), `data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty daytime array`);
       }
@@ -308,10 +277,7 @@ export function validateParity(datasets) {
       assert(!(homeById.has(item.id)), `mafatih_home_index.json duplicate ID ${item.id}`);
       homeById.set(item.id, item);
       const fullItem = fullById.get(item.id);
-      if (!fullItem) {
-        errors.push(`ID ${item.id}: present in data/mafatih_home_index.json but missing from data/mafatih_full.json`);
-        continue;
-      }
+      if (!check(fullItem, `ID ${item.id}: present in data/mafatih_home_index.json but missing from data/mafatih_full.json`)) continue;
       for (const omitted of HOME_INDEX_OMITTED_FIELDS) {
         assert(!(omitted in item), `ID ${item.id}: omitted field '${omitted}' must not appear in data/mafatih_home_index.json`);
       }
@@ -337,11 +303,7 @@ export function validateParity(datasets) {
     }
     const expectedHome = buildHomeIndex(full, buckets);
     const expectedHomeById = new Map(expectedHome.map(item => [item.id, item]));
-    if (homeById.size !== expectedHomeById.size) {
-      errors.push(
-        `data/mafatih_home_index.json row count mismatch: expected ${expectedHomeById.size}, got ${homeById.size}`
-      );
-    }
+    assert(homeById.size === expectedHomeById.size,  `data/mafatih_home_index.json row count mismatch: expected ${expectedHomeById.size}, got ${homeById.size}` );
     for (const id of expectedHomeById.keys()) {
       assert(homeById.has(id), `ID ${id}: expected in data/mafatih_home_index.json but missing`);
     }
@@ -446,7 +408,7 @@ function setContainment(smallerSet, largerSet) {
   return hits / smallerSet.size;
 }
 
-export function validateDuplicates(datasets) {
+function validateDuplicates(datasets) {
   const { errors, assert } = createAssert();
   const { full } = datasets ?? loadCoreDatasets();
   const byId = new Map(full.map(item => [item.id, item]));
@@ -474,11 +436,7 @@ export function validateDuplicates(datasets) {
     if (!target) continue;
     const srcLen = typeof item.arabic_text === "string" ? item.arabic_text.length : 0;
     const tgtLen = typeof target.arabic_text === "string" ? target.arabic_text.length : 0;
-    if (tgtLen > 0 && srcLen > 2 * tgtLen) {
-      errors.push(
-        `Lossy canonical_id link on ID ${item.id} -> ${item.canonical_id}: source arabic_text.length (${srcLen}) > 2 * target.arabic_text.length (${tgtLen})`
-      );
-    }
+    assert(!(tgtLen > 0 && srcLen > 2 * tgtLen),  `Lossy canonical_id link on ID ${item.id} -> ${item.canonical_id}: source arabic_text.length (${srcLen}) > 2 * target.arabic_text.length (${tgtLen})` );
   }
   const item432 = byId.get(432);
   const item475 = byId.get(475);
@@ -569,8 +527,8 @@ const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
   "data/mafatih_full.json"
 ]);
 
-export function validateOrphans() {
-  const { errors, assert } = createAssert();
+function validateOrphans() {
+  const { errors, assert, check } = createAssert();
 
   // 1. Collect all static runtime references to data/* across assets/js/*.js, sw.js, and HTML pages
   const referenced = new Set();
@@ -601,9 +559,7 @@ export function validateOrphans() {
       .filter(Boolean)
   );
   for (const allowed of ALLOWLISTED_SOURCE_DATA_FILES) {
-    if (!ignoreSet.has(allowed)) {
-      errors.push(`.assetsignore must exclude allowlisted source file: ${allowed}`);
-    }
+    assert(ignoreSet.has(allowed), `.assetsignore must exclude allowlisted source file: ${allowed}`);
   }
 
   // 2. Walk every file under data/ and flag any unreferenced non-allowlisted file
@@ -612,17 +568,13 @@ export function validateOrphans() {
   for (const rel of allDataFiles) {
     if (/^data\/details\/chunk_\d+\.json$/.test(rel)) {
       chunkCount++;
-      if (!runtimeLoadsDetailChunks) {
-        errors.push(`Orphaned detail chunk not loaded by assets/js/catalog-sync.js: ${rel}`);
-      }
+      assert(runtimeLoadsDetailChunks, `Orphaned detail chunk not loaded by assets/js/catalog-sync.js: ${rel}`);
       continue;
     }
     if (ALLOWLISTED_SOURCE_DATA_FILES.has(rel)) {
       continue;
     }
-    if (!referenced.has(rel)) {
-      errors.push(`Orphaned file under data/ with zero runtime references: ${rel}`);
-    }
+    assert(referenced.has(rel), `Orphaned file under data/ with zero runtime references: ${rel}`);
   }
 
   return {
@@ -703,67 +655,41 @@ const MAX_UNLINKED_NOTE_BOOK_PAIRS = 0;
 const MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES = 567;
 
 // Book-context patterns for all 24 non-compiler classical sources in data/sources_catalog.json
-// plus unambiguous author-level attribution patterns used by the prose-to-citation gap validator
-const PROSE_BOOK_PATTERNS = [
-  { id: "al_kafi", re: /(?:الكليني\s+في\s+الكافي|في\s+كتاب\s+الكافي|في\s+الكافي(?=$|[\s«»"()،.:؛])|عن\s+الكافي(?=$|[\s«»"()،.:؛]))/ },
+// Shared base table with per-mode overrides for the 7 sources where prose vs note regexes differ.
+const CLASSICAL_BOOK_PATTERNS = [
+  { id: "al_kafi", prose: /(?:الكليني\s+في\s+الكافي|في\s+كتاب\s+الكافي|في\s+الكافي(?=$|[\s«»"()،.:؛])|عن\s+الكافي(?=$|[\s«»"()،.:؛]))/, note: /الكافي/ },
   { id: "misbah_al_mutahajjid", re: /مصباح\s+المتهجد/ },
-  { id: "iqbal_al_amal", re: /اقبال\s+الاعمال|في\s+الاقبال(?=$|[\s«»"()،.:؛])/ },
-  { id: "man_la_yahduruhu_al_faqih", re: /من\s+لا\s+يحضره\s+الفقيه/ },
+  { id: "iqbal_al_amal", prose: /اقبال\s+الاعمال|في\s+الاقبال(?=$|[\s«»"()،.:؛])/, note: /اقبال\s+الاعمال|الاقبال/ },
+  { id: "man_la_yahduruhu_al_faqih", prose: /من\s+لا\s+يحضره\s+الفقيه/, note: /من\s+لا\s+يحضره\s+الفقيه|الفقيه/ },
   { id: "al_balad_al_amin", re: /البلد\s+الامين/ },
   { id: "kamil_al_ziyarat", re: /كامل\s+الزيارات/ },
-  { id: "tahdhib_al_ahkam", re: /تهذيب\s+الاحكام|في\s+التهذيب(?=$|[\s«»"()،.:؛])/ },
-  { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي\s+في\s+المصباح/ },
+  { id: "tahdhib_al_ahkam", prose: /تهذيب\s+الاحكام|في\s+التهذيب(?=$|[\s«»"()،.:؛])/, note: /تهذيب\s+الاحكام|التهذيب/ },
+  { id: "al_misbah_kafami", prose: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي\s+في\s+المصباح/, note: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي[\s\S]{0,40}المصباح|البلد\s+الامين\s+والمصباح|في\s+المصباح(?=$|[\s«»"()،.:؛])/ },
   { id: "al_sahifa_al_sajjadiyya", re: /الصحيفه\s+السجاديه/ },
   { id: "jamal_al_usbu", re: /جمال\s+الاسبوع/ },
   { id: "muhaj_al_daawat", re: /مهج\s+الدعوات/ },
   { id: "uyun_akhbar_al_rida", re: /عيون\s+اخبار\s+الرضا/ },
   { id: "al_mazar_al_kabir", re: /المزار\s+الكبير/ },
   { id: "misbah_al_zair", re: /مصباح\s+الزائر/ },
-  { id: "makarim_al_akhlaq", re: /(?:في\s+|كتاب\s+|الطبرسي\s+في\s+)مكارم\s+الاخلاق/ },
+  { id: "makarim_al_akhlaq", prose: /(?:في\s+|كتاب\s+|الطبرسي\s+في\s+)مكارم\s+الاخلاق/, note: /مكارم\s+الاخلاق/ },
   { id: "thawab_al_amal", re: /ثواب\s+الاعمال/ },
   { id: "tibb_al_aimma", re: /طب\s+الائمه/ },
   { id: "al_aman_min_akhtar_al_asfar", re: /الامان\s+من\s+اخطار/ },
-  { id: "bihar_al_anwar", re: /(?:بحار\s+الانوار|(?:المجلسي|روي|اورده|نقل|في\s+كتاب)\s+في\s+البحار(?=$|[\s«»"()،.:؛]))/ },
+  { id: "bihar_al_anwar", prose: /(?:بحار\s+الانوار|(?:المجلسي|روي|اورده|نقل|في\s+كتاب)\s+في\s+البحار(?=$|[\s«»"()،.:؛]))/, note: /بحار\s+الانوار|البحار/ },
   { id: "zad_al_maad", re: /زاد\s+المعاد/ },
   { id: "tuhfat_al_zair", re: /تحفه\s+الزائر/ },
   { id: "wasail_al_shia", re: /وسائل\s+الشيعه/ },
   { id: "al_sahifa_al_alawiyya", re: /الصحيفه\s+العلويه/ },
   { id: "awalim_al_ulum", re: /عوالم\s+العلوم/ }
 ];
+const PROSE_BOOK_PATTERNS = CLASSICAL_BOOK_PATTERNS.map(p => ({ id: p.id, re: p.prose || p.re }));
+const NOTE_BOOK_PATTERNS = CLASSICAL_BOOK_PATTERNS.map(p => ({ id: p.id, re: p.note || p.re }));
 
 // Unambiguous author-level prose attributions where any of the author's cataloged books satisfies the link
 const PROSE_AUTHOR_PATTERNS = [
   { label: "المجلسي", re: /(?:روي|اورده|نقل|تبعه)\s+(?:العلامه\s+)?المجلسي/, acceptedIds: ["bihar_al_anwar", "zad_al_maad", "tuhfat_al_zair"] },
   { label: "ابن طاووس", re: /(?:قال|رواه|اورده|نقل)\s+(?:السيد\s+)?ابن\s+طاووس/, acceptedIds: ["iqbal_al_amal", "jamal_al_usbu", "muhaj_al_daawat", "misbah_al_zair", "al_aman_min_akhtar_al_asfar"] },
   { label: "الكفعمي", re: /(?:قال|رواه|اورده)\s+(?:الشيخ\s+)?الكفعمي/, acceptedIds: ["al_balad_al_amin", "al_misbah_kafami"] }
-];
-
-// All 24 non-compiler books scanned inside citations[].note regardless of whether a primary source is already linked
-const NOTE_BOOK_PATTERNS = [
-  { id: "al_kafi", re: /الكافي/ },
-  { id: "misbah_al_mutahajjid", re: /مصباح\s+المتهجد/ },
-  { id: "iqbal_al_amal", re: /اقبال\s+الاعمال|الاقبال/ },
-  { id: "man_la_yahduruhu_al_faqih", re: /من\s+لا\s+يحضره\s+الفقيه|الفقيه/ },
-  { id: "al_balad_al_amin", re: /البلد\s+الامين/ },
-  { id: "kamil_al_ziyarat", re: /كامل\s+الزيارات/ },
-  { id: "tahdhib_al_ahkam", re: /تهذيب\s+الاحكام|التهذيب/ },
-  { id: "al_misbah_kafami", re: /مصباح\s+الكفعمي|جنه\s+الامان|الكفعمي[\s\S]{0,40}المصباح|البلد\s+الامين\s+والمصباح|في\s+المصباح(?=$|[\s«»"()،.:؛])/ },
-  { id: "al_sahifa_al_sajjadiyya", re: /الصحيفه\s+السجاديه/ },
-  { id: "jamal_al_usbu", re: /جمال\s+الاسبوع/ },
-  { id: "muhaj_al_daawat", re: /مهج\s+الدعوات/ },
-  { id: "uyun_akhbar_al_rida", re: /عيون\s+اخبار\s+الرضا/ },
-  { id: "al_mazar_al_kabir", re: /المزار\s+الكبير/ },
-  { id: "misbah_al_zair", re: /مصباح\s+الزائر/ },
-  { id: "makarim_al_akhlaq", re: /مكارم\s+الاخلاق/ },
-  { id: "thawab_al_amal", re: /ثواب\s+الاعمال/ },
-  { id: "tibb_al_aimma", re: /طب\s+الائمه/ },
-  { id: "al_aman_min_akhtar_al_asfar", re: /الامان\s+من\s+اخطار/ },
-  { id: "bihar_al_anwar", re: /بحار\s+الانوار|البحار/ },
-  { id: "zad_al_maad", re: /زاد\s+المعاد/ },
-  { id: "tuhfat_al_zair", re: /تحفه\s+الزائر/ },
-  { id: "wasail_al_shia", re: /وسائل\s+الشيعه/ },
-  { id: "al_sahifa_al_alawiyya", re: /الصحيفه\s+العلويه/ },
-  { id: "awalim_al_ulum", re: /عوالم\s+العلوم/ }
 ];
 
 // Author-level cross-checks for cataloged classical scholars mentioned in citations[].note
@@ -890,25 +816,16 @@ function hasDirectProphetOrImamFadilaAttribution(fadila) {
 }
 
 export function validateCitations(datasets) {
-  const { errors, assert } = createAssert();
+  const { errors, assert, check } = createAssert();
   const { full, sources, citations } = datasets ?? loadCoreDatasets();
 
-  if (!Array.isArray(sources) || sources.length === 0) {
-    errors.push("data/sources_catalog.json must be a non-empty array");
-    return { name: "citations", ok: false, errors, summary: "invalid sources_catalog.json" };
-  }
-  if (!citations || typeof citations !== "object" || Array.isArray(citations)) {
-    errors.push("Embedded citations in data/details/chunk_*.json must form a JSON object");
-    return { name: "citations", ok: false, errors, summary: "invalid embedded citations" };
-  }
+  if (!check(!(!Array.isArray(sources) || sources.length === 0), "data/sources_catalog.json must be a non-empty array")) return { name: "citations", ok: false, errors, summary: "invalid sources_catalog.json" };
+  if (!check(!(!citations || typeof citations !== "object" || Array.isArray(citations)), "Embedded citations in data/details/chunk_*.json must form a JSON object")) return { name: "citations", ok: false, errors, summary: "invalid embedded citations" };
 
   const sourceById = new Map();
   for (let i = 0; i < sources.length; i++) {
     const src = sources[i];
-    if (!src || typeof src !== "object") {
-      errors.push(`sources_catalog.json[${i}]: entry must be an object`);
-      continue;
-    }
+    if (!check(!(!src || typeof src !== "object"), `sources_catalog.json[${i}]: entry must be an object`)) continue;
     for (const field of ["source_id", "book_title", "author", "edition"]) {
       assert(!(typeof src[field] !== "string" || !src[field].trim()), `sources_catalog.json[${i}] (${src.source_id ?? "unknown"}): missing or empty '${field}'`);
     }
@@ -933,10 +850,7 @@ export function validateCitations(datasets) {
     assert(VALID_ENTRY_KINDS.has(item.entry_kind), `ID ${idStr}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
     const chunkPath = `data/details/chunk_${Math.floor(item.id / DETAIL_CHUNK_STEP)}.json`;
     const entry = citations[idStr];
-    if (!entry || typeof entry !== "object") {
-      errors.push(`ID ${idStr}: missing from ${chunkPath}`);
-      continue;
-    }
+    if (!check(!(!entry || typeof entry !== "object"), `ID ${idStr}: missing from ${chunkPath}`)) continue;
 
     assert(VALID_VERIFICATION_STATUSES.has(item.verification_status), `ID ${idStr}: invalid verification_status in mafatih_full.json: ${JSON.stringify(item.verification_status)}`);
     assert(VALID_VERIFICATION_STATUSES.has(entry.verification_status), `ID ${idStr}: invalid verification_status in ${chunkPath}: ${JSON.stringify(entry.verification_status)}`);
@@ -944,14 +858,8 @@ export function validateCitations(datasets) {
 
     const fullCits = Array.isArray(item.citations) ? item.citations : [];
     const byIdCits = Array.isArray(entry.citations) ? entry.citations : null;
-    if (!byIdCits) {
-      errors.push(`ID ${idStr}: ${chunkPath} entry missing citations array`);
-      continue;
-    }
-    if (fullCits.length !== byIdCits.length) {
-      errors.push(`ID ${idStr}: citations count diverges (${fullCits.length} in mafatih_full.json vs ${byIdCits.length} in ${chunkPath})`);
-      continue;
-    }
+    if (!check(byIdCits, `ID ${idStr}: ${chunkPath} entry missing citations array`)) continue;
+    if (!check(fullCits.length === byIdCits.length, `ID ${idStr}: citations count diverges (${fullCits.length} in mafatih_full.json vs ${byIdCits.length} in ${chunkPath})`)) continue;
 
     const isStructuralIntro = item.entry_kind === "structural_note";
     const expectedTier = computeVerificationTier(
@@ -1075,10 +983,7 @@ export function validateCitations(datasets) {
       const cc = byIdCits[i];
       const fc = fullCits[i];
       const src = sourceById.get(cc?.source_id);
-      if (!src) {
-        errors.push(`ID ${idStr} citation[${i}]: unknown source_id ${JSON.stringify(cc?.source_id)}`);
-        continue;
-      }
+      if (!check(src, `ID ${idStr} citation[${i}]: unknown source_id ${JSON.stringify(cc?.source_id)}`)) continue;
       assert(src.book_title === fc.primary_book, `ID ${idStr} citation[${i}]: book_title mismatch (${src.book_title} vs ${fc.primary_book})`);
       assert(src.author === fc.author, `ID ${idStr} citation[${i}]: author mismatch (${src.author} vs ${fc.author})`);
       assert(cc.source_id === fc.source_id, `ID ${idStr} citation[${i}]: source_id mismatch (${cc.source_id} vs ${fc.source_id})`);
@@ -1119,29 +1024,10 @@ export function validateCitations(datasets) {
       }
 
       // Reject boilerplate مفاتيح الجنان misattribution inside الباقيات الصالحات (preserving accurate historical appendix notes)
-      if (
-        item.book === "الملحقات 2: الباقيات الصالحات" &&
-        typeof cc.note === "string" &&
-        BAQIYAT_BOILERPLATE_MAFATIH_NOTE_RE.test(cc.note)
-      ) {
-        errors.push(
-          `ID ${idStr} citation[${i}]: Baqiyat al-Salihat entry must not use boilerplate "كما أشار إليه التوثيق المرجعي في مفاتيح الجنان" in note`
-        );
-      }
+      assert(!(item.book === "الملحقات 2: الباقيات الصالحات" && typeof cc.note === "string" && BAQIYAT_BOILERPLATE_MAFATIH_NOTE_RE.test(cc.note)),  `ID ${idStr} citation[${i}]: Baqiyat al-Salihat entry must not use boilerplate "كما أشار إليه التوثيق المرجعي في مفاتيح الجنان" in note` );
 
       // Cross-check opening arabic_text Imam Musa al-Kadhim attribution against citation narrator
-      if (
-        typeof item.arabic_text === "string" &&
-        OPENING_MUSA_AL_KADHIM_RE.test(normalizeArabicCore(item.arabic_text.trim().slice(0, 120))) &&
-        typeof cc.narrator === "string" &&
-        cc.narrator.includes("جعفر الصادق") &&
-        !cc.narrator.includes("موسى") &&
-        !cc.narrator.includes("الكاظم")
-      ) {
-        errors.push(
-          `ID ${idStr} citation[${i}]: opening arabic_text attributes narration to Imam Musa al-Kadhim (AS) but citation narrator says ${JSON.stringify(cc.narrator)}`
-        );
-      }
+      assert(!(typeof item.arabic_text === "string" && OPENING_MUSA_AL_KADHIM_RE.test(normalizeArabicCore(item.arabic_text.trim().slice(0, 120))) && typeof cc.narrator === "string" && cc.narrator.includes("جعفر الصادق") && !cc.narrator.includes("موسى") && !cc.narrator.includes("الكاظم")),  `ID ${idStr} citation[${i}]: opening arabic_text attributes narration to Imam Musa al-Kadhim (AS) but citation narrator says ${JSON.stringify(cc.narrator)}` );
 
       // Generalized book-division check (blocks non-existent divisions on al-Faqih, al-Kafi, Tahdhib, Bihar)
       const forbiddenDivs = SOURCE_FORBIDDEN_DIVISION_RULES.get(cc.source_id);
@@ -1157,11 +1043,7 @@ export function validateCitations(datasets) {
         if (volRule) {
           const sec = cc.section || "";
           const vp = fc.volume_page || "";
-          if (!volRule.expectedRe.test(sec) || !volRule.expectedRe.test(vp)) {
-            errors.push(
-              `ID ${idStr} citation[${i}]: bihar_al_anwar vol. ${cc.volume} must reference ${volRule.expectedLabel} (got section=${JSON.stringify(sec)})`
-            );
-          }
+          assert(!(!volRule.expectedRe.test(sec) || !volRule.expectedRe.test(vp)),  `ID ${idStr} citation[${i}]: bihar_al_anwar vol. ${cc.volume} must reference ${volRule.expectedLabel} (got section=${JSON.stringify(sec)})` );
         }
       }
 
@@ -1169,11 +1051,7 @@ export function validateCitations(datasets) {
       if (i > 0 && byIdCits[0] && typeof byIdCits[0].note === "string") {
         for (const probe of NOTE_EXPLICIT_DIVISION_PROBES) {
           if (cc.source_id === probe.sourceId && probe.noteRe.test(byIdCits[0].note)) {
-            if (!probe.expectedSectionRe.test(cc.section || "") || !probe.expectedSectionRe.test(fc.volume_page || "")) {
-              errors.push(
-                `ID ${idStr} citation[${i}]: ${cc.source_id} section contradicts citations[0].note (${probe.label})`
-              );
-            }
+            assert(!(!probe.expectedSectionRe.test(cc.section || "") || !probe.expectedSectionRe.test(fc.volume_page || "")),  `ID ${idStr} citation[${i}]: ${cc.source_id} section contradicts citations[0].note (${probe.label})` );
           }
         }
       }
@@ -1185,11 +1063,7 @@ export function validateCitations(datasets) {
         if (subjectImam) {
           const narrNormForChrono = normalizeArabicCore(cc.narrator);
           const narratorImam = INFALLIBLE_DEATH_YEARS.find(m => m.re.test(narrNormForChrono));
-          if (narratorImam && narratorImam.deathYear < subjectImam.birthYear) {
-            errors.push(
-              `ID ${idStr} citation[${i}]: Imam-to-Imam chronological anachronism — ${narratorImam.label} (d. ${narratorImam.deathYear} AH) cannot narrate a ziyarah/salawat for ${subjectImam.label} (b. ${subjectImam.birthYear} AH)`
-            );
-          }
+          if (narratorImam) assert(narratorImam.deathYear >= subjectImam.birthYear, `ID ${idStr} citation[${i}]: Imam-to-Imam chronological anachronism — ${narratorImam.label} (d. ${narratorImam.deathYear} AH) cannot narrate a ziyarah/salawat for ${subjectImam.label} (b. ${subjectImam.birthYear} AH)`);
         }
       }
 
@@ -1200,11 +1074,7 @@ export function validateCitations(datasets) {
         const rhsNorm = normalizeArabicCore(rhsRaw || "");
         const tx = CLASSICAL_TRANSMITTER_DEATH_YEARS.find(t => t.re.test(lhsNorm));
         const im = INFALLIBLE_DEATH_YEARS.find(m => m.re.test(rhsNorm));
-        if (tx && im && tx.deathYear - im.deathYear > CHRONOLOGICAL_ISNAD_GAP_YEARS) {
-          errors.push(
-            `ID ${idStr} citation[${i}]: chronological anachronism — ${tx.label} (d. ${tx.deathYear} AH) directly narrating from ${im.label} (d. ${im.deathYear} AH) requires 'بإسناده'`
-          );
-        }
+        if (tx && im) assert(tx.deathYear - im.deathYear <= CHRONOLOGICAL_ISNAD_GAP_YEARS, `ID ${idStr} citation[${i}]: chronological anachronism — ${tx.label} (d. ${tx.deathYear} AH) directly narrating from ${im.label} (d. ${im.deathYear} AH) requires 'بإسناده'`);
       }
 
       // Generalized single-narrator cross-check across title, fadila, and full arabic_text against citations[].narrator
@@ -1221,11 +1091,7 @@ export function validateCitations(datasets) {
         const probeTexts = [titleNorm, shouldCheckFadila ? fadilaNorm : "", fullArabicNorm].filter(Boolean);
         for (const pText of probeTexts) {
           const matchedProbes = EXPLICIT_SINGLE_NARRATOR_PROBES.filter(p => p.re.test(pText));
-          if (matchedProbes.length === 1 && !matchedProbes[0].expectRe.test(narrNorm)) {
-            errors.push(
-              `ID ${idStr} citation[${i}]: text explicitly attributes narration to ${matchedProbes[0].label} but citation narrator says ${JSON.stringify(cc.narrator)}`
-            );
-          }
+          if (matchedProbes.length === 1) assert(matchedProbes[0].expectRe.test(narrNorm), `ID ${idStr} citation[${i}]: text explicitly attributes narration to ${matchedProbes[0].label} but citation narrator says ${JSON.stringify(cc.narrator)}`);
         }
       }
 
@@ -1298,31 +1164,11 @@ export function validateCitations(datasets) {
     }
   }
 
-  if (genericUmbrellaCount > MAX_GENERIC_UMBRELLA_CITATIONS) {
-    errors.push(
-      `Ratchet failed: generic_umbrella citation count is ${genericUmbrellaCount}, exceeding max allowed ${MAX_GENERIC_UMBRELLA_CITATIONS}`
-    );
-  }
-  if (numericPageCount < MIN_NUMERIC_PAGE_CITATIONS) {
-    errors.push(
-      `Ratchet failed: numeric page (>= 1) citation count is ${numericPageCount}, below min required ${MIN_NUMERIC_PAGE_CITATIONS}`
-    );
-  }
-  if (proseOmittedPrimaryCount > MAX_PROSE_OMITTED_PRIMARY_ENTRIES) {
-    errors.push(
-      `Ratchet failed: prose-omitted primary source entry count is ${proseOmittedPrimaryCount}, exceeding max allowed ${MAX_PROSE_OMITTED_PRIMARY_ENTRIES}`
-    );
-  }
-  if (unlinkedNoteBookPairs > MAX_UNLINKED_NOTE_BOOK_PAIRS) {
-    errors.push(
-      `Ratchet failed: unlinked note-mentioned classical book pairs is ${unlinkedNoteBookPairs}, exceeding max allowed ${MAX_UNLINKED_NOTE_BOOK_PAIRS}`
-    );
-  }
-  if (primarySourcePracticeCount < MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES) {
-    errors.push(
-      `Ratchet failed: primary-source practice entry count is ${primarySourcePracticeCount}, below min required ${MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES}`
-    );
-  }
+  assert(!(genericUmbrellaCount > MAX_GENERIC_UMBRELLA_CITATIONS),  `Ratchet failed: generic_umbrella citation count is ${genericUmbrellaCount}, exceeding max allowed ${MAX_GENERIC_UMBRELLA_CITATIONS}` );
+  assert(!(numericPageCount < MIN_NUMERIC_PAGE_CITATIONS),  `Ratchet failed: numeric page (>= 1) citation count is ${numericPageCount}, below min required ${MIN_NUMERIC_PAGE_CITATIONS}` );
+  assert(!(proseOmittedPrimaryCount > MAX_PROSE_OMITTED_PRIMARY_ENTRIES),  `Ratchet failed: prose-omitted primary source entry count is ${proseOmittedPrimaryCount}, exceeding max allowed ${MAX_PROSE_OMITTED_PRIMARY_ENTRIES}` );
+  assert(!(unlinkedNoteBookPairs > MAX_UNLINKED_NOTE_BOOK_PAIRS),  `Ratchet failed: unlinked note-mentioned classical book pairs is ${unlinkedNoteBookPairs}, exceeding max allowed ${MAX_UNLINKED_NOTE_BOOK_PAIRS}` );
+  assert(!(primarySourcePracticeCount < MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES),  `Ratchet failed: primary-source practice entry count is ${primarySourcePracticeCount}, below min required ${MIN_PRIMARY_SOURCE_PRACTICE_ENTRIES}` );
 
   return {
     name: "citations",
@@ -1673,7 +1519,7 @@ const BOILERPLATE_GUIDE_SUFFIX_RE = /بالبدء\s+بالطهارة\s+والخ�
 const TRUNCATED_GUIDE_CLAUSE_RE = /(?:(?:^|[\s،؛:])(?:قول|قائلاً|قراءة\s+دعاء|دعاء|وقراءة|ففي|فقد|وفي|في|من|على|إلى|عن|عقب|عند\s+كل|أن\s+من|التي\s+خُ?صّ?ت|وسور|وسورة|وسورة\s+التوحيد|ودعاء|وتعظيم|وتفطير|والأسطوانة|هذا|هذه|بعطش|بإسباغ|يعترف|ويقول|عليه|عليهم|أمير|الإمام|شدة|تمام|الدنيا|ويقول\s+بعدها|غفر\s+الله|مرة\s+والتوحيد|الفاتحة|الموزعة|القدر|ثلاث|التصدق|وهي|سورة\s+التوحيد|الآيات\s+الكريمة)\s*(?:؛|،\s*مع\s+استكمال)|سبعين\s+مرة\s*،\s*مع\s+استكمال)/;
 
 export function validateRitualGuides(datasets) {
-  const { errors, assert } = createAssert();
+  const { errors, assert, check } = createAssert();
   const { full, index } = datasets ?? loadCoreDatasets();
 
   const fullById = new Map(full.map(item => [item.id, item]));
@@ -1682,10 +1528,7 @@ export function validateRitualGuides(datasets) {
   // 1. Enforce requires_wudu: true on all audited rak'ah-prescribing practices
   for (const id of REQUIRED_WUDU_PRACTICE_IDS) {
     const item = fullById.get(id);
-    if (!item) {
-      errors.push(`ID ${id}: missing from data/mafatih_full.json`);
-      continue;
-    }
+    if (!check(item, `ID ${id}: missing from data/mafatih_full.json`)) continue;
     assert(item.requires_wudu === true, `ID ${id} (${item.title}): rak'ah-prescribing practice must have requires_wudu === true`);
     const idxItem = indexById.get(id);
     assert(!(idxItem && idxItem.requires_wudu !== true), `ID ${id} (${item.title}): mafatih_index.json must mirror requires_wudu === true`);
@@ -1764,30 +1607,12 @@ export function validateRitualGuides(datasets) {
       // 5b. Bidirectional consistency between requires_wudu and guide.performance / guide.niyyah / after_ziyarah (ignoring quoted «...» titles)
       const perfWithoutQuotes = perf.replace(/«[^»]*»/g, "");
       const hasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(perfWithoutQuotes) && !ZIYARAH_RAKAH_PHRASE_RE.test(perfWithoutQuotes);
-      if (
-        item.requires_wudu !== true &&
-        !hasOptionalWuduOnly &&
-        GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(perfWithoutQuotes)
-      ) {
-        errors.push(`ID ${id} (${item.title}): guide.performance instructs wudu or ziyarah rak'ahs without optional phrasing while requires_wudu !== true`);
-      }
+      assert(!(item.requires_wudu !== true && !hasOptionalWuduOnly && GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(perfWithoutQuotes)), `ID ${id} (${item.title}): guide.performance instructs wudu or ziyarah rak'ahs without optional phrasing while requires_wudu !== true`);
       const niyyahWithoutQuotes = niyyah.replace(/«[^»]*»/g, "");
       const niyyahHasOptionalWuduOnly = GUIDE_OPTIONAL_WUDU_RE.test(niyyahWithoutQuotes) && !ZIYARAH_RAKAH_PHRASE_RE.test(niyyahWithoutQuotes);
-      if (
-        item.requires_wudu !== true &&
-        !niyyahHasOptionalWuduOnly &&
-        GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(niyyahWithoutQuotes)
-      ) {
-        errors.push(`ID ${id} (${item.title}): guide.niyyah instructs wudu without optional phrasing while requires_wudu !== true`);
-      }
+      assert(!(item.requires_wudu !== true && !niyyahHasOptionalWuduOnly && GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(niyyahWithoutQuotes)), `ID ${id} (${item.title}): guide.niyyah instructs wudu without optional phrasing while requires_wudu !== true`);
       const afterZiyarah = typeof item.after_ziyarah === "string" ? item.after_ziyarah : "";
-      if (
-        item.requires_wudu !== true &&
-        afterZiyarah &&
-        GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(afterZiyarah.replace(/«[^»]*»/g, ""))
-      ) {
-        errors.push(`ID ${id} (${item.title}): after_ziyarah prescribes ziyarah prayer/wudu while requires_wudu !== true`);
-      }
+      assert(!(item.requires_wudu !== true && afterZiyarah && GUIDE_MANDATORY_WUDU_OR_PRAYER_RE.test(afterZiyarah.replace(/«[^»]*»/g, ""))), `ID ${id} (${item.title}): after_ziyarah prescribes ziyarah prayer/wudu while requires_wudu !== true`);
 
       // 5c. Reject ركعتي الزيارة on farewell (وداع) or narrative arrival (قدوم) titles
       const cleanTitle = stripArabicDiacritics(item.title || "", { stripTatweel: true });

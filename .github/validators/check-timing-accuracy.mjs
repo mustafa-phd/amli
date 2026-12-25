@@ -171,8 +171,8 @@ function validateSubWindow(idStr, idx, sw, errors) {
   }
 }
 
-export function validateTimingWindows(datasets) {
-  const { errors, assert } = createAssert();
+function validateTimingWindows(datasets) {
+  const { errors, assert, check } = createAssert();
   const { full, schedule } = datasets ?? loadCoreDatasets();
   const timing = Object.fromEntries(full.map(item => [String(item.id), item.execution_window]));
 
@@ -181,10 +181,7 @@ export function validateTimingWindows(datasets) {
   for (const item of full) {
     const idStr = String(item.id);
     const w = timing[idStr];
-    if (!w || typeof w !== "object" || Array.isArray(w)) {
-      errors.push(`ID ${idStr}: missing or invalid entry in data/timing_windows.json`);
-      continue;
-    }
+    if (!check(!(!w || typeof w !== "object" || Array.isArray(w)), `ID ${idStr}: missing or invalid entry in data/timing_windows.json`)) continue;
 
     assert(VALID_RECURRENCES.has(w.recurrence), `ID ${idStr}: invalid recurrence ${JSON.stringify(w.recurrence)}`);
     if (typeof w.label_ar !== "string" || !ARABIC_LETTER_RE.test(w.label_ar.trim())) {
@@ -330,11 +327,7 @@ export function validateTimingWindows(datasets) {
       const hasSubWindows = Array.isArray(w.windows) && w.windows.length > 0;
       const hasSpecificSubDayWindow =
         !isGenericDailyFullDaySpan(w.start_anchor, w.end_anchor);
-      if (hasPrayerTriggers || hasSubWindows || hasSpecificSubDayWindow) {
-        errors.push(
-          `ID ${idStr}: schedule_mode='anytime' conflicts with timed daily execution_window (${w.start_anchor}->${w.end_anchor})`
-        );
-      }
+      assert(!(hasPrayerTriggers || hasSubWindows || hasSpecificSubDayWindow),  `ID ${idStr}: schedule_mode='anytime' conflicts with timed daily execution_window (${w.start_anchor}->${w.end_anchor})` );
     }
     if (item.schedule_mode === "excluded" && w.recurrence !== "anytime") {
       const canonicalTiming = item.canonical_id !== undefined ? timing[String(item.canonical_id)] : null;
@@ -352,17 +345,9 @@ export function validateTimingWindows(datasets) {
           )
         )
       );
-      if (!matchesCanonicalTiming) {
-        errors.push(
-          `ID ${idStr}: schedule_mode='excluded' with non-'anytime' execution_window must match canonical ID ${JSON.stringify(item.canonical_id)} timing_windows entry (got ${JSON.stringify(w.recurrence)})`
-        );
-      }
+      assert(matchesCanonicalTiming,  `ID ${idStr}: schedule_mode='excluded' with non-'anytime' execution_window must match canonical ID ${JSON.stringify(item.canonical_id)} timing_windows entry (got ${JSON.stringify(w.recurrence)})` );
     }
-    if (item.schedule_anchor === "layl" && w.end_anchor === "midnight") {
-      errors.push(
-        `ID ${idStr}: schedule_anchor='layl' conflicts with window ending at 'midnight' (bedtime entries should anchor at 'isha')`
-      );
-    }
+    assert(!(item.schedule_anchor === "layl" && w.end_anchor === "midnight"),  `ID ${idStr}: schedule_anchor='layl' conflicts with window ending at 'midnight' (bedtime entries should anchor at 'isha')` );
     if (w.include_eve === true) {
       assert(w.phase === "both", `ID ${idStr}: include_eve=true requires phase='both' (got ${JSON.stringify(w.phase)})`);
       assert(!(!Array.isArray(w.windows) || w.windows.length < 2), `ID ${idStr}: include_eve=true requires dual phase-tagged windows[] ('night' and 'day')`);
@@ -419,16 +404,8 @@ export function validateTimingWindows(datasets) {
         assert(w.recurrence !== "anytime", `ID ${idStr}: post-obligatory-prayer practice cannot use recurrence='anytime'`);
         const triggers = Array.isArray(w.prayer_triggers) ? w.prayer_triggers : [];
         const missingTriggers = ALL_OBLIGATORY_PRAYERS.filter(p => !triggers.includes(p));
-        if (missingTriggers.length > 0) {
-          errors.push(
-            `ID ${idStr}: post-obligatory-prayer practice must declare all five prayer_triggers (missing: ${missingTriggers.join(", ")})`
-          );
-        }
-        if (w.trigger_position !== "after") {
-          errors.push(
-            `ID ${idStr}: post-obligatory-prayer practice requires trigger_position='after' (got ${JSON.stringify(w.trigger_position)})`
-          );
-        }
+        assert(!(missingTriggers.length > 0),  `ID ${idStr}: post-obligatory-prayer practice must declare all five prayer_triggers (missing: ${missingTriggers.join(", ")})` );
+        assert(w.trigger_position === "after",  `ID ${idStr}: post-obligatory-prayer practice requires trigger_position='after' (got ${JSON.stringify(w.trigger_position)})` );
         if (isMultiDayAnnualOrMonthly(w)) {
           assert(w.include_eve === true, `ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires include_eve=true`);
           assert(w.phase === "both", `ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires phase='both' (got ${JSON.stringify(w.phase)})`);
@@ -451,11 +428,7 @@ export function validateTimingWindows(datasets) {
         const hasSunsetAnchor = subWindows.some(
           sw => sw && (sw.start_anchor === "sunset" || sw.end_anchor === "sunset")
         );
-        if (!hasSunriseAnchor || !hasSunsetAnchor) {
-          errors.push(
-            `ID ${idStr}: daily sunrise-and-sunset practice must provide windows[] containing both a sunrise anchor and a sunset anchor`
-          );
-        }
+        assert(!(!hasSunriseAnchor || !hasSunsetAnchor),  `ID ${idStr}: daily sunrise-and-sunset practice must provide windows[] containing both a sunrise anchor and a sunset anchor` );
       }
 
       // 3. Annual prayer-anchored invariant
@@ -467,18 +440,10 @@ export function validateTimingWindows(datasets) {
         const hasSpecificSubWindow =
           Array.isArray(w.windows) &&
           w.windows.some(sw => sw && sw.start_anchor && sw.end_anchor && !isGenericSpan(sw.start_anchor, sw.end_anchor));
-        if (isGenericSpan(w.start_anchor, w.end_anchor) && !hasSpecificPrayerTriggers && !hasSpecificSubWindow) {
-          errors.push(
-            `ID ${idStr}: annual prayer-anchored practice cannot rely on generic ${w.start_anchor}->${w.end_anchor} span without specific prayer anchors or prayer_triggers`
-          );
-        }
+        assert(!(isGenericSpan(w.start_anchor, w.end_anchor) && !hasSpecificPrayerTriggers && !hasSpecificSubWindow),  `ID ${idStr}: annual prayer-anchored practice cannot rely on generic ${w.start_anchor}->${w.end_anchor} span without specific prayer anchors or prayer_triggers` );
         if (AFTER_MAGHRIB_TITLE_RE.test(title)) {
           const triggers = Array.isArray(w.prayer_triggers) ? w.prayer_triggers : [];
-          if (!triggers.includes("maghrib") || w.trigger_position !== "after") {
-            errors.push(
-              `ID ${idStr}: annual post-Maghrib practice must declare prayer_triggers including 'maghrib' with trigger_position='after'`
-            );
-          }
+          assert(!(!triggers.includes("maghrib") || w.trigger_position !== "after"),  `ID ${idStr}: annual post-Maghrib practice must declare prayer_triggers including 'maghrib' with trigger_position='after'` );
         }
       }
 
@@ -490,34 +455,14 @@ export function validateTimingWindows(datasets) {
           typeof item.guide?.performance === "string" ? item.guide.performance : "",
           typeof item.fadila === "string" ? item.fadila : ""
         ].join(" ");
-        if (MAGHRIB_TO_ISHA_WORDING_RE.test(anytimeTimingCorpus)) {
-          errors.push(
-            `ID ${idStr}: practice prescribing 'بين المغرب والعشاء' cannot use recurrence='anytime'`
-          );
-        }
-        if (FIVE_PRAYER_DAILY_WORDING_RE.test(anytimeTimingCorpus)) {
-          errors.push(
-            `ID ${idStr}: practice prescribing five-prayer daily timing cannot use recurrence='anytime'`
-          );
-        }
-        if (FAJR_AND_MAGHRIB_DAILY_WORDING_RE.test(anytimeTimingCorpus)) {
-          errors.push(
-            `ID ${idStr}: practice prescribing post-Fajr-and-Maghrib daily timing cannot use recurrence='anytime'`
-          );
-        }
-        if (labelAr.includes("قبل النوم")) {
-          errors.push(
-            `ID ${idStr}: bedtime practice ('قبل النوم') cannot use recurrence='anytime'`
-          );
-        }
+        assert(!(MAGHRIB_TO_ISHA_WORDING_RE.test(anytimeTimingCorpus)),  `ID ${idStr}: practice prescribing 'بين المغرب والعشاء' cannot use recurrence='anytime'` );
+        assert(!(FIVE_PRAYER_DAILY_WORDING_RE.test(anytimeTimingCorpus)),  `ID ${idStr}: practice prescribing five-prayer daily timing cannot use recurrence='anytime'` );
+        assert(!(FAJR_AND_MAGHRIB_DAILY_WORDING_RE.test(anytimeTimingCorpus)),  `ID ${idStr}: practice prescribing post-Fajr-and-Maghrib daily timing cannot use recurrence='anytime'` );
+        assert(!(labelAr.includes("قبل النوم")),  `ID ${idStr}: bedtime practice ('قبل النوم') cannot use recurrence='anytime'` );
         if (item.entry_kind === "practice") {
           const strippedAnytimeCorpus = stripArabicDiacritics(anytimeTimingCorpus);
           const weekdayEveMatch = strippedAnytimeCorpus.match(WEEKDAY_EVE_PRESCRIPTION_RE);
-          if (weekdayEveMatch) {
-            errors.push(
-              `ID ${idStr}: practice prescribing weekday eve '${weekdayEveMatch[0]}' cannot use recurrence='anytime'`
-            );
-          }
+          assert(!weekdayEveMatch, `ID ${idStr}: practice prescribing weekday eve '${weekdayEveMatch?.[0]}' cannot use recurrence='anytime'`);
         }
       }
 
@@ -532,31 +477,19 @@ export function validateTimingWindows(datasets) {
         const subWins = Array.isArray(w.windows) ? w.windows : [];
         const hasFajrSub = subWins.some(sw => sw && sw.start_anchor === "fajr" && sw.end_anchor === "sunrise");
         const hasMaghribSub = subWins.some(sw => sw && sw.start_anchor === "maghrib" && sw.end_anchor === "isha");
-        if (!hasFajrSub || !hasMaghribSub) {
-          errors.push(
-            `ID ${idStr}: daily fajr+maghrib practice must provide explicit dual windows[] (fajr->sunrise and maghrib->isha)`
-          );
-        }
+        assert(!(!hasFajrSub || !hasMaghribSub),  `ID ${idStr}: daily fajr+maghrib practice must provide explicit dual windows[] (fajr->sunrise and maghrib->isha)` );
       }
 
       // 4c. In-sujood obligatory-prayer practices must use trigger_position='during' across all 5 prayers
       if (IN_PRAYER_SUJOOD_RE.test(combinedTimingText)) {
         const triggers = Array.isArray(w.prayer_triggers) ? w.prayer_triggers : [];
         const hasAll5 = ALL_OBLIGATORY_PRAYERS.every(p => triggers.includes(p));
-        if (w.trigger_position !== "during" || !hasAll5 || w.start_anchor !== "fajr" || w.end_anchor !== "isha") {
-          errors.push(
-            `ID ${idStr}: in-sujood obligatory-prayer practice must use trigger_position='during' across all 5 prayers (fajr->isha)`
-          );
-        }
+        assert(!(w.trigger_position !== "during" || !hasAll5 || w.start_anchor !== "fajr" || w.end_anchor !== "isha"),  `ID ${idStr}: in-sujood obligatory-prayer practice must use trigger_position='during' across all 5 prayers (fajr->isha)` );
       }
 
       // 5. Require schedule_mode and schedule_anchor on timed daily practices
       if (item.schedule_mode !== "excluded" && w.recurrence === "daily" && item.schedule_mode !== "anytime") {
-        if (item.schedule_mode !== "timed" || typeof item.schedule_anchor !== "string" || !item.schedule_anchor.trim()) {
-          errors.push(
-            `ID ${idStr}: timed daily practice must declare schedule_mode='timed' and a non-empty schedule_anchor (got mode=${JSON.stringify(item.schedule_mode)}, anchor=${JSON.stringify(item.schedule_anchor)})`
-          );
-        }
+        assert(!(item.schedule_mode !== "timed" || typeof item.schedule_anchor !== "string" || !item.schedule_anchor.trim()),  `ID ${idStr}: timed daily practice must declare schedule_mode='timed' and a non-empty schedule_anchor (got mode=${JSON.stringify(item.schedule_mode)}, anchor=${JSON.stringify(item.schedule_anchor)})` );
       }
     }
   }
@@ -796,7 +729,7 @@ function buildWorshipSlice(now, { hijri, hijriOffset } = {}) {
   };
 }
 
-export async function validateDevotionalTimingAccuracy(datasets) {
+async function validateDevotionalTimingAccuracy(datasets) {
   const { errors, assert } = createAssert();
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
   const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
