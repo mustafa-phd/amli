@@ -1156,10 +1156,18 @@ export async function validateFastingTaxonomy(datasets) {
         WorshipSchedule.DEFAULT_TIMER_FILTERS
       );
       assert(!filteredOrd.coreStations.some(s => s.id === "sahar"), "Non-Ramadan ordinary day must hide empty sahar station");
-      assert(!(worshipCache.coreStations || []).some(s => s.id === "morning_deeds"), "Unused morning_deeds station must be removed from coreStations");
-      assert(!filteredOrd.coreStations.some(s => s.id === "morning_deeds"), "Unused morning_deeds station must not appear in filtered coreStations");
-      assert(!Object.hasOwn(WorshipSchedule.CORE_STATION_ORDER, "morning_deeds"), "CORE_STATION_ORDER must not contain morning_deeds");
-      assert(!Object.hasOwn(CORE_STATION_GUIDES, "morning_deeds"), "CORE_STATION_GUIDES must not contain morning_deeds");
+      const morningCore = (worshipCache.coreStations || []).find(s => s.id === "morning_deeds");
+      assert(Boolean(morningCore) && morningCore.name === "أعمال الصباح" && morningCore.heroEligible === false, "morning_deeds (أعمال الصباح) core station must exist with heroEligible === false");
+      assert(filteredOrd.coreStations.some(s => s.id === "morning_deeds"), "morning_deeds must appear in filtered coreStations when morning deeds are attached");
+      assert(Object.hasOwn(WorshipSchedule.CORE_STATION_ORDER, "morning_deeds"), "CORE_STATION_ORDER must contain morning_deeds");
+      assert(Object.hasOwn(CORE_STATION_GUIDES, "morning_deeds"), "CORE_STATION_GUIDES must contain morning_deeds");
+      const filteredNoAdhkarOrd = WorshipSchedule.filterWorshipSchedule(
+        worshipCache.coreStations,
+        worshipCache.groupedMafatih,
+        worshipCache.anytimeDeeds,
+        { ...WorshipSchedule.DEFAULT_TIMER_FILTERS, adhkar: false }
+      );
+      assert(!filteredNoAdhkarOrd.coreStations.some(s => s.id === "morning_deeds"), "morning_deeds must hide automatically when it has 0 attached deeds (adhkar=false)");
       assert(!filteredOrd.coreStations.some(s => s.id === "bayn"), "Removed bayn station must not appear in filtered coreStations");
       assert(!Object.hasOwn(WorshipSchedule.CORE_STATION_ORDER, "bayn"), "CORE_STATION_ORDER must not contain bayn");
       assert(!Object.hasOwn(CORE_STATION_GUIDES, "bayn"), "CORE_STATION_GUIDES must not contain bayn");
@@ -1228,7 +1236,7 @@ export async function validateFastingTaxonomy(datasets) {
     name: "fasting-taxonomy",
     ok: errors.length === 0,
     errors,
-    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 standalone day-hour deeds, monthly deeds (#207/#209) without dead isMonthly, morning_deeds removal, and نافلة الصبح attachment verified`
+    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 standalone day-hour deeds, monthly deeds (#207/#209) without dead isMonthly, morning_deeds grouped drawer + empty hiding, and نافلة الصبح attachment verified`
   };
 }
 
@@ -1381,7 +1389,7 @@ function validateDynamicStationAttachment(datasets) {
       checkAttachments("14:00", slice1400.map, [
         { ids: DAILY_POST_PRAYER_IDS, parent: ["dhuhr", "asr"] },
         { ids: DAILY_PRE_PRAYER_IDS, parent: "asr" },
-        { ids: [410], parent: "standalone_timed", standalone: true },
+        { ids: [410], parent: "morning_deeds", standalone: false },
         { ids: [461, ...BEDTIME_ISHA_IDS], parent: "anytime_daily" },
         { ids: [462, 463, 464, 465, 467], parent: "anytime_daily", untimed: true },
         { absent: [543, 405, 406, 407, 39, 391, 396, 397, 398, 399, 400, 412, 425] }
@@ -1426,11 +1434,11 @@ function validateDynamicStationAttachment(datasets) {
         assert(Boolean(st) && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-06-22" && durMins !== 30, `20:00 sunset->maghrib ID ${id}: expected paired next-day window`);
       }
 
-      // 10:30 daylight hours 5 & 6 -> standalone_timed; Fajr+5m -> bayn removed, morning deeds are standalone_timed
+      // 10:30 daylight hours 5 & 6 -> standalone_timed; Fajr+5m -> bayn removed, morning deeds grouped in morning_deeds
       checkAttachments("10:30", buildSlice(t1030).map, [{ ids: [453, 454], parent: "standalone_timed", standalone: true }]);
       const sliceFajr5 = buildSlice(fajrPlus5);
       assert(!getStationById(sliceFajr5.core, "bayn"), "bayn core station must be completely removed");
-      checkAttachments("fajr+5m", sliceFajr5.map, [{ ids: [404, 410], parent: "standalone_timed", standalone: true }]);
+      checkAttachments("fajr+5m", sliceFajr5.map, [{ ids: [404, 410], parent: "morning_deeds", standalone: false }]);
 
       // Cache-key & prayer-period-bucket boundary invalidation table
       for (const [label, b, a, withBucket] of [
@@ -1470,7 +1478,7 @@ function validateDynamicStationAttachment(datasets) {
       assert(WorshipSchedule.resolveParentStationId( { id: 9999, title: "دعاء قبل النوم", main: "أعمال الليل", type: "أدعية", schedule_mode: "timed", schedule_anchor: "layl", execution_window: { recurrence: "daily", start_anchor: "isha", end_anchor: "midnight", start_offset_mins: 10, end_offset_mins: 0 } }, "timed", "layl", { isTalisman: false, isAntiSihr: false }, false, false, { resolvedWindow: { start: ctx1400.baseTimes.pt.isha, end: ctx1400.baseTimes.sunnah.middleOfTheNight, startAnchor: "isha", endAnchor: "midnight" }, coreStations: ctx1400.coreStations, now: t1400 } ) === "isha", "Pre-midnight window ending at midnight with legacy anchor 'layl' must resolve to 'isha'");
       {
         const m182 = resolveDeedStationDirect(byId.get(182), buildContextForTimestamp(afterBayn), false);
-        assert(m182.resolvedWindow?.startAnchor === "fajr" && m182.resolvedWindow?.endAnchor === "sunrise" && m182.parentStationId === "standalone_timed", "ID 182 morning: expected fajr->sunrise as standalone_timed");
+        assert(m182.resolvedWindow?.startAnchor === "fajr" && m182.resolvedWindow?.endAnchor === "sunrise" && m182.parentStationId === "morning_deeds", "ID 182 morning: expected fajr->sunrise on morning_deeds");
         const g182 = resolveDeedStationDirect(byId.get(182), buildContextForTimestamp(t1905), false);
         assert(g182.resolvedWindow?.startAnchor === "sunset" && g182.resolvedWindow?.endAnchor === "maghrib" && g182.parentStationId === "ghuroob", "ID 182 Ghuroob: expected sunset->maghrib on ghuroob");
       }
@@ -1606,18 +1614,28 @@ function validateDynamicStationAttachment(datasets) {
           now: fajrPlus5, hijri: { year: 1448, month: 12, day: 5 },
           rules: [
             { ids: [433], parent: "subh", triggerPos: "after" }, { ids: [408], parent: "subh" },
-            { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "standalone_timed", standalone: true }
-          ]
+            { ids: [9, 404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "morning_deeds", standalone: false }
+          ],
+          check: sl => {
+            const morningIds = new Set((worshipCache.groupedMafatih.get("morning_deeds") || []).map(d => d?.rawItem?.id));
+            const standaloneIds = new Set((sl.standaloneTimed || []).map(d => d?.rawItem?.id));
+            const anytimeIds = new Set((worshipCache.anytimeDeeds || []).map(d => d?.rawItem?.id));
+            for (const id of [9, 404, 410, 182, ...MORNING_OFFSET14_IDS]) {
+              assert(morningIds.has(id), `Fajr+5m: morning_deeds drawer must include ID ${id}`);
+              assert(!standaloneIds.has(id), `Fajr+5m: ID ${id} in morning_deeds must not duplicate as standalone_timed`);
+              assert(!anytimeIds.has(id), `Fajr+5m: ID ${id} in morning_deeds must not duplicate in anytimeDeeds`);
+            }
+          }
         },
         {
           label: "Fajr+16m (12-5 Dhu al-Hijjah)",
           now: fajrPlus16, hijri: { year: 1448, month: 12, day: 5 },
-          rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "standalone_timed", standalone: true }]
+          rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [9, 404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "morning_deeds", standalone: false }]
         },
         {
           label: "Fajr+25m (12-5 Dhu al-Hijjah)",
           now: afterBayn, hijri: { year: 1448, month: 12, day: 5 },
-          rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "standalone_timed", standalone: true }]
+          rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [9, 404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "morning_deeds", standalone: false }]
         }
       ];
 
@@ -1627,10 +1645,10 @@ function validateDynamicStationAttachment(datasets) {
         if (sc.check) sc.check(sl);
       }
       state.showAsrFadila = false; state.showIshaOpt = false;
-      checkAttachments("14:00 Subh/Morning", slice1400.map, [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410], parent: "standalone_timed", standalone: true }]);
+      checkAttachments("14:00 Subh/Morning", slice1400.map, [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410], parent: "morning_deeds", standalone: false }]);
       for (const id of [52, 447]) {
         const item = byId.get(id);
-        assert(WorshipSchedule.resolveParentStationId(item, "timed", "fajr", classifyWorshipItem(item), false, false) === "standalone_timed", `Direct fajr resolveParentStationId ID ${id}: expected 'standalone_timed'`);
+        assert(WorshipSchedule.resolveParentStationId(item, "timed", "fajr", classifyWorshipItem(item), false, false) === "morning_deeds", `Direct fajr resolveParentStationId ID ${id}: expected 'morning_deeds'`);
       }
 
       // Ramadan last_third+10m: Sahar deeds must attach to an active visible parent (not nightPrayer/nawafil)
@@ -1671,32 +1689,30 @@ function validateDynamicStationAttachment(datasets) {
         ]) {
           const sl = buildSlice(cpTime, { hijri: sc.hijri, showShuruq: true, showAsrFadila: true });
           checkAttachments(`showShuruq=true ${cpLabel} ID ${sc.id}`, sl.map, [sc.rule]);
-          const filtered = WorshipSchedule.filterWorshipSchedule(worshipCache.coreStations, worshipCache.groupedMafatih, worshipCache.anytimeDeeds);
           assert(!(worshipCache.groupedMafatih.get("morning_deeds") || []).some(d => d?.rawItem?.id === sc.id), `showShuruq=true ${cpLabel} ID ${sc.id}: must not attach to morning_deeds`);
-          assert(!filtered.coreStations.some(st => st?.id === "morning_deeds"), `showShuruq=true ${cpLabel} ID ${sc.id}: morning_deeds must remain hidden`);
         }
       }
       const morningShuruqDay = baghdadTimes("2026-06-21T09:00:00Z");
       for (const minsAfterSunrise of [5, 10, 20]) {
         const m9Now = new Date(morningShuruqDay.pt.sunrise.getTime() + minsAfterSunrise * 60000);
         const ctxM9 = buildContextForTimestamp(m9Now, true);
-        assert(!ctxM9.coreStations.some(st => st?.id === "morning_deeds"), `showShuruq=true sunrise+${minsAfterSunrise}m: morning_deeds must not exist`);
-        assert(resolveDeedStationDirect(byId.get(9), ctxM9, false, true).parentStationId === "standalone_timed", `showShuruq=true direct ID 9 at sunrise+${minsAfterSunrise}m: expected 'standalone_timed'`);
+        assert(ctxM9.coreStations.some(st => st?.id === "morning_deeds"), `showShuruq=true sunrise+${minsAfterSunrise}m: morning_deeds must exist`);
+        assert(resolveDeedStationDirect(byId.get(9), ctxM9, false, true).parentStationId === "morning_deeds", `showShuruq=true direct ID 9 at sunrise+${minsAfterSunrise}m: expected 'morning_deeds'`);
         const slM9 = buildSlice(m9Now, { hijri: { year: 1448, month: 1, day: 6 }, showShuruq: true });
-        checkAttachments(`showShuruq=true sunrise+${minsAfterSunrise}m`, slM9.map, [{ ids: [9], parent: "standalone_timed", standalone: true, activeAt: m9Now }]);
+        checkAttachments(`showShuruq=true sunrise+${minsAfterSunrise}m`, slM9.map, [{ ids: [9], parent: "morning_deeds", standalone: false, activeAt: m9Now }]);
         const partM9 = WorshipSchedule.partitionStations(m9Now, [...slM9.core, ...slM9.standaloneTimed]);
-        assert(partM9.activeNow.some(st => st?.rawItem?.id === 9), `showShuruq=true sunrise+${minsAfterSunrise}m: ID 9 must appear in activeNow`);
-        assert(!slM9.core.some(st => st?.id === "morning_deeds"), `showShuruq=true buildWorshipStations sunrise+${minsAfterSunrise}m: morning_deeds must not exist`);
+        assert(partM9.activeNow.some(st => st?.id === "morning_deeds"), `showShuruq=true sunrise+${minsAfterSunrise}m: morning_deeds must remain active while ID 9 is active`);
+        assert(!slM9.standaloneTimed.some(st => st?.rawItem?.id === 9), `showShuruq=true sunrise+${minsAfterSunrise}m: ID 9 must not duplicate as standalone_timed`);
       }
-      // 20b. Prayer-first active tiering: subh ranks ahead of all standalone timed adhkar at fajr+20m (regular day & 5 Dhu al-Hijjah)
+      // 20b. Prayer-first active tiering: subh ranks ahead of morning_deeds at fajr+20m (regular day & 5 Dhu al-Hijjah)
       for (const [label, hijri] of [["regular day", { year: 1448, month: 1, day: 6 }], ["5 Dhu al-Hijjah", { year: 1448, month: 12, day: 5 }]]) {
         const fajr20 = new Date(morningShuruqDay.pt.fajr.getTime() + 20 * 60000);
         const slFajr = buildSlice(fajr20, { hijri, showShuruq: false });
         const { activeNow } = WorshipSchedule.partitionStations(fajr20, [...slFajr.core, ...slFajr.standaloneTimed]);
         const subhIdx = activeNow.findIndex(st => st?.id === "subh");
-        const firstStandaloneIdx = activeNow.findIndex(st => Boolean(st?.isStandaloneTimed));
+        const morningIdx = activeNow.findIndex(st => st?.id === "morning_deeds");
         assert(subhIdx === 0, `Prayer-first active tiering (${label}, fajr+20m): expected subh at index 0, got ${subhIdx}`);
-        assert(firstStandaloneIdx > subhIdx, `Prayer-first active tiering (${label}, fajr+20m): standalone timed deeds must follow subh (subh=${subhIdx}, standalone=${firstStandaloneIdx})`);
+        assert(morningIdx > subhIdx, `Prayer-first active tiering (${label}, fajr+20m): morning_deeds must follow subh (subh=${subhIdx}, morning_deeds=${morningIdx})`);
       }
       for (const id of [304, 207]) {
         const item = byId.get(id);

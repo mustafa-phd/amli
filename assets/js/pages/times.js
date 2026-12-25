@@ -185,7 +185,7 @@ const worshipRenderState = {
   openDrawers: new Set(),
   drawerFilters: new Map()
 };
-const PASS1_DRAWER_STATION_IDS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
+const PASS1_DRAWER_STATION_IDS = new Set(["subh", "morning_deeds", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
 const BOOT_IP_BARRIER_MS = 350;
 const BOOT_CATALOG_BARRIER_MS = 1200;
 const worshipBootState = {
