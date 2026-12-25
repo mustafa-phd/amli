@@ -12,7 +12,16 @@ import {
 import {
   HTML_PAGES, REPO_ROOT, createAssert, findMatchingDelim, parseSwCacheInfo, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles
 } from "./lib/load-data.mjs";
-import { withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, NOOP_IDB_DETAIL_HOOKS } from "./lib/mocks.mjs";
+import {
+  withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker,
+  dispatchSwLifecycle as dispatchLifecycle, createRecordingInstallSandbox,
+  dispatchSwFetch as dispatchFetchEvent, dispatchSwFetchAndWait as dispatchFetchAndWait, dispatchSwMessage
+} from "./lib/mocks.mjs";
+
+const NOOP_IDB_DETAIL_HOOKS = Object.freeze({
+  readCachedDetailKeysFromIdb: async () => [],
+  deleteDetailKeysFromIdb: async () => {}
+});
 import { state } from "../../assets/js/state.js";
 import { DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/detail-cache.js";
 import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/catalog-sync.js";
@@ -714,7 +723,7 @@ function parsePromiseAllLoaderTargets(tokens, idx, resolveRelativeTarget, dynami
 }
 
 function validateEsmGraph(jsFiles, { isMinified }) {
-  const { errors, assert } = createAssert();
+  const { errors, assert, check } = createAssert();
   const tokensByFile = new Map();
   const exportsByFile = new Map();
   const allExportedSymbols = new Map(); // symbol -> Set<relPath>
@@ -767,43 +776,43 @@ function validateEsmGraph(jsFiles, { isMinified }) {
     for (const { specifier, line } of importedSpecs) {
       const target = resolveRelativeTarget(specifier);
       if (!target) continue;
-      if (isMinified && target.endsWith(".js") && !target.endsWith(".min.js")) {
-        errors.push(`${relPath}:${line} imports unminified module "${specifier}" inside minified graph`);
-        continue;
-      }
-      if (!isMinified && target.endsWith(".min.js")) {
-        errors.push(`${relPath}:${line} imports minified module "${specifier}" inside readable source graph`);
-        continue;
-      }
+      if (!check(!(isMinified && target.endsWith(".js") && !target.endsWith(".min.js")), `${relPath}:${line} imports unminified module "${specifier}" inside minified graph`)) continue;
+      if (!check(!(!isMinified && target.endsWith(".min.js")), `${relPath}:${line} imports minified module "${specifier}" inside readable source graph`)) continue;
       if (!exportsByFile.has(target) && !missingSpecReported.has(specifier)) {
         missingSpecReported.add(specifier);
         errors.push(`${relPath}:${line} imports "${specifier}", which does not resolve to a module under assets/js/`);
       }
     }
 
-    // 2. Verify every named import resolves to an export of the target module
-    for (const [spec, list] of namedImportsBySpec.entries()) {
-      const target = resolveRelativeTarget(spec);
-      if (!target) continue;
-      const targetExports = exportsByFile.get(target);
-      if (!targetExports) continue;
-      for (const item of list) {
-        totalCheckedImports++;
-        assert(targetExports.named.has(item.imported), `${relPath}:${item.line} imports "${item.imported}" from ${spec} (${target}), which is not exported`);
+    const forEachRelativeImport = (importsBySpec, onItem) => {
+      for (const [spec, list] of importsBySpec.entries()) {
+        const target = resolveRelativeTarget(spec);
+        if (!target) continue;
+        const targetExports = exportsByFile.get(target);
+        if (!targetExports) continue;
+        for (const item of list) {
+          totalCheckedImports++;
+          onItem(item, spec, target, targetExports);
+        }
       }
-    }
+    };
+
+    const isPropertyOrObjectKeyToken = (idx) => {
+      const prev = tokens[idx - 1];
+      const next = tokens[idx + 1];
+      if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) return true;
+      return next?.type === "punct" && next.value === ":" && prev?.type === "punct" && (prev.value === "{" || prev.value === ",");
+    };
+
+    // 2. Verify every named import resolves to an export of the target module
+    forEachRelativeImport(namedImportsBySpec, (item, spec, target, targetExports) => {
+      assert(targetExports.named.has(item.imported), `${relPath}:${item.line} imports "${item.imported}" from ${spec} (${target}), which is not exported`);
+    });
 
     // 3. Verify every default import targets a module with a default export
-    for (const [spec, list] of defaultImportsBySpec.entries()) {
-      const target = resolveRelativeTarget(spec);
-      if (!target) continue;
-      const targetExports = exportsByFile.get(target);
-      if (!targetExports) continue;
-      for (const item of list) {
-        totalCheckedImports++;
-        assert(targetExports.hasDefault, `${relPath}:${item.line} default-imports "${item.local}" from ${spec} (${target}), which has no default export`);
-      }
-    }
+    forEachRelativeImport(defaultImportsBySpec, (item, spec, target, targetExports) => {
+      assert(targetExports.hasDefault, `${relPath}:${item.line} default-imports "${item.local}" from ${spec} (${target}), which has no default export`);
+    });
 
     // 4. Verify every referenced exported symbol from another module and *Mod namespace alias is imported or locally declared (source graph)
     if (!isMinified) {
@@ -819,22 +828,7 @@ function validateEsmGraph(jsFiles, { isMinified }) {
       if (!exporters && !isModRef) continue;
       if (exporters?.has(relPath)) continue;
       if (importedLocals.has(name) || localDecls.has(name)) continue;
-
-      const prev = tokens[i - 1];
-      const next = tokens[i + 1];
-
-      // Ignore property accesses: obj.foo or obj?.foo
-      if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
-
-      // Ignore object literal property keys: { foo: ... } or { ..., foo: ... }
-      if (
-        next?.type === "punct" &&
-        next.value === ":" &&
-        prev?.type === "punct" &&
-        (prev.value === "{" || prev.value === ",")
-      ) {
-        continue;
-      }
+      if (isPropertyOrObjectKeyToken(i)) continue;
 
       if (!reported.has(name)) {
         reported.add(name);
@@ -857,26 +851,11 @@ function validateEsmGraph(jsFiles, { isMinified }) {
       for (let i = 0; i < tokens.length; i++) {
         if (isInRanges(i, importTokenRanges)) continue;
         const tok = tokens[i];
-        if (tok.type !== "ident") continue;
-        const prev = tokens[i - 1];
-        const next = tokens[i + 1];
-        if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
-        if (
-          next?.type === "punct" &&
-          next.value === ":" &&
-          prev?.type === "punct" &&
-          (prev.value === "{" || prev.value === ",")
-        ) {
-          continue;
-        }
+        if (tok.type !== "ident" || isPropertyOrObjectKeyToken(i)) continue;
         referencedIdents.add(tok.value);
       }
       for (const binding of importedBindings) {
-        if (!referencedIdents.has(binding.local)) {
-          errors.push(
-            `${relPath}:${binding.line} has unused static import "${binding.local}" from "${binding.specifier}"`
-          );
-        }
+        assert(referencedIdents.has(binding.local),  `${relPath}:${binding.line} has unused static import "${binding.local}" from "${binding.specifier}"` );
       }
     }
 
@@ -890,11 +869,7 @@ function validateEsmGraph(jsFiles, { isMinified }) {
       if (propName === "then" || propName === "catch" || propName === "finally" || propName === "__esModule") return;
       totalCheckedDynamicAccesses++;
       const ok = propName === "default" ? targetExports.hasDefault : targetExports.named.has(propName);
-      if (!ok) {
-        errors.push(
-          `${relPath}:${line} accesses "${propName}" on dynamic module ${target} (${contextDesc}), which is not exported`
-        );
-      }
+      assert(ok,  `${relPath}:${line} accesses "${propName}" on dynamic module ${target} (${contextDesc}), which is not exported` );
     };
 
     const checkNamespaceVarInRange = (varName, target, startIdx, endIdx, contextDesc) => {
@@ -1655,23 +1630,11 @@ export async function validateStaticAssets() {
     assert(wrangler.main === "worker/index.js" && existsSync(repoPath(wrangler.main)), "wrangler.jsonc must define main as existing worker/index.js");
     assert(Boolean(wrangler.assets?.directory), "wrangler.jsonc must define assets.directory");
     const rwf = wrangler.assets?.run_worker_first;
-    assert(
-      Array.isArray(rwf) && rwf.length === 1 && rwf[0] === "/api/push/*",
-      'wrangler.jsonc assets.run_worker_first must be ["/api/push/*"] to preserve zero-Worker-invocation static asset serving'
-    );
-    assert(
-      Array.isArray(wrangler.triggers?.crons) && wrangler.triggers.crons.includes("* * * * *"),
-      'wrangler.jsonc triggers.crons must include "* * * * *" for per-minute Adhan dispatch'
-    );
+    assert(Array.isArray(rwf) && rwf.length === 1 && rwf[0] === "/api/push/*", 'wrangler.jsonc assets.run_worker_first must be ["/api/push/*"] to preserve zero-Worker-invocation static asset serving');
+    assert(Array.isArray(wrangler.triggers?.crons) && wrangler.triggers.crons.includes("* * * * *"), 'wrangler.jsonc triggers.crons must include "* * * * *" for per-minute Adhan dispatch');
     if (wrangler.d1_databases !== undefined) {
-      assert(
-        Array.isArray(wrangler.d1_databases) && wrangler.d1_databases.some(db => db?.binding === "DB"),
-        'wrangler.jsonc d1_databases, when defined, must bind "DB"'
-      );
-      assert(
-        !wrangler.d1_databases.some(db => typeof db?.database_id === "string" && /REPLACE_WITH/i.test(db.database_id)),
-        "wrangler.jsonc d1_databases must not contain a placeholder database_id"
-      );
+      assert(Array.isArray(wrangler.d1_databases) && wrangler.d1_databases.some(db => db?.binding === "DB"), 'wrangler.jsonc d1_databases, when defined, must bind "DB"');
+      assert(!wrangler.d1_databases.some(db => typeof db?.database_id === "string" && /REPLACE_WITH/i.test(db.database_id)), "wrangler.jsonc d1_databases must not contain a placeholder database_id");
     }
   } catch (err) {
     errors.push(`Invalid wrangler.jsonc: ${err.message}`);
@@ -1815,78 +1778,6 @@ async function withOfflinePackEnv({ caches, navigator = {}, fetch, location, cor
   );
 }
 
-async function dispatchLifecycle(sandbox, eventName) {
-  const handlers = sandbox.listeners.get(eventName) || [];
-  if (handlers.length > 0) {
-    let waitPromise = Promise.resolve();
-    handlers[0]({
-      waitUntil(p) {
-        waitPromise = Promise.resolve(p);
-      }
-    });
-    await waitPromise;
-  }
-}
-
-function createRecordingInstallSandbox(swSrc, clients = []) {
-  const fetchCalls = [];
-  const sandbox = loadSwSandbox(swSrc, {
-    origin: ORIGIN,
-    clients,
-    fetchImpl: async (input, init = {}) => {
-      const urlStr = typeof input === "string" ? input : input.url;
-      fetchCalls.push({ url: urlStr, cache: init.cache || "default" });
-      return new Response(`body:${urlStr}`, {
-        status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" }
-      });
-    }
-  });
-  return { sandbox, fetchCalls };
-}
-
-function dispatchFetchEvent(sandbox, url, { mode = "cors", cache = "default", headers, preloadResponse } = {}) {
-  const fetchListener = (sandbox.listeners.get("fetch") || [])[0];
-  let respondWithCalled = false;
-  let waitUntilCalled = false;
-  let responsePromise = null;
-  const waitPromises = [];
-  const event = {
-    request: {
-      url,
-      method: "GET",
-      mode,
-      cache,
-      headers: new Headers(headers)
-    },
-    respondWith(p) {
-      respondWithCalled = true;
-      responsePromise = Promise.resolve(p);
-    },
-    waitUntil(p) {
-      waitUntilCalled = true;
-      waitPromises.push(Promise.resolve(p));
-    }
-  };
-  if (preloadResponse !== undefined) {
-    event.preloadResponse = preloadResponse;
-  }
-  fetchListener(event);
-  return {
-    responsePromise,
-    waitUntilPromise: Promise.all(waitPromises),
-    respondWithCalled,
-    waitUntilCalled
-  };
-}
-
-async function dispatchFetchAndWait(sandbox, url, options = {}) {
-  const { responsePromise, waitUntilPromise } = dispatchFetchEvent(sandbox, url, options);
-  const res = responsePromise ? await responsePromise : null;
-  await waitUntilPromise;
-  return res;
-}
-
 export async function validateSwCacheSafety() {
   const { errors, assert } = createAssert();
   const swSrc = readText("sw.js");
@@ -1895,12 +1786,6 @@ export async function validateSwCacheSafety() {
   const fetchText = async (sandbox, url, options = {}) => {
     const res = await dispatchFetchAndWait(sandbox, url, options);
     return { res, body: await res.clone().text() };
-  };
-  const dispatchSwMessage = async (sandbox, data, ports = []) => {
-    const handlers = sandbox.listeners.get("message") || [];
-    let waitP = Promise.resolve();
-    handlers[0]({ data, ports, waitUntil(p) { waitP = Promise.resolve(p); } });
-    await waitP;
   };
 
   // 0. Static deployment safety: sw.js must never reference .assetsignore-excluded files
@@ -2701,7 +2586,7 @@ export async function validateSwCacheSafety() {
     await detailCache.put(legacyDeedUrl, jsonRes({ id: 10 }));
     await detailCache.put(legacyCitUrl, jsonRes({ "10": { citations: [] } }));
 
-    const upgradedSwSrc = swSrc.replace(`const CACHE_NAME = '${cacheName}';`, `const CACHE_NAME = 'amli-v${cacheVer + 1}';`);
+    const upgradedSwSrc = bumpSwCacheName(swSrc, cacheName, `amli-v${cacheVer + 1}`);
     const upgradedSandbox = loadSwSandbox(upgradedSwSrc, {
       origin: ORIGIN,
       store: deedSandbox.store
@@ -2966,7 +2851,7 @@ export async function validateSwCacheSafety() {
 
     // 8b. Second upgrade skips detailCache.keys() when v2 marker is present
     keysCallCount = 0;
-    const secondUpgradeSwSrc = swSrc.replace(`const CACHE_NAME = '${cacheName}';`, `const CACHE_NAME = 'amli-v${cacheVer + 1}';`);
+    const secondUpgradeSwSrc = bumpSwCacheName(swSrc, cacheName, `amli-v${cacheVer + 1}`);
     const secondUpgradeSandbox = loadSwSandbox(secondUpgradeSwSrc, {
       origin: ORIGIN,
       store: cleanupSandbox.store

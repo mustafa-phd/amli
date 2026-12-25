@@ -4,13 +4,30 @@
  */
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { extractRelativeStaticImports } from "./check-assets-esm.mjs";
 import {
-  REPO_ROOT, runCli, readJson, readText, walkFiles, createAssert, assertCoreAssetBudgets, parseSwCacheInfo, runSourceChecks
+  REPO_ROOT, runCli, readJson, readText, repoPath, walkFiles, createAssert, parseSwCacheInfo, runSourceChecks
 } from "./lib/load-data.mjs";
 import {
-  createMockElement, createMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
+  SHARED_CHROME_PRESETS, createMockElement, createMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
 } from "./lib/mocks.mjs";
+
+const ASSET_SIZE_BUDGETS = Object.freeze({ coreAppBytes: 115000, baseCssBytes: 45000, baseCssGzBytes: 9500 });
+
+function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = null } = {}) {
+  const coreAppBytes = statSync(repoPath("assets/js/core-app.js")).size;
+  const baseCssBytes = statSync(repoPath("assets/css/base.css")).size;
+  assert(coreAppBytes < ASSET_SIZE_BUDGETS.coreAppBytes, `assets/js/core-app.js exceeds 115,000 B budget: ${coreAppBytes}`);
+  assert(baseCssBytes < ASSET_SIZE_BUDGETS.baseCssBytes, `assets/css/base.css exceeds 45,000 B raw budget: ${baseCssBytes}`);
+  let baseCssGzBytes = null;
+  if (checkGzip) {
+    const cssText = typeof baseCss === "string" ? baseCss : readText("assets/css/base.css");
+    baseCssGzBytes = gzipSync(Buffer.from(cssText, "utf8"), { level: 9 }).length;
+    assert(baseCssGzBytes < ASSET_SIZE_BUDGETS.baseCssGzBytes, `assets/css/base.css exceeds ${ASSET_SIZE_BUDGETS.baseCssGzBytes.toLocaleString()} B gz9 budget: ${baseCssGzBytes}`);
+  }
+  return { coreAppBytes, baseCssBytes, baseCssGzBytes };
+}
 import {
   state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters } from "../../assets/js/state.js";
 import { prefersReducedMotion } from "../../assets/js/ui-helpers.js";
@@ -103,18 +120,12 @@ function loadWorshipScheduleInVm() {
 }
 
 function validateHydrationPerf(datasets) {
-  const { errors, assert } = createAssert();
+  const { errors, assert, check } = createAssert();
   const index = datasets?.index ?? readJson("data/mafatih_index.json");
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
-  if (!Array.isArray(index) || index.length === 0) {
-    errors.push("data/mafatih_index.json must be a non-empty array");
-    return { name: "hydration-perf", ok: false, errors, summary: "empty catalog" };
-  }
-  if (!Array.isArray(homeIndex) || homeIndex.length === 0) {
-    errors.push("data/mafatih_home_index.json must be a non-empty array");
-    return { name: "hydration-perf", ok: false, errors, summary: "empty home catalog" };
-  }
+  if (!check(!(!Array.isArray(index) || index.length === 0), "data/mafatih_index.json must be a non-empty array")) return { name: "hydration-perf", ok: false, errors, summary: "empty catalog" };
+  if (!check(!(!Array.isArray(homeIndex) || homeIndex.length === 0), "data/mafatih_home_index.json must be a non-empty array")) return { name: "hydration-perf", ok: false, errors, summary: "empty home catalog" };
 
   // 1. Verify single-pass precomputeSearchFields byte-for-byte parity across all items
   const hydrated = index.map(it => ({ ...it }));
@@ -202,11 +213,7 @@ function validateHydrationPerf(datasets) {
   }
 
   const uniquePatterns = new Set(compiledPatterns.map(p => p.pattern));
-  if (compiledPatterns.length !== uniquePatterns.size) {
-    errors.push(
-      `hasArWord RegExp cache miss: compiled ${compiledPatterns.length} RegExps for ${uniquePatterns.size} unique stems`
-    );
-  }
+  assert(compiledPatterns.length === uniquePatterns.size,  `hasArWord RegExp cache miss: compiled ${compiledPatterns.length} RegExps for ${uniquePatterns.size} unique stems` );
   for (const entry of compiledPatterns) {
     assert(!(entry.flags.includes("g") || entry.flags.includes("y")), `hasArWord cached stateful RegExp flags: ${entry.flags}`);
   }
@@ -337,9 +344,9 @@ function validateTasbihTapPerf() {
 
   withMockEnv(
     {
+      storage: mockStorage,
+      dom: { doc },
       globals: {
-        document: doc,
-        localStorage: mockStorage,
         setTimeout: timerScheduler.setTimeout,
         clearTimeout: timerScheduler.clearTimeout
       },
@@ -558,11 +565,7 @@ function createLocationHubMockDom() {
     presets: ["modal", "notif", "snack"],
     treeRoots: ["dlgBody"],
     dynamicIds: [
-      "locCurrentCard", "locCurrentCity", "locCurrentBadge", "locCurrentCoords",
-      "locSearchInput", "locSearchClear", "locGpsBtn", "locGpsLabel", "locGpsError",
-      "locIpStatus", "locOfflineNotice", "locOfflineNoticeText", "locSearchResultsSection",
-      "locSearchResultsLabel", "locRemoteLoading", "locCityStatus", "locCityList", "locRemoteList",
-      "locManualDetails", "locManualForm", "locLatInput", "locLngInput", "locLabelInput", "locManualError", "locManualSaveBtn",
+      ...SHARED_CHROME_PRESETS.locationHub,
       "calcDirtyGuard", "calcDirtySaveBtn", "calcDirtyDiscardBtn", "calcDirtyKeepBtn",
       "calcSettingsForm", "calcLivePreview", "calcSwitchToLocBtn", "calcPreviewGrid", "calcPreviewStatus",
       "calcMethodSelect", "calcMethodAnglesHint", "calcCustomAnglesSection",

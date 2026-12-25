@@ -1191,7 +1191,7 @@ export const INLINE_BOOT_HTML_PAGES = Object.freeze([
   "404.html"
 ]);
 
-export const HTML_CHROME_MANIFEST = Object.freeze([
+const HTML_CHROME_MANIFEST = Object.freeze([
   { file: "index.html", hasAppBar: true, srH1: "إعمالي", hijriCache: true, hasDailySummary: true, hasTimetableBtn: true, settingsHref: "/settings?from=times", settingsActive: false, hasFab: true, navActive: "times", hasTail: true },
   { file: "calendar.html", hasAppBar: true, srH1: "إعمالي", hijriCache: false, hasDailySummary: false, hasTimetableBtn: false, settingsHref: "/settings?from=calendar", settingsActive: false, hasFab: true, navActive: "calendar", hasTail: true },
   { file: "library.html", hasAppBar: true, srH1: "إعمالي", hijriCache: false, hasDailySummary: false, hasTimetableBtn: false, settingsHref: "/settings?from=library", settingsActive: false, hasFab: true, navActive: "library", hasTail: true },
@@ -1415,7 +1415,7 @@ function extractSwTrackedAssetKeys(swText) {
   return Array.from(keys).sort();
 }
 
-export function computeSwPrecacheHashes(swText) {
+function computeSwPrecacheHashes(swText) {
   const keys = extractSwTrackedAssetKeys(swText);
   const hashes = {};
   for (const key of keys) {
