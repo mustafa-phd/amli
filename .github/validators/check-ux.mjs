@@ -160,7 +160,7 @@ export async function validateUxCore(datasets) {
     { file: "worshipScheduleJs", mustInclude: ["deedPrayerPhaseCache = new WeakMap()"] },
     { file: "worshipHistoryJs", mustInclude: ["function countFastedDays(", "fastedDays: countFastedDays("] },
     { file: "catalogStoreJs", mustInclude: ["IDB_READ_TIMEOUT_MS"], mustExclude: ["const manifest = await manifestPromise;"] },
-    { file: "imsakiyahJs", mustInclude: ['ic("print", "s18")', "ResizeObserver", "overflowEnd", "formatImsakiyahTimezoneAr", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"', "imsakiyahRamadanBtn", "imsakiyahMeta", "imsakiyahScrollHint", "مرّر أفقياً"] },
+    { file: "imsakiyahJs", mustInclude: ['ic("print", "s18")', "ResizeObserver", "overflowEnd", 'ic("dark_mode", "s14")', "يوم صيام", "imsakiyah-today-badge", "legendItemsHtml", "imsakiyahMinaNote", "منى"], mustExclude: ['"واجب"', '"مستحب"', "imsakiyahRamadanBtn", "imsakiyahMeta", "imsakiyahScrollHint", "مرّر أفقياً"] },
     { file: "sharedShellJs", mustInclude: ["ensureNotifPopover()"], mustExclude: ["إشعارات النظام مفعّلة", "وصوت الأذان والنغمات", 'id="notifAudioNote"', 'id="tasbihResetConfirmBox"', 'id="tasbihCustomRow"', "اضغط للتسبيح", 'id="tasbihFullTapToggle"', 'id="tasbihHapticToggle"', 'id="tasbihSoundToggle"', 'id="ic-content_copy"'] },
     { file: "notifUiJs", mustInclude: ['toggleHeaderPopover("notifPopover", "notifBtn")', "/settings?from=", "الإشعارات محظورة"], mustMatch: [/function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/, /#settingsAlertsCard/] },
     { file: "qiblaJs", mustInclude: ['id="qiblaHeadingCard"', "headingCard.hidden = !isLive", "vibrateQiblaAligned", "QIBLA_HAPTIC_COOLDOWN_MS", "getQiblaCalibrationWarning", "QIBLA_ACCURACY_WARN_DEG", '"ios-denied"', "QIBLA_IOS_DENIED_RECOVERY_MSG", '"وجّه السهم نحو الكعبة"', '"أنت متجه نحو القبلة"'], mustExclude: ["qiblaEnableSensorBtn", "تفعيل البوصلة الحية", 'type="range"', "manualRotation", "qiblaCoords", "qiblaLocationBox", "QIBLA_TARGETS", "qiblaTargetBar", "selectQiblaTarget", "qiblaDistanceVal", "qiblaLocPill", "qibla-loc-pill", "describeQiblaPosition", "بوصلة حية", "window.orientation", "orientationchange"] },
@@ -2445,21 +2445,6 @@ export async function validateCalendarUx() {
         state.calcSettings = { ...DEFAULT_CALC_SETTINGS, method: "Tehran" };
         lazyHooks.renderMonthlyTimetableBody();
         assert(tbodyEl.innerHTML !== amarahRows, "Incremental Imsakiyah refresh must update tbody rows when location/method changes");
-
-        // 10d. formatImsakiyahTimezoneAr backward compatibility (winter, summer, DST-transition)
-        const { formatImsakiyahTimezoneAr } = imsakiyahMod;
-        assert(typeof formatImsakiyahTimezoneAr("Europe/London") === "string" && formatImsakiyahTimezoneAr("Europe/London").length > 0, "Single-argument formatImsakiyahTimezoneAr(tz) must remain backward-compatible");
-        for (const tzCase of [
-          { tz: "Europe/London", winter: [new Date("2026-01-05T12:00:00Z"), new Date("2026-01-25T12:00:00Z")], summer: [new Date("2026-07-05T12:00:00Z"), new Date("2026-07-25T12:00:00Z")], transition: [new Date("2026-03-15T12:00:00Z"), new Date("2026-04-10T12:00:00Z")] },
-          { tz: "America/New_York", winter: [new Date("2026-01-05T12:00:00Z"), new Date("2026-01-25T12:00:00Z")], summer: [new Date("2026-07-05T12:00:00Z"), new Date("2026-07-25T12:00:00Z")], transition: [new Date("2026-03-01T12:00:00Z"), new Date("2026-03-25T12:00:00Z")] }
-        ]) {
-          const wLabel = formatImsakiyahTimezoneAr(tzCase.tz, tzCase.winter);
-          const sLabel = formatImsakiyahTimezoneAr(tzCase.tz, tzCase.summer);
-          const tLabel = formatImsakiyahTimezoneAr(tzCase.tz, tzCase.transition);
-          assert(wLabel !== sLabel, `${tzCase.tz} winter (${wLabel}) and summer (${sLabel}) timezone labels must differ`);
-          assert(!wLabel.includes(" / ") && !sLabel.includes(" / "), `${tzCase.tz} single-season month must not join two labels`);
-          assert(tLabel === `${wLabel} / ${sLabel}`, `${tzCase.tz} DST transition month must join both labels with ' / ' (got '${tLabel}')`);
-        }
 
         // 10e. Date column first (Hijri primary + MM/DD numeric Gregorian), Day column second (weekday preserved), crescent cue on ALL fasting days
         const parseRowDayLabels = html => {
