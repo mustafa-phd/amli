@@ -1,8 +1,4 @@
-import {
-  coreHooks,
-  state,
-  DETAIL_CHUNK_STEP
-} from "./state.js";
+import { coreHooks } from "./state.js";
 
 const DETAIL_CACHE_NAME = "amli-details-v10";
 const DETAIL_CHUNK_COUNT = 15;
@@ -277,19 +273,6 @@ function createCachedIdbOpener({ name, version = 1, stores = [] } = {}) {
   return { open, reset, hasCached };
 }
 
-function getRequiredDetailBuckets(items = state.data) {
-  if (!Array.isArray(items) || !items.length) return [];
-  const buckets = new Set();
-  for (const it of items) {
-    if (!it || typeof it !== "object") continue;
-    const id = Number(it.id);
-    if (Number.isFinite(id) && id >= 0) {
-      buckets.add(Math.floor(id / DETAIL_CHUNK_STEP));
-    }
-  }
-  return Array.from(buckets).sort((a, b) => a - b);
-}
-
 export {
   DETAIL_CACHE_NAME,
   DETAIL_CHUNK_COUNT,
@@ -301,6 +284,5 @@ export {
   fetchCachedDetailChunk,
   isAbortErr,
   runAbortablePool,
-  createCachedIdbOpener,
-  getRequiredDetailBuckets
+  createCachedIdbOpener
 };

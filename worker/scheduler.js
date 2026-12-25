@@ -16,14 +16,12 @@ import AstroEngine from "../assets/js/astro-engine.js";
 import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
-  normalizeAlertPrefs
-} from "../assets/js/state.js";
-import {
+  normalizeAlertPrefs,
   PUSH_STATIONS,
   PUSH_STATION_BY_ID,
   VALID_PRE_ALERT_OFFSETS,
   buildStationNotificationCopy
-} from "../assets/js/alert-prefs.js";
+} from "../assets/js/state.js";
 import {
   getFcmAccessToken,
   parseServiceAccount,

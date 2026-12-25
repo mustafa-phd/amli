@@ -781,7 +781,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=93";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=94";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -2517,6 +2517,80 @@ export function reconcileNodesInFrames(container, specs, options = {}) {
   if (typeof onComplete === "function") onComplete();
 }
 
+export function reconcileDeedRowList(container, items, options = {}) {
+  if (!container) return;
+  const {
+    getExistingHeaderKey = null,
+    getExistingItemKey = null,
+    buildSpecs = null,
+    renderHeader = null,
+    renderItem = null,
+    initialCount = 10,
+    chunkSize = 10,
+    frameBudgetMs = 0,
+    reconcile = null,
+    cancelTarget = container,
+    cancelProp = "_cancelBatch",
+    useFragmentWhenEmpty = false,
+    onCancel = null,
+    onComplete = null
+  } = options || {};
+
+  const existingItems = new Map();
+  const existingHeaders = new Map();
+  const kids = container.children || [];
+  for (let i = 0; i < kids.length; i++) {
+    const child = kids[i];
+    const itemKey = typeof getExistingItemKey === "function" ? getExistingItemKey(child) : "";
+    if (itemKey) {
+      existingItems.set(itemKey, child);
+      continue;
+    }
+    const headerKey = typeof getExistingHeaderKey === "function" ? getExistingHeaderKey(child) : "";
+    if (headerKey) {
+      existingHeaders.set(headerKey, child);
+    }
+  }
+
+  const takeExistingHeader = key => {
+    if (!key) return null;
+    const node = existingHeaders.get(key) || null;
+    if (node) existingHeaders.delete(key);
+    return node;
+  };
+  const takeExistingItem = key => {
+    if (!key) return null;
+    const node = existingItems.get(key) || null;
+    if (node) existingItems.delete(key);
+    return node;
+  };
+
+  const list = Array.isArray(items) ? items : [];
+  const desiredSpecs = typeof buildSpecs === "function"
+    ? (buildSpecs(list, { existingHeaders, existingItems, takeExistingHeader, takeExistingItem }) || [])
+    : list.map(item => ({ type: "item", item, existing: null }));
+
+  const materialize = (spec, idx) => {
+    if (spec && spec.type === "header") {
+      return typeof renderHeader === "function" ? renderHeader(spec, idx) : spec.existing || null;
+    }
+    return typeof renderItem === "function" ? renderItem(spec, idx) : spec?.existing || null;
+  };
+
+  reconcileNodesInFrames(container, desiredSpecs, {
+    initialCount,
+    chunkSize,
+    frameBudgetMs,
+    renderNode: materialize,
+    reconcile,
+    cancelTarget,
+    cancelProp,
+    useFragmentWhenEmpty,
+    onCancel,
+    onComplete
+  });
+}
+
 export function createDeedFilterToolbarShell({ extraClass = "", placeholder = "", ariaLabel = "" } = {}) {
   const bar = document.createElement("div");
   bar.className = extraClass ? `w-drawer-toolbar ${extraClass}` : "w-drawer-toolbar";
@@ -2688,3 +2762,559 @@ export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, optio
 
   return { eveIds, dayIds, occasionEveIds, occasionDayIds };
 }
+
+// --- Alert & Adhan Preferences Helpers (consolidated from alert-prefs.js) ---
+const ADHAN_AUDIO_CACHE = "amli-audio-v2";
+const ADHAN_CLIPS = Object.freeze({
+  adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./assets/audio/adhan-najaf.mp3" }),
+  adhan_hijaz: Object.freeze({ id: "adhan_hijaz", label: "أذان الحجاز (مقام الحجاز)", url: "./assets/audio/adhan-hijaz.mp3" }),
+  adhan_mashhad: Object.freeze({ id: "adhan_mashhad", label: "أذان مشهد (مقام الصبا)", url: "./assets/audio/adhan-mashhad.mp3" })
+});
+const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
+const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
+const DUA_ALERT_STATION_IDS = new Set(["eve_deeds", "morning_deeds", "sahar", "ghuroob", "iftar"]);
+const VALID_PRE_ALERT_OFFSETS = Object.freeze(
+  Array.from(VALID_PRE_ALERT_MINUTES).filter(n => n > 0).sort((a, b) => a - b)
+);
+
+const PUSH_STATIONS = Object.freeze([
+  Object.freeze({ id: "subh", prefKey: "fajr", name: "صلاة الصبح", source: "pt", prop: "fajr", isAdhan: true }),
+  Object.freeze({ id: "shuruq", prefKey: "shuruq", name: "الشروق", source: "pt", prop: "sunrise", isAdhan: false }),
+  Object.freeze({ id: "dhuhr", prefKey: "dhuhr", name: "صلاة الظهر", source: "pt", prop: "dhuhr", isAdhan: true }),
+  Object.freeze({ id: "asr", prefKey: "asr", name: "صلاة العصر", source: "pt", prop: "asr", isAdhan: true }),
+  Object.freeze({ id: "maghrib", prefKey: "maghrib", name: "صلاة المغرب", source: "pt", prop: "maghrib", isAdhan: true }),
+  Object.freeze({ id: "isha", prefKey: "isha", name: "صلاة العشاء", source: "pt", prop: "isha", isAdhan: true }),
+  Object.freeze({ id: "midnight", prefKey: "midnight", name: "منتصف الليل الشرعي", source: "sunnah", prop: "middleOfTheNight", isAdhan: false }),
+  Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false })
+]);
+
+const PUSH_STATION_BY_ID = new Map(PUSH_STATIONS.map(st => [st.id, st]));
+
+const DIRECT_ALERT_PREF_MAP = Object.freeze({
+  subh: "fajr",
+  shuruq: "shuruq",
+  dhuhr: "dhuhr",
+  asr: "asr",
+  maghrib: "maghrib",
+  isha: "isha",
+  imsak: "imsak",
+  iftar: "iftar",
+  midnight: "midnight",
+  layl: "nightPrayer"
+});
+
+const PRE_ALERT_MINUTE_FORMS = Object.freeze({
+  one: "دقيقة واحدة",
+  two: "دقيقتين",
+  few: "دقائق",
+  many: "دقيقة",
+  other: "دقيقة"
+});
+
+function formatPreAlertBody(preAlertMinutes, stationName, formattedTime) {
+  return `بعد ${formatArCount(preAlertMinutes, PRE_ALERT_MINUTE_FORMS)} يحين وقت ${stationName} (${formattedTime})`;
+}
+
+function resolveAlertKind(stationId, { isPreAlert = false, isHijriOccasion = false, fastingType = "", alertKind = "" } = {}) {
+  if (alertKind === "adhan" || alertKind === "prayer" || alertKind === "dua") return alertKind;
+  const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
+  if (isHijriOccasion || rawId.startsWith("hijri_occ_") || DUA_ALERT_STATION_IDS.has(rawId)) return "dua";
+  if (isPreAlert) return "prayer";
+  if (OBLIGATORY_CLICK_ADHAN_SET.has(rawId)) return "adhan";
+  if (rawId === "imsak" && fastingType === "obligatory") return "adhan";
+  return "prayer";
+}
+
+function buildStationNotificationCopy({ stationId, stationName, formattedTime, isPreAlert = false, preAlertMinutes = 0, fastingType = "", isHijriOccasion = false }) {
+  const pre = Boolean(isPreAlert);
+  const preMins = Number(preAlertMinutes) || 0;
+  const alertKind = resolveAlertKind(stationId, { isPreAlert: pre, isHijriOccasion, fastingType });
+  const title = pre
+    ? `إعمالي — تذكير قبل ${stationName}`
+    : `إعمالي — ${stationName}`;
+  const body = pre
+    ? formatPreAlertBody(preMins, stationName, formattedTime)
+    : `حان الآن وقت ${stationName} (${formattedTime})`;
+  let url = "/";
+  if (alertKind === "adhan" && stationId) {
+    const qs = stationId === "imsak" && fastingType === "obligatory" ? "&fastingType=obligatory" : "";
+    url = `/?playAdhan=${encodeURIComponent(stationId)}${qs}`;
+  }
+  return { title, body, url, alertKind };
+}
+
+function isAdhanClipMode(mode) {
+  return Boolean(mode && Object.hasOwn(ADHAN_CLIPS, mode));
+}
+
+function resolveStationSoundMode(stationId, prefs, opts = {}) {
+  const effective = normalizeAlertPrefs(prefs);
+  const kind = resolveAlertKind(stationId, opts);
+  if (kind === "adhan") {
+    const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
+    const canonicalId = rawId === "subh" ? "fajr" : rawId;
+    if (OBLIGATORY_ALERT_SOUND_SET.has(canonicalId)) {
+      return effective.stationSoundModes[canonicalId] || effective.soundMode;
+    }
+    return effective.soundMode;
+  }
+  if (effective.soundMode === "off") return "off";
+  if (kind === "dua") return "dua";
+  return isAdhanClipMode(effective.soundMode) ? "prayer" : effective.soundMode;
+}
+
+function getReferencedAdhanClipIds(prefs) {
+  const effective = normalizeAlertPrefs(prefs);
+  const ids = new Set();
+  if (isAdhanClipMode(effective.soundMode)) ids.add(effective.soundMode);
+  for (const mode of Object.values(effective.stationSoundModes)) {
+    if (isAdhanClipMode(mode)) ids.add(mode);
+  }
+  return ids;
+}
+
+// --- Qada Ledger Schema & Normalization (consolidated from qada-schema.js) ---
+const QADA_CATEGORY_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha", "ayat", "fasting"];
+const QADA_CATEGORY_SET = new Set(QADA_CATEGORY_IDS);
+const QADA_RECENT_LOG_MAX = 20;
+const QADA_MAX_RECONCILED_DATES = 120;
+const QADA_DAILY_PACE_MIN = 1;
+const QADA_DAILY_PACE_MAX = 5;
+const QADA_MAX_COUNT = 1000000;
+const QADA_AUTO_ACCRUAL_MAX_DAYS = 7;
+
+function isSafeQadaInt(val) {
+  return Number.isInteger(val) && val >= 0 && val <= QADA_MAX_COUNT;
+}
+
+function isValidQadaPace(val) {
+  return Number.isInteger(val) && val >= QADA_DAILY_PACE_MIN && val <= QADA_DAILY_PACE_MAX;
+}
+
+function clampQadaInt(val, max = QADA_MAX_COUNT) {
+  if (val === "" || val === null || val === undefined || typeof val === "boolean") return 0;
+  const num = Number(val);
+  if (!Number.isFinite(num) || num <= 0) return 0;
+  return Math.min(max, Math.floor(num));
+}
+
+function cloneQadaMap(src) {
+  const out = {};
+  for (const cat of QADA_CATEGORY_IDS) {
+    const v = src?.[cat];
+    out[cat] = Number.isInteger(v) && v >= 0 ? Math.min(QADA_MAX_COUNT, v) : 0;
+  }
+  return out;
+}
+
+function createDefaultQadaLedger() {
+  const counts = {};
+  const baselines = {};
+  for (const id of QADA_CATEGORY_IDS) {
+    counts[id] = 0;
+    baselines[id] = 0;
+  }
+  return {
+    counts,
+    baselines,
+    dailyPace: 1,
+    recentLog: [],
+    autoAccrualEnabled: false,
+    lastReconciledDate: "",
+    reconciledDates: []
+  };
+}
+
+function isQadaValidHijriKey(key) {
+  if (typeof coreHooks.isValidHijriDateKey === "function") return coreHooks.isValidHijriDateKey(key);
+  const str = String(key || "");
+  return ISO_DATE_KEY_RE.test(str) && Number(str.slice(0, 4)) < 1900;
+}
+
+function sanitizeQadaLogEntry(entry) {
+  if (!isPlainRecord(entry)) return null;
+  const out = {
+    type: typeof entry.type === "string" ? entry.type : "step",
+    at: typeof entry.at === "string" ? entry.at : new Date().toISOString(),
+    prevCounts: cloneQadaMap(entry.prevCounts),
+    prevBaselines: cloneQadaMap(entry.prevBaselines),
+    prevDailyPace: isValidQadaPace(entry.prevDailyPace) ? entry.prevDailyPace : 1
+  };
+  if (typeof entry.category === "string" && QADA_CATEGORY_SET.has(entry.category)) {
+    out.category = entry.category;
+  }
+  if (Number.isInteger(entry.delta)) {
+    out.delta = entry.delta;
+  }
+  if (Number.isInteger(entry.prayerDays) && entry.prayerDays >= 0) {
+    out.prayerDays = entry.prayerDays;
+  }
+  if (Number.isInteger(entry.fastingDays) && entry.fastingDays >= 0) {
+    out.fastingDays = entry.fastingDays;
+  }
+  return out;
+}
+
+function normalizeQadaLedger(raw) {
+  const base = createDefaultQadaLedger();
+  if (!isPlainRecord(raw)) return base;
+  const srcCounts = isPlainRecord(raw.counts) ? raw.counts : raw;
+  const srcBaselines = isPlainRecord(raw.baselines) ? raw.baselines : null;
+  for (const id of QADA_CATEGORY_IDS) {
+    base.counts[id] = clampQadaInt(srcCounts[id]);
+    base.baselines[id] = srcBaselines ? clampQadaInt(srcBaselines[id]) : 0;
+  }
+  if (isValidQadaPace(raw.dailyPace)) {
+    base.dailyPace = raw.dailyPace;
+  }
+  if (Array.isArray(raw.recentLog)) {
+    base.recentLog = raw.recentLog.map(sanitizeQadaLogEntry).filter(Boolean).slice(-QADA_RECENT_LOG_MAX);
+  }
+  base.autoAccrualEnabled = raw.autoAccrualEnabled === true;
+  base.lastReconciledDate = isQadaValidHijriKey(raw.lastReconciledDate) ? String(raw.lastReconciledDate) : "";
+  const recSet = new Set();
+  if (Array.isArray(raw.reconciledDates)) {
+    for (const k of raw.reconciledDates) {
+      if (isQadaValidHijriKey(k)) recSet.add(String(k));
+    }
+  }
+  if (base.lastReconciledDate) recSet.add(base.lastReconciledDate);
+  base.reconciledDates = Array.from(recSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
+  if (base.reconciledDates.length) {
+    const latestRec = base.reconciledDates[base.reconciledDates.length - 1];
+    if (!base.lastReconciledDate || latestRec > base.lastReconciledDate) {
+      base.lastReconciledDate = latestRec;
+    }
+  }
+  return base;
+}
+
+function getQadaTotals(ledger = state.qadaLedger) {
+  const norm = normalizeQadaLedger(ledger);
+  const dailyPrayersTotal = OBLIGATORY_PRAYER_IDS.reduce((sum, id) => sum + (norm.counts[id] || 0), 0);
+  const ayatTotal = norm.counts.ayat || 0;
+  const prayersTotal = dailyPrayersTotal + ayatTotal;
+  const fastingTotal = norm.counts.fasting || 0;
+  return {
+    dailyPrayersTotal,
+    ayatTotal,
+    prayersTotal,
+    fastingTotal,
+    grandTotal: prayersTotal + fastingTotal
+  };
+}
+
+function getQadaTotalCount(ledger = state.qadaLedger) {
+  return getQadaTotals(ledger).grandTotal;
+}
+
+coreHooks.normalizeQadaLedger = normalizeQadaLedger;
+
+// --- Saved Deed Metadata Cache (consolidated from saved-deed-meta.js) ---
+const SAVED_DEED_META_KEY = "mafatih_saved_deed_meta_v1";
+const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+
+function isSafeMetaKey(key) {
+  return typeof key === "string" && key.length > 0 && !DANGEROUS_OBJECT_KEYS.has(key);
+}
+
+let _savedDeedMetaRaw = null;
+let _savedDeedMetaParsed = null;
+
+function resetSavedDeedMetaCache() {
+  _savedDeedMetaRaw = null;
+  _savedDeedMetaParsed = null;
+}
+
+registerStorageCacheResetListener(key => {
+  if (key === null || key === SAVED_DEED_META_KEY) {
+    resetSavedDeedMetaCache();
+  }
+});
+
+function commitSavedDeedMetaCache(raw, clean) {
+  _savedDeedMetaRaw = raw;
+  const nextCache = Object.create(null);
+  if (clean) Object.assign(nextCache, clean);
+  _savedDeedMetaParsed = nextCache;
+}
+
+const SAVED_DEED_META_FIELDS = Object.freeze([
+  { key: "id", kind: "positiveInt", required: true },
+  { key: "title", kind: "trimString", required: true },
+  { key: "type", kind: "rawString" },
+  { key: "book", kind: "rawString" },
+  { key: "main", kind: "rawString" },
+  { key: "category", kind: "trimString" },
+  { key: "about", kind: "trimString" },
+  { key: "recurrence", kind: "trimString" },
+  { key: "temporal", kind: "trimString" },
+  { key: "tags", kind: "stringArray" },
+  { key: "entry_kind", kind: "rawString" },
+  { key: "requires_wudu", kind: "boolean" },
+  { key: "canonical_id", kind: "positiveInt" }
+]);
+
+function normalizeSavedDeedMetaField(kind, raw) {
+  switch (kind) {
+    case "positiveInt": {
+      const n = Number(raw);
+      return Number.isInteger(n) && n > 0 ? n : undefined;
+    }
+    case "rawString":
+      return typeof raw === "string" && raw ? raw : undefined;
+    case "trimString": {
+      if (typeof raw !== "string") return undefined;
+      const trimmed = raw.trim();
+      return trimmed || undefined;
+    }
+    case "stringArray": {
+      if (!Array.isArray(raw)) return undefined;
+      const out = [];
+      for (let i = 0; i < raw.length; i++) {
+        const val = typeof raw[i] === "string" ? raw[i].trim() : "";
+        if (val) out.push(val);
+      }
+      return out.length ? out : undefined;
+    }
+    case "boolean":
+      return typeof raw === "boolean" ? raw : undefined;
+    default:
+      return undefined;
+  }
+}
+
+function pickSavedDeedMeta(item) {
+  if (!item || typeof item !== "object") return null;
+  const out = {};
+  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
+    const { key, kind, required } = SAVED_DEED_META_FIELDS[i];
+    const val = normalizeSavedDeedMetaField(kind, item[key]);
+    if (val === undefined) {
+      if (required) return null;
+      continue;
+    }
+    out[key] = val;
+  }
+  return out;
+}
+
+function readSavedDeedMetaCache() {
+  const raw = safeGetStorageItem(SAVED_DEED_META_KEY);
+  if (raw === _savedDeedMetaRaw && _savedDeedMetaParsed) return _savedDeedMetaParsed;
+  _savedDeedMetaRaw = raw;
+  const out = Object.create(null);
+  if (!raw) {
+    _savedDeedMetaParsed = out;
+    return out;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (isPlainRecord(parsed)) {
+      for (const [key, val] of Object.entries(parsed)) {
+        if (!isSafeMetaKey(key)) continue;
+        const picked = pickSavedDeedMeta(val);
+        if (picked && String(picked.id) === String(key)) {
+          out[String(picked.id)] = picked;
+        }
+      }
+    }
+  } catch {}
+  _savedDeedMetaParsed = out;
+  return out;
+}
+
+function writeSavedDeedMetaCache(mapObj) {
+  const clean = {};
+  if (mapObj && typeof mapObj === "object") {
+    const keys = Object.keys(mapObj).sort((a, b) => Number(a) - Number(b));
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!isSafeMetaKey(k)) continue;
+      const picked = pickSavedDeedMeta(mapObj[k]);
+      if (picked) clean[String(picked.id)] = picked;
+    }
+  }
+  const serialized = Object.keys(clean).length ? JSON.stringify(clean) : "";
+  if (!serialized) {
+    if (safeGetStorageItem(SAVED_DEED_META_KEY) !== null) {
+      safeRemoveStorageItem(SAVED_DEED_META_KEY);
+    }
+    commitSavedDeedMetaCache(null, null);
+    return true;
+  }
+  if (safeGetStorageItem(SAVED_DEED_META_KEY) === serialized) {
+    commitSavedDeedMetaCache(serialized, clean);
+    return false;
+  }
+  const ok = safeSetStorageItem(SAVED_DEED_META_KEY, serialized);
+  if (ok) {
+    commitSavedDeedMetaCache(serialized, clean);
+  }
+  return ok;
+}
+
+function mergeSavedDeedMeta(picked, prev) {
+  if (!picked || !prev || picked === prev) return picked;
+  const merged = { ...picked };
+  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
+    const { key, kind, required } = SAVED_DEED_META_FIELDS[i];
+    if (required) continue;
+    if (kind === "stringArray") {
+      if ((!Array.isArray(merged[key]) || !merged[key].length) && Array.isArray(prev[key]) && prev[key].length) {
+        merged[key] = prev[key].slice();
+      }
+    } else if (kind === "boolean") {
+      if (typeof merged[key] !== "boolean" && typeof prev[key] === "boolean") {
+        merged[key] = prev[key];
+      }
+    } else if (!merged[key] && prev[key]) {
+      merged[key] = prev[key];
+    }
+  }
+  return pickSavedDeedMeta(merged);
+}
+
+function isSavedDeedMetaEqual(a, b) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
+    const { key, kind } = SAVED_DEED_META_FIELDS[i];
+    if (kind === "stringArray") {
+      const arrA = Array.isArray(a[key]) ? a[key] : null;
+      const arrB = Array.isArray(b[key]) ? b[key] : null;
+      if (Boolean(arrA) !== Boolean(arrB)) return false;
+      if (arrA && arrB) {
+        if (arrA.length !== arrB.length) return false;
+        for (let j = 0; j < arrA.length; j++) {
+          if (arrA[j] !== arrB[j]) return false;
+        }
+      }
+    } else if (a[key] !== b[key]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
+  const idSet = new Set();
+  const addId = val => {
+    const n = Number(val);
+    if (Number.isInteger(n) && n > 0) idSet.add(n);
+  };
+  if (savedIds) {
+    for (const id of savedIds) addId(id);
+  } else {
+    if (Array.isArray(state.bookmarks)) {
+      for (let i = 0; i < state.bookmarks.length; i++) addId(state.bookmarks[i]);
+    }
+    if (Array.isArray(state.collections)) {
+      for (let i = 0; i < state.collections.length; i++) {
+        const col = state.collections[i];
+        if (col && Array.isArray(col.items)) {
+          for (let j = 0; j < col.items.length; j++) addId(col.items[j]);
+        }
+      }
+    }
+    if (!idSet.size) {
+      const rawCols = readLocalStorageJson(COLLECTIONS_KEY, null);
+      if (Array.isArray(rawCols)) {
+        for (let i = 0; i < rawCols.length; i++) {
+          const col = rawCols[i];
+          if (col && Array.isArray(col.items)) {
+            for (let j = 0; j < col.items.length; j++) addId(col.items[j]);
+          }
+        }
+      }
+      const rawBm = readLocalStorageJson(BOOKMARKS_KEY, null);
+      if (Array.isArray(rawBm)) {
+        for (let i = 0; i < rawBm.length; i++) addId(rawBm[i]);
+      }
+    }
+  }
+  if (!idSet.size) {
+    return writeSavedDeedMetaCache(null);
+  }
+  const existing = readSavedDeedMetaCache();
+  const extraById = new Map();
+  if (Array.isArray(items)) {
+    for (let i = 0; i < items.length; i++) {
+      const picked = pickSavedDeedMeta(items[i]);
+      if (picked) extraById.set(picked.id, picked);
+    }
+  }
+  const next = Object.create(null);
+  let nextCount = 0;
+  let allUnchanged = true;
+  for (const id of idSet) {
+    const key = String(id);
+    const prev = existing[key] || null;
+    const source = extraById.get(id)
+      || (state.dataById instanceof Map ? state.dataById.get(id) : null)
+      || prev
+      || null;
+    const rawPicked = pickSavedDeedMeta(source);
+    if (rawPicked) {
+      const picked = prev && source !== prev ? mergeSavedDeedMeta(rawPicked, prev) : rawPicked;
+      next[key] = picked;
+      nextCount++;
+      if (allUnchanged && !isSavedDeedMetaEqual(prev, picked)) {
+        allUnchanged = false;
+      }
+    }
+  }
+  if (allUnchanged && Object.keys(existing).length === nextCount) {
+    return false;
+  }
+  return writeSavedDeedMetaCache(next);
+}
+
+// --- Detail Bucket Helper (moved from detail-cache.js to keep detail-cache.js lazy) ---
+function getRequiredDetailBuckets(items = state.data) {
+  if (!Array.isArray(items) || !items.length) return [];
+  const buckets = new Set();
+  for (const it of items) {
+    if (!it || typeof it !== "object") continue;
+    const id = Number(it.id);
+    if (Number.isFinite(id) && id >= 0) {
+      buckets.add(Math.floor(id / DETAIL_CHUNK_STEP));
+    }
+  }
+  return Array.from(buckets).sort((a, b) => a - b);
+}
+
+export {
+  ADHAN_AUDIO_CACHE,
+  ADHAN_CLIPS,
+  PUSH_STATIONS,
+  PUSH_STATION_BY_ID,
+  DIRECT_ALERT_PREF_MAP,
+  OBLIGATORY_CLICK_ADHAN_SET,
+  DUA_ALERT_STATION_IDS,
+  VALID_PRE_ALERT_OFFSETS,
+  formatPreAlertBody,
+  resolveAlertKind,
+  buildStationNotificationCopy,
+  isAdhanClipMode,
+  resolveStationSoundMode,
+  getReferencedAdhanClipIds,
+  QADA_CATEGORY_IDS,
+  QADA_CATEGORY_SET,
+  QADA_RECENT_LOG_MAX,
+  QADA_MAX_RECONCILED_DATES,
+  QADA_MAX_COUNT,
+  QADA_AUTO_ACCRUAL_MAX_DAYS,
+  isSafeQadaInt,
+  isValidQadaPace,
+  clampQadaInt,
+  cloneQadaMap,
+  isQadaValidHijriKey,
+  sanitizeQadaLogEntry,
+  normalizeQadaLedger,
+  getQadaTotals,
+  getQadaTotalCount,
+  readSavedDeedMetaCache,
+  syncSavedDeedMetaCache,
+  getRequiredDetailBuckets
+};

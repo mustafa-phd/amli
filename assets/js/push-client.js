@@ -7,14 +7,14 @@ import {
   writeLocalStorageJson,
   normalizeAlertPrefs,
   normalizeCalcSettings,
-  serializeNormalizedCalcSettingsKey
+  serializeNormalizedCalcSettingsKey,
+  PUSH_STATIONS
 } from "./state.js";
 import {
   getActiveTimeZone,
   getEffectiveAlertPrefs,
   getNotifPermission
 } from "./core-app.js";
-import { PUSH_STATIONS } from "./alert-prefs.js";
 
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
 const PUSH_CONFIG_ENDPOINT = "/api/push/config";

@@ -237,7 +237,7 @@ function renderPendingNoticeHtml(text) {
 function renderCitationListHtml(citations, { variant = "panel" } = {}) {
   const esc = variant === "panel" ? coreHooks.escapeHtml : escapeHtml;
   const isPopover = variant === "popover";
-  return `<ul class="prov-list">${citations.map(c => {
+  return `<ul class="prov-list seg-list seg-list--md">${citations.map(c => {
     const f = extractCitationDisplayFields(c);
     const bookHeadHtml = f.bookTitle
       ? `<div class="prov-book"><span>${esc(f.bookTitle)}</span>${f.tierPillHtml}</div>`
@@ -737,7 +737,7 @@ function buildAccordionHtml(steps, progress = { done: false, steps: [] }, opts =
   const launchHtml = opts.stationId ? buildTasbihLaunchButtonsHtml(opts.stationId) : "";
   const isPreview = Boolean(opts.previewMode);
   const openFirst = opts.defaultOpenFirst !== undefined ? Boolean(opts.defaultOpenFirst) : !opts.collapseByDefault;
-  return `<div class="acc-list">` + all.map((a, i) => {
+  return `<div class="acc-list seg-list">` + all.map((a, i) => {
     const checked = !isPreview && (progress.done || doneSet.has(i));
     const isLastWithTasbih = Boolean(launchHtml && i === all.length - 1);
     const expanded = (openFirst && i === 0) || isLastWithTasbih;

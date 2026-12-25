@@ -24,15 +24,12 @@ html[data-theme="dark"][data-contrast="high"][data-reader-surface="sepia"] body[
 .reader-scroll{flex:1;overflow:visible;overscroll-behavior:auto;background:var(--reader-bg)}
 .reader-canvas{max-width:740px;margin:0 auto;padding:12px 14px calc(96px + var(--adhan-banner-clearance) + env(safe-area-inset-bottom, 0px));display:flex;flex-direction:column;gap:12px}
 .reader-body{display:flex;flex-direction:column;gap:12px}
-.dlg-state{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px 16px;border-radius:var(--shape-lg);background:var(--reader-subtle-bg,var(--c-sc-low));border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--reader-border,var(--c-outline-variant)));text-align:center;color:var(--reader-muted,var(--c-on-surface-variant))}
-.dlg-state-text{font:500 0.75rem/1.667 var(--f)}
 .reader-resume-chip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 14px;border-radius:var(--shape-lg);background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 40%,transparent));font:600 0.75rem/1.5 var(--f)}
 .reader-resume-btn{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 6px;border-radius:var(--shape-md);color:inherit;font:inherit;flex:1;text-align:start;--sl:var(--c-on-primary-container)}
 .reader-resume-dismiss{width:44px;height:44px;border-radius:var(--shape-full);display:inline-flex;align-items:center;justify-content:center;color:inherit;flex:none;--sl:var(--c-on-primary-container)}
 
 /* M3 Opus Morphing Complete Toggle Button */
 .reader-complete-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 16px;border-radius:var(--shape-full);font:700 0.75rem/1.4 var(--f);white-space:nowrap;flex:none;background:var(--c-secondary-container);color:var(--c-on-secondary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-primary) 28%,transparent));--sl:var(--c-on-secondary-container);transition:border-radius var(--spring-fast)}
-.reader-complete-btn:active{border-radius:var(--shape-sm)}
 .reader-complete-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-color:var(--c-primary);--sl:var(--c-on-primary)}
 
 /* M3 Opus Expressive Bottom Sources Accordion & Provenance */
@@ -103,7 +100,6 @@ html[data-contrast="high"] .reader-sheet-head{box-shadow:inset 0 -1px 0 var(--hc
 @media (forced-colors:active){
   .reader-sheet{border-color:var(--fc-track-border)}
   .reader-progress-track{height:6px!important}
-  .reader-progress-fill{forced-color-adjust:none;background:var(--fc-active-bg)!important}
 }
 @media print{
   #readerBackBtn,.reader-toolbar,#readerProgressPct,#readerProgressBar,#readerResumeChip,#readerScrollTopBtn,#readerTasbihFab,.reader-complete-btn,.reader-tasbih-launch-bar,.reader-next-deed-bar,.reader-sheet-root{display:none!important}

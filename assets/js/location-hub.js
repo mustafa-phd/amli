@@ -1327,8 +1327,8 @@ function openLocationModal(triggerEl, options = {}) {
         <span>جارٍ البحث عن المدن...</span>
       </div>
       <div class="loc-empty" id="locCityStatus" role="status" aria-live="polite" hidden></div>
-      <ul class="loc-list" id="locCityList" aria-label="نتائج البحث عن المدن" hidden></ul>
-      <ul class="loc-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
+      <ul class="loc-list seg-list" id="locCityList" aria-label="نتائج البحث عن المدن" hidden></ul>
+      <ul class="loc-list seg-list" id="locRemoteList" aria-label="نتائج البحث عبر الإنترنت" hidden></ul>
     </div>
 
     <details class="loc-manual" id="locManualDetails"${initialManualOpen ? " open" : ""}>

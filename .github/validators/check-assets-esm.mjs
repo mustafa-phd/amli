@@ -1568,6 +1568,12 @@ function checkMinAssets(errors, assert, appJsFiles) {
   for (const rel of res.inlineBootStale) {
     errors.push(`Stale inline boot <script> out of sync with assets/js/theme-boot.js in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
   }
+  for (const rel of res.htmlChromeMissing) {
+    errors.push(`Missing shared HTML chrome slot in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
+  }
+  for (const rel of res.htmlChromeStale) {
+    errors.push(`Stale shared HTML chrome out of sync with build-min-assets.mjs in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
+  }
   assert(!(res.headersHashStale), `Stale CSP script-src hash in _headers (expected ${res.inlineBootHash}; run: node .github/validators/build-min-assets.mjs)`);
   assert(!existsSync(repoPath("assets/js/theme-boot.min.js")), "Orphaned assets/js/theme-boot.min.js must remain deleted (inlined into HTML shells)");
   const { code: expectedBootCode } = buildInlineBoot();

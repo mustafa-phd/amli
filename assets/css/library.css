@@ -33,8 +33,6 @@
 .lib-picker-list{flex:1 1 auto;min-height:112px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overscroll-behavior:contain;padding:4px;min-width:0;contain:layout style}
 .lib-picker-list>*{flex-shrink:0}
 .lib-picker-item{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px 14px;border-radius:var(--shape-xs);background:var(--c-sc-lowest);color:var(--c-on-surface);text-align:start;--sl:var(--c-primary);min-width:0;contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 56px;transition:border-radius var(--spring-fast)}
-.lib-picker-item:first-child{border-start-start-radius:var(--shape-lg);border-start-end-radius:var(--shape-lg)}
-.lib-picker-item:last-child{border-end-start-radius:var(--shape-lg);border-end-end-radius:var(--shape-lg)}
 @media (hover:hover){.lib-picker-item:hover{border-radius:var(--shape-md)}}
 .lib-picker-item[aria-checked="true"],.lib-picker-item.is-selected{border-radius:var(--shape-lg);background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
 .lib-picker-item:focus-visible{--_focus-offset:1px}

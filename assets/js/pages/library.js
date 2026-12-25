@@ -1,7 +1,6 @@
 // Page entry module: My Library & Custom Collections (library.html).
-import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, cancelRaf } from "../state.js";
+import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, cancelRaf, readSavedDeedMetaCache } from "../state.js";
 import { $$, setFieldError, clearFieldError } from "../ui-helpers.js";
-import { readSavedDeedMetaCache } from "../saved-deed-meta.js";
 import "../astro-engine.js";
 import { focusElementSafely, appendNodesInFrames } from "../state.js";
 import { preserveFocusAcrossRender, escapeAttrVal, renderDataPending } from "../ui-helpers.js";
@@ -633,7 +632,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
         <span>اختر الأعمال لإضافتها أو إزالتها مباشرةً</span>
         <span class="lib-picker-selected-pill" id="libPickerSelectedCount">في المجموعة: ${Array.isArray(targetCol.items) ? targetCol.items.length : 0}</span>
       </div>
-      <div class="lib-picker-list" id="libPickerList" role="group" aria-label="قائمة أعمال إعمالي"></div>
+      <div class="lib-picker-list seg-list" id="libPickerList" role="group" aria-label="قائمة أعمال إعمالي"></div>
       <div class="lib-picker-footer" id="libPickerFooter" hidden>
         <span class="lib-picker-count" id="libPickerCount"></span>
         <button type="button" class="btn tonal sl lib-picker-more-btn" id="libPickerMoreBtn">عرض المزيد</button>

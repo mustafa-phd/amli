@@ -1191,6 +1191,143 @@ export const INLINE_BOOT_HTML_PAGES = Object.freeze([
   "404.html"
 ]);
 
+export const HTML_CHROME_MANIFEST = Object.freeze([
+  { file: "index.html", hasAppBar: true, srH1: "إعمالي", hijriCache: true, hasDailySummary: true, hasTimetableBtn: true, settingsHref: "/settings?from=times", settingsActive: false, hasFab: true, navActive: "times", hasTail: true },
+  { file: "calendar.html", hasAppBar: true, srH1: "إعمالي", hijriCache: false, hasDailySummary: false, hasTimetableBtn: false, settingsHref: "/settings?from=calendar", settingsActive: false, hasFab: true, navActive: "calendar", hasTail: true },
+  { file: "library.html", hasAppBar: true, srH1: "إعمالي", hijriCache: false, hasDailySummary: false, hasTimetableBtn: false, settingsHref: "/settings?from=library", settingsActive: false, hasFab: true, navActive: "library", hasTail: true },
+  { file: "tracker.html", hasAppBar: true, srH1: "عملي — إعمالي", hijriCache: false, hasDailySummary: false, hasTimetableBtn: false, settingsHref: "/settings?from=tracker", settingsActive: false, hasFab: true, navActive: "tracker", hasTail: true },
+  { file: "settings.html", hasAppBar: true, srH1: "إعمالي", hijriCache: false, hasDailySummary: false, hasTimetableBtn: false, settingsHref: "/", settingsActive: true, hasFab: true, navActive: null, hasTail: true },
+  { file: "aml.html", hasAppBar: false, hasFab: false, navActive: null, hasTail: true }
+]);
+
+function readSpriteVersion() {
+  const swText = readFileSync(repoPath("sw.js"), "utf8");
+  const m = swText.match(/const\s+CACHE_NAME\s*=\s*["']amli-v(\d+)["']/);
+  if (!m) throw new Error("Unable to parse CACHE_NAME version from sw.js");
+  return m[1];
+}
+
+function renderChromeAppBar(cfg, v) {
+  const hijriCacheAttr = cfg.hijriCache ? ' data-sk-cache="30"' : "";
+  const dailySummaryBlock = cfg.hasDailySummary
+    ? `\n    <div class="header-progress-pill" id="dailySummaryBar" role="status" aria-live="polite" aria-label="إنجاز أعمال اليوم">\n      <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-task_alt"/></svg>\n      <span class="hp-label">إنجاز</span>\n      <span class="hp-count sk-w1" id="dailyProgressCount" data-sk aria-hidden="true">&nbsp;</span>\n    </div>`
+    : "";
+  const timetableBlock = cfg.hasTimetableBtn
+    ? `    <button type="button" class="header-timetable-btn sl" id="monthlyTimetableBtn" aria-label="إمساكية" aria-haspopup="dialog" aria-controls="modalRoot" title="إمساكية">\n      <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-calendar_month"/></svg>\n      <span class="icon-btn-label">إمساكية</span>\n    </button>\n`
+    : "";
+  const settingsLink = cfg.settingsActive
+    ? `<a class="icon-btn sl focus-inset active" id="settingsBtn" href="/" aria-current="page" aria-label="الإعدادات، العودة إلى أوقات" title="العودة إلى أوقات"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>`
+    : `<a class="icon-btn sl focus-inset" id="settingsBtn" href="${cfg.settingsHref}" aria-label="الإعدادات" title="الإعدادات"><svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-settings"/></svg><span class="icon-btn-label">الإعدادات</span></a>`;
+  return `<header class="app-bar" id="appBar">
+  <h1 class="sr-only">${cfg.srH1}</h1>
+  <div class="bar-start">
+    <div class="hijri-bar" title="التاريخ الهجري">
+      <button type="button" class="hijri-trigger sl" id="hijriOffsetBtn" aria-haspopup="dialog" aria-controls="modalRoot">
+        <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-calendar_month"/></svg>
+        <span id="hijriDateLabel" class="sk-w3" data-sk${hijriCacheAttr} aria-hidden="true">&nbsp;</span>
+      </button>
+    </div>${dailySummaryBlock}
+  </div>
+
+  <div class="bar-actions">
+${timetableBlock}    <div class="menu-wrap" id="notifMenuWrap" hidden>
+      <button type="button" class="icon-btn sl focus-inset" id="notifBtn" aria-label="تفعيل الإشعارات" title="تفعيل الإشعارات" hidden><svg class="ms s20" id="notifIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-notifications"/></svg><span class="icon-btn-label">الإشعارات</span></button>
+    </div>
+    ${settingsLink}
+  </div>
+</header>`;
+}
+
+function renderChromeTasbihFab(v) {
+  return `<button type="button" class="tasbih-fab sl" id="tasbihFab" aria-label="فتح مسبحة الذكر والتسبيح" title="مسبحة الذكر" aria-haspopup="dialog">
+  <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-tasbih"/></svg>
+  <span class="tasbih-fab-label">مسبحة</span>
+</button>`;
+}
+
+function renderChromeBottomNav(cfg, v) {
+  const items = [
+    {
+      key: "times",
+      idAttr: "",
+      href: "/",
+      label: "أوقات",
+      icon: `<use class="ic-out" href="./assets/icons/sprite.svg?v=${v}#ic-schedule"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=${v}#ic-schedule-fill"/>`
+    },
+    {
+      key: "calendar",
+      idAttr: ' id="nav-calendar"',
+      href: "/calendar",
+      label: "بحث",
+      icon: `<use href="./assets/icons/sprite.svg?v=${v}#ic-search"/>`
+    },
+    {
+      key: "library",
+      idAttr: "",
+      href: "/library",
+      label: "محفوظاتي",
+      icon: `<use class="ic-out" href="./assets/icons/sprite.svg?v=${v}#ic-collections_bookmark"/><use class="ic-fill" href="./assets/icons/sprite.svg?v=${v}#ic-collections_bookmark-fill"/>`
+    },
+    {
+      key: "tracker",
+      idAttr: "",
+      href: "/tracker",
+      label: "عملي",
+      icon: `<use href="./assets/icons/sprite.svg?v=${v}#ic-task_alt"/>`
+    }
+  ];
+  const linksHtml = items.map(it => {
+    const isActive = cfg.navActive === it.key;
+    const activeCls = isActive ? " active" : "";
+    const ariaCurr = isActive ? ' aria-current="page"' : "";
+    return `    <a class="bottom-nav-link sl focus-inset${activeCls}"${it.idAttr} href="${it.href}"${ariaCurr}>
+      <span class="nav-indicator" aria-hidden="true"><svg class="ms s20" aria-hidden="true">${it.icon}</svg></span>
+      <span class="bottom-nav-label">${it.label}</span>
+    </a>`;
+  }).join("\n");
+  return `<nav class="bottom-nav" id="bottomNav" aria-label="أقسام التطبيق">
+  <div class="bottom-nav-inner">
+${linksHtml}
+  </div>
+</nav>`;
+}
+
+function renderChromeTail(v) {
+  return `<div class="snack" id="snack" popover="manual" hidden>
+  <svg class="ms s18" id="snackIcon" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-check_circle"/></svg>
+  <span id="snackMsg"></span>
+  <button type="button" class="snack-action sl" id="snackActionBtn" hidden></button>
+</div>
+<div id="a11yStatus" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></div>
+<div id="a11yAlert" class="sr-only" role="alert" aria-live="assertive" aria-atomic="true"></div>`;
+}
+
+function syncHtmlChrome(html, cfg, spriteVer) {
+  let out = html;
+  const missingSlots = [];
+  if (cfg.hasAppBar) {
+    const re = /<header class="app-bar" id="appBar">[\s\S]*?<\/header>/;
+    if (!re.test(out)) missingSlots.push("#appBar");
+    else out = out.replace(re, () => renderChromeAppBar(cfg, spriteVer));
+  }
+  if (cfg.hasFab) {
+    const re = /<button type="button" class="tasbih-fab sl" id="tasbihFab"[^>]*>[\s\S]*?<\/button>/;
+    if (!re.test(out)) missingSlots.push("#tasbihFab");
+    else out = out.replace(re, () => renderChromeTasbihFab(spriteVer));
+  }
+  if (cfg.hasAppBar) {
+    const re = /<nav class="bottom-nav" id="bottomNav"[^>]*>[\s\S]*?<\/nav>/;
+    if (!re.test(out)) missingSlots.push("#bottomNav");
+    else out = out.replace(re, () => renderChromeBottomNav(cfg, spriteVer));
+  }
+  if (cfg.hasTail) {
+    const re = /<div class="snack" id="snack"[^>]*>[\s\S]*?<div id="a11yAlert"[^>]*><\/div>/;
+    if (!re.test(out)) missingSlots.push("#snack/#a11yAlert");
+    else out = out.replace(re, () => renderChromeTail(spriteVer));
+  }
+  return { html: out, missingSlots };
+}
+
 export function buildInlineBoot() {
   const src = readFileSync(repoPath(INLINE_BOOT_SOURCE), "utf8");
   const code = minifyJs(src);
@@ -1268,6 +1405,8 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   const missing = [];
   const inlineBootMissing = [];
   const inlineBootStale = [];
+  const htmlChromeMissing = [];
+  const htmlChromeStale = [];
   let headersHashStale = false;
   let written = 0;
   let totalRawBytes = 0;
@@ -1324,6 +1463,25 @@ export function buildMinAssets({ checkOnly = false } = {}) {
     }
   }
 
+  // Shared HTML chrome sync (#appBar, #tasbihFab, #bottomNav, #snack/#a11yStatus/#a11yAlert)
+  const spriteVer = readSpriteVersion();
+  for (const cfg of HTML_CHROME_MANIFEST) {
+    const htmlAbs = repoPath(cfg.file);
+    const existingHtml = readFileSync(htmlAbs, "utf8");
+    const { html: syncedHtml, missingSlots } = syncHtmlChrome(existingHtml, cfg, spriteVer);
+    if (missingSlots.length) {
+      htmlChromeMissing.push(`${cfg.file} (${missingSlots.join(", ")})`);
+      continue;
+    }
+    if (syncedHtml !== existingHtml) {
+      htmlChromeStale.push(cfg.file);
+      if (!checkOnly) {
+        writeFileSync(htmlAbs, syncedHtml, "utf8");
+        written++;
+      }
+    }
+  }
+
   const headersAbs = repoPath("_headers");
   if (existsSync(headersAbs)) {
     const existingHeaders = readFileSync(headersAbs, "utf8");
@@ -1351,6 +1509,7 @@ export function buildMinAssets({ checkOnly = false } = {}) {
     jsCount: js.length,
     cssCount: css.length,
     inlineBootPages: INLINE_BOOT_HTML_PAGES.length,
+    htmlChromePages: HTML_CHROME_MANIFEST.length,
     inlineBootHash: inlineBoot.hash,
     inlineBootBytes: inlineBoot.minBytes,
     written,
@@ -1359,6 +1518,8 @@ export function buildMinAssets({ checkOnly = false } = {}) {
     orphans,
     inlineBootMissing,
     inlineBootStale,
+    htmlChromeMissing,
+    htmlChromeStale,
     headersHashStale,
     totalRawBytes,
     totalMinBytes
@@ -1377,6 +1538,8 @@ if (isDirectExecution(import.meta.url)) {
       res.orphans.length ||
       res.inlineBootMissing.length ||
       res.inlineBootStale.length ||
+      res.htmlChromeMissing.length ||
+      res.htmlChromeStale.length ||
       res.headersHashStale
     ) {
       if (res.missing.length) console.error("Missing minified siblings:", res.missing.join(", "));
@@ -1384,11 +1547,13 @@ if (isDirectExecution(import.meta.url)) {
       if (res.orphans.length) console.error("Orphan minified siblings:", res.orphans.join(", "));
       if (res.inlineBootMissing.length) console.error("Missing inline boot script slot in:", res.inlineBootMissing.join(", "));
       if (res.inlineBootStale.length) console.error("Stale inline boot script in:", res.inlineBootStale.join(", "));
+      if (res.htmlChromeMissing.length) console.error("Missing shared HTML chrome slot in:", res.htmlChromeMissing.join(", "));
+      if (res.htmlChromeStale.length) console.error("Stale shared HTML chrome in:", res.htmlChromeStale.join(", "));
       if (res.headersHashStale) console.error(`Stale CSP script-src hash in _headers (expected ${res.inlineBootHash})`);
       process.exit(1);
     }
-    console.log(`[OK] ${res.jsCount} JS + ${res.cssCount} CSS minified siblings + ${res.inlineBootPages} HTML inline boot (${res.inlineBootHash}) up to date (${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);
+    console.log(`[OK] ${res.jsCount} JS + ${res.cssCount} CSS minified siblings + ${res.inlineBootPages} HTML inline boot + ${res.htmlChromePages} HTML chrome (${res.inlineBootHash}) up to date (${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);
   } else {
-    console.log(`[OK] Generated ${res.jsCount} JS + ${res.cssCount} CSS minified siblings + ${res.inlineBootPages} HTML inline boot (${res.inlineBootHash}) (${res.written} written, ${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);
+    console.log(`[OK] Generated ${res.jsCount} JS + ${res.cssCount} CSS minified siblings + ${res.inlineBootPages} HTML inline boot + ${res.htmlChromePages} HTML chrome (${res.inlineBootHash}) (${res.written} written, ${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);
   }
 }
