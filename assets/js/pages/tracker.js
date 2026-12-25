@@ -777,6 +777,7 @@ function syncTrackerHistorySelectionInPlace(dateCtx) {
   if (!cells || cells.length !== days) return false;
   for (let i = 0; i < cells.length; i++) {
     const cell = cells[i];
+    if (cell.disabled || cell.classList?.contains?.("is-future")) continue;
     const key = cell.dataset?.dateKey || cell.getAttribute?.("data-date-key");
     const isSelected = key === dateCtx.activeDateKey;
     toggleClassIfChanged(cell, "is-selected", isSelected);
@@ -825,7 +826,7 @@ function patchTrackerHistoryCellInPlace(dateKey, now, precomputedDateCtx = null)
   syncTrackerStreakStatsUI(computeWorshipStreaksMemoized(state.worshipHistory, now));
 
   const cell = grid.querySelector(`.history-cell[data-date-key="${dateKey}"]`);
-  if (cell) {
+  if (cell && !cell.disabled && !cell.classList?.contains?.("is-future")) {
     const { target, count, isExcused, isComplete, isPartial, prayerDone, hasFastingDot, fastOn } = computeTrackerHistoryDayState(dateKey);
     toggleClassIfChanged(cell, "is-excused", isExcused);
     toggleClassIfChanged(cell, "is-complete", isComplete);
@@ -901,6 +902,7 @@ function bindTrackerDateNavHandlers() {
     grid.addEventListener("click", e => {
       const target = e.target?.closest?.(".history-cell[data-date-key]") || null;
       if (!target || !grid.contains(target)) return;
+      if (target.disabled || target.classList?.contains?.("is-future") || target.getAttribute?.("aria-disabled") === "true") return;
       const dateKey = target.dataset?.dateKey || target.getAttribute?.("data-date-key");
       if (!dateKey) return;
       selectTrackerDate(dateKey, { scrollToChecklist: true, announce: true });
@@ -1289,7 +1291,25 @@ function getTrackerHistoryDateMeta(h, key, todayKey, hijriOffsetKey, refNow) {
 function buildTrackerHistoryCellData(todayHijri, offsetDays, todayKey, activeDateKey, hijriOffsetKey, refNow) {
   const h = addHijriDays(todayHijri, -offsetDays);
   const key = getHijriDateKey(h);
-  const { dowLabel, dayNum, formattedDate } = getTrackerHistoryDateMeta(h, key, todayKey, hijriOffsetKey, refNow);
+  const meta = getTrackerHistoryDateMeta(h, key, todayKey, hijriOffsetKey, refNow);
+  const isFuture = offsetDays < 0;
+  if (isFuture) {
+    const dotsHtml = OBLIGATORY_PRAYER_IDS.map(() => '<span class="history-dot"></span>').join("");
+    return {
+      key,
+      dowLabel: "غداً",
+      dayNum: meta.dayNum,
+      count: 0,
+      target: OBLIGATORY_PRAYER_IDS.length,
+      isExcused: false,
+      isFuture: true,
+      isSelected: false,
+      srContext: `${meta.formattedDate}، اليوم المقبل`,
+      dotsHtml,
+      className: "history-cell is-future"
+    };
+  }
+  const { dowLabel, dayNum, formattedDate } = meta;
   const { target, count, isExcused, isComplete, isPartial, prayerDone, hasFastingDot, fastOn } = computeTrackerHistoryDayState(key);
   const isToday = key === todayKey;
   const isSelected = key === activeDateKey;
@@ -1300,19 +1320,26 @@ function buildTrackerHistoryCellData(todayHijri, offsetDays, todayKey, activeDat
     : "";
   const dotsHtml = prayerDotsHtml + fastingDotHtml;
   const className = `history-cell sl${isToday ? " is-today" : ""}${isExcused ? " is-excused" : (isComplete ? " is-complete" : (isPartial ? " is-partial" : ""))}${isSelected ? " is-selected" : ""}`;
-  return { key, dowLabel, dayNum, count, target, isExcused, isSelected, srContext, dotsHtml, className };
+  return { key, dowLabel, dayNum, count, target, isExcused, isFuture: false, isSelected, srContext, dotsHtml, className };
 }
 
 function buildTrackerHistoryCellInnerHtml(cell) {
-  return `<span class="history-day-lbl">${cell.dowLabel}</span><span class="history-date-num">${cell.dayNum}</span><span class="history-dots" aria-hidden="true">${cell.dotsHtml}</span><span class="history-count-lbl">${cell.isExcused ? "عذر" : `${cell.count}/${cell.target}`}</span><span class="sr-only"> — ${escapeHtml(cell.srContext)}</span>`;
+  const countLabel = cell.isFuture ? "—" : (cell.isExcused ? "عذر" : `${cell.count}/${cell.target}`);
+  return `<span class="history-day-lbl">${cell.dowLabel}</span><span class="history-date-num">${cell.dayNum}</span><span class="history-dots" aria-hidden="true">${cell.dotsHtml}</span><span class="history-count-lbl">${countLabel}</span><span class="sr-only"> — ${escapeHtml(cell.srContext)}</span>`;
 }
 
 function buildTrackerHistoryCellHtml(cell) {
+  if (cell.isFuture) {
+    return `<button type="button" class="${cell.className}" data-date-key="${cell.key}" disabled>${buildTrackerHistoryCellInnerHtml(cell)}</button>`;
+  }
   return `<button type="button" class="${cell.className}" data-date-key="${cell.key}" aria-pressed="${String(cell.isSelected)}">${buildTrackerHistoryCellInnerHtml(cell)}</button>`;
 }
 
 function createTrackerHistoryCellElement(cell) {
-  const btn = el("button", { type: "button", className: cell.className, "data-date-key": cell.key, "aria-pressed": String(cell.isSelected) });
+  const attrs = cell.isFuture
+    ? { type: "button", className: cell.className, "data-date-key": cell.key, disabled: true }
+    : { type: "button", className: cell.className, "data-date-key": cell.key, "aria-pressed": String(cell.isSelected) };
+  const btn = el("button", attrs);
   btn.innerHTML = buildTrackerHistoryCellInnerHtml(cell);
   return btn;
 }
@@ -1363,7 +1390,7 @@ function renderTrackerHistory(now, options = {}) {
   if (canIncrementalToggle) {
     if (prevDays === 7 && days === 30) {
       const frag = document.createDocumentFragment();
-      for (let i = 29; i >= 7; i--) {
+      for (let i = 28; i >= 6; i--) {
         const cell = buildTrackerHistoryCellData(todayHijri, i, todayKey, activeDateKey, hijriOffsetKey, refNow);
         frag.appendChild(createTrackerHistoryCellElement(cell));
       }
@@ -1389,7 +1416,7 @@ function renderTrackerHistory(now, options = {}) {
     }
   } else {
     const cells = [];
-    for (let i = days - 1; i >= 0; i--) {
+    for (let i = days - 2; i >= -1; i--) {
       const cell = buildTrackerHistoryCellData(todayHijri, i, todayKey, activeDateKey, hijriOffsetKey, refNow);
       cells.push(buildTrackerHistoryCellHtml(cell));
     }

@@ -308,14 +308,33 @@ export async function validateTracker() {
     renderTrackerHistory(fixedNow);
     renderTrackerQada(fixedNow);
 
+    const tomorrowKey = getHijriDateKey(addHijriDays(todayHijri, 1));
     const gridHtml = byId.get("trackerHistoryGrid").innerHTML;
-    const buttonMatches = gridHtml.match(/<button\s+type="button"\s+class="history-cell\s+sl[^"]*"/g) || [];
-    assert(buttonMatches.length === 7, `Expected 7 interactive <button class="history-cell sl"> elements, got ${buttonMatches.length}`);
+    const allCells = [...gridHtml.matchAll(/<button\s+type="button"\s+class="([^"]*history-cell[^"]*)"[^>]*data-date-key="([^"]+)"([^>]*)>/g)];
+    const interactiveButtons = gridHtml.match(/<button\s+type="button"\s+class="history-cell\s+sl[^"]*"/g) || [];
+    const futureButtons = gridHtml.match(/<button\s+type="button"\s+class="history-cell\s+is-future"[^>]*\bdisabled\b/g) || [];
+    assert(allCells.length === 7, `Expected 7 total <button class="history-cell"> elements, got ${allCells.length}`);
+    assert(interactiveButtons.length === 6, `Expected 6 interactive <button class="history-cell sl"> elements (5 past + today), got ${interactiveButtons.length}`);
+    assert(futureButtons.length === 1, `Expected 1 disabled upcoming <button class="history-cell is-future" disabled> element (tomorrow), got ${futureButtons.length}`);
+    assert(allCells[5]?.[2] === todayKey && allCells[5]?.[1].includes("is-today"), `Today (${todayKey}) must be second-to-last (index 5), got ${allCells[5]?.[2]}`);
+    assert(allCells[6]?.[2] === tomorrowKey && allCells[6]?.[1].includes("is-future") && /\bdisabled\b/.test(allCells[6]?.[3] || ""), `Tomorrow (${tomorrowKey}) must be last (index 6) and disabled, got ${allCells[6]?.[2]}`);
     assert(!gridHtml.includes('<div class="history-cell'), "History cells must be <button>, not <div>");
     assert(gridHtml.includes(`data-date-key="${todayKey}" aria-pressed="true"`), "Today cell must have aria-pressed=\"true\" by default");
     assert(gridHtml.includes(`data-date-key="${yesterdayKey}" aria-pressed="false"`), "Yesterday cell must have aria-pressed=\"false\" by default");
     assert(!/<button[^>]*class="history-cell[^"]*"[^>]*aria-label=/.test(gridHtml), "button.history-cell must NOT use overriding aria-label (WCAG 2.5.3 Label in Name)");
     assert(gridHtml.includes('class="history-day-lbl"') && gridHtml.includes('class="history-date-num"') && gridHtml.includes('class="history-dots" aria-hidden="true"') && gridHtml.includes('class="history-count-lbl"') && gridHtml.includes('<span class="sr-only">'), "button.history-cell must keep visible text, aria-hidden dots, and trailing .sr-only context span");
+
+    // 1a. Clicking the disabled tomorrow cell must not select it or alter state.trackerSelectedDateKey
+    {
+      const fakeFutureCell = createMockElement("button");
+      fakeFutureCell.className = "history-cell is-future";
+      fakeFutureCell.disabled = true;
+      fakeFutureCell.setAttribute("data-date-key", tomorrowKey);
+      byId.get("trackerHistoryGrid").appendChild(fakeFutureCell);
+      byId.get("trackerHistoryGrid").dispatchEvent({ type: "click", target: fakeFutureCell });
+      assert(state.trackerSelectedDateKey === null, "Clicking disabled tomorrow cell must not select a future date");
+      byId.get("trackerHistoryGrid").children.pop();
+    }
 
     // 1b. Focus retention across renderTrackerHistory innerHTML rebuild
     {
