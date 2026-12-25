@@ -916,10 +916,13 @@ function bindTrackerDateNavHandlers() {
 
 function renderTrackerFastingBox(dateCtx, now) {
   const box = $("#trackerFastingBox");
-  const toggleBtn = $("#trackerFastingToggleBtn");
-  if (!box && !toggleBtn) return;
+  const row = $("#trackerFastingRow");
+  if (!box && !row) return;
   const countValEl = $("#trackerFastingCountVal");
+  const titleEl = $("#trackerFastingTitle");
+  const subEl = $("#trackerFastingSub");
   const actionsEl = $("#trackerFastingActions");
+  const toggleBtn = $("#trackerFastingToggleBtn");
   const missedBtn = $("#trackerFastingMissedBtn");
   const qadaBtn = $("#trackerFastingQadaBtn");
 
@@ -958,10 +961,13 @@ function renderTrackerFastingBox(dateCtx, now) {
     toast(nextStatus === targetStatus ? enabledMsg : clearedMsg);
   };
 
+  for (const node of [box, row]) {
+    if (!node) continue;
+    toggleClassIfChanged(node, "is-obligatory", isObligatory);
+    toggleClassIfChanged(node, "is-fasted", !dayExcused && isFasted);
+    toggleClassIfChanged(node, "is-excused", !isProhibited && dayExcused);
+  }
   if (box) {
-    toggleClassIfChanged(box, "is-obligatory", isObligatory);
-    toggleClassIfChanged(box, "is-fasted", !dayExcused && isFasted);
-    toggleClassIfChanged(box, "is-excused", !isProhibited && dayExcused);
     setAttrIfChanged(box, "aria-pressed", String(!dayExcused && isFasted));
     setAttrIfChanged(box, "aria-disabled", isProhibited ? "true" : null);
     setAttrIfChanged(box, "aria-label", isProhibited
@@ -974,12 +980,17 @@ function renderTrackerFastingBox(dateCtx, now) {
       handleToggleFastingStatus("fasted", fastedToastMsg, "تم إلغاء تسجيل الصيام");
     };
   }
+  setTextIfChanged(titleEl, isObligatory
+    ? (isPastDay ? "صيام رمضان (يوم سابق)" : "صيام رمضان (فريضة)")
+    : (isPastDay ? "صيام يوم سابق" : "صيام اليوم"));
   if (isProhibited) {
+    setTextIfChanged(subEl, "يوم عيد — يحرم صيامه شرعاً");
     setHiddenIfChanged(actionsEl, true);
     for (const b of [toggleBtn, missedBtn, qadaBtn]) { if (b) { setHiddenIfChanged(b, true); b.onclick = null; } }
     return;
   }
   if (dayExcused) {
+    setTextIfChanged(subEl, isObligatory ? "يوم عذر شرعي — يُقضى صيامه لاحقاً" : "يوم عذر شرعي");
     setHiddenIfChanged(actionsEl, !isObligatory);
     setHiddenIfChanged(toggleBtn, true);
     setHiddenIfChanged(missedBtn, true);
@@ -987,6 +998,11 @@ function renderTrackerFastingBox(dateCtx, now) {
     return;
   }
   setHiddenIfChanged(actionsEl, false);
+  setTextIfChanged(subEl, isFasted
+    ? (isObligatory || isDiscouraged ? "تم تسجيل صيام هذا اليوم" : "تم تسجيل صيام مستحب لهذا اليوم")
+    : isMissed ? "مسجّل كفائت — يمكنك إضافته لسجل القضاء"
+      : isDiscouraged ? "يوم عاشوراء — صيامه غير مستحب"
+        : (isObligatory ? "صيام واجب — اضغط لتسجيل إتمامه" : "صيام مستحب — اضغط لتسجيل صيامك"));
   if (toggleBtn) {
     setHiddenIfChanged(toggleBtn, false);
     setTextIfChanged(toggleBtn, isFasted ? "تم الصيام" : (isPastDay ? "صمت هذا اليوم" : "صمت اليوم"));
@@ -1989,9 +2005,9 @@ function renderTrackerQada(now = new Date()) {
           <div class="qada-row-top">
             <div class="qada-row-info"><span class="qada-row-name">${cat.plannerLabel}</span><span class="qada-row-meta">${escapeHtml(formatQadaCategoryMeta(base, prog))}</span></div>
             <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
-              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`))}">+1</button>
+              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`))}"${rem <= 0 ? " disabled" : ""}><span dir="ltr">−1</span></button>
               <input type="number" class="qada-count-input" data-qada-input="${cat.id}" min="0" max="${QADA_MAX_COUNT}" step="1" inputmode="numeric" value="${rem}" aria-label="عدد ${cat.plannerLabel} المتبقي">
-              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`))}"${rem <= 0 ? " disabled" : ""}>−1</button>
+              <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`))}" ><span dir="ltr">+1</span></button>
             </div>
           </div>
           <div class="qada-progress-wrap">
