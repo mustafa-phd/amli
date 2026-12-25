@@ -305,7 +305,6 @@ function computeMonthlyTimetable({
     const gregText = formatGregorianNumeric(civil);
     const imsakText = fmtTime(imsak, timeZone);
     const fajrText = fmtTime(pt.fajr, timeZone);
-    const sunriseText = fmtTime(pt.sunrise, timeZone);
     const shuruqText = shuruq ? fmtTime(shuruq, timeZone) : "";
     const dhuhrText = fmtTime(pt.dhuhr, timeZone);
     const asrText = pt.asr ? fmtTime(pt.asr, timeZone) : "";
@@ -332,7 +331,6 @@ function computeMonthlyTimetable({
       gregText,
       imsakText,
       fajrText,
-      sunriseText,
       shuruqText,
       dhuhrText,
       asrText,
