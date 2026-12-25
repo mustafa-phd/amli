@@ -492,54 +492,56 @@ export async function validateCalendarUx() {
         assert(summerMetaHtml.includes(londonSummerLabel) && summerMetaHtml !== winterMetaHtml,
           `London summer #imsakiyahMeta must update to ${londonSummerLabel}`);
 
-        // 10e. Occasion rows omit weekday name while regular, Ramadan obligatory, and weekly-only rows preserve dowShort
+        // 10e. All rows (including White Days / occasion rows, Ramadan obligatory, weekly-only, and regular) preserve weekday names and render Hijri primary + numeric-only Gregorian underneath
         const parseRowDayLabels = html => {
           const rows = [];
-          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-day-cell"><div class="imsakiyah-day-main"><span>([^<]+)<\/span>([\s\S]*?)<\/div>([\s\S]*?)<\/td>/g;
+          const trRe = /<tr([^>]*)>[\s\S]*?<td class="imsakiyah-day-cell"[^>]*><div class="imsakiyah-day-main"><span>([^<]+)<\/span>([\s\S]*?)<\/div>([\s\S]*?)<\/td><td class="imsakiyah-date-cell"[^>]*><div class="imsakiyah-date-hijri">([^<]+)<\/div><div class="imsakiyah-date-greg">([^<]+)<\/div><\/td>/g;
           let m;
           while ((m = trRe.exec(html)) !== null) {
             rows.push({
               trAttrs: m[1],
               dayLabel: m[2].trim(),
               dayMainRest: m[3],
-              fastingHtml: m[4]
+              fastingHtml: m[4],
+              hijriText: m[5].trim(),
+              gregText: m[6].trim()
             });
           }
           return rows;
         };
         const hasDowName = label => DOW_NAMES.some(d => d && label.includes(d));
 
-        // Rajab 1448 AH: has distinctive recommended fasting occasions, weekly-only fasts, and regular days
+        // Rajab 1448 AH: has distinctive recommended fasting occasions (including White Days 13-15), weekly-only fasts, and regular days
         state.activeModal = { isMonthlyTimetable: true, year: 1448, month: 7 };
         lazyHooks.renderMonthlyTimetableBody();
         const rajabRows = parseRowDayLabels(tbodyEl.innerHTML);
         assert(rajabRows.length >= 29, `Rajab 1448 AH must render >=29 rows (got ${rajabRows.length})`);
         const occasionRows = rajabRows.filter(r => r.fastingHtml.includes("imsakiyah-fast-badge"));
+        const whiteDayRows = rajabRows.filter(r => r.fastingHtml.includes("الأيام البيض"));
         const weeklyOnlyRows = rajabRows.filter(r => r.dayMainRest.includes("imsakiyah-fast-cue"));
         const regularRows = rajabRows.filter(r => !r.trAttrs.includes("is-fasting-"));
         assert(occasionRows.length >= 5, `Rajab 1448 AH must include >=5 fasting occasion rows (got ${occasionRows.length})`);
+        assert(whiteDayRows.length === 3, `Rajab 1448 AH must include 3 White Days rows (got ${whiteDayRows.length})`);
         assert(weeklyOnlyRows.length >= 1, `Rajab 1448 AH must include weekly-only fasting rows (got ${weeklyOnlyRows.length})`);
         assert(regularRows.length >= 10, `Rajab 1448 AH must include regular rows (got ${regularRows.length})`);
+        for (const r of rajabRows) {
+          assert(
+            hasDowName(r.dayLabel),
+            `Every Rajab row (including White Days and occasion rows) must display Arabic weekday name (got "${r.dayLabel}")`
+          );
+          assert(
+            /^\d+\s+رجب$/.test(r.hijriText),
+            `Date column must show Hijri date as primary (got "${r.hijriText}")`
+          );
+          assert(
+            /^\d{2}\/\d{2}$/.test(r.gregText),
+            `Date column must show numeric-only Gregorian date underneath without month names (got "${r.gregText}")`
+          );
+        }
         for (const r of occasionRows) {
           assert(
-            /^\d+$/.test(r.dayLabel) && !hasDowName(r.dayLabel),
-            `Rajab occasion row must omit weekday name and show only Hijri day number (got "${r.dayLabel}")`
-          );
-          assert(
             !r.dayMainRest.includes("imsakiyah-fast-cue"),
-            `Rajab occasion row must not render weekly-only crescent cue alongside occasion badge (day ${r.dayLabel})`
-          );
-        }
-        for (const r of weeklyOnlyRows) {
-          assert(
-            /^\d+\s+\S+/.test(r.dayLabel) && hasDowName(r.dayLabel),
-            `Weekly-only fasting row must preserve weekday name (got "${r.dayLabel}")`
-          );
-        }
-        for (const r of regularRows) {
-          assert(
-            /^\d+\s+\S+/.test(r.dayLabel) && hasDowName(r.dayLabel),
-            `Regular Imsakiyah row must preserve weekday name (got "${r.dayLabel}")`
+            `Rajab occasion row must not render weekly-only crescent cue alongside occasion badge (day ${r.hijriText})`
           );
         }
 
@@ -550,8 +552,8 @@ export async function validateCalendarUx() {
         assert(ramadanRows.length >= 29, `Ramadan 1448 AH must render >=29 rows (got ${ramadanRows.length})`);
         for (const r of ramadanRows) {
           assert(
-            r.trAttrs.includes("is-fasting-obligatory") && /^\d+\s+\S+/.test(r.dayLabel) && hasDowName(r.dayLabel),
-            `Ramadan obligatory row must preserve weekday name (got "${r.dayLabel}")`
+            r.trAttrs.includes("is-fasting-obligatory") && hasDowName(r.dayLabel) && /^\d+\s+رمضان$/.test(r.hijriText) && /^\d{2}\/\d{2}$/.test(r.gregText),
+            `Ramadan obligatory row must preserve weekday name and Hijri/numeric-Gregorian date cell (got "${r.dayLabel}", "${r.hijriText}", "${r.gregText}")`
           );
         }
 
