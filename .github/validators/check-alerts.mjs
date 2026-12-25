@@ -1865,11 +1865,18 @@ async function validateAlertsSchedule() {
         assert(dayAlertIds.includes("maghrib") && dayAlertIds.includes("maghrib-pre-10") && dayAlertIds.includes("isha") && dayAlertIds.includes("isha-pre-10"), "Daytime single-day excused mode must retain tonight's Maghrib/Isha and pre-alerts");
 
         const dayPayload = buildSwSchedulePayload(daytimeNow, dayCore, dayAlerts);
+        assert(
+          Array.isArray(dayPayload.excusedWindows) && dayPayload.excusedWindows.length === 1 && dayPayload.excusedWindows[0][0] < dayPayload.excusedWindows[0][1],
+          `Daytime excused SW payload must include sunset-anchored excusedWindows (got ${JSON.stringify(dayPayload.excusedWindows)})`
+        );
         const tomorrowOblig = dayPayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["subh", "dhuhr", "asr", "maghrib", "isha"].includes(s.id));
         assert(dayPayload.excusedPauseActive === false && tomorrowOblig.length === 5, `SW payload must expose excusedPauseActive=false and 5 tomorrow obligatory alerts (got ${tomorrowOblig.length})`);
         for (const st of tomorrowOblig) {
           const res = await runSwCheck(dayPayload, st.timeMs + 1000);
-          assert(res.firedCount >= 1 && res.shown.some(n => n.tag === st.tag), `SW checkScheduledAlertsInSw must fire tomorrow's ${st.id}`);
+          assert(
+            res.firedCount >= 1 && res.shown.some(n => n.tag === st.tag && n.badge === "./assets/icons/icon-192.png"),
+            `SW checkScheduledAlertsInSw must fire tomorrow's ${st.id} with badge './assets/icons/icon-192.png'`
+          );
         }
         const legacyPayload = { ...dayPayload, excusedMuted: true };
         delete legacyPayload.excusedPauseActive;
@@ -1881,6 +1888,10 @@ async function validateAlertsSchedule() {
         setExcusedPauseActive(false, { now: postSunsetNow });
         const eveCore = buildCoreSlice(postSunsetNow);
         const evePayload = buildSwSchedulePayload(postSunsetNow, eveCore);
+        assert(
+          Array.isArray(evePayload.excusedWindows) && evePayload.excusedWindows.length === 1 && postSunsetNow.getTime() >= evePayload.excusedWindows[0][0] && postSunsetNow.getTime() < evePayload.excusedWindows[0][1],
+          `Post-sunset excused SW payload must include active sunset-anchored window covering postSunsetNow (got ${JSON.stringify(evePayload.excusedWindows)})`
+        );
         assert(evePayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["imsak", "subh", "dhuhr", "asr"].includes(s.id)).length === 0, "Post-sunset excused day must omit tomorrow pre-sunset obligatory alerts");
         assert(evePayload.stations.filter(s => s.tag.startsWith("2026-12-18-") && ["maghrib", "isha"].includes(s.id)).length === 2, "Post-sunset excused day must keep tomorrow evening maghrib & isha");
 

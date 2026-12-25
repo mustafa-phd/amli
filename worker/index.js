@@ -38,12 +38,13 @@ import {
 
 const defaultFetch = (...args) => globalThis.fetch(...args);
 
-function jsonResponse(body, status = 200) {
+function jsonResponse(body, status = 200, extraHeaders = null) {
   return new Response(JSON.stringify(body), {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "cache-control": "no-store"
+      "cache-control": "no-store",
+      ...(extraHeaders || {})
     }
   });
 }
@@ -87,10 +88,18 @@ async function decrementBucketSubscribers(db, bucketId, nowSec) {
 
 async function handlePushConfig(env) {
   const cfg = getPushConfig(env);
-  return jsonResponse({
-    configured: Boolean(cfg),
-    vapidPublicKey: cfg ? cfg.vapidPublicKey : null
-  });
+  return jsonResponse(
+    {
+      configured: Boolean(cfg),
+      vapidPublicKey: cfg ? cfg.vapidPublicKey : null
+    },
+    200,
+    {
+      "cache-control": cfg
+        ? "public, max-age=3600, stale-while-revalidate=86400"
+        : "public, max-age=300"
+    }
+  );
 }
 
 async function handlePushSubscribe(request, env, {

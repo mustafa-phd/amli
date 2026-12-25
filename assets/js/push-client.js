@@ -25,14 +25,20 @@ const PUSH_UNSUBSCRIBE_ENDPOINT = "/api/push/unsubscribe";
 // `TypeError: Illegal invocation` in Safari/iOS and Firefox.
 const defaultFetch = (...args) => globalThis.fetch(...args);
 
+const MAX_SERIALIZED_SYNC_PASSES = 3;
+
 let sessionConfigPromise = null;
 let sessionConfigResult = null;
 let inflightSyncPromise = null;
+let pendingSyncRequest = null;
+let syncEpoch = 0;
 
 function resetPushClientSessionCache() {
   sessionConfigPromise = null;
   sessionConfigResult = null;
   inflightSyncPromise = null;
+  pendingSyncRequest = null;
+  syncEpoch = 0;
 }
 
 function isWebPushSupported() {
@@ -58,6 +64,14 @@ function urlBase64ToUint8Array(base64String) {
   return output;
 }
 
+function uint8ArraysEqual(a, b) {
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
 function getStoredWebPushState() {
   const raw = readLocalStorageJson(PUSH_STATE_STORAGE_KEY, null);
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
@@ -66,6 +80,7 @@ function getStoredWebPushState() {
     bucketId: typeof raw.bucketId === "string" ? raw.bucketId : "",
     topics: Array.isArray(raw.topics) ? raw.topics.filter(t => typeof t === "string" && t) : [],
     sig: typeof raw.sig === "string" ? raw.sig : "",
+    vapidPublicKey: typeof raw.vapidPublicKey === "string" ? raw.vapidPublicKey : "",
     updatedAt: Number(raw.updatedAt) || 0
   };
 }
@@ -103,11 +118,13 @@ async function fetchPushConfig({ force = false, fetchImpl = defaultFetch } = {})
       const res = await fetchImpl(PUSH_CONFIG_ENDPOINT, {
         method: "GET",
         credentials: "same-origin",
-        cache: "no-store",
+        cache: force ? "no-store" : "default",
         headers: { accept: "application/json" }
       });
       if (!res || !res.ok) {
-        return { configured: false, vapidPublicKey: null };
+        return res?.status === 503
+          ? { configured: false, vapidPublicKey: null, reason: "unconfigured" }
+          : { configured: false, vapidPublicKey: null };
       }
       const ct = res.headers?.get?.("content-type") || "";
       if (ct && !ct.includes("application/json")) {
@@ -131,20 +148,46 @@ async function fetchPushConfig({ force = false, fetchImpl = defaultFetch } = {})
   return result;
 }
 
-async function ensureBrowserPushSubscription(vapidPublicKey) {
+async function ensureBrowserPushSubscription(vapidPublicKey, { forceRotate = false } = {}) {
   const reg = await navigator.serviceWorker.ready;
-  if (!reg?.pushManager) return null;
+  if (!reg?.pushManager) return { subscription: null, rotated: false };
+  const expectedKey = urlBase64ToUint8Array(vapidPublicKey);
   let sub = await reg.pushManager.getSubscription();
+  let rotated = false;
+  if (sub) {
+    let keyMismatch = forceRotate;
+    if (!keyMismatch && sub.options?.applicationServerKey) {
+      const existingKey = new Uint8Array(sub.options.applicationServerKey);
+      if (!uint8ArraysEqual(existingKey, expectedKey)) keyMismatch = true;
+    }
+    if (keyMismatch) {
+      await sub.unsubscribe().catch(() => {});
+      sub = null;
+      rotated = true;
+    }
+  }
   if (!sub) {
     sub = await reg.pushManager.subscribe({
       userVisibleOnly: true,
-      applicationServerKey: urlBase64ToUint8Array(vapidPublicKey)
+      applicationServerKey: expectedKey
     });
   }
-  return sub ? sub.toJSON() : null;
+  return { subscription: sub ? sub.toJSON() : null, rotated };
 }
 
-async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch } = {}) {
+async function postPushUnsubscribe(fetchImpl, { fcmToken, topics = [], bucketId = "" }) {
+  if (!fcmToken || typeof fetchImpl !== "function") return;
+  try {
+    await fetchImpl(PUSH_UNSUBSCRIBE_ENDPOINT, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ fcmToken, topics, bucketId })
+    });
+  } catch {}
+}
+
+async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch } = {}) {
   if (!isWebPushSupported()) {
     return { ok: false, configured: false, active: false, reason: "unsupported" };
   }
@@ -163,84 +206,155 @@ async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch
     return { ok: false, configured: Boolean(sessionConfigResult?.configured), active: false, reason: "no-coords" };
   }
 
-  if (inflightSyncPromise && !force) return inflightSyncPromise;
+  const timezone = getActiveTimeZone();
+  const calcSettings = normalizeCalcSettings(state.calcSettings);
+  const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs);
+  const stored = getStoredWebPushState();
 
-  const task = (async () => {
+  if (!force && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
+    return {
+      ok: true,
+      configured: true,
+      active: true,
+      cached: true,
+      bucketId: stored.bucketId,
+      topics: stored.topics
+    };
+  }
+
+  const startEpoch = syncEpoch;
+  let subscriptionJson = null;
+  let rotated = false;
+  let resolvedVapidKey = stored?.vapidPublicKey || "";
+
+  if (!stored?.fcmToken || force) {
     const config = await fetchPushConfig({ force, fetchImpl });
     if (!config.configured || !config.vapidPublicKey) {
       return { ok: false, configured: false, active: false, reason: "unconfigured" };
     }
-
-    const timezone = getActiveTimeZone();
-    const calcSettings = normalizeCalcSettings(state.calcSettings);
-    const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs);
-    const stored = getStoredWebPushState();
-
-    if (!force && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
-      return {
-        ok: true,
-        configured: true,
-        active: true,
-        cached: true,
-        bucketId: stored.bucketId,
-        topics: stored.topics
-      };
-    }
-
-    let subscriptionJson = null;
-    if (!stored?.fcmToken || force) {
-      try {
-        subscriptionJson = await ensureBrowserPushSubscription(config.vapidPublicKey);
-      } catch {
-        return { ok: false, configured: true, active: false, reason: "subscribe-failed" };
-      }
-      if (!subscriptionJson && !stored?.fcmToken) {
-        return { ok: false, configured: true, active: false, reason: "no-subscription" };
-      }
-    }
-
+    resolvedVapidKey = config.vapidPublicKey;
+    const vapidRotated = Boolean(force && stored?.vapidPublicKey && stored.vapidPublicKey !== resolvedVapidKey);
     try {
-      const res = await fetchImpl(PUSH_SUBSCRIBE_ENDPOINT, {
-        method: "POST",
-        credentials: "same-origin",
-        headers: { "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({
-          subscription: subscriptionJson,
-          fcmToken: stored?.fcmToken || undefined,
-          previousBucketId: stored?.bucketId || undefined,
-          previousTopics: stored?.topics || [],
-          coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
-          timezone,
-          cityLabel: state.location?.label || state.location?.name || "",
-          calcSettings,
-          alertPrefs: prefs
-        })
-      });
-      if (!res || !res.ok) {
-        return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "api-error" };
-      }
-      const data = await res.json();
-      if (!data?.ok || !data.fcmToken) {
-        return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "invalid-response" };
-      }
-      const nextState = {
-        fcmToken: data.fcmToken,
-        bucketId: data.bucketId || "",
-        topics: Array.isArray(data.topics) ? data.topics : [],
-        sig,
-        updatedAt: Date.now()
-      };
-      saveStoredWebPushState(nextState);
-      return {
-        ok: true,
-        configured: true,
-        active: nextState.topics.length > 0,
-        bucketId: nextState.bucketId,
-        topics: nextState.topics
-      };
+      const subRes = await ensureBrowserPushSubscription(resolvedVapidKey, { forceRotate: vapidRotated });
+      subscriptionJson = subRes.subscription;
+      rotated = subRes.rotated || vapidRotated;
     } catch {
-      return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "network-error" };
+      return { ok: false, configured: true, active: false, reason: "subscribe-failed" };
     }
+    if (!subscriptionJson && (!stored?.fcmToken || rotated)) {
+      return { ok: false, configured: true, active: false, reason: "no-subscription" };
+    }
+    if (syncEpoch !== startEpoch || getEffectiveAlertPrefs().enabled === false) {
+      return { ok: false, configured: true, active: false, reason: "disabled" };
+    }
+  }
+
+  try {
+    const res = await fetchImpl(PUSH_SUBSCRIBE_ENDPOINT, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        subscription: subscriptionJson,
+        fcmToken: rotated ? undefined : (stored?.fcmToken || undefined),
+        previousBucketId: stored?.bucketId || undefined,
+        previousTopics: stored?.topics || [],
+        coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
+        timezone,
+        cityLabel: state.location?.label || state.location?.name || "",
+        calcSettings,
+        alertPrefs: prefs
+      })
+    });
+    if (res?.status === 503) {
+      return { ok: false, configured: false, active: false, reason: "unconfigured" };
+    }
+    if (!res || !res.ok) {
+      return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "api-error" };
+    }
+    const data = await res.json();
+    if (data?.configured === false) {
+      return { ok: false, configured: false, active: false, reason: "unconfigured" };
+    }
+    if (!data?.ok || !data.fcmToken) {
+      return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "invalid-response" };
+    }
+
+    const livePrefs = getEffectiveAlertPrefs();
+    const liveTopics = Array.isArray(data.topics) ? data.topics : [];
+    const liveBucketId = data.bucketId || "";
+
+    if (syncEpoch !== startEpoch || livePrefs.enabled === false) {
+      await postPushUnsubscribe(fetchImpl, {
+        fcmToken: data.fcmToken,
+        topics: liveTopics,
+        bucketId: liveBucketId
+      });
+      return { ok: false, configured: true, active: false, reason: "disabled" };
+    }
+
+    const liveCoords = state.coords;
+    const liveSig = (liveCoords && Number.isFinite(Number(liveCoords.lat)) && Number.isFinite(Number(liveCoords.lng)))
+      ? buildPushSyncSignature(liveCoords, getActiveTimeZone(), normalizeCalcSettings(state.calcSettings), livePrefs)
+      : "";
+    const sigChanged = liveSig !== sig;
+
+    const nextState = {
+      fcmToken: data.fcmToken,
+      bucketId: liveBucketId,
+      topics: liveTopics,
+      sig: sigChanged ? "" : sig,
+      ...(resolvedVapidKey ? { vapidPublicKey: resolvedVapidKey } : {}),
+      updatedAt: Date.now()
+    };
+    saveStoredWebPushState(nextState);
+    return {
+      ok: true,
+      configured: true,
+      active: nextState.topics.length > 0,
+      bucketId: nextState.bucketId,
+      topics: nextState.topics,
+      ...(sigChanged ? { __needsFollowUp: true } : {})
+    };
+  } catch {
+    return { ok: false, configured: true, active: Boolean(stored?.fcmToken), reason: "network-error" };
+  }
+}
+
+async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch } = {}) {
+  if (inflightSyncPromise) {
+    pendingSyncRequest = {
+      force: Boolean(pendingSyncRequest?.force || force),
+      fetchImpl: fetchImpl || pendingSyncRequest?.fetchImpl || defaultFetch
+    };
+    return inflightSyncPromise;
+  }
+
+  const task = (async () => {
+    let nextReq = { force: Boolean(force), fetchImpl };
+    let lastResult = null;
+    for (let pass = 0; pass < MAX_SERIALIZED_SYNC_PASSES; pass++) {
+      pendingSyncRequest = null;
+      const res = await runSinglePushSyncPass(nextReq);
+      lastResult = res;
+      const queued = pendingSyncRequest;
+      pendingSyncRequest = null;
+      if (res?.__needsFollowUp) {
+        delete res.__needsFollowUp;
+        nextReq = {
+          force: Boolean(queued?.force),
+          fetchImpl: queued?.fetchImpl || nextReq.fetchImpl
+        };
+        continue;
+      }
+      if (queued) {
+        nextReq = queued;
+        continue;
+      }
+      break;
+    }
+    if (lastResult && "__needsFollowUp" in lastResult) delete lastResult.__needsFollowUp;
+    return lastResult;
   })();
 
   inflightSyncPromise = task;
@@ -252,6 +366,8 @@ async function syncWebPushSubscription({ force = false, fetchImpl = defaultFetch
 }
 
 async function unsubscribeWebPush({ fetchImpl = defaultFetch } = {}) {
+  syncEpoch++;
+  pendingSyncRequest = null;
   const stored = getStoredWebPushState();
   saveStoredWebPushState(null);
 
@@ -267,18 +383,11 @@ async function unsubscribeWebPush({ fetchImpl = defaultFetch } = {}) {
     return { ok: true };
   }
 
-  try {
-    await fetchImpl(PUSH_UNSUBSCRIBE_ENDPOINT, {
-      method: "POST",
-      credentials: "same-origin",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        fcmToken: stored.fcmToken,
-        topics: stored.topics,
-        bucketId: stored.bucketId
-      })
-    });
-  } catch {}
+  await postPushUnsubscribe(fetchImpl, {
+    fcmToken: stored.fcmToken,
+    topics: stored.topics,
+    bucketId: stored.bucketId
+  });
   return { ok: true };
 }
 
