@@ -1598,9 +1598,11 @@ export async function validateStaticAssets() {
   const { errors, assert } = createAssert();
 
   const appJsFiles = walkFiles("assets/js").filter(p => p.endsWith(".js"));
+  const workerJsFiles = existsSync(repoPath("worker")) ? walkFiles("worker").filter(p => p.endsWith(".js")) : [];
   const jsFiles = [
     "sw.js",
     ...appJsFiles,
+    ...workerJsFiles,
     ...walkFiles(".github/validators").filter(p => p.endsWith(".mjs"))
   ];
 
@@ -1643,8 +1645,21 @@ export async function validateStaticAssets() {
         .replace(/\/\/.*$/gm, "")
         .replace(/\/\*[\s\S]*?\*\//g, "")
     );
-    assert(!wrangler.main, "wrangler.jsonc must not define main Worker script");
+    assert(wrangler.main === "worker/index.js" && existsSync(repoPath(wrangler.main)), "wrangler.jsonc must define main as existing worker/index.js");
     assert(Boolean(wrangler.assets?.directory), "wrangler.jsonc must define assets.directory");
+    const rwf = wrangler.assets?.run_worker_first;
+    assert(
+      Array.isArray(rwf) && rwf.length === 1 && rwf[0] === "/api/push/*",
+      'wrangler.jsonc assets.run_worker_first must be ["/api/push/*"] to preserve zero-Worker-invocation static asset serving'
+    );
+    assert(
+      Array.isArray(wrangler.triggers?.crons) && wrangler.triggers.crons.includes("* * * * *"),
+      'wrangler.jsonc triggers.crons must include "* * * * *" for per-minute Adhan dispatch'
+    );
+    assert(
+      Array.isArray(wrangler.d1_databases) && wrangler.d1_databases.some(db => db?.binding === "DB"),
+      'wrangler.jsonc d1_databases must bind "DB"'
+    );
   } catch (err) {
     errors.push(`Invalid wrangler.jsonc: ${err.message}`);
   }
@@ -1661,7 +1676,7 @@ export async function validateStaticAssets() {
   }
 
   const ignoreLines = new Set(readText(".assetsignore").split(/\r?\n/).map(l => l.trim()));
-  for (const rule of [".github", "assets/m3-opus", "مصادر.txt", "assets/js/**/*.js", "!assets/js/**/*.min.js", "assets/css/**/*.css", "!assets/css/**/*.min.css"]) {
+  for (const rule of [".github", "worker", "migrations", "docs", "assets/m3-opus", "مصادر.txt", "assets/js/**/*.js", "!assets/js/**/*.min.js", "assets/css/**/*.css", "!assets/css/**/*.min.css"]) {
     assert(ignoreLines.has(rule), `.assetsignore must contain ${rule}`);
   }
   assert(!ignoreLines.has("sw.js"), ".assetsignore must keep sw.js published");

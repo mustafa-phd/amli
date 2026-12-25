@@ -8,6 +8,7 @@ import { validateEsmImports, validateStaticAssets, validateSwCacheSafety } from 
 import { validatePerf } from "./check-perf.mjs";
 import { validateTracker, validateBackupUnified, validateSync } from "./check-storage-tracker.mjs";
 import { validateAlerts } from "./check-alerts.mjs";
+import { validateWebPush } from "./check-web-push.mjs";
 import { validateA11y, validateUxCore, validateUxPages } from "./check-ux.mjs";
 
 const VALIDATORS = [
@@ -23,6 +24,7 @@ const VALIDATORS = [
   { id: "backup-unified", fn: validateBackupUnified },
   { id: "sync", fn: validateSync },
   { id: "alerts", fn: validateAlerts },
+  { id: "web-push", fn: validateWebPush },
   { id: "tracker", fn: validateTracker },
   { id: "timing-accuracy", fn: validateTimingAccuracy },
   { id: "ux-core", fn: validateUxCore },

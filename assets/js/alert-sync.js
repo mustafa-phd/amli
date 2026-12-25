@@ -658,6 +658,9 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
       : navigator.serviceWorker.getRegistration?.();
     regPromise?.then(postToReg).catch(() => {});
   } catch {}
+  if (prefs.enabled !== false && typeof window !== "undefined" && ("PushManager" in window)) {
+    import("./push-client.js").then(m => m.syncWebPushSubscription({ force: false })).catch(() => {});
+  }
   return payload;
 }
 
