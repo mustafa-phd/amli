@@ -250,7 +250,6 @@ function buildCoreWorshipStations({
   const fajrMs = effectiveDayPt.fajr.getTime();
   const sunriseMs = effectiveDayPt.sunrise.getTime();
   const fajrToSunriseMs = Math.max(0, sunriseMs - fajrMs);
-  const fajrEndTime = new Date(Math.min(addMins(effectiveDayPt.fajr, 15).getTime(), sunriseMs));
   const nafilaFajrStart = spanOffset(effectiveDayPt.fajr, fajrMs, sunriseMs, fajrToSunriseMs, 2, 2, 0.1);
   const shuruqStart = computeShuruqStart(effectiveDayPt);
   const shuruqEnd = new Date(Math.min(addMins(effectiveDayPt.sunrise, 60).getTime(), effectiveDayPt.dhuhr.getTime()));
@@ -327,7 +326,6 @@ function buildCoreWorshipStations({
   const maghribEnd = endBeforeNextPrayer(endOfNight, effectiveEveningPt.maghrib);
 
   return [
-    mkDay("fajr", "الفجر", "أذكار الفجر", "deed", effectiveDayPt.fajr, fajrEndTime, 2),
     mkDay("nafila_fajr", "نافلة الفجر", "ركعتان", "deed", nafilaFajrStart, effectiveDayPt.sunrise, 4),
     mkDay("subh", "صلاة الصبح", "فريضة • ركعتان", "prayer", effectiveDayPt.fajr, effectiveDayPt.sunrise, 4),
     ...(showShuruq ? [mkDay("shuruq", "صلاة الشروق", "ركعتان", "deed", shuruqStart, shuruqEnd, 4)] : []),
@@ -632,7 +630,6 @@ function getValidTimeMs(value) {
 
 const CORE_STATION_ORDER = Object.freeze({
   imsak: 0,
-  fajr: 1,
   nafila_fajr: 2,
   subh: 3,
   shuruq: 6,
@@ -798,7 +795,6 @@ function buildAlertSpecialStations(dayPt, eveningSunnah, ongoingSunnah = null, i
 }
 
 const PRAYER_ASSOCIATED_STATION_MAP = {
-  fajr: "subh",
   nafila_fajr: "subh",
   nafila_dhuhr: "dhuhr",
   nafila_asr: "asr",
@@ -810,7 +806,6 @@ const PRAYER_ASSOCIATED_STATION_MAP = {
 };
 
 const PRE_PRAYER_STATION_IDS = new Set([
-  "fajr",
   "nafila_fajr",
   "nafila_dhuhr",
   "nafila_asr",
