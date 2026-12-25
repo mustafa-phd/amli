@@ -1462,7 +1462,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=64";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=65";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
@@ -3877,6 +3877,7 @@ export function appendNodesInFrames(container, items, options = {}) {
   const {
     initialCount = 10,
     chunkSize = 10,
+    frameBudgetMs = 0,
     renderNode = null,
     onChunk = null,
     onComplete = null
@@ -3890,15 +3891,24 @@ export function appendNodesInFrames(container, items, options = {}) {
 
   const syncCount = Math.max(0, Math.min(total, Number.isFinite(initialCount) ? Math.floor(initialCount) : 10));
   const stepSize = Math.max(1, Number.isFinite(chunkSize) ? Math.floor(chunkSize) : 10);
-  const appendSlice = (start, end) => {
+  const budgetMs = Number.isFinite(frameBudgetMs) && frameBudgetMs > 0 ? frameBudgetMs : 0;
+  const getNow = () => (typeof performance !== "undefined" && typeof performance.now === "function" ? performance.now() : Date.now());
+  const appendSlice = (start, maxEnd, useBudget = false) => {
     const canFrag = typeof document !== "undefined" && typeof document.createDocumentFragment === "function";
     const target = canFrag ? document.createDocumentFragment() : container;
     const mounted = [];
-    for (let i = start; i < end; i++) {
+    const startMs = useBudget && budgetMs > 0 ? getNow() : 0;
+    let end = start;
+    for (let i = start; i < maxEnd; i++) {
       const node = typeof renderNode === "function" ? renderNode(list[i], i) : list[i];
-      if (!node) continue;
-      target.appendChild(node);
-      mounted.push(node);
+      end = i + 1;
+      if (node) {
+        target.appendChild(node);
+        mounted.push(node);
+      }
+      if (useBudget && budgetMs > 0 && end < maxEnd && (getNow() - startMs) >= budgetMs) {
+        break;
+      }
     }
     if (canFrag && mounted.length) {
       container.appendChild(target);
@@ -3906,6 +3916,7 @@ export function appendNodesInFrames(container, items, options = {}) {
     if (typeof onChunk === "function") {
       onChunk(mounted, start, end);
     }
+    return end;
   };
 
   if (typeof requestAnimationFrame !== "function") {
@@ -3916,8 +3927,7 @@ export function appendNodesInFrames(container, items, options = {}) {
 
   let nextIdx = 0;
   if (syncCount > 0) {
-    appendSlice(0, syncCount);
-    nextIdx = syncCount;
+    nextIdx = appendSlice(0, syncCount);
   }
   if (nextIdx >= total) {
     if (typeof onComplete === "function") onComplete();
@@ -3929,9 +3939,8 @@ export function appendNodesInFrames(container, items, options = {}) {
   const runNextChunk = () => {
     rafId = null;
     if (cancelled || container.isConnected === false) return;
-    const end = Math.min(nextIdx + stepSize, total);
-    appendSlice(nextIdx, end);
-    nextIdx = end;
+    const maxEnd = Math.min(nextIdx + stepSize, total);
+    nextIdx = appendSlice(nextIdx, maxEnd, true);
     if (nextIdx < total) {
       rafId = requestAnimationFrame(runNextChunk);
     } else if (typeof onComplete === "function") {
@@ -3960,6 +3969,7 @@ export function reconcileNodesInFrames(container, specs, options = {}) {
   const {
     initialCount = 10,
     chunkSize = 10,
+    frameBudgetMs = 0,
     renderNode = null,
     reconcile = null,
     cancelTarget = container,
@@ -3994,6 +4004,7 @@ export function reconcileNodesInFrames(container, specs, options = {}) {
       stopFrames = appendNodesInFrames(container, list, {
         initialCount,
         chunkSize,
+        frameBudgetMs,
         renderNode: materialize,
         onComplete: handleComplete
       });
@@ -4003,6 +4014,7 @@ export function reconcileNodesInFrames(container, specs, options = {}) {
       stopFrames = appendNodesInFrames(container, list.slice(initialCount), {
         initialCount: 0,
         chunkSize,
+        frameBudgetMs,
         renderNode: materialize,
         onComplete: handleComplete
       });

@@ -396,8 +396,9 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
   return bar;
 }
 
-const DRAWER_INITIAL_BATCH_SIZE = 10;
-const DRAWER_CHUNK_SIZE = 10;
+const DRAWER_INITIAL_BATCH_SIZE = 6;
+const DRAWER_CHUNK_SIZE = 6;
+const DRAWER_FRAME_BUDGET_MS = 6;
 
 export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(),
@@ -606,6 +607,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     StateMod.reconcileNodesInFrames(listEl, desiredSpecs, {
       initialCount: DRAWER_INITIAL_BATCH_SIZE,
       chunkSize: DRAWER_CHUNK_SIZE,
+      frameBudgetMs: DRAWER_FRAME_BUDGET_MS,
       renderNode: materializeDrawerNode,
       reconcile: reconcileChildOrder,
       cancelTarget: listEl,

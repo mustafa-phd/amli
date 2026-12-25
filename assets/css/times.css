@@ -264,8 +264,8 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
   .header-progress-pill .ms{display:none}
 }
 
-.w-drawer-group-title{grid-column:1 / -1;width:100%;display:flex;align-items:center;gap:8px;list-style:none;margin:10px 0 2px;padding:4px 2px 5px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));font:700 0.7188rem/1.45 var(--f);color:var(--c-primary)}
-.shelf-group-title{grid-column:1 / -1;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 2px;padding:4px 2px 5px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));font:700 0.7188rem/1.45 var(--f);color:var(--c-primary)}
+.w-drawer-group-title{grid-column:1 / -1;width:100%;display:flex;align-items:center;gap:8px;list-style:none;margin:10px 0 2px;padding:4px 2px 5px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));font:700 0.7188rem/1.45 var(--f);color:var(--c-primary);content-visibility:auto;contain-intrinsic-size:auto 30px}
+.shelf-group-title{grid-column:1 / -1;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin:10px 0 2px;padding:4px 2px 5px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));font:700 0.7188rem/1.45 var(--f);color:var(--c-primary);content-visibility:auto;contain-intrinsic-size:auto 30px}
 :is(.w-drawer-group-title,.shelf-group-title):first-child{margin-top:0}
 .shelf-group-label{min-width:0;overflow-wrap:anywhere}
 .shelf-group-count{padding:0 6px;line-height:1.3}
@@ -282,5 +282,5 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
   .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock{background:#fff!important;color:#000!important;box-shadow:none!important;border:1px solid #999!important}
   .hero-clock .ms{color:#000!important}
   .w-card-wrap,.prayer-group{break-inside:avoid;box-shadow:none!important;background:#fff!important;color:#000!important;border-color:#999!important}
-  .shelf-deed-btn,.w-drawer-item-row{content-visibility:visible!important;contain-intrinsic-size:auto!important}
+  .shelf-deed-btn,.w-drawer-item-row,.shelf-group-title,.w-drawer-group-title{content-visibility:visible!important;contain-intrinsic-size:auto!important}
 }

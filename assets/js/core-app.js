@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=64";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=64";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=65";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=65";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -173,14 +173,18 @@ function runWithOverlaysCss(fn) {
 }
 
 const SW_REGISTER_FALLBACK_MS = 4000;
+function isConstrainedConnection() {
+  const conn = typeof navigator !== "undefined" ? navigator.connection : null;
+  return Boolean(conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g"));
+}
 function scheduleSecondaryRouteWarmup(reg) {
-  if (typeof navigator === "undefined" || navigator.connection?.saveData) return;
+  if (typeof navigator === "undefined" || isConstrainedConnection()) return;
   const postWarm = sw => {
-    if (!sw || typeof sw.postMessage !== "function" || navigator.connection?.saveData) return;
+    if (!sw || typeof sw.postMessage !== "function" || isConstrainedConnection()) return;
     try { sw.postMessage({ type: "WARM_SECONDARY_ROUTES" }); } catch {}
   };
   const runWarm = () => {
-    if (navigator.connection?.saveData) return;
+    if (isConstrainedConnection()) return;
     const active = reg?.active || navigator.serviceWorker?.controller;
     if (active) { postWarm(active); return; }
     const pending = reg?.installing || reg?.waiting;
