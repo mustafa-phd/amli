@@ -1444,7 +1444,6 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         const { deed, dId } = spec;
         const dDone = Boolean(dId && getItemProgress(dateKey, dId).done);
         const titleStr = deed.name || "";
-        const pillStr = WorshipSchedule.getShelfDeedRecurrencePill(deed);
         const kindStr = deed.kind || "";
         let btn = spec.existing;
         if (btn && btn._refs) {
@@ -1453,23 +1452,27 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
           btn.classList.toggle("is-done", dDone);
           StateMod.syncDeedCompletionStatus(btn, dDone);
           if (b.titleEl.textContent !== titleStr) b.titleEl.textContent = titleStr;
-          if (b.pillEl.textContent !== pillStr) b.pillEl.textContent = pillStr;
           if (kindStr) {
-            if (!b.kindEl) { b.kindEl = el("span"); b.metaEl.appendChild(b.kindEl); }
-            if (b.kindEl.textContent !== kindStr) b.kindEl.textContent = kindStr;
-          } else if (b.kindEl) { b.kindEl.remove(); b.kindEl = null; }
+            if (!b.metaEl) {
+              b.metaEl = el("span", { className: "shelf-deed-meta" }, kindStr);
+              btn.appendChild(b.metaEl);
+            } else if (b.metaEl.textContent !== kindStr) {
+              b.metaEl.textContent = kindStr;
+            }
+          } else if (b.metaEl) {
+            b.metaEl.remove();
+            b.metaEl = null;
+          }
         } else {
           const titleEl = el("span", { className: "shelf-deed-title" }, titleStr);
-          const pillEl = el("span", { className: "shelf-deed-pill" }, pillStr);
-          const kindEl = kindStr ? el("span", null, kindStr) : null;
-          const metaEl = el("span", { className: "shelf-deed-meta" }, pillEl, kindEl);
+          const metaEl = kindStr ? el("span", { className: "shelf-deed-meta" }, kindStr) : null;
           btn = el("button", {
             type: "button", className: "shelf-deed-btn sl" + (dDone ? " is-done" : ""),
             dataset: dId ? { itemId: dId } : undefined,
             onclick: () => { const cur = btn._refs?.deed; if (cur?.rawItem) openTimesDeed(cur.rawItem, { triggerEl: btn }); }
           }, titleEl, metaEl);
           StateMod.syncDeedCompletionStatus(btn, dDone);
-          btn._refs = { titleEl, metaEl, pillEl, kindEl, deed };
+          btn._refs = { titleEl, metaEl, deed };
         }
         return btn;
       };
@@ -1804,6 +1807,7 @@ function renderWorshipSections(now, stations) {
   const existingPrayerGroups = new Map();
   const existingHeads = new Map();
   const existingGrids = new Map();
+  const existingSectionDividers = new Map();
 
   if (!isColdAtomicSwap) {
     container.querySelectorAll(".w-card-wrap[data-station-id]").forEach(node => {
@@ -1818,6 +1822,7 @@ function renderWorshipSections(now, stations) {
       const ch = container.children[i];
       if (ch.classList.contains("sec-title-row") && ch.dataset?.sectionHead) existingHeads.set(ch.dataset.sectionHead, ch);
       else if (ch.classList.contains("two-col-grid") && ch.dataset?.sectionMode) existingGrids.set(ch.dataset.sectionMode, ch);
+      else if (ch.classList.contains("worship-section-divider") && ch.dataset?.sectionDivider) existingSectionDividers.set(ch.dataset.sectionDivider, ch);
     }
   }
 
@@ -1851,6 +1856,14 @@ function renderWorshipSections(now, stations) {
   for (let i = 0; i < groups.length; i++) {
     const g = groups[i];
     if (!g.items.length) continue;
+    if (activeGroupEntries.length > 0) {
+      const divider = existingSectionDividers.get(g.mode) || el("hr", {
+        className: "worship-section-divider",
+        dataset: { sectionDivider: g.mode },
+        "aria-hidden": "true"
+      });
+      desiredTopLevel.push(divider);
+    }
     const headRow = ensureSectionHead(g.mode, g.icon, g.title);
     const isFilterHead = Boolean(toggleBtn && g.mode === targetFilterHeadMode);
     headRow.classList.toggle("sec-title-has-filter", isFilterHead);
@@ -1871,27 +1884,9 @@ function renderWorshipSections(now, stations) {
     syncWorshipOptionsState();
   }
 
-  const getBlockDividerKey = (block, idx) => (block?.type === "prayer-group" && block.prayer?.id)
-    ? `prayer-group:${block.prayer.id}`
-    : `block:${block?.items?.[0]?.id || `idx-${idx}`}`;
-
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const { g, grid } = activeGroupEntries[i];
     const blocks = WorshipSchedule.groupSectionStations(g.items, { mode: g.mode });
-    const existingDividers = new Map();
-    if (!isColdAtomicSwap) {
-      for (let c = 0; c < grid.children.length; c++) {
-        const ch = grid.children[c];
-        if (ch?.classList?.contains("worship-group-divider") && ch.dataset?.dividerKey && !existingDividers.has(ch.dataset.dividerKey)) {
-          existingDividers.set(ch.dataset.dividerKey, ch);
-        }
-      }
-    }
-    const getOrCreateDivider = dividerKey => {
-      const hr = existingDividers.get(dividerKey);
-      if (hr) { existingDividers.delete(dividerKey); return hr; }
-      return el("hr", { className: "worship-group-divider", dataset: { dividerKey }, "aria-hidden": "true" });
-    };
     const takeAndSyncCard = (st, isObligatory) => {
       const existing = existingWraps.get(st.id) || null;
       if (existing) existingWraps.delete(st.id);
@@ -1907,7 +1902,6 @@ function renderWorshipSections(now, stations) {
     const desiredGridChildren = [];
     for (let b = 0; b < blocks.length; b++) {
       const block = blocks[b];
-      if (b > 0) desiredGridChildren.push(getOrCreateDivider(getBlockDividerKey(block, b)));
       if (block.type === "prayer-group") {
         const prayerSt = block.prayer;
         let groupEl = existingPrayerGroups.get(prayerSt.id);

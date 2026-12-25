@@ -1222,13 +1222,13 @@ export async function validateHomeDeedSearch(datasets) {
       mustInclude: [
         "timesInteractionsMod.compileHomeDeedQuery",
         "timesInteractionsMod.matchesHomeDeedQuery",
-        "WorshipSchedule.formatShelfDeedSearchMeta(deed)",
-        "WorshipSchedule.getShelfDeedRecurrencePill(deed)"
+        "WorshipSchedule.formatShelfDeedSearchMeta(deed)"
       ],
       mustExclude: [
         ["search-helpers.js", "times.js must NOT import search-helpers.js directly"],
         ["!hay.includes(shelfQuery)", "Home daily shelf search must not fall back to literal contiguous .includes(query)"],
-        ['deed.isMonthly ? "شهري"', "times.js must delegate recurrence pills to WorshipSchedule helpers"]
+        ['deed.isMonthly ? "شهري"', "times.js must not render recurrence pills in #dailyUntimedWrap"],
+        ["shelf-deed-pill", "times.js must not render .shelf-deed-pill recurrence badges in #dailyUntimedWrap"]
       ],
       mustNotMatch: [[/import\s+[\s\S]*?search-helpers\.js/, "times.js must NOT import search-helpers.js directly"]]
     },
@@ -1254,9 +1254,9 @@ export async function validateHomeDeedSearch(datasets) {
   ]);
   assert(
     typeof WorshipSchedule.getDailyUntimedSectionLabel === "function" &&
-    typeof WorshipSchedule.getShelfDeedRecurrencePill === "function" &&
-    typeof WorshipSchedule.formatShelfDeedSearchMeta === "function",
-    "WorshipSchedule must export getDailyUntimedSectionLabel, getShelfDeedRecurrencePill, and formatShelfDeedSearchMeta"
+    typeof WorshipSchedule.formatShelfDeedSearchMeta === "function" &&
+    WorshipSchedule.getShelfDeedRecurrencePill === undefined,
+    "WorshipSchedule must export getDailyUntimedSectionLabel and formatShelfDeedSearchMeta without dead getShelfDeedRecurrencePill"
   );
 
   // 2. Lazy-load fallback-to-upgrade path (must run BEFORE loadSearchHelpersModule() resolves)
@@ -1522,25 +1522,20 @@ export async function validateHomeDeedSearch(datasets) {
       }
     }
 
-    // Recurrence pills ('مناسبة اليوم', 'أسبوعي', 'شهري', 'يومي') & subsection headings
-    const recurrenceFixtures = [
-      { deed: { id: "s-occ", name: "عمل مناسبة", kind: "عمل", isOccasion: true, rawItem: { home_section: "today" } }, pill: "مناسبة اليوم", heading: "اليوم" },
-      { deed: { id: "s-wk", name: "عمل أسبوع", kind: "دعاء", isWeekly: true, rawItem: { home_section: "purpose_specific" } }, pill: "أسبوعي", heading: "أدعية لحاجات وأغراض محددة" },
-      { deed: { id: "s-mo", name: "عمل شهر", kind: "عمل", isMonthly: true, rawItem: { home_section: "today", execution_window: { label_ar: "ليلة ١٥ شعبان" } } }, pill: "شهري", heading: "اليوم" },
-      { deed: { id: "s-day", name: "ذكر خفيف", kind: "ذكر", rawItem: { home_section: "bedtime" } }, pill: "يومي", heading: "قبل النوم" }
+    // Subsection headings by devotional type + purpose_specific + bedtime
+    const sectionFixtures = [
+      { deed: { id: "s-pr", name: "صلاة يوم الأحد", kind: "صلوات ركعتية", rawItem: { type: "صلوات ركعتية" } }, heading: "صلوات" },
+      { deed: { id: "s-du", name: "دعاء يوم الأحد", kind: "أدعية", rawItem: { type: "أدعية", execution_window: { label_ar: "ليلة ١٥ شعبان" } } }, heading: "أدعية" },
+      { deed: { id: "s-zi", name: "زيارة يوم الأحد", kind: "زيارات وإذن دخول ووداع", rawItem: { type: "زيارات وإذن دخول ووداع" } }, heading: "زيارات" },
+      { deed: { id: "s-dh", name: "تسبيح يومي", kind: "تسبيحات وتهليلات واستغفار", rawItem: { type: "تسبيحات وتهليلات واستغفار" } }, heading: "أذكار وتسبيحات" },
+      { deed: { id: "s-am", name: "عمل مناسبة", kind: "أعمال ومناسك", rawItem: { type: "أعمال ومناسك" } }, heading: "أعمال ومناسك" },
+      { deed: { id: "s-ps", name: "دعاء للرزق", kind: "أدعية", rawItem: { home_section: "purpose_specific" } }, heading: "أدعية لحاجات وأغراض محددة" },
+      { deed: { id: "s-bd", name: "ذكر خفيف", kind: "ذكر", rawItem: { home_section: "bedtime" } }, heading: "قبل النوم" }
     ];
-    for (const fx of recurrenceFixtures) {
-      assert(
-        WorshipSchedule.getShelfDeedRecurrencePill(fx.deed) === fx.pill,
-        `getShelfDeedRecurrencePill(${fx.deed.id}) expected ${fx.pill}, got ${WorshipSchedule.getShelfDeedRecurrencePill(fx.deed)}`
-      );
+    for (const fx of sectionFixtures) {
       assert(
         WorshipSchedule.getDailyUntimedSectionLabel(fx.deed) === fx.heading,
         `getDailyUntimedSectionLabel(${fx.deed.id}) expected ${fx.heading}, got ${WorshipSchedule.getDailyUntimedSectionLabel(fx.deed)}`
-      );
-      assert(
-        matchesHomeDeedQuery(fx.deed, compileHomeDeedQuery(fx.pill), "shelf") === true,
-        `Recurrence pill query ${JSON.stringify(fx.pill)} must match ${fx.deed.id}`
       );
       assert(
         matchesHomeDeedQuery(fx.deed, compileHomeDeedQuery(fx.heading), "shelf") === true,
@@ -1549,21 +1544,20 @@ export async function validateHomeDeedSearch(datasets) {
     }
     // Arabic-Indic digit normalization in execution_window.label_ar ("١٥" -> "15")
     assert(
-      matchesHomeDeedQuery(recurrenceFixtures[2].deed, compileHomeDeedQuery("15 شعبان"), "shelf") === true,
+      matchesHomeDeedQuery(sectionFixtures[1].deed, compileHomeDeedQuery("15 شعبان"), "shelf") === true,
       "Shelf search metadata must normalize Arabic-Indic digits in execution_window.label_ar"
     );
 
-    // Defensive safety: deed without rawItem or execution_window must not throw and still index kind, pill, and section
+    // Defensive safety: deed without rawItem or execution_window must not throw and still index kind and section
     const minimalDeed = { id: "s-min", name: "تسبيح", kind: "ذكر" };
     const minimalMeta = WorshipSchedule.formatShelfDeedSearchMeta(minimalDeed);
     assert(
-      minimalMeta.includes("ذكر") && minimalMeta.includes("يومي") && minimalMeta.includes("اليوم"),
+      minimalMeta.includes("ذكر") && minimalMeta.includes("أذكار وتسبيحات"),
       `formatShelfDeedSearchMeta must handle deeds without rawItem (got ${JSON.stringify(minimalMeta)})`
     );
     assert(
-      WorshipSchedule.formatShelfDeedSearchMeta(null) === "" &&
-      WorshipSchedule.getShelfDeedRecurrencePill(null) === "",
-      "Shelf metadata helpers must safely return empty string for null deed"
+      WorshipSchedule.formatShelfDeedSearchMeta(null) === "",
+      "Shelf metadata helper must safely return empty string for null deed"
     );
   }
 
