@@ -18,7 +18,7 @@ import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import {
   state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, GREGORIAN_MONTHS_AR,
-  formatGregorianShortAr, formatGregorianDateAr, formatGregorianTimestampAr, formatArCount,
+  formatGregorianDateAr, formatGregorianTimestampAr, formatArCount,
   normalizeUiDigits, isolateLtr, stripArabicTashkeel, bindTablistKeyboard, normalizeAlertPrefs,
   saveAlertPrefs, parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings,
   normalizeTimerFilters as normalizeStateTimerFilters
@@ -354,7 +354,6 @@ export async function validateUxCore(datasets) {
   assert(toggledNawafilOff.nawafil === false && toggledNawafilOff.nightPrayer === false, "Toggling نوافل back off must restore صلاة الليل=false");
 
   assert(Array.isArray(GREGORIAN_MONTHS_AR) && GREGORIAN_MONTHS_AR.length === 12 && GREGORIAN_MONTHS_AR[0] === "كانون الثاني" && GREGORIAN_MONTHS_AR[11] === "كانون الأول", "GREGORIAN_MONTHS_AR must export 12 Iraqi/Levantine Arabic month names");
-  assert(formatGregorianShortAr({ year: 2026, month: 3, day: 5 }) === "5 آذار", "formatGregorianShortAr mismatch");
   assert(formatGregorianDateAr(new Date(Date.UTC(2026, 2, 15, 12, 0, 0)), { timeZone: "UTC" }) === "15 آذار 2026", "formatGregorianDateAr mismatch");
   assert(formatGregorianTimestampAr("2026-03-15T12:30:00Z").includes("آذار 2026"), "formatGregorianTimestampAr mismatch");
 

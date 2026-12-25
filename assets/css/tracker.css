@@ -86,14 +86,13 @@
 /* M3 Opus Connected Number Stepper (components/number-input.html) */
 .qada-stepper{display:inline-flex;align-items:center;gap:2px;flex:none;margin-inline-start:auto}
 .qada-step-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;border-radius:var(--shape-xs);background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.875rem/1 var(--f);direction:ltr;--sl:var(--c-primary);transition:border-radius var(--spring-fast),background-color var(--fx)}
-.qada-step-btn:first-child{border-start-start-radius:var(--shape-full);border-end-start-radius:var(--shape-full)}
-.qada-step-btn:last-child{border-start-end-radius:var(--shape-full);border-end-end-radius:var(--shape-full)}
+:is(.qada-step-btn,.qada-type-btn):first-child{border-start-start-radius:var(--shape-full);border-end-start-radius:var(--shape-full)}
+:is(.qada-step-btn,.qada-type-btn):last-child{border-start-end-radius:var(--shape-full);border-end-end-radius:var(--shape-full)}
 .qada-step-btn:active:not(:disabled){border-radius:var(--shape-sm)}
 .qada-step-btn:disabled{opacity:.38;cursor:not-allowed}
 .qada-step-btn.is-dec,.qada-step-btn.is-inc{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .qada-count-input{min-height:44px;min-width:5rem;width:5.5rem;max-width:100%;padding:4px 6px;border-radius:var(--shape-xs);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-primary);font:700 0.875rem/1.4 var(--f);direction:ltr;text-align:center}
-.qada-count-input:focus{border-color:var(--c-primary)}
-.qada-count-input:focus-visible,.qada-est-field input:focus-visible{border-color:var(--c-primary)}
+.qada-count-input:focus,.qada-count-input:focus-visible,.qada-est-field input:focus-visible{border-color:var(--c-primary)}
 .qada-count-input[aria-invalid="true"]{border-width:2px;border-color:var(--c-error)}
 /* M3 Opus 4px Linear Progress Indicator (components/indicators.html) */
 .qada-progress-wrap{display:flex;align-items:center;gap:8px}
@@ -101,15 +100,11 @@
 .qada-progress-fill{width:100%;height:100%;border-radius:var(--shape-full);background:var(--c-primary);transform-origin:right center;transform:scaleX(0);transition:transform var(--fx-slow)}
 .qada-progress-pct{font:700 0.6563rem/1.333 var(--f);color:var(--c-on-surface-variant);min-width:34px;text-align:start;direction:ltr}
 .qada-type-wrap,.qada-pace-wrap,.qada-hijri-wrap{display:flex;flex-direction:column;gap:6px}
-.qada-pace-wrap[hidden]{display:none}
-.qada-hijri-wrap[hidden]{display:none}
 .qada-hijri-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .qada-type-label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
 /* M3 Opus Connected Segmented Buttons (components/segmented-buttons.html) */
 .qada-type-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
 .qada-type-btn{min-height:44px;padding:6px 12px;border-radius:var(--shape-sm);background:var(--c-sc-lowest);color:var(--c-on-surface);font:700 0.75rem/1.45 var(--f);text-align:center;--sl:var(--c-primary);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
-.qada-type-btn:first-child{border-start-start-radius:var(--shape-full);border-end-start-radius:var(--shape-full)}
-.qada-type-btn:last-child{border-start-end-radius:var(--shape-full);border-end-end-radius:var(--shape-full)}
 .qada-type-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-radius:var(--shape-full)}
 .qada-est-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .qada-est-field{display:flex;flex-direction:column;gap:4px;min-width:0;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
@@ -172,10 +167,6 @@
 }
 @media (max-width:360px){
   .tracker-prayer-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,76px),1fr));min-height:145px;--sk-h:145px}
-}
-
-@media (prefers-reduced-motion:reduce){
-  .qada-progress-fill,.qada-tab::after,.tracker-date-step-btn,.tracker-prayer-btn,.history-cell,.qada-step-btn,.qada-type-btn,.tracker-excused-link{transition:none}
 }
 
 /* Zero-Shift High-Contrast Boundaries */
