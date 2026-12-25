@@ -353,6 +353,12 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "الامام علي": ["أمير المؤمنين"],
   "علي بن ابي طالب": ["أمير المؤمنين"],
   "الامام علي بن ابي طالب": ["أمير المؤمنين"],
+  "الامام علي الرضا": ["الإمام الرضا"],
+  "علي الرضا": ["الإمام الرضا"],
+  "الامام علي الهادي": ["الإمام الهادي"],
+  "علي الهادي": ["الإمام الهادي"],
+  "الامام علي السجاد": ["الإمام السجاد"],
+  "علي السجاد": ["الإمام السجاد"],
   "ابو عبد الله": ["الإمام الحسين"],
   "ابي عبد الله": ["الإمام الحسين"],
   "ابا عبد الله": ["الإمام الحسين"],
@@ -368,7 +374,9 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "الامام علي النقي": ["الإمام الهادي"],
   "صلاه الفجر": ["صلاة الصبح", "صلاة الفجر"],
   "تعقيب الفجر": ["تعقيب صلاة الصبح", "التعقيبات المختصة بصلاة الصبح"],
+  "تعقيبات الفجر": ["تعقيب صلاة الصبح", "التعقيبات المختصة بصلاة الصبح"],
   "نافله الفجر": ["نافلة صلاة الصبح"],
+  "نافله": ["نوافل", "نوافلها", "نافلة", "نافلتها"],
   "نوافل": ["نوافل", "نوافلها", "نافلة", "نافلتها"],
   "صلاه الرغايب": ["ليلة الرغائب"],
   "صلاه الوتيره": ["الوتيرة", "صلاة العشاء"],
@@ -492,15 +500,68 @@ function lookupSynonymDirectOrDefToggle(term) {
   return null;
 }
 
+function getTokenSynonymCandidates(tok, isFirstToken) {
+  const cands = [tok];
+  const push = v => {
+    if (v && !cands.includes(v)) cands.push(v);
+  };
+  if (isFirstToken || !tok.startsWith("لل")) {
+    push(normalizeArQueryProclitic(tok));
+  }
+  if (
+    tok.length >= 3 &&
+    PROCLITIC_CHARS.has(tok[0]) &&
+    !PROTECTED_DEF_AL_LEXEMES.has(tok) &&
+    !PROTECTED_PROCLITIC_LEXEMES.has(tok) &&
+    !ROOT_HAMZA_AL_LEXEMES.has(tok)
+  ) {
+    if (tok.length === 3 || tok.startsWith("لل")) {
+      push(tok.slice(1));
+    }
+  }
+  const baseLen = cands.length;
+  for (let i = 0; i < baseLen; i++) {
+    const c = cands[i];
+    if (c.startsWith("ال") && c.length > 2) {
+      push(c.slice(2));
+    } else if (c.length >= 2) {
+      push(`ال${c}`);
+    }
+  }
+  return cands;
+}
+
+function lookupMultiWordSynonyms(parts, idx, prefix) {
+  const cands = getTokenSynonymCandidates(parts[idx], idx === 0);
+  const isLast = idx === parts.length - 1;
+  for (let i = 0; i < cands.length; i++) {
+    const phrase = prefix ? `${prefix} ${cands[i]}` : cands[i];
+    if (isLast) {
+      if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, phrase)) {
+        return SEARCH_QUERY_SYNONYMS[phrase];
+      }
+    } else {
+      const hit = lookupMultiWordSynonyms(parts, idx + 1, phrase);
+      if (hit) return hit;
+    }
+  }
+  return null;
+}
+
 function lookupSearchSynonyms(normTerm) {
   if (!normTerm) return null;
   const direct = lookupSynonymDirectOrDefToggle(normTerm);
   if (direct) return direct;
-  const lookupTerm = normalizeArQueryProclitic(normTerm);
-  if (lookupTerm !== normTerm) {
-    return lookupSynonymDirectOrDefToggle(lookupTerm);
+  if (!normTerm.includes(" ")) {
+    const lookupTerm = normalizeArQueryProclitic(normTerm);
+    if (lookupTerm !== normTerm) {
+      return lookupSynonymDirectOrDefToggle(lookupTerm);
+    }
+    return null;
   }
-  return null;
+  const parts = normTerm.split(" ");
+  if (parts.length < 2 || parts.length > MAX_SYNONYM_PHRASE_TOKENS) return null;
+  return lookupMultiWordSynonyms(parts, 0, "");
 }
 
 function escapeSearchRegex(str) {
@@ -607,6 +668,19 @@ function isExpandedQuerySpec(querySpec) {
 }
 
 const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان", "الامام علي"]);
+const OTHER_IMAM_ALI_FOLLOWERS = new Set(["رضا", "هادي", "نقي", "سجاد", "زين", "بن"]);
+
+function isImamAliFollowedByOtherImam(tokens, spanStart, spanLen) {
+  if (spanLen !== 2) return false;
+  const nextTok = tokens[spanStart + 2];
+  if (!nextTok) return false;
+  const firstNorm = normalizeArQueryProclitic(tokens[spanStart]);
+  const secondNorm = normalizeArQueryProclitic(tokens[spanStart + 1]);
+  if ((firstNorm !== "الامام" && firstNorm !== "امام") || secondNorm !== "علي") return false;
+  let nextNorm = normalizeArQueryProclitic(nextTok);
+  if (nextNorm.startsWith("ال") && nextNorm.length > 2) nextNorm = nextNorm.slice(2);
+  return OTHER_IMAM_ALI_FOLLOWERS.has(nextNorm);
+}
 const GENERIC_DEVOTIONAL_FORM_WORDS = new Set([
   "دعاء", "ادعيه", "صلاه", "صلوات", "عمل", "اعمال", "ذكر", "اذكار"
 ]);
@@ -672,6 +746,7 @@ function buildExpandedQueryGroups(rawQuery) {
     let matchedSpan = 0;
     const maxSpan = Math.min(MAX_SYNONYM_PHRASE_TOKENS, tokens.length - i);
     for (let spanLen = maxSpan; spanLen >= 2; spanLen--) {
+      if (isImamAliFollowedByOtherImam(tokens, i, spanLen)) continue;
       const subPhrase = tokens.slice(i, i + spanLen).join(" ");
       const subSyns = lookupSearchSynonyms(subPhrase);
       if (Array.isArray(subSyns) && subSyns.length) {
@@ -1018,6 +1093,7 @@ export {
   buildExpandedQueryGroups,
   getSearchQuerySpec,
   matchesExpandedQuery,
+  shouldUseSpecificGlobalHaystack,
   matchesItemSearchQuery,
   matchesArWord,
   titleMatchRankExpanded,
