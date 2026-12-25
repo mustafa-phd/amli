@@ -374,6 +374,17 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
   return bar;
 }
 
+const DRAWER_INITIAL_BATCH_SIZE = 10;
+const DRAWER_CHUNK_SIZE = 10;
+
+function cancelDrawerListBatch(listEl) {
+  if (!listEl || typeof listEl._cancelBatch !== "function") return false;
+  const cancel = listEl._cancelBatch;
+  listEl._cancelBatch = null;
+  cancel();
+  return true;
+}
+
 export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(),
   stationId = ""
@@ -434,7 +445,8 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   if (visibleDeeds.length === 0) {
     const emptyMode = normQuery ? "search" : (remainingOnly ? "rem" : "empty");
     const emptySig = `${dateKey}|${stationId}|empty|${emptyMode}`;
-    if (listEl._renderSig === emptySig) return;
+    if (listEl._renderSig === emptySig && !listEl._cancelBatch) return;
+    cancelDrawerListBatch(listEl);
     const emptyLi = buildEmptyStateNode({
       tag: "li",
       className: "w-drawer-empty",
@@ -488,7 +500,8 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     sigParts[i] = `${dId}:${doneFlag}`;
   }
   const matchSig = `${dateKey}|${stationId}|${usePhases ? 1 : 0}|${sigParts.join(",")}`;
-  if (listEl._renderSig === matchSig) return;
+  if (listEl._renderSig === matchSig && !listEl._cancelBatch) return;
+  cancelDrawerListBatch(listEl);
 
   const existingRows = new Map();
   const existingHeaders = new Map();
@@ -502,34 +515,40 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   }
 
   let lastPhase = null;
-  const desiredChildren = [];
+  const desiredSpecs = [];
   for (let i = 0; i < visibleDeeds.length; i++) {
     const deed = visibleDeeds[i];
     if (usePhases) {
       const phase = WorshipSchedule.getDeedPrayerPhase(deed);
       if (phase !== lastPhase) {
         lastPhase = phase;
-        let headLi = existingHeaders.get(phase);
-        if (headLi) {
-          existingHeaders.delete(phase);
-        } else {
-          const phaseDef = WorshipSchedule.PRAYER_PHASES.find(p => p.key === phase);
-          headLi = el("li", {
-            class: "w-drawer-group-title",
-            dataset: { phase },
-            role: "presentation"
-          }, phaseDef ? phaseDef.label : "");
-        }
-        desiredChildren.push(headLi);
+        const headLi = existingHeaders.get(phase) || null;
+        if (headLi) existingHeaders.delete(phase);
+        desiredSpecs.push({ type: "header", phase, existing: headLi });
       }
     }
     const deedId = getDrawerDeedId(deed);
+    const row = deedId ? (existingRows.get(deedId) || null) : null;
+    if (row) existingRows.delete(deedId);
+    desiredSpecs.push({ type: "deed", deed, deedId, existing: row });
+  }
+
+  const materializeDrawerNode = spec => {
+    if (spec.type === "header") {
+      if (spec.existing) return spec.existing;
+      const phaseDef = WorshipSchedule.PRAYER_PHASES.find(p => p.key === spec.phase);
+      return el("li", {
+        class: "w-drawer-group-title",
+        dataset: { phase: spec.phase },
+        role: "presentation"
+      }, phaseDef ? phaseDef.label : "");
+    }
+    const { deed, deedId } = spec;
     const done = deedId ? getItemProgress(dateKey, deedId).done : false;
     const titleStr = deed.name || "";
     const metaStr = formatDeedDrawerMeta(deed);
-    let row = deedId ? existingRows.get(deedId) : null;
+    let row = spec.existing;
     if (row) {
-      existingRows.delete(deedId);
       const r = row._refs;
       r.deed = deed;
       r.triggerBtn = triggerBtn;
@@ -556,8 +575,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       }, doneIcon, body, cloneDrawerChevIcon());
       StateMod.syncDeedCompletionStatus(btn, done);
       row = el("li", { class: "w-drawer-item-row" }, btn);
-      const rowRefs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
-      row._refs = rowRefs;
+      row._refs = { itemId: deedId, btn, titleEl, metaEl, doneIcon, deed, triggerBtn };
       btn.onclick = e => {
         if (e) e.stopPropagation();
         const cur = row._refs;
@@ -566,10 +584,46 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
         }
       };
     }
-    desiredChildren.push(row);
-  }
-  reconcileChildOrder(listEl, desiredChildren);
+    return row;
+  };
+
+  const canBatch = typeof StateMod?.appendNodesInFrames === "function" && desiredSpecs.length > DRAWER_INITIAL_BATCH_SIZE;
   listEl._renderSig = matchSig;
+  if (canBatch) {
+    let batchDone = false;
+    let stopFrames;
+    const onComplete = () => {
+      batchDone = true;
+      if (listEl._cancelBatch === cancelCurrentBatch) listEl._cancelBatch = null;
+    };
+    const cancelCurrentBatch = () => {
+      if (stopFrames) stopFrames();
+      if (!batchDone) listEl._renderSig = "";
+    };
+    listEl._cancelBatch = cancelCurrentBatch;
+    if (listEl.children.length === 0) {
+      stopFrames = StateMod.appendNodesInFrames(listEl, desiredSpecs, {
+        initialCount: DRAWER_INITIAL_BATCH_SIZE,
+        chunkSize: DRAWER_CHUNK_SIZE,
+        renderNode: materializeDrawerNode,
+        onComplete
+      });
+    } else {
+      const initialNodes = desiredSpecs.slice(0, DRAWER_INITIAL_BATCH_SIZE).map(materializeDrawerNode);
+      reconcileChildOrder(listEl, initialNodes);
+      stopFrames = StateMod.appendNodesInFrames(listEl, desiredSpecs.slice(DRAWER_INITIAL_BATCH_SIZE), {
+        initialCount: 0,
+        chunkSize: DRAWER_CHUNK_SIZE,
+        renderNode: materializeDrawerNode,
+        onComplete
+      });
+    }
+    if (batchDone && listEl._cancelBatch === cancelCurrentBatch) {
+      listEl._cancelBatch = null;
+    }
+  } else {
+    reconcileChildOrder(listEl, desiredSpecs.map(materializeDrawerNode));
+  }
 }
 
 // ---------------------------------------------------------------------------

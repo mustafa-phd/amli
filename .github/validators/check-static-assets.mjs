@@ -121,20 +121,32 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"
   );
 
-  const coreAssetsMatch = swSrc.match(/const\s+CORE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
-  assert(Boolean(coreAssetsMatch), "sw.js missing CORE_ASSETS array");
+  const sharedShellMatch = swSrc.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
+  const routeAssetsMatch = swSrc.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
+  assert(Boolean(sharedShellMatch), "sw.js missing SHARED_SHELL_ASSETS_LIST array");
+  assert(Boolean(routeAssetsMatch), "sw.js missing ROUTE_ASSETS manifest");
+  assert(!swSrc.includes("CORE_ASSETS.slice("), "sw.js must not use fragile CORE_ASSETS.slice(...) indexing");
+  const swManifestBody = `${sharedShellMatch ? sharedShellMatch[1] : ""}\n${routeAssetsMatch ? routeAssetsMatch[1] : ""}`;
   let swVersionedCount = 0;
-  if (coreAssetsMatch) {
-    const coreAssetsBody = coreAssetsMatch[1];
-    swVersionedCount = scanVersionedQueryTags(coreAssetsBody, cacheVer, (assetPath, ver) => {
-      errors.push(`sw.js CORE_ASSETS entry "${assetPath}" has ?v=${ver}, expected ${expectedQuery}`);
+  if (sharedShellMatch && routeAssetsMatch) {
+    swVersionedCount = scanVersionedQueryTags(swManifestBody, cacheVer, (assetPath, ver) => {
+      errors.push(`sw.js manifest entry "${assetPath}" has ?v=${ver}, expected ${expectedQuery}`);
     });
     for (const baseAsset of EXPECTED_SW_VERSIONED_ASSETS) {
       const expectedEntry = `${baseAsset}${expectedQuery}`;
       assert(
-        coreAssetsBody.includes(`'${expectedEntry}'`) || coreAssetsBody.includes(`"${expectedEntry}"`),
-        `sw.js CORE_ASSETS missing expected versioned entry ${expectedEntry}`
+        swManifestBody.includes(`'${expectedEntry}'`) || swManifestBody.includes(`"${expectedEntry}"`),
+        `sw.js manifest missing expected versioned entry ${expectedEntry}`
       );
+    }
+  }
+  const sharedShellSet = new Set(
+    sharedShellMatch ? Array.from(sharedShellMatch[1].matchAll(/'([^']+)'/g), m => m[1]) : []
+  );
+  const routeAssetsMap = new Map();
+  if (routeAssetsMatch) {
+    for (const rm of routeAssetsMatch[1].matchAll(/'(\.\/[^']+\.html)':\s*\[([\s\S]*?)\]/g)) {
+      routeAssetsMap.set(rm[1], new Set(Array.from(rm[2].matchAll(/'([^']+)'/g), m => m[1])));
     }
   }
 
@@ -153,6 +165,18 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     ];
     for (const asset of expectedPageAssets) {
       assert(htmlSrc.includes(asset), `${file} missing expected versioned asset ${asset}`);
+    }
+    const routeKey = `./${file}`;
+    const routeSet = routeAssetsMap.get(routeKey);
+    assert(Boolean(routeSet), `sw.js ROUTE_ASSETS missing route key ${routeKey}`);
+    if (routeSet) {
+      for (const m of htmlSrc.matchAll(/<(?:link|script)\b[^>]*(?:href|src)="(\.\/assets\/(?:css|js)\/[^"]+)"/g)) {
+        const assetRef = m[1];
+        assert(
+          sharedShellSet.has(assetRef) || routeSet.has(assetRef),
+          `${file} asset "${assetRef}" must be covered by sw.js SHARED_SHELL_ASSETS_LIST or ROUTE_ASSETS['${routeKey}']`
+        );
+      }
     }
     assert(
       !/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i.test(htmlSrc) &&
@@ -533,12 +557,13 @@ export async function validateStaticAssets() {
   }
 
   const sw = readText("sw.js");
-  const coreAssetsMatch = sw.match(/const CORE_ASSETS = \[([\s\S]*?)\];/);
-  if (!coreAssetsMatch) {
-    errors.push("sw.js missing CORE_ASSETS");
+  const sharedShellMatch = sw.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
+  const routeAssetsMatch = sw.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
+  if (!sharedShellMatch || !routeAssetsMatch) {
+    errors.push("sw.js missing SHARED_SHELL_ASSETS_LIST or ROUTE_ASSETS");
   } else {
-    for (const s of coreAssetsMatch[1].matchAll(/'([^']+)'/g)) {
-      checkPath("sw.js:CORE_ASSETS", s[1]);
+    for (const s of `${sharedShellMatch[1]}\n${routeAssetsMatch[1]}`.matchAll(/'(\.\/[^']+)'/g)) {
+      checkPath("sw.js:ROUTE_ASSETS", s[1]);
     }
   }
 
@@ -759,10 +784,14 @@ export async function validateSwCacheSafety() {
       mustMatch: [[/Promise\.all\(\[\s*loadCatalogInBackground\(\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}\),\s*downloadOfflineLibraryPack\(\{/, "settings.js must run loadCatalogInBackground and downloadOfflineLibraryPack concurrently via Promise.all"]]
     }
   ]);
-  const coreAssetsMatch = swSrc.match(/const\s+CORE_ASSETS\s*=\s*\[([\s\S]*?)\];/);
-  assert(Boolean(coreAssetsMatch), "sw.js must declare CORE_ASSETS array");
-  if (coreAssetsMatch) {
-    assert(!coreAssetsMatch[1].includes("mafatih_index.json"), "sw.js CORE_ASSETS must keep data/mafatih_index.json out of cold-boot precache");
+  const swSharedMatch = swSrc.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
+  const swRouteMatch = swSrc.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
+  assert(Boolean(swSharedMatch && swRouteMatch), "sw.js must declare SHARED_SHELL_ASSETS_LIST and ROUTE_ASSETS");
+  if (swSharedMatch && swRouteMatch) {
+    assert(
+      !swSharedMatch[1].includes("mafatih_index.json") && !swRouteMatch[1].includes("mafatih_index.json"),
+      "sw.js precache manifest must keep data/mafatih_index.json out of cold-boot precache"
+    );
   }
   const assetsIgnoreRules = readText(".assetsignore")
     .split(/\r?\n/)
@@ -837,12 +866,40 @@ export async function validateSwCacheSafety() {
     `sw.js upgrade precacheAssets must fetch ./data/sources_catalog.json and ./data/cities.json with { cache: 'no-cache' } (got sources=${upgradeByUrl.get("./data/sources_catalog.json")}, cities=${upgradeByUrl.get("./data/cities.json")})`
   );
 
+  const secondaryVersionedAssets = [
+    `./assets/css/calendar.min.css?v=${cacheVer}`,
+    `./assets/js/pages/calendar.min.js?v=${cacheVer}`,
+    `./assets/css/library.min.css?v=${cacheVer}`,
+    `./assets/js/pages/library.min.js?v=${cacheVer}`,
+    `./assets/css/tracker.min.css?v=${cacheVer}`,
+    `./assets/js/pages/tracker.min.js?v=${cacheVer}`,
+    `./assets/css/settings.min.css?v=${cacheVer}`,
+    `./assets/js/pages/settings.min.js?v=${cacheVer}`,
+    `./assets/css/deed-shared.min.css?v=${cacheVer}`,
+    `./assets/css/aml.min.css?v=${cacheVer}`,
+    `./assets/js/pages/aml.min.js?v=${cacheVer}`
+  ];
+  const secondaryUnversionedJs = [
+    "./assets/js/collections-prefs.min.js",
+    "./assets/js/search-helpers.min.js",
+    "./assets/js/worship-history.min.js",
+    "./assets/js/tasbih-state.min.js",
+    "./assets/js/notif-ui.min.js"
+  ];
+  for (const asset of secondaryUnversionedJs) {
+    assert(
+      upgradeByUrl.get(asset) === "no-cache",
+      `sw.js upgrade precacheAssets must fetch secondary unversioned JS ${asset} with { cache: 'no-cache' } (got ${upgradeByUrl.get(asset)})`
+    );
+  }
+
   const versionedAndImmutableSamples = [
     `./assets/js/pages/times.min.js?v=${cacheVer}`,
     `./assets/css/base.min.css?v=${cacheVer}`,
     "./assets/fonts/noto-kufi-arabic-core.woff2",
     "./assets/icons/icon-192.png",
-    "./assets/icons/favicon.svg"
+    "./assets/icons/favicon.svg",
+    ...secondaryVersionedAssets
   ];
   for (const asset of versionedAndImmutableSamples) {
     assert(
@@ -858,9 +915,9 @@ export async function validateSwCacheSafety() {
       clients: [{ url: `${ORIGIN}/settings` }],
       expectedHtmlRoutes: ["./settings"],
       excludedHtmlRoutes: ["./", "./calendar", "./library", "./tracker", "./aml"],
-      forceCache: ["./assets/js/core-app.min.js", "./assets/js/state.min.js"],
-      defaultCache: [`./assets/css/base.min.css?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"],
-      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json"]
+      forceCache: ["./assets/js/core-app.min.js", "./assets/js/state.min.js", "./assets/js/tasbih-state.min.js", "./assets/js/notif-ui.min.js", "./assets/js/collections-prefs.min.js"],
+      defaultCache: [`./assets/css/base.min.css?v=${cacheVer}`, `./assets/css/settings.min.css?v=${cacheVer}`, `./assets/js/pages/settings.min.js?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"],
+      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, `./assets/css/calendar.min.css?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json"]
     },
     {
       label: "with no window clients",
@@ -875,8 +932,9 @@ export async function validateSwCacheSafety() {
       clients: [{ url: `${ORIGIN}/aml?id=1` }],
       expectedHtmlRoutes: ["./aml"],
       excludedHtmlRoutes: ["./", "./calendar", "./library", "./tracker", "./settings"],
-      forceCache: ["./data/sources_catalog.json"],
-      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json"]
+      forceCache: ["./data/sources_catalog.json", "./assets/js/tasbih-state.min.js"],
+      defaultCache: [`./assets/css/deed-shared.min.css?v=${cacheVer}`, `./assets/css/aml.min.css?v=${cacheVer}`, `./assets/js/pages/aml.min.js?v=${cacheVer}`],
+      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, `./assets/css/settings.min.css?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json"]
     },
     {
       label: "on /",
@@ -884,7 +942,8 @@ export async function validateSwCacheSafety() {
       expectedHtmlRoutes: ["./"],
       excludedHtmlRoutes: ["./calendar", "./library", "./tracker", "./settings", "./aml"],
       forceCache: ["./data/mafatih_home_index.json"],
-      excluded: ["./data/cities.json", "./data/sources_catalog.json"]
+      defaultCache: [`./assets/css/times.min.css?v=${cacheVer}`, `./assets/js/pages/times.min.js?v=${cacheVer}`],
+      excluded: ["./data/cities.json", "./data/sources_catalog.json", ...secondaryVersionedAssets, ...secondaryUnversionedJs]
     }
   ];
   for (const fc of freshInstallCases) {
@@ -927,8 +986,14 @@ export async function validateSwCacheSafety() {
     for (const route of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
       assert(warmedByUrl.get(route) === "force-cache", `WARM_SECONDARY_ROUTES must fetch missing route ${route} with { cache: 'force-cache' } (got ${warmedByUrl.get(route)})`);
     }
+    for (const asset of secondaryVersionedAssets) {
+      assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch versioned secondary asset ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
+    }
+    for (const asset of secondaryUnversionedJs) {
+      assert(warmedByUrl.get(asset) === "no-cache", `WARM_SECONDARY_ROUTES must fetch unversioned secondary JS ${asset} with { cache: 'no-cache' } (got ${warmedByUrl.get(asset)})`);
+    }
     const warmCache = await warmSandbox.store.caches.open(cacheName);
-    for (const key of ["./index.html", "./calendar.html", "./library.html", "./tracker.html", "./settings.html", "./aml.html"]) {
+    for (const key of ["./index.html", "./calendar.html", "./library.html", "./tracker.html", "./settings.html", "./aml.html", ...secondaryVersionedAssets, ...secondaryUnversionedJs]) {
       const hit = await warmCache.match(key);
       assert(Boolean(hit && hit.ok), `WARM_SECONDARY_ROUTES must populate ${key} in ${cacheName}`);
     }

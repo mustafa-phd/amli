@@ -1126,6 +1126,38 @@ export async function validateLibrarySearchPicker() {
     assert(persistedFriday && persistedFriday.items.includes(52), "Toggling item in picker must persist to localStorage immediately");
     assert(dynamicEls.get("libPickerSelectedCount").textContent === "في المجموعة: 2", "Toggling item in picker must update picker selected count live");
 
+    // Filtered picker search with >8 matches mounts 8 rows immediately, streams remaining on frame flush, and cancels stale batches on new input
+    const origConnectedDesc = Object.getOwnPropertyDescriptor(pickerList, "isConnected");
+    Object.defineProperty(pickerList, "isConnected", { value: true, configurable: true });
+    pickerSearch.value = "دعاء";
+    pickerSearch.oninput({ target: pickerSearch });
+    assert(pickerList.children.length === 8, `Expected filtered picker search (>8 matches) to mount 8 initial rows synchronously, got ${pickerList.children.length}`);
+    // Typing a new query mid-batch cancels the stale chunked batch cleanly
+    pickerSearch.value = "زياره عاشوراء";
+    pickerSearch.oninput({ target: pickerSearch });
+    frames.flush();
+    assert(pickerList.children.length === 1, `Expected new input mid-batch to cancel stale rows and show 1 match, got ${pickerList.children.length}`);
+    // Full frame flush on >8 filtered matches mounts the full page (15)
+    pickerSearch.value = "دعاء";
+    pickerSearch.oninput({ target: pickerSearch });
+    assert(pickerList.children.length === 8, `Expected 8 initial rows before frame flush, got ${pickerList.children.length}`);
+    frames.flush();
+    assert(pickerList.children.length === DEED_PICKER_PAGE_SIZE, `Expected ${DEED_PICKER_PAGE_SIZE} filtered rows after frame flush, got ${pickerList.children.length}`);
+    if (origConnectedDesc) Object.defineProperty(pickerList, "isConnected", origConnectedDesc);
+    else delete pickerList.isConnected;
+    // Source-level regression check for idle precomputation pause/debounced-resume and .lib-picker-wrap containment
+    const libraryJsSrc = readText("assets/js/pages/library.js");
+    const libraryCssSrc = readText("assets/css/library.css");
+    assert(
+      /const\s+scheduleIdleLibrarySearchResume\s*=\s*debounce\(/.test(libraryJsSrc) &&
+      /searchInput\.oninput\s*=\s*e\s*=>\s*\{[\s\S]*?runIdleLibrarySearchPrecomputation\.pause\(\)[\s\S]*?scheduleIdleLibrarySearchResume\.cancel\(\)/.test(libraryJsSrc),
+      "library.js must pause idle search precomputation on #libPickerSearchInput oninput and resume via debounced helper"
+    );
+    assert(
+      /\.lib-picker-wrap\{[^}]*contain:layout style/.test(libraryCssSrc),
+      "assets/css/library.css must declare contain:layout style on .lib-picker-wrap"
+    );
+
     // 2g. Cross-tab storage sync preserves zero write-backs and updates library
     ls.resetWriteCount();
     ls.map.set(COLLECTIONS_KEY, JSON.stringify([
@@ -1589,8 +1621,8 @@ export async function validateHomeDeedSearch(datasets) {
     const desktopBatchSize = Number(timesJs.match(/const SHELF_DESKTOP_INITIAL_BATCH_SIZE\s*=\s*(\d+);/)?.[1] || 0);
     const shelfChunkSize = Number(timesJs.match(/const SHELF_CHUNK_SIZE\s*=\s*(\d+);/)?.[1] || 0);
     assert(
-      mobileBatchSize >= 48 && desktopBatchSize >= 60 && shelfChunkSize >= 24,
-      `times.js shelf single-pass batch thresholds must be >=48 mobile / >=60 desktop / >=24 chunk so typical 25-node shelves commit in one pass (got ${mobileBatchSize}/${desktopBatchSize}/${shelfChunkSize})`
+      mobileBatchSize >= 8 && mobileBatchSize <= 12 && desktopBatchSize >= 60 && shelfChunkSize >= 24,
+      `times.js shelf batch thresholds must be 8-12 mobile / >=60 desktop / >=24 chunk so mobile expansion streams via appendNodesInFrames (got ${mobileBatchSize}/${desktopBatchSize}/${shelfChunkSize})`
     );
 
     // 4e. Runtime check: pre-mounted synchronous toolbar hydrates in place without duplicating node & preserves early input

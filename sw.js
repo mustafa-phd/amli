@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v52';
+const CACHE_NAME = 'amli-v53';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -31,35 +31,6 @@ const PRECACHE_CONCURRENCY = 4;
 const SECONDARY_WARM_CONCURRENCY = 2;
 const OBLIGATORY_ADHAN_STATION_IDS = new Set(['subh', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha']);
 const EXCUSED_MUTE_STATION_IDS = new Set([...OBLIGATORY_ADHAN_STATION_IDS, 'imsak', 'iftar']);
-const CORE_ASSETS = [
-  './index.html',
-  './calendar.html',
-  './library.html',
-  './tracker.html',
-  './settings.html',
-  './aml.html',
-  './manifest.json',
-  './assets/icons/icon-192.png',
-  './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=52',
-  './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=52',
-  './assets/css/base.min.css?v=52',
-  './assets/js/state.min.js',
-  './assets/js/core-app.min.js',
-  './assets/css/times.min.css?v=52',
-  './assets/js/pages/times.min.js?v=52',
-  './assets/js/astro-engine.min.js',
-  './assets/js/worship-engine.min.js',
-  './assets/js/catalog-store.min.js',
-  './data/mafatih_home_index.json',
-  './data/calendar_schedule.json',
-  './data/sources_catalog.json',
-  './data/cities.json'
-];
-const SHARED_SHELL_ASSETS = new Set(CORE_ASSETS.slice(6, 15));
-const AML_ONLY_ASSETS = new Set(['./data/sources_catalog.json']);
-const DEFERRED_FRESH_ASSETS = new Set(['./data/cities.json']);
 const HTML_CLEAN_ROUTES = {
   './index.html': './',
   './calendar.html': './calendar',
@@ -69,6 +40,73 @@ const HTML_CLEAN_ROUTES = {
   './aml.html': './aml'
 };
 const HTML_PAGES = Object.keys(HTML_CLEAN_ROUTES);
+const SHARED_SHELL_ASSETS_LIST = [
+  './manifest.json',
+  './assets/icons/icon-192.png',
+  './assets/icons/favicon.svg',
+  './assets/icons/sprite.svg?v=53',
+  './assets/fonts/noto-kufi-arabic-core.woff2',
+  './assets/js/skeleton-boot.min.js?v=53',
+  './assets/css/base.min.css?v=53',
+  './assets/js/state.min.js',
+  './assets/js/core-app.min.js'
+];
+const SHARED_SHELL_ASSETS = new Set(SHARED_SHELL_ASSETS_LIST);
+const ROUTE_ASSETS = {
+  './index.html': [
+    './assets/css/times.min.css?v=53',
+    './assets/js/pages/times.min.js?v=53',
+    './assets/js/astro-engine.min.js',
+    './assets/js/worship-engine.min.js',
+    './assets/js/catalog-store.min.js',
+    './data/mafatih_home_index.json',
+    './data/calendar_schedule.json'
+  ],
+  './calendar.html': [
+    './assets/css/calendar.min.css?v=53',
+    './assets/js/pages/calendar.min.js?v=53',
+    './assets/js/astro-engine.min.js',
+    './assets/js/collections-prefs.min.js',
+    './assets/js/catalog-store.min.js',
+    './assets/js/search-helpers.min.js'
+  ],
+  './library.html': [
+    './assets/css/library.min.css?v=53',
+    './assets/js/pages/library.min.js?v=53',
+    './assets/js/astro-engine.min.js',
+    './assets/js/collections-prefs.min.js',
+    './assets/js/search-helpers.min.js'
+  ],
+  './tracker.html': [
+    './assets/css/tracker.min.css?v=53',
+    './assets/js/pages/tracker.min.js?v=53',
+    './assets/js/astro-engine.min.js',
+    './assets/js/worship-history.min.js'
+  ],
+  './settings.html': [
+    './assets/css/settings.min.css?v=53',
+    './assets/js/pages/settings.min.js?v=53',
+    './assets/js/tasbih-state.min.js',
+    './assets/js/astro-engine.min.js',
+    './assets/js/notif-ui.min.js',
+    './assets/js/collections-prefs.min.js'
+  ],
+  './aml.html': [
+    './assets/css/deed-shared.min.css?v=53',
+    './assets/css/aml.min.css?v=53',
+    './assets/js/pages/aml.min.js?v=53',
+    './assets/js/tasbih-state.min.js',
+    './data/sources_catalog.json'
+  ]
+};
+const AML_ONLY_ASSETS = new Set(['./data/sources_catalog.json']);
+const DEFERRED_FRESH_ASSETS = new Set(['./data/cities.json']);
+const CORE_ASSETS = Array.from(new Set([
+  ...HTML_PAGES,
+  ...SHARED_SHELL_ASSETS_LIST,
+  ...Object.values(ROUTE_ASSETS).flat(),
+  ...DEFERRED_FRESH_ASSETS
+]));
 const SELF_ORIGIN = self.location.origin;
 const ROOT_PATH = new URL('./', self.location.href).pathname;
 const MANIFEST_PATH = new URL('./manifest.json', self.location.href).pathname;
@@ -127,46 +165,57 @@ function selectFreshInstallAssets(clientsList) {
     return CORE_ASSETS.filter(url => !AML_ONLY_ASSETS.has(url) && !DEFERRED_FRESH_ASSETS.has(url));
   }
   const activeHtmlPages = new Set();
-  let needsHome = false;
-  let needsAml = false;
   for (const client of list) {
     if (!client?.url) continue;
     try {
       const key = HTML_PATH_TO_KEY.get(new URL(client.url).pathname);
       if (key) activeHtmlPages.add(key);
-      if (key === './index.html') needsHome = true;
-      else if (key === './aml.html') needsAml = true;
     } catch {}
   }
   if (activeHtmlPages.size === 0) {
     activeHtmlPages.add('./index.html');
-    needsHome = true;
   }
-  return CORE_ASSETS.filter(url => {
-    if (DEFERRED_FRESH_ASSETS.has(url)) return false;
-    if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) return activeHtmlPages.has(url);
-    if (SHARED_SHELL_ASSETS.has(url)) return true;
-    if (AML_ONLY_ASSETS.has(url)) return needsAml;
-    return needsHome;
-  });
+  const selected = new Set([...activeHtmlPages, ...SHARED_SHELL_ASSETS_LIST]);
+  for (const htmlKey of activeHtmlPages) {
+    const routeList = ROUTE_ASSETS[htmlKey] || [];
+    for (const url of routeList) {
+      if (!DEFERRED_FRESH_ASSETS.has(url)) selected.add(url);
+    }
+  }
+  return Array.from(selected);
 }
 
 async function warmSecondaryRoutes() {
   try {
     const cache = await getCache(CACHE_NAME);
-    const missing = [];
+    const candidates = new Set(HTML_PAGES);
     for (const htmlKey of HTML_PAGES) {
-      const existing = await cache.match(htmlKey);
-      if (!existing || !existing.ok) missing.push(htmlKey);
+      const routeList = ROUTE_ASSETS[htmlKey] || [];
+      for (const url of routeList) {
+        if (url.includes('/assets/css/') || url.includes('/assets/js/')) {
+          candidates.add(url);
+        }
+      }
+    }
+    const missing = [];
+    for (const url of candidates) {
+      const existing = await cache.match(url);
+      if (!existing || !existing.ok) missing.push(url);
     }
     if (!missing.length) return;
-    await runWithConcurrency(missing, SECONDARY_WARM_CONCURRENCY, async htmlKey => {
+    await runWithConcurrency(missing, SECONDARY_WARM_CONCURRENCY, async url => {
       try {
-        let res = await fetch(HTML_CLEAN_ROUTES[htmlKey], { cache: 'force-cache' });
-        if (!res || res.status === 404) res = await fetch(htmlKey, { cache: 'force-cache' });
+        let res;
+        if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
+          res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'force-cache' });
+          if (!res || res.status === 404) res = await fetch(url, { cache: 'force-cache' });
+        } else {
+          const cacheMode = url.includes('?v=') ? 'default' : 'no-cache';
+          res = await fetch(url, { cache: cacheMode });
+        }
         if (!res || !res.ok || res.status !== 200) return;
         const clean = await sanitizeResponse(res);
-        if (!clean.redirected) await cache.put(htmlKey, clean);
+        if (!clean.redirected) await cache.put(url, clean);
       } catch {}
     });
   } catch {}

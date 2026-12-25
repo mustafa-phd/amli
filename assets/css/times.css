@@ -71,12 +71,12 @@
 .w-drawer-chev{transition:transform .2s var(--m-emph)}
 .w-drawer-toggle[aria-expanded="true"] .w-drawer-chev{transform:rotate(180deg)}
 
-.w-drawer-panel{border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));background:var(--c-sc-lowest);color:var(--c-on-surface);padding:8px;display:flex;flex-direction:column;gap:8px}
+.w-drawer-panel{border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));background:var(--c-sc-lowest);color:var(--c-on-surface);padding:8px;display:flex;flex-direction:column;gap:8px;contain:layout style}
 .w-drawer-toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-width:0}
 .w-drawer-search{flex:1 1 185px;min-width:0;max-width:100%;margin:0;min-height:44px}
 .w-drawer-filter-chip{padding:0 12px;font-size:0.6875rem}
-.w-drawer-list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;list-style:none;margin:0;padding:0;max-height:min(320px,45dvh);overflow-y:auto;overscroll-behavior:contain}
-.w-drawer-item-row{min-width:0;display:flex}
+.w-drawer-list{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;list-style:none;margin:0;padding:0;max-height:min(320px,45dvh);overflow-y:auto;overscroll-behavior:contain;contain:layout style}
+.w-drawer-item-row{min-width:0;display:flex;content-visibility:auto;contain-intrinsic-size:auto 54px}
 .w-drawer-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:8px 10px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 75%,transparent));color:var(--c-on-surface);text-align:start;--sl:var(--c-on-surface)}
 .w-drawer-item.is-done{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-low));border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant)))}
 .w-drawer-item.is-done .w-drawer-item-title{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent);color:var(--c-on-surface-variant)}
@@ -277,5 +277,5 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
 @media print{
   #stickyClockBar{display:none!important}
   .w-card-wrap,.prayer-group{break-inside:avoid;box-shadow:none!important;background:#fff!important;color:#000!important;border-color:#999!important}
-  .shelf-deed-btn{content-visibility:visible!important;contain-intrinsic-size:auto!important}
+  .shelf-deed-btn,.w-drawer-item-row{content-visibility:visible!important;contain-intrinsic-size:auto!important}
 }
