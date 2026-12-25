@@ -2409,14 +2409,7 @@ function renderWorshipTimes() {
   if (!state.renderedTabs.tracker) {
     state.dirtyTabs.tracker = true;
   }
-  if (!wasFirstPaint && canDeferSecondaryRender()) {
-    deferredSecondaryPassTimerId = setTimeout(() => {
-      deferredSecondaryPassTimerId = null;
-      runPostRenderSecondary();
-    }, 0);
-  } else {
-    runPostRenderSecondary();
-  }
+  runPostRenderSecondary();
 }
 
 function tickWorshipClock() {
