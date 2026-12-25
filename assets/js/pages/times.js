@@ -2572,6 +2572,7 @@ function syncWorshipToggleSummary() {
 
   if (btnBadge) {
     btnBadge.textContent = String(activeCount);
+    btnBadge.removeAttribute("data-sk");
     btnBadge.hidden = activeCount === 0;
   }
 

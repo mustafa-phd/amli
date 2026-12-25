@@ -158,6 +158,36 @@
   addEventListener("pagehide", () => { saveSnaps(); flushText(); });
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") { saveSnaps(); flushText(); } });
 
+  /* ---- 2b) filter count badge shimmer only when stored count !== 4 ---- */
+  const worshipHost = document.getElementById("worshipSections");
+  const filterBadge = worshipHost?.dataset?.bootSkeleton === "1" ? document.getElementById("worshipFilterBtnBadge") : null;
+  if (filterBadge) {
+    let f = {};
+    try {
+      const raw = store.get("mafatih_timer_filters_v1");
+      if (raw) { const p = JSON.parse(raw); if (p && typeof p === "object" && !Array.isArray(p)) f = p; }
+    } catch {}
+    const nawafil = typeof f.nawafil === "boolean" ? f.nawafil : false;
+    const nightPrayer = nawafil ? true : (typeof f.nightPrayer === "boolean" ? f.nightPrayer : false);
+    const taqibat = typeof f.taqibat === "boolean" ? f.taqibat : true;
+    const adhkar = typeof f.adhkar === "boolean" ? f.adhkar : true;
+    const fastRecommended = typeof f.fastRecommended === "boolean" ? f.fastRecommended : false;
+    const toggles = (store.get("mafatih_shuruq") === "1" ? 1 : 0)
+      + (store.get("mafatih_asr_fadila") === "1" ? 1 : 0)
+      + (store.get("mafatih_isha_opt") === "1" ? 1 : 0);
+    const storedCount = 2 + (nightPrayer ? 1 : 0) + (nawafil ? 1 : 0) + (taqibat ? 1 : 0) + (adhkar ? 1 : 0) + (fastRecommended ? 1 : 0) + toggles;
+    if (storedCount !== 4) {
+      filterBadge.setAttribute("data-sk", "");
+      let tid = 0;
+      const done = () => { filterBadge.removeAttribute("data-sk"); mo.disconnect(); clearTimeout(tid); };
+      const mo = new MutationObserver(() => {
+        if (filterBadge.textContent.trim() !== "4" || !filterBadge.hasAttribute("data-sk")) done();
+      });
+      mo.observe(filterBadge, { childList: true, characterData: true, attributes: true, attributeFilter: ["data-sk"] });
+      tid = setTimeout(done, TIMEOUT);
+    }
+  }
+
   /* ---- 3) list hosts ---- */
   for (const id of ["globalSearchGrid", "libraryCollectionGrid", "trackerHistoryGrid", "trackerObligatoryGrid", "readerCollectionList"]) {
     const el = document.getElementById(id);

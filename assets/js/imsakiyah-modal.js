@@ -384,8 +384,9 @@ function createMonthlyTimetableRowSkeleton(timeColCount = 4) {
   const hijriDateEl = el("span", { class: "imsakiyah-date-hijri" }, hijriDateText);
   const dayMainEl = el("div", { class: "imsakiyah-day-main" }, dayLabelEl, hijriDateEl);
   const gregDateText = document.createTextNode("");
-  const gregDateEl = el("div", { class: "imsakiyah-date-greg" }, gregDateText);
-  const dateCell = el("td", { class: "imsakiyah-date-cell", role: "cell" }, dayMainEl, gregDateEl);
+  const gregDateEl = el("span", { class: "imsakiyah-date-greg" }, gregDateText);
+  const dateSubEl = el("div", { class: "imsakiyah-date-sub" }, gregDateEl);
+  const dateCell = el("td", { class: "imsakiyah-date-cell", role: "cell" }, dayMainEl, dateSubEl);
 
   const timeCellTexts = Array.from({ length: timeColCount }, () => document.createTextNode(""));
   const timeCells = timeCellTexts.map(v => el("td", { class: "imsakiyah-time-cell", role: "cell" }, v));
@@ -398,7 +399,7 @@ function createMonthlyTimetableRowSkeleton(timeColCount = 4) {
     cueEl: null,
     srFastEl: null,
     todayBadgeEl: null,
-    fastMetaEl: null,
+    dateSubEl,
     fastBadgeEl: null,
     fastBadgeText: null,
     hijriDateEl,
@@ -463,23 +464,21 @@ function syncMonthlyTimetableRow(tr, row, timeCols = getActiveImsakiyahTimeColum
   }
 
   if (dayParts.hasOccasionBadge) {
-    if (!slots.fastMetaEl) {
+    if (!slots.fastBadgeEl) {
       slots.fastBadgeText = document.createTextNode(dayParts.occasionText);
       slots.fastBadgeEl = el("span", {
         class: "imsakiyah-fast-badge is-recommended",
         title: dayParts.occasionText || undefined
       }, slots.fastBadgeText);
-      slots.fastMetaEl = el("div", { class: "imsakiyah-fast-meta" }, slots.fastBadgeEl);
-      slots.dateCell.appendChild(slots.fastMetaEl);
+      slots.dateSubEl.appendChild(slots.fastBadgeEl);
     } else {
       if (slots.fastBadgeText.nodeValue !== dayParts.occasionText) {
         slots.fastBadgeText.nodeValue = dayParts.occasionText;
       }
       if (slots.fastBadgeEl.title !== dayParts.occasionText) slots.fastBadgeEl.title = dayParts.occasionText;
     }
-  } else if (slots.fastMetaEl) {
-    slots.fastMetaEl.remove();
-    slots.fastMetaEl = null;
+  } else if (slots.fastBadgeEl) {
+    slots.fastBadgeEl.remove();
     slots.fastBadgeEl = null;
     slots.fastBadgeText = null;
   }
@@ -518,10 +517,10 @@ function serializeMonthlyRowFallbackHtml(row, timeCols = getActiveImsakiyahTimeC
   const p = buildMonthlyTimetableDayCellParts(row);
   const cue = p.isFasting ? `<span class="imsakiyah-fast-cue" aria-hidden="true">${ic("dark_mode", "s14")}</span><span class="sr-only">يوم صيام</span>` : "";
   const today = row.isToday ? '<span class="imsakiyah-today-badge">اليوم</span>' : "";
-  const fast = p.hasOccasionBadge ? `<div class="imsakiyah-fast-meta"><span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(p.occasionText)}">${escapeHtml(p.occasionText)}</span></div>` : "";
+  const fast = p.hasOccasionBadge ? `<span class="imsakiyah-fast-badge is-recommended" title="${escapeHtml(p.occasionText)}">${escapeHtml(p.occasionText)}</span>` : "";
   const dateTexts = getMonthlyRowDateTexts(row);
   const timeVals = getMonthlyRowTimeTexts(row, timeCols);
-  return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-date-cell" role="cell"><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">${escapeHtml(p.dayLabel)}</span><span class="imsakiyah-date-hijri">${escapeHtml(dateTexts.hijriText)}${cue}</span>${today}</div><div class="imsakiyah-date-greg">${escapeHtml(dateTexts.gregText)}</div>${fast}</td>${timeVals.map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
+  return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-date-cell" role="cell"><div class="imsakiyah-day-main"><span class="imsakiyah-day-name">${escapeHtml(p.dayLabel)}</span><span class="imsakiyah-date-hijri">${escapeHtml(dateTexts.hijriText)}${cue}</span>${today}</div><div class="imsakiyah-date-sub"><span class="imsakiyah-date-greg">${escapeHtml(dateTexts.gregText)}</span>${fast}</div></td>${timeVals.map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
 }
 
 function cleanupMonthlyTimetableModal() {

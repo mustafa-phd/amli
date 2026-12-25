@@ -52,6 +52,7 @@
 .worship-filter-icon-btn.has-active-filters{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
 .worship-filter-icon-btn.is-open,.worship-filter-icon-btn[aria-expanded="true"]{background:var(--c-primary-container);color:var(--c-on-primary-container);border-radius:var(--shape-md);box-shadow:var(--e1);--sl:var(--c-on-primary-container)}
 .wo-filter-btn-badge{position:absolute;top:-4px;inset-inline-start:-4px;min-width:16px;min-height:16px;padding:0 4px;border-radius:var(--shape-sm);background:var(--c-primary);color:var(--c-on-primary);font:700 0.625rem/1.6 var(--f);text-align:center;box-shadow:0 0 0 2px var(--c-surface);pointer-events:none;font-variant-numeric:tabular-nums}
+#worshipFilterBtnBadge[data-sk]{--sk-w:16px}
 
 /* Worship Cards (M3 Opus Cards & Segmented Drawer Lists) */
 .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
@@ -73,7 +74,7 @@
 .wo-toggle-badge,.w-drawer-count,.anytime-shelf-badge,.shelf-group-count{display:inline-flex;align-items:center;justify-content:center;border-radius:var(--shape-sm);background:var(--c-secondary-container);color:var(--c-on-secondary-container);white-space:nowrap;flex:none}
 .w-drawer-count,.shelf-group-count{min-width:20px;min-height:18px;font:700 0.625rem/1.4 var(--f)}
 .w-drawer-count{padding:2px 6px}
-.w-card-wrap.active-now .w-drawer-count{background:var(--c-primary-container);color:var(--c-on-primary-container)}
+.w-card-wrap.active-now .w-drawer-count{background:color-mix(in srgb,#000 24%,var(--hero-clock-bg));color:#FFFFFF}
 .w-drawer-chev,.anytime-shelf-chev{transition:transform var(--spring-fast)}
 :is(.w-drawer-toggle,.anytime-shelf-toggle)[aria-expanded="true"] :is(.w-drawer-chev,.anytime-shelf-chev){transform:rotate(180deg)}
 
@@ -231,8 +232,8 @@
 }
 /* Zero-Shift High-Contrast Boundaries (Home) */
 html[data-contrast="high"] :where(.header-timetable-btn,.worship-filter-icon-btn,.w-drawer-item,.anytime-shelf,.shelf-deed-btn,.header-progress-pill,.sw-row,.w-card-wrap,.prayer-group,.state-pill):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
-html[data-contrast="high"] :where(.hero-qibla-btn,.loc-pill,.mini-clock):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hero-clock-border)}
-html[data-contrast="high"] :where(.w-card-wrap.active-now .w-drawer-count,.w-card-wrap.active-now .state-pill--active):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--c-on-primary-container)}
+html[data-contrast="high"] :where(.hero-qibla-btn,.loc-pill,.mini-clock,.w-card-wrap.active-now .w-drawer-count):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hero-clock-border)}
+html[data-contrast="high"] .w-card-wrap.active-now .state-pill--active:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--c-on-primary-container)}
 html[data-contrast="high"] .sw-row.is-locked,html[data-contrast="high"] .sw-row.is-disabled{opacity:1;box-shadow:none;outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 html[data-contrast="high"] .hero-clock{box-shadow:0 0 0 1px var(--c-on-surface-variant),var(--e1);--hc-border-c:var(--hero-clock-border)}
 html[data-contrast="high"] :where(.worship-options-disclosure,.daily-untimed-shelf,.worship-location-empty):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e1)}
@@ -241,7 +242,7 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
 @media (prefers-reduced-motion:reduce){.sticky-clock-bar{transform:none!important}}
 @media (forced-colors:active){
   .state-pill{border:1px solid var(--fc-track-border)}
-  .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock{border:1px solid var(--fc-track-border)}
+  .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock,.w-card-wrap.active-now .w-drawer-count{border:1px solid var(--fc-track-border)}
   .header-timetable-btn,.worship-filter-icon-btn,.header-progress-pill,.sw-row,.sticky-clock-card,.worship-location-empty{border:1px solid ButtonBorder}
 }
 
