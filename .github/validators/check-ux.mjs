@@ -1794,11 +1794,19 @@ export function validateA11y() {
     "tr.is-fasting-obligatory .imsakiyah-date-cell", "border-inline-start:4px solid var(--fc-active-bg)",
     "tr.is-fasting-recommended .imsakiyah-date-cell", "border-inline-start:4px double var(--fc-track-border)",
     "tr.is-today{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg)}",
-    ".imsakiyah-today-badge{forced-color-adjust:none;background:var(--fc-active-fg);color:var(--fc-active-bg)", ".imsakiyah-fast-cue{color:var(--fc-active-fg)}"
+    ".imsakiyah-today-badge{forced-color-adjust:none;background:var(--fc-active-fg);color:var(--fc-active-bg)",
+    ".imsakiyah-table tbody tr.is-today :is(.imsakiyah-date-greg,.imsakiyah-fast-cue){color:var(--fc-active-fg)}"
   ]) {
     assert(overlaysFcBlock.includes(token), `assets/css/overlays.css @media (forced-colors:active) missing a11y rule: ${token}`);
   }
   assert(overlaysFcBlock.indexOf("tr.is-today") > overlaysFcBlock.lastIndexOf("tr.is-fasting-recommended"), "assets/css/overlays.css @media (forced-colors:active) must place tr.is-today rules after fasting row rules");
+  const adhanBannerRule = overlaysCss.match(/\.adhan-banner\{([^}]*)\}/)?.[1] || "";
+  const adhanBannerInfoRule = overlaysCss.match(/\.adhan-banner-info\{([^}]*)\}/)?.[1] || "";
+  const adhanBannerBtnRule = overlaysCss.match(/\.adhan-banner-btn\{([^}]*)\}/)?.[1] || "";
+  assert(adhanBannerRule.includes("flex-wrap:wrap"), "assets/css/overlays.css .adhan-banner must enable flex-wrap:wrap for 320px viewports");
+  assert(adhanBannerInfoRule.includes("flex:1 1 ") && !adhanBannerInfoRule.includes("flex:1 1 auto"), "assets/css/overlays.css .adhan-banner-info must specify a flexible width basis for readable wrapped text");
+  assert(Boolean(adhanBannerBtnRule) && !/min-height\s*:/.test(adhanBannerBtnRule), "assets/css/overlays.css .adhan-banner-btn must inherit 44px min-height from .btn without shrinking");
+  assert(!overlaysCss.includes(".adhan-banner-stop"), "assets/css/overlays.css must not keep unused .adhan-banner-stop rule");
   const qiblaBearingRayRule = overlaysCss.match(/\.qibla-bearing-ray\{([^}]*)\}/)?.[1] || "";
   assert(qiblaBearingRayRule.includes("stroke:var(--c-primary)") && !qiblaBearingRayRule.includes("color-mix("), "assets/css/overlays.css .qibla-bearing-ray must use solid stroke:var(--c-primary) without translucent color-mix [WCAG 2.2 SC 1.4.11]");
   assert([/\.qibla-ring-outer\{([^}]*)\}/, /\.qibla-tick-med\{([^}]*)\}/, /\.qibla-heading-tail\{([^}]*)\}/].every(re => (overlaysCss.match(re)?.[1] || "").includes("stroke:var(--c-outline)")), "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]");

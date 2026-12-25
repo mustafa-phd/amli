@@ -328,7 +328,7 @@ function ensureAdhanBanner() {
     '</div>' +
     '<div class="adhan-banner-actions">' +
       `<button type="button" class="btn sl adhan-banner-btn" id="adhanBannerPlayBtn" hidden>${ic("play_circle", "s16")}<span>تشغيل الأذان</span></button>` +
-      `<button type="button" class="btn tonal sl adhan-banner-btn adhan-banner-stop" id="adhanStopBtn" aria-label="إيقاف الأذان">${ic("notifications_off", "s16")}<span>إيقاف الأذان</span></button>` +
+      `<button type="button" class="btn btn-danger sl adhan-banner-btn" id="adhanStopBtn" aria-label="إيقاف الأذان">${ic("notifications_off", "s16")}<span>إيقاف الأذان</span></button>` +
       `<button type="button" class="icon-btn sl adhan-banner-close" id="adhanBannerCloseBtn" aria-label="إغلاق شريط الأذان">${ic("close", "s16")}</button>` +
     '</div>';
   document.body.appendChild(banner);
@@ -355,9 +355,13 @@ function showAdhanBanner(text, opts = {}) {
   const stopBtn = $("#adhanStopBtn");
   if (textEl) textEl.textContent = text || "الأذان";
   if (playBtn) {
+    const playLabel = opts.playLabel || (isAdhanClipMode(opts.clipId) ? "تشغيل الأذان" : "تشغيل التنبيه");
     playBtn.hidden = !opts.needsGesture;
     playBtn.dataset.clipId = opts.clipId || "";
     playBtn.dataset.stationName = opts.stationName || "";
+    const playLabelEl = playBtn.querySelector?.("span");
+    if (playLabelEl) playLabelEl.textContent = playLabel;
+    else playBtn.textContent = playLabel;
   }
   if (stopBtn) stopBtn.hidden = Boolean(opts.needsGesture);
   showTopLayerPopover(banner);
@@ -418,8 +422,9 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const clipId = clipIdOverride || prefs.soundMode;
   if (!isAdhanClipMode(clipId)) return { played: false, cached: false, reason: "invalid" };
   const clip = ADHAN_CLIPS[clipId];
-  const label = opts.stationName ? `الأذان — ${opts.stationName}` : clip.label;
-  const stationName = opts.stationName || clip.label;
+  const rawName = typeof opts.stationName === "string" ? opts.stationName.trim() : "";
+  const label = rawName ? (/^(?:ال)?أذان/.test(rawName) ? rawName : `الأذان — ${rawName}`) : clip.label;
+  const stationName = rawName || clip.label;
 
   stopAdhanPlayback();
 

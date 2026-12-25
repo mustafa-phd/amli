@@ -188,7 +188,11 @@ const ALERT_SOURCE_CHECKS = [
   },
   {
     file: "assets/js/notif-ui.js",
-    mustInclude: [["alertTestNotifBtn", "notif-ui.js must bind #alertTestNotifBtn"]],
+    mustInclude: [
+      ["alertTestNotifBtn", "notif-ui.js must bind #alertTestNotifBtn"],
+      ["playAdhanClip(soundMode, { fromUserGesture: true })", "notif-ui.js #alertSoundPreviewBtn must omit redundant stationName so preview uses clip.label directly"]
+    ],
+    mustExclude: [["stationName: ADHAN_CLIPS[soundMode].label", "notif-ui.js must not pass redundant clip label as stationName"]],
     mustMatch: [[/function bindAlertToggleContainer[\s\S]*?closest\?\.\("label"\)/, "notif-ui.js bindAlertToggleContainer must use closest?.('label') for M3 .sw markup"]]
   },
   {
@@ -218,7 +222,15 @@ const ALERT_SOURCE_CHECKS = [
       ["'/calendar'", "assets/js/alert-sync.js must not route Hijri occasion alerts to /calendar"]
     ]
   },
-  { file: "assets/js/adhan-audio.js", mustInclude: ["getReferencedAdhanClipIds", "resolveStationSoundMode"] },
+  {
+    file: "assets/js/adhan-audio.js",
+    mustInclude: [
+      "getReferencedAdhanClipIds",
+      "resolveStationSoundMode",
+      ['class="btn btn-danger sl adhan-banner-btn" id="adhanStopBtn"', "adhan-audio.js #adhanStopBtn must use shared .btn.btn-danger styling"]
+    ],
+    mustExclude: [["adhan-banner-stop", "adhan-audio.js must not reference removed .adhan-banner-stop class"]]
+  },
   {
     file: "assets/js/catalog-store.js",
     mustInclude: ["coreHooks.schedulePostPaintIdleWork", "onFirstUserInteraction"],
@@ -727,9 +739,18 @@ async function validateAlertsAudio() {
     assert(blockedRes.reason === "autoplay-blocked", "playAdhanClip must return autoplay-blocked on Audio.play rejection");
     assert(dom.byId.get("adhanBanner").hidden === false, "#adhanBanner must remain visible on autoplay block");
     assert(dom.byId.get("adhanBannerPlayBtn").hidden === false, "#adhanBannerPlayBtn must be visible on autoplay block");
+    assert(dom.byId.get("adhanBannerPlayBtn").textContent === "تشغيل الأذان", `#adhanBannerPlayBtn must show 'تشغيل الأذان' for blocked Adhan clip (got ${dom.byId.get("adhanBannerPlayBtn").textContent})`);
     handleAdhanBannerPlayClick(dom.byId.get("adhanBannerPlayBtn"));
     await new Promise(r => origSetTimeout(r, 10));
     assert(adhanGesturePlays === 1, "Clicking #adhanBannerPlayBtn must start Adhan playback");
+
+    // 3b. Preview and prefixed stationName labels must not duplicate 'الأذان' while custom stationName keeps prefix
+    await playAdhanClip("adhan_najaf", { fromUserGesture: true });
+    assert(dom.byId.get("adhanBannerText").textContent === "أذان النجف (مقام البيات)", `Preview playAdhanClip without stationName must render clip.label directly (got ${dom.byId.get("adhanBannerText").textContent})`);
+    await playAdhanClip("adhan_najaf", { fromUserGesture: true, stationName: "أذان النجف (مقام البيات)" });
+    assert(dom.byId.get("adhanBannerText").textContent === "أذان النجف (مقام البيات)", `playAdhanClip must skip duplicate 'الأذان' prefix when stationName already starts with 'أذان' (got ${dom.byId.get("adhanBannerText").textContent})`);
+    await playAdhanClip("adhan_najaf", { fromUserGesture: true, stationName: "إشعار تجريبي" });
+    assert(dom.byId.get("adhanBannerText").textContent === "الأذان — إشعار تجريبي", `playAdhanClip must retain 'الأذان' prefix for custom stationName like 'إشعار تجريبي' (got ${dom.byId.get("adhanBannerText").textContent})`);
 
     // 4. Autoplay fallback for playAlertChime when AudioContext is suspended
     stopAdhanPlayback();
@@ -748,6 +769,7 @@ async function validateAlertsAudio() {
     assert(dom.byId.get("adhanBanner").hidden === false, "#adhanBanner must appear when chime is autoplay-blocked");
     assert(dom.byId.get("adhanBannerPlayBtn").hidden === false, "#adhanBannerPlayBtn must be visible for blocked chime");
     assert(dom.byId.get("adhanBannerPlayBtn").dataset.clipId === "soft", "#adhanBannerPlayBtn dataset.clipId must store chime mode");
+    assert(dom.byId.get("adhanBannerPlayBtn").textContent === "تشغيل التنبيه", `#adhanBannerPlayBtn must show 'تشغيل التنبيه' for blocked chime (got ${dom.byId.get("adhanBannerPlayBtn").textContent})`);
     handleAdhanBannerPlayClick(dom.byId.get("adhanBannerPlayBtn"));
     assert(ctxResumes >= 1, "Tapping #adhanBannerPlayBtn for blocked chime must resume AudioContext");
     assert(chimeOscStarts > 0, "Tapping #adhanBannerPlayBtn for blocked chime must play oscillators");
