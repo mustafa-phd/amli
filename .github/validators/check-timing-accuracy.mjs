@@ -1653,6 +1653,12 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       !heroFnMatch[0].includes("new Map()"),
       "Fix 13: times.js updateHeroClock must pass worshipCache.groupedMafatih || null (not null or new Map()) to WorshipSchedule.filterWorshipSchedule"
     );
+    assert(
+      Boolean(heroFnMatch) &&
+      heroFnMatch[0].includes("s.isStandaloneTimed") &&
+      !heroFnMatch[0].includes("!s.isCore || s.rawItem"),
+      "Fix 13b: times.js updateHeroClock must include filtered standalone timed deeds rather than rejecting !s.isCore || s.rawItem"
+    );
 
     withFullCatalogWorshipEnv(
       {

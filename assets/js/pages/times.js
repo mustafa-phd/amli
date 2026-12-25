@@ -617,13 +617,18 @@ function updateHeroClock(now, stations) {
   const scanStations = list => {
     for (let i = 0; i < list.length; i++) {
       const s = list[i];
-      if (!s.isCore || s.rawItem || s.untimed || s.scheduleMode === "anytime" || s.scheduleMode === "excluded" || s.heroEligible === false || !s.time) continue;
+      if (!s || s.untimed || s.scheduleMode === "anytime" || s.scheduleMode === "excluded" || !s.time) continue;
+      if (s.isCore) {
+        if (s.heroEligible === false) continue;
+      } else if (!s.isStandaloneTimed) {
+        continue;
+      }
       const t = s.time.getTime();
       if (s.category === "deed") {
-        if (!firstDeed) firstDeed = s;
+        if (!firstDeed || t < firstDeed.time.getTime()) firstDeed = s;
         if (t > nowMs && (!nextDeed || t < nextDeed.time.getTime())) nextDeed = s;
       } else if (s.category === "prayer") {
-        if (!firstPrayer) firstPrayer = s;
+        if (!firstPrayer || t < firstPrayer.time.getTime()) firstPrayer = s;
         if (t > nowMs && (!nextPrayer || t < nextPrayer.time.getTime())) nextPrayer = s;
       }
     }
