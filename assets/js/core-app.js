@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=92";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=92";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=93";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=93";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -244,14 +244,15 @@ if (typeof document !== "undefined") {
     if (!HEADER_POPOVERS.some(p => e.target?.closest?.(p.wrap))) closeHeaderPopovers();
   });
 }
-function showPrayerNotification(title, options) {
+function showPrayerNotification(title, opts) {
   if (getNotifPermission() !== "granted") return false;
+  const fb = opts && "actions" in opts ? { ...opts, actions: undefined } : opts;
   if ("serviceWorker" in navigator && typeof navigator.serviceWorker.getRegistration === "function") {
-    navigator.serviceWorker.getRegistration().then(reg => (reg?.active && typeof reg.showNotification === "function" ? reg.showNotification(title, options) : new Notification(title, options)))
-      .catch(() => { try { new Notification(title, options); } catch {} });
+    navigator.serviceWorker.getRegistration().then(r => (r?.active && typeof r.showNotification === "function" ? r.showNotification(title, opts) : new Notification(title, fb)))
+      .catch(() => { try { new Notification(title, fb); } catch {} });
     return true;
   }
-  try { new Notification(title, options); return true; } catch { return false; }
+  try { new Notification(title, fb); return true; } catch { return false; }
 }
 const syncAlertPrefsUI = () => lazyHooks.syncAlertPrefsUI?.();
 function syncNotifBtnVisibility(btn, isHidden) {
@@ -293,19 +294,19 @@ if (adhanBannerPlayBtnEl) adhanBannerPlayBtnEl.onclick = () => handleAdhanBanner
 if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListener === "function") {
   navigator.serviceWorker.addEventListener("message", e => {
     const d = e?.data;
-    if (d?.type === "PLAY_ADHAN") handlePlayAdhanTrigger(d.prayerId || "", d.stationName || "");
+    if (d?.type === "PLAY_ADHAN") handlePlayAdhanTrigger(d.prayerId || "", d.stationName || "", d);
+    else if (d?.type === "STOP_ADHAN") stopAdhanPlayback();
   });
 }
 (() => {
   try {
-    const params = new URLSearchParams(window.location.search || "");
-    const prayerId = params.get("playAdhan");
-    if (!prayerId) return;
-    params.delete("playAdhan");
-    const nextSearch = params.toString();
-    const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash || ""}`;
-    window.history?.replaceState?.(null, "", cleanUrl);
-    setTimeout(() => handlePlayAdhanTrigger(prayerId, ""), 0);
+    const p = new URLSearchParams(window.location.search || ""), stop = p.has("stopAdhan"), id = p.get("playAdhan");
+    if (!id && !stop) return;
+    const opts = { fastingType: p.get("fastingType") || "", alertKind: p.get("alertKind") || "" };
+    for (const k of ["playAdhan", "stopAdhan", "fastingType", "alertKind"]) p.delete(k);
+    const s = p.toString();
+    window.history?.replaceState?.(null, "", `${window.location.pathname}${s ? `?${s}` : ""}${window.location.hash || ""}`);
+    setTimeout(() => (stop ? stopAdhanPlayback() : handlePlayAdhanTrigger(id, "", opts)), 0);
   } catch {}
 })();
 if ($("#notifBtn")) $("#notifBtn").onclick = handleNotifBtnClick;

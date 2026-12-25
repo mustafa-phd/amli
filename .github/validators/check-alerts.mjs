@@ -13,7 +13,7 @@ import "../../assets/js/worship-history.js";
 import {
   state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction } from "../../assets/js/state.js";
 import { isExcusedPauseActiveCached } from "../../assets/js/ui-helpers.js";
-import { resolveStationSoundMode, getReferencedAdhanClipIds } from "../../assets/js/alert-prefs.js";
+import { resolveAlertKind, resolveStationSoundMode, getReferencedAdhanClipIds, buildStationNotificationCopy } from "../../assets/js/alert-prefs.js";
 import {
   isIosSafariBrowser,
   playAlertChime,
@@ -41,6 +41,10 @@ import {
 import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
+  ALERT_TONE_PATTERNS,
+  getAlertToneNotes,
+  isAdhanPlaying,
+  handlePlayAdhanTrigger,
   playAdhanClip as playAdhanClipDirect,
   cacheAdhanClip,
   isAdhanClipCached,
@@ -911,14 +915,160 @@ async function validateAlertsAudio() {
     ["dhuhr", customPrefs, undefined, "off", "dhuhr must resolve to 'off'"],
     ["asr", customPrefs, undefined, "soft", "asr inherit must fall back to global soundMode"],
     ["maghrib", customPrefs, undefined, "adhan_hijaz", "maghrib must resolve to its override"],
-    ["shuruq", globalAdhanPrefs, undefined, "soft", "shuruq must clamp adhan_* to 'soft'"],
-    ["imsak", globalAdhanPrefs, undefined, "soft", "imsak must clamp adhan_* to 'soft'"],
-    ["midnight", globalAdhanPrefs, undefined, "soft", "midnight must clamp adhan_* to 'soft'"],
-    ["layl", globalAdhanPrefs, undefined, "soft", "layl must clamp adhan_* to 'soft'"],
-    ["fajr", globalAdhanPrefs, { isPreAlert: true }, "soft", "pre-alerts must clamp adhan_* to 'soft'"]
+    ["shuruq", globalAdhanPrefs, undefined, "prayer", "shuruq must clamp adhan_* to 'prayer'"],
+    ["imsak", globalAdhanPrefs, undefined, "prayer", "non-obligatory imsak must clamp adhan_* to 'prayer'"],
+    ["imsak", globalAdhanPrefs, { fastingType: "recommended" }, "prayer", "recommended fasting imsak must resolve to 'prayer'"],
+    ["imsak", globalAdhanPrefs, { fastingType: "obligatory" }, "adhan_najaf", "obligatory fasting imsak must resolve to Adhan clip"],
+    ["imsak", normalizeAlertPrefs({ soundMode: "off" }), { fastingType: "obligatory" }, "off", "obligatory fasting imsak must respect soundMode=off"],
+    ["midnight", globalAdhanPrefs, undefined, "prayer", "midnight must clamp adhan_* to 'prayer'"],
+    ["layl", globalAdhanPrefs, undefined, "prayer", "layl must clamp adhan_* to 'prayer'"],
+    ["fajr", globalAdhanPrefs, { isPreAlert: true }, "prayer", "pre-alerts must clamp adhan_* to 'prayer'"],
+    ["hijri_occ_9_1", globalAdhanPrefs, { isHijriOccasion: true }, "dua", "Hijri occasions must resolve to distinct 'dua' tone"],
+    ["eve_deeds", globalAdhanPrefs, undefined, "dua", "devotional deeds must resolve to distinct 'dua' tone"],
+    ["hijri_occ_9_1", normalizeAlertPrefs({ soundMode: "off" }), { isHijriOccasion: true }, "off", "Hijri occasions must respect soundMode=off"]
   ]) {
     assert(resolveStationSoundMode(station, prefs, opts) === expected, msg);
   }
+
+  // Distinct Prayer vs. Dua tone patterns & alertKind classification
+  assert(
+    resolveAlertKind("subh") === "adhan" &&
+      resolveAlertKind("dhuhr") === "adhan" &&
+      resolveAlertKind("imsak", { fastingType: "obligatory" }) === "adhan" &&
+      resolveAlertKind("imsak", { fastingType: "recommended" }) === "prayer" &&
+      resolveAlertKind("dhuhr", { isPreAlert: true }) === "prayer" &&
+      resolveAlertKind("hijri_occ_12_18", { isHijriOccasion: true }) === "dua" &&
+      resolveAlertKind("eve_deeds") === "dua",
+    "resolveAlertKind must distinguish adhan (obligatory prayers + obligatory fasting imsak), prayer (pre-alerts + non-obligatory stations), and dua (occasions/devotional deeds)"
+  );
+  const prayerToneNotes = getAlertToneNotes("prayer");
+  const duaToneNotes = getAlertToneNotes("dua");
+  assert(
+    Array.isArray(prayerToneNotes) &&
+      Array.isArray(duaToneNotes) &&
+      prayerToneNotes.length >= 3 &&
+      duaToneNotes.length >= 3 &&
+      ALERT_TONE_PATTERNS.prayer === prayerToneNotes &&
+      ALERT_TONE_PATTERNS.dua === duaToneNotes &&
+      JSON.stringify(prayerToneNotes.map(n => n.freq)) !== JSON.stringify(duaToneNotes.map(n => n.freq)),
+    "Prayer and Dua alert tones must have distinct frequency sequences"
+  );
+  const obligImsakCopy = buildStationNotificationCopy({
+    stationId: "imsak",
+    stationName: "الإمساك",
+    formattedTime: "04:40 ص",
+    fastingType: "obligatory"
+  });
+  const recImsakCopy = buildStationNotificationCopy({
+    stationId: "imsak",
+    stationName: "الإمساك",
+    formattedTime: "04:40 ص",
+    fastingType: "recommended"
+  });
+  assert(
+    obligImsakCopy.alertKind === "adhan" &&
+      obligImsakCopy.url === "/?playAdhan=imsak&fastingType=obligatory" &&
+      recImsakCopy.alertKind === "prayer" &&
+      recImsakCopy.url === "/",
+    `Obligatory vs recommended Imsak notification copy mismatch (oblig=${JSON.stringify(obligImsakCopy)}, rec=${JSON.stringify(recImsakCopy)})`
+  );
+
+  // Obligatory fasting Imsak trigger + Stop button lifecycle + distinct Dua vs Prayer Web Audio playback
+  await withAlertEnv(
+    {
+      globalKeys: ["Audio", "AudioContext", "URL", "fetch", "caches", "Notification"],
+      state: ["alertPrefs"],
+      cleanup() { stopAdhanPlayback(); }
+    },
+    async ({ setGlobal }) => {
+      const dom = createNotificationMockDocument({ page: "times" });
+      setGlobal("document", dom.doc);
+      setGlobal("window", { location: { href: "https://example.com/" } });
+      setGlobal("caches", createMockCaches().caches);
+      setGlobal("fetch", async () => new Response(new Uint8Array([1, 2, 3]), { status: 200 }));
+      const playedSrcs = [];
+      let pauseCount = 0;
+      const FakeAudio = class {
+        constructor(src) {
+          this.src = src;
+          this.paused = true;
+          this.currentTime = 0;
+          playedSrcs.push(src);
+        }
+        play() {
+          this.paused = false;
+          return Promise.resolve();
+        }
+        pause() {
+          this.paused = true;
+          pauseCount++;
+        }
+      };
+      setGlobal("Audio", FakeAudio);
+      globalThis.window.Audio = FakeAudio;
+
+      state.alertPrefs = normalizeAlertPrefs({ soundMode: "adhan_najaf" });
+      const imsakRes = await handlePlayAdhanTrigger("imsak", "", { fastingType: "obligatory" });
+      assert(
+        imsakRes.played === true &&
+          playedSrcs.length === 1 &&
+          playedSrcs[0].includes("adhan-najaf.mp3") &&
+          isAdhanPlaying() === true &&
+          dom.byId.get("adhanBanner")?.hidden === false &&
+          dom.byId.get("adhanStopBtn")?.hidden === false &&
+          dom.byId.get("adhanBannerText")?.textContent.includes("إمساك الصيام الواجب"),
+        `Obligatory fasting Imsak trigger must play Adhan and show #adhanStopBtn (res=${JSON.stringify(imsakRes)})`
+      );
+      stopAdhanPlayback();
+      assert(
+        pauseCount === 1 && isAdhanPlaying() === false && dom.byId.get("adhanBanner")?.hidden === true,
+        "Stopping Adhan playback must immediately pause Audio and hide #adhanBanner"
+      );
+
+      // Distinct frequencies played for Prayer vs Dua tones via AudioContext
+      const recordedFreqs = [];
+      const FakeAudioCtx = class {
+        constructor() {
+          this.state = "running";
+          this.currentTime = 0;
+          this.destination = {};
+        }
+        createOscillator() {
+          const osc = {
+            type: "sine",
+            frequency: { setValueAtTime: f => recordedFreqs.push(f) },
+            connect() {},
+            start() {},
+            stop() {}
+          };
+          return osc;
+        }
+        createGain() {
+          return {
+            gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
+            connect() {}
+          };
+        }
+      };
+      setGlobal("AudioContext", FakeAudioCtx);
+      globalThis.window.AudioContext = FakeAudioCtx;
+
+      recordedFreqs.length = 0;
+      const prayerPlayed = playAlertChime("prayer", { fromUserGesture: true });
+      const prayerFreqs = [...recordedFreqs];
+      recordedFreqs.length = 0;
+      const duaPlayed = playAlertChime("dua", { fromUserGesture: true });
+      const duaFreqs = [...recordedFreqs];
+      assert(
+        prayerPlayed === true &&
+          duaPlayed === true &&
+          prayerFreqs.length === prayerToneNotes.length &&
+          duaFreqs.length === duaToneNotes.length &&
+          JSON.stringify(prayerFreqs) !== JSON.stringify(duaFreqs),
+        `Prayer and Dua chimes must play distinct oscillator frequencies (prayer=${JSON.stringify(prayerFreqs)}, dua=${JSON.stringify(duaFreqs)})`
+      );
+    }
+  );
 
   // Referenced Adhan clips must include both global and per-prayer clips
   const clips = getReferencedAdhanClipIds(customPrefs);

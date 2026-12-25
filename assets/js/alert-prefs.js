@@ -13,6 +13,7 @@ const ADHAN_CLIPS = Object.freeze({
 });
 const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
+const DUA_ALERT_STATION_IDS = new Set(["eve_deeds", "morning_deeds", "sahar", "ghuroob", "iftar"]);
 const VALID_PRE_ALERT_OFFSETS = Object.freeze(
   Array.from(VALID_PRE_ALERT_MINUTES).filter(n => n > 0).sort((a, b) => a - b)
 );
@@ -55,37 +56,52 @@ function formatPreAlertBody(preAlertMinutes, stationName, formattedTime) {
   return `بعد ${formatArCount(preAlertMinutes, PRE_ALERT_MINUTE_FORMS)} يحين وقت ${stationName} (${formattedTime})`;
 }
 
-function buildStationNotificationCopy({ stationId, stationName, formattedTime, isPreAlert = false, preAlertMinutes = 0 }) {
+function resolveAlertKind(stationId, { isPreAlert = false, isHijriOccasion = false, fastingType = "", alertKind = "" } = {}) {
+  if (alertKind === "adhan" || alertKind === "prayer" || alertKind === "dua") return alertKind;
+  const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
+  if (isHijriOccasion || rawId.startsWith("hijri_occ_") || DUA_ALERT_STATION_IDS.has(rawId)) return "dua";
+  if (isPreAlert) return "prayer";
+  if (OBLIGATORY_CLICK_ADHAN_SET.has(rawId)) return "adhan";
+  if (rawId === "imsak" && fastingType === "obligatory") return "adhan";
+  return "prayer";
+}
+
+function buildStationNotificationCopy({ stationId, stationName, formattedTime, isPreAlert = false, preAlertMinutes = 0, fastingType = "", isHijriOccasion = false }) {
   const pre = Boolean(isPreAlert);
   const preMins = Number(preAlertMinutes) || 0;
+  const alertKind = resolveAlertKind(stationId, { isPreAlert: pre, isHijriOccasion, fastingType });
   const title = pre
     ? `إعمالي — تذكير قبل ${stationName}`
     : `إعمالي — ${stationName}`;
   const body = pre
     ? formatPreAlertBody(preMins, stationName, formattedTime)
     : `حان الآن وقت ${stationName} (${formattedTime})`;
-  const url = !pre && OBLIGATORY_CLICK_ADHAN_SET.has(stationId)
-    ? `/?playAdhan=${encodeURIComponent(stationId)}`
-    : "/";
-  return { title, body, url };
+  let url = "/";
+  if (alertKind === "adhan" && stationId) {
+    const qs = stationId === "imsak" && fastingType === "obligatory" ? "&fastingType=obligatory" : "";
+    url = `/?playAdhan=${encodeURIComponent(stationId)}${qs}`;
+  }
+  return { title, body, url, alertKind };
 }
 
 function isAdhanClipMode(mode) {
   return Boolean(mode && Object.hasOwn(ADHAN_CLIPS, mode));
 }
 
-function resolveStationSoundMode(stationId, prefs, { isPreAlert = false } = {}) {
+function resolveStationSoundMode(stationId, prefs, opts = {}) {
   const effective = normalizeAlertPrefs(prefs);
-  if (!isPreAlert) {
+  const kind = resolveAlertKind(stationId, opts);
+  if (kind === "adhan") {
     const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
     const canonicalId = rawId === "subh" ? "fajr" : rawId;
     if (OBLIGATORY_ALERT_SOUND_SET.has(canonicalId)) {
       return effective.stationSoundModes[canonicalId] || effective.soundMode;
     }
+    return effective.soundMode;
   }
-  // Pre-alerts and non-prayer stations (shuruq, imsak, midnight, extra stations): clamp Adhan clips to soft chime
   if (effective.soundMode === "off") return "off";
-  return isAdhanClipMode(effective.soundMode) ? "soft" : effective.soundMode;
+  if (kind === "dua") return "dua";
+  return isAdhanClipMode(effective.soundMode) ? "prayer" : effective.soundMode;
 }
 
 function getReferencedAdhanClipIds(prefs) {
@@ -105,8 +121,10 @@ export {
   PUSH_STATION_BY_ID,
   DIRECT_ALERT_PREF_MAP,
   OBLIGATORY_CLICK_ADHAN_SET,
+  DUA_ALERT_STATION_IDS,
   VALID_PRE_ALERT_OFFSETS,
   formatPreAlertBody,
+  resolveAlertKind,
   buildStationNotificationCopy,
   isAdhanClipMode,
   resolveStationSoundMode,

@@ -280,12 +280,14 @@ function precomputeBucketSchedules({
 function buildPushNotificationPayload(row) {
   const isPreAlert = Boolean(row.is_pre_alert);
   const preMins = Number(row.pre_alert_minutes) || 0;
-  const { title, body, url } = buildStationNotificationCopy({
+  const fastingType = typeof row.fasting_type === "string" ? row.fasting_type : "";
+  const { title, body, url, alertKind } = buildStationNotificationCopy({
     stationId: row.station_id,
     stationName: row.station_name,
     formattedTime: row.formatted_time,
     isPreAlert,
-    preAlertMinutes: preMins
+    preAlertMinutes: preMins,
+    fastingType
   });
 
   return {
@@ -298,6 +300,8 @@ function buildPushNotificationPayload(row) {
     preAlertMinutes: String(preMins),
     formattedTime: row.formatted_time,
     fireAtUtc: String(row.fire_at_utc),
+    alertKind,
+    ...(fastingType ? { fastingType } : {}),
     url
   };
 }

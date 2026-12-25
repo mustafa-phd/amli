@@ -507,6 +507,29 @@ bindClick("#alertSoundPreviewBtn", async e => {
   }
 });
 
+function previewDistinctAlertTone(toneMode, label) {
+  const { soundMode } = normalizeAlertPrefs(state.alertPrefs);
+  if (soundMode === "off") {
+    toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
+    return;
+  }
+  stopAdhanPlayback();
+  unlockAlertAudio();
+  if (!playAlertChime(toneMode, { fromUserGesture: true, stationName: label, alertKind: toneMode })) {
+    toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
+  }
+}
+
+bindClick("#alertPrayerTonePreviewBtn", e => {
+  e?.stopPropagation?.();
+  previewDistinctAlertTone("prayer", "تنبيه الصلاة");
+});
+
+bindClick("#alertDuaTonePreviewBtn", e => {
+  e?.stopPropagation?.();
+  previewDistinctAlertTone("dua", "تنبيه الدعاء");
+});
+
 async function handleNotifBtnClick(e) {
   e?.stopPropagation?.();
   if (hasNotificationApi() && getNotifPermission(true) === "denied") {

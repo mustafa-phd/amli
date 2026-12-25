@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v92';
+const CACHE_NAME = 'amli-v93';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -46,17 +46,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=92',
+  './assets/icons/sprite.svg?v=93',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=92',
-  './assets/css/base.min.css?v=92',
+  './assets/js/skeleton-boot.min.js?v=93',
+  './assets/css/base.min.css?v=93',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=92',
-    './assets/js/pages/times.min.js?v=92',
+    './assets/css/times.min.css?v=93',
+    './assets/js/pages/times.min.js?v=93',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -64,8 +64,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=92',
-    './assets/js/pages/calendar.min.js?v=92',
+    './assets/css/calendar.min.css?v=93',
+    './assets/js/pages/calendar.min.js?v=93',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -74,8 +74,8 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=92',
-    './assets/js/pages/library.min.js?v=92',
+    './assets/css/library.min.css?v=93',
+    './assets/js/pages/library.min.js?v=93',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/saved-deed-meta.min.js',
@@ -83,16 +83,16 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=92',
-    './assets/js/pages/tracker.min.js?v=92',
+    './assets/css/tracker.min.css?v=93',
+    './assets/js/pages/tracker.min.js?v=93',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/qada-schema.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=92',
-    './assets/js/pages/settings.min.js?v=92',
+    './assets/css/settings.min.css?v=93',
+    './assets/js/pages/settings.min.js?v=93',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -104,9 +104,9 @@ const ROUTE_ASSETS = {
     './assets/js/saved-deed-meta.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=92',
-    './assets/css/aml.min.css?v=92',
-    './assets/js/pages/aml.min.js?v=92',
+    './assets/css/deed-shared.min.css?v=93',
+    './assets/css/aml.min.css?v=93',
+    './assets/js/pages/aml.min.js?v=93',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/saved-deed-meta.min.js',
@@ -114,7 +114,7 @@ const ROUTE_ASSETS = {
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=92',
+  './assets/css/overlays.min.css?v=93',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -732,11 +732,17 @@ function enqueueFiredCacheOp(task) {
   return next;
 }
 
-function resolveAlertClickUrl(stationId, isPreAlert) {
-  const isAdhanStation = Boolean(stationId && !isPreAlert && OBLIGATORY_ADHAN_STATION_IDS.has(stationId));
+function resolveAlertClickUrl(stationId, isPreAlert, { fastingType = '', alertKind = '' } = {}) {
+  const isObligatoryImsak = stationId === 'imsak' && fastingType === 'obligatory';
+  const isAdhanStation = Boolean(
+    stationId &&
+    !isPreAlert &&
+    (alertKind === 'adhan' || OBLIGATORY_ADHAN_STATION_IDS.has(stationId) || isObligatoryImsak)
+  );
+  const qs = isObligatoryImsak ? '&fastingType=obligatory' : '';
   return {
     isAdhanStation,
-    url: isAdhanStation ? `/?playAdhan=${encodeURIComponent(stationId)}` : '/'
+    url: isAdhanStation ? `/?playAdhan=${encodeURIComponent(stationId)}${qs}` : '/'
   };
 }
 
@@ -790,6 +796,8 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0 } = {})
         stationName: st.name,
         isPreAlert,
         isHijriOccasion,
+        fastingType: typeof st.fastingType === 'string' ? st.fastingType : '',
+        alertKind: typeof st.alertKind === 'string' ? st.alertKind : '',
         url: isHijriOccasion ? (st.url || '') : '',
         extraData: notifData
       });
@@ -839,11 +847,14 @@ async function showSwAlertNotification({
   stationName = '',
   isPreAlert = false,
   isHijriOccasion = false,
+  fastingType = '',
+  alertKind = '',
   url = '',
   extraData = null
 }) {
   if (typeof self.registration?.showNotification !== 'function') return false;
-  const { url: defaultClickUrl } = resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion);
+  const { isAdhanStation, url: defaultClickUrl } = resolveAlertClickUrl(stationId, isPreAlert || isHijriOccasion, { fastingType, alertKind });
+  const resolvedAlertKind = alertKind || (isHijriOccasion ? 'dua' : (isAdhanStation ? 'adhan' : 'prayer'));
   const clickUrl = (typeof url === 'string' && url.trim()) ? url.trim() : defaultClickUrl;
   const notifData = {
     url: clickUrl,
@@ -851,6 +862,8 @@ async function showSwAlertNotification({
     stationName,
     isPreAlert,
     isHijriOccasion,
+    alertKind: resolvedAlertKind,
+    ...(fastingType ? { fastingType } : {}),
     ...(extraData || {})
   };
   await self.registration.showNotification(title, {
@@ -860,6 +873,12 @@ async function showSwAlertNotification({
     tag,
     dir: 'rtl',
     lang: 'ar',
+    ...(isAdhanStation ? {
+      actions: [
+        { action: 'play', title: 'تشغيل الأذان' },
+        { action: 'stop', title: 'إيقاف الأذان' }
+      ]
+    } : {}),
     data: notifData
   });
   return true;
@@ -927,6 +946,8 @@ async function handleIncomingPush(pushData) {
   const stationName = typeof raw.stationName === 'string' ? raw.stationName.trim() : '';
   const isPreAlert = raw.isPreAlert === true || raw.isPreAlert === '1' || raw.isPreAlert === 'true';
   const isHijriOccasion = raw.isHijriOccasion === true || raw.isHijriOccasion === '1' || raw.isHijriOccasion === 'true';
+  const fastingType = typeof raw.fastingType === 'string' ? raw.fastingType.trim() : '';
+  const alertKind = typeof raw.alertKind === 'string' ? raw.alertKind.trim() : '';
   const baseStationId = typeof raw.baseStationId === 'string' && raw.baseStationId.trim()
     ? raw.baseStationId.trim()
     : stationId;
@@ -973,6 +994,8 @@ async function handleIncomingPush(pushData) {
       stationName,
       isPreAlert,
       isHijriOccasion,
+      fastingType,
+      alertKind,
       url: typeof raw.url === 'string' ? raw.url : '',
       extraData: { fromPush: true }
     });
@@ -985,11 +1008,28 @@ self.addEventListener('push', e => {
 
 self.addEventListener('notificationclick', e => {
   e.notification.close();
+  const action = typeof e.action === 'string' ? e.action : '';
+  if (action === 'stop') {
+    e.waitUntil(
+      self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
+        for (const client of clientList) {
+          try {
+            if (new URL(client.url).origin === SELF_ORIGIN && typeof client.postMessage === 'function') {
+              client.postMessage({ type: 'STOP_ADHAN' });
+            }
+          } catch {}
+        }
+      })
+    );
+    return;
+  }
   const data = e.notification?.data || {};
   const stationId = data.stationId || '';
   const stationName = data.stationName || '';
+  const fastingType = typeof data.fastingType === 'string' ? data.fastingType : '';
+  const alertKind = typeof data.alertKind === 'string' ? data.alertKind : '';
   const isHijriOccasion = Boolean(data.isHijriOccasion);
-  const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert));
+  const { isAdhanStation, url: defaultUrl } = resolveAlertClickUrl(stationId, Boolean(data.isPreAlert), { fastingType, alertKind });
   const resolvedUrl = new URL(data.url || defaultUrl, self.location.href).href;
   const targetPathname = new URL(resolvedUrl).pathname;
 
@@ -1022,7 +1062,7 @@ self.addEventListener('notificationclick', e => {
         const notifyClient = targetClient => {
           if (isAdhanStation && typeof targetClient?.postMessage === 'function') {
             try {
-              targetClient.postMessage({ type: 'PLAY_ADHAN', prayerId: stationId, stationName });
+              targetClient.postMessage({ type: 'PLAY_ADHAN', prayerId: stationId, stationName, fastingType, alertKind });
             } catch {}
           }
           if (isHijriOccasion && !needsNavigation && targetPathname === '/' && typeof targetClient?.postMessage === 'function') {
