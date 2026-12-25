@@ -335,6 +335,7 @@ html div[data-sk]{display:block}
   .sw input:checked+.thumb{background:HighlightText;border:2px solid CanvasText}
   .bottom-nav-link .nav-indicator::before{display:none}
   .bottom-nav-link.active .nav-indicator,.bottom-nav-link[aria-current="page"] .nav-indicator{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}
+  .icon-btn[aria-current="page"],#settingsBtn[aria-current="page"]{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}
   .snack{border-color:var(--fc-track-border)}
   [role="progressbar"]{border:1px solid var(--fc-track-border)!important;background:Canvas!important}
   [role="progressbar"]>*{forced-color-adjust:none;background:var(--fc-active-bg)!important}
@@ -363,7 +364,7 @@ html div[data-sk]{display:block}
 .notif-actions-row .pop-action.outlined[aria-pressed="true"]{background:var(--c-error-container);color:var(--c-on-error-container);border-color:var(--hc-border-c,color-mix(in srgb,var(--c-error) 45%,transparent))}
 @media print{
   @page{margin:12mm}
-  :root,html,html[data-theme="dark"],html[data-contrast="high"],html[data-theme="dark"][data-contrast="high"]{color-scheme:light;--c-surface:#fff;--c-on-surface:#000;--c-on-surface-variant:#222;--c-on-surface-subtle:#333;--c-sc-lowest:#fff;--c-sc-low:#fff;--c-sc:#f5f5f5;--c-sc-high:#f0f0f0;--c-outline:#666;--c-outline-variant:#bbb;--c-primary:#000;--c-on-primary:#fff;--c-primary-container:#eef5f2;--c-on-primary-container:#000;--c-secondary-container:#f0f4f2;--c-on-secondary-container:#000}
+  :root,html,html[data-theme="dark"],html[data-contrast="high"],html[data-theme="dark"][data-contrast="high"]{color-scheme:light;--c-surface:#fff;--c-on-surface:#000;--c-on-surface-variant:#222;--c-on-surface-subtle:#333;--c-sc-lowest:#fff;--c-sc-low:#fff;--c-sc:#f5f5f5;--c-sc-high:#f0f0f0;--c-outline:#666;--c-outline-variant:#bbb;--c-primary:#000;--c-on-primary:#fff;--c-primary-container:#eef5f2;--c-on-primary-container:#000;--c-secondary-container:#f0f4f2;--c-on-secondary-container:#000;--hero-clock-bg:#fff;--hero-clock-fg:#000;--hero-clock-accent:#222;--hero-clock-border:#666}
   html,body{background:#fff!important;color:#000!important;padding:0!important;margin:0!important;overflow:visible!important}
   #appBar,#bottomNav,#tasbihFab,.snack,.adhan-banner,#tasbihModalRoot,dialog::backdrop,.dlg-actions{display:none!important}
   main.wrap{display:block!important;max-width:none!important;padding:0!important;margin:0!important}

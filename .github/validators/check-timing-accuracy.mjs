@@ -906,6 +906,34 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         const day2 = Date.UTC(t2.rows[0].civil.year, t2.rows[0].civil.month - 1, t2.rows[0].civil.day);
         assert((day0 - day2) / 86400000 === 2, `Fix 3: computeMonthlyTimetable hijriOffset=2 must shift Gregorian dates by -2 days relative to offset=0 (got ${(day0 - day2) / 86400000})`);
 
+        // Sunset-to-sunset evening alignment: row 1 & standard Baghdad days + hijriOffset shifts
+        const verifySunsetToSunsetRow = (row, coords, timeZone, label) => {
+          const dayNoon = TzDate.civilDateToZonedNoon(row.civil, timeZone);
+          const prevNoon = TzDate.shiftCalendarDate(dayNoon, -1, timeZone);
+          const prevDaySched = PrayerTiming.computePrayerTimes(coords, prevNoon, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone });
+          const curDaySched = PrayerTiming.computePrayerTimes(coords, dayNoon, PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone });
+          assert(row.maghrib.getTime() === prevDaySched.pt.maghrib.getTime(), `${label}: maghrib must come from preceding evening G-1`);
+          assert(row.isha.getTime() === prevDaySched.pt.isha.getTime(), `${label}: isha must come from preceding evening G-1`);
+          assert(row.midnight.getTime() === curDaySched.ongoingNight.middleOfTheNight.getTime(), `${label}: midnight must match ongoingNight.middleOfTheNight`);
+          assert(row.maghrib <= row.isha && row.isha < row.midnight && row.midnight < row.imsak && row.imsak < row.fajr && row.fajr < row.sunrise && row.sunrise < row.dhuhr, `${label}: row times must follow sunset-to-sunset order`);
+        };
+        verifySunsetToSunsetRow(t0.rows[0], BAGHDAD_COORDS, BAGHDAD_TZ, "Imsakiyah Baghdad row 1 (offset=0)");
+        verifySunsetToSunsetRow(t0.rows[14], BAGHDAD_COORDS, BAGHDAD_TZ, "Imsakiyah Baghdad row 15 (offset=0)");
+        verifySunsetToSunsetRow(t2.rows[0], BAGHDAD_COORDS, BAGHDAD_TZ, "Imsakiyah Baghdad row 1 (offset=+2)");
+
+        // DST spring-forward regression: 2026-03-08 in America/New_York
+        const nyCoords = { lat: 40.7128, lng: -74.006 };
+        const nyTz = "America/New_York";
+        const nyRamadan = computeMonthlyTimetable({ year: 1447, month: 9, coords: nyCoords, calcSettings: DEFAULT_CALC_SETTINGS, timeZone: nyTz, todayHijri: { year: 1447, month: 9, day: 18 }, hijriOffset: 0, now: refNow });
+        verifySunsetToSunsetRow(nyRamadan.rows[0], nyCoords, nyTz, "Imsakiyah NY row 1");
+        const dstRow = nyRamadan.rows.find(r => r.civil.key === "2026-03-08");
+        assert(Boolean(dstRow), "Imsakiyah NY Ramadan 1447 must include DST spring-forward date 2026-03-08");
+        if (dstRow) {
+          verifySunsetToSunsetRow(dstRow, nyCoords, nyTz, "Imsakiyah NY 2026-03-08 DST spring-forward");
+          const dstSameDay = PrayerTiming.computePrayerTimes(nyCoords, TzDate.civilDateToZonedNoon(dstRow.civil, nyTz), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: nyTz });
+          assert(dstRow.maghrib.getTime() !== dstSameDay.pt.maghrib.getTime(), "Imsakiyah NY 2026-03-08 maghrib must not use post-DST same-day evening");
+        }
+
         state.hijri = { year: 1447, month: 9, day: 1 };
         const rolled = syncHijriRollover(new Date("2026-03-10T09:00:00Z"));
         assert(rolled === true && cacheCleared >= 1 && modalRefreshed >= 1, "Fix 3: syncHijriRollover must clear monthly timetable cache and refresh open Imsakiyah modal");
