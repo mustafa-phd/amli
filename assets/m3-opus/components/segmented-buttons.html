@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Segmented buttons – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Segmented buttons</h1><p>Two to five options side by side. Built on native radio buttons and checkboxes, so the keyboard and forms work without script.</p></header>
+
+<!-- Segmented buttons CSS -->
+<style>
+.segmented{display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(48px,1fr);height:40px;max-width:100%;border:1px solid var(--outline);border-radius:20px}
+.segmented>label{display:flex;align-items:center;justify-content:center;gap:8px;padding-inline:12px;color:var(--on-surface);font:var(--label-lg);letter-spacing:.1px;white-space:nowrap;transition:background-color var(--fx),color var(--fx)}
+.segmented>label+label{border-inline-start:1px solid var(--outline)}
+.segmented>label:first-child{border-start-start-radius:19px;border-end-start-radius:19px}
+.segmented>label:last-child{border-start-end-radius:19px;border-end-end-radius:19px}
+.segmented>label:has(:checked){background:var(--secondary-container);color:var(--on-secondary-container)}
+.segmented>label:has(:focus-visible){z-index:1}
+.segmented>label:has(:disabled){color:var(--off-fg);pointer-events:none}
+.segmented .icon{font-size:18px}
+/* The check mark takes the place of the icon and slides in */
+.segmented .check{width:0;margin-inline-end:-8px;opacity:0;scale:.4;transition:width var(--fx-slow),margin var(--fx-slow),opacity var(--fx),scale var(--fx-slow)}
+.segmented :checked~.check{width:18px;margin-inline-end:0;opacity:1;scale:1}
+.segmented :checked~.check~.icon{display:none}
+.segmented.dense{height:32px}
+</style>
+
+<section><h2>Single select</h2><div class="stage">
+<div class="segmented" role="radiogroup" aria-label="View"><label class="state"><input class="sr" type="radio" name="view" checked><i class="icon check">check</i>Day</label><label class="state"><input class="sr" type="radio" name="view"><i class="icon check">check</i>Week</label><label class="state"><input class="sr" type="radio" name="view"><i class="icon check">check</i>Month</label><label class="state"><input class="sr" type="radio" name="view"><i class="icon check">check</i>Year</label></div></div></section>
+
+<section><h2>With icons</h2><div class="stage">
+<div class="segmented" role="radiogroup" aria-label="Layout"><label class="state"><input class="sr" type="radio" name="lay"><i class="icon check">check</i><i class="icon">list</i>List</label><label class="state"><input class="sr" type="radio" name="lay" checked><i class="icon check">check</i><i class="icon">grid_view</i>Grid</label><label class="state"><input class="sr" type="radio" name="lay"><i class="icon check">check</i><i class="icon">map</i>Map</label></div>
+<div class="segmented" role="radiogroup" aria-label="Alignment"><label class="state"><input class="sr" type="radio" name="al" checked aria-label="Start"><i class="icon flip">format_align_left</i></label><label class="state"><input class="sr" type="radio" name="al" aria-label="Center"><i class="icon">format_align_center</i></label><label class="state"><input class="sr" type="radio" name="al" aria-label="End"><i class="icon flip">format_align_right</i></label></div></div></section>
+
+<section><h2>Multi-select</h2><div class="stage">
+<div class="segmented" role="group" aria-label="Price"><label class="state"><input class="sr" type="checkbox" checked><i class="icon check">check</i>$</label><label class="state"><input class="sr" type="checkbox" checked><i class="icon check">check</i>$$</label><label class="state"><input class="sr" type="checkbox"><i class="icon check">check</i>$$$</label><label class="state"><input class="sr" type="checkbox" disabled><i class="icon check">check</i>$$$$</label></div>
+<div class="segmented dense" role="radiogroup" aria-label="Size"><label class="state"><input class="sr" type="radio" name="sz"><i class="icon check">check</i>S</label><label class="state"><input class="sr" type="radio" name="sz" checked><i class="icon check">check</i>M</label><label class="state"><input class="sr" type="radio" name="sz"><i class="icon check">check</i>L</label></div></div></section>
+</main>
+</body>
+</html>

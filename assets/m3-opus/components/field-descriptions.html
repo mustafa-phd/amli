@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field descriptions – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Field descriptions</h1><p>Say what's needed before someone gets it wrong. Descriptions are tied to their field with aria-describedby, so screen readers hear them too.</p></header>
+
+<!-- Field descriptions CSS -->
+<style>
+.desc{display:grid;gap:4px;width:360px;max-width:100%}.desc .field{width:100%}
+.desc>b{font:var(--title-sm);letter-spacing:.1px}.desc>b em{color:var(--on-surface-variant);font:var(--body-sm);font-style:normal}
+.desc>p{margin-bottom:8px;color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.desc .tips{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--emph),visibility 500ms}
+.desc:focus-within .tips{grid-template-rows:1fr;visibility:visible}
+.desc .tips>div{min-height:0;overflow:hidden}.desc .tips ul{display:grid;gap:4px;margin-top:8px;padding:12px 16px;border-radius:12px;background:var(--surface-container-high);color:var(--on-surface-variant)}
+.desc .tips li{display:flex;gap:8px}.desc .tips .icon{font-size:18px;color:var(--primary)}
+.help{width:280px;max-width:calc(100vw - 16px);padding:12px 16px;border:0;border-radius:12px;background:var(--surface-container);color:var(--on-surface-variant);box-shadow:var(--e2);font:var(--body-md)}.help[popover]{position:fixed;inset:auto;margin:0}.help b{display:block;color:var(--on-surface);font:var(--title-sm)}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:8px 24px;font:var(--body-lg)}.meta dt{color:var(--on-surface-variant)}
+</style>
+
+<section><h2>Below and above the field</h2><div class="stage top" style="gap:32px"><div class="desc"><label class="field outlined"><input placeholder=" " aria-describedby="d1"><span>Company name</span><small id="d1">As it appears on your invoices</small></label></div><div class="desc"><b id="l2">Project address <em>Optional</em></b><p id="d2">Clients see this in their browser. Use letters, numbers and hyphens.</p><label class="field"><input placeholder="harbor-house" aria-labelledby="l2" aria-describedby="d2"></label></div></div></section>
+<section><h2>While typing</h2><div class="stage top" style="gap:32px"><div class="desc"><label class="field outlined"><input placeholder=" " maxlength="60" id="t" aria-describedby="d3 d3c"><span>Headline</span><small><span id="d3">Say what the article is about</span><span id="d3c"></span></small></label></div><div class="desc"><label class="field outlined"><input type="password" placeholder=" " aria-describedby="d4"><span>New password</span></label><div class="tips" id="d4"><div><ul><li><i class="icon">check</i>12 characters or more</li><li><i class="icon">check</i>Three unrelated words work well</li><li><i class="icon">check</i>Not one you use elsewhere</li></ul></div></div></div></div></section>
+<section><h2>Help on request</h2><div class="stage"><label class="field outlined"><input placeholder=" " inputmode="numeric" aria-describedby="hp"><span>Security code</span><button type="button" class="icon-btn" popovertarget="hp" aria-label="Where is the code?"><i class="icon">help</i></button><small>Three or four digits</small></label><div class="help" id="hp" popover><b>Where to find it</b>On the back of the card, after the number. American Express prints four digits on the front.</div></div></section>
+<section><h2>Read-only details</h2><div class="stage"><dl class="meta"><dt>Account ID</dt><dd>HH-20418</dd><dt>Created</dt><dd>4 March 2026</dd><dt>Owner</dt><dd>Ines Varga</dd></dl></div></section>
+
+<!-- Field descriptions JS -->
+<script>{const t=M3.$('#t'),f=()=>M3.$('#d3c').textContent=`${t.value.length}/60`;t.oninput=f;f()}</script>
+</main>
+</body>
+</html>

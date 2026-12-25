@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Split pane – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Split pane</h1><p>Two panes with a drag handle between them. Drag it, use the arrow keys, or double-click to go back to the middle.</p></header>
+
+<!-- Split pane CSS -->
+<style>
+.panes{--at:50%;display:grid;grid-template-columns:minmax(0,var(--at)) 24px minmax(0,1fr);width:100%;height:360px}
+.panes.y{grid-template:minmax(0,var(--at)) 24px minmax(0,1fr)/100%}
+.panes>div:not(.handle){overflow:auto;border-radius:16px;background:var(--surface-container-low)}
+.panes.easing{transition:grid-template-columns var(--spring),grid-template-rows var(--spring)}
+.handle{display:grid;place-items:center;cursor:col-resize;touch-action:none;outline:0}
+.panes.y>.handle{cursor:row-resize}
+.handle::after{content:"";width:4px;height:48px;border-radius:2px;background:var(--outline);transition:width var(--spring-fast),height var(--spring-fast),background-color var(--fx),border-radius var(--spring-fast)}
+.panes.y>.handle::after{width:48px;height:4px}
+.handle:hover::after{background:var(--on-surface-variant)}
+.handle.on::after{width:12px;height:52px;border-radius:6px;background:var(--on-surface)}
+.panes.y>.handle.on::after{width:52px;height:12px}
+.handle:focus-visible::after{outline:3px solid var(--secondary);outline-offset:2px}
+.txt{padding:24px;font:var(--body-lg)}.txt b{display:block;margin-bottom:8px;font:var(--headline-sm)}.txt p{color:var(--on-surface-variant)}
+</style>
+
+<section><h2>Side by side</h2><div class="stage"><div class="panes" style="--at:36%"><div><div class="item"><span class="avatar">M</span><span>Mara Lind<small>Shared an album</small></span></div><div class="item"><span class="avatar">D</span><span>Dev Rathore<small>Second draft</small></span></div><div class="item"><span class="avatar">I</span><span>Ines Varga<small>Lunch on Friday?</small></span></div></div>
+<div class="handle" role="separator" tabindex="0" aria-label="Resize panes" aria-orientation="vertical"></div>
+<div class="txt"><b>Second draft</b><p>I moved the summary up front and cut two charts. The numbers in section three still need your sign-off before Thursday.</p></div></div></div></section>
+
+<section><h2>Stacked</h2><div class="stage"><div class="panes y" style="--at:60%"><div class="txt"><b>Preview</b><p>Changes show up here as you type.</p></div><div class="handle" role="separator" tabindex="0" aria-label="Resize panes" aria-orientation="horizontal"></div><div class="txt" style="font:14px/22px var(--mono)">width: 100%;<br>height: 360px;</div></div></div></section>
+
+<!-- Split pane JS -->
+<script>{
+const {$$,clamp}=M3;
+$$('.panes').forEach(p=>{
+  const h=p.querySelector('.handle'),y=p.matches('.y'),get=()=>parseFloat(p.style.getPropertyValue('--at')),set=v=>{v=clamp(v,20,80);p.style.setProperty('--at',v+'%');h.setAttribute('aria-valuenow',Math.round(v))};
+  h.setAttribute('aria-valuemin',20);h.setAttribute('aria-valuemax',80);set(get());
+  M3.drag(h,(k,e)=>{h.classList.toggle('on',k!=='end');if(k==='move'){const r=p.getBoundingClientRect(),f=y?(e.clientY-r.top-12)/r.height:(e.clientX-r.left-12)/r.width;set((!y&&M3.rtl(p)?1-f-24/r.width:f)*100)}});
+  const ease=v=>{p.classList.add('easing');set(v);setTimeout(()=>p.classList.remove('easing'),500)};
+  h.ondblclick=()=>ease(50);
+  h.onkeydown=e=>{const f=M3.rtl(p)?-1:1,d=(y?{ArrowDown:5,ArrowUp:-5}:{ArrowRight:5*f,ArrowLeft:-5*f})[e.key],a={Home:20,End:80}[e.key];if(d||a){e.preventDefault();a?ease(a):set(get()+d)}};
+});
+}</script>
+</main>
+</body>
+</html>

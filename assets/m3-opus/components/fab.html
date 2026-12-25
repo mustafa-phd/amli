@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Floating action buttons – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Floating action buttons</h1><p>One FAB per screen, for the action people came to take. The extended version adds a label and folds away on scroll.</p></header>
+
+<!-- FAB CSS -->
+<style>
+.fab{flex:none;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:16px;background:var(--primary-container);color:var(--on-primary-container);box-shadow:var(--e3);transition:box-shadow var(--fx)}
+@media(hover:hover){.fab:hover{box-shadow:var(--e4)}}
+.fab.small{width:40px;height:40px;border-radius:12px}
+.fab.medium{width:80px;height:80px;border-radius:20px}.fab.medium>.icon{font-size:28px}
+.fab.large{width:96px;height:96px;border-radius:28px}.fab.large>.icon{font-size:36px}
+/* Colors */
+.fab.primary{background:var(--primary);color:var(--on-primary)}
+.fab.secondary{background:var(--secondary);color:var(--on-secondary)}
+.fab.tertiary{background:var(--tertiary);color:var(--on-tertiary)}
+.fab.secondary-container{background:var(--secondary-container);color:var(--on-secondary-container)}
+.fab.tertiary-container{background:var(--tertiary-container);color:var(--on-tertiary-container)}
+/* Extended */
+.fab.ext{width:auto;padding-inline:16px;font:var(--title-md);letter-spacing:.15px;white-space:nowrap}
+.fab.ext>span{display:grid;grid-template-columns:1fr;margin-inline-start:8px;transition:grid-template-columns var(--emph),margin var(--emph),opacity var(--fx)}
+.fab.ext>span>b{overflow:hidden;font:inherit}
+.fab.ext.medium{padding-inline:26px;font:var(--title-lg);letter-spacing:0}.fab.ext.medium>span{margin-inline-start:12px}
+.fab.ext.large{padding-inline:30px;font:var(--headline-sm);letter-spacing:0}.fab.ext.large>span{margin-inline-start:16px}
+.fab.ext.folded>span{grid-template-columns:0fr;margin-inline-start:0;opacity:0}
+.mail{overflow:auto;flex:1}
+.phone>.fab{position:absolute;inset-block-end:16px;inset-inline-end:16px}
+</style>
+
+<section><h2>Sizes</h2><div class="stage" style="gap:24px"><button class="fab small" aria-label="Edit"><i class="icon">edit</i></button><button class="fab" aria-label="Edit"><i class="icon">edit</i></button><button class="fab medium" aria-label="Edit"><i class="icon">edit</i></button><button class="fab large" aria-label="Edit"><i class="icon">edit</i></button></div></section>
+
+<section><h2>Extended</h2><div class="stage" style="gap:24px"><button class="fab ext"><i class="icon">edit</i><span><b>Compose</b></span></button><button class="fab ext medium"><i class="icon">edit</i><span><b>Compose</b></span></button><button class="fab ext large"><i class="icon">edit</i><span><b>Compose</b></span></button></div></section>
+
+<section><h2>Colors</h2><div class="stage" style="gap:24px"><button class="fab" aria-label="Add"><i class="icon">add</i></button><button class="fab secondary-container" aria-label="Add"><i class="icon">add</i></button><button class="fab tertiary-container" aria-label="Add"><i class="icon">add</i></button><button class="fab primary" aria-label="Add"><i class="icon">add</i></button><button class="fab secondary" aria-label="Add"><i class="icon">add</i></button><button class="fab tertiary" aria-label="Add"><i class="icon">add</i></button></div></section>
+
+<section><h2>Folds on scroll</h2><p class="note">Scroll the list down to fold the label, up to bring it back.</p><div class="stage"><div class="phone"><div class="mail" id="mail" tabindex="0"></div><button class="fab ext" id="compose" aria-label="Compose"><i class="icon">edit</i><span><b>Compose</b></span></button></div></div></section>
+
+<!-- FAB JS -->
+<script>{
+const {$}=M3,m=$('#mail'),f=$('#compose');let y=0;
+m.innerHTML=['Ada Osei','Ben Ruiz','Chloe Park','Dario Conti','Elif Kaya','Farah Aziz','Goran Ilić','Hana Sato','Ivo Costa','Jun Li','Kira Novak','Liam Byrne'].map((n,i)=>`<div class="item" style="min-height:72px"><span class="avatar">${n[0]}</span><span>${n}<small>${['Notes from today','Lunch on Friday?','Your booking is confirmed','Slides attached'][i%4]}</small></span></div>`).join('');
+m.onscroll=()=>{const d=m.scrollTop-y;if(Math.abs(d)>6){f.classList.toggle('folded',d>0&&m.scrollTop>8);y=m.scrollTop}};
+}</script>
+</main>
+</body>
+</html>

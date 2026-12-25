@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Accordion – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Accordion</h1><p>Stacked sections that open in place. The open panel rounds off and steps away from its neighbors.</p></header>
+
+<!-- Accordion CSS -->
+<style>
+.acc{display:grid;gap:2px;width:100%;max-width:680px}
+.acc>div{overflow:hidden;border-radius:4px;background:var(--surface-container-low);transition:border-radius var(--spring-fast),margin var(--spring-fast),background-color var(--fx)}
+.acc>div:first-child{border-start-start-radius:16px;border-start-end-radius:16px}
+.acc>div:last-child{border-end-start-radius:16px;border-end-end-radius:16px}
+.acc>.open{margin-block:6px;border-radius:16px;background:var(--surface-container-high)}
+.acc>.open:first-child{margin-top:0}.acc>.open:last-child{margin-bottom:0}
+.acc h3 .item{min-height:64px;border-radius:inherit;font:var(--title-md);letter-spacing:.15px}
+.acc .item>.icon:last-of-type{transition:rotate var(--spring-fast)}
+.acc .open .item>.icon:last-of-type{rotate:180deg}
+.acc .panel{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--emph),visibility 500ms}
+.acc .open .panel{grid-template-rows:1fr;visibility:visible}
+.acc .panel>div{min-height:0;overflow:hidden}
+.acc .panel p{padding:0 16px 20px;color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+</style>
+
+<section><h2>One at a time</h2><div class="stage" style="justify-content:center"><div class="acc" data-single id="a1"></div></div></section>
+<section><h2>Any number open</h2><div class="stage" style="justify-content:center"><div class="acc" id="a2"></div></div></section>
+
+<!-- Accordion JS -->
+<script>{
+const {$,$$}=M3;let n=0;
+const build=(sel,rows,open)=>{const a=$(sel);a.innerHTML=rows.map(([i,t,p],k)=>{const id='acc'+n++;return`<div class="${open.includes(k)?'open':''}"><h3><button class="item" aria-expanded="${open.includes(k)}" aria-controls="${id}" id="${id}b"><i class="icon">${i}</i><span>${t}</span><i class="icon">keyboard_arrow_down</i></button></h3><div class="panel" id="${id}" role="region" aria-labelledby="${id}b"><div><p>${p}</p></div></div></div>`}).join('');
+  const set=(d,o)=>{d.classList.toggle('open',o);$('.item',d).setAttribute('aria-expanded',o)},b=$$('.item',a);
+  a.onclick=e=>{const x=e.target.closest('.item');if(!x)return;const d=x.closest('.acc>div'),o=!d.classList.contains('open');if('single'in a.dataset)$$('.open',a).forEach(y=>set(y,false));set(d,o)};
+  a.onkeydown=e=>{const i=b.indexOf(document.activeElement),t={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:b.length-1}[e.key];if(i>=0&&t!=null){e.preventDefault();b[(t+b.length)%b.length].focus()}};
+};
+build('#a1',[['local_shipping','When will my order arrive?','Orders placed before 14:00 leave the same day. Most arrive within two working days, and you get a tracking link by email.'],['undo','How do I return something?','Print the label from your order page and drop the parcel at any pickup point within 30 days. Refunds take three to five days.'],['credit_card','Which cards do you accept?','Visa, Mastercard and American Express, plus bank transfer for orders over $500.'],['public','Do you ship abroad?','Yes, to 38 countries. Duties are shown before you pay.']],[0]);
+build('#a2',[['notifications','Notifications','Choose which events reach your phone, your inbox or neither.'],['lock','Privacy','Control who sees your profile, activity and location.'],['language','Language and region','Set the interface language, time zone and first day of the week.']],[0,2]);
+}</script>
+</main>
+</body>
+</html>

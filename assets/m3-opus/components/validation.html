@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Validation – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Validation</h1><p>Fields wait until you leave them, then say what to fix. Once a field has an error, it updates on every keystroke.</p></header>
+
+<!-- Validation CSS: the error state is in m3.css; this adds the valid state and the summary -->
+<style>
+.field.valid{--c:var(--success)}.field.valid>.icon:not(:first-child){color:var(--success)}
+.form{display:grid;gap:16px;width:100%;max-width:440px}.form .field{width:100%}
+.form .field>small{min-height:20px}
+.sum{display:grid;grid-template-columns:auto 1fr;gap:4px 16px;padding:16px;border-radius:16px;background:var(--error-container);color:var(--on-error-container);outline-offset:2px}
+.sum b{font:var(--title-md)}.sum ul{grid-column:2}.sum a{text-decoration:underline}
+.sum.ok{background:var(--success-container);color:var(--on-success-container)}
+.shake{animation:shake 350ms cubic-bezier(.2,0,0,1)}@keyframes shake{25%{translate:-6px}50%{translate:5px}75%{translate:-3px}}
+</style>
+
+<section><h2>States</h2><div class="stage top" style="gap:24px"><label class="field outlined error"><input placeholder=" " value="ada@" aria-invalid="true"><span>Email</span><i class="icon fill">error</i><small>Add a domain after the @</small></label><label class="field outlined valid"><input placeholder=" " value="ada@example.com"><span>Email</span><i class="icon fill">check_circle</i><small>Looks good</small></label><label class="field error"><input placeholder=" " aria-invalid="true"><span>City</span><i class="icon fill">error</i><small>Enter a city</small></label></div></section>
+
+<section><h2>Form</h2><div class="stage"><form class="form" id="f" novalidate><div id="sum" class="sum" role="alert" tabindex="-1" hidden></div>
+<label class="field outlined"><input name="name" placeholder=" " required autocomplete="name"><span>Full name</span><small></small></label>
+<label class="field outlined"><input name="email" type="email" placeholder=" " required autocomplete="email"><span>Email</span><small>We'll send your ticket here</small></label>
+<label class="field outlined"><input name="age" type="number" placeholder=" " required min="16" max="110"><span>Age</span><small>16 or older</small></label>
+<label class="field outlined"><input name="pass" type="password" placeholder=" " required minlength="8" autocomplete="new-password"><span>Password</span><small>8 characters or more</small></label>
+<label class="field outlined"><input name="again" type="password" placeholder=" " required autocomplete="new-password"><span>Repeat password</span><small></small></label>
+<div class="row"><button class="btn filled">Create account</button><button class="btn text" type="reset">Clear</button></div></form></div></section>
+
+<!-- Validation JS: built on the browser's own constraint checks -->
+<script>{
+const {$,$$}=M3,f=$('#f'),I=$$('input',f),sum=$('#sum'),hint=new Map(I.map(i=>[i,$('small',i.parentElement).textContent]));
+const why=i=>{const v=i.validity,n=$('span',i.parentElement).textContent.toLowerCase();if(i.name==='again'&&i.value&&i.value!==f.pass.value)return"The two passwords don't match";if(v.valueMissing)return i.name==='again'?'Type the password again':`Enter your ${n}`;if(v.typeMismatch)return'Check the email, like name@example.com';if(v.badInput)return'Use digits only';if(v.rangeUnderflow)return`You need to be ${i.min} or older`;if(v.rangeOverflow)return'Check your age';if(v.tooShort)return`Add ${i.minLength-i.value.length} more characters`;return''};
+const test=i=>{const m=why(i),w=i.parentElement;w.classList.toggle('error',!!m);w.classList.toggle('valid',!m&&!!i.value);i.setAttribute('aria-invalid',!!m);$('small',w).textContent=m||hint.get(i);$('.icon',w)?.remove();if(m||i.value)$('small',w).insertAdjacentHTML('beforebegin',`<i class="icon fill">${m?'error':'check_circle'}</i>`);return m};
+I.forEach(i=>{i.id='v-'+i.name;i.onblur=()=>{if(i.value||i.dataset.seen)test(i)};i.oninput=()=>{if(i.parentElement.classList.contains('error')){test(i)}if(i.name==='pass'&&f.again.value)test(f.again)}});
+f.onsubmit=e=>{e.preventDefault();const bad=I.map(i=>{i.dataset.seen=1;return[i,test(i)]}).filter(x=>x[1]);sum.hidden=false;sum.classList.toggle('ok',!bad.length);sum.innerHTML=bad.length?`<i class="icon fill">error</i><b>${bad.length===1?'One thing':bad.length+' things'} to fix</b><ul>${bad.map(([i,m])=>`<li><a href="#${i.id}">${m}</a></li>`).join('')}</ul>`:'<i class="icon fill">check_circle</i><b>Account created</b>';sum.focus();if(bad.length){f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake')}};
+sum.onclick=e=>{const a=e.target.closest('a');if(a){e.preventDefault();$(a.getAttribute('href')).focus()}};
+f.onreset=()=>{sum.hidden=true;I.forEach(i=>{const w=i.parentElement;w.classList.remove('error','valid');$('.icon',w)?.remove();$('small',w).textContent=hint.get(i);delete i.dataset.seen;i.removeAttribute('aria-invalid')})};
+}</script>
+</main>
+</body>
+</html>

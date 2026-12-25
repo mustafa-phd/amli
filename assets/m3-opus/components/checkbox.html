@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkbox – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Checkbox</h1><p>A native input with an 18px box and a 40px state layer. Use it for lists where any number of answers is fine.</p></header>
+
+<!-- Checkbox CSS: the control is in m3.css; this adds the error state and group layout -->
+<style>
+.checkbox.error{--st:var(--error);border-color:var(--error)}
+.checkbox.error:is(:checked,:indeterminate){border-color:var(--error);background:var(--error)}.checkbox.error::after{background:var(--on-error)}
+.check{display:flex;align-items:center;min-height:48px;padding-inline-end:16px;font:var(--body-lg);letter-spacing:.5px;cursor:pointer}
+.check:has(:disabled){color:var(--off-fg);cursor:default}
+.tree{padding-inline-start:40px}
+.err{padding-inline-start:12px;color:var(--error);font:var(--body-sm);letter-spacing:.4px}
+</style>
+
+<section><h2>States</h2><div class="stage" style="gap:24px">
+<input class="checkbox" type="checkbox" aria-label="Unchecked"><input class="checkbox" type="checkbox" checked aria-label="Checked"><input class="checkbox" type="checkbox" data-mixed aria-label="Mixed"><input class="checkbox error" type="checkbox" aria-label="Error"><input class="checkbox error" type="checkbox" checked aria-label="Error, checked"><input class="checkbox error" type="checkbox" data-mixed aria-label="Error, mixed"><input class="checkbox" type="checkbox" disabled aria-label="Disabled"><input class="checkbox" type="checkbox" checked disabled aria-label="Disabled, checked"><input class="checkbox" type="checkbox" data-mixed disabled aria-label="Disabled, mixed"></div></section>
+
+<section><h2>Select all</h2><div class="stage"><fieldset id="g"><legend class="sr">Toppings</legend><label class="check"><input class="checkbox" type="checkbox" id="all">All toppings</label><div class="tree"><label class="check"><input class="checkbox" type="checkbox" checked>Olives</label><label class="check"><input class="checkbox" type="checkbox" checked>Artichokes</label><label class="check"><input class="checkbox" type="checkbox">Capers</label></div></fieldset></div></section>
+
+<section><h2>Required</h2><div class="stage"><form id="f" novalidate><label class="check"><input class="checkbox" type="checkbox" id="ok" aria-describedby="e">I've read the terms</label><p class="err" id="e" role="alert"></p><button class="btn filled" style="margin-top:8px">Continue</button></form></div></section>
+
+<!-- Checkbox JS -->
+<script>{
+const {$,$$}=M3;$$('[data-mixed]').forEach(c=>c.indeterminate=true);
+const all=$('#all'),kids=$$('.tree .checkbox'),sync=()=>{const n=kids.filter(k=>k.checked).length;all.checked=n===kids.length;all.indeterminate=n>0&&n<kids.length};sync();
+all.onchange=()=>kids.forEach(k=>k.checked=all.checked);kids.forEach(k=>k.onchange=sync);
+const ok=$('#ok'),v=()=>{ok.classList.toggle('error',!ok.checked);ok.setAttribute('aria-invalid',!ok.checked);$('#e').textContent=ok.checked?'':'Accept the terms to continue.'};$('#f').onsubmit=e=>{e.preventDefault();v();ok.onchange=v;if(ok.checked)$('#f .btn').textContent='Accepted'};
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,256 @@
+/* Material 3 core: the general CSS, linked in the <head> of every page.
+   Component CSS lives next to its markup in components/*.html.
+   Tokens keep the official md.sys names, so a Material Theme Builder export can be pasted over them. */
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;700&family=Noto+Sans+Hebrew:wght@400;500;700&family=Roboto+Mono:wght@400;500&family=Roboto:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0..1,0&display=block");
+
+/* ---------- 1. Color: light-dark(light, dark), baseline scheme ---------- */
+:root{
+  color-scheme:light;
+  --md-sys-color-primary:light-dark(#6750a4,#d0bcff);
+  --md-sys-color-on-primary:light-dark(#fff,#381e72);
+  --md-sys-color-primary-container:light-dark(#eaddff,#4f378b);
+  --md-sys-color-on-primary-container:light-dark(#4f378b,#eaddff);
+  --md-sys-color-secondary:light-dark(#625b71,#ccc2dc);
+  --md-sys-color-on-secondary:light-dark(#fff,#332d41);
+  --md-sys-color-secondary-container:light-dark(#e8def8,#4a4458);
+  --md-sys-color-on-secondary-container:light-dark(#4a4458,#e8def8);
+  --md-sys-color-tertiary:light-dark(#7d5260,#efb8c8);
+  --md-sys-color-on-tertiary:light-dark(#fff,#492532);
+  --md-sys-color-tertiary-container:light-dark(#ffd8e4,#633b48);
+  --md-sys-color-on-tertiary-container:light-dark(#633b48,#ffd8e4);
+  --md-sys-color-error:light-dark(#b3261e,#f2b8b5);
+  --md-sys-color-on-error:light-dark(#fff,#601410);
+  --md-sys-color-error-container:light-dark(#f9dedc,#8c1d18);
+  --md-sys-color-on-error-container:light-dark(#8c1d18,#f9dedc);
+  --md-sys-color-surface:light-dark(#fef7ff,#141218);
+  --md-sys-color-surface-dim:light-dark(#ded8e1,#141218);
+  --md-sys-color-surface-bright:light-dark(#fef7ff,#3b383e);
+  --md-sys-color-surface-container-lowest:light-dark(#fff,#0f0d13);
+  --md-sys-color-surface-container-low:light-dark(#f7f2fa,#1d1b20);
+  --md-sys-color-surface-container:light-dark(#f3edf7,#211f26);
+  --md-sys-color-surface-container-high:light-dark(#ece6f0,#2b2930);
+  --md-sys-color-surface-container-highest:light-dark(#e6e0e9,#36343b);
+  --md-sys-color-surface-variant:light-dark(#e7e0ec,#49454f);
+  --md-sys-color-on-surface:light-dark(#1d1b20,#e6e0e9);
+  --md-sys-color-on-surface-variant:light-dark(#49454f,#cac4d0);
+  --md-sys-color-outline:light-dark(#79747e,#938f99);
+  --md-sys-color-outline-variant:light-dark(#cac4d0,#49454f);
+  --md-sys-color-inverse-surface:light-dark(#322f35,#e6e0e9);
+  --md-sys-color-inverse-on-surface:light-dark(#f5eff7,#322f35);
+  --md-sys-color-inverse-primary:light-dark(#d0bcff,#6750a4);
+  --md-sys-color-primary-fixed:#eaddff;--md-sys-color-primary-fixed-dim:#d0bcff;--md-sys-color-on-primary-fixed:#21005d;--md-sys-color-on-primary-fixed-variant:#4f378b;
+  --md-sys-color-secondary-fixed:#e8def8;--md-sys-color-secondary-fixed-dim:#ccc2dc;--md-sys-color-on-secondary-fixed:#1d192b;--md-sys-color-on-secondary-fixed-variant:#4a4458;
+  --md-sys-color-tertiary-fixed:#ffd8e4;--md-sys-color-tertiary-fixed-dim:#efb8c8;--md-sys-color-on-tertiary-fixed:#31111d;--md-sys-color-on-tertiary-fixed-variant:#633b48;
+
+  /* Short aliases used by the components */
+  --primary:var(--md-sys-color-primary);--on-primary:var(--md-sys-color-on-primary);--primary-container:var(--md-sys-color-primary-container);--on-primary-container:var(--md-sys-color-on-primary-container);
+  --secondary:var(--md-sys-color-secondary);--on-secondary:var(--md-sys-color-on-secondary);--secondary-container:var(--md-sys-color-secondary-container);--on-secondary-container:var(--md-sys-color-on-secondary-container);
+  --tertiary:var(--md-sys-color-tertiary);--on-tertiary:var(--md-sys-color-on-tertiary);--tertiary-container:var(--md-sys-color-tertiary-container);--on-tertiary-container:var(--md-sys-color-on-tertiary-container);
+  --error:var(--md-sys-color-error);--on-error:var(--md-sys-color-on-error);--error-container:var(--md-sys-color-error-container);--on-error-container:var(--md-sys-color-on-error-container);
+  --surface:var(--md-sys-color-surface);--surface-dim:var(--md-sys-color-surface-dim);--surface-bright:var(--md-sys-color-surface-bright);--surface-variant:var(--md-sys-color-surface-variant);
+  --surface-container-lowest:var(--md-sys-color-surface-container-lowest);--surface-container-low:var(--md-sys-color-surface-container-low);--surface-container:var(--md-sys-color-surface-container);--surface-container-high:var(--md-sys-color-surface-container-high);--surface-container-highest:var(--md-sys-color-surface-container-highest);
+  --on-surface:var(--md-sys-color-on-surface);--on-surface-variant:var(--md-sys-color-on-surface-variant);--outline:var(--md-sys-color-outline);--outline-variant:var(--md-sys-color-outline-variant);
+  --inverse-surface:var(--md-sys-color-inverse-surface);--inverse-on-surface:var(--md-sys-color-inverse-on-surface);--inverse-primary:var(--md-sys-color-inverse-primary);
+  /* Custom colors: M3 has no success or warning role, these follow the same tone rules */
+  --success:light-dark(#146c2e,#6dd58c);--success-container:light-dark(#c4eed0,#0f5223);--on-success-container:light-dark(#0f5223,#c4eed0);
+  --warning:light-dark(#7a5900,#f9bc3a);--warning-container:light-dark(#ffdf99,#5c4200);--on-warning-container:light-dark(#5c4200,#ffdf99);
+  --off-bg:color-mix(in srgb,var(--on-surface) 10%,transparent);--off-fg:color-mix(in srgb,var(--on-surface) 38%,transparent);--hover-bg:color-mix(in srgb,var(--on-surface) 8%,transparent);
+
+  /* ---------- 2. Typography ---------- */
+  --font:Roboto,"Noto Sans Arabic","Noto Sans Hebrew",system-ui,sans-serif;--mono:"Roboto Mono",ui-monospace,monospace;
+  --display-lg:400 57px/64px var(--font);--display-md:400 45px/52px var(--font);--display-sm:400 36px/44px var(--font);
+  --headline-lg:400 32px/40px var(--font);--headline-md:400 28px/36px var(--font);--headline-sm:400 24px/32px var(--font);
+  --title-lg:400 22px/28px var(--font);--title-md:500 16px/24px var(--font);--title-sm:500 14px/20px var(--font);
+  --body-lg:400 16px/24px var(--font);--body-md:400 14px/20px var(--font);--body-sm:400 12px/16px var(--font);
+  --label-lg:500 14px/20px var(--font);--label-md:500 12px/16px var(--font);--label-sm:500 11px/16px var(--font);
+
+  /* ---------- 3. Shape, elevation, motion ---------- */
+  --shape-xs:4px;--shape-sm:8px;--shape-md:12px;--shape-lg:16px;--shape-lgi:20px;--shape-xl:28px;--shape-xli:32px;--shape-xxl:48px;--shape-full:9999px;
+  --e1:0 1px 2px rgb(0 0 0/.3),0 1px 3px 1px rgb(0 0 0/.15);
+  --e2:0 1px 2px rgb(0 0 0/.3),0 2px 6px 2px rgb(0 0 0/.15);
+  --e3:0 1px 3px rgb(0 0 0/.3),0 4px 8px 3px rgb(0 0 0/.15);
+  --e4:0 2px 3px rgb(0 0 0/.3),0 6px 10px 4px rgb(0 0 0/.15);
+  --e5:0 4px 4px rgb(0 0 0/.3),0 8px 12px 6px rgb(0 0 0/.15);
+  --spring-fast:350ms cubic-bezier(.42,1.67,.21,.9);--spring:500ms cubic-bezier(.38,1.21,.22,1);--spring-slow:650ms cubic-bezier(.39,1.29,.35,.98);
+  --fx-fast:150ms cubic-bezier(.31,.94,.34,1);--fx:200ms cubic-bezier(.34,.8,.34,1);--fx-slow:300ms cubic-bezier(.34,.88,.34,1);
+  --emph:500ms cubic-bezier(.2,0,0,1);--emph-in:400ms cubic-bezier(.05,.7,.1,1);--emph-out:200ms cubic-bezier(.3,0,.8,.15);
+}
+[data-theme=light]{color-scheme:light}
+[data-theme=dark]{color-scheme:dark}
+
+/* ---------- 4. Reboot ---------- */
+*,::before,::after{box-sizing:border-box}
+html{font:var(--body-md);letter-spacing:.25px;color:var(--on-surface);background:var(--surface);text-size-adjust:100%;-webkit-text-size-adjust:100%;scrollbar-color:var(--outline-variant) transparent}
+body,h1,h2,h3,h4,h5,h6,p,figure,blockquote,dl,dd,ul,ol,pre,fieldset,legend{margin:0;padding:0}
+h1,h2,h3,h4,h5,h6{font:inherit;letter-spacing:0}
+ul,ol{list-style:none}
+fieldset{border:0;min-width:0}
+img,svg,video,canvas{display:block;max-width:100%}
+button,input,select,textarea{margin:0;font:inherit;letter-spacing:inherit;color:inherit}
+button{padding:0;border:0;background:none;text-align:inherit;cursor:pointer}
+a{color:inherit;text-decoration:none}
+table{border-collapse:collapse;border-spacing:0}
+hr{width:100%;height:1px;margin:0;border:0;background:var(--outline-variant)}
+input[type=search]::-webkit-search-cancel-button{display:none}
+[hidden]{display:none!important}
+::selection{background:var(--primary-container);color:var(--on-primary-container)}
+.sr{position:absolute!important;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap;opacity:0}
+
+/* Type classes */
+.display-lg{font:var(--display-lg);letter-spacing:-.25px}.display-md{font:var(--display-md);letter-spacing:0}.display-sm{font:var(--display-sm);letter-spacing:0}
+.headline-lg{font:var(--headline-lg);letter-spacing:0}.headline-md{font:var(--headline-md);letter-spacing:0}.headline-sm{font:var(--headline-sm);letter-spacing:0}
+.title-lg{font:var(--title-lg);letter-spacing:0}.title-md{font:var(--title-md);letter-spacing:.15px}.title-sm{font:var(--title-sm);letter-spacing:.1px}
+.body-lg{font:var(--body-lg);letter-spacing:.5px}.body-md{font:var(--body-md);letter-spacing:.25px}.body-sm{font:var(--body-sm);letter-spacing:.4px}
+.label-lg{font:var(--label-lg);letter-spacing:.1px}.label-md{font:var(--label-md);letter-spacing:.5px}.label-sm{font:var(--label-sm);letter-spacing:.5px}
+
+/* ---------- 5. Icons: <i class="icon">favorite</i>, add .fill, add .flip to mirror in RTL ---------- */
+.icon{flex:none;display:inline-block;width:1em;height:1em;overflow:hidden;font:normal 24px/1 "Material Symbols Outlined";font-feature-settings:"liga";font-variation-settings:"FILL" 0;letter-spacing:normal;text-transform:none;white-space:nowrap;direction:ltr;user-select:none;-webkit-font-smoothing:antialiased;transition:font-variation-settings var(--fx)}
+.icon.fill,[aria-pressed=true]>.icon,[aria-current]>.icon{font-variation-settings:"FILL" 1}
+.flip:dir(rtl){scale:-1 1}
+
+/* ---------- 6. State layer, ripple, focus ring ---------- */
+:where(.btn,.icon-btn,.fab,.chip,.item,.tab,.state){position:relative;cursor:pointer;outline:0;user-select:none;-webkit-tap-highlight-color:transparent}
+:is(.btn,.icon-btn,.fab,.chip,.item,.tab,.state)::before{content:"";position:absolute;inset:0;border-radius:inherit;background:currentColor;opacity:0;pointer-events:none;transition:opacity var(--fx-fast)}
+@media(hover:hover){:is(.btn,.icon-btn,.fab,.chip,.item,.tab,.state):hover::before{opacity:.08}}
+:is(.btn,.icon-btn,.fab,.chip,.item,.tab,.state):focus-visible::before{opacity:.1}
+:is(.btn,.icon-btn,.fab,.chip,.item,.tab,.state,.ring):focus-visible,:is(.chip,.state):has(>input:focus-visible){outline:3px solid var(--secondary);outline-offset:2px;animation:focus-ring .6s cubic-bezier(.2,0,0,1)}
+:is(.item,.tab):focus-visible{outline-offset:-3px}
+@keyframes focus-ring{25%{outline-width:8px}}
+:is(.btn,.icon-btn,.fab,.chip,.item,.tab,.state):is(:disabled,[aria-disabled=true]){pointer-events:none;cursor:default}
+.ripple{position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none}
+.ripple>span{position:absolute;left:0;top:0;border-radius:50%;background:radial-gradient(closest-side,currentColor max(100% - 70px,65%),transparent);opacity:.1}
+
+/* ---------- 7. Primitives that other components are built from ---------- */
+/* Button base; sizes, shapes, elevated and toggle styles are in components/buttons.html */
+.btn{--r:20px;--pr:8px;display:inline-flex;align-items:center;justify-content:center;gap:8px;height:40px;min-width:48px;padding:0 16px;border-radius:var(--r);color:var(--primary);font:var(--label-lg);letter-spacing:.1px;white-space:nowrap;transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx),box-shadow var(--fx)}
+.btn>.icon{font-size:20px}
+.btn:active{border-radius:var(--pr)}
+.btn.text{padding-inline:12px}
+.btn.filled{background:var(--primary);color:var(--on-primary)}
+.btn.tonal{background:var(--secondary-container);color:var(--on-secondary-container)}
+.btn.outlined{border:1px solid var(--outline-variant);color:var(--on-surface-variant)}
+@media(hover:hover){.btn:is(.filled,.tonal):hover{box-shadow:var(--e1)}}
+.btn:is(:disabled,[aria-disabled=true]){color:var(--off-fg);box-shadow:none}
+.btn:is(.filled,.tonal,.elevated):is(:disabled,[aria-disabled=true]){background:var(--off-bg)}
+.btn.danger{color:var(--error)}
+/* 48px touch target for small controls */
+:is(.btn,.icon-btn)::after{content:"";position:absolute;inset:min(0px,calc((100% - 48px)/2))}
+/* Icon button base; filled, tonal, outlined, sizes and widths are in components/icon-buttons.html */
+.icon-btn{--r:20px;--pr:8px;flex:none;display:inline-grid;place-items:center;width:40px;height:40px;border-radius:var(--r);color:var(--on-surface-variant);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
+.icon-btn:active{border-radius:var(--pr)}
+.icon-btn[aria-pressed=true]{color:var(--primary)}
+.icon-btn:is(:disabled,[aria-disabled=true]){color:var(--off-fg)}
+
+/* Text field base: <label class="field outlined"><i class="icon">…</i><input placeholder=" "><span>Label</span><small>Help</small></label>
+   Affixes, counters and states are in components/text-fields.html */
+.field{--c:var(--on-surface-variant);--l:var(--on-surface-variant);--w:1px;--lead:0px;position:relative;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-content:start;width:280px;max-width:100%;color:var(--on-surface);font:var(--body-lg);letter-spacing:.5px;text-align:start;cursor:text}
+.field:has(>.icon:first-child){--lead:36px}
+.field.outlined{--c:var(--outline)}
+.field:hover{--c:var(--on-surface);--l:var(--on-surface)}
+.field:is(.on,:where(:has(>:is(input,textarea,select,.value):focus))){--c:var(--primary);--l:var(--primary);--w:3px}
+.field:is(.error,:has(>:user-invalid)){--c:var(--error);--l:var(--error)}
+.field::before{content:"";grid-area:1/1/2/-1;min-height:56px;border-radius:4px 4px 0 0;background:var(--surface-container-highest)}
+.field:not(.outlined):hover::before{background-image:linear-gradient(var(--hover-bg),var(--hover-bg))}
+.field::after{content:"";grid-area:1/1/2/-1;align-self:end;height:var(--w);background:var(--c);pointer-events:none;transition:height var(--fx-fast),background-color var(--fx-fast)}
+.field.outlined::before{border-radius:4px;background:none;box-shadow:inset 0 0 0 var(--w) var(--c);transition:box-shadow var(--fx-fast)}
+.field.outlined::after{display:none}
+.field>:is(input,textarea,select,.value){grid-area:1/2;width:100%;min-height:56px;padding:24px 16px 8px;border:0;border-radius:4px;background:none;outline:0;resize:none;caret-color:var(--l);text-align:start;font:inherit;letter-spacing:inherit;cursor:inherit}
+.field:is(.outlined,:not(:has(>span)))>:is(input,textarea,select,.value){padding-block:16px}
+.field>span{grid-area:1/2;justify-self:start;align-self:start;max-width:calc(100% - 32px);margin:16px 16px 0;overflow:hidden;color:var(--l);text-overflow:ellipsis;white-space:nowrap;pointer-events:none;transition:margin 150ms cubic-bezier(.2,0,0,1),font-size 150ms cubic-bezier(.2,0,0,1),line-height 150ms cubic-bezier(.2,0,0,1),color var(--fx-fast)}
+.field:is(.on,.float,:where(:has(>:is(input,textarea,select,.value):focus),:has(>:is(input,textarea):not(:placeholder-shown)),:has(>select),:has(>.value:not(:empty))))>span{margin-top:8px;font-size:12px;line-height:16px;letter-spacing:.4px}
+.field.outlined:is(.on,.float,:where(:has(>:is(input,textarea,select,.value):focus),:has(>:is(input,textarea):not(:placeholder-shown)),:has(>select),:has(>.value:not(:empty))))>span{margin-top:-8px;margin-inline-start:calc(12px - var(--lead));padding-inline:4px;background:var(--field-bg,var(--surface))}
+.field ::placeholder{color:var(--on-surface-variant);opacity:1}
+.field:has(>span)>:is(input,textarea):not(:focus)::placeholder{color:transparent}
+.field>.icon{grid-row:1;margin-block:16px;color:var(--on-surface-variant);pointer-events:none}
+.field>.icon:first-child{grid-column:1;margin-inline-start:12px}
+.field>.icon:not(:first-child){grid-column:3;margin-inline-end:12px}
+.field>.icon-btn{grid-area:1/3;margin:8px 0;margin-inline-end:8px}
+.field:is(.error,:has(>:user-invalid))>.icon:not(:first-child){color:var(--error)}
+.field>small{grid-area:2/1/3/-1;display:flex;justify-content:space-between;gap:16px;padding:4px 16px 0;color:var(--on-surface-variant);font:var(--body-sm);letter-spacing:.4px}
+.field:is(.error,:has(>:user-invalid))>small{color:var(--error)}
+.field:has(>:disabled){--c:var(--off-fg);--l:var(--off-fg);color:var(--off-fg);pointer-events:none}
+.field:has(>:disabled)::before{background-color:color-mix(in srgb,var(--on-surface) 4%,transparent)}
+.field.outlined:has(>:disabled){--c:color-mix(in srgb,var(--on-surface) 12%,transparent)}
+.field:has(>:disabled)>:is(small,.icon){color:var(--off-fg)}
+.field.wide{width:100%}
+
+/* List and menu item base */
+.item{display:flex;align-items:center;gap:16px;width:100%;min-height:56px;padding:8px 16px;color:var(--on-surface);font:var(--body-lg);letter-spacing:.5px;text-align:start}
+.item>.icon{color:var(--on-surface-variant)}
+.item>span:not([class]){flex:1;min-width:0}
+.item small{display:block;color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.item:is(:disabled,[aria-disabled=true]),.item:is(:disabled,[aria-disabled=true]) :is(.icon,small){color:var(--off-fg)}
+
+/* Menu surface; submenus, groups and the baseline style are in components/menus.html */
+.menu{min-width:112px;max-width:280px;width:max-content;padding:4px;border:0;border-radius:16px;background:var(--surface-container-low);color:var(--on-surface);box-shadow:var(--e2)}
+.menu .item{gap:12px;min-height:44px;border-radius:4px;transition:border-radius var(--fx)}
+.menu .item+.item{margin-top:2px}
+.menu .item>.icon{font-size:20px}
+.menu .item:first-child{border-start-start-radius:12px;border-start-end-radius:12px}
+.menu .item:last-child{border-end-start-radius:12px;border-end-end-radius:12px}
+.menu .item:is([aria-checked=true],[aria-selected=true]){border-radius:12px;background:var(--tertiary-container);color:var(--on-tertiary-container)}
+.menu .item:is([aria-checked=true],[aria-selected=true])>.icon{color:inherit}
+.menu kbd{color:var(--on-surface-variant);font:var(--label-sm);letter-spacing:.5px}
+.menu hr{width:auto;margin:2px 12px}
+.menu[popover]{position:fixed;inset:auto;margin:0;max-height:min(480px,calc(100dvh - 16px));overflow:auto;opacity:0;scale:1 .8;transition:opacity var(--fx-fast),scale var(--spring-fast),display 200ms allow-discrete,overlay 200ms allow-discrete}
+.menu:popover-open{opacity:1;scale:1}
+@starting-style{.menu:popover-open{opacity:0;scale:1 .8}}
+
+/* Checkbox base; error state and groups are in components/checkbox.html */
+.checkbox{--st:var(--on-surface);--so:0%;appearance:none;position:relative;flex:none;width:18px;height:18px;margin:11px;border:2px solid var(--on-surface-variant);border-radius:2px;outline:0;cursor:pointer;transition:background-color var(--fx-fast),border-color var(--fx-fast)}
+.checkbox::before{content:"";position:absolute;inset:-13px;border-radius:50%;background:color-mix(in srgb,var(--st) var(--so),transparent);transition:background-color var(--fx-fast)}
+.checkbox:is(:checked,:indeterminate){--st:var(--primary)}
+.checkbox:hover{--so:8%}
+.checkbox:focus-visible{--so:10%}
+.checkbox:active{--so:12%}
+.checkbox:disabled{--so:0%}
+.checkbox:focus-visible::before{outline:3px solid var(--secondary);outline-offset:-1px}
+.checkbox::after{content:"";position:absolute;inset:-2px;background:var(--on-primary);clip-path:polygon(38.9% 77.8%,11.1% 50%,18.9% 42.2%,38.9% 62.1%,81.1% 19.9%,88.9% 27.8%);opacity:0;scale:.6;transition:opacity var(--fx-fast),scale var(--spring-fast),clip-path var(--fx)}
+.checkbox:is(:checked,:indeterminate){border-color:var(--primary);background:var(--primary)}
+.checkbox:is(:checked,:indeterminate)::after{opacity:1;scale:1}
+.checkbox:indeterminate::after{clip-path:polygon(39% 55.6%,22.2% 55.6%,22.2% 44.4%,39% 44.4%,77.8% 44.4%,77.8% 55.6%)}
+.checkbox:disabled{border-color:var(--off-fg);cursor:default}
+.checkbox:disabled::before{opacity:0}
+.checkbox:disabled:is(:checked,:indeterminate){border-color:transparent;background:var(--off-fg) border-box}
+.checkbox:disabled::after{background:var(--surface)}
+
+.avatar{flex:none;display:grid;place-items:center;width:40px;height:40px;border-radius:50%;overflow:hidden;background:var(--primary-container);color:var(--on-primary-container);font:var(--title-md);letter-spacing:.15px}
+.avatar img{width:100%;height:100%;object-fit:cover}
+
+/* Dialog base; layouts are in components/dialogs.html */
+dialog{margin:auto;padding:0;border:0;max-width:calc(100vw - 32px);max-height:calc(100dvh - 48px);border-radius:28px;background:var(--surface-container-high);color:var(--on-surface);opacity:0;translate:0 -24px;transition:opacity var(--fx),translate var(--emph-in),display 300ms allow-discrete,overlay 300ms allow-discrete}
+dialog[open]{opacity:1;translate:0}
+@starting-style{dialog[open]{opacity:0;translate:0 -24px}}
+dialog::backdrop{background:rgb(0 0 0/.32);opacity:0;transition:opacity var(--fx-slow),display 300ms allow-discrete,overlay 300ms allow-discrete}
+dialog[open]::backdrop{opacity:1}
+@starting-style{dialog[open]::backdrop{opacity:0}}
+
+/* ---------- 8. Demo page layout (not needed in your own app) ---------- */
+.page{max-width:1120px;margin-inline:auto;padding:56px 40px 120px}
+.page>header h1{font:var(--display-lg);letter-spacing:-.25px;text-wrap:balance}
+.page>header p{max-width:640px;margin-top:12px;color:var(--on-surface-variant);font:var(--title-lg);letter-spacing:0;text-wrap:pretty}
+.page>section{margin-top:48px}
+.page h2{margin-bottom:16px;font:var(--headline-sm);letter-spacing:0}
+.note{max-width:640px;margin:-8px 0 16px;color:var(--on-surface-variant);font:var(--body-lg);letter-spacing:.5px}
+.stage{display:flex;flex-wrap:wrap;align-items:center;gap:16px;padding:32px;border:1px solid var(--outline-variant);border-radius:28px}
+.stage.col{flex-direction:column;align-items:stretch;flex-wrap:nowrap}
+.stage.top{align-items:flex-start}
+.stage+.stage{margin-top:16px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:16px}
+.cap{color:var(--on-surface-variant);font:var(--label-md);letter-spacing:.5px}
+.phone{position:relative;display:flex;flex-direction:column;width:360px;max-width:100%;height:480px;overflow:hidden;border-radius:28px;background:var(--surface);box-shadow:0 0 0 1px var(--outline-variant);contain:layout paint}
+.m3-bar{position:fixed;inset-block-end:16px;inset-inline-end:16px;z-index:50;display:flex;align-items:center;gap:4px;height:64px;padding:8px;border-radius:32px;background:var(--surface-container);box-shadow:var(--e3)}
+.m3-bar .icon-btn{width:48px;height:48px;--r:24px}
+.thumb,.thumb body{height:100%;overflow:hidden}
+.thumb .page{display:grid;align-content:center;height:100%;max-width:none;padding:24px}
+.thumb .page>:is(header,section~section),.thumb .page :is(h2,.note){display:none!important}
+.thumb .page>section{min-width:0;margin:0}
+.thumb .stage{border:0;padding:0;justify-content:center}
+@media(max-width:600px){
+  .page{padding:32px 16px 104px}
+  .page>header h1{font:var(--display-sm)}
+  .page>header p{font:var(--body-lg)}
+  .stage{padding:24px 16px;border-radius:20px}
+}
+@media(prefers-reduced-motion:reduce){*,::before,::after,::backdrop{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}

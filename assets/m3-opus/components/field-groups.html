@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Field groups – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Field groups</h1><p>Related fields that share a legend, a row or a border. Groups wrap on their own when space runs out.</p></header>
+
+<!-- Field groups CSS -->
+<style>
+.fgroup{display:flex;flex-wrap:wrap;gap:16px;width:100%;max-width:560px}
+.fgroup>legend{float:left;width:100%;margin-bottom:8px;font:var(--title-md);letter-spacing:.15px}
+.fgroup>.field{flex:1 1 200px;width:auto}.fgroup>.full{flex-basis:100%}.fgroup>.short{flex:0 1 128px}
+/* Joined: one outline, shared edges */
+.joined{display:flex;width:100%;max-width:440px}
+.joined>.field{flex:1;width:auto;min-width:0}.joined>.field.fit{flex:none;width:128px}
+.joined>*+.field.outlined,.joined>.field.outlined+*{margin-inline-start:-1px}
+.joined>.field.outlined:not(:last-child)::before{border-start-end-radius:0;border-end-end-radius:0}
+.joined>.field.outlined:not(:first-child)::before{border-start-start-radius:0;border-end-start-radius:0}
+.joined>.field:has(>:focus){z-index:1}
+.joined>.btn{height:56px;--r:4px;border-radius:4px;border-start-start-radius:0;border-end-start-radius:0}
+.joined>.add{display:grid;place-items:center;padding-inline:16px;border:1px solid var(--outline);border-inline-end:0;border-start-start-radius:4px;border-end-start-radius:4px;background:var(--surface-container-high);color:var(--on-surface-variant);font:var(--body-lg)}
+.stacked{width:100%;max-width:440px}.stacked>.field{width:100%}.stacked>.field+.field{margin-top:-1px}
+.stacked>.field.outlined:not(:last-child)::before{border-end-start-radius:0;border-end-end-radius:0}.stacked>.field.outlined:not(:first-child)::before{border-start-start-radius:0;border-start-end-radius:0}.stacked>.field:has(>:focus){z-index:1}
+.stacked select{appearance:none}
+</style>
+
+<section><h2>Address</h2><div class="stage"><fieldset class="fgroup"><legend>Delivery address</legend><label class="field outlined"><input placeholder=" " autocomplete="given-name"><span>First name</span></label><label class="field outlined"><input placeholder=" " autocomplete="family-name"><span>Last name</span></label><label class="field outlined full"><i class="icon">home</i><input placeholder=" " autocomplete="street-address"><span>Street and number</span></label><label class="field outlined short"><input placeholder=" " inputmode="numeric" autocomplete="postal-code"><span>Postcode</span></label><label class="field outlined"><input placeholder=" " autocomplete="address-level2"><span>City</span></label></fieldset></div></section>
+
+<section><h2>Joined</h2><div class="stage col"><div class="joined"><label class="field outlined fit"><select aria-label="Currency"><option>EUR</option><option>USD</option><option>TRY</option></select><span>Currency</span></label><label class="field outlined"><input placeholder=" " inputmode="decimal" value="1,250"><span>Amount</span></label></div><div class="joined"><label class="field outlined"><i class="icon">confirmation_number</i><input placeholder=" "><span>Gift code</span></label><button class="btn tonal">Apply</button></div><div class="joined"><span class="add">https://</span><label class="field outlined"><input placeholder="your-site" aria-label="Site address"></label><button class="btn filled">Check</button></div></div></section>
+
+<section><h2>Stacked and filled</h2><div class="stage top" style="gap:32px"><div class="stacked" role="group" aria-label="Card"><label class="field outlined"><i class="icon">credit_card</i><input placeholder=" " inputmode="numeric"><span>Card number</span></label><label class="field outlined"><input placeholder=" "><span>Name on card</span></label></div><fieldset class="fgroup" style="max-width:360px"><legend>Trip dates</legend><label class="field"><input type="date"><span>From</span></label><label class="field"><input type="date"><span>To</span></label></fieldset></div></section>
+</main>
+</body>
+</html>

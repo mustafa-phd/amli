@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Focus ring – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Focus ring</h1><p>A 3px ring in the secondary color, 2px outside the control. It appears for keyboard users and follows the control's shape.</p></header>
+
+<!-- Focus CSS: the live :focus-visible rule is in m3.css; .shown freezes it for the picture -->
+<style>
+.shown{outline:3px solid var(--secondary);outline-offset:2px}
+.shown.inner{outline-offset:-3px}
+.list{width:280px;padding-block:8px;border-radius:12px;background:var(--surface-container-low)}
+</style>
+
+<section><h2>Placement</h2><div class="stage" style="gap:32px">
+<span class="btn filled shown">Outward</span>
+<span class="btn outlined shown" style="--r:12px">Follows the shape</span>
+<span class="icon-btn shown"><i class="icon">favorite</i></span>
+<div class="list"><div class="item shown inner"><i class="icon">inbox</i><span>Inward, for full-width rows</span></div><div class="item"><i class="icon">send</i><span>Sent</span></div></div>
+</div></section>
+
+<section><h2>Try it</h2><p class="note">Press Tab to move through these. The ring grows to 8px and settles at 3px.</p><div class="stage">
+<button class="btn filled">Save</button><button class="btn tonal">Preview</button><button class="btn outlined">Cancel</button><button class="icon-btn" aria-label="Search"><i class="icon">search</i></button>
+<a class="ring" href="#" style="color:var(--primary);text-decoration:underline;border-radius:4px" onclick="return false">A text link</a>
+<label class="row" style="gap:0"><input type="checkbox" class="checkbox">Checkbox</label>
+</div></section>
+</main>
+</body>
+</html>

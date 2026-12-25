@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lists – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Lists</h1><p>Rows of 56, 72 or 88px. The expressive version splits rows into segments whose corners open up on hover, focus and selection.</p></header>
+
+<!-- Lists CSS: the row (.item) is in m3.css -->
+<style>
+.list{width:360px;max-width:100%;padding-block:8px;background:var(--surface)}
+.list .two{min-height:72px}
+.list .three{min-height:88px;padding-block:12px;align-items:flex-start}
+.list .over{color:var(--on-surface-variant);font:var(--label-sm);letter-spacing:.5px;display:block}
+.list .meta{flex:none;color:var(--on-surface-variant);font:var(--label-sm);letter-spacing:.5px}
+.list .thumb-img{flex:none;width:56px;height:56px;object-fit:cover}
+.list .video{flex:none;width:100px;height:56px;border-radius:8px;object-fit:cover}
+/* Expressive: 2px gaps, 4px corners that grow to 12px on hover and 16px when pressed or selected */
+.list.segments{padding:0;background:none}
+.list.segments .item{gap:12px;border-radius:4px;background:var(--surface-container-low);transition:border-radius var(--spring-fast),background-color var(--fx)}
+.list.segments .item+.item{margin-top:2px}
+.list.segments .item:first-child{border-start-start-radius:16px;border-start-end-radius:16px}
+.list.segments .item:last-child{border-end-start-radius:16px;border-end-end-radius:16px}
+.list.segments .item:hover{border-radius:12px}
+.list.segments .item:is(:active,:focus-visible,[aria-selected=true]){border-radius:16px}
+.list.segments .item[aria-selected=true]{background:var(--secondary-container);color:var(--on-secondary-container)}
+.list.segments .item[aria-selected=true] :is(.icon,small){color:inherit}
+.list.segments .thumb-img{border-radius:8px}
+</style>
+
+<section><h2>Segmented, selectable</h2><p class="note">Arrow keys move, Space selects.</p><div class="stage top"><div class="list segments" id="seg" role="listbox" aria-multiselectable="true" aria-label="Devices">
+<div class="item" role="option" aria-selected="true" tabindex="0"><i class="icon">smartphone</i><span>Pixel 10<small>This device</small></span></div><div class="item" role="option" aria-selected="false" tabindex="-1"><i class="icon">laptop_chromebook</i><span>Work laptop<small>Active 2 hours ago</small></span></div><div class="item" role="option" aria-selected="false" tabindex="-1"><i class="icon">tablet</i><span>Living room tablet<small>Active yesterday</small></span></div><div class="item" role="option" aria-selected="false" tabindex="-1"><i class="icon">watch</i><span>Watch<small>Active 3 days ago</small></span></div></div>
+<div class="list segments"><button class="item"><img class="thumb-img" data-photo="1" alt=""><span>Mount Hasan<small>32 photos</small></span><i class="icon flip">chevron_right</i></button><button class="item"><img class="thumb-img" data-photo="3" alt=""><span>Borçka<small>18 photos</small></span><i class="icon flip">chevron_right</i></button><button class="item"><img class="thumb-img" data-photo="6" alt=""><span>Pink hour<small>54 photos</small></span><i class="icon flip">chevron_right</i></button></div></div></section>
+
+<section><h2>One, two and three lines</h2><div class="stage top">
+<div class="list"><div class="item"><span>One line</span></div><div class="item"><i class="icon">inbox</i><span>Leading icon</span><span class="meta">24</span></div><div class="item"><span class="avatar">A</span><span>Leading avatar</span></div><label class="item state"><span>Trailing checkbox</span><input class="checkbox" type="checkbox" checked style="margin-inline-end:0"></label><div class="item" aria-disabled="true"><i class="icon">block</i><span>Disabled</span></div></div>
+<div class="list"><div class="item two"><span class="avatar"><img data-photo="p0" alt=""></span><span>Mara Lind<small>Shared an album with you</small></span><span class="meta">9:41</span></div><hr><div class="item three"><span class="avatar"><img data-photo="p2" alt="" style="object-position:50% 20%"></span><span><span class="over">Project review</span>Dev Rathore<small>The second draft is ready. I moved the summary up front and cut two charts.</small></span><span class="meta">Mon</span></div><hr><div class="item three"><img class="video" data-photo="5" alt=""><span>Autumn walk<small>A slow lap around the lake, no talking, 4 minutes</small></span></div></div></div></section>
+
+<!-- Lists JS -->
+<script>{
+const {$,$$}=M3,l=$('#seg'),it=$$('.item',l),flip=i=>i.setAttribute('aria-selected',i.getAttribute('aria-selected')!=='true');
+l.onclick=e=>{const i=e.target.closest('.item');if(i){flip(i);focus(i)}};
+const focus=i=>{it.forEach(x=>x.tabIndex=x===i?0:-1);i.focus()};
+l.onkeydown=e=>{const i=it.indexOf(document.activeElement),n={ArrowDown:i+1,ArrowUp:i-1,Home:0,End:it.length-1}[e.key];if(n!=null){e.preventDefault();focus(it[(n+it.length)%it.length])}if(e.key===' '||e.key==='Enter'){e.preventDefault();flip(it[i])}};
+}</script>
+</main>
+</body>
+</html>

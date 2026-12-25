@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bottom app bar – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Bottom app bar</h1><p>Up to four actions and a FAB within thumb reach. It slides away while people read down and returns when they scroll up.</p></header>
+
+<!-- Bottom app bar CSS -->
+<style>
+.bottombar{display:flex;align-items:center;height:80px;padding:12px 16px 12px 4px;padding-inline:4px 16px;background:var(--surface-container)}
+.bottombar .icon-btn{width:48px;height:48px;--r:24px}
+.bottombar .fab{display:grid;place-items:center;width:56px;height:56px;margin-inline-start:auto;border-radius:16px;background:var(--primary-container);color:var(--on-primary-container)}
+.phone .bottombar{position:absolute;inset:auto 0 0;transition:translate var(--emph)}
+.phone .bottombar.away{translate:0 100%}
+.phone .scroller{flex:1;overflow:auto;padding-bottom:80px}
+.frame{width:min(412px,100%);border-radius:16px;overflow:hidden}
+</style>
+
+<section><h2>Anatomy</h2><div class="stage">
+<div class="frame"><div class="bottombar" role="toolbar" aria-label="Note actions"><button class="icon-btn" aria-label="Check list"><i class="icon">check_box</i></button><button class="icon-btn" aria-label="Draw"><i class="icon">brush</i></button><button class="icon-btn" aria-label="Record"><i class="icon">mic</i></button><button class="icon-btn" aria-label="Add image"><i class="icon">image</i></button><button class="fab" aria-label="New note"><i class="icon">add</i></button></div></div>
+<div class="frame"><div class="bottombar" role="toolbar" aria-label="Mail actions"><button class="icon-btn" aria-label="Archive"><i class="icon">archive</i></button><button class="icon-btn" aria-label="Delete"><i class="icon">delete</i></button><button class="icon-btn" aria-label="Mark unread"><i class="icon">mark_email_unread</i></button><button class="icon-btn" aria-label="Move"><i class="icon">drive_file_move</i></button></div></div></div></section>
+
+<section><h2>Hides on scroll</h2><p class="note">The bar comes back when it receives keyboard focus, too.</p><div class="stage"><div class="phone"><div class="scroller" id="s" tabindex="0"></div><div class="bottombar" id="bar" role="toolbar" aria-label="Actions"><button class="icon-btn" aria-label="Menu"><i class="icon">menu</i></button><button class="icon-btn" aria-label="Search"><i class="icon">search</i></button><button class="icon-btn" aria-label="Favorites"><i class="icon">favorite</i></button><button class="fab" aria-label="Add"><i class="icon">add</i></button></div></div></div></section>
+
+<!-- Bottom app bar JS -->
+<script>{
+const {$}=M3,s=$('#s'),b=$('#bar');let y=0;
+s.innerHTML=Array.from({length:14},(_,i)=>`<div class="item"><i class="icon">description</i><span>Note ${i+1}<small>Edited ${i+1} ${i?'days':'day'} ago</small></span></div>`).join('');
+s.onscroll=()=>{const d=s.scrollTop-y;if(Math.abs(d)>6){b.classList.toggle('away',d>0&&s.scrollTop>40);y=s.scrollTop}};b.addEventListener('focusin',()=>b.classList.remove('away'));
+}</script>
+</main>
+</body>
+</html>

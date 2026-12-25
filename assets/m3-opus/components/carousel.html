@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Carousel – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Carousel</h1><p>Items change width as they pass through large, medium and small positions. Real scrolling drives it, so touch, wheel and keyboard all work.</p></header>
+
+<!-- Carousel CSS -->
+<style>
+.carousel{display:flex;width:100%;height:221px;overflow:auto hidden;scroll-snap-type:x mandatory;scrollbar-width:none;border-radius:28px;outline-offset:4px}
+.carousel::-webkit-scrollbar{display:none}
+.carousel .view{position:sticky;inset-inline-start:0;flex:none;width:100%;height:100%;overflow:hidden}
+.carousel .snaps{display:flex;flex:none;margin-inline-start:-100%}
+.carousel .snaps i{flex:none;scroll-snap-align:start}
+.slide{position:absolute;inset-block:0;overflow:hidden;border-radius:28px;background:var(--surface-container-highest);cursor:pointer}
+.slide img{position:absolute;left:50%;top:0;max-width:none;width:var(--l,100%);height:100%;object-fit:cover;translate:-50% 0}
+.slide figcaption{position:absolute;inset-block-end:0;inset-inline:0;padding:48px 16px 16px;background:linear-gradient(transparent,rgb(0 0 0/.55));color:#fff;font:var(--title-md);letter-spacing:.15px;white-space:nowrap}
+.slide small{display:block;font:var(--body-md)}
+.ctl{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+.strip{display:flex;gap:8px;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;width:100%;border-radius:28px}
+.strip .slide,.full .slide{position:relative;flex:none;height:221px;scroll-snap-align:start}.strip .slide{width:205px}
+.full{width:min(320px,100%);height:440px;overflow-y:auto;scroll-snap-type:y mandatory;scrollbar-width:none;border-radius:28px}
+.full .slide{width:100%;height:100%;border-radius:28px;margin-bottom:8px}
+</style>
+
+<section><h2>Multi-browse</h2><div class="stage"><div class="carousel ring" data-kind="multi" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Places to go"></div></div>
+<div class="ctl"><button class="icon-btn" data-step="-1" aria-label="Previous"><i class="icon flip">arrow_back</i></button><button class="icon-btn" data-step="1" aria-label="Next"><i class="icon flip">arrow_forward</i></button></div></section>
+<section><h2>Hero</h2><div class="stage"><div class="carousel ring" data-kind="hero" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Featured"></div></div></section>
+<section><h2>Uncontained</h2><div class="stage"><div class="strip ring" tabindex="0" role="region" aria-roledescription="carousel" aria-label="More places"></div></div></section>
+<section><h2>Full-screen</h2><div class="stage" style="justify-content:center"><div class="full ring" tabindex="0" role="region" aria-roledescription="carousel" aria-label="Stories"></div></div></section>
+
+<!-- Carousel JS -->
+<script>{
+const {$$,clamp}=M3,P=[['Hintersee','Germany'],['Mount Hasan','Türkiye'],['Banff','Canada'],['Borçka','Türkiye'],['Painted hills','Türkiye'],['Blue Ridge','United States'],['Pink hour','India']];
+const slides=P.map(([a,b],i)=>`<figure class="slide"><img data-photo="${i}" alt="${a}"><figcaption>${a}<small>${b}</small></figcaption></figure>`).join('');
+$$('.strip,.full').forEach(s=>s.innerHTML=slides);
+const lerp=(a,b,t)=>a+(b-a)*t;
+$$('.carousel').forEach(c=>{
+  c.innerHTML=`<div class="view">${slides}</div><div class="snaps"></div>`;const S=$$('.slide',c),N=S.length,snaps=c.lastChild;let K,step;
+  /* Keylines: large items, then a medium, then a 56px small one. Gaps are 8px. */
+  const measure=()=>{
+    const W=c.clientWidth;if(!W)return;
+    if(c.dataset.kind==='hero')K=[W-64,56];
+    else{const big=W>700?2:1,L=(W-8*(big+1)-84)/(big+.5);K=[...Array(big).fill(L),(L+56)/2,56]}
+    step=K[0]+8;c.style.setProperty('--l',K[0]+'px');snaps.innerHTML=Array(N-1).fill(`<i style="width:${step}px"></i>`).join('')+`<i style="width:${W}px"></i>`;lay();
+  };
+  const lay=()=>{
+    const p=clamp(Math.abs(c.scrollLeft)/step,0,N-1),n=K.length,e=N-n;let x=0;
+    S.forEach((s,i)=>{
+      let w=0;
+      if(p<=e){const d=i-p,f=Math.floor(d);if(d>-1&&d<n)w=lerp(K[f]??0,K[f+1]??0,d-f)}
+      else if(i>=e)w=lerp(K[i-e],K[n-1-i+e],(p-e)/(n-1));
+      s.style.width=w+'px';s.style.insetInlineStart=x+'px';s.style.visibility=w<1?'hidden':'';s.lastChild.style.opacity=clamp((w-130)/60,0,1);x+=w+Math.min(8,w);
+    });
+  };
+  const at=()=>Math.round(Math.abs(c.scrollLeft)/step),to=i=>c.scrollTo({left:clamp(i,0,N-1)*step*(M3.rtl(c)?-1:1),behavior:'smooth'});
+  c.addEventListener('scroll',lay,{passive:true});new ResizeObserver(measure).observe(c);measure();
+  S.forEach((s,i)=>s.onclick=()=>to(i));
+  c.onkeydown=e=>{const f=M3.rtl(c)?-1:1,d={ArrowRight:f,ArrowLeft:-f}[e.key];if(d){e.preventDefault();to(at()+d)}};
+  c.go=d=>to(at()+d);
+});
+$$('[data-step]').forEach(b=>b.onclick=()=>M3.$('.carousel').go(+b.dataset.step));
+}</script>
+</main>
+</body>
+</html>

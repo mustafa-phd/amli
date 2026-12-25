@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Progress and loading – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Progress and loading</h1><p>Linear and circular progress, flat or wavy, and the shape-shifting loading indicator for waits under five seconds.</p></header>
+
+<!-- Indicators CSS -->
+<style>
+.linear{flex:1 1 240px;min-width:0;height:4px}.linear[data-wave]{height:10px}
+.circular{width:40px;height:40px}.circular[data-wave]{width:48px;height:48px}
+:is(.linear,.circular) svg{width:100%;height:100%;overflow:visible;fill:none;stroke-width:4;stroke-linecap:round;stroke-linejoin:round}
+.linear:dir(rtl) svg{scale:-1 1}
+:is(.linear,.circular) .track{stroke:var(--secondary-container)}
+:is(.linear,.circular) .active{stroke:var(--primary)}
+.linear .stop{fill:var(--primary)}
+.loading{width:48px;height:48px;border-radius:24px;color:var(--primary)}
+.loading.contained{background:var(--primary-container);color:var(--on-primary-container)}
+.loading svg{width:100%;height:100%;fill:currentColor}
+.cell{display:grid;justify-items:center;gap:12px}
+</style>
+
+<section><h2>Wavy and flat</h2><div class="stage" style="gap:32px">
+<div class="linear" role="progressbar" aria-label="Upload" aria-valuenow="60" data-wave></div><div class="circular" role="progressbar" aria-label="Upload" aria-valuenow="60" data-wave></div><div class="loading" role="progressbar" aria-label="Loading"></div></div>
+<div class="stage" style="gap:32px"><div class="linear" role="progressbar" aria-label="Upload" aria-valuenow="60"></div><div class="circular" role="progressbar" aria-label="Upload" aria-valuenow="60"></div><div class="loading contained" role="progressbar" aria-label="Loading"></div></div></section>
+
+<section><h2>Indeterminate</h2><div class="stage" style="gap:32px"><div class="linear" role="progressbar" aria-label="Working" data-wave></div><div class="circular" role="progressbar" aria-label="Working" data-wave></div></div>
+<div class="stage" style="gap:32px"><div class="linear" role="progressbar" aria-label="Working"></div><div class="circular" role="progressbar" aria-label="Working"></div></div></section>
+
+<section><h2>Follow a value</h2><div class="stage" style="gap:24px"><div class="linear" id="live" role="progressbar" aria-label="Download" aria-valuenow="0" data-wave></div><span class="cap" id="pct" style="width:4ch">0%</span><button class="btn filled" id="go"><i class="icon">download</i>Download</button></div></section>
+
+<!-- Indicators JS: draws every indicator from its aria-valuenow; without one it is indeterminate -->
+<script>{
+const {$,$$,clamp}=M3,TAU=Math.PI*2,GAP=4;
+const bez=(x1,y1,x2,y2)=>t=>{let a=0,b=1,u=t;for(let i=0;i<14;i++){u=(a+b)/2;3*(1-u)**2*u*x1+3*(1-u)*u*u*x2+u**3<t?a=u:b=u}return 3*(1-u)**2*u*y1+3*(1-u)*u*u*y2+u**3};
+const acc=bez(.3,0,.8,.15),std=bez(.2,0,0,1),ph=(t,d,o)=>acc(clamp((t-o)/d,0,1));
+const line=(x0,x1,y,amp,len,off)=>{x0+=2;x1=Math.max(x0+.01,x1-2);if(!amp)return`M${x0} ${y}H${x1}`;let d='';for(let x=x0;x<x1;x+=2)d+=`${d?'L':'M'}${x.toFixed(1)} ${(y+amp*Math.sin((x-off)/len*TAU)).toFixed(2)}`;return d};
+const arc=(c,r,a0,a1,amp,n,off)=>{let d='';for(let i=0,s=Math.max(2,Math.ceil((a1-a0)*24));i<=s;i++){const a=a0+(a1-a0)*i/s,R=r+amp*Math.sin(n*a+off);d+=`${i?'L':'M'}${(c+R*Math.sin(a)).toFixed(2)} ${(c-R*Math.cos(a)).toFixed(2)}`}return d};
+const items=[...$$('.linear'),...$$('.circular')].map(el=>{el.innerHTML='<svg><path class="track"/><path class="active"/>'+(el.matches('.linear')?'<circle class="stop" r="2" stroke="none"/>':'')+'</svg>';return{el,lin:el.matches('.linear'),wave:'wave'in el.dataset,tr:$('.track',el),ac:$('.active',el),stop:$('.stop',el),p:0}});
+const draw=t=>{
+  for(const o of items){
+    const v=o.el.getAttribute('aria-valuenow'),det=v!=null,target=v/100;o.p+=(target-o.p)*.12;const p=Math.abs(target-o.p)<.001?target:o.p;
+    if(o.lin){
+      const w=o.el.clientWidth,y=o.wave?5:2,ramp=det?clamp(Math.min(p/.1,(1-p)/.05),0,1):1,amp=o.wave?3*ramp:0,len=det?40:20,off=t/1000*len%len;let seg,k=t%1750;
+      seg=det?[[0,p*w]]:[[ph(k,850,900)*w,ph(k,850,650)*w],[ph(k,1000,250)*w,ph(k,1000,0)*w]];
+      let c=0,tr='',ac='';for(const[a,b]of seg){if(b-a<1)continue;if(a-GAP-c>4)tr+=line(c,a-GAP,y);ac+=line(a,b,y,amp,len,off);c=b+GAP}
+      if(w-c>4)tr+=line(c,w,y);o.tr.setAttribute('d',tr);o.ac.setAttribute('d',ac);
+      o.stop.setAttribute('cx',w-2);o.stop.setAttribute('cy',y);o.stop.style.display=det&&p<.99?'':'none';
+    }else{
+      const s=o.wave?48:40,c=s/2,amp=o.wave?1.6:0,r=c-2-amp,g=8/r,k=t%6000,q=k%1500,rot=det?0:(k/6000*3+Math.floor(k/1500)*.25+.25*std(clamp(q/300,0,1)))*TAU,f=det?p:.1+.77*std(k<3000?k/3000:(6000-k)/3000);
+      const ramp=det?clamp(Math.min(p/.1,(1-p)/.05),0,1):1,a0=rot,a1=rot+f*TAU;
+      o.ac.setAttribute('d',f>.005?arc(c,r,a0,Math.max(a0+.01,a1-(f>.99?0:.001)),amp*ramp,9,-t/1000*TAU):'');
+      o.tr.setAttribute('d',f<.95?arc(c,r,a1+g,a0+TAU-g,0,0,0):'');
+    }
+  }
+};
+/* Loading indicator: seven shapes, 650ms each, with a spring and constant rotation */
+const SEQ=['soft-burst','cookie9','pentagon','pill','sunny','cookie4','oval'].map(s=>M3.shapes[s]),loads=$$('.loading');loads.forEach(l=>l.innerHTML='<svg viewBox="0 0 48 48"><g><path transform="translate(5 5)"/></g></svg>');
+const load=t=>{const i=Math.floor(t/650),x=t%650/650,f=1-Math.exp(-6*x)*Math.cos(8*x),d=M3.path(M3.mix(SEQ[i%7],SEQ[(i+1)%7],f),38,120);loads.forEach(l=>{$('path',l).setAttribute('d',d);$('g',l).setAttribute('transform',`rotate(${(t/4666*360+(i+f)*90)%360} 24 24)`)})};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches,tick=t=>{draw(still?1200:t);load(still?0:t);requestAnimationFrame(tick)};requestAnimationFrame(tick);
+/* Demo */
+$('#go').onclick=e=>{const b=e.currentTarget,l=$('#live');let v=0;b.disabled=true;const id=setInterval(()=>{v=Math.min(100,v+Math.random()*9);l.setAttribute('aria-valuenow',Math.round(v));$('#pct').textContent=Math.round(v)+'%';if(v>=100){clearInterval(id);b.disabled=false;M3.say('Download complete')}},220)};
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Textarea – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Textarea</h1><p>The same field shell for longer text. It can keep a fixed height or grow with what you write.</p></header>
+
+<!-- Textarea CSS -->
+<style>
+.field>textarea{display:block;line-height:24px}
+.field>textarea[data-grow]{field-sizing:content;overflow:hidden;max-height:264px}
+.field>textarea.max{overflow:auto}
+.field.resize>textarea{resize:vertical}
+.field:has(>textarea)>.icon-btn{align-self:end}
+</style>
+
+<section><h2>Fixed height</h2><div class="stage top" style="gap:24px"><label class="field" style="width:320px"><textarea placeholder=" " rows="4"></textarea><span>Notes</span><small>Only you can see these</small></label><label class="field outlined" style="width:320px"><textarea placeholder=" " rows="4">Ring the lower bell. The upper one hasn't worked since spring.</textarea><span>Delivery instructions</span></label></div></section>
+<section><h2>Grows as you type</h2><div class="stage top" style="gap:24px"><label class="field outlined" style="width:320px"><textarea placeholder=" " rows="1" data-grow maxlength="280"></textarea><span>What's new?</span><small><span>Grows to ten lines, then scrolls</span><span></span></small></label><label class="field" style="width:320px"><textarea placeholder="Write a reply" rows="1" data-grow aria-label="Reply"></textarea><button type="button" class="icon-btn" aria-label="Send"><i class="icon flip">send</i></button></label></div></section>
+<section><h2>Resizable, error and disabled</h2><div class="stage top" style="gap:24px"><label class="field outlined resize"><textarea placeholder=" " rows="3">Drag the corner</textarea><span>Summary</span></label><label class="field outlined error"><textarea placeholder=" " rows="3" aria-invalid="true">Too short</textarea><span>Reason</span><small>Write at least 20 characters</small></label><label class="field"><textarea placeholder=" " rows="3" disabled>Locked while a review is open</textarea><span>Comment</span></label></div></section>
+
+<!-- Textarea JS: growing falls back to script where field-sizing isn't supported -->
+<script>{
+const {$,$$}=M3,css=CSS.supports('field-sizing','content');
+$$('textarea[data-grow]').forEach(t=>{const o=$('small span:last-child',t.parentElement),f=()=>{if(!css){t.style.height='auto';t.style.height=Math.min(264,t.scrollHeight)+'px'}t.classList.toggle('max',t.scrollHeight>264);if(o)o.textContent=`${t.value.length}/${t.maxLength}`};t.addEventListener('input',f);f()});
+}</script>
+</main>
+</body>
+</html>

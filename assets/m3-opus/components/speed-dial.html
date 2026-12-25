@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FAB menu and speed dial – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>FAB menu and speed dial</h1><p>The FAB menu is Material 3's speed dial: the button becomes a round close button and up to six labelled actions fan out.</p></header>
+
+<!-- FAB menu CSS -->
+<style>
+.dial{position:relative;display:inline-block}
+.dial>.fab{display:grid;place-items:center;width:56px;height:56px;border-radius:16px;background:var(--primary-container);color:var(--on-primary-container);box-shadow:var(--e3);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
+.dial>.fab>.icon{transition:rotate var(--spring-fast),font-size var(--spring-fast)}
+.dial>.fab[aria-expanded=true]{border-radius:28px;background:var(--primary);color:var(--on-primary)}
+.dial>.fab[aria-expanded=true]>.icon{rotate:45deg;font-size:20px}
+.dial-list{position:absolute;inset-block-end:calc(100% + 8px);inset-inline-end:0;display:flex;flex-direction:column;align-items:flex-end;gap:4px;visibility:hidden;transition:visibility 300ms}
+.dial-list button{display:flex;align-items:center;gap:8px;height:56px;padding-inline:24px;border-radius:28px;background:var(--primary-container);color:var(--on-primary-container);font:var(--title-md);letter-spacing:.15px;white-space:nowrap;opacity:0;scale:.4;transform-origin:100% 50%;transition:opacity var(--fx),scale var(--spring-fast);transition-delay:calc((var(--n) - 1 - var(--i))*30ms)}
+.dial-list:dir(rtl) button{transform-origin:0 50%}
+.fab[aria-expanded=true]+.dial-list{visibility:visible}
+.fab[aria-expanded=true]+.dial-list button{opacity:1;scale:1}
+/* Compact speed dial: icon-only actions in a row */
+.dial.inline .dial-list{inset-block:0;inset-inline:calc(100% + 8px) auto;flex-direction:row;align-items:center}
+.dial.inline .dial-list button{width:48px;height:48px;padding:0;justify-content:center;border-radius:16px;background:var(--secondary-container);color:var(--on-secondary-container);transition-delay:calc(var(--i)*30ms);transform-origin:0 50%}
+.phone .dial{position:absolute;inset-block-end:16px;inset-inline-end:16px}
+</style>
+
+<section><h2>FAB menu</h2><div class="stage"><div class="phone" style="height:440px"><div class="item" style="height:64px;font:var(--title-lg)"><span>Library</span></div><div class="item"><i class="icon">folder</i><span>Trips<small>24 items</small></span></div><div class="item"><i class="icon">folder</i><span>Receipts<small>8 items</small></span></div>
+<div class="dial"><button class="fab" aria-expanded="true" aria-haspopup="menu" aria-label="Add"><i class="icon">add</i></button>
+<div class="dial-list" role="menu"><button class="state" role="menuitem"><i class="icon">photo_camera</i>Take photo</button><button class="state" role="menuitem"><i class="icon">upload</i>Upload file</button><button class="state" role="menuitem"><i class="icon">document_scanner</i>Scan</button><button class="state" role="menuitem"><i class="icon">create_new_folder</i>Folder</button></div></div></div></div></section>
+
+<section><h2>Inline speed dial</h2><div class="stage"><div class="dial inline"><button class="fab" aria-expanded="false" aria-haspopup="menu" aria-label="Share"><i class="icon">add</i></button><div class="dial-list" role="menu"><button class="state" role="menuitem" aria-label="Copy link"><i class="icon">link</i></button><button class="state" role="menuitem" aria-label="Email"><i class="icon">mail</i></button><button class="state" role="menuitem" aria-label="Message"><i class="icon">chat</i></button><button class="state" role="menuitem" aria-label="Print"><i class="icon">print</i></button></div></div></div></section>
+
+<!-- FAB menu JS -->
+<script>{
+const {$,$$}=M3;
+$$('.dial').forEach(d=>{
+  const f=$('.fab',d),it=$$('.dial-list button',d);d.style.setProperty('--n',it.length);it.forEach((b,i)=>b.style.setProperty('--i',i));
+  const set=o=>{f.setAttribute('aria-expanded',o);it.forEach(b=>b.tabIndex=o?0:-1)};set(f.getAttribute('aria-expanded')==='true');
+  f.addEventListener('click',()=>set(f.getAttribute('aria-expanded')!=='true'));
+  it.forEach(b=>b.addEventListener('click',()=>{set(false);f.focus()}));
+  d.addEventListener('keydown',e=>{
+    if(e.key==='Escape'){set(false);f.focus()}
+    const i=it.indexOf(document.activeElement),s={ArrowDown:1,ArrowRight:M3.rtl(d)?-1:1,ArrowUp:-1,ArrowLeft:M3.rtl(d)?1:-1}[e.key];
+    if(s){e.preventDefault();set(true);it[i<0?(s>0?0:it.length-1):(i+s+it.length)%it.length].focus()}
+  });
+  document.addEventListener('pointerdown',e=>{if(!d.contains(e.target))set(false)});
+});
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navigation drawer – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Navigation drawer</h1><p>Room for long lists of destinations with headings. Standard drawers sit beside content, modal ones slide over it.</p></header>
+
+<!-- Navigation drawer CSS -->
+<style>
+.drawer{width:360px;max-width:100%;padding:12px;background:var(--surface);overflow:auto}
+.drawer h3{padding:18px 16px;color:var(--on-surface-variant);font:var(--title-sm);letter-spacing:.1px}
+.drawer .item{gap:12px;padding-inline:16px 24px;border-radius:28px;color:var(--on-surface-variant);font:var(--label-lg);letter-spacing:.1px}
+.drawer .item[aria-current]{background:var(--secondary-container);color:var(--on-secondary-container)}
+.drawer .item[aria-current] .icon{color:inherit}
+.drawer .item b{font:inherit}
+.drawer hr{width:auto;margin:8px 16px}
+/* Modal */
+dialog.drawer{height:100dvh;max-width:calc(100vw - 56px);max-height:none;margin:0;margin-inline:0 auto;border-radius:0;border-start-end-radius:16px;border-end-end-radius:16px;background:var(--surface-container-low);opacity:1;translate:-100% 0;transition:translate var(--emph),display 500ms allow-discrete,overlay 500ms allow-discrete}
+dialog.drawer:dir(rtl){translate:100% 0}
+dialog.drawer[open]{translate:0}
+@starting-style{dialog.drawer[open]{translate:-100% 0}dialog.drawer[open]:dir(rtl){translate:100% 0}}
+.app{display:flex;width:100%;height:560px;border-radius:28px;overflow:hidden;box-shadow:0 0 0 1px var(--outline-variant)}
+.app>.drawer{flex:none;transition:margin var(--emph)}.app.shut>.drawer{margin-inline-start:-360px;visibility:hidden}
+.app>div{flex:1;min-width:0;padding:16px 24px}
+@media(max-width:760px){.app>.drawer{width:100%}.app>div{display:none}}
+</style>
+
+<section><h2>Standard</h2><div class="stage"><div class="app" id="app"><nav class="drawer" id="std" aria-label="Mail"></nav><div><button class="icon-btn" id="tog" aria-label="Toggle drawer" aria-expanded="true"><i class="icon">menu</i></button><p class="headline-sm" id="where" style="margin-top:16px">Inbox</p></div></div></div></section>
+<section><h2>Modal</h2><div class="stage"><button class="btn filled" data-open="modal"><i class="icon">menu</i>Open drawer</button></div></section>
+<dialog class="drawer" id="modal" aria-label="Mail folders"></dialog>
+
+<!-- Navigation drawer JS -->
+<script>{
+const {$,$$}=M3,html='<h3>Mail</h3>'+[['inbox','Inbox','24'],['send','Outbox',''],['favorite','Favorites',''],['delete','Bin','']].map(([i,t,n],k)=>`<button class="item" ${k?'':'aria-current="page"'}><i class="icon">${i}</i><span>${t}</span><b>${n}</b></button>`).join('')+'<hr><h3>Labels</h3>'+['Family','Work','Travel'].map(t=>`<button class="item"><i class="icon">label</i><span>${t}</span></button>`).join('');
+for(const d of[$('#std'),$('#modal')]){d.innerHTML=html;d.addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;$$('[aria-current]',d).forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page');$('#where').textContent=$('span',b).textContent;if(d.close)setTimeout(()=>d.close(),150)})}
+$('#tog').onclick=e=>e.currentTarget.setAttribute('aria-expanded',!$('#app').classList.toggle('shut'));
+}</script>
+</main>
+</body>
+</html>

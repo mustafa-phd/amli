@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Presence dots – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Presence dots</h1><p>Each status has its own shape as well as its own color, so it reads without color vision.</p></header>
+
+<!-- Presence CSS -->
+<style>
+.dot{--c:var(--outline);display:inline-block;flex:none;width:12px;height:12px;border-radius:50%;background:var(--c)}
+.dot.online{--c:var(--success)}
+.dot.away{--c:var(--warning);background:radial-gradient(circle at 25% 25%,transparent 45%,var(--c) 48%)}
+.dot.busy{--c:var(--error);background:linear-gradient(var(--surface) 0 0) center/6px 2px no-repeat var(--c)}
+.dot.offline{background:none;box-shadow:inset 0 0 0 2.5px var(--c)}
+.dot.pulse{position:relative}
+.dot.pulse::after{content:"";position:absolute;inset:0;border-radius:50%;background:var(--c);animation:pulse 1.8s ease-out infinite}
+@keyframes pulse{to{scale:2.6;opacity:0}}
+.who{position:relative;display:inline-block}
+.who .dot{position:absolute;inset-block-end:-1px;inset-inline-end:-1px;box-sizing:content-box;border:2px solid var(--surface);background-clip:padding-box}
+.who.lg .avatar{width:64px;height:64px}.who.lg .dot{inset-block-end:3px;inset-inline-end:3px}
+.status{display:inline-flex;align-items:center;gap:8px;height:32px;padding-inline:12px;border-radius:16px;background:var(--surface-container-high);font:var(--label-lg);letter-spacing:.1px}
+</style>
+
+<section><h2>On avatars</h2><div class="stage" style="gap:24px">
+<span class="who lg"><span class="avatar"><img data-photo="p0" alt="Mara"></span><span class="dot online" role="img" aria-label="Online"></span></span>
+<span class="who lg"><span class="avatar"><img data-photo="p2" alt="Dev"></span><span class="dot away" role="img" aria-label="Away"></span></span>
+<span class="who lg"><span class="avatar"><img data-photo="p1" alt="Ines"></span><span class="dot busy" role="img" aria-label="Do not disturb"></span></span>
+<span class="who"><span class="avatar">K</span><span class="dot offline" role="img" aria-label="Offline"></span></span></div></section>
+
+<section><h2>With labels</h2><div class="stage"><span class="status"><span class="dot online"></span>Online</span><span class="status"><span class="dot away"></span>Away</span><span class="status"><span class="dot busy" style="--surface:var(--surface-container-high)"></span>Do not disturb</span><span class="status"><span class="dot offline"></span>Offline</span><span class="status"><span class="dot online pulse"></span>Live now</span></div></section>
+
+<section><h2>Set your status</h2><div class="stage"><button class="btn outlined" popovertarget="st" id="mine"><span class="dot online"></span><span>Online</span><i class="icon">arrow_drop_down</i></button>
+<div class="menu" id="st" popover role="menu"><button class="item" role="menuitemradio" aria-checked="true" data-s="online"><span class="dot online" style="flex:none"></span><span>Online</span></button><button class="item" role="menuitemradio" aria-checked="false" data-s="away"><span class="dot away" style="flex:none"></span><span>Away</span></button><button class="item" role="menuitemradio" aria-checked="false" data-s="busy"><span class="dot busy" style="flex:none"></span><span>Do not disturb</span></button><button class="item" role="menuitemradio" aria-checked="false" data-s="offline"><span class="dot offline" style="flex:none"></span><span>Appear offline</span></button></div></div></section>
+
+<!-- Presence JS -->
+<script>{
+const {$,$$}=M3;
+$('#st').onclick=e=>{const b=e.target.closest('.item');if(!b)return;$$('.item',$('#st')).forEach(i=>i.setAttribute('aria-checked',i===b));$('#mine .dot').className='dot '+b.dataset.s;$('#mine span:nth-child(2)').textContent=b.textContent};
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Icons – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Icons</h1><p>Material Symbols as a font. The name goes inside the element, and the fill axis marks selected states.</p></header>
+
+<!-- Icons CSS: .icon, .fill and .flip are in m3.css -->
+<style>
+.icons{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px;width:100%}
+.icons button{display:grid;justify-items:center;align-content:center;gap:12px;height:112px;border-radius:16px;font:var(--label-md);letter-spacing:.5px;text-align:center}
+.icons .icon{font-size:var(--size,24px);color:var(--on-surface-variant);transition:font-variation-settings var(--fx),font-size var(--spring-fast)}
+.icons.filled .icon{font-variation-settings:"FILL" 1}
+</style>
+
+<section><h2>Material Symbols</h2><p class="note">Select an icon to copy its markup.</p>
+<div class="row" style="margin-bottom:16px"><button class="btn tonal" id="fill" aria-pressed="false"><i class="icon">format_color_fill</i>Fill</button><label class="row" style="gap:8px">Size<input type="range" id="size" min="20" max="48" step="4" value="24" style="accent-color:var(--primary)"></label></div>
+<div class="stage"><div class="icons" id="icons"></div></div></section>
+
+<!-- Icons JS -->
+<script>{
+const {$}=M3,box=$('#icons');
+box.innerHTML='home search menu settings favorite star bookmark delete edit share person group notifications mail call calendar_today schedule location_on photo_camera image mic volume_up lock visibility shopping_cart credit_card download cloud_upload folder palette'.split(' ').map(n=>`<button class="state" data-n="${n}"><i class="icon">${n}</i><span>${n.replace(/_/g,' ')}</span></button>`).join('');
+$('#fill').onclick=e=>box.classList.toggle('filled',e.currentTarget.getAttribute('aria-pressed')!=='true');
+$('#size').oninput=e=>box.style.setProperty('--size',e.target.value+'px');
+box.onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=$('span',b),o=b.dataset.n.replace(/_/g,' ');M3.copy(`<i class="icon">${b.dataset.n}</i>`);s.textContent='Copied';setTimeout(()=>s.textContent=o,900)};
+}</script>
+</main>
+</body>
+</html>

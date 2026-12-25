@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Toasts – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Toasts</h1><p>Stacked notices for background events on large screens. For the result of an action, use a snackbar.</p></header>
+
+<!-- Toasts CSS -->
+<style>
+.toast{position:relative;display:grid;grid-template-columns:auto 1fr auto;gap:0 16px;align-items:start;width:min(360px,100%);padding:16px 8px 16px 16px;padding-inline:16px 8px;border-radius:16px;overflow:hidden;background:var(--surface-container-high);color:var(--on-surface);box-shadow:var(--e3)}
+.toast>.icon{margin-top:2px;color:var(--tone,var(--primary))}
+.toast b{display:block;padding-top:3px;font:var(--title-sm);letter-spacing:.1px}
+.toast p{color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.toast .icon-btn{margin-block:-6px}
+.toast::after{content:"";position:absolute;inset-block-end:0;inset-inline:0;height:4px;background:var(--tone,var(--primary));transform-origin:0 0;scale:var(--left,0) 1}
+.toast:dir(rtl)::after{transform-origin:100% 0}
+.toast.success{--tone:var(--success)}.toast.warning{--tone:var(--warning)}.toast.error{--tone:var(--error)}
+.toasts{position:fixed;inset-block-start:16px;inset-inline-end:16px;z-index:60;display:grid;gap:8px;width:min(360px,calc(100vw - 32px))}
+</style>
+
+<section><h2>Types</h2><div class="stage top">
+<div class="toast"><i class="icon">sync</i><div><b>Sync started</b><p>248 photos to go</p></div><button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button></div>
+<div class="toast success"><i class="icon fill">check_circle</i><div><b>Backup complete</b><p>All files are up to date</p></div><button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button></div>
+<div class="toast warning"><i class="icon fill">warning</i><div><b>Storage almost full</b><p>1.2 GB left of 15 GB</p></div><button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button></div>
+<div class="toast error"><i class="icon fill">error</i><div><b>Backup stopped</b><p>Sign in again to continue</p></div><button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button></div></div></section>
+
+<section><h2>Show one</h2><p class="note">Hover to pause the timer.</p><div class="stage"><button class="btn tonal" data-t="info">Info</button><button class="btn tonal" data-t="success">Success</button><button class="btn tonal" data-t="warning">Warning</button><button class="btn tonal" data-t="error">Error</button></div></section>
+<div class="toasts" id="toasts" role="region" aria-label="Notifications" aria-live="polite"></div>
+
+<!-- Toasts JS -->
+<script>
+M3.toast=({type='info',title,text='',ms=5000})=>{
+  const box=M3.$('#toasts'),el=document.createElement('div');el.className='toast '+type;
+  el.innerHTML=`<i class="icon fill">${{info:'info',success:'check_circle',warning:'warning',error:'error'}[type]}</i><div><b></b><p></p></div><button class="icon-btn" aria-label="Dismiss"><i class="icon">close</i></button>`;
+  el.querySelector('b').textContent=title;el.querySelector('p').textContent=text;box.prepend(el);
+  el.animate([{opacity:0,translate:(M3.rtl()?'-':'')+'40px 0'},{opacity:1,translate:0}],{duration:400,easing:'cubic-bezier(.05,.7,.1,1)'});
+  let left=ms,last=performance.now(),hold=false,done=false;
+  const close=()=>{if(done)return;done=true;const h=el.offsetHeight;el.animate([{opacity:1,height:h+'px',marginBottom:0},{opacity:0,height:h+'px',offset:.4},{opacity:0,height:0,marginBottom:'-8px',paddingBlock:0}],{duration:300,easing:'cubic-bezier(.2,0,0,1)'}).onfinish=()=>el.remove()};
+  const tick=n=>{if(done)return;if(!hold)left-=n-last;last=n;el.style.setProperty('--left',Math.max(0,left/ms));left>0?requestAnimationFrame(tick):close()};requestAnimationFrame(tick);
+  el.onpointerenter=()=>hold=true;el.onpointerleave=()=>hold=false;el.querySelector('.icon-btn').onclick=close;
+};
+{
+const T={info:['Sync started','248 photos to go'],success:['Backup complete','All files are up to date'],warning:['Storage almost full','1.2 GB left of 15 GB'],error:['Backup stopped','Sign in again to continue']};
+M3.$$('[data-t]').forEach(b=>b.onclick=()=>M3.toast({type:b.dataset.t,title:T[b.dataset.t][0],text:T[b.dataset.t][1]}));
+}
+</script>
+</main>
+</body>
+</html>

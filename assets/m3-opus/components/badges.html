@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Badges – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Badges</h1><p>A 6px dot says something is new. A 16px badge says how many, up to four characters.</p></header>
+
+<!-- Badges CSS -->
+<style>
+.badged{position:relative;display:inline-grid}
+.badge{position:absolute;inset-block-start:-2px;inset-inline-start:calc(100% - 12px);min-width:16px;height:16px;padding-inline:4px;border-radius:8px;background:var(--error);color:var(--on-error);font:var(--label-sm);letter-spacing:.5px;text-align:center;white-space:nowrap;transition:scale var(--spring-fast)}
+.badge.dot{inset-block-start:0;inset-inline-start:calc(100% - 6px);width:6px;min-width:6px;height:6px;padding:0;border-radius:3px}
+.badge.off{scale:0}
+.badge.pop{animation:badge-pop 350ms cubic-bezier(.42,1.67,.21,.9)}
+@keyframes badge-pop{0%{scale:.5}}
+.bar4{display:grid;grid-template-columns:repeat(4,1fr);width:min(412px,100%);height:80px;padding-block:12px 16px;background:var(--surface-container)}
+.bar4 span.cell{display:grid;justify-items:center;gap:4px;font:var(--label-md);letter-spacing:.5px;color:var(--on-surface-variant)}
+.bar4 .ind{display:grid;place-items:center;width:64px;height:32px;border-radius:16px}
+.bar4 .cell:first-child .ind{background:var(--secondary-container);color:var(--on-secondary-container)}
+</style>
+
+<section><h2>On icons</h2><div class="stage" style="gap:40px">
+<span class="badged"><i class="icon">mail</i><span class="badge dot" role="img" aria-label="New mail"></span></span>
+<span class="badged"><i class="icon">notifications</i><span class="badge">3</span></span>
+<span class="badged"><i class="icon">chat</i><span class="badge">24</span></span>
+<span class="badged"><i class="icon">inbox</i><span class="badge">999+</span></span>
+<button class="icon-btn" aria-label="Cart, 2 items"><span class="badged"><i class="icon">shopping_cart</i><span class="badge">2</span></span></button></div></section>
+
+<section><h2>In a navigation bar</h2><div class="stage"><div class="bar4">
+<span class="cell"><span class="ind"><span class="badged"><i class="icon fill">mail</i><span class="badge">12</span></span></span>Mail</span>
+<span class="cell"><span class="ind"><span class="badged"><i class="icon">chat_bubble</i><span class="badge dot"></span></span></span>Chat</span>
+<span class="cell"><span class="ind"><i class="icon">groups</i></span>Spaces</span>
+<span class="cell"><span class="ind"><span class="badged"><i class="icon">videocam</i><span class="badge dot"></span></span></span>Meet</span></div></div></section>
+
+<section><h2>Live count</h2><div class="stage"><button class="icon-btn" id="bell" aria-label="Notifications"><span class="badged"><i class="icon">notifications</i><span class="badge off" id="n">0</span></span></button><button class="btn tonal" id="more">New notification</button><button class="btn text" id="none">Mark all as read</button></div></section>
+
+<!-- Badges JS -->
+<script>{
+const {$}=M3,b=$('#n');let n=0;
+const set=v=>{n=v;b.classList.toggle('off',!n);if(n)b.textContent=n>999?'999+':n;b.classList.remove('pop');void b.offsetWidth;if(n)b.classList.add('pop');$('#bell').setAttribute('aria-label',n?`Notifications, ${n} unread`:'Notifications')};
+$('#more').onclick=()=>set(n+1);$('#none').onclick=()=>set(0);
+}</script>
+</main>
+</body>
+</html>

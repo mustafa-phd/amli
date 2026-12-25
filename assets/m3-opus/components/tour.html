@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tour – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Tour</h1><p>Walks people through a screen one control at a time. Arrow keys move between steps and Escape leaves.</p></header>
+
+<!-- Tour CSS: the spotlight is a hole cut out of the dialog backdrop -->
+<style>
+.tour{position:fixed;inset:auto;width:min(320px,calc(100vw - 32px));margin:0;padding:16px 16px 12px;border-radius:12px;background:var(--surface-container);box-shadow:var(--e2);transition:left var(--emph),top var(--emph),opacity var(--fx),display 200ms allow-discrete,overlay 200ms allow-discrete}
+.tour::backdrop{background:rgb(0 0 0/.48);clip-path:var(--hole);transition:clip-path var(--emph),opacity var(--fx-slow)}
+.tour b{display:block;font:var(--title-sm);letter-spacing:.1px}
+.tour p{margin-top:4px;color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.tour footer{display:flex;align-items:center;gap:8px;margin-top:12px}
+.tour .dots{display:flex;gap:6px;margin-inline-end:auto}
+.tour .dots i{width:8px;height:8px;border-radius:4px;background:var(--outline-variant);transition:width var(--spring-fast),background-color var(--fx)}
+.tour .dots i.on{width:20px;background:var(--primary)}
+.board{width:100%;border-radius:28px;overflow:hidden;box-shadow:0 0 0 1px var(--outline-variant)}
+.board header{display:flex;align-items:center;gap:4px;height:64px;padding-inline:16px 8px}.board header b{flex:1;font:var(--title-lg)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:8px;padding:8px 16px 16px}
+.kpis div{padding:16px;border-radius:12px;background:var(--surface-container-low)}.kpis b{display:block;font:var(--headline-md)}
+</style>
+
+<section><h2>Example screen</h2><div class="stage col">
+<div class="board"><header><b>Studio overview</b><button class="icon-btn" id="t-search" aria-label="Search"><i class="icon">search</i></button><button class="icon-btn" id="t-bell" aria-label="Notifications"><i class="icon">notifications</i></button><button class="btn filled" id="t-new"><i class="icon">add</i>New project</button></header>
+<div class="kpis" id="t-kpis"><div><b>18</b>Active projects</div><div><b>94%</b>On schedule</div><div><b>6</b>Need review</div></div></div>
+<button class="btn tonal" id="start" style="align-self:flex-start"><i class="icon">explore</i>Start the tour</button></div></section>
+<dialog class="tour" id="tour" data-static aria-labelledby="tour-t"><b id="tour-t"></b><p></p><footer><span class="dots"></span><button class="btn text" data-go="-1">Back</button><button class="btn filled" data-go="1">Next</button></footer></dialog>
+
+<!-- Tour JS -->
+<script>{
+const {$,$$,clamp}=M3,d=$('#tour'),S=[['#t-kpis','Your week in three numbers','They update every hour. Select one to see the projects behind it.'],['#t-search','Find anything','Search covers projects, files and people.'],['#t-bell','Only what needs you','Reviews and mentions show up here, nothing else.'],['#t-new','Start something','Pick a template or begin with an empty project.']];let i=0;
+const show=()=>{
+  const[s,t,p]=S[i],el=$(s);el.scrollIntoView({block:'nearest'});const r=el.getBoundingClientRect(),q=8,k=Math.min(28,r.height/2+q),x=r.left-q,y=r.top-q,X=r.right+q,Y=r.bottom+q;
+  d.style.setProperty('--hole',`path(evenodd,"M0 0H${innerWidth}V${innerHeight}H0ZM${x+k} ${y}H${X-k}A${k} ${k} 0 0 1 ${X} ${y+k}V${Y-k}A${k} ${k} 0 0 1 ${X-k} ${Y}H${x+k}A${k} ${k} 0 0 1 ${x} ${Y-k}V${y+k}A${k} ${k} 0 0 1 ${x+k} ${y}Z")`);
+  $('b',d).textContent=t;$('p',d).textContent=p;$('.dots',d).innerHTML=S.map((_,n)=>`<i class="${n===i?'on':''}"></i>`).join('');
+  $('[data-go="-1"]',d).hidden=!i;$('[data-go="1"]',d).textContent=i===S.length-1?'Done':'Next';
+  const w=d.offsetWidth,h=d.offsetHeight,below=Y+h+12<innerHeight;d.style.left=clamp(M3.rtl(el)?r.right-w:r.left,16,innerWidth-w-16)+'px';d.style.top=(below?Y+8:Math.max(16,y-h-8))+'px';
+};
+const go=n=>{if(i+n>=S.length)return d.close();i=clamp(i+n,0,S.length-1);show()};
+$('#start').onclick=()=>{i=0;d.showModal();show();$('[data-go="1"]',d).focus()};
+$$('[data-go]',d).forEach(b=>b.onclick=()=>go(+b.dataset.go));
+d.onkeydown=e=>{const f=M3.rtl(d)?-1:1,n={ArrowRight:f,ArrowLeft:-f}[e.key];if(n)go(n)};
+addEventListener('resize',()=>d.open&&show());
+}</script>
+</main>
+</body>
+</html>

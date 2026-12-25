@@ -3,7 +3,7 @@
 .assetsignore
 README.md
 node_modules
-assets/m3 amax.html
+assets/m3-opus
 wrangler.jsonc
 data/mafatih_full.json
 مصادر.txt

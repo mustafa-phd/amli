@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kanban board – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Kanban board</h1><p>Drag cards within and between columns with a mouse or a finger. On a keyboard, focus a card and hold Alt with the arrow keys.</p></header>
+
+<!-- Kanban CSS -->
+<style>
+.board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(260px,1fr);gap:12px;width:100%;overflow-x:auto;scroll-snap-type:x proximity;padding-bottom:4px}
+.lane{display:flex;flex-direction:column;min-height:360px;padding:8px;border-radius:20px;background:var(--surface-container-low);scroll-snap-align:start;transition:background-color var(--fx)}
+.lane.over{background:var(--surface-container-high)}
+.lane h3{display:flex;align-items:center;gap:8px;height:48px;padding-inline:12px 4px;font:var(--title-md)}.lane h3 span{padding:2px 8px;border-radius:8px;background:var(--surface-container-highest);color:var(--on-surface-variant);font:var(--label-md)}.lane h3 .icon-btn{margin-inline-start:auto}
+.lane ul{flex:1;display:flex;flex-direction:column;gap:8px}
+.task{display:grid;gap:12px;padding:16px;border-radius:12px;background:var(--surface-container-lowest);box-shadow:var(--e1);cursor:grab;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;outline-offset:2px}
+.task p{font:var(--body-lg)}
+.task .tag{justify-self:start;padding:2px 8px;border-radius:8px;background:var(--c,var(--secondary-container));color:var(--k,var(--on-secondary-container));font:var(--label-md)}.task .tag.bug{--c:var(--error-container);--k:var(--on-error-container)}.task .tag.idea{--c:var(--tertiary-container);--k:var(--on-tertiary-container)}
+.task .ft{display:flex;align-items:center;gap:4px;color:var(--on-surface-variant);font:var(--label-md)}.task .ft .icon{font-size:16px}.task .ft .avatar{width:24px;height:24px;margin-inline-start:auto;font:var(--label-sm)}
+.task.gap{opacity:.35;box-shadow:none}
+.task.fly{position:fixed;z-index:70;margin:0;box-shadow:var(--e4);cursor:grabbing;rotate:2deg;pointer-events:none;transition:rotate var(--spring-fast)}
+</style>
+
+<section><h2>Sprint 14</h2><div class="stage" style="padding:16px"><div class="board" id="k"></div></div></section>
+
+<!-- Kanban JS -->
+<script>{
+const {$,$$}=M3,K=$('#k'),D=[['To do',[['idea','Idea','Let people pin a trip','2','M'],['','Design','Empty state for the archive','','I'],['bug','Bug','Dates shift by a day in Auckland','5','D']]],['In progress',[['','Design','New ticket layout','8','M'],['bug','Bug','Map flickers on zoom','3','O']]],['Review',[['','Copy','Shorter booking emails','1','I']]],['Done',[['idea','Idea','Share a seat map','12','D']]]];
+const card=([c,t,p,n,a])=>`<li class="task ring" tabindex="0"><span class="tag ${c}">${t}</span><p>${p}</p><div class="ft">${n?`<i class="icon">chat_bubble</i>${n}`:''}<span class="avatar">${a}</span></div></li>`;
+K.innerHTML=D.map(([t,l])=>`<section class="lane" aria-label="${t}"><h3>${t}<span></span><button class="icon-btn" aria-label="Add a card to ${t}"><i class="icon">add</i></button></h3><ul>${l.map(card).join('')}</ul></section>`).join('');
+const count=()=>$$('.lane',K).forEach(l=>$('h3 span',l).textContent=$('ul',l).children.length);count();
+/* Animate everything that a change moves */
+const flip=fn=>{const c=$$('.task:not(.fly)',K),a=c.map(x=>x.getBoundingClientRect());fn();c.forEach((x,i)=>{const b=x.getBoundingClientRect(),dx=a[i].left-b.left,dy=a[i].top-b.top;if(dx||dy)x.animate([{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}],{duration:350,easing:'cubic-bezier(.2,0,0,1)'})});count()};
+let s=null;
+const lift=e=>{const r=s.el.getBoundingClientRect(),f=s.fly=s.el.cloneNode(true);f.classList.add('fly');Object.assign(f.style,{left:r.left+'px',top:r.top+'px',width:r.width+'px'});s.dx=s.x-r.left;s.dy=s.y-r.top;document.body.append(f);s.el.classList.add('gap');getSelection()?.removeAllRanges()};
+const drag=e=>{
+  if(!s)return;if(!s.fly){if(s.touch||Math.hypot(e.clientX-s.x,e.clientY-s.y)<6)return;lift(e)}
+  s.fly.style.left=e.clientX-s.dx+'px';s.fly.style.top=e.clientY-s.dy+'px';
+  const lane=document.elementFromPoint(e.clientX,e.clientY)?.closest?.('.lane');$$('.lane',K).forEach(l=>l.classList.toggle('over',l===lane));if(!lane)return;
+  const ul=$('ul',lane),next=[...ul.children].find(c=>{if(c===s.el)return false;const r=c.getBoundingClientRect();return e.clientY<r.top+r.height/2})||null;
+  if(s.el.parentElement!==ul||s.el.nextElementSibling!==next)flip(()=>ul.insertBefore(s.el,next));
+  const b=K.getBoundingClientRect();if(e.clientX>b.right-40)K.scrollLeft+=12;else if(e.clientX<b.left+40)K.scrollLeft-=12;
+};
+const drop=()=>{if(!s)return;clearTimeout(s.t);removeEventListener('pointermove',drag);removeEventListener('pointerup',drop);removeEventListener('pointercancel',drop);const{el,fly}=s;s=null;$$('.over',K).forEach(l=>l.classList.remove('over'));if(!fly)return;const r=el.getBoundingClientRect();fly.style.rotate='0deg';fly.animate([{},{left:r.left+'px',top:r.top+'px'}],{duration:250,easing:'cubic-bezier(.2,0,0,1)'}).onfinish=()=>{fly.remove();el.classList.remove('gap')};M3.say(`Moved to ${el.closest('.lane').getAttribute('aria-label')}`)};
+K.addEventListener('pointerdown',e=>{const el=e.target.closest('.task');if(!el||e.button)return;s={el,x:e.clientX,y:e.clientY,touch:e.pointerType==='touch'};if(s.touch)s.t=setTimeout(()=>{if(s){s.touch=false;lift();navigator.vibrate?.(10)}},280);addEventListener('pointermove',drag);addEventListener('pointerup',drop);addEventListener('pointercancel',drop)});
+K.addEventListener('touchmove',e=>{if(s?.fly)e.preventDefault();else if(s)clearTimeout(s.t)},{passive:false});
+K.addEventListener('keydown',e=>{const el=e.target.closest('.task');if(!el||!e.altKey||!/^Arrow/.test(e.key))return;e.preventDefault();const lane=el.closest('.lane'),f=M3.rtl(K)?-1:1,to={ArrowRight:f,ArrowLeft:-f}[e.key],l=$$('.lane',K);flip(()=>{if(to){const n=l[l.indexOf(lane)+to];if(n)$('ul',n).prepend(el)}else if(e.key==='ArrowUp')el.previousElementSibling?.before(el);else el.nextElementSibling?.after(el)});el.focus();M3.say(`${el.closest('.lane').getAttribute('aria-label')}, position ${[...el.parentElement.children].indexOf(el)+1}`)});
+K.addEventListener('click',e=>{const b=e.target.closest('h3 .icon-btn');if(!b)return;const u=$('ul',b.closest('.lane'));flip(()=>u.insertAdjacentHTML('afterbegin',card(['','New','Untitled card','','M'])));const p=$('p',u.firstChild);p.contentEditable='plaintext-only';p.focus();getSelection().selectAllChildren(p);p.onblur=()=>{p.contentEditable='false';if(!p.textContent.trim())p.textContent='Untitled card'};p.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();p.blur()}}});
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Split buttons – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Split buttons</h1><p>One main action with related options beside it. The menu button turns into a circle while its menu is open.</p></header>
+
+<!-- Split buttons CSS -->
+<style>
+.split{display:inline-flex;gap:2px}
+.split>.btn{--in:4px;border-radius:var(--r);transition:border-radius var(--spring-fast),background-color var(--fx),box-shadow var(--fx)}
+.split>.btn:is(:hover,:active,:focus-visible){--in:12px}
+.split>.lead{padding-inline:16px 12px;border-start-end-radius:var(--in);border-end-end-radius:var(--in)}
+.split>.trail{width:48px;padding:0;border-start-start-radius:var(--in);border-end-start-radius:var(--in)}
+.split>.trail>.icon{font-size:22px;margin-inline-start:-1px;transition:rotate var(--spring-fast),margin var(--fx)}
+.split>.trail[aria-expanded=true]{--in:var(--r)}
+.split>.trail[aria-expanded=true]>.icon{margin:0;rotate:180deg}
+.split>.elevated{background:var(--surface-container-low);box-shadow:var(--e1)}
+/* Sizes */
+.split.md>.btn{--r:28px;height:56px;font:var(--title-md);letter-spacing:.15px}.split.md>.lead{padding-inline:24px}.split.md .lead .icon{font-size:24px}.split.md>.trail{width:56px}.split.md>.trail>.icon{font-size:26px}
+.split.lg>.btn{--r:48px;--in:8px;height:96px;font:var(--headline-sm);letter-spacing:0}.split.lg>.btn:is(:hover,:active){--in:20px}.split.lg>.lead{gap:12px;padding-inline:48px}.split.lg .lead .icon{font-size:32px}.split.lg>.trail{width:96px}.split.lg>.trail>.icon{font-size:38px;margin-inline-start:-3px}.split.lg>.trail[aria-expanded=true]{--in:48px}
+</style>
+
+<section><h2>Color styles</h2><div class="stage" style="gap:24px" id="styles"></div></section>
+<section><h2>Sizes</h2><div class="stage" style="gap:24px" id="sizes"></div></section>
+
+<!-- Split buttons JS: choosing an option makes it the main action -->
+<script>{
+const {$,$$}=M3,O=[['send','Send'],['schedule_send','Schedule'],['drafts','Save draft']];let n=0;
+const split=(style,size='')=>{const id='split-'+n++;return`<div class="split ${size}"><button class="btn ${style} lead"><i class="icon">send</i><span>Send</span></button><button class="btn ${style} trail" popovertarget="${id}" aria-haspopup="menu" aria-label="More send options"><i class="icon">keyboard_arrow_down</i></button><div class="menu" id="${id}" popover data-align="end" role="menu">${O.map(([i,t])=>`<button class="item" role="menuitem"><i class="icon">${i}</i><span>${t}</span></button>`).join('')}</div></div>`};
+$('#styles').innerHTML=['filled','tonal','elevated','outlined'].map(s=>split(s)).join('');
+$('#sizes').innerHTML=split('filled')+split('filled','md')+split('filled','lg');
+$$('.split').forEach(s=>$('.menu',s).addEventListener('click',e=>{const b=e.target.closest('.item');if(!b)return;$('.lead .icon',s).textContent=$('.icon',b).textContent;$('.lead span',s).textContent=$('span',b).textContent}));
+}</script>
+</main>
+</body>
+</html>

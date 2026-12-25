@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Avatars – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Avatars</h1><p>Photos, initials or icons, in circles or expressive shapes. If a photo doesn't load, the initials take over.</p></header>
+
+<!-- Avatars CSS: the 40px circle is in m3.css -->
+<style>
+.avatar.xs{width:24px;height:24px;font:var(--label-sm)}.avatar.sm{width:32px;height:32px;font:var(--label-lg)}.avatar.lg{width:56px;height:56px;font:var(--title-lg)}.avatar.xl{width:96px;height:96px;font:var(--display-sm)}
+.avatar.b{background:var(--secondary-container);color:var(--on-secondary-container)}.avatar.c{background:var(--tertiary-container);color:var(--on-tertiary-container)}.avatar.p{background:var(--primary);color:var(--on-primary)}
+.avatar.square{border-radius:28%}
+.stackd{display:inline-flex}.stackd>*{box-shadow:0 0 0 2px var(--surface);transition:translate var(--spring-fast)}.stackd>*+*{margin-inline-start:-10px}.stackd>:hover{translate:0 -4px;z-index:1}
+.stackd .more{background:var(--surface-container-highest);color:var(--on-surface-variant);font:var(--label-lg)}
+.story{display:inline-grid;padding:4px;border-radius:50%;background:conic-gradient(var(--primary),var(--tertiary),var(--primary));outline-offset:2px}.story .avatar{box-shadow:0 0 0 3px var(--surface)}
+.who{position:relative;display:inline-block}.who .pip{position:absolute;inset-block-end:-2px;inset-inline-end:-2px;display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--primary);color:var(--on-primary);box-shadow:0 0 0 3px var(--surface)}.who .pip .icon{font-size:14px}
+</style>
+
+<section><h2>Content and size</h2><div class="stage"><span class="avatar xs">M</span><span class="avatar sm b">D</span><span class="avatar c">I</span><span class="avatar lg"><i class="icon">person</i></span><span class="avatar lg"><img data-photo="p1" alt="Ines Varga"></span><span class="avatar xl"><img data-photo="p0" alt="Mara Lind"></span></div></section>
+<section><h2>Expressive shapes</h2><div class="stage" id="shapes"></div></section>
+<section><h2>Groups</h2><div class="stage" style="gap:32px"><div class="stackd" role="group" aria-label="6 people"><span class="avatar"><img data-photo="p0" alt="Mara"></span><span class="avatar"><img data-photo="p2" alt="Dev" style="object-position:50% 20%"></span><span class="avatar"><img data-photo="p1" alt="Ines"></span><span class="avatar b">O</span><button class="avatar more" popovertarget="pp" aria-label="2 more people">+2</button></div><div class="menu" id="pp" popover role="menu"><button class="item" role="menuitem"><span class="avatar xs c">H</span><span>Hana Sato</span></button><button class="item" role="menuitem"><span class="avatar xs">J</span><span>Jun Li</span></button></div></div></section>
+<section><h2>With accents and fallback</h2><div class="stage" style="gap:32px"><button class="story ring" aria-label="Open Mara's story"><span class="avatar lg"><img data-photo="p0" alt=""></span></button><span class="who"><span class="avatar lg"><img data-photo="p2" alt="Dev" style="object-position:50% 20%"></span><span class="pip"><i class="icon">edit</i></span></span><span class="avatar lg square p">HH</span><span class="avatar lg c" data-name="Omar Khatib"><img src="missing-photo.jpg" alt="Omar Khatib"></span></div></section>
+
+<!-- Avatars JS -->
+<script>{
+const {$,$$}=M3;
+$('#shapes').innerHTML=['cookie9','clover4','sunny','cookie4','flower','pentagon','arch','cookie12'].map((s,i)=>`<span class="avatar" style="width:72px;height:72px;border-radius:0;clip-path:path('${M3.path(s,72)}')">${i%2?`<span class="title-lg">${'MDIO'[i>>1]}</span>`:`<img data-photo="p${i>>1}" alt="">`}</span>`).join('');
+/* Initials when a photo fails */
+const fall=i=>{const a=i.closest('[data-name]');if(a)a.textContent=a.dataset.name.split(' ').map(w=>w[0]).join('').slice(0,2)};
+$$('[data-name] img').forEach(i=>{i.onerror=()=>fall(i);if(i.complete&&!i.naturalWidth)fall(i)});
+}</script>
+</main>
+</body>
+</html>

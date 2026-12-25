@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reboot – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Reboot</h1><p>The core stylesheet clears browser defaults. Add .prose to give plain HTML the Material type scale and spacing.</p></header>
+
+<!-- Reboot CSS -->
+<style>
+.prose{max-width:68ch;color:var(--on-surface);font:var(--body-lg);letter-spacing:.5px}
+.prose>*+*{margin-top:16px}
+.prose h1{font:var(--headline-lg);letter-spacing:0}.prose h2{margin:32px 0 0;font:var(--headline-sm);letter-spacing:0}.prose h3{margin-top:24px;font:var(--title-lg);letter-spacing:0}.prose h4{font:var(--title-md);letter-spacing:.15px}
+.prose a{border-radius:4px;color:var(--primary);text-decoration:underline;text-underline-offset:3px}
+.prose a:focus-visible,.prose summary:focus-visible{outline:3px solid var(--secondary);outline-offset:2px}
+.prose :is(ul,ol){padding-inline-start:24px}.prose ul{list-style:disc}.prose ol{list-style:decimal}.prose li+li{margin-top:4px}.prose li::marker{color:var(--on-surface-variant)}
+.prose blockquote{padding:16px 24px;border-radius:16px;background:var(--secondary-container);color:var(--on-secondary-container)}
+.prose :is(code,kbd,samp){padding:2px 6px;border-radius:4px;background:var(--surface-container-highest);font:400 .875em/1.4 var(--mono);letter-spacing:0}
+.prose pre{overflow:auto;padding:16px;border-radius:12px;background:var(--surface-container-high)}.prose pre code{padding:0;background:none}
+.prose mark{padding-inline:4px;border-radius:4px;background:var(--tertiary-container);color:var(--on-tertiary-container)}
+.prose small{color:var(--on-surface-variant);font:var(--body-sm)}
+.prose table{width:100%}.prose :is(th,td){height:52px;padding-inline:16px;border-bottom:1px solid var(--outline-variant);text-align:start;font:var(--body-md)}.prose th{font:var(--title-sm)}
+.prose dt{font:var(--title-sm)}.prose dd{color:var(--on-surface-variant)}
+.prose figcaption{margin-top:8px;color:var(--on-surface-variant);font:var(--body-sm)}.prose img{border-radius:28px}
+.prose summary{padding-block:8px;cursor:pointer;font:var(--title-md)}
+.prose :is(input[type=text],select){height:40px;padding-inline:12px;border:1px solid var(--outline);border-radius:4px;background:none}
+.prose :is(input,select,progress,meter){accent-color:var(--primary)}
+</style>
+
+<section><div class="stage"><article class="prose">
+<h1>Heading 1</h1><p>A paragraph with <a href="#">a link</a>, <strong>strong text</strong>, <em>emphasis</em>, <code>inline code</code>, <mark>highlighted text</mark> and <kbd>Ctrl</kbd> <kbd>K</kbd>.</p>
+<h2>Heading 2</h2><ul><li>Unordered item</li><li>Another item<ul><li>Nested item</li></ul></li></ul><ol><li>First step</li><li>Second step</li></ol>
+<h3>Heading 3</h3><blockquote>A quote sits in the secondary container.</blockquote>
+<pre><code>const sum = (a, b) =&gt; a + b;</code></pre><hr>
+<h4>Heading 4</h4><table><thead><tr><th>Element</th><th>Style</th></tr></thead><tbody><tr><td>p</td><td>Body large</td></tr><tr><td>th</td><td>Title small</td></tr></tbody></table>
+<dl><dt>Definition term</dt><dd>Definition description</dd></dl>
+<figure><img data-photo="3" alt="Autumn trees reflected in a still lake" width="1200" height="627"><figcaption>A figure with its caption</figcaption></figure>
+<details><summary>Details and summary</summary><p>Hidden until opened.</p></details>
+<p><input type="text" aria-label="Text" value="Native input"> <select aria-label="Select"><option>Native select</option></select></p><p><progress value=".6"></progress></p><p><small>Small print</small></p>
+</article></div></section>
+</main>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Elevation – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Elevation</h1><p>Six levels. Most surfaces separate through tone; shadows are kept for things that float or react.</p></header>
+
+<!-- Elevation CSS -->
+<style>
+.lift{display:flex;flex-direction:column;justify-content:space-between;width:140px;height:140px;padding:16px;border-radius:12px;background:var(--surface-container-low);font:var(--title-md);transition:box-shadow var(--fx-slow),translate var(--spring-fast)}
+.lift small{color:var(--on-surface-variant);font:var(--body-sm);letter-spacing:.4px}
+.raise:hover,.raise:focus-visible{box-shadow:var(--e3);translate:0 -4px}
+.raise:active{box-shadow:var(--e1);translate:0}
+</style>
+
+<section><h2>Levels</h2><div class="stage" style="gap:32px">
+<div class="lift">Level 0<small>0dp: app bar, filled button, list</small></div>
+<div class="lift" style="box-shadow:var(--e1)">Level 1<small>1dp: elevated card, bottom sheet</small></div>
+<div class="lift" style="box-shadow:var(--e2)">Level 2<small>3dp: menu, rich tooltip</small></div>
+<div class="lift" style="box-shadow:var(--e3)">Level 3<small>6dp: FAB, dialog, snackbar</small></div>
+<div class="lift" style="box-shadow:var(--e4)">Level 4<small>8dp: hovered or dragged</small></div>
+<div class="lift" style="box-shadow:var(--e5)">Level 5<small>12dp: hovered or dragged</small></div>
+</div></section>
+
+<section><h2>Tonal surfaces</h2><p class="note">The same hierarchy without shadows, from lowest to highest container.</p><div class="stage" style="gap:0">
+<div class="lift" style="border-radius:0;border-start-start-radius:12px;border-end-start-radius:12px;background:var(--surface-container-lowest)">Lowest</div>
+<div class="lift" style="border-radius:0;background:var(--surface-container-low)">Low</div>
+<div class="lift" style="border-radius:0;background:var(--surface-container)">Default</div>
+<div class="lift" style="border-radius:0;background:var(--surface-container-high)">High</div>
+<div class="lift" style="border-radius:0;border-start-end-radius:12px;border-end-end-radius:12px;background:var(--surface-container-highest)">Highest</div>
+</div></section>
+
+<section><h2>Change on interaction</h2><p class="note">Hover, focus or press the card.</p><div class="stage"><button class="lift raise state" style="box-shadow:var(--e1)">Rests at 1<small>Rises to 3</small></button></div></section>
+</main>
+</body>
+</html>

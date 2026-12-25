@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tree view – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Tree view</h1><p>Nested items with the full keyboard pattern: up and down move, right opens, left closes or goes to the parent, letters jump.</p></header>
+
+<!-- Tree view CSS -->
+<style>
+.tree{width:360px;max-width:100%;padding:8px;border-radius:16px;background:var(--surface-container-low)}
+.tree li{outline:0}
+.tree .node{position:relative;display:flex;align-items:center;gap:8px;min-height:40px;padding-inline:calc(8px + var(--lv)*20px) 12px;border-radius:20px;font:var(--body-lg);cursor:pointer;user-select:none;transition:background-color var(--fx)}
+.tree .node::after{content:"";position:absolute;inset:0;border-radius:inherit;background:currentColor;opacity:0;transition:opacity var(--fx-fast)}.tree .node:hover::after{opacity:.08}
+.tree li:focus-visible>.node{outline:3px solid var(--secondary);outline-offset:-3px}
+.tree .tw{flex:none;font-size:20px;color:var(--on-surface-variant)}.tree .tw.hid{visibility:hidden}
+.tree .tw{rotate:0deg;transition:rotate var(--spring-fast)}[dir=rtl] .tree .tw{rotate:180deg}.tree li[aria-expanded=true]>.node>.tw{rotate:90deg}
+.tree .ic{font-size:20px;color:var(--on-surface-variant)}
+.tree li[aria-selected=true]>.node{background:var(--secondary-container);color:var(--on-secondary-container)}
+.tree .sub{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--emph),visibility 500ms}.tree li[aria-expanded=true]>.sub{grid-template-rows:1fr;visibility:visible}.tree .sub>ul{min-height:0;overflow:hidden}
+.tree .checkbox{margin:0 4px;z-index:1}
+.tree .meta{margin-inline-start:auto;color:var(--on-surface-variant);font:var(--label-md)}
+</style>
+
+<section><h2>Files</h2><div class="stage top"><ul class="tree" id="t1" role="tree" aria-label="Files"></ul><p class="body-lg" id="sel" role="status"></p></div></section>
+<section><h2>With checkboxes</h2><p class="note">A parent shows a dash while only some of its items are on.</p><div class="stage"><ul class="tree" id="t2" role="tree" aria-label="Permissions" aria-multiselectable="true"></ul></div></section>
+
+<!-- Tree view JS: data is [icon, name, children] -->
+<script>
+M3.tree=(el,data,{check,open=[],on}={})=>{
+  const {$,$$}=M3,make=(n,l)=>n.map(([ic,t,kids,m])=>`<li role="treeitem" tabindex="-1" aria-level="${l+1}" ${kids?`aria-expanded="${open.includes(t)}"`:''} ${check?'':'aria-selected="false"'} data-t="${t}"><div class="node" style="--lv:${l}"><i class="icon tw ${kids?'':'hid'}">chevron_right</i>${check?`<input type="checkbox" class="checkbox" tabindex="-1" ${m?'checked':''} aria-label="${t}">`:`<i class="icon ic">${ic}</i>`}<span>${t}</span></div>${kids?`<div class="sub"><ul role="group">${make(kids,l+1)}</ul></div>`:''}</li>`).join('');
+  el.innerHTML=make(data,0);const all=$$('li',el),up=n=>n.parentElement.closest('li'),seen=()=>all.filter(n=>{for(let p=up(n);p;p=up(p))if(p.getAttribute('aria-expanded')!=='true')return false;return true});all[0].tabIndex=0;
+  const focus=n=>{if(!n)return;all.forEach(x=>x.tabIndex=x===n?0:-1);n.focus()},flip=(n,o)=>{if(!n.hasAttribute('aria-expanded'))return;o??=n.getAttribute('aria-expanded')!=='true';n.setAttribute('aria-expanded',o);const i=$('.ic',n);if(i&&/folder/.test(i.textContent))i.textContent=o?'folder_open':'folder'};
+  const pick=n=>{if(check){const c=$('.checkbox',n);c.checked=!c.checked;tick(n)}else{all.forEach(x=>x.setAttribute('aria-selected',x===n));on?.(n.dataset.t)}};
+  const tick=n=>{const c=$('.checkbox',n);c.indeterminate=false;$$('li .checkbox',n).forEach(k=>{k.checked=c.checked;k.indeterminate=false});sync()};
+  const sync=()=>[...all].reverse().forEach(n=>{const g=$(':scope>.sub>ul',n),c=$('.checkbox',n);if(g){const k=[...g.children].map(x=>$('.checkbox',x)),on=k.filter(x=>x.checked).length;c.checked=on===k.length;c.indeterminate=!c.checked&&k.some(x=>x.checked||x.indeterminate)}n.setAttribute('aria-checked',c.indeterminate?'mixed':c.checked)});if(check)sync();
+  el.onclick=e=>{const n=e.target.closest('li');if(!n)return;focus(n);if(e.target.matches('.checkbox'))return tick(n);if(e.target.matches('.tw')||(n.hasAttribute('aria-expanded')&&!check))flip(n);if(!e.target.matches('.tw'))pick(n)};
+  el.onkeydown=e=>{const n=e.target.closest('li'),v=seen(),i=v.indexOf(n),r=M3.rtl(el),k=e.key==='ArrowRight'?(r?'close':'open'):e.key==='ArrowLeft'?(r?'open':'close'):e.key,o=n.getAttribute('aria-expanded');let ok=true;
+    if(k==='ArrowDown')focus(v[i+1]);else if(k==='ArrowUp')focus(v[i-1]);else if(k==='Home')focus(v[0]);else if(k==='End')focus(v.at(-1));else if(k==='open')o==='false'?flip(n,true):o&&focus(v[i+1]);else if(k==='close')o==='true'?flip(n,false):focus(up(n));else if(k==='Enter'||k===' ')pick(n);else if(/^\S$/.test(k))focus([...v.slice(i+1),...v.slice(0,i)].find(x=>x.dataset.t.toLowerCase().startsWith(k.toLowerCase())));else ok=false;if(ok)e.preventDefault()};
+};
+M3.tree(M3.$('#t1'),[['folder_open','Harbor house',[['folder','Drawings',[['description','Ground floor.pdf'],['description','First floor.pdf'],['image','North view.jpg']]],['folder','Contracts',[['description','Client.pdf'],['description','Builder.pdf']]],['table','Budget.xlsx']]],['folder','North pier',[['description','Brief.docx']]],['image','Cover.jpg']],{open:['Harbor house'],on:t=>M3.$('#sel').textContent='Selected: '+t});
+M3.tree(M3.$('#t2'),[['','Projects',[['','View',null,1],['','Edit',null,1],['','Delete']]],['','Billing',[['','See invoices',null,1],['','Change the plan',null,1]]],['','Members',[['','Invite'],['','Remove']]]],{check:true,open:['Projects','Billing']});
+</script>
+</main>
+</body>
+</html>

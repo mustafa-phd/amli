@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Range slider – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Range slider</h1><p>Two handles for a lower and an upper limit. Drag either one or press the track, and the nearest handle comes to you.</p></header>
+
+<!-- Range CSS -->
+<style>
+.range{--a:.2;--b:.8;--xa:calc(2px + (100% - 4px)*var(--a));--xb:calc(2px + (100% - 4px)*var(--b));position:relative;width:100%;height:44px;touch-action:pan-y;cursor:pointer}
+.range span{position:absolute;inset-block:14px;pointer-events:none;background:var(--secondary-container);border-radius:2px}
+.range .r1{inset-inline-start:0;width:max(0px,calc(var(--xa) - 8px));border-start-start-radius:8px;border-end-start-radius:8px}
+.range .r2{inset-inline-start:calc(var(--xa) + 8px);width:max(0px,calc((100% - 4px)*(var(--b) - var(--a)) - 16px));background:var(--primary)}
+.range .r3{inset-inline:calc(var(--xb) + 8px) 0;border-start-end-radius:8px;border-end-end-radius:8px}
+.range .t{inset-block:0;width:4px;margin-inline-start:-2px;background:var(--primary);transition:width var(--fx-fast),margin var(--fx-fast)}
+.range .ta{inset-inline-start:var(--xa)}.range .tb{inset-inline-start:var(--xb)}
+.range .t.on{width:2px;margin-inline-start:-1px}
+.range .dot{inset-block:20px;width:4px;background:var(--on-secondary-container)}
+.range input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;pointer-events:none}
+.range input:nth-of-type(1):focus-visible~.ta,.range input:nth-of-type(2):focus-visible~.tb{outline:3px solid var(--secondary);outline-offset:2px}
+.range output{position:absolute;inset-block-end:calc(100% + 4px);display:grid;place-items:center;min-width:48px;height:44px;padding-inline:12px;border-radius:22px;background:var(--inverse-surface);color:var(--inverse-on-surface);font:var(--label-lg);translate:-50% 0;scale:0;transform-origin:50% 100%;transition:scale var(--spring-fast);pointer-events:none}
+.range:dir(rtl) output{translate:50% 0}
+.range .oa{inset-inline-start:var(--xa)}.range .ob{inset-inline-start:var(--xb)}
+.range .t.on+output,.range input:nth-of-type(1):focus-visible~.oa,.range input:nth-of-type(2):focus-visible~.ob{scale:1}
+.bars{display:flex;align-items:flex-end;gap:2px;height:80px;width:100%}.bars i{flex:1;border-radius:4px 4px 0 0;background:var(--surface-container-highest);transition:background-color var(--fx)}.bars i.in{background:var(--primary-container)}
+.ends{display:flex;justify-content:space-between;width:100%;font:var(--title-md)}
+</style>
+
+<section><h2>Price filter</h2><div class="stage col" style="gap:8px"><div class="bars" id="bars" aria-hidden="true"></div><div class="range" data-min="0" data-max="500" data-a="120" data-b="340" data-step="5" data-pre="$" data-label="Price" id="price"></div><div class="ends"><span id="lo"></span><span id="hi"></span></div></div></section>
+<section><h2>Hours</h2><div class="stage"><div class="range" data-min="0" data-max="24" data-a="9" data-b="17" data-step="1" data-suf=":00" data-label="Hour"></div></div></section>
+
+<!-- Range JS -->
+<script>{
+const {$,$$,clamp}=M3;
+$$('.range').forEach(r=>{
+  const d=r.dataset,min=+d.min,max=+d.max,step=+d.step,txt=v=>(d.pre||'')+v+(d.suf||'');
+  r.innerHTML=['a','b'].map(k=>`<input type="range" min="${min}" max="${max}" step="${step}" value="${d[k]}" aria-label="${k==='a'?'Lowest':'Highest'} ${d.label.toLowerCase()}">`).join('')+'<span class="r1"></span><span class="r2"></span><span class="r3"></span><span class="dot" style="inset-inline-start:4px"></span><span class="dot" style="inset-inline-end:4px"></span><span class="t ta"></span><output class="oa"></output><span class="t tb"></span><output class="ob"></output>';
+  const I=$$('input',r),T=$$('.t',r),O=$$('output',r),dots=$$('.dot',r);
+  const set=()=>{const p=I.map(i=>(i.value-min)/(max-min));r.style.setProperty('--a',p[0]);r.style.setProperty('--b',p[1]);I.forEach((i,k)=>{O[k].textContent=txt(i.value);i.setAttribute('aria-valuetext',txt(i.value))});dots[0].style.opacity=p[0]<.04?0:1;dots[1].style.opacity=p[1]>.96?0:1;r.dispatchEvent(new CustomEvent('change',{detail:I.map(i=>+i.value)}))};
+  I.forEach((i,k)=>i.addEventListener('input',()=>{if(k?+i.value<+I[0].value:+i.value>+I[1].value)i.value=I[1-k].value;set()}));
+  let k=0;const val=e=>{const b=r.getBoundingClientRect(),f=clamp((e.clientX-b.left-2)/(b.width-4),0,1);return min+Math.round((M3.rtl(r)?1-f:f)*(max-min)/step)*step};
+  M3.drag(r,(t,e)=>{if(t==='start'){const v=val(e),da=Math.abs(v-I[0].value),db=Math.abs(v-I[1].value);k=da<db||(da===db&&v<I[0].value)?0:1;T[k].classList.add('on');I[k].focus({preventScroll:true})}if(t!=='end'){const v=val(e);I[k].value=k?Math.max(v,+I[0].value):Math.min(v,+I[1].value);set()}else T[k].classList.remove('on')});
+  r._set=set;
+});
+const H=[2,3,5,8,12,17,22,28,31,35,38,34,30,27,22,18,15,11,9,7,5,4,3,2,2];$('#bars').innerHTML=H.map(h=>`<i style="height:${h/38*100}%"></i>`).join('');
+$('#price').addEventListener('change',({detail})=>{if(!detail)return;const[a,b]=detail;$('#lo').textContent='$'+a;$('#hi').textContent=b===500?'$500 or more':'$'+b;$$('i',$('#bars')).forEach((x,i)=>x.classList.toggle('in',i*20>=a-10&&i*20<=b))});
+$$('.range').forEach(r=>r._set());
+}</script>
+</main>
+</body>
+</html>

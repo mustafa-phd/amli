@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breadcrumbs – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Breadcrumbs</h1><p>Shows where a page sits and lets people step back up. Long paths fold their middle into a menu.</p></header>
+
+<!-- Breadcrumbs CSS -->
+<style>
+.crumbs ol{display:flex;flex-wrap:wrap;align-items:center;gap:0}
+.crumbs li{display:flex;align-items:center;min-width:0}
+.crumbs li+li::before{content:"chevron_right";flex:none;width:20px;overflow:hidden;color:var(--on-surface-variant);font:20px/1 "Material Symbols Outlined";font-feature-settings:"liga";letter-spacing:normal;direction:ltr}
+[dir=rtl] .crumbs li+li::before{scale:-1 1}
+.crumbs a,.crumbs [aria-current],.crumbs button{display:inline-flex;align-items:center;gap:8px;height:32px;padding-inline:8px;border-radius:8px;color:var(--on-surface-variant);font:var(--label-lg);letter-spacing:.1px;white-space:nowrap}
+.crumbs [aria-current]{color:var(--on-surface)}
+.crumbs .icon{font-size:20px}
+.crumbs.tonal a{background:var(--surface-container-high)}.crumbs.tonal [aria-current]{background:var(--secondary-container);color:var(--on-secondary-container)}
+</style>
+
+<section><h2>Default</h2><div class="stage col"><nav class="crumbs" aria-label="Breadcrumb"><ol><li><a class="state" href="#">Home</a></li><li><a class="state" href="#">Projects</a></li><li><a class="state" href="#">Harbor house</a></li><li><span aria-current="page">Floor plans</span></li></ol></nav>
+<nav class="crumbs" aria-label="Breadcrumb with icons"><ol><li><a class="state" href="#" aria-label="Home"><i class="icon">home</i></a></li><li><a class="state" href="#"><i class="icon">folder</i>Projects</a></li><li><span aria-current="page"><i class="icon">description</i>Budget</span></li></ol></nav>
+<nav class="crumbs tonal" aria-label="Breadcrumb, tonal"><ol><li><a class="state" href="#">Library</a></li><li><a class="state" href="#">Photos</a></li><li><span aria-current="page">Autumn</span></li></ol></nav></div></section>
+
+<section><h2>Folded path</h2><div class="stage"><nav class="crumbs" aria-label="Breadcrumb, folded"><ol><li><a class="state" href="#">Drive</a></li><li><button class="state" popovertarget="mid" aria-label="Show hidden folders">…</button><div class="menu" id="mid" popover role="menu"><button class="item" role="menuitem"><i class="icon">folder</i><span>Clients</span></button><button class="item" role="menuitem"><i class="icon">folder</i><span>2026</span></button><button class="item" role="menuitem"><i class="icon">folder</i><span>Harbor house</span></button></div></li><li><a class="state" href="#">Contracts</a></li><li><span aria-current="page">Final draft</span></li></ol></nav></div></section>
+<script>M3.$$('.crumbs a').forEach(a=>a.addEventListener('click',e=>e.preventDefault()))</script>
+</main>
+</body>
+</html>

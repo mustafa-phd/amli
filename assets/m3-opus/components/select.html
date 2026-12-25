@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Select and combobox – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Select and combobox</h1><p>A field that opens a menu of its own width. The combobox filters as you type, and the multiple version collects chips.</p></header>
+
+<!-- Select CSS: field and menu are in m3.css -->
+<style>
+.select{cursor:pointer;user-select:none}
+.select>.value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+.select>select{appearance:none;cursor:pointer}.select>select option{background:var(--surface-container-low);color:var(--on-surface)}
+.select>.icon:last-of-type{transition:rotate var(--spring-fast)}
+.select.on>.icon:last-of-type{rotate:180deg}
+.menu[role=listbox]{max-height:264px}
+.menu .item.on::before{opacity:.1}
+.menu .none{padding:12px 16px;color:var(--on-surface-variant);font:var(--body-md)}
+.multi>.value{display:flex;flex-wrap:wrap;gap:4px;height:auto}.multi.outlined>.value:not(:empty){padding-block:12px}
+.multi .tag{display:inline-flex;align-items:center;height:32px;padding-inline:12px;border-radius:8px;background:var(--secondary-container);color:var(--on-secondary-container);font:var(--label-lg)}
+</style>
+
+<section><h2>Select</h2><div class="stage top" style="gap:24px"><div class="field select" data-name="unit" data-value="Kilometers"><button type="button" class="value"></button><span>Distance</span><i class="icon">arrow_drop_down</i></div><div class="field outlined select" data-name="country"><i class="icon">public</i><button type="button" class="value"></button><span>Country</span><i class="icon">arrow_drop_down</i><small>Where you pay taxes</small></div><div class="field outlined select"><button type="button" class="value" disabled>Locked</button><span>Plan</span><i class="icon">arrow_drop_down</i></div></div></section>
+
+<section><h2>Combobox</h2><div class="stage top" style="gap:24px"><div class="field outlined select" data-combo data-name="city"><input placeholder=" " autocomplete="off"><span>City</span><i class="icon">arrow_drop_down</i><small>Type to filter</small></div><div class="field outlined select multi" data-name="days" data-multi style="width:360px"><button type="button" class="value"></button><span>Open on</span><i class="icon">arrow_drop_down</i></div></div></section>
+
+<section><h2>Native select</h2><p class="note">The system's own list, best on phones and in long forms.</p><div class="stage"><label class="field select"><select><option>Small</option><option selected>Medium</option><option>Large</option></select><span>Size</span><i class="icon">arrow_drop_down</i></label><label class="field outlined select"><select><optgroup label="Europe"><option>Lisbon</option><option>Ghent</option></optgroup><optgroup label="Asia"><option>Busan</option></optgroup></select><span>Office</span><i class="icon">arrow_drop_down</i></label></div></section>
+
+<!-- Select JS -->
+<script>
+M3.select=(f,options)=>{
+  const {$,$$}=M3,d=f.dataset,combo='combo'in d,multi='multi'in d,c=$(combo?'input':'.value',f),m=document.createElement('div'),h=document.createElement('input'),id='sel-'+(M3._sel=(M3._sel||0)+1);let val=d.value?[d.value]:[],at=-1;
+  h.type='hidden';h.name=d.name;m.className='menu';m.id=id;m.popover='manual';m.dataset.free='';m.dataset.match='';m.setAttribute('role','listbox');if(multi)m.setAttribute('aria-multiselectable','true');f.after(m,h);
+  c.setAttribute('role','combobox');c.setAttribute('aria-haspopup','listbox');c.setAttribute('aria-controls',id);c.setAttribute('aria-label',$('span',f).textContent);
+  const show=()=>{const q=combo&&m._typed?c.value.trim().toLowerCase():'',l=options.filter(o=>o.toLowerCase().includes(q));m.innerHTML=l.map((o,i)=>`<div class="item" role="option" id="${id}-${i}" aria-selected="${val.includes(o)}">${multi?`<i class="icon">${val.includes(o)?'check_box':'check_box_outline_blank'}</i>`:''}<span>${o}</span></div>`).join('')||'<p class="none">No match</p>'};
+  const mark=i=>{const o=$$('.item',m);at=o.length?(i+o.length)%o.length:-1;o.forEach((x,k)=>x.classList.toggle('on',k===at));if(at>=0){o[at].scrollIntoView({block:'nearest'});c.setAttribute('aria-activedescendant',o[at].id)}};
+  const open=()=>{if(m.matches(':popover-open'))return;show();m.showPopover();M3.place(m,f);f.classList.add('on');c.setAttribute('aria-expanded','true');const s=options.indexOf(val[0]);if(s>=0&&!m._typed)mark(s)};
+  const close=()=>{if(m.matches(':popover-open'))m.hidePopover();f.classList.remove('on');c.setAttribute('aria-expanded','false');c.removeAttribute('aria-activedescendant');at=-1;m._typed=false;if(combo)c.value=val[0]||''};
+  const put=()=>{h.value=val.join(',');if(combo)c.value=val[0]||'';else c.innerHTML=multi?val.map(v=>`<span class="tag">${v}</span>`).join(''):val[0]||'';f.dispatchEvent(new CustomEvent('select',{detail:val}))};
+  const choose=o=>{if(!o)return;const v=$('span',o).textContent;if(multi){val=options.filter(x=>x===v?!val.includes(x):val.includes(x));put();const k=at;show();mark(k<0?options.indexOf(v):k);M3.place(m,f)}else{val=[v];put();close()}};
+  f.addEventListener('click',e=>{if(c.disabled||m.contains(e.target))return;c.focus();combo?open():m.matches(':popover-open')?close():open()});
+  m.addEventListener('pointerdown',e=>e.preventDefault());m.addEventListener('click',e=>choose(e.target.closest('.item')));
+  c.addEventListener('input',()=>{m._typed=true;if(!m.matches(':popover-open'))open();show();mark(0);M3.place(m,f)});c.addEventListener('blur',close);
+  let buf='',t;
+  c.addEventListener('keydown',e=>{const o=m.matches(':popover-open'),k=e.key;if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();o?mark(at+(k==='ArrowDown'?1:-1)):open()}else if(k==='Enter'||(k===' '&&!combo)){e.preventDefault();o?choose($$('.item',m)[at]):open()}else if(k==='Escape'&&o){e.preventDefault();close()}else if(!combo&&k==='Backspace'&&multi){val.pop();put();if(o)show()}else if(!combo&&/^\S$/.test(k)){buf+=k.toLowerCase();clearTimeout(t);t=setTimeout(()=>buf='',600);const i=options.findIndex(x=>x.toLowerCase().startsWith(buf));if(i>=0){open();mark(i)}}});
+  put();
+};
+{
+const {$}=M3,by=n=>$(`[data-name=${n}]`);
+M3.select(by('unit'),['Meters','Kilometers','Miles','Nautical miles']);M3.select(by('country'),['Austria','Belgium','Canada','Croatia','Germany','Italy','New Zealand','Slovenia','Türkiye','United States']);
+M3.select(by('city'),['Amsterdam','Ankara','Antwerp','Athens','Barcelona','Berlin','Bologna','Busan','Cairo','Copenhagen','Lisbon','Ljubljana','Oslo','Porto','Zagreb']);M3.select(by('days'),['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday']);
+}
+</script>
+</main>
+</body>
+</html>

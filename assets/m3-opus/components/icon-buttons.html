@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Icon buttons – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Icon buttons</h1><p>Compact actions that need no label on screen. Always give them an aria-label.</p></header>
+
+<!-- Icon buttons CSS: the standard 40px button is in m3.css -->
+<style>
+.icon-btn.filled{background:var(--primary);color:var(--on-primary)}
+.icon-btn.tonal{background:var(--secondary-container);color:var(--on-secondary-container)}
+.icon-btn.outlined{border:1px solid var(--outline-variant)}
+.icon-btn:is(.filled,.tonal):disabled{background:var(--off-bg);color:var(--off-fg)}
+/* Toggles */
+.icon-btn.filled[aria-pressed=false]{background:var(--surface-container);color:var(--on-surface-variant)}
+.icon-btn.filled[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+.icon-btn.tonal[aria-pressed=true]{background:var(--secondary);color:var(--on-secondary)}
+.icon-btn.outlined[aria-pressed=true]{border-color:transparent;background:var(--inverse-surface);color:var(--inverse-on-surface)}
+.icon-btn[aria-pressed=true]{--r:12px}
+/* Sizes: xs 32, (s 40), md 56, lg 96, xl 136 */
+.icon-btn.xs{--r:16px;width:32px;height:32px}.icon-btn.xs>.icon{font-size:20px}
+.icon-btn.md{--r:28px;--pr:12px;width:56px;height:56px}
+.icon-btn.lg{--r:48px;--pr:16px;width:96px;height:96px}.icon-btn.lg>.icon{font-size:32px}
+.icon-btn.xl{--r:68px;--pr:16px;width:136px;height:136px}.icon-btn.xl>.icon{font-size:40px}
+.icon-btn.square{--r:12px}.icon-btn.square.md{--r:16px}.icon-btn.square:is(.lg,.xl){--r:28px}
+/* Widths */
+.icon-btn.narrow{width:32px}.icon-btn.wide{width:52px}
+.icon-btn.xs.narrow{width:28px}.icon-btn.xs.wide{width:40px}
+.icon-btn.md.narrow{width:48px}.icon-btn.md.wide{width:72px}
+.icon-btn.lg.narrow{width:64px}.icon-btn.lg.wide{width:128px}
+.icon-btn.xl.narrow{width:104px}.icon-btn.xl.wide{width:184px}
+</style>
+
+<section><h2>Color styles</h2>
+<div class="stage" style="gap:24px"><button class="icon-btn" aria-label="Settings"><i class="icon">settings</i></button><button class="icon-btn filled" aria-label="Settings"><i class="icon">settings</i></button><button class="icon-btn tonal" aria-label="Settings"><i class="icon">settings</i></button><button class="icon-btn outlined" aria-label="Settings"><i class="icon">settings</i></button>
+<button class="icon-btn" disabled aria-label="Settings"><i class="icon">settings</i></button><button class="icon-btn filled" disabled aria-label="Settings"><i class="icon">settings</i></button></div></section>
+
+<section><h2>Toggle</h2>
+<div class="stage" style="gap:24px"><button class="icon-btn" aria-pressed="true" aria-label="Favorite"><i class="icon">favorite</i></button><button class="icon-btn filled" aria-pressed="true" aria-label="Favorite"><i class="icon">favorite</i></button><button class="icon-btn tonal" aria-pressed="true" aria-label="Favorite"><i class="icon">favorite</i></button><button class="icon-btn outlined" aria-pressed="true" aria-label="Favorite"><i class="icon">favorite</i></button>
+<button class="icon-btn" aria-pressed="false" aria-label="Favorite"><i class="icon">favorite</i></button><button class="icon-btn filled" aria-pressed="false" aria-label="Favorite"><i class="icon">favorite</i></button><button class="icon-btn tonal" aria-pressed="false" aria-label="Favorite"><i class="icon">favorite</i></button><button class="icon-btn outlined" aria-pressed="false" aria-label="Favorite"><i class="icon">favorite</i></button></div></section>
+
+<section><h2>Sizes</h2><div class="stage"><button class="icon-btn tonal xs" aria-label="Mic"><i class="icon">mic</i></button><button class="icon-btn tonal" aria-label="Mic"><i class="icon">mic</i></button><button class="icon-btn tonal md" aria-label="Mic"><i class="icon">mic</i></button><button class="icon-btn tonal lg" aria-label="Mic"><i class="icon">mic</i></button><button class="icon-btn tonal xl" aria-label="Mic"><i class="icon">mic</i></button></div></section>
+
+<section><h2>Widths and shapes</h2><p class="note">Narrow, default and wide at the medium and large sizes.</p>
+<div class="stage"><button class="icon-btn filled md narrow" aria-label="Play"><i class="icon fill">play_arrow</i></button><button class="icon-btn filled md" aria-label="Play"><i class="icon fill">play_arrow</i></button><button class="icon-btn filled md wide" aria-label="Play"><i class="icon fill">play_arrow</i></button><button class="icon-btn filled lg square narrow" aria-label="Pause"><i class="icon fill">pause</i></button><button class="icon-btn filled lg square" aria-label="Pause"><i class="icon fill">pause</i></button><button class="icon-btn filled lg square wide" aria-label="Pause"><i class="icon fill">pause</i></button></div></section>
+</main>
+</body>
+</html>

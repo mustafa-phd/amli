@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Color picker – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Color picker</h1><p>Pick by eye, by hue or by hex. Apply the result to see the whole theme rebuild around it.</p></header>
+
+<!-- Color picker CSS -->
+<style>
+.cp{display:grid;gap:16px;width:320px;max-width:100%;padding:16px;border-radius:28px;background:var(--surface-container-high);--field-bg:var(--surface-container-high)}
+.sv{position:relative;height:200px;border-radius:16px;background:linear-gradient(to top,#000,transparent),linear-gradient(to right,#fff,transparent),hsl(var(--hue) 100% 50%);touch-action:none;cursor:crosshair;outline-offset:3px}
+.sv::after,.hue::after{content:"";position:absolute;width:24px;height:24px;border:3px solid #fff;border-radius:50%;background:var(--now);box-shadow:var(--e2);translate:-50% -50%;pointer-events:none}
+.sv::after{left:var(--s);top:var(--v)}
+.hue{position:relative;height:24px;border-radius:12px;background:linear-gradient(to right,red,#ff0,#0f0,#0ff,#00f,#f0f,red)}
+.hue::after{left:calc(12px + (100% - 24px)*var(--h));top:50%;background:hsl(var(--hue) 100% 50%)}
+.hue input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;direction:ltr;cursor:pointer}.hue:has(:focus-visible){outline:3px solid var(--secondary);outline-offset:3px}
+.cp .field{width:100%}.sw{display:flex;flex-wrap:wrap;gap:8px}
+.sw button{width:32px;height:32px;border-radius:16px;transition:border-radius var(--spring-fast)}.sw button:hover{border-radius:8px}
+.cp footer{display:flex;gap:8px}
+.view{display:grid;gap:12px;min-width:200px;font:var(--body-lg)}.view i{display:block;width:120px;height:120px;border-radius:28px;background:var(--now)}
+</style>
+
+<section><h2>Picker</h2><div class="stage top" id="wrap" style="gap:32px"><div class="cp"><div class="sv" tabindex="0" role="slider" aria-label="Saturation and brightness"></div><label class="hue"><input type="range" min="0" max="360" aria-label="Hue"></label><label class="field outlined"><input id="hex" placeholder=" " maxlength="7" spellcheck="false"><span>Hex</span><button class="icon-btn" type="button" id="cpy" aria-label="Copy"><i class="icon">content_copy</i></button><small id="err"></small></label><div class="sw" id="sw"></div><footer><button class="btn filled" id="use">Use as theme</button><button class="btn text" id="rst">Baseline</button></footer></div><div class="view"><i></i><span id="info" aria-live="polite"></span></div></div></section>
+
+<!-- Color picker JS -->
+<script>{
+const {$,clamp}=M3,box=$('#wrap'),sv=$('.sv'),hue=$('.hue input'),hex=$('#hex');let h=256,s=.51,v=.64;
+const rgb=()=>{const f=n=>{const k=(n+h/60)%6;return Math.round(255*(v-v*s*Math.max(0,Math.min(k,4-k,1))))};return[f(5),f(3),f(1)]},toHex=()=>'#'+rgb().map(x=>x.toString(16).padStart(2,'0')).join('');
+const from=x=>{const[r,g,b]=x.match(/\w\w/g).map(c=>parseInt(c,16)/255),M=Math.max(r,g,b),d=M-Math.min(r,g,b);v=M;s=M?d/M:0;if(d)h=(60*(M===r?(g-b)/d:M===g?2+(b-r)/d:4+(r-g)/d)+360)%360};
+const draw=typed=>{const x=toHex();box.style.setProperty('--now',x);box.style.setProperty('--hue',h);box.style.setProperty('--h',h/360);box.style.setProperty('--s',s*100+'%');box.style.setProperty('--v',(1-v)*100+'%');hue.value=h;if(!typed)hex.value=x.toUpperCase();const c=M3.hct(x);$('#info').innerHTML=`RGB ${rgb().join(', ')}<br>HCT ${Math.round(c.h)}, ${Math.round(c.c)}, ${Math.round(c.t)}`;sv.setAttribute('aria-valuetext',`Saturation ${Math.round(s*100)}%, brightness ${Math.round(v*100)}%`);sv.setAttribute('aria-valuenow',Math.round(s*100))};
+const at=e=>{const r=sv.getBoundingClientRect();s=clamp((e.clientX-r.left)/r.width,0,1);v=1-clamp((e.clientY-r.top)/r.height,0,1);draw()};M3.drag(sv,(k,e)=>at(e));
+sv.onkeydown=e=>{const d={ArrowRight:[.02,0],ArrowLeft:[-.02,0],ArrowUp:[0,.02],ArrowDown:[0,-.02]}[e.key];if(d){e.preventDefault();s=clamp(s+d[0],0,1);v=clamp(v+d[1],0,1);draw()}};
+hue.oninput=()=>{h=+hue.value%360;draw()};
+hex.oninput=()=>{const x=hex.value.replace('#',''),ok=/^[\da-f]{6}$/i.test(x);hex.closest('.field').classList.toggle('error',!ok);$('#err').textContent=ok?'':'Six digits, 0 to 9 and A to F';if(ok){from(x);draw(true)}};
+$('#sw').innerHTML=['6750a4','0b57d0','006a6a','386a20','825500','b3261e','b90063','49454f'].map(c=>`<button class="ring" data-c="${c}" style="background:#${c}" aria-label="#${c}"></button>`).join('');$('#sw').onclick=e=>{const b=e.target.closest('button');if(b){from(b.dataset.c);draw()}};
+$('#cpy').onclick=()=>M3.copy(toHex());$('#use').onclick=()=>M3.apply({seed:toHex().slice(1)},true);$('#rst').onclick=()=>M3.apply({seed:''},true);draw();
+}</script>
+</main>
+</body>
+</html>

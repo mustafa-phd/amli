@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Search</h1><p>A 56px bar that opens into a view with suggestions. The view is docked on wide windows and fills the screen on phones.</p></header>
+
+<!-- Search CSS -->
+<style>
+.search{position:relative;z-index:3;width:min(560px,100%);height:56px}
+.search .surface{position:absolute;inset:0 0 auto;border-radius:28px;overflow:hidden;background:var(--surface-container-high);transition:box-shadow var(--fx)}
+.search.open .surface{box-shadow:var(--e3)}
+.search .bar{display:flex;align-items:center;height:56px;padding-inline:8px 16px;gap:4px}
+.search.open .bar{padding-inline-end:8px}
+.search input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:var(--on-surface);font:var(--body-lg);letter-spacing:.5px}
+.search input::placeholder{color:var(--on-surface-variant);opacity:1}
+.search .avatar{width:30px;height:30px;font:var(--label-lg)}
+.search .icon-btn:first-child{color:var(--on-surface)}
+.search .view{display:grid;grid-template-rows:0fr;visibility:hidden;transition:grid-template-rows var(--emph),visibility 500ms}
+.search.open .view{grid-template-rows:1fr;visibility:visible}
+.search .view>div{min-height:0;overflow:hidden;border-top:1px solid transparent}
+.search.open .view>div{overflow:auto;max-height:336px;padding-bottom:8px;border-color:var(--outline)}
+.search .item mark{background:none;color:var(--primary);font-weight:700}
+.search .item.on::before{opacity:.1}
+.search .none{padding:16px 24px;color:var(--on-surface-variant);font:var(--body-lg)}
+@media(max-width:600px){.search.open .surface{position:fixed;inset:0;z-index:60;border-radius:0;box-shadow:none}.search.open .bar{height:72px}.search.open .view>div{max-height:calc(100dvh - 72px)}}
+</style>
+
+<section><h2>Search bar and view</h2><div class="stage" style="min-height:440px;align-items:flex-start;justify-content:center">
+<div class="search" id="s" role="search"><div class="surface"><div class="bar"><button class="icon-btn" id="lead" tabindex="-1" aria-label="Search"><i class="icon">search</i></button><input type="search" placeholder="Search trips and places" role="combobox" aria-expanded="false" aria-controls="res" aria-autocomplete="list" autocomplete="off" aria-label="Search trips and places"><button class="icon-btn" id="clear" aria-label="Clear" hidden><i class="icon">close</i></button><span class="avatar" id="me">A</span></div><div class="view"><div id="res" role="listbox" aria-label="Suggestions"></div></div></div></div></div></section>
+
+<!-- Search JS -->
+<script>{
+const {$,$$}=M3,s=$('#s'),q=$('input',s),res=$('#res'),lead=$('#lead');let recent=['Lake Bled','Ferry times'],at=-1;
+const ALL=[['Lake Bled','Slovenia'],['Lake Como','Italy'],['Lake Tekapo','New Zealand'],['Hintersee','Germany'],['Hallstatt','Austria'],['Plitvice Lakes','Croatia'],['Mount Hasan','Türkiye'],['Banff National Park','Canada'],['Borçka','Türkiye'],['Blue Ridge','United States'],['Ferry times','Saved search'],['Packing list','Note']];
+const esc=t=>t.replace(/[&<]/g,c=>({'&':'&amp;','<':'&lt;'}[c]));
+const draw=()=>{
+  const v=q.value.trim().toLowerCase(),hits=v?ALL.filter(([a,b])=>(a+' '+b).toLowerCase().includes(v)):recent.map(r=>ALL.find(a=>a[0]===r)||[r,'']);at=-1;
+  res.innerHTML=hits.map(([a,b],i)=>{const k=a.toLowerCase().indexOf(v),t=v&&k>=0?esc(a.slice(0,k))+`<mark>${esc(a.slice(k,k+v.length))}</mark>`+esc(a.slice(k+v.length)):esc(a);return`<div class="item" role="option" id="opt${i}" data-v="${esc(a)}"><i class="icon">${v?'location_on':'history'}</i><span>${t}${b?`<small>${b}</small>`:''}</span></div>`}).join('')||`<p class="none">Nothing matches “${esc(q.value)}”. Check the spelling or try a country.</p>`;
+  $('#clear').hidden=!q.value;q.removeAttribute('aria-activedescendant');
+};
+const open=o=>{s.classList.toggle('open',o);q.setAttribute('aria-expanded',o);$('.icon',lead).textContent=o?'arrow_back':'search';$('.icon',lead).classList.toggle('flip',o);lead.tabIndex=o?0:-1;lead.setAttribute('aria-label',o?'Close search':'Search');$('#me').hidden=o;if(o)draw()};
+const choose=v=>{q.value=v;recent=[v,...recent.filter(r=>r!==v)].slice(0,5);open(false);$('#clear').hidden=!v;$('#me').hidden=!!v;q.blur()};
+q.onfocus=()=>open(true);q.oninput=()=>{open(true);draw()};
+q.onkeydown=e=>{const o=$$('.item',res),d={ArrowDown:1,ArrowUp:-1}[e.key];if(d&&o.length){e.preventDefault();at=(at+d+o.length)%o.length;o.forEach((x,i)=>x.classList.toggle('on',i===at));o[at].scrollIntoView({block:'nearest'});q.setAttribute('aria-activedescendant',o[at].id)}if(e.key==='Enter'&&(at>=0||q.value))choose(at>=0?o[at].dataset.v:q.value);if(e.key==='Escape'){e.preventDefault();open(false);q.blur()}};
+res.addEventListener('pointerdown',e=>e.preventDefault());res.onclick=e=>{const i=e.target.closest('.item');if(i)choose(i.dataset.v)};
+lead.onclick=()=>s.classList.contains('open')?open(false):q.focus();$('#clear').onclick=()=>{q.value='';q.focus();draw();$('#me').hidden=s.classList.contains('open')};
+document.addEventListener('pointerdown',e=>{if(!s.contains(e.target))open(false)});
+if(location.search.includes('thumb'))open(true);
+}</script>
+</main>
+</body>
+</html>

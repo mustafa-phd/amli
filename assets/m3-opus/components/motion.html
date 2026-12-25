@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Motion – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Motion</h1><p>Spatial springs move and resize things and may overshoot. Effects springs change color and opacity and never do.</p></header>
+
+<!-- Motion CSS -->
+<style>
+.curves{display:grid;grid-template-columns:repeat(auto-fill,minmax(248px,1fr));gap:16px;width:100%}
+.curve{display:grid;gap:12px;padding:16px;border-radius:12px;background:var(--surface-container-low)}
+.curve b{font:var(--title-sm);letter-spacing:.1px}
+.curve code{color:var(--on-surface-variant);font:400 12px/16px var(--mono);letter-spacing:0}
+.curve svg{height:96px;overflow:visible;fill:none;stroke-linecap:round}
+.lane{position:relative;height:40px;border-radius:20px;background:var(--surface-container-highest)}
+.lane i{position:absolute;inset-block-start:4px;inset-inline-start:4px;width:32px;height:32px;border-radius:16px;background:var(--primary);transition:inset-inline-start var(--d) var(--b),border-radius var(--d) var(--b)}
+.go .lane i{inset-inline-start:calc(100% - 36px);border-radius:8px}
+</style>
+
+<section><h2>Easing and duration tokens</h2>
+<button class="btn filled" id="play" style="margin-bottom:16px"><i class="icon fill">play_arrow</i>Play all</button>
+<div class="curves" id="curves"></div></section>
+
+<!-- Motion JS -->
+<script>{
+const {$,$$}=M3,T=[['Expressive fast spatial',350,[.42,1.67,.21,.9]],['Expressive default spatial',500,[.38,1.21,.22,1]],['Expressive slow spatial',650,[.39,1.29,.35,.98]],['Standard fast spatial',350,[.27,1.06,.18,1]],['Standard default spatial',500,[.27,1.06,.18,1]],['Standard slow spatial',750,[.27,1.06,.18,1]],['Fast effects',150,[.31,.94,.34,1]],['Default effects',200,[.34,.8,.34,1]],['Slow effects',300,[.34,.88,.34,1]],['Emphasized',500,[.2,0,0,1]],['Emphasized decelerate',400,[.05,.7,.1,1]],['Emphasized accelerate',200,[.3,0,.8,.15]]];
+$('#curves').innerHTML=T.map(([n,d,b])=>`<button class="curve state" style="--d:${d}ms;--b:cubic-bezier(${b})"><svg viewBox="0 -20 100 120" preserveAspectRatio="none"><path d="M0 100H100M0 0H100" stroke="var(--outline-variant)" vector-effect="non-scaling-stroke"/><path d="M0 100C${b[0]*100} ${100-b[1]*100} ${b[2]*100} ${100-b[3]*100} 100 0" stroke="var(--primary)" stroke-width="3" vector-effect="non-scaling-stroke"/></svg><b>${n}</b><code>${d}ms ${b.join(', ')}</code><span class="lane"><i></i></span></button>`).join('');
+$('#curves').onclick=e=>e.target.closest('.curve')?.classList.toggle('go');
+$('#play').onclick=()=>{const on=!$('.curve').classList.contains('go');$$('.curve').forEach(c=>c.classList.toggle('go',on))};
+}</script>
+</main>
+</body>
+</html>

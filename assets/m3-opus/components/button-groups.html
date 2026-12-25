@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Button groups – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Button groups</h1><p>In a standard group the pressed button pushes its neighbors aside. A connected group switches between options.</p></header>
+
+<!-- Button groups CSS -->
+<style>
+.group{display:inline-flex;gap:12px;max-width:100%}
+.group>.btn{transition:border-radius var(--spring-fast),padding var(--spring-fast),width var(--spring-fast),background-color var(--fx),color var(--fx)}
+.group>.icon-btn{width:52px;transition:border-radius var(--spring-fast),width var(--spring-fast),background-color var(--fx),color var(--fx)}
+/* Standard: the pressed button grows by 15%, neighbors give way */
+.group:not(.connected)>.btn:active{padding-inline:22px}
+.group:not(.connected)>.btn:active+.btn{padding-inline-start:10px}
+.group:not(.connected)>.btn:has(+.btn:active){padding-inline-end:10px}
+.group>.icon-btn:active{width:64px}
+.group>.icon-btn:active+.icon-btn,.group>.icon-btn:has(+.icon-btn:active){width:46px}
+.group .icon-btn{background:var(--secondary-container);color:var(--on-secondary-container)}
+.group .icon-btn.main{background:var(--primary);color:var(--on-primary);width:72px}
+.group .icon-btn.main:active{width:84px}
+/* Connected: 2px gap, 8px inner corners, the selected button is fully round */
+.group.connected{gap:2px}
+.group.connected>.btn{--in:8px;border-radius:var(--in)}
+.group.connected>.btn:first-child{border-start-start-radius:var(--r);border-end-start-radius:var(--r)}
+.group.connected>.btn:last-child{border-start-end-radius:var(--r);border-end-end-radius:var(--r)}
+.group.connected>.btn:active{--in:4px}
+.group.connected>.btn:is([aria-checked=true],[aria-pressed=true]){--in:var(--r);background:var(--secondary);color:var(--on-secondary)}
+.group.connected.filled>.btn{background:var(--surface-container);color:var(--on-surface-variant)}
+.group.connected.filled>.btn:is([aria-checked=true],[aria-pressed=true]){background:var(--primary);color:var(--on-primary)}
+/* Sizes for connected groups */
+.group.xs>.btn{--r:16px;--in:4px;height:32px;padding-inline:12px}
+.group.md>.btn{--r:28px;height:56px;padding-inline:24px;font:var(--title-md)}.group.md .icon{font-size:24px}
+.group.lg>.btn{--r:48px;--in:16px;height:96px;padding-inline:48px;font:var(--headline-sm)}.group.lg>.btn:active{--in:12px}.group.lg .icon{font-size:32px}
+</style>
+
+<section><h2>Standard</h2>
+<div class="stage"><div class="group" role="group" aria-label="Post actions"><button class="btn tonal">Reply</button><button class="btn tonal">Forward</button><button class="btn tonal">Archive</button></div></div>
+<div class="stage"><div class="group" role="group" aria-label="Playback" style="align-items:center;gap:8px"><button class="icon-btn" aria-label="Previous"><i class="icon fill">skip_previous</i></button><button class="icon-btn main" id="play" aria-label="Play"><i class="icon fill">play_arrow</i></button><button class="icon-btn" aria-label="Next"><i class="icon fill">skip_next</i></button></div></div></section>
+
+<section><h2>Connected, single select</h2><p class="note">Replaces segmented buttons in the expressive update. Arrow keys move the selection.</p>
+<div class="stage"><div class="group connected" role="radiogroup" aria-label="Commute"><button class="btn tonal" role="radio" aria-checked="true"><i class="icon">directions_walk</i>Walk</button><button class="btn tonal" role="radio" aria-checked="false"><i class="icon">directions_bike</i>Bike</button><button class="btn tonal" role="radio" aria-checked="false"><i class="icon">directions_bus</i>Bus</button></div>
+<div class="group connected filled" role="radiogroup" aria-label="Range"><button class="btn" role="radio" aria-checked="false">Day</button><button class="btn" role="radio" aria-checked="true">Week</button><button class="btn" role="radio" aria-checked="false">Month</button><button class="btn" role="radio" aria-checked="false">Year</button></div></div></section>
+
+<section><h2>Connected, multi-select</h2><div class="stage"><div class="group connected" role="group" aria-label="Text style"><button class="btn tonal" aria-pressed="true" aria-label="Bold"><i class="icon">format_bold</i></button><button class="btn tonal" aria-pressed="false" aria-label="Italic"><i class="icon">format_italic</i></button><button class="btn tonal" aria-pressed="false" aria-label="Underline"><i class="icon">format_underlined</i></button></div></div></section>
+
+<section><h2>Sizes</h2><div class="stage top"><div class="group connected xs" role="radiogroup" aria-label="Extra small"><button class="btn tonal" role="radio" aria-checked="true">Map</button><button class="btn tonal" role="radio" aria-checked="false">List</button></div><div class="group connected md" role="radiogroup" aria-label="Medium"><button class="btn tonal" role="radio" aria-checked="true">Map</button><button class="btn tonal" role="radio" aria-checked="false">List</button></div><div class="group connected lg" role="radiogroup" aria-label="Large"><button class="btn tonal" role="radio" aria-checked="true">Map</button><button class="btn tonal" role="radio" aria-checked="false">List</button></div></div></section>
+
+<!-- Button groups JS -->
+<script>{
+const {$,$$}=M3;
+$$('.group[role=radiogroup]').forEach(g=>{
+  const b=$$('[role=radio]',g),pick=x=>b.forEach(y=>{y.setAttribute('aria-checked',x===y);y.tabIndex=x===y?0:-1});pick($('[aria-checked=true]',g));
+  g.addEventListener('click',e=>{const x=e.target.closest('[role=radio]');if(x)pick(x)});
+  g.addEventListener('keydown',e=>{const f=M3.rtl(g)?-1:1,s={ArrowRight:f,ArrowLeft:-f,ArrowDown:1,ArrowUp:-1}[e.key];if(!s)return;e.preventDefault();const x=b[(b.indexOf(document.activeElement)+s+b.length)%b.length];pick(x);x.focus()});
+});
+$('#play').onclick=e=>{const i=$('.icon',e.currentTarget),p=i.textContent==='play_arrow';i.textContent=p?'pause':'play_arrow';e.currentTarget.setAttribute('aria-label',p?'Pause':'Play')};
+}</script>
+</main>
+</body>
+</html>

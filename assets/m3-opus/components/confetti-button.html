@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Confetti button – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Confetti button</h1><p>A small celebration for finishing something. The pieces are Material shapes in the current theme colors.</p></header>
+
+<!-- Confetti CSS -->
+<style>
+#sky{position:fixed;inset:0;z-index:99;width:100%;height:100%;max-width:none;pointer-events:none}
+.big{height:56px;padding-inline:24px;--r:28px;--pr:12px;font:var(--title-md)}
+</style>
+
+<section><h2>Burst</h2><div class="stage"><button class="btn filled big" data-burst="80"><i class="icon">task_alt</i><span>Finish project</span></button><button class="btn tonal big" data-burst="24"><i class="icon">favorite</i><span>Like</span></button><button class="btn outlined big" data-burst="rain"><i class="icon">celebration</i><span>Celebrate</span></button></div></section>
+<p class="note" style="margin-top:16px">With reduced motion turned on, the button confirms without the animation.</p>
+<canvas id="sky"></canvas>
+
+<!-- Confetti JS -->
+<script>{
+const {$,$$}=M3,c=$('#sky'),x=c.getContext('2d'),R=Math.random,shapes=['circle','cookie9','clover4','sunny','pill','triangle','flower','diamond'].map(s=>new Path2D(M3.path(s,20,72)));let bits=[],run=0;
+const tick=()=>{
+  x.clearRect(0,0,innerWidth,innerHeight);bits=bits.filter(b=>b.y<innerHeight+40&&b.life>0);
+  for(const b of bits){
+    b.vy+=.16;b.vx*=.985;b.vy*=.985;b.x+=b.vx;b.y+=b.vy;b.a+=b.s;b.life-=.006;
+    x.save();x.globalAlpha=Math.min(1,b.life*4);x.translate(b.x,b.y);x.rotate(b.a);x.scale(b.k*Math.cos(b.a*1.7),b.k);x.translate(-10,-10);x.fillStyle=b.c;x.fill(b.p);x.restore();
+  }
+  run=bits.length?requestAnimationFrame(tick):0;if(!run)x.clearRect(0,0,innerWidth,innerHeight);
+};
+const fire=(el,n)=>{
+  if(matchMedia('(prefers-reduced-motion:reduce)').matches)return;
+  const d=devicePixelRatio||1;c.width=innerWidth*d;c.height=innerHeight*d;x.setTransform(d,0,0,d,0,0);
+  const colors=['primary','tertiary','primary-container','tertiary-container','secondary'].map(k=>M3.css(k)),r=el.getBoundingClientRect(),rain=n==='rain';
+  for(let i=0;i<(rain?140:+n);i++){const a=-Math.PI/2+(R()-.5)*1.6,v=6+R()*9;bits.push({x:rain?R()*innerWidth:r.left+r.width*R(),y:rain?-20-R()*200:r.top+r.height/2,vx:rain?(R()-.5)*2:Math.cos(a)*v,vy:rain?R()*2:Math.sin(a)*v,a:R()*6,s:(R()-.5)*.2,k:.4+R()*.6,c:colors[i%5],p:shapes[i%8],life:rain?1.6:1})}
+  if(!run)run=requestAnimationFrame(tick);
+};
+$$('[data-burst]').forEach(b=>b.addEventListener('click',()=>{
+  fire(b,b.dataset.burst);const s=$('span',b),o=b._o||(b._o=s.textContent);s.textContent={'Finish project':'Project finished',Like:'Liked',Celebrate:'Hooray'}[o];M3.say(s.textContent);clearTimeout(b._t);b._t=setTimeout(()=>s.textContent=o,1800);
+}));
+}</script>
+</main>
+</body>
+</html>

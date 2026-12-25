@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Buttons – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Buttons</h1><p>Five color styles, five sizes, two shapes and a toggle. Corners tighten while a button is pressed.</p></header>
+
+<!-- Buttons CSS: the base (.btn, 40px size, filled, tonal, outlined, text) is in m3.css -->
+<style>
+.btn.elevated{background:var(--surface-container-low);box-shadow:var(--e1)}
+@media(hover:hover){.btn.elevated:hover{box-shadow:var(--e2)}}
+/* Sizes: xs 32, (s 40), md 56, lg 96, xl 136 */
+.btn.xs{--r:16px;height:32px;padding-inline:12px;gap:4px}
+.btn.md{--r:28px;--pr:12px;height:56px;padding-inline:24px;font:var(--title-md);letter-spacing:.15px}
+.btn.lg{--r:48px;--pr:16px;height:96px;padding-inline:48px;gap:12px;font:var(--headline-sm);letter-spacing:0}
+.btn.xl{--r:68px;--pr:16px;height:136px;padding-inline:64px;gap:16px;font:var(--headline-lg);letter-spacing:0}
+.btn.md>.icon{font-size:24px}.btn.lg>.icon{font-size:32px}.btn.xl>.icon{font-size:40px}
+.btn.outlined.lg{border-width:2px}.btn.outlined.xl{border-width:3px}
+/* Square shape */
+.btn.square{--r:12px}.btn.square.md{--r:16px}.btn.square:is(.lg,.xl){--r:28px}
+/* Toggle: round when off, square when on */
+.btn.filled[aria-pressed=false]{background:var(--surface-container);color:var(--on-surface-variant)}
+.btn[aria-pressed=true]{--r:12px}.btn.md[aria-pressed=true]{--r:16px}
+.btn:is(.filled,.elevated)[aria-pressed=true]{background:var(--primary);color:var(--on-primary)}
+.btn.tonal[aria-pressed=true]{background:var(--secondary);color:var(--on-secondary)}
+.btn.outlined[aria-pressed=true]{border-color:transparent;background:var(--inverse-surface);color:var(--inverse-on-surface)}
+/* Loading */
+.btn .spin{width:18px;height:18px;border:2.5px solid;border-inline-end-color:transparent;border-radius:50%;animation:btn-spin .9s linear infinite}
+@keyframes btn-spin{to{rotate:1turn}}
+</style>
+
+<section><h2>Color styles</h2>
+<div class="stage"><button class="btn elevated">Elevated</button><button class="btn filled">Filled</button><button class="btn tonal">Tonal</button><button class="btn outlined">Outlined</button><button class="btn text">Text</button></div>
+<div class="stage"><button class="btn elevated"><i class="icon">add</i>Elevated</button><button class="btn filled"><i class="icon">add</i>Filled</button><button class="btn tonal"><i class="icon">add</i>Tonal</button><button class="btn outlined"><i class="icon">add</i>Outlined</button><button class="btn text"><i class="icon">add</i>Text</button></div>
+<div class="stage"><button class="btn elevated" disabled>Elevated</button><button class="btn filled" disabled>Filled</button><button class="btn tonal" disabled>Tonal</button><button class="btn outlined" disabled>Outlined</button><button class="btn text" disabled>Text</button></div></section>
+
+<section><h2>Sizes and shapes</h2><p class="note">32, 40, 56, 96 and 136px tall. Small, at 40px, is the default.</p>
+<div class="stage"><button class="btn filled xs"><i class="icon">edit</i>Extra small</button><button class="btn filled"><i class="icon">edit</i>Small</button><button class="btn filled md"><i class="icon">edit</i>Medium</button><button class="btn filled lg"><i class="icon">edit</i>Large</button><button class="btn filled xl"><i class="icon">edit</i>Extra large</button></div>
+<div class="stage"><button class="btn tonal square xs"><i class="icon">edit</i>Extra small</button><button class="btn tonal square"><i class="icon">edit</i>Small</button><button class="btn tonal square md"><i class="icon">edit</i>Medium</button><button class="btn tonal square lg"><i class="icon">edit</i>Large</button><button class="btn tonal square xl"><i class="icon">edit</i>Extra large</button></div></section>
+
+<section><h2>Toggle buttons</h2><p class="note">Selecting changes color and shape together.</p>
+<div class="stage"><button class="btn elevated" aria-pressed="false"><i class="icon">bookmark</i>Save</button><button class="btn filled" aria-pressed="true"><i class="icon">favorite</i>Like</button><button class="btn tonal" aria-pressed="false"><i class="icon">notifications</i>Follow</button><button class="btn outlined" aria-pressed="true"><i class="icon">star</i>Star</button><button class="btn filled md" aria-pressed="false"><i class="icon">thumb_up</i>Recommend</button></div></section>
+
+<section><h2>Loading</h2><div class="stage"><button class="btn filled" id="save">Save changes</button></div></section>
+
+<!-- Buttons JS: ripple and toggling are handled by m3.js -->
+<script>{
+const b=M3.$('#save');
+b.onclick=()=>{
+  if(b.getAttribute('aria-busy')==='true')return;
+  b.style.minWidth=b.offsetWidth+'px';b.setAttribute('aria-busy','true');b.innerHTML='<span class="spin"></span>Saving';
+  setTimeout(()=>{b.removeAttribute('aria-busy');b.innerHTML='<i class="icon">check</i>Saved';M3.say('Changes saved');setTimeout(()=>b.textContent='Save changes',1600)},1500);
+};
+}</script>
+</main>
+</body>
+</html>

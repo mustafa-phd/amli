@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timeline – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Timeline</h1><p>Events in order, with a marker for each. Done, current and upcoming steps differ in shape as well as color.</p></header>
+
+<!-- Timeline CSS -->
+<style>
+.tl{width:100%;max-width:520px}
+.tl li{position:relative;display:grid;grid-template-columns:40px 1fr;gap:4px 16px;padding-bottom:28px}
+.tl li:last-child{padding-bottom:0}
+.tl li:not(:last-child)::before{content:"";position:absolute;inset-block:48px 8px;inset-inline-start:19px;width:2px;border-radius:1px;background:var(--outline-variant)}
+.tl li.done:not(:last-child)::before{background:var(--primary)}
+.tl .mk{display:grid;place-items:center;grid-row:span 2;width:40px;height:40px;border-radius:20px;background:var(--surface-container-highest);color:var(--on-surface-variant)}
+.tl .mk .icon{font-size:20px}
+.tl .done .mk{background:var(--primary-container);color:var(--on-primary-container)}
+.tl .now .mk{border-radius:12px;background:var(--primary);color:var(--on-primary)}
+.tl .hd{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:0 16px;padding-top:8px}
+.tl b{font:var(--title-md);letter-spacing:.15px}.tl time{color:var(--on-surface-variant);font:var(--label-md);letter-spacing:.5px}
+.tl p{color:var(--on-surface-variant);font:var(--body-md);letter-spacing:.25px}
+.tl .box{margin-top:8px;padding:12px 16px;border-radius:12px;background:var(--surface-container-low)}
+/* Small dots */
+.tl.dots li{grid-template-columns:12px 1fr;padding-bottom:20px}.tl.dots .mk{width:12px;height:12px;margin-top:14px}.tl.dots .now .mk{border-radius:4px}.tl.dots li:not(:last-child)::before{inset-block:32px -8px;inset-inline-start:5px}
+/* Alternating sides */
+@media(min-width:720px){.tl.alt{max-width:none}.tl.alt li{grid-template-columns:1fr 40px 1fr;gap:4px 24px}.tl.alt .mk{grid-area:1/2/3}.tl.alt li::before{inset-inline-start:calc(50% - 1px)!important}.tl.alt .hd,.tl.alt p{grid-column:3}.tl.alt .hd{flex-direction:column}.tl.alt li:nth-child(even) :is(.hd,p){grid-column:1;text-align:end;align-items:flex-end}.tl.alt .hd{grid-row:1}.tl.alt p{grid-row:2}}
+</style>
+
+<section><h2>Order status</h2><div class="stage" style="justify-content:center"><ol class="tl"><li class="done"><span class="mk"><i class="icon">check</i></span><div class="hd"><b>Order placed</b><time>Mon 09:14</time></div><p>Paid with Visa ending in 4242</p></li><li class="done"><span class="mk"><i class="icon">inventory_2</i></span><div class="hd"><b>Packed</b><time>Mon 15:40</time></div><p>One box, 2.4 kg</p></li><li class="now" aria-current="step"><span class="mk"><i class="icon">local_shipping</i></span><div class="hd"><b>Out for delivery</b><time>Today 08:05</time></div><div class="box"><p>The driver is four stops away. Expect the bell between 11:20 and 11:50.</p></div></li><li><span class="mk"><i class="icon">home</i></span><div class="hd"><b>Delivered</b><time>Expected today</time></div></li></ol></div></section>
+
+<section><h2>Compact activity</h2><div class="stage"><ol class="tl dots"><li class="now"><span class="mk"></span><div class="hd"><b>Mara approved the plan</b><time>12 min</time></div></li><li class="done"><span class="mk"></span><div class="hd"><b>Dev uploaded 3 files</b><time>2 hours</time></div></li><li class="done"><span class="mk"></span><div class="hd"><b>Ines changed the due date</b><time>Yesterday</time></div><p>From 28 October to 2 November</p></li></ol></div></section>
+
+<section><h2>Alternating</h2><div class="stage"><ol class="tl alt"><li class="done"><span class="mk"><i class="icon">flag</i></span><div class="hd"><b>First sketch</b><time>March</time></div><p>Two rooms and a terrace</p></li><li class="done"><span class="mk"><i class="icon">gavel</i></span><div class="hd"><b>Permit granted</b><time>June</time></div><p>With one change to the roof line</p></li><li class="now"><span class="mk"><i class="icon">construction</i></span><div class="hd"><b>Construction</b><time>Since August</time></div><p>Foundation done, walls going up</p></li><li><span class="mk"><i class="icon">key</i></span><div class="hd"><b>Moving in</b><time>November</time></div></li></ol></div></section>
+</main>
+</body>
+</html>

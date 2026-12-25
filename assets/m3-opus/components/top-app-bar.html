@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Top app bar – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Top app bar</h1><p>Small, centered, medium and large. The bar takes a tonal fill as soon as content scrolls under it, and tall titles fold into the small bar.</p></header>
+
+<!-- Top app bar CSS -->
+<style>
+.appbar{background:var(--surface);color:var(--on-surface);transition:background-color var(--fx)}
+.appbar .bar-row{display:flex;align-items:center;gap:4px;height:64px;padding-inline:4px}
+.appbar .icon-btn{width:48px;height:48px;--r:24px}
+.appbar .t{flex:1;min-width:0;padding-inline:4px;overflow:hidden;font:var(--title-lg);text-overflow:ellipsis;white-space:nowrap}
+.appbar .t small{display:block;color:var(--on-surface-variant);font:var(--label-md);letter-spacing:.5px}
+.appbar.center .t{text-align:center}
+.appbar .lead{color:var(--on-surface)}
+.appbar .big{padding:0 16px 12px;font:var(--headline-md)}
+.appbar .big small{display:block;color:var(--on-surface-variant);font:var(--label-lg);letter-spacing:.1px}
+.appbar.large .big{font:var(--display-sm)}.appbar.large .big small{font:var(--title-md)}
+.appbar.on{background:var(--surface-container)}
+.appbar .pill{flex:1;display:flex;align-items:center;justify-content:center;height:48px;border-radius:24px;background:var(--surface-container-high);color:var(--on-surface-variant);font:var(--body-lg);letter-spacing:.5px}
+.demo-bar{width:min(400px,100%);border-radius:16px;overflow:hidden;box-shadow:0 0 0 1px var(--outline-variant)}
+/* Collapsing bar: the row sticks, the big title scrolls away */
+.scroller{flex:1;overflow:auto}
+.scroller .bar-row{position:sticky;top:0;z-index:1;background:var(--surface);transition:background-color var(--fx)}
+.scroller.on .bar-row{background:var(--surface-container)}
+.scroller .t{opacity:var(--o,0)}
+.scroller .big{opacity:calc(1 - var(--o,0));background:var(--surface)}
+</style>
+
+<section><h2>Variants</h2><div class="stage top">
+<header class="appbar demo-bar"><div class="bar-row"><button class="icon-btn lead" aria-label="Back"><i class="icon flip">arrow_back</i></button><span class="t">Small</span><button class="icon-btn" aria-label="Attach"><i class="icon">attach_file</i></button><button class="icon-btn" aria-label="More"><i class="icon">more_vert</i></button></div></header>
+<header class="appbar center demo-bar"><div class="bar-row"><button class="icon-btn lead" aria-label="Menu"><i class="icon">menu</i></button><span class="t">Centered<small>With a subtitle</small></span><button class="icon-btn" aria-label="Account"><i class="icon">account_circle</i></button></div></header>
+<header class="appbar demo-bar"><div class="bar-row"><button class="icon-btn lead" aria-label="Back"><i class="icon flip">arrow_back</i></button><span class="t"></span><button class="icon-btn" aria-label="More"><i class="icon">more_vert</i></button></div><div class="big">Medium</div></header>
+<header class="appbar large demo-bar"><div class="bar-row"><button class="icon-btn lead" aria-label="Back"><i class="icon flip">arrow_back</i></button><span class="t"></span><button class="icon-btn" aria-label="More"><i class="icon">more_vert</i></button></div><div class="big">Large<small>With a subtitle</small></div></header>
+<header class="appbar demo-bar"><div class="bar-row"><button class="icon-btn lead" aria-label="Menu"><i class="icon">menu</i></button><button class="pill state">Search your library</button><button class="icon-btn" aria-label="Account"><i class="icon">account_circle</i></button></div></header></div></section>
+
+<section><h2>On scroll</h2><p class="note">Scroll inside each frame.</p><div class="stage top">
+<div class="phone"><header class="appbar" id="flat"><div class="bar-row"><button class="icon-btn lead" aria-label="Menu"><i class="icon">menu</i></button><span class="t">Fills with tone</span><button class="icon-btn" aria-label="Search"><i class="icon">search</i></button></div></header><div class="scroller" data-for="flat" tabindex="0"></div></div>
+<div class="phone"><div class="scroller appbar large" data-fold tabindex="0"><div class="bar-row"><button class="icon-btn lead" aria-label="Back"><i class="icon flip">arrow_back</i></button><span class="t">Autumn trip</span><button class="icon-btn" aria-label="More"><i class="icon">more_vert</i></button></div><div class="big">Autumn trip</div></div></div></div></section>
+
+<!-- Top app bar JS -->
+<script>{
+const {$$,clamp}=M3,rows=['Hintersee','Mount Hasan','Banff','Borçka','Painted hills','Blue Ridge','Pink hour','Plitvice','Bled','Hallstatt','Como','Tekapo'].map((n,i)=>`<div class="item"><i class="icon">location_on</i><span>${n}<small>Stop ${i+1}</small></span></div>`).join('');
+$$('.scroller').forEach(s=>{s.insertAdjacentHTML('beforeend',rows);s.onscroll=()=>{const y=s.scrollTop;if(s.dataset.for)M3.$('#'+s.dataset.for).classList.toggle('on',y>4);else{s.style.setProperty('--o',clamp((y-20)/36,0,1));s.classList.toggle('on',y>50)}}});
+}</script>
+</main>
+</body>
+</html>

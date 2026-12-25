@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Navigation bar – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Navigation bar</h1><p>Three to five destinations at the bottom of small screens. The flexible bar is 64px tall and lays its items out sideways on wider windows.</p></header>
+
+<!-- Navigation bar CSS -->
+<style>
+.navbar{display:flex;width:100%;height:64px;background:var(--surface-container)}
+.navbar button{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;outline:0;color:var(--on-surface-variant);font:var(--label-md);letter-spacing:.5px;-webkit-tap-highlight-color:transparent}
+.navbar .pill{position:relative;display:grid;place-items:center;width:56px;height:32px;border-radius:16px;overflow:hidden}
+.navbar .pill::before,.navbar .pill::after{content:"";position:absolute;inset:0;border-radius:inherit}
+.navbar .pill::before{background:var(--secondary-container);scale:.4 1;opacity:0;transition:scale var(--spring-fast),opacity var(--fx-fast)}
+.navbar .pill::after{background:var(--on-surface);opacity:0;transition:opacity var(--fx-fast)}
+.navbar button:hover .pill::after{opacity:.08}.navbar button:active .pill::after{opacity:.1}
+.navbar button:focus-visible .pill{outline:3px solid var(--secondary);outline-offset:2px}
+.navbar .icon{position:relative;z-index:1}
+.navbar [aria-current]{color:var(--secondary)}
+.navbar [aria-current] .pill{color:var(--on-secondary-container)}
+.navbar [aria-current] .pill::before{scale:1;opacity:1}
+.navbar [aria-current] .icon{font-variation-settings:"FILL" 1}
+.navbar .badge{position:absolute;z-index:1;inset-block-start:2px;inset-inline-start:28px;min-width:16px;height:16px;padding-inline:4px;border-radius:8px;background:var(--error);color:var(--on-error);font:var(--label-sm);text-align:center}
+/* Baseline: 80px with a 64px indicator */
+.navbar.tall{height:80px}.navbar.tall .pill{width:64px}.navbar.tall .badge{inset-inline-start:32px}.navbar.tall [aria-current]{color:var(--on-surface)}
+/* Horizontal items for medium windows */
+.navbar.wide{justify-content:center}.navbar.wide button{flex:0 1 auto;padding-inline:4px}.navbar.wide .pill{display:flex;gap:4px;width:auto;height:40px;padding-inline:16px;border-radius:20px}.navbar.wide .pill b{position:relative;z-index:1;font:inherit}
+.frame{width:min(412px,100%);border-radius:16px;overflow:hidden}
+.dest{flex:1;display:grid;place-items:center;text-align:center}
+</style>
+
+<section><h2>Flexible and baseline</h2><div class="stage">
+<div class="frame"><nav class="navbar" aria-label="Main"><button aria-current="page"><span class="pill"><i class="icon">home</i></span>Home</button><button><span class="pill"><i class="icon">search</i></span>Search</button><button><span class="pill"><i class="icon">chat_bubble</i><span class="badge">3</span></span>Chats</button><button><span class="pill"><i class="icon">person</i></span>You</button></nav></div>
+<div class="frame"><nav class="navbar tall" aria-label="Main, baseline"><button aria-current="page"><span class="pill"><i class="icon">explore</i></span>Explore</button><button><span class="pill"><i class="icon">commute</i></span>Commute</button><button><span class="pill"><i class="icon">bookmark</i></span>Saved</button></nav></div></div></section>
+
+<section><h2>Horizontal items</h2><p class="note">For windows from 600px.</p><div class="stage"><nav class="navbar wide" aria-label="Main, wide" style="border-radius:16px"><button aria-current="page"><span class="pill"><i class="icon">home</i><b>Home</b></span></button><button><span class="pill"><i class="icon">search</i><b>Search</b></span></button><button><span class="pill"><i class="icon">library_music</i><b>Library</b></span></button><button><span class="pill"><i class="icon">person</i><b>You</b></span></button></nav></div></section>
+
+<section><h2>In an app</h2><div class="stage"><div class="phone" style="height:400px"><div class="dest" id="dest"><p class="headline-sm">Home</p></div><nav class="navbar" id="app" aria-label="App"><button aria-current="page"><span class="pill"><i class="icon">home</i></span>Home</button><button><span class="pill"><i class="icon">photo_library</i></span>Photos</button><button><span class="pill"><i class="icon">settings</i></span>Settings</button></nav></div></div></section>
+
+<!-- Navigation bar JS -->
+<script>{
+const {$,$$}=M3;
+$$('.navbar').forEach(n=>n.onclick=e=>{const b=e.target.closest('button');if(!b)return;$$('[aria-current]',n).forEach(x=>x.removeAttribute('aria-current'));b.setAttribute('aria-current','page');$('.badge',b)?.remove();if(n.id==='app'){const d=$('#dest');d.innerHTML=`<p class="headline-sm">${b.textContent.replace($('.icon',b).textContent,'')}</p>`;d.animate([{opacity:0,transform:'translateY(8px)'},{opacity:1,transform:'none'}],{duration:300,easing:'cubic-bezier(.05,.7,.1,1)'})}});
+}</script>
+</main>
+</body>
+</html>

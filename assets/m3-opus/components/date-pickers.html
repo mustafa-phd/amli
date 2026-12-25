@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Date pickers – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Date pickers</h1><p>Docked under a field, modal with a headline, or a range. Each also accepts typing, and arrow keys move through the days.</p></header>
+
+<!-- Date pickers CSS -->
+<style>
+.dp{width:360px;max-width:100%;border-radius:28px;overflow:hidden;background:var(--surface-container-high);color:var(--on-surface)}
+.dp .top{display:grid;grid-template-columns:1fr auto;align-items:end;height:120px;padding:16px 12px 12px 24px;padding-inline:24px 12px;border-bottom:1px solid var(--outline-variant)}
+.dp .top small{grid-column:1/-1;align-self:start;color:var(--on-surface-variant);font:var(--label-lg);letter-spacing:.1px}
+.dp .top b{font:var(--headline-lg);letter-spacing:0;white-space:nowrap}.dp.range .top b{font:var(--title-lg);align-self:center}
+.dp .nav{display:flex;align-items:center;height:56px;padding:4px 12px 4px 16px;padding-inline:16px 12px}
+.dp .nav .btn{margin-inline-end:auto;padding-inline:8px 4px;gap:4px;color:var(--on-surface-variant)}.dp .nav .btn .icon{transition:rotate var(--spring-fast)}.dp .nav [aria-expanded=true] .icon{rotate:180deg}
+.dp .grid{display:grid;grid-template-columns:repeat(7,1fr);padding-inline:12px;justify-items:center}
+.dp .grid span{display:grid;place-items:center;width:100%;height:48px;font:var(--body-lg);letter-spacing:.5px}
+.day{position:relative;display:grid;place-items:center;width:100%;height:48px;outline:0;font:var(--body-lg);letter-spacing:.5px;text-align:center}
+.day::before{content:"";position:absolute;inset:4px 0;opacity:1;border-radius:0}
+.day.in::before{background:var(--secondary-container)}.day.s::before{background:linear-gradient(var(--secondary-container) 0 0) 100% 0/50% 100% no-repeat}.day.e::before{background:linear-gradient(var(--secondary-container) 0 0) 0 0/50% 100% no-repeat}
+.day.s:dir(rtl)::before{background-position:0 0}.day.e:dir(rtl)::before{background-position:100% 0}
+.day i{position:relative;display:grid;place-items:center;width:40px;height:40px;border-radius:20px;font-style:normal;transition:background-color var(--fx)}
+.day:hover i{background:var(--hover-bg)}
+.day.today i{box-shadow:inset 0 0 0 1px var(--primary);color:var(--primary)}
+.day.in{color:var(--on-secondary-container)}
+.day.sel i{background:var(--primary);color:var(--on-primary);box-shadow:none}
+.day:focus-visible i{outline:3px solid var(--secondary);outline-offset:-1px}
+.day:disabled{color:var(--off-fg);pointer-events:none}
+.dp .years{display:grid;grid-template-columns:repeat(3,1fr);gap:16px 12px;height:336px;overflow:auto;padding:8px 16px;border-block:1px solid var(--outline-variant);justify-items:center}
+.dp .years button{width:72px;height:36px;border-radius:18px;color:var(--on-surface-variant);font:var(--body-lg);text-align:center}.dp .years [aria-current]{background:var(--primary);color:var(--on-primary)}
+.dp .type{display:grid;gap:16px;padding:24px;--field-bg:var(--surface-container-high)}.dp .type .field{width:100%}
+.dp footer{display:flex;justify-content:flex-end;gap:8px;padding:8px 12px 12px}
+.dp.docked{border-radius:16px;box-shadow:var(--e3)}.dp.docked .nav{padding-inline:4px}.dp.docked .nav .btn{margin:0 auto}
+.dp[popover]{position:fixed;inset:auto;margin:0;border:0;opacity:0;scale:1 .9;transition:opacity var(--fx-fast),scale var(--spring-fast),display 150ms allow-discrete,overlay 150ms allow-discrete}
+.dp:popover-open{opacity:1;scale:1}@starting-style{.dp:popover-open{opacity:0;scale:1 .9}}
+</style>
+
+<section><h2>Modal and docked</h2><div class="stage top" style="justify-content:center;gap:32px"><div class="dp" id="p1"></div><div class="dp docked" id="p2"></div></div></section>
+<section><h2>Range</h2><div class="stage" style="justify-content:center"><div class="dp range" id="p3"></div></div></section>
+<section><h2>In a form</h2><div class="stage top"><label class="field outlined"><input id="f1" placeholder="MM/DD/YYYY" inputmode="numeric"><span>Date</span><button class="icon-btn" type="button" popovertarget="p4" aria-label="Open calendar"><i class="icon">calendar_today</i></button><small id="f1s">MM/DD/YYYY</small></label><div class="dp docked" id="p4" popover data-align="start"></div><button class="btn filled" data-open="dlg" style="margin-top:8px">Open as a dialog</button><span class="body-lg" id="out" role="status" style="margin-top:16px"></span></div></section>
+<dialog id="dlg" aria-label="Select date"><div class="dp" id="p5"></div></dialog>
+
+<!-- Date pickers JS -->
+<script>
+M3.datePicker=(el,{value,end,min,max}={})=>{
+  const {$,$$}=M3,L=document.documentElement.lang||'en',f=(d,o)=>new Intl.DateTimeFormat(L,o).format(d),day=(y,m,d)=>new Date(y,m,d),now=new Date(),T=day(now.getFullYear(),now.getMonth(),now.getDate()),range=el.matches('.range'),dock=el.matches('.docked');
+  let a=value||T,b=end||null,v=day(a.getFullYear(),a.getMonth(),1),cur=a,years=false,typing=false;
+  const same=(x,y)=>x&&y&&+x===+y,num=d=>d?f(d,{month:'2-digit',day:'2-digit',year:'numeric'}):'',WD=[...Array(7)].map((_,i)=>[f(day(2024,0,7+i),{weekday:'narrow'}),f(day(2024,0,7+i),{weekday:'long'})]);
+  const head=()=>range?`${f(a,{month:'short',day:'numeric'})} – ${b?f(b,{month:'short',day:'numeric'}):'End date'}`:f(a,{weekday:'short',month:'short',day:'numeric'});
+  const draw=focus=>{
+    const y=v.getFullYear(),m=v.getMonth(),n=day(y,m+1,0).getDate(),off=v.getDay();
+    const days=[...Array(n)].map((_,i)=>{const d=day(y,m,i+1),s=same(d,a),e=same(d,b),c=[s||e?'sel':'',same(d,T)?'today':'',range&&b&&!same(a,b)?s?'s':e?'e':d>a&&d<b?'in':'':''].join(' ');return`<button type="button" class="day ${c}" data-d="${i+1}" tabindex="${same(d,cur)?0:-1}" ${min&&d<min||max&&d>max?'disabled':''} aria-label="${f(d,{dateStyle:'full'})}" aria-pressed="${s||e}" data-manual><i>${i+1}</i></button>`}).join('');
+    const nav=dock?`<button type="button" class="icon-btn" data-m="-1" aria-label="Previous month"><i class="icon flip">chevron_left</i></button><button type="button" class="btn text" data-years aria-expanded="${years}">${f(v,{month:'short'})} ${y}<i class="icon">arrow_drop_down</i></button><button type="button" class="icon-btn" data-m="1" aria-label="Next month"><i class="icon flip">chevron_right</i></button>`:`<button type="button" class="btn text" data-years aria-expanded="${years}">${f(v,{month:'long',year:'numeric'})}<i class="icon">arrow_drop_down</i></button><button type="button" class="icon-btn" data-m="-1" aria-label="Previous month"><i class="icon flip">chevron_left</i></button><button type="button" class="icon-btn" data-m="1" aria-label="Next month"><i class="icon flip">chevron_right</i></button>`;
+    el.innerHTML=(dock?'':`<div class="top"><small>${range?'Select dates':'Select date'}</small><b>${head()}</b><button type="button" class="icon-btn" data-type aria-label="${typing?'Use calendar':'Type a date'}"><i class="icon">${typing?'calendar_today':'edit'}</i></button></div>`)
+      +(typing?`<div class="type"><label class="field outlined"><input placeholder="MM/DD/YYYY" inputmode="numeric" value="${num(a)}"><span>${range?'Start date':'Date'}</span><small></small></label>${range?`<label class="field outlined"><input placeholder="MM/DD/YYYY" inputmode="numeric" value="${num(b)}"><span>End date</span><small></small></label>`:''}</div>`
+      :`<div class="nav">${nav}</div>`+(years?`<div class="years">${Array.from({length:121},(_,i)=>1950+i).map(Y=>`<button type="button" class="state" data-y="${Y}" ${Y===y?'aria-current="true"':''}>${Y}</button>`).join('')}</div>`:`<div class="grid">${WD.map(([s,l])=>`<span aria-label="${l}">${s}</span>`).join('')}${off?`<span style="grid-column:span ${off}"></span>`:''}${days}${off+n<36?'<span style="grid-column:1/-1"></span>':''}</div>`))
+      +'<footer><button type="button" class="btn text" data-no>Cancel</button><button type="button" class="btn text" data-ok>OK</button></footer>';
+    if(years){const c=$('[aria-current]',el),w=$('.years',el);w.scrollTop=c.offsetTop-w.offsetTop-150}
+    if(focus)$('.day[tabindex="0"]',el)?.focus({preventScroll:true});
+  };
+  const move=d=>{cur=d;v=day(d.getFullYear(),d.getMonth(),1);draw(true)};
+  const send=ok=>el.dispatchEvent(new CustomEvent(ok?'pick':'cancel',{detail:{start:a,end:b,text:num(a),head:head()}}));
+  el.addEventListener('click',e=>{
+    const t=s=>e.target.closest(s);let x;
+    if(x=t('.day')){const d=cur=day(v.getFullYear(),v.getMonth(),+x.dataset.d);if(range&&a&&!b&&d>=a)b=d;else{a=d;b=null}draw(true)}
+    else if(x=t('[data-m]')){v=day(v.getFullYear(),v.getMonth()+ +x.dataset.m,1);cur=v;years=false;const s=x.dataset.m;draw();$(`[data-m="${s}"]`,el).focus()}
+    else if(t('[data-years]')){years=!years;draw();$('[data-years]',el).focus()}
+    else if(x=t('[data-y]')){v=day(+x.dataset.y,v.getMonth(),1);cur=v;years=false;draw(true)}
+    else if(t('[data-type]')){typing=!typing;draw();$(typing?'.type input':'[data-type]',el).focus()}
+    else if(t('[data-ok]'))send(true);else if(t('[data-no]'))send(false);
+  });
+  el.addEventListener('input',e=>{const i=e.target,p=i.value.split(/\D+/).map(Number),d=day(p[2],p[0]-1,p[1]),ok=p.length===3&&p[2]>1900&&d.getMonth()===p[0]-1,w=i.closest('.field');w.classList.toggle('error',!ok&&i.value.length>9);$('small',w).textContent=!ok&&i.value.length>9?'Use a real date, like 08/17/2026':'';if(ok){i===$('.type input',el)?a=d:b=d;v=day(d.getFullYear(),d.getMonth(),1);cur=d;$('.top b',el).textContent=head()}});
+  el.addEventListener('keydown',e=>{if(!e.target.matches('.day'))return;const r=M3.rtl(el)?-1:1,k={ArrowRight:r,ArrowLeft:-r,ArrowDown:7,ArrowUp:-7,Home:-cur.getDay(),End:6-cur.getDay()}[e.key],p={PageUp:-1,PageDown:1}[e.key];if(k!=null||p){e.preventDefault();move(p?day(cur.getFullYear(),cur.getMonth()+p,Math.min(cur.getDate(),28)):day(cur.getFullYear(),cur.getMonth(),cur.getDate()+k))}});
+  draw();return{set:d=>{a=cur=d;b=null;v=day(d.getFullYear(),d.getMonth(),1);draw()}};
+};
+{
+const {$}=M3,n=new Date(),d=k=>new Date(n.getFullYear(),n.getMonth(),n.getDate()+k),out=e=>$('#out').textContent=e.type==='pick'?'Picked '+e.detail.head:'';
+M3.datePicker($('#p1'),{value:d(3)});M3.datePicker($('#p2'),{value:d(1)});M3.datePicker($('#p3'),{value:d(-2),end:d(5)});
+const p4=M3.datePicker($('#p4')),i=$('#f1'),F=i.closest('.field');
+$('#p4').addEventListener('pick',e=>{i.value=e.detail.text;$('#p4').hidePopover();check()});$('#p4').addEventListener('cancel',()=>$('#p4').hidePopover());
+const check=()=>{const p=i.value.split(/\D+/).map(Number),x=new Date(p[2],p[0]-1,p[1]),ok=p.length===3&&p[2]>1900&&x.getMonth()===p[0]-1;F.classList.toggle('error',!!i.value&&!ok);$('#f1s').textContent=i.value&&!ok?'Use a real date, like 08/17/2026':'MM/DD/YYYY';if(ok)p4.set(x)};i.onchange=check;
+M3.datePicker($('#p5'));for(const t of['pick','cancel'])$('#p5').addEventListener(t,e=>{$('#dlg').close();out(e)});
+}
+</script>
+</main>
+</body>
+</html>

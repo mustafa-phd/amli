@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Typography – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Typography</h1><p>Fifteen baseline styles in Roboto, plus an emphasized weight for each one.</p></header>
+
+<!-- Typography CSS: the scale itself is in m3.css as --display-lg … --label-sm and matching classes -->
+<style>
+.type{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 24px;padding-block:12px;border-bottom:1px solid var(--outline-variant)}
+.type p{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.type code{color:var(--on-surface-variant);font:400 12px/16px var(--mono);letter-spacing:0}
+.emphasized .type p{font-weight:var(--w)}
+@media(max-width:600px){.type{grid-template-columns:1fr}}
+</style>
+
+<section><h2>Type scale</h2>
+<button class="btn tonal" id="emph" aria-pressed="false" style="margin-bottom:16px"><i class="icon">format_bold</i>Emphasized</button>
+<div id="scale"></div></section>
+
+<section><h2>In use</h2><div class="stage col">
+<p class="label-lg" style="color:var(--primary)">Field notes</p>
+<p class="headline-lg">The lake turns copper in the second week of October</p>
+<p class="body-lg" style="max-width:64ch;color:var(--on-surface-variant)">Arrive before eight. The parking area holds forty cars, the path around the water takes ninety minutes, and the light is best while the fog is still lifting.</p>
+<p class="label-md" style="color:var(--on-surface-variant)">6 min read</p></div></section>
+
+<!-- Typography JS -->
+<script>{
+const {$}=M3,S=[['display-lg','Display large',57,64,'-0.25',400,500],['display-md','Display medium',45,52,0,400,500],['display-sm','Display small',36,44,0,400,500],['headline-lg','Headline large',32,40,0,400,500],['headline-md','Headline medium',28,36,0,400,500],['headline-sm','Headline small',24,32,0,400,500],['title-lg','Title large',22,28,0,400,500],['title-md','Title medium',16,24,.15,500,700],['title-sm','Title small',14,20,.1,500,700],['body-lg','Body large',16,24,.5,400,500],['body-md','Body medium',14,20,.25,400,500],['body-sm','Body small',12,16,.4,400,500],['label-lg','Label large',14,20,.1,500,700],['label-md','Label medium',12,16,.5,500,700],['label-sm','Label small',11,16,.5,500,700]];
+const draw=e=>$('#scale').innerHTML=S.map(([c,n,s,l,t,w,b])=>`<div class="type" style="--w:${b}"><p class="${c}">${n}</p><code>${s}/${l}px, ${t}px, ${e?b:w}</code></div>`).join('');
+draw();
+$('#emph').onclick=e=>{const on=e.currentTarget.getAttribute('aria-pressed')!=='true';$('#scale').className=on?'emphasized':'';draw(on)};
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Data grid – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Data grid</h1><p>Sort, filter, select, hide columns, resize them and edit in place. Double-click a cell to change it, or press Enter on it.</p></header>
+
+<!-- Data grid CSS -->
+<style>
+.grid{width:100%;border:1px solid var(--outline-variant);border-radius:16px;overflow:hidden;background:var(--surface)}
+.grid .bar{display:flex;align-items:center;gap:8px;min-height:64px;padding:8px 8px 8px 16px;padding-inline:16px 8px;transition:background-color var(--fx)}
+.grid .bar.on{background:var(--secondary-container);color:var(--on-secondary-container)}
+.grid .q{display:flex;align-items:center;gap:8px;flex:1;max-width:320px;height:40px;padding-inline:12px;border-radius:20px;background:var(--surface-container-high);color:var(--on-surface-variant)}.grid .q .icon{font-size:20px}
+.grid .q input{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--on-surface)}.grid .q:focus-within{box-shadow:inset 0 0 0 2px var(--primary)}
+.grid .bar b{flex:1;font:var(--title-md)}.grid .bar .end{margin-inline-start:auto;display:flex}
+.grid .scroll{overflow:auto}
+.grid table{width:100%;table-layout:fixed}
+.grid :is(th,td){height:52px;padding-inline:16px;overflow:hidden;border-top:1px solid var(--outline-variant);text-align:start;text-overflow:ellipsis;white-space:nowrap;outline-offset:-3px}
+.grid th{position:relative;height:56px;font:var(--title-sm);letter-spacing:.1px}
+.grid th button{display:inline-flex;align-items:center;gap:4px;max-width:100%;height:40px;border-radius:8px;outline-offset:2px}.grid th .icon{font-size:18px;opacity:0;transition:opacity var(--fx),rotate var(--spring-fast)}
+.grid th button:hover .icon{opacity:.5}.grid th[aria-sort] .icon{opacity:1!important}.grid th[aria-sort=descending] .icon{rotate:180deg}
+.grid th .rz{position:absolute;inset-block:16px;inset-inline-end:0;width:9px;cursor:col-resize;touch-action:none;border-inline-end:1px solid var(--outline-variant)}.grid th .rz:hover{border-inline-end:3px solid var(--primary)}
+.grid :is(th,td).n{text-align:end;font-variant-numeric:tabular-nums}.grid th.n button{flex-direction:row-reverse}
+.grid :is(th,td).c{width:56px;padding-inline:8px}
+.grid tbody tr:hover{background:var(--hover-bg)}.grid tbody tr[aria-selected=true]{background:color-mix(in srgb,var(--secondary-container) 60%,transparent)}
+.grid td:focus-visible{outline:3px solid var(--secondary)}
+.grid td input:not(.checkbox){width:100%;height:36px;margin-inline:-8px;padding-inline:8px;border:2px solid var(--primary);border-radius:4px;outline:0;background:var(--surface-container-lowest);text-align:inherit}
+.grid .foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px 16px;min-height:56px;padding-inline:16px 8px;border-top:1px solid var(--outline-variant);color:var(--on-surface-variant)}
+.grid .none{padding:48px 16px;text-align:center;font:var(--body-lg);color:var(--on-surface-variant)}
+</style>
+
+<section><h2>Projects</h2><div class="grid" id="g"></div></section>
+
+<!-- Data grid JS -->
+<script>
+M3.grid=(el,cols,rows,size=6)=>{
+  const {$,$$}=M3;let key='',dir=1,q='',page=0,hide=new Set(),sel=new Set();rows.forEach((r,i)=>r._i=i);const w={};
+  el.innerHTML=`<div class="bar"></div><div class="scroll"><table role="grid" aria-rowcount="${rows.length}"><thead></thead><tbody></tbody></table></div><div class="foot"></div><div class="menu" id="grid-cols" popover data-align="end" role="menu"></div>`;
+  const bar=$('.bar',el),head=$('thead',el),body=$('tbody',el),foot=$('.foot',el),menu=$('.menu',el),show=(c,v)=>c.fmt?c.fmt(v):v;
+  const view=()=>{const s=q.toLowerCase(),r=rows.filter(x=>!s||cols.some(c=>String(show(c,x[c.key])).toLowerCase().includes(s)));return key?r.sort((a,b)=>(a[key]>b[key]?1:a[key]<b[key]?-1:a._i-b._i)*dir):r};
+  const top=()=>{const n=sel.size;bar.classList.toggle('on',n>0);bar.innerHTML=n?`<button class="icon-btn" data-a="clear" aria-label="Clear selection"><i class="icon">close</i></button><b role="status">${n} selected</b><span class="end"><button class="btn text" data-a="del"><i class="icon">delete</i>Delete</button></span>`:`<label class="q"><i class="icon">search</i><input type="search" placeholder="Filter rows" aria-label="Filter rows"></label><span class="end"><button class="icon-btn" popovertarget="grid-cols" aria-label="Choose columns"><i class="icon">view_column</i></button></span>`;const i=$('.q input',bar);if(i){i.value=q;i.oninput=()=>{q=i.value;page=0;draw()}}};
+  const draw=()=>{
+    const v=view(),max=Math.max(0,Math.ceil(v.length/size)-1);page=Math.min(page,max);const p=v.slice(page*size,page*size+size),C=cols.filter(c=>!hide.has(c.key)),all=p.length&&p.every(r=>sel.has(r));
+    head.innerHTML=`<tr><th class="c"><input type="checkbox" class="checkbox" aria-label="Select this page" ${all?'checked':''}></th>${C.map(c=>`<th scope="col" class="${c.num?'n':''}" data-k="${c.key}" style="width:${w[c.key]||c.w}px" ${key===c.key?`aria-sort="${dir>0?'ascending':'descending'}"`:''}><button class="ring">${c.name}<i class="icon">arrow_upward</i></button><span class="rz"></span></th>`).join('')}</tr>`;
+    $('.checkbox',head).indeterminate=!all&&p.some(r=>sel.has(r));
+    body.innerHTML=p.map(r=>`<tr data-i="${r._i}" aria-selected="${sel.has(r)}"><td class="c"><input type="checkbox" class="checkbox" aria-label="Select ${r[cols[0].key]}" ${sel.has(r)?'checked':''}></td>${C.map(c=>`<td class="${c.num?'n':''}" data-k="${c.key}" tabindex="-1" role="gridcell">${show(c,r[c.key])}</td>`).join('')}</tr>`).join('')||`<tr><td colspan="${C.length+1}" class="none">No row matches “${q.replace(/</g,'&lt;')}”</td></tr>`;
+    const f=$('td[data-k]',body);if(f)f.tabIndex=0;
+    foot.innerHTML=`<span>${v.length?`${page*size+1} to ${Math.min(v.length,(page+1)*size)} of ${v.length}`:'0 rows'}</span><span><button class="icon-btn" data-a="prev" aria-label="Previous page" ${page?'':'disabled'}><i class="icon flip">chevron_left</i></button><button class="icon-btn" data-a="next" aria-label="Next page" ${page<max?'':'disabled'}><i class="icon flip">chevron_right</i></button></span>`;
+    menu.innerHTML=cols.slice(1).map(c=>`<button class="item" role="menuitemcheckbox" data-keep data-c="${c.key}" aria-checked="${!hide.has(c.key)}"><i class="icon">${hide.has(c.key)?'check_box_outline_blank':'check_box'}</i><span>${c.name}</span></button>`).join('');
+  };
+  const edit=td=>{const c=cols.find(c=>c.key===td.dataset.k),r=rows.find(r=>r._i===+td.closest('tr').dataset.i);if(!c||c.lock||$('input',td))return;const i=document.createElement('input');i.value=r[c.key];i.setAttribute('aria-label',c.name);td.textContent='';td.append(i);i.select();let done;const end=ok=>{if(done)return;done=1;if(ok&&i.value.trim())r[c.key]=c.num?+i.value.replace(/[^\d.]/g,'')||0:i.value.trim();td.textContent=show(c,r[c.key]);td.focus()};i.onblur=()=>end(true);i.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter')end(true);if(e.key==='Escape')end(false)}};
+  el.addEventListener('click',e=>{
+    const t=s=>e.target.closest(s);let x;
+    if(x=t('th button')){const k=x.parentElement.dataset.k;if(key===k){if(dir<0){key='';dir=1}else dir=-1}else{key=k;dir=1}draw();$(`th[data-k="${k}"] button`,head).focus()}
+    else if(x=t('[data-a]')){const a=x.dataset.a;if(a==='prev')page--;if(a==='next')page++;if(a==='clear')sel.clear();if(a==='del'){rows=rows.filter(r=>!sel.has(r));sel.clear()}if(a==='clear'||a==='del')top();draw()}
+    else if(x=t('[data-c]')){const k=x.dataset.c;hide.has(k)?hide.delete(k):hide.add(k);draw();$(`[data-c="${k}"]`,menu).focus()}
+  });
+  el.addEventListener('change',e=>{if(!e.target.matches('.checkbox'))return;const tr=e.target.closest('tbody tr');(tr?[rows.find(r=>r._i===+tr.dataset.i)]:view().slice(page*size,page*size+size)).forEach(r=>e.target.checked?sel.add(r):sel.delete(r));top();draw()});
+  body.addEventListener('dblclick',e=>{const d=e.target.closest('td[data-k]');if(d)edit(d)});
+  body.addEventListener('keydown',e=>{const d=e.target.closest('td[data-k]');if(!d||e.target!==d)return;if(e.key==='Enter'||e.key==='F2'){e.preventDefault();return edit(d)}const f=M3.rtl(el)?-1:1,tr=d.parentElement,i=[...tr.cells].indexOf(d),n={ArrowRight:tr.cells[i+f],ArrowLeft:tr.cells[i-f],ArrowDown:tr.nextElementSibling?.cells[i],ArrowUp:tr.previousElementSibling?.cells[i]}[e.key];if(n?.dataset.k){e.preventDefault();d.tabIndex=-1;n.tabIndex=0;n.focus()}});
+  head.addEventListener('pointerdown',e=>{if(!e.target.matches('.rz'))return;e.preventDefault();const th=e.target.parentElement,x=e.clientX,o=th.offsetWidth,f=M3.rtl(el)?-1:1,mv=e=>{th.style.width=(w[th.dataset.k]=Math.max(88,o+(e.clientX-x)*f))+'px'};addEventListener('pointermove',mv);addEventListener('pointerup',()=>removeEventListener('pointermove',mv),{once:true})});
+  top();draw();
+};
+M3.grid(M3.$('#g'),[{key:'name',name:'Project',w:200},{key:'owner',name:'Owner',w:150},{key:'stage',name:'Stage',w:130},{key:'due',name:'Due',w:130,lock:true,fmt:d=>new Intl.DateTimeFormat('en',{day:'numeric',month:'short',year:'numeric'}).format(new Date(d))},{key:'cost',name:'Budget',w:120,num:true,fmt:v=>'$'+v.toLocaleString('en')}],
+ [['Harbor house','Ines Varga','Build','2026-11-02',48200],['North pier','Dev Rathore','Design','2026-12-18',126000],['Lind studio','Mara Lind','Review','2026-09-14',18600],['Old mill','Ines Varga','Permit','2027-01-20',84500],['Ferry terminal','Omar Khatib','Build','2027-03-05',310000],['Garden room','Mara Lind','Done','2026-06-30',9400],['Library stairs','Dev Rathore','Design','2026-10-11',22750],['Chapel roof','Omar Khatib','Review','2026-09-28',37900],['Boat shed','Ines Varga','Design','2026-12-01',15300],['School yard','Hana Sato','Permit','2027-02-12',56100],['Tram shelter','Hana Sato','Done','2026-05-19',12800]].map(([name,owner,stage,due,cost])=>({name,owner,stage,due,cost})));
+</script>
+</main>
+</body>
+</html>

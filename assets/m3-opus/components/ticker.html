@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ticker – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Ticker</h1><p>A loop of short items that never shows a seam. It runs with the reading direction, stops under the pointer, and has a pause button.</p></header>
+
+<!-- Ticker CSS -->
+<style>
+.ticker{display:flex;flex:1;min-width:0;overflow:hidden;mask:linear-gradient(to right,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
+.ticker>ul{flex:none;display:flex;align-items:center;gap:var(--g,40px);min-width:100%;padding-inline-end:var(--g,40px);justify-content:space-around;animation:tick var(--d,30s) linear infinite}
+.ticker:dir(rtl)>ul{animation-name:tick-rtl}
+.ticker.back>ul{animation-direction:reverse}
+@keyframes tick{to{translate:-100% 0}}@keyframes tick-rtl{to{translate:100% 0}}
+.ticker:hover>ul,.ticker:focus-within>ul,.ticker.off>ul{animation-play-state:paused}
+.ticker li{display:flex;align-items:center;gap:8px;white-space:nowrap;font:var(--title-md)}
+.strip{display:flex;align-items:center;gap:4px;width:100%;height:56px;padding-inline:4px 0;border-radius:28px;background:var(--surface-container-high);overflow:hidden}
+.up{color:var(--success)}.down{color:var(--error)}.up .icon,.down .icon{font-size:18px}
+.big li{font:var(--display-md)}.big svg{width:32px;height:32px;fill:var(--tertiary)}
+.cards li{width:240px;padding:12px;border-radius:16px;background:var(--surface-container-low);white-space:normal;font:var(--body-md)}
+.flip{position:relative;height:40px;overflow:hidden;flex:1;font:var(--title-md)}.flip p{position:absolute;inset:0;display:flex;align-items:center;opacity:0;translate:0 100%;transition:translate var(--emph),opacity var(--fx-slow)}.flip p.on{opacity:1;translate:0}.flip p.was{translate:0 -100%}
+</style>
+
+<section><h2>Prices</h2><div class="strip"><button class="icon-btn" data-pause="p" aria-label="Pause"><i class="icon">pause</i></button><div class="ticker" id="p" style="--d:36s"><ul id="pl"></ul></div></div></section>
+<section><h2>Two directions</h2><div class="stage col" style="padding-inline:0;gap:16px;overflow:hidden"><div class="ticker big" style="--d:32s"><ul id="w"></ul></div><div class="ticker cards back" style="--d:48s;--g:12px"><ul id="q"></ul></div></div></section>
+<section><h2>One line at a time</h2><div class="strip" style="padding-inline:20px"><i class="icon" style="color:var(--primary);margin-inline-end:12px">campaign</i><div class="flip" id="f" aria-live="off"><p class="on">Ferries run every ten minutes until midnight</p><p>The harbor cafe opens at seven on weekends</p><p>Bikes ride free after eight in the evening</p></div></div></section>
+
+<!-- Ticker JS: the second copy makes the loop seamless and is hidden from screen readers -->
+<script>{
+const {$,$$}=M3;
+$('#pl').innerHTML=[['Copper','4.12','+1.8%'],['Cotton','0.79','−0.4%'],['Coffee','2.36','+3.1%'],['Cocoa','8.04','−2.2%'],['Wheat','5.61','+0.6%'],['Sugar','0.21','+0.9%']].map(([n,v,c])=>`<li>${n} ${v}<span class="${c[0]==='+'?'up':'down'}" style="display:flex;align-items:center"><i class="icon">${c[0]==='+'?'arrow_upward':'arrow_downward'}</i>${c.slice(1)}</span></li>`).join('');
+$('#w').innerHTML=['Hintersee','Banff','Borçka','Blue Ridge'].map((n,i)=>`<li>${n}<svg viewBox="0 0 100 100" aria-hidden="true"><path d="${M3.path(['cookie9','clover4','sunny','flower'][i])}"/></svg></li>`).join('');
+$('#q').innerHTML=[['Mara','We had the whole boardwalk to ourselves.'],['Dev','The first bus is worth getting up for.'],['Ines','Bring cash for the soup. Trust me.'],['Omar','Go clockwise, the light is better.'],['Hana','Third visit, still not enough.']].map(([n,t])=>`<li><span class="avatar">${n[0]}</span><span>${t}</span></li>`).join('');
+$$('.ticker').forEach(t=>{const c=t.firstElementChild.cloneNode(true);c.removeAttribute('id');c.setAttribute('aria-hidden','true');t.append(c)});
+$('[data-pause]').onclick=e=>{const b=e.currentTarget,o=$('#p').classList.toggle('off');$('.icon',b).textContent=o?'play_arrow':'pause';b.setAttribute('aria-label',o?'Play':'Pause')};
+const P=$$('#f p');let i=0;setInterval(()=>{if($('#f').matches(':hover'))return;P.forEach(p=>p.classList.remove('was'));P[i].className='was';i=(i+1)%P.length;P[i].className='on'},3600);
+}</script>
+</main>
+</body>
+</html>

@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dividers – Material 3</title>
+<link rel="stylesheet" href="../m3.css">
+<script src="../m3.js"></script>
+</head>
+<body>
+<main class="page">
+<header><h1>Dividers</h1><p>A 1px line in outline variant. Reach for spacing first, and add a line when grouping still isn't clear.</p></header>
+
+<!-- Dividers CSS: hr itself is styled in m3.css -->
+<style>
+hr.inset{width:auto;margin-inline-start:16px}
+hr.inset.icon-inset{margin-inline-start:56px}
+hr.middle{width:auto;margin-inline:16px}
+.vr{align-self:stretch;width:1px;background:var(--outline-variant)}
+.divided{display:flex;align-items:center;gap:16px;color:var(--on-surface-variant);font:var(--label-lg)}
+.divided::before,.divided::after{content:"";flex:1;height:1px;background:var(--outline-variant)}
+.box{width:240px;border-radius:12px;overflow:hidden;background:var(--surface-container-low)}
+</style>
+
+<section><h2>Horizontal</h2><div class="stage top">
+<div class="box"><div class="item"><span>Full width</span></div><hr><div class="item"><span>Between sections</span></div></div>
+<div class="box"><div class="item"><i class="icon">wifi</i><span>Inset</span></div><hr class="inset icon-inset"><div class="item"><i class="icon">bluetooth</i><span>Aligned with text</span></div></div>
+<div class="box"><div class="item"><span>Middle inset</span></div><hr class="middle"><div class="item"><span>16px on both sides</span></div></div></div></section>
+
+<section><h2>Vertical and with text</h2><div class="stage col"><div class="row" style="height:40px;font:var(--title-md)"><span>12 photos</span><span class="vr"></span><span>3 videos</span><span class="vr"></span><span>1 album</span></div><p class="divided" role="separator">or continue with email</p></div></section>
+</main>
+</body>
+</html>
