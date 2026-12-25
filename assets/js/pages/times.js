@@ -2632,7 +2632,6 @@ Object.assign(coreHooks, {
   syncScheduleToServiceWorker: makeLazyAlertHook("syncScheduleToServiceWorker", null),
   getFastingDayInfo: (...args) => lazyHooks.getFastingDayInfo?.(...args),
   computeMonthlyTimetable: (...args) => lazyHooks.computeMonthlyTimetable?.(...args),
-  getRamadanTargetYear: (...args) => lazyHooks.getRamadanTargetYear?.(...args),
   openStationModal
 });
 

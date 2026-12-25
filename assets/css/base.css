@@ -222,7 +222,7 @@ html[data-adhan-banner="open"] .snack{bottom:calc(max(24px,var(--bottom-nav-h) +
 }
 
 /* M3 Opus FAB (components/fab.html) */
-.tasbih-fab{position:fixed;bottom:calc(76px + env(safe-area-inset-bottom, 0px));inset-inline-end:16px;z-index:50;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:var(--shape-lg);background:var(--c-primary-container);color:var(--c-on-primary-container);box-shadow:var(--e3);font:700 0.75rem/1.5 var(--f);--sl:var(--c-on-primary-container);transition:border-radius var(--spring-fast),opacity var(--fx)}
+.tasbih-fab{position:fixed;bottom:calc(76px + env(safe-area-inset-bottom, 0px));inset-inline-end:16px;z-index:50;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;border-radius:var(--shape-lg);background:var(--c-primary);color:var(--c-on-primary);box-shadow:var(--e3);font:700 0.75rem/1.5 var(--f);--sl:var(--c-on-primary);transition:border-radius var(--spring-fast),opacity var(--fx)}
 .tasbih-fab:active{border-radius:var(--shape-md)}
 @media (min-width:840px){
   :root{--nav-rail-w:96px;--bottom-nav-h:0px;--fab-clearance:76px}

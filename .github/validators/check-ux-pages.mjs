@@ -185,7 +185,6 @@ export async function validateCalendarUx() {
     fetchCalls = 0;
 
     assert(typeof coreHooks.computeMonthlyTimetable === "function", "coreHooks.computeMonthlyTimetable must be registered");
-    assert(typeof coreHooks.getRamadanTargetYear === "function", "coreHooks.getRamadanTargetYear must be registered");
     assert(typeof coreHooks.renderWorshipTimes === "function", "coreHooks.renderWorshipTimes must be registered");
     assert(typeof coreHooks.tickWorshipClock === "function", "coreHooks.tickWorshipClock must be registered");
     assert(typeof coreHooks.openStationModal === "function", "coreHooks.openStationModal must be registered");
@@ -233,16 +232,7 @@ export async function validateCalendarUx() {
       `DST shiftCalendarDate expected 2026-03-08, got ${postDstCivil.key}`
     );
 
-    // 7. Monthly Imsakiyah 29/30-day computation, Ramadan quick-jump, performance (<100ms), 0 network calls
-    assert(
-      coreHooks.getRamadanTargetYear({ year: 1448, month: 7, day: 1 }) === 1448,
-      "Ramadan target year before Ramadan must be current Hijri year"
-    );
-    assert(
-      coreHooks.getRamadanTargetYear({ year: 1448, month: 10, day: 1 }) === 1449,
-      "Ramadan target year after Ramadan must be next Hijri year"
-    );
-
+    // 7. Monthly Imsakiyah 29/30-day computation, performance (<250ms), 0 network calls
     const t0 = performance.now();
     const ramadanTable = coreHooks.computeMonthlyTimetable({
       year: 1448,
@@ -307,8 +297,10 @@ export async function validateCalendarUx() {
       {
         file: "assets/js/imsakiyah-modal.js",
         mustInclude: [
-          ["preserveFocusAcrossRender", "assets/js/imsakiyah-modal.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"],
-          ["getRamadanTargetYear(getTodayHijriForDisplay(new Date()))", "ramadanBtn.onclick must dynamically recompute getRamadanTargetYear(getTodayHijriForDisplay(new Date()))"]
+          ["preserveFocusAcrossRender", "assets/js/imsakiyah-modal.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"]
+        ],
+        mustExclude: [
+          ["imsakiyahRamadanBtn", "assets/js/imsakiyah-modal.js must not contain removed #imsakiyahRamadanBtn"]
         ],
         mustMatch: [
           [/preserveFocusAcrossRender\(\s*dlgBody\b/, "assets/js/imsakiyah-modal.js must wrap renderMonthlyTimetableBody dlgBody.innerHTML rebuild in preserveFocusAcrossRender"],
@@ -391,7 +383,7 @@ export async function validateCalendarUx() {
       );
     }
 
-    // 10c. Incremental Imsakiyah modal refresh updates #imsakiyahMeta, rows, #imsakiyahRamadanBtn label, and click target
+    // 10c. Incremental Imsakiyah modal refresh updates #imsakiyahMeta and rows
     {
       const { lazyHooks, DOW_NAMES } = await import("../../assets/js/state.js");
       const imsakiyahMod = await import("../../assets/js/imsakiyah-modal.js");
@@ -399,7 +391,6 @@ export async function validateCalendarUx() {
       const sheetIds = [
         ["#imsakiyahMeta", "imsakiyahMeta", "div"],
         ["#imsakiyahMonthLabel", "imsakiyahMonthLabel", "h4"],
-        ["#imsakiyahRamadanBtn", "imsakiyahRamadanBtn", "button"],
         ["#imsakiyahFastLegend", "imsakiyahFastLegend", "div"],
         ["#imsakiyahMinaNote", "imsakiyahMinaNote", "p"],
         ["#imsakiyahTableWrap", "imsakiyahTableWrap", "div"],
@@ -408,9 +399,6 @@ export async function validateCalendarUx() {
       ];
       const sheetMap = new Map(sheetIds.map(([sel, id, tag]) => [sel, createMockElement(tag, id)]));
       const metaEl = sheetMap.get("#imsakiyahMeta");
-      const ramadanSpanEl = createMockElement("span");
-      const ramadanBtnEl = sheetMap.get("#imsakiyahRamadanBtn");
-      ramadanBtnEl.querySelector = sel => (sel === "span" ? ramadanSpanEl : null);
       const tbodyEl = { innerHTML: "" };
       sheetMap.set("#imsakiyahTable tbody", tbodyEl);
       const sheetEl = createMockElement("div", "imsakiyahSheet");
@@ -449,11 +437,6 @@ export async function validateCalendarUx() {
         assert(
           metaEl.innerHTML !== amarahMeta && tbodyEl.innerHTML !== amarahRows,
           "Incremental Imsakiyah refresh must update both #imsakiyahMeta and tbody rows"
-        );
-        const expectedRamadanYear = imsakiyahMod.getRamadanTargetYear(computeAutoHijriDate(new Date(), 0, "Europe/London"));
-        assert(
-          ramadanSpanEl.textContent.includes(String(expectedRamadanYear)),
-          `Incremental Imsakiyah refresh must update #imsakiyahRamadanBtn label to ${expectedRamadanYear} (got ${ramadanSpanEl.textContent})`
         );
 
         // 10d. Imsakiyah DST timezone header label reflects viewed month dates (winter, summer, DST-transition)
