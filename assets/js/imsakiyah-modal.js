@@ -58,7 +58,7 @@ function buildMonthlyTimetableColgroupInnerHtml(timeCols) {
 }
 
 function buildMonthlyTimetableHeadRowHtml(timeCols) {
-  return `<tr role="row"><th scope="col" role="columnheader">التاريخ</th>${timeCols.map(c => `<th scope="col" role="columnheader">${escapeHtml(c.label)}</th>`).join("")}</tr>`;
+  return `<tr role="row"><th scope="col" role="columnheader">التاريخ</th>${timeCols.map(c => `<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>`).join("")}</tr>`;
 }
 
 function shiftHijriMonth(year, month, delta) {
@@ -589,14 +589,14 @@ function bindMonthlyTimetableHandlers(dlgBody) {
   const printBtn = $("#imsakiyahPrintBtn", dlgBody);
   const scrollShell = $("#imsakiyahScrollShell", dlgBody);
   const tableWrap = $("#imsakiyahTableWrap", dlgBody);
-  const tableHead = $("#imsakiyahTable thead", dlgBody);
+  const tableMeasureEl = $("#imsakiyahTable", dlgBody) || $("#imsakiyahTable thead", dlgBody);
 
   let wrapInlineW = -1;
   let headInlineW = -1;
   const syncImsakiyahScrollCue = () => {
     if (state.activeModal) state.activeModal._imsakiyahRafId = null;
     if (!scrollShell || !tableWrap) return;
-    // Use ResizeObserver inline widths when available to avoid forced scrollWidth grid layout
+    // Use ResizeObserver inline widths when available to avoid forced scrollWidth layout
     const hasObserverWidths = wrapInlineW > 0 && headInlineW > 0;
     const overflowPx = hasObserverWidths
       ? Math.max(0, headInlineW - wrapInlineW)
@@ -636,7 +636,7 @@ function bindMonthlyTimetableHandlers(dlgBody) {
       for (const entry of entries || []) {
         const inlineW = readEntryInlineSize(entry);
         if (inlineW < 0) continue;
-        if (tableHead && entry.target === tableHead) {
+        if (tableMeasureEl && entry.target === tableMeasureEl) {
           if (inlineW !== headInlineW) {
             headInlineW = inlineW;
             changed = true;
@@ -647,11 +647,11 @@ function bindMonthlyTimetableHandlers(dlgBody) {
         }
       }
       if (!changed) return;
-      if (tableHead && (wrapInlineW <= 0 || headInlineW <= 0)) return;
+      if (tableMeasureEl && (wrapInlineW <= 0 || headInlineW <= 0)) return;
       scheduleImsakiyahScrollCue();
     });
     ro.observe(tableWrap);
-    if (tableHead) ro.observe(tableHead);
+    if (tableMeasureEl) ro.observe(tableMeasureEl);
     state.activeModal._imsakiyahRo = ro;
   } else {
     scheduleImsakiyahScrollCue();
