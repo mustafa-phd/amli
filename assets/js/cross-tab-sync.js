@@ -186,6 +186,7 @@ function rehydrateCrossTabDomain(domain, ctx) {
         if (el) el.checked = val;
       });
       invalidateWorshipCache();
+      flags.needMonthlyTimetable = true;
       markCrossTabViews(ctx, { times: true, tracker: true });
       flags.needAlertResync = true;
       break;

@@ -13,7 +13,7 @@
 .hero-meta-row{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0}
 .hero-meta-pills{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 0;overflow:visible}
 .hero-meta-actions{display:inline-flex;align-items:center;gap:6px;flex:none;margin-inline-start:auto}
-.hero-qibla-btn,.loc-pill,.mini-clock{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container);transition:border-radius var(--spring-fast)}
+.hero-qibla-btn,.loc-pill,.mini-clock{background:color-mix(in srgb,var(--c-primary-container) 78%,var(--hero-clock-bg));color:var(--c-on-primary-container);--sl:var(--c-on-primary-container);transition:border-radius var(--spring-fast)}
 .hero-qibla-btn{flex:none;width:44px;height:44px;border-radius:var(--r,22px)}
 .loc-pill{--r:22px;--pr:8px;display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;min-height:44px;padding-block:4px;padding-inline:12px 10px;border-radius:var(--r);font:600 0.6875rem/1.455 var(--f)}
 .loc-pill:active{border-radius:var(--pr)}
