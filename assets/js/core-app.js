@@ -122,8 +122,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=87";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=87";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=88";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=88";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1445,7 +1445,6 @@ function syncProgressViews(dateKey) {
   state.renderedTabs.tracker ? renderTrackerTab() : (state.dirtyTabs.tracker = true);
   if (!state.renderedTabs.calendar) state.dirtyTabs.calendar = true;
 }
-function openItemModal(it, opts = {}) { return openItemReader(it, opts); }
 function closeModal(o) {
   if (!(o && o.force === true) && state.calcDialogOpen && lazyHooks.handleCalcDirtyCloseAttempt?.(o)) return;
   cancelModalFocus?.();
@@ -2116,7 +2115,7 @@ export {
   setStepChecked, hasArabicText,
   getCanonicalShelf, shouldIncludeWuduForStation, getAccordionItems,
   getItemAccordionCount, syncProgressViews, fmtTimeWithSeconds, isAnyOverlayOpen, showModal,
-  closeModal, resetSharedModalState, openItemModal, openItemReader, getRequestedDeedIdFromUrl,
+  closeModal, resetSharedModalState, openItemReader, getRequestedDeedIdFromUrl,
   resolveDeedByIdForUrl, openLocationModal, openCalcSettingsModal, openQiblaDialog, openBackupModal,
   showPrayerNotification, isWorshipDayExcused, setWorshipDayExcused, setExcusedPauseActive,
   autoDetectLocationByIpIfUnset, syncLocationUI, syncSettingsCalcSummary, getCalcMethodMeta, applyCalcSettingsUpdate,

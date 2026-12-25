@@ -23,18 +23,16 @@ import {
 } from "./fcm.js";
 import {
   PRECOMPUTE_HORIZON_DAYS,
-  REPLENISH_THRESHOLD_DAYS,
   computeBucketId,
-  formatUtcIsoDate,
+  computeIncrementalStartDayOffset,
+  dispatchDueSchedules,
+  getReplenishThresholdIso,
   normalizeBucketInput,
   normalizePreOffsetsList,
-  precomputeBucketSchedules,
+  parsePreOffsetsJson,
+  precomputeAndPersistBucket,
+  replenishAndCleanupSchedules,
   resolveSubscribedTopics
-} from "./schedule.js";
-import {
-  dispatchDueSchedules,
-  persistBucketSchedules,
-  replenishAndCleanupSchedules
 } from "./scheduler.js";
 
 const DAILY_REPLENISH_CRON = "15 2 * * *";
@@ -50,25 +48,48 @@ function jsonResponse(body, status = 200) {
   });
 }
 
-function isPushBackendConfigured(env) {
-  const sa = parseServiceAccount(env?.FIREBASE_SERVICE_ACCOUNT_JSON);
-  return Boolean(
-    sa &&
-    env?.DB &&
-    typeof env?.VAPID_PUBLIC_KEY === "string" &&
-    env.VAPID_PUBLIC_KEY.trim().length > 20 &&
-    typeof env?.FIREBASE_WEB_API_KEY === "string" &&
-    env.FIREBASE_WEB_API_KEY.trim().length > 5 &&
-    typeof env?.FIREBASE_APP_ID === "string" &&
-    env.FIREBASE_APP_ID.trim().length > 5
-  );
+function getPushConfig(env) {
+  const serviceAccount = parseServiceAccount(env?.FIREBASE_SERVICE_ACCOUNT_JSON);
+  const vapidPublicKey = typeof env?.VAPID_PUBLIC_KEY === "string" ? env.VAPID_PUBLIC_KEY.trim() : "";
+  const webApiKey = typeof env?.FIREBASE_WEB_API_KEY === "string" ? env.FIREBASE_WEB_API_KEY.trim() : "";
+  const appId = typeof env?.FIREBASE_APP_ID === "string" ? env.FIREBASE_APP_ID.trim() : "";
+  if (
+    !serviceAccount ||
+    !env?.DB ||
+    vapidPublicKey.length <= 20 ||
+    webApiKey.length <= 5 ||
+    appId.length <= 5
+  ) {
+    return null;
+  }
+  return {
+    db: env.DB,
+    serviceAccount,
+    vapidPublicKey,
+    webApiKey,
+    appId
+  };
+}
+
+async function readJsonBody(request) {
+  try {
+    return { ok: true, body: await request.json() };
+  } catch {
+    return { ok: false, response: jsonResponse({ ok: false, error: "Invalid JSON body" }, 400) };
+  }
+}
+
+async function decrementBucketSubscribers(db, bucketId, nowSec) {
+  await db.prepare(
+    `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
+  ).bind(nowSec, bucketId).run();
 }
 
 async function handlePushConfig(env) {
-  const configured = isPushBackendConfigured(env);
+  const cfg = getPushConfig(env);
   return jsonResponse({
-    configured,
-    vapidPublicKey: configured ? env.VAPID_PUBLIC_KEY.trim() : null
+    configured: Boolean(cfg),
+    vapidPublicKey: cfg ? cfg.vapidPublicKey : null
   });
 }
 
@@ -77,16 +98,14 @@ async function handlePushSubscribe(request, env, {
   fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto
 } = {}) {
-  if (!isPushBackendConfigured(env)) {
+  const cfg = getPushConfig(env);
+  if (!cfg) {
     return jsonResponse({ ok: false, configured: false, error: "Push backend not configured" }, 503);
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400);
-  }
+  const parsedBody = await readJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
 
   let bucketInput;
   try {
@@ -100,7 +119,6 @@ async function handlePushSubscribe(request, env, {
     return jsonResponse({ ok: false, error: err.message || "Invalid location payload" }, 400);
   }
 
-  const serviceAccount = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
   let bucketId;
   let topics;
   let preAlertMinutes;
@@ -119,10 +137,10 @@ async function handlePushSubscribe(request, env, {
     try {
       fcmToken = await registerWebPushForFcmToken({
         subscription: body.subscription,
-        projectId: serviceAccount.projectId,
-        webApiKey: env.FIREBASE_WEB_API_KEY.trim(),
-        appId: env.FIREBASE_APP_ID.trim(),
-        vapidPublicKey: env.VAPID_PUBLIC_KEY.trim(),
+        projectId: cfg.serviceAccount.projectId,
+        webApiKey: cfg.webApiKey,
+        appId: cfg.appId,
+        vapidPublicKey: cfg.vapidPublicKey,
         fetchImpl,
         cryptoImpl
       });
@@ -141,7 +159,7 @@ async function handlePushSubscribe(request, env, {
 
   if (addTopics.length > 0 || removeTopics.length > 0) {
     try {
-      const accessToken = await getFcmAccessToken(serviceAccount, { fetchImpl, cryptoImpl });
+      const accessToken = await getFcmAccessToken(cfg.serviceAccount, { fetchImpl, cryptoImpl });
       await updateFcmTopicSubscriptions({
         fcmToken,
         addTopics,
@@ -154,31 +172,27 @@ async function handlePushSubscribe(request, env, {
     }
   }
 
-  const db = env.DB;
+  const db = cfg.db;
   const nowSec = Math.floor(now.getTime() / 1000);
   const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
 
   let precomputedRows = 0;
   try {
     if (prevBucketId && prevBucketId !== bucketId) {
-      await db.prepare(
-        `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
-      ).bind(nowSec, prevBucketId).run();
+      await decrementBucketSubscribers(db, prevBucketId, nowSec);
     }
 
     const existing = await db.prepare(
       `SELECT bucket_id, pre_offsets_json, schedule_through_utc FROM push_buckets WHERE bucket_id = ?`
     ).bind(bucketId).first();
 
-    const existingOffsets = existing
-      ? (() => { try { return normalizePreOffsetsList(JSON.parse(existing.pre_offsets_json || "[]")); } catch { return []; } })()
-      : [];
+    const existingOffsets = existing ? parsePreOffsetsJson(existing.pre_offsets_json) : [];
     const mergedOffsets = normalizePreOffsetsList([
       ...existingOffsets,
       ...(preAlertMinutes > 0 ? [preAlertMinutes] : [])
     ]);
     const offsetsChanged = mergedOffsets.length !== existingOffsets.length;
-    const thresholdIso = formatUtcIsoDate(new Date(now.getTime() + REPLENISH_THRESHOLD_DAYS * 86_400_000));
+    const thresholdIso = getReplenishThresholdIso(now);
     const needsPrecompute = !existing || offsetsChanged || !existing.schedule_through_utc || existing.schedule_through_utc < thresholdIso;
 
     if (!existing) {
@@ -222,7 +236,10 @@ async function handlePushSubscribe(request, env, {
     }
 
     if (needsPrecompute && topics.length > 0) {
-      const { rows, scheduleThroughUtc } = precomputeBucketSchedules({
+      const startDayOffset = (!existing || offsetsChanged)
+        ? 0
+        : computeIncrementalStartDayOffset(existing.schedule_through_utc, now, bucketInput.timezone);
+      precomputedRows = await precomputeAndPersistBucket(db, {
         bucketId,
         lat: bucketInput.lat,
         lng: bucketInput.lng,
@@ -230,9 +247,10 @@ async function handlePushSubscribe(request, env, {
         calcSettings: bucketInput.calcSettings,
         preOffsets: mergedOffsets,
         startDate: now,
-        horizonDays: PRECOMPUTE_HORIZON_DAYS
+        startDayOffset,
+        horizonDays: PRECOMPUTE_HORIZON_DAYS,
+        nowSec
       });
-      precomputedRows = await persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec);
     }
   } catch (err) {
     console.error("[amli-worker] push subscribe persistence failed:", err);
@@ -253,16 +271,14 @@ async function handlePushUnsubscribe(request, env, {
   fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto
 } = {}) {
-  if (!isPushBackendConfigured(env)) {
+  const cfg = getPushConfig(env);
+  if (!cfg) {
     return jsonResponse({ ok: true, configured: false });
   }
 
-  let body;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonResponse({ ok: false, error: "Invalid JSON body" }, 400);
-  }
+  const parsedBody = await readJsonBody(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const body = parsedBody.body;
 
   const fcmToken = typeof body?.fcmToken === "string" ? body.fcmToken.trim() : "";
   const topics = Array.isArray(body?.topics) ? body.topics.filter(isValidFcmTopic) : [];
@@ -270,8 +286,7 @@ async function handlePushUnsubscribe(request, env, {
 
   if (fcmToken && topics.length > 0) {
     try {
-      const serviceAccount = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
-      const accessToken = await getFcmAccessToken(serviceAccount, { fetchImpl, cryptoImpl });
+      const accessToken = await getFcmAccessToken(cfg.serviceAccount, { fetchImpl, cryptoImpl });
       await updateFcmTopicSubscriptions({
         fcmToken,
         addTopics: [],
@@ -284,12 +299,9 @@ async function handlePushUnsubscribe(request, env, {
     }
   }
 
-  if (bucketId && env.DB) {
+  if (bucketId) {
     try {
-      const nowSec = Math.floor(now.getTime() / 1000);
-      await env.DB.prepare(
-        `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
-      ).bind(nowSec, bucketId).run();
+      await decrementBucketSubscribers(cfg.db, bucketId, Math.floor(now.getTime() / 1000));
     } catch (err) {
       console.error("[amli-worker] push unsubscribe D1 update failed:", err);
       return jsonResponse({ ok: false, error: `Unsubscribe persistence failed: ${err?.message || "Unknown error"}` }, 500);
@@ -348,11 +360,5 @@ const workerHandler = {
   }
 };
 
-export {
-  DAILY_REPLENISH_CRON,
-  isPushBackendConfigured,
-  handlePushConfig,
-  handlePushSubscribe,
-  handlePushUnsubscribe
-};
+export { DAILY_REPLENISH_CRON };
 export default workerHandler;

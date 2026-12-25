@@ -14,6 +14,7 @@ import {
   getEffectiveAlertPrefs,
   getNotifPermission
 } from "./core-app.js";
+import { PUSH_STATIONS } from "./alert-prefs.js";
 
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
 const PUSH_CONFIG_ENDPOINT = "/api/push/config";
@@ -82,7 +83,8 @@ function buildPushSyncSignature(coords, timezone, calcSettings, prefs) {
   const qLng = Number.isFinite(lng) ? (Math.round(lng * 100) / 100).toFixed(2) : "";
   const calcKey = serializeNormalizedCalcSettingsKey(normalizeCalcSettings(calcSettings));
   const p = normalizeAlertPrefs(prefs);
-  return `${qLat},${qLng}|${timezone}|${calcKey}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${p.fajr ? 1 : 0}${p.shuruq ? 1 : 0}${p.dhuhr ? 1 : 0}${p.asr ? 1 : 0}${p.maghrib ? 1 : 0}${p.isha ? 1 : 0}${p.midnight ? 1 : 0}${p.nightPrayer ? 1 : 0}`;
+  const stationBits = PUSH_STATIONS.map(st => (p[st.prefKey] ? "1" : "0")).join("");
+  return `${qLat},${qLng}|${timezone}|${calcKey}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
 
 async function fetchPushConfig({ force = false, fetchImpl = globalThis.fetch } = {}) {
@@ -277,12 +279,7 @@ async function unsubscribeWebPush({ fetchImpl = globalThis.fetch } = {}) {
 }
 
 export {
-  PUSH_STATE_STORAGE_KEY,
-  PUSH_CONFIG_ENDPOINT,
-  PUSH_SUBSCRIBE_ENDPOINT,
-  PUSH_UNSUBSCRIBE_ENDPOINT,
   resetPushClientSessionCache,
-  isWebPushSupported,
   urlBase64ToUint8Array,
   getStoredWebPushState,
   fetchPushConfig,

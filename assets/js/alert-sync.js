@@ -1,7 +1,7 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
-import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, formatArCount, OBLIGATORY_ALERT_SOUND_KEYS, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer } from "./state.js";
-import { isAdhanClipMode, resolveStationSoundMode } from "./alert-prefs.js";
+import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer } from "./state.js";
+import { DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveStationSoundMode } from "./alert-prefs.js";
 import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
@@ -273,10 +273,6 @@ function serializeAlertPrefsForCache(prefs) {
   return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.iftar ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.extraStations ? 1 : 0}${prefs.hijriOccasions ? 1 : 0}|${fastFilterSig()}`;
 }
 
-function formatPreAlertBody(st, targetFmt) {
-  return `بعد ${formatArCount(st.preAlertMinutes, { one: "دقيقة واحدة", two: "دقيقتين", few: "دقائق", many: "دقيقة", other: "دقيقة" })} يحين وقت ${st.name} (${targetFmt})`;
-}
-
 function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted = false, isStationExcused = null } = {}) {
   const checkExcused = st => {
     const baseId = getBaseAlertStationId(st);
@@ -333,19 +329,6 @@ function getValidFiredAlertDayKeys(todayKey) {
   const baseCivil = { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
   return [-1, 0, 1].map(d => TzDate.shiftCivilDate(baseCivil, d).key);
 }
-
-const DIRECT_ALERT_PREF_MAP = {
-  subh: "fajr",
-  shuruq: "shuruq",
-  dhuhr: "dhuhr",
-  asr: "asr",
-  maghrib: "maghrib",
-  isha: "isha",
-  imsak: "imsak",
-  iftar: "iftar",
-  midnight: "midnight",
-  layl: "nightPrayer"
-};
 
 function getStationAlertPrefKey(stationId) {
   if (Object.hasOwn(DIRECT_ALERT_PREF_MAP, stationId)) return DIRECT_ALERT_PREF_MAP[stationId];
@@ -541,13 +524,20 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
     };
     if (st.isPreAlert) {
       const targetFmt = fmtTime(st.targetTime || st.time);
+      const copy = buildStationNotificationCopy({
+        stationId: st.baseStationId || st.id,
+        stationName: st.name,
+        formattedTime: targetFmt,
+        isPreAlert: true,
+        preAlertMinutes: st.preAlertMinutes
+      });
       items.push({
         ...baseItem,
         baseStationId: st.baseStationId || st.id,
         isPreAlert: true,
         preAlertMinutes: st.preAlertMinutes,
-        title: `مفاتيح الجنان — تذكير قبل ${st.name}`,
-        body: formatPreAlertBody(st, targetFmt),
+        title: copy.title,
+        body: copy.body,
         formattedTime: targetFmt
       });
     } else if (st.isHijriOccasion) {
@@ -679,7 +669,6 @@ function syncAlertScheduleFromState({ now = new Date(), force = false } = {}) {
   return syncScheduleToServiceWorker(ref, coreStations, force);
 }
 
-const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
 let nextStationAlertTimer = null;
 let nextStationAlertTargetMs = null;
 let nextStationScheduleMemo = null;
@@ -895,10 +884,17 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
     if (st.isPreAlert) {
       firedPreAlertStations.push(st);
       const targetFmt = fmtTime(st.targetTime || st.time);
-      showPrayerNotification(`مفاتيح الجنان — تذكير قبل ${st.name}`, {
+      const copy = buildStationNotificationCopy({
+        stationId: st.baseStationId || st.id,
+        stationName: st.name,
+        formattedTime: targetFmt,
+        isPreAlert: true,
+        preAlertMinutes: st.preAlertMinutes
+      });
+      showPrayerNotification(copy.title, {
         ...baseNotifOpts,
-        body: formatPreAlertBody(st, targetFmt),
-        data: { url: "/", stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
+        body: copy.body,
+        data: { url: copy.url, stationId: st.id, baseStationId: st.baseStationId || st.id, stationName: st.name, isPreAlert: true }
       });
     } else if (st.isHijriOccasion) {
       firedMainStations.push(st);
@@ -919,13 +915,16 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       });
     } else {
       firedMainStations.push(st);
-      const clickUrl = OBLIGATORY_CLICK_ADHAN_SET.has(st.id)
-        ? `/?playAdhan=${encodeURIComponent(st.id)}`
-        : "/";
-      showPrayerNotification(`مفاتيح الجنان — ${st.name}`, {
+      const copy = buildStationNotificationCopy({
+        stationId: st.id,
+        stationName: st.name,
+        formattedTime: fmtTime(st.time),
+        isPreAlert: false
+      });
+      showPrayerNotification(copy.title, {
         ...baseNotifOpts,
-        body: `حان الآن وقت ${st.name} (${fmtTime(st.time)})`,
-        data: { url: clickUrl, stationId: st.id, stationName: st.name, isPreAlert: false }
+        body: copy.body,
+        data: { url: copy.url, stationId: st.id, stationName: st.name, isPreAlert: false }
       });
     }
   }

@@ -1346,10 +1346,6 @@ const WorshipSchedule = {
   lookupDayBucketIds
 };
 
-if (typeof coreHooks !== "undefined" && coreHooks) {
-  coreHooks.getFastingDayRuling = getFastingDayRuling;
-}
-
 const EW_ANCHOR_TO_STATION_ANCHOR = Object.freeze({
   ...DYNAMIC_RESOLVED_ANCHOR_MAP,
   day_hour: "day_hour"
