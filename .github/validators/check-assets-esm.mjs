@@ -1656,10 +1656,16 @@ export async function validateStaticAssets() {
       Array.isArray(wrangler.triggers?.crons) && wrangler.triggers.crons.includes("* * * * *"),
       'wrangler.jsonc triggers.crons must include "* * * * *" for per-minute Adhan dispatch'
     );
-    assert(
-      Array.isArray(wrangler.d1_databases) && wrangler.d1_databases.some(db => db?.binding === "DB"),
-      'wrangler.jsonc d1_databases must bind "DB"'
-    );
+    if (wrangler.d1_databases !== undefined) {
+      assert(
+        Array.isArray(wrangler.d1_databases) && wrangler.d1_databases.some(db => db?.binding === "DB"),
+        'wrangler.jsonc d1_databases, when defined, must bind "DB"'
+      );
+      assert(
+        !wrangler.d1_databases.some(db => typeof db?.database_id === "string" && /REPLACE_WITH/i.test(db.database_id)),
+        "wrangler.jsonc d1_databases must not contain a placeholder database_id"
+      );
+    }
   } catch (err) {
     errors.push(`Invalid wrangler.jsonc: ${err.message}`);
   }
