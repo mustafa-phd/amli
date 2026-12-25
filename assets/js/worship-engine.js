@@ -1763,7 +1763,7 @@ function resolveSunsetToMaghribSpec(ctx, sOff, eOff) {
   return { start: eveningStart, end: clampWindowEnd(eveningStart, eveningEnd) };
 }
 
-function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
+function resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve = false) {
   const { pt, hourStepMs, now } = ctx;
   const eveStart = ctx.eveSunset || ctx.eveningSunset || pt.sunset;
   const isPreFajr = typeof ctx.isPreFajr === "boolean" ? ctx.isPreFajr : (!ctx.isAfterSunset && now < pt.fajr);
@@ -1793,11 +1793,11 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     const endOff = intOrZero(ew.end_offset_mins);
     const baseStart = new Date(pt.sunrise.getTime() + hrIdx * hourStepMs);
     const baseEnd = new Date(baseStart.getTime() + hourStepMs);
-    return { start: addMins(baseStart, startOff), end: addMins(baseEnd, endOff) };
+    return { window: { start: addMins(baseStart, startOff), end: addMins(baseEnd, endOff) }, fanOutCandidates: null };
   }
   if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
     const resolved = resolvePrayerTriggerWindow(ew, ctx);
-    if (resolved) return resolved;
+    if (resolved) return { window: resolved, fanOutCandidates: null };
   }
   if (Array.isArray(ew.windows) && ew.windows.length > 0) {
     const dowFiltered = Number.isInteger(ctx.islamicDow)
@@ -1823,7 +1823,10 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
       });
     }
     if (candidates.length > 0) {
-      return selectBestCandidateWindow(candidates, now, ctx);
+      return {
+        window: selectBestCandidateWindow(candidates, now, ctx),
+        fanOutCandidates: !hasPhaseTagged && candidates.length > 1 ? candidates : null
+      };
     }
   }
   const isEveWindow = isMatchedAsEve || ew.is_eve === true;
@@ -1833,23 +1836,27 @@ function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
     const startOff = applyOffsets && Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
     const endOff = applyOffsets && Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
     const nb = resolveNightBoundsForCtx(ctx, eveStart, isPreFajr);
-    return { start: addMins(nb.start, startOff), end: addMins(nb.end, endOff) };
+    return { window: { start: addMins(nb.start, startOff), end: addMins(nb.end, endOff) }, fanOutCandidates: null };
   }
   const startOff = intOrZero(ew.start_offset_mins);
   const endOff = intOrZero(ew.end_offset_mins);
   if (!isMatchedAsEve && ew.include_eve === true && ew.start_anchor === "sunset" && ew.end_anchor === "sunset") {
     const dayStart = addMins(pt.sunrise, startOff);
-    return { start: dayStart, end: clampWindowEnd(dayStart, addMins(pt.sunset, endOff)) };
+    return { window: { start: dayStart, end: clampWindowEnd(dayStart, addMins(pt.sunset, endOff)) }, fanOutCandidates: null };
   }
   if ((ew.start_anchor === "sunset" || ew.start_anchor === "maghrib") && ew.end_anchor === "next_fajr" && isPreFajr) {
     const prevStart = addMins(ew.start_anchor === "sunset" ? eveStart : pt.maghrib, startOff);
-    return { start: prevStart, end: clampWindowEnd(prevStart, addMins(pt.fajr, endOff)) };
+    return { window: { start: prevStart, end: clampWindowEnd(prevStart, addMins(pt.fajr, endOff)) }, fanOutCandidates: null };
   }
   if (ew.start_anchor === "sunset" && ew.end_anchor === "maghrib") {
-    return resolveSunsetToMaghribSpec(ctx, startOff, endOff);
+    return { window: resolveSunsetToMaghribSpec(ctx, startOff, endOff), fanOutCandidates: null };
   }
   const start = addMins(resolveAnchorTime(ew.start_anchor, ctx, false, isEveWindow), startOff);
-  return { start, end: clampWindowEnd(start, addMins(resolveAnchorTime(ew.end_anchor, ctx, true, isEveWindow), endOff)) };
+  return { window: { start, end: clampWindowEnd(start, addMins(resolveAnchorTime(ew.end_anchor, ctx, true, isEveWindow), endOff)) }, fanOutCandidates: null };
+}
+
+function resolveExecutionWindow(ew, ctx, isMatchedAsEve = false) {
+  return resolveExecutionWindowWithCandidates(ew, ctx, isMatchedAsEve).window;
 }
 
 const WORSHIP_SLOT_RULES = [
@@ -2580,6 +2587,46 @@ function buildWorshipStations(now = new Date()) {
   const mafatihTimed = [];
   let extraUntimed = null;
 
+  function attachTimedEntryToDrawers(spec, effectiveAnchor, timedEntry, fanOutCandidates) {
+    const attachedStations = new Set();
+    const pushToStation = (stationId, entry) => {
+      if (!coreIdSet.has(stationId) || attachedStations.has(stationId)) return;
+      attachedStations.add(stationId);
+      if (!groupedMafatih.has(stationId)) groupedMafatih.set(stationId, []);
+      groupedMafatih.get(stationId).push(entry);
+    };
+    const ew = spec.it && spec.it.execution_window;
+    const prayerTriggers = Array.isArray(ew && ew.prayer_triggers) ? ew.prayer_triggers : null;
+    if (prayerTriggers && prayerTriggers.length > 1) {
+      for (let t = 0; t < prayerTriggers.length; t++) {
+        const trig = prayerTriggers[t];
+        const targetStationId = trig === "fajr" ? "subh" : trig;
+        const entryForStation = targetStationId === timedEntry.parentStationId
+          ? timedEntry
+          : { ...timedEntry, parentStationId: targetStationId };
+        pushToStation(targetStationId, entryForStation);
+      }
+    }
+    if (Array.isArray(fanOutCandidates) && fanOutCandidates.length > 1) {
+      for (let c = 0; c < fanOutCandidates.length; c++) {
+        const cand = fanOutCandidates[c];
+        if (!cand || !cand.start || !cand.end) continue;
+        const candAnchor = (cand.startAnchor && EW_ANCHOR_TO_STATION_ANCHOR[cand.startAnchor]) || effectiveAnchor;
+        const targetStationId = resolveParentStationId(spec.it, spec.effectiveMode, candAnchor, spec.classified, state.showShuruq, spec.matchedAsEve, {
+          resolvedWindow: cand,
+          coreStations: base,
+          now
+        });
+        if (targetStationId === "standalone_timed" || targetStationId === "anytime_daily") continue;
+        const entryForStation = targetStationId === timedEntry.parentStationId
+          ? timedEntry
+          : { ...timedEntry, parentStationId: targetStationId, time: cand.start, endTime: cand.end };
+        pushToStation(targetStationId, entryForStation);
+      }
+    }
+    pushToStation(timedEntry.parentStationId, timedEntry);
+  }
+
   const specs = dailyBase.timedSpecs;
   for (let i = 0; i < specs.length; i++) {
     const spec = specs[i];
@@ -2589,11 +2636,13 @@ function buildWorshipStations(now = new Date()) {
 
     let effectiveAnchor = spec.effectiveAnchor;
     let resolvedWindow;
+    let fanOutCandidates = null;
     let winStartMs;
     let winEndMs;
 
     if (!isDep && reuseIndepWindows && spec.cachedWindow) {
       resolvedWindow = spec.cachedWindow;
+      fanOutCandidates = spec.cachedFanOutCandidates || null;
       winStartMs = spec.cachedStartMs;
       winEndMs = spec.cachedEndMs;
       if (spec.needsSubAnchorResolve && spec.cachedEffectiveAnchor) {
@@ -2611,9 +2660,18 @@ function buildWorshipStations(now = new Date()) {
           continue;
         }
       }
-      resolvedWindow = spec.useEwWindow
-        ? resolveExecutionWindow(ew, activeTimingCtx, spec.matchedAsEve)
-        : (resolveClassifiedWindow(effectiveAnchor, activeTimingCtx, spec.matchedAsEve) || (ew ? resolveExecutionWindow(ew, activeTimingCtx, spec.matchedAsEve) : null));
+      if (spec.useEwWindow) {
+        const resolvedEw = resolveExecutionWindowWithCandidates(ew, activeTimingCtx, spec.matchedAsEve);
+        resolvedWindow = resolvedEw.window;
+        fanOutCandidates = resolvedEw.fanOutCandidates;
+      } else {
+        resolvedWindow = resolveClassifiedWindow(effectiveAnchor, activeTimingCtx, spec.matchedAsEve);
+        if (!resolvedWindow && ew) {
+          const resolvedEw = resolveExecutionWindowWithCandidates(ew, activeTimingCtx, spec.matchedAsEve);
+          resolvedWindow = resolvedEw.window;
+          fanOutCandidates = resolvedEw.fanOutCandidates;
+        }
+      }
       if (!resolvedWindow) {
         if (!extraUntimed) extraUntimed = [];
         extraUntimed.push(buildUntimedDeedEntry(it, spec.isWeeklyMatch, spec.isOccasionMatch));
@@ -2626,6 +2684,7 @@ function buildWorshipStations(now = new Date()) {
       } else {
         indepBoundaries.collectRange(resolvedWindow.start, resolvedWindow.end);
         spec.cachedWindow = resolvedWindow;
+        spec.cachedFanOutCandidates = fanOutCandidates;
         spec.cachedStartMs = winStartMs;
         spec.cachedEndMs = winEndMs;
         spec.cachedEffectiveAnchor = effectiveAnchor;
@@ -2664,28 +2723,7 @@ function buildWorshipStations(now = new Date()) {
     if (timedEntry.isStandaloneTimed) {
       standaloneTimedDeeds.push(timedEntry);
     } else if (timedEntry.parentStationId !== "anytime_daily") {
-      const prayerTriggers = Array.isArray(ew && ew.prayer_triggers) ? ew.prayer_triggers : null;
-      if (prayerTriggers && prayerTriggers.length > 1) {
-        const attachedStations = new Set();
-        for (let t = 0; t < prayerTriggers.length; t++) {
-          const trig = prayerTriggers[t];
-          const targetStationId = trig === "fajr" ? "subh" : trig;
-          if (!coreIdSet.has(targetStationId) || attachedStations.has(targetStationId)) continue;
-          attachedStations.add(targetStationId);
-          const entryForStation = targetStationId === timedEntry.parentStationId
-            ? timedEntry
-            : { ...timedEntry, parentStationId: targetStationId };
-          if (!groupedMafatih.has(targetStationId)) groupedMafatih.set(targetStationId, []);
-          groupedMafatih.get(targetStationId).push(entryForStation);
-        }
-        if (!attachedStations.has(timedEntry.parentStationId)) {
-          if (!groupedMafatih.has(timedEntry.parentStationId)) groupedMafatih.set(timedEntry.parentStationId, []);
-          groupedMafatih.get(timedEntry.parentStationId).push(timedEntry);
-        }
-      } else {
-        if (!groupedMafatih.has(timedEntry.parentStationId)) groupedMafatih.set(timedEntry.parentStationId, []);
-        groupedMafatih.get(timedEntry.parentStationId).push(timedEntry);
-      }
+      attachTimedEntryToDrawers(spec, effectiveAnchor, timedEntry, fanOutCandidates);
     }
   }
 

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v94';
+const CACHE_NAME = 'amli-v95';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -23,6 +23,7 @@ function getCache(name) {
 }
 const ALERT_SCHEDULE_KEY = './__prayer_schedule__.json';
 const ALERT_FIRED_KEY = './__prayer_fired__.json';
+const PRECACHE_HASHES_KEY = './__precache_hashes__.json';
 const LEGACY_DETAIL_CLEANUP_MARKER_KEY = './__legacy_deed_citation_cleanup_v2__.json';
 const LEGACY_DEED_MIGRATION_MARKER_V1_KEY = './__deed_source_migration_v1__.json';
 const DEFAULT_ALERT_CATCHUP_MS = 5 * 60 * 1000;
@@ -46,17 +47,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=94',
+  './assets/icons/sprite.svg?v=95',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=94',
-  './assets/css/base.min.css?v=94',
+  './assets/js/skeleton-boot.min.js?v=95',
+  './assets/css/base.min.css?v=95',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=94',
-    './assets/js/pages/times.min.js?v=94',
+    './assets/css/times.min.css?v=95',
+    './assets/js/pages/times.min.js?v=95',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -64,8 +65,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=94',
-    './assets/js/pages/calendar.min.js?v=94',
+    './assets/css/calendar.min.css?v=95',
+    './assets/js/pages/calendar.min.js?v=95',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -73,23 +74,23 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=94',
-    './assets/js/pages/library.min.js?v=94',
+    './assets/css/library.min.css?v=95',
+    './assets/js/pages/library.min.js?v=95',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=94',
-    './assets/js/pages/tracker.min.js?v=94',
+    './assets/css/tracker.min.css?v=95',
+    './assets/js/pages/tracker.min.js?v=95',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=94',
-    './assets/js/pages/settings.min.js?v=94',
+    './assets/css/settings.min.css?v=95',
+    './assets/js/pages/settings.min.js?v=95',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -97,16 +98,16 @@ const ROUTE_ASSETS = {
     './assets/js/collections-prefs.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=94',
-    './assets/css/aml.min.css?v=94',
-    './assets/js/pages/aml.min.js?v=94',
+    './assets/css/deed-shared.min.css?v=95',
+    './assets/css/aml.min.css?v=95',
+    './assets/js/pages/aml.min.js?v=95',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=94',
+  './assets/css/overlays.min.css?v=95',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -127,6 +128,62 @@ const CORE_ASSETS = Array.from(new Set([
   ...Object.values(ROUTE_ASSETS).flat(),
   ...DEFERRED_FRESH_ASSETS
 ]));
+const PRECACHE_HASHES = Object.freeze({
+  './aml.html': '210b16bec034b025',
+  './assets/css/aml.min.css': '885b26f698206557',
+  './assets/css/base.min.css': '2cf8ba768972b41e',
+  './assets/css/calendar.min.css': '1fa100f680fafbce',
+  './assets/css/deed-shared.min.css': '7661748d6c07873e',
+  './assets/css/library.min.css': 'e8ca66a730bbd3de',
+  './assets/css/overlays.min.css': '187a4687d05f7b75',
+  './assets/css/settings.min.css': '4b05ffe1d1ec3fdb',
+  './assets/css/times.min.css': '348a4f21c12b8599',
+  './assets/css/tracker.min.css': '5ca5916b67d47784',
+  './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
+  './assets/js/adhan-audio.min.js': 'cd602f64f295f2c7',
+  './assets/js/astro-engine.min.js': '1ad7bfb4b167261e',
+  './assets/js/backup.min.js': 'cb3ecd1d0d92e128',
+  './assets/js/catalog-store.min.js': 'a4e18c71f164ef00',
+  './assets/js/catalog-sync.min.js': '4cb479a38881d897',
+  './assets/js/collections-prefs.min.js': '57d2e35256fac3dc',
+  './assets/js/core-app.min.js': 'd2447bf4e0876a3f',
+  './assets/js/detail-cache.min.js': '836f0ab370fcb210',
+  './assets/js/imsakiyah-modal.min.js': 'bfb0a0ae45ebb836',
+  './assets/js/location-hub.min.js': 'ecd49aed44c89eec',
+  './assets/js/location-ip.min.js': '4a9ce8d7562d7867',
+  './assets/js/notif-ui.min.js': 'eaa963c11700682d',
+  './assets/js/pages/aml.min.js': '255eb516049c70ae',
+  './assets/js/pages/calendar.min.js': '7b1084d5892d74fb',
+  './assets/js/pages/library.min.js': 'e7bf392c2ccf265c',
+  './assets/js/pages/settings.min.js': '135ca75005ae2a43',
+  './assets/js/pages/times-interactions.min.js': 'e83e01e14c9798c3',
+  './assets/js/pages/times.min.js': 'd7104bf498ae0667',
+  './assets/js/pages/tracker.min.js': '6b7d5502ac35caf7',
+  './assets/js/provenance-popover.min.js': '803f85c8c504d7b4',
+  './assets/js/qibla.min.js': 'edaab45fdc4111c2',
+  './assets/js/search-helpers.min.js': 'df208839a5318732',
+  './assets/js/skeleton-boot.min.js': '2c0c8cd9c1ad5fdb',
+  './assets/js/state.min.js': 'fcbc465da0b05544',
+  './assets/js/tasbih-modal.min.js': 'b5981a82ac7f34b2',
+  './assets/js/tasbih-state.min.js': 'ef67707d5f461f16',
+  './assets/js/ui-helpers.min.js': 'ada35cf39aec3c42',
+  './assets/js/worship-engine.min.js': 'b3e8fde328b37dc5',
+  './assets/js/worship-history.min.js': '8f76f43e4b22366c',
+  './calendar.html': '35cead0147223bac',
+  './data/calendar_schedule.json': 'b318215fe2439985',
+  './data/cities.json': '9f034b600d415c7c',
+  './data/mafatih_home_index.json': '997f1e9a19b01de8',
+  './data/sources_catalog.json': '5ac75641813993e4',
+  './index.html': 'ee06721a68e1e7f4',
+  './library.html': 'f9b17ce99fde2b34',
+  './manifest.json': 'ee66211ca226211e',
+  './settings.html': '82f4ba11c6e34986',
+  './tracker.html': 'e720451e77ea9cb2'
+});
+function normalizeAssetHashKey(url) {
+  const q = url.indexOf('?');
+  return q >= 0 ? url.slice(0, q) : url;
+}
 const SELF_ORIGIN = self.location.origin;
 const ROOT_PATH = new URL('./', self.location.href).pathname;
 const MANIFEST_PATH = new URL('./manifest.json', self.location.href).pathname;
@@ -243,8 +300,8 @@ function warmSecondaryRoutes() {
         try {
           let res;
           if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
-            res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'force-cache' });
-            if (!res || res.status === 404) res = await fetch(url, { cache: 'force-cache' });
+            res = await fetch(HTML_CLEAN_ROUTES[url], { cache: 'default' });
+            if (!res || res.status === 404) res = await fetch(url, { cache: 'default' });
           } else {
             res = await fetch(url, { cache: 'default' });
           }
@@ -273,8 +330,59 @@ function warmSecondaryRoutes() {
   return secondaryWarmPromise;
 }
 
-async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
+async function precacheAssets(cache, urls, { isUpgrade = true, prevCacheName = null } = {}) {
   const immutableCache = await getCache(STATIC_IMMUTABLE_CACHE);
+  const baseHref = self.location?.href || 'https://amli.local/';
+  let prevCache = null;
+  let prevHashes = null;
+  let prevByPathname = null;
+
+  if (isUpgrade && prevCacheName) {
+    try {
+      prevCache = await caches.open(prevCacheName);
+      const prevHashesRes = await prevCache.match(PRECACHE_HASHES_KEY);
+      if (prevHashesRes?.ok) {
+        const parsed = await prevHashesRes.json();
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          prevHashes = parsed;
+          prevByPathname = new Map();
+          const prevKeys = await prevCache.keys();
+          for (const req of prevKeys) {
+            const reqUrl = typeof req === 'string' ? req : req?.url;
+            if (!reqUrl) continue;
+            try {
+              prevByPathname.set(new URL(reqUrl, baseHref).pathname, req);
+            } catch {}
+          }
+        }
+      }
+    } catch {
+      prevCache = null;
+      prevHashes = null;
+      prevByPathname = null;
+    }
+  }
+
+  async function tryCarryOver(url) {
+    if (!prevCache || !prevHashes || !prevByPathname) return false;
+    const hashKey = normalizeAssetHashKey(url);
+    const newHash = PRECACHE_HASHES[hashKey];
+    if (!newHash || prevHashes[hashKey] !== newHash) return false;
+    let pathname;
+    try {
+      pathname = new URL(hashKey, baseHref).pathname;
+    } catch {
+      return false;
+    }
+    const prevReq = prevByPathname.get(pathname);
+    if (!prevReq) return false;
+    const prevRes = await prevCache.match(prevReq);
+    if (!prevRes || !prevRes.ok || prevRes.status !== 200) return false;
+    const clean = await sanitizeResponse(prevRes.clone());
+    if (clean.redirected) return false;
+    await cache.put(url, clean);
+    return true;
+  }
 
   async function putPrecachedResponse(targetCache, url, res) {
     if (!res || !res.ok || res.status !== 200) {
@@ -292,6 +400,8 @@ async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
       return;
     }
 
+    if (isUpgrade && await tryCarryOver(url)) return;
+
     if (Object.hasOwn(HTML_CLEAN_ROUTES, url)) {
       const htmlFetchOpts = isUpgrade ? { cache: 'no-cache' } : { cache: 'force-cache' };
       let res = await fetch(HTML_CLEAN_ROUTES[url], htmlFetchOpts);
@@ -307,24 +417,46 @@ async function precacheAssets(cache, urls, { isUpgrade = true } = {}) {
   }
 
   await runWithConcurrency(urls, PRECACHE_CONCURRENCY, precacheOne);
+
+  if (isUpgrade && prevHashes) {
+    const precachedSet = new Set(urls);
+    const carryOverCandidates = [];
+    for (const url of [...CORE_ASSETS, ...OVERLAY_WARMUP_ASSETS]) {
+      if (!precachedSet.has(url) && !isImmutableStaticAsset(url)) {
+        carryOverCandidates.push(url);
+      }
+    }
+    await runWithConcurrency(carryOverCandidates, PRECACHE_CONCURRENCY, async url => {
+      try { await tryCarryOver(url); } catch {}
+    });
+  }
+
+  await cache.put(
+    PRECACHE_HASHES_KEY,
+    new Response(JSON.stringify(PRECACHE_HASHES), {
+      status: 200,
+      headers: { 'content-type': 'application/json; charset=utf-8' }
+    })
+  );
 }
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const existingKeys = await caches.keys();
-    const isUpgrade = existingKeys.some(k => (k.startsWith('amli-v') || k.startsWith('mafatih-m3-v')) && k !== CACHE_NAME);
-    let urlsToPrecache = CORE_ASSETS;
-    if (!isUpgrade) {
-      let clientsList = [];
-      try {
-        if (typeof self.clients?.matchAll === 'function') {
-          clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-        }
-      } catch {}
-      urlsToPrecache = selectFreshInstallAssets(clientsList);
-    }
+    const prevAmliCaches = existingKeys
+      .filter(k => k.startsWith('amli-v') && k !== CACHE_NAME)
+      .sort((a, b) => (Number((b.match(/-v(\d+)$/) || [])[1]) || 0) - (Number((a.match(/-v(\d+)$/) || [])[1]) || 0));
+    const prevCacheName = prevAmliCaches[0] || null;
+    const isUpgrade = Boolean(prevCacheName || existingKeys.some(k => k.startsWith('mafatih-m3-v')));
+    let clientsList = [];
+    try {
+      if (typeof self.clients?.matchAll === 'function') {
+        clientsList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+      }
+    } catch {}
+    const urlsToPrecache = selectFreshInstallAssets(clientsList);
     const c = await getCache(CACHE_NAME);
-    await precacheAssets(c, urlsToPrecache, { isUpgrade });
+    await precacheAssets(c, urlsToPrecache, { isUpgrade, prevCacheName });
   })());
   self.skipWaiting();
 });

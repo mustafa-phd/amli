@@ -55,19 +55,21 @@
         window.__amlChunkPrefetch = { bucket, promise, controller: ctrl };
       }
     } else if (document.head) {
-      const addLink = (rel, href, asFetch) => {
+      const addLink = (rel, href, asFetch, priority = "low") => {
         const lk = document.createElement("link");
         lk.rel = rel;
         if (asFetch) { lk.as = "fetch"; lk.crossOrigin = "anonymous"; }
-        if (typeof lk.setAttribute === "function") lk.setAttribute("fetchpriority", "low");
-        else lk.fetchPriority = "low";
+        if (priority) {
+          if (typeof lk.setAttribute === "function") lk.setAttribute("fetchpriority", priority);
+          else lk.fetchPriority = priority;
+        }
         lk.href = href;
         document.head.appendChild(lk);
       };
       if (route === "index") {
         if (get("mafatih_catalog_idb_warm_home_v1") !== "1") {
-          addLink("preload", "./data/mafatih_home_index.json", 1);
-          addLink("preload", "./data/calendar_schedule.json", 1);
+          addLink("preload", "./data/mafatih_home_index.json", 1, "high");
+          addLink("preload", "./data/calendar_schedule.json", 1, "high");
         }
       } else if (route === "calendar") {
         if (get("mafatih_catalog_idb_warm_full_v1") !== "1") addLink("preload", "./data/mafatih_index.json", 1);

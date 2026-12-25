@@ -2336,16 +2336,6 @@ function renderWorshipTimes() {
   cancelDeferredSecondaryPass();
   clearDeferredLocationReflowState();
   const now = new Date();
-  if (!worshipBootState.firstCardPaintDone && !worshipCache.baseTimes && canDeferSecondaryRender()) {
-    getCachedBaseTimes(now);
-    deferredPostBarrierTimerId = setTimeout(() => {
-      deferredPostBarrierTimerId = null;
-      if (!worshipBootState.barrierActive && hasResolvedLocation()) {
-        renderWorshipTimes({ skipAlertSync });
-      }
-    }, 0);
-    return;
-  }
   state.stationsDayKey = getIslamicDayKey(now);
   state.stations = buildWorshipStations(now);
   const coreStations = getCoreStations();
@@ -2375,7 +2365,7 @@ function renderWorshipTimes() {
       renderTrackerChecklist(now);
     }
   };
-  if ((!wasFirstPaint || yieldSections) && canDeferSecondaryRender()) {
+  if (wasFirstPaint && yieldSections && canDeferSecondaryRender()) {
     deferredPostBarrierTimerId = setTimeout(() => {
       deferredPostBarrierTimerId = null;
       if (worshipBootState.barrierActive || !hasResolvedLocation()) return;
@@ -2393,6 +2383,13 @@ function renderWorshipTimes() {
   renderWorshipSections(now, state.stations);
   if (!state.renderedTabs.tracker) {
     state.dirtyTabs.tracker = true;
+  }
+  if (!wasFirstPaint && canDeferSecondaryRender()) {
+    deferredSecondaryPassTimerId = setTimeout(() => {
+      deferredSecondaryPassTimerId = null;
+      runPostRenderSecondary();
+    }, 0);
+    return;
   }
   runPostRenderSecondary();
 }

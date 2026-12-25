@@ -23,6 +23,8 @@ import {
   computeAutoHijriDate,
   monthLen,
   hijriToGregorian,
+  fmtTime,
+  fmtTimeWithSeconds,
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
 import {
@@ -2195,6 +2197,98 @@ export function validateAstroEngine() {
       const len1435 = monthLen(1435, 9);
       const len1465 = monthLen(1465, 9);
       assert((len1435 === 29 || len1435 === 30) && (len1465 === 29 || len1465 === 30), `Out-of-window monthLen fallback failed: 1435=${len1435}, 1465=${len1465}`);
+    } finally {
+      Intl.DateTimeFormat = OrigDTF;
+    }
+  }
+
+  // 25. Precomputed IANA timezone rules & pure-arithmetic Arabic clock ICU parity + zero-Intl hot path
+  {
+    const OrigDTF = Intl.DateTimeFormat;
+    const refCivil = (d, tz) => {
+      const parts = new OrigDTF("en-US", { year: "numeric", month: "2-digit", day: "2-digit", timeZone: tz }).formatToParts(d);
+      let y = 0, m = 0, day = 0;
+      for (const p of parts) {
+        if (p.type === "year") y = Number(p.value);
+        else if (p.type === "month") m = Number(p.value);
+        else if (p.type === "day") day = Number(p.value);
+      }
+      return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+    };
+    const refClock = (d, tz, withSec) => {
+      const opts = { hour: "2-digit", minute: "2-digit", hour12: true };
+      if (withSec) opts.second = "2-digit";
+      if (tz) opts.timeZone = tz;
+      return new OrigDTF("ar-IQ-u-nu-latn", opts).format(d);
+    };
+    const testZones = [
+      "UTC", "GMT", "Etc/GMT", "Etc/GMT-3", "Etc/GMT+5", "Etc/GMT-14", "Etc/GMT+12",
+      "Asia/Baghdad", "Asia/Tehran", "Asia/Kolkata", "Asia/Kathmandu", "Asia/Tokyo",
+      "America/New_York", "America/Indiana/Indianapolis", "America/Los_Angeles",
+      "Europe/London", "Europe/Berlin", "Australia/Sydney", "Pacific/Auckland"
+    ];
+    const dstSamples = [
+      new Date("2026-01-15T05:30:45Z"),
+      new Date("2026-03-08T06:59:30Z"), // US spring-forward -30s
+      new Date("2026-03-08T07:00:30Z"), // US spring-forward +30s
+      new Date("2026-03-29T00:59:30Z"), // EU/UK spring-forward -30s
+      new Date("2026-03-29T01:00:30Z"), // EU/UK spring-forward +30s
+      new Date("2026-06-21T23:45:12Z"),
+      new Date("2026-10-25T00:59:30Z"), // EU/UK fall-back -30s
+      new Date("2026-10-25T01:00:30Z"), // EU/UK fall-back +30s
+      new Date("2026-11-01T05:59:30Z"), // US fall-back -30s
+      new Date("2026-11-01T06:00:30Z"), // US fall-back +30s
+      new Date("2026-12-31T23:59:59Z")
+    ];
+
+    let hotIntlCalls = 0;
+    Intl.DateTimeFormat = function PatchedDTF(...args) {
+      hotIntlCalls++;
+      return new OrigDTF(...args);
+    };
+    try {
+      checks++;
+      // Cold validation of canonical IANA zones, UTC, Etc/GMT+-N must perform 0 Intl.DateTimeFormat calls
+      for (const tz of testZones) {
+        assert(TzDate.isValidTimeZone(tz) === true, `TzDate.isValidTimeZone(${tz}) must return true`);
+      }
+      // Civil date, zoned noon, shiftCalendarDate, and clock formatting parity across zones & DST boundaries
+      for (const tz of testZones) {
+        for (const dt of dstSamples) {
+          const gotCivil = TzDate.getCivilDate(dt, tz);
+          const expKey = refCivil(dt, tz);
+          assert(gotCivil.key === expKey, `TzDate.getCivilDate(${dt.toISOString()}, ${tz}) expected ${expKey}, got ${gotCivil.key}`);
+          const noon = TzDate.civilDateToZonedNoon(gotCivil, tz);
+          assert(TzDate.getCivilDate(noon, tz).key === expKey, `TzDate.civilDateToZonedNoon(${expKey}, ${tz}) drifted to ${TzDate.getCivilDate(noon, tz).key}`);
+          const noonParts = TzDate.getZonedClockParts(noon, tz);
+          assert(noonParts && noonParts.hour === 12 && noonParts.minute === 0, `TzDate.civilDateToZonedNoon(${expKey}, ${tz}) expected 12:00 local, got ${JSON.stringify(noonParts)}`);
+          const gotT = fmtTime(dt, tz);
+          const expT = refClock(dt, tz, false);
+          assert(gotT === expT, `fmtTime(${dt.toISOString()}, ${tz}) expected ${JSON.stringify(expT)}, got ${JSON.stringify(gotT)}`);
+          const gotTS = fmtTimeWithSeconds(dt, tz);
+          const expTS = refClock(dt, tz, true);
+          assert(gotTS === expTS, `fmtTimeWithSeconds(${dt.toISOString()}, ${tz}) expected ${JSON.stringify(expTS)}, got ${JSON.stringify(gotTS)}`);
+        }
+        const shifted = TzDate.shiftCalendarDate(dstSamples[0], 1, tz);
+        assert(TzDate.isValidDateObj(shifted), `TzDate.shiftCalendarDate failed for ${tz}`);
+      }
+      // All 24 hours character-for-character parity (including 12:xx ص and 12:xx م) + empty local timezone
+      for (let h = 0; h < 24; h++) {
+        const dt = new Date(Date.UTC(2026, 5, 15, h, 7, 9));
+        assert(fmtTime(dt, "UTC") === refClock(dt, "UTC", false), `fmtTime 24h parity mismatch at h=${h}`);
+        assert(fmtTimeWithSeconds(dt, "UTC") === refClock(dt, "UTC", true), `fmtTimeWithSeconds 24h parity mismatch at h=${h}`);
+        assert(fmtTime(dt, "") === refClock(dt, "", false), `fmtTime local parity mismatch at h=${h}`);
+        assert(fmtTimeWithSeconds(dt, "") === refClock(dt, "", true), `fmtTimeWithSeconds local parity mismatch at h=${h}`);
+      }
+      assert(hotIntlCalls === 0, `In-window canonical IANA TZ + Arabic clock hot paths must perform 0 Intl.DateTimeFormat constructions (got ${hotIntlCalls})`);
+
+      // Out-of-window year (2015) and legacy IANA alias (US/Eastern) fall back transparently to Intl
+      const oldDt = new Date("2015-07-04T16:30:00Z");
+      assert(TzDate.getCivilDate(oldDt, "America/New_York").key === refCivil(oldDt, "America/New_York"), "Out-of-window (2015) getCivilDate fallback mismatch");
+      assert(fmtTime(oldDt, "America/New_York") === refClock(oldDt, "America/New_York", false), "Out-of-window (2015) fmtTime fallback mismatch");
+      assert(TzDate.isValidTimeZone("US/Eastern") === true, "Legacy alias US/Eastern must validate via fallback");
+      assert(fmtTime(dstSamples[5], "US/Eastern") === refClock(dstSamples[5], "US/Eastern", false), "Legacy alias US/Eastern fmtTime fallback mismatch");
+      assert(TzDate.isValidTimeZone("Invalid/Zone_XYZ") === false, "Invalid timezone must return false");
     } finally {
       Intl.DateTimeFormat = OrigDTF;
     }

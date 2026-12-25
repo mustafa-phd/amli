@@ -781,7 +781,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=94";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=95";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1225,6 +1225,78 @@ const CIVIL_DATE_MINUTE_CACHE = new Map();
 const CIVIL_DATE_CACHE_MAX = 64;
 let localDatePartsFmt = null;
 let localDateTimePartsFmt = null;
+// Precomputed IANA timezone offset/DST rule table (2024-2035 inclusive) for zero-Intl hot paths
+const TZ_WIN_START_MS = 1704067200000;
+const TZ_WIN_END_MS = 2082758400000;
+const TZ_PREFIXES = ["Africa/", "America/", "Antarctica/", "Arctic/", "Asia/", "Atlantic/", "Australia/", "Europe/", "Indian/", "Pacific/"];
+const TZ_RULE_TABLE = [[0,"0/Abidjan,0/Accra,0/Bamako,0/Banjul,0/Bissau,0/Conakry,0/Dakar,0/Freetown,0/Lome,0/Monrovia,0/Nouakchott,0/Ouagadougou,0/Sao_Tome,1/Danmarkshavn,5/Reykjavik,5/St_Helena"],[180,"0/Addis_Ababa,0/Asmara,0/Asmera,0/Dar_es_Salaam,0/Djibouti,0/Kampala,0/Mogadishu,0/Nairobi,2/Syowa,4/Aden,4/Amman,4/Baghdad,4/Bahrain,4/Damascus,4/Kuwait,4/Qatar,4/Riyadh,7/Istanbul,7/Kirov,7/Minsk,7/Moscow,7/Simferopol,7/Volgograd,8/Antananarivo,8/Comoro,8/Mayotte"],[60,"0/Algiers,0/Bangui,0/Brazzaville,0/Douala,0/Kinshasa,0/Lagos,0/Libreville,0/Luanda,0/Malabo,0/Ndjamena,0/Niamey,0/Porto-Novo,0/Tunis"],[120,"0/Blantyre,0/Bujumbura,0/Gaborone,0/Harare,0/Johannesburg,0/Juba,0/Khartoum,0/Kigali,0/Lubumbashi,0/Lusaka,0/Maputo,0/Maseru,0/Mbabane,0/Tripoli,0/Windhoek,7/Kaliningrad"],["3c;3kso:50,5tyc:3c,5eho:50,5tyc:3c,5eho:50,5tyc:3c,5m9o:50,5m6c:3c,5m9o:50,5m6c:3c,5m9o:50,5m6c:3c,5m9o:50,5tyc:3c,5eho:50,5tyc:3c,5m9o:50,5m6c:3c,5m9o:50,5m6c:3c,5m9o:50,5m6c:3c,5m9o:50,5m6c:3c","0/Cairo"],["1o;24rc:0,12w0:1o,9q00:0,1ao0:1o,9q00:0,12w0:1o,5m6c:0","0/Casablanca,0/El_Aaiun"],["1o;2s1o:3c,6hc0:1o,4r40:3c,6hc0:1o,4r40:3c,6hc0:1o,4r40:3c,6p40:1o,4jc0:3c,6p40:1o,4jc0:3c,6p40:1o,4r40:3c,6hc0:1o,4r40:3c,6hc0:1o,4r40:3c,6p40:1o,4jc0:3c,6p40:1o,4jc0:3c,6p40:1o,4jc0:3c,6p40:1o","0/Ceuta,3/Longyearbyen,7/Amsterdam,7/Andorra,7/Belgrade,7/Berlin,7/Bratislava,7/Brussels,7/Budapest,7/Busingen,7/Copenhagen,7/Gibraltar,7/Ljubljana,7/Luxembourg,7/Madrid,7/Malta,7/Monaco,7/Oslo,7/Paris,7/Podgorica,7/Prague,7/Rome,7/San_Marino,7/Sarajevo,7/Skopje,7/Stockholm,7/Tirane,7/Vaduz,7/Vatican,7/Vienna,7/Warsaw,7/Zagreb,7/Zurich"],["-go;2580:-f0,7cec:-go,3w1o:-f0,7cec:-go,3w1o:-f0,7cec:-go,43to:-f0,7cec:-go,3w1o:-f0,7cec:-go,3w1o:-f0,7cec:-go,3w1o:-f0,7cec:-go,3w1o:-f0,7cec:-go,43to:-f0,7cec:-go,3w1o:-f0,7cec:-go,3w1o:-f0,7cec:-go,3w1o:-f0,7cec:-go","1/Adak"],["-f0;256c:-dc,7cec:-f0,3w1o:-dc,7cec:-f0,3w1o:-dc,7cec:-f0,43to:-dc,7cec:-f0,3w1o:-dc,7cec:-f0,3w1o:-dc,7cec:-f0,3w1o:-dc,7cec:-f0,3w1o:-dc,7cec:-f0,43to:-dc,7cec:-f0,3w1o:-dc,7cec:-f0,3w1o:-dc,7cec:-f0,3w1o:-dc,7cec:-f0","1/Anchorage,1/Juneau,1/Metlakatla,1/Nome,1/Sitka,1/Yakutat"],[-240,"1/Anguilla,1/Antigua,1/Aruba,1/Barbados,1/Blanc-Sablon,1/Boa_Vista,1/Campo_Grande,1/Caracas,1/Cuiaba,1/Curacao,1/Dominica,1/Grenada,1/Guadeloupe,1/Guyana,1/Kralendijk,1/La_Paz,1/Lower_Princes,1/Manaus,1/Marigot,1/Martinique,1/Montserrat,1/Port_of_Spain,1/Porto_Velho,1/Puerto_Rico,1/Santo_Domingo,1/St_Barthelemy,1/St_Kitts,1/St_Lucia,1/St_Thomas,1/St_Vincent,1/Tortola"],[-180,"1/Araguaina,1/Argentina/Buenos_Aires,1/Argentina/Catamarca,1/Argentina/Cordoba,1/Argentina/Jujuy,1/Argentina/La_Rioja,1/Argentina/Mendoza,1/Argentina/Rio_Gallegos,1/Argentina/Salta,1/Argentina/San_Juan,1/Argentina/San_Luis,1/Argentina/Tucuman,1/Argentina/Ushuaia,1/Bahia,1/Belem,1/Buenos_Aires,1/Catamarca,1/Cayenne,1/Cordoba,1/Fortaleza,1/Jujuy,1/Maceio,1/Mendoza,1/Montevideo,1/Paramaribo,1/Punta_Arenas,1/Recife,1/Santarem,1/Sao_Paulo,2/Palmer,2/Rothera,5/Stanley"],["-50;2kd0:-6o,61to:-50","1/Asuncion"],[-360,"1/Bahia_Banderas,1/Belize,1/Chihuahua,1/Costa_Rica,1/El_Salvador,1/Guatemala,1/Managua,1/Merida,1/Mexico_City,1/Monterrey,1/Regina,1/Swift_Current,1/Tegucigalpa,9/Galapagos"],[-300,"1/Bogota,1/Cancun,1/Cayman,1/Coral_Harbour,1/Eirunepe,1/Guayaquil,1/Jamaica,1/Lima,1/Panama,1/Rio_Branco"],["-bo;2530:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,43to:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,43to:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,3w1o:-a0,7cec:-bo","1/Boise,1/Cambridge_Bay,1/Ciudad_Juarez,1/Denver"],["-a0;251c:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,43to:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,43to:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,3w1o:-8c,7cec:-a0","1/Chicago,1/Indiana/Knox,1/Indiana/Tell_City,1/Matamoros,1/Menominee,1/North_Dakota/Beulah,1/North_Dakota/Center,1/North_Dakota/New_Salem,1/Ojinaga,1/Rankin_Inlet,1/Resolute"],["-50;2zx0:-6o,4r5o:-50","1/Coyhaique"],[-420,"1/Creston,1/Dawson,1/Dawson_Creek,1/Fort_Nelson,1/Hermosillo,1/Mazatlan,1/Phoenix,1/Whitehorse"],["-8c;24zo:-6o,7cec:-8c,3w1o:-6o,7cec:-8c,3w1o:-6o,7cec:-8c,43to:-6o,7cec:-8c,3w1o:-6o,7cec:-8c,3w1o:-6o,7cec:-8c,3w1o:-6o,7cec:-8c,3w1o:-6o,7cec:-8c,43to:-6o,7cec:-8c,3w1o:-6o,7cec:-8c,3w1o:-6o,7cec:-8c,3w1o:-6o,7cec:-8c","1/Detroit,1/Grand_Turk,1/Indiana/Indianapolis,1/Indiana/Marengo,1/Indiana/Petersburg,1/Indiana/Vevay,1/Indiana/Vincennes,1/Indiana/Winamac,1/Indianapolis,1/Iqaluit,1/Kentucky/Louisville,1/Kentucky/Monticello,1/Louisville,1/Nassau,1/New_York,1/Port-au-Prince,1/Toronto"],["-bo;2530:-a0,7cec:-bo,3w1o:-a0,7cec:-bo,3w1o:-a0","1/Edmonton,1/Inuvik"],["-6o;24y0:-50,7cec:-6o,3w1o:-50,7cec:-6o,3w1o:-50,7cec:-6o,43to:-50,7cec:-6o,3w1o:-50,7cec:-6o,3w1o:-50,7cec:-6o,3w1o:-50,7cec:-6o,3w1o:-50,7cec:-6o,43to:-50,7cec:-6o,3w1o:-50,7cec:-6o,3w1o:-50,7cec:-6o,3w1o:-50,7cec:-6o","1/Glace_Bay,1/Goose_Bay,1/Halifax,1/Moncton,1/Thule,5/Bermuda"],["-3c;2s1o:-1o,6hc0:-3c,4r40:-1o,6hc0:-3c,4r40:-1o,6hc0:-3c,4r40:-1o,6p40:-3c,4jc0:-1o,6p40:-3c,4jc0:-1o,6p40:-3c,4r40:-1o,6hc0:-3c,4r40:-1o,6hc0:-3c,4r40:-1o,6p40:-3c,4jc0:-1o,6p40:-3c,4jc0:-1o,6p40:-3c,4jc0:-1o,6p40:-3c","1/Godthab,1/Nuuk"],["-8c;24wc:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c,43s0:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c,43s0:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c,3w00:-6o,7cg0:-8c","1/Havana"],["-dc;254o:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,43to:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,43to:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,3w1o:-bo,7cec:-dc","1/Los_Angeles,1/Tijuana"],["-50;24wc:-3c,7cec:-50,3w1o:-3c,7cec:-50,3w1o:-3c,7cec:-50,43to:-3c,7cec:-50,3w1o:-3c,7cec:-50,3w1o:-3c,7cec:-50,3w1o:-3c,7cec:-50,3w1o:-3c,7cec:-50,43to:-3c,7cec:-50,3w1o:-3c,7cec:-50,3w1o:-3c,7cec:-50,3w1o:-3c,7cec:-50","1/Miquelon"],[-120,"1/Noronha,5/South_Georgia"],["-50;2zx0:-6o,4r5o:-50,6hac:-6o,4r5o:-50,6hac:-6o,4r5o:-50,6hac:-6o,4r5o:-50,6hac:-6o,4r5o:-50,6p2c:-6o,4jdo:-50,6p2c:-6o,4r5o:-50,6hac:-6o,4r5o:-50,6hac:-6o,4r5o:-50,6hac:-6o,4r5o:-50,6hac:-6o,4r5o:-50,6p2c:-6o,4jdo:-50","1/Santiago"],["-1o;99do:-3c,4r40:-1o,6hc0:-3c,4r40:-1o,6hc0:-3c,4r40:-1o,6p40:-3c,4jc0:-1o,6p40:-3c,4jc0:-1o,6p40:-3c,4r40:-1o,6hc0:-3c,4r40:-1o,6hc0:-3c,4r40:-1o,6p40:-3c,4jc0:-1o,6p40:-3c,4jc0:-1o,6p40:-3c,4jc0:-1o,6p40:-3c","1/Scoresbysund"],["-5u;24x6:-46,7cec:-5u,3w1o:-46,7cec:-5u,3w1o:-46,7cec:-5u,43to:-46,7cec:-5u,3w1o:-46,7cec:-5u,3w1o:-46,7cec:-5u,3w1o:-46,7cec:-5u,3w1o:-46,7cec:-5u,43to:-46,7cec:-5u,3w1o:-46,7cec:-5u,3w1o:-46,7cec:-5u,3w1o:-46,7cec:-5u","1/St_Johns"],["-dc;254o:-bo,7cec:-dc,3w1o:-bo,7cec:-dc,3w1o:-bo","1/Vancouver"],["-a0;251c:-8c,7cec:-a0,3w1o:-8c,7cec:-a0,3w1o:-8c","1/Winnipeg"],[480,"2/Casey,4/Brunei,4/Hong_Kong,4/Irkutsk,4/Kuala_Lumpur,4/Kuching,4/Macau,4/Makassar,4/Manila,4/Shanghai,4/Singapore,4/Taipei,4/Ulaanbaatar,6/Perth"],[420,"2/Davis,4/Bangkok,4/Barnaul,4/Ho_Chi_Minh,4/Hovd,4/Jakarta,4/Krasnoyarsk,4/Novokuznetsk,4/Novosibirsk,4/Phnom_Penh,4/Pontianak,4/Saigon,4/Tomsk,4/Vientiane,8/Christmas"],[600,"2/DumontDUrville,4/Ust-Nera,4/Vladivostok,6/Brisbane,6/Lindeman,9/Chuuk,9/Guam,9/Port_Moresby,9/Saipan,9/Truk"],["ic;2zeo:go,5m80:ic,5m80:go,5m80:ic,5m80:go,5m80:ic,5m80:go,5m80:ic,5m80:go,5m80:ic,5m80:go,5u00:ic,5m80:go,5m80:ic,5m80:go,5m80:ic,5m80:go,5m80:ic,5m80:go,5m80:ic,5m80:go,5m80:ic,5m80:go,5u00:ic","2/Macquarie,6/Hobart,6/Melbourne,6/Sydney"],[300,"2/Mawson,2/Vostok,4/Aqtau,4/Aqtobe,4/Ashgabat,4/Atyrau,4/Dushanbe,4/Karachi,4/Oral,4/Qyzylorda,4/Samarkand,4/Tashkent,4/Yekaterinburg,8/Kerguelen,8/Maldives"],["lo;2zbc:k0,5eg0:lo,5u00:k0,5eg0:lo,5u00:k0,5eg0:lo,5u00:k0,5eg0:lo,5u00:k0,5eg0:lo,5u00:k0,5m80:lo,5u00:k0,5eg0:lo,5u00:k0,5eg0:lo,5u00:k0,5eg0:lo,5u00:k0,5eg0:lo,5u00:k0,5eg0:lo,5u00:k0,5m80:lo","2/McMurdo,9/Auckland"],["0;2s1o:3c,6hc0:0,4r40:3c,6hc0:0,4r40:3c,6hc0:0,4r40:3c,6p40:0,4jc0:3c,6p40:0,4jc0:3c,6p40:0,4r40:3c,6hc0:0,4r40:3c,6hc0:0,4r40:3c,6p40:0,4jc0:3c,6p40:0,4jc0:3c,6p40:0,4jc0:3c,6p40:0","2/Troll"],["a0;1ue0:8c","4/Almaty,4/Qostanay"],[720,"4/Anadyr,4/Kamchatka,9/Fiji,9/Funafuti,9/Kwajalein,9/Majuro,9/Nauru,9/Tarawa,9/Wake,9/Wallis"],[240,"4/Baku,4/Dubai,4/Muscat,4/Tbilisi,4/Yerevan,7/Astrakhan,7/Samara,7/Saratov,7/Ulyanovsk,8/Mahe,8/Mauritius,8/Reunion"],["3c;2rwo:50,6hac:3c,4r5o:50,6hac:3c,4r5o:50,6hac:3c,4r5o:50,6p2c:3c,4jdo:50,6p2c:3c,4jdo:50,6p2c:3c,4r5o:50,6hac:3c,4r5o:50,6hac:3c,4r5o:50,6p2c:3c,4jdo:50,6p2c:3c,4jdo:50,6p2c:3c,4jdo:50,6p2c:3c","4/Beirut"],[360,"4/Bishkek,4/Dhaka,4/Omsk,4/Thimphu,4/Urumqi,8/Chagos"],[330,"4/Calcutta,4/Colombo,4/Kolkata"],[540,"4/Chita,4/Dili,4/Jayapura,4/Khandyga,4/Pyongyang,4/Seoul,4/Tokyo,4/Yakutsk,9/Palau"],["3c;2s1o:50,6hc0:3c,4r40:50,6hc0:3c,4r40:50,6hc0:3c,4r40:50,6p40:3c,4jc0:50,6p40:3c,4jc0:50,6p40:3c,4r40:50,6hc0:3c,4r40:50,6hc0:3c,4r40:50,6p40:3c,4jc0:50,6p40:3c,4jc0:50,6p40:3c,4jc0:50,6p40:3c","4/Famagusta,4/Nicosia,7/Athens,7/Bucharest,7/Chisinau,7/Helsinki,7/Kiev,7/Kyiv,7/Mariehamn,7/Riga,7/Sofia,7/Tallinn,7/Vilnius"],["3c;3e80:50,5tyc:3c,56po:50,61qc:3c,4r5o:50,6hac:3c,4r5o:50,6p2c:3c,4jdo:50,6p2c:3c,4jdo:50,6p2c:3c,4r5o:50,6hac:3c,4r5o:50,6hac:3c,4r5o:50,6p2c:3c,4jdo:50,6p2c:3c,4jdo:50,6p2c:3c,4jdo:50,6p2c:3c","4/Gaza,4/Hebron"],["3c;2ps0:50,6jic:3c,4oxo:50,6jic:3c,4oxo:50,6jic:3c,4oxo:50,6rac:3c,4h5o:50,6rac:3c,4h5o:50,6rac:3c,4oxo:50,6jic:3c,4oxo:50,6jic:3c,4oxo:50,6rac:3c,4h5o:50,6rac:3c,4h5o:50,6rac:3c,4h5o:50,6rac:3c","4/Jerusalem"],[270,"4/Kabul"],[345,"4/Kathmandu,4/Katmandu"],[660,"4/Magadan,4/Sakhalin,4/Srednekolymsk,9/Bougainville,9/Efate,9/Guadalcanal,9/Kosrae,9/Noumea,9/Pohnpei,9/Ponape"],[390,"4/Rangoon,4/Yangon,8/Cocos"],[210,"4/Tehran"],["-1o;2s1o:0,6hc0:-1o,4r40:0,6hc0:-1o,4r40:0,6hc0:-1o,4r40:0,6p40:-1o,4jc0:0,6p40:-1o,4jc0:0,6p40:-1o,4r40:0,6hc0:-1o,4r40:0,6hc0:-1o,4r40:0,6p40:-1o,4jc0:0,6p40:-1o,4jc0:0,6p40:-1o,4jc0:0,6p40:-1o","5/Azores"],["0;2s1o:1o,6hc0:0,4r40:1o,6hc0:0,4r40:1o,6hc0:0,4r40:1o,6p40:0,4jc0:1o,6p40:0,4jc0:1o,6p40:0,4r40:1o,6hc0:0,4r40:1o,6hc0:0,4r40:1o,6p40:0,4jc0:1o,6p40:0,4jc0:1o,6p40:0,4jc0:1o,6p40:0","5/Canary,5/Faeroe,5/Faroe,5/Madeira,7/Dublin,7/Guernsey,7/Isle_of_Man,7/Jersey,7/Lisbon,7/London"],[-60,"5/Cape_Verde"],["hi;2zfi:fu,5m80:hi,5m80:fu,5m80:hi,5m80:fu,5m80:hi,5m80:fu,5m80:hi,5m80:fu,5m80:hi,5m80:fu,5u00:hi,5m80:fu,5m80:hi,5m80:fu,5m80:hi,5m80:fu,5m80:hi,5m80:fu,5m80:hi,5m80:fu,5m80:hi,5m80:fu,5u00:hi","6/Adelaide,6/Broken_Hill"],[570,"6/Darwin"],[525,"6/Eucla"],["ic;2zd0:hi,5m8u:ic,5m76:hi,5m8u:ic,5m76:hi,5m8u:ic,5m76:hi,5m8u:ic,5m76:hi,5m8u:ic,5m76:hi,5u0u:ic,5m76:hi,5m8u:ic,5m76:hi,5m8u:ic,5m76:hi,5m8u:ic,5m76:hi,5m8u:ic,5m76:hi,5m8u:ic,5m76:hi,5u0u:ic","6/Lord_Howe"],[780,"9/Apia,9/Enderbury,9/Fakaofo,9/Tongatapu"],["mx;2zbc:l9,5eg0:mx,5u00:l9,5eg0:mx,5u00:l9,5eg0:mx,5u00:l9,5eg0:mx,5u00:l9,5eg0:mx,5u00:l9,5m80:mx,5u00:l9,5eg0:mx,5u00:l9,5eg0:mx,5u00:l9,5eg0:mx,5u00:l9,5eg0:mx,5u00:l9,5eg0:mx,5u00:l9,5m80:mx","9/Chatham"],["-8c;2zx0:-a0,4r5o:-8c,6hac:-a0,4r5o:-8c,6hac:-a0,4r5o:-8c,6hac:-a0,4r5o:-8c,6hac:-a0,4r5o:-8c,6p2c:-a0,4jdo:-8c,6p2c:-a0,4r5o:-8c,6hac:-a0,4r5o:-8c,6hac:-a0,4r5o:-8c,6hac:-a0,4r5o:-8c,6hac:-a0,4r5o:-8c,6p2c:-a0,4jdo:-8c","9/Easter"],[-540,"9/Gambier"],[-600,"9/Honolulu,9/Rarotonga,9/Tahiti"],[840,"9/Kiritimati"],[-570,"9/Marquesas"],[-660,"9/Midway,9/Niue,9/Pago_Pago"],["k0;2zd0:ic,5m80:k0,5m80:ic,5m80:k0,5m80:ic,5m80:k0,5m80:ic,5m80:k0,5m80:ic,5m80:k0,5m80:ic,5u00:k0,5m80:ic,5m80:k0,5m80:ic,5m80:k0,5m80:ic,5m80:k0,5m80:ic,5m80:k0,5m80:ic,5m80:k0,5m80:ic,5u00:k0","9/Norfolk"],[-480,"9/Pitcairn"]];
+let _tzRuleMap = null;
+let _supportedTzSet = null;
+
+function parseFixedOffsetTz(tz) {
+  if (tz === "UTC" || tz === "GMT" || tz === "Etc/UTC" || tz === "Etc/GMT" || tz === "Etc/GMT0" || tz === "Etc/GMT+0" || tz === "Etc/GMT-0") return 0;
+  if (tz.startsWith("Etc/GMT")) {
+    const m = /^Etc\/GMT([+-])(\d{1,2})$/.exec(tz);
+    if (m) {
+      const n = Number(m[2]);
+      if (m[1] === "+" && n >= 1 && n <= 12) return -n * 60;
+      if (m[1] === "-" && n >= 1 && n <= 14) return n * 60;
+    }
+  }
+  return null;
+}
+
+function getTzRuleMap() {
+  if (_tzRuleMap) return _tzRuleMap;
+  const map = new Map();
+  for (let i = 0; i < TZ_RULE_TABLE.length; i++) {
+    const [rule, zonesCsv] = TZ_RULE_TABLE[i];
+    const parts = zonesCsv.split(",");
+    for (let j = 0; j < parts.length; j++) {
+      const item = parts[j];
+      const name = item.length > 2 && item[1] === "/" && item[0] >= "0" && item[0] <= "9"
+        ? TZ_PREFIXES[Number(item[0])] + item.slice(2)
+        : item;
+      map.set(name, rule);
+    }
+  }
+  _tzRuleMap = map;
+  return map;
+}
+
+function decodeTzRule(raw) {
+  const semi = raw.indexOf(";");
+  const out = [Number.parseInt(raw.slice(0, semi), 36)];
+  const segs = raw.slice(semi + 1).split(",");
+  let acc = 0;
+  for (let i = 0; i < segs.length; i++) {
+    const colon = segs[i].indexOf(":");
+    acc += Number.parseInt(segs[i].slice(0, colon), 36);
+    out.push(acc, Number.parseInt(segs[i].slice(colon + 1), 36));
+  }
+  return out;
+}
+
+function getTzOffsetMinutes(utcMs, tz) {
+  const fixed = parseFixedOffsetTz(tz);
+  if (fixed !== null) return fixed;
+  if (utcMs < TZ_WIN_START_MS || utcMs >= TZ_WIN_END_MS) return null;
+  const map = getTzRuleMap();
+  let rule = map.get(tz);
+  if (rule === undefined) return null;
+  if (typeof rule === "number") return rule;
+  if (typeof rule === "string") {
+    rule = decodeTzRule(rule);
+    map.set(tz, rule);
+  }
+  const relMin = Math.floor((utcMs - TZ_WIN_START_MS) / 60000);
+  let off = rule[0];
+  for (let i = 1; i < rule.length; i += 2) {
+    if (relMin >= rule[i]) off = rule[i + 1];
+    else break;
+  }
+  return off;
+}
 
 export function isValidDateObj(d) {
   return Boolean(d && typeof d.getTime === "function" && !Number.isNaN(d.getTime()));
@@ -1276,6 +1348,17 @@ function isValidTimeZone(timeZone) {
   const tz = normalizeTimeZone(timeZone);
   if (!tz) return false;
   if (VALID_TZ_CACHE.has(tz)) return VALID_TZ_CACHE.get(tz);
+  if (parseFixedOffsetTz(tz) !== null || getTzRuleMap().has(tz)) {
+    VALID_TZ_CACHE.set(tz, true);
+    return true;
+  }
+  if (!_supportedTzSet && typeof Intl !== "undefined" && typeof Intl.supportedValuesOf === "function") {
+    try { _supportedTzSet = new Set(Intl.supportedValuesOf("timeZone")); } catch { _supportedTzSet = new Set(); }
+  }
+  if (_supportedTzSet && _supportedTzSet.has(tz)) {
+    VALID_TZ_CACHE.set(tz, true);
+    return true;
+  }
   getPartsFormatter(tz, false);
   return Boolean(VALID_TZ_CACHE.get(tz));
 }
@@ -1325,7 +1408,11 @@ function getCivilDate(date = new Date(), timeZone = "") {
   if (!tz) {
     result = buildCivilDate(d.getFullYear(), d.getMonth() + 1, d.getDate());
   } else {
-    try {
+    const offMin = getTzOffsetMinutes(d.getTime(), tz);
+    if (offMin !== null) {
+      const shifted = new Date(d.getTime() + offMin * 60000);
+      result = buildCivilDate(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, shifted.getUTCDate());
+    } else try {
       const fmt = getPartsFormatter(tz, false);
       const parts = fmt.formatToParts(d);
       let year = NaN;
@@ -1382,6 +1469,12 @@ function civilDateToZonedNoon(civilOrDate, timeZone = "") {
     return new Date(civil.year, civil.month - 1, civil.day, 12, 0, 0);
   }
   const guessMs = Date.UTC(civil.year, civil.month - 1, civil.day, 12, 0, 0);
+  const offMin = getTzOffsetMinutes(guessMs, tz);
+  if (offMin !== null) {
+    const candMs = guessMs - offMin * 60000;
+    const offMin2 = getTzOffsetMinutes(candMs, tz);
+    return new Date(guessMs - (offMin2 !== null ? offMin2 : offMin) * 60000);
+  }
   try {
     const parts = getPartsFormatter(tz, true).formatToParts(new Date(guessMs));
     let y = NaN, m = NaN, d = NaN, h = NaN, min = NaN;
@@ -1406,6 +1499,20 @@ function shiftCalendarDate(date = new Date(), deltaDays = 0, timeZone = "") {
   return civilDateToZonedNoon(shifted, timeZone);
 }
 
+function getZonedClockParts(date = new Date(), timeZone = "") {
+  const d = toSafeDate(date);
+  const tz = normalizeTimeZone(timeZone);
+  if (!tz) {
+    return { hour: d.getHours(), minute: d.getMinutes(), second: d.getSeconds() };
+  }
+  const offMin = getTzOffsetMinutes(d.getTime(), tz);
+  if (offMin !== null) {
+    const shifted = new Date(d.getTime() + offMin * 60000);
+    return { hour: shifted.getUTCHours(), minute: shifted.getUTCMinutes(), second: shifted.getUTCSeconds() };
+  }
+  return null;
+}
+
 const TzDate = {
   isValidDateObj,
   toSafeDate,
@@ -1417,7 +1524,8 @@ const TzDate = {
   shiftCivilDate,
   civilDateToUtcNoon,
   civilDateToZonedNoon,
-  shiftCalendarDate
+  shiftCalendarDate,
+  getZonedClockParts
 };
 
 export const CALC_SETTINGS_VERSION = 1;
