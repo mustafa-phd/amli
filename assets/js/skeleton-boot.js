@@ -19,7 +19,10 @@
     set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }
   };
   let cache = {};
-  try { cache = JSON.parse(store.get(TEXT_KEY) || "{}") || {}; } catch {}
+  const rawTextCache = store.get(TEXT_KEY);
+  if (rawTextCache) {
+    try { cache = JSON.parse(rawTextCache) || {}; } catch {}
+  }
 
   const hasText = el => /[^\s\u00a0\u200b]/.test(el.textContent || "");
   const release = el => {
@@ -38,8 +41,10 @@
 
   const hasSavedLoc = (() => {
     for (const k of ["mafatih_location_settings", "mafatih_location", "mafatih_coords"]) {
+      const raw = store.get(k);
+      if (!raw) continue;
       try {
-        const p = JSON.parse(store.get(k) || "null");
+        const p = JSON.parse(raw);
         if (!p || typeof p !== "object" || p.source === "default" || p.source === "unset") continue;
         const rla = p.lat ?? p.latitude, rln = p.lng ?? p.longitude;
         if (rla === null || rla === undefined || rla === "" || rln === null || rln === undefined || rln === "") continue;
@@ -52,48 +57,67 @@
   const LOC_DEP_IDS = new Set(["locationPillText", "bigClockName", "bigClockCd", "miniClockText", "miniClockCd", "dailyProgressCount", "settingsLocationSummary"]);
   if (!hasSavedLoc) {
     document.documentElement.dataset.locResolving = "1";
-    for (const id of LOC_DEP_IDS) delete cache[id];
+    if (rawTextCache) for (const id of LOC_DEP_IDS) delete cache[id];
   }
 
   /* ---- 1) text placeholders ---- */
   const els = [...document.querySelectorAll("[data-sk]")];
-  const candidate = el => {
-    if (!hasSavedLoc && LOC_DEP_IDS.has(el.id)) return null;
-    const e = entry(el.id);
-    if (!e || !e.v) return null;
-    if (el.hasAttribute("data-sk-cd")) {
-      const left = secondsOf(e.v);
-      if (left === null || !e.t) return null;
-      const rem = left - Math.round((now - e.t) / 1000);
-      return rem >= 0 ? clockOf(rem, e.v.split(":").length) : null;
+  const keepEls = [];
+  if (els.length) {
+    if (rawTextCache) {
+      const candidate = el => {
+        if (!hasSavedLoc && LOC_DEP_IDS.has(el.id)) return null;
+        const e = entry(el.id);
+        if (!e || !e.v) return null;
+        if (el.hasAttribute("data-sk-cd")) {
+          const left = secondsOf(e.v);
+          if (left === null || !e.t) return null;
+          const rem = left - Math.round((now - e.t) / 1000);
+          return rem >= 0 ? clockOf(rem, e.v.split(":").length) : null;
+        }
+        const ttl = parseFloat(el.getAttribute("data-sk-cache"));
+        return Number.isFinite(ttl) && ttl > 0 && now - e.t > ttl * 60000 ? null : e.v;
+      };
+      const wanted = new Map(els.map(el => [el, el.hasAttribute("data-sk-cache") || el.hasAttribute("data-sk-cd") ? candidate(el) : null]));
+      const groups = {};
+      for (const el of els) { const g = el.getAttribute("data-sk-group"); if (g) (groups[g] ||= []).push(el); }
+      for (const members of Object.values(groups)) if (members.some(el => wanted.get(el) === null)) members.forEach(el => wanted.set(el, null));
+      for (const el of els) { const v = wanted.get(el); if (v) { el.textContent = v; release(el); } }
     }
-    const ttl = parseFloat(el.getAttribute("data-sk-cache"));
-    return Number.isFinite(ttl) && ttl > 0 && now - e.t > ttl * 60000 ? null : e.v;
-  };
-  const wanted = new Map(els.map(el => [el, el.hasAttribute("data-sk-cache") || el.hasAttribute("data-sk-cd") ? candidate(el) : null]));
-  const groups = {};
-  for (const el of els) { const g = el.getAttribute("data-sk-group"); if (g) (groups[g] ||= []).push(el); }
-  for (const members of Object.values(groups)) if (members.some(el => wanted.get(el) === null)) members.forEach(el => wanted.set(el, null));
-  for (const el of els) { const v = wanted.get(el); if (v) { el.textContent = v; release(el); } }
 
-  let dirty = false, timer = 0;
-  const flushText = () => { if (dirty) { dirty = false; store.set(TEXT_KEY, JSON.stringify(cache)); } };
-  const saveSoon = () => { dirty = true; if (!timer) timer = setTimeout(() => { timer = 0; flushText(); }, 1500); };
-  for (const el of els) {
-    const id = el.id, keep = id && (el.hasAttribute("data-sk-cache") || el.hasAttribute("data-sk-cd"));
-    new MutationObserver(() => {
-      if (!hasText(el)) return;
-      if (el.hasAttribute("data-sk")) release(el);
-      if (keep && !(LOC_DEP_IDS.has(id) && document.documentElement.dataset.locResolving === "1")) {
-        const v = el.textContent.trim(), e = entry(id);
-        if (!e || e.v !== v || el.hasAttribute("data-sk-cd")) { cache[id] = { v, t: Date.now() }; saveSoon(); }
-      }
-    }).observe(el, { childList: true, characterData: true, subtree: true });
-    if (el.hasAttribute("data-sk")) setTimeout(() => {
-      if (LOC_DEP_IDS.has(id) && document.documentElement.dataset.locResolving === "1") return;
-      release(el);
-    }, TIMEOUT);
+    for (const el of els) {
+      const id = el.id;
+      if (id && (el.hasAttribute("data-sk-cache") || el.hasAttribute("data-sk-cd"))) keepEls.push(el);
+      if (!el.hasAttribute("data-sk")) continue;
+      let tid = 0;
+      const mo = new MutationObserver(() => {
+        if (!hasText(el)) return;
+        release(el);
+        mo.disconnect();
+        clearTimeout(tid);
+      });
+      mo.observe(el, { childList: true });
+      tid = setTimeout(() => {
+        mo.disconnect();
+        if (LOC_DEP_IDS.has(id) && document.documentElement.dataset.locResolving === "1") return;
+        release(el);
+      }, TIMEOUT);
+    }
   }
+
+  const flushText = () => {
+    if (!keepEls.length) return;
+    let changed = false;
+    const resolving = document.documentElement.dataset.locResolving === "1";
+    const t = Date.now();
+    for (const el of keepEls) {
+      const id = el.id;
+      if (!id || el.hasAttribute("data-sk") || (LOC_DEP_IDS.has(id) && resolving) || !hasText(el)) continue;
+      const v = el.textContent.trim(), e = entry(id);
+      if (!e || e.v !== v || el.hasAttribute("data-sk-cd")) { cache[id] = { v, t }; changed = true; }
+    }
+    if (changed) store.set(TEXT_KEY, JSON.stringify(cache));
+  };
 
   /* ---- 2) container snapshots ---- */
   const hash = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(36); };
@@ -103,10 +127,12 @@
   const isPlaceholder = el => el.childElementCount === 0 || el.dataset.bootSkeleton === "1" || el.dataset.locEmpty === "1";
   for (const el of snaps) {
     if (!hasSavedLoc && el.getAttribute("data-snap") === "worship") continue;
+    const rawSnap = store.get(SNAP_KEY + el.getAttribute("data-snap"));
+    if (!rawSnap) continue;
     let rec = null;
-    try { rec = JSON.parse(store.get(SNAP_KEY + el.getAttribute("data-snap")) || "null"); } catch {}
+    try { rec = JSON.parse(rawSnap); } catch {}
     const ttl = (parseFloat(el.getAttribute("data-snap-ttl")) || 15) * 60000;
-    if (rec && typeof rec.h === "string" && rec.s === signature(el) && now - rec.t < ttl && isPlaceholder(el)) {
+    if (rec && typeof rec.h === "string" && now - rec.t < ttl && isPlaceholder(el) && rec.s === signature(el)) {
       el.innerHTML = rec.h;
       el.removeAttribute("data-boot-skeleton");
       el.setAttribute("data-snap-restored", "1");

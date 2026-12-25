@@ -3,7 +3,7 @@
   if (!r) return;
   let ls = null, mode = "light", fs = 17, lh = 2.15, sepia = false, pathname = "", contrast = null;
   try { pathname = typeof location !== "undefined" && location.pathname || ""; } catch {}
-  const route = (pathname.match(/\/(aml|index|calendar|library)(?:\.html|\/)?$/) || [])[1] || (!pathname || pathname === "/" ? "index" : "");
+  const route = (pathname.match(/\/(aml|index|calendar|library|tracker|settings)(?:\.html|\/)?$/) || [])[1] || (!pathname || pathname === "/" ? "index" : "");
   const isAml = route === "aml";
   const get = k => ls?.getItem(k);
   const parseJson = k => { try { const v = get(k); return v ? JSON.parse(v) : null; } catch { return null; } };
@@ -92,6 +92,31 @@
               addLink("preload", "./data/mafatih_index.json", 1);
             }
           }
+        }
+      }
+    }
+    if ((route === "index" || route === "tracker" || route === "settings")
+      && typeof fetch === "function"
+      && (typeof navigator === "undefined" || navigator.onLine !== false)
+      && typeof location !== "undefined" && /^https?:$/.test(location.protocol || "")) {
+      const locSettings = parseJson("mafatih_location_settings");
+      if (locSettings?.onlineGeocodingEnabled !== false) {
+        const hasSavedLoc = obj => Boolean(
+          obj && typeof obj === "object"
+          && obj.source !== "default" && obj.source !== "unset"
+          && Number.isFinite(Number(obj.lat)) && Number.isFinite(Number(obj.lng))
+        );
+        if (!hasSavedLoc(locSettings) && !hasSavedLoc(parseJson("mafatih_location")) && !hasSavedLoc(parseJson("mafatih_coords"))) {
+          const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+          const tid = ctrl && typeof setTimeout === "function" ? setTimeout(() => ctrl.abort(), 6000) : null;
+          const promise = fetch("https://get.geojs.io/v1/ip/geo.json", {
+            headers: { Accept: "application/json" },
+            ...(ctrl ? { signal: ctrl.signal } : {})
+          }).finally(() => {
+            if (tid != null && typeof clearTimeout === "function") clearTimeout(tid);
+          });
+          promise.catch(() => {});
+          if (typeof window !== "undefined") window.__ipGeoPrefetch = { promise, controller: ctrl };
         }
       }
     }

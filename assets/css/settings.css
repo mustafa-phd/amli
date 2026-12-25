@@ -4,7 +4,7 @@
 .settings-page-title{display:inline-flex;align-items:center;gap:6px;font:700 1rem/1.375 var(--f);color:var(--c-on-surface)}
 .settings-page-title .ms{color:var(--c-primary)}
 .settings-card{display:flex;flex-direction:column;gap:10px;contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 260px}
-.settings-card[aria-labelledby="settingsFontTitle"]{content-visibility:visible;contain-intrinsic-size:none}
+.settings-card[aria-labelledby="settingsAppearanceTitle"],.settings-card[aria-labelledby="settingsFontTitle"]{content-visibility:visible;contain-intrinsic-size:none}
 .settings-card-title{display:inline-flex;align-items:center;gap:6px;font:700 0.8125rem/1.538 var(--f);color:var(--c-primary)}
 .settings-row,.settings-action-row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:56px;padding:10px 14px;border-radius:var(--shape-md);background:var(--c-sc-lowest)}
 .settings-row{cursor:pointer}

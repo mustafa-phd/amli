@@ -122,7 +122,7 @@
 .anytime-shelf-title{display:block;font:700 0.7813rem/1.44 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .anytime-shelf-sub{display:block;font:400 0.6563rem/1.429 var(--f);color:var(--c-on-surface-variant)}
 .anytime-shelf-right{display:inline-flex;align-items:center;gap:6px;flex:none}
-.anytime-shelf-badge{min-height:22px;padding:0 8px;font:700 0.6563rem/1.429 var(--f)}
+.anytime-shelf-badge{min-width:52px;min-height:22px;padding:0 8px;font:700 0.6563rem/1.429 var(--f)}
 .anytime-shelf-chev{color:var(--c-primary)}
 .anytime-shelf-panel{padding:0 12px 12px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));contain:layout style}
 .anytime-shelf-grid{display:grid;gap:8px;padding-top:10px;contain:layout style}
@@ -181,7 +181,7 @@
   .worship-options-disclosure{margin:0 0 20px}
   .worship-options-panel{padding:12px 14px;gap:10px}
   .worship-timings-row{padding-top:10px}
-  #worshipSections > .sec-title-row:first-child{margin-top:4px}
+  #worshipSections > .sec-title-row:first-child{margin-top:0;padding-top:4px}
   .sticky-clock-bar{inset-inline-start:var(--nav-rail-w);inset-inline-end:0}
 }
 @media (min-width:1024px){
