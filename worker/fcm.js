@@ -22,11 +22,17 @@ const defaultFetch = (...args) => globalThis.fetch(...args);
 let cachedAccessToken = null;
 let cachedTokenExpiresAtMs = 0;
 let cachedServiceAccountEmail = "";
+let cachedPrivateKeyPem = "";
+let cachedPrivateKeyCryptoImpl = null;
+let cachedPrivateKeyPromise = null;
 
 function resetFcmTokenCache() {
   cachedAccessToken = null;
   cachedTokenExpiresAtMs = 0;
   cachedServiceAccountEmail = "";
+  cachedPrivateKeyPem = "";
+  cachedPrivateKeyCryptoImpl = null;
+  cachedPrivateKeyPromise = null;
 }
 
 function bytesToBase64Url(bytes) {
@@ -90,14 +96,32 @@ function parseServiceAccount(raw) {
 }
 
 async function importRs256PrivateKey(pem, cryptoImpl = globalThis.crypto) {
+  if (
+    cachedPrivateKeyPromise &&
+    cachedPrivateKeyPem === pem &&
+    cachedPrivateKeyCryptoImpl === cryptoImpl
+  ) {
+    return cachedPrivateKeyPromise;
+  }
   const keyData = pemToArrayBuffer(pem);
-  return cryptoImpl.subtle.importKey(
+  const promise = cryptoImpl.subtle.importKey(
     "pkcs8",
     keyData,
     { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
     false,
     ["sign"]
   );
+  cachedPrivateKeyPem = pem;
+  cachedPrivateKeyCryptoImpl = cryptoImpl;
+  cachedPrivateKeyPromise = promise;
+  promise.catch(() => {
+    if (cachedPrivateKeyPromise === promise) {
+      cachedPrivateKeyPem = "";
+      cachedPrivateKeyCryptoImpl = null;
+      cachedPrivateKeyPromise = null;
+    }
+  });
+  return promise;
 }
 
 async function signGoogleServiceAccountJwt(serviceAccount, {
