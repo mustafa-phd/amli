@@ -1,21 +1,5 @@
 // Route-scoped ES module: lean cold-boot catalog loader, state hydration, manifest hash checks, and lazy IndexedDB sync wrappers.
-import {
-  coreHooks,
-  state,
-  MAFATIH_MANIFEST_HASHES_KEY,
-  MAFATIH_CATALOG_IDB_WARM_KEY,
-  MAFATIH_CATALOG_IDB_WARM_HOME_KEY,
-  MAFATIH_CATALOG_IDB_WARM_FULL_KEY,
-  readLocalStorageJson,
-  writeLocalStorageJson,
-  isPlainRecord,
-  safeGetStorageItem,
-  safeRemoveStorageItem,
-  indexSourcesCatalog,
-  syncSavedDeedMetaCache,
-  onFirstUserInteraction,
-  clearTimer
-} from "./state.js";
+import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, indexSourcesCatalog, onFirstUserInteraction, clearTimer } from "./state.js";
 
 const MAFATIH_IDB_CATALOG_KEY = "bundle_v1";
 const MAFATIH_IDB_HOME_CATALOG_KEY = "bundle_home_v1";
@@ -156,7 +140,7 @@ function hydrateCatalogState(bundle) {
   state.dataLoaded = true;
   state.dataError = null;
   if (state.catalogScope === "full") {
-    syncSavedDeedMetaCache();
+    import("./saved-deed-meta.js").then(m => m.syncSavedDeedMetaCache()).catch(() => {});
   }
   coreHooks.dayMatchCache?.clear();
   coreHooks.invalidateWorshipCache?.();

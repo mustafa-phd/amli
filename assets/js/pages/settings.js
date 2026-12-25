@@ -1,25 +1,8 @@
 // Page entry module: Display, Typography, Offline Library Pack & Data Settings (settings.html).
-import {
-  $,
-  $$,
-  coreHooks,
-  READER_FONT_DEFAULT,
-  READER_FONT_STEP,
-  READER_LINE_HEIGHT_DEFAULT,
-  QADA_LEDGER_KEY,
-  readLocalStorageJson,
-  writeLocalStorageJson,
-  isOfflineNow,
-  notifyBackupDataChanged,
-  state,
-  announceStatus,
-  formatArCount,
-  isolateLtr,
-  prefersReducedMotion,
-  normalizeQadaLedger,
-  cancelRaf,
-  clearTimer
-} from "../state.js";
+import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, isolateLtr, cancelRaf, clearTimer } from "../state.js";
+import { $$, isOfflineNow, prefersReducedMotion } from "../ui-helpers.js";
+import { normalizeQadaLedger } from "../qada-schema.js";
+import { getRequiredDetailBuckets } from "../detail-cache.js";
 import "../astro-engine.js";
 import {
   loadTasbihState,
@@ -42,7 +25,6 @@ import {
   openCalcSettingsModal,
   syncSettingsCalcSummary,
   closeModal,
-  getRequiredDetailBuckets,
   inspectCachedBuckets,
   downloadOfflineLibraryPack,
   clearOfflineLibraryPack,

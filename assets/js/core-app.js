@@ -1,25 +1,4 @@
-import TzDate, {
-  isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS,
-  cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings,
-  serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext,
-  ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus,
-  syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover,
-  $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY,
-  EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY,
-  notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson,
-  QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY,
-  HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY,
-  READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY,
-  LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY,
-  normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT,
-  READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS,
-  READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY,
-  IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS,
-  TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer,
-  DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS,
-  isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, normalizeUiDigits,
-  isolateLtr, isIosDevice, isIosSafariBrowser, getRequiredDetailBuckets
-} from "./state.js";
+import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, normalizeUiDigits, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
 const dayMatchCache = new Map();
@@ -143,8 +122,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=72";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=72";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=73";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=73";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -2138,7 +2117,7 @@ export {
   readCalcSettings, readHijriOffset, renderWorshipTimes, refreshWorshipProgressUI, syncHijriDisplay,
   syncReaderSaveButton, refreshQiblaLocationUI, SETTINGS_RETURN_STORAGE_KEY, MAX_TIMEOUT_MS, renderTrackerTab, renderTasbihUI,
   loadQadaLedger, scheduleNextSunsetRollover, isIosSafariBrowser, playAlertChime, playAdhanClip, stopAdhanPlayback,
-  handleAdhanBannerPlayClick, getRequiredDetailBuckets, inspectCachedBuckets, downloadOfflineLibraryPack,
+  handleAdhanBannerPlayClick, inspectCachedBuckets, downloadOfflineLibraryPack,
   clearOfflineLibraryPack, loadCatalogInBackground, loadCatalogManifest, syncDlgSourceButton, closeDlgSourcePopover,
   toggleDlgSourcePopover, renderProvenanceHtml, applyReaderPrefs, normalizeCalcSettings, getCalcSettingsKey,
   DEFAULT_CALC_SETTINGS, CALC_METHODS, renderTrackerChecklist, recordWorshipDhikr, flushWorshipHistorySave,

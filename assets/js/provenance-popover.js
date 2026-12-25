@@ -1,27 +1,9 @@
 // Lazy ES module: provenance-popover
 // Provenance, citations, source popover, and deed modal helpers (consolidated)
 
-import {
-  $,
-  $$,
-  state,
-  ic,
-  setSvgIcon,
-  isolateLtr,
-  WUDU_STEPS,
-  buildTasbihLaunchButtonsHtml,
-  syncChecklistAccordionSteps,
-  bindChecklistAccordionToggles,
-  coreHooks,
-  lazyHooks,
-  isAbortErr,
-  runAbortablePool,
-  DETAIL_CHUNK_STEP,
-  DETAIL_CHUNK_COUNT,
-  normalizeUiDigits,
-  indexSourcesCatalog,
-  fetchCachedDetailChunk
-} from "./state.js";
+import { $, state, ic, setSvgIcon, isolateLtr, WUDU_STEPS, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
+import { $$, buildTasbihLaunchButtonsHtml, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./ui-helpers.js";
+import { isAbortErr, runAbortablePool, DETAIL_CHUNK_COUNT, fetchCachedDetailChunk } from "./detail-cache.js";
 import {
   toast,
   escapeHtml,

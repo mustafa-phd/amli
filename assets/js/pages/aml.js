@@ -1,48 +1,8 @@
 // Page entry module: Standalone Deed Reader (aml.html).
 import * as TasbihStateMod from "../tasbih-state.js";
-import {
-  $,
-  $$,
-  el,
-  bindHooks,
-  coreHooks,
-  lazyHooks,
-  sharedRefs,
-  BOOKMARKS_KEY,
-  COLLECTIONS_KEY,
-  READING_PROGRESS_KEY,
-  DEFAULT_COLLECTION_ID,
-  FAVORITES_TAG,
-  READING_PROGRESS_MIN_CHARS,
-  READING_PROGRESS_DEBOUNCE_MS,
-  state,
-  ic,
-  setSvgIcon,
-  announceStatus,
-  setFieldError,
-  hideAndMoveFocus,
-  formatArCount,
-  stripArabicTashkeel,
-  normalizeUiDigits,
-  copyTextFallback,
-  prefersReducedMotion,
-  cancelRaf,
-  readLocalStorageJson,
-  writeLocalStorageJson,
-  notifyBackupDataChanged,
-  syncSavedDeedMetaCache,
-  DETAIL_CHUNK_STEP,
-  focusElementSafely,
-  syncDisclosureTrigger,
-  preserveFocusAcrossRender,
-  escapeAttrVal,
-  escapeIdSelector,
-  syncChecklistAccordionSteps,
-  bindChecklistAccordionToggles,
-  openNativeDialog,
-  closeNativeDialog,
-  bindDialogBackdropDismiss
-} from "../state.js";
+import { $, el, coreHooks, lazyHooks, sharedRefs, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, cancelRaf, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, DETAIL_CHUNK_STEP, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss } from "../state.js";
+import { $$, bindHooks, setFieldError, hideAndMoveFocus, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "../ui-helpers.js";
+import { syncSavedDeedMetaCache } from "../saved-deed-meta.js";
 import { bootPage, getRequestedDeedIdFromUrl, resolveDeedByIdForUrl } from "../core-app.js";
 
 const DEED_TASBIH_PRESETS = TasbihStateMod.DEED_TASBIH_PRESETS || {};

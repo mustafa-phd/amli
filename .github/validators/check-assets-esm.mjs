@@ -7,29 +7,14 @@ import { availableParallelism } from "node:os";
 import { dirname, posix, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
-  INLINE_BOOT_HTML_PAGES,
-  buildInlineBoot,
-  buildMinAssets,
-  extractInlineScripts
+  INLINE_BOOT_HTML_PAGES, buildInlineBoot, buildMinAssets, extractInlineScripts
 } from "./build-min-assets.mjs";
 import {
-  HTML_PAGES,
-  REPO_ROOT,
-  createAssert,
-  findMatchingDelim,
-  parseSwCacheInfo,
-  readJson,
-  readText,
-  repoPath,
-  runCli,
-  runSourceChecks,
-  skipDeclaratorInit,
-  skipDefaultInitializer,
-  tokenizeJs,
-  walkFiles
+  HTML_PAGES, REPO_ROOT, createAssert, findMatchingDelim, parseSwCacheInfo, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles
 } from "./lib/load-data.mjs";
 import { withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, NOOP_IDB_DETAIL_HOOKS } from "./lib/mocks.mjs";
-import { state, DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/state.js";
+import { state } from "../../assets/js/state.js";
+import { DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/detail-cache.js";
 import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 
@@ -1300,8 +1285,9 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   const catalogSyncDetailVer = parseDetailCacheVersion(readText("assets/js/catalog-sync.js"));
   assert(catalogSyncDetailVer !== null && catalogSyncDetailVer === detailCacheVer, `assets/js/catalog-sync.js DETAIL_CACHE_NAME (amli-details-v${catalogSyncDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
   const stateJs = readText("assets/js/state.js");
-  const stateDetailVer = parseDetailCacheVersion(stateJs);
-  assert(stateDetailVer !== null && stateDetailVer === detailCacheVer, `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
+  const detailCacheJs = readText("assets/js/detail-cache.js");
+  const detailCacheModVer = parseDetailCacheVersion(detailCacheJs);
+  assert(detailCacheModVer !== null && detailCacheModVer === detailCacheVer, `assets/js/detail-cache.js DETAIL_CACHE_NAME (amli-details-v${detailCacheModVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
   assert(swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'");
 
   const sharedShellMatch = swSrc.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);

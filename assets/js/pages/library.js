@@ -1,26 +1,10 @@
 // Page entry module: My Library & Custom Collections (library.html).
-import {
-  $,
-  $$,
-  el,
-  coreHooks,
-  DEFAULT_COLLECTION_ID,
-  BOOKMARKS_KEY,
-  COLLECTIONS_KEY,
-  readLocalStorageJson,
-  state,
-  ic,
-  setSvgIcon,
-  announceStatus,
-  setFieldError,
-  clearFieldError,
-  formatArCount,
-  normalizeUiDigits,
-  cancelRaf,
-  readSavedDeedMetaCache
-} from "../state.js";
+import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, cancelRaf } from "../state.js";
+import { $$, setFieldError, clearFieldError } from "../ui-helpers.js";
+import { readSavedDeedMetaCache } from "../saved-deed-meta.js";
 import "../astro-engine.js";
-import { focusElementSafely, preserveFocusAcrossRender, escapeAttrVal, renderDataPending, appendNodesInFrames } from "../state.js";
+import { focusElementSafely, appendNodesInFrames } from "../state.js";
+import { preserveFocusAcrossRender, escapeAttrVal, renderDataPending } from "../ui-helpers.js";
 import {
   bootPage,
   toast,

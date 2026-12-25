@@ -13,41 +13,11 @@ import {
 } from "./state.js";
 import { CALC_METHODS } from "./core-app.js";
 import {
-  loadCitiesCatalogData,
-  getLoadedCitiesCatalog,
-  findNearestCity,
-  formatCoordFallbackLabel,
-  isValidIanaTimeZone,
-  resolveTimezoneForCoords,
-  applyLocationUpdate,
-  detectLocationByIp,
-  autoDetectLocationByIpIfUnset
+  loadCitiesCatalogData, getLoadedCitiesCatalog, findNearestCity, formatCoordFallbackLabel, isValidIanaTimeZone, resolveTimezoneForCoords, applyLocationUpdate, detectLocationByIp, autoDetectLocationByIpIfUnset
 } from "./location-ip.js";
 import {
-  $,
-  el,
-  bindHooks,
-  setTextIfChanged,
-  setHiddenIfChanged,
-  coreHooks,
-  lazyHooks,
-  sharedRefs,
-  readLocalStorageJson,
-  writeLocalStorageJson,
-  isOfflineNow,
-  isValidCoords,
-  hasResolvedLocation,
-  state,
-  SVG_SPRITE_HREF,
-  ic,
-  announceStatus,
-  setFieldError,
-  clearFieldError,
-  hideAndMoveFocus,
-  isolateLtr,
-  isViewportMinWidth,
-  cancelRaf
-} from "./state.js";
+  $, el, setTextIfChanged, coreHooks, lazyHooks, sharedRefs, readLocalStorageJson, writeLocalStorageJson, isValidCoords, hasResolvedLocation, state, SVG_SPRITE_HREF, ic, announceStatus, isolateLtr, isViewportMinWidth, cancelRaf } from "./state.js";
+import { bindHooks, setHiddenIfChanged, isOfflineNow, setFieldError, clearFieldError, hideAndMoveFocus } from "./ui-helpers.js";
 const CALC_METHOD_ANGLES_HINT = Object.freeze({
   Jafari: `الفجر ${isolateLtr("16°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,
   Tehran: `الفجر ${isolateLtr("17.7°")} · المغرب ${isolateLtr("4.5°")} · العشاء ${isolateLtr("14°")}`,

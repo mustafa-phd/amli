@@ -6,38 +6,14 @@ import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
 import { extractRelativeStaticImports } from "./check-assets-esm.mjs";
 import {
-  REPO_ROOT,
-  runCli,
-  readJson,
-  readText,
-  walkFiles,
-  createAssert,
-  assertCoreAssetBudgets,
-  parseSwCacheInfo,
-  runSourceChecks
+  REPO_ROOT, runCli, readJson, readText, walkFiles, createAssert, assertCoreAssetBudgets, parseSwCacheInfo, runSourceChecks
 } from "./lib/load-data.mjs";
 import {
-  createMockElement,
-  createMockDocument,
-  createTasbihMockDocument,
-  withMockEnv,
-  createMockStorage,
-  createMockIndexedDB,
-  createFakeFrameScheduler,
-  createFakeTimerScheduler,
-  runInVmSandbox,
-  runThemeBootSandbox,
-  BAGHDAD_COORDS
+  createMockElement, createMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
 } from "./lib/mocks.mjs";
 import {
-  state,
-  coreHooks,
-  lazyHooks,
-  WORSHIP_HISTORY_KEY,
-  TASBIH_STATE_KEY,
-  normalizeTimerFilters,
-  prefersReducedMotion
-} from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters } from "../../assets/js/state.js";
+import { prefersReducedMotion } from "../../assets/js/ui-helpers.js";
 import {
   normAr,
   normArSearch,
@@ -1494,11 +1470,11 @@ async function validatePerfBudgets() {
   assert(overlaysCssBytes + deedSharedCssBytes > 40000 && overlaysCssBytes > 30000 && deedSharedCssBytes > 8000, `assets/css/overlays.css (${overlaysCssBytes} B) + assets/css/deed-shared.css (${deedSharedCssBytes} B) must contain extracted modal/overlay and shared deed rules`);
   const pageEntries = [
     { html: "index.html", entry: "assets/js/pages/times.min.js", expectedCount: 6 },
-    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 7 },
-    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 6 },
-    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 5 },
-    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 7 },
-    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 4, allowReaderModules: true }
+    { html: "calendar.html", entry: "assets/js/pages/calendar.min.js", expectedCount: 9 },
+    { html: "library.html", entry: "assets/js/pages/library.min.js", expectedCount: 8 },
+    { html: "tracker.html", entry: "assets/js/pages/tracker.min.js", expectedCount: 7 },
+    { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 12 },
+    { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 6, allowReaderModules: true }
   ];
   runSourceChecks(assert, pageEntries.map(({ html }) => ({
     file: html,

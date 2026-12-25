@@ -1,16 +1,6 @@
 // Shared state, constants, core DOM/a11y helpers, and hook registries (leaf ES module).
 export const coreHooks = Object.create(null);
 export const lazyHooks = Object.create(null);
-function bindHooks(required = [], optional = []) {
-  const out = Object.create(null);
-  for (const name of required) {
-    out[name] = (...args) => coreHooks[name](...args);
-  }
-  for (const name of optional) {
-    out[name] = (...args) => coreHooks[name]?.(...args);
-  }
-  return out;
-}
 export const sharedRefs = {
   activeCalcHubGuard: null,
   modalRequestToken: 0,
@@ -36,67 +26,6 @@ const HIJRI_MONTHS = [
   "رمضان","شوال","ذو القعدة","ذو الحجة"
 ];
 const DOW_NAMES = ["الأحد","الاثنين","الثلاثاء","الأربعاء","الخميس","الجمعة","السبت"];
-const GREGORIAN_MONTHS_AR = Object.freeze([
-  "كانون الثاني", "شباط", "آذار", "نيسان", "أيار", "حزيران",
-  "تموز", "آب", "أيلول", "تشرين الأول", "تشرين الثاني", "كانون الأول"
-]);
-
-function resolveGregorianParts(dateOrCivil, { utc = false } = {}) {
-  if (!dateOrCivil) return null;
-  if (dateOrCivil instanceof Date) {
-    if (Number.isNaN(dateOrCivil.getTime())) return null;
-    return utc
-      ? {
-          year: dateOrCivil.getUTCFullYear(),
-          month: dateOrCivil.getUTCMonth() + 1,
-          day: dateOrCivil.getUTCDate(),
-          dow: dateOrCivil.getUTCDay()
-        }
-      : {
-          year: dateOrCivil.getFullYear(),
-          month: dateOrCivil.getMonth() + 1,
-          day: dateOrCivil.getDate(),
-          dow: dateOrCivil.getDay()
-        };
-  }
-  if (typeof dateOrCivil === "object") {
-    const year = Number(dateOrCivil.year);
-    const month = Number(dateOrCivil.month);
-    const day = Number(dateOrCivil.day);
-    if (!Number.isFinite(year) || !Number.isFinite(month) || !Number.isFinite(day)) return null;
-    const dow = Number.isInteger(dateOrCivil.dow) ? dateOrCivil.dow : null;
-    return { year, month, day, dow };
-  }
-  return null;
-}
-
-function resolveGregorianWithMonth(dateOrCivil, opts = {}) {
-  const parts = resolveGregorianParts(dateOrCivil, opts);
-  if (!parts) return null;
-  return { ...parts, monthName: GREGORIAN_MONTHS_AR[parts.month - 1] || String(parts.month) };
-}
-
-function formatGregorianDateAr(dateOrCivil, opts = {}) {
-  const parts = resolveGregorianWithMonth(dateOrCivil, opts);
-  if (!parts) return "";
-  const base = `${parts.day} ${parts.monthName} ${parts.year}`;
-  if (opts?.weekday && Number.isInteger(parts.dow) && DOW_NAMES[parts.dow]) {
-    return `${DOW_NAMES[parts.dow]}، ${base}`;
-  }
-  return base;
-}
-
-function formatGregorianTimestampAr(dateOrIso) {
-  if (!dateOrIso) return "غير محدد";
-  const d = dateOrIso instanceof Date ? dateOrIso : new Date(dateOrIso);
-  if (Number.isNaN(d.getTime())) return "غير محدد";
-  const datePart = formatGregorianDateAr(d);
-  const hours24 = d.getHours();
-  const period = hours24 >= 12 ? "م" : "ص";
-  const hours12 = hours24 % 12 || 12;
-  const mins = String(d.getMinutes()).padStart(2, "0");
-  return `${datePart}، ${String(hours12).padStart(2, "0")}:${mins} ${period}`;
-}
 const WUDU_STEPS = [
   "النية: استحضار نية الوضوء قربةً إلى الله تعالى.",
   "غسل الوجه: غسل ما بين قصاص الشعر إلى الذقن طولاً، وما دارت عليه الإبهام والوسطى عرضاً من الأعلى إلى الأسفل.",
@@ -184,6 +113,18 @@ function cloneJsonValue(val) {
   return out;
 }
 
+const storageCacheResetListeners = new Set();
+
+function registerStorageCacheResetListener(fn) {
+  if (typeof fn === "function") storageCacheResetListeners.add(fn);
+}
+
+function notifyStorageCacheReset(key) {
+  for (const fn of storageCacheResetListeners) {
+    try { fn(key); } catch {}
+  }
+}
+
 function invalidateStorageCacheKey(key) {
   if (key === null || key === undefined) {
     clearStorageCache();
@@ -192,15 +133,13 @@ function invalidateStorageCacheKey(key) {
   const k = String(key);
   storageRawCache.delete(k);
   storageJsonCache.delete(k);
-  if (k === SAVED_DEED_META_KEY) {
-    resetSavedDeedMetaCache();
-  }
+  notifyStorageCacheReset(k);
 }
 
 function clearStorageCache() {
   storageRawCache.clear();
   storageJsonCache.clear();
-  resetSavedDeedMetaCache();
+  notifyStorageCacheReset(null);
 }
 
 function safeGetStorageItem(key, { fresh = false } = {}) {
@@ -228,11 +167,6 @@ function isLinkedBackupActiveCached() {
   return safeGetStorageItem(LINKED_BACKUP_ACTIVE_KEY) === "1";
 }
 
-function isExcusedPauseActiveCached() {
-  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
-  return raw === "1" || raw === "true";
-}
-
 function safeSetStorageItem(key, value) {
   const storage = getStorageOwner();
   if (!storage) return false;
@@ -245,9 +179,7 @@ function safeSetStorageItem(key, value) {
     if (cachedJson && cachedJson.raw !== str) {
       storageJsonCache.delete(k);
     }
-    if (k === SAVED_DEED_META_KEY && _savedDeedMetaRaw !== str) {
-      resetSavedDeedMetaCache();
-    }
+    notifyStorageCacheReset(k);
     return true;
   } catch {
     return false;
@@ -262,17 +194,11 @@ function safeRemoveStorageItem(key) {
     storage.removeItem(k);
     storageRawCache.set(k, null);
     storageJsonCache.delete(k);
-    if (k === SAVED_DEED_META_KEY) {
-      resetSavedDeedMetaCache();
-    }
+    notifyStorageCacheReset(k);
     return true;
   } catch {
     return false;
   }
-}
-
-function isOfflineNow() {
-  return typeof navigator !== "undefined" && navigator.onLine === false;
 }
 
 const ISO_DATE_KEY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -355,15 +281,6 @@ function getFastingDayInfo({ month, day, dow = null, daysInMonth = 30 } = {}) {
   };
 }
 
-function isObligatoryFastingHijriDate(dateKeyOrObj) {
-  if (!dateKeyOrObj) return false;
-  if (typeof dateKeyOrObj === "string") {
-    const m = RAMADAN_DATE_KEY_RE.exec(dateKeyOrObj.trim());
-    return Boolean(m && Number(m[1]) === 9);
-  }
-  return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
-}
-
 function notifyBackupDataChanged() {
   try {
     if (typeof lazyHooks.scheduleLinkedBackupAutoSync === "function") {
@@ -380,19 +297,7 @@ function readExcusedPauseActive() {
   return raw === "1" || raw === "true";
 }
 
-function saveExcusedPauseActive(active) {
-  const on = Boolean(active);
-  if (on) {
-    safeSetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY, "1");
-  } else {
-    safeRemoveStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
-  }
-  notifyBackupDataChanged();
-  return on;
-}
 const QADA_LEDGER_KEY = "mafatih_qada_ledger";
-const RECENT_SEARCHES_KEY = "mafatih_recent_searches_v1";
-const RECENT_SEARCHES_MAX_ITEMS = 8;
 const THEME_KEY = "mafatih_theme";
 const CONTRAST_KEY = "mafatih_contrast";
 const CALC_SETTINGS_KEY = "mafatih_calc_settings";
@@ -401,26 +306,6 @@ const LEGACY_COORDS_SOURCE_KEY = "mafatih_coords_source";
 const SHURUQ_TOGGLE_KEY = "mafatih_shuruq";
 const ASR_FADILA_TOGGLE_KEY = "mafatih_asr_fadila";
 const ISHA_OPT_TOGGLE_KEY = "mafatih_isha_opt";
-
-function normalizeRecentSearchesList(rawArr, normFn = null) {
-  if (!Array.isArray(rawArr)) return [];
-  const normalize = typeof normFn === "function"
-    ? normFn
-    : (typeof coreHooks.normArSearch === "function"
-        ? coreHooks.normArSearch
-        : s => String(s || "").trim().toLowerCase());
-  const seen = new Set();
-  const out = [];
-  for (let i = 0; i < rawArr.length; i++) {
-    const q = typeof rawArr[i] === "string" ? rawArr[i].trim() : "";
-    const norm = normalize(q);
-    if (!q || !norm || seen.has(norm)) continue;
-    seen.add(norm);
-    out.push(q);
-    if (out.length >= RECENT_SEARCHES_MAX_ITEMS) break;
-  }
-  return out;
-}
 
 const TASBIH_STATE_KEY = "mafatih_tasbih_state";
 const HIJRI_OFFSET_KEY = "mafatih_hijri_offset";
@@ -431,447 +316,9 @@ const READER_FONT_SIZE_KEY = "mafatih_reader_font_size";
 const READER_PREFS_KEY = "mafatih_reader_prefs";
 const BOOKMARKS_KEY = "mafatih_bookmarks";
 const COLLECTIONS_KEY = "mafatih_collections";
-const SAVED_DEED_META_KEY = "mafatih_saved_deed_meta_v1";
 const READING_PROGRESS_KEY = "mafatih_reading_progress";
-
-let _savedDeedMetaRaw = null;
-let _savedDeedMetaParsed = null;
-
-function resetSavedDeedMetaCache() {
-  _savedDeedMetaRaw = null;
-  _savedDeedMetaParsed = null;
-}
-
-function commitSavedDeedMetaCache(raw, clean) {
-  _savedDeedMetaRaw = raw;
-  const nextCache = Object.create(null);
-  if (clean) Object.assign(nextCache, clean);
-  _savedDeedMetaParsed = nextCache;
-}
-
-const SAVED_DEED_META_FIELDS = Object.freeze([
-  { key: "id", kind: "positiveInt", required: true },
-  { key: "title", kind: "trimString", required: true },
-  { key: "type", kind: "rawString" },
-  { key: "book", kind: "rawString" },
-  { key: "main", kind: "rawString" },
-  { key: "category", kind: "trimString" },
-  { key: "about", kind: "trimString" },
-  { key: "recurrence", kind: "trimString" },
-  { key: "temporal", kind: "trimString" },
-  { key: "tags", kind: "stringArray" },
-  { key: "entry_kind", kind: "rawString" },
-  { key: "requires_wudu", kind: "boolean" },
-  { key: "canonical_id", kind: "positiveInt" }
-]);
-
-function normalizeSavedDeedMetaField(kind, raw) {
-  switch (kind) {
-    case "positiveInt": {
-      const n = Number(raw);
-      return Number.isInteger(n) && n > 0 ? n : undefined;
-    }
-    case "rawString":
-      return typeof raw === "string" && raw ? raw : undefined;
-    case "trimString": {
-      if (typeof raw !== "string") return undefined;
-      const trimmed = raw.trim();
-      return trimmed || undefined;
-    }
-    case "stringArray": {
-      if (!Array.isArray(raw)) return undefined;
-      const out = [];
-      for (let i = 0; i < raw.length; i++) {
-        const val = typeof raw[i] === "string" ? raw[i].trim() : "";
-        if (val) out.push(val);
-      }
-      return out.length ? out : undefined;
-    }
-    case "boolean":
-      return typeof raw === "boolean" ? raw : undefined;
-    default:
-      return undefined;
-  }
-}
-
-function pickSavedDeedMeta(item) {
-  if (!item || typeof item !== "object") return null;
-  const out = {};
-  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
-    const { key, kind, required } = SAVED_DEED_META_FIELDS[i];
-    const val = normalizeSavedDeedMetaField(kind, item[key]);
-    if (val === undefined) {
-      if (required) return null;
-      continue;
-    }
-    out[key] = val;
-  }
-  return out;
-}
-
-function readSavedDeedMetaCache() {
-  const raw = safeGetStorageItem(SAVED_DEED_META_KEY);
-  if (raw === _savedDeedMetaRaw && _savedDeedMetaParsed) return _savedDeedMetaParsed;
-  _savedDeedMetaRaw = raw;
-  const out = Object.create(null);
-  if (!raw) {
-    _savedDeedMetaParsed = out;
-    return out;
-  }
-  try {
-    const parsed = JSON.parse(raw);
-    if (isPlainRecord(parsed)) {
-      for (const [key, val] of Object.entries(parsed)) {
-        if (!isSafeObjectKey(key)) continue;
-        const picked = pickSavedDeedMeta(val);
-        if (picked && String(picked.id) === String(key)) {
-          out[String(picked.id)] = picked;
-        }
-      }
-    }
-  } catch {}
-  _savedDeedMetaParsed = out;
-  return out;
-}
-
-function writeSavedDeedMetaCache(mapObj) {
-  const clean = {};
-  if (mapObj && typeof mapObj === "object") {
-    const keys = Object.keys(mapObj).sort((a, b) => Number(a) - Number(b));
-    for (let i = 0; i < keys.length; i++) {
-      const k = keys[i];
-      if (!isSafeObjectKey(k)) continue;
-      const picked = pickSavedDeedMeta(mapObj[k]);
-      if (picked) clean[String(picked.id)] = picked;
-    }
-  }
-  const serialized = Object.keys(clean).length ? JSON.stringify(clean) : "";
-  if (!serialized) {
-    if (safeGetStorageItem(SAVED_DEED_META_KEY) !== null) {
-      safeRemoveStorageItem(SAVED_DEED_META_KEY);
-    }
-    commitSavedDeedMetaCache(null, null);
-    return true;
-  }
-  if (safeGetStorageItem(SAVED_DEED_META_KEY) === serialized) {
-    commitSavedDeedMetaCache(serialized, clean);
-    return false;
-  }
-  const ok = safeSetStorageItem(SAVED_DEED_META_KEY, serialized);
-  if (ok) {
-    commitSavedDeedMetaCache(serialized, clean);
-  }
-  return ok;
-}
-
-function mergeSavedDeedMeta(picked, prev) {
-  if (!picked || !prev || picked === prev) return picked;
-  const merged = { ...picked };
-  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
-    const { key, kind, required } = SAVED_DEED_META_FIELDS[i];
-    if (required) continue;
-    if (kind === "stringArray") {
-      if ((!Array.isArray(merged[key]) || !merged[key].length) && Array.isArray(prev[key]) && prev[key].length) {
-        merged[key] = prev[key].slice();
-      }
-    } else if (kind === "boolean") {
-      if (typeof merged[key] !== "boolean" && typeof prev[key] === "boolean") {
-        merged[key] = prev[key];
-      }
-    } else if (!merged[key] && prev[key]) {
-      merged[key] = prev[key];
-    }
-  }
-  return pickSavedDeedMeta(merged);
-}
-
-function isSavedDeedMetaEqual(a, b) {
-  if (a === b) return true;
-  if (!a || !b) return false;
-  for (let i = 0; i < SAVED_DEED_META_FIELDS.length; i++) {
-    const { key, kind } = SAVED_DEED_META_FIELDS[i];
-    if (kind === "stringArray") {
-      const arrA = Array.isArray(a[key]) ? a[key] : null;
-      const arrB = Array.isArray(b[key]) ? b[key] : null;
-      if (Boolean(arrA) !== Boolean(arrB)) return false;
-      if (arrA && arrB) {
-        if (arrA.length !== arrB.length) return false;
-        for (let j = 0; j < arrA.length; j++) {
-          if (arrA[j] !== arrB[j]) return false;
-        }
-      }
-    } else if (a[key] !== b[key]) {
-      return false;
-    }
-  }
-  return true;
-}
-
-function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
-  const idSet = new Set();
-  const addId = val => {
-    const n = Number(val);
-    if (Number.isInteger(n) && n > 0) idSet.add(n);
-  };
-  if (savedIds) {
-    for (const id of savedIds) addId(id);
-  } else {
-    if (Array.isArray(state.bookmarks)) {
-      for (let i = 0; i < state.bookmarks.length; i++) addId(state.bookmarks[i]);
-    }
-    if (Array.isArray(state.collections)) {
-      for (let i = 0; i < state.collections.length; i++) {
-        const col = state.collections[i];
-        if (col && Array.isArray(col.items)) {
-          for (let j = 0; j < col.items.length; j++) addId(col.items[j]);
-        }
-      }
-    }
-    if (!idSet.size) {
-      const rawCols = readLocalStorageJson(COLLECTIONS_KEY, null);
-      if (Array.isArray(rawCols)) {
-        for (let i = 0; i < rawCols.length; i++) {
-          const col = rawCols[i];
-          if (col && Array.isArray(col.items)) {
-            for (let j = 0; j < col.items.length; j++) addId(col.items[j]);
-          }
-        }
-      }
-      const rawBm = readLocalStorageJson(BOOKMARKS_KEY, null);
-      if (Array.isArray(rawBm)) {
-        for (let i = 0; i < rawBm.length; i++) addId(rawBm[i]);
-      }
-    }
-  }
-  if (!idSet.size) {
-    return writeSavedDeedMetaCache(null);
-  }
-  const existing = readSavedDeedMetaCache();
-  const extraById = new Map();
-  if (Array.isArray(items)) {
-    for (let i = 0; i < items.length; i++) {
-      const picked = pickSavedDeedMeta(items[i]);
-      if (picked) extraById.set(picked.id, picked);
-    }
-  }
-  const next = Object.create(null);
-  let nextCount = 0;
-  let allUnchanged = true;
-  for (const id of idSet) {
-    const key = String(id);
-    const prev = existing[key] || null;
-    const source = extraById.get(id)
-      || (state.dataById instanceof Map ? state.dataById.get(id) : null)
-      || prev
-      || null;
-    const rawPicked = pickSavedDeedMeta(source);
-    if (rawPicked) {
-      const picked = prev && source !== prev ? mergeSavedDeedMeta(rawPicked, prev) : rawPicked;
-      next[key] = picked;
-      nextCount++;
-      if (allUnchanged && !isSavedDeedMetaEqual(prev, picked)) {
-        allUnchanged = false;
-      }
-    }
-  }
-  if (allUnchanged && Object.keys(existing).length === nextCount) {
-    return false;
-  }
-  return writeSavedDeedMetaCache(next);
-}
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
-const ADHAN_AUDIO_CACHE = "amli-audio-v2";
-const DETAIL_CACHE_NAME = "amli-details-v9";
-let detailCachePromise = null;
-let detailCacheOwner = null;
-
-function hasDetailCachesApi() {
-  return typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
-}
-
-function isSwControlledPage() {
-  try {
-    return typeof navigator !== "undefined" && Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
-  } catch {
-    return false;
-  }
-}
-
-function getDetailCacheHandle() {
-  if (!hasDetailCachesApi()) return Promise.resolve(null);
-  if (detailCacheOwner !== caches) {
-    detailCacheOwner = caches;
-    detailCachePromise = null;
-  }
-  if (!detailCachePromise) {
-    detailCachePromise = caches.open(DETAIL_CACHE_NAME).catch(() => {
-      if (detailCacheOwner === caches) detailCachePromise = null;
-      return null;
-    });
-  }
-  return detailCachePromise;
-}
-
-function resetDetailCacheHandle() {
-  detailCachePromise = null;
-  detailCacheOwner = null;
-}
-
-async function matchInDetailCache(relUrl) {
-  if (!hasDetailCachesApi()) return null;
-  try {
-    const cache = await getDetailCacheHandle();
-    if (!cache) return null;
-    const res = await cache.match(relUrl);
-    return res && res.ok ? res : null;
-  } catch {
-    return null;
-  }
-}
-
-async function putInDetailCache(relUrl, res) {
-  if (!res || !res.ok || !hasDetailCachesApi()) return false;
-  try {
-    const cache = await getDetailCacheHandle();
-    if (!cache) return false;
-    await cache.put(relUrl, res.clone());
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function fetchCachedDetailChunk(bucket, {
-  cache,
-  inflight,
-  forceRefresh: forceRefreshOpt = false,
-  cacheOnly = false,
-  skipCacheMatch = false,
-  signal = null,
-  dedupeWithSignal = true,
-  throwOnError = true,
-  parseChunk = parsed => parsed,
-  onCachePutFailed = null
-} = {}) {
-  const chunkKey = `details/chunk_${bucket}.json`;
-  const stale = typeof coreHooks.isManifestFileStale === "function" && coreHooks.isManifestFileStale(chunkKey);
-  const forceRefresh = Boolean(forceRefreshOpt || stale);
-  const swControlled = isSwControlledPage();
-  if (!forceRefresh && !cacheOnly && cache && cache.has(bucket)) {
-    return Promise.resolve(cache.get(bucket));
-  }
-  const canDedupe = Boolean(!cacheOnly && inflight && (dedupeWithSignal || !signal));
-  const existing = canDedupe ? inflight.get(bucket) : null;
-  if (existing && (!forceRefresh || existing.forceRefresh)) {
-    return existing.promise;
-  }
-  const relUrl = `./data/${chunkKey}`;
-  const fetchOpts = {};
-  if (forceRefresh) fetchOpts.cache = "reload";
-  if (signal) fetchOpts.signal = signal;
-  const readCached = async (isCacheOnly = false, recordHash = true) => {
-    const cachedRes = await matchInDetailCache(relUrl);
-    if (!cachedRes) return null;
-    if (isCacheOnly) {
-      if (recordHash) coreHooks.recordManifestFileHash?.(chunkKey);
-      return true;
-    }
-    try {
-      const val = parseChunk(await cachedRes.json(), chunkKey, { fromCache: true, recordHash });
-      if (val !== null && val !== undefined) {
-        if (cache) cache.set(bucket, val);
-        if (recordHash) coreHooks.recordManifestFileHash?.(chunkKey);
-        return val;
-      }
-    } catch {}
-    return null;
-  };
-  const tryFallback = () => (forceRefresh && !cacheOnly && !swControlled)
-    ? readCached(false, !throwOnError)
-    : Promise.resolve(null);
-  const promise = (async () => {
-    if (!forceRefresh && !swControlled && !skipCacheMatch) {
-      const cached = await readCached(cacheOnly, true);
-      if (cached !== null) return cached;
-    }
-    try {
-      const res = Object.keys(fetchOpts).length > 0
-        ? await fetch(relUrl, fetchOpts)
-        : await fetch(relUrl);
-      if (!res || !res.ok) {
-        if (throwOnError) throw new Error(`HTTP ${res ? res.status : 0}`);
-        return tryFallback();
-      }
-      if (swControlled) {
-        if (cacheOnly) {
-          try {
-            if (res.body && typeof res.body.cancel === "function") {
-              await res.body.cancel().catch(() => {});
-            }
-          } catch {}
-          coreHooks.recordManifestFileHash?.(chunkKey);
-          return true;
-        }
-        const val = parseChunk(await res.json(), chunkKey, { fromCache: false });
-        if (val !== null && val !== undefined && cache) cache.set(bucket, val);
-        coreHooks.recordManifestFileHash?.(chunkKey);
-        return val;
-      }
-      const cachePutPromise = putInDetailCache(relUrl, res);
-      if (cacheOnly) {
-        const storedInCache = await cachePutPromise;
-        if (storedInCache) {
-          coreHooks.recordManifestFileHash?.(chunkKey);
-          return true;
-        }
-        if (typeof onCachePutFailed === "function") {
-          const parsed = await res.json();
-          await onCachePutFailed(parsed, chunkKey, { cacheOnly: true });
-          return true;
-        }
-        const val = parseChunk(await res.json(), chunkKey, { fromCache: false });
-        if (val !== null && val !== undefined && cache) cache.set(bucket, val);
-        coreHooks.recordManifestFileHash?.(chunkKey);
-        return val;
-      }
-      const raw = await res.json();
-      const val = parseChunk(raw, chunkKey, { fromCache: false });
-      if (val !== null && val !== undefined && cache) cache.set(bucket, val);
-      const storedInCache = await cachePutPromise;
-      if (storedInCache) {
-        coreHooks.recordManifestFileHash?.(chunkKey);
-      } else if (typeof onCachePutFailed === "function") {
-        await onCachePutFailed(raw, chunkKey, { cacheOnly: false });
-      } else if (!throwOnError) {
-        coreHooks.recordManifestFileHash?.(chunkKey);
-      }
-      return val;
-    } catch (err) {
-      if (isAbortErr(err, signal)) throw err;
-      const fallback = await tryFallback();
-      if (fallback !== null) return fallback;
-      if (throwOnError) throw err;
-      return null;
-    }
-  })().finally(() => {
-    if (canDedupe && inflight.get(bucket)?.promise === promise) {
-      inflight.delete(bucket);
-    }
-  });
-  if (canDedupe) inflight.set(bucket, { promise, forceRefresh });
-  return promise;
-}
-
-const STATION_TASBIH_PRESETS = Object.freeze({
-  subh: Object.freeze(["zahra"]),
-  dhuhr: Object.freeze(["zahra"]),
-  asr: Object.freeze(["zahra"]),
-  maghrib: Object.freeze(["zahra"]),
-  isha: Object.freeze(["zahra"]),
-  nafila_asr: Object.freeze(["istighfar70"]),
-  layl: Object.freeze(["istighfar70", "afw300", "zahra"])
-});
 
 const DAY_MS = 86400000;
 const MAX_TIMEOUT_MS = 2147483647;
@@ -891,36 +338,6 @@ function isViewportMinWidth(minPx = 1024) {
 
 const isDesktopViewport = () => isViewportMinWidth(1024);
 
-const STATION_TASBIH_LAUNCH_LABELS = Object.freeze({
-  zahra: "بدء تسبيح الزهراء",
-  istighfar70: "بدء الاستغفار 70 مرة",
-  afw300: "بدء «العفو» 300 مرة"
-});
-
-function defaultTasbihLaunchResolver(pid) {
-  const label = typeof pid === "string" && Object.hasOwn(STATION_TASBIH_LAUNCH_LABELS, pid)
-    ? STATION_TASBIH_LAUNCH_LABELS[pid]
-    : "";
-  return label ? { id: pid, label } : null;
-}
-
-function buildTasbihLaunchButtonsHtml(stationId, presetsMapOrResolver, resolveItem) {
-  const isDefaultMap = typeof presetsMapOrResolver === "function" || presetsMapOrResolver == null;
-  const presetsMap = isDefaultMap ? STATION_TASBIH_PRESETS : presetsMapOrResolver;
-  const resolver = typeof presetsMapOrResolver === "function"
-    ? presetsMapOrResolver
-    : (typeof resolveItem === "function" ? resolveItem : defaultTasbihLaunchResolver);
-  const presetIds = typeof stationId === "string" && presetsMap && Object.hasOwn(presetsMap, stationId)
-    ? presetsMap[stationId]
-    : null;
-  if (!presetIds || !presetIds.length) return "";
-  return `<div class="tasbih-launch-group">` + presetIds.map(pid => {
-    const item = resolver(pid);
-    if (!item || !item.label) return "";
-    return `<button type="button" class="tasbih-launch-btn sl" data-tasbih-preset="${item.id}" aria-label="${item.label}">${ic("tasbih", "s16")}<span>${item.label}</span></button>`;
-  }).join("") + `</div>`;
-}
-
 function cancelRaf(id) {
   if (id != null && typeof cancelAnimationFrame === "function") {
     try { cancelAnimationFrame(id); } catch {}
@@ -935,75 +352,8 @@ function clearTimer(id) {
   return null;
 }
 
-function runSafe(fn) {
-  try { fn(); } catch {}
-}
-
-function createCachedIdbOpener({ name, version = 1, stores = [] } = {}) {
-  let dbPromise = null;
-  const storeNames = Array.isArray(stores) ? stores.slice() : [];
-  const reset = () => {
-    dbPromise = null;
-  };
-  const hasCached = () => Boolean(dbPromise);
-  const open = () => {
-    if (dbPromise) return dbPromise;
-    if (typeof indexedDB === "undefined" || !indexedDB || typeof indexedDB.open !== "function") {
-      return Promise.resolve(null);
-    }
-    let failedSync = false;
-    let currentPromise = null;
-    currentPromise = new Promise(resolve => {
-      const clearIfCurrent = () => {
-        if (currentPromise && dbPromise === currentPromise) {
-          dbPromise = null;
-        }
-      };
-      const fail = () => {
-        failedSync = true;
-        clearIfCurrent();
-        resolve(null);
-      };
-      try {
-        const req = indexedDB.open(name, version);
-        req.onupgradeneeded = () => {
-          const db = req.result;
-          for (let i = 0; i < storeNames.length; i++) {
-            const storeName = storeNames[i];
-            if (!db.objectStoreNames.contains(storeName)) {
-              db.createObjectStore(storeName);
-            }
-          }
-        };
-        req.onsuccess = () => {
-          const db = req.result;
-          db.onversionchange = () => {
-            try { db.close(); } catch {}
-            clearIfCurrent();
-          };
-          db.onclose = clearIfCurrent;
-          resolve(db);
-        };
-        req.onerror = req.onblocked = fail;
-      } catch {
-        fail();
-      }
-    });
-    if (!failedSync) {
-      dbPromise = currentPromise;
-    }
-    return currentPromise;
-  };
-  return { open, reset, hasCached };
-}
 const ALERT_CATCHUP_MS = 5 * 60 * 1000;
-const ADHAN_CLIPS = Object.freeze({
-  adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./assets/audio/adhan-najaf.mp3" }),
-  adhan_hijaz: Object.freeze({ id: "adhan_hijaz", label: "أذان الحجاز (مقام الحجاز)", url: "./assets/audio/adhan-hijaz.mp3" }),
-  adhan_mashhad: Object.freeze({ id: "adhan_mashhad", label: "أذان مشهد (مقام الصبا)", url: "./assets/audio/adhan-mashhad.mp3" })
-});
 const OBLIGATORY_ALERT_SOUND_KEYS = Object.freeze(["fajr", "dhuhr", "asr", "maghrib", "isha"]);
-const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const LOCKED_OBLIGATORY_ALERT_KEYS = Object.freeze(["fajr", "dhuhr", "maghrib"]);
 const ALERT_PREFS_DEFAULTS_VERSION = 3;
 const DEFAULT_ALERT_PREFS = Object.freeze({
@@ -1029,10 +379,6 @@ const DEFAULT_ALERT_PREFS = Object.freeze({
 const VALID_PRE_ALERT_MINUTES = new Set([0, 5, 10, 15]);
 const VALID_ALERT_SOUND_MODES = new Set(["off", "soft", "tonal", "adhan_najaf", "adhan_hijaz", "adhan_mashhad"]);
 
-function isAdhanClipMode(mode) {
-  return Boolean(mode && Object.hasOwn(ADHAN_CLIPS, mode));
-}
-
 function normalizeStationSoundModes(raw) {
   const out = {};
   if (!isPlainRecord(raw)) return out;
@@ -1043,30 +389,6 @@ function normalizeStationSoundModes(raw) {
     }
   }
   return out;
-}
-
-function resolveStationSoundMode(stationId, prefs, { isPreAlert = false } = {}) {
-  const effective = normalizeAlertPrefs(prefs);
-  if (!isPreAlert) {
-    const rawId = typeof stationId === "string" ? stationId.trim().toLowerCase() : "";
-    const canonicalId = rawId === "subh" ? "fajr" : rawId;
-    if (OBLIGATORY_ALERT_SOUND_SET.has(canonicalId)) {
-      return effective.stationSoundModes[canonicalId] || effective.soundMode;
-    }
-  }
-  // Pre-alerts and non-prayer stations (shuruq, imsak, midnight, extra stations): clamp Adhan clips to soft chime
-  if (effective.soundMode === "off") return "off";
-  return isAdhanClipMode(effective.soundMode) ? "soft" : effective.soundMode;
-}
-
-function getReferencedAdhanClipIds(prefs) {
-  const effective = normalizeAlertPrefs(prefs);
-  const ids = new Set();
-  if (isAdhanClipMode(effective.soundMode)) ids.add(effective.soundMode);
-  for (const mode of Object.values(effective.stationSoundModes)) {
-    if (isAdhanClipMode(mode)) ids.add(mode);
-  }
-  return ids;
 }
 
 const ALERT_BOOL_KEYS = ["enabled", "fajr", "shuruq", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar", "midnight", "nightPrayer", "extraStations", "hijriOccasions"];
@@ -1348,21 +670,6 @@ const WORSHIP_TOGGLES = [
   { selector: "#toggleAsrFadila", stateKey: "showAsrFadila", storageKey: ASR_FADILA_TOGGLE_KEY, alertKey: "asr" },
   { selector: "#toggleIshaOpt", stateKey: "showIshaOpt", storageKey: ISHA_OPT_TOGGLE_KEY, alertKey: "isha" }
 ];
-function createDefaultTasbihState() {
-  return {
-    presetId: "custom",
-    stage: 0,
-    count: 0,
-    completed: false,
-    customTarget: null,
-    haptic: true,
-    sound: false,
-    fullAreaTap: false,
-    customLabel: "",
-    customPresets: [],
-    presetProgress: {}
-  };
-}
 
 const state = {
   data: [],
@@ -1456,15 +763,26 @@ const state = {
   },
   historyRangeDays: 7,
   trackerSelectedDateKey: null,
-  tasbih: createDefaultTasbihState(),
+  tasbih: {
+    presetId: "custom",
+    stage: 0,
+    count: 0,
+    completed: false,
+    customTarget: null,
+    haptic: true,
+    sound: false,
+    fullAreaTap: false,
+    customLabel: "",
+    customPresets: [],
+    presetProgress: {}
+  },
   stations: [],
   stationsDayKey: "",
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=72";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=73";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
-const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {
   if (!node) return;
   const next = String(text ?? "");
@@ -1474,25 +792,6 @@ function setTextIfChanged(node, text) {
     return;
   }
   if (node.textContent !== next) node.textContent = next;
-}
-function setHiddenIfChanged(node, hidden) {
-  if (!node) return;
-  const next = Boolean(hidden);
-  if (node.hidden !== next) node.hidden = next;
-}
-function toggleClassIfChanged(node, cls, force) {
-  if (!node || !node.classList) return;
-  const next = Boolean(force);
-  if (node.classList.contains(cls) !== next) node.classList.toggle(cls, next);
-}
-function setAttrIfChanged(node, name, value) {
-  if (!node) return;
-  if (value === null || value === undefined) {
-    if (node.getAttribute(name) !== null) node.removeAttribute(name);
-    return;
-  }
-  const str = String(value);
-  if (node.getAttribute(name) !== str) node.setAttribute(name, str);
 }
 const _EL_DIRECT_PROPS = new Set(["id", "type", "name", "value", "placeholder", "title", "tabIndex", "htmlFor", "min", "max", "step", "maxLength", "rows", "cols"]);
 function _collectElChildren(items, out) {
@@ -1576,159 +875,9 @@ function announceStatus(text, options = {}) {
   announceStatus._t = setTimeout(() => { el.textContent = msg; }, 20);
 }
 
-function resolveRelocationFocusTarget(target) {
-  const isFocusable = node => Boolean(node && typeof node.focus === "function" && !isElementHiddenOrDisabled(node));
-  const raw = typeof target === "function" ? target() : target;
-  if (Array.isArray(raw)) {
-    for (const item of raw) {
-      const candidate = typeof item === "function" ? item() : item;
-      if (isFocusable(candidate)) return candidate;
-    }
-    return null;
-  }
-  return isFocusable(raw) ? raw : null;
-}
-
-function relocateFocusBeforeStateChange(control, target, options = {}) {
-  if (!control) return false;
-  const force = typeof options === "boolean" ? options : Boolean(options?.force);
-  const preventScroll = typeof options === "object" && options !== null && "preventScroll" in options
-    ? Boolean(options.preventScroll)
-    : true;
-  const active = typeof document !== "undefined" ? document.activeElement : null;
-  const hasFocus = Boolean(active) && (active === control || (typeof control.contains === "function" && control.contains(active)));
-  if (!hasFocus && !force) return false;
-  const next = resolveRelocationFocusTarget(target);
-  if (!next) return false;
-  return focusElementSafely(next, { preventScroll });
-}
-
-function normalizeFieldInputs(inputs) {
-  if (!inputs) return [];
-  return (Array.isArray(inputs) ? inputs : [inputs]).filter(Boolean);
-}
-
-function updateDescribedByToken(el, token, add) {
-  if (!el || !token || typeof el.getAttribute !== "function" || typeof el.setAttribute !== "function") return;
-  const raw = el.getAttribute("aria-describedby");
-  if (!add && !raw) return;
-  const tokens = String(raw || "").split(/\s+/).filter(t => t && (add || t !== token));
-  if (add && !tokens.includes(token)) tokens.push(token);
-  if (tokens.length) {
-    el.setAttribute("aria-describedby", tokens.join(" "));
-  } else if (typeof el.removeAttribute === "function") {
-    el.removeAttribute("aria-describedby");
-  }
-}
-
-function setFieldError(inputs, errorEl, message, options = {}) {
-  const msg = message == null ? "" : String(message);
-  if (!msg) {
-    clearFieldError(inputs, errorEl);
-    return;
-  }
-  const list = normalizeFieldInputs(inputs);
-  const errorId = errorEl?.id ? String(errorEl.id) : "";
-  if (errorEl) {
-    errorEl.textContent = msg;
-    errorEl.hidden = false;
-  }
-  let firstFocusable = null;
-  for (const input of list) {
-    if (typeof input.setAttribute === "function") {
-      input.setAttribute("aria-invalid", "true");
-    }
-    if (errorId) updateDescribedByToken(input, errorId, true);
-    if (!firstFocusable && isElementFocusableForRelocation(input)) {
-      firstFocusable = input;
-    }
-  }
-  if (options?.focus && firstFocusable) {
-    focusWithPreventScroll(firstFocusable, Boolean(options.preventScroll));
-  }
-  if (options?.announce) {
-    announceStatus(msg);
-  }
-}
-
-function clearFieldError(inputs, errorEl) {
-  const list = normalizeFieldInputs(inputs);
-  const errorId = errorEl?.id ? String(errorEl.id) : "";
-  if (errorEl) {
-    errorEl.textContent = "";
-    errorEl.hidden = true;
-  }
-  for (const input of list) {
-    if (typeof input.removeAttribute === "function") {
-      input.removeAttribute("aria-invalid");
-    }
-    if (errorId) updateDescribedByToken(input, errorId, false);
-  }
-}
-
-function hideAndMoveFocus(control, target, forceOrOptions = false) {
-  if (!control) return;
-  const opts = typeof forceOrOptions === "boolean"
-    ? { force: forceOrOptions, preventScroll: true }
-    : (forceOrOptions || {});
-  relocateFocusBeforeStateChange(control, target, opts);
-  control.hidden = true;
-}
-
-function bindTablistKeyboard(tablistEl, tabsOrGetter, onActivate) {
-  if (!tablistEl || typeof onActivate !== "function") return;
-  const handler = e => {
-    const key = e?.key;
-    if (key !== "ArrowLeft" && key !== "ArrowRight" && key !== "Home" && key !== "End") return;
-    const rawTabs = typeof tabsOrGetter === "function" ? tabsOrGetter() : tabsOrGetter;
-    const tabs = Array.isArray(rawTabs) ? rawTabs.filter(Boolean) : [];
-    if (tabs.length < 2) return;
-    const currentIdx = Math.max(
-      0,
-      tabs.findIndex(t => t === document.activeElement || t.getAttribute?.("aria-selected") === "true")
-    );
-    const isRtl =
-      (typeof document !== "undefined" && document.documentElement?.dir === "rtl") ||
-      tablistEl.dir === "rtl";
-    let nextIdx;
-    if (key === "Home") {
-      nextIdx = 0;
-    } else if (key === "End") {
-      nextIdx = tabs.length - 1;
-    } else {
-      const step = key === "ArrowLeft" ? (isRtl ? 1 : -1) : (isRtl ? -1 : 1);
-      nextIdx = (currentIdx + step + tabs.length) % tabs.length;
-    }
-    if (typeof e.preventDefault === "function") e.preventDefault();
-    const nextTab = tabs[nextIdx];
-    if (nextTab) onActivate(nextTab, nextIdx);
-  };
-  if (typeof tablistEl.addEventListener === "function") {
-    tablistEl.addEventListener("keydown", handler);
-  } else {
-    tablistEl.onkeydown = handler;
-  }
-}
-
 const appBar = $("#appBar");
 if (appBar && typeof addEventListener === "function") {
   addEventListener("scroll", () => appBar.classList.toggle("scrolled", scrollY > 4), { passive: true });
-}
-
-const DANGEROUS_OBJECT_KEYS = new Set(["__proto__", "constructor", "prototype"]);
-
-function isSafeObjectKey(key) {
-  return typeof key === "string" && key.length > 0 && !DANGEROUS_OBJECT_KEYS.has(key);
-}
-
-function toPlainObject(map) {
-  const out = {};
-  if (!map || typeof map !== "object") return out;
-  for (const key of Object.keys(map)) {
-    if (!isSafeObjectKey(key)) continue;
-    out[key] = map[key];
-  }
-  return out;
 }
 
 function formatArCount(count, forms = {}) {
@@ -1750,10 +899,6 @@ function formatArCount(count, forms = {}) {
 
 function isArabicDiacriticCode(code) {
   return (code >= 0x064B && code <= 0x065F) || code === 0x0670 || code === 0x0640;
-}
-
-function stripArabicTashkeel(text) {
-  return String(text || "").replace(/[\u064B-\u065F\u0670]/g, "");
 }
 
 function foldArabicCharCode(code, ch) {
@@ -1895,14 +1040,6 @@ function isolateLtr(text) {
   return `\u2066${str}\u2069`;
 }
 
-async function copyTextFallback(text) {
-  if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
-    await navigator.clipboard.writeText(text);
-    return true;
-  }
-  return false;
-}
-
 function resolveUserAgent(uaOverride) {
   const nav = typeof navigator !== "undefined" ? navigator : null;
   const ua = typeof uaOverride === "string"
@@ -1924,74 +1061,7 @@ function isIosSafariBrowser(uaOverride) {
   return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
 }
 
-const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
-let cachedMatchMediaFn = null;
-let cachedReducedMotionMql = null;
-let cachedReducedMotion = false;
-let cachedReducedMotionChangeHandler = null;
-
-function detachReducedMotionListener() {
-  if (!cachedReducedMotionMql || !cachedReducedMotionChangeHandler) return;
-  try {
-    if (typeof cachedReducedMotionMql.removeEventListener === "function") {
-      cachedReducedMotionMql.removeEventListener("change", cachedReducedMotionChangeHandler);
-    }
-  } catch {}
-  cachedReducedMotionChangeHandler = null;
-}
-
-function prefersReducedMotion() {
-  try {
-    const hasWindowMatchMedia = typeof window !== "undefined" && typeof window.matchMedia === "function";
-    const matchMediaFn = hasWindowMatchMedia
-      ? window.matchMedia
-      : (typeof matchMedia === "function" ? matchMedia : null);
-    if (!matchMediaFn) {
-      detachReducedMotionListener();
-      cachedMatchMediaFn = null;
-      cachedReducedMotionMql = null;
-      cachedReducedMotion = false;
-      return false;
-    }
-    if (matchMediaFn !== cachedMatchMediaFn || !cachedReducedMotionMql) {
-      detachReducedMotionListener();
-      cachedMatchMediaFn = matchMediaFn;
-      const mql = hasWindowMatchMedia
-        ? window.matchMedia(REDUCED_MOTION_QUERY)
-        : matchMediaFn(REDUCED_MOTION_QUERY);
-      cachedReducedMotionMql = mql || null;
-      cachedReducedMotion = Boolean(mql && mql.matches);
-      if (mql) {
-        const onChange = e => {
-          cachedReducedMotion = Boolean(e && typeof e.matches === "boolean" ? e.matches : mql.matches);
-        };
-        cachedReducedMotionChangeHandler = onChange;
-        if (typeof mql.addEventListener === "function") {
-          mql.addEventListener("change", onChange);
-        }
-      }
-    }
-    return cachedReducedMotion;
-  } catch {
-    return false;
-  }
-}
-
 const DETAIL_CHUNK_STEP = 50;
-const DETAIL_CHUNK_COUNT = 15;
-
-function getRequiredDetailBuckets(items = state.data) {
-  if (!Array.isArray(items) || !items.length) return [];
-  const buckets = new Set();
-  for (const it of items) {
-    if (!it || typeof it !== "object") continue;
-    const id = Number(it.id);
-    if (Number.isFinite(id) && id >= 0) {
-      buckets.add(Math.floor(id / DETAIL_CHUNK_STEP));
-    }
-  }
-  return Array.from(buckets).sort((a, b) => a - b);
-}
 
 function indexSourcesCatalog(catalog) {
   const map = new Map();
@@ -2012,59 +1082,10 @@ function indexSourcesCatalog(catalog) {
   return map;
 }
 
-function getFreshCoreStations(now = new Date()) {
-  const hasValidator = typeof coreHooks.isWorshipCacheValid === "function";
-  let stations = hasValidator && coreHooks.isWorshipCacheValid(now) ? (state.stations || []) : [];
-  if (!stations.length && typeof coreHooks.buildWorshipStations === "function") {
-    stations = coreHooks.buildWorshipStations(now) || [];
-  }
-  if (!stations.length && !hasValidator) {
-    stations = state.stations || [];
-  }
-  return stations.filter(s => s && s.isCore);
-}
-
-function isAbortErr(err, signal) {
-  return Boolean(signal?.aborted || err?.name === "AbortError");
-}
-
-async function runAbortablePool(items, workerFn, { concurrency = 3, signal, isAborted } = {}) {
-  let aborted = Boolean(signal?.aborted || isAborted?.());
-  if (!Array.isArray(items) || !items.length || aborted) {
-    return { aborted };
-  }
-  let nextIdx = 0;
-  const worker = async () => {
-    while (nextIdx < items.length) {
-      if (aborted || signal?.aborted || isAborted?.()) {
-        aborted = true;
-        return;
-      }
-      const item = items[nextIdx++];
-      try {
-        await workerFn(item);
-      } catch (err) {
-        if (isAbortErr(err, signal)) {
-          aborted = true;
-          return;
-        }
-        throw err;
-      }
-    }
-  };
-  const workerCount = Math.min(concurrency, items.length);
-  await Promise.all(Array.from({ length: workerCount }, () => worker()));
-  return { aborted };
-}
-
 export {
-  getFreshCoreStations,
   HIJRI_CONFIG,
   HIJRI_MONTHS,
   DOW_NAMES,
-  GREGORIAN_MONTHS_AR,
-  formatGregorianDateAr,
-  formatGregorianTimestampAr,
   WUDU_STEPS,
   PROGRESS_KEY,
   PROGRESS_MAX_DAYS,
@@ -2073,9 +1094,6 @@ export {
   WORSHIP_HISTORY_MAX_DAYS,
   OBLIGATORY_PRAYER_IDS,
   QADA_LEDGER_KEY,
-  RECENT_SEARCHES_KEY,
-  RECENT_SEARCHES_MAX_ITEMS,
-  normalizeRecentSearchesList,
   THEME_KEY,
   CONTRAST_KEY,
   CALC_SETTINGS_KEY,
@@ -2093,47 +1111,30 @@ export {
   READER_PREFS_KEY,
   BOOKMARKS_KEY,
   COLLECTIONS_KEY,
-  readSavedDeedMetaCache,
-  syncSavedDeedMetaCache,
   READING_PROGRESS_KEY,
   FIRED_ALERTS_KEY,
   ALERT_PREFS_KEY,
-  ADHAN_AUDIO_CACHE,
-  DETAIL_CACHE_NAME,
-  hasDetailCachesApi,
-  isSwControlledPage,
-  getDetailCacheHandle,
-  resetDetailCacheHandle,
-  putInDetailCache,
-  fetchCachedDetailChunk,
   DAY_MS,
   MAX_TIMEOUT_MS,
   SHELF_FILTER_KEY,
   AR_DAY_FORMS,
   isViewportMinWidth,
   isDesktopViewport,
-  buildTasbihLaunchButtonsHtml,
   cancelRaf,
   clearTimer,
-  runSafe,
-  createCachedIdbOpener,
   ALERT_CATCHUP_MS,
-  ADHAN_CLIPS,
   OBLIGATORY_ALERT_SOUND_KEYS,
   ALERT_PREFS_DEFAULTS_VERSION,
   LOCKED_OBLIGATORY_ALERT_KEYS,
   AUTO_SYNC_ALERT_KEYS,
-  isAdhanClipMode,
-  resolveStationSoundMode,
-  getReferencedAdhanClipIds,
   normalizeAlertPrefs,
   loadAlertPrefs,
   autoEnableAlertsForOptionalOptions,
   autoDisableAlertsForOptionalOptions,
   EXCUSED_PAUSE_ACTIVE_KEY,
-  isExcusedPauseActiveCached,
   LINKED_BACKUP_ACTIVE_KEY,
   isLinkedBackupActiveCached,
+  registerStorageCacheResetListener,
   invalidateStorageCacheKey,
   clearStorageCache,
   MAFATIH_MANIFEST_HASHES_KEY,
@@ -2143,10 +1144,8 @@ export {
   CANONICAL_SHELF_ORDER,
   getFastingDayRuling,
   getFastingDayInfo,
-  isObligatoryFastingHijriDate,
   notifyBackupDataChanged,
   readExcusedPauseActive,
-  saveExcusedPauseActive,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
   READER_FONT_MAX,
@@ -2178,202 +1177,38 @@ export {
   TIMER_FILTERS_STORAGE_KEY,
   normalizeTimerFilters,
   loadTimerFilters,
-  createDefaultTasbihState,
   state,
   SVG_SPRITE_HREF,
   $,
-  $$,
   el,
-  bindHooks,
   setTextIfChanged,
-  setHiddenIfChanged,
-  toggleClassIfChanged,
-  setAttrIfChanged,
   ic,
   setSvgIcon,
   announceStatus,
-  setFieldError,
-  clearFieldError,
-  hideAndMoveFocus,
-  bindTablistKeyboard,
-  isSafeObjectKey,
-  toPlainObject,
   isPlainRecord,
   safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,
   writeLocalStorageJson,
-  isOfflineNow,
-  isAbortErr,
-  runAbortablePool,
   DETAIL_CHUNK_STEP,
-  DETAIL_CHUNK_COUNT,
   formatArCount,
-  stripArabicTashkeel,
   normAr,
   getOrComputeItemNormField,
   hasUserActivated,
   onFirstUserInteraction,
   normalizeUiDigits,
   isolateLtr,
-  copyTextFallback,
   isIosDevice,
   isIosSafariBrowser,
-  prefersReducedMotion,
-  getRequiredDetailBuckets,
   indexSourcesCatalog,
-  QADA_CATEGORY_IDS,
-  QADA_CATEGORY_SET,
-  QADA_RECENT_LOG_MAX,
-  QADA_MAX_RECONCILED_DATES,
-  QADA_MAX_COUNT,
-  QADA_AUTO_ACCRUAL_MAX_DAYS,
-  isSafeQadaInt,
-  isValidQadaPace,
-  clampQadaInt,
-  cloneQadaMap,
-  isQadaValidHijriKey,
-  sanitizeQadaLogEntry,
-  normalizeQadaLedger,
-  getQadaTotals,
-  getQadaTotalCount
+  BOTTOM_NAV_DOCK_MAX_WIDTH,
+  getNowMs,
+  getComputedStyleSafe,
+  isElementRendered,
+  isBottomNavDocked,
+  isNodeInsideContainer,
+  isElementHiddenOrDisabled
 };
-
-const QADA_CATEGORY_IDS = ["subh", "dhuhr", "asr", "maghrib", "isha", "ayat", "fasting"];
-const QADA_CATEGORY_SET = new Set(QADA_CATEGORY_IDS);
-const QADA_RECENT_LOG_MAX = 20;
-const QADA_MAX_RECONCILED_DATES = 120;
-const QADA_DAILY_PACE_MIN = 1;
-const QADA_DAILY_PACE_MAX = 5;
-const QADA_MAX_COUNT = 1000000;
-const QADA_AUTO_ACCRUAL_MAX_DAYS = 7;
-
-function isSafeQadaInt(val) {
-  return Number.isInteger(val) && val >= 0 && val <= QADA_MAX_COUNT;
-}
-
-function isValidQadaPace(val) {
-  return Number.isInteger(val) && val >= QADA_DAILY_PACE_MIN && val <= QADA_DAILY_PACE_MAX;
-}
-
-function clampQadaInt(val, max = QADA_MAX_COUNT) {
-  if (val === "" || val === null || val === undefined || typeof val === "boolean") return 0;
-  const num = Number(val);
-  if (!Number.isFinite(num) || num <= 0) return 0;
-  return Math.min(max, Math.floor(num));
-}
-
-function cloneQadaMap(src) {
-  const out = {};
-  for (const cat of QADA_CATEGORY_IDS) {
-    const v = src?.[cat];
-    out[cat] = Number.isInteger(v) && v >= 0 ? Math.min(QADA_MAX_COUNT, v) : 0;
-  }
-  return out;
-}
-
-function createDefaultQadaLedger() {
-  const counts = {};
-  const baselines = {};
-  for (const id of QADA_CATEGORY_IDS) {
-    counts[id] = 0;
-    baselines[id] = 0;
-  }
-  return {
-    counts,
-    baselines,
-    dailyPace: 1,
-    recentLog: [],
-    autoAccrualEnabled: false,
-    lastReconciledDate: "",
-    reconciledDates: []
-  };
-}
-
-function isQadaValidHijriKey(key) {
-  if (typeof coreHooks.isValidHijriDateKey === "function") return coreHooks.isValidHijriDateKey(key);
-  const str = String(key || "");
-  return ISO_DATE_KEY_RE.test(str) && Number(str.slice(0, 4)) < 1900;
-}
-
-function sanitizeQadaLogEntry(entry) {
-  if (!isPlainRecord(entry)) return null;
-  const out = {
-    type: typeof entry.type === "string" ? entry.type : "step",
-    at: typeof entry.at === "string" ? entry.at : new Date().toISOString(),
-    prevCounts: cloneQadaMap(entry.prevCounts),
-    prevBaselines: cloneQadaMap(entry.prevBaselines),
-    prevDailyPace: isValidQadaPace(entry.prevDailyPace) ? entry.prevDailyPace : 1
-  };
-  if (typeof entry.category === "string" && QADA_CATEGORY_SET.has(entry.category)) {
-    out.category = entry.category;
-  }
-  if (Number.isInteger(entry.delta)) {
-    out.delta = entry.delta;
-  }
-  if (Number.isInteger(entry.prayerDays) && entry.prayerDays >= 0) {
-    out.prayerDays = entry.prayerDays;
-  }
-  if (Number.isInteger(entry.fastingDays) && entry.fastingDays >= 0) {
-    out.fastingDays = entry.fastingDays;
-  }
-  return out;
-}
-
-function normalizeQadaLedger(raw) {
-  const base = createDefaultQadaLedger();
-  if (!isPlainRecord(raw)) return base;
-  const srcCounts = isPlainRecord(raw.counts) ? raw.counts : raw;
-  const srcBaselines = isPlainRecord(raw.baselines) ? raw.baselines : null;
-  for (const id of QADA_CATEGORY_IDS) {
-    base.counts[id] = clampQadaInt(srcCounts[id]);
-    base.baselines[id] = srcBaselines ? clampQadaInt(srcBaselines[id]) : 0;
-  }
-  if (isValidQadaPace(raw.dailyPace)) {
-    base.dailyPace = raw.dailyPace;
-  }
-  if (Array.isArray(raw.recentLog)) {
-    base.recentLog = raw.recentLog.map(sanitizeQadaLogEntry).filter(Boolean).slice(-QADA_RECENT_LOG_MAX);
-  }
-  base.autoAccrualEnabled = raw.autoAccrualEnabled === true;
-  base.lastReconciledDate = isQadaValidHijriKey(raw.lastReconciledDate) ? String(raw.lastReconciledDate) : "";
-  const recSet = new Set();
-  if (Array.isArray(raw.reconciledDates)) {
-    for (const k of raw.reconciledDates) {
-      if (isQadaValidHijriKey(k)) recSet.add(String(k));
-    }
-  }
-  if (base.lastReconciledDate) recSet.add(base.lastReconciledDate);
-  base.reconciledDates = Array.from(recSet).sort().slice(-QADA_MAX_RECONCILED_DATES);
-  if (base.reconciledDates.length) {
-    const latestRec = base.reconciledDates[base.reconciledDates.length - 1];
-    if (!base.lastReconciledDate || latestRec > base.lastReconciledDate) {
-      base.lastReconciledDate = latestRec;
-    }
-  }
-  return base;
-}
-
-function getQadaTotals(ledger = state.qadaLedger) {
-  const norm = normalizeQadaLedger(ledger);
-  const dailyPrayersTotal = OBLIGATORY_PRAYER_IDS.reduce((sum, id) => sum + (norm.counts[id] || 0), 0);
-  const ayatTotal = norm.counts.ayat || 0;
-  const prayersTotal = dailyPrayersTotal + ayatTotal;
-  const fastingTotal = norm.counts.fasting || 0;
-  return {
-    dailyPrayersTotal,
-    ayatTotal,
-    prayersTotal,
-    fastingTotal,
-    grandTotal: prayersTotal + fastingTotal
-  };
-}
-
-function getQadaTotalCount(ledger = state.qadaLedger) {
-  return getQadaTotals(ledger).grandTotal;
-}
-
-coreHooks.normalizeQadaLedger = normalizeQadaLedger;
 
 // --- Civil-date timezone & prayer calculation settings utilities ---
 /**
@@ -2781,28 +1616,14 @@ const MODAL_ROOT_HTML = `<dialog class="modal-root" id="modalRoot" aria-labelled
   </div>
 </dialog>`;
 
-export function renderDataPending(box) {
-  if (!box) return;
-  box.innerHTML = "";
-  const wrap = document.createElement("div");
-  wrap.className = "data-status-card" + (state.dataError ? " is-error" : "");
-  wrap.setAttribute("role", state.dataError ? "alert" : "status");
-  const p = document.createElement("p");
-  p.className = "data-status-text";
-  if (state.dataError) {
-    p.innerHTML = `${ic("refresh", "s18")}<span>تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.</span>`;
-    wrap.appendChild(p);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "btn tonal sl";
-    btn.textContent = "إعادة المحاولة";
-    btn.onclick = () => coreHooks.retryLoadCatalog?.();
-    wrap.appendChild(btn);
-  } else {
-    p.innerHTML = `${ic("schedule", "s18")}<span>جارٍ تحميل الأعمال والمناسبات...</span>`;
-    wrap.appendChild(p);
-  }
-  box.appendChild(wrap);
+function ensureNotifPopover() {
+  if (typeof document === "undefined") return null;
+  const existing = document.getElementById("notifPopover");
+  if (existing) return existing;
+  const wrap = document.getElementById("notifMenuWrap");
+  if (!wrap) return null;
+  wrap.insertAdjacentHTML("beforeend", NOTIF_POPOVER_HTML);
+  return document.getElementById("notifPopover");
 }
 
 export function insertBeforeAnchorOrBody(html, anchorIds = []) {
@@ -2815,16 +1636,6 @@ export function insertBeforeAnchorOrBody(html, anchorIds = []) {
     }
   }
   document.body.insertAdjacentHTML("beforeend", html);
-}
-
-function ensureNotifPopover() {
-  if (typeof document === "undefined") return null;
-  const existing = document.getElementById("notifPopover");
-  if (existing) return existing;
-  const wrap = document.getElementById("notifMenuWrap");
-  if (!wrap) return null;
-  wrap.insertAdjacentHTML("beforeend", NOTIF_POPOVER_HTML);
-  return document.getElementById("notifPopover");
 }
 
 export function ensureModalRoot() {
@@ -2975,21 +1786,6 @@ export function bindDialogBackdropDismiss(dialog, onClose) {
 }
 
 const BOTTOM_NAV_DOCK_MAX_WIDTH = 839;
-const RAPID_KEYBOARD_NAV_MS = 250;
-const POINTER_SUPPRESS_MS = 500;
-const FLOATING_OBSTACLE_IDS = ["tasbihFab", "readerTasbihFab", "readerScrollTopBtn", "adhanBanner"];
-const FOCUS_NAV_KEYS = new Set([
-  "Tab",
-  "ArrowUp",
-  "ArrowDown",
-  "ArrowLeft",
-  "ArrowRight",
-  "Home",
-  "End",
-  "PageUp",
-  "PageDown"
-]);
-const IGNORED_FOCUS_CONTAINERS = "#appBar, #bottomNav, #stickyClockBar, #modalRoot, #readerHeader, #readerGuideSheet, #readerCollectionSheet, #tasbihModalRoot, #tasbihResetModalRoot, #tasbihCustomModalRoot, #tasbihDeleteModalRoot, #adhanBanner";
 
 const chromeSyncState = {
   initialized: false,
@@ -3003,13 +1799,20 @@ const chromeSyncState = {
   lastBottomNavH: null
 };
 
-const focusGuardState = {
-  initialized: false,
-  lastInputWasKeyboard: false,
-  lastKeyboardEventAt: 0,
-  lastPointerEventAt: 0,
-  isRapidKeyboardNav: false
-};
+let focusGuardArmed = false;
+function armLazyFocusScrollGuard() {
+  if (focusGuardArmed || typeof document === "undefined" || typeof window === "undefined") return;
+  focusGuardArmed = true;
+  const navKeys = new Set([
+    "Tab", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown"
+  ]);
+  const onFirstNavKey = e => {
+    if (!e || !navKeys.has(e.key) || e.ctrlKey || e.metaKey || e.altKey) return;
+    document.removeEventListener("keydown", onFirstNavKey, true);
+    import("./ui-helpers.js").then(mod => mod.initFocusScrollGuard(e)).catch(() => {});
+  };
+  document.addEventListener("keydown", onFirstNavKey, true);
+}
 
 function getNowMs() {
   return typeof performance !== "undefined" && typeof performance.now === "function"
@@ -3341,180 +2144,6 @@ function initChromeHeightSync() {
   }
 }
 
-function matchesFocusVisible(el) {
-  if (!el || typeof el.matches !== "function") return false;
-  try {
-    return el.matches(":focus-visible");
-  } catch {
-    return false;
-  }
-}
-
-function readFocusSafeGap() {
-  const style = typeof document !== "undefined" ? getComputedStyleSafe(document.documentElement) : null;
-  if (!style) return 16;
-  const parsed = Number.parseFloat(style.getPropertyValue("--focus-safe-gap"));
-  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 16;
-}
-
-function getFocusedTargetBounds(target) {
-  const rect = target.getBoundingClientRect();
-  if (rect.width === 0 && rect.height === 0) return null;
-  let top = rect.top;
-  let bottom = rect.bottom;
-  let left = rect.left;
-  let right = rect.right;
-  const swWrap = typeof target.closest === "function" ? target.closest(".sw") : null;
-  if (swWrap) {
-    const swRect = swWrap.getBoundingClientRect();
-    if (swRect.width > 0 || swRect.height > 0) {
-      top = Math.min(top, swRect.top);
-      bottom = Math.max(bottom, swRect.bottom);
-      left = Math.min(left, swRect.left);
-      right = Math.max(right, swRect.right);
-    }
-  }
-  return { top, bottom, left, right, height: bottom - top };
-}
-
-function isFloatingObstacleVisible(el) {
-  if (!el || el.hidden) return false;
-  const style = getComputedStyleSafe(el);
-  if (!style || style.display === "none" || style.visibility === "hidden" || style.pointerEvents === "none") return false;
-  const opacity = Number.parseFloat(style.opacity);
-  return !(Number.isFinite(opacity) && opacity <= 0.01);
-}
-
-function getObstacleBounds(targetBounds = null, targetEl = null) {
-  const viewportHeight = (window.visualViewport && window.visualViewport.height) || window.innerHeight || 0;
-  let topBound = 0;
-
-  const appBar = document.getElementById("appBar") || document.getElementById("readerHeader");
-  let appBarBottom = 0;
-  if (appBar && isElementRendered(appBar)) {
-    const r = appBar.getBoundingClientRect();
-    if (r.height > 0) {
-      appBarBottom = Math.max(0, r.bottom);
-      topBound = Math.max(topBound, appBarBottom);
-    }
-  }
-
-  const stickyClockBar = document.getElementById("stickyClockBar");
-  if (stickyClockBar && stickyClockBar.classList.contains("is-visible") && isElementRendered(stickyClockBar)) {
-    const r = stickyClockBar.getBoundingClientRect();
-    const h = stickyClockBar.offsetHeight || r.height || 0;
-    if (h > 0) {
-      topBound = Math.max(topBound, r.bottom, appBarBottom + h);
-    }
-  }
-
-  let bottomBound = viewportHeight;
-  const bottomNav = document.getElementById("bottomNav");
-  if (isBottomNavDocked(bottomNav)) {
-    const r = bottomNav.getBoundingClientRect();
-    if (r.height > 0 && r.top > 0 && r.top < viewportHeight) {
-      bottomBound = Math.min(bottomBound, r.top);
-    }
-  }
-
-  const isNarrowViewport = typeof window !== "undefined" && window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH;
-  for (const id of FLOATING_OBSTACLE_IDS) {
-    const fab = document.getElementById(id);
-    if (!fab || fab === targetEl || (targetEl && isNodeInsideContainer(fab, targetEl))) continue;
-    if (!isFloatingObstacleVisible(fab)) continue;
-    const r = fab.getBoundingClientRect();
-    if (r.height <= 0 || r.width <= 0 || r.top <= 0 || r.top >= viewportHeight) continue;
-    const overlapsHorizontally = !targetBounds || (targetBounds.left < r.right + 8 && targetBounds.right > r.left - 8);
-    if (isNarrowViewport || overlapsHorizontally) {
-      bottomBound = Math.min(bottomBound, r.top);
-    }
-  }
-
-  return { topBound, bottomBound };
-}
-
-function scrollWindowVertical(deltaY, useInstant) {
-  if (typeof window === "undefined" || typeof window.scrollBy !== "function") return;
-  if (useInstant) {
-    const root = document.documentElement;
-    const prevScrollBehavior = root ? root.style.scrollBehavior : "";
-    if (root) root.style.scrollBehavior = "auto";
-    try {
-      window.scrollBy({ top: deltaY, behavior: "auto" });
-    } finally {
-      if (root) root.style.scrollBehavior = prevScrollBehavior;
-    }
-    return;
-  }
-  window.scrollBy({ top: deltaY, behavior: "smooth" });
-}
-
-function ensureFocusedElementClear(target) {
-  if (!target || typeof Element === "undefined" || !(target instanceof Element)) return;
-  if (target.closest(IGNORED_FOCUS_CONTAINERS)) return;
-  if (!target.closest("main.wrap, main.reader-scroll")) return;
-
-  const bounds = getFocusedTargetBounds(target);
-  if (!bounds) return;
-
-  const { topBound, bottomBound } = getObstacleBounds(bounds, target);
-  const safeGap = readFocusSafeGap();
-  const safeTop = topBound + safeGap;
-  const safeBottom = bottomBound - safeGap;
-  if (safeBottom <= safeTop) return;
-
-  let deltaY = 0;
-  if (bounds.top < safeTop) {
-    deltaY = bounds.top - safeTop;
-  } else if (bounds.bottom > safeBottom) {
-    deltaY = bounds.bottom - safeBottom;
-  }
-
-  if (Math.abs(deltaY) <= 1) return;
-
-  const useInstant = prefersReducedMotion() || focusGuardState.isRapidKeyboardNav;
-  scrollWindowVertical(deltaY, useInstant);
-}
-
-function initFocusScrollGuard() {
-  if (typeof document === "undefined" || typeof window === "undefined") return;
-  if (focusGuardState.initialized) return;
-  focusGuardState.initialized = true;
-
-  const markPointerInput = () => {
-    focusGuardState.lastInputWasKeyboard = false;
-    focusGuardState.isRapidKeyboardNav = false;
-    focusGuardState.lastPointerEventAt = getNowMs();
-  };
-
-  for (const evt of ["pointerdown", "mousedown", "touchstart"]) {
-    document.addEventListener(evt, markPointerInput, { capture: true, passive: true });
-  }
-
-  document.addEventListener("keydown", e => {
-    if (!e || !FOCUS_NAV_KEYS.has(e.key)) return;
-    if (e.ctrlKey || e.metaKey || e.altKey) return;
-    const now = getNowMs();
-    focusGuardState.isRapidKeyboardNav =
-      focusGuardState.lastKeyboardEventAt > 0 && now - focusGuardState.lastKeyboardEventAt < RAPID_KEYBOARD_NAV_MS;
-    focusGuardState.lastKeyboardEventAt = now;
-    focusGuardState.lastInputWasKeyboard = true;
-  }, true);
-
-  document.addEventListener("focusin", e => {
-    const target = e && e.target;
-    if (!target || typeof Element === "undefined" || !(target instanceof Element)) return;
-    const now = getNowMs();
-    const isRecentPointer =
-      !focusGuardState.lastInputWasKeyboard &&
-      focusGuardState.lastPointerEventAt > 0 &&
-      now - focusGuardState.lastPointerEventAt < POINTER_SUPPRESS_MS;
-    if (isRecentPointer) return;
-    if (!focusGuardState.lastInputWasKeyboard && !matchesFocusVisible(target)) return;
-    ensureFocusedElementClear(target);
-  }, true);
-}
-
 function isNodeInsideContainer(container, node) {
   if (!container || !node) return false;
   if (container === node) return true;
@@ -3580,75 +2209,6 @@ export function scheduleElementFocus(getTarget, isStillOpen = null) {
     cancelRaf(rafId1);
     cancelRaf(rafId2);
   };
-}
-
-export function preserveFocusAcrossRender(container, renderFn, options = {}) {
-  if (typeof renderFn !== "function") return;
-  if (!container || typeof document === "undefined") {
-    renderFn();
-    return;
-  }
-
-  const prevActive = document.activeElement;
-  const wasInside =
-    Boolean(prevActive) &&
-    prevActive !== document.body &&
-    prevActive !== document.documentElement &&
-    isNodeInsideContainer(container, prevActive);
-
-  if (!wasInside) {
-    renderFn();
-    return;
-  }
-
-  const { getFocusKey, resolveTarget, getFallbackTarget } = options || {};
-  const focusKey = typeof getFocusKey === "function"
-    ? getFocusKey(prevActive)
-    : (prevActive.id || null);
-
-  renderFn();
-
-  const curActive = document.activeElement;
-  const isDisconnected = prevActive.isConnected === false;
-  const prevUnusable = isElementHiddenOrDisabled(prevActive);
-  const focusDropped =
-    !curActive ||
-    curActive === document.body ||
-    curActive === document.documentElement ||
-    !isNodeInsideContainer(container, curActive) ||
-    isElementHiddenOrDisabled(curActive);
-
-  if (!isDisconnected && !prevUnusable && !focusDropped) return;
-
-  let nextTarget = null;
-  if (focusKey != null && focusKey !== "") {
-    if (typeof resolveTarget === "function") {
-      nextTarget = resolveTarget(focusKey, container);
-    } else if (typeof document.getElementById === "function") {
-      const byId = document.getElementById(focusKey);
-      if (byId && isNodeInsideContainer(container, byId)) {
-        nextTarget = byId;
-      }
-    }
-    if (!nextTarget && typeof container.querySelector === "function") {
-      try {
-        nextTarget = container.querySelector(`#${escapeIdSelector(focusKey)}`);
-      } catch {}
-    }
-  }
-
-  if (nextTarget && isElementHiddenOrDisabled(nextTarget)) {
-    nextTarget = null;
-  }
-
-  if (!nextTarget && typeof getFallbackTarget === "function") {
-    const fallback = getFallbackTarget(container, { focusKey, prevActive });
-    if (fallback && !isElementHiddenOrDisabled(fallback)) {
-      nextTarget = fallback;
-    }
-  }
-
-  focusElementSafely(nextTarget);
 }
 
 function resolveFocusCandidate(candidate) {
@@ -3730,75 +2290,6 @@ export function transitionContainerSafely(container, renderFn, options = {}) {
   }
 }
 
-export function buildEmptyStateNode(options = {}) {
-  const {
-    tag = "div",
-    className = "",
-    message = "",
-    messageTag = "span",
-    actionLabel = "",
-    actionClassName = "btn tonal sl btn-sm w-drawer-reset-btn",
-    onAction = null
-  } = options || {};
-
-  const wrap = document.createElement(tag);
-  if (className) wrap.className = className;
-
-  const msgEl = document.createElement(messageTag);
-  msgEl.textContent = message;
-  wrap.appendChild(msgEl);
-
-  if (actionLabel && typeof onAction === "function") {
-    const actionBtn = document.createElement("button");
-    actionBtn.type = "button";
-    if (actionClassName) actionBtn.className = actionClassName;
-    actionBtn.textContent = actionLabel;
-    actionBtn.onclick = onAction;
-    wrap.appendChild(actionBtn);
-  }
-
-  return wrap;
-}
-
-export function escapeAttrVal(val) {
-  const s = String(val);
-  return typeof CSS !== "undefined" && typeof CSS.escape === "function"
-    ? CSS.escape(s)
-    : s.replace(/["\\]/g, "\\$&");
-}
-
-export function escapeIdSelector(val) {
-  const s = String(val);
-  return typeof CSS !== "undefined" && typeof CSS.escape === "function"
-    ? CSS.escape(s)
-    : s.replace(/[^a-zA-Z0-9_-]/g, "\\$&");
-}
-
-export function syncBoundStepperFocus(container, options = {}) {
-  const { decBtn = null, incBtn = null, decDisabled = false, incDisabled = false, fallbackEl = null, onUpdate = null } = options || {};
-  const apply = () => {
-    if (decBtn) decBtn.disabled = Boolean(decDisabled);
-    if (incBtn) incBtn.disabled = Boolean(incDisabled);
-    if (typeof onUpdate === "function") onUpdate();
-  };
-  const pickFallback = () => {
-    if (decBtn && !isElementHiddenOrDisabled(decBtn)) return decBtn;
-    if (incBtn && !isElementHiddenOrDisabled(incBtn)) return incBtn;
-    if (fallbackEl && !isElementHiddenOrDisabled(fallbackEl)) return fallbackEl;
-    return null;
-  };
-  if (container && typeof document !== "undefined") {
-    preserveFocusAcrossRender(container, apply, { getFallbackTarget: pickFallback });
-    return;
-  }
-  const prevActive = typeof document !== "undefined" ? document.activeElement : null;
-  const wasOnStepper = Boolean(prevActive && (prevActive === decBtn || prevActive === incBtn));
-  apply();
-  if (wasOnStepper && isElementHiddenOrDisabled(prevActive)) {
-    focusElementSafely(pickFallback());
-  }
-}
-
 export function syncDisclosureTrigger(el, options = {}) {
   if (!el) return false;
   const { targetId = "", expanded = false, canExpand = true, haspopup } = options || {};
@@ -3816,33 +2307,6 @@ export function syncDisclosureTrigger(el, options = {}) {
     else el.removeAttribute("aria-haspopup");
   }
   return active;
-}
-
-export function syncChecklistAccordionSteps(container, isStepChecked) {
-  if (!container || typeof isStepChecked !== "function") return;
-  $$(".acc-item[data-step-index]", container).forEach(item => {
-    const idx = parseInt(item.dataset.stepIndex, 10);
-    const checked = Boolean(isStepChecked(idx));
-    item.classList.toggle("step-done", checked);
-    const chk = $(".acc-check", item);
-    if (chk) {
-      chk.setAttribute("aria-checked", String(checked));
-      const box = $(".step-box", chk);
-      if (box) box.innerHTML = checked ? ic("check", "s16") : "";
-    }
-  });
-}
-
-export function bindChecklistAccordionToggles(container) {
-  if (!container) return;
-  $$(".acc-toggle", container).forEach(btn => {
-    btn.onclick = () => {
-      const item = btn.closest(".acc-item");
-      if (!item) return;
-      const isOpen = item.classList.toggle("open");
-      btn.setAttribute("aria-expanded", String(isOpen));
-    };
-  });
 }
 
 export function syncDeedCompletionStatus(btn, isDone) {
@@ -4065,7 +2529,7 @@ export function ensureSharedShell() {
     ensureModalRoot();
   }
   initChromeHeightSync();
-  initFocusScrollGuard();
+  armLazyFocusScrollGuard();
 }
 
 Object.assign(coreHooks, {

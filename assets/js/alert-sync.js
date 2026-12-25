@@ -1,23 +1,8 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
-import {
-  state,
-  coreHooks,
-  lazyHooks,
-  HIJRI_MONTHS,
-  FIRED_ALERTS_KEY,
-  ALERT_CATCHUP_MS,
-  readLocalStorageJson,
-  writeLocalStorageJson,
-  formatArCount,
-  isAdhanClipMode,
-  resolveStationSoundMode,
-  isExcusedPauseActiveCached,
-  OBLIGATORY_ALERT_SOUND_KEYS,
-  normalizeTimerFilters,
-  MAX_TIMEOUT_MS,
-  clearTimer
-} from "./state.js";
+import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, formatArCount, OBLIGATORY_ALERT_SOUND_KEYS, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer } from "./state.js";
+import { isAdhanClipMode, resolveStationSoundMode } from "./alert-prefs.js";
+import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
   getEffectiveAlertPrefs,
