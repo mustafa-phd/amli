@@ -1959,6 +1959,115 @@ export function validateA11y() {
     assert(activeEl === null, "closeModal({ restoreFocus: false }) must skip focus restoration");
   }
 
+  // WCAG 2.2 SC 2.5.3 (Label in Name): #worshipOptionsToggle must separate .wo-filter-btn-label and #worshipFilterBtnBadge with whitespace
+  const toggleFnStart = timesJs.indexOf("function ensureWorshipOptionsToggleBtn()");
+  const toggleFnEnd = timesJs.indexOf("function syncWorshipOptionsState()", toggleFnStart);
+  assert(toggleFnStart >= 0 && toggleFnEnd > toggleFnStart, "assets/js/pages/times.js must define ensureWorshipOptionsToggleBtn()");
+  if (toggleFnStart >= 0 && toggleFnEnd > toggleFnStart) {
+    const toggleFnSrc = timesJs.slice(toggleFnStart, toggleFnEnd);
+    assert(
+      /<span class="wo-filter-btn-label">فلترة<\/span>\s+`/.test(toggleFnSrc) ||
+      /createTextNode\(\s*["']\s+["']\s*\)/.test(toggleFnSrc),
+      "ensureWorshipOptionsToggleBtn() must separate .wo-filter-btn-label and #worshipFilterBtnBadge with whitespace"
+    );
+
+    const makeNode = (tag, attrs = {}, text = "") => {
+      const node = {
+        nodeType: 1,
+        tagName: String(tag || "div").toUpperCase(),
+        id: attrs.id || "",
+        parentNode: null,
+        childNodes: [],
+        innerHTML: "",
+        textContent: text,
+        get previousSibling() {
+          if (!this.parentNode) return null;
+          const idx = this.parentNode.childNodes.indexOf(this);
+          return idx > 0 ? this.parentNode.childNodes[idx - 1] : null;
+        },
+        appendChild(child) {
+          child.parentNode = this;
+          this.childNodes.push(child);
+          return child;
+        },
+        insertBefore(child, ref) {
+          child.parentNode = this;
+          const idx = this.childNodes.indexOf(ref);
+          if (idx === -1) this.childNodes.push(child);
+          else this.childNodes.splice(idx, 0, child);
+          return child;
+        },
+        querySelector(sel) {
+          if (sel === "#worshipFilterBtnBadge") {
+            return this.childNodes.find(c => c.id === "worshipFilterBtnBadge") || null;
+          }
+          return null;
+        }
+      };
+      return node;
+    };
+    const makeText = val => ({
+      nodeType: 3,
+      nodeValue: String(val),
+      parentNode: null,
+      get previousSibling() {
+        if (!this.parentNode) return null;
+        const idx = this.parentNode.childNodes.indexOf(this);
+        return idx > 0 ? this.parentNode.childNodes[idx - 1] : null;
+      }
+    });
+
+    // 1. Newly constructed button
+    const createdVm = runInVmSandbox(
+      `let worshipOptionsToggleEl = null; let worshipFilterBtnBadgeEl = null;\n${toggleFnSrc}\nensureWorshipOptionsToggleBtn();`,
+      {
+        document: { createTextNode: makeText },
+        el: makeNode,
+        ic: () => "<svg></svg>",
+        handleWorshipOptionsToggleClick() {},
+        bindModalWarmup() {},
+        warmTimesInteractions() {},
+        syncWorshipToggleSummary() {}
+      },
+      { filename: "assets/js/pages/times.js#ensureWorshipOptionsToggleBtn-create" }
+    );
+    const createdBtn = createdVm.result;
+    assert(
+      /<span class="wo-filter-btn-label">فلترة<\/span>\s+$/.test(createdBtn.innerHTML) ||
+      (createdBtn.childNodes[0]?.nodeType === 3 && /\s/.test(createdBtn.childNodes[0].nodeValue)),
+      "Newly constructed #worshipOptionsToggle must separate .wo-filter-btn-label and #worshipFilterBtnBadge with whitespace"
+    );
+
+    // 2. Adopted/restored snapshot button missing separating whitespace
+    const adoptedBtn = makeNode("button", { id: "worshipOptionsToggle" });
+    const adoptedLabel = makeNode("span", {}, "فلترة");
+    const adoptedBadge = makeNode("span", { id: "worshipFilterBtnBadge" }, "4");
+    adoptedBtn.appendChild(adoptedLabel);
+    adoptedBtn.appendChild(adoptedBadge);
+    const adoptedVm = runInVmSandbox(
+      `let worshipOptionsToggleEl = __adoptedBtn; let worshipFilterBtnBadgeEl = null;\n${toggleFnSrc}\nensureWorshipOptionsToggleBtn(); ensureWorshipOptionsToggleBtn();`,
+      {
+        __adoptedBtn: adoptedBtn,
+        document: { createTextNode: makeText },
+        el: makeNode,
+        ic: () => "<svg></svg>",
+        handleWorshipOptionsToggleClick() {},
+        bindModalWarmup() {},
+        warmTimesInteractions() {},
+        syncWorshipToggleSummary() {}
+      },
+      { filename: "assets/js/pages/times.js#ensureWorshipOptionsToggleBtn-adopt" }
+    );
+    const prevToBadge = adoptedBadge.previousSibling;
+    assert(
+      adoptedVm.result === adoptedBtn &&
+      prevToBadge?.nodeType === 3 &&
+      /\s/.test(prevToBadge.nodeValue || "") &&
+      adoptedBtn.childNodes.length === 3,
+      "Adopted #worshipOptionsToggle must insert a single whitespace text node before #worshipFilterBtnBadge without duplicating on repeat calls"
+    );
+  }
+
   return {
     name: "a11y",
     ok: errors.length === 0,
