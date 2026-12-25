@@ -400,7 +400,7 @@ export function createMockCaches(options = {}) {
   if (options && typeof options === "object" && options.stateful) {
     const { origin = null } = options;
     const store = new Map();
-    const stats = { has: 0, open: 0, match: 0, put: 0, delete: 0 };
+    const stats = { has: 0, open: 0, keys: 0, match: 0, put: 0, delete: 0 };
     const normalizeKey = reqOrUrl => {
       const raw = typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl?.url;
       return origin ? new URL(raw, `${origin}/sw.js`).href : raw;
@@ -415,7 +415,7 @@ export function createMockCaches(options = {}) {
         if (!store.has(name)) store.set(name, new Map());
         const entries = store.get(name);
         return {
-          async keys() { return Array.from(entries.keys(), url => ({ url })); },
+          async keys() { stats.keys += 1; return Array.from(entries.keys(), url => ({ url })); },
           async match(req, opts = {}) {
             stats.match += 1;
             const key = normalizeKey(req);

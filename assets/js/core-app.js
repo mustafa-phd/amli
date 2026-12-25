@@ -33,84 +33,49 @@ function dismissToast() {
 }
 
 function toast(msg, variantOrOptions = "success") {
-  const snack = $("#snack");
-  const snackMsg = $("#snackMsg");
+  const snack = $("#snack"), snackMsg = $("#snackMsg");
   if (!snack || !snackMsg) return;
   const opts = variantOrOptions && typeof variantOrOptions === "object" ? variantOrOptions : { variant: variantOrOptions };
   const variant = opts.variant || "success";
-  const iconName = (variant === "error" || variant === "warn") ? "error" : variant === "info" ? "info" : "check_circle";
   const snackIcon = $("#snackIcon");
-  if (snackIcon) setSvgIcon(snackIcon, iconName);
+  if (snackIcon) setSvgIcon(snackIcon, (variant === "error" || variant === "warn") ? "error" : variant === "info" ? "info" : "check_circle");
   snackMsg.textContent = msg;
-  const actionBtn = $("#snackActionBtn");
-  const hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
+  const actionBtn = $("#snackActionBtn"), hasAction = Boolean(opts.actionLabel && typeof opts.onAction === "function");
   if (actionBtn) {
-    if (hasAction) {
-      actionBtn.textContent = opts.actionLabel;
-      actionBtn.hidden = false;
-      actionBtn.onclick = () => { const cb = opts.onAction; dismissToast(); cb(); };
-    } else {
-      resetToastAction(actionBtn);
-    }
+    if (hasAction) { actionBtn.textContent = opts.actionLabel; actionBtn.hidden = false; actionBtn.onclick = () => { const cb = opts.onAction; dismissToast(); cb(); }; }
+    else resetToastAction(actionBtn);
   }
   cancelPendingToastPopover();
-  const isOpen = typeof snack.matches === "function" && snack.matches(":popover-open");
-  if (isOpen || typeof requestAnimationFrame !== "function") {
-    showTopLayerPopover(snack);
-  } else {
-    snack.hidden = false;
-    toast._raf = requestAnimationFrame(() => {
-      toast._raf = null;
-      if (!snack.hidden) showTopLayerPopover(snack);
-    });
-  }
+  if ((typeof snack.matches === "function" && snack.matches(":popover-open")) || typeof requestAnimationFrame !== "function") showTopLayerPopover(snack);
+  else { snack.hidden = false; toast._raf = requestAnimationFrame(() => { toast._raf = null; if (!snack.hidden) showTopLayerPopover(snack); }); }
   toast._t = clearTimer(toast._t);
   toast._t = setTimeout(dismissToast, Number.isFinite(opts.duration) ? opts.duration : (hasAction ? 6000 : 2600));
   if (opts.announce !== false) {
     const announceMsg = typeof opts.announceText === "string" ? opts.announceText : msg;
-    if (announceMsg) {
-      announceStatus(announceMsg, {
-        politeness: (variant === "error" || variant === "warn") ? "assertive" : "polite"
-      });
-    }
+    if (announceMsg) announceStatus(announceMsg, { politeness: (variant === "error" || variant === "warn") ? "assertive" : "polite" });
   }
 }
 
-/* Theme & High-Contrast Mode */
 function applyTheme(t, persist = true) {
-  const mode = t === "dark" ? "dark" : "light";
-  if (document.documentElement.getAttribute("data-theme") !== mode) {
-    document.documentElement.setAttribute("data-theme", mode);
-  }
+  const mode = t === "dark" ? "dark" : "light", root = document.documentElement;
+  if (root.getAttribute("data-theme") !== mode) root.setAttribute("data-theme", mode);
   const themeMeta = $("#themeMeta");
   if (themeMeta) {
     const sepia = document.documentElement.getAttribute("data-reader-surface") === "sepia";
-    const nextColor = mode === "dark" ? (sepia ? "#211B14" : "#0F1512") : (sepia ? "#F6EFE0" : "#F5FBF8");
-    if (themeMeta.content !== nextColor) themeMeta.content = nextColor;
+    const c = mode === "dark" ? (sepia ? "#211B14" : "#0F1512") : (sepia ? "#F6EFE0" : "#F5FBF8");
+    if (themeMeta.content !== c) themeMeta.content = c;
   }
-  const settingsToggle = $("#settingsThemeToggle");
-  if (settingsToggle) settingsToggle.checked = mode === "dark";
+  const st = $("#settingsThemeToggle");
+  if (st) st.checked = mode === "dark";
   if (persist) { safeSetStorageItem(THEME_KEY, mode); notifyBackupDataChanged(); }
 }
 const contrastMQ = typeof window !== "undefined" && window.matchMedia?.("(prefers-contrast: more)");
-function isHighContrastActive() {
-  const attr = document.documentElement.getAttribute("data-contrast");
-  return attr === "high" ? true : attr === "normal" ? false : Boolean(contrastMQ?.matches);
-}
-function syncContrastBtn() {
-  const el = $("#settingsContrastToggle");
-  if (el) el.checked = isHighContrastActive();
-}
+function isHighContrastActive() { const a = document.documentElement.getAttribute("data-contrast"); return a === "high" ? true : a === "normal" ? false : Boolean(contrastMQ?.matches); }
+function syncContrastBtn() { const el = $("#settingsContrastToggle"); if (el) el.checked = isHighContrastActive(); }
 function applyContrast(mode, persist = true) {
-  const explicit = mode === "high" || mode === "normal", eff = explicit ? mode : contrastMQ?.matches ? "high" : "";
-  const cur = document.documentElement.getAttribute("data-contrast") || "";
-  if (eff !== cur) {
-    eff ? document.documentElement.setAttribute("data-contrast", eff) : document.documentElement.removeAttribute("data-contrast");
-  }
-  if (persist) {
-    explicit ? safeSetStorageItem(CONTRAST_KEY, mode) : safeRemoveStorageItem(CONTRAST_KEY);
-    notifyBackupDataChanged();
-  }
+  const explicit = mode === "high" || mode === "normal", eff = explicit ? mode : contrastMQ?.matches ? "high" : "", root = document.documentElement;
+  if (eff !== (root.getAttribute("data-contrast") || "")) eff ? root.setAttribute("data-contrast", eff) : root.removeAttribute("data-contrast");
+  if (persist) { explicit ? safeSetStorageItem(CONTRAST_KEY, mode) : safeRemoveStorageItem(CONTRAST_KEY); notifyBackupDataChanged(); }
   syncContrastBtn();
 }
 if (typeof document !== "undefined" && typeof localStorage !== "undefined") {
@@ -122,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=89";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=89";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=90";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=90";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -158,18 +123,31 @@ function runWithOverlaysCss(fn) {
 }
 
 const SW_REGISTER_FALLBACK_MS = 4000;
+const SW_WARM_VER = (OVERLAYS_CSS_HREF.match(/\?v=(\d+)/) || [])[1] || "1";
+const isSwWarmed = () => { try { return typeof sessionStorage !== "undefined" && sessionStorage.getItem("amli_sw_warm") === SW_WARM_VER; } catch { return false; } };
 function isConstrainedConnection() {
   const conn = typeof navigator !== "undefined" ? navigator.connection : null;
   return Boolean(conn && (conn.saveData || conn.effectiveType === "slow-2g" || conn.effectiveType === "2g"));
 }
 function scheduleSecondaryRouteWarmup(reg) {
-  if (typeof navigator === "undefined" || isConstrainedConnection()) return;
+  if (typeof navigator === "undefined" || isConstrainedConnection() || isSwWarmed()) return;
   const postWarm = sw => {
-    if (!sw || typeof sw.postMessage !== "function" || isConstrainedConnection()) return;
-    try { sw.postMessage({ type: "WARM_SECONDARY_ROUTES" }); } catch {}
+    if (!sw || typeof sw.postMessage !== "function" || isConstrainedConnection() || isSwWarmed()) return;
+    try {
+      if (typeof MessageChannel === "function") {
+        const ch = new MessageChannel();
+        ch.port1.onmessage = e => {
+          if (e?.data?.ok) { try { sessionStorage.setItem("amli_sw_warm", SW_WARM_VER); } catch {} }
+          ch.port1.close?.();
+        };
+        sw.postMessage({ type: "WARM_SECONDARY_ROUTES" }, [ch.port2]);
+      } else {
+        sw.postMessage({ type: "WARM_SECONDARY_ROUTES" });
+      }
+    } catch {}
   };
   const runWarm = () => {
-    if (isConstrainedConnection()) return;
+    if (isConstrainedConnection() || isSwWarmed()) return;
     const active = reg?.active || navigator.serviceWorker?.controller;
     if (active) { postWarm(active); return; }
     const pending = reg?.installing || reg?.waiting;
@@ -282,11 +260,10 @@ function syncNotifBtnVisibility(btn, isHidden) {
   if (btn.hidden === isHidden && (!wrap || wrap.hidden === isHidden)) return;
   if (isHidden) {
     closeHeaderPopovers();
-    const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-    if (activeEl && (activeEl === btn || wrap?.contains?.(activeEl))) {
+    const ae = typeof document !== "undefined" ? document.activeElement : null;
+    if (ae && (ae === btn || wrap?.contains?.(ae))) {
       const target = $("#settingsBtn") || $("#monthlyTimetableBtn") || $("#hijriOffsetBtn") || $("main");
-      if (target) focusElementSafely(target);
-      else activeEl.blur?.();
+      target ? focusElementSafely(target) : ae.blur?.();
     }
   }
   btn.hidden = isHidden;
@@ -296,19 +273,15 @@ function syncNotifBtn() {
   if (typeof lazyHooks.syncNotifBtnFull === "function") return lazyHooks.syncNotifBtnFull();
   const btn = $("#notifBtn"), icon = $("#notifIcon");
   if (!btn) return;
-  const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false;
-  const perm = getNotifPermission();
-  const active = alertsEnabled && perm === "granted";
+  const alertsEnabled = normalizeAlertPrefs(state.alertPrefs).enabled !== false, perm = getNotifPermission(), active = alertsEnabled && perm === "granted";
   syncNotifBtnVisibility(btn, active);
   let label = "تفعيل الإشعارات", title = label;
   if (perm === "denied") { label = "الإشعارات محظورة — عرض خطوات التفعيل"; title = "الإشعارات محظورة"; }
-  else if (active) { label = title = "الإشعارات مفعّلة"; }
-  else if (alertsEnabled && !perm) { label = title = "إشعارات النظام غير مدعومة"; }
+  else if (active) label = title = "الإشعارات مفعّلة";
+  else if (alertsEnabled && !perm) label = title = "إشعارات النظام غير مدعومة";
   if (icon) setSvgIcon(icon, active ? "notifications_active" : "notifications");
   const canExpand = perm === "denied", panel = $("#notifPopover");
-  btn.classList.toggle("is-active", active);
-  btn.setAttribute("aria-label", label);
-  btn.title = title;
+  btn.classList.toggle("is-active", active); btn.setAttribute("aria-label", label); btn.title = title;
   syncPopBtn(btn, "notifPopover", Boolean(canExpand && panel && !panel.hidden), canExpand);
 }
 async function handleNotifBtnClick(e) { return (await _loadLazy("notif-ui")).handleNotifBtnClick(e); }
@@ -348,31 +321,25 @@ const isValidHijriYM = (y, m) => Number.isInteger(y) && Number.isInteger(m) && m
 const isValidHijriObj = o => Boolean(o && typeof o === "object" && isValidHijriYM(o.year, o.month) && Number.isInteger(o.day) && o.day >= 1 && o.day <= 30);
 
 function applyHijriMonthsTable(payload) {
-  if (!isPlainRecord(payload)) {
-    return { applied: false, count: 0, changed: false, version: HIJRI_CONFIG.tableVersion || 0 };
-  }
-  let count = 0;
-  let changed = false;
+  if (!isPlainRecord(payload)) return { applied: false, count: 0, changed: false, version: HIJRI_CONFIG.tableVersion || 0 };
+  let count = 0, changed = false;
   const assignLen = (y, m, len) => {
     if ((len !== 29 && len !== 30) || !isValidHijriYM(y, m)) return;
     const key = `${y}-${m}`;
     if (HIJRI_CONFIG.monthLengths[key] !== len) changed = true;
-    HIJRI_CONFIG.monthLengths[key] = len;
-    count++;
+    HIJRI_CONFIG.monthLengths[key] = len; count++;
   };
   if (isPlainRecord(payload.years)) {
-    for (const [yearKey, arr] of Object.entries(payload.years)) {
-      if (!/^\d{3,4}$/.test(yearKey) || !Array.isArray(arr) || arr.length !== 12) continue;
-      if (!arr.every(v => v === 29 || v === 30)) continue;
-      const y = Number.parseInt(yearKey, 10);
+    for (const [yk, arr] of Object.entries(payload.years)) {
+      if (!/^\d{3,4}$/.test(yk) || !Array.isArray(arr) || arr.length !== 12 || !arr.every(v => v === 29 || v === 30)) continue;
+      const y = Number.parseInt(yk, 10);
       for (let i = 0; i < 12; i++) assignLen(y, i + 1, arr[i]);
     }
   }
   if (isPlainRecord(payload.monthLengths)) {
-    for (const [key, len] of Object.entries(payload.monthLengths)) {
-      const m = /^(\d{3,4})-(1[0-2]|[1-9])$/.exec(key);
-      if (!m) continue;
-      assignLen(Number.parseInt(m[1], 10), Number.parseInt(m[2], 10), len);
+    for (const [k, len] of Object.entries(payload.monthLengths)) {
+      const m = /^(\d{3,4})-(1[0-2]|[1-9])$/.exec(k);
+      if (m) assignLen(Number.parseInt(m[1], 10), Number.parseInt(m[2], 10), len);
     }
   }
   if (typeof payload.anchorGregorian === "string" && ISO_DATE_KEY_RE.test(payload.anchorGregorian)) {
@@ -380,8 +347,7 @@ function applyHijriMonthsTable(payload) {
     HIJRI_CONFIG.anchorGregorian = payload.anchorGregorian;
   }
   if (isValidHijriObj(payload.anchorHijri)) {
-    const { year, month, day } = payload.anchorHijri;
-    const a = HIJRI_CONFIG.anchorHijri;
+    const { year, month, day } = payload.anchorHijri, a = HIJRI_CONFIG.anchorHijri;
     if (a.year !== year || a.month !== month || a.day !== day) changed = true;
     HIJRI_CONFIG.anchorHijri = { year, month, day };
   }
@@ -398,6 +364,14 @@ function parseIntlDigits(raw) {
 }
 
 function createIntlUmmAlQuraEngine() {
+  const UAQ_Y0 = 1440, UAQ_D0 = 17785, UAQ_MASKS = [0x2ba,0x5b5,0x5aa,0xd55,0xa9a,0x92e,0x26e,0x55d,0xada,0x6d4,0x6a5,0xb27,0xa4d,0x4ad,0x56d,0xb5a,0x754,0xf49,0xe92,0xd26,0xa56];
+  const UAQ_Y1 = UAQ_Y0 + UAQ_MASKS.length - 1, UAQ_YS = new Int32Array(UAQ_MASKS.length + 1);
+  let _d = UAQ_D0;
+  for (let i = 0; i < UAQ_MASKS.length; i++) {
+    UAQ_YS[i] = _d;
+    for (let m = 0; m < 12; m++) _d += (UAQ_MASKS[i] & (1 << m)) ? 30 : 29;
+  }
+  const UAQ_D1 = (UAQ_YS[UAQ_MASKS.length] = _d);
   const MEAN_LUNAR_MONTH = 29.530588853, REF_YEAR = 1448, REF_UTC_DAY = Math.floor(Date.UTC(2026, 5, 16) / DAY_MS);
   const monthStartCache = new Map(), monthLenCache = new Map(), utcDayCache = new Map();
   let initialized = false, formatter = null, supportedFlag = false;
@@ -439,38 +413,52 @@ function createIntlUmmAlQuraEngine() {
     return res;
   }
   function fromGregorian(gy, gm, gd) {
+    const utcDay = Math.floor(Date.UTC(gy, gm - 1, gd) / DAY_MS);
+    if (utcDay >= UAQ_D0 && utcDay < UAQ_D1) {
+      let lo = 0, hi = UAQ_MASKS.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (UAQ_YS[mid] <= utcDay) lo = mid; else hi = mid - 1; }
+      const mask = UAQ_MASKS[lo];
+      let rem = utcDay - UAQ_YS[lo];
+      for (let m = 1; m <= 12; m++) {
+        const len = (mask & (1 << (m - 1))) ? 30 : 29;
+        if (rem < len) return { year: UAQ_Y0 + lo, month: m, day: rem + 1 };
+        rem -= len;
+      }
+    }
     ensureInitialized();
-    return supportedFlag ? formatUtcDay(Math.floor(Date.UTC(gy, gm - 1, gd) / DAY_MS)) : null;
+    return supportedFlag ? formatUtcDay(utcDay) : null;
   }
   function getMonthStartUtcDay(y, m) {
+    if (!isValidHijriYM(y, m)) return null;
+    if (y >= UAQ_Y0 && y <= UAQ_Y1) {
+      const i = y - UAQ_Y0, mask = UAQ_MASKS[i];
+      let d = UAQ_YS[i];
+      for (let k = 0; k < m - 1; k++) d += (mask & (1 << k)) ? 30 : 29;
+      return d;
+    }
     ensureInitialized();
-    if (!supportedFlag || !isValidHijriYM(y, m)) return null;
+    if (!supportedFlag) return null;
     const key = `${y}-${m}`;
     if (monthStartCache.has(key)) return monthStartCache.get(key);
     let cur = Math.round(REF_UTC_DAY + ((y - REF_YEAR) * 12 + (m - 1)) * MEAN_LUNAR_MONTH);
     for (let step = 0; step < 40; step++) {
       const h = formatUtcDay(cur);
       if (!h) { monthStartCache.set(key, null); return null; }
-      if (h.year === y && h.month === m) {
-        if (h.day === 1) { monthStartCache.set(key, cur); return cur; }
-        cur -= (h.day - 1);
-        continue;
-      }
+      if (h.year === y && h.month === m) { if (h.day === 1) { monthStartCache.set(key, cur); return cur; } cur -= (h.day - 1); continue; }
       let jump = Math.round((y - h.year) * 354.367 + (m - h.month) * MEAN_LUNAR_MONTH + (1 - h.day));
-      if (jump === 0) jump = (h.year < y || (h.year === y && h.month < m)) ? 1 : -1;
-      cur += jump;
+      cur += jump || ((h.year < y || (h.year === y && h.month < m)) ? 1 : -1);
     }
     monthStartCache.set(key, null);
     return null;
   }
   function getMonthLength(y, m) {
+    if (!isValidHijriYM(y, m)) return null;
+    if (y >= UAQ_Y0 && y <= UAQ_Y1) return (UAQ_MASKS[y - UAQ_Y0] & (1 << (m - 1))) ? 30 : 29;
     ensureInitialized();
-    if (!supportedFlag || !isValidHijriYM(y, m)) return null;
+    if (!supportedFlag) return null;
     const key = `${y}-${m}`;
     if (monthLenCache.has(key)) return monthLenCache.get(key);
-    const startUtcDay = getMonthStartUtcDay(y, m);
-    if (startUtcDay === null) return null;
-    const day30 = formatUtcDay(startUtcDay + 29);
+    const startUtcDay = getMonthStartUtcDay(y, m), day30 = startUtcDay !== null ? formatUtcDay(startUtcDay + 29) : null;
     if (!day30) return null;
     const len = (day30.year === y && day30.month === m && day30.day === 30) ? 30 : 29;
     monthLenCache.set(key, len);
@@ -479,8 +467,8 @@ function createIntlUmmAlQuraEngine() {
     return len;
   }
   return {
-    get supported() { ensureInitialized(); return supportedFlag; },
-    get engine() { ensureInitialized(); return supportedFlag ? "islamic-umalqura" : "tabular"; },
+    get supported() { return true; },
+    get engine() { return "islamic-umalqura"; },
     fromGregorian, getMonthStartUtcDay, getMonthLength
   };
 }
@@ -522,36 +510,18 @@ function compareHijriDates(a, b) {
 function diffHijriDays(from, to) {
   const cmp = compareHijriDates(from, to);
   if (cmp === 0) return 0;
-  const sign = cmp < 0 ? 1 : -1;
-  const start = cmp < 0 ? from : to;
-  const end = cmp < 0 ? to : from;
-  if (start.year === end.year && start.month === end.month) {
-    return sign * (end.day - start.day);
-  }
-  let days = monthLen(start.year, start.month) - start.day;
-  let y = start.year;
-  let m = start.month + 1;
+  const sign = cmp < 0 ? 1 : -1, start = cmp < 0 ? from : to, end = cmp < 0 ? to : from;
+  if (start.year === end.year && start.month === end.month) return sign * (end.day - start.day);
+  let days = monthLen(start.year, start.month) - start.day, y = start.year, m = start.month + 1;
   if (m > 12) { m = 1; y++; }
-  while (y < end.year || (y === end.year && m < end.month)) {
-    days += monthLen(y, m);
-    if (++m > 12) { m = 1; y++; }
-  }
-  days += end.day;
-  return sign * days;
+  while (y < end.year || (y === end.year && m < end.month)) { days += monthLen(y, m); if (++m > 12) { m = 1; y++; } }
+  return sign * (days + end.day);
 }
-
 function addHijriDays(h, delta) {
-  let { year, month, day } = h;
+  let { year, month, day } = h, len;
   day += delta;
-  let len;
-  while (day > (len = monthLen(year, month))) {
-    day -= len;
-    if (++month > 12) { month = 1; year++; }
-  }
-  while (day < 1) {
-    if (--month < 1) { month = 12; year--; }
-    day += monthLen(year, month);
-  }
+  while (day > (len = monthLen(year, month))) { day -= len; if (++month > 12) { month = 1; year++; } }
+  while (day < 1) { if (--month < 1) { month = 12; year--; } day += monthLen(year, month); }
   return { year, month, day };
 }
 
@@ -639,67 +609,29 @@ function hijriToGregorian(y, m, d, now = new Date(), hijriOffsetOverride = null)
   return new Date(shifted.year, shifted.month - 1, shifted.day);
 }
 
-function getHijriDateKey(h = state.hijri) {
-  if (!h || !h.year || !h.month || !h.day) return "";
-  return TzDate.formatCivilDateKey(h.year, h.month, h.day);
-}
-
-function parseIsoDateKeyParts(dateKey) {
-  const m = ISO_DATE_KEY_RE.exec(String(dateKey || ""));
-  if (!m) return null;
-  return { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) };
-}
-
-function parseHijriDateKey(dateKey) {
-  const parts = parseIsoDateKeyParts(dateKey);
-  if (!parts || parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > 30) return null;
-  return parts;
-}
-
-function isLegacyGregorianDateKey(dateKey) {
-  const parts = parseIsoDateKeyParts(dateKey);
-  return Boolean(parts && parts.year >= 1900 && parts.month >= 1 && parts.month <= 12 && parts.day >= 1 && parts.day <= 31);
-}
-
-function isValidHijriDateKey(dateKey) {
-  const h = parseHijriDateKey(dateKey);
-  if (!h || h.year < 1300 || h.year >= 1900) return false;
-  const maxDay = monthLen(h.year, h.month);
-  return h.day >= 1 && h.day <= maxDay;
-}
-
-function addHijriDateKeyDays(hijriOrKey, delta) {
-  const h = typeof hijriOrKey === "string" ? parseHijriDateKey(hijriOrKey) : hijriOrKey;
-  if (!h) return "";
-  return getHijriDateKey(addHijriDays(h, delta));
-}
-
+function getHijriDateKey(h = state.hijri) { return h && h.year && h.month && h.day ? TzDate.formatCivilDateKey(h.year, h.month, h.day) : ""; }
+function parseIsoDateKeyParts(dateKey) { const m = ISO_DATE_KEY_RE.exec(String(dateKey || "")); return m ? { year: Number(m[1]), month: Number(m[2]), day: Number(m[3]) } : null; }
+function parseHijriDateKey(dateKey) { const p = parseIsoDateKeyParts(dateKey); return p && p.month >= 1 && p.month <= 12 && p.day >= 1 && p.day <= 30 ? p : null; }
+function isLegacyGregorianDateKey(dateKey) { const p = parseIsoDateKeyParts(dateKey); return Boolean(p && p.year >= 1900 && p.month >= 1 && p.month <= 12 && p.day >= 1 && p.day <= 31); }
+function isValidHijriDateKey(dateKey) { const h = parseHijriDateKey(dateKey); return Boolean(h && h.year >= 1300 && h.year < 1900 && h.day >= 1 && h.day <= monthLen(h.year, h.month)); }
+function addHijriDateKeyDays(hijriOrKey, delta) { const h = typeof hijriOrKey === "string" ? parseHijriDateKey(hijriOrKey) : hijriOrKey; return h ? getHijriDateKey(addHijriDays(h, delta)) : ""; }
 function gregorianToAnchorHijri(gy, gm, gd) {
-  const anchor = parseIsoDateKeyParts(HIJRI_CONFIG.anchorGregorian);
-  if (!anchor || !HIJRI_CONFIG.anchorHijri) return null;
-  const diff = Math.round((Date.UTC(gy, gm - 1, gd) - Date.UTC(anchor.year, anchor.month - 1, anchor.day)) / DAY_MS);
-  return addHijriDays(HIJRI_CONFIG.anchorHijri, diff);
+  const a = parseIsoDateKeyParts(HIJRI_CONFIG.anchorGregorian);
+  if (!a || !HIJRI_CONFIG.anchorHijri) return null;
+  return addHijriDays(HIJRI_CONFIG.anchorHijri, Math.round((Date.UTC(gy, gm - 1, gd) - Date.UTC(a.year, a.month - 1, a.day)) / DAY_MS));
 }
-
 function gregorianKeyToHijriKey(gregKey, offset = null) {
-  const parts = parseIsoDateKeyParts(gregKey);
-  if (!parts || parts.year < 1900 || parts.month < 1 || parts.month > 12 || parts.day < 1 || parts.day > 31) return "";
-  const { year: gy, month: gm, day: gd } = parts;
-  const baseHijri = (HIJRI_INTL.supported && HIJRI_INTL.fromGregorian(gy, gm, gd)) || gregorianToAnchorHijri(gy, gm, gd);
-  if (!baseHijri) return "";
-  const effOffset = Number.isInteger(offset) ? offset : getHijriOffset();
-  return getHijriDateKey(effOffset ? addHijriDays(baseHijri, effOffset) : baseHijri);
+  const p = parseIsoDateKeyParts(gregKey);
+  if (!p || p.year < 1900 || p.month < 1 || p.month > 12 || p.day < 1 || p.day > 31) return "";
+  const base = (HIJRI_INTL.supported && HIJRI_INTL.fromGregorian(p.year, p.month, p.day)) || gregorianToAnchorHijri(p.year, p.month, p.day);
+  if (!base) return "";
+  const eff = Number.isInteger(offset) ? offset : getHijriOffset();
+  return getHijriDateKey(eff ? addHijriDays(base, eff) : base);
 }
-
 function resolveHijriDate(now) {
   const offset = getHijriOffset();
-  if (isValidDateObj(now)) {
-    return addHijriDays(computeAutoHijriDate(now), offset);
-  }
-  if (state.hijri && state.hijri.year) {
-    return state.hijri;
-  }
-  return addHijriDays(computeAutoHijriDate(new Date()), offset);
+  if (isValidDateObj(now)) return addHijriDays(computeAutoHijriDate(now), offset);
+  return state.hijri && state.hijri.year ? state.hijri : addHijriDays(computeAutoHijriDate(new Date()), offset);
 }
 
 function _fallbackReadWorshipHistory() {
@@ -755,19 +687,10 @@ function renderProgressBadgeHtml(dateKey, itemId, totalSteps, progOverride = nul
 }
 
 function buildAccessibleButtonLabel(visibleParts, contextSuffix = "") {
-  const list = Array.isArray(visibleParts)
-    ? visibleParts
-    : (visibleParts == null ? [] : [visibleParts]);
-  const visible = list
-    .filter(p => p !== null && p !== undefined)
-    .map(p => String(p).replace(/\s+/g, " ").trim())
-    .filter(Boolean)
-    .join(" ");
-  const suffix = contextSuffix == null
-    ? ""
-    : String(contextSuffix).replace(/\s+/g, " ").trim();
-  if (visible && suffix) return `${visible} — ${suffix}`;
-  return visible || suffix;
+  const list = Array.isArray(visibleParts) ? visibleParts : (visibleParts == null ? [] : [visibleParts]);
+  const visible = list.filter(p => p != null).map(p => String(p).replace(/\s+/g, " ").trim()).filter(Boolean).join(" ");
+  const suffix = contextSuffix == null ? "" : String(contextSuffix).replace(/\s+/g, " ").trim();
+  return visible && suffix ? `${visible} — ${suffix}` : (visible || suffix);
 }
 
 function getIslamicDayKey(now) {
@@ -830,30 +753,22 @@ function migrateLegacyHijriOverride(now = new Date()) {
   const hasModern = safeGetStorageItem(HIJRI_OFFSET_KEY) !== null;
   safeRemoveStorageItem(LEGACY_HIJRI_OVERRIDE_KEY);
   if (hasModern) return null;
-
   let migrated = 0;
   const trimmed = String(rawLegacy).trim();
-  if (SIGNED_INT_RE.test(trimmed)) {
-    migrated = normalizeHijriOffset(trimmed);
-  } else {
+  if (SIGNED_INT_RE.test(trimmed)) migrated = normalizeHijriOffset(trimmed);
+  else {
     try {
-      const parsed = JSON.parse(trimmed);
-      if (typeof parsed === "number") {
-        migrated = normalizeHijriOffset(parsed);
-      } else if (isPlainRecord(parsed)) {
-        if (parsed.offset !== undefined) {
-          migrated = normalizeHijriOffset(parsed.offset);
-        } else if (isValidHijriObj(parsed)) {
-          const delta = diffHijriDays(computeAutoHijriDate(now), { year: parsed.year, month: parsed.month, day: parsed.day });
-          migrated = normalizeHijriOffset(delta);
-        }
+      const p = JSON.parse(trimmed);
+      if (typeof p === "number") migrated = normalizeHijriOffset(p);
+      else if (isPlainRecord(p)) {
+        if (p.offset !== undefined) migrated = normalizeHijriOffset(p.offset);
+        else if (isValidHijriObj(p)) migrated = normalizeHijriOffset(diffHijriDays(computeAutoHijriDate(now), { year: p.year, month: p.month, day: p.day }));
       }
     } catch {}
   }
   safeSetStorageItem(HIJRI_OFFSET_KEY, String(migrated));
   return migrated;
 }
-
 function loadHijriDate(now = new Date(), { deferRollover = false } = {}) {
   migrateLegacyHijriOverride(now);
   state.hijriOffset = readHijriOffset();
@@ -861,79 +776,44 @@ function loadHijriDate(now = new Date(), { deferRollover = false } = {}) {
   state.viewHijri = { ...state.hijri };
   state.selectedDay = { ...state.hijri };
   syncHijriDisplay();
-  if (activePageConfig && !deferRollover) {
-    scheduleNextSunsetRollover(now);
-  }
+  if (activePageConfig && !deferRollover) scheduleNextSunsetRollover(now);
 }
-
 function syncHijriDisplay() {
-  const label = $("#hijriDateLabel");
-  const btn = $("#hijriOffsetBtn");
-  const dateText = formatHijriDateAr(state.hijri);
+  const label = $("#hijriDateLabel"), btn = $("#hijriOffsetBtn"), dateText = formatHijriDateAr(state.hijri);
   if (label) {
     label.textContent = dateText;
-    if (dateText) {
-      label.removeAttribute("data-sk");
-      label.removeAttribute("aria-hidden");
-    }
+    if (dateText) { label.removeAttribute("data-sk"); label.removeAttribute("aria-hidden"); }
   }
   if (btn) {
-    const visibleParts = [dateText];
-    const contextSuffix = state.hijriOffset !== 0
-      ? `التاريخ الهجري — إزاحة ${state.hijriOffset > 0 ? "+" : "−"}${formatArCount(Math.abs(state.hijriOffset), AR_DAY_FORMS.oblique)}`
-      : "التاريخ الهجري — افتراضي";
-    btn.setAttribute("aria-label", buildAccessibleButtonLabel(visibleParts, contextSuffix));
+    const suffix = state.hijriOffset !== 0 ? `التاريخ الهجري — إزاحة ${state.hijriOffset > 0 ? "+" : "−"}${formatArCount(Math.abs(state.hijriOffset), AR_DAY_FORMS.oblique)}` : "التاريخ الهجري — افتراضي";
+    btn.setAttribute("aria-label", buildAccessibleButtonLabel([dateText], suffix));
   }
 }
-
-function formatHijriDateAr(h) {
-  if (!h || !h.year || !h.month || !h.day) return "";
-  return `${h.day} ${HIJRI_MONTHS[h.month - 1]} ${h.year}`;
-}
-
+function formatHijriDateAr(h) { return h && h.year && h.month && h.day ? `${h.day} ${HIJRI_MONTHS[h.month - 1]} ${h.year}` : ""; }
 function applyHijriDateUpdatePreservingSelection(nextHijri) {
-  const prevHijri = state.hijri;
-  const wasViewingToday = Boolean(state.viewHijri && state.viewHijri.year === prevHijri.year && state.viewHijri.month === prevHijri.month);
-  const wasSelectingToday = Boolean(state.selectedDay && compareHijriDates(state.selectedDay, prevHijri) === 0);
+  const p = state.hijri, vt = Boolean(state.viewHijri && state.viewHijri.year === p.year && state.viewHijri.month === p.month), st = Boolean(state.selectedDay && compareHijriDates(state.selectedDay, p) === 0);
   state.hijri = nextHijri;
-  if (wasViewingToday) state.viewHijri = { ...nextHijri };
-  if (wasSelectingToday) state.selectedDay = { ...nextHijri };
+  if (vt) state.viewHijri = { ...nextHijri };
+  if (st) state.selectedDay = { ...nextHijri };
 }
-
 function applyHijriMonthsFromSchedule(payload) {
   if (HIJRI_INTL.supported || !isPlainRecord(payload)) return false;
-  const result = applyHijriMonthsTable(payload);
-  if (result.changed && state.hijri) {
-    const nextHijri = addHijriDays(computeAutoHijriDate(), state.hijriOffset);
-    applyHijriDateUpdatePreservingSelection(nextHijri);
-    dayMatchCache.clear();
-    syncHijriDisplay();
-    lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
+  const r = applyHijriMonthsTable(payload);
+  if (r.changed && state.hijri) {
+    applyHijriDateUpdatePreservingSelection(addHijriDays(computeAutoHijriDate(), state.hijriOffset));
+    dayMatchCache.clear(); syncHijriDisplay(); lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
   }
-  return result.applied;
+  return r.applied;
 }
-
 const hijriOffsetBtnEl = $("#hijriOffsetBtn");
-if (hijriOffsetBtnEl) {
-  hijriOffsetBtnEl.onclick = e => {
-    e.stopPropagation();
-    openHijriAdjustModal(hijriOffsetBtnEl);
-  };
-  bindModalWarmup(hijriOffsetBtnEl, "hijri");
-}
+if (hijriOffsetBtnEl) { hijriOffsetBtnEl.onclick = e => { e.stopPropagation(); openHijriAdjustModal(hijriOffsetBtnEl); }; bindModalWarmup(hijriOffsetBtnEl, "hijri"); }
 
 function setHijriOffset(offset) {
-  const prevOffset = getHijriOffset();
-  const nextOffset = normalizeHijriOffset(offset);
-  const delta = nextOffset - prevOffset;
+  const prevOffset = getHijriOffset(), nextOffset = normalizeHijriOffset(offset), delta = nextOffset - prevOffset;
   state.hijriOffset = nextOffset;
-  safeSetStorageItem(HIJRI_OFFSET_KEY, String(nextOffset));
-  safeRemoveStorageItem(LEGACY_HIJRI_OVERRIDE_KEY);
-  notifyBackupDataChanged();
+  safeSetStorageItem(HIJRI_OFFSET_KEY, String(nextOffset)); safeRemoveStorageItem(LEGACY_HIJRI_OVERRIDE_KEY); notifyBackupDataChanged();
   state.hijri = addHijriDays(computeAutoHijriDate(), nextOffset);
-  state.viewHijri = { ...state.hijri };
-  state.selectedDay = { ...state.hijri };
-  state.trackerSelectedDateKey = null;
+  state.viewHijri = { ...state.hijri }; state.selectedDay = { ...state.hijri }; state.trackerSelectedDateKey = null;
   flushWorshipHistorySave();
   if (delta !== 0) {
     if (state.worshipHistory) {
@@ -941,26 +821,16 @@ function setHijriOffset(offset) {
       saveWorshipHistory(undefined, { forcePrune: true });
     }
     try {
-      const parsedQada = readLocalStorageJson(QADA_LEDGER_KEY, null, { plainObject: true, fresh: true });
-      const normQada = coreHooks.normalizeQadaLedger;
-      const sourceLedger = typeof normQada === "function"
-        ? (parsedQada ? normQada(parsedQada) : (state.qadaLedger ? normQada(state.qadaLedger) : null))
-        : (parsedQada || state.qadaLedger || null);
-      if (sourceLedger && (sourceLedger.lastReconciledDate || sourceLedger.reconciledDates?.length > 0)) {
-        const shiftedLedger = coreHooks.shiftQadaLedgerDates ? coreHooks.shiftQadaLedgerDates(sourceLedger, delta) : sourceLedger;
-        state.qadaLedger = shiftedLedger;
-        writeLocalStorageJson(QADA_LEDGER_KEY, shiftedLedger);
+      const parsedQada = readLocalStorageJson(QADA_LEDGER_KEY, null, { plainObject: true, fresh: true }), normQada = coreHooks.normalizeQadaLedger;
+      const src = typeof normQada === "function" ? (parsedQada ? normQada(parsedQada) : (state.qadaLedger ? normQada(state.qadaLedger) : null)) : (parsedQada || state.qadaLedger || null);
+      if (src && (src.lastReconciledDate || src.reconciledDates?.length > 0)) {
+        const shifted = coreHooks.shiftQadaLedgerDates ? coreHooks.shiftQadaLedgerDates(src, delta) : src;
+        state.qadaLedger = shifted; writeLocalStorageJson(QADA_LEDGER_KEY, shifted);
       }
     } catch {}
-  } else {
-    loadWorshipHistory();
-  }
-  invalidateWorshipCache();
-  dayMatchCache.clear();
-  lazyHooks.clearMonthlyTimetableCache?.();
-  syncHijriDisplay();
-  renderWorshipTimes();
-  triggerBackgroundAlertSync({ force: true });
+  } else loadWorshipHistory();
+  invalidateWorshipCache(); dayMatchCache.clear(); lazyHooks.clearMonthlyTimetableCache?.();
+  syncHijriDisplay(); renderWorshipTimes(); triggerBackgroundAlertSync({ force: true });
   syncTabsAfterHijriChange({ includeTimes: false, allowUndefinedCalendar: false });
   lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
   if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
@@ -983,26 +853,15 @@ function syncTabsAfterHijriChange({ includeTimes = false, allowUndefinedCalendar
 
 function syncHijriRollover(now = new Date()) {
   if (!state.hijri) return false;
-  const dayCtx = getIslamicDayContext(now);
-  const nextHijri = dayCtx.hijriDate || addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
+  const dayCtx = getIslamicDayContext(now), nextHijri = dayCtx.hijriDate || addHijriDays(computeAutoHijriDate(now), state.hijriOffset);
   if (compareHijriDates(nextHijri, state.hijri) === 0) return false;
-  flushPendingTasbihPersistence();
-  applyHijriDateUpdatePreservingSelection(nextHijri);
-  invalidateWorshipCache();
-  dayMatchCache.clear();
-  lazyHooks.clearMonthlyTimetableCache?.();
-  syncHijriDisplay();
-  loadProgressStore();
-
+  flushPendingTasbihPersistence(); applyHijriDateUpdatePreservingSelection(nextHijri);
+  invalidateWorshipCache(); dayMatchCache.clear(); lazyHooks.clearMonthlyTimetableCache?.();
+  syncHijriDisplay(); loadProgressStore();
   syncTabsAfterHijriChange({ includeTimes: true, allowUndefinedCalendar: true });
   lazyHooks.refreshActiveReaderOnVisible?.({ dateObj: state.hijri });
-  if (state.activeModal?.isMonthlyTimetable) {
-    lazyHooks.renderMonthlyTimetableBody?.();
-  }
-  if (state.activeTab !== "times") {
-    triggerBackgroundAlertSync({ now, force: true });
-  }
-
+  if (state.activeModal?.isMonthlyTimetable) lazyHooks.renderMonthlyTimetableBody?.();
+  if (state.activeTab !== "times") triggerBackgroundAlertSync({ now, force: true });
   return true;
 }
 
@@ -1219,42 +1078,17 @@ function resetCalcHubGuard() {
 function applyCalcSettingsUpdate(nextSettings, options = {}) {
   const normalized = persistCalcSettings(nextSettings);
   state.calcSettings = normalized;
-  syncSettingsCalcSummary();
-
-  invalidateWorshipCache();
-  dayMatchCache.clear();
-
-  if (!safeGetStorageItem(LEGACY_HIJRI_OVERRIDE_KEY)) {
-    loadHijriDate();
-  }
-
-  loadProgressStore();
-  renderWorshipTimes();
-  if (state.renderedTabs.tracker) {
-    renderTrackerTab();
-  } else {
-    state.dirtyTabs.tracker = true;
-  }
+  syncSettingsCalcSummary(); invalidateWorshipCache(); dayMatchCache.clear();
+  if (!safeGetStorageItem(LEGACY_HIJRI_OVERRIDE_KEY)) loadHijriDate();
+  loadProgressStore(); renderWorshipTimes();
+  state.renderedTabs.tracker ? renderTrackerTab() : (state.dirtyTabs.tracker = true);
   triggerBackgroundAlertSync({ force: true });
-  state.renderedTabs.calendar = true;
-  state.dirtyTabs.calendar = !state.dataLoaded;
-
+  state.renderedTabs.calendar = true; state.dirtyTabs.calendar = !state.dataLoaded;
   if (options.message) {
     if (options.undoSnapshot) {
-      const undoSnapshot = normalizeCalcSettings(options.undoSnapshot);
-      toast(options.message, {
-        variant: "success",
-        actionLabel: "تراجع",
-        onAction: () => {
-          applyCalcSettingsUpdate(undoSnapshot, {
-            message: "تم التراجع عن تعديل إعدادات الحساب"
-          });
-          if (state.calcDialogOpen) sharedRefs.activeCalcHubGuard?.syncForm?.(undoSnapshot);
-        }
-      });
-    } else {
-      toast(options.message);
-    }
+      const undo = normalizeCalcSettings(options.undoSnapshot);
+      toast(options.message, { variant: "success", actionLabel: "تراجع", onAction: () => { applyCalcSettingsUpdate(undo, { message: "تم التراجع عن تعديل إعدادات الحساب" }); if (state.calcDialogOpen) sharedRefs.activeCalcHubGuard?.syncForm?.(undo); } });
+    } else toast(options.message);
   }
   return normalized;
 }
@@ -1263,11 +1097,8 @@ function scheduleIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) {
   if (typeof fn !== "function") return null;
   const useWin = typeof window !== "undefined" && typeof window.requestIdleCallback === "function";
   if (useWin || typeof requestIdleCallback === "function") {
-    const id = useWin ? window.requestIdleCallback(d => fn(d), { timeout: timeoutMs }) : requestIdleCallback(d => fn(d), { timeout: timeoutMs });
-    return () => {
-      if (useWin && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id);
-      else if (typeof cancelIdleCallback === "function") cancelIdleCallback(id);
-    };
+    const id = (useWin ? window.requestIdleCallback : requestIdleCallback)(d => fn(d), { timeout: timeoutMs });
+    return () => { if (useWin && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(id); else if (typeof cancelIdleCallback === "function") cancelIdleCallback(id); };
   }
   const tid = setTimeout(() => fn({ didTimeout: true, timeRemaining: () => 0 }), fallbackDelayMs);
   return () => clearTimer(tid);
@@ -1276,11 +1107,8 @@ function scheduleAfterFrameIdleWork(fn, timeoutMs = 1500, fallbackDelayMs = 32) 
   if (typeof fn !== "function") return null;
   let off = false, raf = null, stop = null;
   const run = () => { if (!off) stop = scheduleIdleWork(fn, timeoutMs, fallbackDelayMs); };
-  if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) {
-    raf = requestAnimationFrame(() => { raf = null; run(); });
-  } else {
-    run();
-  }
+  if (typeof requestAnimationFrame === "function" && (typeof document === "undefined" || !document.hidden)) raf = requestAnimationFrame(() => { raf = null; run(); });
+  else run();
   return () => { off = true; cancelRaf(raf); stop?.(); };
 }
 let _paintReady = false, _paintQ = [];
@@ -1447,17 +1275,11 @@ function syncProgressViews(dateKey) {
 }
 function closeModal(o) {
   if (!(o && o.force === true) && state.calcDialogOpen && lazyHooks.handleCalcDirtyCloseAttempt?.(o)) return;
-  cancelModalFocus?.();
-  cancelModalFocus = null;
-  const root = $("#modalRoot");
-  const wasOpen = Boolean(root && !root.hidden);
+  cancelModalFocus?.(); cancelModalFocus = null;
+  const root = $("#modalRoot"), wasOpen = Boolean(root && !root.hidden);
   if (wasOpen) closeNativeDialog(root);
-  const triggerEl = modalTriggerEl;
-  const triggerId = modalTriggerId;
-  const openFallback = modalFallbackFocusTarget;
-  modalTriggerEl = null;
-  modalTriggerId = "";
-  modalFallbackFocusTarget = null;
+  const triggerEl = modalTriggerEl, triggerId = modalTriggerId, openFallback = modalFallbackFocusTarget;
+  modalTriggerEl = null; modalTriggerId = ""; modalFallbackFocusTarget = null;
   resetSharedModalState("__close__");
   if (!wasOpen || (o && o.restoreFocus === false)) return;
   const resolveTarget = t => (typeof t === "function" ? t() : t);
@@ -1539,22 +1361,10 @@ function applyReaderPrefs(prefs = {}, persist = false) {
   return next;
 }
 
-let _hydratedReaderStorage = null;
-let _hydratedReaderPrefsRaw;
-let _hydratedReaderFontRaw;
-
+let _hydratedReaderStorage = null, _hydratedReaderPrefsRaw, _hydratedReaderFontRaw;
 function rehydrateReaderPrefsFromStorage({ skipIfUnchanged = false } = {}) {
-  const curStorage = typeof localStorage !== "undefined" ? localStorage : null;
-  const rawPrefs = safeGetStorageItem(READER_PREFS_KEY);
-  const rawFont = rawPrefs ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
-  if (
-    skipIfUnchanged &&
-    _hydratedReaderStorage === curStorage &&
-    _hydratedReaderPrefsRaw === rawPrefs &&
-    _hydratedReaderFontRaw === rawFont
-  ) {
-    return;
-  }
+  const curStorage = typeof localStorage !== "undefined" ? localStorage : null, rawPrefs = safeGetStorageItem(READER_PREFS_KEY), rawFont = rawPrefs ? null : safeGetStorageItem(READER_FONT_SIZE_KEY);
+  if (skipIfUnchanged && _hydratedReaderStorage === curStorage && _hydratedReaderPrefsRaw === rawPrefs && _hydratedReaderFontRaw === rawFont) return;
   const next = { fontSize: READER_FONT_DEFAULT, lineHeight: READER_LINE_HEIGHT_DEFAULT, sepia: false, showTashkeel: true, keepAwake: READER_KEEP_AWAKE_DEFAULT, autoScrollSpeed: READER_AUTO_SCROLL_SPEED_DEFAULT };
   try {
     if (rawPrefs) {
@@ -1567,22 +1377,12 @@ function rehydrateReaderPrefsFromStorage({ skipIfUnchanged = false } = {}) {
         if (typeof p.keepAwake === "boolean") next.keepAwake = p.keepAwake;
         if (p.autoScrollSpeed != null) next.autoScrollSpeed = normalizeReaderAutoScrollSpeed(p.autoScrollSpeed);
       }
-    } else if (rawFont !== null && rawFont !== "") {
-      next.fontSize = clampReaderFontSize(Number(rawFont));
-    }
+    } else if (rawFont !== null && rawFont !== "") next.fontSize = clampReaderFontSize(Number(rawFont));
   } catch {}
   applyReaderPrefs(next, false);
-  _hydratedReaderStorage = curStorage;
-  _hydratedReaderPrefsRaw = rawPrefs;
-  _hydratedReaderFontRaw = rawFont;
+  _hydratedReaderStorage = curStorage; _hydratedReaderPrefsRaw = rawPrefs; _hydratedReaderFontRaw = rawFont;
 }
-
-function loadReaderPrefs({ force = false } = {}) {
-  rehydrateReaderPrefsFromStorage({ skipIfUnchanged: !force });
-  if (typeof lazyHooks.reloadCollectionsFromStorage === "function") {
-    lazyHooks.reloadCollectionsFromStorage({ force });
-  }
-}
+function loadReaderPrefs({ force = false } = {}) { rehydrateReaderPrefsFromStorage({ skipIfUnchanged: !force }); lazyHooks.reloadCollectionsFromStorage?.({ force }); }
 
 function matchesSearchShortcut(e, letter, code) {
   const key = String(e.key || "").toLowerCase();
@@ -1621,47 +1421,27 @@ function recordSettingsReturnOrigin(pageId) {
   if (typeof pageId !== "string") return;
   const key = pageId.trim().toLowerCase();
   if (!SETTINGS_RETURN_KEYS.has(key)) return;
-  try {
-    if (typeof sessionStorage !== "undefined") {
-      sessionStorage.setItem(SETTINGS_RETURN_STORAGE_KEY, key);
-    }
-  } catch {}
+  try { if (typeof sessionStorage !== "undefined") sessionStorage.setItem(SETTINGS_RETURN_STORAGE_KEY, key); } catch {}
 }
-
-function getCurrentPageId() {
-  return (typeof document !== "undefined" && document.body && document.body.dataset && document.body.dataset.page) || "times";
-}
-
+function getCurrentPageId() { return (typeof document !== "undefined" && document.body?.dataset?.page) || "times"; }
 const TAB_RENDERERS = { calendar: () => coreHooks.renderCalendarPage?.(), library: () => renderLibraryTab(), tracker: () => renderTrackerTab() };
 function ensureTabRendered(name) {
   if (TAB_RENDERERS[name]) {
-    if (!state.renderedTabs[name] || state.dirtyTabs[name]) {
-      TAB_RENDERERS[name]();
-      state.renderedTabs[name] = true;
-      state.dirtyTabs[name] = false;
-    }
+    if (!state.renderedTabs[name] || state.dirtyTabs[name]) { TAB_RENDERERS[name](); state.renderedTabs[name] = true; state.dirtyTabs[name] = false; }
   } else if (name === "settings") {
-    coreHooks.syncSettingsReturnLinks?.();
-    renderOfflineLibraryCard();
+    coreHooks.syncSettingsReturnLinks?.(); renderOfflineLibraryCard();
     if (state.dataLoaded && !state.offlinePack.downloading) refreshOfflinePackStatus();
   }
 }
-
-let initialDeedUrlHandled = false;
-let deedPopstateListenerBound = false;
-
+let initialDeedUrlHandled = false, deedPopstateListenerBound = false;
 function getRequestedDeedIdFromUrl() {
   if (typeof window === "undefined" || !window.location || typeof URLSearchParams !== "function") return null;
   try {
-    const params = new URLSearchParams(window.location.search);
-    const isAmlPage = getCurrentPageId() === "aml";
-    const raw = isAmlPage ? (params.get("id") ?? params.get("deed")) : params.get("deed");
+    const params = new URLSearchParams(window.location.search), raw = getCurrentPageId() === "aml" ? (params.get("id") ?? params.get("deed")) : params.get("deed");
     if (raw == null || !raw.trim()) return null;
     const num = Number(raw.trim());
     return Number.isInteger(num) && num >= 0 ? num : null;
-  } catch {
-    return null;
-  }
+  } catch { return null; }
 }
 
 const _catCall = fn => (...a) => typeof coreHooks[fn] === "function" ? coreHooks[fn](...a) : _loadLazy("catalog-store").then(m => m[fn](...a));
@@ -1846,56 +1626,34 @@ function bootPage(pageConfig = {}) {
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
         const hadNp = _npRef !== null, prevNp = _npVal;
-        if (getNotifPermission(true) !== prevNp && hadNp) {
-          syncNotifBtn();
-          if (_npVal === "granted") triggerBackgroundAlertSync({ force: true });
-        }
+        if (getNotifPermission(true) !== prevNp && hadNp) { syncNotifBtn(); if (_npVal === "granted") triggerBackgroundAlertSync({ force: true }); }
         reconcileStorageChangesOnVisible({ immediate: true });
-        if (page !== "aml") {
-          syncHijriRollover();
-          scheduleNextSunsetRollover();
-        }
+        if (page !== "aml") { syncHijriRollover(); scheduleNextSunsetRollover(); }
         pageConfig?.onVisible?.({ persisted: false });
         const rv = $("#readerView");
         if (rv && !rv.hidden && state.readerKeepAwake) acquireReaderWakeLock();
       } else {
-        flushPendingTasbihPersistence();
-        captureObservedStorageSnapshot();
-        pageConfig?.onHidden?.();
-        pauseReaderAutoScroll("hidden");
-        releaseReaderWakeLock();
+        flushPendingTasbihPersistence(); captureObservedStorageSnapshot();
+        pageConfig?.onHidden?.(); pauseReaderAutoScroll("hidden"); releaseReaderWakeLock();
       }
     });
     if (hasWinEvents) {
-      window.addEventListener("pagehide", () => {
-        flushPendingTasbihPersistence();
-        captureObservedStorageSnapshot();
-        pageConfig?.onPageHide?.();
-      });
+      window.addEventListener("pagehide", () => { flushPendingTasbihPersistence(); captureObservedStorageSnapshot(); pageConfig?.onPageHide?.(); });
       window.addEventListener("pageshow", event => {
         const persisted = Boolean(event?.persisted);
         if (persisted) reconcileStorageChangesOnVisible({ immediate: true });
-        if (page !== "aml") {
-          syncHijriRollover();
-          if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover();
-        }
+        if (page !== "aml") { syncHijriRollover(); if (persisted || sunsetRolloverTimerId === null) scheduleNextSunsetRollover(); }
         if (persisted) pageConfig?.onVisible?.({ persisted: true });
       });
     }
   };
-
   if (typeof document !== "undefined") {
-    const qBtn = $("#qiblaBtn");
+    const qBtn = $("#qiblaBtn"), tFab = $("#tasbihFab");
     if (qBtn) { qBtn.onclick = () => openQiblaDialog({ triggerEl: qBtn }); bindModalWarmup(qBtn, "qibla"); }
-    const tFab = $("#tasbihFab");
     if (tFab) { tFab.onclick = () => openTasbihModal({ triggerEl: tFab }); bindModalWarmup(tFab, "tasbih"); }
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", runInit, { once: true });
-    } else if (isBrowserOrigin && typeof window.requestAnimationFrame === "function" && typeof setTimeout === "function") {
-      setTimeout(runInit, 0);
-    } else {
-      runInit();
-    }
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", runInit, { once: true });
+    else if (isBrowserOrigin && typeof window.requestAnimationFrame === "function" && typeof setTimeout === "function") setTimeout(runInit, 0);
+    else runInit();
   }
 }
 

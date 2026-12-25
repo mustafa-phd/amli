@@ -8,6 +8,7 @@ import TzDate, {
   state,
   coreHooks,
   lazyHooks,
+  HIJRI_CONFIG,
   ALERT_PREFS_KEY,
   HIJRI_OFFSET_KEY
 } from "../../assets/js/state.js";
@@ -19,6 +20,9 @@ import {
   dismissToast,
   getHijriDateKey,
   getItemProgress,
+  computeAutoHijriDate,
+  monthLen,
+  hijriToGregorian,
   DEFAULT_CALC_SETTINGS
 } from "../../assets/js/core-app.js";
 import {
@@ -2141,6 +2145,59 @@ export function validateAstroEngine() {
     const extremeNeg = daySchedule(ASTRO_CITIES.baghdad, testDate, { method: "UmmAlQura", adjustments: { maghrib: -600 } });
     assert(extremeNeg.pt.maghrib.getTime() === extremeNeg.pt.asr.getTime(), `Extreme maghrib=-600m must clamp to Asr (${extremeNeg.pt.asr.toISOString()}), got ${extremeNeg.pt.maghrib.toISOString()}`);
     assert(!(!(extremeNeg.pt.asr <= extremeNeg.pt.maghrib && extremeNeg.pt.maghrib <= extremeNeg.pt.isha && extremeNeg.pt.isha < extremeNeg.sunnah.middleOfTheNight)), "Extreme maghrib=-600m violated asr<=maghrib<=isha<middleOfTheNight");
+  }
+
+  // 24. Precomputed Umm al-Qura 21-year table (1440-1460 AH) ICU parity + zero-Intl fast path
+  {
+    const DAY_MS = 86400000;
+    const OrigDTF = Intl.DateTimeFormat;
+    const icuFmt = new OrigDTF("en-u-ca-islamic-umalqura-nu-latn", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" });
+    const parseIcu = utcDay => {
+      const parts = icuFmt.formatToParts(new Date(utcDay * DAY_MS + 43200000));
+      let y = 0, m = 0, d = 0;
+      for (const p of parts) {
+        if (p.type === "year") y = Number.parseInt(p.value, 10);
+        else if (p.type === "month") m = Number.parseInt(p.value, 10);
+        else if (p.type === "day") d = Number.parseInt(p.value, 10);
+      }
+      return { year: y, month: m, day: d };
+    };
+    let uaqIntlCalls = 0;
+    Intl.DateTimeFormat = function PatchedDTF(...args) {
+      if (typeof args[0] === "string" && args[0].includes("islamic-umalqura")) uaqIntlCalls++;
+      return new OrigDTF(...args);
+    };
+    try {
+      checks++;
+      assert(HIJRI_CONFIG.calendarEngine === "islamic-umalqura", `HIJRI_CONFIG.calendarEngine must report islamic-umalqura (got ${HIJRI_CONFIG.calendarEngine})`);
+      const dec25 = computeAutoHijriDate(new Date("2026-12-25T12:00:00Z"), 0, "UTC");
+      assert(dec25.year === 1448 && dec25.month === 7 && dec25.day === 16, `2026-12-25 must resolve to 1448-07-16 (got ${JSON.stringify(dec25)})`);
+      let curUtcDay = Math.floor(Date.UTC(2018, 8, 11) / DAY_MS);
+      for (let y = 1440; y <= 1460; y++) {
+        for (let m = 1; m <= 12; m++) {
+          const icuStart = parseIcu(curUtcDay);
+          assert(icuStart.year === y && icuStart.month === m && icuStart.day === 1, `ICU start mismatch for ${y}-${m}: got ${JSON.stringify(icuStart)}`);
+          const gDate = new Date(curUtcDay * DAY_MS + 43200000);
+          const gotStart = computeAutoHijriDate(gDate, 0, "UTC");
+          assert(gotStart.year === y && gotStart.month === m && gotStart.day === 1, `Precomputed fromGregorian mismatch at ${y}-${m}-01: got ${JSON.stringify(gotStart)}`);
+          const gotLen = monthLen(y, m);
+          const icu30 = parseIcu(curUtcDay + 29);
+          const expectedLen = (icu30.year === y && icu30.month === m && icu30.day === 30) ? 30 : 29;
+          assert(gotLen === expectedLen, `Precomputed monthLen(${y}, ${m}) expected ${expectedLen}, got ${gotLen}`);
+          const rev = hijriToGregorian(y, m, 1, gDate, 0);
+          const expectedG = new Date(curUtcDay * DAY_MS);
+          assert(rev.getFullYear() === expectedG.getUTCFullYear() && rev.getMonth() === expectedG.getUTCMonth() && rev.getDate() === expectedG.getUTCDate(), `hijriToGregorian(${y},${m},1) mismatch`);
+          curUtcDay += expectedLen;
+        }
+      }
+      assert(uaqIntlCalls === 0, `In-window (1440-1460 AH) Umm al-Qura lookups must perform 0 Intl.DateTimeFormat("islamic-umalqura") calls (got ${uaqIntlCalls})`);
+      // Out-of-window fallback (1435 AH & 1465 AH) seamlessly uses lazy Intl
+      const len1435 = monthLen(1435, 9);
+      const len1465 = monthLen(1465, 9);
+      assert((len1435 === 29 || len1435 === 30) && (len1465 === 29 || len1465 === 30), `Out-of-window monthLen fallback failed: 1435=${len1435}, 1465=${len1465}`);
+    } finally {
+      Intl.DateTimeFormat = OrigDTF;
+    }
   }
 
   return {
