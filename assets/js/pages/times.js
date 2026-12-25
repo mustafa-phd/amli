@@ -60,6 +60,7 @@ import {
 import "../catalog-store.js";
 import WorshipSchedule, {
   worshipCache,
+  getCachedBaseTimes,
   isWorshipCacheValid,
   buildWorshipStations,
   getStationTotalSteps
@@ -192,8 +193,22 @@ const worshipBootState = {
   pendingPostBarrierRender: false,
   firstCardPaintDone: false,
   pendingDeferredLocationReflow: false,
-  deferredListenersBound: false
+  deferredListenersBound: false,
+  pendingSecondaryWork: null
 };
+let deferredSecondaryPassTimerId = null;
+let deferredPostBarrierTimerId = null;
+let deferredBaseWarmTimerId = null;
+
+function canDeferSecondaryRender() {
+  return Boolean(typeof process === "undefined" && typeof setTimeout === "function");
+}
+function cancelDeferredSecondaryPass() {
+  deferredSecondaryPassTimerId = clearTimer(deferredSecondaryPassTimerId);
+}
+function cancelDeferredPostBarrierRender() {
+  deferredPostBarrierTimerId = clearTimer(deferredPostBarrierTimerId);
+}
 
 const BIG_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الوقت القادم، اضغط لاختيار المدينة يدوياً";
 const MINI_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الصلاة أو العمل التالي، اضغط لاختيار المدينة يدوياً";
@@ -1826,9 +1841,8 @@ function renderWorshipSections(now, stations) {
   const activeEl = document.activeElement;
   const focusInsideSections = Boolean(activeEl && container.contains(activeEl));
 
-  renderDailySummary(coreStations, now);
-
   if (worshipBootState.barrierActive) {
+    renderDailySummary(coreStations, now);
     renderDailyUntimedSidebar(anytimeDeeds);
     renderWorshipBootSkeleton(container);
     return;
@@ -1838,6 +1852,11 @@ function renderWorshipSections(now, stations) {
     (container.dataset && (container.dataset.bootSkeleton === "1" || container.dataset.locEmpty === "1")) ||
     container.childElementCount === 0
   );
+  const deferSecondary = Boolean(isColdAtomicSwap && !worshipBootState.firstCardPaintDone && canDeferSecondaryRender());
+
+  if (!deferSecondary) {
+    renderDailySummary(coreStations, now);
+  }
 
   const existingWraps = new Map();
   const existingPrayerGroups = new Map();
@@ -1912,7 +1931,9 @@ function renderWorshipSections(now, stations) {
     activeGroupEntries.push({ g, grid });
   }
 
-  renderDailyUntimedSidebar(anytimeDeeds);
+  if (!deferSecondary) {
+    renderDailyUntimedSidebar(anytimeDeeds);
+  }
 
   if (!isColdAtomicSwap) {
     // Ensure headings and grids are connected in canonical order before moving cards
@@ -1984,11 +2005,23 @@ function renderWorshipSections(now, stations) {
   existingPrayerGroups.forEach(node => node.remove());
 
   worshipBootState.firstCardPaintDone = true;
-  coreHooks.markFirstPaintReady?.();
   worshipRenderState.sectionsSignature = nextSignature;
 
-  if (pendingOccasionFocus) {
-    focusDailyDeedsShelfIfReady();
+  if (deferSecondary) {
+    worshipBootState.pendingSecondaryWork = () => {
+      renderDailySummary(coreStations, now);
+      renderDailyUntimedSidebar(anytimeDeeds);
+      coreHooks.markFirstPaintReady?.();
+      if (pendingOccasionFocus) {
+        focusDailyDeedsShelfIfReady();
+      }
+    };
+  } else {
+    worshipBootState.pendingSecondaryWork = null;
+    coreHooks.markFirstPaintReady?.();
+    if (pendingOccasionFocus) {
+      focusDailyDeedsShelfIfReady();
+    }
   }
 
   if (focusInsideSections) {
@@ -2270,6 +2303,14 @@ function renderWorshipTimes() {
     const container = $("#worshipSections");
     if (container) renderWorshipBootSkeleton(container);
     syncLocationUI();
+    if (!worshipCache.baseTimes && canDeferSecondaryRender() && deferredBaseWarmTimerId === null) {
+      deferredBaseWarmTimerId = setTimeout(() => {
+        deferredBaseWarmTimerId = null;
+        if (hasResolvedLocation() && !worshipCache.baseTimes) {
+          getCachedBaseTimes(new Date());
+        }
+      }, 0);
+    }
     const modalRoot = $("#modalRoot");
     if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
       lazyHooks.renderMonthlyTimetableBody?.();
@@ -2279,24 +2320,53 @@ function renderWorshipTimes() {
     }
     return;
   }
+  cancelDeferredPostBarrierRender();
+  cancelDeferredSecondaryPass();
   clearDeferredLocationReflowState();
   const now = new Date();
+  if (!worshipBootState.firstCardPaintDone && !worshipCache.baseTimes && canDeferSecondaryRender()) {
+    getCachedBaseTimes(now);
+    deferredPostBarrierTimerId = setTimeout(() => {
+      deferredPostBarrierTimerId = null;
+      if (!worshipBootState.barrierActive && hasResolvedLocation()) {
+        renderWorshipTimes({ skipAlertSync });
+      }
+    }, 0);
+    return;
+  }
   state.stationsDayKey = getIslamicDayKey(now);
   state.stations = buildWorshipStations(now);
   const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
+  const wasFirstPaint = worshipBootState.firstCardPaintDone;
   renderWorshipSections(now, state.stations);
-  if (!skipAlertSync) {
-    dispatchForegroundAlertCycle(now, coreStations, { syncSw: true, clearOnEmpty: true });
-  }
-  const modalRoot = $("#modalRoot");
-  if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
-    lazyHooks.renderMonthlyTimetableBody?.();
-  }
-  if (state.renderedTabs.tracker) {
-    renderTrackerChecklist(now);
-  } else {
+  if (!state.renderedTabs.tracker) {
     state.dirtyTabs.tracker = true;
+  }
+  const runPostRenderSecondary = () => {
+    if (worshipBootState.pendingSecondaryWork) {
+      const secondaryWork = worshipBootState.pendingSecondaryWork;
+      worshipBootState.pendingSecondaryWork = null;
+      secondaryWork();
+    }
+    if (!skipAlertSync) {
+      dispatchForegroundAlertCycle(now, coreStations, { syncSw: true, clearOnEmpty: true });
+    }
+    const modalRoot = $("#modalRoot");
+    if (state.activeModal && state.activeModal.isMonthlyTimetable && modalRoot && !modalRoot.hidden) {
+      lazyHooks.renderMonthlyTimetableBody?.();
+    }
+    if (state.renderedTabs.tracker) {
+      renderTrackerChecklist(now);
+    }
+  };
+  if (!wasFirstPaint && canDeferSecondaryRender()) {
+    deferredSecondaryPassTimerId = setTimeout(() => {
+      deferredSecondaryPassTimerId = null;
+      runPostRenderSecondary();
+    }, 0);
+  } else {
+    runPostRenderSecondary();
   }
 }
 

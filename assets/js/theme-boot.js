@@ -55,19 +55,21 @@
         window.__amlChunkPrefetch = { bucket, promise, controller: ctrl };
       }
     } else if (document.head) {
-      const addLink = (rel, href, asFetch) => {
+      const addLink = (rel, href, asFetch, lowPriority = true) => {
         const lk = document.createElement("link");
         lk.rel = rel;
         if (asFetch) { lk.as = "fetch"; lk.crossOrigin = "anonymous"; }
-        if (typeof lk.setAttribute === "function") lk.setAttribute("fetchpriority", "low");
-        else lk.fetchPriority = "low";
+        if (lowPriority) {
+          if (typeof lk.setAttribute === "function") lk.setAttribute("fetchpriority", "low");
+          else lk.fetchPriority = "low";
+        }
         lk.href = href;
         document.head.appendChild(lk);
       };
       if (route === "index") {
         if (get("mafatih_catalog_idb_warm_home_v1") !== "1") {
-          addLink("preload", "./data/mafatih_home_index.json", 1);
-          addLink("preload", "./data/calendar_schedule.json", 1);
+          addLink("preload", "./data/mafatih_home_index.json", 1, false);
+          addLink("preload", "./data/calendar_schedule.json", 1, false);
         }
       } else if (route === "calendar") {
         if (get("mafatih_catalog_idb_warm_full_v1") !== "1") addLink("preload", "./data/mafatih_index.json", 1);
@@ -107,6 +109,12 @@
           && Number.isFinite(Number(obj.lat)) && Number.isFinite(Number(obj.lng))
         );
         if (!hasSavedLoc(locSettings) && !hasSavedLoc(parseJson("mafatih_location")) && !hasSavedLoc(parseJson("mafatih_coords"))) {
+          if (document.head) {
+            const lk = document.createElement("link");
+            lk.rel = "modulepreload";
+            lk.href = "./assets/js/location-ip.min.js";
+            document.head.appendChild(lk);
+          }
           const ctrl = typeof AbortController === "function" ? new AbortController() : null;
           const tid = ctrl && typeof setTimeout === "function" ? setTimeout(() => ctrl.abort(), 6000) : null;
           const promise = fetch("https://get.geojs.io/v1/ip/geo.json", {
