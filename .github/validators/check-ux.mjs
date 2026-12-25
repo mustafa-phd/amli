@@ -2538,15 +2538,15 @@ export async function validateCalendarUx() {
         state.timerFilters = { ...(state.timerFilters || {}), nightPrayer: true };
         lazyHooks.renderMonthlyTimetableBody();
         assert(tableElMock.getAttribute("data-cols") === "9", `Enabling all 4 extra columns must set data-cols="9" (got ${tableElMock.getAttribute("data-cols")})`);
-        assert(mockThead.innerHTML.includes(">التاريخ<") && !mockThead.innerHTML.includes("اليوم والتاريخ") && !mockThead.innerHTML.includes(">الشروق<"), "Imsakiyah header must use التاريخ only and omit regular الشروق");
-        assert(mockThead.innerHTML.includes("العشاء") && mockThead.innerHTML.includes("منتصف الليل") && mockThead.innerHTML.includes("صلاة الشروق") && mockThead.innerHTML.includes("العصر"), "Enabling all 4 toggles must render العشاء, منتصف الليل, صلاة الشروق, and العصر headers");
+        assert(mockThead.innerHTML.includes(">التاريخ<") && !mockThead.innerHTML.includes("اليوم والتاريخ") && !mockThead.innerHTML.includes(">صلاة الشروق<"), "Imsakiyah header must use التاريخ only and label optional shuruq as الشروق (not صلاة الشروق)");
+        assert(mockThead.innerHTML.includes(">العشاء<") && mockThead.innerHTML.includes(">منتصف الليل<") && mockThead.innerHTML.includes(">الشروق<") && mockThead.innerHTML.includes(">العصر<"), "Enabling all 4 toggles must render العشاء, منتصف الليل, الشروق, and العصر headers");
         assert(domTbody.children[0]._imsakiyahSlots.timeCells.length === 8, `Enabling all 4 toggles must rebuild DOM rows with 8 time cells (got ${domTbody.children[0]._imsakiyahSlots.timeCells.length})`);
         state.showIshaOpt = false;
         state.showShuruq = false;
         state.showAsrFadila = false;
         state.timerFilters = { ...(state.timerFilters || {}), nightPrayer: false };
         lazyHooks.renderMonthlyTimetableBody();
-        assert(tableElMock.getAttribute("data-cols") === "5" && domTbody.children[0]._imsakiyahSlots.timeCells.length === 4, "Disabling extra toggles must restore 5-column layout (4 time cells + 1 merged date cell)");
+        assert(tableElMock.getAttribute("data-cols") === "5" && domTbody.children[0]._imsakiyahSlots.timeCells.length === 4 && !mockThead.innerHTML.includes(">الشروق<"), "Disabling extra toggles must restore 5-column layout (4 time cells + 1 merged date cell) and omit الشروق");
         sheetMap.set("#imsakiyahTable tbody", tbodyEl);
         }
       );
