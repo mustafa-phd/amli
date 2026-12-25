@@ -1382,7 +1382,7 @@ const TITLE_TOPIC_GUARDS = [
 ];
 
 // Procedural ritual markers required for active أعمال ومناسك practice entries
-const SEASONAL_AMAL_PROCEDURAL_RE = /(?:غسل|يغتسل|وضوء|يتوضأ|صلاة|يصلي|ركع|زيارة|يزور|سورة|صيام|يصوم|يستحب|يقرأ|يكبر|سجدة|تسبيح|تصدق|صدقة|اعتكاف)/;
+const SEASONAL_AMAL_PROCEDURAL_RE = /(?:غسل|يغتسل|وضوء|يتوضأ|صلاة|يصلي|ركع|زيارة|يزور|سورة|صيام|يصوم|يستحب|يقرأ|يكبر|سجدة|تسبيح|تصدق|صدقة|اعتكاف|مصلاكم)/;
 
 // Explicit multi-rak'ah post-ziyarah prescriptions (>2 rak'ahs) that must not be contradicted by ركعتي الزيارة
 const ZIYARAH_EXPLICIT_MULTI_RAKAH_SPECS = [

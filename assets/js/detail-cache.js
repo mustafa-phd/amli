@@ -4,7 +4,7 @@ import {
   DETAIL_CHUNK_STEP
 } from "./state.js";
 
-const DETAIL_CACHE_NAME = "amli-details-v9";
+const DETAIL_CACHE_NAME = "amli-details-v10";
 const DETAIL_CHUNK_COUNT = 15;
 let detailCachePromise = null;
 let detailCacheOwner = null;

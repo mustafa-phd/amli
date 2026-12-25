@@ -11,7 +11,7 @@ const HAWAIJ_MAINS = new Set([
   "أدعية الوسائل إلى المسائل"
 ]);
 
-const SURAH_KISA_TITLE_RE = /^(?:سورة|حديث الكساء|(?:ذكر\s+خمس\s+|خمس\s+)?آيات\s+(?:من\s+)?الاسم\s+الأعظم|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
+const SURAH_KISA_TITLE_RE = /^(?:سورة|(?:ذكر\s+خمس\s+|خمس\s+)?آيات\s+(?:من\s+)?الاسم\s+الأعظم|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
 const ILLNESS_DUA_TITLE_RE = /(?:الأمراض|الأسقام|لداء|(?:^|\s)لألم|للآلام|للمرض|لضيق النفس|لتيسير الولادة)/;
 const PROTECTION_NEEDS_DUA_TITLE_RE = /(?:دفع\s+(?:الشياطين|وسوسة|الوسوسة|الهول|الوحشة|النسيان|البلاء|البليات)|للأمان\s+من|لل?خلاص من السجن|دعاء الفرج|سريع الإجابة|للخوف من الضرر|لقضاء الحوائج|قضاء\s+الد[\u064b-\u065f]*ين|رقعة الحاجة|المهموم والمبتلى|عند الخروج من المنزل|لمن يبيت وحيداً|عند الوقوع في شدة|في الأمر الشديد|عند الهم والغم|للفرج من الآفات|لحفظ الزراعة من الآفات|عَ?ظُ?مَ?\s+الْ?بَ?لاءُ?|المظلوم|لزيادة الفهم|لكل هول|قبل المطالعة)/;
 
@@ -31,7 +31,6 @@ function getCanonicalShelf(it) {
   if (type === "أعمال ومناسك") return "أعمال ومناسك";
   if (type === "آداب وأحكام") {
     if (main === "في بعض آداب وأدعية الموت") return "آداب وأدعية الموت";
-    if (/^خطبة\s+يوم\s+عيد/.test(title)) return "أعمال ومناسك";
     return "تعلم";
   }
   if (type === "سور وآيات ومرويات ومقدمات" || type === "فضائل وثواب وخواص") {
@@ -120,7 +119,8 @@ function finalizeArSearch(normText) {
     .replace(/[؟،؛:.!()«»\-/]/g, " ")
     .toLowerCase()
     .replace(/(^|\s)ابن(?=\s|$)/g, "$1بن")
-    .replace(/(^|\s)(اب[ويا])(ال[\u0621-\u064a]{2,}|حمزه|طالب|ذر)/g, "$1$2 $3")
+    .replace(/(^|\s)(اب[ويا])?عبدالله(?=\s|$)/g, (_, sp, prefix) => `${sp}${prefix ? `${prefix} ` : ""}عبد الله`)
+    .replace(/(^|\s)(اب[ويا])(ال[\u0621-\u064a]{2,}|حمزه|طالب|ذر|عبد الله)/g, "$1$2 $3")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -191,7 +191,7 @@ function isCompositeBleedMain(rawMain) {
 
 const ZIYARAH_MAIN_WORD_RE = /(?:^|\s)(?:ال)?زياره(?=\s|$)/g;
 const BROAD_COMPOUND_SHELVES = new Set(["خواص السور والآيات", "أدعية الحوائج والفرج"]);
-const BROAD_COMPOUND_TAGS = new Set(["السور والآيات"]);
+const BROAD_COMPOUND_TAGS = new Set(["السور والآيات", "الفرج", "قضاء الحوائج"]);
 
 function getSafeMainSearchText(it, sMain) {
   if (!sMain || isCompositeBleedMain(it?.main)) return "";
@@ -322,6 +322,8 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "المديون": ["المديون", "قضاء الدين", "اداء الدين", "الديون"],
   "الفقير": ["الفقير", "الفقر", "الرزق", "البركة", "المعيشة"],
   "الحامل": ["الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
+  "الحمل": ["الحمل", "الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
+  "دعاء للحمل": ["الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
   "المريض": ["المريض", "المرض"],
   "علقمه": ["دعاء بعد صلاة زيارة عاشوراء"],
   "دعاء علقمه": ["دعاء بعد صلاة زيارة عاشوراء"],
@@ -353,6 +355,7 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "صاحب الزمان": ["الإمام المهدي"],
   "امام العصر": ["الإمام المهدي"],
   "الامام الحجه": ["الإمام المهدي"],
+  "الامام المهدي": ["الإمام المهدي", "صاحب الزمان", "صاحب الأمر"],
   "الامام التقي": ["الإمام الجواد"],
   "الامام النقي": ["الإمام الهادي"],
   "علي النقي": ["الإمام الهادي"],
@@ -378,6 +381,7 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "الموتي": ["الأموات", "الموتى"],
   "سوره": ["سورة", "سور", "سورتي"],
   "الاخلاص": ["الإخلاص", "التوحيد"],
+  "التوحيد": ["التوحيد", "الإخلاص"],
   "وجع": ["وجع", "ألم", "الآلام"],
   "سيد الشهداء": ["الإمام الحسين"],
   "سلمان الفارسي": ["سلمان المحمدي"],
@@ -412,7 +416,9 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "دعاء صفوان": ["دعاء بعد صلاة زيارة عاشوراء", "خبر صفوان"],
   "علقم": ["دعاء بعد صلاة زيارة عاشوراء"],
   "السبحه": ["الاستخارة بالتسبيح"],
-  "دعاء الفرج": ["دعاء الفرج", "دعاء عظم البلاء"]
+  "دعاء الفرج": ["دعاء الفرج", "دعاء عظم البلاء"],
+  "صلاه قضاء الحاجه": ["صلاة الحاجة"],
+  "جمادي الثانيه": ["جمادى الآخرة"]
 });
 
 const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
@@ -427,7 +433,7 @@ const PROCLITIC_CHARS = new Set(["و", "ف", "ب", "ل", "ك"]);
 const PROTECTED_PROCLITIC_LEXEMES = new Set([
   "والد", "والده", "والدي", "والدين", "والديه",
   "واحد", "واحده", "بعيد", "بعيده", "كانت", "كانوا", "وداع", "بالغ",
-  "فداء", "وحده", "وعيد"
+  "فداء", "وحده", "وعيد", "لعنه"
 ]);
 
 function normalizeArQueryProclitic(term) {
@@ -485,14 +491,12 @@ function lookupSynonymDirectOrDefToggle(term) {
   return null;
 }
 
-function getTokenSynonymCandidates(tok, isFirstToken) {
+function getTokenSynonymCandidates(tok) {
   const cands = [tok];
   const push = v => {
     if (v && !cands.includes(v)) cands.push(v);
   };
-  if (isFirstToken || !tok.startsWith("لل")) {
-    push(normalizeArQueryProclitic(tok));
-  }
+  push(normalizeArQueryProclitic(tok));
   if (
     tok.length >= 3 &&
     PROCLITIC_CHARS.has(tok[0]) &&
@@ -517,7 +521,7 @@ function getTokenSynonymCandidates(tok, isFirstToken) {
 }
 
 function lookupMultiWordSynonyms(parts, idx, prefix) {
-  const cands = getTokenSynonymCandidates(parts[idx], idx === 0);
+  const cands = getTokenSynonymCandidates(parts[idx]);
   const isLast = idx === parts.length - 1;
   for (let i = 0; i < cands.length; i++) {
     const phrase = prefix ? `${prefix} ${cands[i]}` : cands[i];

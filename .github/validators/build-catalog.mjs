@@ -163,6 +163,7 @@ export const HOME_INDEX_FIELDS = [
   "home_section",
   "temporal",
   "main",
+  "tags",
   "execution_window",
   "schedule_mode",
   "schedule_anchor",
@@ -177,7 +178,6 @@ export const HOME_INDEX_OMITTED_FIELDS = [
   "about",
   "book",
   "category",
-  "tags",
   "subtemporal",
   "verification_tier",
   "verification_status",
@@ -266,6 +266,7 @@ export function buildHomeIndex(fullItems, hijriDayBuckets) {
       if (field === "schedule_anchor" && val === null) continue;
       if (field === "content_status" && val === "complete") continue;
       if (field === "entry_kind" && val === "practice") continue;
+      if (field === "tags" && (!Array.isArray(val) || val.length === 0)) continue;
       homeRecord[field] = field === "execution_window" ? compactExecutionWindow(val) : val;
     }
     mafatihHomeIndex.push(homeRecord);
@@ -1291,6 +1292,18 @@ const IMAM_PATTERNS = [
       /(?:^|\s)للحسنين(?:\s|$)/g
     ]
   },
+  {
+    tags: ["النبي محمد", "أمير المؤمنين", "فاطمة الزهراء", "الإمام الحسن", "الإمام الحسين"],
+    patterns: [
+      /حديث الكساء/g
+    ]
+  },
+  {
+    tags: ["الإمام الحسن", "الإمام السجاد", "الإمام الباقر", "الإمام الصادق"],
+    patterns: [
+      /ايمه البقيع/g
+    ]
+  },
   // 1. 3-part patronymics & compound full names (most specific first)
   {
     tag: "الإمام العسكري",
@@ -1429,7 +1442,8 @@ const IMAM_PATTERNS = [
       /دعاء عظم البلاء/g,
       /دعاء عهد(?! الميت)(?=$|[\s،.:؛()«»\-/])/g,
       /مولانا القايم/g,
-      /دعاء في زمن الغيبه/g
+      /دعاء في زمن الغيبه/g,
+      /النواب الاربعه/g
     ]
   },
   {
@@ -1693,7 +1707,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
 
   // Morning & Evening
-  if (/الصباح والمساء|بعد صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس/.test(topicalText) || hasArWord(topicalText, "الصباح|المساء")) {
+  if (/الصباح والمساء|بعد صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) || hasArWord(topicalText, "الصباح|المساء")) {
     tags.push("الصباح والمساء");
   }
 
@@ -1726,6 +1740,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   if (
     cat !== "الاستخارة والتفاؤل" &&
     (
+      item?.type === "تسبيحات وتهليلات واستغفار" ||
       hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|حوقله|اذكار|الاذكار") ||
       (cat === "التعقيبات والأذكار" && hasArWord(titleAbout, "ذكر|الذكر")) ||
       /بذكر الحوقله|ذكر الله/.test(titleAbout)
@@ -1796,6 +1811,9 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   // Prayer / Topical Wudu & Purity (strictly topical — never from requires_wudu prerequisite)
   const prayerTitleAbout = normArSearch(
     `${item?.title || ""} ${strippedAbout.replace(/مأخوذ\s+من\s+[^،.\n]+/g, " ")}`
+  ).replace(
+    /(?:بعد\s+(?:كل\s+|الفراغ\s+من\s+)?(?:ال)?صلاه|قبل\s+الصلاه|عقب\s+الصلوات|تعقيب\s+(?:ال)?صلاه|المختصه\s+بصلاه|عند\s+(?:القيام\s+للصلاه|صلاه)|للاستيقاظ\s+لصلاه\s+الليل|في\s+سجده\s+صلاه\s+الليل|فضيله\s+صلوات)/g,
+    " "
   );
   if (
     cat !== "الصلوات على المعصومين" &&
@@ -1814,7 +1832,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
 
   // Ethics / Etiquette (exclude illness shelf such as #538 "في آداب الآلام والأسقام")
-  if (cat === "تعلم" || (cat !== "أدعية الآلام والأسقام" && hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم"))) {
+  if (cat !== "أدعية الآلام والأسقام" && hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم")) {
     tags.push("الأخلاق والآداب");
   }
 

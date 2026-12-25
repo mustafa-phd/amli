@@ -284,12 +284,12 @@ export function getShelfDeedSearchHay(deed) {
 }
 
 export function compileHomeDeedQuery(rawQuery, onReady = null) {
-  const raw = typeof rawQuery === "string" ? rawQuery : "";
+  const raw = typeof rawQuery === "string" ? rawQuery.trim() : "";
   const normQuery = raw ? normArSearch(raw) : "";
   if (!normQuery) return null;
   if (searchHelpersMod && typeof searchHelpersMod.getSearchQuerySpec === "function") {
     const spec = searchHelpersMod.getSearchQuerySpec(raw);
-    return spec ? { normQuery, spec, tokens: spec.tokens, pending: false } : null;
+    return spec ? { rawQuery: raw, normQuery, spec, tokens: spec.tokens, pending: false } : null;
   }
   const tokens = normQuery.split(" ").filter(Boolean);
   if (!tokens.length) return null;
@@ -298,7 +298,7 @@ export function compileHomeDeedQuery(rawQuery, onReady = null) {
       if (mod && typeof onReady === "function") onReady(mod);
     })
     .catch(() => {});
-  return { normQuery, spec: null, tokens, pending: true };
+  return { rawQuery: raw, normQuery, spec: null, tokens, pending: true };
 }
 
 export function matchesHomeDeedQuery(deed, compiledQuery, surface = "drawer") {
@@ -472,7 +472,8 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     if (!stillOpen) return;
     if (panelEl && panelEl.hidden) return;
     if (listEl && listEl.isConnected === false) return;
-    if (!filterState.query || normArSearch(filterState.query) !== compiledQuery.normQuery) return;
+    const curRaw = typeof filterState.query === "string" ? filterState.query.trim() : "";
+    if (!curRaw || curRaw !== compiledQuery.rawQuery) return;
     populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx);
   }) : null;
   const normQuery = compiledQuery ? compiledQuery.normQuery : "";
@@ -1248,7 +1249,7 @@ export function refreshWorshipProgressUI(ctx = {}) {
   const {
     worshipRenderState,
     getCoreStations,
-    getRawAnytimeDeeds,
+    getMemoizedFilteredSchedule,
     renderDailySummary,
     buildCardFootHtml,
     syncDrawerToggleSummary,
@@ -1256,11 +1257,17 @@ export function refreshWorshipProgressUI(ctx = {}) {
     buildDrawerSig
   } = ctx;
   const dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey();
-  const rawCoreStations = getCoreStations();
-  const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
-  const rawAnytimeDeeds = getRawAnytimeDeeds();
-  const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
-  const activeCoreStations = WorshipSchedule.filterWorshipSchedule(rawCoreStations, rawGroupedMafatih, rawAnytimeDeeds, filters).coreStations || rawCoreStations;
+  let activeCoreStations;
+  if (typeof getMemoizedFilteredSchedule === "function") {
+    activeCoreStations = getMemoizedFilteredSchedule().filtered.coreStations;
+  } else {
+    const rawCoreStations = typeof getCoreStations === "function" ? getCoreStations() : [];
+    const combinedTimedStations = [...rawCoreStations, ...(worshipCache.standaloneTimedDeeds || [])];
+    const rawGroupedMafatih = worshipCache.groupedMafatih || new Map();
+    const rawAnytimeDeeds = worshipCache.anytimeDeeds || [];
+    const filters = WorshipSchedule.normalizeTimerFilters(state.timerFilters);
+    activeCoreStations = WorshipSchedule.filterWorshipSchedule(combinedTimedStations, rawGroupedMafatih, rawAnytimeDeeds, filters).coreStations || combinedTimedStations;
+  }
   if (activeCoreStations.length) {
     renderDailySummary(activeCoreStations);
   }

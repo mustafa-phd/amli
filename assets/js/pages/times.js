@@ -1417,7 +1417,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
   if (rawShelfQuery && timesInteractionsMod && typeof timesInteractionsMod.compileHomeDeedQuery === "function") {
     compiledShelfQuery = timesInteractionsMod.compileHomeDeedQuery(rawShelfQuery, () => {
       if (!shelf || !shelf._refs || shelf._refs.panel.hidden) return;
-      if (!shelfFilter.query || normArSearch(shelfFilter.query) !== compiledShelfQuery.normQuery) return;
+      const curRaw = typeof shelfFilter.query === "string" ? shelfFilter.query.trim() : "";
+      if (!curRaw || curRaw !== compiledShelfQuery.rawQuery) return;
       syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, { isLoadingShell: false });
     });
   }
@@ -2722,7 +2723,7 @@ function getTimesInteractionsCtx() {
     getTimerFilterSig,
     syncWorshipToggleSummary,
     getCoreStations,
-    getRawAnytimeDeeds,
+    getMemoizedFilteredSchedule,
     updateHeroClock,
     renderWorshipSections,
     renderDailySummary,
