@@ -5,6 +5,9 @@ README.md
 node_modules
 assets/m3-opus
 wrangler.jsonc
+worker
+migrations
+docs
 data/mafatih_full.json
 مصادر.txt
 assets/js/**/*.js

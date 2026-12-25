@@ -37,6 +37,35 @@ const hasNotificationApi = () => typeof window !== "undefined" && ("Notification
 const buildStepListHtml = items => items.map(s => `<li>${s}</li>`).join("");
 const bindClick = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
 const { scheduleNextStationAlert, checkStationNotifications } = bindHooks([], ["scheduleNextStationAlert", "checkStationNotifications"]);
+const loadPushClient = () => import("./push-client.js");
+
+function updatePushStatusUI(active) {
+  const statusEl = $("#settingsPushStatus");
+  if (!statusEl) return;
+  if (active) {
+    statusEl.textContent = "إشعارات الخلفية السحابية مفعّلة (تعمل حتى عند إغلاق التطبيق).";
+    statusEl.hidden = false;
+  } else {
+    statusEl.textContent = "";
+    statusEl.hidden = true;
+  }
+}
+
+function triggerWebPushSync({ force = false } = {}) {
+  if (typeof window === "undefined" || !("PushManager" in window)) return;
+  loadPushClient()
+    .then(m => m.syncWebPushSubscription({ force }))
+    .then(res => updatePushStatusUI(Boolean(res?.active)))
+    .catch(() => {});
+}
+
+function triggerWebPushUnsubscribe() {
+  updatePushStatusUI(false);
+  if (typeof window === "undefined" || !("PushManager" in window)) return;
+  loadPushClient()
+    .then(m => m.unsubscribeWebPush())
+    .catch(() => {});
+}
 
 function updateAlertCacheStatusUI(text, visible = true) {
   const el = $("#alertCacheStatus");
@@ -234,6 +263,13 @@ function syncNotifBtn() {
   };
   applyNotifStatusToTarget(popoverTarget, { ...baseInfo, hideDisableBtn: isPermissionDenied });
   applyNotifStatusToTarget(settingsTarget, baseInfo);
+  if (!isEnabledActive) {
+    updatePushStatusUI(false);
+  } else if ($("#settingsPushStatus") && typeof window !== "undefined" && ("PushManager" in window)) {
+    loadPushClient()
+      .then(m => updatePushStatusUI(Boolean(m.getStoredWebPushState()?.fcmToken)))
+      .catch(() => {});
+  }
 }
 if (typeof document !== "undefined") syncNotifBtn();
 
@@ -253,6 +289,7 @@ function syncStationAlertsNow({ checkNow = false } = {}) {
     scheduleNextStationAlert(now, coreStations);
   }
   triggerBackgroundAlertSync({ now, force: true });
+  triggerWebPushSync({ force: false });
 }
 
 function handleNotifDisableClick(e) {
@@ -269,6 +306,7 @@ function handleNotifDisableClick(e) {
   const now = new Date();
   scheduleNextStationAlert(now, []);
   triggerBackgroundAlertSync({ now, force: true });
+  triggerWebPushUnsubscribe();
   closeHeaderPopovers();
   syncNotifBtn();
   toast("تم تعطيل الإشعارات.", "info");
