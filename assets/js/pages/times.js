@@ -147,6 +147,15 @@ const bindModalWarmup = (...args) => (
 );
 
 function setDrawerOpenState(wrap, toggleBtn, panel, isOpen) {
+  if (!isOpen) {
+    const list = wrap?._refs?.drawerList || panel?.querySelector?.(".w-drawer-list");
+    if (list && typeof list._cancelBatch === "function") {
+      const cancel = list._cancelBatch;
+      list._cancelBatch = null;
+      cancel();
+      if (wrap?._refs) wrap._refs.drawerSig = "";
+    }
+  }
   wrap.classList.toggle("drawer-open", isOpen);
   toggleBtn.setAttribute("aria-expanded", String(isOpen));
   panel.hidden = !isOpen;
@@ -959,6 +968,11 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
       }
     }
   } else if (refs.drawerToggleBtn) {
+    if (refs.drawerList && typeof refs.drawerList._cancelBatch === "function") {
+      const cancel = refs.drawerList._cancelBatch;
+      refs.drawerList._cancelBatch = null;
+      cancel();
+    }
     wrap.classList.remove("drawer-open");
     refs.drawerToggleBtn.remove();
     refs.drawerPanel?.remove();
@@ -1189,7 +1203,7 @@ function bindAnytimeShelfLayoutSync() {
 }
 
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
-const SHELF_MOBILE_INITIAL_BATCH_SIZE = 48;
+const SHELF_MOBILE_INITIAL_BATCH_SIZE = 8;
 const SHELF_DESKTOP_INITIAL_BATCH_SIZE = 60;
 const SHELF_CHUNK_SIZE = 24;
 

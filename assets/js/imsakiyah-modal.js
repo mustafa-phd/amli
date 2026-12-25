@@ -477,18 +477,189 @@ function serializeMonthlyRowFallbackHtml(row) {
   return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-day-cell"><div class="imsakiyah-day-main"><span>${escapeHtml(p.dayLabel)}</span>${cue}${today}</div>${fast}</td><td role="cell">${escapeHtml(vals[0])}</td>${vals.slice(1).map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
 }
 
-function appendMonthlyTimetableRows(tbody, rows) {
-  if (typeof tbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
-    tbody.innerHTML = rows.map(serializeMonthlyRowFallbackHtml).join("");
-    return;
+const IMSAKIYAH_INITIAL_ROWS = 10;
+const IMSAKIYAH_CHUNK_SIZE = 8;
+
+function cancelImsakiyahRowRender(modalState = state.activeModal) {
+  if (!modalState) return;
+  modalState._imsakiyahRenderToken = (modalState._imsakiyahRenderToken || 0) + 1;
+  if (modalState._imsakiyahRowsRafId != null) {
+    cancelRaf(modalState._imsakiyahRowsRafId);
+    modalState._imsakiyahRowsRafId = null;
   }
-  const frag = document.createDocumentFragment();
-  for (let i = 0; i < rows.length; i++) frag.appendChild(buildMonthlyTimetableRowEl(rows[i]));
-  tbody.textContent = "";
-  tbody.appendChild(frag);
+  modalState._flushImsakiyahRows = null;
 }
 
-function patchMonthlyTimetableRows(existingTbody, rows) {
+function flushPendingImsakiyahRows(modalState = state.activeModal) {
+  const flush = modalState && typeof modalState._flushImsakiyahRows === "function"
+    ? modalState._flushImsakiyahRows
+    : null;
+  if (flush) flush();
+}
+
+function cleanupMonthlyTimetableModal(modalState = state.activeModal) {
+  cancelImsakiyahRowRender(modalState);
+  cancelMonthlyTimetablePrecompute();
+  if (modalState?._imsakiyahBeforePrintHandler && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+    window.removeEventListener("beforeprint", modalState._imsakiyahBeforePrintHandler);
+    modalState._imsakiyahBeforePrintHandler = null;
+  }
+}
+
+function appendMonthlyTimetableRows(tbody, rows, { onComplete = null } = {}) {
+  const modal = state.activeModal;
+  cancelImsakiyahRowRender(modal);
+  if (typeof tbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
+    tbody.innerHTML = rows.map(serializeMonthlyRowFallbackHtml).join("");
+    if (typeof onComplete === "function") onComplete();
+    return;
+  }
+  tbody.textContent = "";
+  const appendRange = (start, end) => {
+    const frag = document.createDocumentFragment();
+    for (let i = start; i < end; i++) frag.appendChild(buildMonthlyTimetableRowEl(rows[i]));
+    tbody.appendChild(frag);
+  };
+  if (typeof requestAnimationFrame !== "function" || rows.length <= IMSAKIYAH_INITIAL_ROWS || !modal) {
+    appendRange(0, rows.length);
+    if (typeof onComplete === "function") onComplete();
+    return;
+  }
+  appendRange(0, IMSAKIYAH_INITIAL_ROWS);
+  let nextIdx = IMSAKIYAH_INITIAL_ROWS;
+  const token = (modal._imsakiyahRenderToken = (modal._imsakiyahRenderToken || 0) + 1);
+  const finish = () => {
+    modal._imsakiyahRowsRafId = null;
+    if (modal._flushImsakiyahRows === flushNow) modal._flushImsakiyahRows = null;
+    if (typeof onComplete === "function") onComplete();
+  };
+  const flushNow = () => {
+    if (modal._imsakiyahRenderToken !== token) return;
+    if (modal._imsakiyahRowsRafId != null) {
+      cancelRaf(modal._imsakiyahRowsRafId);
+      modal._imsakiyahRowsRafId = null;
+    }
+    if (nextIdx < rows.length && tbody.isConnected !== false) {
+      appendRange(nextIdx, rows.length);
+      nextIdx = rows.length;
+    }
+    finish();
+  };
+  modal._flushImsakiyahRows = flushNow;
+  const step = () => {
+    modal._imsakiyahRowsRafId = null;
+    if (state.activeModal !== modal || modal._imsakiyahRenderToken !== token || tbody.isConnected === false) {
+      if (modal._flushImsakiyahRows === flushNow) modal._flushImsakiyahRows = null;
+      return;
+    }
+    const end = Math.min(nextIdx + IMSAKIYAH_CHUNK_SIZE, rows.length);
+    appendRange(nextIdx, end);
+    nextIdx = end;
+    if (nextIdx < rows.length) {
+      modal._imsakiyahRowsRafId = requestAnimationFrame(step);
+    } else {
+      finish();
+    }
+  };
+  modal._imsakiyahRowsRafId = requestAnimationFrame(step);
+}
+
+function patchSingleMonthlyTimetableRow(existingTbody, existingRows, row, i) {
+  const tr = existingRows[i];
+  if (!tr || !tr._imsakiyahSlots) {
+    existingTbody.appendChild(buildMonthlyTimetableRowEl(row));
+    return;
+  }
+
+  const nextClass = `${row.isToday ? "is-today" : ""}${row.isToday && row.fasting ? " " : ""}${row.fasting ? `is-fasting-${row.fasting.type}` : ""}`;
+  if (tr.className !== nextClass) tr.className = nextClass;
+
+  if (row.isToday) {
+    if (tr.getAttribute("aria-current") !== "date") tr.setAttribute("aria-current", "date");
+  } else if (tr.hasAttribute("aria-current")) {
+    tr.removeAttribute("aria-current");
+  }
+
+  if (row.fasting) {
+    if (tr.getAttribute("data-fasting") !== row.fasting.type) tr.setAttribute("data-fasting", row.fasting.type);
+  } else if (tr.hasAttribute("data-fasting")) {
+    tr.removeAttribute("data-fasting");
+  }
+
+  const slots = tr._imsakiyahSlots;
+  const dayParts = buildMonthlyTimetableDayCellParts(row);
+  if (slots.dayLabelText.nodeValue !== dayParts.dayLabel) {
+    slots.dayLabelText.nodeValue = dayParts.dayLabel;
+  }
+
+  if (dayParts.isWeeklyOnlyFast) {
+    if (!slots.cueEl) {
+      if (!imsakiyahCueIconTpl) {
+        const tpl = document.createElement("template");
+        tpl.innerHTML = ic("dark_mode", "s14").trim();
+        imsakiyahCueIconTpl = tpl.content.firstElementChild;
+      }
+      slots.cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" }, imsakiyahCueIconTpl.cloneNode(true));
+      slots.srFastEl = el("span", { class: "sr-only" }, "يوم صيام");
+      if (slots.todayBadgeEl) {
+        slots.dayMainEl.insertBefore(slots.cueEl, slots.todayBadgeEl);
+        slots.dayMainEl.insertBefore(slots.srFastEl, slots.todayBadgeEl);
+      } else {
+        slots.dayMainEl.appendChild(slots.cueEl);
+        slots.dayMainEl.appendChild(slots.srFastEl);
+      }
+    }
+  } else if (slots.cueEl) {
+    slots.cueEl.remove();
+    slots.srFastEl.remove();
+    slots.cueEl = null;
+    slots.srFastEl = null;
+  }
+
+  if (row.isToday) {
+    if (!slots.todayBadgeEl) {
+      slots.todayBadgeEl = el("span", { class: "imsakiyah-today-badge" }, "اليوم");
+      slots.dayMainEl.appendChild(slots.todayBadgeEl);
+    }
+  } else if (slots.todayBadgeEl) {
+    slots.todayBadgeEl.remove();
+    slots.todayBadgeEl = null;
+  }
+
+  if (dayParts.hasOccasionBadge) {
+    if (!slots.fastMetaEl) {
+      slots.fastBadgeText = document.createTextNode(dayParts.occasionText);
+      slots.fastBadgeEl = el("span", {
+        class: "imsakiyah-fast-badge is-recommended",
+        title: dayParts.occasionText || undefined
+      }, slots.fastBadgeText);
+      slots.fastMetaEl = el("div", { class: "imsakiyah-fast-meta" }, slots.fastBadgeEl);
+      slots.dayCell.appendChild(slots.fastMetaEl);
+    } else {
+      if (slots.fastBadgeText.nodeValue !== dayParts.occasionText) {
+        slots.fastBadgeText.nodeValue = dayParts.occasionText;
+      }
+      if (slots.fastBadgeEl.title !== dayParts.occasionText) slots.fastBadgeEl.title = dayParts.occasionText;
+    }
+  } else if (slots.fastMetaEl) {
+    slots.fastMetaEl.remove();
+    slots.fastMetaEl = null;
+    slots.fastBadgeEl = null;
+    slots.fastBadgeText = null;
+  }
+
+  const vals = getMonthlyRowCellTexts(row);
+  for (let c = 0; c < vals.length; c++) {
+    const txt = slots.valueCellTexts?.[c];
+    if (txt) {
+      if (txt.nodeValue !== vals[c]) txt.nodeValue = vals[c];
+    } else {
+      setTextIfChanged(slots.valueCells[c], vals[c]);
+    }
+  }
+}
+
+function patchMonthlyTimetableRows(existingTbody, rows, { onComplete = null } = {}) {
   const existingRows = existingTbody?.children;
   const canPatchInPlace = Boolean(
     existingRows &&
@@ -496,109 +667,70 @@ function patchMonthlyTimetableRows(existingTbody, rows) {
     existingRows[0]?._imsakiyahSlots
   );
   if (!canPatchInPlace) {
-    appendMonthlyTimetableRows(existingTbody, rows);
+    appendMonthlyTimetableRows(existingTbody, rows, { onComplete });
+    return;
+  }
+  const modal = state.activeModal;
+  cancelImsakiyahRowRender(modal);
+
+  const trimExcess = () => {
+    while (existingTbody.children.length > rows.length) {
+      existingTbody.lastElementChild.remove();
+    }
+  };
+  if (typeof requestAnimationFrame !== "function" || rows.length <= IMSAKIYAH_INITIAL_ROWS || !modal) {
+    for (let i = 0; i < rows.length; i++) {
+      patchSingleMonthlyTimetableRow(existingTbody, existingRows, rows[i], i);
+    }
+    trimExcess();
+    if (typeof onComplete === "function") onComplete();
     return;
   }
 
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const tr = existingRows[i];
-    if (!tr || !tr._imsakiyahSlots) {
-      existingTbody.appendChild(buildMonthlyTimetableRowEl(row));
-      continue;
-    }
-
-    const nextClass = `${row.isToday ? "is-today" : ""}${row.isToday && row.fasting ? " " : ""}${row.fasting ? `is-fasting-${row.fasting.type}` : ""}`;
-    if (tr.className !== nextClass) tr.className = nextClass;
-
-    if (row.isToday) {
-      if (tr.getAttribute("aria-current") !== "date") tr.setAttribute("aria-current", "date");
-    } else if (tr.hasAttribute("aria-current")) {
-      tr.removeAttribute("aria-current");
-    }
-
-    if (row.fasting) {
-      if (tr.getAttribute("data-fasting") !== row.fasting.type) tr.setAttribute("data-fasting", row.fasting.type);
-    } else if (tr.hasAttribute("data-fasting")) {
-      tr.removeAttribute("data-fasting");
-    }
-
-    const slots = tr._imsakiyahSlots;
-    const dayParts = buildMonthlyTimetableDayCellParts(row);
-    if (slots.dayLabelText.nodeValue !== dayParts.dayLabel) {
-      slots.dayLabelText.nodeValue = dayParts.dayLabel;
-    }
-
-    if (dayParts.isWeeklyOnlyFast) {
-      if (!slots.cueEl) {
-        if (!imsakiyahCueIconTpl) {
-          const tpl = document.createElement("template");
-          tpl.innerHTML = ic("dark_mode", "s14").trim();
-          imsakiyahCueIconTpl = tpl.content.firstElementChild;
-        }
-        slots.cueEl = el("span", { class: "imsakiyah-fast-cue", "aria-hidden": "true" }, imsakiyahCueIconTpl.cloneNode(true));
-        slots.srFastEl = el("span", { class: "sr-only" }, "يوم صيام");
-        if (slots.todayBadgeEl) {
-          slots.dayMainEl.insertBefore(slots.cueEl, slots.todayBadgeEl);
-          slots.dayMainEl.insertBefore(slots.srFastEl, slots.todayBadgeEl);
-        } else {
-          slots.dayMainEl.appendChild(slots.cueEl);
-          slots.dayMainEl.appendChild(slots.srFastEl);
-        }
-      }
-    } else if (slots.cueEl) {
-      slots.cueEl.remove();
-      slots.srFastEl.remove();
-      slots.cueEl = null;
-      slots.srFastEl = null;
-    }
-
-    if (row.isToday) {
-      if (!slots.todayBadgeEl) {
-        slots.todayBadgeEl = el("span", { class: "imsakiyah-today-badge" }, "اليوم");
-        slots.dayMainEl.appendChild(slots.todayBadgeEl);
-      }
-    } else if (slots.todayBadgeEl) {
-      slots.todayBadgeEl.remove();
-      slots.todayBadgeEl = null;
-    }
-
-    if (dayParts.hasOccasionBadge) {
-      if (!slots.fastMetaEl) {
-        slots.fastBadgeText = document.createTextNode(dayParts.occasionText);
-        slots.fastBadgeEl = el("span", {
-          class: "imsakiyah-fast-badge is-recommended",
-          title: dayParts.occasionText || undefined
-        }, slots.fastBadgeText);
-        slots.fastMetaEl = el("div", { class: "imsakiyah-fast-meta" }, slots.fastBadgeEl);
-        slots.dayCell.appendChild(slots.fastMetaEl);
-      } else {
-        if (slots.fastBadgeText.nodeValue !== dayParts.occasionText) {
-          slots.fastBadgeText.nodeValue = dayParts.occasionText;
-        }
-        if (slots.fastBadgeEl.title !== dayParts.occasionText) slots.fastBadgeEl.title = dayParts.occasionText;
-      }
-    } else if (slots.fastMetaEl) {
-      slots.fastMetaEl.remove();
-      slots.fastMetaEl = null;
-      slots.fastBadgeEl = null;
-      slots.fastBadgeText = null;
-    }
-
-    const vals = getMonthlyRowCellTexts(row);
-    for (let c = 0; c < vals.length; c++) {
-      const txt = slots.valueCellTexts?.[c];
-      if (txt) {
-        if (txt.nodeValue !== vals[c]) txt.nodeValue = vals[c];
-      } else {
-        setTextIfChanged(slots.valueCells[c], vals[c]);
-      }
-    }
+  for (let i = 0; i < IMSAKIYAH_INITIAL_ROWS; i++) {
+    patchSingleMonthlyTimetableRow(existingTbody, existingRows, rows[i], i);
   }
-
-  while (existingTbody.children.length > rows.length) {
-    existingTbody.lastElementChild.remove();
-  }
+  let nextIdx = IMSAKIYAH_INITIAL_ROWS;
+  const token = (modal._imsakiyahRenderToken = (modal._imsakiyahRenderToken || 0) + 1);
+  const finish = () => {
+    modal._imsakiyahRowsRafId = null;
+    if (modal._flushImsakiyahRows === flushNow) modal._flushImsakiyahRows = null;
+    trimExcess();
+    if (typeof onComplete === "function") onComplete();
+  };
+  const flushNow = () => {
+    if (modal._imsakiyahRenderToken !== token) return;
+    if (modal._imsakiyahRowsRafId != null) {
+      cancelRaf(modal._imsakiyahRowsRafId);
+      modal._imsakiyahRowsRafId = null;
+    }
+    if (existingTbody.isConnected !== false) {
+      for (let i = nextIdx; i < rows.length; i++) {
+        patchSingleMonthlyTimetableRow(existingTbody, existingRows, rows[i], i);
+      }
+      nextIdx = rows.length;
+    }
+    finish();
+  };
+  modal._flushImsakiyahRows = flushNow;
+  const step = () => {
+    modal._imsakiyahRowsRafId = null;
+    if (state.activeModal !== modal || modal._imsakiyahRenderToken !== token || existingTbody.isConnected === false) {
+      if (modal._flushImsakiyahRows === flushNow) modal._flushImsakiyahRows = null;
+      return;
+    }
+    const end = Math.min(nextIdx + IMSAKIYAH_CHUNK_SIZE, rows.length);
+    for (let i = nextIdx; i < end; i++) {
+      patchSingleMonthlyTimetableRow(existingTbody, existingRows, rows[i], i);
+    }
+    nextIdx = end;
+    if (nextIdx < rows.length) {
+      modal._imsakiyahRowsRafId = requestAnimationFrame(step);
+    } else {
+      finish();
+    }
+  };
+  modal._imsakiyahRowsRafId = requestAnimationFrame(step);
 }
 
 function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText) {
@@ -679,7 +811,7 @@ function bindMonthlyTimetableHandlers(dlgBody) {
       }
       if (!changed) return;
       if (tableHead && (wrapInlineW <= 0 || headInlineW <= 0)) return;
-      syncImsakiyahScrollCue();
+      scheduleImsakiyahScrollCue();
     });
     ro.observe(tableWrap);
     if (tableHead) ro.observe(tableHead);
@@ -709,10 +841,19 @@ function bindMonthlyTimetableHandlers(dlgBody) {
   }
   if (printBtn) {
     printBtn.onclick = () => {
+      flushPendingImsakiyahRows();
       if (typeof window !== "undefined" && typeof window.print === "function") {
         window.print();
       }
     };
+  }
+  if (typeof window !== "undefined" && typeof window.addEventListener === "function" && state.activeModal) {
+    if (state.activeModal._imsakiyahBeforePrintHandler && typeof window.removeEventListener === "function") {
+      window.removeEventListener("beforeprint", state.activeModal._imsakiyahBeforePrintHandler);
+    }
+    const onBeforePrint = () => flushPendingImsakiyahRows();
+    window.addEventListener("beforeprint", onBeforePrint);
+    state.activeModal._imsakiyahBeforePrintHandler = onBeforePrint;
   }
 }
 
@@ -892,11 +1033,10 @@ function renderMonthlyTimetableBody(options = {}) {
     if (refs.tableEl && refs.tableEl.getAttribute("aria-label") !== tableAriaLabel) {
       refs.tableEl.setAttribute("aria-label", tableAriaLabel);
     }
-    patchMonthlyTimetableRows(existingTbody, tableData.rows);
+    patchMonthlyTimetableRows(existingTbody, tableData.rows, { onComplete: precomputeAdjacentMonths });
     if (!state.activeModal._imsakiyahRo) {
       state.activeModal._scheduleImsakiyahScrollCue?.();
     }
-    precomputeAdjacentMonths();
     return;
   }
 
@@ -970,7 +1110,8 @@ function renderMonthlyTimetableBody(options = {}) {
     </div>
   `;
       const tbody = $("#imsakiyahTable tbody", dlgBody);
-      if (tbody) appendMonthlyTimetableRows(tbody, tableData.rows);
+      if (tbody) appendMonthlyTimetableRows(tbody, tableData.rows, { onComplete: precomputeAdjacentMonths });
+      else precomputeAdjacentMonths();
       bindMonthlyTimetableHandlers(dlgBody);
     },
     { getFallbackTarget: () => $("#dlgCloseBtn") || $("#modalDialog") }
@@ -978,7 +1119,6 @@ function renderMonthlyTimetableBody(options = {}) {
   if (options.announce !== false && (prevState === "loading" || prevState === "missing")) {
     announceStatus(`تم تحميل الإمساكية الشهرية لشهر ${tableData.monthName} ${tableData.year} هـ`);
   }
-  precomputeAdjacentMonths();
 }
 
 function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null } = {}) {
@@ -987,22 +1127,22 @@ function openMonthlyTimetableModal({ triggerEl = null, year = null, month = null
   const targetYear = Number.isInteger(year) ? year : todayHijri.year;
   const targetMonth = Number.isInteger(month) ? month : todayHijri.month;
 
-  state.activeModal = {
+  const modalState = {
     isMonthlyTimetable: true,
     year: targetYear,
     month: targetMonth
   };
+  state.activeModal = modalState;
   syncDlgSourceButton(null);
   closeDlgSourcePopover(false);
 
   const dlgTitle = $("#dlgTitle");
   if (dlgTitle) dlgTitle.textContent = "الإمساكية الشهرية";
 
-  renderMonthlyTimetableBody();
-
   const modalRoot = $("#modalRoot");
   if (modalRoot) modalRoot.classList.add("modal-root--timetable");
-  showModal(triggerEl, { sheet: true, onClose: cancelMonthlyTimetablePrecompute });
+  showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) });
+  renderMonthlyTimetableBody();
 }
 
 function openHijriAdjustModal(triggerEl = null) {

@@ -137,8 +137,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=52";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=52";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=53";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=53";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1407,6 +1407,18 @@ function resetSharedModalState(flag = null) {
   const prevOnClose = modalOnClose;
   modalOnClose = null;
   cancelModalRequest(); cancelPendingNominatimSearch(); resetCalcHubGuard();
+  const prevModal = state.activeModal;
+  if (prevModal) {
+    prevModal._imsakiyahRenderToken = (prevModal._imsakiyahRenderToken || 0) + 1;
+    if (prevModal._imsakiyahRowsRafId != null) { cancelRaf(prevModal._imsakiyahRowsRafId); prevModal._imsakiyahRowsRafId = null; }
+    if (prevModal._imsakiyahRafId != null) { cancelRaf(prevModal._imsakiyahRafId); prevModal._imsakiyahRafId = null; }
+    if (prevModal._imsakiyahRo) { try { prevModal._imsakiyahRo.disconnect(); } catch {} prevModal._imsakiyahRo = null; }
+    if (prevModal._imsakiyahBeforePrintHandler && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
+      window.removeEventListener("beforeprint", prevModal._imsakiyahBeforePrintHandler);
+      prevModal._imsakiyahBeforePrintHandler = null;
+    }
+    prevModal._flushImsakiyahRows = null;
+  }
   state.activeModal = null;
   if (flag !== "locationDialogOpen" && flag !== "calcDialogOpen") clearCalcSettingsDraft();
   for (const k of ["locationDialogOpen", "calcDialogOpen", "qiblaDialogOpen", "backupDialogOpen"]) state[k] = flag === k;

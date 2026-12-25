@@ -46,7 +46,7 @@ const TASBIH_MODAL_HTML = `<dialog class="modal-root tasbih-modal-root" id="tasb
     <div class="dlg-head">
       <h3 class="dlg-title" id="tasbihDlgTitle">مسبحة الذكر</h3>
       <div class="dlg-actions tasbih-dlg-actions">
-        <span class="tracker-pill tasbih-header-daily" id="tasbihDailyTotal">تسبيح اليوم: 0</span>
+        <span class="tracker-pill tasbih-header-daily" id="tasbihDailyTotal">تسبيح اليوم: <bdi dir="ltr">0</bdi></span>
         <button type="button" class="icon-btn sl" id="tasbihDlgCloseBtn" aria-label="إغلاق المسبحة" title="إغلاق">${ic("close", "s20")}</button>
       </div>
     </div>
@@ -987,6 +987,10 @@ function getTasbihSurfaceRefs(prefix) {
     resetBtn: id("ResetBtn"),
     addCustomBtn: id("AddCustomBtn"),
     dailyTotalPill: id("DailyTotal"),
+    dailyTotalBdi: (() => {
+      const pill = id("DailyTotal");
+      return pill && typeof pill.querySelector === "function" ? pill.querySelector("bdi") : null;
+    })(),
     dlgBody: prefix === "tasbih" ? $("#tasbihDlgBody") : null
   };
   tasbihSurfaceRefsCache.set(prefix, refs);
@@ -1067,7 +1071,13 @@ function renderTasbihCounterFastPath(prefix, opts = null) {
     const todayDhikrTotal = opts && Number.isFinite(opts.todayDhikrTotal)
       ? opts.todayDhikrTotal
       : getTodayWorshipDhikrStats(state.worshipHistory).todayDhikrTotal;
-    refs.dailyTotalPill.textContent = `تسبيح اليوم: ${todayDhikrTotal}`;
+    const dailyBdi = refs.dailyTotalBdi && refs.dailyTotalBdi.isConnected !== false ? refs.dailyTotalBdi : null;
+    if (dailyBdi) {
+      const nextDailyStr = String(todayDhikrTotal);
+      if (dailyBdi.textContent !== nextDailyStr) dailyBdi.textContent = nextDailyStr;
+    } else {
+      refs.dailyTotalPill.textContent = `تسبيح اليوم: ${todayDhikrTotal}`;
+    }
   }
 }
 
@@ -1408,7 +1418,13 @@ function renderTasbihSurface(prefix, { forceRebuild = false } = {}) {
 
   if (dailyTotalPill) {
     const stats = getTodayWorshipDhikrStats(state.worshipHistory);
-    dailyTotalPill.textContent = `تسبيح اليوم: ${stats.todayDhikrTotal}`;
+    const dailyBdi = refs.dailyTotalBdi && refs.dailyTotalBdi.isConnected !== false ? refs.dailyTotalBdi : null;
+    if (dailyBdi) {
+      const nextDailyStr = String(stats.todayDhikrTotal);
+      if (dailyBdi.textContent !== nextDailyStr) dailyBdi.textContent = nextDailyStr;
+    } else {
+      dailyTotalPill.textContent = `تسبيح اليوم: ${stats.todayDhikrTotal}`;
+    }
   }
 
   refs.renderedPresetId = preset.id;

@@ -39,13 +39,14 @@
 .tasbih-dialog .dlg-head{flex-wrap:wrap;row-gap:6px;contain:layout style}
 .tasbih-dialog .dlg-title{flex:1 1 7rem;min-width:0}
 .tasbih-dialog .tasbih-dlg-actions{flex:1 1 auto;min-width:0;max-width:100%;justify-content:flex-end;flex-wrap:nowrap}
-.tasbih-dialog .tasbih-header-daily{min-width:0;max-width:100%;white-space:normal;text-align:center;line-height:1.35;padding:3px 8px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.tasbih-dialog .tasbih-header-daily{min-width:0;max-width:100%;white-space:normal;text-align:center;line-height:1.35;padding:3px 8px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;contain:layout style}
 .tasbih-dialog #tasbihDlgCloseBtn{flex:none}
 .dlg-title{font:700 0.875rem/1.429 var(--f);flex:1;min-width:0;overflow-wrap:anywhere}
 .dlg-actions{display:flex;align-items:center;gap:2px;flex:none}
 .dlg-actions .icon-btn:disabled{opacity:.38;cursor:not-allowed}
 .dlg-actions .icon-btn[aria-pressed="true"]{color:var(--c-primary);background:var(--c-primary-container);--sl:var(--c-on-primary-container)}
 .dlg-body{padding:8px 12px 12px;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;flex:1;min-height:0}
+.tasbih-dialog .dlg-body{contain:layout style}
 .dlg-body>*{flex-shrink:0}
 .dlg-body .dlg-desc{font:400 0.6875rem/1.455 var(--f);padding:4px 10px}
 .dlg-body .timing-head{gap:6px}
@@ -230,6 +231,7 @@
 .tasbih-dialog{max-width:440px}
 .tasbih-dlg-actions{gap:6px}
 .tasbih-header-daily{font-size:0.6563rem}
+.tasbih-header-daily bdi{display:inline-block;width:5ch;height:1.35em;vertical-align:bottom;text-align:center;direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;contain:size layout style}
 .tasbih-preset-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 .tasbih-select-wrap{position:relative;flex:1 1 auto;min-width:0}
 .tasbih-add-custom-btn{padding:0 12px;gap:4px;white-space:nowrap;flex:none}
@@ -237,7 +239,7 @@
 .tasbih-stage-pill{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;border-radius:10px;background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface-variant);font:600 0.625rem/1.5 var(--f);text-align:center;contain:layout style}
 .tasbih-stage-pill.active{background:var(--c-secondary-container);color:var(--c-on-secondary-container);border-color:var(--c-primary)}
 .tasbih-stage-pill.done{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
-.tasbih-stage-num{font:700 0.625rem/1.4 var(--f);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.tasbih-stage-num{width:100%;height:1.4em;text-align:center;font:700 0.625rem/1.4 var(--f);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;contain:size layout style}
 .tasbih-tap-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 0}
 .tasbih-tap-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:184px;height:184px;border-radius:50%;background:var(--c-sc-low);color:var(--c-on-surface);border:2px solid var(--c-primary);box-shadow:var(--e2);--sl:var(--c-primary);contain:layout style paint;transition:transform .08s var(--m-emph),background .2s}
 .tasbih-tap-btn.is-complete{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
@@ -247,11 +249,11 @@
 .tasbih-ring{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg);pointer-events:none}
 .tasbih-ring-track{fill:none;stroke:var(--c-surface-variant);stroke-width:6}
 .tasbih-ring-fill{fill:none;stroke:var(--c-primary);stroke-width:6;stroke-linecap:round}
-.tasbih-count-main{font:700 2.375rem/1.158 var(--f);font-variant-numeric:tabular-nums;direction:ltr;position:relative;z-index:1}
+.tasbih-count-main{width:100%;height:1.158em;text-align:center;font:700 2.375rem/1.158 var(--f);font-variant-numeric:tabular-nums;direction:ltr;position:relative;z-index:1;contain:size layout style}
 .tasbih-count-sub{font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface-variant);direction:rtl;unicode-bidi:isolate;position:relative;z-index:1}
 .tasbih-tap-btn.is-complete .tasbih-count-sub{color:var(--c-on-primary-container)}
 .tasbih-total-line{width:100%;font:600 0.6875rem/1.455 var(--f);color:var(--c-primary);text-align:center;contain:layout style}
-.tasbih-total-line bdi{direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums}
+.tasbih-total-line bdi{display:inline-block;width:11ch;height:1.455em;vertical-align:bottom;text-align:center;direction:ltr;unicode-bidi:isolate;font-variant-numeric:tabular-nums;contain:size layout style}
 .tasbih-complete-banner{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 12px;border-radius:12px;background:var(--c-primary-container);color:var(--c-on-primary-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-primary));font:600 0.75rem/1.5 var(--f)}
 .tasbih-complete-text{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .tasbih-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -404,7 +406,6 @@ html[data-theme="dark"] .imsakiyah-legend-swatch.is-recommended{background:color
 .imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;grid-template-columns:20% 16% repeat(5,10%) 14%}
 .imsakiyah-table thead th{position:sticky;top:0;z-index:1;padding:9px 6px;background:var(--c-sc);color:var(--c-on-surface);font-weight:700;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));white-space:nowrap;align-content:center}
 .imsakiyah-table thead th:first-child{position:sticky;inset-inline-start:0;z-index:3}
-.imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}
 .imsakiyah-table tbody td{padding:8px 6px;border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 45%,transparent));color:var(--c-on-surface);white-space:nowrap;align-content:center}
 .imsakiyah-table tbody tr:last-child td{border-bottom:0}
 .imsakiyah-table tbody tr:nth-child(even),.imsakiyah-table tbody tr:nth-child(even) td.imsakiyah-day-cell{background:color-mix(in srgb,var(--c-sc-low) 55%,var(--c-sc-lowest))}
