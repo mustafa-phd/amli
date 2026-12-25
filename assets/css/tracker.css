@@ -72,7 +72,7 @@
 .qada-overview-row .tracker-stat + .tracker-stat{border-inline-start:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
 /* M3 Opus Primary Tabs (components/tabs.html) */
 .qada-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;padding:0;border-radius:var(--shape-md) var(--shape-md) 0 0;background:var(--c-sc-lowest);border-bottom:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));overflow:hidden}
-.qada-tab{position:relative;min-height:48px;padding:8px 10px;border-radius:0;color:var(--c-on-surface-variant);font:700 0.75rem/1.45 var(--f);text-align:center;--sl:var(--c-on-surface)}
+.qada-tab{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:8px 10px;border-radius:0;color:var(--c-on-surface-variant);font:700 0.75rem/1.45 var(--f);text-align:center;--sl:var(--c-on-surface)}
 .qada-tab::after{content:"";position:absolute;bottom:0;inset-inline:22%;height:3px;border-radius:3px 3px 0 0;background:var(--c-primary);transform:scaleX(0);transition:transform var(--spring-fast)}
 .qada-tab[aria-selected="true"]{background:color-mix(in srgb,var(--c-primary-container) 28%,var(--c-sc-lowest));color:var(--c-primary);--sl:var(--c-primary)}
 .qada-tab[aria-selected="true"]::after{transform:scaleX(1)}
@@ -106,7 +106,7 @@
 .qada-type-label{font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}
 /* M3 Opus Connected Segmented Buttons (components/segmented-buttons.html) */
 .qada-type-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px}
-.qada-type-btn{min-height:44px;padding:6px 12px;border-radius:var(--shape-sm);background:var(--c-sc-lowest);color:var(--c-on-surface);font:700 0.75rem/1.45 var(--f);text-align:center;--sl:var(--c-primary);transition:border-radius var(--spring-fast)}
+.qada-type-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:6px 12px;border-radius:var(--shape-sm);background:var(--c-sc-lowest);color:var(--c-on-surface);font:700 0.75rem/1.45 var(--f);text-align:center;--sl:var(--c-primary);transition:border-radius var(--spring-fast)}
 .qada-type-btn[aria-pressed="true"]{background:var(--c-primary);color:var(--c-on-primary);border-radius:var(--shape-full)}
 .qada-est-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .qada-est-field{display:flex;flex-direction:column;gap:4px;min-width:0;font:600 0.6875rem/1.455 var(--f);color:var(--c-on-surface-variant)}

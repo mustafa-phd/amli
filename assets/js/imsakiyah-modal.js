@@ -851,7 +851,6 @@ function renderMonthlyTimetableBody(options = {}) {
         </button>
       </div>
       <div class="imsakiyah-fast-legend" id="imsakiyahFastLegend" role="note" aria-label="دليل أيام الصيام">${legendItemsHtml}</div>
-      <p class="imsakiyah-filter-note" id="imsakiyahFilterNote" role="note">${ic("info", "s14")}<span>ملاحظة: لإظهار أعمدة صلاة الشروق، العصر، العشاء، ومنتصف الليل، فعّلها من زر «فلترة».</span></p>
       <p class="imsakiyah-mina-note" id="imsakiyahMinaNote" role="note"${month === 12 ? "" : " hidden"}>${ic("info", "s14")}<span>تنبيه: يُمنع صيام أيام التشريق (11–13 ذو الحجة) لمن كان في منى فقط، ولا يشمل المنع من كان في غير منى.</span></p>
       <div class="imsakiyah-scroll-shell" id="imsakiyahScrollShell" data-overflow-end="false">
         <div class="imsakiyah-table-wrap" tabindex="0" role="region" aria-label="${escapeHtml(wrapAriaLabel)}" id="imsakiyahTableWrap">
@@ -868,6 +867,7 @@ function renderMonthlyTimetableBody(options = {}) {
           <span>طباعة الإمساكية</span>
         </button>
       </div>
+      <p class="imsakiyah-filter-note" id="imsakiyahFilterNote" role="note">${ic("info", "s14")}<span>تنبيه: لإظهار الأعمدة الاختيارية الأخرى (صلاة الشروق، العصر، العشاء، ومنتصف الليل)، يمكنك تفعيلها من زر «فلترة».</span></p>
     </div>
   `;
       const tbody = $("#imsakiyahTable tbody", dlgBody);
