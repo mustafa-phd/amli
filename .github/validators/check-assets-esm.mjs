@@ -1575,6 +1575,7 @@ function checkMinAssets(errors, assert, appJsFiles) {
     errors.push(`Stale shared HTML chrome out of sync with build-min-assets.mjs in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
   }
   assert(!(res.headersHashStale), `Stale CSP script-src hash in _headers (expected ${res.inlineBootHash}; run: node .github/validators/build-min-assets.mjs)`);
+  assert(!(res.swPrecacheHashesStale), "Stale PRECACHE_HASHES manifest in sw.js (run: node .github/validators/build-min-assets.mjs)");
   assert(!existsSync(repoPath("assets/js/theme-boot.min.js")), "Orphaned assets/js/theme-boot.min.js must remain deleted (inlined into HTML shells)");
   const { code: expectedBootCode } = buildInlineBoot();
   for (const htmlRel of INLINE_BOOT_HTML_PAGES) {
@@ -1983,30 +1984,7 @@ export async function validateSwCacheSafety() {
   const cacheVer = cacheInfo ? cacheInfo.version : 0;
   const prevVer = Math.max(1, cacheVer - 1);
 
-  // 1a. Behavioral test: UPGRADE install (prior amli-v<N-1> cache present) -> precaches all CORE_ASSETS with no-cache for unversioned entries
-  const { sandbox: upgradeSandbox, fetchCalls: upgradeFetchCalls } = createRecordingInstallSandbox(swSrc);
-  await upgradeSandbox.store.caches.open(`amli-v${prevVer}`);
-
-  const installHandlers = upgradeSandbox.listeners.get("install") || [];
-  assert(installHandlers.length === 1, "sw.js must register an install listener");
-  await dispatchLifecycle(upgradeSandbox, "install");
-
-  const upgradeByUrl = new Map(upgradeFetchCalls.map(c => [c.url, c.cache]));
-  const unversionedJsSamples = [
-    "./assets/js/core-app.min.js",
-    "./assets/js/state.min.js",
-    "./assets/js/worship-engine.min.js",
-    "./data/mafatih_home_index.json"
-  ];
-  for (const asset of unversionedJsSamples) {
-    assert(upgradeByUrl.get(asset) === "no-cache", `sw.js upgrade precacheAssets must fetch unversioned ${asset} with { cache: 'no-cache' } to bypass 24h HTTP cache (got ${upgradeByUrl.get(asset)})`);
-  }
-  const allCleanHtmlRoutes = ["./", "./calendar", "./library", "./tracker", "./settings", "./aml"];
-  for (const route of allCleanHtmlRoutes) {
-    assert(upgradeByUrl.get(route) === "no-cache", `sw.js upgrade precacheAssets must fetch clean HTML route ${route} with { cache: 'no-cache' } (got ${upgradeByUrl.get(route)})`);
-  }
-  assert(upgradeByUrl.get("./data/sources_catalog.json") === "no-cache" && upgradeByUrl.get("./data/cities.json") === "no-cache", `sw.js upgrade precacheAssets must fetch ./data/sources_catalog.json and ./data/cities.json with { cache: 'no-cache' } (got sources=${upgradeByUrl.get("./data/sources_catalog.json")}, cities=${upgradeByUrl.get("./data/cities.json")})`);
-
+  // 1a. Behavioral test: UPGRADE install uses route-scoped precaching + content-hash delta carry-over (0 fetches for unchanged assets, safe fallback when prior hash metadata is missing)
   const secondaryVersionedAssets = [
     `./assets/css/calendar.min.css?v=${cacheVer}`,
     `./assets/js/pages/calendar.min.js?v=${cacheVer}`,
@@ -2041,20 +2019,79 @@ export async function validateSwCacheSafety() {
     "./assets/js/pages/times-interactions.min.js"
   ];
   const overlayWarmupAll = [...overlayWarmupVersioned, ...overlayWarmupUnversionedJs];
-  for (const asset of secondaryUnversionedJs) {
-    assert(upgradeByUrl.get(asset) === "no-cache", `sw.js upgrade precacheAssets must fetch secondary unversioned JS ${asset} with { cache: 'no-cache' } (got ${upgradeByUrl.get(asset)})`);
+  const allCleanHtmlRoutes = ["./", "./calendar", "./library", "./tracker", "./settings", "./aml"];
+
+  // 1a-i. Upgrade with populated prior cache & matching/changed PRECACHE_HASHES on active '/' client
+  {
+    const { sandbox: deltaSandbox, fetchCalls: deltaFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
+    const hashMatch = swSrc.match(/const\s+PRECACHE_HASHES\s*=\s*Object\.freeze\((\{[\s\S]*?\})\);/);
+    assert(Boolean(hashMatch), "sw.js must embed build-generated PRECACHE_HASHES = Object.freeze({...})");
+    const parsedHashes = Function(`"use strict"; return (${hashMatch[1]});`)();
+    const prevHashes = { ...parsedHashes };
+    // Simulate changed active-route files: core-app.min.js, index.html, times.min.js
+    prevHashes["./assets/js/core-app.min.js"] = "0000000000000000";
+    prevHashes["./index.html"] = "0000000000000000";
+    prevHashes["./assets/js/pages/times.min.js"] = "0000000000000000";
+    // Simulate changed secondary-route file (must NOT be fetched during upgrade install)
+    prevHashes["./calendar.html"] = "0000000000000000";
+
+    const prevCache = await deltaSandbox.store.caches.open(`amli-v${prevVer}`);
+    await prevCache.put("./__precache_hashes__.json", mkRes(JSON.stringify(prevHashes), "application/json"));
+    // Populate prior cache with unchanged active-route & secondary/data assets (using prevVer ?v= for versioned assets)
+    await prevCache.put(`./assets/css/base.min.css?v=${prevVer}`, mkRes("carried-base-css", "text/css"));
+    await prevCache.put("./assets/js/state.min.js", mkRes("carried-state-js", "text/javascript"));
+    await prevCache.put("./data/mafatih_home_index.json", mkRes("carried-home-index", "application/json"));
+    await prevCache.put("./data/cities.json", mkRes("carried-cities", "application/json"));
+    await prevCache.put("./library.html", mkRes("carried-library-html", "text/html"));
+    await prevCache.put(`./assets/css/library.min.css?v=${prevVer}`, mkRes("carried-library-css", "text/css"));
+    await prevCache.put("./assets/js/qibla.min.js", mkRes("carried-qibla-js", "text/javascript"));
+
+    const installHandlers = deltaSandbox.listeners.get("install") || [];
+    assert(installHandlers.length === 1, "sw.js must register an install listener");
+    await dispatchLifecycle(deltaSandbox, "install");
+
+    const deltaByUrl = new Map(deltaFetchCalls.map(c => [c.url, c.cache]));
+    // Unchanged active-route assets (including ?v= version bump!) must have 0 network fetches and be carried over
+    assert(!deltaByUrl.has(`./assets/css/base.min.css?v=${cacheVer}`), "Upgrade install must carry over unchanged versioned base.min.css with 0 network fetches");
+    assert(!deltaByUrl.has("./assets/js/state.min.js"), "Upgrade install must carry over unchanged state.min.js with 0 network fetches");
+    assert(!deltaByUrl.has("./data/mafatih_home_index.json"), "Upgrade install must carry over unchanged mafatih_home_index.json with 0 network fetches");
+    // Changed active-route assets must be fetched with no-cache (unversioned/HTML) or default (?v=)
+    assert(deltaByUrl.get("./") === "no-cache", `Changed active HTML route ./ must be fetched with no-cache (got ${deltaByUrl.get("./")})`);
+    assert(deltaByUrl.get("./assets/js/core-app.min.js") === "no-cache", `Changed unversioned core-app.min.js must be fetched with no-cache (got ${deltaByUrl.get("./assets/js/core-app.min.js")})`);
+    assert(deltaByUrl.get(`./assets/js/pages/times.min.js?v=${cacheVer}`) === "default", `Changed versioned times.min.js must be fetched with default (got ${deltaByUrl.get(`./assets/js/pages/times.min.js?v=${cacheVer}`)})`);
+    // Secondary routes & deferred data must NEVER be fetched over the network during route-scoped upgrade install
+    for (const secRoute of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
+      assert(!deltaByUrl.has(secRoute), `Route-scoped upgrade install on / must not network-fetch secondary route ${secRoute}`);
+    }
+    assert(!deltaByUrl.has("./data/cities.json") && !deltaByUrl.has("./data/sources_catalog.json"), "Route-scoped upgrade install on / must not network-fetch deferred data/cities.json or sources_catalog.json");
+
+    // Carried-over assets (both active-route ?v= bumped and unchanged secondary/data/overlay) must exist in the new cache
+    const newCache = await deltaSandbox.store.caches.open(cacheName);
+    assert((await (await newCache.match(`./assets/css/base.min.css?v=${cacheVer}`))?.text()) === "carried-base-css", "Carried-over base.min.css must be stored under new ?v= URL");
+    assert((await (await newCache.match("./assets/js/state.min.js"))?.text()) === "carried-state-js", "Carried-over state.min.js must exist in new cache");
+    assert((await (await newCache.match("./data/mafatih_home_index.json"))?.text()) === "carried-home-index", "Carried-over mafatih_home_index.json must exist in new cache");
+    assert((await (await newCache.match("./data/cities.json"))?.text()) === "carried-cities", "Unchanged deferred data/cities.json must be carried over locally");
+    assert((await (await newCache.match("./library.html"))?.text()) === "carried-library-html", "Unchanged secondary route library.html must be carried over locally");
+    assert((await (await newCache.match(`./assets/css/library.min.css?v=${cacheVer}`))?.text()) === "carried-library-css", "Unchanged secondary versioned library.min.css must be carried over under new ?v= URL");
+    assert((await (await newCache.match("./assets/js/qibla.min.js"))?.text()) === "carried-qibla-js", "Unchanged overlay qibla.min.js must be carried over locally");
+    assert(!(await newCache.match("./calendar.html")), "Changed secondary route calendar.html must NOT be carried over from stale prior cache");
+    const persistedHashesRes = await newCache.match("./__precache_hashes__.json");
+    assert(Boolean(persistedHashesRes && persistedHashesRes.ok), "Install must persist ./__precache_hashes__.json in CACHE_NAME");
   }
 
-  const versionedAndImmutableSamples = [
-    `./assets/js/pages/times.min.js?v=${cacheVer}`,
-    `./assets/css/base.min.css?v=${cacheVer}`,
-    "./assets/fonts/noto-kufi-arabic-core.woff2",
-    "./assets/icons/icon-192.png",
-    "./assets/icons/favicon.svg",
-    ...secondaryVersionedAssets
-  ];
-  for (const asset of versionedAndImmutableSamples) {
-    assert(upgradeByUrl.get(asset) === "default", `sw.js precacheAssets must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${upgradeByUrl.get(asset)})`);
+  // 1a-ii. Legacy upgrade fallback (prior cache lacks ./__precache_hashes__.json) -> safely fetches active route with no-cache/default
+  {
+    const { sandbox: legacySandbox, fetchCalls: legacyFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
+    const legacyPrev = await legacySandbox.store.caches.open(`amli-v${prevVer}`);
+    await legacyPrev.put("./assets/js/core-app.min.js", mkRes("legacy-stale", "text/javascript"));
+    await dispatchLifecycle(legacySandbox, "install");
+    const legacyByUrl = new Map(legacyFetchCalls.map(c => [c.url, c.cache]));
+    assert(legacyByUrl.get("./") === "no-cache", `Legacy upgrade without hash metadata must fetch ./ with no-cache (got ${legacyByUrl.get("./")})`);
+    assert(legacyByUrl.get("./assets/js/core-app.min.js") === "no-cache", `Legacy upgrade without hash metadata must fetch unversioned core-app.min.js with no-cache (got ${legacyByUrl.get("./assets/js/core-app.min.js")})`);
+    assert(legacyByUrl.get(`./assets/css/base.min.css?v=${cacheVer}`) === "default", `Legacy upgrade without hash metadata must fetch versioned base.min.css with default (got ${legacyByUrl.get(`./assets/css/base.min.css?v=${cacheVer}`)})`);
+    for (const secRoute of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
+      assert(!legacyByUrl.has(secRoute), `Legacy upgrade on / must stay route-scoped and skip ${secRoute}`);
+    }
   }
 
   // 1b–1e. Behavioral tests: FRESH installs across /settings, no clients, /aml, and /
@@ -2132,7 +2169,7 @@ export async function validateSwCacheSafety() {
     const warmedByUrl = new Map(warmFetchCalls.slice(beforeWarmCount).map(c => [c.url, c.cache]));
     assert(!warmedByUrl.has("./"), "WARM_SECONDARY_ROUTES must skip already-cached active route ./");
     for (const route of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
-      assert(warmedByUrl.get(route) === "force-cache", `WARM_SECONDARY_ROUTES must fetch missing route ${route} with { cache: 'force-cache' } (got ${warmedByUrl.get(route)})`);
+      assert(warmedByUrl.get(route) === "default", `WARM_SECONDARY_ROUTES must fetch missing route ${route} with { cache: 'default' } (got ${warmedByUrl.get(route)})`);
     }
     for (const asset of [...secondaryVersionedAssets, ...overlayWarmupVersioned]) {
       assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch versioned secondary/overlay asset ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
@@ -2956,7 +2993,7 @@ export async function validateSwCacheSafety() {
     name: "sw-cache-safety",
     ok: errors.length === 0,
     errors,
-    summary: `SW precache no-cache revalidation (${unversionedJsSamples.length} unversioned + ${versionedAndImmutableSamples.length} versioned/immutable), online/offline ignoreSearch isolation, and resilient times.js state.js import verified`
+    summary: "SW route-scoped upgrade precaching, content-hash delta carry-over, legacy fallback, WARM_SECONDARY_ROUTES, online/offline ignoreSearch isolation, and resilient times.js state.js import verified"
   };
 }
 

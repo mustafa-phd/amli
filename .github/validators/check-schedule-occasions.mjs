@@ -1644,6 +1644,76 @@ function validateDynamicStationAttachment(datasets) {
         checkAttachments(sc.label, sl.map, sc.rules);
         if (sc.check) sc.check(sl);
       }
+
+      // 21. Multi-window non-phase drawer fan-out & strict single-phase isolation for phase-tagged occasions
+      {
+        const FRI_MULTI_MORNING_IDS = [9, 52, 447, 448, 552, 554, 556, 557];
+        const FRI_MULTI_GHUROOB_IDS = [9, 52, 447, 448, 554, 556, 557];
+        const friStamps = [
+          ["Fri 05:35", "2026-12-18T02:35:00Z"],
+          ["Fri 09:00", "2026-12-18T06:00:00Z"],
+          ["Fri 15:10", "2026-12-18T12:10:00Z"],
+          ["Fri 16:55", "2026-12-18T13:55:00Z"],
+          ["Fri 17:35", "2026-12-18T14:35:00Z"],
+          ["Fri 20:00", "2026-12-18T17:00:00Z"]
+        ];
+        for (const [lbl, iso] of friStamps) {
+          const sl = buildSlice(new Date(iso), { hijri: { year: 1448, month: 7, day: 8 }, showAsrFadila: true, showIshaOpt: false });
+          const timedIds = sl.stations.filter(s => !s.isCore && !s.untimed).map(s => s?.rawItem?.id).filter(Boolean);
+          assert(new Set(timedIds).size === timedIds.length, `${lbl}: mafatihTimed must keep strictly 1 canonical entry per deed`);
+          const gMorning = new Set((worshipCache.groupedMafatih.get("morning_deeds") || []).map(d => d?.rawItem?.id));
+          const gGhuroob = new Set((worshipCache.groupedMafatih.get("ghuroob") || []).map(d => d?.rawItem?.id));
+          const gMaghrib = new Set((worshipCache.groupedMafatih.get("maghrib") || []).map(d => d?.rawItem?.id));
+          const gAsr = new Set((worshipCache.groupedMafatih.get("asr") || []).map(d => d?.rawItem?.id));
+          for (const id of FRI_MULTI_MORNING_IDS) {
+            assert(gMorning.has(id), `${lbl}: morning_deeds drawer must retain multi-window deed #${id}`);
+          }
+          for (const id of FRI_MULTI_GHUROOB_IDS) {
+            assert(gGhuroob.has(id), `${lbl}: ghuroob drawer must retain multi-window deed #${id}`);
+          }
+          assert(gMaghrib.has(552), `${lbl}: maghrib drawer must retain multi-window deed #552`);
+          if (lbl !== "Fri 17:35" && lbl !== "Fri 20:00") {
+            assert(gAsr.has(52), `${lbl}: Friday asr drawer must retain Dua al-Asharat #52`);
+          }
+        }
+        // Non-Friday (Sunday 2026-06-21): #52 must be in morning_deeds & ghuroob only, never in asr
+        buildSlice(t1400, { showAsrFadila: true, showIshaOpt: false });
+        assert((worshipCache.groupedMafatih.get("morning_deeds") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must appear in morning_deeds drawer");
+        assert((worshipCache.groupedMafatih.get("ghuroob") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must appear in ghuroob drawer");
+        assert(!(worshipCache.groupedMafatih.get("asr") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must NOT appear in asr drawer");
+
+        // 5 Dhul-Hijjah: #182 must appear in both morning_deeds and ghuroob across morning, midday, and Ghuroob
+        for (const [lbl, dt] of [["5 Dhul-Hijjah Fajr+5m", fajrPlus5], ["5 Dhul-Hijjah 14:00", t1400], ["5 Dhul-Hijjah 19:05", t1905]]) {
+          buildSlice(dt, { hijri: { year: 1448, month: 12, day: 5 } });
+          assert((worshipCache.groupedMafatih.get("morning_deeds") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in morning_deeds drawer`);
+          assert((worshipCache.groupedMafatih.get("ghuroob") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in ghuroob drawer`);
+        }
+
+        // Phase-tagged occasion deeds (without prayer_triggers) must remain strictly single-phase (never fan out across day/night drawers)
+        const phaseTaggedIds = new Set(
+          [...byId.values()]
+            .filter(it => Array.isArray(it?.execution_window?.windows) && !(Array.isArray(it.execution_window.prayer_triggers) && it.execution_window.prayer_triggers.length > 1) && it.execution_window.windows.some(w => w && (w.phase === "day" || w.phase === "night")))
+            .map(it => it.id)
+        );
+        assert(phaseTaggedIds.size >= 19, `Expected >=19 non-trigger phase-tagged execution_window.windows deeds, got ${phaseTaggedIds.size}`);
+        for (const [lbl, dt, hijri] of [
+          ["15 Sha'ban Eve", new Date("2027-01-22T16:30:00Z"), { year: 1448, month: 8, day: 15 }],
+          ["15 Sha'ban Day", new Date("2027-01-23T09:00:00Z"), { year: 1448, month: 8, day: 15 }],
+          ["23 Ramadan Eve", new Date("2026-03-11T17:00:00Z"), { year: 1447, month: 9, day: 23 }]
+        ]) {
+          buildSlice(dt, { hijri });
+          const counts = new Map();
+          for (const [, list] of worshipCache.groupedMafatih.entries()) {
+            for (const entry of list) {
+              const id = entry?.rawItem?.id;
+              if (phaseTaggedIds.has(id)) counts.set(id, (counts.get(id) || 0) + 1);
+            }
+          }
+          for (const [id, cnt] of counts.entries()) {
+            assert(cnt === 1, `${lbl}: phase-tagged occasion deed #${id} must not fan out across drawers (attached ${cnt} times)`);
+          }
+        }
+      }
       state.showAsrFadila = false; state.showIshaOpt = false;
       checkAttachments("14:00 Subh/Morning", slice1400.map, [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410], parent: "morning_deeds", standalone: false }]);
       for (const id of [52, 447]) {

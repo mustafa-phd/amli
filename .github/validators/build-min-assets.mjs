@@ -1383,6 +1383,60 @@ function syncBootHashInHeaders(headersText, expectedHash) {
   return headersText.replace(re, `$1'self' ${expectedHash}`);
 }
 
+function isSwImmutableAsset(urlOrPath) {
+  return (
+    (urlOrPath.includes("/assets/fonts/") && urlOrPath.endsWith(".woff2")) ||
+    (urlOrPath.includes("/assets/icons/") && !urlOrPath.includes("/sprite.svg") && (urlOrPath.endsWith(".png") || urlOrPath.endsWith(".svg")))
+  );
+}
+
+function extractSwTrackedAssetKeys(swText) {
+  const keys = new Set();
+  const blockPatterns = [
+    /const\s+HTML_CLEAN_ROUTES\s*=\s*\{([\s\S]*?)\};/,
+    /const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/,
+    /const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\};/,
+    /const\s+OVERLAY_WARMUP_ASSETS\s*=\s*\[([\s\S]*?)\];/,
+    /const\s+DEFERRED_FRESH_ASSETS\s*=\s*new\s+Set\(\[([\s\S]*?)\]\);/
+  ];
+  for (let i = 0; i < blockPatterns.length; i++) {
+    const m = swText.match(blockPatterns[i]);
+    if (!m) continue;
+    const strRe = /['"](\.\/[^'"]+)['"]/g;
+    let sm;
+    while ((sm = strRe.exec(m[1])) !== null) {
+      const rawUrl = sm[1];
+      if (i === 0 && !rawUrl.endsWith(".html")) continue;
+      if (isSwImmutableAsset(rawUrl)) continue;
+      const q = rawUrl.indexOf("?");
+      keys.add(q >= 0 ? rawUrl.slice(0, q) : rawUrl);
+    }
+  }
+  return Array.from(keys).sort();
+}
+
+export function computeSwPrecacheHashes(swText) {
+  const keys = extractSwTrackedAssetKeys(swText);
+  const hashes = {};
+  for (const key of keys) {
+    const relPath = key.replace(/^\.\//, "");
+    const absPath = repoPath(relPath);
+    if (!existsSync(absPath)) continue;
+    const buf = readFileSync(absPath);
+    hashes[key] = createHash("sha256").update(buf).digest("hex").slice(0, 16);
+  }
+  return hashes;
+}
+
+function syncSwPrecacheHashes(swText) {
+  const re = /const\s+PRECACHE_HASHES\s*=\s*Object\.freeze\(\{[\s\S]*?\}\);/;
+  if (!re.test(swText)) return null;
+  const hashes = computeSwPrecacheHashes(swText);
+  const lines = Object.entries(hashes).map(([k, v]) => `  '${k}': '${v}'`);
+  const block = `const PRECACHE_HASHES = Object.freeze({\n${lines.join(",\n")}\n});`;
+  return swText.replace(re, () => block);
+}
+
 function listSourceAssets() {
   const js = walkFiles("assets/js").filter(p => p.endsWith(".js") && !p.endsWith(".min.js") && !INLINE_ONLY_JS.has(p));
   const css = walkFiles("assets/css").filter(p => p.endsWith(".css") && !p.endsWith(".min.css"));
@@ -1408,6 +1462,7 @@ export function buildMinAssets({ checkOnly = false } = {}) {
   const htmlChromeMissing = [];
   const htmlChromeStale = [];
   let headersHashStale = false;
+  let swPrecacheHashesStale = false;
   let written = 0;
   let totalRawBytes = 0;
   let totalMinBytes = 0;
@@ -1497,6 +1552,21 @@ export function buildMinAssets({ checkOnly = false } = {}) {
     headersHashStale = true;
   }
 
+  const swAbs = repoPath("sw.js");
+  if (existsSync(swAbs)) {
+    const existingSw = readFileSync(swAbs, "utf8");
+    const syncedSw = syncSwPrecacheHashes(existingSw);
+    if (syncedSw === null || syncedSw !== existingSw) {
+      swPrecacheHashesStale = true;
+      if (!checkOnly && syncedSw !== null) {
+        writeFileSync(swAbs, syncedSw, "utf8");
+        written++;
+      }
+    }
+  } else {
+    swPrecacheHashesStale = true;
+  }
+
   // Check for orphan .min.js / .min.css without readable source
   const expectedMinSet = new Set([...js.map(toMinSiblingPath), ...css.map(toMinSiblingPath)]);
   const actualMinFiles = [
@@ -1521,6 +1591,7 @@ export function buildMinAssets({ checkOnly = false } = {}) {
     htmlChromeMissing,
     htmlChromeStale,
     headersHashStale,
+    swPrecacheHashesStale,
     totalRawBytes,
     totalMinBytes
   };
@@ -1540,7 +1611,8 @@ if (isDirectExecution(import.meta.url)) {
       res.inlineBootStale.length ||
       res.htmlChromeMissing.length ||
       res.htmlChromeStale.length ||
-      res.headersHashStale
+      res.headersHashStale ||
+      res.swPrecacheHashesStale
     ) {
       if (res.missing.length) console.error("Missing minified siblings:", res.missing.join(", "));
       if (res.stale.length) console.error("Stale minified siblings:", res.stale.join(", "));
@@ -1550,6 +1622,7 @@ if (isDirectExecution(import.meta.url)) {
       if (res.htmlChromeMissing.length) console.error("Missing shared HTML chrome slot in:", res.htmlChromeMissing.join(", "));
       if (res.htmlChromeStale.length) console.error("Stale shared HTML chrome in:", res.htmlChromeStale.join(", "));
       if (res.headersHashStale) console.error(`Stale CSP script-src hash in _headers (expected ${res.inlineBootHash})`);
+      if (res.swPrecacheHashesStale) console.error("Stale PRECACHE_HASHES manifest in sw.js (run: node .github/validators/build-min-assets.mjs)");
       process.exit(1);
     }
     console.log(`[OK] ${res.jsCount} JS + ${res.cssCount} CSS minified siblings + ${res.inlineBootPages} HTML inline boot + ${res.htmlChromePages} HTML chrome (${res.inlineBootHash}) up to date (${(res.totalRawBytes / 1024).toFixed(1)}KB -> ${(res.totalMinBytes / 1024).toFixed(1)}KB, -${pct}%)`);

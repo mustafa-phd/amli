@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=94";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=94";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=95";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=95";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -164,6 +164,11 @@ function scheduleSecondaryRouteWarmup(reg) {
     }
   };
   schedulePostPaintIdleWork(runWarm, 2500, 500);
+  navigator.serviceWorker?.addEventListener?.("controllerchange", () => {
+    if (isConstrainedConnection()) return;
+    try { sessionStorage.removeItem("amli_sw_warm"); } catch {}
+    schedulePostPaintIdleWork(() => postWarm(navigator.serviceWorker?.controller), 2500, 500);
+  });
 }
 if (typeof window !== "undefined" && typeof window.addEventListener === "function" && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
   window.addEventListener("load", () => {
@@ -974,28 +979,30 @@ function migrateLegacyLocationIfNeeded() {
   return true;
 }
 
-let _timeFmt = null, _timeSecFmt = null;
-const TIME_FMT_CACHE = new Map(), TIME_SEC_FMT_CACHE = new Map();
-function getDefaultClockFormatter(withSeconds) {
-  if (withSeconds) return _timeSecFmt || (_timeSecFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: true }));
-  return _timeFmt || (_timeFmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", { hour: "2-digit", minute: "2-digit", hour12: true }));
-}
-function getClockFormatter(timeZone, withSeconds = false) {
-  const cache = withSeconds ? TIME_SEC_FMT_CACHE : TIME_FMT_CACHE;
-  const tz = typeof timeZone === "string" ? timeZone.trim() : "";
-  if (!tz) return getDefaultClockFormatter(withSeconds);
-  if (cache.has(tz)) return cache.get(tz);
-  try {
-    const opts = { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: tz };
-    if (withSeconds) opts.second = "2-digit";
-    const fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", opts);
-    cache.set(tz, fmt);
-    return fmt;
-  } catch { const fb = getDefaultClockFormatter(withSeconds); cache.set(tz, fb); return fb; }
+const TIME_FB_CACHE = new Map();
+function getFallbackClockFmt(tz, withSeconds) {
+  const key = `${withSeconds ? "1" : "0"}|${tz}`;
+  let fmt = TIME_FB_CACHE.get(key);
+  if (fmt) return fmt;
+  const opts = { hour: "2-digit", minute: "2-digit", hour12: true };
+  if (withSeconds) opts.second = "2-digit";
+  try { fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", tz ? { ...opts, timeZone: tz } : opts); }
+  catch { fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", opts); }
+  TIME_FB_CACHE.set(key, fmt);
+  return fmt;
 }
 function formatClockTime(d, tzOverride, withSeconds = false) {
   if (!d || isNaN(d.getTime())) return withSeconds ? "--:--:--" : "--:--";
-  return getClockFormatter(tzOverride !== undefined ? tzOverride : getActiveTimeZone(), withSeconds).format(d);
+  const tz = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
+  const p = TzDate.getZonedClockParts(d, tz);
+  if (p) {
+    const h12 = p.hour % 12 || 12;
+    const hh = h12 < 10 ? "0" + h12 : "" + h12;
+    const mm = p.minute < 10 ? "0" + p.minute : "" + p.minute;
+    const ss = withSeconds ? ":" + (p.second < 10 ? "0" + p.second : "" + p.second) : "";
+    return `${hh}:${mm}${ss} ${p.hour < 12 ? "ص" : "م"}`;
+  }
+  return getFallbackClockFmt(typeof tz === "string" ? tz.trim() : "", withSeconds).format(d);
 }
 const fmtTime = (d, tz) => formatClockTime(d, tz, false);
 const fmtTimeWithSeconds = (d, tz) => formatClockTime(d, tz, true);
