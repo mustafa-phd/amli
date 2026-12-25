@@ -1814,14 +1814,26 @@ function validateDynamicStationAttachment(datasets) {
         }
       }
       const morningShuruqDay = baghdadTimes("2026-06-21T09:00:00Z");
-      for (const minsAfterSunrise of [10, 20]) {
+      for (const minsAfterSunrise of [5, 10, 20]) {
         const m9Now = new Date(morningShuruqDay.pt.sunrise.getTime() + minsAfterSunrise * 60000);
         const ctxM9 = buildContextForTimestamp(m9Now, true);
         assert(!ctxM9.coreStations.some(st => st?.id === "morning_deeds"), `showShuruq=true sunrise+${minsAfterSunrise}m: morning_deeds must not exist`);
-        assert(resolveDeedStationDirect(byId.get(9), ctxM9, false, true).parentStationId === "shuruq", `showShuruq=true direct ID 9 at sunrise+${minsAfterSunrise}m: expected 'shuruq'`);
+        assert(resolveDeedStationDirect(byId.get(9), ctxM9, false, true).parentStationId === "standalone_timed", `showShuruq=true direct ID 9 at sunrise+${minsAfterSunrise}m: expected 'standalone_timed'`);
         const slM9 = buildSlice(m9Now, { hijri: { year: 1448, month: 1, day: 6 }, showShuruq: true });
-        checkAttachments(`showShuruq=true sunrise+${minsAfterSunrise}m`, slM9.map, [{ ids: [9], parent: "shuruq" }]);
+        checkAttachments(`showShuruq=true sunrise+${minsAfterSunrise}m`, slM9.map, [{ ids: [9], parent: "standalone_timed", standalone: true, activeAt: m9Now }]);
+        const partM9 = WorshipSchedule.partitionStations(m9Now, [...slM9.core, ...slM9.standaloneTimed]);
+        assert(partM9.activeNow.some(st => st?.rawItem?.id === 9), `showShuruq=true sunrise+${minsAfterSunrise}m: ID 9 must appear in activeNow`);
         assert(!slM9.core.some(st => st?.id === "morning_deeds"), `showShuruq=true buildWorshipStations sunrise+${minsAfterSunrise}m: morning_deeds must not exist`);
+      }
+      // 20b. Prayer-first active tiering: subh ranks ahead of all standalone timed adhkar at fajr+20m (regular day & 5 Dhu al-Hijjah)
+      for (const [label, hijri] of [["regular day", { year: 1448, month: 1, day: 6 }], ["5 Dhu al-Hijjah", { year: 1448, month: 12, day: 5 }]]) {
+        const fajr20 = new Date(morningShuruqDay.pt.fajr.getTime() + 20 * 60000);
+        const slFajr = buildSlice(fajr20, { hijri, showShuruq: false });
+        const { activeNow } = WorshipSchedule.partitionStations(fajr20, [...slFajr.core, ...slFajr.standaloneTimed]);
+        const subhIdx = activeNow.findIndex(st => st?.id === "subh");
+        const firstStandaloneIdx = activeNow.findIndex(st => Boolean(st?.isStandaloneTimed));
+        assert(subhIdx === 0, `Prayer-first active tiering (${label}, fajr+20m): expected subh at index 0, got ${subhIdx}`);
+        assert(firstStandaloneIdx > subhIdx, `Prayer-first active tiering (${label}, fajr+20m): standalone timed deeds must follow subh (subh=${subhIdx}, standalone=${firstStandaloneIdx})`);
       }
       for (const id of [304, 207]) {
         const item = byId.get(id);

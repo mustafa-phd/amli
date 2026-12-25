@@ -13,7 +13,7 @@ const HAWAIJ_MAINS = new Set([
 
 const SURAH_KISA_TITLE_RE = /^(?:سورة|حديث الكساء|(?:ذكر\s+خمس\s+|خمس\s+)?آيات\s+(?:من\s+)?الاسم\s+الأعظم|(?:فضيلة|خواص)\s+(?:قراءة\s+)?(?:سورة|سورتي|سور|بعض آيات|آية الكرسي))/;
 const ILLNESS_DUA_TITLE_RE = /(?:الأمراض|الأسقام|لداء|(?:^|\s)لألم|للآلام|للمرض|لضيق النفس|لتيسير الولادة)/;
-const PROTECTION_NEEDS_DUA_TITLE_RE = /(?:دفع\s+(?:الشياطين|وسوسة|الوسوسة|الهول|الوحشة|النسيان|البلاء|البليات)|للأمان\s+من|لل?خلاص من السجن|دعاء الفرج|سريع الإجابة|للخوف من الضرر|لقضاء الحوائج|رقعة الحاجة|المهموم والمبتلى|عند الخروج من المنزل|لمن يبيت وحيداً|عند الوقوع في شدة|في الأمر الشديد|عند الهم والغم|للفرج من الآفات|لحفظ الزراعة من الآفات|عَ?ظُ?مَ?\s+الْ?بَ?لاءُ?|المظلوم|لزيادة الفهم|لكل هول|قبل المطالعة)/;
+const PROTECTION_NEEDS_DUA_TITLE_RE = /(?:دفع\s+(?:الشياطين|وسوسة|الوسوسة|الهول|الوحشة|النسيان|البلاء|البليات)|للأمان\s+من|لل?خلاص من السجن|دعاء الفرج|سريع الإجابة|للخوف من الضرر|لقضاء الحوائج|قضاء\s+الد[\u064b-\u065f]*ين|رقعة الحاجة|المهموم والمبتلى|عند الخروج من المنزل|لمن يبيت وحيداً|عند الوقوع في شدة|في الأمر الشديد|عند الهم والغم|للفرج من الآفات|لحفظ الزراعة من الآفات|عَ?ظُ?مَ?\s+الْ?بَ?لاءُ?|المظلوم|لزيادة الفهم|لكل هول|قبل المطالعة)/;
 
 function getCanonicalShelf(it) {
   const category = typeof it?.category === "string" ? it.category.trim() : "";
@@ -105,14 +105,22 @@ function getItemRecurrence(it) {
 const RECURRENCE_AR = { daily: "يومي", weekly: "أسبوعي", monthly: "شهري", annual: "سنوي" };
 
 function normArSearch(s) {
-  return finalizeArSearch(normAr(s));
+  if (!s) return "";
+  let raw = String(s);
+  if (raw.includes("آلام")) {
+    raw = raw.replace(/(^|[\s،.:؛()«»\-/؟!])([وبلكف]?)آلام(?=$|[\s،.:؛()«»\-/؟!])/g, "$1$2الآلام");
+  }
+  return finalizeArSearch(normAr(raw));
 }
 
 function finalizeArSearch(normText) {
   if (!normText) return "";
   return normText
     .replace(/[\u0660-\u0669]/g, ch => String(ch.charCodeAt(0) - 0x0660))
+    .replace(/[؟،؛:.!()«»\-/]/g, " ")
     .toLowerCase()
+    .replace(/(^|\s)ابن(?=\s|$)/g, "$1بن")
+    .replace(/(^|\s)(اب[ويا])(ال[\u0621-\u064a]{2,}|حمزه|طالب|ذر)/g, "$1$2 $3")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -129,7 +137,8 @@ function getNormalizedShelf(shelf) {
 }
 
 function getItemTemporalCategory(it) {
-  const rec = getItemRecurrence(it);
+  const rawRec = it && (it.recurrence || (it.execution_window && it.execution_window.recurrence));
+  const rec = typeof rawRec === "string" ? rawRec.trim().toLowerCase() : "";
   if (rec === "daily") return "daily";
   if (rec === "weekly") return "weekly";
   if (rec === "annual" || rec === "monthly") return "annual";
@@ -395,6 +404,9 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "استخاره بالمسبحه": ["الاستخارة بالتسبيح"],
   "الهي عظم البلاء": ["عظم البلاء"],
   "دعاء كميل بن زياد": ["دعاء كميل"],
+  "كميل بن زياد": ["دعاء كميل"],
+  "مقبره": ["القبور", "قبور المؤمنين", "أهل القبور"],
+  "مولود": ["الولادة", "ولدها", "العقيقة", "الذرية"],
   "الوتيره": ["الوتيرة", "صلاة العشاء"],
   "العسكريين": ["الإمام الهادي والإمام العسكري"],
   "زياره العسكريين": ["زيارة الإمام الهادي والإمام العسكري"],
@@ -416,12 +428,13 @@ const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
 );
 
 const searchArWordRegexCache = new Map();
-const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الهي", "الم", "الي", "الام"]);
-const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الولاده", "الان"]);
+const ROOT_HAMZA_AL_LEXEMES = new Set(["اله", "الهي", "الم", "الي"]);
+const PROTECTED_DEF_AL_LEXEMES = new Set(["الله", "اللهم", "الذي", "التي", "الذين", "الهم", "الولاده", "الان", "الام", "الالام"]);
 const PROCLITIC_CHARS = new Set(["و", "ف", "ب", "ل", "ك"]);
 const PROTECTED_PROCLITIC_LEXEMES = new Set([
   "والد", "والده", "والدي", "والدين", "والديه",
-  "واحد", "واحده", "بعيد", "بعيده", "كانت", "كانوا", "وداع", "بالغ"
+  "واحد", "واحده", "بعيد", "بعيده", "كانت", "كانوا", "وداع", "بالغ",
+  "فداء", "وحده", "وعيد"
 ]);
 
 function normalizeArQueryProclitic(term) {
@@ -433,6 +446,10 @@ function normalizeArQueryProclitic(term) {
   const first = term[0];
   if (!PROCLITIC_CHARS.has(first)) return term;
   if (first === "و" || first === "ف") {
+    const rest = term.slice(1);
+    if (PROTECTED_PROCLITIC_LEXEMES.has(rest)) {
+      return rest;
+    }
     if (term.startsWith("لل", 1) && term.length >= 5) {
       return `ال${term.slice(3)}`;
     }
@@ -498,16 +515,17 @@ function buildArWordTokenPattern(rawToken) {
     normalizedTerm === rawToken.slice(1) &&
     !rawToken.startsWith("ال", 1);
   if (isIndefiniteProcliticStrip) {
+    const procliticEsc = escapeSearchRegex(rawToken[0]);
     if (normalizedTerm.length >= 4) {
-      const procliticEsc = escapeSearchRegex(rawToken[0]);
       return {
         pattern: `(?:و|ف|ب|ل|ك)?(?:ال|لل)?(?:${procliticEsc})?${escaped}`,
         stem: normalizedTerm
       };
     }
     const rawEsc = escapeSearchRegex(rawToken);
+    const stemPrefix = rawToken[0] === "و" ? "و" : `و|${procliticEsc}`;
     return {
-      pattern: `(?:(?:و|ف|ب|ل|ك)?(?:ال|لل)?${rawEsc}|(?:و|ف|ب|ل|ك)?${escaped})`,
+      pattern: `(?:(?:و|ف|ب|ل|ك)?(?:ال|لل)?${rawEsc}|(?:${stemPrefix})?${escaped})`,
       stem: normalizedTerm
     };
   }
@@ -515,15 +533,21 @@ function buildArWordTokenPattern(rawToken) {
   const hasDefPrefix = !isRootHamzaAl && normalizedTerm.startsWith("ال") && normalizedTerm.length > 2;
   const canStripDefinite =
     hasDefPrefix &&
-    normalizedTerm.length >= 4 &&
+    normalizedTerm.length >= 5 &&
+    !PROTECTED_DEF_AL_LEXEMES.has(normalizedTerm);
+  const canBareShortDefinite =
+    hasDefPrefix &&
+    normalizedTerm.length === 4 &&
     !PROTECTED_DEF_AL_LEXEMES.has(normalizedTerm);
   const stem = hasDefPrefix ? normalizedTerm.slice(2) : normalizedTerm;
   const bareLamAlt = stem.startsWith("ل") ? "|ل" : "";
   const pattern = canStripDefinite
     ? `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped.slice(2)}`
-    : hasDefPrefix
-      ? `(?:(?:و|ف|ب|ل|ك)?ال|لل${bareLamAlt})${escaped.slice(2)}`
-      : `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped}`;
+    : canBareShortDefinite
+      ? `(?:(?:و|ف|ب|ل|ك)?ال|لل${bareLamAlt})?${escaped.slice(2)}`
+      : hasDefPrefix
+        ? `(?:(?:و|ف|ب|ل|ك)?ال|لل${bareLamAlt})${escaped.slice(2)}`
+        : `(?:و|ف|ب|ل|ك)?(?:ال|لل)?${escaped}`;
   return { pattern, stem };
 }
 
@@ -582,7 +606,7 @@ function isExpandedQuerySpec(querySpec) {
   return Boolean(querySpec && (querySpec.phraseStrings || querySpec.tokenGroups));
 }
 
-const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان"]);
+const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان", "الامام علي"]);
 const GENERIC_DEVOTIONAL_FORM_WORDS = new Set([
   "دعاء", "ادعيه", "صلاه", "صلوات", "عمل", "اعمال", "ذكر", "اذكار"
 ]);
@@ -652,7 +676,7 @@ function buildExpandedQueryGroups(rawQuery) {
       const subSyns = lookupSearchSynonyms(subPhrase);
       if (Array.isArray(subSyns) && subSyns.length) {
         hasExpansion = true;
-        tokenGroups.push(buildSynonymTokenAlts(subSyns, subPhrase));
+        tokenGroups.push(buildSynonymTokenAlts(subSyns, isNonLiteralSynonymKey(subPhrase) ? "" : subPhrase));
         matchedSpan = spanLen;
         break;
       }
@@ -782,10 +806,11 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
       if (titleNorm === querySpec.phraseStrings[i]) return 4;
     }
   }
-  if (queryNorm && matchesArPrefix(titleNorm, queryNorm)) return 3.5;
+  if (queryNorm && queryNorm.includes(" ") && matchesArPrefix(titleNorm, queryNorm)) return 3.5;
   if (querySpec.phraseStrings) {
     for (let i = 0; i < querySpec.phraseStrings.length; i++) {
-      if (matchesArPrefix(titleNorm, querySpec.phraseStrings[i])) return 3.5;
+      const p = querySpec.phraseStrings[i];
+      if (p.includes(" ") && matchesArPrefix(titleNorm, p)) return 3.5;
     }
   }
   const firstTok = Array.isArray(querySpec.tokens) && querySpec.tokens.length >= 2 ? querySpec.tokens[0] : "";
@@ -810,6 +835,8 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
   return rank;
 }
 
+const SECONDARY_TITLE_VARIANT_RE = /(?:^|\s)(?:غير المعروفه|المختصره?)(?=$|\s)|^دعاء في اعمال\s/;
+
 function sortSearchMatches(items, querySpec, getTitleNorm = null) {
   if (!Array.isArray(items) || items.length < 2 || !querySpec) return items;
   const resolveTitle = typeof getTitleNorm === "function"
@@ -824,17 +851,24 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
     const titleNorm = resolveTitle(it) || "";
     const tier = titleMatchTierExpanded(titleNorm, querySpec);
     const kindRank = it && it.entry_kind === "reference_note" ? 1 : 0;
-    const bucket = tier === 4 ? 3 : (tier > 0 ? (kindRank === 0 ? 2 : 1) : 0);
+    const variantRank = SECONDARY_TITLE_VARIANT_RE.test(titleNorm) ? 1 : 0;
     scored[i] = {
       item: it,
-      bucket,
       tier,
       kindRank,
+      variantRank,
       titleLen: titleNorm.length,
       index: i
     };
   }
-  scored.sort((a, b) => (b.bucket - a.bucket) || (b.tier - a.tier) || (a.kindRank - b.kindRank) || (a.titleLen - b.titleLen) || (a.index - b.index));
+  scored.sort(
+    (a, b) =>
+      (b.tier - a.tier) ||
+      (a.kindRank - b.kindRank) ||
+      (a.variantRank - b.variantRank) ||
+      (a.titleLen - b.titleLen) ||
+      (a.index - b.index)
+  );
   const out = new Array(scored.length);
   for (let i = 0; i < scored.length; i++) {
     out[i] = scored[i].item;

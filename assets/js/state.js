@@ -458,6 +458,7 @@ const SAVED_DEED_META_FIELDS = Object.freeze([
   { key: "main", kind: "rawString" },
   { key: "category", kind: "trimString" },
   { key: "about", kind: "trimString" },
+  { key: "recurrence", kind: "trimString" },
   { key: "temporal", kind: "trimString" },
   { key: "tags", kind: "stringArray" },
   { key: "entry_kind", kind: "rawString" },
@@ -682,7 +683,7 @@ function syncSavedDeedMetaCache({ savedIds = null, items = null } = {}) {
 const FIRED_ALERTS_KEY = "mafatih_fired_alerts_v1";
 const ALERT_PREFS_KEY = "mafatih_alert_prefs_v1";
 const ADHAN_AUDIO_CACHE = "amli-audio-v2";
-const DETAIL_CACHE_NAME = "amli-details-v8";
+const DETAIL_CACHE_NAME = "amli-details-v9";
 let detailCachePromise = null;
 let detailCacheOwner = null;
 
@@ -1489,7 +1490,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=62";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=63";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 const $$ = (s, r = typeof document !== "undefined" ? document : null) => (r ? Array.from(r.querySelectorAll(s)) : []);
 function setTextIfChanged(node, text) {

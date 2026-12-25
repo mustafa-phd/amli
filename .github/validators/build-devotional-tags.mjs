@@ -556,7 +556,7 @@ function hasArWord(text, alternation) {
       if (part.length < 3) {
         return part;
       }
-      return `(?:لل|[وبلكف])?${part}`;
+      return part.includes(" ") ? `(?:لل|[وبلكف])?${part}` : `(?:(?:[وبلكف])?(?:ال)?|لل)${part}`;
     });
   if (!parts.length) return false;
   return new RegExp(`(?:^|\\s)(?:${parts.join("|")})(?:\\s|$)`).test(text);
@@ -606,7 +606,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
     cat === "أدعية الآلام والأسقام" ||
     hasArWord(
       titleAbout,
-      "شفاء|الشفاء|مرض|المرض|مريض|المريض|امراض|الامراض|علل|العلل|سقم|السقم|اسقام|الاسقام|الم|الالم|الام|الالام|صداع|الصداع|وجع|الوجع|سعال|السعال|حمي|الحمي|برص|البرص|قولنج|القولنج|زحير|الزحير|عافيه|العافيه|الاسنان|الشقيقه|البطن|البصر|العشي|الصدر|اورام|الثاليل|الجرب|الولاده"
+      "شفاء|الشفاء|مرض|المرض|مريض|المريض|امراض|الامراض|علل|العلل|سقم|السقم|اسقام|الاسقام|داء|الم|الالم|الام|الالام|صداع|الصداع|وجع|الوجع|سعال|السعال|حمي|الحمي|برص|البرص|قولنج|القولنج|زحير|الزحير|عافيه|العافيه|الاسنان|الشقيقه|البطن|البصر|العشي|الصدر|اورام|الثاليل|الجرب|الولاده"
     )
   ) {
     tags.push("الشفاء", "المرض", "العافية");
@@ -635,7 +635,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   ) {
     tags.push("التحصين", "الحفظ", "الأمان");
   }
-  if (/دفع البلاء|عظم البلاء|والبلاء|اهل البلاء/.test(titleAbout)) {
+  if (/دفع البلاء|عظم البلاء|والبلاء|اهل البلاء/.test(titleAbout) || hasArWord(titleAbout, "بليات|بليه|مصيبه|افات")) {
     tags.push("دفع البلاء");
   }
 
@@ -706,13 +706,13 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
     tags.push("الصباح والمساء");
   }
 
-  // Fasting (Ramadan or explicit fasting entries)
-  if (months.includes(9) || hasArWord(titleAbout, "صيام|الصيام|صوم|الصوم|افطار|الافطار|سحور|السحور")) {
+  // Fasting (explicit fasting, suhur, iftar, or Ramadan virtue entries)
+  if (isRamadanSahar || hasArWord(titleAbout, "صيام|الصيام|صوم|الصوم|افطار|الافطار|سحور|السحور|صايم") || /فضيله شهر رمضان/.test(titleAbout)) {
     tags.push("الصيام");
   }
 
   // Forgiveness / Repentance
-  if (hasArWord(titleAbout, "استغفار|الاستغفار|توبه|التوبه|ذنب|ذنوب|الذنوب|مغفره|المغفره|التايبين|المذنبين")) {
+  if (hasArWord(titleAbout, "استغفار|الاستغفار|استغفر|توبه|التوبه|ذنب|ذنوب|الذنوب|ذنوبي|مغفره|المغفره|عفو|عفوك|التايبين|المذنبين")) {
     tags.push("الاستغفار", "التوبة");
   }
 
@@ -735,7 +735,7 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   if (
     cat !== "الاستخارة والتفاؤل" &&
     (
-      hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|اذكار|الاذكار") ||
+      hasArWord(titleAbout, "تسبيح|التسبيح|تسبيحات|التسبيحات|تهليل|تهليلات|حوقله|اذكار|الاذكار") ||
       (cat === "التعقيبات والأذكار" && hasArWord(titleAbout, "ذكر|الذكر")) ||
       /بذكر الحوقله|ذكر الله/.test(titleAbout)
     )
@@ -822,8 +822,8 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
     tags.push("الطهارة");
   }
 
-  // Ethics / Etiquette
-  if (cat === "تعلم" || hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم")) {
+  // Ethics / Etiquette (exclude illness shelf such as #538 "في آداب الآلام والأسقام")
+  if (cat === "تعلم" || (cat !== "أدعية الآلام والأسقام" && hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم"))) {
     tags.push("الأخلاق والآداب");
   }
 

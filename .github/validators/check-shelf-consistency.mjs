@@ -7,6 +7,8 @@ import {
   computeItemSearchFields,
   formatDeedMetaSubtitle,
   getCanonicalShelf,
+  getItemTemporalCategory,
+  getItemTemporalLabel,
   getSearchQuerySpec,
   isDiscoverableEntry,
   matchesArWord,
@@ -313,7 +315,16 @@ export function validateShelfConsistency(datasets) {
     [233, "تلاوة ومروية مأثورة من مفاتيح الجنان:"],
     [379, "آداب وأحكام عبادية مأثورة:"],
     [683, "آداب وأحكام عبادية مأثورة:"],
-    [76, "صلاة مستحبة مأثورة"]
+    [76, "صلاة مستحبة مأثورة"],
+    [19, "مجموعة أعمال وأذكار مأثورة:"],
+    [61, "تلاوة ومروية مأثورة من مفاتيح الجنان:"],
+    [62, "تلاوة ومروية مأثورة من مفاتيح الجنان:"],
+    [248, "مجموعة أعمال وأذكار مأثورة:"],
+    [313, "دعاء مأثور من مفاتيح الجنان:"],
+    [422, "بيان الفضائل والثواب المأثور:"],
+    [463, "دعاء مأثور من مفاتيح الجنان:"],
+    [479, "كيفية ودعاء الاستخارة المأثورة:"],
+    [675, "ذكر وتسبيح مأثور من مفاتيح الجنان:"]
   ];
   for (const [id, prefix] of expectedAboutPrefixes) {
     const e = allFullById.get(id);
@@ -415,7 +426,16 @@ export function validateShelfConsistency(datasets) {
     { ids: [46], mustInclude: ["البقيع", "المدينة المنورة"], maxTags: MAX_TAGS },
     { ids: [47], mustInclude: ["سامراء"], maxTags: MAX_TAGS },
     { ids: [703], source: "index", mustExclude: ["الصلاة"] },
-    { ids: [484, 650], source: "index", mustInclude: ["الهم والغم", "الفرج"] }
+    { ids: [484, 650], source: "index", mustInclude: ["الهم والغم", "الفرج"] },
+    // Round 39: tagger fixes, Ramadan fasting precision, #538 etiquette exclusion, #342/#345 reference_note
+    { ids: [358], mustInclude: ["الشفاء", "المرض", "العافية"], ctx: "تعويذة لكل داء" },
+    { ids: [420, 466, 429], mustInclude: ["التسبيح"], ctx: "definite التهليل/الحوقلة" },
+    { ids: [464, 592, 605, 692], mustInclude: ["دفع البلاء"], ctx: "calamity roots" },
+    { ids: [363, 416, 657], mustInclude: ["الاستغفار", "التوبة"], ctx: "forgiveness roots" },
+    { ids: [129], mustInclude: ["الصيام"], ctx: "Ramadan virtue" },
+    { ids: [148, 260, 387, 388, 389], mustExclude: ["الصيام"], ctx: "non-fasting Ramadan entries" },
+    { ids: [538], mustExclude: ["الأخلاق والآداب"], ctx: "knee-pain dua in آداب الآلام والأسقام" },
+    { ids: [342, 345], source: "allFull", entryKind: "reference_note", ctx: "burial jurisprudence notes" }
   ];
 
   for (const rule of TAG_REGRESSION_RULES) {
@@ -463,7 +483,12 @@ export function validateShelfConsistency(datasets) {
   assert(dhulMonthTagCount === 20, `Expected 20 discoverable entries with nominative ذو القعدة / ذو الحجة tags, got ${dhulMonthTagCount}`);
 
   const tasbihTaggedIds = discoverable.filter(it => it.tags.includes("التسبيح")).map(it => it.id);
-  assert(tasbihTaggedIds.length === 8, `Expected exactly 8 genuine التسبيح entries after excluding Istikhara shelf (#479), got ${tasbihTaggedIds.length}`);
+  assert(tasbihTaggedIds.length === 11, `Expected exactly 11 genuine التسبيح entries after restoring #420/#466/#429 and excluding Istikhara shelf (#479), got ${tasbihTaggedIds.length}`);
+  const item677 = allFullById.get(677);
+  assert(
+    Boolean(item677) && getCanonicalShelf({ ...item677, category: "" }) === "أدعية الحوائج والفرج",
+    `Fallback getCanonicalShelf for #677 must resolve to أدعية الحوائج والفرج, got ${JSON.stringify(item677 ? getCanonicalShelf({ ...item677, category: "" }) : null)}`
+  );
   const quranTaggedIds = discoverable.filter(it => it.tags.includes("القرآن")).map(it => it.id);
   assert(quranTaggedIds.length === 37, `Expected exactly 37 genuine القرآن entries (26 khawas + 11 topical), got ${quranTaggedIds.length}`);
 
@@ -703,8 +728,34 @@ export function validateShelfConsistency(datasets) {
     { q: "زيارة الإمام المهدي", sorted: true, mustExclude: [303, 304, 306, 307] },
     { q: "زيارة الإمام الكاظم", sorted: true, mustExclude: [273] },
     { q: "صلاة الآيات", sorted: true, exactIds: [], mustExclude: [422, 487, 482, 493, 417] },
-    { q: "دعاء الفرج", sorted: true, exactCount: 5, firstId: 73, mustInclude: [73, 65, 591, 692, 363] }
+    { q: "دعاء الفرج", sorted: true, exactCount: 5, firstId: 73, mustInclude: [73, 65, 591, 692, 363] },
+    // Round 39: Tier-first canonical ranking, punctuation, orthography, madda & proclitic precision
+    { q: "سفر الإمام الرضا", sorted: true, firstId: 290, mustInclude: [290, 567] },
+    { q: "الإمام علي", sorted: true, mustExclude: [635], mustInclude: [234, 22] },
+    { q: "دعاء عرفة", sorted: true, firstId: 190, mustInclude: [190, 385] },
+    { q: "دعاء السحر", sorted: true, firstId: 141, mustInclude: [141, 144] },
+    { queries: ["دعاء كميل؟", "(دعاء كميل)", "دعاء: كميل", "كميل بن زياد"], sorted: true, exactIds: [51] },
+    { q: "علي ابن ابي طالب", sorted: true, mustInclude: [93, 228] },
+    { q: "مقبرة", sorted: true, mustInclude: [331] },
+    { q: "مولود", sorted: true, mustInclude: [524, 681] },
+    { q: "ابوالفضل", sorted: true, exactIds: [256] },
+    { q: "ابوحمزة", sorted: true, mustInclude: [142] },
+    { q: "الأب", sorted: true, exactIds: [] },
+    { q: "الأم", sorted: true, exactIds: [508] },
+    { q: "فداء", sorted: true, exactIds: [] },
+    { q: "وحدة", sorted: true, exactIds: [] },
+    { q: "وعيد", sorted: true, mustExclude: [219] }
   ];
+  const surahQadrIds = runSortedSearchIds("سورة القدر");
+  assert(
+    surahQadrIds.includes(664) && surahQadrIds.indexOf(664) < surahQadrIds.indexOf(388),
+    `Query "سورة القدر" must rank #664 above single-token surahs, got ${JSON.stringify(surahQadrIds)}`
+  );
+  const ashuraIds = runSortedSearchIds("عاشوراء");
+  assert(
+    ashuraIds.includes(263) && ashuraIds.includes(267) && ashuraIds.indexOf(263) < ashuraIds.indexOf(267),
+    `Query "عاشوراء" must rank #263 ahead of #267, got ${JSON.stringify(ashuraIds)}`
+  );
 
   for (const rule of searchRules) {
     const queries = rule.queries || [rule.q];
@@ -741,9 +792,9 @@ export function validateShelfConsistency(datasets) {
     ["إنجاب", "الإنجاب", { nonEmpty: true }], ["أولاد", "الأولاد", { nonEmpty: true }], ["سحور", "السحور", { nonEmpty: true }],
     ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
     ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 5 }],
-    ["تعقيب", "التعقيب", { exactCount: 16 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
-    ["نافلة", "النافلة", { exactCount: 1 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 94 }],
-    ["صلاة", "الصلاة", { exactCount: 138 }],
+    ["تعقيب", "التعقيب", { exactCount: 18 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
+    ["نافلة", "النافلة", { exactCount: 1 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
+    ["صلاة", "الصلاة", { exactCount: 141 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
     ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],
     ["صلاة لقضاء الحاجة", "صلاة قضاء الحاجة", { nonEmpty: true }],
@@ -792,7 +843,9 @@ export function validateShelfConsistency(datasets) {
     ["اللهم", "دعاء لهم في الشدة", false], ["الهم", "دعاء لهم في الشدة", false], ["بالغ", "دعاء الغيب", false],
     ["إلهي", "هي في الدعاء", false], ["الآن", "إن الله غفور", false],
     ["واحد", "يوم الأحد", false], ["بعيد", "عيد الفطر", false], ["كانت", "أنت ربي", false],
-    ["الشر", "دفع شر الأعداء", true], ["الرب", "يا رب العالمين", true]
+    ["الشر", "دفع شر الأعداء", true], ["الرب", "يا رب العالمين", true],
+    ["ووالد", "بر والد كريم", true], ["فداء", "دعاء لداء الجدري", false],
+    ["وحدة", "صلاة لحدة الذهن", false], ["وعيد", "زيارة من بعيد", false]
   ];
   for (const [term, text, expected] of wordMatchCases) {
     assert(
@@ -839,12 +892,36 @@ export function validateShelfConsistency(datasets) {
     "استغفار", "تسبيحات", "صلاة الآيات", "صلاة لقضاء الحاجة", "دعاء لحاجة", "بسورة يس"
   ];
   for (const q of parityQueries) {
-    const calIds = runSearchIds(q);
+    const calIds = runSortedSearchIds(q);
     const libIds = filterLibraryItems(discIndex, q).map(it => it.id);
     assert(
       JSON.stringify(calIds) === JSON.stringify(libIds),
       `Calendar vs. library search parity mismatch for query ${JSON.stringify(q)}: calendar=${JSON.stringify(calIds)}, library=${JSON.stringify(libIds)}`
     );
+  }
+
+  // Cold-cache saved-deed metadata temporal parity (all 692 discoverable entries, 417 "مطلق", recurrence + temporal fallback)
+  {
+    const savedMetaFields = ["id", "title", "type", "book", "main", "category", "about", "recurrence", "temporal", "tags", "entry_kind", "requires_wudu", "canonical_id"];
+    let coldMismatches = 0;
+    let fallbackMismatches = 0;
+    let mutlaqCount = 0;
+    for (const it of discIndex) {
+      const warmCat = getItemTemporalCategory(it);
+      const warmLabel = getItemTemporalLabel(it);
+      const cold = {};
+      for (const k of savedMetaFields) {
+        if (it[k] !== undefined) cold[k] = it[k];
+      }
+      if (getItemTemporalCategory(cold) !== warmCat || getItemTemporalLabel(cold) !== warmLabel) coldMismatches++;
+      if (getItemTemporalLabel(cold) === "مطلق") mutlaqCount++;
+      const legacyCold = { ...cold };
+      delete legacyCold.recurrence;
+      if (getItemTemporalCategory(legacyCold) !== warmCat || getItemTemporalLabel(legacyCold) !== warmLabel) fallbackMismatches++;
+    }
+    assert(coldMismatches === 0, `Cold-cache temporal parity had ${coldMismatches} mismatch(es) across ${discIndex.length} entries`);
+    assert(fallbackMismatches === 0, `Legacy temporal-fallback parity had ${fallbackMismatches} mismatch(es) across ${discIndex.length} entries`);
+    assert(mutlaqCount === 417, `Expected 417 "مطلق" cold-cache entries across 692 discoverable items, got ${mutlaqCount}`);
   }
 
   // Library matchesLibraryQuery string-path expanded matching parity (phraseStrings & tokenGroups)

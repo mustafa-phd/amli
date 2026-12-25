@@ -211,7 +211,8 @@ function filterLibraryItems(items, rawQuery) {
   if (!Array.isArray(items) || !items.length) return [];
   const querySpec = getSearchQuerySpec(rawQuery);
   if (!querySpec) return items;
-  return items.filter(it => matchesLibraryQuery(getLibrarySearchFields(it), querySpec));
+  const matched = items.filter(it => matchesLibraryQuery(getLibrarySearchFields(it), querySpec));
+  return sortSearchMatches(matched, querySpec, it => getLibrarySearchFields(it).titleNorm);
 }
 
 let pickerCatalogCacheSource = null;
