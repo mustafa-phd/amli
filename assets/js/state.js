@@ -781,7 +781,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=87";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=88";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1191,6 +1191,7 @@ export {
   safeRemoveStorageItem,
   writeLocalStorageJson,
   DETAIL_CHUNK_STEP,
+  VALID_PRE_ALERT_MINUTES,
   formatArCount,
   normAr,
   getOrComputeItemNormField,
@@ -2541,8 +2542,7 @@ export function ensureSharedShell() {
 
 Object.assign(coreHooks, {
   isDesktopViewport,
-  subscribeDesktopViewport,
-  ensureModalRoot
+  subscribeDesktopViewport
 });
 
 const SOLAR_RANGE_KEY_RE = /^(\d{1,2})-(\d{1,2})(?:\.\.|_|to)(\d{1,2})-(\d{1,2})$/;

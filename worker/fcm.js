@@ -123,6 +123,17 @@ async function signGoogleServiceAccountJwt(serviceAccount, {
   return `${signingInput}.${bytesToBase64Url(new Uint8Array(signature))}`;
 }
 
+async function fetchJsonOrThrow(url, init, { fetchImpl = defaultFetch, errorLabel, jsonFallback } = {}) {
+  const res = await fetchImpl(url, init);
+  if (!res.ok) {
+    const errText = await res.text().catch(() => "");
+    throw new Error(`${errorLabel} (${res.status}): ${errText.slice(0, 200)}`);
+  }
+  return jsonFallback !== undefined
+    ? res.json().catch(() => jsonFallback)
+    : res.json();
+}
+
 async function getFcmAccessToken(serviceAccount, {
   fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto,
@@ -148,18 +159,16 @@ async function getFcmAccessToken(serviceAccount, {
     assertion
   });
 
-  const res = await fetchImpl(GOOGLE_OAUTH_TOKEN_URL, {
-    method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: body.toString()
-  });
+  const data = await fetchJsonOrThrow(
+    GOOGLE_OAUTH_TOKEN_URL,
+    {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: body.toString()
+    },
+    { fetchImpl, errorLabel: "OAuth2 token exchange failed" }
+  );
 
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`OAuth2 token exchange failed (${res.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const data = await res.json();
   if (!data || typeof data.access_token !== "string" || !data.access_token) {
     throw new Error("OAuth2 token response missing access_token");
   }
@@ -208,7 +217,7 @@ async function registerWebPushForFcmToken({
   }
 
   const fid = generateFirebaseFid(cryptoImpl);
-  const installRes = await fetchImpl(
+  const installData = await fetchJsonOrThrow(
     `https://firebaseinstallations.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/installations`,
     {
       method: "POST",
@@ -223,21 +232,16 @@ async function registerWebPushForFcmToken({
         authVersion: "FIS_v2",
         sdkVersion: "w:0.6.13"
       })
-    }
+    },
+    { fetchImpl, errorLabel: "Firebase Installations failed" }
   );
 
-  if (!installRes.ok) {
-    const errText = await installRes.text().catch(() => "");
-    throw new Error(`Firebase Installations failed (${installRes.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const installData = await installRes.json();
   const fisAuthToken = installData?.authToken?.token;
   if (!fisAuthToken) {
     throw new Error("Firebase Installations response missing authToken");
   }
 
-  const regRes = await fetchImpl(
+  const regData = await fetchJsonOrThrow(
     `https://fcmregistrations.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/registrations`,
     {
       method: "POST",
@@ -255,15 +259,10 @@ async function registerWebPushForFcmToken({
           applicationPubKey: vapidPublicKey
         }
       })
-    }
+    },
+    { fetchImpl, errorLabel: "FCM Registrations failed" }
   );
 
-  if (!regRes.ok) {
-    const errText = await regRes.text().catch(() => "");
-    throw new Error(`FCM Registrations failed (${regRes.status}): ${errText.slice(0, 200)}`);
-  }
-
-  const regData = await regRes.json();
   if (!regData?.token || typeof regData.token !== "string") {
     throw new Error("FCM Registrations response missing token");
   }
@@ -286,23 +285,22 @@ async function mutateFcmTopicMembership({
   if (!isValidFcmTopic(topic)) {
     throw new Error(`Invalid FCM topic name: ${topic}`);
   }
-  const res = await fetchImpl(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${accessToken}`,
-      access_token_auth: "true"
+  return fetchJsonOrThrow(
+    url,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${accessToken}`,
+        access_token_auth: "true"
+      },
+      body: JSON.stringify({
+        to: `/topics/${topic}`,
+        registration_tokens: [fcmToken]
+      })
     },
-    body: JSON.stringify({
-      to: `/topics/${topic}`,
-      registration_tokens: [fcmToken]
-    })
-  });
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`FCM topic update failed (${res.status}): ${errText.slice(0, 200)}`);
-  }
-  return res.json().catch(() => ({}));
+    { fetchImpl, errorLabel: "FCM topic update failed", jsonFallback: {} }
+  );
 }
 
 async function updateFcmTopicSubscriptions({
@@ -393,35 +391,25 @@ async function sendFcmTopicMessage({
   }
   const url = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`;
   const body = buildFcmTopicMessageBody(topic, payload);
-  const res = await fetchImpl(url, {
-    method: "POST",
-    headers: {
-      "content-type": "application/json",
-      authorization: `Bearer ${accessToken}`
+  return fetchJsonOrThrow(
+    url,
+    {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${accessToken}`
+      },
+      body: JSON.stringify(body)
     },
-    body: JSON.stringify(body)
-  });
-
-  if (!res.ok) {
-    const errText = await res.text().catch(() => "");
-    throw new Error(`FCM send failed (${res.status}): ${errText.slice(0, 200)}`);
-  }
-  return res.json().catch(() => ({ ok: true }));
+    { fetchImpl, errorLabel: "FCM send failed", jsonFallback: { ok: true } }
+  );
 }
 
 export {
-  GOOGLE_OAUTH_TOKEN_URL,
-  FCM_MESSAGING_SCOPE,
-  IID_BATCH_ADD_URL,
-  IID_BATCH_REMOVE_URL,
-  bytesToBase64Url,
-  utf8ToBase64Url,
-  pemToArrayBuffer,
   parseServiceAccount,
   signGoogleServiceAccountJwt,
   getFcmAccessToken,
   resetFcmTokenCache,
-  generateFirebaseFid,
   registerWebPushForFcmToken,
   isValidFcmTopic,
   updateFcmTopicSubscriptions,

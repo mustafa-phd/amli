@@ -41,7 +41,7 @@ import {
   renderProgressBadgeHtml,
   buildAccessibleButtonLabel,
   getAccordionItems,
-  openItemModal,
+  openItemReader,
   openTasbihModal,
   toggleItemCompleteAll,
   syncProgressViews,
@@ -106,7 +106,7 @@ function openTimesDeed(rawItem, { triggerEl = null } = {}) {
     });
     return;
   }
-  openItemModal(rawItem, { dateObj: state.hijri, triggerEl, from: "times" });
+  openItemReader(rawItem, { dateObj: state.hijri, triggerEl, from: "times" });
 }
 
 let timesInteractionsMod = null;

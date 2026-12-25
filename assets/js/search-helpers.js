@@ -260,21 +260,6 @@ function computeItemSearchFields(it) {
   return entry;
 }
 
-function precomputeNormFields(items) {
-  if (!Array.isArray(items)) return;
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!it || typeof it !== "object") continue;
-    let entry = itemSearchFieldsCache.get(it);
-    if (!entry) {
-      entry = {};
-      itemSearchFieldsCache.set(it, entry);
-    }
-    if (typeof entry._normTitle !== "string") entry._normTitle = getOrComputeItemNormField(it, "_normTitle", "title");
-    if (typeof entry._normMain !== "string") entry._normMain = getOrComputeItemNormField(it, "_normMain", "main");
-  }
-}
-
 function precomputeSearchFields(items, startIndex = 0, endIndex) {
   if (!Array.isArray(items)) return;
   const end = typeof endIndex === "number" ? Math.min(items.length, endIndex) : items.length;
@@ -1067,7 +1052,6 @@ Object.assign(coreHooks, {
   normArSearch,
   getItemTemporalLabel,
   getItemSearchFields,
-  precomputeNormFields,
   precomputeSearchFields,
   matchesAllTokens
 });

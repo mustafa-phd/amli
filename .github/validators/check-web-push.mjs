@@ -12,6 +12,8 @@
  */
 import { createAssert, readText, runCli } from "./lib/load-data.mjs";
 import { createMockServiceWorker, createMockStorage, loadSwSandbox, withMockEnv, withWorshipEnv } from "./lib/mocks.mjs";
+import AstroEngine from "../../assets/js/astro-engine.js";
+import { buildStationNotificationCopy } from "../../assets/js/alert-prefs.js";
 import {
   buildFcmTopicMessageBody,
   getFcmAccessToken,
@@ -19,22 +21,28 @@ import {
   signGoogleServiceAccountJwt
 } from "../../worker/fcm.js";
 import {
-  computeBucketId,
-  normalizeBucketInput,
-  precomputeBucketSchedules,
-  resolveSubscribedTopics
-} from "../../worker/schedule.js";
-import {
   CATCHUP_GRACE_SEC,
+  DAILY_REPLENISH_CRON,
+  MAX_DUE_ROWS_PER_RUN,
+  MAX_STALE_SEC,
   MAX_WAIT_MS,
+  PRECOMPUTE_HORIZON_DAYS,
+  SENDING_LEASE_SEC,
   TEMP_TEST_PUSH_TAG,
+  buildPushNotificationPayload,
+  claimDueSchedules,
+  computeBucketId,
+  computeIncrementalStartDayOffset,
   dispatchDueSchedules,
+  formatLocalTimeArabic,
+  normalizeBucketInput,
   persistBucketSchedules,
-  replenishAndCleanupSchedules
+  precomputeBucketSchedules,
+  replenishAndCleanupSchedules,
+  resolveSubscribedTopics
 } from "../../worker/scheduler.js";
-import workerHandler, {
-  DAILY_REPLENISH_CRON
-} from "../../worker/index.js";
+import * as workerEntryModule from "../../worker/index.js";
+const workerHandler = workerEntryModule.default;
 import {
   fetchPushConfig,
   resetPushClientSessionCache,
@@ -51,56 +59,101 @@ function createMockD1() {
   const buckets = new Map();
   let nextScheduleId = 1;
   const schedules = new Map();
+  const stats = {
+    batchCalls: 0,
+    directCalls: 0,
+    maxParamsPerStmt: 0,
+    lastBatchSize: 0
+  };
 
   function execStatement(sql, params) {
+    if (params.length > 100) {
+      throw new Error(`MockD1 exceeded 100 bound parameters (${params.length}): ${sql.slice(0, 80)}`);
+    }
+    if (params.length > stats.maxParamsPerStmt) {
+      stats.maxParamsPerStmt = params.length;
+    }
     const q = sql.replace(/\s+/g, " ").trim();
 
     if (q.startsWith("INSERT OR IGNORE INTO push_schedules")) {
-      const [bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc] = params;
-      for (const existing of schedules.values()) {
-        if (existing.topic === topic && existing.tag === tag) {
-          return { results: [], meta: { changes: 0 } };
+      if (params.length % 9 !== 0) {
+        throw new Error(`MockD1 invalid push_schedules insert param count: ${params.length}`);
+      }
+      let inserted = 0;
+      for (let i = 0; i < params.length; i += 9) {
+        const [bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc] = params.slice(i, i + 9);
+        let dup = false;
+        for (const existing of schedules.values()) {
+          if (existing.topic === topic && existing.tag === tag) {
+            dup = true;
+            break;
+          }
+        }
+        if (dup) continue;
+        const id = nextScheduleId++;
+        schedules.set(id, {
+          id,
+          bucket_id,
+          topic,
+          station_id,
+          station_name,
+          is_pre_alert,
+          pre_alert_minutes,
+          formatted_time,
+          tag,
+          fire_at_utc,
+          status: "pending",
+          claimed_at_utc: null,
+          sent_at_utc: null,
+          error_message: null
+        });
+        inserted++;
+      }
+      return { results: [], meta: { changes: inserted } };
+    }
+
+    if (q.startsWith("UPDATE push_schedules SET status = 'pending', claimed_at_utc = NULL")) {
+      const [windowStartSec, windowEndSec, leaseCutoffSec] = params;
+      let reclaimed = 0;
+      for (const row of schedules.values()) {
+        if (
+          row.status === "sending" &&
+          row.fire_at_utc >= windowStartSec &&
+          row.fire_at_utc < windowEndSec &&
+          (row.claimed_at_utc == null || row.claimed_at_utc <= leaseCutoffSec)
+        ) {
+          row.status = "pending";
+          row.claimed_at_utc = null;
+          reclaimed++;
         }
       }
-      const id = nextScheduleId++;
-      schedules.set(id, {
-        id,
-        bucket_id,
-        topic,
-        station_id,
-        station_name,
-        is_pre_alert,
-        pre_alert_minutes,
-        formatted_time,
-        tag,
-        fire_at_utc,
-        status: "pending",
-        claimed_at_utc: null,
-        sent_at_utc: null,
-        error_message: null
-      });
-      return { results: [], meta: { changes: 1 } };
+      return { results: [], meta: { changes: reclaimed } };
     }
 
-    if (q.startsWith("SELECT id, bucket_id, topic") && q.includes("FROM push_schedules")) {
-      const [windowStartSec, windowEndSec, limit] = params;
-      const matched = Array.from(schedules.values())
+    if (q.startsWith("UPDATE push_schedules SET status = 'sending', claimed_at_utc = ? WHERE id IN")) {
+      const [claimedAt, windowStartSec, windowEndSec, limit] = params;
+      const candidates = Array.from(schedules.values())
         .filter(r => r.status === "pending" && r.fire_at_utc >= windowStartSec && r.fire_at_utc < windowEndSec)
-        .sort((a, b) => (a.fire_at_utc - b.fire_at_utc) || (a.id - b.id))
-        .slice(0, limit)
-        .map(r => ({ ...r }));
-      return { results: matched, meta: { changes: 0 } };
-    }
-
-    if (q.startsWith("UPDATE push_schedules SET status = 'sending'")) {
-      const [claimedAt, id] = params;
-      const row = schedules.get(id);
-      if (row && row.status === "pending") {
+        .sort((a, b) => (a.fire_at_utc - b.fire_at_utc) || (a.is_pre_alert - b.is_pre_alert) || (a.id - b.id))
+        .slice(0, limit);
+      const claimed = [];
+      for (const row of candidates) {
         row.status = "sending";
         row.claimed_at_utc = claimedAt;
-        return { results: [{ id: row.id }], meta: { changes: 1 } };
+        claimed.push({
+          id: row.id,
+          bucket_id: row.bucket_id,
+          topic: row.topic,
+          station_id: row.station_id,
+          station_name: row.station_name,
+          is_pre_alert: row.is_pre_alert,
+          pre_alert_minutes: row.pre_alert_minutes,
+          formatted_time: row.formatted_time,
+          tag: row.tag,
+          fire_at_utc: row.fire_at_utc
+        });
       }
-      return { results: [], meta: { changes: 0 } };
+      return { results: claimed, meta: { changes: claimed.length } };
     }
 
     if (q.startsWith("UPDATE push_schedules SET status = ?, sent_at_utc = ?")) {
@@ -142,7 +195,8 @@ function createMockD1() {
     if (q.startsWith("SELECT bucket_id, lat, lng, timezone, calc_settings_json")) {
       const [thresholdIso] = params;
       const matched = Array.from(buckets.values())
-        .filter(b => b.subscriber_count > 0 && (!b.schedule_through_utc || b.schedule_through_utc < thresholdIso))
+        .filter(b => b.subscriber_count > 0 && ((b.schedule_through_utc || "") < thresholdIso))
+        .slice(0, 200)
         .map(b => ({ ...b }));
       return { results: matched, meta: { changes: 0 } };
     }
@@ -222,6 +276,7 @@ function createMockD1() {
   return {
     buckets,
     schedules,
+    stats,
     prepare(sql) {
       let bound = [];
       const stmt = {
@@ -230,21 +285,29 @@ function createMockD1() {
           return stmt;
         },
         async all() {
+          stats.directCalls++;
           return execStatement(sql, bound);
         },
         async first() {
+          stats.directCalls++;
           const res = execStatement(sql, bound);
           return res.results[0] || null;
         },
         async run() {
+          stats.directCalls++;
+          return execStatement(sql, bound);
+        },
+        _execInBatch() {
           return execStatement(sql, bound);
         }
       };
       return stmt;
     },
     async batch(stmts) {
+      stats.batchCalls++;
+      stats.lastBatchSize = stmts.length;
       const out = [];
-      for (const s of stmts) out.push(await s.run());
+      for (const s of stmts) out.push(s._execInBatch());
       return out;
     }
   };
@@ -336,6 +399,126 @@ export async function validateWebPush() {
       resolvedTopics.topics.includes(`amli_${baghdadBucketId}_subh_pre10`),
     `Expected 6 subscribed topics (3 prayers + 3 pre-alerts), got ${resolvedTopics.topics.join(", ")}`
   );
+
+  // 1b. layl station parity with AstroEngine sunnah.nightPrayer (default & non-zero adjustment)
+  for (const adj of [0, -15]) {
+    const calcAdj = { method: "Jafari", adjustments: adj ? { nightPrayer: adj } : {} };
+    const preAdj = precomputeBucketSchedules({
+      bucketId: baghdadBucketId,
+      lat: baghdadIn.lat,
+      lng: baghdadIn.lng,
+      timezone: baghdadIn.timezone,
+      calcSettings: calcAdj,
+      preOffsets: [10],
+      startDate: new Date("2026-12-25T06:00:00+03:00"),
+      horizonDays: 1
+    });
+    const astroSched = AstroEngine.computePrayerTimes(
+      { lat: baghdadIn.lat, lng: baghdadIn.lng },
+      new Date("2026-12-25T12:00:00+03:00"),
+      calcAdj,
+      { timeZone: baghdadIn.timezone }
+    );
+    const expectedSec = Math.round(astroSched.sunnah.nightPrayer.getTime() / 1000);
+    const laylRow = preAdj.rows.find(r => r.tag === "2026-12-25-layl");
+    const laylPreRow = preAdj.rows.find(r => r.tag === "2026-12-25-layl-pre-10");
+    assert(
+      laylRow && laylRow.fire_at_utc === expectedSec,
+      `layl fire_at_utc must match sunnah.nightPrayer for adj=${adj} (got ${laylRow?.fire_at_utc}, expected ${expectedSec})`
+    );
+    assert(
+      laylPreRow && laylPreRow.fire_at_utc === expectedSec - 600,
+      `layl pre-alert must match sunnah.nightPrayer - 10m for adj=${adj}`
+    );
+  }
+
+  // 1c. Arabic pre-alert pluralization (5/10 -> دقائق, 15 -> دقيقة) & copy parity with alert-prefs.js
+  for (const [mins, expectedFragment] of [[5, "بعد 5 دقائق"], [10, "بعد 10 دقائق"], [15, "بعد 15 دقيقة"]]) {
+    const payload = buildPushNotificationPayload({
+      station_id: "maghrib",
+      station_name: "صلاة المغرب",
+      is_pre_alert: 1,
+      pre_alert_minutes: mins,
+      formatted_time: "05:05 م",
+      tag: `2026-12-25-maghrib-pre-${mins}`,
+      fire_at_utc: 1766670000
+    });
+    const canonicalCopy = buildStationNotificationCopy({
+      stationId: "maghrib",
+      stationName: "صلاة المغرب",
+      formattedTime: "05:05 م",
+      isPreAlert: true,
+      preAlertMinutes: mins
+    });
+    assert(
+      payload.body.includes(expectedFragment) && payload.body === canonicalCopy.body && payload.title === canonicalCopy.title && payload.url === "/",
+      `Pre-alert (${mins}m) payload mismatch: ${JSON.stringify(payload)}`
+    );
+  }
+
+  // 1d. Cached Intl.DateTimeFormat per timezone + UTC fallback on invalid timezone
+  {
+    const sampleDate = new Date("2026-12-25T15:05:00Z");
+    const baghdadFmt1 = formatLocalTimeArabic(sampleDate, "Asia/Baghdad");
+    const londonFmt = formatLocalTimeArabic(sampleDate, "Europe/London");
+    const utcFmt = formatLocalTimeArabic(sampleDate, "UTC");
+    const invalidFmt = formatLocalTimeArabic(sampleDate, "Invalid/Zone");
+    assert(
+      typeof baghdadFmt1 === "string" && baghdadFmt1.length > 0 && londonFmt.length > 0 && utcFmt.length > 0,
+      "formatLocalTimeArabic must format valid timezones"
+    );
+    assert(invalidFmt === "15:05", `Invalid timezone must fall back to UTC HH:MM (got ${invalidFmt})`);
+
+    const OrigDTF = Intl.DateTimeFormat;
+    let dtfConstructs = 0;
+    Intl.DateTimeFormat = function SpyDTF(...args) {
+      dtfConstructs++;
+      return new OrigDTF(...args);
+    };
+    try {
+      const baghdadFmt2 = formatLocalTimeArabic(sampleDate, "Asia/Baghdad");
+      const baghdadFmt3 = formatLocalTimeArabic(new Date("2026-12-25T16:10:00Z"), "Asia/Baghdad");
+      assert(baghdadFmt2 === baghdadFmt1 && baghdadFmt3.length > 0, "Cached formatter must return identical output");
+      assert(dtfConstructs === 0, `Warm formatLocalTimeArabic calls must reuse cached Intl.DateTimeFormat (got ${dtfConstructs} constructions)`);
+    } finally {
+      Intl.DateTimeFormat = OrigDTF;
+    }
+  }
+
+  // 1e. Post-midnight ongoing-night alerts (Baghdad with nightPrayer offset & Stockholm summer)
+  {
+    const baghdadPostMidnight = precomputeBucketSchedules({
+      bucketId: baghdadBucketId,
+      lat: baghdadIn.lat,
+      lng: baghdadIn.lng,
+      timezone: "Asia/Baghdad",
+      calcSettings: { method: "Jafari", adjustments: { nightPrayer: 120 } },
+      preOffsets: [10],
+      startDate: new Date("2026-12-26T00:05:00+03:00"),
+      horizonDays: 2
+    });
+    const baghdadPrevTags = baghdadPostMidnight.rows.filter(r => r.tag.startsWith("2026-12-25-")).map(r => r.tag);
+    assert(
+      baghdadPrevTags.includes("2026-12-25-layl") && baghdadPrevTags.includes("2026-12-25-layl-pre-10") && !baghdadPrevTags.includes("2026-12-25-dhuhr"),
+      `Baghdad post-midnight must include ongoing-night layl + pre-alert and omit past daytime rows (got ${baghdadPrevTags.join(", ")})`
+    );
+
+    const stockholmPostMidnight = precomputeBucketSchedules({
+      bucketId: londonBucketId,
+      lat: 59.33,
+      lng: 18.07,
+      timezone: "Europe/Stockholm",
+      calcSettings: { method: "Jafari" },
+      preOffsets: [10],
+      startDate: new Date("2026-06-21T00:05:00+02:00"),
+      horizonDays: 2
+    });
+    const stockholmPrevTags = stockholmPostMidnight.rows.filter(r => r.tag.startsWith("2026-06-20-")).map(r => r.tag);
+    assert(
+      stockholmPrevTags.includes("2026-06-20-midnight") && stockholmPrevTags.includes("2026-06-20-layl") && !stockholmPrevTags.includes("2026-06-20-dhuhr"),
+      `Stockholm post-midnight must include 2026-06-20-midnight and 2026-06-20-layl and omit past daytime rows (got ${stockholmPrevTags.join(", ")})`
+    );
+  }
 
   // 2. Web Crypto RS256 JWT signing, verification & OAuth2 token caching
   resetFcmTokenCache();
@@ -508,7 +691,9 @@ export async function validateWebPush() {
     recordedWaits.length === 2 && recordedWaits[0] === 17000 && recordedWaits[1] === 26000 && recordedWaits.every(w => w <= MAX_WAIT_MS),
     `Expected exact second sleeps [17000, 26000], got ${JSON.stringify(recordedWaits)}`
   );
-  assert(CATCHUP_GRACE_SEC >= 10, "CATCHUP_GRACE_SEC must allow short late Cron starts");
+  assert(CATCHUP_GRACE_SEC === MAX_STALE_SEC && CATCHUP_GRACE_SEC === 180, "CATCHUP_GRACE_SEC must equal MAX_STALE_SEC (180s)");
+  assert(SENDING_LEASE_SEC === 90, "SENDING_LEASE_SEC must be 90s");
+  assert(MAX_DUE_ROWS_PER_RUN === 45, "MAX_DUE_ROWS_PER_RUN must be capped at 45 for <= 46 external fetches");
 
   // Re-running the same minute must send 0 duplicates (idempotent D1 claim/mark-sent)
   const rerunRes = await dispatchDueSchedules(dispatchEnv, {
@@ -518,6 +703,188 @@ export async function validateWebPush() {
     fetchImpl: mockDispatchFetch
   });
   assert(rerunRes.queried === 0 && rerunRes.sent === 0, `Duplicate Cron run must send 0 rows, got ${JSON.stringify(rerunRes)}`);
+
+  // 4a. Subrequest cap (<= 46 fetches), priority ordering (is_pre_alert=0 ahead of 1), overflow drain,
+  //     OAuth2 pre-warm during sleep, expired-only 0-fetch, 180s catch-up, 90s lease recovery, 1-batch claim.
+  {
+    const burstDb = createMockD1();
+    const burstMinSec = baseMinSec + 3600;
+    const burstRows = [];
+    // 25 primary + 30 pre-alert rows at exact same second -> 55 total (> 45 cap)
+    for (let i = 0; i < 30; i++) {
+      burstRows.push({
+        bucket_id: baghdadBucketId,
+        topic: `amli_${baghdadBucketId}_subh_pre5`,
+        station_id: "subh",
+        station_name: "صلاة الصبح",
+        is_pre_alert: 1,
+        pre_alert_minutes: 5,
+        formatted_time: "05:30 ص",
+        tag: `burst-pre-${i}`,
+        fire_at_utc: burstMinSec + 10
+      });
+    }
+    for (let i = 0; i < 25; i++) {
+      burstRows.push({
+        bucket_id: baghdadBucketId,
+        topic: `amli_${baghdadBucketId}_subh`,
+        station_id: "subh",
+        station_name: "صلاة الصبح",
+        is_pre_alert: 0,
+        pre_alert_minutes: 0,
+        formatted_time: "05:30 ص",
+        tag: `burst-main-${i}`,
+        fire_at_utc: burstMinSec + 10
+      });
+    }
+    await persistBucketSchedules(burstDb, baghdadBucketId, burstRows, "2027-01-15", burstMinSec);
+
+    resetFcmTokenCache();
+    let burstFetchCount = 0;
+    const burstSentTags = [];
+    let oauthResolvedDuringSleep = false;
+    let sleepFinished = false;
+    const burstFetch = async (url, opts) => {
+      burstFetchCount++;
+      if (String(url).includes("oauth2.googleapis.com")) {
+        if (!sleepFinished) oauthResolvedDuringSleep = true;
+        return new Response(JSON.stringify({ access_token: "ya29.burst-token", expires_in: 3600 }), {
+          status: 200,
+          headers: { "content-type": "application/json" }
+        });
+      }
+      const parsed = JSON.parse(opts.body);
+      burstSentTags.push(parsed.message.data.tag);
+      return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+
+    const prevBatchCalls = burstDb.stats.batchCalls;
+    let burstNowMs = burstMinSec * 1000;
+    const burstRes1 = await dispatchDueSchedules(
+      { DB: burstDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
+      {
+        scheduledTimeMs: burstMinSec * 1000,
+        nowFn: () => burstNowMs,
+        sleepFn: async ms => {
+          await new Promise(resolve => setTimeout(resolve, 25));
+          sleepFinished = true;
+          burstNowMs += ms;
+        },
+        fetchImpl: burstFetch
+      }
+    );
+    assert(
+      burstRes1.queried === 45 && burstRes1.sent === 45 && burstFetchCount <= 46,
+      `Cold burst run must claim 45 rows and issue <= 46 external fetches (got queried=${burstRes1.queried}, sent=${burstRes1.sent}, fetches=${burstFetchCount})`
+    );
+    assert(oauthResolvedDuringSleep, "OAuth2 token acquisition must run in parallel and complete before sleepFn wakes");
+    const mainSentCount = burstSentTags.filter(t => t.startsWith("burst-main-")).length;
+    assert(mainSentCount === 25, `All 25 primary Adhan rows must be prioritized ahead of pre-alerts (got ${mainSentCount})`);
+    const remainingPending = Array.from(burstDb.schedules.values()).filter(r => r.status === "pending").length;
+    assert(remainingPending === 10, `Expected 10 overflow rows remaining pending, got ${remainingPending}`);
+    assert(
+      burstDb.stats.batchCalls - prevBatchCalls === 2,
+      `Single-second burst dispatch must use 1 batch for claim + 1 batch for outcomes (got ${burstDb.stats.batchCalls - prevBatchCalls})`
+    );
+
+    // Next Cron tick 60s later drains remaining 10 overflow rows via 180s catch-up window
+    const burstRes2 = await dispatchDueSchedules(
+      { DB: burstDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
+      {
+        scheduledTimeMs: (burstMinSec + 60) * 1000,
+        nowFn: () => (burstMinSec + 60) * 1000,
+        sleepFn: async () => {},
+        fetchImpl: burstFetch
+      }
+    );
+    assert(burstRes2.queried === 10 && burstRes2.sent === 10, `Next Cron tick must drain 10 overflow rows (got ${JSON.stringify(burstRes2)})`);
+
+    // Expired-only batch consumes 0 external fetches
+    resetFcmTokenCache();
+    let expiredFetches = 0;
+    const expDb = createMockD1();
+    await persistBucketSchedules(
+      expDb,
+      baghdadBucketId,
+      [{
+        bucket_id: baghdadBucketId,
+        topic: `amli_${baghdadBucketId}_dhuhr`,
+        station_id: "dhuhr",
+        station_name: "صلاة الظهر",
+        is_pre_alert: 0,
+        pre_alert_minutes: 0,
+        formatted_time: "12:00 م",
+        tag: "expired-only-1",
+        fire_at_utc: burstMinSec - 175
+      }],
+      "2027-01-15",
+      burstMinSec
+    );
+    const expRes = await dispatchDueSchedules(
+      { DB: expDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson },
+      {
+        scheduledTimeMs: burstMinSec * 1000,
+        nowFn: () => (burstMinSec + 20) * 1000, // 195s past fire_at_utc (> 180s)
+        sleepFn: async () => {},
+        fetchImpl: async () => { expiredFetches++; return new Response("{}"); }
+      }
+    );
+    assert(expRes.expired === 1 && expRes.sent === 0 && expiredFetches === 0, `Expired-only batch must issue 0 fetches (got ${JSON.stringify(expRes)}, fetches=${expiredFetches})`);
+
+    // 90s lease recovery + 180s catch-up + 1-batch claim check
+    const leaseDb = createMockD1();
+    await persistBucketSchedules(
+      leaseDb,
+      baghdadBucketId,
+      [
+        {
+          bucket_id: baghdadBucketId,
+          topic: `amli_${baghdadBucketId}_dhuhr`,
+          station_id: "dhuhr",
+          station_name: "صلاة الظهر",
+          is_pre_alert: 0,
+          pre_alert_minutes: 0,
+          formatted_time: "12:00 م",
+          tag: "lease-abandoned",
+          fire_at_utc: burstMinSec - 120
+        },
+        {
+          bucket_id: baghdadBucketId,
+          topic: `amli_${baghdadBucketId}_asr`,
+          station_id: "asr",
+          station_name: "صلاة العصر",
+          is_pre_alert: 0,
+          pre_alert_minutes: 0,
+          formatted_time: "03:00 م",
+          tag: "lease-live",
+          fire_at_utc: burstMinSec - 20
+        }
+      ],
+      "2027-01-15",
+      burstMinSec
+    );
+    const [abandonedRow, liveRow] = Array.from(leaseDb.schedules.values());
+    abandonedRow.status = "sending";
+    abandonedRow.claimed_at_utc = burstMinSec - 95; // > 90s lease -> must reclaim
+    liveRow.status = "sending";
+    liveRow.claimed_at_utc = burstMinSec - 30; // < 90s lease -> must NOT reclaim
+
+    const claimBatchesBefore = leaseDb.stats.batchCalls;
+    const claimDirectBefore = leaseDb.stats.directCalls;
+    const reclaimedClaim = await claimDueSchedules(leaseDb, {
+      windowStartSec: burstMinSec - CATCHUP_GRACE_SEC,
+      windowEndSec: burstMinSec + 60,
+      nowSec: burstMinSec
+    });
+    assert(
+      reclaimedClaim.length === 1 && reclaimedClaim[0].tag === "lease-abandoned" && liveRow.status === "sending",
+      `claimDueSchedules must reclaim >90s abandoned sending row and preserve active sending row (got ${JSON.stringify(reclaimedClaim)})`
+    );
+    assert(
+      leaseDb.stats.batchCalls - claimBatchesBefore === 1 && leaseDb.stats.directCalls === claimDirectBefore,
+      "claimDueSchedules must execute in exactly 1 D1 batch round-trip"
+    );
+  }
 
   // 4b. TEMPORARY: One-off background test push schedules once, fires on target minute, never duplicates
   const testPushDb = createMockD1();
@@ -620,27 +987,112 @@ export async function validateWebPush() {
     `Subsequent Cron runs must not duplicate temporary test push (got ${JSON.stringify(testRun2)}, size=${testPushDb.schedules.size})`
   );
 
-  // 5. Daily replenishment & cleanup Cron
-  db.buckets.set(baghdadBucketId, {
-    bucket_id: baghdadBucketId,
-    lat: baghdadIn.lat,
-    lng: baghdadIn.lng,
-    timezone: baghdadIn.timezone,
-    city_label: "بغداد",
-    calc_settings_json: JSON.stringify(baghdadIn.calcSettings),
-    pre_offsets_json: "[5]",
-    subscriber_count: 3,
-    schedule_through_utc: "2026-12-28",
-    created_at_utc: baseMinSec - 86400,
-    updated_at_utc: baseMinSec - 86400,
-    last_active_utc: baseMinSec
-  });
-  const replenishRes = await replenishAndCleanupSchedules(dispatchEnv, { now: new Date("2026-12-25T02:15:00Z") });
-  assert(
-    replenishRes.replenishedBuckets === 1 && replenishRes.insertedRows >= 21 * 8,
-    `Daily replenishment must refill active buckets (got ${JSON.stringify(replenishRes)})`
-  );
+  // 5. Daily replenishment & cleanup Cron (incremental delta + single-batch 11-row persistence + tz parity)
+  {
+    const incDb = createMockD1();
+    const seedNow = new Date("2026-12-25T02:15:00Z");
+    const seedSec = Math.floor(seedNow.getTime() / 1000);
+    incDb.buckets.set(baghdadBucketId, {
+      bucket_id: baghdadBucketId,
+      lat: baghdadIn.lat,
+      lng: baghdadIn.lng,
+      timezone: baghdadIn.timezone,
+      city_label: "بغداد",
+      calc_settings_json: JSON.stringify(baghdadIn.calcSettings),
+      pre_offsets_json: "[5,10,15]",
+      subscriber_count: 3,
+      schedule_through_utc: null,
+      created_at_utc: seedSec - 86400,
+      updated_at_utc: seedSec - 86400,
+      last_active_utc: seedSec
+    });
+
+    // Initial full 21-day seed with all preOffsets [5, 10, 15] -> 1 batch call, <= 99 params/stmt
+    const initBatchesBefore = incDb.stats.batchCalls;
+    const initRes = await replenishAndCleanupSchedules({ DB: incDb }, { now: seedNow });
+    assert(
+      initRes.replenishedBuckets === 1 && initRes.insertedRows >= 21 * 8 * 4 - 8,
+      `Initial replenishment must seed 21 days (got ${JSON.stringify(initRes)})`
+    );
+    assert(
+      incDb.stats.batchCalls - initBatchesBefore === 1 && incDb.stats.maxParamsPerStmt <= 99,
+      `Initial 21-day persistence must use 1 db.batch() with <= 99 params/stmt (got batches=${incDb.stats.batchCalls - initBatchesBefore}, maxParams=${incDb.stats.maxParamsPerStmt})`
+    );
+
+    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days = 224 rows in 1 batch (22 stmts)
+    const rolloverNow = new Date("2027-01-01T02:15:00Z");
+    const expectedOffset = computeIncrementalStartDayOffset(incDb.buckets.get(baghdadBucketId).schedule_through_utc, rolloverNow, baghdadIn.timezone);
+    assert(expectedOffset === 14, `Expected incremental startDayOffset=14 after 7-day rollover, got ${expectedOffset}`);
+    const rolloverBatchesBefore = incDb.stats.batchCalls;
+    const sizeBeforeRollover = incDb.schedules.size;
+    const rolloverRes = await replenishAndCleanupSchedules({ DB: incDb }, { now: rolloverNow });
+    const netInserted = (incDb.schedules.size - sizeBeforeRollover) + rolloverRes.prunedRows;
+    assert(
+      rolloverRes.replenishedBuckets === 1 && rolloverRes.insertedRows === 224 && netInserted === 224,
+      `7-day rollover must insert exactly 224 new rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`
+    );
+    assert(
+      incDb.stats.batchCalls - rolloverBatchesBefore === 1 && incDb.stats.lastBatchSize === 22,
+      `7-day rollover must commit in 1 db.batch() of 22 statements (21 multi-row inserts + 1 update), got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, stmts=${incDb.stats.lastBatchSize}`
+    );
+
+    // Timezone boundary parity: incremental replenishment matches full 21-day recomputation with 0 dropped subh/shuruq
+    for (const [tz, lat, lng] of [
+      ["America/Los_Angeles", 34.05, -118.24],
+      ["UTC", 51.51, -0.13],
+      ["Asia/Baghdad", 33.32, 44.37],
+      ["Asia/Tokyo", 35.68, 139.65],
+      ["Pacific/Kiritimati", 1.87, -157.4]
+    ]) {
+      const full1 = precomputeBucketSchedules({
+        bucketId: "00000000000000aa",
+        lat,
+        lng,
+        timezone: tz,
+        calcSettings: { method: "Jafari" },
+        preOffsets: [5],
+        startDate: seedNow,
+        horizonDays: PRECOMPUTE_HORIZON_DAYS
+      });
+      const deltaOffset = computeIncrementalStartDayOffset(full1.scheduleThroughUtc, rolloverNow, tz);
+      const incRows = precomputeBucketSchedules({
+        bucketId: "00000000000000aa",
+        lat,
+        lng,
+        timezone: tz,
+        calcSettings: { method: "Jafari" },
+        preOffsets: [5],
+        startDate: rolloverNow,
+        startDayOffset: deltaOffset,
+        horizonDays: PRECOMPUTE_HORIZON_DAYS
+      }).rows;
+      const fullRollover = precomputeBucketSchedules({
+        bucketId: "00000000000000aa",
+        lat,
+        lng,
+        timezone: tz,
+        calcSettings: { method: "Jafari" },
+        preOffsets: [5],
+        startDate: rolloverNow,
+        horizonDays: PRECOMPUTE_HORIZON_DAYS
+      }).rows;
+      const combinedTags = new Set([...full1.rows.map(r => r.tag), ...incRows.map(r => r.tag)]);
+      const missingTags = fullRollover.filter(r => !combinedTags.has(r.tag)).map(r => r.tag);
+      assert(
+        missingTags.length === 0,
+        `Incremental replenishment in ${tz} dropped rows vs full 21-day recompute: ${missingTags.slice(0, 5).join(", ")}`
+      );
+    }
+  }
   assert(DAILY_REPLENISH_CRON === "15 2 * * *", "DAILY_REPLENISH_CRON must match wrangler.jsonc");
+  const invalidWorkerExports = Object.entries(workerEntryModule).filter(([key, val]) => {
+    if (key === "default") return !val || typeof val !== "object";
+    return typeof val !== "function" && (typeof val !== "object" || val === null);
+  });
+  assert(
+    invalidWorkerExports.length === 0,
+    `worker/index.js must only export default handler or function/ExportedHandler named exports for workerd (found: ${invalidWorkerExports.map(([k]) => k).join(", ")})`
+  );
 
   // 6. Worker HTTP API graceful degradation when unconfigured
   const unconfRes = await workerHandler.fetch(new Request("https://amli.example/api/push/config"), {});

@@ -899,8 +899,7 @@ function setTasbihFullAreaTap(enabled) {
 }
 
 Object.assign(coreHooks, {
-  flushTasbihStateSave,
-  loadTasbihState
+  flushTasbihStateSave
 });
 
 export {
