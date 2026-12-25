@@ -252,7 +252,6 @@ function buildCoreWorshipStations({
   const fajrToSunriseMs = Math.max(0, sunriseMs - fajrMs);
   const fajrEndTime = new Date(Math.min(addMins(effectiveDayPt.fajr, 15).getTime(), sunriseMs));
   const nafilaFajrStart = spanOffset(effectiveDayPt.fajr, fajrMs, sunriseMs, fajrToSunriseMs, 2, 2, 0.1);
-  const baynStart = effectiveDayPt.fajr;
   const shuruqStart = computeShuruqStart(effectiveDayPt);
   const shuruqEnd = new Date(Math.min(addMins(effectiveDayPt.sunrise, 60).getTime(), effectiveDayPt.dhuhr.getTime()));
 
@@ -331,7 +330,6 @@ function buildCoreWorshipStations({
     mkDay("fajr", "الفجر", "أذكار الفجر", "deed", effectiveDayPt.fajr, fajrEndTime, 2),
     mkDay("nafila_fajr", "نافلة الفجر", "ركعتان", "deed", nafilaFajrStart, effectiveDayPt.sunrise, 4),
     mkDay("subh", "صلاة الصبح", "فريضة • ركعتان", "prayer", effectiveDayPt.fajr, effectiveDayPt.sunrise, 4),
-    mkDay("bayn", "ما بين الطلوعين", "أذكار الصباح", "deed", baynStart, effectiveDayPt.sunrise, 2),
     ...(showShuruq ? [mkDay("shuruq", "صلاة الشروق", "ركعتان", "deed", shuruqStart, shuruqEnd, 4)] : []),
     mkDay("nafila_dhuhr", "نافلة الظهر", "8 ركعات", "deed", effectiveDayPt.dhuhr, dhuhrEnd, 4, { fadilaEnd: effectiveDayPt.asr }),
     mkDay("dhuhr", "صلاة الظهر", "فريضة • 4 ركعات", "prayer", effectiveDayPt.dhuhr, dhuhrEnd, 6, showAsrFadila ? { fadilaEnd: effectiveDayPt.asr } : undefined),
@@ -538,7 +536,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
   if (anchorToMap === "fajr") {
     const isExplicitSubh = Boolean(ew && Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.includes("fajr"))
       || titleNorm.includes("تعقيب صلاه الصبح");
-    const isBayn = !isExplicitSubh && (
+    const isMorningStandalone = !isExplicitSubh && (
       hasSpan("fajr", "sunrise") ||
       hasArWord(titleNorm, "عهد") ||
       hasArWord(titleNorm, "صباح") ||
@@ -546,7 +544,7 @@ function resolveParentStationId(it, effectiveMode, effectiveAnchor, classified, 
       titleNorm.includes("قبل طلوع الشمس") ||
       getItemNormField(it, "_normMain", "main").includes("بين الطلوعين")
     );
-    stationId = isBayn ? "bayn" : "subh";
+    stationId = isMorningStandalone ? "standalone_timed" : "subh";
   } else if (anchorToMap === "sunrise") {
     if (!showShuruq) {
       stationId = "standalone_timed";
@@ -632,7 +630,6 @@ const CORE_STATION_ORDER = Object.freeze({
   fajr: 1,
   nafila_fajr: 2,
   subh: 3,
-  bayn: 4,
   shuruq: 6,
   nafila_dhuhr: 7,
   dhuhr: 8,
@@ -934,31 +931,56 @@ function toggleTimerFilterState(current, key) {
 }
 
 const DAILY_UNTIMED_SECTIONS = Object.freeze([
-  Object.freeze({ key: "today", label: "اليوم" }),
+  Object.freeze({ key: "prayers", label: "صلوات" }),
+  Object.freeze({ key: "duas", label: "أدعية" }),
+  Object.freeze({ key: "ziyarat", label: "زيارات" }),
+  Object.freeze({ key: "adhkar", label: "أذكار وتسبيحات" }),
+  Object.freeze({ key: "amal", label: "أعمال ومناسك" }),
   Object.freeze({ key: "purpose_specific", label: "أدعية لحاجات وأغراض محددة" }),
   Object.freeze({ key: "bedtime", label: "قبل النوم" })
 ]);
 const DAILY_UNTIMED_SECTION_LABELS = Object.freeze({
-  today: "اليوم",
+  prayers: "صلوات",
+  duas: "أدعية",
+  ziyarat: "زيارات",
+  adhkar: "أذكار وتسبيحات",
+  amal: "أعمال ومناسك",
   purpose_specific: "أدعية لحاجات وأغراض محددة",
   bedtime: "قبل النوم"
 });
+const DAILY_UNTIMED_TYPE_SECTION_MAP = Object.freeze({
+  "صلوات ركعتية": "prayers",
+  "صلوات": "prayers",
+  "صلاة": "prayers",
+  "أدعية": "duas",
+  "دعاء": "duas",
+  "مناجاة": "duas",
+  "زيارات وإذن دخول ووداع": "ziyarat",
+  "زيارات": "ziyarat",
+  "زيارة": "ziyarat",
+  "تسبيحات وتهليلات واستغفار": "adhkar",
+  "صلوات على المعصومين": "adhkar",
+  "تعقيبات": "adhkar",
+  "أذكار": "adhkar",
+  "أذكار وتسبيحات": "adhkar",
+  "ذكر": "adhkar"
+});
 
 function getDailyUntimedSection(deed) {
-  if (!deed || typeof deed !== "object") return "today";
+  if (!deed || typeof deed !== "object") return "amal";
   const raw = deed.rawItem && typeof deed.rawItem === "object" ? deed.rawItem : deed;
   const section = typeof raw.home_section === "string" ? raw.home_section.trim() : "";
   if (section === "bedtime" || section === "purpose_specific") return section;
-  return "today";
+  const rawType = typeof raw.type === "string" && raw.type.trim()
+    ? raw.type.trim()
+    : (typeof deed.kind === "string" ? deed.kind.trim() : "");
+  return Object.hasOwn(DAILY_UNTIMED_TYPE_SECTION_MAP, rawType)
+    ? DAILY_UNTIMED_TYPE_SECTION_MAP[rawType]
+    : "amal";
 }
 
 function getDailyUntimedSectionLabel(deed) {
   return DAILY_UNTIMED_SECTION_LABELS[getDailyUntimedSection(deed)] || "";
-}
-
-function getShelfDeedRecurrencePill(deed) {
-  if (!deed || typeof deed !== "object") return "";
-  return deed.isMonthly ? "شهري" : (deed.isOccasion ? "مناسبة اليوم" : (deed.isWeekly ? "أسبوعي" : "يومي"));
 }
 
 function formatShelfDeedSearchMeta(deed) {
@@ -967,8 +989,6 @@ function formatShelfDeedSearchMeta(deed) {
   if (deed.kind) parts.push(deed.kind);
   const label = deed.rawItem && deed.rawItem.execution_window && deed.rawItem.execution_window.label_ar;
   if (label) parts.push(normalizeUiDigits(label));
-  const pill = getShelfDeedRecurrencePill(deed);
-  if (pill) parts.push(pill);
   const sectionLabel = getDailyUntimedSectionLabel(deed);
   if (sectionLabel) parts.push(sectionLabel);
   return parts.join(" ");
@@ -1298,7 +1318,6 @@ const WorshipSchedule = {
   DAILY_UNTIMED_SECTIONS,
   getDailyUntimedSection,
   getDailyUntimedSectionLabel,
-  getShelfDeedRecurrencePill,
   formatShelfDeedSearchMeta,
   mergeNawafilIntoPrayerSections,
   groupSectionStations,
@@ -1517,10 +1536,6 @@ function getWorshipCacheKey(now = new Date()) {
   });
   const nowMs = now instanceof Date ? now.getTime() : new Date(now).getTime();
   const dailyBaseKey = getDailyBaseCacheKey(cachedBase, null, dayCtx, nowMs);
-  const pt = baseTimes && baseTimes.pt;
-  const fajrMs = pt && TzDate.isValidDateObj(pt.fajr) ? pt.fajr.getTime() : NaN;
-  const baynStartMs = fajrMs;
-  const inBaynPhase = Number.isFinite(nowMs) && Number.isFinite(baynStartMs) && nowMs >= baynStartMs ? 1 : 0;
   const midDate = (isPreFajr && ongoingSunnah && TzDate.isValidDateObj(ongoingSunnah.middleOfTheNight))
     ? ongoingSunnah.middleOfTheNight
     : (baseTimes && baseTimes.sunnah && TzDate.isValidDateObj(baseTimes.sunnah.middleOfTheNight)
@@ -1528,7 +1543,7 @@ function getWorshipCacheKey(now = new Date()) {
       : null);
   const midMs = midDate ? midDate.getTime() : NaN;
   const inBedtimePhase = Number.isFinite(nowMs) && Number.isFinite(midMs) && nowMs >= midMs - 25 * 60000 ? 1 : 0;
-  return `${dailyBaseKey}|${periodBucket}|${inBaynPhase}|${inBedtimePhase}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}`;
+  return `${dailyBaseKey}|${periodBucket}|${inBedtimePhase}|${state.showShuruq ? 1 : 0}|${state.showAsrFadila ? 1 : 0}|${state.showIshaOpt ? 1 : 0}`;
 }
 
 function isWorshipCacheValid(now = new Date()) {

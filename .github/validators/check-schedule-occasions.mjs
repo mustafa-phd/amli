@@ -1275,10 +1275,14 @@ export async function validateFastingTaxonomy(datasets) {
       assert(!filteredOrd.coreStations.some(s => s.id === "morning_deeds"), "Unused morning_deeds station must not appear in filtered coreStations");
       assert(!Object.hasOwn(WorshipSchedule.CORE_STATION_ORDER, "morning_deeds"), "CORE_STATION_ORDER must not contain morning_deeds");
       assert(!Object.hasOwn(CORE_STATION_GUIDES, "morning_deeds"), "CORE_STATION_GUIDES must not contain morning_deeds");
+      assert(!filteredOrd.coreStations.some(s => s.id === "bayn"), "Removed bayn station must not appear in filtered coreStations");
+      assert(!Object.hasOwn(WorshipSchedule.CORE_STATION_ORDER, "bayn"), "CORE_STATION_ORDER must not contain bayn");
+      assert(!Object.hasOwn(CORE_STATION_GUIDES, "bayn"), "CORE_STATION_GUIDES must not contain bayn");
       const alertSyncSrc = readText("assets/js/alert-sync.js");
       assert(!alertSyncSrc.includes("\"morning_deeds\""), "alert-sync.js must not reference morning_deeds");
+      assert(!alertSyncSrc.includes("\"bayn\""), "alert-sync.js must not reference bayn");
 
-      // 7b. الأعمال الشهرية (#207، #209) تحمل isMonthly: true مع إبقاء isOccasion: true وتعرض شارة «شهري» قبل «مناسبة اليوم»
+      // 7b. الأعمال الشهرية (#207، #209) تحمل isMonthly: true مع إبقاء isOccasion: true، وبطاقات #dailyUntimedWrap بلا شارات تكرار
       const day1Stations = buildSlice(new Date("2026-10-12T07:00:00Z"), { hijri: { year: 1448, month: 5, day: 1 } }).stations; // 10:00 بغداد
       for (const monthlyId of [207, 209]) {
         const entry = day1Stations.find(s => s.rawItem && s.rawItem.id === monthlyId);
@@ -1287,29 +1291,38 @@ export async function validateFastingTaxonomy(datasets) {
         assert(entry?.isOccasion === true, `Hijri day 1 monthly deed #${monthlyId} must preserve isOccasion: true`);
       }
       const timesPageSrc = readText("assets/js/pages/times.js");
+      const timesCssSrc = readText("assets/css/times.css");
       assert(
-        timesPageSrc.includes("const pillStr = WorshipSchedule.getShelfDeedRecurrencePill(deed);") &&
-        WorshipSchedule.getShelfDeedRecurrencePill({ isMonthly: true, isOccasion: true }) === "شهري" &&
-        WorshipSchedule.getShelfDeedRecurrencePill({ isMonthly: false, isOccasion: true }) === "مناسبة اليوم",
-        "times.js pillStr must delegate to WorshipSchedule.getShelfDeedRecurrencePill checking deed.isMonthly ('شهري') before deed.isOccasion ('مناسبة اليوم')"
+        !timesPageSrc.includes("shelf-deed-pill") &&
+        !timesCssSrc.includes(".shelf-deed-pill") &&
+        WorshipSchedule.getShelfDeedRecurrencePill === undefined,
+        "Frequency/recurrence pills (.shelf-deed-pill & getShelfDeedRecurrencePill) must be completely removed from #dailyUntimedWrap"
+      );
+      assert(
+        !timesPageSrc.includes("worship-group-divider") &&
+        !timesCssSrc.includes(".worship-group-divider") &&
+        timesPageSrc.includes("worship-section-divider") &&
+        timesCssSrc.includes(".worship-section-divider"),
+        "index.html #worshipSections must render <hr class='worship-section-divider'> only between top-level sections and remove .worship-group-divider"
       );
       state.hijri = { year: 1448, month: 4, day: 10 };
       worshipCache.key = "";
       assert(
-        WorshipSchedule.DAILY_UNTIMED_SECTIONS.length === 3 &&
-        WorshipSchedule.DAILY_UNTIMED_SECTIONS[0]?.key === "today" &&
-        WorshipSchedule.DAILY_UNTIMED_SECTIONS[0]?.label === "اليوم",
-        "DAILY_UNTIMED_SECTIONS must merge daily/weekly/monthly/annual into a single 'اليوم' section"
+        WorshipSchedule.DAILY_UNTIMED_SECTIONS.length === 7 &&
+        WorshipSchedule.DAILY_UNTIMED_SECTIONS.map(s => s.key).join(",") === "prayers,duas,ziyarat,adhkar,amal,purpose_specific,bedtime",
+        "DAILY_UNTIMED_SECTIONS must group untimed deeds by devotional type (prayers, duas, ziyarat, adhkar, amal) plus purpose_specific and bedtime"
       );
       assert(
-        !WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => ["annual", "monthly", "weekday", "daily_general", "occasions"].includes(s.key)),
-        "DAILY_UNTIMED_SECTIONS must not include separate annual/monthly/weekly/daily_general/occasions subsections"
+        !WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => ["today", "annual", "monthly", "weekday", "daily_general", "occasions"].includes(s.key)),
+        "DAILY_UNTIMED_SECTIONS must not include undifferentiated 'today' or recurrence-based subsections"
       );
       assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "purpose_specific" && s.label === "أدعية لحاجات وأغراض محددة"), "DAILY_UNTIMED_SECTIONS must include أدعية لحاجات وأغراض محددة");
       assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "bedtime" && s.label === "قبل النوم"), "DAILY_UNTIMED_SECTIONS must include قبل النوم");
-      assert(WorshipSchedule.getDailyUntimedSection({ id: "occ-1", isOccasion: true, name: "عمل مناسبة" }) === "today", "Occasion untimed deed must categorize under today section");
-      assert(WorshipSchedule.getDailyUntimedSection({ id: "wk-1", isWeekly: true, name: "عمل أسبوعي" }) === "today", "Weekly untimed deed must categorize under today section");
-      assert(WorshipSchedule.getDailyUntimedSection({ id: "mo-1", isMonthly: true, name: "عمل شهري" }) === "today", "Monthly untimed deed must categorize under today section");
+      assert(WorshipSchedule.getDailyUntimedSection({ id: "p-1", kind: "صلوات ركعتية", name: "صلاة" }) === "prayers", "Prayer untimed deed must categorize under prayers section");
+      assert(WorshipSchedule.getDailyUntimedSection({ id: "d-1", kind: "أدعية", name: "دعاء" }) === "duas", "Dua untimed deed must categorize under duas section");
+      assert(WorshipSchedule.getDailyUntimedSection({ id: "z-1", kind: "زيارات وإذن دخول ووداع", name: "زيارة" }) === "ziyarat", "Ziyarah untimed deed must categorize under ziyarat section");
+      assert(WorshipSchedule.getDailyUntimedSection({ id: "a-1", kind: "تسبيحات وتهليلات واستغفار", name: "تسبيح" }) === "adhkar", "Dhikr untimed deed must categorize under adhkar section");
+      assert(WorshipSchedule.getDailyUntimedSection({ id: "m-1", kind: "أعمال ومناسك", name: "عمل مناسبة" }) === "amal", "Amal untimed deed must categorize under amal section");
       assert(WorshipSchedule.getDailyUntimedSection(byDeed.get(558)) === "bedtime", "Bedtime deed 558 must categorize under bedtime section");
       assert(WorshipSchedule.getDailyUntimedSection(byDeed.get(542)) === "purpose_specific", "Purpose-specific deed 542 must categorize under purpose_specific section");
       assert(byDeed.get(446)?.parentStationId === "nafila_fajr", `Deed 446 (نافلة صلاة الصبح) must attach to nafila_fajr (got ${JSON.stringify(byDeed.get(446)?.parentStationId)})`);
@@ -1506,7 +1519,7 @@ function validateDynamicStationAttachment(datasets) {
       checkAttachments("14:00", slice1400.map, [
         { ids: DAILY_POST_PRAYER_IDS, parent: ["dhuhr", "asr"] },
         { ids: DAILY_PRE_PRAYER_IDS, parent: "asr" },
-        { ids: [410], parent: "bayn" },
+        { ids: [410], parent: "standalone_timed", standalone: true },
         { ids: [461, ...BEDTIME_ISHA_IDS], parent: "anytime_daily" },
         { ids: [462, 463, 464, 465, 467], parent: "anytime_daily", untimed: true },
         { absent: [543, 405, 406, 407, 39, 391, 396, 397, 398, 399, 400, 412, 425] }
@@ -1521,7 +1534,7 @@ function validateDynamicStationAttachment(datasets) {
 
       // 19:05 active Ghuroob: morning-evening deeds must not attach to ended morning stations
       const slice1905 = buildSlice(t1905);
-      const endedMorning = new Set(["subh", "bayn", "morning_deeds"]);
+      const endedMorning = new Set(["subh", "morning_deeds"]);
       for (const id of MORNING_EVENING_IDS) {
         const entry = slice1905.map.get(id);
         const parentCore = entry ? getStationById(slice1905.core, entry.parentStationId) : null;
@@ -1551,17 +1564,16 @@ function validateDynamicStationAttachment(datasets) {
         assert(Boolean(st) && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-06-22" && durMins !== 30, `20:00 sunset->maghrib ID ${id}: expected paired next-day window`);
       }
 
-      // 10:30 daylight hours 5 & 6 -> standalone_timed; Fajr+5m -> bayn starts at Fajr
+      // 10:30 daylight hours 5 & 6 -> standalone_timed; Fajr+5m -> bayn removed, morning deeds are standalone_timed
       checkAttachments("10:30", buildSlice(t1030).map, [{ ids: [453, 454], parent: "standalone_timed", standalone: true }]);
       const sliceFajr5 = buildSlice(fajrPlus5);
-      const baynCore5 = getStationById(sliceFajr5.core, "bayn");
-      assert(Boolean(baynCore5) && baynCore5.time.getTime() === fajrMs, "bayn core station must start at Fajr");
-      checkAttachments("fajr+5m", sliceFajr5.map, [{ ids: [404, 410], parent: "bayn" }]);
+      assert(!getStationById(sliceFajr5.core, "bayn"), "bayn core station must be completely removed");
+      checkAttachments("fajr+5m", sliceFajr5.map, [{ ids: [404, 410], parent: "standalone_timed", standalone: true }]);
 
       // Cache-key & prayer-period-bucket boundary invalidation table
       for (const [label, b, a, withBucket] of [
         ["Ghuroob", new Date(sunsetMs - 16 * 60000), new Date(sunsetMs - 14 * 60000), true],
-        ["Fajr (bayn start)", new Date(fajrMs - 5 * 60000), fajrPlus5, false],
+        ["Fajr transition", new Date(fajrMs - 5 * 60000), fajrPlus5, false],
         ["Bedtime (mid-25m)", new Date(midMs - 30 * 60000), new Date(midMs - 10 * 60000), false],
         ["Astronomical Isha (showIshaOpt=false)", maghribPlus5, ishaPlus5, true],
         ["Astronomical Asr (showAsrFadila=false)", dhuhrPlus5, asrPlus5, true]
@@ -1603,7 +1615,7 @@ function validateDynamicStationAttachment(datasets) {
       );
       {
         const m182 = resolveDeedStationDirect(byId.get(182), buildContextForTimestamp(afterBayn), false);
-        assert(m182.resolvedWindow?.startAnchor === "fajr" && m182.resolvedWindow?.endAnchor === "sunrise" && m182.parentStationId === "bayn", "ID 182 morning: expected fajr->sunrise on bayn");
+        assert(m182.resolvedWindow?.startAnchor === "fajr" && m182.resolvedWindow?.endAnchor === "sunrise" && m182.parentStationId === "standalone_timed", "ID 182 morning: expected fajr->sunrise as standalone_timed");
         const g182 = resolveDeedStationDirect(byId.get(182), buildContextForTimestamp(t1905), false);
         assert(g182.resolvedWindow?.startAnchor === "sunset" && g182.resolvedWindow?.endAnchor === "maghrib" && g182.parentStationId === "ghuroob", "ID 182 Ghuroob: expected sunset->maghrib on ghuroob");
       }
@@ -1739,18 +1751,18 @@ function validateDynamicStationAttachment(datasets) {
           now: fajrPlus5, hijri: { year: 1448, month: 12, day: 5 },
           rules: [
             { ids: [433], parent: "subh", triggerPos: "after" }, { ids: [408], parent: "subh" },
-            { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "bayn" }
+            { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "standalone_timed", standalone: true }
           ]
         },
         {
           label: "Fajr+16m (12-5 Dhu al-Hijjah)",
           now: fajrPlus16, hijri: { year: 1448, month: 12, day: 5 },
-          rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "bayn" }]
+          rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "standalone_timed", standalone: true }]
         },
         {
           label: "Fajr+25m (12-5 Dhu al-Hijjah)",
           now: afterBayn, hijri: { year: 1448, month: 12, day: 5 },
-          rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "bayn" }]
+          rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "standalone_timed", standalone: true }]
         }
       ];
 
@@ -1760,10 +1772,10 @@ function validateDynamicStationAttachment(datasets) {
         if (sc.check) sc.check(sl);
       }
       state.showAsrFadila = false; state.showIshaOpt = false;
-      checkAttachments("14:00 Subh/Bayn", slice1400.map, [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410], parent: "bayn" }]);
+      checkAttachments("14:00 Subh/Morning", slice1400.map, [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410], parent: "standalone_timed", standalone: true }]);
       for (const id of [52, 447]) {
         const item = byId.get(id);
-        assert(WorshipSchedule.resolveParentStationId(item, "timed", "fajr", classifyWorshipItem(item), false, false) === "bayn", `Direct fajr resolveParentStationId ID ${id}: expected 'bayn'`);
+        assert(WorshipSchedule.resolveParentStationId(item, "timed", "fajr", classifyWorshipItem(item), false, false) === "standalone_timed", `Direct fajr resolveParentStationId ID ${id}: expected 'standalone_timed'`);
       }
 
       // Ramadan last_third+10m: Sahar deeds must attach to an active visible parent (not nightPrayer/nawafil)

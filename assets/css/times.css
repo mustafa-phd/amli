@@ -125,7 +125,6 @@
 .shelf-deed-btn.is-done .shelf-deed-title{text-decoration:line-through;text-decoration-thickness:1.5px;text-decoration-color:color-mix(in srgb,var(--c-primary) 65%,transparent);color:var(--c-on-surface-variant)}
 .shelf-deed-title{font:600 0.7188rem/1.478 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
 .shelf-deed-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font:400 0.625rem/1.4 var(--f);color:var(--c-on-surface-variant)}
-.shelf-deed-pill{display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;background:var(--c-secondary-container);color:var(--c-on-secondary-container);font:600 0.5938rem/1.368 var(--f)}
 
 .sec-title-row{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:26px 0 14px}
 .sec-title-row>.sec-title{margin:0}
@@ -159,7 +158,8 @@
 .prayer-group-acts .w-card-wrap.active-now{background:var(--c-primary-container)}
 .prayer-group-acts .w-card-wrap.is-done:not(.active-now){background:color-mix(in srgb,var(--c-secondary-container) 48%,var(--c-sc-lowest))}
 @media (min-width:520px){.w-drawer-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
-.worship-group-divider{grid-column:1 / -1;width:100%;height:1px;border:0;background:color-mix(in srgb,var(--c-outline-variant) 65%,transparent);margin:16px 0}
+.worship-section-divider{width:100%;height:1px;border:0;background:color-mix(in srgb,var(--c-outline-variant) 65%,transparent);margin:20px 0 0}
+.worship-section-divider+.sec-title-row{margin-top:18px}
 
 /* Sticky Compact Clock Strip on Scroll (M3 Expressive Surface aligned with m3 amax.html) */
 .sticky-clock-bar{position:fixed;top:var(--app-bar-h,56px);inset-inline:0;z-index:35;pointer-events:none;opacity:0;transform:translateY(-100%);transition:transform .24s var(--m-emph-dec),opacity .2s var(--m-emph)}

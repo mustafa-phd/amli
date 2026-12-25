@@ -40,7 +40,7 @@ const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * MIN_MS;
 const HIJRI_OCCASION_TITLE = "مفاتيح الجنان — تذكير بمناسبة هجرية";
 
 const EXTRA_ALERT_STATION_IDS = new Set([
-  "fajr", "nafila_fajr", "bayn", "nafila_dhuhr", "nafila_asr",
+  "fajr", "nafila_fajr", "nafila_dhuhr", "nafila_asr",
   "ghuroob", "nafila_maghrib", "ghufayla", "watira", "sahar"
 ]);
 
@@ -50,7 +50,7 @@ const NOCTURNAL_ALERT_STATION_IDS = new Set([
 ]);
 
 const MORNING_ALERT_STATION_IDS = new Set([
-  "fajr", "subh", "imsak", "nafila_fajr", "bayn"
+  "fajr", "subh", "imsak", "nafila_fajr"
 ]);
 
 const OBLIGATORY_EXCUSED_MUTE_IDS = new Set([
