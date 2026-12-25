@@ -1,7 +1,10 @@
+/**
+ * Consolidated ESM Imports, Static Assets & SW Cache Safety Validator.
+ */
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { availableParallelism } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, posix, resolve } from "node:path";
 import { promisify } from "node:util";
 import {
   INLINE_BOOT_HTML_PAGES,
@@ -13,18 +16,1210 @@ import {
   HTML_PAGES,
   REPO_ROOT,
   createAssert,
+  findMatchingDelim,
   parseSwCacheInfo,
   readJson,
   readText,
   repoPath,
   runCli,
   runSourceChecks,
+  skipDeclaratorInit,
+  skipDefaultInitializer,
+  tokenizeJs,
   walkFiles
 } from "./lib/load-data.mjs";
 import { withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, NOOP_IDB_DETAIL_HOOKS } from "./lib/mocks.mjs";
 import { state, DETAIL_CACHE_NAME, resetDetailCacheHandle } from "../../assets/js/state.js";
 import { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
+
+// --- ESM Import & Export Graph Validator ---
+
+function createRelativeResolver(relPath) {
+  const dir = posix.dirname(relPath);
+  return (spec) => {
+    const clean = spec.split(/[?#]/)[0];
+    if (!clean.startsWith(".")) return null;
+    return posix.normalize(posix.join(dir, clean));
+  };
+}
+
+export function extractRelativeStaticImports(relFile) {
+  const tokens = tokenizeJs(readText(relFile), { unquoteStrings: true });
+  const resolveTarget = createRelativeResolver(relFile);
+  const deps = new Set();
+  for (const { specifier } of extractImports(tokens).importedSpecs) {
+    const target = resolveTarget(specifier);
+    if (target && target.endsWith(".js")) deps.add(target);
+  }
+  return Array.from(deps);
+}
+
+function extractExports(tokens) {
+  const named = new Set();
+  let hasDefault = false;
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type !== "ident" || t.value !== "export") continue;
+    const next = tokens[i + 1];
+    if (!next) continue;
+
+    if (next.type === "punct" && next.value === "{") {
+      let j = i + 2;
+      while (j < tokens.length && !(tokens[j].type === "punct" && tokens[j].value === "}")) {
+        if (tokens[j].type === "ident") {
+          const first = tokens[j].value;
+          if (
+            tokens[j + 1]?.type === "ident" &&
+            tokens[j + 1].value === "as" &&
+            tokens[j + 2]?.type === "ident"
+          ) {
+            const exportedName = tokens[j + 2].value;
+            if (exportedName === "default") hasDefault = true;
+            else named.add(exportedName);
+            j += 3;
+            continue;
+          }
+          named.add(first);
+        }
+        j++;
+      }
+      i = j;
+      continue;
+    }
+
+    if (next.type === "ident") {
+      if (next.value === "default") {
+        hasDefault = true;
+      } else if (next.value === "async" && tokens[i + 2]?.value === "function" && tokens[i + 3]?.type === "ident") {
+        named.add(tokens[i + 3].value);
+      } else if (
+        (next.value === "function" || next.value === "class" || next.value === "const" || next.value === "let" || next.value === "var") &&
+        tokens[i + 2]?.type === "ident"
+      ) {
+        named.add(tokens[i + 2].value);
+      }
+    }
+  }
+  return { named, hasDefault };
+}
+
+function extractImports(tokens) {
+  const importedLocals = new Set();
+  const namedImportsBySpec = new Map();
+  const defaultImportsBySpec = new Map();
+  const importedSpecs = [];
+  const importedBindings = [];
+  const importTokenRanges = [];
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type !== "ident" || t.value !== "import") continue;
+    // Skip dynamic import(...) and import.meta
+    const next = tokens[i + 1];
+    if (!next || (next.type === "punct" && (next.value === "(" || next.value === "."))) continue;
+
+    const startIdx = i;
+    const named = [];
+    const locals = [];
+    const bindings = [];
+    let defaultImport = null;
+    let j = i + 1;
+
+    // Side-effect import: import "./foo.js";
+    if (tokens[j]?.type === "string") {
+      importedSpecs.push({ specifier: tokens[j].value, line: tokens[j].line });
+      importTokenRanges.push([startIdx, j]);
+      i = j;
+      continue;
+    }
+
+    // Default import: import Foo ...
+    if (tokens[j]?.type === "ident") {
+      defaultImport = { local: tokens[j].value, line: tokens[j].line };
+      locals.push(tokens[j].value);
+      bindings.push({ local: tokens[j].value, line: tokens[j].line });
+      j++;
+      if (tokens[j]?.type === "punct" && tokens[j].value === ",") j++;
+    }
+
+    // Namespace import: * as Foo
+    if (tokens[j]?.type === "punct" && tokens[j].value === "*") {
+      if (tokens[j + 1]?.value === "as" && tokens[j + 2]?.type === "ident") {
+        locals.push(tokens[j + 2].value);
+        bindings.push({ local: tokens[j + 2].value, line: tokens[j + 2].line });
+        j += 3;
+      }
+    }
+
+    // Named imports: { a, b as c }
+    if (tokens[j]?.type === "punct" && tokens[j].value === "{") {
+      j++;
+      while (j < tokens.length && !(tokens[j].type === "punct" && tokens[j].value === "}")) {
+        if (tokens[j].type === "ident") {
+          const imported = tokens[j].value;
+          const line = tokens[j].line;
+          if (
+            tokens[j + 1]?.type === "ident" &&
+            tokens[j + 1].value === "as" &&
+            tokens[j + 2]?.type === "ident"
+          ) {
+            const local = tokens[j + 2].value;
+            named.push({ imported, local, line });
+            locals.push(local);
+            bindings.push({ local, line });
+            j += 3;
+            continue;
+          }
+          named.push({ imported, local: imported, line });
+          locals.push(imported);
+          bindings.push({ local: imported, line });
+        }
+        j++;
+      }
+      if (tokens[j]?.value === "}") j++;
+    }
+
+    // Expect: from "<specifier>"
+    if (tokens[j]?.type === "ident" && tokens[j].value === "from" && tokens[j + 1]?.type === "string") {
+      const specifier = tokens[j + 1].value;
+      importedSpecs.push({ specifier, line: tokens[j + 1].line });
+      for (const local of locals) importedLocals.add(local);
+      for (const b of bindings) importedBindings.push({ ...b, specifier });
+      if (defaultImport) {
+        if (!defaultImportsBySpec.has(specifier)) defaultImportsBySpec.set(specifier, []);
+        defaultImportsBySpec.get(specifier).push(defaultImport);
+      }
+      if (named.length > 0) {
+        if (!namedImportsBySpec.has(specifier)) namedImportsBySpec.set(specifier, []);
+        namedImportsBySpec.get(specifier).push(...named);
+      }
+      importTokenRanges.push([startIdx, j + 1]);
+      i = j + 1;
+    }
+  }
+
+  return { importedLocals, namedImportsBySpec, defaultImportsBySpec, importedSpecs, importedBindings, importTokenRanges };
+}
+
+function collectPatternBindings(tokens, idx, out) {
+  const t = tokens[idx];
+  if (!t) return idx;
+
+  if (t.type === "ident") {
+    out.add(t.value);
+    return idx + 1;
+  }
+
+  if (t.type === "punct" && t.value === "{") {
+    let j = idx + 1;
+    while (j < tokens.length && !(tokens[j].type === "punct" && tokens[j].value === "}")) {
+      if (tokens[j].type === "punct" && tokens[j].value === "...") {
+        j++;
+        if (tokens[j]?.type === "ident") {
+          out.add(tokens[j].value);
+          j++;
+        }
+        continue;
+      }
+      if (tokens[j].type === "ident") {
+        if (tokens[j + 1]?.type === "punct" && tokens[j + 1].value === ":") {
+          j = collectPatternBindings(tokens, j + 2, out);
+        } else {
+          out.add(tokens[j].value);
+          j++;
+        }
+        // Skip default initializer `= expr` until `,` or `}` at depth 0
+        j = skipDefaultInitializer(tokens, j);
+        continue;
+      }
+      j++;
+    }
+    return j + 1;
+  }
+
+  if (t.type === "punct" && t.value === "[") {
+    let j = idx + 1;
+    while (j < tokens.length && !(tokens[j].type === "punct" && tokens[j].value === "]")) {
+      if (tokens[j].type === "punct" && tokens[j].value === "...") {
+        j++;
+      }
+      if (tokens[j]?.type === "ident" || (tokens[j]?.type === "punct" && (tokens[j].value === "{" || tokens[j].value === "["))) {
+        j = collectPatternBindings(tokens, j, out);
+        j = skipDefaultInitializer(tokens, j);
+        continue;
+      }
+      j++;
+    }
+    return j + 1;
+  }
+
+  return idx + 1;
+}
+
+function extractLocalDeclarations(tokens) {
+  const decls = new Set();
+
+  for (let i = 0; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type !== "ident") continue;
+    const prev = tokens[i - 1];
+    if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
+
+    if (t.value === "function" || t.value === "class") {
+      let j = i + 1;
+      if (tokens[j]?.type === "punct" && tokens[j].value === "*") j++;
+      if (tokens[j]?.type === "ident") {
+        decls.add(tokens[j].value);
+        j++;
+      }
+      if (t.value === "function" && tokens[j]?.type === "punct" && tokens[j].value === "(") {
+        const closeP = findMatchingDelim(tokens, j, "(", ")");
+        if (closeP !== -1) {
+          let p = j + 1;
+          while (p < closeP) {
+            if (tokens[p].type === "punct" && tokens[p].value === "...") p++;
+            p = collectPatternBindings(tokens, p, decls);
+            p = skipDeclaratorInit(tokens, p, closeP, { stopOnSemi: false });
+            if (p < closeP && tokens[p]?.type === "punct" && tokens[p].value === ",") p++;
+          }
+        }
+      }
+      continue;
+    }
+
+    if (tokens[i + 1]?.type === "punct" && tokens[i + 1].value === "=>") {
+      decls.add(t.value);
+      continue;
+    }
+
+    if (t.value === "const" || t.value === "let" || t.value === "var") {
+      let j = i + 1;
+      while (j < tokens.length) {
+        j = collectPatternBindings(tokens, j, decls);
+        // Skip initializer up to `,` or `;` at depth 0
+        j = skipDeclaratorInit(tokens, j, tokens.length, { stopOnInOf: true });
+        if (tokens[j]?.type === "punct" && tokens[j].value === ",") {
+          j++;
+          continue;
+        }
+        break;
+      }
+      continue;
+    }
+
+    if (t.value === "catch" && tokens[i + 1]?.type === "punct" && tokens[i + 1].value === "(") {
+      collectPatternBindings(tokens, i + 2, decls);
+    }
+  }
+
+  return decls;
+}
+
+function isInRanges(idx, ranges) {
+  for (let i = 0; i < ranges.length; i++) {
+    if (idx >= ranges[i][0] && idx <= ranges[i][1]) return true;
+  }
+  return false;
+}
+
+function extractTopLevelObjectKeys(tokens, openBraceIdx) {
+  const keys = [];
+  const closeIdx = findMatchingDelim(tokens, openBraceIdx, "{", "}");
+  if (closeIdx === -1) return { keys, closeIdx: openBraceIdx };
+  let depth = 0;
+  let expectingKey = true;
+  for (let i = openBraceIdx + 1; i < closeIdx; i++) {
+    const t = tokens[i];
+    if (t.type === "punct") {
+      if (t.value === "{" || t.value === "[" || t.value === "(") {
+        depth++;
+        expectingKey = false;
+        continue;
+      }
+      if (t.value === "}" || t.value === "]" || t.value === ")") {
+        depth--;
+        continue;
+      }
+      if (depth === 0 && t.value === ",") {
+        expectingKey = true;
+        continue;
+      }
+      if (depth === 0 && t.value === ":") {
+        expectingKey = false;
+        continue;
+      }
+    }
+    if (depth === 0 && expectingKey) {
+      if (t.type === "ident" || t.type === "string") {
+        const next = tokens[i + 1];
+        if (
+          next?.type === "punct" &&
+          (next.value === ":" || next.value === "," || next.value === "}" || next.value === "(")
+        ) {
+          keys.push({ name: t.value, line: t.line });
+          expectingKey = false;
+        }
+      }
+    }
+  }
+  return { keys, closeIdx };
+}
+
+function parseObjectDestructureKeys(tokens, openBraceIdx) {
+  const keys = [];
+  const closeIdx = findMatchingDelim(tokens, openBraceIdx, "{", "}");
+  if (closeIdx === -1) return { keys, closeIdx: openBraceIdx };
+  let i = openBraceIdx + 1;
+  while (i < closeIdx) {
+    if (tokens[i].type === "punct" && tokens[i].value === "...") {
+      i += 2;
+      continue;
+    }
+    if (tokens[i].type === "ident") {
+      keys.push({ name: tokens[i].value, line: tokens[i].line });
+      i++;
+      if (tokens[i]?.type === "punct" && tokens[i].value === ":") {
+        i++;
+        // Skip alias or nested pattern
+        if (tokens[i]?.type === "punct" && (tokens[i].value === "{" || tokens[i].value === "[")) {
+          const end = findMatchingDelim(tokens, i, tokens[i].value, tokens[i].value === "{" ? "}" : "]");
+          i = end !== -1 ? end + 1 : i + 1;
+        } else {
+          i++;
+        }
+      }
+      // Skip default initializer `= expr` until `,` at depth 0
+      i = skipDefaultInitializer(tokens, i, closeIdx);
+      continue;
+    }
+    i++;
+  }
+  return { keys, closeIdx };
+}
+
+function parseArrayDestructureBindings(tokens, openBracketIdx) {
+  const bindings = new Map();
+  const closeIdx = findMatchingDelim(tokens, openBracketIdx, "[", "]");
+  if (closeIdx === -1) return { bindings, closeIdx: openBracketIdx };
+  let elemIdx = 0;
+  let i = openBracketIdx + 1;
+  while (i < closeIdx) {
+    const t = tokens[i];
+    if (t.type === "punct" && t.value === ",") {
+      elemIdx++;
+      i++;
+      continue;
+    }
+    if (t.type === "punct" && t.value === "...") {
+      i += 2;
+      continue;
+    }
+    if (t.type === "ident") {
+      bindings.set(elemIdx, { kind: "ident", name: t.value, line: t.line });
+      i++;
+    } else if (t.type === "punct" && t.value === "{") {
+      const { keys, closeIdx: objClose } = parseObjectDestructureKeys(tokens, i);
+      bindings.set(elemIdx, { kind: "object", keys, line: t.line });
+      i = objClose + 1;
+    } else if (t.type === "punct" && t.value === "[") {
+      const end = findMatchingDelim(tokens, i, "[", "]");
+      i = end !== -1 ? end + 1 : i + 1;
+    } else {
+      i++;
+      continue;
+    }
+    // Skip default initializer until `,` at depth 0
+    i = skipDefaultInitializer(tokens, i, closeIdx);
+  }
+  return { bindings, closeIdx };
+}
+
+function extractDynamicLoaders(tokens, resolveRelativeTarget) {
+  const loaders = new Map();
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i].type !== "ident" || tokens[i].value !== "function") continue;
+    const nameTok = tokens[i + 1];
+    if (!nameTok || nameTok.type !== "ident") continue;
+    const parenIdx = i + 2;
+    if (tokens[parenIdx]?.type !== "punct" || tokens[parenIdx].value !== "(") continue;
+    const parenClose = findMatchingDelim(tokens, parenIdx, "(", ")");
+    if (parenClose === -1) continue;
+    const braceOpen = parenClose + 1;
+    if (tokens[braceOpen]?.type !== "punct" || tokens[braceOpen].value !== "{") continue;
+    const braceClose = findMatchingDelim(tokens, braceOpen, "{", "}");
+    if (braceClose === -1) continue;
+
+    for (let j = braceOpen + 1; j < braceClose; j++) {
+      if (
+        tokens[j].type === "ident" &&
+        tokens[j].value === "import" &&
+        tokens[j + 1]?.type === "punct" &&
+        tokens[j + 1].value === "(" &&
+        tokens[j + 2]?.type === "string"
+      ) {
+        const target = resolveRelativeTarget(tokens[j + 2].value);
+        if (target) {
+          loaders.set(nameTok.value, target);
+          break;
+        }
+      }
+    }
+  }
+  return loaders;
+}
+
+function extractAssignedCoreHookKeys(tokens) {
+  const assigned = new Set();
+
+  // Map top-level const object literals for Object.entries(obj) loop detection
+  const objectLiteralKeys = new Map();
+  for (let i = 0; i < tokens.length; i++) {
+    if (
+      tokens[i].type === "ident" &&
+      (tokens[i].value === "const" || tokens[i].value === "let" || tokens[i].value === "var") &&
+      tokens[i + 1]?.type === "ident" &&
+      tokens[i + 2]?.type === "punct" &&
+      tokens[i + 2].value === "=" &&
+      tokens[i + 3]?.type === "punct" &&
+      tokens[i + 3].value === "{"
+    ) {
+      const { keys } = extractTopLevelObjectKeys(tokens, i + 3);
+      objectLiteralKeys.set(tokens[i + 1].value, keys.map(k => k.name));
+    }
+  }
+
+  for (let i = 0; i < tokens.length; i++) {
+    // 1. Object.assign(coreHooks, { ... })
+    if (
+      tokens[i].type === "ident" &&
+      tokens[i].value === "Object" &&
+      tokens[i + 1]?.type === "punct" &&
+      tokens[i + 1].value === "." &&
+      tokens[i + 2]?.type === "ident" &&
+      tokens[i + 2].value === "assign" &&
+      tokens[i + 3]?.type === "punct" &&
+      tokens[i + 3].value === "(" &&
+      tokens[i + 4]?.type === "ident" &&
+      tokens[i + 4].value === "coreHooks" &&
+      tokens[i + 5]?.type === "punct" &&
+      tokens[i + 5].value === "," &&
+      tokens[i + 6]?.type === "punct" &&
+      tokens[i + 6].value === "{"
+    ) {
+      const { keys } = extractTopLevelObjectKeys(tokens, i + 6);
+      for (const k of keys) assigned.add(k.name);
+      continue;
+    }
+
+    // 2. Direct assignment: coreHooks.foo = ...
+    if (
+      tokens[i].type === "ident" &&
+      tokens[i].value === "coreHooks" &&
+      !(tokens[i - 1]?.type === "punct" && (tokens[i - 1].value === "." || tokens[i - 1].value === "?.")) &&
+      tokens[i + 1]?.type === "punct" &&
+      tokens[i + 1].value === "." &&
+      tokens[i + 2]?.type === "ident" &&
+      tokens[i + 3]?.type === "punct" &&
+      tokens[i + 3].value === "="
+    ) {
+      assigned.add(tokens[i + 2].value);
+      continue;
+    }
+
+    // 3. Loop assignment: for (const [k, ...] of Object.entries(obj)) { ... coreHooks[k] = ... }
+    //    or for (const k of ["a", "b"]) { ... coreHooks[k] = ... }
+    if (
+      tokens[i].type === "ident" &&
+      tokens[i].value === "for" &&
+      tokens[i + 1]?.type === "punct" &&
+      tokens[i + 1].value === "("
+    ) {
+      const parenClose = findMatchingDelim(tokens, i + 1, "(", ")");
+      if (parenClose === -1) continue;
+      const bodyOpen = parenClose + 1;
+      if (tokens[bodyOpen]?.type !== "punct" || tokens[bodyOpen].value !== "{") continue;
+      const bodyClose = findMatchingDelim(tokens, bodyOpen, "{", "}");
+      if (bodyClose === -1) continue;
+
+      // Verify body assigns coreHooks[...] = ...
+      let assignsCoreHooks = false;
+      for (let b = bodyOpen + 1; b < bodyClose; b++) {
+        if (
+          tokens[b].type === "ident" &&
+          tokens[b].value === "coreHooks" &&
+          tokens[b + 1]?.type === "punct" &&
+          tokens[b + 1].value === "["
+        ) {
+          const brClose = findMatchingDelim(tokens, b + 1, "[", "]");
+          if (brClose !== -1 && tokens[brClose + 1]?.type === "punct" && tokens[brClose + 1].value === "=") {
+            assignsCoreHooks = true;
+            break;
+          }
+        }
+      }
+      if (!assignsCoreHooks) continue;
+
+      // Find `of` inside for(...)
+      for (let h = i + 2; h < parenClose; h++) {
+        if (tokens[h].type === "ident" && tokens[h].value === "of") {
+          // Case 3a: of ["a", "b", ...]
+          if (tokens[h + 1]?.type === "punct" && tokens[h + 1].value === "[") {
+            const arrClose = findMatchingDelim(tokens, h + 1, "[", "]");
+            for (let a = h + 2; a < arrClose; a++) {
+              if (tokens[a].type === "string") assigned.add(tokens[a].value);
+            }
+          }
+          // Case 3b: of Object.entries(objName)
+          if (
+            tokens[h + 1]?.type === "ident" &&
+            tokens[h + 1].value === "Object" &&
+            tokens[h + 2]?.value === "." &&
+            tokens[h + 3]?.value === "entries" &&
+            tokens[h + 4]?.value === "(" &&
+            tokens[h + 5]?.type === "ident"
+          ) {
+            const objKeys = objectLiteralKeys.get(tokens[h + 5].value);
+            if (objKeys) {
+              for (const k of objKeys) assigned.add(k);
+            }
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  return assigned;
+}
+
+function findEnclosingBlockEnd(tokens, startIdx) {
+  let depth = 0;
+  for (let i = startIdx; i < tokens.length; i++) {
+    if (tokens[i].type === "punct") {
+      if (tokens[i].value === "{") depth++;
+      else if (tokens[i].value === "}") {
+        if (depth === 0) return i;
+        depth--;
+      }
+    }
+  }
+  return tokens.length - 1;
+}
+
+function findCallbackBodyRange(tokens, arrowIdx) {
+  const next = tokens[arrowIdx + 1];
+  if (!next) return null;
+  if (next.type === "punct" && next.value === "{") {
+    const closeIdx = findMatchingDelim(tokens, arrowIdx + 1, "{", "}");
+    return closeIdx !== -1 ? [arrowIdx + 2, closeIdx - 1] : null;
+  }
+  let depth = 0;
+  for (let i = arrowIdx + 1; i < tokens.length; i++) {
+    const t = tokens[i];
+    if (t.type === "punct") {
+      if (t.value === "(" || t.value === "[" || t.value === "{") depth++;
+      else if (t.value === ")" || t.value === "]" || t.value === "}") {
+        if (depth === 0) return [arrowIdx + 1, i - 1];
+        depth--;
+      } else if ((t.value === "," || t.value === ";") && depth === 0) {
+        return [arrowIdx + 1, i - 1];
+      }
+    }
+  }
+  return [arrowIdx + 1, tokens.length - 1];
+}
+
+function resolveDynamicLoaderCall(tokens, idx, resolveRelativeTarget, dynamicLoaders) {
+  // import("./spec.js")
+  if (
+    tokens[idx]?.type === "ident" &&
+    tokens[idx].value === "import" &&
+    tokens[idx + 1]?.type === "punct" &&
+    tokens[idx + 1].value === "(" &&
+    tokens[idx + 2]?.type === "string"
+  ) {
+    const closeParen = findMatchingDelim(tokens, idx + 1, "(", ")");
+    const target = resolveRelativeTarget(tokens[idx + 2].value);
+    if (target && closeParen !== -1) {
+      return { target, endIdx: closeParen };
+    }
+  }
+
+  // loaderName(...)
+  if (
+    tokens[idx]?.type === "ident" &&
+    !(tokens[idx - 1]?.type === "punct" && (tokens[idx - 1].value === "." || tokens[idx - 1].value === "?.")) &&
+    dynamicLoaders.has(tokens[idx].value) &&
+    tokens[idx + 1]?.type === "punct" &&
+    tokens[idx + 1].value === "("
+  ) {
+    const closeParen = findMatchingDelim(tokens, idx + 1, "(", ")");
+    if (closeParen !== -1) {
+      return { target: dynamicLoaders.get(tokens[idx].value), endIdx: closeParen };
+    }
+  }
+
+  // coreHooks.loaderName(...)
+  if (
+    tokens[idx]?.type === "ident" &&
+    tokens[idx].value === "coreHooks" &&
+    tokens[idx + 1]?.type === "punct" &&
+    tokens[idx + 1].value === "." &&
+    tokens[idx + 2]?.type === "ident" &&
+    dynamicLoaders.has(tokens[idx + 2].value) &&
+    tokens[idx + 3]?.type === "punct" &&
+    tokens[idx + 3].value === "("
+  ) {
+    const closeParen = findMatchingDelim(tokens, idx + 3, "(", ")");
+    if (closeParen !== -1) {
+      return { target: dynamicLoaders.get(tokens[idx + 2].value), endIdx: closeParen };
+    }
+  }
+
+  return null;
+}
+
+function parsePromiseAllLoaderTargets(tokens, idx, resolveRelativeTarget, dynamicLoaders) {
+  // Promise.all([ ... ])
+  if (
+    tokens[idx]?.type === "ident" &&
+    tokens[idx].value === "Promise" &&
+    tokens[idx + 1]?.type === "punct" &&
+    tokens[idx + 1].value === "." &&
+    tokens[idx + 2]?.type === "ident" &&
+    tokens[idx + 2].value === "all" &&
+    tokens[idx + 3]?.type === "punct" &&
+    tokens[idx + 3].value === "(" &&
+    tokens[idx + 4]?.type === "punct" &&
+    tokens[idx + 4].value === "["
+  ) {
+    const arrClose = findMatchingDelim(tokens, idx + 4, "[", "]");
+    const callClose = findMatchingDelim(tokens, idx + 3, "(", ")");
+    if (arrClose === -1 || callClose === -1) return null;
+
+    const targetsByIndex = new Map();
+    let elemIdx = 0;
+    let depth = 0;
+    let atElemStart = true;
+    for (let i = idx + 5; i < arrClose; i++) {
+      const t = tokens[i];
+      if (atElemStart && depth === 0) {
+        const resolved = resolveDynamicLoaderCall(tokens, i, resolveRelativeTarget, dynamicLoaders);
+        if (resolved) {
+          targetsByIndex.set(elemIdx, resolved.target);
+          i = resolved.endIdx;
+          atElemStart = false;
+          continue;
+        }
+        atElemStart = false;
+      }
+      if (t.type === "punct") {
+        if (t.value === "(" || t.value === "[" || t.value === "{") depth++;
+        else if (t.value === ")" || t.value === "]" || t.value === "}") depth--;
+        else if (t.value === "," && depth === 0) {
+          elemIdx++;
+          atElemStart = true;
+        }
+      }
+    }
+    return { targetsByIndex, endIdx: callClose };
+  }
+  return null;
+}
+
+function validateEsmGraph(jsFiles, { isMinified }) {
+  const { errors, assert } = createAssert();
+  const tokensByFile = new Map();
+  const exportsByFile = new Map();
+  const allExportedSymbols = new Map(); // symbol -> Set<relPath>
+  const dynamicLoaders = new Map(); // loaderFnName -> targetRelPath
+  const assignedCoreHooks = new Set();
+
+  for (const relPath of jsFiles) {
+    const tokens = tokenizeJs(readText(relPath), { unquoteStrings: true });
+    tokensByFile.set(relPath, tokens);
+    const exp = extractExports(tokens);
+    exportsByFile.set(relPath, exp);
+    for (const name of exp.named) {
+      if (!allExportedSymbols.has(name)) allExportedSymbols.set(name, new Set());
+      allExportedSymbols.get(name).add(relPath);
+    }
+
+    const resolveRelativeTarget = createRelativeResolver(relPath);
+    for (const [loaderName, target] of extractDynamicLoaders(tokens, resolveRelativeTarget).entries()) {
+      dynamicLoaders.set(loaderName, target);
+    }
+    for (const key of extractAssignedCoreHookKeys(tokens)) {
+      assignedCoreHooks.add(key);
+    }
+  }
+
+  const corePath = isMinified ? "assets/js/core-app.min.js" : "assets/js/core-app.js";
+  const coreExports = exportsByFile.get(corePath);
+  assert(!(!coreExports || coreExports.named.size === 0), `${corePath} has 0 parsed exports`);
+
+  let totalCheckedImports = 0;
+  let totalCheckedDynamicAccesses = 0;
+  let totalCheckedCoreHookReads = 0;
+
+  for (const relPath of jsFiles) {
+    const tokens = tokensByFile.get(relPath);
+    const {
+      importedLocals,
+      namedImportsBySpec,
+      defaultImportsBySpec,
+      importedSpecs,
+      importedBindings,
+      importTokenRanges
+    } = extractImports(tokens);
+    const localDecls = extractLocalDeclarations(tokens);
+
+    const resolveRelativeTarget = createRelativeResolver(relPath);
+
+    // 1. Verify every relative static import resolves to an existing module in the same graph
+    const missingSpecReported = new Set();
+    for (const { specifier, line } of importedSpecs) {
+      const target = resolveRelativeTarget(specifier);
+      if (!target) continue;
+      if (isMinified && target.endsWith(".js") && !target.endsWith(".min.js")) {
+        errors.push(`${relPath}:${line} imports unminified module "${specifier}" inside minified graph`);
+        continue;
+      }
+      if (!isMinified && target.endsWith(".min.js")) {
+        errors.push(`${relPath}:${line} imports minified module "${specifier}" inside readable source graph`);
+        continue;
+      }
+      if (!exportsByFile.has(target) && !missingSpecReported.has(specifier)) {
+        missingSpecReported.add(specifier);
+        errors.push(`${relPath}:${line} imports "${specifier}", which does not resolve to a module under assets/js/`);
+      }
+    }
+
+    // 2. Verify every named import resolves to an export of the target module
+    for (const [spec, list] of namedImportsBySpec.entries()) {
+      const target = resolveRelativeTarget(spec);
+      if (!target) continue;
+      const targetExports = exportsByFile.get(target);
+      if (!targetExports) continue;
+      for (const item of list) {
+        totalCheckedImports++;
+        assert(targetExports.named.has(item.imported), `${relPath}:${item.line} imports "${item.imported}" from ${spec} (${target}), which is not exported`);
+      }
+    }
+
+    // 3. Verify every default import targets a module with a default export
+    for (const [spec, list] of defaultImportsBySpec.entries()) {
+      const target = resolveRelativeTarget(spec);
+      if (!target) continue;
+      const targetExports = exportsByFile.get(target);
+      if (!targetExports) continue;
+      for (const item of list) {
+        totalCheckedImports++;
+        assert(targetExports.hasDefault, `${relPath}:${item.line} default-imports "${item.local}" from ${spec} (${target}), which has no default export`);
+      }
+    }
+
+    // 4. Verify every referenced exported symbol from another module and *Mod namespace alias is imported or locally declared (source graph)
+    if (!isMinified) {
+    const reported = new Set();
+    const modIdentRe = /^[A-Z][A-Za-z0-9]*Mod$/;
+    for (let i = 0; i < tokens.length; i++) {
+      if (isInRanges(i, importTokenRanges)) continue;
+      const tok = tokens[i];
+      if (tok.type !== "ident") continue;
+      const name = tok.value;
+      const isModRef = modIdentRe.test(name);
+      const exporters = allExportedSymbols.get(name);
+      if (!exporters && !isModRef) continue;
+      if (exporters?.has(relPath)) continue;
+      if (importedLocals.has(name) || localDecls.has(name)) continue;
+
+      const prev = tokens[i - 1];
+      const next = tokens[i + 1];
+
+      // Ignore property accesses: obj.foo or obj?.foo
+      if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
+
+      // Ignore object literal property keys: { foo: ... } or { ..., foo: ... }
+      if (
+        next?.type === "punct" &&
+        next.value === ":" &&
+        prev?.type === "punct" &&
+        (prev.value === "{" || prev.value === ",")
+      ) {
+        continue;
+      }
+
+      if (!reported.has(name)) {
+        reported.add(name);
+        if (exporters) {
+          errors.push(
+            `${relPath}:${tok.line} references "${name}" (exported by ${Array.from(exporters).join(", ")}) without importing or declaring it`
+          );
+        } else {
+          errors.push(
+            `${relPath}:${tok.line} references unbound namespace "${name}" without importing or declaring it`
+          );
+        }
+      }
+    }
+    }
+
+    // 5. Verify every static imported binding is referenced outside import declarations
+    if (importedBindings.length > 0) {
+      const referencedIdents = new Set();
+      for (let i = 0; i < tokens.length; i++) {
+        if (isInRanges(i, importTokenRanges)) continue;
+        const tok = tokens[i];
+        if (tok.type !== "ident") continue;
+        const prev = tokens[i - 1];
+        const next = tokens[i + 1];
+        if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
+        if (
+          next?.type === "punct" &&
+          next.value === ":" &&
+          prev?.type === "punct" &&
+          (prev.value === "{" || prev.value === ",")
+        ) {
+          continue;
+        }
+        referencedIdents.add(tok.value);
+      }
+      for (const binding of importedBindings) {
+        if (!referencedIdents.has(binding.local)) {
+          errors.push(
+            `${relPath}:${binding.line} has unused static import "${binding.local}" from "${binding.specifier}"`
+          );
+        }
+      }
+    }
+
+    // 6 & 7. Dynamic namespace accesses and coreHooks checks depend on unmangled identifiers (verified on source graph)
+    if (isMinified) continue;
+
+    // 6. Verify dynamic module namespace property accesses against target module exports
+    const verifyDynamicProp = (target, propName, line, contextDesc) => {
+      const targetExports = exportsByFile.get(target);
+      if (!targetExports) return;
+      if (propName === "then" || propName === "catch" || propName === "finally" || propName === "__esModule") return;
+      totalCheckedDynamicAccesses++;
+      const ok = propName === "default" ? targetExports.hasDefault : targetExports.named.has(propName);
+      if (!ok) {
+        errors.push(
+          `${relPath}:${line} accesses "${propName}" on dynamic module ${target} (${contextDesc}), which is not exported`
+        );
+      }
+    };
+
+    const checkNamespaceVarInRange = (varName, target, startIdx, endIdx, contextDesc) => {
+      for (let k = startIdx; k <= endIdx && k < tokens.length; k++) {
+        const tk = tokens[k];
+        if (tk.type !== "ident" || tk.value !== varName) continue;
+        const prev = tokens[k - 1];
+        if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
+        if (
+          tokens[k + 1]?.type === "punct" &&
+          tokens[k + 1].value === ":" &&
+          prev?.type === "punct" &&
+          (prev.value === "{" || prev.value === ",")
+        ) {
+          continue;
+        }
+        if (
+          tokens[k + 1]?.type === "punct" &&
+          (tokens[k + 1].value === "." || tokens[k + 1].value === "?.") &&
+          tokens[k + 2]?.type === "ident"
+        ) {
+          verifyDynamicProp(target, tokens[k + 2].value, tokens[k + 2].line, contextDesc);
+        }
+      }
+    };
+
+    const checkThenCallback = (thenCallOpenIdx, targetOrIndexMap, contextDesc) => {
+      const thenClose = findMatchingDelim(tokens, thenCallOpenIdx, "(", ")");
+      if (thenClose === -1) return;
+      const firstArgIdx = thenCallOpenIdx + 1;
+      const firstArg = tokens[firstArgIdx];
+      if (!firstArg) return;
+
+      // Single identifier arrow: .then(m => ...)
+      if (
+        firstArg.type === "ident" &&
+        tokens[firstArgIdx + 1]?.type === "punct" &&
+        tokens[firstArgIdx + 1].value === "=>"
+      ) {
+        const range = findCallbackBodyRange(tokens, firstArgIdx + 1);
+        if (range && typeof targetOrIndexMap === "string") {
+          checkNamespaceVarInRange(firstArg.value, targetOrIndexMap, range[0], range[1], contextDesc);
+        }
+        return;
+      }
+
+      // Parenthesized arrow: .then((m) => ...) or .then(([m, ...]) => ...) or .then(({ a, b }) => ...)
+      if (firstArg.type === "punct" && firstArg.value === "(") {
+        const paramClose = findMatchingDelim(tokens, firstArgIdx, "(", ")");
+        if (paramClose === -1 || tokens[paramClose + 1]?.value !== "=>") return;
+        const range = findCallbackBodyRange(tokens, paramClose + 1);
+        if (!range) return;
+        const inner = tokens[firstArgIdx + 1];
+        if (!inner) return;
+        if (inner.type === "ident" && typeof targetOrIndexMap === "string") {
+          checkNamespaceVarInRange(inner.value, targetOrIndexMap, range[0], range[1], contextDesc);
+        } else if (inner.type === "punct" && inner.value === "{" && typeof targetOrIndexMap === "string") {
+          const { keys } = parseObjectDestructureKeys(tokens, firstArgIdx + 1);
+          for (const k of keys) verifyDynamicProp(targetOrIndexMap, k.name, k.line, contextDesc);
+        } else if (inner.type === "punct" && inner.value === "[" && targetOrIndexMap instanceof Map) {
+          const { bindings } = parseArrayDestructureBindings(tokens, firstArgIdx + 1);
+          for (const [elemIdx, target] of targetOrIndexMap.entries()) {
+            const b = bindings.get(elemIdx);
+            if (!b) continue;
+            if (b.kind === "ident") {
+              checkNamespaceVarInRange(b.name, target, range[0], range[1], contextDesc);
+            } else if (b.kind === "object") {
+              for (const k of b.keys) verifyDynamicProp(target, k.name, k.line, contextDesc);
+            }
+          }
+        }
+      }
+    };
+
+    for (let i = 0; i < tokens.length; i++) {
+      if (isInRanges(i, importTokenRanges)) continue;
+
+      // 6a. _lazyCall(loaderName, "exportName")
+      if (
+        tokens[i].type === "ident" &&
+        tokens[i].value === "_lazyCall" &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "(" &&
+        tokens[i + 2]?.type === "ident" &&
+        dynamicLoaders.has(tokens[i + 2].value) &&
+        tokens[i + 3]?.type === "punct" &&
+        tokens[i + 3].value === "," &&
+        tokens[i + 4]?.type === "string"
+      ) {
+        verifyDynamicProp(
+          dynamicLoaders.get(tokens[i + 2].value),
+          tokens[i + 4].value,
+          tokens[i + 4].line,
+          `_lazyCall(${tokens[i + 2].value})`
+        );
+        continue;
+      }
+
+      // 6b. (await loaderCall()).prop
+      if (
+        tokens[i].type === "punct" &&
+        tokens[i].value === "(" &&
+        tokens[i + 1]?.type === "ident" &&
+        tokens[i + 1].value === "await"
+      ) {
+        const resolved = resolveDynamicLoaderCall(tokens, i + 2, resolveRelativeTarget, dynamicLoaders);
+        if (resolved && tokens[resolved.endIdx + 1]?.type === "punct" && tokens[resolved.endIdx + 1].value === ")") {
+          const dotIdx = resolved.endIdx + 2;
+          if (
+            tokens[dotIdx]?.type === "punct" &&
+            (tokens[dotIdx].value === "." || tokens[dotIdx].value === "?.") &&
+            tokens[dotIdx + 1]?.type === "ident"
+          ) {
+            verifyDynamicProp(resolved.target, tokens[dotIdx + 1].value, tokens[dotIdx + 1].line, "await dynamic import");
+          }
+        }
+      }
+
+      // 6c. const/let/var binding = await loaderCall() | await Promise.all([...])
+      if (
+        tokens[i].type === "ident" &&
+        (tokens[i].value === "const" || tokens[i].value === "let" || tokens[i].value === "var")
+      ) {
+        const patStart = i + 1;
+        let eqIdx = -1;
+        let patKind = null;
+        let patName = null;
+        let patObjKeys = null;
+        let patArrBindings = null;
+
+        if (tokens[patStart]?.type === "ident") {
+          patKind = "ident";
+          patName = tokens[patStart].value;
+          eqIdx = patStart + 1;
+        } else if (tokens[patStart]?.type === "punct" && tokens[patStart].value === "{") {
+          const { keys, closeIdx } = parseObjectDestructureKeys(tokens, patStart);
+          patKind = "object";
+          patObjKeys = keys;
+          eqIdx = closeIdx + 1;
+        } else if (tokens[patStart]?.type === "punct" && tokens[patStart].value === "[") {
+          const { bindings, closeIdx } = parseArrayDestructureBindings(tokens, patStart);
+          patKind = "array";
+          patArrBindings = bindings;
+          eqIdx = closeIdx + 1;
+        }
+
+        if (
+          eqIdx !== -1 &&
+          tokens[eqIdx]?.type === "punct" &&
+          tokens[eqIdx].value === "=" &&
+          tokens[eqIdx + 1]?.type === "ident" &&
+          tokens[eqIdx + 1].value === "await"
+        ) {
+          const rhsIdx = eqIdx + 2;
+          const singleResolved = resolveDynamicLoaderCall(tokens, rhsIdx, resolveRelativeTarget, dynamicLoaders);
+          if (singleResolved) {
+            const blockEnd = findEnclosingBlockEnd(tokens, singleResolved.endIdx + 1);
+            if (patKind === "ident") {
+              checkNamespaceVarInRange(patName, singleResolved.target, singleResolved.endIdx + 1, blockEnd, "await dynamic import");
+            } else if (patKind === "object") {
+              for (const k of patObjKeys) verifyDynamicProp(singleResolved.target, k.name, k.line, "await dynamic import");
+            }
+          } else if (patKind === "array") {
+            const allResolved = parsePromiseAllLoaderTargets(tokens, rhsIdx, resolveRelativeTarget, dynamicLoaders);
+            if (allResolved) {
+              const blockEnd = findEnclosingBlockEnd(tokens, allResolved.endIdx + 1);
+              for (const [elemIdx, target] of allResolved.targetsByIndex.entries()) {
+                const b = patArrBindings.get(elemIdx);
+                if (!b) continue;
+                if (b.kind === "ident") {
+                  checkNamespaceVarInRange(b.name, target, allResolved.endIdx + 1, blockEnd, "await Promise.all");
+                } else if (b.kind === "object") {
+                  for (const k of b.keys) verifyDynamicProp(target, k.name, k.line, "await Promise.all");
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // 6d. loaderCall().then(...)
+      const singleCall = resolveDynamicLoaderCall(tokens, i, resolveRelativeTarget, dynamicLoaders);
+      if (
+        singleCall &&
+        tokens[singleCall.endIdx + 1]?.type === "punct" &&
+        tokens[singleCall.endIdx + 1].value === "." &&
+        tokens[singleCall.endIdx + 2]?.type === "ident" &&
+        tokens[singleCall.endIdx + 2].value === "then" &&
+        tokens[singleCall.endIdx + 3]?.type === "punct" &&
+        tokens[singleCall.endIdx + 3].value === "("
+      ) {
+        checkThenCallback(singleCall.endIdx + 3, singleCall.target, ".then dynamic import");
+      }
+
+      // 6e. Promise.all([loaderCall(), ...]).then(([m, ...]) => ...)
+      const promiseAll = parsePromiseAllLoaderTargets(tokens, i, resolveRelativeTarget, dynamicLoaders);
+      if (
+        promiseAll &&
+        tokens[promiseAll.endIdx + 1]?.type === "punct" &&
+        tokens[promiseAll.endIdx + 1].value === "." &&
+        tokens[promiseAll.endIdx + 2]?.type === "ident" &&
+        tokens[promiseAll.endIdx + 2].value === "then" &&
+        tokens[promiseAll.endIdx + 3]?.type === "punct" &&
+        tokens[promiseAll.endIdx + 3].value === "("
+      ) {
+        checkThenCallback(promiseAll.endIdx + 3, promiseAll.targetsByIndex, "Promise.all().then");
+      }
+    }
+
+    // 7. Verify coreHooks destructuring and unguarded property reads against assigned coreHooks keys
+    for (let i = 0; i < tokens.length; i++) {
+      if (isInRanges(i, importTokenRanges)) continue;
+
+      // 7a. Destructuring: const/let/var { a, b } = coreHooks
+      if (
+        tokens[i].type === "ident" &&
+        (tokens[i].value === "const" || tokens[i].value === "let" || tokens[i].value === "var") &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "{"
+      ) {
+        const { keys, closeIdx } = parseObjectDestructureKeys(tokens, i + 1);
+        if (
+          tokens[closeIdx + 1]?.type === "punct" &&
+          tokens[closeIdx + 1].value === "=" &&
+          tokens[closeIdx + 2]?.type === "ident" &&
+          tokens[closeIdx + 2].value === "coreHooks" &&
+          !(tokens[closeIdx + 3]?.type === "punct" && (tokens[closeIdx + 3].value === "." || tokens[closeIdx + 3].value === "?."))
+        ) {
+          for (const k of keys) {
+            totalCheckedCoreHookReads++;
+            assert(assignedCoreHooks.has(k.name), `${relPath}:${k.line} destructures unassigned key "${k.name}" from coreHooks`);
+          }
+        }
+        continue;
+      }
+
+      // 7b. Property reads: coreHooks.prop (skipping assignments and optional-chaining fallbacks)
+      if (
+        tokens[i].type === "ident" &&
+        tokens[i].value === "coreHooks" &&
+        !(tokens[i - 1]?.type === "punct" && (tokens[i - 1].value === "." || tokens[i - 1].value === "?.")) &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "." &&
+        tokens[i + 2]?.type === "ident"
+      ) {
+        const propTok = tokens[i + 2];
+        const afterProp = tokens[i + 3];
+        // Ignore assignment targets: coreHooks.prop = ...
+        if (afterProp?.type === "punct" && afterProp.value === "=") continue;
+        // Allow guarded optional-chaining fallbacks: coreHooks.prop?.(...)
+        if (afterProp?.type === "punct" && afterProp.value === "?.") continue;
+        totalCheckedCoreHookReads++;
+        assert(assignedCoreHooks.has(propTok.value), `${relPath}:${propTok.line} reads unassigned key "${propTok.value}" on coreHooks`);
+        continue;
+      }
+
+      // 7c. bindHooks([...required], [...optional]) static hook name validation
+      if (
+        tokens[i].type === "ident" &&
+        tokens[i].value === "bindHooks" &&
+        !(tokens[i - 1]?.type === "ident" && tokens[i - 1].value === "function") &&
+        !(tokens[i - 1]?.type === "punct" && (tokens[i - 1].value === "." || tokens[i - 1].value === "?.")) &&
+        tokens[i + 1]?.type === "punct" &&
+        tokens[i + 1].value === "("
+      ) {
+        let depth = 0;
+        for (let j = i + 1; j < tokens.length; j++) {
+          const tok = tokens[j];
+          if (tok.type === "punct" && tok.value === "(") {
+            depth++;
+          } else if (tok.type === "punct" && tok.value === ")") {
+            depth--;
+            if (depth === 0) break;
+          } else if (depth === 1 && tok.type === "string") {
+            totalCheckedCoreHookReads++;
+            assert(assignedCoreHooks.has(tok.value), `${relPath}:${tok.line} binds unassigned key "${tok.value}" via bindHooks`);
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    errors,
+    fileCount: jsFiles.length,
+    exportedCount: allExportedSymbols.size,
+    totalCheckedImports,
+    totalCheckedDynamicAccesses,
+    totalCheckedCoreHookReads
+  };
+}
+
+export function validateEsmImports() {
+  const allJsFiles = walkFiles("assets/js").filter(f => f.endsWith(".js"));
+  const sourceFiles = allJsFiles.filter(f => !f.endsWith(".min.js"));
+  const minFiles = allJsFiles.filter(f => f.endsWith(".min.js"));
+
+  const srcRes = validateEsmGraph(sourceFiles, { isMinified: false });
+  const minRes = validateEsmGraph(minFiles, { isMinified: true });
+  const errors = [...srcRes.errors, ...minRes.errors];
+
+  return {
+    name: "esm-imports",
+    ok: errors.length === 0,
+    errors,
+    summary: `${srcRes.fileCount} source + ${minRes.fileCount} minified JS modules verified (${srcRes.totalCheckedImports}+${minRes.totalCheckedImports} static imports, ${srcRes.totalCheckedDynamicAccesses} dynamic accesses, ${srcRes.totalCheckedCoreHookReads} coreHooks reads checked)`
+  };
+}
+
+// --- Static Assets & Service Worker Cache Safety Validator ---
 
 const execFileAsync = promisify(execFile);
 
@@ -101,25 +1296,13 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   assert(Number.isInteger(cacheVer) && cacheVer > 0, `sw.js CACHE_NAME version must be a positive integer (got ${cacheVer})`);
 
   const detailCacheVer = parseDetailCacheVersion(swSrc);
-  assert(
-    Number.isInteger(detailCacheVer) && detailCacheVer > 0,
-    `sw.js missing valid DETAIL_CACHE_NAME declaration matching amli-details-v<N> (got ${detailCacheVer ?? "none"})`
-  );
+  assert(Number.isInteger(detailCacheVer) && detailCacheVer > 0, `sw.js missing valid DETAIL_CACHE_NAME declaration matching amli-details-v<N> (got ${detailCacheVer ?? "none"})`);
   const catalogSyncDetailVer = parseDetailCacheVersion(readText("assets/js/catalog-sync.js"));
-  assert(
-    catalogSyncDetailVer !== null && catalogSyncDetailVer === detailCacheVer,
-    `assets/js/catalog-sync.js DETAIL_CACHE_NAME (amli-details-v${catalogSyncDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`
-  );
+  assert(catalogSyncDetailVer !== null && catalogSyncDetailVer === detailCacheVer, `assets/js/catalog-sync.js DETAIL_CACHE_NAME (amli-details-v${catalogSyncDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
   const stateJs = readText("assets/js/state.js");
   const stateDetailVer = parseDetailCacheVersion(stateJs);
-  assert(
-    stateDetailVer !== null && stateDetailVer === detailCacheVer,
-    `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`
-  );
-  assert(
-    swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"),
-    "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"
-  );
+  assert(stateDetailVer !== null && stateDetailVer === detailCacheVer, `assets/js/state.js DETAIL_CACHE_NAME (amli-details-v${stateDetailVer ?? "none"}) must match sw.js (amli-details-v${detailCacheVer ?? 0})`);
+  assert(swSrc.includes("const STATIC_IMMUTABLE_CACHE = 'amli-static-v2'"), "sw.js must preserve STATIC_IMMUTABLE_CACHE = 'amli-static-v2'");
 
   const sharedShellMatch = swSrc.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
   const routeAssetsMatch = swSrc.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
@@ -134,10 +1317,7 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     });
     for (const baseAsset of EXPECTED_SW_VERSIONED_ASSETS) {
       const expectedEntry = `${baseAsset}${expectedQuery}`;
-      assert(
-        swManifestBody.includes(`'${expectedEntry}'`) || swManifestBody.includes(`"${expectedEntry}"`),
-        `sw.js manifest missing expected versioned entry ${expectedEntry}`
-      );
+      assert(swManifestBody.includes(`'${expectedEntry}'`) || swManifestBody.includes(`"${expectedEntry}"`), `sw.js manifest missing expected versioned entry ${expectedEntry}`);
     }
   }
   const sharedShellSet = new Set(
@@ -172,17 +1352,10 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     if (routeSet) {
       for (const m of htmlSrc.matchAll(/<(?:link|script)\b[^>]*(?:href|src)="(\.\/assets\/(?:css|js)\/[^"]+)"/g)) {
         const assetRef = m[1];
-        assert(
-          sharedShellSet.has(assetRef) || routeSet.has(assetRef),
-          `${file} asset "${assetRef}" must be covered by sw.js SHARED_SHELL_ASSETS_LIST or ROUTE_ASSETS['${routeKey}']`
-        );
+        assert(sharedShellSet.has(assetRef) || routeSet.has(assetRef), `${file} asset "${assetRef}" must be covered by sw.js SHARED_SHELL_ASSETS_LIST or ROUTE_ASSETS['${routeKey}']`);
       }
     }
-    assert(
-      !/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i.test(htmlSrc) &&
-      !/<link\b[^>]*sprite\.svg[^>]*\brel=["']preload["']/i.test(htmlSrc),
-      `${file} must not declare a rel="preload" link for sprite.svg (SVG <use> fetches as initiatorType "other", causing duplicate fetches)`
-    );
+    assert(!/<link\b[^>]*\brel=["']preload["'][^>]*sprite\.svg/i.test(htmlSrc) && !/<link\b[^>]*sprite\.svg[^>]*\brel=["']preload["']/i.test(htmlSrc), `${file} must not declare a rel="preload" link for sprite.svg (SVG <use> fetches as initiatorType "other", causing duplicate fetches)`);
   }
   htmlTagCount += scanVersionedQueryTags(readText("404.html"), cacheVer, (refPath, ver) => {
     errors.push(`404.html references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
@@ -192,9 +1365,7 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
   for (const m of headersSrc.matchAll(/<([^>]+\?v=(\d+)(?:#[^>]*)?)>/g)) {
     headersTagCount++;
     const ver = Number(m[2]);
-    if (ver !== cacheVer) {
-      errors.push(`_headers Link header "${m[1]}" has ?v=${ver}, expected ${expectedQuery}`);
-    }
+    assert(ver === cacheVer, `_headers Link header "${m[1]}" has ?v=${ver}, expected ${expectedQuery}`);
   }
 
   const expectedCoreCssConstants = [
@@ -202,22 +1373,14 @@ function checkCacheBust(errors, assert, swSrc, coreJs) {
     ["DEED_SHARED_CSS_HREF", `./assets/css/deed-shared.min.css${expectedQuery}`]
   ];
   for (const [constName, expectedHref] of expectedCoreCssConstants) {
-    assert(
-      coreJs.includes(`const ${constName} = "${expectedHref}"`) ||
-      coreJs.includes(`const ${constName} = '${expectedHref}'`),
-      `assets/js/core-app.js ${constName} must equal "${expectedHref}"`
-    );
+    assert(coreJs.includes(`const ${constName} = "${expectedHref}"`) || coreJs.includes(`const ${constName} = '${expectedHref}'`), `assets/js/core-app.js ${constName} must equal "${expectedHref}"`);
   }
   const coreTagCount = scanVersionedQueryTags(coreJs, cacheVer, (refPath, ver) => {
     errors.push(`assets/js/core-app.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
   });
 
   const expectedSpriteHref = `./assets/icons/sprite.svg${expectedQuery}`;
-  assert(
-    stateJs.includes(`const SVG_SPRITE_HREF = "${expectedSpriteHref}"`) ||
-    stateJs.includes(`const SVG_SPRITE_HREF = '${expectedSpriteHref}'`),
-    `assets/js/state.js SVG_SPRITE_HREF must equal "${expectedSpriteHref}"`
-  );
+  assert(stateJs.includes(`const SVG_SPRITE_HREF = "${expectedSpriteHref}"`) || stateJs.includes(`const SVG_SPRITE_HREF = '${expectedSpriteHref}'`), `assets/js/state.js SVG_SPRITE_HREF must equal "${expectedSpriteHref}"`);
   const stateTagCount = scanVersionedQueryTags(stateJs, cacheVer, (refPath, ver) => {
     errors.push(`assets/js/state.js references "${refPath}" (?v=${ver}), expected ${expectedQuery}`);
   });
@@ -282,6 +1445,7 @@ function parseCspDirectives(cspValue) {
 }
 
 function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
+  const assert = (cond, msg) => { if (!cond) errors.push(msg); };
   if (!existsSync(repoPath("_headers"))) {
     errors.push("Missing required _headers file at repository root");
     return;
@@ -306,9 +1470,7 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
           return null;
         }
         for (const src of expectedSources) {
-          if (!sources.includes(src)) {
-            errors.push(`Content-Security-Policy directive "${name}" must include "${src}"`);
-          }
+          assert(sources.includes(src), `Content-Security-Policy directive "${name}" must include "${src}"`);
         }
         return sources;
       };
@@ -318,14 +1480,10 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
         const srcs = requireDirectiveSources(dirName, ["'self'"]);
         if (srcs) {
           for (const forbidden of ["'unsafe-inline'", "'unsafe-eval'", "*"]) {
-            if (srcs.includes(forbidden)) {
-              errors.push(`Content-Security-Policy directive "${dirName}" must not allow ${forbidden}`);
-            }
+            assert(!(srcs.includes(forbidden)), `Content-Security-Policy directive "${dirName}" must not allow ${forbidden}`);
           }
           if (dirName === "script-src") {
-            if (!srcs.includes(expectedBootHash) || srcs.length !== 2) {
-              errors.push(`Content-Security-Policy directive "script-src" must be exactly "'self' ${expectedBootHash}" (got "${srcs.join(" ")}")`);
-            }
+            assert(!(!srcs.includes(expectedBootHash) || srcs.length !== 2), `Content-Security-Policy directive "script-src" must be exactly "'self' ${expectedBootHash}" (got "${srcs.join(" ")}")`);
           }
         }
       }
@@ -339,13 +1497,9 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
       requireDirectiveSources("form-action", ["'self'"]);
 
       const objectSrc = directives.get("object-src");
-      if (!objectSrc || objectSrc.length !== 1 || objectSrc[0] !== "'none'") {
-        errors.push(`Content-Security-Policy directive "object-src" must be "'none'"`);
-      }
+      assert(!(!objectSrc || objectSrc.length !== 1 || objectSrc[0] !== "'none'"), `Content-Security-Policy directive "object-src" must be "'none'"`);
       const frameAncestors = directives.get("frame-ancestors");
-      if (!frameAncestors || frameAncestors.length !== 1 || frameAncestors[0] !== "'none'") {
-        errors.push(`Content-Security-Policy directive "frame-ancestors" must be "'none'"`);
-      }
+      assert(!(!frameAncestors || frameAncestors.length !== 1 || frameAncestors[0] !== "'none'"), `Content-Security-Policy directive "frame-ancestors" must be "'none'"`);
     }
 
     const hsts = globalHeaders.get("strict-transport-security");
@@ -356,12 +1510,8 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
       const maxAgePart = hstsParts.find(p => /^max-age=\d+$/i.test(p));
       const maxAge = maxAgePart ? Number(maxAgePart.split("=")[1]) : 0;
       const hasIncludeSubDomains = hstsParts.some(p => p.toLowerCase() === "includesubdomains");
-      if (!maxAgePart || maxAge < 31536000) {
-        errors.push('_headers "/*" Strict-Transport-Security must include "max-age=31536000" (or higher)');
-      }
-      if (!hasIncludeSubDomains) {
-        errors.push('_headers "/*" Strict-Transport-Security must include "includeSubDomains"');
-      }
+      assert(!(!maxAgePart || maxAge < 31536000), '_headers "/*" Strict-Transport-Security must include "max-age=31536000" (or higher)');
+      assert(hasIncludeSubDomains, '_headers "/*" Strict-Transport-Security must include "includeSubDomains"');
     }
 
     const xfo = globalHeaders.get("x-frame-options");
@@ -369,9 +1519,7 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
     const xcto = globalHeaders.get("x-content-type-options");
     if (!xcto || !xcto.includes("nosniff")) errors.push('_headers "/*" rule must set "X-Content-Type-Options: nosniff"');
     const rp = globalHeaders.get("referrer-policy");
-    if (!rp || !rp.includes("strict-origin-when-cross-origin")) {
-      errors.push('_headers "/*" rule must set "Referrer-Policy: strict-origin-when-cross-origin"');
-    }
+    assert(!(!rp || !rp.includes("strict-origin-when-cross-origin")), '_headers "/*" rule must set "Referrer-Policy: strict-origin-when-cross-origin"');
     const pp = globalHeaders.get("permissions-policy");
     if (!pp || pp.length === 0) {
       errors.push('_headers "/*" rule is missing Permissions-Policy');
@@ -390,9 +1538,7 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
       continue;
     }
     const cacheValues = routeHeaders.get("cache-control") || [];
-    if (!cacheValues.includes(expectedCacheControl)) {
-      errors.push(`_headers route "${route}" must set "Cache-Control: ${expectedCacheControl}"`);
-    }
+    assert(cacheValues.includes(expectedCacheControl), `_headers route "${route}" must set "Cache-Control: ${expectedCacheControl}"`);
   }
 
   const expectedFontLink = "</assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin";
@@ -400,12 +1546,8 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
     const routeHeaders = routes.get(route);
     if (!routeHeaders) continue;
     const links = routeHeaders.get("link") || [];
-    if (!links.includes(expectedFontLink)) {
-      errors.push(`_headers route "${route}" must set "Link: ${expectedFontLink}"`);
-    }
-    if (links.some(link => /sprite\.svg/i.test(link) && /rel=preload/i.test(link))) {
-      errors.push(`_headers route "${route}" must not preload sprite.svg via Link header`);
-    }
+    assert(links.includes(expectedFontLink), `_headers route "${route}" must set "Link: ${expectedFontLink}"`);
+    assert(!(links.some(link => /sprite\.svg/i.test(link) && /rel=preload/i.test(link))), `_headers route "${route}" must not preload sprite.svg via Link header`);
   }
 
   const inlineStyleAttrRe = /\bstyle\s*=\s*["']/i;
@@ -416,15 +1558,9 @@ function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
     const lines = readText(relPath).split(/\r?\n/);
     for (let i = 0; i < lines.length; i++) {
       const line = lines[i];
-      if (inlineStyleAttrRe.test(line)) {
-        errors.push(`${relPath}:${i + 1} contains forbidden inline style="..." attribute (blocked by style-src 'self')`);
-      }
-      if (cssTextRe.test(line)) {
-        errors.push(`${relPath}:${i + 1} contains forbidden .style.cssText assignment (use individual CSSOM properties)`);
-      }
-      if (setAttrStyleRe.test(line)) {
-        errors.push(`${relPath}:${i + 1} contains forbidden setAttribute("style", ...) call (blocked by style-src 'self')`);
-      }
+      assert(!(inlineStyleAttrRe.test(line)), `${relPath}:${i + 1} contains forbidden inline style="..." attribute (blocked by style-src 'self')`);
+      assert(!(cssTextRe.test(line)), `${relPath}:${i + 1} contains forbidden .style.cssText assignment (use individual CSSOM properties)`);
+      assert(!(setAttrStyleRe.test(line)), `${relPath}:${i + 1} contains forbidden setAttribute("style", ...) call (blocked by style-src 'self')`);
     }
   }
 }
@@ -446,19 +1582,14 @@ function checkMinAssets(errors, assert, appJsFiles) {
   for (const rel of res.inlineBootStale) {
     errors.push(`Stale inline boot <script> out of sync with assets/js/theme-boot.js in ${rel} (run: node .github/validators/build-min-assets.mjs)`);
   }
-  if (res.headersHashStale) {
-    errors.push(`Stale CSP script-src hash in _headers (expected ${res.inlineBootHash}; run: node .github/validators/build-min-assets.mjs)`);
-  }
+  assert(!(res.headersHashStale), `Stale CSP script-src hash in _headers (expected ${res.inlineBootHash}; run: node .github/validators/build-min-assets.mjs)`);
   assert(!existsSync(repoPath("assets/js/theme-boot.min.js")), "Orphaned assets/js/theme-boot.min.js must remain deleted (inlined into HTML shells)");
   const { code: expectedBootCode } = buildInlineBoot();
   for (const htmlRel of INLINE_BOOT_HTML_PAGES) {
     const html = readText(htmlRel);
     assert(!html.includes("theme-boot.min.js"), `${htmlRel} must not reference external theme-boot.min.js`);
     const inlineScripts = extractInlineScripts(html);
-    assert(
-      inlineScripts.length === 1 && inlineScripts[0].code === expectedBootCode,
-      `${htmlRel} must contain exactly 1 inline <script> byte-identical to minified assets/js/theme-boot.js`
-    );
+    assert(inlineScripts.length === 1 && inlineScripts[0].code === expectedBootCode, `${htmlRel} must contain exactly 1 inline <script> byte-identical to minified assets/js/theme-boot.js`);
   }
 
   const minJsFiles = appJsFiles.filter(p => p.endsWith(".min.js"));
@@ -742,8 +1873,19 @@ async function dispatchFetchAndWait(sandbox, url, options = {}) {
 
 export async function validateSwCacheSafety() {
   const { errors, assert } = createAssert();
-
   const swSrc = readText("sw.js");
+  const mkRes = (body, contentType = "text/plain; charset=utf-8", status = 200, extra = {}) =>
+    new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { ...(contentType ? { "content-type": contentType } : {}), ...extra } });
+  const fetchText = async (sandbox, url, options = {}) => {
+    const res = await dispatchFetchAndWait(sandbox, url, options);
+    return { res, body: await res.clone().text() };
+  };
+  const dispatchSwMessage = async (sandbox, data) => {
+    const handlers = sandbox.listeners.get("message") || [];
+    let waitP = Promise.resolve();
+    handlers[0]({ data, waitUntil(p) { waitP = Promise.resolve(p); } });
+    await waitP;
+  };
 
   // 0. Static deployment safety: sw.js must never reference .assetsignore-excluded files
   //    (such as data/timing_windows.json), and must keep data/mafatih_index.json out of CORE_ASSETS.
@@ -788,10 +1930,7 @@ export async function validateSwCacheSafety() {
   const swRouteMatch = swSrc.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\n\};/);
   assert(Boolean(swSharedMatch && swRouteMatch), "sw.js must declare SHARED_SHELL_ASSETS_LIST and ROUTE_ASSETS");
   if (swSharedMatch && swRouteMatch) {
-    assert(
-      !swSharedMatch[1].includes("mafatih_index.json") && !swRouteMatch[1].includes("mafatih_index.json"),
-      "sw.js precache manifest must keep data/mafatih_index.json out of cold-boot precache"
-    );
+    assert(!swSharedMatch[1].includes("mafatih_index.json") && !swRouteMatch[1].includes("mafatih_index.json"), "sw.js precache manifest must keep data/mafatih_index.json out of cold-boot precache");
   }
   const assetsIgnoreRules = readText(".assetsignore")
     .split(/\r?\n/)
@@ -820,10 +1959,7 @@ export async function validateSwCacheSafety() {
     if (!p.includes("${")) swRuntimePaths.add(p);
   }
   for (const relPath of swRuntimePaths) {
-    assert(
-      !isExcludedByAssetsIgnore(relPath),
-      `sw.js runtime URL '${relPath}' is excluded by .assetsignore and will 404 in production`
-    );
+    assert(!isExcludedByAssetsIgnore(relPath), `sw.js runtime URL '${relPath}' is excluded by .assetsignore and will 404 in production`);
   }
 
   const cacheInfo = parseSwCacheInfo(swSrc);
@@ -848,23 +1984,13 @@ export async function validateSwCacheSafety() {
     "./data/mafatih_home_index.json"
   ];
   for (const asset of unversionedJsSamples) {
-    assert(
-      upgradeByUrl.get(asset) === "no-cache",
-      `sw.js upgrade precacheAssets must fetch unversioned ${asset} with { cache: 'no-cache' } to bypass 24h HTTP cache (got ${upgradeByUrl.get(asset)})`
-    );
+    assert(upgradeByUrl.get(asset) === "no-cache", `sw.js upgrade precacheAssets must fetch unversioned ${asset} with { cache: 'no-cache' } to bypass 24h HTTP cache (got ${upgradeByUrl.get(asset)})`);
   }
   const allCleanHtmlRoutes = ["./", "./calendar", "./library", "./tracker", "./settings", "./aml"];
   for (const route of allCleanHtmlRoutes) {
-    assert(
-      upgradeByUrl.get(route) === "no-cache",
-      `sw.js upgrade precacheAssets must fetch clean HTML route ${route} with { cache: 'no-cache' } (got ${upgradeByUrl.get(route)})`
-    );
+    assert(upgradeByUrl.get(route) === "no-cache", `sw.js upgrade precacheAssets must fetch clean HTML route ${route} with { cache: 'no-cache' } (got ${upgradeByUrl.get(route)})`);
   }
-  assert(
-    upgradeByUrl.get("./data/sources_catalog.json") === "no-cache" &&
-    upgradeByUrl.get("./data/cities.json") === "no-cache",
-    `sw.js upgrade precacheAssets must fetch ./data/sources_catalog.json and ./data/cities.json with { cache: 'no-cache' } (got sources=${upgradeByUrl.get("./data/sources_catalog.json")}, cities=${upgradeByUrl.get("./data/cities.json")})`
-  );
+  assert(upgradeByUrl.get("./data/sources_catalog.json") === "no-cache" && upgradeByUrl.get("./data/cities.json") === "no-cache", `sw.js upgrade precacheAssets must fetch ./data/sources_catalog.json and ./data/cities.json with { cache: 'no-cache' } (got sources=${upgradeByUrl.get("./data/sources_catalog.json")}, cities=${upgradeByUrl.get("./data/cities.json")})`);
 
   const secondaryVersionedAssets = [
     `./assets/css/calendar.min.css?v=${cacheVer}`,
@@ -901,10 +2027,7 @@ export async function validateSwCacheSafety() {
   ];
   const overlayWarmupAll = [...overlayWarmupVersioned, ...overlayWarmupUnversionedJs];
   for (const asset of secondaryUnversionedJs) {
-    assert(
-      upgradeByUrl.get(asset) === "no-cache",
-      `sw.js upgrade precacheAssets must fetch secondary unversioned JS ${asset} with { cache: 'no-cache' } (got ${upgradeByUrl.get(asset)})`
-    );
+    assert(upgradeByUrl.get(asset) === "no-cache", `sw.js upgrade precacheAssets must fetch secondary unversioned JS ${asset} with { cache: 'no-cache' } (got ${upgradeByUrl.get(asset)})`);
   }
 
   const versionedAndImmutableSamples = [
@@ -916,10 +2039,7 @@ export async function validateSwCacheSafety() {
     ...secondaryVersionedAssets
   ];
   for (const asset of versionedAndImmutableSamples) {
-    assert(
-      upgradeByUrl.get(asset) === "default",
-      `sw.js precacheAssets must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${upgradeByUrl.get(asset)})`
-    );
+    assert(upgradeByUrl.get(asset) === "default", `sw.js precacheAssets must fetch versioned/immutable ${asset} with { cache: 'default' } (got ${upgradeByUrl.get(asset)})`);
   }
 
   // 1b–1e. Behavioral tests: FRESH installs across /settings, no clients, /aml, and /
@@ -985,17 +2105,10 @@ export async function validateSwCacheSafety() {
   {
     const { sandbox: warmSandbox, fetchCalls: warmFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
     await dispatchLifecycle(warmSandbox, "install");
-    const msgHandlers = warmSandbox.listeners.get("message") || [];
-    assert(msgHandlers.length === 1, "sw.js must register a message listener");
-    const dispatchMsg = async data => {
-      let waitP = Promise.resolve();
-      msgHandlers[0]({ data, waitUntil(p) { waitP = Promise.resolve(p); } });
-      await waitP;
-    };
+    assert((warmSandbox.listeners.get("message") || []).length === 1, "sw.js must register a message listener");
     const beforeWarmCount = warmFetchCalls.length;
-    await dispatchMsg({ type: "WARM_SECONDARY_ROUTES" });
-    const warmedCalls = warmFetchCalls.slice(beforeWarmCount);
-    const warmedByUrl = new Map(warmedCalls.map(c => [c.url, c.cache]));
+    await dispatchSwMessage(warmSandbox, { type: "WARM_SECONDARY_ROUTES" });
+    const warmedByUrl = new Map(warmFetchCalls.slice(beforeWarmCount).map(c => [c.url, c.cache]));
     assert(!warmedByUrl.has("./"), "WARM_SECONDARY_ROUTES must skip already-cached active route ./");
     for (const route of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
       assert(warmedByUrl.get(route) === "force-cache", `WARM_SECONDARY_ROUTES must fetch missing route ${route} with { cache: 'force-cache' } (got ${warmedByUrl.get(route)})`);
@@ -1012,23 +2125,18 @@ export async function validateSwCacheSafety() {
       assert(Boolean(hit && hit.ok), `WARM_SECONDARY_ROUTES must populate ${key} in ${cacheName}`);
     }
     const afterFirstWarmCount = warmFetchCalls.length;
-    await dispatchMsg({ type: "WARM_SECONDARY_ROUTES" });
+    await dispatchSwMessage(warmSandbox, { type: "WARM_SECONDARY_ROUTES" });
     assert(warmFetchCalls.length === afterFirstWarmCount, `Second WARM_SECONDARY_ROUTES must issue 0 fetches when all 6 routes are cached (got ${warmFetchCalls.length - afterFirstWarmCount})`);
 
     // Network failure tolerance
-    const failSandbox = loadSwSandbox(swSrc, {
-      origin: ORIGIN,
-      fetchImpl: async () => { throw new Error("Simulated offline"); }
-    });
-    const failMsg = (failSandbox.listeners.get("message") || [])[0];
-    let failWait = Promise.resolve();
-    failMsg({ data: { type: "WARM_SECONDARY_ROUTES" }, waitUntil(p) { failWait = Promise.resolve(p); } });
-    await failWait;
+    const failSandbox = loadSwSandbox(swSrc, { origin: ORIGIN, fetchImpl: async () => { throw new Error("Simulated offline"); } });
+    await dispatchSwMessage(failSandbox, { type: "WARM_SECONDARY_ROUTES" });
   }
 
   // 2. Behavioral test: static asset fetch handler must NOT serve stale ?v= via ignoreSearch when online
   const oldAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${prevVer}`;
   const newAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer}`;
+  const JS_CT = "text/javascript; charset=utf-8";
 
   let onlineNetworkHits = 0;
   let forceOffline = false;
@@ -1040,21 +2148,12 @@ export async function validateSwCacheSafety() {
       onlineNetworkHits++;
       const urlStr = typeof input === "string" ? input : input.url;
       fetchInitLog.push({ url: urlStr, cache: init.cache || (typeof input === "object" && input && input.cache) || "default" });
-      return new Response(`fresh:${urlStr}`, {
-        status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" }
-      });
+      return mkRes(`fresh:${urlStr}`, JS_CT);
     }
   });
 
   const activeCache = await fetchSandbox.store.caches.open(cacheName);
-  await activeCache.put(
-    oldAssetUrl,
-    new Response(`stale:v${prevVer}`, {
-      status: 200,
-      headers: { "content-type": "text/javascript; charset=utf-8" }
-    })
-  );
+  await activeCache.put(oldAssetUrl, mkRes(`stale:v${prevVer}`, JS_CT));
 
   const fetchHandlers = fetchSandbox.listeners.get("fetch") || [];
   assert(fetchHandlers.length === 1, "sw.js must register a fetch listener");
@@ -1062,121 +2161,61 @@ export async function validateSwCacheSafety() {
   if (fetchHandlers.length > 0) {
     // 2a. Online: requesting ?v=N when only ?v=N-1 is cached MUST fetch ?v=N from network
     forceOffline = false;
-    const onlineRes = await dispatchFetchAndWait(fetchSandbox, newAssetUrl);
-    const onlineBody = await onlineRes.text();
-    assert(
-      onlineNetworkHits === 1 && onlineBody === `fresh:${newAssetUrl}`,
-      `sw.js fetch handler must fetch new ?v=${cacheVer} from network instead of serving stale ?v=${prevVer} via ignoreSearch (hits=${onlineNetworkHits}, body=${onlineBody})`
-    );
+    const { body: onlineBody } = await fetchText(fetchSandbox, newAssetUrl);
+    assert(onlineNetworkHits === 1 && onlineBody === `fresh:${newAssetUrl}`, `sw.js fetch handler must fetch new ?v=${cacheVer} from network instead of serving stale ?v=${prevVer} via ignoreSearch (hits=${onlineNetworkHits}, body=${onlineBody})`);
 
     // 2b. Offline: requesting an uncached ?v=N+1 when ?v=N is cached MUST fall back via ignoreSearch
     const futureAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
     forceOffline = true;
-    const offlineRes = await dispatchFetchAndWait(fetchSandbox, futureAssetUrl);
-    const offlineBody = await offlineRes.text();
-    assert(
-      offlineRes.status === 200 && (offlineBody === `fresh:${newAssetUrl}` || offlineBody === `stale:v${prevVer}`),
-      `sw.js fetch handler must fall back to cached version via ignoreSearch when offline (status=${offlineRes.status}, body=${offlineBody})`
-    );
+    const { res: offlineRes, body: offlineBody } = await fetchText(fetchSandbox, futureAssetUrl);
+    assert(offlineRes.status === 200 && (offlineBody === `fresh:${newAssetUrl}` || offlineBody === `stale:v${prevVer}`), `sw.js fetch handler must fall back to cached version via ignoreSearch when offline (status=${offlineRes.status}, body=${offlineBody})`);
 
     // 2c. Unversioned JS: cache-miss fetches with { cache: 'no-cache' }, warm hit serves cache-first from release-scoped CACHE_NAME, forceRefresh revalidates, offline serves cached copy
     const unversionedJsUrl = `${ORIGIN}/assets/js/tasbih-modal.js`;
     forceOffline = false;
     const hitsBeforeMiss = onlineNetworkHits;
-    const missJsRes = await dispatchFetchAndWait(fetchSandbox, unversionedJsUrl);
-    const missJsBody = await missJsRes.text();
+    const { body: missJsBody } = await fetchText(fetchSandbox, unversionedJsUrl);
     const missInit = fetchInitLog[fetchInitLog.length - 1];
-    assert(
-      onlineNetworkHits === hitsBeforeMiss + 1 &&
-      missInit && missInit.url === unversionedJsUrl && missInit.cache === "no-cache" &&
-      missJsBody === `fresh:${unversionedJsUrl}`,
-      `sw.js must fetch uncached unversioned JS from network with { cache: 'no-cache' } (hits=${onlineNetworkHits - hitsBeforeMiss}, cache=${missInit && missInit.cache}, body=${missJsBody})`
-    );
+    assert(onlineNetworkHits === hitsBeforeMiss + 1 && missInit?.url === unversionedJsUrl && missInit.cache === "no-cache" && missJsBody === `fresh:${unversionedJsUrl}`, `sw.js must fetch uncached unversioned JS from network with { cache: 'no-cache' } (hits=${onlineNetworkHits - hitsBeforeMiss}, cache=${missInit?.cache}, body=${missJsBody})`);
     // Warm hit: must serve cache-first from active release CACHE_NAME with 0 network hits
     const hitsBeforeWarm = onlineNetworkHits;
-    const warmJsRes = await dispatchFetchAndWait(fetchSandbox, unversionedJsUrl);
-    const warmJsBody = await warmJsRes.text();
-    assert(
-      onlineNetworkHits === hitsBeforeWarm && warmJsBody === `fresh:${unversionedJsUrl}`,
-      `sw.js must serve cached unversioned JS cache-first from ${cacheName} with 0 network fetches (hits=${onlineNetworkHits - hitsBeforeWarm}, body=${warmJsBody})`
-    );
+    const { body: warmJsBody } = await fetchText(fetchSandbox, unversionedJsUrl);
+    assert(onlineNetworkHits === hitsBeforeWarm && warmJsBody === `fresh:${unversionedJsUrl}`, `sw.js must serve cached unversioned JS cache-first from ${cacheName} with 0 network fetches (hits=${onlineNetworkHits - hitsBeforeWarm}, body=${warmJsBody})`);
     // forceRefresh (reload): must revalidate from network
     const hitsBeforeReload = onlineNetworkHits;
-    const reloadJsRes = await dispatchFetchAndWait(fetchSandbox, unversionedJsUrl, { cache: "reload" });
-    const reloadJsBody = await reloadJsRes.text();
-    assert(
-      onlineNetworkHits === hitsBeforeReload + 1 && reloadJsBody === `fresh:${unversionedJsUrl}`,
-      `sw.js must revalidate unversioned JS on forceRefresh reload (hits=${onlineNetworkHits - hitsBeforeReload}, body=${reloadJsBody})`
-    );
+    const { body: reloadJsBody } = await fetchText(fetchSandbox, unversionedJsUrl, { cache: "reload" });
+    assert(onlineNetworkHits === hitsBeforeReload + 1 && reloadJsBody === `fresh:${unversionedJsUrl}`, `sw.js must revalidate unversioned JS on forceRefresh reload (hits=${onlineNetworkHits - hitsBeforeReload}, body=${reloadJsBody})`);
     // Offline: unversioned JS MUST fall back to cached copy
     forceOffline = true;
-    const offlineJsRes = await dispatchFetchAndWait(fetchSandbox, unversionedJsUrl);
-    const offlineJsBody = await offlineJsRes.text();
-    assert(
-      offlineJsRes.status === 200 && offlineJsBody === `fresh:${unversionedJsUrl}`,
-      `sw.js must fall back to cached unversioned JS when offline (status=${offlineJsRes.status}, body=${offlineJsBody})`
-    );
+    const { res: offlineJsRes, body: offlineJsBody } = await fetchText(fetchSandbox, unversionedJsUrl);
+    assert(offlineJsRes.status === 200 && offlineJsBody === `fresh:${unversionedJsUrl}`, `sw.js must fall back to cached unversioned JS when offline (status=${offlineJsRes.status}, body=${offlineJsBody})`);
 
     // 2d. Online: HTML navigation (tracker.html) is cache-first: the cached copy is served instantly with 0 network fetches and 0 cache rewrites
     const navHtmlUrl = `${ORIGIN}/tracker.html`;
-    await activeCache.put(
-      "./tracker.html",
-      new Response("<html>cached-tracker</html>", {
-        status: 200,
-        headers: { "content-type": "text/html; charset=utf-8" }
-      })
-    );
+    await activeCache.put("./tracker.html", htmlRes("<html>cached-tracker</html>"));
     forceOffline = false;
     const hitsBeforeNav = onlineNetworkHits;
-    const freshNavRes = await dispatchFetchAndWait(fetchSandbox, navHtmlUrl);
-    const freshNavBody = await freshNavRes.clone().text();
-    assert(
-      freshNavBody === "<html>cached-tracker</html>" && onlineNetworkHits === hitsBeforeNav,
-      `sw.js must serve cached HTML cache-first without network refetch (got ${freshNavBody}, netHits=${onlineNetworkHits - hitsBeforeNav})`
-    );
+    const { body: freshNavBody } = await fetchText(fetchSandbox, navHtmlUrl);
+    assert(freshNavBody === "<html>cached-tracker</html>" && onlineNetworkHits === hitsBeforeNav, `sw.js must serve cached HTML cache-first without network refetch (got ${freshNavBody}, netHits=${onlineNetworkHits - hitsBeforeNav})`);
     const stillCachedNav = await activeCache.match("./tracker.html");
     const stillCachedNavBody = stillCachedNav ? await stillCachedNav.clone().text() : "";
-    assert(
-      stillCachedNavBody === "<html>cached-tracker</html>",
-      `sw.js must keep cached HTML intact without background overwrite (cache has ${stillCachedNavBody})`
-    );
+    assert(stillCachedNavBody === "<html>cached-tracker</html>", `sw.js must keep cached HTML intact without background overwrite (cache has ${stillCachedNavBody})`);
     forceOffline = true;
-    const offlineNavRes = await dispatchFetchAndWait(fetchSandbox, navHtmlUrl);
-    const offlineNavBody = await offlineNavRes.clone().text();
-    assert(
-      offlineNavRes.status === 200 && offlineNavBody === "<html>cached-tracker</html>",
-      `sw.js must serve cached HTML on navigation when offline (status=${offlineNavRes.status}, body=${offlineNavBody})`
-    );
+    const { res: offlineNavRes, body: offlineNavBody } = await fetchText(fetchSandbox, navHtmlUrl);
+    assert(offlineNavRes.status === 200 && offlineNavBody === "<html>cached-tracker</html>", `sw.js must serve cached HTML on navigation when offline (status=${offlineNavRes.status}, body=${offlineNavBody})`);
 
     // 2e. Mid-upgrade mismatch guard: once a newer ?v=N+1 asset is fetched online, unversioned JS switches to network-first (bypassing stale vN cache) while still falling back offline
     const staleStateUrl = `${ORIGIN}/assets/js/state.js`;
-    await activeCache.put(
-      staleStateUrl,
-      new Response(`stale:state:v${cacheVer}`, {
-        status: 200,
-        headers: { "content-type": "text/javascript; charset=utf-8" }
-      })
-    );
+    await activeCache.put(staleStateUrl, mkRes(`stale:state:v${cacheVer}`, JS_CT));
     forceOffline = false;
     const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
-    const nextVerRes = await dispatchFetchAndWait(fetchSandbox, nextVerAssetUrl);
-    assert(
-      nextVerRes.status === 200 && (await nextVerRes.text()) === `fresh:${nextVerAssetUrl}`,
-      `sw.js must fetch newer ?v=${cacheVer + 1} asset online`
-    );
-    const upgradedStateRes = await dispatchFetchAndWait(fetchSandbox, staleStateUrl);
-    const upgradedStateBody = await upgradedStateRes.text();
-    assert(
-      upgradedStateBody === `fresh:${staleStateUrl}`,
-      `sw.js must serve fresh network state.js after observing newer ?v=${cacheVer + 1} asset online (got ${upgradedStateBody})`
-    );
+    const { res: nextVerRes, body: nextVerBody } = await fetchText(fetchSandbox, nextVerAssetUrl);
+    assert(nextVerRes.status === 200 && nextVerBody === `fresh:${nextVerAssetUrl}`, `sw.js must fetch newer ?v=${cacheVer + 1} asset online`);
+    const { body: upgradedStateBody } = await fetchText(fetchSandbox, staleStateUrl);
+    assert(upgradedStateBody === `fresh:${staleStateUrl}`, `sw.js must serve fresh network state.js after observing newer ?v=${cacheVer + 1} asset online (got ${upgradedStateBody})`);
     forceOffline = true;
-    const offlineUpgradedStateRes = await dispatchFetchAndWait(fetchSandbox, staleStateUrl);
-    const offlineUpgradedStateBody = await offlineUpgradedStateRes.text();
-    assert(
-      offlineUpgradedStateRes.status === 200 && offlineUpgradedStateBody === `stale:state:v${cacheVer}`,
-      `sw.js must still fall back to cached state.js when offline during upgrade (status=${offlineUpgradedStateRes.status}, body=${offlineUpgradedStateBody})`
-    );
+    const { res: offlineUpgradedStateRes, body: offlineUpgradedStateBody } = await fetchText(fetchSandbox, staleStateUrl);
+    assert(offlineUpgradedStateRes.status === 200 && offlineUpgradedStateBody === `stale:state:v${cacheVer}`, `sw.js must still fall back to cached state.js when offline during upgrade (status=${offlineUpgradedStateRes.status}, body=${offlineUpgradedStateBody})`);
 
     // 2f. Streaming navigation HTML on cache misses: e.respondWith() must resolve before res.clone().text() and self.registration.update() finish,
     // while e.waitUntil() still caches same-version HTML and skips caching while calling self.registration.update() on version mismatch.
@@ -1238,25 +2277,16 @@ export async function validateSwCacheSafety() {
 
       const sameVerRes = await sameVerEvent.responsePromise;
       await new Promise(resolve => setTimeout(resolve, 10));
-      assert(
-        sameVerRes.status === 200 && sameVerRes.bodyUsed === false && !sameVerWaitDone,
-        `sw.js must resolve e.respondWith() before streaming HTML body finishes decoding on same-version cache miss (status=${sameVerRes.status}, bodyUsed=${sameVerRes.bodyUsed}, waitDone=${sameVerWaitDone})`
-      );
+      assert(sameVerRes.status === 200 && sameVerRes.bodyUsed === false && !sameVerWaitDone, `sw.js must resolve e.respondWith() before streaming HTML body finishes decoding on same-version cache miss (status=${sameVerRes.status}, bodyUsed=${sameVerRes.bodyUsed}, waitDone=${sameVerWaitDone})`);
       const cachedBeforeFinish = await navStreamCache.match("./calendar.html");
-      assert(
-        !cachedBeforeFinish,
-        "sw.js must not cache navigation HTML before body version inspection finishes"
-      );
+      assert(!cachedBeforeFinish, "sw.js must not cache navigation HTML before body version inspection finishes");
 
       sameVerStream.finish(sameVerHtml);
       const sameVerBody = await sameVerRes.text();
       await sameVerEvent.waitUntilPromise;
       const cachedSameVer = await navStreamCache.match("./calendar.html");
       const cachedSameVerBody = cachedSameVer ? await cachedSameVer.clone().text() : "";
-      assert(
-        sameVerBody === sameVerHtml && cachedSameVerBody === sameVerHtml && updateCalls === 0,
-        `sw.js must deliver streamed same-version HTML and cache it in e.waitUntil() without calling registration.update() (bodyMatch=${sameVerBody === sameVerHtml}, cacheMatch=${cachedSameVerBody === sameVerHtml}, updateCalls=${updateCalls})`
-      );
+      assert(sameVerBody === sameVerHtml && cachedSameVerBody === sameVerHtml && updateCalls === 0, `sw.js must deliver streamed same-version HTML and cache it in e.waitUntil() without calling registration.update() (bodyMatch=${sameVerBody === sameVerHtml}, cacheMatch=${cachedSameVerBody === sameVerHtml}, updateCalls=${updateCalls})`);
 
       // Version-mismatch cache miss (/library): respondWith resolves before body decode and registration.update(); waitUntil triggers update() and skips caching
       const mismatchStream = createStreamingHtmlResponse();
@@ -1272,26 +2302,17 @@ export async function validateSwCacheSafety() {
 
       const mismatchRes = await mismatchEvent.responsePromise;
       await new Promise(resolve => setTimeout(resolve, 10));
-      assert(
-        mismatchRes.status === 200 && mismatchRes.bodyUsed === false && updateCalls === 0 && !mismatchWaitDone,
-        `sw.js must resolve e.respondWith() before res.clone().text() and self.registration.update() on version-mismatch cache miss (status=${mismatchRes.status}, bodyUsed=${mismatchRes.bodyUsed}, updateCalls=${updateCalls}, waitDone=${mismatchWaitDone})`
-      );
+      assert(mismatchRes.status === 200 && mismatchRes.bodyUsed === false && updateCalls === 0 && !mismatchWaitDone, `sw.js must resolve e.respondWith() before res.clone().text() and self.registration.update() on version-mismatch cache miss (status=${mismatchRes.status}, bodyUsed=${mismatchRes.bodyUsed}, updateCalls=${updateCalls}, waitDone=${mismatchWaitDone})`);
 
       mismatchStream.finish(mismatchHtml);
       const mismatchBody = await mismatchRes.text();
       await new Promise(resolve => setTimeout(resolve, 20));
-      assert(
-        updateCalls === 1 && !mismatchWaitDone,
-        `sw.js e.waitUntil() must invoke and await self.registration.update() on version mismatch (updateCalls=${updateCalls}, waitDone=${mismatchWaitDone})`
-      );
+      assert(updateCalls === 1 && !mismatchWaitDone, `sw.js e.waitUntil() must invoke and await self.registration.update() on version mismatch (updateCalls=${updateCalls}, waitDone=${mismatchWaitDone})`);
 
       updateDeferred.resolve();
       await mismatchEvent.waitUntilPromise;
       const cachedMismatch = await navStreamCache.match("./library.html");
-      assert(
-        mismatchBody === mismatchHtml && !cachedMismatch && mismatchWaitDone,
-        `sw.js must skip caching version-mismatched HTML while still delivering the response (bodyMatch=${mismatchBody === mismatchHtml}, cached=${Boolean(cachedMismatch)}, waitDone=${mismatchWaitDone})`
-      );
+      assert(mismatchBody === mismatchHtml && !cachedMismatch && mismatchWaitDone, `sw.js must skip caching version-mismatched HTML while still delivering the response (bodyMatch=${mismatchBody === mismatchHtml}, cached=${Boolean(cachedMismatch)}, waitDone=${mismatchWaitDone})`);
 
       // Redirected 200 navigation response (/settings): sanitized before returning and still cached on same-version
       const redirectedRes = new Response(
@@ -1307,10 +2328,7 @@ export async function validateSwCacheSafety() {
       const sanitizedNavRes = await redirectedEvent.responsePromise;
       await redirectedEvent.waitUntilPromise;
       const cachedRedirected = await navStreamCache.match("./settings.html");
-      assert(
-        sanitizedNavRes.status === 200 && !sanitizedNavRes.redirected && Boolean(cachedRedirected),
-        `sw.js must sanitize redirected navigation responses before returning and still cache same-version HTML (redirected=${sanitizedNavRes.redirected}, cached=${Boolean(cachedRedirected)})`
-      );
+      assert(sanitizedNavRes.status === 200 && !sanitizedNavRes.redirected && Boolean(cachedRedirected), `sw.js must sanitize redirected navigation responses before returning and still cache same-version HTML (redirected=${sanitizedNavRes.redirected}, cached=${Boolean(cachedRedirected)})`);
 
       // Non-200 navigation response (/aml): returned without caching
       nextNavResponse = new Response("Server Error", {
@@ -1324,20 +2342,14 @@ export async function validateSwCacheSafety() {
       const errorNavRes = await errorNavEvent.responsePromise;
       await errorNavEvent.waitUntilPromise;
       const cachedErrorNav = await navStreamCache.match("./aml.html");
-      assert(
-        errorNavRes.status === 500 && !cachedErrorNav,
-        `sw.js must return non-200 navigation responses without caching (status=${errorNavRes.status}, cached=${Boolean(cachedErrorNav)})`
-      );
+      assert(errorNavRes.status === 500 && !cachedErrorNav, `sw.js must return non-200 navigation responses without caching (status=${errorNavRes.status}, cached=${Boolean(cachedErrorNav)})`);
     }
 
     // 2g. /assets/audio/ cache-on-miss (200 OK), non-caching for 206 Partial Content / non-200, concurrent request coalescing, and quota-error resilience
     {
       let audioFetchCalls = 0;
       const audioFetchUrls = [];
-      let audioFetchHandler = async () => new Response("mp3-default", {
-        status: 200,
-        headers: { "content-type": "audio/mpeg" }
-      });
+      let audioFetchHandler = async () => mp3Res("mp3-default");
       const audioSandbox = loadSwSandbox(swSrc, {
         origin: ORIGIN,
         fetchImpl: async (input, init) => {
@@ -1355,14 +2367,13 @@ export async function validateSwCacheSafety() {
         // 2g-i. 200 OK audio miss is cached in amli-audio-v2 and warm hit skips network
         const najafUrl = `${ORIGIN}/assets/audio/adhan-najaf.mp3`;
         audioFetchHandler = async () => mp3Res("mp3-najaf");
-        const missAudioRes = await dispatchFetchAndWait(audioSandbox, najafUrl, { mode: "no-cors" });
-        const missAudioBody = await missAudioRes.text();
+        const { res: missAudioRes, body: missAudioBody } = await fetchText(audioSandbox, najafUrl, { mode: "no-cors" });
         const cachedAudioHit = await audioCache.match(najafUrl);
         const cachedAudioBody = cachedAudioHit ? await cachedAudioHit.clone().text() : "";
         assert(missAudioRes.status === 200 && missAudioBody === "mp3-najaf" && audioFetchCalls === 1 && cachedAudioBody === "mp3-najaf", `sw.js must cache 200 OK /assets/audio/ miss into amli-audio-v2 (status=${missAudioRes.status}, fetchCalls=${audioFetchCalls}, cachedBody=${cachedAudioBody})`);
 
-        const warmAudioRes = await dispatchFetchAndWait(audioSandbox, najafUrl, { mode: "no-cors" });
-        assert(warmAudioRes.status === 200 && (await warmAudioRes.clone().text()) === "mp3-najaf" && audioFetchCalls === 1, `sw.js must serve cached /assets/audio/ warm hit with 0 network fetches (fetchCalls=${audioFetchCalls})`);
+        const { res: warmAudioRes, body: warmAudioBody } = await fetchText(audioSandbox, najafUrl, { mode: "no-cors" });
+        assert(warmAudioRes.status === 200 && warmAudioBody === "mp3-najaf" && audioFetchCalls === 1, `sw.js must serve cached /assets/audio/ warm hit with 0 network fetches (fetchCalls=${audioFetchCalls})`);
 
         // 2g-ii. Redirected 200 OK audio response is sanitized before caching
         const hijazUrl = `${ORIGIN}/assets/audio/adhan-hijaz.mp3`;
@@ -1378,7 +2389,7 @@ export async function validateSwCacheSafety() {
         // 2g-iii. 206 Partial Content and non-200 audio responses must NOT be cached
         for (const [label, url, handler, opts, expectedStatus, expectedBody] of [
           ["206 Partial Content", `${ORIGIN}/assets/audio/adhan-mashhad.mp3`, async () => mp3Res("partial-bytes", 206, { "content-range": "bytes 0-12/87684" }), { mode: "no-cors", headers: { range: "bytes=0-12" } }, 206, "partial-bytes"],
-          ["non-200", `${ORIGIN}/assets/audio/adhan-missing.mp3`, async () => new Response("Server Error", { status: 500 }), { mode: "no-cors" }, 500, null]
+          ["non-200", `${ORIGIN}/assets/audio/adhan-missing.mp3`, async () => mkRes("Server Error", "", 500), { mode: "no-cors" }, 500, null]
         ]) {
           audioFetchHandler = handler;
           const res = await dispatchFetchAndWait(audioSandbox, url, opts);
@@ -1398,11 +2409,7 @@ export async function validateSwCacheSafety() {
         await Promise.all([concurrentEv1.waitUntilPromise, concurrentEv2.waitUntilPromise]);
         const [concurrentBody1, concurrentBody2] = await Promise.all([concurrentRes1.text(), concurrentRes2.clone().text()]);
         const cachedCoalesced = await audioCache.match(coalesceUrl);
-        assert(
-          audioFetchCalls === fetchesBeforeCoalesce + 1 && concurrentRes1.status === 200 && concurrentRes2.status === 200 &&
-          concurrentBody1 === "mp3-coalesced" && concurrentBody2 === "mp3-coalesced" && Boolean(cachedCoalesced),
-          `sw.js must coalesce concurrent uncached /assets/audio/ fetches into 1 network fetch (deltaFetches=${audioFetchCalls - fetchesBeforeCoalesce}, cached=${Boolean(cachedCoalesced)})`
-        );
+        assert(audioFetchCalls === fetchesBeforeCoalesce + 1 && concurrentRes1.status === 200 && concurrentRes2.status === 200 && concurrentBody1 === "mp3-coalesced" && concurrentBody2 === "mp3-coalesced" && Boolean(cachedCoalesced), `sw.js must coalesce concurrent uncached /assets/audio/ fetches into 1 network fetch (deltaFetches=${audioFetchCalls - fetchesBeforeCoalesce}, cached=${Boolean(cachedCoalesced)})`);
 
         // 2g-v. Cache Storage quota error inside e.waitUntil must not interrupt 200 OK playback
         let quotaPutAttempts = 0;
@@ -1417,8 +2424,7 @@ export async function validateSwCacheSafety() {
           },
           fetchImpl: async () => mp3Res("mp3-quota")
         });
-        const quotaRes = await dispatchFetchAndWait(quotaSandbox, `${ORIGIN}/assets/audio/adhan-quota.mp3`, { mode: "no-cors" });
-        const quotaBody = await quotaRes.text();
+        const { res: quotaRes, body: quotaBody } = await fetchText(quotaSandbox, `${ORIGIN}/assets/audio/adhan-quota.mp3`, { mode: "no-cors" });
         assert(quotaRes.status === 200 && quotaBody === "mp3-quota" && quotaPutAttempts === 1, `sw.js must catch Cache Storage quota errors in e.waitUntil without interrupting audio playback (status=${quotaRes.status}, body=${quotaBody}, putAttempts=${quotaPutAttempts})`);
       }
     }
@@ -1557,27 +2563,13 @@ export async function validateSwCacheSafety() {
       fetchImpl: async input => {
         const urlStr = typeof input === "string" ? input : input.url;
         if (deedOffline) throw new Error("Network offline");
-        if (urlStr.endsWith("/assets/icons/favicon.svg")) {
-          return new Response("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 64 64\"></svg>", {
-            status: 200,
-            headers: { "content-type": "image/svg+xml" }
-          });
-        }
+        if (urlStr.endsWith("/assets/icons/favicon.svg")) return mkRes('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"></svg>', "image/svg+xml");
         if (urlStr.endsWith("/data/details/chunk_2.json")) {
-          return new Response(JSON.stringify({
-            "58": {
-              id: 58,
-              title: "دعاء كميل",
-              arabic_text: "اللهم إني أسألك",
-              verification_status: "verified",
-              citations: [{ source_id: "misbah_al_mutahajjid" }]
-            }
-          }), {
-            status: 200,
-            headers: { "content-type": "application/json; charset=utf-8" }
+          return jsonRes({
+            "58": { id: 58, title: "دعاء كميل", arabic_text: "اللهم إني أسألك", verification_status: "verified", citations: [{ source_id: "misbah_al_mutahajjid" }] }
           });
         }
-        return new Response("not found", { status: 404 });
+        return mkRes("not found", "", 404);
       }
     });
 
@@ -1587,10 +2579,7 @@ export async function validateSwCacheSafety() {
     assert(favRes.status === 200, `favicon.svg fetch must return 200 (got ${favRes.status})`);
     const immutableCache = await deedSandbox.store.caches.open("amli-static-v2");
     const releaseCache = await deedSandbox.store.caches.open(cacheName);
-    assert(
-      Boolean(await immutableCache.match(faviconUrl)) && !(await releaseCache.match(faviconUrl)),
-      "favicon.svg must be cached in amli-static-v2 (STATIC_IMMUTABLE_CACHE) and not in release CACHE_NAME"
-    );
+    assert(Boolean(await immutableCache.match(faviconUrl)) && !(await releaseCache.match(faviconUrl)), "favicon.svg must be cached in amli-static-v2 (STATIC_IMMUTABLE_CACHE) and not in release CACHE_NAME");
     deedOffline = true;
     const favOfflineRes = await dispatchFetchAndWait(deedSandbox, faviconUrl);
     assert(favOfflineRes.status === 200, `favicon.svg must be served from amli-static-v2 offline (got ${favOfflineRes.status})`);
@@ -1602,19 +2591,12 @@ export async function validateSwCacheSafety() {
     const chunk2Res = await dispatchFetchAndWait(deedSandbox, chunk2Url);
     assert(chunk2Res.status === 200, `/data/details/chunk_2.json fetch must return 200 (got ${chunk2Res.status})`);
     const detailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
-    assert(
-      Boolean(await detailCache.match(chunk2Url)) && !(await releaseCache.match(chunk2Url)),
-      `/data/details/chunk_2.json must be stored in ${DETAIL_CACHE_NAME} and not in ${cacheName}`
-    );
+    assert(Boolean(await detailCache.match(chunk2Url)) && !(await releaseCache.match(chunk2Url)), `/data/details/chunk_2.json must be stored in ${DETAIL_CACHE_NAME} and not in ${cacheName}`);
 
     const legacyDeedUrl = `${ORIGIN}/data/deeds/10.json`;
     const legacyCitUrl = `${ORIGIN}/data/citations/chunk_0.json`;
-    await detailCache.put(legacyDeedUrl, new Response(JSON.stringify({ id: 10 }), {
-      status: 200, headers: { "content-type": "application/json; charset=utf-8" }
-    }));
-    await detailCache.put(legacyCitUrl, new Response(JSON.stringify({ "10": { citations: [] } }), {
-      status: 200, headers: { "content-type": "application/json; charset=utf-8" }
-    }));
+    await detailCache.put(legacyDeedUrl, jsonRes({ id: 10 }));
+    await detailCache.put(legacyCitUrl, jsonRes({ "10": { citations: [] } }));
 
     const upgradedSwSrc = swSrc.replace(`const CACHE_NAME = '${cacheName}';`, `const CACHE_NAME = 'amli-v${cacheVer + 1}';`);
     const upgradedSandbox = loadSwSandbox(upgradedSwSrc, {
@@ -1623,19 +2605,10 @@ export async function validateSwCacheSafety() {
     });
     await dispatchLifecycle(upgradedSandbox, "activate");
     const remainingCaches = await deedSandbox.store.caches.keys();
-    assert(
-      !remainingCaches.includes(cacheName) && remainingCaches.includes(DETAIL_CACHE_NAME),
-      `Release upgrade activate must delete ${cacheName} while preserving ${DETAIL_CACHE_NAME} (remaining: ${remainingCaches.join(", ")})`
-    );
+    assert(!remainingCaches.includes(cacheName) && remainingCaches.includes(DETAIL_CACHE_NAME), `Release upgrade activate must delete ${cacheName} while preserving ${DETAIL_CACHE_NAME} (remaining: ${remainingCaches.join(", ")})`);
     const upgradedDetailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
-    assert(
-      Boolean(await upgradedDetailCache.match(chunk2Url)),
-      "/data/details/chunk_2.json must survive release upgrade in DETAIL_CACHE_NAME"
-    );
-    assert(
-      !(await upgradedDetailCache.match(legacyDeedUrl)) && !(await upgradedDetailCache.match(legacyCitUrl)),
-      "Legacy /data/deeds/ and /data/citations/ entries must be evicted on activate"
-    );
+    assert(Boolean(await upgradedDetailCache.match(chunk2Url)), "/data/details/chunk_2.json must survive release upgrade in DETAIL_CACHE_NAME");
+    assert(!(await upgradedDetailCache.match(legacyDeedUrl)) && !(await upgradedDetailCache.match(legacyCitUrl)), "Legacy /data/deeds/ and /data/citations/ entries must be evicted on activate");
   }
 
   // 5c. End-to-end Offline Library Pack durability through SW before and after release upgrade
@@ -1688,11 +2661,11 @@ export async function validateSwCacheSafety() {
     const e2eOriginFetch = async input => {
       const urlStr = typeof input === "string" ? input : input.url;
       if (e2eOffline) throw new Error("Network offline");
-      if (urlStr.includes("timing_windows.json") || urlStr.includes("offline_fallback_cities.json")) return new Response("Not Found", { status: 404 });
+      if (urlStr.includes("timing_windows.json") || urlStr.includes("offline_fallback_cities.json")) return mkRes("Not Found", "", 404);
       if (urlStr.endsWith("mafatih_index.json")) return jsonRes(fullIndexRows);
       if (urlStr.endsWith("sources_catalog.json")) return jsonRes(sourcesRows);
       if (urlStr.endsWith("details/chunk_3.json")) return jsonRes(combinedChunk7);
-      return new Response("ok", { status: 200, headers: { "content-type": "text/plain; charset=utf-8" } });
+      return mkRes("ok");
     };
 
     const e2eSandbox = loadSwSandbox(swSrc, { origin: ORIGIN, fetchImpl: e2eOriginFetch });
@@ -1719,12 +2692,7 @@ export async function validateSwCacheSafety() {
 
     const e2eDetailCache = await e2eSandbox.store.caches.open(DETAIL_CACHE_NAME);
     const e2eReleaseCache = await e2eSandbox.store.caches.open(cacheName);
-    assert(
-      Boolean(await e2eDetailCache.match(`${ORIGIN}/data/mafatih_index.json`)) &&
-      !(await e2eReleaseCache.match(`${ORIGIN}/data/mafatih_index.json`)) &&
-      Boolean(await e2eDetailCache.match(`${ORIGIN}/data/details/chunk_3.json`)),
-      "downloadOfflineLibraryPack() through SW must cache data/mafatih_index.json and data/details/chunk_3.json in DETAIL_CACHE_NAME"
-    );
+    assert(Boolean(await e2eDetailCache.match(`${ORIGIN}/data/mafatih_index.json`)) && !(await e2eReleaseCache.match(`${ORIGIN}/data/mafatih_index.json`)) && Boolean(await e2eDetailCache.match(`${ORIGIN}/data/details/chunk_3.json`)), "downloadOfflineLibraryPack() through SW must cache data/mafatih_index.json and data/details/chunk_3.json in DETAIL_CACHE_NAME");
 
     // Simulate SW release upgrade and verify combined chunk 7 remains readable offline
     const nextCacheName = `amli-v${cacheVer + 1}`;
@@ -1870,26 +2838,10 @@ export async function validateSwCacheSafety() {
     // Seed obsolete cache + 8 legacy deeds + 2 legacy citation chunks + v1 marker + 1 combined chunk
     await rawCleanupOpen("amli-v1");
     const seedDetailCache = await rawCleanupOpen(DETAIL_CACHE_NAME);
-    for (let i = 1; i <= 8; i++) {
-      await seedDetailCache.put(`${ORIGIN}/data/deeds/${i}.json`, new Response(JSON.stringify({ id: i }), {
-        status: 200,
-        headers: { "content-type": "application/json; charset=utf-8" }
-      }));
-    }
-    for (let i = 0; i <= 1; i++) {
-      await seedDetailCache.put(`${ORIGIN}/data/citations/chunk_${i}.json`, new Response("{}", {
-        status: 200,
-        headers: { "content-type": "application/json; charset=utf-8" }
-      }));
-    }
-    await seedDetailCache.put(`${ORIGIN}/__deed_source_migration_v1__.json`, new Response("{\"ok\":true}", {
-      status: 200,
-      headers: { "content-type": "application/json; charset=utf-8" }
-    }));
-    await seedDetailCache.put(`${ORIGIN}/data/details/chunk_0.json`, new Response("{}", {
-      status: 200,
-      headers: { "content-type": "application/json; charset=utf-8" }
-    }));
+    for (let i = 1; i <= 8; i++) await seedDetailCache.put(`${ORIGIN}/data/deeds/${i}.json`, jsonRes({ id: i }));
+    for (let i = 0; i <= 1; i++) await seedDetailCache.put(`${ORIGIN}/data/citations/chunk_${i}.json`, jsonRes("{}"));
+    await seedDetailCache.put(`${ORIGIN}/__deed_source_migration_v1__.json`, jsonRes('{"ok":true}'));
+    await seedDetailCache.put(`${ORIGIN}/data/details/chunk_0.json`, jsonRes("{}"));
 
     // 8a. First upgrade: claim before cleanup, concurrency <= 4, all legacy deeds/citations/v1 marker evicted, chunk preserved, v2 marker written
     await dispatchLifecycle(cleanupSandbox, "activate");
@@ -1897,14 +2849,8 @@ export async function validateSwCacheSafety() {
     const preloadDisableIdx = orderEvents.indexOf("navigationPreload.disable");
     const preloadEnableIdx = orderEvents.indexOf("navigationPreload.enable");
     const keysIdx = orderEvents.indexOf("detailCache.keys");
-    assert(
-      preloadEnableIdx === -1 && preloadDisableIdx !== -1 && claimIdx !== -1 && keysIdx !== -1 && preloadDisableIdx < keysIdx && claimIdx < keysIdx,
-      `navigationPreload.disable and clients.claim must run before detailCache.keys without enabling navigationPreload (order: ${orderEvents.slice(0, 6).join(" -> ")})`
-    );
-    assert(
-      peakDeleteConcurrency >= 2 && peakDeleteConcurrency <= 4,
-      `Legacy detail cleanup concurrency must be bounded to PRECACHE_CONCURRENCY (4), got peak=${peakDeleteConcurrency}`
-    );
+    assert(preloadEnableIdx === -1 && preloadDisableIdx !== -1 && claimIdx !== -1 && keysIdx !== -1 && preloadDisableIdx < keysIdx && claimIdx < keysIdx, `navigationPreload.disable and clients.claim must run before detailCache.keys without enabling navigationPreload (order: ${orderEvents.slice(0, 6).join(" -> ")})`);
+    assert(peakDeleteConcurrency >= 2 && peakDeleteConcurrency <= 4, `Legacy detail cleanup concurrency must be bounded to PRECACHE_CONCURRENCY (4), got peak=${peakDeleteConcurrency}`);
     for (let i = 1; i <= 8; i++) {
       assert(!(await seedDetailCache.match(`${ORIGIN}/data/deeds/${i}.json`)), `Legacy /data/deeds/${i}.json must be deleted`);
     }
@@ -1913,10 +2859,7 @@ export async function validateSwCacheSafety() {
     }
     assert(!(await seedDetailCache.match(`${ORIGIN}/__deed_source_migration_v1__.json`)), "Legacy v1 migration marker must be deleted");
     assert(Boolean(await seedDetailCache.match(`${ORIGIN}/data/details/chunk_0.json`)), "Combined detail chunk must be preserved");
-    assert(
-      Boolean(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)),
-      "One-time cleanup marker ./__legacy_deed_citation_cleanup_v2__.json must be written after full cleanup"
-    );
+    assert(Boolean(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)), "One-time cleanup marker ./__legacy_deed_citation_cleanup_v2__.json must be written after full cleanup");
 
     // 8b. Second upgrade skips detailCache.keys() when v2 marker is present
     keysCallCount = 0;
@@ -1926,37 +2869,21 @@ export async function validateSwCacheSafety() {
       store: cleanupSandbox.store
     });
     await dispatchLifecycle(secondUpgradeSandbox, "activate");
-    assert(
-      keysCallCount === 0,
-      `Second SW upgrade must skip detailCache.keys() when v2 cleanup marker exists (got keysCallCount=${keysCallCount})`
-    );
+    assert(keysCallCount === 0, `Second SW upgrade must skip detailCache.keys() when v2 cleanup marker exists (got keysCallCount=${keysCallCount})`);
 
     // 8c. Mid-scan delete error skips writing v2 marker so next activate retries cleanup
     await seedDetailCache.delete(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`);
-    await seedDetailCache.put(`${ORIGIN}/data/deeds/99.json`, new Response(JSON.stringify({ id: 99 }), {
-      status: 200,
-      headers: { "content-type": "application/json; charset=utf-8" }
-    }));
+    await seedDetailCache.put(`${ORIGIN}/data/deeds/99.json`, jsonRes({ id: 99 }));
     failOnDeleteUrl = "/data/deeds/99.json";
     const retrySandbox1 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
     await dispatchLifecycle(retrySandbox1, "activate");
-    assert(
-      !(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)),
-      "Cleanup marker must NOT be written when mid-scan error occurs"
-    );
-    assert(
-      Boolean(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)),
-      "Legacy deed 99 remains pending retry after mid-scan error"
-    );
+    assert(!(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)), "Cleanup marker must NOT be written when mid-scan error occurs");
+    assert(Boolean(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)), "Legacy deed 99 remains pending retry after mid-scan error");
 
     failOnDeleteUrl = null;
     const retrySandbox2 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
     await dispatchLifecycle(retrySandbox2, "activate");
-    assert(
-      !(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)) &&
-      Boolean(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)),
-      "Subsequent activate after mid-scan error must retry cleanup, evict legacy deed 99, and write v2 cleanup marker"
-    );
+    assert(!(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)) && Boolean(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)), "Subsequent activate after mid-scan error must retry cleanup, evict legacy deed 99, and write v2 cleanup marker");
   }
 
   return {
@@ -1967,5 +2894,4 @@ export async function validateSwCacheSafety() {
   };
 }
 
-
-await runCli(import.meta.url, validateStaticAssets);
+await runCli(import.meta.url, [validateEsmImports, validateStaticAssets, validateSwCacheSafety]);

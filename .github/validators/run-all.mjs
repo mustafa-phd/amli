@@ -3,17 +3,12 @@ import { loadCoreDatasets } from "./lib/load-data.mjs";
 import { validateCatalogIntegrity, validateCitations, validateRitualGuides } from "./check-catalog-integrity.mjs";
 import { validateScheduleOccasions } from "./check-schedule-occasions.mjs";
 import { validateAstroEngine, validateTimingAccuracy } from "./check-timing-accuracy.mjs";
-import { validateOrthography } from "./check-orthography.mjs";
-import { validateEsmImports } from "./check-esm-imports.mjs";
-import { validateStaticAssets, validateSwCacheSafety } from "./check-static-assets.mjs";
+import { validateOrthography, validateShelfConsistency } from "./check-content-quality.mjs";
+import { validateEsmImports, validateStaticAssets, validateSwCacheSafety } from "./check-assets-esm.mjs";
 import { validatePerf } from "./check-perf.mjs";
-import { validateBackupUnified } from "./check-backup-unified.mjs";
-import { validateSync } from "./check-sync.mjs";
+import { validateTracker, validateBackupUnified, validateSync } from "./check-storage-tracker.mjs";
 import { validateAlerts } from "./check-alerts.mjs";
-import { validateTracker } from "./check-tracker.mjs";
-import { validateA11y, validateUxCore } from "./check-ux-core.mjs";
-import { validateUxPages } from "./check-ux-pages.mjs";
-import { validateShelfConsistency } from "./check-shelf-consistency.mjs";
+import { validateA11y, validateUxCore, validateUxPages } from "./check-ux.mjs";
 
 const VALIDATORS = [
   { id: "catalog-integrity", fn: validateCatalogIntegrity },

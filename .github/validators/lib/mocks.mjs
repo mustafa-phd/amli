@@ -484,29 +484,16 @@ export function createMockIndexedDB(options = {}) {
   const indexedDB = {
     open() {
       stateObj.openCount += 1;
-      if (stateObj.openMode === "throw") {
-        throw new Error("sync open failure");
-      }
+      if (stateObj.openMode === "throw") throw new Error("sync open failure");
       const req = {};
       queueMicrotask(() => {
-        if (stateObj.openMode === "error") {
-          req.onerror?.();
-          return;
-        }
-        if (stateObj.openMode === "blocked") {
-          req.onblocked?.();
-          return;
-        }
+        if (stateObj.openMode === "error") return void req.onerror?.();
+        if (stateObj.openMode === "blocked") return void req.onblocked?.();
         const storeSet = new Set(createdStores);
         const db = {
           objectStoreNames: { contains: name => (trackStores ? storeSet.has(name) : true) },
-          createObjectStore(name) {
-            storeSet.add(name);
-            createdStores.push(name);
-          },
-          close() {
-            stateObj.closeCount += 1;
-          },
+          createObjectStore(name) { storeSet.add(name); createdStores.push(name); },
+          close() { stateObj.closeCount += 1; },
           onversionchange: null,
           onclose: null,
           transaction(_storeName, mode) {
@@ -521,6 +508,13 @@ export function createMockIndexedDB(options = {}) {
             let pendingGets = 0;
             let completionQueued = false;
             const tx = { oncomplete: null, onerror: null, onabort: null };
+            const applyWrite = (isPut, key, val) => {
+              stateObj[isPut ? "putCount" : "deleteCount"] += 1;
+              const target = staged || backingStore;
+              if (isPut) target.set(key, val);
+              else target.delete(key);
+              if (!staged && !autoCompleteTx) queueMicrotask(() => tx.oncomplete?.());
+            };
             const store = {
               get(key) {
                 if (waitForReads) pendingGets += 1;
@@ -528,53 +522,25 @@ export function createMockIndexedDB(options = {}) {
                 queueMicrotask(() => {
                   r.result = backingStore.has(key) ? backingStore.get(key) : undefined;
                   r.onsuccess?.();
-                  if (waitForReads) {
-                    pendingGets -= 1;
-                    if (pendingGets === 0 && !completionQueued) {
-                      completionQueued = true;
-                      queueMicrotask(() => {
-                        if (pendingGets === 0) tx.oncomplete?.();
-                      });
-                    }
+                  if (waitForReads && --pendingGets === 0 && !completionQueued) {
+                    completionQueued = true;
+                    queueMicrotask(() => { if (pendingGets === 0) tx.oncomplete?.(); });
                   }
                 });
                 return r;
               },
-              put(val, key) {
-                stateObj.putCount += 1;
-                if (staged) {
-                  staged.set(key, val);
-                } else {
-                  backingStore.set(key, val);
-                  if (!autoCompleteTx) queueMicrotask(() => tx.oncomplete?.());
-                }
-              },
-              delete(key) {
-                stateObj.deleteCount += 1;
-                if (staged) {
-                  staged.delete(key);
-                } else {
-                  backingStore.delete(key);
-                  if (!autoCompleteTx) queueMicrotask(() => tx.oncomplete?.());
-                }
-              }
+              put(val, key) { applyWrite(true, key, val); },
+              delete(key) { applyWrite(false, key); }
             };
             tx.objectStore = () => store;
             if (autoCompleteTx) {
               queueMicrotask(() => {
-                if (mode === "readwrite") {
-                  if (shouldAbort) {
-                    tx.onabort?.();
-                  } else {
-                    if (staged) {
-                      backingStore.clear();
-                      for (const [k, v] of staged.entries()) backingStore.set(k, v);
-                    }
-                    tx.oncomplete?.();
-                  }
-                } else {
-                  tx.oncomplete?.();
+                if (mode === "readwrite" && shouldAbort) return void tx.onabort?.();
+                if (mode === "readwrite" && staged) {
+                  backingStore.clear();
+                  for (const [k, v] of staged.entries()) backingStore.set(k, v);
                 }
+                tx.oncomplete?.();
               });
             }
             return tx;
@@ -590,9 +556,7 @@ export function createMockIndexedDB(options = {}) {
   };
 
   const closeLastDb = () => {
-    if (stateObj.lastDb && typeof stateObj.lastDb.onclose === "function") {
-      stateObj.lastDb.onclose();
-    }
+    stateObj.lastDb?.onclose?.();
     stateObj.lastDb = null;
   };
 
@@ -1003,6 +967,8 @@ function createDocumentFragment() {
   return frag;
 }
 
+const CLONE_SCALAR_PROPS = ["type", "hidden", "disabled", "inert", "open", "checked", "tabIndex", "value", "title"];
+
 export function createMockElement(tagName = "div", id = "", options = {}) {
   const classes = new Set(
     Array.isArray(options.classes)
@@ -1027,16 +993,23 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
   };
 
   const style = {
-    setProperty(k, v) {
-      styles.set(k, String(v));
-    },
-    getPropertyValue(k) {
-      return styles.get(k) || "";
-    }
+    setProperty(k, v) { styles.set(k, String(v)); },
+    getPropertyValue(k) { return styles.get(k) || ""; }
   };
 
   const upperTag = String(tagName || "div").toUpperCase();
   const isTemplate = upperTag === "TEMPLATE";
+
+  const findElementSibling = step => {
+    const siblings = el.parentNode?.children;
+    if (!Array.isArray(siblings)) return null;
+    const idx = siblings.indexOf(el);
+    if (idx === -1) return null;
+    for (let i = idx + step; i >= 0 && i < siblings.length; i += step) {
+      if (siblings[i]?.nodeType === 1) return siblings[i];
+    }
+    return null;
+  };
 
   const el = {
     tagName: upperTag,
@@ -1064,33 +1037,15 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     focusCalls: 0,
     scrollIntoViewCalls: 0,
     classList: {
-      add(...names) {
-        for (const n of names) {
-          if (n) classes.add(n);
-        }
-      },
-      remove(...names) {
-        for (const n of names) classes.delete(n);
-      },
+      add(...names) { for (const n of names) if (n) classes.add(n); },
+      remove(...names) { for (const n of names) classes.delete(n); },
       toggle(name, force) {
-        if (force === undefined) {
-          if (classes.has(name)) {
-            classes.delete(name);
-            return false;
-          }
-          classes.add(name);
-          return true;
-        }
-        if (force) {
-          classes.add(name);
-          return true;
-        }
-        classes.delete(name);
-        return false;
+        const shouldAdd = force === undefined ? !classes.has(name) : Boolean(force);
+        if (shouldAdd) classes.add(name);
+        else classes.delete(name);
+        return shouldAdd;
       },
-      contains(name) {
-        return classes.has(name);
-      }
+      contains(name) { return classes.has(name); }
     },
     setAttribute(name, val) {
       const strVal = String(val);
@@ -1104,38 +1059,30 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
         el.dataset[dataAttrToCamel(name)] = strVal;
       }
     },
-    getAttribute(name) {
-      return attrs.has(name) ? attrs.get(name) : null;
-    },
+    getAttribute(name) { return attrs.has(name) ? attrs.get(name) : null; },
     removeAttribute(name) {
       attrs.delete(name);
-      if (name === "class") {
-        classes.clear();
-      } else if (name.startsWith("data-")) {
-        delete el.dataset[dataAttrToCamel(name)];
-      }
+      if (name === "class") classes.clear();
+      else if (name.startsWith("data-")) delete el.dataset[dataAttrToCamel(name)];
     },
-    hasAttribute(name) {
-      return attrs.has(name);
-    },
+    hasAttribute(name) { return attrs.has(name); },
     addEventListener(type, fn) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push(fn);
     },
     removeEventListener(type, fn) {
       const list = listeners.get(type);
-      if (!list) return;
-      const idx = list.indexOf(fn);
+      const idx = list ? list.indexOf(fn) : -1;
       if (idx !== -1) list.splice(idx, 1);
     },
     dispatchEvent(evt) {
-      const list = listeners.get(evt.type) || [];
-      for (const fn of list) fn(evt);
+      for (const fn of listeners.get(evt.type) || []) fn(evt);
     },
     remove() {
-      if (el.parentNode && Array.isArray(el.parentNode.children)) {
-        const idx = el.parentNode.children.indexOf(el);
-        if (idx !== -1) el.parentNode.children.splice(idx, 1);
+      const siblings = el.parentNode?.children;
+      if (Array.isArray(siblings)) {
+        const idx = siblings.indexOf(el);
+        if (idx !== -1) siblings.splice(idx, 1);
       }
       el.parentNode = null;
     },
@@ -1144,64 +1091,41 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       const list = el.children;
       if (child.__isFragment || child.nodeType === 11) {
         for (const c of [...child.children]) {
-          if (c && c.parentNode && c.parentNode !== el && c.parentNode !== child && typeof c.remove === "function") {
-            c.remove();
-          }
+          if (c?.parentNode && c.parentNode !== el && c.parentNode !== child) c.remove?.();
           list.push(c);
           if (c && typeof c === "object") c.parentNode = el;
         }
         child.children.length = 0;
         return child;
       }
-      if (child.parentNode && child.parentNode !== el && typeof child.remove === "function") {
-        child.remove();
-      }
+      if (child.parentNode && child.parentNode !== el) child.remove?.();
       list.push(child);
       if (typeof child === "object") child.parentNode = el;
       return child;
     },
     replaceChildren(...nodes) {
       const list = el.children;
-      for (const ch of list) {
-        if (ch && typeof ch === "object") ch.parentNode = null;
-      }
+      for (const ch of list) if (ch && typeof ch === "object") ch.parentNode = null;
       list.length = 0;
       for (const node of nodes) {
         if (node === null || node === undefined) continue;
-        if (typeof node === "string") {
-          el.appendChild(createMockTextNode(node));
-        } else {
-          el.appendChild(node);
-        }
+        el.appendChild(typeof node === "string" ? createMockTextNode(node) : node);
       }
     },
     cloneNode(deep = false) {
       const clone = createMockElement(el.tagName, el.id, options);
-      clone.type = el.type;
-      clone.hidden = el.hidden;
-      clone.disabled = el.disabled;
-      clone.inert = el.inert;
-      clone.open = el.open;
-      clone.checked = el.checked;
-      clone.tabIndex = el.tabIndex;
-      clone.value = el.value;
-      clone.title = el.title;
+      for (const prop of CLONE_SCALAR_PROPS) clone[prop] = el[prop];
       for (const [k, v] of attrs.entries()) clone.setAttribute(k, v);
       for (const c of classes) clone.classList.add(c);
       for (const [k, v] of styles.entries()) clone.style.setProperty(k, v);
-      for (const [k, v] of Object.entries(el.dataset)) clone.dataset[k] = v;
+      Object.assign(clone.dataset, el.dataset);
       if (_textContent) clone.textContent = _textContent;
-      if (isTemplate && el.content && deep) {
-        for (const ch of el.content.children) {
-          if (ch && typeof ch.cloneNode === "function") clone.content.appendChild(ch.cloneNode(true));
-        }
-      } else if (deep) {
-        for (const ch of el.children) {
-          if (ch && typeof ch.cloneNode === "function") {
-            clone.appendChild(ch.cloneNode(true));
-          } else if (ch && ch.nodeType === 3) {
-            clone.appendChild(createMockTextNode(ch.nodeValue));
-          }
+      if (deep) {
+        const srcList = isTemplate && el.content ? el.content.children : el.children;
+        const dst = isTemplate && el.content ? clone.content : clone;
+        for (const ch of srcList) {
+          if (ch && typeof ch.cloneNode === "function") dst.appendChild(ch.cloneNode(true));
+          else if (!isTemplate && ch?.nodeType === 3) dst.appendChild(createMockTextNode(ch.nodeValue));
         }
       }
       return clone;
@@ -1209,7 +1133,7 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     insertBefore(child, ref) {
       if (!child) return child;
       const list = el.children;
-      if (child.parentNode && typeof child.remove === "function") child.remove();
+      if (child.parentNode) child.remove?.();
       const idx = ref ? list.indexOf(ref) : -1;
       if (idx === -1) list.push(child);
       else list.splice(idx, 0, child);
@@ -1218,18 +1142,11 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     },
     insertAdjacentElement(pos, target) {
       if (!target) return target;
-      if (pos === "afterend" && el.parentNode && Array.isArray(el.parentNode.children)) {
-        if (target.parentNode && typeof target.remove === "function") target.remove();
+      if ((pos === "afterend" || pos === "beforebegin") && Array.isArray(el.parentNode?.children)) {
+        if (target.parentNode) target.remove?.();
         const idx = el.parentNode.children.indexOf(el);
         if (idx !== -1) {
-          el.parentNode.children.splice(idx + 1, 0, target);
-          target.parentNode = el.parentNode;
-        }
-      } else if (pos === "beforebegin" && el.parentNode && Array.isArray(el.parentNode.children)) {
-        if (target.parentNode && typeof target.remove === "function") target.remove();
-        const idx = el.parentNode.children.indexOf(el);
-        if (idx !== -1) {
-          el.parentNode.children.splice(idx, 0, target);
+          el.parentNode.children.splice(idx + (pos === "afterend" ? 1 : 0), 0, target);
           target.parentNode = el.parentNode;
         }
       } else if (pos === "afterbegin") {
@@ -1242,48 +1159,23 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     insertAdjacentHTML() {},
     contains(node) {
       if (node === el) return true;
-      for (const ch of children) {
-        if (ch === node) return true;
-        if (ch && typeof ch.contains === "function" && ch.contains(node)) return true;
-      }
-      return false;
+      return children.some(ch => ch === node || Boolean(ch?.contains?.(node)));
     },
     closest(selector) {
-      if (typeof options.closest === "function") {
-        return options.closest(el, selector);
-      }
+      if (typeof options.closest === "function") return options.closest(el, selector);
       if (matchNode(el, selector)) return el;
-      return el.parentNode && typeof el.parentNode.closest === "function"
-        ? el.parentNode.closest(selector)
-        : null;
+      return el.parentNode?.closest?.(selector) || null;
     },
-    focus() {
-      el.focusCalls += 1;
-    },
+    focus() { el.focusCalls += 1; },
     blur() {},
     select() {},
-    showModal() {
-      el.open = true;
-    },
-    close() {
-      el.open = false;
-    },
-    showPopover() {
-      el._popoverOpen = true;
-    },
-    hidePopover() {
-      el._popoverOpen = false;
-    },
-    matches(sel) {
-      if (sel === ":popover-open") return Boolean(el._popoverOpen);
-      return matchNode(el, sel);
-    },
-    click() {
-      if (typeof el.onclick === "function") el.onclick();
-    },
-    scrollIntoView() {
-      el.scrollIntoViewCalls += 1;
-    },
+    showModal() { el.open = true; },
+    close() { el.open = false; },
+    showPopover() { el._popoverOpen = true; },
+    hidePopover() { el._popoverOpen = false; },
+    matches(sel) { return sel === ":popover-open" ? Boolean(el._popoverOpen) : matchNode(el, sel); },
+    click() { if (typeof el.onclick === "function") el.onclick(); },
+    scrollIntoView() { el.scrollIntoViewCalls += 1; },
     querySelector(sel) {
       if (typeof options.querySelector === "function") {
         const custom = options.querySelector(el, sel);
@@ -1295,7 +1187,7 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       const out = [];
       const isDirectScope = typeof sel === "string" && sel.trim().startsWith(":scope > ");
       const walk = node => {
-        if (!node || !Array.isArray(node.children)) return;
+        if (!Array.isArray(node?.children)) return;
         for (const ch of node.children) {
           if (matchNode(ch, sel)) out.push(ch);
           if (!isDirectScope) walk(ch);
@@ -1304,81 +1196,42 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       walk(el);
       return out;
     },
-    get childElementCount() {
-      return el.children.length;
-    },
-    get firstElementChild() {
-      return el.children.find(c => c && c.nodeType === 1) || null;
-    },
+    get childElementCount() { return el.children.length; },
+    get firstElementChild() { return el.children.find(c => c?.nodeType === 1) || null; },
     get lastElementChild() {
       for (let i = el.children.length - 1; i >= 0; i--) {
-        if (el.children[i] && el.children[i].nodeType === 1) return el.children[i];
+        if (el.children[i]?.nodeType === 1) return el.children[i];
       }
       return null;
     },
-    get firstChild() {
-      return el.children[0] || null;
-    },
-    get previousElementSibling() {
-      if (!el.parentNode || !Array.isArray(el.parentNode.children)) return null;
-      const idx = el.parentNode.children.indexOf(el);
-      for (let i = idx - 1; i >= 0; i--) {
-        const sib = el.parentNode.children[i];
-        if (sib && sib.nodeType === 1) return sib;
-      }
-      return null;
-    },
-    get nextElementSibling() {
-      if (!el.parentNode || !Array.isArray(el.parentNode.children)) return null;
-      const idx = el.parentNode.children.indexOf(el);
-      if (idx === -1) return null;
-      for (let i = idx + 1; i < el.parentNode.children.length; i++) {
-        const sib = el.parentNode.children[i];
-        if (sib && sib.nodeType === 1) return sib;
-      }
-      return null;
-    },
-    get isConnected() {
-      return Boolean(el.parentNode);
-    },
-    get innerHTML() {
-      return _innerHTML;
-    },
+    get firstChild() { return el.children[0] || null; },
+    get previousElementSibling() { return findElementSibling(-1); },
+    get nextElementSibling() { return findElementSibling(1); },
+    get isConnected() { return Boolean(el.parentNode); },
+    get innerHTML() { return _innerHTML; },
     set innerHTML(val) {
       el.innerHTMLWrites += 1;
       _innerHTML = String(val ?? "");
       children.length = 0;
-      if (isTemplate && el.content && Array.isArray(el.content.children) && typeof el.content.appendChild === "function") {
+      if (isTemplate && Array.isArray(el.content?.children) && typeof el.content.appendChild === "function") {
         el.content.children.length = 0;
-        const parsed = parseMockHtmlFragment(_innerHTML, options);
-        el.content.appendChild(parsed);
+        el.content.appendChild(parseMockHtmlFragment(_innerHTML, options));
       }
-      if (typeof options.onInnerHTML === "function") {
-        options.onInnerHTML(el, _innerHTML);
-      }
+      options.onInnerHTML?.(el, _innerHTML);
     },
-    get textContent() {
-      return _textContent;
-    },
-    set textContent(val) {
-      _textContent = String(val ?? "");
-    }
+    get textContent() { return _textContent; },
+    set textContent(val) { _textContent = String(val ?? ""); }
   };
 
   Object.defineProperty(el, "className", {
-    get() {
-      return Array.from(classes).join(" ");
-    },
+    get() { return Array.from(classes).join(" "); },
     set(v) {
       classes.clear();
       String(v || "").split(/\s+/).filter(Boolean).forEach(c => classes.add(c));
     }
   });
 
-  if (options.props && typeof options.props === "object") {
-    Object.assign(el, options.props);
-  }
-
+  if (options.props && typeof options.props === "object") Object.assign(el, options.props);
   return el;
 }
 
@@ -1522,6 +1375,18 @@ export function createMockDocument(options = {}) {
     return null;
   };
 
+  const resolveHashSelector = (sel, all) => {
+    if (typeof sel !== "string" || !sel.startsWith("#")) return undefined;
+    const spaceIdx = sel.indexOf(" ");
+    if (spaceIdx === -1) {
+      const hit = lookupById(sel.slice(1));
+      return all ? (hit ? [hit] : []) : (hit || undefined);
+    }
+    const root = lookupById(sel.slice(1, spaceIdx));
+    const subSel = sel.slice(spaceIdx + 1);
+    return root ? (all ? root.querySelectorAll(subSel) : root.querySelector(subSel)) : (all ? [] : null);
+  };
+
   const doc = {
     hidden: Boolean(options.hidden),
     visibilityState: options.visibilityState ?? (options.hidden ? "hidden" : "visible"),
@@ -1529,66 +1394,36 @@ export function createMockDocument(options = {}) {
     activeElement: null,
     documentElement: docEl,
     body,
-    getElementById(id) {
-      return lookupById(id);
-    },
+    getElementById(id) { return lookupById(id); },
     querySelector(sel) {
-      if (typeof sel === "string" && sel.startsWith("#")) {
-        const spaceIdx = sel.indexOf(" ");
-        if (spaceIdx === -1) {
-          const hit = lookupById(sel.slice(1));
-          if (hit) return hit;
-        } else {
-          const root = lookupById(sel.slice(1, spaceIdx));
-          if (root) return root.querySelector(sel.slice(spaceIdx + 1));
-          return null;
-        }
-      }
-      if (typeof options.querySelector === "function") {
-        return options.querySelector(sel, { byId, bySelector, dynamicEls, doc });
-      }
-      return null;
+      const hashHit = resolveHashSelector(sel, false);
+      if (hashHit !== undefined) return hashHit;
+      return typeof options.querySelector === "function"
+        ? options.querySelector(sel, { byId, bySelector, dynamicEls, doc })
+        : null;
     },
     querySelectorAll(sel) {
-      if (typeof sel === "string" && sel.startsWith("#")) {
-        const spaceIdx = sel.indexOf(" ");
-        if (spaceIdx === -1) {
-          const el = lookupById(sel.slice(1));
-          return el ? [el] : [];
-        }
-        const root = lookupById(sel.slice(1, spaceIdx));
-        return root ? root.querySelectorAll(sel.slice(spaceIdx + 1)) : [];
-      }
-      if (typeof options.querySelectorAll === "function") {
-        return options.querySelectorAll(sel, { byId, bySelector, dynamicEls, doc });
-      }
-      return [];
+      const hashHit = resolveHashSelector(sel, true);
+      if (hashHit !== undefined) return hashHit;
+      return typeof options.querySelectorAll === "function"
+        ? options.querySelectorAll(sel, { byId, bySelector, dynamicEls, doc })
+        : [];
     },
-    createElement(tag) {
-      return createMockElement(tag, "", baseElOpts);
-    },
-    createTextNode(txt) {
-      return createMockTextNode(txt);
-    },
-    createDocumentFragment() {
-      return createDocumentFragment();
-    },
+    createElement(tag) { return createMockElement(tag, "", baseElOpts); },
+    createTextNode(txt) { return createMockTextNode(txt); },
+    createDocumentFragment() { return createDocumentFragment(); },
     addEventListener(type, fn, opts) {
       if (!listeners.has(type)) listeners.set(type, []);
       listeners.get(type).push({ fn, opts });
     },
     removeEventListener(type, fn) {
       const list = listeners.get(type);
-      if (!list) return;
-      const idx = list.findIndex(entry => entry.fn === fn);
+      const idx = list ? list.findIndex(entry => entry.fn === fn) : -1;
       if (idx >= 0) list.splice(idx, 1);
     },
     dispatch(type, ev = {}) {
-      const list = [...(listeners.get(type) || [])];
-      for (const entry of list) {
-        if (entry.opts && entry.opts.once) {
-          this.removeEventListener(type, entry.fn);
-        }
+      for (const entry of [...(listeners.get(type) || [])]) {
+        if (entry.opts?.once) this.removeEventListener(type, entry.fn);
         entry.fn(ev);
       }
     },

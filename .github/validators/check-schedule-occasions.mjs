@@ -6,7 +6,7 @@
  * 4. Major Hijri occasion notification routing & focus URLs (check-occasion-notification-routing)
  * 5. Fasting taxonomy, canonical shelves, deed canonical_id resolution & contextual tasbih (check-fasting-taxonomy)
  */
-import { runCli, loadCoreDatasets, readJson, readText, createAssert, VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/load-data.mjs";
+import { runCli, loadCoreDatasets, readJson, readText, createAssert, runSourceChecks, VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets } from "./lib/load-data.mjs";
 import { createMockDocument, withMockEnv, withWorshipEnv, withFullCatalogWorshipEnv, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ } from "./lib/mocks.mjs";
 import TzDate from "../../assets/js/state.js";
 import AstroEngine from "../../assets/js/astro-engine.js";
@@ -116,7 +116,7 @@ function assertCacheEdge(assert, label, beforeDate, afterDate, opts = {}) {
 }
 
 export function validateScheduleBuckets(datasets) {
-  const errors = [];
+  const { errors, assert } = createAssert();
   const { full, schedule, buckets } = datasets ?? loadCoreDatasets();
 
   if (!schedule || typeof schedule !== "object" || Array.isArray(schedule)) {
@@ -161,15 +161,9 @@ export function validateScheduleBuckets(datasets) {
         errors.push(`ID ${id} rule[${i}]: invalid or unknown rule type ${JSON.stringify(r?.type)}`);
         continue;
       }
-      if (r.is_eve !== undefined && typeof r.is_eve !== "boolean") {
-        errors.push(`ID ${id} rule[${i}]: is_eve must be boolean`);
-      }
-      if (r.include_eve !== undefined && typeof r.include_eve !== "boolean") {
-        errors.push(`ID ${id} rule[${i}]: include_eve must be boolean`);
-      }
-      if (r.is_eve === true && r.include_eve === true) {
-        errors.push(`ID ${id} rule[${i}]: cannot set both is_eve=true and include_eve=true`);
-      }
+      assert(!(r.is_eve !== undefined && typeof r.is_eve !== "boolean"), `ID ${id} rule[${i}]: is_eve must be boolean`);
+      assert(!(r.include_eve !== undefined && typeof r.include_eve !== "boolean"), `ID ${id} rule[${i}]: include_eve must be boolean`);
+      assert(!(r.is_eve === true && r.include_eve === true), `ID ${id} rule[${i}]: cannot set both is_eve=true and include_eve=true`);
     }
 
     if (item.entry_kind === "structural_note" || item.entry_kind === "reference_note") {
@@ -187,12 +181,8 @@ export function validateScheduleBuckets(datasets) {
   const actualBucketIds = collectBucketIds(buckets);
   for (const item of full) {
     if (item.entry_kind === "structural_note" || item.entry_kind === "reference_note") {
-      if (schedule[String(item.id)] !== undefined) {
-        errors.push(`ID ${item.id} (${item.entry_kind}): must be excluded from data/calendar_schedule.json`);
-      }
-      if (actualBucketIds.has(item.id)) {
-        errors.push(`ID ${item.id} (${item.entry_kind}): must be excluded from data/hijri_day_buckets.json`);
-      }
+      assert(schedule[String(item.id)] === undefined, `ID ${item.id} (${item.entry_kind}): must be excluded from data/calendar_schedule.json`);
+      assert(!(actualBucketIds.has(item.id)), `ID ${item.id} (${item.entry_kind}): must be excluded from data/hijri_day_buckets.json`);
     }
   }
   const excludedSet = new Set(excludedStructuralNotes);
@@ -213,28 +203,18 @@ export function validateScheduleBuckets(datasets) {
     if (section === "monthly_last_day") {
       const expNorm = normBucket(expected.monthly_last_day);
       const actNorm = normBucket(buckets.monthly_last_day);
-      if (JSON.stringify(expNorm) !== JSON.stringify(actNorm)) {
-        errors.push(`hijri_day_buckets.monthly_last_day mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
-      }
+      assert(JSON.stringify(expNorm) === JSON.stringify(actNorm), `hijri_day_buckets.monthly_last_day mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
       if (buckets.monthly_last_day !== undefined) {
-        if (Array.isArray(buckets.monthly_last_day.eve_after_sunset) && buckets.monthly_last_day.eve_after_sunset.length === 0) {
-          errors.push("hijri_day_buckets.monthly_last_day must omit empty eve_after_sunset array");
-        }
-        if (Array.isArray(buckets.monthly_last_day.daytime) && buckets.monthly_last_day.daytime.length === 0) {
-          errors.push("hijri_day_buckets.monthly_last_day must omit empty daytime array");
-        }
-        if (expNorm.eve.length === 0 && expNorm.day.length === 0) {
-          errors.push("hijri_day_buckets.monthly_last_day must be omitted when empty");
-        }
+        assert(!(Array.isArray(buckets.monthly_last_day.eve_after_sunset) && buckets.monthly_last_day.eve_after_sunset.length === 0), "hijri_day_buckets.monthly_last_day must omit empty eve_after_sunset array");
+        assert(!(Array.isArray(buckets.monthly_last_day.daytime) && buckets.monthly_last_day.daytime.length === 0), "hijri_day_buckets.monthly_last_day must omit empty daytime array");
+        assert(!(expNorm.eve.length === 0 && expNorm.day.length === 0), "hijri_day_buckets.monthly_last_day must be omitted when empty");
       }
       continue;
     }
     const expectedKeys = Object.keys(expected[section]);
     const actualSection = buckets[section];
     if (expectedKeys.length === 0) {
-      if (actualSection !== undefined) {
-        errors.push(`data/calendar_schedule.json buckets.${section} must be omitted when empty`);
-      }
+      assert(actualSection === undefined, `data/calendar_schedule.json buckets.${section} must be omitted when empty`);
       continue;
     }
     if (!actualSection || typeof actualSection !== "object" || Array.isArray(actualSection)) {
@@ -246,17 +226,11 @@ export function validateScheduleBuckets(datasets) {
       const expNorm = normBucket(expected[section][k]);
       const actRaw = actualSection[k];
       if (actRaw && typeof actRaw === "object") {
-        if (Array.isArray(actRaw.eve_after_sunset) && actRaw.eve_after_sunset.length === 0) {
-          errors.push(`hijri_day_buckets.${section}["${k}"] must omit empty eve_after_sunset array`);
-        }
-        if (Array.isArray(actRaw.daytime) && actRaw.daytime.length === 0) {
-          errors.push(`hijri_day_buckets.${section}["${k}"] must omit empty daytime array`);
-        }
+        assert(!(Array.isArray(actRaw.eve_after_sunset) && actRaw.eve_after_sunset.length === 0), `hijri_day_buckets.${section}["${k}"] must omit empty eve_after_sunset array`);
+        assert(!(Array.isArray(actRaw.daytime) && actRaw.daytime.length === 0), `hijri_day_buckets.${section}["${k}"] must omit empty daytime array`);
       }
       const actNorm = normBucket(actRaw);
-      if (JSON.stringify(expNorm) !== JSON.stringify(actNorm)) {
-        errors.push(`hijri_day_buckets.${section}["${k}"] mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
-      }
+      assert(JSON.stringify(expNorm) === JSON.stringify(actNorm), `hijri_day_buckets.${section}["${k}"] mismatch: expected ${JSON.stringify(expNorm)}, got ${JSON.stringify(actNorm)}`);
     }
   }
 
@@ -297,17 +271,11 @@ export function validateScheduleBuckets(datasets) {
     if (failed.length) errors.push(r.msg || `ID ${r.id} (${r.label}): failed bucket checks [${failed.join(", ")}]`);
   }
   const shaban14Res = lookupDayBucketIds(buckets, 8, 14, 29, 4, 1, 21);
-  if (shaban14Res.eveIds.includes(120) || !shaban14Res.dayIds.includes(120)) {
-    errors.push("ID 120 (Shaban Salawat): must remain absent from non-15 Shaban eveIds (8-14) while staying in dayIds");
-  }
+  assert(!(shaban14Res.eveIds.includes(120) || !shaban14Res.dayIds.includes(120)), "ID 120 (Shaban Salawat): must remain absent from non-15 Shaban eveIds (8-14) while staying in dayIds");
   const shaban15Res = lookupDayBucketIds(buckets, 8, 15, 29, 5, 1, 22);
-  if (!shaban15Res.eveIds.includes(120) || !shaban15Res.dayIds.includes(120)) {
-    errors.push("ID 120 (Shaban Salawat): must appear in both eveIds and dayIds on 15 Shaban (8-15)");
-  }
+  assert(!(!shaban15Res.eveIds.includes(120) || !shaban15Res.dayIds.includes(120)), "ID 120 (Shaban Salawat): must appear in both eveIds and dayIds on 15 Shaban (8-15)");
   const solarDateKeys = Object.keys(buckets.solar_date || {});
-  if (solarDateKeys.includes("4-14") || solarDateKeys.includes("5-13")) {
-    errors.push(`buckets.solar_date must not contain Nisan span keys (got keys: ${JSON.stringify(solarDateKeys)})`);
-  }
+  assert(!(solarDateKeys.includes("4-14") || solarDateKeys.includes("5-13")), `buckets.solar_date must not contain Nisan span keys (got keys: ${JSON.stringify(solarDateKeys)})`);
 
   // Boundary lookup & date-specific occasion checks for live Nisan 4-14..5-13 and Nowruz 3-21
   const nisanBoundaries = [
@@ -319,14 +287,10 @@ export function validateScheduleBuckets(datasets) {
   ];
   for (const bnd of nisanBoundaries) {
     const res = lookupDayBucketIds(buckets, 6, 10, 29, 2, bnd.gMonth, bnd.gDay);
-    if (res.dayIds.includes(211) !== bnd.expectMatch) {
-      errors.push(`lookupDayBucketIds(${bnd.label}): expected ID 211 present=${bnd.expectMatch}, got ${res.dayIds.includes(211)}`);
-    }
+    assert(res.dayIds.includes(211) === bnd.expectMatch, `lookupDayBucketIds(${bnd.label}): expected ID 211 present=${bnd.expectMatch}, got ${res.dayIds.includes(211)}`);
   }
   const nowruzRes = lookupDayBucketIds(buckets, 6, 10, 29, 2, 3, 21);
-  if (!nowruzRes.dayIds.includes(210)) {
-    errors.push("lookupDayBucketIds(3-21 Nowruz): expected ID 210 in dayIds");
-  }
+  assert(nowruzRes.dayIds.includes(210), "lookupDayBucketIds(3-21 Nowruz): expected ID 210 in dayIds");
 
   const noteSuffix = excludedStructuralNotes.length
     ? `; ${excludedStructuralNotes.length} structural_note excluded (IDs: ${excludedStructuralNotes.join(", ")})`
@@ -590,10 +554,7 @@ export function validateOccasionFallback(datasets) {
     const checkFallbackParity = (label, expectedIds, actualIds, modeLabel) => {
       const diff = diffSets(expectedIds, actualIds);
       const unexpectedExtra = diff.extra.filter(id => Boolean(schedule[String(id)]));
-      assert(
-        diff.missing.length === 0 && unexpectedExtra.length === 0,
-        `${label} ${modeLabel} diverged from bucketed: missing=[${diff.missing.join(",")}], extra=[${unexpectedExtra.join(",")}]`
-      );
+      assert(diff.missing.length === 0 && unexpectedExtra.length === 0, `${label} ${modeLabel} diverged from bucketed: missing=[${diff.missing.join(",")}], extra=[${unexpectedExtra.join(",")}]`);
     };
 
     for (const sc of scenarios) {
@@ -667,10 +628,7 @@ export function validateOccasionFallback(datasets) {
     const keyWithoutSched = getWorshipCacheKey(cacheNow);
     state.calendarSchedule = schedule;
     const keyWithSched = getWorshipCacheKey(cacheNow);
-    assert(
-      keyWithoutSched !== keyWithSched,
-      `getWorshipCacheKey must change when state.calendarSchedule loads (both returned ${keyWithoutSched})`
-    );
+    assert(keyWithoutSched !== keyWithSched, `getWorshipCacheKey must change when state.calendarSchedule loads (both returned ${keyWithoutSched})`);
     }
   );
 
@@ -710,53 +668,23 @@ export function validateOccasionNotificationRouting(datasets) {
   const full = datasets?.full ?? readJson("data/mafatih_full.json");
   const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
   const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
-  const alertSyncJs = readText("assets/js/alert-sync.js");
-  const swJs = readText("sw.js");
-  const timesJs = readText("assets/js/pages/times.js");
-  const timesInteractionsJs = readText("assets/js/pages/times-interactions.js");
 
   // 1. Verify MAJOR_HIJRI_OCCASION_MAP completeness (18 occasions: 5 eve + 13 day)
-  assert(
-    MAJOR_HIJRI_OCCASION_MAP.size === 18,
-    `MAJOR_HIJRI_OCCASION_MAP must contain 18 major occasions, got ${MAJOR_HIJRI_OCCASION_MAP.size}`
-  );
+  assert(MAJOR_HIJRI_OCCASION_MAP.size === 18, `MAJOR_HIJRI_OCCASION_MAP must contain 18 major occasions, got ${MAJOR_HIJRI_OCCASION_MAP.size}`);
   for (const [key, occ] of MAJOR_HIJRI_OCCASION_MAP.entries()) {
     const url = buildHijriOccasionFocusUrl(key, occ.phase);
     const expectedUrl = `/?focus=occasion&occ=${encodeURIComponent(key)}&phase=${encodeURIComponent(occ.phase)}`;
-    assert(
-      url === expectedUrl,
-      `buildHijriOccasionFocusUrl(${key}, ${occ.phase}) must return ${expectedUrl}, got ${url}`
-    );
+    assert(url === expectedUrl, `buildHijriOccasionFocusUrl(${key}, ${occ.phase}) must return ${expectedUrl}, got ${url}`);
   }
-  assert(
-    buildHijriOccasionFocusUrl("", "") === "/?focus=daily-deeds",
-    "buildHijriOccasionFocusUrl('', '') must preserve backward-compatible fallback '/?focus=daily-deeds'"
-  );
+  assert(buildHijriOccasionFocusUrl("", "") === "/?focus=daily-deeds", "buildHijriOccasionFocusUrl('', '') must preserve backward-compatible fallback '/?focus=daily-deeds'");
 
   // 2. Verify alert-sync.js, sw.js, and times.js wiring
-  assert(
-    alertSyncJs.includes("occasionKey") &&
-    alertSyncJs.includes("occasionPhase") &&
-    alertSyncJs.includes("buildHijriOccasionFocusUrl("),
-    "assets/js/alert-sync.js must attach occasionKey, occasionPhase, and phase-aware focus URL to Hijri occasion alerts"
-  );
-  assert(
-    swJs.includes("notifData.occasionKey = st.occasionKey") &&
-    swJs.includes("notifData.occasionPhase = st.occasionPhase") &&
-    swJs.includes("type: 'FOCUS_OCCASION'") &&
-    swJs.includes("type: 'FOCUS_DAILY_DEEDS'"),
-    "sw.js must forward occasionKey/occasionPhase and post FOCUS_OCCASION while keeping FOCUS_DAILY_DEEDS fallback"
-  );
-  assert(
-    timesJs.includes('focusVal === "occasion"') &&
-    timesJs.includes('params.delete("occ")') &&
-    timesJs.includes('params.delete("phase")') &&
-    timesJs.includes('e?.data?.type === "FOCUS_OCCASION"') &&
-    timesJs.includes('e?.data?.type === "FOCUS_DAILY_DEEDS"') &&
-    timesInteractionsJs.includes("findOccasionTimedStationWrap(") &&
-    timesInteractionsJs.includes("openAndScrollStationDrawer("),
-    "assets/js/pages/times.js and times-interactions.js must consume FOCUS_OCCASION / ?focus=occasion&occ&phase, clean URL params, and route to timed stations or untimed shelf"
-  );
+  runSourceChecks(assert, [
+    { file: "assets/js/alert-sync.js", mustInclude: ["occasionKey", "occasionPhase", "buildHijriOccasionFocusUrl("], msg: "assets/js/alert-sync.js must attach occasionKey, occasionPhase, and phase-aware focus URL to Hijri occasion alerts" },
+    { file: "sw.js", mustInclude: ["notifData.occasionKey = st.occasionKey", "notifData.occasionPhase = st.occasionPhase", "type: 'FOCUS_OCCASION'", "type: 'FOCUS_DAILY_DEEDS'"], msg: "sw.js must forward occasionKey/occasionPhase and post FOCUS_OCCASION while keeping FOCUS_DAILY_DEEDS fallback" },
+    { file: "assets/js/pages/times.js", mustInclude: ['focusVal === "occasion"', 'params.delete("occ")', 'params.delete("phase")', 'e?.data?.type === "FOCUS_OCCASION"', 'e?.data?.type === "FOCUS_DAILY_DEEDS"'], msg: "assets/js/pages/times.js must consume FOCUS_OCCASION / ?focus=occasion&occ&phase and clean URL params" },
+    { file: "assets/js/pages/times-interactions.js", mustInclude: ["findOccasionTimedStationWrap(", "openAndScrollStationDrawer("], msg: "assets/js/pages/times-interactions.js must route occasion focus to timed stations or untimed shelf" }
+  ]);
 
   // 3. Verify buildSwSchedulePayload preserves occasionKey, occasionPhase, and URL
   const sampleFire = new Date("2026-07-01T04:00:00Z");
@@ -789,13 +717,7 @@ export function validateOccasionNotificationRouting(datasets) {
         }
       ]);
       const st = payload?.stations?.find(x => x.id === "hijri_occ_9_23");
-      assert(
-        Boolean(st) &&
-        st.occasionKey === "9-23" &&
-        st.occasionPhase === "eve" &&
-        st.url === "/?focus=occasion&occ=9-23&phase=eve",
-        "buildSwSchedulePayload must serialize occasionKey, occasionPhase, and phase-aware URL"
-      );
+      assert(Boolean(st) && st.occasionKey === "9-23" && st.occasionPhase === "eve" && st.url === "/?focus=occasion&occ=9-23&phase=eve", "buildSwSchedulePayload must serialize occasionKey, occasionPhase, and phase-aware URL");
       payloadChecked = true;
 
       // 4. Simulate all 18 major occasions through buildWorshipStations
@@ -833,50 +755,32 @@ export function validateOccasionNotificationRouting(datasets) {
         const untimedOccasionDeeds = [];
         for (const d of anytime) {
           const rawId = d?.rawItem?.id != null ? Number(d.rawItem.id) : null;
-          assert(
-            rawId == null || !timedIds.has(rawId),
-            `Occasion ${key}: timed deed #${rawId} must not be duplicated in anytimeDeeds (#dailyUntimedWrap)`
-          );
+          assert(rawId == null || !timedIds.has(rawId), `Occasion ${key}: timed deed #${rawId} must not be duplicated in anytimeDeeds (#dailyUntimedWrap)`);
           if (d && d.isOccasion === true) untimedOccasionDeeds.push(d);
         }
 
         if (EVE_OCCASION_KEYS.has(key)) {
           const hasEveTimed = timedOccasionStations.includes("eve_deeds") || timedOccasionStations.includes("sahar");
-          assert(
-            hasEveTimed,
-            `Eve occasion ${key} (${occ.name}) must route to eve_deeds or sahar timed station (found: [${timedOccasionStations.join(", ")}])`
-          );
+          assert(hasEveTimed, `Eve occasion ${key} (${occ.name}) must route to eve_deeds or sahar timed station (found: [${timedOccasionStations.join(", ")}])`);
           routedCount++;
         } else if (key === "1-1") {
           const hasDeed195Untimed = untimedOccasionDeeds.some(
             d => Number(d?.rawItem?.id) === 195 && d.isOccasion === true
           );
-          assert(
-            timedOccasionStations.length === 0 && hasDeed195Untimed,
-            `1 Muharram (1-1) must route deed #195 to #dailyUntimedWrap with zero timed occasion stations (stations: [${timedOccasionStations.join(", ")}])`
-          );
+          assert(timedOccasionStations.length === 0 && hasDeed195Untimed, `1 Muharram (1-1) must route deed #195 to #dailyUntimedWrap with zero timed occasion stations (stations: [${timedOccasionStations.join(", ")}])`);
           routedCount++;
         } else if (MIXED_DAY_OCCASION_KEYS.has(key)) {
-          assert(
-            timedOccasionStations.length > 0,
-            `Mixed daytime occasion ${key} (${occ.name}) must surface primary timed occasion deeds in a timed station`
-          );
+          assert(timedOccasionStations.length > 0, `Mixed daytime occasion ${key} (${occ.name}) must surface primary timed occasion deeds in a timed station`);
           routedCount++;
         } else if (UNTIMED_DAY_OCCASION_KEYS.has(key)) {
           const hasLeakedDaytimeCard =
             timedOccasionStations.includes("morning_deeds") ||
             timedOccasionStations.includes("standalone_timed") ||
             timedOccasionStations.includes("shuruq");
-          assert(
-            untimedOccasionDeeds.length > 0 && !hasLeakedDaytimeCard,
-            `Untimed daytime occasion ${key} (${occ.name}) must surface occasion deeds in #dailyUntimedWrap without leaking into morning_deeds/standalone_timed/shuruq (stations: [${timedOccasionStations.join(", ")}])`
-          );
+          assert(untimedOccasionDeeds.length > 0 && !hasLeakedDaytimeCard, `Untimed daytime occasion ${key} (${occ.name}) must surface occasion deeds in #dailyUntimedWrap without leaking into morning_deeds/standalone_timed/shuruq (stations: [${timedOccasionStations.join(", ")}])`);
           routedCount++;
         } else {
-          assert(
-            timedOccasionStations.length > 0 || untimedOccasionDeeds.length > 0,
-            `Occasion ${key} (${occ.name}) must resolve to at least one visible Home container`
-          );
+          assert(timedOccasionStations.length > 0 || untimedOccasionDeeds.length > 0, `Occasion ${key} (${occ.name}) must resolve to at least one visible Home container`);
           routedCount++;
         }
       }
@@ -896,10 +800,7 @@ export function validateOccasionNotificationRouting(datasets) {
             if (Array.isArray(list) && list.some(d => Number(d?.rawItem?.id) === tc.id)) leakedTimedStations.push(stationId);
           }
           if (standaloneTimed.some(d => Number(d?.rawItem?.id) === tc.id)) leakedTimedStations.push("standalone_timed");
-          assert(
-            inAnytime && leakedTimedStations.length === 0,
-            `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}, showShuruq=${showShuruq}) daytime: expected anytimeDeeds only, got inAnytime=${inAnytime} timed=[${leakedTimedStations.join(", ")}]`
-          );
+          assert(inAnytime && leakedTimedStations.length === 0, `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}, showShuruq=${showShuruq}) daytime: expected anytimeDeeds only, got inAnytime=${inAnytime} timed=[${leakedTimedStations.join(", ")}]`);
         }
 
         const { grouped: eveGrouped, anytime: eveAnytime } = buildSlice(eveNow, { hijri: addHijriDays(tc.hijri, -1), showShuruq: false });
@@ -907,10 +808,7 @@ export function validateOccasionNotificationRouting(datasets) {
           (eveGrouped.get("eve_deeds") || []).some(d => Number(d?.rawItem?.id) === tc.id) ||
           (eveGrouped.get("sahar") || []).some(d => Number(d?.rawItem?.id) === tc.id);
         const inEveAnytime = eveAnytime.some(d => Number(d?.rawItem?.id) === tc.id);
-        assert(
-          inEveTimed && !inEveAnytime,
-          `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}) eve: expected eve_deeds/sahar timed station only, got inEveTimed=${inEveTimed} inEveAnytime=${inEveAnytime}`
-        );
+        assert(inEveTimed && !inEveAnytime, `Dual-phase occasion #${tc.id} (${tc.hijri.month}-${tc.hijri.day}) eve: expected eve_deeds/sahar timed station only, got inEveTimed=${inEveTimed} inEveAnytime=${inEveAnytime}`);
       }
       state.showShuruq = prevShowShuruq;
     }
@@ -1086,25 +984,13 @@ export async function validateFastingTaxonomy(datasets) {
         toasts.length = 0;
         renderTrackerChecklist(refNow);
         const ashuraSub = trackerEls.get("trackerFastingSub").textContent;
-        assert(
-          ashuraSub.includes("غير مستحب") && !ashuraSub.includes("صيام مستحب"),
-          `Ashura #trackerFastingSub must show non-recommended notice (got "${ashuraSub}")`
-        );
+        assert(ashuraSub.includes("غير مستحب") && !ashuraSub.includes("صيام مستحب"), `Ashura #trackerFastingSub must show non-recommended notice (got "${ashuraSub}")`);
         assert(trackerEls.get("trackerFastingToggleBtn").hidden === false, "Ashura #trackerFastingToggleBtn must remain available");
         assert(typeof trackerEls.get("trackerFastingBox").onclick === "function", "Ashura #trackerFastingBox.onclick must remain active");
         trackerEls.get("trackerFastingToggleBtn").onclick();
-        assert(
-          toasts.length > 0 && !toasts.some(t => t.includes("مستحب")),
-          `Ashura fasting toggle toast must avoid recommended fasting copy (got ${JSON.stringify(toasts)})`
-        );
-        assert(
-          !trackerEls.get("trackerFastingSub").textContent.includes("مستحب"),
-          `Ashura fasted #trackerFastingSub must avoid recommended copy (got "${trackerEls.get("trackerFastingSub").textContent}")`
-        );
-        assert(
-          trackerEls.get("trackerFastingToggleBtn").getAttribute("aria-pressed") === "true",
-          "Ashura fasting toggle must update aria-pressed to true"
-        );
+        assert(toasts.length > 0 && !toasts.some(t => t.includes("مستحب")), `Ashura fasting toggle toast must avoid recommended fasting copy (got ${JSON.stringify(toasts)})`);
+        assert(!trackerEls.get("trackerFastingSub").textContent.includes("مستحب"), `Ashura fasted #trackerFastingSub must avoid recommended copy (got "${trackerEls.get("trackerFastingSub").textContent}")`);
+        assert(trackerEls.get("trackerFastingToggleBtn").getAttribute("aria-pressed") === "true", "Ashura fasting toggle must update aria-pressed to true");
       }
     );
   }
@@ -1154,12 +1040,7 @@ export async function validateFastingTaxonomy(datasets) {
 
   // Regression: aml.js canonical_id resolution (#20 -> #35, missing target fallback, cycle guard)
   const amlJs = readText("assets/js/pages/aml.js");
-  assert(
-    amlJs.includes("async function resolveCanonicalDeed(") &&
-    amlJs.includes("syncDeedUrlId(") &&
-    amlJs.includes("visited.has(canonicalId)"),
-    "assets/js/pages/aml.js must define resolveCanonicalDeed with visited-ID cycle guard and syncDeedUrlId URL normalization"
-  );
+  assert(amlJs.includes("async function resolveCanonicalDeed(") && amlJs.includes("syncDeedUrlId(") && amlJs.includes("visited.has(canonicalId)"), "assets/js/pages/aml.js must define resolveCanonicalDeed with visited-ID cycle guard and syncDeedUrlId URL normalization");
   const fnMatch = amlJs.match(/async function resolveCanonicalDeed\([\s\S]*?\n\}/);
   assert(Boolean(fnMatch), "Could not locate resolveCanonicalDeed in assets/js/pages/aml.js");
   if (fnMatch) {
@@ -1282,9 +1163,6 @@ export async function validateFastingTaxonomy(datasets) {
       assert(!filteredOrd.coreStations.some(s => s.id === "bayn"), "Removed bayn station must not appear in filtered coreStations");
       assert(!Object.hasOwn(WorshipSchedule.CORE_STATION_ORDER, "bayn"), "CORE_STATION_ORDER must not contain bayn");
       assert(!Object.hasOwn(CORE_STATION_GUIDES, "bayn"), "CORE_STATION_GUIDES must not contain bayn");
-      const alertSyncSrc = readText("assets/js/alert-sync.js");
-      assert(!alertSyncSrc.includes("\"morning_deeds\""), "alert-sync.js must not reference morning_deeds");
-      assert(!alertSyncSrc.includes("\"bayn\""), "alert-sync.js must not reference bayn");
 
       // 7b. الأعمال الشهرية (#207، #209) لا تصدر isMonthly الميتة مع إبقاء isOccasion: true، وبطاقات #dailyUntimedWrap بلا شارات تكرار
       const day1Stations = buildSlice(new Date("2026-10-12T07:00:00Z"), { hijri: { year: 1448, month: 5, day: 1 } }).stations; // 10:00 بغداد
@@ -1294,32 +1172,16 @@ export async function validateFastingTaxonomy(datasets) {
         assert(entry?.isMonthly === undefined, `Hijri day 1 monthly deed #${monthlyId} must not emit dead isMonthly field`);
         assert(entry?.isOccasion === true, `Hijri day 1 monthly deed #${monthlyId} must preserve isOccasion: true`);
       }
-      const timesPageSrc = readText("assets/js/pages/times.js");
-      const timesCssSrc = readText("assets/css/times.css");
-      assert(
-        !timesPageSrc.includes("shelf-deed-pill") &&
-        !timesCssSrc.includes(".shelf-deed-pill") &&
-        WorshipSchedule.getShelfDeedRecurrencePill === undefined,
-        "Frequency/recurrence pills (.shelf-deed-pill & getShelfDeedRecurrencePill) must be completely removed from #dailyUntimedWrap"
-      );
-      assert(
-        !timesPageSrc.includes("worship-group-divider") &&
-        !timesCssSrc.includes(".worship-group-divider") &&
-        timesPageSrc.includes("worship-section-divider") &&
-        timesCssSrc.includes(".worship-section-divider"),
-        "index.html #worshipSections must render <hr class='worship-section-divider'> only between top-level sections and remove .worship-group-divider"
-      );
+      assert(WorshipSchedule.getShelfDeedRecurrencePill === undefined, "getShelfDeedRecurrencePill must be removed from WorshipSchedule");
+      runSourceChecks(assert, [
+        { file: "assets/js/alert-sync.js", mustExclude: [['"morning_deeds"', "alert-sync.js must not reference morning_deeds"], ['"bayn"', "alert-sync.js must not reference bayn"]] },
+        { file: "assets/js/pages/times.js", mustInclude: [["worship-section-divider", "times.js must render worship-section-divider"]], mustExclude: [["shelf-deed-pill", "times.js must remove shelf-deed-pill from #dailyUntimedWrap"], ["worship-group-divider", "times.js must remove .worship-group-divider"]] },
+        { file: "assets/css/times.css", mustInclude: [[".worship-section-divider", "times.css must style .worship-section-divider"]], mustExclude: [[".shelf-deed-pill", "times.css must remove .shelf-deed-pill"], [".worship-group-divider", "times.css must remove .worship-group-divider"]] }
+      ]);
       state.hijri = { year: 1448, month: 4, day: 10 };
       worshipCache.key = "";
-      assert(
-        WorshipSchedule.DAILY_UNTIMED_SECTIONS.length === 7 &&
-        WorshipSchedule.DAILY_UNTIMED_SECTIONS.map(s => s.key).join(",") === "prayers,duas,ziyarat,adhkar,amal,purpose_specific,bedtime",
-        "DAILY_UNTIMED_SECTIONS must group untimed deeds by devotional type (prayers, duas, ziyarat, adhkar, amal) plus purpose_specific and bedtime"
-      );
-      assert(
-        !WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => ["today", "annual", "monthly", "weekday", "daily_general", "occasions"].includes(s.key)),
-        "DAILY_UNTIMED_SECTIONS must not include undifferentiated 'today' or recurrence-based subsections"
-      );
+      assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.length === 7 && WorshipSchedule.DAILY_UNTIMED_SECTIONS.map(s => s.key).join(",") === "prayers,duas,ziyarat,adhkar,amal,purpose_specific,bedtime", "DAILY_UNTIMED_SECTIONS must group untimed deeds by devotional type (prayers, duas, ziyarat, adhkar, amal) plus purpose_specific and bedtime");
+      assert(!WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => ["today", "annual", "monthly", "weekday", "daily_general", "occasions"].includes(s.key)), "DAILY_UNTIMED_SECTIONS must not include undifferentiated 'today' or recurrence-based subsections");
       assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "purpose_specific" && s.label === "أدعية لحاجات وأغراض محددة"), "DAILY_UNTIMED_SECTIONS must include أدعية لحاجات وأغراض محددة");
       assert(WorshipSchedule.DAILY_UNTIMED_SECTIONS.some(s => s.key === "bedtime" && s.label === "قبل النوم"), "DAILY_UNTIMED_SECTIONS must include قبل النوم");
       assert(WorshipSchedule.getDailyUntimedSection({ id: "p-1", kind: "صلوات ركعتية", name: "صلاة" }) === "prayers", "Prayer untimed deed must categorize under prayers section");
@@ -1508,11 +1370,7 @@ function validateDynamicStationAttachment(datasets) {
         const d14 = resolveDeedStationDirect(byId.get(id), ctx1400, false);
         assert(d14.resolvedWindow && activeDaytime.has(d14.resolvedWindow.trigger) && activeDaytime.has(d14.parentStationId), `14:00 direct ID ${id}: expected dhuhr/asr`);
         const d19 = resolveDeedStationDirect(byId.get(id), ctx1920, id === 131 || id === 132 || id === 133);
-        assert(
-          d19.resolvedWindow && d19.resolvedWindow.trigger === "maghrib" &&
-          TzDate.getCivilDateKey(d19.resolvedWindow.start, BAGHDAD_TZ) === "2026-06-21" && d19.parentStationId === "maghrib",
-          `19:20 direct ID ${id}: expected tonight's maghrib (2026-06-21)`
-        );
+        assert(d19.resolvedWindow && d19.resolvedWindow.trigger === "maghrib" && TzDate.getCivilDateKey(d19.resolvedWindow.start, BAGHDAD_TZ) === "2026-06-21" && d19.parentStationId === "maghrib", `19:20 direct ID ${id}: expected tonight's maghrib (2026-06-21)`);
       }
       for (const id of DAYTIME_DUAL_PHASE_IDS) {
         const d14 = resolveDeedStationDirect(byId.get(id), ctx1400, false);
@@ -1609,14 +1467,7 @@ function validateDynamicStationAttachment(datasets) {
         const r = resolveDeedStationDirect(byId.get(id), ctxDhuhr5, false);
         assert(r.resolvedWindow && r.resolvedWindow.end.getTime() === ctxDhuhr5.scheduleCtx.dayPt.sunset.getTime(), `Five-prayer trigger ID ${id}: expected sunset end`);
       }
-      assert(
-        WorshipSchedule.resolveParentStationId(
-          { id: 9999, title: "دعاء قبل النوم", main: "أعمال الليل", type: "أدعية", schedule_mode: "timed", schedule_anchor: "layl", execution_window: { recurrence: "daily", start_anchor: "isha", end_anchor: "midnight", start_offset_mins: 10, end_offset_mins: 0 } },
-          "timed", "layl", { isTalisman: false, isAntiSihr: false }, false, false,
-          { resolvedWindow: { start: ctx1400.baseTimes.pt.isha, end: ctx1400.baseTimes.sunnah.middleOfTheNight, startAnchor: "isha", endAnchor: "midnight" }, coreStations: ctx1400.coreStations, now: t1400 }
-        ) === "isha",
-        "Pre-midnight window ending at midnight with legacy anchor 'layl' must resolve to 'isha'"
-      );
+      assert(WorshipSchedule.resolveParentStationId( { id: 9999, title: "دعاء قبل النوم", main: "أعمال الليل", type: "أدعية", schedule_mode: "timed", schedule_anchor: "layl", execution_window: { recurrence: "daily", start_anchor: "isha", end_anchor: "midnight", start_offset_mins: 10, end_offset_mins: 0 } }, "timed", "layl", { isTalisman: false, isAntiSihr: false }, false, false, { resolvedWindow: { start: ctx1400.baseTimes.pt.isha, end: ctx1400.baseTimes.sunnah.middleOfTheNight, startAnchor: "isha", endAnchor: "midnight" }, coreStations: ctx1400.coreStations, now: t1400 } ) === "isha", "Pre-midnight window ending at midnight with legacy anchor 'layl' must resolve to 'isha'");
       {
         const m182 = resolveDeedStationDirect(byId.get(182), buildContextForTimestamp(afterBayn), false);
         assert(m182.resolvedWindow?.startAnchor === "fajr" && m182.resolvedWindow?.endAnchor === "sunrise" && m182.parentStationId === "standalone_timed", "ID 182 morning: expected fajr->sunrise as standalone_timed");
@@ -2168,31 +2019,31 @@ function validateNormArMemoization(datasets) {
 
   coldSnapshot = collectSnapshot(coldItems, () => null);
   warmSnapshot = collectSnapshot(warmItems, getItemSearchFields);
-  assert(
-    JSON.stringify(coldSnapshot) === JSON.stringify(warmSnapshot),
-    "Cold startup with getItemSearchFields=() => null must produce identical stations, deeds, taqibat, and night-prayer results as precomputed search fields"
-  );
+  assert(JSON.stringify(coldSnapshot) === JSON.stringify(warmSnapshot), "Cold startup with getItemSearchFields=() => null must produce identical stations, deeds, taqibat, and night-prayer results as precomputed search fields");
 
   // 3. Verify lazy search-helpers integration reuses getOrComputeItemNormField consistently
   const sampleCold = coldItems[0];
   const sf = computeItemSearchFields(sampleCold);
-  assert(
-    sf && sf._normTitle === getOrComputeItemNormField(sampleCold, "_normTitle", "title") && sf._normMain === getOrComputeItemNormField(sampleCold, "_normMain", "main"),
-    "computeItemSearchFields must match getOrComputeItemNormField output for cold-cached items"
-  );
+  assert(sf && sf._normTitle === getOrComputeItemNormField(sampleCold, "_normTitle", "title") && sf._normMain === getOrComputeItemNormField(sampleCold, "_normMain", "main"), "computeItemSearchFields must match getOrComputeItemNormField output for cold-cached items");
 
   // 4. Static regression checks for deferred mainNorm, _normType caching, and hoisted islamicDayName
+  runSourceChecks(assert, [
+    {
+      file: "assets/js/worship-engine.js",
+      mustInclude: [
+        ["getOrComputeItemNormField", "worship-engine.js must fall back to shared getOrComputeItemNormField"],
+        ['getItemNormField(raw, "_normType", "type")', "worship-engine.js isTaqibatDeed must cache type via _normType"],
+        ['getItemNormField(it, "_normType", "type")', "worship-engine.js classifyWorshipItem must cache type via _normType"]
+      ],
+      mustMatch: [[/const islamicDayName = normArSafe\(DOW_NAMES\[islamicDow\]\);\s*for \(let i = 0; i < state\.data\.length/, "buildWorshipStations must hoist islamicDayName outside the state.data loop"]]
+    },
+    { file: "assets/js/search-helpers.js", mustInclude: [["getOrComputeItemNormField", "search-helpers.js must reuse getOrComputeItemNormField"]] }
+  ]);
   const weJs = readText("assets/js/worship-engine.js");
-  const shJs = readText("assets/js/search-helpers.js");
-  assert(weJs.includes("getOrComputeItemNormField"), "worship-engine.js must fall back to shared getOrComputeItemNormField");
-  assert(weJs.includes('getItemNormField(raw, "_normType", "type")'), "worship-engine.js isTaqibatDeed must cache type via _normType");
-  assert(weJs.includes('getItemNormField(it, "_normType", "type")'), "worship-engine.js classifyWorshipItem must cache type via _normType");
   const resolveParentBody = weJs.slice(weJs.indexOf("function resolveParentStationId"), weJs.indexOf("function getValidTimeMs"));
   const classifyBody = weJs.slice(weJs.indexOf("function classifyWorshipItem"), weJs.indexOf("function analyzeTimedSpecToggleDeps"));
   assert(Boolean(resolveParentBody) && !resolveParentBody.includes("const mainNorm = getItemNormField"), "resolveParentStationId must defer mainNorm until anchorToMap === 'fajr'");
   assert(Boolean(classifyBody) && !classifyBody.includes("const mainNorm = getItemNormField"), "classifyWorshipItem must defer mainNorm until structuredAnchor and title match fail");
-  assert(/const islamicDayName = normArSafe\(DOW_NAMES\[islamicDow\]\);\s*for \(let i = 0; i < state\.data\.length/.test(weJs), "buildWorshipStations must hoist islamicDayName outside the state.data loop");
-  assert(shJs.includes("getOrComputeItemNormField"), "search-helpers.js must reuse getOrComputeItemNormField");
 
   return {
     name: "normar-memoization",

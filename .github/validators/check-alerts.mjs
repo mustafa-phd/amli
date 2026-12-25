@@ -283,10 +283,7 @@ async function validateAlertsAudio() {
           setPermForBootGate(permState, null, { hasBeenActive });
           state.alertPrefs = undefined;
           const expected = hasBeenActive || permState === "granted";
-          assert(
-            shouldEagerLoadAlertSync() === expected,
-            `[${permState}] ${hasBeenActive ? "activated" : "cold unactivated"} shouldEagerLoadAlertSync with missing alertPrefs expected ${expected}, got ${shouldEagerLoadAlertSync()}`
-          );
+          assert(shouldEagerLoadAlertSync() === expected, `[${permState}] ${hasBeenActive ? "activated" : "cold unactivated"} shouldEagerLoadAlertSync with missing alertPrefs expected ${expected}, got ${shouldEagerLoadAlertSync()}`);
         }
       }
 
@@ -828,10 +825,7 @@ async function validateAlertsAudio() {
       const swPlayPromise = playAdhanClipDirect("adhan_hijaz", { fromUserGesture: true, stationName: "صلاة الفجر" });
       assert(syncPlayCalls === 2, `playAdhanClip must call audio.play() synchronously when SW caches clip (got ${syncPlayCalls})`);
       const swPlayRes = await swPlayPromise;
-      assert(
-        swPlayRes.played === true && swPlayRes.cached === true && fetchCalls === 1 && cachePutCount === 1,
-        `Deferred cacheAdhanClip must hit SW-populated amli-audio-v2 and skip fetch() (res=${JSON.stringify(swPlayRes)}, fetch=${fetchCalls}, put=${cachePutCount})`
-      );
+      assert(swPlayRes.played === true && swPlayRes.cached === true && fetchCalls === 1 && cachePutCount === 1, `Deferred cacheAdhanClip must hit SW-populated amli-audio-v2 and skip fetch() (res=${JSON.stringify(swPlayRes)}, fetch=${fetchCalls}, put=${cachePutCount})`);
       setGlobal("Audio", SyncAudio);
       setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: SyncAudio });
 
@@ -882,10 +876,7 @@ async function validateAlertsAudio() {
       const uncachedFailRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: true, stationName: "صلاة المغرب" });
       assert(secondOpenCount === 1, `New globalThis.caches instance must open once (got ${secondOpenCount})`);
       assert(networkErrorFetchCalls === 0, `Non-autoplay NetworkError must skip cacheAdhanClip and avoid extra fetch() (got ${networkErrorFetchCalls})`);
-      assert(
-        uncachedFailRes.played === false && uncachedFailRes.cached === false && uncachedFailRes.reason === "unavailable",
-        `Non-autoplay online playback error with uncached clip must return unavailable (got ${JSON.stringify(uncachedFailRes)})`
-      );
+      assert(uncachedFailRes.played === false && uncachedFailRes.cached === false && uncachedFailRes.reason === "unavailable", `Non-autoplay online playback error with uncached clip must return unavailable (got ${JSON.stringify(uncachedFailRes)})`);
       assert(bannerEl.hidden === true, "Uncached unavailable fallback must hide #adhanBanner");
 
       // 7e. Non-autoplay online error with cached clip falls back to cached playback without calling fetch()
@@ -903,10 +894,7 @@ async function validateAlertsAudio() {
         async open() { return fakeCache; }
       });
       const cachedFallbackRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العشاء" });
-      assert(
-        cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2 && networkErrorFetchCalls === 0,
-        `Non-autoplay online error with cached clip must fall back to cached playback without fetch (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls}, fetches=${networkErrorFetchCalls})`
-      );
+      assert(cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2 && networkErrorFetchCalls === 0, `Non-autoplay online error with cached clip must fall back to cached playback without fetch (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls}, fetches=${networkErrorFetchCalls})`);
 
       // 7f. NotAllowedError autoplay-blocked branch still calls cacheAdhanClip so the clip is cached before the user taps Play
       let autoplayFetchCalls = 0;
@@ -926,11 +914,7 @@ async function validateAlertsAudio() {
       setGlobal("Audio", AutoplayBlockedAudio);
       setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: AutoplayBlockedAudio });
       const autoplayBlockedRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
-      assert(
-        autoplayBlockedRes.played === false && autoplayBlockedRes.cached === true &&
-        autoplayBlockedRes.reason === "autoplay-blocked" && autoplayFetchCalls === 1,
-        `NotAllowedError branch must cache clip via cacheAdhanClip (res=${JSON.stringify(autoplayBlockedRes)}, fetchCalls=${autoplayFetchCalls})`
-      );
+      assert(autoplayBlockedRes.played === false && autoplayBlockedRes.cached === true && autoplayBlockedRes.reason === "autoplay-blocked" && autoplayFetchCalls === 1, `NotAllowedError branch must cache clip via cacheAdhanClip (res=${JSON.stringify(autoplayBlockedRes)}, fetchCalls=${autoplayFetchCalls})`);
     }
     }
   );
@@ -939,11 +923,7 @@ async function validateAlertsAudio() {
   {
   // Runtime checks for normalization, clamping, and referenced clip extraction
   const normDefault = normalizeAlertPrefs({});
-  assert(
-    normDefault.stationSoundModes &&
-    Object.keys(normDefault.stationSoundModes).length === 0,
-    "stationSoundModes must default to empty object (all inherit)"
-  );
+  assert(normDefault.stationSoundModes && Object.keys(normDefault.stationSoundModes).length === 0, "stationSoundModes must default to empty object (all inherit)");
 
   const customPrefs = normalizeAlertPrefs({
     soundMode: "soft",
@@ -1121,13 +1101,7 @@ async function validateAlertsAudio() {
             coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 1 }] });
             coldCatalogStore.scheduleColdCatalogPersist({ catalogScope: "home", data: [{ id: 2 }] });
             assert(scheduledIdleFns.length === 0, "Cold scheduleColdCatalogPersist must NOT schedule idle persist before interaction or tab hide");
-            assert(
-              docVis.listenerCount("pointerdown") === 1 &&
-              docVis.listenerCount("keydown") === 1 &&
-              docVis.listenerCount("click") === 1 &&
-              docVis.listenerCount("visibilitychange") === 1,
-              `Cold scheduleColdCatalogPersist must deduplicate interaction + visibilitychange listeners (got ${docVis.listenerCount()})`
-            );
+            assert(docVis.listenerCount("pointerdown") === 1 && docVis.listenerCount("keydown") === 1 && docVis.listenerCount("click") === 1 && docVis.listenerCount("visibilitychange") === 1, `Cold scheduleColdCatalogPersist must deduplicate interaction + visibilitychange listeners (got ${docVis.listenerCount()})`);
             docVis.dispatch("visibilitychange");
             assert(scheduledIdleFns.length === 0 && docVis.listenerCount("visibilitychange") === 1, "visibilitychange while visible must NOT trigger cold catalog persist");
             docVis.visibilityState = "hidden";
@@ -1378,10 +1352,7 @@ async function validateAlertsSchedule() {
     const verifyTwoWindowDistinctAlerts = async ({ label, t1, t2, tag1, tag2, expectedPerWindow = 1, firedTags = [tag1, tag2] }) => {
       osNotifCalls = 0;
       const w1 = buildAndSync(t1);
-      assert(
-        Boolean(w1.payload && w1.payload.stations.some(s => s.tag === tag1) && w1.payload.stations.some(s => s.tag === tag2)),
-        `${label} SW payload must retain distinct ${tag1} and ${tag2} tags`
-      );
+      assert(Boolean(w1.payload && w1.payload.stations.some(s => s.tag === tag1) && w1.payload.stations.some(s => s.tag === tag2)), `${label} SW payload must retain distinct ${tag1} and ${tag2} tags`);
       checkFn(t1, w1.stations);
       await new Promise(r => origSetTimeout(r, 10));
       assert(osNotifCalls === expectedPerWindow, `${label} Window 1: expected ${expectedPerWindow} notification(s), got ${osNotifCalls}`);
@@ -1526,11 +1497,7 @@ async function validateAlertsSchedule() {
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), enabled: true, midnight: true, nightPrayer: true, extraStations: true, soundMode: "chime" });
     const night1Mid = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-10-31T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.middleOfTheNight;
     const night2Mid = PrayerTiming.computePrayerTimes(state.coords, new Date("2026-11-01T16:00:00Z"), state.calcSettings, { timeZone: "America/Indiana/Indianapolis" }).sunnah.middleOfTheNight;
-    assert(
-      TzDate.getCivilDateKey(night1Mid, "America/Indiana/Indianapolis") === "2026-11-01" &&
-      TzDate.getCivilDateKey(night2Mid, "America/Indiana/Indianapolis") === "2026-11-01",
-      "Indianapolis DST fall-back test requires both Oct 31 and Nov 1 legal midnights on civil date 2026-11-01"
-    );
+    assert(TzDate.getCivilDateKey(night1Mid, "America/Indiana/Indianapolis") === "2026-11-01" && TzDate.getCivilDateKey(night2Mid, "America/Indiana/Indianapolis") === "2026-11-01", "Indianapolis DST fall-back test requires both Oct 31 and Nov 1 legal midnights on civil date 2026-11-01");
     await verifyTwoWindowDistinctAlerts({
       label: "DST fall-back",
       t1: new Date(night1Mid.getTime() + 1000),
@@ -1616,33 +1583,18 @@ async function validateAlertsSchedule() {
 
     // 11. Null guards: buildAlertSpecialStations(null, null, null, false) and alert-sync with state.coords = null must not throw
     const nullSpecials = WorshipSchedule.buildAlertSpecialStations(null, null, null, false);
-    assert(
-      Boolean(nullSpecials && nullSpecials.midnight && nullSpecials.midnight.time === null && nullSpecials.midnight.nightStart === null && nullSpecials.shuruq && nullSpecials.shuruq.time === null),
-      `buildAlertSpecialStations(null, null, null, false) must return safe null times (got ${JSON.stringify(nullSpecials)})`
-    );
+    assert(Boolean(nullSpecials && nullSpecials.midnight && nullSpecials.midnight.time === null && nullSpecials.midnight.nightStart === null && nullSpecials.shuruq && nullSpecials.shuruq.time === null), `buildAlertSpecialStations(null, null, null, false) must return safe null times (got ${JSON.stringify(nullSpecials)})`);
     state.coords = null;
     worshipCache.key = "";
     worshipCache.alertSpecials = null;
-    assert(
-      alertSyncMod.getAlertSpecialStations(reykjavikSolstice) === null,
-      "getAlertSpecialStations must return null when state.coords is null"
-    );
+    assert(alertSyncMod.getAlertSpecialStations(reykjavikSolstice) === null, "getAlertSpecialStations must return null when state.coords is null");
     const nullCoordEmptyAlerts = alertSyncMod.buildAlertStations(reykjavikSolstice, []);
-    assert(
-      Array.isArray(nullCoordEmptyAlerts) && nullCoordEmptyAlerts.length === 0,
-      "buildAlertStations must return [] when state.coords is null and stations is empty"
-    );
+    assert(Array.isArray(nullCoordEmptyAlerts) && nullCoordEmptyAlerts.length === 0, "buildAlertStations must return [] when state.coords is null and stations is empty");
     const nullCoordWithStation = alertSyncMod.buildAlertStations(reykjavikSolstice, [
       { id: "dhuhr", name: "صلاة الظهر", time: new Date("2026-06-21T13:29:00Z") }
     ]);
-    assert(
-      Array.isArray(nullCoordWithStation) && nullCoordWithStation.length === 1 && nullCoordWithStation[0].id === "dhuhr",
-      "buildAlertStations must still collect non-empty stations when specials is null"
-    );
-    assert(
-      alertSyncMod.scheduleNextStationAlert(reykjavikSolstice, []) === null,
-      "scheduleNextStationAlert must return null without throwing when state.coords is null"
-    );
+    assert(Array.isArray(nullCoordWithStation) && nullCoordWithStation.length === 1 && nullCoordWithStation[0].id === "dhuhr", "buildAlertStations must still collect non-empty stations when specials is null");
+    assert(alertSyncMod.scheduleNextStationAlert(reykjavikSolstice, []) === null, "scheduleNextStationAlert must return null without throwing when state.coords is null");
     }
   );
 
@@ -1657,38 +1609,19 @@ async function validateAlertsSchedule() {
   const alertsCardHtml = alertsCardStart >= 0 && alertsCardEnd > alertsCardStart ? settingsHtml.slice(alertsCardStart, alertsCardEnd) : "";
   const swMatches = alertsCardHtml.match(/class="sw"/g) || [];
   assert(swMatches.length === 12, `#settingsAlertsCard must render 12 M3 .sw switches (found ${swMatches.length})`);
-  assert(
-    alertsCardHtml.includes('class="notif-select-wrap"') &&
-    (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 &&
-    (alertsCardHtml.match(/href="[^"]*#ic-expand_more"/g) || []).length >= 2,
-    "#settingsAlertsCard must wrap both selects in .notif-select-wrap with #ic-expand_more chevrons"
-  );
+  assert(alertsCardHtml.includes('class="notif-select-wrap"') && (alertsCardHtml.match(/class="notif-select-wrap"/g) || []).length === 2 && (alertsCardHtml.match(/href="[^"]*#ic-expand_more"/g) || []).length >= 2, "#settingsAlertsCard must wrap both selects in .notif-select-wrap with #ic-expand_more chevrons");
   for (const lockedId of ["alertToggleFajr", "alertToggleDhuhr", "alertToggleMaghrib"]) {
-    assert(
-      new RegExp(`<input[^>]*id="${lockedId}"[^>]*checked[^>]*disabled|<input[^>]*id="${lockedId}"[^>]*disabled[^>]*checked`).test(alertsCardHtml),
-      `settings.html must mark #${lockedId} as checked disabled`
-    );
+    assert(new RegExp(`<input[^>]*id="${lockedId}"[^>]*checked[^>]*disabled|<input[^>]*id="${lockedId}"[^>]*disabled[^>]*checked`).test(alertsCardHtml), `settings.html must mark #${lockedId} as checked disabled`);
   }
-  assert(
-    /<input[^>]*id="alertToggleImsak"[^>]*>/.test(alertsCardHtml) &&
-    !/<input[^>]*id="alertToggleImsak"[^>]*\bdisabled\b/.test(alertsCardHtml),
-    "settings.html must keep #alertToggleImsak enabled (NOT disabled)"
-  );
+  assert(/<input[^>]*id="alertToggleImsak"[^>]*>/.test(alertsCardHtml) && !/<input[^>]*id="alertToggleImsak"[^>]*\bdisabled\b/.test(alertsCardHtml), "settings.html must keep #alertToggleImsak enabled (NOT disabled)");
 
   // 1c. Regression guards: prayer calculation settings absent from location modal & responsive manual coordinates accordion
   const openLocationModalMatch = locationHubJs.match(/function openLocationModal\([\s\S]*?\nfunction openCalcSettingsModal\(/);
   assert(Boolean(openLocationModalMatch), "location-hub.js must define openLocationModal before openCalcSettingsModal");
   if (openLocationModalMatch) {
     const locModalBody = openLocationModalMatch[0];
-    assert(
-      !locModalBody.includes("إعدادات حساب أوقات الصلاة") && !locModalBody.includes("حساب الأوقات") &&
-      !locModalBody.includes("hubTabCalc") && !locModalBody.includes("hub-tabs"),
-      "openLocationModal in location-hub.js must NOT render prayer calculation settings or hub calc tabs"
-    );
-    assert(
-      locModalBody.includes('id="locManualDetails"') && locModalBody.includes("إدخال الإحداثيات يدوياً") && locModalBody.includes("isLocManualDefaultOpen()"),
-      "openLocationModal must render #locManualDetails ('إدخال الإحداثيات يدوياً') initialized via isLocManualDefaultOpen()"
-    );
+    assert(!locModalBody.includes("إعدادات حساب أوقات الصلاة") && !locModalBody.includes("حساب الأوقات") && !locModalBody.includes("hubTabCalc") && !locModalBody.includes("hub-tabs"), "openLocationModal in location-hub.js must NOT render prayer calculation settings or hub calc tabs");
+    assert(locModalBody.includes('id="locManualDetails"') && locModalBody.includes("إدخال الإحداثيات يدوياً") && locModalBody.includes("isLocManualDefaultOpen()"), "openLocationModal must render #locManualDetails ('إدخال الإحداثيات يدوياً') initialized via isLocManualDefaultOpen()");
   }
 
   // 3. Runtime tests: live calc summary sync, inline alerts sync, and permission/location states
@@ -1719,28 +1652,13 @@ async function validateAlertsSchedule() {
 
     // 3b. syncAlertPrefsUI updates toggles, pre-alert offset, and Adhan clip optgroup inside #settingsAlertsCard
     const defaultAlerts = normalizeAlertPrefs({});
-    assert(
-      defaultAlerts.defaultsVersion === 3 &&
-      defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true &&
-      defaultAlerts.imsak === true &&
-      defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false &&
-      defaultAlerts.midnight === false &&
-      defaultAlerts.nightPrayer === false && defaultAlerts.extraStations === false,
-      "Default alert prefs must have defaultsVersion=3, fajr/dhuhr/maghrib/imsak ON, and all other 6 optional alerts OFF"
-    );
+    assert(defaultAlerts.defaultsVersion === 3 && defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true && defaultAlerts.imsak === true && defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false && defaultAlerts.midnight === false && defaultAlerts.nightPrayer === false && defaultAlerts.extraStations === false, "Default alert prefs must have defaultsVersion=3, fajr/dhuhr/maghrib/imsak ON, and all other 6 optional alerts OFF");
 
     // Locked obligatory prayers cannot be turned off via normalizeAlertPrefs or saveAlertPrefs
     const forcedNorm = normalizeAlertPrefs({ fajr: false, dhuhr: false, maghrib: false, imsak: false });
-    assert(
-      forcedNorm.fajr === true && forcedNorm.dhuhr === true && forcedNorm.maghrib === true && forcedNorm.imsak === false,
-      "normalizeAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while allowing imsak=false"
-    );
+    assert(forcedNorm.fajr === true && forcedNorm.dhuhr === true && forcedNorm.maghrib === true && forcedNorm.imsak === false, "normalizeAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while allowing imsak=false");
     const forcedSave = saveAlertPrefs({ fajr: false, dhuhr: false, maghrib: false, imsak: false });
-    assert(
-      forcedSave.defaultsVersion === 3 &&
-      forcedSave.fajr === true && forcedSave.dhuhr === true && forcedSave.maghrib === true && forcedSave.imsak === false,
-      "saveAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while persisting imsak=false at defaultsVersion=3"
-    );
+    assert(forcedSave.defaultsVersion === 3 && forcedSave.fajr === true && forcedSave.dhuhr === true && forcedSave.maghrib === true && forcedSave.imsak === false, "saveAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while persisting imsak=false at defaultsVersion=3");
 
     // 3b-migration. One-time defaultsVersion: 3 migration matrix
     const migrationCases = [
@@ -1812,10 +1730,7 @@ async function validateAlertsSchedule() {
     assert(dom.byId.get("alertExtraStations").checked === true, "syncAlertPrefsUI must check #alertExtraStations");
     assert(dom.byId.get("alertPreOffsetSelect").value === "10", "syncAlertPrefsUI must set #alertPreOffsetSelect to 10");
     assert(dom.byId.get("alertSoundSelect").value === "adhan_najaf", "syncAlertPrefsUI must set #alertSoundSelect to adhan_najaf");
-    assert(
-      dom.byId.get("alertSoundSelect").children.some(c => c.getAttribute("data-adhan-group") === "1"),
-      "syncAlertPrefsUI must populate Adhan optgroup in #alertSoundSelect"
-    );
+    assert(dom.byId.get("alertSoundSelect").children.some(c => c.getAttribute("data-adhan-group") === "1"), "syncAlertPrefsUI must populate Adhan optgroup in #alertSoundSelect");
 
     // bindAlertToggleContainer ignores onchange on locked obligatory keys and allows toggling imsak OFF/ON
     bindAlertToggleContainer(dom.byId.get("settingsAlertsCard"));
@@ -1823,23 +1738,14 @@ async function validateAlertsSchedule() {
     fajrInp.checked = false;
     fajrInp.disabled = false;
     fajrInp.onchange();
-    assert(
-      fajrInp.checked === true && fajrInp.disabled === true && state.alertPrefs.fajr === true,
-      "bindAlertToggleContainer must ignore onchange on locked #alertToggleFajr and restore checked/disabled"
-    );
+    assert(fajrInp.checked === true && fajrInp.disabled === true && state.alertPrefs.fajr === true, "bindAlertToggleContainer must ignore onchange on locked #alertToggleFajr and restore checked/disabled");
     const imsakInp = dom.byId.get("alertToggleImsak");
     imsakInp.checked = false;
     imsakInp.onchange();
-    assert(
-      state.alertPrefs.imsak === false && loadAlertPrefs().imsak === false,
-      "bindAlertToggleContainer must allow toggling #alertToggleImsak OFF and persist across reload"
-    );
+    assert(state.alertPrefs.imsak === false && loadAlertPrefs().imsak === false, "bindAlertToggleContainer must allow toggling #alertToggleImsak OFF and persist across reload");
     imsakInp.checked = true;
     imsakInp.onchange();
-    assert(
-      state.alertPrefs.imsak === true && loadAlertPrefs().imsak === true,
-      "bindAlertToggleContainer must allow toggling #alertToggleImsak back ON and persist across reload"
-    );
+    assert(state.alertPrefs.imsak === true && loadAlertPrefs().imsak === true, "bindAlertToggleContainer must allow toggling #alertToggleImsak back ON and persist across reload");
 
     // 3c. syncNotifBtn mirrors permission status to both #notifPopover and #settingsAlertsCard without default-location warning
     state.location = { cityAr: "العمارة", lat: 31.8356, lng: 47.1448, tz: "Asia/Baghdad", source: "default" };
@@ -1855,29 +1761,13 @@ async function validateAlertsSchedule() {
     assert(dom.byId.get("settingsNotifStateBadge").textContent === "مفعّلة", "granted permission must set #settingsNotifStateBadge to مفعّلة");
     assert(dom.byId.get("settingsNotifEnableBtn").hidden === false && dom.byId.get("settingsNotifEnableBtn").getAttribute("aria-pressed") === "true", "granted permission must keep #settingsNotifEnableBtn visible with aria-pressed='true' alongside #settingsNotifDisableBtn");
     // WCAG 2.5.3 Label in Name: disable buttons must NOT carry overriding aria-label in enabled or disabled states
-    assert(
-      dom.byId.get("notifDisableBtn").getAttribute("aria-label") === null &&
-      dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-label") === null,
-      "Enabled state must remove/omit aria-label on #notifDisableBtn and #settingsNotifDisableBtn (WCAG 2.5.3 Label in Name)"
-    );
-    assert(
-      dom.byId.get("notifDisableBtn").getAttribute("aria-pressed") === "false" &&
-      dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-pressed") === "false",
-      "Enabled state must set aria-pressed='false' on notification disable buttons"
-    );
+    assert(dom.byId.get("notifDisableBtn").getAttribute("aria-label") === null && dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-label") === null, "Enabled state must remove/omit aria-label on #notifDisableBtn and #settingsNotifDisableBtn (WCAG 2.5.3 Label in Name)");
+    assert(dom.byId.get("notifDisableBtn").getAttribute("aria-pressed") === "false" && dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-pressed") === "false", "Enabled state must set aria-pressed='false' on notification disable buttons");
 
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), enabled: false });
     syncNotifBtn();
-    assert(
-      dom.byId.get("notifDisableBtn").getAttribute("aria-label") === null &&
-      dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-label") === null,
-      "Disabled state must remove/omit aria-label on #notifDisableBtn and #settingsNotifDisableBtn (WCAG 2.5.3 Label in Name)"
-    );
-    assert(
-      dom.byId.get("notifDisableBtn").getAttribute("aria-pressed") === "true" &&
-      dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-pressed") === "true",
-      "Disabled state must set aria-pressed='true' on notification disable buttons"
-    );
+    assert(dom.byId.get("notifDisableBtn").getAttribute("aria-label") === null && dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-label") === null, "Disabled state must remove/omit aria-label on #notifDisableBtn and #settingsNotifDisableBtn (WCAG 2.5.3 Label in Name)");
+    assert(dom.byId.get("notifDisableBtn").getAttribute("aria-pressed") === "true" && dom.byId.get("settingsNotifDisableBtn").getAttribute("aria-pressed") === "true", "Disabled state must set aria-pressed='true' on notification disable buttons");
     state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs(state.alertPrefs), enabled: true });
 
     state.location = { cityAr: "النجف", lat: 32.0, lng: 44.33, tz: "Asia/Baghdad", source: "city" };
@@ -2126,13 +2016,7 @@ async function validateAlertsSchedule() {
         const preFajrSwPayload = buildSwSchedulePayload(preFajrTehran, preFajrCore, preFajrAlerts);
         const earliestSwFuture = preFajrSwPayload.stations.find(s => s.timeMs > preFajrTehran.getTime());
         const preFajrNext = scheduleNextStationAlert(preFajrTehran, preFajrCore, preFajrAlerts);
-        assert(
-          Boolean(preFajrNext) && Boolean(earliestSwFuture) &&
-          preFajrNext.id === "maghrib" &&
-          earliestSwFuture.id === "maghrib" &&
-          preFajrNext.time === earliestSwFuture.timeMs,
-          `Pre-Fajr excused-day + midnight must schedule maghrib matching SW payload (fg=${JSON.stringify(preFajrNext)}, sw=${JSON.stringify(earliestSwFuture)})`
-        );
+        assert(Boolean(preFajrNext) && Boolean(earliestSwFuture) && preFajrNext.id === "maghrib" && earliestSwFuture.id === "maghrib" && preFajrNext.time === earliestSwFuture.timeMs, `Pre-Fajr excused-day + midnight must schedule maghrib matching SW payload (fg=${JSON.stringify(preFajrNext)}, sw=${JSON.stringify(earliestSwFuture)})`);
         // Steady-state 1 Hz ticks on pre-Fajr excused day + midnight must hit scheduler memo with 0 civil-day rebuilds
         {
           const origBuildCoreCheck = WorshipSchedule.buildCoreWorshipStations;

@@ -4,7 +4,7 @@
  */
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { extractRelativeStaticImports } from "./check-esm-imports.mjs";
+import { extractRelativeStaticImports } from "./check-assets-esm.mjs";
 import {
   REPO_ROOT,
   runCli,
@@ -127,7 +127,7 @@ function loadWorshipScheduleInVm() {
 }
 
 function validateHydrationPerf(datasets) {
-  const errors = [];
+  const { errors, assert } = createAssert();
   const index = datasets?.index ?? readJson("data/mafatih_index.json");
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
@@ -161,14 +161,10 @@ function validateHydrationPerf(datasets) {
       if (errors.length < 25) errors.push(`item ${raw.id}: _normTitle/_normMain mismatch`);
     }
     if (!sf || sf._sTitle !== expTitle || sf._sCal !== expCal || sf._sOther !== expOther || sf._sGlobal !== expGlobal || typeof sf._sSpecificGlobal !== "string") {
-      if (errors.length < 25) {
-        errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sCal/_sOther/_sGlobal/_sSpecificGlobal)`);
-      }
+      if (errors.length < 25) errors.push(`item ${raw.id}: search field mismatch (_sTitle/_sCal/_sOther/_sGlobal/_sSpecificGlobal)`);
     }
     if ("_sTitle" in h || "_sCal" in h || "_sOther" in h || "_sGlobal" in h || "_sSpecificGlobal" in h || "_normTitle" in h || "_normMain" in h) {
-      if (errors.length < 25) {
-        errors.push(`item ${raw.id}: derived search fields must stay in WeakMap instead of mutating raw item`);
-      }
+      if (errors.length < 25) errors.push(`item ${raw.id}: derived search fields must stay in WeakMap instead of mutating raw item`);
     }
   }
 
@@ -204,9 +200,7 @@ function validateHydrationPerf(datasets) {
     const sf = getItemSearchFields(it) || {};
     for (const key of ["_sTitle", "_sCal", "_sOther", "_sGlobal"]) {
       const v = sf[key];
-      if (typeof v !== "string" || v !== v.trim() || /\s{2,}/.test(v)) {
-        errors.push(`edge item ${it.id} ${key} has malformed whitespace: ${JSON.stringify(v)}`);
-      }
+      assert(!(typeof v !== "string" || v !== v.trim() || /\s{2,}/.test(v)), `edge item ${it.id} ${key} has malformed whitespace: ${JSON.stringify(v)}`);
     }
   }
 
@@ -219,9 +213,7 @@ function validateHydrationPerf(datasets) {
   ) {
     errors.push("hasArWord must return false for empty/falsy text");
   }
-  if (compiledPatterns.length !== 0) {
-    errors.push(`hasArWord compiled ${compiledPatterns.length} RegExp(s) on falsy text`);
-  }
+  assert(compiledPatterns.length === 0, `hasArWord compiled ${compiledPatterns.length} RegExp(s) on falsy text`);
 
   const testStems = ["فجر", "صباح", "عهد", "ليله", "ليالي", "يوم", "غفيله", "مخصص_اختبار"];
   for (let round = 0; round < 3; round++) {
@@ -240,13 +232,9 @@ function validateHydrationPerf(datasets) {
     );
   }
   for (const entry of compiledPatterns) {
-    if (entry.flags.includes("g") || entry.flags.includes("y")) {
-      errors.push(`hasArWord cached stateful RegExp flags: ${entry.flags}`);
-    }
+    assert(!(entry.flags.includes("g") || entry.flags.includes("y")), `hasArWord cached stateful RegExp flags: ${entry.flags}`);
   }
-  if (!WorshipScheduleVm.hasArWord("عمل مخصص_اختبار اليوم", "مخصص_اختبار")) {
-    errors.push("hasArWord failed to match non-standard stem");
-  }
+  assert(!(!WorshipScheduleVm.hasArWord("عمل مخصص_اختبار اليوم", "مخصص_اختبار")), "hasArWord failed to match non-standard stem");
 
   // 5. Verify classifyWorshipItem WeakMap memoization, zero extra RegExp.prototype.test calls, non-mutation, and invalidation on field mutation
   {
@@ -254,9 +242,7 @@ function validateHydrationPerf(datasets) {
     const keysBefore = Object.keys(memoSample).sort().join(",");
     const firstCls = classifyWorshipItem(memoSample);
     const keysAfter = Object.keys(memoSample).sort().join(",");
-    if (keysBefore !== keysAfter) {
-      errors.push("classifyWorshipItem must not mutate raw item keys when caching");
-    }
+    assert(keysBefore === keysAfter, "classifyWorshipItem must not mutate raw item keys when caching");
 
     const origRegExpTest = RegExp.prototype.test;
     let regexCallsOnHit = 0;
@@ -275,37 +261,25 @@ function validateHydrationPerf(datasets) {
     } finally {
       RegExp.prototype.test = origRegExpTest;
     }
-    if (regexCallsOnHit !== 0) {
-      errors.push(`classifyWorshipItem repeated calls executed ${regexCallsOnHit} RegExp.prototype.test calls (expected 0)`);
-    }
+    assert(regexCallsOnHit === 0, `classifyWorshipItem repeated calls executed ${regexCallsOnHit} RegExp.prototype.test calls (expected 0)`);
 
     const mutableItem = { id: -101, title: "عمل عام", main: "أعمال عامة", type: "دعاء" };
     const clsInitial = classifyWorshipItem(mutableItem);
-    if (clsInitial.mode !== "anytime") {
-      errors.push(`mutableItem initial mode expected 'anytime', got ${clsInitial.mode}`);
-    }
+    assert(clsInitial.mode === "anytime", `mutableItem initial mode expected 'anytime', got ${clsInitial.mode}`);
     mutableItem.title = "دعاء الصباح";
     const clsAfterTitle = classifyWorshipItem(mutableItem);
-    if (clsAfterTitle.mode !== "timed" || clsAfterTitle.anchor !== "fajr") {
-      errors.push(`mutableItem title mutation did not invalidate cache (got ${JSON.stringify(clsAfterTitle)})`);
-    }
+    assert(!(clsAfterTitle.mode !== "timed" || clsAfterTitle.anchor !== "fajr"), `mutableItem title mutation did not invalidate cache (got ${JSON.stringify(clsAfterTitle)})`);
     mutableItem.title = "عمل عام";
     mutableItem.main = "أعمال المساء";
     const clsAfterMain = classifyWorshipItem(mutableItem);
-    if (clsAfterMain.mode !== "timed" || clsAfterMain.anchor !== "sunset") {
-      errors.push(`mutableItem main mutation did not invalidate cache (got ${JSON.stringify(clsAfterMain)})`);
-    }
+    assert(!(clsAfterMain.mode !== "timed" || clsAfterMain.anchor !== "sunset"), `mutableItem main mutation did not invalidate cache (got ${JSON.stringify(clsAfterMain)})`);
     mutableItem.type = "أحراز وعوذات";
     const clsAfterType = classifyWorshipItem(mutableItem);
-    if (!clsAfterType.isTalisman || clsAfterType.heroEligible !== false) {
-      errors.push(`mutableItem type mutation did not invalidate cache (got ${JSON.stringify(clsAfterType)})`);
-    }
+    assert(!(!clsAfterType.isTalisman || clsAfterType.heroEligible !== false), `mutableItem type mutation did not invalidate cache (got ${JSON.stringify(clsAfterType)})`);
 
     for (const nonObj of [null, undefined, "plain-string"]) {
       const fallbackCls = classifyWorshipItem(nonObj);
-      if (!fallbackCls || fallbackCls.mode !== "anytime") {
-        errors.push(`classifyWorshipItem(${String(nonObj)}) fallback failed`);
-      }
+      assert(!(!fallbackCls || fallbackCls.mode !== "anytime"), `classifyWorshipItem(${String(nonObj)}) fallback failed`);
     }
   }
 
@@ -377,7 +351,7 @@ function buildMockDom() {
 }
 
 function validateTasbihTapPerf() {
-  const errors = [];
+  const { errors, assert } = createAssert();
   const origComputeStreaks = coreHooks.computeWorshipStreaks;
   const { doc, byId } = buildMockDom();
   const mockStorage = createMockStorage();
@@ -436,15 +410,9 @@ function validateTasbihTapPerf() {
     const stagesEl = byId.get("tasbihStages");
     const historyGrid = byId.get("trackerHistoryGrid");
 
-    if (presetMenu.childElementCount !== TASBIH_PRESET_ORDER.length) {
-      errors.push(`Initial render expected ${TASBIH_PRESET_ORDER.length} preset options, got ${presetMenu.childElementCount}`);
-    }
-    if (stagesEl.childElementCount !== 3) {
-      errors.push(`Initial render expected 3 Zahra stage pills, got ${stagesEl.childElementCount}`);
-    }
-    if (historyGrid.childElementCount !== 30) {
-      errors.push(`Initial render expected 30 history cells, got ${historyGrid.childElementCount}`);
-    }
+    assert(presetMenu.childElementCount === TASBIH_PRESET_ORDER.length, `Initial render expected ${TASBIH_PRESET_ORDER.length} preset options, got ${presetMenu.childElementCount}`);
+    assert(stagesEl.childElementCount === 3, `Initial render expected 3 Zahra stage pills, got ${stagesEl.childElementCount}`);
+    assert(historyGrid.childElementCount === 30, `Initial render expected 30 history cells, got ${historyGrid.childElementCount}`);
 
     // Reset counters before measuring rapid tap burst
     presetMenu.innerHTMLWrites = 0;
@@ -459,40 +427,18 @@ function validateTasbihTapPerf() {
       tapTasbih();
     }
 
-    if (byId.get("tasbihCountMain").textContent !== "25") {
-      errors.push(`Expected counter 25 after 25 taps, got ${byId.get("tasbihCountMain").textContent}`);
-    }
-    if (byId.get("trackerTodayDhikrVal").textContent !== "25") {
-      errors.push(`Expected #trackerTodayDhikrVal=25, got ${byId.get("trackerTodayDhikrVal").textContent}`);
-    }
-    if (byId.get("tasbihDailyTotal").textContent !== "تسبيح اليوم: 25") {
-      errors.push(`Expected daily pill 'تسبيح اليوم: 25', got '${byId.get("tasbihDailyTotal").textContent}'`);
-    }
+    assert(byId.get("tasbihCountMain").textContent === "25", `Expected counter 25 after 25 taps, got ${byId.get("tasbihCountMain").textContent}`);
+    assert(byId.get("trackerTodayDhikrVal").textContent === "25", `Expected #trackerTodayDhikrVal=25, got ${byId.get("trackerTodayDhikrVal").textContent}`);
+    assert(byId.get("tasbihDailyTotal").textContent === "تسبيح اليوم: 25", `Expected daily pill 'تسبيح اليوم: 25', got '${byId.get("tasbihDailyTotal").textContent}'`);
     const stage0Num = stagesEl.children[0]?.querySelector(".tasbih-stage-num")?.textContent;
-    if (stage0Num !== "25/34") {
-      errors.push(`Expected stage 0 pill '25/34', got '${stage0Num}'`);
-    }
-    if (presetMenu.innerHTMLWrites !== 0) {
-      errors.push(`Rapid taps rebuilt presetMenu via innerHTML (${presetMenu.innerHTMLWrites} writes)`);
-    }
-    if (stagesEl.innerHTMLWrites !== 0) {
-      errors.push(`Rapid taps rebuilt stagesEl via innerHTML (${stagesEl.innerHTMLWrites} writes)`);
-    }
-    if (historyGrid.innerHTMLWrites !== 0) {
-      errors.push(`Rapid taps rebuilt #trackerHistoryGrid via innerHTML (${historyGrid.innerHTMLWrites} writes)`);
-    }
-    if (mockStorage.getWriteCount(WORSHIP_HISTORY_KEY) !== 0) {
-      errors.push(`Rapid taps wrote worshipHistory synchronously ${mockStorage.getWriteCount(WORSHIP_HISTORY_KEY)} time(s)`);
-    }
-    if (mockStorage.getWriteCount(TASBIH_STATE_KEY) !== 0) {
-      errors.push(`Rapid taps wrote tasbih state synchronously ${mockStorage.getWriteCount(TASBIH_STATE_KEY)} time(s)`);
-    }
-    if (state.worshipHistory !== historyObjBeforeTaps) {
-      errors.push("Rapid taps triggered redundant pruneWorshipHistory reallocation");
-    }
-    if (streakScanCalls > 1) {
-      errors.push(`Rapid 25 taps ran ${streakScanCalls} full streak scans (expected <= 1 on 0->1 transition only)`);
-    }
+    assert(stage0Num === "25/34", `Expected stage 0 pill '25/34', got '${stage0Num}'`);
+    assert(presetMenu.innerHTMLWrites === 0, `Rapid taps rebuilt presetMenu via innerHTML (${presetMenu.innerHTMLWrites} writes)`);
+    assert(stagesEl.innerHTMLWrites === 0, `Rapid taps rebuilt stagesEl via innerHTML (${stagesEl.innerHTMLWrites} writes)`);
+    assert(historyGrid.innerHTMLWrites === 0, `Rapid taps rebuilt #trackerHistoryGrid via innerHTML (${historyGrid.innerHTMLWrites} writes)`);
+    assert(mockStorage.getWriteCount(WORSHIP_HISTORY_KEY) === 0, `Rapid taps wrote worshipHistory synchronously ${mockStorage.getWriteCount(WORSHIP_HISTORY_KEY)} time(s)`);
+    assert(mockStorage.getWriteCount(TASBIH_STATE_KEY) === 0, `Rapid taps wrote tasbih state synchronously ${mockStorage.getWriteCount(TASBIH_STATE_KEY)} time(s)`);
+    assert(state.worshipHistory === historyObjBeforeTaps, "Rapid taps triggered redundant pruneWorshipHistory reallocation");
+    assert(streakScanCalls <= 1, `Rapid 25 taps ran ${streakScanCalls} full streak scans (expected <= 1 on 0->1 transition only)`);
 
     // 1b. Direct renderTrackerHistory() calls after subsequent dhikr taps must hit trackerStreaksMemo with 0 recomputations while updating todayDhikrTotal
     const scansBeforeDirectSync = streakScanCalls;
@@ -500,12 +446,8 @@ function validateTasbihTapPerf() {
     renderTrackerHistory();
     tapTasbih();
     renderTrackerHistory();
-    if (streakScanCalls !== scansBeforeDirectSync) {
-      errors.push(`Subsequent dhikr taps + renderTrackerHistory() triggered ${streakScanCalls - scansBeforeDirectSync} streak recomputation(s) (expected 0)`);
-    }
-    if (byId.get("trackerTodayDhikrVal").textContent !== "27") {
-      errors.push(`Expected #trackerTodayDhikrVal=27 on streak memo cache hit, got ${byId.get("trackerTodayDhikrVal").textContent}`);
-    }
+    assert(streakScanCalls === scansBeforeDirectSync, `Subsequent dhikr taps + renderTrackerHistory() triggered ${streakScanCalls - scansBeforeDirectSync} streak recomputation(s) (expected 0)`);
+    assert(byId.get("trackerTodayDhikrVal").textContent === "27", `Expected #trackerTodayDhikrVal=27 on streak memo cache hit, got ${byId.get("trackerTodayDhikrVal").textContent}`);
     historyGrid.innerHTMLWrites = 0;
 
     // 2. Tap 7 more times to complete stage 0 (34/34 -> transition to stage 1: Alhamdulillah 0/33)
@@ -513,43 +455,25 @@ function validateTasbihTapPerf() {
     for (let i = 0; i < 7; i++) {
       stageResult = tapTasbih();
     }
-    if (stageResult?.event !== "stage" || state.tasbih.stage !== 1 || state.tasbih.count !== 0) {
-      errors.push(`Stage transition failed at tap 34: event=${stageResult?.event}, stage=${state.tasbih.stage}, count=${state.tasbih.count}`);
-    }
-    if (stagesEl.innerHTMLWrites !== 0 || historyGrid.innerHTMLWrites !== 0 || presetMenu.innerHTMLWrites !== 0) {
-      errors.push("Stage transition triggered full innerHTML rebuild instead of in-place update");
-    }
-    if (!stagesEl.children[0]?.classList.contains("done") || !stagesEl.children[1]?.classList.contains("active")) {
-      errors.push("Stage transition did not update stage pill done/active classes in place");
-    }
+    assert(!(stageResult?.event !== "stage" || state.tasbih.stage !== 1 || state.tasbih.count !== 0), `Stage transition failed at tap 34: event=${stageResult?.event}, stage=${state.tasbih.stage}, count=${state.tasbih.count}`);
+    assert(!(stagesEl.innerHTMLWrites !== 0 || historyGrid.innerHTMLWrites !== 0 || presetMenu.innerHTMLWrites !== 0), "Stage transition triggered full innerHTML rebuild instead of in-place update");
+    assert(!(!stagesEl.children[0]?.classList.contains("done") || !stagesEl.children[1]?.classList.contains("active")), "Stage transition did not update stage pill done/active classes in place");
     const todayKey = getHijriDateKey(todayHijri);
     const savedHistAtStage = JSON.parse(mockStorage.getItem(WORSHIP_HISTORY_KEY) || "{}");
     const savedTasbihAtStage = JSON.parse(mockStorage.getItem(TASBIH_STATE_KEY) || "{}");
-    if (savedHistAtStage[todayKey]?.dhikrTotal !== 34) {
-      errors.push(`Stage completion did not flush worshipHistory (expected 34, got ${savedHistAtStage[todayKey]?.dhikrTotal})`);
-    }
-    if (savedTasbihAtStage.stage !== 1 || savedTasbihAtStage.count !== 0) {
-      errors.push(`Stage completion did not flush tasbih state (got stage=${savedTasbihAtStage.stage}, count=${savedTasbihAtStage.count})`);
-    }
-    if (state.worshipHistory !== historyObjBeforeTaps) {
-      errors.push("Same-day flush redundantly re-pruned 90-day worshipHistory");
-    }
+    assert(!(savedHistAtStage[todayKey]?.dhikrTotal !== 34), `Stage completion did not flush worshipHistory (expected 34, got ${savedHistAtStage[todayKey]?.dhikrTotal})`);
+    assert(!(savedTasbihAtStage.stage !== 1 || savedTasbihAtStage.count !== 0), `Stage completion did not flush tasbih state (got stage=${savedTasbihAtStage.stage}, count=${savedTasbihAtStage.count})`);
+    assert(state.worshipHistory === historyObjBeforeTaps, "Same-day flush redundantly re-pruned 90-day worshipHistory");
 
     // 3. Tap 5 more times (buffered), then flush deterministically (simulating pagehide/visibilitychange)
     mockStorage.resetWriteCount();
     for (let i = 0; i < 5; i++) tapTasbih();
-    if (mockStorage.getWriteCount(WORSHIP_HISTORY_KEY) !== 0) {
-      errors.push("Post-stage incremental taps should be debounced, not synchronously persisted");
-    }
+    assert(mockStorage.getWriteCount(WORSHIP_HISTORY_KEY) === 0, "Post-stage incremental taps should be debounced, not synchronously persisted");
     const didFlush = flushPendingTasbihPersistence();
-    if (!didFlush) {
-      errors.push("flushPendingTasbihPersistence() returned false despite pending taps");
-    }
+    assert(didFlush, "flushPendingTasbihPersistence() returned false despite pending taps");
     const savedAfterFlush = JSON.parse(mockStorage.getItem(WORSHIP_HISTORY_KEY) || "{}");
     const savedTasbihAfterFlush = JSON.parse(mockStorage.getItem(TASBIH_STATE_KEY) || "{}");
-    if (savedAfterFlush[todayKey]?.dhikrTotal !== 39 || savedTasbihAfterFlush.count !== 5) {
-      errors.push(`Flush persisted wrong values (dhikr=${savedAfterFlush[todayKey]?.dhikrTotal}, count=${savedTasbihAfterFlush.count})`);
-    }
+    assert(!(savedAfterFlush[todayKey]?.dhikrTotal !== 39 || savedTasbihAfterFlush.count !== 5), `Flush persisted wrong values (dhikr=${savedAfterFlush[todayKey]?.dhikrTotal}, count=${savedTasbihAfterFlush.count})`);
 
     // 4. Undo once + tap twice, then preset switch must flush history & save new preset
     undoTasbih();
@@ -558,9 +482,7 @@ function validateTasbihTapPerf() {
     selectTasbihPreset("istighfar70", { forceReset: true });
     const savedAfterPreset = JSON.parse(mockStorage.getItem(WORSHIP_HISTORY_KEY) || "{}");
     const savedTasbihAfterPreset = JSON.parse(mockStorage.getItem(TASBIH_STATE_KEY) || "{}");
-    if (savedAfterPreset[todayKey]?.dhikrTotal !== 40 || savedTasbihAfterPreset.presetId !== "istighfar70") {
-      errors.push(`Preset switch failed to flush accurately (dhikr=${savedAfterPreset[todayKey]?.dhikrTotal}, preset=${savedTasbihAfterPreset.presetId})`);
-    }
+    assert(!(savedAfterPreset[todayKey]?.dhikrTotal !== 40 || savedTasbihAfterPreset.presetId !== "istighfar70"), `Preset switch failed to flush accurately (dhikr=${savedAfterPreset[todayKey]?.dhikrTotal}, preset=${savedTasbihAfterPreset.presetId})`);
 
     // 5. Tap twice then reset must flush history & persist reset count=0
     tapTasbih();
@@ -568,26 +490,20 @@ function validateTasbihTapPerf() {
     resetTasbih();
     const savedAfterReset = JSON.parse(mockStorage.getItem(WORSHIP_HISTORY_KEY) || "{}");
     const savedTasbihAfterReset = JSON.parse(mockStorage.getItem(TASBIH_STATE_KEY) || "{}");
-    if (savedAfterReset[todayKey]?.dhikrTotal !== 42 || savedTasbihAfterReset.count !== 0) {
-      errors.push(`Reset failed to flush accurately (dhikr=${savedAfterReset[todayKey]?.dhikrTotal}, count=${savedTasbihAfterReset.count})`);
-    }
+    assert(!(savedAfterReset[todayKey]?.dhikrTotal !== 42 || savedTasbihAfterReset.count !== 0), `Reset failed to flush accurately (dhikr=${savedAfterReset[todayKey]?.dhikrTotal}, count=${savedTasbihAfterReset.count})`);
 
     // 6. Tap once then closeTasbihModal must flush pending writes
     tapTasbih();
     closeTasbihModal();
     const savedAfterClose = JSON.parse(mockStorage.getItem(WORSHIP_HISTORY_KEY) || "{}");
-    if (savedAfterClose[todayKey]?.dhikrTotal !== 43) {
-      errors.push(`closeTasbihModal failed to flush pending tap (expected 43, got ${savedAfterClose[todayKey]?.dhikrTotal})`);
-    }
+    assert(!(savedAfterClose[todayKey]?.dhikrTotal !== 43), `closeTasbihModal failed to flush pending tap (expected 43, got ${savedAfterClose[todayKey]?.dhikrTotal})`);
 
     // 6b. No-op Tasbih save skips redundant localStorage.setItem, and single-tab counter save does not re-parse unchanged storage
     loadTasbihState();
     saveTasbihState();
     mockStorage.resetCounters();
     saveTasbihState();
-    if (mockStorage.getWriteCount(TASBIH_STATE_KEY) !== 0) {
-      errors.push(`Unchanged saveTasbihState() performed ${mockStorage.getWriteCount(TASBIH_STATE_KEY)} redundant write(s)`);
-    }
+    assert(mockStorage.getWriteCount(TASBIH_STATE_KEY) === 0, `Unchanged saveTasbihState() performed ${mockStorage.getWriteCount(TASBIH_STATE_KEY)} redundant write(s)`);
     const origJsonParse = JSON.parse;
     let tasbihParseCalls = 0;
     JSON.parse = (...args) => {
@@ -601,12 +517,8 @@ function validateTasbihTapPerf() {
     } finally {
       JSON.parse = origJsonParse;
     }
-    if (tasbihParseCalls !== 0) {
-      errors.push(`Single-tab Tasbih flush parsed storage JSON ${tasbihParseCalls} time(s) despite unchanged raw guard`);
-    }
-    if (mockStorage.getReadCount(TASBIH_STATE_KEY) > 1) {
-      errors.push(`Single-tab Tasbih flush read ${TASBIH_STATE_KEY} ${mockStorage.getReadCount(TASBIH_STATE_KEY)} times (expected <= 1)`);
-    }
+    assert(tasbihParseCalls === 0, `Single-tab Tasbih flush parsed storage JSON ${tasbihParseCalls} time(s) despite unchanged raw guard`);
+    assert(mockStorage.getReadCount(TASBIH_STATE_KEY) <= 1, `Single-tab Tasbih flush read ${TASBIH_STATE_KEY} ${mockStorage.getReadCount(TASBIH_STATE_KEY)} times (expected <= 1)`);
 
     // 7. Static pagehide/visibilitychange & tasbih-modal checks are verified in PERF_SOURCE_CHECKS
     resetWorshipHistory();
@@ -652,9 +564,7 @@ function validateTasbihTapPerf() {
       const next = queue.shift();
       if (!next.cancelled) next.fn({ didTimeout: false, timeRemaining: () => 20 });
     }
-    if (seen.length !== 705 || seen[0] !== 0 || seen[704] !== 704) {
-      errors.push(`createChunkedIdlePrecomputer must process all 705 items in order (got ${seen.length})`);
-    }
+    assert(!(seen.length !== 705 || seen[0] !== 0 || seen[704] !== 704), `createChunkedIdlePrecomputer must process all 705 items in order (got ${seen.length})`);
   }
 
   return {
@@ -709,10 +619,7 @@ async function validateLocationHubPerf() {
 
   // 1. Sub-block check on createCatalogCityRow (other static checks in PERF_SOURCE_CHECKS)
   const src = readText("assets/js/location-hub.js");
-  assert(
-    !/function createCatalogCityRow\([^)]*\)\s*\{[\s\S]*?\n\}/.exec(src)?.[0]?.includes("btn.onclick"),
-    "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick"
-  );
+  assert(!/function createCatalogCityRow\([^)]*\)\s*\{[\s\S]*?\n\}/.exec(src)?.[0]?.includes("btn.onclick"), "location-hub.js must handle #locCityList row clicks via one delegated click listener instead of per-row btn.onclick");
 
   // 2. Runtime behavior checks
   await withMockEnv(
@@ -763,10 +670,7 @@ async function validateLocationHubPerf() {
           ]
         }));
         const loadedCities = await ensureCitiesLoaded();
-        assert(
-          Array.isArray(loadedCities) && loadedCities.length === 2 && loadedCities[0]._search,
-          "ensureCitiesLoaded() must load and index cities.json cleanly when manifest hooks are absent (settings.html)"
-        );
+        assert(Array.isArray(loadedCities) && loadedCities.length === 2 && loadedCities[0]._search, "ensureCitiesLoaded() must load and index cities.json cleanly when manifest hooks are absent (settings.html)");
 
         // 2b. Memoized pre-indexed cities.json + unified debounced rAF search + pooled row reuse
         state.cities = [];
@@ -816,10 +720,7 @@ async function validateLocationHubPerf() {
         // Wait for cities.json load to settle
         for (let i = 0; i < 8; i++) await Promise.resolve();
         flushRafs();
-        assert(
-          fallbackFetchCount === 1,
-          `Cities catalog JSON must be fetched lazily once (got ${fallbackFetchCount})`
-        );
+        assert(fallbackFetchCount === 1, `Cities catalog JSON must be fetched lazily once (got ${fallbackFetchCount})`);
 
         const searchInput = dynamicEls.get("locSearchInput");
         const clearBtn = dynamicEls.get("locSearchClear");
@@ -828,10 +729,7 @@ async function validateLocationHubPerf() {
         const remoteLoading = dynamicEls.get("locRemoteLoading");
         const offlineNotice = dynamicEls.get("locOfflineNotice");
         const resultsSection = dynamicEls.get("locSearchResultsSection");
-        assert(
-          Boolean(searchInput && clearBtn && cityList && remoteList && remoteLoading && offlineNotice && resultsSection),
-          "Location modal must render #locSearchInput, #locSearchClear, #locCityList, #locRemoteList, #locRemoteLoading, #locOfflineNotice, and #locSearchResultsSection"
-        );
+        assert(Boolean(searchInput && clearBtn && cityList && remoteList && remoteLoading && offlineNotice && resultsSection), "Location modal must render #locSearchInput, #locSearchClear, #locCityList, #locRemoteList, #locRemoteLoading, #locOfflineNotice, and #locSearchResultsSection");
 
         // Instrument cityList.appendChild to verify single DocumentFragment insert & track innerHTML writes
         let listAppendCalls = 0;
@@ -851,43 +749,21 @@ async function validateLocationHubPerf() {
         assert(clearBtn.hidden === false, "clearBtn.hidden must update immediately on searchInput.oninput");
         searchInput.value = "بغ";
         searchInput.oninput();
-        assert(
-          listAppendCalls === 0 &&
-          cityList.innerHTMLWrites === 0 &&
-          remoteList.innerHTMLWrites === 0 &&
-          remoteLoading.hidden === true &&
-          remoteList.hidden === true &&
-          offlineNotice.hidden === true &&
-          resultsSection.hidden === true &&
-          frameScheduler.getPendingCount() === 0,
-          `Rapid typing must produce 0 synchronous mutations to local/remote DOM and defer to debounce timers (appends=${listAppendCalls}, remoteLoading.hidden=${remoteLoading.hidden}, resultsSection.hidden=${resultsSection.hidden}, rafs=${frameScheduler.getPendingCount()})`
-        );
+        assert(listAppendCalls === 0 && cityList.innerHTMLWrites === 0 && remoteList.innerHTMLWrites === 0 && remoteLoading.hidden === true && remoteList.hidden === true && offlineNotice.hidden === true && resultsSection.hidden === true && frameScheduler.getPendingCount() === 0, `Rapid typing must produce 0 synchronous mutations to local/remote DOM and defer to debounce timers (appends=${listAppendCalls}, remoteLoading.hidden=${remoteLoading.hidden}, resultsSection.hidden=${resultsSection.hidden}, rafs=${frameScheduler.getPendingCount()})`);
         const pendingLocalTimers = Array.from(timers.values()).filter(t => t.ms >= 60 && t.ms <= 80);
         const pendingRemoteTimers = Array.from(timers.values()).filter(t => t.ms === 400);
-        assert(
-          pendingLocalTimers.length === 1 && pendingRemoteTimers.length === 1,
-          `Rapid typing must coalesce to 1 local debounce timer (60-80ms) and 1 remote debounce timer (400ms) (local=${pendingLocalTimers.length}, remote=${pendingRemoteTimers.length})`
-        );
+        assert(pendingLocalTimers.length === 1 && pendingRemoteTimers.length === 1, `Rapid typing must coalesce to 1 local debounce timer (60-80ms) and 1 remote debounce timer (400ms) (local=${pendingLocalTimers.length}, remote=${pendingRemoteTimers.length})`);
 
         // Fire local debounce -> schedules 1 rAF -> commits in 1 DocumentFragment
         normCalls = 0;
         flushTimersUpTo(100);
-        assert(
-          frameScheduler.getPendingCount() === 1 && listAppendCalls === 0,
-          `Local debounce firing must schedule 1 rAF before DOM commit (rafs=${frameScheduler.getPendingCount()}, appends=${listAppendCalls})`
-        );
+        assert(frameScheduler.getPendingCount() === 1 && listAppendCalls === 0, `Local debounce firing must schedule 1 rAF before DOM commit (rafs=${frameScheduler.getPendingCount()}, appends=${listAppendCalls})`);
         flushNextRaf();
-        assert(
-          listAppendCalls === 1 && lastAppendWasFragment && cityList.innerHTMLWrites === 0,
-          `appendCatalogCityItems must insert all items in 1 DocumentFragment call with 0 innerHTML writes (calls=${listAppendCalls}, isFragment=${lastAppendWasFragment}, innerHTMLWrites=${cityList.innerHTMLWrites})`
-        );
+        assert(listAppendCalls === 1 && lastAppendWasFragment && cityList.innerHTMLWrites === 0, `appendCatalogCityItems must insert all items in 1 DocumentFragment call with 0 innerHTML writes (calls=${listAppendCalls}, isFragment=${lastAppendWasFragment}, innerHTMLWrites=${cityList.innerHTMLWrites})`);
         assert(cityList.children.length >= 1, `Expected matching cities for 'بغ', got ${cityList.children.length}`);
         const initialRowLi = cityList.children[0];
         const initialRowBtn = initialRowLi && initialRowLi.children[0];
-        assert(
-          initialRowBtn && initialRowBtn.innerHTMLWrites === 0 && initialRowBtn.classList.contains("loc-item") && initialRowBtn.onclick === null,
-          "Location list buttons must be built with DOM nodes/textContent without btn.innerHTML or per-row btn.onclick"
-        );
+        assert(initialRowBtn && initialRowBtn.innerHTMLWrites === 0 && initialRowBtn.classList.contains("loc-item") && initialRowBtn.onclick === null, "Location list buttons must be built with DOM nodes/textContent without btn.innerHTML or per-row btn.onclick");
 
         // Broaden query to 'ال' to populate multiple rows, then refine 'بغ' -> 'بغد' to verify pooled row reuse & trimming
         searchInput.value = "ال";
@@ -905,13 +781,7 @@ async function validateLocationHubPerf() {
         flushTimersUpTo(100);
         flushNextRaf();
         const countAfterBagh = cityList.children.length;
-        assert(
-          cityList.children[0] === pooledLi0 &&
-          cityList.children[0].children[0] === pooledBtn0 &&
-          listAppendCalls === appendsBeforeRefine &&
-          cityList.innerHTMLWrites === 0,
-          `Narrowing query from 'ال' to 'بغ' must reuse existing <li>/<button> nodes in place without wiping innerHTML (appends=${listAppendCalls - appendsBeforeRefine}, innerHTMLWrites=${cityList.innerHTMLWrites})`
-        );
+        assert(cityList.children[0] === pooledLi0 && cityList.children[0].children[0] === pooledBtn0 && listAppendCalls === appendsBeforeRefine && cityList.innerHTMLWrites === 0, `Narrowing query from 'ال' to 'بغ' must reuse existing <li>/<button> nodes in place without wiping innerHTML (appends=${listAppendCalls - appendsBeforeRefine}, innerHTMLWrites=${cityList.innerHTMLWrites})`);
 
         // Refine 'بغ' -> 'بغد' (same or fewer rows) reuses existing nodes and reuses pre-indexed catalog
         normCalls = 0;
@@ -919,29 +789,14 @@ async function validateLocationHubPerf() {
         searchInput.oninput();
         flushTimersUpTo(100);
         flushNextRaf();
-        assert(
-          cityList.children[0] === pooledLi0 &&
-          cityList.children[0].children[0] === pooledBtn0 &&
-          cityList.children.length <= countAfterBagh &&
-          cityList.innerHTMLWrites === 0,
-          "Refining query from 'بغ' to 'بغد' must reuse pooled <li> and <button class='loc-item'> nodes without innerHTML writes"
-        );
-        assert(
-          normCalls <= 3,
-          `Second search on fallback catalog must reuse pre-indexed fields instead of re-normalizing all cities (normCalls=${normCalls})`
-        );
+        assert(cityList.children[0] === pooledLi0 && cityList.children[0].children[0] === pooledBtn0 && cityList.children.length <= countAfterBagh && cityList.innerHTMLWrites === 0, "Refining query from 'بغ' to 'بغد' must reuse pooled <li> and <button class='loc-item'> nodes without innerHTML writes");
+        assert(normCalls <= 3, `Second search on fallback catalog must reuse pre-indexed fields instead of re-normalizing all cities (normCalls=${normCalls})`);
 
         // Remote search fires ONLY when 400ms timer elapses; repeated lookup uses in-memory geocode cache without JSON.parse
-        assert(
-          remoteFetchCount === 0 && remoteLoading.hidden === true,
-          "Remote fetch and #locRemoteLoading must remain deferred until NOMINATIM_DEBOUNCE_MS fires"
-        );
+        assert(remoteFetchCount === 0 && remoteLoading.hidden === true, "Remote fetch and #locRemoteLoading must remain deferred until NOMINATIM_DEBOUNCE_MS fires");
         flushTimersUpTo(400);
         for (let i = 0; i < 6; i++) await Promise.resolve();
-        assert(
-          remoteFetchCount === 1 && remoteList.hidden === false && remoteList.children.length === 1 && remoteLoading.hidden === true,
-          `400ms timer must trigger remote search and render results (fetches=${remoteFetchCount}, hidden=${remoteList.hidden}, count=${remoteList.children.length})`
-        );
+        assert(remoteFetchCount === 1 && remoteList.hidden === false && remoteList.children.length === 1 && remoteLoading.hidden === true, `400ms timer must trigger remote search and render results (fetches=${remoteFetchCount}, hidden=${remoteList.hidden}, count=${remoteList.children.length})`);
 
         // Repeated cached remote query must NOT call JSON.parse on localStorage or hit fetch again
         const origJsonParse = JSON.parse;
@@ -960,20 +815,14 @@ async function validateLocationHubPerf() {
         } finally {
           JSON.parse = origJsonParse;
         }
-        assert(
-          remoteFetchCount === 1 && geocodeParseCalls === 0,
-          `Cached remote geocode lookup must hit in-memory cache with 0 JSON.parse calls and 0 extra fetches (fetches=${remoteFetchCount}, parses=${geocodeParseCalls})`
-        );
+        assert(remoteFetchCount === 1 && geocodeParseCalls === 0, `Cached remote geocode lookup must hit in-memory cache with 0 JSON.parse calls and 0 extra fetches (fetches=${remoteFetchCount}, parses=${geocodeParseCalls})`);
 
         // Delegated click listener on #locCityList selects the clicked city
         const clickedBtn = cityList.children[0].children[0];
         const clickedCityId = clickedBtn.dataset.cityId;
         assert(Boolean(clickedCityId), "Pooled city button must carry dataset.cityId");
         cityList.dispatchEvent({ type: "click", target: clickedBtn });
-        assert(
-          state.location && state.location.source === "catalog",
-          "Delegated click listener on #locCityList must select the clicked catalog city"
-        );
+        assert(state.location && state.location.source === "catalog", "Delegated click listener on #locCityList must select the clicked catalog city");
 
         // Re-open modal to test cancellation on clear and modal close (clear any toast snackbar timers first)
         timers.clear();
@@ -985,14 +834,7 @@ async function validateLocationHubPerf() {
         searchInput.oninput();
         const prevCanceledTimers = canceledTimerIds.length;
         clearBtn.onclick();
-        assert(
-          timers.size === 0 &&
-          frameScheduler.getPendingCount() === 0 &&
-          canceledTimerIds.length > prevCanceledTimers &&
-          cityList.hidden === true &&
-          resultsSection.hidden === true,
-          "#locSearchClear must cancel pending debounce timers and clear results immediately"
-        );
+        assert(timers.size === 0 && frameScheduler.getPendingCount() === 0 && canceledTimerIds.length > prevCanceledTimers && cityList.hidden === true && resultsSection.hidden === true, "#locSearchClear must cancel pending debounce timers and clear results immediately");
 
         // Clear button also cancels pending rAF after local debounce fires
         searchInput.value = "النجف";
@@ -1001,10 +843,7 @@ async function validateLocationHubPerf() {
         assert(frameScheduler.getPendingCount() === 1, "Expected pending search rAF after local debounce");
         const prevCanceledRafs = canceledRafIds.length;
         clearBtn.onclick();
-        assert(
-          frameScheduler.getPendingCount() === 0 && canceledRafIds.length > prevCanceledRafs && cityList.hidden === true,
-          "#locSearchClear must cancel pending search rAF and clear results immediately"
-        );
+        assert(frameScheduler.getPendingCount() === 0 && canceledRafIds.length > prevCanceledRafs && cityList.hidden === true, "#locSearchClear must cancel pending search rAF and clear results immediately");
 
         // Empty-query oninput clears immediately without scheduling debounce timers
         searchInput.value = "كربلاء";
@@ -1014,14 +853,7 @@ async function validateLocationHubPerf() {
         assert(cityList.hidden === false, "Expected visible city list before empty-query oninput");
         searchInput.value = "";
         searchInput.oninput();
-        assert(
-          clearBtn.hidden === true &&
-          cityList.hidden === true &&
-          resultsSection.hidden === true &&
-          timers.size === 0 &&
-          frameScheduler.getPendingCount() === 0,
-          "Empty-query oninput must clear results immediately with 0 pending timers/rAFs"
-        );
+        assert(clearBtn.hidden === true && cityList.hidden === true && resultsSection.hidden === true && timers.size === 0 && frameScheduler.getPendingCount() === 0, "Empty-query oninput must clear results immediately with 0 pending timers/rAFs");
 
         // Modal close (cancelPendingNominatimSearch) cancels pending rAF and aborts in-flight remote request
         lastRemoteSignal = null;
@@ -1053,13 +885,7 @@ async function validateLocationHubPerf() {
         byId.get("modalRoot").hidden = true;
         lazyHooks.cancelPendingNominatimSearch();
         for (let i = 0; i < 4; i++) await Promise.resolve();
-        assert(
-          frameScheduler.getPendingCount() === 0 &&
-          timers.size === 0 &&
-          canceledRafIds.length > prevCanceledBeforeClose &&
-          Boolean(lastRemoteSignal && lastRemoteSignal.aborted),
-          "Modal close must cancel pending search rAF/timers and abort in-flight remote AbortController"
-        );
+        assert(frameScheduler.getPendingCount() === 0 && timers.size === 0 && canceledRafIds.length > prevCanceledBeforeClose && Boolean(lastRemoteSignal && lastRemoteSignal.aborted), "Modal close must cancel pending search rAF/timers and abort in-flight remote AbortController");
 
         // 2c. Calculation settings modal: single-fire deduplicated preview + reused DOM rows
         let baseTimesCalls = 0;
@@ -1077,38 +903,23 @@ async function validateLocationHubPerf() {
         const methodEl = dynamicEls.get("calcMethodSelect");
         const resetBtn = dynamicEls.get("calcResetBtn");
         assert(Boolean(previewGrid && formEl && methodEl && resetBtn), "Calc modal must render preview grid, form, method select, and reset button");
-        assert(
-          previewGrid.innerHTMLWrites === 0 && previewGrid.children.length === 7,
-          `openCalcSettingsModal must build 7 preview rows via DOM nodes with 0 innerHTML writes (writes=${previewGrid.innerHTMLWrites}, rows=${previewGrid.children.length})`
-        );
+        assert(previewGrid.innerHTMLWrites === 0 && previewGrid.children.length === 7, `openCalcSettingsModal must build 7 preview rows via DOM nodes with 0 innerHTML writes (writes=${previewGrid.innerHTMLWrites}, rows=${previewGrid.children.length})`);
         const initialFajrRow = previewGrid.children[0];
         const initialFajrTimeEl = initialFajrRow.children[1];
-        assert(
-          initialFajrTimeEl && initialFajrTimeEl.id === "calcPreview_fajr" && Boolean(initialFajrTimeEl.textContent),
-          "Preview row must preserve #calcPreview_fajr ID and formatted time textContent"
-        );
+        assert(initialFajrTimeEl && initialFajrTimeEl.id === "calcPreview_fajr" && Boolean(initialFajrTimeEl.textContent), "Preview row must preserve #calcPreview_fajr ID and formatted time textContent");
 
         // Consecutive input + change events for the same edit must run getBaseTimes() only ONCE
         baseTimesCalls = 0;
         methodEl.value = "Tehran";
         formEl.dispatchEvent({ type: "input" });
         formEl.dispatchEvent({ type: "change" });
-        assert(
-          baseTimesCalls === 1,
-          `Consecutive input+change events for identical draft must call getBaseTimes once (got ${baseTimesCalls})`
-        );
-        assert(
-          previewGrid.innerHTMLWrites === 0 && previewGrid.children[0] === initialFajrRow && previewGrid.children[0].children[1] === initialFajrTimeEl,
-          "Updating preview must reuse existing .calc-preview-item and #calcPreview_<key> DOM nodes"
-        );
+        assert(baseTimesCalls === 1, `Consecutive input+change events for identical draft must call getBaseTimes once (got ${baseTimesCalls})`);
+        assert(previewGrid.innerHTMLWrites === 0 && previewGrid.children[0] === initialFajrRow && previewGrid.children[0].children[1] === initialFajrTimeEl, "Updating preview must reuse existing .calc-preview-item and #calcPreview_<key> DOM nodes");
 
         // Reset button must force-refresh preview
         baseTimesCalls = 0;
         resetBtn.onclick();
-        assert(
-          baseTimesCalls === 1 && methodEl.value === "Jafari",
-          `#calcResetBtn must reset to defaults and refresh preview once (calls=${baseTimesCalls}, method=${methodEl.value})`
-        );
+        assert(baseTimesCalls === 1 && methodEl.value === "Jafari", `#calcResetBtn must reset to defaults and refresh preview once (calls=${baseTimesCalls}, method=${methodEl.value})`);
 
         // 2d. Unresolved preview states (resolving shimmer -> unset placeholders -> live refresh on resolution)
         previewGrid.children.length = 0;
@@ -1119,47 +930,24 @@ async function validateLocationHubPerf() {
         flushNextRaf();
         const unresolvedGrid = dynamicEls.get("calcPreviewGrid");
         const unresolvedStatus = dynamicEls.get("calcPreviewStatus");
-        assert(
-          Boolean(unresolvedGrid && unresolvedStatus) && unresolvedGrid.innerHTMLWrites === 0 && unresolvedGrid.children.length === 7,
-          "Calc modal must render 7 preview rows and #calcPreviewStatus with 0 innerHTML writes while location resolves"
-        );
+        assert(Boolean(unresolvedGrid && unresolvedStatus) && unresolvedGrid.innerHTMLWrites === 0 && unresolvedGrid.children.length === 7, "Calc modal must render 7 preview rows and #calcPreviewStatus with 0 innerHTML writes while location resolves");
         const unresolvedRows = unresolvedGrid.children.map(row => row.children[1]);
-        assert(
-          unresolvedRows.every(el => el.getAttribute("data-sk") === "" && el.getAttribute("aria-hidden") === "true" && el.textContent === "\u00A0" && !el.classList.contains("is-placeholder")),
-          "Resolving location state must render [data-sk] shimmer spans with aria-hidden='true' and non-breaking space"
-        );
-        assert(
-          unresolvedStatus.hidden === false && unresolvedStatus.textContent === "جارٍ تحديد الموقع لمعاينة الأوقات...",
-          `Resolving state must show Arabic loading status in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`
-        );
+        assert(unresolvedRows.every(el => el.getAttribute("data-sk") === "" && el.getAttribute("aria-hidden") === "true" && el.textContent === "\u00A0" && !el.classList.contains("is-placeholder")), "Resolving location state must render [data-sk] shimmer spans with aria-hidden='true' and non-breaking space");
+        assert(unresolvedStatus.hidden === false && unresolvedStatus.textContent === "جارٍ تحديد الموقع لمعاينة الأوقات...", `Resolving state must show Arabic loading status in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
 
         // Transition to unset/failed location while modal remains open
         state.locationStatus = "unset";
         coreHooks.syncLocationUI();
-        assert(
-          unresolvedGrid.innerHTMLWrites === 0 &&
-          unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && el.classList.contains("is-placeholder") && el.textContent === "--:--"),
-          "Unset location state must render '--:--' placeholders with .is-placeholder and clear [data-sk]/aria-hidden"
-        );
-        assert(
-          unresolvedStatus.hidden === false && unresolvedStatus.textContent === "اختر مدينتك لمعاينة أوقات الصلاة اليوم.",
-          `Unset state must show Arabic guidance in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`
-        );
+        assert(unresolvedGrid.innerHTMLWrites === 0 && unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && el.classList.contains("is-placeholder") && el.textContent === "--:--"), "Unset location state must render '--:--' placeholders with .is-placeholder and clear [data-sk]/aria-hidden");
+        assert(unresolvedStatus.hidden === false && unresolvedStatus.textContent === "اختر مدينتك لمعاينة أوقات الصلاة اليوم.", `Unset state must show Arabic guidance in #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
 
         // Live refresh when location resolves while modal stays open
         state.coords = { lat: 32.0259, lng: 44.3462 };
         state.location = { lat: 32.0259, lng: 44.3462, cityAr: "النجف الأشرف", countryAr: "العراق", tz: "Asia/Baghdad", source: "catalog" };
         state.locationStatus = "ready";
         coreHooks.syncLocationUI();
-        assert(
-          unresolvedGrid.innerHTMLWrites === 0 &&
-          unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && !el.classList.contains("is-placeholder") && Boolean(el.textContent) && el.textContent !== "--:--" && el.textContent !== "\u00A0"),
-          "Resolving location while calc modal is open must refresh all 7 preview spans with formatted times and reuse DOM rows"
-        );
-        assert(
-          unresolvedStatus.hidden === true && unresolvedStatus.textContent === "",
-          `Resolved location must hide #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`
-        );
+        assert(unresolvedGrid.innerHTMLWrites === 0 && unresolvedRows.every(el => el.getAttribute("data-sk") === null && el.getAttribute("aria-hidden") === null && !el.classList.contains("is-placeholder") && Boolean(el.textContent) && el.textContent !== "--:--" && el.textContent !== "\u00A0"), "Resolving location while calc modal is open must refresh all 7 preview spans with formatted times and reuse DOM rows");
+        assert(unresolvedStatus.hidden === true && unresolvedStatus.textContent === "", `Resolved location must hide #calcPreviewStatus (hidden=${unresolvedStatus.hidden}, text=${unresolvedStatus.textContent})`);
       } finally {
         coreHooks.isManifestFileStale = origIsStale;
         coreHooks.recordManifestFileHash = origRecordHash;
@@ -1258,27 +1046,15 @@ function validateReaderAutoScrollPerf() {
     };
 
     const amlRes = runAppBarCheck(false);
-    assert(
-      amlRes.queryCalls === 1 && amlRes.scrollListeners.length === 0,
-      `When #appBar is absent (/aml), state.js must register 0 scroll listeners (got ${amlRes.scrollListeners.length})`
-    );
+    assert(amlRes.queryCalls === 1 && amlRes.scrollListeners.length === 0, `When #appBar is absent (/aml), state.js must register 0 scroll listeners (got ${amlRes.scrollListeners.length})`);
 
     const appRes = runAppBarCheck(true);
-    assert(
-      appRes.queryCalls === 1 && appRes.scrollListeners.length === 1 && appRes.scrollListeners[0].opts?.passive === true,
-      "When #appBar is present, state.js must register exactly 1 passive scroll listener"
-    );
+    assert(appRes.queryCalls === 1 && appRes.scrollListeners.length === 1 && appRes.scrollListeners[0].opts?.passive === true, "When #appBar is present, state.js must register exactly 1 passive scroll listener");
     appRes.sandbox.scrollY = 20;
     appRes.scrollListeners[0].fn();
     appRes.sandbox.scrollY = 0;
     appRes.scrollListeners[0].fn();
-    assert(
-      appRes.queryCalls === 1 &&
-      appRes.toggled.length === 2 &&
-      appRes.toggled[0].force === true &&
-      appRes.toggled[1].force === false,
-      `#appBar scroll handler must reuse cached element with 0 per-scroll DOM queries (got ${appRes.queryCalls} total queries)`
-    );
+    assert(appRes.queryCalls === 1 && appRes.toggled.length === 2 && appRes.toggled[0].force === true && appRes.toggled[1].force === false, `#appBar scroll handler must reuse cached element with 0 per-scroll DOM queries (got ${appRes.queryCalls} total queries)`);
   }
 
   // 4. Runtime: reader auto-scroll loop uses behavior:"instant", 0 per-frame #readerView queries, 0 per-frame matchMedia calls, and stops on reduced-motion change
@@ -1392,22 +1168,10 @@ function validateReaderAutoScrollPerf() {
       ts += 16.67;
     }
 
-    assert(
-      scrollCalls.length > 0 && scrollCalls.every(c => c && c.behavior === "instant"),
-      `Auto-scroll frames must call window.scrollTo with behavior:'instant' (got ${JSON.stringify(scrollCalls.slice(0, 3))})`
-    );
-    assert(
-      scrollYVal >= 25,
-      `Auto-scroll over 500 ms at 60 px/s must advance scrollY smoothly (got ${scrollYVal} px)`
-    );
-    assert(
-      readerViewQueries === queriesAfterStart,
-      `stepReaderAutoScroll must perform 0 #readerView queries per frame (got ${readerViewQueries - queriesAfterStart} extra queries)`
-    );
-    assert(
-      matchMediaCalls === matchMediaAfterStart && matchMediaCalls === 1,
-      `stepReaderAutoScroll must perform 0 extra matchMedia calls per frame (got ${matchMediaCalls} total)`
-    );
+    assert(scrollCalls.length > 0 && scrollCalls.every(c => c && c.behavior === "instant"), `Auto-scroll frames must call window.scrollTo with behavior:'instant' (got ${JSON.stringify(scrollCalls.slice(0, 3))})`);
+    assert(scrollYVal >= 25, `Auto-scroll over 500 ms at 60 px/s must advance scrollY smoothly (got ${scrollYVal} px)`);
+    assert(readerViewQueries === queriesAfterStart, `stepReaderAutoScroll must perform 0 #readerView queries per frame (got ${readerViewQueries - queriesAfterStart} extra queries)`);
+    assert(matchMediaCalls === matchMediaAfterStart && matchMediaCalls === 1, `stepReaderAutoScroll must perform 0 extra matchMedia calls per frame (got ${matchMediaCalls} total)`);
 
     // Toggling reduced-motion mid-scroll stops on the next frame
     mql.matches = true;
@@ -1510,7 +1274,6 @@ async function validatePerfBudgets() {
   }
   const precacheFn = swJs.match(/async function precacheAssets[\s\S]*?\n\}/)?.[0] || "";
   assert(precacheFn.length > 0 && !precacheFn.includes("cache: 'reload'") && precacheFn.includes("cache: 'default'") && precacheFn.includes("cache: 'no-cache'") && precacheFn.includes("HTML_CLEAN_ROUTES"), "sw.js precacheAssets must use 'default'/'no-cache' (never 'reload') and HTML_CLEAN_ROUTES");
-  assert(/window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?navigator\.serviceWorker\.register\("sw\.js"\)\.then\(scheduleSecondaryRouteWarmup\)[\s\S]*?schedulePostPaintIdleWork\(registerSw[\s\S]*?setTimeout\(registerSw,\s*SW_REGISTER_FALLBACK_MS\)/.test(coreJs), "core-app.js must gate navigator.serviceWorker.register('sw.js') on window.load + schedulePostPaintIdleWork with a bounded fallback timeout and scheduleSecondaryRouteWarmup");
   const ensureOverlaysMatch = coreJs.match(/function ensureOverlaysCss\(\)\s*\{[\s\S]*?\n\}/);
   assert(Boolean(ensureOverlaysMatch) && !ensureOverlaysMatch[0].includes("typography-controls.css") && !ensureOverlaysMatch[0].includes("DEED_SHARED_CSS_HREF"), "ensureOverlaysCss() must load only OVERLAYS_CSS_HREF and not secondary stylesheets");
   const bootPageMatch = coreJs.match(/function bootPage\(pageConfig = \{\}\) \{[\s\S]*?const runInit = \(\) => \{/);
@@ -1590,14 +1353,7 @@ async function validatePerfBudgets() {
         assert(idleYieldCalls === 0, `writeCatalogToIdb partial update must perform 0 idle yields (got ${idleYieldCalls})`);
         assert(!backingStore.has("bundle_items_v2:full:2"), "writeCatalogToIdb must delete stale chunk bundle_items_v2:full:2 atomically");
         const metaAfterPartial = backingStore.get("bundle_meta_v2:full");
-        assert(
-          metaAfterPartial?.chunkCount === 2 &&
-          metaAfterPartial?.hasSchedule === true &&
-          metaAfterPartial?.hasBuckets === true &&
-          backingStore.has("bundle_schedule_v2:full") &&
-          backingStore.has("bundle_buckets_v2:full"),
-          "writeCatalogToIdb partial update must preserve hasSchedule, hasBuckets, and existing auxiliary records"
-        );
+        assert(metaAfterPartial?.chunkCount === 2 && metaAfterPartial?.hasSchedule === true && metaAfterPartial?.hasBuckets === true && backingStore.has("bundle_schedule_v2:full") && backingStore.has("bundle_buckets_v2:full"), "writeCatalogToIdb partial update must preserve hasSchedule, hasBuckets, and existing auxiliary records");
 
         // Aborted transaction must roll back all writes and skip markIdbWarm
         ls.clear();
@@ -1609,16 +1365,8 @@ async function validatePerfBudgets() {
         });
         assert(abortedOk === false, "writeCatalogToIdb must return false when readwrite transaction aborts");
         assert(idbMock.state.readwriteTxCount === 3, `Aborted writeCatalogToIdb must attempt exactly 1 readwrite tx (got ${idbMock.state.readwriteTxCount})`);
-        assert(
-          backingStore.get("bundle_meta_v2:full")?.etag === '"v2-etag"' &&
-          backingStore.get("bundle_items_v2:full:0")?.[0]?.id === "v2-0" &&
-          backingStore.has("bundle_items_v2:full:1"),
-          "Aborted writeCatalogToIdb transaction must roll back atomically without leaving torn chunks"
-        );
-        assert(
-          ls.getItem("mafatih_catalog_idb_warm_v1") === null && ls.getItem("mafatih_catalog_idb_warm_full_v1") === null,
-          "Aborted writeCatalogToIdb must skip markIdbWarm"
-        );
+        assert(backingStore.get("bundle_meta_v2:full")?.etag === '"v2-etag"' && backingStore.get("bundle_items_v2:full:0")?.[0]?.id === "v2-0" && backingStore.has("bundle_items_v2:full:1"), "Aborted writeCatalogToIdb transaction must roll back atomically without leaving torn chunks");
+        assert(ls.getItem("mafatih_catalog_idb_warm_v1") === null && ls.getItem("mafatih_catalog_idb_warm_full_v1") === null, "Aborted writeCatalogToIdb must skip markIdbWarm");
       }
     );
   }
@@ -1752,10 +1500,19 @@ async function validatePerfBudgets() {
     { html: "settings.html", entry: "assets/js/pages/settings.min.js", expectedCount: 7 },
     { html: "aml.html", entry: "assets/js/pages/aml.min.js", expectedCount: 4, allowReaderModules: true }
   ];
+  runSourceChecks(assert, pageEntries.map(({ html }) => ({
+    file: html,
+    mustInclude: [['<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>', `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`]],
+    mustExclude: [
+      ["overlays.css", `${html} must not include render-blocking overlays CSS link`],
+      ["overlays.min.css", `${html} must not include render-blocking overlays CSS link`],
+      ...(html !== "aml.html" ? [["deed-shared.css", `${html} must not include render-blocking deed-shared CSS link`], ["deed-shared.min.css", `${html} must not include render-blocking deed-shared CSS link`]] : []),
+      ["noto-kufi-arabic-arabic.woff2", `${html} must not reference legacy font files`],
+      ["noto-kufi-arabic-latin.woff2", `${html} must not reference legacy font files`]
+    ]
+  })));
   for (const { html, entry, expectedCount, allowReaderModules } of pageEntries) {
     const htmlSrc = readText(html);
-    assert(!htmlSrc.includes("overlays.css") && !htmlSrc.includes("overlays.min.css"), `${html} must not include render-blocking overlays CSS link`);
-    if (html !== "aml.html") assert(!htmlSrc.includes("deed-shared.css") && !htmlSrc.includes("deed-shared.min.css"), `${html} must not include render-blocking deed-shared CSS link`);
     const graph = computeTransitiveStaticGraph(entry);
     if (html === "aml.html") {
       for (const forbidden of ["assets/js/astro-engine.min.js", "assets/js/deed-modal.min.js", "assets/js/collections-prefs.min.js"]) {
@@ -1779,8 +1536,6 @@ async function validatePerfBudgets() {
       for (const forbidden of ["./assets/js/worship-engine.min.js", "./assets/js/day-buckets.min.js", "./assets/js/tasbih-modal.min.js"]) assert(!actualSet.has(forbidden), `tracker.html must never preload ${forbidden}`);
     }
     if (html === "settings.html") assert(!actualSet.has("./assets/js/pages/tracker.min.js"), "settings.html must never preload pages/tracker.min.js");
-    assert(htmlSrc.includes('<link rel="preload" href="./assets/fonts/noto-kufi-arabic-core.woff2" as="font" type="font/woff2" crossorigin>'), `${html} must preload ./assets/fonts/noto-kufi-arabic-core.woff2`);
-    assert(!htmlSrc.includes("noto-kufi-arabic-arabic.woff2") && !htmlSrc.includes("noto-kufi-arabic-latin.woff2"), `${html} must not reference legacy font files`);
   }
 
   const coreFontPath = resolve(REPO_ROOT, "assets/fonts/noto-kufi-arabic-core.woff2");
@@ -1857,7 +1612,7 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/js/pages/times-interactions.js", mustInclude: TIMES_INTERACTION_ONLY_FNS, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
   { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
   { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },
-  { file: "assets/js/core-app.js", mustInclude: ['import("./imsakiyah-modal.js")', 'import("./adhan-audio.js")', 'import("./catalog-sync.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow", "WARM_SECONDARY_ROUTES", ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"]], mustExclude: ["ensureTasbihCss"], mustNotMatch: [/window\.addEventListener\("load"[\s\S]{0,240}ensureOverlaysCss\(\)/], mustMatch: [/loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/, /isBrowserOrigin && allowIpGeo && isUnsetLoc\(\)/, /isBrowserOrigin && allowIpGeo && !isUnsetLoc\(\) && state\.location\?\.source === "ip"[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?navigator\.permissions\?\.query[\s\S]*?perm\?\.state === "granted"/] },
+  { file: "assets/js/core-app.js", mustInclude: ['import("./imsakiyah-modal.js")', 'import("./adhan-audio.js")', 'import("./catalog-sync.js")', 'import("./provenance-popover.js")', 'import("./catalog-store.js")', 'import("./worship-history.js")', "function ensureOverlaysCss()", "const ensureDeedSharedCss =", "shouldDeferWorshipReflow", "WARM_SECONDARY_ROUTES", ['addEventListener("pagehide"', "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ["flushPendingTasbihPersistence()", "assets/js/core-app.js must flush pending Tasbih persistence on pagehide and visibilitychange"], ['classList.remove("dlg-body--flush-bottom")', "core-app.js must clear dlg-body--flush-bottom in resetSharedModalState"]], mustExclude: ["ensureTasbihCss"], mustNotMatch: [/window\.addEventListener\("load"[\s\S]{0,240}ensureOverlaysCss\(\)/], mustMatch: [[/window\.addEventListener\("load",\s*\(\)\s*=>\s*\{[\s\S]*?navigator\.serviceWorker\.register\("sw\.js"\)\.then\(scheduleSecondaryRouteWarmup\)[\s\S]*?schedulePostPaintIdleWork\(registerSw[\s\S]*?setTimeout\(registerSw,\s*SW_REGISTER_FALLBACK_MS\)/, "core-app.js must gate navigator.serviceWorker.register('sw.js') on window.load + schedulePostPaintIdleWork with a bounded fallback timeout and scheduleSecondaryRouteWarmup"], /loadCatalogInBackground\(pageConfig\.catalogNeeds\)/, /function loadCatalogInBackground\(catalogNeeds\)/, /"location-ip":\s*\{\s*fns:\s*\[\(\)\s*=>\s*import\("\.\/location-ip\.js"\)\]\s*\}/, /function autoDetectLocationByIpIfUnset[\s\S]*?_loadLazy\("location-ip"\)\.then\(mod => mod\.autoDetectLocationByIpIfUnset\(options\)\)/, /\[MAFATIH_MANIFEST_HASHES_KEY\]:\s*"manifestHashes"/, /loadCatalogInBackground\(pageConfig\.catalogNeeds\);[\s\S]*?pageConfig\.onRender\(\)/, /const LAZY_REGISTRY\s*=\s*\{/, /"location-hub":\s*\{[\s\S]*?import\("\.\/location-hub\.js"\)[\s\S]*?overlay:\s*1/, /"backup":\s*\{[\s\S]*?import\("\.\/backup\.js"\)[\s\S]*?overlay:\s*1/, /"imsakiyah-modal":\s*\{[\s\S]*?import\("\.\/imsakiyah-modal\.js"\)[\s\S]*?overlay:\s*1/, /"qibla":\s*\{[\s\S]*?import\("\.\/qibla\.js"\)[\s\S]*?overlay:\s*1/, /"tasbih-modal":\s*\{[\s\S]*?import\("\.\/tasbih-modal\.js"\)[\s\S]*?overlay:\s*1/, /toggleDlgSourcePopover[\s\S]*?ensureDeedSharedCss\(\)/, /function toggleHeaderPopover[\s\S]*?runWithOverlaysCss/, /function prefetchCitiesJson\(\)[\s\S]*?isManifestFileStale\?\.\("cities\.json"\)[\s\S]*?\.\/data\/cities\.json/, /function openLocationModal\([\s\S]*?prefetchCitiesJson\(\)[\s\S]*?_loadLazy\("location-hub"\)/, /"notif-ui":\s*\{[\s\S]*?import\("\.\/notif-ui\.js"\)[\s\S]*?overlayIf:\s*canExpandNotifPopover/, /cfg\.overlayIf\(\)\s*\?\s*Promise\.all\(\[_lazyCache\[key\],\s*ensureOverlaysCss\(\)\]\)/, /const WARMUP_KEY_MAP\s*=\s*\{[\s\S]*?notif:\s*"notif-ui"/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?navigator\.connection\?\.saveData[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?_loadLazy\(key\)\.catch/, /bindModalWarmup\(hijriOffsetBtnEl,\s*"hijri"\)/, /bindModalWarmup\(\$\("#notifBtn"\),\s*"notif"\)/, /function bindModalWarmup\(el,\s*kind\)[\s\S]*?pointerdown[\s\S]*?focusin[\s\S]*?passive:\s*true,\s*once:\s*true/, /isBrowserOrigin && allowIpGeo && isUnsetLoc\(\)/, /isBrowserOrigin && allowIpGeo && !isUnsetLoc\(\) && state\.location\?\.source === "ip"[\s\S]*?schedulePostPaintIdleWork\([\s\S]*?navigator\.permissions\?\.query[\s\S]*?perm\?\.state === "granted"/] },
   { file: "assets/js/cross-tab-sync.js", mustMatch: [/case "manifestHashes":/] },
   { file: "assets/js/catalog-store.js", mustInclude: ['import("./catalog-sync.js")', "manifestHashesHydratedFromStorage"], mustExclude: ["yieldToIdleSlice", "function revalidateCachedBundle", "forwardCatalogSync", "precomputeNormFields"], mustMatch: [/function isManifestFileStale[\s\S]*?state\.manifestHashes/, /function recordManifestFileHash[\s\S]*?if \(stored\[filename\] === remoteHash\)/] },
   { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedBundle"], mustExclude: ["yieldToIdleSlice"], mustMatch: [/async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/, /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },

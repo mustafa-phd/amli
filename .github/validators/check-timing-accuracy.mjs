@@ -1,7 +1,7 @@
 // Consolidated timing-windows + devotional-timing-accuracy validator
 import { runCli, loadCoreDatasets, readJson, readText, createAssert, stripArabicDiacritics } from "./lib/load-data.mjs";
 import { createMockDocument, withMockEnv, withWorshipEnv, withFullCatalogWorshipEnv, createMockServiceWorker, createFakeFrameScheduler, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification, createMockStorage } from "./lib/mocks.mjs";
-import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-timing-catalog.mjs";
+import { deriveAnnualLabelAr, extractEmbeddedAnnualTimingSpans } from "./build-catalog.mjs";
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import TzDate, {
@@ -166,7 +166,7 @@ function validateSubWindow(idStr, idx, sw, errors) {
 }
 
 export function validateTimingWindows(datasets) {
-  const errors = [];
+  const { errors, assert } = createAssert();
   const { full, schedule } = datasets ?? loadCoreDatasets();
   const timing = Object.fromEntries(full.map(item => [String(item.id), item.execution_window]));
 
@@ -180,9 +180,7 @@ export function validateTimingWindows(datasets) {
       continue;
     }
 
-    if (!VALID_RECURRENCES.has(w.recurrence)) {
-      errors.push(`ID ${idStr}: invalid recurrence ${JSON.stringify(w.recurrence)}`);
-    }
+    assert(VALID_RECURRENCES.has(w.recurrence), `ID ${idStr}: invalid recurrence ${JSON.stringify(w.recurrence)}`);
     if (typeof w.label_ar !== "string" || !ARABIC_LETTER_RE.test(w.label_ar.trim())) {
       errors.push(`ID ${idStr}: label_ar must be a non-empty Arabic string`);
     } else if (INTERNAL_DEDUP_LABEL_RE.test(w.label_ar)) {
@@ -203,46 +201,24 @@ export function validateTimingWindows(datasets) {
       if (!target || item.canonical_id === item.id) {
         errors.push(`ID ${idStr}: canonical_id=${JSON.stringify(item.canonical_id)} must reference another existing entry`);
       } else {
-        if (item.schedule_mode !== "excluded") {
-          errors.push(`ID ${idStr}: duplicate entry with canonical_id=${item.canonical_id} must have schedule_mode='excluded'`);
-        }
-        if (item.calendar_rules !== undefined) {
-          errors.push(`ID ${idStr}: duplicate entry with canonical_id=${item.canonical_id} must not have calendar_rules`);
-        }
-        if (item.requires_wudu !== target.requires_wudu) {
-          errors.push(`ID ${idStr}: duplicate entry requires_wudu (${item.requires_wudu}) diverges from canonical ID ${item.canonical_id} (${target.requires_wudu})`);
-        }
+        assert(item.schedule_mode === "excluded", `ID ${idStr}: duplicate entry with canonical_id=${item.canonical_id} must have schedule_mode='excluded'`);
+        assert(item.calendar_rules === undefined, `ID ${idStr}: duplicate entry with canonical_id=${item.canonical_id} must not have calendar_rules`);
+        assert(item.requires_wudu === target.requires_wudu, `ID ${idStr}: duplicate entry requires_wudu (${item.requires_wudu}) diverges from canonical ID ${item.canonical_id} (${target.requires_wudu})`);
       }
     } else if (item.schedule_mode === "excluded") {
       errors.push(`ID ${idStr}: schedule_mode='excluded' requires a valid canonical_id (non-duplicate entries must not be excluded)`);
     }
 
-    if (w.phase !== undefined && !VALID_PHASES.has(w.phase)) {
-      errors.push(`ID ${idStr}: invalid phase ${JSON.stringify(w.phase)}`);
-    }
-    if (w.is_eve !== undefined && typeof w.is_eve !== "boolean") {
-      errors.push(`ID ${idStr}: is_eve must be boolean`);
-    }
-    if (w.include_eve !== undefined && typeof w.include_eve !== "boolean") {
-      errors.push(`ID ${idStr}: include_eve must be boolean`);
-    }
-    if (w.is_eve === true && w.include_eve === true) {
-      errors.push(`ID ${idStr}: cannot set both is_eve=true and include_eve=true`);
-    }
+    assert(!(w.phase !== undefined && !VALID_PHASES.has(w.phase)), `ID ${idStr}: invalid phase ${JSON.stringify(w.phase)}`);
+    assert(!(w.is_eve !== undefined && typeof w.is_eve !== "boolean"), `ID ${idStr}: is_eve must be boolean`);
+    assert(!(w.include_eve !== undefined && typeof w.include_eve !== "boolean"), `ID ${idStr}: include_eve must be boolean`);
+    assert(!(w.is_eve === true && w.include_eve === true), `ID ${idStr}: cannot set both is_eve=true and include_eve=true`);
 
     if (w.recurrence !== "anytime") {
-      if (!VALID_ANCHORS.has(w.start_anchor)) {
-        errors.push(`ID ${idStr}: invalid start_anchor ${JSON.stringify(w.start_anchor)} for recurrence '${w.recurrence}'`);
-      }
-      if (!VALID_ANCHORS.has(w.end_anchor)) {
-        errors.push(`ID ${idStr}: invalid end_anchor ${JSON.stringify(w.end_anchor)} for recurrence '${w.recurrence}'`);
-      }
-      if (w.start_offset_mins !== undefined && !Number.isFinite(w.start_offset_mins)) {
-        errors.push(`ID ${idStr}: start_offset_mins must be a finite number`);
-      }
-      if (w.end_offset_mins !== undefined && !Number.isFinite(w.end_offset_mins)) {
-        errors.push(`ID ${idStr}: end_offset_mins must be a finite number`);
-      }
+      assert(VALID_ANCHORS.has(w.start_anchor), `ID ${idStr}: invalid start_anchor ${JSON.stringify(w.start_anchor)} for recurrence '${w.recurrence}'`);
+      assert(VALID_ANCHORS.has(w.end_anchor), `ID ${idStr}: invalid end_anchor ${JSON.stringify(w.end_anchor)} for recurrence '${w.recurrence}'`);
+      assert(!(w.start_offset_mins !== undefined && !Number.isFinite(w.start_offset_mins)), `ID ${idStr}: start_offset_mins must be a finite number`);
+      assert(!(w.end_offset_mins !== undefined && !Number.isFinite(w.end_offset_mins)), `ID ${idStr}: end_offset_mins must be a finite number`);
     }
 
     if (w.recurrence === "weekly") {
@@ -250,9 +226,7 @@ export function validateTimingWindows(datasets) {
         errors.push(`ID ${idStr}: weekly recurrence requires non-empty weekdays[]`);
       } else {
         for (const d of w.weekdays) {
-          if (!Number.isInteger(d) || d < 0 || d > 6) {
-            errors.push(`ID ${idStr}: invalid weekday ${JSON.stringify(d)}`);
-          }
+          assert(!(!Number.isInteger(d) || d < 0 || d > 6), `ID ${idStr}: invalid weekday ${JSON.stringify(d)}`);
         }
       }
     }
@@ -262,15 +236,11 @@ export function validateTimingWindows(datasets) {
         errors.push(`ID ${idStr}: prayer_triggers must be a non-empty array when present`);
       } else {
         for (const t of w.prayer_triggers) {
-          if (!VALID_PRAYER_TRIGGERS.has(t)) {
-            errors.push(`ID ${idStr}: invalid prayer_trigger ${JSON.stringify(t)}`);
-          }
+          assert(VALID_PRAYER_TRIGGERS.has(t), `ID ${idStr}: invalid prayer_trigger ${JSON.stringify(t)}`);
         }
       }
     }
-    if (w.trigger_position !== undefined && !VALID_TRIGGER_POSITIONS.has(w.trigger_position)) {
-      errors.push(`ID ${idStr}: invalid trigger_position ${JSON.stringify(w.trigger_position)}`);
-    }
+    assert(!(w.trigger_position !== undefined && !VALID_TRIGGER_POSITIONS.has(w.trigger_position)), `ID ${idStr}: invalid trigger_position ${JSON.stringify(w.trigger_position)}`);
 
     if (w.solar_range !== undefined) {
       validateSolarRange(idStr, "solar_range", w.solar_range, errors);
@@ -301,14 +271,10 @@ export function validateTimingWindows(datasets) {
           const spec = w.eve_dates[i];
           const validMonth = spec && Number.isInteger(spec.hijri_month) && spec.hijri_month >= 1 && spec.hijri_month <= 12;
           const validDay = spec && (spec.hijri_last_day === true || (Number.isInteger(spec.hijri_day) && spec.hijri_day >= 1 && spec.hijri_day <= 30));
-          if (!validMonth || !validDay) {
-            errors.push(`ID ${idStr}: eve_dates[${i}] must specify valid hijri_month (1..12) and hijri_day (1..30) or hijri_last_day=true (got ${JSON.stringify(spec)})`);
-          }
+          assert(!(!validMonth || !validDay), `ID ${idStr}: eve_dates[${i}] must specify valid hijri_month (1..12) and hijri_day (1..30) or hijri_last_day=true (got ${JSON.stringify(spec)})`);
         }
       }
-      if (w.phase !== "both") {
-        errors.push(`ID ${idStr}: eve_dates requires phase='both' (got ${JSON.stringify(w.phase)})`);
-      }
+      assert(w.phase === "both", `ID ${idStr}: eve_dates requires phase='both' (got ${JSON.stringify(w.phase)})`);
     }
 
     // Cross-check is_eve / include_eve flags and schedule parity against calendar_schedule.json
@@ -318,9 +284,7 @@ export function validateTimingWindows(datasets) {
       item.schedule_mode !== "excluded" &&
       (w.recurrence === "annual" || w.recurrence === "monthly" || w.recurrence === "weekly")
     ) {
-      if (!Array.isArray(schedRules) || schedRules.length === 0) {
-        errors.push(`ID ${idStr}: non-excluded ${w.recurrence} practice in timing_windows.json lacks a matching entry in data/calendar_schedule.json`);
-      }
+      assert(!(!Array.isArray(schedRules) || schedRules.length === 0), `ID ${idStr}: non-excluded ${w.recurrence} practice in timing_windows.json lacks a matching entry in data/calendar_schedule.json`);
     }
     if (Array.isArray(schedRules) && schedRules.length > 0) {
       const schedIsEve = schedRules.some(r => r.is_eve === true);
@@ -335,19 +299,11 @@ export function validateTimingWindows(datasets) {
         !schedIncEve;
 
       if (isMixedPhaseSchedule) {
-        if (!Array.isArray(w.eve_dates) || w.eve_dates.length === 0) {
-          errors.push(`ID ${idStr}: mixed-phase schedule (phase='both' with daytime and is_eve=true rules) requires non-empty eve_dates[]`);
-        }
+        assert(!(!Array.isArray(w.eve_dates) || w.eve_dates.length === 0), `ID ${idStr}: mixed-phase schedule (phase='both' with daytime and is_eve=true rules) requires non-empty eve_dates[]`);
       } else {
-        if (Boolean(w.is_eve) !== schedIsEve) {
-          errors.push(`ID ${idStr}: timing_windows.is_eve (${Boolean(w.is_eve)}) diverges from calendar_schedule.json (${schedIsEve})`);
-        }
-        if (Boolean(w.include_eve) !== schedIncEve) {
-          errors.push(`ID ${idStr}: timing_windows.include_eve (${Boolean(w.include_eve)}) diverges from calendar_schedule.json (${schedIncEve})`);
-        }
-        if (Array.isArray(w.eve_dates) && w.eve_dates.length > 0) {
-          errors.push(`ID ${idStr}: timing_windows.eve_dates requires mixed-phase calendar_schedule.json rules (both daytime and is_eve=true rules)`);
-        }
+        assert(Boolean(w.is_eve) === schedIsEve, `ID ${idStr}: timing_windows.is_eve (${Boolean(w.is_eve)}) diverges from calendar_schedule.json (${schedIsEve})`);
+        assert(Boolean(w.include_eve) === schedIncEve, `ID ${idStr}: timing_windows.include_eve (${Boolean(w.include_eve)}) diverges from calendar_schedule.json (${schedIncEve})`);
+        assert(!(Array.isArray(w.eve_dates) && w.eve_dates.length > 0), `ID ${idStr}: timing_windows.eve_dates requires mixed-phase calendar_schedule.json rules (both daytime and is_eve=true rules)`);
       }
       const hasWeekdayRule = schedRules.some(r => r && r.type === "weekday");
       if (hasWeekdayRule) {
@@ -355,19 +311,13 @@ export function validateTimingWindows(datasets) {
           w.recurrence === "weekly" ||
           (Array.isArray(w.weekdays) && w.weekdays.length > 0) ||
           (Array.isArray(w.windows) && w.windows.some(sw => sw && Array.isArray(sw.weekdays) && sw.weekdays.length > 0));
-        if (!hasWeekdayTimingMeta) {
-          errors.push(`ID ${idStr}: calendar_schedule.json contains a weekday rule but timing_windows.json lacks matching weekday timing metadata`);
-        }
+        assert(hasWeekdayTimingMeta, `ID ${idStr}: calendar_schedule.json contains a weekday rule but timing_windows.json lacks matching weekday timing metadata`);
       }
     }
 
     // Anchor-phase consistency
-    if (w.is_eve === true && w.start_anchor === "sunrise" && w.end_anchor === "sunset") {
-      errors.push(`ID ${idStr}: is_eve=true contradicts daytime sunrise->sunset anchors`);
-    }
-    if (w.is_eve === true && w.start_anchor === "sunset" && w.end_anchor === "next_fajr" && item.schedule_anchor === "isha") {
-      errors.push(`ID ${idStr}: nocturnal sunset->next_fajr item has stale schedule_anchor='isha' (expected 'layl')`);
-    }
+    assert(!(w.is_eve === true && w.start_anchor === "sunrise" && w.end_anchor === "sunset"), `ID ${idStr}: is_eve=true contradicts daytime sunrise->sunset anchors`);
+    assert(!(w.is_eve === true && w.start_anchor === "sunset" && w.end_anchor === "next_fajr" && item.schedule_anchor === "isha"), `ID ${idStr}: nocturnal sunset->next_fajr item has stale schedule_anchor='isha' (expected 'layl')`);
     // Schedule override consistency guards
     if (item.schedule_mode === "anytime" && w.recurrence === "daily") {
       const hasPrayerTriggers = Array.isArray(w.prayer_triggers) && w.prayer_triggers.length > 0;
@@ -408,12 +358,8 @@ export function validateTimingWindows(datasets) {
       );
     }
     if (w.include_eve === true) {
-      if (w.phase !== "both") {
-        errors.push(`ID ${idStr}: include_eve=true requires phase='both' (got ${JSON.stringify(w.phase)})`);
-      }
-      if (!Array.isArray(w.windows) || w.windows.length < 2) {
-        errors.push(`ID ${idStr}: include_eve=true requires dual phase-tagged windows[] ('night' and 'day')`);
-      }
+      assert(w.phase === "both", `ID ${idStr}: include_eve=true requires phase='both' (got ${JSON.stringify(w.phase)})`);
+      assert(!(!Array.isArray(w.windows) || w.windows.length < 2), `ID ${idStr}: include_eve=true requires dual phase-tagged windows[] ('night' and 'day')`);
     }
     if (w.phase === "both") {
       if (!Array.isArray(w.windows) || w.windows.length < 2) {
@@ -421,9 +367,7 @@ export function validateTimingWindows(datasets) {
       } else {
         const hasNight = w.windows.some(sw => sw && sw.phase === "night");
         const hasDay = w.windows.some(sw => sw && sw.phase === "day");
-        if (!hasNight || !hasDay) {
-          errors.push(`ID ${idStr}: phase='both' windows[] must include both 'night' and 'day' entries`);
-        }
+        assert(!(!hasNight || !hasDay), `ID ${idStr}: phase='both' windows[] must include both 'night' and 'day' entries`);
       }
     }
 
@@ -432,23 +376,13 @@ export function validateTimingWindows(datasets) {
       const isEve = w.is_eve === true;
       const incEve = w.include_eve === true;
       const hasMixedEveDates = w.phase === "both" && Array.isArray(w.eve_dates) && w.eve_dates.length > 0;
-      if (!isEve && !incEve && !hasMixedEveDates && NIGHT_WORDING_RE.test(w.label_ar)) {
-        errors.push(`ID ${idStr}: daytime-only annual label_ar contains nocturnal wording: ${JSON.stringify(w.label_ar)}`);
-      }
-      if (hasMixedEveDates && (!NIGHT_WORDING_RE.test(w.label_ar) || !DAY_WORDING_RE.test(w.label_ar))) {
-        errors.push(`ID ${idStr}: mixed-phase annual label_ar must mention both daytime and eve wording: ${JSON.stringify(w.label_ar)}`);
-      }
-      if (isEve && DAY_WORDING_RE.test(w.label_ar)) {
-        errors.push(`ID ${idStr}: eve-only annual label_ar contains daytime wording: ${JSON.stringify(w.label_ar)}`);
-      }
-      if (isEve && w.start_anchor === "last_third" && w.end_anchor === "next_fajr" && !/(?:أسحار|سحر)/.test(w.label_ar)) {
-        errors.push(`ID ${idStr}: sahar (last_third->next_fajr) label_ar must indicate sahar: ${JSON.stringify(w.label_ar)}`);
-      }
+      assert(!(!isEve && !incEve && !hasMixedEveDates && NIGHT_WORDING_RE.test(w.label_ar)), `ID ${idStr}: daytime-only annual label_ar contains nocturnal wording: ${JSON.stringify(w.label_ar)}`);
+      assert(!(hasMixedEveDates && (!NIGHT_WORDING_RE.test(w.label_ar) || !DAY_WORDING_RE.test(w.label_ar))), `ID ${idStr}: mixed-phase annual label_ar must mention both daytime and eve wording: ${JSON.stringify(w.label_ar)}`);
+      assert(!(isEve && DAY_WORDING_RE.test(w.label_ar)), `ID ${idStr}: eve-only annual label_ar contains daytime wording: ${JSON.stringify(w.label_ar)}`);
+      assert(!(isEve && w.start_anchor === "last_third" && w.end_anchor === "next_fajr" && !/(?:أسحار|سحر)/.test(w.label_ar)), `ID ${idStr}: sahar (last_third->next_fajr) label_ar must indicate sahar: ${JSON.stringify(w.label_ar)}`);
       try {
         const expectedLabel = deriveAnnualLabelAr(w, w.label_ar);
-        if (w.label_ar !== expectedLabel) {
-          errors.push(`ID ${idStr}: annual label_ar diverges from canonical derivation: expected ${JSON.stringify(expectedLabel)}, got ${JSON.stringify(w.label_ar)}`);
-        }
+        assert(w.label_ar === expectedLabel, `ID ${idStr}: annual label_ar diverges from canonical derivation: expected ${JSON.stringify(expectedLabel)}, got ${JSON.stringify(w.label_ar)}`);
       } catch (err) {
         errors.push(`ID ${idStr}: failed to derive annual label_ar: ${err.message}`);
       }
@@ -458,16 +392,10 @@ export function validateTimingWindows(datasets) {
     if (item.guide && typeof item.guide.performance === "string") {
       const perf = item.guide.performance;
       const embeddedSpans = extractEmbeddedAnnualTimingSpans(perf);
-      if (embeddedSpans.length > 0) {
-        errors.push(`ID ${idStr}: guide.performance must not embed raw annual timing badge (${JSON.stringify(embeddedSpans[0].label)})`);
-      }
-      if (typeof w.label_ar === "string" && w.label_ar && perf.includes(`(${w.label_ar})`)) {
-        errors.push(`ID ${idStr}: guide.performance must not embed raw execution_window.label_ar (${JSON.stringify(w.label_ar)})`);
-      }
+      assert(embeddedSpans.length <= 0, `ID ${idStr}: guide.performance must not embed raw annual timing badge (${JSON.stringify(embeddedSpans[0]?.label)})`);
+      assert(!(typeof w.label_ar === "string" && w.label_ar && perf.includes(`(${w.label_ar})`)), `ID ${idStr}: guide.performance must not embed raw execution_window.label_ar (${JSON.stringify(w.label_ar)})`);
       const badgeLeakMatch = perf.match(EMBEDDED_UI_BADGE_LEAK_RE);
-      if (badgeLeakMatch) {
-        errors.push(`ID ${idStr}: guide.performance contains raw timing badge leak ${JSON.stringify(badgeLeakMatch[0])}`);
-      }
+      assert(!badgeLeakMatch, `ID ${idStr}: guide.performance contains raw timing badge leak ${JSON.stringify(badgeLeakMatch?.[0])}`);
     }
 
     // Scoped semantic timing invariants for publishable practices
@@ -482,9 +410,7 @@ export function validateTimingWindows(datasets) {
         POST_OBLIGATORY_PRAYER_RE.test(labelAr) ||
         CANONICAL_POST_PRAYER_IDS.has(item.id);
       if (isPostObligatoryPrayer) {
-        if (w.recurrence === "anytime") {
-          errors.push(`ID ${idStr}: post-obligatory-prayer practice cannot use recurrence='anytime'`);
-        }
+        assert(w.recurrence !== "anytime", `ID ${idStr}: post-obligatory-prayer practice cannot use recurrence='anytime'`);
         const triggers = Array.isArray(w.prayer_triggers) ? w.prayer_triggers : [];
         const missingTriggers = ALL_OBLIGATORY_PRAYERS.filter(p => !triggers.includes(p));
         if (missingTriggers.length > 0) {
@@ -498,17 +424,11 @@ export function validateTimingWindows(datasets) {
           );
         }
         if (isMultiDayAnnualOrMonthly(w)) {
-          if (w.include_eve !== true) {
-            errors.push(`ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires include_eve=true`);
-          }
-          if (w.phase !== "both") {
-            errors.push(`ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires phase='both' (got ${JSON.stringify(w.phase)})`);
-          }
+          assert(w.include_eve === true, `ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires include_eve=true`);
+          assert(w.phase === "both", `ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires phase='both' (got ${JSON.stringify(w.phase)})`);
           const hasNightWindow = Array.isArray(w.windows) && w.windows.some(sw => sw && sw.phase === "night");
           const hasDayWindow = Array.isArray(w.windows) && w.windows.some(sw => sw && sw.phase === "day");
-          if (!hasNightWindow || !hasDayWindow) {
-            errors.push(`ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires dual phase-tagged windows[] ('night' and 'day')`);
-          }
+          assert(!(!hasNightWindow || !hasDayWindow), `ID ${idStr}: monthly/multi-day post-obligatory-prayer practice requires dual phase-tagged windows[] ('night' and 'day')`);
         }
       }
 
@@ -639,12 +559,8 @@ export function validateTimingWindows(datasets) {
   for (const item of full) {
     if (item.entry_kind === "reference_note") {
       const ew = timing[String(item.id)];
-      if (!ew || ew.recurrence !== "anytime") {
-        errors.push(`ID ${item.id} (reference_note): must have execution_window.recurrence === "anytime" (got ${JSON.stringify(ew?.recurrence)})`);
-      }
-      if (item.calendar_rules !== undefined) {
-        errors.push(`ID ${item.id} (reference_note): must not have calendar_rules`);
-      }
+      assert(!(!ew || ew.recurrence !== "anytime"), `ID ${item.id} (reference_note): must have execution_window.recurrence === "anytime" (got ${JSON.stringify(ew?.recurrence)})`);
+      assert(item.calendar_rules === undefined, `ID ${item.id} (reference_note): must not have calendar_rules`);
     }
   }
 
@@ -838,16 +754,12 @@ export function validateTimingWindows(datasets) {
       if (!ok) errors.push(rule.msg(id, it, ew));
     }
   }
-  if (ANNUAL_PRAYER_WINDOW_TITLE_RE.test(fullById.get("182")?.title || "")) {
-    errors.push("ID 182 title ('إلى عصر يوم عرفة') must not match ANNUAL_PRAYER_WINDOW_TITLE_RE");
-  }
+  assert(!(ANNUAL_PRAYER_WINDOW_TITLE_RE.test(fullById.get("182")?.title || "")), "ID 182 title ('إلى عصر يوم عرفة') must not match ANNUAL_PRAYER_WINDOW_TITLE_RE");
   for (const [wpId, expectedDow] of [["704", 6], ["705", 0], ["706", 1], ["707", 2], ["708", 3], ["709", 4], ["710", 5]]) {
     const wpItem = fullById.get(wpId);
     const wpEw = timing[wpId];
     const bucket = Array.isArray(weekdayBuckets[String(expectedDow)]?.daytime) ? weekdayBuckets[String(expectedDow)].daytime : [];
-    if (!wpItem || wpItem.schedule_mode !== "anytime" || wpItem.schedule_anchor !== null || !wpEw || wpEw.recurrence !== "weekly" || !Array.isArray(wpEw.weekdays) || wpEw.weekdays.length !== 1 || wpEw.weekdays[0] !== expectedDow || !bucket.includes(Number(wpId))) {
-      errors.push(`ID ${wpId}: expected weekly weekday=${expectedDow} prayer in schedule and buckets.weekday[${expectedDow}]`);
-    }
+    assert(!(!wpItem || wpItem.schedule_mode !== "anytime" || wpItem.schedule_anchor !== null || !wpEw || wpEw.recurrence !== "weekly" || !Array.isArray(wpEw.weekdays) || wpEw.weekdays.length !== 1 || wpEw.weekdays[0] !== expectedDow || !bucket.includes(Number(wpId))), `ID ${wpId}: expected weekly weekday=${expectedDow} prayer in schedule and buckets.weekday[${expectedDow}]`);
   }
 
   return {
@@ -1026,10 +938,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       const lastThirdPlus10 = new Date(ramBase.sunnah.lastThirdOfTheNight.getTime() + 10 * 60000);
       const { core: ramCore, byId: ramById } = buildWorshipSlice(lastThirdPlus10, { hijri: { year: 1447, month: 9, day: 21 } });
       const ramSahar = ramCore.find(s => s.id === "sahar");
-      assert(
-        ramSahar && lastThirdPlus10 >= ramSahar.time && lastThirdPlus10 <= ramSahar.endTime,
-        "Fix 4: Ramadan sahar core station must be active during lastThirdOfTheNight"
-      );
+      assert(ramSahar && lastThirdPlus10 >= ramSahar.time && lastThirdPlus10 <= ramSahar.endTime, "Fix 4: Ramadan sahar core station must be active during lastThirdOfTheNight");
       for (const id of [140, 141, 142, 144, 145]) {
         const st = ramById.get(id);
         assert(st && st.parentStationId === "sahar", `Fix 4: Ramadan last-third ID ${id} must parent to 'sahar' (got ${JSON.stringify(st?.parentStationId)})`);
@@ -1063,12 +972,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         assert(!isActiveAtDhuhr, `Fix 6b: Friday ID ${id} must be inactive at Dhuhr+15m under default settings (start=${st?.time?.toISOString()})`);
       }
       const st53 = friDhuhrById.get(53);
-      assert(
-        st53 &&
-        Math.abs(st53.time.getTime() - (friBase.pt.sunset.getTime() - 60 * 60000)) <= 1000 &&
-        Math.abs(st53.endTime.getTime() - friBase.pt.sunset.getTime()) <= 1000,
-        `Fix 6b: ID 53 (Dua al-Simat) must span [sunset-60m, sunset] (got ${st53?.time?.toISOString()}..${st53?.endTime?.toISOString()})`
-      );
+      assert(st53 && Math.abs(st53.time.getTime() - (friBase.pt.sunset.getTime() - 60 * 60000)) <= 1000 && Math.abs(st53.endTime.getTime() - friBase.pt.sunset.getTime()) <= 1000, `Fix 6b: ID 53 (Dua al-Simat) must span [sunset-60m, sunset] (got ${st53?.time?.toISOString()}..${st53?.endTime?.toISOString()})`);
       const asrPlus15 = new Date(friBase.pt.asr.getTime() + 15 * 60000);
       const { byId: friAsrById } = buildWorshipSlice(asrPlus15);
       for (const id of [37, 38, 52]) {
@@ -1145,10 +1049,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         assert(anytimeIds.has(461), `Fix 7 (${tc.label}): ID 461 must appear in أعمال اليوم (anytimeDeeds) under DEFAULT_TIMER_FILTERS`);
         assert(anytimeIds.has(562), `Fix 7 (${tc.label}): ID 562 must appear in أعمال اليوم (anytimeDeeds) under DEFAULT_TIMER_FILTERS`);
         for (const hiddenId of [364, 365, 445, 578, 446]) {
-          assert(
-            !visibleDeedIds.has(hiddenId) && !anytimeIds.has(hiddenId),
-            `Fix 7 (${tc.label}): hidden night-prayer/nafila ID ${hiddenId} must not appear under DEFAULT_TIMER_FILTERS`
-          );
+          assert(!visibleDeedIds.has(hiddenId) && !anytimeIds.has(hiddenId), `Fix 7 (${tc.label}): hidden night-prayer/nafila ID ${hiddenId} must not appear under DEFAULT_TIMER_FILTERS`);
         }
         // Zero orphaned groupedMafatih keys across all combinations of nightPrayer, nawafil, taqibat, adhkar
         for (const nightPrayer of [false, true]) {
@@ -1163,10 +1064,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
                 );
                 const comboCoreIds = new Set(combo.coreStations.map(s => s.id));
                 for (const stId of combo.groupedMafatih.keys()) {
-                  assert(
-                    comboCoreIds.has(stId),
-                    `Fix 7 (${tc.label}): orphaned groupedMafatih key '${stId}' for filters ${JSON.stringify({ nightPrayer, nawafil, taqibat, adhkar })}`
-                  );
+                  assert(comboCoreIds.has(stId), `Fix 7 (${tc.label}): orphaned groupedMafatih key '${stId}' for filters ${JSON.stringify({ nightPrayer, nawafil, taqibat, adhkar })}`);
                 }
               }
             }
@@ -1178,13 +1076,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
 
   // 5. High-latitude recommended rule uses TwilightAngle above 48° (preserving finite Fajr, ishaToMid >= 30m, smooth transitions <= 5m)
   {
-    assert(
-      AstroEngine.HighLatitudeRule.recommended({ latitude: 51.5074 }) === AstroEngine.HighLatitudeRule.TwilightAngle &&
-      AstroEngine.HighLatitudeRule.recommended(59.9139) === AstroEngine.HighLatitudeRule.TwilightAngle &&
-      AstroEngine.HighLatitudeRule.recommended({ latitude: 48.0 }) === AstroEngine.HighLatitudeRule.MiddleOfTheNight &&
-      AstroEngine.HighLatitudeRule.recommended(BAGHDAD_COORDS.lat) === AstroEngine.HighLatitudeRule.MiddleOfTheNight,
-      "Fix 5: HighLatitudeRule.recommended must return TwilightAngle above 48° and MiddleOfTheNight at <= 48°"
-    );
+    assert(AstroEngine.HighLatitudeRule.recommended({ latitude: 51.5074 }) === AstroEngine.HighLatitudeRule.TwilightAngle && AstroEngine.HighLatitudeRule.recommended(59.9139) === AstroEngine.HighLatitudeRule.TwilightAngle && AstroEngine.HighLatitudeRule.recommended({ latitude: 48.0 }) === AstroEngine.HighLatitudeRule.MiddleOfTheNight && AstroEngine.HighLatitudeRule.recommended(BAGHDAD_COORDS.lat) === AstroEngine.HighLatitudeRule.MiddleOfTheNight, "Fix 5: HighLatitudeRule.recommended must return TwilightAngle above 48° and MiddleOfTheNight at <= 48°");
 
     const solsticeCases = [
       { name: "London 2026-06-21", lat: 51.5074, lng: -0.1278, tz: "Europe/London", civil: { year: 2026, month: 6, day: 21 } },
@@ -1201,10 +1093,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       );
       const expectedMid = Math.trunc(s.pt.sunset.getTime() + (s.nextFajr.getTime() - s.pt.sunset.getTime()) / 2);
       const ishaToMidMin = (s.sunnah.middleOfTheNight.getTime() - s.pt.isha.getTime()) / 60000;
-      assert(
-        s.sunnah.middleOfTheNight.getTime() === expectedMid && ishaToMidMin >= 30,
-        `Fix 5 (${tc.name}): TwilightAngle summer solstice must keep ishaToMid >= 30m (got ${ishaToMidMin.toFixed(1)}m)`
-      );
+      assert(s.sunnah.middleOfTheNight.getTime() === expectedMid && ishaToMidMin >= 30, `Fix 5 (${tc.name}): TwilightAngle summer solstice must keep ishaToMid >= 30m (got ${ishaToMidMin.toFixed(1)}m)`);
     }
 
     const finiteFajrCases = [
@@ -1223,10 +1112,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       const dayStart = Date.UTC(tc.civil.year, tc.civil.month - 1, tc.civil.day);
       const astroFajrH = AstroEngine.solveAltitudeUtcHours(tc.civil.year, tc.civil.month, tc.civil.day, tc.lat, tc.lng, -16, true);
       const astroFajrMs = Math.trunc(dayStart + astroFajrH * 3600000);
-      assert(
-        Number.isFinite(astroFajrH) && Math.abs(s.pt.fajr.getTime() - astroFajrMs) <= 1000,
-        `Fix 5 (${tc.name}): finite astronomical 16-deg Fajr must be preserved (expected ${new Date(astroFajrMs).toISOString()}, got ${s.pt.fajr.toISOString()})`
-      );
+      assert(Number.isFinite(astroFajrH) && Math.abs(s.pt.fajr.getTime() - astroFajrMs) <= 1000, `Fix 5 (${tc.name}): finite astronomical 16-deg Fajr must be preserved (expected ${new Date(astroFajrMs).toISOString()}, got ${s.pt.fajr.toISOString()})`);
     }
 
     for (const city of [
@@ -1255,10 +1141,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         prevFajrTod = fajrTod;
         prevIshaTod = ishaTod;
       }
-      assert(
-        maxJump <= 5,
-        `Fix 5 (${city.name}): day-over-day TwilightAngle Fajr/Isha transition must stay <= 5m (got ${maxJump.toFixed(2)}m)`
-      );
+      assert(maxJump <= 5, `Fix 5 (${city.name}): day-over-day TwilightAngle Fajr/Isha transition must stay <= 5m (got ${maxJump.toFixed(2)}m)`);
     }
   }
 
@@ -1288,14 +1171,8 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         const preFajrPayload = getPayloadFor("2026-02-28T00:30:00+03:00", { year: 1447, month: 9, day: 11 });
         const sahar28 = preFajrPayload.stations.find(s => s.tag === "2026-02-28-sahar");
         const sahar01 = preFajrPayload.stations.find(s => s.tag === "2026-03-01-sahar");
-        assert(
-          sahar28 && Math.abs(sahar28.timeMs - baseFeb28.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
-          `Fix 8: 2026-02-28-sahar must align with lastThirdOfTheNight (expected ${baseFeb28.sunnah.lastThirdOfTheNight.toISOString()}, got ${sahar28 ? new Date(sahar28.timeMs).toISOString() : "missing"})`
-        );
-        assert(
-          sahar01 && Math.abs(sahar01.timeMs - baseMar01.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
-          `Fix 8: 2026-03-01-sahar must align with lastThirdOfTheNight (expected ${baseMar01.sunnah.lastThirdOfTheNight.toISOString()}, got ${sahar01 ? new Date(sahar01.timeMs).toISOString() : "missing"})`
-        );
+        assert(sahar28 && Math.abs(sahar28.timeMs - baseFeb28.sunnah.lastThirdOfTheNight.getTime()) <= 1000, `Fix 8: 2026-02-28-sahar must align with lastThirdOfTheNight (expected ${baseFeb28.sunnah.lastThirdOfTheNight.toISOString()}, got ${sahar28 ? new Date(sahar28.timeMs).toISOString() : "missing"})`);
+        assert(sahar01 && Math.abs(sahar01.timeMs - baseMar01.sunnah.lastThirdOfTheNight.getTime()) <= 1000, `Fix 8: 2026-03-01-sahar must align with lastThirdOfTheNight (expected ${baseMar01.sunnah.lastThirdOfTheNight.toISOString()}, got ${sahar01 ? new Date(sahar01.timeMs).toISOString() : "missing"})`);
         const dayOverDayDeltaMin = Math.abs((sahar01.timeMs - sahar28.timeMs) - 86400000) / 60000;
         assert(dayOverDayDeltaMin < 2, `Fix 8: 2026-02-28-sahar -> 2026-03-01-sahar day-over-day delta must be < 2m (got ${dayOverDayDeltaMin.toFixed(2)}m)`);
 
@@ -1324,11 +1201,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
 
         const daySaharShw1 = getPayloadFor("2026-03-19T12:00:00+03:00", { year: 1447, month: 9, day: 30 }, 0).stations.find(s => s.tag === "2026-03-19-sahar");
         const eveSaharShw1 = getPayloadFor("2026-03-19T19:00:00+03:00", { year: 1447, month: 9, day: 30 }, 0).stations.find(s => s.tag === "2026-03-19-sahar");
-        assert(
-          daySaharShw1 && eveSaharShw1 && Math.abs(daySaharShw1.timeMs - eveSaharShw1.timeMs) <= 1000 &&
-          Math.abs(daySaharShw1.timeMs - (baseMar19.nextFajr.getTime() - 45 * 60000)) <= 1000,
-          `Fix 8b: Daytime 30 Ramadan Sahar must match after-Maghrib Shawwal Sahar (day=${daySaharShw1?.timeMs}, eve=${eveSaharShw1?.timeMs})`
-        );
+        assert(daySaharShw1 && eveSaharShw1 && Math.abs(daySaharShw1.timeMs - eveSaharShw1.timeMs) <= 1000 && Math.abs(daySaharShw1.timeMs - (baseMar19.nextFajr.getTime() - 45 * 60000)) <= 1000, `Fix 8b: Daytime 30 Ramadan Sahar must match after-Maghrib Shawwal Sahar (day=${daySaharShw1?.timeMs}, eve=${eveSaharShw1?.timeMs})`);
       }
     );
   }
@@ -1374,10 +1247,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
 
           const syncPromise = triggerBackgroundAlertSync({ now: new Date("2026-02-28T09:00:00Z"), force: true });
           const payload = await syncPromise;
-          assert(
-            payload && Array.isArray(payload.stations) && payload.stations.length > 0 && swMessages.some(m => m && m.type === "SYNC_PRAYER_SCHEDULE"),
-            "Fix 9: triggerBackgroundAlertSync must lazy-load alert-sync.js through times.js coreHooks wrapper and post SYNC_PRAYER_SCHEDULE"
-          );
+          assert(payload && Array.isArray(payload.stations) && payload.stations.length > 0 && swMessages.some(m => m && m.type === "SYNC_PRAYER_SCHEDULE"), "Fix 9: triggerBackgroundAlertSync must lazy-load alert-sync.js through times.js coreHooks wrapper and post SYNC_PRAYER_SCHEDULE");
           }
         );
       }
@@ -1423,10 +1293,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           async () => {
           setHijriOffset(0);
           await new Promise(r => setTimeout(r, 15));
-          assert(
-            swMessages.some(m => m && m.type === "SYNC_PRAYER_SCHEDULE"),
-            "Fix 10: setHijriOffset must trigger forced SYNC_PRAYER_SCHEDULE even when renderWorshipTimes is unset"
-          );
+          assert(swMessages.some(m => m && m.type === "SYNC_PRAYER_SCHEDULE"), "Fix 10: setHijriOffset must trigger forced SYNC_PRAYER_SCHEDULE even when renderWorshipTimes is unset");
 
           // Unforced syncScheduleToServiceWorker must rebuild nextDayAlerts when state.hijriOffset changes
           const ref = new Date("2026-02-16T12:00:00+03:00");
@@ -1442,12 +1309,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
           state.hijri = { year: 1447, month: 8, day: 28 };
           const p2 = syncScheduleToServiceWorker(ref, st1, false);
           const saharAfter = p2.stations.find(s => s.tag === "2026-02-17-sahar");
-          assert(
-            saharBefore && saharAfter &&
-            saharBefore.timeMs !== saharAfter.timeMs &&
-            Math.abs(saharAfter.timeMs - baseFeb17.sunnah.lastThirdOfTheNight.getTime()) <= 1000,
-            `Fix 10: unforced syncScheduleToServiceWorker must invalidate preSig on hijriOffset change and rebuild 2026-02-17-sahar (before=${saharBefore?.timeMs}, after=${saharAfter?.timeMs})`
-          );
+          assert(saharBefore && saharAfter && saharBefore.timeMs !== saharAfter.timeMs && Math.abs(saharAfter.timeMs - baseFeb17.sunnah.lastThirdOfTheNight.getTime()) <= 1000, `Fix 10: unforced syncScheduleToServiceWorker must invalidate preSig on hijriOffset change and rebuild 2026-02-17-sahar (before=${saharBefore?.timeMs}, after=${saharAfter?.timeMs})`);
           }
         );
       }
@@ -1620,12 +1482,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       const core = worshipCache.coreStations || [];
       const nafilaDhuhr = core.find(s => s.id === "nafila_dhuhr");
       const dhuhr = core.find(s => s.id === "dhuhr");
-      assert(
-        Boolean(nafilaDhuhr && dhuhr) &&
-        nafilaDhuhr.endTime.getTime() === dhuhr.endTime.getTime() &&
-        baghJune15.pt.sunset.getTime() - nafilaDhuhr.endTime.getTime() === 10 * 60000,
-        `Fix 12: nafila_dhuhr.endTime must equal dhuhr.endTime (10m before sunset), got nafila_dhuhr=${nafilaDhuhr?.endTime?.toISOString()} vs dhuhr=${dhuhr?.endTime?.toISOString()}`
-      );
+      assert(Boolean(nafilaDhuhr && dhuhr) && nafilaDhuhr.endTime.getTime() === dhuhr.endTime.getTime() && baghJune15.pt.sunset.getTime() - nafilaDhuhr.endTime.getTime() === 10 * 60000, `Fix 12: nafila_dhuhr.endTime must equal dhuhr.endTime (10m before sunset), got nafila_dhuhr=${nafilaDhuhr?.endTime?.toISOString()} vs dhuhr=${dhuhr?.endTime?.toISOString()}`);
       const filtered = WorshipSchedule.filterWorshipSchedule(
         core,
         worshipCache.groupedMafatih,
@@ -1633,12 +1490,7 @@ export async function validateDevotionalTimingAccuracy(datasets) {
         state.timerFilters
       );
       const parts = WorshipSchedule.partitionStations(sunsetMinus5, filtered.coreStations);
-      assert(
-        parts.endedFixed.some(s => s.id === "nafila_dhuhr") &&
-        !parts.activeNow.some(s => s.id === "nafila_dhuhr") &&
-        parts.endedFixed.some(s => s.id === "dhuhr"),
-        "Fix 12: at sunset minus 5m with nawafil enabled, partitionStations must place nafila_dhuhr and dhuhr in endedFixed (not activeNow)"
-      );
+      assert(parts.endedFixed.some(s => s.id === "nafila_dhuhr") && !parts.activeNow.some(s => s.id === "nafila_dhuhr") && parts.endedFixed.some(s => s.id === "dhuhr"), "Fix 12: at sunset minus 5m with nawafil enabled, partitionStations must place nafila_dhuhr and dhuhr in endedFixed (not activeNow)");
     }
   );
 
@@ -1646,19 +1498,8 @@ export async function validateDevotionalTimingAccuracy(datasets) {
   {
     const timesSrc = readText("assets/js/pages/times.js");
     const heroFnMatch = timesSrc.match(/function updateHeroClock\([\s\S]*?\n\}/);
-    assert(
-      Boolean(heroFnMatch) &&
-      heroFnMatch[0].includes("WorshipSchedule.filterWorshipSchedule(stations, worshipCache.groupedMafatih || null, [], state.timerFilters)") &&
-      !heroFnMatch[0].includes("filterWorshipSchedule(stations, null,") &&
-      !heroFnMatch[0].includes("new Map()"),
-      "Fix 13: times.js updateHeroClock must pass worshipCache.groupedMafatih || null (not null or new Map()) to WorshipSchedule.filterWorshipSchedule"
-    );
-    assert(
-      Boolean(heroFnMatch) &&
-      heroFnMatch[0].includes("s.isStandaloneTimed") &&
-      !heroFnMatch[0].includes("!s.isCore || s.rawItem"),
-      "Fix 13b: times.js updateHeroClock must include filtered standalone timed deeds rather than rejecting !s.isCore || s.rawItem"
-    );
+    assert(Boolean(heroFnMatch) && heroFnMatch[0].includes("WorshipSchedule.filterWorshipSchedule(stations, worshipCache.groupedMafatih || null, [], state.timerFilters)") && !heroFnMatch[0].includes("filterWorshipSchedule(stations, null,") && !heroFnMatch[0].includes("new Map()"), "Fix 13: times.js updateHeroClock must pass worshipCache.groupedMafatih || null (not null or new Map()) to WorshipSchedule.filterWorshipSchedule");
+    assert(Boolean(heroFnMatch) && heroFnMatch[0].includes("s.isStandaloneTimed") && !heroFnMatch[0].includes("!s.isCore || s.rawItem"), "Fix 13b: times.js updateHeroClock must include filtered standalone timed deeds rather than rejecting !s.isCore || s.rawItem");
 
     withFullCatalogWorshipEnv(
       {
@@ -1696,18 +1537,9 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       const emptySig = getTimerFilterSigFn({});
       const recOnSig = getTimerFilterSigFn({ ...WorshipSchedule.DEFAULT_TIMER_FILTERS, fastRecommended: true });
       const oblOffSig = getTimerFilterSigFn({ ...WorshipSchedule.DEFAULT_TIMER_FILTERS, fastObligatory: false });
-      assert(
-        defSig === "001110" && nullSig === defSig && emptySig === defSig,
-        `Fix 14: getTimerFilterSig must normalize DEFAULT/null/{} to 6-bit '001110' (got def=${defSig}, null=${nullSig}, empty=${emptySig})`
-      );
-      assert(
-        recOnSig !== defSig && recOnSig === "001111",
-        `Fix 14: getTimerFilterSig must change when fastRecommended toggles (got ${recOnSig} vs ${defSig})`
-      );
-      assert(
-        oblOffSig !== defSig && oblOffSig === "001100",
-        `Fix 14: getTimerFilterSig must change when fastObligatory toggles (got ${oblOffSig} vs ${defSig})`
-      );
+      assert(defSig === "001110" && nullSig === defSig && emptySig === defSig, `Fix 14: getTimerFilterSig must normalize DEFAULT/null/{} to 6-bit '001110' (got def=${defSig}, null=${nullSig}, empty=${emptySig})`);
+      assert(recOnSig !== defSig && recOnSig === "001111", `Fix 14: getTimerFilterSig must change when fastRecommended toggles (got ${recOnSig} vs ${defSig})`);
+      assert(oblOffSig !== defSig && oblOffSig === "001100", `Fix 14: getTimerFilterSig must change when fastObligatory toggles (got ${oblOffSig} vs ${defSig})`);
     }
   }
 
@@ -1722,20 +1554,14 @@ export async function validateDevotionalTimingAccuracy(datasets) {
       const item = homeById.get(id);
       assert(Boolean(item), `Fix 15: data/mafatih_home_index.json must contain ID ${id}`);
       if (item) {
-        assert(
-          WorshipSchedule.isTaqibatDeed(item) === false,
-          `Fix 15: ID ${id} (${item.title}) must classify as non-taqibat (adhkar)`
-        );
+        assert(WorshipSchedule.isTaqibatDeed(item) === false, `Fix 15: ID ${id} (${item.title}) must classify as non-taqibat (adhkar)`);
       }
     }
     for (const id of expectedTaqibatIds) {
       const item = homeById.get(id);
       assert(Boolean(item), `Fix 15: data/mafatih_home_index.json must contain ID ${id}`);
       if (item) {
-        assert(
-          WorshipSchedule.isTaqibatDeed(item) === true,
-          `Fix 15: ID ${id} (${item.title}) must classify as taqibat`
-        );
+        assert(WorshipSchedule.isTaqibatDeed(item) === true, `Fix 15: ID ${id} (${item.title}) must classify as taqibat`);
       }
     }
 
@@ -1788,16 +1614,10 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     );
     const adhkarOnlyIds = collectVisibleIds(adhkarOnly);
     for (const id of expectedNonTaqibatIds) {
-      assert(
-        adhkarOnlyIds.has(id),
-        `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must remain visible`
-      );
+      assert(adhkarOnlyIds.has(id), `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must remain visible`);
     }
     for (const id of expectedTaqibatIds) {
-      assert(
-        !adhkarOnlyIds.has(id),
-        `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must be hidden`
-      );
+      assert(!adhkarOnlyIds.has(id), `Fix 15: under { taqibat: false, adhkar: true }, ID ${id} must be hidden`);
     }
 
     const taqibatOnly = WorshipSchedule.filterWorshipSchedule(
@@ -1808,16 +1628,10 @@ export async function validateDevotionalTimingAccuracy(datasets) {
     );
     const taqibatOnlyIds = collectVisibleIds(taqibatOnly);
     for (const id of expectedTaqibatIds) {
-      assert(
-        taqibatOnlyIds.has(id),
-        `Fix 15: under { taqibat: true, adhkar: false }, ID ${id} must remain visible`
-      );
+      assert(taqibatOnlyIds.has(id), `Fix 15: under { taqibat: true, adhkar: false }, ID ${id} must remain visible`);
     }
     for (const id of expectedNonTaqibatIds) {
-      assert(
-        !taqibatOnlyIds.has(id),
-        `Fix 15: under { taqibat: true, adhkar: false }, ID ${id} must be hidden`
-      );
+      assert(!taqibatOnlyIds.has(id), `Fix 15: under { taqibat: true, adhkar: false }, ID ${id} must be hidden`);
     }
   }
 
@@ -1887,7 +1701,7 @@ const solveAltitudeMs = (civil, city, angle, isMorning) => {
 };
 
 export function validateAstroEngine() {
-  const errors = [];
+  const { errors, assert } = createAssert();
   let checks = 0;
   const summerSolstice = { year: 2026, month: 6, day: 21 };
   const winterSolstice = { year: 2026, month: 12, day: 21 };
@@ -1908,12 +1722,8 @@ export function validateAstroEngine() {
           const label = `${city.name} ${civil.year}-${civil.month}-${civil.day} ${method}/${rule}`;
           const required = [pt.fajr, pt.sunrise, pt.dhuhr, pt.asr, pt.sunset, pt.maghrib, pt.isha, sunnah.start, sunnah.end, sunnah.middleOfTheNight, sunnah.lastThirdOfTheNight, nextFajr];
           if (!required.every(isFiniteDate)) { errors.push(`${label}: non-finite date in schedule`); continue; }
-          if (!(pt.fajr <= pt.sunrise && pt.sunrise < pt.dhuhr && pt.dhuhr < pt.asr && pt.asr < pt.sunset)) {
-            errors.push(`${label}: daytime chronological order violated`);
-          }
-          if (!hasNocturnalOrder(schedule)) {
-            errors.push(`${label}: nocturnal order violated (sunset=${pt.sunset.toISOString()}, maghrib=${pt.maghrib.toISOString()}, isha=${pt.isha.toISOString()}, mid=${sunnah.middleOfTheNight.toISOString()})`);
-          }
+          assert(!(!(pt.fajr <= pt.sunrise && pt.sunrise < pt.dhuhr && pt.dhuhr < pt.asr && pt.asr < pt.sunset)), `${label}: daytime chronological order violated`);
+          assert(hasNocturnalOrder(schedule), `${label}: nocturnal order violated (sunset=${pt.sunset.toISOString()}, maghrib=${pt.maghrib.toISOString()}, isha=${pt.isha.toISOString()}, mid=${sunnah.middleOfTheNight.toISOString()})`);
           const probeMs = Math.floor((pt.isha.getTime() + sunnah.middleOfTheNight.getTime()) / 2);
           const bucket = PrayerTiming.getPrayerPeriodBucket(new Date(probeMs), schedule, { showIshaOpt: true });
           if (bucket !== 7) errors.push(`${label}: expected bucket 7 between isha and middleOfTheNight, got ${bucket}`);
@@ -1939,12 +1749,8 @@ export function validateAstroEngine() {
       const dayBase = Date.UTC(civil.year, civil.month - 1, civil.day);
       const fajrTod = (s.pt.fajr.getTime() - dayBase) / MS_MIN;
       const ishaTod = (s.pt.isha.getTime() - dayBase) / MS_MIN;
-      if (prevFajrTod !== null && Math.abs(fajrTod - prevFajrTod) > 40) {
-        errors.push(`${w.name} ${civil.year}-${civil.month}-${civil.day}: Fajr jumped ${(fajrTod - prevFajrTod).toFixed(1)} min overnight`);
-      }
-      if (prevIshaTod !== null && Math.abs(ishaTod - prevIshaTod) > 40) {
-        errors.push(`${w.name} ${civil.year}-${civil.month}-${civil.day}: Isha jumped ${(ishaTod - prevIshaTod).toFixed(1)} min overnight`);
-      }
+      assert(!(prevFajrTod !== null && Math.abs(fajrTod - prevFajrTod) > 40), `${w.name} ${civil.year}-${civil.month}-${civil.day}: Fajr jumped ${(fajrTod - prevFajrTod).toFixed(1)} min overnight`);
+      assert(!(prevIshaTod !== null && Math.abs(ishaTod - prevIshaTod) > 40), `${w.name} ${civil.year}-${civil.month}-${civil.day}: Isha jumped ${(ishaTod - prevIshaTod).toFixed(1)} min overnight`);
       prevFajrTod = fajrTod;
       prevIshaTod = ishaTod;
     }
@@ -1988,9 +1794,7 @@ export function validateAstroEngine() {
   checks++;
   const expectedMid = Math.trunc(meccaBase.pt.sunset.getTime() + (meccaBase.nextFajr.getTime() - meccaBase.pt.sunset.getTime()) / 2);
   const expectedLastThird = Math.trunc(meccaBase.nextFajr.getTime() - (meccaBase.nextFajr.getTime() - meccaBase.pt.sunset.getTime()) / 3);
-  if (meccaBase.sunnah.start.getTime() !== meccaBase.pt.sunset.getTime() || meccaBase.sunnah.end.getTime() !== meccaBase.nextFajr.getTime() || meccaBase.sunnah.middleOfTheNight.getTime() !== expectedMid || meccaBase.sunnah.lastThirdOfTheNight.getTime() !== expectedLastThird) {
-    errors.push("Ja'fari computeNightBoundaries (sunset-to-next-Fajr) contract violated");
-  }
+  assert(!(meccaBase.sunnah.start.getTime() !== meccaBase.pt.sunset.getTime() || meccaBase.sunnah.end.getTime() !== meccaBase.nextFajr.getTime() || meccaBase.sunnah.middleOfTheNight.getTime() !== expectedMid || meccaBase.sunnah.lastThirdOfTheNight.getTime() !== expectedLastThird), "Ja'fari computeNightBoundaries (sunset-to-next-Fajr) contract violated");
   checks++;
   const qiblaLondon = AstroEngine.computeQibla(ASTRO_CITIES.london.lat, ASTRO_CITIES.london.lng);
   if (!(qiblaLondon > 118 && qiblaLondon < 120)) errors.push(`computeQibla(London) out of expected range: ${qiblaLondon}`);
@@ -2015,9 +1819,7 @@ export function validateAstroEngine() {
     const s = daySchedule(city, civil, settings);
     const expectedMs = solveAltitudeMs(civil, city, angle, isMorning);
     const actualMs = s.pt[field].getTime();
-    if (!Number.isFinite(expectedMs) || Math.abs(actualMs - expectedMs) > 1000) {
-      errors.push(`${label}: expected ${expectedMs}ms, got ${actualMs}ms (delta ${actualMs - expectedMs}ms)`);
-    }
+    assert(!(!Number.isFinite(expectedMs) || Math.abs(actualMs - expectedMs) > 1000), `${label}: expected ${expectedMs}ms, got ${actualMs}ms (delta ${actualMs - expectedMs}ms)`);
   };
   for (const city of [
     { name: "Zurich", lat: 47.3769, lng: 8.5417, tz: "Europe/Zurich" },
@@ -2033,9 +1835,7 @@ export function validateAstroEngine() {
   for (const civil of highLatDates) {
     checks++;
     const { pt } = daySchedule(ASTRO_CITIES.svalbard, civil, { method: "MoonsightingCommittee", highLatitudeRule: "recommended" });
-    if (!(pt.fajr <= pt.sunrise && pt.sunrise <= pt.dhuhr && pt.dhuhr <= pt.asr && pt.asr <= pt.sunset && pt.sunset <= pt.maghrib && pt.maghrib <= pt.isha)) {
-      errors.push(`Svalbard ${civil.year}-${civil.month}-${civil.day} MoonsightingCommittee monotonic order violated: dhuhr=${pt.dhuhr.toISOString()}, asr=${pt.asr.toISOString()}, sunset=${pt.sunset.toISOString()}`);
-    }
+    assert(!(!(pt.fajr <= pt.sunrise && pt.sunrise <= pt.dhuhr && pt.dhuhr <= pt.asr && pt.asr <= pt.sunset && pt.sunset <= pt.maghrib && pt.maghrib <= pt.isha)), `Svalbard ${civil.year}-${civil.month}-${civil.day} MoonsightingCommittee monotonic order violated: dhuhr=${pt.dhuhr.toISOString()}, asr=${pt.asr.toISOString()}, sunset=${pt.sunset.toISOString()}`);
   }
 
   // 10. Active nafila_maghrib and ghufayla windows on short summer nights (Reykjavik & Tromso) + equal boundary
@@ -2049,9 +1849,7 @@ export function validateAstroEngine() {
     }
     const probeMs = Math.floor((ghufayla.time.getTime() + ghufayla.endTime.getTime()) / 2);
     const activeIds = new Set(WorshipSchedule.partitionStations(new Date(probeMs), stations).activeNow.map(st => st.id));
-    if (!activeIds.has("nafila_maghrib") || !activeIds.has("ghufayla")) {
-      errors.push(`${label}: expected nafila_maghrib and ghufayla in activeNow at ${new Date(probeMs).toISOString()}`);
-    }
+    assert(!(!activeIds.has("nafila_maghrib") || !activeIds.has("ghufayla")), `${label}: expected nafila_maghrib and ghufayla in activeNow at ${new Date(probeMs).toISOString()}`);
   };
   for (const city of shortNightCities) {
     checks++;
@@ -2063,9 +1861,7 @@ export function validateAstroEngine() {
   const equalStations = coreStationsFromSchedule({ ...meccaBase, pt: equalPt }, { isAfterSunset: true });
   for (const id of ["nafila_maghrib", "ghufayla"]) {
     const st = equalStations.find(item => item.id === id);
-    if (!st || st.time.getTime() !== equalPt.isha.getTime() || st.time.getTime() > st.endTime.getTime()) {
-      errors.push(`Equal maghrib===isha boundary: ${id} failed non-negative clamp`);
-    }
+    assert(!(!st || st.time.getTime() !== equalPt.isha.getTime() || st.time.getTime() > st.endTime.getTime()), `Equal maghrib===isha boundary: ${id} failed non-negative clamp`);
   }
 
   // 11. Oslo summer solstice under default Jafari + recommended: sunset < maghrib < isha < middleOfTheNight & active nawafil
@@ -2085,9 +1881,7 @@ export function validateAstroEngine() {
         for (const showIshaOpt of [false, true]) {
           checks++;
           for (const st of coreStationsFromSchedule(s, { showShuruq: true, showIshaOpt })) {
-            if (!isFiniteDate(st.time) || !isFiniteDate(st.endTime) || st.time.getTime() > st.endTime.getTime()) {
-              errors.push(`${city.name} ${civil.year}-${civil.month}-${civil.day} ${rule} showIshaOpt=${showIshaOpt}: station ${st.id} inverted (${st.time?.toISOString()} > ${st.endTime?.toISOString()})`);
-            }
+            assert(!(!isFiniteDate(st.time) || !isFiniteDate(st.endTime) || st.time.getTime() > st.endTime.getTime()), `${city.name} ${civil.year}-${civil.month}-${civil.day} ${rule} showIshaOpt=${showIshaOpt}: station ${st.id} inverted (${st.time?.toISOString()} > ${st.endTime?.toISOString()})`);
           }
         }
       }
@@ -2100,13 +1894,9 @@ export function validateAstroEngine() {
   const reykJune22 = daySchedule(ASTRO_CITIES.reykjavik, { year: 2026, month: 6, day: 22 });
   const beforePostMidSunset = new Date("2026-06-22T00:02:00Z");
   const ctxBeforeSunset = WorshipSchedule.resolveIslamicDayContext({ now: beforePostMidSunset, pt: reykJune22.pt, prevPt: reykJune21.pt, timeZone: ASTRO_CITIES.reykjavik.tz });
-  if (ctxBeforeSunset.solarPhase !== "day" || ctxBeforeSunset.isPreFajr !== false || ctxBeforeSunset.rollover !== -1) {
-    errors.push(`Reykjavik 2026-06-22T00:02:00Z: expected day/isPreFajr=false/rollover=-1, got ${JSON.stringify({ solarPhase: ctxBeforeSunset.solarPhase, isPreFajr: ctxBeforeSunset.isPreFajr, rollover: ctxBeforeSunset.rollover })}`);
-  }
+  assert(!(ctxBeforeSunset.solarPhase !== "day" || ctxBeforeSunset.isPreFajr !== false || ctxBeforeSunset.rollover !== -1), `Reykjavik 2026-06-22T00:02:00Z: expected day/isPreFajr=false/rollover=-1, got ${JSON.stringify({ solarPhase: ctxBeforeSunset.solarPhase, isPreFajr: ctxBeforeSunset.isPreFajr, rollover: ctxBeforeSunset.rollover })}`);
   const ctxAfterSunset = WorshipSchedule.resolveIslamicDayContext({ now: new Date(reykJune21.pt.sunset.getTime() + 5000), pt: reykJune22.pt, prevPt: reykJune21.pt, timeZone: ASTRO_CITIES.reykjavik.tz });
-  if (ctxAfterSunset.solarPhase !== "night" || ctxAfterSunset.isPreFajr !== true || ctxAfterSunset.rollover !== 0) {
-    errors.push(`Reykjavik after post-midnight sunset: expected night/isPreFajr=true/rollover=0, got ${JSON.stringify({ solarPhase: ctxAfterSunset.solarPhase, isPreFajr: ctxAfterSunset.isPreFajr, rollover: ctxAfterSunset.rollover })}`);
-  }
+  assert(!(ctxAfterSunset.solarPhase !== "night" || ctxAfterSunset.isPreFajr !== true || ctxAfterSunset.rollover !== 0), `Reykjavik after post-midnight sunset: expected night/isPreFajr=true/rollover=0, got ${JSON.stringify({ solarPhase: ctxAfterSunset.solarPhase, isPreFajr: ctxAfterSunset.isPreFajr, rollover: ctxAfterSunset.rollover })}`);
 
   // 13b. High-latitude summer solstice with uncapped negative manual Fajr offset placing nextPt.fajr before civil midnight
   checks++;
@@ -2114,26 +1904,18 @@ export function validateAstroEngine() {
   const londonJune20 = daySchedule(ASTRO_CITIES.london, { year: 2026, month: 6, day: 20 }, londonNegFajrSettings);
   const londonJune21 = daySchedule(ASTRO_CITIES.london, summerSolstice, londonNegFajrSettings);
   const londonMidnight = new Date("2026-06-21T00:00:00+01:00");
-  if (!(londonJune21.pt.fajr > londonJune20.pt.sunset && londonJune21.pt.fajr < londonMidnight)) {
-    errors.push(`London solstice -180m Fajr setup expected nextPt.fajr between sunset and civil midnight, got sunset=${londonJune20.pt.sunset?.toISOString()} nextFajr=${londonJune21.pt.fajr?.toISOString()}`);
-  }
+  assert(!(!(londonJune21.pt.fajr > londonJune20.pt.sunset && londonJune21.pt.fajr < londonMidnight)), `London solstice -180m Fajr setup expected nextPt.fajr between sunset and civil midnight, got sunset=${londonJune20.pt.sunset?.toISOString()} nextFajr=${londonJune21.pt.fajr?.toISOString()}`);
   const ctxLondonNight = WorshipSchedule.resolveIslamicDayContext({ now: new Date(Math.floor((londonJune20.pt.sunset.getTime() + londonJune21.pt.fajr.getTime()) / 2)), pt: londonJune20.pt, nextPt: londonJune21.pt, timeZone: ASTRO_CITIES.london.tz });
-  if (ctxLondonNight.solarPhase !== "night" || ctxLondonNight.sunsetRolled !== true || ctxLondonNight.rollover !== 1) {
-    errors.push(`London solstice between sunset and nightEnd: expected solarPhase=night/sunsetRolled=true/rollover=1, got ${JSON.stringify({ solarPhase: ctxLondonNight.solarPhase, sunsetRolled: ctxLondonNight.sunsetRolled, rollover: ctxLondonNight.rollover })}`);
-  }
+  assert(!(ctxLondonNight.solarPhase !== "night" || ctxLondonNight.sunsetRolled !== true || ctxLondonNight.rollover !== 1), `London solstice between sunset and nightEnd: expected solarPhase=night/sunsetRolled=true/rollover=1, got ${JSON.stringify({ solarPhase: ctxLondonNight.solarPhase, sunsetRolled: ctxLondonNight.sunsetRolled, rollover: ctxLondonNight.rollover })}`);
   for (const [label, probe] of [
     ["at nightEnd", londonJune21.pt.fajr],
     ["after nightEnd before midnight", new Date(Math.min(londonJune21.pt.fajr.getTime() + 5 * 60000, londonMidnight.getTime() - 60000))]
   ]) {
     const ctxLondonDay = WorshipSchedule.resolveIslamicDayContext({ now: probe, pt: londonJune20.pt, nextPt: londonJune21.pt, timeZone: ASTRO_CITIES.london.tz });
-    if (ctxLondonDay.solarPhase !== "day" || ctxLondonDay.sunsetRolled !== true || ctxLondonDay.isAfterSunset !== true || ctxLondonDay.rollover !== 1) {
-      errors.push(`London solstice ${label}: expected solarPhase=day/sunsetRolled=true/rollover=1, got ${JSON.stringify({ solarPhase: ctxLondonDay.solarPhase, sunsetRolled: ctxLondonDay.sunsetRolled, rollover: ctxLondonDay.rollover })}`);
-    }
+    assert(!(ctxLondonDay.solarPhase !== "day" || ctxLondonDay.sunsetRolled !== true || ctxLondonDay.isAfterSunset !== true || ctxLondonDay.rollover !== 1), `London solstice ${label}: expected solarPhase=day/sunsetRolled=true/rollover=1, got ${JSON.stringify({ solarPhase: ctxLondonDay.solarPhase, sunsetRolled: ctxLondonDay.sunsetRolled, rollover: ctxLondonDay.rollover })}`);
   }
   const ctxMissingNightEnd = WorshipSchedule.resolveIslamicDayContext({ now: new Date(londonJune20.pt.sunset.getTime() + 60000), pt: { sunset: londonJune20.pt.sunset }, nextPt: null, timeZone: ASTRO_CITIES.london.tz });
-  if (ctxMissingNightEnd.solarPhase !== "night" || ctxMissingNightEnd.nightEnd !== null || ctxMissingNightEnd.sunsetRolled !== true) {
-    errors.push(`Post-sunset with missing nightEnd fallback: expected solarPhase=night/nightEnd=null/sunsetRolled=true, got ${JSON.stringify({ solarPhase: ctxMissingNightEnd.solarPhase, nightEnd: ctxMissingNightEnd.nightEnd, sunsetRolled: ctxMissingNightEnd.sunsetRolled })}`);
-  }
+  assert(!(ctxMissingNightEnd.solarPhase !== "night" || ctxMissingNightEnd.nightEnd !== null || ctxMissingNightEnd.sunsetRolled !== true), `Post-sunset with missing nightEnd fallback: expected solarPhase=night/nightEnd=null/sunsetRolled=true, got ${JSON.stringify({ solarPhase: ctxMissingNightEnd.solarPhase, nightEnd: ctxMissingNightEnd.nightEnd, sunsetRolled: ctxMissingNightEnd.sunsetRolled })}`);
 
   // 14. Omitted timeZone parity with runtime local timezone in AstroEngine.computeDaySchedule
   checks++;
@@ -2141,34 +1923,22 @@ export function validateAstroEngine() {
   if (TzDate.isValidTimeZone(runtimeTz)) {
     const omitted = AstroEngine.computeDaySchedule({ lat: -13.8333, lng: -171.7518 }, summerSolstice, { method: "Jafari" });
     const explicit = AstroEngine.computeDaySchedule({ lat: -13.8333, lng: -171.7518 }, summerSolstice, { method: "Jafari" }, { timeZone: runtimeTz });
-    if (omitted.pt.dhuhr.getTime() !== explicit.pt.dhuhr.getTime()) {
-      errors.push(`Omitted timeZone dhuhr (${omitted.pt.dhuhr.toISOString()}) differed from explicit runtime tz ${runtimeTz} (${explicit.pt.dhuhr.toISOString()})`);
-    }
+    assert(omitted.pt.dhuhr.getTime() === explicit.pt.dhuhr.getTime(), `Omitted timeZone dhuhr (${omitted.pt.dhuhr.toISOString()}) differed from explicit runtime tz ${runtimeTz} (${explicit.pt.dhuhr.toISOString()})`);
   }
 
   // 15. Chronological night invariants under extreme unbounded manual offsets
   checks++;
   const najafDec = { year: 2026, month: 12, day: 15 };
   const negNight = daySchedule(ASTRO_CITIES.najaf, najafDec, { adjustments: { nightPrayer: -600 } });
-  if (negNight.pt.nightPrayer.getTime() !== negNight.pt.sunset.getTime()) {
-    errors.push(`nightPrayer=-600 must clamp to sunset (${negNight.pt.sunset.toISOString()}), got ${negNight.pt.nightPrayer.toISOString()}`);
-  }
+  assert(negNight.pt.nightPrayer.getTime() === negNight.pt.sunset.getTime(), `nightPrayer=-600 must clamp to sunset (${negNight.pt.sunset.toISOString()}), got ${negNight.pt.nightPrayer.toISOString()}`);
   const posNight = daySchedule(ASTRO_CITIES.najaf, najafDec, { adjustments: { nightPrayer: 600 } });
-  if (posNight.pt.nightPrayer.getTime() !== posNight.nextFajr.getTime()) {
-    errors.push(`nightPrayer=+600 must clamp to nextFajr (${posNight.nextFajr.toISOString()}), got ${posNight.pt.nightPrayer.toISOString()}`);
-  }
+  assert(posNight.pt.nightPrayer.getTime() === posNight.nextFajr.getTime(), `nightPrayer=+600 must clamp to nextFajr (${posNight.nextFajr.toISOString()}), got ${posNight.pt.nightPrayer.toISOString()}`);
   const saharPos = WorshipSchedule.buildCoreWorshipStations({ ...WorshipSchedule.resolveScheduleTimeContext({ now: new Date("2026-12-15T18:00:00Z"), baseTimes: posNight }) }).find(s => s.id === "sahar");
-  if (!saharPos || Math.round((saharPos.endTime.getTime() - saharPos.time.getTime()) / 60000) !== 45) {
-    errors.push("nightPrayer=+600 must preserve 45-minute Sahar window");
-  }
+  assert(!(!saharPos || Math.round((saharPos.endTime.getTime() - saharPos.time.getTime()) / 60000) !== 45), "nightPrayer=+600 must preserve 45-minute Sahar window");
   const extremeFajr = daySchedule(ASTRO_CITIES.najaf, najafDec, { adjustments: { fajr: -800, maghrib: 600, isha: 600 } });
-  if (!(extremeFajr.pt.sunset < extremeFajr.sunnah.middleOfTheNight && extremeFajr.sunnah.middleOfTheNight < extremeFajr.sunnah.lastThirdOfTheNight && extremeFajr.sunnah.lastThirdOfTheNight < extremeFajr.nextFajr) || !hasNocturnalOrder(extremeFajr)) {
-    errors.push("Extreme fajr=-800 + maghrib/isha=+600 violated chronological night invariants");
-  }
+  assert(!(!(extremeFajr.pt.sunset < extremeFajr.sunnah.middleOfTheNight && extremeFajr.sunnah.middleOfTheNight < extremeFajr.sunnah.lastThirdOfTheNight && extremeFajr.sunnah.lastThirdOfTheNight < extremeFajr.nextFajr) || !hasNocturnalOrder(extremeFajr)), "Extreme fajr=-800 + maghrib/isha=+600 violated chronological night invariants");
   const collapsedBounds = PrayerTiming.computeNightBoundaries(new Date("2026-12-15T14:00:00Z"), new Date("2026-12-15T12:00:00Z"));
-  if (Number.isNaN(collapsedBounds.middleOfTheNight.getTime()) || collapsedBounds.middleOfTheNight.getTime() !== Date.parse("2026-12-15T14:00:00Z")) {
-    errors.push("PrayerTiming.computeNightBoundaries must return valid collapsed Date at sunset for inverted valid Dates");
-  }
+  assert(!(Number.isNaN(collapsedBounds.middleOfTheNight.getTime()) || collapsedBounds.middleOfTheNight.getTime() !== Date.parse("2026-12-15T14:00:00Z")), "PrayerTiming.computeNightBoundaries must return valid collapsed Date at sunset for inverted valid Dates");
 
   // 16. Nordic summer Maghrib 4.5-deg preservation & finite astronomical Fajr preservation above 48 deg
   for (const city of [ASTRO_CITIES.stockholm, ASTRO_CITIES.oslo, ASTRO_CITIES.helsinki]) {
@@ -2197,39 +1967,29 @@ export function validateAstroEngine() {
   checks++;
   const ms54 = daySchedule({ lat: 54.99, lng: 0, tz: "Europe/London" }, summerSolstice, { method: "MoonsightingCommittee" });
   const ms55 = daySchedule({ lat: 55.01, lng: 0, tz: "Europe/London" }, summerSolstice, { method: "MoonsightingCommittee" });
-  if (Math.abs(ms55.pt.fajr.getTime() - ms54.pt.fajr.getTime()) > MS_MIN || Math.abs(ms55.pt.isha.getTime() - ms54.pt.isha.getTime()) > MS_MIN) {
-    errors.push(`MoonsightingCommittee 55-deg boundary jump: fajrDiff=${((ms55.pt.fajr - ms54.pt.fajr) / MS_MIN).toFixed(2)}m ishaDiff=${((ms55.pt.isha - ms54.pt.isha) / MS_MIN).toFixed(2)}m`);
-  }
+  assert(!(Math.abs(ms55.pt.fajr.getTime() - ms54.pt.fajr.getTime()) > MS_MIN || Math.abs(ms55.pt.isha.getTime() - ms54.pt.isha.getTime()) > MS_MIN), `MoonsightingCommittee 55-deg boundary jump: fajrDiff=${((ms55.pt.fajr - ms54.pt.fajr) / MS_MIN).toFixed(2)}m ishaDiff=${((ms55.pt.isha - ms54.pt.isha) / MS_MIN).toFixed(2)}m`);
 
   // 18. Post-midnight sunset getNextSunsetBoundary returns imminent prevSunset instead of skipping 24h
   checks++;
   const nextReykSunset = SunsetBoundary.getNextSunsetBoundary(beforePostMidSunset, ASTRO_CITIES.reykjavik, null, ASTRO_CITIES.reykjavik.tz);
-  if (!nextReykSunset || Math.abs(nextReykSunset.getTime() - reykJune21.pt.sunset.getTime()) > 1000) {
-    errors.push(`Reykjavik getNextSunsetBoundary at 00:02Z must return imminent prevSunset (${reykJune21.pt.sunset.toISOString()}), got ${nextReykSunset?.toISOString()}`);
-  }
+  assert(!(!nextReykSunset || Math.abs(nextReykSunset.getTime() - reykJune21.pt.sunset.getTime()) > 1000), `Reykjavik getNextSunsetBoundary at 00:02Z must return imminent prevSunset (${reykJune21.pt.sunset.toISOString()}), got ${nextReykSunset?.toISOString()}`);
 
   // 19. Post-midnight sunset resolveScheduleTimeContext nextFajr, getPrayerPeriodBucket, and polar winter sunrise clamp (v179)
   checks++;
   const reykCtx = WorshipSchedule.resolveScheduleTimeContext({ now: beforePostMidSunset, baseTimes: reykJune22, prevBaseTimes: reykJune21 });
-  if (!reykCtx.nextFajr || reykCtx.nextFajr.getTime() !== reykJune22.pt.fajr.getTime()) {
-    errors.push(`Reykjavik pre-prevSunset nextFajr must equal June 22 Fajr (${reykJune22.pt.fajr.toISOString()}), got ${reykCtx.nextFajr?.toISOString()}`);
-  }
+  assert(!(!reykCtx.nextFajr || reykCtx.nextFajr.getTime() !== reykJune22.pt.fajr.getTime()), `Reykjavik pre-prevSunset nextFajr must equal June 22 Fajr (${reykJune22.pt.fajr.toISOString()}), got ${reykCtx.nextFajr?.toISOString()}`);
   const reykBucket = PrayerTiming.getPrayerPeriodBucket(beforePostMidSunset, reykJune22);
   if (reykBucket !== 4.5 && reykBucket !== 4) errors.push(`Reykjavik pre-prevSunset getPrayerPeriodBucket must classify as daytime (4/4.5), got ${reykBucket}`);
   const tromsoWinter = daySchedule(ASTRO_CITIES.tromso, winterSolstice);
   const polarSunriseWin = WorshipSchedule.resolveClassifiedWindow("sunrise", { pt: tromsoWinter.pt, sunnah: tromsoWinter.sunnah, nextFajr: tromsoWinter.nextFajr, now: tromsoWinter.pt.sunrise, isAfterSunset: false, isPreFajr: false });
-  if (!polarSunriseWin || polarSunriseWin.end.getTime() > tromsoWinter.pt.dhuhr.getTime()) {
-    errors.push(`Polar winter sunrise window must clamp to Dhuhr (${tromsoWinter.pt.dhuhr.toISOString()}), got ${polarSunriseWin?.end?.toISOString()}`);
-  }
+  assert(!(!polarSunriseWin || polarSunriseWin.end.getTime() > tromsoWinter.pt.dhuhr.getTime()), `Polar winter sunrise window must clamp to Dhuhr (${tromsoWinter.pt.dhuhr.toISOString()}), got ${polarSunriseWin?.end?.toISOString()}`);
 
   // 20. SeventhOfTheNight mid-latitude parity & smooth polar Asr / TwilightAngle Maghrib transitions (v179)
   for (const midCity of [ASTRO_CITIES.baghdad, { name: "NewYork", lat: 40.7128, lng: -74.006, tz: "America/New_York" }]) {
     checks++;
     const mSched = daySchedule(midCity, summerSolstice, { highLatitudeRule: "MiddleOfTheNight" });
     const sSched = daySchedule(midCity, summerSolstice, { highLatitudeRule: "SeventhOfTheNight" });
-    if (mSched.pt.fajr.getTime() !== sSched.pt.fajr.getTime() || mSched.pt.isha.getTime() !== sSched.pt.isha.getTime()) {
-      errors.push(`${midCity.name} June 21 SeventhOfTheNight altered finite mid-latitude Fajr/Isha`);
-    }
+    assert(!(mSched.pt.fajr.getTime() !== sSched.pt.fajr.getTime() || mSched.pt.isha.getTime() !== sSched.pt.isha.getTime()), `${midCity.name} June 21 SeventhOfTheNight altered finite mid-latitude Fajr/Isha`);
   }
   checks++;
   let prevAsrHanafi = null;
@@ -2252,32 +2012,22 @@ export function validateAstroEngine() {
   checks++;
   const najafBaseMag = daySchedule(ASTRO_CITIES.najaf, najafDec);
   const najafNegIsha = daySchedule(ASTRO_CITIES.najaf, najafDec, { adjustments: { isha: -120 } });
-  if (najafNegIsha.pt.maghrib.getTime() !== najafBaseMag.pt.maghrib.getTime()) {
-    errors.push(`Negative Isha offset (-120m) shifted Maghrib earlier: expected ${najafBaseMag.pt.maghrib.toISOString()}, got ${najafNegIsha.pt.maghrib.toISOString()}`);
-  }
+  assert(najafNegIsha.pt.maghrib.getTime() === najafBaseMag.pt.maghrib.getTime(), `Negative Isha offset (-120m) shifted Maghrib earlier: expected ${najafBaseMag.pt.maghrib.toISOString()}, got ${najafNegIsha.pt.maghrib.toISOString()}`);
   const najafZeroIshaAngle = daySchedule(ASTRO_CITIES.najaf, najafDec, { method: "Other", customAngles: { fajr: 16, maghrib: 4.5, isha: 0 } });
-  if (najafZeroIshaAngle.pt.maghrib.getTime() !== najafBaseMag.pt.maghrib.getTime()) {
-    errors.push(`Custom 0-deg Isha angle shifted Maghrib earlier: expected ${najafBaseMag.pt.maghrib.toISOString()}, got ${najafZeroIshaAngle.pt.maghrib.toISOString()}`);
-  }
+  assert(najafZeroIshaAngle.pt.maghrib.getTime() === najafBaseMag.pt.maghrib.getTime(), `Custom 0-deg Isha angle shifted Maghrib earlier: expected ${najafBaseMag.pt.maghrib.toISOString()}, got ${najafZeroIshaAngle.pt.maghrib.toISOString()}`);
   checks++;
   for (const city of shortNightCities) {
     const s = daySchedule(city, summerSolstice);
     const sahar = coreStationsFromSchedule(s, { isAfterSunset: true }).find(st => st.id === "sahar");
-    if (!sahar || sahar.time.getTime() < s.sunnah.middleOfTheNight.getTime()) {
-      errors.push(`${city.name} summer Sahar started before legal midnight: sahar=${sahar?.time?.toISOString()} mid=${s.sunnah.middleOfTheNight.toISOString()}`);
-    }
+    assert(!(!sahar || sahar.time.getTime() < s.sunnah.middleOfTheNight.getTime()), `${city.name} summer Sahar started before legal midnight: sahar=${sahar?.time?.toISOString()} mid=${s.sunnah.middleOfTheNight.toISOString()}`);
   }
   checks++;
   const meccaMsWinter = daySchedule(ASTRO_CITIES.mecca, winterSolstice, { method: "MoonsightingCommittee" });
   const mecca18IshaMs = solveAltitudeMs(winterSolstice, ASTRO_CITIES.mecca, -18, false);
-  if (Math.abs(meccaMsWinter.pt.isha.getTime() - mecca18IshaMs) > 1000) {
-    errors.push(`Mecca winter MoonsightingCommittee Isha must use 18-deg twilight (${new Date(mecca18IshaMs).toISOString()}), got ${meccaMsWinter.pt.isha.toISOString()}`);
-  }
+  assert(Math.abs(meccaMsWinter.pt.isha.getTime() - mecca18IshaMs) <= 1000, `Mecca winter MoonsightingCommittee Isha must use 18-deg twilight (${new Date(mecca18IshaMs).toISOString()}), got ${meccaMsWinter.pt.isha.toISOString()}`);
   const londonMsSummer = daySchedule(ASTRO_CITIES.london, summerSolstice, { method: "MoonsightingCommittee" });
   const londonMsIshaSpanMin = (londonMsSummer.pt.isha.getTime() - londonMsSummer.pt.sunset.getTime()) / MS_MIN;
-  if (!(londonMsIshaSpanMin > 78 && londonMsIshaSpanMin < 84)) {
-    errors.push(`London summer MoonsightingCommittee seasonal Isha span expected ~80.8m (d=75+6.14*lat/55), got ${londonMsIshaSpanMin.toFixed(2)}m`);
-  }
+  assert(!(!(londonMsIshaSpanMin > 78 && londonMsIshaSpanMin < 84)), `London summer MoonsightingCommittee seasonal Isha span expected ~80.8m (d=75+6.14*lat/55), got ${londonMsIshaSpanMin.toFixed(2)}m`);
 
   // 22. TwilightAngle Isha solar-depression margin blend & uniform 2.5-deg polar blend band continuity
   for (const tc of [
@@ -2292,9 +2042,7 @@ export function validateAstroEngine() {
     const jun20 = { year: 2026, month: 6, day: 20 };
     const londonJun20 = daySchedule(ASTRO_CITIES.london, jun20, { highLatitudeRule: "recommended" });
     const diffMin = (solveAltitudeMs(jun20, ASTRO_CITIES.london, -14, false) - londonJun20.pt.isha.getTime()) / MS_MIN;
-    if (!(diffMin >= 0 && diffMin < 40)) {
-      errors.push(`London 2026-06-20 Jafari Isha must blend smoothly and eliminate 60.37m early clamp (diff=${diffMin.toFixed(2)}m)`);
-    }
+    assert(!(!(diffMin >= 0 && diffMin < 40)), `London 2026-06-20 Jafari Isha must blend smoothly and eliminate 60.37m early clamp (diff=${diffMin.toFixed(2)}m)`);
   }
 
   for (const city of [
@@ -2348,15 +2096,11 @@ export function validateAstroEngine() {
       if (magDeltaMin !== -10) errors.push(`Preset ${method} maghrib=-10m expected -10m shift, got ${magDeltaMin}m`);
       if (neg10.pt.sunset.getTime() !== base.pt.sunset.getTime()) errors.push(`Preset ${method} maghrib=-10m must keep sea-level pt.sunset unchanged`);
       if (neg10.sunnah.middleOfTheNight.getTime() !== base.sunnah.middleOfTheNight.getTime()) errors.push(`Preset ${method} maghrib=-10m must keep sunnah.middleOfTheNight unchanged`);
-      if (!(neg10.pt.asr <= neg10.pt.maghrib && neg10.pt.maghrib <= neg10.pt.isha && neg10.pt.isha < neg10.sunnah.middleOfTheNight)) {
-        errors.push(`Preset ${method} maghrib=-10m violated asr<=maghrib<=isha<middleOfTheNight`);
-      }
+      assert(!(!(neg10.pt.asr <= neg10.pt.maghrib && neg10.pt.maghrib <= neg10.pt.isha && neg10.pt.isha < neg10.sunnah.middleOfTheNight)), `Preset ${method} maghrib=-10m violated asr<=maghrib<=isha<middleOfTheNight`);
       if (method === "UmmAlQura" || method === "Qatar") {
         const ishaDeltaMin = Math.round((neg10.pt.isha.getTime() - base.pt.isha.getTime()) / MS_MIN);
         const intervalMin = Math.round((neg10.pt.isha.getTime() - neg10.pt.maghrib.getTime()) / MS_MIN);
-        if (ishaDeltaMin !== -10 || intervalMin !== 90) {
-          errors.push(`Interval preset ${method} maghrib=-10m expected isha shift -10m & 90m interval, got shift=${ishaDeltaMin}m interval=${intervalMin}m`);
-        }
+        assert(!(ishaDeltaMin !== -10 || intervalMin !== 90), `Interval preset ${method} maghrib=-10m expected isha shift -10m & 90m interval, got shift=${ishaDeltaMin}m interval=${intervalMin}m`);
       }
     }
     checks++;
@@ -2367,12 +2111,8 @@ export function validateAstroEngine() {
 
     checks++;
     const extremeNeg = daySchedule(ASTRO_CITIES.baghdad, testDate, { method: "UmmAlQura", adjustments: { maghrib: -600 } });
-    if (extremeNeg.pt.maghrib.getTime() !== extremeNeg.pt.asr.getTime()) {
-      errors.push(`Extreme maghrib=-600m must clamp to Asr (${extremeNeg.pt.asr.toISOString()}), got ${extremeNeg.pt.maghrib.toISOString()}`);
-    }
-    if (!(extremeNeg.pt.asr <= extremeNeg.pt.maghrib && extremeNeg.pt.maghrib <= extremeNeg.pt.isha && extremeNeg.pt.isha < extremeNeg.sunnah.middleOfTheNight)) {
-      errors.push("Extreme maghrib=-600m violated asr<=maghrib<=isha<middleOfTheNight");
-    }
+    assert(extremeNeg.pt.maghrib.getTime() === extremeNeg.pt.asr.getTime(), `Extreme maghrib=-600m must clamp to Asr (${extremeNeg.pt.asr.toISOString()}), got ${extremeNeg.pt.maghrib.toISOString()}`);
+    assert(!(!(extremeNeg.pt.asr <= extremeNeg.pt.maghrib && extremeNeg.pt.maghrib <= extremeNeg.pt.isha && extremeNeg.pt.isha < extremeNeg.sunnah.middleOfTheNight)), "Extreme maghrib=-600m violated asr<=maghrib<=isha<middleOfTheNight");
   }
 
   return {
