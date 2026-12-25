@@ -355,19 +355,20 @@ function buildFcmTopicMessageBody(topic, payload) {
       data[k] = String(v);
     }
   }
+  const webpush = {
+    headers: {
+      Urgency: "high",
+      TTL: "300"
+    }
+  };
+  if (typeof data.url === "string" && /^https:\/\//i.test(data.url)) {
+    webpush.fcm_options = { link: data.url };
+  }
   return {
     message: {
       topic,
       data,
-      webpush: {
-        headers: {
-          Urgency: "high",
-          TTL: "300"
-        },
-        fcm_options: {
-          link: data.url || "/"
-        }
-      },
+      webpush,
       android: {
         priority: "HIGH"
       },
