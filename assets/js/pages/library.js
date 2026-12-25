@@ -223,7 +223,12 @@ const runIdleLibrarySearchPrecomputation = createChunkedIdlePrecomputer(
   (items, start, end) => {
     for (let i = start; i < end; i++) getLibrarySearchFields(items[i]);
   },
-  { scheduleFn: schedulePostPaintIdleWork }
+  {
+    scheduleFn: schedulePostPaintIdleWork,
+    maxSliceMs: 5,
+    microBatchSize: 3,
+    minTimeRemainingMs: 6
+  }
 );
 
 function scheduleIdleLibrarySearchPrecomputation(items = state.data) {
@@ -535,13 +540,14 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
   cancelActivePickerFrameBatch();
   listEl.innerHTML = "";
   const trimmedPickerQuery = activePickerState.query.trim();
+  activePickerState.renderedCatalogSource = state.data;
   if (!filtered.length) {
     activePickerState.filtered = [];
     activePickerState.filteredQuery = activePickerState.query;
     activePickerState.renderedCount = 0;
     listEl.innerHTML = `<p class="lib-picker-empty">لا توجد أعمال مطابقة للبحث «${escapeHtml(trimmedPickerQuery)}».</p>`;
     if (footerEl) footerEl.hidden = true;
-    scheduleIdleLibrarySearchResume();
+    if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
     if (announce) {
       announceStatus(`لا توجد أعمال مطابقة للبحث «${trimmedPickerQuery}» في قائمة الأعمال`);
     }
@@ -569,7 +575,7 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
           pickerStateRef.cancelFrameBatch = null;
           pickerStateRef.renderedCount = shown.length;
         }
-        scheduleIdleLibrarySearchResume();
+        if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
       }
     });
   } else {
@@ -577,7 +583,7 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
     shown.forEach(it => frag.appendChild(buildPickerRow(it)));
     listEl.appendChild(frag);
     pickerStateRef.renderedCount = shown.length;
-    scheduleIdleLibrarySearchResume();
+    if (trimmedPickerQuery) scheduleIdleLibrarySearchResume();
   }
   if (announce) {
     announceStatus(formatLibraryMatchAnnouncement(shown.length, filtered.length, trimmedPickerQuery, "قائمة الأعمال", true));
@@ -601,7 +607,8 @@ function refreshOpenDeedPicker() {
   }
   const rows = listEl.querySelectorAll?.(".lib-picker-item") || [];
   if (!rows.length && state.dataLoaded) {
-    renderCollectionDeedPickerList();
+    if (activePickerState.pendingColdCatalog) return;
+    renderCollectionDeedPickerList({ frameChunked: true });
     return;
   }
   rows.forEach(row => {
@@ -624,7 +631,9 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   activePickerState = {
     colId: targetCol.id,
     query: cleanInitial,
-    limit: DEED_PICKER_PAGE_SIZE
+    limit: DEED_PICKER_PAGE_SIZE,
+    pendingColdCatalog: !state.dataLoaded,
+    renderedCatalogSource: null
   };
 
   dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
@@ -657,6 +666,11 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   const doneBtn = $("#libPickerDoneBtn");
 
   if (searchInput) {
+    searchInput.onfocus = () => {
+      if (!activePickerState || !state.dataLoaded) return;
+      scheduleIdleLibrarySearchPrecomputation(state.data);
+      runIdleLibrarySearchPrecomputation.resume();
+    };
     searchInput.oninput = e => {
       if (!activePickerState) return;
       runIdleLibrarySearchPrecomputation.pause();
@@ -706,6 +720,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     schedulePickerSearchRender.cancel();
     scheduleIdleLibrarySearchResume.cancel();
     activePickerState = null;
+    if (state.dataLoaded) scheduleIdleLibrarySearchPrecomputation(state.data);
     runIdleLibrarySearchPrecomputation.resume();
     if (state.dirtyTabs && state.dirtyTabs.library) {
       state.dirtyTabs.library = false;
@@ -723,10 +738,20 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   if (!state.dataLoaded) {
     loadCatalogInBackground({ index: true, schedule: false, buckets: false })
       .then(() => {
-        scheduleIdleLibrarySearchPrecomputation(state.data);
-        if (activePickerState === pickerState) renderCollectionDeedPickerList({ frameChunked: true });
+        pickerState.pendingColdCatalog = false;
+        if (activePickerState === pickerState) {
+          if (pickerState.renderedCatalogSource !== state.data) {
+            renderCollectionDeedPickerList({ frameChunked: true });
+          }
+          if (pickerState.query.trim() || (typeof document !== "undefined" && document.activeElement === searchInput)) {
+            scheduleIdleLibrarySearchPrecomputation(state.data);
+          }
+        } else {
+          scheduleIdleLibrarySearchPrecomputation(state.data);
+        }
       })
       .catch(() => {
+        pickerState.pendingColdCatalog = false;
         scheduleIdleLibrarySearchResume.cancel();
         runIdleLibrarySearchPrecomputation.resume();
       });
@@ -742,11 +767,9 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
     pickerInitialRafId = requestAnimationFrame(() => {
       pickerInitialRafId = null;
       if (activePickerState !== pickerState) return;
-      if (state.dataLoaded) scheduleIdleLibrarySearchPrecomputation(state.data);
       renderCollectionDeedPickerList({ frameChunked: true });
     });
   } else {
-    if (state.dataLoaded) scheduleIdleLibrarySearchPrecomputation(state.data);
     renderCollectionDeedPickerList({ frameChunked: true });
   }
 }

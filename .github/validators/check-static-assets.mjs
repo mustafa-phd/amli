@@ -886,6 +886,20 @@ export async function validateSwCacheSafety() {
     "./assets/js/tasbih-state.min.js",
     "./assets/js/notif-ui.min.js"
   ];
+  const overlayWarmupVersioned = [`./assets/css/overlays.min.css?v=${cacheVer}`];
+  const overlayWarmupUnversionedJs = [
+    "./assets/js/tasbih-modal.min.js",
+    "./assets/js/location-hub.min.js",
+    "./assets/js/location-ip.min.js",
+    "./assets/js/imsakiyah-modal.min.js",
+    "./assets/js/qibla.min.js",
+    "./assets/js/backup.min.js",
+    "./assets/js/provenance-popover.min.js",
+    "./assets/js/adhan-audio.min.js",
+    "./assets/js/catalog-sync.min.js",
+    "./assets/js/pages/times-interactions.min.js"
+  ];
+  const overlayWarmupAll = [...overlayWarmupVersioned, ...overlayWarmupUnversionedJs];
   for (const asset of secondaryUnversionedJs) {
     assert(
       upgradeByUrl.get(asset) === "no-cache",
@@ -917,7 +931,7 @@ export async function validateSwCacheSafety() {
       excludedHtmlRoutes: ["./", "./calendar", "./library", "./tracker", "./aml"],
       forceCache: ["./assets/js/core-app.min.js", "./assets/js/state.min.js", "./assets/js/tasbih-state.min.js", "./assets/js/notif-ui.min.js", "./assets/js/collections-prefs.min.js"],
       defaultCache: [`./assets/css/base.min.css?v=${cacheVer}`, `./assets/css/settings.min.css?v=${cacheVer}`, `./assets/js/pages/settings.min.js?v=${cacheVer}`, "./assets/fonts/noto-kufi-arabic-core.woff2", "./assets/icons/icon-192.png", "./assets/icons/favicon.svg"],
-      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, `./assets/css/calendar.min.css?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json"]
+      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, `./assets/css/calendar.min.css?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/sources_catalog.json", "./data/cities.json", ...overlayWarmupAll]
     },
     {
       label: "with no window clients",
@@ -934,7 +948,7 @@ export async function validateSwCacheSafety() {
       excludedHtmlRoutes: ["./", "./calendar", "./library", "./tracker", "./settings"],
       forceCache: ["./data/sources_catalog.json", "./assets/js/tasbih-state.min.js"],
       defaultCache: [`./assets/css/deed-shared.min.css?v=${cacheVer}`, `./assets/css/aml.min.css?v=${cacheVer}`, `./assets/js/pages/aml.min.js?v=${cacheVer}`],
-      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, `./assets/css/settings.min.css?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json"]
+      excluded: [`./assets/js/pages/times.min.js?v=${cacheVer}`, `./assets/css/settings.min.css?v=${cacheVer}`, "./assets/js/worship-engine.min.js", "./data/mafatih_home_index.json", "./data/cities.json", ...overlayWarmupAll]
     },
     {
       label: "on /",
@@ -943,7 +957,7 @@ export async function validateSwCacheSafety() {
       excludedHtmlRoutes: ["./calendar", "./library", "./tracker", "./settings", "./aml"],
       forceCache: ["./data/mafatih_home_index.json"],
       defaultCache: [`./assets/css/times.min.css?v=${cacheVer}`, `./assets/js/pages/times.min.js?v=${cacheVer}`],
-      excluded: ["./data/cities.json", "./data/sources_catalog.json", ...secondaryVersionedAssets, ...secondaryUnversionedJs]
+      excluded: ["./data/cities.json", "./data/sources_catalog.json", ...secondaryVersionedAssets, ...secondaryUnversionedJs, ...overlayWarmupAll]
     }
   ];
   for (const fc of freshInstallCases) {
@@ -986,14 +1000,14 @@ export async function validateSwCacheSafety() {
     for (const route of ["./calendar", "./library", "./tracker", "./settings", "./aml"]) {
       assert(warmedByUrl.get(route) === "force-cache", `WARM_SECONDARY_ROUTES must fetch missing route ${route} with { cache: 'force-cache' } (got ${warmedByUrl.get(route)})`);
     }
-    for (const asset of secondaryVersionedAssets) {
-      assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch versioned secondary asset ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
+    for (const asset of [...secondaryVersionedAssets, ...overlayWarmupVersioned]) {
+      assert(warmedByUrl.get(asset) === "default", `WARM_SECONDARY_ROUTES must fetch versioned secondary/overlay asset ${asset} with { cache: 'default' } (got ${warmedByUrl.get(asset)})`);
     }
-    for (const asset of secondaryUnversionedJs) {
-      assert(warmedByUrl.get(asset) === "no-cache", `WARM_SECONDARY_ROUTES must fetch unversioned secondary JS ${asset} with { cache: 'no-cache' } (got ${warmedByUrl.get(asset)})`);
+    for (const asset of [...secondaryUnversionedJs, ...overlayWarmupUnversionedJs]) {
+      assert(warmedByUrl.get(asset) === "no-cache", `WARM_SECONDARY_ROUTES must fetch unversioned secondary/overlay JS ${asset} with { cache: 'no-cache' } (got ${warmedByUrl.get(asset)})`);
     }
     const warmCache = await warmSandbox.store.caches.open(cacheName);
-    for (const key of ["./index.html", "./calendar.html", "./library.html", "./tracker.html", "./settings.html", "./aml.html", ...secondaryVersionedAssets, ...secondaryUnversionedJs]) {
+    for (const key of ["./index.html", "./calendar.html", "./library.html", "./tracker.html", "./settings.html", "./aml.html", ...secondaryVersionedAssets, ...secondaryUnversionedJs, ...overlayWarmupAll]) {
       const hit = await warmCache.match(key);
       assert(Boolean(hit && hit.ok), `WARM_SECONDARY_ROUTES must populate ${key} in ${cacheName}`);
     }

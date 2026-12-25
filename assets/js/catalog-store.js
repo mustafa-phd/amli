@@ -119,12 +119,6 @@ function hydrateCatalogState(bundle) {
   const validTiming = isPlainRecord(bundle.timingWindows) ? bundle.timingWindows : null;
   state.timingWindows = validTiming;
   state.data = mergeTimingWindows(Array.isArray(bundle.data) ? bundle.data : [], validTiming);
-  const isTimesPage = typeof coreHooks.getCurrentPageId === "function"
-    ? coreHooks.getCurrentPageId() === "times"
-    : bundle.catalogScope === "home";
-  if (!isTimesPage) {
-    coreHooks.precomputeNormFields?.(state.data);
-  }
   state.dataById = new Map(state.data.map(it => [it.id, it]));
   state.dailyItems = state.data.filter(it => {
     if (!it || it.schedule_mode === "excluded") return false;

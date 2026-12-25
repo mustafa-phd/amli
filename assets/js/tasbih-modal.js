@@ -1019,13 +1019,22 @@ function syncTasbihProgressActionButtons(refs, shouldDisable, force = false) {
   if (resetBtn) resetBtn.setAttribute("aria-disabled", String(shouldDisable));
 }
 
+function setSingleTextNodeValue(node, value) {
+  if (!node) return;
+  const str = String(value);
+  if (node.childNodes && node.childNodes.length === 1 && node.firstChild && node.firstChild.nodeType === 3) {
+    if (node.firstChild.nodeValue !== str) node.firstChild.nodeValue = str;
+    return;
+  }
+  if (node.textContent !== str) node.textContent = str;
+}
+
 function syncTasbihDailyTotal(refs, total) {
   const dailyTotalPill = refs.dailyTotalPill;
   if (!dailyTotalPill) return;
   const dailyBdi = refs.dailyTotalBdi && refs.dailyTotalBdi.isConnected !== false ? refs.dailyTotalBdi : null;
   if (dailyBdi) {
-    const nextDailyStr = String(total);
-    if (dailyBdi.textContent !== nextDailyStr) dailyBdi.textContent = nextDailyStr;
+    setSingleTextNodeValue(dailyBdi, total);
   } else {
     dailyTotalPill.textContent = `تسبيح اليوم: ${total}`;
   }
@@ -1048,7 +1057,7 @@ function renderTasbihCounterFastPath(prefix, opts = null) {
 
   const countStr = String(state.tasbih.count);
   const subStr = target ? `من ${target}` : "عدّ حر";
-  if (refs.countMain) refs.countMain.textContent = countStr;
+  setSingleTextNodeValue(refs.countMain, countStr);
   refs.tapBtn.setAttribute("aria-label", buildAccessibleButtonLabel(
     [countStr, subStr],
     completed ? `اكتمل ${stage.label}` : `تسبيح ${stage.label}`
@@ -1057,17 +1066,14 @@ function renderTasbihCounterFastPath(prefix, opts = null) {
   if (preset.stages.length > 1) {
     const activeNumEl = refs.stageNumEls?.[stageIndex];
     if (activeNumEl) {
-      const nextStageText = `${state.tasbih.count}/${stage.target}`;
-      if (activeNumEl.textContent !== nextStageText) {
-        activeNumEl.textContent = nextStageText;
-      }
+      setSingleTextNodeValue(activeNumEl, `${state.tasbih.count}/${stage.target}`);
     }
     if (totalTarget) {
       const bdi = refs.totalBdi && refs.totalBdi.isConnected !== false ? refs.totalBdi : null;
       if (bdi) {
-        bdi.textContent = `${totalCount} / ${totalTarget}`;
+        setSingleTextNodeValue(bdi, `${totalCount} / ${totalTarget}`);
       } else if (refs.totalLine) {
-        refs.totalLine.textContent = `المجموع الكلي: ${totalCount} / ${totalTarget}`;
+        setSingleTextNodeValue(refs.totalLine, `المجموع الكلي: ${totalCount} / ${totalTarget}`);
       }
     }
   }

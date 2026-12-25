@@ -1201,7 +1201,8 @@ function bindAnytimeShelfLayoutSync() {
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
 const SHELF_MOBILE_INITIAL_BATCH_SIZE = 8;
 const SHELF_DESKTOP_INITIAL_BATCH_SIZE = 60;
-const SHELF_CHUNK_SIZE = 24;
+const SHELF_CHUNK_SIZE = 6;
+const SHELF_FRAME_BUDGET_MS = 6;
 
 function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false } = {}) {
   if (!shelf || !shelf._refs) return;
@@ -1248,7 +1249,60 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
       refs.toolbar = bar;
     }
   }
-  runWithTimesInteractions((mod, ctx) => mod.syncAnytimeShelfToolbar(shelf, anytimeDeeds, ctx));
+  if (timesInteractionsMod) {
+    timesInteractionsMod.syncAnytimeShelfToolbar(shelf, anytimeDeeds, getTimesInteractionsCtx());
+    return;
+  }
+  const bar = refs.toolbar;
+  if (bar && !bar._lazyBound && typeof bar.addEventListener === "function") {
+    bar._lazyBound = true;
+    const hydrateToolbar = e => {
+      if (bar._hydrated) return;
+      const target = e?.target;
+      const isClick = e?.type === "click";
+      const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
+      let needImmediateSync = false;
+      if (isClick && target?.closest?.(".w-drawer-filter-chip")) {
+        e.stopPropagation?.();
+        shelfFilter.remainingOnly = !shelfFilter.remainingOnly;
+        const chip = bar.querySelector?.(".w-drawer-filter-chip");
+        if (chip) {
+          chip.setAttribute("aria-pressed", String(shelfFilter.remainingOnly));
+          chip.classList.toggle("active", shelfFilter.remainingOnly);
+        }
+        needImmediateSync = true;
+      } else if (isClick && target?.closest?.(".w-drawer-clear-btn")) {
+        e.stopPropagation?.();
+        shelfFilter.query = "";
+        const inp = bar.querySelector?.(".w-drawer-search-input");
+        const clr = bar.querySelector?.(".w-drawer-clear-btn");
+        if (inp) { inp.value = ""; inp.focus?.(); }
+        if (clr) clr.hidden = true;
+        needImmediateSync = true;
+      }
+      if (!needImmediateSync) {
+        bar.removeEventListener("focusin", hydrateToolbar);
+        bar.removeEventListener("input", hydrateToolbar);
+        bar.removeEventListener("pointerdown", hydrateToolbar);
+      }
+      runWithTimesInteractions((mod, ctx) => {
+        if (bar._lazyBound) {
+          bar.removeEventListener("focusin", hydrateToolbar);
+          bar.removeEventListener("input", hydrateToolbar);
+          bar.removeEventListener("pointerdown", hydrateToolbar);
+          bar.removeEventListener("click", hydrateToolbar);
+        }
+        mod.syncAnytimeShelfToolbar(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, ctx);
+        if (needImmediateSync) {
+          syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, { isLoadingShell: false });
+        }
+      });
+    };
+    bar.addEventListener("focusin", hydrateToolbar, { passive: true });
+    bar.addEventListener("input", hydrateToolbar, { passive: true });
+    bar.addEventListener("pointerdown", hydrateToolbar, { passive: true });
+    bar.addEventListener("click", hydrateToolbar);
+  }
 }
 
 function bindAnytimeShelfToggle(shelf, toggleBtn) {
@@ -1264,7 +1318,6 @@ function bindAnytimeShelfToggle(shelf, toggleBtn) {
       syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || [], { isLoadingShell: false });
     }
   };
-  bindModalWarmup(toggleBtn, warmTimesInteractions);
 }
 
 function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false } = {}) {
@@ -1476,6 +1529,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
         StateMod.reconcileNodesInFrames(refs.grid, desiredSpecs, {
           initialCount: initialBatchSize,
           chunkSize: SHELF_CHUNK_SIZE,
+          frameBudgetMs: SHELF_FRAME_BUDGET_MS,
           renderNode: materializeShelfNode,
           reconcile: reconcileChildOrder,
           cancelTarget: refs,

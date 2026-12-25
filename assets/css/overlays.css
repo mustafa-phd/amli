@@ -244,7 +244,7 @@
 .tasbih-stage-pill.done{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
 .tasbih-stage-num{width:100%;height:1.4em;text-align:center;font:700 0.625rem/1.4 var(--f);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate;contain:size layout style}
 .tasbih-tap-wrap{display:flex;flex-direction:column;align-items:center;gap:10px;padding:4px 0}
-.tasbih-tap-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:184px;height:184px;border-radius:50%;background:var(--c-sc-low);color:var(--c-on-surface);border:2px solid var(--c-primary);box-shadow:var(--e2);--sl:var(--c-primary);contain:layout style paint;transition:transform var(--spring-fast)}
+.tasbih-tap-btn{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;width:184px;height:184px;border-radius:50%;background:var(--c-sc-low);color:var(--c-on-surface);border:2px solid var(--c-primary);box-shadow:var(--e2);--sl:var(--c-primary);contain:layout style paint;will-change:transform;transition:transform 80ms cubic-bezier(.2,0,0,1)}
 .tasbih-tap-btn.is-complete{background:var(--c-primary-container);color:var(--c-on-primary-container);border-color:var(--c-primary)}
 .tasbih-tap-btn:active{transform:scale(.96);background:color-mix(in srgb,var(--c-primary) 12%,var(--c-sc-low))}
 .tasbih-tap-btn.is-complete:active{background:color-mix(in srgb,var(--c-primary) 18%,var(--c-primary-container))}
@@ -359,7 +359,7 @@
   .tasbih-dropdown-trigger{padding:6px 12px}
   .tasbih-dropdown-label,.tasbih-dropdown-item-text{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
 }
-@media (prefers-reduced-motion:reduce){.tasbih-tap-btn:active{transform:none}}
+@media (prefers-reduced-motion:reduce){.tasbih-tap-btn{will-change:auto;transition:none}.tasbih-tap-btn:active{transform:none}}
 
 /* Monthly Imsakiyah Modal Sheet (M3 Opus Data Table — components/tables.html) */
 @media (min-width:640px){
@@ -412,11 +412,11 @@
 :where(html[data-theme="dark"]) .imsakiyah-table tbody tr.is-fasting-obligatory{--fast-bg:color-mix(in srgb,#f59e0b 20%,var(--c-sc-lowest));--fast-border:color-mix(in srgb,#fbbf24 45%,transparent);--fast-accent:#fbbf24}
 :where(html[data-theme="dark"]) .imsakiyah-table tbody tr.is-fasting-recommended{--fast-bg:color-mix(in srgb,#14b8a6 18%,var(--c-sc-lowest));--fast-border:color-mix(in srgb,#2dd4bf 42%,transparent);--fast-accent:#2dd4bf}
 .imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended){background:var(--fast-bg);font-weight:700}
-.imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended) td{border-top:1.5px solid var(--hc-border-c,var(--fast-border));border-bottom:1.5px solid var(--hc-border-c,var(--fast-border));font-weight:700}
-.imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended) td.imsakiyah-day-cell{background:var(--fast-bg);box-shadow:inset -4px 0 0 var(--fast-accent)}
+.imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended) td{box-shadow:inset 0 1.5px 0 var(--hc-border-c,var(--fast-border)),inset 0 -1.5px 0 var(--hc-border-c,var(--fast-border));font-weight:700}
+.imsakiyah-table tbody tr:is(.is-fasting-obligatory,.is-fasting-recommended) td.imsakiyah-day-cell{background:var(--fast-bg);box-shadow:inset -4px 0 0 var(--fast-accent),inset 0 1.5px 0 var(--hc-border-c,var(--fast-border)),inset 0 -1.5px 0 var(--hc-border-c,var(--fast-border))}
 .imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);color:var(--c-on-primary-container);font-weight:700}
-.imsakiyah-table tbody tr.is-today td{color:var(--c-on-primary-container);border-top:2px solid var(--c-primary);border-bottom:2px solid var(--c-primary)}
-.imsakiyah-table tbody tr.is-today td.imsakiyah-day-cell{background:var(--c-primary-container);box-shadow:inset -5px 0 0 var(--c-primary)}
+.imsakiyah-table tbody tr.is-today td{color:var(--c-on-primary-container);box-shadow:inset 0 2px 0 var(--c-primary),inset 0 -2px 0 var(--c-primary)}
+.imsakiyah-table tbody tr.is-today td.imsakiyah-day-cell{background:var(--c-primary-container);box-shadow:inset -5px 0 0 var(--c-primary),inset 0 2px 0 var(--c-primary),inset 0 -2px 0 var(--c-primary)}
 .imsakiyah-day-cell{position:sticky;inset-inline-start:0;z-index:2;background:var(--c-sc-lowest);font-weight:700;text-align:center}
 .imsakiyah-day-main{display:inline-flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px;line-height:1.3}
 .imsakiyah-date-cell{text-align:center;line-height:1.25}
@@ -431,7 +431,7 @@
 .imsakiyah-fast-badge{display:inline-flex;align-items:center;justify-content:center;max-width:100%;padding:1px 7px;border-radius:var(--shape-full);font:700 0.6875rem/1.35 var(--f);white-space:normal;text-align:center}
 .imsakiyah-fast-badge.is-recommended{background:#0f766e;color:#fff}
 html[data-theme="dark"] .imsakiyah-fast-badge.is-recommended{background:#2dd4bf;color:#042f2e}
-.imsakiyah-time-cell{direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums;font-size:0.9063rem;font-weight:600;text-align:center}
+.imsakiyah-time-cell{direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums;font-size:0.9063rem;font-weight:600;text-align:center;contain:layout style}
 
 /* Zero-Shift High-Contrast Boundaries (Modals, Menus & Popovers) */
 html[data-contrast="high"] :where(.hijri-dlg-preview,.hijri-custom-box,.loc-manual,.loc-current,.loc-alert,.loc-ip-status,.loc-item,.loc-input,.loc-offline-notice,.loc-remote-loading,.calc-preview-loc-btn,.calc-section,.calc-select,.calc-input,.calc-offset-card,.calc-step-btn,.calc-preview-card,.calc-preview-item,.qibla-compass-wrap,.qibla-metric-card,.qibla-notice,.tasbih-dropdown-trigger,.tasbih-stage-pill,.tasbih-complete-banner,.tasbih-preset-note,.tasbih-preset-note-link,.tasbih-custom-name-input,.tasbih-custom-target-input,.tasbih-stage-row,.tasbih-stage-label-input,.tasbih-stage-target-input,.backup-mode-opt,.backup-dlg-tabs,.backup-sec,.backup-input,.backup-textarea,.backup-preview-box,.backup-preview-stat,.imsakiyah-meta,.imsakiyah-fast-legend,.imsakiyah-mina-note,.imsakiyah-table-wrap,.times-date-step-btn):not(:focus-visible):not(:disabled):not([aria-disabled="true"]){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
@@ -519,7 +519,7 @@ html[data-contrast="high"] :where(.dlg-head,.imsakiyah-table thead th){box-shado
   .imsakiyah-fast-meta{margin-top:1px!important}
   .imsakiyah-date-hijri{font-size:9.5pt!important;line-height:1.15!important;color:#000!important}
   .imsakiyah-date-greg{font-size:8pt!important;line-height:1.1!important;color:#333!important}
-  .imsakiyah-time-cell{font-size:10.5pt!important;font-weight:600!important}
+  .imsakiyah-time-cell{font-size:10.5pt!important;font-weight:600!important;contain:none!important}
   .imsakiyah-table tbody td{border:1px solid #ccc!important;color:#000!important;padding:2px 3px!important}
   .imsakiyah-table tbody tr{break-inside:avoid;content-visibility:visible!important;contain-intrinsic-size:auto!important}
   .imsakiyah-table tbody tr.is-fasting-obligatory{background:#fef3c7!important}

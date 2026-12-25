@@ -47,7 +47,9 @@ const monthlyTimetableCache = new Map();
 const MAX_MONTHLY_CACHE_ENTRIES = 12;
 let precomputeHandle = null;
 let precomputeUsesIdle = false;
+let precomputeSettleTimer = null;
 let precomputeToken = 0;
+const IMSAKIYAH_PRECOMPUTE_SETTLE_MS = 400;
 
 function shiftHijriMonth(year, month, delta) {
   let nextMonth = month + delta;
@@ -88,6 +90,10 @@ function nextGregorianCivilDate(civil) {
 
 function cancelMonthlyTimetablePrecompute() {
   precomputeToken += 1;
+  if (precomputeSettleTimer != null) {
+    if (typeof clearTimeout === "function") clearTimeout(precomputeSettleTimer);
+    precomputeSettleTimer = null;
+  }
   if (precomputeHandle == null) return;
   if (precomputeUsesIdle && typeof cancelIdleCallback === "function") {
     cancelIdleCallback(precomputeHandle);
@@ -105,7 +111,8 @@ function scheduleMonthlyTimetablePrecompute({
   calcSettings = state.calcSettings,
   timeZone = getActiveTimeZone(),
   todayHijri = getTodayHijriForDisplay(new Date()),
-  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0
+  hijriOffset = Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0,
+  delayMs = 0
 }) {
   cancelMonthlyTimetablePrecompute();
   const candidates = [
@@ -128,7 +135,7 @@ function scheduleMonthlyTimetablePrecompute({
     if (idx >= targets.length || token !== precomputeToken) return;
     if (typeof requestIdleCallback === "function") {
       precomputeUsesIdle = true;
-      precomputeHandle = requestIdleCallback(runStep, { timeout: 1500 });
+      precomputeHandle = requestIdleCallback(runStep);
     } else if (typeof setTimeout === "function") {
       precomputeUsesIdle = false;
       precomputeHandle = setTimeout(runStep, 120);
@@ -137,10 +144,14 @@ function scheduleMonthlyTimetablePrecompute({
       }
     }
   };
-  const runStep = () => {
+  const runStep = deadline => {
     precomputeHandle = null;
     precomputeUsesIdle = false;
     if (token !== precomputeToken || !state.activeModal || !state.activeModal.isMonthlyTimetable || !hasResolvedLocation()) {
+      return;
+    }
+    if (deadline && typeof deadline.timeRemaining === "function" && deadline.timeRemaining() < 8 && !deadline.didTimeout) {
+      scheduleNext();
       return;
     }
     while (idx < targets.length) {
@@ -171,7 +182,18 @@ function scheduleMonthlyTimetablePrecompute({
       scheduleNext();
     }
   };
-  scheduleNext();
+  if (delayMs > 0 && typeof setTimeout === "function") {
+    precomputeSettleTimer = setTimeout(() => {
+      precomputeSettleTimer = null;
+      if (token !== precomputeToken || !state.activeModal || !state.activeModal.isMonthlyTimetable) return;
+      scheduleNext();
+    }, delayMs);
+    if (precomputeSettleTimer && typeof precomputeSettleTimer.unref === "function") {
+      precomputeSettleTimer.unref();
+    }
+  } else {
+    scheduleNext();
+  }
 }
 
 function getTodayHijriForDisplay(now = new Date()) {
@@ -552,107 +574,21 @@ function serializeMonthlyRowFallbackHtml(row) {
   return `<tr role="row"${cls ? ` class="${cls}"` : ""}${row.isToday ? ' aria-current="date"' : ""}${row.fasting ? ` data-fasting="${row.fasting.type}"` : ""}><td class="imsakiyah-day-cell" role="cell"><div class="imsakiyah-day-main"><span>${escapeHtml(p.dayLabel)}</span>${cue}${today}</div>${fast}</td><td class="imsakiyah-date-cell" role="cell"><div class="imsakiyah-date-hijri">${escapeHtml(dateTexts.hijriText)}</div><div class="imsakiyah-date-greg">${escapeHtml(dateTexts.gregText)}</div></td>${timeVals.map(v => `<td class="imsakiyah-time-cell" role="cell">${escapeHtml(v)}</td>`).join("")}</tr>`;
 }
 
-const IMSAKIYAH_INITIAL_ROWS = 10;
-const IMSAKIYAH_CHUNK_SIZE = 8;
-
-function cancelImsakiyahRowRender(modalState = state.activeModal) {
-  if (!modalState) return;
-  modalState._imsakiyahRenderToken = (modalState._imsakiyahRenderToken || 0) + 1;
-  if (modalState._imsakiyahRowsRafId != null) {
-    cancelRaf(modalState._imsakiyahRowsRafId);
-    modalState._imsakiyahRowsRafId = null;
-  }
-  modalState._flushImsakiyahRows = null;
-}
-
-function flushPendingImsakiyahRows(modalState = state.activeModal) {
-  const flush = modalState && typeof modalState._flushImsakiyahRows === "function"
-    ? modalState._flushImsakiyahRows
-    : null;
-  if (flush) flush();
-}
-
-function cleanupMonthlyTimetableModal(modalState = state.activeModal) {
-  cancelImsakiyahRowRender(modalState);
+function cleanupMonthlyTimetableModal() {
   cancelMonthlyTimetablePrecompute();
-  if (modalState?._imsakiyahBeforePrintHandler && typeof window !== "undefined" && typeof window.removeEventListener === "function") {
-    window.removeEventListener("beforeprint", modalState._imsakiyahBeforePrintHandler);
-    modalState._imsakiyahBeforePrintHandler = null;
-  }
-}
-
-function scheduleImsakiyahRowChunks(tbody, totalRows, { renderRange, onFinish = null, modal = state.activeModal } = {}) {
-  if (typeof requestAnimationFrame !== "function" || totalRows <= IMSAKIYAH_INITIAL_ROWS || !modal) {
-    renderRange(0, totalRows);
-    if (typeof onFinish === "function") onFinish();
-    return;
-  }
-  renderRange(0, IMSAKIYAH_INITIAL_ROWS);
-  let nextIdx = IMSAKIYAH_INITIAL_ROWS;
-  const token = (modal._imsakiyahRenderToken = (modal._imsakiyahRenderToken || 0) + 1);
-  const finish = () => {
-    modal._imsakiyahRowsRafId = null;
-    if (modal._flushImsakiyahRows === flushNow) modal._flushImsakiyahRows = null;
-    if (typeof onFinish === "function") onFinish();
-  };
-  const flushNow = () => {
-    if (modal._imsakiyahRenderToken !== token) return;
-    if (modal._imsakiyahRowsRafId != null) {
-      cancelRaf(modal._imsakiyahRowsRafId);
-      modal._imsakiyahRowsRafId = null;
-    }
-    if (nextIdx < totalRows && tbody.isConnected !== false) {
-      renderRange(nextIdx, totalRows);
-      nextIdx = totalRows;
-    }
-    finish();
-  };
-  modal._flushImsakiyahRows = flushNow;
-  const step = () => {
-    modal._imsakiyahRowsRafId = null;
-    if (state.activeModal !== modal || modal._imsakiyahRenderToken !== token || tbody.isConnected === false) {
-      if (modal._flushImsakiyahRows === flushNow) modal._flushImsakiyahRows = null;
-      return;
-    }
-    const end = Math.min(nextIdx + IMSAKIYAH_CHUNK_SIZE, totalRows);
-    renderRange(nextIdx, end);
-    nextIdx = end;
-    if (nextIdx < totalRows) {
-      modal._imsakiyahRowsRafId = requestAnimationFrame(step);
-    } else {
-      finish();
-    }
-  };
-  modal._imsakiyahRowsRafId = requestAnimationFrame(step);
 }
 
 function appendMonthlyTimetableRows(tbody, rows, { onComplete = null } = {}) {
-  const modal = state.activeModal;
-  cancelImsakiyahRowRender(modal);
   if (typeof tbody.appendChild !== "function" || typeof document === "undefined" || typeof document.createElement !== "function") {
     tbody.innerHTML = rows.map(serializeMonthlyRowFallbackHtml).join("");
     if (typeof onComplete === "function") onComplete();
     return;
   }
   tbody.textContent = "";
-  scheduleImsakiyahRowChunks(tbody, rows.length, {
-    modal,
-    renderRange: (start, end) => {
-      const frag = document.createDocumentFragment();
-      for (let i = start; i < end; i++) frag.appendChild(buildMonthlyTimetableRowEl(rows[i]));
-      tbody.appendChild(frag);
-    },
-    onFinish: onComplete
-  });
-}
-
-function patchSingleMonthlyTimetableRow(existingTbody, existingRows, row, i) {
-  const tr = existingRows[i];
-  if (!tr || !tr._imsakiyahSlots) {
-    existingTbody.appendChild(buildMonthlyTimetableRowEl(row));
-    return;
-  }
-  syncMonthlyTimetableRow(tr, row);
+  const frag = document.createDocumentFragment();
+  for (let i = 0; i < rows.length; i++) frag.appendChild(buildMonthlyTimetableRowEl(rows[i]));
+  tbody.appendChild(frag);
+  if (typeof onComplete === "function") onComplete();
 }
 
 function patchMonthlyTimetableRows(existingTbody, rows, { onComplete = null } = {}) {
@@ -666,26 +602,21 @@ function patchMonthlyTimetableRows(existingTbody, rows, { onComplete = null } = 
     appendMonthlyTimetableRows(existingTbody, rows, { onComplete });
     return;
   }
-  const modal = state.activeModal;
-  cancelImsakiyahRowRender(modal);
-
-  const trimExcess = () => {
-    while (existingTbody.children.length > rows.length) {
-      existingTbody.lastElementChild.remove();
+  let extraFrag = null;
+  for (let i = 0; i < rows.length; i++) {
+    const tr = existingRows[i];
+    if (!tr || !tr._imsakiyahSlots) {
+      if (!extraFrag) extraFrag = document.createDocumentFragment();
+      extraFrag.appendChild(buildMonthlyTimetableRowEl(rows[i]));
+    } else {
+      syncMonthlyTimetableRow(tr, rows[i]);
     }
-  };
-  scheduleImsakiyahRowChunks(existingTbody, rows.length, {
-    modal,
-    renderRange: (start, end) => {
-      for (let i = start; i < end; i++) {
-        patchSingleMonthlyTimetableRow(existingTbody, existingRows, rows[i], i);
-      }
-    },
-    onFinish: () => {
-      trimExcess();
-      if (typeof onComplete === "function") onComplete();
-    }
-  });
+  }
+  if (extraFrag) existingTbody.appendChild(extraFrag);
+  while (existingTbody.children.length > rows.length) {
+    existingTbody.lastElementChild.remove();
+  }
+  if (typeof onComplete === "function") onComplete();
 }
 
 function buildMonthlyTimetableLegendHtml(obligatoryCount, recommendedCount, fastingSummaryText, monthTitleText = "") {
@@ -787,19 +718,10 @@ function bindMonthlyTimetableHandlers(dlgBody) {
   if (nextBtn) nextBtn.onclick = () => shiftMonth(1);
   if (printBtn) {
     printBtn.onclick = () => {
-      flushPendingImsakiyahRows();
       if (typeof window !== "undefined" && typeof window.print === "function") {
         window.print();
       }
     };
-  }
-  if (typeof window !== "undefined" && typeof window.addEventListener === "function" && state.activeModal) {
-    if (state.activeModal._imsakiyahBeforePrintHandler && typeof window.removeEventListener === "function") {
-      window.removeEventListener("beforeprint", state.activeModal._imsakiyahBeforePrintHandler);
-    }
-    const onBeforePrint = () => flushPendingImsakiyahRows();
-    window.addEventListener("beforeprint", onBeforePrint);
-    state.activeModal._imsakiyahBeforePrintHandler = onBeforePrint;
   }
 }
 
@@ -932,7 +854,8 @@ function renderMonthlyTimetableBody(options = {}) {
     coords: state.coords,
     calcSettings: state.calcSettings,
     timeZone: tz,
-    todayHijri
+    todayHijri,
+    delayMs: IMSAKIYAH_PRECOMPUTE_SETTLE_MS
   });
 
   if (existingSheet && existingTbody) {
