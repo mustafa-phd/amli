@@ -43,7 +43,6 @@
 .tracker-prayer-time{font:500 0.5938rem/1.368 var(--f);color:var(--c-on-surface-subtle);direction:rtl;unicode-bidi:isolate;font-variant-numeric:tabular-nums;white-space:nowrap}
 .tracker-prayer-btn[aria-pressed="true"] .tracker-prayer-time{color:var(--c-on-primary-container);opacity:.85}
 .history-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:5px;min-height:74px;--sk-h:74px}
-.history-grid.is-30{grid-template-columns:repeat(6,minmax(0,1fr))}
 .history-cell{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:60px;min-width:44px;padding:6px 2px;border-radius:var(--shape-md);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-outline-variant));color:var(--c-on-surface);text-align:center;--sl:var(--c-primary);transition:border-radius var(--spring-fast)}
 .history-cell:active{border-radius:var(--shape-sm)}
 .history-cell.is-today{grid-column:1 / -1;justify-self:center;width:clamp(112px,34%,180px);border:2px solid var(--c-primary)}
