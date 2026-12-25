@@ -12,13 +12,5 @@
   },
   "triggers": {
     "crons": ["* * * * *", "15 2 * * *"]
-  },
-  "d1_databases": [
-    {
-      "binding": "DB",
-      "database_name": "amli-push-db",
-      "database_id": "REPLACE_WITH_D1_DATABASE_ID",
-      "migrations_dir": "migrations"
-    }
-  ]
+  }
 }
