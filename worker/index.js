@@ -38,6 +38,7 @@ import {
 } from "./scheduler.js";
 
 const DAILY_REPLENISH_CRON = "15 2 * * *";
+const defaultFetch = (...args) => globalThis.fetch(...args);
 
 function jsonResponse(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -73,7 +74,7 @@ async function handlePushConfig(env) {
 
 async function handlePushSubscribe(request, env, {
   now = new Date(),
-  fetchImpl = globalThis.fetch,
+  fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto
 } = {}) {
   if (!isPushBackendConfigured(env)) {
@@ -100,8 +101,15 @@ async function handlePushSubscribe(request, env, {
   }
 
   const serviceAccount = parseServiceAccount(env.FIREBASE_SERVICE_ACCOUNT_JSON);
-  const bucketId = await computeBucketId(bucketInput, cryptoImpl);
-  const { topics, preAlertMinutes } = resolveSubscribedTopics(bucketId, body?.alertPrefs);
+  let bucketId;
+  let topics;
+  let preAlertMinutes;
+  try {
+    bucketId = await computeBucketId(bucketInput, cryptoImpl);
+    ({ topics, preAlertMinutes } = resolveSubscribedTopics(bucketId, body?.alertPrefs));
+  } catch (err) {
+    return jsonResponse({ ok: false, error: `Bucket resolution failed: ${err?.message || "Unknown error"}` }, 500);
+  }
 
   let fcmToken = typeof body?.fcmToken === "string" && body.fcmToken.trim() ? body.fcmToken.trim() : "";
   if (!fcmToken) {
@@ -150,80 +158,85 @@ async function handlePushSubscribe(request, env, {
   const nowSec = Math.floor(now.getTime() / 1000);
   const prevBucketId = typeof body?.previousBucketId === "string" ? body.previousBucketId.trim() : "";
 
-  if (prevBucketId && prevBucketId !== bucketId) {
-    await db.prepare(
-      `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
-    ).bind(nowSec, prevBucketId).run();
-  }
-
-  const existing = await db.prepare(
-    `SELECT bucket_id, pre_offsets_json, schedule_through_utc FROM push_buckets WHERE bucket_id = ?`
-  ).bind(bucketId).first();
-
-  const existingOffsets = existing
-    ? (() => { try { return normalizePreOffsetsList(JSON.parse(existing.pre_offsets_json || "[]")); } catch { return []; } })()
-    : [];
-  const mergedOffsets = normalizePreOffsetsList([
-    ...existingOffsets,
-    ...(preAlertMinutes > 0 ? [preAlertMinutes] : [])
-  ]);
-  const offsetsChanged = mergedOffsets.length !== existingOffsets.length;
-  const thresholdIso = formatUtcIsoDate(new Date(now.getTime() + REPLENISH_THRESHOLD_DAYS * 86_400_000));
-  const needsPrecompute = !existing || offsetsChanged || !existing.schedule_through_utc || existing.schedule_through_utc < thresholdIso;
-
-  if (!existing) {
-    await db.prepare(`
-      INSERT INTO push_buckets (
-        bucket_id, lat, lng, timezone, city_label, calc_settings_json,
-        pre_offsets_json, subscriber_count, schedule_through_utc,
-        created_at_utc, updated_at_utc, last_active_utc
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, ?)
-    `).bind(
-      bucketId,
-      bucketInput.lat,
-      bucketInput.lng,
-      bucketInput.timezone,
-      bucketInput.cityLabel,
-      JSON.stringify(bucketInput.calcSettings),
-      JSON.stringify(mergedOffsets),
-      nowSec,
-      nowSec,
-      nowSec
-    ).run();
-  } else {
-    const increment = prevBucketId === bucketId ? 0 : 1;
-    await db.prepare(`
-      UPDATE push_buckets
-      SET city_label = CASE WHEN ? != '' THEN ? ELSE city_label END,
-          pre_offsets_json = ?,
-          subscriber_count = subscriber_count + ?,
-          updated_at_utc = ?,
-          last_active_utc = ?
-      WHERE bucket_id = ?
-    `).bind(
-      bucketInput.cityLabel,
-      bucketInput.cityLabel,
-      JSON.stringify(mergedOffsets),
-      increment,
-      nowSec,
-      nowSec,
-      bucketId
-    ).run();
-  }
-
   let precomputedRows = 0;
-  if (needsPrecompute && topics.length > 0) {
-    const { rows, scheduleThroughUtc } = precomputeBucketSchedules({
-      bucketId,
-      lat: bucketInput.lat,
-      lng: bucketInput.lng,
-      timezone: bucketInput.timezone,
-      calcSettings: bucketInput.calcSettings,
-      preOffsets: mergedOffsets,
-      startDate: now,
-      horizonDays: PRECOMPUTE_HORIZON_DAYS
-    });
-    precomputedRows = await persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec);
+  try {
+    if (prevBucketId && prevBucketId !== bucketId) {
+      await db.prepare(
+        `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
+      ).bind(nowSec, prevBucketId).run();
+    }
+
+    const existing = await db.prepare(
+      `SELECT bucket_id, pre_offsets_json, schedule_through_utc FROM push_buckets WHERE bucket_id = ?`
+    ).bind(bucketId).first();
+
+    const existingOffsets = existing
+      ? (() => { try { return normalizePreOffsetsList(JSON.parse(existing.pre_offsets_json || "[]")); } catch { return []; } })()
+      : [];
+    const mergedOffsets = normalizePreOffsetsList([
+      ...existingOffsets,
+      ...(preAlertMinutes > 0 ? [preAlertMinutes] : [])
+    ]);
+    const offsetsChanged = mergedOffsets.length !== existingOffsets.length;
+    const thresholdIso = formatUtcIsoDate(new Date(now.getTime() + REPLENISH_THRESHOLD_DAYS * 86_400_000));
+    const needsPrecompute = !existing || offsetsChanged || !existing.schedule_through_utc || existing.schedule_through_utc < thresholdIso;
+
+    if (!existing) {
+      await db.prepare(`
+        INSERT INTO push_buckets (
+          bucket_id, lat, lng, timezone, city_label, calc_settings_json,
+          pre_offsets_json, subscriber_count, schedule_through_utc,
+          created_at_utc, updated_at_utc, last_active_utc
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, NULL, ?, ?, ?)
+      `).bind(
+        bucketId,
+        bucketInput.lat,
+        bucketInput.lng,
+        bucketInput.timezone,
+        bucketInput.cityLabel,
+        JSON.stringify(bucketInput.calcSettings),
+        JSON.stringify(mergedOffsets),
+        nowSec,
+        nowSec,
+        nowSec
+      ).run();
+    } else {
+      const increment = prevBucketId === bucketId ? 0 : 1;
+      await db.prepare(`
+        UPDATE push_buckets
+        SET city_label = CASE WHEN ? != '' THEN ? ELSE city_label END,
+            pre_offsets_json = ?,
+            subscriber_count = subscriber_count + ?,
+            updated_at_utc = ?,
+            last_active_utc = ?
+        WHERE bucket_id = ?
+      `).bind(
+        bucketInput.cityLabel,
+        bucketInput.cityLabel,
+        JSON.stringify(mergedOffsets),
+        increment,
+        nowSec,
+        nowSec,
+        bucketId
+      ).run();
+    }
+
+    if (needsPrecompute && topics.length > 0) {
+      const { rows, scheduleThroughUtc } = precomputeBucketSchedules({
+        bucketId,
+        lat: bucketInput.lat,
+        lng: bucketInput.lng,
+        timezone: bucketInput.timezone,
+        calcSettings: bucketInput.calcSettings,
+        preOffsets: mergedOffsets,
+        startDate: now,
+        horizonDays: PRECOMPUTE_HORIZON_DAYS
+      });
+      precomputedRows = await persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec);
+    }
+  } catch (err) {
+    console.error("[amli-worker] push subscribe persistence failed:", err);
+    return jsonResponse({ ok: false, error: `Schedule persistence failed: ${err?.message || "Unknown error"}` }, 500);
   }
 
   return jsonResponse({
@@ -237,7 +250,7 @@ async function handlePushSubscribe(request, env, {
 
 async function handlePushUnsubscribe(request, env, {
   now = new Date(),
-  fetchImpl = globalThis.fetch,
+  fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto
 } = {}) {
   if (!isPushBackendConfigured(env)) {
@@ -272,10 +285,15 @@ async function handlePushUnsubscribe(request, env, {
   }
 
   if (bucketId && env.DB) {
-    const nowSec = Math.floor(now.getTime() / 1000);
-    await env.DB.prepare(
-      `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
-    ).bind(nowSec, bucketId).run();
+    try {
+      const nowSec = Math.floor(now.getTime() / 1000);
+      await env.DB.prepare(
+        `UPDATE push_buckets SET subscriber_count = MAX(0, subscriber_count - 1), updated_at_utc = ? WHERE bucket_id = ?`
+      ).bind(nowSec, bucketId).run();
+    } catch (err) {
+      console.error("[amli-worker] push unsubscribe D1 update failed:", err);
+      return jsonResponse({ ok: false, error: `Unsubscribe persistence failed: ${err?.message || "Unknown error"}` }, 500);
+    }
   }
 
   return jsonResponse({ ok: true });
@@ -283,33 +301,45 @@ async function handlePushUnsubscribe(request, env, {
 
 const workerHandler = {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (url.pathname === "/api/push/config") {
-      if (request.method !== "GET") return jsonResponse({ error: "Method not allowed" }, 405);
-      return handlePushConfig(env);
+    try {
+      const url = new URL(request.url);
+      if (url.pathname === "/api/push/config") {
+        if (request.method !== "GET") return jsonResponse({ error: "Method not allowed" }, 405);
+        return await handlePushConfig(env);
+      }
+      if (url.pathname === "/api/push/subscribe") {
+        if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
+        return await handlePushSubscribe(request, env);
+      }
+      if (url.pathname === "/api/push/unsubscribe") {
+        if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
+        return await handlePushUnsubscribe(request, env);
+      }
+      if (url.pathname.startsWith("/api/push/")) {
+        return jsonResponse({ error: "Not found" }, 404);
+      }
+      if (env?.ASSETS && typeof env.ASSETS.fetch === "function") {
+        return await env.ASSETS.fetch(request);
+      }
+      return new Response("Not Found", { status: 404 });
+    } catch (err) {
+      console.error("[amli-worker] unhandled fetch error:", err);
+      return jsonResponse({ ok: false, error: err?.message || "Internal server error" }, 500);
     }
-    if (url.pathname === "/api/push/subscribe") {
-      if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
-      return handlePushSubscribe(request, env);
-    }
-    if (url.pathname === "/api/push/unsubscribe") {
-      if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
-      return handlePushUnsubscribe(request, env);
-    }
-    if (url.pathname.startsWith("/api/push/")) {
-      return jsonResponse({ error: "Not found" }, 404);
-    }
-    if (env?.ASSETS && typeof env.ASSETS.fetch === "function") {
-      return env.ASSETS.fetch(request);
-    }
-    return new Response("Not Found", { status: 404 });
   },
 
   async scheduled(controller, env, ctx) {
     const isDailyReplenish = controller?.cron === DAILY_REPLENISH_CRON;
-    const task = isDailyReplenish
-      ? replenishAndCleanupSchedules(env, { now: new Date(controller?.scheduledTime || Date.now()) })
-      : dispatchDueSchedules(env, { scheduledTimeMs: controller?.scheduledTime || Date.now() });
+    const task = (async () => {
+      try {
+        return isDailyReplenish
+          ? await replenishAndCleanupSchedules(env, { now: new Date(controller?.scheduledTime || Date.now()) })
+          : await dispatchDueSchedules(env, { scheduledTimeMs: controller?.scheduledTime || Date.now() });
+      } catch (err) {
+        console.error("[amli-worker] scheduled error:", err);
+        return { ok: false, error: err?.message || "Scheduled task failed" };
+      }
+    })();
 
     if (ctx && typeof ctx.waitUntil === "function") {
       ctx.waitUntil(task);

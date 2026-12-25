@@ -623,6 +623,185 @@ export async function validateWebPush() {
   );
   assert(unconfSubRes.status === 503, "Unconfigured /api/push/subscribe must return 503 cleanly");
 
+  // 6b. Cloudflare Workers (workerd) strictness: detached fetch must never throw Illegal invocation,
+  // end-to-end POST /api/push/subscribe & /api/push/unsubscribe, double-escaped PEM, and 500 JSON guard.
+  assert(
+    typeof window === "undefined" && typeof document === "undefined" && typeof localStorage === "undefined",
+    "Worker execution path must run cleanly with window/document/localStorage absent"
+  );
+  resetFcmTokenCache();
+  const workerdDb = createMockD1();
+  const doubleEscapedServiceAccountJson = JSON.stringify({
+    project_id: serviceAccountObj.project_id,
+    client_email: serviceAccountObj.client_email,
+    private_key: serviceAccountObj.private_key.replace(/\n/g, "\\n")
+  });
+  const workerdEnv = {
+    DB: workerdDb,
+    FIREBASE_SERVICE_ACCOUNT_JSON: doubleEscapedServiceAccountJson,
+    VAPID_PUBLIC_KEY: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk",
+    FIREBASE_WEB_API_KEY: "AIzaSyTestWebApiKey12345",
+    FIREBASE_APP_ID: "1:1234567890:web:abcdef123456"
+  };
+
+  const workerdAddedTopics = [];
+  const workerdRemovedTopics = [];
+  const origGlobalFetch = globalThis.fetch;
+  globalThis.fetch = function strictWorkerdFetch(url, opts) {
+    if (this !== globalThis) {
+      throw new TypeError("Illegal invocation");
+    }
+    const u = String(url);
+    if (u.includes("firebaseinstallations.googleapis.com")) {
+      return Promise.resolve(new Response(JSON.stringify({ authToken: { token: "fis-auth-workerd" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }));
+    }
+    if (u.includes("fcmregistrations.googleapis.com")) {
+      return Promise.resolve(new Response(JSON.stringify({ token: "fcm-token-workerd-001" }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }));
+    }
+    if (u.includes("oauth2.googleapis.com")) {
+      return Promise.resolve(new Response(JSON.stringify({ access_token: "ya29.workerd-token", expires_in: 3600 }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }));
+    }
+    if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
+      const parsed = JSON.parse(opts.body);
+      workerdAddedTopics.push(parsed.to);
+      return Promise.resolve(new Response(JSON.stringify({ results: [{}] }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }));
+    }
+    if (u.includes("iid.googleapis.com/iid/v1:batchRemove")) {
+      const parsed = JSON.parse(opts.body);
+      workerdRemovedTopics.push(parsed.to);
+      return Promise.resolve(new Response(JSON.stringify({ results: [{}] }), {
+        status: 200,
+        headers: { "content-type": "application/json" }
+      }));
+    }
+    return Promise.resolve(new Response("Not Found", { status: 404 }));
+  };
+
+  try {
+    const subRes = await workerHandler.fetch(
+      new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          coords: { lat: 32.0, lng: 44.3 },
+          timezone: "Asia/Baghdad",
+          subscription: {
+            endpoint: "https://fcm.googleapis.com/fcm/send/dummy-check",
+            keys: {
+              p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk=",
+              auth: "tBHItJI5svbpez7KI4CCXg=="
+            }
+          }
+        })
+      }),
+      workerdEnv
+    );
+    const subJson = await subRes.json();
+    assert(
+      subRes.status === 200 &&
+        subJson.ok === true &&
+        subJson.fcmToken === "fcm-token-workerd-001" &&
+        Array.isArray(subJson.topics) &&
+        subJson.topics.length === 3 &&
+        subJson.precomputedRows >= 20 * 8 &&
+        workerdDb.buckets.size === 1 &&
+        workerdDb.schedules.size >= 20 * 8 &&
+        workerdAddedTopics.length === 3,
+      `End-to-end workerd POST /api/push/subscribe failed: status=${subRes.status}, body=${JSON.stringify(subJson)}`
+    );
+
+    const unsubRes = await workerHandler.fetch(
+      new Request("https://amli.mustafa-phd.workers.dev/api/push/unsubscribe", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          fcmToken: subJson.fcmToken,
+          topics: subJson.topics,
+          bucketId: subJson.bucketId
+        })
+      }),
+      workerdEnv
+    );
+    const unsubJson = await unsubRes.json();
+    assert(
+      unsubRes.status === 200 &&
+        unsubJson.ok === true &&
+        workerdRemovedTopics.length === 3 &&
+        workerdDb.buckets.get(subJson.bucketId)?.subscriber_count === 0,
+      `End-to-end workerd POST /api/push/unsubscribe failed: status=${unsubRes.status}, body=${JSON.stringify(unsubJson)}`
+    );
+
+    // Top-level & D1 error handling must return structured JSON 500 instead of throwing (Cloudflare 1101)
+    const origConsoleError = console.error;
+    console.error = () => {};
+    try {
+      const brokenDbEnv = {
+        ...workerdEnv,
+        DB: {
+          prepare() {
+            throw new Error("D1_ERROR: no such table: push_buckets");
+          }
+        }
+      };
+      const dbErrRes = await workerHandler.fetch(
+        new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            coords: { lat: 32.0, lng: 44.3 },
+            timezone: "Asia/Baghdad",
+            fcmToken: "fcm-token-workerd-001"
+          })
+        }),
+        brokenDbEnv
+      );
+      const dbErrJson = await dbErrRes.json();
+      assert(
+        dbErrRes.status === 500 && dbErrJson.ok === false && typeof dbErrJson.error === "string" && dbErrJson.error.includes("no such table"),
+        `D1 failure must return structured JSON 500 instead of crashing (got ${dbErrRes.status}: ${JSON.stringify(dbErrJson)})`
+      );
+
+      const topErrRes = await workerHandler.fetch(
+        { get url() { throw new Error("Simulated unexpected fetch error"); } },
+        workerdEnv
+      );
+      const topErrJson = await topErrRes.json();
+      assert(
+        topErrRes.status === 500 && topErrJson.ok === false && topErrJson.error === "Simulated unexpected fetch error",
+        `Top-level workerHandler.fetch catch must return JSON 500 (got ${topErrRes.status}: ${JSON.stringify(topErrJson)})`
+      );
+
+      let waitUntilPromise = null;
+      const schedErrRes = await workerHandler.scheduled(
+        { cron: "* * * * *", scheduledTime: baseMinSec * 1000 },
+        brokenDbEnv,
+        { waitUntil(p) { waitUntilPromise = p; } }
+      );
+      if (waitUntilPromise) await waitUntilPromise;
+      assert(
+        schedErrRes && schedErrRes.ok === false && String(schedErrRes.error).includes("no such table"),
+        `workerHandler.scheduled must catch and report errors cleanly without rejecting (got ${JSON.stringify(schedErrRes)})`
+      );
+    } finally {
+      console.error = origConsoleError;
+    }
+  } finally {
+    globalThis.fetch = origGlobalFetch;
+    resetFcmTokenCache();
+  }
+
   // 7. Service Worker push handler (display, dedup, excused mute, /api/ fetch bypass)
   const shownNotifs = [];
   const swSandbox = loadSwSandbox(readText("sw.js"), {

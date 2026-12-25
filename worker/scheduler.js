@@ -40,6 +40,7 @@ const D1_INSERT_BATCH_SIZE = 50;
 const TEMP_TEST_PUSH_TAG = "temp-push-test-20261225";
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultFetch = (...args) => globalThis.fetch(...args);
 
 // TEMPORARY: Schedules a single one-off test push (~2 minutes from first Cron run)
 // for each active bucket. Relies on UNIQUE(topic, tag) via INSERT OR IGNORE so it
@@ -188,7 +189,7 @@ async function dispatchDueSchedules(env, {
   scheduledTimeMs = Date.now(),
   nowFn = () => Date.now(),
   sleepFn = defaultSleep,
-  fetchImpl = globalThis.fetch,
+  fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto
 } = {}) {
   const db = env?.DB;

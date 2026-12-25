@@ -15,6 +15,10 @@ const IID_BATCH_ADD_URL = "https://iid.googleapis.com/iid/v1:batchAdd";
 const IID_BATCH_REMOVE_URL = "https://iid.googleapis.com/iid/v1:batchRemove";
 const TOKEN_REFRESH_MARGIN_MS = 60_000;
 
+// Always invoke globalThis.fetch with globalThis as receiver to avoid
+// `TypeError: Illegal invocation` in Cloudflare Workers (workerd).
+const defaultFetch = (...args) => globalThis.fetch(...args);
+
 let cachedAccessToken = null;
 let cachedTokenExpiresAtMs = 0;
 let cachedServiceAccountEmail = "";
@@ -40,6 +44,8 @@ function utf8ToBase64Url(str) {
 
 function pemToArrayBuffer(pem) {
   const cleaned = String(pem || "")
+    .replace(/\\r/g, "")
+    .replace(/\\n/g, "\n")
     .replace(/-----BEGIN [A-Z0-9 ]+-----/g, "")
     .replace(/-----END [A-Z0-9 ]+-----/g, "")
     .replace(/\s+/g, "");
@@ -59,7 +65,7 @@ function parseServiceAccount(raw) {
   let obj = raw;
   if (typeof raw === "string") {
     try {
-      obj = JSON.parse(raw);
+      obj = JSON.parse(raw.replace(/^\uFEFF/, ""));
     } catch {
       return null;
     }
@@ -79,7 +85,7 @@ function parseServiceAccount(raw) {
   return {
     projectId: obj.project_id.trim(),
     clientEmail: obj.client_email.trim(),
-    privateKey: obj.private_key
+    privateKey: obj.private_key.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n")
   };
 }
 
@@ -118,7 +124,7 @@ async function signGoogleServiceAccountJwt(serviceAccount, {
 }
 
 async function getFcmAccessToken(serviceAccount, {
-  fetchImpl = globalThis.fetch,
+  fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto,
   nowMs = Date.now(),
   forceRefresh = false
@@ -188,7 +194,7 @@ async function registerWebPushForFcmToken({
   webApiKey,
   appId,
   vapidPublicKey,
-  fetchImpl = globalThis.fetch,
+  fetchImpl = defaultFetch,
   cryptoImpl = globalThis.crypto
 }) {
   const endpoint = subscription?.endpoint;
@@ -275,7 +281,7 @@ async function mutateFcmTopicMembership({
   topic,
   fcmToken,
   accessToken,
-  fetchImpl = globalThis.fetch
+  fetchImpl = defaultFetch
 }) {
   if (!isValidFcmTopic(topic)) {
     throw new Error(`Invalid FCM topic name: ${topic}`);
@@ -304,7 +310,7 @@ async function updateFcmTopicSubscriptions({
   addTopics = [],
   removeTopics = [],
   accessToken,
-  fetchImpl = globalThis.fetch
+  fetchImpl = defaultFetch
 }) {
   const uniqueAdd = Array.from(new Set(addTopics.filter(isValidFcmTopic)));
   const uniqueRemove = Array.from(new Set(removeTopics.filter(isValidFcmTopic)));
@@ -379,7 +385,7 @@ async function sendFcmTopicMessage({
   accessToken,
   topic,
   payload,
-  fetchImpl = globalThis.fetch
+  fetchImpl = defaultFetch
 }) {
   if (!isValidFcmTopic(topic)) {
     throw new Error(`Invalid FCM topic: ${topic}`);
