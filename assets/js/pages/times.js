@@ -146,14 +146,19 @@ const bindModalWarmup = (...args) => (
   typeof CoreAppMod.bindModalWarmup === "function" ? CoreAppMod.bindModalWarmup(...args) : undefined
 );
 
+function cancelDrawerListBatch(list) {
+  if (!list || typeof list._cancelBatch !== "function") return false;
+  const cancel = list._cancelBatch;
+  list._cancelBatch = null;
+  cancel();
+  return true;
+}
+
 function setDrawerOpenState(wrap, toggleBtn, panel, isOpen) {
   if (!isOpen) {
     const list = wrap?._refs?.drawerList || panel?.querySelector?.(".w-drawer-list");
-    if (list && typeof list._cancelBatch === "function") {
-      const cancel = list._cancelBatch;
-      list._cancelBatch = null;
-      cancel();
-      if (wrap?._refs) wrap._refs.drawerSig = "";
+    if (cancelDrawerListBatch(list) && wrap?._refs) {
+      wrap._refs.drawerSig = "";
     }
   }
   wrap.classList.toggle("drawer-open", isOpen);
@@ -968,11 +973,7 @@ function syncWorshipCardWrap(existingWrap, st, mode, dateKey, attachedDeeds = EM
       }
     }
   } else if (refs.drawerToggleBtn) {
-    if (refs.drawerList && typeof refs.drawerList._cancelBatch === "function") {
-      const cancel = refs.drawerList._cancelBatch;
-      refs.drawerList._cancelBatch = null;
-      cancel();
-    }
+    cancelDrawerListBatch(refs.drawerList);
     wrap.classList.remove("drawer-open");
     refs.drawerToggleBtn.remove();
     refs.drawerPanel?.remove();
