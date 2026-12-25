@@ -28,7 +28,6 @@ import {
   MAX_WAIT_MS,
   PRECOMPUTE_HORIZON_DAYS,
   SENDING_LEASE_SEC,
-  TEMP_TEST_PUSH_TAG,
   buildPushNotificationPayload,
   claimDueSchedules,
   computeBucketId,
@@ -208,14 +207,6 @@ function createMockD1() {
       const [bucketId] = params;
       const b = buckets.get(bucketId);
       return { results: b ? [{ ...b }] : [], meta: { changes: 0 } };
-    }
-
-    // TEMPORARY: Supports one-off test push active bucket lookup.
-    if (q.startsWith("SELECT bucket_id FROM push_buckets WHERE subscriber_count > 0")) {
-      const matched = Array.from(buckets.values())
-        .filter(b => b.subscriber_count > 0)
-        .map(b => ({ bucket_id: b.bucket_id }));
-      return { results: matched, meta: { changes: 0 } };
     }
 
     if (q.startsWith("INSERT INTO push_buckets")) {
@@ -889,107 +880,6 @@ export async function validateWebPush() {
     );
   }
 
-  // 4b. TEMPORARY: One-off background test push schedules once, fires on target minute, never duplicates
-  const testPushDb = createMockD1();
-  testPushDb.buckets.set(baghdadBucketId, {
-    bucket_id: baghdadBucketId,
-    lat: baghdadIn.lat,
-    lng: baghdadIn.lng,
-    timezone: baghdadIn.timezone,
-    city_label: "بغداد",
-    calc_settings_json: JSON.stringify(baghdadIn.calcSettings),
-    pre_offsets_json: "[]",
-    subscriber_count: 1,
-    schedule_through_utc: "2027-01-15",
-    created_at_utc: baseMinSec - 3600,
-    updated_at_utc: baseMinSec - 3600,
-    last_active_utc: baseMinSec
-  });
-  testPushDb.buckets.set(londonBucketId, {
-    bucket_id: londonBucketId,
-    lat: londonIn.lat,
-    lng: londonIn.lng,
-    timezone: londonIn.timezone,
-    city_label: "لندن",
-    calc_settings_json: JSON.stringify(londonIn.calcSettings),
-    pre_offsets_json: "[]",
-    subscriber_count: 0,
-    schedule_through_utc: "2027-01-15",
-    created_at_utc: baseMinSec - 3600,
-    updated_at_utc: baseMinSec - 3600,
-    last_active_utc: baseMinSec
-  });
-
-  const testPushSent = [];
-  const testPushFetch = async (url, opts) => {
-    if (String(url).includes("messages:send")) {
-      testPushSent.push(JSON.parse(opts.body));
-      return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
-    }
-    return mockOAuthFetch(url, opts);
-  };
-  const testPushEnv = { DB: testPushDb, FIREBASE_SERVICE_ACCOUNT_JSON: serviceAccountJson };
-
-  assert(
-    TEMP_TEST_PUSH_TAG === "temp-push-test-20261225-v3",
-    `Expected TEMP_TEST_PUSH_TAG to be 'temp-push-test-20261225-v3', got '${TEMP_TEST_PUSH_TAG}'`
-  );
-
-  // Minute T: seeds one row for active bucket (not inactive), fires 0 immediately (scheduled at T+65s)
-  const testRun0 = await dispatchDueSchedules(testPushEnv, {
-    scheduledTimeMs: baseMinSec * 1000,
-    nowFn: () => baseMinSec * 1000,
-    sleepFn: async () => {},
-    fetchImpl: testPushFetch
-  });
-  assert(
-    testRun0.sent === 0 && testPushDb.schedules.size === 1,
-    `Temporary test push must seed exactly 1 row for active bucket on first Cron run (got size=${testPushDb.schedules.size}, sent=${testRun0.sent})`
-  );
-  const seededTestRow = Array.from(testPushDb.schedules.values())[0];
-  assert(
-    seededTestRow.topic === `amli_${baghdadBucketId}_subh` &&
-      seededTestRow.station_id === "test" &&
-      seededTestRow.tag === TEMP_TEST_PUSH_TAG &&
-      seededTestRow.fire_at_utc === baseMinSec + 65,
-    `Unexpected seeded temporary test push row: ${JSON.stringify(seededTestRow)}`
-  );
-
-  // Minute T+1: fires strictly once with custom Arabic payload, url "/", and no webpush.fcm_options
-  const testRun1 = await dispatchDueSchedules(testPushEnv, {
-    scheduledTimeMs: (baseMinSec + 60) * 1000,
-    nowFn: () => (baseMinSec + 60) * 1000,
-    sleepFn: async () => {},
-    fetchImpl: testPushFetch
-  });
-  assert(
-    testRun1.sent === 1 && testPushSent.length === 1 && testPushDb.schedules.size === 1,
-    `Temporary test push must fire once at T+1m (got ${JSON.stringify(testRun1)}, sentCount=${testPushSent.length})`
-  );
-  const testPushData = testPushSent[0]?.message?.data || {};
-  assert(
-    testPushSent[0]?.message?.topic === `amli_${baghdadBucketId}_subh` &&
-      testPushSent[0]?.message?.webpush?.fcm_options === undefined &&
-      testPushData.title === "مفاتيح الجنان — اختبار الإشعارات" &&
-      testPushData.body === "تم تفعيل إشعارات الخلفية السحابية بنجاح — تصلك التنبيهات حتى عند إغلاق التطبيق." &&
-      testPushData.url === "/" &&
-      testPushData.stationId === "test" &&
-      testPushData.tag === TEMP_TEST_PUSH_TAG,
-    `Unexpected temporary test push FCM payload: ${JSON.stringify(testPushSent[0])}`
-  );
-
-  // Minute T+2: UNIQUE(topic, tag) prevents re-insertion and sends 0 duplicates
-  const testRun2 = await dispatchDueSchedules(testPushEnv, {
-    scheduledTimeMs: (baseMinSec + 120) * 1000,
-    nowFn: () => (baseMinSec + 120) * 1000,
-    sleepFn: async () => {},
-    fetchImpl: testPushFetch
-  });
-  assert(
-    testRun2.queried === 0 && testRun2.sent === 0 && testPushDb.schedules.size === 1,
-    `Subsequent Cron runs must not duplicate temporary test push (got ${JSON.stringify(testRun2)}, size=${testPushDb.schedules.size})`
-  );
-
   // 5. Daily replenishment & cleanup Cron (incremental delta + single-batch 11-row persistence + tz parity)
   {
     const incDb = createMockD1();
@@ -1371,16 +1261,6 @@ export async function validateWebPush() {
     stationName: "صلاة الصبح"
   });
   assert(shownNotifs.length === 1, "SW push handler must respect excusedPauseActive for obligatory prayers");
-
-  // TEMPORARY: Test push (stationId === "test") must display cleanly even during excusedPauseActive
-  await dispatchPush(testPushData);
-  assert(
-    shownNotifs.length === 2 &&
-      shownNotifs[1].title === "مفاتيح الجنان — اختبار الإشعارات" &&
-      shownNotifs[1].opts.tag === TEMP_TEST_PUSH_TAG &&
-      shownNotifs[1].opts.data.url === "/",
-    `SW push handler must display temporary test push cleanly (got ${JSON.stringify(shownNotifs[1])})`
-  );
 
   // Per-day sunset-anchored excusedWindows muting (including pre-alerts across sunset, non-obligatory passthrough, and legacy fallback)
   const winStartSec = 1766674800; // e.g. Dec 25 sunset
