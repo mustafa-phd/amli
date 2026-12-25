@@ -42,8 +42,8 @@ const BACKUP_PREFIX_GZ = "AMLI1:GZ:";
 const BACKUP_PREFIX_RAW = "AMLI1:RAW:";
 const BACKUP_PREFIX_ENC = "AMLI1:ENC:";
 const BACKUP_FILE_MIME = "application/x-amli";
-const BACKUP_SHARE_HEADER = "نسخة احتياطية من تطبيق عملي (مفاتيح الجنان) — احفظ هذه الرسالة أو الصقها في «استيراد واستعادة» داخل التطبيق:";
-const QADA_BACKUP_SHARE_HEADER = "نسخة احتياطية لسجل القضاء وخطة السداد من تطبيق عملي (مفاتيح الجنان) — احفظ هذه الرسالة أو الصقها في «استيراد واستعادة» داخل التطبيق:";
+const BACKUP_SHARE_HEADER = "نسخة احتياطية من تطبيق إعمالي — احفظ هذه الرسالة أو الصقها في «استيراد واستعادة» داخل التطبيق:";
+const QADA_BACKUP_SHARE_HEADER = "نسخة احتياطية لسجل القضاء وخطة السداد من تطبيق إعمالي — احفظ هذه الرسالة أو الصقها في «استيراد واستعادة» داخل التطبيق:";
 const BACKUP_HANDLE_DB_NAME = "mafatih_backup_handles_v1";
 const BACKUP_HANDLE_STORE_NAME = "handles";
 const BACKUP_HANDLE_KEY = "linked_backup_file";
@@ -153,7 +153,7 @@ const BACKUP_MODE_DESCRIPTORS = Object.freeze({
   full: Object.freeze({
     filePrefix: "amli-backup",
     shareHeader: BACKUP_SHARE_HEADER,
-    shareTitle: "نسخة احتياطية — عملي (مفاتيح الجنان)",
+    shareTitle: "نسخة احتياطية — إعمالي",
     shareFailError: "تعذرت مشاركة أو نسخ نص النسخة الاحتياطية.",
     downloadId: "backupDownloadBtn",
     shareId: "backupShareBtn",
@@ -164,7 +164,7 @@ const BACKUP_MODE_DESCRIPTORS = Object.freeze({
   qada: Object.freeze({
     filePrefix: "amli-qada",
     shareHeader: QADA_BACKUP_SHARE_HEADER,
-    shareTitle: "نسخة سجل القضاء وخطة السداد — عملي (مفاتيح الجنان)",
+    shareTitle: "نسخة سجل القضاء وخطة السداد — إعمالي",
     shareFailError: "تعذرت مشاركة أو نسخ نص سجل القضاء وخطة السداد.",
     downloadId: "backupDownloadQadaBtn",
     shareId: "backupShareQadaBtn",

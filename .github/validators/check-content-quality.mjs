@@ -1784,7 +1784,7 @@ export function validateShelfConsistency(datasets) {
   assert(areDeedMetaPartsEquivalent("أعمال ومناسك", "أعمال ومناسك") === true, "areDeedMetaPartsEquivalent must match identical strings");
   assert(areDeedMetaPartsEquivalent("أدعية الحوائج والفرج", "أدعية") === false, "areDeedMetaPartsEquivalent must distinguish distinct facets");
   assert(formatDeedMetaSubtitle("الأدعية المأثورة", "أدعية", { showShelf: true, showType: false }) === "الأدعية المأثورة", "formatDeedMetaSubtitle with showType:false must return only canonical shelf");
-  assert(formatDeedMetaSubtitle("", "أدعية", { showShelf: true, showType: false, fallback: "مفاتيح الجنان" }) === "مفاتيح الجنان", "formatDeedMetaSubtitle with showType:false and empty shelf must use fallback");
+  assert(formatDeedMetaSubtitle("", "أدعية", { showShelf: true, showType: false, fallback: "إعمالي" }) === "إعمالي", "formatDeedMetaSubtitle with showType:false and empty shelf must use fallback");
   assert(formatDeedMetaSubtitle("المناجاة", "مناجاة") === "المناجاة", "formatDeedMetaSubtitle must deduplicate equivalent shelf and type");
   const calendarJs = readText("assets/js/pages/calendar.js");
   const libraryJs = readText("assets/js/pages/library.js");
@@ -1799,7 +1799,7 @@ export function validateShelfConsistency(datasets) {
   for (const it of discIndex) {
     const shelf = getCanonicalShelf(it);
     const type = typeof it.type === "string" ? it.type.trim() : "";
-    const sub = formatDeedMetaSubtitle(shelf, type, { fallback: "مفاتيح الجنان" });
+    const sub = formatDeedMetaSubtitle(shelf, type, { fallback: "إعمالي" });
     assert(Boolean(sub), `formatDeedMetaSubtitle returned empty subtitle for #${it.id}`);
     if (sub.includes(" • ")) {
       const [left, right] = sub.split(" • ");

@@ -59,8 +59,8 @@ function buildStationNotificationCopy({ stationId, stationName, formattedTime, i
   const pre = Boolean(isPreAlert);
   const preMins = Number(preAlertMinutes) || 0;
   const title = pre
-    ? `مفاتيح الجنان — تذكير قبل ${stationName}`
-    : `مفاتيح الجنان — ${stationName}`;
+    ? `إعمالي — تذكير قبل ${stationName}`
+    : `إعمالي — ${stationName}`;
   const body = pre
     ? formatPreAlertBody(preMins, stationName, formattedTime)
     : `حان الآن وقت ${stationName} (${formattedTime})`;

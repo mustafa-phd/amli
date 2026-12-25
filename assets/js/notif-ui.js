@@ -464,7 +464,7 @@ bindClick("#alertTestNotifBtn", async e => {
     return;
   }
   const mode = resolveStationSoundMode("fajr", normalizeAlertPrefs(state.alertPrefs));
-  showPrayerNotification("مفاتيح الجنان — إشعار تجريبي", {
+  showPrayerNotification("إعمالي — إشعار تجريبي", {
     body: "تعمل تنبيهات أوقات الصلاة بنجاح على هذا الجهاز.",
     icon: "./assets/icons/icon-192.png",
     tag: "amli-test-notif",

@@ -445,7 +445,7 @@ export async function validateWebPush() {
       preAlertMinutes: mins
     });
     assert(
-      payload.body.includes(expectedFragment) && payload.body === canonicalCopy.body && payload.title === canonicalCopy.title && payload.url === "/",
+      payload.body.includes(expectedFragment) && payload.body === canonicalCopy.body && payload.title === canonicalCopy.title && payload.title.startsWith("إعمالي — ") && payload.url === "/",
       `Pre-alert (${mins}m) payload mismatch: ${JSON.stringify(payload)}`
     );
   }
@@ -561,7 +561,7 @@ export async function validateWebPush() {
 
   // 3. FCM HTTP v1 high-priority payload structure & fcm_options.link https:// guard
   const fcmBody = buildFcmTopicMessageBody(`amli_${baghdadBucketId}_maghrib`, {
-    title: "مفاتيح الجنان — صلاة المغرب",
+    title: "إعمالي — صلاة المغرب",
     body: "حان الآن وقت صلاة المغرب (05:05 م)",
     url: "/?playAdhan=maghrib",
     stationId: "maghrib"
@@ -1222,7 +1222,7 @@ export async function validateWebPush() {
   };
 
   await dispatchPush({
-    title: "مفاتيح الجنان — صلاة المغرب",
+    title: "إعمالي — صلاة المغرب",
     body: "حان الآن وقت صلاة المغرب (05:05 م)",
     tag: "2026-12-25-maghrib",
     stationId: "maghrib",
@@ -1233,7 +1233,7 @@ export async function validateWebPush() {
 
   // Duplicate tag must be suppressed
   await dispatchPush({
-    title: "مفاتيح الجنان — صلاة المغرب",
+    title: "إعمالي — صلاة المغرب",
     body: "حان الآن وقت صلاة المغرب (05:05 م)",
     tag: "2026-12-25-maghrib",
     stationId: "maghrib",
@@ -1254,7 +1254,7 @@ export async function validateWebPush() {
   if (msgWait) await msgWait;
 
   await dispatchPush({
-    title: "مفاتيح الجنان — صلاة الصبح",
+    title: "إعمالي — صلاة الصبح",
     body: "حان الآن وقت صلاة الصبح (05:30 ص)",
     tag: "2026-12-25-subh",
     stationId: "subh",
@@ -1283,7 +1283,7 @@ export async function validateWebPush() {
   const beforeWinCount = shownNotifs.length;
   // Obligatory prayer inside excused window -> muted
   await dispatchPush({
-    title: "مفاتيح الجنان — صلاة الظهر",
+    title: "إعمالي — صلاة الظهر",
     body: "حان الآن وقت صلاة الظهر",
     tag: "2026-12-26-dhuhr",
     stationId: "dhuhr",
@@ -1294,7 +1294,7 @@ export async function validateWebPush() {
 
   // Pre-alert for obligatory prayer whose target time is inside excused window -> muted
   await dispatchPush({
-    title: "مفاتيح الجنان — تذكير قبل صلاة المغرب",
+    title: "إعمالي — تذكير قبل صلاة المغرب",
     body: "اقترب وقت صلاة المغرب",
     tag: "2026-12-25-maghrib-pre-10",
     stationId: "maghrib",
@@ -1307,7 +1307,7 @@ export async function validateWebPush() {
 
   // Pre-alert for next Islamic day's Maghrib firing 10m before winEndSec (target === winEndSec, outside [start, end)) -> allowed
   await dispatchPush({
-    title: "مفاتيح الجنان — تذكير قبل صلاة المغرب",
+    title: "إعمالي — تذكير قبل صلاة المغرب",
     body: "اقترب وقت صلاة المغرب",
     tag: "2026-12-26-maghrib-pre-10",
     stationId: "maghrib",
@@ -1323,7 +1323,7 @@ export async function validateWebPush() {
 
   // Non-obligatory station inside excused window -> allowed
   await dispatchPush({
-    title: "مفاتيح الجنان — منتصف الليل الشرعي",
+    title: "إعمالي — منتصف الليل الشرعي",
     body: "حان وقت منتصف الليل",
     tag: "2026-12-26-midnight",
     stationId: "midnight",
@@ -1346,7 +1346,7 @@ export async function validateWebPush() {
   });
   if (msgWait) await msgWait;
   await dispatchPush({
-    title: "مفاتيح الجنان — صلاة العصر",
+    title: "إعمالي — صلاة العصر",
     body: "حان الآن وقت صلاة العصر",
     tag: "2026-12-26-asr",
     stationId: "asr",

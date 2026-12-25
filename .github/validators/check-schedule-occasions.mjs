@@ -710,7 +710,7 @@ export function validateOccasionNotificationRouting(datasets) {
           occasionKey: "9-23",
           occasionPhase: "eve",
           name: "ليلة القدر الثالثة",
-          title: "مفاتيح الجنان — تذكير بمناسبة هجرية",
+          title: "إعمالي — تذكير بمناسبة هجرية",
           body: "ليلة القدر الثالثة",
           url: buildHijriOccasionFocusUrl("9-23", "eve"),
           time: sampleFire

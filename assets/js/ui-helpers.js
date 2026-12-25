@@ -462,7 +462,7 @@ export function renderDataPending(box) {
   const p = document.createElement("p");
   p.className = "data-status-text";
   if (state.dataError) {
-    p.innerHTML = `${ic("refresh", "s18")}<span>تعذر تحميل بيانات مفاتيح الجنان. تحقق من الاتصال ثم أعد المحاولة.</span>`;
+    p.innerHTML = `${ic("refresh", "s18")}<span>تعذر تحميل بيانات إعمالي. تحقق من الاتصال ثم أعد المحاولة.</span>`;
     wrap.appendChild(p);
     const btn = document.createElement("button");
     btn.type = "button";
