@@ -1265,7 +1265,15 @@ export function validateShelfConsistency(datasets) {
     { ids: [129], mustInclude: ["الصيام"], ctx: "Ramadan virtue" },
     { ids: [148, 260, 387, 388, 389], mustExclude: ["الصيام"], ctx: "non-fasting Ramadan entries" },
     { ids: [538], mustExclude: ["الأخلاق والآداب"], ctx: "knee-pain dua in آداب الآلام والأسقام" },
-    { ids: [342, 345], source: "allFull", entryKind: "reference_note", ctx: "burial jurisprudence notes" }
+    { ids: [342, 345], source: "allFull", entryKind: "reference_note", ctx: "burial jurisprudence notes" },
+    // Round 40: devotional tagger precision (#338, #680) & recall (#361, #658, #467, #575, #684, #9, #404, #441)
+    { ids: [338], mustExclude: ["الهم والغم", "الفرج", "دفع البلاء"], ctx: "آداب المحتضر وتلقينه كلمات الفرج" },
+    { ids: [680], mustExclude: ["الهم والغم", "الفرج", "دفع البلاء"], ctx: "دعاء عند رؤية أهل البلاء" },
+    { ids: [361], mustInclude: ["دفع البلاء", "الهم والغم"], ctx: "دعاء المهموم والمبتلى" },
+    { ids: [658], mustInclude: ["التحصين", "الحفظ", "الأمان"], ctx: "دعاء لدفع شر إبليس" },
+    { ids: [467, 575], mustInclude: ["الرزق", "البركة"], maxTags: MAX_TAGS, ctx: "المال sustenance/blessing stem" },
+    { ids: [684], mustInclude: ["الذرية"], ctx: "آداب الختان" },
+    { ids: [9, 404, 441], mustInclude: ["الصباح والمساء"], ctx: "طلوع الشمس / طلوع الفجر / غروب الشمس" }
   ];
 
   for (const rule of TAG_REGRESSION_RULES) {
@@ -1562,7 +1570,30 @@ export function validateShelfConsistency(datasets) {
     { q: "الأم", sorted: true, exactIds: [508] },
     { q: "فداء", sorted: true, exactIds: [] },
     { q: "وحدة", sorted: true, exactIds: [] },
-    { q: "وعيد", sorted: true, mustExclude: [219] }
+    { q: "وعيد", sorted: true, mustExclude: [219] },
+    // Round 40: multi-word proclitic phrases, symmetric nawafil/taqibat, and compound Imam Ali disambiguation
+    { q: "دعاء لسداد الدين", sorted: true, exactCount: 4, mustInclude: [431, 581, 582, 661] },
+    { queries: ["دعاء لتفريج الكرب", "دعاء لفك الكرب"], sorted: true, minCount: 20, mustInclude: [590, 608] },
+    { q: "دعاء لتوسيع الرزق", sorted: true, minCount: 9, mustInclude: [576, 577, 578] },
+    { queries: ["دعاء لتسهيل الزواج", "دعاء لتيسير الزواج"], sorted: true, exactIds: [369] },
+    { q: "دعاء لتسهيل الولادة", sorted: true, exactCount: 2, mustInclude: [524, 681] },
+    { q: "دعاء لتقوية الذاكرة", sorted: true, exactIds: [700] },
+    { q: "دعاء لبر الوالدين", sorted: true, exactIds: [672] },
+    { q: "صلاة لليلة الرغائب", sorted: true, exactIds: [106] },
+    { q: "لأداء الدين", sorted: true, exactCount: 5, mustInclude: expectedDebtIds },
+    { q: "دعاء لإبطال السحر", sorted: true, exactCount: 2, mustInclude: [544, 614] },
+    { q: "لإبطال السحر", sorted: true, exactCount: 6, mustInclude: [401, 543, 544, 614, 630, 668] },
+    { q: "نافلة الظهر", sorted: true, exactIds: [439] },
+    { q: "نافلة العصر", sorted: true, exactIds: [440] },
+    { q: "نافلة المغرب", sorted: true, exactIds: [442] },
+    { q: "نافلة العشاء", sorted: true, exactIds: [443] },
+    { q: "تعقيبات الفجر", sorted: true, minCount: 2, mustInclude: [8, 426] },
+    { q: "الإمام علي الرضا", sorted: true, minCount: 10, mustInclude: [286, 287], mustExclude: [612] },
+    { q: "زيارة الإمام علي الرضا", sorted: true, exactCount: 5, firstId: 286, mustExclude: [612] },
+    { q: "الإمام علي الهادي", sorted: true, minCount: 8, mustInclude: [291, 292], mustExclude: [612] },
+    { q: "زيارة الإمام علي الهادي", sorted: true, exactCount: 3, firstId: 292, mustInclude: [292, 291, 47] },
+    { q: "الإمام علي السجاد", sorted: true, minCount: 20, mustInclude: [46, 68, 97] },
+    { q: "زيارة الإمام علي السجاد", sorted: true, exactIds: [46, 233] }
   ];
   const surahQadrIds = runSortedSearchIds("سورة القدر");
   assert(surahQadrIds.includes(664) && surahQadrIds.indexOf(664) < surahQadrIds.indexOf(388), `Query "سورة القدر" must rank #664 above single-token surahs, got ${JSON.stringify(surahQadrIds)}`);
@@ -1605,7 +1636,7 @@ export function validateShelfConsistency(datasets) {
     ["أرق", "الأرق", { nonEmpty: true }], ["امتحان", "الامتحان", { nonEmpty: true }],
     ["حرز", "الحرز", { exactCount: 33 }], ["عوذة", "العوذة", { exactCount: 33 }], ["تعويذة", "التعويذة", { exactCount: 5 }],
     ["تعقيب", "التعقيب", { exactCount: 18 }], ["سجدة", "السجدة", { exactCount: 7 }], ["وفاة", "الوفاة", { exactCount: 2 }],
-    ["نافلة", "النافلة", { exactCount: 1 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
+    ["نافلة", "النافلة", { exactCount: 5 }], ["دعاء", "الدعاء", { exactCount: 316 }], ["زيارة", "الزيارة", { exactCount: 93 }],
     ["صلاة", "الصلاة", { exactCount: 141 }],
     ["للشفاء", "الشفاء"], ["للزواج", "الزواج"], ["والدين", "الوالدين"], ["وسواس", "الوسواس"],
     ["للغم", "الغم", { nonEmpty: true }], ["للحج", "الحج", { nonEmpty: true }], ["للهم", "الهم", { nonEmpty: true }],

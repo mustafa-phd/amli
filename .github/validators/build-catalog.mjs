@@ -1620,12 +1620,12 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   }
   if (
     cat === "الأحراز والعوذات" ||
-    hasArWord(titleAbout, "حرز|الحرز|عوذه|العوذه|تعويذ|التعويذ|تعويذه|التعويذه|حجاب|تحصين|التحصين|حفظ|الحفظ|امان|الامان|الشياطين|اللصوص|العقرب|وسوسه|الخوف") ||
+    hasArWord(titleAbout, "حرز|الحرز|عوذه|العوذه|تعويذ|التعويذ|تعويذه|التعويذه|حجاب|تحصين|التحصين|حفظ|الحفظ|امان|الامان|الشياطين|اللصوص|العقرب|وسوسه|الخوف|ابليس|الشيطان") ||
     /دفع البلاء/.test(titleAbout)
   ) {
     tags.push("التحصين", "الحفظ", "الأمان");
   }
-  if (/دفع البلاء|عظم البلاء|والبلاء|اهل البلاء/.test(titleAbout) || hasArWord(titleAbout, "بليات|بليه|مصيبه|افات")) {
+  if (/دفع البلاء|عظم البلاء|والبلاء/.test(titleAbout) || hasArWord(titleAbout, "بليات|بليه|مصيبه|افات|مبتلي|المبتلي")) {
     tags.push("دفع البلاء");
   }
 
@@ -1633,10 +1633,11 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   if (hasArWord(topicalText, "الدين|الديون") || /قضاء الدين|اداء الدين/.test(topicalText)) {
     tags.push("قضاء الدين", "الفرج");
   }
-  if (hasArWord(topicalText, "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه")) {
+  if (hasArWord(topicalText, "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه|المال")) {
     tags.push("الرزق", "البركة");
   }
-  if (hasArWord(topicalText, "هم|الهم|غم|الغم|كرب|الكرب|كربه|الكربه|حزن|الحزن|ضيق|الضيق|شدايد|الشدايد|شده|الشده|عسره|العسره|ظلم|الظلم|بلاء|البلاء|فرج|الفرج")) {
+  const distressText = topicalText.replace(/ر[ؤو]يه اهل البلاء|كلمات الفرج/g, " ");
+  if (hasArWord(distressText, "هم|الهم|غم|الغم|كرب|الكرب|كربه|الكربه|حزن|الحزن|ضيق|الضيق|شدايد|الشدايد|شده|الشده|عسره|العسره|ظلم|الظلم|بلاء|البلاء|فرج|الفرج|مهموم|المهموم|مبتلي|المبتلي")) {
     tags.push("الهم والغم", "الفرج");
   }
   if (cat === "أدعية الحوائج والفرج" || hasArWord(topicalText, "حوايج|الحوايج|حاجه|الحاجه|مهمات|المهمات|تيسير|الاستجابه")) {
@@ -1687,12 +1688,12 @@ export function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)
   if (hasArWord(titleAbout, "الزفاف|الزواج|زواج|التزويج")) {
     tags.push("الزواج");
   }
-  if (hasArWord(titleAbout, "الولاده|ولدها|ذريه|الذريه|العقيقه")) {
+  if (hasArWord(titleAbout, "الولاده|ولدها|ذريه|الذريه|العقيقه|الختان|ختان")) {
     tags.push("الذرية");
   }
 
   // Morning & Evening
-  if (/الصباح والمساء|بعد صلاه الصبح|بعد الفجر|بعد المغرب/.test(topicalText) || hasArWord(topicalText, "الصباح|المساء")) {
+  if (/الصباح والمساء|بعد صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس/.test(topicalText) || hasArWord(topicalText, "الصباح|المساء")) {
     tags.push("الصباح والمساء");
   }
 

@@ -50,10 +50,12 @@ import {
   filterLibraryItems
 } from "../../assets/js/pages/library.js";
 import {
+  computeItemSearchFields,
   getCanonicalShelf,
   getSafeMainSearchText,
   getSearchQuerySpec,
   matchesExpandedQuery,
+  matchesItemSearchQuery,
   normArSearch
 } from "../../assets/js/search-helpers.js";
 import {
@@ -3270,7 +3272,10 @@ export async function validateHomeDeedSearch(datasets) {
     { q: "الرزق", expectMin: 2, label: "shared metadata recall: sustenance" },
     { q: "القدر", expectMin: 12, label: "shared metadata recall: Qadr nights" },
     { q: "الفرج", expectMin: 5, label: "shared metadata recall: relief shelf" },
-    { q: "صاحب الأمر", expectMin: 3, label: "shared metadata recall: Sahib al-Amr" }
+    { q: "صاحب الأمر", expectMin: 3, label: "shared metadata recall: Sahib al-Amr" },
+    // Round 40: broad compound shelf parity (no multi-token bleed from BROAD_COMPOUND_SHELVES)
+    { q: "أدعية الفرج", expectMin: 0, label: "broad compound shelf guard: أدعية الفرج" },
+    { q: "سورة الآيات", expectMin: 0, label: "broad compound shelf guard: سورة الآيات" }
   ];
 
   let totalCheckedPairs = 0;
@@ -3287,16 +3292,38 @@ export async function validateHomeDeedSearch(datasets) {
       for (const deed of allDeeds) {
         totalCheckedPairs++;
         const actual = matchesHomeDeedQuery(deed, compiled, surface);
-        const expectedHay = surface === "shelf"
-          ? getShelfDeedSearchHay(deed)
-          : getExpectedDrawerHay(deed);
-        const expected = matchesExpandedQuery(expectedHay, expectedSpec);
+        let expected;
+        if (q === "أدعية الفرج" || q === "سورة الآيات") {
+          expected = matchesItemSearchQuery(computeItemSearchFields(deed.rawItem), expectedSpec);
+        } else {
+          const expectedHay = surface === "shelf"
+            ? getShelfDeedSearchHay(deed)
+            : getExpectedDrawerHay(deed);
+          expected = matchesExpandedQuery(expectedHay, expectedSpec);
+        }
         if (actual) actualIds.push(deed.id);
         if (expected) expectedIds.push(deed.id);
       }
       assert(actualIds.join(",") === expectedIds.join(","), `Home ${surface} query ${JSON.stringify(q)} (${label}) diverged from search-helpers.js: got [${actualIds.join(",")}], expected [${expectedIds.join(",")}]`);
       if (surface === "drawer") {
         assert(actualIds.length >= expectMin, `Home ${surface} query ${JSON.stringify(q)} (${label}) expected >= ${expectMin} match(es), got ${actualIds.length}`);
+      }
+    }
+  }
+
+  // Round 40: Full-metadata Home deeds (mafatih_index.json subset) parity on broad compound shelves
+  {
+    const fullIndex = datasets?.index ?? readJson("data/mafatih_index.json");
+    const homeIdSet = new Set(homeIndex.map(it => it.id));
+    const fullHomeDeeds = fullIndex.filter(it => homeIdSet.has(it.id)).map(toHomeDeed);
+    for (const [q, expectedCount] of [["أدعية الفرج", 4], ["سورة الآيات", 0]]) {
+      const compiled = compileHomeDeedQuery(q);
+      const spec = getSearchQuerySpec(q);
+      for (const surface of ["drawer", "shelf"]) {
+        const homeIds = fullHomeDeeds.filter(d => matchesHomeDeedQuery(d, compiled, surface)).map(d => d.rawItem.id);
+        const searchIds = fullHomeDeeds.filter(d => matchesItemSearchQuery(computeItemSearchFields(d.rawItem), spec)).map(d => d.rawItem.id);
+        assert(homeIds.join(",") === searchIds.join(","), `Home ${surface} broad-shelf query ${JSON.stringify(q)} must match matchesItemSearchQuery: got [${homeIds.join(",")}], expected [${searchIds.join(",")}]`);
+        assert(homeIds.length === expectedCount, `Home ${surface} broad-shelf query ${JSON.stringify(q)} expected ${expectedCount} hits, got ${homeIds.length} ([${homeIds.join(",")}])`);
       }
     }
   }
