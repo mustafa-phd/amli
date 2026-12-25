@@ -491,7 +491,7 @@ bindClick("#alertSoundPreviewBtn", async e => {
   }
   if (isAdhanClipMode(soundMode)) {
     updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
-    const res = await playAdhanClip(soundMode, { fromUserGesture: true, stationName: ADHAN_CLIPS[soundMode].label });
+    const res = await playAdhanClip(soundMode, { fromUserGesture: true });
     if (res?.cached) {
       updateAlertCacheStatusUI("تم حفظ مقطع الأذان للتشغيل دون إنترنت.", true);
     } else if (res?.reason === "unavailable") {

@@ -59,12 +59,11 @@
 .loc-manual summary .loc-manual-chev{transition:transform var(--spring-fast)}
 .loc-manual[open] summary .loc-manual-chev{transform:rotate(180deg)}
 
-.adhan-banner{position:fixed;inset:auto;margin:0;bottom:calc(max(24px,var(--bottom-nav-h) + var(--fab-clearance) + 8px) + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);z-index:96;display:flex;align-items:center;justify-content:space-between;gap:8px;width:min(440px,calc(100vw - 24px));padding:10px 14px;border-radius:var(--shape-lg);background:var(--c-primary-container);color:var(--c-on-primary-container);border:1.5px solid var(--hc-border-c,var(--c-primary));box-shadow:var(--e3);font:600 0.75rem/1.5 var(--f)}
-.adhan-banner-info{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 auto}
+.adhan-banner{position:fixed;inset:auto;margin:0;bottom:calc(max(24px,var(--bottom-nav-h) + var(--fab-clearance) + 8px) + env(safe-area-inset-bottom, 0px));left:50%;transform:translateX(-50%);z-index:96;display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;width:min(440px,calc(100vw - 24px));padding:10px 14px;border-radius:var(--shape-lg);background:var(--c-primary-container);color:var(--c-on-primary-container);border:1.5px solid var(--hc-border-c,var(--c-primary));box-shadow:var(--e3);font:600 0.75rem/1.5 var(--f)}
+.adhan-banner-info{display:flex;align-items:center;gap:8px;min-width:0;flex:1 1 11rem}
 .adhan-banner-text{min-width:0;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
-.adhan-banner-actions{display:flex;align-items:center;gap:6px;flex:none}
-.adhan-banner-btn{padding:0 12px;font-size:0.6875rem;min-height:36px}
-.adhan-banner-stop{background:var(--c-error-container);color:var(--c-on-error-container);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-error) 35%,transparent))}
+.adhan-banner-actions{display:flex;align-items:center;gap:6px;flex:none;margin-inline-start:auto}
+.adhan-banner-btn{padding:0 12px;font-size:0.6875rem}
 .adhan-banner-close{color:var(--c-on-primary-container)}
 
 /* Location Picker Dialog (M3 Opus Segmented List) */
@@ -465,7 +464,7 @@ html[data-contrast="high"] :where(.dlg-head,.imsakiyah-table thead th){box-shado
   .imsakiyah-table tbody tr.is-today :is(th,td){forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border-top:2px solid var(--fc-active-border);border-bottom:2px solid var(--fc-active-border)}
   .imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border-inline-start:5px solid var(--fc-active-border);box-shadow:none}
   .imsakiyah-table tbody tr.is-today .imsakiyah-today-badge{forced-color-adjust:none;background:var(--fc-active-fg);color:var(--fc-active-bg);border-color:var(--fc-active-border)}
-  .imsakiyah-table tbody tr.is-today .imsakiyah-fast-cue{color:var(--fc-active-fg)}
+  .imsakiyah-table tbody tr.is-today :is(.imsakiyah-date-greg,.imsakiyah-fast-cue){color:var(--fc-active-fg)}
 }
 @media print{
   @page{size:A4 portrait;margin:5mm 6mm}
