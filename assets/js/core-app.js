@@ -122,8 +122,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=80";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=80";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=81";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=81";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -279,6 +279,7 @@ const syncAlertPrefsUI = () => lazyHooks.syncAlertPrefsUI?.();
 function syncNotifBtnVisibility(btn, isHidden) {
   if (!btn) return;
   const wrap = $("#notifMenuWrap");
+  if (btn.hidden === isHidden && (!wrap || wrap.hidden === isHidden)) return;
   if (isHidden) {
     closeHeaderPopovers();
     const activeEl = typeof document !== "undefined" ? document.activeElement : null;
