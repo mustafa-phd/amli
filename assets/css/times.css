@@ -1,6 +1,6 @@
 /* Stable Pass-1 Header & Inline SVG Dimensions */
 #dailySummaryBar{min-width:86px;justify-content:center}
-.header-timetable-btn{--r:22px;--pr:8px;display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;padding:0;gap:0;border-radius:var(--r);background:var(--c-sc-high);color:var(--c-primary);font:600 0.75rem/1.4 var(--f);white-space:nowrap;flex:none;--sl:var(--c-primary);transition:border-radius var(--spring-fast),background-color var(--fx)}
+.header-timetable-btn{--r:22px;--pr:8px;display:inline-flex;align-items:center;justify-content:center;width:44px;min-width:44px;height:44px;padding:0;gap:0;border-radius:var(--r);background:var(--c-sc-high);color:var(--c-primary);font:600 0.75rem/1.4 var(--f);white-space:nowrap;flex:none;--sl:var(--c-primary);transition:border-radius var(--spring-fast)}
 .header-timetable-btn:active{border-radius:var(--pr)}
 .header-timetable-btn .ms{color:var(--c-primary)}
 @media (min-width:840px){.header-timetable-btn{width:auto;padding:0 12px;gap:6px}}
@@ -13,7 +13,7 @@
 .hero-meta-row{display:flex;flex-wrap:nowrap;align-items:center;justify-content:space-between;gap:6px;width:100%;min-width:0}
 .hero-meta-pills{display:flex;align-items:center;gap:6px;min-width:0;flex:1 1 0;overflow:visible}
 .hero-meta-actions{display:inline-flex;align-items:center;gap:6px;flex:none;margin-inline-start:auto}
-.hero-qibla-btn,.loc-pill,.mini-clock{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
+.hero-qibla-btn,.loc-pill,.mini-clock{background:var(--c-primary-container);color:var(--c-on-primary-container);--sl:var(--c-on-primary-container);transition:border-radius var(--spring-fast)}
 .hero-qibla-btn{flex:none;width:44px;height:44px;border-radius:var(--r,22px)}
 .loc-pill{--r:22px;--pr:8px;display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;min-height:44px;padding-block:4px;padding-inline:12px 10px;border-radius:var(--r);font:600 0.6875rem/1.455 var(--f)}
 .loc-pill:active{border-radius:var(--pr)}
@@ -44,7 +44,7 @@
 .worship-timings-row{padding-top:8px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 50%,transparent))}
 
 /* Filter Pill Button (M3 Opus Toggle Button) */
-.worship-filter-icon-btn{--r:22px;--pr:8px;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:44px;height:44px;padding:0 14px;overflow:visible;border-radius:var(--r);background:var(--c-sc-high);color:var(--c-on-surface-variant);font:600 0.8125rem/1 var(--f);white-space:nowrap;--sl:var(--c-primary);transition:border-radius var(--spring-fast),background-color var(--fx),color var(--fx)}
+.worship-filter-icon-btn{--r:22px;--pr:8px;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;min-width:44px;height:44px;padding:0 14px;overflow:visible;border-radius:var(--r);background:var(--c-sc-high);color:var(--c-on-surface-variant);font:600 0.8125rem/1 var(--f);white-space:nowrap;--sl:var(--c-primary);transition:border-radius var(--spring-fast)}
 .wo-filter-btn-label{display:inline;line-height:1}
 .worship-filter-icon-btn:active{border-radius:var(--pr)}
 .worship-filter-icon-btn.has-active-filters{background:var(--c-secondary-container);color:var(--c-on-secondary-container);--sl:var(--c-on-secondary-container)}
@@ -55,7 +55,7 @@
 .two-col-grid[data-section-mode="active"]{grid-template-columns:minmax(0,1fr)}
 #worshipSections .two-col-grid[data-section-mode]{grid-template-columns:minmax(0,1fr)}
 .two-col-grid>.w-card-wrap.is-obligatory-prayer{grid-column:1 / -1;width:100%}
-.w-card-wrap{position:relative;display:flex;flex-direction:column;align-items:stretch;border-radius:var(--shape-lg);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 60%,transparent));min-width:0;overflow:hidden;transition:box-shadow var(--fx),border-radius var(--spring-fast),background-color var(--fx)}
+.w-card-wrap{position:relative;display:flex;flex-direction:column;align-items:stretch;border-radius:var(--shape-lg);background:var(--c-sc-low);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 60%,transparent));min-width:0;overflow:hidden}
 .w-card-wrap.drawer-open{grid-column:1 / -1}
 .w-card-main{position:relative;display:flex;align-items:flex-start;flex:1;min-width:0}
 .w-card-wrap.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container);border:2px solid var(--c-primary)}
@@ -81,7 +81,7 @@
 .w-drawer-filter-chip{padding:0 12px;font-size:0.6875rem}
 .w-drawer-list{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;list-style:none;margin:0;padding:0;max-height:min(320px,45dvh);overflow-y:auto;overscroll-behavior:contain;contain:layout style}
 .w-drawer-item-row{min-width:0;display:flex;content-visibility:auto;contain-intrinsic-size:auto 54px}
-.w-drawer-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:8px 12px;border-radius:var(--shape-xs);background:var(--c-sc-low);color:var(--c-on-surface);text-align:start;--sl:var(--c-on-surface);transition:border-radius var(--spring-fast),background-color var(--fx)}
+.w-drawer-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:48px;padding:8px 12px;border-radius:var(--shape-xs);background:var(--c-sc-low);color:var(--c-on-surface);text-align:start;--sl:var(--c-on-surface);transition:border-radius var(--spring-fast)}
 .w-drawer-item-row:first-child .w-drawer-item{border-start-start-radius:var(--shape-lg);border-start-end-radius:var(--shape-lg)}
 .w-drawer-item-row:last-child .w-drawer-item{border-end-start-radius:var(--shape-lg);border-end-end-radius:var(--shape-lg)}
 .w-drawer-item:active{border-radius:var(--shape-lg)}
@@ -108,7 +108,7 @@
   .worship-boot-skel-head,.worship-boot-skel-card{animation:w-skel-pulse 1.4s ease-in-out infinite}
   @keyframes w-skel-pulse{0%,100%{opacity:.95}50%{opacity:.55}}
 }
-.daily-untimed-shelf{margin-top:0;border-radius:var(--shape-lg);background:var(--c-sc-lowest);box-shadow:var(--e1);transition:box-shadow var(--fx)}
+.daily-untimed-shelf{margin-top:0;border-radius:var(--shape-lg);background:var(--c-sc-lowest);box-shadow:var(--e1)}
 .daily-untimed-shelf.is-open{background:var(--c-sc-low)}
 .daily-untimed-shelf .anytime-shelf-toggle{background:var(--c-sc-low)}
 .daily-untimed-shelf .anytime-shelf-grid{grid-template-columns:minmax(0,1fr);gap:8px;max-height:360px;overflow-y:auto;overscroll-behavior:contain}
@@ -126,7 +126,7 @@
 .anytime-shelf-chev{color:var(--c-primary)}
 .anytime-shelf-panel{padding:0 12px 12px;border-top:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 55%,transparent));contain:layout style}
 .anytime-shelf-grid{display:grid;gap:8px;padding-top:10px;contain:layout style}
-.shelf-deed-btn{width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-height:56px;padding:10px 12px;border-radius:var(--shape-md);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));color:var(--c-on-surface);text-align:start;min-width:0;--sl:var(--c-on-surface);content-visibility:auto;contain-intrinsic-size:auto 64px;transition:border-radius var(--spring-fast),background-color var(--fx)}
+.shelf-deed-btn{width:100%;display:flex;flex-direction:column;justify-content:space-between;gap:5px;min-height:56px;padding:10px 12px;border-radius:var(--shape-md);background:var(--c-sc-lowest);border:var(--hc-border-w,1px) solid var(--hc-border-c,color-mix(in srgb,var(--c-outline-variant) 70%,transparent));color:var(--c-on-surface);text-align:start;min-width:0;--sl:var(--c-on-surface);content-visibility:auto;contain-intrinsic-size:auto 64px;transition:border-radius var(--spring-fast)}
 .shelf-deed-btn:active{border-radius:var(--shape-lg)}
 .shelf-deed-btn.is-done{background:color-mix(in srgb,var(--c-secondary-container) 45%,var(--c-sc-lowest));border-color:var(--hc-border-c,color-mix(in srgb,var(--c-primary) 55%,var(--c-outline-variant)))}
 .shelf-deed-title{font:600 0.7188rem/1.478 var(--f);color:var(--c-on-surface);overflow-wrap:anywhere}
@@ -150,7 +150,7 @@
 .w-card-wrap.active-now .prog-badge.partial{background:var(--c-surface);color:var(--c-on-surface)}
 
 /* Merged Full-Width Obligatory Prayer Grouping (M3 Opus Elevated Card) */
-.prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:0;min-width:0;border-radius:var(--shape-lg);background:var(--c-sc-low);overflow:hidden;box-shadow:var(--e1);transition:box-shadow var(--fx)}
+.prayer-group{grid-column:1 / -1;display:flex;flex-direction:column;gap:0;min-width:0;border-radius:var(--shape-lg);background:var(--c-sc-low);overflow:hidden;box-shadow:var(--e1)}
 .prayer-group>.w-card-wrap.is-obligatory-prayer{width:100%;border-radius:0;border:0;border-inline-start:4px solid var(--c-primary);background:var(--c-sc-lowest);box-shadow:none}
 .prayer-group>.w-card-wrap.is-obligatory-prayer.active-now,.prayer-group-acts .w-card-wrap.active-now{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .prayer-group>.w-card-wrap.is-obligatory-prayer.ended-fixed{background:var(--c-sc-lowest);border-inline-start:4px solid var(--c-outline)}
@@ -201,14 +201,13 @@
 .state-pill{display:inline-flex;align-items:center;align-self:flex-start;max-width:100%;min-height:22px;padding:2px 8px;border-radius:var(--shape-sm);background:var(--c-surface-variant);color:var(--c-on-surface-variant);font:600 0.625rem/1.4 var(--f);white-space:nowrap}
 .state-pill--active{background:var(--c-primary);color:var(--c-on-primary)}
 .state-pill--upcoming{background:var(--c-secondary-container);color:var(--c-on-secondary-container)}
-.sw-row{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:10px;min-height:44px;max-width:100%;padding:6px 12px;border-radius:var(--shape-md);background:var(--c-sc);white-space:nowrap;cursor:pointer;transition:background-color var(--fx)}
+.sw-row{display:inline-flex;flex:0 0 auto;align-items:center;justify-content:space-between;gap:10px;min-height:44px;max-width:100%;padding:6px 12px;border-radius:var(--shape-md);background:var(--c-sc);white-space:nowrap;cursor:pointer}
 .sw-row:has(input:checked),.sw-row.is-locked.is-active{background:color-mix(in srgb,var(--c-secondary-container) 56%,var(--c-sc))}
 .sw-row.is-locked,.sw-row.is-disabled{cursor:not-allowed;opacity:.62}
 .sw-row.is-locked .sw-label,.sw-row.is-disabled .sw-label{color:var(--c-on-surface)}
 .sw-row.is-locked .sw,.sw-row.is-disabled .sw,.sw-row.is-locked .sw input,.sw-row.is-disabled .sw input{cursor:not-allowed}
 .sw-label{display:inline-flex;align-items:center;gap:6px;font:600 0.75rem/1.5 var(--f);color:var(--c-on-surface);white-space:nowrap}
 .sw-label .ms{color:var(--c-primary)}
-html[data-booting] .sw-row{transition:none!important}
 .sec-title{font:700 0.8125rem/1.538 var(--f);color:var(--c-primary);margin:26px 0 14px;display:flex;align-items:center;gap:6px}
 .sec-title-main{display:inline-flex;align-items:center;gap:6px;min-width:0}
 .worship-boot-skeleton>:nth-child(2){--sk-i:1}.worship-boot-skeleton>:nth-child(3){--sk-i:2}.worship-boot-skeleton>:nth-child(4){--sk-i:3}.worship-boot-skeleton>:nth-child(5){--sk-i:4}.worship-boot-skeleton>:nth-child(6){--sk-i:5}
@@ -237,6 +236,11 @@ html[data-contrast="high"] :where(.worship-options-disclosure,.daily-untimed-she
 html[data-contrast="high"] .sticky-clock-card:not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c),var(--e2)}
 html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dashed var(--hc-border-c);outline-offset:-2px}
 @media (prefers-reduced-motion:reduce){.sticky-clock-bar{transform:none!important}}
+@media (forced-colors:active){
+  .state-pill{border:1px solid var(--fc-track-border)}
+  .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock{border:1px solid var(--fc-track-border)}
+  .header-timetable-btn,.worship-filter-icon-btn,.header-progress-pill,.sw-row,.sticky-clock-card,.worship-location-empty{border:1px solid ButtonBorder}
+}
 
 @media (max-width:420px){
   .header-progress-pill{min-height:36px;padding:0 8px;font-size:0.6875rem}
@@ -273,10 +277,6 @@ html[data-contrast="high"] :where(.w-drawer-empty,.shelf-empty){outline:2px dash
 .wle-desc{max-width:34ch;font:400 0.7813rem/1.6 var(--f);color:var(--c-on-surface-variant)}
 .wle-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:6px}
 .wle-actions .btn{gap:6px}
-@media (forced-colors:active){
-  .state-pill{border:1px solid var(--fc-track-border)}
-  .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock{border:1px solid var(--fc-track-border)}
-}
 @media print{
   #stickyClockBar{display:none!important}
   .hero-clock,.loc-pill,.hero-qibla-btn,.mini-clock{background:#fff!important;color:#000!important;box-shadow:none!important;border:1px solid #999!important}

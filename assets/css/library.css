@@ -2,7 +2,7 @@
 .lib-stack{display:flex;flex-direction:column;gap:20px}
 .lib-section-head,.lib-col-manage,.lib-picker-meta,.lib-picker-footer,.lib-type-group-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .lib-section-head{margin-bottom:10px}
-.lib-section-title{display:inline-flex;align-items:center;gap:6px;font:var(--md-sys-typescale-title-small);color:var(--c-primary)}
+.lib-section-title{display:inline-flex;align-items:center;gap:6px;font:700 0.8125rem/1.538 var(--f);color:var(--c-primary)}
 .lib-head-actions,.lib-col-manage-actions{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap}
 .lib-col-manage-actions{gap:6px}
 .lib-col-bar{display:flex;align-items:center;gap:8px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:6px 4px;margin:-4px -4px 6px;max-width:calc(100% + 8px)}
@@ -32,7 +32,7 @@
 .lib-picker-selected-pill{padding:2px 9px;background:var(--c-primary-container);color:var(--c-on-primary-container);font:700 0.6875rem/1.35 var(--f)}
 .lib-picker-list{flex:1 1 auto;min-height:112px;display:flex;flex-direction:column;gap:2px;overflow-y:auto;overscroll-behavior:contain;padding:4px;min-width:0;contain:layout style}
 .lib-picker-list>*{flex-shrink:0}
-.lib-picker-item{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px 14px;border-radius:var(--shape-xs);background:var(--c-sc-lowest);color:var(--c-on-surface);text-align:start;--sl:var(--c-primary);min-width:0;contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 56px;transition:border-radius var(--spring-fast),background-color var(--fx)}
+.lib-picker-item{display:flex;align-items:center;gap:12px;width:100%;min-height:44px;padding:10px 14px;border-radius:var(--shape-xs);background:var(--c-sc-lowest);color:var(--c-on-surface);text-align:start;--sl:var(--c-primary);min-width:0;contain:layout style;content-visibility:auto;contain-intrinsic-size:auto 56px;transition:border-radius var(--spring-fast)}
 .lib-picker-item:first-child{border-start-start-radius:var(--shape-lg);border-start-end-radius:var(--shape-lg)}
 .lib-picker-item:last-child{border-end-start-radius:var(--shape-lg);border-end-end-radius:var(--shape-lg)}
 @media (hover:hover){.lib-picker-item:hover{border-radius:var(--shape-md)}}
@@ -66,3 +66,6 @@
 #libraryCollectionGrid{--sk-h:320px}
 html[data-contrast="high"] :where(.lib-col-manage,.lib-picker-item):not(:focus-visible){box-shadow:inset 0 0 0 1px var(--hc-border-c)}
 html[data-contrast="high"] .lib-picker-empty{outline:2px dashed var(--hc-border-c);outline-offset:-2px}
+@media (forced-colors:active){
+  .lib-col-manage,.lib-picker-item{border:1px solid ButtonBorder}
+}
