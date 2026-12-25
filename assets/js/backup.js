@@ -157,15 +157,15 @@ const BACKUP_KEY_SPECS = Object.freeze([
 
 export const BACKUP_ALLOWED_KEYS = Object.freeze(BACKUP_KEY_SPECS.map(spec => spec.key));
 
-export const BACKUP_SNAPSHOT_KEYS = Object.freeze([
+const BACKUP_SNAPSHOT_KEYS = Object.freeze([
   ...BACKUP_ALLOWED_KEYS,
   LEGACY_COORDS_KEY,
   LEGACY_COORDS_SOURCE_KEY
 ]);
 
-export const BACKUP_ALLOWED_KEY_SET = new Set(BACKUP_ALLOWED_KEYS);
-export const BACKUP_JSON_KEY_SET = new Set(BACKUP_KEY_SPECS.filter(spec => spec.json).map(spec => spec.key));
-export const BACKUP_SETTINGS_KEY_SET = new Set(BACKUP_KEY_SPECS.filter(spec => spec.settings).map(spec => spec.key));
+const BACKUP_ALLOWED_KEY_SET = new Set(BACKUP_ALLOWED_KEYS);
+const BACKUP_JSON_KEY_SET = new Set(BACKUP_KEY_SPECS.filter(spec => spec.json).map(spec => spec.key));
+const BACKUP_SETTINGS_KEY_SET = new Set(BACKUP_KEY_SPECS.filter(spec => spec.settings).map(spec => spec.key));
 
 function normalizeBackupDate(now = new Date()) {
   return now instanceof Date && !Number.isNaN(now.getTime()) ? now : new Date();

@@ -18,7 +18,6 @@ import {
   coreHooks,
   ALERT_CATCHUP_MS,
   CANONICAL_SHELF_ORDER,
-  TIMER_FILTER_DEFS,
   normalizeTimerFilters,
   normAr,
   getOrComputeItemNormField
@@ -32,7 +31,7 @@ import {
 import { renderTrackerChecklist } from "../../assets/js/pages/tracker.js";
 import { getCanonicalShelf, precomputeSearchFields, getItemSearchFields, computeItemSearchFields } from "../../assets/js/search-helpers.js";
 import { getWorshipCacheKey, isWorshipCacheValid, resolveExecutionWindow, classifyWorshipItem, buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
-import { CORE_STATION_GUIDES } from "../../assets/js/pages/times-interactions.js";
+import { CORE_STATION_GUIDES, TIMER_FILTER_DEFS } from "../../assets/js/pages/times-interactions.js";
 import {
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
@@ -1274,12 +1273,12 @@ export async function validateFastingTaxonomy(datasets) {
       assert(!alertSyncSrc.includes("\"morning_deeds\""), "alert-sync.js must not reference morning_deeds");
       assert(!alertSyncSrc.includes("\"bayn\""), "alert-sync.js must not reference bayn");
 
-      // 7b. الأعمال الشهرية (#207، #209) تحمل isMonthly: true مع إبقاء isOccasion: true، وبطاقات #dailyUntimedWrap بلا شارات تكرار
+      // 7b. الأعمال الشهرية (#207، #209) لا تصدر isMonthly الميتة مع إبقاء isOccasion: true، وبطاقات #dailyUntimedWrap بلا شارات تكرار
       const day1Stations = buildSlice(new Date("2026-10-12T07:00:00Z"), { hijri: { year: 1448, month: 5, day: 1 } }).stations; // 10:00 بغداد
       for (const monthlyId of [207, 209]) {
         const entry = day1Stations.find(s => s.rawItem && s.rawItem.id === monthlyId);
         assert(Boolean(entry) && entry.untimed === true, `Hijri day 1 monthly deed #${monthlyId} must appear as an untimed entry`);
-        assert(entry?.isMonthly === true, `Hijri day 1 monthly deed #${monthlyId} must emit isMonthly: true`);
+        assert(entry?.isMonthly === undefined, `Hijri day 1 monthly deed #${monthlyId} must not emit dead isMonthly field`);
         assert(entry?.isOccasion === true, `Hijri day 1 monthly deed #${monthlyId} must preserve isOccasion: true`);
       }
       const timesPageSrc = readText("assets/js/pages/times.js");
@@ -1354,7 +1353,7 @@ export async function validateFastingTaxonomy(datasets) {
     name: "fasting-taxonomy",
     ok: errors.length === 0,
     errors,
-    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 standalone day-hour deeds, isMonthly badges (#207/#209), morning_deeds removal, and نافلة الصبح attachment verified`
+    summary: `${CANONICAL_SHELF_ORDER.length} categories (incl. تعلم), fasting classification + imsak/iftar stations + filters, 12 standalone day-hour deeds, monthly deeds (#207/#209) without dead isMonthly, morning_deeds removal, and نافلة الصبح attachment verified`
   };
 }
 

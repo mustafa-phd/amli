@@ -20,7 +20,7 @@ import {
   state, coreHooks, lazyHooks, HIJRI_OFFSET_KEY, TASBIH_STATE_KEY, GREGORIAN_MONTHS_AR,
   formatGregorianDateAr, formatGregorianTimestampAr, formatArCount,
   normalizeUiDigits, isolateLtr, stripArabicTashkeel, bindTablistKeyboard, normalizeAlertPrefs,
-  saveAlertPrefs, parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings,
+  parseSavedLocationRecord, readSavedLocation, normalizeCalcSettings,
   normalizeTimerFilters as normalizeStateTimerFilters
 } from "../../assets/js/state.js";
 import {
@@ -28,7 +28,7 @@ import {
   openHijriAdjustModal, getAccordionItems, toast, dismissToast
 } from "../../assets/js/core-app.js";
 import "../../assets/js/worship-history.js";
-import { syncNotifBtn, handleNotifBtnClick, handleNotifEnableClick, handleNotifDisableClick } from "../../assets/js/notif-ui.js";
+import { saveAlertPrefs, syncNotifBtn, handleNotifBtnClick, handleNotifEnableClick, handleNotifDisableClick } from "../../assets/js/notif-ui.js";
 import { formatCoordFallbackLabel } from "../../assets/js/location-ip.js";
 import { buildDeedUrl, splitReaderArabicSegments, renderReaderArabicSegmentsHtml } from "../../assets/js/pages/aml.js";
 import { getCitationPendingNoticeText, renderProvenanceHtml, renderActSourcePopoverHtml } from "../../assets/js/provenance-popover.js";
@@ -456,10 +456,10 @@ export async function validateUxCore(datasets) {
     const tier = mergedRec.source_tier || (citations[0] && citations[0].source_tier) || "";
     if (tier === "mafatih_only") {
       mafatihOnlyCount++;
-      assert(!provHtml.includes("prov-pending-notice") && !popHtml.includes("source-pop-pending-notice"), `mafatih_only record #${rec.id} must not render pending notice`);
+      assert(!provHtml.includes("prov-pending-notice") && !popHtml.includes("prov-pending-notice"), `mafatih_only record #${rec.id} must not render pending notice`);
     } else if (tier === "structural_note") {
       structuralNoteCount++;
-      assert(!provHtml.includes("prov-pending-notice") && !popHtml.includes("source-pop-pending-notice"), `structural_note record #${rec.id} must not render pending notice`);
+      assert(!provHtml.includes("prov-pending-notice") && !popHtml.includes("prov-pending-notice"), `structural_note record #${rec.id} must not render pending notice`);
     } else if (tier === "source_linked") {
       const hasNumericPage = citations.some(c => typeof c.page === "number" && Number.isFinite(c.page) && c.page >= 1);
       if (!hasNumericPage) {
@@ -469,13 +469,12 @@ export async function validateUxCore(datasets) {
     }
   }
   const synthMafatih = { id: 99901, title: "اختبار مفاتيح", verification_status: "mafatih_only", citations: [{ source_id: "mafatih", book_title: "مفاتيح الجنان", author: "الشيخ عباس القمي", narrator_specificity: "compiler" }] };
-  assert(!renderProvenanceHtml(synthMafatih).includes("prov-pending-notice") && renderProvenanceHtml(synthMafatih).includes("دون تخريج حديثي منفصل") && !renderActSourcePopoverHtml(synthMafatih).includes("source-pop-pending-notice"), "Synthetic mafatih_only record must show compiler context without pending notice");
+  assert(!renderProvenanceHtml(synthMafatih).includes("prov-pending-notice") && renderProvenanceHtml(synthMafatih).includes("دون تخريج حديثي منفصل") && !renderActSourcePopoverHtml(synthMafatih).includes("prov-pending-notice"), "Synthetic mafatih_only record must show compiler context without pending notice");
   const synthStructural = { id: 99902, title: "اختبار ملاحظة", entry_kind: "structural_note", citations: [{ source_id: "mafatih", book_title: "مفاتيح الجنان", author: "الشيخ عباس القمي", attribution_type: "structural_note" }] };
-  assert(!renderProvenanceHtml(synthStructural).includes("prov-pending-notice") && renderProvenanceHtml(synthStructural).includes("مقدمة تحريرية") && !renderActSourcePopoverHtml(synthStructural).includes("source-pop-pending-notice"), "Synthetic structural_note record must show editorial context without pending notice");
+  assert(!renderProvenanceHtml(synthStructural).includes("prov-pending-notice") && renderProvenanceHtml(synthStructural).includes("مقدمة تحريرية") && !renderActSourcePopoverHtml(synthStructural).includes("prov-pending-notice"), "Synthetic structural_note record must show editorial context without pending notice");
 
   const emptySourcesOpts = { sourcesById: new Map(), citationsById: {} };
   const emptyProvBookRe = /<div class="prov-book">\s*<span>\s*<\/span>/;
-  const emptyPopBookRe = /<div class="source-pop-book">\s*<span>\s*<\/span>/;
   const emptyAuthorRowRe = /<dt>المؤلف:<\/dt>\s*<dd>\s*<\/dd>/;
   let blankBookCount = 0;
   let emptyAuthorCount = 0;
@@ -484,7 +483,7 @@ export async function validateUxCore(datasets) {
     const mergedRec = citEntry ? { ...rec, citations: citEntry.citations } : rec;
     const provEmptyHtml = renderProvenanceHtml(mergedRec, emptySourcesOpts);
     const popEmptyHtml = renderActSourcePopoverHtml(mergedRec, emptySourcesOpts);
-    if (emptyProvBookRe.test(provEmptyHtml) || emptyPopBookRe.test(popEmptyHtml)) blankBookCount++;
+    if (emptyProvBookRe.test(provEmptyHtml) || emptyProvBookRe.test(popEmptyHtml)) blankBookCount++;
     if (emptyAuthorRowRe.test(provEmptyHtml)) emptyAuthorCount++;
   }
   assert(blankBookCount === 0 && emptyAuthorCount === 0, `Unresolved compact citations with empty sourcesById must emit 0 blank book titles and 0 empty author rows (got blankBooks=${blankBookCount}, emptyAuthors=${emptyAuthorCount})`);

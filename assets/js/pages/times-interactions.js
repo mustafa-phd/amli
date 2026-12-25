@@ -6,9 +6,10 @@ import {
   $$,
   el,
   coreHooks,
-  TIMER_FILTER_DEFS,
+  TIMER_FILTERS_STORAGE_KEY,
+  writeLocalStorageJson,
+  notifyBackupDataChanged,
   autoEnableAlertsForOptionalOptions,
-  saveTimerFilters,
   state,
   hasResolvedLocation,
   ic,
@@ -43,6 +44,27 @@ import {
 import WorshipSchedule, { worshipCache, getStationTotalSteps } from "../worship-engine.js";
 
 const DEED_SEARCH_DEBOUNCE_MS = 80;
+export const TIMER_FILTER_DEFS = [
+  { key: "obligatory", label: "صلوات الفريضة", lockedAlways: true },
+  { key: "fastObligatory", label: "الصيام الواجب", lockedAlways: true },
+  { key: "nightPrayer", label: "صلاة الليل", lockedAlways: false },
+  { key: "nawafil", label: "نوافل", lockedAlways: false },
+  { key: "taqibat", label: "تعقيبات", lockedAlways: false },
+  { key: "adhkar", label: "أذكار وأدعية", lockedAlways: false },
+  { key: "fastRecommended", label: "الصيام المستحب", lockedAlways: false }
+];
+function saveTimerFilters(filters) {
+  writeLocalStorageJson(TIMER_FILTERS_STORAGE_KEY, {
+    nightPrayer: Boolean(filters.nightPrayer),
+    nawafil: Boolean(filters.nawafil),
+    taqibat: Boolean(filters.taqibat),
+    adhkar: Boolean(filters.adhkar),
+    fastObligatory: Boolean(filters.fastObligatory),
+    fastRecommended: Boolean(filters.fastRecommended),
+    nightPrayerBeforeNawafil: Boolean(filters.nightPrayerBeforeNawafil)
+  });
+  notifyBackupDataChanged();
+}
 const SHELF_TOOLBAR_MIN_DEEDS = 6;
 
 export { buildEmptyStateNode };
@@ -377,14 +399,6 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
 const DRAWER_INITIAL_BATCH_SIZE = 10;
 const DRAWER_CHUNK_SIZE = 10;
 
-function cancelDrawerListBatch(listEl) {
-  if (!listEl || typeof listEl._cancelBatch !== "function") return false;
-  const cancel = listEl._cancelBatch;
-  listEl._cancelBatch = null;
-  cancel();
-  return true;
-}
-
 export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(),
   stationId = ""
@@ -446,7 +460,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     const emptyMode = normQuery ? "search" : (remainingOnly ? "rem" : "empty");
     const emptySig = `${dateKey}|${stationId}|empty|${emptyMode}`;
     if (listEl._renderSig === emptySig && !listEl._cancelBatch) return;
-    cancelDrawerListBatch(listEl);
+    StateMod.cancelNodeBatch?.(listEl);
     const emptyLi = buildEmptyStateNode({
       tag: "li",
       className: "w-drawer-empty",
@@ -501,7 +515,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   }
   const matchSig = `${dateKey}|${stationId}|${usePhases ? 1 : 0}|${sigParts.join(",")}`;
   if (listEl._renderSig === matchSig && !listEl._cancelBatch) return;
-  cancelDrawerListBatch(listEl);
+  StateMod.cancelNodeBatch?.(listEl);
 
   const existingRows = new Map();
   const existingHeaders = new Map();
@@ -587,40 +601,17 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     return row;
   };
 
-  const canBatch = typeof StateMod?.appendNodesInFrames === "function" && desiredSpecs.length > DRAWER_INITIAL_BATCH_SIZE;
   listEl._renderSig = matchSig;
-  if (canBatch) {
-    let batchDone = false;
-    let stopFrames;
-    const onComplete = () => {
-      batchDone = true;
-      if (listEl._cancelBatch === cancelCurrentBatch) listEl._cancelBatch = null;
-    };
-    const cancelCurrentBatch = () => {
-      if (stopFrames) stopFrames();
-      if (!batchDone) listEl._renderSig = "";
-    };
-    listEl._cancelBatch = cancelCurrentBatch;
-    if (listEl.children.length === 0) {
-      stopFrames = StateMod.appendNodesInFrames(listEl, desiredSpecs, {
-        initialCount: DRAWER_INITIAL_BATCH_SIZE,
-        chunkSize: DRAWER_CHUNK_SIZE,
-        renderNode: materializeDrawerNode,
-        onComplete
-      });
-    } else {
-      const initialNodes = desiredSpecs.slice(0, DRAWER_INITIAL_BATCH_SIZE).map(materializeDrawerNode);
-      reconcileChildOrder(listEl, initialNodes);
-      stopFrames = StateMod.appendNodesInFrames(listEl, desiredSpecs.slice(DRAWER_INITIAL_BATCH_SIZE), {
-        initialCount: 0,
-        chunkSize: DRAWER_CHUNK_SIZE,
-        renderNode: materializeDrawerNode,
-        onComplete
-      });
-    }
-    if (batchDone && listEl._cancelBatch === cancelCurrentBatch) {
-      listEl._cancelBatch = null;
-    }
+  if (typeof StateMod?.reconcileNodesInFrames === "function") {
+    StateMod.reconcileNodesInFrames(listEl, desiredSpecs, {
+      initialCount: DRAWER_INITIAL_BATCH_SIZE,
+      chunkSize: DRAWER_CHUNK_SIZE,
+      renderNode: materializeDrawerNode,
+      reconcile: reconcileChildOrder,
+      cancelTarget: listEl,
+      cancelProp: "_cancelBatch",
+      onCancel: () => { listEl._renderSig = ""; }
+    });
   } else {
     reconcileChildOrder(listEl, desiredSpecs.map(materializeDrawerNode));
   }

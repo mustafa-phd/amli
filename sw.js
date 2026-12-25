@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v63';
+const CACHE_NAME = 'amli-v64';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -44,17 +44,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=63',
+  './assets/icons/sprite.svg?v=64',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=63',
-  './assets/css/base.min.css?v=63',
+  './assets/js/skeleton-boot.min.js?v=64',
+  './assets/css/base.min.css?v=64',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=63',
-    './assets/js/pages/times.min.js?v=63',
+    './assets/css/times.min.css?v=64',
+    './assets/js/pages/times.min.js?v=64',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -62,38 +62,38 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=63',
-    './assets/js/pages/calendar.min.js?v=63',
+    './assets/css/calendar.min.css?v=64',
+    './assets/js/pages/calendar.min.js?v=64',
     './assets/js/astro-engine.min.js',
     './assets/js/collections-prefs.min.js',
     './assets/js/catalog-store.min.js',
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=63',
-    './assets/js/pages/library.min.js?v=63',
+    './assets/css/library.min.css?v=64',
+    './assets/js/pages/library.min.js?v=64',
     './assets/js/astro-engine.min.js',
     './assets/js/collections-prefs.min.js',
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=63',
-    './assets/js/pages/tracker.min.js?v=63',
+    './assets/css/tracker.min.css?v=64',
+    './assets/js/pages/tracker.min.js?v=64',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=63',
-    './assets/js/pages/settings.min.js?v=63',
+    './assets/css/settings.min.css?v=64',
+    './assets/js/pages/settings.min.js?v=64',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/notif-ui.min.js',
     './assets/js/collections-prefs.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=63',
-    './assets/css/aml.min.css?v=63',
-    './assets/js/pages/aml.min.js?v=63',
+    './assets/css/deed-shared.min.css?v=64',
+    './assets/css/aml.min.css?v=64',
+    './assets/js/pages/aml.min.js?v=64',
     './assets/js/tasbih-state.min.js',
     './data/sources_catalog.json'
   ]
@@ -130,6 +130,7 @@ async function sanitizeResponse(res) {
   return new Response(body, { status: res.status, statusText: res.statusText, headers });
 }
 
+const cleanIfRedirected = res => (res && res.redirected ? sanitizeResponse(res) : res);
 const offlineResponse = () => new Response('', { status: 503, statusText: 'Offline' });
 const sanitizeOrOffline = res => (res ? sanitizeResponse(res) : offlineResponse());
 
@@ -350,18 +351,42 @@ self.addEventListener('fetch', e => {
   if (url.pathname.endsWith('/data/catalog_manifest.json')) return;
   if (url.pathname === '/v2' || url.pathname.startsWith('/v2/')) return; // v2 manages itself; never cache its pages as the v1 shell
 
+  const scheduleCachePut = (cacheOrPromise, key, response, onFinally = null) => {
+    try {
+      const copy = response.clone();
+      let write = Promise.resolve(cacheOrPromise)
+        .then(c => c.put(key, copy))
+        .catch(() => {});
+      if (typeof onFinally === 'function') write = write.finally(onFinally);
+      if (typeof e.waitUntil === 'function') e.waitUntil(write);
+    } catch {
+      if (typeof onFinally === 'function') onFinally();
+    }
+  };
+
+  const cacheResponseIfOk = async (res, cache, cacheKey) => {
+    if (res && res.ok && res.status === 200) {
+      const clean = await sanitizeResponse(res);
+      if (!clean.redirected) {
+        scheduleCachePut(cache, cacheKey, clean);
+      }
+      return clean;
+    }
+    return res;
+  };
+
   const isAudioPath = url.pathname.includes('/assets/audio/');
 
   if (isAudioPath) {
     e.respondWith((async () => {
       const cache = await getCache(AUDIO_CACHE_NAME);
       const cached = await cache.match(reqUrl);
-      if (cached) return cached.redirected ? sanitizeResponse(cached) : cached;
+      if (cached) return cleanIfRedirected(cached);
 
       while (inflightAudioFetches.has(reqUrl)) {
         await inflightAudioFetches.get(reqUrl).catch(() => {});
         const populated = await cache.match(reqUrl);
-        if (populated) return populated.redirected ? sanitizeResponse(populated) : populated;
+        if (populated) return cleanIfRedirected(populated);
       }
 
       let finishInflight;
@@ -382,16 +407,7 @@ self.addEventListener('fetch', e => {
         if (res && res.ok && res.status === 200) {
           const clean = await sanitizeResponse(res);
           if (!clean.redirected) {
-            try {
-              const copy = clean.clone();
-              const write = Promise.resolve()
-                .then(() => cache.put(reqUrl, copy))
-                .catch(() => {})
-                .finally(releaseInflight);
-              if (typeof e.waitUntil === 'function') e.waitUntil(write);
-            } catch {
-              releaseInflight();
-            }
+            scheduleCachePut(cache, reqUrl, clean, releaseInflight);
             return clean;
           }
           releaseInflight();
@@ -420,25 +436,6 @@ self.addEventListener('fetch', e => {
   );
   const targetCacheName = isDetailRequest ? DETAIL_CACHE_NAME : CACHE_NAME;
   const forceRefresh = e.request.cache === 'reload' || e.request.cache === 'no-cache';
-
-  const scheduleCachePut = (cacheOrPromise, key, response) => {
-    const copy = response.clone();
-    const write = Promise.resolve(cacheOrPromise)
-      .then(c => c.put(key, copy))
-      .catch(() => {});
-    if (typeof e.waitUntil === 'function') e.waitUntil(write);
-  };
-
-  const cacheResponseIfOk = async (res, cache, cacheKey) => {
-    if (res && res.ok && res.status === 200) {
-      const clean = await sanitizeResponse(res);
-      if (!clean.redirected) {
-        scheduleCachePut(cache, cacheKey, clean);
-      }
-      return clean;
-    }
-    return res;
-  };
 
   const networkFirstWithCache = (cacheName = targetCacheName) =>
     fetch(e.request)
@@ -512,7 +509,7 @@ self.addEventListener('fetch', e => {
     e.respondWith(
       getCache(staticCacheName).then(cache =>
         cache.match(cacheKey).then(cached => {
-          if (cached) return cached.redirected ? sanitizeResponse(cached) : cached;
+          if (cached) return cleanIfRedirected(cached);
           return fetchStaticAsset()
             .then(res => {
               if (isNewerVersionedAsset && res && res.ok && res.status === 200) {
@@ -546,7 +543,7 @@ self.addEventListener('fetch', e => {
         await triggerWorkerUpdate();
         return;
       }
-      const clean = res.redirected ? await sanitizeResponse(res) : res;
+      const clean = await cleanIfRedirected(res);
       if (!clean.redirected) {
         const cache = await cachePromise;
         await cache.put(key, clean);
@@ -568,25 +565,17 @@ self.addEventListener('fetch', e => {
       .then(cache => cache.match('./index.html'))
       .then(sanitizeOrOffline);
     const fetchMissAndCache = () => fetch(e.request, { cache: 'no-cache' })
-      .then(res => {
-        if (res && res.redirected) {
-          return sanitizeResponse(res).then(clean => {
-            if (clean && clean.ok && clean.status === 200 && !clean.redirected) {
-              scheduleNavCache(clean);
-            }
-            return clean;
-          });
+      .then(res => Promise.resolve(cleanIfRedirected(res)).then(clean => {
+        if (clean && clean.ok && clean.status === 200 && !clean.redirected) {
+          scheduleNavCache(clean);
         }
-        if (res && res.ok && res.status === 200) {
-          scheduleNavCache(res);
-        }
-        return res;
-      })
+        return clean;
+      }))
       .catch(offlineFallback);
 
     const navResponsePromise = navCachePromise
       .then(cache => cache.match(cacheKey))
-      .then(cached => (cached ? (cached.redirected ? sanitizeResponse(cached) : cached) : fetchMissAndCache()))
+      .then(cached => (cached ? cleanIfRedirected(cached) : fetchMissAndCache()))
       .catch(fetchMissAndCache)
       .then(res => res || offlineFallback());
 
@@ -602,7 +591,7 @@ self.addEventListener('fetch', e => {
   e.respondWith(
     navCachePromise.then(cache =>
       cache.match(cacheKey).then(cached => {
-        if (cached) return cached.redirected ? sanitizeResponse(cached) : cached;
+        if (cached) return cleanIfRedirected(cached);
         return networkPromise.catch(offlineResponse);
       })
     )

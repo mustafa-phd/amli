@@ -6,13 +6,17 @@ import {
   coreHooks,
   lazyHooks,
   ADHAN_CLIPS,
-  LOCKED_OBLIGATORY_ALERT_SET,
-  AUTO_SYNC_ALERT_SET,
+  ALERT_PREFS_KEY,
+  ALERT_PREFS_DEFAULTS_VERSION,
+  LOCKED_OBLIGATORY_ALERT_KEYS,
+  AUTO_SYNC_ALERT_KEYS,
+  isPlainRecord,
+  writeLocalStorageJson,
+  notifyBackupDataChanged,
   isAdhanClipMode,
   resolveStationSoundMode,
   getReferencedAdhanClipIds,
   normalizeAlertPrefs,
-  saveAlertPrefs,
   state,
   getFreshCoreStations,
   ic,
@@ -38,6 +42,17 @@ import {
 } from "./core-app.js";
 
 const BLOCKED_NOTIF_MSG = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
+const LOCKED_OBLIGATORY_ALERT_SET = new Set(LOCKED_OBLIGATORY_ALERT_KEYS);
+const AUTO_SYNC_ALERT_SET = new Set(AUTO_SYNC_ALERT_KEYS);
+function saveAlertPrefs(prefs) {
+  const normalized = normalizeAlertPrefs({
+    ...(isPlainRecord(prefs) ? prefs : {}),
+    defaultsVersion: ALERT_PREFS_DEFAULTS_VERSION
+  });
+  writeLocalStorageJson(ALERT_PREFS_KEY, normalized);
+  notifyBackupDataChanged();
+  return normalized;
+}
 const hasNotificationApi = () => typeof window !== "undefined" && ("Notification" in window);
 const buildStepListHtml = items => items.map(s => `<li>${s}</li>`).join("");
 const bindClick = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
@@ -514,6 +529,7 @@ Object.assign(lazyHooks, {
 });
 
 export {
+  saveAlertPrefs,
   syncAlertPrefsUI,
   syncNotifBtn,
   handleNotifDisableClick,

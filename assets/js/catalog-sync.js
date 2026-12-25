@@ -7,7 +7,6 @@ import {
   MAFATIH_CATALOG_IDB_WARM_KEY,
   MAFATIH_CATALOG_IDB_WARM_HOME_KEY,
   MAFATIH_CATALOG_IDB_WARM_FULL_KEY,
-  MAFATIH_DETAIL_IDB_WARM_KEY,
   isPlainRecord,
   safeGetStorageItem,
   safeSetStorageItem,
@@ -41,6 +40,7 @@ import {
 } from "./catalog-store.js";
 
 const MAFATIH_IDB_NAME = "mafatih_library_db";
+const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 const MAFATIH_IDB_VERSION = 1;
 const MAFATIH_IDB_CATALOG_STORE = "catalog";
 const MAFATIH_IDB_DETAILS_STORE = "details";
@@ -1045,8 +1045,6 @@ export {
   hasCachedLibraryDb,
   readCatalogFromIdb,
   writeCatalogToIdb,
-  readDetailFromIdb,
-  writeChunkToIdb,
   deleteDetailKeysFromIdb,
   readCachedDetailKeysFromIdb,
   resolveDeedByIdForUrl,

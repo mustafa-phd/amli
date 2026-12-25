@@ -181,7 +181,7 @@
   .worship-options-disclosure{margin:0 0 20px}
   .worship-options-panel{padding:12px 14px;gap:10px}
   .worship-timings-row{padding-top:10px}
-  #worshipSections > .sec-title-row:first-child,#worshipSections > .sec-title:first-child{margin-top:4px}
+  #worshipSections > .sec-title-row:first-child{margin-top:4px}
   .sticky-clock-bar{inset-inline-start:var(--nav-rail-w);inset-inline-end:0}
 }
 @media (min-width:1024px){

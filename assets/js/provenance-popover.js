@@ -246,6 +246,51 @@ function resolveItemCitations(itemOrId, options = {}) {
   };
 }
 
+function renderPendingNoticeHtml(text) {
+  return text
+    ? `<p class="prov-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(text)}</span></p>`
+    : "";
+}
+
+function renderCitationListHtml(citations, { variant = "panel" } = {}) {
+  const esc = variant === "panel" ? coreHooks.escapeHtml : escapeHtml;
+  const isPopover = variant === "popover";
+  return `<ul class="prov-list">${citations.map(c => {
+    const f = extractCitationDisplayFields(c);
+    const bookHeadHtml = f.bookTitle
+      ? `<div class="prov-book"><span>${esc(f.bookTitle)}</span>${f.tierPillHtml}</div>`
+      : "";
+    if (isPopover) {
+      const details = [
+        f.authorText ? `المؤلف: ${esc(f.authorText)}` : "",
+        f.editionText ? `الطبعة: ${esc(f.editionText)}` : "",
+        f.narratorText ? `الراوي: ${esc(f.narratorText)}` : "",
+        f.sectionText ? `الباب: ${esc(f.sectionText)}` : "",
+        f.vpNum ? `الموضع: ${esc(f.vpNum)}` : "",
+        !f.hasStructuredLoc && f.volumePageText ? `الموضع: ${esc(f.volumePageText)}` : ""
+      ].filter(Boolean).join(" • ");
+      return `<li class="prov-item">${bookHeadHtml}${details ? `<div class="source-pop-meta">${details}</div>` : ""}${f.noteText ? `<div class="source-pop-note">${esc(f.noteText)}</div>` : ""}</li>`;
+    }
+    const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
+    const metaRows = [
+      f.authorText ? `<div class="prov-row"><dt>المؤلف:</dt><dd>${esc(f.authorText)}</dd></div>` : "",
+      f.editionText ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${esc(f.editionText)}</dd></div>` : "",
+      f.narratorText ? `<div class="prov-row"><dt>الراوي:</dt><dd>${esc(f.narratorText)}</dd></div>` : "",
+      f.sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${esc(f.sectionText)}</dd></div>` : "",
+      f.vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${esc(f.vpNum)}</dd></div>` : "",
+      !f.hasStructuredLoc && f.volumePageText ? `<div class="prov-row"><dt>الموضع:</dt><dd>${esc(f.volumePageText)}</dd></div>` : ""
+    ].filter(Boolean).join("");
+    const metaHtml = metaRows ? `<dl class="prov-meta">${metaRows}</dl>` : "";
+    return `
+      <li class="prov-item">
+        ${bookHeadHtml}
+        ${metaHtml}
+        ${f.noteText ? `<p class="prov-note">${esc(f.noteText)}</p>` : ""}
+      </li>
+    `;
+  }).join("")}</ul>`;
+}
+
 function renderProvenanceHtml(item, options = {}) {
   const escapeHtml = coreHooks.escapeHtml;
   const resolved = resolveItemCitations(item, options);
@@ -260,9 +305,7 @@ function renderProvenanceHtml(item, options = {}) {
   const tier = resolved.verification_tier || coreHooks.getVerificationTier(status, citations, isStructuralIntro);
   const badgeHtml = coreHooks.renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
   const pendingNoticeText = citations.length > 0 ? getCitationPendingNoticeText(citations, tier) : "";
-  const pendingNoticeHtml = pendingNoticeText
-    ? `<p class="prov-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`
-    : "";
+  const pendingNoticeHtml = renderPendingNoticeHtml(pendingNoticeText);
 
   const tierNoticeText = getTierContextNoticeText(tier);
   const tierContextNoticeHtml = tierNoticeText ? `<p class="prov-notice">${tierNoticeText}</p>` : "";
@@ -273,29 +316,7 @@ function renderProvenanceHtml(item, options = {}) {
 
   let bodyHtml = "";
   if (citations.length > 0) {
-    bodyHtml = `<ul class="prov-list">${citations.map(c => {
-      const f = extractCitationDisplayFields(c);
-      const vpLabel = Number.isInteger(c.volume) ? "الجزء والصفحة:" : "الصفحة:";
-      const bookHeadHtml = f.bookTitle
-        ? `<div class="prov-book"><span>${escapeHtml(f.bookTitle)}</span>${f.tierPillHtml}</div>`
-        : "";
-      const metaRows = [
-        f.authorText ? `<div class="prov-row"><dt>المؤلف:</dt><dd>${escapeHtml(f.authorText)}</dd></div>` : "",
-        f.editionText ? `<div class="prov-row"><dt>الطبعة:</dt><dd>${escapeHtml(f.editionText)}</dd></div>` : "",
-        f.narratorText ? `<div class="prov-row"><dt>الراوي:</dt><dd>${escapeHtml(f.narratorText)}</dd></div>` : "",
-        f.sectionText ? `<div class="prov-row"><dt>الباب / الفصل:</dt><dd>${escapeHtml(f.sectionText)}</dd></div>` : "",
-        f.vpNum ? `<div class="prov-row"><dt>${vpLabel}</dt><dd>${escapeHtml(f.vpNum)}</dd></div>` : "",
-        !f.hasStructuredLoc && f.volumePageText ? `<div class="prov-row"><dt>الموضع:</dt><dd>${escapeHtml(f.volumePageText)}</dd></div>` : ""
-      ].filter(Boolean).join("");
-      const metaHtml = metaRows ? `<dl class="prov-meta">${metaRows}</dl>` : "";
-      return `
-      <li class="prov-item">
-        ${bookHeadHtml}
-        ${metaHtml}
-        ${f.noteText ? `<p class="prov-note">${escapeHtml(f.noteText)}</p>` : ""}
-      </li>
-    `;
-    }).join("")}</ul>${tierContextNoticeHtml}${pendingNoticeHtml}${primaryNoteHtml}`;
+    bodyHtml = `${renderCitationListHtml(citations, { variant: "panel" })}${tierContextNoticeHtml}${pendingNoticeHtml}${primaryNoteHtml}`;
   } else if (isStructuralIntro || status === "mafatih_only") {
     bodyHtml = `${primaryNoteHtml}<p class="prov-notice">${getTierContextNoticeText(isStructuralIntro ? "structural_note" : "mafatih_only")}</p>`;
   } else if (primaryNoteHtml) {
@@ -380,32 +401,18 @@ function renderActSourcePopoverHtml(entry, options = {}) {
 
   const parts = [];
   if (citations.length > 0) {
-    parts.push(`<ul class="source-pop-list">${citations.map(c => {
-      const f = extractCitationDisplayFields(c);
-      const details = [
-        f.authorText ? `المؤلف: ${escapeHtml(f.authorText)}` : "",
-        f.editionText ? `الطبعة: ${escapeHtml(f.editionText)}` : "",
-        f.narratorText ? `الراوي: ${escapeHtml(f.narratorText)}` : "",
-        f.sectionText ? `الباب: ${escapeHtml(f.sectionText)}` : "",
-        f.vpNum ? `الموضع: ${escapeHtml(f.vpNum)}` : "",
-        !f.hasStructuredLoc && f.volumePageText ? `الموضع: ${escapeHtml(f.volumePageText)}` : ""
-      ].filter(Boolean).join(" • ");
-      const bookHeadHtml = f.bookTitle
-        ? `<div class="source-pop-book"><span>${escapeHtml(f.bookTitle)}</span>${f.tierPillHtml}</div>`
-        : "";
-      return `<li class="source-pop-item">${bookHeadHtml}${details ? `<div class="source-pop-meta">${details}</div>` : ""}${f.noteText ? `<div class="source-pop-note">${escapeHtml(f.noteText)}</div>` : ""}</li>`;
-    }).join("")}</ul>`);
+    parts.push(renderCitationListHtml(citations, { variant: "popover" }));
     if (tierContextNoticeHtml) {
       parts.push(tierContextNoticeHtml);
     }
-    const pendingNoticeText = getCitationPendingNoticeText(citations, popoverTier);
-    if (pendingNoticeText) {
-      parts.push(`<p class="source-pop-pending-notice" role="note">${ic("info", "s14")}<span>${escapeHtml(pendingNoticeText)}</span></p>`);
+    const pendingNoticeHtml = renderPendingNoticeHtml(getCitationPendingNoticeText(citations, popoverTier));
+    if (pendingNoticeHtml) {
+      parts.push(pendingNoticeHtml);
     }
   } else if (tierContextNoticeHtml) {
     parts.push(tierContextNoticeHtml);
   } else if (item && (popoverTier === "pending_review" || resolved.verification_status !== "verified")) {
-    parts.push(`<p class="source-pop-pending-notice" role="note">${ic("info", "s14")}<span>التخريج الحديثي التفصيلي قيد المراجعة والتوثيق.</span></p>`);
+    parts.push(renderPendingNoticeHtml("التخريج الحديثي التفصيلي قيد المراجعة والتوثيق."));
   }
   if (directSource) {
     parts.push(`<p class="source-pop-line">${escapeHtml(directSource)}</p>`);
