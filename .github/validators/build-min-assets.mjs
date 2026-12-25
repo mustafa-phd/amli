@@ -10,15 +10,17 @@
  */
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { isDirectExecution, repoPath, walkFiles } from "./lib/load-data.mjs";
 import {
   CONTROL_PAREN_KEYWORDS,
   findMatchingDelim,
+  isDirectExecution,
   isExprPrecedingToken,
+  repoPath,
   skipDeclaratorInit,
   skipDefaultInitializer,
-  tokenizeJs
-} from "./lib/js-lexer.mjs";
+  tokenizeJs,
+  walkFiles
+} from "./lib/load-data.mjs";
 
 const RESERVED_WORDS = new Set([
   "await", "break", "case", "catch", "class", "const", "continue", "debugger",

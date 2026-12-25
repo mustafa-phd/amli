@@ -27,7 +27,7 @@ import {
   stripArabicDiacritics,
   REQUIRED_MANIFEST_FILES
 } from "./lib/load-data.mjs";
-import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, compactExecutionWindow, computeVerificationTier, projectCompactCitation } from "./build-timing-catalog.mjs";
+import { HOME_INDEX_FIELDS, HOME_INDEX_OMITTED_FIELDS, buildHomeIndex, buildDetailChunks, compactExecutionWindow, computeVerificationTier, projectCompactCitation } from "./build-catalog.mjs";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { getVerificationTier } from "../../assets/js/provenance-popover.js";
 import * as WorshipStationGuides from "../../assets/js/pages/times-interactions.js";
@@ -35,7 +35,7 @@ import * as WorshipStationGuides from "../../assets/js/pages/times-interactions.
 const HEX32_RE = /^[0-9a-f]{32}$/;
 
 export function validateManifest(datasets) {
-  const errors = [];
+  const { errors, assert } = createAssert();
   const manifest = datasets?.manifest ?? readJson("data/catalog_manifest.json");
 
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
@@ -43,9 +43,7 @@ export function validateManifest(datasets) {
     return { name: "manifest", ok: false, errors, summary: "invalid manifest root" };
   }
 
-  if (!Number.isInteger(manifest.version) || manifest.version < 1) {
-    errors.push(`data/catalog_manifest.json invalid version: ${JSON.stringify(manifest.version)}`);
-  }
+  assert(!(!Number.isInteger(manifest.version) || manifest.version < 1), `data/catalog_manifest.json invalid version: ${JSON.stringify(manifest.version)}`);
 
   const files = manifest.files;
   if (!files || typeof files !== "object" || Array.isArray(files)) {
@@ -57,9 +55,7 @@ export function validateManifest(datasets) {
   const requiredFiles = Array.from(new Set([...REQUIRED_MANIFEST_FILES, ...discoveredDetailChunks]));
 
   for (const required of requiredFiles) {
-    if (!(required in files)) {
-      errors.push(`data/catalog_manifest.json missing required tracked file: ${required}`);
-    }
+    assert((required in files), `data/catalog_manifest.json missing required tracked file: ${required}`);
   }
 
   const entries = Object.entries(files);
@@ -74,9 +70,7 @@ export function validateManifest(datasets) {
       continue;
     }
     const actualHash = sha256Prefix32(targetPath);
-    if (actualHash !== expectedHash) {
-      errors.push(`data/catalog_manifest.json hash mismatch for data/${fname}: expected ${expectedHash}, got ${actualHash}`);
-    }
+    assert(actualHash === expectedHash, `data/catalog_manifest.json hash mismatch for data/${fname}: expected ${expectedHash}, got ${actualHash}`);
   }
 
   return {
@@ -111,7 +105,7 @@ function stableEq(a, b) {
 }
 
 export function validateParity(datasets) {
-  const errors = [];
+  const { errors, assert } = createAssert();
   const { full, index, schedule, buckets } = datasets ?? loadCoreDatasets();
   const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
 
@@ -130,9 +124,7 @@ export function validateParity(datasets) {
       errors.push(`mafatih_full.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
       continue;
     }
-    if (fullById.has(item.id)) {
-      errors.push(`mafatih_full.json duplicate ID ${item.id}`);
-    }
+    assert(!(fullById.has(item.id)), `mafatih_full.json duplicate ID ${item.id}`);
     fullById.set(item.id, item);
   }
 
@@ -142,20 +134,14 @@ export function validateParity(datasets) {
       errors.push(`mafatih_index.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
       continue;
     }
-    if (indexById.has(item.id)) {
-      errors.push(`mafatih_index.json duplicate ID ${item.id}`);
-    }
+    assert(!(indexById.has(item.id)), `mafatih_index.json duplicate ID ${item.id}`);
     indexById.set(item.id, item);
   }
 
-  if (fullById.size !== indexById.size) {
-    errors.push(`Item count mismatch: mafatih_full.json has ${fullById.size}, mafatih_index.json has ${indexById.size}`);
-  }
+  assert(fullById.size === indexById.size, `Item count mismatch: mafatih_full.json has ${fullById.size}, mafatih_index.json has ${indexById.size}`);
 
   for (const id of indexById.keys()) {
-    if (!fullById.has(id)) {
-      errors.push(`ID ${id}: present in data/mafatih_index.json but missing from data/mafatih_full.json`);
-    }
+    assert(fullById.has(id), `ID ${id}: present in data/mafatih_index.json but missing from data/mafatih_full.json`);
   }
 
   // Load all chunk files under data/details/
@@ -169,18 +155,38 @@ export function validateParity(datasets) {
     chunkMap.set(num, parsed);
     for (const idStr of Object.keys(parsed)) {
       const id = Number(idStr);
-      if (!fullById.has(id)) {
-        errors.push(`ID ${idStr}: present in ${rel} but missing from data/mafatih_full.json`);
-      }
-      if (Math.floor(id / DETAIL_CHUNK_STEP) !== num) {
-        errors.push(`ID ${idStr}: stored in ${rel} but expected in data/details/chunk_${Math.floor(id / DETAIL_CHUNK_STEP)}.json`);
-      }
-      if (seenChunkIds.has(id)) {
-        errors.push(`ID ${idStr}: duplicated across detail chunks`);
-      }
+      assert(fullById.has(id), `ID ${idStr}: present in ${rel} but missing from data/mafatih_full.json`);
+      assert(Math.floor(id / DETAIL_CHUNK_STEP) === num, `ID ${idStr}: stored in ${rel} but expected in data/details/chunk_${Math.floor(id / DETAIL_CHUNK_STEP)}.json`);
+      assert(!(seenChunkIds.has(id)), `ID ${idStr}: duplicated across detail chunks`);
       seenChunkIds.add(id);
     }
   }
+
+  const PROJECTED_FIELD_SPECS = {
+    requires_wudu: { expected: f => (f.requires_wudu === true ? true : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'requires_wudu' in ${lbl} must be omitted when false and true when true` },
+    hero_eligible: { expected: f => (f.hero_eligible === true ? true : undefined), msg: (id, lbl) => `ID ${id}: 'hero_eligible' in ${lbl} must be omitted when false and true when true` },
+    schedule_anchor: { expected: f => (f.schedule_anchor === null ? undefined : f.schedule_anchor), msg: (id, lbl) => `ID ${id}: 'schedule_anchor' in ${lbl} must be omitted when null` },
+    content_status: { expected: f => (f.content_status && f.content_status !== "complete" ? f.content_status : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'content_status' in ${lbl} must be omitted when "complete"` },
+    entry_kind: { expected: f => (f.entry_kind && f.entry_kind !== "practice" ? f.entry_kind : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'entry_kind' in ${lbl} must be omitted when "practice"` },
+    verification_status: { expected: f => (f.verification_status && f.verification_status !== "verified" ? f.verification_status : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'verification_status' in ${lbl} must be omitted when "verified"` },
+    timing_label: { expected: f => (typeof f.execution_window?.label_ar === "string" && f.execution_window.label_ar.trim() ? f.execution_window.label_ar.trim() : undefined), strictOmit: true, msg: (id, lbl) => `ID ${id}: 'timing_label' diverges between data/mafatih_full.json and ${lbl}` },
+    execution_window: { eq: (f, p) => stableEq(compactExecutionWindow(f.execution_window), p.execution_window), msg: (id, lbl) => `ID ${id}: 'execution_window' diverges between data/mafatih_full.json and ${lbl}` }
+  };
+  const checkProjectedFields = (id, lbl, fullItem, projected, fields, { skipUndefined = false } = {}) => {
+    for (const field of fields) {
+      const spec = PROJECTED_FIELD_SPECS[field];
+      if (spec) {
+        if (spec.eq) {
+          if (!spec.eq(fullItem, projected)) errors.push(spec.msg(id, lbl));
+        } else {
+          const expected = spec.expected(fullItem);
+          assert(!(projected[field] !== expected || (spec.strictOmit && expected === undefined && field in projected)), spec.msg(id, lbl));
+        }
+      } else if ((!skipUndefined || fullItem[field] !== undefined) && !stableEq(fullItem[field], projected[field])) {
+        errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${lbl}`);
+      }
+    }
+  };
 
   let scheduledCount = 0;
   for (const item of full) {
@@ -192,43 +198,14 @@ export function validateParity(datasets) {
     if (!idxItem) {
       errors.push(`ID ${id}: missing from data/mafatih_index.json`);
     } else {
-      for (const field of INDEX_PARITY_FIELDS) {
-        if (field === "requires_wudu") {
-          const expected = item.requires_wudu === true ? true : undefined;
-          if (idxItem.requires_wudu !== expected) {
-            errors.push(`ID ${id}: 'requires_wudu' in data/mafatih_index.json must be omitted when false and true when true (got ${JSON.stringify(idxItem.requires_wudu)})`);
-          }
-          continue;
-        }
-        if (field === "content_status") {
-          const expected = item.content_status && item.content_status !== "complete" ? item.content_status : undefined;
-          if (idxItem.content_status !== expected || (expected === undefined && "content_status" in idxItem)) {
-            errors.push(`ID ${id}: 'content_status' in data/mafatih_index.json must be omitted when "complete" (got ${JSON.stringify(idxItem.content_status)})`);
-          }
-          continue;
-        }
-        if (field === "entry_kind") {
-          const expected = item.entry_kind && item.entry_kind !== "practice" ? item.entry_kind : undefined;
-          if (idxItem.entry_kind !== expected || (expected === undefined && "entry_kind" in idxItem)) {
-            errors.push(`ID ${id}: 'entry_kind' in data/mafatih_index.json must be omitted when "practice" (got ${JSON.stringify(idxItem.entry_kind)})`);
-          }
-          continue;
-        }
-        if (!stableEq(item[field], idxItem[field])) {
-          errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_index.json`);
-        }
-      }
+      checkProjectedFields(id, "data/mafatih_index.json", item, idxItem, INDEX_PARITY_FIELDS);
       const rawRecurrence = typeof item.execution_window?.recurrence === "string" && item.execution_window.recurrence
         ? item.execution_window.recurrence
         : undefined;
       const expectedRecurrence = rawRecurrence && rawRecurrence !== "anytime" ? rawRecurrence : undefined;
-      if (idxItem.recurrence !== expectedRecurrence || (expectedRecurrence === undefined && "recurrence" in idxItem)) {
-        errors.push(`ID ${id}: hoisted 'recurrence' diverges between data/mafatih_full.json (${JSON.stringify(expectedRecurrence)}) and data/mafatih_index.json (${JSON.stringify(idxItem.recurrence)})`);
-      }
+      assert(!(idxItem.recurrence !== expectedRecurrence || (expectedRecurrence === undefined && "recurrence" in idxItem)), `ID ${id}: hoisted 'recurrence' diverges between data/mafatih_full.json (${JSON.stringify(expectedRecurrence)}) and data/mafatih_index.json (${JSON.stringify(idxItem.recurrence)})`);
       for (const omittedField of INDEX_OMITTED_FIELDS) {
-        if (omittedField in idxItem) {
-          errors.push(`ID ${id}: omitted field '${omittedField}' must not appear in slim data/mafatih_index.json`);
-        }
+        assert(!(omittedField in idxItem), `ID ${id}: omitted field '${omittedField}' must not appear in slim data/mafatih_index.json`);
       }
     }
 
@@ -247,76 +224,21 @@ export function validateParity(datasets) {
       errors.push(`ID ${id}: missing from ${chunkRel}`);
     } else {
       for (const omittedField of DETAIL_CHUNK_OMITTED_FIELDS) {
-        if (omittedField in detail) {
-          errors.push(`ID ${id}: omitted field '${omittedField}' must not appear in ${chunkRel}`);
-        }
+        assert(!(omittedField in detail), `ID ${id}: omitted field '${omittedField}' must not appear in ${chunkRel}`);
       }
-      for (const field of DETAIL_CHUNK_FIELDS) {
-        if (field === "requires_wudu") {
-          const expected = item.requires_wudu === true ? true : undefined;
-          if (detail.requires_wudu !== expected || (expected === undefined && "requires_wudu" in detail)) {
-            errors.push(`ID ${id}: 'requires_wudu' in ${chunkRel} must be omitted when false and true when true`);
-          }
-          continue;
-        }
-        if (field === "content_status") {
-          const expected = item.content_status && item.content_status !== "complete" ? item.content_status : undefined;
-          if (detail.content_status !== expected || (expected === undefined && "content_status" in detail)) {
-            errors.push(`ID ${id}: 'content_status' in ${chunkRel} must be omitted when "complete"`);
-          }
-          continue;
-        }
-        if (field === "entry_kind") {
-          const expected = item.entry_kind && item.entry_kind !== "practice" ? item.entry_kind : undefined;
-          if (detail.entry_kind !== expected || (expected === undefined && "entry_kind" in detail)) {
-            errors.push(`ID ${id}: 'entry_kind' in ${chunkRel} must be omitted when "practice"`);
-          }
-          continue;
-        }
-        if (field === "verification_status") {
-          const expected = item.verification_status && item.verification_status !== "verified" ? item.verification_status : undefined;
-          if (detail.verification_status !== expected || (expected === undefined && "verification_status" in detail)) {
-            errors.push(`ID ${id}: 'verification_status' in ${chunkRel} must be omitted when "verified"`);
-          }
-          continue;
-        }
-        if (field === "timing_label") {
-          const expected = typeof item.execution_window?.label_ar === "string" && item.execution_window.label_ar.trim()
-            ? item.execution_window.label_ar.trim()
-            : undefined;
-          if (detail.timing_label !== expected || (expected === undefined && "timing_label" in detail)) {
-            errors.push(`ID ${id}: 'timing_label' diverges between data/mafatih_full.json and ${chunkRel}`);
-          }
-          continue;
-        }
-        if (item[field] !== undefined && !stableEq(detail[field], item[field])) {
-          errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
-        }
-      }
+      checkProjectedFields(id, chunkRel, item, detail, DETAIL_CHUNK_FIELDS, { skipUndefined: true });
       for (const field of CHUNK_STRING_FIELDS) {
-        if ((detail[field] ?? "") !== (item[field] ?? "")) {
-          errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
-        }
+        assert((detail[field] ?? "") === (item[field] ?? ""), `ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
       }
-      if (!Array.isArray(detail.citations)) {
-        errors.push(`ID ${id}: missing compact 'citations' array in ${chunkRel}`);
-      }
-      if (!("subtemporal" in detail)) {
-        errors.push(`ID ${id}: missing 'subtemporal' in ${chunkRel}`);
-      }
+      assert(Array.isArray(detail.citations), `ID ${id}: missing compact 'citations' array in ${chunkRel}`);
+      assert(("subtemporal" in detail), `ID ${id}: missing 'subtemporal' in ${chunkRel}`);
       for (const field of CHUNK_OPTIONAL_FIELDS) {
-        if (!stableEq(detail[field], item[field])) {
-          errors.push(`ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
-        }
+        assert(!(!stableEq(detail[field], item[field])), `ID ${id}: '${field}' diverges between data/mafatih_full.json and ${chunkRel}`);
       }
     }
 
-    if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
-      errors.push(`ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
-    }
-    if (item.entry_kind === "reference_note" && !VALID_REFERENCE_NOTE_TYPES.has(item.type)) {
-      errors.push(`ID ${id} (reference_note): invalid practice-only type ${JSON.stringify(item.type)}`);
-    }
+    assert(VALID_ENTRY_KINDS.has(item.entry_kind), `ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
+    assert(!(item.entry_kind === "reference_note" && !VALID_REFERENCE_NOTE_TYPES.has(item.type)), `ID ${id} (reference_note): invalid practice-only type ${JSON.stringify(item.type)}`);
     if (EXPECTED_RECLASSIFIED_REFERENCE_TYPES.has(id) && item.type !== EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id)) {
       errors.push(
         `ID ${id}: expected reclassified reference_note type ${JSON.stringify(EXPECTED_RECLASSIFIED_REFERENCE_TYPES.get(id))}, got ${JSON.stringify(item.type)}`
@@ -346,15 +268,11 @@ export function validateParity(datasets) {
   }
 
   for (const idStr of Object.keys(schedule)) {
-    if (!fullById.has(Number(idStr))) {
-      errors.push(`ID ${idStr}: present in data/calendar_schedule.json but missing from data/mafatih_full.json`);
-    }
+    assert(fullById.has(Number(idStr)), `ID ${idStr}: present in data/calendar_schedule.json but missing from data/mafatih_full.json`);
     const rules = schedule[idStr];
     if (Array.isArray(rules)) {
       for (const r of rules) {
-        if (r && typeof r === "object" && "is_eve" in r && r.is_eve === false) {
-          errors.push(`ID ${idStr}: calendar_schedule.json rule must omit redundant is_eve: false`);
-        }
+        assert(!(r && typeof r === "object" && "is_eve" in r && r.is_eve === false), `ID ${idStr}: calendar_schedule.json rule must omit redundant is_eve: false`);
       }
     }
   }
@@ -371,12 +289,8 @@ export function validateParity(datasets) {
           errors.push(`data/calendar_schedule.json buckets.${sec}["${k}"] must be omitted when empty`);
           continue;
         }
-        if (Array.isArray(b.eve_after_sunset) && b.eve_after_sunset.length === 0) {
-          errors.push(`data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty eve_after_sunset array`);
-        }
-        if (Array.isArray(b.daytime) && b.daytime.length === 0) {
-          errors.push(`data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty daytime array`);
-        }
+        assert(!(Array.isArray(b.eve_after_sunset) && b.eve_after_sunset.length === 0), `data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty eve_after_sunset array`);
+        assert(!(Array.isArray(b.daytime) && b.daytime.length === 0), `data/calendar_schedule.json buckets.${sec}["${k}"] must omit empty daytime array`);
       }
     }
   }
@@ -391,9 +305,7 @@ export function validateParity(datasets) {
         errors.push(`mafatih_home_index.json contains item with non-integer id: ${JSON.stringify(item?.id)}`);
         continue;
       }
-      if (homeById.has(item.id)) {
-        errors.push(`mafatih_home_index.json duplicate ID ${item.id}`);
-      }
+      assert(!(homeById.has(item.id)), `mafatih_home_index.json duplicate ID ${item.id}`);
       homeById.set(item.id, item);
       const fullItem = fullById.get(item.id);
       if (!fullItem) {
@@ -401,56 +313,9 @@ export function validateParity(datasets) {
         continue;
       }
       for (const omitted of HOME_INDEX_OMITTED_FIELDS) {
-        if (omitted in item) {
-          errors.push(`ID ${item.id}: omitted field '${omitted}' must not appear in data/mafatih_home_index.json`);
-        }
+        assert(!(omitted in item), `ID ${item.id}: omitted field '${omitted}' must not appear in data/mafatih_home_index.json`);
       }
-      for (const field of HOME_INDEX_FIELDS) {
-        if (field === "requires_wudu") {
-          const expected = fullItem.requires_wudu === true ? true : undefined;
-          if (item.requires_wudu !== expected) {
-            errors.push(`ID ${item.id}: 'requires_wudu' in data/mafatih_home_index.json must be omitted when false and true when true`);
-          }
-          continue;
-        }
-        if (field === "hero_eligible") {
-          const expected = fullItem.hero_eligible === true ? true : undefined;
-          if (item.hero_eligible !== expected) {
-            errors.push(`ID ${item.id}: 'hero_eligible' in data/mafatih_home_index.json must be omitted when false and true when true`);
-          }
-          continue;
-        }
-        if (field === "schedule_anchor") {
-          const expected = fullItem.schedule_anchor === null ? undefined : fullItem.schedule_anchor;
-          if (item.schedule_anchor !== expected) {
-            errors.push(`ID ${item.id}: 'schedule_anchor' in data/mafatih_home_index.json must be omitted when null`);
-          }
-          continue;
-        }
-        if (field === "content_status") {
-          const expected = fullItem.content_status && fullItem.content_status !== "complete" ? fullItem.content_status : undefined;
-          if (item.content_status !== expected || (expected === undefined && "content_status" in item)) {
-            errors.push(`ID ${item.id}: 'content_status' in data/mafatih_home_index.json must be omitted when "complete"`);
-          }
-          continue;
-        }
-        if (field === "entry_kind") {
-          const expected = fullItem.entry_kind && fullItem.entry_kind !== "practice" ? fullItem.entry_kind : undefined;
-          if (item.entry_kind !== expected || (expected === undefined && "entry_kind" in item)) {
-            errors.push(`ID ${item.id}: 'entry_kind' in data/mafatih_home_index.json must be omitted when "practice"`);
-          }
-          continue;
-        }
-        if (field === "execution_window") {
-          if (!stableEq(compactExecutionWindow(fullItem.execution_window), item.execution_window)) {
-            errors.push(`ID ${item.id}: 'execution_window' diverges between data/mafatih_full.json and data/mafatih_home_index.json`);
-          }
-          continue;
-        }
-        if (!stableEq(fullItem[field], item[field])) {
-          errors.push(`ID ${item.id}: '${field}' diverges between data/mafatih_full.json and data/mafatih_home_index.json`);
-        }
-      }
+      checkProjectedFields(item.id, "data/mafatih_home_index.json", fullItem, item, HOME_INDEX_FIELDS);
       if (item.schedule_mode === "excluded") {
         errors.push(`ID ${item.id}: excluded row must not appear in data/mafatih_home_index.json`);
       } else if (item.execution_window?.recurrence === "anytime") {
@@ -458,23 +323,17 @@ export function validateParity(datasets) {
       }
     }
     for (const excludedId of [20, 143, 555]) {
-      if (homeById.has(excludedId)) {
-        errors.push(`ID ${excludedId}: excluded duplicate must be omitted from data/mafatih_home_index.json`);
-      }
+      assert(!(homeById.has(excludedId)), `ID ${excludedId}: excluded duplicate must be omitted from data/mafatih_home_index.json`);
     }
     const item182 = fullById.get(182);
     if (!item182) {
       errors.push("ID 182: missing from data/mafatih_full.json");
     } else {
       const cls182 = classifyWorshipItem(item182);
-      if (cls182.mode !== "timed" || cls182.anchor !== "fajr") {
-        errors.push(`ID 182: classifyWorshipItem expected mode='timed' anchor='fajr', got mode=${JSON.stringify(cls182.mode)} anchor=${JSON.stringify(cls182.anchor)}`);
-      }
+      assert(!(cls182.mode !== "timed" || cls182.anchor !== "fajr"), `ID 182: classifyWorshipItem expected mode='timed' anchor='fajr', got mode=${JSON.stringify(cls182.mode)} anchor=${JSON.stringify(cls182.anchor)}`);
     }
     for (const item of homeIndex) {
-      if (item?.canonical_id !== undefined && !homeById.has(item.canonical_id)) {
-        errors.push(`ID ${item.id}: canonical_id target ${item.canonical_id} missing from data/mafatih_home_index.json`);
-      }
+      assert(!(item?.canonical_id !== undefined && !homeById.has(item.canonical_id)), `ID ${item.id}: canonical_id target ${item.canonical_id} missing from data/mafatih_home_index.json`);
     }
     const expectedHome = buildHomeIndex(full, buckets);
     const expectedHomeById = new Map(expectedHome.map(item => [item.id, item]));
@@ -484,31 +343,23 @@ export function validateParity(datasets) {
       );
     }
     for (const id of expectedHomeById.keys()) {
-      if (!homeById.has(id)) {
-        errors.push(`ID ${id}: expected in data/mafatih_home_index.json but missing`);
-      }
+      assert(homeById.has(id), `ID ${id}: expected in data/mafatih_home_index.json but missing`);
     }
     for (const id of homeById.keys()) {
-      if (!expectedHomeById.has(id)) {
-        errors.push(`ID ${id}: unexpected extra row in data/mafatih_home_index.json`);
-      }
+      assert(expectedHomeById.has(id), `ID ${id}: unexpected extra row in data/mafatih_home_index.json`);
     }
   }
 
   // 6. Combined detail chunk exact structural parity
   const expectedDetailChunks = buildDetailChunks(full);
-  if (chunkMap.size !== expectedDetailChunks.size) {
-    errors.push(`Combined detail chunk count mismatch: expected ${expectedDetailChunks.size}, got ${chunkMap.size}`);
-  }
+  assert(chunkMap.size === expectedDetailChunks.size, `Combined detail chunk count mismatch: expected ${expectedDetailChunks.size}, got ${chunkMap.size}`);
   for (const [chunkNum, expectedChunk] of expectedDetailChunks.entries()) {
     const actualChunk = chunkMap.get(chunkNum);
     if (!actualChunk) {
       errors.push(`Missing combined detail chunk data/details/chunk_${chunkNum}.json`);
       continue;
     }
-    if (!stableEq(actualChunk, expectedChunk)) {
-      errors.push(`Combined detail chunk data/details/chunk_${chunkNum}.json diverges from buildDetailChunks(full)`);
-    }
+    assert(!(!stableEq(actualChunk, expectedChunk)), `Combined detail chunk data/details/chunk_${chunkNum}.json diverges from buildDetailChunks(full)`);
   }
 
   return {
@@ -612,16 +463,10 @@ export function validateDuplicates(datasets) {
   ];
   for (const [dupId, canonId] of expectedCanonicalLinks) {
     const item = byId.get(dupId);
-    assert(
-      Boolean(item) && item.canonical_id === canonId && item.schedule_mode === "excluded",
-      `ID ${dupId}: expected canonical_id=${canonId} with schedule_mode='excluded' (got canonical_id=${JSON.stringify(item?.canonical_id)}, schedule_mode=${JSON.stringify(item?.schedule_mode)})`
-    );
+    assert(Boolean(item) && item.canonical_id === canonId && item.schedule_mode === "excluded", `ID ${dupId}: expected canonical_id=${canonId} with schedule_mode='excluded' (got canonical_id=${JSON.stringify(item?.canonical_id)}, schedule_mode=${JSON.stringify(item?.schedule_mode)})`);
   }
   const item77 = byId.get(77);
-  assert(
-    Boolean(item77) && item77.canonical_id === undefined && item77.schedule_mode !== "excluded",
-    `ID 77 (المناجاة الخمس عشرة): must remain a standalone anthology without canonical_id or schedule_mode='excluded' (got canonical_id=${JSON.stringify(item77?.canonical_id)}, schedule_mode=${JSON.stringify(item77?.schedule_mode)})`
-  );
+  assert(Boolean(item77) && item77.canonical_id === undefined && item77.schedule_mode !== "excluded", `ID 77 (المناجاة الخمس عشرة): must remain a standalone anthology without canonical_id or schedule_mode='excluded' (got canonical_id=${JSON.stringify(item77?.canonical_id)}, schedule_mode=${JSON.stringify(item77?.schedule_mode)})`);
   // Reject any lossy canonical_id redirect where source text is more than 2x the target text
   for (const item of full) {
     if (item.canonical_id === undefined) continue;
@@ -637,26 +482,15 @@ export function validateDuplicates(datasets) {
   }
   const item432 = byId.get(432);
   const item475 = byId.get(475);
-  assert(
-    Boolean(item432) && item432.canonical_id === undefined && item432.schedule_mode !== "excluded" &&
-    Boolean(item475) && item475.canonical_id === undefined && item475.schedule_mode !== "excluded",
-    "IDs 432 and 475 must remain distinct unlinked practices"
-  );
+  assert(Boolean(item432) && item432.canonical_id === undefined && item432.schedule_mode !== "excluded" && Boolean(item475) && item475.canonical_id === undefined && item475.schedule_mode !== "excluded", "IDs 432 and 475 must remain distinct unlinked practices");
   // Wave 15: ID 502 (Salat for Forgiveness of Sins) must NOT link to unrelated ID 492 (Salat al-Hajah with Hawqalah)
   const item492 = byId.get(492);
   const item502 = byId.get(502);
-  assert(
-    Boolean(item492) && item492.canonical_id === undefined && item492.schedule_mode !== "excluded" &&
-    Boolean(item502) && item502.canonical_id === undefined && item502.schedule_mode !== "excluded",
-    `IDs 492 and 502 must remain distinct unlinked practices (got 502 canonical_id=${JSON.stringify(item502?.canonical_id)}, schedule_mode=${JSON.stringify(item502?.schedule_mode)})`
-  );
+  assert(Boolean(item492) && item492.canonical_id === undefined && item492.schedule_mode !== "excluded" && Boolean(item502) && item502.canonical_id === undefined && item502.schedule_mode !== "excluded", `IDs 492 and 502 must remain distinct unlinked practices (got 502 canonical_id=${JSON.stringify(item502?.canonical_id)}, schedule_mode=${JSON.stringify(item502?.schedule_mode)})`);
   // Wave 15: Distinct canonical pairs (308/374, 139/176, 328/383) and Wave 16 distinct fever ta'widh narrations (525/527) must remain active unlinked practices
   for (const distinctId of [308, 374, 139, 176, 328, 383, 525, 527]) {
     const dItem = byId.get(distinctId);
-    assert(
-      Boolean(dItem) && dItem.canonical_id === undefined && dItem.schedule_mode !== "excluded",
-      `ID ${distinctId}: must remain a distinct active practice without canonical_id or schedule_mode='excluded'`
-    );
+    assert(Boolean(dItem) && dItem.canonical_id === undefined && dItem.schedule_mode !== "excluded", `ID ${distinctId}: must remain a distinct active practice without canonical_id or schedule_mode='excluded'`);
   }
 
   // 2. Pairwise overlap & composite container detection across active unlinked practices
@@ -736,7 +570,7 @@ const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
 ]);
 
 export function validateOrphans() {
-  const errors = [];
+  const { errors, assert } = createAssert();
 
   // 1. Collect all static runtime references to data/* across assets/js/*.js, sw.js, and HTML pages
   const referenced = new Set();
@@ -1056,7 +890,7 @@ function hasDirectProphetOrImamFadilaAttribution(fadila) {
 }
 
 export function validateCitations(datasets) {
-  const errors = [];
+  const { errors, assert } = createAssert();
   const { full, sources, citations } = datasets ?? loadCoreDatasets();
 
   if (!Array.isArray(sources) || sources.length === 0) {
@@ -1076,16 +910,10 @@ export function validateCitations(datasets) {
       continue;
     }
     for (const field of ["source_id", "book_title", "author", "edition"]) {
-      if (typeof src[field] !== "string" || !src[field].trim()) {
-        errors.push(`sources_catalog.json[${i}] (${src.source_id ?? "unknown"}): missing or empty '${field}'`);
-      }
+      assert(!(typeof src[field] !== "string" || !src[field].trim()), `sources_catalog.json[${i}] (${src.source_id ?? "unknown"}): missing or empty '${field}'`);
     }
-    if (!VALID_SOURCE_TIERS.has(src.source_tier)) {
-      errors.push(`sources_catalog.json[${i}] (${src.source_id ?? "unknown"}): invalid or missing 'source_tier' ${JSON.stringify(src.source_tier)}`);
-    }
-    if (sourceById.has(src.source_id)) {
-      errors.push(`sources_catalog.json duplicate source_id: ${src.source_id}`);
-    }
+    assert(VALID_SOURCE_TIERS.has(src.source_tier), `sources_catalog.json[${i}] (${src.source_id ?? "unknown"}): invalid or missing 'source_tier' ${JSON.stringify(src.source_tier)}`);
+    assert(!(sourceById.has(src.source_id)), `sources_catalog.json duplicate source_id: ${src.source_id}`);
     sourceById.set(src.source_id, src);
   }
 
@@ -1102,9 +930,7 @@ export function validateCitations(datasets) {
 
   for (const item of full) {
     const idStr = String(item.id);
-    if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
-      errors.push(`ID ${idStr}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
-    }
+    assert(VALID_ENTRY_KINDS.has(item.entry_kind), `ID ${idStr}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
     const chunkPath = `data/details/chunk_${Math.floor(item.id / DETAIL_CHUNK_STEP)}.json`;
     const entry = citations[idStr];
     if (!entry || typeof entry !== "object") {
@@ -1112,15 +938,9 @@ export function validateCitations(datasets) {
       continue;
     }
 
-    if (!VALID_VERIFICATION_STATUSES.has(item.verification_status)) {
-      errors.push(`ID ${idStr}: invalid verification_status in mafatih_full.json: ${JSON.stringify(item.verification_status)}`);
-    }
-    if (!VALID_VERIFICATION_STATUSES.has(entry.verification_status)) {
-      errors.push(`ID ${idStr}: invalid verification_status in ${chunkPath}: ${JSON.stringify(entry.verification_status)}`);
-    }
-    if (entry.verification_status !== item.verification_status) {
-      errors.push(`ID ${idStr}: verification_status diverges (${item.verification_status} vs ${entry.verification_status})`);
-    }
+    assert(VALID_VERIFICATION_STATUSES.has(item.verification_status), `ID ${idStr}: invalid verification_status in mafatih_full.json: ${JSON.stringify(item.verification_status)}`);
+    assert(VALID_VERIFICATION_STATUSES.has(entry.verification_status), `ID ${idStr}: invalid verification_status in ${chunkPath}: ${JSON.stringify(entry.verification_status)}`);
+    assert(entry.verification_status === item.verification_status, `ID ${idStr}: verification_status diverges (${item.verification_status} vs ${entry.verification_status})`);
 
     const fullCits = Array.isArray(item.citations) ? item.citations : [];
     const byIdCits = Array.isArray(entry.citations) ? entry.citations : null;
@@ -1146,15 +966,9 @@ export function validateCitations(datasets) {
       isStructuralIntro,
       sourceById
     );
-    if (!VALID_VERIFY_TIERS.has(item.verification_tier)) {
-      errors.push(`ID ${idStr}: invalid verification_tier ${JSON.stringify(item.verification_tier)}`);
-    }
-    if (expectedTier !== runtimeTier) {
-      errors.push(`ID ${idStr}: build-to-runtime verification_tier mismatch (sync=${JSON.stringify(expectedTier)} vs core-app=${JSON.stringify(runtimeTier)})`);
-    }
-    if (item.verification_tier !== expectedTier) {
-      errors.push(`ID ${idStr}: verification_tier diverges (stored ${JSON.stringify(item.verification_tier)} vs expected ${JSON.stringify(expectedTier)})`);
-    }
+    assert(VALID_VERIFY_TIERS.has(item.verification_tier), `ID ${idStr}: invalid verification_tier ${JSON.stringify(item.verification_tier)}`);
+    assert(expectedTier === runtimeTier, `ID ${idStr}: build-to-runtime verification_tier mismatch (sync=${JSON.stringify(expectedTier)} vs core-app=${JSON.stringify(runtimeTier)})`);
+    assert(item.verification_tier === expectedTier, `ID ${idStr}: verification_tier diverges (stored ${JSON.stringify(item.verification_tier)} vs expected ${JSON.stringify(expectedTier)})`);
 
     const isDaily = item.temporal === DAILY_TEMPORAL;
     const hasTitleAttribution = hasDirectProphetOrImamTitleAttribution(item.title);
@@ -1164,14 +978,10 @@ export function validateCitations(datasets) {
 
     // Devotional-opening guard: verbatim prayer/tasbih/ziyarah openings cannot be reference_note or biographical/geographical mafatih_only notes
     if (DEVOTIONAL_OPENING_FORMULA_RE.test(fullArabicNorm)) {
-      if (item.entry_kind === "reference_note" && !/وقد\s+وردت\s+الروايات/.test(fullArabicNorm)) {
-        errors.push(`ID ${idStr}: verbatim devotional opening must not be classified as entry_kind='reference_note'`);
-      }
+      assert(!(item.entry_kind === "reference_note" && !/وقد\s+وردت\s+الروايات/.test(fullArabicNorm)), `ID ${idStr}: verbatim devotional opening must not be classified as entry_kind='reference_note'`);
       for (let ci = 0; ci < byIdCits.length; ci++) {
         const cNoteNorm = normalizeArabicCore(byIdCits[ci]?.note || "");
-        if (byIdCits[ci]?.source_id === "mafatih_al_jinan" && BIOGRAPHICAL_OR_GEO_NOTE_RE.test(cNoteNorm)) {
-          errors.push(`ID ${idStr} citation[${ci}]: verbatim devotional opening contradicts biographical/geographical mafatih_only note`);
-        }
+        assert(!(byIdCits[ci]?.source_id === "mafatih_al_jinan" && BIOGRAPHICAL_OR_GEO_NOTE_RE.test(cNoteNorm)), `ID ${idStr} citation[${ci}]: verbatim devotional opening contradicts biographical/geographical mafatih_only note`);
       }
     }
     if (item.entry_kind === "practice") {
@@ -1179,20 +989,12 @@ export function validateCitations(datasets) {
       if (item.verification_tier === "secondary_linked") secondaryLinkedPracticeCount++;
     }
 
-    if (isDaily && byIdCits.length === 0) {
-      errors.push(`ID ${idStr}: daily practice must not have an empty citations array`);
-    }
-    if (EDITORIAL_INTRO_IDS.has(item.id) && byIdCits.length === 0) {
-      errors.push(`ID ${idStr}: editorial introduction must include explicit provenance citation`);
-    }
+    assert(!(isDaily && byIdCits.length === 0), `ID ${idStr}: daily practice must not have an empty citations array`);
+    assert(!(EDITORIAL_INTRO_IDS.has(item.id) && byIdCits.length === 0), `ID ${idStr}: editorial introduction must include explicit provenance citation`);
     if (PHASE_A_CORE_DAILY_IDS.has(item.id)) {
-      if (item.verification_status !== "verified") {
-        errors.push(`ID ${idStr}: core daily practice must have verification_status 'verified'`);
-      }
+      assert(item.verification_status === "verified", `ID ${idStr}: core daily practice must have verification_status 'verified'`);
       const expectedCoreTier = PHASE_A_EXPECTED_TIERS.get(item.id) ?? "page_verified";
-      if (item.verification_tier !== expectedCoreTier) {
-        errors.push(`ID ${idStr}: core daily practice must have verification_tier '${expectedCoreTier}' (got ${JSON.stringify(item.verification_tier)})`);
-      }
+      assert(item.verification_tier === expectedCoreTier, `ID ${idStr}: core daily practice must have verification_tier '${expectedCoreTier}' (got ${JSON.stringify(item.verification_tier)})`);
       // ID 305 (Fajr ziyarah for Imam al-Mahdi) is a compiled ziyarah from Misbah al-Za'ir / Bihar vol. 99 p. 114
       // with compiler provenance rather than a fabricated Imam attribution.
       const hasVerifiedNumericAndSpecific = byIdCits.some(
@@ -1201,9 +1003,7 @@ export function validateCitations(datasets) {
           Number.isInteger(c.page) &&
           c.page >= 1
       );
-      if (!hasVerifiedNumericAndSpecific) {
-        errors.push(`ID ${idStr}: core daily practice must have at least one specific-narrator citation with numeric page`);
-      }
+      assert(hasVerifiedNumericAndSpecific, `ID ${idStr}: core daily practice must have at least one specific-narrator citation with numeric page`);
     }
 
     const existingSourceIds = new Set(byIdCits.map(c => c?.source_id).filter(Boolean));
@@ -1268,9 +1068,7 @@ export function validateCitations(datasets) {
     }
 
     // Reject secondary-only entries claiming primary hadith sources in citations[].note
-    if (!hasPrimarySource && hasSecondarySource && SECONDARY_PRIMARY_CLAIM_RE.test(noteNorm)) {
-      errors.push(`ID ${idStr}: secondary-only entry claims primary hadith sources in citations[].note`);
-    }
+    assert(!(!hasPrimarySource && hasSecondarySource && SECONDARY_PRIMARY_CLAIM_RE.test(noteNorm)), `ID ${idStr}: secondary-only entry claims primary hadith sources in citations[].note`);
 
     for (let i = 0; i < byIdCits.length; i++) {
       totalCitations++;
@@ -1281,57 +1079,27 @@ export function validateCitations(datasets) {
         errors.push(`ID ${idStr} citation[${i}]: unknown source_id ${JSON.stringify(cc?.source_id)}`);
         continue;
       }
-      if (src.book_title !== fc.primary_book) {
-        errors.push(`ID ${idStr} citation[${i}]: book_title mismatch (${src.book_title} vs ${fc.primary_book})`);
-      }
-      if (src.author !== fc.author) {
-        errors.push(`ID ${idStr} citation[${i}]: author mismatch (${src.author} vs ${fc.author})`);
-      }
-      if (cc.source_id !== fc.source_id) {
-        errors.push(`ID ${idStr} citation[${i}]: source_id mismatch (${cc.source_id} vs ${fc.source_id})`);
-      }
-      if (src.edition !== fc.edition) {
-        errors.push(`ID ${idStr} citation[${i}]: edition mismatch (${src.edition} vs ${fc.edition})`);
-      }
-      if (src.source_tier !== fc.source_tier) {
-        errors.push(`ID ${idStr} citation[${i}]: source_tier mismatch (${src.source_tier} vs ${fc.source_tier})`);
-      }
+      assert(src.book_title === fc.primary_book, `ID ${idStr} citation[${i}]: book_title mismatch (${src.book_title} vs ${fc.primary_book})`);
+      assert(src.author === fc.author, `ID ${idStr} citation[${i}]: author mismatch (${src.author} vs ${fc.author})`);
+      assert(cc.source_id === fc.source_id, `ID ${idStr} citation[${i}]: source_id mismatch (${cc.source_id} vs ${fc.source_id})`);
+      assert(src.edition === fc.edition, `ID ${idStr} citation[${i}]: edition mismatch (${src.edition} vs ${fc.edition})`);
+      assert(src.source_tier === fc.source_tier, `ID ${idStr} citation[${i}]: source_tier mismatch (${src.source_tier} vs ${fc.source_tier})`);
 
       // Structured citation schema validation
-      if (typeof cc.narrator !== "string" || !cc.narrator.trim()) {
-        errors.push(`ID ${idStr} citation[${i}]: missing or empty 'narrator'`);
-      }
-      if (typeof cc.section !== "string" || !cc.section.trim()) {
-        errors.push(`ID ${idStr} citation[${i}]: missing or empty 'section'`);
-      }
-      if (!VALID_NARRATOR_SPECIFICITIES.has(cc.narrator_specificity)) {
-        errors.push(`ID ${idStr} citation[${i}]: invalid 'narrator_specificity' ${JSON.stringify(cc.narrator_specificity)}`);
-      }
-      if (cc.volume !== undefined && (!Number.isInteger(cc.volume) || cc.volume < 1)) {
-        errors.push(`ID ${idStr} citation[${i}]: 'volume' must be a positive integer when present`);
-      }
-      if (cc.page !== undefined && (!Number.isInteger(cc.page) || cc.page < 1)) {
-        errors.push(`ID ${idStr} citation[${i}]: 'page' must be a positive integer when present`);
-      }
+      assert(!(typeof cc.narrator !== "string" || !cc.narrator.trim()), `ID ${idStr} citation[${i}]: missing or empty 'narrator'`);
+      assert(!(typeof cc.section !== "string" || !cc.section.trim()), `ID ${idStr} citation[${i}]: missing or empty 'section'`);
+      assert(VALID_NARRATOR_SPECIFICITIES.has(cc.narrator_specificity), `ID ${idStr} citation[${i}]: invalid 'narrator_specificity' ${JSON.stringify(cc.narrator_specificity)}`);
+      assert(!(cc.volume !== undefined && (!Number.isInteger(cc.volume) || cc.volume < 1)), `ID ${idStr} citation[${i}]: 'volume' must be a positive integer when present`);
+      assert(!(cc.page !== undefined && (!Number.isInteger(cc.page) || cc.page < 1)), `ID ${idStr} citation[${i}]: 'page' must be a positive integer when present`);
 
-      if (cc.narrator_specificity === "specific" && typeof cc.narrator === "string" && UNNAMED_MANUSCRIPT_NARRATOR_RE.test(cc.narrator)) {
-        errors.push(`ID ${idStr} citation[${i}]: unnamed-manuscript narrator must not use narrator_specificity='specific' (${cc.narrator})`);
-      }
+      assert(!(cc.narrator_specificity === "specific" && typeof cc.narrator === "string" && UNNAMED_MANUSCRIPT_NARRATOR_RE.test(cc.narrator)), `ID ${idStr} citation[${i}]: unnamed-manuscript narrator must not use narrator_specificity='specific' (${cc.narrator})`);
 
       if (cc.narrator_specificity === "generic_umbrella") {
         genericUmbrellaCount++;
-        if (isDaily) {
-          errors.push(`ID ${idStr} citation[${i}]: daily practice must not use 'generic_umbrella' narrator (${item.title})`);
-        }
-        if (hasTitleAttribution) {
-          errors.push(`ID ${idStr} citation[${i}]: direct Prophet/Imam title attribution must not use 'generic_umbrella' narrator (${item.title})`);
-        }
-        if (hasFadilaAttribution) {
-          errors.push(`ID ${idStr} citation[${i}]: direct Prophet/Imam fadila attribution must not use 'generic_umbrella' narrator (${item.title})`);
-        }
-        if (hasOpeningArabicAttribution) {
-          errors.push(`ID ${idStr} citation[${i}]: explicit opening arabic_text attribution must not use 'generic_umbrella' narrator (${item.title})`);
-        }
+        assert(!(isDaily), `ID ${idStr} citation[${i}]: daily practice must not use 'generic_umbrella' narrator (${item.title})`);
+        assert(!(hasTitleAttribution), `ID ${idStr} citation[${i}]: direct Prophet/Imam title attribution must not use 'generic_umbrella' narrator (${item.title})`);
+        assert(!(hasFadilaAttribution), `ID ${idStr} citation[${i}]: direct Prophet/Imam fadila attribution must not use 'generic_umbrella' narrator (${item.title})`);
+        assert(!(hasOpeningArabicAttribution), `ID ${idStr} citation[${i}]: explicit opening arabic_text attribution must not use 'generic_umbrella' narrator (${item.title})`);
       }
       if (Number.isInteger(cc.page) && cc.page >= 1) {
         numericPageCount++;
@@ -1379,9 +1147,7 @@ export function validateCitations(datasets) {
       const forbiddenDivs = SOURCE_FORBIDDEN_DIVISION_RULES.get(cc.source_id);
       if (forbiddenDivs) {
         for (const divRule of forbiddenDivs) {
-          if (divRule.re.test(cc.section || "") || divRule.re.test(fc.volume_page || "")) {
-            errors.push(`ID ${idStr} citation[${i}]: ${cc.source_id} uses non-existent division matching ${divRule.re} (expected ${divRule.expected})`);
-          }
+          assert(!(divRule.re.test(cc.section || "") || divRule.re.test(fc.volume_page || "")), `ID ${idStr} citation[${i}]: ${cc.source_id} uses non-existent division matching ${divRule.re} (expected ${divRule.expected})`);
         }
       }
 
@@ -1463,26 +1229,18 @@ export function validateCitations(datasets) {
         }
       }
 
-      if ("volume_page" in cc) {
-        errors.push(`ID ${idStr} citation[${i}]: redundant 'volume_page' must be omitted from ${chunkPath}`);
-      }
+      assert(!("volume_page" in cc), `ID ${idStr} citation[${i}]: redundant 'volume_page' must be omitted from ${chunkPath}`);
       for (const field of ["narrator", "narrator_specificity", "section", "note"]) {
-        if ((cc[field] ?? "") !== (fc[field] ?? "")) {
-          errors.push(`ID ${idStr} citation[${i}]: '${field}' diverges between ${chunkPath} and mafatih_full.json`);
-        }
+        assert((cc[field] ?? "") === (fc[field] ?? ""), `ID ${idStr} citation[${i}]: '${field}' diverges between ${chunkPath} and mafatih_full.json`);
       }
       for (const numField of ["volume", "page"]) {
-        if (cc[numField] !== fc[numField]) {
-          errors.push(`ID ${idStr} citation[${i}]: '${numField}' diverges between ${chunkPath} and mafatih_full.json`);
-        }
+        assert(cc[numField] === fc[numField], `ID ${idStr} citation[${i}]: '${numField}' diverges between ${chunkPath} and mafatih_full.json`);
       }
     }
   }
 
   for (const idStr of Object.keys(citations)) {
-    if (!fullById.has(idStr)) {
-      errors.push(`ID ${idStr}: present in sharded citation chunks but missing from data/mafatih_full.json`);
-    }
+    assert(fullById.has(idStr), `ID ${idStr}: present in sharded citation chunks but missing from data/mafatih_full.json`);
   }
 
   // Verify embedded citations in combined chunks data/details/chunk_0.json..chunk_14.json match data/mafatih_full.json
@@ -1522,9 +1280,7 @@ export function validateCitations(datasets) {
         ...("verification_status" in rec ? { verification_status: rec.verification_status } : {}),
         citations: rec.citations
       };
-      if (JSON.stringify(actualCompact) !== JSON.stringify(expectedCompact)) {
-        errors.push(`ID ${idStr}: embedded citation record in data/details/chunk_${chunkNum}.json diverges from data/mafatih_full.json`);
-      }
+      assert(JSON.stringify(actualCompact) === JSON.stringify(expectedCompact), `ID ${idStr}: embedded citation record in data/details/chunk_${chunkNum}.json diverges from data/mafatih_full.json`);
     }
   }
 
@@ -1532,17 +1288,13 @@ export function validateCitations(datasets) {
   // and Ziyarat Amin Allah (IDs 232 & 312: Jabir ibn Yazid al-Ju'fi, not Jabir al-Ansari)
   // (Chronological بإسناده checks for IDs 53, 121, 304 are now enforced generally via CLASSICAL_TRANSMITTER_DEATH_YEARS above)
   const item427 = fullById.get("427");
-  if (!item427 || !item427.citations?.[0]?.narrator?.includes("موسى الكاظم")) {
-    errors.push(`ID 427: citations[0].narrator must attribute narration to Imam Musa al-Kadhim (AS)`);
-  }
+  assert(!(!item427 || !item427.citations?.[0]?.narrator?.includes("موسى الكاظم")), `ID 427: citations[0].narrator must attribute narration to Imam Musa al-Kadhim (AS)`);
   for (const aminId of ["232", "312"]) {
     const aminItem = fullById.get(aminId);
     const aminCits = Array.isArray(aminItem?.citations) ? aminItem.citations : [];
     for (let i = 0; i < aminCits.length; i++) {
       const narr = aminCits[i]?.narrator || "";
-      if (narr.includes("الأنصاري") || !narr.includes("جابر بن يزيد الجعفي")) {
-        errors.push(`ID ${aminId} citation[${i}] (Ziyarat Amin Allah): must attribute narration to Jabir ibn Yazid al-Ju'fi, not Jabir al-Ansari (got ${JSON.stringify(narr)})`);
-      }
+      assert(!(narr.includes("الأنصاري") || !narr.includes("جابر بن يزيد الجعفي")), `ID ${aminId} citation[${i}] (Ziyarat Amin Allah): must attribute narration to Jabir ibn Yazid al-Ju'fi, not Jabir al-Ansari (got ${JSON.stringify(narr)})`);
     }
   }
 
@@ -1921,7 +1673,7 @@ const BOILERPLATE_GUIDE_SUFFIX_RE = /بالبدء\s+بالطهارة\s+والخ�
 const TRUNCATED_GUIDE_CLAUSE_RE = /(?:(?:^|[\s،؛:])(?:قول|قائلاً|قراءة\s+دعاء|دعاء|وقراءة|ففي|فقد|وفي|في|من|على|إلى|عن|عقب|عند\s+كل|أن\s+من|التي\s+خُ?صّ?ت|وسور|وسورة|وسورة\s+التوحيد|ودعاء|وتعظيم|وتفطير|والأسطوانة|هذا|هذه|بعطش|بإسباغ|يعترف|ويقول|عليه|عليهم|أمير|الإمام|شدة|تمام|الدنيا|ويقول\s+بعدها|غفر\s+الله|مرة\s+والتوحيد|الفاتحة|الموزعة|القدر|ثلاث|التصدق|وهي|سورة\s+التوحيد|الآيات\s+الكريمة)\s*(?:؛|،\s*مع\s+استكمال)|سبعين\s+مرة\s*،\s*مع\s+استكمال)/;
 
 export function validateRitualGuides(datasets) {
-  const errors = [];
+  const { errors, assert } = createAssert();
   const { full, index } = datasets ?? loadCoreDatasets();
 
   const fullById = new Map(full.map(item => [item.id, item]));
@@ -1934,13 +1686,9 @@ export function validateRitualGuides(datasets) {
       errors.push(`ID ${id}: missing from data/mafatih_full.json`);
       continue;
     }
-    if (item.requires_wudu !== true) {
-      errors.push(`ID ${id} (${item.title}): rak'ah-prescribing practice must have requires_wudu === true`);
-    }
+    assert(item.requires_wudu === true, `ID ${id} (${item.title}): rak'ah-prescribing practice must have requires_wudu === true`);
     const idxItem = indexById.get(id);
-    if (idxItem && idxItem.requires_wudu !== true) {
-      errors.push(`ID ${id} (${item.title}): mafatih_index.json must mirror requires_wudu === true`);
-    }
+    assert(!(idxItem && idxItem.requires_wudu !== true), `ID ${id} (${item.title}): mafatih_index.json must mirror requires_wudu === true`);
   }
 
   let practiceCount = 0;
@@ -1951,88 +1699,56 @@ export function validateRitualGuides(datasets) {
     const text = typeof item.arabic_text === "string" ? item.arabic_text.trim() : "";
 
     // 2. Reject "بحسب عنوانه" and templated boilerplate phrasing in guide.performance
-    if (!VALID_ENTRY_KINDS.has(item.entry_kind)) {
-      errors.push(`ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
-    }
-    if (perf.includes("بحسب عنوانه")) {
-      errors.push(`ID ${id}: guide.performance contains banned meta-template phrase 'بحسب عنوانه'`);
-    }
-    if (BOILERPLATE_GUIDE_SUFFIX_RE.test(perf)) {
-      errors.push(`ID ${id}: guide.performance contains banned boilerplate placeholder suffix`);
-    }
-    if (item.guide?.waking !== undefined) {
-      errors.push(`ID ${id} (${item.title}): guide must not contain morning-waking boilerplate (guide.waking)`);
-    }
-    if (typeof item.guide?.closing === "string" && item.guide.closing.includes("سجدة الشكر")) {
-      errors.push(`ID ${id} (${item.title}): guide.closing must not contain سجدة الشكر boilerplate`);
-    }
+    assert(VALID_ENTRY_KINDS.has(item.entry_kind), `ID ${id}: invalid entry_kind ${JSON.stringify(item.entry_kind)}`);
+    assert(!(perf.includes("بحسب عنوانه")), `ID ${id}: guide.performance contains banned meta-template phrase 'بحسب عنوانه'`);
+    assert(!(BOILERPLATE_GUIDE_SUFFIX_RE.test(perf)), `ID ${id}: guide.performance contains banned boilerplate placeholder suffix`);
+    assert(!(item.guide?.waking !== undefined), `ID ${id} (${item.title}): guide must not contain morning-waking boilerplate (guide.waking)`);
+    assert(!(typeof item.guide?.closing === "string" && item.guide.closing.includes("سجدة الشكر")), `ID ${id} (${item.title}): guide.closing must not contain سجدة الشكر boilerplate`);
 
     // 3. Reject malformed nested guillemets in guide strings
-    if (NESTED_GUILLEMET_RE.test(perf)) {
-      errors.push(`ID ${id}: guide.performance contains nested guillemets`);
-    }
-    if (NESTED_GUILLEMET_RE.test(niyyah)) {
-      errors.push(`ID ${id}: guide.niyyah contains nested guillemets`);
-    }
+    assert(!(NESTED_GUILLEMET_RE.test(perf)), `ID ${id}: guide.performance contains nested guillemets`);
+    assert(!(NESTED_GUILLEMET_RE.test(niyyah)), `ID ${id}: guide.niyyah contains nested guillemets`);
 
     // 3b. Reject truncated dangling clauses in guide.performance
     const truncGuideMatch = perf.match(TRUNCATED_GUIDE_CLAUSE_RE);
-    if (truncGuideMatch) {
-      errors.push(`ID ${id}: guide.performance contains truncated/dangling clause '${truncGuideMatch[0].trim()}'`);
-    }
+    assert(!truncGuideMatch, `ID ${id}: guide.performance contains truncated/dangling clause '${truncGuideMatch?.[0]?.trim()}'`);
 
     // 3b2. Reject tautological باب «TITLE» repeating the entry's own title in guide.performance
     const rawTitle = (item.title || "").trim();
     if (rawTitle) {
       for (const babMatch of perf.matchAll(/باب\s*«([^»]+)»/g)) {
-        if (babMatch[1].trim() === rawTitle) {
-          errors.push(`ID ${id} (${item.title}): guide.performance contains tautological chapter reference باب «${rawTitle}»`);
-        }
+        assert(babMatch[1].trim() !== rawTitle, `ID ${id} (${item.title}): guide.performance contains tautological chapter reference باب «${rawTitle}»`);
       }
     }
 
     // 3b3. Reject after_ziyarah on farewell (وداع) or narrative arrival (قدوم) titles
     const itemCleanTitle = stripArabicDiacritics(item.title || "", { stripTatweel: true });
-    if (item.after_ziyarah !== undefined && /(?:وداع|قدوم)/.test(itemCleanTitle)) {
-      errors.push(`ID ${id} (${item.title}): farewell/narrative arrival entry must not have after_ziyarah`);
-    }
+    assert(!(item.after_ziyarah !== undefined && /(?:وداع|قدوم)/.test(itemCleanTitle)), `ID ${id} (${item.title}): farewell/narrative arrival entry must not have after_ziyarah`);
 
     // 3b4. Reject contradictory anytime clause on occasion-bound titles in guide.performance
-    if (OCCASION_BOUND_TITLE_RE.test(itemCleanTitle) && perf.includes(CONTRADICTORY_ANYTIME_CLAUSE)) {
-      errors.push(`ID ${id} (${item.title}): occasion-bound entry must not contain contradictory '${CONTRADICTORY_ANYTIME_CLAUSE}' in guide.performance`);
-    }
+    assert(!(OCCASION_BOUND_TITLE_RE.test(itemCleanTitle) && perf.includes(CONTRADICTORY_ANYTIME_CLAUSE)), `ID ${id} (${item.title}): occasion-bound entry must not contain contradictory '${CONTRADICTORY_ANYTIME_CLAUSE}' in guide.performance`);
 
     // 3b5. Reject duplicate al-Fatiha instruction in arabic_text or guide.performance
     const cleanTextForFatiha = stripArabicDiacritics(text, { stripTatweel: true });
-    if (DUPLICATE_FATIHA_RE.test(cleanTextForFatiha) || DUPLICATE_FATIHA_RE.test(stripArabicDiacritics(perf, { stripTatweel: true }))) {
-      errors.push(`ID ${id} (${item.title}): contains duplicate al-Fatiha instruction ('بعد الفاتحة سورة الفاتحة')`);
-    }
+    assert(!(DUPLICATE_FATIHA_RE.test(cleanTextForFatiha) || DUPLICATE_FATIHA_RE.test(stripArabicDiacritics(perf, { stripTatweel: true }))), `ID ${id} (${item.title}): contains duplicate al-Fatiha instruction ('بعد الفاتحة سورة الفاتحة')`);
 
     // 3b6. Reject raw weekday prefix splices in guide.niyyah
-    if (WEEKLY_NIYYAH_RAW_WEEKDAY_RE.test(niyyah)) {
-      errors.push(`ID ${id} (${item.title}): guide.niyyah contains raw weekday title splice (${JSON.stringify(niyyah)})`);
-    }
+    assert(!(WEEKLY_NIYYAH_RAW_WEEKDAY_RE.test(niyyah)), `ID ${id} (${item.title}): guide.niyyah contains raw weekday title splice (${JSON.stringify(niyyah)})`);
 
     // 3c. Flag reference_note entries whose arabic_text opens with direct supplication invocations
     if (item.entry_kind === "reference_note" && !AUDITED_REFERENCE_NOTE_SET.has(id)) {
       const cleanOpening = stripArabicDiacritics(text, { stripTatweel: true }).trim();
-      if (DIRECT_SUPPLICATION_OPENING_RE.test(cleanOpening)) {
-        errors.push(`ID ${id} (${item.title}): reference_note opens with direct supplication invocation ('${cleanOpening.slice(0, 32)}') — should likely be entry_kind='practice'`);
-      }
+      assert(!(DIRECT_SUPPLICATION_OPENING_RE.test(cleanOpening)), `ID ${id} (${item.title}): reference_note opens with direct supplication invocation ('${cleanOpening.slice(0, 32)}') — should likely be entry_kind='practice'`);
     }
 
     if (item.entry_kind === "practice") {
       practiceCount++;
 
       // 3d. Wave 11 PR A2: Reject reference-note virtue phrasing on actionable practices
-      if (perf.includes("تُطالع الفضائل")) {
-        errors.push(`ID ${id} (${item.title}): practice guide.performance must not contain reference-note phrasing 'تُطالع الفضائل'`);
-      }
+      assert(!(perf.includes("تُطالع الفضائل")), `ID ${id} (${item.title}): practice guide.performance must not contain reference-note phrasing 'تُطالع الفضائل'`);
 
       // 4. Reject stub-length practice texts
-      if (text.length < MIN_PRACTICE_ARABIC_TEXT_LEN) {
-        errors.push(`ID ${id} (${item.title}): practice arabic_text too short (${text.length} < ${MIN_PRACTICE_ARABIC_TEXT_LEN} chars)`);
-      }
+      assert(text.length >= MIN_PRACTICE_ARABIC_TEXT_LEN, `ID ${id} (${item.title}): practice arabic_text too short (${text.length} < ${MIN_PRACTICE_ARABIC_TEXT_LEN} chars)`);
 
       // 5. Catch any unflagged prayer/wudu-prescribing practice in arabic_text
       const cleanText = stripArabicDiacritics(text, { stripTatweel: true });
@@ -2075,31 +1791,21 @@ export function validateRitualGuides(datasets) {
 
       // 5c. Reject ركعتي الزيارة on farewell (وداع) or narrative arrival (قدوم) titles
       const cleanTitle = stripArabicDiacritics(item.title || "", { stripTatweel: true });
-      if (/(?:وداع|قدوم)/.test(cleanTitle) && perf.includes("ركعتي الزيارة")) {
-        errors.push(`ID ${id} (${item.title}): farewell/arrival entry must not prescribe 'ركعتي الزيارة' in guide.performance`);
-      }
+      assert(!(/(?:وداع|قدوم)/.test(cleanTitle) && perf.includes("ركعتي الزيارة")), `ID ${id} (${item.title}): farewell/arrival entry must not prescribe 'ركعتي الزيارة' in guide.performance`);
 
       // 5d. Reject post-taslim supplication instruction when arabic_text lacks a supplication
-      if (POST_TASLIM_DUA_GUIDE_RE.test(perf) && !SUPPLICATION_BODY_MARKER_RE.test(cleanText)) {
-        errors.push(`ID ${id} (${item.title}): guide.performance instructs post-taslim supplication but arabic_text lacks supplication text`);
-      }
+      assert(!(POST_TASLIM_DUA_GUIDE_RE.test(perf) && !SUPPLICATION_BODY_MARKER_RE.test(cleanText)), `ID ${id} (${item.title}): guide.performance instructs post-taslim supplication but arabic_text lacks supplication text`);
 
       // 5e. Deterministic title-to-text topic alignment check for high-signal topics
       for (const guard of TITLE_TOPIC_GUARDS) {
-        if (guard.titleRe.test(cleanTitle) && !guard.bodyRe.test(cleanText)) {
-          errors.push(`ID ${id} (${item.title}): title topic '${guard.label}' is not reflected in arabic_text`);
-        }
+        assert(!(guard.titleRe.test(cleanTitle) && !guard.bodyRe.test(cleanText)), `ID ${id} (${item.title}): title topic '${guard.label}' is not reflected in arabic_text`);
       }
 
       // 5f. Wave 11 PR A1: Every صلوات ركعتية entry must include explicit rak'ah structure keywords in arabic_text
-      if (item.type === "صلوات ركعتية" && !RAKAH_STRUCTURE_KEYWORD_RE.test(cleanText)) {
-        errors.push(`ID ${id} (${item.title}): صلوات ركعتية entry must include explicit rak'ah structure keywords in arabic_text`);
-      }
+      assert(!(item.type === "صلوات ركعتية" && !RAKAH_STRUCTURE_KEYWORD_RE.test(cleanText)), `ID ${id} (${item.title}): صلوات ركعتية entry must include explicit rak'ah structure keywords in arabic_text`);
 
       // 5g. Wave 18: Every active أعمال ومناسك practice entry must contain procedural ritual markers
-      if (item.type === "أعمال ومناسك" && item.canonical_id === undefined && !SEASONAL_AMAL_PROCEDURAL_RE.test(cleanText)) {
-        errors.push(`ID ${id} (${item.title}): active أعمال ومناسك entry lacks procedural ritual markers in arabic_text`);
-      }
+      assert(!(item.type === "أعمال ومناسك" && item.canonical_id === undefined && !SEASONAL_AMAL_PROCEDURAL_RE.test(cleanText)), `ID ${id} (${item.title}): active أعمال ومناسك entry lacks procedural ritual markers in arabic_text`);
 
       // 5h. Wave 18: Generalized ziyarah rak'ah parity check against explicit multi-rak'ah counts in arabic_text
       if (item.type === "زيارات وإذن دخول ووداع") {
@@ -2107,12 +1813,8 @@ export function validateRitualGuides(datasets) {
         const cleanAfter = stripArabicDiacritics(afterZiyarah, { stripTatweel: true });
         for (const spec of ZIYARAH_EXPLICIT_MULTI_RAKAH_SPECS) {
           if (spec.textRe.test(cleanText)) {
-            if (ZIYARAH_RAKAH_PHRASE_RE.test(cleanPerf) || !spec.guideRe.test(cleanPerf)) {
-              errors.push(`ID ${id} (${item.title}): arabic_text prescribes '${spec.label}' but guide.performance does not match (${JSON.stringify(perf)})`);
-            }
-            if (cleanAfter && (ZIYARAH_RAKAH_PHRASE_RE.test(cleanAfter) || !spec.guideRe.test(cleanAfter))) {
-              errors.push(`ID ${id} (${item.title}): arabic_text prescribes '${spec.label}' but after_ziyarah does not match (${JSON.stringify(afterZiyarah)})`);
-            }
+            assert(!(ZIYARAH_RAKAH_PHRASE_RE.test(cleanPerf) || !spec.guideRe.test(cleanPerf)), `ID ${id} (${item.title}): arabic_text prescribes '${spec.label}' but guide.performance does not match (${JSON.stringify(perf)})`);
+            assert(!(cleanAfter && (ZIYARAH_RAKAH_PHRASE_RE.test(cleanAfter) || !spec.guideRe.test(cleanAfter))), `ID ${id} (${item.title}): arabic_text prescribes '${spec.label}' but after_ziyarah does not match (${JSON.stringify(afterZiyarah)})`);
           }
         }
       }
@@ -2286,19 +1988,13 @@ export function validateRitualGuides(datasets) {
 
   // 7. Verify Salat al-Watirah seated posture & lazy station guides contract
   const STANDING_PHRASE_RE = /الوقوف|واقفاً|القيام/;
-  if (typeof WorshipSchedule.buildPrayerSteps2Rak !== "undefined" || typeof WorshipSchedule.buildPrayerSteps4Rak !== "undefined") {
-    errors.push("worship-engine.js must not export buildPrayerSteps2Rak or buildPrayerSteps4Rak after extraction to pages/times-interactions.js");
-  }
+  assert(!(typeof WorshipSchedule.buildPrayerSteps2Rak !== "undefined" || typeof WorshipSchedule.buildPrayerSteps4Rak !== "undefined"), "worship-engine.js must not export buildPrayerSteps2Rak or buildPrayerSteps4Rak after extraction to pages/times-interactions.js");
   const seatedSteps = WorshipStationGuides.buildPrayerSteps2Rak("ما تيسر من القرآن", "سورة التوحيد", true, true);
   for (const step of seatedSteps) {
-    if (STANDING_PHRASE_RE.test(step.text || "")) {
-      errors.push(`Salat al-Watirah seated step '${step.title}' must not contain standing phrases (${step.text})`);
-    }
+    assert(!(STANDING_PHRASE_RE.test(step.text || "")), `Salat al-Watirah seated step '${step.title}' must not contain standing phrases (${step.text})`);
   }
   const standingSteps = WorshipStationGuides.buildPrayerSteps2Rak("سورة الكافرون", "سورة التوحيد", true);
-  if (!STANDING_PHRASE_RE.test(standingSteps[0]?.text || "")) {
-    errors.push("buildPrayerSteps2Rak default (seated=false) must preserve standing posture");
-  }
+  assert(!(!STANDING_PHRASE_RE.test(standingSteps[0]?.text || "")), "buildPrayerSteps2Rak default (seated=false) must preserve standing posture");
   const baseDate = new Date("2026-06-15T18:00:00Z");
   const mockPt = {
     fajr: new Date("2026-06-15T03:30:00Z"),
@@ -2320,39 +2016,25 @@ export function validateRitualGuides(datasets) {
     now: baseDate,
     showShuruq: true
   });
-  if (coreStations.length !== 17) {
-    errors.push(`buildCoreWorshipStations(showShuruq:true) expected 17 stations, got ${coreStations.length}`);
-  }
+  assert(coreStations.length === 17, `buildCoreWorshipStations(showShuruq:true) expected 17 stations, got ${coreStations.length}`);
   const fastingOblig = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 9, day: 10 }, 2, 30);
   const fastingRec = WorshipSchedule.buildFastingStations(mockPt, { year: 1447, month: 7, day: 13 }, 1, 30);
   for (const st of [...coreStations, ...fastingOblig, ...fastingRec]) {
-    if (st.steps !== undefined || st.desc !== undefined) {
-      errors.push(`Station '${st.id}' in worship-engine.js must omit inline steps and desc`);
-    }
-    if (!Number.isInteger(st.stepCount) || st.stepCount <= 0) {
-      errors.push(`Station '${st.id}' in worship-engine.js must declare positive integer stepCount`);
-    }
+    assert(!(st.steps !== undefined || st.desc !== undefined), `Station '${st.id}' in worship-engine.js must omit inline steps and desc`);
+    assert(!(!Number.isInteger(st.stepCount) || st.stepCount <= 0), `Station '${st.id}' in worship-engine.js must declare positive integer stepCount`);
     const guide = WorshipStationGuides.getStationGuide(st);
-    if (!guide || typeof guide.desc !== "string" || !guide.desc.trim()) {
-      errors.push(`getStationGuide('${st.id}') must return a non-empty desc`);
-    }
-    if (!guide || !Array.isArray(guide.steps) || guide.steps.length !== st.stepCount) {
-      errors.push(`Station '${st.id}' stepCount (${st.stepCount}) must equal guide.steps.length (${guide?.steps?.length})`);
-    }
+    assert(!(!guide || typeof guide.desc !== "string" || !guide.desc.trim()), `getStationGuide('${st.id}') must return a non-empty desc`);
+    assert(!(!guide || !Array.isArray(guide.steps) || guide.steps.length !== st.stepCount), `Station '${st.id}' stepCount (${st.stepCount}) must equal guide.steps.length (${guide?.steps?.length})`);
   }
   const imsakObligGuide = WorshipStationGuides.getStationGuide(fastingOblig.find(s => s.id === "imsak"));
-  if (!imsakObligGuide?.desc?.includes("شهر رمضان") || !imsakObligGuide?.steps?.[0]?.text?.includes("صيام شهر رمضان")) {
-    errors.push("Obligatory fasting imsak guide must include Ramadan reason and obligatory niyyah");
-  }
+  assert(!(!imsakObligGuide?.desc?.includes("شهر رمضان") || !imsakObligGuide?.steps?.[0]?.text?.includes("صيام شهر رمضان")), "Obligatory fasting imsak guide must include Ramadan reason and obligatory niyyah");
   const watiraStation = coreStations.find(s => s.id === "watira");
   const watiraGuide = watiraStation ? WorshipStationGuides.getStationGuide(watiraStation) : null;
   if (!watiraStation || !Array.isArray(watiraGuide?.steps) || watiraGuide.steps.length < 3) {
     errors.push("pages/times-interactions.js must provide watira station seated steps");
   } else {
     for (const step of watiraGuide.steps) {
-      if (STANDING_PHRASE_RE.test(step.text || "")) {
-        errors.push(`watira station step '${step.title}' must omit standing phrases`);
-      }
+      assert(!(STANDING_PHRASE_RE.test(step.text || "")), `watira station step '${step.title}' must omit standing phrases`);
     }
   }
 
