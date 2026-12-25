@@ -490,6 +490,31 @@ function collectUpcomingAlertStations(
   return { included: true, sameDayAlerts, nextDayAlerts };
 }
 
+function buildExcusedWindows(now, timezone) {
+  if (!TzDate.isValidDateObj(now)) return [];
+  const hijriOffset = getHijriOffset();
+  const windows = [];
+  for (const offset of [-1, 0, 1, 2]) {
+    const civilDate = offset === 0 ? now : TzDate.shiftCalendarDate(now, offset, timezone);
+    if (!TzDate.isValidDateObj(civilDate)) continue;
+    const baseDayHijri = computeAutoHijriDate(civilDate, 0, timezone);
+    if (!baseDayHijri) continue;
+    const dayHijri = hijriOffset ? addHijriDays(baseDayHijri, hijriOffset) : baseDayHijri;
+    const islamicKey = TzDate.formatCivilDateKey(dayHijri.year, dayHijri.month, dayHijri.day);
+    if (!isWorshipDayKeyExcused(islamicKey)) continue;
+    const dayBase = getBaseTimes(civilDate, undefined, timezone);
+    const endSunset = dayBase?.pt?.maghrib;
+    const startSunset = dayBase?.prevSunset || getBaseTimes(TzDate.shiftCalendarDate(civilDate, -1, timezone), undefined, timezone)?.pt?.maghrib;
+    if (!TzDate.isValidDateObj(startSunset) || !TzDate.isValidDateObj(endSunset)) continue;
+    const startMs = Math.round(startSunset.getTime() / 1000) * 1000;
+    const endMs = Math.round(endSunset.getTime() / 1000) * 1000;
+    if (Number.isFinite(startMs) && Number.isFinite(endMs) && startMs < endMs) {
+      windows.push([startMs, endMs]);
+    }
+  }
+  return windows;
+}
+
 function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const timezone = getActiveTimeZone();
   const dayKey = TzDate.getCivilDateKey(now, timezone);
@@ -497,6 +522,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   const prefs = getEffectiveAlertPrefs();
   const excusedPauseActive = isExcusedPause();
   const excusedMuted = isExcusedModeActiveForToday(now);
+  const excusedWindows = buildExcusedWindows(now, timezone);
   const currentAlerts = Array.isArray(prebuiltAlertStations) ? prebuiltAlertStations : buildAlertStations(now, stations);
   const { sameDayAlerts, nextDayAlerts } = collectUpcomingAlertStations(now, prefs, timezone, currentAlerts, {
     includeNextDay: true,
@@ -564,6 +590,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
     timezone,
     preAlertMinutes: prefs.preAlertMinutes,
     excusedPauseActive,
+    excusedWindows,
     catchupMs: ALERT_CATCHUP_MS,
     updatedAt: now.getTime(),
     stations: items

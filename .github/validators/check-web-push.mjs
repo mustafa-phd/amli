@@ -45,11 +45,14 @@ import * as workerEntryModule from "../../worker/index.js";
 const workerHandler = workerEntryModule.default;
 import {
   fetchPushConfig,
+  getStoredWebPushState,
   resetPushClientSessionCache,
   syncWebPushSubscription,
   unsubscribeWebPush,
   urlBase64ToUint8Array
 } from "../../assets/js/push-client.js";
+import { state } from "../../assets/js/state.js";
+import { triggerBackgroundAlertSync } from "../../assets/js/core-app.js";
 
 /**
  * Minimal in-memory Cloudflare D1 mock supporting `prepare().bind().all()/first()/run()`
@@ -1098,12 +1101,20 @@ export async function validateWebPush() {
   const unconfRes = await workerHandler.fetch(new Request("https://amli.example/api/push/config"), {});
   const unconfJson = await unconfRes.json();
   assert(unconfRes.status === 200 && unconfJson.configured === false && unconfJson.vapidPublicKey === null, "Unconfigured /api/push/config must degrade gracefully");
+  assert(
+    unconfRes.headers.get("cache-control") === "public, max-age=300",
+    `Unconfigured /api/push/config must send public max-age=300 cache-control (got ${unconfRes.headers.get("cache-control")})`
+  );
 
   const unconfSubRes = await workerHandler.fetch(
     new Request("https://amli.example/api/push/subscribe", { method: "POST", body: "{}" }),
     {}
   );
   assert(unconfSubRes.status === 503, "Unconfigured /api/push/subscribe must return 503 cleanly");
+  assert(
+    unconfSubRes.headers.get("cache-control") === "no-store",
+    `POST /api/push/subscribe 503 must keep cache-control: no-store (got ${unconfSubRes.headers.get("cache-control")})`
+  );
 
   // 6b. Cloudflare Workers (workerd) strictness: detached fetch must never throw Illegal invocation,
   // end-to-end POST /api/push/subscribe & /api/push/unsubscribe, double-escaped PEM, and 500 JSON guard.
@@ -1172,6 +1183,19 @@ export async function validateWebPush() {
   };
 
   try {
+    const confRes = await workerHandler.fetch(
+      new Request("https://amli.mustafa-phd.workers.dev/api/push/config", { method: "GET" }),
+      workerdEnv
+    );
+    const confJson = await confRes.json();
+    assert(
+      confRes.status === 200 &&
+        confJson.configured === true &&
+        confJson.vapidPublicKey === workerdEnv.VAPID_PUBLIC_KEY &&
+        confRes.headers.get("cache-control") === "public, max-age=3600, stale-while-revalidate=86400",
+      `Configured /api/push/config must return public cache-control header (got status=${confRes.status}, cc=${confRes.headers.get("cache-control")})`
+    );
+
     const subRes = await workerHandler.fetch(
       new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
         method: "POST",
@@ -1193,6 +1217,7 @@ export async function validateWebPush() {
     const subJson = await subRes.json();
     assert(
       subRes.status === 200 &&
+        subRes.headers.get("cache-control") === "no-store" &&
         subJson.ok === true &&
         subJson.fcmToken === "fcm-token-workerd-001" &&
         Array.isArray(subJson.topics) &&
@@ -1219,6 +1244,7 @@ export async function validateWebPush() {
     const unsubJson = await unsubRes.json();
     assert(
       unsubRes.status === 200 &&
+        unsubRes.headers.get("cache-control") === "no-store" &&
         unsubJson.ok === true &&
         workerdRemovedTopics.length === 3 &&
         workerdDb.buckets.get(subJson.bucketId)?.subscriber_count === 0,
@@ -1356,6 +1382,102 @@ export async function validateWebPush() {
     `SW push handler must display temporary test push cleanly (got ${JSON.stringify(shownNotifs[1])})`
   );
 
+  // Per-day sunset-anchored excusedWindows muting (including pre-alerts across sunset, non-obligatory passthrough, and legacy fallback)
+  const winStartSec = 1766674800; // e.g. Dec 25 sunset
+  const winEndSec = winStartSec + 86400; // Dec 26 sunset
+  msgWait = null;
+  msgHandler({
+    data: {
+      type: "SYNC_PRAYER_SCHEDULE",
+      schedule: {
+        dayKey: "2026-12-26",
+        excusedPauseActive: false,
+        excusedWindows: [[winStartSec * 1000, winEndSec * 1000]],
+        stations: []
+      }
+    },
+    waitUntil: p => { msgWait = p; }
+  });
+  if (msgWait) await msgWait;
+
+  const beforeWinCount = shownNotifs.length;
+  // Obligatory prayer inside excused window -> muted
+  await dispatchPush({
+    title: "مفاتيح الجنان — صلاة الظهر",
+    body: "حان الآن وقت صلاة الظهر",
+    tag: "2026-12-26-dhuhr",
+    stationId: "dhuhr",
+    stationName: "صلاة الظهر",
+    fireAtUtc: String(winStartSec + 43200)
+  });
+  assert(shownNotifs.length === beforeWinCount, "SW push handler must mute obligatory prayer inside schedule.excusedWindows");
+
+  // Pre-alert for obligatory prayer whose target time is inside excused window -> muted
+  await dispatchPush({
+    title: "مفاتيح الجنان — تذكير قبل صلاة المغرب",
+    body: "اقترب وقت صلاة المغرب",
+    tag: "2026-12-25-maghrib-pre-10",
+    stationId: "maghrib",
+    stationName: "صلاة المغرب",
+    isPreAlert: "1",
+    preAlertMinutes: "10",
+    fireAtUtc: String(winStartSec - 600)
+  });
+  assert(shownNotifs.length === beforeWinCount, "SW push handler must mute pre-alert whose target time (+preAlertMinutes) lands inside excusedWindows");
+
+  // Pre-alert for next Islamic day's Maghrib firing 10m before winEndSec (target === winEndSec, outside [start, end)) -> allowed
+  await dispatchPush({
+    title: "مفاتيح الجنان — تذكير قبل صلاة المغرب",
+    body: "اقترب وقت صلاة المغرب",
+    tag: "2026-12-26-maghrib-pre-10",
+    stationId: "maghrib",
+    stationName: "صلاة المغرب",
+    isPreAlert: "1",
+    preAlertMinutes: "10",
+    fireAtUtc: String(winEndSec - 600)
+  });
+  assert(
+    shownNotifs.length === beforeWinCount + 1 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-maghrib-pre-10",
+    "SW push handler must allow Maghrib pre-alert whose target time crosses sunset out of excusedWindows"
+  );
+
+  // Non-obligatory station inside excused window -> allowed
+  await dispatchPush({
+    title: "مفاتيح الجنان — منتصف الليل الشرعي",
+    body: "حان وقت منتصف الليل",
+    tag: "2026-12-26-midnight",
+    stationId: "midnight",
+    stationName: "منتصف الليل الشرعي",
+    fireAtUtc: String(winStartSec + 18000)
+  });
+  assert(
+    shownNotifs.length === beforeWinCount + 2 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-midnight",
+    "SW push handler must allow non-obligatory stations during excusedWindows"
+  );
+
+  // Legacy schedule without excusedWindows -> allowed
+  msgWait = null;
+  msgHandler({
+    data: {
+      type: "SYNC_PRAYER_SCHEDULE",
+      schedule: { dayKey: "2026-12-26", excusedPauseActive: false, stations: [] }
+    },
+    waitUntil: p => { msgWait = p; }
+  });
+  if (msgWait) await msgWait;
+  await dispatchPush({
+    title: "مفاتيح الجنان — صلاة العصر",
+    body: "حان الآن وقت صلاة العصر",
+    tag: "2026-12-26-asr",
+    stationId: "asr",
+    stationName: "صلاة العصر",
+    fireAtUtc: String(winStartSec + 54000)
+  });
+  assert(
+    shownNotifs.length === beforeWinCount + 3 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-asr",
+    "SW push handler must allow obligatory prayer when legacy schedule omits excusedWindows"
+  );
+
   // /api/push/config must NOT be intercepted by SW fetch handler
   const fetchHandler = swSandbox.listeners.get("fetch")?.[0];
   let apiIntercepted = false;
@@ -1374,6 +1496,29 @@ export async function validateWebPush() {
       fetchImpl: async () => new Response("Not Found", { status: 404 })
     });
     assert(cfg404.configured === false && cfg404.vapidPublicKey === null, "push-client fetchPushConfig must gracefully degrade on 404");
+
+    const seenCacheModes = [];
+    const cfg503 = await fetchPushConfig({
+      force: true,
+      fetchImpl: async (_url, opts) => {
+        seenCacheModes.push(opts?.cache);
+        return new Response(JSON.stringify({ configured: false }), { status: 503, headers: { "content-type": "application/json" } });
+      }
+    });
+    assert(
+      cfg503.configured === false && cfg503.vapidPublicKey === null && cfg503.reason === "unconfigured" && seenCacheModes[0] === "no-store",
+      `push-client fetchPushConfig must handle 503 cleanly and use cache:'no-store' on force:true (got ${JSON.stringify(cfg503)}, caches=${JSON.stringify(seenCacheModes)})`
+    );
+
+    resetPushClientSessionCache();
+    await fetchPushConfig({
+      force: false,
+      fetchImpl: async (_url, opts) => {
+        seenCacheModes.push(opts?.cache);
+        return new Response(JSON.stringify({ configured: false, vapidPublicKey: null }), { status: 200, headers: { "content-type": "application/json" } });
+      }
+    });
+    assert(seenCacheModes[1] === "default", `push-client fetchPushConfig must use cache:'default' when force:false (got ${seenCacheModes[1]})`);
 
     const decoded = urlBase64ToUint8Array("SGVsbG8");
     assert(decoded instanceof Uint8Array && decoded.length === 5, "urlBase64ToUint8Array must decode VAPID base64url strings");
@@ -1459,6 +1604,217 @@ export async function validateWebPush() {
       );
     }
   );
+
+  // 8c. Deferred /api/push/config fetch, 0-fetch cached sync, 503 subscribe degradation,
+  //     VAPID key rotation, serialized concurrent sync + stale-write guard, and disabled-alert unsubscribe.
+  {
+    let activeSubUnsubCount = 0;
+    let activeSubSubscribeCount = 0;
+    let currentSub = {
+      options: { applicationServerKey: urlBase64ToUint8Array("BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk") },
+      toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/v1", keys: { p256dh: "k1", auth: "a1" } }),
+      unsubscribe: async () => { activeSubUnsubCount++; currentSub = null; return true; }
+    };
+    const rotReg = {
+      active: { postMessage() {} },
+      pushManager: {
+        getSubscription: async () => currentSub,
+        subscribe: async ({ applicationServerKey }) => {
+          activeSubSubscribeCount++;
+          currentSub = {
+            options: { applicationServerKey },
+            toJSON: () => ({ endpoint: `https://fcm.googleapis.com/fcm/send/v${activeSubSubscribeCount + 1}`, keys: { p256dh: "k2", auth: "a2" } }),
+            unsubscribe: async () => { activeSubUnsubCount++; currentSub = null; return true; }
+          };
+          return currentSub;
+        }
+      }
+    };
+
+    await withWorshipEnv(
+      {
+        globals: {
+          window: { PushManager: function PushManager() {}, Notification: { permission: "granted" } },
+          Notification: { permission: "granted" },
+          localStorage: createMockStorage(),
+          navigator: { onLine: true, serviceWorker: createMockServiceWorker({ reg: rotReg, includeGetRegistration: true }) },
+          fetch: async () => new Response("Unexpected global fetch", { status: 500 })
+        }
+      },
+      async () => {
+        resetPushClientSessionCache();
+        const vapidV1 = "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk";
+        const vapidV2 = "BOrRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7AA";
+
+        // Initial sync populates localStorage
+        const initCalls = [];
+        const initRes = await syncWebPushSubscription({
+          force: false,
+          fetchImpl: async (url, opts) => {
+            initCalls.push({ url: String(url), cache: opts?.cache, body: opts?.body ? JSON.parse(opts.body) : null });
+            if (String(url) === "/api/push/config") {
+              return new Response(JSON.stringify({ configured: true, vapidPublicKey: vapidV1 }), { status: 200, headers: { "content-type": "application/json" } });
+            }
+            return new Response(JSON.stringify({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+        });
+        assert(initRes.ok === true && initCalls.length === 2, `Initial sync must call config+subscribe (got ${initCalls.length})`);
+
+        // Repeat sync with unchanged signature (even after session cache reset, simulating MPA reload) -> 0 fetch calls!
+        resetPushClientSessionCache();
+        let repeatFetchCount = 0;
+        const cachedRes = await syncWebPushSubscription({
+          force: false,
+          fetchImpl: async () => { repeatFetchCount++; return new Response("Should not fetch", { status: 500 }); }
+        });
+        assert(
+          cachedRes.ok === true && cachedRes.cached === true && repeatFetchCount === 0,
+          `Matching stored signature must return cached:true with 0 fetch calls (got fetches=${repeatFetchCount}, res=${JSON.stringify(cachedRes)})`
+        );
+
+        // Changed signature with existing fcmToken -> 0 /api/push/config calls, direct /api/push/subscribe; 503 degrades cleanly
+        state.alertPrefs = { ...state.alertPrefs, preAlertMinutes: 15 };
+        const changedCalls = [];
+        const unconf503Res = await syncWebPushSubscription({
+          force: false,
+          fetchImpl: async (url) => {
+            changedCalls.push(String(url));
+            return new Response(JSON.stringify({ ok: false, configured: false }), { status: 503, headers: { "content-type": "application/json" } });
+          }
+        });
+        assert(
+          changedCalls.length === 1 && changedCalls[0] === "/api/push/subscribe" && unconf503Res.ok === false && unconf503Res.configured === false && unconf503Res.reason === "unconfigured",
+          `Changed signature with existing fcmToken must skip /api/push/config and handle 503 as unconfigured (calls=${JSON.stringify(changedCalls)}, res=${JSON.stringify(unconf503Res)})`
+        );
+
+        // force: true fetches /api/push/config with cache:'no-store' and rotates subscription on VAPID key change
+        const rotCalls = [];
+        const rotRes = await syncWebPushSubscription({
+          force: true,
+          fetchImpl: async (url, opts) => {
+            rotCalls.push({ url: String(url), cache: opts?.cache, body: opts?.body ? JSON.parse(opts.body) : null });
+            if (String(url) === "/api/push/config") {
+              return new Response(JSON.stringify({ configured: true, vapidPublicKey: vapidV2 }), { status: 200, headers: { "content-type": "application/json" } });
+            }
+            return new Response(JSON.stringify({ ok: true, fcmToken: "tok-2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre15`] }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+        });
+        assert(
+          rotRes.ok === true &&
+            rotCalls[0]?.url === "/api/push/config" &&
+            rotCalls[0]?.cache === "no-store" &&
+            rotCalls[1]?.url === "/api/push/subscribe" &&
+            rotCalls[1]?.body?.fcmToken === undefined &&
+            activeSubUnsubCount === 1 &&
+            activeSubSubscribeCount === 1 &&
+            getStoredWebPushState()?.fcmToken === "tok-2",
+          `force:true VAPID rotation must bypass cache, unsubscribe stale sub, and omit old fcmToken (calls=${JSON.stringify(rotCalls)})`
+        );
+
+        // Serialized concurrent sync with mid-flight preference edit must run follow-up pass & persist newer signature
+        state.alertPrefs = { ...state.alertPrefs, preAlertMinutes: 5 };
+        let resolveFirstSub;
+        const firstSubStarted = new Promise(r => { resolveFirstSub = r; });
+        let releaseFirstSub;
+        const firstSubGate = new Promise(r => { releaseFirstSub = r; });
+        const serialSubBodies = [];
+        const serialFetch = async (url, opts) => {
+          const body = JSON.parse(opts.body);
+          serialSubBodies.push(body);
+          if (serialSubBodies.length === 1) {
+            resolveFirstSub();
+            await firstSubGate;
+          }
+          return new Response(JSON.stringify({
+            ok: true,
+            fcmToken: "tok-2",
+            bucketId: baghdadBucketId,
+            topics: [`amli_${baghdadBucketId}_subh_pre${body.alertPrefs.preAlertMinutes}`]
+          }), { status: 200, headers: { "content-type": "application/json" } });
+        };
+
+        const p1 = syncWebPushSubscription({ force: false, fetchImpl: serialFetch });
+        await firstSubStarted;
+        // Mutate state mid-flight and fire overlapping sync
+        state.alertPrefs = { ...state.alertPrefs, preAlertMinutes: 10 };
+        const p2 = syncWebPushSubscription({ force: false, fetchImpl: serialFetch });
+        releaseFirstSub();
+        const [r1, r2] = await Promise.all([p1, p2]);
+        assert(
+          serialSubBodies.length === 2 &&
+            serialSubBodies[0].alertPrefs.preAlertMinutes === 5 &&
+            serialSubBodies[1].alertPrefs.preAlertMinutes === 10 &&
+            r1.ok === true &&
+            r2.ok === true &&
+            r2.topics[0].endsWith("_pre10") &&
+            getStoredWebPushState()?.topics?.[0]?.endsWith("_pre10"),
+          `Concurrent sync with mid-flight edit must serialize follow-up pass (bodies=${JSON.stringify(serialSubBodies.map(b => b.alertPrefs.preAlertMinutes))}, stored=${JSON.stringify(getStoredWebPushState())})`
+        );
+
+        // In-flight sync racing with unsubscribeWebPush must NOT overwrite cleared storage and must unsubscribe returned token
+        state.alertPrefs = { ...state.alertPrefs, preAlertMinutes: 15 };
+        let raceStartedResolve;
+        const raceStarted = new Promise(r => { raceStartedResolve = r; });
+        let raceRelease;
+        const raceGate = new Promise(r => { raceRelease = r; });
+        const raceUnsubTokens = [];
+        const raceFetch = async (url, opts) => {
+          const u = String(url);
+          if (u === "/api/push/subscribe") {
+            raceStartedResolve();
+            await raceGate;
+            return new Response(JSON.stringify({ ok: true, fcmToken: "tok-race", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          if (u === "/api/push/unsubscribe") {
+            raceUnsubTokens.push(JSON.parse(opts.body).fcmToken);
+            return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          return new Response("Not Found", { status: 404 });
+        };
+        const raceSyncP = syncWebPushSubscription({ force: false, fetchImpl: raceFetch });
+        await raceStarted;
+        await unsubscribeWebPush({ fetchImpl: raceFetch });
+        raceRelease();
+        const raceRes = await raceSyncP;
+        assert(
+          raceRes.ok === false &&
+            raceRes.reason === "disabled" &&
+            getStoredWebPushState() === null &&
+            raceUnsubTokens.includes("tok-race"),
+          `In-flight sync racing with unsubscribeWebPush must not save stale state and must unsubscribe returned token (res=${JSON.stringify(raceRes)}, unsubs=${JSON.stringify(raceUnsubTokens)})`
+        );
+
+        // triggerBackgroundAlertSync when alerts are disabled must clear local SW schedule AND unsubscribe Web Push
+        globalThis.localStorage.setItem("mafatih_web_push_v1", JSON.stringify({
+          fcmToken: "tok-bg-unsub",
+          bucketId: baghdadBucketId,
+          topics: [`amli_${baghdadBucketId}_subh`],
+          sig: "old-sig",
+          updatedAt: Date.now()
+        }));
+        const bgUnsubCalls = [];
+        globalThis.fetch = async (url, opts) => {
+          if (String(url) === "/api/push/unsubscribe") {
+            bgUnsubCalls.push(JSON.parse(opts.body));
+            return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+          }
+          return new Response("Not Found", { status: 404 });
+        };
+        state.alertPrefs = { ...state.alertPrefs, enabled: false };
+        const bgSchedule = triggerBackgroundAlertSync({ now: new Date("2026-12-25T10:00:00Z"), force: true });
+        await new Promise(r => setTimeout(r, 30));
+        assert(
+          bgSchedule &&
+            Array.isArray(bgSchedule.stations) &&
+            bgSchedule.stations.length === 0 &&
+            getStoredWebPushState() === null &&
+            bgUnsubCalls.length === 1 &&
+            bgUnsubCalls[0].fcmToken === "tok-bg-unsub",
+          `triggerBackgroundAlertSync with disabled alerts must unsubscribe Web Push (stored=${JSON.stringify(getStoredWebPushState())}, calls=${JSON.stringify(bgUnsubCalls)})`
+        );
+      }
+    );
+  }
 
   return {
     name: "web-push",

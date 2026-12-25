@@ -419,11 +419,12 @@ export function createMockCaches(options = {}) {
           async match(req, opts = {}) {
             stats.match += 1;
             const key = normalizeKey(req);
-            if (entries.has(key)) return entries.get(key);
+            const cloneRes = v => (typeof v?.clone === "function" ? v.clone() : v);
+            if (entries.has(key)) return cloneRes(entries.get(key));
             if (origin && opts && opts.ignoreSearch) {
               const targetPath = new URL(key).pathname;
               for (const [k, v] of entries.entries()) {
-                if (new URL(k).pathname === targetPath) return v;
+                if (new URL(k).pathname === targetPath) return cloneRes(v);
               }
             }
             return undefined;
