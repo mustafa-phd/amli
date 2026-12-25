@@ -998,6 +998,9 @@ export async function validateFastingTaxonomy(datasets) {
         ["trackerTodayObligatoryBadge", "span"],
         ["trackerFastingBox", "button"],
         ["trackerFastingCountVal", "span"],
+        ["trackerFastingRow", "div"],
+        ["trackerFastingTitle", "strong"],
+        ["trackerFastingSub", "span"],
         ["trackerFastingActions", "div"],
         ["trackerFastingToggleBtn", "button"],
         ["trackerFastingMissedBtn", "button", { hidden: true }],
@@ -1065,6 +1068,7 @@ export async function validateFastingTaxonomy(datasets) {
           state.hijri = eidHijri;
           state.trackerSelectedDateKey = eidKey;
           renderTrackerChecklist(eidNow);
+          assert(trackerEls.get("trackerFastingSub").textContent === "يوم عيد — يحرم صيامه شرعاً", `${label}: #trackerFastingSub must show prohibited Eid copy`);
           assert(trackerEls.get("trackerFastingBox").getAttribute("aria-label").includes("يوم عيد يحرم صيامه شرعاً"), `${label}: #trackerFastingBox aria-label must show prohibited Eid copy`);
           assert(trackerEls.get("trackerFastingToggleBtn").hidden === true, `${label}: #trackerFastingToggleBtn must be hidden`);
           assert(trackerEls.get("trackerFastingMissedBtn").hidden === true, `${label}: #trackerFastingMissedBtn must be hidden`);
@@ -1076,17 +1080,26 @@ export async function validateFastingTaxonomy(datasets) {
           assert(trackerEls.get("trackerFastingCountVal").textContent === "2", `${label}: #trackerFastingCountVal must show filtered valid count (2)`);
         }
 
-        // Tracker UI on Ashura (1448-01-10): toggle remains available and avoids recommended fasting toast
+        // Tracker UI on Ashura (1448-01-10): non-recommended copy and no recommended fasting toast
         state.hijri = { year: 1448, month: 1, day: 10 };
         state.trackerSelectedDateKey = "1448-01-10";
         toasts.length = 0;
         renderTrackerChecklist(refNow);
+        const ashuraSub = trackerEls.get("trackerFastingSub").textContent;
+        assert(
+          ashuraSub.includes("غير مستحب") && !ashuraSub.includes("صيام مستحب"),
+          `Ashura #trackerFastingSub must show non-recommended notice (got "${ashuraSub}")`
+        );
         assert(trackerEls.get("trackerFastingToggleBtn").hidden === false, "Ashura #trackerFastingToggleBtn must remain available");
         assert(typeof trackerEls.get("trackerFastingBox").onclick === "function", "Ashura #trackerFastingBox.onclick must remain active");
         trackerEls.get("trackerFastingToggleBtn").onclick();
         assert(
           toasts.length > 0 && !toasts.some(t => t.includes("مستحب")),
           `Ashura fasting toggle toast must avoid recommended fasting copy (got ${JSON.stringify(toasts)})`
+        );
+        assert(
+          !trackerEls.get("trackerFastingSub").textContent.includes("مستحب"),
+          `Ashura fasted #trackerFastingSub must avoid recommended copy (got "${trackerEls.get("trackerFastingSub").textContent}")`
         );
         assert(
           trackerEls.get("trackerFastingToggleBtn").getAttribute("aria-pressed") === "true",
