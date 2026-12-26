@@ -23,6 +23,7 @@ import {
   computeIncrementalStartDayOffset,
   defaultFetch,
   dispatchDueSchedules,
+  ensureD1Schema,
   executeD1Batches,
   getFcmAccessToken,
   hasUpcomingHijriOccasionInHorizon,
@@ -250,11 +251,12 @@ async function handlePushSubscribe(request, env, {
 
   const db = cfg.db;
   const nowSec = Math.floor(now.getTime() / 1000);
-  const existingBucketPromise = settleAsync(() =>
-    db.prepare(
+  const existingBucketPromise = settleAsync(async () => {
+    await ensureD1Schema(db);
+    return db.prepare(
       `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id NOT LIKE 'hijri_occ_%' AND station_id NOT LIKE 'deeds_slot_%') AS scheduled_station_count, (SELECT COUNT(1) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'hijri_occ_%') AS scheduled_hijri_count, (SELECT COUNT(1) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'deeds_slot_%') AS scheduled_deeds_count FROM push_buckets WHERE bucket_id = ?`
-    ).bind(nowSec, nowSec, nowSec, bucketId).first()
-  );
+    ).bind(nowSec, nowSec, nowSec, bucketId).first();
+  });
 
   const registerSubscription = () =>
     settleAsync(() =>
@@ -524,6 +526,7 @@ async function handlePushUnsubscribe(request, env, {
 
   if (bucketId) {
     try {
+      await ensureD1Schema(cfg.db);
       await buildDecrementBucketSubscribersStatement(cfg.db, bucketId, Math.floor(now.getTime() / 1000)).run();
     } catch (err) {
       console.error("[amli-worker] push unsubscribe D1 update failed:", err);
