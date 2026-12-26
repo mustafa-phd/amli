@@ -63,9 +63,14 @@ function getOrCreateAlertAudioContext() {
     const AudioCtx = (typeof window !== "undefined" && window.AudioContext)
       || (typeof globalThis !== "undefined" && globalThis.AudioContext);
     if (!AudioCtx) return null;
+    const shared = lazyHooks._sharedAudioCtx;
+    if (shared && shared.state !== "closed" && (shared instanceof AudioCtx)) {
+      alertAudioCtx = shared;
+    }
     if (!alertAudioCtx || alertAudioCtx.state === "closed" || !(alertAudioCtx instanceof AudioCtx)) {
       alertAudioCtx = new AudioCtx();
     }
+    lazyHooks._sharedAudioCtx = alertAudioCtx;
     return alertAudioCtx;
   } catch {
     return null;
@@ -85,6 +90,43 @@ function unlockAlertAudio() {
   }
 }
 
+function showChimeFallbackBanner(mode, opts = {}) {
+  const defaultLabel = (mode === "dua" || opts?.alertKind === "dua") ? "تنبيه الدعاء" : "تنبيه وقت الصلاة";
+  const label = opts && opts.stationName ? `تنبيه ${opts.stationName}` : defaultLabel;
+  showAdhanBanner(`اضغط لتشغيل ${label}`, {
+    needsGesture: true,
+    clipId: mode,
+    stationName: (opts && opts.stationName) || ""
+  });
+}
+
+function scheduleChimeNotes(ctx, mode, alertKind = "") {
+  const baseTime = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
+  const notes = getAlertToneNotes(mode, alertKind);
+  notes.forEach(n => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = n.type;
+    if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
+      osc.frequency.setValueAtTime(n.freq, baseTime + n.start);
+    }
+    if (gain.gain && typeof gain.gain.setValueAtTime === "function") {
+      gain.gain.setValueAtTime(0.0001, baseTime + n.start);
+      if (typeof gain.gain.linearRampToValueAtTime === "function") {
+        gain.gain.linearRampToValueAtTime(n.gain, baseTime + n.start + 0.03);
+      }
+      if (typeof gain.gain.exponentialRampToValueAtTime === "function") {
+        gain.gain.exponentialRampToValueAtTime(0.0001, baseTime + n.start + n.dur);
+      }
+    }
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(baseTime + n.start);
+    osc.stop(baseTime + n.start + n.dur + 0.02);
+  });
+  return true;
+}
+
 function playAlertChime(modeOverride, opts = {}) {
   const prefs = coreHooks.getEffectiveAlertPrefs();
   const mode = modeOverride || prefs.soundMode;
@@ -94,42 +136,23 @@ function playAlertChime(modeOverride, opts = {}) {
     if (!ctx || typeof ctx.createOscillator !== "function" || typeof ctx.createGain !== "function") return false;
     if (ctx.state === "suspended") {
       if (opts && opts.fromUserGesture && typeof ctx.resume === "function") {
-        Promise.resolve(ctx.resume()).catch(() => {});
-      } else {
-        const defaultLabel = (mode === "dua" || opts?.alertKind === "dua") ? "تنبيه الدعاء" : "تنبيه وقت الصلاة";
-        const label = opts && opts.stationName ? `تنبيه ${opts.stationName}` : defaultLabel;
-        showAdhanBanner(`اضغط لتشغيل ${label}`, {
-          needsGesture: true,
-          clipId: mode,
-          stationName: (opts && opts.stationName) || ""
-        });
-        return false;
+        return Promise.resolve(ctx.resume())
+          .then(() => {
+            if (ctx.state === "suspended") {
+              showChimeFallbackBanner(mode, opts);
+              return false;
+            }
+            return scheduleChimeNotes(ctx, mode, opts?.alertKind || "");
+          })
+          .catch(() => {
+            showChimeFallbackBanner(mode, opts);
+            return false;
+          });
       }
+      showChimeFallbackBanner(mode, opts);
+      return false;
     }
-    const baseTime = typeof ctx.currentTime === "number" ? ctx.currentTime : 0;
-    const notes = getAlertToneNotes(mode, opts?.alertKind || "");
-    notes.forEach(n => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = n.type;
-      if (osc.frequency && typeof osc.frequency.setValueAtTime === "function") {
-        osc.frequency.setValueAtTime(n.freq, baseTime + n.start);
-      }
-      if (gain.gain && typeof gain.gain.setValueAtTime === "function") {
-        gain.gain.setValueAtTime(0.0001, baseTime + n.start);
-        if (typeof gain.gain.linearRampToValueAtTime === "function") {
-          gain.gain.linearRampToValueAtTime(n.gain, baseTime + n.start + 0.03);
-        }
-        if (typeof gain.gain.exponentialRampToValueAtTime === "function") {
-          gain.gain.exponentialRampToValueAtTime(0.0001, baseTime + n.start + n.dur);
-        }
-      }
-      osc.connect(gain);
-      gain.connect(ctx.destination);
-      osc.start(baseTime + n.start);
-      osc.stop(baseTime + n.start + n.dur + 0.02);
-    });
-    return true;
+    return scheduleChimeNotes(ctx, mode, opts?.alertKind || "");
   } catch {
     return false;
   }
@@ -437,6 +460,18 @@ function stopAdhanPlayback(opts = {}) {
   }
 }
 
+function cleanupFailedAdhanAudio(audio) {
+  if (audio) {
+    audio.onended = null;
+    audio.onerror = null;
+  }
+  if (!audio || activeAdhanAudio === audio) {
+    activeAdhanAudio = null;
+  }
+  revokeBlobUrl(activeAdhanBlobUrl);
+  activeAdhanBlobUrl = null;
+}
+
 function isAutoplayBlockedError(err) {
   if (!err) return false;
   const name = typeof err.name === "string" ? err.name : "";
@@ -500,11 +535,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     } catch (err) {
       const audio = err && err._audio;
       if (isAutoplayBlockedError(err)) {
-        if (audio && activeAdhanAudio === audio) {
-          activeAdhanAudio = null;
-          audio.onended = null;
-          audio.onerror = null;
-        }
+        cleanupFailedAdhanAudio(audio);
         showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
         const cached = await cacheAdhanClip(clipId).catch(() => false);
         return { played: false, cached, reason: "autoplay-blocked" };
@@ -527,7 +558,8 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   try {
     await startAudio(url, isBlob ? url : null);
     return { played: true, cached };
-  } catch {
+  } catch (err) {
+    cleanupFailedAdhanAudio(err && err._audio);
     showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
     return { played: false, cached, reason: "autoplay-blocked" };
   }
@@ -557,10 +589,11 @@ async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) 
     ? "إمساك الصيام الواجب"
     : (typeof prayerId === "string" && Object.hasOwn(ADHAN_STATION_LABELS, prayerId) ? ADHAN_STATION_LABELS[prayerId] : "");
   const stationName = stationNameOverride || defaultLabel;
+  const fromUserGesture = Boolean(opts?.fromUserGesture);
   if (isAdhanClipMode(resolvedMode)) {
-    return playAdhanClip(resolvedMode, { fromUserGesture: true, stationId: prayerId, stationName });
+    return playAdhanClip(resolvedMode, { fromUserGesture, stationId: prayerId, stationName });
   }
-  const played = playAlertChime(resolvedMode, { fromUserGesture: true, stationName, alertKind: triggerOpts.alertKind });
+  const played = Boolean(await playAlertChime(resolvedMode, { fromUserGesture, stationName, alertKind: triggerOpts.alertKind }));
   return { played, reason: played ? "chime" : "blocked" };
 }
 

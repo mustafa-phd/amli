@@ -15,6 +15,7 @@ import {
 import { isExcusedPauseActiveCached } from "../../assets/js/ui-helpers.js";
 import {
   isIosSafariBrowser,
+  unlockAlertAudio,
   playAlertChime,
   playAdhanClip,
   stopAdhanPlayback,
@@ -2832,6 +2833,431 @@ async function validateAlertsSchedule() {
         assert(alertCalls.length === callsAfterFullRender + 1 && alertCalls[alertCalls.length - 1].opts?.syncSw === false, "Normal tickWorshipClock after renderWorshipTimes must continue dispatching foreground alert cycles");
       }
     );
+  }
+
+  // Round 47 Batch 4 regression suite: bounded alert dispatch, secondary-page deed merge,
+  // notification routing/close, offline audio cleanup, cold-start chime banner, and lazy AudioContext resume
+  {
+    const swSrc = readText("sw.js");
+
+    // R47-1: periodicsync wakeup with 10 missed alerts spanning 40 minutes emits <= 4 notifications,
+    // prioritizes fresh obligatory prayers, collapses stale/overflow into 1 summary, and marks all 10 fired
+    {
+      const nowMs = Date.parse("2026-12-25T09:40:00Z");
+      const dayKey = "2026-12-25";
+      const stations = [
+        // 2 fresh prayers within 15 min (5m and 10m ago)
+        { id: "dhuhr", name: "صلاة الظهر", timeMs: nowMs - 5 * 60000, tag: `${dayKey}-dhuhr`, formattedTime: "12:35 م", alertKind: "adhan" },
+        { id: "subh", name: "صلاة الصبح", timeMs: nowMs - 10 * 60000, tag: `${dayKey}-subh`, formattedTime: "12:30 م", alertKind: "adhan" },
+        // 3 fresh deeds within 5 min
+        { id: "deed_1", name: "دعاء الصباح", timeMs: nowMs - 2 * 60000, tag: `${dayKey}-deed-1`, formattedTime: "12:38 م", isDeedAlert: true, deedId: 1, alertKind: "dua", url: "/aml?id=1" },
+        { id: "deed_2", name: "دعاء العهد", timeMs: nowMs - 3 * 60000, tag: `${dayKey}-deed-2`, formattedTime: "12:37 م", isDeedAlert: true, deedId: 2, alertKind: "dua", url: "/aml?id=2" },
+        { id: "deed_3", name: "تعقيب الظهر", timeMs: nowMs - 4 * 60000, tag: `${dayKey}-deed-3`, formattedTime: "12:36 م", isDeedAlert: true, deedId: 3, alertKind: "dua", url: "/aml?id=3" },
+        // 5 stale missed items beyond fresh cutoffs (20-38 min ago)
+        { id: "asr", name: "صلاة العصر", timeMs: nowMs - 22 * 60000, tag: `${dayKey}-asr`, formattedTime: "12:18 م", alertKind: "adhan" },
+        { id: "deed_4", name: "عمل فائت ١", timeMs: nowMs - 25 * 60000, tag: `${dayKey}-deed-4`, formattedTime: "12:15 م", isDeedAlert: true, deedId: 4, alertKind: "dua", url: "/aml?id=4" },
+        { id: "deed_5", name: "عمل فائت ٢", timeMs: nowMs - 30 * 60000, tag: `${dayKey}-deed-5`, formattedTime: "12:10 م", isDeedAlert: true, deedId: 5, alertKind: "dua", url: "/aml?id=5" },
+        { id: "hijri_occ_1", name: "مناسبة فائتة", timeMs: nowMs - 35 * 60000, tag: `${dayKey}-occ-1`, formattedTime: "12:05 م", isHijriOccasion: true, alertKind: "dua", url: "/?focus=daily-deeds" },
+        { id: "dhuhr-pre-10", name: "صلاة الظهر", timeMs: nowMs - 38 * 60000, tag: `${dayKey}-dhuhr-pre-10`, formattedTime: "12:02 م", isPreAlert: true, baseStationId: "dhuhr", alertKind: "prayer" }
+      ];
+      const shown = [];
+      const { store, result: checkFn } = loadSwSandbox(swSrc, {
+        origin: "https://amli.app",
+        onShowNotification(title, opts) { shown.push({ title, opts }); },
+        evalSuffix: ";checkScheduledAlertsInSw;"
+      });
+      const cache = await store.caches.open("amli-alerts-v2");
+      await cache.put("https://amli.app/__prayer_schedule__.json", new Response(JSON.stringify({
+        dayKey,
+        validDayKeys: [dayKey],
+        catchupMs: 5 * 60000,
+        stations
+      }), { headers: { "Content-Type": "application/json" } }));
+      const firstCount = await checkFn(nowMs, { lateMs: 15 * 60000, backgroundSync: true });
+      const summaryNotif = shown.find(n => n.opts?.data?.isOverflowSummary === true);
+      const individualTags = shown.filter(n => !n.opts?.data?.isOverflowSummary).map(n => n.opts?.tag);
+      assert(
+        firstCount <= 4 && shown.length <= 4 &&
+        individualTags.includes(`${dayKey}-dhuhr`) && individualTags.includes(`${dayKey}-subh`) &&
+        Boolean(summaryNotif) && summaryNotif.opts?.data?.url === "/",
+        `R47-1 periodicsync wakeup must cap at <=4, prioritize fresh obligatory prayers, and collapse overflow/stale into 1 summary (count=${firstCount}, shown=${shown.length}, tags=${JSON.stringify(individualTags)})`
+      );
+      const firedRes = await cache.match("https://amli.app/__prayer_fired__.json");
+      const firedMap = firedRes ? await firedRes.json() : {};
+      assert(
+        stations.every(st => firedMap[st.tag] === true),
+        `R47-1 must mark all 10 missed tags as fired (firedKeys=${Object.keys(firedMap).length})`
+      );
+      shown.length = 0;
+      const secondCount = await checkFn(nowMs + 1000, { lateMs: 15 * 60000, backgroundSync: true });
+      assert(secondCount === 0 && shown.length === 0, `R47-1 second periodicsync must emit 0 alerts (count=${secondCount})`);
+    }
+
+    // R47-2: Web Push deedsList batch: 3 deeds -> 3 individual /aml?id=<id>; 8 deeds -> 3 individual + 1 summary, all 8 marked fired
+    {
+      const shown = [];
+      const { store, result: handlePush } = loadSwSandbox(swSrc, {
+        origin: "https://amli.app",
+        onShowNotification(title, opts) { shown.push({ title, opts }); },
+        evalSuffix: ";handleIncomingPush;"
+      });
+      const makePush = deeds => ({
+        json() {
+          return {
+            stationId: "deeds_slot_9911",
+            tag: "2026-12-25-deeds_slot_9911",
+            formattedTime: "06:00 ص",
+            fireAtUtc: Math.floor(Date.parse("2026-12-25T06:00:00Z") / 1000),
+            deeds
+          };
+        }
+      });
+      await handlePush(makePush([
+        { id: 101, t: "عمل أول" },
+        { id: 102, t: "عمل ثانٍ" },
+        { id: 103, t: "عمل ثالث" }
+      ]));
+      assert(
+        shown.length === 3 &&
+        shown[0].opts?.data?.url === "/aml?id=101" &&
+        shown[1].opts?.data?.url === "/aml?id=102" &&
+        shown[2].opts?.data?.url === "/aml?id=103",
+        `R47-2 push with 3 deeds must emit 3 individual /aml?id=<id> notifications (got ${shown.length})`
+      );
+      shown.length = 0;
+      const eightDeeds = Array.from({ length: 8 }, (_, i) => ({ id: 200 + i, t: `عمل ${i + 1}` }));
+      await handlePush({
+        json() {
+          return {
+            stationId: "deeds_slot_9922",
+            tag: "2026-12-25-deeds_slot_9922",
+            formattedTime: "07:00 ص",
+            fireAtUtc: Math.floor(Date.parse("2026-12-25T07:00:00Z") / 1000),
+            deeds: eightDeeds
+          };
+        }
+      });
+      const cache = await store.caches.open("amli-alerts-v2");
+      const firedRes = await cache.match("https://amli.app/__prayer_fired__.json");
+      const firedMap = firedRes ? await firedRes.json() : {};
+      const allEightFired = eightDeeds.every(d => firedMap[`2026-12-25-deed-${d.id}-9922`] === true);
+      assert(
+        shown.length === 4 &&
+        shown.slice(0, 3).every((n, i) => n.opts?.data?.url === `/aml?id=${200 + i}`) &&
+        shown[3].opts?.data?.isOverflowSummary === true &&
+        shown[3].opts?.data?.url === "/" &&
+        allEightFired,
+        `R47-2 push with 8 deeds must emit 3 individual + 1 summary and mark all 8 fired (shown=${shown.length}, allEightFired=${allEightFired})`
+      );
+    }
+
+    // R47-3: Foreground checkStationNotifications cap: 3 deeds -> 3 individual; 8 deeds -> 3 individual + 1 summary, all 8 marked fired
+    await withWorshipEnv(
+      {
+        coords: BAGHDAD_COORDS,
+        location: BAGHDAD_LOCATION,
+        cityTimeZone: BAGHDAD_TZ,
+        alertPrefs: { ...normalizeAlertPrefs({}), enabled: true, extraStations: true, soundMode: "off" }
+      },
+      async ({ setGlobal }) => {
+        const fgNotifs = [];
+        const MockN = function(title, opts) { fgNotifs.push({ title, opts }); };
+        MockN.permission = "granted";
+        setGlobal("Notification", MockN);
+        if (globalThis.window) globalThis.window.Notification = MockN;
+        setGlobal("navigator", {});
+        {
+          const baseTime = new Date("2026-12-25T09:00:00Z");
+          const mkDeed = i => ({
+            id: `deed_${i}`,
+            name: `عمل ${i}`,
+            time: baseTime,
+            isDeedAlert: true,
+            deedId: i,
+            url: `/aml?id=${i}`
+          });
+          state.firedToday = {};
+          safeRemoveStorageItem(FIRED_ALERTS_KEY);
+          checkStationNotifications(new Date(baseTime.getTime() + 1000), [], [mkDeed(1), mkDeed(2), mkDeed(3)], { isColdHydration: false });
+          assert(
+            fgNotifs.length === 3 &&
+            fgNotifs.every((n, i) => n.opts?.data?.url === `/aml?id=${i + 1}`),
+            `R47-3 foreground 3 deeds must emit 3 individual notifications (got ${fgNotifs.length})`
+          );
+
+          fgNotifs.length = 0;
+          state.firedToday = {};
+          safeRemoveStorageItem(FIRED_ALERTS_KEY);
+          const eight = Array.from({ length: 8 }, (_, i) => mkDeed(10 + i));
+          checkStationNotifications(new Date(baseTime.getTime() + 1000), [], eight, { isColdHydration: false });
+          const allMarked = eight.every(d => state.firedToday[`2026-12-25-${d.id}`] === true);
+          assert(
+            fgNotifs.length === 4 &&
+            fgNotifs[3].opts?.data?.isOverflowSummary === true &&
+            fgNotifs[3].opts?.data?.url === "/" &&
+            allMarked,
+            `R47-3 foreground 8 deeds must emit 3 individual + 1 summary and mark all 8 fired (got ${fgNotifs.length}, allMarked=${allMarked})`
+          );
+        }
+      }
+    );
+
+    // R47-4: Secondary-page SYNC_PRAYER_SCHEDULE preserves cached timed deeds when state.data is empty,
+    // clears them when extraStations/enabled is false, and invalidates on contextFingerprint mismatch
+    {
+      const { store, listeners } = loadSwSandbox(swSrc, { origin: "https://amli.app" });
+      const msgHandler = (listeners.get("message") || [])[0];
+      assert(typeof msgHandler === "function", "sw.js must register message listener");
+      const sendMsg = async payload => {
+        let wp = null;
+        msgHandler({ data: payload, waitUntil(p) { wp = p; } });
+        if (wp) await wp;
+      };
+      const fpA = "Asia/Baghdad|33.3152,44.3661|jafari:16:4.5:14|0";
+      const fpB = "Europe/London|51.5074,-0.1278|jafari:16:4.5:14|0";
+      const deedSt = { id: "deed_9", name: "دعاء الصباح", timeMs: Date.parse("2026-12-25T06:00:00Z"), tag: "2026-12-25-deed_9", isDeedAlert: true, deedId: 9, alertKind: "dua", url: "/aml?id=9" };
+      const prayerSt = { id: "dhuhr", name: "صلاة الظهر", timeMs: Date.parse("2026-12-25T09:00:00Z"), tag: "2026-12-25-dhuhr", alertKind: "adhan" };
+
+      await sendMsg({
+        type: "SYNC_PRAYER_SCHEDULE",
+        schedule: { dayKey: "2026-12-25", validDayKeys: ["2026-12-25"], enabled: true, extraStationsEnabled: true, includesTimedDeeds: true, contextFingerprint: fpA, stations: [deedSt, prayerSt] }
+      });
+      // Secondary page sync with state.data empty (includesTimedDeeds: false) and matching contextFingerprint
+      await sendMsg({
+        type: "SYNC_PRAYER_SCHEDULE",
+        schedule: { dayKey: "2026-12-25", validDayKeys: ["2026-12-25"], enabled: true, extraStationsEnabled: true, includesTimedDeeds: false, contextFingerprint: fpA, stations: [prayerSt] }
+      });
+      const cache = await store.caches.open("amli-alerts-v2");
+      const mergedSched = await (await cache.match("https://amli.app/__prayer_schedule__.json")).json();
+      assert(
+        mergedSched.stations.some(s => s.isDeedAlert === true && s.tag === deedSt.tag),
+        `R47-4 secondary-page sync must preserve cached timed deeds when contextFingerprint matches (stations=${JSON.stringify(mergedSched.stations.map(s => s.tag))})`
+      );
+
+      // Context mismatch (location changed) must invalidate cached timed deeds
+      await sendMsg({
+        type: "SYNC_PRAYER_SCHEDULE",
+        schedule: { dayKey: "2026-12-25", validDayKeys: ["2026-12-25"], enabled: true, extraStationsEnabled: true, includesTimedDeeds: false, contextFingerprint: fpB, stations: [prayerSt] }
+      });
+      const changedCtxSched = await (await cache.match("https://amli.app/__prayer_schedule__.json")).json();
+      assert(
+        !changedCtxSched.stations.some(s => s.isDeedAlert === true),
+        "R47-4 contextFingerprint mismatch must invalidate cached timed deeds"
+      );
+
+      // Restore deeds then disable extraStations -> must clear timed deeds immediately
+      await sendMsg({
+        type: "SYNC_PRAYER_SCHEDULE",
+        schedule: { dayKey: "2026-12-25", validDayKeys: ["2026-12-25"], enabled: true, extraStationsEnabled: true, includesTimedDeeds: true, contextFingerprint: fpA, stations: [deedSt, prayerSt] }
+      });
+      await sendMsg({
+        type: "SYNC_PRAYER_SCHEDULE",
+        schedule: { dayKey: "2026-12-25", validDayKeys: ["2026-12-25"], enabled: true, extraStationsEnabled: false, includesTimedDeeds: false, contextFingerprint: fpA, stations: [prayerSt] }
+      });
+      const disabledSched = await (await cache.match("https://amli.app/__prayer_schedule__.json")).json();
+      assert(
+        !disabledSched.stations.some(s => s.isDeedAlert === true),
+        "R47-4 disabling extraStations must clear cached timed deeds immediately"
+      );
+    }
+
+    // R47-5: notificationclick routing (/aml?id=A -> /aml?id=B, /index.html normalization, no duplicate PLAY_ADHAN on nav)
+    // and notificationclose Adhan stop broadcast (no-op for pre-alerts, deeds, occasions)
+    {
+      const mkClient = (url, actions) => ({
+        url,
+        async navigate(u) { actions.push(`nav:${u}`); return this; },
+        async focus() { actions.push("focus"); return this; },
+        postMessage(m) { actions.push(`msg:${m?.type}`); }
+      });
+      const runClick = async (clients, notifData) => {
+        const opened = [];
+        const { listeners } = loadSwSandbox(swSrc, {
+          origin: "https://amli.example",
+          clients,
+          onOpenWindow: async u => { opened.push(u); return { url: u }; }
+        });
+        const handler = (listeners.get("notificationclick") || [])[0];
+        let wp = null;
+        handler({ notification: { close() {}, data: notifData }, waitUntil(p) { wp = p; } });
+        if (wp) await wp;
+        return opened;
+      };
+
+      // /aml?id=A open, tap /aml?id=B -> must navigate to /aml?id=B
+      const amlActions = [];
+      await runClick([mkClient("https://amli.example/aml?id=3", amlActions)], {
+        url: "/aml?id=9", stationId: "deed_9", stationName: "دعاء الصباح", isDeedAlert: true, alertKind: "dua"
+      });
+      assert(
+        amlActions.includes("nav:https://amli.example/aml?id=9") && amlActions.includes("focus"),
+        `R47-5 tapping /aml?id=9 while /aml?id=3 is open must navigate (actions=${JSON.stringify(amlActions)})`
+      );
+
+      // /index.html open, tap Adhan alert -> normalizes to /, focuses without navigating, and posts PLAY_ADHAN
+      const indexActions = [];
+      await runClick([mkClient("https://amli.example/index.html", indexActions)], {
+        stationId: "maghrib", stationName: "صلاة المغرب", alertKind: "adhan"
+      });
+      assert(
+        !indexActions.some(a => a.startsWith("nav:")) && indexActions.includes("focus") && indexActions.includes("msg:PLAY_ADHAN"),
+        `R47-5 /index.html must normalize to / and handle PLAY_ADHAN in-page without navigating (actions=${JSON.stringify(indexActions)})`
+      );
+
+      // /settings open, tap Adhan alert -> navigates to /?playAdhan=maghrib and does NOT post duplicate PLAY_ADHAN
+      const settingsAdhanActions = [];
+      await runClick([mkClient("https://amli.example/settings", settingsAdhanActions)], {
+        stationId: "maghrib", stationName: "صلاة المغرب", alertKind: "adhan"
+      });
+      assert(
+        settingsAdhanActions.includes("nav:https://amli.example/?playAdhan=maghrib") &&
+        !settingsAdhanActions.includes("msg:PLAY_ADHAN"),
+        `R47-5 cross-page navigation to /?playAdhan=maghrib must not post duplicate PLAY_ADHAN (actions=${JSON.stringify(settingsAdhanActions)})`
+      );
+
+      // notificationclose: Adhan broadcasts STOP_ADHAN without opening/focusing; pre-alert, deed, occasion are no-ops
+      const closeActions = [];
+      let closeOpened = 0;
+      const closeSandbox = loadSwSandbox(swSrc, {
+        origin: "https://amli.example",
+        clients: [mkClient("https://amli.example/", closeActions)],
+        onOpenWindow: async () => { closeOpened++; }
+      });
+      const closeHandler = (closeSandbox.listeners.get("notificationclose") || [])[0];
+      assert(typeof closeHandler === "function", "sw.js must register notificationclose listener");
+      const dispatchClose = async data => {
+        let wp = null;
+        closeHandler({ notification: { data }, waitUntil(p) { wp = p; } });
+        if (wp) await wp;
+      };
+      await dispatchClose({ stationId: "maghrib", stationName: "صلاة المغرب", alertKind: "adhan" });
+      assert(
+        closeActions.length === 1 && closeActions[0] === "msg:STOP_ADHAN" && closeOpened === 0,
+        `R47-5 notificationclose on Adhan alert must broadcast STOP_ADHAN without opening/focusing (actions=${JSON.stringify(closeActions)}, opened=${closeOpened})`
+      );
+      closeActions.length = 0;
+      await dispatchClose({ stationId: "maghrib-pre-10", baseStationId: "maghrib", isPreAlert: true, alertKind: "prayer" });
+      await dispatchClose({ stationId: "deed_9", isDeedAlert: true, alertKind: "dua" });
+      await dispatchClose({ stationId: "hijri_occ_7_27", isHijriOccasion: true, alertKind: "dua" });
+      assert(
+        closeActions.length === 0 && closeOpened === 0,
+        `R47-5 notificationclose must be a no-op for pre-alerts, deeds, and Hijri occasions (actions=${JSON.stringify(closeActions)})`
+      );
+    }
+
+    // R47-6: Offline playAdhanClip failure cleanup, cold-start chime fallback banner, and lazy AudioContext resume
+    {
+      const dom = createNotificationMockDocument({ page: "times" });
+      await withMockEnv({ dom }, async ({ setGlobal }) => {
+        const doc = dom.doc;
+        let revokedUrls = [];
+        let lastCreatedAudio = null;
+        const origCreateObjUrl = URL.createObjectURL;
+        const origRevokeObjUrl = URL.revokeObjectURL;
+        URL.createObjectURL = () => "blob:amli-offline-test";
+        URL.revokeObjectURL = u => { revokedUrls.push(u); };
+        try {
+          const offlineCache = {
+            async match() {
+              return { ok: true, status: 200, clone() { return this; }, async blob() { return new Blob(["mp3"]); } };
+            },
+            async keys() { return []; },
+            async delete() { return false; }
+          };
+          setGlobal("caches", { async open() { return offlineCache; } });
+          class FailingOfflineAudio {
+            constructor(src) {
+              this.src = src;
+              this.paused = true;
+              this.onended = null;
+              this.onerror = null;
+              lastCreatedAudio = this;
+            }
+            play() { return Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" })); }
+            pause() { this.paused = true; }
+          }
+          setGlobal("Audio", FailingOfflineAudio);
+          setGlobal("window", { location: { href: "https://amli.local/" }, Audio: FailingOfflineAudio });
+          const offRes = await playAdhanClipDirect("adhan_najaf", { allowNetwork: false, stationName: "صلاة المغرب" });
+          const banner = doc.querySelector("#adhanBanner");
+          assert(
+            offRes.played === false && offRes.reason === "autoplay-blocked" &&
+            lastCreatedAudio && lastCreatedAudio.onended === null && lastCreatedAudio.onerror === null &&
+            revokedUrls.includes("blob:amli-offline-test") &&
+            banner && !banner.hidden,
+            `R47-6 offline catch must detach onended/onerror, revoke blob URL, and keep #adhanBanner visible (res=${JSON.stringify(offRes)}, revoked=${JSON.stringify(revokedUrls)})`
+          );
+
+          // Cold-start handlePlayAdhanTrigger without fromUserGesture must show banner when AudioContext is suspended
+          state.alertPrefs = { ...normalizeAlertPrefs({}), soundMode: "prayer", prayerTone: "prayer" };
+          let resumeCalls = 0;
+          let oscCalls = 0;
+          class SuspendedAudioCtx {
+            constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; }
+            resume() { resumeCalls++; return Promise.resolve(); }
+            createOscillator() { oscCalls++; return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} }; }
+            createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+          }
+          lazyHooks._sharedAudioCtx = null;
+          setGlobal("AudioContext", SuspendedAudioCtx);
+          globalThis.window.AudioContext = SuspendedAudioCtx;
+          const coldTriggerRes = await handlePlayAdhanTrigger("dhuhr", "صلاة الظهر", { alertKind: "prayer" });
+          assert(
+            coldTriggerRes.played === false && coldTriggerRes.reason === "blocked" && resumeCalls === 0 && oscCalls === 0,
+            `R47-6 cold-start handlePlayAdhanTrigger must not hardcode fromUserGesture:true when AudioContext is suspended (res=${JSON.stringify(coldTriggerRes)}, resume=${resumeCalls}, osc=${oscCalls})`
+          );
+
+          // playAlertChime with fromUserGesture awaits ctx.resume() before scheduling notes
+          let resumeResolved = false;
+          class ResumableAudioCtx {
+            constructor() { this.state = "suspended"; this.currentTime = 0; this.destination = {}; }
+            resume() {
+              resumeCalls++;
+              return Promise.resolve().then(() => { this.state = "running"; resumeResolved = true; });
+            }
+            createOscillator() {
+              assert(resumeResolved === true, "R47-6 playAlertChime must await ctx.resume() before creating oscillators");
+              oscCalls++;
+              return { type: "sine", frequency: { setValueAtTime() {} }, connect() {}, start() {}, stop() {} };
+            }
+            createGain() { return { gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} }; }
+          }
+          lazyHooks._sharedAudioCtx = null;
+          setGlobal("AudioContext", ResumableAudioCtx);
+          globalThis.window.AudioContext = ResumableAudioCtx;
+          const resumedPlayed = await playAlertChime("prayer", { fromUserGesture: true });
+          assert(
+            resumedPlayed === true && oscCalls > 0,
+            `R47-6 playAlertChime with fromUserGesture must await ctx.resume() and schedule notes (played=${resumedPlayed}, osc=${oscCalls})`
+          );
+
+          // Synchronous AudioContext unlock in core-app.js before lazyHooks.unlockAlertAudio is bound
+          const savedUnlockHook = lazyHooks.unlockAlertAudio;
+          let syncResumeCalls = 0;
+          class SyncGestureCtx {
+            constructor() { this.state = "suspended"; }
+            resume() { syncResumeCalls++; this.state = "running"; return Promise.resolve(); }
+          }
+          lazyHooks.unlockAlertAudio = null;
+          lazyHooks._sharedAudioCtx = null;
+          setGlobal("AudioContext", SyncGestureCtx);
+          globalThis.window.AudioContext = SyncGestureCtx;
+          try {
+            const syncOk = unlockAlertAudio();
+            assert(
+              syncOk === true && syncResumeCalls === 1 && lazyHooks._sharedAudioCtx instanceof SyncGestureCtx,
+              `R47-6 core-app unlockAlertAudio must create and resume shared AudioContext synchronously (ok=${syncOk}, resumes=${syncResumeCalls})`
+            );
+          } finally {
+            lazyHooks.unlockAlertAudio = savedUnlockHook;
+            lazyHooks._sharedAudioCtx = null;
+          }
+        } finally {
+          URL.createObjectURL = origCreateObjUrl;
+          URL.revokeObjectURL = origRevokeObjUrl;
+        }
+      });
+    }
   }
 
   }

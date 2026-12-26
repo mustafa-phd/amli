@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=107";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=107";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=108";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=108";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -292,10 +292,6 @@ function syncNotifBtn() {
 }
 async function handleNotifBtnClick(e) { return (await _loadLazy("notif-ui")).handleNotifBtnClick(e); }
 
-const adhanBannerCloseBtnEl = $("#adhanBannerCloseBtn");
-if (adhanBannerCloseBtnEl) adhanBannerCloseBtnEl.onclick = () => stopAdhanPlayback();
-const adhanBannerPlayBtnEl = $("#adhanBannerPlayBtn");
-if (adhanBannerPlayBtnEl) adhanBannerPlayBtnEl.onclick = () => handleAdhanBannerPlayClick(adhanBannerPlayBtnEl);
 function mergeSwFiredAlertTagsFallback(tags) {
   if (!Array.isArray(tags) || !tags.length) return;
   invalidateStorageCacheKey(FIRED_ALERTS_KEY);
@@ -1622,10 +1618,26 @@ const { inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPac
 const { openCalcSettingsModal, ensureCitiesLoaded } = _bindLazy("location-hub", "openCalcSettingsModal ensureCitiesLoaded");
 const { openTasbihModal, openTasbihInTracker } = _bindLazy("tasbih-modal", "openTasbihModal openTasbihInTracker");
 const { stopAdhanPlayback, cancelPendingNominatimSearch, clearCalcSettingsDraft, stopQiblaCompass, refreshQiblaLocationUI, syncReaderSaveButton, syncReciteDockUI, acquireReaderWakeLock, releaseReaderWakeLock, pauseReaderAutoScroll, loadQadaLedger, renderTasbihUI, renderTrackerChecklist, renderTrackerTab } = _bindLh("stopAdhanPlayback cancelPendingNominatimSearch clearCalcSettingsDraft stopQiblaCompass refreshQiblaLocationUI syncReaderSaveButton syncReciteDockUI acquireReaderWakeLock releaseReaderWakeLock pauseReaderAutoScroll loadQadaLedger renderTasbihUI renderTrackerChecklist renderTrackerTab");
-const unlockAlertAudio = () => typeof lazyHooks.unlockAlertAudio === "function" ? lazyHooks.unlockAlertAudio() : (_loadLazy("adhan-audio").then(m => m.unlockAlertAudio()).catch(() => {}), true);
+function _ensureGestureAudioContext() {
+  try {
+    const AudioCtx = (typeof window !== "undefined" && window.AudioContext) || (typeof globalThis !== "undefined" && globalThis.AudioContext);
+    if (!AudioCtx) return null;
+    let ctx = lazyHooks._sharedAudioCtx;
+    if (!ctx || ctx.state === "closed" || !(ctx instanceof AudioCtx)) ctx = lazyHooks._sharedAudioCtx = new AudioCtx();
+    if (ctx.state === "suspended" && typeof ctx.resume === "function") Promise.resolve(ctx.resume()).catch(() => {});
+    return ctx;
+  } catch { return null; }
+}
+const unlockAlertAudio = () => {
+  if (typeof lazyHooks.unlockAlertAudio === "function") return lazyHooks.unlockAlertAudio();
+  const ok = Boolean(_ensureGestureAudioContext());
+  _loadLazy("adhan-audio").then(m => m.unlockAlertAudio()).catch(() => {});
+  return ok;
+};
 const playAlertChime = (modeOverride, opts = {}) => {
   if (typeof lazyHooks.playAlertChime === "function") return lazyHooks.playAlertChime(modeOverride, opts);
   if ((modeOverride || getEffectiveAlertPrefs().soundMode) === "off") return false;
+  if (opts && opts.fromUserGesture) _ensureGestureAudioContext();
   _loadLazy("adhan-audio").then(m => m.playAlertChime(modeOverride, opts)).catch(() => {});
   return true;
 };

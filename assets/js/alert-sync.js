@@ -860,10 +860,18 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
     }
   }
   items.sort((a, b) => a.timeMs - b.timeMs);
+  const alertsEnabled = prefs.enabled !== false;
+  const extraStationsEnabled = Boolean(alertsEnabled && prefs.extraStations === true);
+  const includesTimedDeeds = Boolean(extraStationsEnabled && Array.isArray(state.data) && state.data.length > 0);
+  const contextFingerprint = `${timezone}|${state.coords?.lat ?? ""},${state.coords?.lng ?? ""}|${getCalcSettingsKey(state.calcSettings)}|${getHijriOffset()}`;
   return {
     dayKey,
     validDayKeys: Array.from(validDayKeySet),
     timezone,
+    enabled: alertsEnabled,
+    extraStationsEnabled,
+    includesTimedDeeds,
+    contextFingerprint,
     preAlertMinutes: prefs.preAlertMinutes,
     excusedPauseActive,
     excusedWindows,
@@ -1302,6 +1310,21 @@ function scheduleNextStationAlert(now, stations, prebuiltAlertStations = null) {
   return { id: nextStation.id, time: targetMs, delay };
 }
 
+const MAX_FOREGROUND_NOTIFICATIONS_PER_PASS = 4;
+
+function getForegroundNotifPriorityRank(st) {
+  if (!st) return 0;
+  const id = String(getBaseAlertStationId(st)).trim().toLowerCase();
+  if (!st.isPreAlert && !st.isDeedAlert && !st.isHijriOccasion) {
+    if (PRIMARY_ALERT_STATION_IDS.has(id)) return 4;
+    if (SECONDARY_ALERT_STATION_IDS.has(id)) return 3;
+    if ((id === "imsak" || id === "iftar") && st.fastingType === "obligatory") return 3;
+    return 2;
+  }
+  if (st.isPreAlert) return 2;
+  return 1;
+}
+
 function checkStationNotifications(now, stations, prebuiltAlertStations = null, { isColdHydration = false, _swCacheHydrated = false } = {}) {
   const effectiveColdHydration = Boolean(isColdHydration || activeCycleColdHydration);
   activeCycleColdHydration = false;
@@ -1324,6 +1347,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
   const firedPreAlertStations = [];
   const firedTags = [];
   const silentlyMarkedTags = [];
+  const dueCandidates = [];
   for (const st of alertStations) {
     if (!st || !TzDate.isValidDateObj(st.time)) continue;
     const elapsed = now.getTime() - st.time.getTime();
@@ -1342,22 +1366,25 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     }
     state.firedToday[fk] = true;
     firedTags.push(fk);
+    const desc = describeStationAlert(st, { includeCopy: true });
+    if (desc.kind === "pre") firedPreAlertStations.push(st);
+    else firedMainStations.push(st);
+    dueCandidates.push({ st, fk, desc });
+  }
+  const emitIndividualCandidate = ({ st, fk, desc }) => {
     const baseNotifOpts = {
       icon: "./assets/icons/icon-192.png",
       tag: fk,
       dir: "rtl",
       lang: "ar"
     };
-    const desc = describeStationAlert(st, { includeCopy: true });
     if (desc.kind === "pre") {
-      firedPreAlertStations.push(st);
       showPrayerNotification(desc.title, {
         ...baseNotifOpts,
         body: desc.body,
         data: { url: desc.url, stationId: st.id, baseStationId: desc.baseStationId, stationName: st.name, isPreAlert: true, alertKind: desc.alertKind }
       });
     } else if (desc.kind === "occasion") {
-      firedMainStations.push(st);
       showPrayerNotification(desc.title, {
         ...baseNotifOpts,
         body: desc.body,
@@ -1373,7 +1400,6 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
         }
       });
     } else if (desc.kind === "deed") {
-      firedMainStations.push(st);
       showPrayerNotification(desc.title, {
         ...baseNotifOpts,
         body: desc.body,
@@ -1388,7 +1414,6 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
         }
       });
     } else {
-      firedMainStations.push(st);
       const isAdhan = desc.alertKind === "adhan";
       showPrayerNotification(desc.title, {
         ...baseNotifOpts,
@@ -1397,6 +1422,41 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
         data: { url: desc.url, stationId: st.id, stationName: st.name, isPreAlert: false, alertKind: desc.alertKind, ...(desc.fastingType ? { fastingType: desc.fastingType } : {}) }
       });
     }
+  };
+  if (dueCandidates.length <= MAX_FOREGROUND_NOTIFICATIONS_PER_PASS) {
+    for (const candidate of dueCandidates) emitIndividualCandidate(candidate);
+  } else {
+    const ranked = [...dueCandidates].sort((a, b) =>
+      (getForegroundNotifPriorityRank(b.st) - getForegroundNotifPriorityRank(a.st)) ||
+      (a.st.time.getTime() - b.st.time.getTime())
+    );
+    const individual = ranked.slice(0, MAX_FOREGROUND_NOTIFICATIONS_PER_PASS - 1);
+    const overflow = ranked.slice(MAX_FOREGROUND_NOTIFICATIONS_PER_PASS - 1);
+    for (const candidate of individual) emitIndividualCandidate(candidate);
+    const isDeedOnly = overflow.every(c => Boolean(c.st?.isDeedAlert));
+    const names = overflow.map(c => (c.st?.name || "").trim()).filter(Boolean);
+    const preview = names.slice(0, 2).join("، ");
+    const rest = overflow.length - Math.min(names.length, 2);
+    const summaryTitle = isDeedOnly ? "إعمالي — تنبيهات أعمال متعددة" : "إعمالي — تنبيهات متعددة";
+    const summaryBody = preview
+      ? (rest > 0 ? `لديك ${overflow.length} تنبيهات: ${preview} و${rest} أخرى` : `لديك ${overflow.length} تنبيهات: ${preview}`)
+      : `لديك ${overflow.length} تنبيهات`;
+    showPrayerNotification(summaryTitle, {
+      icon: "./assets/icons/icon-192.png",
+      tag: `${keyPrefix}-alerts-summary-${Math.floor(now.getTime() / 60000)}`,
+      dir: "rtl",
+      lang: "ar",
+      body: summaryBody,
+      data: {
+        url: "/",
+        stationId: isDeedOnly ? "deeds_summary" : "alerts_summary",
+        stationName: summaryTitle,
+        isPreAlert: false,
+        isOverflowSummary: true,
+        count: overflow.length,
+        alertKind: isDeedOnly ? "dua" : "prayer"
+      }
+    });
   }
   const allMarkedTags = silentlyMarkedTags.length ? [...silentlyMarkedTags, ...firedTags] : firedTags;
   if (!allMarkedTags.length) return;

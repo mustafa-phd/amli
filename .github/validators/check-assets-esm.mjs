@@ -2640,12 +2640,23 @@ export async function validateSwCacheSafety() {
           );
         }
 
-        // Cache miss returning 200 OK + concurrent coalesced waiter with distinct Range headers
+        // Cache miss on Range-capable origin (returns 206 if Range/If-Range is forwarded, 200 OK when stripped) + concurrent coalesced waiter with distinct Range headers
         const missRangeUrl = `${ORIGIN}/assets/audio/adhan-range-miss.mp3`;
         const missRangeDeferred = createDeferred();
         const fetchesBeforeMissRange = audioFetchCalls;
-        audioFetchHandler = async () => { await missRangeDeferred.promise; return mp3Res(rangeBytes, 200); };
-        const missEv1 = dispatchFetchEvent(audioSandbox, missRangeUrl, { headers: { range: "bytes=0-1023" } });
+        let sawRangeOnMiss = false;
+        let sawIfRangeOnMiss = false;
+        audioFetchHandler = async (req, init) => {
+          const reqHeaders = init?.headers ? new Headers(init.headers) : (req?.headers ? new Headers(req.headers) : new Headers());
+          if (reqHeaders.has("range")) sawRangeOnMiss = true;
+          if (reqHeaders.has("if-range")) sawIfRangeOnMiss = true;
+          await missRangeDeferred.promise;
+          if (reqHeaders.has("range") || reqHeaders.has("if-range")) {
+            return mp3Res(rangeBytes.slice(0, 1024), 206, { "content-range": "bytes 0-1023/2048" });
+          }
+          return mp3Res(rangeBytes, 200);
+        };
+        const missEv1 = dispatchFetchEvent(audioSandbox, missRangeUrl, { headers: { range: "bytes=0-1023", "if-range": "\"etag-v1\"" } });
         const missEv2 = dispatchFetchEvent(audioSandbox, missRangeUrl, { headers: { range: "bytes=-128" } });
         await new Promise(resolve => setTimeout(resolve, 10));
         missRangeDeferred.resolve();
@@ -2658,11 +2669,12 @@ export async function validateSwCacheSafety() {
         const cachedFullMiss = await audioCache.match(missRangeUrl);
         const cachedFullLen = cachedFullMiss ? (await cachedFullMiss.clone().arrayBuffer()).byteLength : 0;
         assert(
+          !sawRangeOnMiss && !sawIfRangeOnMiss &&
           audioFetchCalls === fetchesBeforeMissRange + 1 &&
           missRes1.status === 206 && missRes1.headers.get("content-range") === "bytes 0-1023/2048" && missBuf1.length === 1024 &&
           missRes2.status === 206 && missRes2.headers.get("content-range") === "bytes 1920-2047/2048" && missBuf2.length === 128 &&
           cachedFullLen === 2048,
-          `sw.js must slice newly cached 200 OK miss and coalesced Range wait while storing full 200 OK in amli-audio-v2 (fetches=${audioFetchCalls - fetchesBeforeMissRange}, s1=${missRes1.status}/${missBuf1.length}, s2=${missRes2.status}/${missBuf2.length}, cachedLen=${cachedFullLen})`
+          `sw.js must strip Range/If-Range on audio cache miss, cache full 200 OK (2048B) in amli-audio-v2, and coalesce concurrent Range waits (sawRange=${sawRangeOnMiss}, sawIfRange=${sawIfRangeOnMiss}, fetches=${audioFetchCalls - fetchesBeforeMissRange}, s1=${missRes1.status}/${missBuf1.length}, s2=${missRes2.status}/${missBuf2.length}, cachedLen=${cachedFullLen})`
         );
       }
     }
