@@ -1697,7 +1697,7 @@ export async function validateBackupUnified() {
       assert(decodedV2.needsPassphrase === false && decodedV2.envelope?.data?.mafatih_hijri_offset === -1, "v2 encrypted backup round-trip must succeed");
 
       // 100k-iteration decryption must fail on v2 ciphertext
-      let decryptedWith100k = false;
+      let decryptedWith100k;
       try {
         const km = await cryptoApi.subtle.importKey("raw", new TextEncoder().encode(encPass), "PBKDF2", false, ["deriveKey"]);
         const key100k = await cryptoApi.subtle.deriveKey(
@@ -3414,7 +3414,7 @@ async function runAsyncTzSyncChecks(assert) {
         const effectivePageId = (isOptOut || isOmitted) ? "tracker" : pageId;
         const shouldGeo = pageId === "tracker";
         let onLocationUpdatedCalls = 0, fajrTimerArmed = false, rolloverTimerArmed = false;
-        let calendarRenderCalls = 0, libraryRenderCalls = 0, clearMonthlyCalls = 0, capturedIpGeoTask = null;
+        let clearMonthlyCalls = 0, capturedIpGeoTask = null;
 
         await withIpGeoEnv(
           {
@@ -3432,8 +3432,8 @@ async function runAsyncTzSyncChecks(assert) {
             },
             coreHooks: {
               renderTrackerTab: () => {},
-              renderCalendarPage: () => { calendarRenderCalls += 1; },
-              renderLibraryTab: () => { libraryRenderCalls += 1; }
+              renderCalendarPage: () => {},
+              renderLibraryTab: () => {}
             },
             lazyHooks: { clearMonthlyTimetableCache: () => { clearMonthlyCalls += 1; } }
           },

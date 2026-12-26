@@ -544,7 +544,6 @@ function mangleJsTokens(tokens) {
           const clsName = tokens[j].value;
           const isPinned = scope === rootScope && exportedNames.has(clsName);
           declareBinding(scope, clsName, "class", j, { pinned: isPinned });
-          j++;
         }
         continue;
       }
@@ -594,10 +593,9 @@ function mangleJsTokens(tokens) {
       if (!isProp && t.type === "ident" && t.value === "catch") {
         let j = i + 1;
         let catchParenOpen = -1;
-        let catchParenClose = -1;
         if (tokens[j]?.type === "punct" && tokens[j].value === "(") {
           catchParenOpen = j;
-          catchParenClose = findMatchingDelim(tokens, j, "(", ")");
+          const catchParenClose = findMatchingDelim(tokens, j, "(", ")");
           if (catchParenClose !== -1) j = catchParenClose + 1;
         }
         if (tokens[j]?.type === "punct" && tokens[j].value === "{") {
@@ -1083,10 +1081,9 @@ function minifyCss(src) {
       if (pendingSpace && out.length > 0 && !"{};:,>~(!".includes(lastChar())) {
         out += " ";
       }
-      const start = i;
       i += 4;
       while (i < len && (src[i] === " " || src[i] === "\t" || src[i] === "\n" || src[i] === "\r")) i++;
-      let inner = "";
+      let inner;
       if (src[i] === '"' || src[i] === "'") {
         const q = src[i];
         const qs = i;

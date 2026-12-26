@@ -1505,7 +1505,7 @@ function parseCspDirectives(cspValue) {
   return directives;
 }
 
-function checkSecurityHeaders(errors, appJsFiles, expectedQuery) {
+function checkSecurityHeaders(errors, appJsFiles) {
   const assert = (cond, msg) => { if (!cond) errors.push(msg); };
   if (!existsSync(repoPath("_headers"))) {
     errors.push("Missing required _headers file at repository root");
@@ -1821,8 +1821,7 @@ export async function validateStaticAssets() {
   ]);
   const cacheBust = checkCacheBust(errors, assert, sw, coreJs);
   const cacheBustSummary = typeof cacheBust === "string" ? cacheBust : cacheBust.summary;
-  const expectedQuery = typeof cacheBust === "string" ? "" : cacheBust.expectedQuery;
-  checkSecurityHeaders(errors, appJsFiles, expectedQuery);
+  checkSecurityHeaders(errors, appJsFiles);
   const minSummary = checkMinAssets(errors, assert, appJsFiles);
 
   await syntaxPromise;
@@ -2230,7 +2229,7 @@ export async function validateSwCacheSafety() {
     const concFetches = [];
     const concSandbox = loadSwSandbox(swSrc, {
       origin: ORIGIN,
-      fetchImpl: async (input, init = {}) => {
+      fetchImpl: async (input) => {
         const urlStr = typeof input === "string" ? input : input.url;
         concFetches.push(urlStr);
         await new Promise(r => setTimeout(r, 2));
@@ -3433,7 +3432,6 @@ function validateTasbihTapPerf() {
   const { doc, byId } = buildMockDom();
   const mockStorage = createMockStorage();
   const timerScheduler = createFakeTimerScheduler();
-  const timers = timerScheduler.timers;
   let streakScanCalls = 0;
 
   withMockEnv(
@@ -3446,7 +3444,7 @@ function validateTasbihTapPerf() {
       },
       coreHooks: ["computeWorshipStreaks"]
     },
-    ({ setGlobal, deleteGlobal }) => {
+    () => {
 
     coreHooks.computeWorshipStreaks = (...args) => {
       streakScanCalls += 1;
@@ -3705,7 +3703,7 @@ async function validateLocationHubPerf() {
         "onlineGeocodingEnabled"
       ]
     },
-    async ({ setGlobal, deleteGlobal }) => {
+    async ({ setGlobal }) => {
       const ls = createMockStorage();
       const { byId, dynamicEls, doc } = createLocationHubMockDom();
       const frameScheduler = createFakeFrameScheduler();
@@ -3935,7 +3933,7 @@ async function validateLocationHubPerf() {
             lastRemoteSignal = init && init.signal ? init.signal : null;
             return new Promise((resolve, reject) => {
               if (lastRemoteSignal) {
-                lastRemoteSignal.addEventListener("abort", ({ setGlobal, deleteGlobal }) => {
+                lastRemoteSignal.addEventListener("abort", () => {
                   const err = new Error("Aborted");
                   err.name = "AbortError";
                   reject(err);

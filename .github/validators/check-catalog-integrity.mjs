@@ -567,7 +567,7 @@ const ALLOWLISTED_SOURCE_DATA_FILES = new Set([
 ]);
 
 function validateOrphans() {
-  const { errors, assert, check } = createAssert();
+  const { errors, assert } = createAssert();
 
   // 1. Collect all static runtime references to data/* across assets/js/*.js, sw.js, and HTML pages
   const referenced = new Set();
