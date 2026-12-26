@@ -17,7 +17,7 @@
 import {
   DAILY_REPLENISH_CRON,
   PRECOMPUTE_HORIZON_DAYS,
-  PUSH_STATIONS,
+  DAILY_PUSH_STATION_COUNT,
   buildBucketScheduleStatements,
   computeBucketId,
   computeIncrementalStartDayOffset,
@@ -25,6 +25,7 @@ import {
   dispatchDueSchedules,
   getFcmAccessToken,
   getReplenishThresholdIso,
+  hasUpcomingHijriOccasionInHorizon,
   isValidFcmTopic,
   normalizeBucketInput,
   normalizePreOffsetsList,
@@ -192,8 +193,8 @@ async function handlePushSubscribe(request, env, {
   const nowSec = Math.floor(now.getTime() / 1000);
   const existingBucketPromise = settleAsync(() =>
     db.prepare(
-      `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ?) AS scheduled_station_count FROM push_buckets WHERE bucket_id = ?`
-    ).bind(nowSec, bucketId).first()
+      `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id NOT LIKE 'hijri_occ_%') AS scheduled_station_count, (SELECT COUNT(1) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id LIKE 'hijri_occ_%') AS scheduled_hijri_count FROM push_buckets WHERE bucket_id = ?`
+    ).bind(nowSec, nowSec, bucketId).first()
   );
 
   let existingRes;
@@ -273,9 +274,15 @@ async function handlePushSubscribe(request, env, {
       ...(preAlertMinutes > 0 ? [preAlertMinutes] : [])
     ]);
     const offsetsChanged = mergedOffsets.length !== existingOffsets.length;
-    const missingStations = Boolean(
-      existing && (Number(existing.scheduled_station_count) || 0) < PUSH_STATIONS.length
+    const missingDailyStations = Boolean(
+      existing && (Number(existing.scheduled_station_count) || 0) < DAILY_PUSH_STATION_COUNT
     );
+    const missingHijriOccasions = Boolean(
+      existing &&
+      (Number(existing.scheduled_hijri_count) || 0) === 0 &&
+      hasUpcomingHijriOccasionInHorizon(now, bucketInput.timezone, PRECOMPUTE_HORIZON_DAYS)
+    );
+    const missingStations = missingDailyStations || missingHijriOccasions;
     const thresholdIso = getReplenishThresholdIso(now);
     const needsPrecompute = !existing || offsetsChanged || missingStations || !existing.schedule_through_utc || existing.schedule_through_utc < thresholdIso;
 
@@ -473,4 +480,5 @@ const workerHandler = {
   }
 };
 
+export { handlePushSubscribe };
 export default workerHandler;
