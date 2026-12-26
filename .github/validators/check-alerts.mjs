@@ -259,7 +259,8 @@ const ALERT_SOURCE_CHECKS = [
     mustExclude: [
       ["Notification.permission", "alert-sync.js must use cached getNotifPermission instead of direct Notification.permission reads"],
       ['"/calendar"', "assets/js/alert-sync.js must not route Hijri occasion alerts to /calendar"],
-      ["'/calendar'", "assets/js/alert-sync.js must not route Hijri occasion alerts to /calendar"]
+      ["'/calendar'", "assets/js/alert-sync.js must not route Hijri occasion alerts to /calendar"],
+      ["ui-helpers.js", "assets/js/alert-sync.js must not import ui-helpers.js (read isExcusedPauseActiveCached from state.js)"]
     ]
   },
   {
@@ -269,7 +270,10 @@ const ALERT_SOURCE_CHECKS = [
       "resolveStationSoundMode",
       ['class="btn btn-danger sl adhan-banner-btn" id="adhanStopBtn"', "adhan-audio.js #adhanStopBtn must use shared .btn.btn-danger styling"]
     ],
-    mustExclude: [["adhan-banner-stop", "adhan-audio.js must not reference removed .adhan-banner-stop class"]]
+    mustExclude: [
+      ["adhan-banner-stop", "adhan-audio.js must not reference removed .adhan-banner-stop class"],
+      ["ensureOverlaysCss", "adhan-audio.js showAdhanBanner must not load overlays.min.css (.adhan-banner rules live in base.css)"]
+    ]
   },
   {
     file: "assets/js/catalog-store.js",
@@ -529,30 +533,30 @@ async function validateAlertsAudio() {
               clearScheduledAlert();
             }
 
-            // 0d-2. Passive tab opened during ALERT_CATCHUP_MS schedules post-paint idle run immediately
+            // 0d-2. Unactivated cold tab during ALERT_CATCHUP_MS (prayer or non-core timed deed) must NOT eager-load alert-sync.js;
+            //       instead it arms interaction listener + next future boundary timer.
             {
               const { idleTasks, doc: catchupDoc } = prepBoot({
-                stations: [{ id: "dhuhr", name: "صلاة الظهر", time: new Date(Date.now() - 60 * 1000), isCore: true }, futureMaghrib()],
-                prefs: SOFT_PREFS
+                stations: [
+                  { id: "dhuhr", name: "صلاة الظهر", time: new Date(Date.now() - 60 * 1000), isCore: true },
+                  { id: "deed_99", name: "دعاء مستحب", time: new Date(Date.now() - 30 * 1000), isCore: false },
+                  futureMaghrib()
+                ],
+                prefs: mkPrefs({ enabled: true, soundMode: "soft", extraStations: true, stationSoundModes: {} })
               });
               scheduleDeferredAlertSync();
-              assert(idleTasks.length === 1 && catchupDoc.listenerCount() === 0 && activeTimers.size === 0, `Passive tab inside ALERT_CATCHUP_MS must schedule post-paint idle run (idle=${idleTasks.length}, listeners=${catchupDoc.listenerCount()}, timers=${activeTimers.size})`);
-              idleTasks[0].cb();
-              await sleep(30);
-              assert(activeTimers.size > 0, "ALERT_CATCHUP_MS idle callback must load alert-sync.js and run foreground alert cycle");
+              assert(idleTasks.length === 0 && catchupDoc.listenerCount() > 0 && activeTimers.size === 1, `Unactivated cold tab inside ALERT_CATCHUP_MS must defer alert-sync.js until interaction or future boundary (idle=${idleTasks.length}, listeners=${catchupDoc.listenerCount()}, timers=${activeTimers.size})`);
               clearScheduledAlert();
             }
 
             // 0d-3. preAlertMinutes offset, hijriOccasions anchors, nextTransitionMs fallback, and 2147483647ms clamp
             {
-              const { idleTasks: preIdle } = prepBoot({
+              const { idleTasks: preIdle, doc: preDoc } = prepBoot({
                 stations: [futureMaghrib(14 * 60 * 1000)],
                 prefs: mkPrefs({ enabled: true, soundMode: "soft", preAlertMinutes: 15, stationSoundModes: {} })
               });
               scheduleDeferredAlertSync();
-              assert(preIdle.length === 1, "preAlertMinutes offset inside ALERT_CATCHUP_MS must schedule post-paint idle catchup");
-              preIdle[0].cb();
-              await sleep(30);
+              assert(preIdle.length === 0 && preDoc.listenerCount() > 0 && activeTimers.size === 1, "Unactivated preAlertMinutes offset inside ALERT_CATCHUP_MS must defer to interaction or future boundary timer");
               clearScheduledAlert();
 
               // hijriOccasions anchors (sunrise + 30m, fajr + 60m fallback, maghrib + 15m) & nextTransitionMs fallback
@@ -975,8 +979,9 @@ async function validateAlertsAudio() {
       const cachedFallbackRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة العشاء" });
       assert(cachedFallbackRes.played === true && cachedFallbackRes.cached === true && fallbackCalls === 2 && networkErrorFetchCalls === 0, `Non-autoplay online error with cached clip must fall back to cached playback without fetch (got ${JSON.stringify(cachedFallbackRes)}, calls=${fallbackCalls}, fetches=${networkErrorFetchCalls})`);
 
-      // 7f. NotAllowedError autoplay-blocked branch still calls cacheAdhanClip so the clip is cached before the user taps Play
+      // 7f. Unactivated pre-flight gate & NotAllowedError autoplay-blocked branch issue 0 fetches until user taps Play
       let autoplayFetchCalls = 0;
+      let autoplayAudioCtorCalls = 0;
       setGlobal("fetch", async url => {
         autoplayFetchCalls++;
         return {
@@ -988,14 +993,37 @@ async function validateAlertsAudio() {
         };
       });
       const AutoplayBlockedAudio = createMockAudioClass({
-        onPlay: () => Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" }))
+        onPlay: () => {
+          autoplayAudioCtorCalls++;
+          return Promise.reject(Object.assign(new Error("NotAllowedError"), { name: "NotAllowedError" }));
+        }
       });
       setMockAudio(AutoplayBlockedAudio);
+
+      // 7f-1: Unactivated browser (userActivation.hasBeenActive === false) skips Audio construction & fetch completely
+      const playBtnEl = dom.byId.get("adhanBannerPlayBtn");
+      setGlobal("navigator", { userActivation: { hasBeenActive: false } });
+      const unactivatedRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
+      assert(
+        unactivatedRes.played === false && unactivatedRes.cached === false && unactivatedRes.reason === "autoplay-blocked" &&
+        autoplayAudioCtorCalls === 0 && autoplayFetchCalls === 0 &&
+        bannerEl.hidden === false && playBtnEl?.hidden === false,
+        `Unactivated playAdhanClip must show tap-to-play banner with 0 Audio calls and 0 fetches (res=${JSON.stringify(unactivatedRes)}, audio=${autoplayAudioCtorCalls}, fetch=${autoplayFetchCalls})`
+      );
+
+      // 7f-2: NotAllowedError catch path shows tap-to-play banner with 0 redundant cacheAdhanClip fetches
+      setGlobal("navigator", { userActivation: { hasBeenActive: true } });
       const autoplayBlockedRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
-      assert(autoplayBlockedRes.played === false && autoplayBlockedRes.cached === true && autoplayBlockedRes.reason === "autoplay-blocked" && autoplayFetchCalls === 1, `NotAllowedError branch must cache clip via cacheAdhanClip (res=${JSON.stringify(autoplayBlockedRes)}, fetchCalls=${autoplayFetchCalls})`);
+      assert(
+        autoplayBlockedRes.played === false && autoplayBlockedRes.cached === false && autoplayBlockedRes.reason === "autoplay-blocked" &&
+        autoplayAudioCtorCalls === 1 && autoplayFetchCalls === 0 &&
+        bannerEl.hidden === false && playBtnEl?.hidden === false,
+        `NotAllowedError branch must show tap-to-play banner without redundant cacheAdhanClip fetch (res=${JSON.stringify(autoplayBlockedRes)}, audio=${autoplayAudioCtorCalls}, fetchCalls=${autoplayFetchCalls})`
+      );
 
       // 7g. SW-controlled page delegation: online playAdhanClip skips immediate cacheAdhanClip (0 page fetch, 0 page cache.put, schedules prune);
-      //     Settings prefetch (cacheAdhanClip) and autoplay-blocked caching issue 1 fetch, cancel unused body, and do 0 page cache.put.
+      //     Settings prefetch (cacheAdhanClip) issues 1 fetch, cancels unused body, and does 0 page cache.put;
+      //     Autoplay-blocked path issues 0 fetches until user taps Play.
       let swControlledFetchCalls = 0;
       let swControlledBodyCancels = 0;
       const staleClipUrl = "https://amli.local/assets/audio/adhan-stale-old.mp3";
@@ -1039,13 +1067,13 @@ async function validateAlertsAudio() {
         `SW-controlled cacheAdhanClip must issue 1 fetch, cancel unused body, and perform 0 page cache.put() (ok=${swPrefetchOk}, fetch=${swControlledFetchCalls}, put=${swCaches.stats.put}, cancels=${swControlledBodyCancels})`
       );
 
-      // Autoplay-blocked on SW-controlled page: still triggers cacheAdhanClip (1 fetch, cancels body, 0 page cache.put)
+      // Autoplay-blocked on SW-controlled page: 0 extra fetches until user taps Play
       setMockAudio(AutoplayBlockedAudio);
       const swAutoplayRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة العصر" });
       assert(
-        swAutoplayRes.played === false && swAutoplayRes.cached === true && swAutoplayRes.reason === "autoplay-blocked" &&
-        swControlledFetchCalls === 2 && swCaches.stats.put === 0 && swControlledBodyCancels === 2,
-        `SW-controlled autoplay-blocked playAdhanClip must still delegate caching via 1 fetch with body cancel and 0 page cache.put() (res=${JSON.stringify(swAutoplayRes)}, fetch=${swControlledFetchCalls}, put=${swCaches.stats.put}, cancels=${swControlledBodyCancels})`
+        swAutoplayRes.played === false && swAutoplayRes.cached === false && swAutoplayRes.reason === "autoplay-blocked" &&
+        swControlledFetchCalls === 1 && swCaches.stats.put === 0 && swControlledBodyCancels === 1,
+        `SW-controlled autoplay-blocked playAdhanClip must issue 0 extra fetches until user taps Play (res=${JSON.stringify(swAutoplayRes)}, fetch=${swControlledFetchCalls}, put=${swCaches.stats.put}, cancels=${swControlledBodyCancels})`
       );
     }
     }

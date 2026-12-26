@@ -1,5 +1,5 @@
 // Lazy ES module: notif-ui
-import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, ic, setSvgIcon, announceStatus, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SCHEMA_VERSION, getStoredWebPushState } from "./state.js";
+import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, setSvgIcon, announceStatus, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SIG_PREFIX, getStoredWebPushState } from "./state.js";
 import { bindHooks, getFreshCoreStations } from "./ui-helpers.js";
 import {
   toast,
@@ -38,7 +38,6 @@ const buildStepListHtml = items => items.map(s => `<li>${s}</li>`).join("");
 const bindClick = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
 const { scheduleNextStationAlert, checkStationNotifications } = bindHooks([], ["scheduleNextStationAlert", "checkStationNotifications"]);
 
-const PUSH_SYNC_SIG_PREFIX = `v${PUSH_SYNC_SCHEMA_VERSION}|`;
 const PUSH_ERROR_REASONS = new Set([
   "subscribe-failed",
   "no-subscription",
@@ -139,28 +138,6 @@ function updateAlertCacheStatusUI(text, visible = true) {
   el.hidden = !visible || !text;
 }
 
-function ensureNotifOffsetSection() {
-  if (typeof document === "undefined") return null;
-  const existing = $("#alertPreOffsetSelect");
-  if (existing) return existing;
-  const soundSec = $("#notifSoundSection");
-  if (!soundSec?.parentNode) return null;
-  const sec = el("div", { class: "notif-section", id: "notifOffsetSection" });
-  sec.innerHTML =
-    '<label class="notif-section-title" for="alertPreOffsetSelect">التذكير قبل دخول الوقت</label>' +
-    '<div class="notif-select-wrap">' +
-      '<select class="notif-sound-select" id="alertPreOffsetSelect">' +
-        '<option value="0">عند دخول الوقت فقط</option>' +
-        '<option value="5">قبل 5 دقائق</option>' +
-        '<option value="10">قبل 10 دقائق</option>' +
-        '<option value="15">قبل 15 دقيقة</option>' +
-      '</select>' +
-      ic("expand_more", "s18 notif-select-chev") +
-    '</div>';
-  soundSec.parentNode.insertBefore(sec, soundSec);
-  return $("#alertPreOffsetSelect");
-}
-
 function ensureAdhanOptgroup(selectEl) {
   if (!selectEl || typeof document === "undefined") return;
   if (selectEl.querySelector?.('optgroup[data-adhan-group="1"]')) return;
@@ -188,7 +165,7 @@ function syncAlertPrefsUI() {
       }
     });
   }
-  const offsetSelect = ensureNotifOffsetSection();
+  const offsetSelect = typeof document !== "undefined" ? $("#alertPreOffsetSelect") : null;
   if (offsetSelect) offsetSelect.value = String(prefs.preAlertMinutes);
   const soundSelect = $("#alertSoundSelect");
   if (soundSelect) {
@@ -566,13 +543,28 @@ bindClick("#alertTestNotifBtn", async e => {
   toast("تم إرسال إشعار تجريبي بنجاح", "check_circle");
 });
 
-bindClick("#alertSoundPreviewBtn", async e => {
-  e.stopPropagation();
+function requireActiveSoundMode() {
   const { soundMode } = normalizeAlertPrefs(state.alertPrefs);
   if (soundMode === "off") {
     toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
-    return;
+    return null;
   }
+  return soundMode;
+}
+
+function playPreviewChime(mode, chimeOpts = {}) {
+  unlockAlertAudio();
+  if (!playAlertChime(mode, { fromUserGesture: true, ...chimeOpts })) {
+    toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
+    return false;
+  }
+  return true;
+}
+
+bindClick("#alertSoundPreviewBtn", async e => {
+  e.stopPropagation();
+  const soundMode = requireActiveSoundMode();
+  if (!soundMode) return;
   if (isAdhanClipMode(soundMode)) {
     updateAlertCacheStatusUI("جارٍ تجهيز مقطع الأذان...", true);
     const res = await playAdhanClip(soundMode, { fromUserGesture: true });
@@ -584,25 +576,15 @@ bindClick("#alertSoundPreviewBtn", async e => {
     }
     return;
   }
-  unlockAlertAudio();
-  if (!playAlertChime(soundMode, { fromUserGesture: true })) {
-    toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
-  } else {
+  if (playPreviewChime(soundMode)) {
     announceStatus("تم تشغيل معاينة صوت التنبيه");
   }
 });
 
 function previewDistinctAlertTone(toneMode, label) {
-  const { soundMode } = normalizeAlertPrefs(state.alertPrefs);
-  if (soundMode === "off") {
-    toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
-    return;
-  }
+  if (!requireActiveSoundMode()) return;
   stopAdhanPlayback({ silent: true });
-  unlockAlertAudio();
-  if (!playAlertChime(toneMode, { fromUserGesture: true, stationName: label, alertKind: toneMode })) {
-    toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
-  } else {
+  if (playPreviewChime(toneMode, { stationName: label, alertKind: toneMode })) {
     announceStatus(`تم تشغيل معاينة ${label}`);
   }
 }

@@ -1,6 +1,5 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
-import TzDate, { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, PUSH_SYNC_SCHEMA_VERSION, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
-import { isExcusedPauseActiveCached } from "./ui-helpers.js";
+import TzDate, { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, PUSH_SYNC_SCHEMA_VERSION, PUSH_SYNC_SIG_PREFIX, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode, isExcusedPauseActiveCached } from "./state.js";
 import {
   getActiveTimeZone,
   getEffectiveAlertPrefs,
@@ -39,6 +38,11 @@ const MORNING_ALERT_STATION_IDS = new Set([
 
 const getHijriOffset = () => (Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0);
 const isExcusedPause = () => Boolean(state.excusedPauseActive || isExcusedPauseActiveCached());
+
+function computeShiftedHijriDate(date, dayShift, tz, hijriOffset = getHijriOffset()) {
+  const base = computeAutoHijriDate(date, dayShift, tz);
+  return base && hijriOffset ? addHijriDays(base, hijriOffset) : base;
+}
 
 function getFallbackIslamicDayKey(refTime = null) {
   if (TzDate.isValidDateObj(refTime) && typeof coreHooks.getIslamicDayKey === "function") {
@@ -105,10 +109,8 @@ function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = 
   if (!TzDate.isValidDateObj(targetDate)) return [];
   const pt = dayPtOverride || getBaseTimes(targetDate, undefined, tz)?.pt;
   if (!pt) return [];
-  const hijriOffset = getHijriOffset();
-  const baseDayHijri = computeAutoHijriDate(targetDate, 0, tz);
-  if (!baseDayHijri) return [];
-  const dayHijri = hijriOffset ? addHijriDays(baseDayHijri, hijriOffset) : baseDayHijri;
+  const dayHijri = computeShiftedHijriDate(targetDate, 0, tz);
+  if (!dayHijri) return [];
   const nextNightHijri = addHijriDays(dayHijri, 1);
   return resolveHijriOccasionsForDay({ dayHijri, nextNightHijri, pt }).map(occ => {
     const payload = buildHijriOccasionNotificationPayload({
@@ -139,10 +141,8 @@ function buildCarriedOverEveHijriOccasionAlerts(now, prefs, tz) {
   if (!TzDate.isValidDateObj(now)) return [];
   const prevDate = TzDate.shiftCalendarDate(now, -1, tz);
   if (!TzDate.isValidDateObj(prevDate)) return [];
-  const basePrevDayHijri = computeAutoHijriDate(prevDate, 0, tz);
-  if (!basePrevDayHijri) return [];
-  const hijriOffset = getHijriOffset();
-  const prevDayHijri = hijriOffset ? addHijriDays(basePrevDayHijri, hijriOffset) : basePrevDayHijri;
+  const prevDayHijri = computeShiftedHijriDate(prevDate, 0, tz);
+  if (!prevDayHijri) return [];
   const prevEveHijri = addHijriDays(prevDayHijri, 1);
   if (!hasHijriOccasionForPair(null, prevEveHijri)) return [];
   const expectedBaseKey = state.coords
@@ -326,14 +326,8 @@ function collectAlertStationsFromList(
           const dow = Number.isInteger(civilDow) ? civilDow : TzDate.getCivilDate(refDate, tz).dow;
           const nightDow = (dow + 1) % 7;
           const hijriOffset = getHijriOffset();
-          if (!resolvedDayHijri) {
-            const baseDay = computeAutoHijriDate(refDate, 0, tz);
-            resolvedDayHijri = baseDay && hijriOffset ? addHijriDays(baseDay, hijriOffset) : baseDay;
-          }
-          if (!resolvedNextNightHijri) {
-            const baseNight = computeAutoHijriDate(refDate, 1, tz);
-            resolvedNextNightHijri = baseNight && hijriOffset ? addHijriDays(baseNight, hijriOffset) : baseNight;
-          }
+          if (!resolvedDayHijri) resolvedDayHijri = computeShiftedHijriDate(refDate, 0, tz, hijriOffset);
+          if (!resolvedNextNightHijri) resolvedNextNightHijri = computeShiftedHijriDate(refDate, 1, tz, hijriOffset);
           if (!Number.isInteger(resolvedDayMLen)) {
             resolvedDayMLen = resolvedDayHijri ? monthLen(resolvedDayHijri.year, resolvedDayHijri.month) : 30;
           }
@@ -490,10 +484,8 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
   }
 
   const hijriOffset = getHijriOffset();
-  const baseDayHijri = computeAutoHijriDate(now, 0, tz);
-  const dayHijri = baseDayHijri && hijriOffset ? addHijriDays(baseDayHijri, hijriOffset) : baseDayHijri;
-  const baseNightHijri = computeAutoHijriDate(now, 1, tz);
-  const nextNightHijri = baseNightHijri && hijriOffset ? addHijriDays(baseNightHijri, hijriOffset) : baseNightHijri;
+  const dayHijri = computeShiftedHijriDate(now, 0, tz, hijriOffset);
+  const nextNightHijri = computeShiftedHijriDate(now, 1, tz, hijriOffset);
   const dayMonthLen = dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30;
   const nightMonthLen = nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30;
 
@@ -533,8 +525,7 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
   const dayBase = getBaseTimes(targetDate, undefined, tz);
   if (!dayBase?.pt || !dayBase.sunnah) return [];
   const hijriOffset = getHijriOffset();
-  const baseNightHijri = computeAutoHijriDate(targetDate, 1, tz);
-  const targetNightHijri = baseNightHijri && hijriOffset ? addHijriDays(baseNightHijri, hijriOffset) : baseNightHijri;
+  const targetNightHijri = computeShiftedHijriDate(targetDate, 1, tz, hijriOffset);
   const dayCore = WorshipSchedule.buildCoreWorshipStations({
     dayPt: dayBase.pt,
     eveningPt: dayBase.pt,
@@ -550,8 +541,7 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
     showIshaOpt: Boolean(state.showIshaOpt),
     isRamadan: Boolean(targetNightHijri && targetNightHijri.month === 9)
   });
-  const fastHijriBase = computeAutoHijriDate(targetDate, 0, tz);
-  const fastHijri = fastHijriBase && hijriOffset ? addHijriDays(fastHijriBase, hijriOffset) : fastHijriBase;
+  const fastHijri = computeShiftedHijriDate(targetDate, 0, tz, hijriOffset);
   const civilDow = TzDate.getCivilDate(targetDate, tz).dow;
   if (fastHijri) {
     dayCore.push(...WorshipSchedule.buildFastingStations(dayBase.pt, fastHijri, civilDow, monthLen(fastHijri.year, fastHijri.month)));
@@ -612,9 +602,7 @@ function buildPreFajrSameDayAlertStations(now, prefs, tz) {
     });
   }
   if (prefs.extraStations !== true || !Array.isArray(state.data) || state.data.length === 0) return [];
-  const hijriOffset = getHijriOffset();
-  const baseNightHijri = computeAutoHijriDate(now, 1, tz);
-  const targetNightHijri = baseNightHijri && hijriOffset ? addHijriDays(baseNightHijri, hijriOffset) : baseNightHijri;
+  const targetNightHijri = computeShiftedHijriDate(now, 1, tz);
   if (!targetNightHijri) return [];
   const civilDow = TzDate.getCivilDate(now, tz).dow;
   const nightMLen = monthLen(targetNightHijri.year, targetNightHijri.month);
@@ -666,9 +654,8 @@ function buildExcusedWindows(now, timezone) {
   for (let offset = -1; offset <= EXCUSED_WINDOW_MAX_FUTURE_DAYS; offset++) {
     const civilDate = offset === 0 ? now : TzDate.shiftCalendarDate(now, offset, timezone);
     if (!TzDate.isValidDateObj(civilDate)) continue;
-    const baseDayHijri = computeAutoHijriDate(civilDate, 0, timezone);
-    if (!baseDayHijri) continue;
-    const dayHijri = hijriOffset ? addHijriDays(baseDayHijri, hijriOffset) : baseDayHijri;
+    const dayHijri = computeShiftedHijriDate(civilDate, 0, timezone, hijriOffset);
+    if (!dayHijri) continue;
     const islamicKey = TzDate.formatCivilDateKey(dayHijri.year, dayHijri.month, dayHijri.day);
     if (!excusedKeys.has(islamicKey) && !isWorshipDayKeyExcused(islamicKey)) continue;
     const dayBase = getBaseTimes(civilDate, undefined, timezone);
@@ -691,9 +678,19 @@ const ADHAN_NOTIFICATION_ACTIONS = Object.freeze([
 ]);
 
 function describeStationAlert(st, { includeCopy = false } = {}) {
+  const formattedTime = fmtTime((st.isPreAlert && st.targetTime) || st.time);
+  const makeSwFields = (alertKind, extra) => ({ ...extra, alertKind, formattedTime });
+  const makeNotifData = (url, alertKind, extra) => ({
+    url,
+    stationId: st.id,
+    stationName: st.name,
+    isPreAlert: Boolean(st.isPreAlert),
+    alertKind,
+    ...extra
+  });
+
   if (st.isPreAlert) {
     const baseStationId = st.baseStationId || st.id;
-    const formattedTime = fmtTime(st.targetTime || st.time);
     const copy = buildStationNotificationCopy({
       stationId: baseStationId,
       stationName: st.name,
@@ -709,29 +706,19 @@ function describeStationAlert(st, { includeCopy = false } = {}) {
       title: copy.title,
       body: copy.body,
       url: copy.url,
-      swFields: {
+      swFields: makeSwFields("prayer", {
         baseStationId,
         isPreAlert: true,
         preAlertMinutes: st.preAlertMinutes,
-        alertKind: "prayer",
         title: copy.title,
-        body: copy.body,
-        formattedTime
-      },
-      notifData: {
-        url: copy.url,
-        stationId: st.id,
-        baseStationId,
-        stationName: st.name,
-        isPreAlert: true,
-        alertKind: "prayer"
-      }
+        body: copy.body
+      }),
+      notifData: makeNotifData(copy.url, "prayer", { baseStationId })
     };
   }
   if (st.isHijriOccasion) {
     const occasionKey = st.occasionKey || "";
     const occasionPhase = st.occasionPhase || "";
-    const formattedTime = fmtTime(st.time);
     const title = st.title || HIJRI_OCCASION_TITLE;
     const body = st.body || st.name;
     const url = st.url || buildHijriOccasionFocusUrl(occasionKey, occasionPhase);
@@ -744,30 +731,11 @@ function describeStationAlert(st, { includeCopy = false } = {}) {
       title,
       body,
       url,
-      swFields: {
-        isHijriOccasion: true,
-        alertKind: "dua",
-        occasionKey,
-        occasionPhase,
-        title,
-        body,
-        url,
-        formattedTime
-      },
-      notifData: {
-        url,
-        stationId: st.id,
-        stationName: st.name,
-        isPreAlert: false,
-        isHijriOccasion: true,
-        alertKind: "dua",
-        occasionKey,
-        occasionPhase
-      }
+      swFields: makeSwFields("dua", { isHijriOccasion: true, occasionKey, occasionPhase, title, body, url }),
+      notifData: makeNotifData(url, "dua", { isHijriOccasion: true, occasionKey, occasionPhase })
     };
   }
   if (st.isDeedAlert) {
-    const formattedTime = fmtTime(st.time);
     const copy = buildTimedDeedNotificationCopy({
       deedId: st.deedId,
       deedTitle: st.name,
@@ -782,69 +750,37 @@ function describeStationAlert(st, { includeCopy = false } = {}) {
       title: copy.title,
       body: copy.body,
       url: deedUrl,
-      swFields: {
-        isDeedAlert: true,
-        deedId: st.deedId,
-        alertKind: copy.alertKind,
-        url: deedUrl,
-        formattedTime
-      },
-      notifData: {
-        url: deedUrl,
-        stationId: st.id,
-        stationName: st.name,
-        isPreAlert: false,
-        isDeedAlert: true,
-        deedId: st.deedId,
-        alertKind: copy.alertKind
-      }
+      swFields: makeSwFields(copy.alertKind, { isDeedAlert: true, deedId: st.deedId, url: deedUrl }),
+      notifData: makeNotifData(deedUrl, copy.alertKind, { isDeedAlert: true, deedId: st.deedId })
     };
   }
   const fastingType = typeof st.fastingType === "string" ? st.fastingType : "";
-  const formattedTime = fmtTime(st.time);
-  if (!includeCopy) {
-    const alertKind = resolveAlertKind(st.id, { fastingType });
-    return {
-      kind: "standard",
-      fastingType,
-      formattedTime,
-      alertKind,
-      swFields: {
-        ...(fastingType ? { fastingType } : {}),
-        alertKind,
-        formattedTime
-      }
-    };
-  }
-  const copy = buildStationNotificationCopy({
-    stationId: st.id,
-    stationName: st.name,
-    formattedTime,
-    isPreAlert: false,
-    fastingType
-  });
-  return {
+  const fastingExtra = fastingType ? { fastingType } : null;
+  const copy = includeCopy
+    ? buildStationNotificationCopy({
+        stationId: st.id,
+        stationName: st.name,
+        formattedTime,
+        isPreAlert: false,
+        fastingType
+      })
+    : null;
+  const alertKind = copy ? copy.alertKind : resolveAlertKind(st.id, { fastingType });
+  const base = {
     kind: "standard",
     fastingType,
     formattedTime,
-    alertKind: copy.alertKind,
+    alertKind,
+    swFields: makeSwFields(alertKind, fastingExtra)
+  };
+  if (!copy) return base;
+  return {
+    ...base,
     title: copy.title,
     body: copy.body,
     url: copy.url,
-    swFields: {
-      ...(fastingType ? { fastingType } : {}),
-      alertKind: copy.alertKind,
-      formattedTime
-    },
-    notifActions: copy.alertKind === "adhan" ? ADHAN_NOTIFICATION_ACTIONS : null,
-    notifData: {
-      url: copy.url,
-      stationId: st.id,
-      stationName: st.name,
-      isPreAlert: false,
-      alertKind: copy.alertKind,
-      ...(fastingType ? { fastingType } : {})
-    }
+    notifActions: alertKind === "adhan" ? ADHAN_NOTIFICATION_ACTIONS : null,
+    notifData: makeNotifData(copy.url, alertKind, fastingExtra)
   };
 }
 
@@ -906,13 +842,35 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   };
 }
 
+function postMessageToServiceWorker(msg, { preferController = true, onRegistration = null } = {}) {
+  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
+  const sw = navigator.serviceWorker;
+  try {
+    if (preferController && !onRegistration && typeof sw.controller?.postMessage === "function") {
+      sw.controller.postMessage(msg);
+      return;
+    }
+    const regPromise = typeof sw.ready?.then === "function"
+      ? sw.ready
+      : sw.getRegistration?.();
+    regPromise?.then(reg => {
+      if (!reg) return;
+      const target = reg.active || sw.controller;
+      if (typeof target?.postMessage === "function") {
+        try { target.postMessage(msg); } catch {}
+      }
+      onRegistration?.(reg);
+    }).catch(() => {});
+  } catch {}
+}
+
 function notifyServiceWorkerAlertFired(tagOrTags, dayKey, validDayKeys = null) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
   const tags = Array.isArray(tagOrTags)
     ? tagOrTags.filter(t => typeof t === "string" && t.length > 0)
     : (typeof tagOrTags === "string" && tagOrTags.length > 0 ? [tagOrTags] : []);
   if (!tags.length) return;
-  const msg = {
+  postMessageToServiceWorker({
     type: "MARK_PRAYER_FIRED",
     tag: tags[0],
     tags,
@@ -920,18 +878,7 @@ function notifyServiceWorkerAlertFired(tagOrTags, dayKey, validDayKeys = null) {
     validDayKeys: Array.isArray(validDayKeys) && validDayKeys.length
       ? validDayKeys
       : getValidFiredAlertDayKeys(dayKey)
-  };
-  try {
-    if (typeof navigator.serviceWorker.controller?.postMessage === "function") {
-      navigator.serviceWorker.controller.postMessage(msg);
-      return;
-    }
-    if (typeof navigator.serviceWorker.getRegistration === "function") {
-      navigator.serviceWorker.getRegistration().then(reg => {
-        reg?.active?.postMessage?.(msg);
-      }).catch(() => {});
-    }
-  } catch {}
+  });
 }
 
 function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlertStations = null, { skipWebPush = false } = {}) {
@@ -951,34 +898,27 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
   lastSwScheduleSig = preSig;
   lastSwSchedulePayload = payload;
 
-  const postToReg = reg => {
-    if (!reg) return;
-    const target = reg.active || navigator.serviceWorker.controller;
-    if (typeof target?.postMessage === "function") {
-      try { target.postMessage({ type: "SYNC_PRAYER_SCHEDULE", schedule: payload }); } catch {}
-    }
-    if (typeof reg.periodicSync?.register === "function") {
-      const registerPeriodic = () => {
-        try {
-          reg.periodicSync.register(SW_PERIODIC_SYNC_TAG, { minInterval: SW_PERIODIC_SYNC_MIN_INTERVAL_MS }).catch(() => {});
-        } catch {}
-      };
-      if (typeof navigator.permissions?.query === "function") {
-        navigator.permissions.query({ name: "periodic-background-sync" }).then(status => {
-          if (status?.state === "granted") registerPeriodic();
-        }).catch(() => {});
-      } else {
-        registerPeriodic();
+  postMessageToServiceWorker(
+    { type: "SYNC_PRAYER_SCHEDULE", schedule: payload },
+    {
+      preferController: false,
+      onRegistration: reg => {
+        if (typeof reg.periodicSync?.register !== "function") return;
+        const registerPeriodic = () => {
+          try {
+            reg.periodicSync.register(SW_PERIODIC_SYNC_TAG, { minInterval: SW_PERIODIC_SYNC_MIN_INTERVAL_MS }).catch(() => {});
+          } catch {}
+        };
+        if (typeof navigator.permissions?.query === "function") {
+          navigator.permissions.query({ name: "periodic-background-sync" }).then(status => {
+            if (status?.state === "granted") registerPeriodic();
+          }).catch(() => {});
+        } else {
+          registerPeriodic();
+        }
       }
     }
-  };
-
-  try {
-    const regPromise = typeof navigator.serviceWorker.ready?.then === "function"
-      ? navigator.serviceWorker.ready
-      : navigator.serviceWorker.getRegistration?.();
-    regPromise?.then(postToReg).catch(() => {});
-  } catch {}
+  );
   if (!skipWebPush && prefs.enabled !== false && typeof window !== "undefined" && ("PushManager" in window)) {
     syncWebPushSubscription({ force: false }).catch(() => {});
   }
@@ -1196,11 +1136,21 @@ function getAlertSoundPriorityRank(mode) {
   return isAdhanClipMode(mode) ? 3 : 2;
 }
 
-function getAlertStationPriorityRank(station) {
+function getStationCorePriorityTier(station, { includeObligatoryIftar = false } = {}) {
+  if (!station) return 0;
   const id = String(getBaseAlertStationId(station)).trim().toLowerCase();
   if (PRIMARY_ALERT_STATION_IDS.has(id)) return 2;
-  if (SECONDARY_ALERT_STATION_IDS.has(id) || (id === "imsak" && station?.fastingType === "obligatory")) return 1;
+  if (
+    SECONDARY_ALERT_STATION_IDS.has(id) ||
+    ((id === "imsak" || (includeObligatoryIftar && id === "iftar")) && station.fastingType === "obligatory")
+  ) {
+    return 1;
+  }
   return 0;
+}
+
+function getAlertStationPriorityRank(station) {
+  return getStationCorePriorityTier(station);
 }
 
 function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {}) {
@@ -1336,15 +1286,10 @@ const MAX_FOREGROUND_NOTIFICATIONS_PER_PASS = 4;
 
 function getForegroundNotifPriorityRank(st) {
   if (!st) return 0;
-  const id = String(getBaseAlertStationId(st)).trim().toLowerCase();
   if (!st.isPreAlert && !st.isDeedAlert && !st.isHijriOccasion) {
-    if (PRIMARY_ALERT_STATION_IDS.has(id)) return 4;
-    if (SECONDARY_ALERT_STATION_IDS.has(id)) return 3;
-    if ((id === "imsak" || id === "iftar") && st.fastingType === "obligatory") return 3;
-    return 2;
+    return 2 + getStationCorePriorityTier(st, { includeObligatoryIftar: true });
   }
-  if (st.isPreAlert) return 2;
-  return 1;
+  return st.isPreAlert ? 2 : 1;
 }
 
 function withAlertClaimLock(fn) {
@@ -1565,6 +1510,35 @@ function computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone) {
   return nextBoundaryMs;
 }
 
+function captureForegroundCycleSnapshot(coreStations, excusedSig) {
+  return {
+    coreStationsRef: coreStations,
+    worshipKey: worshipCache.key,
+    worshipRevision: worshipCache.revision,
+    alertPrefsRef: state.alertPrefs,
+    timerFiltersRef: state.timerFilters,
+    excusedSig,
+    hijriOffset: getHijriOffset(),
+    showShuruq: Boolean(state.showShuruq),
+    showAsrFadila: Boolean(state.showAsrFadila),
+    showIshaOpt: Boolean(state.showIshaOpt),
+    coordsRef: state.coords,
+    calcSettingsRef: state.calcSettings,
+    firedTodayRef: state.firedToday,
+    firedDayKey: firedAlertsHydratedDayKey,
+    timerId: nextStationAlertTimer,
+    timerTargetMs: nextStationAlertTargetMs
+  };
+}
+
+function isForegroundCycleGuardValid(guard, snap, nowMs, syncSw) {
+  if (nowMs >= guard.nextBoundaryMs) return false;
+  for (const key of Object.keys(snap)) {
+    if (guard[key] !== snap[key]) return false;
+  }
+  return !syncSw || getNotifPermission() !== "granted" || (guard.swSynced && lastSwScheduleSig !== null);
+}
+
 function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
   if (foregroundHydrationState === "hydrating") {
     return buildAlertStations(now, coreStations);
@@ -1575,26 +1549,7 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
   if (guard && Number.isFinite(nowMs)) {
     if (nowMs < guard.lastNowMs) {
       foregroundCycleGuard = null;
-    } else if (
-      nowMs < guard.nextBoundaryMs &&
-      guard.coreStationsRef === coreStations &&
-      guard.worshipKey === worshipCache.key &&
-      guard.worshipRevision === worshipCache.revision &&
-      guard.alertPrefsRef === state.alertPrefs &&
-      guard.timerFiltersRef === state.timerFilters &&
-      guard.excusedSig === excusedSig &&
-      guard.hijriOffset === getHijriOffset() &&
-      guard.showShuruq === Boolean(state.showShuruq) &&
-      guard.showAsrFadila === Boolean(state.showAsrFadila) &&
-      guard.showIshaOpt === Boolean(state.showIshaOpt) &&
-      guard.coordsRef === state.coords &&
-      guard.calcSettingsRef === state.calcSettings &&
-      guard.firedTodayRef === state.firedToday &&
-      guard.firedDayKey === firedAlertsHydratedDayKey &&
-      guard.timerId === nextStationAlertTimer &&
-      guard.timerTargetMs === nextStationAlertTargetMs &&
-      (!syncSw || getNotifPermission() !== "granted" || (guard.swSynced && lastSwScheduleSig !== null))
-    ) {
+    } else if (isForegroundCycleGuardValid(guard, captureForegroundCycleSnapshot(coreStations, excusedSig), nowMs, syncSw)) {
       guard.lastNowMs = nowMs;
       return guard.alertStations;
     }
@@ -1632,22 +1587,7 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
   if (Number.isFinite(nowMs)) {
     const timezone = getActiveTimeZone();
     foregroundCycleGuard = {
-      coreStationsRef: coreStations,
-      worshipKey: worshipCache.key,
-      worshipRevision: worshipCache.revision,
-      alertPrefsRef: state.alertPrefs,
-      timerFiltersRef: state.timerFilters,
-      excusedSig,
-      hijriOffset: getHijriOffset(),
-      showShuruq: Boolean(state.showShuruq),
-      showAsrFadila: Boolean(state.showAsrFadila),
-      showIshaOpt: Boolean(state.showIshaOpt),
-      coordsRef: state.coords,
-      calcSettingsRef: state.calcSettings,
-      firedTodayRef: state.firedToday,
-      firedDayKey: firedAlertsHydratedDayKey,
-      timerId: nextStationAlertTimer,
-      timerTargetMs: nextStationAlertTargetMs,
+      ...captureForegroundCycleSnapshot(coreStations, excusedSig),
       lastNowMs: nowMs,
       nextBoundaryMs: computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone),
       swSynced,
@@ -1668,7 +1608,6 @@ const defaultFetch = (...args) => globalThis.fetch(...args);
 
 const MAX_SERIALIZED_SYNC_PASSES = 3;
 const PUSH_RESYNC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-const PUSH_SYNC_SIG_PREFIX = `v${PUSH_SYNC_SCHEMA_VERSION}|`;
 
 let sessionConfigPromise = null;
 let sessionConfigResult = null;
@@ -1727,25 +1666,6 @@ function saveStoredWebPushState(next) {
   writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, next);
 }
 
-function postSwPushContextMessage(msg) {
-  if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return;
-  try {
-    if (typeof navigator.serviceWorker.controller?.postMessage === "function") {
-      navigator.serviceWorker.controller.postMessage(msg);
-      return;
-    }
-    const regPromise = typeof navigator.serviceWorker.ready?.then === "function"
-      ? navigator.serviceWorker.ready
-      : navigator.serviceWorker.getRegistration?.();
-    regPromise?.then(reg => {
-      const target = reg?.active || navigator.serviceWorker.controller;
-      if (typeof target?.postMessage === "function") {
-        try { target.postMessage(msg); } catch {}
-      }
-    }).catch(() => {});
-  } catch {}
-}
-
 function syncPushContextToServiceWorker(context) {
   if (!context || typeof context !== "object") return;
   let serialized = null;
@@ -1754,12 +1674,12 @@ function syncPushContextToServiceWorker(context) {
   } catch {}
   if (serialized !== null && serialized === lastPostedPushContextJson) return;
   lastPostedPushContextJson = serialized;
-  postSwPushContextMessage({ type: "SYNC_PUSH_CONTEXT", context });
+  postMessageToServiceWorker({ type: "SYNC_PUSH_CONTEXT", context });
 }
 
 function clearPushContextInServiceWorker() {
   lastPostedPushContextJson = null;
-  postSwPushContextMessage({ type: "CLEAR_PUSH_CONTEXT" });
+  postMessageToServiceWorker({ type: "CLEAR_PUSH_CONTEXT" });
 }
 
 function buildPushSyncSignature(
@@ -1784,27 +1704,43 @@ function buildPushSyncSignature(
   return `${PUSH_SYNC_SIG_PREFIX}${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|fr${fastRecommended ? 1 : 0}|af${showAsrFadila ? 1 : 0}|io${showIshaOpt ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
 
+function buildLivePushSyncSignature(prefs = getEffectiveAlertPrefs()) {
+  const coords = state.coords;
+  if (!coords || !Number.isFinite(Number(coords.lat)) || !Number.isFinite(Number(coords.lng))) return "";
+  return buildPushSyncSignature(
+    coords,
+    getActiveTimeZone(),
+    normalizeCalcSettings(state.calcSettings),
+    prefs,
+    getHijriOffset(),
+    isExcusedModeActiveForToday(new Date()),
+    Boolean(normalizeTimerFilters(state.timerFilters).fastRecommended),
+    Boolean(state.showAsrFadila),
+    Boolean(state.showIshaOpt)
+  );
+}
+
+function buildPushSwContext(scheduleCtx, { vapidPublicKey = "", bucketId = "", bucketProof = "", topics = [], endpoint = "", fcmToken = "", sig = "", updatedAt = 0 }) {
+  return {
+    ...scheduleCtx,
+    vapidPublicKey,
+    bucketId,
+    ...(bucketProof ? { bucketProof } : {}),
+    topics,
+    endpoint,
+    fcmToken,
+    sig,
+    updatedAt
+  };
+}
+
 function reconcileRotatedPushSubscription(msg) {
   if (!msg || typeof msg !== "object" || typeof msg.fcmToken !== "string" || !msg.fcmToken) return false;
   const stored = getStoredWebPushState();
   const msgUpdatedAt = Number(msg.updatedAt) || Date.now();
   if (stored?.updatedAt && stored.updatedAt > msgUpdatedAt) return false;
   lastPostedPushContextJson = null;
-  const coords = state.coords;
-  const livePrefs = getEffectiveAlertPrefs();
-  const liveSig = (coords && Number.isFinite(Number(coords.lat)) && Number.isFinite(Number(coords.lng)))
-    ? buildPushSyncSignature(
-        coords,
-        getActiveTimeZone(),
-        normalizeCalcSettings(state.calcSettings),
-        livePrefs,
-        getHijriOffset(),
-        isExcusedModeActiveForToday(new Date()),
-        Boolean(normalizeTimerFilters(state.timerFilters).fastRecommended),
-        Boolean(state.showAsrFadila),
-        Boolean(state.showIshaOpt)
-      )
-    : "";
+  const liveSig = buildLivePushSyncSignature();
   const sigMatches = Boolean(liveSig && typeof msg.sig === "string" && msg.sig === liveSig);
   const nextState = {
     fcmToken: msg.fcmToken,
@@ -1955,27 +1891,30 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   const endpointChanged = Boolean(stored?.endpoint && browserEndpoint && stored.endpoint !== browserEndpoint);
   const needsSubRecovery = missingBrowserSub || missingStoredEndpoint || endpointChanged;
 
+  const scheduleCtx = {
+    coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
+    timezone,
+    cityLabel,
+    hijriOffset,
+    calcSettings,
+    alertPrefs: prefs,
+    excusedMuted,
+    fastRecommended,
+    showAsrFadila,
+    showIshaOpt
+  };
+
   if (!force && !isStaleSync && !isOutdatedSigSchema && !needsSubRecovery && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
-    syncPushContextToServiceWorker({
-      coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
-      timezone,
-      cityLabel,
-      hijriOffset,
-      calcSettings,
-      alertPrefs: prefs,
-      excusedMuted,
-      fastRecommended,
-      showAsrFadila,
-      showIshaOpt,
+    syncPushContextToServiceWorker(buildPushSwContext(scheduleCtx, {
       vapidPublicKey: stored.vapidPublicKey || "",
       bucketId: stored.bucketId,
-      ...(stored.bucketProof ? { bucketProof: stored.bucketProof } : {}),
+      bucketProof: stored.bucketProof,
       topics: stored.topics,
       endpoint: stored.endpoint,
       fcmToken: stored.fcmToken,
       sig,
       updatedAt: stored.updatedAt
-    });
+    }));
     return {
       ok: true,
       configured: true,
@@ -2032,16 +1971,7 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
         previousBucketProof: stored?.bucketProof || undefined,
         previousTopics: useFreshRegistration ? [] : (stored?.topics || []),
         ...(shouldForceTopicSync ? { forceTopicSync: true } : {}),
-        coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
-        timezone,
-        cityLabel,
-        hijriOffset,
-        calcSettings,
-        alertPrefs: prefs,
-        excusedMuted,
-        fastRecommended,
-        showAsrFadila,
-        showIshaOpt
+        ...scheduleCtx
       })
     });
     if (res?.status === 503) {
@@ -2094,14 +2024,7 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
       return { ok: false, configured: true, active: false, reason: "disabled" };
     }
 
-    const liveCoords = state.coords;
-    const liveExcusedMuted = isExcusedModeActiveForToday(new Date());
-    const liveFastRecommended = Boolean(normalizeTimerFilters(state.timerFilters).fastRecommended);
-    const liveShowAsrFadila = Boolean(state.showAsrFadila);
-    const liveShowIshaOpt = Boolean(state.showIshaOpt);
-    const liveSig = (liveCoords && Number.isFinite(Number(liveCoords.lat)) && Number.isFinite(Number(liveCoords.lng)))
-      ? buildPushSyncSignature(liveCoords, getActiveTimeZone(), normalizeCalcSettings(state.calcSettings), livePrefs, getHijriOffset(), liveExcusedMuted, liveFastRecommended, liveShowAsrFadila, liveShowIshaOpt)
-      : "";
+    const liveSig = buildLivePushSyncSignature(livePrefs);
     const sigChanged = liveSig !== sig;
     const resolvedEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
     const resolvedBucketProof = typeof data.bucketProof === "string" && data.bucketProof ? data.bucketProof : "";
@@ -2117,26 +2040,16 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
       updatedAt: Date.now()
     };
     saveStoredWebPushState(nextState);
-    syncPushContextToServiceWorker({
-      coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
-      timezone,
-      cityLabel,
-      hijriOffset,
-      calcSettings,
-      alertPrefs: prefs,
-      excusedMuted,
-      fastRecommended,
-      showAsrFadila,
-      showIshaOpt,
+    syncPushContextToServiceWorker(buildPushSwContext(scheduleCtx, {
       vapidPublicKey: resolvedVapidKey,
       bucketId: nextState.bucketId,
-      ...(resolvedBucketProof ? { bucketProof: resolvedBucketProof } : {}),
+      bucketProof: resolvedBucketProof,
       topics: nextState.topics,
       endpoint: resolvedEndpoint,
       fcmToken: nextState.fcmToken,
       sig: nextState.sig,
       updatedAt: nextState.updatedAt
-    });
+    }));
     return {
       ok: true,
       configured: true,
