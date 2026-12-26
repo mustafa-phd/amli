@@ -1,4 +1,4 @@
-import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
+import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, addHijriDays, normalizeHijriOffset, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, FIRED_ALERTS_KEY, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
 const dayMatchCache = new Map();
@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=106";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=106";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=107";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=107";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -296,11 +296,53 @@ const adhanBannerCloseBtnEl = $("#adhanBannerCloseBtn");
 if (adhanBannerCloseBtnEl) adhanBannerCloseBtnEl.onclick = () => stopAdhanPlayback();
 const adhanBannerPlayBtnEl = $("#adhanBannerPlayBtn");
 if (adhanBannerPlayBtnEl) adhanBannerPlayBtnEl.onclick = () => handleAdhanBannerPlayClick(adhanBannerPlayBtnEl);
+function mergeSwFiredAlertTagsFallback(tags) {
+  if (!Array.isArray(tags) || !tags.length) return;
+  invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+  const existing = readLocalStorageJson(FIRED_ALERTS_KEY, {});
+  const next = (existing && typeof existing === "object" && !Array.isArray(existing)) ? { ...existing } : {};
+  if (!state.firedToday || typeof state.firedToday !== "object") state.firedToday = {};
+  let changed = false;
+  for (let i = 0; i < tags.length; i++) {
+    const tag = typeof tags[i] === "string" ? tags[i].trim() : "";
+    if (!tag) continue;
+    if (!state.firedToday[tag]) { state.firedToday[tag] = true; changed = true; }
+    if (!next[tag]) { next[tag] = true; changed = true; }
+  }
+  if (changed) writeLocalStorageJson(FIRED_ALERTS_KEY, next);
+}
+
+function reconcileRotatedPushFallback(d) {
+  if (!d || typeof d.fcmToken !== "string" || !d.fcmToken) return;
+  const stored = getStoredWebPushState();
+  const msgUpdatedAt = Number(d.updatedAt) || Date.now();
+  if (stored?.updatedAt && stored.updatedAt > msgUpdatedAt) return;
+  writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, {
+    fcmToken: d.fcmToken,
+    bucketId: typeof d.bucketId === "string" ? d.bucketId : (stored?.bucketId || ""),
+    topics: Array.isArray(d.topics) ? d.topics.filter(t => typeof t === "string" && t) : [],
+    sig: "",
+    ...(typeof d.endpoint === "string" && d.endpoint ? { endpoint: d.endpoint } : (stored?.endpoint ? { endpoint: stored.endpoint } : {})),
+    ...(typeof d.vapidPublicKey === "string" && d.vapidPublicKey ? { vapidPublicKey: d.vapidPublicKey } : (stored?.vapidPublicKey ? { vapidPublicKey: stored.vapidPublicKey } : {})),
+    updatedAt: msgUpdatedAt
+  });
+}
+
 if ("serviceWorker" in navigator && typeof navigator.serviceWorker.addEventListener === "function") {
   navigator.serviceWorker.addEventListener("message", e => {
     const d = e?.data;
     if (d?.type === "PLAY_ADHAN") handlePlayAdhanTrigger(d.prayerId || "", d.stationName || "", d);
     else if (d?.type === "STOP_ADHAN") stopAdhanPlayback();
+    else if (d?.type === "ALERT_FIRED" || d?.type === "SW_ALERT_FIRED") {
+      const incoming = Array.isArray(d.tags) ? d.tags : (typeof d.tag === "string" && d.tag ? [d.tag] : []);
+      if (incoming.length) {
+        if (typeof lazyHooks.mergeFiredAlertTags === "function") lazyHooks.mergeFiredAlertTags(incoming, new Date());
+        else mergeSwFiredAlertTagsFallback(incoming);
+      }
+    } else if (d?.type === "PUSH_SUBSCRIPTION_ROTATED") {
+      if (typeof lazyHooks.reconcileRotatedPushSubscription === "function") lazyHooks.reconcileRotatedPushSubscription(d);
+      else reconcileRotatedPushFallback(d);
+    }
   });
 }
 (() => {
@@ -1350,7 +1392,7 @@ const SYNCED_STORAGE_KEY_DOMAINS = Object.freeze({
   [QADA_LEDGER_KEY]: "qadaLedger", [TASBIH_STATE_KEY]: "tasbih", [BOOKMARKS_KEY]: "collections", [COLLECTIONS_KEY]: "collections",
   [READING_PROGRESS_KEY]: "readingProgress", [READER_PREFS_KEY]: "readerPrefs", [READER_FONT_SIZE_KEY]: "readerPrefs",
   [LOCATION_STORAGE_KEY]: "location", [LOCATION_SETTINGS_KEY]: "location", [CALC_SETTINGS_KEY]: "calcSettings", [HIJRI_OFFSET_KEY]: "hijriOffset",
-  [ALERT_PREFS_KEY]: "alertPrefs", [TIMER_FILTERS_STORAGE_KEY]: "timerFilters", [SHURUQ_TOGGLE_KEY]: "worshipToggles",
+  [ALERT_PREFS_KEY]: "alertPrefs", [FIRED_ALERTS_KEY]: "firedAlerts", [TIMER_FILTERS_STORAGE_KEY]: "timerFilters", [SHURUQ_TOGGLE_KEY]: "worshipToggles",
   [ASR_FADILA_TOGGLE_KEY]: "worshipToggles", [ISHA_OPT_TOGGLE_KEY]: "worshipToggles", [MAFATIH_MANIFEST_HASHES_KEY]: "manifestHashes"
 });
 const SYNCED_STORAGE_KEYS = Object.freeze(Object.keys(SYNCED_STORAGE_KEY_DOMAINS));

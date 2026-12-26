@@ -1,5 +1,5 @@
 // Lazy ES module: cross-tab-sync
-import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hydrateSavedLocationState, loadAlertPrefs, normalizeAlertPrefs, loadTimerFilters, cancelRaf, clearTimer, normalizeQadaLedger } from "./state.js";
+import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hydrateSavedLocationState, loadAlertPrefs, normalizeAlertPrefs, loadTimerFilters, cancelRaf, clearTimer, normalizeQadaLedger } from "./state.js";
 import { isExcusedPauseActiveCached, getFreshCoreStations, runSafe } from "./ui-helpers.js";
 import { loadTasbihState } from "./tasbih-state.js";
 import {
@@ -172,9 +172,27 @@ function rehydrateCrossTabDomain(domain, ctx) {
       flags.needAlertResync = true;
       break;
     }
+    case "firedAlerts": {
+      if (typeof lazyHooks.rehydrateFiredAlertsFromStorage === "function") {
+        lazyHooks.rehydrateFiredAlertsFromStorage(new Date());
+      } else {
+        try {
+          const rawFired = safeGetStorageItem(FIRED_ALERTS_KEY, { fresh: true });
+          const parsed = rawFired ? JSON.parse(rawFired) : null;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            if (!state.firedToday || typeof state.firedToday !== "object") state.firedToday = {};
+            for (const [k, v] of Object.entries(parsed)) {
+              if (v) state.firedToday[k] = true;
+            }
+          }
+        } catch {}
+      }
+      break;
+    }
     case "timerFilters": {
       state.timerFilters = loadTimerFilters();
       flags.needMonthlyTimetable = true;
+      flags.needAlertResync = true;
       if (isTimesPage) flags.needWorshipTimes = true;
       break;
     }

@@ -493,6 +493,7 @@ async function mutateFcmTopicMembership({
       if (rawErr) {
         const err = new Error(`FCM topic update error (${rawErr}) for ${topic}`);
         err.iidError = rawErr;
+        err.code = rawErr;
         if (INVALID_IID_TOKEN_ERRORS.has(rawErr.toUpperCase())) {
           err.isInvalidToken = true;
         }
@@ -537,22 +538,57 @@ async function updateFcmTopicSubscriptions({
   const results = await Promise.allSettled(ops);
   const addResults = results.slice(0, uniqueAdd.length);
   const removeResults = results.slice(uniqueAdd.length);
-  const addFailures = addResults.filter(r => r.status === "rejected");
-  const removeFailures = removeResults.filter(r => r.status === "rejected");
+  const addedTopics = [];
+  const removedTopics = [];
+  const failedAdds = [];
+  const failedRemoves = [];
+  let tokenInvalid = false;
 
-  if (addFailures.length > 0) {
-    const invalidAdd = addFailures.find(f => f.reason?.isInvalidToken);
-    throw (invalidAdd || addFailures[0]).reason;
+  for (let i = 0; i < uniqueAdd.length; i++) {
+    const r = addResults[i];
+    if (r.status === "fulfilled") {
+      addedTopics.push(uniqueAdd[i]);
+    } else {
+      const reason = r.reason;
+      const iidError = typeof reason?.iidError === "string" ? reason.iidError : (typeof reason?.code === "string" ? reason.code : "");
+      const isInvalidToken = Boolean(reason?.isInvalidToken);
+      if (isInvalidToken) tokenInvalid = true;
+      failedAdds.push({
+        topic: uniqueAdd[i],
+        error: reason?.message || String(reason || "Unknown error"),
+        ...(iidError ? { iidError } : {}),
+        isInvalidToken
+      });
+    }
   }
-  const invalidRemove = removeFailures.find(f => f.reason?.isInvalidToken);
-  if (invalidRemove) {
-    throw invalidRemove.reason;
+
+  for (let i = 0; i < uniqueRemove.length; i++) {
+    const r = removeResults[i];
+    if (r.status === "fulfilled") {
+      removedTopics.push(uniqueRemove[i]);
+    } else {
+      const reason = r.reason;
+      const iidError = typeof reason?.iidError === "string" ? reason.iidError : (typeof reason?.code === "string" ? reason.code : "");
+      const isInvalidToken = Boolean(reason?.isInvalidToken);
+      if (isInvalidToken) tokenInvalid = true;
+      failedRemoves.push({
+        topic: uniqueRemove[i],
+        error: reason?.message || String(reason || "Unknown error"),
+        ...(iidError ? { iidError } : {}),
+        isInvalidToken
+      });
+    }
   }
 
   return {
-    added: uniqueAdd.length,
-    removed: uniqueRemove.length - removeFailures.length,
-    failed: removeFailures.length
+    addedTopics,
+    removedTopics,
+    failedAdds,
+    failedRemoves,
+    tokenInvalid,
+    added: addedTopics.length,
+    removed: removedTopics.length,
+    failed: failedAdds.length + failedRemoves.length
   };
 }
 
@@ -665,17 +701,23 @@ function buildTopicName(bucketId, stationId, preAlertMinutes = 0) {
     : `amli_${bucketId}_${stationId}`;
 }
 
-function resolveSubscribedTopics(bucketId, rawAlertPrefs) {
+const EXCUSED_MUTED_TOPIC_STATIONS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha", "imsak"]);
+
+function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
   const prefs = normalizeAlertPrefs(rawAlertPrefs);
   if (prefs.enabled === false) {
     return { topics: [], preAlertMinutes: 0 };
   }
+  const excusedMuted = typeof options === "boolean"
+    ? options
+    : Boolean(options?.excusedMuted ?? rawAlertPrefs?.excusedMuted);
   const preMins = VALID_PRE_ALERT_OFFSETS.includes(Number(prefs.preAlertMinutes))
     ? Number(prefs.preAlertMinutes)
     : 0;
   const topicSet = new Set();
   for (const st of PUSH_STATIONS) {
     if (!prefs[st.prefKey]) continue;
+    if (excusedMuted && EXCUSED_MUTED_TOPIC_STATIONS.has(st.id)) continue;
     const topicStationId = st.topicStationId || st.id;
     topicSet.add(buildTopicName(bucketId, topicStationId, 0));
     if (preMins > 0 && st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila") {
@@ -1663,6 +1705,7 @@ export {
   resetFcmTokenCache,
   registerWebPushForFcmToken,
   isValidFcmTopic,
+  mutateFcmTopicMembership,
   updateFcmTopicSubscriptions,
   buildFcmTopicMessageBody,
   sendFcmTopicMessage,

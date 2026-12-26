@@ -1528,7 +1528,7 @@ const trackerExcusedPauseToggle = $("#trackerExcusedPauseToggle");
 if (trackerExcusedPauseToggle) {
   trackerExcusedPauseToggle.onchange = e => {
     const syncNow = new Date();
-    const active = setExcusedPauseActive(e.target.checked, syncNow);
+    const active = setExcusedPauseActive(e.target.checked, syncNow, { skipAlertSync: true });
     applyExcusedPauseToggleUI(syncNow);
     schedulePostPaintExcusedAlertSync();
     toast(

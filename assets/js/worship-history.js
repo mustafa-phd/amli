@@ -713,28 +713,47 @@ function isWorshipDayExcused(history, dateKey) {
   return history?.[dateKey]?.excused === true;
 }
 
-function setWorshipDayExcused(dateKey, excused, now) {
+function setWorshipDayExcused(dateKey, excused, now, options = null) {
   if (!dateKey || !isSafeObjectKey(dateKey)) return null;
   const hist = ensureWorshipHistoryObject();
+  const prevExcused = isWorshipDayExcused(hist, dateKey);
   const normalized = updateWorshipDayEntry(hist, dateKey, { excused });
-  pendingWorshipExcusedOverrides.set(dateKey, Boolean(excused));
+  const nextExcused = Boolean(normalized?.excused);
+  pendingWorshipExcusedOverrides.set(dateKey, nextExcused);
   bumpWorshipHistoryRevision();
   bumpWorshipHistoryStreakRevision();
   scheduleWorshipHistorySave(now);
+  if (prevExcused !== nextExcused && options?.skipAlertSync !== true) {
+    const syncNow = now instanceof Date ? now : new Date();
+    const todayHijri = resolveHijriDate(syncNow);
+    const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(syncNow);
+    if (!todayKey || dateKey === todayKey) {
+      coreHooks.triggerBackgroundAlertSync?.({ now: syncNow, force: false });
+    }
+  }
   return normalized;
 }
 
-function setExcusedPauseActive(active, now) {
+function setExcusedPauseActive(active, now, options = null) {
+  const prevOn = Boolean(state.excusedPauseActive);
   const on = saveExcusedPauseActive(active);
   state.excusedPauseActive = on;
-  const todayHijri = resolveHijriDate(now);
-  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(now);
+  const syncNow = now instanceof Date ? now : new Date();
+  const todayHijri = resolveHijriDate(syncNow);
+  const todayKey = todayHijri ? getHijriDateKey(todayHijri) : getIslamicDayKey(syncNow);
+  let dayChanged = false;
   if (todayKey) {
+    const prevDayExcused = isWorshipDayExcused(state.worshipHistory, todayKey);
     if (on) {
-      setWorshipDayExcused(todayKey, true, now);
-    } else if (isWorshipDayExcused(state.worshipHistory, todayKey)) {
-      setWorshipDayExcused(todayKey, false, now);
+      setWorshipDayExcused(todayKey, true, syncNow, { skipAlertSync: true });
+      dayChanged = !prevDayExcused;
+    } else if (prevDayExcused) {
+      setWorshipDayExcused(todayKey, false, syncNow, { skipAlertSync: true });
+      dayChanged = true;
     }
+  }
+  if ((on !== prevOn || dayChanged) && options?.skipAlertSync !== true) {
+    coreHooks.triggerBackgroundAlertSync?.({ now: syncNow, force: false });
   }
   return on;
 }
