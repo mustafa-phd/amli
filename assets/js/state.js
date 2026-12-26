@@ -835,7 +835,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=104";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=105";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3024,27 +3024,130 @@ function buildHijriOccasionFocusUrl(occasionKey, occasionPhase) {
   return `/?${params.toString()}`;
 }
 
-let _hijriCivilFmt = undefined;
-function getHijriCivilFormatter() {
-  if (_hijriCivilFmt !== undefined) return _hijriCivilFmt;
-  _hijriCivilFmt = null;
-  try {
-    if (typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function") {
-      const fmt = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
-        year: "numeric",
-        month: "numeric",
-        day: "numeric",
-        timeZone: "UTC"
-      });
-      if (fmt.resolvedOptions?.().calendar === "islamic-umalqura" && typeof fmt.formatToParts === "function") {
-        _hijriCivilFmt = fmt;
+const isValidHijriYM = (y, m) => Number.isInteger(y) && Number.isInteger(m) && m >= 1 && m <= 12;
+const isValidHijriObj = o => Boolean(o && typeof o === "object" && isValidHijriYM(o.year, o.month) && Number.isInteger(o.day) && o.day >= 1 && o.day <= 30);
+
+function parseIntlDigits(raw) {
+  const ascii = normalizeUiDigits(raw ?? "").replace(/[^\d]/g, "");
+  return ascii ? Number.parseInt(ascii, 10) : NaN;
+}
+
+function createIntlUmmAlQuraEngine() {
+  const UAQ_Y0 = 1440, UAQ_D0 = 17785, UAQ_MASKS = [0x2ba,0x5b5,0x5aa,0xd55,0xa9a,0x92e,0x26e,0x55d,0xada,0x6d4,0x6a5,0xb27,0xa4d,0x4ad,0x56d,0xb5a,0x754,0xf49,0xe92,0xd26,0xa56];
+  const UAQ_Y1 = UAQ_Y0 + UAQ_MASKS.length - 1, UAQ_YS = new Int32Array(UAQ_MASKS.length + 1);
+  let _d = UAQ_D0;
+  for (let i = 0; i < UAQ_MASKS.length; i++) {
+    UAQ_YS[i] = _d;
+    for (let m = 0; m < 12; m++) _d += (UAQ_MASKS[i] & (1 << m)) ? 30 : 29;
+  }
+  const UAQ_D1 = (UAQ_YS[UAQ_MASKS.length] = _d);
+  const MEAN_LUNAR_MONTH = 29.530588853, REF_YEAR = 1448, REF_UTC_DAY = Math.floor(Date.UTC(2026, 5, 16) / DAY_MS);
+  const monthStartCache = new Map(), monthLenCache = new Map(), utcDayCache = new Map();
+  let initialized = false, formatter = null, supportedFlag = false;
+  function formatUtcDayRaw(utcDay) {
+    if (!formatter) return null;
+    try {
+      const parts = formatter.formatToParts(new Date(utcDay * DAY_MS + 43200000));
+      let year = NaN, month = NaN, day = NaN;
+      for (const p of parts) {
+        if (p.type === "year") year = parseIntlDigits(p.value);
+        else if (p.type === "month") month = parseIntlDigits(p.value);
+        else if (p.type === "day") day = parseIntlDigits(p.value);
+      }
+      const res = { year, month, day };
+      return isValidHijriObj(res) && year >= 1300 && year <= 1600 ? res : null;
+    } catch { return null; }
+  }
+  function ensureInitialized() {
+    if (initialized) return;
+    initialized = true;
+    try {
+      if (typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function") {
+        const c = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" });
+        if (c.resolvedOptions?.().calendar === "islamic-umalqura" && typeof c.formatToParts === "function") formatter = c;
+      }
+    } catch { formatter = null; }
+    const probeUtcDay = Math.floor(Date.UTC(2026, 11, 10) / DAY_MS);
+    const probe = formatUtcDayRaw(probeUtcDay);
+    if (probe) utcDayCache.set(probeUtcDay, probe);
+    supportedFlag = Boolean(probe);
+  }
+  function formatUtcDay(utcDay) {
+    ensureInitialized();
+    if (!supportedFlag) return null;
+    if (utcDayCache.has(utcDay)) return utcDayCache.get(utcDay);
+    const res = formatUtcDayRaw(utcDay);
+    if (utcDayCache.size >= 256) utcDayCache.clear();
+    utcDayCache.set(utcDay, res);
+    return res;
+  }
+  function fromGregorian(gy, gm, gd) {
+    const utcDay = Math.floor(Date.UTC(gy, gm - 1, gd) / DAY_MS);
+    if (utcDay >= UAQ_D0 && utcDay < UAQ_D1) {
+      let lo = 0, hi = UAQ_MASKS.length - 1;
+      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (UAQ_YS[mid] <= utcDay) lo = mid; else hi = mid - 1; }
+      const mask = UAQ_MASKS[lo];
+      let rem = utcDay - UAQ_YS[lo];
+      for (let m = 1; m <= 12; m++) {
+        const len = (mask & (1 << (m - 1))) ? 30 : 29;
+        if (rem < len) return { year: UAQ_Y0 + lo, month: m, day: rem + 1 };
+        rem -= len;
       }
     }
-  } catch {
-    _hijriCivilFmt = null;
+    ensureInitialized();
+    return supportedFlag ? formatUtcDay(utcDay) : null;
   }
-  return _hijriCivilFmt;
+  function getMonthStartUtcDay(y, m) {
+    if (!isValidHijriYM(y, m)) return null;
+    if (y >= UAQ_Y0 && y <= UAQ_Y1) {
+      const i = y - UAQ_Y0, mask = UAQ_MASKS[i];
+      let d = UAQ_YS[i];
+      for (let k = 0; k < m - 1; k++) d += (mask & (1 << k)) ? 30 : 29;
+      return d;
+    }
+    ensureInitialized();
+    if (!supportedFlag) return null;
+    const key = `${y}-${m}`;
+    if (monthStartCache.has(key)) return monthStartCache.get(key);
+    let cur = Math.round(REF_UTC_DAY + ((y - REF_YEAR) * 12 + (m - 1)) * MEAN_LUNAR_MONTH);
+    for (let step = 0; step < 40; step++) {
+      const h = formatUtcDay(cur);
+      if (!h) { monthStartCache.set(key, null); return null; }
+      if (h.year === y && h.month === m) { if (h.day === 1) { monthStartCache.set(key, cur); return cur; } cur -= (h.day - 1); continue; }
+      let jump = Math.round((y - h.year) * 354.367 + (m - h.month) * MEAN_LUNAR_MONTH + (1 - h.day));
+      cur += jump || ((h.year < y || (h.year === y && h.month < m)) ? 1 : -1);
+    }
+    monthStartCache.set(key, null);
+    return null;
+  }
+  function getMonthLength(y, m) {
+    if (!isValidHijriYM(y, m)) return null;
+    if (y >= UAQ_Y0 && y <= UAQ_Y1) return (UAQ_MASKS[y - UAQ_Y0] & (1 << (m - 1))) ? 30 : 29;
+    ensureInitialized();
+    if (!supportedFlag) return null;
+    const key = `${y}-${m}`;
+    if (monthLenCache.has(key)) return monthLenCache.get(key);
+    const startUtcDay = getMonthStartUtcDay(y, m), day30 = startUtcDay !== null ? formatUtcDay(startUtcDay + 29) : null;
+    if (!day30) return null;
+    const len = (day30.year === y && day30.month === m && day30.day === 30) ? 30 : 29;
+    monthLenCache.set(key, len);
+    const nextKey = `${m === 12 ? y + 1 : y}-${m === 12 ? 1 : m + 1}`;
+    if (!monthStartCache.has(nextKey)) monthStartCache.set(nextKey, startUtcDay + len);
+    return len;
+  }
+  return {
+    get supported() { return true; },
+    get engine() { return "islamic-umalqura"; },
+    fromGregorian, getMonthStartUtcDay, getMonthLength
+  };
 }
+
+const HIJRI_INTL = createIntlUmmAlQuraEngine();
+Object.defineProperty(HIJRI_CONFIG, "calendarEngine", {
+  get() { return HIJRI_INTL.engine; },
+  enumerable: true,
+  configurable: true
+});
 
 function tabularHijriMonthLen(y, m) {
   const override = HIJRI_CONFIG.monthLengths?.[`${y}-${m}`];
@@ -3053,26 +3156,15 @@ function tabularHijriMonthLen(y, m) {
   return m % 2 === 1 ? 30 : 29;
 }
 
+function monthLen(y, m) {
+  const intlLen = HIJRI_INTL.getMonthLength(y, m);
+  return (intlLen === 29 || intlLen === 30) ? intlLen : tabularHijriMonthLen(y, m);
+}
+
 function resolveHijriCivilDate(gy, gm, gd) {
   if (!Number.isInteger(gy) || !Number.isInteger(gm) || !Number.isInteger(gd)) return null;
-  const fmt = getHijriCivilFormatter();
-  if (fmt) {
-    try {
-      const parts = fmt.formatToParts(new Date(Date.UTC(gy, gm - 1, gd, 12, 0, 0)));
-      let year = 0;
-      let month = 0;
-      let day = 0;
-      for (let i = 0; i < parts.length; i++) {
-        const p = parts[i];
-        if (p.type === "year") year = parseInt(p.value, 10);
-        else if (p.type === "month") month = parseInt(p.value, 10);
-        else if (p.type === "day") day = parseInt(p.value, 10);
-      }
-      if (year >= 1300 && year < 1900 && month >= 1 && month <= 12 && day >= 1 && day <= 30) {
-        return { year, month, day };
-      }
-    } catch {}
-  }
+  const resolved = HIJRI_INTL.fromGregorian(gy, gm, gd);
+  if (resolved) return resolved;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(HIJRI_CONFIG.anchorGregorian || ""));
   const anchor = HIJRI_CONFIG.anchorHijri;
   if (!m || !anchor) return null;
@@ -3084,13 +3176,13 @@ function resolveHijriCivilDate(gy, gm, gd) {
   let month = anchor.month;
   let day = anchor.day + delta;
   let len;
-  while (day > (len = tabularHijriMonthLen(year, month))) {
+  while (day > (len = monthLen(year, month))) {
     day -= len;
     if (++month > 12) { month = 1; year++; }
   }
   while (day < 1) {
     if (--month < 1) { month = 12; year--; }
-    day += tabularHijriMonthLen(year, month);
+    day += monthLen(year, month);
   }
   return { year, month, day };
 }
@@ -3229,6 +3321,53 @@ function resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay = true, mat
   return out;
 }
 
+function resolveTimedDeedPhaseMatch(ew, { dayHijri = null, nextNightHijri = null, civilDow = null, nightDow = null, dayMonthLen = null, nightMonthLen = null } = {}) {
+  let matchDay = false;
+  let matchNight = false;
+  if (!ew || typeof ew !== "object") return { matchDay, matchNight };
+  const rec = ew.recurrence;
+  const resolvedNightDow = Number.isInteger(nightDow) ? nightDow : (Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null);
+  const resolvedDayMLen = Number.isInteger(dayMonthLen)
+    ? dayMonthLen
+    : (dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30);
+  const resolvedNightMLen = Number.isInteger(nightMonthLen)
+    ? nightMonthLen
+    : (nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30);
+
+  if (rec === "daily") {
+    matchDay = true;
+    matchNight = true;
+  } else if (rec === "weekly") {
+    const ewPhase = ew.phase || (ew.is_eve === true ? "night" : (ew.include_eve === true ? "both" : "day"));
+    const dayByDow = Number.isInteger(civilDow) && Array.isArray(ew.weekdays) && ew.weekdays.includes(civilDow);
+    const nightByDow = Number.isInteger(resolvedNightDow) && Array.isArray(ew.weekdays) && ew.weekdays.includes(resolvedNightDow);
+    const dayByDate = matchesHijriDateList(ew.dates, dayHijri, resolvedDayMLen, civilDow);
+    const nightByDate = matchesHijriDateList(ew.dates, nextNightHijri, resolvedNightMLen, resolvedNightDow);
+    if (ewPhase === "day" || ewPhase === "both") matchDay = dayByDow || dayByDate;
+    if (ewPhase === "night" || ewPhase === "both" || ew.is_eve === true) matchNight = nightByDow || nightByDate;
+  } else if (rec === "monthly") {
+    if (ew.is_eve === true) {
+      matchNight = matchesHijriDateSpec(ew, nextNightHijri, resolvedNightMLen, resolvedNightDow);
+    } else {
+      matchDay = matchesHijriDateSpec(ew, dayHijri, resolvedDayMLen, civilDow);
+    }
+  } else if (rec === "annual") {
+    const isEveOnly = ew.is_eve === true || ew.phase === "night";
+    const includeEve = ew.include_eve === true || ew.phase === "both";
+    const hasExplicitEveDates = Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0;
+    if (!isEveOnly) {
+      matchDay = matchesHijriDateSpec(ew, dayHijri, resolvedDayMLen, civilDow) || matchesHijriDateList(ew.dates, dayHijri, resolvedDayMLen, civilDow);
+    }
+    if (hasExplicitEveDates) {
+      matchNight = matchesHijriDateList(ew.eve_dates, nextNightHijri, resolvedNightMLen, resolvedNightDow);
+    } else if (isEveOnly || includeEve) {
+      matchNight = matchesHijriDateSpec(ew, nextNightHijri, resolvedNightMLen, resolvedNightDow) || matchesHijriDateList(ew.dates, nextNightHijri, resolvedNightMLen, resolvedNightDow);
+    }
+  }
+
+  return { matchDay, matchNight };
+}
+
 function resolveTimedDeedInstancesForDay({ items, schedule, dayHijri, nextNightHijri, civilDow, dayMonthLen, nightMonthLen }) {
   if (!Array.isArray(items) || !items.length || !schedule?.pt) return [];
   const pt = schedule.pt;
@@ -3239,41 +3378,14 @@ function resolveTimedDeedInstancesForDay({ items, schedule, dayHijri, nextNightH
   for (let i = 0; i < items.length; i++) {
     const it = items[i];
     if (!it || it.schedule_mode !== "timed" || !it.execution_window || !it.id || !it.title) continue;
-    const ew = it.execution_window;
-    const rec = ew.recurrence;
-    let matchDay = false;
-    let matchNight = false;
-
-    if (rec === "daily") {
-      matchDay = true;
-      matchNight = true;
-    } else if (rec === "weekly") {
-      const ewPhase = ew.phase || (ew.is_eve === true ? "night" : (ew.include_eve === true ? "both" : "day"));
-      const dayByDow = Number.isInteger(civilDow) && Array.isArray(ew.weekdays) && ew.weekdays.includes(civilDow);
-      const nightByDow = Number.isInteger(nightDow) && Array.isArray(ew.weekdays) && ew.weekdays.includes(nightDow);
-      const dayByDate = matchesHijriDateList(ew.dates, dayHijri, dayMonthLen, civilDow);
-      const nightByDate = matchesHijriDateList(ew.dates, nextNightHijri, nightMonthLen, nightDow);
-      if (ewPhase === "day" || ewPhase === "both") matchDay = dayByDow || dayByDate;
-      if (ewPhase === "night" || ewPhase === "both" || ew.is_eve === true) matchNight = nightByDow || nightByDate;
-    } else if (rec === "monthly") {
-      if (ew.is_eve === true) {
-        matchNight = matchesHijriDateSpec(ew, nextNightHijri, nightMonthLen, nightDow);
-      } else {
-        matchDay = matchesHijriDateSpec(ew, dayHijri, dayMonthLen, civilDow);
-      }
-    } else if (rec === "annual") {
-      const isEveOnly = ew.is_eve === true || ew.phase === "night";
-      const includeEve = ew.include_eve === true || ew.phase === "both";
-      if (!isEveOnly) {
-        matchDay = matchesHijriDateSpec(ew, dayHijri, dayMonthLen, civilDow) || matchesHijriDateList(ew.dates, dayHijri, dayMonthLen, civilDow);
-      }
-      if (isEveOnly || includeEve) {
-        matchNight = matchesHijriDateSpec(ew, nextNightHijri, nightMonthLen, nightDow) || matchesHijriDateList(ew.dates, nextNightHijri, nightMonthLen, nightDow);
-      }
-      if (!matchNight && Array.isArray(ew.eve_dates) && ew.eve_dates.length > 0) {
-        matchNight = matchesHijriDateList(ew.eve_dates, nextNightHijri, nightMonthLen, nightDow);
-      }
-    }
+    const { matchDay, matchNight } = resolveTimedDeedPhaseMatch(it.execution_window, {
+      dayHijri,
+      nextNightHijri,
+      civilDow,
+      nightDow,
+      dayMonthLen,
+      nightMonthLen
+    });
 
     if (!matchDay && !matchNight) continue;
     const fireTimes = resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay, matchNight, civilDow, nightDow });
@@ -3810,10 +3922,15 @@ export {
   HIJRI_OCCASION_TITLE,
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
+  isValidHijriYM,
+  isValidHijriObj,
+  HIJRI_INTL,
   tabularHijriMonthLen,
+  monthLen,
   resolveHijriCivilDate,
   PUSH_STATIONS,
   getDeedSlotKey,
+  resolveTimedDeedPhaseMatch,
   resolveTimedDeedFireTimesForItem,
   resolveTimedDeedInstancesForDay,
   PUSH_STATE_STORAGE_KEY,

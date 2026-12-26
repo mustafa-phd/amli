@@ -1,4 +1,4 @@
-import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, normalizeUiDigits, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
+import TzDate, { isValidDateObj, CALC_METHOD_IDS, DEFAULT_CALC_SETTINGS, cloneDefaultCalcSettings, parseCalcNumber, clampAngle, clampOffset, normalizeCalcSettings, serializeCalcSettingsKey, pickValidSunset, resolveIslamicDayContext, ensureSharedShell, ensureModalRoot, bindDialogBackdropDismiss, focusElementSafely, scheduleElementFocus, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, showTopLayerPopover, hideTopLayerPopover, $, coreHooks, lazyHooks, sharedRefs, HIJRI_CONFIG, HIJRI_MONTHS, HIJRI_INTL, isValidHijriYM, isValidHijriObj, monthLen, WUDU_STEPS, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, readExcusedPauseActive, isLinkedBackupActiveCached, invalidateStorageCacheKey, clearStorageCache, MAFATIH_MANIFEST_HASHES_KEY, notifyBackupDataChanged, readLocalStorageJson, writeLocalStorageJson, QADA_LEDGER_KEY, TASBIH_STATE_KEY, HIJRI_OFFSET_KEY, LEGACY_HIJRI_OVERRIDE_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, THEME_KEY, CONTRAST_KEY, CALC_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, normalizeAlertPrefs, ALERT_CATCHUP_MS, READER_FONT_MIN, READER_FONT_MAX, READER_FONT_DEFAULT, READER_LINE_HEIGHTS, READER_LINE_HEIGHT_DEFAULT, READER_KEEP_AWAKE_DEFAULT, READER_AUTO_SCROLL_SPEEDS, READER_AUTO_SCROLL_SPEED_DEFAULT, hasResolvedLocation, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, IP_GEOLOCATION_ENDPOINT, IP_GEOLOCATION_TIMEOUT_MS, TIMER_FILTERS_STORAGE_KEY, state, ic, setSvgIcon, announceStatus, cancelRaf, clearTimer, DAY_MS, MAX_TIMEOUT_MS, AR_DAY_FORMS, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, formatArCount, normAr, isolateLtr, isIosDevice, isIosSafariBrowser } from "./state.js";
 
 const _false = () => false;
 const dayMatchCache = new Map();
@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=104";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=104";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=105";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=105";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -323,9 +323,6 @@ if (notifCloseBtnEl) notifCloseBtnEl.onclick = e => {
   $("#notifBtn")?.focus();
 };
 
-const isValidHijriYM = (y, m) => Number.isInteger(y) && Number.isInteger(m) && m >= 1 && m <= 12;
-const isValidHijriObj = o => Boolean(o && typeof o === "object" && isValidHijriYM(o.year, o.month) && Number.isInteger(o.day) && o.day >= 1 && o.day <= 30);
-
 function applyHijriMonthsTable(payload) {
   if (!isPlainRecord(payload)) return { applied: false, count: 0, changed: false, version: HIJRI_CONFIG.tableVersion || 0 };
   let count = 0, changed = false;
@@ -364,147 +361,9 @@ function applyHijriMonthsTable(payload) {
   return { applied: count > 0, count, changed, version: HIJRI_CONFIG.tableVersion || 0 };
 }
 
-function parseIntlDigits(raw) {
-  const ascii = normalizeUiDigits(raw ?? "").replace(/[^\d]/g, "");
-  return ascii ? Number.parseInt(ascii, 10) : NaN;
-}
-
-function createIntlUmmAlQuraEngine() {
-  const UAQ_Y0 = 1440, UAQ_D0 = 17785, UAQ_MASKS = [0x2ba,0x5b5,0x5aa,0xd55,0xa9a,0x92e,0x26e,0x55d,0xada,0x6d4,0x6a5,0xb27,0xa4d,0x4ad,0x56d,0xb5a,0x754,0xf49,0xe92,0xd26,0xa56];
-  const UAQ_Y1 = UAQ_Y0 + UAQ_MASKS.length - 1, UAQ_YS = new Int32Array(UAQ_MASKS.length + 1);
-  let _d = UAQ_D0;
-  for (let i = 0; i < UAQ_MASKS.length; i++) {
-    UAQ_YS[i] = _d;
-    for (let m = 0; m < 12; m++) _d += (UAQ_MASKS[i] & (1 << m)) ? 30 : 29;
-  }
-  const UAQ_D1 = (UAQ_YS[UAQ_MASKS.length] = _d);
-  const MEAN_LUNAR_MONTH = 29.530588853, REF_YEAR = 1448, REF_UTC_DAY = Math.floor(Date.UTC(2026, 5, 16) / DAY_MS);
-  const monthStartCache = new Map(), monthLenCache = new Map(), utcDayCache = new Map();
-  let initialized = false, formatter = null, supportedFlag = false;
-  function formatUtcDayRaw(utcDay) {
-    if (!formatter) return null;
-    try {
-      const parts = formatter.formatToParts(new Date(utcDay * DAY_MS + 43200000));
-      let year = NaN, month = NaN, day = NaN;
-      for (const p of parts) {
-        if (p.type === "year") year = parseIntlDigits(p.value);
-        else if (p.type === "month") month = parseIntlDigits(p.value);
-        else if (p.type === "day") day = parseIntlDigits(p.value);
-      }
-      const res = { year, month, day };
-      return isValidHijriObj(res) && year >= 1300 && year <= 1600 ? res : null;
-    } catch { return null; }
-  }
-  function ensureInitialized() {
-    if (initialized) return;
-    initialized = true;
-    try {
-      if (typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function") {
-        const c = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", { year: "numeric", month: "numeric", day: "numeric", timeZone: "UTC" });
-        if (c.resolvedOptions?.().calendar === "islamic-umalqura" && typeof c.formatToParts === "function") formatter = c;
-      }
-    } catch { formatter = null; }
-    const probeUtcDay = Math.floor(Date.UTC(2026, 11, 10) / DAY_MS);
-    const probe = formatUtcDayRaw(probeUtcDay);
-    if (probe) utcDayCache.set(probeUtcDay, probe);
-    supportedFlag = Boolean(probe);
-  }
-  function formatUtcDay(utcDay) {
-    ensureInitialized();
-    if (!supportedFlag) return null;
-    if (utcDayCache.has(utcDay)) return utcDayCache.get(utcDay);
-    const res = formatUtcDayRaw(utcDay);
-    if (utcDayCache.size >= 256) utcDayCache.clear();
-    utcDayCache.set(utcDay, res);
-    return res;
-  }
-  function fromGregorian(gy, gm, gd) {
-    const utcDay = Math.floor(Date.UTC(gy, gm - 1, gd) / DAY_MS);
-    if (utcDay >= UAQ_D0 && utcDay < UAQ_D1) {
-      let lo = 0, hi = UAQ_MASKS.length - 1;
-      while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (UAQ_YS[mid] <= utcDay) lo = mid; else hi = mid - 1; }
-      const mask = UAQ_MASKS[lo];
-      let rem = utcDay - UAQ_YS[lo];
-      for (let m = 1; m <= 12; m++) {
-        const len = (mask & (1 << (m - 1))) ? 30 : 29;
-        if (rem < len) return { year: UAQ_Y0 + lo, month: m, day: rem + 1 };
-        rem -= len;
-      }
-    }
-    ensureInitialized();
-    return supportedFlag ? formatUtcDay(utcDay) : null;
-  }
-  function getMonthStartUtcDay(y, m) {
-    if (!isValidHijriYM(y, m)) return null;
-    if (y >= UAQ_Y0 && y <= UAQ_Y1) {
-      const i = y - UAQ_Y0, mask = UAQ_MASKS[i];
-      let d = UAQ_YS[i];
-      for (let k = 0; k < m - 1; k++) d += (mask & (1 << k)) ? 30 : 29;
-      return d;
-    }
-    ensureInitialized();
-    if (!supportedFlag) return null;
-    const key = `${y}-${m}`;
-    if (monthStartCache.has(key)) return monthStartCache.get(key);
-    let cur = Math.round(REF_UTC_DAY + ((y - REF_YEAR) * 12 + (m - 1)) * MEAN_LUNAR_MONTH);
-    for (let step = 0; step < 40; step++) {
-      const h = formatUtcDay(cur);
-      if (!h) { monthStartCache.set(key, null); return null; }
-      if (h.year === y && h.month === m) { if (h.day === 1) { monthStartCache.set(key, cur); return cur; } cur -= (h.day - 1); continue; }
-      let jump = Math.round((y - h.year) * 354.367 + (m - h.month) * MEAN_LUNAR_MONTH + (1 - h.day));
-      cur += jump || ((h.year < y || (h.year === y && h.month < m)) ? 1 : -1);
-    }
-    monthStartCache.set(key, null);
-    return null;
-  }
-  function getMonthLength(y, m) {
-    if (!isValidHijriYM(y, m)) return null;
-    if (y >= UAQ_Y0 && y <= UAQ_Y1) return (UAQ_MASKS[y - UAQ_Y0] & (1 << (m - 1))) ? 30 : 29;
-    ensureInitialized();
-    if (!supportedFlag) return null;
-    const key = `${y}-${m}`;
-    if (monthLenCache.has(key)) return monthLenCache.get(key);
-    const startUtcDay = getMonthStartUtcDay(y, m), day30 = startUtcDay !== null ? formatUtcDay(startUtcDay + 29) : null;
-    if (!day30) return null;
-    const len = (day30.year === y && day30.month === m && day30.day === 30) ? 30 : 29;
-    monthLenCache.set(key, len);
-    const nextKey = `${m === 12 ? y + 1 : y}-${m === 12 ? 1 : m + 1}`;
-    if (!monthStartCache.has(nextKey)) monthStartCache.set(nextKey, startUtcDay + len);
-    return len;
-  }
-  return {
-    get supported() { return true; },
-    get engine() { return "islamic-umalqura"; },
-    fromGregorian, getMonthStartUtcDay, getMonthLength
-  };
-}
-
-const HIJRI_INTL = createIntlUmmAlQuraEngine();
-Object.defineProperty(HIJRI_CONFIG, "calendarEngine", {
-  get() { return HIJRI_INTL.engine; },
-  enumerable: true,
-  configurable: true
-});
-
 function utcDayToLocalDate(utcDay) {
   const d = new Date(utcDay * DAY_MS);
   return new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-}
-
-function isHijriLeapYear(y) {
-  return ((((11 * y + 14) % 30) + 30) % 30) < 11;
-}
-
-function tabularMonthLen(y, m) {
-  const override = HIJRI_CONFIG.monthLengths[`${y}-${m}`];
-  if (override) return override;
-  if (m === 12 && isHijriLeapYear(y)) return 30;
-  return m % 2 === 1 ? 30 : 29;
-}
-
-function monthLen(y, m) {
-  const intlLen = HIJRI_INTL.getMonthLength(y, m);
-  return (intlLen === 29 || intlLen === 30) ? intlLen : tabularMonthLen(y, m);
 }
 
 function compareHijriDates(a, b) {
