@@ -1974,8 +1974,11 @@ async function validateAlertsSchedule() {
         { method: "Jafari" },
         { timeZone: "Asia/Baghdad" }
       );
+      const sampleGhufayla = { id: "ghufayla", name: "صلاة الغفيلة", isCore: true, time: new Date("2026-12-25T17:20:00+03:00") };
+      const sampleNafilaMaghrib = { id: "nafila_maghrib", name: "نافلة المغرب", isCore: true, time: new Date("2026-12-25T17:12:00+03:00") };
+      const sampleWatira = { id: "watira", name: "صلاة الوتيرة", isCore: true, time: new Date("2026-12-25T18:40:00+03:00") };
       const onList = collectAlertStationsFromList(
-        [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleDeedSingle, sampleDeedMulti],
+        [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleNafilaMaghrib, sampleGhufayla, sampleWatira, sampleDeedSingle, sampleDeedMulti],
         null,
         normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 10 }),
         { baseTimes: sampleAstro, civilDow: 5 }
@@ -1983,7 +1986,9 @@ async function validateAlertsSchedule() {
       const multiTriggers = onList.filter(s => s.isDeedAlert && s.deedId === 3);
       const singleDeed = onList.find(s => s.isDeedAlert && s.deedId === 9);
       assert(
-        !onList.some(s => ["morning_deeds", "eve_deeds", "ghuroob", "sahar"].includes(s.id)) &&
+        !onList.some(s => ["morning_deeds", "eve_deeds", "ghuroob", "sahar", "ghufayla"].includes(s.id)) &&
+        onList.some(s => s.id === "nafila_maghrib") &&
+        onList.some(s => s.id === "watira") &&
         Boolean(singleDeed) &&
         singleDeed.id === "deed_9" &&
         singleDeed.alertKind === "dua" &&
@@ -1993,7 +1998,16 @@ async function validateAlertsSchedule() {
         new Set(multiTriggers.map(s => s.slotKey)).size === 5 &&
         multiTriggers.every(s => s.alertKind === "dua" && s.url === "/aml?id=3") &&
         !onList.some(s => s.isPreAlert),
-        `collectAlertStationsFromList must replace coarse groups with individual timed deeds (including 5 triggers for ID 3) without pre-alerts (got ${JSON.stringify(onList.map(s => ({ id: s.id, url: s.url, slotKey: s.slotKey })))})`
+        `collectAlertStationsFromList must replace coarse groups with individual timed deeds, keep nafila_maghrib/watira, and exclude ghufayla without pre-alerts (got ${JSON.stringify(onList.map(s => ({ id: s.id, url: s.url, slotKey: s.slotKey })))})`
+      );
+      const coreWorship = WorshipSchedule.buildCoreWorshipStations({
+        pt: sampleAstro.pt,
+        sunnah: sampleAstro.sunnah,
+        now: new Date("2026-12-25T12:00:00+03:00")
+      });
+      assert(
+        coreWorship.some(s => s.id === "ghufayla"),
+        "buildCoreWorshipStations must still include ghufayla in the worship schedule even though its alert is removed"
       );
       const offList = collectAlertStationsFromList(
         [sampleMorning, sampleEve, sampleDeedSingle, sampleDeedMulti],
@@ -3399,14 +3413,15 @@ function createMockD1(options = {}) {
       }
       const [claimedAt, windowStartSec, windowEndSec, limit] = params;
       const OBLIGATORY_SET = new Set(["subh", "dhuhr", "asr", "maghrib", "isha"]);
-      const NAFILAH_SET = new Set(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira"]);
+      const NAFILAH_SET = new Set(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
+      const excludeGhufayla = q.includes("station_id != 'ghufayla'");
       const priorityRank = r => {
         if (OBLIGATORY_SET.has(r.station_id) || (r.station_id === "imsak" && r.fasting_type === "obligatory")) return 0;
         if (String(r.station_id || "").startsWith("deeds_slot_") || NAFILAH_SET.has(r.station_id)) return 2;
         return 1;
       };
       const candidates = Array.from(schedules.values())
-        .filter(r => r.status === "pending" && r.fire_at_utc >= windowStartSec && r.fire_at_utc < windowEndSec)
+        .filter(r => r.status === "pending" && (!excludeGhufayla || r.station_id !== "ghufayla") && r.fire_at_utc >= windowStartSec && r.fire_at_utc < windowEndSec)
         .sort((a, b) => (a.fire_at_utc - b.fire_at_utc) || (a.is_pre_alert - b.is_pre_alert) || (priorityRank(a) - priorityRank(b)) || (a.id - b.id))
         .slice(0, limit);
       const claimed = [];
@@ -6582,13 +6597,13 @@ export async function validateWebPush() {
     const recImsakRow = shawwalPre.rows.find(r => r.station_id === "imsak" && r.fasting_type === "recommended");
     assert(Boolean(recImsakRow), "Recommended fasting day (e.g. Thursday in Shawwal) must schedule imsak with fasting_type='recommended'");
 
-    // All 6 Nafilah stations on deeds topic matching computeNafilahStartTimes with zero pre-alerts and zero extra topics
+    // All 5 alerted Nafilah stations on deeds topic matching computeNafilahStartTimes with zero pre-alerts and zero extra topics (ghufayla excluded)
     const expectedNafilah = computeNafilahStartTimes({
       dayPt: astroRamDay.pt,
       eveningPt: astroRamDay.pt,
       eveningSunnah: astroRamDay.sunnah
     });
-    const nafilahIds = ["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira"];
+    const nafilahIds = ["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"];
     for (const nid of nafilahIds) {
       const nRow = ramadanPre.rows.find(r => r.tag === `2027-02-08-${nid}`);
       const expSec = Math.round(expectedNafilah[nid].getTime() / 1000);
@@ -6597,6 +6612,33 @@ export async function validateWebPush() {
         `Nafilah ${nid} must schedule on deeds topic at exact computeNafilahStartTimes time (got ${JSON.stringify(nRow)}, expSec=${expSec})`
       );
       assert(!ramadanPre.rows.some(r => r.tag === `2027-02-08-${nid}-pre-10`), `Nafilah ${nid} must NOT emit pre-alert rows`);
+    }
+    assert(
+      !ramadanPre.rows.some(r => r.station_id === "ghufayla" || String(r.tag || "").includes("ghufayla")),
+      "ghufayla must NOT be scheduled for Web Push alerts"
+    );
+    // Legacy pending ghufayla rows already in D1 must never be claimed by claimDueSchedules
+    {
+      const legacyDb = createMockD1();
+      const legacyFireSec = Math.floor(Date.parse("2027-02-08T15:00:00Z") / 1000);
+      await persistBucketSchedules(legacyDb, baghdadBucketId, [{
+        bucket_id: baghdadBucketId,
+        topic: `amli_${baghdadBucketId}_deeds`,
+        station_id: "ghufayla",
+        station_name: "صلاة الغفيلة",
+        is_pre_alert: 0,
+        pre_alert_minutes: 0,
+        formatted_time: "٦:٠٠ م",
+        tag: "2027-02-08-ghufayla",
+        fire_at_utc: legacyFireSec,
+        fasting_type: ""
+      }], "2027-02-10", legacyFireSec - 60);
+      const legacyClaimed = await claimDueSchedules(legacyDb, {
+        windowStartSec: legacyFireSec - 60,
+        windowEndSec: legacyFireSec + 60,
+        nowSec: legacyFireSec
+      });
+      assert(legacyClaimed.length === 0, `claimDueSchedules must never claim legacy pending ghufayla rows (got ${legacyClaimed.length})`);
     }
 
     // Max topics <= 22 and worst-case bucket switch <= 45 external subrequests

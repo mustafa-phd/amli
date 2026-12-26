@@ -40,7 +40,7 @@ const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(
   st => st.source === "pt" || st.source === "sunnah" || st.source === "computed"
 ).length;
 const OBLIGATORY_PRIORITY_STATIONS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha"]);
-const NAFILAH_STATION_SET = new Set(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira"]);
+const NAFILAH_STATION_SET = new Set(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "watira"]);
 const DEED_SLOT_MAX_JSON_BYTES = 2400;
 const utf8Encoder = new TextEncoder();
 
@@ -1386,13 +1386,14 @@ async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, lim
     WHERE id IN (
       SELECT id FROM push_schedules
       WHERE status = 'pending'
+        AND station_id != 'ghufayla'
         AND fire_at_utc >= ?
         AND fire_at_utc < ?
       ORDER BY fire_at_utc ASC,
         is_pre_alert ASC,
         CASE
           WHEN station_id IN ('subh', 'dhuhr', 'asr', 'maghrib', 'isha') OR (station_id = 'imsak' AND fasting_type = 'obligatory') THEN 0
-          WHEN station_id LIKE 'deeds_slot_%' OR station_id IN ('nafila_fajr', 'nafila_dhuhr', 'nafila_asr', 'nafila_maghrib', 'ghufayla', 'watira') THEN 2
+          WHEN station_id LIKE 'deeds_slot_%' OR station_id IN ('nafila_fajr', 'nafila_dhuhr', 'nafila_asr', 'nafila_maghrib', 'watira') THEN 2
           ELSE 1
         END ASC,
         id ASC

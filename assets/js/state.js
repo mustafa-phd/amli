@@ -859,7 +859,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=113";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=114";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3557,7 +3557,6 @@ const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "nafila_dhuhr", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة الظهر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "nafila_asr", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة العصر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "nafila_maghrib", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة المغرب", source: "nafila", isAdhan: false, supportsPreAlert: false }),
-  Object.freeze({ id: "ghufayla", prefKey: "extraStations", topicStationId: "deeds", name: "صلاة الغفيلة", source: "nafila", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "watira", prefKey: "extraStations", topicStationId: "deeds", name: "صلاة الوتيرة", source: "nafila", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "deeds", prefKey: "extraStations", name: "الأعمال المستحبة", source: "deeds", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "hijri_occasion", prefKey: "hijriOccasions", name: "المناسبات الهجرية", source: "hijri", isAdhan: false, supportsPreAlert: false })
