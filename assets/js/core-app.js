@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=112";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=112";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=113";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=113";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1569,14 +1569,14 @@ const loadReaderModule = () => _loadLazy("reader").then(() => ({
 }));
 const loadProvenancePopoverModule = () => { ensureDeedSharedCss(); return _loadLazy("provenance-popover"); };
 
-function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
+function triggerBackgroundAlertSync({ now = new Date(), force = false, skipWebPush = false } = {}) {
   const sw = typeof navigator !== "undefined" && navigator.serviceWorker;
   if (!sw || getNotifPermission(force) !== "granted") return null;
   const ref = now instanceof Date ? now : new Date(now);
   if (getEffectiveAlertPrefs().enabled === false) {
     const tz = getActiveTimeZone(), dayKey = TzDate.getCivilDateKey(ref, tz), schedule = { dayKey, validDayKeys: [dayKey], timezone: tz, preAlertMinutes: 0, catchupMs: ALERT_CATCHUP_MS, updatedAt: ref.getTime(), stations: [] }, post = r => { try { (r?.active || sw.controller)?.postMessage?.({ type: "SYNC_PRAYER_SCHEDULE", schedule }); } catch {} };
     try { (sw.ready?.then ? sw.ready : sw.getRegistration?.())?.then(post, () => {}) || post(null); } catch {}
-    if (globalThis.window?.PushManager) _loadLazy("alert-sync").then(m => m.unsubscribeWebPush(), () => {});
+    if (!skipWebPush && globalThis.window?.PushManager) _loadLazy("alert-sync").then(m => m.unsubscribeWebPush(), () => {});
     return schedule;
   }
   const cacheFresh = typeof coreHooks.isWorshipCacheValid === "function" ? coreHooks.isWorshipCacheValid(ref) : false;
@@ -1584,8 +1584,8 @@ function triggerBackgroundAlertSync({ now = new Date(), force = false } = {}) {
   if (!st.length && typeof coreHooks.buildWorshipStations === "function") {
     st = coreHooks.buildWorshipStations(ref) || [];
   }
-  if (st.length && typeof coreHooks.syncScheduleToServiceWorker === "function") return coreHooks.syncScheduleToServiceWorker(ref, st, force);
-  return _loadLazy("alert-sync").then(m => m.syncAlertScheduleFromState({ now: ref, force })).catch(() => null);
+  if (st.length && typeof coreHooks.syncScheduleToServiceWorker === "function") return coreHooks.syncScheduleToServiceWorker(ref, st, force, null, { skipWebPush });
+  return _loadLazy("alert-sync").then(m => m.syncAlertScheduleFromState({ now: ref, force, skipWebPush })).catch(() => null);
 }
 
 const _lazyCall = (k, fn) => (...a) => _loadLazy(k).then(m => m[fn](...a));

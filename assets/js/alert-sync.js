@@ -1,5 +1,5 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
-import TzDate, { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
+import TzDate, { state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, invalidateStorageCacheKey, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, hasHijriOccasionForPair, resolveHijriOccasionsForDay, buildHijriOccasionNotificationPayload, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, PUSH_SYNC_SCHEMA_VERSION, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, EXCUSED_MUTE_STATION_IDS, buildStationNotificationCopy, buildTimedDeedNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
 import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
@@ -934,7 +934,7 @@ function notifyServiceWorkerAlertFired(tagOrTags, dayKey, validDayKeys = null) {
   } catch {}
 }
 
-function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlertStations = null) {
+function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlertStations = null, { skipWebPush = false } = {}) {
   if (typeof navigator === "undefined" || !("serviceWorker" in navigator)) return null;
   if (getNotifPermission(force) !== "granted") return null;
   const timezone = getActiveTimeZone();
@@ -979,16 +979,16 @@ function syncScheduleToServiceWorker(now, stations, force = false, prebuiltAlert
       : navigator.serviceWorker.getRegistration?.();
     regPromise?.then(postToReg).catch(() => {});
   } catch {}
-  if (prefs.enabled !== false && typeof window !== "undefined" && ("PushManager" in window)) {
+  if (!skipWebPush && prefs.enabled !== false && typeof window !== "undefined" && ("PushManager" in window)) {
     syncWebPushSubscription({ force: false }).catch(() => {});
   }
   return payload;
 }
 
-function syncAlertScheduleFromState({ now = new Date(), force = false } = {}) {
+function syncAlertScheduleFromState({ now = new Date(), force = false, skipWebPush = false } = {}) {
   const ref = now instanceof Date ? now : new Date(now);
   if (getEffectiveAlertPrefs().enabled === false) {
-    return syncScheduleToServiceWorker(ref, [], force, []);
+    return syncScheduleToServiceWorker(ref, [], force, [], { skipWebPush });
   }
   let allStations = isWorshipCacheValid(ref) ? (worshipCache?.stations || state.stations || []) : [];
   if (!allStations.length) {
@@ -997,7 +997,7 @@ function syncAlertScheduleFromState({ now = new Date(), force = false } = {}) {
       ? worshipCache.stations
       : (built || []);
   }
-  return syncScheduleToServiceWorker(ref, allStations, force);
+  return syncScheduleToServiceWorker(ref, allStations, force, null, { skipWebPush });
 }
 
 let nextStationAlertTimer = null;
@@ -1608,6 +1608,7 @@ const defaultFetch = (...args) => globalThis.fetch(...args);
 
 const MAX_SERIALIZED_SYNC_PASSES = 3;
 const PUSH_RESYNC_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const PUSH_SYNC_SIG_PREFIX = `v${PUSH_SYNC_SCHEMA_VERSION}|`;
 
 let sessionConfigPromise = null;
 let sessionConfigResult = null;
@@ -1708,7 +1709,7 @@ function buildPushSyncSignature(
   const p = normalizeAlertPrefs(prefs);
   const hOffset = normalizeHijriOffset(hijriOffset);
   const stationBits = PUSH_STATIONS.map(st => (p[st.prefKey] ? "1" : "0")).join("");
-  return `${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
+  return `${PUSH_SYNC_SIG_PREFIX}${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
 
 function reconcileRotatedPushSubscription(msg) {
@@ -1850,6 +1851,9 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted);
   const stored = getStoredWebPushState();
   const isStaleSync = !stored?.updatedAt || (Date.now() - stored.updatedAt) > PUSH_RESYNC_TTL_MS;
+  const isOutdatedSigSchema = Boolean(
+    stored?.fcmToken && (typeof stored.sig !== "string" || !stored.sig.startsWith(PUSH_SYNC_SIG_PREFIX))
+  );
 
   let browserSub = null;
   let browserEndpoint = "";
@@ -1866,7 +1870,7 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   const endpointChanged = Boolean(stored?.endpoint && browserEndpoint && stored.endpoint !== browserEndpoint);
   const needsSubRecovery = missingBrowserSub || missingStoredEndpoint || endpointChanged;
 
-  if (!force && !isStaleSync && !needsSubRecovery && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
+  if (!force && !isStaleSync && !isOutdatedSigSchema && !needsSubRecovery && stored?.fcmToken && stored.sig === sig && stored.topics.length > 0) {
     syncPushContextToServiceWorker({
       coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
       timezone,
@@ -1898,7 +1902,7 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   let rotated = Boolean(_forceRotate || missingBrowserSub || endpointChanged);
   let resolvedVapidKey = stored?.vapidPublicKey || "";
 
-  if (!stored?.fcmToken || force || isStaleSync || needsSubRecovery) {
+  if (!stored?.fcmToken || force || isStaleSync || isOutdatedSigSchema || needsSubRecovery) {
     const config = await fetchPushConfig({ force, fetchImpl });
     if (!config.configured || !config.vapidPublicKey) {
       return { ok: false, configured: false, active: false, reason: "unconfigured" };
@@ -1921,7 +1925,7 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   }
 
   const useFreshRegistration = Boolean(rotated || !stored?.fcmToken);
-  const shouldForceTopicSync = Boolean(force || isStaleSync || needsSubRecovery || useFreshRegistration);
+  const shouldForceTopicSync = Boolean(force || isStaleSync || isOutdatedSigSchema || needsSubRecovery || useFreshRegistration);
 
   try {
     const res = await fetchImpl(PUSH_SUBSCRIBE_ENDPOINT, {
@@ -2141,6 +2145,7 @@ export {
   hydrateFiredAlertsFromSwCache,
   resetForegroundHydrationState,
   resetPushClientSessionCache,
+  PUSH_SYNC_SCHEMA_VERSION,
   buildPushSyncSignature,
   reconcileRotatedPushSubscription,
   urlBase64ToUint8Array,

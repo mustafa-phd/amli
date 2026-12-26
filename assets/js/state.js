@@ -859,7 +859,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=112";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=113";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3914,6 +3914,7 @@ function resolveTimedDeedInstancesForDay({ items, schedule, dayHijri, nextNightH
 }
 
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
+const PUSH_SYNC_SCHEMA_VERSION = 2;
 
 function getStoredWebPushState() {
   const raw = readLocalStorageJson(PUSH_STATE_STORAGE_KEY, null);
@@ -4476,6 +4477,7 @@ export {
   resolveTimedDeedInstancesForDay,
   visitTimedDeedTriggersForDay,
   PUSH_STATE_STORAGE_KEY,
+  PUSH_SYNC_SCHEMA_VERSION,
   getStoredWebPushState,
   DIRECT_ALERT_PREF_MAP,
   EXCUSED_MUTE_STATION_IDS,
