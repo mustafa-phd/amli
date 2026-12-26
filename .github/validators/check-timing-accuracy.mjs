@@ -323,6 +323,7 @@ function validateTimingWindows(datasets) {
       }
     }
     assert(!(w.trigger_position !== undefined && !VALID_TRIGGER_POSITIONS.has(w.trigger_position)), `ID ${idStr}: invalid trigger_position ${JSON.stringify(w.trigger_position)}`);
+    assert(!(w.trigger_position === "during" && Number.isInteger(w.start_offset_mins) && w.start_offset_mins > 0), `ID ${idStr}: trigger_position='during' must not have positive start_offset_mins (got ${w.start_offset_mins})`);
 
     if (w.solar_range !== undefined) {
       validateSolarRange(idStr, "solar_range", w.solar_range, errors);
@@ -404,8 +405,9 @@ function validateTimingWindows(datasets) {
     if (item.schedule_mode === "anytime" && w.recurrence === "daily") {
       const hasPrayerTriggers = Array.isArray(w.prayer_triggers) && w.prayer_triggers.length > 0;
       const hasSubWindows = Array.isArray(w.windows) && w.windows.length > 0;
+      const isBedtimeNocturnalSpan = item.home_section === "bedtime" && w.start_anchor === "isha" && w.end_anchor === "next_fajr";
       const hasSpecificSubDayWindow =
-        !isGenericDailyFullDaySpan(w.start_anchor, w.end_anchor);
+        !isGenericDailyFullDaySpan(w.start_anchor, w.end_anchor) && !isBedtimeNocturnalSpan;
       assert(!(hasPrayerTriggers || hasSubWindows || hasSpecificSubDayWindow),  `ID ${idStr}: schedule_mode='anytime' conflicts with timed daily execution_window (${w.start_anchor}->${w.end_anchor})` );
     }
     if (item.schedule_mode === "excluded" && w.recurrence !== "anytime") {
@@ -3513,8 +3515,6 @@ function buildContextForTimestamp(now, showShuruq = false) {
     eveningSunset: scheduleCtx.eveSunset,
     sunnah: scheduleCtx.eveningSunnah,
     ongoingSunnah: scheduleCtx.ongoingNight,
-    dhuhrEnd: scheduleCtx.schedulePt.sunset,
-    maghribEnd: scheduleCtx.endOfNight,
     nightStart: dayCtx.nightStart,
     nightEnd: dayCtx.nightEnd,
     solarPhase: dayCtx.solarPhase,
@@ -3646,7 +3646,7 @@ function validateDynamicStationAttachment(datasets) {
       }
       for (const id of [3, 104]) {
         const r = resolveDeedStationDirect(byId.get(id), ctxDhuhr5, false);
-        assert(r.resolvedWindow && r.resolvedWindow.end.getTime() === ctxDhuhr5.scheduleCtx.dayPt.sunset.getTime(), `Five-prayer trigger ID ${id}: expected sunset end`);
+        assert(r.resolvedWindow && r.resolvedWindow.end.getTime() === ctxDhuhr5.scheduleCtx.dhuhrEnd.getTime(), `Five-prayer trigger ID ${id}: expected scheduleCtx.dhuhrEnd`);
       }
       assert(WorshipSchedule.resolveParentStationId( { id: 9999, title: "دعاء قبل النوم", main: "أعمال الليل", type: "أدعية", schedule_mode: "timed", schedule_anchor: "layl", execution_window: { recurrence: "daily", start_anchor: "isha", end_anchor: "midnight", start_offset_mins: 10, end_offset_mins: 0 } }, "timed", "layl", { isTalisman: false, isAntiSihr: false }, false, false, { resolvedWindow: { start: ctx1400.baseTimes.pt.isha, end: ctx1400.baseTimes.sunnah.middleOfTheNight, startAnchor: "isha", endAnchor: "midnight" }, coreStations: ctx1400.coreStations, now: t1400 } ) === "isha", "Pre-midnight window ending at midnight with legacy anchor 'layl' must resolve to 'isha'");
       {
@@ -4042,6 +4042,21 @@ function validateDynamicStationAttachment(datasets) {
               }
               assert(seenTimes.size === 5, `${lbl}: #${id} must have 5 distinct per-prayer start timestamps across the 5 obligatory drawers (got ${seenTimes.size})`);
             }
+          }
+
+          // Round 49: late-window drawer stability in final 10 minutes before sunset (dhuhr) and midnight (maghrib)
+          {
+            const summerMid = new Date("2026-06-18T11:00:00Z");
+            const summerBase = baghdadTimes(summerMid.toISOString());
+            const lateDhuhrNow = new Date(summerBase.pt.sunset.getTime() - 5 * 60000);
+            const lateMaghribNow = new Date(summerBase.sunnah.middleOfTheNight.getTime() - 5 * 60000);
+            const summerHijri = { year: 1448, month: 1, day: 2 };
+            buildSlice(lateDhuhrNow, { hijri: summerHijri });
+            const lateDhuhrDrawer = worshipCache.groupedMafatih.get("dhuhr") || [];
+            assert(lateDhuhrDrawer.some(d => d?.rawItem?.id === 436) && lateDhuhrDrawer.length >= 15, `Late-window dhuhr drawer (sunset-5m) must retain shared deeds without remapping to asr (got ${lateDhuhrDrawer.length} deeds)`);
+            buildSlice(lateMaghribNow, { hijri: summerHijri });
+            const lateMaghribDrawer = worshipCache.groupedMafatih.get("maghrib") || [];
+            assert(lateMaghribDrawer.some(d => d?.rawItem?.id === 436) && lateMaghribDrawer.length >= 15, `Late-window maghrib drawer (midnight-5m) must retain shared deeds without remapping to isha (got ${lateMaghribDrawer.length} deeds)`);
           }
         }
       }

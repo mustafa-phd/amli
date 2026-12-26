@@ -3771,8 +3771,8 @@ async function validateHomeDeedSearch(datasets) {
 
     // Round 48: double-lam proclitics, definite الولادة, suhoor adjacency, soft generic form words & Library relevance group order
     for (const [procliticQ, bareQ, expectedCount] of [
-      ["لليل", "ليل", 12],
-      ["ولليل", "ليل", 12],
+      ["لليل", "ليل", 7],
+      ["ولليل", "ليل", 7],
       ["لليلة", "ليلة", 52],
       ["للقاء", "لقاء", 1]
     ]) {
@@ -3791,10 +3791,44 @@ async function validateHomeDeedSearch(datasets) {
       ["دعاء للحسد", [545]],
       ["دعاء للصداع", [510]],
       ["دعاء للحمى", [525, 532]],
-      ["دعاء للشقيقة", [511]]
+      ["دعاء للشقيقة", [511]],
+      ["دعاء للشفاء من المرض", [597, 598]],
+      ["دعاء للعين والحسد", [545]],
+      ["دعاء لوجع الرأس", [510]],
+      ["أم داوود", [113]],
+      ["دعاء بعد الفجر", [8, 426]],
+      ["دعاء بعد الظهر", [4, 439]],
+      ["دعاء بعد العصر", [5, 440]],
+      ["دعاء بعد المغرب", [6, 442]],
+      ["دعاء بعد العشاء", [7, 443]],
+      ["زيارة أهل القبور", [331]],
+      ["صلاة الهدية للميت", [470, 471]]
     ]) {
       const ids = searchIndexIds(softQ);
       assert(ids.length > 0 && reqIds.every(id => ids.includes(id)), `Natural dua query ${JSON.stringify(softQ)} must return relevant entries ${JSON.stringify(reqIds)}, got ${JSON.stringify(ids)}`);
+    }
+    // Round 49: homograph ranking, pregnancy/offspring Mawlid exclusion, composite-heading bleed & travel practice ranking
+    {
+      const runSorted = (q) => {
+        const spec = getSearchQuerySpec(q);
+        const matched = discIndex.filter(it => matchesItemSearchQuery(computeItemSearchFields(it), spec));
+        return sortSearchMatches(matched, spec, it => computeItemSearchFields(it)._sTitle).map(it => it.id);
+      };
+      const sihrSorted = runSorted("دعاء للسحر");
+      const idx543 = sihrSorted.indexOf(543);
+      const idx141 = sihrSorted.indexOf(141);
+      const idx144 = sihrSorted.indexOf(144);
+      assert(idx543 === 0 && (idx141 === -1 || idx543 < idx141) && (idx144 === -1 || idx543 < idx144), `Query "دعاء للسحر" must rank anti-sorcery #543 ahead of Ramadan Sahar #141/#144, got ${JSON.stringify(sihrSorted.slice(0, 6))}`);
+      for (const pq of ["دعاء للحمل", "دعاء للذرية"]) {
+        const pIds = searchIndexIds(pq);
+        assert(pIds.includes(524) && pIds.includes(681) && ![124, 201, 205, 236].some(id => pIds.includes(id)), `Query ${JSON.stringify(pq)} must exclude Mawlid entries #124/#201/#205/#236, got ${JSON.stringify(pIds)}`);
+      }
+      const ahrazIds = searchIndexIds("أحراز");
+      assert(![628, 638, 639, 640, 641, 642].some(id => ahrazIds.includes(id)), `Query "أحراز" must exclude non-hirz duas under "بعض الأحراز والأدعية الموجزة", got ${JSON.stringify(ahrazIds)}`);
+      const safarSorted = runSorted("دعاء للسفر");
+      const idx645 = safarSorted.indexOf(645);
+      const idx290 = safarSorted.indexOf(290);
+      assert(idx645 === 0 && (idx290 === -1 || idx645 < idx290), `Query "دعاء للسفر" must rank travel practice #645 ahead of reference_note #290, got ${JSON.stringify(safarSorted.slice(0, 6))}`);
     }
     {
       const nightSpec = getSearchQuerySpec("صلاة الليل");

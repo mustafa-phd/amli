@@ -34,7 +34,7 @@ import {
   flushPendingTasbihPersistence,
   resetWorshipHistory
 } from "../../assets/js/core-app.js";
-import { getSafeMainSearchText, createChunkedIdlePrecomputer } from "../../assets/js/search-helpers.js";
+import { isCompositeBleedMain, getSafeMainSearchText, createChunkedIdlePrecomputer } from "../../assets/js/search-helpers.js";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { TASBIH_PRESET_ORDER, saveTasbihState, loadTasbihState } from "../../assets/js/tasbih-state.js";
 import { renderTrackerHistory } from "../../assets/js/pages/tracker.js";
@@ -3204,13 +3204,21 @@ function validateHydrationPerf(datasets) {
     const h = hydrated[i];
 
     const expTitle = normArSearch(raw.title);
-    const expCal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""}`);
-    const expOther = normArSearch(`${raw.title || ""} ${raw.about || ""} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
+    const rawMain = typeof raw.main === "string" ? raw.main.trim() : "";
+    const rawAbout = typeof raw.about === "string" ? raw.about : "";
+    const cleanedAbout = isCompositeBleedMain(rawMain) && rawMain && rawAbout.includes(rawMain)
+      ? rawAbout.split(rawMain).join(" ")
+      : rawAbout;
+    const expAbout = cleanedAbout
+      ? normArSearch(cleanedAbout).replace(/(?:^|\s)من مفاتيح الجنان(?=\s|$)/g, " ").replace(/\s+/g, " ").trim()
+      : "";
+    const expCal = normArSearch(`${raw.title || ""} ${expAbout} ${raw.main || ""}`);
+    const expOther = normArSearch(`${raw.title || ""} ${expAbout} ${raw.main || ""} ${getCanonicalShelf(raw)}`);
     const rawTemporal = typeof raw.temporal === "string" && raw.temporal.trim() && !raw.temporal.includes("بدون تاريخ أو وقت محدد") ? raw.temporal : "";
     const expTemporal = `${getItemTemporalLabel(raw)} ${rawTemporal}`;
     const expTags = Array.isArray(raw.tags) && raw.tags.length ? raw.tags.join(" ") : "";
     const expSafeMain = getSafeMainSearchText(raw, normArSearch(raw.main));
-    const expGlobal = normArSearch(`${raw.title || ""} ${raw.about || ""} ${expSafeMain} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
+    const expGlobal = normArSearch(`${raw.title || ""} ${expAbout} ${expSafeMain} ${getCanonicalShelf(raw)} ${expTemporal} ${expTags}`);
 
     const sf = getItemSearchFields(h);
     if (!sf || sf._normTitle !== normAr(raw.title) || sf._normMain !== normAr(raw.main)) {
