@@ -21,7 +21,7 @@ import {
   REQUIRED_MANIFEST_FILES,
   sha256Prefix32,
   walkFiles
-} from "./lib/load-data.mjs";
+} from "./lib/harness.mjs";
 import { getCanonicalShelf, isCompositeBleedMain, normArSearch } from "../../assets/js/search-helpers.js";
 
 function rebuildCatalogManifest({
@@ -716,6 +716,24 @@ function derivePeriodicScheduleMeta(ew) {
   return { mode: "anytime", anchor: null };
 }
 
+const COMPACT_FIELD_DEFAULTS = Object.freeze({
+  requires_wudu: false,
+  content_status: "complete",
+  entry_kind: "practice"
+});
+
+const DETAIL_CHUNK_EXTRA_DEFAULTS = Object.freeze({
+  verification_status: "verified"
+});
+
+function projectCompactField(record, item, field, extraDefaults = null) {
+  const val = item[field];
+  if (val === undefined) return;
+  if (Object.hasOwn(COMPACT_FIELD_DEFAULTS, field) && val === COMPACT_FIELD_DEFAULTS[field]) return;
+  if (extraDefaults && Object.hasOwn(extraDefaults, field) && val === extraDefaults[field]) return;
+  record[field] = val;
+}
+
 function buildDerivedArtifacts(fullItems) {
   const mafatihIndex = [];
   const calendarSchedule = {};
@@ -761,12 +779,7 @@ function buildDerivedArtifacts(fullItems) {
 
     const idxRecord = {};
     for (const field of INDEX_FIELDS) {
-      const val = item[field];
-      if (val === undefined) continue;
-      if (field === "requires_wudu" && val === false) continue;
-      if (field === "content_status" && val === "complete") continue;
-      if (field === "entry_kind" && val === "practice") continue;
-      idxRecord[field] = val;
+      projectCompactField(idxRecord, item, field);
     }
     if (
       typeof item.execution_window?.recurrence === "string" &&
@@ -836,13 +849,7 @@ export function buildDetailChunks(fullItems) {
         if (label) record.timing_label = label;
         continue;
       }
-      const val = item[field];
-      if (val === undefined) continue;
-      if (field === "requires_wudu" && val === false) continue;
-      if (field === "content_status" && val === "complete") continue;
-      if (field === "entry_kind" && val === "practice") continue;
-      if (field === "verification_status" && val === "verified") continue;
-      record[field] = val;
+      projectCompactField(record, item, field, DETAIL_CHUNK_EXTRA_DEFAULTS);
     }
     record.arabic_text = item.arabic_text ?? "";
     if (item.about !== undefined) record.about = item.about;

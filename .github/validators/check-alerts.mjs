@@ -2,10 +2,10 @@
  * Unified Alerts & Web Push Validator (Schedule + Audio + Notification UI + Web Push Worker).
  * Merges check-alerts-schedule.mjs, check-alerts-audio.mjs, and check-web-push.mjs.
  */
-import { runCli, readText, repoPath, createAssert, runSourceChecks } from "./lib/load-data.mjs";
 import {
+  runCli, readText, repoPath, createAssert, runSourceChecks,
   withMockEnv, withWorshipEnv, createMockDocument, createMockServiceWorker, createMockStorage, createMockCaches, createFakeFrameScheduler, createNotificationMockDocument, installMockNotification, loadSwSandbox, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
-} from "./lib/mocks.mjs";
+} from "./lib/harness.mjs";
 import TzDate from "../../assets/js/state.js";
 import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
@@ -2838,6 +2838,62 @@ async function generateTestServiceAccount() {
   };
 }
 
+const TEST_PUSH_KEYS = Object.freeze({
+  p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk=",
+  auth: "tBHItJI5svbpez7KI4CCXg=="
+});
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json" }
+  });
+}
+
+function makeScheduleRow(overrides = {}) {
+  return {
+    is_pre_alert: 0,
+    pre_alert_minutes: 0,
+    ...overrides
+  };
+}
+
+function makePushRequest(path, body, method = body === undefined ? "GET" : "POST") {
+  const url = `https://amli.mustafa-phd.workers.dev${path}`;
+  if (body === undefined) return new Request(url, { method });
+  return new Request(url, {
+    method,
+    headers: { "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body)
+  });
+}
+
+function makePushPayload(overrides = {}) {
+  return {
+    title: "إعمالي — صلاة المغرب",
+    body: "حان الآن وقت صلاة المغرب (05:05 م)",
+    tag: "2026-12-25-maghrib",
+    stationId: "maghrib",
+    stationName: "صلاة المغرب",
+    ...overrides
+  };
+}
+
+function withPushWorshipEnv({ reg, fetch }, fn) {
+  return withWorshipEnv(
+    {
+      globals: {
+        window: { PushManager: function PushManager() {}, Notification: { permission: "granted" } },
+        Notification: { permission: "granted" },
+        localStorage: createMockStorage(),
+        navigator: { onLine: true, serviceWorker: createMockServiceWorker({ reg, includeGetRegistration: true }) },
+        fetch
+      }
+    },
+    fn
+  );
+}
+
 export async function validateWebPush() {
   const { errors, assert } = createAssert();
 
@@ -2913,7 +2969,7 @@ export async function validateWebPush() {
 
   // 1c. Arabic pre-alert pluralization (5/10 -> دقائق, 15 -> دقيقة) & copy parity with alert-prefs.js
   for (const [mins, expectedFragment] of [[5, "بعد 5 دقائق"], [10, "بعد 10 دقائق"], [15, "بعد 15 دقيقة"]]) {
-    const payload = buildPushNotificationPayload({
+    const payload = buildPushNotificationPayload(makeScheduleRow({
       station_id: "maghrib",
       station_name: "صلاة المغرب",
       is_pre_alert: 1,
@@ -2921,7 +2977,7 @@ export async function validateWebPush() {
       formatted_time: "05:05 م",
       tag: `2026-12-25-maghrib-pre-${mins}`,
       fire_at_utc: 1766670000
-    });
+    }));
     const canonicalCopy = buildStationNotificationCopy({
       stationId: "maghrib",
       stationName: "صلاة المغرب",
@@ -3096,15 +3152,9 @@ export async function validateWebPush() {
   const mockOAuthFetch = async (url) => {
     if (String(url).includes("oauth2.googleapis.com")) {
       oauthFetchCalls++;
-      return new Response(JSON.stringify({ access_token: "ya29.test-token", expires_in: 3600 }), {
-        status: 200,
-        headers: { "content-type": "application/json" }
-      });
+      return jsonResponse({ access_token: "ya29.test-token", expires_in: 3600 });
     }
-    return new Response(JSON.stringify({ name: "projects/amli-test-project/messages/1" }), {
-      status: 200,
-      headers: { "content-type": "application/json" }
-    });
+    return jsonResponse({ name: "projects/amli-test-project/messages/1" });
   };
   const saParsed = {
     projectId: serviceAccountObj.project_id,
@@ -3177,39 +3227,33 @@ export async function validateWebPush() {
     db,
     baghdadBucketId,
     [
-      {
+      makeScheduleRow({
         bucket_id: baghdadBucketId,
         topic: `amli_${baghdadBucketId}_dhuhr`,
         station_id: "dhuhr",
         station_name: "صلاة الظهر",
-        is_pre_alert: 0,
-        pre_alert_minutes: 0,
         formatted_time: "12:00 م",
         tag: "2026-12-25-dhuhr",
         fire_at_utc: baseMinSec - 5 // 5s late catch-up (within MAX_STALE_SEC)
-      },
-      {
+      }),
+      makeScheduleRow({
         bucket_id: baghdadBucketId,
         topic: `amli_${baghdadBucketId}_asr`,
         station_id: "asr",
         station_name: "صلاة العصر",
-        is_pre_alert: 0,
-        pre_alert_minutes: 0,
         formatted_time: "12:00 م",
         tag: "2026-12-25-asr",
         fire_at_utc: baseMinSec + 17
-      },
-      {
+      }),
+      makeScheduleRow({
         bucket_id: londonBucketId,
         topic: `amli_${londonBucketId}_maghrib`,
         station_id: "maghrib",
         station_name: "صلاة المغرب",
-        is_pre_alert: 0,
-        pre_alert_minutes: 0,
         formatted_time: "03:54 م",
         tag: "2026-12-25-maghrib",
         fire_at_utc: baseMinSec + 43
-      }
+      })
     ],
     "2027-01-15",
     baseMinSec
@@ -3226,7 +3270,7 @@ export async function validateWebPush() {
     if (String(url).includes("messages:send")) {
       const parsed = JSON.parse(opts.body);
       sentEvents.push({ topic: parsed.message.topic, sentAtSec: Math.floor(fakeNowMs / 1000) });
-      return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+      return jsonResponse({ name: "ok" });
     }
     return mockOAuthFetch(url, opts);
   };
@@ -3263,7 +3307,7 @@ export async function validateWebPush() {
     const burstRows = [];
     // 25 primary + 30 pre-alert rows at exact same second -> 55 total (> 45 cap)
     for (let i = 0; i < 30; i++) {
-      burstRows.push({
+      burstRows.push(makeScheduleRow({
         bucket_id: baghdadBucketId,
         topic: `amli_${baghdadBucketId}_subh_pre5`,
         station_id: "subh",
@@ -3273,20 +3317,18 @@ export async function validateWebPush() {
         formatted_time: "05:30 ص",
         tag: `burst-pre-${i}`,
         fire_at_utc: burstMinSec + 10
-      });
+      }));
     }
     for (let i = 0; i < 25; i++) {
-      burstRows.push({
+      burstRows.push(makeScheduleRow({
         bucket_id: baghdadBucketId,
         topic: `amli_${baghdadBucketId}_subh`,
         station_id: "subh",
         station_name: "صلاة الصبح",
-        is_pre_alert: 0,
-        pre_alert_minutes: 0,
         formatted_time: "05:30 ص",
         tag: `burst-main-${i}`,
         fire_at_utc: burstMinSec + 10
-      });
+      }));
     }
     await persistBucketSchedules(burstDb, baghdadBucketId, burstRows, "2027-01-15", burstMinSec);
 
@@ -3299,14 +3341,11 @@ export async function validateWebPush() {
       burstFetchCount++;
       if (String(url).includes("oauth2.googleapis.com")) {
         if (!sleepFinished) oauthResolvedDuringSleep = true;
-        return new Response(JSON.stringify({ access_token: "ya29.burst-token", expires_in: 3600 }), {
-          status: 200,
-          headers: { "content-type": "application/json" }
-        });
+        return jsonResponse({ access_token: "ya29.burst-token", expires_in: 3600 });
       }
       const parsed = JSON.parse(opts.body);
       burstSentTags.push(parsed.message.data.tag);
-      return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+      return jsonResponse({ name: "ok" });
     };
 
     const prevBatchCalls = burstDb.stats.batchCalls;
@@ -3351,17 +3390,15 @@ export async function validateWebPush() {
     await persistBucketSchedules(
       expDb,
       baghdadBucketId,
-      [{
+      [makeScheduleRow({
         bucket_id: baghdadBucketId,
         topic: `amli_${baghdadBucketId}_dhuhr`,
         station_id: "dhuhr",
         station_name: "صلاة الظهر",
-        is_pre_alert: 0,
-        pre_alert_minutes: 0,
         formatted_time: "12:00 م",
         tag: "expired-only-1",
         fire_at_utc: burstMinSec - 175
-      }],
+      })],
       "2027-01-15",
       burstMinSec
     );
@@ -3382,28 +3419,24 @@ export async function validateWebPush() {
       leaseDb,
       baghdadBucketId,
       [
-        {
+        makeScheduleRow({
           bucket_id: baghdadBucketId,
           topic: `amli_${baghdadBucketId}_dhuhr`,
           station_id: "dhuhr",
           station_name: "صلاة الظهر",
-          is_pre_alert: 0,
-          pre_alert_minutes: 0,
           formatted_time: "12:00 م",
           tag: "lease-abandoned",
           fire_at_utc: burstMinSec - 120
-        },
-        {
+        }),
+        makeScheduleRow({
           bucket_id: baghdadBucketId,
           topic: `amli_${baghdadBucketId}_asr`,
           station_id: "asr",
           station_name: "صلاة العصر",
-          is_pre_alert: 0,
-          pre_alert_minutes: 0,
           formatted_time: "03:00 م",
           tag: "lease-live",
           fire_at_utc: burstMinSec - 20
-        }
+        })
       ],
       "2027-01-15",
       burstMinSec
@@ -3432,24 +3465,20 @@ export async function validateWebPush() {
         coalDb,
         baghdadBucketId,
         [
-          {
+          makeScheduleRow({
             bucket_id: baghdadBucketId,
             topic: `amli_${baghdadBucketId}_subh`,
             station_id: "subh",
             station_name: "صلاة الصبح",
-            is_pre_alert: 0,
-            pre_alert_minutes: 0,
             formatted_time: "05:00 ص",
             tag: "coal-exp",
             fire_at_utc: coalMinSec - 175
-          },
-          ...Array.from({ length: 5 }, (_, idx) => ({
+          }),
+          ...Array.from({ length: 5 }, (_, idx) => makeScheduleRow({
             bucket_id: baghdadBucketId,
             topic: `amli_${baghdadBucketId}_dhuhr`,
             station_id: "dhuhr",
             station_name: "صلاة الظهر",
-            is_pre_alert: 0,
-            pre_alert_minutes: 0,
             formatted_time: "12:00 م",
             tag: `coal-sec-${idx}`,
             fire_at_utc: coalMinSec + 10 + idx * 5
@@ -3474,13 +3503,10 @@ export async function validateWebPush() {
           },
           fetchImpl: async (url) => {
             if (String(url).includes("oauth2.googleapis.com")) {
-              return new Response(JSON.stringify({ access_token: "ya29.coal", expires_in: 3600 }), {
-                status: 200,
-                headers: { "content-type": "application/json" }
-              });
+              return jsonResponse({ access_token: "ya29.coal", expires_in: 3600 });
             }
             fcmCallsSeen++;
-            return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+            return jsonResponse({ name: "ok" });
           }
         }
       );
@@ -3495,28 +3521,24 @@ export async function validateWebPush() {
         errDb,
         baghdadBucketId,
         [
-          {
+          makeScheduleRow({
             bucket_id: baghdadBucketId,
             topic: `amli_${baghdadBucketId}_dhuhr`,
             station_id: "dhuhr",
             station_name: "صلاة الظهر",
-            is_pre_alert: 0,
-            pre_alert_minutes: 0,
             formatted_time: "12:00 م",
             tag: "err-g1",
             fire_at_utc: errMinSec + 5
-          },
-          {
+          }),
+          makeScheduleRow({
             bucket_id: baghdadBucketId,
             topic: `amli_${baghdadBucketId}_asr`,
             station_id: "asr",
             station_name: "صلاة العصر",
-            is_pre_alert: 0,
-            pre_alert_minutes: 0,
             formatted_time: "03:00 م",
             tag: "err-g2",
             fire_at_utc: errMinSec + 20
-          }
+          })
         ],
         "2027-01-15",
         errMinSec
@@ -3532,9 +3554,9 @@ export async function validateWebPush() {
             sleepFn: async () => { throw new Error("Simulated mid-loop abort"); },
             fetchImpl: async (url) => {
               if (String(url).includes("oauth2.googleapis.com")) {
-                return new Response(JSON.stringify({ access_token: "ya29.coal", expires_in: 3600 }), { status: 200, headers: { "content-type": "application/json" } });
+                return jsonResponse({ access_token: "ya29.coal", expires_in: 3600 });
               }
-              return new Response(JSON.stringify({ name: "ok" }), { status: 200, headers: { "content-type": "application/json" } });
+              return jsonResponse({ name: "ok" });
             }
           }
         );
@@ -3723,65 +3745,43 @@ export async function validateWebPush() {
     }
     const u = String(url);
     if (u.includes("firebaseinstallations.googleapis.com")) {
-      return Promise.resolve(new Response(JSON.stringify({ authToken: { token: "fis-auth-workerd" } }), {
-        status: 200,
-        headers: { "content-type": "application/json" }
-      }));
+      return Promise.resolve(jsonResponse({ authToken: { token: "fis-auth-workerd" } }));
     }
     if (u.includes("fcmregistrations.googleapis.com")) {
-      return Promise.resolve(new Response(JSON.stringify({ token: "fcm-token-workerd-001" }), {
-        status: 200,
-        headers: { "content-type": "application/json" }
-      }));
+      return Promise.resolve(jsonResponse({ token: "fcm-token-workerd-001" }));
     }
     if (u.includes("oauth2.googleapis.com")) {
-      return Promise.resolve(new Response(JSON.stringify({ access_token: "ya29.workerd-token", expires_in: 3600 }), {
-        status: 200,
-        headers: { "content-type": "application/json" }
-      }));
+      return Promise.resolve(jsonResponse({ access_token: "ya29.workerd-token", expires_in: 3600 }));
     }
     if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
       const parsed = JSON.parse(opts.body);
       workerdAddedTopics.push(parsed.to);
-      return Promise.resolve(new Response(JSON.stringify({ results: [{}] }), {
-        status: 200,
-        headers: { "content-type": "application/json" }
-      }));
+      return Promise.resolve(jsonResponse({ results: [{}] }));
     }
     if (u.includes("iid.googleapis.com/iid/v1:batchRemove")) {
       const parsed = JSON.parse(opts.body);
       workerdRemovedTopics.push(parsed.to);
-      return Promise.resolve(new Response(JSON.stringify({ results: [{}] }), {
-        status: 200,
-        headers: { "content-type": "application/json" }
-      }));
+      return Promise.resolve(jsonResponse({ results: [{}] }));
     }
     return Promise.resolve(new Response("Not Found", { status: 404 }));
   };
 
   try {
     const confRes = await workerHandler.fetch(
-      new Request("https://amli.mustafa-phd.workers.dev/api/push/config", { method: "GET" }),
+      makePushRequest("/api/push/config"),
       workerdEnv
     );
     const confJson = await confRes.json();
     assert(confRes.status === 200 && confJson.configured === true && confJson.vapidPublicKey === workerdEnv.VAPID_PUBLIC_KEY && confRes.headers.get("cache-control") === "public, max-age=3600, stale-while-revalidate=86400", `Configured /api/push/config must return public cache-control header (got status=${confRes.status}, cc=${confRes.headers.get("cache-control")})`);
 
     const subRes = await workerHandler.fetch(
-      new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          coords: { lat: 32.0, lng: 44.3 },
-          timezone: "Asia/Baghdad",
-          subscription: {
-            endpoint: "https://fcm.googleapis.com/fcm/send/dummy-check",
-            keys: {
-              p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk=",
-              auth: "tBHItJI5svbpez7KI4CCXg=="
-            }
-          }
-        })
+      makePushRequest("/api/push/subscribe", {
+        coords: { lat: 32.0, lng: 44.3 },
+        timezone: "Asia/Baghdad",
+        subscription: {
+          endpoint: "https://fcm.googleapis.com/fcm/send/dummy-check",
+          keys: { ...TEST_PUSH_KEYS }
+        }
       }),
       workerdEnv
     );
@@ -3789,14 +3789,10 @@ export async function validateWebPush() {
     assert(subRes.status === 200 && subRes.headers.get("cache-control") === "no-store" && subJson.ok === true && subJson.fcmToken === "fcm-token-workerd-001" && Array.isArray(subJson.topics) && subJson.topics.length === 3 && subJson.precomputedRows >= 20 * 8 && workerdDb.buckets.size === 1 && workerdDb.schedules.size >= 20 * 8 && workerdAddedTopics.length === 3, `End-to-end workerd POST /api/push/subscribe failed: status=${subRes.status}, body=${JSON.stringify(subJson)}`);
 
     const unsubRes = await workerHandler.fetch(
-      new Request("https://amli.mustafa-phd.workers.dev/api/push/unsubscribe", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          fcmToken: subJson.fcmToken,
-          topics: subJson.topics,
-          bucketId: subJson.bucketId
-        })
+      makePushRequest("/api/push/unsubscribe", {
+        fcmToken: subJson.fcmToken,
+        topics: subJson.topics,
+        bucketId: subJson.bucketId
       }),
       workerdEnv
     );
@@ -3816,14 +3812,10 @@ export async function validateWebPush() {
         }
       };
       const dbErrRes = await workerHandler.fetch(
-        new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            coords: { lat: 32.0, lng: 44.3 },
-            timezone: "Asia/Baghdad",
-            fcmToken: "fcm-token-workerd-001"
-          })
+        makePushRequest("/api/push/subscribe", {
+          coords: { lat: 32.0, lng: 44.3 },
+          timezone: "Asia/Baghdad",
+          fcmToken: "fcm-token-workerd-001"
         }),
         brokenDbEnv
       );
@@ -3884,23 +3876,23 @@ export async function validateWebPush() {
         subEvents.push("fis:start");
         await new Promise(r => setTimeout(r, 15));
         subEvents.push("fis:end");
-        return new Response(JSON.stringify({ authToken: { token: "fis-overlap" } }), { status: 200, headers: { "content-type": "application/json" } });
+        return jsonResponse({ authToken: { token: "fis-overlap" } });
       }
       if (u.includes("fcmregistrations.googleapis.com")) {
         subEvents.push("fcmreg:start");
         await new Promise(r => setTimeout(r, 5));
         subEvents.push("fcmreg:end");
-        return new Response(JSON.stringify({ token: "fcm-token-overlap" }), { status: 200, headers: { "content-type": "application/json" } });
+        return jsonResponse({ token: "fcm-token-overlap" });
       }
       if (u.includes("oauth2.googleapis.com")) {
         subEvents.push("oauth:start");
         await new Promise(r => setTimeout(r, 15));
         subEvents.push("oauth:end");
-        return new Response(JSON.stringify({ access_token: "ya29.overlap", expires_in: 3600 }), { status: 200, headers: { "content-type": "application/json" } });
+        return jsonResponse({ access_token: "ya29.overlap", expires_in: 3600 });
       }
       if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
         subEvents.push("iid:add");
-        return new Response(JSON.stringify({ results: [{}] }), { status: 200, headers: { "content-type": "application/json" } });
+        return jsonResponse({ results: [{}] });
       }
       return new Response("Not Found", { status: 404 });
     };
@@ -3923,20 +3915,13 @@ export async function validateWebPush() {
         }
       };
       const coldRes = await workerHandler.fetch(
-        new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            coords: { lat: 33.32, lng: 44.37 },
-            timezone: "Asia/Baghdad",
-            subscription: {
-              endpoint: "https://fcm.googleapis.com/fcm/send/overlap-check",
-              keys: {
-                p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk=",
-                auth: "tBHItJI5svbpez7KI4CCXg=="
-              }
-            }
-          })
+        makePushRequest("/api/push/subscribe", {
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          subscription: {
+            endpoint: "https://fcm.googleapis.com/fcm/send/overlap-check",
+            keys: { ...TEST_PUSH_KEYS }
+          }
         }),
         waitUntilEnv,
         mockCtx
@@ -3959,15 +3944,11 @@ export async function validateWebPush() {
       subEvents.length = 0;
       const batchesBeforeWarm = waitUntilDb.stats.batchCalls;
       const warmRes = await workerHandler.fetch(
-        new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            coords: { lat: 33.32, lng: 44.37 },
-            timezone: "Asia/Baghdad",
-            fcmToken: "fcm-token-overlap",
-            previousTopics: []
-          })
+        makePushRequest("/api/push/subscribe", {
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          fcmToken: "fcm-token-overlap",
+          previousTopics: []
         }),
         waitUntilEnv,
         mockCtx
@@ -3984,8 +3965,8 @@ export async function validateWebPush() {
         fcmToken: "fcm-token-conc"
       });
       const [c1, c2] = await Promise.all([
-        workerHandler.fetch(new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: concBody }), concEnv),
-        workerHandler.fetch(new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", { method: "POST", headers: { "content-type": "application/json" }, body: concBody }), concEnv)
+        workerHandler.fetch(makePushRequest("/api/push/subscribe", concBody), concEnv),
+        workerHandler.fetch(makePushRequest("/api/push/subscribe", concBody), concEnv)
       ]);
       const cj1 = await c1.json();
       const cj2 = await c2.json();
@@ -3998,20 +3979,16 @@ export async function validateWebPush() {
         if (String(url).includes("firebaseinstallations.googleapis.com")) {
           return new Response("upstream error", { status: 500 });
         }
-        return new Response(JSON.stringify({ access_token: "ya29.fail", expires_in: 3600 }), { status: 200, headers: { "content-type": "application/json" } });
+        return jsonResponse({ access_token: "ya29.fail", expires_in: 3600 });
       };
       const failRes = await workerHandler.fetch(
-        new Request("https://amli.mustafa-phd.workers.dev/api/push/subscribe", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            coords: { lat: 33.32, lng: 44.37 },
-            timezone: "Asia/Baghdad",
-            subscription: {
-              endpoint: "https://fcm.googleapis.com/fcm/send/fail-check",
-              keys: { p256dh: "k1", auth: "a1" }
-            }
-          })
+        makePushRequest("/api/push/subscribe", {
+          coords: { lat: 33.32, lng: 44.37 },
+          timezone: "Asia/Baghdad",
+          subscription: {
+            endpoint: "https://fcm.googleapis.com/fcm/send/fail-check",
+            keys: { p256dh: "k1", auth: "a1" }
+          }
         }),
         { ...workerdEnv, DB: failDb },
         mockCtx
@@ -4044,28 +4021,21 @@ export async function validateWebPush() {
     return waitPromise;
   };
 
-  await dispatchPush({
-    title: "إعمالي — صلاة المغرب",
-    body: "حان الآن وقت صلاة المغرب (05:05 م)",
-    tag: "2026-12-25-maghrib",
-    stationId: "maghrib",
-    stationName: "صلاة المغرب",
+  await dispatchPush(makePushPayload({
     alertKind: "adhan",
     url: "/?playAdhan=maghrib"
-  });
+  }));
   assert(shownNotifs.length === 1 && shownNotifs[0].opts.tag === "2026-12-25-maghrib" && shownNotifs[0].opts.data?.alertKind === "adhan" && Array.isArray(shownNotifs[0].opts.actions) && shownNotifs[0].opts.actions.some(a => a.action === "play") && shownNotifs[0].opts.actions.some(a => a.action === "stop"), "SW push handler must show Adhan notification with alertKind='adhan' and play/stop actions");
 
   // Worker push payload must emit alertKind='adhan' for obligatory prayers and 'prayer' for pre-alerts/non-obligatory stations
-  const maghribPushPayload = buildPushNotificationPayload({
+  const maghribPushPayload = buildPushNotificationPayload(makeScheduleRow({
     station_id: "maghrib",
     station_name: "صلاة المغرب",
-    is_pre_alert: 0,
-    pre_alert_minutes: 0,
     formatted_time: "05:05 م",
     tag: "2026-12-25-maghrib",
     fire_at_utc: 1766671500
-  });
-  const prePushPayload = buildPushNotificationPayload({
+  }));
+  const prePushPayload = buildPushNotificationPayload(makeScheduleRow({
     station_id: "maghrib",
     station_name: "صلاة المغرب",
     is_pre_alert: 1,
@@ -4073,17 +4043,15 @@ export async function validateWebPush() {
     formatted_time: "05:05 م",
     tag: "2026-12-25-maghrib-pre-10",
     fire_at_utc: 1766670900
-  });
-  const obligImsakPushPayload = buildPushNotificationPayload({
+  }));
+  const obligImsakPushPayload = buildPushNotificationPayload(makeScheduleRow({
     station_id: "imsak",
     station_name: "الإمساك",
-    is_pre_alert: 0,
-    pre_alert_minutes: 0,
     fasting_type: "obligatory",
     formatted_time: "04:40 ص",
     tag: "2026-03-01-imsak",
     fire_at_utc: 1772329200
-  });
+  }));
   assert(maghribPushPayload.alertKind === "adhan" && prePushPayload.alertKind === "prayer" && obligImsakPushPayload.alertKind === "adhan" && obligImsakPushPayload.url === "/?playAdhan=imsak&fastingType=obligatory", `Worker buildPushNotificationPayload must classify alertKind properly (maghrib=${maghribPushPayload.alertKind}, pre=${prePushPayload.alertKind}, obligImsak=${obligImsakPushPayload.alertKind})`);
 
   // SW notificationclick 'stop' action must post STOP_ADHAN to open clients without opening a new window
@@ -4106,13 +4074,7 @@ export async function validateWebPush() {
   assert(stopPosted.length === 1 && stopPosted[0]?.type === "STOP_ADHAN" && stopOpenedWindows === 0, `SW notificationclick action='stop' must post STOP_ADHAN without opening a window (posted=${JSON.stringify(stopPosted)}, opened=${stopOpenedWindows})`);
 
   // Duplicate tag must be suppressed
-  await dispatchPush({
-    title: "إعمالي — صلاة المغرب",
-    body: "حان الآن وقت صلاة المغرب (05:05 م)",
-    tag: "2026-12-25-maghrib",
-    stationId: "maghrib",
-    stationName: "صلاة المغرب"
-  });
+  await dispatchPush(makePushPayload());
   assert(shownNotifs.length === 1, "SW push handler must suppress duplicate tag already in ALERT_FIRED_KEY");
 
   // Excused pause must mute obligatory prayer push
@@ -4127,13 +4089,13 @@ export async function validateWebPush() {
   });
   if (msgWait) await msgWait;
 
-  await dispatchPush({
+  await dispatchPush(makePushPayload({
     title: "إعمالي — صلاة الصبح",
     body: "حان الآن وقت صلاة الصبح (05:30 ص)",
     tag: "2026-12-25-subh",
     stationId: "subh",
     stationName: "صلاة الصبح"
-  });
+  }));
   assert(shownNotifs.length === 1, "SW push handler must respect excusedPauseActive for obligatory prayers");
 
   // Per-day sunset-anchored excusedWindows muting (including pre-alerts across sunset, non-obligatory passthrough, and legacy fallback)
@@ -4156,51 +4118,47 @@ export async function validateWebPush() {
 
   const beforeWinCount = shownNotifs.length;
   // Obligatory prayer inside excused window -> muted
-  await dispatchPush({
+  await dispatchPush(makePushPayload({
     title: "إعمالي — صلاة الظهر",
     body: "حان الآن وقت صلاة الظهر",
     tag: "2026-12-26-dhuhr",
     stationId: "dhuhr",
     stationName: "صلاة الظهر",
     fireAtUtc: String(winStartSec + 43200)
-  });
+  }));
   assert(shownNotifs.length === beforeWinCount, "SW push handler must mute obligatory prayer inside schedule.excusedWindows");
 
   // Pre-alert for obligatory prayer whose target time is inside excused window -> muted
-  await dispatchPush({
+  await dispatchPush(makePushPayload({
     title: "إعمالي — تذكير قبل صلاة المغرب",
     body: "اقترب وقت صلاة المغرب",
     tag: "2026-12-25-maghrib-pre-10",
-    stationId: "maghrib",
-    stationName: "صلاة المغرب",
     isPreAlert: "1",
     preAlertMinutes: "10",
     fireAtUtc: String(winStartSec - 600)
-  });
+  }));
   assert(shownNotifs.length === beforeWinCount, "SW push handler must mute pre-alert whose target time (+preAlertMinutes) lands inside excusedWindows");
 
   // Pre-alert for next Islamic day's Maghrib firing 10m before winEndSec (target === winEndSec, outside [start, end)) -> allowed
-  await dispatchPush({
+  await dispatchPush(makePushPayload({
     title: "إعمالي — تذكير قبل صلاة المغرب",
     body: "اقترب وقت صلاة المغرب",
     tag: "2026-12-26-maghrib-pre-10",
-    stationId: "maghrib",
-    stationName: "صلاة المغرب",
     isPreAlert: "1",
     preAlertMinutes: "10",
     fireAtUtc: String(winEndSec - 600)
-  });
+  }));
   assert(shownNotifs.length === beforeWinCount + 1 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-maghrib-pre-10", "SW push handler must allow Maghrib pre-alert whose target time crosses sunset out of excusedWindows");
 
   // Non-obligatory station inside excused window -> allowed
-  await dispatchPush({
+  await dispatchPush(makePushPayload({
     title: "إعمالي — منتصف الليل الشرعي",
     body: "حان وقت منتصف الليل",
     tag: "2026-12-26-midnight",
     stationId: "midnight",
     stationName: "منتصف الليل الشرعي",
     fireAtUtc: String(winStartSec + 18000)
-  });
+  }));
   assert(shownNotifs.length === beforeWinCount + 2 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-midnight", "SW push handler must allow non-obligatory stations during excusedWindows");
 
   // Legacy schedule without excusedWindows -> allowed
@@ -4213,14 +4171,14 @@ export async function validateWebPush() {
     waitUntil: p => { msgWait = p; }
   });
   if (msgWait) await msgWait;
-  await dispatchPush({
+  await dispatchPush(makePushPayload({
     title: "إعمالي — صلاة العصر",
     body: "حان الآن وقت صلاة العصر",
     tag: "2026-12-26-asr",
     stationId: "asr",
     stationName: "صلاة العصر",
     fireAtUtc: String(winStartSec + 54000)
-  });
+  }));
   assert(shownNotifs.length === beforeWinCount + 3 && shownNotifs[shownNotifs.length - 1].opts.tag === "2026-12-26-asr", "SW push handler must allow obligatory prayer when legacy schedule omits excusedWindows");
 
   // /api/push/config must NOT be intercepted by SW fetch handler
@@ -4247,7 +4205,7 @@ export async function validateWebPush() {
       force: true,
       fetchImpl: async (_url, opts) => {
         seenCacheModes.push(opts?.cache);
-        return new Response(JSON.stringify({ configured: false }), { status: 503, headers: { "content-type": "application/json" } });
+        return jsonResponse({ configured: false }, 503);
       }
     });
     assert(cfg503.configured === false && cfg503.vapidPublicKey === null && cfg503.reason === "unconfigured" && seenCacheModes[0] === "no-store", `push-client fetchPushConfig must handle 503 cleanly and use cache:'no-store' on force:true (got ${JSON.stringify(cfg503)}, caches=${JSON.stringify(seenCacheModes)})`);
@@ -4257,7 +4215,7 @@ export async function validateWebPush() {
       force: false,
       fetchImpl: async (_url, opts) => {
         seenCacheModes.push(opts?.cache);
-        return new Response(JSON.stringify({ configured: false, vapidPublicKey: null }), { status: 200, headers: { "content-type": "application/json" } });
+        return jsonResponse({ configured: false, vapidPublicKey: null });
       }
     });
     assert(seenCacheModes[1] === "default", `push-client fetchPushConfig must use cache:'default' when force:false (got ${seenCacheModes[1]})`);
@@ -4270,10 +4228,7 @@ export async function validateWebPush() {
   const fakePushSub = {
     toJSON: () => ({
       endpoint: "https://fcm.googleapis.com/fcm/send/strict-client-check",
-      keys: {
-        p256dh: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk=",
-        auth: "tBHItJI5svbpez7KI4CCXg=="
-      }
+      keys: { ...TEST_PUSH_KEYS }
     }),
     unsubscribe: async () => true
   };
@@ -4285,41 +4240,33 @@ export async function validateWebPush() {
     }
   };
   const strictClientUrls = [];
-  await withWorshipEnv(
+  await withPushWorshipEnv(
     {
-      globals: {
-        window: { PushManager: function PushManager() {}, Notification: { permission: "granted" } },
-        Notification: { permission: "granted" },
-        localStorage: createMockStorage(),
-        navigator: { onLine: true, serviceWorker: createMockServiceWorker({ reg: mockReg, includeGetRegistration: true }) },
-        fetch: function strictBrowserFetch(url) {
-          if (this !== globalThis) {
-            throw new TypeError("Illegal invocation");
-          }
-          const u = String(url);
-          strictClientUrls.push(u);
-          if (u === "/api/push/config") {
-            return Promise.resolve(new Response(JSON.stringify({
-              configured: true,
-              vapidPublicKey: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk"
-            }), { status: 200, headers: { "content-type": "application/json" } }));
-          }
-          if (u === "/api/push/subscribe") {
-            return Promise.resolve(new Response(JSON.stringify({
-              ok: true,
-              fcmToken: "fcm-strict-client-token",
-              bucketId: baghdadBucketId,
-              topics: [`amli_${baghdadBucketId}_subh`]
-            }), { status: 200, headers: { "content-type": "application/json" } }));
-          }
-          if (u === "/api/push/unsubscribe") {
-            return Promise.resolve(new Response(JSON.stringify({ ok: true }), {
-              status: 200,
-              headers: { "content-type": "application/json" }
-            }));
-          }
-          return Promise.resolve(new Response("Not Found", { status: 404 }));
+      reg: mockReg,
+      fetch: function strictBrowserFetch(url) {
+        if (this !== globalThis) {
+          throw new TypeError("Illegal invocation");
         }
+        const u = String(url);
+        strictClientUrls.push(u);
+        if (u === "/api/push/config") {
+          return Promise.resolve(jsonResponse({
+            configured: true,
+            vapidPublicKey: "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7Dk"
+          }));
+        }
+        if (u === "/api/push/subscribe") {
+          return Promise.resolve(jsonResponse({
+            ok: true,
+            fcmToken: "fcm-strict-client-token",
+            bucketId: baghdadBucketId,
+            topics: [`amli_${baghdadBucketId}_subh`]
+          }));
+        }
+        if (u === "/api/push/unsubscribe") {
+          return Promise.resolve(jsonResponse({ ok: true }));
+        }
+        return Promise.resolve(new Response("Not Found", { status: 404 }));
       }
     },
     async () => {
@@ -4361,15 +4308,10 @@ export async function validateWebPush() {
       }
     };
 
-    await withWorshipEnv(
+    await withPushWorshipEnv(
       {
-        globals: {
-          window: { PushManager: function PushManager() {}, Notification: { permission: "granted" } },
-          Notification: { permission: "granted" },
-          localStorage: createMockStorage(),
-          navigator: { onLine: true, serviceWorker: createMockServiceWorker({ reg: rotReg, includeGetRegistration: true }) },
-          fetch: async () => new Response("Unexpected global fetch", { status: 500 })
-        }
+        reg: rotReg,
+        fetch: async () => new Response("Unexpected global fetch", { status: 500 })
       },
       async () => {
         resetPushClientSessionCache();
@@ -4383,9 +4325,9 @@ export async function validateWebPush() {
           fetchImpl: async (url, opts) => {
             initCalls.push({ url: String(url), cache: opts?.cache, body: opts?.body ? JSON.parse(opts.body) : null });
             if (String(url) === "/api/push/config") {
-              return new Response(JSON.stringify({ configured: true, vapidPublicKey: vapidV1 }), { status: 200, headers: { "content-type": "application/json" } });
+              return jsonResponse({ configured: true, vapidPublicKey: vapidV1 });
             }
-            return new Response(JSON.stringify({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] }), { status: 200, headers: { "content-type": "application/json" } });
+            return jsonResponse({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
           }
         });
         assert(initRes.ok === true && initCalls.length === 2, `Initial sync must call config+subscribe (got ${initCalls.length})`);
@@ -4406,7 +4348,7 @@ export async function validateWebPush() {
           force: false,
           fetchImpl: async (url) => {
             changedCalls.push(String(url));
-            return new Response(JSON.stringify({ ok: false, configured: false }), { status: 503, headers: { "content-type": "application/json" } });
+            return jsonResponse({ ok: false, configured: false }, 503);
           }
         });
         assert(changedCalls.length === 1 && changedCalls[0] === "/api/push/subscribe" && unconf503Res.ok === false && unconf503Res.configured === false && unconf503Res.reason === "unconfigured", `Changed signature with existing fcmToken must skip /api/push/config and handle 503 as unconfigured (calls=${JSON.stringify(changedCalls)}, res=${JSON.stringify(unconf503Res)})`);
@@ -4418,9 +4360,9 @@ export async function validateWebPush() {
           fetchImpl: async (url, opts) => {
             rotCalls.push({ url: String(url), cache: opts?.cache, body: opts?.body ? JSON.parse(opts.body) : null });
             if (String(url) === "/api/push/config") {
-              return new Response(JSON.stringify({ configured: true, vapidPublicKey: vapidV2 }), { status: 200, headers: { "content-type": "application/json" } });
+              return jsonResponse({ configured: true, vapidPublicKey: vapidV2 });
             }
-            return new Response(JSON.stringify({ ok: true, fcmToken: "tok-2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre15`] }), { status: 200, headers: { "content-type": "application/json" } });
+            return jsonResponse({ ok: true, fcmToken: "tok-2", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre15`] });
           }
         });
         assert(rotRes.ok === true && rotCalls[0]?.url === "/api/push/config" && rotCalls[0]?.cache === "no-store" && rotCalls[1]?.url === "/api/push/subscribe" && rotCalls[1]?.body?.fcmToken === undefined && activeSubUnsubCount === 1 && activeSubSubscribeCount === 1 && getStoredWebPushState()?.fcmToken === "tok-2", `force:true VAPID rotation must bypass cache, unsubscribe stale sub, and omit old fcmToken (calls=${JSON.stringify(rotCalls)})`);
@@ -4439,12 +4381,12 @@ export async function validateWebPush() {
             resolveFirstSub();
             await firstSubGate;
           }
-          return new Response(JSON.stringify({
+          return jsonResponse({
             ok: true,
             fcmToken: "tok-2",
             bucketId: baghdadBucketId,
             topics: [`amli_${baghdadBucketId}_subh_pre${body.alertPrefs.preAlertMinutes}`]
-          }), { status: 200, headers: { "content-type": "application/json" } });
+          });
         };
 
         const p1 = syncWebPushSubscription({ force: false, fetchImpl: serialFetch });
@@ -4468,11 +4410,11 @@ export async function validateWebPush() {
           if (u === "/api/push/subscribe") {
             raceStartedResolve();
             await raceGate;
-            return new Response(JSON.stringify({ ok: true, fcmToken: "tok-race", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] }), { status: 200, headers: { "content-type": "application/json" } });
+            return jsonResponse({ ok: true, fcmToken: "tok-race", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
           }
           if (u === "/api/push/unsubscribe") {
             raceUnsubTokens.push(JSON.parse(opts.body).fcmToken);
-            return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+            return jsonResponse({ ok: true });
           }
           return new Response("Not Found", { status: 404 });
         };
@@ -4495,7 +4437,7 @@ export async function validateWebPush() {
         globalThis.fetch = async (url, opts) => {
           if (String(url) === "/api/push/unsubscribe") {
             bgUnsubCalls.push(JSON.parse(opts.body));
-            return new Response(JSON.stringify({ ok: true }), { status: 200, headers: { "content-type": "application/json" } });
+            return jsonResponse({ ok: true });
           }
           return new Response("Not Found", { status: 404 });
         };
@@ -4514,7 +4456,5 @@ export async function validateWebPush() {
     summary: `Multi-city precompute (${baghdadPre.rows.length} rows), RS256 JWT + OAuth2 cache, 2nd-level Cron precision (0 duplicates), D1 replenish, Worker API & SW push/dedup/excused verified`
   };
 }
-
-runCli(import.meta.url, validateWebPush, { exitOnPass: true });
 
 await runCli(import.meta.url, [validateAlerts, validateWebPush], { exitOnPass: true });
