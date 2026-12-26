@@ -1087,15 +1087,15 @@ const SHELF_CANONICAL_TAGS = Object.freeze({
   "الصلوات المستحبة": ["الصلاة"],
   "الصلوات على المعصومين": ["الصلاة على المعصومين"],
   "المناجاة": ["التضرع", "الدعاء"],
-  "الاستخارة والتفاؤل": ["الاستخارة", "التفاؤل"],
-  "التعقيبات والأذكار": ["التعقيبات", "الأذكار"],
+  "الاستخارة والتفاؤل": [],
+  "التعقيبات والأذكار": ["الأذكار"],
   "أعمال ومناسك": ["الأعمال والمناسك"],
   "تعلم": ["الآداب والأحكام"],
   "آداب وأدعية الموت": ["الموت", "الأموات"],
-  "خواص السور والآيات": ["القرآن", "السور والآيات", "خواص السور"],
+  "خواص السور والآيات": ["القرآن", "خواص السور"],
   "الأدعية المأثورة": ["الدعاء"],
   "أدعية الحوائج والفرج": ["قضاء الحوائج", "الفرج"],
-  "أدعية الآلام والأسقام": ["الشفاء", "المرض", "العافية"]
+  "أدعية الآلام والأسقام": ["الشفاء", "المرض"]
 });
 
 const RECURRENCE_TAGS = Object.freeze({
@@ -1648,7 +1648,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
     if (cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "الموت|موت|احتضار|محتضر|المحتضر|ليله الدفن")) {
       tags.push("الموت");
     }
-    if (hasArWord(titleAbout, "جنازه|الجنازه|تشييع|التشييع|تلقين|التلقين|الدفن|دفن|تكفين|التكفين|تغسيل|التغسيل")) {
+    if (hasArWord(titleAbout, "جنازه|الجنازه|تشييع|التشييع|تلقين|التلقين|تلقينه|الدفن|دفن|تكفين|التكفين|كفن|الكفن|تغسيل|التغسيل|حنوط|الحنوط") || /غسل الميت/.test(titleAbout)) {
       tags.push("الجنازة");
     }
     if (cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "اموات|الاموات|للاموات|موتي|الموتي|ميت|الميت|للميت|قبور المومنين|اهل القبور|ليله الدفن")) {
@@ -1669,7 +1669,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
       "شفاء|الشفاء|مرض|المرض|مريض|المريض|امراض|الامراض|علل|العلل|سقم|السقم|اسقام|الاسقام|داء|الم|الالم|الام|الالام|صداع|الصداع|وجع|الوجع|سعال|السعال|حمي|الحمي|برص|البرص|قولنج|القولنج|زحير|الزحير|عافيه|العافيه|الاسنان|الشقيقه|البطن|البصر|العشي|الصدر|اورام|الثاليل|الجرب|الولاده"
     )
   ) {
-    tags.push("الشفاء", "المرض", "العافية");
+    tags.push("الشفاء", "المرض");
   } else if (/التربه المقدسه/.test(titleAbout)) {
     tags.push("الشفاء");
   }
@@ -1677,7 +1677,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   // Protection / Amulets / Magic (Sorcery) / Envy / Evil Eye
   const fullText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""} ${item?.arabic_text || ""}`);
   const metaText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""}`);
-  const isSorceryEntry = /(?:ابطال|دفع|شر)\s+السحر|والحسد\s+والسحر|سحر\s+كل\s+ساحر|الشياطين\s+والسحره/.test(fullText);
+  const isSorceryEntry = /(?:ابطال|دفع|شر)\s+السحر|والحسد\s+والسحر|سحر\s+كل\s+ساحر|الشياطين\s+والسحره/.test(metaText);
   if (isSorceryEntry) {
     tags.push("إبطال السحر", "التحصين", "الحفظ");
   }
@@ -1704,7 +1704,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
     tags.push("قضاء الدين", "الفرج");
   }
   if (hasArWord(topicalText, "رزق|الرزق|المعيشه|الفقر|الغني|بركه|البركه|المال")) {
-    tags.push("الرزق", "البركة");
+    tags.push("الرزق");
   }
   const distressText = topicalText.replace(/ر[ؤو]يه اهل البلاء|كلمات الفرج/g, " ");
   if (hasArWord(distressText, "هم|الهم|غم|الغم|كرب|الكرب|كربه|الكربه|حزن|الحزن|ضيق|الضيق|شدايد|الشدايد|شده|الشده|عسره|العسره|ظلم|الظلم|بلاء|البلاء|فرج|الفرج|مهموم|المهموم|مبتلي|المبتلي")) {
@@ -1727,13 +1727,11 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
     tags.push("أسحار رمضان", "وقت السحر");
   }
   if (isNightPrayer) {
-    tags.push("صلاة الليل", "التهجد", "وقت السحر");
+    tags.push("صلاة الليل", "وقت السحر");
   }
 
   // Travel (exclude historical/narrative reference notes such as #290)
-  const isNarrativeTravelNote =
-    item?.entry_kind === "reference_note" ||
-    (cat === "تعلم" && item?.type === "سور وآيات ومرويات ومقدمات");
+  const isNarrativeTravelNote = cat === "تعلم" && item?.type === "سور وآيات ومرويات ومقدمات";
   if (!isNarrativeTravelNote && (hasArWord(topicalText, "سفر|السفر|مسافر|المسافر|ركوب") || /الخروج من المنزل/.test(topicalText))) {
     tags.push("السفر", "الحفظ");
   }
@@ -1751,8 +1749,11 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   if (hasArWord(titleAbout, "استخاره|الاستخاره")) {
     tags.push("الاستخارة");
   }
+  if (hasArWord(titleAbout, "تفاول|التفاول")) {
+    tags.push("التفاؤل");
+  }
   if (hasArWord(titleAbout, "الفهم|الذهن|الحافظه|النسيان|مطالعه|المطالعه") || /لزياده العلم/.test(titleAbout)) {
-    tags.push("الفهم", "الدراسة");
+    tags.push("الفهم");
   }
   if (hasArWord(titleAbout, "الزفاف|الزواج|زواج|التزويج")) {
     tags.push("الزواج");
@@ -1762,7 +1763,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   }
 
   // Morning & Evening
-  if (/الصباح والمساء|بعد صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) || hasArWord(topicalText, "الصباح|المساء")) {
+  if (/الصباح والمساء|صلاه الصبح|بعد الفجر|بعد المغرب|طلوع الشمس|طلوع الفجر|غروب الشمس|بين الطلوعين/.test(topicalText) || hasArWord(topicalText, "الصباح|المساء")) {
     tags.push("الصباح والمساء");
   }
 
@@ -1773,7 +1774,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
 
   // Forgiveness / Repentance
   if (hasArWord(titleAbout, "استغفار|الاستغفار|استغفر|توبه|التوبه|ذنب|ذنوب|الذنوب|ذنوبي|مغفره|المغفره|عفو|عفوك|التايبين|المذنبين")) {
-    tags.push("الاستغفار", "التوبة");
+    tags.push("الاستغفار");
   }
 
   // Prostration of gratitude
@@ -1803,19 +1804,22 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   ) {
     tags.push("التسبيح", "الأذكار");
   }
-  if (cat === "التعقيبات والأذكار" || hasArWord(titleAbout, "تعقيب|التعقيب|تعقيبات|التعقيبات") || /بعد كل صلاه|بعد الفريضه|عقب الصلوات/.test(titleAbout)) {
+  if (item?.type === "تعقيبات" || hasArWord(titleAbout, "تعقيب|التعقيب|تعقيبات|التعقيبات") || /بعد كل صلاه|بعد الفريضه|عقب الصلوات/.test(titleAbout)) {
     tags.push("التعقيبات", "الأذكار");
   }
 
   // Quran / Surahs
   if (cat === "خواص السور والآيات" || hasArWord(titleAbout, "سوره|السوره|سور|السور|ايه|ايات|الايات|القران|تلاوه|ختم")) {
-    tags.push("القرآن", "السور والآيات");
+    tags.push("القرآن");
   }
 
   // Mosques & Shrine Cities (shrine-city tags strictly scoped to Ziyarah shelf)
   if (/مسجد الكوفه/.test(topicalText) || rawMain.includes("مسجد الكوفة")) tags.push("مسجد الكوفة");
   if (/مسجد السهله/.test(titleAbout)) tags.push("مسجد السهلة");
   const titleNorm = normArSearch(item?.title || "");
+  if (cat !== "الزيارات" && hasArWord(titleNorm, "زياره|الزياره")) {
+    tags.push("الزيارة");
+  }
   if (cat === "الزيارات") {
     const imamSet = new Set(Array.isArray(imamTags) ? imamTags : []);
     if (
@@ -1854,7 +1858,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
     }
     if (
       imamSet.has("فاطمة الزهراء") ||
-      (imamSet.has("النبي محمد") && !/ولاده النبي|الزياره الجامعه/.test(titleAbout)) ||
+      (imamSet.has("النبي محمد") && !/ولاده النبي|الزياره الجامعه|المبعث/.test(titleAbout)) ||
       /السيد حمزه|شهداء احد/.test(titleAbout)
     ) {
       tags.push("المدينة المنورة");
@@ -1881,13 +1885,18 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
     tags.push("الصلاة");
   }
   if (hasArWord(titleAbout, "وضوء|الوضوء")) {
-    tags.push("الوضوء", "الطهارة");
+    tags.push("الوضوء");
   } else if (hasArWord(titleAbout, "طهاره|الطهاره") || (hasArWord(titleNorm, "غسل|الغسل") && !isDeathTopicEntry(item))) {
     tags.push("الطهارة");
   }
 
-  // Ethics / Etiquette (exclude illness shelf such as #538 "في آداب الآلام والأسقام")
-  if (cat !== "أدعية الآلام والأسقام" && hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم")) {
+  // Ethics / Etiquette (exclude illness/death shelves and ritual-procedure entries)
+  if (
+    cat !== "أدعية الآلام والأسقام" &&
+    cat !== "آداب وأدعية الموت" &&
+    !/بيت الخلاء|الختان/.test(titleAbout) &&
+    hasArWord(titleAbout, "اداب|الاداب|اخلاق|الاخلاق|مكارم")
+  ) {
     tags.push("الأخلاق والآداب");
   }
 

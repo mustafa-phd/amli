@@ -437,7 +437,17 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "دعاء بعد المغرب": ["تعقيب صلاة المغرب", "صلاة المغرب وتعقيباتها"],
   "دعاء بعد العشاء": ["تعقيب صلاة العشاء", "صلاة العشاء وتعقيباتها"],
   "زياره اهل القبور": ["زيارة قبور المؤمنين", "أهل القبور"],
-  "صلاه الهديه للميت": ["صلاة الهدية", "صلاة ليلة الدفن"]
+  "صلاه الهديه للميت": ["صلاة الهدية", "صلاة ليلة الدفن"],
+  "السور والايات": ["القرآن", "السور والآيات", "خواص السور"],
+  "العافيه": ["العافية", "الشفاء", "المرض"],
+  "التوبه": ["التوبة", "الاستغفار"],
+  "البركه": ["البركة", "الرزق"],
+  "التهجد": ["التهجد", "صلاة الليل"],
+  "الطهاره": ["الطهارة", "الوضوء"],
+  "فك السحر": ["إبطال السحر", "دفع السحر"],
+  "الضرس": ["الأسنان", "الضرس"],
+  "ما بين الطلوعين": ["بين الطلوعين", "طلوع الفجر"],
+  "ما بين الغروب": ["غروب الشمس", "صلاة المغرب"]
 });
 
 const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
@@ -492,18 +502,18 @@ function normalizeArQueryProclitic(term) {
 function lookupSynonymDirectOrDefToggle(term) {
   if (!term) return null;
   if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, term)) {
-    return SEARCH_QUERY_SYNONYMS[term];
+    return { key: term, syns: SEARCH_QUERY_SYNONYMS[term] };
   }
   if (!term.includes(" ")) {
     if (term.startsWith("ال") && term.length > 2) {
       const bare = term.slice(2);
       if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, bare)) {
-        return SEARCH_QUERY_SYNONYMS[bare];
+        return { key: bare, syns: SEARCH_QUERY_SYNONYMS[bare] };
       }
     } else {
       const def = `ال${term}`;
       if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, def)) {
-        return SEARCH_QUERY_SYNONYMS[def];
+        return { key: def, syns: SEARCH_QUERY_SYNONYMS[def] };
       }
     }
   }
@@ -548,7 +558,7 @@ function lookupMultiWordSynonyms(parts, idx, prefix) {
     const phrase = prefix ? `${prefix} ${cands[i]}` : cands[i];
     if (isLast) {
       if (Object.prototype.hasOwnProperty.call(SEARCH_QUERY_SYNONYMS, phrase)) {
-        return SEARCH_QUERY_SYNONYMS[phrase];
+        return { key: phrase, syns: SEARCH_QUERY_SYNONYMS[phrase] };
       }
     } else {
       const hit = lookupMultiWordSynonyms(parts, idx + 1, phrase);
@@ -698,6 +708,13 @@ function isExpandedQuerySpec(querySpec) {
 const NON_LITERAL_STANDALONE_SYNONYM_KEYS = new Set(["امتحان", "الامتحان", "الامام علي"]);
 const OTHER_IMAM_ALI_FOLLOWERS = new Set(["رضا", "هادي", "نقي", "سجاد", "زين", "بن"]);
 
+function isOtherImamAliFollower(nextTok) {
+  if (!nextTok) return false;
+  let nextNorm = normalizeArQueryProclitic(nextTok);
+  if (nextNorm.startsWith("ال") && nextNorm.length > 2) nextNorm = nextNorm.slice(2);
+  return OTHER_IMAM_ALI_FOLLOWERS.has(nextNorm);
+}
+
 function isImamAliFollowedByOtherImam(tokens, spanStart, spanLen) {
   if (spanLen !== 2) return false;
   const nextTok = tokens[spanStart + 2];
@@ -705,9 +722,7 @@ function isImamAliFollowedByOtherImam(tokens, spanStart, spanLen) {
   const firstNorm = normalizeArQueryProclitic(tokens[spanStart]);
   const secondNorm = normalizeArQueryProclitic(tokens[spanStart + 1]);
   if ((firstNorm !== "الامام" && firstNorm !== "امام") || secondNorm !== "علي") return false;
-  let nextNorm = normalizeArQueryProclitic(nextTok);
-  if (nextNorm.startsWith("ال") && nextNorm.length > 2) nextNorm = nextNorm.slice(2);
-  return OTHER_IMAM_ALI_FOLLOWERS.has(nextNorm);
+  return isOtherImamAliFollower(nextTok);
 }
 const GENERIC_DEVOTIONAL_FORM_WORDS = new Set([
   "دعاء", "ادعيه", "صلاه", "صلوات", "عمل", "اعمال", "ذكر", "اذكار"
@@ -720,10 +735,8 @@ function isGenericDevotionalFormWord(tok) {
   return false;
 }
 
-function isNonLiteralSynonymKey(tok) {
-  if (NON_LITERAL_STANDALONE_SYNONYM_KEYS.has(tok)) return true;
-  const norm = normalizeArQueryProclitic(tok);
-  return norm !== tok && NON_LITERAL_STANDALONE_SYNONYM_KEYS.has(norm);
+function isNonLiteralSynonymKey(canonicalKey) {
+  return NON_LITERAL_STANDALONE_SYNONYM_KEYS.has(canonicalKey);
 }
 
 function buildSynonymTokenAlts(syns, literalTerm = "") {
@@ -742,42 +755,62 @@ function buildSynonymTokenAlts(syns, literalTerm = "") {
   return alts;
 }
 
-const ARABIC_PREPOSITION_STOPWORDS = new Set(["من", "علي", "في"]);
+const ARABIC_PREPOSITION_STOPWORDS = new Set(["من", "عن", "في"]);
 
 function isLeadingPurposeOrContextToken(tok, tokenCount) {
   if (!tok) return false;
   if (tok === "عند") return true;
   if (tokenCount >= 3 && ARABIC_PREPOSITION_STOPWORDS.has(tok)) return true;
+  if (tok.startsWith("ليل") || tok.startsWith("لليل")) return false;
   if (tok.startsWith("لل") && tok.length >= 4) return true;
-  if (tokenCount >= 3 && tok.startsWith("ل") && tok.length >= 4 && !tok.startsWith("ليل") && !PROTECTED_PROCLITIC_LEXEMES.has(tok)) return true;
+  if (tokenCount >= 3 && tok.startsWith("ل") && tok.length >= 4 && !PROTECTED_PROCLITIC_LEXEMES.has(tok)) return true;
   return false;
 }
 
+function tokenizeRawArabicQuery(rawQuery) {
+  if (typeof rawQuery !== "string" || !rawQuery) return [];
+  const stripped = rawQuery.replace(/[\u064b-\u065f\u0670\u0640]/g, "");
+  return finalizeArSearch(stripped).split(" ").filter(Boolean);
+}
+
 function buildExpandedQueryGroups(rawQuery) {
-  const q = normArSearch(typeof rawQuery === "string" ? rawQuery : "");
+  const rawStr = typeof rawQuery === "string" ? rawQuery : "";
+  const q = normArSearch(rawStr);
   if (!q) return null;
   const tokens = q.split(" ").filter(Boolean);
   if (!tokens.length) return null;
+  const rawTokens = tokenizeRawArabicQuery(rawStr);
 
-  const phraseSyns = lookupSearchSynonyms(q);
-  if (Array.isArray(phraseSyns) && phraseSyns.length) {
+  const phraseMatch = lookupSearchSynonyms(q);
+  if (phraseMatch && Array.isArray(phraseMatch.syns) && phraseMatch.syns.length) {
     const seen = new Set();
     const phraseStrings = [];
     const phraseAlts = [];
-    for (let i = 0; i < phraseSyns.length; i++) {
-      const normSyn = normArSearch(phraseSyns[i]);
+    for (let i = 0; i < phraseMatch.syns.length; i++) {
+      const normSyn = normArSearch(phraseMatch.syns[i]);
       if (!normSyn || seen.has(normSyn)) continue;
       seen.add(normSyn);
       phraseStrings.push(normSyn);
       phraseAlts.push(normSyn.split(" ").filter(Boolean));
     }
-    if (!isNonLiteralSynonymKey(q) && !seen.has(q)) {
+    if (!isNonLiteralSynonymKey(phraseMatch.key) && !seen.has(q)) {
       seen.add(q);
       phraseStrings.push(q);
       phraseAlts.push(tokens);
     }
     return { queryNorm: q, tokens, phraseStrings, phraseAlts, tokenGroups: null };
   }
+
+  const isStopwordAt = idx => {
+    if (idx >= tokens.length - 1) return false;
+    const tok = tokens[idx];
+    if (ARABIC_PREPOSITION_STOPWORDS.has(tok)) return true;
+    if (tok === "علي") {
+      const rawTok = rawTokens.length === tokens.length ? rawTokens[idx] : "";
+      return rawTok.endsWith("ى") && !isOtherImamAliFollower(tokens[idx + 1]);
+    }
+    return false;
+  };
 
   const isSoftLeadingForm =
     tokens.length >= 2 &&
@@ -786,7 +819,7 @@ function buildExpandedQueryGroups(rawQuery) {
   const startIdx = isSoftLeadingForm ? 1 : 0;
   let hasNonStopwordContent = false;
   for (let j = startIdx; j < tokens.length; j++) {
-    if (!ARABIC_PREPOSITION_STOPWORDS.has(tokens[j])) {
+    if (!isStopwordAt(j)) {
       hasNonStopwordContent = true;
       break;
     }
@@ -799,10 +832,10 @@ function buildExpandedQueryGroups(rawQuery) {
     for (let spanLen = maxSpan; spanLen >= 2; spanLen--) {
       if (isImamAliFollowedByOtherImam(tokens, i, spanLen)) continue;
       const subPhrase = tokens.slice(i, i + spanLen).join(" ");
-      const subSyns = lookupSearchSynonyms(subPhrase);
-      if (Array.isArray(subSyns) && subSyns.length) {
+      const subMatch = lookupSearchSynonyms(subPhrase);
+      if (subMatch && Array.isArray(subMatch.syns) && subMatch.syns.length) {
         hasExpansion = true;
-        tokenGroups.push(buildSynonymTokenAlts(subSyns, isNonLiteralSynonymKey(subPhrase) ? "" : subPhrase));
+        tokenGroups.push(buildSynonymTokenAlts(subMatch.syns, isNonLiteralSynonymKey(subMatch.key) ? "" : subPhrase));
         matchedSpan = spanLen;
         break;
       }
@@ -812,17 +845,17 @@ function buildExpandedQueryGroups(rawQuery) {
       continue;
     }
     const tok = tokens[i];
-    if (hasNonStopwordContent && ARABIC_PREPOSITION_STOPWORDS.has(tok)) {
+    if (hasNonStopwordContent && isStopwordAt(i)) {
       hasExpansion = true;
       i++;
       continue;
     }
-    const syns = lookupSearchSynonyms(tok);
-    if (Array.isArray(syns) && syns.length) {
+    const tokMatch = lookupSearchSynonyms(tok);
+    if (tokMatch && Array.isArray(tokMatch.syns) && tokMatch.syns.length) {
       hasExpansion = true;
-      const suppressLiteral = isNonLiteralSynonymKey(tok) &&
+      const suppressLiteral = isNonLiteralSynonymKey(tokMatch.key) &&
         tokens.every((other, idx) => idx === i || isGenericDevotionalFormWord(other));
-      tokenGroups.push(buildSynonymTokenAlts(syns, suppressLiteral ? "" : tok));
+      tokenGroups.push(buildSynonymTokenAlts(tokMatch.syns, suppressLiteral ? "" : tok));
     } else {
       tokenGroups.push([[tok]]);
     }
@@ -992,7 +1025,7 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
       querySpec.tokens.length > 0 &&
       !matchesArWord(titleNorm, querySpec.tokens[0])
     );
-    const effectiveTier = isUnmatchedSoftRef ? Math.min(tier, 0.5) : tier;
+    const effectiveTier = isUnmatchedSoftRef ? tier * 0.25 : tier;
     const variantRank = SECONDARY_TITLE_VARIANT_RE.test(titleNorm) ? 1 : 0;
     scored[i] = {
       item: it,
@@ -1027,10 +1060,20 @@ function matchesAllTokens(text, tokens) {
 
 function titleMatchRank(titleNorm, tokens) {
   let hits = 0;
+  let scored = 0;
   for (let i = 0; i < tokens.length; i++) {
+    if (ARABIC_PREPOSITION_STOPWORDS.has(tokens[i])) continue;
+    scored++;
     if (matchesArWord(titleNorm, tokens[i])) hits++;
   }
-  if (hits === tokens.length) return 2;
+  if (!scored) {
+    for (let i = 0; i < tokens.length; i++) {
+      if (matchesArWord(titleNorm, tokens[i])) hits++;
+    }
+    if (hits === tokens.length) return 2;
+    return hits > 0 ? 1 : 0;
+  }
+  if (hits === scored) return 2;
   if (hits > 0) return 1;
   return 0;
 }
