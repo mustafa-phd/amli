@@ -3,13 +3,19 @@
  * Jafari nocturnal boundaries (sunset-to-next-Fajr), and Qibla bearing.
  */
 import TzDate, {
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  CALC_METHOD_IDS,
+  HIGH_LATITUDE_RULE_IDS,
+  ASR_MADHAB_IDS,
   DEFAULT_CALC_SETTINGS,
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
   pickValidSunset,
-  DAY_MS
+  DAY_MS,
+  coreHooks
 } from "./state.js";
-import { coreHooks } from "./state.js";
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -67,17 +73,14 @@ const METHOD_PRESETS = Object.freeze({
   Other: mkPreset(0, 0, 0)
 });
 
-export const CALC_SETTINGS_VERSION = 1;
-export const CALC_ANGLE_MIN = 0;
-export const CALC_ANGLE_MAX = 30;
-export const CALC_METHOD_IDS = Object.freeze(Object.keys(METHOD_PRESETS));
-export const HIGH_LATITUDE_RULE_IDS = Object.freeze([
-  "recommended",
-  HighLatitudeRule.MiddleOfTheNight,
-  HighLatitudeRule.SeventhOfTheNight,
-  HighLatitudeRule.TwilightAngle
-]);
-export const ASR_MADHAB_IDS = Object.freeze(Object.keys(Madhab));
+export {
+  CALC_SETTINGS_VERSION,
+  CALC_ANGLE_MIN,
+  CALC_ANGLE_MAX,
+  CALC_METHOD_IDS,
+  HIGH_LATITUDE_RULE_IDS,
+  ASR_MADHAB_IDS
+};
 
 function unwindAngle(deg) {
   return ((deg % 360) + 360) % 360;

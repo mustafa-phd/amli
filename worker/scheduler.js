@@ -19,10 +19,9 @@ import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
   normalizeAlertPrefs,
-  HIJRI_MONTHS,
-  HIJRI_OCCASION_TITLE,
-  MAJOR_HIJRI_OCCASION_MAP,
-  buildHijriOccasionFocusUrl,
+  hasHijriOccasionForPair,
+  resolveHijriOccasionsForDay,
+  buildHijriOccasionNotificationPayload,
   monthLen,
   normalizeHijriOffset,
   addHijriDays,
@@ -31,9 +30,10 @@ import TzDate, {
   computeNafilahStartTimes,
   getFastingDayInfo,
   PUSH_STATIONS,
-  resolveTimedDeedInstancesForDay,
+  visitTimedDeedTriggersForDay,
   VALID_PRE_ALERT_OFFSETS,
-  buildStationNotificationCopy
+  buildStationNotificationCopy,
+  buildTimedDeedNotificationCopy
 } from "../assets/js/state.js";
 
 const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(
@@ -47,15 +47,19 @@ const utf8Encoder = new TextEncoder();
 const TIMED_DEEDS_CATALOG = Object.freeze(
   (Array.isArray(timedDeedsManifest) ? timedDeedsManifest : [])
     .filter(it => it && it.execution_window && it.id && it.title)
-    .map(it => Object.freeze({
-      id: it.id,
-      title: it.title,
-      schedule_mode: "timed",
-      execution_window: it.execution_window
-    }))
+    .map(it => {
+      const slotJson = JSON.stringify({ id: it.id, t: it.title });
+      return Object.freeze({
+        id: it.id,
+        title: it.title,
+        schedule_mode: "timed",
+        execution_window: it.execution_window,
+        _slotJson: slotJson,
+        _slotJsonBytes: utf8Encoder.encode(slotJson).length
+      });
+    })
 );
 
-const DEED_ENTRY_BYTES_BY_KEY = new Map();
 const TIMED_DEEDS_INDEX = (() => {
   const daily = [];
   const weeklyByDow = Array.from({ length: 7 }, () => []);
@@ -67,10 +71,6 @@ const TIMED_DEEDS_INDEX = (() => {
 
   for (let i = 0; i < TIMED_DEEDS_CATALOG.length; i++) {
     const it = TIMED_DEEDS_CATALOG[i];
-    DEED_ENTRY_BYTES_BY_KEY.set(
-      `${it.id}\0${it.title}`,
-      utf8Encoder.encode(JSON.stringify({ id: it.id, t: it.title })).length
-    );
     const ew = it.execution_window;
     const rec = ew?.recurrence;
     if (rec === "daily") {
@@ -94,13 +94,15 @@ const TIMED_DEEDS_INDEX = (() => {
     } else if (rec === "annual") {
       const months = new Set();
       let hasUnscopedDate = false;
-      if (Number.isInteger(ew.month) && ew.month >= 1 && ew.month <= 12) {
-        months.add(ew.month);
+      const ewMonth = Number.isInteger(ew.hijri_month) ? ew.hijri_month : ew.month;
+      if (Number.isInteger(ewMonth) && ewMonth >= 1 && ewMonth <= 12) {
+        months.add(ewMonth);
       }
       const collectDateMonths = list => {
         if (!Array.isArray(list)) return;
         for (let k = 0; k < list.length; k++) {
-          const m = list[k]?.month;
+          const entry = list[k];
+          const m = Number.isInteger(entry?.hijri_month) ? entry.hijri_month : entry?.month;
           if (Number.isInteger(m) && m >= 1 && m <= 12) months.add(m);
           else hasUnscopedDate = true;
         }
@@ -169,7 +171,6 @@ const REPLENISH_BUCKET_LIMIT = 200;
 const D1_REPLENISH_BATCH_STMTS = 24;
 const REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 140;
 const REPLENISH_MAX_ROWS_PER_RUN = 4000;
-const LOCAL_TIME_FMT_CACHE_MAX = 64;
 const CIVIL_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 const GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -183,8 +184,6 @@ const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 // Always invoke globalThis.fetch with globalThis as receiver to avoid
 // `TypeError: Illegal invocation` in Cloudflare Workers (workerd).
 const defaultFetch = (...args) => globalThis.fetch(...args);
-
-const localTimeFormatterCache = new Map();
 
 let cachedAccessToken = null;
 let cachedTokenExpiresAtMs = 0;
@@ -212,7 +211,7 @@ function bytesToBase64Url(bytes) {
 }
 
 function utf8ToBase64Url(str) {
-  return bytesToBase64Url(new TextEncoder().encode(str));
+  return bytesToBase64Url(utf8Encoder.encode(str));
 }
 
 function pemToArrayBuffer(pem) {
@@ -302,7 +301,7 @@ async function signGoogleServiceAccountJwt(serviceAccount, {
   const signature = await cryptoImpl.subtle.sign(
     "RSASSA-PKCS1-v1_5",
     key,
-    new TextEncoder().encode(signingInput)
+    utf8Encoder.encode(signingInput)
   );
   return `${signingInput}.${bytesToBase64Url(new Uint8Array(signature))}`;
 }
@@ -685,7 +684,7 @@ async function computeBucketId(bucketInput, cryptoImpl = globalThis.crypto) {
   const hOffset = normalizeHijriOffset(bucketInput.hijriOffset);
   const hijriSuffix = hOffset !== 0 ? `|h${hOffset}` : "";
   const sig = `${bucketInput.lat.toFixed(1)},${bucketInput.lng.toFixed(1)}|${bucketInput.timezone}|${bucketInput.calcKey}${hijriSuffix}`;
-  const digest = await cryptoImpl.subtle.digest("SHA-256", new TextEncoder().encode(sig));
+  const digest = await cryptoImpl.subtle.digest("SHA-256", utf8Encoder.encode(sig));
   const bytes = new Uint8Array(digest);
   let hex = "";
   for (let i = 0; i < 8; i++) {
@@ -733,41 +732,13 @@ function formatUtcFallbackHHMM(date) {
   return `${hh}:${mm}`;
 }
 
-function getLocalTimeFormatter(timeZone) {
-  const tz = TzDate.normalizeTimeZone(timeZone);
-  if (!tz) return null;
-  let fmt = localTimeFormatterCache.get(tz);
-  if (!fmt) {
-    if (localTimeFormatterCache.size >= LOCAL_TIME_FMT_CACHE_MAX) {
-      localTimeFormatterCache.clear();
-    }
-    fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", {
-      timeZone: tz,
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: true
-    });
-    localTimeFormatterCache.set(tz, fmt);
-  }
-  return fmt;
-}
-
 function formatLocalTimeArabic(date, timeZone) {
   try {
     const tz = TzDate.normalizeTimeZone(timeZone);
-    if (!tz) return formatUtcFallbackHHMM(date);
-    if (TzDate.isValidDateObj(date)) {
-      const parts = TzDate.getZonedClockParts(date, tz);
-      if (parts) {
-        const h12 = (parts.hour % 12) || 12;
-        const hh = h12 < 10 ? `0${h12}` : String(h12);
-        const mm = parts.minute < 10 ? `0${parts.minute}` : String(parts.minute);
-        return `${hh}:${mm} ${parts.hour >= 12 ? "م" : "ص"}`;
-      }
+    if (!tz || !TzDate.isValidTimeZone(tz) || !TzDate.isValidDateObj(date)) {
+      return formatUtcFallbackHHMM(date);
     }
-    const fmt = getLocalTimeFormatter(tz);
-    if (!fmt) return formatUtcFallbackHHMM(date);
-    return fmt.format(date);
+    return TzDate.formatArabicClockTime(date, tz, false);
   } catch {
     return formatUtcFallbackHHMM(date);
   }
@@ -821,12 +792,9 @@ function hasUpcomingHijriOccasionInHorizon(now = new Date(), timezone = "UTC", h
       const civil = TzDate.getCivilDate(targetDate, timezone);
       dayHijri = resolveShiftedHijriCivilDate(civil.year, civil.month, civil.day, hOffset);
     }
-    const dayOcc = dayHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${dayHijri.month}-${dayHijri.day}`);
-    if (dayOcc && dayOcc.phase === "day") return true;
     const nextNightHijri = dayHijri ? addHijriDays(dayHijri, 1) : null;
     prevNextNightHijri = nextNightHijri;
-    const eveOcc = nextNightHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${nextNightHijri.month}-${nextNightHijri.day}`);
-    if (eveOcc && eveOcc.phase === "eve") return true;
+    if (hasHijriOccasionForPair(dayHijri, nextNightHijri)) return true;
   }
   return false;
 }
@@ -837,13 +805,11 @@ function chunkDeedsForSlot(deeds, maxBytes = DEED_SLOT_MAX_JSON_BYTES) {
   let current = [];
   let currentBytes = 2; // "[]"
   for (let i = 0; i < deeds.length; i++) {
-    const id = deeds[i].id;
-    const title = deeds[i].title;
-    const entry = { id, t: title };
-    let entryBytes = DEED_ENTRY_BYTES_BY_KEY.get(`${id}\0${title}`);
-    if (entryBytes === undefined) {
-      entryBytes = utf8Encoder.encode(JSON.stringify(entry)).length;
-    }
+    const deed = deeds[i];
+    const entry = { id: deed.id, t: deed.title };
+    const entryBytes = Number.isInteger(deed._slotJsonBytes)
+      ? deed._slotJsonBytes
+      : utf8Encoder.encode(JSON.stringify(entry)).length;
     const nextBytes = currentBytes + (current.length ? 1 : 0) + entryBytes;
     if (current.length > 0 && nextBytes > maxBytes) {
       chunks.push(current);
@@ -855,6 +821,33 @@ function chunkDeedsForSlot(deeds, maxBytes = DEED_SLOT_MAX_JSON_BYTES) {
     }
   }
   if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
+function serializeDeedSlotChunks(deeds, maxBytes = DEED_SLOT_MAX_JSON_BYTES) {
+  if (!Array.isArray(deeds) || !deeds.length) return [];
+  const chunks = [];
+  let current = [];
+  let currentBytes = 2; // "[]"
+  for (let i = 0; i < deeds.length; i++) {
+    const deed = deeds[i];
+    const frag = typeof deed._slotJson === "string"
+      ? deed._slotJson
+      : JSON.stringify({ id: deed.id, t: deed.title });
+    const fragBytes = Number.isInteger(deed._slotJsonBytes)
+      ? deed._slotJsonBytes
+      : utf8Encoder.encode(frag).length;
+    const nextBytes = currentBytes + (current.length ? 1 : 0) + fragBytes;
+    if (current.length > 0 && nextBytes > maxBytes) {
+      chunks.push(`[${current.join(",")}]`);
+      current = [frag];
+      currentBytes = 2 + fragBytes;
+    } else {
+      current.push(frag);
+      currentBytes = nextBytes;
+    }
+  }
+  if (current.length > 0) chunks.push(`[${current.join(",")}]`);
   return chunks;
 }
 
@@ -990,93 +983,70 @@ function precomputeBucketSchedules({
           }
         }
 
-        const dayOcc = dayHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${dayHijri.month}-${dayHijri.day}`);
-        if (dayOcc && dayOcc.phase === "day") {
-          const anchor = TzDate.isValidDateObj(schedule.pt.sunrise)
-            ? new Date(schedule.pt.sunrise.getTime() + 30 * 60_000)
-            : (TzDate.isValidDateObj(schedule.pt.fajr) ? new Date(schedule.pt.fajr.getTime() + 60 * 60_000) : null);
-          if (TzDate.isValidDateObj(anchor)) {
-            const exactFireSec = Math.round(anchor.getTime() / 1000);
-            if (exactFireSec >= minFireSec) {
-              const occStationId = `hijri_occ_${dayOcc.month}_${dayOcc.day}`;
-              rows.push({
-                bucket_id: bucketId,
-                topic: buildTopicName(bucketId, "hijri_occasion", 0),
-                station_id: occStationId,
-                station_name: dayOcc.name,
-                is_pre_alert: 0,
-                pre_alert_minutes: 0,
-                formatted_time: formatLocalTimeArabic(anchor, timezone),
-                tag: `${civilDateKey}-${occStationId}`,
-                fire_at_utc: exactFireSec,
-                fasting_type: ""
-              });
-            }
-          }
-        }
-
-        const eveOcc = nextNightHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${nextNightHijri.month}-${nextNightHijri.day}`);
-        if (eveOcc && eveOcc.phase === "eve" && TzDate.isValidDateObj(schedule.pt.maghrib)) {
-          const anchor = new Date(schedule.pt.maghrib.getTime() + 15 * 60_000);
-          const exactFireSec = Math.round(anchor.getTime() / 1000);
-          if (exactFireSec >= minFireSec) {
-            const occStationId = `hijri_occ_${eveOcc.month}_${eveOcc.day}`;
-            rows.push({
-              bucket_id: bucketId,
-              topic: buildTopicName(bucketId, "hijri_occasion", 0),
-              station_id: occStationId,
-              station_name: eveOcc.name,
-              is_pre_alert: 0,
-              pre_alert_minutes: 0,
-              formatted_time: formatLocalTimeArabic(anchor, timezone),
-              tag: `${civilDateKey}-${occStationId}`,
-              fire_at_utc: exactFireSec,
-              fasting_type: ""
-            });
-          }
+        const dayOccasions = resolveHijriOccasionsForDay({ dayHijri, nextNightHijri, pt: schedule.pt });
+        for (let o = 0; o < dayOccasions.length; o++) {
+          const occ = dayOccasions[o];
+          const exactFireSec = Math.round(occ.time.getTime() / 1000);
+          if (exactFireSec < minFireSec) continue;
+          rows.push({
+            bucket_id: bucketId,
+            topic: buildTopicName(bucketId, "hijri_occasion", 0),
+            station_id: occ.id,
+            station_name: occ.name,
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: formatLocalTimeArabic(occ.time, timezone),
+            tag: `${civilDateKey}-${occ.id}`,
+            fire_at_utc: exactFireSec,
+            fasting_type: ""
+          });
         }
 
         if (TIMED_DEEDS_CATALOG.length > 0) {
           const candidateDeeds = selectCandidateTimedDeeds(dayHijri, nextNightHijri, civil.dow);
-          const deedInstances = resolveTimedDeedInstancesForDay({
-            items: candidateDeeds,
-            schedule,
-            dayHijri,
-            nextNightHijri,
-            civilDow: civil.dow,
-            dayMonthLen,
-            nightMonthLen
-          });
-          if (deedInstances.length > 0) {
-            const slots = new Map();
-            for (let d = 0; d < deedInstances.length; d++) {
-              const inst = deedInstances[d];
-              const exactFireSec = Math.round(inst.time.getTime() / 1000);
-              if (exactFireSec < minFireSec) continue;
-              let slot = slots.get(inst.slotKey);
+          let slots = null;
+          visitTimedDeedTriggersForDay(
+            {
+              items: candidateDeeds,
+              schedule,
+              dayHijri,
+              nextNightHijri,
+              civilDow: civil.dow,
+              dayMonthLen,
+              nightMonthLen
+            },
+            (item, fireMs, slotKeyInt) => {
+              const exactFireSec = Math.round(fireMs / 1000);
+              if (exactFireSec < minFireSec) return;
+              if (!slots) slots = new Map();
+              let slot = slots.get(slotKeyInt);
               if (!slot) {
-                slot = { fireSec: exactFireSec, rawTime: inst.time, seenIds: new Set(), deeds: [] };
-                slots.set(inst.slotKey, slot);
-              } else if (exactFireSec < slot.fireSec) {
-                slot.fireSec = exactFireSec;
-                slot.rawTime = inst.time;
-              }
-              if (!slot.seenIds.has(inst.id)) {
-                slot.seenIds.add(inst.id);
-                slot.deeds.push({ id: inst.id, title: inst.title });
+                slot = { fireSec: exactFireSec, fireMs, seenIds: new Set([item.id]), deeds: [item] };
+                slots.set(slotKeyInt, slot);
+              } else {
+                if (exactFireSec < slot.fireSec) {
+                  slot.fireSec = exactFireSec;
+                  slot.fireMs = fireMs;
+                }
+                if (!slot.seenIds.has(item.id)) {
+                  slot.seenIds.add(item.id);
+                  slot.deeds.push(item);
+                }
               }
             }
+          );
+          if (slots) {
             const deedsTopic = buildTopicName(bucketId, "deeds", 0);
-            for (const [slotKey, slot] of slots.entries()) {
-              const chunks = chunkDeedsForSlot(slot.deeds);
-              const formattedTime = formatLocalTimeArabic(slot.rawTime, timezone);
+            for (const [slotKeyInt, slot] of slots.entries()) {
+              const chunks = serializeDeedSlotChunks(slot.deeds);
+              const formattedTime = formatLocalTimeArabic(new Date(slot.fireMs), timezone);
               for (let c = 0; c < chunks.length; c++) {
-                const slotStationId = c === 0 ? `deeds_slot_${slotKey}` : `deeds_slot_${slotKey}_p${c + 1}`;
+                const slotStationId = c === 0 ? `deeds_slot_${slotKeyInt}` : `deeds_slot_${slotKeyInt}_p${c + 1}`;
                 rows.push({
                   bucket_id: bucketId,
                   topic: deedsTopic,
                   station_id: slotStationId,
-                  station_name: JSON.stringify(chunks[c]),
+                  station_name: chunks[c],
                   is_pre_alert: 0,
                   pre_alert_minutes: 0,
                   formatted_time: formattedTime,
@@ -1107,55 +1077,49 @@ function buildPushNotificationPayload(row) {
       if (Array.isArray(raw)) parsedDeeds = raw;
     } catch {}
     const first = parsedDeeds[0] && typeof parsedDeeds[0] === "object" ? parsedDeeds[0] : null;
-    const firstTitle = typeof first?.t === "string" && first.t.trim() ? first.t.trim() : "";
-    const firstId = first?.id ? String(first.id) : "";
+    const copy = buildTimedDeedNotificationCopy({
+      deedId: first?.id ?? "",
+      deedTitle: typeof first?.t === "string" ? first.t : "",
+      formattedTime: row.formatted_time || ""
+    });
     const slotMatch = /^deeds_slot_(.+?)(?:_p\d+)?$/.exec(stationId);
     const slotKey = slotMatch ? slotMatch[1] : stationId;
     return {
-      title: firstTitle ? `إعمالي — ${firstTitle}` : "إعمالي — الأعمال المستحبة",
-      body: firstTitle
-        ? (row.formatted_time ? `حان الآن وقت ${firstTitle} (${row.formatted_time})` : `حان الآن وقت ${firstTitle}`)
-        : "حان الآن وقت الأعمال المستحبة",
+      title: copy.title,
+      body: copy.body,
       tag: row.tag,
       stationId,
-      stationName: firstTitle || "الأعمال المستحبة",
+      stationName: copy.stationName,
       slotKey,
       deeds: row.station_name,
-      isDeedBatch: "1",
       isPreAlert: "0",
       preAlertMinutes: "0",
       formattedTime: row.formatted_time,
       fireAtUtc: String(row.fire_at_utc),
-      alertKind: "dua",
-      url: firstId ? `/aml?id=${firstId}` : "/"
+      alertKind: copy.alertKind,
+      url: copy.url
     };
   }
   if (stationId.startsWith("hijri_occ_")) {
-    const occMatch = /^hijri_occ_(\d+)_(\d+)$/.exec(stationId);
-    const occ = occMatch ? MAJOR_HIJRI_OCCASION_MAP.get(`${occMatch[1]}-${occMatch[2]}`) : null;
-    const occMonth = occ ? occ.month : (occMatch ? Number(occMatch[1]) : 0);
-    const occDay = occ ? occ.day : (occMatch ? Number(occMatch[2]) : 0);
-    const occKey = occMonth > 0 && occDay > 0 ? `${occMonth}-${occDay}` : "";
-    const occPhase = occ?.phase || "day";
-    const monthName = occMonth >= 1 && occMonth <= 12 ? (HIJRI_MONTHS[occMonth - 1] || "") : "";
-    const dateLabel = occDay > 0 && monthName ? `${occDay} ${monthName}` : "";
+    const occPayload = buildHijriOccasionNotificationPayload({
+      stationId,
+      stationName: row.station_name
+    });
     return {
-      title: HIJRI_OCCASION_TITLE,
-      body: dateLabel
-        ? `${row.station_name} (${dateLabel}) — اضغط لاستعراض الأعمال المستحبة`
-        : `${row.station_name} — اضغط لاستعراض الأعمال المستحبة`,
+      title: occPayload.title,
+      body: occPayload.body,
       tag: row.tag,
       stationId,
       stationName: row.station_name,
-      occasionKey: occKey,
-      occasionPhase: occPhase,
+      occasionKey: occPayload.occasionKey,
+      occasionPhase: occPayload.occasionPhase,
       isPreAlert: "0",
       preAlertMinutes: "0",
       isHijriOccasion: "1",
       formattedTime: row.formatted_time,
       fireAtUtc: String(row.fire_at_utc),
-      alertKind: "dua",
-      url: buildHijriOccasionFocusUrl(occKey, occPhase)
+      alertKind: occPayload.alertKind,
+      url: occPayload.url
     };
   }
   const isPreAlert = Boolean(row.is_pre_alert);
@@ -1229,6 +1193,14 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
   return stmts;
 }
 
+async function executeD1Batches(db, stmts, batchSize = D1_REPLENISH_BATCH_STMTS) {
+  if (!Array.isArray(stmts) || !stmts.length) return;
+  const step = Number.isInteger(batchSize) && batchSize > 0 ? batchSize : D1_REPLENISH_BATCH_STMTS;
+  for (let off = 0; off < stmts.length; off += step) {
+    await db.batch(stmts.slice(off, off + step));
+  }
+}
+
 /**
  * Upserts precomputed schedule rows and updates `push_buckets.schedule_through_utc`
  * in chunked `db.batch()` calls (`<= D1_REPLENISH_BATCH_STMTS` statements per batch),
@@ -1236,9 +1208,7 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
  */
 async function persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
   const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec);
-  for (let off = 0; off < stmts.length; off += D1_REPLENISH_BATCH_STMTS) {
-    await db.batch(stmts.slice(off, off + D1_REPLENISH_BATCH_STMTS));
-  }
+  await executeD1Batches(db, stmts);
   return rows.length;
 }
 
@@ -1648,9 +1618,7 @@ async function replenishAndCleanupSchedules(env, {
         await db.batch(pendingStmts);
         pendingStmts = [];
       }
-      for (let off = 0; off < bucketStmts.length; off += D1_REPLENISH_BATCH_STMTS) {
-        await db.batch(bucketStmts.slice(off, off + D1_REPLENISH_BATCH_STMTS));
-      }
+      await executeD1Batches(db, bucketStmts);
     } else {
       if (pendingStmts.length > 0 && pendingStmts.length + bucketStmts.length > D1_REPLENISH_BATCH_STMTS) {
         await db.batch(pendingStmts);
@@ -1708,7 +1676,6 @@ export {
   mutateFcmTopicMembership,
   updateFcmTopicSubscriptions,
   buildFcmTopicMessageBody,
-  sendFcmTopicMessage,
   quantizeCoord,
   normalizeBucketInput,
   computeBucketId,
@@ -1716,12 +1683,12 @@ export {
   formatLocalTimeArabic,
   normalizePreOffsetsList,
   parsePreOffsetsJson,
-  getReplenishThresholdIso,
   computeIncrementalStartDayOffset,
   hasUpcomingHijriOccasionInHorizon,
   precomputeBucketSchedules,
   buildPushNotificationPayload,
   buildBucketScheduleStatements,
+  executeD1Batches,
   persistBucketSchedules,
   claimDueSchedules,
   dispatchDueSchedules,

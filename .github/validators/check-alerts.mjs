@@ -88,7 +88,13 @@ import {
   updateFcmTopicSubscriptions
 } from "../../worker/scheduler.js";
 import * as workerEntryModule from "../../worker/index.js";
-import { getStoredWebPushState, PUSH_STATE_STORAGE_KEY } from "../../assets/js/state.js";
+import {
+  EXCUSED_MUTE_STATION_IDS,
+  PUSH_STATE_STORAGE_KEY,
+  buildHijriOccasionNotificationPayload,
+  buildTimedDeedNotificationCopy,
+  getStoredWebPushState
+} from "../../assets/js/state.js";
 import {
   buildExcusedWindows,
   buildPushSyncSignature,
@@ -3914,7 +3920,7 @@ export async function validateWebPush() {
     const sampleSlotRow = taqibatSlots[0];
     const slotPayload = buildPushNotificationPayload(sampleSlotRow);
     assert(
-      slotPayload.isDeedBatch === "1" &&
+      !("isDeedBatch" in slotPayload) &&
       slotPayload.alertKind === "dua" &&
       slotPayload.deeds === sampleSlotRow.station_name &&
       typeof slotPayload.slotKey === "string" && slotPayload.slotKey.length > 0 &&
@@ -3933,6 +3939,124 @@ export async function validateWebPush() {
       chunks.every(c => encoder.encode(JSON.stringify(c)).length <= 2400) &&
       chunks.reduce((sum, c) => sum + c.length, 0) === bigDeeds.length,
       `chunkDeedsForSlot must split oversized slots into <=2400B chunks without losing deeds (chunks=${chunks.length})`
+    );
+    // Annual hijri_month indexing & 2400B Ramadan slot cap verification
+    const annualDeeds = TIMED_DEEDS_CATALOG.filter(it => it?.execution_window?.recurrence === "annual");
+    assert(annualDeeds.length === 61, `Expected 61 annual timed deeds in catalog (got ${annualDeeds.length})`);
+    const annualMonthCounts = Array.from({ length: 13 }, () => 0);
+    let unscopedAnnualCount = 0;
+    for (const it of annualDeeds) {
+      const ew = it.execution_window;
+      const months = new Set();
+      let hasUnscoped = false;
+      const ewM = Number.isInteger(ew.hijri_month) ? ew.hijri_month : ew.month;
+      if (Number.isInteger(ewM) && ewM >= 1 && ewM <= 12) months.add(ewM);
+      for (const list of [ew.dates, ew.eve_dates]) {
+        if (!Array.isArray(list)) continue;
+        for (const entry of list) {
+          const em = Number.isInteger(entry?.hijri_month) ? entry.hijri_month : entry?.month;
+          if (Number.isInteger(em) && em >= 1 && em <= 12) months.add(em);
+          else hasUnscoped = true;
+        }
+      }
+      if (months.size > 0 && !hasUnscoped) {
+        for (const mo of months) annualMonthCounts[mo]++;
+      } else {
+        unscopedAnnualCount++;
+      }
+    }
+    assert(
+      unscopedAnnualCount === 0 &&
+      [1, 2, 4, 5, 6, 11].every(m => annualMonthCounts[m] === 0),
+      `Annual timed deeds must all index by hijri_month with 0 unscoped and 0 in months 1,2,4,5,6,11 (unscoped=${unscopedAnnualCount}, counts=${annualMonthCounts.slice(1).join(",")})`
+    );
+    const ramadanPrecompute = precomputeBucketSchedules({
+      bucketId: "ramadan2400",
+      lat: 33.3,
+      lng: 44.4,
+      timezone: "Asia/Baghdad",
+      calcSettings: { method: "Jafari" },
+      hijriOffset: 0,
+      preOffsets: [],
+      startDate: new Date("2027-02-10T06:00:00Z"),
+      startDayOffset: 0,
+      horizonDays: 21
+    });
+    const ramadanDeedRows = ramadanPrecompute.rows.filter(r => r.station_id.startsWith("deeds_slot_"));
+    assert(
+      ramadanDeedRows.length > 0 &&
+      ramadanDeedRows.every(r => encoder.encode(r.station_name).length <= 2400),
+      `Every precomputed Ramadan deeds_slot_* row must stay <= 2400 UTF-8 bytes (rows=${ramadanDeedRows.length})`
+    );
+    // Cross-runtime parity: EXCUSED_MUTE_STATION_IDS, sw.js pre-alert fallback copy, and Worker/client Hijri & timed-deed payloads
+    const expectedExcusedIds = ["subh", "fajr", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar"];
+    assert(
+      EXCUSED_MUTE_STATION_IDS.size === expectedExcusedIds.length &&
+      expectedExcusedIds.every(id => EXCUSED_MUTE_STATION_IDS.has(id)),
+      `state.js EXCUSED_MUTE_STATION_IDS must contain all 8 stations including fajr`
+    );
+    const swSrcText = readText("sw.js");
+    const swSetsMatch = swSrcText.match(/const OBLIGATORY_ADHAN_STATION_IDS = new Set\([^;]+;\s*const EXCUSED_MUTE_STATION_IDS = new Set\([^;]+;/);
+    assert(Boolean(swSetsMatch), "sw.js must define OBLIGATORY_ADHAN_STATION_IDS and EXCUSED_MUTE_STATION_IDS");
+    const swExcusedSet = new Function(`${swSetsMatch[0]}; return EXCUSED_MUTE_STATION_IDS;`)();
+    assert(
+      swExcusedSet.size === EXCUSED_MUTE_STATION_IDS.size &&
+      Array.from(EXCUSED_MUTE_STATION_IDS).every(id => swExcusedSet.has(id)),
+      `sw.js EXCUSED_MUTE_STATION_IDS must exactly match state.js EXCUSED_MUTE_STATION_IDS`
+    );
+    const swPreBodyMatch = swSrcText.match(/function formatSwPreAlertBody[\s\S]*?\n\}/);
+    assert(Boolean(swPreBodyMatch), "sw.js must define formatSwPreAlertBody aligned with state.js formatPreAlertBody");
+    const evalSwPreAlertBody = new Function(`${swPreBodyMatch[0]}; return formatSwPreAlertBody;`)();
+    for (const preMins of [1, 2, 5, 10, 15]) {
+      const stateCopy = buildStationNotificationCopy({
+        stationId: "dhuhr",
+        stationName: "صلاة الظهر",
+        formattedTime: "12:15 م",
+        isPreAlert: true,
+        preAlertMinutes: preMins
+      });
+      const swCopy = evalSwPreAlertBody(preMins, "صلاة الظهر", "12:15 م");
+      assert(
+        swCopy === stateCopy.body,
+        `sw.js pre-alert fallback copy (${preMins}m) drifted from state.js: sw="${swCopy}" vs state="${stateCopy.body}"`
+      );
+    }
+    const workerOccPayload = buildPushNotificationPayload({
+      station_id: "hijri_occ_9_23",
+      station_name: "ليلة القدر الثالثة",
+      tag: "2027-03-01-hijri_occ_9_23",
+      formatted_time: "06:15 م",
+      fire_at_utc: 1803914100
+    });
+    const sharedOccPayload = buildHijriOccasionNotificationPayload({
+      month: 9,
+      day: 23,
+      stationName: "ليلة القدر الثالثة",
+      occasionKey: "9-23",
+      occasionPhase: "eve"
+    });
+    assert(
+      workerOccPayload.title === sharedOccPayload.title &&
+      workerOccPayload.body === sharedOccPayload.body &&
+      workerOccPayload.url === sharedOccPayload.url &&
+      workerOccPayload.occasionKey === sharedOccPayload.occasionKey &&
+      workerOccPayload.occasionPhase === sharedOccPayload.occasionPhase &&
+      workerOccPayload.alertKind === sharedOccPayload.alertKind,
+      `Worker and client Hijri occasion notification payload mismatch: worker=${JSON.stringify(workerOccPayload)} shared=${JSON.stringify(sharedOccPayload)}`
+    );
+    const firstSampleDeed = JSON.parse(sampleSlotRow.station_name)[0];
+    const sharedDeedCopy = buildTimedDeedNotificationCopy({
+      deedId: firstSampleDeed.id,
+      deedTitle: firstSampleDeed.t,
+      formattedTime: sampleSlotRow.formatted_time
+    });
+    assert(
+      slotPayload.title === sharedDeedCopy.title &&
+      slotPayload.body === sharedDeedCopy.body &&
+      slotPayload.url === sharedDeedCopy.url &&
+      slotPayload.stationName === sharedDeedCopy.stationName &&
+      slotPayload.alertKind === sharedDeedCopy.alertKind,
+      `Worker and client timed-deed notification payload mismatch: worker=${JSON.stringify(slotPayload)} shared=${JSON.stringify(sharedDeedCopy)}`
     );
   }
 
