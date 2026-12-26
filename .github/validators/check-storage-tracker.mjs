@@ -4,7 +4,7 @@
 import {
   registerHooks } from "node:module";
 import { runCli, readJson, readText, createAssert, runSourceChecks,
-  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, createMockServiceWorker, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
+  createMockElement, createMockDocument, withMockEnv, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, createMockServiceWorker, flushMicrotasks, BAGHDAD_COORDS, BAGHDAD_LOCATION, BAGHDAD_TZ
 } from "./lib/harness.mjs";
 
 const EMPTY_QADA_COUNTS = Object.freeze({ subh: 0, dhuhr: 0, asr: 0, maghrib: 0, isha: 0, ayat: 0, fasting: 0 });
@@ -197,13 +197,8 @@ export async function validateTracker() {
   const { doc: trackerDoc, byId } = createMockDocument({ presets: ["snack", "tracker"], elements: TRACKER_DOM_ELEMENTS });
   await withMockEnv(
     {
-      preset: "worship",
+      preset: "tracker",
       globals: { document: trackerDoc, localStorage: ls1 },
-      state: [
-        "worshipHistory",
-        "historyRangeDays", "trackerSelectedDateKey", "renderedTabs",
-        "dirtyTabs", "qadaLedger", "tasbih"
-      ],
       clearAlertSchedule: true,
       cleanup() {
         worshipCache.key = "";
@@ -615,8 +610,8 @@ export async function validateTracker() {
   const { byId, doc } = createMockDocument({ presets: ["snack", "tracker"], elements: QADA_DOM_ELEMENTS });
   await withMockEnv(
     {
+      preset: "tracker",
       globals: { document: doc, localStorage: ls2 },
-      state: ["hijri", "worshipHistory", "qadaLedger", "location"],
       cleanup() {
         try { dismissToast(); } catch {}
       }
@@ -903,9 +898,9 @@ export async function validateTracker() {
     const excStorage = createMockStorage();
     withMockEnv(
       {
+        preset: "worshipHistory",
         storage: excStorage,
         globals: { setTimeout: () => 1, clearTimeout: () => {} },
-        state: ["coords", "location", "cityTimeZone", "calcSettings", "hijriOffset", "excusedPauseActive", "worshipHistory", "hijri", "trackerSelectedDateKey"],
         cleanup() { worshipCache.key = ""; }
       },
       () => {
@@ -1577,8 +1572,9 @@ export async function validateBackupUnified() {
       summaryEl.setAttribute("data-sk", "");
       withMockEnv(
         {
+          preset: "location",
           dom: { doc: locDoc },
-          stateKeys: ["location", "coords", "locationStatus"]
+          stateKeys: ["locationStatus"]
         },
         () => {
           const legacyDefaultBackup = validateAndNormalizeBackupEnvelope({
@@ -2107,14 +2103,6 @@ export async function validateBackupUnified() {
 }
 
 // --- Cross-Tab & Location Sync Validator ---
-
-function flushMicrotasks(turns = 8) {
-  let p = Promise.resolve();
-  for (let i = 0; i < turns; i++) {
-    p = p.then(() => {});
-  }
-  return p;
-}
 
 let coldBootHookRegistered = false;
 let coldBootImportSeq = 0;
@@ -3140,9 +3128,10 @@ async function runCrossTabSyncChecks(assert) {
       const fakeStation = { id: "subh", isCore: true, time: new Date(Date.now() + 60000) };
       withMockEnv(
         {
+          presets: ["worshipHistory", "alerts"],
           serviceWorker: createMockServiceWorker(),
-        globals: { Notification: { permission: "granted" } },
-          state: ["activeTab", "renderedTabs", "dirtyTabs", "alertPrefs", "excusedPauseActive", "worshipHistory", "hijriOffset", "hijri", "viewHijri", "selectedDay", "coords", "location", "cityTimeZone", "calcSettings", "stations", "showShuruq", "showAsrFadila", "showIshaOpt"],
+          globals: { Notification: { permission: "granted" } },
+          state: ["activeTab", "renderedTabs", "dirtyTabs", "viewHijri", "selectedDay", "showShuruq", "showAsrFadila", "showIshaOpt"],
           coreHooks: {
             isWorshipCacheValid: () => false,
             buildWorshipStations: () => [fakeStation],

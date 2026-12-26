@@ -646,8 +646,9 @@ export async function validateUxCore(datasets) {
   // =========================================================================
   await withMockEnv(
     {
-      globalKeys: ["document", "window", "localStorage", "navigator", "DeviceOrientationEvent", "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"],
-      state: ["location", "coords", "coordsSource", "cities", "gpsLoading", "onlineGeocodingEnabled", "qiblaDialogOpen", "locationNeedsMigration"],
+      presets: ["browserTimers", "location"],
+      globalKeys: ["DeviceOrientationEvent"],
+      state: ["coordsSource", "cities", "gpsLoading", "onlineGeocodingEnabled", "qiblaDialogOpen", "locationNeedsMigration"],
       coreHooks: ["showModal", "resetSharedModalState"],
       cleanup() { lazyHooks.stopQiblaCompass?.(); }
     },
@@ -2397,11 +2398,9 @@ async function validateCalendarUx() {
   let fetchCalls = 0;
   await withMockEnv(
     {
-      globalKeys: [
-        "document", "window", "HTMLElement", "localStorage", "fetch",
-        "setTimeout", "clearTimeout", "setInterval", "clearInterval"
-      ],
-      state: ["coords", "location", "calcSettings", "hijri", "progress"]
+      presets: ["browserTimers", "worship"],
+      globalKeys: ["HTMLElement", "fetch", "setInterval", "clearInterval"],
+      state: ["progress"]
     },
     async ({ setGlobal }) => {
     await import("../../assets/js/pages/times.js");
@@ -2702,7 +2701,8 @@ async function validateCalendarUx() {
       const origDlgQs = dlgBody.querySelector.bind(dlgBody);
       withMockEnv(
         {
-          stateKeys: ["activeModal", "hijriOffset", "coords", "location", "calcSettings", "cityTimeZone", "showIshaOpt", "showShuruq", "showAsrFadila"],
+          preset: "worship",
+          stateKeys: ["activeModal", "cityTimeZone", "showIshaOpt", "showShuruq", "showAsrFadila"],
           cleanup() {
             dlgBody.querySelector = origDlgQs;
           }
@@ -3177,7 +3177,8 @@ async function validateLibrarySearchPicker() {
   // 2. Runtime behavior checks
   withMockEnv(
     {
-      globalKeys: ["document", "localStorage", "requestAnimationFrame", "ResizeObserver", "window"],
+      preset: "browser",
+      globalKeys: ["requestAnimationFrame", "ResizeObserver"],
       state: [
         "data", "dataById", "dataLoaded", "collections", "bookmarks",
         "activeLibraryCollectionId", "activeTab", "renderedTabs"

@@ -12,7 +12,7 @@ import {
 } from "./build-min-assets.mjs";
 import {
   HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, parseMockHtmlFragment, parseSwCacheInfo, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
-  withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker,
+  withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker, jsonResponse, createDeferred,
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
 import {
@@ -53,19 +53,6 @@ import {
 } from "../../assets/js/location-hub.js";
 import { writeCatalogToIdb, loadCatalogInBackground } from "../../assets/js/catalog-store.js";
 
-async function dispatchLifecycle(sandbox, eventName) {
-  const handlers = sandbox.listeners.get(eventName) || [];
-  if (handlers.length > 0) {
-    let waitPromise = Promise.resolve();
-    handlers[0]({
-      waitUntil(p) {
-        waitPromise = Promise.resolve(p);
-      }
-    });
-    await waitPromise;
-  }
-}
-
 function createRecordingInstallSandbox(swSrc, options = {}) {
   const { origin = "https://amli.mustafa-phd.workers.dev", clients = [] } = Array.isArray(options) ? { clients: options } : options;
   const fetchCalls = [];
@@ -82,47 +69,6 @@ function createRecordingInstallSandbox(swSrc, options = {}) {
     }
   });
   return { sandbox, fetchCalls };
-}
-
-function dispatchFetchEvent(sandbox, url, { mode = "cors", cache = "default", headers, preloadResponse } = {}) {
-  const fetchListener = (sandbox.listeners.get("fetch") || [])[0];
-  let respondWithCalled = false;
-  let waitUntilCalled = false;
-  let responsePromise = null;
-  const waitPromises = [];
-  const event = {
-    request: { url, method: "GET", mode, cache, headers: new Headers(headers) },
-    respondWith(p) {
-      respondWithCalled = true;
-      responsePromise = Promise.resolve(p);
-    },
-    waitUntil(p) {
-      waitUntilCalled = true;
-      waitPromises.push(Promise.resolve(p));
-    }
-  };
-  if (preloadResponse !== undefined) event.preloadResponse = preloadResponse;
-  fetchListener(event);
-  return {
-    responsePromise,
-    waitUntilPromise: Promise.all(waitPromises),
-    respondWithCalled,
-    waitUntilCalled
-  };
-}
-
-async function dispatchFetchAndWait(sandbox, url, options = {}) {
-  const { responsePromise, waitUntilPromise } = dispatchFetchEvent(sandbox, url, options);
-  const res = responsePromise ? await responsePromise : null;
-  await waitUntilPromise;
-  return res;
-}
-
-async function dispatchSwMessage(sandbox, data, ports = []) {
-  const handlers = sandbox.listeners.get("message") || [];
-  let waitP = Promise.resolve();
-  handlers[0]({ data, ports, waitUntil(p) { waitP = Promise.resolve(p); } });
-  await waitP;
 }
 
 const NOOP_IDB_DETAIL_HOOKS = Object.freeze({
@@ -1781,7 +1727,6 @@ export async function validateStaticAssets() {
 // === Service Worker Cache Safety & Offline Pack Resilience (merged from check-sw-cache-safety.mjs) ===
 
 const ORIGIN = "https://amli.mustafa-phd.workers.dev";
-const jsonRes = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { "content-type": "application/json; charset=utf-8" } });
 const htmlRes = (body, status = 200) => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8" } });
 const mp3Res = (body, status = 200, extra = {}) => new Response(body, { status, headers: { "content-type": "audio/mpeg", ...extra } });
 const bumpSwCacheName = (src, fromName, toName) => src.replace(`const CACHE_NAME = '${fromName}';`, `const CACHE_NAME = '${toName}';`);
@@ -1826,7 +1771,7 @@ export async function validateSwCacheSafety() {
   const mkRes = (body, contentType = "text/plain; charset=utf-8", status = 200, extra = {}) =>
     new Response(typeof body === "string" ? body : JSON.stringify(body), { status, headers: { ...(contentType ? { "content-type": contentType } : {}), ...extra } });
   const fetchText = async (sandbox, url, options = {}) => {
-    const res = await dispatchFetchAndWait(sandbox, url, options);
+    const res = await sandbox.dispatchFetch(url, { ...options, wait: true });
     return { res, body: await res.clone().text() };
   };
 
@@ -2021,7 +1966,7 @@ export async function validateSwCacheSafety() {
 
     const installHandlers = deltaSandbox.listeners.get("install") || [];
     assert(installHandlers.length === 1, "sw.js must register an install listener");
-    await dispatchLifecycle(deltaSandbox, "install");
+    await deltaSandbox.dispatchEvent("install");
 
     const deltaByUrl = new Map(deltaFetchCalls.map(c => [c.url, c.cache]));
     // Unchanged active-route assets (including ?v= version bump!) must have 0 network fetches and be carried over
@@ -2060,7 +2005,7 @@ export async function validateSwCacheSafety() {
     const { sandbox: legacySandbox, fetchCalls: legacyFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
     const legacyPrev = await legacySandbox.store.caches.open(`amli-v${prevVer}`);
     await legacyPrev.put("./assets/js/core-app.min.js", mkRes("legacy-stale", "text/javascript"));
-    await dispatchLifecycle(legacySandbox, "install");
+    await legacySandbox.dispatchEvent("install");
     const legacyByUrl = new Map(legacyFetchCalls.map(c => [c.url, c.cache]));
     assert(legacyByUrl.get("./") === "no-cache", `Legacy upgrade without hash metadata must fetch ./ with no-cache (got ${legacyByUrl.get("./")})`);
     assert(legacyByUrl.get("./assets/js/core-app.min.js") === "no-cache", `Legacy upgrade without hash metadata must fetch unversioned core-app.min.js with no-cache (got ${legacyByUrl.get("./assets/js/core-app.min.js")})`);
@@ -2110,7 +2055,7 @@ export async function validateSwCacheSafety() {
   ];
   for (const fc of freshInstallCases) {
     const { sandbox, fetchCalls } = createRecordingInstallSandbox(swSrc, fc.clients);
-    await dispatchLifecycle(sandbox, "install");
+    await sandbox.dispatchEvent("install");
     const byUrl = new Map(fetchCalls.map(c => [c.url, c.cache]));
     for (const route of fc.expectedHtmlRoutes) {
       assert(byUrl.get(route) === "force-cache", `sw.js fresh install ${fc.label} must precache active HTML shell ${route} with { cache: 'force-cache' } (got ${byUrl.get(route)})`);
@@ -2132,13 +2077,13 @@ export async function validateSwCacheSafety() {
   // 1f. Behavioral test: WARM_SECONDARY_ROUTES uses single cache.keys(), cache:'default' for unversioned JS, deduplicates concurrent calls, retries partial failures, and performs zero I/O on repeat
   {
     const { sandbox: warmSandbox, fetchCalls: warmFetchCalls } = createRecordingInstallSandbox(swSrc, [{ url: `${ORIGIN}/` }]);
-    await dispatchLifecycle(warmSandbox, "install");
+    await warmSandbox.dispatchEvent("install");
     assert((warmSandbox.listeners.get("message") || []).length === 1, "sw.js must register a message listener");
     const beforeWarmCount = warmFetchCalls.length;
     const keysBefore = warmSandbox.store.stats.keys;
     const matchBefore = warmSandbox.store.stats.match;
     const replies = [];
-    await dispatchSwMessage(warmSandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { replies.push(m); } }]);
+    await warmSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { replies.push(m); } }]);
     assert(warmSandbox.store.stats.keys - keysBefore === 1, `WARM_SECONDARY_ROUTES must perform exactly 1 cache.keys() call (got ${warmSandbox.store.stats.keys - keysBefore})`);
     assert(warmSandbox.store.stats.match - matchBefore === 0, `WARM_SECONDARY_ROUTES must perform 0 cache.match() calls (got ${warmSandbox.store.stats.match - matchBefore})`);
     assert(replies.length === 1 && replies[0]?.ok === true, `WARM_SECONDARY_ROUTES must reply { ok: true } on completion (got ${JSON.stringify(replies)})`);
@@ -2162,7 +2107,7 @@ export async function validateSwCacheSafety() {
     const keysBeforeRepeat = warmSandbox.store.stats.keys;
     const matchBeforeRepeat = warmSandbox.store.stats.match;
     const repeatReplies = [];
-    await dispatchSwMessage(warmSandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { repeatReplies.push(m); } }]);
+    await warmSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { repeatReplies.push(m); } }]);
     assert(warmFetchCalls.length === afterFirstWarmCount, `Second WARM_SECONDARY_ROUTES must issue 0 fetches when completed (got ${warmFetchCalls.length - afterFirstWarmCount})`);
     assert(warmSandbox.store.stats.keys === keysBeforeRepeat && warmSandbox.store.stats.match === matchBeforeRepeat, `Second WARM_SECONDARY_ROUTES must perform 0 cache.keys()/match() calls after completion`);
     assert(repeatReplies.length === 1 && repeatReplies[0]?.ok === true, "Repeat WARM_SECONDARY_ROUTES must still reply { ok: true }");
@@ -2180,8 +2125,8 @@ export async function validateSwCacheSafety() {
     });
     const concReplies = [];
     await Promise.all([
-      dispatchSwMessage(concSandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { concReplies.push(m); } }]),
-      dispatchSwMessage(concSandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { concReplies.push(m); } }])
+      concSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { concReplies.push(m); } }]),
+      concSandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { concReplies.push(m); } }])
     ]);
     assert(concSandbox.store.stats.keys === 1, `Concurrent WARM_SECONDARY_ROUTES must perform exactly 1 cache.keys() scan (got ${concSandbox.store.stats.keys})`);
     assert(new Set(concFetches).size === concFetches.length, `Concurrent WARM_SECONDARY_ROUTES must issue 0 duplicate fetches (total=${concFetches.length}, unique=${new Set(concFetches).size})`);
@@ -2203,11 +2148,11 @@ export async function validateSwCacheSafety() {
       }
     });
     const partialReplies = [];
-    await dispatchSwMessage(retrySandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { partialReplies.push(m); } }]);
+    await retrySandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { partialReplies.push(m); } }]);
     assert(partialReplies.length === 1 && partialReplies[0]?.ok === false, "Partial WARM_SECONDARY_ROUTES failure must reply { ok: false }");
     const retryBefore = retryFetches.length;
     const retryReplies = [];
-    await dispatchSwMessage(retrySandbox, { type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { retryReplies.push(m); } }]);
+    await retrySandbox.dispatchMessage({ type: "WARM_SECONDARY_ROUTES" }, [{ postMessage(m) { retryReplies.push(m); } }]);
     const retried = retryFetches.slice(retryBefore);
     assert(retried.length === 1 && retried[0] === "./assets/js/qibla.min.js" && retryReplies[0]?.ok === true, `Retry after partial failure must fetch only missing ./assets/js/qibla.min.js and reply { ok: true } (got ${JSON.stringify(retried)})`);
   }
@@ -2334,11 +2279,6 @@ export async function validateSwCacheSafety() {
     // 2f. Streaming navigation HTML on cache misses: e.respondWith() must resolve before res.clone().text() and self.registration.update() finish,
     // while e.waitUntil() still caches same-version HTML and skips caching while calling self.registration.update() on version mismatch.
     const encoder = new TextEncoder();
-    const createDeferred = () => {
-      let resolve;
-      const promise = new Promise(r => { resolve = r; });
-      return { promise, resolve };
-    };
     const createStreamingHtmlResponse = ({ redirected = false, status = 200 } = {}) => {
       let streamController = null;
       const stream = new ReadableStream({
@@ -2379,7 +2319,7 @@ export async function validateSwCacheSafety() {
 
     if (typeof navStreamFetch === "function") {
       const dispatchNavFetch = route => {
-        const ev = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}${route}`, {
+        const ev = navStreamSandbox.dispatchFetch(`${ORIGIN}${route}`, {
           mode: "navigate",
           preloadResponse: Promise.resolve(undefined)
         });
@@ -2490,7 +2430,7 @@ export async function validateSwCacheSafety() {
           Object.defineProperty(r, "redirected", { value: true, configurable: true });
           return r;
         };
-        const redirAudioRes = await dispatchFetchAndWait(audioSandbox, hijazUrl, { mode: "no-cors" });
+        const redirAudioRes = await audioSandbox.dispatchFetch(hijazUrl, { mode: "no-cors", wait: true });
         const cachedHijaz = await audioCache.match(hijazUrl);
         assert(redirAudioRes.status === 200 && !redirAudioRes.redirected && Boolean(cachedHijaz) && !cachedHijaz.redirected, `sw.js must sanitize redirected 200 OK audio responses before caching (resRedirected=${redirAudioRes.redirected}, cached=${Boolean(cachedHijaz)})`);
 
@@ -2500,7 +2440,7 @@ export async function validateSwCacheSafety() {
           ["non-200", `${ORIGIN}/assets/audio/adhan-missing.mp3`, async () => mkRes("Server Error", "", 500), { mode: "no-cors" }, 500, null]
         ]) {
           audioFetchHandler = handler;
-          const res = await dispatchFetchAndWait(audioSandbox, url, opts);
+          const res = await audioSandbox.dispatchFetch(url, { ...opts, wait: true });
           const cached = await audioCache.match(url);
           assert(res.status === expectedStatus && (expectedBody === null || (await res.text()) === expectedBody) && !cached, `sw.js must not cache ${label} audio responses (status=${res.status}, cached=${Boolean(cached)})`);
         }
@@ -2510,7 +2450,7 @@ export async function validateSwCacheSafety() {
         const coalesceDeferred = createDeferred();
         const fetchesBeforeCoalesce = audioFetchCalls;
         audioFetchHandler = async () => { await coalesceDeferred.promise; return mp3Res("mp3-coalesced"); };
-        const [concurrentEv1, concurrentEv2] = [dispatchFetchEvent(audioSandbox, coalesceUrl, { mode: "no-cors" }), dispatchFetchEvent(audioSandbox, coalesceUrl, { mode: "no-cors" })];
+        const [concurrentEv1, concurrentEv2] = [audioSandbox.dispatchFetch(coalesceUrl, { mode: "no-cors" }), audioSandbox.dispatchFetch(coalesceUrl, { mode: "no-cors" })];
         await new Promise(resolve => setTimeout(resolve, 10));
         coalesceDeferred.resolve();
         const [concurrentRes1, concurrentRes2] = await Promise.all([concurrentEv1.responsePromise, concurrentEv2.responsePromise]);
@@ -2543,7 +2483,7 @@ export async function validateSwCacheSafety() {
         const fetchesBeforeWarmRange = audioFetchCalls;
 
         // Closed range bytes=0-1023 (must strip content-encoding and return 206 with 1024 bytes)
-        const rClosed = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: "bytes=0-1023" } });
+        const rClosed = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: "bytes=0-1023" }, wait: true });
         const rClosedBuf = new Uint8Array(await rClosed.arrayBuffer());
         assert(
           rClosed.status === 206 &&
@@ -2557,7 +2497,7 @@ export async function validateSwCacheSafety() {
         );
 
         // Open-ended range bytes=0- and bytes=1500-
-        const rOpen0 = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: "bytes=0-" } });
+        const rOpen0 = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: "bytes=0-" }, wait: true });
         const rOpen0Buf = new Uint8Array(await rOpen0.arrayBuffer());
         assert(
           rOpen0.status === 206 &&
@@ -2567,7 +2507,7 @@ export async function validateSwCacheSafety() {
           rOpen0Buf.length === 2048,
           `sw.js must synthesize 206 for open-ended bytes=0- (status=${rOpen0.status}, cr=${rOpen0.headers.get("content-range")}, len=${rOpen0Buf.length})`
         );
-        const rOpenMid = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: "bytes=1500-" } });
+        const rOpenMid = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: "bytes=1500-" }, wait: true });
         const rOpenMidBuf = new Uint8Array(await rOpenMid.arrayBuffer());
         assert(
           rOpenMid.status === 206 &&
@@ -2578,7 +2518,7 @@ export async function validateSwCacheSafety() {
         );
 
         // Suffix range bytes=-256
-        const rSuffix = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: "bytes=-256" } });
+        const rSuffix = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: "bytes=-256" }, wait: true });
         const rSuffixBuf = new Uint8Array(await rSuffix.arrayBuffer());
         assert(
           rSuffix.status === 206 &&
@@ -2590,7 +2530,7 @@ export async function validateSwCacheSafety() {
 
         // Unsatisfiable ranges -> 416 Range Not Satisfiable with Content-Range: bytes */2048
         for (const badRange of ["bytes=2048-2100", "bytes=500-100", "bytes=-0"]) {
-          const r416 = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: badRange } });
+          const r416 = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: badRange }, wait: true });
           assert(
             r416.status === 416 &&
             r416.headers.get("content-range") === "bytes */2048" &&
@@ -2601,7 +2541,7 @@ export async function validateSwCacheSafety() {
 
         // Malformed and multi-range headers -> full 200 OK with Accept-Ranges: bytes
         for (const fallbackRange of ["items=0-10", "bytes=abc", "bytes=-", "bytes=0-10, 20-30"]) {
-          const r200 = await dispatchFetchAndWait(audioSandbox, rangeUrl, { headers: { range: fallbackRange } });
+          const r200 = await audioSandbox.dispatchFetch(rangeUrl, { headers: { range: fallbackRange }, wait: true });
           const r200Buf = new Uint8Array(await r200.arrayBuffer());
           assert(
             r200.status === 200 &&
@@ -2627,8 +2567,8 @@ export async function validateSwCacheSafety() {
           }
           return mp3Res(rangeBytes, 200);
         };
-        const missEv1 = dispatchFetchEvent(audioSandbox, missRangeUrl, { headers: { range: "bytes=0-1023", "if-range": "\"etag-v1\"" } });
-        const missEv2 = dispatchFetchEvent(audioSandbox, missRangeUrl, { headers: { range: "bytes=-128" } });
+        const missEv1 = audioSandbox.dispatchFetch(missRangeUrl, { headers: { range: "bytes=0-1023", "if-range": "\"etag-v1\"" } });
+        const missEv2 = audioSandbox.dispatchFetch(missRangeUrl, { headers: { range: "bytes=-128" } });
         await new Promise(resolve => setTimeout(resolve, 10));
         missRangeDeferred.resolve();
         const [missRes1, missRes2] = await Promise.all([missEv1.responsePromise, missEv2.responsePromise]);
@@ -2703,7 +2643,7 @@ export async function validateSwCacheSafety() {
         data: sampleData,
         sourcesById: sampleSources,
         caches: uncontrolled.cacheApi,
-        fetch: async url => jsonRes(samplePayloadFor(url))
+        fetch: async url => jsonResponse(samplePayloadFor(url))
       },
       async () => {
         const packRes1 = await downloadOfflineLibraryPack();
@@ -2735,7 +2675,7 @@ export async function validateSwCacheSafety() {
           const s = String(url);
           fetchedUrls.push(s);
           fetchedOpts.push({ url: s, cache: opts?.cache || "default" });
-          return jsonRes(samplePayloadFor(s));
+          return jsonResponse(samplePayloadFor(s));
         },
         coreHooks: {
           isManifestFileStale: key => staleBucketSet.has(key),
@@ -2786,7 +2726,7 @@ export async function validateSwCacheSafety() {
         if (deedOffline) throw new Error("Network offline");
         if (urlStr.endsWith("/assets/icons/favicon.svg")) return mkRes('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"></svg>', "image/svg+xml");
         if (urlStr.endsWith("/data/details/chunk_2.json")) {
-          return jsonRes({
+          return jsonResponse({
             "58": { id: 58, title: "دعاء كميل", arabic_text: "اللهم إني أسألك", verification_status: "verified", citations: [{ source_id: "misbah_al_mutahajjid" }] }
           });
         }
@@ -2796,35 +2736,35 @@ export async function validateSwCacheSafety() {
 
     // 5a. favicon.svg routes to STATIC_IMMUTABLE_CACHE (amli-static-v2), not release cache
     const faviconUrl = `${ORIGIN}/assets/icons/favicon.svg`;
-    const favRes = await dispatchFetchAndWait(deedSandbox, faviconUrl);
+    const favRes = await deedSandbox.dispatchFetch(faviconUrl, { wait: true });
     assert(favRes.status === 200, `favicon.svg fetch must return 200 (got ${favRes.status})`);
     const immutableCache = await deedSandbox.store.caches.open("amli-static-v2");
     const releaseCache = await deedSandbox.store.caches.open(cacheName);
     assert(Boolean(await immutableCache.match(faviconUrl)) && !(await releaseCache.match(faviconUrl)), "favicon.svg must be cached in amli-static-v2 (STATIC_IMMUTABLE_CACHE) and not in release CACHE_NAME");
     deedOffline = true;
-    const favOfflineRes = await dispatchFetchAndWait(deedSandbox, faviconUrl);
+    const favOfflineRes = await deedSandbox.dispatchFetch(faviconUrl, { wait: true });
     assert(favOfflineRes.status === 200, `favicon.svg must be served from amli-static-v2 offline (got ${favOfflineRes.status})`);
 
     // 5b. /data/details/chunk_2.json routes to DETAIL_CACHE_NAME and survives CACHE_NAME release upgrade,
     //     while legacy /data/deeds/ and /data/citations/ entries are evicted on activate
     deedOffline = false;
     const chunk2Url = `${ORIGIN}/data/details/chunk_2.json`;
-    const chunk2Res = await dispatchFetchAndWait(deedSandbox, chunk2Url);
+    const chunk2Res = await deedSandbox.dispatchFetch(chunk2Url, { wait: true });
     assert(chunk2Res.status === 200, `/data/details/chunk_2.json fetch must return 200 (got ${chunk2Res.status})`);
     const detailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
     assert(Boolean(await detailCache.match(chunk2Url)) && !(await releaseCache.match(chunk2Url)), `/data/details/chunk_2.json must be stored in ${DETAIL_CACHE_NAME} and not in ${cacheName}`);
 
     const legacyDeedUrl = `${ORIGIN}/data/deeds/10.json`;
     const legacyCitUrl = `${ORIGIN}/data/citations/chunk_0.json`;
-    await detailCache.put(legacyDeedUrl, jsonRes({ id: 10 }));
-    await detailCache.put(legacyCitUrl, jsonRes({ "10": { citations: [] } }));
+    await detailCache.put(legacyDeedUrl, jsonResponse({ id: 10 }));
+    await detailCache.put(legacyCitUrl, jsonResponse({ "10": { citations: [] } }));
 
     const upgradedSwSrc = bumpSwCacheName(swSrc, cacheName, `amli-v${cacheVer + 1}`);
     const upgradedSandbox = loadSwSandbox(upgradedSwSrc, {
       origin: ORIGIN,
       store: deedSandbox.store
     });
-    await dispatchLifecycle(upgradedSandbox, "activate");
+    await upgradedSandbox.dispatchEvent("activate");
     const remainingCaches = await deedSandbox.store.caches.keys();
     assert(!remainingCaches.includes(cacheName) && remainingCaches.includes(DETAIL_CACHE_NAME), `Release upgrade activate must delete ${cacheName} while preserving ${DETAIL_CACHE_NAME} (remaining: ${remainingCaches.join(", ")})`);
     const upgradedDetailCache = await deedSandbox.store.caches.open(DETAIL_CACHE_NAME);
@@ -2883,15 +2823,15 @@ export async function validateSwCacheSafety() {
       const urlStr = typeof input === "string" ? input : input.url;
       if (e2eOffline) throw new Error("Network offline");
       if (urlStr.includes("timing_windows.json") || urlStr.includes("offline_fallback_cities.json")) return mkRes("Not Found", "", 404);
-      if (urlStr.endsWith("mafatih_index.json")) return jsonRes(fullIndexRows);
-      if (urlStr.endsWith("sources_catalog.json")) return jsonRes(sourcesRows);
-      if (urlStr.endsWith("details/chunk_3.json")) return jsonRes(combinedChunk7);
+      if (urlStr.endsWith("mafatih_index.json")) return jsonResponse(fullIndexRows);
+      if (urlStr.endsWith("sources_catalog.json")) return jsonResponse(sourcesRows);
+      if (urlStr.endsWith("details/chunk_3.json")) return jsonResponse(combinedChunk7);
       return mkRes("ok");
     };
 
     const e2eSandbox = loadSwSandbox(swSrc, { origin: ORIGIN, fetchImpl: e2eOriginFetch });
-    await dispatchLifecycle(e2eSandbox, "install");
-    await dispatchLifecycle(e2eSandbox, "activate");
+    await e2eSandbox.dispatchEvent("install");
+    await e2eSandbox.dispatchEvent("activate");
 
     await withOfflinePackEnv(
       {
@@ -2901,7 +2841,7 @@ export async function validateSwCacheSafety() {
         navigator: { serviceWorker: createMockServiceWorker() },
         fetch: async (input, opts = {}) => {
           const absUrl = new URL(String(input), `${ORIGIN}/`).href;
-          const swRes = await dispatchFetchAndWait(e2eSandbox, absUrl, { cache: opts?.cache || "default" });
+          const swRes = await e2eSandbox.dispatchFetch(absUrl, { cache: opts?.cache || "default", wait: true });
           return new Response(await swRes.clone().arrayBuffer(), { status: swRes.status, statusText: swRes.statusText, headers: swRes.headers });
         }
       },
@@ -2918,13 +2858,13 @@ export async function validateSwCacheSafety() {
     // Simulate SW release upgrade and verify combined chunk 7 remains readable offline
     const nextCacheName = `amli-v${cacheVer + 1}`;
     const e2eUpgradedSandbox = loadSwSandbox(bumpSwCacheName(swSrc, cacheName, nextCacheName), { origin: ORIGIN, store: e2eSandbox.store, fetchImpl: e2eOriginFetch });
-    await dispatchLifecycle(e2eUpgradedSandbox, "install");
-    await dispatchLifecycle(e2eUpgradedSandbox, "activate");
+    await e2eUpgradedSandbox.dispatchEvent("install");
+    await e2eUpgradedSandbox.dispatchEvent("activate");
     const postUpgradeKeys = await e2eSandbox.store.caches.keys();
     assert(!postUpgradeKeys.includes(cacheName) && postUpgradeKeys.includes(nextCacheName) && postUpgradeKeys.includes(DETAIL_CACHE_NAME), `Upgraded SW must delete ${cacheName} and preserve ${nextCacheName} + ${DETAIL_CACHE_NAME} (got ${postUpgradeKeys.join(", ")})`);
 
     e2eOffline = true;
-    const offlineChunk3Res = await dispatchFetchAndWait(e2eUpgradedSandbox, `${ORIGIN}/data/details/chunk_3.json`);
+    const offlineChunk3Res = await e2eUpgradedSandbox.dispatchFetch(`${ORIGIN}/data/details/chunk_3.json`, { wait: true });
     assert(offlineChunk3Res.status === 200, `Post-upgrade offline /data/details/chunk_3.json must return 200 (got ${offlineChunk3Res.status})`);
     const offlineChunk3 = await offlineChunk3Res.json();
     assert(offlineChunk3["191"]?.title === "دعاء غير موجود في الرئيسية" && offlineChunk3["191"]?.citations?.[0]?.source_id === "iqbal_al_amal", `Post-upgrade offline combined chunk_3.json missing expected deed 191 payload`);
@@ -2951,7 +2891,7 @@ export async function validateSwCacheSafety() {
     const origNav404Put = nav404Cache.put.bind(nav404Cache);
     nav404Cache.put = async (...args) => { nav404CachePutCalls++; return origNav404Put(...args); };
     const dispatchNavigate = async url => {
-      const { responsePromise, waitUntilPromise, respondWithCalled, waitUntilCalled } = dispatchFetchEvent(nav404Sandbox, url, { mode: "navigate", preloadResponse: Promise.resolve(undefined) });
+      const { responsePromise, waitUntilPromise, respondWithCalled, waitUntilCalled } = nav404Sandbox.dispatchFetch(url, { mode: "navigate", preloadResponse: Promise.resolve(undefined) });
       const res = responsePromise ? await responsePromise : null;
       await waitUntilPromise;
       return { respondWithCalled, waitUntilCalled, res };
@@ -3059,13 +2999,13 @@ export async function validateSwCacheSafety() {
     // Seed obsolete cache + 8 legacy deeds + 2 legacy citation chunks + v1 marker + 1 combined chunk
     await rawCleanupOpen("amli-v1");
     const seedDetailCache = await rawCleanupOpen(DETAIL_CACHE_NAME);
-    for (let i = 1; i <= 8; i++) await seedDetailCache.put(`${ORIGIN}/data/deeds/${i}.json`, jsonRes({ id: i }));
-    for (let i = 0; i <= 1; i++) await seedDetailCache.put(`${ORIGIN}/data/citations/chunk_${i}.json`, jsonRes("{}"));
-    await seedDetailCache.put(`${ORIGIN}/__deed_source_migration_v1__.json`, jsonRes('{"ok":true}'));
-    await seedDetailCache.put(`${ORIGIN}/data/details/chunk_0.json`, jsonRes("{}"));
+    for (let i = 1; i <= 8; i++) await seedDetailCache.put(`${ORIGIN}/data/deeds/${i}.json`, jsonResponse({ id: i }));
+    for (let i = 0; i <= 1; i++) await seedDetailCache.put(`${ORIGIN}/data/citations/chunk_${i}.json`, jsonResponse("{}"));
+    await seedDetailCache.put(`${ORIGIN}/__deed_source_migration_v1__.json`, jsonResponse('{"ok":true}'));
+    await seedDetailCache.put(`${ORIGIN}/data/details/chunk_0.json`, jsonResponse("{}"));
 
     // 8a. First upgrade: claim before cleanup, concurrency <= 4, all legacy deeds/citations/v1 marker evicted, chunk preserved, v2 marker written
-    await dispatchLifecycle(cleanupSandbox, "activate");
+    await cleanupSandbox.dispatchEvent("activate");
     const claimIdx = orderEvents.indexOf("clients.claim");
     const preloadDisableIdx = orderEvents.indexOf("navigationPreload.disable");
     const preloadEnableIdx = orderEvents.indexOf("navigationPreload.enable");
@@ -3089,21 +3029,21 @@ export async function validateSwCacheSafety() {
       origin: ORIGIN,
       store: cleanupSandbox.store
     });
-    await dispatchLifecycle(secondUpgradeSandbox, "activate");
+    await secondUpgradeSandbox.dispatchEvent("activate");
     assert(keysCallCount === 0, `Second SW upgrade must skip detailCache.keys() when v2 cleanup marker exists (got keysCallCount=${keysCallCount})`);
 
     // 8c. Mid-scan delete error skips writing v2 marker so next activate retries cleanup
     await seedDetailCache.delete(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`);
-    await seedDetailCache.put(`${ORIGIN}/data/deeds/99.json`, jsonRes({ id: 99 }));
+    await seedDetailCache.put(`${ORIGIN}/data/deeds/99.json`, jsonResponse({ id: 99 }));
     failOnDeleteUrl = "/data/deeds/99.json";
     const retrySandbox1 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
-    await dispatchLifecycle(retrySandbox1, "activate");
+    await retrySandbox1.dispatchEvent("activate");
     assert(!(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)), "Cleanup marker must NOT be written when mid-scan error occurs");
     assert(Boolean(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)), "Legacy deed 99 remains pending retry after mid-scan error");
 
     failOnDeleteUrl = null;
     const retrySandbox2 = loadSwSandbox(secondUpgradeSwSrc, { origin: ORIGIN, store: cleanupSandbox.store });
-    await dispatchLifecycle(retrySandbox2, "activate");
+    await retrySandbox2.dispatchEvent("activate");
     assert(!(await seedDetailCache.match(`${ORIGIN}/data/deeds/99.json`)) && Boolean(await seedDetailCache.match(`${ORIGIN}/__legacy_deed_citation_cleanup_v2__.json`)), "Subsequent activate after mid-scan error must retry cleanup, evict legacy deed 99, and write v2 cleanup marker");
   }
 
