@@ -56,9 +56,100 @@
   })();
   const LOC_DEP_IDS = new Set(["locationPillText", "bigClockName", "bigClockCd", "miniClockText", "miniClockCd", "dailyProgressCount", "settingsLocationSummary"]);
   if (!hasSavedLoc) {
-    document.documentElement.dataset.locResolving = "1";
+    if (document.documentElement?.dataset) document.documentElement.dataset.locResolving = "1";
     if (rawTextCache) for (const id of LOC_DEP_IDS) delete cache[id];
   }
+
+  /* ---- 0) route-specific data preloads & prefetches ---- */
+  try {
+    let pathname = "";
+    try { pathname = typeof location !== "undefined" && location.pathname || ""; } catch {}
+    const route = (pathname.match(/\/(aml|index|calendar|library|tracker|settings)(?:\.html|\/)?$/) || [])[1] || (!pathname || pathname === "/" ? "index" : "");
+    const parseJson = k => { try { const v = store.get(k); return v ? JSON.parse(v) : null; } catch { return null; } };
+    if (route === "aml" && typeof fetch === "function" && typeof URLSearchParams === "function") {
+      const sp = new URLSearchParams(location.search);
+      const raw = (sp.get("id") || sp.get("deed") || "").trim();
+      const id = /^\d+$/.test(raw) ? Number(raw) : 0;
+      if (id > 0) {
+        const bucket = Math.floor(id / 50);
+        const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        const promise = fetch(`./data/details/chunk_${bucket}.json`, ctrl ? { signal: ctrl.signal } : undefined)
+          .then(res => (res?.ok ? res.json() : null))
+          .catch(() => null);
+        window.__amlChunkPrefetch = { bucket, promise, controller: ctrl };
+      }
+    } else if (document.head) {
+      const addLink = (rel, href, asFetch, priority = "low") => {
+        const lk = document.createElement("link");
+        lk.rel = rel;
+        if (asFetch) { lk.as = "fetch"; lk.crossOrigin = "anonymous"; }
+        if (priority) {
+          if (typeof lk.setAttribute === "function") lk.setAttribute("fetchpriority", priority);
+          else lk.fetchPriority = priority;
+        }
+        lk.href = href;
+        document.head.appendChild(lk);
+      };
+      if (route === "index") {
+        if (store.get("mafatih_catalog_idb_warm_home_v1") !== "1") {
+          addLink("preload", "./data/mafatih_home_index.json", 1, "high");
+          addLink("preload", "./data/calendar_schedule.json", 1, "high");
+        }
+      } else if (route === "calendar") {
+        if (store.get("mafatih_catalog_idb_warm_full_v1") !== "1") addLink("preload", "./data/mafatih_index.json", 1);
+      } else if (route === "library") {
+        const savedIds = new Set();
+        const collect = arr => {
+          if (Array.isArray(arr)) for (const v of arr) { const n = Number(v); if (Number.isInteger(n) && n > 0) savedIds.add(n); }
+        };
+        const cols = parseJson("mafatih_collections");
+        if (Array.isArray(cols)) {
+          for (const e of cols) {
+            if (e && typeof e === "object" && (e.id === "favorites" || e.isDefault || (typeof e.name === "string" && e.name.trim()))) collect(e.items);
+          }
+        }
+        collect(parseJson("mafatih_bookmarks"));
+        if (savedIds.size > 0) {
+          const rawMeta = parseJson("mafatih_saved_deed_meta_v1");
+          const meta = rawMeta && typeof rawMeta === "object" && !Array.isArray(rawMeta) ? rawMeta : null;
+          if (!meta || [...savedIds].some(id => !(typeof meta[id]?.title === "string" && meta[id].title.trim()))) {
+            addLink("modulepreload", "./assets/js/catalog-store.min.js");
+            if (store.get("mafatih_catalog_idb_warm_full_v1") !== "1" && store.get("mafatih_catalog_idb_warm_v1") !== "1") {
+              addLink("preload", "./data/mafatih_index.json", 1);
+            }
+          }
+        }
+      }
+    }
+    if (!hasSavedLoc
+      && (route === "index" || route === "tracker" || route === "settings")
+      && typeof fetch === "function"
+      && (typeof navigator === "undefined" || navigator.onLine !== false)
+      && typeof location !== "undefined" && /^https?:$/.test(location.protocol || "")) {
+      const locSettings = parseJson("mafatih_location_settings");
+      if (locSettings?.onlineGeocodingEnabled !== false) {
+        if (document.head) {
+          const lk = document.createElement("link");
+          lk.rel = "modulepreload";
+          lk.href = "./assets/js/location-ip.min.js";
+          document.head.appendChild(lk);
+        }
+        const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+        const tid = ctrl && typeof setTimeout === "function" ? setTimeout(() => ctrl.abort(), 6000) : null;
+        const promise = fetch("https://get.geojs.io/v1/ip/geo.json", {
+          mode: "cors",
+          credentials: "omit",
+          headers: { Accept: "application/json" },
+          ...(ctrl ? { signal: ctrl.signal } : {})
+        }).finally(() => {
+          if (tid != null && typeof clearTimeout === "function") clearTimeout(tid);
+        });
+        promise.catch(() => {});
+        if (typeof window !== "undefined") window.__ipGeoPrefetch = { promise, controller: ctrl };
+      }
+    }
+  } catch {}
+  if (typeof document.querySelectorAll !== "function") return;
 
   /* ---- 1) text placeholders ---- */
   const els = [...document.querySelectorAll("[data-sk]")];

@@ -1,5 +1,5 @@
 // Lazy ES module: notif-ui
-import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, ic, setSvgIcon, announceStatus, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./state.js";
+import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, ic, setSvgIcon, announceStatus, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, getStoredWebPushState } from "./state.js";
 import { bindHooks, getFreshCoreStations } from "./ui-helpers.js";
 import {
   toast,
@@ -17,7 +17,8 @@ import {
   pruneUnusedAdhanCache,
   stopAdhanPlayback,
   getNotifPermission,
-  setNotifPermissionCache
+  setNotifPermissionCache,
+  loadAlertSyncModule
 } from "./core-app.js";
 
 const BLOCKED_NOTIF_MSG = "الإشعارات محظورة من إعدادات المتصفح. اتبع خطوات إعادة التفعيل أدناه.";
@@ -36,7 +37,6 @@ const hasNotificationApi = () => typeof window !== "undefined" && ("Notification
 const buildStepListHtml = items => items.map(s => `<li>${s}</li>`).join("");
 const bindClick = (sel, fn) => { const el = $(sel); if (el) el.onclick = fn; };
 const { scheduleNextStationAlert, checkStationNotifications } = bindHooks([], ["scheduleNextStationAlert", "checkStationNotifications"]);
-const loadPushClient = () => import("./push-client.js");
 
 function updatePushStatusUI(active) {
   const statusEl = $("#settingsPushStatus");
@@ -52,7 +52,7 @@ function updatePushStatusUI(active) {
 
 function triggerWebPushSync({ force = false } = {}) {
   if (typeof window === "undefined" || !("PushManager" in window)) return;
-  loadPushClient()
+  loadAlertSyncModule()
     .then(m => m.syncWebPushSubscription({ force }))
     .then(res => updatePushStatusUI(Boolean(res?.active)))
     .catch(() => {});
@@ -61,7 +61,7 @@ function triggerWebPushSync({ force = false } = {}) {
 function triggerWebPushUnsubscribe() {
   updatePushStatusUI(false);
   if (typeof window === "undefined" || !("PushManager" in window)) return;
-  loadPushClient()
+  loadAlertSyncModule()
     .then(m => m.unsubscribeWebPush())
     .catch(() => {});
 }
@@ -265,9 +265,7 @@ function syncNotifBtn() {
   if (!isEnabledActive) {
     updatePushStatusUI(false);
   } else if ($("#settingsPushStatus") && typeof window !== "undefined" && ("PushManager" in window)) {
-    loadPushClient()
-      .then(m => updatePushStatusUI(Boolean(m.getStoredWebPushState()?.fcmToken)))
-      .catch(() => {});
+    updatePushStatusUI(Boolean(getStoredWebPushState()?.fcmToken));
   }
 }
 if (typeof document !== "undefined") syncNotifBtn();

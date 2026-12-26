@@ -80,14 +80,14 @@ import {
   resolveSubscribedTopics
 } from "../../worker/scheduler.js";
 import * as workerEntryModule from "../../worker/index.js";
+import { getStoredWebPushState } from "../../assets/js/state.js";
 import {
   fetchPushConfig,
-  getStoredWebPushState,
   resetPushClientSessionCache,
   syncWebPushSubscription,
   unsubscribeWebPush,
   urlBase64ToUint8Array
-} from "../../assets/js/push-client.js";
+} from "../../assets/js/alert-sync.js";
 
 const AstroEngine = PrayerTiming;
 const workerHandler = workerEntryModule.default;

@@ -85,8 +85,6 @@
 /* M3 Opus Connected Number Stepper (components/number-input.html) */
 .qada-stepper{display:inline-flex;align-items:center;gap:2px;flex:none;margin-inline-start:auto}
 .qada-step-btn{display:inline-flex;align-items:center;justify-content:center;min-width:44px;min-height:44px;padding:0 10px;border-radius:0;background:var(--c-sc-low);color:var(--c-on-surface);font:700 0.875rem/1 var(--f);--sl:var(--c-primary);transition:border-radius var(--spring-fast)}
-:is(.qada-step-btn,.qada-type-btn):first-child{border-start-start-radius:var(--shape-full);border-end-start-radius:var(--shape-full)}
-:is(.qada-step-btn,.qada-type-btn):last-child{border-start-end-radius:var(--shape-full);border-end-end-radius:var(--shape-full)}
 .qada-step-btn:disabled{opacity:.38;cursor:not-allowed}
 .qada-step-btn.is-dec,.qada-step-btn.is-inc{background:var(--c-primary-container);color:var(--c-on-primary-container)}
 .qada-count-input{min-height:44px;min-width:5rem;width:5.5rem;max-width:100%;padding:4px 6px;border-radius:0;border:var(--hc-border-w,1px) solid var(--hc-border-c,var(--c-control-border));background:var(--c-sc-low);color:var(--c-primary);font:700 0.875rem/1.4 var(--f);direction:ltr;text-align:center}

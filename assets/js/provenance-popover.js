@@ -3,7 +3,7 @@
 
 import { $, state, ic, setSvgIcon, isolateLtr, WUDU_STEPS, coreHooks, lazyHooks, DETAIL_CHUNK_STEP, normalizeUiDigits, indexSourcesCatalog } from "./state.js";
 import { $$, buildTasbihLaunchButtonsHtml, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "./ui-helpers.js";
-import { isAbortErr, runAbortablePool, DETAIL_CHUNK_COUNT, fetchCachedDetailChunk } from "./detail-cache.js";
+import { isAbortErr, runAbortablePool, DETAIL_CHUNK_COUNT, fetchCachedDetailChunk } from "./catalog-sync.js";
 import {
   toast,
   escapeHtml,

@@ -620,6 +620,7 @@ function openCollectionDeedPickerModal(col = null, triggerEl = null, initialQuer
   };
 
   dlgTitle.textContent = `إضافة أعمال إلى «${targetCol.name}»`;
+  dlgBody.classList.add("dlg-body--flush-bottom");
   dlgBody.innerHTML = `
     <div class="lib-picker-wrap">
       <div class="sbar lib-picker-search-wrap" role="search" aria-label="البحث في جميع أعمال إعمالي">
