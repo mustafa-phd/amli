@@ -11,7 +11,7 @@ import {
   INLINE_BOOT_HTML_PAGES, buildInlineBoot, buildMinAssets, extractInlineScripts
 } from "./build-min-assets.mjs";
 import {
-  HTML_PAGES, REPO_ROOT, createAssert, findMatchingDelim, parseSwCacheInfo, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
+  HTML_PAGES, REPO_ROOT, SHARED_CHROME_PRESETS, collectPatternBindings, createAssert, findMatchingDelim, isNonPropertyIdent, isPunct, isSpreadPunct, parseMockHtmlFragment, parseSwCacheInfo, readJson, readText, repoPath, runCli, runSourceChecks, skipDeclaratorInit, skipDefaultInitializer, tokenizeJs, walkFiles,
   withMockEnv, loadSwSandbox, createMockCaches, createMockServiceWorker,
   createMockElement, createMockDocument, createTasbihMockDocument, createMockStorage, createMockIndexedDB, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox, BAGHDAD_COORDS
 } from "./lib/harness.mjs";
@@ -299,93 +299,36 @@ function extractImports(tokens) {
   return { importedLocals, namedImportsBySpec, defaultImportsBySpec, importedSpecs, importedBindings, importTokenRanges };
 }
 
-function collectPatternBindings(tokens, idx, out) {
-  const t = tokens[idx];
-  if (!t) return idx;
-
-  if (t.type === "ident") {
-    out.add(t.value);
-    return idx + 1;
-  }
-
-  if (t.type === "punct" && t.value === "{") {
-    let j = idx + 1;
-    while (j < tokens.length && !(tokens[j].type === "punct" && tokens[j].value === "}")) {
-      if (tokens[j].type === "punct" && tokens[j].value === "...") {
-        j++;
-        if (tokens[j]?.type === "ident") {
-          out.add(tokens[j].value);
-          j++;
-        }
-        continue;
-      }
-      if (tokens[j].type === "ident") {
-        if (tokens[j + 1]?.type === "punct" && tokens[j + 1].value === ":") {
-          j = collectPatternBindings(tokens, j + 2, out);
-        } else {
-          out.add(tokens[j].value);
-          j++;
-        }
-        // Skip default initializer `= expr` until `,` or `}` at depth 0
-        j = skipDefaultInitializer(tokens, j);
-        continue;
-      }
-      j++;
-    }
-    return j + 1;
-  }
-
-  if (t.type === "punct" && t.value === "[") {
-    let j = idx + 1;
-    while (j < tokens.length && !(tokens[j].type === "punct" && tokens[j].value === "]")) {
-      if (tokens[j].type === "punct" && tokens[j].value === "...") {
-        j++;
-      }
-      if (tokens[j]?.type === "ident" || (tokens[j]?.type === "punct" && (tokens[j].value === "{" || tokens[j].value === "["))) {
-        j = collectPatternBindings(tokens, j, out);
-        j = skipDefaultInitializer(tokens, j);
-        continue;
-      }
-      j++;
-    }
-    return j + 1;
-  }
-
-  return idx + 1;
-}
-
 function extractLocalDeclarations(tokens) {
   const decls = new Set();
 
   for (let i = 0; i < tokens.length; i++) {
+    if (!isNonPropertyIdent(tokens, i)) continue;
     const t = tokens[i];
-    if (t.type !== "ident") continue;
-    const prev = tokens[i - 1];
-    if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
 
     if (t.value === "function" || t.value === "class") {
       let j = i + 1;
-      if (tokens[j]?.type === "punct" && tokens[j].value === "*") j++;
+      if (isPunct(tokens[j], "*")) j++;
       if (tokens[j]?.type === "ident") {
         decls.add(tokens[j].value);
         j++;
       }
-      if (t.value === "function" && tokens[j]?.type === "punct" && tokens[j].value === "(") {
+      if (t.value === "function" && isPunct(tokens[j], "(")) {
         const closeP = findMatchingDelim(tokens, j, "(", ")");
         if (closeP !== -1) {
           let p = j + 1;
           while (p < closeP) {
-            if (tokens[p].type === "punct" && tokens[p].value === "...") p++;
+            if (isSpreadPunct(tokens, p)) p++;
             p = collectPatternBindings(tokens, p, decls);
             p = skipDeclaratorInit(tokens, p, closeP, { stopOnSemi: false });
-            if (p < closeP && tokens[p]?.type === "punct" && tokens[p].value === ",") p++;
+            if (p < closeP && isPunct(tokens[p], ",")) p++;
           }
         }
       }
       continue;
     }
 
-    if (tokens[i + 1]?.type === "punct" && tokens[i + 1].value === "=>") {
+    if (isPunct(tokens[i + 1], "=>")) {
       decls.add(t.value);
       continue;
     }
@@ -396,7 +339,7 @@ function extractLocalDeclarations(tokens) {
         j = collectPatternBindings(tokens, j, decls);
         // Skip initializer up to `,` or `;` at depth 0
         j = skipDeclaratorInit(tokens, j, tokens.length, { stopOnInOf: true });
-        if (tokens[j]?.type === "punct" && tokens[j].value === ",") {
+        if (isPunct(tokens[j], ",")) {
           j++;
           continue;
         }
@@ -405,7 +348,7 @@ function extractLocalDeclarations(tokens) {
       continue;
     }
 
-    if (t.value === "catch" && tokens[i + 1]?.type === "punct" && tokens[i + 1].value === "(") {
+    if (t.value === "catch" && isPunct(tokens[i + 1], "(")) {
       collectPatternBindings(tokens, i + 2, decls);
     }
   }
@@ -2295,63 +2238,98 @@ export async function validateSwCacheSafety() {
   assert(fetchHandlers.length === 1, "sw.js must register a fetch listener");
 
   if (fetchHandlers.length > 0) {
+    const assertSwFetch = async (url, { offline = false, options = {}, expectedDelta = null, expectedStatus = 200, expectedBody = null, expectedCacheInit = null, message }) => {
+      forceOffline = offline;
+      const hitsBefore = onlineNetworkHits;
+      const { res, body } = await fetchText(fetchSandbox, url, options);
+      const delta = onlineNetworkHits - hitsBefore;
+      const lastInit = fetchInitLog[fetchInitLog.length - 1];
+      const statusOk = expectedStatus === null || res.status === expectedStatus;
+      const deltaOk = expectedDelta === null || delta === expectedDelta;
+      const bodyOk = expectedBody === null
+        ? true
+        : typeof expectedBody === "function"
+          ? expectedBody(body, res)
+          : body === expectedBody;
+      const cacheInitOk = expectedCacheInit === null || (lastInit?.url === url && lastInit.cache === expectedCacheInit);
+      assert(statusOk && deltaOk && bodyOk && cacheInitOk, `${message} (status=${res.status}, hits=${delta}, cache=${lastInit?.cache}, body=${body})`);
+      return { res, body, delta, lastInit };
+    };
+
     // 2a. Online: requesting ?v=N when only ?v=N-1 is cached MUST fetch ?v=N from network
-    forceOffline = false;
-    const { body: onlineBody } = await fetchText(fetchSandbox, newAssetUrl);
-    assert(onlineNetworkHits === 1 && onlineBody === `fresh:${newAssetUrl}`, `sw.js fetch handler must fetch new ?v=${cacheVer} from network instead of serving stale ?v=${prevVer} via ignoreSearch (hits=${onlineNetworkHits}, body=${onlineBody})`);
+    await assertSwFetch(newAssetUrl, {
+      expectedDelta: 1,
+      expectedBody: `fresh:${newAssetUrl}`,
+      message: `sw.js fetch handler must fetch new ?v=${cacheVer} from network instead of serving stale ?v=${prevVer} via ignoreSearch`
+    });
 
     // 2b. Offline: requesting an uncached ?v=N+1 when ?v=N is cached MUST fall back via ignoreSearch
     const futureAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
-    forceOffline = true;
-    const { res: offlineRes, body: offlineBody } = await fetchText(fetchSandbox, futureAssetUrl);
-    assert(offlineRes.status === 200 && (offlineBody === `fresh:${newAssetUrl}` || offlineBody === `stale:v${prevVer}`), `sw.js fetch handler must fall back to cached version via ignoreSearch when offline (status=${offlineRes.status}, body=${offlineBody})`);
+    await assertSwFetch(futureAssetUrl, {
+      offline: true,
+      expectedBody: b => b === `fresh:${newAssetUrl}` || b === `stale:v${prevVer}`,
+      message: "sw.js fetch handler must fall back to cached version via ignoreSearch when offline"
+    });
 
     // 2c. Unversioned JS: cache-miss fetches with { cache: 'no-cache' }, warm hit serves cache-first from release-scoped CACHE_NAME, forceRefresh revalidates, offline serves cached copy
     const unversionedJsUrl = `${ORIGIN}/assets/js/tasbih-modal.js`;
-    forceOffline = false;
-    const hitsBeforeMiss = onlineNetworkHits;
-    const { body: missJsBody } = await fetchText(fetchSandbox, unversionedJsUrl);
-    const missInit = fetchInitLog[fetchInitLog.length - 1];
-    assert(onlineNetworkHits === hitsBeforeMiss + 1 && missInit?.url === unversionedJsUrl && missInit.cache === "no-cache" && missJsBody === `fresh:${unversionedJsUrl}`, `sw.js must fetch uncached unversioned JS from network with { cache: 'no-cache' } (hits=${onlineNetworkHits - hitsBeforeMiss}, cache=${missInit?.cache}, body=${missJsBody})`);
-    // Warm hit: must serve cache-first from active release CACHE_NAME with 0 network hits
-    const hitsBeforeWarm = onlineNetworkHits;
-    const { body: warmJsBody } = await fetchText(fetchSandbox, unversionedJsUrl);
-    assert(onlineNetworkHits === hitsBeforeWarm && warmJsBody === `fresh:${unversionedJsUrl}`, `sw.js must serve cached unversioned JS cache-first from ${cacheName} with 0 network fetches (hits=${onlineNetworkHits - hitsBeforeWarm}, body=${warmJsBody})`);
-    // forceRefresh (reload): must revalidate from network
-    const hitsBeforeReload = onlineNetworkHits;
-    const { body: reloadJsBody } = await fetchText(fetchSandbox, unversionedJsUrl, { cache: "reload" });
-    assert(onlineNetworkHits === hitsBeforeReload + 1 && reloadJsBody === `fresh:${unversionedJsUrl}`, `sw.js must revalidate unversioned JS on forceRefresh reload (hits=${onlineNetworkHits - hitsBeforeReload}, body=${reloadJsBody})`);
-    // Offline: unversioned JS MUST fall back to cached copy
-    forceOffline = true;
-    const { res: offlineJsRes, body: offlineJsBody } = await fetchText(fetchSandbox, unversionedJsUrl);
-    assert(offlineJsRes.status === 200 && offlineJsBody === `fresh:${unversionedJsUrl}`, `sw.js must fall back to cached unversioned JS when offline (status=${offlineJsRes.status}, body=${offlineJsBody})`);
+    await assertSwFetch(unversionedJsUrl, {
+      expectedDelta: 1,
+      expectedCacheInit: "no-cache",
+      expectedBody: `fresh:${unversionedJsUrl}`,
+      message: "sw.js must fetch uncached unversioned JS from network with { cache: 'no-cache' }"
+    });
+    await assertSwFetch(unversionedJsUrl, {
+      expectedDelta: 0,
+      expectedBody: `fresh:${unversionedJsUrl}`,
+      message: `sw.js must serve cached unversioned JS cache-first from ${cacheName} with 0 network fetches`
+    });
+    await assertSwFetch(unversionedJsUrl, {
+      options: { cache: "reload" },
+      expectedDelta: 1,
+      expectedBody: `fresh:${unversionedJsUrl}`,
+      message: "sw.js must revalidate unversioned JS on forceRefresh reload"
+    });
+    await assertSwFetch(unversionedJsUrl, {
+      offline: true,
+      expectedBody: `fresh:${unversionedJsUrl}`,
+      message: "sw.js must fall back to cached unversioned JS when offline"
+    });
 
     // 2d. Online: HTML navigation (tracker.html) is cache-first: the cached copy is served instantly with 0 network fetches and 0 cache rewrites
     const navHtmlUrl = `${ORIGIN}/tracker.html`;
     await activeCache.put("./tracker.html", htmlRes("<html>cached-tracker</html>"));
-    forceOffline = false;
-    const hitsBeforeNav = onlineNetworkHits;
-    const { body: freshNavBody } = await fetchText(fetchSandbox, navHtmlUrl);
-    assert(freshNavBody === "<html>cached-tracker</html>" && onlineNetworkHits === hitsBeforeNav, `sw.js must serve cached HTML cache-first without network refetch (got ${freshNavBody}, netHits=${onlineNetworkHits - hitsBeforeNav})`);
+    await assertSwFetch(navHtmlUrl, {
+      expectedDelta: 0,
+      expectedBody: "<html>cached-tracker</html>",
+      message: "sw.js must serve cached HTML cache-first without network refetch"
+    });
     const stillCachedNav = await activeCache.match("./tracker.html");
     const stillCachedNavBody = stillCachedNav ? await stillCachedNav.clone().text() : "";
     assert(stillCachedNavBody === "<html>cached-tracker</html>", `sw.js must keep cached HTML intact without background overwrite (cache has ${stillCachedNavBody})`);
-    forceOffline = true;
-    const { res: offlineNavRes, body: offlineNavBody } = await fetchText(fetchSandbox, navHtmlUrl);
-    assert(offlineNavRes.status === 200 && offlineNavBody === "<html>cached-tracker</html>", `sw.js must serve cached HTML on navigation when offline (status=${offlineNavRes.status}, body=${offlineNavBody})`);
+    await assertSwFetch(navHtmlUrl, {
+      offline: true,
+      expectedBody: "<html>cached-tracker</html>",
+      message: "sw.js must serve cached HTML on navigation when offline"
+    });
 
     // 2e. Mid-upgrade mismatch guard: once a newer ?v=N+1 asset is fetched online, unversioned JS switches to network-first (bypassing stale vN cache) while still falling back offline
     const staleStateUrl = `${ORIGIN}/assets/js/state.js`;
     await activeCache.put(staleStateUrl, mkRes(`stale:state:v${cacheVer}`, JS_CT));
-    forceOffline = false;
     const nextVerAssetUrl = `${ORIGIN}/assets/js/pages/times.js?v=${cacheVer + 1}`;
-    const { res: nextVerRes, body: nextVerBody } = await fetchText(fetchSandbox, nextVerAssetUrl);
-    assert(nextVerRes.status === 200 && nextVerBody === `fresh:${nextVerAssetUrl}`, `sw.js must fetch newer ?v=${cacheVer + 1} asset online`);
-    const { body: upgradedStateBody } = await fetchText(fetchSandbox, staleStateUrl);
-    assert(upgradedStateBody === `fresh:${staleStateUrl}`, `sw.js must serve fresh network state.js after observing newer ?v=${cacheVer + 1} asset online (got ${upgradedStateBody})`);
-    forceOffline = true;
-    const { res: offlineUpgradedStateRes, body: offlineUpgradedStateBody } = await fetchText(fetchSandbox, staleStateUrl);
-    assert(offlineUpgradedStateRes.status === 200 && offlineUpgradedStateBody === `stale:state:v${cacheVer}`, `sw.js must still fall back to cached state.js when offline during upgrade (status=${offlineUpgradedStateRes.status}, body=${offlineUpgradedStateBody})`);
+    await assertSwFetch(nextVerAssetUrl, {
+      expectedBody: `fresh:${nextVerAssetUrl}`,
+      message: `sw.js must fetch newer ?v=${cacheVer + 1} asset online`
+    });
+    await assertSwFetch(staleStateUrl, {
+      expectedBody: `fresh:${staleStateUrl}`,
+      message: `sw.js must serve fresh network state.js after observing newer ?v=${cacheVer + 1} asset online`
+    });
+    await assertSwFetch(staleStateUrl, {
+      offline: true,
+      expectedBody: `stale:state:v${cacheVer}`,
+      message: "sw.js must still fall back to cached state.js when offline during upgrade"
+    });
 
     // 2f. Streaming navigation HTML on cache misses: e.respondWith() must resolve before res.clone().text() and self.registration.update() finish,
     // while e.waitUntil() still caches same-version HTML and skips caching while calling self.registration.update() on version mismatch.
@@ -2400,22 +2378,25 @@ export async function validateSwCacheSafety() {
     assert(typeof navStreamFetch === "function", "sw.js must register a fetch listener for navigation streaming test");
 
     if (typeof navStreamFetch === "function") {
+      const dispatchNavFetch = route => {
+        const ev = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}${route}`, {
+          mode: "navigate",
+          preloadResponse: Promise.resolve(undefined)
+        });
+        const state = { waitDone: false };
+        ev.waitUntilPromise.then(() => { state.waitDone = true; });
+        return { ev, state };
+      };
+
       // Same-version cache miss (/calendar): respondWith resolves before HTML body finishes streaming; waitUntil caches it afterward
       const sameVerStream = createStreamingHtmlResponse();
       const sameVerHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer}"><title>Calendar</title>`;
       nextNavResponse = sameVerStream.res;
-      let sameVerWaitDone = false;
-      const sameVerEvent = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}/calendar`, {
-        mode: "navigate",
-        preloadResponse: Promise.resolve(undefined)
-      });
-      sameVerEvent.waitUntilPromise.then(() => { sameVerWaitDone = true; });
-
+      const { ev: sameVerEvent, state: sameVerState } = dispatchNavFetch("/calendar");
       const sameVerRes = await sameVerEvent.responsePromise;
       await new Promise(resolve => setTimeout(resolve, 10));
-      assert(sameVerRes.status === 200 && sameVerRes.bodyUsed === false && !sameVerWaitDone, `sw.js must resolve e.respondWith() before streaming HTML body finishes decoding on same-version cache miss (status=${sameVerRes.status}, bodyUsed=${sameVerRes.bodyUsed}, waitDone=${sameVerWaitDone})`);
-      const cachedBeforeFinish = await navStreamCache.match("./calendar.html");
-      assert(!cachedBeforeFinish, "sw.js must not cache navigation HTML before body version inspection finishes");
+      assert(sameVerRes.status === 200 && sameVerRes.bodyUsed === false && !sameVerState.waitDone, `sw.js must resolve e.respondWith() before streaming HTML body finishes decoding on same-version cache miss (status=${sameVerRes.status}, bodyUsed=${sameVerRes.bodyUsed}, waitDone=${sameVerState.waitDone})`);
+      assert(!(await navStreamCache.match("./calendar.html")), "sw.js must not cache navigation HTML before body version inspection finishes");
 
       sameVerStream.finish(sameVerHtml);
       const sameVerBody = await sameVerRes.text();
@@ -2429,56 +2410,47 @@ export async function validateSwCacheSafety() {
       const mismatchHtml = `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer + 1}"><title>Library</title>`;
       nextNavResponse = mismatchStream.res;
       updateDeferred = createDeferred();
-      let mismatchWaitDone = false;
-      const mismatchEvent = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}/library`, {
-        mode: "navigate",
-        preloadResponse: Promise.resolve(undefined)
-      });
-      mismatchEvent.waitUntilPromise.then(() => { mismatchWaitDone = true; });
-
+      const { ev: mismatchEvent, state: mismatchState } = dispatchNavFetch("/library");
       const mismatchRes = await mismatchEvent.responsePromise;
       await new Promise(resolve => setTimeout(resolve, 10));
-      assert(mismatchRes.status === 200 && mismatchRes.bodyUsed === false && updateCalls === 0 && !mismatchWaitDone, `sw.js must resolve e.respondWith() before res.clone().text() and self.registration.update() on version-mismatch cache miss (status=${mismatchRes.status}, bodyUsed=${mismatchRes.bodyUsed}, updateCalls=${updateCalls}, waitDone=${mismatchWaitDone})`);
+      assert(mismatchRes.status === 200 && mismatchRes.bodyUsed === false && updateCalls === 0 && !mismatchState.waitDone, `sw.js must resolve e.respondWith() before res.clone().text() and self.registration.update() on version-mismatch cache miss (status=${mismatchRes.status}, bodyUsed=${mismatchRes.bodyUsed}, updateCalls=${updateCalls}, waitDone=${mismatchState.waitDone})`);
 
       mismatchStream.finish(mismatchHtml);
       const mismatchBody = await mismatchRes.text();
       await new Promise(resolve => setTimeout(resolve, 20));
-      assert(updateCalls === 1 && !mismatchWaitDone, `sw.js e.waitUntil() must invoke and await self.registration.update() on version mismatch (updateCalls=${updateCalls}, waitDone=${mismatchWaitDone})`);
+      assert(updateCalls === 1 && !mismatchState.waitDone, `sw.js e.waitUntil() must invoke and await self.registration.update() on version mismatch (updateCalls=${updateCalls}, waitDone=${mismatchState.waitDone})`);
 
       updateDeferred.resolve();
       await mismatchEvent.waitUntilPromise;
       const cachedMismatch = await navStreamCache.match("./library.html");
-      assert(mismatchBody === mismatchHtml && !cachedMismatch && mismatchWaitDone, `sw.js must skip caching version-mismatched HTML while still delivering the response (bodyMatch=${mismatchBody === mismatchHtml}, cached=${Boolean(cachedMismatch)}, waitDone=${mismatchWaitDone})`);
+      assert(mismatchBody === mismatchHtml && !cachedMismatch && mismatchState.waitDone, `sw.js must skip caching version-mismatched HTML while still delivering the response (bodyMatch=${mismatchBody === mismatchHtml}, cached=${Boolean(cachedMismatch)}, waitDone=${mismatchState.waitDone})`);
 
-      // Redirected 200 navigation response (/settings): sanitized before returning and still cached on same-version
-      const redirectedRes = new Response(
-        `<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer}"><title>Settings</title>`,
-        { status: 200, headers: { "content-type": "text/html; charset=utf-8" } }
-      );
+      // Redirected 200 navigation response (/settings) & Non-200 navigation response (/aml)
+      const redirectedRes = htmlRes(`<!doctype html><link rel="stylesheet" href="./assets/css/base.css?v=${cacheVer}"><title>Settings</title>`);
       Object.defineProperty(redirectedRes, "redirected", { value: true, configurable: true });
-      nextNavResponse = redirectedRes;
-      const redirectedEvent = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}/settings`, {
-        mode: "navigate",
-        preloadResponse: Promise.resolve(undefined)
-      });
-      const sanitizedNavRes = await redirectedEvent.responsePromise;
-      await redirectedEvent.waitUntilPromise;
-      const cachedRedirected = await navStreamCache.match("./settings.html");
-      assert(sanitizedNavRes.status === 200 && !sanitizedNavRes.redirected && Boolean(cachedRedirected), `sw.js must sanitize redirected navigation responses before returning and still cache same-version HTML (redirected=${sanitizedNavRes.redirected}, cached=${Boolean(cachedRedirected)})`);
-
-      // Non-200 navigation response (/aml): returned without caching
-      nextNavResponse = new Response("Server Error", {
-        status: 500,
-        headers: { "content-type": "text/html; charset=utf-8" }
-      });
-      const errorNavEvent = dispatchFetchEvent(navStreamSandbox, `${ORIGIN}/aml`, {
-        mode: "navigate",
-        preloadResponse: Promise.resolve(undefined)
-      });
-      const errorNavRes = await errorNavEvent.responsePromise;
-      await errorNavEvent.waitUntilPromise;
-      const cachedErrorNav = await navStreamCache.match("./aml.html");
-      assert(errorNavRes.status === 500 && !cachedErrorNav, `sw.js must return non-200 navigation responses without caching (status=${errorNavRes.status}, cached=${Boolean(cachedErrorNav)})`);
+      for (const navCase of [
+        {
+          route: "/settings",
+          cacheKey: "./settings.html",
+          response: redirectedRes,
+          check: (res, cached) => res.status === 200 && !res.redirected && Boolean(cached),
+          msg: (res, cached) => `sw.js must sanitize redirected navigation responses before returning and still cache same-version HTML (redirected=${res.redirected}, cached=${Boolean(cached)})`
+        },
+        {
+          route: "/aml",
+          cacheKey: "./aml.html",
+          response: htmlRes("Server Error", 500),
+          check: (res, cached) => res.status === 500 && !cached,
+          msg: (res, cached) => `sw.js must return non-200 navigation responses without caching (status=${res.status}, cached=${Boolean(cached)})`
+        }
+      ]) {
+        nextNavResponse = navCase.response;
+        const { ev } = dispatchNavFetch(navCase.route);
+        const res = await ev.responsePromise;
+        await ev.waitUntilPromise;
+        const cached = await navStreamCache.match(navCase.cacheKey);
+        assert(navCase.check(res, cached), navCase.msg(res, cached));
+      }
     }
 
     // 2g. /assets/audio/ cache-on-miss (200 OK), non-caching for 206 Partial Content / non-200, concurrent request coalescing, and quota-error resilience
@@ -3145,14 +3117,6 @@ export async function validateSwCacheSafety() {
 
 // --- Performance Validator (Runtime + Budgets & Preloads) ---
 
-const LOCATION_HUB_IDS = Object.freeze([
-  "locCurrentCard", "locCurrentCity", "locCurrentBadge", "locCurrentCoords",
-  "locSearchInput", "locSearchClear", "locGpsBtn", "locGpsLabel", "locGpsError",
-  "locIpStatus", "locOfflineNotice", "locOfflineNoticeText", "locSearchResultsSection",
-  "locSearchResultsLabel", "locRemoteLoading", "locCityStatus", "locCityList", "locRemoteList",
-  "locManualDetails", "locManualForm", "locLatInput", "locLngInput", "locLabelInput", "locManualError", "locManualSaveBtn"
-]);
-
 const ASSET_SIZE_BUDGETS = Object.freeze({ coreAppBytes: 115000, baseCssBytes: 45000, baseCssGzBytes: 9500 });
 
 function assertCoreAssetBudgets(assert, { checkGzip = false, baseCss = null } = {}) {
@@ -3380,41 +3344,6 @@ function validateHydrationPerf(datasets) {
 }
 
 // === PART 2: Tasbih Tap Hot-Path Performance ===
-function parseMinimalChildren(html) {
-  const children = [];
-  if (!html) return children;
-
-  const optRe = /<button[^>]*class="[^"]*tasbih-dropdown-item[^"]*"[^>]*data-preset-id="([^"]+)"[^>]*>[\s\S]*?<span class="tasbih-dropdown-item-text">([^<]*)<\/span>/g;
-  let m;
-  while ((m = optRe.exec(html)) !== null) {
-    const el = createMockElement("button", "", { classes: ["tasbih-dropdown-item"] });
-    el.dataset.presetId = m[1];
-    el.textContent = m[2];
-    children.push(el);
-  }
-  if (children.length > 0) return children;
-
-  const stageRe = /<div class="([^"]*tasbih-stage-pill[^"]*)"[^>]*><span>([^<]*)<\/span><span class="tasbih-stage-num">([^<]*)<\/span><\/div>/g;
-  while ((m = stageRe.exec(html)) !== null) {
-    const pill = createMockElement("div", "", { classes: m[1].split(/\s+/) });
-    const lbl = createMockElement("span");
-    lbl.textContent = m[2];
-    const num = createMockElement("span", "", { classes: ["tasbih-stage-num"] });
-    num.textContent = m[3];
-    pill.children.push(lbl, num);
-    children.push(pill);
-  }
-  if (children.length > 0) return children;
-
-  const cellRe = /<(?:button|div)[^>]*class="([^"]*history-cell[^"]*)"[^>]*data-date-key="([^"]+)"/g;
-  while ((m = cellRe.exec(html)) !== null) {
-    const cell = createMockElement("button", "", { classes: m[1].split(/\s+/) });
-    cell.dataset.dateKey = m[2];
-    children.push(cell);
-  }
-  return children;
-}
-
 function buildMockDom() {
   return createTasbihMockDocument({
     page: "tracker",
@@ -3428,8 +3357,11 @@ function buildMockDom() {
     ],
     elementOptions: {
       onInnerHTML(el, html) {
-        const parsed = parseMinimalChildren(html);
-        for (const ch of parsed) {
+        if (!html) return;
+        const frag = parseMockHtmlFragment(html);
+        for (const ch of frag.children) {
+          if (ch?.nodeType !== 1) continue;
+          if (el.id === "tasbihPresetMenu" && !ch.classList.contains("tasbih-dropdown-item")) continue;
           el.children.push(ch);
           ch.parentNode = el;
         }
@@ -3669,7 +3601,7 @@ function createLocationHubMockDom() {
     presets: ["modal", "notif", "snack"],
     treeRoots: ["dlgBody"],
     dynamicIds: [
-      ...LOCATION_HUB_IDS,
+      ...SHARED_CHROME_PRESETS.locationHub,
       "calcDirtyGuard", "calcDirtySaveBtn", "calcDirtyDiscardBtn", "calcDirtyKeepBtn",
       "calcSettingsForm", "calcLivePreview", "calcSwitchToLocBtn", "calcPreviewGrid", "calcPreviewStatus",
       "calcMethodSelect", "calcMethodAnglesHint", "calcCustomAnglesSection",
@@ -3707,11 +3639,12 @@ async function validateLocationHubPerf() {
   // 2. Runtime behavior checks
   await withMockEnv(
     {
-      globalKeys: ["document", "localStorage", "requestAnimationFrame", "cancelAnimationFrame", "setTimeout", "clearTimeout", "fetch"],
+      presets: ["browserTimers", "location"],
+      globalKeys: ["fetch"],
       state: [
         "cities", "citiesLoaded", "citiesPromise",
-        "location", "coords", "locationStatus", "locationDialogOpen",
-        "calcDialogOpen", "calcSettings", "calcSettingsDraft",
+        "locationStatus", "locationDialogOpen",
+        "calcDialogOpen", "calcSettingsDraft",
         "onlineGeocodingEnabled"
       ]
     },

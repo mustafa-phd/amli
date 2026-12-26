@@ -80,6 +80,44 @@ import { getContextualTasbihPresetIds } from "../../assets/js/tasbih-modal.js";
 const PrayerTiming = AstroEngine;
 const SunsetBoundary = AstroEngine;
 
+function resolveDatasets(datasets, keys = ["full", "buckets", "schedule"]) {
+  const wanted = new Set(keys);
+  const out = {};
+  let calJson = null;
+  const getCal = () => (calJson ??= readJson("data/calendar_schedule.json"));
+  if (wanted.has("full")) out.full = datasets?.full ?? readJson("data/mafatih_full.json");
+  if (wanted.has("buckets")) out.buckets = datasets?.buckets ?? getCal().buckets;
+  if (wanted.has("schedule")) out.schedule = datasets?.schedule ?? getCal().rules;
+  if (wanted.has("homeIndex")) out.homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
+  return out;
+}
+
+const ASTRO_CITIES = Object.freeze({
+  oslo: { name: "Oslo", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo" },
+  reykjavik: { name: "Reykjavik", lat: 64.1466, lng: -21.9426, tz: "Atlantic/Reykjavik" },
+  tromso: { name: "Tromso", lat: 69.6492, lng: 18.9553, tz: "Europe/Oslo" },
+  ushuaia: { name: "Ushuaia", lat: -54.8019, lng: -68.303, tz: "America/Argentina/Ushuaia" },
+  london: { name: "London", lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
+  stockholm: { name: "Stockholm", lat: 59.3293, lng: 18.0686, tz: "Europe/Stockholm" },
+  helsinki: { name: "Helsinki", lat: 60.1699, lng: 24.9384, tz: "Europe/Helsinki" },
+  oulu: { name: "Oulu", lat: 65.0121, lng: 25.4651, tz: "Europe/Helsinki" },
+  copenhagen: { name: "Copenhagen", lat: 55.6761, lng: 12.5683, tz: "Europe/Copenhagen" },
+  paris: { name: "Paris", lat: 48.8566, lng: 2.3522, tz: "Europe/Paris" },
+  berlin: { name: "Berlin", lat: 52.52, lng: 13.405, tz: "Europe/Berlin" },
+  mecca: { name: "Mecca", lat: 21.4225241, lng: 39.8261818, tz: "Asia/Riyadh" },
+  najaf: { name: "Najaf", lat: 32.0, lng: 44.336, tz: BAGHDAD_TZ },
+  baghdad: { name: "Baghdad", ...BAGHDAD_COORDS, tz: BAGHDAD_TZ },
+  svalbard: { name: "Svalbard", lat: 78.2232, lng: 15.6267, tz: "Arctic/Longyearbyen" }
+});
+
+const daySchedule = (city, civil, settings = {}) =>
+  AstroEngine.computeDaySchedule({ lat: city.lat, lng: city.lng }, civil, { method: "Jafari", ...settings }, { timeZone: city.tz });
+
+const solveAltitudeMs = (civil, city, angle, isMorning) => {
+  const h = AstroEngine.solveAltitudeUtcHours(civil.year, civil.month, civil.day, city.lat, city.lng, angle, isMorning);
+  return Number.isFinite(h) ? Math.trunc(Date.UTC(civil.year, civil.month - 1, civil.day) + h * 3600000) : NaN;
+};
+
 // === PART 1: Timing Windows Schema & Semantic Guards ===
 const VALID_RECURRENCES = new Set(["anytime", "daily", "weekly", "annual", "monthly"]);
 const VALID_PHASES = new Set(["day", "night", "both"]);
@@ -546,7 +584,7 @@ function validateTimingWindows(datasets) {
 
   // Declarative per-ID canonical timing-window regression rules
   const hasAll5 = ew => Array.isArray(ew?.prayer_triggers) && ALL_OBLIGATORY_PRAYERS.every(p => ew.prayer_triggers.includes(p));
-  const weekdayBuckets = datasets?.buckets?.weekday ?? readJson("data/calendar_schedule.json")?.buckets?.weekday ?? {};
+  const weekdayBuckets = resolveDatasets(datasets, ["buckets"]).buckets?.weekday ?? {};
   const TIMING_WINDOW_RULES = [
     {
       ids: ["51"], ew: { is_eve: true }, labelIncludes: ["ليلة الجمعة", "شعبان"],
@@ -758,22 +796,9 @@ const NAJAF_ENV = Object.freeze({
   cityTimeZone: BAGHDAD_TZ
 });
 
-function buildWorshipSlice(now, { hijri, hijriOffset } = {}) {
-  if (hijri !== undefined) state.hijri = hijri;
-  if (hijriOffset !== undefined) state.hijriOffset = hijriOffset;
-  invalidateWorshipCache();
-  const stations = buildWorshipStations(now);
-  return {
-    stations,
-    core: worshipCache.coreStations || stations.filter(s => s && s.isCore),
-    byId: new Map(stations.filter(s => s.rawItem).map(s => [s.rawItem.id, s]))
-  };
-}
-
 async function validateDevotionalTimingAccuracy(datasets) {
   const { errors, assert } = createAssert();
-  const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
+  const { full, buckets } = resolveDatasets(datasets, ["full", "buckets"]);
   const catalogDs = { full, buckets };
 
   // 1. Cross-tab alertPrefs sync reschedules alert timer & syncs SW
@@ -944,7 +969,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
       // Fix 4: Ramadan Sahar practices (140, 141, 142, 144, 145) stay parented to 'sahar' during entire last third
       const ramBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-03-10T21:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
       const lastThirdPlus10 = new Date(ramBase.sunnah.lastThirdOfTheNight.getTime() + 10 * 60000);
-      const { core: ramCore, byId: ramById } = buildWorshipSlice(lastThirdPlus10, { hijri: { year: 1447, month: 9, day: 21 } });
+      const { core: ramCore, map: ramById } = buildSlice(lastThirdPlus10, { hijri: { year: 1447, month: 9, day: 21 }, invalidate: true });
       const ramSahar = ramCore.find(s => s.id === "sahar");
       assert(ramSahar && lastThirdPlus10 >= ramSahar.time && lastThirdPlus10 <= ramSahar.endTime, "Fix 4: Ramadan sahar core station must be active during lastThirdOfTheNight");
       for (const id of [140, 141, 142, 144, 145]) {
@@ -956,7 +981,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
       const sumBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-06-21T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
       state.hijri = { year: 1448, month: 1, day: 6 };
       const checkParentAt = (ts, ids, expected, label) => {
-        const { byId: map } = buildWorshipSlice(ts);
+        const { map } = buildSlice(ts, { invalidate: true });
         for (const id of ids) {
           const st = map.get(id);
           assert(st && st.parentStationId === expected, `Fix 6 (${label}): ID ${id} expected '${expected}', got ${JSON.stringify(st?.parentStationId)}`);
@@ -973,7 +998,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
       const friBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-06-26T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
       state.hijri = { year: 1448, month: 1, day: 11 }; // Friday 11 Muharram 1448
       const dhuhrPlus15 = new Date(friBase.pt.dhuhr.getTime() + 15 * 60000);
-      const { byId: friDhuhrById } = buildWorshipSlice(dhuhrPlus15);
+      const { map: friDhuhrById } = buildSlice(dhuhrPlus15, { invalidate: true });
       for (const id of [37, 38, 52, 53]) {
         const st = friDhuhrById.get(id);
         const isActiveAtDhuhr = Boolean(st && st.time && st.endTime && dhuhrPlus15 >= st.time && dhuhrPlus15 <= st.endTime);
@@ -982,20 +1007,20 @@ async function validateDevotionalTimingAccuracy(datasets) {
       const st53 = friDhuhrById.get(53);
       assert(st53 && Math.abs(st53.time.getTime() - (friBase.pt.sunset.getTime() - 60 * 60000)) <= 1000 && Math.abs(st53.endTime.getTime() - friBase.pt.sunset.getTime()) <= 1000, `Fix 6b: ID 53 (Dua al-Simat) must span [sunset-60m, sunset] (got ${st53?.time?.toISOString()}..${st53?.endTime?.toISOString()})`);
       const asrPlus15 = new Date(friBase.pt.asr.getTime() + 15 * 60000);
-      const { byId: friAsrById } = buildWorshipSlice(asrPlus15);
+      const { map: friAsrById } = buildSlice(asrPlus15, { invalidate: true });
       for (const id of [37, 38, 52]) {
         const st = friAsrById.get(id);
         assert(st && asrPlus15 >= st.time && asrPlus15 <= st.endTime, `Fix 6b: Friday ID ${id} must be active at astronomical Asr+15m`);
       }
       const maghribPlus20 = new Date(friBase.pt.maghrib.getTime() + 20 * 60000);
-      const { byId: friMagById } = buildWorshipSlice(maghribPlus20);
+      const { map: friMagById } = buildSlice(maghribPlus20, { invalidate: true });
       for (const id of [444, 558, 559, 560, 561, 675, 696]) {
         const st = friMagById.get(id);
         const isActiveAtMag = Boolean(st && st.time && st.endTime && maghribPlus20 >= st.time && maghribPlus20 <= st.endTime);
         assert(!isActiveAtMag, `Fix 6b: Bedtime ID ${id} must be inactive at Maghrib+20m under default settings`);
       }
       const ishaPlus20 = new Date(friBase.pt.isha.getTime() + 20 * 60000);
-      const { byId: friIshaById } = buildWorshipSlice(ishaPlus20);
+      const { map: friIshaById } = buildSlice(ishaPlus20, { invalidate: true });
       for (const id of [444, 558, 559, 560, 561, 675, 696]) {
         const st = friIshaById.get(id);
         assert(st && st.untimed === true && st.parentStationId === "anytime_daily", `Fix 6b: Bedtime ID ${id} must live in أعمال اليوم (anytime_daily), not isha`);
@@ -1004,7 +1029,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
       // Fix 7: Upstream eve_deeds stays empty on ordinary nights while IDs 461 and 562 live in anytime_daily (أعمال اليوم)
       const ordBase = PrayerTiming.computePrayerTimes(BAGHDAD_COORDS, new Date("2026-07-21T09:00:00Z"), PrayerTiming.DEFAULT_TIMING_SETTINGS, { timeZone: BAGHDAD_TZ });
       const afterMid = new Date(ordBase.sunnah.middleOfTheNight.getTime() + 30 * 60000);
-      const { byId: ordById } = buildWorshipSlice(afterMid, { hijri: { year: 1448, month: 2, day: 7 } });
+      const { map: ordById } = buildSlice(afterMid, { hijri: { year: 1448, month: 2, day: 7 }, invalidate: true });
       const st461 = ordById.get(461);
       assert(st461 && st461.parentStationId !== "eve_deeds" && st461.parentStationId === "anytime_daily", `Fix 7: ordinary post-midnight item 461 must live in 'anytime_daily', not 'eve_deeds' (got ${JSON.stringify(st461?.parentStationId)})`);
       const eveList = worshipCache.groupedMafatih?.get("eve_deeds") || [];
@@ -1086,48 +1111,28 @@ async function validateDevotionalTimingAccuracy(datasets) {
   {
     assert(AstroEngine.HighLatitudeRule.recommended({ latitude: 51.5074 }) === AstroEngine.HighLatitudeRule.TwilightAngle && AstroEngine.HighLatitudeRule.recommended(59.9139) === AstroEngine.HighLatitudeRule.TwilightAngle && AstroEngine.HighLatitudeRule.recommended({ latitude: 48.0 }) === AstroEngine.HighLatitudeRule.MiddleOfTheNight && AstroEngine.HighLatitudeRule.recommended(BAGHDAD_COORDS.lat) === AstroEngine.HighLatitudeRule.MiddleOfTheNight, "Fix 5: HighLatitudeRule.recommended must return TwilightAngle above 48° and MiddleOfTheNight at <= 48°");
 
-    const solsticeCases = [
-      { name: "London 2026-06-21", lat: 51.5074, lng: -0.1278, tz: "Europe/London", civil: { year: 2026, month: 6, day: 21 } },
-      { name: "Berlin 2026-06-21", lat: 52.52, lng: 13.405, tz: "Europe/Berlin", civil: { year: 2026, month: 6, day: 21 } },
-      { name: "Oslo 2026-06-21", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo", civil: { year: 2026, month: 6, day: 21 } },
-      { name: "Stockholm 2026-06-21", lat: 59.3293, lng: 18.0686, tz: "Europe/Stockholm", civil: { year: 2026, month: 6, day: 21 } }
-    ];
-    for (const tc of solsticeCases) {
-      const s = AstroEngine.computeDaySchedule(
-        { lat: tc.lat, lng: tc.lng },
-        tc.civil,
-        { method: "Jafari", highLatitudeRule: "recommended" },
-        { timeZone: tc.tz }
-      );
+    const solsticeCivil = { year: 2026, month: 6, day: 21 };
+    for (const city of [ASTRO_CITIES.london, ASTRO_CITIES.berlin, ASTRO_CITIES.oslo, ASTRO_CITIES.stockholm]) {
+      const s = daySchedule(city, solsticeCivil, { highLatitudeRule: "recommended" });
       const expectedMid = Math.trunc(s.pt.sunset.getTime() + (s.nextFajr.getTime() - s.pt.sunset.getTime()) / 2);
       const ishaToMidMin = (s.sunnah.middleOfTheNight.getTime() - s.pt.isha.getTime()) / 60000;
-      assert(s.sunnah.middleOfTheNight.getTime() === expectedMid && ishaToMidMin >= 30, `Fix 5 (${tc.name}): TwilightAngle summer solstice must keep ishaToMid >= 30m (got ${ishaToMidMin.toFixed(1)}m)`);
+      assert(s.sunnah.middleOfTheNight.getTime() === expectedMid && ishaToMidMin >= 30, `Fix 5 (${city.name} 2026-06-21): TwilightAngle summer solstice must keep ishaToMid >= 30m (got ${ishaToMidMin.toFixed(1)}m)`);
     }
 
     const finiteFajrCases = [
-      { name: "Paris 2026-05-15", lat: 48.8566, lng: 2.3522, tz: "Europe/Paris", civil: { year: 2026, month: 5, day: 15 } },
-      { name: "London 2026-05-15", lat: 51.5074, lng: -0.1278, tz: "Europe/London", civil: { year: 2026, month: 5, day: 15 } },
-      { name: "Berlin 2026-05-15", lat: 52.52, lng: 13.405, tz: "Europe/Berlin", civil: { year: 2026, month: 5, day: 15 } },
-      { name: "Oslo 2026-04-10", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo", civil: { year: 2026, month: 4, day: 10 } }
+      { city: ASTRO_CITIES.paris, civil: { year: 2026, month: 5, day: 15 } },
+      { city: ASTRO_CITIES.london, civil: { year: 2026, month: 5, day: 15 } },
+      { city: ASTRO_CITIES.berlin, civil: { year: 2026, month: 5, day: 15 } },
+      { city: ASTRO_CITIES.oslo, civil: { year: 2026, month: 4, day: 10 } }
     ];
-    for (const tc of finiteFajrCases) {
-      const s = AstroEngine.computeDaySchedule(
-        { lat: tc.lat, lng: tc.lng },
-        tc.civil,
-        { method: "Jafari", highLatitudeRule: "recommended" },
-        { timeZone: tc.tz }
-      );
-      const dayStart = Date.UTC(tc.civil.year, tc.civil.month - 1, tc.civil.day);
-      const astroFajrH = AstroEngine.solveAltitudeUtcHours(tc.civil.year, tc.civil.month, tc.civil.day, tc.lat, tc.lng, -16, true);
-      const astroFajrMs = Math.trunc(dayStart + astroFajrH * 3600000);
-      assert(Number.isFinite(astroFajrH) && Math.abs(s.pt.fajr.getTime() - astroFajrMs) <= 1000, `Fix 5 (${tc.name}): finite astronomical 16-deg Fajr must be preserved (expected ${new Date(astroFajrMs).toISOString()}, got ${s.pt.fajr.toISOString()})`);
+    for (const { city, civil } of finiteFajrCases) {
+      const s = daySchedule(city, civil, { highLatitudeRule: "recommended" });
+      const astroFajrMs = solveAltitudeMs(civil, city, -16, true);
+      const dateStr = `${civil.year}-${String(civil.month).padStart(2, "0")}-${String(civil.day).padStart(2, "0")}`;
+      assert(Number.isFinite(astroFajrMs) && Math.abs(s.pt.fajr.getTime() - astroFajrMs) <= 1000, `Fix 5 (${city.name} ${dateStr}): finite astronomical 16-deg Fajr must be preserved (expected ${new Date(astroFajrMs).toISOString()}, got ${s.pt.fajr.toISOString()})`);
     }
 
-    for (const city of [
-      { name: "Paris", lat: 48.8566, lng: 2.3522, tz: "Europe/Paris" },
-      { name: "London", lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
-      { name: "Berlin", lat: 52.52, lng: 13.405, tz: "Europe/Berlin" }
-    ]) {
+    for (const city of [ASTRO_CITIES.paris, ASTRO_CITIES.london, ASTRO_CITIES.berlin]) {
       let prevFajrTod = null;
       let prevIshaTod = null;
       let maxJump = 0;
@@ -1135,12 +1140,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
         const dt = new Date(Date.UTC(2026, 0, 1 + d));
         const civil = { year: dt.getUTCFullYear(), month: dt.getUTCMonth() + 1, day: dt.getUTCDate() };
         const base = Date.UTC(civil.year, civil.month - 1, civil.day);
-        const s = AstroEngine.computeDaySchedule(
-          { lat: city.lat, lng: city.lng },
-          civil,
-          { method: "Jafari", highLatitudeRule: "recommended" },
-          { timeZone: city.tz }
-        );
+        const s = daySchedule(city, civil, { highLatitudeRule: "recommended" });
         const fajrTod = (s.pt.fajr.getTime() - base) / 60000;
         const ishaTod = (s.pt.isha.getTime() - base) / 60000;
         if (prevFajrTod !== null) {
@@ -1169,50 +1169,79 @@ async function validateDevotionalTimingAccuracy(datasets) {
       () => {
         const getSliceAndPayloadFor = (isoStr, hijri, hijriOffset = 0) => {
           const now = new Date(isoStr);
-          const slice = buildWorshipSlice(now, { hijri, hijriOffset });
+          const slice = buildSlice(now, { hijri, hijriOffset, invalidate: true });
           return { slice, payload: buildSwSchedulePayload(now, slice.stations || slice.core) };
         };
         const findSaharDeed = (payload, dayPrefix) => payload.stations.find(s => s.tag.startsWith(`${dayPrefix}-deed-141-`) && s.isDeedAlert === true);
+        const najafLastThirdMs = civil => najafTimes(civil).sunnah.lastThirdOfTheNight.getTime();
 
-        // 11 Ramadan 1447 (2026-02-28) pre-Fajr & daytime: individual Sahar deed (deed_141) aligns with lastThirdOfTheNight (< 2m day-over-day delta) and coarse sahar group alert is omitted
-        const baseFeb28 = najafTimes({ year: 2026, month: 2, day: 28 });
-        const baseMar01 = najafTimes({ year: 2026, month: 3, day: 1 });
-        const { payload: preFajrPayload } = getSliceAndPayloadFor("2026-02-28T00:30:00+03:00", { year: 1447, month: 9, day: 11 });
-        assert(!preFajrPayload.stations.some(s => s.id === "sahar"), "Fix 8: coarse sahar group alert must be replaced by individual timed Sahar deeds");
-        const sahar28 = findSaharDeed(preFajrPayload, "2026-02-28");
-        const sahar01 = findSaharDeed(preFajrPayload, "2026-03-01");
-        assert(sahar28 && Math.abs(sahar28.timeMs - baseFeb28.sunnah.lastThirdOfTheNight.getTime()) <= 1000, `Fix 8: 2026-02-28 Ramadan Sahar deed (deed_141) must align with lastThirdOfTheNight (expected ${baseFeb28.sunnah.lastThirdOfTheNight.toISOString()}, got ${sahar28 ? new Date(sahar28.timeMs).toISOString() : "missing"})`);
-        assert(sahar01 && Math.abs(sahar01.timeMs - baseMar01.sunnah.lastThirdOfTheNight.getTime()) <= 1000, `Fix 8: 2026-03-01 Ramadan Sahar deed (deed_141) must align with lastThirdOfTheNight (expected ${baseMar01.sunnah.lastThirdOfTheNight.toISOString()}, got ${sahar01 ? new Date(sahar01.timeMs).toISOString() : "missing"})`);
-        const dayOverDayDeltaMin = Math.abs((sahar01.timeMs - sahar28.timeMs) - 86400000) / 60000;
-        assert(dayOverDayDeltaMin < 2, `Fix 8: 2026-02-28 -> 2026-03-01 Ramadan Sahar deed day-over-day delta must be < 2m (got ${dayOverDayDeltaMin.toFixed(2)}m)`);
+        const ramadanSaharScenarios = [
+          {
+            iso: "2026-02-28T00:30:00+03:00", hijri: { year: 1447, month: 9, day: 11 },
+            noCoarseSahar: true,
+            alignChecks: [
+              { dayPrefix: "2026-02-28", civil: { year: 2026, month: 2, day: 28 }, msg: "Fix 8: 2026-02-28 Ramadan Sahar deed (deed_141) must align with lastThirdOfTheNight" },
+              { dayPrefix: "2026-03-01", civil: { year: 2026, month: 3, day: 1 }, msg: "Fix 8: 2026-03-01 Ramadan Sahar deed (deed_141) must align with lastThirdOfTheNight" }
+            ],
+            dayOverDayPair: ["2026-02-28", "2026-03-01"]
+          },
+          {
+            iso: "2026-02-17T01:00:00+03:00", hijri: { year: 1447, month: 8, day: 29 },
+            alignChecks: [{ dayPrefix: "2026-02-17", civil: { year: 2026, month: 2, day: 17 }, msg: "Fix 8: 29 Sha'ban -> 1 Ramadan boundary (2026-02-17 deed_141) must align with lastThirdOfTheNight" }]
+          },
+          {
+            iso: "2026-03-18T12:00:00+03:00", hijri: { year: 1447, month: 9, day: 29 },
+            alignChecks: [{ dayPrefix: "2026-03-18", civil: { year: 2026, month: 3, day: 18 }, msg: "Fix 8: 29 Ramadan -> 30 Ramadan (2026-03-18 deed_141) must align with lastThirdOfTheNight" }],
+            absent: [{ dayPrefix: "2026-03-19", msg: "Fix 8: 30 Ramadan -> 1 Shawwal (2026-03-19) must not emit Ramadan-only Sahar deed_141" }]
+          },
+          {
+            iso: "2026-03-18T01:00:00+03:00", hijri: { year: 1447, month: 9, day: 30 }, hijriOffset: 1,
+            absent: [{ dayPrefix: "2026-03-18", msg: "Fix 8: hijriOffset=+1 on 2026-03-18 must shift upcoming night to 1 Shawwal (no Ramadan Sahar deed_141)" }],
+            present: [{ dayPrefix: "2026-03-17", msg: "Fix 8: ongoing 30 Ramadan night (2026-03-17) must retain its Sahar deed_141 before Fajr" }]
+          }
+        ];
 
-        // Boundary 1: 29 Sha'ban 1447 (2026-02-17) evening is 1 Ramadan night -> 2026-02-17 Sahar deed aligns with lastThirdOfTheNight
-        const baseFeb17 = najafTimes({ year: 2026, month: 2, day: 17 });
-        const saharRam1 = findSaharDeed(getSliceAndPayloadFor("2026-02-17T01:00:00+03:00", { year: 1447, month: 8, day: 29 }).payload, "2026-02-17");
-        assert(saharRam1 && Math.abs(saharRam1.timeMs - baseFeb17.sunnah.lastThirdOfTheNight.getTime()) <= 1000, "Fix 8: 29 Sha'ban -> 1 Ramadan boundary (2026-02-17 deed_141) must align with lastThirdOfTheNight");
-
-        // Boundary 2: 29 Ramadan -> 30 Ramadan (lastThird) vs 30 Ramadan -> 1 Shawwal (no Ramadan Sahar deed, UI sahar station returns to nextFajr - 45m)
-        const baseMar18 = najafTimes({ year: 2026, month: 3, day: 18 });
-        const baseMar19 = najafTimes({ year: 2026, month: 3, day: 19 });
-        const { payload: ram29Payload } = getSliceAndPayloadFor("2026-03-18T12:00:00+03:00", { year: 1447, month: 9, day: 29 });
-        const saharRam30 = findSaharDeed(ram29Payload, "2026-03-18");
-        const saharShawwal1 = findSaharDeed(ram29Payload, "2026-03-19");
-        assert(saharRam30 && Math.abs(saharRam30.timeMs - baseMar18.sunnah.lastThirdOfTheNight.getTime()) <= 1000, "Fix 8: 29 Ramadan -> 30 Ramadan (2026-03-18 deed_141) must align with lastThirdOfTheNight");
-        assert(!saharShawwal1, "Fix 8: 30 Ramadan -> 1 Shawwal (2026-03-19) must not emit Ramadan-only Sahar deed_141");
-
-        // hijriOffset = +1 on 2026-03-18 shifts that night to 1 Shawwal -> no Ramadan Sahar deed_141 for 2026-03-18 (while ongoing 30 Ramadan night 2026-03-17 still has deed_141)
-        const { payload: offsetShawwalPayload } = getSliceAndPayloadFor("2026-03-18T01:00:00+03:00", { year: 1447, month: 9, day: 30 }, 1);
-        assert(!findSaharDeed(offsetShawwalPayload, "2026-03-18"), "Fix 8: hijriOffset=+1 on 2026-03-18 must shift upcoming night to 1 Shawwal (no Ramadan Sahar deed_141)");
-        assert(findSaharDeed(offsetShawwalPayload, "2026-03-17"), "Fix 8: ongoing 30 Ramadan night (2026-03-17) must retain its Sahar deed_141 before Fajr");
+        for (const sc of ramadanSaharScenarios) {
+          const { payload } = getSliceAndPayloadFor(sc.iso, sc.hijri, sc.hijriOffset ?? 0);
+          if (sc.noCoarseSahar) {
+            assert(!payload.stations.some(s => s.id === "sahar"), "Fix 8: coarse sahar group alert must be replaced by individual timed Sahar deeds");
+          }
+          for (const chk of sc.alignChecks || []) {
+            const expectedMs = najafLastThirdMs(chk.civil);
+            const deed = findSaharDeed(payload, chk.dayPrefix);
+            assert(deed && Math.abs(deed.timeMs - expectedMs) <= 1000, `${chk.msg} (expected ${new Date(expectedMs).toISOString()}, got ${deed ? new Date(deed.timeMs).toISOString() : "missing"})`);
+          }
+          if (sc.dayOverDayPair) {
+            const [d1, d2] = sc.dayOverDayPair.map(p => findSaharDeed(payload, p));
+            const deltaMin = Math.abs((d2.timeMs - d1.timeMs) - 86400000) / 60000;
+            assert(deltaMin < 2, `Fix 8: ${sc.dayOverDayPair[0]} -> ${sc.dayOverDayPair[1]} Ramadan Sahar deed day-over-day delta must be < 2m (got ${deltaMin.toFixed(2)}m)`);
+          }
+          for (const chk of sc.absent || []) assert(!findSaharDeed(payload, chk.dayPrefix), chk.msg);
+          for (const chk of sc.present || []) assert(findSaharDeed(payload, chk.dayPrefix), chk.msg);
+        }
 
         // Fix 8b: Daytime (12:00+03:00) UI stations & SW payload on Ramadan boundaries match after-Maghrib Sahar within 1s
-        const daySaharRam1 = findSaharDeed(getSliceAndPayloadFor("2026-02-17T12:00:00+03:00", { year: 1447, month: 8, day: 29 }, 0).payload, "2026-02-17");
-        const eveSaharRam1 = findSaharDeed(getSliceAndPayloadFor("2026-02-17T19:00:00+03:00", { year: 1447, month: 8, day: 29 }, 0).payload, "2026-02-17");
-        assert(daySaharRam1 && eveSaharRam1 && Math.abs(daySaharRam1.timeMs - eveSaharRam1.timeMs) <= 1000, `Fix 8b: Daytime 29 Sha'ban Sahar deed must match after-Maghrib Sahar deed (day=${daySaharRam1?.timeMs}, eve=${eveSaharRam1?.timeMs})`);
-
-        const daySaharShw1 = (getSliceAndPayloadFor("2026-03-19T12:00:00+03:00", { year: 1447, month: 9, day: 30 }, 0).slice.stations || []).find(s => s.id === "sahar");
-        const eveSaharShw1 = (getSliceAndPayloadFor("2026-03-19T19:00:00+03:00", { year: 1447, month: 9, day: 30 }, 0).slice.stations || []).find(s => s.id === "sahar");
-        assert(daySaharShw1 && eveSaharShw1 && Math.abs(daySaharShw1.time.getTime() - eveSaharShw1.time.getTime()) <= 1000 && Math.abs(daySaharShw1.time.getTime() - (baseMar19.nextFajr.getTime() - 45 * 60000)) <= 1000, `Fix 8b: Daytime 30 Ramadan UI Sahar must match after-Maghrib Shawwal Sahar (day=${daySaharShw1?.time?.getTime()}, eve=${eveSaharShw1?.time?.getTime()})`);
+        const dayVsEveParityCases = [
+          {
+            dayIso: "2026-02-17T12:00:00+03:00", eveIso: "2026-02-17T19:00:00+03:00",
+            hijri: { year: 1447, month: 8, day: 29 },
+            extractMs: res => findSaharDeed(res.payload, "2026-02-17")?.timeMs,
+            msg: "Fix 8b: Daytime 29 Sha'ban Sahar deed must match after-Maghrib Sahar deed"
+          },
+          {
+            dayIso: "2026-03-19T12:00:00+03:00", eveIso: "2026-03-19T19:00:00+03:00",
+            hijri: { year: 1447, month: 9, day: 30 },
+            extractMs: res => (res.slice.stations || []).find(s => s.id === "sahar")?.time?.getTime(),
+            expectedMs: najafTimes({ year: 2026, month: 3, day: 19 }).nextFajr.getTime() - 45 * 60000,
+            msg: "Fix 8b: Daytime 30 Ramadan UI Sahar must match after-Maghrib Shawwal Sahar"
+          }
+        ];
+        for (const pc of dayVsEveParityCases) {
+          const dayMs = pc.extractMs(getSliceAndPayloadFor(pc.dayIso, pc.hijri, 0));
+          const eveMs = pc.extractMs(getSliceAndPayloadFor(pc.eveIso, pc.hijri, 0));
+          const expectedOk = pc.expectedMs === undefined || Math.abs(dayMs - pc.expectedMs) <= 1000;
+          assert(Number.isFinite(dayMs) && Number.isFinite(eveMs) && Math.abs(dayMs - eveMs) <= 1000 && expectedOk, `${pc.msg} (day=${dayMs}, eve=${eveMs})`);
+        }
       }
     );
   }
@@ -1247,9 +1276,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
               scheduleNextStationAlert: undefined,
               syncScheduleToServiceWorker: undefined
             },
-            cleanup() {
-              coreHooks.scheduleNextStationAlert?.(new Date(), [], []);
-            }
+            clearAlertSchedule: true
           },
           async () => {
           const emptyRes = coreHooks.scheduleNextStationAlert(new Date(), []);
@@ -1522,7 +1549,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
       },
       () => {
         // 19 Ramadan 1447 night in Najaf: sahar has deeds and must remain Hero-eligible; eve_deeds stays heroEligible === false
-        const { core: ramCore } = buildWorshipSlice(new Date("2026-03-08T22:00:00+03:00"), { hijri: { year: 1447, month: 9, day: 19 } });
+        const { core: ramCore } = buildSlice(new Date("2026-03-08T22:00:00+03:00"), { hijri: { year: 1447, month: 9, day: 19 }, invalidate: true });
         const heroRes1 = WorshipSchedule.filterWorshipSchedule(ramCore, worshipCache.groupedMafatih || null, [], state.timerFilters);
         const heroRes2 = WorshipSchedule.filterWorshipSchedule(ramCore, worshipCache.groupedMafatih || null, [], state.timerFilters);
         assert(heroRes1 === heroRes2, "Fix 13: repeated Hero filterWorshipSchedule calls with worshipCache.groupedMafatih || null must hit cache");
@@ -1532,7 +1559,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
         assert(!ramEve || ramEve.heroEligible === false, "Fix 13: eve_deeds must remain excluded from Hero countdown (heroEligible === false)");
 
         // Non-Ramadan night (15 Shawwal 1447): empty sahar must remain hidden
-        const { core: shwCore } = buildWorshipSlice(new Date("2026-04-03T22:00:00+03:00"), { hijri: { year: 1447, month: 10, day: 15 } });
+        const { core: shwCore } = buildSlice(new Date("2026-04-03T22:00:00+03:00"), { hijri: { year: 1447, month: 10, day: 15 }, invalidate: true });
         const shwHero = WorshipSchedule.filterWorshipSchedule(shwCore, worshipCache.groupedMafatih || null, [], state.timerFilters);
         assert(!shwHero.coreStations.some(s => s.id === "sahar"), "Fix 13: non-Ramadan empty sahar must remain hidden from Hero station list");
       }
@@ -1556,7 +1583,7 @@ async function validateDevotionalTimingAccuracy(datasets) {
 
   // 15. Home taqibat classifier uses deed role (purpose_specific, trigger_position, obligatory prayer_triggers) instead of main chapter substring
   {
-    const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
+    const { homeIndex } = resolveDatasets(datasets, ["homeIndex"]);
     const homeById = new Map(homeIndex.map(it => [it.id, it]));
     const expectedNonTaqibatIds = [9, 573, 431, 432, 542, 439, 440, 442, 443, 365, 503];
     const expectedTaqibatIds = [104, 150, 305, 413, 424, 427, 436, 437];
@@ -1675,27 +1702,6 @@ function isFiniteDate(d) {
   return d instanceof Date && Number.isFinite(d.getTime());
 }
 
-const ASTRO_CITIES = Object.freeze({
-  oslo: { name: "Oslo", lat: 59.9139, lng: 10.7522, tz: "Europe/Oslo" },
-  reykjavik: { name: "Reykjavik", lat: 64.1466, lng: -21.9426, tz: "Atlantic/Reykjavik" },
-  tromso: { name: "Tromso", lat: 69.6492, lng: 18.9553, tz: "Europe/Oslo" },
-  ushuaia: { name: "Ushuaia", lat: -54.8019, lng: -68.303, tz: "America/Argentina/Ushuaia" },
-  london: { name: "London", lat: 51.5074, lng: -0.1278, tz: "Europe/London" },
-  stockholm: { name: "Stockholm", lat: 59.3293, lng: 18.0686, tz: "Europe/Stockholm" },
-  helsinki: { name: "Helsinki", lat: 60.1699, lng: 24.9384, tz: "Europe/Helsinki" },
-  oulu: { name: "Oulu", lat: 65.0121, lng: 25.4651, tz: "Europe/Helsinki" },
-  copenhagen: { name: "Copenhagen", lat: 55.6761, lng: 12.5683, tz: "Europe/Copenhagen" },
-  paris: { name: "Paris", lat: 48.8566, lng: 2.3522, tz: "Europe/Paris" },
-  berlin: { name: "Berlin", lat: 52.52, lng: 13.405, tz: "Europe/Berlin" },
-  mecca: { name: "Mecca", lat: 21.4225241, lng: 39.8261818, tz: "Asia/Riyadh" },
-  najaf: { name: "Najaf", lat: 32.0, lng: 44.336, tz: BAGHDAD_TZ },
-  baghdad: { name: "Baghdad", ...BAGHDAD_COORDS, tz: BAGHDAD_TZ },
-  svalbard: { name: "Svalbard", lat: 78.2232, lng: 15.6267, tz: "Arctic/Longyearbyen" }
-});
-
-const daySchedule = (city, civil, settings = {}) =>
-  AstroEngine.computeDaySchedule({ lat: city.lat, lng: city.lng }, civil, { method: "Jafari", ...settings }, { timeZone: city.tz });
-
 const coreStationsFromSchedule = (s, extra = {}) =>
   WorshipSchedule.buildCoreWorshipStations({
     dayPt: s.pt, eveningPt: s.pt, eveningSunnah: s.sunnah,
@@ -1705,11 +1711,6 @@ const coreStationsFromSchedule = (s, extra = {}) =>
 
 const hasNocturnalOrder = s =>
   s.pt.sunset <= s.pt.maghrib && s.pt.maghrib <= s.pt.isha && s.pt.isha < s.sunnah.middleOfTheNight;
-
-const solveAltitudeMs = (civil, city, angle, isMorning) => {
-  const h = AstroEngine.solveAltitudeUtcHours(civil.year, civil.month, civil.day, city.lat, city.lng, angle, isMorning);
-  return Number.isFinite(h) ? Math.trunc(Date.UTC(civil.year, civil.month - 1, civil.day) + h * 3600000) : NaN;
-};
 
 export function validateAstroEngine() {
   const { errors, assert } = createAssert();
@@ -2295,17 +2296,18 @@ function baghdadTimes(dateOrIso, settings = PrayerTiming.DEFAULT_TIMING_SETTINGS
 
 function buildSlice(now, opts = {}) {
   if (opts.hijri !== undefined) state.hijri = opts.hijri ? { ...opts.hijri } : null;
+  if (opts.hijriOffset !== undefined) state.hijriOffset = opts.hijriOffset;
   if (opts.showShuruq !== undefined) state.showShuruq = opts.showShuruq;
   if (opts.showAsrFadila !== undefined) state.showAsrFadila = opts.showAsrFadila;
   if (opts.showIshaOpt !== undefined) state.showIshaOpt = opts.showIshaOpt;
   if (opts.hijriDayBuckets !== undefined) state.hijriDayBuckets = opts.hijriDayBuckets;
   if (opts.calendarSchedule !== undefined) state.calendarSchedule = opts.calendarSchedule;
-  if (opts.invalidate) coreHooks.invalidateWorshipCache();
+  if (opts.invalidate) (coreHooks.invalidateWorshipCache || invalidateWorshipCache)();
   else worshipCache.key = "";
   const stations = buildWorshipStations(now);
   return {
     stations,
-    core: worshipCache.coreStations || [],
+    core: worshipCache.coreStations || stations.filter(s => s && s.isCore),
     grouped: worshipCache.groupedMafatih || new Map(),
     standaloneTimed: Array.isArray(worshipCache.standaloneTimedDeeds) ? worshipCache.standaloneTimedDeeds : [],
     anytime: Array.isArray(worshipCache.anytimeDeeds) ? worshipCache.anytimeDeeds : [],
@@ -2522,9 +2524,7 @@ function indexOfId(list, id) {
 function validateScheduleOrdering(datasets) {
   const { errors, assert } = createAssert();
 
-  const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
+  const { full, buckets, schedule } = resolveDatasets(datasets);
 
   withFullCatalogWorshipEnv(
     {
@@ -2686,9 +2686,7 @@ function diffSets(expected, actual) {
 function validateOccasionFallback(datasets) {
   const { errors, assert } = createAssert();
 
-  const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
+  const { full, buckets, schedule } = resolveDatasets(datasets);
 
   withWorshipEnv(
     {
@@ -2915,9 +2913,7 @@ const DUAL_PHASE_ALL_DAY_CASES = [
 function validateOccasionNotificationRouting(datasets) {
   const { errors, assert } = createAssert();
 
-  const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
+  const { full, buckets, schedule } = resolveDatasets(datasets);
 
   // 1. Verify MAJOR_HIJRI_OCCASION_MAP completeness (18 occasions: 5 eve + 13 day)
   assert(MAJOR_HIJRI_OCCASION_MAP.size === 18, `MAJOR_HIJRI_OCCASION_MAP must contain 18 major occasions, got ${MAJOR_HIJRI_OCCASION_MAP.size}`);
@@ -3079,9 +3075,7 @@ const OFF_TIMES_PAGE_IDS = [405, 406, 407, 480, 505];
 
 async function validateFastingTaxonomy(datasets) {
   const { errors, assert } = createAssert();
-  const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
+  const { full, buckets, schedule } = resolveDatasets(datasets);
   const byId = new Map(full.map(it => [it.id, it]));
 
   // 1. التصنيفات (تقسيم عام): كل عمل في تصنيف معروف، وكل تصنيف غير فارغ، و«تعلم» و«التعقيبات والأذكار» مضبوطان
@@ -3559,8 +3553,7 @@ function getStationById(coreStations, id) {
 
 function validateDynamicStationAttachment(datasets) {
   const { errors, assert, check } = createAssert();
-  const full = datasets?.full ?? readJson("data/mafatih_full.json");
-  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
+  const { full, buckets } = resolveDatasets(datasets, ["full", "buckets"]);
 
   if (!check(!(!Array.isArray(full) || full.length === 0), "data/mafatih_full.json must be a non-empty array")) return { name: "dynamic-station-attachment", ok: false, errors, summary: "empty dataset" };
 
@@ -3619,61 +3612,6 @@ function validateDynamicStationAttachment(datasets) {
         const d14 = resolveDeedStationDirect(byId.get(id), ctx1400, false);
         assert(d14.resolvedWindow && t1400 >= d14.resolvedWindow.start && t1400 <= d14.resolvedWindow.end && activeDaytime.has(d14.parentStationId), `14:00 dual-phase ID ${id}: expected active daytime station`);
       }
-
-      const slice1400 = buildSlice(t1400);
-      checkAttachments("14:00", slice1400.map, [
-        { ids: DAILY_POST_PRAYER_IDS, parent: ["dhuhr", "asr"] },
-        { ids: DAILY_PRE_PRAYER_IDS, parent: "asr" },
-        { ids: [410], parent: "morning_deeds", standalone: false },
-        { ids: [461, ...BEDTIME_ISHA_IDS], parent: "anytime_daily" },
-        { ids: [462, 463, 464, 465, 467], parent: "anytime_daily", untimed: true },
-        { absent: [543, 405, 406, 407, 39, 391, 396, 397, 398, 399, 400, 412, 425] }
-      ]);
-
-      // Active-first sorting check for mafatihTimed stations at 14:00
-      let sawNonActive = false;
-      for (const st of slice1400.stations.filter(s => !s.isCore && !s.untimed && s.time && s.endTime)) {
-        if (!(t1400 >= st.time && t1400 <= st.endTime)) sawNonActive = true;
-        else if (sawNonActive) { errors.push(`buildWorshipStations mafatihTimed not sorted active-first: ${st.id}`); break; }
-      }
-
-      // 19:05 active Ghuroob: morning-evening deeds must not attach to ended morning stations
-      const slice1905 = buildSlice(t1905);
-      const endedMorning = new Set(["subh", "morning_deeds"]);
-      for (const id of MORNING_EVENING_IDS) {
-        const entry = slice1905.map.get(id);
-        const parentCore = entry ? getStationById(slice1905.core, entry.parentStationId) : null;
-        assert(Boolean(entry) && !endedMorning.has(entry.parentStationId) && Boolean(parentCore) && t1905 <= parentCore.endTime, `19:05 ID ${id}: must attach to active evening station, got ${JSON.stringify(entry?.parentStationId)}`);
-        if (GHUROOB_EVENING_IDS.includes(id)) assert(entry?.parentStationId === "ghuroob", `19:05 ID ${id}: expected ghuroob`);
-        if (id === 552) assert(entry?.parentStationId === "maghrib", "19:05 ID 552: expected upcoming maghrib");
-      }
-      checkAttachments("19:05", slice1905.map, [
-        { ids: [52, 447], parent: "ghuroob" },
-        { absent: [39, 391, 396, 397, 398, 399, 400, 412, 425] }
-      ]);
-
-      // 19:20 twilight (after sunset, before Maghrib) & 20:00 post-Maghrib rollover
-      const slice1920 = buildSlice(t1920);
-      const ghuroob1920 = getStationById(slice1920.core, "ghuroob");
-      assert(Boolean(ghuroob1920) && t1920 >= ghuroob1920.time && t1920 <= ghuroob1920.endTime, "19:20: ghuroob core station must stay active until eveningPt.maghrib");
-      checkAttachments("19:20", slice1920.map, [
-        { ids: [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS], parent: "maghrib" },
-        { ids: [...BEDTIME_ISHA_IDS, 461], parent: "anytime_daily" },
-        { ids: [441, 550, 9, 447, 448, 554, 556, 557], parent: "ghuroob", activeAt: t1920 },
-        { absent: [39, 391, 396, 397, 398, 399, 400, 412, 425] }
-      ]);
-      const slice2000 = buildSlice(t2000);
-      for (const id of [441, 550]) {
-        const st = slice2000.map.get(id);
-        const durMins = st ? Math.round((st.endTime.getTime() - st.time.getTime()) / 60000) : -1;
-        assert(Boolean(st) && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-06-22" && durMins !== 30, `20:00 sunset->maghrib ID ${id}: expected paired next-day window`);
-      }
-
-      // 10:30 daylight hours 5 & 6 -> standalone_timed; Fajr+5m -> bayn removed, morning deeds grouped in morning_deeds
-      checkAttachments("10:30", buildSlice(t1030).map, [{ ids: [453, 454], parent: "standalone_timed", standalone: true }]);
-      const sliceFajr5 = buildSlice(fajrPlus5);
-      assert(!getStationById(sliceFajr5.core, "bayn"), "bayn core station must be completely removed");
-      checkAttachments("fajr+5m", sliceFajr5.map, [{ ids: [404, 410], parent: "morning_deeds", standalone: false }]);
 
       // Cache-key & prayer-period-bucket boundary invalidation table
       for (const [label, b, a, withBucket] of [
@@ -3742,7 +3680,84 @@ function validateDynamicStationAttachment(datasets) {
       const friBase = baghdadTimes("2026-12-18T12:00:00Z");
       const MORNING_OFFSET14_IDS = [50, 52, 306, 447, 448, 549, 551, 552, 553, 554, 556, 557];
 
+      const endedMorning = new Set(["subh", "morning_deeds"]);
       const sliceScenarios = [
+        {
+          label: "14:00",
+          now: t1400, hijri: null, showAsrFadila: false, showIshaOpt: false,
+          rules: [
+            { ids: DAILY_POST_PRAYER_IDS, parent: ["dhuhr", "asr"] },
+            { ids: DAILY_PRE_PRAYER_IDS, parent: "asr" },
+            { ids: [433], parent: "subh", triggerPos: "after" },
+            { ids: [404, 410], parent: "morning_deeds", standalone: false },
+            { ids: [461, ...BEDTIME_ISHA_IDS], parent: "anytime_daily" },
+            { ids: [462, 463, 464, 465, 467], parent: "anytime_daily", untimed: true },
+            { absent: [543, 405, 406, 407, 39, 391, 396, 397, 398, 399, 400, 412, 425] }
+          ],
+          check: sl => {
+            let sawNonActive = false;
+            for (const st of sl.stations.filter(s => !s.isCore && !s.untimed && s.time && s.endTime)) {
+              if (!(t1400 >= st.time && t1400 <= st.endTime)) sawNonActive = true;
+              else if (sawNonActive) { errors.push(`buildWorshipStations mafatihTimed not sorted active-first: ${st.id}`); break; }
+            }
+          }
+        },
+        {
+          label: "19:05",
+          now: t1905, hijri: null,
+          rules: [
+            { ids: [52, 447], parent: "ghuroob" },
+            { absent: [39, 391, 396, 397, 398, 399, 400, 412, 425] }
+          ],
+          check: sl => {
+            for (const id of MORNING_EVENING_IDS) {
+              const entry = sl.map.get(id);
+              const parentCore = entry ? getStationById(sl.core, entry.parentStationId) : null;
+              assert(Boolean(entry) && !endedMorning.has(entry.parentStationId) && Boolean(parentCore) && t1905 <= parentCore.endTime, `19:05 ID ${id}: must attach to active evening station, got ${JSON.stringify(entry?.parentStationId)}`);
+              if (GHUROOB_EVENING_IDS.includes(id)) assert(entry?.parentStationId === "ghuroob", `19:05 ID ${id}: expected ghuroob`);
+              if (id === 552) assert(entry?.parentStationId === "maghrib", "19:05 ID 552: expected upcoming maghrib");
+            }
+          }
+        },
+        {
+          label: "19:20",
+          now: t1920, hijri: null,
+          rules: [
+            { ids: [...DAILY_POST_PRAYER_IDS, ...DAILY_PRE_PRAYER_IDS], parent: "maghrib" },
+            { ids: [...BEDTIME_ISHA_IDS, 461], parent: "anytime_daily" },
+            { ids: [441, 550, 9, 447, 448, 554, 556, 557], parent: "ghuroob", activeAt: t1920 },
+            { absent: [39, 391, 396, 397, 398, 399, 400, 412, 425] }
+          ],
+          check: sl => {
+            const ghuroob1920 = getStationById(sl.core, "ghuroob");
+            assert(Boolean(ghuroob1920) && t1920 >= ghuroob1920.time && t1920 <= ghuroob1920.endTime, "19:20: ghuroob core station must stay active until eveningPt.maghrib");
+          }
+        },
+        {
+          label: "20:00",
+          now: t2000, hijri: null,
+          rules: [],
+          check: sl => {
+            for (const id of [441, 550]) {
+              const st = sl.map.get(id);
+              const durMins = st ? Math.round((st.endTime.getTime() - st.time.getTime()) / 60000) : -1;
+              assert(Boolean(st) && TzDate.getCivilDateKey(st.time, BAGHDAD_TZ) === "2026-06-22" && durMins !== 30, `20:00 sunset->maghrib ID ${id}: expected paired next-day window`);
+            }
+          }
+        },
+        {
+          label: "10:30",
+          now: t1030, hijri: null,
+          rules: [{ ids: [453, 454], parent: "standalone_timed", standalone: true }]
+        },
+        {
+          label: "fajr+5m",
+          now: fajrPlus5, hijri: null,
+          rules: [{ ids: [404, 410], parent: "morning_deeds", standalone: false }],
+          check: sl => {
+            assert(!getStationById(sl.core, "bayn"), "bayn core station must be completely removed");
+          }
+        },
         {
           label: "Friday Eve (weekly vs ref_notes)",
           now: new Date("2026-12-17T15:30:00Z"), hijri: { year: 1448, month: 7, day: 8 },
@@ -3871,12 +3886,44 @@ function validateDynamicStationAttachment(datasets) {
           label: "Fajr+25m (12-5 Dhu al-Hijjah)",
           now: afterBayn, hijri: { year: 1448, month: 12, day: 5 },
           rules: [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [9, 404, 410, 182, ...MORNING_OFFSET14_IDS], parent: "morning_deeds", standalone: false }]
+        },
+        {
+          label: "Non-Friday (Sunday 2026-06-21) #52 drawer isolation",
+          now: t1400, hijri: null, showAsrFadila: true, showIshaOpt: false,
+          rules: [],
+          check: sl => {
+            assert((sl.grouped.get("morning_deeds") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must appear in morning_deeds drawer");
+            assert((sl.grouped.get("ghuroob") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must appear in ghuroob drawer");
+            assert(!(sl.grouped.get("asr") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must NOT appear in asr drawer");
+          }
+        },
+        ...[["5 Dhul-Hijjah Fajr+5m", fajrPlus5], ["5 Dhul-Hijjah 14:00", t1400], ["5 Dhul-Hijjah 19:05", t1905]].map(([lbl, dt]) => ({
+          label: lbl,
+          now: dt, hijri: { year: 1448, month: 12, day: 5 }, showAsrFadila: false, showIshaOpt: false,
+          rules: [],
+          check: sl => {
+            assert((sl.grouped.get("morning_deeds") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in morning_deeds drawer`);
+            assert((sl.grouped.get("ghuroob") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in ghuroob drawer`);
+          }
+        })),
+        {
+          label: "Ramadan last_third+10m",
+          now: lastThirdPlus10, hijri: { year: 1447, month: 9, day: 21 }, showAsrFadila: false, showIshaOpt: false,
+          rules: [],
+          check: sl => {
+            for (const id of [140, 141, 142, 144, 145]) {
+              const st = sl.map.get(id);
+              const parentCore = st ? getStationById(sl.core, st.parentStationId) : null;
+              const parentCat = parentCore ? WorshipSchedule.getStationFilterCategory(parentCore) : null;
+              assert(Boolean(st) && Boolean(parentCore) && lastThirdPlus10 >= parentCore.time && lastThirdPlus10 <= parentCore.endTime && parentCat !== "nightPrayer" && parentCat !== "nawafil", `Ramadan last_third+10m ID ${id}: expected active visible parent`);
+            }
+          }
         }
       ];
 
       for (const sc of sliceScenarios) {
         const sl = buildSlice(sc.now, sc);
-        checkAttachments(sc.label, sl.map, sc.rules);
+        if (sc.rules?.length) checkAttachments(sc.label, sl.map, sc.rules);
         if (sc.check) sc.check(sl);
       }
 
@@ -3911,19 +3958,6 @@ function validateDynamicStationAttachment(datasets) {
             assert(gAsr.has(52), `${lbl}: Friday asr drawer must retain Dua al-Asharat #52`);
           }
         }
-        // Non-Friday (Sunday 2026-06-21): #52 must be in morning_deeds & ghuroob only, never in asr
-        buildSlice(t1400, { showAsrFadila: true, showIshaOpt: false });
-        assert((worshipCache.groupedMafatih.get("morning_deeds") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must appear in morning_deeds drawer");
-        assert((worshipCache.groupedMafatih.get("ghuroob") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must appear in ghuroob drawer");
-        assert(!(worshipCache.groupedMafatih.get("asr") || []).some(d => d?.rawItem?.id === 52), "Non-Friday: #52 must NOT appear in asr drawer");
-
-        // 5 Dhul-Hijjah: #182 must appear in both morning_deeds and ghuroob across morning, midday, and Ghuroob
-        for (const [lbl, dt] of [["5 Dhul-Hijjah Fajr+5m", fajrPlus5], ["5 Dhul-Hijjah 14:00", t1400], ["5 Dhul-Hijjah 19:05", t1905]]) {
-          buildSlice(dt, { hijri: { year: 1448, month: 12, day: 5 } });
-          assert((worshipCache.groupedMafatih.get("morning_deeds") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in morning_deeds drawer`);
-          assert((worshipCache.groupedMafatih.get("ghuroob") || []).some(d => d?.rawItem?.id === 182), `${lbl}: #182 must appear in ghuroob drawer`);
-        }
-
         // Phase-tagged occasion deeds (without prayer_triggers) must remain strictly single-phase (never fan out across day/night drawers)
         const phaseTaggedIds = new Set(
           [...byId.values()]
@@ -4012,19 +4046,9 @@ function validateDynamicStationAttachment(datasets) {
         }
       }
       state.showAsrFadila = false; state.showIshaOpt = false;
-      checkAttachments("14:00 Subh/Morning", slice1400.map, [{ ids: [433], parent: "subh", triggerPos: "after" }, { ids: [404, 410], parent: "morning_deeds", standalone: false }]);
       for (const id of [52, 447]) {
         const item = byId.get(id);
         assert(WorshipSchedule.resolveParentStationId(item, "timed", "fajr", classifyWorshipItem(item), false, false) === "morning_deeds", `Direct fajr resolveParentStationId ID ${id}: expected 'morning_deeds'`);
-      }
-
-      // Ramadan last_third+10m: Sahar deeds must attach to an active visible parent (not nightPrayer/nawafil)
-      const ramLastThird = buildSlice(lastThirdPlus10, { hijri: { year: 1447, month: 9, day: 21 } });
-      for (const id of [140, 141, 142, 144, 145]) {
-        const st = ramLastThird.map.get(id);
-        const parentCore = st ? getStationById(ramLastThird.core, st.parentStationId) : null;
-        const parentCat = parentCore ? WorshipSchedule.getStationFilterCategory(parentCore) : null;
-        assert(Boolean(st) && Boolean(parentCore) && lastThirdPlus10 >= parentCore.time && lastThirdPlus10 <= parentCore.endTime && parentCat !== "nightPrayer" && parentCat !== "nawafil", `Ramadan last_third+10m ID ${id}: expected active visible parent`);
       }
 
       // 18-19. Dual-phase sunrise occasions + showShuruq=true checks (m-304, m-9, 207, 257, 258, 259, 261, 262)
@@ -4337,9 +4361,7 @@ function validateDynamicStationAttachment(datasets) {
 
 async function validateNormArMemoization(datasets) {
   const { errors, assert } = createAssert();
-  const homeIndex = datasets?.homeIndex ?? readJson("data/mafatih_home_index.json");
-  const schedule = datasets?.schedule ?? readJson("data/calendar_schedule.json").rules;
-  const buckets = datasets?.buckets ?? readJson("data/calendar_schedule.json").buckets;
+  const { homeIndex, schedule, buckets } = resolveDatasets(datasets, ["homeIndex", "schedule", "buckets"]);
 
   // 1. Direct unit checks on getOrComputeItemNormField (non-object, empty, caching, in-place mutation invalidation)
   assert(getOrComputeItemNormField(null, "_normTitle", "title") === "", "getOrComputeItemNormField(null) must return empty string");

@@ -194,19 +194,17 @@ export async function validateTracker() {
   const { doc: trackerDoc, byId } = createMockDocument({ presets: ["snack", "tracker"], elements: TRACKER_DOM_ELEMENTS });
   await withMockEnv(
     {
+      preset: "worship",
       globals: { document: trackerDoc, localStorage: ls1 },
       state: [
-        "hijri", "hijriOffset", "worshipHistory", "stations",
-        "coords", "location", "calcSettings",
+        "worshipHistory",
         "historyRangeDays", "trackerSelectedDateKey", "renderedTabs",
         "dirtyTabs", "qadaLedger", "tasbih"
       ],
+      clearAlertSchedule: true,
       cleanup() {
         worshipCache.key = "";
         try { dismissToast(); } catch {}
-        if (typeof coreHooks.scheduleNextStationAlert === "function") {
-          try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
-        }
       }
     },
     async () => {
