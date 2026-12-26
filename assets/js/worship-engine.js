@@ -21,7 +21,7 @@ import AstroEngine, {
   getSunsetBoundaries,
   invalidateSunsetBoundaryCache
 } from "./astro-engine.js";
-import { lookupDayBucketIds } from "./state.js";
+import { lookupDayBucketIds, createLazyModuleLoader } from "./state.js";
 import {
   getActiveTimeZone,
   getIslamicDayContext,
@@ -1355,32 +1355,25 @@ const IFTAR_GRACE_MS = 20 * 60000;
 
 const intOrZero = v => (Number.isInteger(v) ? v : 0);
 
-let dayRuleMatcherFn = null;
-let dayRuleMatcherPromise = null;
+const dayRuleMatcherLoader = createLazyModuleLoader(() => import("./day-rule-matcher.js"), {
+  map: mod => (typeof mod?.matchOccasionsForDate === "function" ? mod.matchOccasionsForDate : null),
+  onLoad(matcherFn) {
+    if (matcherFn && !state.hijriDayBuckets) {
+      invalidateWorshipCache();
+      coreHooks.renderWorshipTimes?.();
+    }
+  },
+  onError: () => null
+});
 
 function ensureDayRuleMatcherLoaded() {
-  if (dayRuleMatcherFn) return Promise.resolve(dayRuleMatcherFn);
-  if (dayRuleMatcherPromise) return dayRuleMatcherPromise;
-  dayRuleMatcherPromise = import("./day-rule-matcher.js")
-    .then(mod => {
-      dayRuleMatcherFn = typeof mod?.matchOccasionsForDate === "function" ? mod.matchOccasionsForDate : null;
-      if (dayRuleMatcherFn && !state.hijriDayBuckets) {
-        invalidateWorshipCache();
-        coreHooks.renderWorshipTimes?.();
-      }
-      return dayRuleMatcherFn;
-    })
-    .catch(() => {
-      dayRuleMatcherPromise = null;
-      return null;
-    });
-  return dayRuleMatcherPromise;
+  return dayRuleMatcherLoader.load();
 }
 
 if (typeof process !== "undefined" && process.versions?.node) {
   const mod = await import("./day-rule-matcher.js").catch(() => null);
   if (typeof mod?.matchOccasionsForDate === "function") {
-    dayRuleMatcherFn = mod.matchOccasionsForDate;
+    dayRuleMatcherLoader.set(mod.matchOccasionsForDate);
   }
 }
 
@@ -2074,7 +2067,7 @@ function getDailyBaseCacheKey(cachedBase, scheduleCtx, dayCtx, nowMs) {
   const solarPhase = (dayCtx && dayCtx.solarPhase) || ((isAfterSunset || isPreFajr) ? "night" : "day");
   const hasBuckets = state.hijriDayBuckets ? 1 : 0;
   const hasSchedule = state.calendarSchedule ? 1 : 0;
-  const hasDayRuleMatcher = dayRuleMatcherFn ? 1 : 0;
+  const hasDayRuleMatcher = dayRuleMatcherLoader.get() ? 1 : 0;
   return `${baseKey}|${hijriTag}|${hijriKey}|${hijriOffset}|${solarPhase}|${isPreFajr ? 1 : 0}|${inSunsetToMaghribTwilight ? 1 : 0}|${inIftarGrace ? 1 : 0}|${inMidnightCatchup ? 1 : 0}|${hasBuckets}|${hasSchedule}|${hasDayRuleMatcher}|${state.data.length}`;
 }
 
@@ -2196,9 +2189,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     isPreFajr,
     calendarDaySunnah,
     dayPt,
-    eveningPt,
     eveningSunnah,
-    ongoingNight,
     schedulePt,
     endOfNight
   } = scheduleCtx;
@@ -2336,6 +2327,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
   } else {
     // Runtime occasion adapter fallback: surface annual and monthly Hijri occasions before daily deeds
     if (activeOccHijri) {
+      const dayRuleMatcherFn = dayRuleMatcherLoader.get();
       if (!dayRuleMatcherFn) {
         if (state.dataLoaded && !state.dataPromise) {
           ensureDayRuleMatcherLoaded();

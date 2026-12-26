@@ -5,6 +5,7 @@ import TzDate, {
   normalizeCalcSettings,
   serializeCalcSettingsKey,
   AR_DAY_FORMS,
+  AR_REMAINING_FORMS,
   MAX_TIMEOUT_MS,
   clearTimer
 } from "../state.js";
@@ -161,7 +162,7 @@ const QADA_ALLOWED_BACKUP_KEYS = new Set([
 ]);
 
 const QADA_DAY_FORMS = AR_DAY_FORMS.oblique;
-const QADA_REMAINING_FORMS = Object.freeze({ one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" });
+const QADA_REMAINING_FORMS = AR_REMAINING_FORMS;
 const QADA_PACE_DAY_FORMS = Object.freeze({ one: "يوم قضاء واحد", two: "يومي قضاء", few: "أيام قضاء", many: "يوم قضاء", other: "يوم قضاء" });
 const QADA_PRAYER_FORMS = Object.freeze({ one: "صلاة واحدة", two: "صلاتان", few: "صلوات", many: "صلاة", other: "صلاة" });
 const QADA_FASTING_DAY_FORMS = Object.freeze({ one: "يوم صيام واحد", two: "يومي صيام", few: "أيام صيام", many: "يوم صيام", other: "يوم صيام" });

@@ -1,7 +1,7 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
 import * as StateMod from "../state.js";
-import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, announceStatus, formatArCount, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
+import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, announceStatus, formatFilteredDeedsStatus, createLazyModuleLoader, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
 import { $$, buildEmptyStateNode } from "../ui-helpers.js";
 import {
   toast,
@@ -155,22 +155,9 @@ const deedDrawerMetaCache = new WeakMap();
 const drawerSearchHayCache = new WeakMap();
 const shelfSearchHayCache = new WeakMap();
 
-let searchHelpersMod = null;
-let searchHelpersModPromise = null;
+const searchHelpersLoader = createLazyModuleLoader(() => import("../search-helpers.js"));
 export function loadSearchHelpersModule() {
-  if (searchHelpersMod) return Promise.resolve(searchHelpersMod);
-  if (!searchHelpersModPromise) {
-    searchHelpersModPromise = import("../search-helpers.js")
-      .then(mod => {
-        searchHelpersMod = mod;
-        return mod;
-      })
-      .catch(err => {
-        searchHelpersModPromise = null;
-        throw err;
-      });
-  }
-  return searchHelpersModPromise;
+  return searchHelpersLoader.load();
 }
 
 let drawerDoneIconTpl = null;
@@ -250,6 +237,7 @@ function getHomeDeedExtraSearchText(deed, surface, useSpecific) {
 function getCachedDeedSearchHay(cache, deed, extra) {
   if (!deed || typeof deed !== "object") return "";
   const name = deed.name || "";
+  const searchHelpersMod = searchHelpersLoader.get();
   const enriched = Boolean(searchHelpersMod);
   const cached = cache.get(deed);
   if (cached && cached.name === name && cached.extra === extra && cached.enriched === enriched) return cached.hay;
@@ -287,6 +275,7 @@ export function compileHomeDeedQuery(rawQuery, onReady = null) {
   const raw = typeof rawQuery === "string" ? rawQuery.trim() : "";
   const normQuery = raw ? normArSearch(raw) : "";
   if (!normQuery) return null;
+  const searchHelpersMod = searchHelpersLoader.get();
   if (searchHelpersMod && typeof searchHelpersMod.getSearchQuerySpec === "function") {
     const spec = searchHelpersMod.getSearchQuerySpec(raw);
     return spec ? { rawQuery: raw, normQuery, spec, tokens: spec.tokens, pending: false } : null;
@@ -304,6 +293,7 @@ export function compileHomeDeedQuery(rawQuery, onReady = null) {
 export function matchesHomeDeedQuery(deed, compiledQuery, surface = "drawer") {
   if (!compiledQuery) return true;
   if (!deed || typeof deed !== "object") return false;
+  const searchHelpersMod = searchHelpersLoader.get();
   if (
     compiledQuery.spec &&
     searchHelpersMod &&
@@ -553,16 +543,11 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   const matchSig = `${dateKey}|${stationId}|${usePhases ? 1 : 0}|${sigParts.join(",")}`;
   const announceMatches = () => {
     if (!announce) return;
-    const countLabel = formatArCount(visibleDeeds.length, {
-      one: "عمل واحد",
-      two: "عملان",
-      few: "أعمال",
-      many: "عملاً",
-      other: "عمل"
+    const statusMsg = formatFilteredDeedsStatus(visibleDeeds.length, {
+      query: normQuery,
+      remainingOnly,
+      scopeLabel: "في هذا الوقت"
     });
-    const statusMsg = normQuery
-      ? `تم العثور على ${countLabel} مطابقة للبحث`
-      : (remainingOnly ? `يُعرض ${countLabel} متبقٍ في هذا الوقت` : `يُعرض ${countLabel} في هذا الوقت`);
     announceStatus(statusMsg);
   };
   if (listEl._renderSig === matchSig && !listEl._cancelBatch) {

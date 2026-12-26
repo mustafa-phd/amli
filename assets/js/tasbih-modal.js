@@ -158,7 +158,6 @@ const {
 
 let editingCustomPresetId = null;
 let pendingDeletePresetId = null;
-let pendingDeletePresetIndex = -1;
 let openTasbihDropdownPrefix = null;
 let tasbihAutoCloseOnComplete = false;
 let tasbihOnCompleteCallback = null;
@@ -180,7 +179,6 @@ const TASBIH_SUBMODAL_REGISTRY = {
     triggerEl: null,
     onBeforeClose() {
       pendingDeletePresetId = null;
-      pendingDeletePresetIndex = -1;
     }
   },
   custom: {
@@ -414,7 +412,6 @@ function openTasbihDeleteConfirm(presetId, triggerEl = null) {
   const root = prepareTasbihSubModalRoot("delete");
   if (!root) return deleteTasbihCustomPreset(presetId);
   pendingDeletePresetId = found.id;
-  pendingDeletePresetIndex = idx;
   const msgEl = $("#tasbihDeleteConfirmText");
   if (msgEl) msgEl.textContent = `هل تريد حذف الذكر المحفوظ «${found.label}»؟ لا يمكن التراجع عن هذا الإجراء.`;
   return presentTasbihSubModal("delete", root, triggerEl);

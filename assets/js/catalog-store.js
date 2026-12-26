@@ -1,13 +1,11 @@
 // Route-scoped ES module: lean cold-boot catalog loader, state hydration, manifest hash checks, and lazy IndexedDB sync wrappers.
-import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, indexSourcesCatalog, onFirstUserInteraction, clearTimer, syncSavedDeedMetaCache } from "./state.js";
+import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, indexSourcesCatalog, onFirstUserInteraction, clearTimer, syncSavedDeedMetaCache, createLazyModuleLoader } from "./state.js";
 
 const MAFATIH_IDB_CATALOG_KEY = "bundle_v1";
 const MAFATIH_IDB_HOME_CATALOG_KEY = "bundle_home_v1";
 const IDB_READ_TIMEOUT_MS = 1500;
 const CATALOG_MANIFEST_URL = "./data/catalog_manifest.json";
 
-let catalogSyncMod = null;
-let catalogSyncModPromise = null;
 let pendingColdPersistBundle = null;
 let pendingColdManifestPromise = null;
 let cancelColdPersistListener = null;
@@ -28,7 +26,7 @@ function flushPendingColdCatalogPersist() {
 
 function scheduleColdCatalogPersist(bundle) {
   if (!bundle || !Array.isArray(bundle.data) || !bundle.data.length) return;
-  if (catalogSyncMod || typeof document === "undefined" || typeof document.addEventListener !== "function") {
+  if (catalogSyncLoader.get() || typeof document === "undefined" || typeof document.addEventListener !== "function") {
     pendingColdPersistBundle = null;
     if (cancelColdPersistListener) {
       cancelColdPersistListener();
@@ -51,23 +49,16 @@ function scheduleColdCatalogPersist(bundle) {
   }, { includeVisibilityHidden: true });
 }
 
-function loadCatalogSyncModule() {
-  if (catalogSyncMod) return Promise.resolve(catalogSyncMod);
-  if (!catalogSyncModPromise) {
-    catalogSyncModPromise = import("./catalog-sync.js")
-      .then(mod => {
-        catalogSyncMod = mod;
-        if (pendingColdPersistBundle) {
-          flushPendingColdCatalogPersist();
-        }
-        return mod;
-      })
-      .catch(err => {
-        catalogSyncModPromise = null;
-        throw err;
-      });
+const catalogSyncLoader = createLazyModuleLoader(() => import("./catalog-sync.js"), {
+  onLoad() {
+    if (pendingColdPersistBundle) {
+      flushPendingColdCatalogPersist();
+    }
   }
-  return catalogSyncModPromise;
+});
+
+function loadCatalogSyncModule() {
+  return catalogSyncLoader.load();
 }
 
 function scheduleIdlePersist(fn, timeoutMs = 2000) {
@@ -508,7 +499,7 @@ function loadCatalogInBackground(catalogNeeds) {
   const hasFullWarmFlag = hasLocalStorage && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_FULL_KEY) === "1";
   const isScopeWarm = useHomeIndex ? hasHomeWarmFlag : hasFullWarmFlag;
   const isLegacyWarmOnly = hasLocalStorage && !hasHomeWarmFlag && !hasFullWarmFlag && safeGetStorageItem(MAFATIH_CATALOG_IDB_WARM_KEY) === "1";
-  const hasCachedDb = Boolean(catalogSyncMod?.hasCachedLibraryDb?.());
+  const hasCachedDb = Boolean(catalogSyncLoader.get()?.hasCachedLibraryDb?.());
   const skipColdIdbRead = Boolean(!hasCachedDb && hasLocalStorage && !isScopeWarm && !isLegacyWarmOnly);
 
   const warmReadPromise = skipColdIdbRead

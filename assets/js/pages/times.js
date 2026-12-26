@@ -18,6 +18,9 @@ import {
   setSvgIcon,
   announceStatus,
   formatArCount,
+  AR_DEED_FORMS,
+  formatFilteredDeedsStatus,
+  createLazyModuleLoader,
   notifyBackupDataChanged,
   isViewportMinWidth,
   hasUserActivated,
@@ -110,36 +113,24 @@ function openTimesDeed(rawItem, { triggerEl = null } = {}) {
   openItemReader(rawItem, { dateObj: state.hijri, triggerEl, from: "times" });
 }
 
-let timesInteractionsMod = null;
-let timesInteractionsModPromise = null;
+const timesInteractionsLoader = createLazyModuleLoader(() => import("./times-interactions.js"));
 function loadTimesInteractionsModule() {
-  if (timesInteractionsMod) return Promise.resolve(timesInteractionsMod);
-  if (!timesInteractionsModPromise) {
-    timesInteractionsModPromise = import("./times-interactions.js")
-      .then(mod => {
-        timesInteractionsMod = mod;
-        return mod;
-      })
-      .catch(err => {
-        timesInteractionsModPromise = null;
-        throw err;
-      });
-  }
-  return timesInteractionsModPromise;
+  return timesInteractionsLoader.load();
 }
 
 function runWithTimesInteractions(fn, guard = null) {
-  if (timesInteractionsMod) return fn(timesInteractionsMod, getTimesInteractionsCtx());
+  const mod = timesInteractionsLoader.get();
+  if (mod) return fn(mod, getTimesInteractionsCtx());
   loadTimesInteractionsModule()
-    .then(mod => {
-      if (mod && (!guard || guard())) fn(mod, getTimesInteractionsCtx());
+    .then(loaded => {
+      if (loaded && (!guard || guard())) fn(loaded, getTimesInteractionsCtx());
     })
     .catch(() => {});
   return undefined;
 }
 
 function warmTimesInteractions() {
-  if (timesInteractionsMod || timesInteractionsModPromise) return;
+  if (timesInteractionsLoader.get() || timesInteractionsLoader.isPending()) return;
   if (typeof navigator !== "undefined" && navigator.connection?.saveData) return;
   loadTimesInteractionsModule().catch(() => {});
 }
@@ -802,9 +793,10 @@ function bindWorshipDrawerToggle(wrap, toggleBtn, panel, list) {
       return;
     }
     worshipRenderState.openDrawers.add(sid);
-    if (timesInteractionsMod) {
+    const interactionsMod = timesInteractionsLoader.get();
+    if (interactionsMod) {
       if (wrap._meta) {
-        timesInteractionsMod.populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid }, getTimesInteractionsCtx());
+        interactionsMod.populateDrawerList(panel, list, wrap._meta.attachedDeeds, toggleBtn, { dateKey: wrap._meta.dateKey, stationId: sid }, getTimesInteractionsCtx());
       }
       setDrawerOpenState(wrap, toggleBtn, panel, true);
       return;
@@ -1282,8 +1274,9 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
       refs.toolbar = bar;
     }
   }
-  if (timesInteractionsMod) {
-    timesInteractionsMod.syncAnytimeShelfToolbar(shelf, anytimeDeeds, getTimesInteractionsCtx());
+  const interactionsMod = timesInteractionsLoader.get();
+  if (interactionsMod) {
+    interactionsMod.syncAnytimeShelfToolbar(shelf, anytimeDeeds, getTimesInteractionsCtx());
     return;
   }
   const bar = refs.toolbar;
@@ -1401,13 +1394,7 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
   applyAnytimeShelfOpenState(shelf, isOpen);
   const badgeText = isLoadingShell
     ? "…"
-    : formatArCount(anytimeDeeds.length, {
-      one: "عمل واحد",
-      two: "عملان",
-      few: "أعمال",
-      many: "عملاً",
-      other: "عمل"
-    });
+    : formatArCount(anytimeDeeds.length, AR_DEED_FORMS.nominative);
   if (refs.countEl && refs.countEl.textContent !== badgeText) {
     refs.countEl.textContent = badgeText;
   }
@@ -1423,9 +1410,10 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
   const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
   const showShelfToolbar = !isLoadingShell && anytimeDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
   const rawShelfQuery = showShelfToolbar && shelfFilter.query ? shelfFilter.query : "";
+  const interactionsMod = timesInteractionsLoader.get();
   let compiledShelfQuery = null;
-  if (rawShelfQuery && timesInteractionsMod && typeof timesInteractionsMod.compileHomeDeedQuery === "function") {
-    compiledShelfQuery = timesInteractionsMod.compileHomeDeedQuery(rawShelfQuery, () => {
+  if (rawShelfQuery && interactionsMod && typeof interactionsMod.compileHomeDeedQuery === "function") {
+    compiledShelfQuery = interactionsMod.compileHomeDeedQuery(rawShelfQuery, () => {
       if (!shelf || !shelf._refs || shelf._refs.panel.hidden) return;
       const curRaw = typeof shelfFilter.query === "string" ? shelfFilter.query.trim() : "";
       if (!curRaw || curRaw !== compiledShelfQuery.rawQuery) return;
@@ -1440,8 +1428,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
   const visibleDeeds = isLoadingShell ? [] : anytimeDeeds.filter(deed => {
     const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
     if (shelfRemainingOnly && dId && getItemProgress(dateKey, dId).done) return false;
-    if (compiledShelfQuery && timesInteractionsMod && typeof timesInteractionsMod.matchesHomeDeedQuery === "function") {
-      if (!timesInteractionsMod.matchesHomeDeedQuery(deed, compiledShelfQuery, "shelf")) return false;
+    if (compiledShelfQuery && interactionsMod && typeof interactionsMod.matchesHomeDeedQuery === "function") {
+      if (!interactionsMod.matchesHomeDeedQuery(deed, compiledShelfQuery, "shelf")) return false;
     } else if (shelfFallbackTokens && shelfFallbackTokens.length) {
       const hay = normArSearch(`${deed.name || ""} ${WorshipSchedule.formatShelfDeedSearchMeta(deed)}`);
       for (let i = 0; i < shelfFallbackTokens.length; i++) {
@@ -1460,8 +1448,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     cancelAnytimeShelfBatch(refs);
     if (isLoadingShell) {
       reconcileChildOrder(refs.grid, []);
-    } else if (visibleDeeds.length === 0 && anytimeDeeds.length > 0 && timesInteractionsMod) {
-      const emptyEl = timesInteractionsMod.buildShelfEmptyNode(
+    } else if (visibleDeeds.length === 0 && anytimeDeeds.length > 0 && interactionsMod) {
+      const emptyEl = interactionsMod.buildShelfEmptyNode(
         shelf,
         anytimeDeeds,
         { isLoadingShell, shelfQuery, shelfRemainingOnly, shelfFilter },
@@ -1567,16 +1555,11 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     if (visibleDeeds.length === 0 && anytimeDeeds.length > 0) {
       announceStatus(shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال ومناسبات اليوم.");
     } else {
-      const countLabel = formatArCount(visibleDeeds.length, {
-        one: "عمل واحد",
-        two: "عملان",
-        few: "أعمال",
-        many: "عملاً",
-        other: "عمل"
+      const statusMsg = formatFilteredDeedsStatus(visibleDeeds.length, {
+        query: shelfQuery,
+        remainingOnly: shelfRemainingOnly,
+        scopeLabel: "في أعمال اليوم"
       });
-      const statusMsg = shelfQuery
-        ? `تم العثور على ${countLabel} مطابقة للبحث`
-        : (shelfRemainingOnly ? `يُعرض ${countLabel} متبقٍ في أعمال اليوم` : `يُعرض ${countLabel} في أعمال اليوم`);
       announceStatus(statusMsg);
     }
   }
@@ -2656,7 +2639,8 @@ function flushWorshipToggleRender() {
         dispatchForegroundAlertCycle(new Date(), getCoreStations(), { syncSw: true });
       }
     };
-    if (timesInteractionsMod) applyAlerts(timesInteractionsMod);
+    const interactionsMod = timesInteractionsLoader.get();
+    if (interactionsMod) applyAlerts(interactionsMod);
     else loadTimesInteractionsModule().then(applyAlerts).catch(() => {});
   }
 }

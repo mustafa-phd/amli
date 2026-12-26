@@ -1,5 +1,5 @@
 // Page entry module: Display, Typography, Offline Library Pack & Data Settings (settings.html).
-import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, isolateLtr, cancelRaf, clearTimer, normalizeQadaLedger, getRequiredDetailBuckets } from "../state.js";
+import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, AR_DEED_FORMS, isolateLtr, cancelRaf, clearTimer, normalizeQadaLedger, getRequiredDetailBuckets } from "../state.js";
 import { $$, isOfflineNow, prefersReducedMotion, relocateFocusBeforeStateChange } from "../ui-helpers.js";
 import "../astro-engine.js";
 import {
@@ -519,7 +519,7 @@ function renderOfflineLibraryCard() {
       statusEl.textContent = "جارٍ التحقق من الحزم المحفوظة محلياً...";
     } else if (isReady) {
       const totalItems = Array.isArray(state.data) && state.data.length > 0 ? state.data.length : 696;
-      const itemsText = formatArCount(totalItems, { one: "عمل واحد", two: "عملان", few: "أعمال", many: "عملاً", other: "عمل" });
+      const itemsText = formatArCount(totalItems, AR_DEED_FORMS.nominative);
       statusEl.textContent = `تم حفظ جميع الحزم (${cachedCount} من ${total} • ${itemsText}) للقراءة دون إنترنت.`;
     } else {
       const totalText = formatArCount(total, { one: "حزمة واحدة", two: "حزمتين", few: "حزم", many: "حزمة", other: "حزمة" });

@@ -1,6 +1,6 @@
 // Page entry module: My Library & Custom Collections (library.html).
-import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, cancelRaf, readSavedDeedMetaCache } from "../state.js";
-import { $$, setFieldError, clearFieldError } from "../ui-helpers.js";
+import { $, el, coreHooks, DEFAULT_COLLECTION_ID, BOOKMARKS_KEY, COLLECTIONS_KEY, readLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, readSavedDeedMetaCache } from "../state.js";
+import { $$, setFieldError, clearFieldError, syncPaginatedDeedFooter } from "../ui-helpers.js";
 import "../astro-engine.js";
 import { focusElementSafely, appendNodesInFrames } from "../state.js";
 import { preserveFocusAcrossRender, escapeAttrVal, renderDataPending } from "../ui-helpers.js";
@@ -41,7 +41,9 @@ import {
 } from "../search-helpers.js";
 import * as CollectionsPrefs from "../collections-prefs.js";
 
-function createLibCard(it, _halfFocus = false, showShelf = false, dateObj = null, _showTemporalBadge = false, options = null) {
+const EXTRA_DEED_FORMS = Object.freeze({ one: "عمل إضافي واحد", two: "عملين إضافيين", few: "أعمال إضافية", many: "عملاً إضافياً", other: "عمل إضافي" });
+
+function createLibCard(it, showShelf = false, dateObj = null, options = null) {
   const itemId = "m-" + it.id;
   const resolveDateObj = () => dateObj || state.hijri;
   const dateKey = getHijriDateKey(resolveDateObj());
@@ -459,21 +461,16 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
   };
 
   const syncPickerFooter = (shownLen, totalLen, focusTargetOnHide = null) => {
-    if (footerEl) {
-      footerEl.hidden = false;
-    }
-    if (countEl) {
-      countEl.textContent = `عرض ${shownLen} من ${formatArCount(totalLen, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" })}`;
-    }
-    if (moreBtn) {
-      const remaining = totalLen - shownLen;
-      moreBtn.hidden = remaining <= 0;
-      if (remaining > 0) {
-        moreBtn.textContent = `عرض المزيد (${formatArCount(remaining, { one: "متبقٍ واحد", two: "متبقيان", few: "متبقية", many: "متبقياً", other: "متبقٍ" })})`;
-      } else {
-        focusElementSafely(focusTargetOnHide);
-      }
-    }
+    syncPaginatedDeedFooter({
+      footerEl,
+      countEl,
+      moreBtn,
+      shownCount: shownLen,
+      totalCount: totalLen,
+      alwaysShowOf: true,
+      focusTargetOnHide,
+      useHideAndMoveFocus: false
+    });
   };
 
   const limit = Math.max(DEED_PICKER_PAGE_SIZE, Number(activePickerState.limit) || DEED_PICKER_PAGE_SIZE);
@@ -503,7 +500,7 @@ function renderCollectionDeedPickerList({ announce = false, frameChunked = false
       activePickerState.renderedCount = prevCount + nextSlice.length;
       syncPickerFooter(activePickerState.renderedCount, filtered.length, firstNewRow);
       focusElementSafely(firstNewRow);
-      announceStatus(`تم تحميل ${formatArCount(nextSlice.length, { one: "عمل إضافي واحد", two: "عملين إضافيين", few: "أعمال إضافية", many: "عملاً إضافياً", other: "عمل إضافي" })}، يُعرض الآن ${activePickerState.renderedCount} من ${filtered.length}`);
+      announceStatus(`تم تحميل ${formatArCount(nextSlice.length, EXTRA_DEED_FORMS)}، يُعرض الآن ${activePickerState.renderedCount} من ${filtered.length}`);
       return;
     }
   }
@@ -1024,7 +1021,7 @@ function bindCollectionBarOverflow(colBar) {
 }
 
 function formatLibraryMatchAnnouncement(shownCount, totalCount, trimmedQuery, scopeLabel, alwaysShowOf = false) {
-  const countText = formatArCount(totalCount, { one: "عمل واحد", two: "عملين", few: "أعمال", many: "عملاً", other: "عمل" });
+  const countText = formatArCount(totalCount, AR_DEED_FORMS.oblique);
   if (trimmedQuery) {
     return shownCount < totalCount
       ? `تم العثور على ${countText} في ${scopeLabel}، يُعرض منها ${shownCount}`
@@ -1338,12 +1335,9 @@ function renderLibraryTab(options = {}) {
     const removeLabel = selectedCol
       ? `إزالة «${it.title}» من «${selectedCol.name}»`
       : `إزالة «${it.title}» من المحفوظات`;
-    const card = createLibCard(it, false, true, null, false, {
+    const card = createLibCard(it, true, null, {
       removeLabel,
       onRemove: (_item, removeBtn) => removeLibraryItemWithUndo(it, selectedCol, removeBtn),
-      showCompleteBtn: false,
-      showBookmarkIcon: false,
-      showVerifyBadge: false,
       showType: false,
       compactRemove: true
     });
@@ -1413,7 +1407,7 @@ function renderLibraryTab(options = {}) {
         else if (moreWrap.parentNode) moreWrap.parentNode.removeChild(moreWrap);
         const focusTarget = (typeof firstNewCard?.querySelector === "function" ? firstNewCard.querySelector("button.lib-card") : null) || firstNewCard || null;
         focusElementSafely(focusTarget);
-        if (addedCount > 0) announceStatus(`تم تحميل ${formatArCount(addedCount, { one: "عمل إضافي واحد", two: "عملين إضافيين", few: "أعمال إضافية", many: "عملاً إضافياً", other: "عمل إضافي" })}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
+        if (addedCount > 0) announceStatus(`تم تحميل ${formatArCount(addedCount, EXTRA_DEED_FORMS)}، يُعرض الآن ${renderedCount} من ${filteredItems.length}`);
       }
     }, `عرض المزيد (${filteredItems.length - renderedCount})`);
     moreWrap = el("div", { className: "lib-picker-footer" }, moreBtn);
