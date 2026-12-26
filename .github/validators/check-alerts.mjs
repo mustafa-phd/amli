@@ -988,6 +988,75 @@ async function validateAlertsAudio() {
       setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: AutoplayBlockedAudio });
       const autoplayBlockedRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة الفجر" });
       assert(autoplayBlockedRes.played === false && autoplayBlockedRes.cached === true && autoplayBlockedRes.reason === "autoplay-blocked" && autoplayFetchCalls === 1, `NotAllowedError branch must cache clip via cacheAdhanClip (res=${JSON.stringify(autoplayBlockedRes)}, fetchCalls=${autoplayFetchCalls})`);
+
+      // 7g. SW-controlled page delegation: online playAdhanClip skips immediate cacheAdhanClip (0 page fetch, 0 page cache.put, schedules prune);
+      //     Settings prefetch (cacheAdhanClip) and autoplay-blocked caching issue 1 fetch, cancel unused body, and do 0 page cache.put.
+      let swControlledFetchCalls = 0;
+      let swControlledCachePuts = 0;
+      let swControlledBodyCancels = 0;
+      let swControlledDeletedKeys = [];
+      const staleClipUrl = "https://amli.local/assets/audio/adhan-stale-old.mp3";
+      const swControlledCacheMap = new Map([
+        [staleClipUrl, { ok: true, status: 200, url: staleClipUrl }]
+      ]);
+      const swControlledCache = {
+        async match(url) { return swControlledCacheMap.get(String(url)) || undefined; },
+        async put(url, res) { swControlledCachePuts++; swControlledCacheMap.set(String(url), res); },
+        async keys() { return Array.from(swControlledCacheMap.keys()); },
+        async delete(key) {
+          const k = typeof key === "string" ? key : key?.url;
+          swControlledDeletedKeys.push(k);
+          return swControlledCacheMap.delete(k);
+        }
+      };
+      setGlobal("navigator", { serviceWorker: { controller: { state: "activated" } } });
+      setGlobal("caches", { async open() { return swControlledCache; } });
+      setGlobal("fetch", async url => {
+        swControlledFetchCalls++;
+        return {
+          ok: true,
+          status: 200,
+          url,
+          body: { cancel: async () => { swControlledBodyCancels++; } },
+          clone() { return this; },
+          async blob() { return new Blob(["sw-delegated-mp3"], { type: "audio/mpeg" }); }
+        };
+      });
+      let swAudioPlayCalls = 0;
+      const SwControlledAudio = createMockAudioClass({
+        onPlay: () => {
+          swAudioPlayCalls++;
+          return Promise.resolve();
+        }
+      });
+      setGlobal("Audio", SwControlledAudio);
+      setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: SwControlledAudio });
+
+      const swOnlineRes = await playAdhanClipDirect("adhan_najaf", { fromUserGesture: true, stationName: "صلاة الظهر" });
+      for (let i = 0; i < 6; i++) await Promise.resolve();
+      assert(
+        swOnlineRes.played === true && swOnlineRes.cached === true &&
+        swAudioPlayCalls === 1 && swControlledFetchCalls === 0 && swControlledCachePuts === 0 &&
+        swControlledDeletedKeys.includes(staleClipUrl),
+        `SW-controlled online playAdhanClip must issue 1 audio playback, 0 page fetch(), 0 page cache.put(), and schedule unused cache pruning (res=${JSON.stringify(swOnlineRes)}, play=${swAudioPlayCalls}, fetch=${swControlledFetchCalls}, put=${swControlledCachePuts}, deleted=${JSON.stringify(swControlledDeletedKeys)})`
+      );
+
+      // Settings prefetch (cacheAdhanClip) on SW-controlled page: 1 fetch, cancels unused body, 0 page cache.put
+      const swPrefetchOk = await cacheAdhanClip("adhan_hijaz");
+      assert(
+        swPrefetchOk === true && swControlledFetchCalls === 1 && swControlledCachePuts === 0 && swControlledBodyCancels === 1,
+        `SW-controlled cacheAdhanClip must issue 1 fetch, cancel unused body, and perform 0 page cache.put() (ok=${swPrefetchOk}, fetch=${swControlledFetchCalls}, put=${swControlledCachePuts}, cancels=${swControlledBodyCancels})`
+      );
+
+      // Autoplay-blocked on SW-controlled page: still triggers cacheAdhanClip (1 fetch, cancels body, 0 page cache.put)
+      setGlobal("Audio", AutoplayBlockedAudio);
+      setGlobal("window", { location: { href: "https://amli.local/index.html" }, Audio: AutoplayBlockedAudio });
+      const swAutoplayRes = await playAdhanClipDirect("adhan_mashhad", { fromUserGesture: false, stationName: "صلاة العصر" });
+      assert(
+        swAutoplayRes.played === false && swAutoplayRes.cached === true && swAutoplayRes.reason === "autoplay-blocked" &&
+        swControlledFetchCalls === 2 && swControlledCachePuts === 0 && swControlledBodyCancels === 2,
+        `SW-controlled autoplay-blocked playAdhanClip must still delegate caching via 1 fetch with body cancel and 0 page cache.put() (res=${JSON.stringify(swAutoplayRes)}, fetch=${swControlledFetchCalls}, put=${swControlledCachePuts}, cancels=${swControlledBodyCancels})`
+      );
     }
     }
   );

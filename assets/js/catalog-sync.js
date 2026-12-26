@@ -1292,6 +1292,7 @@ Object.assign(lazyHooks, {
 export {
   DETAIL_CACHE_NAME,
   DETAIL_CHUNK_COUNT,
+  isSwControlledPage,
   resetDetailCacheHandle,
   fetchCachedDetailChunk,
   isAbortErr,
