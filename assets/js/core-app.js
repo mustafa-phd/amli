@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=110";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=110";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=111";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=111";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -858,30 +858,10 @@ function migrateLegacyLocationIfNeeded() {
   return true;
 }
 
-const TIME_FB_CACHE = new Map();
-function getFallbackClockFmt(tz, withSeconds) {
-  const key = `${withSeconds ? "1" : "0"}|${tz}`;
-  let fmt = TIME_FB_CACHE.get(key);
-  if (fmt) return fmt;
-  const opts = { hour: "2-digit", minute: "2-digit", hour12: true };
-  if (withSeconds) opts.second = "2-digit";
-  try { fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", tz ? { ...opts, timeZone: tz } : opts); }
-  catch { fmt = new Intl.DateTimeFormat("ar-IQ-u-nu-latn", opts); }
-  TIME_FB_CACHE.set(key, fmt);
-  return fmt;
-}
 function formatClockTime(d, tzOverride, withSeconds = false) {
   if (!d || isNaN(d.getTime())) return withSeconds ? "--:--:--" : "--:--";
   const tz = tzOverride !== undefined ? tzOverride : getActiveTimeZone();
-  const p = TzDate.getZonedClockParts(d, tz);
-  if (p) {
-    const h12 = p.hour % 12 || 12;
-    const hh = h12 < 10 ? "0" + h12 : "" + h12;
-    const mm = p.minute < 10 ? "0" + p.minute : "" + p.minute;
-    const ss = withSeconds ? ":" + (p.second < 10 ? "0" + p.second : "" + p.second) : "";
-    return `${hh}:${mm}${ss} ${p.hour < 12 ? "ص" : "م"}`;
-  }
-  return getFallbackClockFmt(typeof tz === "string" ? tz.trim() : "", withSeconds).format(d);
+  return TzDate.formatArabicClockTime(d, tz, withSeconds);
 }
 const fmtTime = (d, tz) => formatClockTime(d, tz, false);
 const fmtTimeWithSeconds = (d, tz) => formatClockTime(d, tz, true);

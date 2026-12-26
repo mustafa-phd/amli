@@ -199,7 +199,7 @@ function resolveExecutionWindowBuckets(ew, m, d, mLen, dow, gMonth, gDay, option
   return { matched: mDay || mEveDates, night: mEveDates, day: mDay, occNight: mEveDates, occDay: oDay };
 }
 
-export function matchOccasionsForDate(items, y, m, d, mLen, dow, gMonth, gDay, scheduleMap = null, options = {}) {
+export function matchOccasionsForDate(items, m, d, mLen, dow, gMonth, gDay, scheduleMap = null, options = {}) {
   const schedule = scheduleMap && typeof scheduleMap === "object" ? scheduleMap : null;
   const { eveCtx } = resolveMatcherDateContext(m, d, mLen, dow, gMonth, gDay, options);
   const matchOpts = { eveDow: eveCtx.dow };

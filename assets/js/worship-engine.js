@@ -2325,7 +2325,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
       } else {
         const schedMap = state.calendarSchedule !== undefined ? state.calendarSchedule : null;
         const matched = dayRuleMatcherFn(
-          state.data, activeOccHijri.year, activeOccHijri.month, activeOccHijri.day,
+          state.data, activeOccHijri.month, activeOccHijri.day,
           activeMLen, islamicDow, cityCivil.month, cityCivil.day, schedMap,
           { mode: "prayer_times", eveDow: islamicDow }
         );
@@ -2344,7 +2344,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
         }
         collectTwilightPrevDay((prevOccHijri, prevDow, prevMLen, prevCivil) =>
           dayRuleMatcherFn(
-            state.data, prevOccHijri.year, prevOccHijri.month, prevOccHijri.day, prevMLen, prevDow,
+            state.data, prevOccHijri.month, prevOccHijri.day, prevMLen, prevDow,
             prevCivil.month, prevCivil.day, schedMap, { mode: "prayer_times", eveDow: prevDow }
           ).dayItems
         );

@@ -18,12 +18,12 @@ import {
   DAILY_REPLENISH_CRON,
   PRECOMPUTE_HORIZON_DAYS,
   DAILY_PUSH_STATION_COUNT,
-  D1_REPLENISH_BATCH_STMTS,
   buildBucketScheduleStatements,
   computeBucketId,
   computeIncrementalStartDayOffset,
   defaultFetch,
   dispatchDueSchedules,
+  executeD1Batches,
   getFcmAccessToken,
   hasUpcomingHijriOccasionInHorizon,
   isValidFcmTopic,
@@ -98,10 +98,6 @@ function buildDecrementBucketSubscribersStatement(db, bucketId, nowSec) {
   ).bind(nowSec, bucketId);
 }
 
-async function decrementBucketSubscribers(db, bucketId, nowSec) {
-  await buildDecrementBucketSubscribersStatement(db, bucketId, nowSec).run();
-}
-
 async function syncFcmTopicsResult({
   fcmToken,
   addTopics,
@@ -127,7 +123,6 @@ async function syncFcmTopicsResult({
     if (!hasFailures) {
       return {
         ok: true,
-        error: null,
         isInvalidToken: false,
         tokenInvalid: false,
         appliedTopics,
@@ -261,21 +256,24 @@ async function handlePushSubscribe(request, env, {
     ).bind(nowSec, nowSec, nowSec, bucketId).first()
   );
 
+  const registerSubscription = () =>
+    settleAsync(() =>
+      registerWebPushForFcmToken({
+        subscription: body.subscription,
+        projectId: cfg.serviceAccount.projectId,
+        webApiKey: cfg.webApiKey,
+        appId: cfg.appId,
+        vapidPublicKey: cfg.vapidPublicKey,
+        fetchImpl,
+        cryptoImpl
+      })
+    );
+
   let existingRes;
   if (isFreshToken) {
     // Cold Wave 1: overlap Firebase registration, OAuth2 access token, and read-only D1 bucket lookup.
     const [regRes, tokenRes, bucketRes] = await Promise.all([
-      settleAsync(() =>
-        registerWebPushForFcmToken({
-          subscription: body.subscription,
-          projectId: cfg.serviceAccount.projectId,
-          webApiKey: cfg.webApiKey,
-          appId: cfg.appId,
-          vapidPublicKey: cfg.vapidPublicKey,
-          fetchImpl,
-          cryptoImpl
-        })
-      ),
+      registerSubscription(),
       needsTopicSync
         ? settleAsync(() => getFcmAccessToken(cfg.serviceAccount, { fetchImpl, cryptoImpl }))
         : Promise.resolve({ ok: true, value: null }),
@@ -316,23 +314,13 @@ async function handlePushSubscribe(request, env, {
             getAccessToken: () => getFcmAccessToken(cfg.serviceAccount, { fetchImpl, cryptoImpl }),
             fetchImpl
           })
-        : Promise.resolve({ ok: true, error: null, isInvalidToken: false, tokenInvalid: false, appliedTopics: prevTopics, failedAdds: [], failedRemoves: [] }),
+        : Promise.resolve({ ok: true, isInvalidToken: false, tokenInvalid: false, appliedTopics: prevTopics, failedAdds: [], failedRemoves: [] }),
       existingBucketPromise
     ]);
 
     if (!topicSync.ok) {
       if (topicSync.isInvalidToken && body?.subscription?.endpoint) {
-        const reRegRes = await settleAsync(() =>
-          registerWebPushForFcmToken({
-            subscription: body.subscription,
-            projectId: cfg.serviceAccount.projectId,
-            webApiKey: cfg.webApiKey,
-            appId: cfg.appId,
-            vapidPublicKey: cfg.vapidPublicKey,
-            fetchImpl,
-            cryptoImpl
-          })
-        );
+        const reRegRes = await registerSubscription();
         if (!reRegRes.ok) {
           return jsonResponse({ ok: false, error: `FCM re-registration failed: ${reRegRes.error.message}` }, 502);
         }
@@ -367,6 +355,19 @@ async function handlePushSubscribe(request, env, {
   let precomputedRows = 0;
   let deferredTailStartOffset = null;
   let mergedOffsets = [];
+  const computeBucketWindow = (startDayOffset, horizonDays) =>
+    precomputeBucketSchedules({
+      bucketId,
+      lat: bucketInput.lat,
+      lng: bucketInput.lng,
+      timezone: bucketInput.timezone,
+      calcSettings: bucketInput.calcSettings,
+      hijriOffset: bucketInput.hijriOffset,
+      preOffsets: mergedOffsets,
+      startDate: now,
+      startDayOffset,
+      horizonDays
+    });
   try {
     if (!existingRes.ok) {
       throw existingRes.error;
@@ -449,18 +450,7 @@ async function handlePushSubscribe(request, env, {
       if (startDayOffset < PRECOMPUTE_HORIZON_DAYS) {
         const horizonDays = hasWaitUntil ? IMMEDIATE_SUBSCRIBE_HORIZON_DAYS : PRECOMPUTE_HORIZON_DAYS;
         if (startDayOffset < horizonDays) {
-          const computed = precomputeBucketSchedules({
-            bucketId,
-            lat: bucketInput.lat,
-            lng: bucketInput.lng,
-            timezone: bucketInput.timezone,
-            calcSettings: bucketInput.calcSettings,
-            hijriOffset: bucketInput.hijriOffset,
-            preOffsets: mergedOffsets,
-            startDate: now,
-            startDayOffset,
-            horizonDays
-          });
+          const computed = computeBucketWindow(startDayOffset, horizonDays);
           stmts.push(
             ...buildBucketScheduleStatements(db, bucketId, computed.rows, computed.scheduleThroughUtc, nowSec)
           );
@@ -472,9 +462,7 @@ async function handlePushSubscribe(request, env, {
       }
     }
 
-    for (let off = 0; off < stmts.length; off += D1_REPLENISH_BATCH_STMTS) {
-      await db.batch(stmts.slice(off, off + D1_REPLENISH_BATCH_STMTS));
-    }
+    await executeD1Batches(db, stmts);
   } catch (err) {
     console.error("[amli-worker] push subscribe persistence failed:", err);
     return jsonResponse({ ok: false, error: `Schedule persistence failed: ${err?.message || "Unknown error"}` }, 500);
@@ -484,18 +472,7 @@ async function handlePushSubscribe(request, env, {
     const tailHorizonDays = Math.min(PRECOMPUTE_HORIZON_DAYS, deferredTailStartOffset + DEFERRED_SUBSCRIBE_TAIL_DAYS);
     ctx.waitUntil(
       Promise.resolve().then(() => {
-        const { rows, scheduleThroughUtc } = precomputeBucketSchedules({
-          bucketId,
-          lat: bucketInput.lat,
-          lng: bucketInput.lng,
-          timezone: bucketInput.timezone,
-          calcSettings: bucketInput.calcSettings,
-          hijriOffset: bucketInput.hijriOffset,
-          preOffsets: mergedOffsets,
-          startDate: now,
-          startDayOffset: deferredTailStartOffset,
-          horizonDays: tailHorizonDays
-        });
+        const { rows, scheduleThroughUtc } = computeBucketWindow(deferredTailStartOffset, tailHorizonDays);
         return persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec);
       }).catch(err => {
         console.error("[amli-worker] deferred tail schedule persistence failed:", err);
@@ -547,7 +524,7 @@ async function handlePushUnsubscribe(request, env, {
 
   if (bucketId) {
     try {
-      await decrementBucketSubscribers(cfg.db, bucketId, Math.floor(now.getTime() / 1000));
+      await buildDecrementBucketSubscribersStatement(cfg.db, bucketId, Math.floor(now.getTime() / 1000)).run();
     } catch (err) {
       console.error("[amli-worker] push unsubscribe D1 update failed:", err);
       return jsonResponse({ ok: false, error: `Unsubscribe persistence failed: ${err?.message || "Unknown error"}` }, 500);

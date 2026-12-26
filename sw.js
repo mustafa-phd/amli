@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amli-v110';
+const CACHE_NAME = 'amli-v111';
 const CACHE_VERSION = (CACHE_NAME.match(/-v(\d+)$/) || [])[1] || '';
 let pendingUpgradeDetected = false;
 let upgradeConfirmed = false;
@@ -50,17 +50,17 @@ const SHARED_SHELL_ASSETS_LIST = [
   './manifest.json',
   './assets/icons/icon-192.png',
   './assets/icons/favicon.svg',
-  './assets/icons/sprite.svg?v=110',
+  './assets/icons/sprite.svg?v=111',
   './assets/fonts/noto-kufi-arabic-core.woff2',
-  './assets/js/skeleton-boot.min.js?v=110',
-  './assets/css/base.min.css?v=110',
+  './assets/js/skeleton-boot.min.js?v=111',
+  './assets/css/base.min.css?v=111',
   './assets/js/state.min.js',
   './assets/js/core-app.min.js'
 ];
 const ROUTE_ASSETS = {
   './index.html': [
-    './assets/css/times.min.css?v=110',
-    './assets/js/pages/times.min.js?v=110',
+    './assets/css/times.min.css?v=111',
+    './assets/js/pages/times.min.js?v=111',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-engine.min.js',
     './assets/js/catalog-store.min.js',
@@ -68,8 +68,8 @@ const ROUTE_ASSETS = {
     './data/calendar_schedule.json'
   ],
   './calendar.html': [
-    './assets/css/calendar.min.css?v=110',
-    './assets/js/pages/calendar.min.js?v=110',
+    './assets/css/calendar.min.css?v=111',
+    './assets/js/pages/calendar.min.js?v=111',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
@@ -77,23 +77,23 @@ const ROUTE_ASSETS = {
     './assets/js/search-helpers.min.js'
   ],
   './library.html': [
-    './assets/css/library.min.css?v=110',
-    './assets/js/pages/library.min.js?v=110',
+    './assets/css/library.min.css?v=111',
+    './assets/js/pages/library.min.js?v=111',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
     './assets/js/collections-prefs.min.js',
     './assets/js/search-helpers.min.js'
   ],
   './tracker.html': [
-    './assets/css/tracker.min.css?v=110',
-    './assets/js/pages/tracker.min.js?v=110',
+    './assets/css/tracker.min.css?v=111',
+    './assets/js/pages/tracker.min.js?v=111',
     './assets/js/astro-engine.min.js',
     './assets/js/worship-history.min.js',
     './assets/js/ui-helpers.min.js'
   ],
   './settings.html': [
-    './assets/css/settings.min.css?v=110',
-    './assets/js/pages/settings.min.js?v=110',
+    './assets/css/settings.min.css?v=111',
+    './assets/js/pages/settings.min.js?v=111',
     './assets/js/tasbih-state.min.js',
     './assets/js/astro-engine.min.js',
     './assets/js/ui-helpers.min.js',
@@ -101,16 +101,16 @@ const ROUTE_ASSETS = {
     './assets/js/collections-prefs.min.js'
   ],
   './aml.html': [
-    './assets/css/deed-shared.min.css?v=110',
-    './assets/css/aml.min.css?v=110',
-    './assets/js/pages/aml.min.js?v=110',
+    './assets/css/deed-shared.min.css?v=111',
+    './assets/css/aml.min.css?v=111',
+    './assets/js/pages/aml.min.js?v=111',
     './assets/js/tasbih-state.min.js',
     './assets/js/ui-helpers.min.js',
     './data/sources_catalog.json'
   ]
 };
 const OVERLAY_WARMUP_ASSETS = [
-  './assets/css/overlays.min.css?v=110',
+  './assets/css/overlays.min.css?v=111',
   './assets/js/tasbih-modal.min.js',
   './assets/js/location-hub.min.js',
   './assets/js/location-ip.min.js',
@@ -134,7 +134,7 @@ const CORE_ASSETS = Array.from(new Set([
   ...DEFERRED_FRESH_ASSETS
 ]));
 const PRECACHE_HASHES = Object.freeze({
-  './aml.html': '72612bb5e7340a97',
+  './aml.html': '75d4e46c2453c4f7',
   './assets/css/aml.min.css': '9ef7ba8c51f8aad4',
   './assets/css/base.min.css': '2401959540b767c3',
   './assets/css/calendar.min.css': '1fa100f680fafbce',
@@ -146,15 +146,15 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/css/tracker.min.css': '35043cea3a7a1ccc',
   './assets/icons/sprite.svg': 'e15f2c13e50b78e0',
   './assets/js/adhan-audio.min.js': '19d35847fe1d7b67',
-  './assets/js/alert-sync.min.js': '12637e9e4918631c',
-  './assets/js/astro-engine.min.js': '1ad7bfb4b167261e',
+  './assets/js/alert-sync.min.js': '03922a1f49c3ff44',
+  './assets/js/astro-engine.min.js': '1e2236837412099d',
   './assets/js/backup.min.js': 'bcd8869fb7a1b106',
   './assets/js/catalog-store.min.js': '8188307591ae7d79',
   './assets/js/catalog-sync.min.js': '6ebf3da4c652a568',
   './assets/js/collections-prefs.min.js': '57d2e35256fac3dc',
-  './assets/js/core-app.min.js': '2ed1b58b2f92745f',
+  './assets/js/core-app.min.js': '18d66bdd2e8e71db',
   './assets/js/cross-tab-sync.min.js': '245c1a731bf52f3a',
-  './assets/js/day-rule-matcher.min.js': '43f84234df68c384',
+  './assets/js/day-rule-matcher.min.js': '37a4161844483f9a',
   './assets/js/imsakiyah-modal.min.js': 'bfb0a0ae45ebb836',
   './assets/js/location-hub.min.js': 'ecd49aed44c89eec',
   './assets/js/location-ip.min.js': '5dbbf5e643200e53',
@@ -170,22 +170,22 @@ const PRECACHE_HASHES = Object.freeze({
   './assets/js/qibla.min.js': 'edaab45fdc4111c2',
   './assets/js/search-helpers.min.js': '1942ea21b0fa428b',
   './assets/js/skeleton-boot.min.js': 'b67920c129129878',
-  './assets/js/state.min.js': '4f380c98eda80435',
+  './assets/js/state.min.js': 'b7ef3e9123d374f0',
   './assets/js/tasbih-modal.min.js': '8d688d2d9988bead',
   './assets/js/tasbih-state.min.js': 'ef67707d5f461f16',
   './assets/js/ui-helpers.min.js': '0630d43e557454bf',
-  './assets/js/worship-engine.min.js': 'ae484d5c5cc65752',
+  './assets/js/worship-engine.min.js': 'ca6577dbf6d406d3',
   './assets/js/worship-history.min.js': '7f705411125b9481',
-  './calendar.html': 'a70ac12609bc9af1',
+  './calendar.html': '9699700f56f25e4d',
   './data/calendar_schedule.json': 'b318215fe2439985',
   './data/cities.json': '9f034b600d415c7c',
   './data/mafatih_home_index.json': '29e4534989bdaac9',
   './data/sources_catalog.json': '5ac75641813993e4',
-  './index.html': 'b62f709f1c35116a',
-  './library.html': '35920959909fe407',
+  './index.html': '57fbeb11123df4c6',
+  './library.html': '7176484dc63d6311',
   './manifest.json': 'ee66211ca226211e',
-  './settings.html': '46e24e94d3db85c8',
-  './tracker.html': '9d76a6248112237f'
+  './settings.html': '9c3aa9a3dd69bf90',
+  './tracker.html': '65f2e42ff9f3a183'
 });
 function normalizeAssetHashKey(url) {
   const q = url.indexOf('?');
@@ -255,37 +255,41 @@ function parseSingleByteRange(rangeHeader, totalLength) {
 async function buildAudioRangeResponse(res, rangeHeader) {
   const base = await cleanIfRedirected(res);
   if (!rangeHeader || !base || base.status !== 200) return base;
+  const makeHeaders = (extra = null, { stripEncoding = true } = {}) => {
+    const headers = new Headers(base.headers);
+    if (stripEncoding) headers.delete('content-encoding');
+    headers.set('accept-ranges', 'bytes');
+    if (extra) {
+      for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+    }
+    return headers;
+  };
   const probe = parseSingleByteRange(rangeHeader, 1);
   if (probe && probe.kind === 'invalid') {
-    const headers = new Headers(base.headers);
-    headers.set('accept-ranges', 'bytes');
-    return new Response(base.body, { status: 200, statusText: base.statusText, headers });
+    return new Response(base.body, { status: 200, statusText: base.statusText, headers: makeHeaders(null, { stripEncoding: false }) });
   }
   const buf = await base.arrayBuffer();
   const total = buf.byteLength;
   const parsed = parseSingleByteRange(rangeHeader, total);
   if (!parsed || parsed.kind === 'invalid') {
-    const headers = new Headers(base.headers);
-    headers.delete('content-encoding');
-    headers.set('accept-ranges', 'bytes');
-    headers.set('content-length', String(total));
-    return new Response(buf, { status: 200, statusText: base.statusText, headers });
+    return new Response(buf, { status: 200, statusText: base.statusText, headers: makeHeaders({ 'content-length': String(total) }) });
   }
   if (parsed.kind === 'unsatisfiable') {
-    const headers = new Headers(base.headers);
-    headers.delete('content-encoding');
-    headers.set('accept-ranges', 'bytes');
-    headers.set('content-range', `bytes */${total}`);
-    headers.set('content-length', '0');
-    return new Response(null, { status: 416, statusText: 'Range Not Satisfiable', headers });
+    return new Response(null, {
+      status: 416,
+      statusText: 'Range Not Satisfiable',
+      headers: makeHeaders({ 'content-range': `bytes */${total}`, 'content-length': '0' })
+    });
   }
   const slice = buf.slice(parsed.start, parsed.end + 1);
-  const headers = new Headers(base.headers);
-  headers.delete('content-encoding');
-  headers.set('accept-ranges', 'bytes');
-  headers.set('content-range', `bytes ${parsed.start}-${parsed.end}/${total}`);
-  headers.set('content-length', String(slice.byteLength));
-  return new Response(slice, { status: 206, statusText: 'Partial Content', headers });
+  return new Response(slice, {
+    status: 206,
+    statusText: 'Partial Content',
+    headers: makeHeaders({
+      'content-range': `bytes ${parsed.start}-${parsed.end}/${total}`,
+      'content-length': String(slice.byteLength)
+    })
+  });
 }
 
 async function runWithConcurrency(items, concurrency, task) {
@@ -978,23 +982,50 @@ function addTagDateKeys(targetSet, tags) {
   }
 }
 
-async function broadcastToWindowClients(message) {
-  if (!message || typeof self.clients?.matchAll !== 'function') return;
+async function getSameOriginWindowClients() {
+  if (typeof self.clients?.matchAll !== 'function') return [];
   try {
     const clientList = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const out = [];
     for (const client of clientList) {
       try {
-        if (new URL(client.url).origin === SELF_ORIGIN && typeof client.postMessage === 'function') {
-          client.postMessage(message);
-        }
+        if (new URL(client.url).origin === SELF_ORIGIN) out.push(client);
       } catch {}
     }
-  } catch {}
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+async function broadcastToWindowClients(message) {
+  if (!message) return;
+  const sameOriginClients = await getSameOriginWindowClients();
+  for (const client of sameOriginClients) {
+    try {
+      if (typeof client.postMessage === 'function') client.postMessage(message);
+    } catch {}
+  }
 }
 
 async function notifyWindowClientsAlertFired(tags, dayKey = '') {
   if (!Array.isArray(tags) || !tags.length) return;
   await broadcastToWindowClients({ type: 'ALERT_FIRED', tags, dayKey });
+}
+
+async function commitFiredAlertsInSw(fired, tags, dayKey = '') {
+  await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
+  await notifyWindowClientsAlertFired(tags, dayKey);
+}
+
+function formatSwPreAlertBody(preAlertMinutes, stationName, formattedTime) {
+  const n = Math.max(0, Math.round(Number(preAlertMinutes) || 0));
+  if (!n) return `اقترب وقت ${stationName} (${formattedTime})`;
+  const mod100 = n % 100;
+  const phrase = n === 1
+    ? 'دقيقة واحدة'
+    : (n === 2 ? 'دقيقتين' : (mod100 >= 3 && mod100 <= 10 ? `${n} دقائق` : `${n} دقيقة`));
+  return `بعد ${phrase} يحين وقت ${stationName} (${formattedTime})`;
 }
 
 const PRIMARY_PRAYER_IDS = new Set(['subh', 'fajr', 'dhuhr', 'maghrib']);
@@ -1092,7 +1123,7 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgr
         ? (st.title || `إعمالي — تذكير قبل ${st.name}`)
         : (isHijriOccasion ? (st.title || 'إعمالي — تذكير بمناسبة هجرية') : `إعمالي — ${st.name}`);
       const body = isPreAlert
-        ? (st.body || `اقترب وقت ${st.name} (${st.formattedTime})`)
+        ? (st.body || formatSwPreAlertBody(st.preAlertMinutes || schedule.preAlertMinutes, st.name, st.formattedTime))
         : (isHijriOccasion ? (st.body || st.name) : `حان الآن وقت ${st.name} (${st.formattedTime})`);
       const notifData = {};
       if (isHijriOccasion) {
@@ -1142,8 +1173,7 @@ async function checkScheduledAlertsInSw(nowMs = Date.now(), { lateMs = 0, backgr
     }
 
     if (shownTags.length > 0) {
-      await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-      await notifyWindowClientsAlertFired(shownTags, schedule.dayKey || '');
+      await commitFiredAlertsInSw(fired, shownTags, schedule.dayKey || '');
     }
     return firedCount;
   });
@@ -1504,8 +1534,7 @@ async function handleIncomingPush(pushData) {
         }
       }
       if (shownCount > 0) {
-        await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-        await notifyWindowClientsAlertFired(shownDeedTags, civilDatePrefix);
+        await commitFiredAlertsInSw(fired, shownDeedTags, civilDatePrefix);
         return true;
       }
       const firstDeed = deedsList[0];
@@ -1567,8 +1596,7 @@ async function handleIncomingPush(pushData) {
     });
     if (!shown) return false;
     fired[tag] = true;
-    await writeAlertCacheJson(ALERT_FIRED_KEY, fired);
-    await notifyWindowClientsAlertFired([tag], schedule?.dayKey || fallbackDatePrefix);
+    await commitFiredAlertsInSw(fired, [tag], schedule?.dayKey || fallbackDatePrefix);
     return true;
   });
 }
@@ -1752,15 +1780,8 @@ self.addEventListener('notificationclick', e => {
   })();
 
   e.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
-      const sameOriginClients = [];
-      for (const client of clientList) {
-        try {
-          if (new URL(client.url).origin === SELF_ORIGIN && typeof client.focus === 'function') {
-            sameOriginClients.push(client);
-          }
-        } catch {}
-      }
+    getSameOriginWindowClients().then(clients => {
+      const sameOriginClients = clients.filter(client => typeof client.focus === 'function');
 
       const matchingPathClient = sameOriginClients.find(c => {
         const clientRoute = normalizeRouteForMatch(c.url, { stripHomeActionParams: true });
