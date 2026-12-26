@@ -11,65 +11,65 @@
 # Pages, service worker, manifest, code and data: always revalidate (ETag => cheap 304), so a deploy is live at once.
 /
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/times.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/times.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /index.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/times.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/times.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /aml
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/deed-shared.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/aml.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/deed-shared.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/aml.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /aml.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/deed-shared.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/aml.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/deed-shared.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/aml.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /calendar
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/calendar.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/calendar.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /calendar.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/calendar.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/calendar.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /library
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/library.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/library.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /library.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/library.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/library.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /tracker
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/tracker.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/tracker.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /tracker.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/tracker.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/tracker.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /settings
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/settings.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/settings.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /settings.html
   Cache-Control: public, max-age=0, must-revalidate
-  Link: </assets/css/base.min.css?v=103>; rel=preload; as=style
-  Link: </assets/css/settings.min.css?v=103>; rel=preload; as=style
+  Link: </assets/css/base.min.css?v=104>; rel=preload; as=style
+  Link: </assets/css/settings.min.css?v=104>; rel=preload; as=style
   Link: </assets/fonts/noto-kufi-arabic-core.woff2>; rel=preload; as=font; type=font/woff2; crossorigin
 /404.html
   Cache-Control: public, max-age=0, must-revalidate

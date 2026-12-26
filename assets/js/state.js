@@ -835,7 +835,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=103";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=104";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3304,6 +3304,7 @@ function getStoredWebPushState() {
     bucketId: typeof raw.bucketId === "string" ? raw.bucketId : "",
     topics: Array.isArray(raw.topics) ? raw.topics.filter(t => typeof t === "string" && t) : [],
     sig: typeof raw.sig === "string" ? raw.sig : "",
+    endpoint: typeof raw.endpoint === "string" ? raw.endpoint : "",
     vapidPublicKey: typeof raw.vapidPublicKey === "string" ? raw.vapidPublicKey : "",
     updatedAt: Number(raw.updatedAt) || 0
   };

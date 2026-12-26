@@ -14,7 +14,7 @@
  * - Outcomes are flushed per dispatched group via `markScheduleOutcomes`.
  */
 import AstroEngine from "../assets/js/astro-engine.js";
-import mafatihHomeIndex from "../data/mafatih_home_index.json" with { type: "json" };
+import timedDeedsManifest from "./timed-deeds-manifest.json" with { type: "json" };
 import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
@@ -31,12 +31,117 @@ import TzDate, {
 } from "../assets/js/state.js";
 
 const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(st => st.source !== "hijri" && st.source !== "deeds").length;
-const TIMED_DEEDS_CATALOG = Object.freeze(
-  (Array.isArray(mafatihHomeIndex) ? mafatihHomeIndex : [])
-    .filter(it => it && it.schedule_mode === "timed" && it.execution_window && it.id && it.title)
-);
 const DEED_SLOT_MAX_JSON_BYTES = 2400;
 const utf8Encoder = new TextEncoder();
+
+const TIMED_DEEDS_CATALOG = Object.freeze(
+  (Array.isArray(timedDeedsManifest) ? timedDeedsManifest : [])
+    .filter(it => it && it.execution_window && it.id && it.title)
+    .map(it => Object.freeze({
+      id: it.id,
+      title: it.title,
+      schedule_mode: "timed",
+      execution_window: it.execution_window
+    }))
+);
+
+const DEED_ENTRY_BYTES_BY_KEY = new Map();
+const TIMED_DEEDS_INDEX = (() => {
+  const daily = [];
+  const weeklyByDow = Array.from({ length: 7 }, () => []);
+  const weeklyOther = [];
+  const monthly = [];
+  const annualByMonth = Array.from({ length: 13 }, () => []);
+  const annualOther = [];
+  const other = [];
+
+  for (let i = 0; i < TIMED_DEEDS_CATALOG.length; i++) {
+    const it = TIMED_DEEDS_CATALOG[i];
+    DEED_ENTRY_BYTES_BY_KEY.set(
+      `${it.id}\0${it.title}`,
+      utf8Encoder.encode(JSON.stringify({ id: it.id, t: it.title })).length
+    );
+    const ew = it.execution_window;
+    const rec = ew?.recurrence;
+    if (rec === "daily") {
+      daily.push(it);
+    } else if (rec === "weekly") {
+      let indexedByDow = false;
+      if (Array.isArray(ew.weekdays) && ew.weekdays.length > 0) {
+        for (let w = 0; w < ew.weekdays.length; w++) {
+          const d = ew.weekdays[w];
+          if (Number.isInteger(d) && d >= 0 && d <= 6) {
+            weeklyByDow[d].push(it);
+            indexedByDow = true;
+          }
+        }
+      }
+      if (!indexedByDow || (Array.isArray(ew.dates) && ew.dates.length > 0)) {
+        weeklyOther.push(it);
+      }
+    } else if (rec === "monthly") {
+      monthly.push(it);
+    } else if (rec === "annual") {
+      const months = new Set();
+      let hasUnscopedDate = false;
+      if (Number.isInteger(ew.month) && ew.month >= 1 && ew.month <= 12) {
+        months.add(ew.month);
+      }
+      const collectDateMonths = list => {
+        if (!Array.isArray(list)) return;
+        for (let k = 0; k < list.length; k++) {
+          const m = list[k]?.month;
+          if (Number.isInteger(m) && m >= 1 && m <= 12) months.add(m);
+          else hasUnscopedDate = true;
+        }
+      };
+      collectDateMonths(ew.dates);
+      collectDateMonths(ew.eve_dates);
+      if (months.size > 0 && !hasUnscopedDate) {
+        for (const m of months) annualByMonth[m].push(it);
+      } else {
+        annualOther.push(it);
+      }
+    } else {
+      other.push(it);
+    }
+  }
+
+  return { daily, weeklyByDow, weeklyOther, monthly, annualByMonth, annualOther, other };
+})();
+
+function selectCandidateTimedDeeds(dayHijri, nextNightHijri, civilDow) {
+  const out = TIMED_DEEDS_INDEX.daily.slice();
+  const seen = new Set();
+  const pushUnique = list => {
+    for (let i = 0; i < list.length; i++) {
+      const it = list[i];
+      if (!seen.has(it)) {
+        seen.add(it);
+        out.push(it);
+      }
+    }
+  };
+  if (Number.isInteger(civilDow) && civilDow >= 0 && civilDow <= 6) {
+    pushUnique(TIMED_DEEDS_INDEX.weeklyByDow[civilDow]);
+    pushUnique(TIMED_DEEDS_INDEX.weeklyByDow[(civilDow + 1) % 7]);
+  }
+  if (TIMED_DEEDS_INDEX.weeklyOther.length > 0) pushUnique(TIMED_DEEDS_INDEX.weeklyOther);
+  if (TIMED_DEEDS_INDEX.monthly.length > 0) {
+    for (let i = 0; i < TIMED_DEEDS_INDEX.monthly.length; i++) out.push(TIMED_DEEDS_INDEX.monthly[i]);
+  }
+  const dayM = dayHijri?.month;
+  const nightM = nextNightHijri?.month;
+  if (Number.isInteger(dayM) && dayM >= 1 && dayM <= 12) {
+    pushUnique(TIMED_DEEDS_INDEX.annualByMonth[dayM]);
+  }
+  if (Number.isInteger(nightM) && nightM >= 1 && nightM <= 12 && nightM !== dayM) {
+    pushUnique(TIMED_DEEDS_INDEX.annualByMonth[nightM]);
+  }
+  if (TIMED_DEEDS_INDEX.annualOther.length > 0) pushUnique(TIMED_DEEDS_INDEX.annualOther);
+  if (TIMED_DEEDS_INDEX.other.length > 0) pushUnique(TIMED_DEEDS_INDEX.other);
+  return out;
+}
 
 const DAILY_REPLENISH_CRON = "15 2 * * *";
 const PRECOMPUTE_HORIZON_DAYS = 21;
@@ -346,6 +451,8 @@ function isValidFcmTopic(topic) {
   return typeof topic === "string" && VALID_TOPIC_RE.test(topic);
 }
 
+const INVALID_IID_TOKEN_ERRORS = new Set(["NOT_FOUND", "INVALID_ARGUMENT", "UNREGISTERED"]);
+
 async function mutateFcmTopicMembership({
   url,
   topic,
@@ -356,7 +463,7 @@ async function mutateFcmTopicMembership({
   if (!isValidFcmTopic(topic)) {
     throw new Error(`Invalid FCM topic name: ${topic}`);
   }
-  return fetchJsonOrThrow(
+  const data = await fetchJsonOrThrow(
     url,
     {
       method: "POST",
@@ -372,6 +479,20 @@ async function mutateFcmTopicMembership({
     },
     { fetchImpl, errorLabel: "FCM topic update failed", jsonFallback: {} }
   );
+  if (Array.isArray(data?.results)) {
+    for (let i = 0; i < data.results.length; i++) {
+      const rawErr = typeof data.results[i]?.error === "string" ? data.results[i].error.trim() : "";
+      if (rawErr) {
+        const err = new Error(`FCM topic update error (${rawErr}) for ${topic}`);
+        err.iidError = rawErr;
+        if (INVALID_IID_TOKEN_ERRORS.has(rawErr.toUpperCase())) {
+          err.isInvalidToken = true;
+        }
+        throw err;
+      }
+    }
+  }
+  return data;
 }
 
 async function updateFcmTopicSubscriptions({
@@ -406,14 +527,24 @@ async function updateFcmTopicSubscriptions({
   ];
 
   const results = await Promise.allSettled(ops);
-  const failures = results.filter(r => r.status === "rejected");
-  if (failures.length > 0 && failures.length === results.length) {
-    throw failures[0].reason;
+  const addResults = results.slice(0, uniqueAdd.length);
+  const removeResults = results.slice(uniqueAdd.length);
+  const addFailures = addResults.filter(r => r.status === "rejected");
+  const removeFailures = removeResults.filter(r => r.status === "rejected");
+
+  if (addFailures.length > 0) {
+    const invalidAdd = addFailures.find(f => f.reason?.isInvalidToken);
+    throw (invalidAdd || addFailures[0]).reason;
   }
+  const invalidRemove = removeFailures.find(f => f.reason?.isInvalidToken);
+  if (invalidRemove) {
+    throw invalidRemove.reason;
+  }
+
   return {
     added: uniqueAdd.length,
-    removed: uniqueRemove.length,
-    failed: failures.length
+    removed: uniqueRemove.length - removeFailures.length,
+    failed: removeFailures.length
   };
 }
 
@@ -646,8 +777,13 @@ function chunkDeedsForSlot(deeds, maxBytes = DEED_SLOT_MAX_JSON_BYTES) {
   let current = [];
   let currentBytes = 2; // "[]"
   for (let i = 0; i < deeds.length; i++) {
-    const entry = { id: deeds[i].id, t: deeds[i].title };
-    const entryBytes = utf8Encoder.encode(JSON.stringify(entry)).length;
+    const id = deeds[i].id;
+    const title = deeds[i].title;
+    const entry = { id, t: title };
+    let entryBytes = DEED_ENTRY_BYTES_BY_KEY.get(`${id}\0${title}`);
+    if (entryBytes === undefined) {
+      entryBytes = utf8Encoder.encode(JSON.stringify(entry)).length;
+    }
     const nextBytes = currentBytes + (current.length ? 1 : 0) + entryBytes;
     if (current.length > 0 && nextBytes > maxBytes) {
       chunks.push(current);
@@ -811,8 +947,9 @@ function precomputeBucketSchedules({
         if (TIMED_DEEDS_CATALOG.length > 0) {
           const dayMonthLen = dayHijri ? tabularHijriMonthLen(dayHijri.year, dayHijri.month) : 30;
           const nightMonthLen = nextNightHijri ? tabularHijriMonthLen(nextNightHijri.year, nextNightHijri.month) : 30;
+          const candidateDeeds = selectCandidateTimedDeeds(dayHijri, nextNightHijri, civil.dow);
           const deedInstances = resolveTimedDeedInstancesForDay({
-            items: TIMED_DEEDS_CATALOG,
+            items: candidateDeeds,
             schedule,
             dayHijri,
             nextNightHijri,
@@ -992,12 +1129,14 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
 
 /**
  * Upserts precomputed schedule rows and updates `push_buckets.schedule_through_utc`
- * in a single `db.batch()` call, packing up to 11 rows (99 bound params <= D1's 100-param limit)
- * per multi-row `INSERT OR IGNORE` statement.
+ * in chunked `db.batch()` calls (`<= D1_REPLENISH_BATCH_STMTS` statements per batch),
+ * packing up to 11 rows (99 bound params <= D1's 100-param limit) per multi-row `INSERT OR IGNORE`.
  */
 async function persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
   const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec);
-  await db.batch(stmts);
+  for (let off = 0; off < stmts.length; off += D1_REPLENISH_BATCH_STMTS) {
+    await db.batch(stmts.slice(off, off + D1_REPLENISH_BATCH_STMTS));
+  }
   return rows.length;
 }
 

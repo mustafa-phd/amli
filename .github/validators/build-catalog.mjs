@@ -185,6 +185,21 @@ const WEEKDAYS_INDEFINITE_AR = {
   6: "سبت"
 };
 
+export function buildTimedDeedsManifest(homeIndex) {
+  if (!Array.isArray(homeIndex)) return [];
+  const out = [];
+  for (let i = 0; i < homeIndex.length; i++) {
+    const it = homeIndex[i];
+    if (!it || it.schedule_mode !== "timed" || !it.execution_window || !it.id || !it.title) continue;
+    out.push({
+      id: it.id,
+      title: it.title,
+      execution_window: it.execution_window
+    });
+  }
+  return out;
+}
+
 export const HOME_INDEX_FIELDS = [
   "id",
   "title",
@@ -910,9 +925,12 @@ function runBuild() {
     hijri_months: hijriMonths
   };
 
+  const timedDeedsManifest = buildTimedDeedsManifest(mafatihHomeIndex);
+
   writeFileSync(repoPath("data/mafatih_full.json"), JSON.stringify(fullItems), "utf8");
   writeFileSync(repoPath("data/mafatih_index.json"), JSON.stringify(mafatihIndex), "utf8");
   writeFileSync(repoPath("data/mafatih_home_index.json"), JSON.stringify(mafatihHomeIndex), "utf8");
+  writeFileSync(repoPath("worker/timed-deeds-manifest.json"), JSON.stringify(timedDeedsManifest), "utf8");
   writeFileSync(repoPath("data/calendar_schedule.json"), JSON.stringify(unifiedCalendarSchedule), "utf8");
 
   mkdirSync(repoPath("data/details"), { recursive: true });
@@ -1934,7 +1952,12 @@ function runTagBuild() {
 
 if (isDirectExecution(import.meta.url)) {
   const args = process.argv.slice(2);
-  if (args.includes("--tags")) {
+  if (args.includes("--timed-deeds")) {
+    const homeIndex = readJson("data/mafatih_home_index.json");
+    const timedDeeds = buildTimedDeedsManifest(homeIndex);
+    writeFileSync(repoPath("worker/timed-deeds-manifest.json"), JSON.stringify(timedDeeds), "utf8");
+    console.log(`[TIMED-DEEDS OK] ${timedDeeds.length} timed deeds -> worker/timed-deeds-manifest.json`);
+  } else if (args.includes("--tags")) {
     const { total, changed } = runTagBuild();
     console.log(`[TAGS OK] ${total} records processed (${changed} updated) -> data/mafatih_full.json`);
   } else if (args.includes("--sync-citations")) {
