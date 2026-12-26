@@ -2956,6 +2956,127 @@ async function validateCalendarUx() {
     expectAccState(byId, "searchActs", true, "Desktop (>=1024px): 'الأعمال' must be open by default");
     expectAccState(byId, "searchCats", false, "Desktop (>=1024px): 'تصنيفات' dropdown must start closed by default");
   }
+
+  // 5c. Regression: cached Intl.Collator('ar'), fused cold-boot scan, and deferred hidden facet DOM until panel open
+  {
+    assert(calendarJs.includes('new Intl.Collator("ar")'), "calendar.js must cache Intl.Collator('ar') at module scope");
+    assert(!/\.sort\([^)]*\.localeCompare\(/.test(calendarJs), "calendar.js must not call uncached localeCompare inside .sort() callbacks");
+    const facetStart = calendarJs.indexOf("/* Search Accordions");
+    const facetEnd = calendarJs.indexOf("function refreshAllSearchFacets");
+    assert(facetStart !== -1 && facetEnd > facetStart, "Could not locate facet controllers in assets/js/pages/calendar.js");
+    if (facetStart !== -1 && facetEnd > facetStart) {
+      const snippet = calendarJs.slice(facetStart, facetEnd);
+      const makeFacetNode = (id, hidden = false) => {
+        const children = [];
+        const attrs = new Map();
+        const node = {
+          id,
+          hidden,
+          textContent: "",
+          dataset: {},
+          children,
+          classList: { toggle() {} },
+          getAttribute(k) { return attrs.has(k) ? attrs.get(k) : null; },
+          setAttribute(k, v) { attrs.set(k, String(v)); },
+          addEventListener() {},
+          appendChild(child) {
+            if (child && Array.isArray(child._fragChildren)) {
+              children.push(...child._fragChildren);
+            } else {
+              children.push(child);
+            }
+          },
+          querySelectorAll() { return children; },
+          querySelector() { return null; }
+        };
+        Object.defineProperty(node, "innerHTML", {
+          get() { return ""; },
+          set(v) { if (v === "") children.length = 0; }
+        });
+        return node;
+      };
+      const actsPanel = makeFacetNode("searchActsPanel", true);
+      const catsPanel = makeFacetNode("searchCatsPanel", true);
+      const actsList = makeFacetNode("searchActsList", false);
+      const catsList = makeFacetNode("desktopCatList", false);
+      const actsTotal = makeFacetNode("searchActsTotal", false);
+      const catsTotal = makeFacetNode("desktopCatsTotal", false);
+      const actsToggle = makeFacetNode("searchActsToggle", false);
+      const catsToggle = makeFacetNode("searchCatsToggle", false);
+      const bySel = new Map([
+        ["#searchActsPanel", actsPanel],
+        ["#searchCatsPanel", catsPanel],
+        ["#searchActsList", actsList],
+        ["#desktopCatList", catsList],
+        ["#searchActsTotal", actsTotal],
+        ["#desktopCatsTotal", catsTotal],
+        ["#searchActsToggle", actsToggle],
+        ["#searchCatsToggle", catsToggle]
+      ]);
+      const mockState = {
+        dataLoaded: true,
+        data: [
+          { id: 1, title: "دعاء كميل", type: "أدعية", category: "أدعية" },
+          { id: 2, title: "زيارة عاشوراء", type: "زيارات وإذن دخول ووداع", category: "زيارات" }
+        ],
+        globalSearch: "",
+        globalSearchTemporal: "all",
+        globalSearchType: "all",
+        globalSearchCategory: "all"
+      };
+      const sandbox = {
+        Intl,
+        state: mockState,
+        $: sel => bySel.get(sel) || null,
+        el: (tag, props = {}) => ({
+          tagName: tag.toUpperCase(),
+          dataset: { ...(props.dataset || {}) },
+          disabled: Boolean(props.disabled),
+          classList: { toggle() {} },
+          getAttribute(k) { return props[k] !== undefined ? String(props[k]) : null; },
+          setAttribute(k, v) { props[k] = String(v); },
+          innerHTML: ""
+        }),
+        document: {
+          createDocumentFragment() {
+            const frag = { _fragChildren: [], appendChild(c) { this._fragChildren.push(c); } };
+            return frag;
+          }
+        },
+        window: { innerWidth: 390, matchMedia: () => ({ matches: false, addEventListener() {} }) },
+        preserveFocusAcrossRender: (_c, fn) => fn(),
+        escapeHtml: s => String(s ?? ""),
+        ic: () => "<svg></svg>",
+        setSvgIcon() {},
+        formatArCount: (n, f) => `${n} ${f.other}`,
+        isDiscoverableEntry: () => true,
+        getCanonicalShelf: it => it.category || "أدعية",
+        CANONICAL_SHELF_ORDER: ["أدعية", "زيارات"],
+        isItemInAnyCollection: () => false,
+        getSearchQuerySpec: () => null,
+        getItemTemporalCategory: () => "anytime",
+        debouncedRenderGlobalSearch: { cancel() {} },
+        getInitialGlobalSearchPageSize: () => 20,
+        renderGlobalSearchResults() {}
+      };
+      runInVmSandbox(
+        `${snippet}\nthis.__exports = { evaluateGlobalSearchState, actTypesFacet, categoriesFacet, setSearchDisclosureOpen };`,
+        sandbox,
+        "assets/js/pages/calendar.js#deferred-facets"
+      );
+      const { evaluateGlobalSearchState, actTypesFacet, categoriesFacet, setSearchDisclosureOpen } = sandbox.__exports;
+      const evalRes = evaluateGlobalSearchState();
+      actTypesFacet.refreshSelection(evalRes.actTypeEntries);
+      categoriesFacet.refreshSelection(evalRes.categoryEntries);
+      assert(actsList.children.length === 0 && catsList.children.length === 0, `Hidden facet panels must defer button DOM creation on mobile cold boot (acts=${actsList.children.length}, cats=${catsList.children.length})`);
+      assert(actsTotal.textContent.includes("2") && catsTotal.textContent === "أصناف", `Hidden facet panels must still update summaries immediately (actsTotal=${JSON.stringify(actsTotal.textContent)}, catsTotal=${JSON.stringify(catsTotal.textContent)})`);
+
+      setSearchDisclosureOpen("acts", true);
+      assert(actsPanel.hidden === false && actsList.children.length === evalRes.actTypeEntries.length, `Opening #searchActsPanel must immediately populate ${evalRes.actTypeEntries.length} facet buttons (got ${actsList.children.length})`);
+      setSearchDisclosureOpen("cats", true);
+      assert(catsPanel.hidden === false && catsList.children.length === evalRes.categoryEntries.length, `Opening #searchCatsPanel must immediately populate ${evalRes.categoryEntries.length} facet buttons (got ${catsList.children.length})`);
+    }
+  }
   }
 
   return {

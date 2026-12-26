@@ -864,7 +864,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=119";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=120";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1144,7 +1144,7 @@ function isIosSafariBrowser(uaOverride) {
   return Boolean(isIosDevice(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS|OPiOS/i.test(ua));
 }
 
-const DETAIL_CHUNK_STEP = 50;
+const DETAIL_CHUNK_STEP = 5;
 
 function indexSourcesCatalog(catalog) {
   const map = new Map();
@@ -3069,7 +3069,7 @@ export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, optio
 }
 
 // --- Alert & Adhan Preferences Helpers (consolidated from alert-prefs.js) ---
-const DETAIL_CACHE_NAME = "amli-details-v10";
+const DETAIL_CACHE_NAME = "amli-details-v11";
 const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 const ADHAN_AUDIO_CACHE = "amli-audio-v2";
 const ADHAN_CLIPS = Object.freeze({

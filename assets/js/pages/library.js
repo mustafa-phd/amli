@@ -152,6 +152,8 @@ function getCollectionItemIdSet(col) {
   return new Set((Array.isArray(col?.items) ? col.items : []).map(Number));
 }
 
+const libraryCategoryNormCache = new Map();
+
 function getLibrarySearchFields(it) {
   if (!it || typeof it !== "object") return { hay: "", specificHay: "", titleNorm: "" };
   const cached = librarySearchFieldCache.get(it);
@@ -161,12 +163,22 @@ function getLibrarySearchFields(it) {
     ? sf._sGlobal
     : (typeof sf?._sOther === "string" ? sf._sOther : "");
   const precomputedSpecific = typeof sf?._sSpecificGlobal === "string" ? sf._sSpecificGlobal : "";
-  const extraParts = [it.subtitle, it.category].filter(v => typeof v === "string" && v.trim());
-  const extraNorm = extraParts.length ? normArSearch(extraParts.join(" ")) : "";
-  const subtitleNorm = typeof it.subtitle === "string" && it.subtitle.trim() ? normArSearch(it.subtitle) : "";
+  const rawSubtitle = typeof it.subtitle === "string" ? it.subtitle.trim() : "";
+  const subtitleNorm = rawSubtitle ? normArSearch(rawSubtitle) : "";
   let hay, specificHay;
   if (precomputed) {
-    hay = extraNorm ? `${precomputed} ${extraNorm}` : precomputed;
+    const rawCategory = typeof it.category === "string" ? it.category.trim() : "";
+    let extraCatNorm = "";
+    if (rawCategory && rawCategory !== getCanonicalShelf(it)) {
+      extraCatNorm = libraryCategoryNormCache.get(rawCategory);
+      if (extraCatNorm === undefined) {
+        extraCatNorm = normArSearch(rawCategory);
+        libraryCategoryNormCache.set(rawCategory, extraCatNorm);
+      }
+    }
+    hay = precomputed;
+    if (subtitleNorm) hay = `${hay} ${subtitleNorm}`;
+    if (extraCatNorm) hay = `${hay} ${extraCatNorm}`;
     const baseSpecific = precomputedSpecific || precomputed;
     specificHay = subtitleNorm ? `${baseSpecific} ${subtitleNorm}` : baseSpecific;
   } else {

@@ -34,7 +34,7 @@ import {
   flushPendingTasbihPersistence,
   resetWorshipHistory
 } from "../../assets/js/core-app.js";
-import { isCompositeBleedMain, getSafeMainSearchText, createChunkedIdlePrecomputer } from "../../assets/js/search-helpers.js";
+import { isCompositeBleedMain, getSafeMainSearchText, createChunkedIdlePrecomputer, getSearchQuerySpec, matchesItemSearchQuery, titleMatchTierExpanded } from "../../assets/js/search-helpers.js";
 import WorshipSchedule, { classifyWorshipItem } from "../../assets/js/worship-engine.js";
 import { TASBIH_PRESET_ORDER, saveTasbihState, loadTasbihState } from "../../assets/js/tasbih-state.js";
 import { renderTrackerHistory } from "../../assets/js/pages/tracker.js";
@@ -3268,6 +3268,70 @@ function validateHydrationPerf(datasets) {
     }
   }
 
+  // 3b. Rare-pattern parity in normArSearch (guarded regexes must still match rare Arabic patterns)
+  for (const [input, expected] of [
+    ["دعاء ١٢٣٤٥٦٧٨٩٠", "دعاء 1234567890"],
+    ["زيارة علي ابن الحسين", "زياره علي بن الحسين"],
+    ["دعاء داوود عليه السلام", "دعاء داود عليه السلام"],
+    ["زيارة ابوعبدالله الحسين", "زياره ابو عبد الله الحسين"],
+    ["دعاء عبدالله بن مسعود", "دعاء عبد الله بن مسعود"],
+    ["زيارة ابوالحسن الرضا", "زياره ابو الحسن الرضا"],
+    ["زيارة ابي طالب واباذر وابوحمزه", "زياره ابي طالب واباذر وابوحمزه"],
+    ["ابيطالب و اباذر و ابوحمزه", "ابي طالب و ابا ذر و ابو حمزه"]
+  ]) {
+    const actual = normArSearch(input);
+    assert(actual === expected, `normArSearch(${JSON.stringify(input)}) expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+  }
+
+  // 3c. Hoisted query-invariant flags in getSearchQuerySpec + parity with synthetic flagless specs
+  {
+    const sorcerySpec = getSearchQuerySpec("دعاء للسحر");
+    assert(sorcerySpec && sorcerySpec.useSpecificGlobal === true && sorcerySpec.hasProcliticSorcery === true && sorcerySpec.firstTok === "دعاء" && sorcerySpec.hasLeadingType === true, "getSearchQuerySpec('دعاء للسحر') must precompute hoisted query flags");
+    const broadSpec = getSearchQuerySpec("خواص السور");
+    assert(broadSpec && broadSpec.useSpecificGlobal === false && broadSpec.hasProcliticSorcery === false && broadSpec.firstTok === "خواص" && broadSpec.hasLeadingType === false, "getSearchQuerySpec('خواص السور') must precompute useSpecificGlobal=false");
+    const singleSpec = getSearchQuerySpec("كميل");
+    assert(singleSpec && singleSpec.useSpecificGlobal === false && singleSpec.firstTok === "" && singleSpec.hasLeadingType === false, "getSearchQuerySpec('كميل') must precompute single-token flags");
+
+    const sampleItem = hydrated.find(it => /سحر|كميل/.test(it.title || "")) || hydrated[0];
+    const sampleSf = getItemSearchFields(sampleItem);
+    for (const q of ["دعاء للسحر", "زيارة عاشوراء", "خواص السور", "دعاء كميل"]) {
+      const fullSpec = getSearchQuerySpec(q);
+      const syntheticSpec = {
+        queryNorm: fullSpec.queryNorm,
+        tokens: fullSpec.tokens,
+        phraseStrings: fullSpec.phraseStrings,
+        phraseAlts: fullSpec.phraseAlts,
+        tokenGroups: fullSpec.tokenGroups
+      };
+      assert(matchesItemSearchQuery(sampleSf, fullSpec) === matchesItemSearchQuery(sampleSf, syntheticSpec), `matchesItemSearchQuery parity mismatch for "${q}" between hoisted and synthetic querySpec`);
+      assert(titleMatchTierExpanded(sampleSf._sTitle, fullSpec) === titleMatchTierExpanded(sampleSf._sTitle, syntheticSpec), `titleMatchTierExpanded parity mismatch for "${q}" between hoisted and synthetic querySpec`);
+    }
+  }
+
+  // 3d. Library getLibrarySearchFields skips redundant it.category when equal to getCanonicalShelf(it) while indexing subtitle & custom category
+  {
+    const libraryJs = readText("assets/js/pages/library.js");
+    const fnMatch = libraryJs.match(/const libraryCategoryNormCache\s*=\s*new Map\(\);[\s\S]*?function getLibrarySearchFields\(it\)[\s\S]*?\n\}/);
+    assert(Boolean(fnMatch), "library.js must define libraryCategoryNormCache and getLibrarySearchFields(it)");
+    if (fnMatch) {
+      let normCalls = 0;
+      const sandbox = {
+        librarySearchFieldCache: new WeakMap(),
+        computeItemSearchFields: it => ({ _sGlobal: `global ${normArSearch(getCanonicalShelf(it))}`, _sSpecificGlobal: "specific", _sTitle: normArSearch(it.title) }),
+        getCanonicalShelf,
+        normArSearch: s => { normCalls++; return normArSearch(s); }
+      };
+      const fn = runInVmSandbox(`${fnMatch[0]}; getLibrarySearchFields;`, sandbox, { filename: "assets/js/pages/library.js#getLibrarySearchFields" }).result;
+      const canonicalShelf = getCanonicalShelf(hydrated[0]);
+      const sameCatItem = { id: 1001, title: "دعاء كميل", category: canonicalShelf, type: hydrated[0].type };
+      const r1 = fn(sameCatItem);
+      assert(normCalls === 0 && r1.hay.includes(normArSearch(canonicalShelf)), `getLibrarySearchFields must skip normArSearch when it.category matches canonical shelf (normCalls=${normCalls})`);
+      const customItem = { id: 1002, title: "دعاء", category: "تصنيف خاص", subtitle: "عنوان فرعي", type: "أدعية" };
+      const r2 = fn(customItem);
+      assert(r2.hay.includes("تصنيف خاص") && r2.hay.includes("عنوان فرعي") && r2.specificHay.includes("عنوان فرعي"), "getLibrarySearchFields must still index custom subtitle and differing category");
+    }
+  }
+
   // 4. Verify hasArWord RegExp caching and edge cases inside an isolated VM context
   const { WorshipScheduleVm, compiledPatterns } = loadWorshipScheduleInVm();
   if (
@@ -4600,6 +4664,51 @@ async function validatePerfBudgets() {
   assert(runSkeletonBootLibrary({ warm: false, saved: true, metaCached: true }).length === 0, "skeleton-boot.js on /library (saved items covered by mafatih_saved_deed_meta_v1) must inject zero preload links");
   assert(runSkeletonBootLibrary({ warm: false, saved: false, metaCached: false }).length === 0, "skeleton-boot.js on /library (empty library) must inject zero preload links");
 
+  // 5b. Runtime: theme-boot.js cold-boot /aml shard prefetch (step 5) and Home IP geolocation prefetch
+  {
+    const themeBootSrc = readText("assets/js/theme-boot.js");
+    const runThemePrefetch = ({ pathname, search = "", protocol = "https:", storageEntries = null }) => {
+      const fetched = [];
+      const appended = [];
+      const store = new Map(Object.entries(storageEntries || {}));
+      const root = {
+        dataset: {},
+        style: { setProperty() {} },
+        setAttribute() {},
+        getAttribute() { return null; },
+        removeAttribute() {}
+      };
+      const sandbox = {
+        document: {
+          documentElement: root,
+          head: { appendChild(el) { appended.push(el); } },
+          getElementById() { return null; },
+          createElement(tag) { return { tagName: String(tag || "").toUpperCase() }; }
+        },
+        localStorage: { getItem(k) { return store.has(k) ? store.get(k) : null; } },
+        location: { pathname, search, protocol },
+        navigator: { onLine: true },
+        URLSearchParams,
+        AbortController,
+        fetch: (url, opts) => {
+          fetched.push({ url, opts });
+          return Promise.resolve({ ok: true, json: async () => ({}) });
+        },
+        setTimeout: () => 0,
+        clearTimeout() {}
+      };
+      sandbox.window = sandbox;
+      runInVmSandbox(themeBootSrc, sandbox, { filename: "assets/js/theme-boot.js#prefetch" });
+      return { fetched, appended, window: sandbox };
+    };
+    const amlRun = runThemePrefetch({ pathname: "/aml", search: "?id=51" });
+    assert(amlRun.fetched.length === 1 && amlRun.fetched[0].url === "./data/details/chunk_10.json" && amlRun.window.__amlChunkPrefetch?.bucket === 10, `theme-boot.js on /aml?id=51 must prefetch ./data/details/chunk_10.json (got ${JSON.stringify(amlRun.fetched.map(f => f.url))})`);
+    const homeColdRun = runThemePrefetch({ pathname: "/" });
+    assert(homeColdRun.appended.some(l => l.rel === "modulepreload" && l.href === "./assets/js/location-ip.min.js") && homeColdRun.fetched.some(f => f.url === "https://get.geojs.io/v1/ip/geo.json") && Boolean(homeColdRun.window.__ipGeoPrefetch?.promise), "theme-boot.js on cold / without saved location must preload location-ip.min.js and prefetch geo.json");
+    const homeWarmRun = runThemePrefetch({ pathname: "/", storageEntries: { mafatih_location: JSON.stringify({ lat: 33.3, lng: 44.3, source: "manual" }) } });
+    assert(homeWarmRun.appended.length === 0 && homeWarmRun.fetched.length === 0 && !homeWarmRun.window.__ipGeoPrefetch, "theme-boot.js on / with saved location must not preload location-ip.min.js or fetch geo.json");
+  }
+
   // 6. Runtime check: setHeroShimmer idempotency (0 DOM queries/writes on repeated active=false)
   {
     const setHeroShimmerMatch = timesJs.match(/function setHeroShimmer\(refs,\s*active\)\s*\{[\s\S]*?\n\}/);
@@ -4635,7 +4744,7 @@ const TIMES_INTERACTION_ONLY_FNS = [
 
 const PERF_SOURCE_CHECKS = [
   { file: "assets/js/tasbih-modal.js", mustInclude: ["function setSingleTextNodeValue("], mustMatch: [[/function scheduleTasbihTapAnnouncement\(\)\s*\{[\s\S]*?setTimeout\(\(\)\s*=>\s*\{[\s\S]*?announceStatus\(formatTasbihCountAnnouncement\(\)\)/, "tasbih-modal.js must defer formatTasbihCountAnnouncement() into the debounce timer"], [/commitTasbihCounterChange\(shouldFlush,\s*\{\s*info:\s*nextInfo,\s*todayDhikrTotal\s*\}\)/, "tasbih-modal.js must pass cached info and todayDhikrTotal to commitTasbihCounterChange"], [/setSingleTextNodeValue\(refs\.countMain,\s*countStr\)/, "tasbih-modal.js must update refs.countMain via setSingleTextNodeValue"]] },
-  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeNextSectionBoundaryMs", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"], ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"], ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"], ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"], ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /function tickWorshipClock\(\)\s*\{[\s\S]*?worshipBootState\.catalogBarrierActive && !state\.dataLoaded[\s\S]*?deferredPostBarrierTimerId !== null[\s\S]*?updateHeroClock\(now,\s*getCoreStations\(\)\);\s*return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask/, /boundedWait\(blockingIpGeoTask,\s*BOOT_IP_BARRIER_MS\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\{\s*yieldSections:\s*true\s*\}\);/, /const timesInteractionsLoader = createLazyModuleLoader\(\(\) => import\("\.\/times-interactions\.js"\)\);[\s\S]*?function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsLoader\.load\(\)/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /const SHELF_CHUNK_SIZE\s*=\s*6;/, /frameBudgetMs:\s*SHELF_FRAME_BUDGET_MS/, /bar\._lazyBound\s*=\s*true/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /const interactionsMod = timesInteractionsLoader\.get\(\);\s*if \(interactionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
+  { file: "assets/js/pages/times.js", mustInclude: ["sectionsFastGuard", "computeNextSectionBoundaryMs", "filterBarSignature", "toggleSummarySignature", "worshipFilterBtnBadgeEl", "delete shelf.dataset.staticShell", "showDrawerShell", "isLoadingShell", "أعمال ومناسبات اليوم", 'width="16" height="16" aria-hidden="true" id="miniClockIcon"', 'import("./times-interactions.js")', "function scheduleDeferredLocationReflow()", ["function hydrateWorshipCardRefs(wrap)", "times.js must define hydrateWorshipCardRefs"], ["function bindWorshipCardClick(", "times.js must define bindWorshipCardClick"], ["function bindWorshipDrawerToggle(", "times.js must define bindWorshipDrawerToggle"], ["hydrateWorshipCardRefs(wrap)", "times.js syncWorshipCardWrap must hydrate restored card wrappers in place"], ["if (container.dataset) delete container.dataset.snapRestored;", "times.js renderWorshipSections must clear data-snap-restored after both warm and cold renders"]], mustExclude: [...TIMES_INTERACTION_ONLY_FNS, ['hasAttribute?.("data-snap-restored")\n  ? null', "times.js must adopt restored #worshipOptionsToggle in place instead of nulling it"], ["catalogBarrierActive", "times.js must not gate core prayer cards behind catalogBarrierActive"], ["yieldSections", "times.js must not delay core prayer cards behind yieldSections"]], mustNotMatch: [/onAfterBoot\(\)\s*\{[\s\S]*?warmTimesInteractions/], mustMatch: [/summarySig\s*=\s*`\$\{activeCount\}\|\$\{Boolean\(worshipOptionsToggleEl\)\}\|\$\{Boolean\(btnBadge\)\}`/, /const groupSig = list => list\.map\(st => \{[\s\S]*?st\.time\.getTime\(\)/, /catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*true,\s*buckets:\s*true\s*\}/, /if \(shelf && !shelf\._refs\)[\s\S]*?delete shelf\.dataset\.staticShell/, /const worshipBootState = \{[\s\S]*?barrierActive:\s*false,[\s\S]*?pendingPostBarrierRender:\s*false,/, /function tickWorshipClock\(\)\s*\{\s*if \(!hasResolvedLocation\(\) \|\| worshipBootState\.barrierActive\) return;/, /function armWorshipBootBarrier\(bootCtx\)[\s\S]*?!hasResolvedLocation\(state\.location,\s*state\.coords\)[\s\S]*?bootCtx\.ipGeoTask/, /boundedWait\(blockingIpGeoTask,\s*BOOT_IP_BARRIER_MS\)\.then\(\(\) => \{[\s\S]*?worshipBootState\.barrierActive = false;[\s\S]*?worshipBootState\.pendingPostBarrierRender = false;[\s\S]*?invalidateWorshipSections\(\);[\s\S]*?renderWorshipTimes\(\);/, /const timesInteractionsLoader = createLazyModuleLoader\(\(\) => import\("\.\/times-interactions\.js"\)\);[\s\S]*?function loadTimesInteractionsModule\(\)[\s\S]*?timesInteractionsLoader\.load\(\)/, /if \(worshipOptionsOpen\) \{[\s\S]*?renderTimerFilterBar/, /handleWorshipOptionsToggleClick\(\) \{[\s\S]*?if \(worshipOptionsOpen\)/, /function ensureAnytimeShelfToolbar[\s\S]*?if \(refs\.panel\.hidden\) return;/, /bindModalWarmup\(locPill,\s*"location"\)/, /bindModalWarmup\(timetableBtn,\s*"timetable"\)/, /bindModalWarmup\(qiblaBtn,\s*"qibla"\)/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/, /function getMemoizedFilteredSchedule\(/, /function updateHeroClock\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipSections\([\s\S]*?getMemoizedFilteredSchedule\(/, /function renderWorshipTimes\(\)\s*\{\s*const skipAlertSync = Boolean\(arguments\[0\] && arguments\[0\]\.skipAlertSync\);/, /if \(!skipAlertSync\)/, /function scheduleWorshipToggleRender\(/, /function cancelPendingToggleRender\(/, /scheduleWorshipToggleRender\(\{[\s\S]*?skipAlertSync:\s*Boolean\(alertKey\)/, /function bindWorshipCardClick\(wrap,\s*card\)[\s\S]*?bindModalWarmup\(card,\s*warmTimesInteractions\)/, /const SHELF_CHUNK_SIZE\s*=\s*6;/, /frameBudgetMs:\s*SHELF_FRAME_BUDGET_MS/, /bar\._lazyBound\s*=\s*true/, /bindModalWarmup\(toggleBtn,\s*warmTimesInteractions\)/, /bindModalWarmup\(btn,\s*warmTimesInteractions\)/, /function setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*isOpen\)[\s\S]*?wrap\.classList\.toggle\("drawer-open",\s*isOpen\)[\s\S]*?panel\.hidden = !isOpen;/, /const interactionsMod = timesInteractionsLoader\.get\(\);\s*if \(interactionsMod\)\s*\{[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?loadTimesInteractionsModule\(\)[\s\S]*?if \(!mod \|\| !worshipRenderState\.openDrawers\.has\(sid\)\) return;[\s\S]*?populateDrawerList[\s\S]*?setDrawerOpenState\(wrap,\s*toggleBtn,\s*panel,\s*true\);[\s\S]*?\.catch\(\(\) => \{[\s\S]*?worshipRenderState\.openDrawers\.delete\(sid\)/, /shimmerActive:\s*null/, /function setHeroShimmer\(refs,\s*active\)\s*\{\s*if \(!refs\) return;\s*const nextActive = Boolean\(active\);\s*if \(refs\.shimmerActive === nextActive\) return;\s*refs\.shimmerActive = nextActive;/, /heroFastGuard:\s*null/, /function invalidateWorshipSections\(\)\s*\{[\s\S]*?worshipRenderState\.heroFastGuard = null;/, /function updateHeroClock\(now,\s*stations\)\s*\{[\s\S]*?const heroGuard = worshipRenderState\.heroFastGuard;[\s\S]*?nowMs >= heroGuard\.lastNowMs &&[\s\S]*?nowMs < heroGuard\.nextHeroBoundaryMs[\s\S]*?setTextIfChanged\(cachedRefs\.bigCd/, /function isSectionsFastGuardValid\([\s\S]*?nowMs < fastGuard\.lastNowMs \|\|[\s\S]*?nowMs >= fastGuard\.nextBoundaryMs[\s\S]*?fastGuard\.timerFilters !== state\.timerFilters/, /function tickWorshipClock\(\)\s*\{[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*Boolean\(state\.dataLoaded\),\s*true\)[\s\S]*?nowMs >= worshipCache\.validFromMs &&[\s\S]*?nowMs < worshipCache\.nextTransitionMs/, /function renderWorshipSections\(now,\s*stations\)\s*\{[\s\S]*?const fastGuard = worshipRenderState\.sectionsFastGuard;[\s\S]*?isSectionsFastGuardValid\(fastGuard,\s*nowMs,\s*dataLoadedFlag,\s*true\)[\s\S]*?const container = \$\("#worshipSections"\);/] },
   { file: "assets/js/pages/times-interactions.js", mustInclude: TIMES_INTERACTION_ONLY_FNS, mustMatch: [/async function openStationModal[\s\S]*?ensureDeedSharedCss\(\)/, /scheduleWorshipToggleRender\(\{[\s\S]*?fullRender:\s*false/] },
   { file: "assets/js/alert-sync.js", mustInclude: ["alertStationsCache"], mustMatch: [/const alertStations = buildAlertStations\(now, coreStations\);\s*checkStationNotifications\(now, coreStations, alertStations\);\s*scheduleNextStationAlert\(now, coreStations, alertStations\);/, /function syncScheduleToServiceWorker[\s\S]*?if \(!force && preSig === lastSwScheduleSig/] },
   { file: "assets/js/provenance-popover.js", mustMatch: [/function toggleDlgSourcePopover\(\) \{[\s\S]*?ensureCitationsLoaded\(\)/, /function refreshActiveProvenanceSection\(\) \{[\s\S]*?state\.activeModal\.item \|\| state\.activeModal\.station/] },
@@ -4645,7 +4754,8 @@ const PERF_SOURCE_CHECKS = [
   { file: "assets/js/catalog-sync.js", mustInclude: ["async function revalidateCachedBundle"], mustExclude: ["yieldToIdleSlice"], mustMatch: [/async function writeCatalogToIdb\(bundle\)[\s\S]*?hasSchedule: Boolean\([\s\S]*?bundle\.calendarSchedule[\s\S]*?prev && prev\.hasSchedule[\s\S]*?hasBuckets: Boolean\([\s\S]*?bundle\.hijriDayBuckets[\s\S]*?prev && prev\.hasBuckets/, /async function fetchItemDetail[\s\S]*?if \(cached\) \{\s*if \(chunkStale\) \{\s*fetchItemDetailFromNetwork\(itemId, undefined, \{ forceRefresh: true \}\)/] },
   { file: "assets/js/worship-engine.js", mustExclude: ["day-rule-matcher", "dayRuleMatcherLoader", "ensureDayRuleMatcherLoaded"], mustMatch: [/new WeakMap\(\)/, /function isTaqibatDeed/] },
   { file: "assets/js/state.js", mustInclude: ["function syncModalScrollLock()", 'document.documentElement.dataset.modalOpen = "true"', "function createLazyModuleLoader("], mustExclude: ["matchOccasionsForDate", "md-ink", "rp-host"], mustMatch: [/function createLazyModuleLoader\([\s\S]*?\.catch\([\s\S]*?pendingPromise = null;/] },
-  { file: "assets/js/skeleton-boot.js", mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"], "mafatih_catalog_idb_warm_full_v1", "./data/mafatih_index.json", "data/details/chunk_", "pendingSkEls"], mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"], "./data/hijri_day_buckets.json", "./data/mafatih_home_index.json", "./data/calendar_schedule.json"], mustNotMatch: [[/for \(const el of els\)[\s\S]{0,220}new MutationObserver/, "skeleton-boot.js must not register per-element MutationObserver loops for [data-sk] nodes"]], mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]] },
+  { file: "assets/js/theme-boot.js", mustInclude: ["data/details/chunk_", "window.__amlChunkPrefetch", "window.__ipGeoPrefetch", "./assets/js/location-ip.min.js", "https://get.geojs.io/v1/ip/geo.json"] },
+  { file: "assets/js/skeleton-boot.js", mustInclude: [['el.dataset.snapRestored === "1"', "skeleton-boot.js saveSnaps() must skip unhydrated restored snapshots"], "mafatih_catalog_idb_warm_full_v1", "./data/mafatih_index.json", "pendingSkEls"], mustExclude: [['"trackerSummaryGrid"', "skeleton-boot.js must not include dead trackerSummaryGrid host entry"], "./data/hijri_day_buckets.json", "./data/mafatih_home_index.json", "./data/calendar_schedule.json", "window.__amlChunkPrefetch", "window.__ipGeoPrefetch"], mustNotMatch: [[/for \(const el of els\)[\s\S]{0,220}new MutationObserver/, "skeleton-boot.js must not register per-element MutationObserver loops for [data-sk] nodes"]], mustMatch: [[/el\.removeAttribute\("data-boot-skeleton"\)|delete el\.dataset\.bootSkeleton/, "skeleton-boot.js must clear data-boot-skeleton on snapshot restore"]] },
   { file: "assets/js/qibla.js", mustInclude: [["dlg-body--flush-bottom", "qibla.js must toggle dlg-body--flush-bottom in setQiblaSensorMode"]] },
   { file: "assets/js/pages/calendar.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*true,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/], mustNotMatch: [/parallelIpGeo/] },
   { file: "assets/js/pages/tracker.js", mustMatch: [/catalogNeeds:\s*\{\s*index:\s*false,\s*schedule:\s*false,\s*buckets:\s*false\s*\}/, /bootPage\(\{[\s\S]*?parallelIpGeo:\s*true/] },

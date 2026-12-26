@@ -1,6 +1,6 @@
 // Consolidated timing-windows, devotional-timing-accuracy, astro-engine & schedule-occasions validator
 import {
-  runCli, loadCoreDatasets, readJson, readText, createAssert, runSourceChecks, stripArabicDiacritics,
+  runCli, loadCoreDatasets, readJson, readText, createAssert, runSourceChecks, stripArabicDiacritics, DETAIL_CHUNK_STEP,
   VALID_RULE_TYPES, collectBucketIds, createEmptyBuckets, indexRulesIntoBuckets,
   createMockDocument, withMockEnv, withWorshipEnv, withFullCatalogWorshipEnv, createMockServiceWorker,
   createFakeFrameScheduler, createMockStorage, runInVmSandbox, BAGHDAD_COORDS, BAGHDAD_TZ, installMockNotification
@@ -3281,8 +3281,8 @@ async function validateFastingTaxonomy(datasets) {
   assert(Boolean(fnMatch), "Could not locate resolveCanonicalDeed in assets/js/pages/aml.js");
   if (fnMatch) {
     const resolveCanonicalDeed = runInVmSandbox(`(${fnMatch[0]})`, { fetchCombinedDeedRecord: async () => null }, "assets/js/pages/aml.js#resolveCanonicalDeed").result;
-    const deed20 = readJson("data/details/chunk_0.json")["20"];
-    const deed35 = readJson("data/details/chunk_0.json")["35"];
+    const deed20 = readJson(`data/details/chunk_${Math.floor(20 / DETAIL_CHUNK_STEP)}.json`)["20"];
+    const deed35 = readJson(`data/details/chunk_${Math.floor(35 / DETAIL_CHUNK_STEP)}.json`)["35"];
     const realMap = new Map([[20, deed20], [35, deed35]]);
     const resolvedReal = await resolveCanonicalDeed(deed20, async id => realMap.get(id) ?? null);
     assert(resolvedReal?.id === 35 && resolvedReal?.canonical_id == null, `resolveCanonicalDeed must resolve deed #20 to canonical deed #35 (got #${resolvedReal?.id})`);

@@ -17,8 +17,8 @@ export const HTML_PAGES = Object.freeze([
   "aml.html"
 ]);
 
-export const DETAIL_CHUNK_STEP = 50;
-export const DETAIL_CHUNK_COUNT = 15;
+export const DETAIL_CHUNK_STEP = 5;
+export const DETAIL_CHUNK_COUNT = 143;
 
 export const REQUIRED_DETAIL_CHUNK_FILES = Array.from(
   { length: DETAIL_CHUNK_COUNT },
