@@ -1,6 +1,6 @@
 // Page entry module: Display, Typography, Offline Library Pack & Data Settings (settings.html).
 import { $, coreHooks, READER_FONT_DEFAULT, READER_FONT_STEP, READER_LINE_HEIGHT_DEFAULT, QADA_LEDGER_KEY, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, state, announceStatus, formatArCount, isolateLtr, cancelRaf, clearTimer, normalizeQadaLedger, getRequiredDetailBuckets } from "../state.js";
-import { $$, isOfflineNow, prefersReducedMotion } from "../ui-helpers.js";
+import { $$, isOfflineNow, prefersReducedMotion, relocateFocusBeforeStateChange } from "../ui-helpers.js";
 import "../astro-engine.js";
 import {
   loadTasbihState,
@@ -437,7 +437,8 @@ function syncSettingsReturnLinks() {
 }
 
 function renderOfflineLibraryCard() {
-  if (!$("#offlineLibraryCard")) return;
+  const card = $("#offlineLibraryCard");
+  if (!card) return;
   const btn = $("#offlinePackDownloadBtn");
   const btnLabel = $("#offlinePackBtnLabel");
   const badge = $("#offlinePackReadyBadge");
@@ -464,13 +465,46 @@ function renderOfflineLibraryCard() {
     progBar.style.transform = `scaleX(${Math.max(0, Math.min(1, pct / 100))})`;
   }
   if (badge) badge.hidden = !isReady;
+  const nextBtnHidden = isReady;
+  const nextBtnDisabled = isDownloading;
+  const nextCancelHidden = !isDownloading;
+  const nextReverifyHidden = isDownloading || !pack.probed || cachedCount === 0;
+  const nextClearHidden = isDownloading || cachedCount === 0;
+
+  // Reveal/enable newly active controls first so focus relocation can land on them.
   if (btn) {
-    btn.hidden = isReady;
-    btn.disabled = isDownloading;
+    if (!nextBtnHidden) btn.hidden = false;
+    if (!nextBtnDisabled) btn.disabled = false;
   }
-  if (cancelBtn) cancelBtn.hidden = !isDownloading;
-  if (reverifyBtn) reverifyBtn.hidden = isDownloading || !pack.probed || cachedCount === 0;
-  if (clearBtn) clearBtn.hidden = isDownloading || cachedCount === 0;
+  if (cancelBtn && !nextCancelHidden) cancelBtn.hidden = false;
+  if (reverifyBtn && !nextReverifyHidden) reverifyBtn.hidden = false;
+  if (clearBtn && !nextClearHidden) clearBtn.hidden = false;
+
+  const fallbackTargets = [
+    ...(btn && !nextBtnHidden && !nextBtnDisabled ? [btn] : []),
+    ...(cancelBtn && !nextCancelHidden ? [cancelBtn] : []),
+    ...(reverifyBtn && !nextReverifyHidden ? [reverifyBtn] : []),
+    ...(clearBtn && !nextClearHidden ? [clearBtn] : []),
+    card
+  ];
+
+  if (btn && (nextBtnHidden || nextBtnDisabled)) {
+    relocateFocusBeforeStateChange(btn, fallbackTargets);
+    btn.hidden = nextBtnHidden;
+    btn.disabled = nextBtnDisabled;
+  }
+  if (cancelBtn && nextCancelHidden) {
+    relocateFocusBeforeStateChange(cancelBtn, fallbackTargets);
+    cancelBtn.hidden = true;
+  }
+  if (reverifyBtn && nextReverifyHidden) {
+    relocateFocusBeforeStateChange(reverifyBtn, fallbackTargets);
+    reverifyBtn.hidden = true;
+  }
+  if (clearBtn && nextClearHidden) {
+    relocateFocusBeforeStateChange(clearBtn, fallbackTargets);
+    clearBtn.hidden = true;
+  }
   if (btnLabel) {
     if (isDownloading) {
       btnLabel.textContent = `جارٍ التحميل (${cachedCount}/${total})...`;

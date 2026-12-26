@@ -1,7 +1,7 @@
 // Lazy ES module: adhan-audio
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
-import { showTopLayerPopover, hideTopLayerPopover, $, el, coreHooks, lazyHooks, ic, cancelRaf, ADHAN_CLIPS, ADHAN_AUDIO_CACHE, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./state.js";
+import { showTopLayerPopover, hideTopLayerPopover, announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, ADHAN_CLIPS, ADHAN_AUDIO_CACHE, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds } from "./state.js";
 import { isSwControlledPage } from "./catalog-sync.js";
 
 const TONAL_NOTES = [
@@ -330,8 +330,8 @@ function ensureAdhanBanner() {
   banner = el("div", {
     class: "adhan-banner",
     id: "adhanBanner",
-    role: "status",
-    "aria-live": "polite",
+    role: "region",
+    "aria-label": "شريط الأذان",
     popover: "manual",
     hidden: true
   });
@@ -352,6 +352,12 @@ function ensureAdhanBanner() {
   if (closeBtn) closeBtn.onclick = stopAdhanPlayback;
   const playBtn = $("#adhanBannerPlayBtn");
   if (playBtn) playBtn.onclick = () => handleAdhanBannerPlayClick(playBtn);
+  banner.addEventListener?.("keydown", e => {
+    if (e?.key !== "Escape" || banner.hidden) return;
+    e.preventDefault?.();
+    e.stopPropagation?.();
+    stopAdhanPlayback();
+  });
   return banner;
 }
 
@@ -367,7 +373,8 @@ function showAdhanBanner(text, opts = {}) {
   const textEl = $("#adhanBannerText");
   const playBtn = $("#adhanBannerPlayBtn");
   const stopBtn = $("#adhanStopBtn");
-  if (textEl) textEl.textContent = text || "الأذان";
+  const msg = text || "الأذان";
+  if (textEl) textEl.textContent = msg;
   if (playBtn) {
     const playLabel = opts.playLabel || (isAdhanClipMode(opts.clipId) ? "تشغيل الأذان" : "تشغيل التنبيه");
     playBtn.hidden = !opts.needsGesture;
@@ -392,6 +399,7 @@ function showAdhanBanner(text, opts = {}) {
       });
     }
   }
+  announceStatus(msg);
 }
 
 function hideAdhanBanner() {
@@ -409,7 +417,9 @@ function isAdhanPlaying() {
   return Boolean(activeAdhanAudio && !activeAdhanAudio.paused);
 }
 
-function stopAdhanPlayback() {
+function stopAdhanPlayback(opts = {}) {
+  const banner = $("#adhanBanner");
+  const wasActive = Boolean(activeAdhanAudio || (banner && !banner.hidden));
   try {
     if (activeAdhanAudio) {
       activeAdhanAudio.pause?.();
@@ -422,6 +432,9 @@ function stopAdhanPlayback() {
   } catch {}
   activeAdhanBlobUrl = null;
   hideAdhanBanner();
+  if (wasActive && !(opts && opts.silent === true)) {
+    announceStatus("تم إيقاف الأذان");
+  }
 }
 
 function isAutoplayBlockedError(err) {
@@ -440,7 +453,7 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
   const label = rawName ? (/^(?:ال)?أذان/.test(rawName) ? rawName : `الأذان — ${rawName}`) : clip.label;
   const stationName = rawName || clip.label;
 
-  stopAdhanPlayback();
+  stopAdhanPlayback({ silent: true });
 
   const allowNetwork = opts.allowNetwork !== false;
   const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);

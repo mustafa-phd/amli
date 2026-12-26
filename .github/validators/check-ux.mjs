@@ -7,6 +7,8 @@ import { performance } from "node:perf_hooks";
 import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks,
   createMockElement, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
 } from "./lib/harness.mjs";
+import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/state.js";
+import { relocateFocusBeforeStateChange } from "../../assets/js/ui-helpers.js";
 
 function extractCssRules(css, { skipMedia } = {}) {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -1642,27 +1644,28 @@ export function validateA11y() {
     { file: "assets/css/overlays.css", mustInclude: [".status-popover{inset-inline-end:0;inset-inline-start:auto;transform-origin:top left;width:min(268px,calc(100vw - 24px))", ".notif-popover{width:min(312px,calc(100vw - 24px))", '.tasbih-dropdown-item[aria-current="true"]', ".imsakiyah-table tbody tr.is-today{background:var(--c-primary-container);", ".imsakiyah-table tbody tr.is-today .imsakiyah-date-cell{background:var(--c-primary-container);", ".imsakiyah-table thead th.imsakiyah-col-midnight{"], mustMatch: [/\.imsakiyah-table\{[^}]*display:table;width:100%;table-layout:auto;border-collapse:separate;border-spacing:0/, /\.imsakiyah-table thead th\{position:sticky;top:0;z-index:3;/, /\.imsakiyah-table thead th:first-child\{position:sticky;top:0;inset-inline-start:0;z-index:4;/, /\.imsakiyah-date-cell\{position:sticky;inset-inline-start:0;z-index:2;/], mustExclude: [".tasbih-dropdown-item[aria-selected", ".imsakiyah-table tbody tr{content-visibility:auto;contain-intrinsic-size:auto 38px}", ".imsakiyah-day-cell", ".imsakiyah-col-day", ".imsakiyah-table thead,.imsakiyah-table tbody{display:block}", ".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:grid;"], mustNotMatch: [/td\.imsakiyah-date-cell/] },
     { file: "assets/css/aml.css", mustInclude: [".reader-sources-body .prov-box .dlg-state"] },
     { file: "assets/js/theme-boot.js", mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /setAttribute\(\s*["']data-contrast["']\s*,\s*["']high["']\s*\)/] },
-    { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,", "function syncNotifBtnVisibility(btn, isHidden)", "btn.hidden = isHidden;", "if (wrap) wrap.hidden = isHidden;", "focusElementSafely"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
-    { file: "assets/js/state.js", mustInclude: ["export function syncDisclosureTrigger(", '$("#a11yAlert") || $("#a11yStatus")', "export function transitionContainerSafely(", "export function syncDeedCompletionStatus(", 'btn.removeAttribute("aria-label")', "sr-only deed-done-sr", '" — مكتمل"'] },
-    { file: "assets/js/ui-helpers.js", mustInclude: ["export function syncBoundStepperFocus(", "export function buildEmptyStateNode("] },
+    { file: "assets/js/core-app.js", mustInclude: ["syncDisclosureTrigger", "opts.announce !== false", "announceStatus(announceMsg,", "function syncNotifBtnVisibility(btn, isHidden)", "btn.hidden = isHidden;", "if (wrap) wrap.hidden = isHidden;", "focusElementSafely", 'isElVisible("#adhanBanner")', "lazyHooks.stopAdhanPlayback?.()"], mustMatch: [/matchMedia\??\.\(\s*["']\(prefers-contrast:\s*more\)["']\s*\)/, /contrastMQ\?\.matches\s*\?\s*["']high["']/, /contrastMQ\?\.addEventListener\)\s*contrastMQ\.addEventListener\(\s*["']change["'][\s\S]*?applyContrast\(null,\s*false\)/] },
+    { file: "assets/js/state.js", mustInclude: ["export function syncDisclosureTrigger(", '$("#a11yAlert") || $("#a11yStatus")', "export function transitionContainerSafely(", "export function syncDeedCompletionStatus(", 'btn.removeAttribute("aria-label")', "sr-only deed-done-sr", '" — مكتمل"', "popoverRestoreFocusMap", "function getModalFallbackFocusTarget(", "export function hideTopLayerPopover(el, { fallbackTarget = null } = {})"] },
+    { file: "assets/js/ui-helpers.js", mustInclude: ["export function syncBoundStepperFocus(", "export function buildEmptyStateNode(", "relocateFocusBeforeStateChange,"] },
+    { file: "assets/js/adhan-audio.js", mustInclude: ['role: "region"', '"aria-label": "شريط الأذان"', "announceStatus(msg);", 'announceStatus("تم إيقاف الأذان");', "stopAdhanPlayback({ silent: true });", 'if (e?.key !== "Escape" || banner.hidden) return;'], mustExclude: ['role: "status"', '"aria-live": "polite"'] },
     { file: "assets/js/collections-prefs.js", mustInclude: ["syncBoundStepperFocus(", "fallbackEl: range"] },
     { file: "assets/js/imsakiyah-modal.js", mustInclude: ["syncBoundStepperFocus(", "focusElementSafely"], mustMatch: [/if\s*\(resetDisabled\)[\s\S]*?focusElementSafely\(target\)[\s\S]*?resetBtn\.disabled\s*=\s*resetDisabled/] },
-    { file: "assets/js/notif-ui.js", mustInclude: ["syncNotifBtnVisibility(btn, isEnabledActive)", "const canExpand = isPermissionDenied;", 'notifPerm === "granted"'], mustExclude: ['if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'] },
+    { file: "assets/js/notif-ui.js", mustInclude: ["syncNotifBtnVisibility(btn, isEnabledActive)", "const canExpand = isPermissionDenied;", 'notifPerm === "granted"', 'announceStatus("تم تشغيل معاينة صوت التنبيه");', 'announceStatus(`تم تشغيل معاينة ${label}`);', "stopAdhanPlayback({ silent: true });"], mustExclude: ['if (hasNotificationApi && Notification.permission === "default") return false;\n  return true;'] },
     { file: "assets/js/tasbih-modal.js", mustInclude: ["syncDisclosureTrigger", '"#tasbihFab", "#readerTasbihFab"', "function syncTasbihSubModalTrigger(", 'id="tasbihPresetMenu" role="region" aria-label="صيغ التسبيح"', 'aria-current="true"', 'e.key === "ArrowLeft" || e.key === "ArrowRight"', 'document.addEventListener("focusin",', '"aria-current": isActive ? "step" : null', 'pill.setAttribute("aria-current", "step")', 'pill.removeAttribute("aria-current")'], mustExclude: ['id="tasbihAddCustomBtn" aria-haspopup="dialog" aria-controls="tasbihCustomModalRoot"', 'id="tasbihResetBtn" aria-label="إعادة تصفير العداد" aria-haspopup="dialog" aria-controls="tasbihResetModalRoot"', 'role="listbox"', 'aria-haspopup="listbox"', 'role="option"'], mustNotMatch: [/else if\s*\(e\.key\s*===\s*["']Tab["']\)/] },
     { file: "assets/js/pages/library.js", mustInclude: ["function restoreLibraryFocusAfterRemoval(", 'firstNewCard.querySelector("button.lib-card")', 'fallbackFocusTarget: () => $("#libraryQuickAddBtn") || $("#librarySearchInput")', 'fallbackFocusTarget: () => $("#libraryRenameColBtn") || $("#libraryQuickAddBtn")', 'fallbackFocusTarget: () => $("#libraryCollectionBar")?.querySelector?.(\'.chip[data-col-id="all"]\') || null'] },
     { file: "assets/js/pages/calendar.js", mustMatch: [/document\.addEventListener\("focusin",\s*e\s*=>\s*\{[\s\S]*?getSearchAccordionElements\("cats"\)[\s\S]*?setSearchCatsDropdownOpen\(false\)/] },
     { file: "assets/js/pages/tracker.js", mustInclude: ["syncBoundStepperFocus(", 'aria-valuetext="${prog.percent}%"', 'track.setAttribute("aria-valuetext", `${prog.percent}%`)', "`${fastedCount} صيام، يوم عذر شرعي`", "`${fastedCount} صيام، تم تسجيل صيام هذا اليوم، اضغط للإلغاء`", "`${fastedCount} صيام، اضغط لتسجيل صيام هذا اليوم`", '<span class="tracker-prayer-name">${shortLabel}</span>${timeStr ? ` <span class="tracker-prayer-time">${timeStr}</span>` : ""}', 'fallbackFocusTarget: () => $("#qadaImportBtn")', 'return (undoBtn && !undoBtn.disabled ? undoBtn : null) || $("#qadaTabManual") || $("#trackerQadaResetAskBtn");'], mustMatch: [/btn\.lastChild[\s\S]{0,400}document\.createTextNode\(\s*["'] ["']\s*\)[\s\S]{0,400}span\.className\s*=\s*["']tracker-prayer-time["']/, /timeEl\.previousSibling[\s\S]{0,400}timeEl\.remove\(\)/] },
     { file: "assets/js/pages/aml.js", mustInclude: ["function refreshActiveReaderOnVisible(", "refreshActiveReaderOnVisible(", "syncDisclosureTrigger", 'provBox.setAttribute("aria-busy", "true")', 'role="status" aria-live="polite"', "جارٍ تحميل المصادر والتخريج...", 'announceStatus("تم تحميل المصادر والتخريج")', 'role="alert"', 'id="readerSourcesRetryBtn"', "إعادة المحاولة", 'const guideBtnAriaLabel = "الإرشادات، التحضير والأداء";', 'guideBtn.setAttribute("aria-label", guideBtnAriaLabel);'], mustExclude: ["loadProvenancePopoverModule()\n            .then("], mustNotMatch: [/loadProvenancePopoverModule\(\)[\s\S]{0,400}\.catch\(\(\)\s*=>\s*\{\}\)/] },
-    { file: "assets/js/pages/settings.js", mustInclude: ["const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;", 'applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);', 'applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);', 'fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard")'] },
-    { file: "assets/js/pages/times.js", mustInclude: ['refs.bigCard.setAttribute("aria-label",', 'refs.bigCard.setAttribute("data-sk-label", "1")', 'refs.bigCard.removeAttribute("aria-label")', 'refs.bigCard.removeAttribute("data-sk-label")', 'refs.miniBtn.setAttribute("aria-label",', 'refs.miniBtn.setAttribute("data-sk-label", "1")', 'refs.miniBtn.removeAttribute("aria-label")', 'refs.miniBtn.removeAttribute("data-sk-label")', "transitionContainerSafely(", 'heading.className = "anytime-shelf-heading"', 'refs.card.setAttribute("aria-current", "time")', 'refs.card.removeAttribute("aria-current")', "wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode }", "StateMod.syncDeedCompletionStatus(", '<span class="sr-only w-drawer-toggle-sr"></span>', 'drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn)'], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/, /"aria-label"\s*:\s*dDone\s*\?/] },
-    { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "StateMod.syncDeedCompletionStatus("], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
+    { file: "assets/js/pages/settings.js", mustInclude: ["const settingsBtnAriaLabel = `الإعدادات، ${returnLabel}`;", 'applyLink($("#settingsBtn"), false, settingsBtnAriaLabel);', 'applyLink($("#settingsReturnBtn") || document.querySelector(".settings-page-head a[href]"), true, returnLabel);', 'fallbackFocusTarget: () => $("#offlinePackDownloadBtn") || $("#offlineLibraryCard")', "relocateFocusBeforeStateChange", "relocateFocusBeforeStateChange(btn, fallbackTargets)", "relocateFocusBeforeStateChange(cancelBtn, fallbackTargets)"] },
+    { file: "assets/js/pages/times.js", mustInclude: ['refs.bigCard.setAttribute("aria-label",', 'refs.bigCard.setAttribute("data-sk-label", "1")', 'refs.bigCard.removeAttribute("aria-label")', 'refs.bigCard.removeAttribute("data-sk-label")', 'refs.miniBtn.setAttribute("aria-label",', 'refs.miniBtn.setAttribute("data-sk-label", "1")', 'refs.miniBtn.removeAttribute("aria-label")', 'refs.miniBtn.removeAttribute("data-sk-label")', "transitionContainerSafely(", 'heading.className = "anytime-shelf-heading"', 'refs.card.setAttribute("aria-current", "time")', 'refs.card.removeAttribute("aria-current")', "wrap._meta = { st, dateKey, totalSteps, attachedDeeds, mode, sectionMode }", "StateMod.syncDeedCompletionStatus(", '<span class="sr-only w-drawer-toggle-sr"></span>', 'drawerSrEl: $(".w-drawer-toggle-sr", toggleBtn)', "if (bar._lastSummaryKey === summaryKey) return;", "announceStatus(statusMsg);"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">', "bar.innerHTML ="], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/, /"aria-label"\s*:\s*dDone\s*\?/] },
+    { file: "assets/js/pages/times-interactions.js", mustInclude: ["buildEmptyStateNode(", "meta?.mode", "meta?.sectionMode", "buildCardFootHtml(cardMode, sectionMode, dateKey, itemId, totalSteps, prog)", "StateMod.syncDeedCompletionStatus(", "{ announce: true }", "announceStatus(emptyMsg)", "announceStatus(statusMsg)"], mustExclude: ['emptyLi.setAttribute("role", "status")', 'emptyEl.setAttribute("role", "status")'], mustNotMatch: [/setAttribute\(\s*["']aria-label["']\s*,\s*`[^`]*— مكتمل/] },
     { file: "assets/js/skeleton-boot.js", mustInclude: ['closest?.("button[data-sk-label]")', 'btn.querySelector("[data-sk]")', 'btn.removeAttribute("aria-label")', 'btn.removeAttribute("data-sk-label")'] },
     { file: "assets/js/location-ip.js", mustInclude: ["announceStatus("] },
     { file: "assets/js/imsakiyah-modal.js", mustInclude: ["transitionContainerSafely(", '<table class="imsakiyah-table" id="imsakiyahTable" role="table"', '<thead role="rowgroup">', '<tr role="row">', '<tbody role="rowgroup"></tbody>', 'el("th", { class: "imsakiyah-date-cell", scope: "row", role: "rowheader" }, dayMainEl, dateSubEl)', '<th scope="row" class="imsakiyah-date-cell" role="rowheader">', 'el("td", { class: "imsakiyah-time-cell", role: "cell" }, v)', "function getActiveImsakiyahTimeColumns(", "function nextGregorianCivilDate(", "const firstCivil = TzDate.getCivilDate(firstZonedNoon, timeZone);", "function scheduleMonthlyTimetablePrecompute(", "function cancelMonthlyTimetablePrecompute(", "IMSAKIYAH_PRECOMPUTE_SETTLE_MS", "requestIdleCallback(runStep", "setTimeout(runStep", "cancelIdleCallback(precomputeHandle)", "clearTimeout(precomputeHandle)", "showModal(triggerEl, { sheet: true, onClose: () => cleanupMonthlyTimetableModal(modalState) })"], mustExclude: ["TzDate.getCivilDate(dayDate, timeZone)", "scheduleImsakiyahRowChunks", "flushPendingImsakiyahRows", "imsakiyah-day-cell"], mustMatch: [/el\("tr",\s*\{\s*role:\s*"row",/, /function clearMonthlyTimetableCache\(\)\s*\{\s*cancelMonthlyTimetablePrecompute\(\);/], mustNotMatch: [/<td[^>]*imsakiyah-date-cell/, /el\("td",\s*\{[^}]*imsakiyah-date-cell/] },
-    { file: "settings.html", mustInclude: ['class="settings-font-preview arabic-box" role="region"', 'class="settings-ui-preview" role="region"'], mustMatch: [/id="settingsBtn"[^>]*aria-current="page"[^>]*aria-label="الإعدادات،\s*العودة إلى أوقات"/] },
+    { file: "settings.html", mustInclude: ['class="settings-font-preview arabic-box" role="region"', 'class="settings-ui-preview" role="region"', "<span>معاينة تنبيه الصلاة</span>", "<span>معاينة تنبيه الدعاء</span>"], mustMatch: [/id="settingsBtn"[^>]*aria-current="page"[^>]*aria-label="الإعدادات،\s*العودة إلى أوقات"/] },
     { file: "tracker.html", mustInclude: ['id="trackerHistoryGrid" role="group"'], mustMatch: [/id="trackerFastingBox"[^>]*aria-label="0 صيام،\s*اضغط لتسجيل صيام هذا اليوم"/] },
-    { file: "aml.html", mustMatch: [/id="readerGuideBtn"[^>]*aria-label="الإرشادات،\s*التحضير والأداء"/] },
-    { file: "index.html", mustInclude: ['<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'data-static-shell="1"', '<h2 class="anytime-shelf-heading"><button type="button" class="anytime-shelf-toggle sl focus-inset" id="anytimeShelfToggle"'], mustExclude: ['<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">'] }
+    { file: "aml.html", mustInclude: ['id="readerResumeChip" role="region" aria-label="متابعة القراءة" hidden'], mustExclude: ['id="readerResumeChip" role="status"'], mustMatch: [/id="readerGuideBtn"[^>]*aria-label="الإرشادات،\s*التحضير والأداء"/] },
+    { file: "index.html", mustInclude: ['id="dailySummaryBar" role="group" aria-label="إنجاز أعمال اليوم"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap">', 'data-static-shell="1"', '<h2 class="anytime-shelf-heading"><button type="button" class="anytime-shelf-toggle sl focus-inset" id="anytimeShelfToggle"'], mustExclude: ['id="dailySummaryBar" role="status"', '<div id="dailyUntimedWrap" class="daily-untimed-wrap" hidden', '<div class="anytime-shelf-title">', '<div class="anytime-shelf-sub">'] }
   ]);
 
   const cssFiles = walkFiles("assets/css").filter(rel => /^assets\/css\/[^/]+\.css$/.test(rel) && !rel.endsWith(".min.css"));
@@ -2098,6 +2101,149 @@ export function validateA11y() {
     modalVm.showModal(intactTrigger, { fallbackFocusTarget: () => quickAddBtn });
     modalVm.closeModal({ restoreFocus: false });
     assert(activeEl === null, "closeModal({ restoreFocus: false }) must skip focus restoration");
+  }
+
+  // Runtime check: top-layer popover focus recovery & offline library card button transitions
+  {
+    withMockEnv(
+      { globalKeys: ["document"] },
+      ({ setGlobal }) => {
+        let activeEl = null;
+        const makeNode = (id, tag = "div") => {
+          const node = {
+            id,
+            tagName: tag.toUpperCase(),
+            hidden: false,
+            disabled: false,
+            inert: false,
+            isConnected: true,
+            parentNode: null,
+            children: [],
+            dataset: {},
+            style: { getPropertyValue: () => "", setProperty() {}, removeProperty() {} },
+            contains(target) {
+              let cur = target;
+              while (cur) {
+                if (cur === node) return true;
+                cur = cur.parentNode;
+              }
+              return false;
+            },
+            appendChild(child) {
+              if (child.parentNode && Array.isArray(child.parentNode.children)) {
+                const idx = child.parentNode.children.indexOf(child);
+                if (idx >= 0) child.parentNode.children.splice(idx, 1);
+              }
+              child.parentNode = node;
+              node.children.push(child);
+              return child;
+            },
+            focus() { activeEl = node; },
+            hasAttribute: () => false,
+            closest: () => null,
+            querySelector: () => null
+          };
+          return node;
+        };
+
+        const docEl = makeNode("html", "html");
+        const body = makeNode("body", "body");
+        docEl.appendChild(body);
+        const mainContent = makeNode("mainContent", "main");
+        body.appendChild(mainContent);
+        const triggerBtn = makeNode("triggerBtn", "button");
+        const outsideBtn = makeNode("outsideBtn", "button");
+        body.appendChild(triggerBtn);
+        body.appendChild(outsideBtn);
+
+        const pop = makeNode("snack", "div");
+        pop.hidden = true;
+        let popoverOpen = false;
+        pop.matches = sel => sel === ":popover-open" && popoverOpen;
+        pop.showPopover = () => { popoverOpen = true; };
+        pop.hidePopover = () => { popoverOpen = false; };
+        const popActionBtn = makeNode("snackActionBtn", "button");
+        pop.appendChild(popActionBtn);
+        body.appendChild(pop);
+
+        const byId = new Map([
+          ["mainContent", mainContent],
+          ["snack", pop],
+          ["snackActionBtn", popActionBtn]
+        ]);
+        const mockDoc = {
+          documentElement: docEl,
+          body,
+          get activeElement() { return activeEl; },
+          getElementById: id => byId.get(id) || null,
+          querySelector: sel => (sel === 'main[tabindex="-1"]' || sel === "#mainContent" ? mainContent : null)
+        };
+        setGlobal("document", mockDoc);
+
+        // Case A: focus inside popover restores to pre-open trigger
+        activeEl = triggerBtn;
+        showTopLayerPopover(pop);
+        activeEl = popActionBtn;
+        hideTopLayerPopover(pop);
+        assert(pop.hidden === true && activeEl === triggerBtn, "hideTopLayerPopover() must restore focus to saved pre-open element when focus was inside popover");
+
+        // Case B: focus outside popover is preserved on dismiss
+        activeEl = triggerBtn;
+        showTopLayerPopover(pop);
+        activeEl = outsideBtn;
+        hideTopLayerPopover(pop);
+        assert(pop.hidden === true && activeEl === outsideBtn, "hideTopLayerPopover() must not steal focus when focus is outside popover");
+
+        // Case C: forcePromote does not overwrite saved pre-open trigger, and disconnected target falls back to main[tabindex=-1]
+        activeEl = triggerBtn;
+        showTopLayerPopover(pop);
+        activeEl = outsideBtn;
+        showTopLayerPopover(pop, { forcePromote: true });
+        triggerBtn.isConnected = false;
+        activeEl = popActionBtn;
+        hideTopLayerPopover(pop);
+        assert(activeEl === mainContent, "hideTopLayerPopover() must preserve original saved target across forcePromote and fall back to main[tabindex=-1] when disconnected");
+        triggerBtn.isConnected = true;
+
+        // Case D: modal coexistence restores focus inside open modal dialog
+        const dlg = makeNode("modalRoot", "dialog");
+        dlg.open = false;
+        dlg.hidden = true;
+        dlg.showModal = () => { dlg.open = true; };
+        dlg.close = () => { dlg.open = false; };
+        const dlgCloseBtn = makeNode("dlgCloseBtn", "button");
+        dlg.appendChild(dlgCloseBtn);
+        dlg.querySelector = () => dlgCloseBtn;
+        body.appendChild(dlg);
+        activeEl = triggerBtn;
+        showTopLayerPopover(pop);
+        openNativeDialog(dlg);
+        activeEl = popActionBtn;
+        hideTopLayerPopover(pop);
+        assert(activeEl === dlgCloseBtn, "hideTopLayerPopover() must restore focus inside the open modal dialog rather than background trigger");
+        closeNativeDialog(dlg);
+
+        // Case E: offlineLibraryCard button state transitions via relocateFocusBeforeStateChange
+        const card = makeNode("offlineLibraryCard", "section");
+        const dlBtn = makeNode("offlinePackDownloadBtn", "button");
+        const cancelBtn = makeNode("offlinePackCancelBtn", "button");
+        cancelBtn.hidden = true;
+        card.appendChild(dlBtn);
+        card.appendChild(cancelBtn);
+        body.appendChild(card);
+
+        activeEl = dlBtn;
+        cancelBtn.hidden = false;
+        relocateFocusBeforeStateChange(dlBtn, [cancelBtn, card]);
+        dlBtn.disabled = true;
+        assert(activeEl === cancelBtn, "Relocating focus before disabling #offlinePackDownloadBtn must move focus to visible #offlinePackCancelBtn");
+
+        dlBtn.hidden = true;
+        relocateFocusBeforeStateChange(cancelBtn, [card]);
+        cancelBtn.hidden = true;
+        assert(activeEl === card, "Relocating focus when no offline buttons remain active must fall back to #offlineLibraryCard");
+      }
+    );
   }
 
   // WCAG 2.2 SC 2.5.3 (Label in Name): #worshipOptionsToggle must separate .wo-filter-btn-label and #worshipFilterBtnBadge with whitespace

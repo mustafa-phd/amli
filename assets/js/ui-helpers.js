@@ -870,6 +870,7 @@ export {
   getFreshCoreStations,
   setFieldError,
   clearFieldError,
+  relocateFocusBeforeStateChange,
   hideAndMoveFocus,
   bindTablistKeyboard
 };

@@ -781,7 +781,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=98";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=99";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1767,6 +1767,7 @@ const HOSTED_LIVE_REGION_IDS = ["a11yStatus", "a11yAlert"];
 const HOSTED_POPOVER_IDS = ["adhanBanner", "snack"];
 const openModalDialogStack = [];
 const boundDialogCloseSafeguard = new WeakSet();
+const popoverRestoreFocusMap = new WeakMap();
 
 function pruneModalDialogStack() {
   for (let i = openModalDialogStack.length - 1; i >= 0; i--) {
@@ -1819,6 +1820,21 @@ function syncHostedOverlays(targetHost = getOverlayHost()) {
 
 export function showTopLayerPopover(el, { forcePromote = false } = {}) {
   if (!el) return;
+  const isOpen = typeof el.matches === "function" && el.matches(":popover-open");
+  const isOpening = Boolean(el.hidden) || (!isOpen && !popoverRestoreFocusMap.has(el));
+  if (isOpening && !forcePromote) {
+    const active = typeof document !== "undefined" ? document.activeElement : null;
+    if (
+      active &&
+      active !== document.body &&
+      active !== document.documentElement &&
+      !isNodeInsideContainer(el, active)
+    ) {
+      popoverRestoreFocusMap.set(el, active);
+    } else if (!active || active === document.body || active === document.documentElement) {
+      popoverRestoreFocusMap.delete(el);
+    }
+  }
   const host = getOverlayHost();
   let hostChanged = false;
   if (host && el.parentNode !== host && typeof host.appendChild === "function") {
@@ -1834,7 +1850,6 @@ export function showTopLayerPopover(el, { forcePromote = false } = {}) {
   el.hidden = false;
   if (typeof el.showPopover === "function") {
     try {
-      const isOpen = typeof el.matches === "function" && el.matches(":popover-open");
       if (isOpen && !hostChanged && !forcePromote) return;
       if (isOpen) el.hidePopover?.();
       el.showPopover();
@@ -1842,8 +1857,29 @@ export function showTopLayerPopover(el, { forcePromote = false } = {}) {
   }
 }
 
-export function hideTopLayerPopover(el) {
+function getModalFallbackFocusTarget(dlg) {
+  if (!dlg) return null;
+  if (typeof dlg.querySelector === "function") {
+    try {
+      const ctrl = dlg.querySelector(
+        'button:not([disabled]):not([hidden]), [href]:not([hidden]), input:not([disabled]):not([hidden]), select:not([disabled]):not([hidden]), textarea:not([disabled]):not([hidden]), [tabindex]:not([tabindex="-1"]):not([hidden])'
+      );
+      if (ctrl && !isElementHiddenOrDisabled(ctrl)) return ctrl;
+    } catch {}
+    try {
+      const fallback = dlg.querySelector('[tabindex="-1"]:not([hidden])');
+      if (fallback && !isElementHiddenOrDisabled(fallback)) return fallback;
+    } catch {}
+  }
+  return dlg;
+}
+
+export function hideTopLayerPopover(el, { fallbackTarget = null } = {}) {
   if (!el) return;
+  const active = typeof document !== "undefined" ? document.activeElement : null;
+  const hadFocus = Boolean(active && isNodeInsideContainer(el, active));
+  const savedTarget = popoverRestoreFocusMap.get(el) || null;
+  popoverRestoreFocusMap.delete(el);
   if (typeof el.hidePopover === "function") {
     try { el.hidePopover(); } catch {}
   }
@@ -1851,6 +1887,17 @@ export function hideTopLayerPopover(el) {
   if (typeof document !== "undefined" && document.body && el.parentNode !== document.body && typeof document.body.appendChild === "function") {
     document.body.appendChild(el);
   }
+  if (!hadFocus) return;
+  const explicitTarget = resolveFocusCandidate(fallbackTarget);
+  if (explicitTarget && focusElementSafely(explicitTarget)) return;
+  const host = getOverlayHost();
+  const savedConnected = Boolean(savedTarget) && savedTarget.isConnected !== false
+    && !(typeof Node !== "undefined" && savedTarget instanceof Node && !savedTarget.isConnected);
+  if (savedConnected && (!host || isNodeInsideContainer(host, savedTarget)) && focusElementSafely(savedTarget)) return;
+  const topModal = getTopModalDialog();
+  if (topModal && focusElementSafely(getModalFallbackFocusTarget(topModal))) return;
+  const mainEl = (typeof document !== "undefined" && (document.querySelector?.('main[tabindex="-1"]') || $("#mainContent") || $("#readerScroll"))) || null;
+  if (mainEl) focusElementSafely(mainEl);
 }
 
 export function openNativeDialog(dlg) {
@@ -1865,10 +1912,10 @@ export function openNativeDialog(dlg) {
     });
   }
   dlg.hidden = false;
-  syncHostedOverlays(dlg);
   if (typeof dlg.showModal === "function" && !dlg.open) {
     try { dlg.showModal(); } catch {}
   }
+  syncHostedOverlays(dlg);
   syncModalScrollLock();
 }
 

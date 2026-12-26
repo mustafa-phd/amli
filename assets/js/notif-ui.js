@@ -501,6 +501,8 @@ bindClick("#alertSoundPreviewBtn", async e => {
   unlockAlertAudio();
   if (!playAlertChime(soundMode, { fromUserGesture: true })) {
     toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
+  } else {
+    announceStatus("تم تشغيل معاينة صوت التنبيه");
   }
 });
 
@@ -510,10 +512,12 @@ function previewDistinctAlertTone(toneMode, label) {
     toast("صوت التنبيه مضبوط على «صامت». اختر نغمة أو مقطع أذان لمعاينته.", "info");
     return;
   }
-  stopAdhanPlayback();
+  stopAdhanPlayback({ silent: true });
   unlockAlertAudio();
   if (!playAlertChime(toneMode, { fromUserGesture: true, stationName: label, alertKind: toneMode })) {
     toast("تعذر تشغيل معاينة الصوت في هذا المتصفح.", "error");
+  } else {
+    announceStatus(`تم تشغيل معاينة ${label}`);
   }
 }
 
