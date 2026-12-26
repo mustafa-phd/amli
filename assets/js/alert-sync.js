@@ -1,6 +1,6 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
-import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
+import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
 import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
@@ -266,7 +266,12 @@ function serializeAlertPrefsForCache(prefs) {
   return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.iftar ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.extraStations ? 1 : 0}${prefs.hijriOccasions ? 1 : 0}|${fastFilterSig()}`;
 }
 
-function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted = false, isStationExcused = null, baseTimes = null, civilDow = null } = {}) {
+function collectAlertStationsFromList(
+  stations,
+  specials,
+  prefs,
+  { excusedMuted = false, isStationExcused = null, baseTimes = null, civilDow = null, dayHijri = null, nextNightHijri = null, dayMonthLen = null, nightMonthLen = null } = {}
+) {
   const checkExcused = st => {
     const baseId = getBaseAlertStationId(st);
     if (!baseId || !OBLIGATORY_EXCUSED_MUTE_IDS.has(baseId)) return false;
@@ -275,6 +280,10 @@ function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted 
   };
   const byId = new Map();
   let resolvedBaseTimes = baseTimes;
+  let resolvedDayHijri = dayHijri;
+  let resolvedNextNightHijri = nextNightHijri;
+  let resolvedDayMLen = dayMonthLen;
+  let resolvedNightMLen = nightMonthLen;
   for (const st of stations || []) {
     if (!st || !st.id || !TzDate.isValidDateObj(st.time)) continue;
     if (st.isDeedAlert) {
@@ -297,23 +306,52 @@ function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted 
           resolvedBaseTimes = worshipCache?.baseTimes || getBaseTimes(st.time, undefined, getActiveTimeZone()) || null;
         }
         if (resolvedBaseTimes?.pt) {
-          const dow = Number.isInteger(civilDow) ? civilDow : TzDate.getCivilDate(st.time, getActiveTimeZone()).dow;
-          const fireTimes = resolveTimedDeedFireTimesForItem(rawItem, resolvedBaseTimes.pt, resolvedBaseTimes.sunnah, {
-            matchDay: true,
-            matchNight: true,
+          const tz = getActiveTimeZone();
+          const refDate = TzDate.isValidDateObj(resolvedBaseTimes.pt.dhuhr) ? resolvedBaseTimes.pt.dhuhr : st.time;
+          const dow = Number.isInteger(civilDow) ? civilDow : TzDate.getCivilDate(refDate, tz).dow;
+          const nightDow = (dow + 1) % 7;
+          const hijriOffset = getHijriOffset();
+          if (!resolvedDayHijri) {
+            const baseDay = computeAutoHijriDate(refDate, 0, tz);
+            resolvedDayHijri = baseDay && hijriOffset ? addHijriDays(baseDay, hijriOffset) : baseDay;
+          }
+          if (!resolvedNextNightHijri) {
+            const baseNight = computeAutoHijriDate(refDate, 1, tz);
+            resolvedNextNightHijri = baseNight && hijriOffset ? addHijriDays(baseNight, hijriOffset) : baseNight;
+          }
+          if (!Number.isInteger(resolvedDayMLen)) {
+            resolvedDayMLen = resolvedDayHijri ? monthLen(resolvedDayHijri.year, resolvedDayHijri.month) : 30;
+          }
+          if (!Number.isInteger(resolvedNightMLen)) {
+            resolvedNightMLen = resolvedNextNightHijri ? monthLen(resolvedNextNightHijri.year, resolvedNextNightHijri.month) : 30;
+          }
+          const { matchDay, matchNight } = resolveTimedDeedPhaseMatch(ew, {
+            dayHijri: resolvedDayHijri,
+            nextNightHijri: resolvedNextNightHijri,
             civilDow: dow,
-            nightDow: (dow + 1) % 7
+            nightDow,
+            dayMonthLen: resolvedDayMLen,
+            nightMonthLen: resolvedNightMLen
           });
-          if (fireTimes.length > 1) expanded = fireTimes;
+          if (!matchDay && !matchNight) continue;
+          const fireTimes = resolveTimedDeedFireTimesForItem(rawItem, resolvedBaseTimes.pt, resolvedBaseTimes.sunnah, {
+            matchDay,
+            matchNight,
+            civilDow: dow,
+            nightDow
+          });
+          if (fireTimes.length === 0) continue;
+          expanded = fireTimes;
         }
       }
       if (expanded) {
         const dayAnchor = resolvedBaseTimes?.pt?.dhuhr || null;
         const nightStart = resolvedBaseTimes?.pt?.sunset || null;
+        const isMulti = expanded.length > 1;
         for (const ft of expanded) {
           const deedSt = makeDeedAlertStation(rawId, title, ft.time, {
             triggerKey: ft.triggerKey,
-            multiTrigger: true,
+            multiTrigger: isMulti,
             isNight: ft.isNight,
             dayAnchor,
             nightStart
@@ -454,8 +492,20 @@ function buildAlertStations(now, stations, alertPrefsOverride) {
     return alertStationsCache.result;
   }
 
+  const hijriOffset = getHijriOffset();
+  const baseDayHijri = computeAutoHijriDate(now, 0, tz);
+  const dayHijri = baseDayHijri && hijriOffset ? addHijriDays(baseDayHijri, hijriOffset) : baseDayHijri;
+  const baseNightHijri = computeAutoHijriDate(now, 1, tz);
+  const nextNightHijri = baseNightHijri && hijriOffset ? addHijriDays(baseNightHijri, hijriOffset) : baseNightHijri;
+  const dayMonthLen = dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30;
+  const nightMonthLen = nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30;
+
   const result = collectAlertStationsFromList(stations, specials, prefs, {
-    isStationExcused: st => isAlertStationExcusedMuted(st, now)
+    isStationExcused: st => isAlertStationExcusedMuted(st, now),
+    dayHijri,
+    nextNightHijri,
+    dayMonthLen,
+    nightMonthLen
   });
   let validUntilMs = Infinity;
   if (prefs.hijriOccasions === true) {
@@ -510,17 +560,21 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
     dayCore.push(...WorshipSchedule.buildFastingStations(dayBase.pt, fastHijri, civilDow, monthLen(fastHijri.year, fastHijri.month)));
   }
   const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
+  const dayMLen = fastHijri ? monthLen(fastHijri.year, fastHijri.month) : 30;
+  const nightMLen = targetNightHijri ? monthLen(targetNightHijri.year, targetNightHijri.month) : 30;
   const collected = collectAlertStationsFromList(dayCore, daySpecials, prefs, {
     excusedMuted,
     baseTimes: dayBase,
     civilDow,
+    dayHijri: fastHijri,
+    nextNightHijri: targetNightHijri,
+    dayMonthLen: dayMLen,
+    nightMonthLen: nightMLen,
     isStationExcused: typeof isStationExcused === "function"
       ? isStationExcused
       : (st => isAlertStationExcusedMuted(st, targetDate))
   });
   if (prefs.extraStations === true && Array.isArray(state.data) && state.data.length > 0) {
-    const dayMLen = fastHijri ? monthLen(fastHijri.year, fastHijri.month) : 30;
-    const nightMLen = targetNightHijri ? monthLen(targetNightHijri.year, targetNightHijri.month) : 30;
     const deedInstances = resolveTimedDeedInstancesForDay({
       items: state.data,
       schedule: dayBase,

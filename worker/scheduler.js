@@ -22,7 +22,7 @@ import TzDate, {
   HIJRI_OCCASION_TITLE,
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
-  tabularHijriMonthLen,
+  monthLen,
   resolveHijriCivilDate,
   PUSH_STATIONS,
   resolveTimedDeedInstancesForDay,
@@ -945,8 +945,8 @@ function precomputeBucketSchedules({
         }
 
         if (TIMED_DEEDS_CATALOG.length > 0) {
-          const dayMonthLen = dayHijri ? tabularHijriMonthLen(dayHijri.year, dayHijri.month) : 30;
-          const nightMonthLen = nextNightHijri ? tabularHijriMonthLen(nextNightHijri.year, nextNightHijri.month) : 30;
+          const dayMonthLen = dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30;
+          const nightMonthLen = nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30;
           const candidateDeeds = selectCandidateTimedDeeds(dayHijri, nextNightHijri, civil.dow);
           const deedInstances = resolveTimedDeedInstancesForDay({
             items: candidateDeeds,

@@ -11,7 +11,7 @@ import PrayerTiming from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import "../../assets/js/worship-history.js";
 import {
-  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, resolveAlertKind, resolveStationSoundMode, getReferencedAdhanClipIds, buildStationNotificationCopy } from "../../assets/js/state.js";
+  state, coreHooks, lazyHooks, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, ALERT_PREFS_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, TIMER_FILTERS_STORAGE_KEY, EXCUSED_PAUSE_ACTIVE_KEY, WORSHIP_HISTORY_KEY, readExcusedPauseActive, normalizeAlertPrefs, loadAlertPrefs, onFirstUserInteraction, resolveAlertKind, resolveStationSoundMode, getReferencedAdhanClipIds, buildStationNotificationCopy, HIJRI_INTL, monthLen, resolveHijriCivilDate, resolveTimedDeedPhaseMatch, resolveTimedDeedInstancesForDay } from "../../assets/js/state.js";
 import { isExcusedPauseActiveCached } from "../../assets/js/ui-helpers.js";
 import {
   isIosSafariBrowser,
@@ -36,7 +36,8 @@ import {
   recordWorshipDhikr,
   handleCrossTabStorageEvent,
   reconcileStorageChangesOnVisible,
-  triggerBackgroundAlertSync
+  triggerBackgroundAlertSync,
+  monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
 import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer } from "../../assets/js/notif-ui.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
@@ -2045,6 +2046,138 @@ async function validateAlertsSchedule() {
         `collectAlertStationsFromList must exclude individual deeds when extraStations=false (got ${JSON.stringify(offList.map(s => s.id))})`
       );
     }
+
+    // 3b-phase. Annual phase matching: month-end sunset rollover (30 Ramadan & 30 Rajab 1447) + eve_dates precedence (Shaban 1448 deed 120)
+    {
+      const prevHijriOffset = state.hijriOffset;
+      const prevLocation = state.location;
+      state.hijriOffset = 0;
+      state.location = { cityAr: "بغداد", lat: 33.3152, lng: 44.3661, tz: "Asia/Baghdad", source: "city" };
+      try {
+        const extraOnPrefs = normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 0 });
+        const byCatalogId = new Map(TIMED_DEEDS_CATALOG.map(it => [it.id, it]));
+
+        // 30 Ramadan 1447 (2026-03-19) -> Eid al-Fitr eve (1 Shawwal): Ramadan deeds 131-134 must emit only fajr, dhuhr, asr
+        const ramadanEndAstro = AstroEngine.computePrayerTimes(
+          { lat: 33.3152, lng: 44.3661 },
+          new Date("2026-03-19T12:00:00+03:00"),
+          { method: "Jafari" },
+          { timeZone: "Asia/Baghdad" }
+        );
+        const ramadanIds = [131, 132, 133, 134];
+        const ramadanStations = ramadanIds.map(id => {
+          const rawItem = byCatalogId.get(id);
+          return { id: `m-${id}`, name: rawItem.title, isCore: false, time: ramadanEndAstro.pt.fajr, rawItem };
+        });
+        const ramadanDayH = resolveHijriCivilDate(2026, 3, 19);
+        const ramadanNightH = resolveHijriCivilDate(2026, 3, 20);
+        assert(
+          ramadanDayH?.year === 1447 && ramadanDayH?.month === 9 && ramadanDayH?.day === 30 &&
+          ramadanNightH?.year === 1447 && ramadanNightH?.month === 10 && ramadanNightH?.day === 1,
+          `Expected 2026-03-19 -> 1447-09-30 and 2026-03-20 -> 1447-10-01 (got ${JSON.stringify(ramadanDayH)} / ${JSON.stringify(ramadanNightH)})`
+        );
+        for (const [modeLabel, opts] of [
+          ["explicit Hijri", { baseTimes: ramadanEndAstro, civilDow: 4, dayHijri: ramadanDayH, nextNightHijri: ramadanNightH, dayMonthLen: monthLen(1447, 9), nightMonthLen: monthLen(1447, 10) }],
+          ["derived Hijri", { baseTimes: ramadanEndAstro, civilDow: 4 }]
+        ]) {
+          const collected = collectAlertStationsFromList(ramadanStations, null, extraOnPrefs, opts);
+          for (const id of ramadanIds) {
+            const ids = collected.filter(s => s.isDeedAlert && s.deedId === id).map(s => s.id).sort();
+            const expected = [`deed_${id}_asr`, `deed_${id}_dhuhr`, `deed_${id}_fajr`];
+            assert(
+              JSON.stringify(ids) === JSON.stringify(expected),
+              `30 Ramadan 1447 (${modeLabel}): deed ${id} must emit only fajr/dhuhr/asr without Eid eve spillover (got ${JSON.stringify(ids)})`
+            );
+          }
+        }
+
+        // 30 Rajab 1447 (2026-01-19) -> 1 Shaban eve: Rajab deed 104 must emit only fajr, dhuhr, asr
+        const rajabEndAstro = AstroEngine.computePrayerTimes(
+          { lat: 33.3152, lng: 44.3661 },
+          new Date("2026-01-19T12:00:00+03:00"),
+          { method: "Jafari" },
+          { timeZone: "Asia/Baghdad" }
+        );
+        const deed104 = byCatalogId.get(104);
+        const rajabCollected = collectAlertStationsFromList(
+          [{ id: "m-104", name: deed104.title, isCore: false, time: rajabEndAstro.pt.fajr, rawItem: deed104 }],
+          null,
+          extraOnPrefs,
+          { baseTimes: rajabEndAstro, civilDow: 1 }
+        );
+        const rajabIds = rajabCollected.filter(s => s.isDeedAlert && s.deedId === 104).map(s => s.id).sort();
+        assert(
+          JSON.stringify(rajabIds) === JSON.stringify(["deed_104_asr", "deed_104_dhuhr", "deed_104_fajr"]),
+          `30 Rajab 1447: deed 104 must emit only fajr/dhuhr/asr without 1 Shaban eve spillover (got ${JSON.stringify(rajabIds)})`
+        );
+
+        // Full-month Shaban 1448 (2027-01-08 .. 2027-02-10) for deed 120: 30 daytime + 1 sunset (15 Shaban eve)
+        const deed120 = byCatalogId.get(120);
+        let shabanDayCount = 0;
+        const shabanNightDates = [];
+        for (let d = new Date("2027-01-08T12:00:00+03:00"); d <= new Date("2027-02-10T12:00:00+03:00"); d = new Date(d.getTime() + 86400000)) {
+          const civil = TzDate.getCivilDate(d, "Asia/Baghdad");
+          const nextCivil = TzDate.shiftCivilDate(civil, 1);
+          const dayH = resolveHijriCivilDate(civil.year, civil.month, civil.day);
+          const nightH = resolveHijriCivilDate(nextCivil.year, nextCivil.month, nextCivil.day);
+          const dayAstro = AstroEngine.computePrayerTimes({ lat: 33.3152, lng: 44.3661 }, d, { method: "Jafari" }, { timeZone: "Asia/Baghdad" });
+          const instances = resolveTimedDeedInstancesForDay({
+            items: [deed120],
+            schedule: dayAstro,
+            dayHijri: dayH,
+            nextNightHijri: nightH,
+            civilDow: civil.dow,
+            dayMonthLen: monthLen(dayH.year, dayH.month),
+            nightMonthLen: monthLen(nightH.year, nightH.month)
+          });
+          for (const inst of instances) {
+            if (inst.isNight) shabanNightDates.push(`${civil.key}|${nightH.year}-${nightH.month}-${nightH.day}`);
+            else shabanDayCount++;
+          }
+          // Verify parity between resolveTimedDeedInstancesForDay and collectAlertStationsFromList on 10 Shaban (day only) and 15 Shaban eve (day + night)
+          if ((dayH.month === 8 && dayH.day === 10) || (nightH.month === 8 && nightH.day === 15)) {
+            const clientCollected = collectAlertStationsFromList(
+              [{ id: "m-120", name: deed120.title, isCore: false, time: dayAstro.pt.dhuhr, rawItem: deed120 }],
+              null,
+              extraOnPrefs,
+              {
+                baseTimes: dayAstro,
+                civilDow: civil.dow,
+                dayHijri: dayH,
+                nextNightHijri: nightH,
+                dayMonthLen: monthLen(dayH.year, dayH.month),
+                nightMonthLen: monthLen(nightH.year, nightH.month)
+              }
+            ).filter(s => s.isDeedAlert && s.deedId === 120);
+            const expectedTimes = instances.map(x => x.time.getTime()).sort((a, b) => a - b);
+            const actualTimes = clientCollected.map(x => x.time.getTime()).sort((a, b) => a - b);
+            assert(
+              JSON.stringify(actualTimes) === JSON.stringify(expectedTimes),
+              `Deed 120 parity mismatch on ${civil.key} between resolveTimedDeedInstancesForDay and collectAlertStationsFromList (expected=${JSON.stringify(expectedTimes)}, got=${JSON.stringify(actualTimes)})`
+            );
+          }
+        }
+        assert(
+          shabanDayCount === 30 && shabanNightDates.length === 1 && shabanNightDates[0].endsWith("|1448-8-15"),
+          `Shaban 1448 deed 120 must emit 30 daytime alerts and 1 sunset alert on 15 Shaban eve (got day=${shabanDayCount}, nights=${JSON.stringify(shabanNightDates)})`
+        );
+        // Direct unit check on resolveTimedDeedPhaseMatch for explicit eve_dates precedence
+        const phaseNonEve = resolveTimedDeedPhaseMatch(deed120.execution_window, {
+          dayHijri: { year: 1448, month: 8, day: 10 },
+          nextNightHijri: { year: 1448, month: 8, day: 11 },
+          civilDow: 1,
+          dayMonthLen: 30,
+          nightMonthLen: 30
+        });
+        assert(
+          phaseNonEve.matchDay === true && phaseNonEve.matchNight === false,
+          `resolveTimedDeedPhaseMatch must evaluate eve_dates before all_month on non-eve Shaban nights (got ${JSON.stringify(phaseNonEve)})`
+        );
+      } finally {
+        state.hijriOffset = prevHijriOffset;
+        state.location = prevLocation;
+      }
+    }
     for (const mc of migrationCases) {
       if (!mc.keepStorage) ls.clear();
       if (mc.storage) for (const [k, v] of Object.entries(mc.storage)) ls.setItem(k, v);
@@ -3313,6 +3446,98 @@ export async function validateWebPush() {
       chunks.every(c => encoder.encode(JSON.stringify(c)).length <= 2400) &&
       chunks.reduce((sum, c) => sum + c.length, 0) === bigDeeds.length,
       `chunkDeedsForSlot must split oversized slots into <=2400B chunks without losing deeds (chunks=${chunks.length})`
+    );
+  }
+
+  // 1a-uaq. Consolidated Umm al-Qura calendar engine parity (state.js, core-app.js, worker/scheduler.js) across 2025-2029 and Shaban/Ramadan 1448
+  {
+    assert(monthLen === coreAppMonthLen, "core-app.js must re-export the exact same monthLen function from state.js");
+    const intlUaq = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      timeZone: "UTC"
+    });
+    const parseUaqParts = dt => {
+      let year = 0, month = 0, day = 0;
+      for (const p of intlUaq.formatToParts(dt)) {
+        if (p.type === "year") year = Number.parseInt(p.value, 10);
+        else if (p.type === "month") month = Number.parseInt(p.value, 10);
+        else if (p.type === "day") day = Number.parseInt(p.value, 10);
+      }
+      return { year, month, day };
+    };
+    // Verify Umm al-Qura monthLen & resolveHijriCivilDate across all 60 months from 2025 through 2029
+    const observedMaxDayByMonth = new Map();
+    let civilMismatches = 0;
+    for (let t = Date.UTC(2025, 0, 1, 12); t <= Date.UTC(2029, 11, 31, 12); t += 86400000) {
+      const dt = new Date(t);
+      const gy = dt.getUTCFullYear();
+      const gm = dt.getUTCMonth() + 1;
+      const gd = dt.getUTCDate();
+      const expected = parseUaqParts(dt);
+      const actual = resolveHijriCivilDate(gy, gm, gd);
+      const fromEngine = HIJRI_INTL.fromGregorian(gy, gm, gd);
+      if (
+        !actual || !fromEngine ||
+        actual.year !== expected.year || actual.month !== expected.month || actual.day !== expected.day ||
+        fromEngine.year !== actual.year || fromEngine.month !== actual.month || fromEngine.day !== actual.day
+      ) {
+        civilMismatches++;
+      }
+      const key = `${expected.year}-${expected.month}`;
+      const prev = observedMaxDayByMonth.get(key) || 0;
+      if (expected.day > prev) observedMaxDayByMonth.set(key, expected.day);
+    }
+    assert(civilMismatches === 0, `resolveHijriCivilDate and HIJRI_INTL.fromGregorian must match Intl Umm al-Qura on every day in 2025-2029 (mismatches=${civilMismatches})`);
+    const monthLenMismatches = [];
+    for (const [key, maxDay] of observedMaxDayByMonth.entries()) {
+      if (maxDay < 29) continue; // skip partial boundary months at start/end of 2025-2029 window
+      const [y, m] = key.split("-").map(Number);
+      const ml = monthLen(y, m);
+      if (ml !== maxDay) monthLenMismatches.push(`${key}:got=${ml},exp=${maxDay}`);
+    }
+    assert(
+      observedMaxDayByMonth.size >= 60 && monthLenMismatches.length === 0,
+      `monthLen must match Umm al-Qura lengths across 2025-2029 with 0 mismatches (checked=${observedMaxDayByMonth.size}, mismatches=${JSON.stringify(monthLenMismatches)})`
+    );
+
+    // Worker precomputeBucketSchedules across Shaban & Ramadan 1448: deed 128 on 30 Shaban eve (2027-02-06) + 1 Ramadan eve (2027-02-07), NOT 2027-02-05; deed 174 once on 29 Ramadan eve (2027-03-07)
+    const uaqPre = precomputeBucketSchedules({
+      bucketId: baghdadBucketId,
+      lat: baghdadIn.lat,
+      lng: baghdadIn.lng,
+      timezone: baghdadIn.timezone,
+      calcSettings: { method: "Jafari" },
+      preOffsets: [],
+      startDate: new Date("2027-02-01T00:00:00+03:00"),
+      horizonDays: 38
+    });
+    const findDeedDates = deedId => {
+      const dates = [];
+      for (const r of uaqPre.rows) {
+        if (!r.station_id.startsWith("deeds_slot_")) continue;
+        try {
+          const arr = JSON.parse(r.station_name);
+          if (Array.isArray(arr) && arr.some(d => d.id === deedId)) {
+            dates.push(r.tag.slice(0, 10));
+          }
+        } catch {}
+      }
+      return dates;
+    };
+    const deed128Dates = findDeedDates(128);
+    const deed174Dates = findDeedDates(174);
+    assert(
+      !deed128Dates.includes("2027-02-05") &&
+      deed128Dates.includes("2027-02-06") &&
+      deed128Dates.includes("2027-02-07") &&
+      deed128Dates.length === 2,
+      `Worker precomputeBucketSchedules must fire deed 128 on 30 Shaban eve (2027-02-06) and 1 Ramadan eve (2027-02-07), never on 2027-02-05 (got ${JSON.stringify(deed128Dates)})`
+    );
+    assert(
+      deed174Dates.length === 1 && deed174Dates[0] === "2027-03-07",
+      `Worker precomputeBucketSchedules must fire deed 174 once on 29 Ramadan 1448 eve (2027-03-07) (got ${JSON.stringify(deed174Dates)})`
     );
   }
 
