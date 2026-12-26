@@ -36,7 +36,8 @@ const SENDING_LEASE_SEC = 90;
 const MAX_DUE_ROWS_PER_RUN = 45;
 const D1_MULTI_INSERT_ROWS = 11; // 11 rows * 9 bound params = 99 <= D1's 100-param limit
 const REPLENISH_BUCKET_LIMIT = 200;
-const D1_REPLENISH_BATCH_STMTS = 100;
+const D1_REPLENISH_BATCH_STMTS = 24;
+const REPLENISH_CPU_BUDGET_MS = 5;
 const LOCAL_TIME_FMT_CACHE_MAX = 64;
 const CIVIL_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -48,6 +49,11 @@ const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const VALID_TOPIC_RE = /^[a-zA-Z0-9\-_.~%]{1,250}$/;
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+const defaultNowMs = () => (
+  typeof performance !== "undefined" && typeof performance.now === "function"
+    ? performance.now()
+    : Date.now()
+);
 // Always invoke globalThis.fetch with globalThis as receiver to avoid
 // `TypeError: Illegal invocation` in Cloudflare Workers (workerd).
 const defaultFetch = (...args) => globalThis.fetch(...args);
@@ -554,7 +560,18 @@ function getLocalTimeFormatter(timeZone) {
 
 function formatLocalTimeArabic(date, timeZone) {
   try {
-    const fmt = getLocalTimeFormatter(timeZone);
+    const tz = TzDate.normalizeTimeZone(timeZone);
+    if (!tz) return formatUtcFallbackHHMM(date);
+    if (TzDate.isValidDateObj(date)) {
+      const parts = TzDate.getZonedClockParts(date, tz);
+      if (parts) {
+        const h12 = (parts.hour % 12) || 12;
+        const hh = h12 < 10 ? `0${h12}` : String(h12);
+        const mm = parts.minute < 10 ? `0${parts.minute}` : String(parts.minute);
+        return `${hh}:${mm} ${parts.hour >= 12 ? "م" : "ص"}`;
+      }
+    }
+    const fmt = getLocalTimeFormatter(tz);
     if (!fmt) return formatUtcFallbackHHMM(date);
     return fmt.format(date);
   } catch {
@@ -1004,10 +1021,21 @@ async function dispatchDueSchedules(env, {
  * - Incrementally computes uncovered civil days for active buckets whose `schedule_through_utc`
  *   is fewer than `REPLENISH_THRESHOLD_DAYS` (14) days ahead via `idx_push_buckets_active_due`.
  */
-async function replenishAndCleanupSchedules(env, { now = new Date() } = {}) {
+async function replenishAndCleanupSchedules(env, {
+  now = new Date(),
+  cpuBudgetMs = REPLENISH_CPU_BUDGET_MS,
+  nowMsFn = defaultNowMs
+} = {}) {
   const db = env?.DB;
   if (!db) {
-    return { configured: false, replenishedBuckets: 0, insertedRows: 0, prunedRows: 0, prunedBuckets: 0 };
+    return {
+      configured: false,
+      replenishedBuckets: 0,
+      insertedRows: 0,
+      prunedRows: 0,
+      prunedBuckets: 0,
+      stoppedEarly: false
+    };
   }
 
   const nowSec = Math.floor(now.getTime() / 1000);
@@ -1039,16 +1067,28 @@ async function replenishAndCleanupSchedules(env, { now = new Date() } = {}) {
   ]);
 
   const buckets = Array.isArray(dueBucketsRes?.results) ? dueBucketsRes.results : [];
+  const budgetMs = Number.isFinite(cpuBudgetMs) ? Math.max(0, cpuBudgetMs) : Infinity;
   let replenishedBuckets = 0;
   let insertedRows = 0;
+  let computeMs = 0;
+  let stoppedEarly = false;
   let pendingStmts = [];
 
   for (const b of buckets) {
+    if (replenishedBuckets > 0 && computeMs >= budgetMs) {
+      stoppedEarly = true;
+      break;
+    }
+
+    const computeStartMs = nowMsFn();
     let calcSettings = {};
     try { calcSettings = JSON.parse(b.calc_settings_json || "{}"); } catch {}
     const preOffsets = parsePreOffsetsJson(b.pre_offsets_json);
     const startDayOffset = computeIncrementalStartDayOffset(b.schedule_through_utc, now, b.timezone);
-    if (startDayOffset >= PRECOMPUTE_HORIZON_DAYS) continue;
+    if (startDayOffset >= PRECOMPUTE_HORIZON_DAYS) {
+      computeMs += Math.max(0, nowMsFn() - computeStartMs);
+      continue;
+    }
 
     const { rows, scheduleThroughUtc } = precomputeBucketSchedules({
       bucketId: b.bucket_id,
@@ -1062,12 +1102,17 @@ async function replenishAndCleanupSchedules(env, { now = new Date() } = {}) {
       horizonDays: PRECOMPUTE_HORIZON_DAYS
     });
     const bucketStmts = buildBucketScheduleStatements(db, b.bucket_id, rows, scheduleThroughUtc, nowSec);
+    computeMs += Math.max(0, nowMsFn() - computeStartMs);
 
     if (pendingStmts.length > 0 && pendingStmts.length + bucketStmts.length > D1_REPLENISH_BATCH_STMTS) {
       await db.batch(pendingStmts);
       pendingStmts = [];
     }
     pendingStmts.push(...bucketStmts);
+    if (pendingStmts.length >= D1_REPLENISH_BATCH_STMTS) {
+      await db.batch(pendingStmts);
+      pendingStmts = [];
+    }
     insertedRows += rows.length;
     replenishedBuckets++;
   }
@@ -1081,7 +1126,8 @@ async function replenishAndCleanupSchedules(env, { now = new Date() } = {}) {
     replenishedBuckets,
     insertedRows,
     prunedRows: Number(pruneRowsRes?.meta?.changes || 0),
-    prunedBuckets: Number(pruneBucketsRes?.meta?.changes || 0)
+    prunedBuckets: Number(pruneBucketsRes?.meta?.changes || 0),
+    stoppedEarly
   };
 }
 
@@ -1094,6 +1140,7 @@ export {
   MAX_DUE_ROWS_PER_RUN,
   REPLENISH_BUCKET_LIMIT,
   D1_REPLENISH_BATCH_STMTS,
+  REPLENISH_CPU_BUDGET_MS,
   defaultFetch,
   parseServiceAccount,
   signGoogleServiceAccountJwt,
