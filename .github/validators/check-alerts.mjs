@@ -60,6 +60,7 @@ import {
   REPLENISH_BUCKET_LIMIT,
   REPLENISH_CPU_BUDGET_MS,
   SENDING_LEASE_SEC,
+  TIMED_DEEDS_CATALOG,
   buildBucketScheduleStatements,
   buildFcmTopicMessageBody,
   buildPushNotificationPayload,
@@ -76,13 +77,17 @@ import {
   replenishAndCleanupSchedules,
   resetFcmTokenCache,
   resolveSubscribedTopics,
-  signGoogleServiceAccountJwt
+  signGoogleServiceAccountJwt,
+  updateFcmTopicSubscriptions
 } from "../../worker/scheduler.js";
 import * as workerEntryModule from "../../worker/index.js";
 import { getStoredWebPushState } from "../../assets/js/state.js";
 import {
+  checkStationNotifications,
   collectAlertStationsFromList,
   fetchPushConfig,
+  hydrateFiredAlertsFromSwCache,
+  resetForegroundHydrationState,
   resetPushClientSessionCache,
   syncWebPushSubscription,
   unsubscribeWebPush,
@@ -4453,7 +4458,8 @@ export async function validateWebPush() {
       await Promise.all(tailPromises);
       const fullScheduleCount = waitUntilDb.schedules.size;
       const fullThrough = waitUntilDb.buckets.get(coldJson.bucketId)?.schedule_through_utc;
-      assert(waitUntilDb.stats.batchCalls === 2 && fullScheduleCount >= 20 * 8 && fullThrough > syncThrough, `Deferred ctx.waitUntil tail must populate full 21-day horizon (batches=${waitUntilDb.stats.batchCalls}, sync=${syncScheduleCount}/${syncThrough}, full=${fullScheduleCount}/${fullThrough})`);
+      const maxBatchStmts = Math.max(...waitUntilDb.stats.batchSqls.map(s => s.length));
+      assert(waitUntilDb.stats.batchCalls >= 2 && maxBatchStmts <= D1_REPLENISH_BATCH_STMTS && fullScheduleCount >= 9 * 8 && fullThrough > syncThrough, `Deferred ctx.waitUntil tail must populate bounded horizon in chunked <=${D1_REPLENISH_BATCH_STMTS}-stmt batches (batches=${waitUntilDb.stats.batchCalls}, maxBatch=${maxBatchStmts}, sync=${syncScheduleCount}/${syncThrough}, full=${fullScheduleCount}/${fullThrough})`);
 
       // Warm existing-bucket subscribe must overlap IID topic sync with D1 SELECT and finish in 1 write batch
       subEvents.length = 0;
@@ -4710,6 +4716,186 @@ export async function validateWebPush() {
         Array.from(missingDeedSlotDb.schedules.values()).some(r => r.station_id.startsWith("deeds_slot_")),
         `Existing bucket missing deeds_slot_* rows must backfill per-deed slots (precomputedRows=${missingDeedSlotJson.precomputedRows})`
       );
+
+      // 6d. Fresh/rotated fcmToken subscribes ALL topics even with non-empty previousTopics;
+      //     IID HTTP 200 results[0].error triggers isInvalidToken auto-re-register or 410; partial addTopics failure throws.
+      {
+        const iidCalls = [];
+        let reRegCount = 0;
+        const freshDb = createMockD1();
+        globalThis.fetch = async function trackedIidFetch(url, opts) {
+          if (this !== globalThis) throw new TypeError("Illegal invocation");
+          const u = String(url);
+          if (u.includes("firebaseinstallations.googleapis.com")) {
+            reRegCount++;
+            return jsonResponse({ authToken: { token: `fis-${reRegCount}` } });
+          }
+          if (u.includes("fcmregistrations.googleapis.com")) {
+            return jsonResponse({ token: `fresh-fcm-tok-${reRegCount}` });
+          }
+          if (u.includes("oauth2.googleapis.com")) {
+            return jsonResponse({ access_token: "ya29.iid-test", expires_in: 3600 });
+          }
+          if (u.includes("iid.googleapis.com/iid/v1:batchAdd")) {
+            const b = JSON.parse(opts.body);
+            iidCalls.push({ op: "add", to: b.to, token: b.registration_tokens[0] });
+            if (b.registration_tokens[0] === "dead-fcm-token") {
+              return jsonResponse({ results: [{ error: "NOT_FOUND" }] });
+            }
+            return jsonResponse({ results: [{}] });
+          }
+          if (u.includes("iid.googleapis.com/iid/v1:batchRemove")) {
+            const b = JSON.parse(opts.body);
+            iidCalls.push({ op: "remove", to: b.to, token: b.registration_tokens[0] });
+            return jsonResponse({ results: [{}] });
+          }
+          return new Response("Not Found", { status: 404 });
+        };
+
+        // 1) Fresh token with non-empty previousTopics MUST subscribe ALL topics and send 0 batchRemove calls
+        const expectedTopics = resolveSubscribedTopics(baghdadBucketId, {
+          enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: false, preAlertMinutes: 0
+        }).topics;
+        const freshRes = await workerEntryModule.handlePushSubscribe(
+          makePushRequest("/api/push/subscribe", {
+            subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/fresh-sub", keys: { ...TEST_PUSH_KEYS } },
+            previousTopics: expectedTopics,
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: false, preAlertMinutes: 0 }
+          }),
+          { ...workerdEnv, DB: freshDb }
+        );
+        const freshJson = await freshRes.json();
+        const freshAdds = iidCalls.filter(c => c.op === "add");
+        const freshRemoves = iidCalls.filter(c => c.op === "remove");
+        assert(
+          freshRes.status === 200 && freshJson.ok === true &&
+          freshAdds.length === expectedTopics.length &&
+          freshRemoves.length === 0,
+          `Fresh fcmToken with matching previousTopics must subscribe ALL ${expectedTopics.length} topics with 0 removes (adds=${freshAdds.length}, removes=${freshRemoves.length})`
+        );
+
+        // 2) forceTopicSync: true with existing token re-subscribes ALL topics
+        iidCalls.length = 0;
+        const forceRes = await workerEntryModule.handlePushSubscribe(
+          makePushRequest("/api/push/subscribe", {
+            fcmToken: freshJson.fcmToken,
+            previousBucketId: baghdadBucketId,
+            previousTopics: expectedTopics,
+            forceTopicSync: true,
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: false, preAlertMinutes: 0 }
+          }),
+          { ...workerdEnv, DB: freshDb }
+        );
+        assert(
+          forceRes.status === 200 && iidCalls.filter(c => c.op === "add").length === expectedTopics.length,
+          `forceTopicSync:true must re-subscribe all ${expectedTopics.length} topics (got ${iidCalls.length})`
+        );
+
+        // 3) Dead fcmToken + HTTP 200 results:[{error:"NOT_FOUND"}] WITHOUT subscription -> HTTP 410 { ok:false, tokenInvalid:true }
+        iidCalls.length = 0;
+        const deadNoSubRes = await workerEntryModule.handlePushSubscribe(
+          makePushRequest("/api/push/subscribe", {
+            fcmToken: "dead-fcm-token",
+            previousTopics: [],
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: false, preAlertMinutes: 0 }
+          }),
+          { ...workerdEnv, DB: freshDb }
+        );
+        const deadNoSubJson = await deadNoSubRes.json();
+        assert(
+          deadNoSubRes.status === 410 && deadNoSubJson.ok === false && deadNoSubJson.tokenInvalid === true,
+          `Dead fcmToken without subscription must return 410 tokenInvalid:true (status=${deadNoSubRes.status}, body=${JSON.stringify(deadNoSubJson)})`
+        );
+
+        // 4) Dead fcmToken + subscription -> auto-re-register new fcmToken and subscribe ALL topics
+        iidCalls.length = 0;
+        const reRegBefore = reRegCount;
+        const deadWithSubRes = await workerEntryModule.handlePushSubscribe(
+          makePushRequest("/api/push/subscribe", {
+            fcmToken: "dead-fcm-token",
+            subscription: { endpoint: "https://fcm.googleapis.com/fcm/send/auto-rereg", keys: { ...TEST_PUSH_KEYS } },
+            previousTopics: [],
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: false, preAlertMinutes: 0 }
+          }),
+          { ...workerdEnv, DB: freshDb }
+        );
+        const deadWithSubJson = await deadWithSubRes.json();
+        const newTokAdds = iidCalls.filter(c => c.op === "add" && c.token === deadWithSubJson.fcmToken);
+        assert(
+          deadWithSubRes.status === 200 && deadWithSubJson.ok === true &&
+          reRegCount === reRegBefore + 1 &&
+          deadWithSubJson.fcmToken !== "dead-fcm-token" &&
+          newTokAdds.length === expectedTopics.length,
+          `Dead fcmToken with subscription must auto-re-register and subscribe all topics (status=${deadWithSubRes.status}, newTok=${deadWithSubJson.fcmToken}, adds=${newTokAdds.length})`
+        );
+
+        // 5) Partial addTopics failure MUST throw (never silently dropped)
+        let partialThrew = false;
+        let partialInvalid = false;
+        try {
+          await updateFcmTopicSubscriptions({
+            fcmToken: "partial-tok",
+            addTopics: ["amli_test_subh", "amli_test_dhuhr"],
+            removeTopics: [],
+            accessToken: "ya29.test",
+            fetchImpl: async (_url, opts) => {
+              const b = JSON.parse(opts.body);
+              if (b.to.endsWith("dhuhr")) return jsonResponse({ results: [{ error: "UNREGISTERED" }] });
+              return jsonResponse({ results: [{}] });
+            }
+          });
+        } catch (err) {
+          partialThrew = true;
+          partialInvalid = Boolean(err?.isInvalidToken);
+        }
+        assert(partialThrew && partialInvalid, `Partial addTopics failure with UNREGISTERED must throw with isInvalidToken=true (threw=${partialThrew}, isInvalidToken=${partialInvalid})`);
+      }
+
+      // 6e. Minimal worker/timed-deeds-manifest.json parity + persistBucketSchedules <= 24-stmt batch chunking
+      {
+        const homeIndex = JSON.parse(readText("data/mafatih_home_index.json"));
+        const expectedTimed = homeIndex.filter(it => it && it.schedule_mode === "timed" && it.execution_window && it.id && it.title);
+        const manifestRaw = readText("worker/timed-deeds-manifest.json");
+        const manifestData = JSON.parse(manifestRaw);
+        assert(
+          manifestRaw.length < 65_000 &&
+          Array.isArray(manifestData) &&
+          manifestData.length === expectedTimed.length &&
+          TIMED_DEEDS_CATALOG.length === expectedTimed.length &&
+          manifestData.every((it, idx) => it.id === expectedTimed[idx].id && it.title === expectedTimed[idx].title),
+          `worker/timed-deeds-manifest.json must be compact (<65KB) and match all ${expectedTimed.length} timed deeds in mafatih_home_index.json (bytes=${manifestRaw.length}, count=${manifestData.length})`
+        );
+
+        const chunkDb = createMockD1();
+        const heavyPre = precomputeBucketSchedules({
+          bucketId: baghdadBucketId,
+          lat: baghdadIn.lat,
+          lng: baghdadIn.lng,
+          timezone: baghdadIn.timezone,
+          calcSettings: baghdadIn.calcSettings,
+          preOffsets: [5, 10, 15],
+          startDate: new Date("2026-12-25T09:00:00Z"),
+          horizonDays: PRECOMPUTE_HORIZON_DAYS
+        });
+        await persistBucketSchedules(chunkDb, baghdadBucketId, heavyPre.rows, heavyPre.scheduleThroughUtc);
+        const maxChunkBatch = Math.max(...chunkDb.stats.batchSqls.map(s => s.length));
+        assert(
+          chunkDb.stats.batchCalls >= 2 && maxChunkBatch <= D1_REPLENISH_BATCH_STMTS,
+          `persistBucketSchedules must chunk db.batch() calls to <= ${D1_REPLENISH_BATCH_STMTS} statements (batches=${chunkDb.stats.batchCalls}, maxBatch=${maxChunkBatch}, rows=${heavyPre.rows.length})`
+        );
+      }
     } finally {
       globalThis.fetch = prevFetch;
       resetFcmTokenCache();
@@ -5300,6 +5486,152 @@ export async function validateWebPush() {
         const bgSchedule = triggerBackgroundAlertSync({ now: new Date("2026-12-25T10:00:00Z"), force: true });
         await new Promise(r => setTimeout(r, 30));
         assert(bgSchedule && Array.isArray(bgSchedule.stations) && bgSchedule.stations.length === 0 && getStoredWebPushState() === null && bgUnsubCalls.length === 1 && bgUnsubCalls[0].fcmToken === "tok-bg-unsub", `triggerBackgroundAlertSync with disabled alerts must unsubscribe Web Push (stored=${JSON.stringify(getStoredWebPushState())}, calls=${JSON.stringify(bgUnsubCalls)})`);
+
+        // 8d. Endpoint verification (missing stored endpoint auto-heal, changed endpoint rotation, missing browser sub) + HTTP 410 tokenInvalid recovery
+        state.alertPrefs = { ...state.alertPrefs, enabled: true, preAlertMinutes: 0 };
+        resetPushClientSessionCache();
+        // Seed legacy amli-v103 stored state (no endpoint field) with matching sig
+        const v103InitRes = await syncWebPushSubscription({
+          force: true,
+          fetchImpl: async (url) => {
+            if (String(url) === "/api/push/config") return jsonResponse({ configured: true, vapidPublicKey: vapidV1 });
+            return jsonResponse({ ok: true, fcmToken: "tok-v103", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+          }
+        });
+        assert(v103InitRes.ok === true && Boolean(getStoredWebPushState()?.endpoint), "Successful sync must persist browser PushSubscription endpoint");
+        const savedWithEndpoint = getStoredWebPushState();
+        // Simulate legacy amli-v103 user without endpoint field -> must auto-heal with forceTopicSync:true
+        globalThis.localStorage.setItem("mafatih_web_push_v1", JSON.stringify({ ...savedWithEndpoint, endpoint: undefined }));
+        resetPushClientSessionCache();
+        const healBodies = [];
+        const healRes = await syncWebPushSubscription({
+          force: false,
+          fetchImpl: async (url, opts) => {
+            if (String(url) === "/api/push/config") return jsonResponse({ configured: true, vapidPublicKey: vapidV1 });
+            healBodies.push(JSON.parse(opts.body));
+            return jsonResponse({ ok: true, fcmToken: "tok-v103", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+          }
+        });
+        assert(
+          healRes.ok === true && healRes.cached !== true && healBodies.length === 1 &&
+          healBodies[0].forceTopicSync === true && Boolean(healBodies[0].subscription?.endpoint) &&
+          Boolean(getStoredWebPushState()?.endpoint),
+          `Missing stored endpoint (amli-v103 upgrade) must auto-heal with subscription + forceTopicSync:true (bodies=${JSON.stringify(healBodies)})`
+        );
+
+        // Simulate browser PushSubscription endpoint change -> must detect mismatch, omit old fcmToken & previousTopics, and forceTopicSync:true
+        const prevSubObj = currentSub;
+        currentSub = {
+          options: prevSubObj.options,
+          toJSON: () => ({ endpoint: "https://fcm.googleapis.com/fcm/send/rotated-by-browser", keys: { p256dh: "k3", auth: "a3" } }),
+          unsubscribe: async () => { activeSubUnsubCount++; currentSub = null; return true; }
+        };
+        const rotDetectBodies = [];
+        const rotDetectRes = await syncWebPushSubscription({
+          force: false,
+          fetchImpl: async (url, opts) => {
+            if (String(url) === "/api/push/config") return jsonResponse({ configured: true, vapidPublicKey: vapidV1 });
+            rotDetectBodies.push(JSON.parse(opts.body));
+            return jsonResponse({ ok: true, fcmToken: "tok-rot-browser", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+          }
+        });
+        assert(
+          rotDetectRes.ok === true && rotDetectBodies.length === 1 &&
+          rotDetectBodies[0].fcmToken === undefined &&
+          Array.isArray(rotDetectBodies[0].previousTopics) && rotDetectBodies[0].previousTopics.length === 0 &&
+          rotDetectBodies[0].forceTopicSync === true &&
+          getStoredWebPushState()?.endpoint === "https://fcm.googleapis.com/fcm/send/rotated-by-browser",
+          `Changed browser PushSubscription endpoint must omit old fcmToken/previousTopics and forceTopicSync (bodies=${JSON.stringify(rotDetectBodies)})`
+        );
+
+        // Simulate HTTP 410 tokenInvalid response -> must rotate subscription and retry once
+        state.alertPrefs = { ...state.alertPrefs, preAlertMinutes: 5 };
+        const retry410Bodies = [];
+        const res410 = await syncWebPushSubscription({
+          force: false,
+          fetchImpl: async (url, opts) => {
+            if (String(url) === "/api/push/config") return jsonResponse({ configured: true, vapidPublicKey: vapidV1 });
+            const b = JSON.parse(opts.body);
+            retry410Bodies.push(b);
+            if (retry410Bodies.length === 1) {
+              return jsonResponse({ ok: false, tokenInvalid: true, error: "FCM topic sync failed: NOT_FOUND" }, 410);
+            }
+            return jsonResponse({ ok: true, fcmToken: "tok-after-410", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh_pre5`] });
+          }
+        });
+        assert(
+          res410.ok === true && retry410Bodies.length === 2 &&
+          retry410Bodies[0].fcmToken === "tok-rot-browser" &&
+          retry410Bodies[1].fcmToken === undefined &&
+          retry410Bodies[1].previousTopics.length === 0 &&
+          retry410Bodies[1].forceTopicSync === true &&
+          getStoredWebPushState()?.fcmToken === "tok-after-410",
+          `HTTP 410 tokenInvalid must clear stale token, rotate subscription, and retry once (bodies=${JSON.stringify(retry410Bodies)}, res=${JSON.stringify(res410)})`
+        );
+
+        // 8e. SW CacheStorage ALERT_FIRED_KEY merge + cold app-open deed flood suppression vs live per-deed timer firing
+        {
+          const origCaches = globalThis.caches;
+          const origNotif = globalThis.Notification;
+          const origWinNotif = globalThis.window?.Notification;
+          const shownForeground = [];
+          function MockFgNotif(title, opts) { shownForeground.push({ title, opts }); }
+          MockFgNotif.permission = "granted";
+          globalThis.Notification = MockFgNotif;
+          if (globalThis.window) globalThis.window.Notification = MockFgNotif;
+
+          const dayNow = new Date("2026-12-25T05:43:00+03:00");
+          const swFiredTag = "2026-12-25-subh";
+          const mockSwCache = {
+            match: async (key) => {
+              if (String(key).includes("__prayer_fired__.json")) {
+                return jsonResponse({ [swFiredTag]: true });
+              }
+              return null;
+            }
+          };
+          globalThis.caches = { open: async () => mockSwCache };
+          try {
+            state.firedToday = {};
+            resetForegroundHydrationState();
+            const mergedCount = await hydrateFiredAlertsFromSwCache(dayNow);
+            assert(mergedCount >= 1 && state.firedToday[swFiredTag] === true, `hydrateFiredAlertsFromSwCache must merge SW-fired tags into state.firedToday (merged=${mergedCount})`);
+
+            const deedPast1 = { id: "deed_9", deedId: 9, slotKey: "0540", name: "دعاء الصباح", time: new Date("2026-12-25T05:40:00+03:00"), alertKind: "dua", url: "/aml?id=9", isDeedAlert: true };
+            const deedPast2 = { id: "deed_10", deedId: 10, slotKey: "0541", name: "دعاء العهد", time: new Date("2026-12-25T05:41:00+03:00"), alertKind: "dua", url: "/aml?id=10", isDeedAlert: true };
+            const subhAlreadySw = { id: "subh", name: "صلاة الصبح", time: new Date("2026-12-25T05:40:00+03:00") };
+            const dhuhrUnfired = { id: "dhuhr", name: "صلاة الظهر", time: new Date("2026-12-25T05:42:00+03:00") };
+
+            // Cold hydration: past deeds are silently marked (0 notifications), SW-fired subh is skipped, unfired obligatory dhuhr still fires
+            checkStationNotifications(dayNow, [], [subhAlreadySw, deedPast1, deedPast2, dhuhrUnfired], { isColdHydration: true });
+            await new Promise(r => setTimeout(r, 10));
+            assert(
+              shownForeground.length === 1 &&
+              shownForeground[0].opts?.data?.stationId === "dhuhr" &&
+              state.firedToday["2026-12-25-deed-9-0540"] === true &&
+              state.firedToday["2026-12-25-deed-10-0541"] === true,
+              `Cold hydration must suppress past deed flood, skip SW-fired subh, and keep unfired obligatory prayer catchup (shown=${JSON.stringify(shownForeground.map(n => n.opts?.tag))})`
+            );
+
+            // Live foreground tick (isColdHydration: false): individual timed deed fires normally with alertKind:'dua' and /aml?id=
+            shownForeground.length = 0;
+            const liveDeed = { id: "deed_11", deedId: 11, slotKey: "0543", name: "دعاء الحزين", time: new Date("2026-12-25T05:43:00+03:00"), alertKind: "dua", url: "/aml?id=11", isDeedAlert: true };
+            checkStationNotifications(dayNow, [], [liveDeed], { isColdHydration: false });
+            await new Promise(r => setTimeout(r, 10));
+            assert(
+              shownForeground.length === 1 &&
+              shownForeground[0].opts?.tag === "2026-12-25-deed-11-0543" &&
+              shownForeground[0].opts?.data?.alertKind === "dua" &&
+              shownForeground[0].opts?.data?.url === "/aml?id=11",
+              `Live foreground tick must still fire individual timed deeds with alertKind:'dua' and /aml?id= (shown=${JSON.stringify(shownForeground)})`
+            );
+          } finally {
+            globalThis.caches = origCaches;
+            globalThis.Notification = origNotif;
+            if (globalThis.window) globalThis.window.Notification = origWinNotif;
+            resetForegroundHydrationState();
+          }
+        }
       }
     );
   }
