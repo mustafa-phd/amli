@@ -131,6 +131,8 @@ function resolveScheduleTimeContext({
   const ishaStart = eveningPt ? (showIshaOpt ? eveningPt.isha : eveningPt.maghrib) : null;
   const endOfNight = eveningSunnah ? eveningSunnah.middleOfTheNight : null;
   const eveSunset = getSunsetBoundary(eveningPt);
+  const dhuhrEnd = dayPt ? endBeforeNextPrayer(dayPt.sunset, dayPt.dhuhr) : null;
+  const maghribEnd = eveningPt ? endBeforeNextPrayer(endOfNight, eveningPt.maghrib) : null;
 
   return {
     now: ref,
@@ -154,6 +156,8 @@ function resolveScheduleTimeContext({
     asrStart,
     ishaStart,
     endOfNight,
+    dhuhrEnd,
+    maghribEnd,
     eveSunset,
     eveningSunset: eveSunset
   };
@@ -206,6 +210,8 @@ function buildCoreWorshipStations({
   asrStart: asrStartArg,
   ishaStart: ishaStartArg,
   endOfNight: endOfNightArg,
+  dhuhrEnd: dhuhrEndArg,
+  maghribEnd: maghribEndArg,
   showShuruq = false,
   showAsrFadila = false,
   showIshaOpt = false,
@@ -315,8 +321,12 @@ function buildCoreWorshipStations({
   const mkNight = (id, name, kind, category, time, endTime, stepCount, extra) =>
     mkStation(id, name, kind, category, time, endTime, stepCount, { nightStart: eveDeedsStart, ...extra });
 
-  const dhuhrEnd = endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr);
-  const maghribEnd = endBeforeNextPrayer(endOfNight, effectiveEveningPt.maghrib);
+  const dhuhrEnd = (isValidDateObj(dhuhrEndArg) && dhuhrEndArg)
+    || (ctx && isValidDateObj(ctx.dhuhrEnd) && ctx.dhuhrEnd)
+    || endBeforeNextPrayer(effectiveDayPt.sunset, effectiveDayPt.dhuhr);
+  const maghribEnd = (isValidDateObj(maghribEndArg) && maghribEndArg)
+    || (ctx && isValidDateObj(ctx.maghribEnd) && ctx.maghribEnd)
+    || endBeforeNextPrayer(endOfNight, effectiveEveningPt.maghrib);
 
   return [
     mkDay("nafila_fajr", "نافلة الفجر", "ركعتان", "deed", nafilaFajrStart, effectiveDayPt.sunrise, 4),
@@ -1571,8 +1581,8 @@ function resolvePrayerTriggerWindow(ew, ctx) {
   const startOff = resolvePrayerTriggerStartOffset(ew);
   const endOff = Number.isInteger(ew.end_offset_mins) ? ew.end_offset_mins : 0;
 
-  const dhuhrEnd = ctx.dhuhrEnd || pt.sunset;
-  const maghribEnd = ctx.maghribEnd || endOfNight;
+  const dhuhrEnd = ctx.dhuhrEnd || endBeforeNextPrayer(pt.sunset, pt.dhuhr);
+  const maghribEnd = ctx.maghribEnd || endBeforeNextPrayer(endOfNight, pt.maghrib);
   const hasDhuhrTrigger = triggers.includes("dhuhr");
   const hasMaghribTrigger = triggers.includes("maghrib");
   const astroAsr = (ctx.dayPt && ctx.dayPt.asr) || pt.asr;
@@ -2391,8 +2401,6 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     daySpanMs,
     hourStepMs,
     dayCtx,
-    dhuhrEnd: schedulePt.sunset,
-    maghribEnd: endOfNight,
     hasOngoingMidnight,
     ongoingMidnightDate: phaseCtx.ongoingMidnightDate,
     eveningMaghribDate: phaseCtx.eveningMaghribDate,
@@ -2491,8 +2499,6 @@ function buildWorshipStations(now = new Date()) {
 
   const baseTimingCtx = {
     ...scheduleCtx,
-    dhuhrEnd: dailyBase.dhuhrEnd,
-    maghribEnd: dailyBase.maghribEnd,
     nightStart: dailyBase.dayCtx.nightStart,
     nightEnd: dailyBase.dayCtx.nightEnd,
     solarPhase: dailyBase.solarPhase,

@@ -1091,7 +1091,7 @@ const SHELF_CANONICAL_TAGS = Object.freeze({
   "التعقيبات والأذكار": ["التعقيبات", "الأذكار"],
   "أعمال ومناسك": ["الأعمال والمناسك"],
   "تعلم": ["الآداب والأحكام"],
-  "آداب وأدعية الموت": ["الموت", "الأموات", "الجنازة"],
+  "آداب وأدعية الموت": ["الموت", "الأموات"],
   "خواص السور والآيات": ["القرآن", "السور والآيات", "خواص السور"],
   "الأدعية المأثورة": ["الدعاء"],
   "أدعية الحوائج والفرج": ["قضاء الحوائج", "الفرج"],
@@ -1458,6 +1458,8 @@ const IMAM_PATTERNS = [
       /زياره وارث/g,
       /زياره عاشوراء/g,
       /زياره الاربعين/g,
+      /يوم عاشوراء/g,
+      /يوم الاربعين/g,
       /الحسين عليه السلام/g,
       /والحسين عليهما السلام/g
     ]
@@ -1469,7 +1471,8 @@ const IMAM_PATTERNS = [
       /(?:(?:ال|لل)امام )?امير المومنين علي/g,
       /علي بن ابي طالب/g,
       /(?:(?:ال|لل)امام )?(?:ب|ل)?امير المومنين/g,
-      /(?:ال|لل)امام علي(?: عليه| عليهما| عليهم|$|\s)/g
+      /(?:ال|لل)امام علي(?: عليه| عليهما| عليهم|$|\s)/g,
+      /عيد الغدير/g
     ]
   },
   {
@@ -1516,6 +1519,7 @@ const IMAM_PATTERNS = [
       /ولاده النبي/g,
       /في مدح النبي/g,
       /زياره النبي/g,
+      /(?:ليله|يوم) المبعث/g,
       /(?:^|\s)بالنبي(?:\s|$)/g
     ]
   }
@@ -1644,7 +1648,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
     if (cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "الموت|موت|احتضار|محتضر|المحتضر|ليله الدفن")) {
       tags.push("الموت");
     }
-    if (cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "جنازه|الجنازه|تشييع|التشييع|تلقين|التلقين|الدفن")) {
+    if (hasArWord(titleAbout, "جنازه|الجنازه|تشييع|التشييع|تلقين|التلقين|الدفن|دفن|تكفين|التكفين|تغسيل|التغسيل")) {
       tags.push("الجنازة");
     }
     if (cat === "آداب وأدعية الموت" || hasArWord(titleAbout, "اموات|الاموات|للاموات|موتي|الموتي|ميت|الميت|للميت|قبور المومنين|اهل القبور|ليله الدفن")) {
@@ -1675,7 +1679,7 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
   const metaText = normArSearch(`${item?.title || ""} ${strippedAbout} ${item?.fadila || ""}`);
   const isSorceryEntry = /(?:ابطال|دفع|شر)\s+السحر|والحسد\s+والسحر|سحر\s+كل\s+ساحر|الشياطين\s+والسحره/.test(fullText);
   if (isSorceryEntry) {
-    tags.push("إبطال السحر", "دفع السحر", "التحصين", "الحفظ");
+    tags.push("إبطال السحر", "التحصين", "الحفظ");
   }
   if (hasArWord(metaText, "حسد|الحسد|حاسد|الحاسد|حسود|الحسود|معوذتين|المعوذتين|الفلق")) {
     tags.push("الحسد", "التحصين", "الحفظ");
@@ -1710,20 +1714,19 @@ function deriveSecondaryTopicalTags(item, imamTags = deriveImamTags(item)) {
     tags.push("قضاء الحوائج", "الفرج");
   }
 
-  // Night prayer / Tahajjud / Pre-dawn Suhur (disjoint from sorcery)
+  // Night prayer / Tahajjud / Pre-dawn Suhur (disjoint from sorcery and Ramadan Sahar)
   const isRamadanSahar = !isSorceryEntry && (
     (months.includes(9) && hasArWord(titleAbout, "سحر|السحر|اسحار|الاسحار")) ||
     /اسحار شهر رمضان|السحر.*رمضان/.test(topicalText)
   );
-  const isNightPrayerOrSahar = !isSorceryEntry && (
+  const isNightPrayer = !isSorceryEntry && (
     hasArWord(titleAbout, "صلاه الليل|نافله الليل") ||
-    hasArWord(titleAbout, "التهجد|تهجد|وتر|الوتر|الشفع|اسحار|الاسحار") ||
-    isRamadanSahar
+    hasArWord(titleAbout, "التهجد|تهجد|وتر|الوتر|الشفع")
   );
   if (isRamadanSahar) {
     tags.push("أسحار رمضان", "وقت السحر");
   }
-  if (isNightPrayerOrSahar) {
+  if (isNightPrayer) {
     tags.push("صلاة الليل", "التهجد", "وقت السحر");
   }
 

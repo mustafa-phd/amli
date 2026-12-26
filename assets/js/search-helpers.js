@@ -119,6 +119,7 @@ function finalizeArSearch(normText) {
     .replace(/[؟،؛:.!()«»\-/]/g, " ")
     .toLowerCase()
     .replace(/(^|\s)ابن(?=\s|$)/g, "$1بن")
+    .replace(/(^|\s)داوود(?=\s|$)/g, "$1داود")
     .replace(/(^|\s)(اب[ويا])?عبدالله(?=\s|$)/g, (_, sp, prefix) => `${sp}${prefix ? `${prefix} ` : ""}عبد الله`)
     .replace(/(^|\s)(اب[ويا])(ال[\u0621-\u064a]{2,}|حمزه|طالب|ذر|عبد الله)/g, "$1$2 $3")
     .replace(/\s+/g, " ")
@@ -173,6 +174,7 @@ function isCompositeBleedMain(rawMain) {
     rawMain.includes("الاستيقاظ من النوم") ||
     rawMain.includes("والعوذات المختصرة") ||
     rawMain.includes("الأحراز والعوذات") ||
+    rawMain.includes("بعض الأحراز والأدعية الموجزة") ||
     rawMain.includes("والخوف وغيرها") ||
     rawMain.includes("ذكر خواص بعض السور والآيات وبعض الأدعية والمتفرقات") ||
     rawMain.includes("سور العنكبوت والروم والدخان وحديث الكساء") ||
@@ -224,7 +226,14 @@ function computeItemSearchFields(it) {
     : getOrComputeItemNormField(it, "_normMain", "main");
 
   const sTitle = finalizeArSearch(normTitle);
-  const sAbout = it.about ? normArSearch(it.about) : "";
+  const rawMain = typeof it.main === "string" ? it.main.trim() : "";
+  const rawAbout = typeof it.about === "string" ? it.about : "";
+  const cleanedAbout = isCompositeBleedMain(rawMain) && rawMain && rawAbout.includes(rawMain)
+    ? rawAbout.split(rawMain).join(" ")
+    : rawAbout;
+  const sAbout = cleanedAbout
+    ? normArSearch(cleanedAbout).replace(/(?:^|\s)من مفاتيح الجنان(?=\s|$)/g, " ").replace(/\s+/g, " ").trim()
+    : "";
   const sMain = finalizeArSearch(normMain);
   const shelf = getCanonicalShelf(it);
   const sShelf = getNormalizedShelf(shelf);
@@ -300,9 +309,9 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "التزويج": ["الزواج", "الزفاف"],
   "تسهيل الزواج": ["الزواج", "الزفاف"],
   "تيسير الزواج": ["الزواج", "الزفاف"],
-  "الذريه": ["الذرية", "الولادة", "ولدها", "العقيقة"],
-  "ذريه": ["الذرية", "الولادة", "ولدها", "العقيقة"],
-  "الانجاب": ["الذرية", "الولادة", "العقيقة"],
+  "الذريه": ["الذرية", "تيسير الولادة", "تيسير عسر الولادة", "ولدها", "العقيقة"],
+  "ذريه": ["الذرية", "تيسير الولادة", "تيسير عسر الولادة", "ولدها", "العقيقة"],
+  "الانجاب": ["الذرية", "تيسير الولادة", "تيسير عسر الولادة", "العقيقة"],
   "الاولاد": ["الذرية", "ولدها", "العقيقة"],
   "دفع البلاء": ["دفع البلاء", "البلاء"],
   "ابطال السحر": ["إبطال السحر", "دفع السحر"],
@@ -324,8 +333,8 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "المديون": ["المديون", "قضاء الدين", "اداء الدين", "الديون"],
   "الفقير": ["الفقير", "الفقر", "الرزق", "البركة", "المعيشة"],
   "الحامل": ["الحامل", "تيسير الولادة", "تيسير عسر الولادة"],
-  "الحمل": ["الحمل", "الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
-  "دعاء للحمل": ["الحامل", "الولادة", "تيسير الولادة", "تيسير عسر الولادة"],
+  "الحمل": ["الحمل", "الحامل", "تيسير الولادة", "تيسير عسر الولادة"],
+  "دعاء للحمل": ["الحامل", "تيسير الولادة", "تيسير عسر الولادة"],
   "المريض": ["المريض", "المرض"],
   "علقمه": ["دعاء بعد صلاة زيارة عاشوراء"],
   "دعاء علقمه": ["دعاء بعد صلاة زيارة عاشوراء"],
@@ -421,7 +430,14 @@ const SEARCH_QUERY_SYNONYMS = Object.freeze({
   "دعاء الفرج": ["دعاء الفرج", "دعاء عظم البلاء"],
   "صلاه قضاء الحاجه": ["صلاة الحاجة"],
   "جمادي الثانيه": ["جمادى الآخرة"],
-  "قبل الصلاه": ["قبل الصلاة"]
+  "قبل الصلاه": ["قبل الصلاة"],
+  "دعاء بعد الفجر": ["تعقيب صلاة الصبح", "التعقيبات المختصة بصلاة الصبح", "بعد صلاة الصبح"],
+  "دعاء بعد الظهر": ["تعقيب صلاة الظهر", "صلاة الظهر وتعقيباتها"],
+  "دعاء بعد العصر": ["تعقيب صلاة العصر", "صلاة العصر وتعقيباتها"],
+  "دعاء بعد المغرب": ["تعقيب صلاة المغرب", "صلاة المغرب وتعقيباتها"],
+  "دعاء بعد العشاء": ["تعقيب صلاة العشاء", "صلاة العشاء وتعقيباتها"],
+  "زياره اهل القبور": ["زيارة قبور المؤمنين", "أهل القبور"],
+  "صلاه الهديه للميت": ["صلاة الهدية", "صلاة ليلة الدفن"]
 });
 
 const MAX_SYNONYM_PHRASE_TOKENS = Object.keys(SEARCH_QUERY_SYNONYMS).reduce(
@@ -726,6 +742,17 @@ function buildSynonymTokenAlts(syns, literalTerm = "") {
   return alts;
 }
 
+const ARABIC_PREPOSITION_STOPWORDS = new Set(["من", "علي", "في"]);
+
+function isLeadingPurposeOrContextToken(tok, tokenCount) {
+  if (!tok) return false;
+  if (tok === "عند") return true;
+  if (tokenCount >= 3 && ARABIC_PREPOSITION_STOPWORDS.has(tok)) return true;
+  if (tok.startsWith("لل") && tok.length >= 4) return true;
+  if (tokenCount >= 3 && tok.startsWith("ل") && tok.length >= 4 && !tok.startsWith("ليل") && !PROTECTED_PROCLITIC_LEXEMES.has(tok)) return true;
+  return false;
+}
+
 function buildExpandedQueryGroups(rawQuery) {
   const q = normArSearch(typeof rawQuery === "string" ? rawQuery : "");
   if (!q) return null;
@@ -755,10 +782,18 @@ function buildExpandedQueryGroups(rawQuery) {
   const isSoftLeadingForm =
     tokens.length >= 2 &&
     isGenericDevotionalFormWord(tokens[0]) &&
-    (tokens[1] === "عند" || (tokens.length === 2 && tokens[1].startsWith("لل") && tokens[1].length >= 4));
+    isLeadingPurposeOrContextToken(tokens[1], tokens.length);
+  const startIdx = isSoftLeadingForm ? 1 : 0;
+  let hasNonStopwordContent = false;
+  for (let j = startIdx; j < tokens.length; j++) {
+    if (!ARABIC_PREPOSITION_STOPWORDS.has(tokens[j])) {
+      hasNonStopwordContent = true;
+      break;
+    }
+  }
   let hasExpansion = isSoftLeadingForm;
   const tokenGroups = [];
-  for (let i = isSoftLeadingForm ? 1 : 0; i < tokens.length; ) {
+  for (let i = startIdx; i < tokens.length; ) {
     let matchedSpan = 0;
     const maxSpan = Math.min(MAX_SYNONYM_PHRASE_TOKENS, tokens.length - i);
     for (let spanLen = maxSpan; spanLen >= 2; spanLen--) {
@@ -777,6 +812,11 @@ function buildExpandedQueryGroups(rawQuery) {
       continue;
     }
     const tok = tokens[i];
+    if (hasNonStopwordContent && ARABIC_PREPOSITION_STOPWORDS.has(tok)) {
+      hasExpansion = true;
+      i++;
+      continue;
+    }
     const syns = lookupSearchSynonyms(tok);
     if (Array.isArray(syns) && syns.length) {
       hasExpansion = true;
@@ -788,7 +828,7 @@ function buildExpandedQueryGroups(rawQuery) {
     }
     i++;
   }
-  return { queryNorm: q, tokens, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null };
+  return { queryNorm: q, tokens, isSoftLeadingForm, phraseStrings: null, phraseAlts: null, tokenGroups: hasExpansion ? tokenGroups : null };
 }
 
 function getSearchQuerySpec(query) {
@@ -897,7 +937,9 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
       if (titleNorm === querySpec.phraseStrings[i]) return 4;
     }
   }
-  if (queryNorm && queryNorm.includes(" ") && matchesArPrefix(titleNorm, queryNorm)) return 3.5;
+  const hasProcliticSorcery = Boolean(queryNorm && /(?:^|\s)للسحر(?=$|\s)/.test(queryNorm));
+  const isSaharDawnTitle = hasProcliticSorcery && /(?:^|\s)السحر(?=$|\s)/.test(titleNorm) && !/(?:ابطال|دفع)\s+السحر/.test(titleNorm);
+  if (!isSaharDawnTitle && queryNorm && queryNorm.includes(" ") && matchesArPrefix(titleNorm, queryNorm)) return 3.5;
   if (querySpec.phraseStrings) {
     for (let i = 0; i < querySpec.phraseStrings.length; i++) {
       const p = querySpec.phraseStrings[i];
@@ -907,11 +949,11 @@ function titleMatchTierExpanded(titleNorm, querySpec) {
   const firstTok = Array.isArray(querySpec.tokens) && querySpec.tokens.length >= 2 ? querySpec.tokens[0] : "";
   const hasLeadingType = isLeadingDevotionalTypeToken(firstTok);
   const titleStartsWithLeadType = hasLeadingType && matchesArPrefix(titleNorm, firstTok);
-  const rank = titleMatchRankExpanded(titleNorm, querySpec);
-  if (titleStartsWithLeadType && rank === 2) {
+  const rank = isSaharDawnTitle ? 0.5 : titleMatchRankExpanded(titleNorm, querySpec);
+  if (!isSaharDawnTitle && titleStartsWithLeadType && rank === 2) {
     return titleNorm.startsWith("الزياره المطلقه ") ? 3.75 : 3.25;
   }
-  let hasEmbeddedPhrase = Boolean(queryNorm && matchesArWord(titleNorm, queryNorm));
+  let hasEmbeddedPhrase = Boolean(!isSaharDawnTitle && queryNorm && matchesArWord(titleNorm, queryNorm));
   if (!hasEmbeddedPhrase && querySpec.phraseStrings) {
     for (let i = 0; i < querySpec.phraseStrings.length; i++) {
       if (matchesArWord(titleNorm, querySpec.phraseStrings[i])) {
@@ -942,10 +984,19 @@ function sortSearchMatches(items, querySpec, getTitleNorm = null) {
     const titleNorm = resolveTitle(it) || "";
     const tier = titleMatchTierExpanded(titleNorm, querySpec);
     const kindRank = it && it.entry_kind === "reference_note" ? 1 : 0;
+    const isUnmatchedSoftRef = Boolean(
+      kindRank === 1 &&
+      tier < 3 &&
+      querySpec.isSoftLeadingForm &&
+      Array.isArray(querySpec.tokens) &&
+      querySpec.tokens.length > 0 &&
+      !matchesArWord(titleNorm, querySpec.tokens[0])
+    );
+    const effectiveTier = isUnmatchedSoftRef ? Math.min(tier, 0.5) : tier;
     const variantRank = SECONDARY_TITLE_VARIANT_RE.test(titleNorm) ? 1 : 0;
     scored[i] = {
       item: it,
-      tier,
+      tier: effectiveTier,
       kindRank,
       variantRank,
       titleLen: titleNorm.length,
