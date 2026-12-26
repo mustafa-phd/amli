@@ -180,6 +180,8 @@ function precomputeBucketSchedules({
   timezone,
   calcSettings,
   hijriOffset = 0,
+  showAsrFadila = false,
+  showIshaOpt = false,
   preOffsets = [],
   startDate = new Date(),
   startDayOffset = 0,
@@ -187,6 +189,8 @@ function precomputeBucketSchedules({
 }) {
   const normalizedCalc = normalizeCalcSettings(calcSettings);
   const normalizedHijriOffset = normalizeHijriOffset(hijriOffset);
+  const effectiveShowAsrFadila = Boolean(showAsrFadila || calcSettings?.showAsrFadila);
+  const effectiveShowIshaOpt = Boolean(showIshaOpt || calcSettings?.showIshaOpt);
   const params = AstroEngine.buildCalcParameters({ lat, lng }, normalizedCalc);
   const activePreOffsets = normalizePreOffsetsList(preOffsets);
   const rows = [];
@@ -231,10 +235,16 @@ function precomputeBucketSchedules({
         const fastingInfo = dayHijri
           ? getFastingDayInfo({ month: dayHijri.month, day: dayHijri.day, dow: civil.dow, daysInMonth: dayMonthLen })
           : null;
+        const ishaStart = effectiveShowIshaOpt ? schedule.pt.isha : schedule.pt.maghrib;
+        const endOfNight = schedule.sunnah?.middleOfTheNight || null;
         const nafilahStarts = computeNafilahStartTimes({
           dayPt: schedule.pt,
           eveningPt: schedule.pt,
-          eveningSunnah: schedule.sunnah
+          eveningSunnah: schedule.sunnah,
+          showAsrFadila: effectiveShowAsrFadila,
+          showIshaOpt: effectiveShowIshaOpt,
+          ishaStart,
+          endOfNight
         });
 
         for (const st of PUSH_STATIONS) {
@@ -261,8 +271,10 @@ function precomputeBucketSchedules({
 
           const exactFireSec = Math.round(rawTime.getTime() / 1000);
           const formattedTime = formatLocalTimeArabic(rawTime, timezone);
-          const topicStationId = st.topicStationId || st.id;
           const fastingType = st.source === "fasting" ? (fastingInfo?.type || "") : "";
+          const topicStationId = (st.source === "fasting" && fastingType === "recommended" && st.recTopicStationId)
+            ? st.recTopicStationId
+            : (st.topicStationId || st.id);
 
           if (exactFireSec >= minFireSec) {
             rows.push({

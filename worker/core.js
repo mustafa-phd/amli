@@ -17,6 +17,7 @@ import TzDate, {
   resolveShiftedHijriCivilDate,
   PUSH_STATIONS,
   VALID_PRE_ALERT_OFFSETS,
+  EXCUSED_MUTE_STATION_IDS,
   buildStationNotificationCopy,
   buildTimedDeedNotificationCopy
 } from "../assets/js/state.js";
@@ -33,6 +34,7 @@ const PRECOMPUTE_HORIZON_DAYS = 21;
 const REPLENISH_THRESHOLD_DAYS = 14;
 const CLEANUP_RETENTION_SEC = 3 * 24 * 3600;
 const INACTIVE_BUCKET_RETENTION_SEC = 30 * 24 * 3600;
+const STALE_BUCKET_RETENTION_SEC = 60 * 24 * 3600;
 
 const MINUTE_WINDOW_SEC = 60;
 const MAX_WAIT_MS = 58_000;
@@ -281,6 +283,9 @@ let cachedServiceAccountEmail = "";
 let cachedPrivateKeyPem = "";
 let cachedPrivateKeyCryptoImpl = null;
 let cachedPrivateKey = null;
+let cachedHmacKeyPem = "";
+let cachedHmacCryptoImpl = null;
+let cachedHmacKey = null;
 
 function resetFcmTokenCache() {
   cachedAccessToken = null;
@@ -289,6 +294,54 @@ function resetFcmTokenCache() {
   cachedPrivateKeyPem = "";
   cachedPrivateKeyCryptoImpl = null;
   cachedPrivateKey = null;
+  cachedHmacKeyPem = "";
+  cachedHmacCryptoImpl = null;
+  cachedHmacKey = null;
+}
+
+async function getBucketProofHmacKey(privateKeyPem, cryptoImpl = globalThis.crypto) {
+  if (cachedHmacKey && cachedHmacKeyPem === privateKeyPem && cachedHmacCryptoImpl === cryptoImpl) {
+    return cachedHmacKey;
+  }
+  const key = await cryptoImpl.subtle.importKey(
+    "raw",
+    utf8Encoder.encode(String(privateKeyPem || "")),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"]
+  );
+  cachedHmacKeyPem = privateKeyPem;
+  cachedHmacCryptoImpl = cryptoImpl;
+  cachedHmacKey = key;
+  return key;
+}
+
+async function signBucketProof(privateKeyPem, bucketId, fcmToken, cryptoImpl = globalThis.crypto) {
+  if (!privateKeyPem || !bucketId || !fcmToken) return "";
+  const key = await getBucketProofHmacKey(privateKeyPem, cryptoImpl);
+  const sig = await cryptoImpl.subtle.sign(
+    "HMAC",
+    key,
+    utf8Encoder.encode(`amli-bucket-proof-v1:${bucketId}:${fcmToken}`)
+  );
+  return bytesToBase64Url(new Uint8Array(sig));
+}
+
+async function verifyBucketProof(privateKeyPem, bucketId, fcmToken, proof, cryptoImpl = globalThis.crypto) {
+  if (typeof proof !== "string" || !proof.trim() || !privateKeyPem || !bucketId || !fcmToken) {
+    return false;
+  }
+  try {
+    const expected = await signBucketProof(privateKeyPem, bucketId, fcmToken, cryptoImpl);
+    const a = utf8Encoder.encode(expected);
+    const b = utf8Encoder.encode(proof.trim());
+    if (a.length === 0 || a.length !== b.length) return false;
+    let diff = 0;
+    for (let i = 0; i < a.length; i++) diff |= a[i] ^ b[i];
+    return diff === 0;
+  } catch {
+    return false;
+  }
 }
 
 function bytesToBase64Url(bytes) {
@@ -754,7 +807,15 @@ function quantizeCoord(val) {
   return Math.round(n * 10) / 10;
 }
 
-function normalizeBucketInput({ coords, timezone, calcSettings, cityLabel = "", hijriOffset = 0 }) {
+function normalizeBucketInput({
+  coords,
+  timezone,
+  calcSettings,
+  cityLabel = "",
+  hijriOffset = 0,
+  showAsrFadila = false,
+  showIshaOpt = false
+}) {
   const rawLat = Number(coords?.lat ?? coords?.latitude);
   const rawLng = Number(coords?.lng ?? coords?.longitude);
   if (!Number.isFinite(rawLat) || !Number.isFinite(rawLng) || Math.abs(rawLat) > 90 || Math.abs(rawLng) > 180) {
@@ -774,14 +835,18 @@ function normalizeBucketInput({ coords, timezone, calcSettings, cityLabel = "", 
     calcSettings: normalizedCalc,
     calcKey,
     cityLabel: cleanLabel,
-    hijriOffset: normalizedHijriOffset
+    hijriOffset: normalizedHijriOffset,
+    showAsrFadila: Boolean(showAsrFadila),
+    showIshaOpt: Boolean(showIshaOpt)
   };
 }
 
 async function computeBucketId(bucketInput, cryptoImpl = globalThis.crypto) {
   const hOffset = normalizeHijriOffset(bucketInput.hijriOffset);
   const hijriSuffix = hOffset !== 0 ? `|h${hOffset}` : "";
-  const sig = `${bucketInput.lat.toFixed(1)},${bucketInput.lng.toFixed(1)}|${bucketInput.timezone}|${bucketInput.calcKey}${hijriSuffix}`;
+  const asrSuffix = bucketInput.showAsrFadila ? "|af1" : "";
+  const ishaSuffix = bucketInput.showIshaOpt ? "|io1" : "";
+  const sig = `${bucketInput.lat.toFixed(1)},${bucketInput.lng.toFixed(1)}|${bucketInput.timezone}|${bucketInput.calcKey}${hijriSuffix}${asrSuffix}${ishaSuffix}`;
   const digest = await cryptoImpl.subtle.digest("SHA-256", utf8Encoder.encode(sig));
   const bytes = new Uint8Array(digest);
   let hex = "";
@@ -798,8 +863,6 @@ function buildTopicName(bucketId, stationId, preAlertMinutes = 0) {
     : `amli_${bucketId}_${stationId}`;
 }
 
-const EXCUSED_MUTED_TOPIC_STATIONS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha", "imsak"]);
-
 function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
   const prefs = normalizeAlertPrefs(rawAlertPrefs);
   if (prefs.enabled === false) {
@@ -808,17 +871,27 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs, options = null) {
   const excusedMuted = typeof options === "boolean"
     ? options
     : Boolean(options?.excusedMuted ?? rawAlertPrefs?.excusedMuted);
+  const fastRecommended = typeof options === "object" && options !== null
+    ? Boolean(options.fastRecommended ?? options.timerFilters?.fastRecommended ?? rawAlertPrefs?.fastRecommended)
+    : Boolean(rawAlertPrefs?.fastRecommended);
   const preMins = VALID_PRE_ALERT_OFFSETS.includes(Number(prefs.preAlertMinutes))
     ? Number(prefs.preAlertMinutes)
     : 0;
   const topicSet = new Set();
   for (const st of PUSH_STATIONS) {
     if (!prefs[st.prefKey]) continue;
-    if (excusedMuted && EXCUSED_MUTED_TOPIC_STATIONS.has(st.id)) continue;
+    if (excusedMuted && EXCUSED_MUTE_STATION_IDS.has(st.id)) continue;
+    const allowPre = preMins > 0 && st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila";
     const topicStationId = st.topicStationId || st.id;
     topicSet.add(buildTopicName(bucketId, topicStationId, 0));
-    if (preMins > 0 && st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila") {
+    if (allowPre) {
       topicSet.add(buildTopicName(bucketId, topicStationId, preMins));
+    }
+    if (st.recTopicStationId && fastRecommended) {
+      topicSet.add(buildTopicName(bucketId, st.recTopicStationId, 0));
+      if (allowPre) {
+        topicSet.add(buildTopicName(bucketId, st.recTopicStationId, preMins));
+      }
     }
   }
   return { topics: Array.from(topicSet), preAlertMinutes: preMins };
@@ -899,6 +972,14 @@ function hasUpcomingHijriOccasionInHorizon(now = new Date(), timezone = "UTC", h
 
 function buildPushNotificationPayload(row) {
   const stationId = typeof row.station_id === "string" ? row.station_id : "";
+  const base = {
+    tag: row.tag,
+    stationId,
+    isPreAlert: "0",
+    preAlertMinutes: "0",
+    formattedTime: row.formatted_time,
+    fireAtUtc: String(row.fire_at_utc)
+  };
   if (stationId.startsWith("deeds_slot_")) {
     let parsedDeeds = [];
     try {
@@ -914,17 +995,12 @@ function buildPushNotificationPayload(row) {
     const slotMatch = /^deeds_slot_(.+?)(?:_p\d+)?$/.exec(stationId);
     const slotKey = slotMatch ? slotMatch[1] : stationId;
     return {
+      ...base,
       title: copy.title,
       body: copy.body,
-      tag: row.tag,
-      stationId,
       stationName: copy.stationName,
       slotKey,
       deeds: row.station_name,
-      isPreAlert: "0",
-      preAlertMinutes: "0",
-      formattedTime: row.formatted_time,
-      fireAtUtc: String(row.fire_at_utc),
       alertKind: copy.alertKind,
       url: copy.url
     };
@@ -935,18 +1011,13 @@ function buildPushNotificationPayload(row) {
       stationName: row.station_name
     });
     return {
+      ...base,
       title: occPayload.title,
       body: occPayload.body,
-      tag: row.tag,
-      stationId,
       stationName: row.station_name,
       occasionKey: occPayload.occasionKey,
       occasionPhase: occPayload.occasionPhase,
-      isPreAlert: "0",
-      preAlertMinutes: "0",
       isHijriOccasion: "1",
-      formattedTime: row.formatted_time,
-      fireAtUtc: String(row.fire_at_utc),
       alertKind: occPayload.alertKind,
       url: occPayload.url
     };
@@ -964,15 +1035,12 @@ function buildPushNotificationPayload(row) {
   });
 
   return {
+    ...base,
     title,
     body,
-    tag: row.tag,
-    stationId,
     stationName: row.station_name,
     isPreAlert: isPreAlert ? "1" : "0",
     preAlertMinutes: String(preMins),
-    formattedTime: row.formatted_time,
-    fireAtUtc: String(row.fire_at_utc),
     alertKind,
     ...(fastingType ? { fastingType } : {}),
     url
@@ -1412,6 +1480,7 @@ async function replenishAndCleanupSchedules(env, {
   const nowSec = Math.floor(now.getTime() / 1000);
   const cleanupCutoffSec = nowSec - CLEANUP_RETENTION_SEC;
   const inactiveBucketCutoffSec = nowSec - INACTIVE_BUCKET_RETENTION_SEC;
+  const staleBucketCutoffSec = nowSec - STALE_BUCKET_RETENTION_SEC;
   const thresholdIso = getReplenishThresholdIso(now);
 
   const [pruneRowsRes, pruneBucketsRes, dueBucketsRes] = await withD1SchemaRecovery(db, () => {
@@ -1420,8 +1489,8 @@ async function replenishAndCleanupSchedules(env, {
     ).bind(cleanupCutoffSec);
 
     const pruneBucketsStmt = db.prepare(
-      `DELETE FROM push_buckets WHERE subscriber_count <= 0 AND last_active_utc < ?`
-    ).bind(inactiveBucketCutoffSec);
+      `DELETE FROM push_buckets WHERE (subscriber_count <= 0 AND last_active_utc < ?) OR last_active_utc < ?`
+    ).bind(inactiveBucketCutoffSec, staleBucketCutoffSec);
 
     const dueBucketsStmt = db.prepare(`
       SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset
@@ -1481,6 +1550,8 @@ async function replenishAndCleanupSchedules(env, {
       timezone: b.timezone,
       calcSettings,
       hijriOffset: normalizeHijriOffset(b.hijri_offset),
+      showAsrFadila: Boolean(calcSettings?.showAsrFadila),
+      showIshaOpt: Boolean(calcSettings?.showIshaOpt),
       preOffsets,
       startDate: now,
       startDayOffset,
@@ -1518,6 +1589,7 @@ export {
   MAX_WAIT_MS,
   MAX_STALE_SEC,
   SENDING_LEASE_SEC,
+  STALE_BUCKET_RETENTION_SEC,
   MAX_SUBREQUESTS_PER_INVOCATION,
   MAX_DUE_ROWS_PER_RUN,
   D1_MULTI_INSERT_ROWS,
@@ -1528,6 +1600,8 @@ export {
   defaultFetch,
   createSubrequestBudget,
   parseServiceAccount,
+  signBucketProof,
+  verifyBucketProof,
   signGoogleServiceAccountJwt,
   getFcmAccessToken,
   resetFcmTokenCache,

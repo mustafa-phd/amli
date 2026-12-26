@@ -1005,16 +1005,19 @@ let nextStationAlertTargetMs = null;
 let nextStationScheduleMemo = null;
 let foregroundCycleGuard = null;
 let firedAlertsHydratedDayKey = null;
-let hasCompletedForegroundHydration = false;
-let activeCycleColdHydration = false;
+let foregroundHydrationState = "idle";
+let foregroundHydrationGen = 0;
+let pendingColdHydration = false;
 let swFiredCacheHydrationPromise = null;
 let swFiredCacheHydratedDayKey = null;
 
 function resetForegroundHydrationState() {
-  hasCompletedForegroundHydration = false;
-  activeCycleColdHydration = false;
+  foregroundHydrationGen++;
+  foregroundHydrationState = "idle";
+  pendingColdHydration = false;
   swFiredCacheHydrationPromise = null;
   swFiredCacheHydratedDayKey = null;
+  foregroundCycleGuard = null;
 }
 
 function clearNextStationScheduleMemo() {
@@ -1149,7 +1152,9 @@ async function hydrateFiredAlertsFromSwCache(now = new Date()) {
 if (typeof document !== "undefined" && typeof document.addEventListener === "function") {
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
-      hasCompletedForegroundHydration = false;
+      foregroundHydrationGen++;
+      foregroundHydrationState = "idle";
+      foregroundCycleGuard = null;
     } else {
       hydrateFiredAlertsFromSwCache(new Date()).catch(() => {});
     }
@@ -1157,6 +1162,7 @@ if (typeof document !== "undefined" && typeof document.addEventListener === "fun
 }
 
 const FOREGROUND_PUSH_DEFER_MS = 12_000;
+const ALERT_CLAIM_LOCK_NAME = "amli-alert-claim-v1";
 
 function resolveStationPushTopic(st, bucketId) {
   if (!st || !bucketId) return "";
@@ -1165,6 +1171,7 @@ function resolveStationPushTopic(st, bucketId) {
   let topicStationId = baseId;
   if (st.isHijriOccasion) topicStationId = "hijri_occasion";
   else if (st.isDeedAlert || EXTRA_ALERT_STATION_IDS.has(baseId)) topicStationId = "deeds";
+  else if ((baseId === "imsak" || baseId === "iftar") && st.fastingType === "recommended") topicStationId = `${baseId}_rec`;
   const preMins = st.isPreAlert ? (Number(st.preAlertMinutes) || 0) : 0;
   return preMins > 0
     ? `amli_${bucketId}_${topicStationId}_pre${preMins}`
@@ -1340,9 +1347,16 @@ function getForegroundNotifPriorityRank(st) {
   return 1;
 }
 
+function withAlertClaimLock(fn) {
+  if (typeof navigator !== "undefined" && typeof navigator.locks?.request === "function") {
+    return navigator.locks.request(ALERT_CLAIM_LOCK_NAME, async () => fn());
+  }
+  return fn();
+}
+
 function checkStationNotifications(now, stations, prebuiltAlertStations = null, { isColdHydration = false, _swCacheHydrated = false } = {}) {
-  const effectiveColdHydration = Boolean(isColdHydration || activeCycleColdHydration);
-  activeCycleColdHydration = false;
+  const effectiveColdHydration = Boolean(isColdHydration || pendingColdHydration);
+  pendingColdHydration = false;
   const alertStations = Array.isArray(prebuiltAlertStations)
     ? prebuiltAlertStations
     : buildAlertStations(now, stations);
@@ -1358,11 +1372,9 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
   const timezone = getActiveTimeZone();
   const keyPrefix = TzDate.getCivilDateKey(now, timezone);
   const validDayKeys = getValidFiredAlertDayKeys(keyPrefix);
-  const firedMainStations = [];
-  const firedPreAlertStations = [];
-  const firedTags = [];
-  const silentlyMarkedTags = [];
-  const dueCandidates = [];
+  const pendingSilentTags = [];
+  const pendingCandidates = [];
+  const seenPending = new Set();
   for (const st of alertStations) {
     if (!st || !TzDate.isValidDateObj(st.time)) continue;
     const elapsed = now.getTime() - st.time.getTime();
@@ -1370,109 +1382,136 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null, 
     const stationDayKey = resolveAlertStationTagDayKey(st, timezone);
     if (!validDayKeys.includes(stationDayKey)) validDayKeys.push(stationDayKey);
     const fk = buildAlertStationTag(st, stationDayKey);
-    if (state.firedToday[fk]) continue;
+    if (state.firedToday[fk] || seenPending.has(fk)) continue;
     if (effectiveColdHydration && st.isDeedAlert && elapsed > 0) {
-      state.firedToday[fk] = true;
-      silentlyMarkedTags.push(fk);
+      seenPending.add(fk);
+      pendingSilentTags.push(fk);
       continue;
     }
     if (elapsed < FOREGROUND_PUSH_DEFER_MS && isStationCoveredByActivePush(st)) {
       continue;
     }
-    state.firedToday[fk] = true;
-    firedTags.push(fk);
-    const desc = describeStationAlert(st, { includeCopy: true });
-    if (desc.kind === "pre") firedPreAlertStations.push(st);
-    else firedMainStations.push(st);
-    dueCandidates.push({ st, fk, desc });
+    seenPending.add(fk);
+    pendingCandidates.push({ st, fk });
   }
-  const emitIndividualCandidate = ({ fk, desc }) => {
-    showPrayerNotification(desc.title, {
-      icon: "./assets/icons/icon-192.png",
-      tag: fk,
-      dir: "rtl",
-      lang: "ar",
-      body: desc.body,
-      ...(desc.notifActions ? { actions: desc.notifActions } : {}),
-      data: desc.notifData
-    });
-  };
-  if (dueCandidates.length <= MAX_FOREGROUND_NOTIFICATIONS_PER_PASS) {
-    for (const candidate of dueCandidates) emitIndividualCandidate(candidate);
-  } else {
-    const ranked = [...dueCandidates].sort((a, b) =>
-      (getForegroundNotifPriorityRank(b.st) - getForegroundNotifPriorityRank(a.st)) ||
-      (a.st.time.getTime() - b.st.time.getTime())
-    );
-    const individual = ranked.slice(0, MAX_FOREGROUND_NOTIFICATIONS_PER_PASS - 1);
-    const overflow = ranked.slice(MAX_FOREGROUND_NOTIFICATIONS_PER_PASS - 1);
-    for (const candidate of individual) emitIndividualCandidate(candidate);
-    const isDeedOnly = overflow.every(c => Boolean(c.st?.isDeedAlert));
-    const names = overflow.map(c => (c.st?.name || "").trim()).filter(Boolean);
-    const preview = names.slice(0, 2).join("، ");
-    const rest = overflow.length - Math.min(names.length, 2);
-    const summaryTitle = isDeedOnly ? "إعمالي — تنبيهات أعمال متعددة" : "إعمالي — تنبيهات متعددة";
-    const summaryBody = preview
-      ? (rest > 0 ? `لديك ${overflow.length} تنبيهات: ${preview} و${rest} أخرى` : `لديك ${overflow.length} تنبيهات: ${preview}`)
-      : `لديك ${overflow.length} تنبيهات`;
-    showPrayerNotification(summaryTitle, {
-      icon: "./assets/icons/icon-192.png",
-      tag: `${keyPrefix}-alerts-summary-${Math.floor(now.getTime() / 60000)}`,
-      dir: "rtl",
-      lang: "ar",
-      body: summaryBody,
-      data: {
-        url: "/",
-        stationId: isDeedOnly ? "deeds_summary" : "alerts_summary",
-        stationName: summaryTitle,
-        isPreAlert: false,
-        isOverflowSummary: true,
-        count: overflow.length,
-        alertKind: isDeedOnly ? "dua" : "prayer"
-      }
-    });
-  }
-  const allMarkedTags = silentlyMarkedTags.length ? [...silentlyMarkedTags, ...firedTags] : firedTags;
-  if (!allMarkedTags.length) return;
-  notifyServiceWorkerAlertFired(allMarkedTags, keyPrefix, validDayKeys);
-  if (!firedTags.length) {
+  if (!pendingSilentTags.length && !pendingCandidates.length) return;
+
+  return withAlertClaimLock(() => {
+    invalidateStorageCacheKey(FIRED_ALERTS_KEY);
+    const freshFired = loadFiredAlerts(keyPrefix);
+    for (const [k, v] of Object.entries(freshFired)) {
+      if (v) state.firedToday[k] = true;
+    }
+
+    const silentlyMarkedTags = [];
+    for (const fk of pendingSilentTags) {
+      if (state.firedToday[fk]) continue;
+      state.firedToday[fk] = true;
+      silentlyMarkedTags.push(fk);
+    }
+
+    const firedMainStations = [];
+    const firedPreAlertStations = [];
+    const firedTags = [];
+    const dueCandidates = [];
+    for (const { st, fk } of pendingCandidates) {
+      if (state.firedToday[fk]) continue;
+      state.firedToday[fk] = true;
+      firedTags.push(fk);
+      const desc = describeStationAlert(st, { includeCopy: true });
+      if (desc.kind === "pre") firedPreAlertStations.push(st);
+      else firedMainStations.push(st);
+      dueCandidates.push({ st, fk, desc });
+    }
+
+    const allMarkedTags = silentlyMarkedTags.length ? [...silentlyMarkedTags, ...firedTags] : firedTags;
+    if (!allMarkedTags.length) return;
+
     saveFiredAlerts(state.firedToday, keyPrefix, validDayKeys);
-    return;
-  }
-  const prefs = getEffectiveAlertPrefs();
-  const hasMain = firedMainStations.length > 0;
-  const { station: targetStation, mode: resolvedMode } = hasMain
-    ? pickWinningAlertStation(firedMainStations, prefs, { isPreAlert: false })
-    : pickWinningAlertStation(firedPreAlertStations, prefs, { isPreAlert: true });
-  if (resolvedMode !== "off") {
-    const targetKind = targetStation
-      ? resolveAlertKind(targetStation.id, {
-          isPreAlert: !hasMain,
-          isHijriOccasion: Boolean(targetStation.isHijriOccasion),
-          isDeedAlert: Boolean(targetStation.isDeedAlert),
-          fastingType: targetStation.fastingType || ""
-        })
-      : "prayer";
-    if (hasMain && targetStation && isAdhanClipMode(resolvedMode)) {
-      const stationLabel = targetStation.id === "imsak" && targetStation.fastingType === "obligatory"
-        ? "إمساك الصيام الواجب"
-        : targetStation.name;
-      Promise.resolve(
-        playAdhanClip(resolvedMode, {
-          fromUserGesture: false,
-          stationId: targetStation.id,
-          stationName: stationLabel
-        })
-      ).catch(() => {});
+    notifyServiceWorkerAlertFired(allMarkedTags, keyPrefix, validDayKeys);
+    if (!firedTags.length) return;
+
+    const emitIndividualCandidate = ({ fk, desc }) => {
+      showPrayerNotification(desc.title, {
+        icon: "./assets/icons/icon-192.png",
+        tag: fk,
+        dir: "rtl",
+        lang: "ar",
+        body: desc.body,
+        ...(desc.notifActions ? { actions: desc.notifActions } : {}),
+        data: desc.notifData
+      });
+    };
+    if (dueCandidates.length <= MAX_FOREGROUND_NOTIFICATIONS_PER_PASS) {
+      for (const candidate of dueCandidates) emitIndividualCandidate(candidate);
     } else {
-      playAlertChime(resolvedMode, {
-        fromUserGesture: false,
-        stationName: targetStation ? targetStation.name : "",
-        alertKind: targetKind
+      const ranked = [...dueCandidates].sort((a, b) =>
+        (getForegroundNotifPriorityRank(b.st) - getForegroundNotifPriorityRank(a.st)) ||
+        (a.st.time.getTime() - b.st.time.getTime())
+      );
+      const individual = ranked.slice(0, MAX_FOREGROUND_NOTIFICATIONS_PER_PASS - 1);
+      const overflow = ranked.slice(MAX_FOREGROUND_NOTIFICATIONS_PER_PASS - 1);
+      for (const candidate of individual) emitIndividualCandidate(candidate);
+      const isDeedOnly = overflow.every(c => Boolean(c.st?.isDeedAlert));
+      const names = overflow.map(c => (c.st?.name || "").trim()).filter(Boolean);
+      const preview = names.slice(0, 2).join("، ");
+      const rest = overflow.length - Math.min(names.length, 2);
+      const summaryTitle = isDeedOnly ? "إعمالي — تنبيهات أعمال متعددة" : "إعمالي — تنبيهات متعددة";
+      const summaryBody = preview
+        ? (rest > 0 ? `لديك ${overflow.length} تنبيهات: ${preview} و${rest} أخرى` : `لديك ${overflow.length} تنبيهات: ${preview}`)
+        : `لديك ${overflow.length} تنبيهات`;
+      showPrayerNotification(summaryTitle, {
+        icon: "./assets/icons/icon-192.png",
+        tag: `${keyPrefix}-alerts-summary-${Math.floor(now.getTime() / 60000)}`,
+        dir: "rtl",
+        lang: "ar",
+        body: summaryBody,
+        data: {
+          url: "/",
+          stationId: isDeedOnly ? "deeds_summary" : "alerts_summary",
+          stationName: summaryTitle,
+          isPreAlert: false,
+          isOverflowSummary: true,
+          count: overflow.length,
+          alertKind: isDeedOnly ? "dua" : "prayer"
+        }
       });
     }
-  }
-  saveFiredAlerts(state.firedToday, keyPrefix, validDayKeys);
+
+    const prefs = getEffectiveAlertPrefs();
+    const hasMain = firedMainStations.length > 0;
+    const { station: targetStation, mode: resolvedMode } = hasMain
+      ? pickWinningAlertStation(firedMainStations, prefs, { isPreAlert: false })
+      : pickWinningAlertStation(firedPreAlertStations, prefs, { isPreAlert: true });
+    if (resolvedMode !== "off") {
+      const targetKind = targetStation
+        ? resolveAlertKind(targetStation.id, {
+            isPreAlert: !hasMain,
+            isHijriOccasion: Boolean(targetStation.isHijriOccasion),
+            isDeedAlert: Boolean(targetStation.isDeedAlert),
+            fastingType: targetStation.fastingType || ""
+          })
+        : "prayer";
+      if (hasMain && targetStation && isAdhanClipMode(resolvedMode)) {
+        const stationLabel = targetStation.id === "imsak" && targetStation.fastingType === "obligatory"
+          ? "إمساك الصيام الواجب"
+          : targetStation.name;
+        Promise.resolve(
+          playAdhanClip(resolvedMode, {
+            fromUserGesture: false,
+            stationId: targetStation.id,
+            stationName: stationLabel
+          })
+        ).catch(() => {});
+      } else {
+        playAlertChime(resolvedMode, {
+          fromUserGesture: false,
+          stationName: targetStation ? targetStation.name : "",
+          alertKind: targetKind
+        });
+      }
+    }
+  });
 }
 
 function computeNextCivilMidnightMs(now, nowMs, timezone) {
@@ -1527,6 +1566,9 @@ function computeNextForegroundBoundaryMs(now, nowMs, alertStations, timezone) {
 }
 
 function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
+  if (foregroundHydrationState === "hydrating") {
+    return buildAlertStations(now, coreStations);
+  }
   const nowMs = TzDate.isValidDateObj(now) ? now.getTime() : NaN;
   const excusedSig = Number.isFinite(nowMs) ? buildExcusedStateSignature(now) : "";
   const guard = foregroundCycleGuard;
@@ -1558,9 +1600,27 @@ function runForegroundAlertCycle(now, coreStations, { syncSw = false } = {}) {
     }
   }
 
-  if (!hasCompletedForegroundHydration) {
-    hasCompletedForegroundHydration = true;
-    activeCycleColdHydration = true;
+  if (foregroundHydrationState === "idle") {
+    if (typeof caches !== "undefined" && typeof caches.open === "function") {
+      foregroundHydrationState = "hydrating";
+      foregroundCycleGuard = null;
+      const gen = foregroundHydrationGen;
+      const coldAlertStations = buildAlertStations(now, coreStations);
+      if (syncSw) {
+        syncScheduleToServiceWorker(now, coreStations, false, coldAlertStations);
+      }
+      hydrateFiredAlertsFromSwCache(now)
+        .catch(() => 0)
+        .finally(() => {
+          if (gen !== foregroundHydrationGen) return;
+          foregroundHydrationState = "done";
+          checkStationNotifications(now, coreStations, coldAlertStations, { isColdHydration: true, _swCacheHydrated: true });
+          scheduleNextStationAlert(now, coreStations, coldAlertStations);
+        });
+      return coldAlertStations;
+    }
+    foregroundHydrationState = "done";
+    pendingColdHydration = true;
   }
   const alertStations = buildAlertStations(now, coreStations);
   checkStationNotifications(now, coreStations, alertStations);
@@ -1615,6 +1675,7 @@ let sessionConfigResult = null;
 let inflightSyncPromise = null;
 let pendingSyncRequest = null;
 let syncEpoch = 0;
+let lastPostedPushContextJson = null;
 
 function resetPushClientSessionCache() {
   sessionConfigPromise = null;
@@ -1622,6 +1683,7 @@ function resetPushClientSessionCache() {
   inflightSyncPromise = null;
   pendingSyncRequest = null;
   syncEpoch = 0;
+  lastPostedPushContextJson = null;
 }
 
 function isWebPushSupported() {
@@ -1686,10 +1748,17 @@ function postSwPushContextMessage(msg) {
 
 function syncPushContextToServiceWorker(context) {
   if (!context || typeof context !== "object") return;
+  let serialized = null;
+  try {
+    serialized = JSON.stringify(context);
+  } catch {}
+  if (serialized !== null && serialized === lastPostedPushContextJson) return;
+  lastPostedPushContextJson = serialized;
   postSwPushContextMessage({ type: "SYNC_PUSH_CONTEXT", context });
 }
 
 function clearPushContextInServiceWorker() {
+  lastPostedPushContextJson = null;
   postSwPushContextMessage({ type: "CLEAR_PUSH_CONTEXT" });
 }
 
@@ -1699,7 +1768,10 @@ function buildPushSyncSignature(
   calcSettings,
   prefs,
   hijriOffset = getHijriOffset(),
-  excusedMuted = isExcusedModeActiveForToday(new Date())
+  excusedMuted = isExcusedModeActiveForToday(new Date()),
+  fastRecommended = Boolean(normalizeTimerFilters(state.timerFilters).fastRecommended),
+  showAsrFadila = Boolean(state.showAsrFadila),
+  showIshaOpt = Boolean(state.showIshaOpt)
 ) {
   const lat = Number(coords?.lat);
   const lng = Number(coords?.lng);
@@ -1709,7 +1781,7 @@ function buildPushSyncSignature(
   const p = normalizeAlertPrefs(prefs);
   const hOffset = normalizeHijriOffset(hijriOffset);
   const stationBits = PUSH_STATIONS.map(st => (p[st.prefKey] ? "1" : "0")).join("");
-  return `${PUSH_SYNC_SIG_PREFIX}${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
+  return `${PUSH_SYNC_SIG_PREFIX}${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|ex${excusedMuted ? 1 : 0}|fr${fastRecommended ? 1 : 0}|af${showAsrFadila ? 1 : 0}|io${showIshaOpt ? 1 : 0}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
 
 function reconcileRotatedPushSubscription(msg) {
@@ -1717,6 +1789,7 @@ function reconcileRotatedPushSubscription(msg) {
   const stored = getStoredWebPushState();
   const msgUpdatedAt = Number(msg.updatedAt) || Date.now();
   if (stored?.updatedAt && stored.updatedAt > msgUpdatedAt) return false;
+  lastPostedPushContextJson = null;
   const coords = state.coords;
   const livePrefs = getEffectiveAlertPrefs();
   const liveSig = (coords && Number.isFinite(Number(coords.lat)) && Number.isFinite(Number(coords.lng)))
@@ -1726,13 +1799,17 @@ function reconcileRotatedPushSubscription(msg) {
         normalizeCalcSettings(state.calcSettings),
         livePrefs,
         getHijriOffset(),
-        isExcusedModeActiveForToday(new Date())
+        isExcusedModeActiveForToday(new Date()),
+        Boolean(normalizeTimerFilters(state.timerFilters).fastRecommended),
+        Boolean(state.showAsrFadila),
+        Boolean(state.showIshaOpt)
       )
     : "";
   const sigMatches = Boolean(liveSig && typeof msg.sig === "string" && msg.sig === liveSig);
   const nextState = {
     fcmToken: msg.fcmToken,
     bucketId: typeof msg.bucketId === "string" ? msg.bucketId : (stored?.bucketId || ""),
+    ...(typeof msg.bucketProof === "string" && msg.bucketProof ? { bucketProof: msg.bucketProof } : (stored?.bucketProof ? { bucketProof: stored.bucketProof } : {})),
     topics: Array.isArray(msg.topics) ? msg.topics.filter(t => typeof t === "string" && t) : [],
     sig: sigMatches ? liveSig : "",
     ...(typeof msg.endpoint === "string" && msg.endpoint ? { endpoint: msg.endpoint } : (stored?.endpoint ? { endpoint: stored.endpoint } : {})),
@@ -1785,11 +1862,11 @@ async function fetchPushConfig({ force = false, fetchImpl = defaultFetch } = {})
   return result;
 }
 
-async function ensureBrowserPushSubscription(vapidPublicKey, { forceRotate = false } = {}) {
-  const reg = await navigator.serviceWorker.ready;
-  if (!reg?.pushManager) return { subscription: null, rotated: false };
+async function ensureBrowserPushSubscription(vapidPublicKey, { forceRotate = false, reg = null, existingSub = undefined } = {}) {
+  const resolvedReg = reg || await navigator.serviceWorker.ready;
+  if (!resolvedReg?.pushManager) return { subscription: null, rotated: false };
   const expectedKey = urlBase64ToUint8Array(vapidPublicKey);
-  let sub = await reg.pushManager.getSubscription();
+  let sub = existingSub !== undefined ? existingSub : await resolvedReg.pushManager.getSubscription();
   let rotated = false;
   if (sub) {
     let keyMismatch = forceRotate;
@@ -1804,7 +1881,7 @@ async function ensureBrowserPushSubscription(vapidPublicKey, { forceRotate = fal
     }
   }
   if (!sub) {
-    sub = await reg.pushManager.subscribe({
+    sub = await resolvedReg.pushManager.subscribe({
       userVisibleOnly: true,
       applicationServerKey: expectedKey
     });
@@ -1847,26 +1924,34 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   const calcSettings = normalizeCalcSettings(state.calcSettings);
   const hijriOffset = getHijriOffset();
   const excusedMuted = isExcusedModeActiveForToday(new Date());
+  const fastRecommended = Boolean(normalizeTimerFilters(state.timerFilters).fastRecommended);
+  const showAsrFadila = Boolean(state.showAsrFadila);
+  const showIshaOpt = Boolean(state.showIshaOpt);
   const cityLabel = state.location?.cityAr || state.location?.countryAr || "";
-  const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted);
+  const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset, excusedMuted, fastRecommended, showAsrFadila, showIshaOpt);
   const stored = getStoredWebPushState();
   const isStaleSync = !stored?.updatedAt || (Date.now() - stored.updatedAt) > PUSH_RESYNC_TTL_MS;
   const isOutdatedSigSchema = Boolean(
     stored?.fcmToken && (typeof stored.sig !== "string" || !stored.sig.startsWith(PUSH_SYNC_SIG_PREFIX))
   );
+  const missingStoredEndpoint = Boolean(stored?.fcmToken && !stored.endpoint);
+  const shouldPrefetchConfig = Boolean(!stored?.fcmToken || force || isStaleSync || isOutdatedSigSchema || missingStoredEndpoint);
+  const prefetchedConfigPromise = shouldPrefetchConfig ? fetchPushConfig({ force, fetchImpl }) : null;
 
+  let swReg = null;
+  let swLookupSucceeded = false;
   let browserSub = null;
   let browserEndpoint = "";
   try {
-    const reg = await navigator.serviceWorker.ready;
-    browserSub = await reg?.pushManager?.getSubscription?.();
+    swReg = await navigator.serviceWorker.ready;
+    browserSub = await swReg?.pushManager?.getSubscription?.();
+    swLookupSucceeded = true;
     browserEndpoint = (typeof browserSub?.endpoint === "string" && browserSub.endpoint)
       ? browserSub.endpoint
       : (typeof browserSub?.toJSON === "function" ? (browserSub.toJSON()?.endpoint || "") : "");
   } catch {}
 
   const missingBrowserSub = !browserSub || !browserEndpoint;
-  const missingStoredEndpoint = Boolean(stored?.fcmToken && !stored.endpoint);
   const endpointChanged = Boolean(stored?.endpoint && browserEndpoint && stored.endpoint !== browserEndpoint);
   const needsSubRecovery = missingBrowserSub || missingStoredEndpoint || endpointChanged;
 
@@ -1879,8 +1964,12 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
       calcSettings,
       alertPrefs: prefs,
       excusedMuted,
+      fastRecommended,
+      showAsrFadila,
+      showIshaOpt,
       vapidPublicKey: stored.vapidPublicKey || "",
       bucketId: stored.bucketId,
+      ...(stored.bucketProof ? { bucketProof: stored.bucketProof } : {}),
       topics: stored.topics,
       endpoint: stored.endpoint,
       fcmToken: stored.fcmToken,
@@ -1903,14 +1992,18 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
   let resolvedVapidKey = stored?.vapidPublicKey || "";
 
   if (!stored?.fcmToken || force || isStaleSync || isOutdatedSigSchema || needsSubRecovery) {
-    const config = await fetchPushConfig({ force, fetchImpl });
+    const config = await (prefetchedConfigPromise || fetchPushConfig({ force, fetchImpl }));
     if (!config.configured || !config.vapidPublicKey) {
       return { ok: false, configured: false, active: false, reason: "unconfigured" };
     }
     resolvedVapidKey = config.vapidPublicKey;
     const vapidRotated = Boolean(force && stored?.vapidPublicKey && stored.vapidPublicKey !== resolvedVapidKey);
     try {
-      const subRes = await ensureBrowserPushSubscription(resolvedVapidKey, { forceRotate: vapidRotated || _forceRotate });
+      const subRes = await ensureBrowserPushSubscription(resolvedVapidKey, {
+        forceRotate: vapidRotated || _forceRotate,
+        reg: swReg,
+        existingSub: swLookupSucceeded ? browserSub : undefined
+      });
       subscriptionJson = subRes.subscription;
       rotated = rotated || subRes.rotated || vapidRotated;
     } catch {
@@ -1936,6 +2029,7 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
         subscription: subscriptionJson,
         fcmToken: useFreshRegistration ? undefined : stored.fcmToken,
         previousBucketId: stored?.bucketId || undefined,
+        previousBucketProof: stored?.bucketProof || undefined,
         previousTopics: useFreshRegistration ? [] : (stored?.topics || []),
         ...(shouldForceTopicSync ? { forceTopicSync: true } : {}),
         coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
@@ -1944,7 +2038,10 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
         hijriOffset,
         calcSettings,
         alertPrefs: prefs,
-        excusedMuted
+        excusedMuted,
+        fastRecommended,
+        showAsrFadila,
+        showIshaOpt
       })
     });
     if (res?.status === 503) {
@@ -1999,15 +2096,20 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
 
     const liveCoords = state.coords;
     const liveExcusedMuted = isExcusedModeActiveForToday(new Date());
+    const liveFastRecommended = Boolean(normalizeTimerFilters(state.timerFilters).fastRecommended);
+    const liveShowAsrFadila = Boolean(state.showAsrFadila);
+    const liveShowIshaOpt = Boolean(state.showIshaOpt);
     const liveSig = (liveCoords && Number.isFinite(Number(liveCoords.lat)) && Number.isFinite(Number(liveCoords.lng)))
-      ? buildPushSyncSignature(liveCoords, getActiveTimeZone(), normalizeCalcSettings(state.calcSettings), livePrefs, getHijriOffset(), liveExcusedMuted)
+      ? buildPushSyncSignature(liveCoords, getActiveTimeZone(), normalizeCalcSettings(state.calcSettings), livePrefs, getHijriOffset(), liveExcusedMuted, liveFastRecommended, liveShowAsrFadila, liveShowIshaOpt)
       : "";
     const sigChanged = liveSig !== sig;
     const resolvedEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";
+    const resolvedBucketProof = typeof data.bucketProof === "string" && data.bucketProof ? data.bucketProof : "";
 
     const nextState = {
       fcmToken: data.fcmToken,
       bucketId: liveBucketId,
+      ...(resolvedBucketProof ? { bucketProof: resolvedBucketProof } : {}),
       topics: liveTopics,
       sig: sigChanged ? "" : sig,
       ...(resolvedEndpoint ? { endpoint: resolvedEndpoint } : {}),
@@ -2023,8 +2125,12 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
       calcSettings,
       alertPrefs: prefs,
       excusedMuted,
+      fastRecommended,
+      showAsrFadila,
+      showIshaOpt,
       vapidPublicKey: resolvedVapidKey,
       bucketId: nextState.bucketId,
+      ...(resolvedBucketProof ? { bucketProof: resolvedBucketProof } : {}),
       topics: nextState.topics,
       endpoint: resolvedEndpoint,
       fcmToken: nextState.fcmToken,

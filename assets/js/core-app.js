@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=116";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=116";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=117";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=117";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -316,6 +316,7 @@ function reconcileRotatedPushFallback(d) {
   writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, {
     fcmToken: d.fcmToken,
     bucketId: typeof d.bucketId === "string" ? d.bucketId : (stored?.bucketId || ""),
+    ...(typeof d.bucketProof === "string" && d.bucketProof ? { bucketProof: d.bucketProof } : (stored?.bucketProof ? { bucketProof: stored.bucketProof } : {})),
     topics: Array.isArray(d.topics) ? d.topics.filter(t => typeof t === "string" && t) : [],
     sig: "",
     ...(typeof d.endpoint === "string" && d.endpoint ? { endpoint: d.endpoint } : (stored?.endpoint ? { endpoint: stored.endpoint } : {})),

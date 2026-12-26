@@ -859,7 +859,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=116";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=117";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -3551,8 +3551,8 @@ const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "isha", prefKey: "isha", name: "صلاة العشاء", source: "pt", prop: "isha", isAdhan: true, supportsPreAlert: true }),
   Object.freeze({ id: "midnight", prefKey: "midnight", name: "منتصف الليل الشرعي", source: "sunnah", prop: "middleOfTheNight", isAdhan: false, supportsPreAlert: true }),
   Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false, supportsPreAlert: true }),
-  Object.freeze({ id: "imsak", prefKey: "imsak", name: "الإمساك", source: "fasting", prop: "fajr", offsetMinutes: -10, isAdhan: false, supportsPreAlert: true }),
-  Object.freeze({ id: "iftar", prefKey: "iftar", name: "الإفطار", source: "fasting", prop: "maghrib", offsetMinutes: 0, isAdhan: false, supportsPreAlert: true }),
+  Object.freeze({ id: "imsak", prefKey: "imsak", recTopicStationId: "imsak_rec", name: "الإمساك", source: "fasting", prop: "fajr", offsetMinutes: -10, isAdhan: false, supportsPreAlert: true }),
+  Object.freeze({ id: "iftar", prefKey: "iftar", recTopicStationId: "iftar_rec", name: "الإفطار", source: "fasting", prop: "maghrib", offsetMinutes: 0, isAdhan: false, supportsPreAlert: true }),
   Object.freeze({ id: "nafila_fajr", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة الفجر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "nafila_dhuhr", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة الظهر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
   Object.freeze({ id: "nafila_asr", prefKey: "extraStations", topicStationId: "deeds", name: "نافلة العصر", source: "nafila", isAdhan: false, supportsPreAlert: false }),
@@ -3913,7 +3913,7 @@ function resolveTimedDeedInstancesForDay({ items, schedule, dayHijri, nextNightH
 }
 
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
-const PUSH_SYNC_SCHEMA_VERSION = 2;
+const PUSH_SYNC_SCHEMA_VERSION = 3;
 
 function getStoredWebPushState() {
   const raw = readLocalStorageJson(PUSH_STATE_STORAGE_KEY, null);
@@ -3921,6 +3921,7 @@ function getStoredWebPushState() {
   return {
     fcmToken: typeof raw.fcmToken === "string" ? raw.fcmToken : "",
     bucketId: typeof raw.bucketId === "string" ? raw.bucketId : "",
+    bucketProof: typeof raw.bucketProof === "string" ? raw.bucketProof : "",
     topics: Array.isArray(raw.topics) ? raw.topics.filter(t => typeof t === "string" && t) : [],
     sig: typeof raw.sig === "string" ? raw.sig : "",
     endpoint: typeof raw.endpoint === "string" ? raw.endpoint : "",
