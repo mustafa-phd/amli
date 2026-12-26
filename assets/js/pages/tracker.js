@@ -11,9 +11,9 @@ import TzDate, {
 } from "../state.js";
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
-import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, cancelRaf, addHijriDays } from "../state.js";
+import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, addHijriDays } from "../state.js";
 import { QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../qada-schema.js";
-import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
+import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, markElementBound, bindClick, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
 import {
   bootPage,
   dismissToast,
@@ -28,7 +28,8 @@ import {
   getActiveTimeZone,
   escapeHtml,
   closeModal,
-  openTasbihModal
+  openTasbihModal,
+  schedulePostPaintIdleWork
 } from "../core-app.js";
 
 const {
@@ -827,17 +828,7 @@ function stepTrackerDate(delta, now) {
   return selectTrackerDate(nextKey, { scrollToChecklist: false, announce: true, now });
 }
 
-function markElementBound(el, key = "bound") {
-  if (!el || el.dataset?.[key] === "1") return false;
-  if (el.dataset) el.dataset[key] = "1";
-  return true;
-}
-
-function bindClickOnce(sel, handler) {
-  const el = $(sel);
-  if (!markElementBound(el)) return;
-  el.onclick = handler;
-}
+const bindClickOnce = (sel, handler) => bindClick(sel, handler, { onceKey: "bound" });
 
 function bindTrackerDateNavHandlers() {
   const grid = $("#trackerHistoryGrid");
@@ -1440,9 +1431,7 @@ if (trackerHistoryRangeBtn) {
     announceStatus(state.historyRangeDays === 30 ? "تم توسيع السجل إلى 30 يوماً" : "تم تقليص السجل إلى 7 أيام");
   };
 }
-let pendingExcusedAlertSyncRafId = null;
-let pendingExcusedAlertSyncTaskId = null;
-let pendingExcusedAlertSyncTaskIsIdle = false;
+let cancelPendingExcusedAlertSync = null;
 
 function runExcusedAlertSync() {
   const syncNow = new Date();
@@ -1451,48 +1440,24 @@ function runExcusedAlertSync() {
 }
 
 function cancelScheduledExcusedAlertSync() {
-  pendingExcusedAlertSyncRafId = cancelRaf(pendingExcusedAlertSyncRafId);
-  if (pendingExcusedAlertSyncTaskId !== null) {
-    if (pendingExcusedAlertSyncTaskIsIdle && typeof cancelIdleCallback === "function") {
-      cancelIdleCallback(pendingExcusedAlertSyncTaskId);
-    } else {
-      clearTimer(pendingExcusedAlertSyncTaskId);
-    }
-  }
-  pendingExcusedAlertSyncTaskId = null;
-  pendingExcusedAlertSyncTaskIsIdle = false;
+  if (!cancelPendingExcusedAlertSync) return;
+  const cancel = cancelPendingExcusedAlertSync;
+  cancelPendingExcusedAlertSync = null;
+  cancel();
 }
 
 function flushScheduledExcusedAlertSync() {
-  if (pendingExcusedAlertSyncRafId === null && pendingExcusedAlertSyncTaskId === null) return;
+  if (!cancelPendingExcusedAlertSync) return;
   cancelScheduledExcusedAlertSync();
   runExcusedAlertSync();
 }
 
 function schedulePostPaintExcusedAlertSync() {
   cancelScheduledExcusedAlertSync();
-  const runDeferred = () => {
-    pendingExcusedAlertSyncTaskId = null;
-    pendingExcusedAlertSyncTaskIsIdle = false;
+  cancelPendingExcusedAlertSync = schedulePostPaintIdleWork(() => {
+    cancelPendingExcusedAlertSync = null;
     runExcusedAlertSync();
-  };
-  const schedulePostPaintTask = () => {
-    pendingExcusedAlertSyncRafId = null;
-    if (typeof requestIdleCallback === "function") {
-      pendingExcusedAlertSyncTaskIsIdle = true;
-      pendingExcusedAlertSyncTaskId = requestIdleCallback(runDeferred, { timeout: 250 });
-    } else if (typeof setTimeout === "function") {
-      pendingExcusedAlertSyncTaskIsIdle = false;
-      pendingExcusedAlertSyncTaskId = setTimeout(runDeferred, 0);
-    } else {
-      runDeferred();
-    }
-  };
-  if (typeof requestAnimationFrame === "function") {
-    pendingExcusedAlertSyncRafId = requestAnimationFrame(schedulePostPaintTask);
-  } else {
-    schedulePostPaintTask();
-  }
+  }, 250, 0);
 }
 
 function applyExcusedPauseToggleUI(syncNow) {
@@ -1956,47 +1921,46 @@ function renderTrackerQada(now = new Date()) {
     const list = $("#qadaLedgerCategoryList");
     if (list) {
       list.hidden = false;
-      const existingRows = typeof list.querySelectorAll === "function" ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]") : null;
-      if (existingRows && existingRows.length === QADA_CATEGORIES.length) {
-        for (let i = 0; i < QADA_CATEGORIES.length; i++) {
-          const cat = QADA_CATEGORIES[i], row = existingRows[i];
-          if (!row || row.getAttribute("data-qada-cat") !== cat.id) continue;
-          const rem = ledger.counts[cat.id] || 0, base = ledger.baselines[cat.id] || 0, prog = computeQadaCategoryProgress(rem, base);
-          const metaEl = row.querySelector(".qada-row-meta");
-          if (metaEl) metaEl.textContent = formatQadaCategoryMeta(base, prog);
-          const decBtn = row.querySelector(".qada-step-btn.is-dec");
-          if (decBtn) decBtn.disabled = rem <= 0;
-          const inp = row.querySelector(".qada-count-input");
-          if (inp && inp !== activeEl) inp.value = String(rem);
-          const track = row.querySelector(".qada-progress-track");
-          if (track) { track.setAttribute("aria-valuenow", String(prog.percent)); track.setAttribute("aria-valuetext", `${prog.percent}%`); }
-          const fill = row.querySelector(".qada-progress-fill");
-          if (fill) { fill.setAttribute("data-qada-pct", String(prog.percent)); setQadaProgressFill(fill, prog.percent); }
-          const pctSpan = row.querySelector(".qada-progress-pct");
-          if (pctSpan) pctSpan.textContent = `${prog.percent}%`;
-        }
-      } else {
+      const syncQadaCategoryRow = (row, cat) => {
+        if (!row || row.getAttribute("data-qada-cat") !== cat.id) return;
+        const rem = ledger.counts[cat.id] || 0, base = ledger.baselines[cat.id] || 0, prog = computeQadaCategoryProgress(rem, base);
+        const metaEl = row.querySelector(".qada-row-meta");
+        if (metaEl) metaEl.textContent = formatQadaCategoryMeta(base, prog);
+        const decBtn = row.querySelector(".qada-step-btn.is-dec");
+        if (decBtn) decBtn.disabled = rem <= 0;
+        const inp = row.querySelector(".qada-count-input");
+        if (inp && inp !== activeEl) inp.value = String(rem);
+        const track = row.querySelector(".qada-progress-track");
+        if (track) { track.setAttribute("aria-valuenow", String(prog.percent)); track.setAttribute("aria-valuetext", `${prog.percent}%`); }
+        const fill = row.querySelector(".qada-progress-fill");
+        if (fill) { fill.setAttribute("data-qada-pct", String(prog.percent)); setQadaProgressFill(fill, prog.percent); }
+        const pctSpan = row.querySelector(".qada-progress-pct");
+        if (pctSpan) pctSpan.textContent = `${prog.percent}%`;
+      };
+      let rows = typeof list.querySelectorAll === "function" ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]") : null;
+      if (!rows || rows.length !== QADA_CATEGORIES.length) {
         list.innerHTML = QADA_CATEGORIES.map(cat => {
           const rem = ledger.counts[cat.id] || 0, base = ledger.baselines[cat.id] || 0, prog = computeQadaCategoryProgress(rem, base);
           return `<div class="qada-row" role="listitem" data-qada-cat="${cat.id}">
           <div class="qada-row-top">
-            <div class="qada-row-info"><span class="qada-row-name">${cat.plannerLabel}</span><span class="qada-row-meta">${escapeHtml(formatQadaCategoryMeta(base, prog))}</span></div>
+            <div class="qada-row-info"><span class="qada-row-name">${cat.plannerLabel}</span><span class="qada-row-meta"></span></div>
             <div class="qada-stepper" role="group" aria-label="تعديل عدد ${cat.plannerLabel}">
-              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`))}"${rem <= 0 ? " disabled" : ""}><span dir="ltr">−1</span></button>
+              <button type="button" class="qada-step-btn is-dec sl" data-qada-action="dec" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["−1"], `إنقاص ${cat.plannerLabel} بمقدار 1`))}"><span dir="ltr">−1</span></button>
               <input type="number" class="qada-count-input" data-qada-input="${cat.id}" min="0" max="${QADA_MAX_COUNT}" step="1" inputmode="numeric" value="${rem}" aria-label="عدد ${cat.plannerLabel} المتبقي">
               <button type="button" class="qada-step-btn is-inc sl" data-qada-action="inc" data-qada-cat="${cat.id}" aria-label="${escapeHtml(buildAccessibleButtonLabel(["+1"], `زيادة ${cat.plannerLabel} بمقدار 1`))}"><span dir="ltr">+1</span></button>
             </div>
           </div>
           <div class="qada-progress-wrap">
             <div class="qada-progress-track" role="progressbar" aria-valuenow="${prog.percent}" aria-valuemin="0" aria-valuemax="100" aria-valuetext="${prog.percent}%" aria-label="تقدم ${cat.plannerLabel}"><div class="qada-progress-fill" data-qada-pct="${prog.percent}"></div></div>
-            <span class="qada-progress-pct">${prog.percent}%</span>
+            <span class="qada-progress-pct"></span>
           </div>
         </div>`;
         }).join("");
-        if (typeof list.querySelectorAll === "function") {
-          for (const fill of list.querySelectorAll(".qada-progress-fill[data-qada-pct]")) {
-            setQadaProgressFill(fill, fill.getAttribute("data-qada-pct"));
-          }
+        rows = typeof list.querySelectorAll === "function" ? list.querySelectorAll(":scope > .qada-row[data-qada-cat]") : null;
+      }
+      if (rows) {
+        for (let i = 0; i < QADA_CATEGORIES.length; i++) {
+          syncQadaCategoryRow(rows[i], QADA_CATEGORIES[i]);
         }
       }
     }

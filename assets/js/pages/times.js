@@ -19,7 +19,6 @@ import {
   announceStatus,
   formatArCount,
   AR_DEED_FORMS,
-  formatFilteredDeedsStatus,
   createLazyModuleLoader,
   notifyBackupDataChanged,
   isViewportMinWidth,
@@ -1209,45 +1208,24 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
   const refs = shelf._refs;
   const showShelfToolbar = !isLoadingShell && Array.isArray(anytimeDeeds) && anytimeDeeds.length > SHELF_TOOLBAR_MIN_DEEDS;
   if (!showShelfToolbar) {
-    if (refs.toolbar) {
-      refs.toolbar._debouncedNotify?.cancel?.();
-      refs.toolbar.remove();
-      refs.toolbar = null;
-    }
-    const shelfFilter = worshipRenderState.drawerFilters.get(SHELF_FILTER_KEY);
-    if (shelfFilter) {
-      shelfFilter.query = "";
-      shelfFilter.remainingOnly = false;
-    }
+    StateMod.syncDeedFilterToolbarDom(refs.panel, refs.grid, false, worshipRenderState.drawerFilters.get(SHELF_FILTER_KEY), {
+      toolbar: refs.toolbar,
+      selector: ".anytime-shelf-toolbar",
+      resetOnHide: true
+    });
+    refs.toolbar = null;
     return;
   }
   if (refs.panel.hidden) return;
   if (!refs.toolbar) {
-    let bar = refs.panel.querySelector?.(".anytime-shelf-toolbar") || null;
-    if (!bar && typeof StateMod?.createDeedFilterToolbarShell === "function") {
-      bar = StateMod.createDeedFilterToolbarShell({
-        extraClass: "anytime-shelf-toolbar",
-        placeholder: "بحث في اليوم...",
-        ariaLabel: "البحث في أعمال ومناسبات اليوم"
-      });
-      refs.panel.insertBefore(bar, refs.grid);
-    }
-    if (bar) {
-      const shelfFilter = getDrawerFilterState(SHELF_FILTER_KEY);
-      const searchInput = bar.querySelector?.(".w-drawer-search-input");
-      const clearBtn = bar.querySelector?.(".w-drawer-clear-btn");
-      const remChip = bar.querySelector?.(".w-drawer-filter-chip");
-      if (searchInput && searchInput.value !== shelfFilter.query) {
-        searchInput.value = shelfFilter.query;
-      }
-      if (clearBtn) clearBtn.hidden = !shelfFilter.query;
-      if (remChip) {
-        const isRem = Boolean(shelfFilter.remainingOnly);
-        remChip.setAttribute("aria-pressed", String(isRem));
-        remChip.classList.toggle("active", isRem);
-      }
-      refs.toolbar = bar;
-    }
+    const { bar } = StateMod.syncDeedFilterToolbarDom(refs.panel, refs.grid, true, getDrawerFilterState(SHELF_FILTER_KEY), {
+      selector: ".anytime-shelf-toolbar",
+      extraClass: "anytime-shelf-toolbar",
+      placeholder: "بحث في اليوم...",
+      ariaLabel: "البحث في أعمال ومناسبات اليوم",
+      createShell: StateMod.createDeedFilterToolbarShell
+    });
+    if (bar) refs.toolbar = bar;
   }
   const interactionsMod = timesInteractionsLoader.get();
   if (interactionsMod) {
@@ -1400,22 +1378,26 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
     : (rawShelfQuery ? normArSearch(rawShelfQuery) : "");
   const shelfFallbackTokens = !compiledShelfQuery && shelfQuery ? shelfQuery.split(" ").filter(Boolean) : null;
   const shelfRemainingOnly = showShelfToolbar && Boolean(shelfFilter.remainingOnly);
-  const visibleDeeds = isLoadingShell ? [] : anytimeDeeds.filter(deed => {
-    const dId = deed.id || (deed.rawItem ? "m-" + deed.rawItem.id : "");
-    if (shelfRemainingOnly && dId && getItemProgress(dateKey, dId).done) return false;
-    if (compiledShelfQuery && interactionsMod && typeof interactionsMod.matchesHomeDeedQuery === "function") {
-      if (!interactionsMod.matchesHomeDeedQuery(deed, compiledShelfQuery, "shelf")) return false;
-    } else if (shelfFallbackTokens && shelfFallbackTokens.length) {
-      const hay = normArSearch(`${deed.name || ""} ${WorshipSchedule.formatShelfDeedSearchMeta(deed)}`);
-      for (let i = 0; i < shelfFallbackTokens.length; i++) {
-        if (!hay.includes(shelfFallbackTokens[i])) return false;
+  const { visibleDeeds, emptyMode, emptyMsg, statusMsg } = StateMod.filterDeedsAndFormatStatus(isLoadingShell ? [] : anytimeDeeds, {
+    dateKey,
+    getItemProgress,
+    remainingOnly: shelfRemainingOnly,
+    query: shelfQuery,
+    scopeLabel: "في أعمال اليوم",
+    emptyRemainingMsg: "أتممت جميع أعمال ومناسبات اليوم.",
+    matchesDeed: deed => {
+      if (compiledShelfQuery && interactionsMod && typeof interactionsMod.matchesHomeDeedQuery === "function") {
+        return interactionsMod.matchesHomeDeedQuery(deed, compiledShelfQuery, "shelf");
       }
+      if (shelfFallbackTokens && shelfFallbackTokens.length) {
+        const hay = normArSearch(`${deed.name || ""} ${WorshipSchedule.formatShelfDeedSearchMeta(deed)}`);
+        for (let i = 0; i < shelfFallbackTokens.length; i++) {
+          if (!hay.includes(shelfFallbackTokens[i])) return false;
+        }
+      }
+      return true;
     }
-    return true;
   });
-  const emptyMode = (!isLoadingShell && visibleDeeds.length === 0 && anytimeDeeds.length > 0)
-    ? (shelfQuery ? "search" : (shelfRemainingOnly ? "rem" : "empty"))
-    : "";
   const deedSig = isLoadingShell
     ? "__loading__"
     : `${anytimeDeeds.length}|${visibleDeeds.map(d => d.id).join(",")}|${emptyMode}`;
@@ -1528,13 +1510,8 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false,
 
   if (!isLoadingShell && announce) {
     if (visibleDeeds.length === 0 && anytimeDeeds.length > 0) {
-      announceStatus(shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال ومناسبات اليوم.");
+      announceStatus(emptyMsg);
     } else {
-      const statusMsg = formatFilteredDeedsStatus(visibleDeeds.length, {
-        query: shelfQuery,
-        remainingOnly: shelfRemainingOnly,
-        scopeLabel: "في أعمال اليوم"
-      });
       announceStatus(statusMsg);
     }
   }
@@ -1564,36 +1541,7 @@ function renderDailyUntimedSidebar(anytimeDeeds) {
   wrap.hidden = false;
 }
 
-function computeNextSectionBoundaryMs(nowMs, coreStations, groupedMafatih) {
-  let nextBoundary = Infinity;
-  const inspect = st => {
-    if (!st || st.untimed || st.scheduleMode === "anytime") return;
-    const startMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : NaN;
-    if (!Number.isFinite(startMs)) return;
-    const endRaw = st.endTime && typeof st.endTime.getTime === "function" ? st.endTime.getTime() : NaN;
-    const endMs = Number.isFinite(endRaw) ? endRaw : startMs;
-    if (nowMs < startMs && startMs < nextBoundary) {
-      nextBoundary = startMs;
-    } else if (nowMs <= endMs) {
-      const endTransition = endMs + 1;
-      if (endTransition > nowMs && endTransition < nextBoundary) {
-        nextBoundary = endTransition;
-      }
-    }
-  };
-  if (Array.isArray(coreStations)) {
-    for (let i = 0; i < coreStations.length; i++) inspect(coreStations[i]);
-  }
-  if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
-    groupedMafatih.forEach(list => {
-      if (!Array.isArray(list)) return;
-      for (let i = 0; i < list.length; i++) inspect(list[i]);
-    });
-  }
-  return nextBoundary;
-}
-
-function computeDrawerBoundaryWindow(nowMs, groupedMafatih) {
+function computeStationBoundaryWindow(nowMs, coreStations, groupedMafatih) {
   let validFromMs = -Infinity;
   let nextBoundaryMs = Infinity;
   const inspectBoundary = ms => {
@@ -1604,19 +1552,22 @@ function computeDrawerBoundaryWindow(nowMs, groupedMafatih) {
       nextBoundaryMs = ms;
     }
   };
+  const inspect = st => {
+    if (!st || st.untimed || st.scheduleMode === "anytime") return;
+    const startMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : NaN;
+    if (!Number.isFinite(startMs)) return;
+    inspectBoundary(startMs);
+    const endRaw = st.endTime && typeof st.endTime.getTime === "function" ? st.endTime.getTime() : NaN;
+    const endMs = Number.isFinite(endRaw) ? endRaw : startMs;
+    inspectBoundary(endMs + 1);
+  };
+  if (Array.isArray(coreStations)) {
+    for (let i = 0; i < coreStations.length; i++) inspect(coreStations[i]);
+  }
   if (groupedMafatih && typeof groupedMafatih.forEach === "function") {
     groupedMafatih.forEach(list => {
       if (!Array.isArray(list)) return;
-      for (let i = 0; i < list.length; i++) {
-        const st = list[i];
-        if (!st || st.untimed || st.scheduleMode === "anytime") continue;
-        const startMs = st.time && typeof st.time.getTime === "function" ? st.time.getTime() : NaN;
-        if (!Number.isFinite(startMs)) continue;
-        inspectBoundary(startMs);
-        const endRaw = st.endTime && typeof st.endTime.getTime === "function" ? st.endTime.getTime() : NaN;
-        const endMs = Number.isFinite(endRaw) ? endRaw : startMs;
-        inspectBoundary(endMs + 1);
-      }
+      for (let i = 0; i < list.length; i++) inspect(list[i]);
     });
   }
   return { validFromMs, nextBoundaryMs };
@@ -1657,7 +1608,7 @@ function getSortedGroupedMafatih(now, nowMs, groupedMafatih, rawGroupedMafatih, 
     }
   }
 
-  const { validFromMs, nextBoundaryMs } = computeDrawerBoundaryWindow(nowMs, groupedMafatih);
+  const { validFromMs, nextBoundaryMs } = computeStationBoundaryWindow(nowMs, null, groupedMafatih);
   const canReusePresorted = (
     rawGroupedMafatih === worshipCache.groupedMafatih &&
     nowMs >= worshipCache.validFromMs &&
@@ -1810,7 +1761,7 @@ function renderWorshipSections(now, stations) {
     groupedRef: rawGroupedMafatih,
     anytimeRef: rawAnytimeDeeds,
     lastNowMs: nowMs,
-    nextBoundaryMs: computeNextSectionBoundaryMs(nowMs, coreStations, groupedMafatih)
+    nextBoundaryMs: computeStationBoundaryWindow(nowMs, coreStations, groupedMafatih).nextBoundaryMs
   };
   if (nextSignature === worshipRenderState.sectionsSignature && container.childElementCount > 0 && !untimedNeedsSync) {
     if (pendingOccasionFocus) focusDailyDeedsShelfIfReady();

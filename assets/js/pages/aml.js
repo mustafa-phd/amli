@@ -1,8 +1,8 @@
 // Page entry module: Standalone Deed Reader (aml.html).
 import * as TasbihStateMod from "../tasbih-state.js";
-import { $, el, coreHooks, lazyHooks, sharedRefs, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, DETAIL_CHUNK_STEP, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss } from "../state.js";
+import { $, el, coreHooks, lazyHooks, sharedRefs, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, DETAIL_CHUNK_STEP, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss, isItemInCollectionsLight as isItemInAnyCollection, hasCustomCollectionsLight as hasCustomCollections, toggleFavoriteCollectionItem, getItemReadingTextLengthLight, getSavedReadingProgressLight as getSavedReadingProgress } from "../state.js";
 import { syncSavedDeedMetaCache } from "../saved-deed-meta.js";
-import { $$, bindHooks, setFieldError, hideAndMoveFocus, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "../ui-helpers.js";
+import { $$, bindHooks, bindClick, setFieldError, hideAndMoveFocus, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "../ui-helpers.js";
 import {
   bootPage,
   ensureDeedSharedCss,
@@ -55,98 +55,18 @@ const {
   "normalizeReaderAutoScrollSpeed",
   "isWakeLockSupported"
 ]);
-const isItemInAnyCollection = itemId => {
-  if (typeof coreHooks.isItemInAnyCollection === "function") return coreHooks.isItemInAnyCollection(itemId);
-  const num = Number(itemId);
-  if (!Number.isInteger(num) || num <= 0) return false;
-  return ensureLightCollectionsLoaded().some(c => Array.isArray(c.items) && c.items.includes(num));
-};
-const hasCustomCollections = () => (typeof coreHooks.hasCustomCollections === "function"
-  ? coreHooks.hasCustomCollections()
-  : ensureLightCollectionsLoaded().some(c => c && !c.isDefault && c.id !== DEFAULT_COLLECTION_ID));
-const getItemReadingTextLength = it => {
-  if (typeof coreHooks.getItemReadingTextLength === "function") return coreHooks.getItemReadingTextLength(it);
-  if (!it) return 0;
-  const arabicLen = hasArabicText(it) ? it.arabic_text.trim().length : 0;
-  const afterLen = typeof it.after_ziyarah === "string" ? it.after_ziyarah.trim().length : 0;
-  return arabicLen + afterLen;
-};
-const recordReadingProgress = (itemId, ratio, textLength, now) => {
-  if (typeof coreHooks.recordReadingProgress === "function") {
-    return coreHooks.recordReadingProgress(itemId, ratio, textLength, now);
-  }
-  return coreHooks.loadCollectionsPrefsModule?.()
-    .then(m => m?.recordReadingProgress?.(itemId, ratio, textLength, now))
-    .catch(() => {});
-};
-const getSavedReadingProgress = itemId => {
-  if (typeof coreHooks.getSavedReadingProgress === "function") return coreHooks.getSavedReadingProgress(itemId);
-  const idStr = String(Number(itemId));
-  if (!idStr || idStr === "NaN") return null;
-  const raw = readLocalStorageJson(READING_PROGRESS_KEY, null, { plainObject: true });
-  const entry = raw && raw[idStr];
-  if (!entry || typeof entry !== "object") return null;
-  const ratio = Number(entry.ratio);
-  if (!Number.isFinite(ratio) || ratio < 0.03 || ratio > 0.97) return null;
-  return { ratio, updatedAt: Number(entry.updatedAt) || 0 };
-};
-
-function ensureLightCollectionsLoaded() {
-  if (Array.isArray(state.collections) && state.collections.length > 0) return state.collections;
-  const rawCols = readLocalStorageJson(COLLECTIONS_KEY, null);
-  const rawBm = readLocalStorageJson(BOOKMARKS_KEY, []);
-  const normList = arr => {
-    if (!Array.isArray(arr)) return [];
-    const seen = new Set();
-    const out = [];
-    for (const v of arr) {
-      const n = Number(v);
-      if (Number.isInteger(n) && n > 0 && !seen.has(n)) { seen.add(n); out.push(n); }
-    }
-    return out;
-  };
-  const bm = normList(rawBm);
-  let fav = { id: DEFAULT_COLLECTION_ID, name: FAVORITES_TAG, isDefault: true, items: bm };
-  const extras = [];
-  if (Array.isArray(rawCols) && rawCols.length) {
-    let foundFav = false;
-    for (const entry of rawCols) {
-      if (!entry || typeof entry !== "object") continue;
-      const isDef = entry.id === DEFAULT_COLLECTION_ID || Boolean(entry.isDefault);
-      if (isDef && !foundFav) {
-        foundFav = true;
-        fav = { id: DEFAULT_COLLECTION_ID, name: FAVORITES_TAG, isDefault: true, items: normList([...(entry.items || []), ...bm]) };
-      } else if (!isDef && typeof entry.name === "string" && entry.name.trim()) {
-        extras.push({ id: String(entry.id || `col-${extras.length + 1}`), name: entry.name.trim().slice(0, 40), isDefault: false, items: normList(entry.items) });
-      }
-    }
-  }
-  state.collections = [fav, ...extras];
-  state.bookmarks = [...fav.items];
-  return state.collections;
-}
-
-function toggleFavoriteDirectly(item) {
-  const cols = ensureLightCollectionsLoaded();
-  const fav = cols.find(c => c.id === DEFAULT_COLLECTION_ID) || cols[0];
-  const num = Number(item.id);
-  if (!fav || !Number.isInteger(num) || num <= 0) return { ok: false, saved: false };
-  const idx = fav.items.indexOf(num);
-  let saved = false;
-  if (idx >= 0) {
-    fav.items.splice(idx, 1);
-  } else {
-    fav.items.push(num);
-    saved = true;
-  }
-  state.bookmarks = [...fav.items];
-  writeLocalStorageJson(COLLECTIONS_KEY, cols);
-  writeLocalStorageJson(BOOKMARKS_KEY, state.bookmarks);
-  syncSavedDeedMetaCache({ items: [item] });
-  notifyBackupDataChanged();
-  syncReaderSaveButton(item);
-  return { ok: true, saved, collection: fav };
-}
+const getItemReadingTextLength = it => (
+  typeof coreHooks.getItemReadingTextLength === "function"
+    ? coreHooks.getItemReadingTextLength(it)
+    : getItemReadingTextLengthLight(it)
+);
+const recordReadingProgress = (itemId, ratio, textLength, now) => (
+  typeof coreHooks.recordReadingProgress === "function"
+    ? coreHooks.recordReadingProgress(itemId, ratio, textLength, now)
+    : coreHooks.loadCollectionsPrefsModule?.()
+      .then(m => m?.recordReadingProgress?.(itemId, ratio, textLength, now))
+      .catch(() => {})
+);
 
 function getNonGenericMain(it) {
   const main = typeof it?.main === "string" ? it.main.trim() : "";
@@ -721,9 +641,16 @@ function handleReaderSaveClick() {
   const item = state.activeReader && state.activeReader.item;
   if (!item) return;
   if (!hasCustomCollections()) {
-    const res = typeof coreHooks.toggleItemInCollection === "function"
-      ? toggleItemInCollection(DEFAULT_COLLECTION_ID, Number(item.id))
-      : toggleFavoriteDirectly(item);
+    let res;
+    if (typeof coreHooks.toggleItemInCollection === "function") {
+      res = toggleItemInCollection(DEFAULT_COLLECTION_ID, Number(item.id));
+    } else {
+      res = toggleFavoriteCollectionItem(item.id);
+      if (res && res.ok) {
+        syncSavedDeedMetaCache({ items: [item] });
+        syncReaderSaveButton(item);
+      }
+    }
     if (res && res.ok) {
       const colName = (res.collection && res.collection.name) || FAVORITES_TAG;
       const msg = res.saved
@@ -1681,11 +1608,6 @@ if (typeof window !== "undefined" && $("#readerView")) {
   });
   window.addEventListener("resize", refreshReaderScrollMetrics, { passive: true });
 }
-
-const bindClick = (sel, fn) => {
-  const el = $(sel);
-  if (el) el.onclick = fn;
-};
 
 bindClick("#readerScrollTopBtn", () => {
   pauseReaderAutoScroll("user");

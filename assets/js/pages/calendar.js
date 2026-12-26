@@ -1,7 +1,7 @@
 // Page entry module: Global Search (calendar.html).
 import "../astro-engine.js";
 import { appendNodesInFrames, focusElementSafely, isDesktopViewport, subscribeDesktopViewport } from "../state.js";
-import { preserveFocusAcrossRender, renderDataPending } from "../ui-helpers.js";
+import { preserveFocusAcrossRender, renderDataPending, buildEmptyStateNode, bindClick as bindOnClick } from "../ui-helpers.js";
 import { $, el, coreHooks, readLocalStorageJson, writeLocalStorageJson, state, ic, setSvgIcon, announceStatus, formatArCount, normalizeUiDigits, notifyBackupDataChanged } from "../state.js";
 import { RECENT_SEARCHES_KEY, RECENT_SEARCHES_MAX_ITEMS, normalizeRecentSearchesList, hideAndMoveFocus, syncPaginatedDeedFooter } from "../ui-helpers.js";
 import {
@@ -49,12 +49,6 @@ function getInitialGlobalSearchPageSize(matchesDesktop = typeof isSearchDesktopV
 
 function getGlobalSearchSyncCount(matchesDesktop = typeof isSearchDesktopViewport === "function" ? isSearchDesktopViewport() : false) {
   return matchesDesktop ? GLOBAL_SEARCH_DESKTOP_SYNC_COUNT : GLOBAL_SEARCH_MOBILE_SYNC_COUNT;
-}
-
-function bindOnClick(selector, handler) {
-  const el = $(selector);
-  if (el) el.onclick = handler;
-  return el;
 }
 
 function getItemGlobalHaystack(it) {
@@ -882,54 +876,27 @@ function hasAnySavedDeed() {
 }
 
 function buildEmptySearchMessage({ qNorm, rawQuery, tf, typeF, catF }) {
-  const isSaved = tf === "saved";
   const hasQuery = Boolean(qNorm);
   const hasType = typeF !== "all";
   const hasCat = catF !== "all" && catF !== "الكل";
   const hasDistinctType = hasType && (!hasCat || !areDeedMetaPartsEquivalent(catF, typeF));
-  const safeQuery = escapeHtml(rawQuery);
-  const safeType = escapeHtml(typeF);
-  const safeCat = escapeHtml(catF);
 
-  if (isSaved) {
-    if (!hasAnySavedDeed()) {
-      return "لا توجد أعمال محفوظة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته إلى محفوظاتي.";
-    }
-    if (hasQuery && hasType) {
-      return `لا توجد أعمال محفوظة مطابقة للبحث «${safeQuery}» ضمن «${safeType}».`;
-    }
-    if (hasQuery) {
-      return `لا توجد أعمال محفوظة مطابقة للبحث «${safeQuery}».`;
-    }
-    if (hasType) {
-      return `لا توجد أعمال محفوظة مطابقة لنوع العمل «${safeType}».`;
-    }
+  if (tf === "saved") {
+    if (!hasAnySavedDeed()) return "لا توجد أعمال محفوظة بعد. افتح أي عمل واضغط على أيقونة الحفظ لإضافته إلى محفوظاتي.";
+    if (hasQuery && hasType) return `لا توجد أعمال محفوظة مطابقة للبحث «${rawQuery}» ضمن «${typeF}».`;
+    if (hasQuery) return `لا توجد أعمال محفوظة مطابقة للبحث «${rawQuery}».`;
+    if (hasType) return `لا توجد أعمال محفوظة مطابقة لنوع العمل «${typeF}».`;
     return "لا توجد أعمال محفوظة مطابقة للتصفية الحالية.";
   }
-
-  if (!hasQuery && (hasType || hasCat)) {
-    if (hasDistinctType && hasCat) {
-      return `لا توجد أعمال مطابقة لتصفية «${safeType}» ضمن تصنيف «${safeCat}».`;
-    }
-    if (hasCat) {
-      return `لا توجد أعمال مطابقة لتصنيف «${safeCat}».`;
-    }
-    return `لا توجد أعمال مطابقة لنوع العمل «${safeType}».`;
-  }
-
   if (hasQuery) {
-    if (hasDistinctType && hasCat) {
-      return `لا توجد نتائج مطابقة للبحث «${safeQuery}» ضمن «${safeType}» و«${safeCat}».`;
-    }
-    if (hasCat) {
-      return `لا توجد نتائج مطابقة للبحث «${safeQuery}» ضمن تصنيف «${safeCat}».`;
-    }
-    if (hasType) {
-      return `لا توجد نتائج مطابقة للبحث «${safeQuery}» ضمن «${safeType}».`;
-    }
-    return `لا توجد نتائج مطابقة للبحث «${safeQuery}».`;
+    const scope = hasDistinctType && hasCat ? ` ضمن «${typeF}» و«${catF}»`
+      : hasCat ? ` ضمن تصنيف «${catF}»`
+      : hasType ? ` ضمن «${typeF}»` : "";
+    return `لا توجد نتائج مطابقة للبحث «${rawQuery}»${scope}.`;
   }
-
+  if (hasDistinctType && hasCat) return `لا توجد أعمال مطابقة لتصفية «${typeF}» ضمن تصنيف «${catF}».`;
+  if (hasCat) return `لا توجد أعمال مطابقة لتصنيف «${catF}».`;
+  if (hasType) return `لا توجد أعمال مطابقة لنوع العمل «${typeF}».`;
   return "لا توجد نتائج مطابقة للتصفية الحالية.";
 }
 
@@ -1063,95 +1030,91 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
   const combined = metaMatches;
   const visible = combined.slice(0, getGlobalSearchLimit());
 
-  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
-  const focusInGrid = Boolean(
-    activeEl &&
-    activeEl !== document.body &&
-    activeEl !== document.documentElement &&
-    typeof grid.contains === "function" &&
-    grid.contains(activeEl)
-  );
-  let focusedCardId = null;
-  let focusedCardIndex = -1;
-  if (focusInGrid) {
-    const focusedCard = typeof activeEl.closest === "function" ? activeEl.closest(".gs-card") : activeEl;
-    if (focusedCard && focusedCard.dataset) {
-      focusedCardId = focusedCard.dataset.deedId || focusedCard.dataset.itemId || null;
-    }
-    if (typeof grid.querySelectorAll === "function") {
-      const prevCards = Array.from(grid.querySelectorAll(".gs-card"));
-      focusedCardIndex = prevCards.indexOf(focusedCard);
-    }
-  }
+  let focusInGrid = false;
+  let resetBtn = null;
+  let nextCards = [];
 
-  grid.innerHTML = "";
-  if (!combined.length) {
-    gsCachedCombined = null;
+  preserveFocusAcrossRender(grid, () => {
+    grid.innerHTML = "";
+    if (!combined.length) {
+      gsCachedCombined = null;
+      gsCachedQNorm = qNorm;
+      gsCachedRenderedCount = 0;
+      const emptyWrap = buildEmptyStateNode({
+        tag: "div",
+        className: "gs-empty-wrap",
+        messageTag: "p",
+        messageClassName: "gs-empty",
+        message: buildEmptySearchMessage({ qNorm, rawQuery, tf, typeF, catF }),
+        actionLabel: hasAnyFilter ? "إعادة ضبط التصفية" : "",
+        actionClassName: "btn tonal sl gs-empty-reset-btn",
+        actionId: "globalSearchResetBtn",
+        onAction: hasAnyFilter ? () => resetAllGlobalSearchFilters() : null
+      });
+      resetBtn = emptyWrap.querySelector?.("#globalSearchResetBtn") || null;
+      grid.appendChild(emptyWrap);
+      if (countEl) countEl.textContent = "0 عمل";
+      if (loadMoreBtn) hideAndMoveFocus(loadMoreBtn, resetBtn || $("#searchResultsHeading") || $("#globalSearchInput"));
+      return;
+    }
+
+    const needsSyncAllCards = focusInGrid || focusIndexOnLoadMoreEnd >= 0;
+    const syncCount = getGlobalSearchSyncCount();
+    if (!needsSyncAllCards && visible.length > syncCount) {
+      gsCancelBatch = appendNodesInFrames(grid, visible, {
+        initialCount: syncCount,
+        chunkSize: GLOBAL_SEARCH_CHUNK_SIZE,
+        frameBudgetMs: GLOBAL_SEARCH_FRAME_BUDGET_MS,
+        renderNode: createGlobalSearchCard,
+        onComplete: () => {
+          gsCancelBatch = null;
+        }
+      });
+    } else {
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < visible.length; i++) {
+        frag.appendChild(createGlobalSearchCard(visible[i]));
+      }
+      grid.appendChild(frag);
+    }
+    gsCachedCombined = combined;
     gsCachedQNorm = qNorm;
-    gsCachedRenderedCount = 0;
-    const emptyWrap = el("div", { class: "gs-empty-wrap" });
-    const emptyMsg = buildEmptySearchMessage({ qNorm, rawQuery, tf, typeF, catF });
-    emptyWrap.innerHTML = `<p class="gs-empty">${emptyMsg}</p>`;
-    let resetBtn = null;
-    if (hasAnyFilter) {
-      resetBtn = el("button", {
-        type: "button",
-        class: "btn tonal sl gs-empty-reset-btn",
-        id: "globalSearchResetBtn",
-        onclick: () => resetAllGlobalSearchFilters()
-      }, "إعادة ضبط التصفية");
-      emptyWrap.appendChild(resetBtn);
-    }
-    grid.appendChild(emptyWrap);
-    if (countEl) countEl.textContent = "0 عمل";
-    if (loadMoreBtn) hideAndMoveFocus(loadMoreBtn, resetBtn || $("#searchResultsHeading") || $("#globalSearchInput"));
-    if (focusInGrid) {
-      focusElementSafely(resetBtn || $("#searchResultsHeading") || $("#globalSearchInput"));
-    }
+    gsCachedRenderedCount = visible.length;
+
+    nextCards = needsSyncAllCards && typeof grid.querySelectorAll === "function"
+      ? Array.from(grid.querySelectorAll(".gs-card"))
+      : [];
+    const focusTargetOnHide = focusIndexOnLoadMoreEnd >= 0
+      ? (nextCards[focusIndexOnLoadMoreEnd] || nextCards[nextCards.length - 1] || $("#globalSearchInput"))
+      : $("#globalSearchInput");
+    syncGlobalSearchFooterUi(countEl, loadMoreBtn, visible.length, combined.length, focusTargetOnHide);
+  }, {
+    getFocusKey: activeEl => {
+      focusInGrid = true;
+      const focusedCard = typeof activeEl.closest === "function" ? activeEl.closest(".gs-card") : activeEl;
+      const id = focusedCard?.dataset ? (focusedCard.dataset.deedId || focusedCard.dataset.itemId || null) : null;
+      const prevCards = typeof grid.querySelectorAll === "function" ? Array.from(grid.querySelectorAll(".gs-card")) : [];
+      return { id, index: prevCards.indexOf(focusedCard) };
+    },
+    resolveTarget: focusKey => {
+      if (!combined.length || focusIndexOnLoadMoreEnd >= 0 || !nextCards.length) return null;
+      if (focusKey?.id) {
+        const byId = nextCards.find(c => (c.dataset && (c.dataset.deedId || c.dataset.itemId)) === focusKey.id);
+        if (byId) return byId;
+      }
+      const idx = focusKey && focusKey.index >= 0 ? Math.min(focusKey.index, nextCards.length - 1) : 0;
+      return nextCards[idx] || null;
+    },
+    getFallbackTarget: () => (
+      !combined.length
+        ? (resetBtn || $("#searchResultsHeading") || $("#globalSearchInput"))
+        : null
+    )
+  });
+
+  if (!combined.length) {
     if (announce) announceStatus("لا توجد نتائج مطابقة في البحث الشامل");
     return;
-  }
-
-  const needsSyncAllCards = focusInGrid || focusIndexOnLoadMoreEnd >= 0;
-  const syncCount = getGlobalSearchSyncCount();
-  if (!needsSyncAllCards && visible.length > syncCount) {
-    gsCancelBatch = appendNodesInFrames(grid, visible, {
-      initialCount: syncCount,
-      chunkSize: GLOBAL_SEARCH_CHUNK_SIZE,
-      frameBudgetMs: GLOBAL_SEARCH_FRAME_BUDGET_MS,
-      renderNode: createGlobalSearchCard,
-      onComplete: () => {
-        gsCancelBatch = null;
-      }
-    });
-  } else {
-    const frag = document.createDocumentFragment();
-    for (let i = 0; i < visible.length; i++) {
-      frag.appendChild(createGlobalSearchCard(visible[i]));
-    }
-    grid.appendChild(frag);
-  }
-  gsCachedCombined = combined;
-  gsCachedQNorm = qNorm;
-  gsCachedRenderedCount = visible.length;
-
-  const nextCards = needsSyncAllCards && typeof grid.querySelectorAll === "function"
-    ? Array.from(grid.querySelectorAll(".gs-card"))
-    : [];
-  const focusTargetOnHide = focusIndexOnLoadMoreEnd >= 0
-    ? (nextCards[focusIndexOnLoadMoreEnd] || nextCards[nextCards.length - 1] || $("#globalSearchInput"))
-    : $("#globalSearchInput");
-  syncGlobalSearchFooterUi(countEl, loadMoreBtn, visible.length, combined.length, focusTargetOnHide);
-
-  if (focusInGrid && focusIndexOnLoadMoreEnd < 0 && nextCards.length) {
-    let restoreTarget = focusedCardId
-      ? nextCards.find(c => (c.dataset && (c.dataset.deedId || c.dataset.itemId)) === focusedCardId) || null
-      : null;
-    if (!restoreTarget) {
-      const idx = focusedCardIndex >= 0 ? Math.min(focusedCardIndex, nextCards.length - 1) : 0;
-      restoreTarget = nextCards[idx];
-    }
-    focusElementSafely(restoreTarget);
   }
 
   if (announce) {

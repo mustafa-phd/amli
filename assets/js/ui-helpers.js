@@ -750,8 +750,10 @@ export function buildEmptyStateNode(options = {}) {
     className = "",
     message = "",
     messageTag = "span",
+    messageClassName = "",
     actionLabel = "",
     actionClassName = "btn tonal sl btn-sm w-drawer-reset-btn",
+    actionId = "",
     onAction = null
   } = options || {};
 
@@ -759,6 +761,7 @@ export function buildEmptyStateNode(options = {}) {
   if (className) wrap.className = className;
 
   const msgEl = document.createElement(messageTag);
+  if (messageClassName) msgEl.className = messageClassName;
   msgEl.textContent = message;
   wrap.appendChild(msgEl);
 
@@ -766,12 +769,31 @@ export function buildEmptyStateNode(options = {}) {
     const actionBtn = document.createElement("button");
     actionBtn.type = "button";
     if (actionClassName) actionBtn.className = actionClassName;
+    if (actionId) actionBtn.id = actionId;
     actionBtn.textContent = actionLabel;
     actionBtn.onclick = onAction;
     wrap.appendChild(actionBtn);
   }
 
   return wrap;
+}
+
+export function markElementBound(el, key = "bound") {
+  if (!el || el.dataset?.[key] === "1") return false;
+  if (el.dataset) el.dataset[key] = "1";
+  return true;
+}
+
+export function bindEl(selector, prop, handler, { onceKey = "" } = {}) {
+  const target = typeof selector === "string" ? $(selector) : selector;
+  if (!target) return null;
+  if (onceKey && !markElementBound(target, onceKey)) return target;
+  target[prop] = handler;
+  return target;
+}
+
+export function bindClick(selector, handler, options) {
+  return bindEl(selector, "onclick", handler, options);
 }
 
 export function syncBoundStepperFocus(container, options = {}) {
