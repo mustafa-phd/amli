@@ -134,10 +134,6 @@ function mergeNormalizedStationRecords(a, b) {
   return { done: a.done || b.done, steps };
 }
 
-function mergeStationRecord(existing, incoming) {
-  return mergeNormalizedStationRecords(normalizeStationRecord(existing), normalizeStationRecord(incoming));
-}
-
 const RESERVED_WORSHIP_DAY_KEYS = new Set(["stations", "dhikrTotal", "tasbihSessions", "prayers", "excused", "fasting"]);
 
 function normalizeFastingStatus(raw) {
@@ -366,10 +362,6 @@ function normalizeAndPruneWorshipHistory(rawHistory, { now, prune = false, shift
     return { history: sorted, dirty: true };
   }
   return { history: out, dirty: flags.dirty };
-}
-
-function migrateLegacyWorshipHistoryKeys(rawHistory) {
-  return normalizeAndPruneWorshipHistory(rawHistory).history;
 }
 
 function shiftHijriWorshipHistoryKeys(history, delta) {
@@ -991,7 +983,6 @@ Object.assign(coreHooks, {
   setStepChecked,
   toggleItemCompleteAll,
   mergeWorshipDayEntries,
-  migrateLegacyWorshipHistoryKeys,
   shiftHijriWorshipHistoryKeys,
   shiftQadaLedgerDates,
   pruneWorshipHistory,

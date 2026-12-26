@@ -2161,8 +2161,7 @@ function buildDailyBaseSchedule(now, nowMs, dailyBaseKey, cachedBase, scheduleCt
     calendarDaySunnah,
     dayPt,
     eveningSunnah,
-    schedulePt,
-    endOfNight
+    schedulePt
   } = scheduleCtx;
 
   const activeTz = getActiveTimeZone();

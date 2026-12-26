@@ -864,7 +864,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=120";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=121";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -2927,7 +2927,7 @@ Object.assign(coreHooks, {
 const SOLAR_RANGE_KEY_RE = /^(\d{1,2})-(\d{1,2})(?:\.\.|_|to)(\d{1,2})-(\d{1,2})$/;
 const solarRangeCache = new WeakMap();
 
-export function hasSolarRangeBounds(obj) {
+function hasSolarRangeBounds(obj) {
   return Boolean(
     obj &&
     typeof obj.start_month === "number" &&
@@ -2972,7 +2972,7 @@ function getSolarRangeEntries(solarRange) {
   return out;
 }
 
-export function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
+function isInSolarRange(gMonth, gDay, startMonth, startDay, endMonth, endDay) {
   if (
     !Number.isInteger(gMonth) || !Number.isInteger(gDay) ||
     typeof startMonth !== "number" || typeof startDay !== "number" ||
@@ -3350,7 +3350,7 @@ function computeShuruqStart(dayPt) {
   return raw;
 }
 
-function spanOffsetDate(startDate, startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) {
+function spanOffsetDate(startMs, endMs, spanMs, minSpanMins, offsetMins, ratio) {
   return spanMs > minSpanMins * 60000
     ? new Date(startMs + offsetMins * 60000)
     : new Date(Math.min(endMs, startMs + Math.floor(spanMs * ratio)));
@@ -3369,7 +3369,7 @@ function computeNafilahStartTimes({
   if (dayPt && isValidDateObj(dayPt.fajr) && isValidDateObj(dayPt.sunrise)) {
     const fajrMs = dayPt.fajr.getTime();
     const sunriseMs = dayPt.sunrise.getTime();
-    nafila_fajr = spanOffsetDate(dayPt.fajr, fajrMs, sunriseMs, Math.max(0, sunriseMs - fajrMs), 2, 2, 0.1);
+    nafila_fajr = spanOffsetDate(fajrMs, sunriseMs, Math.max(0, sunriseMs - fajrMs), 2, 2, 0.1);
   }
   const nafila_dhuhr = dayPt && isValidDateObj(dayPt.dhuhr) ? dayPt.dhuhr : null;
   let nafila_asr = null;
@@ -3387,8 +3387,8 @@ function computeNafilahStartTimes({
     const maghribMs = evPt.maghrib.getTime();
     const ishaMs = evPt.isha.getTime();
     const maghribToIshaMs = Math.max(0, ishaMs - maghribMs);
-    nafila_maghrib = spanOffsetDate(evPt.maghrib, maghribMs, ishaMs, maghribToIshaMs, 20, 12, 0.4);
-    ghufayla = spanOffsetDate(evPt.maghrib, maghribMs, ishaMs, maghribToIshaMs, 20, 20, 0.6);
+    nafila_maghrib = spanOffsetDate(maghribMs, ishaMs, maghribToIshaMs, 20, 12, 0.4);
+    ghufayla = spanOffsetDate(maghribMs, ishaMs, maghribToIshaMs, 20, 20, 0.6);
   }
   const resolvedIshaStart = isValidDateObj(ishaStart)
     ? ishaStart
@@ -3400,7 +3400,7 @@ function computeNafilahStartTimes({
   if (isValidDateObj(resolvedIshaStart) && isValidDateObj(resolvedEndOfNight)) {
     const ishaStartMs = resolvedIshaStart.getTime();
     const endOfNightMs = resolvedEndOfNight.getTime();
-    watira = spanOffsetDate(resolvedIshaStart, ishaStartMs, endOfNightMs, Math.max(0, endOfNightMs - ishaStartMs), 14, 14, 0.35);
+    watira = spanOffsetDate(ishaStartMs, endOfNightMs, Math.max(0, endOfNightMs - ishaStartMs), 14, 14, 0.35);
   }
   return { nafila_fajr, nafila_dhuhr, nafila_asr, nafila_maghrib, ghufayla, watira };
 }
@@ -3465,7 +3465,6 @@ function getRequiredDetailBuckets(items = state.data) {
 export {
   DETAIL_CACHE_NAME,
   MAFATIH_DETAIL_IDB_WARM_KEY,
-  ADHAN_AUDIO_CACHE,
   ADHAN_CLIPS,
   OBLIGATORY_ALERT_SOUND_KEYS,
   VALID_PRE_ALERT_MINUTES,

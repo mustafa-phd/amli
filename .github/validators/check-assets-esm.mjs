@@ -18,7 +18,7 @@ import {
 import {
   state, coreHooks, lazyHooks, WORSHIP_HISTORY_KEY, TASBIH_STATE_KEY, normalizeTimerFilters, lookupDayBucketIds, cloneDefaultCalcSettings
 } from "../../assets/js/state.js";
-import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack } from "../../assets/js/catalog-sync.js";
+import { DETAIL_CACHE_NAME, resetDetailCacheHandle, inspectCachedBuckets, downloadOfflineLibraryPack, clearOfflineLibraryPack, readCatalogFromIdb, readCachedDetailKeysFromIdb } from "../../assets/js/catalog-sync.js";
 import { ensureCitationsLoaded } from "../../assets/js/provenance-popover.js";
 import { prefersReducedMotion } from "../../assets/js/ui-helpers.js";
 import {
@@ -4576,6 +4576,120 @@ async function validatePerfBudgets() {
     resolveCatalog();
     await barrierDone;
     assert(bootState.barrierActive === false && bootState.pendingPostBarrierRender === false && invalidations === 1 && buildStationsCalls === 1 && renderSectionsCalls === 1, `Post-barrier settlement must execute exactly 1 authoritative render pass (got invalidations=${invalidations}, build=${buildStationsCalls}, sections=${renderSectionsCalls})`);
+  }
+
+  // 3b. Readonly IndexedDB request helper fallback regression tests (req.onerror, tx.onabort, missing store.get / store.getAllKeys)
+  {
+    const makeReadonlyIdb = mode => {
+      let lastDb = null;
+      const open = () => {
+        const req = { result: null, onsuccess: null, onerror: null, onupgradeneeded: null };
+        queueMicrotask(() => {
+          const db = {
+            objectStoreNames: { contains: () => true },
+            createObjectStore: () => ({}),
+            close: () => { if (typeof db.onclose === "function") db.onclose(); },
+            transaction: (_storeName, txMode) => {
+              const tx = { oncomplete: null, onerror: null, onabort: null };
+              tx.objectStore = () => {
+                if (txMode === "readwrite") {
+                  return {
+                    put: () => {},
+                    delete: () => {}
+                  };
+                }
+                if (mode === "missing-methods") {
+                  return {};
+                }
+                const makeReq = () => {
+                  const r = { result: undefined, onsuccess: null, onerror: null };
+                  queueMicrotask(() => {
+                    if (mode === "error") {
+                      if (typeof r.onerror === "function") r.onerror();
+                    } else if (mode === "abort") {
+                      if (typeof tx.onabort === "function") tx.onabort();
+                    } else if (mode === "ok-keys") {
+                      r.result = ["11", "22"];
+                      if (typeof r.onsuccess === "function") r.onsuccess();
+                    }
+                  });
+                  return r;
+                };
+                return { get: makeReq, getAllKeys: makeReq };
+              };
+              if (txMode === "readwrite") {
+                queueMicrotask(() => { if (typeof tx.oncomplete === "function") tx.oncomplete(); });
+              }
+              return tx;
+            }
+          };
+          lastDb = db;
+          req.result = db;
+          if (typeof req.onsuccess === "function") req.onsuccess();
+        });
+        return req;
+      };
+      return {
+        indexedDB: { open },
+        closeLastDb: () => { if (lastDb) { lastDb.close(); lastDb = null; } }
+      };
+    };
+
+    for (const mode of ["error", "abort", "missing-methods"]) {
+      const mock = makeReadonlyIdb(mode);
+      await withMockEnv(
+        {
+          globalKeys: ["indexedDB", "localStorage"],
+          cleanup: () => mock.closeLastDb()
+        },
+        async ({ setGlobal }) => {
+          const ls = createMockStorage();
+          ls.setItem("mafatih_detail_idb_warm_v1", "1");
+          setGlobal("localStorage", ls);
+          setGlobal("indexedDB", mock.indexedDB);
+
+          const legacyCat = await readCatalogFromIdb("bundle_full_v1", 200);
+          assert(legacyCat === null, `readCatalogFromIdb (${mode}) must fall back to null (got ${JSON.stringify(legacyCat)})`);
+
+          const detail = await coreHooks.readDetailFromIdb(58);
+          assert(detail === null, `readDetailFromIdb (${mode}) must fall back to null (got ${JSON.stringify(detail)})`);
+
+          const keys1 = await readCachedDetailKeysFromIdb();
+          const keys2 = await readCachedDetailKeysFromIdb();
+          assert(
+            Array.isArray(keys1) && keys1.length === 0 && Array.isArray(keys2) && keys2.length === 0 && keys1 !== keys2,
+            `readCachedDetailKeysFromIdb (${mode}) must return a fresh [] per call without caching failures`
+          );
+
+          const wrote = await writeCatalogToIdb({
+            catalogScope: "full",
+            data: [{ id: 1, title: "test" }]
+          });
+          assert(wrote === true, `writeCatalogToIdb (${mode}) must tolerate readCatalogMetaTx fallback and still commit`);
+        }
+      );
+    }
+
+    // Verify cachedIdbDetailKeys was not poisoned by the earlier failures and populates cleanly on success
+    const okMock = makeReadonlyIdb("ok-keys");
+    await withMockEnv(
+      {
+        globalKeys: ["indexedDB", "localStorage"],
+        cleanup: () => okMock.closeLastDb()
+      },
+      async ({ setGlobal }) => {
+        const ls = createMockStorage();
+        ls.setItem("mafatih_detail_idb_warm_v1", "1");
+        setGlobal("localStorage", ls);
+        setGlobal("indexedDB", okMock.indexedDB);
+        const keys = await readCachedDetailKeysFromIdb();
+        assert(
+          Array.isArray(keys) && keys.length === 2 && keys[0] === "11" && keys[1] === "22",
+          `readCachedDetailKeysFromIdb must recover and return ["11","22"] after prior fallback modes (got ${JSON.stringify(keys)})`
+        );
+        await coreHooks.deleteDetailKeysFromIdb(["11"]);
+      }
+    );
   }
 
   // 4. Asset budgets, modulepreload graph parity, and merged WOFF2 unicode-range coverage

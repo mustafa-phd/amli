@@ -1,5 +1,5 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
-import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, announceStatus, isPlainRecord, safeGetStorageItem, safeSetStorageItem, notifyBackupDataChanged, clearTimer } from "./state.js";
+import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, getDedicatedTasbihPresetId, announceStatus, isPlainRecord, safeGetStorageItem, safeSetStorageItem, notifyBackupDataChanged, clearTimer } from "./state.js";
 import { createDefaultTasbihState, isSafeObjectKey, buildTasbihLaunchButtonsHtml } from "./ui-helpers.js";
 
 const TASBIH_PRESETS = {
@@ -490,18 +490,6 @@ const TASBIH_PRESET_GUIDE = Object.freeze({
 
 function getTasbihPresetGuide(presetId) {
   return typeof presetId === "string" && Object.hasOwn(TASBIH_PRESET_GUIDE, presetId) ? TASBIH_PRESET_GUIDE[presetId] : null;
-}
-
-function getDedicatedTasbihPresetId(item) {
-  if (!item || item.id == null) return null;
-  const numId = Number(item.id);
-  const isDedicated = DEDICATED_TASBIH_DEED_IDS.has(numId)
-    || String(item.type || "").trim() === "تسبيحات وتهليلات واستغفار";
-  if (!isDedicated) return null;
-  const presetIds = DEED_TASBIH_PRESETS[numId];
-  if (!Array.isArray(presetIds) || presetIds.length !== 1) return null;
-  const pid = presetIds[0];
-  return typeof pid === "string" && Object.hasOwn(TASBIH_PRESETS, pid) ? pid : null;
 }
 
 function sanitizeTasbihCustomLabel(raw) {

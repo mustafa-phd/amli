@@ -319,24 +319,13 @@ function markIdbWarm(key) {
 }
 
 function readLegacyCatalogFromStore(db, key) {
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readonly");
-      const req = tx.objectStore(MAFATIH_IDB_CATALOG_STORE).get(key);
-      req.onsuccess = () => {
-        const rec = req.result;
-        if (rec && rec.schemaVersion === MAFATIH_IDB_SCHEMA_VERSION && Array.isArray(rec.data) && rec.data.length > 0) {
-          resolve(rec);
-        } else {
-          resolve(null);
-        }
-      };
-      req.onerror = () => resolve(null);
-      tx.onabort = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
+  return runIdbReadOnlyRequest(
+    db,
+    MAFATIH_IDB_CATALOG_STORE,
+    store => (typeof store.get === "function" ? store.get(key) : null),
+    rec => (rec && rec.schemaVersion === MAFATIH_IDB_SCHEMA_VERSION && Array.isArray(rec.data) && rec.data.length > 0 ? rec : null),
+    null
+  );
 }
 
 function readChunkedCatalogFromStore(db, scope) {
@@ -451,6 +440,25 @@ async function readCatalogFromIdb(key = MAFATIH_IDB_CATALOG_KEY, timeoutMs = IDB
   }
 }
 
+function runIdbReadOnlyRequest(db, storeName, createRequest, mapResult, fallbackValue = null) {
+  return new Promise(resolve => {
+    try {
+      const tx = db.transaction(storeName, "readonly");
+      const store = tx.objectStore(storeName);
+      const req = createRequest(store);
+      if (!req) {
+        resolve(fallbackValue);
+        return;
+      }
+      req.onsuccess = () => resolve(mapResult ? mapResult(req.result) : req.result);
+      req.onerror = () => resolve(fallbackValue);
+      tx.onabort = () => resolve(fallbackValue);
+    } catch {
+      resolve(fallbackValue);
+    }
+  });
+}
+
 function runIdbReadWriteTx(db, storeName, onStore) {
   return new Promise(resolve => {
     try {
@@ -478,22 +486,13 @@ function putCatalogEntryTx(db, entries, deleteKeys = []) {
 }
 
 function readCatalogMetaTx(db, metaKey) {
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_CATALOG_STORE, "readonly");
-      const store = tx.objectStore(MAFATIH_IDB_CATALOG_STORE);
-      if (typeof store.get !== "function") {
-        resolve(null);
-        return;
-      }
-      const req = store.get(metaKey);
-      req.onsuccess = () => resolve(isPlainRecord(req.result) ? req.result : null);
-      req.onerror = () => resolve(null);
-      tx.onabort = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
+  return runIdbReadOnlyRequest(
+    db,
+    MAFATIH_IDB_CATALOG_STORE,
+    store => (typeof store.get === "function" ? store.get(metaKey) : null),
+    res => (isPlainRecord(res) ? res : null),
+    null
+  );
 }
 
 async function writeCatalogToIdb(bundle) {
@@ -569,20 +568,13 @@ async function readDetailFromIdb(itemId) {
   }
   const db = await libraryDbOpener.open();
   if (!db) return null;
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readonly");
-      const req = tx.objectStore(MAFATIH_IDB_DETAILS_STORE).get(String(itemId));
-      req.onsuccess = () => {
-        const rec = req.result;
-        resolve(rec && rec.detail ? rec.detail : null);
-      };
-      req.onerror = () => resolve(null);
-      tx.onabort = () => resolve(null);
-    } catch {
-      resolve(null);
-    }
-  });
+  return runIdbReadOnlyRequest(
+    db,
+    MAFATIH_IDB_DETAILS_STORE,
+    store => (typeof store.get === "function" ? store.get(String(itemId)) : null),
+    rec => (rec && rec.detail ? rec.detail : null),
+    null
+  );
 }
 
 let cachedIdbDetailKeys = null;
@@ -647,26 +639,17 @@ async function readCachedDetailKeysFromIdb() {
   }
   const db = await libraryDbOpener.open();
   if (!db) return [];
-  return new Promise(resolve => {
-    try {
-      const tx = db.transaction(MAFATIH_IDB_DETAILS_STORE, "readonly");
-      const store = tx.objectStore(MAFATIH_IDB_DETAILS_STORE);
-      if (typeof store.getAllKeys !== "function") {
-        resolve([]);
-        return;
-      }
-      const req = store.getAllKeys();
-      req.onsuccess = () => {
-        const res = Array.isArray(req.result) ? req.result : [];
-        cachedIdbDetailKeys = res.slice();
-        resolve(res);
-      };
-      req.onerror = () => resolve([]);
-      tx.onabort = () => resolve([]);
-    } catch {
-      resolve([]);
-    }
-  });
+  return runIdbReadOnlyRequest(
+    db,
+    MAFATIH_IDB_DETAILS_STORE,
+    store => (typeof store.getAllKeys === "function" ? store.getAllKeys() : null),
+    res => {
+      const keys = Array.isArray(res) ? res : [];
+      cachedIdbDetailKeys = keys.slice();
+      return keys;
+    },
+    []
+  );
 }
 
 let fullCatalogLookupPromise = null;

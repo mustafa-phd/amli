@@ -32,7 +32,9 @@ import TzDate, {
 } from "../../assets/js/state.js";
 import {
   resolveTimedDeedPhaseMatch,
-  resolveTimedDeedFireTimesForItem
+  resolveTimedDeedFireTimesForItem,
+  resolveTimedDeedInstancesForDay,
+  visitTimedDeedTriggersForDay
 } from "../../assets/js/alert-rules.js";
 import {
   invalidateWorshipCache,
@@ -2681,12 +2683,6 @@ function collectMafatihIds(stations, anytimeDeeds) {
   return ids;
 }
 
-function diffSets(expected, actual) {
-  const missing = [...expected].filter(x => !actual.has(x)).sort((a, b) => a - b);
-  const extra = [...actual].filter(x => !expected.has(x)).sort((a, b) => a - b);
-  return { missing, extra };
-}
-
 function validateOccasionFallback(datasets) {
   const { errors, assert } = createAssert();
 
@@ -2847,6 +2843,101 @@ function validateOccasionFallback(datasets) {
         firedAfter.length === 1 && firedAfter[0].time.getTime() === dhuhrTime.getTime() + 10 * 60000,
         "resolveTimedDeedFireTimesForItem must default omitted after-prayer offset to +10 minutes"
       );
+
+      // 6. Cross-path parity between visitTimedDeedTriggersForDay, resolveTimedDeedInstancesForDay, and resolveTimedDeedFireTimesForItem across all 4 branches
+      const parityPt = {
+        fajr: new Date("2026-06-25T01:45:00Z"),
+        sunrise: new Date("2026-06-25T03:00:00Z"),
+        dhuhr: new Date("2026-06-25T09:10:00Z"),
+        asr: new Date("2026-06-25T12:40:00Z"),
+        sunset: new Date("2026-06-25T15:20:00Z"),
+        maghrib: new Date("2026-06-25T15:35:00Z"),
+        isha: new Date("2026-06-25T16:50:00Z")
+      };
+      const paritySunnah = {
+        middleOfTheNight: new Date("2026-06-25T20:30:00Z"),
+        lastThirdOfTheNight: new Date("2026-06-25T22:15:00Z")
+      };
+      const parityItems = [
+        {
+          id: 9901,
+          title: "عمل الساعة الشمسية",
+          schedule_mode: "timed",
+          execution_window: { recurrence: "daily", start_anchor: "day_hour", day_hour: 3, start_offset_mins: 5 }
+        },
+        {
+          id: 9902,
+          title: "عمل بعد الصلوات",
+          schedule_mode: "timed",
+          execution_window: { recurrence: "daily", prayer_triggers: ["fajr", "dhuhr", "maghrib"], trigger_position: "after", start_offset_mins: 7 }
+        },
+        {
+          id: 9903,
+          title: "عمل نوافذ متعددة",
+          schedule_mode: "timed",
+          execution_window: {
+            recurrence: "daily",
+            windows: [
+              { start_anchor: "sunrise", start_offset_mins: 15, phase: "day", weekdays: [4] },
+              { start_anchor: "sunset", end_anchor: "next_fajr", start_offset_mins: 0, weekdays: [5] },
+              { start_anchor: "dhuhr", start_offset_mins: 0, phase: "day", weekdays: [1] }
+            ]
+          }
+        },
+        {
+          id: 9904,
+          title: "عمل افتراضي ليلي",
+          schedule_mode: "timed",
+          execution_window: { recurrence: "daily", is_eve: true, start_anchor: "fajr", start_offset_mins: 10 }
+        },
+        {
+          id: 9905,
+          title: "عمل افتراضي نهاري",
+          schedule_mode: "timed",
+          execution_window: { recurrence: "daily", start_anchor: "asr", start_offset_mins: -5 }
+        }
+      ];
+      const parityDayOpts = {
+        items: parityItems,
+        schedule: { pt: parityPt, sunnah: paritySunnah },
+        dayHijri: { year: 1448, month: 1, day: 10 },
+        nextNightHijri: { year: 1448, month: 1, day: 11 },
+        civilDow: 4,
+        dayMonthLen: 30,
+        nightMonthLen: 30
+      };
+      const visitedTriggers = [];
+      visitTimedDeedTriggersForDay(parityDayOpts, (it, fireMs, slotMin) => {
+        visitedTriggers.push({ id: it.id, fireMs, slotKey: String(slotMin) });
+      });
+      const resolvedInstances = resolveTimedDeedInstancesForDay(parityDayOpts);
+      assert(
+        visitedTriggers.length === 8 && resolvedInstances.length === 8,
+        `Cross-path parity expected 8 triggers across 4 branches (visited=${visitedTriggers.length}, instances=${resolvedInstances.length})`
+      );
+      for (let idx = 0; idx < visitedTriggers.length; idx++) {
+        const v = visitedTriggers[idx];
+        const inst = resolvedInstances[idx];
+        assert(
+          v.id === inst.id && v.fireMs === inst.time.getTime() && v.slotKey === inst.slotKey,
+          `Cross-path parity mismatch at index ${idx}: visited=${JSON.stringify(v)} vs instance=${JSON.stringify({ id: inst.id, fireMs: inst.time.getTime(), slotKey: inst.slotKey })}`
+        );
+      }
+      const multiCount9902 = resolvedInstances.filter(x => x.id === 9902 && x.multiTrigger === true).length;
+      const multiCount9903 = resolvedInstances.filter(x => x.id === 9903 && x.multiTrigger === true).length;
+      const singleCount9901 = resolvedInstances.filter(x => x.id === 9901 && x.multiTrigger === false).length;
+      assert(
+        multiCount9902 === 3 && multiCount9903 === 2 && singleCount9901 === 1,
+        `multiTrigger flags mismatch (9902=${multiCount9902}, 9903=${multiCount9903}, 9901=${singleCount9901})`
+      );
+      for (const it of parityItems) {
+        const direct = resolveTimedDeedFireTimesForItem(it, parityPt, paritySunnah, { matchDay: true, matchNight: true, civilDow: 4, nightDow: 5 });
+        const fromDay = resolvedInstances.filter(x => x.id === it.id);
+        assert(
+          direct.length === fromDay.length && direct.every((d, k) => d.time.getTime() === fromDay[k].time.getTime() && d.slotKey === fromDay[k].slotKey && d.triggerKey === fromDay[k].triggerKey && d.isNight === fromDay[k].isNight),
+          `Direct resolveTimedDeedFireTimesForItem must match resolveTimedDeedInstancesForDay for item #${it.id}`
+        );
+      }
     }
 
     // Per-weekday prayers (IDs 704-710) surface in buckets.weekday["0"]-["6"] and on Home times view for each matching weekday

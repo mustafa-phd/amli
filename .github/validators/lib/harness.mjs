@@ -1098,7 +1098,7 @@ export function withWorshipEnv(options = {}, fn) {
   );
 }
 
-export const WITH_MOCK_ENV_PRESETS = Object.freeze({
+const WITH_MOCK_ENV_PRESETS = Object.freeze({
   browser: Object.freeze({
     globalKeys: Object.freeze(["window", "document", "localStorage", "navigator"])
   }),
