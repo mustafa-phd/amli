@@ -70,28 +70,9 @@ import WorshipSchedule, {
   getStationTotalSteps
 } from "../worship-engine.js";
 
-const DEDICATED_TASBIH_DEED_PRESET_MAP = Object.freeze({
-  145: "ramadan_sahar",
-  147: "ramadan_tasbihat10",
-  184: "dhulhijjah_tahlil10",
-  188: "arafah_tasbihat",
-  413: "zahra",
-  415: "takbirat3",
-  422: "tawhid12",
-  429: "basmala_hawqala7",
-  467: "istighfar400"
-});
-function getDedicatedTasbihPresetId(item) {
-  if (!item || item.id == null) return null;
-  const numId = Number(item.id);
-  return Object.hasOwn(DEDICATED_TASBIH_DEED_PRESET_MAP, numId)
-    ? DEDICATED_TASBIH_DEED_PRESET_MAP[numId]
-    : null;
-}
-
 function openTimesDeed(rawItem, { triggerEl = null } = {}) {
   if (!rawItem) return;
-  const tasbihPresetId = getDedicatedTasbihPresetId(rawItem);
+  const tasbihPresetId = StateMod.getDedicatedTasbihPresetId(rawItem);
   if (tasbihPresetId) {
     const dateKey = getHijriDateKey(state.hijri);
     const itemId = "m-" + rawItem.id;
@@ -2649,7 +2630,7 @@ function flushWorshipToggleRender() {
           const [key, enabled] = alertEntries[i];
           const changed = enabled
             ? autoEnableAlertsForOptionalOptions(key)
-            : mod.autoDisableAlertsForOptionalOptions(key);
+            : StateMod.autoDisableAlertsForOptionalOptions(key);
           if (changed) changedAlert = true;
         }
       }
@@ -2799,10 +2780,7 @@ Object.assign(coreHooks, {
   refreshWorshipProgressUI,
   checkStationNotifications: makeLazyAlertHook("checkStationNotifications", undefined, true),
   scheduleNextStationAlert: makeLazyAlertHook("scheduleNextStationAlert", null, true),
-  syncScheduleToServiceWorker: makeLazyAlertHook("syncScheduleToServiceWorker", null),
-  getFastingDayInfo: (...args) => lazyHooks.getFastingDayInfo?.(...args),
-  computeMonthlyTimetable: (...args) => lazyHooks.computeMonthlyTimetable?.(...args),
-  openStationModal
+  syncScheduleToServiceWorker: makeLazyAlertHook("syncScheduleToServiceWorker", null)
 });
 
 function armWorshipBootBarrier(bootCtx) {

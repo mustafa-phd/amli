@@ -14,7 +14,7 @@ import {
   monthLen,
   getNotifPermission
 } from "./core-app.js";
-import WorshipSchedule, { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, buildWorshipStations } from "./worship-engine.js";
+import WorshipSchedule, { worshipCache, getBaseTimes, getCachedBaseTimes, isWorshipCacheValid, resolveCurrentScheduleTimeContext, buildWorshipStations } from "./worship-engine.js";
 
 const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
@@ -447,18 +447,6 @@ function getStationAlertPrefKey(stationId) {
   return EXTRA_ALERT_STATION_IDS.has(stationId) ? "extraStations" : null;
 }
 
-function resolveAlertScheduleContext(now, { baseTimes, nextBaseTimes, prevBaseTimes, ongoingSunnah }) {
-  return WorshipSchedule.resolveScheduleTimeContext({
-    now,
-    baseTimes,
-    prevBaseTimes,
-    nextBaseTimes,
-    ongoingSunnah,
-    showAsrFadila: state.showAsrFadila,
-    showIshaOpt: state.showIshaOpt
-  });
-}
-
 function getAlertSpecialStations(now) {
   if (worshipCache && worshipCache.alertSpecials && isWorshipCacheValid(now)) {
     return worshipCache.alertSpecials;
@@ -466,7 +454,7 @@ function getAlertSpecialStations(now) {
   const cachedBase = getCachedBaseTimes(now);
   const { baseTimes } = cachedBase;
   if (!baseTimes) return null;
-  const scheduleCtx = resolveAlertScheduleContext(now, cachedBase);
+  const scheduleCtx = resolveCurrentScheduleTimeContext(now, cachedBase);
   const ongoingMidnight = scheduleCtx.ongoingNight?.middleOfTheNight;
   const activeMidnightSunnah = (
     scheduleCtx.isPreFajr &&

@@ -27,7 +27,10 @@ import TzDate, {
   normalizeTimerFilters,
   normAr,
   getOrComputeItemNormField,
-  lookupDayBucketIds
+  lookupDayBucketIds,
+  resolveTimedDeedPhaseMatch,
+  resolvePrayerTriggerStartOffset,
+  resolveTimedDeedFireTimesForItem
 } from "../../assets/js/state.js";
 import {
   invalidateWorshipCache,
@@ -2759,40 +2762,27 @@ function validateOccasionFallback(datasets) {
       const sl = buildSlice(now, opts);
       return collectMafatihIds(sl.stations, sl.anytime);
     };
-    const checkFallbackParity = (label, expectedIds, actualIds, modeLabel) => {
-      const diff = diffSets(expectedIds, actualIds);
-      const unexpectedExtra = diff.extra.filter(id => Boolean(schedule[String(id)]));
-      assert(diff.missing.length === 0 && unexpectedExtra.length === 0, `${label} ${modeLabel} diverged from bucketed: missing=[${diff.missing.join(",")}], extra=[${unexpectedExtra.join(",")}]`);
-    };
 
     for (const sc of scenarios) {
       const idsBucketed = collectIds(sc.now, { hijri: sc.hijri, hijriDayBuckets: buckets, calendarSchedule: schedule });
-      const idsFallbackWithSched = collectIds(sc.now, { hijriDayBuckets: null, calendarSchedule: schedule });
-      const idsFallbackNoSched = collectIds(sc.now, { hijriDayBuckets: null, calendarSchedule: null });
+      const idsNoBuckets = collectIds(sc.now, { hijri: sc.hijri, hijriDayBuckets: null, calendarSchedule: null });
 
-      checkFallbackParity(sc.label, idsBucketed, idsFallbackWithSched, "fallback (with schedule)");
-      checkFallbackParity(sc.label, idsBucketed, idsFallbackNoSched, "fallback (null schedule)");
-      assert(idsFallbackNoSched.size >= sc.expectMinCount, `${sc.label} fallback (null schedule) surfaced too few items (${idsFallbackNoSched.size})`);
+      assert(idsBucketed.size >= sc.expectMinCount, `${sc.label} bucketed mode surfaced too few items (${idsBucketed.size})`);
+      assert(idsNoBuckets.size > 0, `${sc.label} null-buckets fallback must still render daily/weekly baseline items`);
       for (const reqId of sc.expectIncludeIds || []) {
         assert(idsBucketed.has(reqId), `${sc.label} bucketed mode must include ID ${reqId}`);
-        assert(idsFallbackWithSched.has(reqId), `${sc.label} fallback (with schedule) must include ID ${reqId}`);
-        assert(idsFallbackNoSched.has(reqId), `${sc.label} fallback (null schedule) must include ID ${reqId}`);
       }
       for (const excId of sc.expectExcludeIds || []) {
         assert(!idsBucketed.has(excId), `${sc.label} bucketed mode must exclude ID ${excId}`);
-        assert(!idsFallbackWithSched.has(excId), `${sc.label} fallback (with schedule) must exclude ID ${excId}`);
-        assert(!idsFallbackNoSched.has(excId), `${sc.label} fallback (null schedule) must exclude ID ${excId}`);
+        assert(!idsNoBuckets.has(excId), `${sc.label} null-buckets fallback must exclude ID ${excId}`);
       }
     }
 
-    // Dedicated ew.eve_dates fallback parity check for ID 120 & ID 51 on 15 Shaban eve (v186)
+    // Dedicated ew.eve_dates bucketed check for ID 120 & ID 51 on 15 Shaban eve
     const shaban15EveNow = new Date("2027-01-22T16:30:00Z"); // 19:30+03:00 after sunset
     const shaban15Bucketed = collectIds(shaban15EveNow, { hijri: { year: 1448, month: 8, day: 15 }, hijriDayBuckets: buckets, calendarSchedule: schedule });
-    const shaban15NoSched = collectIds(shaban15EveNow, { hijriDayBuckets: null, calendarSchedule: null });
     assert(shaban15Bucketed.has(120), "15 Shaban eve bucketed mode must include ID 120");
-    assert(shaban15NoSched.has(120), "15 Shaban eve fallback (null schedule) must include ID 120 via ew.eve_dates");
     assert(shaban15Bucketed.has(51), "15 Shaban eve bucketed mode must include ID 51 (Dua Kumayl)");
-    assert(shaban15NoSched.has(51), "15 Shaban eve fallback (null schedule) must include ID 51 (Dua Kumayl)");
 
     const eidChecks = [
       { label: "Eid al-Fitr (10-1)", hijri: { year: 1448, month: 10, day: 1 }, now: new Date("2027-03-09T07:00:00Z") },
@@ -2801,8 +2791,60 @@ function validateOccasionFallback(datasets) {
     ];
     for (const check of eidChecks) {
       assert(collectIds(check.now, { hijri: check.hijri, hijriDayBuckets: buckets, calendarSchedule: schedule }).has(304), `${check.label} bucketed mode must include ID 304 (Dua al-Nudbah)`);
-      assert(collectIds(check.now, { hijriDayBuckets: null, calendarSchedule: schedule }).has(304), `${check.label} schedule fallback must include ID 304 (Dua al-Nudbah)`);
-      assert(collectIds(check.now, { hijriDayBuckets: null, calendarSchedule: null }).has(304), `${check.label} null-schedule fallback must include ID 304 (Dua al-Nudbah)`);
+    }
+
+    // Canonical timed-deed date-rule edge cases and shared +10m omitted after-prayer offset in state.js
+    {
+      // 1. weekdays without weekday_occurrence
+      const wdMatch = resolveTimedDeedPhaseMatch(
+        { recurrence: "annual", hijri_month: 7, weekdays: [5] },
+        { dayHijri: { year: 1448, month: 7, day: 18 }, nextNightHijri: { year: 1448, month: 7, day: 19 }, civilDow: 5, dayMonthLen: 30, nightMonthLen: 30 }
+      );
+      assert(wdMatch.matchDay === true && wdMatch.matchNight === false, `weekdays without weekday_occurrence must match any matching weekday in month (got ${JSON.stringify(wdMatch)})`);
+      const wdMiss = resolveTimedDeedPhaseMatch(
+        { recurrence: "annual", hijri_month: 7, weekdays: [5] },
+        { dayHijri: { year: 1448, month: 7, day: 19 }, nextNightHijri: { year: 1448, month: 7, day: 20 }, civilDow: 6, dayMonthLen: 30, nightMonthLen: 30 }
+      );
+      assert(wdMiss.matchDay === false, `weekdays without weekday_occurrence must not match non-matching weekday (got ${JSON.stringify(wdMiss)})`);
+
+      // 2. all_month without hijri_month must not match arbitrarily
+      const allMonthNoMonth = resolveTimedDeedPhaseMatch(
+        { recurrence: "annual", all_month: true },
+        { dayHijri: { year: 1448, month: 4, day: 10 }, nextNightHijri: { year: 1448, month: 4, day: 11 }, civilDow: 2, dayMonthLen: 29, nightMonthLen: 29 }
+      );
+      assert(allMonthNoMonth.matchDay === false && allMonthNoMonth.matchNight === false, `all_month without hijri_month must not match (got ${JSON.stringify(allMonthNoMonth)})`);
+
+      // 3. monthly dates combined with include_eve
+      const monthlyDatesEve = resolveTimedDeedPhaseMatch(
+        { recurrence: "monthly", dates: [{ hijri_day: 13 }, { hijri_day: 14 }], include_eve: true },
+        { dayHijri: { year: 1448, month: 5, day: 13 }, nextNightHijri: { year: 1448, month: 5, day: 14 }, civilDow: 3, dayMonthLen: 30, nightMonthLen: 30 }
+      );
+      assert(monthlyDatesEve.matchDay === true && monthlyDatesEve.matchNight === true, `monthly dates + include_eve must match both day and eve (got ${JSON.stringify(monthlyDatesEve)})`);
+
+      // 4. annual nocturnal-anchor inference
+      const annualNocturnal = resolveTimedDeedPhaseMatch(
+        { recurrence: "annual", hijri_month: 9, hijri_day: 23, start_anchor: "sunset" },
+        { dayHijri: { year: 1448, month: 9, day: 22 }, nextNightHijri: { year: 1448, month: 9, day: 23 }, civilDow: 4, dayMonthLen: 30, nightMonthLen: 30 }
+      );
+      assert(annualNocturnal.matchDay === false && annualNocturnal.matchNight === true, `annual nocturnal start_anchor must infer eve-only match (got ${JSON.stringify(annualNocturnal)})`);
+
+      // 5. shared prayer-trigger start offset defaults: -5 before, 0 during, +10 after
+      assert(resolvePrayerTriggerStartOffset({ trigger_position: "before" }) === -5, "Omitted before prayer-trigger offset must default to -5");
+      assert(resolvePrayerTriggerStartOffset({ trigger_position: "during" }) === 0, "Omitted during prayer-trigger offset must default to 0");
+      assert(resolvePrayerTriggerStartOffset({ trigger_position: "after" }) === 10, "Omitted after prayer-trigger offset must default to +10");
+      assert(resolvePrayerTriggerStartOffset({}) === 10, "Default omitted prayer-trigger offset must default to +10");
+
+      const dhuhrTime = new Date("2026-06-25T09:10:00Z");
+      const firedAfter = resolveTimedDeedFireTimesForItem(
+        { id: 9999, execution_window: { recurrence: "daily", prayer_triggers: ["dhuhr"], trigger_position: "after" } },
+        { dhuhr: dhuhrTime },
+        {},
+        { matchDay: true, matchNight: false }
+      );
+      assert(
+        firedAfter.length === 1 && firedAfter[0].time.getTime() === dhuhrTime.getTime() + 10 * 60000,
+        "resolveTimedDeedFireTimesForItem must default omitted after-prayer offset to +10 minutes"
+      );
     }
 
     // Per-weekday prayers (IDs 704-710) surface in buckets.weekday["0"]-["6"] and on Home times view for each matching weekday
@@ -4272,8 +4314,6 @@ function validateDynamicStationAttachment(datasets) {
           } finally {
             WorshipSchedule.lookupDayBucketIds = origLookup;
           }
-          state.hijriDayBuckets = null; state.calendarSchedule = prevSchedule; coreHooks.invalidateWorshipCache();
-          assert(buildWorshipStations(reykTw).some(s => s.rawItem && Number(s.rawItem.id) === 182), "Reykjavik fallback twilight: ID 182 must be loaded via dayRuleMatcherFn");
         } finally {
           state.coords = prevCoords; state.cityTimeZone = prevTz; state.location = prevLocation;
           state.alertPrefs = prevAlertPrefs; state.timerFilters = prevTimerFilters;

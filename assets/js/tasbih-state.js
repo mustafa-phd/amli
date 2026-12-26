@@ -1,5 +1,5 @@
 // On-demand ES module: Tasbih presets, state normalizers, WebAudio synthesis, haptics & persistence (split from state.js).
-import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, announceStatus, isPlainRecord, safeGetStorageItem, safeSetStorageItem, notifyBackupDataChanged, clearTimer } from "./state.js";
+import { coreHooks, lazyHooks, state, TASBIH_STATE_KEY, DEDICATED_TASBIH_DEED_PRESET_MAP, announceStatus, isPlainRecord, safeGetStorageItem, safeSetStorageItem, notifyBackupDataChanged, clearTimer } from "./state.js";
 import { createDefaultTasbihState, isSafeObjectKey, buildTasbihLaunchButtonsHtml } from "./ui-helpers.js";
 
 const TASBIH_PRESETS = {
@@ -418,20 +418,9 @@ const DEED_TASBIH_PRESETS = Object.freeze({
   703: ["rabb_ighfir75"]
 });
 
-const DEDICATED_TASBIH_DEED_IDS = Object.freeze(new Set([
-  145, // تسبيحات السحر في شهر رمضان
-  147, // تسبيحات كل يوم من شهر رمضان
-  184, // تهليلات أمير المؤمنين في العشر الأوائل من ذي الحجة
-  188, // تسبيحات رسول الله في يوم عرفة
-   // دعاء شهر صفر لدفع البلاء (10 مرات)
-  413, // تسبيح السيدة الزهراء عليها السلام
-  415, // استحباب التكبيرات الثلاث بعد الفراغ من الصلاة
-  422, // فضيلة سورة التوحيد بعد كل صلاة
-   // فضيلة سورة القدر وكيفية توزيعها 76 مرة
-  429, // فضيلة البسملة والحوقلة (7 مرات)
-   // كيفية سجدة الشكر (100 مرة)
-  467  // الاستغفار لزيادة العلم والمال (400 مرة)
-]));
+const DEDICATED_TASBIH_DEED_IDS = Object.freeze(new Set(
+  Object.keys(DEDICATED_TASBIH_DEED_PRESET_MAP).map(Number)
+));
 
 // تقسيم المسبحة: ذكر وتسبيح، قراءة سور وآيات (ليست تسبيحاً)، تسبيحات المناسبات، أعمال مركّبة
 const TASBIH_GROUP_DEFS = Object.freeze([

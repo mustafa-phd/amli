@@ -1506,39 +1506,18 @@ const CALC_INPUT_GROUPS = Object.freeze([
   })
 ]);
 
-function openCalcSettingsModal(triggerEl) {
-  resetSharedModalState("calcDialogOpen");
-  const modalToken = sharedRefs.modalRequestToken;
-  const dlgTitle = $("#dlgTitle");
-  const dlgBody = $("#dlgBody");
-  if (dlgTitle) dlgTitle.textContent = "إعدادات حساب أوقات الصلاة";
-  if (dlgBody) dlgBody.innerHTML = "";
+function buildCalcSettingsModalHtml(current, locText) {
+  const methodOptionsHtml = buildSelectOptionsHtml(CALC_METHODS, current.method);
+  const highLatOptionsHtml = buildSelectOptionsHtml(HIGH_LATITUDE_RULES, current.highLatitudeRule);
+  const madhabOptionsHtml = buildSelectOptionsHtml(ASR_MADHABS, current.madhab);
 
-  let calcRenderRafId = null;
-  const cancelPendingCalcRender = () => {
-    cancelRaf(calcRenderRafId);
-    calcRenderRafId = null;
-  };
-
-  const renderCalcModalBody = () => {
-    calcRenderRafId = null;
-    if (sharedRefs.modalRequestToken !== modalToken || !state.calcDialogOpen) return;
-    const bodyEl = $("#dlgBody");
-    if (!bodyEl) return;
-
-    const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
-    const locText = getLocationPillText(state.location);
-    const methodOptionsHtml = buildSelectOptionsHtml(CALC_METHODS, current.method);
-    const highLatOptionsHtml = buildSelectOptionsHtml(HIGH_LATITUDE_RULES, current.highLatitudeRule);
-    const madhabOptionsHtml = buildSelectOptionsHtml(ASR_MADHABS, current.madhab);
-
-    const angleFieldsHtml = CALC_ANGLE_FIELDS.map(f => `
+  const angleFieldsHtml = CALC_ANGLE_FIELDS.map(f => `
             <div class="calc-field">
               <label for="${f.id}">${f.labelAr}</label>
               <input type="number" class="calc-input" id="${f.id}" min="${CALC_ANGLE_MIN}" max="${CALC_ANGLE_MAX}" step="0.1" inputmode="decimal" value="${current.customAngles[f.key]}">
             </div>`).join("");
 
-    const offsetsHtml = PRAYER_ADJUSTMENT_FIELDS.map(f => `
+  const offsetsHtml = PRAYER_ADJUSTMENT_FIELDS.map(f => `
       <div class="calc-offset-card">
         <div class="calc-offset-head"><label for="calcOffset_${f.key}">${f.labelAr}</label><span class="calc-offset-unit">دقيقة</span></div>
         <div class="calc-stepper">
@@ -1548,7 +1527,7 @@ function openCalcSettingsModal(triggerEl) {
         </div>
       </div>`).join("");
 
-    bodyEl.innerHTML = `
+  return `
     <div class="calc-dirty-guard" id="calcDirtyGuard" role="alert" hidden>
       <div class="calc-dirty-guard-head">
         ${ic("info", "s18")}
@@ -1614,6 +1593,66 @@ function openCalcSettingsModal(triggerEl) {
       </div>
     </form>
   `;
+}
+
+function buildCalcPreviewTimeEls(previewGrid) {
+  const previewTimeEls = new Map();
+  if (!previewGrid) return previewTimeEls;
+  const previewFrag = document.createDocumentFragment();
+  PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+    const timeEl = el("span", { class: "calc-preview-time", id: `calcPreview_${f.key}` });
+    previewFrag.appendChild(el("div", { class: "calc-preview-item" }, el("span", { class: "calc-preview-name" }, f.labelAr), timeEl));
+    previewTimeEls.set(f.key, timeEl);
+  });
+  previewGrid.appendChild(previewFrag);
+  return previewTimeEls;
+}
+
+function updateCalcPreviewGrid(previewTimeEls, previewStatusEl, pt) {
+  const isResolving = !pt && state.locationStatus === "resolving";
+  const isPlaceholder = !pt && !isResolving;
+  PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
+    const timeEl = previewTimeEls.get(f.key);
+    if (!timeEl) return;
+    if (isResolving) {
+      timeEl.setAttribute("data-sk", "");
+      timeEl.setAttribute("aria-hidden", "true");
+    } else {
+      timeEl.removeAttribute("data-sk");
+      timeEl.removeAttribute("aria-hidden");
+    }
+    timeEl.classList.toggle("is-placeholder", isPlaceholder);
+    timeEl.textContent = pt ? fmtTime(pt[f.key]) : (isResolving ? "\u00A0" : "--:--");
+  });
+  if (previewStatusEl) {
+    const statusMsg = pt ? "" : (isResolving ? "جارٍ تحديد الموقع لمعاينة الأوقات..." : "اختر مدينتك لمعاينة أوقات الصلاة اليوم.");
+    previewStatusEl.textContent = statusMsg;
+    previewStatusEl.hidden = !statusMsg;
+  }
+}
+
+function openCalcSettingsModal(triggerEl) {
+  resetSharedModalState("calcDialogOpen");
+  const modalToken = sharedRefs.modalRequestToken;
+  const dlgTitle = $("#dlgTitle");
+  const dlgBody = $("#dlgBody");
+  if (dlgTitle) dlgTitle.textContent = "إعدادات حساب أوقات الصلاة";
+  if (dlgBody) dlgBody.innerHTML = "";
+
+  let calcRenderRafId = null;
+  const cancelPendingCalcRender = () => {
+    cancelRaf(calcRenderRafId);
+    calcRenderRafId = null;
+  };
+
+  const renderCalcModalBody = () => {
+    calcRenderRafId = null;
+    if (sharedRefs.modalRequestToken !== modalToken || !state.calcDialogOpen) return;
+    const bodyEl = $("#dlgBody");
+    if (!bodyEl) return;
+
+    const current = normalizeCalcSettings(state.calcSettingsDraft || state.calcSettings);
+    bodyEl.innerHTML = buildCalcSettingsModalHtml(current, getLocationPillText(state.location));
 
     const formEl = $("#calcSettingsForm");
     const methodHintEl = $("#calcMethodAnglesHint");
@@ -1692,11 +1731,8 @@ function openCalcSettingsModal(triggerEl) {
 
     function completePendingNavigation(target, navOptions = {}) {
       dismissDirtyBanner(false);
-      if (target === "location") {
-        openLocationModal(null, { preserveToast: Boolean(navOptions.preserveToast) });
-      } else {
-        closeModal({ force: true });
-      }
+      if (target === "location") openLocationModal(null, { preserveToast: Boolean(navOptions.preserveToast) });
+      else closeModal({ force: true });
     }
 
     function validateAndSaveDraft() {
@@ -1718,16 +1754,7 @@ function openCalcSettingsModal(triggerEl) {
     }
 
     let lastPreviewKey = null;
-    const previewTimeEls = new Map();
-    if (previewGrid) {
-      const previewFrag = document.createDocumentFragment();
-      PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-        const timeEl = el("span", { class: "calc-preview-time", id: `calcPreview_${f.key}` });
-        previewFrag.appendChild(el("div", { class: "calc-preview-item" }, el("span", { class: "calc-preview-name" }, f.labelAr), timeEl));
-        previewTimeEls.set(f.key, timeEl);
-      });
-      previewGrid.appendChild(previewFrag);
-    }
+    const previewTimeEls = buildCalcPreviewTimeEls(previewGrid);
 
     function renderPreview(force = false) {
       if (customSection && methodEl) customSection.hidden = methodEl.value !== "Other";
@@ -1740,28 +1767,7 @@ function openCalcSettingsModal(triggerEl) {
       if (force || nextPreviewKey !== lastPreviewKey) {
         lastPreviewKey = nextPreviewKey;
         const pt = getBaseTimes(new Date(), draft)?.pt || null;
-        if (previewGrid) {
-          const isResolving = !pt && state.locationStatus === "resolving";
-          const isPlaceholder = !pt && !isResolving;
-          PRAYER_ADJUSTMENT_FIELDS.forEach(f => {
-            const timeEl = previewTimeEls.get(f.key);
-            if (!timeEl) return;
-            if (isResolving) {
-              timeEl.setAttribute("data-sk", "");
-              timeEl.setAttribute("aria-hidden", "true");
-            } else {
-              timeEl.removeAttribute("data-sk");
-              timeEl.removeAttribute("aria-hidden");
-            }
-            timeEl.classList.toggle("is-placeholder", isPlaceholder);
-            timeEl.textContent = pt ? fmtTime(pt[f.key]) : (isResolving ? "\u00A0" : "--:--");
-          });
-          if (previewStatusEl) {
-            const statusMsg = pt ? "" : (isResolving ? "جارٍ تحديد الموقع لمعاينة الأوقات..." : "اختر مدينتك لمعاينة أوقات الصلاة اليوم.");
-            previewStatusEl.textContent = statusMsg;
-            previewStatusEl.hidden = !statusMsg;
-          }
-        }
+        if (previewGrid) updateCalcPreviewGrid(previewTimeEls, previewStatusEl, pt);
       }
       if (dirtyGuardEl && !dirtyGuardEl.hidden && !isCalcFormDirty()) dismissDirtyBanner(false);
     }
@@ -1832,11 +1838,8 @@ function openCalcSettingsModal(triggerEl) {
   };
 
   showModal(triggerEl, { onClose: cancelPendingCalcRender });
-  if (typeof requestAnimationFrame === "function") {
-    calcRenderRafId = requestAnimationFrame(renderCalcModalBody);
-  } else {
-    renderCalcModalBody();
-  }
+  if (typeof requestAnimationFrame === "function") calcRenderRafId = requestAnimationFrame(renderCalcModalBody);
+  else renderCalcModalBody();
 }
 
 function syncLocationDialogUI(loc, pillText) {
