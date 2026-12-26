@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=119";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=119";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=120";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=120";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1517,7 +1517,6 @@ function bootPage(pageConfig = {}) {
     if (qBtn) { qBtn.onclick = () => openQiblaDialog({ triggerEl: qBtn }); bindModalWarmup(qBtn, "qibla"); }
     if (tFab) { tFab.onclick = () => openTasbihModal({ triggerEl: tFab }); bindModalWarmup(tFab, "tasbih"); }
     if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", runInit, { once: true });
-    else if (isBrowserOrigin && typeof window.requestAnimationFrame === "function" && typeof setTimeout === "function") setTimeout(runInit, 0);
     else runInit();
   }
 }

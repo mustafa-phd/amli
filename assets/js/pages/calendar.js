@@ -116,6 +116,13 @@ function setSearchDisclosureOpen(key, isOpen, { restoreFocus = false, syncState 
   if (panel && panel.hidden !== !nextOpen) {
     panel.hidden = !nextOpen;
   }
+  if (nextOpen) {
+    if (key === "acts" && typeof actTypesFacet === "object" && actTypesFacet && typeof actTypesFacet.flushIfPending === "function") {
+      actTypesFacet.flushIfPending();
+    } else if (key === "cats" && typeof categoriesFacet === "object" && categoriesFacet && typeof categoriesFacet.flushIfPending === "function") {
+      categoriesFacet.flushIfPending();
+    }
+  }
   if (section && section.classList) {
     section.classList.toggle("is-open", nextOpen);
   }
@@ -226,6 +233,11 @@ function initSearchAccordions() {
 }
 
 /* Search Act Types ("الأعمال") & Categories ("تصنيفات") */
+const arCollator = typeof Intl !== "undefined" && typeof Intl.Collator === "function"
+  ? new Intl.Collator("ar")
+  : null;
+const compareAr = (a, b) => (arCollator ? arCollator.compare(a, b) : a.localeCompare(b, "ar"));
+
 const FACET_FOCUS_OPTIONS = {
   getFocusKey: el => el?.dataset?.value || null,
   resolveTarget: (val, c) => Array.from(c.querySelectorAll(".cat-item")).find(b => b.dataset.value === val) || null,
@@ -234,6 +246,7 @@ const FACET_FOCUS_OPTIONS = {
 
 function createSearchFacetController({
   listSelector,
+  panelSelector = null,
   getCacheRef,
   isActive,
   buildIcon,
@@ -243,7 +256,13 @@ function createSearchFacetController({
   afterSelect
 }) {
   let renderedRef = null;
+  let pendingEntries = null;
   const resolveEntries = entriesOverride => (Array.isArray(entriesOverride) ? entriesOverride : []);
+  const isPanelHidden = () => {
+    if (!panelSelector) return false;
+    const panelEl = $(panelSelector);
+    return Boolean(panelEl && panelEl.hidden);
+  };
 
   function syncSelection(entriesOverride = null) {
     const entries = resolveEntries(entriesOverride);
@@ -314,6 +333,12 @@ function createSearchFacetController({
     const listEl = $(listSelector);
     if (!state.dataLoaded) return;
     const entries = resolveEntries(entriesOverride);
+    if (isPanelHidden()) {
+      pendingEntries = entries;
+      syncSummary(entries);
+      return;
+    }
+    pendingEntries = null;
     const cacheRef = getCacheRef();
     if (listEl) {
       if (renderedRef === cacheRef && listEl.children && listEl.children.length === entries.length) {
@@ -332,17 +357,32 @@ function createSearchFacetController({
       );
       renderedRef = cacheRef;
     }
-    syncSelection(entries);
+    syncSummary(entries);
   }
 
   function refreshSelection(entriesOverride = null) {
+    if (!state.dataLoaded) return;
+    const entries = resolveEntries(entriesOverride);
+    if (isPanelHidden()) {
+      pendingEntries = entries;
+      syncSummary(entries);
+      return;
+    }
+    pendingEntries = null;
     const listEl = $(listSelector);
     const cacheRef = getCacheRef();
     if (listEl && listEl.children && listEl.children.length > 0 && renderedRef === cacheRef) {
-      syncSelection(resolveEntries(entriesOverride));
+      syncSelection(entries);
     } else {
-      render(entriesOverride);
+      render(entries);
     }
+  }
+
+  function flushIfPending() {
+    if (!pendingEntries || !state.dataLoaded || isPanelHidden()) return;
+    const entries = pendingEntries;
+    pendingEntries = null;
+    refreshSelection(entries);
   }
 
   function select(value) {
@@ -354,10 +394,16 @@ function createSearchFacetController({
     renderGlobalSearchResults({ announce: true });
   }
 
-  return { syncSelection, render, refreshSelection, select };
+  return { syncSelection, render, refreshSelection, flushIfPending, select };
 }
 
 let actTypesCache = { dataRef: null, dataLen: -1, baseOrder: null };
+
+function sortActTypeBaseOrder(counts) {
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1] || compareAr(a[0], b[0]))
+    .map(([type]) => type);
+}
 
 function getSearchActTypesBase() {
   const items = Array.isArray(state.data) ? state.data : [];
@@ -372,9 +418,7 @@ function getSearchActTypesBase() {
     if (!itemType) continue;
     counts.set(itemType, (counts.get(itemType) || 0) + 1);
   }
-  const baseOrder = Array.from(counts.entries())
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], "ar"))
-    .map(([type]) => type);
+  const baseOrder = sortActTypeBaseOrder(counts);
   actTypesCache = { dataRef: items, dataLen: items.length, baseOrder };
   return baseOrder;
 }
@@ -398,6 +442,7 @@ function syncSearchActTypesSelection(typesOverride = null) {
 
 const actTypesFacet = createSearchFacetController({
   listSelector: "#searchActsList",
+  panelSelector: "#searchActsPanel",
   getCacheRef: () => actTypesCache.baseOrder,
   isActive: val => {
     const activeType = state.globalSearchType || "all";
@@ -412,6 +457,12 @@ const actTypesFacet = createSearchFacetController({
 
 let categoriesCache = { dataRef: null, dataLen: -1, baseOrder: null };
 
+function sortCategoryBaseOrder(counts) {
+  return Array.from(counts.entries())
+    .sort(compareCanonicalShelfEntries)
+    .map(([label]) => label);
+}
+
 function getSearchCategoriesOrder() {
   const items = Array.isArray(state.data) ? state.data : [];
   if (categoriesCache.dataRef === items && categoriesCache.dataLen === items.length && categoriesCache.baseOrder) {
@@ -424,9 +475,7 @@ function getSearchCategoriesOrder() {
     const shelf = getCanonicalShelf(it);
     counts.set(shelf, (counts.get(shelf) || 0) + 1);
   }
-  const baseOrder = Array.from(counts.entries())
-    .sort(compareCanonicalShelfEntries)
-    .map(([label]) => label);
+  const baseOrder = sortCategoryBaseOrder(counts);
   categoriesCache = { dataRef: items, dataLen: items.length, baseOrder };
   return baseOrder;
 }
@@ -437,7 +486,7 @@ function compareCanonicalShelfEntries(a, b) {
   if (pa !== -1 && pb !== -1) return pa - pb;
   if (pa !== -1) return -1;
   if (pb !== -1) return 1;
-  return b[1] - a[1] || a[0].localeCompare(b[0], "ar");
+  return b[1] - a[1] || compareAr(a[0], b[0]);
 }
 
 function applyCategorySelection(value) {
@@ -478,6 +527,7 @@ function syncSearchCategoriesSelection() {
 
 const categoriesFacet = createSearchFacetController({
   listSelector: "#desktopCatList",
+  panelSelector: "#searchCatsPanel",
   getCacheRef: () => categoriesCache.baseOrder,
   isActive: val => {
     const isSavedActive = state.globalSearchTemporal === "saved";
@@ -507,8 +557,6 @@ function evaluateGlobalSearchState(
   categoryFilter = state.globalSearchCategory
 ) {
   const items = Array.isArray(state.data) ? state.data : [];
-  const actBaseOrder = getSearchActTypesBase();
-  const catBaseOrder = getSearchCategoriesOrder();
   const querySpec = getSearchQuerySpec(query);
   const rawTf = temporalFilter || "all";
   const isSavedTf = rawTf === "saved";
@@ -517,6 +565,7 @@ function evaluateGlobalSearchState(
   const catF = categoryFilter || "all";
   const hasTypeFilter = typeF !== "all";
   const hasCatFilter = catF !== "all" && catF !== "الكل";
+  const isUnfilteredPass = !querySpec && !isSavedTf && nonSavedTf === "all" && !hasTypeFilter && !hasCatFilter;
 
   const plainMatches = [];
 
@@ -559,6 +608,26 @@ function evaluateGlobalSearchState(
     if (inActFacet && inCatFacet) {
       plainMatches.push(it);
     }
+  }
+
+  let actBaseOrder;
+  if (actTypesCache.dataRef === items && actTypesCache.dataLen === items.length && actTypesCache.baseOrder) {
+    actBaseOrder = actTypesCache.baseOrder;
+  } else if (isUnfilteredPass) {
+    actBaseOrder = sortActTypeBaseOrder(actCounts);
+    actTypesCache = { dataRef: items, dataLen: items.length, baseOrder: actBaseOrder };
+  } else {
+    actBaseOrder = getSearchActTypesBase();
+  }
+
+  let catBaseOrder;
+  if (categoriesCache.dataRef === items && categoriesCache.dataLen === items.length && categoriesCache.baseOrder) {
+    catBaseOrder = categoriesCache.baseOrder;
+  } else if (isUnfilteredPass) {
+    catBaseOrder = sortCategoryBaseOrder(catCounts);
+    categoriesCache = { dataRef: items, dataLen: items.length, baseOrder: catBaseOrder };
+  } else {
+    catBaseOrder = getSearchCategoriesOrder();
   }
 
   const matches = querySpec

@@ -160,10 +160,8 @@ const worshipRenderState = {
 };
 const PASS1_DRAWER_STATION_IDS = new Set(["subh", "morning_deeds", "dhuhr", "asr", "maghrib", "isha", "ghuroob", "eve_deeds"]);
 const BOOT_IP_BARRIER_MS = 350;
-const BOOT_CATALOG_BARRIER_MS = 1200;
 const worshipBootState = {
   barrierActive: false,
-  catalogBarrierActive: false,
   pendingPostBarrierRender: false,
   firstCardPaintDone: false,
   pendingDeferredLocationReflow: false,
@@ -171,7 +169,6 @@ const worshipBootState = {
   pendingSecondaryWork: null
 };
 let deferredSecondaryPassTimerId = null;
-let deferredPostBarrierTimerId = null;
 let deferredBaseWarmTimerId = null;
 
 function canDeferSecondaryRender() {
@@ -179,9 +176,6 @@ function canDeferSecondaryRender() {
 }
 function cancelDeferredSecondaryPass() {
   deferredSecondaryPassTimerId = clearTimer(deferredSecondaryPassTimerId);
-}
-function cancelDeferredPostBarrierRender() {
-  deferredPostBarrierTimerId = clearTimer(deferredPostBarrierTimerId);
 }
 
 const BIG_CLOCK_SHIMMER_LABEL = "جارٍ تحميل الوقت القادم، اضغط لاختيار المدينة يدوياً";
@@ -2337,7 +2331,6 @@ function renderWorshipTimes() {
     }
     return;
   }
-  cancelDeferredPostBarrierRender();
   cancelDeferredSecondaryPass();
   clearDeferredLocationReflowState();
   const now = new Date();
@@ -2345,14 +2338,7 @@ function renderWorshipTimes() {
   state.stations = buildWorshipStations(now);
   const coreStations = getCoreStations();
   updateHeroClock(now, coreStations);
-  if (worshipBootState.catalogBarrierActive && !state.dataLoaded) {
-    const container = $("#worshipSections");
-    if (container && !worshipBootState.firstCardPaintDone) renderWorshipBootSkeleton(container);
-    syncLocationUI();
-    return;
-  }
   const wasFirstPaint = worshipBootState.firstCardPaintDone;
-  const yieldSections = Boolean(arguments[0] && arguments[0].yieldSections);
   const runPostRenderSecondary = () => {
     if (worshipBootState.pendingSecondaryWork) {
       const secondaryWork = worshipBootState.pendingSecondaryWork;
@@ -2370,28 +2356,6 @@ function renderWorshipTimes() {
       renderTrackerChecklist(now);
     }
   };
-  if (yieldSections && canDeferSecondaryRender()) {
-    const dataLoadedAtSchedule = Boolean(state.dataLoaded);
-    deferredPostBarrierTimerId = setTimeout(() => {
-      deferredPostBarrierTimerId = null;
-      if (worshipBootState.barrierActive || !hasResolvedLocation()) return;
-      const renderNow = new Date();
-      if (worshipRenderState.sectionsSignature === null || dataLoadedAtSchedule !== Boolean(state.dataLoaded)) {
-        state.stationsDayKey = getIslamicDayKey(renderNow);
-        state.stations = buildWorshipStations(renderNow);
-        updateHeroClock(renderNow, getCoreStations());
-      }
-      renderWorshipSections(renderNow, state.stations);
-      if (!state.renderedTabs.tracker) {
-        state.dirtyTabs.tracker = true;
-      }
-      deferredSecondaryPassTimerId = setTimeout(() => {
-        deferredSecondaryPassTimerId = null;
-        runPostRenderSecondary();
-      }, 0);
-    }, 0);
-    return;
-  }
   renderWorshipSections(now, state.stations);
   if (!state.renderedTabs.tracker) {
     state.dirtyTabs.tracker = true;
@@ -2410,15 +2374,6 @@ function tickWorshipClock() {
   if (!hasResolvedLocation() || worshipBootState.barrierActive) return;
   const now = new Date();
   const nowMs = now.getTime();
-  if ((worshipBootState.catalogBarrierActive && !state.dataLoaded) || deferredPostBarrierTimerId !== null) {
-    const dayKey = getIslamicDayKey(now);
-    if (!state.stations.length || state.stationsDayKey !== dayKey) {
-      state.stationsDayKey = dayKey;
-      state.stations = buildWorshipStations(now);
-    }
-    updateHeroClock(now, getCoreStations());
-    return;
-  }
   if (worshipBootState.pendingDeferredLocationReflow) {
     const hijriRolled = syncHijriRollover(now);
     const dayKey = getIslamicDayKey(now);
@@ -2795,11 +2750,9 @@ function armWorshipBootBarrier(bootCtx) {
     typeof fetch === "function"
   );
   const canUseIpBarrier = Boolean(isBrowser && blockingIpGeoTask);
-  const canUseCatalogBarrier = Boolean(isBrowser && !state.dataLoaded && bootCtx && bootCtx.catalogTask);
   worshipBootState.barrierActive = canUseIpBarrier;
-  worshipBootState.catalogBarrierActive = canUseCatalogBarrier;
   worshipBootState.pendingPostBarrierRender = false;
-  if (!canUseIpBarrier && !canUseCatalogBarrier) return;
+  if (!canUseIpBarrier) return;
   const boundedWait = (task, ms) => {
     if (!task || typeof task.then !== "function") return Promise.resolve();
     return new Promise(resolve => {
@@ -2814,25 +2767,13 @@ function armWorshipBootBarrier(bootCtx) {
       task.then(done, done);
     });
   };
-  if (canUseIpBarrier) {
-    boundedWait(blockingIpGeoTask, BOOT_IP_BARRIER_MS).then(() => {
-      if (!worshipBootState.barrierActive) return;
-      worshipBootState.barrierActive = false;
-      worshipBootState.pendingPostBarrierRender = false;
-      invalidateWorshipSections();
-      renderWorshipTimes({ yieldSections: true });
-    });
-  }
-  if (canUseCatalogBarrier) {
-    boundedWait(bootCtx.catalogTask, BOOT_CATALOG_BARRIER_MS).then(() => {
-      if (!worshipBootState.catalogBarrierActive) return;
-      worshipBootState.catalogBarrierActive = false;
-      if (!worshipBootState.barrierActive && hasResolvedLocation()) {
-        invalidateWorshipSections();
-        renderWorshipTimes({ yieldSections: true });
-      }
-    });
-  }
+  boundedWait(blockingIpGeoTask, BOOT_IP_BARRIER_MS).then(() => {
+    if (!worshipBootState.barrierActive) return;
+    worshipBootState.barrierActive = false;
+    worshipBootState.pendingPostBarrierRender = false;
+    invalidateWorshipSections();
+    renderWorshipTimes();
+  });
 }
 
 bootPage({
@@ -2848,10 +2789,8 @@ bootPage({
     state.renderedTabs.times = true;
   },
   onCatalogHydrated() {
-    worshipBootState.catalogBarrierActive = false;
     invalidateWorshipSections();
-    if (deferredPostBarrierTimerId !== null) return;
-    renderWorshipTimes({ yieldSections: true });
+    renderWorshipTimes();
   },
   onAfterBoot() {
     bindAnytimeShelfLayoutSync();
