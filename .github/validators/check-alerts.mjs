@@ -80,6 +80,7 @@ import {
 import * as workerEntryModule from "../../worker/index.js";
 import { getStoredWebPushState } from "../../assets/js/state.js";
 import {
+  collectAlertStationsFromList,
   fetchPushConfig,
   resetPushClientSessionCache,
   syncWebPushSubscription,
@@ -1228,7 +1229,7 @@ async function validateAlertsAudio() {
   // Referenced Adhan clips must include both global and per-prayer clips
   const clips = getReferencedAdhanClipIds(customPrefs);
   assert(clips instanceof Set && clips.has("adhan_najaf") && clips.has("adhan_hijaz") && clips.size === 2, `Expected 2 referenced clips, got ${JSON.stringify([...clips])}`);
-  assert(normDefault.imsak === true && normDefault.midnight === false && normDefault.nightPrayer === false && normDefault.extraStations === false, "Default imsak must be true while midnight/nightPrayer/extraStations remain false");
+  assert(normDefault.imsak === true && normDefault.extraStations === true && normDefault.hijriOccasions === true && normDefault.midnight === false && normDefault.nightPrayer === false, "Default imsak/extraStations/hijriOccasions must be true while midnight/nightPrayer remain false");
 
   }
 
@@ -1909,49 +1910,81 @@ async function validateAlertsSchedule() {
 
     // 3b. syncAlertPrefsUI updates toggles, pre-alert offset, and Adhan clip optgroup inside #settingsAlertsCard
     const defaultAlerts = normalizeAlertPrefs({});
-    assert(defaultAlerts.defaultsVersion === 3 && defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true && defaultAlerts.imsak === true && defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false && defaultAlerts.midnight === false && defaultAlerts.nightPrayer === false && defaultAlerts.extraStations === false, "Default alert prefs must have defaultsVersion=3, fajr/dhuhr/maghrib/imsak ON, and all other 6 optional alerts OFF");
+    assert(defaultAlerts.defaultsVersion === 4 && defaultAlerts.fajr === true && defaultAlerts.dhuhr === true && defaultAlerts.maghrib === true && defaultAlerts.imsak === true && defaultAlerts.extraStations === true && defaultAlerts.hijriOccasions === true && defaultAlerts.shuruq === false && defaultAlerts.asr === false && defaultAlerts.isha === false && defaultAlerts.midnight === false && defaultAlerts.nightPrayer === false, "Default alert prefs must have defaultsVersion=4, fajr/dhuhr/maghrib/imsak/extraStations/hijriOccasions ON, and all other 5 optional alerts OFF");
 
     // Locked obligatory prayers cannot be turned off via normalizeAlertPrefs or saveAlertPrefs
     const forcedNorm = normalizeAlertPrefs({ fajr: false, dhuhr: false, maghrib: false, imsak: false });
     assert(forcedNorm.fajr === true && forcedNorm.dhuhr === true && forcedNorm.maghrib === true && forcedNorm.imsak === false, "normalizeAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while allowing imsak=false");
     const forcedSave = saveAlertPrefs({ fajr: false, dhuhr: false, maghrib: false, imsak: false });
-    assert(forcedSave.defaultsVersion === 3 && forcedSave.fajr === true && forcedSave.dhuhr === true && forcedSave.maghrib === true && forcedSave.imsak === false, "saveAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while persisting imsak=false at defaultsVersion=3");
+    assert(forcedSave.defaultsVersion === 4 && forcedSave.fajr === true && forcedSave.dhuhr === true && forcedSave.maghrib === true && forcedSave.imsak === false, "saveAlertPrefs must unconditionally force fajr/dhuhr/maghrib=true while persisting imsak=false at defaultsVersion=4");
 
-    // 3b-migration. One-time defaultsVersion: 3 migration matrix
+    // 3b-migration. One-time defaultsVersion: 4 migration matrix
     const migrationCases = [
       {
         label: "Pre-v2 legacy with default Home toggles",
         payload: { enabled: true, fajr: false, shuruq: true, dhuhr: false, asr: true, maghrib: false, isha: true, imsak: false, midnight: true, nightPrayer: true, extraStations: true, preAlertMinutes: 10, soundMode: "adhan_najaf", stationSoundModes: { fajr: "adhan_hijaz" } },
-        expected: { defaultsVersion: 3, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, midnight: false, nightPrayer: false, extraStations: false, preAlertMinutes: 10, soundMode: "adhan_najaf" },
+        expected: { defaultsVersion: 4, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, midnight: false, nightPrayer: false, extraStations: true, hijriOccasions: true, preAlertMinutes: 10, soundMode: "adhan_najaf" },
         check: (res) => {
           assert(res.stationSoundModes.fajr === "adhan_hijaz", "Pre-v2 legacy migration must preserve stationSoundModes.fajr");
           const persisted = JSON.parse(ls.getItem(ALERT_PREFS_KEY) || "{}");
-          assert(persisted.defaultsVersion === 3 && persisted.fajr === true && persisted.dhuhr === true && persisted.maghrib === true && persisted.imsak === true && persisted.asr === false, "loadAlertPrefs() must persist defaultsVersion=3 after migrating pre-v2 legacy payload");
-          saveAlertPrefs({ ...res, imsak: false, asr: true });
+          assert(persisted.defaultsVersion === 4 && persisted.fajr === true && persisted.dhuhr === true && persisted.maghrib === true && persisted.imsak === true && persisted.extraStations === true && persisted.hijriOccasions === true && persisted.asr === false, "loadAlertPrefs() must persist defaultsVersion=4 after migrating pre-v2 legacy payload");
+          saveAlertPrefs({ ...res, imsak: false, asr: true, extraStations: false, hijriOccasions: false });
           const reloaded = loadAlertPrefs();
-          assert(reloaded.defaultsVersion === 3 && reloaded.imsak === false && reloaded.asr === true && reloaded.fajr === true && reloaded.dhuhr === true && reloaded.maghrib === true, "Migration must NOT re-run once defaultsVersion=3 is stored (imsak=false stays OFF)");
+          assert(reloaded.defaultsVersion === 4 && reloaded.imsak === false && reloaded.asr === true && reloaded.extraStations === false && reloaded.hijriOccasions === false && reloaded.fajr === true && reloaded.dhuhr === true && reloaded.maghrib === true, "Migration must NOT re-run once defaultsVersion=4 is stored");
         }
       },
       {
-        label: "v249 (defaultsVersion=2) preserves user choices",
+        label: "v249 (defaultsVersion=2) preserves user choices and enables deeds/occasions",
         payload: { defaultsVersion: 2, enabled: true, fajr: false, dhuhr: false, maghrib: false, imsak: false, midnight: true, shuruq: true, asr: false, isha: true, extraStations: true, nightPrayer: false, preAlertMinutes: 5, soundMode: "tonal", stationSoundModes: { dhuhr: "adhan_mashhad" }, userMutedAlerts: { asr: true } },
-        expected: { defaultsVersion: 3, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, midnight: true, shuruq: true, asr: false, isha: true, extraStations: true, nightPrayer: false, preAlertMinutes: 5, soundMode: "tonal" },
+        expected: { defaultsVersion: 4, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: true, midnight: true, shuruq: true, asr: false, isha: true, extraStations: true, hijriOccasions: true, nightPrayer: false, preAlertMinutes: 5, soundMode: "tonal" },
         check: (res) => assert(res.stationSoundModes.dhuhr === "adhan_mashhad" && res.userMutedAlerts.asr === true, "v249 migration must preserve stationSoundModes and userMutedAlerts")
+      },
+      {
+        label: "v3 -> v4 upgrades deeds/occasions ON while preserving user choices",
+        payload: { defaultsVersion: 3, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: false, asr: true, extraStations: false, hijriOccasions: false },
+        expected: { defaultsVersion: 4, enabled: true, fajr: true, dhuhr: true, maghrib: true, imsak: false, asr: true, extraStations: true, hijriOccasions: true }
+      },
+      {
+        label: "v3 -> v4 respects userMutedAlerts for extraStations and hijriOccasions",
+        payload: { defaultsVersion: 3, enabled: true, extraStations: false, hijriOccasions: false, userMutedAlerts: { extraStations: true, hijriOccasions: true } },
+        expected: { defaultsVersion: 4, enabled: true, extraStations: false, hijriOccasions: false },
+        check: (res) => assert(res.userMutedAlerts.extraStations === true && res.userMutedAlerts.hijriOccasions === true, "v3 -> v4 migration must preserve userMutedAlerts for extraStations & hijriOccasions")
+      },
+      {
+        label: "v3 -> v4 respects global enabled=false",
+        payload: { defaultsVersion: 3, enabled: false, extraStations: false, hijriOccasions: false },
+        expected: { defaultsVersion: 4, enabled: false, extraStations: false, hijriOccasions: false }
       },
       {
         label: "Pre-v2 legacy with active Home toggles + userMutedAlerts",
         storage: { [SHURUQ_TOGGLE_KEY]: "1", [ASR_FADILA_TOGGLE_KEY]: "1", [ISHA_OPT_TOGGLE_KEY]: "0", [TIMER_FILTERS_STORAGE_KEY]: JSON.stringify({ nawafil: true, nightPrayer: false }) },
         payload: { enabled: true, fajr: false, shuruq: false, dhuhr: true, asr: true, maghrib: false, isha: true, imsak: false, midnight: true, extraStations: false, nightPrayer: false, userMutedAlerts: { asr: true } },
-        expected: { defaultsVersion: 3, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: true, asr: false, isha: false, extraStations: true, nightPrayer: true, midnight: false },
+        expected: { defaultsVersion: 4, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: true, asr: false, isha: false, extraStations: true, hijriOccasions: true, nightPrayer: true, midnight: false },
         check: (res) => assert(res.userMutedAlerts.asr === true, "Pre-v2 legacy migration must preserve userMutedAlerts.asr")
       },
       {
         label: "Pre-v2 legacy with global enabled=false",
         keepStorage: true,
         payload: { defaultsVersion: 1, enabled: false, fajr: false, dhuhr: false, maghrib: false, shuruq: true, asr: true, isha: true, extraStations: true, nightPrayer: true },
-        expected: { defaultsVersion: 3, enabled: false, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, extraStations: false, nightPrayer: false }
+        expected: { defaultsVersion: 4, enabled: false, fajr: true, dhuhr: true, maghrib: true, imsak: true, shuruq: false, asr: false, isha: false, extraStations: false, hijriOccasions: false, nightPrayer: false }
       }
     ];
+
+    // 3b-deeds. morning_deeds and eve_deeds must map to extraStations and be collected by collectAlertStationsFromList
+    {
+      const sampleMorning = { id: "morning_deeds", name: "أعمال الصباح", time: new Date("2026-12-25T05:30:00+03:00") };
+      const sampleEve = { id: "eve_deeds", name: "أعمال الليلة", time: new Date("2026-12-25T17:00:00+03:00") };
+      const onList = collectAlertStationsFromList([sampleMorning, sampleEve], null, normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 10 }));
+      assert(
+        onList.some(s => s.id === "morning_deeds") && onList.some(s => s.id === "eve_deeds") && !onList.some(s => s.isPreAlert),
+        `collectAlertStationsFromList must include morning_deeds and eve_deeds when extraStations=true without pre-alerts (got ${JSON.stringify(onList.map(s => s.id))})`
+      );
+      const offList = collectAlertStationsFromList([sampleMorning, sampleEve], null, normalizeAlertPrefs({ enabled: true, extraStations: false }));
+      assert(
+        offList.length === 0,
+        `collectAlertStationsFromList must exclude morning_deeds and eve_deeds when extraStations=false (got ${JSON.stringify(offList.map(s => s.id))})`
+      );
+    }
     for (const mc of migrationCases) {
       if (!mc.keepStorage) ls.clear();
       if (mc.storage) for (const [k, v] of Object.entries(mc.storage)) ls.setItem(k, v);
@@ -2783,10 +2816,20 @@ function createMockD1() {
       return { results: matched, meta: { changes: 0 } };
     }
 
-    if (q.startsWith("SELECT bucket_id, pre_offsets_json, schedule_through_utc FROM push_buckets")) {
-      const [bucketId] = params;
+    if (q.startsWith("SELECT bucket_id, pre_offsets_json, schedule_through_utc")) {
+      const hasStationCount = q.includes("scheduled_station_count");
+      const nowSec = hasStationCount ? params[0] : 0;
+      const bucketId = hasStationCount ? params[1] : params[0];
       const b = buckets.get(bucketId);
-      return { results: b ? [{ ...b }] : [], meta: { changes: 0 } };
+      if (!b) return { results: [], meta: { changes: 0 } };
+      if (!hasStationCount) return { results: [{ ...b }], meta: { changes: 0 } };
+      const stationIds = new Set();
+      for (const row of schedules.values()) {
+        if (row.bucket_id === bucketId && row.fire_at_utc >= nowSec) {
+          stationIds.add(row.station_id);
+        }
+      }
+      return { results: [{ ...b, scheduled_station_count: stationIds.size }], meta: { changes: 0 } };
     }
 
     if (q.startsWith("INSERT INTO push_buckets")) {
@@ -3031,9 +3074,54 @@ export async function validateWebPush() {
     shuruq: false,
     midnight: false,
     nightPrayer: false,
+    extraStations: false,
     preAlertMinutes: 10
   });
   assert(resolvedTopics.topics.length === 6 && resolvedTopics.topics.includes(`amli_${baghdadBucketId}_subh`) && resolvedTopics.topics.includes(`amli_${baghdadBucketId}_subh_pre10`), `Expected 6 subscribed topics (3 prayers + 3 pre-alerts), got ${resolvedTopics.topics.join(", ")}`);
+
+  const resolvedWithDeeds = resolveSubscribedTopics(baghdadBucketId, {
+    enabled: true,
+    fajr: true,
+    dhuhr: true,
+    maghrib: true,
+    asr: false,
+    isha: false,
+    shuruq: false,
+    midnight: false,
+    nightPrayer: false,
+    extraStations: true,
+    preAlertMinutes: 0
+  });
+  for (const deedId of ["morning_deeds", "ghuroob", "eve_deeds", "sahar"]) {
+    assert(resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_${deedId}`), `resolveSubscribedTopics with extraStations=true must include ${deedId} (got ${resolvedWithDeeds.topics.join(", ")})`);
+  }
+
+  // 1a. Core deed stations offsetMinutes parity in precomputeBucketSchedules
+  {
+    const deedsPre = precomputeBucketSchedules({
+      bucketId: baghdadBucketId,
+      lat: baghdadIn.lat,
+      lng: baghdadIn.lng,
+      timezone: baghdadIn.timezone,
+      calcSettings: { method: "Jafari" },
+      preOffsets: [],
+      startDate: new Date("2026-12-25T00:00:00+03:00"),
+      horizonDays: 1
+    });
+    const astroDay = AstroEngine.computePrayerTimes(
+      { lat: baghdadIn.lat, lng: baghdadIn.lng },
+      new Date("2026-12-25T12:00:00+03:00"),
+      { method: "Jafari" },
+      { timeZone: baghdadIn.timezone }
+    );
+    const fajrSec = Math.round(astroDay.pt.fajr.getTime() / 1000);
+    const sunsetSec = Math.round(astroDay.pt.sunset.getTime() / 1000);
+    const byTag = new Map(deedsPre.rows.map(r => [r.tag, r]));
+    assert(byTag.get("2026-12-25-morning_deeds")?.fire_at_utc === fajrSec, "morning_deeds fire_at_utc must equal fajr");
+    assert(byTag.get("2026-12-25-ghuroob")?.fire_at_utc === sunsetSec - 15 * 60, "ghuroob fire_at_utc must equal sunset - 15m");
+    assert(byTag.get("2026-12-25-eve_deeds")?.fire_at_utc === sunsetSec, "eve_deeds fire_at_utc must equal sunset");
+    assert(byTag.get("2026-12-25-sahar")?.fire_at_utc === fajrSec - 45 * 60, "sahar fire_at_utc must equal fajr - 45m");
+  }
 
   // 1b. layl station parity with AstroEngine sunnah.nightPrayer (default & non-zero adjustment)
   for (const adj of [0, -15]) {
@@ -3734,7 +3822,7 @@ export async function validateWebPush() {
     assert(initRes.replenishedBuckets === 1 && initRes.insertedRows >= 21 * 8 * 4 - 8, `Initial replenishment must seed 21 days (got ${JSON.stringify(initRes)})`);
     assert(incDb.stats.batchCalls - initBatchesBefore === 2 && incDb.stats.directCalls === initDirectBefore && incDb.stats.maxParamsPerStmt <= 99, `Initial 21-day replenishment must use 2 db.batch() calls (1 preamble + 1 write) and 0 direct calls with <= 99 params/stmt (got batches=${incDb.stats.batchCalls - initBatchesBefore}, direct=${incDb.stats.directCalls - initDirectBefore}, maxParams=${incDb.stats.maxParamsPerStmt})`);
 
-    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days = 224 rows in 2 batches (1 preamble + 1 write of 22 stmts)
+    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days = 336 rows (12 stations * 4 * 7) in 2 batches (1 preamble + 1 write of 32 stmts)
     const rolloverNow = new Date("2027-01-01T02:15:00Z");
     const expectedOffset = computeIncrementalStartDayOffset(incDb.buckets.get(baghdadBucketId).schedule_through_utc, rolloverNow, baghdadIn.timezone);
     assert(expectedOffset === 14, `Expected incremental startDayOffset=14 after 7-day rollover, got ${expectedOffset}`);
@@ -3743,8 +3831,8 @@ export async function validateWebPush() {
     const sizeBeforeRollover = incDb.schedules.size;
     const rolloverRes = await replenishAndCleanupSchedules({ DB: incDb }, { now: rolloverNow });
     const netInserted = (incDb.schedules.size - sizeBeforeRollover) + rolloverRes.prunedRows;
-    assert(rolloverRes.replenishedBuckets === 1 && rolloverRes.insertedRows === 224 && netInserted === 224, `7-day rollover must insert exactly 224 new rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`);
-    assert(incDb.stats.batchCalls - rolloverBatchesBefore === 2 && incDb.stats.directCalls === rolloverDirectBefore && incDb.stats.lastBatchSize === 22, `7-day rollover must commit in 2 db.batch() calls (1 preamble + 1 write of 22 stmts) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, stmts=${incDb.stats.lastBatchSize}`);
+    assert(rolloverRes.replenishedBuckets === 1 && rolloverRes.insertedRows === 336 && netInserted === 336, `7-day rollover must insert exactly 336 new rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`);
+    assert(incDb.stats.batchCalls - rolloverBatchesBefore === 2 && incDb.stats.directCalls === rolloverDirectBefore && incDb.stats.lastBatchSize === 32, `7-day rollover must commit in 2 db.batch() calls (1 preamble + 1 write of 32 stmts) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, stmts=${incDb.stats.lastBatchSize}`);
 
     // 5b. Stalest-first ordering (>200 due buckets) + chunked multi-bucket D1 batching (no split buckets, <= 24 stmts/batch, <= 99 params/stmt)
     {
@@ -4013,7 +4101,7 @@ export async function validateWebPush() {
       workerdEnv
     );
     const subJson = await subRes.json();
-    assert(subRes.status === 200 && subRes.headers.get("cache-control") === "no-store" && subJson.ok === true && subJson.fcmToken === "fcm-token-workerd-001" && Array.isArray(subJson.topics) && subJson.topics.length === 3 && subJson.precomputedRows >= 20 * 8 && workerdDb.buckets.size === 1 && workerdDb.schedules.size >= 20 * 8 && workerdAddedTopics.length === 3, `End-to-end workerd POST /api/push/subscribe failed: status=${subRes.status}, body=${JSON.stringify(subJson)}`);
+    assert(subRes.status === 200 && subRes.headers.get("cache-control") === "no-store" && subJson.ok === true && subJson.fcmToken === "fcm-token-workerd-001" && Array.isArray(subJson.topics) && subJson.topics.length === 7 && subJson.precomputedRows >= 20 * 12 && workerdDb.buckets.size === 1 && workerdDb.schedules.size >= 20 * 12 && workerdAddedTopics.length === 7, `End-to-end workerd POST /api/push/subscribe failed: status=${subRes.status}, body=${JSON.stringify(subJson)}`);
 
     const unsubRes = await workerHandler.fetch(
       makePushRequest("/api/push/unsubscribe", {
@@ -4024,7 +4112,7 @@ export async function validateWebPush() {
       workerdEnv
     );
     const unsubJson = await unsubRes.json();
-    assert(unsubRes.status === 200 && unsubRes.headers.get("cache-control") === "no-store" && unsubJson.ok === true && workerdRemovedTopics.length === 3 && workerdDb.buckets.get(subJson.bucketId)?.subscriber_count === 0, `End-to-end workerd POST /api/push/unsubscribe failed: status=${unsubRes.status}, body=${JSON.stringify(unsubJson)}`);
+    assert(unsubRes.status === 200 && unsubRes.headers.get("cache-control") === "no-store" && unsubJson.ok === true && workerdRemovedTopics.length === 7 && workerdDb.buckets.get(subJson.bucketId)?.subscriber_count === 0, `End-to-end workerd POST /api/push/unsubscribe failed: status=${unsubRes.status}, body=${JSON.stringify(unsubJson)}`);
 
     // Top-level & D1 error handling must return structured JSON 500 instead of throwing (Cloudflare 1101)
     const origConsoleError = console.error;
@@ -4221,6 +4309,69 @@ export async function validateWebPush() {
         mockCtx
       );
       assert(failRes.status === 502 && failDb.stats.batchCalls === 0 && failDb.buckets.size === 0 && failDb.schedules.size === 0, `Failed FCM registration must return 502 and execute 0 D1 writes (status=${failRes.status}, batches=${failDb.stats.batchCalls}, buckets=${failDb.buckets.size})`);
+
+      // Existing bucket missing newly added deed stations must backfill immediately on re-subscribe
+      const backfillDb = createMockD1();
+      const backfillNowSec = Math.floor(Date.now() / 1000);
+      const farFutureIso = new Date((backfillNowSec + 20 * 86400) * 1000).toISOString().slice(0, 10);
+      backfillDb.buckets.set(baghdadBucketId, {
+        bucket_id: baghdadBucketId,
+        lat: baghdadIn.lat,
+        lng: baghdadIn.lng,
+        timezone: baghdadIn.timezone,
+        city_label: "بغداد",
+        calc_settings_json: JSON.stringify(baghdadIn.calcSettings),
+        pre_offsets_json: "[]",
+        subscriber_count: 1,
+        schedule_through_utc: farFutureIso,
+        created_at_utc: backfillNowSec - 86400,
+        updated_at_utc: backfillNowSec - 86400,
+        last_active_utc: backfillNowSec - 3600
+      });
+      backfillDb.schedules.set(99999, {
+        id: 99999,
+        bucket_id: baghdadBucketId,
+        topic: `amli_${baghdadBucketId}_subh`,
+        station_id: "subh",
+        station_name: "صلاة الصبح",
+        is_pre_alert: 0,
+        pre_alert_minutes: 0,
+        formatted_time: "05:30 ص",
+        tag: "2099-01-01-subh",
+        fire_at_utc: backfillNowSec + 3600,
+        status: "pending",
+        claimed_at_utc: null,
+        sent_at_utc: null,
+        error_message: null
+      });
+      const bfTails = [];
+      const bfCtx = { waitUntil: p => bfTails.push(p) };
+      const bfRes = await workerHandler.fetch(
+        new Request("https://amli.example/api/push/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            fcmToken: "existing-fcm-tok",
+            previousBucketId: baghdadBucketId,
+            previousTopics: [`amli_${baghdadBucketId}_subh`],
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: true, preAlertMinutes: 0 }
+          })
+        }),
+        { ...workerdEnv, DB: backfillDb },
+        bfCtx
+      );
+      const bfJson = await bfRes.json();
+      await Promise.all(bfTails);
+      const bfStationIds = new Set(Array.from(backfillDb.schedules.values()).map(r => r.station_id));
+      assert(
+        bfRes.status === 200 && bfJson.ok === true && bfJson.precomputedRows > 0 &&
+        bfStationIds.has("morning_deeds") && bfStationIds.has("ghuroob") && bfStationIds.has("eve_deeds") && bfStationIds.has("sahar") &&
+        backfillDb.schedules.get(99999)?.tag === "2099-01-01-subh",
+        `Existing bucket missing deed stations must backfill immediately while preserving existing rows (status=${bfRes.status}, precomputedRows=${bfJson.precomputedRows}, stations=${JSON.stringify([...bfStationIds])})`
+      );
     } finally {
       globalThis.fetch = prevFetch;
       resetFcmTokenCache();
@@ -4303,6 +4454,71 @@ export async function validateWebPush() {
   // Duplicate tag must be suppressed
   await dispatchPush(makePushPayload());
   assert(shownNotifs.length === 1, "SW push handler must suppress duplicate tag already in ALERT_FIRED_KEY");
+
+  // SW showSwAlertNotification must retry cleanly without `actions` when showNotification throws on actions,
+  // and must NOT persist fired[tag] when showNotification fails completely (so retry succeeds later).
+  {
+    const retryCalls = [];
+    let failMode = "actions-only";
+    const retrySandbox = loadSwSandbox(readText("sw.js"), {
+      origin: "https://example.com",
+      onShowNotification: (title, opts) => {
+        retryCalls.push({ title, opts });
+        if (failMode === "actions-only" && opts?.actions) {
+          throw new TypeError("Actions not supported");
+        }
+        if (failMode === "always-fail") {
+          throw new Error("Transient display failure");
+        }
+      }
+    });
+    const retryPushHandler = retrySandbox.listeners.get("push")?.[0];
+    const dispatchRetryPush = payload => {
+      let wp = null;
+      retryPushHandler({
+        data: { json: () => payload, text: () => JSON.stringify(payload) },
+        waitUntil: p => { wp = p; }
+      });
+      return wp;
+    };
+
+    // Case A: actions-only failure retries once without actions and succeeds
+    const fajrPayload = makePushPayload({
+      title: "إعمالي — صلاة الصبح",
+      body: "حان الآن وقت صلاة الصبح (05:15 ص)",
+      tag: "2026-12-25-subh",
+      stationId: "subh",
+      stationName: "صلاة الصبح",
+      alertKind: "adhan",
+      url: "/?playAdhan=subh"
+    });
+    const actionsFallbackOk = await dispatchRetryPush(fajrPayload);
+    assert(
+      actionsFallbackOk === true && retryCalls.length === 2 &&
+      Array.isArray(retryCalls[0].opts.actions) && retryCalls[1].opts.actions === undefined,
+      `SW showSwAlertNotification must retry once without actions when showNotification throws (ok=${actionsFallbackOk}, calls=${retryCalls.length})`
+    );
+
+    // Case B: total display failure must NOT persist fired[tag], so a subsequent retry displays
+    retryCalls.length = 0;
+    failMode = "always-fail";
+    const dhuhrPayload = makePushPayload({
+      title: "إعمالي — صلاة الظهر",
+      body: "حان الآن وقت صلاة الظهر (12:05 م)",
+      tag: "2026-12-25-dhuhr",
+      stationId: "dhuhr",
+      stationName: "صلاة الظهر",
+      alertKind: "adhan",
+      url: "/?playAdhan=dhuhr"
+    });
+    const failedOk = await dispatchRetryPush(dhuhrPayload);
+    assert(failedOk === false && retryCalls.length === 2, `Total showNotification failure must return false after actions fallback retry (ok=${failedOk}, calls=${retryCalls.length})`);
+
+    failMode = "succeed";
+    retryCalls.length = 0;
+    const retriedOk = await dispatchRetryPush(dhuhrPayload);
+    assert(retriedOk === true && retryCalls.length === 1, `Subsequent push with same tag after transient failure must NOT be suppressed by ALERT_FIRED_KEY (ok=${retriedOk}, calls=${retryCalls.length})`);
+  }
 
   // Excused pause must mute obligatory prayer push
   const msgHandler = swSandbox.listeners.get("message")?.[0];
@@ -4567,6 +4783,28 @@ export async function validateWebPush() {
           fetchImpl: async () => { repeatFetchCount++; return new Response("Should not fetch", { status: 500 }); }
         });
         assert(cachedRes.ok === true && cachedRes.cached === true && repeatFetchCount === 0, `Matching stored signature must return cached:true with 0 fetch calls (got fetches=${repeatFetchCount}, res=${JSON.stringify(cachedRes)})`);
+
+        // Stale stored state (> 7 days old) must NOT short-circuit even with matching signature
+        {
+          const curStored = getStoredWebPushState();
+          globalThis.localStorage.setItem("mafatih_web_push_v1", JSON.stringify({
+            ...curStored,
+            updatedAt: Date.now() - 8 * 24 * 60 * 60 * 1000
+          }));
+          resetPushClientSessionCache();
+          const ttlCalls = [];
+          const ttlRes = await syncWebPushSubscription({
+            force: false,
+            fetchImpl: async (url) => {
+              ttlCalls.push(String(url));
+              if (String(url) === "/api/push/config") {
+                return jsonResponse({ configured: true, vapidPublicKey: vapidV1 });
+              }
+              return jsonResponse({ ok: true, fcmToken: "tok-1", bucketId: baghdadBucketId, topics: [`amli_${baghdadBucketId}_subh`] });
+            }
+          });
+          assert(ttlRes.ok === true && ttlRes.cached !== true && ttlCalls.includes("/api/push/subscribe"), `Stored push state older than 7 days must re-sync instead of returning cached (calls=${JSON.stringify(ttlCalls)}, res=${JSON.stringify(ttlRes)})`);
+        }
 
         // Changed signature with existing fcmToken -> 0 /api/push/config calls, direct /api/push/subscribe; 503 degrades cleanly
         state.alertPrefs = { ...state.alertPrefs, preAlertMinutes: 15 };
