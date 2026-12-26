@@ -1,6 +1,6 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
-import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
+import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, normalizeHijriOffset, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedPhaseMatch, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
 import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
@@ -1560,15 +1560,16 @@ function saveStoredWebPushState(next) {
   writeLocalStorageJson(PUSH_STATE_STORAGE_KEY, next);
 }
 
-function buildPushSyncSignature(coords, timezone, calcSettings, prefs) {
+function buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset = getHijriOffset()) {
   const lat = Number(coords?.lat);
   const lng = Number(coords?.lng);
-  const qLat = Number.isFinite(lat) ? (Math.round(lat * 100) / 100).toFixed(2) : "";
-  const qLng = Number.isFinite(lng) ? (Math.round(lng * 100) / 100).toFixed(2) : "";
+  const qLat = Number.isFinite(lat) ? (Math.round(lat * 10) / 10).toFixed(1) : "";
+  const qLng = Number.isFinite(lng) ? (Math.round(lng * 10) / 10).toFixed(1) : "";
   const calcKey = serializeNormalizedCalcSettingsKey(normalizeCalcSettings(calcSettings));
   const p = normalizeAlertPrefs(prefs);
+  const hOffset = normalizeHijriOffset(hijriOffset);
   const stationBits = PUSH_STATIONS.map(st => (p[st.prefKey] ? "1" : "0")).join("");
-  return `${qLat},${qLng}|${timezone}|${calcKey}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
+  return `${qLat},${qLng}|${timezone}|${calcKey}|h${hOffset}|${p.enabled !== false ? 1 : 0}|${p.preAlertMinutes}|${stationBits}`;
 }
 
 async function fetchPushConfig({ force = false, fetchImpl = defaultFetch } = {}) {
@@ -1673,7 +1674,8 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
 
   const timezone = getActiveTimeZone();
   const calcSettings = normalizeCalcSettings(state.calcSettings);
-  const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs);
+  const hijriOffset = getHijriOffset();
+  const sig = buildPushSyncSignature(coords, timezone, calcSettings, prefs, hijriOffset);
   const stored = getStoredWebPushState();
   const isStaleSync = !stored?.updatedAt || (Date.now() - stored.updatedAt) > PUSH_RESYNC_TTL_MS;
 
@@ -1746,7 +1748,8 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
         ...(shouldForceTopicSync ? { forceTopicSync: true } : {}),
         coords: { lat: Number(coords.lat), lng: Number(coords.lng) },
         timezone,
-        cityLabel: state.location?.label || state.location?.name || "",
+        cityLabel: state.location?.cityAr || state.location?.countryAr || "",
+        hijriOffset,
         calcSettings,
         alertPrefs: prefs
       })
@@ -1788,7 +1791,7 @@ async function runSinglePushSyncPass({ force = false, fetchImpl = defaultFetch, 
 
     const liveCoords = state.coords;
     const liveSig = (liveCoords && Number.isFinite(Number(liveCoords.lat)) && Number.isFinite(Number(liveCoords.lng)))
-      ? buildPushSyncSignature(liveCoords, getActiveTimeZone(), normalizeCalcSettings(state.calcSettings), livePrefs)
+      ? buildPushSyncSignature(liveCoords, getActiveTimeZone(), normalizeCalcSettings(state.calcSettings), livePrefs, getHijriOffset())
       : "";
     const sigChanged = liveSig !== sig;
     const resolvedEndpoint = subscriptionJson?.endpoint || browserEndpoint || stored?.endpoint || "";

@@ -19,18 +19,28 @@ import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
   normalizeAlertPrefs,
+  HIJRI_MONTHS,
   HIJRI_OCCASION_TITLE,
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
   monthLen,
-  resolveHijriCivilDate,
+  normalizeHijriOffset,
+  addHijriDays,
+  resolveShiftedHijriCivilDate,
+  computeShuruqStart,
+  computeNafilahStartTimes,
+  getFastingDayInfo,
   PUSH_STATIONS,
   resolveTimedDeedInstancesForDay,
   VALID_PRE_ALERT_OFFSETS,
   buildStationNotificationCopy
 } from "../assets/js/state.js";
 
-const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(st => st.source !== "hijri" && st.source !== "deeds").length;
+const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(
+  st => st.source === "pt" || st.source === "sunnah" || st.source === "computed"
+).length;
+const OBLIGATORY_PRIORITY_STATIONS = new Set(["subh", "dhuhr", "asr", "maghrib", "isha"]);
+const NAFILAH_STATION_SET = new Set(["nafila_fajr", "nafila_dhuhr", "nafila_asr", "nafila_maghrib", "ghufayla", "watira"]);
 const DEED_SLOT_MAX_JSON_BYTES = 2400;
 const utf8Encoder = new TextEncoder();
 
@@ -154,10 +164,11 @@ const MAX_WAIT_MS = 58_000;
 const MAX_STALE_SEC = 180;
 const SENDING_LEASE_SEC = 90;
 const MAX_DUE_ROWS_PER_RUN = 45;
-const D1_MULTI_INSERT_ROWS = 11; // 11 rows * 9 bound params = 99 <= D1's 100-param limit
+const D1_MULTI_INSERT_ROWS = 10; // 10 rows * 10 bound params = 100 <= D1's 100-param limit
 const REPLENISH_BUCKET_LIMIT = 200;
 const D1_REPLENISH_BATCH_STMTS = 24;
-const REPLENISH_CPU_BUDGET_MS = 5;
+const REPLENISH_MAX_BUCKET_DAYS_PER_RUN = 140;
+const REPLENISH_MAX_ROWS_PER_RUN = 4000;
 const LOCAL_TIME_FMT_CACHE_MAX = 64;
 const CIVIL_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -169,11 +180,6 @@ const TOKEN_REFRESH_MARGIN_MS = 60_000;
 const VALID_TOPIC_RE = /^[a-zA-Z0-9\-_.~%]{1,250}$/;
 
 const defaultSleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-const defaultNowMs = () => (
-  typeof performance !== "undefined" && typeof performance.now === "function"
-    ? performance.now()
-    : Date.now()
-);
 // Always invoke globalThis.fetch with globalThis as receiver to avoid
 // `TypeError: Illegal invocation` in Cloudflare Workers (workerd).
 const defaultFetch = (...args) => globalThis.fetch(...args);
@@ -305,7 +311,9 @@ async function fetchJsonOrThrow(url, init, { fetchImpl = defaultFetch, errorLabe
   const res = await fetchImpl(url, init);
   if (!res.ok) {
     const errText = await res.text().catch(() => "");
-    throw new Error(`${errorLabel} (${res.status}): ${errText.slice(0, 200)}`);
+    const err = new Error(`${errorLabel} (${res.status}): ${errText.slice(0, 200)}`);
+    err.status = res.status;
+    throw err;
   }
   return jsonFallback !== undefined
     ? res.json().catch(() => jsonFallback)
@@ -610,10 +618,10 @@ async function sendFcmTopicMessage({
 function quantizeCoord(val) {
   const n = Number(val);
   if (!Number.isFinite(n)) return NaN;
-  return Math.round(n * 100) / 100;
+  return Math.round(n * 10) / 10;
 }
 
-function normalizeBucketInput({ coords, timezone, calcSettings, cityLabel = "" }) {
+function normalizeBucketInput({ coords, timezone, calcSettings, cityLabel = "", hijriOffset = 0 }) {
   const rawLat = Number(coords?.lat ?? coords?.latitude);
   const rawLng = Number(coords?.lng ?? coords?.longitude);
   if (!Number.isFinite(rawLat) || !Number.isFinite(rawLng) || Math.abs(rawLat) > 90 || Math.abs(rawLng) > 180) {
@@ -625,18 +633,22 @@ function normalizeBucketInput({ coords, timezone, calcSettings, cityLabel = "" }
   const normalizedCalc = normalizeCalcSettings(calcSettings);
   const calcKey = serializeNormalizedCalcSettingsKey(normalizedCalc);
   const cleanLabel = typeof cityLabel === "string" ? cityLabel.trim().slice(0, 80) : "";
+  const normalizedHijriOffset = normalizeHijriOffset(hijriOffset);
   return {
     lat,
     lng,
     timezone: tz,
     calcSettings: normalizedCalc,
     calcKey,
-    cityLabel: cleanLabel
+    cityLabel: cleanLabel,
+    hijriOffset: normalizedHijriOffset
   };
 }
 
 async function computeBucketId(bucketInput, cryptoImpl = globalThis.crypto) {
-  const sig = `${bucketInput.lat.toFixed(2)},${bucketInput.lng.toFixed(2)}|${bucketInput.timezone}|${bucketInput.calcKey}`;
+  const hOffset = normalizeHijriOffset(bucketInput.hijriOffset);
+  const hijriSuffix = hOffset !== 0 ? `|h${hOffset}` : "";
+  const sig = `${bucketInput.lat.toFixed(1)},${bucketInput.lng.toFixed(1)}|${bucketInput.timezone}|${bucketInput.calcKey}${hijriSuffix}`;
   const digest = await cryptoImpl.subtle.digest("SHA-256", new TextEncoder().encode(sig));
   const bytes = new Uint8Array(digest);
   let hex = "";
@@ -661,15 +673,16 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs) {
   const preMins = VALID_PRE_ALERT_OFFSETS.includes(Number(prefs.preAlertMinutes))
     ? Number(prefs.preAlertMinutes)
     : 0;
-  const topics = [];
+  const topicSet = new Set();
   for (const st of PUSH_STATIONS) {
     if (!prefs[st.prefKey]) continue;
-    topics.push(buildTopicName(bucketId, st.id, 0));
-    if (preMins > 0 && st.source !== "hijri" && st.source !== "deeds") {
-      topics.push(buildTopicName(bucketId, st.id, preMins));
+    const topicStationId = st.topicStationId || st.id;
+    topicSet.add(buildTopicName(bucketId, topicStationId, 0));
+    if (preMins > 0 && st.supportsPreAlert !== false && st.source !== "hijri" && st.source !== "deeds" && st.source !== "nafila") {
+      topicSet.add(buildTopicName(bucketId, topicStationId, preMins));
     }
   }
-  return { topics, preAlertMinutes: preMins };
+  return { topics: Array.from(topicSet), preAlertMinutes: preMins };
 }
 
 function formatUtcFallbackHHMM(date) {
@@ -756,15 +769,20 @@ function computeIncrementalStartDayOffset(scheduleThroughUtc, now = new Date(), 
   return diffDays + 1;
 }
 
-function hasUpcomingHijriOccasionInHorizon(now = new Date(), timezone = "UTC", horizonDays = PRECOMPUTE_HORIZON_DAYS) {
-  for (let dayOffset = 1; dayOffset < horizonDays; dayOffset++) {
-    const targetDate = TzDate.shiftCalendarDate(now, dayOffset, timezone);
-    const civil = TzDate.getCivilDate(targetDate, timezone);
-    const dayHijri = resolveHijriCivilDate(civil.year, civil.month, civil.day);
+function hasUpcomingHijriOccasionInHorizon(now = new Date(), timezone = "UTC", horizonDays = PRECOMPUTE_HORIZON_DAYS, hijriOffset = 0) {
+  const hOffset = normalizeHijriOffset(hijriOffset);
+  let prevNextNightHijri = null;
+  for (let dayOffset = 0; dayOffset < horizonDays; dayOffset++) {
+    let dayHijri = prevNextNightHijri;
+    if (!dayHijri) {
+      const targetDate = TzDate.shiftCalendarDate(now, dayOffset, timezone);
+      const civil = TzDate.getCivilDate(targetDate, timezone);
+      dayHijri = resolveShiftedHijriCivilDate(civil.year, civil.month, civil.day, hOffset);
+    }
     const dayOcc = dayHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${dayHijri.month}-${dayHijri.day}`);
     if (dayOcc && dayOcc.phase === "day") return true;
-    const nextCivil = TzDate.shiftCivilDate(civil, 1);
-    const nextNightHijri = resolveHijriCivilDate(nextCivil.year, nextCivil.month, nextCivil.day);
+    const nextNightHijri = dayHijri ? addHijriDays(dayHijri, 1) : null;
+    prevNextNightHijri = nextNightHijri;
     const eveOcc = nextNightHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${nextNightHijri.month}-${nextNightHijri.day}`);
     if (eveOcc && eveOcc.phase === "eve") return true;
   }
@@ -810,12 +828,14 @@ function precomputeBucketSchedules({
   lng,
   timezone,
   calcSettings,
+  hijriOffset = 0,
   preOffsets = [],
   startDate = new Date(),
   startDayOffset = 0,
   horizonDays = PRECOMPUTE_HORIZON_DAYS
 }) {
   const normalizedCalc = normalizeCalcSettings(calcSettings);
+  const normalizedHijriOffset = normalizeHijriOffset(hijriOffset);
   const params = AstroEngine.buildCalcParameters({ lat, lng }, normalizedCalc);
   const activePreOffsets = normalizePreOffsetsList(preOffsets);
   const rows = [];
@@ -846,58 +866,88 @@ function precomputeBucketSchedules({
         timezone ? { timeZone: timezone } : undefined
       );
 
+      let prevNextNightHijri = null;
       for (let i = 0; i < schedules.length; i++) {
         const schedule = schedules[i];
-        if (!schedule?.pt) continue;
         const civil = civilDates[i];
+        const dayHijri = prevNextNightHijri || resolveShiftedHijriCivilDate(civil.year, civil.month, civil.day, normalizedHijriOffset);
+        const nextNightHijri = dayHijri ? addHijriDays(dayHijri, 1) : null;
+        prevNextNightHijri = nextNightHijri;
+        if (!schedule?.pt) continue;
         const civilDateKey = civilDateKeys[i];
+        const dayMonthLen = dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30;
+        const nightMonthLen = nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30;
+        const fastingInfo = dayHijri
+          ? getFastingDayInfo({ month: dayHijri.month, day: dayHijri.day, dow: civil.dow, daysInMonth: dayMonthLen })
+          : null;
+        const nafilahStarts = computeNafilahStartTimes({
+          dayPt: schedule.pt,
+          eveningPt: schedule.pt,
+          eveningSunnah: schedule.sunnah
+        });
 
         for (const st of PUSH_STATIONS) {
           if (st.source === "hijri" || st.source === "deeds") continue;
-          const baseTime = st.source === "pt"
-            ? schedule.pt?.[st.prop]
-            : schedule.sunnah?.[st.prop];
-          if (!TzDate.isValidDateObj(baseTime)) continue;
-          const offsetMinutes = Number(st.offsetMinutes) || 0;
-          const rawTime = offsetMinutes !== 0
-            ? new Date(baseTime.getTime() + offsetMinutes * 60_000)
-            : baseTime;
+          if (st.source === "fasting" && !fastingInfo) continue;
+
+          let rawTime = null;
+          if (st.source === "computed" && st.prop === "shuruq") {
+            rawTime = computeShuruqStart(schedule.pt);
+          } else if (st.source === "nafila") {
+            rawTime = nafilahStarts[st.id] || null;
+          } else {
+            const baseTime = (st.source === "pt" || st.source === "fasting")
+              ? schedule.pt?.[st.prop]
+              : schedule.sunnah?.[st.prop];
+            if (TzDate.isValidDateObj(baseTime)) {
+              const offsetMinutes = Number(st.offsetMinutes) || 0;
+              rawTime = offsetMinutes !== 0
+                ? new Date(baseTime.getTime() + offsetMinutes * 60_000)
+                : baseTime;
+            }
+          }
+          if (!TzDate.isValidDateObj(rawTime)) continue;
 
           const exactFireSec = Math.round(rawTime.getTime() / 1000);
           const formattedTime = formatLocalTimeArabic(rawTime, timezone);
+          const topicStationId = st.topicStationId || st.id;
+          const fastingType = st.source === "fasting" ? (fastingInfo?.type || "") : "";
 
           if (exactFireSec >= minFireSec) {
             rows.push({
               bucket_id: bucketId,
-              topic: buildTopicName(bucketId, st.id, 0),
+              topic: buildTopicName(bucketId, topicStationId, 0),
               station_id: st.id,
               station_name: st.name,
               is_pre_alert: 0,
               pre_alert_minutes: 0,
               formatted_time: formattedTime,
               tag: `${civilDateKey}-${st.id}`,
-              fire_at_utc: exactFireSec
+              fire_at_utc: exactFireSec,
+              fasting_type: fastingType
             });
           }
 
-          for (const preMins of activePreOffsets) {
-            const preFireSec = exactFireSec - preMins * 60;
-            if (preFireSec < minFireSec) continue;
-            rows.push({
-              bucket_id: bucketId,
-              topic: buildTopicName(bucketId, st.id, preMins),
-              station_id: st.id,
-              station_name: st.name,
-              is_pre_alert: 1,
-              pre_alert_minutes: preMins,
-              formatted_time: formattedTime,
-              tag: `${civilDateKey}-${st.id}-pre-${preMins}`,
-              fire_at_utc: preFireSec
-            });
+          if (st.supportsPreAlert !== false) {
+            for (const preMins of activePreOffsets) {
+              const preFireSec = exactFireSec - preMins * 60;
+              if (preFireSec < minFireSec) continue;
+              rows.push({
+                bucket_id: bucketId,
+                topic: buildTopicName(bucketId, topicStationId, preMins),
+                station_id: st.id,
+                station_name: st.name,
+                is_pre_alert: 1,
+                pre_alert_minutes: preMins,
+                formatted_time: formattedTime,
+                tag: `${civilDateKey}-${st.id}-pre-${preMins}`,
+                fire_at_utc: preFireSec,
+                fasting_type: fastingType
+              });
+            }
           }
         }
 
-        const dayHijri = resolveHijriCivilDate(civil.year, civil.month, civil.day);
         const dayOcc = dayHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${dayHijri.month}-${dayHijri.day}`);
         if (dayOcc && dayOcc.phase === "day") {
           const anchor = TzDate.isValidDateObj(schedule.pt.sunrise)
@@ -916,14 +966,13 @@ function precomputeBucketSchedules({
                 pre_alert_minutes: 0,
                 formatted_time: formatLocalTimeArabic(anchor, timezone),
                 tag: `${civilDateKey}-${occStationId}`,
-                fire_at_utc: exactFireSec
+                fire_at_utc: exactFireSec,
+                fasting_type: ""
               });
             }
           }
         }
 
-        const nextCivil = TzDate.shiftCivilDate(civil, 1);
-        const nextNightHijri = resolveHijriCivilDate(nextCivil.year, nextCivil.month, nextCivil.day);
         const eveOcc = nextNightHijri && MAJOR_HIJRI_OCCASION_MAP.get(`${nextNightHijri.month}-${nextNightHijri.day}`);
         if (eveOcc && eveOcc.phase === "eve" && TzDate.isValidDateObj(schedule.pt.maghrib)) {
           const anchor = new Date(schedule.pt.maghrib.getTime() + 15 * 60_000);
@@ -939,14 +988,13 @@ function precomputeBucketSchedules({
               pre_alert_minutes: 0,
               formatted_time: formatLocalTimeArabic(anchor, timezone),
               tag: `${civilDateKey}-${occStationId}`,
-              fire_at_utc: exactFireSec
+              fire_at_utc: exactFireSec,
+              fasting_type: ""
             });
           }
         }
 
         if (TIMED_DEEDS_CATALOG.length > 0) {
-          const dayMonthLen = dayHijri ? monthLen(dayHijri.year, dayHijri.month) : 30;
-          const nightMonthLen = nextNightHijri ? monthLen(nextNightHijri.year, nextNightHijri.month) : 30;
           const candidateDeeds = selectCandidateTimedDeeds(dayHijri, nextNightHijri, civil.dow);
           const deedInstances = resolveTimedDeedInstancesForDay({
             items: candidateDeeds,
@@ -991,7 +1039,8 @@ function precomputeBucketSchedules({
                   pre_alert_minutes: 0,
                   formatted_time: formattedTime,
                   tag: `${civilDateKey}-${slotStationId}`,
-                  fire_at_utc: slot.fireSec
+                  fire_at_utc: slot.fireSec,
+                  fasting_type: ""
                 });
               }
             }
@@ -1042,14 +1091,22 @@ function buildPushNotificationPayload(row) {
   if (stationId.startsWith("hijri_occ_")) {
     const occMatch = /^hijri_occ_(\d+)_(\d+)$/.exec(stationId);
     const occ = occMatch ? MAJOR_HIJRI_OCCASION_MAP.get(`${occMatch[1]}-${occMatch[2]}`) : null;
-    const occKey = occ ? `${occ.month}-${occ.day}` : (occMatch ? `${occMatch[1]}-${occMatch[2]}` : "");
+    const occMonth = occ ? occ.month : (occMatch ? Number(occMatch[1]) : 0);
+    const occDay = occ ? occ.day : (occMatch ? Number(occMatch[2]) : 0);
+    const occKey = occMonth > 0 && occDay > 0 ? `${occMonth}-${occDay}` : "";
     const occPhase = occ?.phase || "day";
+    const monthName = occMonth >= 1 && occMonth <= 12 ? (HIJRI_MONTHS[occMonth - 1] || "") : "";
+    const dateLabel = occDay > 0 && monthName ? `${occDay} ${monthName}` : "";
     return {
       title: HIJRI_OCCASION_TITLE,
-      body: `${row.station_name} — اضغط لاستعراض الأعمال المستحبة`,
+      body: dateLabel
+        ? `${row.station_name} (${dateLabel}) — اضغط لاستعراض الأعمال المستحبة`
+        : `${row.station_name} — اضغط لاستعراض الأعمال المستحبة`,
       tag: row.tag,
       stationId,
       stationName: row.station_name,
+      occasionKey: occKey,
+      occasionPhase: occPhase,
       isPreAlert: "0",
       preAlertMinutes: "0",
       isHijriOccasion: "1",
@@ -1088,13 +1145,15 @@ function buildPushNotificationPayload(row) {
 }
 
 const SCHEDULE_INSERT_PREFIX =
-  "INSERT OR IGNORE INTO push_schedules (bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, status) VALUES ";
-const SCHEDULE_ROW_PLACEHOLDER = "(?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')";
+  "INSERT INTO push_schedules (bucket_id, topic, station_id, station_name, is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, fasting_type, status) VALUES ";
+const SCHEDULE_ROW_PLACEHOLDER = "(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending')";
+const SCHEDULE_UPSERT_SUFFIX =
+  " ON CONFLICT(topic, tag) DO UPDATE SET station_name = excluded.station_name, is_pre_alert = excluded.is_pre_alert, pre_alert_minutes = excluded.pre_alert_minutes, formatted_time = excluded.formatted_time, fire_at_utc = excluded.fire_at_utc, fasting_type = excluded.fasting_type WHERE push_schedules.status = 'pending'";
 
 /**
  * Builds the D1 prepared statements to upsert precomputed schedule rows and update
- * `push_buckets.schedule_through_utc`, packing up to 11 rows (99 bound params <= D1's
- * 100-param limit) per multi-row `INSERT OR IGNORE` statement.
+ * `push_buckets.schedule_through_utc`, packing up to 10 rows (100 bound params <= D1's
+ * 100-param limit) per multi-row `INSERT ... ON CONFLICT(topic, tag) DO UPDATE` statement.
  */
 function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
   const stmts = [];
@@ -1112,10 +1171,11 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
         r.pre_alert_minutes,
         r.formatted_time,
         r.tag,
-        r.fire_at_utc
+        r.fire_at_utc,
+        typeof r.fasting_type === "string" ? r.fasting_type : ""
       );
     }
-    stmts.push(db.prepare(SCHEDULE_INSERT_PREFIX + placeholders).bind(...params));
+    stmts.push(db.prepare(SCHEDULE_INSERT_PREFIX + placeholders + SCHEDULE_UPSERT_SUFFIX).bind(...params));
   }
 
   stmts.push(
@@ -1130,7 +1190,7 @@ function buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, n
 /**
  * Upserts precomputed schedule rows and updates `push_buckets.schedule_through_utc`
  * in chunked `db.batch()` calls (`<= D1_REPLENISH_BATCH_STMTS` statements per batch),
- * packing up to 11 rows (99 bound params <= D1's 100-param limit) per multi-row `INSERT OR IGNORE`.
+ * packing up to 10 rows (100 bound params <= D1's 100-param limit) per multi-row upsert.
  */
 async function persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, nowSec = Math.floor(Date.now() / 1000)) {
   const stmts = buildBucketScheduleStatements(db, bucketId, rows, scheduleThroughUtc, nowSec);
@@ -1140,10 +1200,21 @@ async function persistBucketSchedules(db, bucketId, rows, scheduleThroughUtc, no
   return rows.length;
 }
 
+function getSchedulePriorityRank(row) {
+  const sid = typeof row?.station_id === "string" ? row.station_id : "";
+  if (OBLIGATORY_PRIORITY_STATIONS.has(sid) || (sid === "imsak" && row?.fasting_type === "obligatory")) {
+    return 0;
+  }
+  if (sid.startsWith("deeds_slot_") || NAFILAH_STATION_SET.has(sid)) {
+    return 2;
+  }
+  return 1;
+}
+
 /**
  * Reclaims abandoned `sending` rows past `SENDING_LEASE_SEC` (90s) and atomically claims
  * up to `limit` due `pending` rows in a single `db.batch()` round-trip, ordered by
- * `fire_at_utc ASC, is_pre_alert ASC, id ASC`.
+ * `fire_at_utc ASC, is_pre_alert ASC, obligatory priority ASC, id ASC`.
  */
 async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, limit = MAX_DUE_ROWS_PER_RUN }) {
   const leaseCutoffSec = nowSec - SENDING_LEASE_SEC;
@@ -1164,11 +1235,18 @@ async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, lim
       WHERE status = 'pending'
         AND fire_at_utc >= ?
         AND fire_at_utc < ?
-      ORDER BY fire_at_utc ASC, is_pre_alert ASC, id ASC
+      ORDER BY fire_at_utc ASC,
+        is_pre_alert ASC,
+        CASE
+          WHEN station_id IN ('subh', 'dhuhr', 'asr', 'maghrib', 'isha') OR (station_id = 'imsak' AND fasting_type = 'obligatory') THEN 0
+          WHEN station_id LIKE 'deeds_slot_%' OR station_id IN ('nafila_fajr', 'nafila_dhuhr', 'nafila_asr', 'nafila_maghrib', 'ghufayla', 'watira') THEN 2
+          ELSE 1
+        END ASC,
+        id ASC
       LIMIT ?
     )
     RETURNING id, bucket_id, topic, station_id, station_name,
-              is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc
+              is_pre_alert, pre_alert_minutes, formatted_time, tag, fire_at_utc, fasting_type
   `).bind(nowSec, windowStartSec, windowEndSec, limit);
 
   const batchResults = await db.batch([reclaimStmt, claimStmt]);
@@ -1176,6 +1254,7 @@ async function claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec, lim
   claimed.sort((a, b) =>
     (Number(a.fire_at_utc) - Number(b.fire_at_utc)) ||
     (Number(a.is_pre_alert) - Number(b.is_pre_alert)) ||
+    (getSchedulePriorityRank(a) - getSchedulePriorityRank(b)) ||
     (Number(a.id) - Number(b.id))
   );
   return claimed;
@@ -1202,7 +1281,7 @@ async function markScheduleOutcomes(db, outcomes) {
   const stmts = outcomes.map(o =>
     db.prepare(`
       UPDATE push_schedules
-      SET status = ?, sent_at_utc = ?, error_message = ?
+      SET status = ?, claimed_at_utc = NULL, sent_at_utc = ?, error_message = ?
       WHERE id = ?
     `).bind(o.status, o.sentAtUtc, o.errorMessage, o.id)
   );
@@ -1212,9 +1291,10 @@ async function markScheduleOutcomes(db, outcomes) {
 /**
  * Per-minute Cron dispatcher (`* * * * *`).
  * Reclaims stale `sending` leases, atomically claims up to `MAX_DUE_ROWS_PER_RUN` (45) due rows,
- * separates expired groups before OAuth2 token acquisition, pre-warms `getFcmAccessToken`
- * during the first `sleepFn` wait, dispatches FCM HTTP v1 topic notifications, and flushes
- * outcomes per dispatched group.
+ * flushes expired groups before OAuth2/sleeping, pre-warms `getFcmAccessToken` during the first
+ * `sleepFn` wait, refreshes OAuth2 token once on FCM HTTP 401, releases HTTP 429/5xx or token
+ * acquisition failures back to `pending` while fresh, and flushes outcomes immediately after each
+ * second-level group dispatches.
  */
 async function dispatchDueSchedules(env, {
   scheduledTimeMs = Date.now(),
@@ -1226,7 +1306,7 @@ async function dispatchDueSchedules(env, {
   const db = env?.DB;
   const serviceAccount = parseServiceAccount(env?.FIREBASE_SERVICE_ACCOUNT_JSON);
   if (!db || !serviceAccount) {
-    return { configured: false, queried: 0, sent: 0, failed: 0, expired: 0, waitsMs: [] };
+    return { configured: false, queried: 0, sent: 0, failed: 0, retried: 0, expired: 0, waitsMs: [] };
   }
 
   const minuteStartSec = Math.floor(scheduledTimeMs / 60_000) * 60;
@@ -1236,46 +1316,47 @@ async function dispatchDueSchedules(env, {
 
   const claimed = await claimDueSchedules(db, { windowStartSec, windowEndSec, nowSec });
   if (!claimed.length) {
-    return { configured: true, queried: 0, sent: 0, failed: 0, expired: 0, waitsMs: [] };
+    return { configured: true, queried: 0, sent: 0, failed: 0, retried: 0, expired: 0, waitsMs: [] };
   }
 
   const groups = groupSchedulesBySecond(claimed);
   let sent = 0;
   let failed = 0;
+  let retried = 0;
   let expired = 0;
   const waitsMs = [];
 
   const preCheckMs = nowFn();
   const activeGroups = [];
-  const pendingOutcomes = [];
-  const markGroupExpired = group => {
-    for (const item of group.items) {
-      expired++;
-      pendingOutcomes.push({
-        id: item.id,
-        status: "failed",
-        sentAtUtc: null,
-        errorMessage: "Expired before dispatch"
-      });
-    }
-  };
+  const preExpiredOutcomes = [];
+  const buildExpiredOutcomes = group => group.items.map(item => {
+    expired++;
+    return {
+      id: item.id,
+      status: "failed",
+      sentAtUtc: null,
+      errorMessage: "Expired before dispatch"
+    };
+  });
   for (const group of groups) {
     if (group.fireAtUtc * 1000 - preCheckMs < -MAX_STALE_SEC * 1000) {
-      markGroupExpired(group);
+      preExpiredOutcomes.push(...buildExpiredOutcomes(group));
     } else {
       activeGroups.push(group);
     }
   }
 
+  if (preExpiredOutcomes.length) {
+    await markScheduleOutcomes(db, preExpiredOutcomes);
+  }
+
   if (!activeGroups.length) {
-    if (pendingOutcomes.length) {
-      await markScheduleOutcomes(db, pendingOutcomes);
-    }
     return {
       configured: true,
       queried: claimed.length,
       sent: 0,
       failed: 0,
+      retried: 0,
       expired,
       waitsMs
     };
@@ -1289,62 +1370,131 @@ async function dispatchDueSchedules(env, {
   });
   accessTokenPromise.catch(() => {});
 
-  try {
-    for (const group of activeGroups) {
-      const targetMs = group.fireAtUtc * 1000;
-      const delayMs = targetMs - nowFn();
+  let currentAccessToken = null;
+  let tokenRefreshed = false;
 
-      if (delayMs < -MAX_STALE_SEC * 1000) {
-        markGroupExpired(group);
-        continue;
+  for (let groupIdx = 0; groupIdx < activeGroups.length; groupIdx++) {
+    const group = activeGroups[groupIdx];
+    const targetMs = group.fireAtUtc * 1000;
+    const delayMs = targetMs - nowFn();
+
+    if (delayMs < -MAX_STALE_SEC * 1000) {
+      await markScheduleOutcomes(db, buildExpiredOutcomes(group));
+      continue;
+    }
+
+    if (delayMs > 0) {
+      const boundedWait = Math.min(delayMs, MAX_WAIT_MS);
+      waitsMs.push(boundedWait);
+      await sleepFn(boundedWait);
+    }
+
+    if (!currentAccessToken) {
+      try {
+        currentAccessToken = await accessTokenPromise;
+      } catch (tokenErr) {
+        const errMsg = String(tokenErr?.message || tokenErr || "OAuth2 token acquisition failed").slice(0, 240);
+        const releaseOutcomes = [];
+        for (let g = groupIdx; g < activeGroups.length; g++) {
+          for (const item of activeGroups[g].items) {
+            retried++;
+            releaseOutcomes.push({
+              id: item.id,
+              status: "pending",
+              sentAtUtc: null,
+              errorMessage: errMsg
+            });
+          }
+        }
+        if (releaseOutcomes.length) {
+          await markScheduleOutcomes(db, releaseOutcomes);
+        }
+        break;
       }
+    }
 
-      if (delayMs > 0) {
-        const boundedWait = Math.min(delayMs, MAX_WAIT_MS);
-        waitsMs.push(boundedWait);
-        await sleepFn(boundedWait);
+    const sendItem = (item, token) => sendFcmTopicMessage({
+      projectId: serviceAccount.projectId,
+      accessToken: token,
+      topic: item.topic,
+      payload: buildPushNotificationPayload(item),
+      fetchImpl
+    });
+
+    const dispatchResults = await Promise.allSettled(
+      group.items.map(item => sendItem(item, currentAccessToken))
+    );
+
+    const unauthorizedIndices = [];
+    for (let i = 0; i < dispatchResults.length; i++) {
+      if (dispatchResults[i].status === "rejected" && Number(dispatchResults[i].reason?.status) === 401) {
+        unauthorizedIndices.push(i);
       }
+    }
 
-      const accessToken = await accessTokenPromise;
+    if (unauthorizedIndices.length > 0 && !tokenRefreshed) {
+      tokenRefreshed = true;
+      try {
+        currentAccessToken = await getFcmAccessToken(serviceAccount, {
+          fetchImpl,
+          cryptoImpl,
+          nowMs: nowFn(),
+          forceRefresh: true
+        });
+        const retryResults = await Promise.allSettled(
+          unauthorizedIndices.map(idx => sendItem(group.items[idx], currentAccessToken))
+        );
+        for (let r = 0; r < unauthorizedIndices.length; r++) {
+          dispatchResults[unauthorizedIndices[r]] = retryResults[r];
+        }
+      } catch (refreshErr) {
+        for (const idx of unauthorizedIndices) {
+          dispatchResults[idx] = { status: "rejected", reason: refreshErr };
+        }
+      }
+    }
 
-      const dispatchResults = await Promise.allSettled(
-        group.items.map(item =>
-          sendFcmTopicMessage({
-            projectId: serviceAccount.projectId,
-            accessToken,
-            topic: item.topic,
-            payload: buildPushNotificationPayload(item),
-            fetchImpl
-          })
-        )
-      );
-
-      const dispatchedAtSec = Math.floor(nowFn() / 1000);
-      for (let i = 0; i < group.items.length; i++) {
-        const item = group.items[i];
-        const res = dispatchResults[i];
-        if (res.status === "fulfilled") {
-          sent++;
-          pendingOutcomes.push({
+    const nowAfterDispatchMs = nowFn();
+    const dispatchedAtSec = Math.floor(nowAfterDispatchMs / 1000);
+    const groupOutcomes = [];
+    for (let i = 0; i < group.items.length; i++) {
+      const item = group.items[i];
+      const res = dispatchResults[i];
+      if (res.status === "fulfilled") {
+        sent++;
+        groupOutcomes.push({
+          id: item.id,
+          status: "sent",
+          sentAtUtc: dispatchedAtSec,
+          errorMessage: null
+        });
+      } else {
+        const status = Number(res.reason?.status) || 0;
+        const isRetryable = status === 429 || (status >= 500 && status < 600);
+        const stillFresh = (nowAfterDispatchMs - item.fire_at_utc * 1000) < MAX_STALE_SEC * 1000;
+        const errMsg = String(res.reason?.message || res.reason || "FCM send failed").slice(0, 240);
+        if (isRetryable && stillFresh) {
+          retried++;
+          groupOutcomes.push({
             id: item.id,
-            status: "sent",
-            sentAtUtc: dispatchedAtSec,
-            errorMessage: null
+            status: "pending",
+            sentAtUtc: null,
+            errorMessage: errMsg
           });
         } else {
           failed++;
-          pendingOutcomes.push({
+          groupOutcomes.push({
             id: item.id,
             status: "failed",
             sentAtUtc: null,
-            errorMessage: String(res.reason?.message || res.reason || "FCM send failed").slice(0, 240)
+            errorMessage: errMsg
           });
         }
       }
     }
-  } finally {
-    if (pendingOutcomes.length) {
-      await markScheduleOutcomes(db, pendingOutcomes);
+
+    if (groupOutcomes.length) {
+      await markScheduleOutcomes(db, groupOutcomes);
     }
   }
 
@@ -1353,6 +1503,7 @@ async function dispatchDueSchedules(env, {
     queried: claimed.length,
     sent,
     failed,
+    retried,
     expired,
     waitsMs
   };
@@ -1363,18 +1514,20 @@ async function dispatchDueSchedules(env, {
  * - Prunes old schedule rows (> 3 days past fire_at_utc).
  * - Prunes inactive zero-subscriber buckets (> 30 days stale) via `idx_push_buckets_inactive`.
  * - Incrementally computes uncovered civil days for active buckets whose `schedule_through_utc`
- *   is fewer than `REPLENISH_THRESHOLD_DAYS` (14) days ahead via `idx_push_buckets_active_due`.
+ *   is fewer than `REPLENISH_THRESHOLD_DAYS` (14) days ahead via `idx_push_buckets_active_due`,
+ *   bounded deterministically by bucket-days and row caps per run.
  */
 async function replenishAndCleanupSchedules(env, {
   now = new Date(),
-  cpuBudgetMs = REPLENISH_CPU_BUDGET_MS,
-  nowMsFn = defaultNowMs
+  maxBucketDays = REPLENISH_MAX_BUCKET_DAYS_PER_RUN,
+  maxRows = REPLENISH_MAX_ROWS_PER_RUN
 } = {}) {
   const db = env?.DB;
   if (!db) {
     return {
       configured: false,
       replenishedBuckets: 0,
+      computedBucketDays: 0,
       insertedRows: 0,
       prunedRows: 0,
       prunedBuckets: 0,
@@ -1396,7 +1549,7 @@ async function replenishAndCleanupSchedules(env, {
   ).bind(inactiveBucketCutoffSec);
 
   const dueBucketsStmt = db.prepare(`
-    SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc
+    SELECT bucket_id, lat, lng, timezone, calc_settings_json, pre_offsets_json, schedule_through_utc, hijri_offset
     FROM push_buckets
     WHERE subscriber_count > 0
       AND COALESCE(schedule_through_utc, '') < ?
@@ -1411,42 +1564,42 @@ async function replenishAndCleanupSchedules(env, {
   ]);
 
   const buckets = Array.isArray(dueBucketsRes?.results) ? dueBucketsRes.results : [];
-  const budgetMs = Number.isFinite(cpuBudgetMs) ? Math.max(0, cpuBudgetMs) : Infinity;
+  const bucketDayCap = Number.isFinite(maxBucketDays) ? Math.max(0, maxBucketDays) : Infinity;
+  const rowCap = Number.isFinite(maxRows) ? Math.max(0, maxRows) : Infinity;
   let replenishedBuckets = 0;
+  let computedBucketDays = 0;
   let insertedRows = 0;
-  let computeMs = 0;
   let stoppedEarly = false;
   let pendingStmts = [];
 
   for (const b of buckets) {
-    if (replenishedBuckets > 0 && computeMs >= budgetMs) {
+    if (replenishedBuckets > 0 && (computedBucketDays >= bucketDayCap || insertedRows >= rowCap)) {
       stoppedEarly = true;
       break;
     }
 
-    const computeStartMs = nowMsFn();
     let calcSettings = {};
     try { calcSettings = JSON.parse(b.calc_settings_json || "{}"); } catch {}
     const preOffsets = parsePreOffsetsJson(b.pre_offsets_json);
     const startDayOffset = computeIncrementalStartDayOffset(b.schedule_through_utc, now, b.timezone);
     if (startDayOffset >= PRECOMPUTE_HORIZON_DAYS) {
-      computeMs += Math.max(0, nowMsFn() - computeStartMs);
       continue;
     }
 
+    const daysToCompute = PRECOMPUTE_HORIZON_DAYS - startDayOffset;
     const { rows, scheduleThroughUtc } = precomputeBucketSchedules({
       bucketId: b.bucket_id,
       lat: Number(b.lat),
       lng: Number(b.lng),
       timezone: b.timezone,
       calcSettings,
+      hijriOffset: normalizeHijriOffset(b.hijri_offset),
       preOffsets,
       startDate: now,
       startDayOffset,
       horizonDays: PRECOMPUTE_HORIZON_DAYS
     });
     const bucketStmts = buildBucketScheduleStatements(db, b.bucket_id, rows, scheduleThroughUtc, nowSec);
-    computeMs += Math.max(0, nowMsFn() - computeStartMs);
 
     if (bucketStmts.length > D1_REPLENISH_BATCH_STMTS) {
       if (pendingStmts.length > 0) {
@@ -1467,6 +1620,7 @@ async function replenishAndCleanupSchedules(env, {
         pendingStmts = [];
       }
     }
+    computedBucketDays += daysToCompute;
     insertedRows += rows.length;
     replenishedBuckets++;
   }
@@ -1478,6 +1632,7 @@ async function replenishAndCleanupSchedules(env, {
   return {
     configured: true,
     replenishedBuckets,
+    computedBucketDays,
     insertedRows,
     prunedRows: Number(pruneRowsRes?.meta?.changes || 0),
     prunedBuckets: Number(pruneBucketsRes?.meta?.changes || 0),
@@ -1496,9 +1651,11 @@ export {
   MAX_STALE_SEC,
   SENDING_LEASE_SEC,
   MAX_DUE_ROWS_PER_RUN,
+  D1_MULTI_INSERT_ROWS,
   REPLENISH_BUCKET_LIMIT,
   D1_REPLENISH_BATCH_STMTS,
-  REPLENISH_CPU_BUDGET_MS,
+  REPLENISH_MAX_BUCKET_DAYS_PER_RUN,
+  REPLENISH_MAX_ROWS_PER_RUN,
   defaultFetch,
   parseServiceAccount,
   signGoogleServiceAccountJwt,
@@ -1509,6 +1666,7 @@ export {
   updateFcmTopicSubscriptions,
   buildFcmTopicMessageBody,
   sendFcmTopicMessage,
+  quantizeCoord,
   normalizeBucketInput,
   computeBucketId,
   resolveSubscribedTopics,
