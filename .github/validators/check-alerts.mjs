@@ -812,13 +812,11 @@ async function validateAlertsAudio() {
       state.alertPrefs = saveAlertPrefs({ ...normalizeAlertPrefs({}), soundMode: "adhan_najaf" });
 
       let cacheOpenCount = 0;
-      let cacheMatchCount = 0;
       let cachePutCount = 0;
       let fetchCalls = 0;
       const cacheMap = new Map();
       const fakeCache = {
         async match(url) {
-          cacheMatchCount++;
           return cacheMap.get(url);
         },
         async put(url, res) {
@@ -938,7 +936,7 @@ async function validateAlertsAudio() {
           return emptyCache;
         }
       });
-      setGlobal("fetch", async ({ setGlobal, deleteGlobal }) => {
+      setGlobal("fetch", async () => {
         networkErrorFetchCalls++;
         return { ok: false, status: 503 };
       });
@@ -1259,7 +1257,7 @@ async function validateAlertsAudio() {
           }
         }
       },
-      async ({ setGlobal, deleteGlobal, frames }) => {
+      async ({ setGlobal, frames }) => {
         // 9a. Post-paint rAF -> rIC gating & document.hidden bypass for schedulePostPaintIdleWork, scheduleDeferredAlertSync, and rescheduleAlertsIfChanged
         const ricQueue = [];
         setGlobal("requestIdleCallback", (cb, opts) => { ricQueue.push({ cb, opts }); return ricQueue.length; });
@@ -1405,16 +1403,15 @@ async function validateAlertsAudio() {
         let permGetterReads = 0;
         let backingPerm = "default";
         let permStatusObj = null;
-        let swPosts = 0;
         const swReg = {
-          active: { postMessage(msg) { if (msg?.type === "SYNC_PRAYER_SCHEDULE") swPosts++; } },
+          active: { postMessage() {} },
           showNotification() { return Promise.resolve(); }
         };
         setGlobal("navigator", {
           userAgent: "Mozilla/5.0 (Linux; Android 14)",
           serviceWorker: createMockServiceWorker({ reg: swReg }),
           permissions: {
-            query: async ({ setGlobal, deleteGlobal }) => {
+            query: async () => {
               permStatusObj = { state: "prompt", onchange: null };
               return permStatusObj;
             }
@@ -1562,7 +1559,7 @@ async function validateAlertsSchedule() {
         worshipCache.key = "";
       }
     },
-    async ({ setGlobal, deleteGlobal, dom, storage: ls }) => {
+    async ({ setGlobal, storage: ls }) => {
       const setNavigator = val => setGlobal("navigator", val);
 
     await import("../../assets/js/pages/times.js");
@@ -2314,7 +2311,7 @@ async function validateAlertsSchedule() {
         let civilDayBuildCount = 0;
         WorshipSchedule.buildCoreWorshipStations = (...args) => { civilDayBuildCount++; return origBuildCore(...args); };
         const origSetTimeout = setTimeout;
-        let lastScheduledCb = null;
+        let lastScheduledCb;
         let timerSeq = 10;
         setGlobal("setTimeout", cb => { lastScheduledCb = cb; return ++timerSeq; });
         try {

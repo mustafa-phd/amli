@@ -178,10 +178,10 @@ export async function validateUxCore(datasets) {
   sources.timesCssNoPrint = sources.timesCss.replace(/@media print\{[\s\S]*$/m, "");
 
   const {
-    coreJs, stateJs, hijriModalJs, locationHubJs,
-    timesJs, timesCss, calendarJs, calendarCss, settingsJs, settingsHtml,
-    trackerHtml, trackerCss, trackerJs, amlHtml, amlCss, baseCss, overlaysCss,
-    amlJs, tasbihModalJs
+    coreJs, stateJs, locationHubJs,
+    timesCss, calendarJs, calendarCss, settingsJs,
+    trackerHtml, amlCss, baseCss, overlaysCss,
+    amlJs
   } = sources;
 
   // =========================================================================

@@ -4259,8 +4259,6 @@ async function validateNormArMemoization(datasets) {
   precomputeSearchFields(warmItems);
 
   const probeDate = new Date("2026-03-10T09:00:00Z");
-  let coldSnapshot = null;
-  let warmSnapshot = null;
 
   const collectSnapshot = (items, hookFn) => {
     let snap = null;
@@ -4293,8 +4291,8 @@ async function validateNormArMemoization(datasets) {
     return snap;
   };
 
-  coldSnapshot = collectSnapshot(coldItems, () => null);
-  warmSnapshot = collectSnapshot(warmItems, getItemSearchFields);
+  const coldSnapshot = collectSnapshot(coldItems, () => null);
+  const warmSnapshot = collectSnapshot(warmItems, getItemSearchFields);
   assert(JSON.stringify(coldSnapshot) === JSON.stringify(warmSnapshot), "Cold startup with getItemSearchFields=() => null must produce identical stations, deeds, taqibat, and night-prayer results as precomputed search fields");
 
   // 3. Verify lazy search-helpers integration reuses getOrComputeItemNormField consistently
