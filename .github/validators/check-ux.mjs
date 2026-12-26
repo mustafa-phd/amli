@@ -4021,6 +4021,84 @@ async function validateHomeDeedSearch(datasets) {
     }
   }
 
+  // Zero-reflow chrome height sync & sticky clock lastVisible regression check
+  {
+    const timesSrc = readText("assets/js/pages/times.js");
+    const stateSrc = readText("assets/js/state.js");
+    assert(
+      timesSrc.includes('stickyClockState.lastVisible = bar.classList.contains("is-visible");') &&
+      !timesSrc.includes("stickyClockState.lastVisible = null;"),
+      "times.js initStickyClockObserver must initialize stickyClockState.lastVisible from DOM classList"
+    );
+    assert(
+      stateSrc.includes("observedStickyClockH: 0") &&
+      stateSrc.includes("function syncChromeHeightsFromCache()") &&
+      stateSrc.includes("if (chromeSyncState.resizeObserver) syncChromeHeightsFromCache();"),
+      "state.js must cache observedStickyClockH in ResizeObserver and commit cached heights in scheduleChromeHeightSync()"
+    );
+    let rectCalls = 0;
+    const makeChromeEl = (id, h, visible = true) => {
+      const classes = new Set(visible ? ["is-visible"] : []);
+      return {
+        id,
+        classList: {
+          contains: c => classes.has(c),
+          toggle: (c, force) => { if (force) classes.add(c); else classes.delete(c); }
+        },
+        getBoundingClientRect() { rectCalls++; return { height: h }; }
+      };
+    };
+    const appBarEl = makeChromeEl("appBar", 56, true);
+    const stickyEl = makeChromeEl("stickyClockBar", 44, false);
+    const bottomEl = makeChromeEl("bottomNav", 64, true);
+    const rootStyle = new Map();
+    const mockRoot = { style: { setProperty: (k, v) => rootStyle.set(k, v) } };
+    const roEntries = [];
+    let roCallback = null;
+    class MockRO {
+      constructor(cb) { roCallback = cb; }
+      observe(el) { roEntries.push(el); }
+    }
+    const rafQueue = [];
+    const { result: syncApi } = runInVmSandbox(
+      `${stateSrc.match(/const BOTTOM_NAV_DOCK_MAX_WIDTH = \d+;[\s\S]*?function isNodeInsideContainer/)?.[0].replace(/export /g, "").replace(/function isNodeInsideContainer$/, "") || ""}
+      ({ initChromeHeightSync, scheduleChromeHeightSync, chromeSyncState });`,
+      {
+        document: {
+          documentElement: mockRoot,
+          getElementById: id => (id === "appBar" ? appBarEl : id === "stickyClockBar" ? stickyEl : id === "bottomNav" ? bottomEl : null)
+        },
+        window: {
+          innerWidth: 390,
+          addEventListener() {},
+          matchMedia: () => ({ matches: true }),
+          getComputedStyle: () => ({ display: "flex", visibility: "visible" })
+        },
+        ResizeObserver: MockRO,
+        isDesktopViewport: () => false,
+        requestAnimationFrame: fn => { rafQueue.push(fn); return rafQueue.length; },
+        cancelAnimationFrame: () => {}
+      },
+      { filename: "assets/js/state.js#chrome-height-sync" }
+    );
+    syncApi.initChromeHeightSync();
+    roCallback([
+      { target: appBarEl, borderBoxSize: [{ blockSize: 56 }] },
+      { target: stickyEl, borderBoxSize: [{ blockSize: 44 }] },
+      { target: bottomEl, borderBoxSize: [{ blockSize: 64 }] }
+    ]);
+    while (rafQueue.length) rafQueue.shift()();
+    stickyEl.classList.toggle("is-visible", true);
+    syncApi.scheduleChromeHeightSync();
+    while (rafQueue.length) rafQueue.shift()();
+    assert(syncApi.chromeSyncState.lastStickyClockH === 44 && String(mockRoot.style.scrollPaddingTop || "").includes("44px"), `Expected lastStickyClockH=44 from cached ResizeObserver height, got ${syncApi.chromeSyncState.lastStickyClockH}`);
+    stickyEl.classList.toggle("is-visible", false);
+    syncApi.scheduleChromeHeightSync();
+    while (rafQueue.length) rafQueue.shift()();
+    assert(syncApi.chromeSyncState.lastStickyClockH === 0, `Expected lastStickyClockH=0 when hidden, got ${syncApi.chromeSyncState.lastStickyClockH}`);
+    assert(rectCalls === 0, `Expected 0 getBoundingClientRect() calls during boot and sticky clock toggles when ResizeObserver is active, got ${rectCalls}`);
+  }
+
   return {
     name: "home-deed-search",
     ok: errors.length === 0,

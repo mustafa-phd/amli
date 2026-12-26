@@ -835,7 +835,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=108";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=109";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -2018,6 +2018,7 @@ const chromeSyncState = {
   pendingResize: null,
   lastAppBarH: null,
   lastStickyClockH: null,
+  observedStickyClockH: 0,
   lastBottomNavH: null
 };
 
@@ -2267,15 +2268,41 @@ export function syncChromeHeights() {
   return { appBarH, stickyClockH, bottomNavH };
 }
 
+function syncChromeHeightsFromCache() {
+  if (typeof document === "undefined" || !document.documentElement) return;
+  const root = document.documentElement;
+  const defaults = getCssDefaultChromeHeights();
+  const stickyClockBar = document.getElementById("stickyClockBar");
+  const isNarrow = typeof window !== "undefined" && (typeof window.matchMedia === "function"
+    ? window.matchMedia(`(max-width: ${BOTTOM_NAV_DOCK_MAX_WIDTH}px)`).matches
+    : window.innerWidth <= BOTTOM_NAV_DOCK_MAX_WIDTH);
+  const appBarH = chromeSyncState.lastAppBarH != null ? chromeSyncState.lastAppBarH : defaults.appBarH;
+  let stickyClockH = 0;
+  if (stickyClockBar && stickyClockBar.classList.contains("is-visible")) {
+    if (chromeSyncState.observedStickyClockH > 0) {
+      stickyClockH = chromeSyncState.observedStickyClockH;
+    } else {
+      stickyClockH = Math.max(0, measureRenderedHeight(stickyClockBar, 0));
+      if (stickyClockH > 0) chromeSyncState.observedStickyClockH = stickyClockH;
+    }
+  }
+  const bottomNavH = isNarrow
+    ? (chromeSyncState.lastBottomNavH != null ? chromeSyncState.lastBottomNavH : defaults.bottomNavH)
+    : 0;
+  commitChromeHeightValues(root, { appBarH, stickyClockH, bottomNavH }, defaults);
+}
+
 export function scheduleChromeHeightSync() {
   if (typeof requestAnimationFrame !== "function") {
-    syncChromeHeights();
+    if (chromeSyncState.resizeObserver) syncChromeHeightsFromCache();
+    else syncChromeHeights();
     return;
   }
   if (chromeSyncState.rafId !== null) return;
   chromeSyncState.rafId = requestAnimationFrame(() => {
     chromeSyncState.rafId = null;
-    syncChromeHeights();
+    if (chromeSyncState.resizeObserver) syncChromeHeightsFromCache();
+    else syncChromeHeights();
   });
 }
 
@@ -2318,7 +2345,9 @@ function initChromeHeightSync() {
         if (target === appBar) {
           pending.appBarH = h > 0 ? Math.max(48, h) : defaults.appBarH;
         } else if (target === stickyClockBar) {
-          pending.stickyClockH = stickyClockBar.classList.contains("is-visible") ? Math.max(0, h) : 0;
+          const nextStickyH = Math.max(0, h);
+          chromeSyncState.observedStickyClockH = nextStickyH;
+          pending.stickyClockH = stickyClockBar.classList.contains("is-visible") ? nextStickyH : 0;
         } else if (target === bottomNav) {
           pending.bottomNavH = isNarrow ? Math.max(0, h) : 0;
         }
@@ -2612,7 +2641,7 @@ export function appendNodesInFrames(container, items, options = {}) {
 
   let nextIdx = 0;
   if (syncCount > 0) {
-    nextIdx = appendSlice(0, syncCount);
+    nextIdx = appendSlice(0, syncCount, true);
   }
   if (nextIdx >= total) {
     if (typeof onComplete === "function") onComplete();
@@ -2977,12 +3006,84 @@ export function lookupDayBucketIds(buckets, m, d, mLen, dow, gMonth, gDay, optio
 }
 
 // --- Alert & Adhan Preferences Helpers (consolidated from alert-prefs.js) ---
+const DETAIL_CACHE_NAME = "amli-details-v10";
+const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 const ADHAN_AUDIO_CACHE = "amli-audio-v2";
 const ADHAN_CLIPS = Object.freeze({
   adhan_najaf: Object.freeze({ id: "adhan_najaf", label: "أذان النجف (مقام البيات)", url: "./assets/audio/adhan-najaf.mp3" }),
   adhan_hijaz: Object.freeze({ id: "adhan_hijaz", label: "أذان الحجاز (مقام الحجاز)", url: "./assets/audio/adhan-hijaz.mp3" }),
   adhan_mashhad: Object.freeze({ id: "adhan_mashhad", label: "أذان مشهد (مقام الصبا)", url: "./assets/audio/adhan-mashhad.mp3" })
 });
+
+function isSwControlledPage() {
+  try {
+    return typeof navigator !== "undefined" && Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
+  } catch {
+    return false;
+  }
+}
+
+let adhanCacheHandleSource = null;
+let adhanCachePromise = null;
+
+function resolveAdhanClipUrl(clipId) {
+  const clip = ADHAN_CLIPS[clipId] || null;
+  if (!clip || !clip.url) return null;
+  try {
+    const base = (typeof window !== "undefined" && window.location && window.location.href)
+      ? window.location.href
+      : "https://amli.local/";
+    return new URL(clip.url, base).href;
+  } catch {
+    return clip.url;
+  }
+}
+
+function openAdhanAudioCache() {
+  const cachesApi = typeof caches !== "undefined" ? caches : null;
+  if (!cachesApi || typeof cachesApi.open !== "function") {
+    adhanCacheHandleSource = null;
+    adhanCachePromise = null;
+    return Promise.resolve(null);
+  }
+  if (adhanCacheHandleSource !== cachesApi || !adhanCachePromise) {
+    adhanCacheHandleSource = cachesApi;
+    try {
+      const pending = Promise.resolve(cachesApi.open(ADHAN_AUDIO_CACHE))
+        .then(cache => {
+          if (!cache && adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
+            adhanCacheHandleSource = null;
+            adhanCachePromise = null;
+          }
+          return cache || null;
+        })
+        .catch(() => {
+          if (adhanCacheHandleSource === cachesApi && adhanCachePromise === pending) {
+            adhanCacheHandleSource = null;
+            adhanCachePromise = null;
+          }
+          return null;
+        });
+      adhanCachePromise = pending;
+    } catch {
+      adhanCacheHandleSource = null;
+      adhanCachePromise = null;
+      return Promise.resolve(null);
+    }
+  }
+  return adhanCachePromise;
+}
+
+async function isAdhanClipCached(clipId) {
+  const resolved = resolveAdhanClipUrl(clipId);
+  const cache = resolved ? await openAdhanAudioCache() : null;
+  if (!cache) return false;
+  try {
+    return Boolean(await cache.match(resolved));
+  } catch {
+    return false;
+  }
+}
 const OBLIGATORY_ALERT_SOUND_SET = new Set(OBLIGATORY_ALERT_SOUND_KEYS);
 const OBLIGATORY_CLICK_ADHAN_SET = new Set(["subh", ...OBLIGATORY_ALERT_SOUND_KEYS]);
 const DUA_ALERT_STATION_IDS = new Set(["eve_deeds", "morning_deeds", "sahar", "ghuroob", "iftar"]);
@@ -4019,8 +4120,14 @@ function getRequiredDetailBuckets(items = state.data) {
 }
 
 export {
+  DETAIL_CACHE_NAME,
+  MAFATIH_DETAIL_IDB_WARM_KEY,
   ADHAN_AUDIO_CACHE,
   ADHAN_CLIPS,
+  isSwControlledPage,
+  resolveAdhanClipUrl,
+  openAdhanAudioCache,
+  isAdhanClipCached,
   HIJRI_OCCASION_TITLE,
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,

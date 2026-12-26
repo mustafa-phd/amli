@@ -2647,11 +2647,44 @@ async function runCrossTabSyncChecks(assert) {
       const afterLoadHist = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");
       assert(state.worshipHistory[todayKey]?.stations?.dhuhr?.done === true && afterLoadHist[todayKey]?.stations?.dhuhr?.done === true && state.worshipHistory[fastDayKey]?.fasting === "fasted" && afterLoadHist[fastDayKey]?.fasting === "fasted" && state.worshipHistory[todayKey]?.excused === true && afterLoadHist[todayKey]?.excused === true && state.worshipHistory[dhikrDayKey]?.dhikrTotal === 7 && afterLoadHist[dhikrDayKey]?.dhikrTotal === 7, "loadWorshipHistory must flush pending station, fasting, excused-day, and dhikr toggles before reloading");
 
-      // Clean reload with no pending mutations performs zero writes
+      // Clean reload with no pending mutations performs zero writes and zero JSON.stringify calls
       ls.resetCounters();
-      loadWorshipHistory();
-      loadProgressStore();
+      const origJsonStringify = JSON.stringify;
+      let stringifyCount = 0;
+      JSON.stringify = function (...args) { stringifyCount++; return origJsonStringify.apply(this, args); };
+      try {
+        loadWorshipHistory();
+        loadProgressStore();
+      } finally {
+        JSON.stringify = origJsonStringify;
+      }
       assert(ls.getWriteCount(WORSHIP_HISTORY_KEY) === 0, `Clean reload must perform 0 writes, got ${ls.getWriteCount(WORSHIP_HISTORY_KEY)}`);
+      assert(stringifyCount === 0, `Clean reload must perform 0 JSON.stringify calls, got ${stringifyCount}`);
+
+      // Single-pass normalizeAndPruneWorshipHistory: legacy Gregorian key collision, expired pruning, unsorted/dup steps, non-canonical field coercion
+      {
+        const expiredKey = addHijriDateKeyDays(todayKey, -120);
+        const targetGregKey = (() => {
+          const d = new Date();
+          return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+        })();
+        const dirtyPayload = {
+          [expiredKey]: { stations: { subh: { done: true, steps: [0, 1] } }, dhikrTotal: 5, tasbihSessions: 1 },
+          [todayKey]: { stations: { subh: { done: true, steps: [2, 0, 2, 1] } }, dhikrTotal: 3, tasbihSessions: 0, fasting: true, extraField: "drop" },
+          [targetGregKey]: { stations: { dhuhr: { done: 1, steps: [1, 0] } }, dhikrTotal: 9, tasbihSessions: 2 }
+        };
+        ls.clear();
+        resetWorshipHistory();
+        ls.map.set(WORSHIP_HISTORY_KEY, JSON.stringify(dirtyPayload));
+        ls.resetCounters();
+        loadWorshipHistory();
+        assert(!state.worshipHistory[expiredKey], "Single-pass loader must prune expired days beyond 90-day cutoff");
+        const loadedToday = state.worshipHistory[todayKey];
+        assert(loadedToday && loadedToday.stations?.subh?.done === true, "Single-pass loader must preserve surviving Hijri day stations");
+        assert(JSON.stringify(loadedToday.stations.subh.steps) === "[0,1,2]", `Unsorted/duplicate steps must be deduplicated and sorted (got ${JSON.stringify(loadedToday.stations.subh.steps)})`);
+        assert(loadedToday.fasting === "fasted" && !Object.hasOwn(loadedToday, "extraField"), "Non-canonical fasting=true and extra fields must be coerced/dropped");
+        assert(ls.getWriteCount(WORSHIP_HISTORY_KEY) === 1, `Dirty payload load must persist cleaned history once (got ${ls.getWriteCount(WORSHIP_HISTORY_KEY)})`);
+      }
 
       // Debounced toggle + concurrent cross-tab write in localStorage merges cleanly on immediate loadProgressStore
       const remoteHistory = JSON.parse(ls.getItem(WORSHIP_HISTORY_KEY) || "{}");

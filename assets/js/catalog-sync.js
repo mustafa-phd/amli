@@ -1,5 +1,6 @@
 // Lazy ES module: IndexedDB catalog/detail persistence, warm-cache readers, URL fallback lookup, manifest revalidation, and offline library pack downloader.
-import { $, coreHooks, lazyHooks, state, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer, getRequiredDetailBuckets } from "./state.js";
+import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer, getRequiredDetailBuckets } from "./state.js";
+import { inspectCachedBuckets } from "./core-app.js";
 import {
   MAFATIH_IDB_CATALOG_KEY,
   MAFATIH_IDB_HOME_CATALOG_KEY,
@@ -12,24 +13,16 @@ import {
   loadCalendarSchedule,
   extractCalendarBundle,
   normalizeIndexMeta,
-  normalizeScheduleMeta
+  normalizeScheduleMeta,
+  createCatalogBundle
 } from "./catalog-store.js";
 
-const DETAIL_CACHE_NAME = "amli-details-v10";
 const DETAIL_CHUNK_COUNT = 15;
 let detailCachePromise = null;
 let detailCacheOwner = null;
 
 function hasDetailCachesApi() {
   return typeof caches !== "undefined" && Boolean(caches) && typeof caches.open === "function";
-}
-
-function isSwControlledPage() {
-  try {
-    return typeof navigator !== "undefined" && Boolean(navigator.serviceWorker && navigator.serviceWorker.controller);
-  } catch {
-    return false;
-  }
 }
 
 function getDetailCacheHandle() {
@@ -289,7 +282,6 @@ function createCachedIdbOpener({ name, version = 1, stores = [] } = {}) {
 }
 
 const MAFATIH_IDB_NAME = "mafatih_library_db";
-const MAFATIH_DETAIL_IDB_WARM_KEY = "mafatih_detail_idb_warm_v1";
 const MAFATIH_IDB_VERSION = 1;
 const MAFATIH_IDB_CATALOG_STORE = "catalog";
 const MAFATIH_IDB_DETAILS_STORE = "details";
@@ -835,23 +827,20 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
   }
   state.manifestHashes = { ...(state.manifestHashes || {}), ...nextHashes };
 
-  return {
+  return createCatalogBundle({
     notModified: false,
     catalogScope,
     data,
     calendarSchedule,
     hijriDayBuckets,
     hijriMonths,
-    timingWindows: null,
-    sourcesCatalog: [],
-    citationsById: null,
     dataMode: indexMeta.dataMode || cached.dataMode || state.dataMode || "static",
     etag: indexMeta.etag || cached.etag || null,
     lastModified: indexMeta.lastModified || cached.lastModified || null,
     scheduleEtag: scheduleMeta.etag || cached.scheduleEtag || null,
     scheduleLastModified: scheduleMeta.lastModified || cached.scheduleLastModified || null,
     manifestHashes: Object.keys(nextHashes).length ? nextHashes : null
-  };
+  });
 }
 
 const FULL_INDEX_MANIFEST_KEY = "mafatih_index.json";
@@ -932,121 +921,6 @@ function loadDetailChunk(bucket, options = {}) {
       }
     }
   });
-}
-
-async function probeDetailCachePathnames() {
-  if (!hasDetailCachesApi()) return null;
-  try {
-    const hasDetailCache = typeof caches.has === "function"
-      ? await caches.has(DETAIL_CACHE_NAME)
-      : true;
-    if (!hasDetailCache) return null;
-    const cache = await getDetailCacheHandle();
-    const reqs = cache && typeof cache.keys === "function" ? await cache.keys() : [];
-    const cachedPathnames = new Set();
-    const baseHref = typeof location !== "undefined" && location?.href ? location.href : "https://example.invalid/";
-    for (let i = 0; i < reqs.length; i++) {
-      const rawUrl = reqs[i]?.url;
-      if (typeof rawUrl !== "string" || !rawUrl) continue;
-      try {
-        const pathname = new URL(rawUrl, baseHref).pathname;
-        if (pathname) cachedPathnames.add(pathname);
-      } catch {
-        cachedPathnames.add(rawUrl.split("?")[0]);
-      }
-    }
-    return cachedPathnames;
-  } catch {
-    return null;
-  }
-}
-
-async function inspectCachedBuckets(buckets = getRequiredDetailBuckets()) {
-  const cachedBuckets = new Set();
-  const missingDetailBuckets = [];
-  if (!Array.isArray(buckets) || !buckets.length) {
-    return { buckets: [], cachedBuckets, missingDetailBuckets, indexCached: false };
-  }
-
-  const bucketItems = new Map();
-  if (Array.isArray(state.data)) {
-    for (const it of state.data) {
-      if (!it || typeof it !== "object") continue;
-      const id = Number(it.id);
-      if (!Number.isFinite(id) || id < 0) continue;
-      const b = Math.floor(id / DETAIL_CHUNK_STEP);
-      if (!bucketItems.has(b)) bucketItems.set(b, []);
-      bucketItems.get(b).push(String(id));
-    }
-  }
-
-  const probeIdbKeys = async () => {
-    const readKeysFn = typeof coreHooks.readCachedDetailKeysFromIdb === "function"
-      ? coreHooks.readCachedDetailKeysFromIdb
-      : readCachedDetailKeysFromIdb;
-    try {
-      const keys = await readKeysFn();
-      return Array.isArray(keys) && keys.length ? keys : null;
-    } catch {
-      return null;
-    }
-  };
-
-  const [rawIdbKeys, cachedPathnames] = await Promise.all([
-    probeIdbKeys(),
-    probeDetailCachePathnames()
-  ]);
-
-  let idbKeySet = null;
-  let idbBucketCounts = null;
-  if (rawIdbKeys) {
-    idbKeySet = new Set(rawIdbKeys.map(String));
-    if (bucketItems.size === 0) {
-      idbBucketCounts = new Map();
-      for (const k of idbKeySet) {
-        const num = Number(k);
-        if (!Number.isFinite(num) || num < 0) continue;
-        const b = Math.floor(num / DETAIL_CHUNK_STEP);
-        idbBucketCounts.set(b, (idbBucketCounts.get(b) || 0) + 1);
-      }
-    }
-  }
-
-  const isPathInDetailCache = suffix => {
-    if (!cachedPathnames || cachedPathnames.size === 0) return false;
-    if (cachedPathnames.has(suffix)) return true;
-    for (const p of cachedPathnames) {
-      if (p.endsWith(suffix)) return true;
-    }
-    return false;
-  };
-
-  for (let i = 0; i < buckets.length; i++) {
-    const bucket = buckets[i];
-    const detailStale = typeof coreHooks.isManifestFileStale === "function" &&
-      coreHooks.isManifestFileStale(getDetailChunkManifestKey(bucket));
-
-    let detailCached = !detailStale && detailChunkCache.has(bucket);
-    if (!detailStale && !detailCached && idbKeySet) {
-      const expectedIds = bucketItems.get(bucket);
-      if ((expectedIds && expectedIds.length > 0 && expectedIds.every(id => idbKeySet.has(id))) ||
-          (idbBucketCounts && (idbBucketCounts.get(bucket) || 0) > 0)) {
-        detailCached = true;
-      }
-    }
-    if (!detailStale && !detailCached) {
-      detailCached = isPathInDetailCache(`/data/details/chunk_${bucket}.json`);
-    }
-
-    if (!detailCached) missingDetailBuckets.push(bucket);
-    else cachedBuckets.add(bucket);
-  }
-
-  const indexStale = typeof coreHooks.isManifestFileStale === "function" &&
-    coreHooks.isManifestFileStale(FULL_INDEX_MANIFEST_KEY);
-  const indexCached = !indexStale && isPathInDetailCache("/data/mafatih_index.json");
-
-  return { buckets: Array.from(buckets), cachedBuckets, missingDetailBuckets, indexCached };
 }
 
 function matchesPreInspected(preInspected, buckets) {
@@ -1286,13 +1160,13 @@ Object.assign(coreHooks, {
 
 Object.assign(lazyHooks, {
   invalidateDetailChunk,
+  hasCachedDetailChunk: bucket => detailChunkCache.has(bucket),
   refreshActiveReaderWithDetail
 });
 
 export {
   DETAIL_CACHE_NAME,
   DETAIL_CHUNK_COUNT,
-  isSwControlledPage,
   resetDetailCacheHandle,
   fetchCachedDetailChunk,
   isAbortErr,

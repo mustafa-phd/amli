@@ -480,7 +480,7 @@ function initStickyClockObserver() {
     ? StateMod.getCachedChromeHeights()
     : StateMod.syncChromeHeights();
   stickyClockState.appBarH = appBarH;
-  stickyClockState.lastVisible = null;
+  stickyClockState.lastVisible = bar.classList.contains("is-visible");
 
   if (stickyClockState.observer) {
     stickyClockState.observer.disconnect();
@@ -1994,12 +1994,12 @@ function renderWorshipSections(now, stations) {
     reconcileChildOrder(grid, desiredGridChildren);
   };
 
-  const deferredEndedEntries = [];
-  const shouldDeferEnded = Boolean(isColdAtomicSwap && canDeferSecondaryRender() && activeGroupEntries.length > 1);
+  const deferredGroupEntries = [];
+  const shouldDeferSecondaryGroups = Boolean(isColdAtomicSwap && canDeferSecondaryRender() && activeGroupEntries.length > 1);
   for (let i = 0; i < activeGroupEntries.length; i++) {
     const entry = activeGroupEntries[i];
-    if (shouldDeferEnded && entry.g.mode === "ended") {
-      deferredEndedEntries.push(entry);
+    if (shouldDeferSecondaryGroups && i > 0 && (entry.g.mode === "upcoming" || entry.g.mode === "ended")) {
+      deferredGroupEntries.push(entry);
     } else {
       populateSectionGrid(entry);
     }
@@ -2012,14 +2012,19 @@ function renderWorshipSections(now, stations) {
     if (container.dataset) { delete container.dataset.bootSkeleton; delete container.dataset.locEmpty; }
     syncWorshipOptionsState();
   }
-  if (deferredEndedEntries.length) {
+  if (deferredGroupEntries.length) {
     const sigAtSchedule = nextSignature;
-    setTimeout(() => {
+    let deferredIdx = 0;
+    const flushNextDeferredGroup = () => {
       if (worshipRenderState.sectionsSignature !== sigAtSchedule) return;
-      for (let i = 0; i < deferredEndedEntries.length; i++) {
-        populateSectionGrid(deferredEndedEntries[i]);
+      if (deferredIdx < deferredGroupEntries.length) {
+        populateSectionGrid(deferredGroupEntries[deferredIdx++]);
       }
-    }, 0);
+      if (deferredIdx < deferredGroupEntries.length) {
+        setTimeout(flushNextDeferredGroup, 0);
+      }
+    };
+    setTimeout(flushNextDeferredGroup, 0);
   }
   if (container.dataset) delete container.dataset.snapRestored;
 
@@ -2384,11 +2389,18 @@ function renderWorshipTimes() {
       renderTrackerChecklist(now);
     }
   };
-  if (wasFirstPaint && yieldSections && canDeferSecondaryRender()) {
+  if (yieldSections && canDeferSecondaryRender()) {
+    const dataLoadedAtSchedule = Boolean(state.dataLoaded);
     deferredPostBarrierTimerId = setTimeout(() => {
       deferredPostBarrierTimerId = null;
       if (worshipBootState.barrierActive || !hasResolvedLocation()) return;
-      renderWorshipSections(now, state.stations);
+      const renderNow = new Date();
+      if (worshipRenderState.sectionsSignature === null || dataLoadedAtSchedule !== Boolean(state.dataLoaded)) {
+        state.stationsDayKey = getIslamicDayKey(renderNow);
+        state.stations = buildWorshipStations(renderNow);
+        updateHeroClock(renderNow, getCoreStations());
+      }
+      renderWorshipSections(renderNow, state.stations);
       if (!state.renderedTabs.tracker) {
         state.dirtyTabs.tracker = true;
       }
@@ -2830,7 +2842,7 @@ function armWorshipBootBarrier(bootCtx) {
       worshipBootState.barrierActive = false;
       worshipBootState.pendingPostBarrierRender = false;
       invalidateWorshipSections();
-      renderWorshipTimes();
+      renderWorshipTimes({ yieldSections: true });
     });
   }
   if (canUseCatalogBarrier) {
@@ -2860,6 +2872,7 @@ bootPage({
   onCatalogHydrated() {
     worshipBootState.catalogBarrierActive = false;
     invalidateWorshipSections();
+    if (deferredPostBarrierTimerId !== null) return;
     renderWorshipTimes({ yieldSections: true });
   },
   onAfterBoot() {

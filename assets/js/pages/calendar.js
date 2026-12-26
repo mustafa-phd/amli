@@ -37,12 +37,18 @@ const GLOBAL_SEARCH_PAGE_SIZE = 25;
 const GLOBAL_SEARCH_MOBILE_PAGE_SIZE = 16;
 const GLOBAL_SEARCH_DESKTOP_PAGE_SIZE = 32;
 const GLOBAL_SEARCH_LOAD_MORE_SYNC_COUNT = 8;
-const GLOBAL_SEARCH_RENDER_SYNC_COUNT = 10;
+const GLOBAL_SEARCH_MOBILE_SYNC_COUNT = 4;
+const GLOBAL_SEARCH_DESKTOP_SYNC_COUNT = 8;
+const GLOBAL_SEARCH_FRAME_BUDGET_MS = 12;
 const GLOBAL_SEARCH_CHUNK_SIZE = 8;
 let globalSearchUserExpanded = false;
 
 function getInitialGlobalSearchPageSize(matchesDesktop = typeof isSearchDesktopViewport === "function" ? isSearchDesktopViewport() : false) {
   return matchesDesktop ? GLOBAL_SEARCH_DESKTOP_PAGE_SIZE : GLOBAL_SEARCH_MOBILE_PAGE_SIZE;
+}
+
+function getGlobalSearchSyncCount(matchesDesktop = typeof isSearchDesktopViewport === "function" ? isSearchDesktopViewport() : false) {
+  return matchesDesktop ? GLOBAL_SEARCH_DESKTOP_SYNC_COUNT : GLOBAL_SEARCH_MOBILE_SYNC_COUNT;
 }
 
 function bindOnClick(selector, handler) {
@@ -881,8 +887,18 @@ let gsCachedCombined = null;
 let gsCachedQNorm = "";
 let gsCachedRenderedCount = 0;
 let gsCancelBatch = null;
+let gsPendingDomTimerId = null;
+let gsColdHydrationDone = false;
+
+function cancelPendingGlobalSearchDom() {
+  if (gsPendingDomTimerId !== null) {
+    clearTimeout(gsPendingDomTimerId);
+    gsPendingDomTimerId = null;
+  }
+}
 
 function cancelGlobalSearchBatch() {
+  cancelPendingGlobalSearchDom();
   if (typeof gsCancelBatch !== "function") return false;
   const cancel = gsCancelBatch;
   gsCancelBatch = null;
@@ -1028,10 +1044,12 @@ function renderGlobalSearchResultsDom(metaMatches, { announce = false, focusInde
   }
 
   const needsSyncAllCards = focusInGrid || focusIndexOnLoadMoreEnd >= 0;
-  if (!needsSyncAllCards && visible.length > GLOBAL_SEARCH_RENDER_SYNC_COUNT) {
+  const syncCount = getGlobalSearchSyncCount();
+  if (!needsSyncAllCards && visible.length > syncCount) {
     gsCancelBatch = appendNodesInFrames(grid, visible, {
-      initialCount: GLOBAL_SEARCH_RENDER_SYNC_COUNT,
+      initialCount: syncCount,
       chunkSize: GLOBAL_SEARCH_CHUNK_SIZE,
+      frameBudgetMs: GLOBAL_SEARCH_FRAME_BUDGET_MS,
       renderNode: createGlobalSearchCard,
       onComplete: () => {
         gsCancelBatch = null;
@@ -1098,6 +1116,30 @@ function renderGlobalSearchResults({ announce = false, focusIndexOnLoadMoreEnd =
     state.globalSearchCategory
   );
   refreshAllSearchFacets({ actTypeEntries, categoryEntries });
+  cancelPendingGlobalSearchDom();
+  const activeEl = typeof document !== "undefined" ? document.activeElement : null;
+  const focusInGrid = Boolean(
+    activeEl &&
+    activeEl !== document.body &&
+    activeEl !== document.documentElement &&
+    typeof grid.contains === "function" &&
+    grid.contains(activeEl)
+  );
+  const shouldYieldColdDom = Boolean(
+    !gsColdHydrationDone &&
+    !focusInGrid &&
+    focusIndexOnLoadMoreEnd < 0 &&
+    typeof requestAnimationFrame === "function" &&
+    typeof setTimeout === "function"
+  );
+  gsColdHydrationDone = true;
+  if (shouldYieldColdDom) {
+    gsPendingDomTimerId = setTimeout(() => {
+      gsPendingDomTimerId = null;
+      renderGlobalSearchResultsDom(metaMatches, { announce, focusIndexOnLoadMoreEnd });
+    }, 0);
+    return;
+  }
   renderGlobalSearchResultsDom(metaMatches, { announce, focusIndexOnLoadMoreEnd });
 }
 

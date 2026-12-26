@@ -588,7 +588,8 @@ function validateOrphans() {
   }
 
   const catalogSyncText = fileTexts.get("assets/js/catalog-sync.js") || "";
-  const runtimeLoadsDetailChunks = /data\/details\/chunk_\$\{/.test(catalogSyncText);
+  const coreAppText = fileTexts.get("assets/js/core-app.js") || "";
+  const runtimeLoadsDetailChunks = /data\/details\/chunk_\$\{/.test(catalogSyncText) || /data\/details\/chunk_\$\{/.test(coreAppText);
 
   // Read .assetsignore to ensure allowlisted non-runtime source files are excluded from edge deployment
   const ignoreSet = new Set(
