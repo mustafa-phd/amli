@@ -634,7 +634,6 @@ export {
   syncAlertPrefsUI,
   syncNotifBtn,
   updatePushStatusUI,
-  triggerWebPushSync,
   retryWebPushSyncOnOnline,
   resetSettingsPushAutoSync,
   handleNotifDisableClick,

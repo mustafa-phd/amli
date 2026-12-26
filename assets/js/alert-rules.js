@@ -176,14 +176,26 @@ const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "hijri_occasion", prefKey: "hijriOccasions", name: "المناسبات الهجرية", source: "hijri", isAdhan: false, supportsPreAlert: false })
 ]);
 
+function getDeedSlotMinute(ms) {
+  return Math.floor(Math.round(ms / 1000) / 60);
+}
+
 function getDeedSlotKey(fireDateOrMs) {
   const ms = fireDateOrMs instanceof Date ? fireDateOrMs.getTime() : Number(fireDateOrMs);
   if (!Number.isFinite(ms)) return "";
-  return String(Math.floor(Math.round(ms / 1000) / 60));
+  return String(getDeedSlotMinute(ms));
 }
 
 function isNocturnalAnchor(anchor) {
   return anchor === "sunset" || anchor === "maghrib" || anchor === "last_third" || anchor === "midnight";
+}
+
+function isNocturnalWindowAnchor(startAnchor, endAnchor) {
+  return startAnchor === "maghrib"
+    || startAnchor === "isha"
+    || startAnchor === "midnight"
+    || startAnchor === "last_third"
+    || (startAnchor === "sunset" && endAnchor === "next_fajr");
 }
 
 function matchesHijriDateSpec(spec, h, mLen, dow) {
@@ -220,65 +232,23 @@ function resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay = true, mat
   const ew = it?.execution_window;
   if (!ew || !pt) return [];
   const out = [];
-  const pushTime = (date, triggerKey, isNight) => {
-    if (!isValidDateObj(date)) return;
-    const slotKey = getDeedSlotKey(date);
-    if (!slotKey) return;
-    out.push({ time: date, slotKey, triggerKey: String(triggerKey || slotKey), isNight: Boolean(isNight) });
-  };
-
-  if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
-    if (matchDay && isValidDateObj(pt.sunrise) && isValidDateObj(pt.sunset)) {
-      const daySpanMs = Math.max(3600000, pt.sunset.getTime() - pt.sunrise.getTime());
-      const hourStepMs = daySpanMs / 12;
-      const hrIdx = Math.max(0, Math.min(11, ew.day_hour - 1));
-      const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-      pushTime(new Date(pt.sunrise.getTime() + hrIdx * hourStepMs + off * 60000), `dh${ew.day_hour}`, false);
-    }
-    return out;
-  }
-
-  if (Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 0) {
-    const off = resolvePrayerTriggerStartOffset(ew);
-    for (let i = 0; i < ew.prayer_triggers.length; i++) {
-      const trig = ew.prayer_triggers[i];
-      const isNightTrig = trig === "maghrib" || trig === "isha";
-      if (isNightTrig && !matchNight) continue;
-      if (!isNightTrig && !matchDay) continue;
-      const base = resolveBaseAnchorDate(trig, pt, sunnah);
-      if (base) pushTime(new Date(base.getTime() + off * 60000), trig, isNightTrig);
-    }
-    return out;
-  }
-
-  if (Array.isArray(ew.windows) && ew.windows.length > 0) {
-    for (let i = 0; i < ew.windows.length; i++) {
-      const w = ew.windows[i];
-      if (!w || !w.start_anchor) continue;
-      if (w.phase === "night" && !matchNight) continue;
-      if (w.phase === "day" && !matchDay) continue;
-      const isNightWin = w.phase === "night" || w.start_anchor === "maghrib" || w.start_anchor === "isha" || w.start_anchor === "midnight" || w.start_anchor === "last_third" || (w.start_anchor === "sunset" && w.end_anchor === "next_fajr");
-      if (Array.isArray(w.weekdays) && w.weekdays.length > 0) {
-        const refDow = isNightWin ? nightDow : civilDow;
-        if (Number.isInteger(refDow) && !w.weekdays.includes(refDow)) continue;
-      }
-      const base = resolveBaseAnchorDate(w.start_anchor, pt, sunnah);
-      const off = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
-      if (base) pushTime(new Date(base.getTime() + off * 60000), `${w.start_anchor}_${i}`, isNightWin);
-    }
-    return out;
-  }
-
-  const isEveAnchor = ew.is_eve === true || ew.phase === "night";
-  const isNightDefault = isEveAnchor || ew.start_anchor === "maghrib" || ew.start_anchor === "isha" || ew.start_anchor === "midnight" || ew.start_anchor === "last_third" || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr");
-  if (isNightDefault && !matchNight) return out;
-  if (!isNightDefault && !matchDay) return out;
-  const anchor = (isEveAnchor && ew.start_anchor !== "last_third" && ew.start_anchor !== "maghrib" && ew.start_anchor !== "isha" && ew.start_anchor !== "midnight")
-    ? "sunset"
-    : ew.start_anchor;
-  const base = resolveBaseAnchorDate(anchor, pt, sunnah);
-  const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
-  if (base) pushTime(new Date(base.getTime() + off * 60000), anchor || "deed", isNightDefault);
+  visitTimedDeedFireTimesMs(
+    it,
+    ew,
+    pt,
+    sunnah,
+    matchDay,
+    matchNight,
+    civilDow,
+    nightDow,
+    (_item, fireMs, slotMin, triggerKey, isNight) => {
+      const date = new Date(fireMs);
+      if (!isValidDateObj(date)) return;
+      const slotKey = String(slotMin);
+      out.push({ time: date, slotKey, triggerKey: String(triggerKey || slotKey), isNight: Boolean(isNight) });
+    },
+    true
+  );
   return out;
 }
 
@@ -355,7 +325,7 @@ function resolveTimedDeedPhaseMatch(ew, { dayHijri = null, nextNightHijri = null
   return { matchDay: (mask & 1) !== 0, matchNight: (mask & 2) !== 0 };
 }
 
-function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civilDow, nightDow, onTrigger) {
+function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civilDow, nightDow, onTrigger, includeMeta = false) {
   if (ew.start_anchor === "day_hour" && Number.isInteger(ew.day_hour)) {
     if (matchDay && isValidDateObj(pt.sunrise) && isValidDateObj(pt.sunset)) {
       const sunriseMs = pt.sunrise.getTime();
@@ -364,7 +334,9 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
       const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
       const fireMs = sunriseMs + hrIdx * (daySpanMs / 12) + off * 60000;
       if (Number.isFinite(fireMs)) {
-        onTrigger(it, fireMs, Math.floor(Math.round(fireMs / 1000) / 60));
+        const slotMin = getDeedSlotMinute(fireMs);
+        if (includeMeta) onTrigger(it, fireMs, slotMin, `dh${ew.day_hour}`, false);
+        else onTrigger(it, fireMs, slotMin);
       }
     }
     return;
@@ -379,7 +351,11 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
       const base = resolveBaseAnchorDate(trig, pt, sunnah);
       if (base) {
         const fireMs = base.getTime() + offMs;
-        onTrigger(it, fireMs, Math.floor(Math.round(fireMs / 1000) / 60));
+        if (Number.isFinite(fireMs)) {
+          const slotMin = getDeedSlotMinute(fireMs);
+          if (includeMeta) onTrigger(it, fireMs, slotMin, trig, isNightTrig);
+          else onTrigger(it, fireMs, slotMin);
+        }
       }
     }
     return;
@@ -391,7 +367,7 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
       if (!w || !w.start_anchor) continue;
       if (w.phase === "night" && !matchNight) continue;
       if (w.phase === "day" && !matchDay) continue;
-      const isNightWin = w.phase === "night" || w.start_anchor === "maghrib" || w.start_anchor === "isha" || w.start_anchor === "midnight" || w.start_anchor === "last_third" || (w.start_anchor === "sunset" && w.end_anchor === "next_fajr");
+      const isNightWin = w.phase === "night" || isNocturnalWindowAnchor(w.start_anchor, w.end_anchor);
       if (Array.isArray(w.weekdays) && w.weekdays.length > 0) {
         const refDow = isNightWin ? nightDow : civilDow;
         if (Number.isInteger(refDow) && !w.weekdays.includes(refDow)) continue;
@@ -400,14 +376,18 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
       if (base) {
         const off = Number.isInteger(w.start_offset_mins) ? w.start_offset_mins : 0;
         const fireMs = base.getTime() + off * 60000;
-        onTrigger(it, fireMs, Math.floor(Math.round(fireMs / 1000) / 60));
+        if (Number.isFinite(fireMs)) {
+          const slotMin = getDeedSlotMinute(fireMs);
+          if (includeMeta) onTrigger(it, fireMs, slotMin, `${w.start_anchor}_${i}`, isNightWin);
+          else onTrigger(it, fireMs, slotMin);
+        }
       }
     }
     return;
   }
 
   const isEveAnchor = ew.is_eve === true || ew.phase === "night";
-  const isNightDefault = isEveAnchor || ew.start_anchor === "maghrib" || ew.start_anchor === "isha" || ew.start_anchor === "midnight" || ew.start_anchor === "last_third" || (ew.start_anchor === "sunset" && ew.end_anchor === "next_fajr");
+  const isNightDefault = isEveAnchor || isNocturnalWindowAnchor(ew.start_anchor, ew.end_anchor);
   if (isNightDefault ? !matchNight : !matchDay) return;
   const anchor = (isEveAnchor && ew.start_anchor !== "last_third" && ew.start_anchor !== "maghrib" && ew.start_anchor !== "isha" && ew.start_anchor !== "midnight")
     ? "sunset"
@@ -416,15 +396,18 @@ function visitTimedDeedFireTimesMs(it, ew, pt, sunnah, matchDay, matchNight, civ
   if (base) {
     const off = Number.isInteger(ew.start_offset_mins) ? ew.start_offset_mins : 0;
     const fireMs = base.getTime() + off * 60000;
-    onTrigger(it, fireMs, Math.floor(Math.round(fireMs / 1000) / 60));
+    if (Number.isFinite(fireMs)) {
+      const slotMin = getDeedSlotMinute(fireMs);
+      if (includeMeta) onTrigger(it, fireMs, slotMin, anchor || "deed", isNightDefault);
+      else onTrigger(it, fireMs, slotMin);
+    }
   }
 }
 
-function visitTimedDeedTriggersForDay(
-  { items, schedule, dayHijri, nextNightHijri, civilDow, dayMonthLen, nightMonthLen },
-  onTrigger
-) {
-  if (!Array.isArray(items) || !items.length || !schedule?.pt || typeof onTrigger !== "function") return;
+function traverseTimedDeedTriggersForDay(dayOpts, onTrigger, includeMeta = false, onItemDone = null) {
+  if (!dayOpts || typeof onTrigger !== "function") return;
+  const { items, schedule, dayHijri, nextNightHijri, civilDow, dayMonthLen, nightMonthLen } = dayOpts;
+  if (!Array.isArray(items) || !items.length || !schedule?.pt) return;
   const pt = schedule.pt;
   const sunnah = schedule.sunnah || null;
   const nightDow = Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null;
@@ -457,46 +440,44 @@ function visitTimedDeedTriggersForDay(
       (mask & 2) !== 0,
       civilDow,
       nightDow,
-      onTrigger
+      onTrigger,
+      includeMeta
     );
+    if (onItemDone) onItemDone(it);
   }
 }
 
-function resolveTimedDeedInstancesForDay({ items, schedule, dayHijri, nextNightHijri, civilDow, dayMonthLen, nightMonthLen }) {
-  if (!Array.isArray(items) || !items.length || !schedule?.pt) return [];
-  const pt = schedule.pt;
-  const sunnah = schedule.sunnah || null;
-  const nightDow = Number.isInteger(civilDow) ? (civilDow + 1) % 7 : null;
+function visitTimedDeedTriggersForDay(dayOpts, onTrigger) {
+  traverseTimedDeedTriggersForDay(dayOpts, onTrigger, false);
+}
+
+function resolveTimedDeedInstancesForDay(dayOpts) {
   const out = [];
-
-  for (let i = 0; i < items.length; i++) {
-    const it = items[i];
-    if (!it || it.schedule_mode !== "timed" || !it.execution_window || !it.id || !it.title) continue;
-    const { matchDay, matchNight } = resolveTimedDeedPhaseMatch(it.execution_window, {
-      dayHijri,
-      nextNightHijri,
-      civilDow,
-      nightDow,
-      dayMonthLen,
-      nightMonthLen
-    });
-
-    if (!matchDay && !matchNight) continue;
-    const fireTimes = resolveTimedDeedFireTimesForItem(it, pt, sunnah, { matchDay, matchNight, civilDow, nightDow });
-    for (let j = 0; j < fireTimes.length; j++) {
-      const ft = fireTimes[j];
+  let itemStartIdx = 0;
+  traverseTimedDeedTriggersForDay(
+    dayOpts,
+    (it, fireMs, slotMin, triggerKey, isNight) => {
+      const date = new Date(fireMs);
+      if (!isValidDateObj(date)) return;
+      const slotKey = String(slotMin);
       out.push({
         id: it.id,
         title: it.title,
-        time: ft.time,
-        slotKey: ft.slotKey,
-        triggerKey: ft.triggerKey,
-        isNight: ft.isNight,
-        multiTrigger: fireTimes.length > 1
+        time: date,
+        slotKey,
+        triggerKey: String(triggerKey || slotKey),
+        isNight: Boolean(isNight),
+        multiTrigger: false
       });
+    },
+    true,
+    () => {
+      if (out.length - itemStartIdx > 1) {
+        for (let j = itemStartIdx; j < out.length; j++) out[j].multiTrigger = true;
+      }
+      itemStartIdx = out.length;
     }
-  }
-
+  );
   return out;
 }
 
@@ -611,7 +592,6 @@ export {
   resolveHijriOccasionsForDay,
   buildHijriOccasionNotificationPayload,
   PUSH_STATIONS,
-  isNocturnalAnchor,
   getDeedSlotKey,
   resolveTimedDeedPhaseMatch,
   resolveTimedDeedFireTimesForItem,

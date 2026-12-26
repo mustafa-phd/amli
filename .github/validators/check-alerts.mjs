@@ -52,7 +52,7 @@ import {
   triggerBackgroundAlertSync,
   monthLen as coreAppMonthLen
 } from "../../assets/js/core-app.js";
-import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, triggerWebPushSync, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
+import { saveAlertPrefs, syncNotifBtn, syncAlertPrefsUI, bindAlertToggleContainer, updatePushStatusUI, retryWebPushSyncOnOnline, resetSettingsPushAutoSync, handleNotifEnableClick } from "../../assets/js/notif-ui.js";
 import { buildWorshipStations, worshipCache } from "../../assets/js/worship-engine.js";
 import {
   ALERT_TONE_PATTERNS,
