@@ -296,6 +296,11 @@ function readExcusedPauseActive() {
   return raw === "1" || raw === "true";
 }
 
+function isExcusedPauseActiveCached() {
+  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
+  return raw === "1" || raw === "true";
+}
+
 const QADA_LEDGER_KEY = "mafatih_qada_ledger";
 const THEME_KEY = "mafatih_theme";
 const CONTRAST_KEY = "mafatih_contrast";
@@ -859,7 +864,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=117";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=118";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -1226,6 +1231,7 @@ export {
   getFastingDayInfo,
   notifyBackupDataChanged,
   readExcusedPauseActive,
+  isExcusedPauseActiveCached,
   DEFAULT_COLLECTION_ID,
   READER_FONT_MIN,
   READER_FONT_MAX,
@@ -3914,6 +3920,7 @@ function resolveTimedDeedInstancesForDay({ items, schedule, dayHijri, nextNightH
 
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
 const PUSH_SYNC_SCHEMA_VERSION = 3;
+const PUSH_SYNC_SIG_PREFIX = `v${PUSH_SYNC_SCHEMA_VERSION}|`;
 
 function getStoredWebPushState() {
   const raw = readLocalStorageJson(PUSH_STATE_STORAGE_KEY, null);
@@ -4478,6 +4485,7 @@ export {
   visitTimedDeedTriggersForDay,
   PUSH_STATE_STORAGE_KEY,
   PUSH_SYNC_SCHEMA_VERSION,
+  PUSH_SYNC_SIG_PREFIX,
   getStoredWebPushState,
   DIRECT_ALERT_PREF_MAP,
   EXCUSED_MUTE_STATION_IDS,

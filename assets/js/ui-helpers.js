@@ -1,6 +1,7 @@
 import {
   coreHooks,
   state,
+  isExcusedPauseActiveCached,
   createDefaultTasbihState,
   DOW_NAMES,
   EXCUSED_PAUSE_ACTIVE_KEY,
@@ -10,7 +11,6 @@ import {
   formatArCount,
   AR_DEED_FORMS,
   AR_REMAINING_FORMS,
-  safeGetStorageItem,
   safeSetStorageItem,
   safeRemoveStorageItem,
   notifyBackupDataChanged,
@@ -134,11 +134,6 @@ function isObligatoryFastingHijriDate(dateKeyOrObj) {
     return Boolean(m && Number(m[1]) === 9);
   }
   return typeof dateKeyOrObj === "object" && Number(dateKeyOrObj.month) === 9;
-}
-
-function isExcusedPauseActiveCached() {
-  const raw = safeGetStorageItem(EXCUSED_PAUSE_ACTIVE_KEY);
-  return raw === "1" || raw === "true";
 }
 
 function saveExcusedPauseActive(active) {

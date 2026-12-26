@@ -2097,21 +2097,21 @@ function computeNextPassiveAlertBoundary(now, prefs) {
   let catchupDue = false;
   let nextBoundaryMs = Infinity;
 
-  const considerMs = ts => {
+  const considerMs = (ts, allowCatchup = true) => {
     if (!Number.isFinite(ts)) return;
     const elapsed = nowMs - ts;
-    if (elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS) {
+    if (allowCatchup && elapsed >= 0 && elapsed <= ALERT_CATCHUP_MS) {
       catchupDue = true;
     } else if (ts > nowMs && ts < nextBoundaryMs) {
       nextBoundaryMs = ts;
     }
   };
-  const considerDate = (dt, includePre = true) => {
+  const considerDate = (dt, includePre = true, allowCatchup = true) => {
     if (!(dt instanceof Date)) return;
     const ts = dt.getTime();
     if (!Number.isFinite(ts)) return;
-    considerMs(ts);
-    if (includePre && preOffsetMs > 0) considerMs(ts - preOffsetMs);
+    considerMs(ts, allowCatchup);
+    if (includePre && preOffsetMs > 0) considerMs(ts - preOffsetMs, allowCatchup);
   };
 
   const coreStations = getCoreStations();
@@ -2122,7 +2122,7 @@ function computeNextPassiveAlertBoundary(now, prefs) {
     const allStations = worshipCache.stations || state.stations || [];
     for (let i = 0; i < allStations.length; i++) {
       const st = allStations[i];
-      if (st && !st.isCore && st.time instanceof Date) considerDate(st.time, false);
+      if (st && !st.isCore && st.time instanceof Date) considerDate(st.time, false, false);
     }
   }
   if (worshipCache.alertSpecials && typeof worshipCache.alertSpecials === "object") {
@@ -2162,7 +2162,7 @@ function computeNextPassiveAlertBoundary(now, prefs) {
       }
     }
   }
-  if (!catchupDue && !Number.isFinite(nextBoundaryMs)) {
+  if (!Number.isFinite(nextBoundaryMs)) {
     if (Number.isFinite(worshipCache.nextTransitionMs) && worshipCache.nextTransitionMs > nowMs) {
       nextBoundaryMs = worshipCache.nextTransitionMs;
     }
@@ -2217,7 +2217,7 @@ function scheduleDeferredAlertSync() {
   }
   const now = new Date();
   const { catchupDue, boundaryMs } = computeNextPassiveAlertBoundary(now, prefs);
-  if (catchupDue) {
+  if (catchupDue && shouldEagerLoadAlertSync()) {
     scheduleAlertSyncIdleRun();
     return;
   }

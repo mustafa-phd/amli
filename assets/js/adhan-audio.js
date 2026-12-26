@@ -1,7 +1,7 @@
 // Lazy ES module: adhan-audio
 // Alert chime, Adhan audio playback, banner UI, and audio cache helpers (extracted from core-app.js)
 
-import { showTopLayerPopover, hideTopLayerPopover, announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, isSwControlledPage, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./state.js";
+import { showTopLayerPopover, hideTopLayerPopover, announceStatus, $, el, coreHooks, lazyHooks, ic, cancelRaf, ADHAN_CLIPS, PUSH_STATIONS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, isSwControlledPage, resolveAdhanClipUrl, openAdhanAudioCache, isAdhanClipCached } from "./state.js";
 
 const TONAL_NOTES = [
   { freq: 587.33, start: 0.0, dur: 0.34, gain: 0.14, type: "triangle" },
@@ -248,17 +248,12 @@ async function cacheAdhanClip(clipId) {
   return cached;
 }
 
-async function getCachedAdhanBlobUrl(clipId, opts = {}) {
-  const allowNetwork = opts.allowNetwork !== false;
+async function getCachedAdhanBlobUrl(clipId) {
   const resolved = resolveAdhanClipUrl(clipId);
   const cache = resolved ? await openAdhanAudioCache() : null;
   if (!cache) return { url: null, cached: false };
   try {
-    let res = await cache.match(resolved);
-    if (!res && allowNetwork) {
-      const fetched = await fetchAndCacheAdhanClip(clipId, cache, { skipMatch: true });
-      if (fetched.cached) res = fetched.response || await cache.match(resolved);
-    }
+    const res = await cache.match(resolved);
     if (res && typeof res.blob === "function" && typeof URL !== "undefined" && typeof URL.createObjectURL === "function") {
       const blobRes = typeof res.clone === "function" ? res.clone() : res;
       return { url: URL.createObjectURL(await blobRes.blob()), cached: true, isBlob: true };
@@ -328,7 +323,6 @@ function cancelAdhanBannerMeasure() {
 }
 
 function showAdhanBanner(text, opts = {}) {
-  coreHooks.ensureOverlaysCss?.();
   const banner = ensureAdhanBanner();
   if (!banner) return;
   const textEl = $("#adhanBannerText");
@@ -428,8 +422,33 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
 
   stopAdhanPlayback({ silent: true });
 
+  const showAutoplayBlockedBanner = (cached = false) => {
+    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
+    return { played: false, cached, reason: "autoplay-blocked" };
+  };
+
+  if (!opts.fromUserGesture && typeof navigator !== "undefined" && navigator?.userActivation?.hasBeenActive === false) {
+    return showAutoplayBlockedBanner(false);
+  }
+
   const allowNetwork = opts.allowNetwork !== false;
   const AudioCtor = (typeof window !== "undefined" && window.Audio) || (typeof globalThis !== "undefined" && globalThis.Audio);
+  if (typeof AudioCtor !== "function") {
+    if (allowNetwork) {
+      if (!resolveAdhanClipUrl(clipId)) {
+        hideAdhanBanner();
+        return { played: false, cached: false, reason: "unavailable" };
+      }
+      const cached = await cacheAdhanClip(clipId).catch(() => false);
+      return { played: false, cached, reason: "no-audio-api" };
+    }
+    const cached = await isAdhanClipCached(clipId);
+    if (!cached) {
+      hideAdhanBanner();
+      return { played: false, cached: false, reason: "unavailable" };
+    }
+    return { played: false, cached: true, reason: "no-audio-api" };
+  }
 
   const startAudio = async (srcUrl, blobUrl) => {
     const audio = new AudioCtor(srcUrl);
@@ -455,10 +474,6 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       hideAdhanBanner();
       return { played: false, cached: false, reason: "unavailable" };
     }
-    if (typeof AudioCtor !== "function") {
-      const cached = await cacheAdhanClip(clipId).catch(() => false);
-      return { played: false, cached, reason: "no-audio-api" };
-    }
 
     try {
       await startAudio(resolvedUrl, null);
@@ -474,23 +489,16 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
       const audio = err && err._audio;
       if (isAutoplayBlockedError(err)) {
         cleanupFailedAdhanAudio(audio);
-        showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
-        const cached = await cacheAdhanClip(clipId).catch(() => false);
-        return { played: false, cached, reason: "autoplay-blocked" };
+        return showAutoplayBlockedBanner(false);
       }
       if (audio && activeAdhanAudio === audio) stopAdhanPlayback();
     }
   }
 
-  const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId, { allowNetwork: false });
+  const { url, cached, isBlob } = await getCachedAdhanBlobUrl(clipId);
   if (!url) {
     hideAdhanBanner();
     return { played: false, cached: false, reason: "unavailable" };
-  }
-
-  if (typeof AudioCtor !== "function") {
-    if (isBlob) revokeBlobUrl(url);
-    return { played: false, cached, reason: "no-audio-api" };
   }
 
   try {
@@ -498,21 +506,13 @@ async function playAdhanClip(clipIdOverride, opts = {}) {
     return { played: true, cached };
   } catch (err) {
     cleanupFailedAdhanAudio(err && err._audio);
-    showAdhanBanner(`اضغط لتشغيل ${label}`, { needsGesture: true, clipId, stationName });
-    return { played: false, cached, reason: "autoplay-blocked" };
+    return showAutoplayBlockedBanner(cached);
   }
 }
 
 const ADHAN_STATION_LABELS = Object.freeze({
-  subh: "صلاة الصبح",
-  shuruq: "صلاة الشروق",
-  dhuhr: "صلاة الظهر",
-  asr: "صلاة العصر",
-  maghrib: "صلاة المغرب",
-  isha: "صلاة العشاء",
-  imsak: "الإمساك",
-  iftar: "الإفطار",
-  midnight: "منتصف الليل الشرعي"
+  ...Object.fromEntries(PUSH_STATIONS.filter(st => st.supportsPreAlert && st.id !== "layl").map(st => [st.id, st.name])),
+  shuruq: "صلاة الشروق"
 });
 
 async function handlePlayAdhanTrigger(prayerId, stationNameOverride, opts = {}) {
