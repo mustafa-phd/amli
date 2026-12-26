@@ -835,7 +835,7 @@ const state = {
   activeModal: null
 };
 
-const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=101";
+const SVG_SPRITE_HREF = "./assets/icons/sprite.svg?v=102";
 const $ = (s, r = typeof document !== "undefined" ? document : null) => (r ? r.querySelector(s) : null);
 function setTextIfChanged(node, text) {
   if (!node) return;
@@ -2990,6 +2990,111 @@ const VALID_PRE_ALERT_OFFSETS = Object.freeze(
   Array.from(VALID_PRE_ALERT_MINUTES).filter(n => n > 0).sort((a, b) => a - b)
 );
 
+const HIJRI_OCCASION_TITLE = "إعمالي — تذكير بمناسبة هجرية";
+
+const MAJOR_HIJRI_OCCASION_MAP = new Map([
+  [1, 1, "day", "رأس السنة الهجرية"],
+  [1, 10, "day", "يوم عاشوراء — شهادة الإمام الحسين عليه السلام"],
+  [2, 20, "day", "أربعينية الإمام الحسين عليه السلام"],
+  [3, 17, "day", "المولد النبوي الشريف ومولد الإمام الصادق عليه السلام"],
+  [6, 20, "day", "ولادة السيدة فاطمة الزهراء عليها السلام"],
+  [7, 13, "day", "ولادة الإمام علي بن أبي طالب عليه السلام"],
+  [7, 27, "day", "يوم المبعث النبوي الشريف"],
+  [8, 15, "eve", "ليلة النصف من شعبان — ولادة الإمام المهدي عجل الله فرجه"],
+  [9, 1, "eve", "حلول شهر رمضان المبارك"],
+  [9, 19, "eve", "ليلة القدر الأولى"],
+  [9, 21, "eve", "ليلة القدر الثانية وشهادة الإمام علي عليه السلام"],
+  [9, 23, "eve", "ليلة القدر الثالثة"],
+  [10, 1, "day", "عيد الفطر المبارك"],
+  [11, 25, "day", "يوم دحو الأرض"],
+  [12, 9, "day", "يوم عرفة"],
+  [12, 10, "day", "عيد الأضحى المبارك"],
+  [12, 18, "day", "عيد الغدير الأغر"],
+  [12, 24, "day", "يوم المباهلة"]
+].map(([month, day, phase, name]) => [`${month}-${day}`, { month, day, phase, name }]));
+
+function buildHijriOccasionFocusUrl(occasionKey, occasionPhase) {
+  const key = typeof occasionKey === "string" ? occasionKey.trim() : "";
+  const phase = occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : "";
+  if (!key && !phase) return "/?focus=daily-deeds";
+  const params = new URLSearchParams();
+  params.set("focus", "occasion");
+  if (key) params.set("occ", key);
+  if (phase) params.set("phase", phase);
+  return `/?${params.toString()}`;
+}
+
+let _hijriCivilFmt = undefined;
+function getHijriCivilFormatter() {
+  if (_hijriCivilFmt !== undefined) return _hijriCivilFmt;
+  _hijriCivilFmt = null;
+  try {
+    if (typeof Intl !== "undefined" && typeof Intl.DateTimeFormat === "function") {
+      const fmt = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
+        year: "numeric",
+        month: "numeric",
+        day: "numeric",
+        timeZone: "UTC"
+      });
+      if (fmt.resolvedOptions?.().calendar === "islamic-umalqura" && typeof fmt.formatToParts === "function") {
+        _hijriCivilFmt = fmt;
+      }
+    }
+  } catch {
+    _hijriCivilFmt = null;
+  }
+  return _hijriCivilFmt;
+}
+
+function tabularHijriMonthLen(y, m) {
+  const override = HIJRI_CONFIG.monthLengths?.[`${y}-${m}`];
+  if (override) return override;
+  if (m === 12 && ((((11 * y + 14) % 30) + 30) % 30) < 11) return 30;
+  return m % 2 === 1 ? 30 : 29;
+}
+
+function resolveHijriCivilDate(gy, gm, gd) {
+  if (!Number.isInteger(gy) || !Number.isInteger(gm) || !Number.isInteger(gd)) return null;
+  const fmt = getHijriCivilFormatter();
+  if (fmt) {
+    try {
+      const parts = fmt.formatToParts(new Date(Date.UTC(gy, gm - 1, gd, 12, 0, 0)));
+      let year = 0;
+      let month = 0;
+      let day = 0;
+      for (let i = 0; i < parts.length; i++) {
+        const p = parts[i];
+        if (p.type === "year") year = parseInt(p.value, 10);
+        else if (p.type === "month") month = parseInt(p.value, 10);
+        else if (p.type === "day") day = parseInt(p.value, 10);
+      }
+      if (year >= 1300 && year < 1900 && month >= 1 && month <= 12 && day >= 1 && day <= 30) {
+        return { year, month, day };
+      }
+    } catch {}
+  }
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(HIJRI_CONFIG.anchorGregorian || ""));
+  const anchor = HIJRI_CONFIG.anchorHijri;
+  if (!m || !anchor) return null;
+  const ay = Number(m[1]);
+  const am = Number(m[2]);
+  const ad = Number(m[3]);
+  const delta = Math.round((Date.UTC(gy, gm - 1, gd) - Date.UTC(ay, am - 1, ad)) / DAY_MS);
+  let year = anchor.year;
+  let month = anchor.month;
+  let day = anchor.day + delta;
+  let len;
+  while (day > (len = tabularHijriMonthLen(year, month))) {
+    day -= len;
+    if (++month > 12) { month = 1; year++; }
+  }
+  while (day < 1) {
+    if (--month < 1) { month = 12; year--; }
+    day += tabularHijriMonthLen(year, month);
+  }
+  return { year, month, day };
+}
+
 const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "subh", prefKey: "fajr", name: "صلاة الصبح", source: "pt", prop: "fajr", isAdhan: true }),
   Object.freeze({ id: "morning_deeds", prefKey: "extraStations", name: "أعمال الصباح", source: "pt", prop: "fajr", offsetMinutes: 0, isAdhan: false }),
@@ -3002,7 +3107,8 @@ const PUSH_STATIONS = Object.freeze([
   Object.freeze({ id: "isha", prefKey: "isha", name: "صلاة العشاء", source: "pt", prop: "isha", isAdhan: true }),
   Object.freeze({ id: "midnight", prefKey: "midnight", name: "منتصف الليل الشرعي", source: "sunnah", prop: "middleOfTheNight", isAdhan: false }),
   Object.freeze({ id: "layl", prefKey: "nightPrayer", name: "صلاة الليل", source: "sunnah", prop: "nightPrayer", isAdhan: false }),
-  Object.freeze({ id: "sahar", prefKey: "extraStations", name: "أعمال السحر", source: "pt", prop: "fajr", offsetMinutes: -45, isAdhan: false })
+  Object.freeze({ id: "sahar", prefKey: "extraStations", name: "أعمال السحر", source: "pt", prop: "fajr", offsetMinutes: -45, isAdhan: false }),
+  Object.freeze({ id: "hijri_occasion", prefKey: "hijriOccasions", name: "المناسبات الهجرية", source: "hijri", isAdhan: false })
 ]);
 
 const PUSH_STATE_STORAGE_KEY = "mafatih_web_push_v1";
@@ -3517,6 +3623,10 @@ function getRequiredDetailBuckets(items = state.data) {
 export {
   ADHAN_AUDIO_CACHE,
   ADHAN_CLIPS,
+  HIJRI_OCCASION_TITLE,
+  MAJOR_HIJRI_OCCASION_MAP,
+  buildHijriOccasionFocusUrl,
+  resolveHijriCivilDate,
   PUSH_STATIONS,
   PUSH_STATE_STORAGE_KEY,
   getStoredWebPushState,

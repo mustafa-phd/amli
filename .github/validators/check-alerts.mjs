@@ -208,12 +208,18 @@ const ALERT_SOURCE_CHECKS = [
     ]
   },
   {
+    file: "assets/js/state.js",
+    mustInclude: [
+      ['"/?focus=daily-deeds"', "assets/js/state.js must route Hijri occasion fallback alerts to '/?focus=daily-deeds'"]
+    ]
+  },
+  {
     file: "assets/js/alert-sync.js",
     mustInclude: [
       ["resolveStationSoundMode", "alert-sync.js must use resolveStationSoundMode"],
       ["foregroundCycleGuard", "alert-sync.js must use foregroundCycleGuard"],
       ["worshipCache.alertSpecials && isWorshipCacheValid(now)", "alert-sync.js getAlertSpecialStations must validate isWorshipCacheValid(now) before returning cached alertSpecials"],
-      ['"/?focus=daily-deeds"', "assets/js/alert-sync.js must route Hijri occasion alerts to '/?focus=daily-deeds'"]
+      ["buildHijriOccasionFocusUrl", "alert-sync.js must route Hijri occasion alerts via buildHijriOccasionFocusUrl"]
     ],
     mustExclude: [
       ["Notification.permission", "alert-sync.js must use cached getNotifPermission instead of direct Notification.permission reads"],
@@ -2818,18 +2824,32 @@ function createMockD1() {
 
     if (q.startsWith("SELECT bucket_id, pre_offsets_json, schedule_through_utc")) {
       const hasStationCount = q.includes("scheduled_station_count");
+      const hasHijriCount = q.includes("scheduled_hijri_count");
       const nowSec = hasStationCount ? params[0] : 0;
-      const bucketId = hasStationCount ? params[1] : params[0];
+      const hijriNowSec = hasHijriCount ? params[1] : nowSec;
+      const bucketId = hasHijriCount ? params[2] : (hasStationCount ? params[1] : params[0]);
       const b = buckets.get(bucketId);
       if (!b) return { results: [], meta: { changes: 0 } };
       if (!hasStationCount) return { results: [{ ...b }], meta: { changes: 0 } };
       const stationIds = new Set();
+      let hijriCount = 0;
       for (const row of schedules.values()) {
-        if (row.bucket_id === bucketId && row.fire_at_utc >= nowSec) {
+        if (row.bucket_id !== bucketId) continue;
+        const isHijri = typeof row.station_id === "string" && row.station_id.startsWith("hijri_occ_");
+        if (isHijri) {
+          if (row.fire_at_utc >= hijriNowSec) hijriCount++;
+        } else if (row.fire_at_utc >= nowSec) {
           stationIds.add(row.station_id);
         }
       }
-      return { results: [{ ...b, scheduled_station_count: stationIds.size }], meta: { changes: 0 } };
+      return {
+        results: [{
+          ...b,
+          scheduled_station_count: stationIds.size,
+          ...(hasHijriCount ? { scheduled_hijri_count: hijriCount } : {})
+        }],
+        meta: { changes: 0 }
+      };
     }
 
     if (q.startsWith("INSERT INTO push_buckets")) {
@@ -3075,6 +3095,7 @@ export async function validateWebPush() {
     midnight: false,
     nightPrayer: false,
     extraStations: false,
+    hijriOccasions: false,
     preAlertMinutes: 10
   });
   assert(resolvedTopics.topics.length === 6 && resolvedTopics.topics.includes(`amli_${baghdadBucketId}_subh`) && resolvedTopics.topics.includes(`amli_${baghdadBucketId}_subh_pre10`), `Expected 6 subscribed topics (3 prayers + 3 pre-alerts), got ${resolvedTopics.topics.join(", ")}`);
@@ -3090,10 +3111,85 @@ export async function validateWebPush() {
     midnight: false,
     nightPrayer: false,
     extraStations: true,
-    preAlertMinutes: 0
+    hijriOccasions: true,
+    preAlertMinutes: 10
   });
   for (const deedId of ["morning_deeds", "ghuroob", "eve_deeds", "sahar"]) {
     assert(resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_${deedId}`), `resolveSubscribedTopics with extraStations=true must include ${deedId} (got ${resolvedWithDeeds.topics.join(", ")})`);
+  }
+  assert(
+    resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_hijri_occasion`) &&
+    !resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_hijri_occasion_pre10`),
+    `resolveSubscribedTopics with hijriOccasions=true must subscribe to amli_${baghdadBucketId}_hijri_occasion with no pre-alert topic (got ${resolvedWithDeeds.topics.join(", ")})`
+  );
+
+  // 1a-hijri. precomputeBucketSchedules emits Hijri occasion rows (day + eve) and buildPushNotificationPayload formats them
+  {
+    // 2027-01-01 .. 2027-01-31 (1448-07-22 .. 1448-08-22) covers both 7-27 (day) and 8-15 (eve)
+    const hijriPre = precomputeBucketSchedules({
+      bucketId: baghdadBucketId,
+      lat: baghdadIn.lat,
+      lng: baghdadIn.lng,
+      timezone: baghdadIn.timezone,
+      calcSettings: { method: "Jafari" },
+      preOffsets: [10],
+      startDate: new Date("2027-01-01T00:00:00+03:00"),
+      horizonDays: 30
+    });
+    const mabathRow = hijriPre.rows.find(r => r.station_id === "hijri_occ_7_27");
+    const shabanEveRow = hijriPre.rows.find(r => r.station_id === "hijri_occ_8_15");
+    assert(
+      Boolean(mabathRow) &&
+      mabathRow.topic === `amli_${baghdadBucketId}_hijri_occasion` &&
+      mabathRow.is_pre_alert === 0 &&
+      mabathRow.tag.endsWith("-hijri_occ_7_27"),
+      `precomputeBucketSchedules must emit day Hijri occasion hijri_occ_7_27 (got ${JSON.stringify(mabathRow)})`
+    );
+    assert(
+      Boolean(shabanEveRow) &&
+      shabanEveRow.topic === `amli_${baghdadBucketId}_hijri_occasion` &&
+      shabanEveRow.is_pre_alert === 0 &&
+      shabanEveRow.tag.endsWith("-hijri_occ_8_15"),
+      `precomputeBucketSchedules must emit eve Hijri occasion hijri_occ_8_15 (got ${JSON.stringify(shabanEveRow)})`
+    );
+    if (mabathRow) {
+      const mabathDayKey = mabathRow.tag.slice(0, 10);
+      const astroMabath = AstroEngine.computePrayerTimes(
+        { lat: baghdadIn.lat, lng: baghdadIn.lng },
+        new Date(`${mabathDayKey}T12:00:00+03:00`),
+        { method: "Jafari" },
+        { timeZone: baghdadIn.timezone }
+      );
+      const expectedDaySec = Math.round((astroMabath.pt.sunrise.getTime() + 30 * 60_000) / 1000);
+      assert(mabathRow.fire_at_utc === expectedDaySec, `hijri_occ_7_27 must fire at sunrise + 30m (got ${mabathRow.fire_at_utc}, expected ${expectedDaySec})`);
+      const mabathPayload = buildPushNotificationPayload(mabathRow);
+      assert(
+        mabathPayload.isHijriOccasion === "1" &&
+        mabathPayload.alertKind === "dua" &&
+        mabathPayload.title === "إعمالي — تذكير بمناسبة هجرية" &&
+        mabathPayload.body === `${mabathRow.station_name} — اضغط لاستعراض الأعمال المستحبة` &&
+        mabathPayload.url === "/?focus=occasion&occ=7-27&phase=day",
+        `buildPushNotificationPayload for hijri_occ_7_27 mismatch: ${JSON.stringify(mabathPayload)}`
+      );
+    }
+    if (shabanEveRow) {
+      const eveDayKey = shabanEveRow.tag.slice(0, 10);
+      const astroEve = AstroEngine.computePrayerTimes(
+        { lat: baghdadIn.lat, lng: baghdadIn.lng },
+        new Date(`${eveDayKey}T12:00:00+03:00`),
+        { method: "Jafari" },
+        { timeZone: baghdadIn.timezone }
+      );
+      const expectedEveSec = Math.round((astroEve.pt.maghrib.getTime() + 15 * 60_000) / 1000);
+      assert(shabanEveRow.fire_at_utc === expectedEveSec, `hijri_occ_8_15 must fire at maghrib + 15m (got ${shabanEveRow.fire_at_utc}, expected ${expectedEveSec})`);
+      const evePayload = buildPushNotificationPayload(shabanEveRow);
+      assert(
+        evePayload.isHijriOccasion === "1" &&
+        evePayload.alertKind === "dua" &&
+        evePayload.url === "/?focus=occasion&occ=8-15&phase=eve",
+        `buildPushNotificationPayload for hijri_occ_8_15 mismatch: ${JSON.stringify(evePayload)}`
+      );
+    }
   }
 
   // 1a. Core deed stations offsetMinutes parity in precomputeBucketSchedules
@@ -4101,7 +4197,7 @@ export async function validateWebPush() {
       workerdEnv
     );
     const subJson = await subRes.json();
-    assert(subRes.status === 200 && subRes.headers.get("cache-control") === "no-store" && subJson.ok === true && subJson.fcmToken === "fcm-token-workerd-001" && Array.isArray(subJson.topics) && subJson.topics.length === 7 && subJson.precomputedRows >= 20 * 12 && workerdDb.buckets.size === 1 && workerdDb.schedules.size >= 20 * 12 && workerdAddedTopics.length === 7, `End-to-end workerd POST /api/push/subscribe failed: status=${subRes.status}, body=${JSON.stringify(subJson)}`);
+    assert(subRes.status === 200 && subRes.headers.get("cache-control") === "no-store" && subJson.ok === true && subJson.fcmToken === "fcm-token-workerd-001" && Array.isArray(subJson.topics) && subJson.topics.length === 8 && subJson.topics.includes(`amli_${subJson.bucketId}_hijri_occasion`) && subJson.precomputedRows >= 20 * 12 && workerdDb.buckets.size === 1 && workerdDb.schedules.size >= 20 * 12 && workerdAddedTopics.length === 8, `End-to-end workerd POST /api/push/subscribe failed: status=${subRes.status}, body=${JSON.stringify(subJson)}`);
 
     const unsubRes = await workerHandler.fetch(
       makePushRequest("/api/push/unsubscribe", {
@@ -4112,7 +4208,7 @@ export async function validateWebPush() {
       workerdEnv
     );
     const unsubJson = await unsubRes.json();
-    assert(unsubRes.status === 200 && unsubRes.headers.get("cache-control") === "no-store" && unsubJson.ok === true && workerdRemovedTopics.length === 7 && workerdDb.buckets.get(subJson.bucketId)?.subscriber_count === 0, `End-to-end workerd POST /api/push/unsubscribe failed: status=${unsubRes.status}, body=${JSON.stringify(unsubJson)}`);
+    assert(unsubRes.status === 200 && unsubRes.headers.get("cache-control") === "no-store" && unsubJson.ok === true && workerdRemovedTopics.length === 8 && workerdDb.buckets.get(subJson.bucketId)?.subscriber_count === 0, `End-to-end workerd POST /api/push/unsubscribe failed: status=${unsubRes.status}, body=${JSON.stringify(unsubJson)}`);
 
     // Top-level & D1 error handling must return structured JSON 500 instead of throwing (Cloudflare 1101)
     const origConsoleError = console.error;
@@ -4372,6 +4468,99 @@ export async function validateWebPush() {
         backfillDb.schedules.get(99999)?.tag === "2099-01-01-subh",
         `Existing bucket missing deed stations must backfill immediately while preserving existing rows (status=${bfRes.status}, precomputedRows=${bfJson.precomputedRows}, stations=${JSON.stringify([...bfStationIds])})`
       );
+
+      // Existing bucket with all 12 daily stations and 0 Hijri occasion rows MUST backfill when an occasion falls in the next 21 days
+      const dailyStationIds = ["subh", "morning_deeds", "shuruq", "dhuhr", "asr", "ghuroob", "eve_deeds", "maghrib", "isha", "midnight", "layl", "sahar"];
+      const seedDailyBucket = (targetDb, refDate) => {
+        const refSec = Math.floor(refDate.getTime() / 1000);
+        const throughIso = new Date((refSec + 20 * 86400) * 1000).toISOString().slice(0, 10);
+        targetDb.buckets.set(baghdadBucketId, {
+          bucket_id: baghdadBucketId,
+          lat: baghdadIn.lat,
+          lng: baghdadIn.lng,
+          timezone: baghdadIn.timezone,
+          city_label: "بغداد",
+          calc_settings_json: JSON.stringify(baghdadIn.calcSettings),
+          pre_offsets_json: "[]",
+          subscriber_count: 1,
+          schedule_through_utc: throughIso,
+          created_at_utc: refSec - 86400,
+          updated_at_utc: refSec - 86400,
+          last_active_utc: refSec - 3600
+        });
+        dailyStationIds.forEach((sid, idx) => {
+          targetDb.schedules.set(50000 + idx, {
+            id: 50000 + idx,
+            bucket_id: baghdadBucketId,
+            topic: `amli_${baghdadBucketId}_${sid}`,
+            station_id: sid,
+            station_name: sid,
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: "12:00 م",
+            tag: `2027-01-01-${sid}`,
+            fire_at_utc: refSec + 86400 + idx * 60,
+            status: "pending",
+            claimed_at_utc: null,
+            sent_at_utc: null,
+            error_message: null
+          });
+        });
+      };
+
+      const occBackfillDate = new Date("2026-12-25T09:00:00Z"); // 12 days before 27 Rajab (hijri_occ_7_27)
+      const occBackfillDb = createMockD1();
+      seedDailyBucket(occBackfillDb, occBackfillDate);
+      const occBfRes = await workerEntryModule.handlePushSubscribe(
+        new Request("https://amli.example/api/push/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            fcmToken: "existing-fcm-tok",
+            previousBucketId: baghdadBucketId,
+            previousTopics: [`amli_${baghdadBucketId}_subh`],
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: true, hijriOccasions: true, preAlertMinutes: 0 }
+          })
+        }),
+        { ...workerdEnv, DB: occBackfillDb },
+        { now: occBackfillDate }
+      );
+      const occBfJson = await occBfRes.json();
+      const occBfStations = new Set(Array.from(occBackfillDb.schedules.values()).map(r => r.station_id));
+      assert(
+        occBfRes.status === 200 && occBfJson.ok === true && occBfJson.precomputedRows > 0 && occBfStations.has("hijri_occ_7_27"),
+        `Existing bucket with 12 daily stations and 0 Hijri rows must backfill upcoming Hijri occasions (precomputedRows=${occBfJson.precomputedRows}, stations=${JSON.stringify([...occBfStations])})`
+      );
+
+      // Existing bucket with all 12 daily stations and NO Hijri occasion in the next 21 days must NOT falsely backfill
+      const quietDate = new Date("2027-03-20T09:00:00Z"); // ~10 Shawwal -> ~1 Dhu al-Qi'dah 1448 (0 major occasions in next 21d)
+      const quietDb = createMockD1();
+      seedDailyBucket(quietDb, quietDate);
+      const quietRes = await workerEntryModule.handlePushSubscribe(
+        new Request("https://amli.example/api/push/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            fcmToken: "existing-fcm-tok",
+            previousBucketId: baghdadBucketId,
+            previousTopics: [`amli_${baghdadBucketId}_subh`],
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: true, hijriOccasions: true, preAlertMinutes: 0 }
+          })
+        }),
+        { ...workerdEnv, DB: quietDb },
+        { now: quietDate }
+      );
+      const quietJson = await quietRes.json();
+      assert(
+        quietRes.status === 200 && quietJson.ok === true && quietJson.precomputedRows === 0,
+        `Existing bucket with all 12 daily stations and no Hijri occasion in next 21 days must NOT falsely backfill (precomputedRows=${quietJson.precomputedRows})`
+      );
     } finally {
       globalThis.fetch = prevFetch;
       resetFcmTokenCache();
@@ -4454,6 +4643,25 @@ export async function validateWebPush() {
   // Duplicate tag must be suppressed
   await dispatchPush(makePushPayload());
   assert(shownNotifs.length === 1, "SW push handler must suppress duplicate tag already in ALERT_FIRED_KEY");
+
+  // SW push handler must display Hijri occasion push with isHijriOccasion=true, alertKind='dua', and occasion URL
+  const hijriOccPushPayload = buildPushNotificationPayload(makeScheduleRow({
+    station_id: "hijri_occ_7_27",
+    station_name: "يوم المبعث النبوي الشريف",
+    formatted_time: "07:35 ص",
+    tag: "2027-01-06-hijri_occ_7_27",
+    fire_at_utc: 1799210100
+  }));
+  await dispatchPush(hijriOccPushPayload);
+  const occNotif = shownNotifs[shownNotifs.length - 1];
+  assert(
+    shownNotifs.length === 2 &&
+    occNotif?.opts?.tag === "2027-01-06-hijri_occ_7_27" &&
+    occNotif?.opts?.data?.isHijriOccasion === true &&
+    occNotif?.opts?.data?.alertKind === "dua" &&
+    occNotif?.opts?.data?.url === "/?focus=occasion&occ=7-27&phase=day",
+    `SW push handler must display Hijri occasion push with isHijriOccasion=true, alertKind='dua', and occasion URL (got ${JSON.stringify(occNotif)})`
+  );
 
   // SW showSwAlertNotification must retry cleanly without `actions` when showNotification throws on actions,
   // and must NOT persist fired[tag] when showNotification fails completely (so retry succeeds later).
@@ -4539,7 +4747,7 @@ export async function validateWebPush() {
     stationId: "subh",
     stationName: "صلاة الصبح"
   }));
-  assert(shownNotifs.length === 1, "SW push handler must respect excusedPauseActive for obligatory prayers");
+  assert(shownNotifs.length === 2, "SW push handler must respect excusedPauseActive for obligatory prayers");
 
   // Per-day sunset-anchored excusedWindows muting (including pre-alerts across sunset, non-obligatory passthrough, and legacy fallback)
   const winStartSec = 1766674800; // e.g. Dec 25 sunset
