@@ -58,6 +58,7 @@ import {
   MAX_WAIT_MS,
   PRECOMPUTE_HORIZON_DAYS,
   REPLENISH_BUCKET_LIMIT,
+  REPLENISH_CPU_BUDGET_MS,
   SENDING_LEASE_SEC,
   buildBucketScheduleStatements,
   buildFcmTopicMessageBody,
@@ -3057,15 +3058,36 @@ export async function validateWebPush() {
     assert(payload.body.includes(expectedFragment) && payload.body === canonicalCopy.body && payload.title === canonicalCopy.title && payload.title.startsWith("إعمالي — ") && payload.url === "/", `Pre-alert (${mins}m) payload mismatch: ${JSON.stringify(payload)}`);
   }
 
-  // 1d. Cached Intl.DateTimeFormat per timezone + UTC fallback on invalid timezone
+  // 1d. Zero-Intl offset-based formatLocalTimeArabic parity + fallback on out-of-window & invalid timezone
   {
     const sampleDate = new Date("2026-12-25T15:05:00Z");
-    const baghdadFmt1 = formatLocalTimeArabic(sampleDate, "Asia/Baghdad");
-    const londonFmt = formatLocalTimeArabic(sampleDate, "Europe/London");
-    const utcFmt = formatLocalTimeArabic(sampleDate, "UTC");
-    const invalidFmt = formatLocalTimeArabic(sampleDate, "Invalid/Zone");
-    assert(typeof baghdadFmt1 === "string" && baghdadFmt1.length > 0 && londonFmt.length > 0 && utcFmt.length > 0, "formatLocalTimeArabic must format valid timezones");
-    assert(invalidFmt === "15:05", `Invalid timezone must fall back to UTC HH:MM (got ${invalidFmt})`);
+    const parityCases = [
+      // Whole-hour & midnight/noon boundary hours
+      [new Date("2026-12-25T00:05:00Z"), "UTC"],
+      [new Date("2026-12-25T12:05:00Z"), "UTC"],
+      [sampleDate, "UTC"],
+      [sampleDate, "Asia/Baghdad"],
+      [new Date("2026-06-15T21:05:00Z"), "Asia/Baghdad"],
+      // Half-hour offsets
+      [sampleDate, "Asia/Tehran"],
+      [new Date("2026-06-15T08:45:00Z"), "Asia/Tehran"],
+      [sampleDate, "Asia/Kolkata"],
+      [new Date("2026-06-15T06:35:00Z"), "Asia/Kolkata"],
+      // 45-minute offsets
+      [sampleDate, "Asia/Kathmandu"],
+      [new Date("2026-06-15T18:20:00Z"), "Asia/Kathmandu"],
+      [new Date("2026-01-15T10:15:00Z"), "Pacific/Chatham"],
+      [new Date("2026-07-15T10:15:00Z"), "Pacific/Chatham"],
+      // DST transitions (America/New_York & Europe/London)
+      [new Date("2026-03-08T06:30:00Z"), "America/New_York"],
+      [new Date("2026-03-08T07:30:00Z"), "America/New_York"],
+      [new Date("2026-11-01T05:30:00Z"), "America/New_York"],
+      [new Date("2026-11-01T06:30:00Z"), "America/New_York"],
+      [new Date("2026-03-29T00:30:00Z"), "Europe/London"],
+      [new Date("2026-03-29T01:30:00Z"), "Europe/London"],
+      [new Date("2026-10-25T00:30:00Z"), "Europe/London"],
+      [new Date("2026-10-25T01:30:00Z"), "Europe/London"]
+    ];
 
     const OrigDTF = Intl.DateTimeFormat;
     let dtfConstructs = 0;
@@ -3074,13 +3096,37 @@ export async function validateWebPush() {
       return new OrigDTF(...args);
     };
     try {
-      const baghdadFmt2 = formatLocalTimeArabic(sampleDate, "Asia/Baghdad");
-      const baghdadFmt3 = formatLocalTimeArabic(new Date("2026-12-25T16:10:00Z"), "Asia/Baghdad");
-      assert(baghdadFmt2 === baghdadFmt1 && baghdadFmt3.length > 0, "Cached formatter must return identical output");
-      assert(dtfConstructs === 0, `Warm formatLocalTimeArabic calls must reuse cached Intl.DateTimeFormat (got ${dtfConstructs} constructions)`);
+      for (const [d, tz] of parityCases) {
+        const actual = formatLocalTimeArabic(d, tz);
+        const expected = new OrigDTF("ar-IQ-u-nu-latn", {
+          timeZone: tz,
+          hour: "2-digit",
+          minute: "2-digit",
+          hour12: true
+        }).format(d);
+        assert(actual === expected, `formatLocalTimeArabic parity mismatch for ${tz} @ ${d.toISOString()}: got ${JSON.stringify(actual)}, expected ${JSON.stringify(expected)}`);
+      }
+      assert(dtfConstructs === 0, `Covered 2024-2035 timezones must construct 0 Intl.DateTimeFormat instances (got ${dtfConstructs})`);
+
+      // Out-of-window date (>2035) falls back to cached Intl.DateTimeFormat
+      const futureDate = new Date("2036-06-15T15:05:00Z");
+      const futureActual1 = formatLocalTimeArabic(futureDate, "Asia/Baghdad");
+      const constructsAfterFirstFallback = dtfConstructs;
+      const futureActual2 = formatLocalTimeArabic(new Date("2036-06-15T16:10:00Z"), "Asia/Baghdad");
+      const futureExpected = new OrigDTF("ar-IQ-u-nu-latn", {
+        timeZone: "Asia/Baghdad",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true
+      }).format(futureDate);
+      assert(futureActual1 === futureExpected && futureActual2.length > 0, `Out-of-window fallback mismatch (got ${JSON.stringify(futureActual1)}, expected ${JSON.stringify(futureExpected)})`);
+      assert(dtfConstructs === constructsAfterFirstFallback, `Warm out-of-window fallback must reuse cached Intl.DateTimeFormat (got ${dtfConstructs - constructsAfterFirstFallback} extra constructions)`);
     } finally {
       Intl.DateTimeFormat = OrigDTF;
     }
+
+    const invalidFmt = formatLocalTimeArabic(sampleDate, "Invalid/Zone");
+    assert(invalidFmt === "15:05", `Invalid timezone must fall back to UTC HH:MM (got ${invalidFmt})`);
   }
 
   // 1e. Post-midnight ongoing-night alerts (Baghdad with nightPrayer offset & Stockholm summer)
@@ -3676,10 +3722,11 @@ export async function validateWebPush() {
     assert(rolloverRes.replenishedBuckets === 1 && rolloverRes.insertedRows === 224 && netInserted === 224, `7-day rollover must insert exactly 224 new rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`);
     assert(incDb.stats.batchCalls - rolloverBatchesBefore === 2 && incDb.stats.directCalls === rolloverDirectBefore && incDb.stats.lastBatchSize === 22, `7-day rollover must commit in 2 db.batch() calls (1 preamble + 1 write of 22 stmts) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, stmts=${incDb.stats.lastBatchSize}`);
 
-    // 5b. Stalest-first ordering (>200 due buckets) + chunked multi-bucket D1 batching (no split buckets, <= 99 params/stmt)
+    // 5b. Stalest-first ordering (>200 due buckets) + chunked multi-bucket D1 batching (no split buckets, <= 24 stmts/batch, <= 99 params/stmt)
     {
       assert(REPLENISH_BUCKET_LIMIT === 200, `REPLENISH_BUCKET_LIMIT must be 200 (got ${REPLENISH_BUCKET_LIMIT})`);
-      assert(D1_REPLENISH_BATCH_STMTS >= 50 && D1_REPLENISH_BATCH_STMTS <= 100, `D1_REPLENISH_BATCH_STMTS must be between 50 and 100 (got ${D1_REPLENISH_BATCH_STMTS})`);
+      assert(D1_REPLENISH_BATCH_STMTS > 0 && D1_REPLENISH_BATCH_STMTS <= 24, `D1_REPLENISH_BATCH_STMTS must be <= 24 (got ${D1_REPLENISH_BATCH_STMTS})`);
+      assert(REPLENISH_CPU_BUDGET_MS > 0 && REPLENISH_CPU_BUDGET_MS <= 6, `REPLENISH_CPU_BUDGET_MS must be in (0, 6] ms (got ${REPLENISH_CPU_BUDGET_MS})`);
       const scaleDb = createMockD1();
       const scaleNow = new Date("2027-01-01T02:15:00Z");
       const scaleSec = Math.floor(scaleNow.getTime() / 1000);
@@ -3706,20 +3753,107 @@ export async function validateWebPush() {
           last_active_utc: scaleSec
         });
       }
-      const scaleRes = await replenishAndCleanupSchedules({ DB: scaleDb }, { now: scaleNow });
-      assert(scaleRes.replenishedBuckets === 200 && scaleDb.stats.directCalls === 0 && scaleDb.stats.batchCalls <= 29 && scaleDb.stats.maxParamsPerStmt <= 99, `200-bucket replenishment must use 0 direct calls, <= 29 chunked batches, and <= 99 params/stmt (got res=${JSON.stringify(scaleRes)}, batches=${scaleDb.stats.batchCalls}, direct=${scaleDb.stats.directCalls}, maxParams=${scaleDb.stats.maxParamsPerStmt})`);
+      const scaleRes = await replenishAndCleanupSchedules({ DB: scaleDb }, { now: scaleNow, cpuBudgetMs: Infinity });
+      assert(scaleRes.replenishedBuckets === 200 && scaleRes.stoppedEarly === false && scaleDb.stats.directCalls === 0 && scaleDb.stats.maxParamsPerStmt <= 99, `200-bucket replenishment must use 0 direct calls and <= 99 params/stmt (got res=${JSON.stringify(scaleRes)}, batches=${scaleDb.stats.batchCalls}, direct=${scaleDb.stats.directCalls}, maxParams=${scaleDb.stats.maxParamsPerStmt})`);
       // Verify the 10 fresher buckets were skipped in favor of the 200 stalest (including the null bucket)
       const nullBucketUpdated = scaleDb.buckets.get((209).toString(16).padStart(16, "0"))?.schedule_through_utc;
       const fresherStillOld = Array.from({ length: 10 }, (_, idx) => scaleDb.buckets.get(idx.toString(16).padStart(16, "0"))?.schedule_through_utc)
         .every(v => v === "2027-01-14");
       assert(nullBucketUpdated && nullBucketUpdated >= "2027-01-21" && fresherStillOld, `Due-bucket replenishment must prioritize stalest/null schedule_through_utc first (nullBucket=${nullBucketUpdated}, fresherStillOld=${fresherStillOld})`);
-      // Verify no bucket's inserts and trailing UPDATE were split across two write batches
+      // Verify no bucket's inserts and trailing UPDATE were split across two write batches and every batch respects D1_REPLENISH_BATCH_STMTS
       const writeBatches = scaleDb.stats.batchSqls.slice(1);
       const atomicBucketsOk = writeBatches.every(sqlList =>
+        sqlList.length > 0 &&
+        sqlList.length <= D1_REPLENISH_BATCH_STMTS &&
+        sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?")
+      );
+      assert(atomicBucketsOk && writeBatches.length >= 60, `Every replenishment write batch must be <= ${D1_REPLENISH_BATCH_STMTS} stmts and end with schedule_through_utc UPDATE (batches=${writeBatches.length})`);
+      assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/scheduler.js");
+    }
+
+    // 5c. Per-run CPU budget guard: commits at least one stalest bucket atomically and reports stoppedEarly
+    {
+      const budgetNow = new Date("2027-01-01T02:15:00Z");
+      const budgetSec = Math.floor(budgetNow.getTime() / 1000);
+      const seedBudgetDb = (count) => {
+        const db = createMockD1();
+        for (let i = 0; i < count; i++) {
+          const bid = (0x1000 + i).toString(16).padStart(16, "0");
+          db.buckets.set(bid, {
+            bucket_id: bid,
+            lat: 33.32,
+            lng: 44.37,
+            timezone: "Asia/Baghdad",
+            city_label: `BudgetCity-${i}`,
+            calc_settings_json: JSON.stringify(baghdadIn.calcSettings),
+            pre_offsets_json: "[10]",
+            subscriber_count: 1,
+            schedule_through_utc: i === count - 1 ? null : `2027-01-${String(10 + i).padStart(2, "0")}`,
+            created_at_utc: budgetSec - 86400,
+            updated_at_utc: budgetSec - 86400,
+            last_active_utc: budgetSec
+          });
+        }
+        return db;
+      };
+
+      // Stops after 2 buckets when each bucket takes 3ms against a 5ms budget
+      const dbMulti = seedBudgetDb(5);
+      let tickMulti = 0;
+      const resMulti = await replenishAndCleanupSchedules(
+        { DB: dbMulti },
+        {
+          now: budgetNow,
+          cpuBudgetMs: 5,
+          nowMsFn: () => {
+            const val = tickMulti;
+            tickMulti += 3;
+            return val;
+          }
+        }
+      );
+      const stalestBid = (0x1000 + 4).toString(16).padStart(16, "0");
+      const stalestThrough = dbMulti.buckets.get(stalestBid)?.schedule_through_utc;
+      const multiWriteBatches = dbMulti.stats.batchSqls.slice(1);
+      const multiAtomicOk = multiWriteBatches.length > 0 && multiWriteBatches.every(sqlList =>
         sqlList.length > 0 && sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?")
       );
-      assert(atomicBucketsOk, "Every replenishment write batch must end with a bucket's schedule_through_utc UPDATE (never splitting a bucket across batches)");
-      assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/scheduler.js");
+      assert(resMulti.replenishedBuckets === 2 && resMulti.stoppedEarly === true && stalestThrough && stalestThrough >= "2027-01-21" && multiAtomicOk, `CPU budget guard must stop early after 2 buckets while committing stalest bucket atomically (res=${JSON.stringify(resMulti)}, stalestThrough=${stalestThrough})`);
+
+      // Always processes and commits at least one due bucket even with 0ms budget
+      const dbZero = seedBudgetDb(3);
+      let tickZero = 0;
+      const resZero = await replenishAndCleanupSchedules(
+        { DB: dbZero },
+        {
+          now: budgetNow,
+          cpuBudgetMs: 0,
+          nowMsFn: () => {
+            const val = tickZero;
+            tickZero += 10;
+            return val;
+          }
+        }
+      );
+      const zeroStalestThrough = dbZero.buckets.get((0x1000 + 2).toString(16).padStart(16, "0"))?.schedule_through_utc;
+      assert(resZero.replenishedBuckets === 1 && resZero.stoppedEarly === true && zeroStalestThrough && zeroStalestThrough >= "2027-01-21", `CPU budget guard must always commit at least 1 stalest bucket even at 0ms budget (res=${JSON.stringify(resZero)})`);
+
+      // Single due bucket exceeding budget finishes all due work with stoppedEarly === false
+      const dbSingle = seedBudgetDb(1);
+      let tickSingle = 0;
+      const resSingle = await replenishAndCleanupSchedules(
+        { DB: dbSingle },
+        {
+          now: budgetNow,
+          cpuBudgetMs: 0,
+          nowMsFn: () => {
+            const val = tickSingle;
+            tickSingle += 10;
+            return val;
+          }
+        }
+      );
+      assert(resSingle.replenishedBuckets === 1 && resSingle.stoppedEarly === false, `Completing the sole due bucket must report stoppedEarly=false (res=${JSON.stringify(resSingle)})`);
     }
 
     // Timezone boundary parity: incremental replenishment matches full 21-day recomputation with 0 dropped subh/shuruq
