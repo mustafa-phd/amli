@@ -1,5 +1,6 @@
 // Route-scoped ES module: lean cold-boot catalog loader, state hydration, manifest hash checks, and lazy IndexedDB sync wrappers.
-import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, indexSourcesCatalog, onFirstUserInteraction, clearTimer, syncSavedDeedMetaCache, createLazyModuleLoader } from "./state.js";
+import { coreHooks, state, MAFATIH_MANIFEST_HASHES_KEY, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, readLocalStorageJson, writeLocalStorageJson, isPlainRecord, safeGetStorageItem, safeRemoveStorageItem, indexSourcesCatalog, onFirstUserInteraction, clearTimer, createLazyModuleLoader } from "./state.js";
+import { syncSavedDeedMetaCache } from "./saved-deed-meta.js";
 
 const MAFATIH_IDB_CATALOG_KEY = "bundle_v1";
 const MAFATIH_IDB_HOME_CATALOG_KEY = "bundle_home_v1";

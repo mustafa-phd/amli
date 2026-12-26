@@ -1,23 +1,39 @@
 // Lazy ES module: backup
 
-import { $, el, coreHooks, lazyHooks, AR_DAY_FORMS, clearTimer, PROGRESS_KEY, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, HIJRI_OFFSET_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, PROGRESS_MAX_DAYS, QADA_LEDGER_KEY, TASBIH_STATE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, CALC_SETTINGS_KEY, THEME_KEY, CONTRAST_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, isPlainRecord, TIMER_FILTERS_STORAGE_KEY, normalizeTimerFilters, loadTimerFilters, normalizeAlertPrefs, loadAlertPrefs, hasResolvedLocation, parseSavedLocationRecord, hydrateSavedLocationState, readLocalStorageJson, writeLocalStorageJson, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearStorageCache, WORSHIP_TOGGLES, state, ic, announceStatus, formatArCount, QADA_CATEGORY_IDS, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, cloneQadaMap, normalizeQadaLedger, getQadaTotals } from "./state.js";
+import { $, el, coreHooks, lazyHooks, AR_DAY_FORMS, clearTimer, PROGRESS_KEY, WORSHIP_HISTORY_KEY, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, notifyBackupDataChanged, HIJRI_OFFSET_KEY, HIJRI_OFFSET_MIN, HIJRI_OFFSET_MAX, PROGRESS_MAX_DAYS, QADA_LEDGER_KEY, TASBIH_STATE_KEY, READER_FONT_SIZE_KEY, READER_PREFS_KEY, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, ALERT_PREFS_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, CALC_SETTINGS_KEY, normalizeCalcSettings, THEME_KEY, CONTRAST_KEY, SHURUQ_TOGGLE_KEY, ASR_FADILA_TOGGLE_KEY, ISHA_OPT_TOGGLE_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, isPlainRecord, TIMER_FILTERS_STORAGE_KEY, normalizeTimerFilters, loadTimerFilters, normalizeAlertPrefs, loadAlertPrefs, hasResolvedLocation, parseSavedLocationRecord, hydrateSavedLocationState, readLocalStorageJson, writeLocalStorageJson, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, clearStorageCache, WORSHIP_TOGGLES, state, ic, announceStatus, formatArCount } from "./state.js";
+import { QADA_CATEGORY_IDS, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, cloneQadaMap, normalizeQadaLedger, getQadaTotals } from "./qada-schema.js";
 import { bindHooks, RECENT_SEARCHES_KEY, normalizeRecentSearchesList, setFieldError, clearFieldError, bindTablistKeyboard, isSafeObjectKey, toPlainObject, formatGregorianTimestampAr, copyTextFallback, hideAndMoveFocus, runSafe } from "./ui-helpers.js";
 import { createCachedIdbOpener } from "./catalog-sync.js";
+import {
+  toast,
+  applyTheme,
+  applyContrast,
+  readCalcSettings,
+  clampReaderFontSize,
+  normalizeReaderLineHeight,
+  loadReaderPrefs,
+  scheduleNextSunsetRollover,
+  autoDetectLocationByIpIfUnset,
+  closeModal,
+  showModal,
+  resetSharedModalState,
+  buildAccessibleButtonLabel,
+  renderTasbihUI,
+  renderTrackerTab,
+  syncAlertPrefsUI
+} from "./core-app.js";
 import {
   normalizeTasbihState,
   loadTasbihState
 } from "./tasbih-state.js";
 
 const {
-  toast,
   isValidHijriDateKey,
   pruneWorshipHistory,
-  normalizeCalcSettings,
-  clampReaderFontSize,
   normalizeCollectionsStore,
   pruneReadingProgressMap
 } = bindHooks(
-  ["toast", "pruneWorshipHistory", "normalizeCalcSettings", "clampReaderFontSize", "normalizeCollectionsStore", "pruneReadingProgressMap"],
+  ["pruneWorshipHistory", "normalizeCollectionsStore", "pruneReadingProgressMap"],
   ["isValidHijriDateKey"]
 );
 
@@ -649,7 +665,7 @@ const BACKUP_KEY_NORMALIZERS = {
   },
   [READER_PREFS_KEY]: normObj(o => ({
     fontSize: clampReaderFontSize(o.fontSize ?? 17),
-    lineHeight: coreHooks.normalizeReaderLineHeight(o.lineHeight ?? 2.15),
+    lineHeight: normalizeReaderLineHeight(o.lineHeight ?? 2.15),
     sepia: Boolean(o.sepia),
     ...(typeof o.showTashkeel === "boolean" ? { showTashkeel: o.showTashkeel } : {})
   })),
@@ -1046,16 +1062,14 @@ function applyBackupRestore(validated, mode = "merge", now = new Date()) {
 const REHYDRATE_CORE_UI_HOOKS = [
   "renderWorshipTimes",
   "syncLocationUI",
-  "syncAlertPrefsUI",
   "syncSettingsQadaControls",
-  "syncSettingsTasbihControls",
-  "renderTasbihUI"
+  "syncSettingsTasbihControls"
 ];
 
 function rehydrateAppStateAfterImport() {
   clearStorageCache();
-  runSafe(() => coreHooks.applyTheme(safeGetStorageItem(THEME_KEY) || "light", false));
-  runSafe(() => coreHooks.applyContrast(safeGetStorageItem(CONTRAST_KEY), false));
+  runSafe(() => applyTheme(safeGetStorageItem(THEME_KEY) || "light", false));
+  runSafe(() => applyContrast(safeGetStorageItem(CONTRAST_KEY), false));
   runSafe(() => WORSHIP_TOGGLES.forEach(({ selector, stateKey, storageKey }) => {
     const val = safeGetStorageItem(storageKey) === "1";
     state[stateKey] = val;
@@ -1063,13 +1077,13 @@ function rehydrateAppStateAfterImport() {
     if (el) el.checked = val;
   }));
   runSafe(hydrateSavedLocationState);
-  state.calcSettings = coreHooks.readCalcSettings();
+  state.calcSettings = readCalcSettings();
   state.alertPrefs = loadAlertPrefs();
   state.timerFilters = loadTimerFilters();
   state.recentSearches = normalizeRecentSearchesList(readLocalStorageJson(RECENT_SEARCHES_KEY, []));
   if (typeof lazyHooks.loadQadaLedger === "function") lazyHooks.loadQadaLedger();
   else state.qadaLedger = normalizeQadaLedger(readLocalStorageJson(QADA_LEDGER_KEY, null));
-  coreHooks.loadReaderPrefs({ force: true });
+  loadReaderPrefs({ force: true });
   runSafe(() => coreHooks.invalidateWorshipCache?.());
   runSafe(() => coreHooks.dayMatchCache?.clear?.());
   runSafe(() => lazyHooks.clearMonthlyTimetableCache?.());
@@ -1078,16 +1092,18 @@ function rehydrateAppStateAfterImport() {
   coreHooks.loadProgressStore();
   coreHooks.loadWorshipHistory();
   loadTasbihState();
-  runSafe(() => coreHooks.scheduleNextSunsetRollover?.());
+  runSafe(scheduleNextSunsetRollover);
 
   REHYDRATE_CORE_UI_HOOKS.forEach(fn => runSafe(() => coreHooks[fn]?.()));
+  runSafe(syncAlertPrefsUI);
+  runSafe(renderTasbihUI);
   runSafe(() => coreHooks.triggerBackgroundAlertSync?.({ force: true }));
   if (state.activeModal?.isMonthlyTimetable) runSafe(() => lazyHooks.renderMonthlyTimetableBody?.());
 
   const activePage = typeof document !== "undefined" ? document.body?.dataset?.page : "";
-  for (const [tab, renderHook] of [["tracker", "renderTrackerTab"], ["library", "renderLibraryTab"], ["calendar", null]]) {
+  for (const [tab, renderFn] of [["tracker", renderTrackerTab], ["library", () => coreHooks.renderLibraryTab()], ["calendar", null]]) {
     if (state.activeTab === tab || activePage === tab) {
-      if (renderHook) runSafe(() => coreHooks[renderHook]());
+      if (renderFn) runSafe(renderFn);
     } else {
       state.dirtyTabs[tab] = true;
     }
@@ -1098,7 +1114,7 @@ function rehydrateAppStateAfterImport() {
     (typeof navigator === "undefined" || navigator.onLine !== false)
   );
   if (!hasResolvedLocation(state.location, state.coords) && isOnlineBrowser && state.onlineGeocodingEnabled !== false) {
-    runSafe(() => coreHooks.autoDetectLocationByIpIfUnset?.());
+    runSafe(autoDetectLocationByIpIfUnset);
   }
 }
 
@@ -1346,7 +1362,7 @@ function scheduleLinkedBackupAutoSync(delayMs = LINKED_BACKUP_AUTO_SYNC_DEBOUNCE
 lazyHooks.scheduleLinkedBackupAutoSync = scheduleLinkedBackupAutoSync;
 
 function openBackupModal(triggerEl = null, options = {}) {
-  coreHooks.resetSharedModalState("backupDialogOpen");
+  resetSharedModalState("backupDialogOpen");
   const initialTab = options.initialTab === "import" ? "import" : "export";
   const hasFileHandleSync = supportsFileHandleSync();
 
@@ -1489,7 +1505,7 @@ function openBackupModal(triggerEl = null, options = {}) {
       try {
         applyBackupRestore(pendingValidated, mode);
         rehydrateAppStateAfterImport();
-        coreHooks.closeModal();
+        closeModal();
         toast(
           mode === "replace" ? "تمت استعادة النسخة الاحتياطية (استبدال كامل)" : "تم دمج النسخة الاحتياطية بنجاح",
           {
@@ -1511,7 +1527,7 @@ function openBackupModal(triggerEl = null, options = {}) {
     };
   }
 
-  coreHooks.showModal(triggerEl);
+  showModal(triggerEl);
 }
 
 function buildBackupModalHtml({ initialTab, hasFileHandleSync, currentWorshipDays }) {
@@ -1546,16 +1562,16 @@ function buildBackupModalHtml({ initialTab, hasFileHandleSync, currentWorshipDay
           <div class="backup-sec-title"><span>مشاركة أو تنزيل ملف النسخة الاحتياطية</span></div>
           <p class="backup-sec-note">يشمل سجل المتابعة (${formatArCount(currentWorshipDays, AR_DAY_FORMS.nominative)})، سجل القضاء وخطة السداد، التسبيح، المجموعات والمفضلة، والإعدادات. يتم الحفظ محلياً فقط دون أي خادم.</p>
           <div class="backup-btn-row">
-            <button type="button" class="btn btn-primary sl" id="backupDownloadBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "النسخة الاحتياطية الكاملة")}">${ic("download", "s16")}<span>تصدير ملف</span></button>
-            <button type="button" class="btn tonal sl" id="backupShareBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "النسخة الاحتياطية الكاملة")}">${ic("share", "s16")}<span>مشاركة</span></button>
+            <button type="button" class="btn btn-primary sl" id="backupDownloadBtn" aria-label="${buildAccessibleButtonLabel("تصدير ملف", "النسخة الاحتياطية الكاملة")}">${ic("download", "s16")}<span>تصدير ملف</span></button>
+            <button type="button" class="btn tonal sl" id="backupShareBtn" aria-label="${buildAccessibleButtonLabel("مشاركة", "النسخة الاحتياطية الكاملة")}">${ic("share", "s16")}<span>مشاركة</span></button>
           </div>
         </div>
         <div class="backup-sec" id="backupQadaSection">
           <div class="backup-sec-title"><span>سجل القضاء وخطة السداد</span></div>
           <p class="backup-sec-note">تصدير أو مشاركة نسخة مستقلة لبيانات القضاء وخطة السداد فقط، علماً بأنها مشمولة تلقائياً ضمن النسخة الاحتياطية الكاملة أعلاه.</p>
           <div class="backup-btn-row">
-            <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("تصدير ملف", "سجل القضاء وخطة السداد")}">${ic("download", "s16")}<span>تصدير ملف</span></button>
-            <button type="button" class="btn tonal sl" id="backupShareQadaBtn" aria-label="${coreHooks.buildAccessibleButtonLabel("مشاركة", "سجل القضاء وخطة السداد")}">${ic("share", "s16")}<span>مشاركة</span></button>
+            <button type="button" class="btn outlined sl" id="backupDownloadQadaBtn" aria-label="${buildAccessibleButtonLabel("تصدير ملف", "سجل القضاء وخطة السداد")}">${ic("download", "s16")}<span>تصدير ملف</span></button>
+            <button type="button" class="btn tonal sl" id="backupShareQadaBtn" aria-label="${buildAccessibleButtonLabel("مشاركة", "سجل القضاء وخطة السداد")}">${ic("share", "s16")}<span>مشاركة</span></button>
           </div>
         </div>
         <div class="inline-error-box" id="backupExportError" role="alert" hidden></div>

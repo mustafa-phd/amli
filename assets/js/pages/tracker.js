@@ -11,60 +11,51 @@ import TzDate, {
 } from "../state.js";
 import AstroEngine, { getSunsetBoundaries } from "../astro-engine.js";
 import { getFastingDayRuling } from "../worship-history.js";
-import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, cancelRaf, QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../state.js";
+import { $, el, setTextIfChanged, coreHooks, lazyHooks, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, QADA_LEDGER_KEY, notifyBackupDataChanged, isPlainRecord, isValidCoords, readLocalStorageJson, writeLocalStorageJson, state, ic, announceStatus, formatArCount, isolateLtr, cancelRaf, addHijriDays } from "../state.js";
+import { QADA_CATEGORY_IDS, QADA_CATEGORY_SET, QADA_RECENT_LOG_MAX, QADA_MAX_RECONCILED_DATES, QADA_MAX_COUNT, QADA_AUTO_ACCRUAL_MAX_DAYS, isSafeQadaInt, isValidQadaPace, clampQadaInt, cloneQadaMap, isQadaValidHijriKey, sanitizeQadaLogEntry, normalizeQadaLedger, getQadaTotalCount } from "../qada-schema.js";
 import { preserveFocusAcrossRender, syncBoundStepperFocus, bindHooks, setHiddenIfChanged, toggleClassIfChanged, setAttrIfChanged, bindTablistKeyboard, setFieldError, clearFieldError, hideAndMoveFocus, formatGregorianDateAr } from "../ui-helpers.js";
-import { bootPage } from "../core-app.js";
-
-const {
+import {
+  bootPage,
   dismissToast,
-  toast,
   closeHeaderPopovers,
-  addHijriDays,
   addHijriDateKeyDays,
-  parseHijriDateKey,
   formatHijriDateAr,
   hijriToGregorian,
   getHijriDateKey,
+  buildAccessibleButtonLabel,
+  getIslamicDayKey,
+  fmtTime,
+  getActiveTimeZone,
+  escapeHtml,
+  closeModal,
+  openTasbihModal
+} from "../core-app.js";
+
+const {
+  toast,
+  parseHijriDateKey,
   isValidHijriDateKey,
   resolveHijriDate,
   getItemProgress,
   toggleItemCompleteAll,
-  buildAccessibleButtonLabel,
-  getIslamicDayKey,
   getTodayWorshipDhikrStats,
   getWorshipDayObligatoryCount,
   computeWorshipStreaks,
-  fmtTime,
   buildWorshipStations,
-  getStationTotalSteps,
-  getActiveTimeZone,
-  escapeHtml,
-  closeModal
+  getStationTotalSteps
 } = bindHooks([
-  "dismissToast",
   "toast",
-  "closeHeaderPopovers",
-  "addHijriDays",
-  "addHijriDateKeyDays",
   "parseHijriDateKey",
-  "formatHijriDateAr",
-  "hijriToGregorian",
-  "getHijriDateKey",
   "isValidHijriDateKey",
   "resolveHijriDate",
   "getItemProgress",
   "toggleItemCompleteAll",
-  "buildAccessibleButtonLabel",
-  "getIslamicDayKey",
   "getTodayWorshipDhikrStats",
   "getWorshipDayObligatoryCount",
   "computeWorshipStreaks",
-  "fmtTime",
   "buildWorshipStations",
-  "getStationTotalSteps",
-  "getActiveTimeZone",
-  "escapeHtml"
-], ["closeModal"]);
+  "getStationTotalSteps"
+]);
 const { isValidDateObj } = TzDate;
 const isObligatoryFastingDayKey = (...args) => Boolean(coreHooks.isObligatoryFastingDayKey?.(...args));
 const getWorshipDayFastingStatus = (...args) => (
@@ -864,7 +855,7 @@ function bindTrackerDateNavHandlers() {
   bindClickOnce("#trackerNextDayBtn", () => stepTrackerDate(1));
   bindClickOnce("#trackerReturnTodayBtn", () => selectTrackerDate(null, { scrollToChecklist: false, announce: true }));
   bindClickOnce("#trackerExcusedTasbihBtn", () => {
-    coreHooks.openTasbihModal?.({ triggerEl: $("#trackerExcusedTasbihBtn") });
+    openTasbihModal({ triggerEl: $("#trackerExcusedTasbihBtn") });
   });
 }
 

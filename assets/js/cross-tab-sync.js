@@ -1,5 +1,6 @@
 // Lazy ES module: cross-tab-sync
-import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hydrateSavedLocationState, loadAlertPrefs, normalizeAlertPrefs, loadTimerFilters, cancelRaf, clearTimer, normalizeQadaLedger } from "./state.js";
+import { $, state, coreHooks, lazyHooks, QADA_LEDGER_KEY, FIRED_ALERTS_KEY, invalidateStorageCacheKey, clearStorageCache, THEME_KEY, CONTRAST_KEY, WORSHIP_TOGGLES, hydrateSavedLocationState, loadAlertPrefs, normalizeAlertPrefs, loadTimerFilters, cancelRaf, clearTimer } from "./state.js";
+import { normalizeQadaLedger } from "./qada-schema.js";
 import { isExcusedPauseActiveCached, getFreshCoreStations, runSafe } from "./ui-helpers.js";
 import { loadTasbihState } from "./tasbih-state.js";
 import {
@@ -14,6 +15,7 @@ import {
   applyTheme,
   applyContrast,
   syncLocationUI,
+  syncAlertPrefsUI,
   syncHijriDisplay,
   syncNotifBtn,
   syncReaderSaveButton,
@@ -236,7 +238,7 @@ function applyCrossTabUiRefresh(flags) {
   if (flags.needLocationUI) runSafe(syncLocationUI);
   if (flags.needQiblaUI) runSafe(refreshQiblaLocationUI);
   if (flags.needAlertPrefsUI) {
-    runSafe(() => coreHooks.syncAlertPrefsUI?.());
+    runSafe(syncAlertPrefsUI);
     runSafe(syncNotifBtn);
   }
   if (flags.needAlertResync || flags.needAlertPrefsUI) {

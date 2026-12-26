@@ -27,7 +27,9 @@ function createEmptyQadaLedger(overrides = {}) {
   };
 }
 import TzDate, {
-  coreHooks, state, lazyHooks, FIRED_ALERTS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, QADA_LEDGER_KEY, COLLECTIONS_KEY, READER_PREFS_KEY, TIMER_FILTERS_STORAGE_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, CALC_SETTINGS_KEY, DEFAULT_COLLECTION_ID, hydrateSavedLocationState, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, readLocalStorageJson, invalidateStorageCacheKey, clearStorageCache, showTopLayerPopover, openNativeDialog, closeNativeDialog, QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount, readSavedDeedMetaCache, syncSavedDeedMetaCache } from "../../assets/js/state.js";
+  coreHooks, state, lazyHooks, FIRED_ALERTS_KEY, WORSHIP_HISTORY_KEY, WORSHIP_HISTORY_MAX_DAYS, OBLIGATORY_PRAYER_IDS, EXCUSED_PAUSE_ACTIVE_KEY, LINKED_BACKUP_ACTIVE_KEY, isLinkedBackupActiveCached, QADA_LEDGER_KEY, COLLECTIONS_KEY, READER_PREFS_KEY, TIMER_FILTERS_STORAGE_KEY, LOCATION_STORAGE_KEY, LOCATION_SETTINGS_KEY, LEGACY_COORDS_KEY, LEGACY_COORDS_SOURCE_KEY, CALC_SETTINGS_KEY, DEFAULT_COLLECTION_ID, hydrateSavedLocationState, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, readLocalStorageJson, invalidateStorageCacheKey, clearStorageCache, showTopLayerPopover, openNativeDialog, closeNativeDialog } from "../../assets/js/state.js";
+import { QADA_CATEGORY_IDS, normalizeQadaLedger, getQadaTotalCount } from "../../assets/js/qada-schema.js";
+import { readSavedDeedMetaCache, syncSavedDeedMetaCache } from "../../assets/js/saved-deed-meta.js";
 import { isExcusedPauseActiveCached, RECENT_SEARCHES_KEY } from "../../assets/js/ui-helpers.js";
 import { createCachedIdbOpener } from "../../assets/js/catalog-sync.js";
 import { TASBIH_STATE_KEY, readTasbihStateFromStorage, markTasbihDirtyFields, scheduleTasbihStateSave, setTasbihHaptic, loadTasbihState, getTasbihStageInfo } from "../../assets/js/tasbih-state.js";
@@ -61,7 +63,8 @@ import {
   readCalcSettings,
   captureObservedStorageSnapshot,
   reconcileStorageChangesOnVisible as coreReconcileStorageChangesOnVisible,
-  DEFAULT_CALC_SETTINGS
+  DEFAULT_CALC_SETTINGS,
+  autoDetectLocationByIpIfUnset
 } from "../../assets/js/core-app.js";
 import {
   loadProgressStore,
@@ -751,8 +754,8 @@ export async function validateTracker() {
     assert(byId.get("qadaAccrualBanner").hidden === false, "Pending auto-accruals must show #qadaAccrualBanner");
     switchQadaTab("manual", { now: fixedNow });
 
-    // 4g. coreHooks.getActiveTimeZone is registered and computeQadaProjection honors state.location.tz (v215)
-    assert(typeof coreHooks.getActiveTimeZone === "function", "coreHooks.getActiveTimeZone must be registered as a function");
+    // 4g. getActiveTimeZone is exported and computeQadaProjection honors state.location.tz (v215)
+    assert(typeof getActiveTimeZone === "function", "getActiveTimeZone must be exported as a function");
     state.location = { ...BAGHDAD_LOCATION };
     const baghdadLedger = createEmptyQadaLedger({
       counts: { subh: 1, dhuhr: 1, asr: 1, maghrib: 1, isha: 1 },
@@ -1615,7 +1618,7 @@ export async function validateBackupUnified() {
               origDayMatchClear();
             }
           },
-          scheduleNextSunsetRollover: () => { sunsetRolloverCalls += 1; }
+          getNextSunsetBoundary: () => { sunsetRolloverCalls += 1; return null; }
         },
         lazyHooks: {
           clearMonthlyTimetableCache: () => { clearMonthlyCacheCalls += 1; },
@@ -1635,7 +1638,7 @@ export async function validateBackupUnified() {
         assert(invalidateWorshipCalls >= 1, `rehydrateAppStateAfterImport must invoke coreHooks.invalidateWorshipCache (got ${invalidateWorshipCalls})`);
         assert(dayMatchClearCalls >= 1, `rehydrateAppStateAfterImport must invoke coreHooks.dayMatchCache.clear (got ${dayMatchClearCalls})`);
         assert(clearMonthlyCacheCalls >= 1, `rehydrateAppStateAfterImport must invoke lazyHooks.clearMonthlyTimetableCache (got ${clearMonthlyCacheCalls})`);
-        assert(sunsetRolloverCalls >= 1, `rehydrateAppStateAfterImport must invoke coreHooks.scheduleNextSunsetRollover (got ${sunsetRolloverCalls})`);
+        assert(sunsetRolloverCalls >= 1, `rehydrateAppStateAfterImport must invoke scheduleNextSunsetRollover (got ${sunsetRolloverCalls})`);
         assert(monthlyRenderCalls >= 1, `rehydrateAppStateAfterImport must refresh open monthly timetable modal (got ${monthlyRenderCalls})`);
         assert(state.trackerSelectedDateKey === null, `rehydrateAppStateAfterImport must reset state.trackerSelectedDateKey to null (got ${state.trackerSelectedDateKey})`);
         assert(state.dirtyTabs.tracker === true && state.dirtyTabs.library === true && state.dirtyTabs.calendar === true,
@@ -2169,7 +2172,6 @@ async function withColdExcusedEnv({ page, hidden = false, excusedPauseActive, ex
         excusedPauseActive
       },
       coreHooks: {
-        syncAlertPrefsUI: () => { counts.ui += 1; },
         scheduleNextStationAlert: () => { counts.sched += 1; },
         isWorshipCacheValid: () => false,
         buildWorshipStations: () => [fakeStation],
@@ -2177,7 +2179,10 @@ async function withColdExcusedEnv({ page, hidden = false, excusedPauseActive, ex
         renderWorshipTimes: () => {},
         ...extraCoreHooks
       },
-      ...(extraLazyHooks ? { lazyHooks: extraLazyHooks } : {})
+      lazyHooks: {
+        syncAlertPrefsUI: () => { counts.ui += 1; },
+        ...(extraLazyHooks || {})
+      }
     },
     () => fn({ ls, doc, byId, counts })
   );
@@ -2367,27 +2372,26 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
           assert(persisted && persisted.tz === cfg.expectedTz, `${scenario}: expected persisted ${cfg.expectedTz}`);
         }
       } else if (scenario === "manual-form-submit" || scenario === "manual-form-closed-mid-fetch") {
-        const { doc } = createMockDocument({
+        const { doc, byId } = createMockDocument({
           page: "settings",
           presets: ["locationHub"],
-          elements: ["dlgTitle", "dlgBody"],
+          elements: ["modalRoot", "modalDialog", "dlgTitle", "dlgBody"],
           dynamicContainers: ["dlgBody"]
         });
+        const modalRoot = byId.get("modalRoot");
         setGlobal("document", doc);
         setGlobal("navigator", { onLine: true });
 
-        let closeModalCalls = 0, persistCalls = 0, fallbackFetches = 0, resolveFallback;
+        let persistCalls = 0, fallbackFetches = 0, resolveFallback;
         const origPersist = coreHooks.persistLocation;
         coreHooks.persistLocation = (...args) => { persistCalls += 1; return origPersist(...args); };
-        coreHooks.resetSharedModalState = key => { state.locationDialogOpen = key === "locationDialogOpen"; };
-        coreHooks.showModal = () => {};
-        coreHooks.closeModal = () => { closeModalCalls += 1; state.locationDialogOpen = false; };
         const fallbackPromise = new Promise(resolve => { resolveFallback = resolve; });
         setGlobal("fetch", async url => String(url).includes("cities.json")
           ? (fallbackFetches += 1, fallbackPromise)
           : { ok: false, status: 503, json: async () => ([]) });
 
         coldLocHub.openLocationModal(null);
+        modalRoot.hidden = false;
         const [manualForm, manualSaveBtn, latInput, lngInput, labelInput] = [
           "#locManualForm", "#locManualSaveBtn", "#locLatInput", "#locLngInput", "#locLabelInput"
         ].map(sel => doc.querySelector(sel));
@@ -2412,11 +2416,11 @@ async function runColdBootScenario(scenario, fallbackCitiesFixture, assert) {
         assert(manualSaveBtn.disabled === false && manualSaveBtn.getAttribute("aria-busy") === null, `${scenario}: #locManualSaveBtn must re-enable and clear aria-busy after submit completes`);
         assert(state.location.source === "manual", `${scenario}: expected source=manual, got ${state.location.source}`);
         const exp = isClosedMidFetch
-          ? { tz: "America/New_York", cityAr: "نيويورك", closes: 0 }
-          : { tz: "Asia/Kolkata", cityAr: "مومباي", closes: 1 };
+          ? { tz: "America/New_York", cityAr: "نيويورك", hiddenAfter: false }
+          : { tz: "Asia/Kolkata", cityAr: "مومباي", hiddenAfter: true };
         assert(state.location.tz === exp.tz, `${scenario}: expected ${exp.tz}, got ${state.location.tz}`);
         assert(state.location.cityAr === exp.cityAr, `${scenario}: expected nearest city ${exp.cityAr}, got ${state.location.cityAr}`);
-        assert(closeModalCalls === exp.closes, `${scenario}: expected closeModal() count ${exp.closes}, got ${closeModalCalls}`);
+        assert(modalRoot.hidden === exp.hiddenAfter, `${scenario}: expected modalRoot.hidden=${exp.hiddenAfter}, got ${modalRoot.hidden}`);
       }
     }
   );
@@ -3424,7 +3428,7 @@ async function runAsyncTzSyncChecks(assert) {
         file: "assets/js/pages/tracker.js",
         mustMatch: [[/onLocationUpdated\s*\(\s*\)\s*\{[\s\S]*?scheduleNextFajrRefresh\s*\(/, "assets/js/pages/tracker.js must register onLocationUpdated() calling scheduleNextFajrRefresh()"]]
       }]);
-      assert(typeof coreHooks.autoDetectLocationByIpIfUnset === "function", "coreHooks.autoDetectLocationByIpIfUnset must be registered");
+      assert(typeof autoDetectLocationByIpIfUnset === "function", "autoDetectLocationByIpIfUnset must be exported from core-app.js");
 
       const RealDate = Date;
       const fixedNowMs = RealDate.parse("2026-12-21T16:30:00Z");
@@ -3666,7 +3670,7 @@ async function runAsyncTzSyncChecks(assert) {
     }
 
     assert(typeof coreHooks.syncLocationTimezoneEffects === "function", "coreHooks.syncLocationTimezoneEffects must be registered");
-    assert(coreHooks.scheduleNextSunsetRollover === scheduleNextSunsetRollover, "coreHooks.scheduleNextSunsetRollover must be registered");
+    assert(typeof scheduleNextSunsetRollover === "function", "scheduleNextSunsetRollover must be exported from core-app.js");
 
 
     // 7. Browser cold-boot regression tests (in-process via cache-busted ESM imports)

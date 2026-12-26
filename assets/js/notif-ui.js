@@ -1,5 +1,6 @@
 // Lazy ES module: notif-ui
-import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, setSvgIcon, announceStatus, ADHAN_CLIPS, isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SIG_PREFIX, getStoredWebPushState } from "./state.js";
+import { $, el, coreHooks, lazyHooks, ALERT_PREFS_KEY, ALERT_PREFS_DEFAULTS_VERSION, LOCKED_OBLIGATORY_ALERT_KEYS, AUTO_SYNC_ALERT_KEYS, isPlainRecord, writeLocalStorageJson, notifyBackupDataChanged, normalizeAlertPrefs, state, setSvgIcon, announceStatus, syncDisclosureTrigger, ADHAN_CLIPS, getStoredWebPushState } from "./state.js";
+import { isAdhanClipMode, resolveStationSoundMode, getReferencedAdhanClipIds, PUSH_SYNC_SIG_PREFIX } from "./alert-rules.js";
 import { bindHooks, getFreshCoreStations } from "./ui-helpers.js";
 import {
   toast,
@@ -289,7 +290,7 @@ function syncNotifBtn({ skipAutoPushSync = false } = {}) {
     btn.classList?.toggle("is-active", isEnabledActive);
     const canExpand = isPermissionDenied;
     const popover = $("#notifPopover");
-    coreHooks.syncDisclosureTrigger?.(btn, {
+    syncDisclosureTrigger(btn, {
       targetId: "notifPopover",
       canExpand,
       expanded: Boolean(canExpand && popover && !popover.hidden)

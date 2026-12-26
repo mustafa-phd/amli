@@ -1,6 +1,6 @@
 // Lazy ES module: IndexedDB catalog/detail persistence, warm-cache readers, URL fallback lookup, manifest revalidation, and offline library pack downloader.
 import { $, coreHooks, lazyHooks, state, DETAIL_CACHE_NAME, MAFATIH_DETAIL_IDB_WARM_KEY, isSwControlledPage, MAFATIH_CATALOG_IDB_WARM_KEY, MAFATIH_CATALOG_IDB_WARM_HOME_KEY, MAFATIH_CATALOG_IDB_WARM_FULL_KEY, isPlainRecord, safeGetStorageItem, safeSetStorageItem, safeRemoveStorageItem, DETAIL_CHUNK_STEP, clearTimer, getRequiredDetailBuckets } from "./state.js";
-import { inspectCachedBuckets } from "./core-app.js";
+import { inspectCachedBuckets, itemDetailCache, ensureCitationsLoaded, getHijriDateKey } from "./core-app.js";
 import {
   MAFATIH_IDB_CATALOG_KEY,
   MAFATIH_IDB_HOME_CATALOG_KEY,
@@ -754,10 +754,9 @@ async function revalidateCachedBundle(cached, { needs, catalogScope, indexFilena
       lazyHooks.invalidateDetailChunk?.(bucket);
       state.offlinePack?.cachedBuckets?.delete(bucket);
     }
-    const detailCache = coreHooks.itemDetailCache;
     for (const idStr of idsToDelete) {
-      detailCache?.delete(Number(idStr));
-      detailCache?.delete(idStr);
+      itemDetailCache.delete(Number(idStr));
+      itemDetailCache.delete(idStr);
     }
     if (idsToDelete.size > 0) {
       await deleteDetailKeysFromIdb(idsToDelete);
@@ -977,9 +976,8 @@ async function downloadOfflineLibraryPack({ onProgress, signal, buckets, preInsp
   }
 
   const runSourcesLoad = async () => {
-    if (typeof coreHooks.ensureCitationsLoaded !== "function") return true;
     try {
-      const citRes = await coreHooks.ensureCitationsLoaded({
+      const citRes = await ensureCitationsLoaded({
         all: true,
         buckets: [],
         cacheOnly: true,
@@ -1056,7 +1054,7 @@ async function clearOfflineLibraryPack() {
   lazyHooks.invalidateCitationChunks?.();
   state.citationsLoaded = false;
   state.citationsById = null;
-  coreHooks.itemDetailCache?.clear?.();
+  itemDetailCache.clear();
   let idbDeleted = 0;
   const readKeysFn = typeof coreHooks.readCachedDetailKeysFromIdb === "function"
     ? coreHooks.readCachedDetailKeysFromIdb
@@ -1093,7 +1091,7 @@ function refreshActiveReaderWithDetail(itemId, detail) {
   const rv = $("#readerView");
   if (!rv || rv.hidden) return;
   const baseItem = (state.dataById && state.dataById.get(numId)) || state.activeReader.item;
-  const dateKey = state.activeReader.dateKey || coreHooks.getHijriDateKey(state.hijri);
+  const dateKey = state.activeReader.dateKey || getHijriDateKey(state.hijri);
   if (typeof lazyHooks.renderReaderItemContent === "function") {
     lazyHooks.renderReaderItemContent(baseItem, detail, dateKey);
   } else if (typeof coreHooks.loadReaderModule === "function") {
@@ -1139,7 +1137,7 @@ async function fetchItemDetail(itemId, signal) {
       fetchItemDetailFromNetwork(itemId, undefined, { forceRefresh: true })
         .then(fresh => {
           if (!fresh) return;
-          coreHooks.itemDetailCache?.set(itemId, fresh);
+          itemDetailCache.set(itemId, fresh);
           if (JSON.stringify(fresh) !== JSON.stringify(cached)) {
             refreshActiveReaderWithDetail(itemId, fresh);
           }

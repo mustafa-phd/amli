@@ -1,61 +1,60 @@
 // Page entry module: Standalone Deed Reader (aml.html).
 import * as TasbihStateMod from "../tasbih-state.js";
-import { $, el, coreHooks, lazyHooks, sharedRefs, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, DETAIL_CHUNK_STEP, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss, syncSavedDeedMetaCache } from "../state.js";
+import { $, el, coreHooks, lazyHooks, sharedRefs, BOOKMARKS_KEY, COLLECTIONS_KEY, READING_PROGRESS_KEY, DEFAULT_COLLECTION_ID, FAVORITES_TAG, READING_PROGRESS_MIN_CHARS, READING_PROGRESS_DEBOUNCE_MS, state, ic, setSvgIcon, announceStatus, formatArCount, AR_DEED_FORMS, normalizeUiDigits, cancelRaf, readLocalStorageJson, writeLocalStorageJson, notifyBackupDataChanged, DETAIL_CHUNK_STEP, focusElementSafely, syncDisclosureTrigger, openNativeDialog, closeNativeDialog, bindDialogBackdropDismiss } from "../state.js";
+import { syncSavedDeedMetaCache } from "../saved-deed-meta.js";
 import { $$, bindHooks, setFieldError, hideAndMoveFocus, stripArabicTashkeel, copyTextFallback, prefersReducedMotion, preserveFocusAcrossRender, escapeAttrVal, escapeIdSelector, syncChecklistAccordionSteps, bindChecklistAccordionToggles } from "../ui-helpers.js";
-import { bootPage, ensureDeedSharedCss, getRequestedDeedIdFromUrl, resolveDeedByIdForUrl } from "../core-app.js";
+import {
+  bootPage,
+  ensureDeedSharedCss,
+  getRequestedDeedIdFromUrl,
+  resolveDeedByIdForUrl,
+  itemDetailCache,
+  toast,
+  closeHeaderPopovers,
+  getHijriDateKey,
+  syncProgressViews,
+  isStructuralNote,
+  isReferenceNote,
+  resolveCanonicalItem,
+  hasArabicText,
+  escapeHtml,
+  getAccordionItems,
+  renderProvenanceHtml,
+  openTasbihModal,
+  bindModalWarmup,
+  loadDeedModalModule
+} from "../core-app.js";
 
 const DEED_TASBIH_PRESETS = TasbihStateMod.DEED_TASBIH_PRESETS || {};
 const TASBIH_PRESETS = TasbihStateMod.TASBIH_PRESETS || {};
 
-const { itemDetailCache } = coreHooks;
 const {
-  toast,
-  closeHeaderPopovers,
-  getHijriDateKey,
   getItemProgress,
   toggleItemCompleteAll,
-  syncProgressViews,
-  isStructuralNote,
-  isReferenceNote,
   isPendingTextPractice,
   getCanonicalShelf,
-  hasArabicText,
-  escapeHtml,
-  getAccordionItems,
   buildAccordionHtml,
   buildModalProgressBarHtml,
   cancelModalRequest,
   fetchItemDetail,
-  renderProvenanceHtml,
   createCollection,
   toggleItemInCollection,
   normalizeReaderAutoScrollSpeed,
-  isWakeLockSupported,
-  openTasbihModal
+  isWakeLockSupported
 } = bindHooks([
-  "toast",
-  "closeHeaderPopovers",
-  "getHijriDateKey",
   "getItemProgress",
   "toggleItemCompleteAll",
-  "syncProgressViews",
-  "isStructuralNote",
-  "isReferenceNote",
   "isPendingTextPractice",
   "getCanonicalShelf",
-  "hasArabicText",
-  "escapeHtml",
-  "getAccordionItems",
   "buildAccordionHtml",
   "buildModalProgressBarHtml",
   "cancelModalRequest",
   "fetchItemDetail",
-  "renderProvenanceHtml",
   "createCollection",
   "toggleItemInCollection",
   "normalizeReaderAutoScrollSpeed",
   "isWakeLockSupported"
-], ["openTasbihModal"]);
+]);
 const isItemInAnyCollection = itemId => {
   if (typeof coreHooks.isItemInAnyCollection === "function") return coreHooks.isItemInAnyCollection(itemId);
   const num = Number(itemId);
@@ -945,7 +944,7 @@ async function ensureReaderGuideBodyRendered() {
     return;
   }
   if (typeof coreHooks.buildAccordionHtml !== "function" || typeof coreHooks.buildModalProgressBarHtml !== "function") {
-    await coreHooks.loadDeedModalModule?.();
+    await loadDeedModalModule();
   }
   if (state.activeReader !== ctx) return;
   const guideProgress = { done: false, steps: Array.from(readerPrepCheckedSteps).sort((a, b) => a - b) };
@@ -1459,7 +1458,7 @@ async function openItemReader(
     prefetchedItemId = null
   } = {}
 ) {
-  const resolved = typeof coreHooks.resolveCanonicalItem === "function" ? coreHooks.resolveCanonicalItem(it) : it;
+  const resolved = resolveCanonicalItem(it);
   if (resolved) it = resolved;
   const canAdoptPrefetch = Boolean(
     prefetchedDetailPromise &&
@@ -1704,7 +1703,7 @@ bindClick("#readerBackBtn", () => closeReader());
 bindClick("#readerSaveBtn", () => handleReaderSaveClick());
 bindClick("#readerShareBtn", () => shareActiveItem());
 bindClick("#readerGuideBtn", () => openReaderGuideSheet());
-coreHooks.bindModalWarmup?.($("#readerGuideBtn"), "guide");
+bindModalWarmup($("#readerGuideBtn"), "guide");
 bindClick("#readerAutoScrollBtn", () => toggleReaderAutoScroll());
 bindClick("#readerResumeDismissBtn", () => hideResumeChip([$("#readerCompleteBtn"), $("#readerBackBtn"), $("#readerView")]));
 bindClick("#readerGuideCloseBtn", () => closeReaderGuideSheet(true));
@@ -1898,7 +1897,7 @@ async function loadRequestedDeed() {
     if (state.dataById instanceof Map) {
       state.dataById.set(resolvedId, resolvedBundle);
     }
-    coreHooks.itemDetailCache?.set(resolvedId, resolvedBundle);
+    itemDetailCache.set(resolvedId, resolvedBundle);
     setDeedDocumentTitle(resolvedBundle);
     await deedCssReady;
     await openItemReader(resolvedBundle, { dateObj: state.hijri, fromUrl: true });
@@ -1930,7 +1929,7 @@ async function loadRequestedDeed() {
       state.dataById.set(resolvedId, resolvedItem);
     }
     if (typeof resolvedItem?.arabic_text === "string") {
-      coreHooks.itemDetailCache?.set(resolvedId, resolvedItem);
+      itemDetailCache.set(resolvedId, resolvedItem);
     }
   }
   setDeedDocumentTitle(resolvedItem);

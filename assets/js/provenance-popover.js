@@ -27,10 +27,7 @@ function formatCitationVolumePage(citation) {
 }
 
 function resolveCitationSourceTier(citation, sourcesMap = null) {
-  if (typeof coreHooks.getCitationSourceTier === "function") {
-    return coreHooks.getCitationSourceTier(citation, sourcesMap);
-  }
-  return "primary";
+  return getCitationSourceTier(citation, sourcesMap);
 }
 
 const SOURCE_TIER_PILLS = {
@@ -196,7 +193,7 @@ function resolveItemCitations(itemOrId, options = {}) {
     }
     return {
       verification_status: status,
-      verification_tier: coreHooks.getVerificationTier(status, resolved, isStructuralIntro, sourcesMap),
+      verification_tier: getVerificationTier(status, resolved, isStructuralIntro, sourcesMap),
       citations: resolved,
       fromCatalog: true
     };
@@ -222,7 +219,7 @@ function resolveItemCitations(itemOrId, options = {}) {
     verification_status: status,
     verification_tier: usePrecomputedTier
       ? precomputedTier
-      : coreHooks.getVerificationTier(status, fallbackCitations, isStructuralIntro, sourcesMap),
+      : getVerificationTier(status, fallbackCitations, isStructuralIntro, sourcesMap),
     citations: fallbackCitations,
     fromCatalog: false
   };
@@ -235,7 +232,7 @@ function renderPendingNoticeHtml(text) {
 }
 
 function renderCitationListHtml(citations, { variant = "panel" } = {}) {
-  const esc = variant === "panel" ? coreHooks.escapeHtml : escapeHtml;
+  const esc = escapeHtml;
   const isPopover = variant === "popover";
   return `<ul class="prov-list seg-list seg-list--md">${citations.map(c => {
     const f = extractCitationDisplayFields(c);
@@ -274,7 +271,6 @@ function renderCitationListHtml(citations, { variant = "panel" } = {}) {
 }
 
 function renderProvenanceHtml(item, options = {}) {
-  const escapeHtml = coreHooks.escapeHtml;
   const resolved = resolveItemCitations(item, options);
   const status = resolved.verification_status || "pending_review";
   const citations = Array.isArray(resolved.citations) ? resolved.citations : [];
@@ -284,8 +280,8 @@ function renderProvenanceHtml(item, options = {}) {
     : "";
   const pathParts = collectMafatihPathParts(item);
 
-  const tier = resolved.verification_tier || coreHooks.getVerificationTier(status, citations, isStructuralIntro);
-  const badgeHtml = coreHooks.renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
+  const tier = resolved.verification_tier || getVerificationTier(status, citations, isStructuralIntro);
+  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: true });
   const pendingNoticeText = citations.length > 0 ? getCitationPendingNoticeText(citations, tier) : "";
   const pendingNoticeHtml = renderPendingNoticeHtml(pendingNoticeText);
 
@@ -361,7 +357,6 @@ function extractCitationDisplayFields(c) {
 }
 
 function renderActSourcePopoverHtml(entry, options = {}) {
-  const escapeHtml = coreHooks.escapeHtml;
   const item = entry && typeof entry === "object" ? entry : null;
   const resolved = item
     ? resolveItemCitations(item, options)
@@ -373,7 +368,7 @@ function renderActSourcePopoverHtml(entry, options = {}) {
 
   const pathParts = collectMafatihPathParts(item);
 
-  const popoverTier = resolved.verification_tier || coreHooks.getVerificationTier(
+  const popoverTier = resolved.verification_tier || getVerificationTier(
     resolved.verification_status,
     citations,
     Boolean(item && item.entry_kind === "structural_note")
@@ -409,7 +404,7 @@ function renderActSourcePopoverHtml(entry, options = {}) {
     parts.push(`<p class="source-pop-path"><span>الموضع في مفاتيح الجنان:</span> ${pathParts.map(p => escapeHtml(p)).join(" › ")}</p>`);
   }
 
-  const badgeHtml = coreHooks.renderVerificationBadgeHtml(resolved, { variant: "full", showPending: Boolean(item) });
+  const badgeHtml = renderVerificationBadgeHtml(resolved, { variant: "full", showPending: Boolean(item) });
   const hasVerifiedMeta = parts.length > 0;
   const contentHtml = hasVerifiedMeta
     ? parts.join("")
@@ -649,7 +644,7 @@ function refreshActiveProvenanceSection() {
         ? (state.dataById instanceof Map ? state.dataById.get(numId) : state.data.find(x => x && Number(x.id) === numId))
         : null;
       if (!item) return;
-      const nextHtml = coreHooks.renderVerificationBadgeHtml(resolveItemCitations(item), { variant: "compact", itemId: item.id });
+      const nextHtml = renderVerificationBadgeHtml(resolveItemCitations(item), { variant: "compact", itemId: item.id });
       if (nextHtml) {
         el.outerHTML = nextHtml;
       } else {
