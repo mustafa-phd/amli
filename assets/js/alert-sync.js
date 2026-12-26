@@ -1,6 +1,6 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
-import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, PUSH_STATIONS, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
+import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, PUSH_STATIONS, getDeedSlotKey, resolveTimedDeedFireTimesForItem, resolveTimedDeedInstancesForDay, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
 import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
@@ -23,8 +23,8 @@ const SW_PERIODIC_SYNC_TAG = "prayer-alerts-sync";
 const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * MIN_MS;
 
 const EXTRA_ALERT_STATION_IDS = new Set([
-  "nafila_fajr", "morning_deeds", "nafila_dhuhr", "nafila_asr",
-  "ghuroob", "eve_deeds", "nafila_maghrib", "ghufayla", "watira", "sahar"
+  "nafila_fajr", "nafila_dhuhr", "nafila_asr",
+  "nafila_maghrib", "ghufayla", "watira"
 ]);
 
 const NOCTURNAL_ALERT_STATION_IDS = new Set([
@@ -188,7 +188,32 @@ function getBaseAlertStationId(st) {
 }
 
 function isNocturnalAlertStation(st) {
-  return NOCTURNAL_ALERT_STATION_IDS.has(getBaseAlertStationId(st));
+  return NOCTURNAL_ALERT_STATION_IDS.has(getBaseAlertStationId(st)) || Boolean(st?.isDeedAlert && TzDate.isValidDateObj(st.nightStart));
+}
+
+function buildAlertStationTag(st, stationDayKey) {
+  if (st?.isDeedAlert && st.deedId && st.slotKey) {
+    return `${stationDayKey}-deed-${st.deedId}-${st.slotKey}`;
+  }
+  return `${stationDayKey}-${st.id}`;
+}
+
+function makeDeedAlertStation(rawId, title, fireTime, { triggerKey = "", multiTrigger = false, isNight = false, dayAnchor = null, nightStart = null } = {}) {
+  const slotKey = getDeedSlotKey(fireTime);
+  if (!rawId || !title || !slotKey) return null;
+  const id = multiTrigger ? `deed_${rawId}_${triggerKey || slotKey}` : `deed_${rawId}`;
+  return {
+    id,
+    deedId: rawId,
+    slotKey,
+    name: title,
+    time: fireTime,
+    alertKind: "dua",
+    url: `/aml?id=${rawId}`,
+    isDeedAlert: true,
+    ...(isNight && TzDate.isValidDateObj(nightStart) ? { nightStart } : {}),
+    ...(!isNight && TzDate.isValidDateObj(dayAnchor) ? { dayAnchor } : {})
+  };
 }
 
 function resolveAlertStationTagDayKey(st, timezone) {
@@ -239,7 +264,7 @@ function serializeAlertPrefsForCache(prefs) {
   return `${prefs.enabled !== false ? 1 : 0}|${Number(prefs.preAlertMinutes) || 0}|${prefs.fajr ? 1 : 0}${prefs.shuruq ? 1 : 0}${prefs.dhuhr ? 1 : 0}${prefs.asr ? 1 : 0}${prefs.maghrib ? 1 : 0}${prefs.isha ? 1 : 0}${prefs.imsak ? 1 : 0}${prefs.iftar ? 1 : 0}${prefs.midnight ? 1 : 0}${prefs.nightPrayer ? 1 : 0}${prefs.extraStations ? 1 : 0}${prefs.hijriOccasions ? 1 : 0}|${fastFilterSig()}`;
 }
 
-function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted = false, isStationExcused = null } = {}) {
+function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted = false, isStationExcused = null, baseTimes = null, civilDow = null } = {}) {
   const checkExcused = st => {
     const baseId = getBaseAlertStationId(st);
     if (!baseId || !OBLIGATORY_EXCUSED_MUTE_IDS.has(baseId)) return false;
@@ -247,8 +272,80 @@ function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted 
     return Boolean(excusedMuted);
   };
   const byId = new Map();
+  let resolvedBaseTimes = baseTimes;
   for (const st of stations || []) {
     if (!st || !st.id || !TzDate.isValidDateObj(st.time)) continue;
+    if (st.isDeedAlert) {
+      if (prefs.extraStations && !byId.has(st.id)) byId.set(st.id, st);
+      continue;
+    }
+    if (st.isCore === false && st.rawItem?.id) {
+      if (!prefs.extraStations) continue;
+      const rawItem = st.rawItem;
+      const rawId = rawItem.id;
+      const title = rawItem.title || st.name || "";
+      if (!title) continue;
+      const ew = rawItem.execution_window;
+      const hasMulti = Boolean(
+        ew && ((Array.isArray(ew.prayer_triggers) && ew.prayer_triggers.length > 1) || (Array.isArray(ew.windows) && ew.windows.length > 1))
+      );
+      let expanded = null;
+      if (hasMulti) {
+        if (!resolvedBaseTimes) {
+          resolvedBaseTimes = worshipCache?.baseTimes || getBaseTimes(st.time, undefined, getActiveTimeZone()) || null;
+        }
+        if (resolvedBaseTimes?.pt) {
+          const dow = Number.isInteger(civilDow) ? civilDow : TzDate.getCivilDate(st.time, getActiveTimeZone()).dow;
+          const fireTimes = resolveTimedDeedFireTimesForItem(rawItem, resolvedBaseTimes.pt, resolvedBaseTimes.sunnah, {
+            matchDay: true,
+            matchNight: true,
+            civilDow: dow,
+            nightDow: (dow + 1) % 7
+          });
+          if (fireTimes.length > 1) expanded = fireTimes;
+        }
+      }
+      if (expanded) {
+        const dayAnchor = resolvedBaseTimes?.pt?.dhuhr || null;
+        const nightStart = resolvedBaseTimes?.pt?.sunset || null;
+        for (const ft of expanded) {
+          const deedSt = makeDeedAlertStation(rawId, title, ft.time, {
+            triggerKey: ft.triggerKey,
+            multiTrigger: true,
+            isNight: ft.isNight,
+            dayAnchor,
+            nightStart
+          });
+          if (deedSt && !byId.has(deedSt.id)) byId.set(deedSt.id, deedSt);
+        }
+      } else {
+        const isNightDeed = Boolean(
+          st.parentStationId === "eve_deeds" ||
+          st.parentStationId === "maghrib" ||
+          st.parentStationId === "isha" ||
+          st.parentStationId === "layl" ||
+          st.parentStationId === "sahar" ||
+          ew?.is_eve === true ||
+          ew?.phase === "night"
+        );
+        const ptRef = resolvedBaseTimes?.pt || worshipCache?.baseTimes?.pt || null;
+        let resolvedNightStart = TzDate.isValidDateObj(st.nightStart) ? st.nightStart : (ptRef?.sunset || null);
+        if (isNightDeed && TzDate.isValidDateObj(resolvedNightStart) && st.time < resolvedNightStart) {
+          const prevSunset = worshipCache?.prevBaseTimes?.pt?.sunset;
+          resolvedNightStart = TzDate.isValidDateObj(prevSunset)
+            ? prevSunset
+            : new Date(resolvedNightStart.getTime() - 86400000);
+        }
+        const deedSt = makeDeedAlertStation(rawId, title, st.time, {
+          multiTrigger: false,
+          isNight: isNightDeed,
+          dayAnchor: ptRef?.dhuhr || null,
+          nightStart: resolvedNightStart
+        });
+        if (deedSt && !byId.has(deedSt.id)) byId.set(deedSt.id, deedSt);
+      }
+      continue;
+    }
     if (checkExcused(st)) continue;
     if (st.fastingType && !isFastingFilterEnabled(st.fastingType)) continue;
     const prefKey = getStationAlertPrefKey(st.id);
@@ -272,7 +369,7 @@ function collectAlertStationsFromList(stations, specials, prefs, { excusedMuted 
     const baseLen = result.length;
     for (let i = 0; i < baseLen; i++) {
       const st = result[i];
-      if (!st.id || EXTRA_ALERT_STATION_IDS.has(st.id) || st.isHijriOccasion || !TzDate.isValidDateObj(st.time)) continue;
+      if (!st.id || EXTRA_ALERT_STATION_IDS.has(st.id) || st.isHijriOccasion || st.isDeedAlert || !TzDate.isValidDateObj(st.time)) continue;
       result.push({
         id: `${st.id}-pre-${preMins}`,
         baseStationId: st.id,
@@ -406,16 +503,46 @@ function buildCivilDayAlertStations(targetDate, prefs, tz, { excusedMuted = fals
   });
   const fastHijriBase = computeAutoHijriDate(targetDate, 0, tz);
   const fastHijri = fastHijriBase && hijriOffset ? addHijriDays(fastHijriBase, hijriOffset) : fastHijriBase;
+  const civilDow = TzDate.getCivilDate(targetDate, tz).dow;
   if (fastHijri) {
-    dayCore.push(...WorshipSchedule.buildFastingStations(dayBase.pt, fastHijri, TzDate.getCivilDate(targetDate, tz).dow, monthLen(fastHijri.year, fastHijri.month)));
+    dayCore.push(...WorshipSchedule.buildFastingStations(dayBase.pt, fastHijri, civilDow, monthLen(fastHijri.year, fastHijri.month)));
   }
   const daySpecials = WorshipSchedule.buildAlertSpecialStations(dayBase.pt, dayBase.sunnah, null, false);
   const collected = collectAlertStationsFromList(dayCore, daySpecials, prefs, {
     excusedMuted,
+    baseTimes: dayBase,
+    civilDow,
     isStationExcused: typeof isStationExcused === "function"
       ? isStationExcused
       : (st => isAlertStationExcusedMuted(st, targetDate))
   });
+  if (prefs.extraStations === true && Array.isArray(state.data) && state.data.length > 0) {
+    const dayMLen = fastHijri ? monthLen(fastHijri.year, fastHijri.month) : 30;
+    const nightMLen = targetNightHijri ? monthLen(targetNightHijri.year, targetNightHijri.month) : 30;
+    const deedInstances = resolveTimedDeedInstancesForDay({
+      items: state.data,
+      schedule: dayBase,
+      dayHijri: fastHijri,
+      nextNightHijri: targetNightHijri,
+      civilDow,
+      dayMonthLen: dayMLen,
+      nightMonthLen: nightMLen
+    });
+    const seenDeedIds = new Set();
+    for (const inst of deedInstances) {
+      const deedSt = makeDeedAlertStation(inst.id, inst.title, inst.time, {
+        triggerKey: inst.triggerKey,
+        multiTrigger: inst.multiTrigger,
+        isNight: inst.isNight,
+        dayAnchor: dayBase.pt?.dhuhr || null,
+        nightStart: dayBase.pt?.sunset || null
+      });
+      if (deedSt && !seenDeedIds.has(deedSt.id)) {
+        seenDeedIds.add(deedSt.id);
+        collected.push(deedSt);
+      }
+    }
+  }
   if (prefs.hijriOccasions === true) {
     const occAlerts = buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayBase.pt);
     if (occAlerts.length) collected.push(...occAlerts);
@@ -436,10 +563,44 @@ function buildPreFajrSameDayAlertStations(now, prefs, tz) {
   if (!prefs || prefs.enabled === false) return [];
   const todayBase = getBaseTimes(now, undefined, tz);
   if (!todayBase?.pt || !TzDate.isValidDateObj(todayBase.pt.fajr)) return [];
-  if (now >= todayBase.pt.fajr) return [];
-  return buildCivilDayAlertStations(now, prefs, tz, {
-    isStationExcused: st => isAlertStationExcusedMuted(st, now)
+  if (now < todayBase.pt.fajr) {
+    return buildCivilDayAlertStations(now, prefs, tz, {
+      isStationExcused: st => isAlertStationExcusedMuted(st, now)
+    });
+  }
+  if (prefs.extraStations !== true || !Array.isArray(state.data) || state.data.length === 0) return [];
+  const hijriOffset = getHijriOffset();
+  const baseNightHijri = computeAutoHijriDate(now, 1, tz);
+  const targetNightHijri = baseNightHijri && hijriOffset ? addHijriDays(baseNightHijri, hijriOffset) : baseNightHijri;
+  if (!targetNightHijri) return [];
+  const civilDow = TzDate.getCivilDate(now, tz).dow;
+  const nightMLen = monthLen(targetNightHijri.year, targetNightHijri.month);
+  const deedInstances = resolveTimedDeedInstancesForDay({
+    items: state.data,
+    schedule: todayBase,
+    dayHijri: null,
+    nextNightHijri: targetNightHijri,
+    civilDow,
+    dayMonthLen: 30,
+    nightMonthLen: nightMLen
   });
+  const out = [];
+  const seenIds = new Set();
+  for (const inst of deedInstances) {
+    if (!inst.isNight || !TzDate.isValidDateObj(inst.time)) continue;
+    const deedSt = makeDeedAlertStation(inst.id, inst.title, inst.time, {
+      triggerKey: inst.triggerKey,
+      multiTrigger: inst.multiTrigger,
+      isNight: true,
+      dayAnchor: todayBase.pt?.dhuhr || null,
+      nightStart: todayBase.pt?.sunset || null
+    });
+    if (deedSt && !seenIds.has(deedSt.id)) {
+      seenIds.add(deedSt.id);
+      out.push(deedSt);
+    }
+  }
+  return out;
 }
 
 function collectUpcomingAlertStations(
@@ -516,6 +677,19 @@ function describeStationAlert(st, { includeCopy = false } = {}) {
       url: st.url || buildHijriOccasionFocusUrl(occasionKey, occasionPhase)
     };
   }
+  if (st.isDeedAlert) {
+    const formattedTime = fmtTime(st.time);
+    const deedUrl = st.url || (st.deedId ? `/aml?id=${st.deedId}` : "/");
+    return {
+      kind: "deed",
+      deedId: st.deedId,
+      formattedTime,
+      alertKind: "dua",
+      title: `إعمالي — ${st.name}`,
+      body: formattedTime ? `حان الآن وقت ${st.name} (${formattedTime})` : `حان الآن وقت ${st.name}`,
+      url: deedUrl
+    };
+  }
   const fastingType = typeof st.fastingType === "string" ? st.fastingType : "";
   const formattedTime = fmtTime(st.time);
   if (!includeCopy) {
@@ -565,7 +739,7 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
   for (const st of combinedAlerts) {
     if (!st || !TzDate.isValidDateObj(st.time)) continue;
     const stationDayKey = resolveAlertStationTagDayKey(st, timezone);
-    const tag = `${stationDayKey}-${st.id}`;
+    const tag = buildAlertStationTag(st, stationDayKey);
     if (seenTags.has(tag)) continue;
     seenTags.add(tag);
     validDayKeySet.add(stationDayKey);
@@ -598,6 +772,15 @@ function buildSwSchedulePayload(now, stations, prebuiltAlertStations = null) {
         occasionPhase: desc.occasionPhase,
         title: desc.title,
         body: desc.body,
+        url: desc.url,
+        formattedTime: desc.formattedTime
+      });
+    } else if (desc.kind === "deed") {
+      items.push({
+        ...baseItem,
+        isDeedAlert: true,
+        deedId: desc.deedId,
+        alertKind: desc.alertKind,
         url: desc.url,
         formattedTime: desc.formattedTime
       });
@@ -713,14 +896,14 @@ function syncAlertScheduleFromState({ now = new Date(), force = false } = {}) {
   if (getEffectiveAlertPrefs().enabled === false) {
     return syncScheduleToServiceWorker(ref, [], force, []);
   }
-  let coreStations = isWorshipCacheValid(ref) ? (state.stations || []).filter(s => s?.isCore) : [];
-  if (!coreStations.length) {
+  let allStations = isWorshipCacheValid(ref) ? (worshipCache?.stations || state.stations || []) : [];
+  if (!allStations.length) {
     const built = buildWorshipStations(ref);
-    coreStations = worshipCache?.coreStations?.length
-      ? worshipCache.coreStations
-      : (built || []).filter(s => s?.isCore);
+    allStations = worshipCache?.stations?.length
+      ? worshipCache.stations
+      : (built || []);
   }
-  return syncScheduleToServiceWorker(ref, coreStations, force);
+  return syncScheduleToServiceWorker(ref, allStations, force);
 }
 
 let nextStationAlertTimer = null;
@@ -796,6 +979,7 @@ function pickWinningAlertStation(candidates, prefs, { isPreAlert = false } = {})
     const mode = resolveStationSoundMode(st.id, prefs, {
       isPreAlert,
       isHijriOccasion: Boolean(st.isHijriOccasion),
+      isDeedAlert: Boolean(st.isDeedAlert),
       fastingType: st.fastingType || ""
     });
     const soundRank = getAlertSoundPriorityRank(mode);
@@ -929,7 +1113,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
     if (elapsed < 0 || elapsed > ALERT_CATCHUP_MS) continue;
     const stationDayKey = resolveAlertStationTagDayKey(st, timezone);
     if (!validDayKeys.includes(stationDayKey)) validDayKeys.push(stationDayKey);
-    const fk = `${stationDayKey}-${st.id}`;
+    const fk = buildAlertStationTag(st, stationDayKey);
     if (state.firedToday[fk]) continue;
     state.firedToday[fk] = true;
     firedTags.push(fk);
@@ -963,6 +1147,21 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
           occasionPhase: desc.occasionPhase
         }
       });
+    } else if (desc.kind === "deed") {
+      firedMainStations.push(st);
+      showPrayerNotification(desc.title, {
+        ...baseNotifOpts,
+        body: desc.body,
+        data: {
+          url: desc.url,
+          stationId: st.id,
+          stationName: st.name,
+          isPreAlert: false,
+          isDeedAlert: true,
+          deedId: desc.deedId,
+          alertKind: desc.alertKind
+        }
+      });
     } else {
       firedMainStations.push(st);
       const isAdhan = desc.alertKind === "adhan";
@@ -986,6 +1185,7 @@ function checkStationNotifications(now, stations, prebuiltAlertStations = null) 
       ? resolveAlertKind(targetStation.id, {
           isPreAlert: !hasMain,
           isHijriOccasion: Boolean(targetStation.isHijriOccasion),
+          isDeedAlert: Boolean(targetStation.isDeedAlert),
           fastingType: targetStation.fastingType || ""
         })
       : "prayer";

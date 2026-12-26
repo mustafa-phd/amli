@@ -14,6 +14,7 @@
  * - Outcomes are flushed per dispatched group via `markScheduleOutcomes`.
  */
 import AstroEngine from "../assets/js/astro-engine.js";
+import mafatihHomeIndex from "../data/mafatih_home_index.json" with { type: "json" };
 import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
@@ -21,13 +22,21 @@ import TzDate, {
   HIJRI_OCCASION_TITLE,
   MAJOR_HIJRI_OCCASION_MAP,
   buildHijriOccasionFocusUrl,
+  tabularHijriMonthLen,
   resolveHijriCivilDate,
   PUSH_STATIONS,
+  resolveTimedDeedInstancesForDay,
   VALID_PRE_ALERT_OFFSETS,
   buildStationNotificationCopy
 } from "../assets/js/state.js";
 
-const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(st => st.source !== "hijri").length;
+const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(st => st.source !== "hijri" && st.source !== "deeds").length;
+const TIMED_DEEDS_CATALOG = Object.freeze(
+  (Array.isArray(mafatihHomeIndex) ? mafatihHomeIndex : [])
+    .filter(it => it && it.schedule_mode === "timed" && it.execution_window && it.id && it.title)
+);
+const DEED_SLOT_MAX_JSON_BYTES = 2400;
+const utf8Encoder = new TextEncoder();
 
 const DAILY_REPLENISH_CRON = "15 2 * * *";
 const PRECOMPUTE_HORIZON_DAYS = 21;
@@ -525,7 +534,7 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs) {
   for (const st of PUSH_STATIONS) {
     if (!prefs[st.prefKey]) continue;
     topics.push(buildTopicName(bucketId, st.id, 0));
-    if (preMins > 0 && st.source !== "hijri") {
+    if (preMins > 0 && st.source !== "hijri" && st.source !== "deeds") {
       topics.push(buildTopicName(bucketId, st.id, preMins));
     }
   }
@@ -631,6 +640,28 @@ function hasUpcomingHijriOccasionInHorizon(now = new Date(), timezone = "UTC", h
   return false;
 }
 
+function chunkDeedsForSlot(deeds, maxBytes = DEED_SLOT_MAX_JSON_BYTES) {
+  if (!Array.isArray(deeds) || !deeds.length) return [];
+  const chunks = [];
+  let current = [];
+  let currentBytes = 2; // "[]"
+  for (let i = 0; i < deeds.length; i++) {
+    const entry = { id: deeds[i].id, t: deeds[i].title };
+    const entryBytes = utf8Encoder.encode(JSON.stringify(entry)).length;
+    const nextBytes = currentBytes + (current.length ? 1 : 0) + entryBytes;
+    if (current.length > 0 && nextBytes > maxBytes) {
+      chunks.push(current);
+      current = [entry];
+      currentBytes = 2 + entryBytes;
+    } else {
+      current.push(entry);
+      currentBytes = nextBytes;
+    }
+  }
+  if (current.length > 0) chunks.push(current);
+  return chunks;
+}
+
 /**
  * Precomputes upcoming prayer, deed, Hijri occasion, and pre-alert notification rows in UTC (exact second precision)
  * for a single bucket over `horizonDays` days starting from `startDayOffset` (default `0`).
@@ -686,7 +717,7 @@ function precomputeBucketSchedules({
         const civilDateKey = civilDateKeys[i];
 
         for (const st of PUSH_STATIONS) {
-          if (st.source === "hijri") continue;
+          if (st.source === "hijri" || st.source === "deeds") continue;
           const baseTime = st.source === "pt"
             ? schedule.pt?.[st.prop]
             : schedule.sunnah?.[st.prop];
@@ -776,6 +807,59 @@ function precomputeBucketSchedules({
             });
           }
         }
+
+        if (TIMED_DEEDS_CATALOG.length > 0) {
+          const dayMonthLen = dayHijri ? tabularHijriMonthLen(dayHijri.year, dayHijri.month) : 30;
+          const nightMonthLen = nextNightHijri ? tabularHijriMonthLen(nextNightHijri.year, nextNightHijri.month) : 30;
+          const deedInstances = resolveTimedDeedInstancesForDay({
+            items: TIMED_DEEDS_CATALOG,
+            schedule,
+            dayHijri,
+            nextNightHijri,
+            civilDow: civil.dow,
+            dayMonthLen,
+            nightMonthLen
+          });
+          if (deedInstances.length > 0) {
+            const slots = new Map();
+            for (let d = 0; d < deedInstances.length; d++) {
+              const inst = deedInstances[d];
+              const exactFireSec = Math.round(inst.time.getTime() / 1000);
+              if (exactFireSec < minFireSec) continue;
+              let slot = slots.get(inst.slotKey);
+              if (!slot) {
+                slot = { fireSec: exactFireSec, rawTime: inst.time, seenIds: new Set(), deeds: [] };
+                slots.set(inst.slotKey, slot);
+              } else if (exactFireSec < slot.fireSec) {
+                slot.fireSec = exactFireSec;
+                slot.rawTime = inst.time;
+              }
+              if (!slot.seenIds.has(inst.id)) {
+                slot.seenIds.add(inst.id);
+                slot.deeds.push({ id: inst.id, title: inst.title });
+              }
+            }
+            const deedsTopic = buildTopicName(bucketId, "deeds", 0);
+            for (const [slotKey, slot] of slots.entries()) {
+              const chunks = chunkDeedsForSlot(slot.deeds);
+              const formattedTime = formatLocalTimeArabic(slot.rawTime, timezone);
+              for (let c = 0; c < chunks.length; c++) {
+                const slotStationId = c === 0 ? `deeds_slot_${slotKey}` : `deeds_slot_${slotKey}_p${c + 1}`;
+                rows.push({
+                  bucket_id: bucketId,
+                  topic: deedsTopic,
+                  station_id: slotStationId,
+                  station_name: JSON.stringify(chunks[c]),
+                  is_pre_alert: 0,
+                  pre_alert_minutes: 0,
+                  formatted_time: formattedTime,
+                  tag: `${civilDateKey}-${slotStationId}`,
+                  fire_at_utc: slot.fireSec
+                });
+              }
+            }
+          }
+        }
       }
     }
   }
@@ -788,6 +872,36 @@ function precomputeBucketSchedules({
 
 function buildPushNotificationPayload(row) {
   const stationId = typeof row.station_id === "string" ? row.station_id : "";
+  if (stationId.startsWith("deeds_slot_")) {
+    let parsedDeeds = [];
+    try {
+      const raw = JSON.parse(row.station_name || "[]");
+      if (Array.isArray(raw)) parsedDeeds = raw;
+    } catch {}
+    const first = parsedDeeds[0] && typeof parsedDeeds[0] === "object" ? parsedDeeds[0] : null;
+    const firstTitle = typeof first?.t === "string" && first.t.trim() ? first.t.trim() : "";
+    const firstId = first?.id ? String(first.id) : "";
+    const slotMatch = /^deeds_slot_(.+?)(?:_p\d+)?$/.exec(stationId);
+    const slotKey = slotMatch ? slotMatch[1] : stationId;
+    return {
+      title: firstTitle ? `إعمالي — ${firstTitle}` : "إعمالي — الأعمال المستحبة",
+      body: firstTitle
+        ? (row.formatted_time ? `حان الآن وقت ${firstTitle} (${row.formatted_time})` : `حان الآن وقت ${firstTitle}`)
+        : "حان الآن وقت الأعمال المستحبة",
+      tag: row.tag,
+      stationId,
+      stationName: firstTitle || "الأعمال المستحبة",
+      slotKey,
+      deeds: row.station_name,
+      isDeedBatch: "1",
+      isPreAlert: "0",
+      preAlertMinutes: "0",
+      formattedTime: row.formatted_time,
+      fireAtUtc: String(row.fire_at_utc),
+      alertKind: "dua",
+      url: firstId ? `/aml?id=${firstId}` : "/"
+    };
+  }
   if (stationId.startsWith("hijri_occ_")) {
     const occMatch = /^hijri_occ_(\d+)_(\d+)$/.exec(stationId);
     const occ = occMatch ? MAJOR_HIJRI_OCCASION_MAP.get(`${occMatch[1]}-${occMatch[2]}`) : null;
@@ -1195,14 +1309,24 @@ async function replenishAndCleanupSchedules(env, {
     const bucketStmts = buildBucketScheduleStatements(db, b.bucket_id, rows, scheduleThroughUtc, nowSec);
     computeMs += Math.max(0, nowMsFn() - computeStartMs);
 
-    if (pendingStmts.length > 0 && pendingStmts.length + bucketStmts.length > D1_REPLENISH_BATCH_STMTS) {
-      await db.batch(pendingStmts);
-      pendingStmts = [];
-    }
-    pendingStmts.push(...bucketStmts);
-    if (pendingStmts.length >= D1_REPLENISH_BATCH_STMTS) {
-      await db.batch(pendingStmts);
-      pendingStmts = [];
+    if (bucketStmts.length > D1_REPLENISH_BATCH_STMTS) {
+      if (pendingStmts.length > 0) {
+        await db.batch(pendingStmts);
+        pendingStmts = [];
+      }
+      for (let off = 0; off < bucketStmts.length; off += D1_REPLENISH_BATCH_STMTS) {
+        await db.batch(bucketStmts.slice(off, off + D1_REPLENISH_BATCH_STMTS));
+      }
+    } else {
+      if (pendingStmts.length > 0 && pendingStmts.length + bucketStmts.length > D1_REPLENISH_BATCH_STMTS) {
+        await db.batch(pendingStmts);
+        pendingStmts = [];
+      }
+      pendingStmts.push(...bucketStmts);
+      if (pendingStmts.length >= D1_REPLENISH_BATCH_STMTS) {
+        await db.batch(pendingStmts);
+        pendingStmts = [];
+      }
     }
     insertedRows += rows.length;
     replenishedBuckets++;
@@ -1227,6 +1351,8 @@ export {
   PRECOMPUTE_HORIZON_DAYS,
   PUSH_STATIONS,
   DAILY_PUSH_STATION_COUNT,
+  TIMED_DEEDS_CATALOG,
+  chunkDeedsForSlot,
   MAX_WAIT_MS,
   MAX_STALE_SEC,
   SENDING_LEASE_SEC,

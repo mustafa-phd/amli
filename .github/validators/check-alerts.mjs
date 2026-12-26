@@ -63,6 +63,7 @@ import {
   buildBucketScheduleStatements,
   buildFcmTopicMessageBody,
   buildPushNotificationPayload,
+  chunkDeedsForSlot,
   claimDueSchedules,
   computeBucketId,
   computeIncrementalStartDayOffset,
@@ -1976,19 +1977,67 @@ async function validateAlertsSchedule() {
       }
     ];
 
-    // 3b-deeds. morning_deeds and eve_deeds must map to extraStations and be collected by collectAlertStationsFromList
+    // 3b-deeds. Individual timed deeds replace coarse group alerts (morning_deeds/eve_deeds/ghuroob/sahar) when extraStations=true
     {
-      const sampleMorning = { id: "morning_deeds", name: "أعمال الصباح", time: new Date("2026-12-25T05:30:00+03:00") };
-      const sampleEve = { id: "eve_deeds", name: "أعمال الليلة", time: new Date("2026-12-25T17:00:00+03:00") };
-      const onList = collectAlertStationsFromList([sampleMorning, sampleEve], null, normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 10 }));
-      assert(
-        onList.some(s => s.id === "morning_deeds") && onList.some(s => s.id === "eve_deeds") && !onList.some(s => s.isPreAlert),
-        `collectAlertStationsFromList must include morning_deeds and eve_deeds when extraStations=true without pre-alerts (got ${JSON.stringify(onList.map(s => s.id))})`
+      const sampleMorning = { id: "morning_deeds", name: "أعمال الصباح", isCore: true, time: new Date("2026-12-25T05:30:00+03:00") };
+      const sampleEve = { id: "eve_deeds", name: "أعمال الليلة", isCore: true, time: new Date("2026-12-25T17:00:00+03:00") };
+      const sampleGhuroob = { id: "ghuroob", name: "أذكار الغروب", isCore: true, time: new Date("2026-12-25T16:45:00+03:00") };
+      const sampleSahar = { id: "sahar", name: "أعمال السحر", isCore: true, time: new Date("2026-12-25T04:45:00+03:00") };
+      const sampleDeedSingle = {
+        id: "m-9",
+        name: "دعاء الصباح",
+        isCore: false,
+        time: new Date("2026-12-25T05:44:00+03:00"),
+        rawItem: { id: 9, title: "دعاء الصباح", schedule_mode: "timed", execution_window: { recurrence: "daily", start_anchor: "fajr", start_offset_mins: 14 } }
+      };
+      const sampleDeedMulti = {
+        id: "m-3",
+        name: "التعقيبات المشتركة",
+        isCore: false,
+        time: new Date("2026-12-25T05:40:00+03:00"),
+        rawItem: {
+          id: 3,
+          title: "التعقيبات المشتركة",
+          schedule_mode: "timed",
+          execution_window: { recurrence: "daily", prayer_triggers: ["fajr", "dhuhr", "asr", "maghrib", "isha"], trigger_position: "after", start_anchor: "fajr", start_offset_mins: 10 }
+        }
+      };
+      const sampleAstro = AstroEngine.computePrayerTimes(
+        { lat: 33.3152, lng: 44.3661 },
+        new Date("2026-12-25T12:00:00+03:00"),
+        { method: "Jafari" },
+        { timeZone: "Asia/Baghdad" }
       );
-      const offList = collectAlertStationsFromList([sampleMorning, sampleEve], null, normalizeAlertPrefs({ enabled: true, extraStations: false }));
+      const onList = collectAlertStationsFromList(
+        [sampleMorning, sampleEve, sampleGhuroob, sampleSahar, sampleDeedSingle, sampleDeedMulti],
+        null,
+        normalizeAlertPrefs({ enabled: true, extraStations: true, preAlertMinutes: 10 }),
+        { baseTimes: sampleAstro, civilDow: 5 }
+      );
+      const multiTriggers = onList.filter(s => s.isDeedAlert && s.deedId === 3);
+      const singleDeed = onList.find(s => s.isDeedAlert && s.deedId === 9);
+      assert(
+        !onList.some(s => ["morning_deeds", "eve_deeds", "ghuroob", "sahar"].includes(s.id)) &&
+        Boolean(singleDeed) &&
+        singleDeed.id === "deed_9" &&
+        singleDeed.alertKind === "dua" &&
+        singleDeed.url === "/aml?id=9" &&
+        multiTriggers.length === 5 &&
+        new Set(multiTriggers.map(s => s.id)).size === 5 &&
+        new Set(multiTriggers.map(s => s.slotKey)).size === 5 &&
+        multiTriggers.every(s => s.alertKind === "dua" && s.url === "/aml?id=3") &&
+        !onList.some(s => s.isPreAlert),
+        `collectAlertStationsFromList must replace coarse groups with individual timed deeds (including 5 triggers for ID 3) without pre-alerts (got ${JSON.stringify(onList.map(s => ({ id: s.id, url: s.url, slotKey: s.slotKey })))})`
+      );
+      const offList = collectAlertStationsFromList(
+        [sampleMorning, sampleEve, sampleDeedSingle, sampleDeedMulti],
+        null,
+        normalizeAlertPrefs({ enabled: true, extraStations: false }),
+        { baseTimes: sampleAstro, civilDow: 5 }
+      );
       assert(
         offList.length === 0,
-        `collectAlertStationsFromList must exclude morning_deeds and eve_deeds when extraStations=false (got ${JSON.stringify(offList.map(s => s.id))})`
+        `collectAlertStationsFromList must exclude individual deeds when extraStations=false (got ${JSON.stringify(offList.map(s => s.id))})`
       );
     }
     for (const mc of migrationCases) {
@@ -2825,19 +2874,25 @@ function createMockD1() {
     if (q.startsWith("SELECT bucket_id, pre_offsets_json, schedule_through_utc")) {
       const hasStationCount = q.includes("scheduled_station_count");
       const hasHijriCount = q.includes("scheduled_hijri_count");
+      const hasDeedsCount = q.includes("scheduled_deeds_count");
       const nowSec = hasStationCount ? params[0] : 0;
       const hijriNowSec = hasHijriCount ? params[1] : nowSec;
-      const bucketId = hasHijriCount ? params[2] : (hasStationCount ? params[1] : params[0]);
+      const deedsNowSec = hasDeedsCount ? params[2] : nowSec;
+      const bucketId = hasDeedsCount ? params[3] : (hasHijriCount ? params[2] : (hasStationCount ? params[1] : params[0]));
       const b = buckets.get(bucketId);
       if (!b) return { results: [], meta: { changes: 0 } };
       if (!hasStationCount) return { results: [{ ...b }], meta: { changes: 0 } };
       const stationIds = new Set();
       let hijriCount = 0;
+      let deedsCount = 0;
       for (const row of schedules.values()) {
         if (row.bucket_id !== bucketId) continue;
         const isHijri = typeof row.station_id === "string" && row.station_id.startsWith("hijri_occ_");
+        const isDeedSlot = typeof row.station_id === "string" && row.station_id.startsWith("deeds_slot_");
         if (isHijri) {
           if (row.fire_at_utc >= hijriNowSec) hijriCount++;
+        } else if (isDeedSlot) {
+          if (row.fire_at_utc >= deedsNowSec) deedsCount++;
         } else if (row.fire_at_utc >= nowSec) {
           stationIds.add(row.station_id);
         }
@@ -2846,7 +2901,8 @@ function createMockD1() {
         results: [{
           ...b,
           scheduled_station_count: stationIds.size,
-          ...(hasHijriCount ? { scheduled_hijri_count: hijriCount } : {})
+          ...(hasHijriCount ? { scheduled_hijri_count: hijriCount } : {}),
+          ...(hasDeedsCount ? { scheduled_deeds_count: deedsCount } : {})
         }],
         meta: { changes: 0 }
       };
@@ -3114,9 +3170,15 @@ export async function validateWebPush() {
     hijriOccasions: true,
     preAlertMinutes: 10
   });
-  for (const deedId of ["morning_deeds", "ghuroob", "eve_deeds", "sahar"]) {
-    assert(resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_${deedId}`), `resolveSubscribedTopics with extraStations=true must include ${deedId} (got ${resolvedWithDeeds.topics.join(", ")})`);
-  }
+  assert(
+    resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_deeds`) &&
+    !resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_deeds_pre10`) &&
+    !resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_morning_deeds`) &&
+    !resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_eve_deeds`) &&
+    !resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_ghuroob`) &&
+    !resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_sahar`),
+    `resolveSubscribedTopics with extraStations=true must subscribe to single canonical deeds topic with no pre-alert or legacy coarse group topics (got ${resolvedWithDeeds.topics.join(", ")})`
+  );
   assert(
     resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_hijri_occasion`) &&
     !resolvedWithDeeds.topics.includes(`amli_${baghdadBucketId}_hijri_occasion_pre10`),
@@ -3192,7 +3254,7 @@ export async function validateWebPush() {
     }
   }
 
-  // 1a. Core deed stations offsetMinutes parity in precomputeBucketSchedules
+  // 1a. Per-deed slot batching, compact JSON, 2.4KB chunking, and payload generation in precomputeBucketSchedules
   {
     const deedsPre = precomputeBucketSchedules({
       bucketId: baghdadBucketId,
@@ -3204,19 +3266,49 @@ export async function validateWebPush() {
       startDate: new Date("2026-12-25T00:00:00+03:00"),
       horizonDays: 1
     });
-    const astroDay = AstroEngine.computePrayerTimes(
-      { lat: baghdadIn.lat, lng: baghdadIn.lng },
-      new Date("2026-12-25T12:00:00+03:00"),
-      { method: "Jafari" },
-      { timeZone: baghdadIn.timezone }
+    const deedSlotRows = deedsPre.rows.filter(r => r.station_id.startsWith("deeds_slot_"));
+    const legacyCoarseRows = deedsPre.rows.filter(r => ["morning_deeds", "ghuroob", "eve_deeds", "sahar"].includes(r.station_id));
+    assert(
+      deedSlotRows.length >= 15 &&
+      legacyCoarseRows.length === 0 &&
+      deedSlotRows.every(r => r.topic === `amli_${baghdadBucketId}_deeds` && r.is_pre_alert === 0),
+      `precomputeBucketSchedules must emit per-minute deeds_slot_* rows on deeds topic and zero legacy coarse group rows (slots=${deedSlotRows.length}, legacy=${legacyCoarseRows.length})`
     );
-    const fajrSec = Math.round(astroDay.pt.fajr.getTime() / 1000);
-    const sunsetSec = Math.round(astroDay.pt.sunset.getTime() / 1000);
-    const byTag = new Map(deedsPre.rows.map(r => [r.tag, r]));
-    assert(byTag.get("2026-12-25-morning_deeds")?.fire_at_utc === fajrSec, "morning_deeds fire_at_utc must equal fajr");
-    assert(byTag.get("2026-12-25-ghuroob")?.fire_at_utc === sunsetSec - 15 * 60, "ghuroob fire_at_utc must equal sunset - 15m");
-    assert(byTag.get("2026-12-25-eve_deeds")?.fire_at_utc === sunsetSec, "eve_deeds fire_at_utc must equal sunset");
-    assert(byTag.get("2026-12-25-sahar")?.fire_at_utc === fajrSec - 45 * 60, "sahar fire_at_utc must equal fajr - 45m");
+    const taqibatSlots = deedSlotRows.filter(r => {
+      try {
+        const arr = JSON.parse(r.station_name);
+        return Array.isArray(arr) && arr.some(d => d.id === 3);
+      } catch {
+        return false;
+      }
+    });
+    assert(
+      taqibatSlots.length >= 5,
+      `Multi-trigger deed ID 3 (التعقيبات المشتركة) must appear across >=5 prayer slots on 2026-12-25 (got ${taqibatSlots.length})`
+    );
+    const sampleSlotRow = taqibatSlots[0];
+    const slotPayload = buildPushNotificationPayload(sampleSlotRow);
+    assert(
+      slotPayload.isDeedBatch === "1" &&
+      slotPayload.alertKind === "dua" &&
+      slotPayload.deeds === sampleSlotRow.station_name &&
+      typeof slotPayload.slotKey === "string" && slotPayload.slotKey.length > 0 &&
+      slotPayload.url.startsWith("/aml?id="),
+      `buildPushNotificationPayload for deeds_slot_* mismatch: ${JSON.stringify(slotPayload)}`
+    );
+    // Chunking verification when deeds exceed 2.4 KB UTF-8 limit
+    const bigDeeds = Array.from({ length: 40 }, (_, i) => ({
+      id: 1000 + i,
+      title: `دعاء مستحب طويل رقم ${i + 1} للأوقات المباركة في اليوم والليلة`
+    }));
+    const chunks = chunkDeedsForSlot(bigDeeds);
+    const encoder = new TextEncoder();
+    assert(
+      chunks.length >= 2 &&
+      chunks.every(c => encoder.encode(JSON.stringify(c)).length <= 2400) &&
+      chunks.reduce((sum, c) => sum + c.length, 0) === bigDeeds.length,
+      `chunkDeedsForSlot must split oversized slots into <=2400B chunks without losing deeds (chunks=${chunks.length})`
+    );
   }
 
   // 1b. layl station parity with AstroEngine sunnah.nightPrayer (default & non-zero adjustment)
@@ -3916,9 +4008,9 @@ export async function validateWebPush() {
     const initDirectBefore = incDb.stats.directCalls;
     const initRes = await replenishAndCleanupSchedules({ DB: incDb }, { now: seedNow });
     assert(initRes.replenishedBuckets === 1 && initRes.insertedRows >= 21 * 8 * 4 - 8, `Initial replenishment must seed 21 days (got ${JSON.stringify(initRes)})`);
-    assert(incDb.stats.batchCalls - initBatchesBefore === 2 && incDb.stats.directCalls === initDirectBefore && incDb.stats.maxParamsPerStmt <= 99, `Initial 21-day replenishment must use 2 db.batch() calls (1 preamble + 1 write) and 0 direct calls with <= 99 params/stmt (got batches=${incDb.stats.batchCalls - initBatchesBefore}, direct=${incDb.stats.directCalls - initDirectBefore}, maxParams=${incDb.stats.maxParamsPerStmt})`);
+    assert(incDb.stats.batchCalls - initBatchesBefore >= 2 && incDb.stats.directCalls === initDirectBefore && incDb.stats.maxParamsPerStmt <= 99, `Initial 21-day replenishment must use chunked db.batch() calls and 0 direct calls with <= 99 params/stmt (got batches=${incDb.stats.batchCalls - initBatchesBefore}, direct=${incDb.stats.directCalls - initDirectBefore}, maxParams=${incDb.stats.maxParamsPerStmt})`);
 
-    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days = 336 rows (12 stations * 4 * 7) in 2 batches (1 preamble + 1 write of 32 stmts)
+    // 7 days later (2027-01-01): schedule_through_utc is 2027-01-14 -> startDayOffset = 14 -> 7 uncovered days (8 core * 4 + per-deed slots) with 0 duplicates and chunked batches <= D1_REPLENISH_BATCH_STMTS
     const rolloverNow = new Date("2027-01-01T02:15:00Z");
     const expectedOffset = computeIncrementalStartDayOffset(incDb.buckets.get(baghdadBucketId).schedule_through_utc, rolloverNow, baghdadIn.timezone);
     assert(expectedOffset === 14, `Expected incremental startDayOffset=14 after 7-day rollover, got ${expectedOffset}`);
@@ -3927,8 +4019,10 @@ export async function validateWebPush() {
     const sizeBeforeRollover = incDb.schedules.size;
     const rolloverRes = await replenishAndCleanupSchedules({ DB: incDb }, { now: rolloverNow });
     const netInserted = (incDb.schedules.size - sizeBeforeRollover) + rolloverRes.prunedRows;
-    assert(rolloverRes.replenishedBuckets === 1 && rolloverRes.insertedRows === 336 && netInserted === 336, `7-day rollover must insert exactly 336 new rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`);
-    assert(incDb.stats.batchCalls - rolloverBatchesBefore === 2 && incDb.stats.directCalls === rolloverDirectBefore && incDb.stats.lastBatchSize === 32, `7-day rollover must commit in 2 db.batch() calls (1 preamble + 1 write of 32 stmts) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, stmts=${incDb.stats.lastBatchSize}`);
+    const expectedRolloverStmts = Math.ceil(rolloverRes.insertedRows / 11) + 1;
+    const expectedRolloverBatches = 1 + Math.ceil(expectedRolloverStmts / D1_REPLENISH_BATCH_STMTS);
+    assert(rolloverRes.replenishedBuckets === 1 && rolloverRes.insertedRows >= 7 * 8 * 4 && netInserted === rolloverRes.insertedRows, `7-day rollover must insert 7 uncovered days of core + per-deed rows with 0 duplicates (got ${JSON.stringify(rolloverRes)}, netInserted=${netInserted})`);
+    assert(incDb.stats.batchCalls - rolloverBatchesBefore === expectedRolloverBatches && incDb.stats.directCalls === rolloverDirectBefore && incDb.stats.lastBatchSize <= D1_REPLENISH_BATCH_STMTS, `7-day rollover must commit in ${expectedRolloverBatches} chunked db.batch() calls (<= ${D1_REPLENISH_BATCH_STMTS} stmts/batch) and 0 direct calls, got batches=${incDb.stats.batchCalls - rolloverBatchesBefore}, direct=${incDb.stats.directCalls - rolloverDirectBefore}, lastBatchSize=${incDb.stats.lastBatchSize}`);
 
     // 5b. Stalest-first ordering (>200 due buckets) + chunked multi-bucket D1 batching (no split buckets, <= 24 stmts/batch, <= 99 params/stmt)
     {
@@ -3968,14 +4062,18 @@ export async function validateWebPush() {
       const fresherStillOld = Array.from({ length: 10 }, (_, idx) => scaleDb.buckets.get(idx.toString(16).padStart(16, "0"))?.schedule_through_utc)
         .every(v => v === "2027-01-14");
       assert(nullBucketUpdated && nullBucketUpdated >= "2027-01-21" && fresherStillOld, `Due-bucket replenishment must prioritize stalest/null schedule_through_utc first (nullBucket=${nullBucketUpdated}, fresherStillOld=${fresherStillOld})`);
-      // Verify no bucket's inserts and trailing UPDATE were split across two write batches and every batch respects D1_REPLENISH_BATCH_STMTS
+      // Verify every write batch respects D1_REPLENISH_BATCH_STMTS and any UPDATE push_buckets only appears as the trailing statement of a batch (never before remaining INSERTs of that bucket)
       const writeBatches = scaleDb.stats.batchSqls.slice(1);
+      const bucketUpdatesCount = writeBatches.reduce((acc, sqlList) => acc + sqlList.filter(s => s.startsWith("UPDATE push_buckets SET schedule_through_utc = ?")).length, 0);
       const atomicBucketsOk = writeBatches.every(sqlList =>
         sqlList.length > 0 &&
         sqlList.length <= D1_REPLENISH_BATCH_STMTS &&
-        sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?")
+        (
+          sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?") ||
+          sqlList.every(s => s.startsWith("INSERT OR IGNORE INTO push_schedules"))
+        )
       );
-      assert(atomicBucketsOk && writeBatches.length >= 60, `Every replenishment write batch must be <= ${D1_REPLENISH_BATCH_STMTS} stmts and end with schedule_through_utc UPDATE (batches=${writeBatches.length})`);
+      assert(atomicBucketsOk && bucketUpdatesCount === 200 && writeBatches.length >= 200, `Every replenishment write batch must be <= ${D1_REPLENISH_BATCH_STMTS} stmts with pure INSERT chunks or trailing schedule_through_utc UPDATE (batches=${writeBatches.length}, updates=${bucketUpdatesCount})`);
       assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/scheduler.js");
     }
 
@@ -4023,10 +4121,16 @@ export async function validateWebPush() {
       const stalestBid = (0x1000 + 4).toString(16).padStart(16, "0");
       const stalestThrough = dbMulti.buckets.get(stalestBid)?.schedule_through_utc;
       const multiWriteBatches = dbMulti.stats.batchSqls.slice(1);
-      const multiAtomicOk = multiWriteBatches.length > 0 && multiWriteBatches.every(sqlList =>
-        sqlList.length > 0 && sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?")
+      const multiUpdatesCount = multiWriteBatches.reduce((acc, sqlList) => acc + sqlList.filter(s => s.startsWith("UPDATE push_buckets SET schedule_through_utc = ?")).length, 0);
+      const multiAtomicOk = multiWriteBatches.length > 0 && multiUpdatesCount === 2 && multiWriteBatches.every(sqlList =>
+        sqlList.length > 0 &&
+        sqlList.length <= D1_REPLENISH_BATCH_STMTS &&
+        (
+          sqlList[sqlList.length - 1].startsWith("UPDATE push_buckets SET schedule_through_utc = ?") ||
+          sqlList.every(s => s.startsWith("INSERT OR IGNORE INTO push_schedules"))
+        )
       );
-      assert(resMulti.replenishedBuckets === 2 && resMulti.stoppedEarly === true && stalestThrough && stalestThrough >= "2027-01-21" && multiAtomicOk, `CPU budget guard must stop early after 2 buckets while committing stalest bucket atomically (res=${JSON.stringify(resMulti)}, stalestThrough=${stalestThrough})`);
+      assert(resMulti.replenishedBuckets === 2 && resMulti.stoppedEarly === true && stalestThrough && stalestThrough >= "2027-01-21" && multiAtomicOk, `CPU budget guard must stop early after 2 buckets while committing stalest bucket atomically (res=${JSON.stringify(resMulti)}, stalestThrough=${stalestThrough}, updates=${multiUpdatesCount})`);
 
       // Always processes and commits at least one due bucket even with 0ms budget
       const dbZero = seedBudgetDb(3);
@@ -4197,7 +4301,7 @@ export async function validateWebPush() {
       workerdEnv
     );
     const subJson = await subRes.json();
-    assert(subRes.status === 200 && subRes.headers.get("cache-control") === "no-store" && subJson.ok === true && subJson.fcmToken === "fcm-token-workerd-001" && Array.isArray(subJson.topics) && subJson.topics.length === 8 && subJson.topics.includes(`amli_${subJson.bucketId}_hijri_occasion`) && subJson.precomputedRows >= 20 * 12 && workerdDb.buckets.size === 1 && workerdDb.schedules.size >= 20 * 12 && workerdAddedTopics.length === 8, `End-to-end workerd POST /api/push/subscribe failed: status=${subRes.status}, body=${JSON.stringify(subJson)}`);
+    assert(subRes.status === 200 && subRes.headers.get("cache-control") === "no-store" && subJson.ok === true && subJson.fcmToken === "fcm-token-workerd-001" && Array.isArray(subJson.topics) && subJson.topics.length === 5 && subJson.topics.includes(`amli_${subJson.bucketId}_deeds`) && subJson.topics.includes(`amli_${subJson.bucketId}_hijri_occasion`) && subJson.precomputedRows >= 20 * 12 && workerdDb.buckets.size === 1 && workerdDb.schedules.size >= 20 * 12 && workerdAddedTopics.length === 5, `End-to-end workerd POST /api/push/subscribe failed: status=${subRes.status}, body=${JSON.stringify(subJson)}`);
 
     const unsubRes = await workerHandler.fetch(
       makePushRequest("/api/push/unsubscribe", {
@@ -4208,7 +4312,7 @@ export async function validateWebPush() {
       workerdEnv
     );
     const unsubJson = await unsubRes.json();
-    assert(unsubRes.status === 200 && unsubRes.headers.get("cache-control") === "no-store" && unsubJson.ok === true && workerdRemovedTopics.length === 8 && workerdDb.buckets.get(subJson.bucketId)?.subscriber_count === 0, `End-to-end workerd POST /api/push/unsubscribe failed: status=${unsubRes.status}, body=${JSON.stringify(unsubJson)}`);
+    assert(unsubRes.status === 200 && unsubRes.headers.get("cache-control") === "no-store" && unsubJson.ok === true && workerdRemovedTopics.length === 5 && workerdDb.buckets.get(subJson.bucketId)?.subscriber_count === 0, `End-to-end workerd POST /api/push/unsubscribe failed: status=${unsubRes.status}, body=${JSON.stringify(unsubJson)}`);
 
     // Top-level & D1 error handling must return structured JSON 500 instead of throwing (Cloudflare 1101)
     const origConsoleError = console.error;
@@ -4345,7 +4449,7 @@ export async function validateWebPush() {
       assert(coldRes.status === 200 && coldJson.ok === true && fisStartIdx >= 0 && oauthStartIdx >= 0 && d1SelStartIdx >= 0 && Math.max(fisStartIdx, oauthStartIdx, d1SelStartIdx) < firstEndIdx, `Cold subscribe Wave 1 must start FIS, OAuth2, and D1 SELECT concurrently (events=${JSON.stringify(subEvents)})`);
       const syncScheduleCount = syncSnapshot?.schedulesSize ?? 0;
       const syncThrough = syncSnapshot?.throughs?.[0] ?? null;
-      assert(tailPromises.length === 1 && syncSnapshot?.batchCalls === 1 && syncSnapshot?.lastBatchSize <= 5 && syncScheduleCount >= 12 && syncScheduleCount <= 24 && coldJson.precomputedRows === syncScheduleCount, `Cold subscribe with ctx.waitUntil must commit immediate 3-day window in 1 small batch before HTTP 200 (snapshot=${JSON.stringify(syncSnapshot)}, precomputedRows=${coldJson.precomputedRows}, tails=${tailPromises.length})`);
+      assert(tailPromises.length === 1 && syncSnapshot?.batchCalls === 1 && syncSnapshot?.lastBatchSize <= 12 && syncScheduleCount >= 24 && syncScheduleCount <= 120 && coldJson.precomputedRows === syncScheduleCount, `Cold subscribe with ctx.waitUntil must commit immediate 3-day window in 1 small batch before HTTP 200 (snapshot=${JSON.stringify(syncSnapshot)}, precomputedRows=${coldJson.precomputedRows}, tails=${tailPromises.length})`);
       await Promise.all(tailPromises);
       const fullScheduleCount = waitUntilDb.schedules.size;
       const fullThrough = waitUntilDb.buckets.get(coldJson.bucketId)?.schedule_through_utc;
@@ -4464,14 +4568,14 @@ export async function validateWebPush() {
       const bfStationIds = new Set(Array.from(backfillDb.schedules.values()).map(r => r.station_id));
       assert(
         bfRes.status === 200 && bfJson.ok === true && bfJson.precomputedRows > 0 &&
-        bfStationIds.has("morning_deeds") && bfStationIds.has("ghuroob") && bfStationIds.has("eve_deeds") && bfStationIds.has("sahar") &&
+        Array.from(bfStationIds).some(id => id.startsWith("deeds_slot_")) &&
         backfillDb.schedules.get(99999)?.tag === "2099-01-01-subh",
-        `Existing bucket missing deed stations must backfill immediately while preserving existing rows (status=${bfRes.status}, precomputedRows=${bfJson.precomputedRows}, stations=${JSON.stringify([...bfStationIds])})`
+        `Existing bucket missing deed slots must backfill immediately while preserving existing rows (status=${bfRes.status}, precomputedRows=${bfJson.precomputedRows}, stations=${JSON.stringify([...bfStationIds].slice(0, 15))})`
       );
 
-      // Existing bucket with all 12 daily stations and 0 Hijri occasion rows MUST backfill when an occasion falls in the next 21 days
-      const dailyStationIds = ["subh", "morning_deeds", "shuruq", "dhuhr", "asr", "ghuroob", "eve_deeds", "maghrib", "isha", "midnight", "layl", "sahar"];
-      const seedDailyBucket = (targetDb, refDate) => {
+      // Existing bucket with all 8 daily stations + deed slot and 0 Hijri occasion rows MUST backfill when an occasion falls in the next 21 days
+      const dailyStationIds = ["subh", "shuruq", "dhuhr", "asr", "maghrib", "isha", "midnight", "layl"];
+      const seedDailyBucket = (targetDb, refDate, { includeDeedSlot = true } = {}) => {
         const refSec = Math.floor(refDate.getTime() / 1000);
         const throughIso = new Date((refSec + 20 * 86400) * 1000).toISOString().slice(0, 10);
         targetDb.buckets.set(baghdadBucketId, {
@@ -4506,6 +4610,24 @@ export async function validateWebPush() {
             error_message: null
           });
         });
+        if (includeDeedSlot) {
+          targetDb.schedules.set(50100, {
+            id: 50100,
+            bucket_id: baghdadBucketId,
+            topic: `amli_${baghdadBucketId}_deeds`,
+            station_id: "deeds_slot_29990000",
+            station_name: JSON.stringify([{ id: 3, t: "التعقيبات المشتركة" }]),
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: "05:40 ص",
+            tag: "2027-01-01-deeds_slot_29990000",
+            fire_at_utc: refSec + 86400,
+            status: "pending",
+            claimed_at_utc: null,
+            sent_at_utc: null,
+            error_message: null
+          });
+        }
       };
 
       const occBackfillDate = new Date("2026-12-25T09:00:00Z"); // 12 days before 27 Rajab (hijri_occ_7_27)
@@ -4532,13 +4654,13 @@ export async function validateWebPush() {
       const occBfStations = new Set(Array.from(occBackfillDb.schedules.values()).map(r => r.station_id));
       assert(
         occBfRes.status === 200 && occBfJson.ok === true && occBfJson.precomputedRows > 0 && occBfStations.has("hijri_occ_7_27"),
-        `Existing bucket with 12 daily stations and 0 Hijri rows must backfill upcoming Hijri occasions (precomputedRows=${occBfJson.precomputedRows}, stations=${JSON.stringify([...occBfStations])})`
+        `Existing bucket with 8 daily stations + deed slot and 0 Hijri rows must backfill upcoming Hijri occasions (precomputedRows=${occBfJson.precomputedRows})`
       );
 
-      // Existing bucket with all 12 daily stations and NO Hijri occasion in the next 21 days must NOT falsely backfill
+      // Existing bucket with all 8 daily stations + deed slot and NO Hijri occasion in the next 21 days must NOT falsely backfill
       const quietDate = new Date("2027-03-20T09:00:00Z"); // ~10 Shawwal -> ~1 Dhu al-Qi'dah 1448 (0 major occasions in next 21d)
       const quietDb = createMockD1();
-      seedDailyBucket(quietDb, quietDate);
+      seedDailyBucket(quietDb, quietDate, { includeDeedSlot: true });
       const quietRes = await workerEntryModule.handlePushSubscribe(
         new Request("https://amli.example/api/push/subscribe", {
           method: "POST",
@@ -4559,7 +4681,34 @@ export async function validateWebPush() {
       const quietJson = await quietRes.json();
       assert(
         quietRes.status === 200 && quietJson.ok === true && quietJson.precomputedRows === 0,
-        `Existing bucket with all 12 daily stations and no Hijri occasion in next 21 days must NOT falsely backfill (precomputedRows=${quietJson.precomputedRows})`
+        `Existing bucket with all 8 daily stations + deed slot and no Hijri occasion in next 21 days must NOT falsely backfill (precomputedRows=${quietJson.precomputedRows})`
+      );
+
+      // Existing bucket with all 8 daily stations but 0 deeds_slot_* rows MUST backfill per-deed slots even in a quiet Hijri window
+      const missingDeedSlotDb = createMockD1();
+      seedDailyBucket(missingDeedSlotDb, quietDate, { includeDeedSlot: false });
+      const missingDeedSlotRes = await workerEntryModule.handlePushSubscribe(
+        new Request("https://amli.example/api/push/subscribe", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            fcmToken: "existing-fcm-tok",
+            previousBucketId: baghdadBucketId,
+            previousTopics: [`amli_${baghdadBucketId}_subh`],
+            coords: { lat: baghdadIn.lat, lng: baghdadIn.lng },
+            timezone: baghdadIn.timezone,
+            calcSettings: baghdadIn.calcSettings,
+            alertPrefs: { enabled: true, fajr: true, dhuhr: true, maghrib: true, extraStations: true, hijriOccasions: true, preAlertMinutes: 0 }
+          })
+        }),
+        { ...workerdEnv, DB: missingDeedSlotDb },
+        { now: quietDate }
+      );
+      const missingDeedSlotJson = await missingDeedSlotRes.json();
+      assert(
+        missingDeedSlotRes.status === 200 && missingDeedSlotJson.ok === true && missingDeedSlotJson.precomputedRows > 0 &&
+        Array.from(missingDeedSlotDb.schedules.values()).some(r => r.station_id.startsWith("deeds_slot_")),
+        `Existing bucket missing deeds_slot_* rows must backfill per-deed slots (precomputedRows=${missingDeedSlotJson.precomputedRows})`
       );
     } finally {
       globalThis.fetch = prevFetch;
@@ -4663,6 +4812,38 @@ export async function validateWebPush() {
     `SW push handler must display Hijri occasion push with isHijriOccasion=true, alertKind='dua', and occasion URL (got ${JSON.stringify(occNotif)})`
   );
 
+  // SW push handler must fan out a deeds_slot_* push into individual per-deed notifications with distinct tags, alertKind='dua', and /aml?id=<id> URLs
+  {
+    const deedBatchPayload = buildPushNotificationPayload(makeScheduleRow({
+      station_id: "deeds_slot_29969430",
+      station_name: JSON.stringify([
+        { id: 3, t: "التعقيبات المشتركة" },
+        { id: 9, t: "دعاء الصباح" }
+      ]),
+      formatted_time: "05:40 ص",
+      tag: "2026-12-25-deeds_slot_29969430",
+      fire_at_utc: 1798165800
+    }));
+    const beforeCount = shownNotifs.length;
+    await dispatchPush(deedBatchPayload);
+    const fanned = shownNotifs.slice(beforeCount);
+    assert(
+      fanned.length === 2 &&
+      fanned[0].title === "إعمالي — التعقيبات المشتركة" &&
+      fanned[0].opts.tag === "2026-12-25-deed-3-29969430" &&
+      fanned[0].opts.data?.alertKind === "dua" &&
+      fanned[0].opts.data?.url === "/aml?id=3" &&
+      fanned[1].title === "إعمالي — دعاء الصباح" &&
+      fanned[1].opts.tag === "2026-12-25-deed-9-29969430" &&
+      fanned[1].opts.data?.alertKind === "dua" &&
+      fanned[1].opts.data?.url === "/aml?id=9",
+      `SW push handler must fan out deeds_slot_* into individual notifications per deed (got ${JSON.stringify(fanned)})`
+    );
+    // Re-dispatching the exact same deeds_slot_* push must suppress both already-fired deed tags
+    await dispatchPush(deedBatchPayload);
+    assert(shownNotifs.length === beforeCount + 2, "SW push handler must deduplicate already-fired per-deed tags");
+  }
+
   // SW showSwAlertNotification must retry cleanly without `actions` when showNotification throws on actions,
   // and must NOT persist fired[tag] when showNotification fails completely (so retry succeeds later).
   {
@@ -4740,6 +4921,7 @@ export async function validateWebPush() {
   });
   if (msgWait) await msgWait;
 
+  const beforeExcusedCount = shownNotifs.length;
   await dispatchPush(makePushPayload({
     title: "إعمالي — صلاة الصبح",
     body: "حان الآن وقت صلاة الصبح (05:30 ص)",
@@ -4747,7 +4929,7 @@ export async function validateWebPush() {
     stationId: "subh",
     stationName: "صلاة الصبح"
   }));
-  assert(shownNotifs.length === 2, "SW push handler must respect excusedPauseActive for obligatory prayers");
+  assert(shownNotifs.length === beforeExcusedCount, "SW push handler must respect excusedPauseActive for obligatory prayers");
 
   // Per-day sunset-anchored excusedWindows muting (including pre-alerts across sunset, non-obligatory passthrough, and legacy fallback)
   const winStartSec = 1766674800; // e.g. Dec 25 sunset
