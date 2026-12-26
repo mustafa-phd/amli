@@ -18,6 +18,7 @@ import {
   isNonPropertyIdent,
   isPunct,
   isSpreadPunct,
+  parseSwManifest,
   repoPath,
   skipDeclaratorInit,
   skipDefaultInitializer,
@@ -1380,25 +1381,26 @@ function isSwImmutableAsset(urlOrPath) {
 }
 
 function extractSwTrackedAssetKeys(swText) {
+  const manifest = parseSwManifest(swText);
   const keys = new Set();
-  const blockPatterns = [
-    /const\s+HTML_CLEAN_ROUTES\s*=\s*\{([\s\S]*?)\};/,
-    /const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/,
-    /const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\};/,
-    /const\s+OVERLAY_WARMUP_ASSETS\s*=\s*\[([\s\S]*?)\];/,
-    /const\s+DEFERRED_FRESH_ASSETS\s*=\s*new\s+Set\(\[([\s\S]*?)\]\);/
-  ];
-  for (let i = 0; i < blockPatterns.length; i++) {
-    const m = swText.match(blockPatterns[i]);
-    if (!m) continue;
-    const strRe = /['"](\.\/[^'"]+)['"]/g;
-    let sm;
-    while ((sm = strRe.exec(m[1])) !== null) {
-      const rawUrl = sm[1];
-      if (i === 0 && !rawUrl.endsWith(".html")) continue;
-      if (isSwImmutableAsset(rawUrl)) continue;
-      const q = rawUrl.indexOf("?");
-      keys.add(q >= 0 ? rawUrl.slice(0, q) : rawUrl);
+  const addTrackedUrl = rawUrl => {
+    if (!rawUrl || !rawUrl.startsWith("./") || isSwImmutableAsset(rawUrl)) return;
+    const q = rawUrl.indexOf("?");
+    keys.add(q >= 0 ? rawUrl.slice(0, q) : rawUrl);
+  };
+  if (manifest.htmlCleanRoutes) {
+    for (const rawUrl of manifest.htmlCleanRoutes.keys()) {
+      if (rawUrl.endsWith(".html")) addTrackedUrl(rawUrl);
+    }
+  }
+  for (const list of [manifest.sharedShell, manifest.overlayWarmup, manifest.deferredFresh]) {
+    if (!list) continue;
+    for (const rawUrl of list) addTrackedUrl(rawUrl);
+  }
+  if (manifest.routeAssets) {
+    for (const [routeKey, assets] of manifest.routeAssets.entries()) {
+      addTrackedUrl(routeKey);
+      for (const rawUrl of assets) addTrackedUrl(rawUrl);
     }
   }
   return Array.from(keys).sort();
@@ -1418,12 +1420,13 @@ function computeSwPrecacheHashes(swText) {
 }
 
 function syncSwPrecacheHashes(swText) {
-  const re = /const\s+PRECACHE_HASHES\s*=\s*Object\.freeze\(\{[\s\S]*?\}\);/;
-  if (!re.test(swText)) return null;
+  const manifest = parseSwManifest(swText);
+  if (!manifest.precacheHashesRange) return null;
   const hashes = computeSwPrecacheHashes(swText);
   const lines = Object.entries(hashes).map(([k, v]) => `  '${k}': '${v}'`);
   const block = `const PRECACHE_HASHES = Object.freeze({\n${lines.join(",\n")}\n});`;
-  return swText.replace(re, () => block);
+  const { start, end } = manifest.precacheHashesRange;
+  return `${swText.slice(0, start)}${block}${swText.slice(end)}`;
 }
 
 function listSourceAssets() {

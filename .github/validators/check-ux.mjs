@@ -5,7 +5,7 @@ import {
   existsSync } from "node:fs";
 import { performance } from "node:perf_hooks";
 import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks,
-  createMockElement, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
+  createMockElement, createMockTextNode, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
 } from "./lib/harness.mjs";
 import { showTopLayerPopover, hideTopLayerPopover, openNativeDialog, closeNativeDialog, getFastingDayInfo } from "../../assets/js/state.js";
 import { computeMonthlyTimetable } from "../../assets/js/imsakiyah-modal.js";
@@ -2108,140 +2108,84 @@ export function validateA11y() {
     withMockEnv(
       { globalKeys: ["document"] },
       ({ setGlobal }) => {
-        let activeEl = null;
-        const makeNode = (id, tag = "div") => {
-          const node = {
-            id,
-            tagName: tag.toUpperCase(),
-            hidden: false,
-            disabled: false,
-            inert: false,
-            isConnected: true,
-            parentNode: null,
-            children: [],
-            dataset: {},
-            style: { getPropertyValue: () => "", setProperty() {}, removeProperty() {} },
-            contains(target) {
-              let cur = target;
-              while (cur) {
-                if (cur === node) return true;
-                cur = cur.parentNode;
-              }
-              return false;
-            },
-            appendChild(child) {
-              if (child.parentNode && Array.isArray(child.parentNode.children)) {
-                const idx = child.parentNode.children.indexOf(child);
-                if (idx >= 0) child.parentNode.children.splice(idx, 1);
-              }
-              child.parentNode = node;
-              node.children.push(child);
-              return child;
-            },
-            focus() { activeEl = node; },
-            hasAttribute: () => false,
-            closest: () => null,
-            querySelector: () => null
-          };
-          return node;
-        };
-
-        const docEl = makeNode("html", "html");
-        const body = makeNode("body", "body");
+        let mainContent = null;
+        const { doc, docEl, body, make } = createMockDocument({
+          elementOptions: { onFocus: node => { doc.activeElement = node; } },
+          querySelector: sel => (sel === 'main[tabindex="-1"]' || sel === "#mainContent" ? mainContent : null)
+        });
         docEl.appendChild(body);
-        const mainContent = makeNode("mainContent", "main");
+        mainContent = make("main", "mainContent");
         body.appendChild(mainContent);
-        const triggerBtn = makeNode("triggerBtn", "button");
-        const outsideBtn = makeNode("outsideBtn", "button");
+        const triggerBtn = make("button", "triggerBtn");
+        const outsideBtn = make("button", "outsideBtn");
         body.appendChild(triggerBtn);
         body.appendChild(outsideBtn);
 
-        const pop = makeNode("snack", "div");
-        pop.hidden = true;
-        let popoverOpen = false;
-        pop.matches = sel => sel === ":popover-open" && popoverOpen;
-        pop.showPopover = () => { popoverOpen = true; };
-        pop.hidePopover = () => { popoverOpen = false; };
-        const popActionBtn = makeNode("snackActionBtn", "button");
+        const pop = make("div", "snack", { props: { hidden: true } });
+        const popActionBtn = make("button", "snackActionBtn");
         pop.appendChild(popActionBtn);
         body.appendChild(pop);
-
-        const byId = new Map([
-          ["mainContent", mainContent],
-          ["snack", pop],
-          ["snackActionBtn", popActionBtn]
-        ]);
-        const mockDoc = {
-          documentElement: docEl,
-          body,
-          get activeElement() { return activeEl; },
-          getElementById: id => byId.get(id) || null,
-          querySelector: sel => (sel === 'main[tabindex="-1"]' || sel === "#mainContent" ? mainContent : null)
-        };
-        setGlobal("document", mockDoc);
+        setGlobal("document", doc);
 
         // Case A: focus inside popover restores to pre-open trigger
-        activeEl = triggerBtn;
+        doc.activeElement = triggerBtn;
         showTopLayerPopover(pop);
-        activeEl = popActionBtn;
+        doc.activeElement = popActionBtn;
         hideTopLayerPopover(pop);
-        assert(pop.hidden === true && activeEl === triggerBtn, "hideTopLayerPopover() must restore focus to saved pre-open element when focus was inside popover");
+        assert(pop.hidden === true && doc.activeElement === triggerBtn, "hideTopLayerPopover() must restore focus to saved pre-open element when focus was inside popover");
 
         // Case B: focus outside popover is preserved on dismiss
-        activeEl = triggerBtn;
+        doc.activeElement = triggerBtn;
         showTopLayerPopover(pop);
-        activeEl = outsideBtn;
+        doc.activeElement = outsideBtn;
         hideTopLayerPopover(pop);
-        assert(pop.hidden === true && activeEl === outsideBtn, "hideTopLayerPopover() must not steal focus when focus is outside popover");
+        assert(pop.hidden === true && doc.activeElement === outsideBtn, "hideTopLayerPopover() must not steal focus when focus is outside popover");
 
         // Case C: forcePromote does not overwrite saved pre-open trigger, and disconnected target falls back to main[tabindex=-1]
-        activeEl = triggerBtn;
+        doc.activeElement = triggerBtn;
         showTopLayerPopover(pop);
-        activeEl = outsideBtn;
+        doc.activeElement = outsideBtn;
         showTopLayerPopover(pop, { forcePromote: true });
-        triggerBtn.isConnected = false;
-        activeEl = popActionBtn;
+        triggerBtn.remove();
+        doc.activeElement = popActionBtn;
         hideTopLayerPopover(pop);
-        assert(activeEl === mainContent, "hideTopLayerPopover() must preserve original saved target across forcePromote and fall back to main[tabindex=-1] when disconnected");
-        triggerBtn.isConnected = true;
+        assert(doc.activeElement === mainContent, "hideTopLayerPopover() must preserve original saved target across forcePromote and fall back to main[tabindex=-1] when disconnected");
+        body.appendChild(triggerBtn);
 
         // Case D: modal coexistence restores focus inside open modal dialog
-        const dlg = makeNode("modalRoot", "dialog");
-        dlg.open = false;
-        dlg.hidden = true;
-        dlg.showModal = () => { dlg.open = true; };
-        dlg.close = () => { dlg.open = false; };
-        const dlgCloseBtn = makeNode("dlgCloseBtn", "button");
+        const dlgCloseBtn = make("button", "dlgCloseBtn");
+        const dlg = make("dialog", "modalRoot", {
+          props: { open: false, hidden: true },
+          querySelector: () => dlgCloseBtn
+        });
         dlg.appendChild(dlgCloseBtn);
-        dlg.querySelector = () => dlgCloseBtn;
         body.appendChild(dlg);
-        activeEl = triggerBtn;
+        doc.activeElement = triggerBtn;
         showTopLayerPopover(pop);
         openNativeDialog(dlg);
-        activeEl = popActionBtn;
+        doc.activeElement = popActionBtn;
         hideTopLayerPopover(pop);
-        assert(activeEl === dlgCloseBtn, "hideTopLayerPopover() must restore focus inside the open modal dialog rather than background trigger");
+        assert(doc.activeElement === dlgCloseBtn, "hideTopLayerPopover() must restore focus inside the open modal dialog rather than background trigger");
         closeNativeDialog(dlg);
 
         // Case E: offlineLibraryCard button state transitions via relocateFocusBeforeStateChange
-        const card = makeNode("offlineLibraryCard", "section");
-        const dlBtn = makeNode("offlinePackDownloadBtn", "button");
-        const cancelBtn = makeNode("offlinePackCancelBtn", "button");
-        cancelBtn.hidden = true;
+        const card = make("section", "offlineLibraryCard");
+        const dlBtn = make("button", "offlinePackDownloadBtn");
+        const cancelBtn = make("button", "offlinePackCancelBtn", { props: { hidden: true } });
         card.appendChild(dlBtn);
         card.appendChild(cancelBtn);
         body.appendChild(card);
 
-        activeEl = dlBtn;
+        doc.activeElement = dlBtn;
         cancelBtn.hidden = false;
         relocateFocusBeforeStateChange(dlBtn, [cancelBtn, card]);
         dlBtn.disabled = true;
-        assert(activeEl === cancelBtn, "Relocating focus before disabling #offlinePackDownloadBtn must move focus to visible #offlinePackCancelBtn");
+        assert(doc.activeElement === cancelBtn, "Relocating focus before disabling #offlinePackDownloadBtn must move focus to visible #offlinePackCancelBtn");
 
         dlBtn.hidden = true;
         relocateFocusBeforeStateChange(cancelBtn, [card]);
         cancelBtn.hidden = true;
-        assert(activeEl === card, "Relocating focus when no offline buttons remain active must fall back to #offlineLibraryCard");
+        assert(doc.activeElement === card, "Relocating focus when no offline buttons remain active must fall back to #offlineLibraryCard");
       }
     );
   }
@@ -2259,54 +2203,14 @@ export function validateA11y() {
     );
 
     const makeNode = (tag, attrs = {}, text = "") => {
-      const node = {
-        nodeType: 1,
-        tagName: String(tag || "div").toUpperCase(),
-        id: attrs.id || "",
-        parentNode: null,
-        childNodes: [],
-        innerHTML: "",
-        textContent: text,
-        get previousSibling() {
-          if (!this.parentNode) return null;
-          const idx = this.parentNode.childNodes.indexOf(this);
-          return idx > 0 ? this.parentNode.childNodes[idx - 1] : null;
-        },
-        appendChild(child) {
-          child.parentNode = this;
-          this.childNodes.push(child);
-          return child;
-        },
-        insertBefore(child, ref) {
-          child.parentNode = this;
-          const idx = this.childNodes.indexOf(ref);
-          if (idx === -1) this.childNodes.push(child);
-          else this.childNodes.splice(idx, 0, child);
-          return child;
-        },
-        querySelector(sel) {
-          if (sel === "#worshipFilterBtnBadge") {
-            return this.childNodes.find(c => c.id === "worshipFilterBtnBadge") || null;
-          }
-          return null;
-        }
-      };
+      const node = createMockElement(tag, attrs.id || "");
+      if (text) node.textContent = text;
       return node;
     };
-    const makeText = val => ({
-      nodeType: 3,
-      nodeValue: String(val),
-      parentNode: null,
-      get previousSibling() {
-        if (!this.parentNode) return null;
-        const idx = this.parentNode.childNodes.indexOf(this);
-        return idx > 0 ? this.parentNode.childNodes[idx - 1] : null;
-      }
-    });
 
     const makeToggleSandbox = (extra = {}) => ({
       ...extra,
-      document: { createTextNode: makeText },
+      document: { createTextNode: createMockTextNode },
       el: makeNode,
       ic: () => "<svg></svg>",
       handleWorshipOptionsToggleClick() {},

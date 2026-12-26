@@ -181,6 +181,97 @@ export function parseSwCacheInfo(swSrc) {
   return { name, version, expectedQuery: `?v=${version}` };
 }
 
+export function parseSwManifest(swSrc) {
+  const src = typeof swSrc === "string" ? swSrc : "";
+  const htmlRoutesMatch = src.match(/const\s+HTML_CLEAN_ROUTES\s*=\s*\{([\s\S]*?)\};/);
+  const sharedShellMatch = src.match(/const\s+SHARED_SHELL_ASSETS_LIST\s*=\s*\[([\s\S]*?)\];/);
+  const routeAssetsMatch = src.match(/const\s+ROUTE_ASSETS\s*=\s*\{([\s\S]*?)\};/);
+  const overlayWarmupMatch = src.match(/const\s+OVERLAY_WARMUP_ASSETS\s*=\s*\[([\s\S]*?)\];/);
+  const deferredFreshMatch = src.match(/const\s+DEFERRED_FRESH_ASSETS\s*=\s*new\s+Set\(\[([\s\S]*?)\]\);/);
+  const precacheHashesMatch = src.match(/const\s+PRECACHE_HASHES\s*=\s*Object\.freeze\(\{([\s\S]*?)\}\);/);
+
+  let htmlCleanRoutes = null;
+  if (htmlRoutesMatch) {
+    htmlCleanRoutes = new Map();
+    for (const m of htmlRoutesMatch[1].matchAll(/['"]([^'"]+)['"]\s*:\s*['"]([^'"]+)['"]/g)) {
+      htmlCleanRoutes.set(m[1], m[2]);
+    }
+  }
+
+  const sharedShell = sharedShellMatch
+    ? Array.from(sharedShellMatch[1].matchAll(/['"]([^'"]+)['"]/g), m => m[1])
+    : null;
+
+  let routeAssets = null;
+  if (routeAssetsMatch) {
+    routeAssets = new Map();
+    for (const rm of routeAssetsMatch[1].matchAll(/['"](\.\/[^'"]+\.html)['"]\s*:\s*\[([\s\S]*?)\]/g)) {
+      routeAssets.set(rm[1], new Set(Array.from(rm[2].matchAll(/['"]([^'"]+)['"]/g), m => m[1])));
+    }
+  }
+
+  const overlayWarmup = overlayWarmupMatch
+    ? Array.from(overlayWarmupMatch[1].matchAll(/['"]([^'"]+)['"]/g), m => m[1])
+    : null;
+
+  const deferredFresh = deferredFreshMatch
+    ? Array.from(deferredFreshMatch[1].matchAll(/['"]([^'"]+)['"]/g), m => m[1])
+    : null;
+
+  let precacheHashes = null;
+  if (precacheHashesMatch) {
+    precacheHashes = {};
+    for (const m of precacheHashesMatch[1].matchAll(/['"]([^'"]+)['"]\s*:\s*['"]([^'"]*)['"]/g)) {
+      precacheHashes[m[1]] = m[2];
+    }
+  }
+
+  return {
+    htmlCleanRoutes,
+    sharedShell,
+    routeAssets,
+    overlayWarmup,
+    deferredFresh,
+    precacheHashes,
+    precacheHashesRange: precacheHashesMatch
+      ? { start: precacheHashesMatch.index, end: precacheHashesMatch.index + precacheHashesMatch[0].length }
+      : null,
+    rawBlocks: {
+      htmlCleanRoutes: htmlRoutesMatch ? htmlRoutesMatch[1] : null,
+      sharedShell: sharedShellMatch ? sharedShellMatch[1] : null,
+      routeAssets: routeAssetsMatch ? routeAssetsMatch[1] : null,
+      overlayWarmup: overlayWarmupMatch ? overlayWarmupMatch[1] : null,
+      deferredFresh: deferredFreshMatch ? deferredFreshMatch[1] : null,
+      precacheHashes: precacheHashesMatch ? precacheHashesMatch[1] : null
+    }
+  };
+}
+
+export function loadAssetsIgnore(rawText = readText(".assetsignore")) {
+  const activeLines = String(rawText ?? "")
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(l => l && !l.startsWith("#"));
+  const lines = new Set(activeLines);
+  const rules = activeLines.map(line => {
+    const negated = line.startsWith("!");
+    const raw = negated ? line.slice(1) : line;
+    const reStr = raw
+      .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+      .replace(/\*\*\//g, "(?:.+/)?")
+      .replace(/\*/g, "[^/]*");
+    return { negated, raw, re: new RegExp(`^${reStr}$`) };
+  });
+  const isExcluded = relPath => {
+    let excluded = false;
+    for (const rule of rules) {
+      if (rule.re.test(relPath)) excluded = !rule.negated;
+    }
+    return excluded;
+  };
+  return { lines, rules, isExcluded };
+}
+
 export function readJson(relPath) {
   const abs = repoPath(relPath);
   if (!existsSync(abs)) {
@@ -1938,11 +2029,17 @@ function defaultMatchSelector(el, selector) {
   return matchedAny;
 }
 
-function createMockTextNode(txt) {
+export function createMockTextNode(txt) {
   const node = {
     nodeType: 3,
     nodeValue: String(txt ?? ""),
     parentNode: null,
+    get previousSibling() {
+      const siblings = node.parentNode?.children;
+      if (!Array.isArray(siblings)) return null;
+      const idx = siblings.indexOf(node);
+      return idx > 0 ? siblings[idx - 1] : null;
+    },
     remove() {
       if (node.parentNode && Array.isArray(node.parentNode.children)) {
         const idx = node.parentNode.children.indexOf(node);
@@ -2076,7 +2173,8 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
 
   const style = {
     setProperty(k, v) { styles.set(k, String(v)); },
-    getPropertyValue(k) { return styles.get(k) || ""; }
+    getPropertyValue(k) { return styles.get(k) || ""; },
+    removeProperty(k) { styles.delete(k); }
   };
 
   const upperTag = String(tagName || "div").toUpperCase();
@@ -2110,6 +2208,7 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
     dataset: {},
     style,
     children,
+    childNodes: children,
     listeners,
     parentNode: null,
     onclick: null,
@@ -2248,7 +2347,10 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       if (matchNode(el, selector)) return el;
       return el.parentNode?.closest?.(selector) || null;
     },
-    focus() { el.focusCalls += 1; },
+    focus() {
+      el.focusCalls += 1;
+      if (typeof options.onFocus === "function") options.onFocus(el);
+    },
     blur() {},
     select() {},
     showModal() { el.open = true; },
@@ -2287,6 +2389,12 @@ export function createMockElement(tagName = "div", id = "", options = {}) {
       return null;
     },
     get firstChild() { return el.children[0] || null; },
+    get previousSibling() {
+      const siblings = el.parentNode?.children;
+      if (!Array.isArray(siblings)) return null;
+      const idx = siblings.indexOf(el);
+      return idx > 0 ? siblings[idx - 1] : null;
+    },
     get previousElementSibling() { return findElementSibling(-1); },
     get nextElementSibling() { return findElementSibling(1); },
     get isConnected() { return Boolean(el.parentNode); },

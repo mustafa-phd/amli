@@ -78,7 +78,6 @@ import {
   REPLENISH_MAX_ROWS_PER_RUN,
   SENDING_LEASE_SEC,
   STALE_BUCKET_RETENTION_SEC,
-  TIMED_DEEDS_CATALOG,
   buildBucketScheduleStatements,
   buildFcmTopicMessageBody,
   buildPushNotificationPayload,
@@ -95,18 +94,21 @@ import {
   mutateFcmTopicMembership,
   normalizeBucketInput,
   persistBucketSchedules,
-  precomputeBucketSchedules,
   quantizeCoord,
   replenishAndCleanupSchedules,
   resetFcmTokenCache,
   resolveSubscribedTopics,
-  serializeDeedSlotChunks,
   signBucketProof,
   signGoogleServiceAccountJwt,
   updateFcmTopicSubscriptions,
   verifyBucketProof,
   withD1SchemaRecovery
-} from "../../worker/scheduler.js";
+} from "../../worker/core.js";
+import {
+  TIMED_DEEDS_CATALOG,
+  precomputeBucketSchedules,
+  serializeDeedSlotChunks
+} from "../../worker/precompute.js";
 import * as workerEntryModule from "../../worker/index.js";
 import {
   PUSH_STATE_STORAGE_KEY,
@@ -156,16 +158,38 @@ async function runSwClickScenario(clients, notifData, { origin = "https://amli.e
 }
 
 function createMockAudioClass(options = {}) {
-  const { onPlay, onPause } = options;
+  const { onCreate, onPlay, onPause } = options;
   return class MockAudio {
-    constructor(url) { this.src = url; }
-    play() { return typeof onPlay === "function" ? onPlay(this) : Promise.resolve(); }
-    pause() { if (typeof onPause === "function") onPause(this); }
+    constructor(url) {
+      this.src = url;
+      this.paused = true;
+      this.currentTime = 0;
+      if (typeof onCreate === "function") onCreate(this, url);
+    }
+    play() {
+      if (typeof onPlay === "function") {
+        const res = onPlay(this);
+        this.paused = false;
+        if (res && typeof res.then === "function") {
+          return res.catch(err => {
+            this.paused = true;
+            throw err;
+          });
+        }
+        return res;
+      }
+      this.paused = false;
+      return Promise.resolve();
+    }
+    pause() {
+      this.paused = true;
+      if (typeof onPause === "function") onPause(this);
+    }
   };
 }
 
 function createMockAudioContextClass(options = {}) {
-  const { initialState, onResume, onOscillatorStart } = options;
+  const { initialState, onResume, onOscillatorStart, onFrequencySet } = options;
   return class MockAudioContext {
     constructor() {
       if (initialState !== undefined) this.state = initialState;
@@ -180,7 +204,10 @@ function createMockAudioContextClass(options = {}) {
     createOscillator() {
       return {
         type: "sine",
-        frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
+        frequency: {
+          setValueAtTime(f, t) { if (typeof onFrequencySet === "function") onFrequencySet(f, t); },
+          exponentialRampToValueAtTime() {}
+        },
         connect() {},
         start() { if (typeof onOscillatorStart === "function") onOscillatorStart(); },
         stop() {}
@@ -1183,22 +1210,10 @@ async function validateAlertsAudio() {
     async ({ setGlobal, dom }) => {
       const playedSrcs = [];
       let pauseCount = 0;
-      const FakeAudio = class {
-        constructor(src) {
-          this.src = src;
-          this.paused = true;
-          this.currentTime = 0;
-          playedSrcs.push(src);
-        }
-        play() {
-          this.paused = false;
-          return Promise.resolve();
-        }
-        pause() {
-          this.paused = true;
-          pauseCount++;
-        }
-      };
+      const FakeAudio = createMockAudioClass({
+        onCreate: (_audio, src) => { playedSrcs.push(src); },
+        onPause: () => { pauseCount++; }
+      });
       setGlobal("Audio", FakeAudio);
       globalThis.window.Audio = FakeAudio;
       const a11yStatusEl = document.createElement("div");
@@ -1237,29 +1252,10 @@ async function validateAlertsAudio() {
 
       // Distinct frequencies played for Prayer vs Dua tones via AudioContext
       const recordedFreqs = [];
-      const FakeAudioCtx = class {
-        constructor() {
-          this.state = "running";
-          this.currentTime = 0;
-          this.destination = {};
-        }
-        createOscillator() {
-          const osc = {
-            type: "sine",
-            frequency: { setValueAtTime: f => recordedFreqs.push(f) },
-            connect() {},
-            start() {},
-            stop() {}
-          };
-          return osc;
-        }
-        createGain() {
-          return {
-            gain: { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} },
-            connect() {}
-          };
-        }
-      };
+      const FakeAudioCtx = createMockAudioContextClass({
+        initialState: "running",
+        onFrequencySet: f => recordedFreqs.push(f)
+      });
       setGlobal("AudioContext", FakeAudioCtx);
       globalThis.window.AudioContext = FakeAudioCtx;
 
@@ -4324,7 +4320,7 @@ export async function validateWebPush() {
     );
   }
 
-  // 1a-uaq. Consolidated Umm al-Qura calendar engine parity (state.js, core-app.js, worker/scheduler.js) across 2025-2029 and Shaban/Ramadan 1448
+  // 1a-uaq. Consolidated Umm al-Qura calendar engine parity (state.js, core-app.js, worker/core.js) across 2025-2029 and Shaban/Ramadan 1448
   {
     assert(monthLen === coreAppMonthLen, "core-app.js must re-export the exact same monthLen function from state.js");
     const intlUaq = new Intl.DateTimeFormat("en-u-ca-islamic-umalqura-nu-latn", {
@@ -5063,7 +5059,7 @@ export async function validateWebPush() {
         )
       );
       assert(atomicBucketsOk && bucketUpdatesCount === 200 && writeBatches.length >= 200, `Every replenishment write batch must be <= ${D1_REPLENISH_BATCH_STMTS} stmts with pure INSERT chunks or trailing schedule_through_utc UPDATE (batches=${writeBatches.length}, updates=${bucketUpdatesCount})`);
-      assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/scheduler.js");
+      assert(typeof buildBucketScheduleStatements === "function", "buildBucketScheduleStatements must be exported from worker/core.js");
     }
 
     // 5c. Deterministic bucket-day and row caps per run (no performance.now() dependency)
@@ -7093,7 +7089,7 @@ export async function validateWebPush() {
 
   // 11. Idempotent D1 schema auto-migration (legacy upgrade, already-migrated skip, isolate race, WeakMap cache & retry)
   {
-    assert(typeof ensureD1Schema === "function", "worker/scheduler.js must export ensureD1Schema");
+    assert(typeof ensureD1Schema === "function", "worker/core.js must export ensureD1Schema");
 
     // 11a. Legacy D1 schema missing hijri_offset & fasting_type auto-migrates cleanly end-to-end
     const legacyDb = createMockD1({ legacySchema: true });
@@ -7405,10 +7401,10 @@ export async function validateWebPush() {
       workerIndexSrc.includes('import("./precompute.js")') && workerCoreSrc.includes('import("./precompute.js")'),
       "worker/index.js and worker/core.js must load ./precompute.js via dynamic import()"
     );
-    const schedulerExports = await import("../../worker/scheduler.js");
+    const precomputeExports = await import("../../worker/precompute.js");
     assert(
-      !("chunkDeedsForSlot" in schedulerExports) && typeof schedulerExports.serializeDeedSlotChunks === "function",
-      "worker/scheduler.js must export serializeDeedSlotChunks instead of removed chunkDeedsForSlot"
+      !("chunkDeedsForSlot" in precomputeExports) && typeof precomputeExports.serializeDeedSlotChunks === "function",
+      "worker/precompute.js must export serializeDeedSlotChunks instead of removed chunkDeedsForSlot"
     );
 
     // 13b. Subscribe query covering-index & migration 0004 regression guard
