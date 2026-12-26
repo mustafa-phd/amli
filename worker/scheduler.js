@@ -18,6 +18,10 @@ import TzDate, {
   normalizeCalcSettings,
   serializeNormalizedCalcSettingsKey,
   normalizeAlertPrefs,
+  HIJRI_OCCASION_TITLE,
+  MAJOR_HIJRI_OCCASION_MAP,
+  buildHijriOccasionFocusUrl,
+  resolveCivilHijriDate,
   PUSH_STATIONS,
   VALID_PRE_ALERT_OFFSETS,
   buildStationNotificationCopy
@@ -519,7 +523,7 @@ function resolveSubscribedTopics(bucketId, rawAlertPrefs) {
   for (const st of PUSH_STATIONS) {
     if (!prefs[st.prefKey]) continue;
     topics.push(buildTopicName(bucketId, st.id, 0));
-    if (preMins > 0) {
+    if (preMins > 0 && st.source !== "hijri") {
       topics.push(buildTopicName(bucketId, st.id, preMins));
     }
   }
@@ -639,15 +643,15 @@ function precomputeBucketSchedules({
   if (normalizedStartOffset < horizonDays) {
     const firstDayOffset = normalizedStartOffset === 0 ? -1 : normalizedStartOffset;
     const targetDates = [];
-    const civilDateKeys = [];
+    const civilDates = [];
     for (let dayOffset = firstDayOffset; dayOffset < horizonDays; dayOffset++) {
       const targetDate = TzDate.shiftCalendarDate(startDate, dayOffset, timezone);
       targetDates.push(targetDate);
-      civilDateKeys.push(TzDate.getCivilDateKey(targetDate, timezone));
+      civilDates.push(TzDate.getCivilDate(targetDate, timezone));
     }
 
-    if (civilDateKeys.length > 0) {
-      lastCivilDateKey = civilDateKeys[civilDateKeys.length - 1];
+    if (civilDates.length > 0) {
+      lastCivilDateKey = civilDates[civilDates.length - 1].key;
       const schedules = AstroEngine.computeMonthSchedules(
         { lat, lng },
         targetDates,
@@ -658,9 +662,11 @@ function precomputeBucketSchedules({
       for (let i = 0; i < schedules.length; i++) {
         const schedule = schedules[i];
         if (!schedule?.pt) continue;
-        const civilDateKey = civilDateKeys[i];
+        const civil = civilDates[i];
+        const civilDateKey = civil.key;
 
         for (const st of PUSH_STATIONS) {
+          if (st.source === "hijri") continue;
           const baseTime = st.source === "pt"
             ? schedule.pt?.[st.prop]
             : schedule.sunnah?.[st.prop];
@@ -703,6 +709,44 @@ function precomputeBucketSchedules({
             });
           }
         }
+
+        const emitHijriOccasion = (occ, rawTime) => {
+          if (!occ || !TzDate.isValidDateObj(rawTime)) return;
+          const exactFireSec = Math.round(rawTime.getTime() / 1000);
+          if (exactFireSec < minFireSec) return;
+          const stationId = `hijri_occ_${occ.month}_${occ.day}`;
+          rows.push({
+            bucket_id: bucketId,
+            topic: buildTopicName(bucketId, "hijri_occasion", 0),
+            station_id: stationId,
+            station_name: occ.name,
+            is_pre_alert: 0,
+            pre_alert_minutes: 0,
+            formatted_time: formatLocalTimeArabic(rawTime, timezone),
+            tag: `${civilDateKey}-${stationId}`,
+            fire_at_utc: exactFireSec
+          });
+        };
+
+        const dayHijri = resolveCivilHijriDate(civil.year, civil.month, civil.day);
+        if (dayHijri) {
+          const dayOcc = MAJOR_HIJRI_OCCASION_MAP.get(`${dayHijri.month}-${dayHijri.day}`);
+          if (dayOcc && dayOcc.phase === "day") {
+            const anchor = TzDate.isValidDateObj(schedule.pt.sunrise)
+              ? new Date(schedule.pt.sunrise.getTime() + 30 * 60_000)
+              : (TzDate.isValidDateObj(schedule.pt.fajr) ? new Date(schedule.pt.fajr.getTime() + 60 * 60_000) : null);
+            emitHijriOccasion(dayOcc, anchor);
+          }
+        }
+
+        const nextCivil = TzDate.shiftCivilDate(civil, 1);
+        const nextNightHijri = resolveCivilHijriDate(nextCivil.year, nextCivil.month, nextCivil.day);
+        if (nextNightHijri && TzDate.isValidDateObj(schedule.pt.maghrib)) {
+          const eveOcc = MAJOR_HIJRI_OCCASION_MAP.get(`${nextNightHijri.month}-${nextNightHijri.day}`);
+          if (eveOcc && eveOcc.phase === "eve") {
+            emitHijriOccasion(eveOcc, new Date(schedule.pt.maghrib.getTime() + 15 * 60_000));
+          }
+        }
       }
     }
   }
@@ -714,6 +758,29 @@ function precomputeBucketSchedules({
 }
 
 function buildPushNotificationPayload(row) {
+  const occMatch = typeof row.station_id === "string" ? /^hijri_occ_(\d+)_(\d+)$/.exec(row.station_id) : null;
+  if (occMatch) {
+    const occasionKey = `${Number(occMatch[1])}-${Number(occMatch[2])}`;
+    const occ = MAJOR_HIJRI_OCCASION_MAP.get(occasionKey);
+    const occasionPhase = occ?.phase || "day";
+    const stationName = row.station_name || occ?.name || "";
+    return {
+      title: HIJRI_OCCASION_TITLE,
+      body: `${stationName} — اضغط لاستعراض الأعمال المستحبة`,
+      tag: row.tag,
+      stationId: row.station_id,
+      stationName,
+      isPreAlert: "0",
+      preAlertMinutes: "0",
+      isHijriOccasion: "1",
+      formattedTime: row.formatted_time,
+      fireAtUtc: String(row.fire_at_utc),
+      alertKind: "dua",
+      occasionKey,
+      occasionPhase,
+      url: buildHijriOccasionFocusUrl(occasionKey, occasionPhase)
+    };
+  }
   const isPreAlert = Boolean(row.is_pre_alert);
   const preMins = Number(row.pre_alert_minutes) || 0;
   const fastingType = typeof row.fasting_type === "string" ? row.fasting_type : "";

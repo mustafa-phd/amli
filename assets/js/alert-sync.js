@@ -1,6 +1,6 @@
 // Lazy ES module: shared background prayer alert schedule sync (loaded on demand from non-times pages).
 import TzDate from "./state.js";
-import { state, coreHooks, lazyHooks, HIJRI_MONTHS, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, PUSH_STATIONS, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
+import { state, coreHooks, lazyHooks, HIJRI_MONTHS, HIJRI_OCCASION_TITLE, MAJOR_HIJRI_OCCASION_MAP, buildHijriOccasionFocusUrl, FIRED_ALERTS_KEY, ALERT_CATCHUP_MS, readLocalStorageJson, writeLocalStorageJson, normalizeAlertPrefs, normalizeCalcSettings, serializeNormalizedCalcSettingsKey, normalizeTimerFilters, MAX_TIMEOUT_MS, clearTimer, PUSH_STATIONS, PUSH_STATE_STORAGE_KEY, getStoredWebPushState, DIRECT_ALERT_PREF_MAP, buildStationNotificationCopy, isAdhanClipMode, resolveAlertKind, resolveStationSoundMode } from "./state.js";
 import { isExcusedPauseActiveCached } from "./ui-helpers.js";
 import {
   getActiveTimeZone,
@@ -21,7 +21,6 @@ const MIN_MS = 60 * 1000;
 const HOUR_MS = 60 * MIN_MS;
 const SW_PERIODIC_SYNC_TAG = "prayer-alerts-sync";
 const SW_PERIODIC_SYNC_MIN_INTERVAL_MS = 15 * MIN_MS;
-const HIJRI_OCCASION_TITLE = "إعمالي — تذكير بمناسبة هجرية";
 
 const EXTRA_ALERT_STATION_IDS = new Set([
   "nafila_fajr", "morning_deeds", "nafila_dhuhr", "nafila_asr",
@@ -40,27 +39,6 @@ const MORNING_ALERT_STATION_IDS = new Set([
 const OBLIGATORY_EXCUSED_MUTE_IDS = new Set([
   "subh", "dhuhr", "asr", "maghrib", "isha", "imsak", "iftar"
 ]);
-
-const MAJOR_HIJRI_OCCASION_MAP = new Map([
-  [1, 1, "day", "رأس السنة الهجرية"],
-  [1, 10, "day", "يوم عاشوراء — شهادة الإمام الحسين عليه السلام"],
-  [2, 20, "day", "أربعينية الإمام الحسين عليه السلام"],
-  [3, 17, "day", "المولد النبوي الشريف ومولد الإمام الصادق عليه السلام"],
-  [6, 20, "day", "ولادة السيدة فاطمة الزهراء عليها السلام"],
-  [7, 13, "day", "ولادة الإمام علي بن أبي طالب عليه السلام"],
-  [7, 27, "day", "يوم المبعث النبوي الشريف"],
-  [8, 15, "eve", "ليلة النصف من شعبان — ولادة الإمام المهدي عجل الله فرجه"],
-  [9, 1, "eve", "حلول شهر رمضان المبارك"],
-  [9, 19, "eve", "ليلة القدر الأولى"],
-  [9, 21, "eve", "ليلة القدر الثانية وشهادة الإمام علي عليه السلام"],
-  [9, 23, "eve", "ليلة القدر الثالثة"],
-  [10, 1, "day", "عيد الفطر المبارك"],
-  [11, 25, "day", "يوم دحو الأرض"],
-  [12, 9, "day", "يوم عرفة"],
-  [12, 10, "day", "عيد الأضحى المبارك"],
-  [12, 18, "day", "عيد الغدير الأغر"],
-  [12, 24, "day", "يوم المباهلة"]
-].map(([month, day, phase, name]) => [`${month}-${day}`, { month, day, phase, name }]));
 
 const getHijriOffset = () => (Number.isInteger(state.hijriOffset) ? state.hijriOffset : 0);
 const isExcusedPause = () => Boolean(state.excusedPauseActive || isExcusedPauseActiveCached());
@@ -127,17 +105,6 @@ function shouldIncludeUpcomingAlerts(prefs, alertStations, excusedMuted) {
     prefs.enabled !== false &&
     ((Array.isArray(alertStations) && alertStations.length > 0) || excusedMuted || prefs.hijriOccasions === true)
   );
-}
-
-function buildHijriOccasionFocusUrl(occasionKey, occasionPhase) {
-  const key = typeof occasionKey === "string" ? occasionKey.trim() : "";
-  const phase = occasionPhase === "eve" || occasionPhase === "day" ? occasionPhase : "";
-  if (!key && !phase) return "/?focus=daily-deeds";
-  const params = new URLSearchParams();
-  params.set("focus", "occasion");
-  if (key) params.set("occ", key);
-  if (phase) params.set("phase", phase);
-  return `/?${params.toString()}`;
 }
 
 function buildHijriOccasionAlertsForDate(targetDate, prefs, tz, dayPtOverride = null) {

@@ -39,6 +39,7 @@ import {
 } from "./scheduler.js";
 
 const IMMEDIATE_SUBSCRIBE_HORIZON_DAYS = 2; // dayOffset -1..1 (3 civil days) written synchronously when ctx.waitUntil is available
+const DAILY_PUSH_STATION_COUNT = PUSH_STATIONS.filter(st => st.source !== "hijri").length;
 
 function settleAsync(fn) {
   return Promise.resolve().then(fn).then(
@@ -192,7 +193,7 @@ async function handlePushSubscribe(request, env, {
   const nowSec = Math.floor(now.getTime() / 1000);
   const existingBucketPromise = settleAsync(() =>
     db.prepare(
-      `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ?) AS scheduled_station_count FROM push_buckets WHERE bucket_id = ?`
+      `SELECT bucket_id, pre_offsets_json, schedule_through_utc, (SELECT COUNT(DISTINCT station_id) FROM push_schedules WHERE bucket_id = push_buckets.bucket_id AND fire_at_utc >= ? AND station_id NOT LIKE 'hijri_occ_%') AS scheduled_station_count FROM push_buckets WHERE bucket_id = ?`
     ).bind(nowSec, bucketId).first()
   );
 
@@ -274,7 +275,7 @@ async function handlePushSubscribe(request, env, {
     ]);
     const offsetsChanged = mergedOffsets.length !== existingOffsets.length;
     const missingStations = Boolean(
-      existing && (Number(existing.scheduled_station_count) || 0) < PUSH_STATIONS.length
+      existing && (Number(existing.scheduled_station_count) || 0) < DAILY_PUSH_STATION_COUNT
     );
     const thresholdIso = getReplenishThresholdIso(now);
     const needsPrecompute = !existing || offsetsChanged || missingStations || !existing.schedule_through_utc || existing.schedule_through_utc < thresholdIso;
