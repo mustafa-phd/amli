@@ -1,11 +1,8 @@
 import { performance } from "node:perf_hooks";
-import { loadCoreDatasets } from "./lib/load-data.mjs";
-import { validateCatalogIntegrity, validateCitations, validateRitualGuides } from "./check-catalog-integrity.mjs";
-import { validateScheduleOccasions } from "./check-schedule-occasions.mjs";
-import { validateAstroEngine, validateTimingAccuracy } from "./check-timing-accuracy.mjs";
-import { validateOrthography, validateShelfConsistency } from "./check-content-quality.mjs";
-import { validateEsmImports, validateStaticAssets, validateSwCacheSafety } from "./check-assets-esm.mjs";
-import { validatePerf } from "./check-perf.mjs";
+import { loadCoreDatasets } from "./lib/harness.mjs";
+import { validateCatalogIntegrity, validateCitations, validateRitualGuides, validateOrthography, validateShelfConsistency } from "./check-catalog-integrity.mjs";
+import { validateAstroEngine, validateTimingAccuracy, validateScheduleOccasions } from "./check-timing-accuracy.mjs";
+import { validateEsmImports, validateStaticAssets, validateSwCacheSafety, validatePerf } from "./check-assets-esm.mjs";
 import { validateTracker, validateBackupUnified, validateSync } from "./check-storage-tracker.mjs";
 import { validateAlerts, validateWebPush } from "./check-alerts.mjs";
 import { validateA11y, validateUxCore, validateUxPages } from "./check-ux.mjs";

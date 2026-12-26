@@ -1,12 +1,12 @@
 /**
  * Consolidated UX, Accessibility, Reader, Tasbih & Page-Level UX Validator.
  */
-import { existsSync } from "node:fs";
-import { performance } from "node:perf_hooks";
-import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks } from "./lib/load-data.mjs";
 import {
+  existsSync } from "node:fs";
+import { performance } from "node:perf_hooks";
+import { HTML_PAGES, runCli, readJson, readText, repoPath, walkFiles, createAssert, runSourceChecks,
   createMockElement, createMockDocument, createNotificationMockDocument, createTasbihMockDocument, withMockEnv, createMockStorage, installMockNotification, createFakeFrameScheduler, createFakeTimerScheduler, runInVmSandbox, runThemeBootSandbox
-} from "./lib/mocks.mjs";
+} from "./lib/harness.mjs";
 
 function extractCssRules(css, { skipMedia } = {}) {
   const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
@@ -54,6 +54,14 @@ function extractCssRules(css, { skipMedia } = {}) {
   scanBlock(len);
   return rules;
 }
+
+function* iterCssDeclarations(body) {
+  for (const raw of body.split(";")) {
+    const idx = raw.indexOf(":");
+    if (idx === -1) continue;
+    yield [raw.slice(0, idx).trim().toLowerCase(), raw.slice(idx + 1).trim()];
+  }
+}
 import AstroEngine from "../../assets/js/astro-engine.js";
 import WorshipSchedule from "../../assets/js/worship-engine.js";
 import TzDate, {
@@ -94,7 +102,6 @@ import {
   getCanonicalShelf,
   getSafeMainSearchText,
   getSearchQuerySpec,
-  matchesExpandedQuery,
   matchesItemSearchQuery,
   normArSearch
 } from "../../assets/js/search-helpers.js";
@@ -301,15 +308,30 @@ export async function validateUxCore(datasets) {
   const schedProgMatch = amlJs.match(/function scheduleReaderProgressUI\(\)\s*\{[\s\S]*?\n\}/);
   assert(Boolean(schedProgMatch) && !/requestAnimationFrame\(\s*updateReaderProgressUI\s*\)/.test(schedProgMatch[0]) && /requestAnimationFrame\(\s*\(\)\s*=>\s*updateReaderProgressUI\(\)\s*\)/.test(schedProgMatch[0]), "reader.js scheduleReaderProgressUI must wrap updateReaderProgressUI in a zero-arg rAF callback");
 
-  for (const [label, src] of [["times.js", timesJs], ["calendar.js", calendarJs], ["pages/tracker.js", trackerJs], ["core-app.js", coreJs], ["backup.js", sources.backupJs]]) {
-    assert(!src.includes("QADA_GREGORIAN_MONTHS_AR"), `${label} must not define duplicate QADA_GREGORIAN_MONTHS_AR`);
-    assert(!/const\s+GREGORIAN_MONTHS_AR\s*=/.test(src), `${label} must not redefine GREGORIAN_MONTHS_AR locally`);
-    assert(!/toLocaleDateString\(["']ar-IQ["']/.test(src), `${label} must use shared Gregorian helper instead of toLocaleDateString("ar-IQ")`);
-    assert(!/Intl\.DateTimeFormat\(["']ar-IQ["']/.test(src), `${label} must use shared Gregorian helper instead of Intl.DateTimeFormat("ar-IQ")`);
-  }
-  for (const id of ["trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"]) {
-    assert(new RegExp(`openConfirmModal\\(\\{[\\s\\S]*?confirmId:\\s*["']${id}["']`).test(trackerJs), `pages/tracker.js #${id} must wire through openConfirmModal (btn-danger)`);
-  }
+  runSourceChecks(assert, [
+    ...[
+      ["times.js", "assets/js/pages/times.js"],
+      ["calendar.js", "assets/js/pages/calendar.js"],
+      ["pages/tracker.js", "assets/js/pages/tracker.js"],
+      ["core-app.js", "assets/js/core-app.js"],
+      ["backup.js", "assets/js/backup.js"]
+    ].map(([label, file]) => ({
+      file,
+      mustExclude: [["QADA_GREGORIAN_MONTHS_AR", `${label} must not define duplicate QADA_GREGORIAN_MONTHS_AR`]],
+      mustNotMatch: [
+        [/const\s+GREGORIAN_MONTHS_AR\s*=/, `${label} must not redefine GREGORIAN_MONTHS_AR locally`],
+        [/toLocaleDateString\(["']ar-IQ["']/, `${label} must use shared Gregorian helper instead of toLocaleDateString("ar-IQ")`],
+        [/Intl\.DateTimeFormat\(["']ar-IQ["']/, `${label} must use shared Gregorian helper instead of Intl.DateTimeFormat("ar-IQ")`]
+      ]
+    })),
+    {
+      file: "assets/js/pages/tracker.js",
+      mustMatch: ["trackerQadaResetConfirmBtn", "qadaImportConfirmBtn"].map(id => [
+        new RegExp(`openConfirmModal\\(\\{[\\s\\S]*?confirmId:\\s*["']${id}["']`),
+        `pages/tracker.js #${id} must wire through openConfirmModal (btn-danger)`
+      ])
+    }
+  ]);
 
   // Print layout & Tracker 4-cell grid & Search dropdown layering
   const basePrint = baseCss.match(/@media print\{[\s\S]*\}\s*$/)?.[0] || "";
@@ -1649,11 +1671,7 @@ export function validateA11y() {
     for (const rule of extractCssRules(readText(rel))) {
       if (!isFormControlSelector(rule.selector)) continue;
       scannedFormRules++;
-      for (const raw of rule.body.split(";")) {
-        const idx = raw.indexOf(":");
-        if (idx === -1) continue;
-        const prop = raw.slice(0, idx).trim().toLowerCase();
-        const val = raw.slice(idx + 1).trim();
+      for (const [prop, val] of iterCssDeclarations(rule.body)) {
         if ((prop === "border" || prop === "border-color") && val.includes("--c-outline-variant") && !val.includes("--c-control-border")) {
           errors.push(`${rel}: form control "${rule.selector}" binds border to --c-outline-variant (${prop}:${val}); use --c-control-border instead`);
         }
@@ -1664,17 +1682,21 @@ export function validateA11y() {
   // === PART 2: Zero-Shift High-Contrast Borders ===
   const coreJs = readText("assets/js/core-app.js");
   let checkedBorderDecls = 0;
+  runSourceChecks(assert, HC_SCANNED_CSS_FILES.map(rel => ({
+    file: rel,
+    mustInclude: [
+      ['html[data-contrast="high"]', `${rel} must define zero-shift html[data-contrast="high"] inset box-shadow boundaries`],
+      ["inset 0 0 0", `${rel} must define zero-shift html[data-contrast="high"] inset box-shadow boundaries`]
+    ],
+    mustNotMatch: [
+      [/@media\s*\(\s*prefers-contrast\s*:\s*more\s*\)/i, `${rel} must not duplicate high-contrast rules inside @media (prefers-contrast:more); resolve via html[data-contrast="high"]`]
+    ]
+  })));
   for (const rel of HC_SCANNED_CSS_FILES) {
     const css = readText(rel);
-    assert(css.includes('html[data-contrast="high"]') && css.includes("inset 0 0 0"), `${rel} must define zero-shift html[data-contrast="high"] inset box-shadow boundaries`);
-    assert(!/@media\s*\(\s*prefers-contrast\s*:\s*more\s*\)/i.test(css), `${rel} must not duplicate high-contrast rules inside @media (prefers-contrast:more); resolve via html[data-contrast="high"]`);
     for (const rule of extractCssRules(css, { skipMedia: SKIP_NON_SCREEN_MEDIA })) {
       if (ALLOWED_STRUCTURAL_SELECTORS.has(rule.selector)) continue;
-      for (const raw of rule.body.split(";")) {
-        const idx = raw.indexOf(":");
-        if (idx === -1) continue;
-        const prop = raw.slice(0, idx).trim().toLowerCase();
-        const val = raw.slice(idx + 1).trim();
+      for (const [prop, val] of iterCssDeclarations(rule.body)) {
         if (!BORDER_PROPS.has(prop) || val === "0" || val === "none") continue;
         checkedBorderDecls++;
         if (/^1px\s+(?:solid|dashed)\b/i.test(val) && !val.includes("--hc-border-w")) {
@@ -1805,10 +1827,17 @@ export function validateA11y() {
   assert(adhanBannerRule.includes("flex-wrap:wrap"), "assets/css/overlays.css .adhan-banner must enable flex-wrap:wrap for 320px viewports");
   assert(adhanBannerInfoRule.includes("flex:1 1 ") && !adhanBannerInfoRule.includes("flex:1 1 auto"), "assets/css/overlays.css .adhan-banner-info must specify a flexible width basis for readable wrapped text");
   assert(Boolean(adhanBannerBtnRule) && !/min-height\s*:/.test(adhanBannerBtnRule), "assets/css/overlays.css .adhan-banner-btn must inherit 44px min-height from .btn without shrinking");
-  assert(!overlaysCss.includes(".adhan-banner-stop"), "assets/css/overlays.css must not keep unused .adhan-banner-stop rule");
   const qiblaBearingRayRule = overlaysCss.match(/\.qibla-bearing-ray\{([^}]*)\}/)?.[1] || "";
   assert(qiblaBearingRayRule.includes("stroke:var(--c-primary)") && !qiblaBearingRayRule.includes("color-mix("), "assets/css/overlays.css .qibla-bearing-ray must use solid stroke:var(--c-primary) without translucent color-mix [WCAG 2.2 SC 1.4.11]");
-  assert([/\.qibla-ring-outer\{([^}]*)\}/, /\.qibla-tick-med\{([^}]*)\}/, /\.qibla-heading-tail\{([^}]*)\}/].every(re => (overlaysCss.match(re)?.[1] || "").includes("stroke:var(--c-outline)")), "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]");
+  runSourceChecks(assert, [{
+    file: "assets/css/overlays.css",
+    mustExclude: [[".adhan-banner-stop", "assets/css/overlays.css must not keep unused .adhan-banner-stop rule"]],
+    mustMatch: [
+      [/\.qibla-ring-outer\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"],
+      [/\.qibla-tick-med\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"],
+      [/\.qibla-heading-tail\{[^}]*stroke:var\(--c-outline\)/, "assets/css/overlays.css .qibla-ring-outer, .qibla-tick-med, and .qibla-heading-tail must use stroke:var(--c-outline) [WCAG 2.2 SC 1.4.11]"]
+    ]
+  }]);
 
   const timesFcBlock = timesCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/)?.[1] || "";
   assert(timesCss.lastIndexOf('html[data-contrast="high"]') !== -1 && timesCss.indexOf("@media (forced-colors:active)") > timesCss.lastIndexOf('html[data-contrast="high"]') && Boolean(timesFcBlock), 'assets/css/times.css must define @media (forced-colors:active) after html[data-contrast="high"] rules');
@@ -1888,7 +1917,16 @@ export function validateA11y() {
 
   const overlaysPrintBlock = overlaysCss.match(/@media print\{([\s\S]*?)\n\}/)?.[1] || "";
   assert(Boolean(overlaysPrintBlock) && /\.imsakiyah-table\{[^}]*display:table!important/.test(overlaysPrintBlock) && overlaysPrintBlock.includes(".imsakiyah-table thead{display:table-header-group!important;position:static!important}") && /\.imsakiyah-table tbody\{[^}]*display:table-row-group!important/.test(overlaysPrintBlock) && overlaysPrintBlock.includes(".imsakiyah-table thead tr,.imsakiyah-table tbody tr{display:table-row!important}") && overlaysPrintBlock.includes(".imsakiyah-table thead th,.imsakiyah-table tbody :is(th,td){display:table-cell!important}") && /\.imsakiyah-table tbody tr\{[^}]*content-visibility:visible!important/.test(overlaysPrintBlock), "assets/css/overlays.css @media print must restore table, table-header-group, table-row-group, table-row, table-cell, and content-visibility:visible for .imsakiyah-table");
-  assert(imsakiyahJs.includes('buildMonthlyTimetableHeadRowHtml(timeCols)') && imsakiyahJs.includes('<th scope="col" role="columnheader">التاريخ</th>') && imsakiyahJs.includes('<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>') && imsakiyahJs.includes('id="imsakiyahFilterNote"'), "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote");
+  runSourceChecks(assert, [{
+    file: "assets/js/imsakiyah-modal.js",
+    msg: "assets/js/imsakiyah-modal.js must dynamically render التاريخ columnheader, active time columnheaders, and #imsakiyahFilterNote",
+    mustInclude: [
+      "buildMonthlyTimetableHeadRowHtml(timeCols)",
+      '<th scope="col" role="columnheader">التاريخ</th>',
+      '<th scope="col" role="columnheader" class="${c.colClass}">${escapeHtml(c.label)}</th>',
+      'id="imsakiyahFilterNote"'
+    ]
+  }]);
 
   const imsakiyahHelpersStart = imsakiyahJs.indexOf("let precomputeHandle = null;");
   const imsakiyahHelpersEnd = imsakiyahJs.indexOf("function getTodayHijriForDisplay(", imsakiyahHelpersStart);
@@ -2120,18 +2158,21 @@ export function validateA11y() {
       }
     });
 
+    const makeToggleSandbox = (extra = {}) => ({
+      ...extra,
+      document: { createTextNode: makeText },
+      el: makeNode,
+      ic: () => "<svg></svg>",
+      handleWorshipOptionsToggleClick() {},
+      bindModalWarmup() {},
+      warmTimesInteractions() {},
+      syncWorshipToggleSummary() {}
+    });
+
     // 1. Newly constructed button
     const createdVm = runInVmSandbox(
       `let worshipOptionsToggleEl = null; let worshipFilterBtnBadgeEl = null;\n${toggleFnSrc}\nensureWorshipOptionsToggleBtn();`,
-      {
-        document: { createTextNode: makeText },
-        el: makeNode,
-        ic: () => "<svg></svg>",
-        handleWorshipOptionsToggleClick() {},
-        bindModalWarmup() {},
-        warmTimesInteractions() {},
-        syncWorshipToggleSummary() {}
-      },
+      makeToggleSandbox(),
       { filename: "assets/js/pages/times.js#ensureWorshipOptionsToggleBtn-create" }
     );
     const createdBtn = createdVm.result;
@@ -2145,16 +2186,7 @@ export function validateA11y() {
     adoptedBtn.appendChild(adoptedBadge);
     const adoptedVm = runInVmSandbox(
       `let worshipOptionsToggleEl = __adoptedBtn; let worshipFilterBtnBadgeEl = null;\n${toggleFnSrc}\nensureWorshipOptionsToggleBtn(); ensureWorshipOptionsToggleBtn();`,
-      {
-        __adoptedBtn: adoptedBtn,
-        document: { createTextNode: makeText },
-        el: makeNode,
-        ic: () => "<svg></svg>",
-        handleWorshipOptionsToggleClick() {},
-        bindModalWarmup() {},
-        warmTimesInteractions() {},
-        syncWorshipToggleSummary() {}
-      },
+      makeToggleSandbox({ __adoptedBtn: adoptedBtn }),
       { filename: "assets/js/pages/times.js#ensureWorshipOptionsToggleBtn-adopt" }
     );
     const prevToBadge = adoptedBadge.previousSibling;
@@ -3616,9 +3648,16 @@ async function validateHomeDeedSearch(datasets) {
       const compiled = compileHomeDeedQuery(`  ${rawQ}  `);
       assert(compiled && compiled.rawQuery === rawQ, `compileHomeDeedQuery(${JSON.stringify(rawQ)}) must store trimmed rawQuery`);
     }
-    const tiSrc = readText("assets/js/pages/times-interactions.js");
-    assert(tiSrc.includes("curRaw !== compiledQuery.rawQuery"), "times-interactions.js drawer onReady guard must compare trimmed raw query against compiledQuery.rawQuery");
-    assert(timesJs.includes("curRaw !== compiledShelfQuery.rawQuery"), "times.js shelf onReady guard must compare trimmed raw query against compiledShelfQuery.rawQuery");
+    runSourceChecks(assert, [
+      {
+        file: "assets/js/pages/times-interactions.js",
+        mustInclude: [["curRaw !== compiledQuery.rawQuery", "times-interactions.js drawer onReady guard must compare trimmed raw query against compiledQuery.rawQuery"]]
+      },
+      {
+        file: "assets/js/pages/times.js",
+        mustInclude: [["curRaw !== compiledShelfQuery.rawQuery", "times.js shelf onReady guard must compare trimmed raw query against compiledShelfQuery.rawQuery"]]
+      }
+    ]);
   }
 
   // 4. Grid containment, template cloning, synchronous shelf toolbar, and cancellable frame batching

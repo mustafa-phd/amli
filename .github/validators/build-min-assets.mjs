@@ -20,7 +20,7 @@ import {
   skipDefaultInitializer,
   tokenizeJs,
   walkFiles
-} from "./lib/load-data.mjs";
+} from "./lib/harness.mjs";
 
 const RESERVED_WORDS = new Set([
   "await", "break", "case", "catch", "class", "const", "continue", "debugger",
