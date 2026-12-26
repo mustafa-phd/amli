@@ -699,7 +699,7 @@ export function renderTimerFilterBar(ctx = {}) {
   syncWorshipToggleSummary();
 }
 
-export function handleTimerFilterToggle(key, ctx = {}) {
+function handleTimerFilterToggle(key, ctx = {}) {
   const {
     getCoreStations,
     updateHeroClock,

@@ -1062,13 +1062,10 @@ function openHijriAdjustModal(triggerEl = null) {
 
 Object.assign(lazyHooks, {
   renderMonthlyTimetableBody,
-  getFastingDayInfo,
-  computeMonthlyTimetable,
   clearMonthlyTimetableCache
 });
 
 export {
-  getFastingDayInfo,
   getActiveImsakiyahTimeColumns,
   computeMonthlyTimetable,
   clearMonthlyTimetableCache,

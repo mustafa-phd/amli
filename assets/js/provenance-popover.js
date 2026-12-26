@@ -1013,9 +1013,6 @@ function bindOptionalWuduHandlers(container = $("#dlgBody")) {
 Object.assign(coreHooks, {
   buildAccordionHtml,
   buildModalProgressBarHtml,
-  getCitationSourceTier,
-  getVerificationTier,
-  renderVerificationBadgeHtml,
   syncDlgSourceButton
 });
 
