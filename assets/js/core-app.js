@@ -87,8 +87,8 @@ if (contrastMQ?.addEventListener) contrastMQ.addEventListener("change", () => { 
 const ISO_DATE_KEY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const SIGNED_INT_RE = /^[+-]?\d+$/;
 
-const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=98";
-const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=98";
+const OVERLAYS_CSS_HREF = "./assets/css/overlays.min.css?v=99";
+const DEED_SHARED_CSS_HREF = "./assets/css/deed-shared.min.css?v=99";
 
 function canLoadStylesheets() { return typeof document !== "undefined" && Boolean(document.head) && typeof document.createElement === "function"; }
 function loadStylesheetOnce(href, sel, key) {
@@ -1417,6 +1417,7 @@ if (typeof document !== "undefined") document.addEventListener("keydown", e => {
     }
   }
   if (e.key === "Escape" && !isAnyOverlayOpen()) {
+    if (isElVisible("#adhanBanner")) { e.preventDefault(); lazyHooks.stopAdhanPlayback?.(); return; }
     const trigger = closeHeaderPopovers();
     if (trigger) { e.preventDefault(); trigger.focus(); }
   }

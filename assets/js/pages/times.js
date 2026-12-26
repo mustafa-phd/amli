@@ -16,6 +16,7 @@ import {
   hasResolvedLocation,
   ic,
   setSvgIcon,
+  announceStatus,
   formatArCount,
   notifyBackupDataChanged,
   isViewportMinWidth,
@@ -723,8 +724,17 @@ function renderDailySummary(stations, now = new Date()) {
   list.forEach(st => {
     if (getItemProgress(dateKey, st.id).done) completed++;
   });
+  const summaryKey = `${completed}/${total}`;
+  if (bar._lastSummaryKey === summaryKey) return;
+  bar._lastSummaryKey = summaryKey;
   const pct = total ? Math.round((completed / total) * 100) : 0;
-  bar.innerHTML = `${ic("task_alt", "s16")}<span class="hp-label">إنجاز</span><span class="hp-count" id="dailyProgressCount">${completed}/${total}</span>`;
+  const countEl = $("#dailyProgressCount", bar) || $("#dailyProgressCount");
+  if (countEl) {
+    if (countEl.textContent !== summaryKey) countEl.textContent = summaryKey;
+    countEl.classList?.remove?.("sk-w1");
+    countEl.removeAttribute?.("data-sk");
+    countEl.removeAttribute?.("aria-hidden");
+  }
   bar.setAttribute("aria-label", `إنجاز أعمال اليوم: ${completed} من ${total} (${pct}%)`);
   bar.title = `إنجاز اليوم: ${completed}/${total} (${pct}%)`;
 }
@@ -1317,7 +1327,7 @@ function ensureAnytimeShelfToolbar(shelf, anytimeDeeds, { isLoadingShell = false
         }
         mod.syncAnytimeShelfToolbar(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, ctx);
         if (needImmediateSync) {
-          syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, { isLoadingShell: false });
+          syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || anytimeDeeds, { isLoadingShell: false, announce: true });
         }
       });
     };
@@ -1343,7 +1353,7 @@ function bindAnytimeShelfToggle(shelf, toggleBtn) {
   };
 }
 
-function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false } = {}) {
+function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false, announce = false } = {}) {
   bindAnytimeShelfLayoutSync();
   let shelf = existingShelf;
   if (shelf && !shelf._refs) {
@@ -1551,6 +1561,24 @@ function syncAnytimeShelf(existingShelf, anytimeDeeds, { isLoadingShell = false 
     refs.deedSig = deedSig;
   } else if (!isLoadingShell && refs.grid) {
     StateMod.syncShelfDeedButtonsCompletion(refs.grid, dateKey, getItemProgress);
+  }
+
+  if (!isLoadingShell && announce) {
+    if (visibleDeeds.length === 0 && anytimeDeeds.length > 0) {
+      announceStatus(shelfQuery ? "لا توجد أعمال مطابقة للبحث." : "أتممت جميع أعمال ومناسبات اليوم.");
+    } else {
+      const countLabel = formatArCount(visibleDeeds.length, {
+        one: "عمل واحد",
+        two: "عملان",
+        few: "أعمال",
+        many: "عملاً",
+        other: "عمل"
+      });
+      const statusMsg = shelfQuery
+        ? `تم العثور على ${countLabel} مطابقة للبحث`
+        : (shelfRemainingOnly ? `يُعرض ${countLabel} متبقٍ في أعمال اليوم` : `يُعرض ${countLabel} في أعمال اليوم`);
+      announceStatus(statusMsg);
+    }
   }
 
   return shelf;

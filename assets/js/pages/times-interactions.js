@@ -1,7 +1,7 @@
 // Lazy interaction-only module for Prayer Times & Today's Worship Schedule (index.html).
 // Loaded on demand via dynamic import("./times-interactions.js") from assets/js/pages/times.js.
 import * as StateMod from "../state.js";
-import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
+import { $, el, coreHooks, lazyHooks, TIMER_FILTERS_STORAGE_KEY, writeLocalStorageJson, notifyBackupDataChanged, autoEnableAlertsForOptionalOptions, state, hasResolvedLocation, ic, announceStatus, formatArCount, normalizeUiDigits, cancelRaf, clearTimer, SHELF_FILTER_KEY } from "../state.js";
 import { $$, buildEmptyStateNode } from "../ui-helpers.js";
 import {
   toast,
@@ -113,7 +113,7 @@ export function syncAnytimeShelfToolbar(shelf, anytimeDeeds, ctx = {}) {
     placeholder: "بحث في اليوم...",
     ariaLabel: "البحث في أعمال ومناسبات اليوم",
     resetOnHide: true,
-    onChange: () => syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || latestDeeds, { isLoadingShell: false })
+    onChange: opts => syncAnytimeShelf(shelf, worshipRenderState.lastAnytimeDeeds || latestDeeds, { isLoadingShell: false, announce: Boolean(opts?.announce) })
   });
 }
 
@@ -364,13 +364,13 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
   const remChip = bar.querySelector(".w-drawer-filter-chip");
   bar._onChange = onChange;
   if (!bar._debouncedNotify) {
-    bar._debouncedNotify = debounce(() => {
-      if (typeof bar._onChange === "function") bar._onChange();
+    bar._debouncedNotify = debounce(opts => {
+      if (typeof bar._onChange === "function") bar._onChange(opts);
     }, DEED_SEARCH_DEBOUNCE_MS);
   }
-  const notifyImmediate = () => {
+  const notifyImmediate = opts => {
     bar._debouncedNotify?.cancel?.();
-    if (typeof bar._onChange === "function") bar._onChange();
+    if (typeof bar._onChange === "function") bar._onChange(opts);
   };
   let adoptedEarlyInput = false;
   if (!bar._hydrated && searchInput && searchInput.value && !filterState.query) {
@@ -396,7 +396,7 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
       filterState.query = e.target.value || "";
       if (clearBtn) clearBtn.hidden = !filterState.query;
       loadSearchHelpersModule().catch(() => {});
-      bar._debouncedNotify();
+      bar._debouncedNotify({ announce: true });
     };
   }
   if (clearBtn) {
@@ -408,19 +408,19 @@ export function syncDeedFilterToolbar(containerEl, beforeEl, show, filterState, 
         searchInput.focus();
       }
       clearBtn.hidden = true;
-      notifyImmediate();
+      notifyImmediate({ announce: true });
     };
   }
   if (remChip) {
     remChip.onclick = e => {
       if (e) e.stopPropagation();
       filterState.remainingOnly = !filterState.remainingOnly;
-      notifyImmediate();
+      notifyImmediate({ announce: true });
     };
   }
   if (adoptedEarlyInput) {
     loadSearchHelpersModule().catch(() => {});
-    bar._debouncedNotify();
+    bar._debouncedNotify({ announce: true });
   }
   return bar;
 }
@@ -431,7 +431,8 @@ const DRAWER_FRAME_BUDGET_MS = 6;
 
 export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
   dateKey = getHijriDateKey(state.hijri) || getIslamicDayKey(),
-  stationId = ""
+  stationId = "",
+  announce = false
 } = {}, ctx = {}) {
   if (!listEl) return;
   const {
@@ -462,7 +463,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
       placeholder: "بحث في الوقت...",
       ariaLabel: "البحث في أعمال مفاتيح",
       resetOnHide: false,
-      onChange: () => populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId }, ctx)
+      onChange: opts => populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, { dateKey, stationId, announce: Boolean(opts?.announce) }, ctx)
     });
   }
 
@@ -489,15 +490,19 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
 
   if (visibleDeeds.length === 0) {
     const emptyMode = normQuery ? "search" : (remainingOnly ? "rem" : "empty");
+    const emptyMsg = normQuery
+      ? "لا توجد أعمال مطابقة للبحث."
+      : "أتممت جميع أعمال هذا الوقت.";
     const emptySig = `${dateKey}|${stationId}|empty|${emptyMode}`;
-    if (listEl._renderSig === emptySig && !listEl._cancelBatch) return;
+    if (listEl._renderSig === emptySig && !listEl._cancelBatch) {
+      if (announce) announceStatus(emptyMsg);
+      return;
+    }
     StateMod.cancelNodeBatch?.(listEl);
     const emptyLi = buildEmptyStateNode({
       tag: "li",
       className: "w-drawer-empty",
-      message: normQuery
-        ? "لا توجد أعمال مطابقة للبحث."
-        : "أتممت جميع أعمال هذا الوقت.",
+      message: emptyMsg,
       actionLabel: (normQuery || remainingOnly) ? "إظهار الكل" : "",
       actionClassName: "btn tonal sl btn-sm w-drawer-reset-btn",
       onAction: (normQuery || remainingOnly) ? (e => {
@@ -522,6 +527,7 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     });
     reconcileChildOrder(listEl, [emptyLi]);
     listEl._renderSig = emptySig;
+    if (announce) announceStatus(emptyMsg);
     return;
   }
 
@@ -545,8 +551,26 @@ export function populateDrawerList(panelEl, listEl, attachedDeeds, triggerBtn, {
     sigParts[i] = `${dId}:${doneFlag}`;
   }
   const matchSig = `${dateKey}|${stationId}|${usePhases ? 1 : 0}|${sigParts.join(",")}`;
-  if (listEl._renderSig === matchSig && !listEl._cancelBatch) return;
+  const announceMatches = () => {
+    if (!announce) return;
+    const countLabel = formatArCount(visibleDeeds.length, {
+      one: "عمل واحد",
+      two: "عملان",
+      few: "أعمال",
+      many: "عملاً",
+      other: "عمل"
+    });
+    const statusMsg = normQuery
+      ? `تم العثور على ${countLabel} مطابقة للبحث`
+      : (remainingOnly ? `يُعرض ${countLabel} متبقٍ في هذا الوقت` : `يُعرض ${countLabel} في هذا الوقت`);
+    announceStatus(statusMsg);
+  };
+  if (listEl._renderSig === matchSig && !listEl._cancelBatch) {
+    announceMatches();
+    return;
+  }
   StateMod.cancelNodeBatch?.(listEl);
+  announceMatches();
 
   listEl._renderSig = matchSig;
   StateMod.reconcileDeedRowList(listEl, visibleDeeds, {

@@ -1155,12 +1155,39 @@ async function validateAlertsAudio() {
       };
       setGlobal("Audio", FakeAudio);
       globalThis.window.Audio = FakeAudio;
+      const a11yStatusEl = document.createElement("div");
+      a11yStatusEl.id = "a11yStatus";
+      document.body.appendChild(a11yStatusEl);
+      dom.byId.set("a11yStatus", a11yStatusEl);
 
       state.alertPrefs = normalizeAlertPrefs({ soundMode: "adhan_najaf" });
       const imsakRes = await handlePlayAdhanTrigger("imsak", "", { fastingType: "obligatory" });
       assert(imsakRes.played === true && playedSrcs.length === 1 && playedSrcs[0].includes("adhan-najaf.mp3") && isAdhanPlaying() === true && dom.byId.get("adhanBanner")?.hidden === false && dom.byId.get("adhanStopBtn")?.hidden === false && dom.byId.get("adhanBannerText")?.textContent.includes("إمساك الصيام الواجب"), `Obligatory fasting Imsak trigger must play Adhan and show #adhanStopBtn (res=${JSON.stringify(imsakRes)})`);
+      await new Promise(r => setTimeout(r, 30));
+      assert(a11yStatusEl.textContent.includes("إمساك الصيام الواجب"), `showAdhanBanner() must announce banner message via #a11yStatus (got ${JSON.stringify(a11yStatusEl.textContent)})`);
       stopAdhanPlayback();
       assert(pauseCount === 1 && isAdhanPlaying() === false && dom.byId.get("adhanBanner")?.hidden === true, "Stopping Adhan playback must immediately pause Audio and hide #adhanBanner");
+      await new Promise(r => setTimeout(r, 30));
+      assert(a11yStatusEl.textContent === "تم إيقاف الأذان", `Active stopAdhanPlayback() must announce stop via #a11yStatus (got ${JSON.stringify(a11yStatusEl.textContent)})`);
+
+      // Silent/inactive stopAdhanPlayback must NOT overwrite #a11yStatus
+      a11yStatusEl.textContent = "حالة محفوظة";
+      stopAdhanPlayback();
+      await new Promise(r => setTimeout(r, 30));
+      assert(a11yStatusEl.textContent === "حالة محفوظة", "Inactive stopAdhanPlayback() must not announce a spurious stop message");
+
+      // Freshly created #adhanBanner must use role="region" + aria-label (no role="status"/aria-live) and dismiss on Escape
+      dom.byId.delete("adhanBanner");
+      await handlePlayAdhanTrigger("dhuhr", "صلاة الظهر");
+      const freshBanner = dom.byId.get("adhanBanner") || document.body.children.findLast(c => c && c.id === "adhanBanner");
+      if (freshBanner) dom.byId.set("adhanBanner", freshBanner);
+      assert(Boolean(freshBanner) && freshBanner.getAttribute("role") === "region" && freshBanner.getAttribute("aria-label") === "شريط الأذان" && !freshBanner.getAttribute("aria-live"), "#adhanBanner must use role='region' with aria-label='شريط الأذان' and omit aria-live");
+      let escPrevented = false;
+      let escStopped = false;
+      freshBanner.dispatchEvent({ type: "keydown", key: "Escape", preventDefault() { escPrevented = true; }, stopPropagation() { escStopped = true; } });
+      assert(escPrevented && escStopped && freshBanner.hidden === true && isAdhanPlaying() === false, "Pressing Escape inside #adhanBanner must preventDefault, stopPropagation, stop audio, and hide #adhanBanner");
+      await new Promise(r => setTimeout(r, 30));
+      assert(a11yStatusEl.textContent === "تم إيقاف الأذان", "Escape dismissal of active #adhanBanner must announce stop via #a11yStatus");
 
       // Distinct frequencies played for Prayer vs Dua tones via AudioContext
       const recordedFreqs = [];

@@ -1210,7 +1210,7 @@ function readSpriteVersion() {
 function renderChromeAppBar(cfg, v) {
   const hijriCacheAttr = cfg.hijriCache ? ' data-sk-cache="30"' : "";
   const dailySummaryBlock = cfg.hasDailySummary
-    ? `\n    <div class="header-progress-pill" id="dailySummaryBar" role="status" aria-live="polite" aria-label="إنجاز أعمال اليوم">\n      <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-task_alt"/></svg>\n      <span class="hp-label">إنجاز</span>\n      <span class="hp-count sk-w1" id="dailyProgressCount" data-sk aria-hidden="true">&nbsp;</span>\n    </div>`
+    ? `\n    <div class="header-progress-pill" id="dailySummaryBar" role="group" aria-label="إنجاز أعمال اليوم">\n      <svg class="ms s16" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-task_alt"/></svg>\n      <span class="hp-label">إنجاز</span>\n      <span class="hp-count sk-w1" id="dailyProgressCount" data-sk aria-hidden="true">&nbsp;</span>\n    </div>`
     : "";
   const timetableBlock = cfg.hasTimetableBtn
     ? `    <button type="button" class="header-timetable-btn sl" id="monthlyTimetableBtn" aria-label="إمساكية" aria-haspopup="dialog" aria-controls="modalRoot" title="إمساكية">\n      <svg class="ms s20" aria-hidden="true"><use href="./assets/icons/sprite.svg?v=${v}#ic-calendar_month"/></svg>\n      <span class="icon-btn-label">إمساكية</span>\n    </button>\n`
