@@ -15,6 +15,9 @@ import {
   findMatchingDelim,
   isDirectExecution,
   isExprPrecedingToken,
+  isNonPropertyIdent,
+  isPunct,
+  isSpreadPunct,
   repoPath,
   skipDeclaratorInit,
   skipDefaultInitializer,
@@ -84,14 +87,12 @@ function toMinJsSpecifierLiteral(literal) {
  */
 function rewriteModuleSpecifiers(tokens) {
   for (let i = 0; i < tokens.length; i++) {
+    if (!isNonPropertyIdent(tokens, i)) continue;
     const t = tokens[i];
-    if (t.type !== "ident") continue;
-    const prev = tokens[i - 1];
-    if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
 
     // Dynamic import("./foo.js")
-    if (t.value === "import" && tokens[i + 1]?.type === "punct" && tokens[i + 1].value === "(") {
-      if (tokens[i + 2]?.type === "string" && tokens[i + 3]?.type === "punct" && (tokens[i + 3].value === ")" || tokens[i + 3].value === ",")) {
+    if (t.value === "import" && isPunct(tokens[i + 1], "(")) {
+      if (tokens[i + 2]?.type === "string" && isPunct(tokens[i + 3], [")", ","])) {
         tokens[i + 2].value = toMinJsSpecifierLiteral(tokens[i + 2].value);
       }
       continue;
@@ -105,7 +106,7 @@ function rewriteModuleSpecifiers(tokens) {
       }
       let j = i + 1;
       while (j < tokens.length && !(tokens[j].type === "ident" && tokens[j].value === "from")) {
-        if (tokens[j].type === "punct" && tokens[j].value === ";") break;
+        if (isPunct(tokens[j], ";")) break;
         j++;
       }
       if (tokens[j]?.type === "ident" && tokens[j].value === "from" && tokens[j + 1]?.type === "string") {
@@ -119,14 +120,14 @@ function rewriteModuleSpecifiers(tokens) {
     if (t.value === "export") {
       const next = tokens[i + 1];
       if (!next) continue;
-      if (next.type === "punct" && next.value === "*") {
+      if (isPunct(next, "*")) {
         let j = i + 2;
         if (tokens[j]?.type === "ident" && tokens[j].value === "as") j += 2;
         if (tokens[j]?.type === "ident" && tokens[j].value === "from" && tokens[j + 1]?.type === "string") {
           tokens[j + 1].value = toMinJsSpecifierLiteral(tokens[j + 1].value);
           i = j + 1;
         }
-      } else if (next.type === "punct" && next.value === "{") {
+      } else if (isPunct(next, "{")) {
         const close = findMatchingDelim(tokens, i + 1, "{", "}");
         if (close !== -1 && tokens[close + 1]?.type === "ident" && tokens[close + 1].value === "from" && tokens[close + 2]?.type === "string") {
           tokens[close + 2].value = toMinJsSpecifierLiteral(tokens[close + 2].value);
@@ -152,20 +153,14 @@ function rewriteModuleSpecifiers(tokens) {
 function mangleJsTokens(tokens) {
   // Bail out if `eval` or `with` appears as an identifier (non-property)
   for (let i = 0; i < tokens.length; i++) {
-    const t = tokens[i];
-    if (t.type !== "ident") continue;
-    const prev = tokens[i - 1];
-    if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
-    if (t.value === "eval" || t.value === "with") return tokens;
+    if (isNonPropertyIdent(tokens, i, ["eval", "with"])) return tokens;
   }
 
   // Detect whether this file is an ES module
   let isModule = false;
   for (let i = 0; i < tokens.length; i++) {
+    if (!isNonPropertyIdent(tokens, i)) continue;
     const t = tokens[i];
-    if (t.type !== "ident") continue;
-    const prev = tokens[i - 1];
-    if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
     if (t.value === "export") {
       isModule = true;
       break;
@@ -284,7 +279,7 @@ function mangleJsTokens(tokens) {
       tokenMeta[close] = { kind: "destruct_close" };
       let j = idx + 1;
       while (j < close) {
-        if (tokens[j].type === "punct" && tokens[j].value === "...") {
+        if (isSpreadPunct(tokens, j)) {
           j++;
           if (tokens[j]?.type === "ident") {
             declareBinding(scope, tokens[j].value, kind, j, { pinned });
@@ -332,8 +327,8 @@ function mangleJsTokens(tokens) {
           j++;
           continue;
         }
-        if (tokens[j].type === "punct" && tokens[j].value === "...") j++;
-        if (tokens[j]?.type === "ident" || (tokens[j]?.type === "punct" && (tokens[j].value === "{" || tokens[j].value === "["))) {
+        if (isSpreadPunct(tokens, j)) j++;
+        if (tokens[j]?.type === "ident" || isPunct(tokens[j], ["{", "["])) {
           j = parseBindingPattern(j, scope, kind, pinned);
           j = skipDefaultInitializer(tokens, j, close);
           continue;
@@ -349,8 +344,8 @@ function mangleJsTokens(tokens) {
   const parseParamList = (openParenIdx, closeParenIdx, fnScope) => {
     let j = openParenIdx + 1;
     while (j < closeParenIdx) {
-      if (tokens[j].type === "punct" && tokens[j].value === "...") j++;
-      if (tokens[j]?.type === "ident" || (tokens[j]?.type === "punct" && (tokens[j].value === "{" || tokens[j].value === "["))) {
+      if (isSpreadPunct(tokens, j)) j++;
+      if (tokens[j]?.type === "ident" || isPunct(tokens[j], ["{", "["])) {
         j = parseBindingPattern(j, fnScope, "param", false);
       }
       // Skip default value until `,` at depth 0
@@ -376,7 +371,7 @@ function mangleJsTokens(tokens) {
       }
 
       const prev = tokens[i - 1];
-      const isProp = prev?.type === "punct" && (prev.value === "." || prev.value === "?.");
+      const isProp = isPunct(prev, [".", "?."]);
 
       // 1. Static import declarations
       if (!isProp && t.type === "ident" && t.value === "import" && tokens[i + 1]?.value !== "(" && tokens[i + 1]?.value !== ".") {
@@ -758,22 +753,19 @@ function mangleJsTokens(tokens) {
 
   // Pass 2: Resolve all identifier references
   for (let i = 0; i < tokens.length; i++) {
+    if (!isNonPropertyIdent(tokens, i)) continue;
     const t = tokens[i];
-    if (t.type !== "ident") continue;
     const meta = tokenMeta[i];
     if (meta && (meta.kind === "decl" || meta.kind === "skip")) continue;
     if (RESERVED_WORDS.has(t.value) || t.value.startsWith("#")) continue;
 
     const prev = tokens[i - 1];
-    // Property access
-    if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) continue;
     // Label after break / continue
     if (prev?.type === "ident" && (prev.value === "break" || prev.value === "continue")) continue;
     // Label declaration `label:` at statement start
     if (
-      tokens[i + 1]?.type === "punct" &&
-      tokens[i + 1].value === ":" &&
-      (!prev || (prev.type === "punct" && (prev.value === ";" || prev.value === "{" || prev.value === "}")))
+      isPunct(tokens[i + 1], ":") &&
+      (!prev || isPunct(prev, [";", "{", "}"]))
     ) {
       continue;
     }

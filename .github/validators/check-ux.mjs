@@ -968,13 +968,11 @@ export async function validateUxCore(datasets) {
   // =========================================================================
   await withMockEnv(
     {
-      globalKeys: ["window", "document", "localStorage", "Notification", "navigator", "setTimeout", "clearTimeout", "requestAnimationFrame"],
-      state: ["alertPrefs", "stations", "location", "coords", "locationDialogOpen"],
+      preset: "alerts",
+      globalKeys: ["requestAnimationFrame"],
+      state: ["coords", "locationDialogOpen"],
       cleanup() {
         try { dismissToast(); } catch {}
-        if (typeof coreHooks.scheduleNextStationAlert === "function") {
-          try { coreHooks.scheduleNextStationAlert(new Date(), [], []); } catch {}
-        }
       }
     },
     async ({ setGlobal }) => {
@@ -1728,10 +1726,21 @@ export function validateA11y() {
   const imsakiyahJs = readText("assets/js/imsakiyah-modal.js");
   const indexHtml = readText("index.html");
 
-  const fcMatch = baseCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/);
-  assert(Boolean(fcMatch), "assets/css/base.css must define @media (forced-colors:active) block");
-  const fcBlock = fcMatch ? fcMatch[1] : "";
-  for (const token of [
+  const assertForcedColorsTokens = (relPath, cssText, tokens, { requireAfterHighContrast = false } = {}) => {
+    const fcMatch = cssText.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/);
+    const fcBlock = fcMatch ? fcMatch[1] : "";
+    if (requireAfterHighContrast) {
+      assert(cssText.lastIndexOf('html[data-contrast="high"]') !== -1 && cssText.indexOf("@media (forced-colors:active)") > cssText.lastIndexOf('html[data-contrast="high"]') && Boolean(fcBlock), `${relPath} must define @media (forced-colors:active) after html[data-contrast="high"] rules`);
+    } else {
+      assert(Boolean(fcMatch), `${relPath} must define @media (forced-colors:active) block`);
+    }
+    for (const token of tokens) {
+      assert(fcBlock.includes(token), `${relPath} @media (forced-colors:active) missing required rule/token: ${token}`);
+    }
+    return fcBlock;
+  };
+
+  assertForcedColorsTokens("assets/css/base.css", baseCss, [
     "--hc-border-w:1px", "--hc-border-c:ButtonBorder",
     "--fc-active-bg:Highlight", "--fc-active-fg:HighlightText", "--fc-active-border:ButtonText", "--fc-track-border:CanvasText",
     ".btn,.btn.tonal{border:1px solid ButtonBorder}", ".lib-card-wrap{border:1px solid var(--fc-track-border)}",
@@ -1739,9 +1748,7 @@ export function validateA11y() {
     '.bottom-nav-link.active .nav-indicator,.bottom-nav-link[aria-current="page"] .nav-indicator,.icon-btn[aria-current="page"],#settingsBtn[aria-current="page"]{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}',
     '[role="progressbar"]', "forced-color-adjust:none",
     '[role="tab"][aria-selected="true"]', '[aria-pressed="true"]', '.acc-check[aria-checked="true"] .step-box', '.lib-picker-item[aria-checked="true"]'
-  ]) {
-    assert(fcBlock.includes(token), `assets/css/base.css @media (forced-colors:active) missing required rule/token: ${token}`);
-  }
+  ]);
 
   runSourceChecks(assert, HTML_PAGES.map(page => ({
     file: page,
@@ -1806,9 +1813,7 @@ export function validateA11y() {
     assert(notifPanel.hidden === true && notifBtnFocusCount === 0, "focusin on outside control must close #notifPopover immediately without refocusing #notifBtn");
   }
 
-  const overlaysFcBlock = overlaysCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/)?.[1] || "";
-  assert(overlaysCss.lastIndexOf('html[data-contrast="high"]') !== -1 && overlaysCss.indexOf("@media (forced-colors:active)") > overlaysCss.lastIndexOf('html[data-contrast="high"]') && Boolean(overlaysFcBlock), 'assets/css/overlays.css must define @media (forced-colors:active) after html[data-contrast="high"] rules');
-  for (const token of [
+  const overlaysFcBlock = assertForcedColorsTokens("assets/css/overlays.css", overlaysCss, [
     ".tasbih-ring{forced-color-adjust:none}", ".tasbih-ring-track{stroke:var(--fc-track-border);stroke-width:2;stroke-dasharray:4 4}",
     ".tasbih-ring-fill{stroke:var(--fc-active-bg);stroke-width:6}", ".tasbih-stage-pill{background:Canvas;border:1px dashed var(--fc-track-border)}",
     ".tasbih-stage-pill.done{border:2px solid var(--fc-track-border)}", '.tasbih-stage-pill.done .tasbih-stage-num::before{content:"✓ " / ""}',
@@ -1823,9 +1828,7 @@ export function validateA11y() {
     "tr.is-today{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg)}",
     ".imsakiyah-today-badge{forced-color-adjust:none;background:var(--fc-active-fg);color:var(--fc-active-bg)",
     ".imsakiyah-table tbody tr.is-today :is(.imsakiyah-date-greg,.imsakiyah-fast-cue){color:var(--fc-active-fg)}"
-  ]) {
-    assert(overlaysFcBlock.includes(token), `assets/css/overlays.css @media (forced-colors:active) missing a11y rule: ${token}`);
-  }
+  ], { requireAfterHighContrast: true });
   assert(overlaysFcBlock.indexOf("tr.is-today") > overlaysFcBlock.lastIndexOf("tr.is-fasting-recommended"), "assets/css/overlays.css @media (forced-colors:active) must place tr.is-today rules after fasting row rules");
   const adhanBannerRule = overlaysCss.match(/\.adhan-banner\{([^}]*)\}/)?.[1] || "";
   const adhanBannerInfoRule = overlaysCss.match(/\.adhan-banner-info\{([^}]*)\}/)?.[1] || "";
@@ -1845,29 +1848,21 @@ export function validateA11y() {
     ]
   }]);
 
-  const timesFcBlock = timesCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/)?.[1] || "";
-  assert(timesCss.lastIndexOf('html[data-contrast="high"]') !== -1 && timesCss.indexOf("@media (forced-colors:active)") > timesCss.lastIndexOf('html[data-contrast="high"]') && Boolean(timesFcBlock), 'assets/css/times.css must define @media (forced-colors:active) after html[data-contrast="high"] rules');
-  for (const token of [
+  assertForcedColorsTokens("assets/css/times.css", timesCss, [
     ".state-pill{border:1px solid var(--fc-track-border)}",
     ".prayer-group",
     ".w-drawer-item",
     ".w-card-wrap.is-obligatory-prayer.active-now{forced-color-adjust:none;background:var(--fc-active-bg);color:var(--fc-active-fg);border:2px solid var(--fc-active-border)}"
-  ]) {
-    assert(timesFcBlock.includes(token), `assets/css/times.css @media (forced-colors:active) missing required rule: ${token}`);
-  }
+  ], { requireAfterHighContrast: true });
 
-  const trackerFcBlock = trackerCss.match(/@media\s*\(forced-colors\s*:\s*active\)\s*\{([\s\S]*?)\n\}/)?.[1] || "";
-  assert(trackerCss.lastIndexOf('html[data-contrast="high"]') !== -1 && trackerCss.indexOf("@media (forced-colors:active)") > trackerCss.lastIndexOf('html[data-contrast="high"]') && Boolean(trackerFcBlock), 'assets/css/tracker.css must define @media (forced-colors:active) after html[data-contrast="high"] rules');
-  for (const token of [
+  assertForcedColorsTokens("assets/css/tracker.css", trackerCss, [
     ".history-dot{forced-color-adjust:none;background:Canvas;border:1px solid var(--fc-track-border)}",
     "forced-color-adjust:none;background:var(--fc-active-bg);border:1px solid var(--fc-active-bg)",
     ".history-cell.is-complete{border:2px solid var(--fc-active-bg)}",
     '.history-cell[aria-pressed="true"] .history-dot{background:transparent;border-color:var(--fc-active-fg)}',
     '.history-cell[aria-pressed="true"] .history-dot.on',
     ".qada-step-btn,.qada-tab,.qada-type-btn{border:1px solid var(--fc-track-border)}"
-  ]) {
-    assert(trackerFcBlock.includes(token), `assets/css/tracker.css @media (forced-colors:active) missing Tracker rule: ${token}`);
-  }
+  ], { requireAfterHighContrast: true });
 
   const bigClockBtnMatch = indexHtml.match(/<button\b[^>]*\bid="bigClockCard"[^>]*>/);
   const miniClockBtnMatch = indexHtml.match(/<button\b[^>]*\bid="miniClockBtn"[^>]*>/);

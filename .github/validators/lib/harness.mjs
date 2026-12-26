@@ -883,6 +883,82 @@ export function skipDefaultInitializer(tokens, startIdx, endIdx = tokens.length)
   return skipDeclaratorInit(tokens, startIdx + 1, endIdx, { stopOnSemi: false });
 }
 
+export function isPunct(tok, value) {
+  if (!tok || tok.type !== "punct") return false;
+  if (value === undefined) return true;
+  if (typeof value === "string") return tok.value === value;
+  if (Array.isArray(value)) return value.includes(tok.value);
+  return Boolean(value?.has?.(tok.value));
+}
+
+export function isSpreadPunct(tokens, idx) {
+  return isPunct(tokens[idx], "...");
+}
+
+export function isNonPropertyIdent(tokens, idx, value) {
+  const t = tokens[idx];
+  if (!t || t.type !== "ident") return false;
+  const prev = tokens[idx - 1];
+  if (prev?.type === "punct" && (prev.value === "." || prev.value === "?.")) return false;
+  if (value === undefined) return true;
+  if (typeof value === "string") return t.value === value;
+  if (Array.isArray(value)) return value.includes(t.value);
+  return Boolean(value?.has?.(t.value));
+}
+
+export function collectPatternBindings(tokens, idx, out) {
+  const t = tokens[idx];
+  if (!t) return idx;
+  const addName = typeof out === "function" ? out : name => out.add(name);
+
+  if (t.type === "ident") {
+    addName(t.value);
+    return idx + 1;
+  }
+
+  if (isPunct(t, "{")) {
+    let j = idx + 1;
+    while (j < tokens.length && !isPunct(tokens[j], "}")) {
+      if (isSpreadPunct(tokens, j)) {
+        j++;
+        if (tokens[j]?.type === "ident") {
+          addName(tokens[j].value);
+          j++;
+        }
+        continue;
+      }
+      if (tokens[j].type === "ident") {
+        if (isPunct(tokens[j + 1], ":")) {
+          j = collectPatternBindings(tokens, j + 2, out);
+        } else {
+          addName(tokens[j].value);
+          j++;
+        }
+        j = skipDefaultInitializer(tokens, j);
+        continue;
+      }
+      j++;
+    }
+    return j + 1;
+  }
+
+  if (isPunct(t, "[")) {
+    let j = idx + 1;
+    while (j < tokens.length && !isPunct(tokens[j], "]")) {
+      if (isSpreadPunct(tokens, j)) j++;
+      if (tokens[j]?.type === "ident" || isPunct(tokens[j], ["{", "["])) {
+        j = collectPatternBindings(tokens, j, out);
+        j = skipDefaultInitializer(tokens, j);
+        continue;
+      }
+      j++;
+    }
+    return j + 1;
+  }
+
+  return idx + 1;
+}
+
 
 // --- Environment & Worship state snapshotting (from mock-env.mjs) ---
 
@@ -1022,8 +1098,32 @@ export function withWorshipEnv(options = {}, fn) {
   );
 }
 
+export const WITH_MOCK_ENV_PRESETS = Object.freeze({
+  browser: Object.freeze({
+    globalKeys: Object.freeze(["window", "document", "localStorage", "navigator"])
+  }),
+  browserTimers: Object.freeze({
+    globalKeys: Object.freeze(["window", "document", "localStorage", "navigator", "setTimeout", "clearTimeout", "requestAnimationFrame", "cancelAnimationFrame"])
+  }),
+  alerts: Object.freeze({
+    globalKeys: Object.freeze(["window", "document", "localStorage", "Notification", "navigator", "setTimeout", "clearTimeout"]),
+    stateKeys: Object.freeze(["alertPrefs", "firedToday", "location", "stations"]),
+    clearAlertSchedule: true
+  }),
+  location: Object.freeze({
+    stateKeys: Object.freeze(["location", "coords", "calcSettings"])
+  }),
+  worship: Object.freeze({
+    stateKeys: Object.freeze(["hijri", "hijriOffset", "stations", "coords", "location", "calcSettings"])
+  })
+});
+
 export function withMockEnv(config = {}, fn) {
   const savedGlobals = new Map();
+  const presetNames = [];
+  if (typeof config.preset === "string") presetNames.push(config.preset);
+  if (Array.isArray(config.presets)) presetNames.push(...config.presets);
+  const activePresets = presetNames.map(name => WITH_MOCK_ENV_PRESETS[name]).filter(Boolean);
 
   const snapshotGlobal = key => {
     if (savedGlobals.has(key)) return;
@@ -1063,6 +1163,11 @@ export function withMockEnv(config = {}, fn) {
     ? createFakeFrameScheduler(typeof config.frames === "object" ? config.frames : {})
     : null;
 
+  for (const preset of activePresets) {
+    if (Array.isArray(preset.globalKeys)) {
+      for (const key of preset.globalKeys) snapshotGlobal(key);
+    }
+  }
   if (Array.isArray(config.globalKeys)) {
     for (const key of config.globalKeys) snapshotGlobal(key);
   }
@@ -1096,6 +1201,11 @@ export function withMockEnv(config = {}, fn) {
     if (savedState.has(key)) return;
     savedState.set(key, cloneSmallSnapshot(stateObj[key]));
   };
+  for (const preset of activePresets) {
+    if (Array.isArray(preset.stateKeys)) {
+      for (const key of preset.stateKeys) snapshotStateKey(key);
+    }
+  }
   if (Array.isArray(config.stateKeys)) {
     for (const key of config.stateKeys) snapshotStateKey(key);
   }
@@ -1112,6 +1222,9 @@ export function withMockEnv(config = {}, fn) {
   const lazyHooksObj = config.lazyHooksTarget || defaultLazyHooks;
   const savedCoreHooks = snapshotHooks(coreHooksObj, config.coreHooks);
   const savedLazyHooks = snapshotHooks(lazyHooksObj, config.lazyHooks);
+  const shouldClearAlertSchedule = config.clearAlertSchedule !== undefined
+    ? Boolean(config.clearAlertSchedule)
+    : activePresets.some(p => p.clearAlertSchedule);
 
   let restored = false;
   const restore = () => {
@@ -1119,6 +1232,9 @@ export function withMockEnv(config = {}, fn) {
     restored = true;
     try {
       if (typeof config.cleanup === "function") config.cleanup();
+      if (shouldClearAlertSchedule && typeof coreHooksObj.scheduleNextStationAlert === "function") {
+        try { coreHooksObj.scheduleNextStationAlert(new Date(), [], []); } catch {}
+      }
     } finally {
       for (const [key, desc] of savedGlobals.entries()) {
         if (desc !== undefined) Object.defineProperty(globalThis, key, desc);
@@ -1240,6 +1356,7 @@ export function createMockCaches(options = {}) {
   if (options && typeof options === "object" && options.stateful) {
     const { origin = null } = options;
     const store = new Map();
+    const deletedKeys = [];
     const stats = { has: 0, open: 0, keys: 0, match: 0, put: 0, delete: 0 };
     const normalizeKey = reqOrUrl => {
       const raw = typeof reqOrUrl === "string" ? reqOrUrl : reqOrUrl?.url;
@@ -1275,7 +1392,9 @@ export function createMockCaches(options = {}) {
           },
           async delete(req) {
             stats.delete += 1;
-            return entries.delete(normalizeKey(req));
+            const key = normalizeKey(req);
+            deletedKeys.push(key);
+            return entries.delete(key);
           }
         };
       },
@@ -1285,7 +1404,7 @@ export function createMockCaches(options = {}) {
         return store.delete(name);
       }
     };
-    return { cacheApi, caches: cacheApi, store, buckets: store, stats };
+    return { cacheApi, caches: cacheApi, store, buckets: store, stats, deletedKeys };
   }
   const hitUrl = typeof options === "boolean" ? options : (options.hitUrl !== false);
   const fakeCache = {
@@ -1722,7 +1841,7 @@ function createMockTextNode(txt) {
 
 const VOID_HTML_TAGS = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"]);
 
-function parseMockHtmlFragment(html, baseOptions = {}) {
+export function parseMockHtmlFragment(html, baseOptions = {}) {
   const frag = createDocumentFragment();
   const str = String(html || "");
   if (!str) return frag;
@@ -2090,7 +2209,7 @@ function findInSubtree(root, id) {
   return null;
 }
 
-const SHARED_CHROME_PRESETS = Object.freeze({
+export const SHARED_CHROME_PRESETS = Object.freeze({
   snack: Object.freeze([
     ["snack", "div", { hidden: true }],
     ["snackIcon", "svg"],
